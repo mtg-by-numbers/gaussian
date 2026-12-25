@@ -511,6 +511,22 @@ pub mod trial {
         Givers,
         /// The life a cost takes.
         Life,
+        /// That a condition reads what is tapped.
+        Taps,
+        /// That a condition reads a life total.
+        LifeLeft,
+        /// That a condition reads counters.
+        Counters,
+        /// That a condition reads what is there.
+        Leaving,
+        /// That a condition reads what lands could produce.
+        Lands,
+        /// That an amount counts what is there.
+        CountedLeaving,
+        /// That an amount counts counters.
+        CountedCounters,
+        /// That an amount counts what left this turn.
+        CountedHistory,
     }
 
     /// Makes the builder of this thread forget `what`; `None`: nothing.

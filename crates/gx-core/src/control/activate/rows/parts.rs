@@ -17,11 +17,11 @@ use gx_view::sba_cand::counter;
 
 use super::super::super::question::any_card;
 use super::super::super::question::hand::mark;
-use super::super::super::question::steady::{by, of_filter, of_leg};
+use super::super::super::question::steady::{by, of_filter};
 use super::super::costs::{self, event, pick};
 use super::super::{Ctx, GameStore, SLOT_WORDS, StepError};
-use super::closed::{self, Board};
-use super::{Built, flag};
+use super::closed::{self, Board, Can};
+use super::{Built, flag, reads};
 use crate::payment::step::bit;
 use crate::payment::table::{Goes, Row, Zone};
 
@@ -29,40 +29,52 @@ use crate::payment::table::{Goes, Row, Zone};
 const USES: u32 = 1 << 16;
 const COUNTERS: u32 = 2 << 16;
 
-/// What the cost and the effect of `ab` could change ([`by`]).
-pub(super) fn does(ab: &Ability<'_>) -> u8 {
-    let part = |l: &Leg| match l.part().does {
-        Does::Give => by::MOVE | by::LAND,
-        Does::Life => by::LIFE,
-        Does::Put | Does::Take | Does::Loyalty => by::COUNTER | by::LAND,
-        _ => 0,
-    };
-    let mut all = ab.costs.iter().fold(0, |m, l| m | part(l));
-    for op in ab.effect.ops {
-        let is = |o| op.is(o);
-        if is(Opcode::DealDamage) || is(Opcode::LoseLife) {
-            all |= by::LIFE | by::SEAT;
-        }
-        if is(Opcode::AddCounters) || is(Opcode::RemoveCounters) {
-            all |= by::COUNTER | by::LAND;
-        }
-    }
-    all
-}
-
-/// Marks in `taken` the slots that the cost of `ab` could take besides its source.
-pub(super) fn takes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Adds to `can` what the cost and the effect of `ab`, which the object in `slot` has, could change.
+pub(super) fn can<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot): (u8, u16),
     ab: &Ability<'_>,
-    taken: &mut [u32; SLOT_WORDS],
+    can: &mut Can,
 ) {
     let who = (seat, slot, false, None, None);
-    for l in ab.costs.iter().filter(|l| l.part().picked()) {
-        pick::each_unordered(cx, l, who, |s| {
-            mark(taken, s);
-            true
-        });
+    for l in ab.costs {
+        let p = l.part();
+        can.does |= match p.does {
+            Does::Give => by::MOVE | by::LAND,
+            Does::Life => by::LIFE,
+            Does::Put | Does::Take | Does::Loyalty => by::COUNTER | by::LAND,
+            _ => 0,
+        };
+        can.far |= matches!(p.does, Does::Put | Does::Take) && p.takes != Takes::Source;
+        if p.gives_source() {
+            mark(&mut can.gone, slot);
+        } else if p.takes == Takes::Host {
+            if let Some(h) = costs::host(cx, slot) {
+                mark(&mut can.taken, h);
+            }
+        } else if !matches!(p.takes, Takes::Nobody | Takes::Source) {
+            // As a pick, whatever chooses them: X, all of them or chance.
+            let l = Leg {
+                kind: p.plain,
+                ..*l
+            };
+            pick::each_unordered(cx, &l, who, |s| {
+                mark(&mut can.taken, s);
+                if p.gives() {
+                    mark(&mut can.gone, s);
+                }
+                true
+            });
+        }
+    }
+    for op in ab.effect.ops {
+        let is = |o| op.is(o);
+        if is(Opcode::DealDamage) || is(Opcode::LoseLife) {
+            can.does |= by::LIFE | by::SEAT;
+        }
+        if is(Opcode::AddCounters) || is(Opcode::RemoveCounters) {
+            can.does |= by::COUNTER | by::LAND;
+        }
     }
 }
 
@@ -111,9 +123,16 @@ fn part<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let open = |open| if open { Held::Open } else { Held::Yes };
     Ok(match (p.does, p.takes) {
         (Does::Nothing, _) => Held::Yes,
-        (Does::Test, _) if of_leg(l) & (board.does | by::OTHER) != 0 => Held::Open,
-        (Does::Test, _) if alone(cx, at, ab, l) => Held::Yes,
-        (Does::Test, _) => Held::Never,
+        (Does::Test, _) => {
+            let now = alone(cx, at, ab, l);
+            if reads::condition(cx, at, (l, now), board)? {
+                Held::Open
+            } else if now {
+                Held::Yes
+            } else {
+                Held::Never
+            }
+        }
         (Does::Mark | Does::Energy, _) | (Does::Take, Takes::Source) if row.uses == 0 => {
             limit(cx, at, (ab, l), board, b, row)
         }

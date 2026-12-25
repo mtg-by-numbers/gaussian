@@ -144,6 +144,15 @@ pub(super) fn lands<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     seat: u8,
     a: &Asked,
 ) -> bool {
+    let set = land_set(cx);
+    let goes = leaves(a) && leaving(a).iter().zip(&set).any(|(g, s)| g & s != 0);
+    goes || a.counters && marks(cx, seat, &set, true).unwrap_or(true) || counted(cx, &set)
+}
+
+/// The lands there are, whoever has them.
+fn land_set<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> [u32; SLOT_WORDS] {
     let mut set = [0; SLOT_WORDS];
     let r = cx.g.regions();
     let v = cx.d.view();
@@ -155,8 +164,20 @@ pub(super) fn lands<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             mark(&mut set, si);
         }
     }
-    let goes = leaves(a) && leaving(a).iter().zip(&set).any(|(g, s)| g & s != 0);
-    goes || a.counters && marks(cx, seat, &set, true).unwrap_or(true) || counted(cx, &set)
+    set
+}
+
+/// Whether some land has a mana ability whose amount is counted or depends on a condition.
+pub(in crate::control) fn lands_count<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> bool {
+    let set = land_set(cx);
+    counted(cx, &set)
 }
 
 /// Whether one of `lands` has a mana ability whose amount is counted or depends on a condition.
