@@ -50,7 +50,7 @@ pub(in crate::control::question) fn lasts<
         field.iter().filter(spent).for_each(|&s| mark(&mut gone, s));
     }
     // CR 611.3b: with the source of an effect a permanent could stop being what is counted.
-    let holding = holding(cx, a.q.given)?;
+    let holding = holding(cx, a.tells())?;
     if gone.iter().zip(&holding).any(|(g, h)| g & h != 0) {
         return Ok(false);
     }

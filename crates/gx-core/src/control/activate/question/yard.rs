@@ -32,7 +32,7 @@ fn put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let gone = leaving(a);
     if gone != [0; SLOT_WORDS]
-        && holding(cx, false)?
+        && holding(cx, super::super::super::question::given::Told::default())?
             .iter()
             .zip(&gone)
             .any(|(h, g)| h & g != 0)

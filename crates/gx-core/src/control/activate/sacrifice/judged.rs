@@ -252,7 +252,7 @@ fn after<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // can begin with this ability, of all the source has, says the same.
         let first = asked.gone_first(slot, i);
         // What it gives others is off in `first`.
-        let told = first.is_given();
+        let told = first.tells();
         let frees = || question::holds_effects(cx, slot, told);
         return Ok(match first.way(&Change::default()) {
             Ok(w) if w.can_begin((slot, i), frees) => Answer::Yes,

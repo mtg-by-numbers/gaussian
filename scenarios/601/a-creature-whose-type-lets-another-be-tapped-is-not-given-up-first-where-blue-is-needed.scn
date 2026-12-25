@@ -1,0 +1,57 @@
+# Four creatures, all new, with one type from an artifact. One gives the type "Sacrifice this permanent:
+# Add {B}{B}." and one "{T}: Add one mana of any color.". One has haste for as long as there is a Goblin, which
+# is the fourth. A delve spell of {7}{U} costs {3} more and takes its blue mana from the one with haste:
+# with the Goblin given up at once no creature can be tapped (CR 302.6, 601.2g, 611.3a). After the blue
+# mana it can go.
+scenario a-creature-whose-type-lets-another-be-tapped-is-not-given-up-first-where-blue-is-needed
+cites 601.2g 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana cost oracle
+def "Card A" oracle a37159df-f6d7-4db6-85de-0ea77f425993
+def "Card B" oracle 72aeed80-653b-4c53-ba65-a339aad14b9a
+def "Card C" oracle 18e7ba0d-88a5-466b-9228-d3f5aae8f83e
+def "Card D" oracle 5b6bdf5a-2742-4851-92cd-a857a3852836
+def "Card E" oracle 2c09ca09-8e62-4fe3-9b3d-61573dd2ffbc
+def "Card F" oracle 9027d519-2e89-404f-b357-22799aee1874
+def "Card G" oracle 09c96077-3804-4f12-a613-5bebc5e0413f
+
+[setup]
+card p1 battlefield "Card B" as @types
+card p1 battlefield "Card C" sick as @giver
+card p1 battlefield "Card E" sick as @taps
+card p1 battlefield "Card F" sick as @hasted
+card p1 battlefield "Card A" sick as @goblin
+card p1 battlefield "Card G" as @tax1
+card p1 battlefield "Card G" as @tax2
+card p1 battlefield "Card G" as @tax3
+card p1 hand "Card D" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+offered activate @hasted 2
+not-offered activate @goblin 0
+
+[actions]
+p1 activate @hasted ability 2
+p1 activate @taps ability 0
+p1 activate @hasted ability 0
+p1 activate @goblin ability 0
+p1 activate @giver ability 0
+p1 delve
+p1 choose @hasted
+p1 choose @taps
+p1 choose @goblin
+p1 choose @giver
+
+[expect]
+zone @spell stack
+zone @goblin exile

@@ -145,11 +145,13 @@ pub(super) fn castable<
     // CR 601.2h, 118.3: a card the escape cost exiles pays no mana ability's
     // exile too, so the mana test holds `n` of those cards back, less the
     // cards a mana ability's own sacrifice puts there first (CR 601.2g).
+    let mut leans = false;
     if yard {
         let come = match come {
             Some(c) => c,
             None => crate::control::activate::to_come(cx, seat)?,
         };
+        leans = come != 0;
         let mut among = [0u32; SLOT_WORDS];
         costs::each(cx, o, seat, &rec.alt, |c| {
             if let Some(w) = among.get_mut(usize::from(c.slot) / 32) {
@@ -162,8 +164,15 @@ pub(super) fn castable<
     if !unasked() {
         memo.way = Some(Way::Yard(FACE, YARD));
     }
-    let ok = printed_testable(cx, seat, (slot, card), &spell, memo, false, 0)
-        .map(|ok| ok && (!short || memo.asks(cx, (seat, slot, 0), None)));
+    // The source of a card to come can be the one that another cost taps, or that adds another colour
+    // instead: with it counted the walk's yes is a guess, and the judge's no ends it.
+    let ok = printed_testable(cx, seat, (slot, card), &spell, memo, false, 0).map(|ok| {
+        ok && if short {
+            memo.asks(cx, (seat, slot, 0), None)
+        } else {
+            !leans || !memo.denied(cx, (seat, slot))
+        }
+    });
     memo.way = None;
     memo.release();
     ok
