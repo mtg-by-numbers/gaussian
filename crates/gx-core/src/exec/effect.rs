@@ -34,7 +34,7 @@
 
 use gx_prog::op::{Ctx, Instr, Opcode, REGS};
 use gx_state::event::emit::{
-    SHIELD_WORDS, ce_flag, ce_scope, dur, record_to_words, set_tail, shield_dur, shield_flag,
+    ce_flag, ce_scope, dur, record_to_words, set_tail, shield_dur, shield_flag,
 };
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::ObjRef;
@@ -302,12 +302,8 @@ impl Exec<'_> {
                 .get(Ctx::Controller as usize)
                 .map_or(0, |&s| s as u8),
         );
-        let at = self.payload;
-        let ev = crate::replace::add_event(&*g, &sh, self.work.payload, at, 0)
-            .ok_or(ExecError::Staging(pc))?;
-        self.stage(ev, pc)?;
-        self.payload += SHIELD_WORDS;
-        Ok(())
+        // Each permanent of the batch takes a shield row of its own.
+        self.stage_shield(&*g, &sh, pc)
     }
 
     /// The registers a part read from the register file (`from_regs`, CR

@@ -1,0 +1,64 @@
+# A real instant (Oracle id 39da2aa8-f4d9-44f6-a446-488beaec821f) regenerates
+# each creature its controller has. Each of p1's three gets a shield of its own
+# (CR 701.19a, 614.8): the next time each would be destroyed this turn it stays
+# and is tapped, and the time after it is destroyed. p2 has two: one got a shield
+# of its own before the spell, which still works; the other gets none.
+# The creatures are real plain ones (14c8f55d-d177-4c25-a931-ebeb9e6062a0).
+scenario a-real-spell-regenerates-each-creature-of-its-controller
+cites 701.19a
+source cr-rule 701.19a
+seats 2
+format duel
+tag replace oracle
+def "Stand-in Charm" oracle 39da2aa8-f4d9-44f6-a446-488beaec821f
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Charm" as @s
+card p1 battlefield "Stand-in Bear" as @a
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Bear" as @c
+card p2 battlefield "Stand-in Bear" as @theirs
+card p2 battlefield "Stand-in Bear" as @early
+regen @early
+mana p1 {1}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+
+[expect]
+zone @s graveyard
+events ShieldAdd 3
+decision p1 priority main1
+
+[actions]
+p2 op DESTROY @a
+p2 op DESTROY @b
+p2 op DESTROY @c
+p2 op DESTROY @theirs
+p2 op DESTROY @early
+
+[expect]
+zone @a battlefield
+zone @b battlefield
+zone @c battlefield
+zone @theirs graveyard
+zone @early battlefield
+tapped @a
+tapped @b
+tapped @c
+events ShieldUse 4
+
+[actions]
+p2 op DESTROY @b
+
+[expect]
+zone @b graveyard
+zone @a battlefield
+zone @c battlefield
