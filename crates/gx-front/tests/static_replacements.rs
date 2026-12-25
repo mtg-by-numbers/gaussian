@@ -512,3 +512,37 @@ fn another_number_of_counters_put_on_this_permanent() {
         assert!(err.contains(want), "{err}");
     }
 }
+
+/// A replacement of one event of `players` that is cancelled for `then`.
+fn player_event(event: &str, players: &str, then: &[String]) -> Value {
+    let event = format!(r#"{{"Player":{{"event":"{event}","players":{players}}}}}"#);
+    let mut body = vec![effect(0, &modify(r#""Cancel""#))];
+    body.extend(then.iter().map(|o| effect(1, o)));
+    replacement("Battlefield", &event, &body)
+}
+
+/// An operation `name` of `amount` by `players`.
+fn operation(name: &str, amount: &str, players: &str) -> String {
+    format!(r#"{{"kind":"{name}","args":{{"amount":{amount},"players":{players}}}}}"#)
+}
+
+const OPPONENTS: &str = r#"{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}"#;
+const THAT_PLAYER: &str = r#"{"kind":"One","args":{"kind":"EventSubject"}}"#;
+
+/// CR 119.3, 614.1a: a gain of life becomes no gain, or a loss of that much by the
+/// same player; another player's loss keeps the refusal.
+#[test]
+fn a_gain_of_life_becomes_none_or_a_loss() {
+    use gx_front::ir::filter::{PlayerRef, PlayerSet};
+    let much = r#"{"kind":"EventAmount"}"#;
+    let gain = |then: &[String]| ability::ability(&player_event("GainLife", OPPONENTS, then));
+    let want = |lose| {
+        Ok(Ability::Replacement(Repl::GainLifeInstead {
+            players: PlayerSet::Opponents(PlayerRef::You),
+            lose,
+        }))
+    };
+    assert_eq!(gain(&[]), want(false));
+    assert_eq!(gain(&[operation("LoseLife", much, THAT_PLAYER)]), want(true));
+    assert!(gain(&[operation("LoseLife", much, YOU)]).is_err());
+}
