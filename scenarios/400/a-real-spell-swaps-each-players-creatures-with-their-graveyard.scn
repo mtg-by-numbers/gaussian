@@ -1,0 +1,52 @@
+# Four seats. A real sorcery (Oracle id 9e6a3df4-67a3-452e-a6ef-f04dbadb21ef): each player
+# exiles the creature cards of their graveyard, sacrifices their creatures, then puts the
+# cards they exiled this way onto the battlefield. Each card enters under the control of
+# the player who exiled it (CR 400.7j, 110.2a). An artifact card stays in its graveyard,
+# an artifact stays on the battlefield, and the creatures sacrificed do not come back.
+scenario a-real-spell-swaps-each-players-creatures-with-their-graveyard
+cites 400.7j
+source cr-rule 400.7j
+seats 4
+format commander
+tag oracle multiplayer players
+def "Crypt Barter" oracle 9e6a3df4-67a3-452e-a6ef-f04dbadb21ef
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Relic Stone" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Plough Ox" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Deep Wurm" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+
+[setup]
+card p1 hand "Crypt Barter" as @x
+card p1 graveyard "Moss Bear" as @g1
+card p1 graveyard "Relic Stone" as @r1
+card p2 graveyard "Plough Ox" as @g2
+card p2 graveyard "Deep Wurm" as @g3
+card p1 battlefield "Plough Ox" as @b1
+card p3 battlefield "Moss Bear" as @b3
+card p4 battlefield "Relic Stone" as @r4
+mana p1 {3}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g1 battlefield
+controller @g1 p1
+zone @g2 battlefield
+controller @g2 p2
+zone @g3 battlefield
+controller @g3 p2
+zone @r1 graveyard
+zone @b1 graveyard
+zone @b3 graveyard
+zone @r4 battlefield

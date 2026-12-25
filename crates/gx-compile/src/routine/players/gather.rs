@@ -1,0 +1,271 @@
+//! `gx-compile::routine::players::gather`: a "for each player" step whose moved
+//! cards a later step reads, by all of them or by each player's own (CR 608.2c).
+//!
+//! | IR body of the loop | Ops | CR |
+//! |---|---|---|
+//! | `Move` of the bound seat's cards of one zone to `d` | the one move of every looped seat's cards of that zone (`dest::line`), whose set a later line reads | 101.4, 608.2c |
+//! | `Discard` of the bound seat's whole hand | the one discard of every looped seat's hand | 701.9a, 101.4 |
+//! | `Discard` of `n` cards by the bound seat, or "may discard a card" | `SET_OP sP` cleared; `FOR_EACH_SEAT`, the seat's `CHOOSE_HAND`, `SET_OP sP, s, #2`, `NEXT`; `MOVE_SET sP, #3, #4` | 101.4, 701.9b, 608.2d |
+//! | the same under one `If` of the loop's player ("each player who can't discards a card") | the same, the choice of a seat the condition does not hold for jumped over | 101.4, 608.2c |
+//! | `Put` of the cards the bound seat owns of an earlier exile, every seat looped | one `Put` of the set, each card under its owner | 101.4, 110.2a |
+//!
+//! The seats choose in turn order and then all the cards move as one batch, so
+//! the set register holds the cards of every seat; whose they are is read from
+//! each card's owner (`MovedWhere(k, Owner(seat))`, CR 108.3). A loop whose moved
+//! cards are read and that has another body refuses `engine:loop read this way`:
+//! its passes would each leave a set of their own.
+//!
+//! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
+
+use super::super::{Compiled, Text, each_obj, emit_choose_hand_word, flow, sacrifice};
+use super::super::{dest, filter_ref};
+use crate::filter::Refusal;
+use gx_ir::discard::Discard;
+use gx_ir::effect::Effect;
+use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::flow::Cond;
+use gx_ir::library::{Chosen, Dest, Library};
+use gx_ir::players::{ForEach, Seats};
+use gx_ir::value::Value;
+use gx_prog::filter::seats;
+use gx_prog::op::choose_hand;
+
+/// `MOVE_SET`'s zone operand: the owner's graveyard.
+const GRAVEYARD: u8 = 3;
+/// `MOVE_SET`'s cause operand: `Cause::Discard` (`gx-state::zone`).
+const DISCARD: u8 = 4;
+
+/// The last set register no line names: a later search writes the first ones.
+fn last_set(t: &Text<'_>) -> Result<u8, Refusal> {
+    (0..sacrifice::MAX_SET)
+        .rev()
+        .find(|&i| !sacrifice::names_set(t, i))
+        .ok_or_else(|| "engine:discard beside a set register".into())
+}
+
+/// Discards the cards of `s{reg}` as one batch and notes the set for a later read
+/// (CR 101.4, 701.9a, 400.7j).
+fn discarded(reg: u8, t: &mut Text<'_>) {
+    t.lines
+        .push(format!("MOVE_SET s{reg}, #{GRAVEYARD}, #{DISCARD}"));
+    sacrifice::record_this_way(t);
+    if t.this_way.read() {
+        t.this_way.note_milled();
+        t.this_way.note_discarded();
+    }
+}
+
+/// Each player of `who` discards their hand, all at once (CR 101.4, 701.9a).
+fn hands(who: &PlayerSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let reg = last_set(t)?;
+    t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+    let hand = ObjSet::Zone {
+        zone: Zone::Hand,
+        players: Some(*who),
+        filter: Filter::Any,
+    };
+    each_obj(&hand, true, false, t, c, |o| {
+        format!("SET_ADD s{reg}, {o}, #0")
+    })?;
+    discarded(reg, t);
+    Ok(())
+}
+
+/// "Then puts all cards they exiled this way onto the battlefield" in a loop over
+/// every player: the one put of the whole set, each card under its owner, who is the
+/// player that exiled it (CR 101.4, 108.3, 110.2a).
+fn exiled(x: &ForEach) -> Option<Effect> {
+    let [Effect::Library(l)] = &x.body[..] else {
+        return None;
+    };
+    let Library::Put {
+        from: Chosen::Set(ObjSet::MovedWhere(k, f)),
+        to: Dest::Battlefield,
+        tapped,
+        controller: PlayerRef::Bound(b),
+    } = &**l
+    else {
+        return None;
+    };
+    let Filter::AllOf(v) = &**f else { return None };
+    let own = Filter::Owner(Relation::Bound(x.binding));
+    (x.seats == Seats::All && *b == x.binding && v.contains(&own)).then(|| {
+        let rest = v.iter().filter(|g| **g != own).cloned().collect();
+        Effect::Library(Box::new(Library::Put {
+            from: Chosen::Set(ObjSet::MovedWhere(*k, Box::new(Filter::AllOf(rest)))),
+            // Wrong compile (scenario mutant, CR 110.2a): the caster gets them all.
+            to: if crate::toggle::on("per-player-put-under-caster") {
+                Dest::Battlefield
+            } else {
+                Dest::BattlefieldUnderOwner
+            },
+            tapped: *tapped,
+            controller: PlayerRef::You,
+        }))
+    })
+}
+
+/// A number of cards each looped seat discards.
+struct Picks<'a> {
+    n: u8,
+    /// The seat may discard none.
+    may: bool,
+    /// The seats that discard.
+    only: Option<&'a Cond>,
+}
+
+/// Compiles `x` when it has one of the shapes above; `Ok(false)` leaves it to the
+/// loop of `players::line`.
+pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bool, Refusal> {
+    if let Some(e) = exiled(x).filter(|_| !t.batched) {
+        super::effect(&e, c, t)?;
+        return Ok(true);
+    }
+    let read = t.this_way.read();
+    let bound = PlayerSet::One(PlayerRef::Bound(x.binding));
+    let who = match x.seats {
+        Seats::All => PlayerSet::All,
+        Seats::Opponents => PlayerSet::Opponents(PlayerRef::You),
+    };
+    let other = || Err::<bool, Refusal>("engine:loop read this way".into());
+    let (one, only) = match &x.body[..] {
+        [
+            Effect::If {
+                cond,
+                then,
+                otherwise,
+            },
+        ] if otherwise.is_empty() && then.len() == 1 => (&then[0], Some(cond)),
+        [e] => (e, None),
+        _ if read => return other(),
+        _ => return Ok(false),
+    };
+    if let Some(p) = picks(one, &bound, only)
+        && (read || only.is_some())
+        && !t.batched
+    {
+        choose(x, &p, c, t)?;
+        return Ok(true);
+    }
+    if !read {
+        return Ok(false);
+    }
+    if only.is_some() || t.batched {
+        return other();
+    }
+    match one {
+        Effect::Move(
+            ObjSet::Zone {
+                zone,
+                players: Some(p),
+                filter,
+            },
+            d,
+        ) if *p == bound && !names_player(filter) => {
+            let all = ObjSet::Zone {
+                zone: *zone,
+                players: Some(who),
+                filter: filter.clone(),
+            };
+            dest::line(&all, *d, false, c, t)?;
+        }
+        e if whole_hand(e, &bound) => hands(&who, c, t)?,
+        _ => return other(),
+    }
+    Ok(true)
+}
+
+/// Whether `f` tests anything of a looped player, which one set for every seat cannot.
+fn names_player(f: &Filter) -> bool {
+    format!("{f:?}").contains("Bound(")
+}
+
+/// Whether `e` is a discard by `who` of every card in their hand.
+fn whole_hand(e: &Effect, who: &PlayerSet) -> bool {
+    let Effect::Discard(d) = e else { return false };
+    let Discard::Cards {
+        players,
+        count: Value::Count(n),
+        random: false,
+    } = &**d
+    else {
+        return false;
+    };
+    players == who
+        && matches!(&**n, ObjSet::Zone {
+            zone: Zone::Hand,
+            players: Some(p),
+            filter: Filter::Any | Filter::Card,
+        } if p == who)
+}
+
+/// The cards `e` has the bound seat choose to discard, when it is such a discard.
+fn picks<'a>(e: &Effect, bound: &PlayerSet, only: Option<&'a Cond>) -> Option<Picks<'a>> {
+    let (e, may) = match e {
+        Effect::MayBy(p, v) if PlayerSet::One(*p) == *bound && v.len() == 1 => (&v[0], true),
+        e => (e, false),
+    };
+    let Effect::Discard(d) = e else { return None };
+    let Discard::Cards {
+        players,
+        count: Value::Fixed(n),
+        random: false,
+    } = &**d
+    else {
+        return None;
+    };
+    // "May discard two cards" is both or none, which one pick list does not say.
+    let n = u8::try_from(*n).ok().filter(|n| (1..=31).contains(n))?;
+    (*players == *bound && (!may || n == 1)).then_some(Picks { n, may, only })
+}
+
+/// Every looped seat chooses its cards in turn order, then all are discarded.
+fn choose(x: &ForEach, p: &Picks<'_>, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let code = match x.seats {
+        Seats::All => seats::ALL,
+        Seats::Opponents => seats::OPPONENTS,
+    };
+    let all = last_set(t)?;
+    t.lines.push(format!("SET_OP s{all}, s{all}, #0"));
+    let own = last_set(t)?;
+    let mark = t.next;
+    let s = t.reg()?;
+    let head = flow::hole(t);
+    let skip = match p.only {
+        None => None,
+        Some(k) => {
+            let k = super::cond(k, x.binding, s);
+            t.bound.push((x.binding, s));
+            let d = flow::test(&k, c, t);
+            t.bound.pop();
+            let d = d?;
+            let to = flow::hole(t);
+            let over = flow::hole(t);
+            let body = t.pc();
+            flow::fill(t, to, format!("JUMP_IF {d}, #{body}"));
+            Some(over)
+        }
+    };
+    let any = filter_ref(c, &Filter::Any, t.st)?;
+    let k = t.reg()?;
+    let min = if p.may { 0 } else { p.n };
+    emit_choose_hand_word(k, &format!("r{s}"), min, p.n, choose_hand::HAND, c, t);
+    t.lines.push(format!("CHOOSE_HAND r{own}, {any}, r{k}"));
+    t.lines.push(format!("SET_OP s{all}, s{own}, #2"));
+    // Wrong compile (scenario mutant, CR 101.4): a seat's cards go before the next
+    // seat has chosen.
+    if crate::toggle::on("per-player-discards-in-turn") {
+        t.lines
+            .push(format!("MOVE_SET s{own}, #{GRAVEYARD}, #{DISCARD}"));
+    }
+    let next = t.pc();
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    flow::fill(t, head, format!("FOR_EACH_SEAT r{s}, #{code}, #{end}"));
+    if let Some(over) = skip {
+        flow::fill(t, over, format!("JUMP #{next}"));
+    }
+    t.release(mark, c);
+    discarded(all, t);
+    Ok(())
+}

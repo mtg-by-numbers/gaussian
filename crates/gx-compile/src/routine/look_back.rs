@@ -14,6 +14,7 @@
 //! | the same with nothing between that moves cards | the ops at the read, unchanged | 608.2c |
 //! | `Count(MovedWhere(k, f))` of the one permanent target `i` effect `k` moves, `f` testing more than a zone and not "card" | `TEST rR, #f, ri` right before the `MOVE_SET` (`f` without its zone); `COUNT_SET rN, sK, #0` and `MUL rR, rR, rN` right after it; the read is `rR` | 109.2, 608.2i, 614.1a |
 //! | the same of several permanents | refuses `compile:this way set` unless the front end lowered it to `MovedBefore` | 109.2 |
+//! | the same reads of a step done for each player ([`mover`]), whose cards moved as one batch | as above, right after that batch | 101.4, 608.2h |
 //! | an instruction that acts on `Moved(k)` or `MovedWhere(k, f)` | its loop over the set as it runs: a card that moved on is not found | 608.2i, 400.7j |
 //!
 //! `Count(Moved(k))` is the size of the set, which no later move changes, and a permanent's
@@ -49,8 +50,34 @@ fn looks_at(v: &Value) -> Option<(u8, bool)> {
     }
 }
 
+/// The instruction of `e` that moves the cards: `e` itself, or the one a step done for each
+/// player makes, whose cards move as one batch (`players::gather`, CR 101.4).
+fn mover(e: &Effect) -> &Effect {
+    let Effect::ForEachPlayer(x) = e else {
+        return e;
+    };
+    // Test-only wrong compile (CR 608.2h): the counts are made after the later draws.
+    if crate::toggle::on("per-player-kinds-read-late") {
+        return e;
+    }
+    let mut list = &x.body[..];
+    loop {
+        match list {
+            [Effect::MayBy(_, v)] => list = v,
+            [
+                Effect::If {
+                    then, otherwise, ..
+                },
+            ] if otherwise.is_empty() => list = then,
+            [one] => return one,
+            _ => return e,
+        }
+    }
+}
+
 /// Whether effect `e` moves cards to a zone and leaves them as the set a later read names.
 fn leaves(e: &Effect) -> bool {
+    let e = mover(e);
     matches!(
         e,
         Effect::Discard(_)
@@ -65,7 +92,7 @@ fn leaves(e: &Effect) -> bool {
 
 /// Whether the moving effect `e` ([`leaves`]) moves permanents only.
 fn moves_permanents(e: &Effect, t: &Text<'_>) -> bool {
-    match e {
+    match mover(e) {
         Effect::Move(s, _) => permanents(s, t),
         Effect::Destroy(_)
         | Effect::DestroyNoRegen(_)
@@ -256,6 +283,14 @@ pub(super) fn keep(
         if !late {
             continue;
         }
+        // A read by player is made for one seat at a time, so no register here holds it. In
+        // the loop's own pass it comes before that seat's cards move on.
+        if matches!(e, Effect::ForEachPlayer(_)) && format!("{v:?}").contains("Bound(") {
+            if moved_first(list.get(i + 1..).unwrap_or(&[]), &format!("{v:?}")) {
+                return Err("engine:loop read after later moves".into());
+            }
+            continue;
+        }
         // A property of a permanent is read as it last existed (`sacrifice::capture`).
         if usize::from(k) != i || (property && !t.this_way.is_milled(k)) {
             continue;
@@ -268,6 +303,16 @@ pub(super) fn keep(
         t.release(r, c);
     }
     Ok(())
+}
+
+/// Whether an instruction that can move cards comes before the first one of `list` that makes
+/// the read whose debug text is `v`, in the list itself or in a loop's body.
+fn moved_first(list: &[Effect], v: &str) -> bool {
+    let Some(j) = list.iter().position(|e| format!("{e:?}").contains(v)) else {
+        return false;
+    };
+    targets::stirs(&list[..j])
+        || matches!(&list[j], Effect::ForEachPlayer(x) if moved_first(&x.body, v))
 }
 
 /// The register holding the read `v`, when [`keep`] made it.

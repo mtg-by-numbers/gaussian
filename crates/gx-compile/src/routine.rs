@@ -38,6 +38,7 @@ use gx_prog::spell::On;
 
 mod drawn_lines;
 use drawn_lines::{drawn_line, reveal_line};
+pub(crate) mod affected;
 mod arith;
 pub mod asof;
 mod attach;
@@ -277,6 +278,8 @@ pub(crate) struct Text<'s> {
     pub(super) arm_regs: [Option<u8>; 2],
     /// The moves a later "this way" count reads (`routine::sacrifice`).
     this_way: sacrifice::ThisWay,
+    /// The groups earlier effects acted on that a later one reads ([`affected`]).
+    affected: affected::Kept,
     /// The effects whose amount a later `Expr::Performed` reads (`arith`).
     performed: arith::Performed,
     /// The register that says whether the instruction just compiled was
@@ -664,6 +667,7 @@ fn new_text<'s>(
         token_dest: None,
         arm_regs: [None; 2],
         this_way: sacrifice::ThisWay::new(b),
+        affected: Vec::new(),
         performed: arith::Performed::new(b),
         done: None,
         pay_any: None,
@@ -704,15 +708,18 @@ fn compile_at(
     t.prologue = t.lines.len();
     let mark = t.next;
     let fused = divided::run(b, &mut c, &mut t)?;
-    for (i, e) in b.effects.iter().enumerate().skip(fused) {
+    let kept = affected::plan(&b.effects)?;
+    let list = kept.as_ref().map_or(&b.effects, |p| &p.list);
+    for (i, e) in list.iter().enumerate().skip(fused) {
         // CR 111.1: the tokens a later fight pairs, or the next instruction
         // reads, are collected as made.
         t.this_way.at = i;
         if fight::collects(&b.effects, i) || created::collects(&b.effects, i) {
             t.lines.push("COLLECT_NEXT s0".into());
         }
+        affected::gather(kept.as_ref(), i, &mut c, &mut t)?;
         let open = arith::performed_before(e, i, &mut c, &mut t)?;
-        reflexive::step(&b.effects, i, &mut c, &mut t)?;
+        reflexive::step(list, i, &mut c, &mut t)?;
         if let Some(regs) = open {
             arith::performed_after(e, i, regs, &mut c, &mut t)?;
         }

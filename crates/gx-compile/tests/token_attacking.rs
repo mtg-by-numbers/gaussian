@@ -47,8 +47,9 @@ fn each_opponent(body: Vec<Effect>) -> Effect {
 
 /// "Create a token tapped and attacking": collect the batch, then per token the
 /// source's attack target (dead when it attacks nothing), `ENTER_ATTACKING` at
-/// it, again at the first live opponent (a no-op once attacking), and the
-/// controller's `RESELECT`.
+/// it, again at the first live opponent and at the ability's controller (each
+/// a no-op once attacking; the last is for a token an opponent controls), and
+/// the token's controller's `RESELECT`.
 #[test]
 fn a_token_attacking_by_the_controllers_choice() {
     let one = Effect::CreateTokensAttacking(made(1), true, None);
@@ -62,11 +63,12 @@ fn a_token_attacking_by_the_controllers_choice() {
          JUMP_IF_NOT r2, #7\n\
          LOAD r0, r1\n\
          NEXT #3\n\
-         FOR_EACH_IN r1, s0, #14\n\
+         FOR_EACH_IN r1, s0, #15\n\
          GET r2, ctx.self, #14\n\
          ENTER_ATTACKING r1, r2\n\
          ENTER_ATTACKING r1, r0\n\
-         RESELECT r1, #0\n\
+         ENTER_ATTACKING r1, ctx.controller\n\
+         RESELECT r1, #256\n\
          NEXT #8\n\
          RET",
     );
@@ -124,8 +126,9 @@ fn token_copy_and_card_put_attacking_collect_and_reselect() {
     let tail = |b: u16| format!(
         "LOAD r0, #255\nFOR_EACH_SEAT r1, #1, #{}\nEQ r2, r0, #255\nJUMP_IF_NOT r2, #{}\n\
          LOAD r0, r1\nNEXT #{}\nFOR_EACH_IN r1, s0, #{}\nGET r2, ctx.self, #14\n\
-         ENTER_ATTACKING r1, r2\nENTER_ATTACKING r1, r0\nRESELECT r1, #0\nNEXT #{}\nRET",
-        b + 6, b + 5, b + 1, b + 12, b + 6
+         ENTER_ATTACKING r1, r2\nENTER_ATTACKING r1, r0\nENTER_ATTACKING r1, ctx.controller\n\
+         RESELECT r1, #256\nNEXT #{}\nRET",
+        b + 6, b + 5, b + 1, b + 13, b + 6
     );
     let copy = Effect::CreateTokenCopiesAttacking(Box::new(CopyTokens {
         count: Value::Fixed(1), who: PlayerRef::You, of: ObjRef::Source, except: CopyExcept::default(), tapped: true,
