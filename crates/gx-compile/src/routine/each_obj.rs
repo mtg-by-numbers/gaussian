@@ -48,6 +48,8 @@ pub(super) fn each_obj_ops(
             Ok(())
         }
         ObjSet::Created(_) => created::each_ops(alone, t, emit),
+        // CR 608.2c, 611.2c: the group an earlier effect acted on.
+        ObjSet::Affected(k) if !alone => affected::each_ops(*k, c, t, emit),
         ObjSet::Held if t.held => each_obj_ops(&ObjSet::EventGroup, opts, t, c, emit),
         set => each_zone_ops(set, alone, t, c, emit),
     }

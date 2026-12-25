@@ -81,6 +81,27 @@ const READS: &[(&str, &[&str])] = &[
         "f17b9356-a329-4f89-b690-afc2eaff4977",
         &["Compare(Count(MovedWhere(0, Token)), Ge, Fixed(1))"],
     ),
+    // What each player of a loop moved: the cards they own, the permanents they
+    // controlled (CR 108.3, 608.2h), and the ones still in exile.
+    (
+        "c527eb80-ccac-40b8-8377-c31121613128",
+        &["Sub(Count(MovedWhere(0, Owner(Bound(0)))), Fixed(1))"],
+    ),
+    (
+        "2e3ee458-fa3f-4452-ab95-5a7fb5a0483b",
+        &["Not(Compare(Count(MovedBefore(0, Controller(Bound(0)))), Gt, Fixed(0)))"],
+    ),
+    (
+        "9e6a3df4-67a3-452e-a6ef-f04dbadb21ef",
+        &["Set(MovedWhere(0, AllOf([Zone(Exile), Owner(Bound(0))])))"],
+    ),
+    (
+        "65bc4f8a-3226-4648-862b-3f62736ff1ae",
+        &["Compare(Count(MovedWhere(0, Owner(Bound(0)))), Gt, Fixed(0))"],
+    ),
+    // The set an effect acted on (CR 611.2c), also in an overload's text.
+    ("e0d221da-16cd-4399-830f-eecc9a0912eb", &["Untap(Affected(0))"]),
+    ("59925461-99f5-4217-8343-49c9b1ce24c1", &["Affected(0)"]),
     // Lowered, and refused by the compiler: a discard by several players, and a set of
     // destroyed targets returned.
     (
@@ -107,6 +128,11 @@ fn a_later_instruction_reads_what_an_earlier_one_moved() {
 /// Reads that name no one instruction, or that the typed form writes as another text would
 /// be written, refuse by name.
 const REFUSED: &[(&str, &str)] = &[
+    // The lands among what each player sacrificed.
+    (
+        "5b8b1f03-9e2e-40f2-97e0-c9fb8d780d56",
+        "shape:earlier per player",
+    ),
     // The typed form lost "in your graveyard".
     ("658bccf8-fe73-4d6a-b37b-7a58034e5e5d", "ObjectSet::Recorded"),
     // Every card but the ones moved.
