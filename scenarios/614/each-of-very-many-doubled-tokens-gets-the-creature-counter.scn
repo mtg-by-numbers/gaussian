@@ -1,0 +1,35 @@
+# CR 614.1c, 616.1g: a spell makes sixteen tokens and four effects double them, so 256 enter at once. Each gets the
+# counter that another permanent gives a creature as it enters.
+scenario each-of-very-many-doubled-tokens-gets-the-creature-counter
+cites 614.1c 616.1g
+source cr-rule 614.1c
+seats 4
+format commander
+tag replace token counter oracle
+def "Card Maker" oracle b2347910-d6c6-4681-8316-7ef27056485c
+def "Card Twice" oracle 84dc94b2-95fb-4d53-aaa2-191cb645639f
+def "Card Grant" oracle cf612cbe-7af8-48fd-875e-a669e05cfb49
+
+[setup]
+card p1 hand "Card Maker" as @spell
+card p1 battlefield "Card Twice" x 4
+card p1 battlefield "Card Grant" as @grant
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {16}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell x 16
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+tokens p1 256 creature
+events AddCounters 256

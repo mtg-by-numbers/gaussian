@@ -76,6 +76,7 @@ files! {
     m1_t8_mutants = "m1_t8_mutants.rs",
     m1_z11_mutants = "m1_z11_mutants.rs",
     m1_z8_mutants = "m1_z8_mutants.rs",
+    many_questions = "many_questions.rs",
     misread_mutant = "misread_mutant.rs",
     modes_mutants = "modes_mutants.rs",
     monitors = "monitors.rs",
