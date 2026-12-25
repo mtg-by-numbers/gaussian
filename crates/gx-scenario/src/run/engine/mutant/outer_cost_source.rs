@@ -66,6 +66,9 @@ group! {
     /// A source that a cost gives up as "this" is not tapped first for "tap a creature" in the same
     /// cost (CR 601.2h, 602.2b broken).
     OwnSourceNeverTappedFirst,
+    /// Such a source is tapped first only where its player has no other creature, also when the mana
+    /// needs the other one (CR 601.2h, 602.2b broken).
+    OwnSourceTappedOnlyAlone,
     /// The listing counts the creatures an ability's own cost has to tap as mana too, when it can do
     /// without each of them alone (CR 118.3, 602.2b broken).
     OwnTapLegUnreserved,
@@ -93,6 +96,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TapPaidSourceGivenUpInside, "tap-paid-source-given-up-inside"),
     (M::WayOutHidden, "pay-window-no-way-out"),
     (M::OwnSourceNeverTappedFirst, "own-source-never-tapped-first"),
+    (M::OwnSourceTappedOnlyAlone, "own-source-tapped-only-alone"),
     (M::OwnTapLegUnreserved, "act-tap-leg-unreserved"),
 ];
 
@@ -219,7 +223,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-creature-its-own-ability-sacrifices-is-first-tapped-for-that-cost",
             "a-source-is-tapped-for-its-own-sacrifice-cost-once-the-other-creature-is-tapped",
+            "a-source-is-tapped-for-its-own-sacrifice-cost-once-the-other-creature-makes-the-mana",
         ],
+    ),
+    (
+        M::OwnSourceTappedOnlyAlone,
+        &["602.2b"],
+        &["a-source-is-tapped-for-its-own-sacrifice-cost-once-the-other-creature-makes-the-mana"],
     ),
     (
         M::OwnTapLegUnreserved,
@@ -254,5 +264,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TapPaidSourceGivenUpInside, "gx-core::control::activate"),
     (M::WayOutHidden, "gx-core::control::pay"),
     (M::OwnSourceNeverTappedFirst, "gx-core::control::activate::costs"),
+    (M::OwnSourceTappedOnlyAlone, "gx-core::control::question"),
     (M::OwnTapLegUnreserved, "gx-core::control::activate::afford::spared"),
 ];

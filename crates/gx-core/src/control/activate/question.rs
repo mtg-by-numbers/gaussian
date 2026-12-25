@@ -58,7 +58,10 @@ pub(in crate::control) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, 
         let life = flex::life_at(cx, f, &ab, i);
         a.owes_life(life);
     }
-    let who = costs::who(cx, f, &ab);
+    let mut who = costs::who(cx, f, &ab);
+    if who.2 && costs::could_tap_own(&ab) {
+        (a.beside, who.2) = (!a.beside, !a.beside);
+    }
     own(cx, who, &ab, a)
 }
 

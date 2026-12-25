@@ -82,7 +82,7 @@ pub(super) use lost::{kept_leg, lost, lost_with};
 pub use loyalty::{OBJECT_MARKS, clear_turn_marks};
 pub(super) use loyalty::{cant as cant_loyalty, counters as loyalty_counters};
 use moved::sacrifice;
-pub(super) use moved::{needs_self, removes_self, spent};
+pub(super) use moved::{could_tap_own, needs_self, removes_self, spent};
 pub(super) use pick::{Who, each_unordered, needs_candidates, x_window};
 pub(in crate::control) use pick::{cant_give, gives_watched};
 use pick::{chosen, each, fit_set, fits, pool_ok};
