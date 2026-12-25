@@ -46,6 +46,24 @@ struct Table<'a> {
     gain: i8,
 }
 
+/// The mana abilities that may be used.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sources {
+    /// Every one: the rules.
+    All,
+    /// Those whose whole cost is to tap their own permanent (the game option "taps only"). What
+    /// such an ability does as it resolves, the life it takes too, is no part of its cost.
+    TapsOnly,
+}
+
+impl Sources {
+    fn allow(self, c: &Cost) -> bool {
+        let more = !c.mana.is_empty() || c.life > 0 || c.sac_self || c.exile > 0;
+        let others = c.sac.is_some() || c.tap_others.is_some();
+        self == Sources::All || (c.tap && !more && !others)
+    }
+}
+
 fn has(set: u16, i: usize) -> bool {
     set >> i & 1 == 1
 }
@@ -270,6 +288,11 @@ impl Table<'_> {
 /// Whether some order of mana abilities pays for the board's play; `None` when there are too
 /// many positions to say.
 pub fn payable(cards: &Cards, b: &Board) -> Option<bool> {
+    payable_from(cards, b, Sources::All)
+}
+
+/// [`payable`], with these mana abilities only.
+pub fn payable_from(cards: &Cards, b: &Board, from: Sources) -> Option<bool> {
     let mut perms: Vec<&Perm> = Vec::new();
     let cost = match &b.play {
         Play::Cast(s) => &cards.spell(s).cost,
@@ -298,6 +321,7 @@ pub fn payable(cards: &Cards, b: &Board) -> Option<bool> {
             }));
         }
     }
+    abilities.retain(|h: &Here| from.allow(&h.a.cost));
     let table = Table {
         gain: life_mod.map_or(1, |m| m.1),
         perms,
