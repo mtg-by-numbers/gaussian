@@ -109,7 +109,6 @@ fn same<G: Layout>(g: &mut Game<G>, dec: &ctl::Decision) -> Result<(), String> {
     hold("after trials", &list(g, dec, false).0);
     empty_memos(g);
     hold("after trials, memos emptied", &list(g, dec, false).0);
-    drop(hold);
     if usize::from(dec.count) != n {
         wrong.push(format!("{kind:?}: {} entries posed, {n} now", dec.count));
     }
@@ -181,8 +180,6 @@ fn goes_on<G: Layout>(
     let mut env = Env::new(&mut tape, &g.prog, &mut *walk);
     let mut cx = Ctx::<Full, Counts, G, ScenarioTape>::new(&mut s, &mut d, &mut log, &mut env);
     let next = play(&mut cx)?;
-    drop(cx);
-    drop(env);
     let mut b = Board::of(&mut *s);
     if let ctl::Outcome::Decision(dec) = next {
         b.asks = (dec.seat, dec.kind as u8, dec.count);

@@ -23,16 +23,18 @@ pub(in crate::control) fn zones(p: Part, seat: u8, n: usize) -> impl Iterator<It
 /// game: a behold's hand card (CR 701.4a) or a craft material of the graveyard (CR 702.167a) as well
 /// as a permanent.
 pub(in crate::control) fn takes_from(p: Part, z: u8, seat: u8, n: usize) -> bool {
-    let two = |at, wrong| p.from != from::FIELD | at || !gx_state::mutant::on(wrong);
     let s = usize::from(seat);
     if z == zone::battlefield(n) {
         p.draws(from::FIELD)
     } else if z == zone::hand(s) {
-        p.draws(from::HAND) && two(from::HAND, "behold-hand-unread")
+        p.draws(from::HAND)
+            && (p.from != from::FIELD | from::HAND || !gx_state::mutant::on("behold-hand-unread"))
     } else {
         z == zone::graveyard(s)
             && p.draws(from::YARD)
-            && (p.to == To::Forage || two(from::YARD, "craft-yard-unread"))
+            && (p.from != from::FIELD | from::YARD
+                || p.to == To::Forage
+                || !gx_state::mutant::on("craft-yard-unread"))
     }
 }
 
