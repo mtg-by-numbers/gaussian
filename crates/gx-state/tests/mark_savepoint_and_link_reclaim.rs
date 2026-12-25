@@ -149,7 +149,46 @@ fn link_set_takes_a_paid_objects_row_before_a_dead_mark() {
         assert!(*g == snap, "review: rollback of taken rows, record {n}");
         let before = g.links;
         emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &[]).unwrap();
-        let changed: Vec<_> = (0..before.len()).filter(|&i| g.links[i] != before[i]).collect();
+        let changed: Vec<_> = (0..before.len())
+            .filter(|&i| g.links[i] != before[i])
+            .collect();
+        assert_eq!(changed, [want], "record {n}");
+    }
+}
+
+/// The row that names a token by its tag goes before what is remembered of that token, so the tag never
+/// comes to mean a later token (CR 400.7, 609.7a). What is remembered of any other token goes first.
+#[test]
+fn link_set_forgets_a_token_that_paid_after_the_row_that_names_it() {
+    use gx_state::event::emit::{GONE_LINKS, PAID_OBJECT_LINK};
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let obj = create_on_bf(&mut g, &mut d);
+    let (paid, other) = (obj.to_u32() + (1 << 16), obj.to_u32() + (2 << 16));
+    for (i, l) in g.links.iter_mut().enumerate() {
+        (l.owner, l.link, l.value) = (obj.to_u32(), 0x7F80, i as u16);
+    }
+    g.links_free.fill(0);
+    let tag = tag(ObjRef::from_u32(paid)) as u16;
+    for (i, owner, link, value) in [
+        (3, paid, GONE_LINKS.0, 0),
+        (4, paid, GONE_LINKS.1, 0),
+        (5, obj.to_u32(), PAID_OBJECT_LINK, tag ^ 1),
+        (6, obj.to_u32(), PAID_OBJECT_LINK, tag),
+        (7, other, GONE_LINKS.0, 0),
+        (8, other, GONE_LINKS.1, 0),
+    ] {
+        (g.links[i].owner, g.links[i].link, g.links[i].value) = (owner, link, value);
+    }
+    for (n, want) in [(1u32, 7usize), (2, 8), (3, 6), (4, 3), (5, 4), (6, 5)] {
+        let ev = Event::new(K::LinkSet, 1)
+            .with_a(obj.to_u32())
+            .with_b((CHOSEN_TYPE_LINK + n) | n << 16);
+        let before = g.links;
+        emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &[]).unwrap();
+        let changed: Vec<_> = (0..before.len())
+            .filter(|&i| g.links[i] != before[i])
+            .collect();
         assert_eq!(changed, [want], "record {n}");
     }
 }

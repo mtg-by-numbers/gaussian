@@ -621,7 +621,10 @@ fn word_stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         return Ok(ask(seat));
     }
-    super::run::fits(cx, (o, spell, false), r, i)?;
+    // CR 601.2c: a word that allows more targets asks on in a longer run.
+    if super::run::grows(cx, (o, spell, false), (r, i), (seat, 0))? {
+        return Ok(Flow::Continue);
+    }
     after_targets(cx, f, o, spell)
 }
 

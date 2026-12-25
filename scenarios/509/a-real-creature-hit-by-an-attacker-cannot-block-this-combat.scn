@@ -1,0 +1,57 @@
+# An ability that deals 1 damage to a creature and bars it from blocking in
+# this combat (oracle id 53de1e6f-9471-4cdc-ac67-66d47da4d7eb), activated while
+# the source attacks: the 3/3 it hit is no legal blocker (CR 509.1b), the other
+# creature is. The restriction ends with the combat phase (CR 500.5a).
+scenario a-real-creature-hit-by-an-attacker-cannot-block-this-combat
+cites 509.1b 500.5a
+source cr-rule 509.1b
+seats 4
+format commander
+tag combat activate oracle multiplayer
+def "Ember Wyrm" oracle 53de1e6f-9471-4cdc-ac67-66d47da4d7eb
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Rough Colossus" oracle 2457a9f7-8a46-4c7a-b35e-bcbf4a79c365
+def "Red Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Ember Wyrm" as @wyrm
+card p1 battlefield "Field Hound" as @mine
+card p2 battlefield "Rough Colossus" as @giant
+card p2 battlefield "Field Hound" as @hound
+card p1 battlefield "Red Ridge" as @r1
+card p1 battlefield "Red Ridge" as @r2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+not-offered activate @wyrm
+[actions]
+p1 attack @wyrm p2
+p1 attack @mine p2
+p1 activate @wyrm target @giant pay @r1 pay @r2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+damage @giant 1
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+offered block @hound @mine
+not-offered block @giant @mine
+[actions]
+p2 block @hound @mine
+[expect]
+blocked @mine

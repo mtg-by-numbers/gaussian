@@ -25,6 +25,10 @@ priority p1
 [actions]
 p1 cast @host
 [expect]
+not-offered choose @splice
+[actions]
+p1 choose 0
+[expect]
 decision p1 priority main1
 pool p1 2
 zone @host stack

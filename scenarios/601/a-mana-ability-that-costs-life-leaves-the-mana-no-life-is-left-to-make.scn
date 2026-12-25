@@ -33,6 +33,7 @@ p1 activate @calf ability 0
 p1 activate @bowl ability 0
 p1 activate @field ability 0
 p1 activate @sieve ability 0
+p1 choose 0
 
 [expect]
 offered choose done

@@ -319,7 +319,12 @@ impl World {
     fn by_hand(&mut self, mut o: Outcome, seat: u8, picks: &[(u32, u8)]) -> Outcome {
         let ends = picks.iter().map(|&(k, i)| mana_code(src(seat, k), i));
         for c in ends.chain([code(class::DONE, 0)]) {
-            let win = decision(o);
+            let mut win = decision(o);
+            // Which mana pays a source's own cost: as the engine would.
+            while let Some(at) = self.index_of(&win, code(class::CHOOSE, 0)) {
+                o = self.apply(&win, at);
+                win = decision(o);
+            }
             if win.kind != DecisionKind::Choose {
                 break; // paid in full: the window closed itself
             }

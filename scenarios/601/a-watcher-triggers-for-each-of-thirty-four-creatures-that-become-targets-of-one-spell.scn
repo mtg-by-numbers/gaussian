@@ -1,0 +1,116 @@
+# A real sorcery (Oracle id df032801-fccf-4bff-aa88-d01650b6c81e) destroys any number of target
+# creatures and costs 3 life for each. It is aimed at 34 creatures of the other player (CR 601.2c),
+# who has a permanent (Oracle id 15bd8fa1-0858-4029-9973-e24c86e45af3) that triggers whenever a
+# creature they control becomes the target of a spell an opponent controls: it triggers once for
+# each of the 34 (CR 603.2).
+scenario a-watcher-triggers-for-each-of-thirty-four-creatures-that-become-targets-of-one-spell
+cites 601.2c
+source cr-rule 603.2
+seats 2
+format duel
+tag trigger target oracle
+def "Doom Sweep" oracle df032801-fccf-4bff-aa88-d01650b6c81e
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Warden" oracle 15bd8fa1-0858-4029-9973-e24c86e45af3
+
+[setup]
+card p1 hand "Doom Sweep" as @sweep
+card p2 battlefield "Stand-in Warden"
+card p2 battlefield "Plain Cub" as @c1
+card p2 battlefield "Plain Cub" as @c2
+card p2 battlefield "Plain Cub" as @c3
+card p2 battlefield "Plain Cub" as @c4
+card p2 battlefield "Plain Cub" as @c5
+card p2 battlefield "Plain Cub" as @c6
+card p2 battlefield "Plain Cub" as @c7
+card p2 battlefield "Plain Cub" as @c8
+card p2 battlefield "Plain Cub" as @c9
+card p2 battlefield "Plain Cub" as @c10
+card p2 battlefield "Plain Cub" as @c11
+card p2 battlefield "Plain Cub" as @c12
+card p2 battlefield "Plain Cub" as @c13
+card p2 battlefield "Plain Cub" as @c14
+card p2 battlefield "Plain Cub" as @c15
+card p2 battlefield "Plain Cub" as @c16
+card p2 battlefield "Plain Cub" as @c17
+card p2 battlefield "Plain Cub" as @c18
+card p2 battlefield "Plain Cub" as @c19
+card p2 battlefield "Plain Cub" as @c20
+card p2 battlefield "Plain Cub" as @c21
+card p2 battlefield "Plain Cub" as @c22
+card p2 battlefield "Plain Cub" as @c23
+card p2 battlefield "Plain Cub" as @c24
+card p2 battlefield "Plain Cub" as @c25
+card p2 battlefield "Plain Cub" as @c26
+card p2 battlefield "Plain Cub" as @c27
+card p2 battlefield "Plain Cub" as @c28
+card p2 battlefield "Plain Cub" as @c29
+card p2 battlefield "Plain Cub" as @c30
+card p2 battlefield "Plain Cub" as @c31
+card p2 battlefield "Plain Cub" as @c32
+card p2 battlefield "Plain Cub" as @c33
+card p2 battlefield "Plain Cub" as @c34
+mana p1 {2}{B}{R}
+life p1 200
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sweep
+p1 choose target @c1
+p1 choose target @c2
+p1 choose target @c3
+p1 choose target @c4
+p1 choose target @c5
+p1 choose target @c6
+p1 choose target @c7
+p1 choose target @c8
+p1 choose target @c9
+p1 choose target @c10
+p1 choose target @c11
+p1 choose target @c12
+p1 choose target @c13
+p1 choose target @c14
+p1 choose target @c15
+p1 choose target @c16
+p1 choose target @c17
+p1 choose target @c18
+p1 choose target @c19
+p1 choose target @c20
+p1 choose target @c21
+p1 choose target @c22
+p1 choose target @c23
+p1 choose target @c24
+p1 choose target @c25
+p1 choose target @c26
+p1 choose target @c27
+p1 choose target @c28
+p1 choose target @c29
+p1 choose target @c30
+p1 choose target @c31
+
+[expect]
+decision p1 choose
+offered target @c32
+offered choose done
+
+[actions]
+p1 choose target @c32
+p1 choose target @c33
+
+[expect]
+decision p1 choose
+offered target @c34
+offered choose done
+not-offered target @c1
+
+[actions]
+p1 choose target @c34
+
+[expect]
+zone @sweep stack
+life p1 98
+events TriggerPend 34
+decision p2 trigger-order

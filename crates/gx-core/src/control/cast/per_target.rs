@@ -31,7 +31,7 @@ fn chosen_targets<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef) -> usize {
     r.targets
         .iter()
         .skip(first)
-        .take(n.min(stack_word::MAX_RUN))
+        .take(n)
         .filter(|t| t.to_u32() != stack_word::UNCHOSEN)
         .count()
 }

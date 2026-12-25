@@ -97,3 +97,54 @@ fn becomes_monstrous_trigger_compiles_and_refuses_x() {
         Some("compile:X in a trigger".to_owned())
     );
 }
+
+#[test]
+fn skip_next_compiles_for_controller_event_subject_and_stacking() {
+    let text = compile(KeywordAct::SkipNext {
+        player: PlayerRef::You,
+        part: 4,
+    })
+    .expect("compiles");
+    assert_eq!(count(&text, "SKIP_NEXT ctx.controller, #4"), 1, "{text}");
+
+    let ev_text = compile(KeywordAct::SkipNext {
+        player: PlayerRef::EventSubject,
+        part: 0,
+    })
+    .expect("compiles");
+    assert_eq!(count(&ev_text, "SKIP_NEXT ctx.event_a, #0"), 1, "{ev_text}");
+
+    assert_eq!(
+        compile(KeywordAct::SkipNext {
+            player: PlayerRef::You,
+            part: 5,
+        })
+        .err(),
+        Some("compile:skip part".to_owned())
+    );
+}
+
+#[test]
+fn flip_won_by_emits_flip_for_the_named_seat() {
+    use gx_ir::flow::Cond;
+    let ev = TriggerEvent::Cast {
+        players: gx_ir::filter::PlayerSet::All,
+        spells: Filter::Any,
+    };
+    let b = Body {
+        effects: vec![Effect::If {
+            cond: Cond::Not(Box::new(Cond::FlipWonBy(PlayerRef::EventSubject))),
+            then: vec![Effect::LoseLife(
+                gx_ir::filter::PlayerSet::One(PlayerRef::You),
+                Value::Fixed(1),
+            )],
+            otherwise: vec![],
+        }],
+        ..Default::default()
+    };
+    let row = layout::trigger_row(&ev, &b, &Subtypes::default()).expect("compiles");
+    let mut text = String::new();
+    disassemble(&row.ops, &mut text).expect("disassembles");
+    assert_eq!(count(&text, "FLIP r"), 1, "{text}");
+    assert!(text.contains(", ctx.event_a"), "{text}");
+}

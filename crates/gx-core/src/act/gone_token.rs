@@ -7,19 +7,21 @@
 //! writes two link rows of the token before the batch moves it: `marks::link::GONE_CARD` and
 //! `GONE_LOOKS`. `control::choose::departed` reads them.
 //!
-//! They are kept as long as something names the token ([`waits`]). [`forget`] frees the others: before
+//! They are kept as long as something names the token ([`waits`]), also a trigger that has fired and is
+//! not on the stack yet. [`forget`] frees the others: before
 //! [`note`] writes more, so that a loop that uses up a token each time round looks the same each time
 //! (CR 104.4b); and, by [`settle`], before the row of a paid object is written and as a source is chosen.
 //! The turn sweep frees them too.
 //!
 //! Only a program with such a choice has them (`gx_prog::rare::SOURCE_PICK`). With no two free rows
 //! nothing is written and the token is no choice: they never take a row from another record, and
-//! any other record that finds the pool full takes theirs.
+//! any other record that finds the pool full takes theirs. The row of a payment that names the token by
+//! its tag goes with it or before it, so the tag never comes to mean a later token.
 //!
 //! Design: [05-cast-resolve.md](../../../../docs/hld/05-cast-resolve.md).
 
 use gx_state::event::emit::Regions;
-use gx_state::event::{EmitError, EmitStore, Event, EventKind as K, emit, next_batch};
+use gx_state::event::{EmitError, EmitStore, Event, EventKind as K, emit, next_batch, stack_word};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
@@ -29,8 +31,8 @@ use gx_view::chars;
 use gx_view::derive::{Buffer, Program, PullCx, Source, ViewId};
 
 use super::{ActError, lki};
-use crate::control::choose::departed::{card, is_named, looks, unrecorded};
-use crate::marks::link::{GONE_CARD, GONE_LOOKS};
+use crate::control::choose::departed::{card, has_older, is_named, looks, unrecorded};
+use crate::marks::link::{GONE_CARD, GONE_LOOKS, PAID_OBJECT, tag};
 use crate::marks::used_rows;
 use crate::replace::ReplError;
 
@@ -44,14 +46,23 @@ fn ends<B: ?Sized>(r: &Regions<'_, B>, ev: &Event) -> Option<usize> {
     (s.status & (status::TOKEN | status::COPY) != 0 && s.stack_source == 0).then_some(si)
 }
 
-/// Whether link row `rec` is one of a token that something waiting to act still names, so that the
-/// choice of a source of damage may read it yet (CR 609.7a).
+/// Whether link row `rec` is one of a token that something waiting to act still names, or a trigger that
+/// will be put on the stack, so that the choice of a source of damage may read it yet (CR 609.7a).
 pub(crate) fn waits<B: ?Sized>(
     r: &Regions<'_, B>,
     prog: &dyn Program,
     rec: &LinkedAbilityRecord,
 ) -> bool {
-    matches!(rec.link, GONE_CARD | GONE_LOOKS) && is_named(r, prog, rec.owner)
+    matches!(rec.link, GONE_CARD | GONE_LOOKS)
+        && (is_named(r, prog, rec.owner) || pends(r, rec.owner))
+}
+
+/// Whether the group of a trigger that waits to be put on the stack lists the object `raw` (CR 603.3).
+fn pends<B: ?Sized>(r: &Regions<'_, B>, raw: u32) -> bool {
+    let o = ObjRef::from_u32(raw);
+    used_rows(r.pending_free, r.pending.len())
+        .filter_map(|i| stack_word::run(r.pending.get(i)?.group_at))
+        .any(|(at, n)| r.targets.get(at..at + n).is_some_and(|t| t.contains(&o)))
 }
 
 /// Frees the rows of each token that is gone and that nothing names any more, in event batch `batch`, or
@@ -127,6 +138,27 @@ fn write<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
     Ok(())
 }
 
+/// Frees each row that names the token `o` by its tag, as it leaves with no room to be remembered: the
+/// row names nothing any more, and a later token that the tag fits would be taken for it (CR 400.7, 609.7a).
+fn unpay<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
+    (g, d, log): (&mut G, &mut G::Derived, &mut L),
+    o: u32,
+    batch: u16,
+) -> Result<(), EmitError> {
+    loop {
+        let row = {
+            let r = g.regions();
+            let mut used = used_rows(r.links_free, r.links.len());
+            // While an older token is remembered the tag means that one.
+            let names = |l: &LinkedAbilityRecord| l.link == PAID_OBJECT && l.value == tag(o);
+            used.find(|&i| r.links.get(i).is_some_and(names) && !has_older(&r, o))
+        };
+        let Some(row) = row else { return Ok(()) };
+        let clear = Event::new(K::LinkClear, batch).with_c(row as u32);
+        emit::<J, L, G>(g, d, log, &clear, &[])?;
+    }
+}
+
 /// Remembers each token and copy that `rows` moves and something waiting to act names.
 ///
 /// Cost: one test per row; for a token or copy, one read of what waits to act.
@@ -158,6 +190,7 @@ where
         };
         forget::<J, L, G>((&mut *g, &mut *d, &mut *log), pcx.prog, Some(batch)).map_err(refused)?;
         if !has_room(&g.regions()) {
+            unpay::<J, L, G>((&mut *g, &mut *d, &mut *log), ev.a, batch).map_err(refused)?;
             continue;
         }
         pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;

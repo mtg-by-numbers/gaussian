@@ -44,7 +44,8 @@ pub const PATCH_WORDS: usize = 5;
 /// `Patch::flags` bit 0: the patch holds a size (`power`, `toughness`).
 pub const PATCH_SIZE: u8 = 1;
 
-const MAX_PATCHES: usize = 80;
+/// The most patches a store of any seat count holds.
+pub const MAX_PATCHES: usize = 80;
 const _: () = assert!(crate::store::n8::S / 16 <= MAX_PATCHES);
 
 /// A patch's staged content: its parent, program template, and optional size.
@@ -101,6 +102,36 @@ pub fn patch_body_from_words(w: &[u16]) -> Option<PatchBody> {
         parent: u8::try_from(w0).ok()?,
         template: w1,
         size,
+    })
+}
+
+/// [`patch_row`]'s bit for a patch that has a size.
+const ROW_SIZE: u32 = 1 << 24;
+
+/// The `b` of the `PatchAdd` row that makes patch `b`, for what reads the batch before it is written: the template,
+/// or a size, whose patch has no template, as two bytes; and the parent above them. A number past a byte is the
+/// nearest that fits. The fold reads the payload alone.
+pub fn patch_row(b: &PatchBody) -> u32 {
+    let byte = |n: i16| u32::from(n.clamp(-128, 127) as i8 as u8);
+    let low = match b.size {
+        Some((p, t)) => ROW_SIZE | byte(p) | byte(t) << 8,
+        None => u32::from(b.template),
+    };
+    low | u32::from(b.parent) << 16
+}
+
+/// The patch that `PatchAdd` row `ev` makes, by [`patch_row`]; `None` for a row that does not say (0).
+pub fn patch_from_row(ev: &Event) -> Option<Patch> {
+    let (b, sized) = (ev.b, ev.b & ROW_SIZE != 0);
+    let byte = |at: u32| i16::from((b >> at) as u8 as i8);
+    (b != 0).then(|| Patch {
+        parent: (b >> 16) as u8,
+        refs: 0,
+        template: if sized { 0 } else { b as u16 },
+        power: if sized { byte(0) } else { 0 },
+        toughness: if sized { byte(8) } else { 0 },
+        flags: if sized { PATCH_SIZE } else { 0 },
+        reserve: [0; 15],
     })
 }
 

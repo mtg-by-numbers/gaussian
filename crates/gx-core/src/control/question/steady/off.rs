@@ -20,6 +20,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::zone;
 use gx_view::ce::{self, part::Op, part::static_cond as cond};
 use gx_view::chars;
+use gx_view::chars::ch_flag::{RULE_SPARE_SHIFT, spare};
 use gx_view::derive::{Buffer, Program, View};
 use gx_view::repl_index;
 
@@ -196,9 +197,11 @@ fn ends(prog: &dyn Program, (card, face): (u16, u8), i: u8, could: u8) -> bool {
 
 /// Whether static ability `i` of `(card, face)` does no more than give power, toughness and
 /// keywords, or forbid attacks and blocks.
-fn gives(prog: &dyn Program, (card, face): (u16, u8), i: u8) -> bool {
+pub(in crate::control) fn gives(prog: &dyn Program, (card, face): (u16, u8), i: u8) -> bool {
     let only = |p: ce::part::Part| match p.op {
-        Op::AddKeywords | Op::Rule => true,
+        Op::AddKeywords => true,
+        // CR 602.5: once it ends, there are abilities to activate that there were not.
+        Op::Rule => p.arg & (u64::from(spare::CANT_ACTIVATE) << RULE_SPARE_SHIFT) == 0,
         Op::ModPt => !p.from_regs && p.p >= 0 && p.t >= 0,
         _ => false,
     };

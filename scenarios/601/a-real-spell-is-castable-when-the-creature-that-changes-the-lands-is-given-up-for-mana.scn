@@ -1,0 +1,59 @@
+# A real creature (Oracle id 6800d01c-345d-4932-a2a4-8df0fb1902f2) makes every nonbasic
+# land add {R} and nothing else, and a real artifact (Oracle id
+# 4d18bcba-a346-445e-a182-6cc30b7e066d) gives a creature up for {C}{C}. A real land
+# (Oracle id 02418479-9455-417f-a6a1-004356faff37) adds {W} or {U} by itself, and a real
+# creature (Oracle id 9cea8783-c7d7-49f9-b23d-324309efc140) adds what a land of its player
+# could. A real {U}{U} spell (Oracle id 626882c5-15a8-43ea-ab08-33a7e949c88c) can be paid:
+# the first creature is given up in the payment, its effect ends at once, and the land and
+# the other creature add {U} each (CR 106.7, 601.2g, 605.3a, 611.3b). The {C}{C} stays.
+scenario a-real-spell-is-castable-when-the-creature-that-changes-the-lands-is-given-up-for-mana
+cites 601.2g
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana oracle
+def "Stand-in Moonlit" oracle 6800d01c-345d-4932-a2a4-8df0fb1902f2
+def "Stand-in Slab" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+def "Stand-in Shoal" oracle 02418479-9455-417f-a6a1-004356faff37
+def "Stand-in Mimic" oracle 9cea8783-c7d7-49f9-b23d-324309efc140
+def "Stand-in Recall" oracle 626882c5-15a8-43ea-ab08-33a7e949c88c
+def "Stand-in Bystander" oracle 000d5588-5a4c-434e-988d-396632ade42c
+
+[setup]
+autopay
+card p2 battlefield "Stand-in Bystander" as @foe
+card p1 battlefield "Stand-in Moonlit" as @changer
+card p1 battlefield "Stand-in Slab" as @altar
+card p1 battlefield "Stand-in Shoal" as @land
+card p1 battlefield "Stand-in Mimic" as @mirror
+card p1 hand "Stand-in Recall" as @h0
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @h0
+
+[actions]
+p1 cast @h0 target @mirror target @foe
+
+[expect]
+offered activate @altar 0
+not-offered choose abandon
+
+[actions]
+p1 activate @altar sacrifice @changer
+
+[expect]
+offered activate @land 1
+offered activate @mirror 1
+
+[actions]
+p1 activate @land ability 1
+p1 activate @mirror ability 1
+
+[expect]
+decision p1 priority
+zone @h0 stack
+pool p1 2

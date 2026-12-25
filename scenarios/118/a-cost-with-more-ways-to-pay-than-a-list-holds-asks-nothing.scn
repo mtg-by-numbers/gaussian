@@ -1,0 +1,26 @@
+# CR 118.3a, 601.2h: ten mana of each of six kinds, and an X spell (Oracle id below) that takes 30
+# of the 60. Tens of thousands of ways to pay leave different mana; a list of actions holds 1,024.
+# Engine point: the payer is not asked then, and the spell is cast (#6767).
+scenario a-cost-with-more-ways-to-pay-than-a-list-holds-asks-nothing
+cites 118.3a 601.2h
+source cr-rule 118.3a
+seats 2
+format duel
+tag oracle mana
+def "Card A" oracle 9eb2912d-2130-49f2-9529-b58fa5a97a15
+
+[setup]
+card p1 hand "Card A" as @x
+mana p1 {W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{B}{B}{B}{B}{B}{B}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{C}{C}{C}{C}{C}{C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x x 29 target p1 hold-mana
+
+[expect]
+decision p1 priority main1
+zone @x stack
+pool p1 30

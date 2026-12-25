@@ -30,6 +30,7 @@ offered cast @kicked
 
 [actions]
 p1 cast @kicked kick 1
+p1 choose 0
 
 [expect]
 decision p1 priority

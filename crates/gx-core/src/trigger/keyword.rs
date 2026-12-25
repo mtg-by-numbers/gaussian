@@ -579,7 +579,7 @@ pub fn ward_on_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     stack_obj: ObjRef,
     caster: u8,
 ) -> Result<(), StepError> {
-    let (first, count) = {
+    let run = {
         let r = cx.g.regions();
         let Some(si) = store::resolve(r.slots, stack_obj) else {
             return Ok(());
@@ -593,11 +593,37 @@ pub fn ward_on_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         };
         run
     };
-    let mut tgts = [0u32; stack_word::MAX_RUN];
+    if run.1 > stack_word::MAX_RUN {
+        return ward_on_many(cx, stack_obj, caster, run);
+    }
+    ward_on_run::<{ stack_word::MAX_RUN }, J, L, G, C>(cx, stack_obj, caster, run)
+}
+
+/// [`ward_on_targets`] for a run past [`stack_word::MAX_RUN`] entries (CR 601.2c).
+#[cold]
+#[inline(never)]
+fn ward_on_many<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    stack_obj: ObjRef,
+    caster: u8,
+    run: (usize, usize),
+) -> Result<(), StepError> {
+    ward_on_run::<{ stack_word::MAX_TARGETS }, J, L, G, C>(cx, stack_obj, caster, run)
+}
+
+/// [`ward_on_targets`] for the targets run `(first, count)`, of at most `N` entries.
+#[inline]
+fn ward_on_run<const N: usize, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    stack_obj: ObjRef,
+    caster: u8,
+    (first, count): (usize, usize),
+) -> Result<(), StepError> {
+    let mut tgts = [0u32; N];
     let mut nt = 0usize;
     {
         let r = cx.g.regions();
-        for i in 0..count.min(stack_word::MAX_RUN) {
+        for i in 0..count {
             if let Some(&obj) = r.targets.get(first + i) {
                 let v = obj.to_u32();
                 if v >= crate::exec::SEAT_LIMIT
@@ -613,13 +639,19 @@ pub fn ward_on_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     if nt == 0 {
         return Ok(());
     }
-    ward_on(cx, stack_obj, caster, tgts.get(..nt).unwrap_or(&[]))
+    ward_on::<N, J, L, G, C>(cx, stack_obj, caster, tgts.get(..nt).unwrap_or(&[]))
 }
 
-/// [`ward_on_targets`] for the distinct objects `tgts`, at most a run of them,
+/// [`ward_on_targets`] for the distinct objects `tgts`, at most `N` of them,
 /// that become targets of `stack_obj` now.
 #[inline]
-pub(super) fn ward_on<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn ward_on<
+    const N: usize,
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     stack_obj: ObjRef,
     caster: u8,
@@ -628,7 +660,7 @@ pub(super) fn ward_on<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     cx.pull(ViewId::Chars)?;
     // The targets whose final entry has ward and is an opponent's: the trace
     // runs for those alone (one full walk each, #1577).
-    let mut slots = [(0usize, 0u32); stack_word::MAX_RUN];
+    let mut slots = [(0usize, 0u32); N];
     let mut ns = 0usize;
     {
         let r = cx.g.regions();

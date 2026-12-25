@@ -20,6 +20,7 @@ use gx_core::control::{
 };
 use gx_core::replace::{MAX_ROWS, Rows};
 use gx_state::event::emit::SHIELD_WORDS;
+use gx_state::event::emit::patch::{PATCH_WORDS, PatchBody, patch_body_to_words, patch_row};
 use gx_state::event::{Event, EventKind as K, SourceFlag, emit};
 use gx_state::journal::{Capacity, CapacityExceeded, FullLog, Journal, NoJournal};
 use gx_state::rng::ChanceSource;
@@ -578,6 +579,61 @@ fn make_corrupt_base() -> (
             .unwrap();
     let f = frame_ref(&mut *g, &mut *d, &mut *x, at);
     (g, d, x, f)
+}
+
+/// CR 614.12, 707.9b: a frame of an older save, whose `PatchAdd` rows hold no short form of
+/// their patch (`b` 0), loads with the same rows as one written now: a patch with a template,
+/// one on top of it, and one with a size.
+#[test]
+fn a_patch_row_without_its_short_form_gets_it_from_the_payload() {
+    let body = |parent, template, size| PatchBody {
+        parent,
+        template,
+        size,
+    };
+    let made = [
+        body(0, 7, None),
+        body(1, 9, None),
+        body(0, 0, Some((-1, 4))),
+    ];
+    // Three words of something else come first.
+    let mut pay = [0xBEEFu16; 3 + 3 * PATCH_WORDS];
+    for (i, b) in made.iter().enumerate() {
+        assert!(patch_body_to_words(b, &mut pay[3 + i * PATCH_WORDS..]));
+    }
+    let loaded = |old: bool| {
+        let (mut g, mut d, mut x) = setup_n4(0);
+        let (mut ev_buf, mut app_buf) = ([Event::ZERO; MAX_ROWS], [repl_index::EMPTY; MAX_ROWS]);
+        let mut rows = Rows::over(ReplBuf {
+            ev: &mut ev_buf,
+            applied: &mut app_buf,
+        });
+        rows.push(Event::draw(1, 0, 0)).unwrap();
+        for (i, b) in made.iter().enumerate() {
+            let ev = Event::new(K::PatchAdd, 1)
+                .with_a((3 + i * PATCH_WORDS) as u32)
+                .with_b(if old { 0 } else { patch_row(b) })
+                .with_c(i as u32 + 1);
+            rows.push(ev).unwrap();
+        }
+        let open = Open {
+            batch: 1,
+            cursor: 0,
+            cand: repl_index::EMPTY,
+            own_cand: false,
+            decider: 0,
+        };
+        let at =
+            rframe::suspend::<NoJournal, (), n4::Store>(&mut g, &mut d, &mut (), &rows, &open, &pay)
+                .unwrap();
+        let f = frame_ref(&mut *g, &mut *d, &mut *x, at);
+        let got = run_one(&mut *g, &mut *d, &mut *x, f, MAX_PAY, true, rframe::load);
+        assert_eq!((got.res, got.n), (Ok((1, 0)), 4));
+        got.ev[..4].to_vec()
+    };
+    let new = loaded(false);
+    assert!(new[1..].iter().all(|e| e.b != 0));
+    assert_eq!(loaded(true), new);
 }
 
 /// (b) Corrupt frames produce the exact same error (`BadFrame` or `Stall`) as

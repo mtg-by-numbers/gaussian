@@ -131,7 +131,7 @@ impl<B: MarkOps> Regions<'_, B> {
         let (t, _) = self.set_tail().ok_or(EmitError::Stale(ev.b))?;
         let (at, word) = self.set_run_word(t).ok_or(bad)?;
         let (i, n) = (ev.b as usize, ev.c() as usize);
-        if n == 0 || n > stack_word::MAX_RUN || i >= n {
+        if n == 0 || n > stack_word::MAX_GROUP || i >= n {
             return Err(bad);
         }
         let words = payload.get(ev.a as usize..).ok_or(bad)?;

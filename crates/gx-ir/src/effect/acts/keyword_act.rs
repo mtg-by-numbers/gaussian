@@ -111,6 +111,18 @@ pub enum KeywordAct {
         /// How many.
         n: Value,
     },
+    // SIGN: gx-a4e7 #7324, appended
+    /// The player skips their next occurrence of `part` (CR 500.11, 614.10):
+    /// `0` untap step, `1` upkeep step, `2` draw step, `3` combat phase,
+    /// `4` turn (`gx_core::control::turn::skip` codes). Two skips skip two
+    /// occurrences (CR 614.10b); a skip made during a step applies to the
+    /// next one (CR 614.10a).
+    SkipNext {
+        /// Who skips the turn, phase or step.
+        player: PlayerRef,
+        /// Which part (`0` untap, `1` upkeep, `2` draw, `3` combat, `4` turn).
+        part: u8,
+    },
 }
 
 /// The three face-down actions of [`KeywordAct::Manifest`].
