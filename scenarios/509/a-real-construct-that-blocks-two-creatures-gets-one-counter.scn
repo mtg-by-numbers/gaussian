@@ -1,0 +1,47 @@
+# A creature that gets a +1/+1 counter whenever it blocks (oracle id
+# 1932a19a-0c2b-4d16-a2ba-34ed136d8e70), with an enchantment that lets it block two attackers: it
+# is declared as a blocker once, so it gets one counter (CR 509.3a).
+scenario a-real-construct-that-blocks-two-creatures-gets-one-counter
+cites 509.3a
+source cr-rule 509.3a
+seats 4
+format commander
+tag combat trigger static oracle multiplayer
+def "Raised Floor" oracle b59053d5-b5f2-44aa-a29c-7f3908d86577
+def "Small Engine" oracle 1932a19a-0c2b-4d16-a2ba-34ed136d8e70
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Field Hound" as @one
+card p1 battlefield "Field Hound" as @two
+card p2 battlefield "Raised Floor"
+card p2 battlefield "Small Engine" as @engine
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @one p2
+p1 attack @two p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @engine @one
+p2 block @engine @two
+[expect]
+decision p1 priority
+count p2 stack 1
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+counter @engine +1/+1 1

@@ -49,6 +49,7 @@ pub const KINDS: &[&str] = &[
     "DamageKind::Combat",
     "DamageSubject::Recipient",
     "DamageRecipients::Objects",
+    "ReplacedPlayerEvent::Draw",
     "ReplacedPlayerEvent::GainLife",
     "ReplacedPlayerEvent::GetEnergy",
     "Operation::ModifyEvent",
@@ -66,7 +67,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "replace/14";
+pub const VERSION: &str = "replace/16";
 
 /// Whether the `EventChange` `change` prevents all of the damage (CR 615.1):
 /// `PreventDamage` of `All`. Schema 239 gave the change its amount; a
@@ -119,7 +120,9 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
         if field(player, "event").str() == Some("GetEnergy") {
             get_energy_times(player, x)?
         } else {
-            gain_life_plus(player, x)?
+            gain_life_plus(player, x)
+                .or_else(|| super::replace_less::gain_instead(player, x))
+                .or_else(|| super::replace_draw::repl(player, x))?
         }
     };
     Some(Ok(Ability::Replacement(r)))
@@ -558,7 +561,7 @@ pub(crate) fn add_constant(v: &Value) -> Option<u8> {
 }
 
 /// Whether `v` is the event's amount ("that much", CR 603.2).
-fn is_event_amount(v: &Value) -> bool {
+pub(super) fn is_event_amount(v: &Value) -> bool {
     kind(v) == Some("EventAmount")
 }
 
@@ -576,6 +579,10 @@ pub(crate) enum DamageChange {
     Times(u8),
     /// Prevent half of it, rounded up (CR 615.1).
     HalfUp,
+    /// Take `n` off it, which prevents nothing (CR 614.1a).
+    Minus(u8),
+    /// Halve it, rounded down, which prevents nothing (CR 614.1a).
+    HalfDown,
 }
 
 /// Whether `n`, what a prevention takes "up to", is half the event's amount
@@ -650,25 +657,30 @@ pub(crate) fn damage_any(d: &Value, change: DamageChange) -> Option<Repl> {
             kind: dk,
             amount,
         }),
-        // These two name both recipient sets; with objects only there is no
-        // player set that means none, so that shape keeps its refusal.
-        DamageChange::Plus(amount) => Some(Repl::DamagePlus {
+        // These two name both recipient sets; a change for objects alone is a
+        // `DamageEdit`.
+        DamageChange::Plus(amount) if players.is_some() => Some(Repl::DamagePlus {
             sources,
             objects: objects.unwrap_or_else(none),
             players: players?,
             kind: dk,
             amount,
         }),
-        DamageChange::Times(factor) if dk == DamageClass::Any => Some(Repl::DamageMultiply {
-            sources,
-            objects: objects.unwrap_or_else(none),
-            players: players?,
-            factor,
-        }),
-        // The other kinds of multiplier and the halved prevention (#2726).
-        DamageChange::Times(_) | DamageChange::HalfUp => {
+        DamageChange::Times(factor) if dk == DamageClass::Any && players.is_some() => {
+            Some(Repl::DamageMultiply {
+                sources,
+                objects: objects.unwrap_or_else(none),
+                players: players?,
+                factor,
+            })
+        }
+        // The other multipliers, additions and halvings (#2726, #7307).
+        _ => {
             let how = match change {
                 DamageChange::Times(n) => DamageHow::Times(n),
+                DamageChange::Plus(n) => DamageHow::Plus(n),
+                DamageChange::Minus(n) => DamageHow::Minus(n),
+                DamageChange::HalfDown => DamageHow::HalfDown,
                 _ => DamageHow::PreventHalfUp,
             };
             Some(Repl::DamageEdit(Box::new(DamageEdit {

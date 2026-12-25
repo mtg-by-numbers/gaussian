@@ -18,6 +18,7 @@ pub mod judge;
 pub mod legal;
 pub mod mana;
 pub mod marks;
+pub mod payment;
 pub mod replace;
 pub(crate) mod rollback;
 pub mod stun;

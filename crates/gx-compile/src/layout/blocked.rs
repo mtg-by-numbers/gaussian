@@ -14,7 +14,7 @@
 
 use gx_ir::ability::TriggerEvent;
 use gx_prog::filter::{Filter, cmp};
-use gx_prog::spell::{Cond, cond};
+use gx_prog::spell::{Cond, cond, seat};
 
 use crate::filter::{self, Refusal, Site, Subtypes};
 
@@ -48,6 +48,16 @@ pub(super) fn peel(ev: &TriggerEvent) -> (&TriggerEvent, Option<&gx_ir::filter::
     match ev {
         TriggerEvent::PairOther(inner, other) => (inner.as_ref(), Some(other)),
         _ => (ev, None),
+    }
+}
+
+/// The seat bits of a row on `ev`: "whenever [a creature] blocks" is heard once per combat for the
+/// creature (CR 509.3a), "blocks a creature" once for each creature it blocks (CR 509.3b).
+pub(super) fn once(ev: &TriggerEvent, other: Option<&gx_ir::filter::Filter>, bits: u8) -> u8 {
+    if matches!(ev, TriggerEvent::Blocks(_)) && other.is_none() {
+        bits | seat::FIRST
+    } else {
+        bits
     }
 }
 

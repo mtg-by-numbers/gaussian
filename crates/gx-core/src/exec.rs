@@ -52,6 +52,7 @@ mod follow;
 mod library;
 pub(crate) use library::ScryState;
 pub(crate) use library::put_flag;
+pub(crate) use library::zones_head;
 mod mana;
 mod mid_sba;
 mod obj_ops;
@@ -577,7 +578,13 @@ impl<'w> Exec<'w> {
                 let count = amount(get!(b)) as usize; // CR 107.1b: a negative count mills nothing (F18)
                 self.mill(g, s as usize, count, pc)?;
             }
-            Opcode::Draw => self.draw::<J, L, G>(g, d, log, routine, ins, pc)?,
+            Opcode::Draw => {
+                self.draw::<J, L, G>(g, d, log, routine, ins, pc)?;
+                // CR 104.1: a win in place of a draw ends the game, and the routine.
+                if !self.open && Self::game_over(g) {
+                    return Ok(Some(0));
+                }
+            }
             Opcode::Drawn => self.drawn_op(ins),
             Opcode::Shuffle => self.shuffle_op(g, chance, routine, ins, pc)?,
             // ---------------- mana (CR 106.4)

@@ -1,0 +1,58 @@
+# A real sorcery (Oracle id 69872a9a-fe54-4e58-940c-89395af71acd) searches library and/or graveyard for a
+# creature card and puts it onto the battlefield. A creature taken from the graveyard triggers both its own
+# enters ability and a permanent watching cards leave the graveyard.
+scenario a-card-found-in-a-graveyard-triggers-entry-and-leaving
+cites 701.24a
+source cr-rule 701.24a
+seats 4
+format commander
+tag decision oracle triggered
+def "Stand-in Finale" oracle 69872a9a-fe54-4e58-940c-89395af71acd
+def "Stand-in Healer" oracle 1050f029-60d4-4769-b39f-9100c949a822
+def "Stand-in Watcher" oracle a3275d80-112b-4839-a014-e44ef48d2e6b
+
+[setup]
+tape shuffle p1 4 3 2 1
+card p1 battlefield "Stand-in Watcher" as @watcher
+card p1 hand "Stand-in Finale" as @finale
+card p1 graveyard "Stand-in Healer" as @healer
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+mana p1 {1}{G}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @finale x 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered choose @healer
+offered choose done
+
+[actions]
+p1 choose @healer
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @healer battlefield
+life p1 43
+count p1 hand 1
+events Shuffle 1
+tape-empty

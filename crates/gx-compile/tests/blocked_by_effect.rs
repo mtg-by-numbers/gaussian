@@ -88,3 +88,30 @@ fn a_set_recipient_and_the_other_direction_keep_a_named_refusal() {
     .expect_err("the other direction refuses");
     assert_eq!(e, "engine:cant block by effect");
 }
+
+/// CR 611.2c: an effect on its own source names one object, as a target does.
+#[test]
+fn an_effect_on_its_source_carries_the_same_check() {
+    let on = Recipient::Objects(ObjSet::One(ObjRef::Source));
+    let row = compile(on, vec![Change::BlockedBy(Box::new(small()))]).expect("one object compiles");
+    assert!(row.effects.spell[0][0].block.is_some());
+}
+
+/// CR 509.1a, 611.2a: "can block an additional creature this turn" is a count on the one object
+/// the effect names; a set refuses by name.
+#[test]
+fn a_block_count_effect_is_a_check_on_one_object() {
+    let row = compile(Recipient::Target(0), vec![Change::BlockExtra(2)]).expect("compiles");
+    let c = row.effects.spell[0][0]
+        .block
+        .as_deref()
+        .expect("the part carries its check");
+    assert_eq!((c.kind, c.pips[0]), (Kind::BlockExtra, 2));
+    let set = Recipient::Objects(ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::Type(CardType::Creature),
+    });
+    let e = compile(set, vec![Change::BlockExtra(1)]).expect_err("a set refuses");
+    assert_eq!(e, "engine:block extra effect set");
+}

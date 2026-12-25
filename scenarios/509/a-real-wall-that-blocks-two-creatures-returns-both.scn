@@ -1,0 +1,66 @@
+# "Whenever this creature blocks a creature" is heard once for each creature it blocks (oracle id
+# 5825d718-6a32-4f4c-9b56-1a50051cfe28), unlike "whenever this creature blocks". An enchantment
+# lets the wall block two attackers: two triggers, and both go home at end of combat (CR 509.3b).
+scenario a-real-wall-that-blocks-two-creatures-returns-both
+cites 509.3b
+source cr-rule 509.3b
+seats 4
+format commander
+tag combat trigger static oracle multiplayer
+def "Raised Floor" oracle b59053d5-b5f2-44aa-a29c-7f3908d86577
+def "Tide Wall" oracle 5825d718-6a32-4f4c-9b56-1a50051cfe28
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Field Hound" as @one
+card p1 battlefield "Field Hound" as @two
+card p1 battlefield "Field Hound" as @three
+card p2 battlefield "Raised Floor"
+card p2 battlefield "Tide Wall" as @wall
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @one p2
+p1 attack @two p2
+p1 attack @three p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @wall @one
+p2 block @wall @two
+p2 order 0
+[expect]
+count p2 stack 2
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 order 0
+p1 pass-to p1 main2
+[expect]
+zone @one hand
+zone @two hand
+zone @three battlefield
+life p2 38

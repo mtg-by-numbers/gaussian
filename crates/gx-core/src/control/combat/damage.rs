@@ -261,7 +261,8 @@ fn killed_first<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The combat damage `u` deals (CR 510.1a): its power, or its toughness when
-/// a rule says so (CR 510.1c, 609.4), never below 0. A game whose program has
+/// a rule says so (CR 510.1c, 609.4), never below 0; none while an effect says
+/// it assigns none. A game whose program has
 /// no rule reads the power and nothing else.
 #[inline]
 pub(super) fn dealt<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -270,6 +271,9 @@ pub(super) fn dealt<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 ) -> u32 {
     // Engine point (CR 120.2a): wrong, every creature deals combat damage equal
     // to its toughness.
+    if super::checks::assigns_none(cx, u.obj) {
+        return 0;
+    }
     let rule = gx_state::mutant::on("combat-damage-is-toughness")
         || cx.env.derive.prog.has_rules()
             && (by_toughness(cx, u) || gx_state::mutant::on("toughness-damage-sticks"));

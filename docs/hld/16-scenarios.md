@@ -1627,6 +1627,7 @@ decision, does two things that must change nothing (`run::trials`):
 | Real steps ([05](05-cast-resolve.md#real-steps-inside-a-listing)) are made and taken back at several places inside every listing, for each seat's mana abilities | the list, the state hash and every generation but the undone facets' are those of a run without them |
 | The same decision is listed from the `derived` the game has, from one whose keys are cleared, and from one of zeros | the three lists are equal |
 | A listed mana ability is made as a trial and by the player's own answers | the two boards are equal |
+| Each closed packed row ([05](05-cast-resolve.md#packed-rows)) of the seat that decides is made as a trial, alone and after one other (`crates/gx-scenario/tests/packed.rs`) | the board is the one the records say, and so are the rows usable next and their picks |
 
 Three engines that are wrong on purpose show that it can fail: one that keeps the undone `CONTROL`
 generation, one that puts every generation back, one that puts nothing aside. The check is on in

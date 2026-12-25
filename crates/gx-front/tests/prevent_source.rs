@@ -8,7 +8,7 @@ use gx_front::fields;
 use gx_front::ir::ability::Ability;
 use gx_front::ir::effect::{Effect, Recipient};
 use gx_front::ir::filter::{CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
-use gx_front::ir::shield::RedirectTo;
+use gx_front::ir::shield::{NextSource, NextThen, NextTime, RedirectTo};
 use gx_front::json::{Value, parse};
 use gx_front::lower::ability;
 use gx_front::lower::index::Index;
@@ -20,6 +20,18 @@ fn json(s: &str) -> Value {
 
 fn chosen(sources: Filter, to: Option<Recipient>) -> Effect {
     Effect::PreventNextFromChosenSource { sources, to }
+}
+
+fn next(from: NextSource, to: Option<Recipient>, then: NextThen) -> Effect {
+    Effect::NextTimeFrom(Box::new(NextTime { from, to, then }))
+}
+
+fn any() -> NextSource {
+    NextSource::Chosen(Filter::Any)
+}
+
+fn on(o: ObjRef) -> NextSource {
+    NextSource::Object(o)
 }
 
 const PREVENT: &str = r#"{"args":{"change":{"PreventDamage":"All"}},"kind":"ModifyEvent"}"#;
@@ -116,8 +128,40 @@ fn out_of_scope_shapes_stay_refused() {
     }
 }
 
+/// CR 615.5: the life gained is the damage this shield prevented and goes to its
+/// controller; a gain by another player or of another number refuses.
+#[test]
+fn a_prevention_followed_by_its_life_lowers() {
+    let you = || Some(Recipient::Players(PlayerSet::One(PlayerRef::You)));
+    let body = |performed: u32, who: &str| {
+        let text = format!(
+            r#"{{"instructions":[
+            {{"args":{{"operation":{{"args":{{"constraints":[],"count":{{"Exactly":{{"args":1,"kind":"Constant"}}}},
+            "objects":{{"args":{ANY_SRC},"kind":"DamageSources"}},
+            "player":{{"kind":"AbilityController"}}}},"kind":"ChooseObjects"}},"result":0}},"kind":"Effect"}},
+            {{"args":{{"operation":{{"args":{{"body":{{"instructions":[
+            {{"args":{{"operation":{PREVENT},"result":1}},"kind":"Effect"}},
+            {{"args":{{"operation":{{"args":{{"amount":{{"args":{performed},"kind":"Performed"}},
+            "players":{who}}},"kind":"GainLife"}},"result":4294967295}},"kind":"Effect"}}]}},
+            "duration":"EndOfTurn","event":{{"Damage":{{"grouping":"SourceRecipient","kind":"Any",
+            "recipients":{YOU_REC},"source_kind":"Any",
+            "sources":{{"args":{{"args":{{"index":0,"phase":"Before","result":0}},"kind":"Result"}},"kind":"SameObject"}},
+            "subject":"Recipient"}}}},"limit":"NextOccurrence"}},"kind":"CreateReplacement"}},"result":4294967294}},"kind":"Effect"}}
+            ]}}"#
+        );
+        let body = json(&text);
+        let (res, ledger) = fields::armed(&body, || ability::body(Some(&body), Vec::new()));
+        res.map(|b| (b.effects, ledger.unread(&body).len()))
+    };
+    let you_gain = r#"{"args":{"kind":"AbilityController"},"kind":"One"}"#;
+    let want = next(any(), you(), NextThen::GainLife);
+    assert_eq!(body(1, you_gain), Ok((vec![want], 0)));
+    assert!(body(0, you_gain).is_err(), "the choice is no amount");
+    assert!(body(1, r#"{"kind":"All"}"#).is_err(), "everyone gains");
+}
+
 /// CR 608.2d, 615.1, 615.6, 615.9: real release cards lower whole through
-/// `Index::open`, while redirect/rider/half-damage cards stay refused.
+/// `Index::open`, while a half-damage card stays refused.
 #[test]
 fn release_chosen_source_cards_lower() {
     let Some(dir) = ogram::default_dir() else {
@@ -140,6 +184,14 @@ fn release_chosen_source_cards_lower() {
         ("c425fe26-0027-4319-80a9-a053925651cb", chosen(Filter::Any, Some(Recipient::Objects(ObjSet::One(ObjRef::Target(0)))))),
         ("2c964157-d414-4d4e-822b-12ce61e882ff", chosen(Filter::Any, you())),
         ("022dae2e-7fc3-486e-9168-59652d9ab21c", chosen(Filter::ChosenColour, you())),
+        // CR 615.5, 614.9: what follows the next damage of a chosen source, of a target
+        // and of the permanent itself.
+        ("1e1d4d81-4a45-41b5-a781-ae2227b4f4c0", next(any(), you(), NextThen::GainLife)),
+        ("ddfc7dac-f921-4529-935c-6c588890c522", next(any(), you(), NextThen::ExileTop)),
+        ("21565b0d-f814-49ca-8613-f40040c4ba6c", next(any(), None, NextThen::ToItsController)),
+        ("994bcde3-4a76-403d-a6e1-88609a13a99c", next(on(ObjRef::Target(0)), None, NextThen::GainLife)),
+        ("44db1ff5-7082-4da4-8f4f-4a2d2e3d7666", next(on(ObjRef::Target(0)), None, NextThen::Prevented)),
+        ("9d96671c-7a98-48ec-b479-bc451e18264d", next(on(ObjRef::Source), you(), NextThen::Prevented)),
         // CR 614.9: the next damage a chosen source would deal to the target is dealt to you.
         (
             "1e105ab7-fb10-4cfd-ac2f-5e11488cf1b0",
@@ -162,10 +214,6 @@ fn release_chosen_source_cards_lower() {
         });
         assert!(has, "{id}: expected {want:?} in {:?}", lowered.card.abilities);
     }
-    for id in [
-        "1e1d4d81-4a45-41b5-a781-ae2227b4f4c0",
-        "397f53f7-f801-4442-a778-2f26ac246b62",
-    ] {
-        assert!(ix.lower_one(id).expect("lookup ok").is_none(), "{id} should stay refused");
-    }
+    let half = "397f53f7-f801-4442-a778-2f26ac246b62";
+    assert!(ix.lower_one(half).expect("lookup ok").is_none(), "{half} should stay refused");
 }

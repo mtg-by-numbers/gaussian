@@ -227,53 +227,7 @@ impl<G: Layout> Game<G> {
                 let o = gx_core::control::activate::operand(slot, u8::try_from(*i).ok()?);
                 Some([code(class::ACTIVATE, o), code(class::MANA, o)])
             }
-            // A target decision's candidate: the handle's card where it is
-            // now, on the stack for a spell (`cast`'s own code, 601.2c).
-            (Verb::Choose, [Arg::Handle(h)]) => {
-                let c = code(class::CHOOSE, self.slot_of(h).ok()? + OBJECT_BASE);
-                Some([c, c])
-            }
-            // An object choice candidate: `CHOOSE | slot` for a library search
-            // (`Topic::Library`, CR 701.23a), `CHOOSE | OBJECT_BASE + slot` for
-            // all object choices (#642 option A).
-            (Verb::Choose, [Arg::Word(w), Arg::Handle(h)]) if w == "choose" => {
-                let base = match self.pending().ok().flatten().map(|d| d.topic) {
-                    Some(Topic::Library) => 0,
-                    _ => OBJECT_BASE,
-                };
-                // A milled card is a new object in the graveyard (CR 400.7j):
-                // its handle follows the card there.
-                let slot = self.chosen_slot(h)?;
-                let c = code(class::CHOOSE, base + slot as u32);
-                Some([c, c])
-            }
-            // A seat candidate of a mixed choice (proliferate, CR 701.34a):
-            // `CHOOSE | seat`, listed next to the objects.
-            (Verb::Choose, [Arg::Word(w), Arg::Seat(s)]) if w == "choose" => {
-                let c = code(class::CHOOSE, u32::from(s.0));
-                Some([c, c])
-            }
-            // Finishing an object choice with the picks made so far (e.g. a
-            // search that finds nothing, CR 701.23b): `DONE`.
-            (Verb::Choose, [Arg::Word(w)]) if w == "done" => {
-                let c = code(class::DONE, 0);
-                Some([c, c])
-            }
-            // A mode decision's entry: mode N, or `DONE` (CR 601.2b, 700.2).
-            (Verb::Choose, [Arg::Int(m)]) => {
-                let c = code(class::CHOOSE, u32::try_from(*m).ok()?);
-                Some([c, c])
-            }
-            // The mana window's way out of a payment nothing completes (CR 601.2h, 734.1).
-            (Verb::Choose, [Arg::Word(w)]) if w == "abandon" => {
-                let c = code(class::DONE, gx_core::control::cast::ABANDON);
-                Some([c, c])
-            }
-            // A seat choice candidate (e.g. Siege protector, CR 310.12a, 704.5x).
-            (Verb::Choose, [Arg::Seat(s)]) => {
-                let c = code(class::CHOOSE, u32::from(s.0));
-                Some([c, c])
-            }
+            (Verb::Choose, _) => self.offered_choose(args),
             (Verb::Convoke, []) => {
                 Some([code(class::CHOOSE, gx_core::control::cast::convoke::OPEN); 2])
             }
@@ -284,6 +238,35 @@ impl<G: Layout> Game<G> {
             }
             _ => None,
         }
+    }
+
+    /// Offered code pair for a `Choose` expectation (CR 608.2d, 701.23a).
+    fn offered_choose(&mut self, args: &[Arg]) -> Option<[u32; 2]> {
+        let c = match args {
+            // A target decision's candidate: the handle's card where it is now (601.2c).
+            [Arg::Handle(h)] => code(class::CHOOSE, self.slot_of(h).ok()? + OBJECT_BASE),
+            // An object choice candidate: `CHOOSE | slot` for a library search (701.23a),
+            // `CHOOSE | OBJECT_BASE + slot` for all object choices (#642 option A).
+            [Arg::Word(w), Arg::Handle(h)] if w == "choose" => {
+                let base = match self.pending().ok().flatten().map(|d| d.topic) {
+                    Some(Topic::Library) => 0,
+                    _ => OBJECT_BASE,
+                };
+                code(class::CHOOSE, base + self.chosen_slot(h)? as u32)
+            }
+            // A seat candidate of a mixed or seat choice (701.34a, 310.12a).
+            [Arg::Word(w), Arg::Seat(s)] if w == "choose" => code(class::CHOOSE, u32::from(s.0)),
+            [Arg::Seat(s)] => code(class::CHOOSE, u32::from(s.0)),
+            // Finishing an object choice, a yes/no choice, or abandoning payment.
+            [Arg::Word(w)] if w == "done" => code(class::DONE, 0),
+            [Arg::Word(w)] if w == "yes" => code(class::CHOOSE, 1),
+            [Arg::Word(w)] if w == "no" => code(class::CHOOSE, 0),
+            [Arg::Word(w)] if w == "abandon" => code(class::DONE, gx_core::control::cast::ABANDON),
+            // A mode decision's entry: mode N (601.2b, 700.2).
+            [Arg::Int(m)] => code(class::CHOOSE, u32::try_from(*m).ok()?),
+            _ => return None,
+        };
+        Some([c, c])
     }
 
     fn combat_slot(&mut self, h: &str) -> Result<u16, Refusal> {
@@ -525,6 +508,9 @@ fn live_unit<G: Layout>(cx: &mut GameCx<'_, '_, G>, obj: u32) -> Option<cb::Unit
 }
 
 fn combat_power<G: Layout>(cx: &mut GameCx<'_, '_, G>, u: &cb::Unit) -> u32 {
+    if cb::assigns_none(cx, u.obj) {
+        return 0;
+    }
     let rule = cx.env.derive.prog.has_rules()
         && chars::toughness_damage(&cx.d.view(), usize::from(u.obj.slot));
     chars::combat_damage(i32::from(u.power), i32::from(u.toughness), rule)

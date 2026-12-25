@@ -1,0 +1,306 @@
+//! `gx-core::control::activate::rows::parts`: the cost parts of a mana ability in a row
+//! ([`crate::payment::table::Row`]; CR 118.3, 601.2h, 602.2b), each as its entry in `gx_prog::part`
+//! says.
+//!
+//! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "Packed rows".
+
+use gx_prog::op::Opcode;
+use gx_prog::part::{Does, Part, Takes, To, from};
+use gx_prog::spell::{Ability, Leg, leg};
+use gx_prog::spell_legs;
+use gx_state::journal::{FullLog, Journal};
+use gx_state::mutant::trial::{self, Forgets};
+use gx_state::rng::ChanceSource;
+use gx_view::chars;
+use gx_view::derive::Buffer;
+use gx_view::sba_cand::counter;
+
+use super::super::super::question::any_card;
+use super::super::super::question::hand::mark;
+use super::super::super::question::steady::{by, of_filter, of_leg};
+use super::super::costs::{self, event, pick};
+use super::super::{Ctx, GameStore, SLOT_WORDS, StepError};
+use super::closed::{self, Board};
+use super::{Built, flag};
+use crate::payment::step::bit;
+use crate::payment::table::{Goes, Row, Zone};
+
+/// The names of limits ([`Built::cell`]): the uses of an ability this turn or ever, and counters.
+const USES: u32 = 1 << 16;
+const COUNTERS: u32 = 2 << 16;
+
+/// What the cost and the effect of `ab` could change ([`by`]).
+pub(super) fn does(ab: &Ability<'_>) -> u8 {
+    let part = |l: &Leg| match l.part().does {
+        Does::Give => by::MOVE | by::LAND,
+        Does::Life => by::LIFE,
+        Does::Put | Does::Take | Does::Loyalty => by::COUNTER | by::LAND,
+        _ => 0,
+    };
+    let mut all = ab.costs.iter().fold(0, |m, l| m | part(l));
+    for op in ab.effect.ops {
+        let is = |o| op.is(o);
+        if is(Opcode::DealDamage) || is(Opcode::LoseLife) {
+            all |= by::LIFE | by::SEAT;
+        }
+        if is(Opcode::AddCounters) || is(Opcode::RemoveCounters) {
+            all |= by::COUNTER | by::LAND;
+        }
+    }
+    all
+}
+
+/// Marks in `taken` the slots that the cost of `ab` could take besides its source.
+pub(super) fn takes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    ab: &Ability<'_>,
+    taken: &mut [u32; SLOT_WORDS],
+) {
+    let who = (seat, slot, false, None, None);
+    for l in ab.costs.iter().filter(|l| l.part().picked()) {
+        pick::each_unordered(cx, l, who, |s| {
+            mark(taken, s);
+            true
+        });
+    }
+}
+
+/// What became of a cost part.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Held {
+    /// The row holds it.
+    Yes,
+    /// The row cannot hold it, or paying it does more than a position holds.
+    Open,
+    /// It can't be paid in this payment.
+    Never,
+}
+
+/// Puts the cost parts of `ab` of the object in `slot` into `row`, and sets `open` where the row
+/// cannot hold them or a step does more than a position holds; `false` where the ability is of no
+/// use in this payment.
+pub(super) fn packed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: (u8, u16),
+    ab: &Ability<'_>,
+    board: &Board,
+    b: &mut Built,
+    (row, open): (&mut Row, &mut bool),
+) -> Result<bool, StepError> {
+    for l in ab.costs {
+        match part(cx, at, (ab, l), board, b, row)? {
+            Held::Yes => {}
+            Held::Open => *open = true,
+            Held::Never => return Ok(false),
+        }
+    }
+    Ok(true)
+}
+
+/// Puts part `l` of `ab` into `row`.
+fn part<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: (u8, u16),
+    (ab, l): (&Ability<'_>, &Leg),
+    board: &Board,
+    b: &mut Built,
+    row: &mut Row,
+) -> Result<Held, StepError> {
+    let p = l.part();
+    let open = |open| if open { Held::Open } else { Held::Yes };
+    Ok(match (p.does, p.takes) {
+        (Does::Nothing, _) => Held::Yes,
+        (Does::Test, _) if of_leg(l) & (board.does | by::OTHER) != 0 => Held::Open,
+        (Does::Test, _) if alone(cx, at, ab, l) => Held::Yes,
+        (Does::Test, _) => Held::Never,
+        (Does::Mark | Does::Energy, _) | (Does::Take, Takes::Source) if row.uses == 0 => {
+            limit(cx, at, (ab, l), board, b, row)
+        }
+        (Does::Life, _) if l.kind == leg::LIFE && row.life == 0 => {
+            let n = u8::try_from(l.n);
+            row.life = if trial::forgets(Forgets::Life) {
+                0
+            } else {
+                n.unwrap_or(0)
+            };
+            open(n.is_err() || board.life)
+        }
+        (Does::Give, Takes::Source) => {
+            row.flags |= (goes(p) as u8) << flag::OWN;
+            gone(cx, at, (l, p), at.1, b)?;
+            Held::Yes
+        }
+        (Does::Give | Does::Tap, Takes::Pick) if row.pick == 0 => {
+            // What the filter reads must stay as it is while the payment is open.
+            let told = of_filter(&l.filter) & !by::MOVE & (board.does | by::OTHER) == 0;
+            open(!told || !picks(cx, at, (ab, l, p), b, row)?)
+        }
+        _ => Held::Open,
+    })
+}
+
+/// Puts part `l`, a use, energy or counters of the source, into `row` as its one limit.
+fn limit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: (u8, u16),
+    (ab, l): (&Ability<'_>, &Leg),
+    board: &Board,
+    b: &mut Built,
+    row: &mut Row,
+) -> Held {
+    let (name, left, n) = match l.part().does {
+        Does::Mark => match uses(cx, at, ab, l) {
+            Some((_, 0)) => return Held::Never,
+            Some((name, left)) => (name, left, 1),
+            None => return Held::Open,
+        },
+        Does::Energy => {
+            // An effect can say that a player can't lose counters (CR 614.17b).
+            if costs::energy(cx, at.0) >= u32::from(l.n) && !alone(cx, at, ab, l) {
+                return Held::Never;
+            }
+            row.flags |= flag::ENERGY;
+            row.uses = u8::try_from(l.n).unwrap_or(0);
+            return if row.uses == 0 { Held::Open } else { Held::Yes };
+        }
+        _ => {
+            let (n, kind) = costs::amount_kind(l.n);
+            let sizes = [counter::PLUS_ONE, counter::MINUS_ONE].contains(&kind);
+            if n == 0 || kind == 0 || sizes || board.counters {
+                return Held::Open;
+            }
+            let left = costs::have(cx, at.1, kind);
+            if left >= u32::from(n) && !alone(cx, at, ab, l) {
+                return Held::Never;
+            }
+            (COUNTERS | u32::from(kind), left, n)
+        }
+    };
+    row.cell = b.cell(row.obj, name, left);
+    row.uses = n;
+    if row.cell == 0 { Held::Open } else { Held::Yes }
+}
+
+/// Whether part `l` of `ab` alone can be paid now.
+fn alone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    ab: &Ability<'_>,
+    l: &Leg,
+) -> bool {
+    let costs = core::slice::from_ref(l);
+    costs::payable_at(cx, seat, slot, &Ability { costs, ..*ab }, 0)
+}
+
+/// The name of the limit `l` of `ab` and the uses left of it (CR 602.5b); `None` where it is not told.
+fn uses<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: (u8, u16),
+    ab: &Ability<'_>,
+    l: &Leg,
+) -> Option<(u32, u32)> {
+    let routine = ab.effect.routine;
+    if l.kind == spell_legs::MAX_PER_TURN {
+        let used = costs::uses_this_turn(cx.g, at.1, routine);
+        let plain = l.n & spell_legs::MAX_PER_COUNT == 0;
+        return plain.then(|| (USES | u32::from(routine), l.n.saturating_sub(used).into()));
+    }
+    let name = USES | u32::from(costs::once_per_turn_key(l.n, routine));
+    Some((name, u32::from(alone(cx, at, ab, l))))
+}
+
+/// Where a part of entry `p` puts what it takes.
+const fn goes(p: Part) -> Goes {
+    match p.to {
+        To::Stays => Goes::Stays,
+        To::Sacrificed | To::Discarded | To::Forage => Goes::Yard,
+        To::Hand => Goes::Hand,
+        To::Exile | To::Library => Goes::Away,
+    }
+}
+
+/// Notes what becomes of the object in `slot` when part `l` of entry `p`, which the ability at `at`
+/// has, takes it.
+fn gone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: (u8, u16),
+    (l, p): (&Leg, Part),
+    slot: u16,
+    b: &mut Built,
+) -> Result<bool, StepError> {
+    let Some(i) = b.obj(slot) else {
+        return Ok(false);
+    };
+    let by = event::By {
+        seat: at.0,
+        src: event::object(cx.g, usize::from(at.1)).to_u32(),
+        cycling: false,
+    };
+    let o = event::object(cx.g, usize::from(slot));
+    let ev = event::of(cx, (l.kind, l.n), o, by);
+    let plain = match ev {
+        Some(ev) => closed::plain(cx, &ev)?,
+        None => false,
+    };
+    if !plain {
+        b.t.go_open |= bit(i);
+    }
+    if matches!(p.to, To::Hand) {
+        b.to_hand |= bit(i);
+    }
+    Ok(true)
+}
+
+/// Gives `row` the picks of part `l` of `ab`; `false` where a row cannot hold them.
+fn picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: (u8, u16),
+    (ab, l, p): (&Ability<'_>, &Leg, Part),
+    b: &mut Built,
+    row: &mut Row,
+) -> Result<bool, StepError> {
+    let zone = match p.from {
+        from::FIELD => Zone::Field,
+        from::HAND => Zone::Hand,
+        from::YARD => Zone::Yard,
+        _ => return Ok(false),
+    };
+    let who = (at.0, at.1, costs::spent(cx, at, ab), None, None);
+    let mut found = [0; SLOT_WORDS];
+    pick::each_unordered(cx, l, who, |s| {
+        mark(&mut found, s);
+        true
+    });
+    let mut set = 0;
+    for (w, word) in found.into_iter().enumerate() {
+        let mut word = word;
+        while word != 0 {
+            let slot = (w * 32) as u16 + word.trailing_zeros() as u16;
+            word &= word - 1;
+            let Some(i) = b.obj(slot) else {
+                return Ok(false);
+            };
+            set |= bit(i);
+            if p.gives() && !gone(cx, at, (l, p), slot, b)? {
+                return Ok(false);
+            }
+        }
+    }
+    let Ok(n) = u8::try_from(p.picks(l.n)) else {
+        return Ok(false);
+    };
+    row.pick = b.picks(set, zone, any_card(&l.filter, false));
+    row.n = n;
+    row.flags |= (goes(p) as u8) << flag::PICKED;
+    Ok(row.pick != 0)
+}
+
+/// Whether damage by the object in `slot` gives a player poison instead of taking life (CR 120.3b).
+pub(super) fn poisons<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+) -> bool {
+    chars::get(&cx.d.view(), usize::from(slot))
+        .is_some_and(|e| chars::keywords(&e) & chars::kw::INFECT != 0)
+}

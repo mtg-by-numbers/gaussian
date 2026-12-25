@@ -26,9 +26,11 @@ mod counters;
 pub(crate) mod creation;
 mod damage_amount;
 mod damage_to;
+mod drawn;
 mod each_token;
 mod entering;
 mod filters;
+mod less;
 pub(crate) mod lifelink;
 pub mod matching;
 pub(crate) mod milled;
@@ -422,6 +424,20 @@ fn add_arg(ev: &Event, arg: u16) -> u32 {
     u32::from(arg)
 }
 
+/// What a [`routine::PREVENT`] row of argument `arg` leaves of `n` damage
+/// (CR 615.1a, 615.10).
+fn unprevented(n: u32, arg: u16) -> u32 {
+    // Engine point (CR 615.10): a fixed amount prevents the whole event.
+    if arg == routine::ALL || gx_state::mutant::on("prevent-amount-whole") {
+        0
+    } else if arg == HALF_UP {
+        // "Prevent half that damage, rounded up": the rest is rounded down.
+        half_left(n)
+    } else {
+        fixed_left(n, u32::from(arg))
+    }
+}
+
 /// Runs `e`'s rewrite routine, consuming a `ONCE` drop shield row when one
 /// replaces the event (CR 614.10).
 fn apply_rewrite<G: EmitStore + Source + ?Sized>(
@@ -453,6 +469,9 @@ pub fn rewrite<G: EmitStore + ?Sized>(
             *r = e;
         }
     };
+    if let Some(r) = less::apply(rows, at, &ev, id) {
+        return Ok(r);
+    }
     Ok(match routine::form(id) {
         routine::DROP => {
             rows.remove(at);
@@ -466,15 +485,7 @@ pub fn rewrite<G: EmitStore + ?Sized>(
         // The rider is staged once the entry is applied (`rider::after`).
         routine::PREVENT if then_from::is_from(id) => result::PREVENTED,
         routine::PREVENT => {
-            // Engine point (CR 615.10): a fixed amount prevents the whole event.
-            let left = if arg == routine::ALL || gx_state::mutant::on("prevent-amount-whole") {
-                0
-            } else if arg == HALF_UP {
-                // "Prevent half that damage, rounded up": the rest is rounded down.
-                half_left(amount(&ev))
-            } else {
-                fixed_left(amount(&ev), arg as u32)
-            };
+            let left = unprevented(amount(&ev), arg);
             if left == 0 {
                 rows.remove(at);
             } else {
@@ -667,6 +678,9 @@ fn advance_plain<G: EmitStore + ?Sized>(
         rows.remove(cursor);
         return cursor;
     }
+    if ev.kind == K::GameOver as u8 {
+        drawn::ends(rows, cursor);
+    }
     cursor + 1
 }
 
@@ -695,6 +709,9 @@ where
         return Ok(cursor);
     }
     if ev.event_kind() != Some(K::DamageDealt) {
+        if ev.kind == K::GameOver as u8 {
+            drawn::ends(rows, cursor);
+        }
         return Ok(cursor + 1);
     }
     let mut out = [Event::ZERO; crate::act::MAX_RESULTS];

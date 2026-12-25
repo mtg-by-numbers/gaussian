@@ -116,6 +116,11 @@ fn pair_reads(l: &Library, seen: &mut Seen) {
             filter(f, seen);
             value(max, seen);
         }
+        Library::SearchZones(z) => {
+            player_ref(z.searcher, seen);
+            player_ref(z.owner, seen);
+            z.filters.iter().for_each(|f| filter(f, seen));
+        }
         _ => {}
     }
 }
@@ -153,7 +158,9 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
             player_ref(*owner, seen);
             filter(f, seen);
         }
-        Library::SearchPair { .. } | Library::SearchUpTo { .. } => pair_reads(l, seen),
+        Library::SearchPair { .. } | Library::SearchUpTo { .. } | Library::SearchZones(_) => {
+            pair_reads(l, seen)
+        }
         Library::Shuffle(p) => player_set(p, seen),
         Library::Put { .. } | Library::PutAttacking { .. } => put_reads(l, seen),
         Library::Scry(p, n) | Library::Surveil(p, n) => {

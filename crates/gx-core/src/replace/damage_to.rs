@@ -8,7 +8,10 @@
 //! Design: [07-replacement.md](../../../../docs/hld/07-replacement.md).
 
 use super::shield::{shield_used, use_shield_as};
-use super::{Event, ReplEntry, Rows, amount, result, slot_of, with_amount, you_of};
+use super::source::lki_controller;
+use super::{
+    Event, ReplEntry, Rows, amount, controller_of, result, slot_of, source, with_amount, you_of,
+};
 use crate::control::combat::ty;
 use gx_state::event::{EmitStore, EventKind as K};
 use gx_state::store::d07_replacement::Shield;
@@ -68,6 +71,11 @@ pub(super) fn apply<G: EmitStore + Source + ?Sized>(
             return 0;
         }
         this
+    } else if sub == permanent::DAMAGE_TO_DEALER {
+        match dealer(g, ch, &ev) {
+            Some(seat) => u32::from(seat),
+            None => return 0,
+        }
     } else {
         // Engine point (CR 614.9; wrong): "you" is read as the controller of the
         // recipient the shield protects, the entry's source.
@@ -94,6 +102,22 @@ pub(super) fn apply<G: EmitStore + Source + ?Sized>(
         return result::MODIFIED;
     }
     shield_apply(g, rows, at, e, ev.with_b(to), chosen)
+}
+
+/// The controller of the source of damage `ev`, a player still in the game: of a
+/// source that is gone, the one it last had (CR 113.7a, 608.2h, 614.9).
+fn dealer<G: EmitStore + Source + ?Sized>(g: &mut G, ch: &View<'_>, ev: &Event) -> Option<u8> {
+    let src = source(ev)?;
+    let seat = if slot_of(g, src).is_some() {
+        controller_of(g, ch, src)
+    } else {
+        lki_controller(g, src)
+    }?;
+    // Engine point (CR 614.9): wrong, the player the damage was for keeps it.
+    if gx_state::mutant::on("redirect-back-to-recipient") {
+        return None;
+    }
+    (!crate::exec::each::left(g, seat)).then_some(seat)
 }
 
 /// The shield row of entry `e`, if it is one.
