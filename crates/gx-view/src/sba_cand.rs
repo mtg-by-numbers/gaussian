@@ -442,6 +442,10 @@ struct ActPut<'a, 'p> {
     prog: &'p dyn Program,
     /// Cached `chars::copies(v.ce_orders)` for the refresh.
     copies: bool,
+    /// One-entry cache of a `(card, face)` known to have zero printed
+    /// activated abilities (avoids repeated vtable calls across duplicate
+    /// tokens/creatures in one refresh).
+    no_ability: (u16, u8),
     /// A slot passed the activated-ability index space (a capacity stall).
     stall: bool,
 }
@@ -504,7 +508,88 @@ fn classify_with(
     )
 }
 
+/// True when a phased-in battlefield permanent with `sf` has zero SBA bits
+/// without decoding its full 56-byte `ChEntry`.
+#[inline(always)]
+fn fast_bf_zero(f: &Facts<'_>, flags: ProgFlags, s: &Slot, sf: chars::SbaFields) -> bool {
+    const SPECIAL_TYPES: u16 = ty::PLANESWALKER | ty::BATTLE | ty::ENCHANTMENT;
+    !gx_state::mutant::LIVE
+        && !flags.has_counter_limits
+        && !flags.has_start_engines
+        && sf.types & SPECIAL_TYPES == 0
+        && s.attached == ObjRef::NONE.to_u32()
+        && (s.counters_0 | s.counters_1 | s.counters_2) == 0
+        && usize::from(s.spill) >= f.counter_spill.len()
+        && !battle::kept_protector_checked(s)
+        && (sf.types & ty::CREATURE == 0
+            || (sf.toughness > 0 && s.damage == 0 && s.status & status::DEATHTOUCHED == 0))
+}
+
 impl ActPut<'_, '_> {
+    /// True when a non-copy, face-up battlefield permanent with `sf` has no
+    /// printed, granted, or basic-land activated abilities (no `ChEntry` decode).
+    #[inline(always)]
+    fn is_vanilla_bf(&mut self, s: &Slot, sf: chars::SbaFields) -> bool {
+        if self.copies
+            || sf.granted != 0
+            || sf.flags & chars::ch_flag::SUBTYPES != 0
+            || s.status & status::FACE_DOWN != 0
+            || s.face & crate::ce::part::copy_val::PROFILE != 0
+        {
+            return false;
+        }
+        let key = (s.card, s.face);
+        if key == self.no_ability {
+            return true;
+        }
+        let f_idx = chars::printed_face(self.prog, s.card, s.face);
+        if self.prog.ability(s.card, f_idx, 0).is_none() {
+            self.no_ability = key;
+            return true;
+        }
+        false
+    }
+
+    /// Rewrites slot `si`'s membership using `SbaFields` first, decoding the
+    /// full 56-byte `ChEntry` only when the permanent may have abilities.
+    #[inline]
+    fn put_bf_sba(
+        &mut self,
+        f: &Facts<'_>,
+        v: &View<'_>,
+        (si, s, sf): (usize, &Slot, chars::SbaFields),
+        entry: Option<&gx_state::store::d06_layers::ChEntry>,
+    ) {
+        if self.sets.is_none() {
+            return;
+        }
+        if self.is_vanilla_bf(s, sf) {
+            if let Some(a) = self.sets.as_mut() {
+                a.put(si, None);
+                a.put_face_down(si, false);
+            }
+            return;
+        }
+        let c = match entry {
+            Some(e) => classify_with(f, v, self.prog, self.copies, (si, s), e),
+            None => act_sets::try_classify(f, v, self.prog, si),
+        };
+        self.stall |= c.is_err();
+        if let Some(a) = self.sets.as_mut() {
+            a.put(si, c.ok().flatten());
+            a.put_face_down(si, s.status & status::FACE_DOWN != 0);
+        }
+    }
+
+    /// Clears slot `si` from activation sets when off-battlefield or free.
+    #[inline]
+    fn put_off_bf(&mut self, si: usize) {
+        if let Some(a) = self.sets.as_mut() {
+            a.put(si, None);
+            a.put_face_down(si, false);
+        }
+    }
+
     /// Rewrites slot `si`'s membership, reusing an already-decoded `ChEntry`
     /// when available.
     #[inline]
@@ -536,6 +621,30 @@ impl ActPut<'_, '_> {
         self.stall |= c.is_err();
         a.put(si, c.ok().flatten());
         a.put_face_down(si, s.status & status::FACE_DOWN != 0);
+    }
+
+    /// Adds a battlefield slot `si` into empty sets during a full rebuild,
+    /// checking `SbaFields` first to avoid decoding `ChEntry` for vanilla slots.
+    #[inline]
+    fn add_bf_sba(
+        &mut self,
+        f: &Facts<'_>,
+        v: &View<'_>,
+        (si, s, sf): (usize, &Slot, chars::SbaFields),
+        entry: Option<&gx_state::store::d06_layers::ChEntry>,
+    ) {
+        if self.sets.is_none() || self.is_vanilla_bf(s, sf) {
+            return;
+        }
+        let c = match entry {
+            Some(e) => classify_with(f, v, self.prog, self.copies, (si, s), e),
+            None => act_sets::try_classify(f, v, self.prog, si),
+        };
+        self.stall |= c.is_err();
+        if let Some(a) = self.sets.as_mut() {
+            a.add(si, c.ok().flatten());
+            a.add_face_down(si, s.status & status::FACE_DOWN != 0);
+        }
     }
 
     /// Adds a battlefield slot `si` into empty sets during a full rebuild,
@@ -572,63 +681,159 @@ fn dirty_word_masks(
     let mut m = dr.take_chars_moved(k) | dr.owed_word(OWED, k);
     let (mut a, mut lg, mut wg) = (m, m, m);
     let mut d = dr.summary_word(k);
+    if d == 0 {
+        return (m, a, lg, wg);
+    }
+    let dirty = dr.dirty.as_chunks::<8>().0;
+    let base = 64 * k;
     while d != 0 {
         let b = d.trailing_zeros();
-        d &= d - 1;
-        let mask = dr.dirty_slot(64 * k + b as usize);
+        let bit = 1u64 << b;
+        d ^= bit;
+        let mask = dirty
+            .get(base + b as usize)
+            .map_or(0, |w| u64::from_le_bytes(*w));
         if mask & SLOT_INPUTS != 0 {
-            m |= 1 << b;
+            m |= bit;
         }
         if mask & ACT_INPUTS != 0 {
-            a |= 1 << b;
+            a |= bit;
         }
         if mask & LEGEND_INPUTS != 0 {
-            lg |= 1 << b;
-            wg |= 1 << b;
+            lg |= bit;
+            wg |= bit;
         } else if mask & facet::TIMESTAMP != 0 {
-            wg |= 1 << b;
+            wg |= bit;
         }
     }
     (m, a, lg, wg)
 }
 
-/// Re-tests one dirty slot `si` (decoding 56-byte `ChEntry` at most once),
-/// updating its SBA bits, group flags, activation set, and attachment chain.
-#[inline]
-fn retest_slot(
-    (f, v, prog, flags, lay): (&Facts<'_>, &View<'_>, &dyn Program, ProgFlags, Layout),
-    (sc, act, live): (&mut [u8], &mut ActPut<'_, '_>, &mut u32),
-    (si, act_bit, lg_bit, wg_bit): (usize, bool, bool, bool),
+/// Updates `legend` and `world` flags for a slot with no legendary/world
+/// supertype (either off-battlefield or non-legendary battlefield).
+#[inline(always)]
+fn note_plain_group(
+    (sc, lay, si): (&[u8], Layout, usize),
+    (lg_bit, wg_bit): (bool, bool),
     (grouped, world_live): (bool, bool),
     (legend, world): (&mut bool, &mut bool),
-) -> u32 {
-    let slot = f.slots.get(si);
-    let on_bf = slot.is_some_and(|s| s.zone != zone::NONE && on_battlefield(f, s));
-    let entry = on_bf.then(|| chars::get(v, si)).flatten();
-    let b = match (slot, entry.as_ref()) {
-        (Some(s), Some(e)) => obj_bits_bf(f, v, prog, flags, (si, s), e),
-        (Some(s), None) if s.zone != zone::NONE && !on_bf => obj_bits_off_bf(f, prog, s),
-        _ => 0,
-    };
+) {
     if lg_bit || wg_bit {
-        let (key, is_world) = group_probe_with(f, si, entry.as_ref());
+        bump_probe();
+        if lg_bit && grouped {
+            *legend |= was_in_group(sc, lay, si);
+        }
+        if wg_bit {
+            *world |= world_live;
+        }
+    } else {
+        *world |= world_live;
+    }
+}
+
+/// Re-tests a phased-in battlefield permanent using 7-byte `SbaFields` first,
+/// decoding the full 56-byte `ChEntry` only when needed.
+#[inline(always)]
+fn retest_bf_slot(
+    (f, v, prog, flags, lay): (&Facts<'_>, &View<'_>, &dyn Program, ProgFlags, Layout),
+    (sc, act, live): (&mut [u8], &mut ActPut<'_, '_>, &mut u32),
+    (si, s, sf): (usize, &Slot, chars::SbaFields),
+    (act_bit, lg_bit, wg_bit, grouped, world_live): (bool, bool, bool, bool, bool),
+    (legend, world): (&mut bool, &mut bool),
+) {
+    let mut entry = None;
+    let b = if fast_bf_zero(f, flags, s, sf) {
+        0
+    } else {
+        let e = chars::get(v, si);
+        let b = e
+            .as_ref()
+            .map_or(0, |e| obj_bits_bf(f, v, prog, flags, (si, s), e));
+        entry = e;
+        b
+    };
+    if !(lg_bit || wg_bit) || sf.supertypes & (ty::LEGENDARY | ty::WORLD) == 0 {
+        note_plain_group(
+            (sc, lay, si),
+            (lg_bit, wg_bit),
+            (grouped, world_live),
+            (legend, world),
+        );
+    } else {
+        let e = entry.get_or_insert_with(|| chars::entry_at(v.chars, si));
+        let (key, is_world) = group_probe_with(f, si, Some(e));
         if lg_bit {
             *legend |= key.is_some() | (grouped && was_in_group(sc, lay, si));
         }
         if wg_bit {
             *world |= world_live | is_world;
         }
-    } else {
-        *world |= world_live;
     }
     put_slot(sc, lay, si, b, *live);
     *live |= b;
     if act_bit {
-        act.put_with(f, v, si, slot, entry.as_ref());
+        act.put_bf_sba(f, v, (si, s, sf), entry.as_ref());
+    }
+}
+
+/// Re-tests one dirty slot `si` (reading 7-byte `SbaFields` first and decoding
+/// the full 56-byte `ChEntry` only when needed), updating its SBA bits, group
+/// flags, activation set, and attachment chain.
+#[inline]
+fn retest_slot(
+    (f, v, prog, flags, lay, bf): (&Facts<'_>, &View<'_>, &dyn Program, ProgFlags, Layout, u8),
+    (sc, act, live): (&mut [u8], &mut ActPut<'_, '_>, &mut u32),
+    (si, act_bit, lg_bit, wg_bit): (usize, bool, bool, bool),
+    (grouped, world_live): (bool, bool),
+    (legend, world): (&mut bool, &mut bool),
+) -> u32 {
+    let Some(s) = f.slots.get(si) else {
+        note_plain_group(
+            (sc, lay, si),
+            (lg_bit, wg_bit),
+            (grouped, world_live),
+            (legend, world),
+        );
+        put_slot(sc, lay, si, 0, *live);
+        if act_bit {
+            act.put_off_bf(si);
+        }
+        return 1;
+    };
+    let on_bf = s.zone == bf && s.status & status::PHASED_OUT == 0;
+    if on_bf && let Some(sf) = chars::sba_fields(v, si) {
+        retest_bf_slot(
+            (f, v, prog, flags, lay),
+            (sc, act, live),
+            (si, s, sf),
+            (act_bit, lg_bit, wg_bit, grouped, world_live),
+            (legend, world),
+        );
+    } else {
+        let b = if s.zone != zone::NONE && !on_bf {
+            obj_bits_off_bf(f, prog, s)
+        } else {
+            0
+        };
+        note_plain_group(
+            (sc, lay, si),
+            (lg_bit, wg_bit),
+            (grouped, world_live),
+            (legend, world),
+        );
+        put_slot(sc, lay, si, b, *live);
+        *live |= b;
+        if act_bit {
+            if s.zone == bf {
+                act.put_with(f, v, si, Some(s), None);
+            } else {
+                act.put_off_bf(si);
+            }
+        }
     }
     let mut tested = 1u32;
     // A changed host re-tests what is attached to it (704.5m to 704.5p, 704.5z).
-    if slot.is_some_and(|s| s.attach_head != 0) {
+    if s.attach_head != 0 {
         for x in gx_state::event::emit::chain_of(f.slots, si) {
             let xb = obj_bits_flags(f, v, prog, flags, x);
             put_slot(sc, lay, x, xb, *live);
@@ -639,8 +844,8 @@ fn retest_slot(
     tested
 }
 
-/// Full rebuild of every slot's object SBA bits and activation sets, decoding
-/// each battlefield permanent's 56-byte `ChEntry` once.
+/// Full rebuild of every slot's object SBA bits and activation sets, using
+/// 7-byte `SbaFields` first and decoding the full 56-byte `ChEntry` only when needed.
 fn rebuild_full(
     f: &Facts<'_>,
     sc: &mut [u8],
@@ -658,18 +863,30 @@ fn rebuild_full(
             continue;
         }
         let in_bf = s.zone == bf;
-        let (mut m, entry) = if in_bf && s.status & status::PHASED_OUT == 0 {
-            let e = chars::get(v, si);
-            let m = e
-                .as_ref()
-                .map_or(0, |e| obj_bits_bf(f, v, prog, flags, (si, s), e));
-            (m, e)
+        let mut m = if in_bf && s.status & status::PHASED_OUT == 0 {
+            if let Some(sf) = chars::sba_fields(v, si) {
+                let (m, entry) = if fast_bf_zero(f, flags, s, sf) {
+                    (0, None)
+                } else {
+                    let e = chars::get(v, si);
+                    let m = e
+                        .as_ref()
+                        .map_or(0, |e| obj_bits_bf(f, v, prog, flags, (si, s), e));
+                    (m, e)
+                };
+                act.add_bf_sba(f, v, (si, s, sf), entry.as_ref());
+                m
+            } else {
+                act.add_bf_with(f, v, si, s, None);
+                0
+            }
         } else {
-            (obj_bits_off_bf(f, prog, s), None)
+            let m = obj_bits_off_bf(f, prog, s);
+            if in_bf {
+                act.add_bf_with(f, v, si, s, None);
+            }
+            m
         };
-        if in_bf {
-            act.add_bf_with(f, v, si, s, entry.as_ref());
-        }
         *live |= m;
         while m != 0 {
             let c = m.trailing_zeros() as usize;
@@ -683,8 +900,8 @@ fn rebuild_full(
 
 /// Re-tests the slots that changed since the last refresh (09 "Incremental
 /// behaviour"): those the dirty summary names whose masks meet
-/// [`SLOT_INPUTS`], and the `chars` moves. Takes their dirty bits and
-/// returns how many it re-tested, whether one is legendary now and whether
+/// [`SLOT_INPUTS`], and the `chars` moves. Takes their dirty bits word-by-word
+/// and returns how many it re-tested, whether one is legendary now and whether
 /// the 704.5k set owes a rebuild.
 fn retest_changed(
     f: &Facts<'_>,
@@ -707,9 +924,12 @@ fn retest_changed(
     // A slot can only have been in a group while the LEGEND summary bit says
     // the set is non-empty, so a game with no group pays nothing for (b).
     let grouped = *live & (1 << obj::LEGEND) != 0;
+    let bf = zone::battlefield(f.n);
     let mut role_hosts = None;
-    for k in 0..dr.slot_words() {
-        let (mut m, a, lg, wg) = dirty_word_masks(dr, k);
+    let words = dr.slot_words();
+    for k in 0..words {
+        let (m_orig, a, lg, wg) = dirty_word_masks(dr, k);
+        let mut m = m_orig;
         while m != 0 {
             let bit = m.trailing_zeros();
             let si = 64 * k + bit as usize;
@@ -721,7 +941,7 @@ fn retest_changed(
                 wg & (1 << bit) != 0,
             );
             tested += retest_slot(
-                (f, v, prog, flags, lay),
+                (f, v, prog, flags, lay, bf),
                 (sc, act, live),
                 slot_flags,
                 (grouped, world_live),
@@ -730,7 +950,9 @@ fn retest_changed(
             if flags.has_roles {
                 tested += role::retest_siblings(f, sc, v, (lay, prog), si, live, &mut role_hosts);
             }
-            dr.take_slot(si, take);
+        }
+        if m_orig != 0 && take != 0 {
+            dr.take_word_for(k, m_orig, take, OWED);
         }
     }
     (tested, legend, world)
@@ -768,6 +990,7 @@ fn refresh_objects(
         sets: ActSets::new(&mut *r.parts.mana_potential, r.parts.n, s),
         prog: r.prog,
         copies: chars::copies(v.ce_orders),
+        no_ability: (u16::MAX, 0),
         stall: false,
     };
     let mut live = if r.full {
@@ -787,7 +1010,7 @@ fn refresh_objects(
         for k in 0..r.parts.dr.slot_words() {
             r.parts.dr.take_chars_moved(k);
         }
-        r.parts.dr.take_slots(r.take_slot & SLOT_INPUTS);
+        r.parts.dr.take_slots_for(r.take_slot & SLOT_INPUTS, OWED);
         (s as u32, true, false)
     } else {
         let take = r.take_slot & SLOT_INPUTS;
