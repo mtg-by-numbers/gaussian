@@ -7,7 +7,9 @@ use super::*;
 impl<B: MarkOps> Regions<'_, B> {
     /// Journals a once-each-turn stamp (CR 603.2h) before
     /// [`Self::mark_turn_put`]: the trigger record of (`source`, `ability`),
-    /// taking a free row when it has none. The row's `on_stack` stays clear;
+    /// taking a free row when it has none, or when its record already has this
+    /// turn: each use of a turn is a row, for the object may have the ability
+    /// more than once (CR 113.2c). The row's `on_stack` stays clear;
     /// `TurnBegin`'s spent sweep frees it next turn.
     pub(super) fn mark_turn_save(
         &mut self,
@@ -15,7 +17,13 @@ impl<B: MarkOps> Regions<'_, B> {
         ability: u16,
         ev: u16,
     ) -> Result<MarkPlan, EmitError> {
-        let (row, take) = match self.mark_of(source, ability) {
+        let now = self.turn_plan.turn_no as u16 & (u16::MAX >> 1);
+        let row = used_rows(self.trig_free, self.trig_records.len()).find(|&i| {
+            self.trig_records.get(i).is_some_and(|m| {
+                m.source == source && m.ability == ability && (now == 0 || m.last_turn() != now)
+            })
+        });
+        let (row, take) = match row {
             Some(r) => (r, false),
             None => (
                 lowest_free(self.trig_free, self.trig_records.len()).ok_or(trig_full())?,

@@ -371,7 +371,7 @@ observe(batch, phase):                        # phase = LOOK_BACK (2), then OTHE
       if !sig_test(v, e.subject_filter): continue         # (sig & mask) == want
       if residual ops of the filter fail on v: continue
       if e.batch and pending holds (e.source, e.ability, batch): continue   # 603.2c
-      if e.once_each_turn and record(e).last_turn == turn: continue         # 603.2h
+      if e.once_each_turn and uses(e, turn) > instance(e): continue         # 603.2h
       if e.condition and !run(e.condition): continue      # intervening if (603.4)
       match(e, E, controller at event, regs(E))           # phase 2: to Scratch; phase 4: emit TriggerPend
       if e.delayed and e.once: DelayedEnd(e.row)          # 603.7b, emitted in phase 3 or 4
@@ -512,6 +512,14 @@ cleared rows and undo restores them. `ZoneMove` and `TurnBegin` therefore
 hold `PENDING` in their write-sets ([03](03-events-journal.md), `events.toml`).
 The sweep walks the used rows only, a free-mask word at a time, so a game
 with no trigger record pays one word test per 32 rows per move and no scan. `TriggerPend` takes the lowest free row.
+
+Each use of a once-each-turn ability in a turn is a trigger record of its own. Two
+effects may each give an object the same ability, and each instance has its own use
+(CR 113.2c, 603.2h): `trig_index` numbers the instances in the entry's `row` (`0xFFFF`
+for the first, then 1, 2, ...), and instance `i`, from 0, is spent when more than `i`
+records of the ability hold this turn. The instances are alike, so the count does not
+say which effect gave the one that triggered: when that effect ends and another gives
+the ability in the same turn, the new instance has no use left.
 
 The record source's slot carries a hint, facts word bit 48 `MARK_SRC`
 ([01](01-store-identity-zones.md) "Facts word and seat facts"): the fold that
