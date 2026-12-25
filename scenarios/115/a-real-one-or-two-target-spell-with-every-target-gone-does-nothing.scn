@@ -1,0 +1,64 @@
+# Four seats. p1's real sorcery (Oracle id 7e1da4a1-5922-4a2e-8bbc-25fbcbf20935) returns one or two
+# nonland permanents and then makes a token for each one returned if p1 controls a Merfolk, which
+# p1 does. In response p3 and p4 destroy both targets. No target is legal, so the spell does not
+# resolve and goes to its owner's graveyard: no card moves to a hand and no token is made (CR 608.2b).
+scenario a-real-one-or-two-target-spell-with-every-target-gone-does-nothing
+cites 115.1a
+source cr-rule 115.1a
+seats 4
+format commander
+tag cast token target oracle multiplayer
+def "Tide Parting" oracle 7e1da4a1-5922-4a2e-8bbc-25fbcbf20935
+def "Sudden End" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Tall Runner" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Reef Folk" oracle 218d9277-c179-4de3-9c7f-79b5a6d4fa38
+
+[setup]
+card p1 hand "Tide Parting" as @part
+card p1 battlefield "Reef Folk" as @folk
+card p2 battlefield "Plain Bear" as @bear
+card p2 battlefield "Tall Runner" as @runner
+card p3 hand "Sudden End" as @end3
+card p4 hand "Sudden End" as @end4
+mana p1 {5}{U}{U}
+mana p3 {1}{B}{B}
+mana p4 {1}{B}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @part target @bear target @runner
+p1 pass
+p2 pass
+p3 cast @end3 target @bear
+p3 pass
+p4 cast @end4 target @runner
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear graveyard
+zone @runner graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @part graveyard
+count p2 hand 0
+tokens p1 0

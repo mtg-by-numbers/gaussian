@@ -1,0 +1,77 @@
+# Four seats. p1's real sorcery (Oracle id 7e1da4a1-5922-4a2e-8bbc-25fbcbf20935) returns one or two
+# nonland permanents, then makes a token for each one returned to a hand if p1 controls a Merfolk.
+# A land is no target (CR 115.1). Cast on two permanents of which one is destroyed in response, it
+# returns one and makes one token (CR 608.2b); cast on two that stay, it returns two and makes two.
+scenario a-real-spell-counts-only-the-permanents-of-its-range-word-it-returned
+cites 115.1a
+source cr-rule 115.1a
+seats 4
+format commander
+tag cast token target oracle multiplayer
+def "Tide Parting" oracle 7e1da4a1-5922-4a2e-8bbc-25fbcbf20935
+def "Sudden End" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Tall Runner" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Reef Folk" oracle 218d9277-c179-4de3-9c7f-79b5a6d4fa38
+def "Dark Fen" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 hand "Tide Parting" as @part
+card p1 hand "Tide Parting" as @again
+card p1 battlefield "Reef Folk" as @folk
+card p2 battlefield "Plain Bear" as @bear
+card p2 battlefield "Tall Runner" as @runner
+card p3 battlefield "Plain Bear" as @b3
+card p4 battlefield "Plain Bear" as @b4
+card p2 battlefield "Dark Fen" as @fen
+card p3 hand "Sudden End" as @end3
+mana p1 {5}{U}{U}{5}{U}{U}
+mana p3 {1}{B}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @part
+
+[expect]
+offered target @bear
+offered target @folk
+not-offered target @fen
+not-offered choose done
+
+[actions]
+p1 choose target @bear
+p1 choose target @runner
+p1 choose done
+p1 pass
+p2 pass
+p3 cast @end3 target @bear
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear graveyard
+zone @runner hand
+tokens p1 1 creature
+
+[actions]
+p1 cast @again target @b3 target @b4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b3 hand
+zone @b4 hand
+tokens p1 3 creature

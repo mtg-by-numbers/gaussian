@@ -628,7 +628,7 @@ pub(crate) fn judge_as(
                 && !mech::kw3::cascade_given::exempt(a, k)
                 && !filter::paid_performed_exempt(a, k)
             {
-                match lanes::m1_z12::refuse(a, k) {
+                match lanes::m1_z12::refuse(a, k).or_else(|| lanes::m1_t4_range::refuse(a, k)) {
                     Some(names) => missing_set.extend(names),
                     None => {
                         missing_set.insert(k.clone());
