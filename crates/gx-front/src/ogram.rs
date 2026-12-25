@@ -34,12 +34,12 @@ mod unpinned;
 use unpinned::{NamedPool, Sums};
 
 /// The pinned release tag.
-pub const TAG: &str = "faces-oracle-20261219100206-s241-g0.25.4-r4";
+pub const TAG: &str = "faces-oracle-20261219100206-s241-g0.25.5-r4";
 /// SHA-256 of the pinned release's `faces.jsonl.gz`.
-pub const FACES_SHA256: &str = "f70c5d309ae8fe435dcdccccf215b2b25ddad48f184f974be74129f45ea469c4";
+pub const FACES_SHA256: &str = "76f0fdb0a2c32116f135adbf4b7be0119286a7b383145ee3ed28090d0fea48d0";
 /// SHA-256 of the pinned release's `manifest.json`.
 pub const MANIFEST_SHA256: &str =
-    "b926e140e056178ae0007b58c5c8515a060e91cd3c1d4f90620ecf19a89c9e25";
+    "8bca8a1e577dbeee282c8121edadd5f54b1e1d758dc7b7e7ff5edde46cee2fad";
 /// SHA-256 of the pinned release's `oracle-source.jsonl.gz`.
 pub const SOURCE_SHA256: &str = "f46635c8e8ae810202238627fd954eaec453735918f7b2384c50e6b77e1530f3";
 /// The IR schema version the release is built at.

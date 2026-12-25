@@ -1,0 +1,43 @@
+# A real attack trigger (Oracle id ce107656-f222-4d9a-9ba2-b33b4d47bdb5) opens
+# its sentence with a duration, then gives its source power and p1's creatures
+# trample. The duration covers both halves: the period is a fixed one (CR
+# 611.1), so the trample lasts as long as the spell or ability states (CR
+# 611.2a) and is gone once the turn ends (CR 514.2). The second creature is a
+# real plain one (14c8f55d-d177-4c25-a931-ebeb9e6062a0); four +1/+1 counters
+# on it meet the trigger's power condition.
+scenario a-leading-duration-covers-both-halves-of-its-sentence
+cites 611.1
+source cr-rule 611.1
+seats 2
+format duel
+tag trigger duration oracle
+def "Stand-in Wolf" oracle ce107656-f222-4d9a-9ba2-b33b4d47bdb5
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Wolf" as @src
+card p1 battlefield "Stand-in Bear" as @bear counter +1/+1 4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @src p2
+p1 choose done
+p1 pass
+p2 pass
+
+[expect]
+power @src 3
+has-keyword @src trample
+has-keyword @bear trample
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+power @src 2
+not-keyword @src trample
+not-keyword @bear trample

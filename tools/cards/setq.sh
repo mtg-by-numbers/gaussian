@@ -6,7 +6,7 @@
 #
 # RELEASE_DIR holds a faces release (SHA256SUMS, manifest.json, faces.jsonl.gz, oracle-source.jsonl.gz):
 # the pinned one (.cards/oracle-grammar) or a newer one, fetched with
-#   gh release download TAG -R vishvananda/oracle-grammar -D RELEASE_DIR -p SHA256SUMS -p manifest.json -p 'faces.jsonl.gz' -p 'oracle-source.jsonl.gz'
+#   gh release download TAG -R OWNER/oracle-grammar -D RELEASE_DIR -p SHA256SUMS -p manifest.json -p 'faces.jsonl.gz' -p 'oracle-source.jsonl.gz'
 # The schema file the front end reads is rebuilt into RELEASE_DIR when it is missing
 # (tools/cards/schema.py, from the grammar commit the manifest names).
 #
@@ -42,7 +42,8 @@ TAG=$(field tag)
 SCHEMA=$(field model.schema_version)
 COMMIT=$(field grammar.commit)
 PIN=$(sed -n 's/^pub const SCHEMA_VERSION: i64 = \([0-9]*\);/\1/p' "$ROOT/crates/gx-front/src/ogram.rs")
-[ -n "$TAG" ] && [ -n "$SCHEMA" ] && [ -n "$PIN" ] || { echo "setq: cannot read the release's manifest or the pin" >&2; exit 1; }
+REPO=$(sed -n '/^\[oracle_grammar\]/,/^\[/{s/^url = "\(.*\)"/\1/p}' "$ROOT/tools/spike/pins.toml")
+[ -n "$TAG" ] && [ -n "$SCHEMA" ] && [ -n "$PIN" ] && [ -n "$REPO" ] || { echo "setq: cannot read the release's manifest or the pin" >&2; exit 1; }
 OUT=$ROOT/.spike/setq/$TAG
 mkdir -p "$OUT"
 origin() { python3 -I "$ROOT/tools/cards/origin.py" "$@"; }
@@ -63,7 +64,7 @@ fi
 if [ ! -s "$REL/schema-$SCHEMA.json" ]; then
 	echo "setq: rebuilding schema-$SCHEMA.json from history deltas (180..$SCHEMA)" >&2
 	python3 -I "$ROOT/tools/cards/schema.py" \
-		--url-base "https://raw.githubusercontent.com/vishvananda/oracle-grammar/$COMMIT/crates/oracle-ir/schema/history" \
+		--url-base "${REPO/github.com/raw.githubusercontent.com}/$COMMIT/crates/oracle-ir/schema/history" \
 		--start 180 --target "$SCHEMA" --out "$REL/schema-$SCHEMA.json" >&2
 fi
 (cd "$ROOT" && cargo run -q -p gx-bench --bin cards -- --unpinned --release "$REL" --ids "$OUT/set.ids") >"$OUT/cards.tsv"
