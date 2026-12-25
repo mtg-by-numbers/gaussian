@@ -11,4 +11,22 @@ test --test_output=errors
 test --test_summary=terse
 test --test_verbose_timeout_warnings
 
+# Optimised programs (gx-bench, offers, xengine, play, ...), from the shared cache like the tests:
+#   bazelisk build --config=bench //crates/gx-bench:offers
+# The three match Cargo's profiles of the same names (Cargo.toml):
+#   bench    thin LTO, 16 codegen units a crate (rustc's default): tools and checks, the usual choice
+#   release  fat LTO, one unit: slow to build, about 6% less work at run time (the median of 85 bench
+#            rows, 12-25); programs that play recorded or published games
+#   fast     no LTO: a program that only has to run
+# Instruction counts of two of them are never compared. Tests use none of them: they want their
+# debug assertions (tools/build/opt.bzl).
+build:program --compilation_mode=opt
+build:program --define=gx_build=program
+build:bench --config=program
+build:bench --@rules_rust//rust/settings:lto=thin
+build:release --config=program
+build:release --@rules_rust//rust/settings:codegen_units=1
+build:release --@rules_rust//rust/settings:lto=fat
+build:fast --config=program
+
 try-import %workspace%/user.bazelrc
