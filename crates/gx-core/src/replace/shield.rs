@@ -250,6 +250,7 @@ pub(crate) fn shield_answer_ok<G: EmitStore + Source + ?Sized>(
         Apply::No => false,
         Apply::Full => c.amount == 0,
         Apply::Split(lo, hi) => (lo..=hi).contains(&c.amount),
+        Apply::Parts(lo, hi) => c.amount == 0 || (lo..=hi).contains(&c.amount),
     }
 }
 

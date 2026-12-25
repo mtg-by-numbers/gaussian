@@ -731,7 +731,76 @@ fn shields_beside_protection() {
         let engine = reached(&b, World::warded(&b));
         let extra = extra(&b, (&rules, &engine), b.shields.len() > 1);
         assert!(extra.is_empty(), "{b:?}\n extra {extra:?}");
+        // One shield that does something with the damage: every end the rules allow is reached.
+        if b.shields.len() == 1 && b.gains & 1 != 0 {
+            assert_eq!(rules, engine, "{b:?}");
+        }
     }
+}
+
+/// A shield for 3 that gains life, 2 damage that protection covers and 2 that it does not:
+/// the shield prevents 2, 1 or none of the covered damage (CR 615.7, 616.1).
+#[test]
+fn a_shield_is_split_beside_protection() {
+    let b = Board {
+        shields: vec![3],
+        sources: vec![(2, 0b101), (2, 0b001)],
+        gains: 1,
+    };
+    let ends = BTreeSet::from([
+        (vec![0], vec![0, 1]),
+        (vec![0], vec![0, 0]),
+        (vec![1], vec![0, 0]),
+    ]);
+    assert_eq!(rules_with(&b, Some(COVERED)), ends);
+    assert_eq!(reached(&b, World::warded(&b)), ends);
+    // 0 is all it can, as it was before the parts were listed.
+    let (mut w, sources, start) = World::warded(&b);
+    let (at, cand) = w.go(&start, None).unwrap();
+    let all = Chosen {
+        entry: repl_index::first(&cand.unwrap()).unwrap() as u16,
+        amount: 0,
+    };
+    let (done, _) = w.go(&at, Some(all)).unwrap();
+    assert_eq!(end(&b, &sources, &done), (vec![0], vec![0, 1]));
+    // Without a further effect a part changes nothing, and is no answer.
+    let plain = Board { gains: 0, ..b };
+    let (mut w, _, start) = World::warded(&plain);
+    let (at, _) = w.go(&start, None).unwrap();
+    assert!(w.go(&at, Some(Chosen { amount: 1, ..all })).is_none());
+    assert!(w.go(&at, Some(all)).is_some());
+}
+
+/// A shield that moves the next 3 damage to its controller (CR 614.9) is split in the same way:
+/// 1 of the damage that protection covers and both of the other are moved.
+#[test]
+fn a_redirect_is_split_beside_protection() {
+    let b = Board {
+        shields: vec![3],
+        sources: vec![(2, 0b101), (2, 0b001)],
+        gains: 0,
+    };
+    let (mut w, _, start) = World::warded(&b);
+    let to = w.g.shields[0].recipient;
+    w.g.shields[0] = Shield {
+        recipient: to,
+        remaining: 3,
+        rider: repl_index::permanent::damage_to(repl_index::permanent::DAMAGE_TO_CONTROLLER),
+        ..Shield::ZERO
+    };
+    EmitDerived::regions(&mut *w.d).bump(facet::SHIELDS);
+    let (at, cand) = w.go(&start, None).unwrap();
+    let part = Chosen {
+        entry: repl_index::first(&cand.unwrap()).unwrap() as u16,
+        amount: 1,
+    };
+    let (done, more) = w.go(&at, Some(part)).unwrap();
+    assert!(more.is_none());
+    let dealt = |to: u32| {
+        let of = |r: &&(Event, _)| r.0.event_kind() == Some(K::DamageDealt) && r.0.b == to;
+        done.0.iter().filter(of).map(|r| r.0.c()).sum::<u32>()
+    };
+    assert_eq!((dealt(to), dealt(0)), (0, 3));
 }
 
 /// A shield that moves the next `n` damage to the creature it is on, 2 damage protection does not

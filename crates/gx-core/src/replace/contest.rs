@@ -40,6 +40,9 @@ pub(crate) enum Apply {
     Full,
     /// For an amount of this inclusive range, `1 <= lo <= hi <= 255`.
     Split(u8, u8),
+    /// For as much as it can, or for a part in this inclusive range. Its list starts as that of
+    /// [`Self::Full`] does, so an index into that list, in a save or a recording, means the same.
+    Parts(u8, u8),
 }
 
 /// The answers one candidate allows.
@@ -65,6 +68,9 @@ struct Group {
     source: Option<u32>,
     /// Some of it is dealt by another source than the open row's.
     elsewhere: bool,
+    /// The part of `room` that is dealt unless a shield prevents it: no protection covers it
+    /// and it is from another source. Counted only where the open row is `protected`.
+    exposed: u32,
 }
 
 /// The open damage row and what the batch's shields can still do.
@@ -247,6 +253,7 @@ impl Contest {
                 room: 0,
                 source: None,
                 elsewhere: false,
+                exposed: 0,
             }; GROUPS],
             n_groups: 0,
             owed: 0,
@@ -297,7 +304,11 @@ impl Contest {
                 again |= passed && own.iter().zip(&linked).any(|(o, l)| o & !l != 0);
                 linked.iter_mut().zip(&own).for_each(|(l, o)| *l |= *o);
                 let (mask, others) = self.shields(reads.g, idx, rs, &set)?;
-                self.add(mask, most(idx, &others, amount(r)), source(r))?;
+                let exposed = self.protected
+                    && source(r) != self.source
+                    && !super::protection::contests(reads.g, reads.prog, ch, rs, j);
+                let exposed = u32::from(exposed) * least(idx, &others, amount(r));
+                self.add(mask, (most(idx, &others, amount(r)), exposed), source(r))?;
             }
             if !again {
                 return Some(());
@@ -385,7 +396,7 @@ impl Contest {
     /// applies, a kind is the shields that do. A "next time" shield serves one source,
     /// so the sources count apart: this row's own, and of the others as many as there
     /// are such shields, since no more are needed.
-    fn add(&mut self, mask: u32, room: u32, source: Option<u32>) -> Option<()> {
+    fn add(&mut self, mask: u32, (room, exposed): (u32, u32), source: Option<u32>) -> Option<()> {
         if mask == 0 {
             return Some(());
         }
@@ -400,6 +411,7 @@ impl Contest {
         let shared = || old.iter().rposition(alike).filter(|_| enough && !own);
         if let Some(q) = same.or_else(shared).and_then(|q| old.get_mut(q)) {
             q.room = q.room.saturating_add(room);
+            q.exposed = q.exposed.saturating_add(exposed);
             q.elsewhere |= !own;
             return Some(());
         }
@@ -408,6 +420,7 @@ impl Contest {
             room,
             source: key,
             elsewhere: !own,
+            exposed,
         };
         self.n_groups += 1;
         Some(())
@@ -510,6 +523,19 @@ impl Contest {
         let decline = self.passes(idx, open, elsewhere);
         if once || self.protected || full > u32::from(u8::MAX) {
             let apply = whole(after(full, 0));
+            let part = apply == Apply::Full
+                && self.protected
+                && !once
+                && full <= u32::from(u8::MAX)
+                && elsewhere
+                && routine::form(e.routine) != routine::SHIELD;
+            // CR 615.5, 615.7, 616.1: protection prevents what a part leaves, so only a shield
+            // that does something with the damage asks for the amount. Its rest is used up on
+            // damage that no other effect can take from it: nothing tells a later question that
+            // the shield was used here in part, since the protected damage is gone.
+            let sure = self.exposed_to(bit);
+            let lo = (1..full).find(|&a| part && left - a <= sure && after(a, bit));
+            let apply = lo.map_or(apply, |lo| Apply::Parts(lo as u8, full as u8 - 1));
             return Offer { apply, decline };
         }
         let fits = |a: u32| {
@@ -546,6 +572,12 @@ impl Contest {
                 self.left,
                 self.owed | self.all,
             )
+    }
+
+    /// The later damage of other sources that only shield `bit` can prevent.
+    fn exposed_to(&self, bit: u32) -> u32 {
+        let own = self.later().filter(|q| q.mask == bit);
+        own.fold(0, |n, q| n.saturating_add(q.exposed))
     }
 
     fn later(&self) -> impl Iterator<Item = &Group> {
@@ -638,6 +670,7 @@ impl Contest {
                 Apply::No => return,
                 Apply::Full => (1, 0),
                 Apply::Split(lo, hi) => (u32::from(hi - lo) + 1, lo),
+                Apply::Parts(lo, hi) => (u32::from(hi - lo) + 2, 0),
             };
             answers += count;
             one = one.or(Some((i, a)));

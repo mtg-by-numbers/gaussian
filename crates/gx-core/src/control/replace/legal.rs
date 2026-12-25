@@ -61,6 +61,8 @@ pub(super) fn own_open<G: EmitStore>(g: &mut G, f: FrameRef) -> bool {
 /// 3. `CHOOSE | (i | a << 16)` for `a in min_a..=max_a` for each contested finite
 ///    shield whose cap `max_a = min(left, row_amount)` fits in `1..=255` (CR 615.7;
 ///    above 255 no amount codes are listed and the shield applies greedily).
+///    Beside protection the greatest amount is the code of 1. and only the parts below it are
+///    listed here, so the list only grew at its end (CR 616.1, 702.16e).
 pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -226,13 +228,14 @@ fn enumerate_shielded_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         if decline {
             repl_index::insert(&mut declines, i);
         }
-        if let repl::Apply::Split(min_a, max_a) = apply {
-            if let Some(slot) = splits.get_mut(n_splits) {
-                *slot = (i as u16, min_a, max_a);
-                n_splits += 1;
-                max_amount = max_amount.max(max_a);
-            }
-        } else if apply == repl::Apply::Full
+        if let repl::Apply::Split(min_a, max_a) | repl::Apply::Parts(min_a, max_a) = apply
+            && let Some(slot) = splits.get_mut(n_splits)
+        {
+            *slot = (i as u16, min_a, max_a);
+            n_splits += 1;
+            max_amount = max_amount.max(max_a);
+        }
+        if matches!(apply, repl::Apply::Full | repl::Apply::Parts(..))
             && repl::chance::mana_pays(reads.g, seat, chance::mana_cost(&idx.entry(i)))
             && !sink.push(code(class::CHOOSE, i as u32))
         {
@@ -267,7 +270,7 @@ fn push_split_amounts(splits: &[(u16, u8, u8)], max_amount: u8, sink: &mut Sink)
 /// entry must be a candidate, only an optional entry or declinable contested
 /// shield can be declined, and an amount is accepted iff the entry is a
 /// splittable contested finite shield with `amount in min_a..=max_a`
-/// (07 "Replace frame step", CR 615.7).
+/// (07 "Replace frame step", CR 615.7), or 0 beside protection.
 #[cold]
 #[inline(never)]
 fn check_own_entry<G: EmitStore>(

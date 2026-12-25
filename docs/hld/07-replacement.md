@@ -677,7 +677,12 @@ has another rider (615.5), and a shield counter's prevention removes the counter
 (122.1c). The row is probed and those entries are the
 candidates of the 616.1 choice, asked of the damaged object's controller.
 Applying one does its work and protection then prevents what is left;
-declining one is protection first, so nothing of it happens (no split amount).
+declining one is protection first, so nothing of it happens. A shield with an amount and a
+further effect (615.5), or one that moves the damage (614.9), also lists the parts of the amount
+(615.7), behind the other codes so that these keep their index in a save or a recording, when the rest is sure to be used up on damage of other sources that neither protection nor
+another shield prevents. Splits that need such damage are not listed: no frame records that a shield
+was used in part on damage that protection then removed. A plain shield lists no parts, since they
+change nothing.
 A plain prevention is not asked about, static or a shield for all of the damage that is not "next time":
 either order leaves no damage. Such a shield applies unasked, so its use is heard
 as a prevention (CR 615.13). The order can still matter to such a trigger, which hears one application
