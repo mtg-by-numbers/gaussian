@@ -423,6 +423,20 @@ fn add_arg(ev: &Event, arg: u16) -> u32 {
     u32::from(arg)
 }
 
+/// What a [`routine::PREVENT`] row of argument `arg` leaves of `n` damage
+/// (CR 615.1a, 615.10).
+fn unprevented(n: u32, arg: u16) -> u32 {
+    // Engine point (CR 615.10): a fixed amount prevents the whole event.
+    if arg == routine::ALL || gx_state::mutant::on("prevent-amount-whole") {
+        0
+    } else if arg == HALF_UP {
+        // "Prevent half that damage, rounded up": the rest is rounded down.
+        half_left(n)
+    } else {
+        fixed_left(n, u32::from(arg))
+    }
+}
+
 /// Runs routine `id` on row `at`; returns the result bit. A row that ends
 /// dropped is removed.
 pub fn rewrite<G: EmitStore + ?Sized>(
@@ -455,15 +469,7 @@ pub fn rewrite<G: EmitStore + ?Sized>(
         // The rider is staged once the entry is applied (`rider::after`).
         routine::PREVENT if then_from::is_from(id) => result::PREVENTED,
         routine::PREVENT => {
-            // Engine point (CR 615.10): a fixed amount prevents the whole event.
-            let left = if arg == routine::ALL || gx_state::mutant::on("prevent-amount-whole") {
-                0
-            } else if arg == HALF_UP {
-                // "Prevent half that damage, rounded up": the rest is rounded down.
-                half_left(amount(&ev))
-            } else {
-                fixed_left(amount(&ev), arg as u32)
-            };
+            let left = unprevented(amount(&ev), arg);
             if left == 0 {
                 rows.remove(at);
             } else {
