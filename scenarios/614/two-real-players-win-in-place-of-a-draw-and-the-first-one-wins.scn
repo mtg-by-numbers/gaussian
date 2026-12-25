@@ -1,0 +1,27 @@
+# Both players control Card A (Oracle id aa286dd5-aa19-446d-9003-684d81eb57ca) and have no cards
+# in the library. Card B (Oracle id c586312d-d04a-4bfb-bbb2-b41186ca178e) makes each player
+# draw one card, the active player first (CR 121.2a): p1 wins, and p2's draw never happens.
+scenario two-real-players-win-in-place-of-a-draw-and-the-first-one-wins
+cites 614.11
+source cr-rule 614.11
+seats 2
+format duel
+tag replacement oracle
+def "Card A" oracle aa286dd5-aa19-446d-9003-684d81eb57ca
+def "Card B" oracle c586312d-d04a-4bfb-bbb2-b41186ca178e
+
+[setup]
+card p1 battlefield "Card A" as @mine
+card p2 battlefield "Card A" as @theirs
+card p1 hand "Card B" as @each
+mana p1 {1}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @each x 1
+p1 pass
+p2 pass
+
+[expect]
+winner p1

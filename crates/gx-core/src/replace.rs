@@ -663,6 +663,9 @@ fn advance_plain<G: EmitStore + ?Sized>(
         rows.remove(cursor);
         return cursor;
     }
+    if ev.kind == K::GameOver as u8 {
+        drawn::ends(rows, cursor);
+    }
     cursor + 1
 }
 
@@ -691,6 +694,9 @@ where
         return Ok(cursor);
     }
     if ev.event_kind() != Some(K::DamageDealt) {
+        if ev.kind == K::GameOver as u8 {
+            drawn::ends(rows, cursor);
+        }
         return Ok(cursor + 1);
     }
     let mut out = [Event::ZERO; crate::act::MAX_RESULTS];

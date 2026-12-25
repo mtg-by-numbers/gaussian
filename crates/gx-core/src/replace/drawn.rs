@@ -30,6 +30,11 @@ pub(super) fn apply(rows: &mut Rows<'_>, at: usize, ev: &Event, arg: u16) -> Opt
         // CR 104.2b: the winner mask is that player alone.
         let won = 1u32.checked_shl(ev.seat().into())?;
         *rows.ev.get_mut(at)? = Event::new(K::GameOver, ev.batch).with_b(won);
+        // Engine point (CR 101.2, 121.2): wrong, a win that may still be forbidden
+        // ends the draws after it.
+        if gx_state::mutant::on("forbidden-win-ends-the-draws") {
+            ends(rows, at);
+        }
         return Some(result::INSTEAD);
     }
     let (cards, life) = drawn::and_lose(arg)?;
@@ -39,6 +44,15 @@ pub(super) fn apply(rows: &mut Rows<'_>, at: usize, ev: &Event, arg: u16) -> Opt
         rows.insert_child(at, *ev).ok()?;
     }
     Some(result::INSTEAD)
+}
+
+/// Final row `at` ends the game: the rows after it, which would be done one after
+/// another (CR 121.2), never happen (CR 104.1), whoever they are about. A win that an
+/// effect forbids is gone before it is final, and the rows after it go on (CR 101.2).
+#[cold]
+#[inline(never)]
+pub(super) fn ends(rows: &mut Rows<'_>, at: usize) {
+    rows.n = rows.n.min(at + 1);
 }
 
 /// `c`, asked for a draw with the rows `before` it staged and not done yet: a count

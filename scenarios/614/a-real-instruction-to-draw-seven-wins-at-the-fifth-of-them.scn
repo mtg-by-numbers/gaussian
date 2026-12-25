@@ -1,0 +1,26 @@
+# p1 controls Card A (Oracle id 5277a68e-1ceb-4b40-8e10-3d0564f5d7be) and has four cards in the
+# library. Its second ability draws seven cards one after another: four are drawn, and the
+# fifth draw, with no card in the library, wins the game. The two draws after it never happen.
+scenario a-real-instruction-to-draw-seven-wins-at-the-fifth-of-them
+cites 614.11
+source cr-rule 614.11
+seats 2
+format duel
+tag replacement oracle
+def "Card A" oracle 5277a68e-1ceb-4b40-8e10-3d0564f5d7be
+
+[setup]
+card p1 battlefield "Card A" as @walker counter loyalty 9
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @walker ability 1
+p1 pass
+p2 pass
+
+[expect]
+winner p1
+count p1 hand 4
