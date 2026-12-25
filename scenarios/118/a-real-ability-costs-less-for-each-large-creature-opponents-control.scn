@@ -1,7 +1,8 @@
 # CR 118.7a, 602.2b: an ability of ten generic, one black and one green mana
 # (Oracle id 1c197b3c-f540-4766-aeaa-ae09d22214cb) costs {1} less for each creature of power 4 or more that
 # its activator's opponents control. p2 has one, p3 has one and a small one, and
-# p1's own source of power 10 does not count: two less.
+# p1's own source of power 10 does not count: two less. Of 22 mana 12 are left, and
+# once one of the two is gone the next costs 11 and leaves one.
 scenario a-real-ability-costs-less-for-each-large-creature-opponents-control
 cites 118.7a
 source cr-rule 118.7a
@@ -18,7 +19,7 @@ card p1 battlefield "Grim Jaw" as @jaw
 card p2 battlefield "Deep Coil"
 card p3 battlefield "Dusk Lord" as @lord
 card p3 battlefield "Ash Bear"
-mana p1 {8}{B}{G}
+mana p1 {8}{B}{G}{10}{B}{G}
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 card p3 library "Filler Card" x 5
@@ -30,8 +31,19 @@ priority p1
 offered activate @jaw 0
 
 [actions]
+p1 activate @jaw
+
+[expect]
+pool p1 12
+
+[actions]
 p1 op DESTROY @lord
 
 [expect]
 zone @lord graveyard
-not-offered activate @jaw 0
+
+[actions]
+p1 activate @jaw
+
+[expect]
+pool p1 1

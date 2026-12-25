@@ -1,5 +1,5 @@
-//! `gx-front::lower::lanes::paid_reads_put`: "you may put a [card] from your
-//! hand onto the battlefield" as a payment whose later steps read the
+//! `gx-front::lower::lanes::paid_reads_put`: a payment that is a card of the
+//! controller's hand put onto the battlefield, whose later steps read the
 //! permanent (CR 118.12, 608.2c, 608.2d, 400.7).
 //!
 //! The release spells the offer as an optional `PayCost` of a `Move`. In the
@@ -153,7 +153,8 @@ fn object(v: &Value, r: i64) -> Value {
         Value::Arr(xs) => Value::Arr(xs.iter().map(|x| object(x, r)).collect()),
         Value::Obj(m) => {
             let each = |(k, x): &(String, Value)| {
-                if reads(x) {
+                let done = kind(x) == Some("PaymentChosen") && args(x).int() == Some(r);
+                if done || reads(x) {
                     crate::fields::read(x);
                 }
                 (k.clone(), object(x, r))

@@ -42,6 +42,7 @@ p1 choose @bear
 
 [expect]
 zone @bear battlefield
+has-keyword @bear haste
 
 [actions]
 p1 pass

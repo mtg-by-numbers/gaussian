@@ -124,16 +124,27 @@ fn a_reduction_modifier_lowers_to_a_reduce_generic_each_part() {
     assert_eq!(got[2], want);
 }
 
-/// A modifier with no controller leaf, another controller, a colour, two
+/// CR 118.7a: a count of a set that is not the activator's own is read as a number
+/// when the total is locked.
+#[test]
+fn a_count_of_another_set_lowers_to_a_reduction_by_a_number() {
+    let no_controller = r#"{"kind":"CountObjects","args":{"kind":"Zone","args":{
+        "filter":{"kind":"CardType","args":"Artifact"},"kind":"Permanent","scope":{"Shared":"Battlefield"}}}}"#;
+    for m in [OPPONENT, no_controller] {
+        let Some(got) = judged(&modifiers(m, "null", "null", false)) else {
+            return;
+        };
+        let got = got.expect("lowers");
+        assert!(matches!(got[2], CostPart::ReduceGenericBy(_)), "{got:?}");
+    }
+}
+
+/// A modifier with a colour, two
 /// reductions, or the multiply shape the release never writes for a reduction
 /// refuses `shape:activation cost modifier`.
 #[test]
 fn an_unsupported_modifier_refuses() {
-    let no_controller = r#"{"kind":"CountObjects","args":{"kind":"Zone","args":{
-        "filter":{"kind":"CardType","args":"Artifact"},"kind":"Permanent","scope":{"Shared":"Battlefield"}}}}"#;
     for m in [
-        modifiers(OPPONENT, "null", "null", false),
-        modifiers(no_controller, "null", "null", false),
         modifiers(ARTIFACT, "\"Blue\"", "null", false),
         modifiers(ARTIFACT, "null", "null", true),
         modifiers(MULTIPLY, "null", "null", false),

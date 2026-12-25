@@ -44,11 +44,6 @@ fn reduce_by_total_power_of_controlled_creatures_lowers() {
 fn non_matching_aggregate_shapes_stay_refused() {
     let want = Some(Err("shape:cost amount".to_owned()));
 
-    let maximum = json(
-        r#"{"ReduceCost":[{"color":null,"amount":{"kind":"Aggregate","args":{"aggregation":"Maximum","property":"Power","objects":{"kind":"Zone","args":{"kind":"Permanent","scope":{"Shared":"Battlefield"},"filter":{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},{"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}]}}}}}}]}"#,
-    );
-    assert_eq!(casting::ability(&maximum), want);
-
     let toughness = json(
         r#"{"ReduceCost":[{"color":null,"amount":{"kind":"Aggregate","args":{"aggregation":"Sum","property":"Toughness","objects":{"kind":"Zone","args":{"kind":"Permanent","scope":{"Shared":"Battlefield"},"filter":{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},{"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}]}}}}}}]}"#,
     );
@@ -68,4 +63,17 @@ fn non_matching_aggregate_shapes_stay_refused() {
         r#"{"ReduceCost":[{"color":null,"amount":{"kind":"Constant","args":1}},{"color":null,"amount":{"kind":"Aggregate","args":{"aggregation":"Sum","property":"Power","objects":{"kind":"Zone","args":{"kind":"Permanent","scope":{"Shared":"Battlefield"},"filter":{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},{"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}]}}}}}}]}"#,
     );
     assert_eq!(casting::ability(&multi_entry), want);
+}
+
+/// CR 118.7a, 208.1: the greatest power is read as a number, not as the total.
+#[test]
+fn a_greatest_power_lowers_to_a_reduction_by_a_number() {
+    let maximum = json(
+        r#"{"ReduceCost":[{"color":null,"amount":{"kind":"Aggregate","args":{"aggregation":"Maximum","property":"Power","objects":{"kind":"Zone","args":{"kind":"Permanent","scope":{"Shared":"Battlefield"},"filter":{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},{"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}]}}}}}}]}"#,
+    );
+    let got = casting::ability(&maximum);
+    let Some(Ok(Ability::Casting(c))) = got else {
+        panic!("{got:?}");
+    };
+    assert!(matches!(*c, Casting::ReduceByValue(_)), "{c:?}");
 }

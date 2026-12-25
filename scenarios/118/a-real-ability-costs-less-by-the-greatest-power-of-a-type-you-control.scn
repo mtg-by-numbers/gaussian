@@ -3,7 +3,7 @@
 # costs {X} less, X being the greatest power among its activator's creatures of a
 # type, which its source makes two larger. p1 has one of power 7, so 9, and one of
 # 6 of another type; seven generic mana are all it can lose: one green mana pays
-# it. With that creature gone nothing is taken off.
+# it. A second such ability, once that creature is gone, loses nothing.
 scenario a-real-ability-costs-less-by-the-greatest-power-of-a-type-you-control
 cites 118.7a
 source cr-rule 118.7a
@@ -19,7 +19,7 @@ def "Coil Caller" oracle 1cf27d78-d6ae-4fa2-9c8d-c277913f821c
 card p1 battlefield "Coil Caller" as @caller
 card p1 battlefield "Iron Coil" as @coil
 card p2 battlefield "Deep Coil"
-mana p1 {G}{4}
+mana p1 {G}{G}{4}
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 card p3 library "Filler Card" x 5
@@ -31,7 +31,14 @@ priority p1
 offered activate @caller 0
 
 [actions]
+p1 activate @caller
+
+[expect]
+pool p1 5
+
+[actions]
 p1 op DESTROY @coil
+p1 op UNTAP @caller
 
 [expect]
 zone @coil graveyard
