@@ -283,6 +283,7 @@ fn milled(v: &Value) -> Result<ObjSet, Refusal> {
     if t.get(crate::lower::thisway_lki::BEFORE).is_some() {
         return Ok(ObjSet::MovedBefore(index(t)?, Box::new(f)));
     }
+    let f = crate::lower::arrived::arrived(t, f);
     Ok(ObjSet::MovedWhere(index(t)?, Box::new(f)))
 }
 

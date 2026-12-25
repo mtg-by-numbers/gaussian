@@ -128,9 +128,9 @@ fn play_linked(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Re
     Ok(())
 }
 
-/// Compiles the play permission over the cards a mill put in a graveyard
-/// (CR 305.1, 601.3): one `MAY_PLAY` per card still there (a card a replacement
-/// sent elsewhere was not milled, CR 701.17a). Any other set refuses.
+/// Compiles the play permission over the cards a mill moved (CR 305.1, 601.3):
+/// one `MAY_PLAY` per card still in the public zone it went to (CR 701.17c).
+/// Any other set refuses.
 pub(super) fn play(
     set: &ObjSet,
     cast_only: bool,

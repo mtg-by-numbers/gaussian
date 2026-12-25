@@ -120,6 +120,9 @@ group! {
     /// counts a milled card a replacement exiled instead (wrong, CR 614.6,
     /// 608.2c).
     MilledCountAnyZone,
+    /// "Milled this way" finds a card in a graveyard only, not one that was exiled
+    /// instead (wrong, CR 701.17c).
+    MilledFoundInGraveyardOnly,
     /// A real card's "a permanent card from among the cards milled this way"
     /// offers every permanent card in the graveyard, not only the milled ones
     /// (wrong, CR 608.2c).
@@ -461,6 +464,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-milled-card-exiled-instead-is-not-counted-as-put-into-a-graveyard"],
     ),
     (
+        M::MilledFoundInGraveyardOnly,
+        &["701.17c"],
+        &[
+            "a-real-mill-returns-its-cards-from-exile-too",
+            "a-real-mill-counts-the-creature-cards-that-were-exiled-instead",
+            "a-real-greatest-mana-value-counts-a-milled-card-that-was-exiled-instead",
+        ],
+    ),
+    (
         M::MilledCountIgnoresFilter,
         &["701.17a"],
         &[
@@ -708,7 +720,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ChosenUpToOffersUntapped, "gx-compile::routine::chosen"),
     (M::CdaPowerCountSetsToughness, "gx-compile::cda"),
     (M::MilledCountIgnoresFilter, "gx-compile::routine::mill_this_way"),
-    (M::MilledCountAnyZone, "gx-compile::routine::mill_this_way"),
+    (M::MilledCountAnyZone, "gx-front::lower::arrived"),
+    (M::MilledFoundInGraveyardOnly, "gx-compile::routine::mill_this_way"),
     (M::MilledChoiceAnyCard, "gx-compile::routine::put_from_hand"),
     (M::MilledMoveIgnoresFilter, "gx-compile::routine::mill_this_way"),
     (M::TargetBecameEffectUsesSource, "gx-compile::effects"),
@@ -793,6 +806,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::CdaPowerCountSetsToughness => "cda-power-count-sets-toughness",
         M::MilledCountIgnoresFilter => "milled-count-ignores-filter",
         M::MilledCountAnyZone => "milled-count-any-zone",
+        M::MilledFoundInGraveyardOnly => "milled-found-in-graveyard-only",
         M::MilledChoiceAnyCard => "milled-choice-any-card",
         M::MilledMoveIgnoresFilter => "milled-move-ignores-filter",
         M::TargetBecameEffectUsesSource => "target-became-effect-uses-source",

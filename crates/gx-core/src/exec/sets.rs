@@ -17,6 +17,7 @@ use gx_state::event::emit::{COLLECT_NONE, NO_REGEN, frame_set, set_tail};
 use gx_state::event::{EmitStore, Event, EventKind as K, emit};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
+use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::derive::{Buffer, Source};
 
@@ -666,9 +667,9 @@ impl Exec<'_> {
     /// a replacement redirected its destination (e.g. exile instead of graveyard,
     /// CR 701.8a, 614.1a), while any battlefield object (such as a token created
     /// by an `EXILE_RIDER` replacement in the same batch) is dropped. For every
-    /// other cause (a discard keeps a redirected member too, CR 702.35a, and a
-    /// sacrifice does, CR 701.21a), members not now in their owner's zone of code `zop` are
-    /// dropped (CR 614.1a).
+    /// other cause (a discard keeps a redirected member too, CR 702.35a, a
+    /// sacrifice does, CR 701.21a, and so does a mill, CR 701.17c), members not now in
+    /// their owner's zone of code `zop` are dropped (CR 614.1a): [`kept`].
     pub(super) fn end_collect<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         &mut self,
         g: &mut G,
@@ -686,41 +687,16 @@ impl Exec<'_> {
         let cb = 8 * set_tail::CAPTURE;
         let i = (head >> sh & 0xff) as usize;
         let reset = (head & !((0xff << sh) | (0xff << cb))) | u64::from(COLLECT_NONE) << sh;
-        let keep_redirected =
-            cause == Cause::Destroy && !gx_state::mutant::on("destroy-batch-drops-redirected");
-        // CR 701.9a, 702.35a: a discarded card stays in the set when a
-        // replacement sent it to another zone (madness exiles it, and it was
-        // still discarded); only a card that never left the hand is dropped.
-        let keep_discarded =
-            cause == Cause::Discard && !gx_state::mutant::on("discard-batch-drops-redirected");
-        // CR 701.21a: a sacrifice is done when the permanent is moved; a
-        // replacement that sends it elsewhere (shuffled into the library)
-        // does not undo it, so only a permanent that stayed is dropped.
-        let keep_sacrificed =
-            cause == Cause::Sacrifice && !gx_state::mutant::on("sacrifice-batch-drops-redirected");
         if let Some(reg) = t.reg(i) {
             let n = g.regions().n;
-            let bf = zone::battlefield(n);
             for w in (0..t.len).step_by(8) {
                 let mut v = Self::word(g, reg + w);
                 let mut bits = v;
                 while bits != 0 {
                     let si = w * 8 + bits.trailing_zeros() as usize;
                     bits &= bits - 1;
-                    let keep = if keep_discarded {
-                        g.regions().slots.get(si).is_some_and(|s| {
-                            s.zone != zone::NONE && s.zone != zone::hand(s.owner() as usize)
-                        })
-                    } else if keep_redirected || keep_sacrificed {
-                        g.regions()
-                            .slots
-                            .get(si)
-                            .is_some_and(|s| s.zone != bf && s.zone != zone::NONE)
-                    } else {
-                        g.regions().slots.get(si).and_then(|s| {
-                            zone_of(zop as u8, s.owner() as usize, n).map(|z| z == s.zone)
-                        }) == Some(true)
-                    };
+                    let slot = g.regions().slots.get(si);
+                    let keep = slot.is_some_and(|s| kept(cause, s, zop as u8, n));
                     if !keep {
                         v &= !(1 << (si % 64));
                     }
@@ -810,4 +786,33 @@ impl Exec<'_> {
 fn past_eight(k: &mut u8) -> bool {
     *k = k.saturating_add(1);
     *k > 8 && gx_state::mutant::on("move-set-stages-eight")
+}
+
+/// Whether `s`, a member a `MOVE_SET` of `cause` to the zone of code `zop` moved, stays in
+/// the set as the move ends ([`Exec::end_collect`]), in a game of `n` seats.
+fn kept(cause: Cause, s: &Slot, zop: u8, n: usize) -> bool {
+    let own = s.owner() as usize;
+    let moved_from = |z: u8| s.zone != zone::NONE && s.zone != z;
+    match cause {
+        // CR 701.9a, 702.35a: a discarded card stays in the set when a
+        // replacement sent it to another zone (madness exiles it, and it was
+        // still discarded); only a card that never left the hand is dropped.
+        Cause::Discard if !gx_state::mutant::on("discard-batch-drops-redirected") => {
+            moved_from(zone::hand(own))
+        }
+        // CR 701.8a, 614.1a: destroyed, wherever it went.
+        Cause::Destroy if !gx_state::mutant::on("destroy-batch-drops-redirected") => {
+            moved_from(zone::battlefield(n))
+        }
+        // CR 701.21a: a sacrifice is done when the permanent is moved; a
+        // replacement that sends it elsewhere (shuffled into the library)
+        // does not undo it, so only a permanent that stayed is dropped.
+        Cause::Sacrifice if !gx_state::mutant::on("sacrifice-batch-drops-redirected") => {
+            moved_from(zone::battlefield(n))
+        }
+        // CR 701.17c: a milled card is found in the zone it moved to instead,
+        // unless that zone is hidden.
+        Cause::Mill => moved_from(zone::library(own)) && s.zone != zone::hand(own),
+        _ => zone_of(zop, own, n) == Some(s.zone),
+    }
 }

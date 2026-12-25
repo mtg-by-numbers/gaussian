@@ -1,0 +1,41 @@
+# Four seats. A real enchantment (Oracle id a484120f-1027-4fc0-b4ea-cba94c262203) mills
+# three cards and deals damage equal to the greatest mana value among them. They are
+# exiled instead of put into the graveyard, a public zone, so their values are read there
+# (CR 701.17c): the greatest is 4.
+scenario a-real-greatest-mana-value-counts-a-milled-card-that-was-exiled-instead
+cites 701.17c
+source cr-rule 701.17c
+seats 4
+format commander
+tag mill exile replace oracle multiplayer activate damage
+def "Harsh Verdict" oracle a484120f-1027-4fc0-b4ea-cba94c262203
+def "Tall Elk" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Quiet Rest" oracle 087f9ad7-e74f-40e2-8102-1ed2925d0418
+
+[setup]
+card p1 battlefield "Harsh Verdict" as @verdict
+card p2 battlefield "Quiet Rest" as @rest
+card p1 library "Moss Bear" as @a
+card p1 library "Tall Elk" as @b
+card p1 library "Plain Forest" as @c
+card p1 library "Tall Elk" as @d
+mana p1 {3}{R}
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @verdict target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+count p1 exile 3
+life p3 36
