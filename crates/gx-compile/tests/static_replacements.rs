@@ -591,3 +591,25 @@ fn damage_that_becomes_less_compiles() {
     assert_eq!(of(DamageHow::Minus(1)), routine::code(routine::ADD, less | 1));
     assert_eq!(of(DamageHow::HalfDown), routine::code(routine::MULTIPLY, less | 2));
 }
+
+/// CR 104.2b, 121.6, 614.11: each thing a draw becomes is one row on the draw, and a
+/// number of cards the row can't hold refuses by name.
+#[test]
+fn a_draw_that_becomes_something_else_compiles() {
+    use gx_compile::replace::drawn;
+    use gx_ir::ability::DrawnInstead;
+    let of = |instead| {
+        let players = PlayerSet::One(PlayerRef::You);
+        compile_repl(Repl::DrawInstead { players, instead })
+            .map(|d| (d[0].kind, d[0].affected, d[0].routine))
+    };
+    let row = |form, arg| Ok((kind::DRAW, filter::YOU, routine::code(form, arg)));
+    assert_eq!(of(DrawnInstead::Nothing), row(routine::DROP, 0));
+    assert_eq!(of(DrawnInstead::Draw(2)), row(routine::REPEAT, 2));
+    assert_eq!(of(DrawnInstead::Win), row(routine::GAIN_INSTEAD, drawn::WIN));
+    let both = drawn::AND_LOSE | 2 << 4 | 1;
+    assert_eq!(of(DrawnInstead::DrawAndLose(2, 1)), row(routine::GAIN_INSTEAD, both));
+    let refused = Err("engine:replaced draw count".to_string());
+    assert_eq!(of(DrawnInstead::Draw(8)), refused);
+    assert_eq!(of(DrawnInstead::DrawAndLose(2, 16)), refused);
+}
