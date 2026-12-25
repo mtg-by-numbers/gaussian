@@ -94,7 +94,11 @@ pub struct Way {
 
 impl core::fmt::Debug for Way {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        for (name, set) in [("help", self.help), ("delve", self.delve), ("own", self.own)] {
+        for (name, set) in [
+            ("help", self.help),
+            ("delve", self.delve),
+            ("own", self.own),
+        ] {
             for slot in (0..32 * SLOT_WORDS as u16).filter(|&s| hand::has(&set, s)) {
                 write!(f, "{name} {slot} ")?;
             }
@@ -128,9 +132,7 @@ struct Steps<'c, 'a, 'e, J, L: ?Sized, G: GameStore, C> {
     last: Board,
 }
 
-impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
-    Steps<'_, '_, '_, J, L, G, C>
-{
+impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Steps<'_, '_, '_, J, L, G, C> {
     /// Takes back what stands.
     fn undo(&mut self) -> Result<(), StepError> {
         match self.stands.take() {
@@ -208,7 +210,11 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             return Ok(Made::Unseen);
         }
         (to.total, to.admit) = self.total;
-        let Some(at) = self.way.get_mut(self.at + 1).filter(|_| log.seal(to).is_some()) else {
+        let Some(at) = self
+            .way
+            .get_mut(self.at + 1)
+            .filter(|_| log.seal(to).is_some())
+        else {
             return Ok(Made::Unseen);
         };
         *at = log;
@@ -221,13 +227,7 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Real
     for Steps<'_, '_, '_, J, L, G, C>
 {
-    fn make(
-        &mut self,
-        from: &Ask,
-        path: (&[Move], &[Spends]),
-        way: u16,
-        to: &mut Board,
-    ) -> Made {
+    fn make(&mut self, from: &Ask, path: (&[Move], &[Spends]), way: u16, to: &mut Board) -> Made {
         self.next(from, path, way, to).unwrap_or(Made::Unseen)
     }
 
@@ -243,37 +243,68 @@ fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     log: &Log,
 ) -> Result<(Went, u32), StepError> {
     let mut ways = 0;
-    for (i, rec) in log.recs().iter().enumerate() {
-        let Some(ability) = ability(cx, rec)? else {
-            return Ok((Went::Fails, ways));
+    let went = part(cx, (seat, log), (0, log.recs().len()), &mut ways)?;
+    Ok((went, ways))
+}
+
+/// Makes the steps from `from` up to `to`. One whose source an earlier step gives up is begun before
+/// that, and the steps up to it are made while its mana cost is asked for (CR 113.7a, 602.2b, 605.3a).
+fn part<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'a, 'e, J, L, G, C>,
+    (seat, log): (u8, &Log),
+    (mut from, to): (usize, usize),
+    ways: &mut u32,
+) -> Result<Went, StepError> {
+    while from < to {
+        let i = log.outer(from, to);
+        let Some(rec) = log.recs().get(i) else {
+            return Ok(Went::Fails);
+        };
+        let Some(ability) = ability(cx, seat, rec)? else {
+            return Ok(Went::Fails);
         };
         let mut says = Says::new(rec, log, i as u8);
         let at = (rec.slot, ability);
-        let went = real::one(cx, seat, at, &mut |cx, top, ask| says.say(cx, top, ask))?;
+        let mut before = |cx: &mut Ctx<'a, 'e, J, L, G, C>| part(cx, (seat, log), (from, i), ways);
+        let inside: Option<&mut real::Inside<'_, 'a, 'e, J, L, G, C>> =
+            if i == from { None } else { Some(&mut before) };
+        let went = real::one(
+            cx,
+            seat,
+            at,
+            &mut |cx, top, ask| says.say(cx, top, ask),
+            inside,
+        )?;
         if rec.way.is_some() {
-            ways = says.ways;
+            *ways = says.ways;
         }
         if went != Went::Done || says.way != 0 {
-            let fails = if went == Went::Done { Went::Fails } else { went };
-            return Ok((fails, ways));
+            return Ok(if went == Went::Done {
+                Went::Fails
+            } else {
+                went
+            });
         }
+        from = i + 1;
     }
-    Ok((Went::Done, ways))
+    Ok(Went::Done)
 }
 
 /// The ability of the source of `rec` that adds the type it wants: abilities that differ in the type
 /// alone are one row, and one source of plain mana.
 fn ability<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
     rec: &Rec,
 ) -> Result<Option<u8>, StepError> {
     let ty = rec.types.iter().position(|&n| n != 0);
     let ty = 1u8 << ty.unwrap_or(rec.mask.trailing_zeros() as usize & 7);
     let types = |y: Yield| match y.words {
         _ if y.n != 0 => y.mask,
-        [a, b] => [a, b].iter().filter(|w| **w != 0).fold(0, |m, &w| {
-            m | crate::mana::type_mask(mana::key_of(w))
-        }),
+        [a, b] => [a, b]
+            .iter()
+            .filter(|w| **w != 0)
+            .fold(0, |m, &w| m | crate::mana::type_mask(mana::key_of(w))),
     };
     if rec.plain {
         cx.pull(ViewId::Chars)?;
@@ -281,8 +312,11 @@ fn ability<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         while want != 0 {
             let i = want.trailing_zeros() as u8;
             want &= want - 1;
+            let ab = activate::ability_of(cx.g, &*cx.d, cx.env.derive.prog, rec.slot, i);
+            let Some(ab) = ab else { continue };
+            let ready = activate::try_ready(cx, seat, rec.slot, &ab, true)?;
             let y = activate::question::adds(cx, rec.slot, i)?;
-            if y.is_some_and(|y| types(y) & ty != 0) {
+            if ready && y.is_some_and(|y| types(y) & ty != 0) {
                 return Ok(Some(i));
             }
         }

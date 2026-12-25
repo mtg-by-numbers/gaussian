@@ -12,7 +12,9 @@ use super::{Counts, Game, Layout, ScenarioTape};
 use crate::run::trials::{self, Question};
 use gx_core::control::question::packed::held::{self, End, Script};
 use gx_core::control::question::packed::{self, Of, steps};
-use gx_core::control::{Ctx, Decision, DecisionKind, Env, FrameKind, StepError, activate, cast, real};
+use gx_core::control::{
+    Ctx, Decision, DecisionKind, Env, FrameKind, StepError, activate, cast, real,
+};
 use gx_core::legal::{self, class};
 use gx_core::payment::search::Answer;
 use gx_state::journal::Full;
@@ -105,6 +107,9 @@ fn about<G: Layout>(g: &mut Game<G>, seat: u8, of: Of, runs: &mut usize) -> Ques
         q.paid = Some(false);
         return q;
     }
+    // Whether the play had nothing to choose from before its payment, as a target: it is not listed
+    // for that, whatever can be paid.
+    let mut bare = false;
     let mut script = Some(Script::default());
     while let Some(mut s) = script
         && *runs > 0
@@ -127,8 +132,14 @@ fn about<G: Layout>(g: &mut Game<G>, seat: u8, of: Of, runs: &mut usize) -> Ques
             Ok(Ok(e)) => q.ends = format!("{e:?}: {way:?}"),
             Ok(Err(went)) => q.ends = format!("the steps: {went:?}: {way:?}"),
             // A random result of the play itself, past what the search is about.
-            Err(StepError::Chance(_)) => (q.ends, script) = ("random".into(), None),
-            Err(e) => q.ends = format!("{e:?}: {way:?}"),
+            Err(StepError::Chance(_)) => {
+                q.ends = "random".into();
+                return q;
+            }
+            Err(e) => {
+                bare |= e == StepError::OutOfRange;
+                q.ends = format!("{e:?}: {way:?}");
+            }
         }
         script = script.and_then(|_| s.after());
         q.paid = script.is_none().then_some(false);
@@ -136,7 +147,29 @@ fn about<G: Layout>(g: &mut Game<G>, seat: u8, of: Of, runs: &mut usize) -> Ques
     if q.paid.is_none() {
         q.ends += ", not all tried";
     }
+    if q.answer == Some(true) {
+        another(g, seat, of, &mut q);
+    }
+    if bare && q.paid == Some(false) {
+        q.paid = None;
+    }
     q
+}
+
+/// The answer yes stands where the play ends paid by other answers than the plan has: the rules code
+/// chooses some things by itself, as the pip that a creature pays for (CR 702.51a) or the mana that a
+/// cost takes, and leaves some picks out of its lists.
+fn another<G: Layout>(g: &mut Game<G>, seat: u8, of: Of, q: &mut Question) {
+    let mut script = Some(Script::default());
+    for _ in 0..RUNS {
+        let Some(mut s) = script else { return };
+        let end = on_copy(g, |cx| held::play(cx, (seat, of), None, &mut s));
+        if let Ok(End::Paid) = end {
+            (q.why, q.paid) = ("by other answers".into(), Some(true));
+            return;
+        }
+        script = s.after();
+    }
 }
 
 /// Asks about the play `code`, each way its cost can be paid.

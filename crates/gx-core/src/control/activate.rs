@@ -552,10 +552,10 @@ pub fn begin_auto<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 pub(super) fn begin_bare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    slot: u16,
-    i: u8,
+    (slot, i): (u16, u8),
+    funded: bool,
 ) -> Result<(), StepError> {
-    let mut r = prepare(cx, seat, slot, i)?;
+    let mut r = prepare_as(cx, seat, (slot, i), funded)?;
     if !r.mana {
         return Err(StepError::OutOfRange);
     }
@@ -584,6 +584,16 @@ pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     slot: u16,
     i: u8,
 ) -> Result<Ready, StepError> {
+    prepare_as(cx, seat, (slot, i), true)
+}
+
+/// [`prepare`]; with `funded` false whether its cost can be paid is not asked.
+fn prepare_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, i): (u16, u8),
+    funded: bool,
+) -> Result<Ready, StepError> {
     let prog = cx.env.derive.prog;
     cx.pull(ViewId::Chars)?;
     if !others::may_activate(cx, seat, (slot, i))? {
@@ -591,7 +601,13 @@ pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let ab = ability_of(cx.g, &*cx.d, prog, slot, i).ok_or(StepError::OutOfRange)?;
     let at = i.saturating_add(1);
-    if !try_ready_in(cx, seat, slot, &ab, false, &mut Afford::new(), at)? {
+    let bare = Ability {
+        cost: [0; 8],
+        costs: &[],
+        ..ab
+    };
+    let asked = if funded { &ab } else { &bare };
+    if !try_ready_in(cx, seat, slot, asked, false, &mut Afford::new(), at)? {
         return Err(StepError::OutOfRange);
     }
     let grant = costs::grant_key(cx, slot, &ab, at);

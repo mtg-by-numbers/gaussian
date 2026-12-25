@@ -208,7 +208,26 @@ fn seat_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         ..Board::NONE
     };
     objects(cx, seat, a, b)?;
+    if counted(cx, &b.seat)? {
+        // Whatever leaves can change the amount.
+        b.seat.go_open = ((1u64 << b.seat.objs) - 1) as Set;
+    }
     fees(cx, seat, b)
+}
+
+/// Whether the amount of mana of some open row is not told: it may count anything, as the cards of a
+/// graveyard (CR 608.2h).
+fn counted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    t: &Seat,
+) -> Result<bool, Left> {
+    for r in t.rows().iter().filter(|r| r.has(flag::OPEN)) {
+        let slot = t.slots.get(usize::from(r.obj)).copied().unwrap_or(0);
+        if activate::question::adds(cx, slot, r.ability)?.is_none() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Whether the play uses an object that `t` does not hold though it has mana abilities.
@@ -221,10 +240,7 @@ fn wants_plain<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     wants |= a.uses.iter().take(a.n).fold(0, |m, u| m | bit(u.obj));
     wants |= a.own.iter().take(a.m).fold(0, |m, t| m | t.from);
     for (i, &slot) in a.slots().iter().enumerate() {
-        if wants >> i & 1 != 0
-            && place(t, slot).is_none()
-            && activate::mana_mask(cx, slot)? != 0
-        {
+        if wants >> i & 1 != 0 && place(t, slot).is_none() && activate::mana_mask(cx, slot)? != 0 {
             return Ok(true);
         }
     }
@@ -312,7 +328,11 @@ fn objects<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let obj = to.get(usize::from(u.obj)).copied().unwrap_or(0);
         help(b, obj, &u.add)?;
     }
-    let helps = |r: &Row| b.seat.adds(r).is_some_and(|y| y.mask & how::BITS == how::HELP);
+    let helps = |r: &Row| {
+        b.seat
+            .adds(r)
+            .is_some_and(|y| y.mask & how::BITS == how::HELP)
+    };
     let rows = b.seat.rows().iter().enumerate().filter(|r| helps(r.1));
     b.help = rows.fold(0, |m, (i, _)| m | 1 << i);
     debug_assert_eq!(seat, b.seat.seat);

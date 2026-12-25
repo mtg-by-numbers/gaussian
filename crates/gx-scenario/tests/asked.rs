@@ -47,6 +47,9 @@ fn the_search_says_what_the_game_says() {
             };
             let cause = format!("{kind} {listed}: {answer}: {ends}");
             *counts.entry(cause.clone()).or_default() += 1;
+            if q.why.starts_with("limit") && std::env::var_os("GX_ASKED_LIMITS").is_some() {
+                println!("limit {path}: {} {:x?}: {cause}", q.name, q.code);
+            }
             if q.answer.is_some() && q.paid.is_some() && q.answer != q.paid {
                 wrong.push(format!("{path}: {} {:x?}: {cause}: {}", q.name, q.code, q.ends));
             }

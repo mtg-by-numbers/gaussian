@@ -139,9 +139,13 @@ fn steps<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<Went, StepError> {
     for s in path {
         let mut says = s.says.iter();
-        let went = one(cx, seat, (s.slot, s.ability), &mut |_, _, _| {
-            Ok(says.next().copied())
-        })?;
+        let went = one(
+            cx,
+            seat,
+            (s.slot, s.ability),
+            &mut |_, _, _| Ok(says.next().copied()),
+            None,
+        )?;
         if went != Went::Done {
             return Ok(went);
         }
@@ -150,18 +154,31 @@ fn steps<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Gives the code that answers what the frame asks; `None` leaves it unanswered.
-pub(in crate::control) type Say<'s, 'a, 'e, J, L, G, C> =
-    dyn FnMut(&mut Ctx<'a, 'e, J, L, G, C>, super::FrameRef, Ask) -> Result<Option<u32>, StepError>
-        + 's;
+pub(in crate::control) type Say<'s, 'a, 'e, J, L, G, C> = dyn FnMut(&mut Ctx<'a, 'e, J, L, G, C>, super::FrameRef, Ask) -> Result<Option<u32>, StepError>
+    + 's;
 
-/// Makes one step: ability `i` of the permanent in `slot`, what it asks answered by `say`. Only
-/// inside [`within`].
-pub(in crate::control) fn one<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// What is done while the mana cost of a step is asked for.
+pub(in crate::control) type Inside<'s, 'a, 'e, J, L, G, C> =
+    dyn FnMut(&mut Ctx<'a, 'e, J, L, G, C>) -> Result<Went, StepError> + 's;
+
+/// Makes one step: ability `i` of the permanent in `slot`, what it asks answered by `say`. With
+/// `inside` its total is locked first, then that is done, and then it is paid (CR 602.2b, 605.3a).
+/// Only inside [`within`].
+pub(in crate::control) fn one<
+    'a,
+    'e,
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'a, 'e, J, L, G, C>,
     seat: u8,
     (slot, i): (u16, u8),
     say: &mut Say<'_, 'a, 'e, J, L, G, C>,
+    inside: Option<&mut Inside<'_, 'a, 'e, J, L, G, C>>,
 ) -> Result<Went, StepError> {
+    use activate::stage;
     cx.pull(ViewId::Chars)?;
     let prog = cx.env.derive.prog;
     let Some(ab) = activate::ability_of(cx.g, &*cx.d, prog, slot, i) else {
@@ -172,11 +189,26 @@ pub(in crate::control) fn one<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameSt
         return Ok(Went::Unseen);
     }
     let depth = cx.g.regions().control.depth;
-    match activate::begin_bare(cx, seat, slot, i) {
-        Ok(()) => run(cx, depth, say),
-        Err(StepError::OutOfRange) => Ok(Went::Fails),
-        Err(e) => Err(e),
+    match activate::begin_bare(cx, seat, (slot, i), inside.is_none()) {
+        Ok(()) => {}
+        Err(StepError::OutOfRange) => return Ok(Went::Fails),
+        Err(e) => return Err(e),
     }
+    let Some(inside) = inside else {
+        return run(cx, depth, say);
+    };
+    let f = cx.top().ok_or(StepError::NoGame)?;
+    super::dispatch(cx, f)?;
+    let on = cx.top().ok_or(StepError::NoGame)?;
+    if on.at != f.at || !matches!(on.pc, stage::MANA | stage::PAY) {
+        return Ok(Went::Fails);
+    }
+    let went = inside(cx)?;
+    if went != Went::Done {
+        return Ok(went);
+    }
+    cx.set_pc(f.at, stage::PAY)?;
+    run(cx, depth, say)
 }
 
 /// Runs the frames above `depth` until they are gone.

@@ -34,6 +34,18 @@ pub(super) struct Rec {
     pub types: [u8; mana::TYPES],
     /// How it answers what else it asks, for a step that the records do not hold.
     pub way: Option<u16>,
+    /// Whether what it picks leaves, and its source does.
+    pub goes: (bool, bool),
+    /// Whether it can be begun, and be paid for once its source has left ([`Seat::begun`]).
+    pub early: bool,
+}
+
+impl Rec {
+    /// Whether the object in `slot` leaves for it.
+    fn takes(&self, slot: u16) -> bool {
+        let picks = self.picks.iter().take(self.n.into());
+        self.goes.1 && self.slot == slot || self.goes.0 && picks.into_iter().any(|&p| p == slot)
+    }
 }
 
 /// Units of a step whose type may still be chosen, or that nothing has used yet.
@@ -71,7 +83,11 @@ impl core::fmt::Debug for Log {
                 true => write!(f, " plain")?,
                 false => write!(f, " ability {}", r.ability)?,
             }
-            write!(f, " picks {picks:?} types {:?} way {:?} paid", r.types, r.way)?;
+            write!(
+                f,
+                " picks {picks:?} types {:?} way {:?} paid",
+                r.types, r.way
+            )?;
             self.pays(i).try_for_each(|w| write!(f, " {w:x}"))?;
             write!(f, "]")?;
         }
@@ -91,6 +107,8 @@ impl Log {
             mask: 0,
             types: [0; mana::TYPES],
             way: None,
+            goes: (false, false),
+            early: false,
         }; RECS],
         n: 0,
         pay: [(0, 0); PAYS],
@@ -112,6 +130,22 @@ impl Log {
     /// The steps.
     pub fn recs(&self) -> &[Rec] {
         self.rec.get(..usize::from(self.n)).unwrap_or(&[])
+    }
+
+    /// The last step before `to` that has to be begun before step `i` is made, `i` itself if there is
+    /// none: a step from `i` on gives up its source, or the source of one between them.
+    pub fn outer(&self, i: usize, to: usize) -> usize {
+        let (mut last, mut k) = (i, i);
+        while k <= last {
+            let after = self.recs().iter().enumerate().take(to).skip(last + 1);
+            let needs = |r: &Rec| self.recs().get(k).is_some_and(|k| k.takes(r.slot));
+            last = after
+                .rev()
+                .find(|(_, r)| r.early && needs(r))
+                .map_or(last, |(j, _)| j);
+            k += 1;
+        }
+        last
     }
 
     /// The mana that pays for step `i`.
@@ -137,6 +171,9 @@ impl Log {
                 return Ok(None);
             }
             let last = i + 1 == steps.len();
+            if last && self.floats(cx, (from, first), uses)?.is_none() {
+                return Ok(None);
+            }
             if self.step(from.seat, m, way.filter(|_| last)).is_none() {
                 return Ok(None);
             }
@@ -157,6 +194,11 @@ impl Log {
             mask,
             types: m.types,
             way,
+            goes: (
+                !matches!(r.picked(), Goes::Stays),
+                !matches!(r.own(), Goes::Stays),
+            ),
+            early: t.begun(r),
             ..Rec::default()
         };
         for x in (0..OBJS).filter(|x| m.picks >> x & 1 != 0) {
@@ -214,7 +256,8 @@ impl Log {
                         .find(|r| r.plain && r.n != 0 && (r.key, r.mask) == (p.key, p.mask)),
                 };
                 let Some(r) = found else {
-                    if i >= self.base || self.tap(cx, (from.seat, first), (p.key, p.mask))?.is_none()
+                    if i >= self.base
+                        || self.tap(cx, (from.seat, first), (p.key, p.mask))?.is_none()
                     {
                         return Ok(None);
                     }
@@ -241,6 +284,37 @@ impl Log {
         Ok(Some(()))
     }
 
+    /// Makes the plain mana that the next step would take away and that nothing uses yet.
+    fn floats<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        (from, first): (&Ask, u8),
+        uses: &[Spends],
+    ) -> Result<Option<()>, StepError> {
+        for u in uses.iter().filter(|u| u.at == Spends::FLOAT) {
+            let i = u.from.wrapping_sub(1);
+            let Some(p) = from.play.plain.get(usize::from(i)) else {
+                return Ok(None);
+            };
+            if i >= self.base {
+                // It is in the pool already.
+                continue;
+            }
+            let of = (p.key, p.mask);
+            let there = |log: &Self| {
+                let rests = log.rest.iter().take(log.rests.into());
+                let mine = rests.filter(|r| r.plain && (r.key, r.mask) == of);
+                mine.map(|r| u16::from(r.n)).sum::<u16>()
+            };
+            while there(self) < mana::count(u.word) {
+                if self.tap(cx, (from.seat, first), of)?.is_none() {
+                    return Ok(None);
+                }
+            }
+        }
+        Ok(Some(()))
+    }
+
     /// Taps a source of plain mana of the kind `of` that the table does not hold and no step since
     /// `first` has used.
     fn tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -256,9 +330,14 @@ impl Log {
         };
         activate::each(cx, t.seat, true, |cx, slot| {
             let r = cx.g.regions();
-            let status = r.slots.get(usize::from(slot)).map_or(u16::MAX, |s| s.status);
+            let status = r
+                .slots
+                .get(usize::from(slot))
+                .map_or(u16::MAX, |s| s.status);
             let up = status & (status::TAPPED | status::PHASED_OUT) == 0;
-            if !up || place(t, slot).is_some() || used(self, slot) {
+            // One without rows is only in the table for the play.
+            let mine = |x| t.rows().iter().any(|r| r.obj == x);
+            if !up || place(t, slot).is_some_and(mine) || used(self, slot) {
                 return Ok(true);
             }
             let units = plain(cx, t.seat, slot)?;
@@ -293,7 +372,11 @@ impl Log {
             let cell = |c: &&mut u32| mana::count(**c) != 0 && mana::key_of(**c) == key;
             let c = b.state.pool.iter_mut().find(cell)?;
             let left = mana::count(*c).checked_sub(r.n.into())?;
-            *c = if left == 0 { 0 } else { u32::from(key) | u32::from(left) << 16 };
+            *c = if left == 0 {
+                0
+            } else {
+                u32::from(key) | u32::from(left) << 16
+            };
             let at = b.plain.get_mut(usize::from(b.plains) + n)?;
             *at = crate::payment::table::Plain {
                 key: r.key,

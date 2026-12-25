@@ -1145,12 +1145,7 @@ pub(in crate::control) fn amounts<
 }
 
 /// The mana that ability `i` of the permanent in `slot` adds ([`amount`]).
-pub(in crate::control) fn adds<
-    J: Journal,
-    L: FullLog + ?Sized,
-    G: GameStore,
-    C: ChanceSource,
->(
+pub(in crate::control) fn adds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
     i: u8,

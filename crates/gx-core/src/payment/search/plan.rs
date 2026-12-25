@@ -60,6 +60,12 @@ pub struct Plan {
     pub delve: Set,
 }
 
+impl Use {
+    /// [`Self::at`] of units that pay for nothing yet: their sources are tapped just before the last
+    /// step, which would take them away, and the units stay in the pool ([`super::search_real`]).
+    pub const FLOAT: u8 = u8::MAX;
+}
+
 impl Plan {
     /// No plan.
     pub const EMPTY: Self = Self {
@@ -130,6 +136,20 @@ impl Plan {
             }
         }
         true
+    }
+
+    /// This way to an open step with `float` units of each kind of plain mana made before it for later;
+    /// `None` when there is no room.
+    pub(super) fn floats(&self, ask: &Ask, float: &[u8; PLAIN]) -> Option<Self> {
+        let mut out = *self;
+        for (i, &n) in float.iter().enumerate().filter(|f| *f.1 != 0) {
+            let p = ask.play.plain.get(i)?;
+            let key = typed(p.key, p.mask.trailing_zeros() as usize);
+            if !out.pays(Use::FLOAT, i as u8 + 1, key, n.into()) {
+                return None;
+            }
+        }
+        Some(out)
     }
 
     /// Adds `n` units; `false` when there is no room.

@@ -23,6 +23,8 @@
 
 pub mod acted;
 mod ask;
+#[cfg(debug_assertions)]
+mod asked;
 mod combat;
 mod commander;
 mod control;
@@ -32,8 +34,6 @@ mod ext;
 mod flags;
 mod flex;
 mod follow;
-#[cfg(debug_assertions)]
-mod asked;
 #[cfg(debug_assertions)]
 mod lists;
 mod may;

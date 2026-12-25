@@ -152,8 +152,8 @@ fn go<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             );
             ends = Some((top.pc, done));
         }
-        let window = (FrameKind::Cast, cast::stage::MANA) == at
-            || (FrameKind::Activate, stage::MANA) == at;
+        let window =
+            (FrameKind::Cast, cast::stage::MANA) == at || (FrameKind::Activate, stage::MANA) == at;
         if above == 1 && window {
             if stops {
                 return Ok(End::Window(top));
@@ -190,16 +190,20 @@ fn at_window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let seat = pay::payer(cx, f);
     let some = |s: &[u32; SLOT_WORDS]| s.iter().any(|&w| w != 0);
     if some(&hints.help) {
-        return Ok(match convoke::answer(cx, f, seat, code(class::CHOOSE, convoke::OPEN)) {
-            Ok(()) => None,
-            Err(_) => Some(End::Unlisted("help")),
-        });
+        return Ok(
+            match convoke::answer(cx, f, seat, code(class::CHOOSE, convoke::OPEN)) {
+                Ok(()) => None,
+                Err(_) => Some(End::Unlisted("help")),
+            },
+        );
     }
     if some(&hints.delve) {
-        return Ok(match delve::answer(cx, f, seat, code(class::CHOOSE, delve::OPEN)) {
-            Ok(()) => None,
-            Err(_) => Some(End::Unlisted("delve")),
-        });
+        return Ok(
+            match delve::answer(cx, f, seat, code(class::CHOOSE, delve::OPEN)) {
+                Ok(()) => None,
+                Err(_) => Some(End::Unlisted("delve")),
+            },
+        );
     }
     if !pay::pool_pays(cx, f, seat)? {
         return Ok(Some(End::Unlisted("the mana")));
@@ -236,6 +240,9 @@ impl Hints<'_> {
         legal::try_enumerate(cx, top, ask.kind, &mut sink)?;
         let n = (sink.count() as usize).min(LIST);
         let list = buf.get(..n).unwrap_or(&[]);
+        if list.is_empty() && matches!(top.kind, FrameKind::Cast | FrameKind::Activate) {
+            return Err(StepError::OutOfRange);
+        }
         let Some(way) = self.way else {
             return Ok(list.get(script.next(list.len())).copied());
         };

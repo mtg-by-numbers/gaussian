@@ -64,7 +64,11 @@ pub(super) fn pending<G: Layout>(g: &mut Game<G>) -> Option<ctl::Decision> {
 
 /// The list of `dec`, its length and the tag afterwards, from the store and `derived` as they stand.
 /// The scratch is another one, so the posed list stays.
-pub(super) fn list<G: Layout>(g: &mut Game<G>, dec: &ctl::Decision, trials: bool) -> (Vec<u32>, usize, u32) {
+pub(super) fn list<G: Layout>(
+    g: &mut Game<G>,
+    dec: &ctl::Decision,
+    trials: bool,
+) -> (Vec<u32>, usize, u32) {
     let mut walk = G::fresh_walk();
     let mut out = vec![0u32; MOST];
     let mut env = Env::new(&mut g.tape, &g.prog, &mut *walk);
