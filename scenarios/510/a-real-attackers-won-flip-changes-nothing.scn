@@ -1,0 +1,56 @@
+# A creature whose attack trigger flips a coin (oracle id
+# 61bebdfa-5df0-4952-abf9-dc5e0e4f57ea), and the flip is won: nothing is done, so it
+# stays an attacking creature (CR 705.1, 705.2, 506.4), is blocked, and deals and takes its
+# combat damage (CR 510.1c). It is one flip for one attack.
+scenario a-real-attackers-won-flip-changes-nothing
+cites 510.1c
+source cr-rule 510.1c
+seats 2
+format duel
+tag coin trigger combat oracle
+def "Card A" oracle 61bebdfa-5df0-4952-abf9-dc5e0e4f57ea
+def "Card B" oracle 0f7c70c4-9795-4c76-8b27-043942a963c6
+
+[setup]
+card p1 battlefield "Card A" as @it
+card p2 battlefield "Card B" as @wall
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+tape coin heads
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @it p2
+
+[expect]
+count p1 stack 1
+attacking @it
+tapped @it
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+events Chance 1
+tape-empty
+attacking @it
+
+[actions]
+p1 pass
+p2 pass
+p2 block @wall @it
+
+[expect]
+blocked @it
+
+[actions]
+p1 pass-to p1 end-combat
+
+[expect]
+zone @wall graveyard
+zone @it battlefield
+damage @it 2
+life p2 20

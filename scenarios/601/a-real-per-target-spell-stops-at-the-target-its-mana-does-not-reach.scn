@@ -1,0 +1,285 @@
+# Four seats. A real instant (Oracle id bc8b2b89-7118-4662-beda-9108cd08491b, {R}) costs {2}{R}
+# more to cast for each target beyond the first (CR 601.2f). Its caster has 384 red mana. 128
+# targets take 382 of it; a 129th would make it 385, which is 1 too many, so the word ends
+# unasked after 128 though two creatures are left (CR 601.2c, 601.2h).
+scenario a-real-per-target-spell-stops-at-the-target-its-mana-does-not-reach
+cites 601.2f 601.2c
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost target oracle
+def "Stand-in Mob Call" oracle bc8b2b89-7118-4662-beda-9108cd08491b
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Mob Call" as @s
+mana p1 {R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}
+mana p1 {R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}
+card p1 battlefield "Plain Cub" as @c1
+card p1 battlefield "Plain Cub" as @c2
+card p1 battlefield "Plain Cub" as @c3
+card p1 battlefield "Plain Cub" as @c4
+card p1 battlefield "Plain Cub" as @c5
+card p1 battlefield "Plain Cub" as @c6
+card p1 battlefield "Plain Cub" as @c7
+card p1 battlefield "Plain Cub" as @c8
+card p1 battlefield "Plain Cub" as @c9
+card p1 battlefield "Plain Cub" as @c10
+card p1 battlefield "Plain Cub" as @c11
+card p1 battlefield "Plain Cub" as @c12
+card p1 battlefield "Plain Cub" as @c13
+card p1 battlefield "Plain Cub" as @c14
+card p1 battlefield "Plain Cub" as @c15
+card p1 battlefield "Plain Cub" as @c16
+card p1 battlefield "Plain Cub" as @c17
+card p1 battlefield "Plain Cub" as @c18
+card p1 battlefield "Plain Cub" as @c19
+card p1 battlefield "Plain Cub" as @c20
+card p1 battlefield "Plain Cub" as @c21
+card p1 battlefield "Plain Cub" as @c22
+card p1 battlefield "Plain Cub" as @c23
+card p1 battlefield "Plain Cub" as @c24
+card p1 battlefield "Plain Cub" as @c25
+card p1 battlefield "Plain Cub" as @c26
+card p1 battlefield "Plain Cub" as @c27
+card p1 battlefield "Plain Cub" as @c28
+card p1 battlefield "Plain Cub" as @c29
+card p1 battlefield "Plain Cub" as @c30
+card p1 battlefield "Plain Cub" as @c31
+card p1 battlefield "Plain Cub" as @c32
+card p1 battlefield "Plain Cub" as @c33
+card p1 battlefield "Plain Cub" as @c34
+card p1 battlefield "Plain Cub" as @c35
+card p1 battlefield "Plain Cub" as @c36
+card p1 battlefield "Plain Cub" as @c37
+card p1 battlefield "Plain Cub" as @c38
+card p1 battlefield "Plain Cub" as @c39
+card p1 battlefield "Plain Cub" as @c40
+card p1 battlefield "Plain Cub" as @c41
+card p1 battlefield "Plain Cub" as @c42
+card p1 battlefield "Plain Cub" as @c43
+card p1 battlefield "Plain Cub" as @c44
+card p1 battlefield "Plain Cub" as @c45
+card p1 battlefield "Plain Cub" as @c46
+card p1 battlefield "Plain Cub" as @c47
+card p1 battlefield "Plain Cub" as @c48
+card p1 battlefield "Plain Cub" as @c49
+card p1 battlefield "Plain Cub" as @c50
+card p1 battlefield "Plain Cub" as @c51
+card p1 battlefield "Plain Cub" as @c52
+card p1 battlefield "Plain Cub" as @c53
+card p1 battlefield "Plain Cub" as @c54
+card p1 battlefield "Plain Cub" as @c55
+card p1 battlefield "Plain Cub" as @c56
+card p1 battlefield "Plain Cub" as @c57
+card p1 battlefield "Plain Cub" as @c58
+card p1 battlefield "Plain Cub" as @c59
+card p1 battlefield "Plain Cub" as @c60
+card p1 battlefield "Plain Cub" as @c61
+card p1 battlefield "Plain Cub" as @c62
+card p1 battlefield "Plain Cub" as @c63
+card p1 battlefield "Plain Cub" as @c64
+card p1 battlefield "Plain Cub" as @c65
+card p1 battlefield "Plain Cub" as @c66
+card p1 battlefield "Plain Cub" as @c67
+card p1 battlefield "Plain Cub" as @c68
+card p1 battlefield "Plain Cub" as @c69
+card p1 battlefield "Plain Cub" as @c70
+card p1 battlefield "Plain Cub" as @c71
+card p1 battlefield "Plain Cub" as @c72
+card p1 battlefield "Plain Cub" as @c73
+card p1 battlefield "Plain Cub" as @c74
+card p1 battlefield "Plain Cub" as @c75
+card p1 battlefield "Plain Cub" as @c76
+card p1 battlefield "Plain Cub" as @c77
+card p1 battlefield "Plain Cub" as @c78
+card p1 battlefield "Plain Cub" as @c79
+card p1 battlefield "Plain Cub" as @c80
+card p1 battlefield "Plain Cub" as @c81
+card p1 battlefield "Plain Cub" as @c82
+card p1 battlefield "Plain Cub" as @c83
+card p1 battlefield "Plain Cub" as @c84
+card p1 battlefield "Plain Cub" as @c85
+card p1 battlefield "Plain Cub" as @c86
+card p1 battlefield "Plain Cub" as @c87
+card p1 battlefield "Plain Cub" as @c88
+card p1 battlefield "Plain Cub" as @c89
+card p1 battlefield "Plain Cub" as @c90
+card p1 battlefield "Plain Cub" as @c91
+card p1 battlefield "Plain Cub" as @c92
+card p1 battlefield "Plain Cub" as @c93
+card p1 battlefield "Plain Cub" as @c94
+card p1 battlefield "Plain Cub" as @c95
+card p1 battlefield "Plain Cub" as @c96
+card p1 battlefield "Plain Cub" as @c97
+card p1 battlefield "Plain Cub" as @c98
+card p1 battlefield "Plain Cub" as @c99
+card p1 battlefield "Plain Cub" as @c100
+card p1 battlefield "Plain Cub" as @c101
+card p1 battlefield "Plain Cub" as @c102
+card p1 battlefield "Plain Cub" as @c103
+card p1 battlefield "Plain Cub" as @c104
+card p1 battlefield "Plain Cub" as @c105
+card p1 battlefield "Plain Cub" as @c106
+card p1 battlefield "Plain Cub" as @c107
+card p1 battlefield "Plain Cub" as @c108
+card p1 battlefield "Plain Cub" as @c109
+card p1 battlefield "Plain Cub" as @c110
+card p1 battlefield "Plain Cub" as @c111
+card p1 battlefield "Plain Cub" as @c112
+card p1 battlefield "Plain Cub" as @c113
+card p1 battlefield "Plain Cub" as @c114
+card p1 battlefield "Plain Cub" as @c115
+card p1 battlefield "Plain Cub" as @c116
+card p1 battlefield "Plain Cub" as @c117
+card p1 battlefield "Plain Cub" as @c118
+card p1 battlefield "Plain Cub" as @c119
+card p1 battlefield "Plain Cub" as @c120
+card p1 battlefield "Plain Cub" as @c121
+card p1 battlefield "Plain Cub" as @c122
+card p1 battlefield "Plain Cub" as @c123
+card p1 battlefield "Plain Cub" as @c124
+card p1 battlefield "Plain Cub" as @c125
+card p1 battlefield "Plain Cub" as @c126
+card p1 battlefield "Plain Cub" as @c127
+card p1 battlefield "Plain Cub" as @c128
+card p1 battlefield "Plain Cub" as @c129
+card p1 battlefield "Plain Cub" as @c130
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 choose target @c1
+p1 choose target @c2
+p1 choose target @c3
+p1 choose target @c4
+p1 choose target @c5
+p1 choose target @c6
+p1 choose target @c7
+p1 choose target @c8
+p1 choose target @c9
+p1 choose target @c10
+p1 choose target @c11
+p1 choose target @c12
+p1 choose target @c13
+p1 choose target @c14
+p1 choose target @c15
+p1 choose target @c16
+p1 choose target @c17
+p1 choose target @c18
+p1 choose target @c19
+p1 choose target @c20
+p1 choose target @c21
+p1 choose target @c22
+p1 choose target @c23
+p1 choose target @c24
+p1 choose target @c25
+p1 choose target @c26
+p1 choose target @c27
+p1 choose target @c28
+p1 choose target @c29
+p1 choose target @c30
+p1 choose target @c31
+p1 choose target @c32
+p1 choose target @c33
+p1 choose target @c34
+p1 choose target @c35
+p1 choose target @c36
+p1 choose target @c37
+p1 choose target @c38
+p1 choose target @c39
+p1 choose target @c40
+p1 choose target @c41
+p1 choose target @c42
+p1 choose target @c43
+p1 choose target @c44
+p1 choose target @c45
+p1 choose target @c46
+p1 choose target @c47
+p1 choose target @c48
+p1 choose target @c49
+p1 choose target @c50
+p1 choose target @c51
+p1 choose target @c52
+p1 choose target @c53
+p1 choose target @c54
+p1 choose target @c55
+p1 choose target @c56
+p1 choose target @c57
+p1 choose target @c58
+p1 choose target @c59
+p1 choose target @c60
+p1 choose target @c61
+p1 choose target @c62
+p1 choose target @c63
+p1 choose target @c64
+p1 choose target @c65
+p1 choose target @c66
+p1 choose target @c67
+p1 choose target @c68
+p1 choose target @c69
+p1 choose target @c70
+p1 choose target @c71
+p1 choose target @c72
+p1 choose target @c73
+p1 choose target @c74
+p1 choose target @c75
+p1 choose target @c76
+p1 choose target @c77
+p1 choose target @c78
+p1 choose target @c79
+p1 choose target @c80
+p1 choose target @c81
+p1 choose target @c82
+p1 choose target @c83
+p1 choose target @c84
+p1 choose target @c85
+p1 choose target @c86
+p1 choose target @c87
+p1 choose target @c88
+p1 choose target @c89
+p1 choose target @c90
+p1 choose target @c91
+p1 choose target @c92
+p1 choose target @c93
+p1 choose target @c94
+p1 choose target @c95
+p1 choose target @c96
+p1 choose target @c97
+p1 choose target @c98
+p1 choose target @c99
+p1 choose target @c100
+p1 choose target @c101
+p1 choose target @c102
+p1 choose target @c103
+p1 choose target @c104
+p1 choose target @c105
+p1 choose target @c106
+p1 choose target @c107
+p1 choose target @c108
+p1 choose target @c109
+p1 choose target @c110
+p1 choose target @c111
+p1 choose target @c112
+p1 choose target @c113
+p1 choose target @c114
+p1 choose target @c115
+p1 choose target @c116
+p1 choose target @c117
+p1 choose target @c118
+p1 choose target @c119
+p1 choose target @c120
+p1 choose target @c121
+p1 choose target @c122
+p1 choose target @c123
+p1 choose target @c124
+p1 choose target @c125
+p1 choose target @c126
+p1 choose target @c127
+p1 choose target @c128
+
+[expect]
+decision p1 priority
+zone @s stack
+pool p1 2

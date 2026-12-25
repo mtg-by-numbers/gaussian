@@ -1,0 +1,58 @@
+# A creature whose attack trigger flips a coin (oracle id
+# 61bebdfa-5df0-4952-abf9-dc5e0e4f57ea) is destroyed with the trigger on the stack. The
+# ability still resolves and the coin is flipped (CR 705.2, 113.7a); a lost flip finds no
+# such creature and does nothing, and the other attacker is left alone (CR 506.4).
+scenario a-real-attackers-lost-flip-after-it-died-does-nothing
+cites 705.2
+source cr-rule 705.2
+seats 2
+format duel
+tag coin trigger combat oracle
+def "Card A" oracle 61bebdfa-5df0-4952-abf9-dc5e0e4f57ea
+def "Card B" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Card C" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+def "Card S" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Card A" as @it
+card p1 battlefield "Card C" as @other
+card p2 hand "Card B" as @kill
+card p2 battlefield "Card S" as @s1
+card p2 battlefield "Card S" as @s2
+card p2 battlefield "Card S" as @s3
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+tape coin tails
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @it p2
+p1 attack @other p2
+p1 pass
+p2 cast @kill target @it pay @s1 pay @s2 pay @s3
+p2 pass
+p1 pass
+
+[expect]
+zone @it graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+events Chance 1
+tape-empty
+zone @it graveyard
+attacking @other
+tapped @other
+decision p1 priority
+
+[actions]
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 17

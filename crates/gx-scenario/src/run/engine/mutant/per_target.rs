@@ -16,6 +16,8 @@ group! {
     LifePerTargetBeyondFirst,
     /// Extra targets stay offered past payable life (CR 119.4, 601.2c).
     LifePerTargetUncapped,
+    /// The mana for the targets past the first is summed in a byte (CR 601.2c, 601.2f).
+    TargetsBeyondSumInAByte,
 }
 
 pub const POINTS: &[(M, &str)] = &[
@@ -25,6 +27,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::FreeCastSkipsTargetsBeyond, "targets-beyond-free-skips"),
     (M::LifePerTargetBeyondFirst, "life-per-target-beyond-first"),
     (M::LifePerTargetUncapped, "life-per-target-uncapped"),
+    (M::TargetsBeyondSumInAByte, "targets-beyond-sum-in-a-byte"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -34,6 +37,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::TargetsBeyondOnce, &["601.2f"], &["a-real-per-target-spell-pays-two-increases-for-three-targets"]),
     (M::TargetsBeyondUncapped, &["601.2c"], &["a-real-per-target-spell-caps-targets-at-payable-mana"]),
     (M::FreeCastSkipsTargetsBeyond, &["601.2f"], &["a-real-per-target-spell-cast-free-still-pays-extra-targets"]),
+    (M::TargetsBeyondSumInAByte, &["601.2f"], &["a-real-per-target-spell-pays-more-than-two-hundred-fifty-five-for-its-targets"]),
     (M::LifePerTargetBeyondFirst, &["601.2c"], &["a-real-per-target-life-pays-for-each-target"]),
     (M::LifePerTargetUncapped, &["601.2c"], &["a-real-per-target-life-caps-targets-at-payable-life"]),
 ];
@@ -43,6 +47,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TargetsBeyondOnce, "gx-core::control::cast::per_target"),
     (M::TargetsBeyondUncapped, "gx-core::control::cast::per_target"),
     (M::FreeCastSkipsTargetsBeyond, "gx-core::control::cast::per_target"),
+    (M::TargetsBeyondSumInAByte, "gx-core::control::cast::per_target"),
     (M::LifePerTargetBeyondFirst, "gx-core::control::cast::per_target"),
     (M::LifePerTargetUncapped, "gx-core::control::cast::per_target"),
 ];

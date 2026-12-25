@@ -86,6 +86,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-token-made-instead-of-a-copy-has-no-counters-of-the-copied-card",
             "a-real-added-creature-token-gets-the-creature-counter-too",
             "each-real-doubled-token-gets-the-creature-counter",
+            "each-of-very-many-doubled-tokens-gets-the-creature-counter",
             "each-real-doubled-copy-enters-with-its-own-counters",
             "a-real-added-token-is-untapped-beside-a-token-copy-that-enters-tapped",
             "a-real-token-made-instead-of-a-copy-that-enters-tapped-is-untapped",
