@@ -246,6 +246,12 @@ const fn counted(k: u8) -> bool {
     matches!(k, leg::ADD_COUNTERS_SELF | leg::REMOVE_COUNTERS_SELF)
 }
 
+/// Engine point (wrong): an amount that counts the board, or a graveyard ([`yard`]), is never read.
+#[inline(always)]
+fn unread() -> bool {
+    gx_state::mutant::on("judge-count-unread")
+}
+
 /// The mana abilities `seat` can activate now. One whose amount counts the board is in the question
 /// for the amount now when nothing else is left out of it, and nothing in it or in the cost in hand
 /// ([`Asked::moves`]) changes that count ([`counted`]); else for the least that count can become,
@@ -261,9 +267,8 @@ pub(in crate::control) fn sources<
     a: &mut Asked,
 ) -> Result<(), Skip> {
     let before = *a;
-    // Engine point (wrong): an amount that counts the board is never read.
     let any = gather(cx, seat, a, None)? && a.left & left::AMOUNT != 0;
-    if !any || gx_state::mutant::on("judge-count-unread") {
+    if !any || unread() {
         return Ok(());
     }
     let board = !a.moves && !conditional(cx);

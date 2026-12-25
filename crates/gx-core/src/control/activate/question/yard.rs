@@ -27,7 +27,7 @@ fn put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     mana: Option<(u16, &Ability<'_>)>,
     a: &mut Asked,
 ) -> Result<(), Skip> {
-    if a.moves || a.gives() || conditional(cx) || gx_state::mutant::on("judge-count-unread") {
+    if a.moves || a.gives() || conditional(cx) || unread() {
         return Ok(());
     }
     let gone = leaving(a);

@@ -46,11 +46,6 @@ pub struct Listing {
     /// The part of each question, once one was asked.
     part: Option<(u8, u32)>,
     kept: Option<Kept>,
-    /// The cards of graveyards counted while one question is read ([`Self::count`]); `None` outside.
-    counts: Option<[Option<Count>; COUNTS]>,
-    /// The last two questions of payment windows without a yes, what was said, and what that left of
-    /// what one question may cost ([`Self::way`]).
-    open: [Option<(Asked, Answer, u32)>; 2],
 }
 
 /// For whom and by which filter cards of graveyards were counted, and how many there are.
@@ -59,7 +54,8 @@ type Count = (u8, Filter, u32);
 /// The counts kept: a choice of a colour is an ability for each, all with the same one.
 const COUNTS: usize = 2;
 
-/// What a listing keeps once it has asked something.
+/// What a listing keeps once it has asked something. `counts` and `open` are of no listing: they last
+/// as long as this does, and are here so that a step that asks nothing never writes them.
 struct Kept {
     /// The pool and the mana abilities of a seat, with no cost to pay yet; and the same with some
     /// life owed already, for the last amount asked about.
@@ -71,6 +67,25 @@ struct Kept {
     fall: Option<Option<Fall>>,
     /// What the questions about paid mana abilities took so far ([`Listing::asks_mana`]).
     mana: u32,
+    /// The cards of graveyards counted while one question is read ([`Listing::count`]); `None` outside.
+    counts: Option<[Option<Count>; COUNTS]>,
+    /// The last two questions of payment windows without a yes, what was said, and what that left of
+    /// what one question may cost ([`Listing::way`]).
+    open: [Option<(Asked, Answer, u32)>; 2],
+}
+
+impl Kept {
+    const fn new() -> Self {
+        Self {
+            read: [const { None }; 2],
+            said: [None; SAID],
+            n: 0,
+            fall: None,
+            mana: 0,
+            counts: None,
+            open: [None; 2],
+        }
+    }
 }
 
 /// A board as it was read: for which seat, and with how much life owed.
@@ -94,31 +109,39 @@ impl Listing {
             live: false,
             part: None,
             kept: None,
-            counts: None,
-            open: [None; 2],
         }
     }
 
     /// Begins to read one question (`true`), in which the board does not change, or ends that.
     pub(in crate::control) fn count(&mut self, on: bool) {
-        self.counts = on.then_some([None; COUNTS]);
+        if on || self.counts() {
+            self.held().counts = on.then_some([None; COUNTS]);
+        }
     }
 
     /// Whether a question is being read that counts the cards of a graveyard.
     #[inline(always)]
     pub(in crate::control) const fn counts(&self) -> bool {
-        self.counts.is_some()
+        matches!(
+            &self.kept,
+            Some(Kept {
+                counts: Some(_),
+                ..
+            })
+        )
     }
 
     /// How many cards of graveyards `f` counts for `seat`, if this question counted them.
     pub(in crate::control) fn counted(&self, seat: u8, f: &Filter) -> Option<u32> {
-        let mut counts = self.counts.iter().flatten().flatten();
+        let counts = self.kept.as_ref()?.counts.as_ref()?;
+        let mut counts = counts.iter().flatten();
         counts.find(|c| (c.0, &c.1) == (seat, f)).map(|c| c.2)
     }
 
     /// Keeps that `f` counts `n` for `seat`; `f` reads nothing but cards of graveyards.
     pub(in crate::control) fn keep_count(&mut self, seat: u8, f: Filter, n: u32) {
-        let to = self.counts.iter_mut().flatten().find(|c| c.is_none());
+        let counts = self.kept.as_mut().and_then(|k| k.counts.as_mut());
+        let to = counts.and_then(|c| c.iter_mut().find(|c| c.is_none()));
         if let Some(to) = to {
             *to = Some((seat, f, n));
         }
@@ -128,7 +151,8 @@ impl Listing {
     /// time with and without what counts a graveyard, and a question without a yes can take all it may
     /// cost. The answer depends on the question alone, so it holds for as long as this is kept.
     pub(in crate::control) fn way<'a>(&mut self, a: &'a Asked) -> Result<Way<'a>, (Answer, Purse)> {
-        if let Some(&(_, said, left)) = self.open.iter().flatten().find(|(b, ..)| b == a) {
+        let open = self.kept.as_ref().map_or(&[][..], |k| &k.open);
+        if let Some(&(_, said, left)) = open.iter().flatten().find(|(b, ..)| b == a) {
             return Err((said, Purse::of(left)));
         }
         let (c, mut plan) = (Change::default(), Plan::NONE);
@@ -140,7 +164,8 @@ impl Listing {
             said => said,
         };
         let left = WORK.saturating_sub(plan.nodes.saturating_mul(a.n as u32));
-        self.open = [Some((*a, said, left)), self.open[0]];
+        let open = &mut self.held().open;
+        *open = [Some((*a, said, left)), open[0]];
         Err((said, Purse::of(left)))
     }
 
@@ -158,23 +183,22 @@ impl Listing {
         self.kept.as_ref().filter(|_| self.live)
     }
 
+    /// Where all of it is kept, inside a listing or not.
+    fn held(&mut self) -> &mut Kept {
+        self.kept.get_or_insert_with(Kept::new)
+    }
+
     /// Where this listing keeps what it reads and hears; `None` outside one.
     fn keeps(&mut self) -> Option<&mut Kept> {
         if !self.on {
             return None;
         }
-        let empty = || Kept {
-            read: [const { None }; 2],
-            said: [None; SAID],
-            n: 0,
-            fall: None,
-            mana: 0,
-        };
-        let kept = self.kept.get_or_insert_with(empty);
-        if !self.live {
+        let live = self.live;
+        self.live = true;
+        let kept = self.held();
+        if !live {
             (kept.said, kept.n, kept.fall, kept.mana) = ([None; SAID], 0, None, 0);
             kept.read.iter_mut().for_each(|r| *r = None);
-            self.live = true;
         }
         Some(kept)
     }
