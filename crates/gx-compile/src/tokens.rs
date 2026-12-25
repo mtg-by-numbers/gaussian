@@ -365,7 +365,11 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
             Ability::Replacement(
                 Repl::DiesExileInstead { token, .. }
                 | Repl::DiesExileInsteadReflexive { token, .. }
-                | Repl::TokensChange { token, .. },
+                | Repl::TokensChange { token, .. }
+                | Repl::PreventDamageFrom {
+                    then: gx_ir::shield::FromThen::Tokens(token),
+                    ..
+                },
             ) => repl_face(token, &mut r, st)?,
             // The change a kind-limited replacement wraps takes its token's
             // place in the same order.
@@ -376,10 +380,6 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
                     repl_face(token, &mut r, st)?;
                 }
             }
-            Ability::Replacement(Repl::PreventDamageFrom {
-                then: gx_ir::shield::FromThen::Tokens(token),
-                ..
-            }) => repl_face(token, &mut r, st)?,
             Ability::Replacement(Repl::TokensOf { change, .. }) => {
                 if let Repl::TokensChange { token, .. } = &**change {
                     repl_face(token, &mut r, st)?;
