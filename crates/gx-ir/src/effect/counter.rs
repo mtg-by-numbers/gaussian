@@ -78,4 +78,10 @@ pub enum Counter {
     // SIGN: gx-d99c #7309 (appended)
     /// Finality (CR 122.1h): its permanent is exiled in place of going to a graveyard.
     Finality,
+    // #7309 (appended)
+    /// Hone (CR 122.1j): an Equipment gives the creature it is attached to +1/+0 for each.
+    Hone,
+    // #7309 (appended)
+    /// Rad (CR 122.1i): a player counter.
+    Rad,
 }
