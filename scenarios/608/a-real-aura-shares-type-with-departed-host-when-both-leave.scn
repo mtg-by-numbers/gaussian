@@ -1,0 +1,57 @@
+# CR 608.2h: the Aura (c2fb8d4c-b973-42a0-9e9c-7abd5cc2c22e) lets its controller put a
+# creature card sharing a creature type with enchanted creature from the top five cards
+# onto the battlefield on upkeep. When both the Aura and its Bear host return to hand
+# together while the trigger waits, last known information still matches a Bear card.
+scenario a-real-aura-shares-type-with-departed-host-when-both-leave
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Stand-in Kindred" oracle c2fb8d4c-b973-42a0-9e9c-7abd5cc2c22e
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Cedar" oracle 6ee7b00b-b875-48e2-92f2-889c154b0f82
+def "Stand-in Dune" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @c
+card p1 battlefield "Stand-in Kindred" as @x attached @c
+card p3 hand "Stand-in Cedar" as @q
+card p3 battlefield "Stand-in Dune" as @i0
+card p3 battlefield "Stand-in Dune" as @i1
+card p3 battlefield "Stand-in Dune" as @i2
+card p3 battlefield "Stand-in Dune" as @i3
+card p3 battlefield "Stand-in Dune" as @i4
+card p1 library "Stand-in Bear" as @topbear
+card p1 library "Filler Card" as @other
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 cast @q target @c target @x pay @i0 pay @i1 pay @i2 pay @i3 pay @i4
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+[expect]
+zone @c hand
+zone @x hand
+count p1 stack 1
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @topbear
+[expect]
+zone @topbear battlefield
+zone @other library

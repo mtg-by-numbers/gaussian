@@ -1,0 +1,62 @@
+# CR 608.2h, 701.24c: p1 activates 266561cc-d014-48cc-ba5d-fa72f3a91736 to shuffle
+# p2's enchanted creature into its owner's library. When both the Aura and the creature
+# return to hand together while the ability waits, last known information still reads
+# the creature's owner and shuffles p2's library.
+scenario a-real-aura-shuffle-uses-owner-when-both-leave
+cites 608.2h 701.24c
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle multiplayer
+def "Stand-in Stay" oracle 266561cc-d014-48cc-ba5d-fa72f3a91736
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Cedar" oracle 6ee7b00b-b875-48e2-92f2-889c154b0f82
+def "Stand-in Dune" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p2 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Stay" as @aura attached @bear
+card p1 battlefield "Stand-in Dune" as @u0
+card p1 battlefield "Stand-in Dune" as @u1
+card p1 battlefield "Stand-in Dune" as @u2
+card p1 battlefield "Stand-in Dune" as @u3
+card p1 battlefield "Stand-in Dune" as @u4
+card p1 battlefield "Stand-in Dune" as @u5
+card p3 hand "Stand-in Cedar" as @q
+card p3 battlefield "Stand-in Dune" as @i0
+card p3 battlefield "Stand-in Dune" as @i1
+card p3 battlefield "Stand-in Dune" as @i2
+card p3 battlefield "Stand-in Dune" as @i3
+card p3 battlefield "Stand-in Dune" as @i4
+tape shuffle p2 3 2 1
+card p2 library "Filler Card" as @a
+card p2 library "Filler Card" as @b
+card p2 library "Filler Card" as @c
+card p1 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @aura pay @u0 pay @u1 pay @u2 pay @u3 pay @u4 pay @u5
+p1 pass
+p2 pass
+p3 cast @q target @bear target @aura pay @i0 pay @i1 pay @i2 pay @i3 pay @i4
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+[expect]
+zone @bear hand
+zone @aura hand
+count p1 stack 1
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events Shuffle 1
+library p2 @c @b @a
+decision p1 choose
