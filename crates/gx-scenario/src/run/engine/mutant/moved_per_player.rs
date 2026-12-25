@@ -19,6 +19,9 @@ group! {
     PerPlayerAsksEveryone,
     /// One player's cards are discarded before the next has chosen (wrong, CR 101.4).
     PerPlayerDiscardsInTurn,
+    /// The kinds of the discarded cards are read after the draws, when one can be in a
+    /// hand again (wrong, CR 608.2h).
+    PerPlayerKindsReadLate,
 }
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -57,6 +60,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["608.2h"],
         &["a-real-creature-lets-only-the-players-who-discarded-search"],
     ),
+    (
+        M::PerPlayerKindsReadLate,
+        &["608.2h"],
+        &["a-real-creature-counts-a-discarded-card-that-was-dredged-back"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -78,6 +86,10 @@ pub const HOMES: &[(M, &str)] = &[
         M::PerPlayerDiscardsInTurn,
         "gx-compile::routine::players::gather",
     ),
+    (
+        M::PerPlayerKindsReadLate,
+        "gx-compile::routine::look_back",
+    ),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -88,5 +100,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::PerPlayerPutUnderCaster => "per-player-put-under-caster",
         M::PerPlayerAsksEveryone => "per-player-asks-everyone",
         M::PerPlayerDiscardsInTurn => "per-player-discards-in-turn",
+        M::PerPlayerKindsReadLate => "per-player-kinds-read-late",
     }
 }

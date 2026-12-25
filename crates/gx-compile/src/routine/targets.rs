@@ -123,6 +123,13 @@ pub(super) fn reads_back(list: &[Effect]) -> Vec<(Value, bool)> {
     seen.back
 }
 
+/// Whether `list` holds an instruction that can move cards (`look_back`).
+pub(super) fn stirs(list: &[Effect]) -> bool {
+    let mut seen = Seen::default();
+    effects(list, &mut seen);
+    seen.stirred
+}
+
 /// The one walk of `b`'s own effects (`asof::Plan::of`).
 pub(super) fn walk(b: &Body) -> Seen {
     let mut seen = Seen::default();
