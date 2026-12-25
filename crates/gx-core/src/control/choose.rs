@@ -564,8 +564,8 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         pull_chars(cx)?;
         return super::cast::splice::Ops(cx).answer(cast_f, at, d.seat, action);
     }
-    if several::of(cx, f).is_some() {
-        return several::answer(cx, at, action);
+    if let Some(paid) = several::of(cx, f) {
+        return several::answer(cx, at, paid, action);
     }
     // A crew or saddle list answers by the power its picks add up to.
     match power::of(cx, at) {

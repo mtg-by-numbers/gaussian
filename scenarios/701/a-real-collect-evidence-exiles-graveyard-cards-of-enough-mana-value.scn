@@ -59,7 +59,7 @@ not-offered choose done
 p1 choose @two
 
 [expect]
-zone @two exile
+zone @two graveyard
 decision p1 choose
 not-offered choose done
 
@@ -67,7 +67,7 @@ not-offered choose done
 p1 choose @one
 
 [expect]
-zone @one exile
+zone @one graveyard
 decision p1 choose
 offered choose @land1
 offered choose done

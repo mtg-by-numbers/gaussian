@@ -1,0 +1,51 @@
+# A creature that enters lets its controller forage as its ability resolves, a payment like any other
+# (CR 118.12). The three cards leave the graveyard together, so a "one or more" trigger triggers once
+# (CR 603.2c, 701.61a). Four seats.
+scenario cards-exiled-by-a-forage-as-an-ability-resolves-leave-in-one-event
+cites 118.12 701.61a
+source cr-rule 118.12
+seats 4
+format commander
+tag oracle multiplayer
+def "Card A" oracle 3f21c1c6-7992-4036-ad3e-b599153e54fe
+def "Card B" oracle 5bf5739a-6322-4e6e-b41e-e7bdbb11b1ce
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @i
+card p1 hand "Card B" as @archer
+card p1 graveyard "Card C" as @g1
+card p1 graveyard "Card C" as @g2
+card p1 graveyard "Card C" as @g3
+mana p1 {3}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @archer
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @g1
+p1 choose @g2
+[expect]
+zone @g1 graveyard
+[actions]
+p1 choose @g3
+[expect]
+zone @g1 exile
+zone @g2 exile
+zone @g3 exile
+count p1 hand 1
+events TriggerPend 2
+decision p1 priority

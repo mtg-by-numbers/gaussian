@@ -25,8 +25,7 @@ use super::{CURSOR, SlotWalk};
 /// The leg to offer after `picked` cards are exiled: a forage that has begun
 /// is only the exile of graveyard cards (CR 701.61a: the ways are not mixed).
 pub(super) fn narrow(l: Leg, picked: u16) -> Leg {
-    // Mutant: a forage mixes its two ways.
-    if l.kind == FORAGE && picked > 0 && !gx_state::mutant::on("cast-forage-mixes-ways") {
+    if l.kind == FORAGE && picked > 0 && !mixes() {
         Leg {
             kind: EXILE_FROM_GRAVEYARD,
             n: l.n,
@@ -35,6 +34,11 @@ pub(super) fn narrow(l: Leg, picked: u16) -> Leg {
     } else {
         l
     }
+}
+
+/// Mutant: a forage mixes its two ways.
+pub(super) fn mixes() -> bool {
+    gx_state::mutant::on("cast-forage-mixes-ways")
 }
 
 /// The leg to list or answer a pick of: [`narrow`], and at the first pick a

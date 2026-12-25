@@ -1513,7 +1513,7 @@ pays one length compare when listed.
 #### Several objects of one cost part
 
 A part that moves two objects or more ("sacrifice two creatures", "discard two cards", "exile three
-other cards from your graveyard") moves them in one batch through `act`, in the
+other cards from your graveyard", a forage, evidence) moves them in one batch through `act`, in the
 cost of a spell, of an ability and of a payment made as an ability resolves (CR 601.2h, 602.2b,
 118.12). So a trigger that counts events sees one (603.2c), and permanents that leave together see
 each other leave (603.10a); a replacement still takes each object on its own (614.6).
@@ -1524,11 +1524,13 @@ decisions are the ones it posed before, one per object with the same codes, but 
 the last pick hands all of them to `cast::several` or `activate::costs::several`, which records what
 the effect reads of them (400.7j, 608.2h) and moves them. The frame's `reg` byte, which names a
 register only over a `Resolve` frame, is 1 on this list and 0 on the others over the same two frames
-(delve, convoke, crew); `several::paid_by` tells a reader which payment a list belongs to.
+(delve, convoke, crew); `several::paid_by` tells a reader which payment a list belongs to. A forage
+drops the Food from the list once a card is picked and ends at a Food (701.61a). Evidence offers
+`DONE` once the mana values picked reach `n` (701.59a). A discard at random draws all its cards first,
+one `Chance` row each over the cards not drawn yet, and moves them together (701.9b).
 
 The objects of a batch go in ascending slot order, as those of any other batch do, not in the order of
-the picks. Still one at a time: a forage (701.61a), evidence (701.59a), a discard at random (701.9b), a
-part that taps or untaps, one that puts or takes counters, and
+the picks. Still one at a time: a part that taps or untaps, one that puts or takes counters, and
 `spell_legs::PUT_FROM_HAND_TOP`, whose picks are the order of the cards.
 
 A save made between two picks by an engine that moved each object at its pick holds no list and has

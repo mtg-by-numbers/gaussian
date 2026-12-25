@@ -2,9 +2,10 @@
 //! (CR 701.59a, 701.59b): exile any number of cards from the activator's graveyard whose
 //! total mana value is the leg's `n` or more.
 //!
-//! Paid one `Choose` pick at a time, each card exiled at
-//! once through `act` (CR 601.2h), the running total of mana values in the cost plan's `x`
-//! word ([`tap::TOTAL_AT`]), and `DONE` offered once it reaches `n`. The leg is offered only
+//! The cards are picked in one list ([`several`]), which offers `DONE` once their mana values
+//! total `n`, and leave in one batch (CR 601.2h, 603.2c). [`list`], [`pick`] and [`stop`] finish
+//! a payment saved by an engine that exiled each card at its pick, the running total in the
+//! cost plan's `x` word ([`tap::TOTAL_AT`]). The leg is offered only
 //! while the graveyard's cards total `n` (CR 701.59b: a player who cannot exile that much
 //! cannot choose to collect evidence).
 //!
@@ -16,7 +17,8 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_view::derive::Buffer;
 
-use super::super::super::combat::members;
+use super::super::super::choose::several;
+use super::super::super::combat::{SlotSet, members};
 use super::super::super::{Ask, Ctx, DecisionKind, Flow, FrameRef, GameStore, StepError};
 use super::{Paid, SLOT_BASE, Who, fit_set, moved, tap};
 use crate::legal::{Sink, class, code};
@@ -46,11 +48,15 @@ pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     w: Who,
 ) -> bool {
     let set = fit_set(cx, l, w);
-    let mut have = 0i64;
-    for si in members(&set, 0) {
-        have += value(cx, si);
-    }
-    have >= i64::from(l.n)
+    total(cx, &set) >= i64::from(l.n)
+}
+
+/// The total mana value of the cards in `set`. Expects `chars` pulled.
+pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    set: &SlotSet,
+) -> i64 {
+    members(set, 0).map(|si| value(cx, si)).sum()
 }
 
 /// Whether the total exiled so far reaches `n`.
@@ -72,8 +78,8 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     (part, nx): (u8, u8),
 ) -> Result<Paid, StepError> {
     let at = f.at as usize;
-    if part >> 4 == 0 {
-        cx.set(at + super::PART, 1, u64::from((part & 15) | 0x10))?;
+    let first = part >> 4 == 0;
+    if first {
         cx.set(at + tap::TOTAL_AT, 2, 0)?;
     }
     let set = fit_set(cx, l, w);
@@ -84,6 +90,12 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         cx.set(at + super::PART, 1, u64::from(nx))?;
         return Ok(Paid::On(Flow::Continue));
     }
+    if first {
+        // CR 603.2c: the cards are picked first and leave together.
+        several::open(cx, (f.at, w.0), &set, None)?;
+        return Ok(Paid::On(Flow::Continue));
+    }
+    // A payment saved after a card had left goes on a card at a time.
     Ok(Paid::On(Flow::Decide(Ask {
         seat: w.0,
         answerer: w.0,

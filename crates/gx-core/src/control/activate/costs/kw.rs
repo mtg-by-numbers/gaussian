@@ -122,7 +122,7 @@ pub(super) fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 }
 
 /// Wrong engine: a forage mixes its two ways.
-fn mixes() -> bool {
+pub(super) fn mixes() -> bool {
     gx_state::mutant::on("forage-mixes-ways")
 }
 
@@ -155,6 +155,25 @@ pub(super) fn forage_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
         cards < l.n
     });
     have > 0 || (cards >= l.n && !gx_state::mutant::on("forage-cost-sacrifice-only"))
+}
+
+/// Whether the graveyard holds the cards forage leg `l` exiles (CR 701.61a).
+pub(super) fn cards_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    l: &Leg,
+    who: Who,
+) -> bool {
+    let yard = Leg {
+        kind: spell_legs::EXILE_FROM_GRAVEYARD,
+        n: l.n,
+        filter: gx_prog::filter::Filter::ANY,
+    };
+    let mut cards = 0u16;
+    each_unordered(cx, &yard, who, |_| {
+        cards += 1;
+        cards < l.n
+    });
+    cards >= l.n
 }
 
 /// Pays the blight pick `o`: `n` -1/-1 counters on it, one row (CR 701.68a).

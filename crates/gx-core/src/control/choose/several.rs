@@ -23,8 +23,8 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 use super::{
-    Ask, CKIND, Ctx, DEST, DecisionKind, Flow, FrameKind, FrameRef, GameStore, MAX, PICKED, REG,
-    SET, Sink, Spec, StepError, kind, set_bytes,
+    Ask, CKIND, Ctx, DEST, DecisionKind, Flow, FrameKind, FrameRef, GameStore, MAX, MIN, PICKED,
+    REG, SET, Sink, Spec, StepError, kind, set_bytes,
 };
 use crate::control::activate::{self, SLOT_WORDS};
 use crate::control::cast;
@@ -93,20 +93,21 @@ fn open_set<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     set
 }
 
-/// Opens the list over frame `dest`: `seat` picks `n` of `cands`.
+/// Opens the list over frame `dest`: `seat` picks `n` of `cands`, or, with no `n`, as many
+/// as [`owe`] says.
 pub(in crate::control) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (dest, seat): (u16, u8),
     cands: &SlotSet,
-    n: u8,
+    n: Option<u8>,
 ) -> Result<(), StepError> {
     let list = super::push(
         cx,
         &Spec {
             kind: kind::OBJECT,
             seat,
-            min: n,
-            max: n,
+            min: n.unwrap_or(1),
+            max: n.unwrap_or(u8::MAX),
             apnap: false,
             dest,
             reg: COST,
@@ -141,7 +142,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     Ok(Flow::Continue)
 }
 
-/// The list's decision: each open object ascending.
+/// The list's decision: each open object ascending, then `DONE` where the picks may stop.
 /// `false` for a frame that is no such list.
 pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -158,16 +159,27 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             return true;
         }
     }
+    if cx.read(at + PICKED, 1) >= cx.read(at + MIN, 1) {
+        sink.push(code(class::DONE, 0));
+    }
     true
 }
 
-/// Answers the list's decision: one more open object. Nothing moves.
+/// Answers the list's decision for the payment of frame `dest`: `DONE` where the picks may
+/// stop, or one more open object. Nothing moves.
 pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: usize,
+    dest: FrameRef,
     action: u32,
 ) -> Result<(), StepError> {
     let n = cx.read(at + PICKED, 1);
+    if class_of(action) == class::DONE {
+        if n < cx.read(at + MIN, 1) {
+            return Err(StepError::OutOfRange);
+        }
+        return end(cx, at);
+    }
     let si = arg_of(action)
         .checked_sub(OBJECT_BASE)
         .filter(|_| class_of(action) == class::CHOOSE)
@@ -179,7 +191,61 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let bit = at + SET + si / 8;
     let b = cx.read(bit, 1);
     cx.set(bit, 1, b | 1 << (si % 8))?;
-    cx.set(at + PICKED, 1, (n + 1).min(u64::from(u8::MAX)))
+    cx.set(at + PICKED, 1, (n + 1).min(u64::from(u8::MAX)))?;
+    match dest.kind {
+        FrameKind::Cast => cast::several::after(cx, (at, dest), si),
+        _ => activate::several::after(cx, (at, dest), si),
+    }
+}
+
+/// Ends the picks of the list at `at`: what is picked pays.
+pub(in crate::control) fn end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+) -> Result<(), StepError> {
+    let max = cx.read(at + MAX, 1);
+    cx.set(at + PICKED, 1, max)
+}
+
+/// Says whether the picks of the list at `at` may stop here (`true`) or owe one more, for a
+/// part whose number is no count (CR 701.59a).
+pub(in crate::control) fn owe<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    enough: bool,
+) -> Result<(), StepError> {
+    let n = cx.read(at + PICKED, 1);
+    cx.set(at + MIN, 1, if enough { 0 } else { (n + 1).min(255) })
+}
+
+/// After pick `si` of a forage (CR 701.61a): a Food ends the list, and once a card is taken
+/// the list keeps the graveyard cards alone.
+pub(in crate::control) fn forage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    si: usize,
+    mixes: bool,
+) -> Result<(), StepError> {
+    let on_board = |cx: &mut Ctx<'_, '_, J, L, G, C>, i: usize| {
+        let r = cx.g.regions();
+        let bf = gx_state::zone::battlefield(r.n);
+        r.slots.get(i).is_some_and(|s| s.zone == bf)
+    };
+    if on_board(cx, si) {
+        return end(cx, at);
+    }
+    if mixes {
+        return Ok(());
+    }
+    let marks = at + SET + set_bytes(cx.g.regions().slots.len());
+    let set = open_set(cx, at);
+    for i in members(&set, 0) {
+        if on_board(cx, i) {
+            let b = cx.read(marks + i / 8, 1);
+            cx.set(marks + i / 8, 1, b & !(1 << (i % 8)))?;
+        }
+    }
+    Ok(())
 }
 
 /// Moves the first `n` staged objects of a part as one batch, and says what came of it.
