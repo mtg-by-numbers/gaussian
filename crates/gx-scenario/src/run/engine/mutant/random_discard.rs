@@ -3,6 +3,8 @@
 //! discard at random as an instruction (CR 701.9b): engine points in `gx-core`
 //! ([`POINTS`]) and one wrong compile ([`toggle`]); debug builds only.
 
+#![allow(clippy::enum_variant_names)]
+
 group! {
     RandomDiscard;
     /// The first card left goes, whatever was drawn (wrong,
