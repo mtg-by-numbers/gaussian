@@ -48,14 +48,15 @@ fn marked_rule(b: u16, blocked_by: bool) -> Option<(u64, i16, i16)> {
     }
 }
 
-/// A suspect's parts (CR 701.60c): menace and "can't block", both with the marker
-/// `gx-core::exec::effect` and `UNDESIGNATE` read.
+/// A suspect's parts (CR 701.60c): menace and the bar on blocking, both with the marker
+/// `gx-core::exec::effect` and `UNDESIGNATE` read. The bar is an ability too, so it is of layer 6,
+/// where a later loss of all abilities takes it (CR 613.1f, 613.7), as a granted rule is.
 fn suspect_part(s: Suspect) -> (u8, Op, u64, i16, i16) {
     let menace = gx_view::chars::kw::MENACE;
     let cant_block = u64::from(gx_compile::rule::CANT_BLOCK);
     match s {
         Suspect::Menace => (layer::L6, Op::AddKeywords, menace, SUSPECT, 0),
-        Suspect::CantBlock => (layer::RULES, Op::Rule, cant_block, SUSPECT, 0),
+        Suspect::CantBlock => (layer::L6, Op::Rule, cant_block, SUSPECT, 0),
         Suspect::Unmarked => (layer::L6, Op::AddKeywords, menace, 0, 0),
     }
 }

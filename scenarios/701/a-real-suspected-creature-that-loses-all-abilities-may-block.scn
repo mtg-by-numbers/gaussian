@@ -1,0 +1,71 @@
+# Four seats. A real aura suspects the plain 3/3 it enters on (Oracle id 2f214dcf-9601-4ccb-
+# bdac-2f9b9f6dff99). In p2's turn a real instant (Oracle id
+# 74c4c1e2-c50d-4c8f-889a-0d5674dc6d67) makes it a 1/1 that has lost all its abilities. The
+# two abilities a suspicion gives were there before, so they are gone with the rest: no
+# menace, and it may block. It is suspected still, which is no ability (CR 701.60b, 701.60c,
+# 613.1f).
+scenario a-real-suspected-creature-that-loses-all-abilities-may-block
+cites 701.60c
+source cr-rule 701.60c
+seats 4
+format commander
+tag oracle multiplayer keyword trigger block
+def "Loud Blame" oracle 2f214dcf-9601-4ccb-bdac-2f9b9f6dff99
+def "Pond Word" oracle 74c4c1e2-c50d-4c8f-889a-0d5674dc6d67
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Leaf Spirit" oracle 18202185-f9d4-446a-b34e-fae9800240f9
+def "Blue Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Leaf Spirit" as @x
+card p1 hand "Loud Blame" as @k
+card p2 battlefield "Moss Bear" as @a
+card p2 hand "Pond Word" as @f
+card p2 battlefield "Blue Shore" as @i
+card p2 battlefield "Blue Shore" as @j
+mana p1 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main2
+priority p1
+
+[actions]
+p1 cast @k target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+suspected @x
+has-keyword @x menace
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 cast @f target @x pay @i pay @j
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+suspected @x
+not-keyword @x menace
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @a p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+decision p1 blockers
+offered block @x @a
