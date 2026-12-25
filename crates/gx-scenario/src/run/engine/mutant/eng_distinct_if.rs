@@ -13,6 +13,8 @@ group! {
     EventDamageReadsOneSource,
     /// A trigger on removed counters reads the damage, not the counters there were (wrong, CR 120.3c).
     RemovedCountersAreTheDamage,
+    /// An effect's removal says the number it asked for, not the number there was.
+    RemovedCountersAreTheAsked,
     /// Counters two sources take off at once trigger "one or more" twice (wrong, CR 603.2c).
     RemovalsAtOnceTriggerEach,
 }
@@ -23,6 +25,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::OpponentPoisonIfReadsYou, "opponent-poison-if-reads-you"),
     (M::EventDamageReadsOneSource, "event-damage-reads-one-source"),
     (M::RemovedCountersAreTheDamage, "removed-counters-are-the-damage"),
+    (M::RemovedCountersAreTheAsked, "removed-counters-are-the-asked"),
     (M::RemovalsAtOnceTriggerEach, "removals-at-once-trigger-each"),
 ];
 
@@ -55,10 +58,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::RemovedCountersAreTheDamage,
         &["608.2h"],
-        &[
-            "a-real-planeswalker-loses-no-more-loyalty-than-it-has",
-            "a-real-planeswalker-deals-only-as-much-as-an-effect-took-off-it",
-        ],
+        &["a-real-planeswalker-loses-no-more-loyalty-than-it-has"],
+    ),
+    (
+        M::RemovedCountersAreTheAsked,
+        &["608.2h"],
+        &["a-real-planeswalker-deals-only-as-much-as-an-effect-took-off-it"],
     ),
     (
         M::RemovalsAtOnceTriggerEach,
@@ -82,6 +87,7 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::trigger::cond::damage",
     ),
     (M::RemovedCountersAreTheDamage, "gx-core::replace::counters"),
+    (M::RemovedCountersAreTheAsked, "gx-core::exec::seat_ops"),
     (
         M::RemovalsAtOnceTriggerEach,
         "gx-core::trigger::last_removed",

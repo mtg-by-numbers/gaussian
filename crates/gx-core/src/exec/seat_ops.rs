@@ -387,7 +387,7 @@ impl Exec<'_> {
                     if op == Opcode::RemoveCounters && !every {
                         // CR 609.3, 122.1: no more than are there; a trigger may ask how many.
                         let there = super::counters::counters_on(g, si, id as u8);
-                        let more = gx_state::mutant::on("removed-counters-are-the-damage");
+                        let more = gx_state::mutant::on("removed-counters-are-the-asked");
                         let n = if more { count } else { count.min(there) };
                         if n == 0 {
                             return Ok(());
