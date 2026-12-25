@@ -1,0 +1,50 @@
+# Card A (Oracle id 08f17ebc-c0fd-493f-84b3-e9250694543e) of p1 makes a draw two draws while p1
+# has no card in hand, and doubles life p1 gains at five life or less. At four life the four of
+# Card B (Oracle id 30870ee5-6ad7-48a9-983e-d3b018f2344f) are eight; at twelve they are four.
+# Card C (Oracle id c81ca8ff-92f3-481e-82f7-0673b6c74ea0), p1's last card then, draws two
+# cards.
+scenario a-real-artifact-draws-two-with-no-hand-and-doubles-life-gained-at-five
+cites 614.11
+source cr-rule 614.11
+seats 2
+format duel
+tag replacement oracle
+def "Card A" oracle 08f17ebc-c0fd-493f-84b3-e9250694543e
+def "Card B" oracle 30870ee5-6ad7-48a9-983e-d3b018f2344f
+def "Card C" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+
+[setup]
+life p1 4
+card p1 battlefield "Card A" as @light
+card p1 hand "Card B" as @g1
+card p1 hand "Card B" as @g2
+card p1 hand "Card C" as @one
+mana p1 {2}{W}{W}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @g1
+p1 pass
+p2 pass
+
+[expect]
+life p1 12
+
+[actions]
+p1 cast @g2
+p1 pass
+p2 pass
+
+[expect]
+life p1 16
+
+[actions]
+p1 cast @one
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 2

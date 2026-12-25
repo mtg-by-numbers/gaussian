@@ -1,0 +1,31 @@
+# The four damage of Card B (Oracle id d619cce4-036a-4da2-ae64-f43fc095ebe9) can't be
+# prevented. Card A (Oracle id 9243bd95-5467-490d-9bd2-4d5ce1ebc589) prevents nothing, it makes
+# the damage half as much: two is dealt.
+scenario a-real-halving-is-no-prevention-and-halves-damage-that-cant-be-prevented
+cites 615.12
+source cr-rule 615.12
+seats 2
+format duel
+tag replacement oracle
+def "Card A" oracle 9243bd95-5467-490d-9bd2-4d5ce1ebc589
+def "Card B" oracle d619cce4-036a-4da2-ae64-f43fc095ebe9
+def "Card C" oracle 09b7ea91-2620-4c45-af3c-60bbeab89966
+
+[setup]
+card p1 battlefield "Card A" as @ghosts
+card p1 battlefield "Card C" as @mine
+card p2 hand "Card B" as @snow
+mana p2 {3}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @snow target @mine
+p2 pass
+p1 pass
+
+[expect]
+damage @mine 2
+zone @mine battlefield

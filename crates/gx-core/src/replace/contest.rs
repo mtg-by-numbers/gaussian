@@ -101,6 +101,9 @@ pub(crate) struct Contest {
 /// damage goes elsewhere or something else happens instead.
 fn changed(e: &ReplEntry, n: u32) -> u32 {
     let arg = routine::arg(e.routine);
+    if let Some(left) = repl_index::less::left(e.routine, n) {
+        return left;
+    }
     match routine::form(e.routine) {
         routine::PREVENT
             if arg == routine::ALL
@@ -160,8 +163,9 @@ fn least(idx: &ReplIndex<'_>, others: &Bits, n: u32) -> u32 {
     for halves in [true, false] {
         each(others, |i| {
             let e = idx.entry(i);
-            let half = routine::form(e.routine) == routine::PREVENT
-                && routine::arg(e.routine) == super::HALF_UP;
+            let form = routine::form(e.routine);
+            let half = form == routine::MULTIPLY
+                || (form == routine::PREVENT && routine::arg(e.routine) == super::HALF_UP);
             if half == halves {
                 out = out.min(changed(&e, out));
             }

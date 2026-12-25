@@ -329,6 +329,8 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
                 | Repl::GainLifeTimes(_)
                 | Repl::GetEnergyTimes(_)
                 | Repl::PutCounters(_)
+                | Repl::GainLifeInstead { .. }
+                | Repl::DrawInstead { .. }
                 | Repl::TokensTimes(_)
                 | Repl::DamageMultiply { .. }
                 | Repl::DamagePlus { .. }
@@ -364,21 +366,19 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
             Ability::Replacement(
                 Repl::DiesExileInstead { token, .. }
                 | Repl::DiesExileInsteadReflexive { token, .. }
-                | Repl::TokensChange { token, .. },
+                | Repl::TokensChange { token, .. }
+                | Repl::PreventDamageFrom {
+                    then: gx_ir::shield::FromThen::Tokens(token),
+                    ..
+                },
             ) => repl_face(token, &mut r, st)?,
             // The change a kind-limited replacement wraps takes its token's
             // place in the same order.
             // Each alternative of an optional replacement is a rider face, in
             // the order the entries are made.
             Ability::Replacement(Repl::TokensMay(faces) | Repl::TokensEach { tokens: faces, .. }) => {
-                for token in faces {
-                    repl_face(token, &mut r, st)?;
-                }
+                faces.iter().try_for_each(|token| repl_face(token, &mut r, st))?;
             }
-            Ability::Replacement(Repl::PreventDamageFrom {
-                then: gx_ir::shield::FromThen::Tokens(token),
-                ..
-            }) => repl_face(token, &mut r, st)?,
             Ability::Replacement(Repl::TokensOf { change, .. }) => {
                 if let Repl::TokensChange { token, .. } = &**change {
                     repl_face(token, &mut r, st)?;

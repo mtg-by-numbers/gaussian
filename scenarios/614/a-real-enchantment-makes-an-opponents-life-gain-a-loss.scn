@@ -1,0 +1,35 @@
+# With Card A (Oracle id 51b114cd-c174-4d74-a854-07c68b41fc9d) of p1 in play p2 casts Card B
+# (Oracle id 30870ee5-6ad7-48a9-983e-d3b018f2344f) and loses four life instead of gaining it.
+# p1 is no opponent of its controller and gains five from Card C (Oracle id
+# 1f493e26-a556-4ca0-bb44-5408800ccf82).
+scenario a-real-enchantment-makes-an-opponents-life-gain-a-loss
+cites 614.1a
+source cr-rule 614.1a
+seats 2
+format duel
+tag replacement oracle
+def "Card A" oracle 51b114cd-c174-4d74-a854-07c68b41fc9d
+def "Card B" oracle 30870ee5-6ad7-48a9-983e-d3b018f2344f
+def "Card C" oracle 1f493e26-a556-4ca0-bb44-5408800ccf82
+
+[setup]
+card p1 battlefield "Card A" as @curse
+card p2 hand "Card B" as @nectar
+card p2 hand "Card C" as @balm
+mana p2 {1}{W}{1}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @nectar
+p2 pass
+p1 pass
+p2 cast @balm target p1
+p2 pass
+p1 pass
+
+[expect]
+life p2 16
+life p1 25

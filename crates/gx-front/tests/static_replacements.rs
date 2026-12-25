@@ -512,3 +512,68 @@ fn another_number_of_counters_put_on_this_permanent() {
         assert!(err.contains(want), "{err}");
     }
 }
+
+/// A replacement of one event of `players` that is cancelled for `then`.
+fn player_event(event: &str, players: &str, then: &[String]) -> Value {
+    let event = format!(r#"{{"Player":{{"event":"{event}","players":{players}}}}}"#);
+    let mut body = vec![effect(0, &modify(r#""Cancel""#))];
+    body.extend(then.iter().map(|o| effect(1, o)));
+    replacement("Battlefield", &event, &body)
+}
+
+/// An operation `name` of `amount` by `players`.
+fn operation(name: &str, amount: &str, players: &str) -> String {
+    format!(r#"{{"kind":"{name}","args":{{"amount":{amount},"players":{players}}}}}"#)
+}
+
+const OPPONENTS: &str = r#"{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}"#;
+const THAT_PLAYER: &str = r#"{"kind":"One","args":{"kind":"EventSubject"}}"#;
+
+/// CR 119.3, 614.1a: a gain of life becomes no gain, or a loss of that much by the
+/// same player; another player's loss keeps the refusal.
+#[test]
+fn a_gain_of_life_becomes_none_or_a_loss() {
+    use gx_front::ir::filter::{PlayerRef, PlayerSet};
+    let much = r#"{"kind":"EventAmount"}"#;
+    let gain = |then: &[String]| ability::ability(&player_event("GainLife", OPPONENTS, then));
+    let want = |lose| {
+        Ok(Ability::Replacement(Repl::GainLifeInstead {
+            players: PlayerSet::Opponents(PlayerRef::You),
+            lose,
+        }))
+    };
+    assert_eq!(gain(&[]), want(false));
+    assert_eq!(gain(&[operation("LoseLife", much, THAT_PLAYER)]), want(true));
+    assert!(gain(&[operation("LoseLife", much, YOU)]).is_err());
+}
+
+/// CR 104.2b, 121.6, 614.11: a draw becomes no draw, more draws, more draws and a
+/// loss of life, or a win; another player's draw keeps the refusal.
+#[test]
+fn a_draw_becomes_something_else() {
+    use gx_front::ir::ability::DrawnInstead;
+    use gx_front::ir::filter::{PlayerRef, PlayerSet};
+    let two = r#"{"kind":"Constant","args":2}"#;
+    let one = r#"{"kind":"Constant","args":1}"#;
+    let win = format!(r#"{{"kind":"Keyword","args":{{"action":"WinGame","actor":{YOU}}}}}"#);
+    let yours = |then: &[String]| ability::ability(&player_event("Draw", YOU, then));
+    for (then, instead) in [
+        (vec![], DrawnInstead::Nothing),
+        (vec![operation("Draw", two, YOU)], DrawnInstead::Draw(2)),
+        (
+            vec![operation("Draw", two, YOU), operation("LoseLife", one, YOU)],
+            DrawnInstead::DrawAndLose(2, 1),
+        ),
+        (vec![win], DrawnInstead::Win),
+    ] {
+        let players = PlayerSet::One(PlayerRef::You);
+        let want = Repl::DrawInstead { players, instead };
+        assert_eq!(yours(&then), Ok(Ability::Replacement(want)));
+    }
+    // "If an opponent would draw a card, you draw two instead" is another player's draw.
+    let theirs = player_event("Draw", OPPONENTS, &[operation("Draw", two, YOU)]);
+    assert!(ability::ability(&theirs).is_err());
+    // "Except the first one they draw in each of their draw steps" is another event.
+    let later = player_event("DrawExceptFirstInDrawStep", YOU, &[operation("Draw", two, YOU)]);
+    assert!(ability::ability(&later).is_err());
+}

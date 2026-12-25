@@ -1,0 +1,42 @@
+# Card A (Oracle id d46a6e0b-d39e-42ad-b95f-6902e1b72e62) of p1 doubles the damage dealt to p1
+# and to itself: Card B (Oracle id f637d525-2f29-488a-9269-8e5aa377fbb7) deals four to p1 and
+# Card C (Oracle id 053a90b8-61b1-4390-afc0-c5eaef0138a9) six to it. The other creature of p1
+# is dealt the plain two of a second Card B (Oracle id f637d525-2f29-488a-9269-8e5aa377fbb7).
+scenario a-real-creature-takes-double-damage-itself-and-for-you
+cites 614.1a
+source cr-rule 614.1a
+seats 2
+format duel
+tag replacement oracle
+def "Card A" oracle d46a6e0b-d39e-42ad-b95f-6902e1b72e62
+def "Card B" oracle f637d525-2f29-488a-9269-8e5aa377fbb7
+def "Card C" oracle 053a90b8-61b1-4390-afc0-c5eaef0138a9
+def "Card D" oracle 09b7ea91-2620-4c45-af3c-60bbeab89966
+
+[setup]
+card p1 battlefield "Card A" as @angel
+card p1 battlefield "Card D" as @other
+card p2 hand "Card B" as @one
+card p2 hand "Card B" as @two
+card p2 hand "Card C" as @three
+mana p2 {R}{3}{3}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @one target p1
+p2 pass
+p1 pass
+p2 cast @two target @other
+p2 pass
+p1 pass
+p2 cast @three target @angel
+p2 pass
+p1 pass
+
+[expect]
+life p1 16
+damage @other 2
+damage @angel 6

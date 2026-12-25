@@ -554,6 +554,66 @@ fn a_row_knows_whether_it_forbids_a_move() {
     }
 }
 
+/// CR 119.3, 614.1a: a gain of life that becomes none is dropped, one that becomes a
+/// loss is a `GAIN_INSTEAD` of the event's amount.
+#[test]
+fn a_gain_of_life_that_becomes_none_or_a_loss_compiles() {
+    let of = |lose| {
+        let players = PlayerSet::Opponents(PlayerRef::You);
+        let d = compile_repl(Repl::GainLifeInstead { players, lose }).expect("compiles")[0];
+        (d.kind, d.affected, d.routine)
+    };
+    let loss = routine::code(
+        routine::GAIN_INSTEAD,
+        gx_compile::replace::less::LOSE_THAT_MUCH,
+    );
+    let none = routine::code(routine::DROP, 0);
+    assert_eq!(of(false), (kind::GAIN_LIFE, filter::OPPONENT, none));
+    assert_eq!(of(true), (kind::GAIN_LIFE, filter::OPPONENT, loss));
+}
+
+/// CR 614.1a: damage minus a number and damage halved are the adding and the
+/// multiplying routine with the bit that turns them round.
+#[test]
+fn damage_that_becomes_less_compiles() {
+    let of = |how| {
+        compile_repl(Repl::DamageEdit(Box::new(DamageEdit {
+            sources: Filter::Any,
+            objects: Some(Filter::SameObject(ObjRef::Source)),
+            players: None,
+            kind: DamageClass::Any,
+            how,
+        })))
+        .expect("compiles")[0]
+            .routine
+    };
+    let less = gx_compile::replace::less::LESS;
+    assert_eq!(of(DamageHow::Minus(1)), routine::code(routine::ADD, less | 1));
+    assert_eq!(of(DamageHow::HalfDown), routine::code(routine::MULTIPLY, less | 2));
+}
+
+/// CR 104.2b, 121.6, 614.11: each thing a draw becomes is one row on the draw, and a
+/// number of cards the row can't hold refuses by name.
+#[test]
+fn a_draw_that_becomes_something_else_compiles() {
+    use gx_compile::replace::drawn;
+    use gx_ir::ability::DrawnInstead;
+    let of = |instead| {
+        let players = PlayerSet::One(PlayerRef::You);
+        compile_repl(Repl::DrawInstead { players, instead })
+            .map(|d| (d[0].kind, d[0].affected, d[0].routine))
+    };
+    let row = |form, arg| Ok((kind::DRAW, filter::YOU, routine::code(form, arg)));
+    assert_eq!(of(DrawnInstead::Nothing), row(routine::DROP, 0));
+    assert_eq!(of(DrawnInstead::Draw(2)), row(routine::REPEAT, 2));
+    assert_eq!(of(DrawnInstead::Win), row(routine::GAIN_INSTEAD, drawn::WIN));
+    let both = drawn::AND_LOSE | 2 << 4 | 1;
+    assert_eq!(of(DrawnInstead::DrawAndLose(2, 1)), row(routine::GAIN_INSTEAD, both));
+    let refused = Err("engine:replaced draw count".to_string());
+    assert_eq!(of(DrawnInstead::Draw(8)), refused);
+    assert_eq!(of(DrawnInstead::DrawAndLose(2, 16)), refused);
+}
+
 /// CR 122.6, 614.12: "if counters would be put on this permanent" also applies
 /// as the permanent enters with counters, which no row does yet: refused by
 /// name. The same change for a set of permanents is a row.
