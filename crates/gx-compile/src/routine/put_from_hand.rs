@@ -609,6 +609,7 @@ pub(super) fn line(
     if upto != 1 {
         return Err("engine:put from hand count".into());
     }
+    let made = t.pin_put()?;
     let set_reg = sacrifice::free_set(t, "put from hand")?;
     let f = filter_ref_regs(c, filter, t)?;
     let seat = player(&PlayerRef::You, t)?;
@@ -617,7 +618,27 @@ pub(super) fn line(
     emit_choose_hand_word(k, &seat, 0, 1, choose_hand::HAND, c, t);
     t.lines.push(format!("CHOOSE_HAND r{set_reg}, {f}, r{k}"));
     t.next = mark;
-    put_loop(set_reg, &seat, (tapped, None), t)
+    let Some(made) = made else {
+        return put_loop(set_reg, &seat, (tapped, None), t);
+    };
+    // CR 400.7: put alone and not in a batch, so the register names the new
+    // object, which later steps read.
+    let head = t.pc();
+    t.lines.push(String::new());
+    let r = t.reg()?;
+    let flags = u8::from(tapped);
+    t.lines
+        .push(format!("PUT_ONTO_BATTLEFIELD r{r}, {seat}, #{flags}"));
+    // Scenario mutant: later steps read no permanent.
+    if !crate::toggle::on("put-from-hand-unread") {
+        t.lines.push(format!("LOAD r{made}, r{r}"));
+    }
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_IN r{r}, s{set_reg}, #{end}");
+    }
+    Ok(())
 }
 
 /// Puts the cards of set register `set_reg` onto the battlefield under

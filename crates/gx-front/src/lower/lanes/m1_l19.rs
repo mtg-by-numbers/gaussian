@@ -219,7 +219,9 @@ fn result(v: &Value) -> Result<ObjRef, crate::lower::Refusal> {
         if crate::toggle::on("hand-read-uses-source") {
             return Ok(ObjRef::Source);
         }
-        return u8::try_from(i).map(ObjRef::Target).map_err(|_| shape("result before"));
+        return u8::try_from(i)
+            .map(ObjRef::Target)
+            .map_err(|_| shape("result before"));
     }
     if args(v).get("phase").and_then(Value::str) != Some("After") {
         return Err(shape("result before"));
@@ -248,7 +250,13 @@ fn result(v: &Value) -> Result<ObjRef, crate::lower::Refusal> {
         .and_then(Value::int)
         .and_then(|i| u8::try_from(i).ok())
         // Wrong lowering (scenario mutant): the object made is read as the source.
-        .map(|i| if crate::toggle::on("move-read-uses-source") { ObjRef::Source } else { ObjRef::TargetBecame(i) })
+        .map(|i| {
+            if crate::toggle::on("move-read-uses-source") {
+                ObjRef::Source
+            } else {
+                ObjRef::TargetBecame(i)
+            }
+        })
         .ok_or_else(|| shape("result after"))
 }
 
@@ -402,14 +410,20 @@ const EXILED: &str = "exiled";
 /// The member a `Result` after a return of one object to the battlefield
 /// carries: its place among the body's such returns, read as
 /// `ObjRef::Returned` (CR 400.7, 608.2c).
-const RETURNED: &str = "returned";
+pub(super) const RETURNED: &str = "returned";
 
 /// The rewrite for an ability whose event moved an object to `to`.
 fn rewrite_for(to: Leaves) -> fn(&[Value]) -> Swap<Vec<Value>> {
     match to {
-        Some(Moved { zone: "Graveyard", own: true }) => |i| walk(i, &mut Seen::new(), to_of("Graveyard", true)),
+        Some(Moved {
+            zone: "Graveyard",
+            own: true,
+        }) => |i| walk(i, &mut Seen::new(), to_of("Graveyard", true)),
         Some(Moved { zone: _, own: true }) => |i| walk(i, &mut Seen::new(), to_of("Exile", true)),
-        Some(Moved { zone: "Graveyard", own: false }) => |i| walk(i, &mut Seen::new(), to_of("Graveyard", false)),
+        Some(Moved {
+            zone: "Graveyard",
+            own: false,
+        }) => |i| walk(i, &mut Seen::new(), to_of("Graveyard", false)),
         Some(Moved { own: false, .. }) => |i| walk(i, &mut Seen::new(), to_of("Exile", false)),
         None => rewrite,
     }
@@ -448,19 +462,33 @@ fn walk(ins: &[Value], seen: &mut Seen, to: Leaves) -> Swap<Vec<Value>> {
             seen.push((id, slot, u8::from(hand)));
         } else if let Some(moves) = paid_moves(inst) {
             paid.push(moves);
-        } else if let Some((id, slot, _)) = super::m1_l19_fold::optional_moved(inst).filter(|_| super::m1_l19_fold::left_outside()) {
+        } else if let Some((id, slot, _)) =
+            super::m1_l19_fold::optional_moved(inst).filter(|_| super::m1_l19_fold::left_outside())
+        {
             seen.push((id, slot, MOVE));
         } else if let Some(id) = super::m1_l19_made::manifest_result(inst) {
             let n = seen.iter().filter(|e| e.2 == MADE).count();
-            seen.push((id, u8::try_from(n).map_err(|_| shape("result after"))?, MADE));
+            seen.push((
+                id,
+                u8::try_from(n).map_err(|_| shape("result after"))?,
+                MADE,
+            ));
         } else if let Some(id) = super::m1_l19_made::return_result(inst) {
             let n = seen.iter().filter(|e| e.2 == RETURN).count();
-            seen.push((id, u8::try_from(n).map_err(|_| shape("result after"))?, RETURN));
-        } else if let Some(id) = super::m1_l19_made::amass_result(inst)
-            .or_else(|| super::pick_read::is_pick(ins, j))
+            seen.push((
+                id,
+                u8::try_from(n).map_err(|_| shape("result after"))?,
+                RETURN,
+            ));
+        } else if let Some(id) =
+            super::m1_l19_made::amass_result(inst).or_else(|| super::pick_read::is_pick(ins, j))
         {
             let n = seen.iter().filter(|e| e.2 == PICKED_ONE).count();
-            seen.push((id, u8::try_from(n).map_err(|_| shape("result after"))?, PICKED_ONE));
+            seen.push((
+                id,
+                u8::try_from(n).map_err(|_| shape("result after"))?,
+                PICKED_ONE,
+            ));
         } else if let Some(id) = super::m1_l19_made::exile_top_result(inst) {
             let n = seen.iter().filter(|e| e.2 == EXILED_TOP).count();
             seen.push((
@@ -634,7 +662,9 @@ fn graveyard_marked(a: &Value) -> Value {
         };
     }
     let only_graveyard = |t: &&Value| {
-        let zones = t.get("kind").and_then(|k| k.get("Object")?.get("zones")?.arr());
+        let zones = t
+            .get("kind")
+            .and_then(|k| k.get("Object")?.get("zones")?.arr());
         matches!(zones, Some([z]) if z.str() == Some("Graveyard"))
     };
     let targets = x.get("announcement").and_then(|n| n.get("targets"));
@@ -664,7 +694,10 @@ pub(super) fn moved_target(inst: &Value) -> Option<(i64, u8, bool)> {
     let (public, hand) = match m.get("destination")?.obj()? {
         [(k, d)] => match k.as_str() {
             "OwnersGraveyard" | "Battlefield" => (true, false),
-            "Exile" => (d.get("visibility").and_then(Value::str) == Some("FaceUp"), false),
+            "Exile" => (
+                d.get("visibility").and_then(Value::str) == Some("FaceUp"),
+                false,
+            ),
             "OwnersHand" => (true, true),
             _ => (false, false),
         },
@@ -675,7 +708,12 @@ pub(super) fn moved_target(inst: &Value) -> Option<(i64, u8, bool)> {
     if kind(op) != Some("Move") || !public {
         return None;
     }
-    if hand && one.get(IN_GRAVEYARD).or_else(|| target.get(IN_GRAVEYARD)).is_none() {
+    if hand
+        && one
+            .get(IN_GRAVEYARD)
+            .or_else(|| target.get(IN_GRAVEYARD))
+            .is_none()
+    {
         return None;
     }
     // "Up to one target" names its target as the word (`Targets(slot)`).
@@ -708,7 +746,12 @@ fn paid_moves(inst: &Value) -> Option<(i64, Seen)> {
     let parts = args(op).get("cost")?.get("parts")?.arr()?;
     let moves: Vec<_> = parts
         .iter()
-        .filter_map(|p| p.get("PlayerAction")?.get("body")?.get("instructions")?.arr())
+        .filter_map(|p| {
+            p.get("PlayerAction")?
+                .get("body")?
+                .get("instructions")?
+                .arr()
+        })
         .flatten()
         .filter_map(moved_target)
         .map(|(id, slot, hand)| (id, slot, u8::from(hand)))

@@ -1,0 +1,49 @@
+# CR 118.7a, 602.2b, 404.1: an ability of five mana and a tap (Oracle id
+# 2978ba77-c0ce-4411-99c7-ef05dd602c8d) costs {1} less for each creature card in its activator's graveyard.
+# Three of them, a land card there and an opponent's two: two mana pay it, and
+# nothing is left.
+scenario a-real-ability-costs-less-for-each-creature-card-in-your-graveyard
+cites 118.7a
+source cr-rule 118.7a
+seats 4
+format commander
+tag activate cost reduce oracle multiplayer
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Moss Field" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Grim Guard" oracle 2978ba77-c0ce-4411-99c7-ef05dd602c8d
+
+[setup]
+card p1 battlefield "Grim Guard" as @one
+card p1 battlefield "Grim Guard" as @two
+card p1 graveyard "Ash Bear" x 3
+card p1 graveyard "Moss Field"
+card p2 graveyard "Ash Bear" x 2
+mana p1 {3}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @one 0
+
+[actions]
+p1 activate @one
+
+[expect]
+pool p1 1
+not-offered activate @two 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+life p3 38
+life p4 38
+life p1 40

@@ -41,6 +41,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
+mod measure;
 mod xcost;
 use super::filter::{card_type, colour};
 use super::{Refusal, kind, shape};
@@ -354,6 +355,11 @@ fn reduce(rs: &Value) -> Result<Casting, Refusal> {
         && let Some(v) = reduce_by_devotion(r)
     {
         return Ok(Casting::ReduceByValue(v?));
+    }
+    if let [r] = entries
+        && let Some(c) = measure::reduce(r)
+    {
+        return c;
     }
     let mut out = Vec::new();
     for r in entries {

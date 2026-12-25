@@ -93,8 +93,7 @@ fn unwrap_ability(mut a: &Value) -> &Value {
 fn has_your_upkeep(c: &Value) -> bool {
     let upkeep = |x: &Value| kind(x) == Some("PlayerState") && is_your_upkeep(args(x));
     upkeep(c)
-        || (kind(c) == Some("AllOf")
-            && args(c).arr().is_some_and(|arms| arms.iter().any(upkeep)))
+        || (kind(c) == Some("AllOf") && args(c).arr().is_some_and(|arms| arms.iter().any(upkeep)))
 }
 
 /// Exempts the parser kinds of "activate only during your upkeep" inside an
@@ -119,9 +118,7 @@ fn exempt(a: &Value, k: &str) -> bool {
     matches!(k, "Condition::PlayerState" | "PlayerState::InTheirUpkeep") && {
         let inner = unwrap_ability(a);
         let c = field(field(args(inner), "limits"), "condition");
-        kind(inner) == Some("Activated")
-            && has_your_upkeep(c)
-            && kind_count(a, "PlayerState") == 1
+        kind(inner) == Some("Activated") && has_your_upkeep(c) && kind_count(a, "PlayerState") == 1
     }
 }
 
@@ -182,7 +179,9 @@ fn limits_node(l: Option<&Value>, allow_reduce: bool) -> Result<Limits, Refusal>
     let any_player = crate::lower::activators::any_player(l)?;
     let once = crate::lower::activators::once(l)?;
     // An exhaust ability ("activate only once", CR 702.177a) keeps its limit.
-    if !null(l.get("keyword")) && !(l.get("keyword").and_then(Value::str) == Some("Exhaust") && once) {
+    if !null(l.get("keyword"))
+        && !(l.get("keyword").and_then(Value::str) == Some("Exhaust") && once)
+    {
         return Err(shape("activation limits"));
     }
     let cond = match l.get("condition") {
@@ -191,7 +190,10 @@ fn limits_node(l: Option<&Value>, allow_reduce: bool) -> Result<Limits, Refusal>
     };
     // The limit takes the condition's one place (`Limits::cond`): a card with
     // both keeps its refusal.
-    let cond = match (cond, super::act_cond_more::max_per_turn(field(l, "modifiers"))?) {
+    let cond = match (
+        cond,
+        super::act_cond_more::max_per_turn(field(l, "modifiers"))?,
+    ) {
         (None, Some(m)) => Some(m),
         (c, None) => c,
         (Some(_), Some(_)) => return Err(shape("activation limits")),
@@ -199,24 +201,25 @@ fn limits_node(l: Option<&Value>, allow_reduce: bool) -> Result<Limits, Refusal>
     // The leg tests the source as its controller's permanent; another
     // player's activation (CR 602.2) would read the wrong controller.
     if any_player
-        && (names_source(cond.as_ref()) || matches!(
-            cond,
-            Some(
-                ActCond::SourceMatches(_)
-                    | ActCond::TurnHistory { .. }
-                    | ActCond::TotalPower { .. }
-                    | ActCond::DifferentPowers { .. }
-                    | ActCond::YardWhere { .. }
-                    | ActCond::YardTypes(_)
-                    | ActCond::Opponent(_)
-                    | ActCond::DifferentAmong { .. }
-                    | ActCond::YardAndBoard { .. }
-                    | ActCond::AllOf(_)
-                    | ActCond::Not(_)
-                    | ActCond::ExileOwned(_)
-                    | ActCond::MaxPerTurnCount(_)
-            )
-        ))
+        && (names_source(cond.as_ref())
+            || matches!(
+                cond,
+                Some(
+                    ActCond::SourceMatches(_)
+                        | ActCond::TurnHistory { .. }
+                        | ActCond::TotalPower { .. }
+                        | ActCond::DifferentPowers { .. }
+                        | ActCond::YardWhere { .. }
+                        | ActCond::YardTypes(_)
+                        | ActCond::Opponent(_)
+                        | ActCond::DifferentAmong { .. }
+                        | ActCond::YardAndBoard { .. }
+                        | ActCond::AllOf(_)
+                        | ActCond::Not(_)
+                        | ActCond::ExileOwned(_)
+                        | ActCond::MaxPerTurnCount(_)
+                )
+            ))
     {
         return Err(shape("activation limits"));
     }
@@ -306,9 +309,7 @@ fn any_of(a: &Value) -> Result<ActCond, Refusal> {
 
 /// Whether `c` is an [`any_of`] union with a source arm.
 fn names_source(c: Option<&ActCond>) -> bool {
-    let source = |f: &Filter| {
-        matches!(f, Filter::AllOf(v) if v.first() == Some(&Filter::SameObject(ObjRef::Source)))
-    };
+    let source = |f: &Filter| matches!(f, Filter::AllOf(v) if v.first() == Some(&Filter::SameObject(ObjRef::Source)));
     matches!(c, Some(ActCond::Controls { filter: Filter::AnyOf(v), .. }) if v.iter().any(source))
 }
 
@@ -461,7 +462,10 @@ fn totals_of(left: &Value, cmp: Cmp, v: i32) -> Result<ActCond, Refusal> {
         let n = u16::try_from(v).map_err(|_| refuse())?;
         Ok(ActCond::TotalPower { n, filter })
     } else {
-        Ok(ActCond::DifferentPowers { n: count(Some(i64::from(v)))?, filter })
+        Ok(ActCond::DifferentPowers {
+            n: count(Some(i64::from(v)))?,
+            filter,
+        })
     }
 }
 
@@ -520,7 +524,11 @@ fn cards_in(left: &Value, cmp: Cmp, v: i32) -> Option<Result<ActCond, Refusal>> 
         if zone != Zone::Graveyard || cmp != Cmp::Ge || n < 1 {
             return refuse();
         }
-        return Some(filter(field(za, "filter")).and_then(counted).map(|filter| ActCond::YardWhere { n, filter }));
+        return Some(
+            filter(field(za, "filter"))
+                .and_then(counted)
+                .map(|filter| ActCond::YardWhere { n, filter }),
+        );
     }
     let exact = match cmp {
         Cmp::Ge if n >= 1 => false,
@@ -647,10 +655,27 @@ fn reduce(mods: &Value) -> Result<Option<CostPart>, Refusal> {
     if !null(red.get("color")) {
         return Err(shape("activation cost modifier"));
     }
-    Ok(Some(CostPart::ReduceGenericEach {
-        per: 1,
-        filter: counted_amount(field(red, "amount"))?,
-    }))
+    let amount = field(red, "amount");
+    match counted_amount(amount) {
+        Ok(filter) => Ok(Some(CostPart::ReduceGenericEach { per: 1, filter })),
+        Err(e) => measured(amount).unwrap_or(Err(e)).map(Some),
+    }
+}
+
+/// A reduction by any other number read as the total is locked (CR 601.2f): a
+/// measure or a count of a set, the counters on the ability's source, or the
+/// size of the activator's party. `None` for an amount of another kind.
+fn measured(amount: &Value) -> Option<Result<CostPart, Refusal>> {
+    let read = [
+        "Aggregate",
+        "CountDistinct",
+        "CountObjects",
+        "CountCounters",
+        "PartySize",
+    ];
+    kind(amount)
+        .filter(|k| read.contains(k))
+        .map(|_| super::super::filter::number(amount).map(CostPart::ReduceGenericBy))
 }
 
 fn refused() -> Refusal {

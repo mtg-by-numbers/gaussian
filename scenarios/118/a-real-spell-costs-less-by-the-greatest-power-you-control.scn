@@ -1,0 +1,46 @@
+# CR 118.7a, 208.1: a spell of seven generic and one red mana (Oracle id
+# ea55886c-48a1-4339-81fd-03dbaa116c28) costs {1} less for each point of the greatest power among its
+# caster's creatures. p1 has powers 2 and 3, an opponent 8: three less, so four
+# generic and one red mana pay it exactly. With the 3 gone the greatest is 2 and
+# that pool is one short; with it back the spell is cast.
+scenario a-real-spell-costs-less-by-the-greatest-power-you-control
+cites 118.7a
+source cr-rule 118.7a
+seats 4
+format commander
+tag cast cost reduce oracle multiplayer
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Wing" oracle 01f07ab9-3c3e-4fea-9cd6-543a5b7056b8
+def "Deep Coil" oracle 50fa6a63-e031-47cb-8fd5-a6c235203722
+def "Late Beast" oracle ea55886c-48a1-4339-81fd-03dbaa116c28
+
+[setup]
+card p1 battlefield "Ash Bear"
+card p1 battlefield "Red Wing" as @wing
+card p2 battlefield "Deep Coil"
+card p1 hand "Late Beast" as @first
+mana p1 {4}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @first
+
+[actions]
+p1 op DESTROY @wing
+
+[expect]
+zone @wing graveyard
+not-castable @first
+
+[actions]
+p1 op MOVE @wing battlefield
+p1 cast @first
+
+[expect]
+pool p1 0
+zone @first stack

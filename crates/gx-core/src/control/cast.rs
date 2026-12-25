@@ -44,7 +44,7 @@ use super::{Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameSto
 use crate::legal::{Sink, arg_of, class, class_of, code};
 use crate::{cost, mana, target};
 
-mod affinity;
+pub(in crate::control) mod affinity;
 pub(in crate::control) mod announce;
 pub mod autopay;
 pub(super) mod ban;

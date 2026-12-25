@@ -1,0 +1,45 @@
+# CR 118.7a, 602.2b, 700.8: an ability of four generic and one blue mana (Oracle
+# id d3ee7f5d-56b4-4d87-9642-dcd8449dfb45) costs {1} less for each creature in its activator's party. Its
+# source is a Rogue; with a Wizard and two Warriors the party is three. One
+# generic and one blue mana pay it, one blue mana does not.
+scenario a-real-ability-costs-less-for-each-creature-in-your-party
+cites 118.7a
+source cr-rule 118.7a
+seats 4
+format commander
+tag activate cost reduce oracle multiplayer
+def "Cat Guard" oracle 014d00fc-434a-4b06-84b2-afd930677d61
+def "Stone Mage" oracle 381fa2a9-69fc-4558-a0ac-fb99c6f8d77f
+def "Tide Thief" oracle d3ee7f5d-56b4-4d87-9642-dcd8449dfb45
+
+[setup]
+card p1 battlefield "Tide Thief" as @thief
+card p1 battlefield "Cat Guard" x 2
+card p1 battlefield "Stone Mage"
+card p2 battlefield "Cat Guard"
+mana p1 {1}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @thief 0
+
+[actions]
+p1 activate @thief
+
+[expect]
+pool p1 1
+not-offered activate @thief 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @thief 3 3

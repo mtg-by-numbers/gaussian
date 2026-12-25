@@ -22,6 +22,7 @@ use gx_ir::filter::ObjSet;
 use gx_prog::casting::{self as prog, flag};
 use gx_prog::spell::{GENERIC, Pips, leg};
 
+pub(crate) mod measure;
 mod per_target;
 pub(crate) mod xlife;
 mod yard;
@@ -173,7 +174,7 @@ fn by_count(set: &ObjSet, st: &Subtypes) -> Result<prog::Casting, Refusal> {
 /// A reduction of {1} per unit of a value (CR 601.2f, 118.7a): the size of
 /// the caster's party (CR 700.8) or its devotion to a set of colours (CR
 /// 700.5, the record's `subtype`); any other value refuses by name.
-fn by_value(v: &gx_ir::value::Value) -> Result<prog::Casting, Refusal> {
+fn by_value(v: &gx_ir::value::Value, st: &Subtypes) -> Result<prog::Casting, Refusal> {
     use gx_ir::{arith::Expr, filter::PlayerRef, value::Value};
     let Value::Expr(e) = v else {
         return Err("engine:value reduction".into());
@@ -186,7 +187,7 @@ fn by_value(v: &gx_ir::value::Value) -> Result<prog::Casting, Refusal> {
             let mask = if all { 0x1F } else { mask & 0x1F };
             Ok(counted(flag::VALUE, 0, u16::from(mask)))
         }
-        _ => Err("engine:value reduction".into()),
+        _ => measure::row(e, st),
     }
 }
 
@@ -292,7 +293,7 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         Casting::Kicker(_) | Casting::Multikicker(_) | Casting::KickerCost(_) => kick(x, st, rows)?,
         Casting::ReduceByCount(set) => by_count(set, st)?,
         // CR 601.2f, 118.7a: a caster's party size (CR 700.8) or devotion (CR 700.5).
-        Casting::ReduceByValue(v) => by_value(v)?,
+        Casting::ReduceByValue(v) => by_value(v, st)?,
         Casting::ReduceByPower(t) => {
             counted(flag::PER_POWER, 1u16 << crate::filter::type_bit(*t), 0)
         }

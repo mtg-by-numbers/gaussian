@@ -307,6 +307,8 @@ pub(crate) struct Text<'s> {
     pub(super) made: Vec<u8>,
     pub(super) exiled: Vec<u8>,
     pub(super) returned: Vec<u8>,
+    /// `returned` holds the put of a card from the controller's hand (`pin_put`).
+    put_pinned: bool,
     pub(super) picked: Vec<u8>,
     /// True when compiling the body of a delayed trigger with a held set
     /// (`DelayedTrigger.hold`, CR 603.7c): `ObjSet::Held` reads `EVENT_GROUP`.
@@ -685,6 +687,7 @@ fn new_text<'s>(
         made: Vec::new(),
         exiled: Vec::new(),
         returned: Vec::new(),
+        put_pinned: false,
         picked: Vec::new(),
         held: held_once.0,
         once: held_once.1,

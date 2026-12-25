@@ -77,6 +77,7 @@ fn put_attacking(from: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     if t.batched {
         return Err("engine:put attacking in a batch".into());
     }
+    let made = t.pin_put()?;
     let set_reg = free_set(t, "put attacking")?;
     let f = filter_ref_regs(c, from, t)?;
     let seat = player(&PlayerRef::You, t)?;
@@ -90,6 +91,10 @@ fn put_attacking(from: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     let (r, d) = (t.reg()?, t.reg()?);
     t.lines
         .push(format!("PUT_ONTO_BATTLEFIELD r{r}, {seat}, #1"));
+    // CR 400.7, 608.2c: a later step reads the permanent.
+    if let Some(made) = made.filter(|_| !crate::toggle::on("put-from-hand-unread")) {
+        t.lines.push(format!("LOAD r{made}, r{r}"));
+    }
     // Scoped wrong compile (CR 508.4): the card enters and never attacks.
     if !crate::toggle::on("put-attacking-not-attacking") {
         t.lines

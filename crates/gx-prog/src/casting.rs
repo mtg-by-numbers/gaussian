@@ -123,8 +123,10 @@ pub mod flag {
     pub const COMBAT_WINDOW: u32 = 33_554_432;
     /// With [`REDUCE`] (CR 601.2f, 118.7a): the reduction counts a value of
     /// the caster instead of permanents. [`super::Casting::subtype`] names
-    /// it: 0, the size of the caster's party (CR 700.8); else the colours
-    /// (WUBRG bits 0 to 4) the caster's devotion is counted to (CR 700.5).
+    /// it: 0, the size of the caster's party (CR 700.8); a
+    /// [`super::measure`] of the permanents that pass
+    /// [`super::Casting::alt`]'s filter; else the colours (WUBRG bits 0 to 4)
+    /// the caster's devotion is counted to (CR 700.5).
     pub const VALUE: u32 = 67_108_864;
     /// With [`REDUCE`] and [`AT_LEAST`]: this record's condition is conjoined
     /// with the next casting reduction record's condition (CR 601.2f, 118.7);
@@ -148,6 +150,58 @@ pub mod flag {
     /// the card-type bits ("instant or sorcery"), [`super::Casting::pips`] the
     /// splice mana cost, and [`super::Casting::alt`] any non-mana leg.
     pub const SPLICE: u32 = 2_147_483_648;
+}
+
+/// What a [`flag::VALUE`] record measures of the battlefield objects that pass
+/// `alt.filter`, the caster as its "you" (CR 601.2f, 118.7a): the
+/// [`Casting::subtype`] codes, all with [`measure::BIT`] set.
+pub mod measure {
+    /// Set in every code here; in no party or devotion record.
+    pub const BIT: u16 = 0x100;
+    /// The greatest power (CR 208.1); a noncreature has none (CR 208.3).
+    pub const MOST_POWER: u16 = BIT;
+    /// The greatest toughness.
+    pub const MOST_TOUGHNESS: u16 = BIT | 1;
+    /// The greatest mana value (CR 202.3).
+    pub const MOST_MANA_VALUE: u16 = BIT | 2;
+    /// The total power.
+    pub const TOTAL_POWER: u16 = BIT | 3;
+    /// The total toughness.
+    pub const TOTAL_TOUGHNESS: u16 = BIT | 4;
+    /// The total mana value.
+    pub const TOTAL_MANA_VALUE: u16 = BIT | 5;
+    /// How many colours are among them (CR 105.2).
+    pub const COLOURS: u16 = BIT | 6;
+    /// How many basic land types are among them (CR 305.6).
+    pub const LAND_TYPES: u16 = BIT | 7;
+    /// How many different names they have (CR 201.2).
+    pub const NAMES: u16 = BIT | 8;
+    /// How many of them there are, whoever controls them. A leg's only, as
+    /// the codes after it.
+    pub const OBJECTS: u16 = BIT | 9;
+    /// How many cards in the activator's graveyard pass the filter (CR 404.1).
+    pub const GRAVEYARD: u16 = BIT | 10;
+    /// How many counters of the kind in the low byte the source has (CR 122.1).
+    pub const SOURCE_COUNTERS: u16 = BIT | 11;
+    /// The size of the activator's party (CR 700.8).
+    pub const PARTY: u16 = BIT | 12;
+
+    /// The `n` of a `leg::REDUCE_EACH` that takes `{1}` off for each unit of
+    /// measure `code` ("this ability costs {X} less to activate", CR 601.2f,
+    /// 602.2b), with the counter kind `arg`: the code past [`BIT`], plus one,
+    /// in the high byte, which is 0 in a leg that counts permanents.
+    pub const fn leg(code: u16, arg: u8) -> u16 {
+        (code - BIT + 1) << 8 | arg as u16
+    }
+
+    /// The measure and the counter kind of a `leg::REDUCE_EACH` whose count is
+    /// `n`, or `None` for one that counts permanents.
+    pub const fn of_leg(n: u16) -> Option<(u16, u8)> {
+        match n >> 8 {
+            0 => None,
+            c => Some((BIT + c - 1, n as u8)),
+        }
+    }
 }
 
 /// Combat timing window codes (CR 506.8, 506.8a-506.8e, 506.8g).
@@ -419,11 +473,16 @@ impl Casting {
     /// The colours (WUBRG bits 0 to 4) a [`flag::VALUE`] record counts its
     /// caster's devotion to (CR 700.5); 0 for any other record.
     pub const fn devotion(&self) -> u8 {
-        if self.by_value() {
+        if self.by_value() && !self.measures() {
             (self.subtype & 0x1F) as u8
         } else {
             0
         }
+    }
+
+    /// Whether a [`flag::VALUE`] record takes a [`measure`] of permanents.
+    pub const fn measures(&self) -> bool {
+        self.by_value() && self.subtype & measure::BIT != 0
     }
 
     /// Whether an [`flag::AT_LEAST`] condition reads a seat counter

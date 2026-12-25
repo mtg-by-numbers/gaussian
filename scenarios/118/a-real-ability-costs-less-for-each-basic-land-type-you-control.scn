@@ -1,0 +1,47 @@
+# CR 118.7a, 602.2b, 305.6: an ability of five mana and a tap (Oracle id
+# 1ba5b108-59cb-4af1-88cb-d3ceaaf00784) costs {1} less for each basic land type among its activator's lands.
+# One land of two types and two of a third: three less. Two mana pay it.
+scenario a-real-ability-costs-less-for-each-basic-land-type-you-control
+cites 118.7a
+source cr-rule 118.7a
+seats 4
+format commander
+tag activate cost reduce oracle multiplayer
+def "Pale Coast" oracle 02418479-9455-417f-a6a1-004356faff37
+def "Moss Field" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Old Codex" oracle 1ba5b108-59cb-4af1-88cb-d3ceaaf00784
+
+[setup]
+card p1 battlefield "Old Codex" as @one
+card p1 battlefield "Old Codex" as @two
+card p1 battlefield "Pale Coast" as @a tapped
+card p1 battlefield "Moss Field" as @b tapped
+card p1 battlefield "Moss Field" as @c tapped
+card p2 battlefield "Red Peak"
+mana p1 {3}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @one 0
+
+[actions]
+p1 activate @one
+
+[expect]
+pool p1 1
+not-offered activate @two 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1

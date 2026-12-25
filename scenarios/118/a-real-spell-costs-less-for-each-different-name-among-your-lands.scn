@@ -1,0 +1,39 @@
+# CR 118.7a, 201.2: a spell of six generic and one green mana (Oracle id
+# ce25dd89-dcc7-4576-b148-ef4c1cd5290c) costs {1} less for each different name among its caster's lands.
+# Three lands of two names take two off; an opponent's third name takes nothing.
+# Four generic and one green mana pay it exactly, one less does not.
+scenario a-real-spell-costs-less-for-each-different-name-among-your-lands
+cites 118.7a
+source cr-rule 118.7a
+seats 4
+format commander
+tag cast cost reduce oracle multiplayer
+def "Pale Coast" oracle 02418479-9455-417f-a6a1-004356faff37
+def "Moss Field" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Late Fungus" oracle ce25dd89-dcc7-4576-b148-ef4c1cd5290c
+
+[setup]
+card p1 battlefield "Pale Coast" as @a tapped
+card p1 battlefield "Pale Coast" as @b tapped
+card p1 battlefield "Moss Field" as @c tapped
+card p2 battlefield "Red Peak"
+card p1 hand "Late Fungus" as @first
+card p1 hand "Late Fungus" as @second
+mana p1 {7}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @first
+
+[actions]
+p1 cast @first
+
+[expect]
+pool p1 4
+not-castable @second

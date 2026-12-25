@@ -31,6 +31,8 @@ use gx_view::derive::{Buffer, ViewId};
 
 use crate::control::{Ctx, GameStore, StepError};
 
+pub(in crate::control) mod measure;
+
 /// The total cost reduction from every active `counted()` casting record on
 /// `(card, face)` for `seat` (CR 601.2f, 118.7a, 702.41a, 702.41b), the card
 /// in `slot` being the one cast: a graveyard count never counts it (CR
@@ -94,8 +96,9 @@ fn count_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 }
 
 /// The totals of the records that count a value of the caster (`flag::VALUE`,
-/// CR 601.2f, 118.7a): the size of its party (CR 700.8) or its devotion to the
-/// record's colours (CR 700.5), read once, as the total cost is determined.
+/// CR 601.2f, 118.7a): the size of its party (CR 700.8), its devotion to the
+/// record's colours (CR 700.5) or a [`measure`] of permanents, read once, as
+/// the total cost is determined.
 /// Devotion is `gx-view`'s count, the one `GET #PIPS` sums on the op path.
 #[inline(never)]
 fn value_totals<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -120,6 +123,14 @@ fn value_totals<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             } else {
                 i32::try_from(n).unwrap_or(i32::MAX)
             };
+        }
+    }
+    if records.iter().any(Casting::measures) {
+        let (r, v) = (cx.g.regions(), cx.d.view());
+        for (rec, total) in records.iter().zip(totals.iter_mut()) {
+            if rec.measures() {
+                *total = measure::of(prog, &r, &v, seat, (rec.subtype, &rec.alt.filter));
+            }
         }
     }
     Ok(())

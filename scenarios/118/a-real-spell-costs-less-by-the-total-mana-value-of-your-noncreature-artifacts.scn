@@ -1,0 +1,46 @@
+# CR 118.7a, 202.3: an eleven-mana artifact creature spell (Oracle id
+# 64ffe529-ba53-48ec-8af1-b046fbd1f0cc) costs {1} less for each point of the total mana value of its
+# caster's noncreature artifacts. p1 has two of mana value 4 and an artifact
+# creature of 5; an opponent has one more of 4. Eight less: three mana pay it. With
+# one of the two gone it costs seven; with it back it is cast.
+scenario a-real-spell-costs-less-by-the-total-mana-value-of-your-noncreature-artifacts
+cites 118.7a
+source cr-rule 118.7a
+seats 4
+format commander
+tag cast cost reduce oracle multiplayer
+def "Old Engine" oracle 27618701-e8c9-4117-94f3-3836cf34990d
+def "Clay Hulk" oracle 24e48968-bfeb-4965-9e06-8b04397fcb53
+def "Late Engine" oracle 64ffe529-ba53-48ec-8af1-b046fbd1f0cc
+
+[setup]
+card p1 battlefield "Old Engine" as @one
+card p1 battlefield "Old Engine"
+card p1 battlefield "Clay Hulk"
+card p2 battlefield "Old Engine"
+card p1 hand "Late Engine" as @first
+mana p1 {3}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @first
+
+[actions]
+p1 op DESTROY @one
+
+[expect]
+zone @one graveyard
+not-castable @first
+
+[actions]
+p1 op MOVE @one battlefield
+p1 cast @first
+
+[expect]
+pool p1 0
+zone @first stack

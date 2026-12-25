@@ -351,6 +351,12 @@ pub enum CostPart {
         /// What each `{X}` is; below 0 is 0 (CR 107.1b).
         x: Value,
     },
+    // SIGN: gx-c05d #6678 (an ability's own reduction by a measure), appended
+    /// Not paid: the mana part of this ability's cost is reduced by one generic
+    /// for each unit of the value (CR 601.2f, 118.7a), read when the total is
+    /// locked: a measure of permanents, the cards of a graveyard, the counters
+    /// on the source or the size of a party.
+    ReduceGenericBy(Value),
 }
 
 /// A cost: its parts in printed order.

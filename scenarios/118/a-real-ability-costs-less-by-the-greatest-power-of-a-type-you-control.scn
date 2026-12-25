@@ -1,0 +1,38 @@
+# CR 118.7a, 602.2b, 208.1: an ability of seven generic and one green mana (Oracle
+# id 1cf27d78-d6ae-4fa2-9c8d-c277913f821c)
+# costs {X} less, X being the greatest power among its activator's creatures of a
+# type, which its source makes two larger. p1 has one of power 7, so 9, and one of
+# 6 of another type; seven generic mana are all it can lose: one green mana pays
+# it. With that creature gone nothing is taken off.
+scenario a-real-ability-costs-less-by-the-greatest-power-of-a-type-you-control
+cites 118.7a
+source cr-rule 118.7a
+seats 4
+format commander
+tag activate cost reduce oracle multiplayer
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Iron Coil" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+def "Deep Coil" oracle 50fa6a63-e031-47cb-8fd5-a6c235203722
+def "Coil Caller" oracle 1cf27d78-d6ae-4fa2-9c8d-c277913f821c
+
+[setup]
+card p1 battlefield "Coil Caller" as @caller
+card p1 battlefield "Iron Coil" as @coil
+card p2 battlefield "Deep Coil"
+mana p1 {G}{4}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @caller 0
+
+[actions]
+p1 op DESTROY @coil
+
+[expect]
+zone @coil graveyard
+not-offered activate @caller 0

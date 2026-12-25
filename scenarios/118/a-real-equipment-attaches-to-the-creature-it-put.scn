@@ -1,0 +1,40 @@
+# CR 118.12, 701.3a, 608.2c: as the equipped creature dies a creature card may come
+# from the hand (Oracle id 05ac6e5c-b773-45ed-9c74-3cd4b05bc287). The Equipment
+# attaches to that permanent: a 2/2 is a 4/4.
+scenario a-real-equipment-attaches-to-the-creature-it-put
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag cost trigger oracle multiplayer
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stone Mage" oracle 381fa2a9-69fc-4558-a0ac-fb99c6f8d77f
+def "Grave Blade" oracle 05ac6e5c-b773-45ed-9c74-3cd4b05bc287
+
+[setup]
+card p1 battlefield "Stone Mage" as @mage
+card p1 battlefield "Grave Blade" as @blade attached @mage
+card p1 hand "Ash Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @mage
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @bear
+
+[expect]
+attached @blade @bear
+stats @bear 4 4

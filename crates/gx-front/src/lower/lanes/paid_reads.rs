@@ -13,6 +13,7 @@
 //! | optional, one sacrifice | the payment stays ([`gx_ir::effect::Effect::Pay`], one pick list with a decline); each read is a `Transition` marked with its effect index: `ObjSet::Moved(i)`, a test `ObjSet::MovedBefore(i, f)` |
 //! | mandatory, one sacrifice | a plain `Sacrifice` instruction with the payment's result id (CR 701.21a), the reads its `Transition`; a condition on the payment asks whether it moved one (CR 609.3) |
 //! | optional, the ability's one target moved | the payment stays (`super::m1_movetarget` reads it as an `Optional`); each read is `Result { After, r, 0 }`, the object the move made (`super::m1_l19`), held by a delayed trigger too (CR 603.7c) |
+//! | optional, a card of the controller's hand put onto the battlefield | the choice of up to one card and its put; each read is the object the put made ([`super::paid_reads_put`]) |
 //! | either sacrifice; the card in its owner's graveyard that the sacrifice made | `Transition { After }`, the moved set (CR 400.7j) |
 //!
 //! Only an ability whose every such read is rewritten is taken: the two kinds
@@ -68,7 +69,7 @@ fn copy(a: &Value) -> Option<Value> {
 }
 
 /// Whether `v` holds a read of what a payment made as the ability resolves took.
-fn reads(v: &Value) -> bool {
+pub(super) fn reads(v: &Value) -> bool {
     match v {
         Value::Arr(xs) => xs.iter().any(reads),
         Value::Obj(m) => {
@@ -81,11 +82,11 @@ fn reads(v: &Value) -> bool {
 }
 
 /// How the copy names what payment `r` took.
-struct Took {
-    r: i64,
+pub(super) struct Took {
+    pub(super) r: i64,
     /// The payment's effect index, counted from the ability's first effect;
     /// `None` when the copy makes it an instruction a `Transition` finds.
-    idx: Option<i64>,
+    pub(super) idx: Option<i64>,
 }
 
 fn rewrite(ins: &[Value], lead: usize) -> Swap<Vec<Value>> {
@@ -99,6 +100,9 @@ fn rewrite(ins: &[Value], lead: usize) -> Swap<Vec<Value>> {
             }
             // The payment and its "if you do" are one optional body.
             return Ok(super::m1_movetarget::optional(&out));
+        }
+        if let Some(new) = super::paid_reads_put::rewrite(ins, i) {
+            return Ok(Some(new));
         }
         let Some((r, new)) = sacrifice(&ins[i]) else {
             continue;
@@ -157,7 +161,7 @@ fn made(v: &Value, r: i64) -> Value {
     }
 }
 
-fn obj(members: Vec<(&str, Value)>) -> Value {
+pub(super) fn obj(members: Vec<(&str, Value)>) -> Value {
     Value::Obj(
         members
             .into_iter()
@@ -166,7 +170,7 @@ fn obj(members: Vec<(&str, Value)>) -> Value {
     )
 }
 
-fn node(k: &str, a: Value) -> Value {
+pub(super) fn node(k: &str, a: Value) -> Value {
     obj(vec![("kind", Value::Str(k.into())), ("args", a)])
 }
 
@@ -291,7 +295,7 @@ fn marked(v: &Value, took: &Took) -> Value {
 }
 
 /// `CostObjects` of `took` in `phase` as the `Transition` of its result.
-fn set(v: &Value, took: &Took, phase: &str) -> Option<Value> {
+pub(super) fn set(v: &Value, took: &Took, phase: &str) -> Option<Value> {
     let a = args(v);
     let [part] = field(a, "component").arr()? else {
         return None;

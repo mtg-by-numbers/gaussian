@@ -346,6 +346,7 @@ fn leg_inner(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
             n: u16::from(*per),
             filter: filter::compile_with(f, Site::Other, st, filter::fills::ACTIVATION)?,
         },
+        CostPart::ReduceGenericBy(v) => crate::casting::measure::ability(v, st)?,
         // Seam M1-IR2 (M1S-1, M1T-3): built by those lanes.
         // CR 118.3, 602.2b, 400.3, 406.2: return a permanent the activator
         // controls to its owner's hand, or exile it, the activator choosing

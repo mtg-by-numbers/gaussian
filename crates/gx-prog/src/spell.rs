@@ -697,7 +697,8 @@ pub mod leg {
     pub const TAP_POWER: u8 = 14;
     /// Not paid: reduces the mana cost's generic part by `n` for each permanent
     /// the activator controls that passes the filter (CR 601.2f); `n` is
-    /// the per-object amount. Counted when the total is locked
+    /// the per-object amount, or by a measure
+    /// ([`crate::casting::measure::leg`]). Counted when the total is locked
     /// (`gx-core::control::activate::costs::reduce`).
     pub const REDUCE_EACH: u8 = 15;
     /// Put `n & 0xFF` counters of the kind `n >> 8` on the source as a cost (CR

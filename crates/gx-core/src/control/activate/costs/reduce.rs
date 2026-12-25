@@ -9,14 +9,21 @@
 //! generic part moves: a reduction of generic mana cannot take a coloured pip
 //! (CR 118.7), and the surplus is lost, never negative. The count is
 //! [`super::requires::count`]'s walk: the activator's phased-in permanents
-//! that pass the leg's filter, the source counting when the filter says so.
+//! that pass the leg's filter, the source counting when the filter says so;
+//! a leg whose count is a measure ("where X is the greatest power among ...")
+//! reads it through [`measured`].
 //! An ability with no leg past mana and `{T}` returns its cost at once, so
 //! every compiled card keeps today's path.
 
+use gx_prog::casting::measure;
+use gx_prog::filter::{self, FilterCx};
 use gx_prog::player_rule::kind as rule;
 use gx_prog::spell::{Ability, GENERIC, Leg, Pips, leg};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
+use gx_state::zone;
+use gx_view::chars;
 use gx_view::derive::{Buffer, ViewId};
 
 use super::super::super::{Ctx, GameStore, StepError};
@@ -35,6 +42,10 @@ pub(crate) fn cost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let generic = usize::from(ab.cost.get(GENERIC).copied().unwrap_or(0));
     let mut cut = 0usize;
     for l in ab.costs.iter().filter(|l| l.kind == leg::REDUCE_EACH) {
+        if let Some(what) = measure::of_leg(l.n) {
+            cut = cut.saturating_add(measured(cx, (seat, slot), what, l));
+            continue;
+        }
         let n = usize::from(super::requires::count(cx, seat, slot, l));
         cut = cut.saturating_add(n.saturating_mul(usize::from(l.n)));
     }
@@ -51,6 +62,70 @@ pub(crate) fn cost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         *g = u8::try_from(generic.saturating_sub(cut)).unwrap_or(0);
     }
     out
+}
+
+/// The generic mana a leg takes off that counts a measure (CR 601.2f, 118.7a;
+/// [`gx_prog::casting::measure::leg`]) for `seat` and the source in `slot`:
+/// the walk a spell's own reduction reads, the cards of the seat's graveyard
+/// that pass the leg's filter, the source's counters of one kind, or the
+/// seat's party.
+#[inline(never)]
+fn measured<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    (what, kind): (u16, u8),
+    l: &Leg,
+) -> usize {
+    // Engine point: the measure takes nothing off.
+    if gx_state::mutant::on("ability-measure-ignored") {
+        return 0;
+    }
+    if cx.pull(ViewId::Chars).is_err() {
+        return 0;
+    }
+    let prog = cx.env.derive.prog;
+    let v = cx.d.view();
+    let n = match what {
+        measure::PARTY => i32::from(gx_view::chars::party::size(prog, &cx.g.facts(), &v, seat)),
+        measure::SOURCE_COUNTERS => {
+            let f = cx.g.facts();
+            let on = f.slots.get(usize::from(slot));
+            on.map_or(0, |s| {
+                let n = gx_view::sba_cand::counter::counters_of(&f, s, kind);
+                i32::try_from(n).unwrap_or(i32::MAX)
+            })
+        }
+        measure::GRAVEYARD => {
+            let r = cx.g.regions();
+            // Engine point: every graveyard counts (CR 404.1).
+            let every = gx_state::mutant::on("ability-measure-reads-every-graveyard");
+            let fcx = FilterCx {
+                controller: seat,
+                ..FilterCx::EMPTY
+            };
+            let mut n = 0;
+            for s in (0..r.n).filter(|&s| every || s == usize::from(seat)) {
+                for &si in zone::segment(r.order, r.zones, r.index, zone::graveyard(s)) {
+                    let i = usize::from(si);
+                    let (Some(at), Some(e)) = (r.slots.get(i), chars::get(&v, i)) else {
+                        continue;
+                    };
+                    let o = ObjRef {
+                        slot: si,
+                        incarnation: at.incarnation,
+                    };
+                    let c = chars::candidate(prog, &e, o.to_u32(), &l.filter, Some(at));
+                    n += i32::from(filter::test(&l.filter, &c, &fcx));
+                }
+            }
+            n
+        }
+        _ => {
+            let r = cx.g.regions();
+            crate::control::cast::affinity::measure::of(prog, &r, &v, seat, (what, &l.filter))
+        }
+    };
+    usize::try_from(n).unwrap_or(0)
 }
 
 /// Whether `ab` is a boast ability (CR 702.142a): its leg that tests the

@@ -1,0 +1,29 @@
+# CR 118.7a, 102.2: a spell of four generic and two green mana (Oracle id
+# 07db0374-3297-49c3-886d-a6bb42f7bb18) costs {1} less for each opponent. With three opponents one generic
+# and two green mana pay it; once one has left the game it costs one more.
+scenario a-real-spell-costs-one-less-for-each-opponent
+cites 118.7a
+source cr-rule 118.7a
+seats 4
+format commander
+tag cast cost reduce oracle multiplayer
+def "Late Avatar" oracle 07db0374-3297-49c3-886d-a6bb42f7bb18
+
+[setup]
+card p1 hand "Late Avatar" as @first
+mana p1 {1}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @first
+
+[actions]
+p2 concede
+
+[expect]
+not-castable @first

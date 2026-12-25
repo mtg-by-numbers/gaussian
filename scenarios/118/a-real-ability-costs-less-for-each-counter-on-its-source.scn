@@ -1,0 +1,40 @@
+# CR 118.7a, 602.2b, 122.1: an ability of five mana and a tap (Oracle id
+# 98b43c61-4563-4a29-8cf0-fb8b34f337ce) costs {1} less for each page counter on its source. One source has
+# three, another has none: two mana pay the first alone.
+scenario a-real-ability-costs-less-for-each-counter-on-its-source
+cites 118.7a
+source cr-rule 118.7a
+seats 4
+format commander
+tag activate cost reduce oracle multiplayer
+def "Dream Book" oracle 98b43c61-4563-4a29-8cf0-fb8b34f337ce
+
+[setup]
+card p1 battlefield "Dream Book" as @full counter page 3
+card p1 battlefield "Dream Book" as @new
+mana p1 {2}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @full 0
+not-offered activate @new 0
+
+[actions]
+p1 activate @full
+
+[expect]
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1

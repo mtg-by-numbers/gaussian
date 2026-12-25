@@ -1,0 +1,40 @@
+# CR 118.7a, 105.2: a spell of six generic and one green mana (Oracle id
+# 6c34674f-856b-4062-87d5-6ed73d9a9855) costs {1} less for each colour among its caster's permanents. A
+# green, a second green, a red, a blue and black one and a colourless artifact
+# have four colours. Two generic and one green mana pay it exactly.
+scenario a-real-spell-costs-less-for-each-colour-among-your-permanents
+cites 118.7a
+source cr-rule 118.7a
+seats 4
+format commander
+tag cast cost reduce oracle multiplayer
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Wing" oracle 01f07ab9-3c3e-4fea-9cd6-543a5b7056b8
+def "Old Engine" oracle 27618701-e8c9-4117-94f3-3836cf34990d
+def "Dusk Lord" oracle 333cc91b-01ab-4491-a993-d8304fc382c6
+def "Late Giant" oracle 6c34674f-856b-4062-87d5-6ed73d9a9855
+
+[setup]
+card p1 battlefield "Ash Bear" x 2
+card p1 battlefield "Red Wing"
+card p1 battlefield "Dusk Lord"
+card p1 battlefield "Old Engine"
+card p1 hand "Late Giant" as @first
+card p1 hand "Late Giant" as @second
+mana p1 {3}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @first
+
+[actions]
+p1 cast @first
+
+[expect]
+pool p1 2
+not-castable @second

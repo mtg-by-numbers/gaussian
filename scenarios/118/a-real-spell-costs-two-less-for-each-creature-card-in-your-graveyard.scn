@@ -1,0 +1,38 @@
+# CR 118.7a: a spell of ten generic and two black mana (Oracle id a7308a1f-ec46-478e-86ea-33b2ebbd995f)
+# costs {2} less for each creature card in its caster's graveyard. Three of them,
+# a land card and an opponent's two: six less. The reduction takes generic mana
+# only: with six creature cards both black mana are still paid.
+scenario a-real-spell-costs-two-less-for-each-creature-card-in-your-graveyard
+cites 118.7a
+source cr-rule 118.7a
+seats 4
+format commander
+tag cast cost reduce oracle multiplayer
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Moss Field" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Late Kettle" oracle a7308a1f-ec46-478e-86ea-33b2ebbd995f
+
+[setup]
+card p1 graveyard "Ash Bear" x 3
+card p1 graveyard "Moss Field"
+card p3 graveyard "Ash Bear" x 6
+card p2 graveyard "Ash Bear" x 2
+card p1 hand "Late Kettle" as @first
+card p1 hand "Late Kettle" as @second
+mana p1 {7}{B}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @first
+
+[actions]
+p1 cast @first
+
+[expect]
+pool p1 4
+not-castable @second

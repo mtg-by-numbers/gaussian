@@ -89,8 +89,30 @@ impl Text<'_> {
         if self.batched {
             return Err("compile:returned object in a batch".into());
         }
+        if self.put_pinned {
+            return Err("compile:returned object beside a put from hand".into());
+        }
         let r = self.reg()?;
         self.returned.push(r);
+        Ok(Some(r))
+    }
+
+    /// The register pinned for the one put of a card from the controller's hand
+    /// a later instruction of the body reads (`ObjRef::Returned(0)`, CR 400.7,
+    /// 608.2c), set to no object until the put makes one. `None` for a body
+    /// that reads none; a body that also returns another object refuses, since
+    /// the two would share the count.
+    pub(crate) fn pin_put(&mut self) -> Result<Option<u8>, Refusal> {
+        if !format!("{:?}", self.effects).contains("Returned(") {
+            return Ok(None);
+        }
+        if self.batched || !self.returned.is_empty() {
+            return Err("compile:returned object beside a put from hand".into());
+        }
+        let r = self.reg()?;
+        self.returned.push(r);
+        self.put_pinned = true;
+        self.lines.push(format!("LOAD r{r}, #0"));
         Ok(Some(r))
     }
 
