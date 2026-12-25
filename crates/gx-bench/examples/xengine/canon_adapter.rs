@@ -426,8 +426,8 @@ impl<P: Program> CanonSession<'_, P> {
         }
         self.native += 1;
         let mut o = self.apply_followed(d, idx)?;
-        // The other engines do not ask which mana of the pool pays a cost (CR 118.3a): this one
-        // takes its own pick, the first option.
+        // Which mana of the pool pays a cost (CR 118.3a) is no choice the engines share here, also
+        // where another one asks it too: this one takes its own pick, the first option.
         while let Outcome::Decision(n) = o
             && self.asks_which_mana(&n)
         {
