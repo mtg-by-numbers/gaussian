@@ -552,16 +552,6 @@ fn turn_no<G: EmitStore + ?Sized>(g: &mut G) -> u16 {
     (g.regions().turn_plan.turn_no & u32::from(u16::MAX >> 1)) as u16
 }
 
-/// The turn (source, ability) last triggered, from its trigger record
-/// (CR 603.2h); `None` when it has no record.
-fn last_turn<G: EmitStore + ?Sized>(g: &mut G, source: u32, ability: u16) -> Option<u16> {
-    let r = g.regions();
-    r.trig_records.iter().enumerate().find_map(|(i, m)| {
-        (!is_free(r.trig_free, i) && m.source == source && m.ability == ability)
-            .then(|| m.last_turn())
-    })
-}
-
 /// Whether the `trig_index` as last built holds a live state entry: one word,
 /// no pull. A view not built yet reads as none.
 pub fn state_live<D: Buffer + ?Sized>(d: &D) -> bool {
