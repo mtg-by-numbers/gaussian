@@ -43,7 +43,7 @@ pub(super) fn play_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
                 slot,
                 face,
                 mode: 0,
-            } => cast::question::listed(cx, seat, ((slot, face), way, false), price, a),
+            } => cast::question::listed(cx, seat, ((slot, face), way, (false, false)), price, a),
             Action::Cast { slot, face, mode } if way == 0 => {
                 cast::question::other(cx, seat, (slot, face, mode), a)
             }
@@ -63,16 +63,17 @@ pub(super) fn play_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 
 /// The printed cast of face `face` of the card in `slot`, paid the `way`-th way: its total read
 /// where the card is, and with `moved` what its own cost takes and the mana abilities once it is on
-/// the stack (CR 601.2a, 601.2g): a count of the cards in a hand has one less then.
+/// the stack (CR 601.2a, 601.2g): a count of the cards in a hand has one less then. `told`: the
+/// caller puts a total in its place ([`Asked::at_total`]).
 pub(super) fn cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     ((slot, face), way): ((u16, u8), u8),
-    moved: bool,
+    (moved, told): (bool, bool),
 ) -> Result<Asked, Skip> {
     // Engine point (wrong): what pays is read with the card still in the hand.
     let moved = moved && !gx_state::mutant::on("listing-judge-reads-in-hand");
-    let id = ((slot, face), way, moved);
+    let id = ((slot, face), way, (moved, told));
     let fresh = !from_yard(cx, slot);
     let mut a = if moved {
         // The board that the listing keeps has the card in the hand.

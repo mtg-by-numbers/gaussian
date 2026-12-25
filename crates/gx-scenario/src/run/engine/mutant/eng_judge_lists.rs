@@ -104,6 +104,12 @@ group! {
     /// The judge is asked about each type of mana that the payment has no use for, runs out of work,
     /// and the mana window lists them though nothing pays after them (wrong, CR 601.2g, 601.2h).
     PayWindowAsksEachIdleType,
+    /// The judge is not asked for a cast with escape, so one that a mana ability paid by another one
+    /// makes payable is not offered (wrong, CR 601.2g, 702.138a).
+    EscapeCastJudgeUnasked,
+    /// It is not asked for a spell whose modes have costs of their own, so one that another choice pays
+    /// for is not offered (wrong, CR 601.2g, 700.2h, 702.172a).
+    ModeCostJudgeUnasked,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -156,6 +162,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PayWindowAsksAboutOneSource, "pay-window-asks-about-one-source"),
     (M::JudgeKeptSourceIsUsed, "judge-kept-source-is-used"),
     (M::PayWindowAsksEachIdleType, "pay-window-asks-each-idle-type"),
+    (M::EscapeCastJudgeUnasked, "escape-cast-judge-unasked"),
+    (M::ModeCostJudgeUnasked, "mode-cost-judge-unasked"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -335,6 +343,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-creature-tapped-for-convoke-is-not-sacrificed-for-mana", "a-creature-that-convoke-tapped-is-not-sacrificed-for-a-mana-ability-inside-that-payment"],
     ),
     (M::PayWindowAsksEachIdleType, &["601.2g"], &["a-colour-of-no-use-is-not-listed-beside-many-creatures-to-tap"]),
+    (
+        M::EscapeCastJudgeUnasked,
+        &["601.2g", "702.138a"],
+        &["an-escape-cost-is-offered-that-a-mana-ability-paid-by-another-one-feeds"],
+    ),
+    (
+        M::ModeCostJudgeUnasked,
+        &["601.2g", "702.172"],
+        &["a-spree-spell-is-offered-that-a-forage-of-cards-given-up-for-mana-pays"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -408,4 +426,6 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::JudgeKeptSourceIsUsed, "gx-core::control::question::used"),
     (M::PayWindowAsksEachIdleType, "gx-core::control::question::after"),
+    (M::EscapeCastJudgeUnasked, "gx-core::control::cast::origin::escape"),
+    (M::ModeCostJudgeUnasked, "gx-core::control::cast::list_help"),
 ];

@@ -21,6 +21,7 @@ use gx_state::store::ObjRef;
 use gx_view::chars;
 use gx_view::derive::Program;
 
+use super::super::Way;
 use super::super::costs;
 use super::{Listing, YARD, printed_testable};
 use crate::control::activate::SLOT_WORDS;
@@ -155,7 +156,12 @@ pub(super) fn castable<
         })?;
         memo.reserve(slot, among, rec.alt.n.saturating_sub(come));
     }
+    // Engine point (wrong): the walk alone says what an escape cost can be paid with.
+    if !gx_state::mutant::on("escape-cast-judge-unasked") {
+        memo.way = Some(Way::Yard(FACE, YARD));
+    }
     let ok = printed_testable(cx, seat, (slot, card), &spell, memo, false, 0);
+    memo.way = None;
     memo.release();
     ok
 }

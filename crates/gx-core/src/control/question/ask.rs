@@ -340,7 +340,7 @@ pub(in crate::control) fn cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     let (mut amount, mut rest) = (false, [None; 2]);
     let mut said = (0..if at.is_some() { 1 } else { 2 }).any(|way| {
         purse.another_way();
-        let a = super::listed::cast(cx, seat, ((slot, face), way), board.moved());
+        let a = super::listed::cast(cx, seat, ((slot, face), way), (board.moved(), at.is_some()));
         amount |= a.as_ref().is_ok_and(Asked::leaves_yard);
         let a = a.map(|a| at.map_or(a, |t| a.at_total(*t)).as_asked());
         let Some(a) = a.ok().filter(|_| !unasked()) else {
@@ -357,7 +357,7 @@ pub(in crate::control) fn cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     // A card discarded for mana can raise what an amount left out counts.
     if !said && amount {
         let first = fall::first(cx, (seat, Some(slot)), |cx, add| {
-            let a = super::listed::cast(cx, seat, ((slot, face), 0), true);
+            let a = super::listed::cast(cx, seat, ((slot, face), 0), (true, at.is_some()));
             let a = a.map(|a| at.map_or(a, |t| a.at_total(*t)));
             let a = a.and_then(|a| a.all().with(&[add]).ok_or(Skip::Room));
             yes(a, &mut purse).then_some(())
