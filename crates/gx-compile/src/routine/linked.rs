@@ -6,9 +6,10 @@
 //! | `Move(Zone { Exile, filter: ExiledWith { link } }, d)`, `d` a zone | `LINKED_SET s0, #link`; `MOVE_SET s0, #zone, #0` | 607.2a |
 //! | `Move(One(Target(i)), Exile)` on a face that holds such a reader, or a static with `LinkedCreatureCard(link)` | `EXILE ri`; `LINK ri, #link` | 607.2a |
 //! | `ChooseCards { You, Zone { Exile, filter: ExiledWith { link } or AllOf[f.., ExiledWith { link }] }, n, to }` ([`picked`]) | `LINKED_SET sP, #link`; `CHOOSE_HAND rP, #f, rK` (set mode); the move or the put (`put_from_hand`) | 607.2a, 608.2d |
+//! | a `MOVE_SET sN, #exile` of chosen objects or of a pick list, on such a face ([`moved`]) | after it, `LINK r, #link` for each object of `sN` (`FOR_EACH_IN`) | 607.2a, 607.3 |
 //!
 //! The link id is the one the face's first reader names ([`face`]): every
-//! `Move` to exile of a target on that face writes it. The IR does not say
+//! exile of a target or of chosen objects on that face writes it. The IR does not say
 //! which ability is the linking one; the front kind that does is left (CR
 //! 607.2a), so the writer is the whole face's. `Filter::ExiledWith` as a test of
 //! one object (a filter atom, a static scope, a target filter) stays refused
@@ -28,6 +29,9 @@ pub(crate) mod partner;
 
 use super::{Compiled, Text};
 use crate::filter::{Lit, Refusal};
+
+/// The low byte of `MOVE_SET`'s zone operand for exile (`gx-core::exec::codes`).
+const EXILE: u16 = 5;
 
 thread_local! {
     /// The link the face being compiled reads, set by [`face`].
@@ -308,6 +312,39 @@ fn write(
     }
     super::each_obj(s, alone, true, t, c, |o| format!("EXILE {o}"))?;
     t.lines.push(format!("LINK r{i}, #{link}"));
+    Ok(())
+}
+
+/// Links what a `MOVE_SET s{set}, #{zone}` just exiled (CR 607.2a): on a face
+/// that reads a link, every object left in `s{set}` gets the link's row, so
+/// "the exiled card" is found whether a target or a pick list named it. Nothing for another zone, or on a face with no reader. `MOVE_SET` keeps
+/// in its set only what arrived (CR 614.1a). The register is given back.
+pub(super) fn moved(set: u8, zone: u16, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let mark = t.next;
+    moved_kept(set, zone, t)?;
+    t.next = mark;
+    Ok(())
+}
+
+/// [`moved`], its register not given back.
+pub(super) fn moved_kept(set: u8, zone: u16, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let Some(link) = face_link().filter(|_| zone & 0xFF == EXILE) else {
+        return Ok(());
+    };
+    // Test-only wrong compile (docs/hld/16-scenarios.md, "Oracle faces"): only
+    // the exile of a target is linked.
+    if crate::toggle::on("chosen-exile-unlinked") {
+        return Ok(());
+    }
+    let o = t.reg()?;
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!("LINK r{o}, #{link}"));
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_IN r{o}, s{set}, #{end}");
+    }
     Ok(())
 }
 

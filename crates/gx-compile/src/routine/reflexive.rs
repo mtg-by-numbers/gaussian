@@ -584,6 +584,7 @@ fn moved(s: &ObjSet, d: Destination, c: &mut Compiled, t: &mut Text<'_>) -> Resu
     super::each_obj(s, true, false, t, c, |o| format!("SET_ADD s{reg}, {o}, #0"))?;
     t.lines.push(format!("MOVE_SET s{reg}, #{zone}, #{cause}"));
     record_this_way(t);
+    super::linked::moved(reg, zone, t)?;
     let r = t.reg()?;
     t.lines.push(format!("COUNT_SET r{r}, s{reg}, #0"));
     t.done = Some(r);

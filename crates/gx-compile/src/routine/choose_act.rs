@@ -89,7 +89,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
     if let Some((zone, cause)) = moved {
         t.lines
             .push(format!("MOVE_SET s{set_reg}, #{zone}, #{cause}"));
-        return Ok(());
+        return super::linked::moved(set_reg, zone, t);
     }
     act_on(x.act, set_reg, t)?;
     t.next = mark;

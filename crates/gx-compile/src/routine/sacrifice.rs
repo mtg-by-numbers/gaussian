@@ -667,7 +667,7 @@ pub(super) fn move_this_way(
     record_this_way(t);
     super::look_back::arrived(tested, reg, t)?;
     super::mill_this_way::note_target_move(s, reg, c, t)?;
-    Ok(())
+    super::linked::moved(reg, zone, t)
 }
 
 /// The set register effect `k` left, when nothing since has changed it.
