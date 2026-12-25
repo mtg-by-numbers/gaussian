@@ -1089,6 +1089,11 @@ All ways and prices of a play spend one purse here, half of the play's part of t
 asked and the play stays listed. The listing remembers the answer for the card, and for equal cards
 that the play is not refused.
 
+A play the walk does not find (`question::ask::cast`) also asks both ways to pay its cost with one purse,
+its part of the allowance. Where the first way runs out over mana of different colours, which is asked
+about after the rest, only what the rest took is charged (`Purse::another_way`): the second way has as
+much as without such a source.
+
 **What an answer is worth** depends on what the question leaves out, and its type says it. Callers
 never see the `judge::Question` itself.
 

@@ -226,6 +226,9 @@ fn board<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// It is used up in their order, which the play itself fixes, so no other play changes an answer.
 pub struct Purse {
     left: u32,
+    /// What would be left if the last question had none of the mana that is asked about later
+    /// (`turn::LATE`).
+    early: u32,
 }
 
 /// The least a question counts for: reading it is work too.
@@ -237,20 +240,29 @@ impl Purse {
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         seat: u8,
     ) -> Result<Self, StepError> {
-        Ok(Self {
-            left: part(cx, seat)?,
-        })
+        Ok(Self::of(part(cx, seat)?))
     }
 
     /// What one question has, for a play that is begun: no other shares it.
     pub const fn whole() -> Self {
-        Self { left: WORK }
+        Self::of(WORK)
+    }
+
+    const fn of(left: u32) -> Self {
+        Self { left, early: left }
     }
 
     /// Half of it, for a caller that asks beside another one.
     pub const fn half(self) -> Self {
-        Self {
-            left: self.left / 2,
+        Self::of(self.left / 2)
+    }
+
+    /// Before another way to pay: a last question that ran out over the mana asked about later
+    /// takes only what it would have without that mana, so that this way has as much.
+    pub fn another_way(&mut self) {
+        // Engine point (wrong): the first way takes it all.
+        if !gx_state::mutant::on("listing-judge-first-way-takes-all") {
+            self.left = self.left.max(self.early);
         }
     }
 
@@ -272,11 +284,14 @@ impl Purse {
         let mut plan = Plan::NONE;
         (a.work, a.lists) = (self.left, true);
         let said = a.ask(&mut plan);
-        let spent = match said {
-            Answer::Unknown(Why::Budget) => self.left,
-            _ => plan.nodes.saturating_mul(a.n as u32).max(TOLL),
+        let told = plan.nodes.saturating_mul(a.n as u32).max(TOLL);
+        let ran_out = said == Answer::Unknown(Why::Budget);
+        self.early = if ran_out && !a.apart() {
+            0
+        } else {
+            self.left.saturating_sub(told)
         };
-        self.left = self.left.saturating_sub(spent);
+        self.left = if ran_out { 0 } else { self.early };
         said
     }
 }
