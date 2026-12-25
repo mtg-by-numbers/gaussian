@@ -250,6 +250,24 @@ fn to_amount_bound(e: &Effect, k: u8, r: u8) -> Effect {
     }
 }
 
+/// A shield against one source, to a recipient with player `k` bound to register `r`.
+fn one_source_bound(e: &Effect, k: u8, r: u8) -> Effect {
+    let bound = |to: &Option<Recipient>| to.as_ref().map(|to| bind_recipient(to, k, r));
+    match e {
+        Effect::PreventNextFromChosenSource { sources, to } => {
+            Effect::PreventNextFromChosenSource {
+                sources: sources.clone(),
+                to: bound(to),
+            }
+        }
+        Effect::NextTimeFrom(x) => Effect::NextTimeFrom(Box::new(gx_ir::shield::NextTime {
+            to: bound(&x.to),
+            ..(**x).clone()
+        })),
+        other => other.clone(),
+    }
+}
+
 /// `e` with the bound player `k` read from register `r`, through nested
 /// conditions, optional steps and inner loops (an inner loop that rebinds `k`
 /// keeps its own).
@@ -258,11 +276,8 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
     let two = |a: &[Vec<Effect>; 2]| Box::new([all(&a[0]), all(&a[1])]);
     match e {
         Effect::Damage { .. } | Effect::PreventNext { .. } => to_amount_bound(e, k, r),
-        Effect::PreventNextFromChosenSource { sources, to } => {
-            Effect::PreventNextFromChosenSource {
-                sources: sources.clone(),
-                to: to.as_ref().map(|to| bind_recipient(to, k, r)),
-            }
+        Effect::PreventNextFromChosenSource { .. } | Effect::NextTimeFrom(_) => {
+            one_source_bound(e, k, r)
         }
         Effect::RedirectNext { shield, dest } => redirect_bound(shield, *dest, k, r),
         Effect::Draw(p, n) => Effect::Draw(set(p, k, r), number(n, k, r)),

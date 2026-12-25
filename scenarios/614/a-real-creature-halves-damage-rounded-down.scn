@@ -1,0 +1,48 @@
+# Card A (Oracle id 9243bd95-5467-490d-9bd2-4d5ce1ebc589) halves all damage, rounded down. The
+# three of Card B (Oracle id 053a90b8-61b1-4390-afc0-c5eaef0138a9) become one, the two of Card
+# C (Oracle id f637d525-2f29-488a-9269-8e5aa377fbb7) one, and the one of Card D (Oracle id
+# 8e5026da-4859-4f30-824c-a49ac308e91a) none, whose controller still gains a life.
+scenario a-real-creature-halves-damage-rounded-down
+cites 614.1a
+source cr-rule 614.1a
+seats 2
+format duel
+tag replacement oracle
+def "Card A" oracle 9243bd95-5467-490d-9bd2-4d5ce1ebc589
+def "Card B" oracle 053a90b8-61b1-4390-afc0-c5eaef0138a9
+def "Card C" oracle f637d525-2f29-488a-9269-8e5aa377fbb7
+def "Card D" oracle 8e5026da-4859-4f30-824c-a49ac308e91a
+def "Card E" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @ghosts
+card p1 battlefield "Card E" as @mine
+card p2 hand "Card B" as @three
+card p2 hand "Card C" as @two
+card p2 hand "Card D" as @one
+mana p2 {R}{3}{G}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @three target @mine
+p2 pass
+p1 pass
+p2 cast @two target p1
+p2 pass
+p1 pass
+
+[expect]
+damage @mine 1
+life p1 19
+
+[actions]
+p2 cast @one target p1
+p2 pass
+p1 pass
+
+[expect]
+life p1 19
+life p2 21

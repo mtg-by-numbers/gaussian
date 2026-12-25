@@ -268,8 +268,6 @@ impl super::Mutation {
             Self::SkipThisTurn(m) => Some(super::skip_this_turn::toggle(m)),
             Self::PickSet(m) => super::pick_set::toggle(m),
             Self::CrCompilePreventAmounts(m) => Some(super::cr_compile_prevent_amounts::toggle(m)),
-            Self::PlayerCant(m) => Some(super::player_cant::toggle(m)),
-            Self::BlockCapacity(m) => Some(super::block_capacity::toggle(m)),
             Self::EngMeld(m) => super::eng_meld::toggle(m),
             Self::WhileSource(m) => super::while_source::toggle(m),
             Self::EngPhasedDurations(m) => super::eng_phased_durations::toggle(m),
@@ -322,6 +320,18 @@ impl super::Mutation {
             Self::EarlierReads(m) => Some(super::earlier_reads::toggle(m)),
             Self::LookPlaces(m) => Some(super::look_places::toggle(m)),
             Self::BeamMeUp(m) => Some(super::beam_me_up::toggle(m)),
+            _ => self.newest_toggle(),
+        }
+    }
+
+    /// [`Self::later_toggle`], split for its length: new mutants go here.
+    const fn newest_toggle(self) -> Option<&'static str> {
+        match self {
+            Self::PlayerCant(m) => Some(super::player_cant::toggle(m)),
+            Self::BlockCapacity(m) => Some(super::block_capacity::toggle(m)),
+            Self::CrCompileLess(m) => Some(super::cr_compile_less::toggle(m)),
+            Self::CrCompileDrawn(m) => Some(super::cr_compile_drawn::toggle(m)),
+            Self::CrCompileNextTime(m) => Some(super::cr_compile_next_time::toggle(m)),
             _ => self.rule_wide_toggle(),
         }
     }

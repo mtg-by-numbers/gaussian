@@ -114,23 +114,10 @@ impl Exec<'_> {
             }
             self.stage(Event::draw(0, s, top.map_or(0, ObjRef::to_u32)), pc)?;
             self.flush::<J, L, G>(g, d, log, pc)?;
-            // Engine point (`gx-scenario` `mutant::eng_split_one_card`): a
-            // split card drawn counts as two cards drawn.
-            // Likewise an Omen card or a card with a prepare spell (CR 721.2c,
-            // 723.2c; `mutant::eng_inset_frames`) or an Adventurer card (CR 716.2c).
-            if top.is_some_and(|o| {
-                let card = g.regions().slots.get(o.slot as usize).map(|sl| sl.card);
-                card.is_some_and(|c| {
-                    use gx_view::ce::part::layout;
-                    match self.work.derive.prog.layout(c) {
-                        layout::SPLIT => gx_state::mutant::on("split-draw-counts-two"),
-                        layout::OMEN => gx_state::mutant::on("omen-draw-counts-two"),
-                        layout::PREPARE => gx_state::mutant::on("prepare-draw-counts-two"),
-                        layout::ADVENTURE => gx_state::mutant::on("adventure-draw-counts-two"),
-                        _ => false,
-                    }
-                })
-            }) {
+            if Self::game_over(g) {
+                break;
+            }
+            if self.extra_draw(g, top) {
                 count += 1;
             }
             // CR 121.6c, 614.11b: a draw a replacement touched leaves no
@@ -166,6 +153,24 @@ impl Exec<'_> {
             }
         }
         Ok(())
+    }
+
+    /// Engine point (`gx-scenario` `mutant::eng_split_one_card`, `eng_inset_frames`):
+    /// a split, Omen, prepare or Adventurer card drawn counts as two draws.
+    fn extra_draw<G: EmitStore + ?Sized>(&self, g: &mut G, top: Option<ObjRef>) -> bool {
+        top.is_some_and(|o| {
+            let card = g.regions().slots.get(o.slot as usize).map(|sl| sl.card);
+            card.is_some_and(|c| {
+                use gx_view::ce::part::layout;
+                match self.work.derive.prog.layout(c) {
+                    layout::SPLIT => gx_state::mutant::on("split-draw-counts-two"),
+                    layout::OMEN => gx_state::mutant::on("omen-draw-counts-two"),
+                    layout::PREPARE => gx_state::mutant::on("prepare-draw-counts-two"),
+                    layout::ADVENTURE => gx_state::mutant::on("adventure-draw-counts-two"),
+                    _ => false,
+                }
+            })
+        })
     }
 
     /// `DRAWN`: register `a` takes the card the last `DRAW` drew, or is left

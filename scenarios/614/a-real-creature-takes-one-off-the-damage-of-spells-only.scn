@@ -1,0 +1,50 @@
+# Card A (Oracle id b437c963-def5-40d6-b567-ae9f1d2a0fa5) takes one off damage a spell deals:
+# two of Card B (Oracle id f637d525-2f29-488a-9269-8e5aa377fbb7) become one and one of Card C
+# (Oracle id 8e5026da-4859-4f30-824c-a49ac308e91a) none. Card D (Oracle id
+# 5e961d15-5972-4e4b-9385-1cd7cd7c6bbe) is a permanent, so the one damage of its ability is
+# dealt.
+scenario a-real-creature-takes-one-off-the-damage-of-spells-only
+cites 614.1a
+source cr-rule 614.1a
+seats 2
+format duel
+tag replacement oracle
+def "Card A" oracle b437c963-def5-40d6-b567-ae9f1d2a0fa5
+def "Card B" oracle f637d525-2f29-488a-9269-8e5aa377fbb7
+def "Card C" oracle 8e5026da-4859-4f30-824c-a49ac308e91a
+def "Card D" oracle 5e961d15-5972-4e4b-9385-1cd7cd7c6bbe
+
+[setup]
+card p1 battlefield "Card A" as @horn
+card p2 battlefield "Card D" as @wizard
+card p2 hand "Card B" as @two
+card p2 hand "Card C" as @one
+mana p2 {3}{G}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @two target p1
+p2 pass
+p1 pass
+
+[expect]
+life p1 19
+
+[actions]
+p2 cast @one target p1
+p2 pass
+p1 pass
+
+[expect]
+life p1 19
+
+[actions]
+p2 activate @wizard target p1
+p2 pass
+p1 pass
+
+[expect]
+life p1 18
