@@ -90,8 +90,13 @@ fn what_has_no_atom_refuses() {
     let same = lower(k, "SameParity", ZERO).expect_err("an even/odd count has no atom");
     assert!(same.contains("counter comparison"), "{same}");
     assert_eq!(
+        lower(r#"{"Named":"ExperienceCounter"}"#, "Greater", ZERO),
+        Err("CounterName::ExperienceCounter".into())
+    );
+    // CR 122.1c: a shield counter has an id, so a filter counts it.
+    assert_eq!(
         lower(r#"{"Named":"ShieldCounter"}"#, "Greater", ZERO),
-        Err("CounterName::ShieldCounter".into())
+        Ok(counters(7, Cmp::Gt, 0))
     );
     assert_eq!(
         lower(r#"{"PowerToughness":[0,-1]}"#, "Greater", ZERO),

@@ -43,6 +43,8 @@ pub const fn counter_id(c: Counter) -> u8 {
         Counter::Defense => 4,
         Counter::Stun => 5,
         Counter::Page => 6,
+        Counter::Shield => 7,
+        Counter::Finality => 8,
         Counter::Lore => 10,
         Counter::Level => 11,
         Counter::Charge => 12,

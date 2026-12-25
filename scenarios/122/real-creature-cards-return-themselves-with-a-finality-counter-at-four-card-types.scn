@@ -1,0 +1,90 @@
+# Four seats. Two real creature cards in p1's graveyard (Oracle ids
+# 2dd32fec-5bc3-4cc0-a9b4-814229a64914 and 8b6d37a7-a88e-45dd-b45e-642a44caaf05) return themselves
+# by an activated ability that needs four card types among the cards there. With creature, land and
+# instant neither is offered; a real sorcery that resolves is the fourth type (CR 602.5b). Each
+# returns with one finality counter, and destroyed it is exiled (CR 122.1h).
+scenario real-creature-cards-return-themselves-with-a-finality-counter-at-four-card-types
+cites 122.1h
+source cr-rule 122.1h
+seats 4
+format commander
+tag replacement activated graveyard counters oracle multiplayer
+def "Stair Wurm" oracle 2dd32fec-5bc3-4cc0-a9b4-814229a64914
+def "Risen Reader" oracle 8b6d37a7-a88e-45dd-b45e-642a44caaf05
+def "Dark Fen" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Two Pages" oracle 7bff8d4a-1c7d-48b8-b3e3-737dd6f01823
+def "Slow Plot" oracle 2fc6de19-9d04-422b-90bc-eee2f9f8c84c
+def "Sudden End" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 graveyard "Stair Wurm" as @wurm
+card p1 graveyard "Risen Reader" as @reader
+card p1 graveyard "Dark Fen" as @fen
+card p1 graveyard "Two Pages" as @pages
+card p1 hand "Slow Plot" as @plot
+card p2 hand "Sudden End" as @end
+card p2 hand "Sudden End" as @again
+mana p1 {1}{U}{2}{G}{G}{2}{B}{B}
+mana p2 {1}{B}{B}{1}{B}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @wurm
+not-offered activate @reader
+
+[actions]
+p1 cast @plot
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @wurm
+offered activate @reader
+
+[actions]
+p1 activate @wurm
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @wurm battlefield
+counter @wurm finality 1
+offered activate @reader
+
+[actions]
+p1 activate @reader
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @reader battlefield
+counter @reader finality 1
+
+[actions]
+p1 pass
+p2 cast @end target @wurm
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 cast @again target @reader
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @wurm exile
+zone @reader exile

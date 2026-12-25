@@ -110,6 +110,9 @@ pub fn kind(k: &Value) -> Result<Counter, Refusal> {
     };
     match name {
         "StunCounter" => Ok(Counter::Stun),
+        // CR 122.1c, 122.1h: kinds the rules give a meaning.
+        "ShieldCounter" => Ok(Counter::Shield),
+        "FinalityCounter" => Ok(Counter::Finality),
         "PageCounter" => Ok(Counter::Page),
         "LoreCounter" => Ok(Counter::Lore),
         "GoldCounter" => Ok(Counter::Gold),

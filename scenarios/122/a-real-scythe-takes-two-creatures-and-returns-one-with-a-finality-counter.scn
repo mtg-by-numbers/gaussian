@@ -1,0 +1,58 @@
+# Four seats. p1's real artifact (Oracle id 91b1db8c-4bce-43d1-94ab-14b1435686c7) taps, takes two creatures
+# as a sacrifice and returns a creature card from p1's graveyard with a finality counter. The card
+# leaves the graveyard, so p1 makes one 2/2 token (CR 603.2c). The target is chosen before the cost
+# is paid, so neither creature sacrificed can be it (CR 602.2b, 601.2c).
+scenario a-real-scythe-takes-two-creatures-and-returns-one-with-a-finality-counter
+cites 122.1h
+source cr-rule 122.1h
+seats 4
+format commander
+tag trigger token activated graveyard counters oracle multiplayer
+def "Pale Scythe" oracle 91b1db8c-4bce-43d1-94ab-14b1435686c7
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dusk Rat" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+def "Tall Runner" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+
+[setup]
+card p1 battlefield "Pale Scythe" as @scythe
+card p1 battlefield "Plain Bear" as @bear
+card p1 battlefield "Dusk Rat" as @rat
+card p1 graveyard "Tall Runner" as @runner
+mana p1 {3}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @scythe
+
+[expect]
+offered target @runner
+not-offered target @bear
+
+[actions]
+p1 choose target @runner
+p1 choose @bear
+p1 choose @rat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @runner battlefield
+counter @runner finality 1
+zone @bear graveyard
+zone @rat graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature

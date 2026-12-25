@@ -244,6 +244,7 @@ impl super::Mutation {
         match self {
             Self::CompileTargetRange(m) => Some(super::compile_target_range::toggle(m)),
             Self::CompilePhaseOutOne(m) => super::compile_phase_out_one::toggle(m),
+            Self::CompileCounterNames(m) => Some(super::compile_counter_names::toggle(m)),
             Self::RulesSortG(m) => super::rules_sort_g::toggle(m),
             Self::KwActHeard(m) => super::kw_act_heard::toggle(m),
             Self::EngMeld(m) => super::eng_meld::toggle(m),

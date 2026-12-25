@@ -1,0 +1,81 @@
+# Four seats. As p1's real enchantment (Oracle id 91596da5-5b1a-430c-a878-7757ae366b6b) enters, p1 chooses the
+# second word (CR 614.12c). A creature of p1 with a finality counter is destroyed: it is exiled and
+# did not die (CR 122.1h, 700.4), so nothing triggers. A creature without one dies: two +1/+1
+# counters go on a creature p1 controls. At p1's end step no card returns.
+scenario a-real-enchantments-second-word-counts-deaths-and-returns-nothing
+cites 122.1h 614.12c
+source cr-rule 122.1h
+seats 4
+format commander
+tag trigger dies counters oracle multiplayer
+def "Dam Siege" oracle 91596da5-5b1a-430c-a878-7757ae366b6b
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dusk Rat" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+def "Tall Runner" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Sudden End" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 hand "Dam Siege" as @siege
+card p1 battlefield "Plain Bear" as @bear
+card p1 battlefield "Dusk Rat" as @rat
+card p1 battlefield "Tall Runner" as @runner counter finality 1
+card p2 hand "Sudden End" as @end
+card p2 hand "Sudden End" as @again
+mana p1 {3}{W}
+mana p2 {1}{B}{B}{1}{B}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main2
+priority p1
+
+[actions]
+p1 cast @siege
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 pass
+p2 cast @end target @runner
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @runner exile
+count p1 stack 0
+
+[actions]
+p1 pass
+p2 cast @again target @rat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @rat graveyard
+offered target @bear
+
+[actions]
+p1 choose target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @bear +1/+1 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+zone @rat graveyard
