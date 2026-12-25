@@ -11,14 +11,20 @@ use super::game::{Tables, facts_of, link_in};
 
 /// Lists of `gx-bench`'s own tests: the first four link as written, the
 /// last four hold cards that do not compile.
-const DIR: &str = "../gx-bench/tests/m1";
 const CLEAN: [&str; 4] = ["001", "002", "004", "005"];
 const BLOCKED: [&str; 4] = ["093", "094", "095", "096"];
 
 fn found(stems: &[&str]) -> Vec<(String, PathBuf)> {
+    // Cargo runs a test in its crate's directory, Bazel at the workspace root.
+    let cargo = Path::new("../gx-bench/tests/m1");
+    let dir = if cargo.is_dir() {
+        cargo
+    } else {
+        Path::new("crates/gx-bench/tests/m1")
+    };
     stems
         .iter()
-        .map(|s| ((*s).to_owned(), Path::new(DIR).join(format!("{s}.ids.tsv"))))
+        .map(|s| ((*s).to_owned(), dir.join(format!("{s}.ids.tsv"))))
         .collect()
 }
 
