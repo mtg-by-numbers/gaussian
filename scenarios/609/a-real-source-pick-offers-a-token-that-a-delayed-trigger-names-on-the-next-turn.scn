@@ -1,0 +1,54 @@
+# Real cards. A token copy made in the end step is to be sacrificed at the next end step. It is
+# sacrificed at once. In the other player's turn the trigger still waits and names it, so it is a choice
+# (CR 609.7a: "by a delayed triggered ability waiting to trigger").
+scenario a-real-source-pick-offers-a-token-that-a-delayed-trigger-names-on-the-next-turn
+cites 609.7a
+source cr-rule 609.7a
+seats 2
+format duel
+tag choose source damage token delayed turn oracle
+def "White Land" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Card A" oracle 265204a9-0ce2-4a0a-a9ea-8537cd94b079
+def "Altar Card" oracle d64e9152-ef24-4394-aeb0-9c3befc56549
+def "Mirror Card" oracle a34b7416-cfe3-4a1e-a8c1-a3056b747519
+def "Reed Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @picker
+card p1 battlefield "Altar Card" as @altar
+card p1 battlefield "Mirror Card" as @kiki
+card p1 battlefield "Reed Bear" as @bear
+card p2 graveyard "Reed Bear" as @no
+await-copy @copy @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p1 battlefield "White Land" as @l0
+card p1 battlefield "White Land" as @l1
+card p1 battlefield "White Land" as @l2
+card p1 battlefield "White Land" as @l3
+turn p1 end
+priority p1
+
+[actions]
+p1 activate @kiki target @bear
+p1 pass
+p2 pass
+p1 activate @altar target p2 sacrifice @copy
+p1 pass
+p2 pass
+p1 pass-to p2 upkeep
+p2 pass
+p1 activate @l0
+p1 activate @l1
+p1 activate @l2
+p1 activate @l3
+p1 activate @picker
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+stale @copy
+offered choose @bear
+offered choose @copy
+not-offered choose @no

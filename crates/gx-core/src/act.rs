@@ -87,6 +87,7 @@ mod combat_skip;
 mod commit;
 pub mod echo;
 pub(crate) mod entering;
+pub(crate) mod gone_token;
 mod listen;
 pub(crate) mod lki;
 mod patch_hold;

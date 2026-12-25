@@ -41,6 +41,7 @@ use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, exec_error};
 
 mod library;
 pub(in crate::exec) use library::posed_instr;
+pub(crate) use library::posed_source;
 mod forbidden;
 mod gone;
 mod name;

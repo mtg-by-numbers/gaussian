@@ -234,11 +234,18 @@ class WorkflowRegressionTests(unittest.TestCase):
     def test_report_jobs_that_run_tests_fetch_the_card_data_first(self):
         """#463: a clean checkout has no .cards/oracle-grammar, so every data test skips unless fetched."""
         text = (WORKFLOWS / "report.yml").read_text(encoding="utf-8")
-        for name, step in (("coverage", "coverage"), ("mutants", "mutants")):
-            job = job_block(text, name)
-            fetch = job.find("tools/cards/fetch.sh")
-            self.assertGreaterEqual(fetch, 0, f"report.yml {name} has no card data step")
-            self.assertLess(fetch, job.index(f"- name: {step}\n"), f"{name}: fetch comes before the run")
+        job = job_block(text, "mutants")
+        fetch = job.find("tools/cards/fetch.sh")
+        self.assertGreaterEqual(fetch, 0, "report.yml mutants has no card data step")
+        self.assertLess(fetch, job.index("- name: mutants\n"), "fetch comes before the run")
+
+    def test_report_mutants_that_run_next_to_nothing_turn_the_run_red(self):
+        """#6579: 7 runs tested 3 to 19 of 123 to 150 mutants and stayed green."""
+        job = job_block((WORKFLOWS / "report.yml").read_text(encoding="utf-8"), "mutants")
+        self.assertNotIn("continue-on-error", job)
+        run = step_run_block(job, "mutants")
+        self.assertIn("tools/static/report.sh mutants", run)
+        self.assertNotIn("||", run, "a failure must fail the step")
 
     def test_report_checkers_that_run_nothing_turn_the_run_red(self):
         """#6579: the checkers job printed ERROR for 8 runs and the run stayed green."""

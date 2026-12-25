@@ -317,6 +317,7 @@ fn a_token_that_is_gone_is_picked_by_the_ref_it_had() {
         (a.zone, a.stack_source) = (zone::stack(r.n), old.to_u32());
         a.cast_flags |= 1; // Its source's last known information is row 0.
         r.lki[0].old = old.to_u32();
+        r.lki_free[0] &= !1;
         // A choice of a source of damage: the record, two slot sets, the seat bytes.
         let tail = FrameChoose::SIZE + 2 * r.slots.len().div_ceil(8).next_multiple_of(8);
         let f = &mut r.frames[..tail + 8];

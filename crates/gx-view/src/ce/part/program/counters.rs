@@ -39,6 +39,7 @@ macro_rules! items {
                 | flag(self.has_suspend(), r::SUSPEND)
                 | flag(self.has_rooms(), r::ROOM)
                 | flag(self.has_player_rules() && ban(), r::CAST_BAN)
+                | flag(self.has_source_pick(), r::SOURCE_PICK)
         }
         /// Whether some face has a chapter ability (CR 715.2): gates every Saga
         /// path with one flag test. False by default.

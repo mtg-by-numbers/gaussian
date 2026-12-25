@@ -537,13 +537,13 @@ fn a_rolled_back_activation_records_nothing() {
     assert_eq!(armed.disarm(), 0);
 }
 
-/// The links pool can be full. The payment then takes the row of a paid object whose ability is gone,
-/// never another record's, not even a dead one's; with no such row it goes on without its own and the
+/// The links pool can be full. The payment then takes the row of a paid object whose ability is gone, or
+/// one of a token that is gone (CR 609.7a), never another record's, not even a dead one's; with no such row it goes on without its own and the
 /// ability still resolves (CR 400.7j).
 #[test]
 fn a_full_links_pool_never_stops_the_payment() {
-    use gx_core::marks::link::{CONVOKED, PAID_OBJECT, tag};
-    for spare in [false, true] {
+    use gx_core::marks::link::{CONVOKED, GONE_CARD, GONE_LOOKS, PAID_OBJECT, tag};
+    for spare in [None, Some(PAID_OBJECT), Some(GONE_CARD), Some(GONE_LOOKS)] {
         let (mut w, [altar, beast, ..], dec) = at_main(&[(0, ALTAR), (0, BEAST)]);
         let life = w.life(0);
         let gone = beast.to_u32() + (1 << 16);
@@ -553,19 +553,19 @@ fn a_full_links_pool_never_stops_the_payment() {
             (l.owner, l.link, l.value) = (gone, CONVOKED, i as u16);
         }
         w.g.links_free.fill(0);
-        if spare {
-            w.g.links[7].link = PAID_OBJECT;
+        if let Some(link) = spare {
+            w.g.links[7].link = link;
         }
         let before = w.g.links;
         let dec = w.apply_code(&dec, act(altar, 0));
         let dec = w.apply_code(&dec, code(class::CHOOSE, u32::from(beast.slot) + 16));
         let changed = (0..before.len()).filter(|&i| w.g.links[i] != before[i]);
-        assert_eq!(changed.collect::<Vec<_>>(), if spare { vec![7] } else { vec![] });
-        if spare {
+        assert_eq!(changed.collect::<Vec<_>>(), if spare.is_some() { vec![7] } else { vec![] });
+        if spare.is_some() {
             assert_eq!(w.g.links[7].value, tag(beast.to_u32()));
         }
         w.pass_both(dec);
-        assert_eq!(w.life(0), life + 4, "the 4/4's power, spare row: {spare}");
+        assert_eq!(w.life(0), life + 4, "the 4/4's power, spare row: {spare:?}");
     }
 }
 

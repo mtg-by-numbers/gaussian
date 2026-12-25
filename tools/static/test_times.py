@@ -10,7 +10,12 @@ first, then at most ten tests over half their Bazel timeout, slowest first, with
 under CI=true. A timeout is a test to split or speed up, not a red test: tools/gate.sh ends
 `gate: TIMEOUT` when every failed test timed out, and retry.yml re-runs the job once.
 
-A test is SLOW when one run of it (one shard, one attempt) took over 60% of its Bazel timeout.
+A test is SLOW when one run of it (one shard, one attempt) took over 60% of its Bazel timeout, less
+the time its threads were ready to run but waited for a processor: that is the machine's load, not
+the test (two pull requests failed for it, #6697). tools/build/own_time.py, which .bazelrc puts before
+every test, ends the test's log with how much was its own; a log without that line counts the whole
+time, and a test that runs more threads than it is allowed waits on its own account. The list over
+half the timeout keeps the whole time, since that is what Bazel's timeout sees.
 --strict (tools/gate.sh --pr) fails on a slow test, naming it: split it or speed it up, and a
 slowdown that comes from the pull request is reverted, not split (the test went from 125 s to 261 s
 of 300 s on one pull request, merged, and timed out in the queue: 12-04). The merge group only
@@ -32,6 +37,7 @@ import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+from urllib.parse import unquote
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BAZEL = os.path.join(ROOT, ".bin", "bazelisk")
@@ -41,6 +47,7 @@ BY_SIZE = {"small": "short", "medium": "moderate", "large": "long", "enormous": 
 LIMIT = 0.6  # of the Bazel timeout: over it a test is slow
 SHOW = 0.5   # of the Bazel timeout: over it a test is listed
 ADVICE = "split it or speed it up; a slowdown from this PR is reverted, not split"
+OWN = re.compile(r"own-time: (\d+) of (\d+) ms, (.*, load \S+)")  # tools/build/own_time.py
 WAIVER = re.compile(r"(//\S+:\S+)\s+([1-9][0-9]*)\s+(\S.*)")
 
 
@@ -76,9 +83,27 @@ def attempt_seconds(result):
     return float(d[:-1]) if d.endswith("s") else 0.0
 
 
+def waited(result):
+    """(seconds, the reading): how long one testResult's test waited for a processor the machine did not
+    give it, from the last line of its log; (0, "") without that line."""
+    for out in result.get("testActionOutput", ()):
+        if out.get("name") != "test.log" or not out.get("uri", "").startswith("file://"):
+            continue
+        try:
+            with open(unquote(out["uri"][len("file://"):]), "rb") as f:
+                f.seek(max(0, os.fstat(f.fileno()).st_size - 300))
+                m = OWN.fullmatch(f.read().decode("utf-8", "replace").rstrip("\n").rpartition("\n")[2])
+        except OSError:
+            continue
+        if m:
+            return max(0, int(m[2]) - int(m[1])) / 1000, m[3]
+    return 0, ""
+
+
 def durations(bep):
-    """{label: longest executed attempt in seconds} over this run's testResult events. A result
-    served from the local or the remote cache was not executed here and is left out."""
+    """{label: (own seconds, whole seconds, reading)} over this run's testResult events: the most of its
+    executed attempts, and the reading of the longest. A result served from the local or the remote
+    cache was not executed here and is left out."""
     out = {}
     for event in events(bep):
         label = event.get("id", {}).get("testResult", {}).get("label")
@@ -87,7 +112,10 @@ def durations(bep):
         result = event.get("testResult", {})
         if result.get("cachedLocally") or (result.get("executionInfo") or {}).get("cachedRemotely"):
             continue
-        out[label] = max(out.get(label, 0.0), attempt_seconds(result))
+        whole = attempt_seconds(result)
+        wait, reading = waited(result)
+        own0, whole0, reading0 = out.get(label, (0.0, 0.0, ""))
+        out[label] = (max(own0, whole - wait), max(whole0, whole), reading if whole >= whole0 else reading0)
     return out
 
 
@@ -149,7 +177,7 @@ def report(bep, strict=False):
     tier = "hard" if strict else "report"
     try:
         timeouts_hit = timed_out(bep)[0]
-        secs = durations(bep)
+        times = durations(bep)
     except (OSError, ValueError) as err:
         print(f"test-times: no build events ({err})")
         return 1 if strict else 0
@@ -163,12 +191,18 @@ def report(bep, strict=False):
     except (OSError, ValueError, subprocess.CalledProcessError, ET.ParseError) as err:
         print(f"test-times: timeouts or waivers not read ({err})")
         return 1 if strict else 0
-    listed, slow = judge(secs, names, waived, skip=set(timeouts_hit))
-    print(f"test-times: {len(listed)} of {len(secs)} executed tests over half their timeout, "
+    skip = set(timeouts_hit)
+    listed = judge({label: t[1] for label, t in times.items()}, names, waived, skip)[0]
+    slow = judge({label: t[0] for label, t in times.items()}, names, waived, skip)[1]
+    # What a line adds when the log holds a reading: the test's own time beside the whole, its threads and the load.
+    note = {label: f"; {own:.0f}s its own of {whole:.0f}s in all, {reading}"
+            for label, (own, whole, reading) in times.items() if reading}
+    print(f"test-times: {len(listed)} of {len(times)} executed tests over half their timeout, "
           f"{len(slow)} over {LIMIT:.0%} [tier: {tier}]")
     for s, label, name in listed[:10]:
-        print(f"  {label:<50} {s:>6.0f}s of {SECONDS[name]}s ({name})")
+        print(f"  {label:<50} {s:>6.0f}s of {SECONDS[name]}s ({name}{note.get(label, '')})")
     for s, label, name, why in slow:
+        why += note.get(label, "")
         print(f"test-times: SLOW {label} {s:.0f}s of {SECONDS[name]}s, {why}: {ADVICE}")
         if ci:
             kind = "error" if strict else "warning"

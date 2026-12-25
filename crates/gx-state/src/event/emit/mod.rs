@@ -47,7 +47,7 @@ mod game;
 mod known;
 pub mod library_order;
 mod link;
-pub use link::{LINK_BY_VALUE, PAID_OBJECT_LINK};
+pub use link::{GONE_LINKS, LINK_BY_VALUE, PAID_OBJECT_LINK};
 mod marks;
 mod moves;
 mod objects;

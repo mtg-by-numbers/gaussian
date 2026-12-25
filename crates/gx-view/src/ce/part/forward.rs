@@ -429,6 +429,9 @@ macro_rules! forward_program {
         fn has_spell_copy(&$s) -> bool {
             $inner.has_spell_copy()
         }
+        fn has_source_pick(&$s) -> bool {
+            $inner.has_source_pick()
+        }
         fn player_rules(&$s, card: u16, face: u8) -> &[gx_prog::player_rule::PlayerRule] {
             $inner.player_rules(card, face)
         }

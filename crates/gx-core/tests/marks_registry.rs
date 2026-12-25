@@ -175,6 +175,16 @@ const ALLOWED: &[(&str, &str, &str)] = &[
     ),
     (
         "gx-state/src/event/emit/link.rs",
+        "0x7F83",
+        "a mirror of `marks::link::GONE_CARD`, held equal by a test below",
+    ),
+    (
+        "gx-state/src/event/emit/link.rs",
+        "0x7F84",
+        "a mirror of `marks::link::GONE_LOOKS`, held equal by a test below",
+    ),
+    (
+        "gx-state/src/event/emit/link.rs",
         "0x7F00",
         "the lowest engine-mark id: a range boundary, not an id",
     ),
@@ -567,10 +577,13 @@ fn every_engine_mark_is_swept_or_says_why_not() {
     }
 }
 
-/// The row `gx-state` gives up first when the links pool is full is a paid object's.
+/// The rows `gx-state` gives up first when the links pool is full are a paid object's and those of
+/// a token that is gone.
 #[test]
 fn the_link_a_full_pool_gives_up_is_the_registrys() {
-    assert_eq!(gx_state::event::emit::PAID_OBJECT_LINK, gx_core::marks::link::PAID_OBJECT);
+    use gx_core::marks::link;
+    assert_eq!(gx_state::event::emit::PAID_OBJECT_LINK, link::PAID_OBJECT);
+    assert_eq!(gx_state::event::emit::GONE_LINKS, (link::GONE_CARD, link::GONE_LOOKS));
 }
 
 /// The ids `gx_view::seat_view::PUBLIC_LINKS` restates are the registry's, and

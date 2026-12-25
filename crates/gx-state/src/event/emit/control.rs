@@ -148,26 +148,41 @@ fn u16_at(b: &[u8], at: usize) -> u16 {
     }
 }
 
+/// Writes 1, 2, 4, or 8 bytes from `v` into `dst` without calling `memcpy`.
+#[inline(always)]
+pub(super) fn write_frame_bytes(dst: &mut [u8], v: [u8; 8]) {
+    match dst {
+        [a] => *a = v[0],
+        [a, b] => [*a, *b] = [v[0], v[1]],
+        [a, b, c, e] => [*a, *b, *c, *e] = [v[0], v[1], v[2], v[3]],
+        [a, b, c, e, f, g, h, i] => [*a, *b, *c, *e, *f, *g, *h, *i] = v,
+        _ => dst.copy_from_slice(v.get(..dst.len()).unwrap_or(&[])),
+    }
+}
+
 /// Out-of-line body of [`Regions::save_frames`] when a mark or savepoint is
-/// open: takes only `mb` and `frames` (never `&mut Regions`, so `emit_control_body`
-/// keeps `Regions` scalarized and never materializes its 40 fields on the stack).
+/// open and `at < end <= mark_used`: takes only `mb` and `frames` (never
+/// `&mut Regions`, so `emit_control_body` keeps `Regions` scalarized and never
+/// materializes its 40 fields on the stack).
 #[inline(never)]
 fn save_frames_open<B: MarkOps>(
     mb: &mut B,
     frames: &[u8],
     at: usize,
-    len: usize,
+    end: usize,
     ev: u16,
 ) -> Result<(), EmitError> {
-    let n = mb.open_marks();
-    let mark_used = if n == 0 {
-        mb.save_used()
-    } else {
-        mb.mark(n - 1)
-            .map_or(0, |m| m.used as usize)
-            .max(mb.save_used())
-    };
-    let end = (at + len).min(mark_used);
+    if end - at <= CHUNK {
+        let rec = UndoRec {
+            region: region::CONTROL,
+            len: 0,
+            target: target::FRAMES,
+            offset: at as u16,
+            event: ev,
+        };
+        mb.push_data(rec, frames.get(at..end).unwrap_or(&[]))?;
+        return Ok(());
+    }
     let mut p = at;
     while p < end {
         let q = (p + CHUNK).min(end);
@@ -184,6 +199,19 @@ fn save_frames_open<B: MarkOps>(
     }
     Ok(())
 }
+
+/// Byte offset of `(cursor, bits_n_ins, step_no)` inside `plan_to_bytes`
+/// (`StepBegin` writes only `cursor` and `step_no`).
+pub(super) const PLAN_STEP_AT: usize = 5;
+
+const _: () = {
+    let mut p = TurnPlan::ZERO;
+    p.cursor = 0x11;
+    p.bits_n_ins = 0x22;
+    p.step_no = 0x33;
+    let b = plan_to_bytes(&p);
+    assert!(b[PLAN_STEP_AT] == 0x11 && b[PLAN_STEP_AT + 1] == 0x22 && b[PLAN_STEP_AT + 2] == 0x33);
+};
 
 impl<B: MarkOps> Regions<'_, B> {
     /// The newest open mark's `used`, or 0 with no mark open; an open
@@ -205,7 +233,28 @@ impl<B: MarkOps> Regions<'_, B> {
         if !self.mb.is_open() {
             return Ok(());
         }
-        save_frames_open(self.mb, self.frames, at, len, ev)
+        let limit = self.mark_used();
+        if at >= limit {
+            return Ok(());
+        }
+        save_frames_open(self.mb, self.frames, at, (at + len).min(limit), ev)
+    }
+
+    /// Saves only the 3-byte `(cursor, bits_n_ins, step_no)` slice of
+    /// `TurnPlan` for `StepBegin` (16-byte undo record instead of 64-byte full
+    /// `TurnPlan` image).
+    #[inline]
+    fn save_plan_step(&mut self, ev: u16) -> Result<(), EmitError> {
+        if !self.mb.is_open() {
+            return Ok(());
+        }
+        let p = &*self.turn_plan;
+        self.save::<{ region::CONTROL }>(
+            target::TURN_PLAN,
+            PLAN_STEP_AT,
+            &[p.cursor, p.bits_n_ins, p.step_no],
+            ev,
+        )
     }
 
     #[inline]
@@ -335,8 +384,8 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         self.save_frames(off, w, ev.batch)?;
         let v = (ev.b as u64 | (ev.a as u64) << 32).to_le_bytes();
-        if let (Some(d), Some(src)) = (self.frames.get_mut(off..off + w), v.get(..w)) {
-            d.copy_from_slice(src);
+        if let Some(d) = self.frames.get_mut(off..off + w) {
+            write_frame_bytes(d, v);
         }
         Ok((ObjRef::NONE, Touched::default()))
     }
@@ -392,13 +441,20 @@ impl<B: MarkOps> Regions<'_, B> {
     #[inline(always)]
     pub(super) fn fold_priority_to(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let s = self.seat(ev, K::PriorityTo)?;
-        let old = self.header.seat_fields[Self::PRIORITY] as u16;
-        self.save_header(Self::PRIORITY, 1, ev.batch)?;
+        let old = self.header.seat_fields[Self::PRIORITY];
+        if self.mb.is_open() {
+            self.save::<{ region::HEADER }>(0, Self::PRIORITY, &[old], ev.batch)?;
+        }
         self.header.seat_fields[Self::PRIORITY] = s as u8;
         Ok((
             ObjRef::NONE,
             Touched {
-                seats: (1 << s) | if (old as usize) < self.n { 1 << old } else { 0 },
+                seats: (1 << s)
+                    | if usize::from(old) < self.n {
+                        1 << old
+                    } else {
+                        0
+                    },
                 ..Touched::default()
             },
         ))
@@ -648,7 +704,7 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         let mut t = Touched::default();
         if begin {
-            self.save_plan(ev.batch)?;
+            self.save_plan_step(ev.batch)?;
             // The combat header's save may refuse: it runs before the plan's
             // write (D4). `COMBAT` is bumped only
             // when the header was cleared (`emit`'s `COND_COMBAT`).

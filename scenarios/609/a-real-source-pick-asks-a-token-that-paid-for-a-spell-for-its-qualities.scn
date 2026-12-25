@@ -1,0 +1,47 @@
+# Real cards. A green token that is no artifact paid for a spell that reads its power. It has ceased
+# to exist and is judged as it last existed (CR 608.2h, 609.7a): no choice of an artifact source,
+# and one of a green source.
+scenario a-real-source-pick-asks-a-token-that-paid-for-a-spell-for-its-qualities
+cites 609.7a 608.2h
+source cr-rule 609.7a
+seats 2
+format duel
+tag choose source damage prevent token oracle
+def "Artifact Circle" oracle 2e61e9c0-a2b9-4a24-8cb0-5160accce183
+def "Green Circle" oracle 41b0f347-1398-4778-bf3f-4007d8a77162
+def "Bear Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Throw Card" oracle 24227761-b50e-4b9e-93a2-e82d053b3e3d
+
+[setup]
+card p1 battlefield "Bear Card" as @c token
+card p1 hand "Throw Card" as @b
+card p2 battlefield "Artifact Circle" as @metal
+card p2 battlefield "Green Circle" as @green
+mana p1 {B}{B}{B}{R}{R}{R}{C}{C}
+mana p2 {4}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @b target p2 sacrifice @c
+p1 pass
+p2 activate @metal
+p2 pass
+p1 pass
+
+[expect]
+stale @c
+decision p1 priority
+stack 1
+
+[actions]
+p1 pass
+p2 activate @green
+p2 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose @c

@@ -368,6 +368,12 @@ pub mod link {
     /// 609.7a) while the owner is on the stack; a copy of the owner gets its own
     /// (CR 707.10). An object-lifetime mark (CR 400.7).
     pub const PAID_OBJECT: u16 = 0x7F82;
+    /// Ids on a token or copy that something waiting to act named as it ceased to exist
+    /// (`act::gone_token`): `value` is the card it was, 0 for one that was face down, and how it
+    /// looked (`control::choose::departed::looks`). Read by the choice of a source of damage (CR
+    /// 609.7a, 608.2h). Object-lifetime marks (CR 400.7).
+    pub const GONE_CARD: u16 = 0x7F83;
+    pub const GONE_LOOKS: u16 = 0x7F84;
 
     /// Ids on a resolving spell about to leave the stack with text still to run (CR
     /// 608.2m, 800.4a; `control::resolve::later`): `value` is the routine of a fused
@@ -517,6 +523,8 @@ pub mod link {
         (REPL_REFLEX, "REPL_REFLEX"),
         (TAP_PAID, "TAP_PAID"),
         (PAID_OBJECT, "PAID_OBJECT"),
+        (GONE_CARD, "GONE_CARD"),
+        (GONE_LOOKS, "GONE_LOOKS"),
         (LATER_TEXT, "LATER_TEXT"),
         (LATER_SEAT, "LATER_SEAT"),
         (LATER_OBJECT.0, "LATER_OBJECT_0"),
