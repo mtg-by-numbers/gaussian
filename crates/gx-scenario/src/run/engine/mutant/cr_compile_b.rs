@@ -91,6 +91,10 @@ group! {
     /// Several chosen cards put into a library skip the owner's order choice
     /// and stay in slot order (wrong, CR 401.4).
     ChosenLibraryNoOrder,
+    /// Only the exile of a target is linked to the ability that refers to "the
+    /// exiled card": one chosen as the ability resolves is not, so nothing
+    /// returns (wrong, CR 607.2a).
+    ChosenExileUnlinked,
     /// The cards of a look put back on top or on the bottom skip the looker's
     /// order choice and stay in slot order (wrong, CR 401.4).
     LookOrderIgnored,
@@ -370,6 +374,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
         &["put-two-cards-from-hand-on-top-of-library-in-any-order"],
     ),
     (
+        M::ChosenExileUnlinked,
+        &["607.2a"],
+        &[
+            "a-real-land-exiled-by-a-choice-returns-when-the-permanent-leaves",
+            "two-real-permanents-each-return-the-land-chosen-for-them",
+        ],
+    ),
+    (
         M::LookOrderIgnored,
         &["401.4"],
         &["look-at-more-cards-than-the-library-holds-and-put-them-back-in-any-order"],
@@ -592,6 +604,7 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
         "gx-compile::routine::m1p_dmgrepl",
     ),
     (M::ChosenLibraryNoOrder, "gx-compile::routine::put_from_hand"),
+    (M::ChosenExileUnlinked, "gx-compile::routine::linked"),
     (M::LookOrderIgnored, "gx-compile::routine::m1p_look"),
     (M::EveryCardTakeIsOptional, "gx-front::lower::library::look_read"),
     (M::MaySetAsksYesNo, "gx-compile::routine::flow"),
@@ -715,6 +728,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::LeftHistoryEverySeat => "left-history-every-seat",
         M::DamageMultiplyRecipientsRestricted => "damage-multiply-recipients-restricted",
         M::ChosenLibraryNoOrder => "chosen-library-no-order",
+        M::ChosenExileUnlinked => "chosen-exile-unlinked",
         M::LookOrderIgnored => "look-order-ignored",
         M::EveryCardTakeIsOptional => "every-card-take-is-optional",
         M::MaySetAsksYesNo => "may-set-yes-no",

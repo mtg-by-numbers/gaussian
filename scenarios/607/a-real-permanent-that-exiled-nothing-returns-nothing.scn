@@ -1,0 +1,76 @@
+# Four seats. The same real creature (Oracle id be014a79-5550-4f79-8789-b4d6783d7ec8) enters
+# under a player who controls no land: nothing is chosen and nothing is exiled (CR 609.3). As it
+# leaves, there is no exiled card to refer to (CR 607.2a), so nothing returns: neither the land
+# its controller has in exile nor the one that another player's copy of the creature exiled.
+scenario a-real-permanent-that-exiled-nothing-returns-nothing
+cites 607.2a 609.3
+source cr-rule 607.2a
+seats 4
+format commander
+tag linked exile choose oracle multiplayer
+def "Land Eater" oracle be014a79-5550-4f79-8789-b4d6783d7ec8
+def "Forest Land" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 hand "Land Eater" as @eater
+card p2 hand "Land Eater" as @other
+card p2 battlefield "Forest Land" as @taken
+card p1 exile "Forest Land" as @before
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+mana p1 {1}{U}
+mana p2 {1}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @other p2 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @taken
+
+[expect]
+zone @taken exile
+
+[actions]
+p1 cast @eater
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @eater battlefield
+decision p1 priority
+stack 0
+
+[actions]
+p1 op DESTROY @eater
+p1 pass
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+zone @before exile
+zone @taken exile
+zone @other battlefield

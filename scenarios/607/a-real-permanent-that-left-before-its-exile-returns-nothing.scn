@@ -1,0 +1,69 @@
+# Two seats. A real creature (Oracle id be014a79-5550-4f79-8789-b4d6783d7ec8) is destroyed
+# while its first ability, which exiles a land, is on the stack. Its second ability goes on the
+# stack above it and resolves first: no card has been exiled yet, so nothing returns (CR
+# 607.2a, 608.2c). The first ability then resolves all the same (CR 113.7a) and its controller
+# exiles a land, which stays in exile: the ability that would return it has already resolved.
+scenario a-real-permanent-that-left-before-its-exile-returns-nothing
+cites 607.2a 113.7a
+source cr-rule 607.2a
+seats 2
+format duel
+tag linked exile choose oracle
+def "Land Eater" oracle be014a79-5550-4f79-8789-b4d6783d7ec8
+def "Kill Spell" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Forest Land" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 hand "Land Eater" as @eater
+card p1 battlefield "Forest Land" as @one
+card p1 battlefield "Forest Land" as @two
+card p2 hand "Kill Spell" as @kill
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+mana p1 {1}{U}
+mana p2 {1}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @eater
+p1 pass
+p2 pass
+
+[expect]
+zone @eater battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 cast @kill target @eater
+p2 pass
+p1 pass
+
+[expect]
+zone @eater graveyard
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+stack 1
+zone @one battlefield
+zone @two battlefield
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @one
+
+[expect]
+stack 0
+zone @one exile
+zone @two battlefield

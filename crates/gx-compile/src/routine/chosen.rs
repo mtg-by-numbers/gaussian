@@ -196,5 +196,5 @@ pub(super) fn move_to(
         t.lines.push("SET_OP s0, s0, #0".into());
     }
     sacrifice::record_this_way_reg(t, 0);
-    Ok(())
+    super::linked::moved(0, zone, t)
 }
