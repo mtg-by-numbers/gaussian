@@ -159,6 +159,17 @@ impl Bill<'_> {
         };
         self.all().filter(fit).collect()
     }
+    /// Whether a creature of the board has power 4 or more: a `WARDEN` that is untapped, an
+    /// `ECHO` while no land is, or a `SWARM` while no two creatures are.
+    fn big(&self, at: At) -> bool {
+        let is = |p: u8, name| at.gone >> p & 1 == 0 && CARDS[self.cards[usize::from(p)]].name == name;
+        let up = |p: u8| (at.gone | at.tapped) >> p & 1 == 0;
+        let lands = self.all().any(|p| self.is(p, ty::LAND) && up(p));
+        let many = self.all().filter(|&p| self.is(p, ty::CREATURE) && up(p)).count();
+        self.all().any(|p| {
+            is(p, "WARDEN") && up(p) || is(p, "ECHO") && !lands || is(p, "SWARM") && many < 2
+        })
+    }
     /// The position after ability `i` of `p` began and `{T}`, life and the source itself are
     /// paid, if every part of its cost can be paid (CR 118.3).
     pub fn begin(&self, at: At, p: u8, i: u8) -> Option<At> {
@@ -177,6 +188,7 @@ impl Bill<'_> {
             Cost::Discard => at.hand > 0,
             Cost::Exile => at.yard > 0,
             Cost::TwoLife => at.life >= 2,
+            Cost::Big => self.big(at),
         };
         let mana: u8 = at.free.iter().chain(&at.bound).sum();
         (can && mana >= a.pay).then_some(s)
@@ -186,7 +198,7 @@ impl Bill<'_> {
         match self.act(p, i).cost {
             Cost::Sacrifice(_) | Cost::Discard | Cost::Exile => return (at, Ask::Object(p, i, 1)),
             Cost::Tap(n) => return (at, Ask::Object(p, i, n)),
-            Cost::None => {}
+            Cost::None | Cost::Big => {}
             Cost::Itself => (at.gone, at.yard) = (at.gone | 1 << p, at.yard + 1),
             Cost::TwoLife => at.life -= 2,
         }

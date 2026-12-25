@@ -1,0 +1,37 @@
+# One permanent has two mana abilities, each once each turn, that differ in the colour of their
+# mana alone. Both can be activated (CR 602.5b, 605.3a), so together they pay an attack's cost.
+scenario an-attack-is-offered-when-two-limited-abilities-of-one-permanent-pay-for-it
+cites 605.3a
+source cr-rule 605.3a
+seats 2
+format duel
+tag combat mana
+def "Card A" creature 2/2
+def "Card B" artifact activated {0} "ADD_MANA ctx.controller, k0; RET" adds {G} once-each-turn activated {0} "ADD_MANA ctx.controller, k0; RET" adds {R} once-each-turn
+def "Card C" enchantment attack-cost "{2}" attacking-you
+
+[setup]
+card p1 battlefield "Card A"  as @a0
+card p1 battlefield "Card B"  as @a1
+card p2 battlefield "Card C"  as @t0
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+
+[expect]
+decision p1 attackers attackers
+offered attack @a0 p2
+
+[actions]
+p1 attack @a0 p2
+p1 activate @a1
+p1 activate @a1 ability 1
+
+[expect]
+tapped @a0

@@ -10,7 +10,6 @@ AirbendOnlyExiles AirbentPaysManaCost AirbendOnlyExiles: the compile only exiles
 ArtifactSpellDies PermanentSpellsFizzle ArtifactSpellDies: a resolving noncreature artifact spell goes to the graveyard; PermanentSpellsFizzle: the card table reads artifact and enchantment cards as instants
 AscendAtNine BlessingToEverySeat AscendAtNine: blessing at nine permanents; BlessingToEverySeat: blessing designated to every seat
 AscendBlessingDropsAtNine BlessingOneSeat AscendBlessingDropsAtNine: blessing removed once the permanent count falls below ten; BlessingOneSeat: the blessing has one holder, a new holder takes it from the last
-AttackCostTapTurnsNothingOff JudgePartialSaysYes AttackCostTapTurnsNothingOff: an attacker's tap is held to turn no mana ability off; JudgePartialSaysYes: that it could is known, and a yes of the judge counts all the same
 AttackOfferIgnoresTheTotal RestrictedManaPaysTax AttackOfferIgnoresTheTotal: the attack offer reads no locked total cost; RestrictedManaPaysTax: mana barred from spells pays the attack tax
 AttackWatchCountsAny ConditionIgnored AttackWatchCountsAny: attack tally counts every attacker, filter ignored; ConditionIgnored: held permission never asks its condition
 AttackWatchReadsDefendingSeat AttacksWithOncePerCombat AttackWatchReadsDefendingSeat: an attack watcher tests the seat attacked, not the attacker's controller; AttacksWithOncePerCombat: the watcher triggers once a combat, not once an attacker

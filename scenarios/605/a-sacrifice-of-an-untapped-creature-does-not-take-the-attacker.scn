@@ -1,0 +1,36 @@
+# A mana ability for {C}{C} sacrifices an untapped creature of power 3 or greater, and only the
+# attacker has that power. It is tapped before mana abilities are activated (CR 508.1f, 508.1i),
+# so nothing can be sacrificed, and the other abilities do not make the {5} (CR 605.3a).
+scenario a-sacrifice-of-an-untapped-creature-does-not-take-the-attacker
+cites 605.3a
+source cr-rule 605.3a
+seats 2
+format duel
+tag combat mana
+def "Card A" creature 1/2
+def "Card B" creature 3/3
+def "Card C" artifact activated {0} "ADD_MANA ctx.controller, k0; RET" adds {C}{C} cost tap 1 "creature"
+def "Card D" artifact activated {0} "ADD_MANA ctx.controller, k0; RET" adds {C}{C} cost sacrifice 1 "creature untapped power>=3"
+def "Card E" creature 1/2 activated {0} "ADD_MANA ctx.controller, k0; RET" adds {G} cost tap 2 "creature"
+def "Card F" enchantment attack-cost "{5}" attacking-you
+
+[setup]
+card p1 battlefield "Card B"  as @a0
+card p1 battlefield "Card E"  as @a1
+card p1 battlefield "Card C"  as @a2
+card p1 battlefield "Card A"  as @a3
+card p1 battlefield "Card D"  as @a4
+card p2 battlefield "Card F"  as @t0
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+
+[expect]
+decision p1 attackers attackers
+not-offered attack @a0 p2

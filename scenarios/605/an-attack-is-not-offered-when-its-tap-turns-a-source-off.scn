@@ -1,0 +1,38 @@
+# The attacker gives other creatures +1/+1 only while it is untapped itself, and only that gives one
+# of them power 4, which a mana ability for {G}{G} asks for. The attacker is tapped before mana
+# abilities are activated (CR 508.1f, 508.1i), so that ability is off then (CR 602.5b, 611.3a),
+# and what is left does not pay for the attack.
+scenario an-attack-is-not-offered-when-its-tap-turns-a-source-off
+cites 605.3a
+source cr-rule 605.3a
+seats 2
+format duel
+tag combat mana oracle
+def "Card A" oracle 0e3ac581-3d78-4879-9afb-3db69c5c47a5
+def "Card B" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Card C" oracle ded2fc21-1a69-48f8-865a-467e21b2758b
+def "Card D" oracle b1266feb-516e-4b44-b750-7988ca6e6e55
+def "Card E" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+def "Card F" oracle c1e456b6-5d2b-4c42-9464-54a8f9f8f3ba
+def "Card G" oracle 75e09ac6-d789-4c4d-9aca-845d68f3899f
+
+[setup]
+card p1 battlefield "Card C"  as @a0
+card p1 battlefield "Card B"  as @a1
+card p1 battlefield "Card F"  as @a2
+card p1 battlefield "Card D"  as @a3
+card p2 battlefield "Card G"  as @t0
+card p2 battlefield "Card A"  as @t1
+card p1 library "Card E" x 9
+card p2 library "Card E" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+
+[expect]
+decision p1 attackers attackers
+not-offered attack @a0 p2

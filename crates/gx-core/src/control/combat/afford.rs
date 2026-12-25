@@ -6,22 +6,19 @@
 //! ([`crate::judge`]) answers: a yes offers the attack, a no leaves it out. When it does not know,
 //! the supply test says (`activate::pays_tapped`), but where the payment
 //! needs life that a mana ability gives (`question::gain`); as it does when a replacement effect
-//! watches taps (CR 614.1): the attackers may then stay untapped. The question is read before
-//! they tap. A no is not known when an ability could turn on with the taps, and a yes when one
-//! could turn off ([`turns_off`]; CR 602.5b, 611.3a).
+//! watches taps (CR 614.1): the attackers may then stay untapped. On a board where something reads
+//! what is tapped, the attackers are tapped under an undo mark while the question is asked
+//! ([`tapped::once`]), so what their tap turns on, turns off or lets a cost take is read as it
+//! will be (CR 602.5b, 611.3a). Anywhere else the set of them says enough.
 //!
 //! Design: [10-combat.md](../../../../../docs/hld/10-combat.md).
 
 use gx_prog::spell::Pips;
-use gx_state::event::EventKind;
 use gx_state::event::emit::{combat_flag, combat_role};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::zone;
-use gx_view::ce::{self, part::static_cond as cond};
-use gx_view::derive::{Buffer, ViewId};
-use gx_view::{chars, repl_index};
 
 use super::checks::{add_pips, is_zero};
 use super::{Unit, kw};
@@ -31,27 +28,74 @@ use crate::judge::{Answer, Why, Yield};
 use crate::mana;
 
 mod offers;
+mod tapped;
 mod unpaid;
 pub(super) use offers::{Offers, finish, offer};
+use tapped::Taps;
+pub(in crate::control) use tapped::turns_off;
 use unpaid::on_payment;
 
 type Slots = [u32; activate::SLOT_WORDS];
 
+/// The answers a listing keeps, known or not: for each the attacker's slot, the total and whether
+/// it can be paid. With two different costs the totals asked about take turns.
+struct Kept {
+    said: [Option<(u16, Pips, bool)>; 16],
+    /// The place of the next answer.
+    next: usize,
+}
+
+impl Kept {
+    const NONE: Self = Self {
+        said: [None; 16],
+        next: 0,
+    };
+
+    fn find(&self, who: u16, need: &Pips) -> Option<bool> {
+        let mut said = self.said.iter().flatten();
+        let found = said.find(|(slot, total, _)| *slot == who && total == need);
+        found.map(|&(.., can)| can)
+    }
+
+    /// Keeps an answer in the place of the oldest.
+    fn keep(&mut self, who: u16, need: &Pips, can: bool) {
+        if let Some(old) = self.said.get_mut(self.next) {
+            *old = Some((who, *need, can));
+        }
+        self.next = (self.next + 1) % self.said.len();
+    }
+}
+
 /// What one listing keeps between its attacks: the seat's payment as the judge reads it, read
 /// once, and the last answer.
 pub(super) struct Payer {
-    /// `None` until an attack has a cost; then the question, if the judge is asked at all.
-    /// With it whether a yes is in doubt.
-    read: Option<Option<(Asked, bool)>>,
-    /// The attacker's slot, the total and the answer.
-    last: Option<(u16, Pips, bool)>,
+    /// `None` until an attack has a cost.
+    read: Option<Read>,
+    /// What the taps of the attackers mean for the board; `None` until an attack has a cost.
+    how: Option<(Taps, Slots)>,
+    /// The question on the board before the attackers tap, once it was needed; `None` inside where
+    /// a yes to it is in doubt.
+    before: Option<Option<Asked>>,
+    kept: Kept,
+}
+
+/// The seat's payment on the board with some attackers tapped.
+struct Read {
+    /// Those of them whose tap something on it reads. The others are tapped in the question alone.
+    taps: Slots,
+    /// The question, if the judge is asked at all.
+    asked: Option<Asked>,
+    /// Whether what is off stays off, once that was asked ([`question::steady::stays_off`]).
+    firm: Option<bool>,
 }
 
 impl Payer {
     pub(super) const fn new() -> Self {
         Self {
             read: None,
-            last: None,
+            how: None,
+            before: None,
+            kept: Kept::NONE,
         }
     }
 }
@@ -141,6 +185,20 @@ pub(super) fn can_afford_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         .is_some_and(|s| mana::pays(s, &need, tax)))
 }
 
+/// What the judge knows. CR 119.4, 601.2g, 508.1i: a mana ability gives the life that another
+/// costs.
+fn known(said: Answer) -> Option<bool> {
+    match said {
+        Answer::Yes => Some(true),
+        Answer::No => Some(false),
+        // Engine point (wrong): only the life there is now is counted.
+        Answer::Unknown(Why::Gain) if !gx_state::mutant::on("attack-cost-gain-uncounted") => {
+            Some(true)
+        }
+        Answer::Unknown(_) => None,
+    }
+}
+
 /// Whether `seat` can pay what `ask` says while the attackers `declared` are tapped. The board is
 /// the one it pays on.
 #[cold]
@@ -152,129 +210,187 @@ fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     ask: &Ask,
 ) -> Result<bool, StepError> {
     let need = &ask.need;
-    if let Some((slot, total, can)) = payer.last
-        && slot == ask.slot
-        && total == *need
-    {
+    if let Some(can) = payer.kept.find(ask.slot, need) {
         return Ok(can);
     }
     let mut taps = *declared;
     if !ask.stays {
         tap_slot(&mut taps, ask.slot);
     }
-    let asked = match &payer.read {
-        Some(a) => a,
-        None => payer.read.insert(read(cx, seat)),
+    let none = [0; activate::SLOT_WORDS];
+    let (how, seen) = match payer.how {
+        _ if taps == none => (Taps::Unread, none),
+        Some(how) => how,
+        None => *payer.how.insert(tapped::how(cx, seat)?),
     };
-    // Engine point (CR 508.1i, 508.1k): wrong, an attacker makes no mana and is nothing to
-    // sacrifice.
-    let out = gx_state::mutant::on("declared-attacker-pays-nothing");
-    let mut gone = if out { taps } else { [0; activate::SLOT_WORDS] };
+    let mut key = taps;
+    key.iter_mut().zip(seen).for_each(|(k, s)| *k &= s);
+    // Engine point (wrong): only the supply is counted.
+    let unread = gx_state::mutant::on("attack-cost-judge-unread");
+    if payer.read.as_ref().is_none_or(|r| r.taps != key) {
+        let asked = if unread || how == Taps::Watched {
+            None
+        } else if key == none {
+            super::pull(cx)?;
+            read(cx, seat)
+        } else {
+            tapped::once(cx, &key, |cx| Ok(read(cx, seat)))?
+        };
+        payer.read = Some(Read {
+            taps: key,
+            asked,
+            firm: None,
+        });
+    }
+    let of = payer.read.as_mut();
+    let said = of.as_ref().and_then(|r| r.asked.as_ref());
+    let said = said.map(|a| (answer(a, [&taps, &spent(cx, seat, &taps)], need), a.left));
+    let can = match said.and_then(|(said, _)| known(said)) {
+        Some(can) => can,
+        // Engine point (wrong): what the judge does not know cannot be paid.
+        None if gx_state::mutant::on("attack-cost-in-doubt-hides") => false,
+        None => {
+            let left = |(said, left)| {
+                said == Answer::Unknown(Why::More) && left & !question::left::OFF == 0
+            };
+            let whole = said.is_some_and(left);
+            let counted = if key == none {
+                None
+            } else {
+                let of = of.filter(|_| whole);
+                tapped::once(cx, &taps, |cx| on_board(cx, of, (seat, &taps), need))?
+            };
+            match counted {
+                Some(can) => can,
+                // Not known: what the board says before the taps hides nothing that it could pay.
+                None => {
+                    super::pull(cx)?;
+                    counts(cx, (seat, &taps), need)?
+                        || !unread && key != none && was(cx, &mut payer.before, (seat, &taps), need)
+                }
+            }
+        }
+    };
+    payer.kept.keep(ask.slot, need, can);
+    Ok(can)
+}
+
+/// What the count of the mana there could be says of `need`, with `taps` tapped on the board. A no
+/// stands when `of` had every source that is on, and nothing that is off can come on by paying
+/// (CR 602.5b, 611.3a); else it is not known, since the count can be too low.
+fn on_board<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    of: Option<&mut Read>,
+    (seat, taps): (u8, &Slots),
+    need: &Pips,
+) -> Result<Option<bool>, StepError> {
+    let mut supply = mana::Supply::of([0; gx_state::event::mana::CELLS]);
+    activate::try_potential_into(cx, seat, &mut supply)?;
+    if mana::pays(&supply, need, admit::combat_tax(cx)) || counts(cx, (seat, taps), need)? {
+        return Ok(Some(true));
+    }
+    let Some(Read {
+        asked: Some(a),
+        firm,
+        ..
+    }) = of
+    else {
+        return Ok(None);
+    };
+    let firm = match *firm {
+        Some(firm) => firm,
+        None => *firm.insert(question::steady::stays_off(cx, seat, a)?),
+    };
+    Ok(firm.then_some(false))
+}
+
+/// Whether `need` could be paid with `taps` tapped if nothing else on the board read that. `before`
+/// keeps the question.
+fn was<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    before: &mut Option<Option<Asked>>,
+    (seat, taps): (u8, &Slots),
+    need: &Pips,
+) -> bool {
+    let asked = match before {
+        Some(asked) => asked,
+        None => {
+            let sure = |a: &Asked| !a.conditions.0;
+            let asked = read(cx, seat)
+                .filter(sure)
+                .filter(|_| !tapped::turns_off(cx));
+            before.insert(asked)
+        }
+    };
+    let none = [0; activate::SLOT_WORDS];
+    asked
+        .as_ref()
+        .is_some_and(|a| answer(a, [taps, &none], need) == Answer::Yes)
+}
+
+/// Engine points: what is taken not to be there for the payment.
+fn spent<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    taps: &Slots,
+) -> Slots {
+    let mut gone = if pays_nothing() {
+        *taps
+    } else {
+        [0; activate::SLOT_WORDS]
+    };
     // Engine point (CR 605.3a): wrong, no hand card is discarded for the mana of an attack's cost.
     if gx_state::mutant::on("attack-cost-keeps-the-hand") {
         let r = cx.g.regions();
         let hand = zone::segment(r.order, r.zones, r.index, zone::hand(usize::from(seat)));
         hand.iter().for_each(|&s| tap_slot(&mut gone, s));
     }
-    let some = taps.iter().any(|&t| t != 0);
-    let said = asked
-        .as_ref()
-        .map(|(a, off)| answer(a, [&taps, &gone], need, *off && some));
-    let can = match said {
-        Some(Answer::Yes) => true,
-        Some(Answer::No) => false,
-        // CR 119.4, 601.2g, 508.1i: a mana ability gives the life that another costs. Engine point
-        // (wrong): only the life there is now is counted.
-        Some(Answer::Unknown(Why::Gain)) if !gx_state::mutant::on("attack-cost-gain-uncounted") => {
-            true
-        }
-        // Engine point (wrong): what the judge does not know cannot be paid.
-        _ => {
-            !gx_state::mutant::on("attack-cost-in-doubt-hides") && {
-                let admit = admit::combat_tax(cx);
-                activate::pays_tapped(cx, seat, (&taps, out), (need, admit))?
-            }
-        }
-    };
-    payer.last = Some((ask.slot, *need, can));
-    Ok(can)
+    gone
 }
 
-/// The mana `seat` can pay an attack cost with, as a question with no total. `None` when the
-/// judge is not asked. With it whether a yes is in doubt.
+/// Whether the count of the mana there could be pays `need` without the `{T}` of `taps`.
+fn counts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, taps): (u8, &Slots),
+    need: &Pips,
+) -> Result<bool, StepError> {
+    let admit = admit::combat_tax(cx);
+    activate::pays_tapped(cx, seat, (taps, pays_nothing()), (need, admit))
+}
+
+/// Engine point (CR 508.1i, 508.1k): wrong, an attacker makes no mana and is nothing to sacrifice.
+fn pays_nothing() -> bool {
+    gx_state::mutant::on("declared-attacker-pays-nothing")
+}
+
+/// The mana `seat` can pay an attack cost with, as a question with no total.
+/// `None` when the judge is not asked.
 fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-) -> Option<(Asked, bool)> {
-    // Engine point (wrong): only the supply is counted.
-    if gx_state::mutant::on("attack-cost-judge-unread") || question::ask::stands_down() {
-        return None;
-    }
-    cx.pull(ViewId::ReplIndex).ok()?;
-    let kinds = repl_index::read(&*cx.d).ok()?.kinds();
-    if kinds & EventKind::Tap.mask() != 0 {
+) -> Option<Asked> {
+    if question::ask::stands_down() {
         return None;
     }
     let admit = admit::combat_tax(cx);
-    let a = question::mana_alone(cx, seat, ([0; 8], admit), Yield::default()).ok()?;
-    // Engine point (wrong): what works before the attackers tap works after it.
-    let off = !gx_state::mutant::on("attack-cost-tap-turns-nothing-off")
-        && (a.conditions.0 || turns_off(cx));
-    Some((a, off))
-}
-
-/// Whether some permanent has a static ability or a prohibition that a tap could change, met or
-/// not (CR 611.3a), so an ability that works now may not work once the attackers are tapped.
-pub(in crate::control) fn turns_off<
-    J: Journal,
-    L: FullLog + ?Sized,
-    G: GameStore,
-    C: ChanceSource,
->(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-) -> bool {
-    let (v, prog, r) = (cx.d.view(), cx.env.derive.prog, cx.g.regions());
-    let copies = chars::copies(v.ce_orders);
-    let reads = |c: u8| {
-        c >= cond::DYNAMIC && !matches!(c, cond::UNLESS_OTHER_POWER | cond::DURING_YOUR_TURN)
-    };
-    let field = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
-    ce::status_scoped(&v)
-        || field.iter().any(|&slot| {
-            let at = usize::from(slot);
-            let face = r.slots.get(at);
-            let face = face.and_then(|s| chars::ability_face(prog, copies, s, v.chars, at));
-            face.is_some_and(|(card, face)| {
-                let mut statics = 0..prog.statics(card, face).len() as u8;
-                let row = |f| repl_index::program::cond_row(f).is_some();
-                statics.any(|i| reads(prog.static_cond(card, face, i)))
-                    || (prog.repl_defs(card, face).iter())
-                        .any(|d| d.class == repl_index::class::CANT && row(d.affected))
-            })
-        })
+    question::mana_alone(cx, seat, ([0; 8], admit), Yield::default()).ok()
 }
 
 /// Whether `need` can be paid once the permanents in `taps` are tapped, without what is in
-/// `gone`. `off`: a tap could turn off an ability that the question holds as working.
-fn answer(asked: &Asked, [taps, gone]: [&Slots; 2], need: &Pips, off: bool) -> Answer {
+/// `gone`.
+fn answer(asked: &Asked, [taps, gone]: [&Slots; 2], need: &Pips) -> Answer {
     let of = |set: &Slots| {
         asked.bits(|slot| {
             let word = set.get(usize::from(slot) / 32).copied().unwrap_or(0);
             word >> (slot % 32) & 1 != 0
         })
     };
-    let c = Change {
+    asked.says(&Change {
         total: Some(*need),
         tapped: of(taps),
         gone: of(gone),
-        turns: true,
         ..Change::default()
-    };
-    if off {
-        asked.partial().says(&c)
-    } else {
-        asked.says(&c)
-    }
+    })
 }
 
 /// Adds `slot` to the set of slots that are tapped before the cost is paid.
@@ -305,4 +421,32 @@ fn tapped_attackers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         }
     }
     tapped
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Kept;
+
+    /// Totals that take turns are each asked about once, for each attacker.
+    #[test]
+    fn answers_to_several_totals_are_kept() {
+        let need = |n: u8| [0, 0, 0, 0, 0, 0, 0, n];
+        let (mut kept, mut asked) = (Kept::NONE, 0);
+        for turn in 0..90 {
+            let (who, n) = (turn / 30, 2 + turn as u8 % 3);
+            let can = kept.find(who, &need(n)).unwrap_or_else(|| {
+                asked += 1;
+                kept.keep(who, &need(n), n < 4);
+                n < 4
+            });
+            assert_eq!(can, n < 4);
+        }
+        assert_eq!(asked, 9);
+        // The oldest makes room.
+        (0..16).for_each(|n| kept.keep(9, &need(n), true));
+        assert_eq!(
+            (kept.find(9, &need(0)), kept.find(0, &need(2))),
+            (Some(true), None)
+        );
+    }
 }

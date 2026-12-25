@@ -43,7 +43,7 @@ impl Battle<'_> {
     /// The attacks listed at `spot`: the creature, whether at the taxed seat, the answer's place.
     fn listed(&mut self, spot: &mut Spot) -> Vec<(u8, bool, usize)> {
         let mut out = vec![];
-        for (i, &code) in self.play.list(spot).iter().enumerate() {
+        for (i, &code) in self.play.list_apart(spot).iter().enumerate() {
             if let Action::Attack { slot, target } = operand::decode(code) {
                 let toll = target == operand::Ref::Seat(self.play.taxed());
                 out.push((self.play.place(slot).unwrap(), toll, i));
@@ -121,14 +121,14 @@ impl Battle<'_> {
 }
 
 /// What is wrong on a board, and how many attacks were asked about.
-fn walk(cards: &[usize]) -> (Vec<String>, u32) {
+fn walk(cards: &[usize], reads: bool) -> (Vec<String>, u32) {
     let bill = Bill {
         cards,
         mode: Mode::Plain,
         fixed: false,
     };
     let names: Vec<_> = cards.iter().map(|&c| CARDS[c].name).collect();
-    let (play, spot) = Payment::attack(cards, &STARTS[0]);
+    let (play, spot) = Payment::attack(cards, &STARTS[0], reads);
     let hand = play.seen(&spot).hand;
     let mut b = Battle {
         hand,
@@ -141,6 +141,39 @@ fn walk(cards: &[usize]) -> (Vec<String>, u32) {
     let none = Declared { all: 0, taxed: 0 };
     b.declare(spot, none, 0, "");
     (b.found, b.asked)
+}
+
+/// The cards that turn a source on or off by a tap, and those beside them: the first three first.
+const TURNS: [&str; 10] = [
+    "FORGE", "WARDEN", "ECHO", "LENS", "GROVE", "MOSS", "HUSK", "LOOM", "WISP", "S_CREZ",
+];
+
+/// Whether the engine is known not to look for more on the board `cards`: a source that is off
+/// before the attackers tap, and that only a land tapped for the payment turns on (#7064).
+fn waits(cards: &[usize]) -> bool {
+    let has = |name| cards.iter().any(|&c| CARDS[c].name == name);
+    let land = cards.iter().any(|&c| CARDS[c].types & ty::LAND != 0);
+    has("FORGE") && has("ECHO") && land && !has("WARDEN")
+}
+
+/// Sources that the tap of an attacker turns off, and that the tap of a land turns on
+/// (CR 508.1f, 508.1i, 602.5b, 611.3a).
+#[test]
+fn an_attack_is_listed_when_what_its_tap_or_a_land_turns_on_can_pay() {
+    let (mut draw, mut found, mut asked, mut left) = (Draw(4), vec![], 0, 0);
+    let place = |name| CARDS.iter().position(|c| c.name == name).unwrap();
+    for n in 0..120 {
+        let mut cards = vec![place("FORGE"), place(TURNS[1 + n % 2])];
+        cards.extend((0..2 + draw.next(3)).map(|_| place(TURNS[draw.next(TURNS.len())])));
+        let (f, a) = walk(&cards, false);
+        asked += a;
+        let known = |f: &String| waits(&cards) && f.starts_with("HIDDEN");
+        left += f.iter().filter(|f| known(f)).count();
+        found.extend(f.into_iter().filter(|f| !known(f)));
+    }
+    assert!(asked > 14 * 120, "{asked}");
+    assert!(found.is_empty(), "{} of {asked}: {found:#?}", found.len());
+    assert!(left > 0, "no longer hidden: take `waits` out");
 }
 
 /// The boards of one seed; `GX_ATTACKS` walks more of them.
@@ -157,10 +190,37 @@ fn an_attack_is_listed_when_its_cost_can_be_paid() {
             continue;
         }
         boards += 1;
-        let (f, a) = walk(&cards);
-        found.extend(f);
-        asked += a;
+        // Once more with something on the board that reads what is tapped: the attackers are then
+        // tapped while the question is asked.
+        for reads in [false, true] {
+            let (f, a) = walk(&cards, reads);
+            found.extend(f);
+            asked += a;
+        }
     }
-    assert!(asked > 7 * n, "{asked}");
+    assert!(asked > 14 * n, "{asked}");
     assert!(found.is_empty(), "{} of {asked}: {found:#?}", found.len());
+}
+
+/// With no undo mark left, or no room in its buffer for the taps of all attackers, an attack is
+/// judged by the count of the mana there could be, and nothing of the taps stays behind
+/// (CR 508.1f).
+#[test]
+fn a_question_with_no_room_for_the_taps_leaves_the_game_as_it_was() {
+    // Two attackers are declared where nothing is asked for them; the third would cost mana.
+    let is = |&c: &usize| CARDS[c].types & ty::CREATURE != 0;
+    let cards: Vec<usize> = (0..CARDS.len()).filter(is).take(3).collect();
+    let (mut play, mut spot) = Payment::attack(&cards, &STARTS[0], true);
+    let taxed = operand::Ref::Seat(play.taxed());
+    let free = |&c: &u32| matches!(operand::decode(c), Action::Attack { target, .. } if target != taxed);
+    for _ in 0..2 {
+        let i = play.list(&mut spot).iter().position(free).unwrap();
+        spot = play.answer(&spot, i);
+    }
+    let whole = play.list(&mut spot);
+    play.list_cramped(&spot, None);
+    for room in (0..400).step_by(8) {
+        play.list_cramped(&spot, Some(room));
+    }
+    assert_eq!(play.list(&mut spot), whole);
 }

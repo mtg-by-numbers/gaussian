@@ -1,0 +1,40 @@
+# Tapped creatures have +2/+0, and a mana ability for {C}{C} asks for a creature of power 4. The
+# attacker is tapped before mana abilities are activated (CR 508.1f, 508.1i), so that ability
+# is on when the attack is paid for (CR 602.5b, 611.3a).
+scenario an-attack-is-offered-when-its-tap-turns-a-source-on
+cites 605.3a
+source cr-rule 605.3a
+seats 2
+format duel
+tag combat mana
+def "Card A" creature 2/2
+def "Card B" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C}{C} activate-only-if-controls 1 "creature you-control power>=4"
+def "Card C" enchantment static pump +2/+0 your-creatures where tapped
+def "Card D" enchantment attack-cost "{2}" attacking-you
+
+[setup]
+card p1 battlefield "Card A"  as @a0
+card p1 battlefield "Card C"  as @a1
+card p1 battlefield "Card B"  as @a2
+card p2 battlefield "Card D"  as @t0
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+
+[expect]
+decision p1 attackers attackers
+offered attack @a0 p2
+
+[actions]
+p1 attack @a0 p2
+p1 activate @a2
+
+[expect]
+tapped @a2
+attacking @a0

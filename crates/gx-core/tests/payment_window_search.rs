@@ -84,6 +84,8 @@ enum Cost {
     /// Exile a card from your graveyard.
     Exile,
     TwoLife,
+    /// Nothing, but it works only while you control a creature with power 4 or more (CR 602.5b).
+    Big,
 }
 
 /// The mana an ability adds.
@@ -148,7 +150,7 @@ const CC: Pool = [0, 0, 0, 2];
 
 /// The invented cards: those of `payable_search`, then sources that tap one or two others, of
 /// several colours, of restricted mana, and that cost mana.
-static CARDS: [Card; DRAWN + 16] = [
+static CARDS: [Card; DRAWN + 20] = [
     card("PLINTH", ty::ARTIFACT, &[act(false, CREATURE, CC)]),
     card("CENSER", ty::ARTIFACT, &[act(false, CREATURE, B)]),
     card("MOSS", ty::CREATURE, &[act(true, Cost::None, G)]),
@@ -270,6 +272,11 @@ static CARDS: [Card; DRAWN + 16] = [
     card("S_LANT", ty::LAND, &[act(true, Cost::None, G)]),
     card("S_ARTL", ty::ARTIFACT, &[act(false, Cost::TwoLife, B)]),
     card("S_CREZ", ty::CREATURE, &[act(false, Cost::Itself, CC)]),
+    // Of [`attack`] alone, with three effects that make power 4 of 1 ([`engine::LORDS`]).
+    card("WARDEN", ty::CREATURE, &[]),
+    card("ECHO", ty::CREATURE, &[]),
+    card("SWARM", ty::CREATURE, &[]),
+    card("FORGE", ty::ARTIFACT, &[act(true, Cost::Big, CC)]),
 ];
 /// "{1}, {T}, `cost`: Add `made`."
 const fn paid(cost: Cost, made: Made) -> Act {
