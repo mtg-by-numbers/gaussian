@@ -253,7 +253,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::YardCastJudgeUnasked,
         &["601.2g", "702.34a", "702.127a"],
-        &["a-flashback-cost-that-two-sources-pay-by-tapping-two-others-is-offered", "an-aftermath-half-is-offered-where-a-source-exiles-the-one-given-up"],
+        &["a-flashback-cost-that-two-sources-pay-by-tapping-two-others-is-offered", "an-aftermath-half-is-offered-where-a-source-exiles-the-one-given-up", "a-retrace-cast-is-offered-where-a-creature-given-up-for-mana-is-exiled-for-the-rest", "a-jump-start-cast-is-offered-where-a-creature-given-up-for-mana-is-exiled-for-the-rest"],
     ),
     (
         M::YardCastJudgeCountLeftOut,

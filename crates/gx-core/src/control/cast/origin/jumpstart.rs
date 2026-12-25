@@ -18,6 +18,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_view::chars;
 
+use super::super::Way;
 use super::super::costs;
 use super::{JUMP_START, Listing, YARD, printed_testable};
 use crate::control::{Ctx, GameStore, StepError};
@@ -27,7 +28,7 @@ use crate::control::{Ctx, GameStore, StepError};
 pub(super) const FACE: u8 = 2;
 
 /// CR 702.133a: discard one card of any kind from the caster's hand.
-const DISCARD_CARD: Leg = Leg {
+pub(in crate::control::cast) const DISCARD_CARD: Leg = Leg {
     kind: leg::DISCARD,
     n: 1,
     filter: Filter::ANY,
@@ -89,7 +90,11 @@ pub(super) fn castable<
     if costs::count(cx, o, seat, &DISCARD_CARD)? < 1 {
         return Ok(false);
     }
-    memo.with_leg(cx, (seat, slot, 0), &DISCARD_CARD, |cx, memo| {
+    // What the walk does not find is for the judge to say (CR 601.2g).
+    memo.way = Some(Way::Yard(FACE, YARD));
+    let ok = memo.with_leg(cx, (seat, slot, 0), &DISCARD_CARD, |cx, memo| {
         printed_testable(cx, seat, (slot, card), &spell, memo, true, 0)
-    })
+    });
+    memo.way = None;
+    ok
 }

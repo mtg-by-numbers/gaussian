@@ -1,0 +1,45 @@
+# A card in the graveyard may be cast for {R} and the discard of a land (CR 702.81a). One creature is given up
+# for {B}{B}, and then the other exiles its card from the graveyard for one mana of any colour. The card
+# that is cast is on the stack by then and can't be exiled for it (CR 601.2a, 601.2g).
+scenario a-retrace-cast-is-offered-where-a-creature-given-up-for-mana-is-exiled-for-the-rest
+cites 702.81a 601.2g
+source cr-rule 702.81a
+seats 2
+format duel
+tag cast mana graveyard sacrifice oracle
+def "Card A" oracle 9da50130-3f83-4968-983c-7dcba257cf1b
+def "Card B" oracle 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93
+def "Card C" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Card D" oracle 05eccdee-84f8-42d5-b79c-36d081656915
+
+[setup]
+card p1 battlefield "Card A" as @given
+card p1 battlefield "Card B" as @exiler
+card p2 battlefield "Card B" as @foe
+card p1 graveyard "Card D" as @spell
+card p1 hand "Card C" as @land
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @spell retrace
+
+[actions]
+p1 cast @spell as retrace target @foe
+p1 activate @given ability 0
+p1 activate @exiler ability 4
+p1 choose @given
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @land
+
+[expect]
+decision p1 priority
+zone @spell stack
+zone @given exile
+zone @land graveyard
