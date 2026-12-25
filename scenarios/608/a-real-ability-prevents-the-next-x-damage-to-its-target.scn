@@ -3,8 +3,8 @@
 # 053a90b8-61b1-4390-afc0-c5eaef0138a9) two is prevented and one is dealt. The other creature,
 # not shielded, dies to the same spell.
 scenario a-real-ability-prevents-the-next-x-damage-to-its-target
-cites 615.7
-source cr-rule 615.7
+cites 608.2h
+source cr-rule 608.2h
 seats 2
 format duel
 tag prevention damage oracle
