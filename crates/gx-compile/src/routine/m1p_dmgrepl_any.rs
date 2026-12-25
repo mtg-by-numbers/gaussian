@@ -11,6 +11,7 @@
 //! refuses by name ([`left_source`]); recipients are live and fill them all.
 
 use crate::filter::Refusal;
+use crate::replace::less::LESS;
 use crate::replace::{ProgFilters, ReplDef, filter, flags, routine};
 use gx_ir::ability::{DamageClass, Repl};
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
@@ -106,6 +107,14 @@ fn parts(r: &Repl) -> Result<Parts<'_>, Refusal> {
                     template(dk, 0, routine::code(routine::MULTIPLY, u16::from(n)))
                 }
                 DamageHow::PreventHalfUp => prevent(dk, routine::HALF_UP),
+                DamageHow::Plus(0) | DamageHow::Minus(0) => {
+                    return Err("engine:damage changed by 0".into());
+                }
+                DamageHow::Plus(n) => template(dk, 0, routine::code(routine::ADD, u16::from(n))),
+                DamageHow::Minus(n) => {
+                    template(dk, 0, routine::code(routine::ADD, LESS | u16::from(n)))
+                }
+                DamageHow::HalfDown => template(dk, 0, routine::code(routine::MULTIPLY, LESS | 2)),
             };
             (&e.sources, e.objects.as_ref(), e.players.as_ref(), t)
         }

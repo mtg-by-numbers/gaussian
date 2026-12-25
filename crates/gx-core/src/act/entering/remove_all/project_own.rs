@@ -7,7 +7,7 @@
 //! controller's graveyard is no such type, and meets no grant for one, with fewer.
 
 use gx_prog::filter::{self as pf, Candidate, FilterCx};
-use gx_state::event::Regions;
+use gx_state::event::{Event, Regions};
 use gx_state::zone;
 use gx_view::ce;
 use gx_view::ce::part::{Program, Rel, copy_val, layer, static_cond, zone_bit};
@@ -23,11 +23,12 @@ use super::{Prospective, apply_part};
 /// by a program filter, by `attached`, or part of a multi-part effect are not
 /// projected; a static with a condition applies when the condition holds
 /// ([`holds`]).
-pub(super) fn project_own<B: ?Sized>(
+fn project_own<B: ?Sized>(
     prog: &dyn Program,
     (r, ch, si): (&Regions<'_, B>, &View<'_>, usize),
     ent: &mut Prospective,
     left: u8,
+    layers: core::ops::RangeInclusive<u8>,
 ) {
     if ent.face & copy_val::PROFILE != 0 {
         return; // CR 708.2a: a face-down permanent has no static of its own.
@@ -45,7 +46,7 @@ pub(super) fn project_own<B: ?Sized>(
             let Some(part) = ce::part_of(prog, st.routine, i) else {
                 continue;
             };
-            if !(layer::L2..layer::L6).contains(&part.layer)
+            if !layers.contains(&part.layer)
                 || part.filter.attached
                 || prog.part_filter(st.routine, i).is_some()
             {
@@ -169,4 +170,34 @@ fn source_matches(prog: &dyn Program, ent: &Prospective, idx: u8) -> bool {
         ..FilterCx::default()
     };
     pf::test(f, &cand, &cx)
+}
+
+/// Applies the permanent's own statics and any entering-batch effects up to `to_layer` in CR 613.1
+/// layer order, own statics first (CR 613.7n, 611.2e).
+pub(super) fn flush_own<B: ?Sized>(
+    prog: &dyn Program,
+    rc: (&Regions<'_, B>, &View<'_>, usize),
+    ent: &mut Prospective,
+    left: u8,
+    added: &[Event],
+    upto: &mut u8,
+    to_layer: u8,
+) {
+    if added.is_empty() {
+        if to_layer >= layer::L5 && *upto == 0 {
+            *upto = layer::L5;
+            project_own(prog, rc, ent, left, layer::L2..=layer::L5);
+        }
+        return;
+    }
+    for l in [layer::L2, layer::L4, layer::L5] {
+        if l > *upto && l <= to_layer {
+            project_own(prog, rc, ent, left, l..=l);
+            for p in super::super::changed::parts_in(prog, added).filter(|p| p.layer == l) {
+                let you = ent.ctl;
+                apply_part(prog, ent, &p, (you, left), None);
+            }
+            *upto = l;
+        }
+    }
 }

@@ -45,7 +45,7 @@ use gx_view::derive::Source;
 
 use super::{Exec, ExecError, Routine, SEAT_LIMIT, live, live_existing};
 
-mod arrival;
+pub(crate) mod arrival;
 mod designated;
 mod full_records;
 mod full_sets;
@@ -683,7 +683,16 @@ impl Exec<'_> {
             return Err(stall);
         }
         rest.copy_from_slice(tail);
-        let ev = Event::new(K::CeAdd, 0).with_a(at as u32).with_c(k as u32);
+        let mut ev = Event::new(K::CeAdd, 0).with_a(at as u32).with_c(k as u32);
+        // CR 611.2e: what replaces the entry reads the object as it enters.
+        if set == 0 && self.entering_in_batch(g, rec.scope) {
+            if arrival::keeps_enter_triggers()
+                && arrival::removes_all(self.work.derive.prog, rec.routine, rec.part)
+            {
+                return Ok(());
+            }
+            ev = crate::act::entering::changed::row(ev, (rec.routine, rec.part));
+        }
         self.stage(ev, pc)?;
         self.payload += n;
         Ok(())

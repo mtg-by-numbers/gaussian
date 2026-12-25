@@ -54,7 +54,6 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         Filter::Controller(_) => return Err("engine:target player static".into()),
         Filter::Not(b) if **b == Filter::SameObject(ObjRef::Source) => s.other = true,
         Filter::Not(_) => return Err(atom("not")),
-
         // The program filter reads the source's choice (CR 607.2).
         Filter::ChosenType | Filter::ChosenColour => return Err(atom("chosen")),
         Filter::AttackingPlayer(_) | Filter::AttackingPlayerOrWalker(_) => {

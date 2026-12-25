@@ -1,0 +1,234 @@
+//! `gx-core::control::activate::rows::heard`: the mana that a triggered mana ability adds when a source
+//! is tapped for mana, as part of what the source's row adds (CR 106.12a, 605.1b, 605.4a).
+//!
+//! Such an ability resolves at once, so its mana is there with that of the ability that it hears.
+//! Whether one hears a tap is asked where the rules code asks it ([`hears`]). What it adds is told
+//! where its routine adds fixed mana, or units of a chosen type. The row stays open beside any other
+//! routine, beside one that adds mana to another player's pool, and where a step of this payment
+//! could change who hears what: its source can leave, or what it asks of the tapped permanent can
+//! change.
+//!
+//! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "Packed rows".
+
+use gx_prog::filter::Filter;
+use gx_prog::op::spec::chars_field as cf;
+use gx_prog::op::{Arg, Ctx as Slot, Instr, Opcode};
+use gx_prog::spell::{Ability, this};
+use gx_state::event::mana as unit;
+use gx_state::journal::{FullLog, Journal};
+use gx_state::mutant::trial::{self, Forgets};
+use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
+use gx_view::derive::Program;
+
+use super::super::super::question::steady::{by, of_filter};
+use super::super::mana_trigger::{MAX_FOR_MANA, hears};
+use super::super::potential::manatrig::{ForMana, in_play_rows, unit_word};
+use super::super::potential::{each, yield_of};
+use super::super::{Ctx, GameStore, StepError};
+use super::closed::Can;
+use super::one_type;
+use crate::mana;
+use crate::payment::table::{Yield, how};
+
+/// The triggered mana abilities there are, whoever controls them.
+#[derive(Clone, Copy)]
+pub(super) struct Triggers {
+    rows: [ForMana; MAX_FOR_MANA],
+    n: usize,
+    /// One of them hears a sacrifice.
+    sac: bool,
+    /// A step of this payment could change what one of them hears, or there may be more of them.
+    loose: bool,
+}
+
+impl Triggers {
+    /// Reads them; `can` is what the mana abilities of the payer could change.
+    pub(super) fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        can: &Can,
+    ) -> Result<Self, StepError> {
+        let (rows, n) = in_play_rows(cx)?;
+        let prog = cx.env.derive.prog;
+        let reads = |f: &Filter| {
+            !f.is_any()
+                && (f.chars_reads & cf::CHARS_PT != 0
+                    || of_filter(f) & !by::MOVE & (can.does | by::OTHER) != 0)
+        };
+        let loose = |r: &ForMana| {
+            let slot = ObjRef::from_u32(r.entry.source).slot;
+            let word = can.gone.get(usize::from(slot) / 32).copied().unwrap_or(0);
+            let goes = word >> (slot % 32) & 1 != 0 && !trial::forgets(Forgets::HearerLeaves);
+            goes || prog
+                .trigger_by_routine(r.entry.ability)
+                .is_none_or(|t| reads(&t.filter))
+        };
+        let there = rows.get(..n).unwrap_or(&[]);
+        Ok(Self {
+            sac: there.iter().any(|r| r.sac),
+            loose: n == MAX_FOR_MANA || there.iter().any(loose),
+            rows,
+            n,
+        })
+    }
+
+    /// What the object in `slot` adds for `seat` when it is used for `ab`, which adds `y` itself;
+    /// `None` where that is not told.
+    pub(super) fn with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        at: (u8, u16),
+        ab: &Ability<'_>,
+        y: Yield,
+    ) -> Option<Yield> {
+        if self.n == 0 || trial::forgets(Forgets::Heard) {
+            return Some(y);
+        }
+        // What is given up is chosen later, and may be heard.
+        if self.sac && ab.costs.iter().any(|l| l.part().gives()) {
+            return None;
+        }
+        let made = made(&y);
+        if !ab.tap || made.0 | made.1 == 0 {
+            return Some(y);
+        }
+        if self.loose {
+            return None;
+        }
+        self.tapped(cx, at, ab, (y, made))
+    }
+
+    /// The same for one with `{T}` in its cost, which makes `fixed` types of mana and one of `chosen`.
+    fn tapped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        (seat, slot): (u8, u16),
+        ab: &Ability<'_>,
+        (y, (fixed, chosen)): (Yield, (u8, u8)),
+    ) -> Option<Yield> {
+        let prog = cx.env.derive.prog;
+        let was = cx.g.regions().slots.get(usize::from(slot))?.incarnation;
+        // An object that its own cost gives up is another one when the tap is heard (CR 400.7).
+        let gone = ab.costs.iter().any(|l| l.part().gives_source());
+        let src = ObjRef {
+            slot,
+            incarnation: was.wrapping_add(u16::from(gone)),
+        };
+        let mut sum = y;
+        for r in self.rows.iter().take(self.n).filter(|r| !r.sac) {
+            let any = r.ty == this::MANA_ANY;
+            let of = if any { fixed | chosen } else { 1 << r.ty };
+            if of & (fixed | chosen) == 0 {
+                continue;
+            }
+            let (g, d) = (&mut *cx.g, &*cx.d);
+            let Some((_, whose, _)) = hears(g, d, prog, &r.entry, seat, src, of) else {
+                continue;
+            };
+            let t = prog.trigger_by_routine(r.entry.ability)?;
+            // CR 106.12a: who tapped it gets the mana, or who has the ability.
+            if t.this & this::FOR_MANA_TAPPER == 0 && whose != seat {
+                return None;
+            }
+            // One that hears a single type of a choice adds its mana with that type only.
+            if !any && fixed & of == 0 {
+                return None;
+            }
+            sum = more(prog, r, sum)?;
+        }
+        Some(sum)
+    }
+}
+
+/// The types of mana that `y` has in any case, and those of which it has one or some.
+fn made(y: &Yield) -> (u8, u8) {
+    let of = |w: u32| {
+        if unit::count(w) == 0 {
+            0
+        } else {
+            mana::type_mask(unit::key_of(w))
+        }
+    };
+    let words = y.words.iter().fold(0, |a, &w| a | of(w));
+    match y.types() {
+        _ if y.n == 0 => (words, 0),
+        t if t.is_power_of_two() => (words | t, 0),
+        t => (words, t & !words),
+    }
+}
+
+/// `y` and what the routine of `r` adds (CR 605.4a); `None` where that is not told or finds no room.
+fn more(prog: &dyn Program, r: &ForMana, y: Yield) -> Option<Yield> {
+    // One that hears a type adds a unit of it: no other routine is compiled for it.
+    if r.ty != this::MANA_ANY {
+        return join(y, units(mana::with_snow(unit_word(r.ty), r.snow)));
+    }
+    let t = prog.trigger_by_routine(r.entry.ability)?;
+    let (ops, consts) = (t.effect.ops, t.effect.consts);
+    if ops.iter().any(|o| o.is(Opcode::ChooseValue)) {
+        let e = each::shape_of(ops, consts, r.snow)?;
+        return join(y, (e.key, e.mask, e.n));
+    }
+    ops.iter().try_fold(y, |y, &op| {
+        let ins = Instr::decode(op).ok()?;
+        match (ins.op, ins.args) {
+            (Opcode::Load | Opcode::Ret, _) => Some(y),
+            (Opcode::AddMana, [Arg::Ctx(Slot::Controller), ..]) => {
+                join(y, units(mana::with_snow(yield_of(op, consts)?, r.snow)))
+            }
+            _ => None,
+        }
+    })
+}
+
+/// The key, the type mask and the number of the units of a mana word.
+fn units(w: u32) -> (u16, u8, u8) {
+    let one = one_type(Yield {
+        words: [w, 0],
+        ..Yield::default()
+    });
+    (one.key, one.mask, one.n)
+}
+
+/// `y` and `n` units of `key`, each of a type in `mask`; `None` where a yield has no room for both.
+fn join(y: Yield, (key, mask, n): (u16, u8, u8)) -> Option<Yield> {
+    if n == 0 || mask == 0 || mask & how::BITS != 0 {
+        return None;
+    }
+    if y.n == 0 {
+        return Some(Yield { key, mask, n, ..y });
+    }
+    if (y.key, y.mask) == (key, mask) {
+        let n = y.n.checked_add(n)?;
+        return Some(Yield { n, ..y });
+    }
+    // Units of one type are a fixed word, and leave their place to the others.
+    if mask.is_power_of_two() {
+        return Some(Yield {
+            words: word(y.words, (key, mask, n))?,
+            ..y
+        });
+    }
+    y.mask.is_power_of_two().then_some(Yield {
+        words: word(y.words, (y.key, y.mask, y.n))?,
+        key,
+        mask,
+        n,
+    })
+}
+
+/// `words` and `n` units of `key` of the one type in `mask`; `None` where there is no room.
+fn word(mut words: [u32; 2], (key, mask, n): (u16, u8, u8)) -> Option<[u32; 2]> {
+    let key = unit::key(
+        unit::class(key),
+        mask.trailing_zeros() as u8,
+        unit::attr(key),
+    );
+    let same = |w: &u32| unit::count(*w) != 0 && unit::key_of(*w) == key;
+    let at = words.iter().position(same);
+    let at = at.or_else(|| words.iter().position(|w| unit::count(*w) == 0))?;
+    let to = words.get_mut(at)?;
+    let n = u16::from(n) + unit::count(*to);
+    *to = unit::word(key, u8::try_from(n).ok()?);
+    Some(words)
+}

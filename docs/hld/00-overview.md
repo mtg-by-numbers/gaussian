@@ -132,6 +132,8 @@ doc comment names its page.
 | | `control::activate::question`, `control::cast::question` | the parts of that question that come from a seat's mana abilities and an activation's own cost, and from a cast's own cost and what helps to pay it ([05](05-cast-resolve.md#the-judge)) | `check` |
 | | `control::activate::costs::event` | the one event that pays a cost part with an object, for asking and for paying ([05](05-cast-resolve.md#cost-parts)) | `event` |
 | | `control::real` | real steps of a payment, made on the game inside a listing and taken back ([05](05-cast-resolve.md#real-steps-inside-a-listing)) | `frame` |
+| | `control::activate::rows` | builds the packed rows of a seat's mana abilities, and says which steps they hold ([05](05-cast-resolve.md#packed-rows)) | `check` |
+| | `payment::table`, `payment::step` | those rows and a position in a payment as flat records, and what a step does to them ([05](05-cast-resolve.md#packed-rows)) | `check` |
 | | `control::activate::unit_pick` | which colours the question for one unit of a mana ability lists while a cost is paid: `judge`'s caller today ([05](05-cast-resolve.md#the-judge)) | `check` |
 | | `marks` | the registry of the engine's own link ids and inherent routine ids ([01](01-store-identity-zones.md#facts-word)) | `table` |
 | | `replace` | the `repl_index` probe and replacement routines (CR 614 to 616) | `index`, `op` |

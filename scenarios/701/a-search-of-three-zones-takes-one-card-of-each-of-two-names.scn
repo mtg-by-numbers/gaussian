@@ -1,0 +1,71 @@
+# A real creature (Oracle id 23b2de61-a29c-4a32-b38c-408c723727ce) searches your graveyard, hand and/or
+# library for a card of each of two names. One is in the hand and in the graveyard, the other in the library:
+# one list offers all three, and after the one in the hand the second of that name is no longer offered.
+scenario a-search-of-three-zones-takes-one-card-of-each-of-two-names
+cites 701.23a 701.24a
+source cr-rule 701.23a
+seats 4
+format commander
+tag decision oracle multiplayer
+def "Stand-in Sleuth" oracle 23b2de61-a29c-4a32-b38c-408c723727ce
+def "Stand-in Lens" oracle f2ce9e55-07c0-4f36-a59e-127693fc0f62
+def "Stand-in Hat" oracle a54fb3de-0581-461e-be33-dc4f4d16a33e
+
+[setup]
+tape shuffle p1 3 2 1
+card p1 hand "Stand-in Sleuth" as @sleuth
+card p1 hand "Stand-in Lens" as @lens1
+card p1 graveyard "Stand-in Lens" as @lens2
+card p1 library "Stand-in Hat" as @hat
+card p1 library "Filler Card" as @other
+card p1 library "Filler Card" x 2
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+mana p1 {4}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sleuth
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered choose @lens1
+offered choose @lens2
+offered choose @hat
+not-offered choose @other
+known @other p1
+not-known @other p2
+not-known @lens1 p2
+
+[actions]
+p1 choose @lens1
+
+[expect]
+decision p1 choose
+not-offered choose @lens2
+offered choose @hat
+offered choose done
+
+[actions]
+p1 choose @hat
+
+[expect]
+decision p1 priority main1
+zone @lens1 battlefield
+zone @hat battlefield
+zone @lens2 graveyard
+count p1 library 3
+events Shuffle 1
+tape-empty

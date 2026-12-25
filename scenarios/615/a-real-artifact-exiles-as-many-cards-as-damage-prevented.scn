@@ -1,0 +1,39 @@
+# Card A (Oracle id ddfc7dac-f921-4529-935c-6c588890c522) of p1: three damage of Card B (Oracle
+# id c0ce54a1-14a1-45f3-91d0-c57b581afc63), the source p1 chooses, are prevented, and the top
+# three cards of p1's library go to exile. No life is gained.
+scenario a-real-artifact-exiles-as-many-cards-as-damage-prevented
+cites 615.5
+source cr-rule 615.5
+seats 2
+format duel
+tag replacement oracle
+def "Card A" oracle ddfc7dac-f921-4529-935c-6c588890c522
+def "Card B" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+
+[setup]
+card p1 battlefield "Card A" as @mask
+card p2 battlefield "Card B" as @red
+mana p1 {2}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @mask ability 0
+p1 pass
+p2 pass
+p1 choose @red
+p2 op DEAL_DAMAGE @red p1 3
+
+[expect]
+life p1 20
+count p1 library 6
+count p1 exile 3
+
+[actions]
+p2 op DEAL_DAMAGE @red p1 1
+
+[expect]
+life p1 19
+count p1 library 6

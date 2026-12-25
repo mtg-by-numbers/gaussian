@@ -68,7 +68,12 @@ pub(super) fn well_formed(l: &Leg) -> bool {
 
 /// The counters of kind `id` on the object in `slot`, of every kind for
 /// `gx_prog::filter::atom::ANY_COUNTER` (CR 122.1, 122.8).
-fn have<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control::activate) fn have<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
     id: u8,

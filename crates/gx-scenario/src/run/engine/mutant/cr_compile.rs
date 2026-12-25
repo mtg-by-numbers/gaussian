@@ -267,8 +267,6 @@ impl super::Mutation {
             Self::SkipThisTurn(m) => Some(super::skip_this_turn::toggle(m)),
             Self::PickSet(m) => super::pick_set::toggle(m),
             Self::CrCompilePreventAmounts(m) => Some(super::cr_compile_prevent_amounts::toggle(m)),
-            Self::PlayerCant(m) => Some(super::player_cant::toggle(m)),
-            Self::BlockCapacity(m) => Some(super::block_capacity::toggle(m)),
             Self::EngMeld(m) => super::eng_meld::toggle(m),
             Self::WhileSource(m) => super::while_source::toggle(m),
             Self::EngPhasedDurations(m) => super::eng_phased_durations::toggle(m),
@@ -328,6 +326,12 @@ impl super::Mutation {
     /// [`Self::later_toggle`], split for its length: new mutants go here.
     const fn newest_toggle(self) -> Option<&'static str> {
         match self {
+            Self::PlayerCant(m) => Some(super::player_cant::toggle(m)),
+            Self::BlockCapacity(m) => Some(super::block_capacity::toggle(m)),
+            Self::CrCompileLess(m) => Some(super::cr_compile_less::toggle(m)),
+            Self::CrCompileDrawn(m) => Some(super::cr_compile_drawn::toggle(m)),
+            Self::CrCompileNextTime(m) => Some(super::cr_compile_next_time::toggle(m)),
+            Self::SearchZones(m) => super::search_zones::toggle(m),
             Self::CrCompileStackAbility(m) => Some(super::cr_compile_stack_ability::toggle(m)),
             Self::Cr2Queries(super::cr2_queries::M::TargetCountLegalOnly) => {
                 Some("target-count-legal-only")

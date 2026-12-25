@@ -16,6 +16,9 @@ const MOST: usize = 4096;
 
 /// Checks the decision the last transition ended at, if it ended at one.
 pub(super) fn check<G: Layout>(g: &mut Game<G>) {
+    if trials::holds() && g.mutation == super::Mutation::None {
+        held(g);
+    }
     if !trials::on() || g.mutation != super::Mutation::None {
         return;
     }
@@ -24,6 +27,29 @@ pub(super) fn check<G: Layout>(g: &mut Game<G>) {
         trials::note(same(g, &dec));
     }
     trial::arm(was);
+}
+
+/// Holds the packed rows of the seat that decides against the rules code, on a copy of the game.
+fn held<G: Layout>(g: &mut Game<G>) {
+    let Some(dec) = pending(g) else { return };
+    // While a cost is paid, mana abilities come before its other parts (CR 601.2g, 601.2h, 602.2b).
+    let inside = dec.kind == ctl::DecisionKind::Choose;
+    let mana = |c: &u32| legal::class_of(*c) == legal::class::MANA;
+    if inside && !list(g, &dec, false).0.iter().any(mana) {
+        return;
+    }
+    let (mut s, mut d, mut walk, mut log) = (g.g.clone(), copy(g), G::fresh_walk(), g.log.clone());
+    let mut tape = g.tape.clone();
+    let mut env = Env::new(&mut tape, &g.prog, &mut *walk);
+    let mut cx = Ctx::<Full, Counts, G, ScenarioTape>::new(&mut s, &mut d, &mut log, &mut env);
+    let r = ctl::activate::rows::held::rows(&mut cx, (dec.seat, inside), dec.tag);
+    let at = format!(
+        "{:?} of seat {}{}",
+        dec.kind,
+        dec.seat,
+        r.err().map_or(String::new(), |e| format!(" ({e:?})"))
+    );
+    trials::came_apart(&at);
 }
 
 fn pending<G: Layout>(g: &mut Game<G>) -> Option<ctl::Decision> {

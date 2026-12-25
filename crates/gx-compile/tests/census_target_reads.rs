@@ -179,7 +179,8 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
         | ObjSet::MovedBefore(..)
         | ObjSet::Held
         | ObjSet::RunWord
-        | ObjSet::Affected(_) => {}
+        | ObjSet::Affected(_)
+        | ObjSet::Entering(_) => {}
         ObjSet::MovedWhere(_, f) => filter(f, seen),
         ObjSet::ChosenUpTo(x) => obj_set(&x.set, seen),
     }
@@ -340,7 +341,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         Cond::OpponentHasMore(m) => measure(m, seen),
         Cond::Monarch(p) | Cond::CitysBlessing(p) | Cond::MaxSpeed(p) | Cond::AttacksEnchanted(p) => player_ref(*p, seen),
         Cond::HighestAmong(_, f) => filter(f, seen),
-        Cond::SubjectHadCounters | Cond::SubjectCounters(..) => {}
+        Cond::SubjectHadCounters | Cond::SubjectCounters(..) | Cond::LibrarySearched => {}
         Cond::EventSubjectIs(f) => filter(f, seen),
         Cond::DuringStep(_) => {}
         Cond::ActivePlayerIs(p) => player_ref(*p, seen),
@@ -376,6 +377,15 @@ fn effect(e: &Effect, seen: &mut Seen) {
             value(amount, seen);
         }
         Effect::RedirectNext { shield, .. } => effect(shield, seen),
+        Effect::NextTimeFrom(x) => {
+            match &x.from {
+                gx_ir::shield::NextSource::Chosen(f) => filter(f, seen),
+                gx_ir::shield::NextSource::Object(o) => obj_ref(*o, seen),
+            }
+            if let Some(to) = &x.to {
+                recipient(to, seen);
+            }
+        }
         Effect::PreventNextFromChosenSource { sources, to } => {
             filter(sources, seen);
             if let Some(to) = to {

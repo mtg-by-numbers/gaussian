@@ -774,6 +774,10 @@ pub enum Effect {
     /// The body once for each object of a set: "for each creature your opponents control,
     /// create a token attached to that creature".
     ForEachObject(Box<crate::each::ForEachObj>),
+    // #3479 (D-LABEL append)
+    /// The next time one source would deal damage this turn, that damage is prevented
+    /// or dealt to its controller instead, and what follows (CR 614.9, 615.5, 615.8).
+    NextTimeFrom(Box<crate::shield::NextTime>),
     // #7304 the target must change (D-LABEL append)
     /// The controller changes the one target of a spell or ability on the stack to another
     /// legal target; with none, the target is unchanged (CR 115.7a). No choice to leave it.

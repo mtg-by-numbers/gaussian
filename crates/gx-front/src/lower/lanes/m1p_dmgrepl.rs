@@ -40,7 +40,7 @@ use crate::json::Value;
 use crate::lower::replace::{
     DamageChange, add_constant, damage_any, is_half_up, prevents_all, prevents_up_to,
 };
-use crate::lower::{args, filter, kind};
+use crate::lower::{args, filter, kind, replace_less};
 use gx_ir::ability::{Ability, DamageClass, RedirectTo, Repl};
 use gx_ir::filter::{CardType, Colour, Filter, ObjRef, PlayerRef, PlayerSet, Relation};
 
@@ -192,6 +192,8 @@ fn general(d: &Value, change: &Value) -> Option<Repl> {
         }
     } else if let Some(amount) = change.get("SetAmount").and_then(add_constant) {
         DamageChange::Plus(amount)
+    } else if let Some(less) = change.get("SetAmount").and_then(replace_less::damage) {
+        less
     } else {
         DamageChange::Times(factor(change)?)
     };

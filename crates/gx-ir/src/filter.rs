@@ -648,6 +648,12 @@ pub enum ObjSet {
     /// that effect began ("untap them" after a change of control over a set;
     /// CR 608.2c, 611.2c).
     Affected(u8),
+    // #7488 what a put makes, as it enters (D-LABEL append)
+    /// The objects the body's put onto the battlefield at index `.0` makes, as they
+    /// enter: only a `Continuous` right after that put affects them, for an effect that
+    /// says they "are" or "have" something (CR 611.2e). One that says they "become" or
+    /// "gain" it is over [`Self::Created`], once they are there.
+    Entering(u8),
 }
 
 /// The payload of [`ObjSet::ChosenUpTo`].

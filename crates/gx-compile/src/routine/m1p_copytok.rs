@@ -104,7 +104,21 @@ pub(crate) fn line(k: &CopyTokens, c: &mut Compiled, t: &mut Text<'_>) -> Result
         };
         return make(k, of, c, t);
     }
-    let of = resolve_obj(k.of, t)?;
+    // CR 603.10a, 608.2h, 707.2: a token copy of the enchanted or equipped
+    // permanent reads the host as the source left, even when that host left too.
+    let of = if k.of == ObjRef::AttachedToSourceLki {
+        if t.batched {
+            return Err("engine:attached to source lki in a batch".into());
+        }
+        let r = t.reg()?;
+        t.lines.push(format!(
+            "GET r{r}, ctx.self, #{}",
+            gx_prog::filter::prop::HOST_LKI
+        ));
+        format!("r{r}")
+    } else {
+        resolve_obj(k.of, t)?
+    };
     make(k, &of, c, t)
 }
 

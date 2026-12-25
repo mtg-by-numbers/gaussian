@@ -1,0 +1,29 @@
+# p1 has two Card A (Oracle id 9552fc97-9e6d-4307-bf58-30bf956356bf). p2 casts Card B (Oracle
+# id 30870ee5-6ad7-48a9-983e-d3b018f2344f): the first effect makes the gain a loss of four,
+# which is no gain any more, so the second has nothing to replace.
+scenario two-real-effects-that-turn-a-life-gain-into-a-loss-lose-it-once
+cites 614.5 614.6
+source cr-rule 614.5
+seats 2
+format duel
+tag replacement oracle
+def "Card A" oracle 9552fc97-9e6d-4307-bf58-30bf956356bf
+def "Card B" oracle 30870ee5-6ad7-48a9-983e-d3b018f2344f
+
+[setup]
+card p1 battlefield "Card A" as @first
+card p1 battlefield "Card A" as @second
+card p2 hand "Card B" as @nectar
+mana p2 {1}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @nectar
+p2 pass
+p1 pass
+
+[expect]
+life p2 16

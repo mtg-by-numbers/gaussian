@@ -1,0 +1,70 @@
+# CR 113.2c, 602.5c: Card G (Oracle id d5e5cf55-eb9e-4f01-9056-791215411b27) grants
+# Card E (Oracle id 68954295-54e3-4303-a6bc-fc4547a4e3a3) a once-each-turn tap trigger.
+# After it triggers once, Card A (Oracle id 44074791-da32-498b-879f-22192b94a9b0)
+# removes Card G's abilities, then Card D (Oracle id fd591199-9f7a-4147-a150-13279dbb4498)
+# destroys Card A so Card G regains them. Because Card G never changed zones (CR 400.7)
+# and kept its timestamp (CR 613.7a), the ability is still acquired from that same object
+# (CR 602.5c) and its once-each-turn limit stays spent.
+scenario a-giver-that-loses-and-regains-abilities-does-not-refresh-its-limit
+cites 113.2c 602.5c
+source cr-rule 113.2c
+seats 4
+format commander
+def "Card G" oracle d5e5cf55-eb9e-4f01-9056-791215411b27
+def "Card E" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Card A" oracle 44074791-da32-498b-879f-22192b94a9b0
+def "Card D" oracle fd591199-9f7a-4147-a150-13279dbb4498
+
+[setup]
+card p1 battlefield "Card G" as @g
+card p1 battlefield "Card E" as @e
+card p1 hand "Card A" as @blank
+card p1 hand "Card D" as @clear
+mana p1 {1}{U}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op TAP @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 1
+untapped @e
+counter @e +1/+1 1
+
+# Card G loses all abilities, so its static effect stops applying (CR 604.2).
+[actions]
+p1 cast @blank target @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op TAP @e
+
+[expect]
+events TriggerPend 1
+tapped @e
+
+# Card A is destroyed; Card G regains its abilities as the same object.
+[actions]
+p1 cast @clear target @blank
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op UNTAP @e
+p1 op TAP @e
+
+[expect]
+zone @blank graveyard
+events TriggerPend 1
+tapped @e
+counter @e +1/+1 1

@@ -36,8 +36,9 @@ use crate::judge::{Fee, How, NO_LIMIT, OBJS, Take, Use, Yield};
 use crate::mana;
 
 mod after;
+pub(super) use after::puts;
 mod comes;
-mod exact;
+pub(super) mod exact;
 pub(in crate::control) mod fall;
 pub(in crate::control) mod freed;
 mod marks;
@@ -1229,7 +1230,7 @@ fn yielded(cells: [u32; unit::CELLS], none: bool) -> Option<Yield> {
 /// back what the damage takes and no more (CR 120.3a, 120.3f), unless the damage takes no life (dealt
 /// to another, or by a source with infect, CR 120.3b) or an effect changes one of the two (CR 614.1a).
 #[cold]
-fn gains<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn gains<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot): (u8, u16),
     ab: &Ability<'_>,

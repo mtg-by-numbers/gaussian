@@ -1,0 +1,58 @@
+# CR 608.2h: the real Aura (732b1314-68bb-4d3d-9f3f-7e66e763caf5) enchants a
+# face-down 2/2 creature. When both are returned to hand together while the upkeep
+# trigger waits, the token copy takes the face-down copiable values: a face-up
+# colourless 2/2 creature.
+scenario a-real-aura-copy-trigger-copies-a-face-down-creature-returned-with-it
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger face-down copy oracle multiplayer
+def "Stand-in Alder" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Birch" oracle 732b1314-68bb-4d3d-9f3f-7e66e763caf5
+def "Stand-in Cedar" oracle 6ee7b00b-b875-48e2-92f2-889c154b0f82
+def "Stand-in Dune" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Stand-in Alder" as @d face-down
+card p1 battlefield "Stand-in Birch" as @x attached @d
+card p2 hand "Stand-in Cedar" as @q
+card p2 battlefield "Stand-in Dune" as @i0
+card p2 battlefield "Stand-in Dune" as @i1
+card p2 battlefield "Stand-in Dune" as @i2
+card p2 battlefield "Stand-in Dune" as @i3
+card p2 battlefield "Stand-in Dune" as @i4
+await-copy @tok @d
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 cast @q target @d target @x pay @i0 pay @i1 pay @i2 pay @i3 pay @i4
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+zone @x hand
+zone @d hand
+count p1 stack 1
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+count p1 battlefield 1
+tokens p1 1 creature
+power @tok 2
+toughness @tok 2
+colourless @tok
+face-up @tok

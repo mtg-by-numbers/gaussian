@@ -44,7 +44,7 @@ pub(in crate::control::activate) fn shape(ab: &Ability<'_>, snow: bool) -> Optio
 
 /// [`shape`] of a routine's `ops` and `consts`: a "tapped for mana" row's
 /// choice of the type of its mana reads the same way (CR 106.1b, 106.12a).
-pub(super) fn shape_of(
+pub(in crate::control::activate) fn shape_of(
     ops: &[gx_prog::op::d02_ir_program_filters::Op],
     consts: &[u32],
     snow: bool,

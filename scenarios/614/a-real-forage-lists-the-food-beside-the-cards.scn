@@ -1,0 +1,35 @@
+# CR 701.61a: a Food and three cards in the graveyard: a forage is paid with either.
+scenario a-real-forage-lists-the-food-beside-the-cards
+cites 614.17b
+source cr-rule 614.17b
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Card A" oracle 312c7a7b-2084-42b0-9b13-0a6d3e43a73d
+def "Card B" oracle 04a0382f-7e4e-4450-ae70-18999379d875
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @forage
+card p1 battlefield "Card B" as @food
+card p1 graveyard "Card C" as @g1
+card p1 graveyard "Card C" as @g2
+card p1 graveyard "Card C" as @g3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {2}
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @forage
+
+[actions]
+p1 activate @forage
+
+[expect]
+decision p1 choose
+offered choose @food
+offered choose @g1

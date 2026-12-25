@@ -26,9 +26,11 @@ mod counters;
 pub(crate) mod creation;
 mod damage_amount;
 mod damage_to;
+mod drawn;
 mod each_token;
 mod entering;
 mod filters;
+mod less;
 pub(crate) mod lifelink;
 pub mod matching;
 pub(crate) mod milled;
@@ -422,6 +424,20 @@ fn add_arg(ev: &Event, arg: u16) -> u32 {
     u32::from(arg)
 }
 
+/// What a [`routine::PREVENT`] row of argument `arg` leaves of `n` damage
+/// (CR 615.1a, 615.10).
+fn unprevented(n: u32, arg: u16) -> u32 {
+    // Engine point (CR 615.10): a fixed amount prevents the whole event.
+    if arg == routine::ALL || gx_state::mutant::on("prevent-amount-whole") {
+        0
+    } else if arg == HALF_UP {
+        // "Prevent half that damage, rounded up": the rest is rounded down.
+        half_left(n)
+    } else {
+        fixed_left(n, u32::from(arg))
+    }
+}
+
 /// Runs `e`'s rewrite routine, consuming a `ONCE` drop shield row when one
 /// replaces the event (CR 614.10).
 fn apply_rewrite<G: EmitStore + Source + ?Sized>(
@@ -435,6 +451,47 @@ fn apply_rewrite<G: EmitStore + Source + ?Sized>(
         return shield::drop_once(g, rows, at, e);
     }
     rewrite(g, ch, rows, at, e.routine)
+}
+
+/// Drops row `at` and any staged children that belonged to it.
+fn drop_row(rows: &mut Rows<'_>, at: usize, ev: &Event) -> u8 {
+    rows.remove(at);
+    if ev.kind == K::ZoneMove as u8 {
+        crate::act::entering::changed::drop_after(rows, at);
+    } else if crate::act::entering::turn::is_turn(ev) {
+        crate::act::entering::turn::drop_staged(rows, at, ev.a);
+    }
+    result::SKIPPED
+}
+
+/// Redirects row `at` to zone `arg` (exile rider/madness when `exile`) and drops any entering
+/// effect staged for a move that no longer goes to the battlefield.
+fn redirect_row<G: EmitStore + ?Sized>(
+    g: &mut G,
+    rows: &mut Rows<'_>,
+    at: usize,
+    ev: &Event,
+    arg: u16,
+    exile: bool,
+) -> u8 {
+    if let Some(to) = redirect_zone(g, ev, arg) {
+        let next = if exile {
+            ev.with_c(pack_dest(to, Pos::Top))
+        } else {
+            values::redirected(g, ev, to)
+        };
+        if let Some(r) = rows.ev.get_mut(at) {
+            *r = next;
+        }
+        if ev.kind == K::ZoneMove as u8 && to != gx_state::zone::battlefield(g.regions().n) {
+            crate::act::entering::changed::drop_after(rows, at + 1);
+        }
+    }
+    if exile {
+        result::MODIFIED
+    } else {
+        values::redirect_result(ev)
+    }
 }
 
 /// Runs routine `id` on row `at`; returns the result bit. A row that ends
@@ -453,28 +510,17 @@ pub fn rewrite<G: EmitStore + ?Sized>(
             *r = e;
         }
     };
+    if let Some(r) = less::apply(rows, at, &ev, id) {
+        return Ok(r);
+    }
     Ok(match routine::form(id) {
-        routine::DROP => {
-            rows.remove(at);
-            if crate::act::entering::turn::is_turn(&ev) {
-                crate::act::entering::turn::drop_staged(rows, at, ev.a);
-            }
-            result::SKIPPED
-        }
+        routine::DROP => drop_row(rows, at, &ev),
         routine::PREVENT if counters::is_rider(id) => counters::prevent_and_change(rows, at, arg)?,
         routine::PREVENT if then::is_then(id) => then::apply(g, ch, rows, at, arg)?,
         // The rider is staged once the entry is applied (`rider::after`).
         routine::PREVENT if then_from::is_from(id) => result::PREVENTED,
         routine::PREVENT => {
-            // Engine point (CR 615.10): a fixed amount prevents the whole event.
-            let left = if arg == routine::ALL || gx_state::mutant::on("prevent-amount-whole") {
-                0
-            } else if arg == HALF_UP {
-                // "Prevent half that damage, rounded up": the rest is rounded down.
-                half_left(amount(&ev))
-            } else {
-                fixed_left(amount(&ev), arg as u32)
-            };
+            let left = unprevented(amount(&ev), arg);
             if left == 0 {
                 rows.remove(at);
             } else {
@@ -499,18 +545,15 @@ pub fn rewrite<G: EmitStore + ?Sized>(
             );
             result::MODIFIED
         }
-        routine::REDIRECT => {
-            if let Some(to) = redirect_zone(g, &ev, arg) {
-                set(rows, values::redirected(g, &ev, to));
-            }
-            values::redirect_result(&ev)
-        }
-        routine::EXILE_RIDER | routine::MADNESS => {
-            if let Some(to) = redirect_zone(g, &ev, u16::from(crate::exec::zone_code::EXILE)) {
-                set(rows, ev.with_c(pack_dest(to, Pos::Top)));
-            }
-            result::MODIFIED
-        }
+        routine::REDIRECT => redirect_row(g, rows, at, &ev, arg, false),
+        routine::EXILE_RIDER | routine::MADNESS => redirect_row(
+            g,
+            rows,
+            at,
+            &ev,
+            u16::from(crate::exec::zone_code::EXILE),
+            true,
+        ),
         routine::REPEAT => tokens::repeat(g, rows, at, arg)?,
         routine::COUNTER_INSTEAD => counters::remove_instead(rows, at, arg)?,
         routine::ZONE_REPL => zone_redirect::rewrite(g, rows, at, arg)?,
@@ -667,6 +710,9 @@ fn advance_plain<G: EmitStore + ?Sized>(
         rows.remove(cursor);
         return cursor;
     }
+    if ev.kind == K::GameOver as u8 {
+        drawn::ends(rows, cursor);
+    }
     cursor + 1
 }
 
@@ -695,6 +741,9 @@ where
         return Ok(cursor);
     }
     if ev.event_kind() != Some(K::DamageDealt) {
+        if ev.kind == K::GameOver as u8 {
+            drawn::ends(rows, cursor);
+        }
         return Ok(cursor + 1);
     }
     let mut out = [Event::ZERO; crate::act::MAX_RESULTS];

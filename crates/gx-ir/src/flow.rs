@@ -185,6 +185,11 @@ pub enum Cond {
     /// The player has the city's blessing (CR 702.131c, 702.131d, 603.4), as a
     /// designation any number of players may have.
     CitysBlessing(PlayerRef),
+    // SIGN: #7300, appended
+    /// The library was searched by the search instruction before this one in the same body
+    /// (CR 701.23a, 701.24a, 608.2c): what a [`crate::library::SearchZones`] with `asked` was
+    /// answered, and always so after any other search, whatever was found.
+    LibrarySearched,
 }
 
 /// The game's day and night designation (CR 732.1).

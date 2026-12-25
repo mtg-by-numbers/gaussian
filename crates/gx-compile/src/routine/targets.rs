@@ -369,7 +369,7 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
         }
         ObjSet::EventGroup => seen.event_group = true,
         ObjSet::Held => seen.outer = true,
-        ObjSet::Created(_) | ObjSet::Found(_) | ObjSet::RunWord => {}
+        ObjSet::Created(_) | ObjSet::Entering(_) | ObjSet::Found(_) | ObjSet::RunWord => {}
         ObjSet::Affected(k) => seen.affected |= 1u8.checked_shl(u32::from(*k)).unwrap_or(0),
         ObjSet::Moved(k) => seen.this_way |= 1u8.checked_shl(u32::from(*k)).unwrap_or(0),
         ObjSet::MovedWhere(k, f) => {
@@ -617,6 +617,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         Cond::SubjectHadCounters
         | Cond::SubjectCounters(..)
         | Cond::DayNight(_)
+        | Cond::LibrarySearched
         | Cond::FlipWon => {}
         Cond::FlipWonBy(p) => player_ref(*p, seen),
         Cond::EventSubjectIs(f) => filter(f, seen),
@@ -648,6 +649,17 @@ fn effects(list: &[Effect], seen: &mut Seen) {
     }
 }
 
+/// The reads of a shield against the next damage of one source.
+fn next_time(x: &gx_ir::shield::NextTime, seen: &mut Seen) {
+    match &x.from {
+        gx_ir::shield::NextSource::Chosen(f) => filter(f, seen),
+        gx_ir::shield::NextSource::Object(o) => obj_ref(*o, seen),
+    }
+    if let Some(to) = &x.to {
+        recipient(to, seen);
+    }
+}
+
 /// One effect's reads: damage, object moves, counters, life, mana and tokens;
 /// the rest are in `effect_rest`.
 fn effect(e: &Effect, seen: &mut Seen) {
@@ -657,6 +669,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             value(amount, seen);
         }
         Effect::RedirectNext { shield, .. } => effect(shield, seen),
+        Effect::NextTimeFrom(x) => next_time(x, seen),
         Effect::PreventNextFromChosenSource { sources, to } => {
             filter(sources, seen);
             if let Some(to) = to {
