@@ -14,6 +14,7 @@ use gx_state::store::ObjRef;
 use gx_view::derive::Buffer;
 
 use super::super::{ExecError, Regs};
+use crate::control::choose::library::zones;
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, exec_error};
 
 // ---------------------------------------------------------------- library
@@ -49,7 +50,7 @@ pub(super) fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     // What the choice offers: a search's cards that pass the filter its op
     // names, or a scry's or surveil's top cards still to place (the op's
     // own state, kept in `aux`).
-    let mut pair = 0;
+    let mut head = 0;
     let (filter, mask, source, ctl, within) = match posed_op(cx, f, last) {
         Some(op @ (Opcode::Scry | Opcode::Surveil)) => {
             let st = crate::exec::library::ScryState::decode(kept[1] as u32);
@@ -64,7 +65,7 @@ pub(super) fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         Some(Opcode::Manifest) => (None, 0b11, 0, 0, None),
         _ => {
             let Some((filter, source, ctl, x)) =
-                posed_filter_nth(cx, f, last, Opcode::Search, (0, &mut pair))
+                posed_filter_nth(cx, f, last, Opcode::Search, (0, &mut head))
             else {
                 return Err(exec_error(e, last));
             };
@@ -74,7 +75,11 @@ pub(super) fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             (Some((filter, x)), 0, source, ctl, within)
         }
     };
-    let pair = (2..=5).contains(&(pair & 7)).then_some(pair);
+    let pair = pair_of(head);
+    // CR 701.23a: a search of several zones names them in its header; `OTHER` makes the seat the
+    // player searched, and the controller the searcher.
+    let area = zones::Area::of(head, seat, ctl);
+    let seat = area.map_or(seat, |a| a.searcher);
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
     let spec = crate::control::choose::Spec {
         kind: if pair.is_some() {
@@ -92,15 +97,30 @@ pub(super) fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     let frame = crate::control::choose::push(cx, &spec)?;
     crate::control::resolve::put_set(cx, f.at, reg, None)?;
     if let Some(n) = pair {
-        pair_marks(cx, (f, last), (frame, seat), n).map_err(|_| exec_error(e, last))?;
+        pair_marks(cx, (f, last), (frame, seat), (n, area)).map_err(|_| exec_error(e, last))?;
     } else if let Some((filter, x)) = filter {
         let fcx = filter_cx(cx, &filter, (source, ctl, x), f);
+        if let Some(a) = area {
+            zones::begin(cx, frame, &a, (&filter, &fcx))?;
+            return Ok(Flow::Continue);
+        }
         crate::control::choose::library::begin(cx, frame, seat, &filter, &fcx, within)?;
     } else {
         crate::control::choose::library::begin_top(cx, frame, seat, mask)?;
     }
     crate::control::choose::clamp_bounds(cx, frame)?;
     Ok(Flow::Continue)
+}
+
+/// The filter count (with `SHARED`) of a pair search whose header is `head`; `None` for any other.
+fn pair_of(head: u32) -> Option<u8> {
+    let shared = if head & crate::exec::library::PAIR_SHARED != 0 {
+        crate::control::choose::library::SHARED
+    } else {
+        0
+    };
+    let n = (head >> 8 & 7) as u8;
+    (2..=5).contains(&n).then_some(n | shared)
 }
 
 /// Marks the cards of a pair search's filters (CR 701.23b) on the choice
@@ -111,9 +131,10 @@ fn pair_marks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (f, last): (FrameRef, u16),
     (frame, seat): (u16, u8),
-    n: u8,
+    (n, area): (u8, Option<zones::Area>),
 ) -> Result<(), StepError> {
     use crate::control::choose::library as lib;
+    let within = area.map_or(lib::own(seat), |a| a.zones);
     lib::pair_head(cx, frame, n)?;
     let shared = n & lib::SHARED != 0;
     let row = |cx: &mut Ctx<'_, '_, J, L, G, C>, k: usize| {
@@ -128,9 +149,11 @@ fn pair_marks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     for j in 0..usize::from(n & 7) {
         let (filter, fcx) = row(cx, usize::from(shared) + j)?;
-        lib::mark_filter(cx, frame, seat, j, (&filter, &fcx))?;
+        lib::mark_filter(cx, frame, within, j, (&filter, &fcx))?;
     }
-    if !shared {
+    if let Some(a) = area {
+        zones::look(cx, &a)?;
+    } else if !shared {
         lib::look_at_library(cx, seat)?;
     }
     Ok(())
@@ -271,14 +294,14 @@ pub(crate) fn posed_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
 }
 
 /// [`posed_filter`] of the `nth` of the consecutive filter rows from the one
-/// the instruction names (a pair search's filters, CR 701.23b); `head` is set to
-/// the pair's filter count (and `SHARED` for a shared land type search), 0 for any other search.
+/// the instruction names (a pair search's filters, CR 701.23b); `head` is set to the header word of
+/// a pair search or a search of several zones, and left alone for any other search.
 pub(super) fn posed_filter_nth<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     last: u16,
     op: Opcode,
-    (nth, head): (usize, &mut u8),
+    (nth, head): (usize, &mut u32),
 ) -> Option<(pf::Filter, u32, u8, i16)> {
     use gx_state::store::d04_control_stack::FrameResolve;
     let at = usize::from(f.at);
@@ -327,16 +350,11 @@ pub(super) fn posed_filter_nth<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         return None;
     }
     let mut at = usize::from(k);
-    // A pair search's header word comes first (`exec::library::PAIR_HEAD`).
-    if let Some(w) = spell.consts.get(at)
+    // The header word comes first (`exec::library::PAIR_HEAD`).
+    if let Some(&w) = spell.consts.get(at)
         && w & 0xff == crate::exec::library::PAIR_HEAD
     {
-        let shared = if w & crate::exec::library::PAIR_SHARED != 0 {
-            crate::control::choose::library::SHARED
-        } else {
-            0
-        };
-        (at, *head) = (at + 1, (w >> 8 & 7) as u8 | shared);
+        (at, *head) = (at + 1, w);
     }
     for _ in 0..nth {
         at += pf::Filter::decode(spell.consts.get(at..)?)?.words();

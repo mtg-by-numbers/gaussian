@@ -40,6 +40,8 @@ use gx_state::zone;
 use gx_view::chars;
 use gx_view::derive::{Buffer, View, ViewId};
 
+pub(crate) mod zones;
+
 use super::{CKIND, DEST, FILTER, Pick, REG, SEAT, SET, byte, has, set_bytes};
 use crate::control::{Ctx, FrameKind, FrameRef, GameStore, StepError};
 
@@ -66,8 +68,9 @@ pub(super) fn candidate<G: EmitStore>(g: &mut G, v: &View<'_>, seat: u8, i: usiz
 }
 
 /// Whether slot `i` is a candidate of the frame at `at` for `seat`: marked
-/// by [`begin`] and still in a library (CR 701.23a): the seat's own for a search; a look's
-/// set may be another seat's revealed cards, which that seat separates (CR 700.3c).
+/// by [`begin`] and still in a zone of a player (CR 701.23a): the seat's own library for a search;
+/// a look's set may be another seat's revealed cards, which that seat separates (CR 700.3c), and a
+/// search of several zones marks graveyards and hands too ([`zones`]).
 #[inline]
 pub(super) fn member<G: EmitStore>(g: &mut G, at: usize, seat: u8, i: usize) -> bool {
     let _ = seat;
@@ -78,7 +81,7 @@ pub(super) fn member<G: EmitStore>(g: &mut G, at: usize, seat: u8, i: usize) -> 
         && g.regions()
             .slots
             .get(i)
-            .is_some_and(|sl| sl.zone < zone::battlefield(n) && sl.zone % 3 == 0);
+            .is_some_and(|sl| sl.zone < zone::battlefield(n));
     here && (byte(g, at + CKIND) & PAIR == 0 || fits(g, at, s, i))
 }
 
@@ -182,7 +185,7 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     fcx: &FilterCx,
     within: Option<usize>,
 ) -> Result<(), StepError> {
-    mark(cx, at, seat, (f, fcx), within, None)?;
+    mark(cx, at, own(seat), (f, fcx), within, None)?;
     if within.is_some() {
         return Ok(());
     }
@@ -203,7 +206,7 @@ pub(crate) fn pair_head<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 pub(crate) fn mark_filter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: u16,
-    seat: u8,
+    zones: Zones,
     j: usize,
     (f, fcx): (&pf::Filter, &FilterCx),
 ) -> Result<(), StepError> {
@@ -213,15 +216,23 @@ pub(crate) fn mark_filter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         return Err(StepError::BadFrame(dest as u16));
     }
     let reg = tail + set_tail::SETS + (1 + j) * (cx.g.regions().slots.len() / 8);
-    mark(cx, at, seat, (f, fcx), None, Some(reg))
+    mark(cx, at, zones, (f, fcx), None, Some(reg))
 }
 
-/// Writes the slots of `seat`'s library that pass `f` as bits into the
+/// The zone numbers a search looks through (the library's repeated for one that is not searched).
+pub(crate) type Zones = [u8; 3];
+
+/// The one zone of a search of `seat`'s own library.
+pub(crate) const fn own(seat: u8) -> Zones {
+    [zone::library(seat as usize); 3]
+}
+
+/// Writes the slots of `zones` that pass `f` as bits into the
 /// candidate set (OR-ed in) and, with `reg` (a frame offset), that register.
 fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: u16,
-    seat: u8,
+    zones: Zones,
     (f, fcx): (&pf::Filter, &FilterCx),
     within: Option<usize>,
     reg: Option<usize>,
@@ -235,7 +246,6 @@ fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let s = cx.g.regions().slots.len();
     let base = usize::from(at) + SET + set_bytes(s);
     let prog = cx.env.derive.prog;
-    let lib = zone::library(usize::from(seat));
     let seats = cx.g.regions().n;
     let mut word = 0u64;
     for i in 0..s {
@@ -243,7 +253,7 @@ fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // the cards it names wherever their library is: an opponent may separate the cards
         // of yours that were revealed (CR 700.3, 700.3c).
         let here = cx.g.regions().slots.get(i).is_some_and(|sl| {
-            sl.zone == lib
+            zones.contains(&sl.zone)
                 || (within.is_some() && sl.zone < zone::battlefield(seats) && sl.zone % 3 == 0)
         });
         let looked = here && within.is_none_or(|w| byte(cx.g, w + i / 8) & (1 << (i % 8)) != 0);
@@ -303,16 +313,16 @@ fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
-/// Copies up to `out.len()` unknown object refs from `seat`'s library starting
+/// Copies up to `out.len()` object refs `seat` does not know from zone `z` starting
 /// at `offset`, returning `(written, next_offset, has_more)`.
-fn library_unknown_chunk<G: EmitStore>(
+fn unknown_chunk<G: EmitStore>(
     g: &mut G,
-    seat: u8,
+    (seat, z): (u8, u8),
     offset: usize,
     out: &mut [u32],
 ) -> (usize, usize, bool) {
     let r = g.regions();
-    let seg = zone::segment(r.order, r.zones, r.index, zone::library(usize::from(seat)));
+    let seg = zone::segment(r.order, r.zones, r.index, z);
     let slice = seg.get(offset..).unwrap_or(&[]);
     let take = slice.len().min(out.len());
     let bit = 1u32 << seat;
@@ -346,12 +356,26 @@ pub(crate) fn look_at_library<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
 ) -> Result<(), StepError> {
-    let bit = 1u32 << seat;
+    look_at_zone(cx, seat, zone::library(usize::from(seat)))
+}
+
+/// [`look_at_library`] for `seat` looking at the cards of zone `z`.
+fn look_at_zone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    z: u8,
+) -> Result<(), StepError> {
+    // Engine point `search-shows-library-to-all`: every seat looks (the wrong engine for CR 701.23a).
+    let bit = if gx_state::mutant::on("search-shows-library-to-all") {
+        (1u32 << cx.seats()) - 1
+    } else {
+        1u32 << seat
+    };
     let mut batch = None;
     let mut offset = 0usize;
     let mut objs = [0u32; 128];
     loop {
-        let (len, next, more) = library_unknown_chunk(cx.g, seat, offset, &mut objs);
+        let (len, next, more) = unknown_chunk(cx.g, (seat, z), offset, &mut objs);
         offset = next;
         if len > 0 {
             let b = match batch {

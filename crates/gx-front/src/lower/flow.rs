@@ -423,6 +423,7 @@ fn tests_source(e: &Effect) -> bool {
             Cond::OpponentHasMore(_)
             | Cond::Monarch(_)
             | Cond::CitysBlessing(_)
+            | Cond::LibrarySearched
             | Cond::MaxSpeed(_)
             | Cond::DayNight(_)
             | Cond::FlipWon
@@ -563,6 +564,8 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
             return super::lanes::m1_l17::player_state(c)
                 .unwrap_or_else(|| Err("Condition::PlayerState".to_owned()));
         }
+        // CR 701.24a: "if you search your library this way".
+        Some("Searched") => return super::library::zones::searched(c),
         // CR 102.1: "during your turn" (the history lane).
         Some("PlayerIsActive") => return super::lanes::m1p_history::active(a),
         // CR 603.4, 508.1, 508.4: the total power of the creatures you attacked with this combat is at least N.

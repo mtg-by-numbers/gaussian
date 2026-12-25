@@ -52,6 +52,7 @@ mod follow;
 mod library;
 pub(crate) use library::ScryState;
 pub(crate) use library::put_flag;
+pub(crate) use library::zones_head;
 mod mana;
 mod mid_sba;
 mod obj_ops;

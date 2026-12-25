@@ -608,6 +608,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         Cond::SubjectHadCounters
         | Cond::SubjectCounters(..)
         | Cond::DayNight(_)
+        | Cond::LibrarySearched
         | Cond::FlipWon => {}
         Cond::FlipWonBy(p) => player_ref(*p, seen),
         Cond::EventSubjectIs(f) => filter(f, seen),
