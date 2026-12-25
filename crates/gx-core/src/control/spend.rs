@@ -12,7 +12,8 @@
 //! Option 0 is the way automatic payment takes; the others follow in cell order. Inside another
 //! payment a way is left out when the payment judge says for certain that the outer payment cannot
 //! be finished after it. All are listed where that is every way: the payment is stuck then, and the
-//! window behind offers to abandon it. With automatic payment on nothing is asked.
+//! window behind offers to abandon it. With automatic payment on nothing is asked, nor where there are
+//! more ways than a list of actions holds: the engine then takes the way of option 0.
 
 use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
@@ -21,7 +22,7 @@ use gx_state::rng::ChanceSource;
 use super::cast::autopay;
 use super::{Ctx, FrameKind, FrameRef, GameStore, StepError};
 use crate::cost::WidePips;
-use crate::legal::{Sink, arg_of, class, class_of, code};
+use crate::legal::{LIST, Sink, arg_of, class, class_of, code};
 use crate::mana;
 
 /// The units one way takes from each cell of the pool.
@@ -95,7 +96,7 @@ impl Due {
         mana::pays_cells(&cells, &self.total, self.admit)
     }
 
-    /// Whether two ways leave different mana.
+    /// Whether two ways leave different mana, and a list of actions holds them all ([`LIST`]).
     fn open(&self) -> bool {
         let pool: u32 = self.cells.iter().map(|&c| u32::from(unit::count(c))).sum();
         let kinds = self.cells.iter().filter(|&&c| unit::count(c) > 0).count();
@@ -105,9 +106,9 @@ impl Due {
         let mut n = 0;
         self.each(&mut |_| {
             n += 1;
-            n < 2
+            n <= LIST
         });
-        n > 1
+        (2..=LIST).contains(&n)
     }
 }
 
@@ -133,9 +134,12 @@ pub(super) fn asks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Result<bool, StepError> {
+    if autopay::autopay_on(cx.g) {
+        return Ok(false);
+    }
     let seat = super::pay::payer(cx, f);
     let cells = mana::pool(cx.g, seat);
-    if cells.iter().filter(|&&c| unit::count(c) > 0).count() < 2 || autopay::autopay_on(cx.g) {
+    if cells.iter().filter(|&&c| unit::count(c) > 0).count() < 2 {
         return Ok(false);
     }
     if unasked() || !due(cx, f)?.open() {
