@@ -1,0 +1,48 @@
+# CR 301.5c, 608.2h: the Equipment (83b43aba-bf9c-4da2-967d-9daa632e97d2) triggers at
+# beginning of combat to copy equipped creature. When only the creature is destroyed
+# while the trigger waits, the Equipment stays on the battlefield unattached, so current
+# information finds no equipped creature and no token copy is created.
+scenario a-real-equipment-trigger-makes-no-copy-when-only-creature-leaves
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger copy oracle multiplayer
+def "Stand-in Hazel" oracle 3ef03975-0f46-43aa-b461-bd3b6f5d4613
+def "Stand-in Ivy" oracle 83b43aba-bf9c-4da2-967d-9daa632e97d2
+def "Stand-in Elm" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Stand-in Fen" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Hazel" as @d
+card p1 battlefield "Stand-in Ivy" as @x attached @d
+card p2 hand "Stand-in Elm" as @kill
+card p2 battlefield "Stand-in Fen" as @s0
+card p2 battlefield "Stand-in Fen" as @s1
+card p2 battlefield "Stand-in Fen" as @s2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 cast @kill target @d pay @s0 pay @s1 pay @s2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+zone @d graveyard
+zone @x battlefield
+count p1 stack 1
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+tokens p1 0 creature

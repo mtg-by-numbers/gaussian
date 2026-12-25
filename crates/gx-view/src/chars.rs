@@ -177,9 +177,9 @@ use patch::{diff, patch_status};
 use seed::seed;
 use sig::{field, of as sig_of, set_field};
 pub use subtype::{
-    candidate, creature_types_of, fill_counters, fill_face, fill_family, fill_host_of,
-    fill_printed, fill_worn, fill_worn_walk, filter_subtypes, has_subtype, is_basic_land_set,
-    keeps_abilities, of as subtypes,
+    candidate, creature_types_of, fill_counters, fill_face, fill_family, fill_host_entry,
+    fill_host_of, fill_printed, fill_worn, fill_worn_walk, filter_subtypes, has_subtype,
+    is_basic_land_set, keeps_abilities, of as subtypes,
 };
 pub use trace::{L6Step, base_size, face_up, has_layer6, layer6_trace};
 

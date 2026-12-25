@@ -15,11 +15,17 @@ use gx_state::store::ObjRef;
 use gx_view::chars;
 use gx_view::derive::{Buffer, DeriveError, PullCx, Source, ViewId};
 
-/// The seat the Aura `source` (an `ObjRef` word) is attached to now.
+/// The seat the Aura `source` (an `ObjRef` word) is attached to now or was as
+/// it left the battlefield (CR 113.7a, 303.4, 608.2h).
 fn host_of<G: EmitStore + ?Sized>(g: &mut G, source: u32) -> Option<u8> {
     let slots = g.regions().slots;
-    let si = gx_state::store::resolve(slots, ObjRef::from_u32(source))?;
-    host_seat(slots.get(usize::from(si))?.attached)
+    if let Some(si) = gx_state::store::resolve(slots, ObjRef::from_u32(source)) {
+        return host_seat(slots.get(usize::from(si))?.attached);
+    }
+    if crate::act::lki::departed_host_attached_lost() {
+        return None;
+    }
+    host_seat(crate::act::lki::top_source_lki_row(g, source)?.attached)
 }
 
 /// `GET` of `ENCHANTED_PLAYER` and `ATTACKS_ENCHANTED` for the operand `v`
