@@ -26,6 +26,8 @@ group! {
     /// A token made in place of an exile is made though a player left and nothing was exiled (wrong,
     /// CR 614.6, 800.4a).
     TokenForAMoveThatIsGone,
+    /// Of two exceptions made together with a copy, only the last is read as it enters (wrong, CR 707.9b, 614.12).
+    EntryReadsOneNewException,
 }
 
 /// The `gx_state::mutant::on` name each engine point turns on.
@@ -51,6 +53,10 @@ pub const POINTS: &[(M, &str)] = &[
         "entry-reads-no-new-exception",
     ),
     (M::TokenForAMoveThatIsGone, "token-for-a-move-that-is-gone"),
+    (
+        M::EntryReadsOneNewException,
+        "entry-reads-one-new-exception",
+    ),
 ];
 
 /// No wrong engine is rule-wide: each is claim-scoped to its scenarios.
@@ -130,6 +136,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "no-token-is-made-for-damage-prevented-to-a-player-who-leaves",
         ],
     ),
+    (
+        M::EntryReadsOneNewException,
+        &["614.12", "707.9b"],
+        &["a-copy-with-an-exception-of-a-copy-of-a-double-faced-card-gets-the-counter-of-an-entering-effect"],
+    ),
 ];
 
 /// The module each wrong engine breaks.
@@ -155,4 +166,8 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::act::entering::exceptions",
     ),
     (M::TokenForAMoveThatIsGone, "gx-core::replace::rider"),
+    (
+        M::EntryReadsOneNewException,
+        "gx-core::act::entering::exceptions",
+    ),
 ];
