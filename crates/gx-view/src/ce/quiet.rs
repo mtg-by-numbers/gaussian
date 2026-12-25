@@ -325,8 +325,7 @@ pub(super) fn quiet(r: &Refresh<'_, '_, '_>) -> bool {
     // build was caught above); otherwise a counter event's `TIMESTAMP` is no
     // input of a slot with no entry (a source was decided above), so it
     // alone does not stale `ce`.
-    !derive::any_dirty(dr, watch | facet::COUNTERS, |si| {
-        let d = dr.dirty_slot(si);
+    !derive::any_dirty_mask(dr, watch | facet::COUNTERS, |si, d| {
         if d & facet::COUNTERS != 0 && hone_slot(r.facts, si) {
             return true;
         }
@@ -340,7 +339,7 @@ pub(super) fn quiet(r: &Refresh<'_, '_, '_>) -> bool {
                 || locked
                 || (statics_on && functions(r.facts, r.prog, si, copying))
                 || (riot_on && crate::ce::riot::here(r.facts, si))
-                || ctl_base_moves(r, si, ctl, entry))
+                || ctl_base_moves(r.facts, si, d, ctl, entry))
     })
 }
 
@@ -362,11 +361,18 @@ fn hone_slot(f: &Facts<'_>, si: usize) -> bool {
 /// back under a set bit no control entry holds (then the rebuild finds
 /// whether another slot still does). The base is the low nibble; the high
 /// one is reserved (D8), as the fold and `chars` read it.
-fn ctl_base_moves(r: &Refresh<'_, '_, '_>, si: usize, ctl: bool, entry: bool) -> bool {
-    if r.parts.dr.dirty_slot(si) & (facet::CONTROLLER | facet::ZONE) == 0 {
+#[inline]
+fn ctl_base_moves(
+    f: &Facts<'_>,
+    si: usize,
+    d: gx_state::event::facet::FacetSet,
+    ctl: bool,
+    entry: bool,
+) -> bool {
+    if d & (facet::CONTROLLER | facet::ZONE) == 0 {
         return false;
     }
-    if r.facts.slots.get(si).is_some_and(|s| s.ctl_base & 0xF != 0) {
+    if f.slots.get(si).is_some_and(|s| s.ctl_base & 0xF != 0) {
         return !ctl;
     }
     ctl && !entry

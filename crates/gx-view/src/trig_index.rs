@@ -366,12 +366,19 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
     (e, if counters { 0 } else { zone_classes(t.on) })
 }
 
+/// Whether face `face` of card `card` has a triggered ability, using a
+/// pre-hoisted `has_triggers` (`prog.features().triggers`) flag.
+#[inline]
+fn has_defs_with(prog: &dyn Program, has_triggers: bool, (card, face): (u16, u8)) -> bool {
+    !stub::defs(card).is_empty() || (has_triggers && prog.trigger(card, face, 0).is_some())
+}
+
 /// Whether face `face` of card `card` has a triggered ability: a stub's, or
 /// a program row's when the program has any (`Features::triggers`, a
 /// flag, so a program with none pays one call and no row lookup).
+#[inline]
 fn has_defs(prog: &dyn Program, (card, face): (u16, u8)) -> bool {
-    !stub::defs(card).is_empty()
-        || (prog.features().triggers && prog.trigger(card, face, 0).is_some())
+    has_defs_with(prog, prog.features().triggers, (card, face))
 }
 
 /// Byte offsets of the parts of a region of E = S/2 entries (08 "Data";
@@ -614,48 +621,91 @@ pub const fn zq_of_row(row: u8) -> u16 {
     }
 }
 
-/// Whether slot `si` is a source a rebuild would list: on the battlefield, not
-/// phased out (CR 702.26b), with a granted chain in the pool (CR 113.10), or —
-/// not face down and not stripped of its abilities in layer 6 — with at least
-/// one triggered ability on the face [`crate::chars::ability_face`] names
-/// (`copies`: a copy effect exists).
-fn lists(
+/// Whether slot `si` is a source a rebuild would list, with per-refresh
+/// invariants (`bf`, `has_triggers`, `copies`, `pool`) hoisted.
+#[inline]
+fn lists_fast(
     facts: &Facts<'_>,
     prog: &dyn Program,
-    (chars, copies, pool): (&[u8], bool, bool),
+    (chars, copies, pool, has_triggers, bf): (&[u8], bool, bool, bool, u8),
     si: usize,
 ) -> bool {
-    facts.slots.get(si).is_some_and(|slot| {
-        // CR 603.10e: a spell on the stack with "when this spell is countered".
-        if slot.zone == zone::stack(facts.n) {
-            return stack_rows::face(prog, (chars, copies), slot, si)
-                .is_some_and(|f| stack_rows::rows(prog, f).next().is_some());
+    let Some(slot) = facts.slots.get(si) else {
+        return false;
+    };
+    if slot.zone == bf {
+        if slot.status & status::PHASED_OUT != 0 {
+            return false;
         }
-        // CR 113.6b, 702.29c: a card newly put into its owner's graveyard is a
-        // source when one of its triggers works there. Engine point: it is not.
-        if slot.zone < zone::battlefield(facts.n)
-            && slot.zone % 3 == 2
-            && !gx_state::mutant::on("graveyard-arrival-not-a-source")
-        {
-            return hear::yard_source(prog, slot);
+        if pool && crate::chars::grants_at(chars, si).1 != 0 {
+            return true;
         }
-        // CR 113.6b, 903.6: a card newly put into the command zone is a source
-        // when one of its triggers works there; an emblem's rows are its own.
-        if slot.zone == zone::command(facts.n) && !crate::emblem::functions(slot, prog, facts.n) {
-            return hear::command_source(prog, slot);
+        if slot.status & status::FACE_DOWN != 0 {
+            return false;
         }
-        // CR 113.6b: a card newly exiled is a source when one of its triggers works there.
-        if slot.zone == zone::exile(facts.n) {
-            return hear::exile_source(prog, slot);
+        if !copies && slot.pile == 0 {
+            if !has_triggers && stub::defs(slot.card).is_empty() {
+                return false;
+            }
+            if slot.face & crate::ce::part::copy_val::PROFILE != 0
+                || crate::chars::flags_at(chars, si) & crate::chars::ch_flag::LOST_ALL != 0
+            {
+                return false;
+            }
+            let face = crate::chars::printed_face(prog, slot.card, slot.face);
+            return has_defs_with(prog, has_triggers, (slot.card, face));
         }
-        crate::emblem::functions(slot, prog, facts.n)
-            && slot.status & status::PHASED_OUT == 0
-            && ((pool && crate::chars::grants_at(chars, si).1 != 0)
-                || (slot.status & status::FACE_DOWN == 0
-                    && crate::chars::flags_at(chars, si) & crate::chars::ch_flag::LOST_ALL == 0
-                    && crate::chars::ability_faces(prog, (copies, facts.piles), slot, chars, si)
-                        .any(|f| has_defs(prog, f))))
-    })
+        return crate::chars::flags_at(chars, si) & crate::chars::ch_flag::LOST_ALL == 0
+            && crate::chars::ability_faces(prog, (copies, facts.piles), slot, chars, si)
+                .any(|f| has_defs_with(prog, has_triggers, f));
+    }
+    lists_off_bf(
+        facts,
+        prog,
+        (chars, copies, pool, has_triggers, bf),
+        si,
+        slot,
+    )
+}
+
+#[cold]
+#[inline(never)]
+fn lists_off_bf(
+    facts: &Facts<'_>,
+    prog: &dyn Program,
+    (chars, copies, pool, has_triggers, bf): (&[u8], bool, bool, bool, u8),
+    si: usize,
+    slot: &gx_state::store::d01_store_identity_zones::Slot,
+) -> bool {
+    // CR 603.10e: a spell on the stack with "when this spell is countered".
+    if slot.zone == zone::stack(facts.n) {
+        return stack_rows::face(prog, (chars, copies), slot, si)
+            .is_some_and(|f| stack_rows::rows(prog, f).next().is_some());
+    }
+    // CR 113.6b, 702.29c: a card newly put into its owner's graveyard is a
+    // source when one of its triggers works there. Engine point: it is not.
+    if slot.zone < bf
+        && slot.zone % 3 == 2
+        && !gx_state::mutant::on("graveyard-arrival-not-a-source")
+    {
+        return hear::yard_source(prog, slot);
+    }
+    // CR 113.6b, 903.6: a card newly put into the command zone is a source
+    // when one of its triggers works there; an emblem's rows are its own.
+    if slot.zone == zone::command(facts.n) && !crate::emblem::functions(slot, prog, facts.n) {
+        return hear::command_source(prog, slot);
+    }
+    // CR 113.6b: a card newly exiled is a source when one of its triggers works there.
+    if slot.zone == zone::exile(facts.n) {
+        return hear::exile_source(prog, slot);
+    }
+    crate::emblem::functions(slot, prog, facts.n)
+        && slot.status & status::PHASED_OUT == 0
+        && ((pool && crate::chars::grants_at(chars, si).1 != 0)
+            || (slot.status & status::FACE_DOWN == 0
+                && crate::chars::flags_at(chars, si) & crate::chars::ch_flag::LOST_ALL == 0
+                && crate::chars::ability_faces(prog, (copies, facts.piles), slot, chars, si)
+                    .any(|f| has_defs_with(prog, has_triggers, f))))
 }
 
 /// Whether any slot with a dirty input or owed to the view (another view took
@@ -667,8 +717,16 @@ fn slots_moved(r: &Refresh<'_, '_, '_>, lay: Layout) -> bool {
     // A slot that gained or lost a granted list is a source either way, so
     // the pool's header and the slot's count are part of the test.
     let pool = crate::chars::granted_high_water(&*r.parts.chars_spill) != 0;
+    let has_triggers = p.features().triggers;
+    let bf = zone::battlefield(f.n);
+    let by_obj = buf
+        .get(lay.by_object()..lay.by_object() + 2 * f.slots.len())
+        .unwrap_or(&[])
+        .as_chunks::<2>()
+        .0;
     derive::any_owed(&r.parts.dr, SLOT_INPUTS, OWED, |si| {
-        u16_at(buf, lay.by_object() + 2 * si) != NIL || lists(f, p, (ch, copies, pool), si)
+        let head = by_obj.get(si).map_or(NIL, |b| u16::from_le_bytes(*b));
+        head != NIL || lists_fast(f, p, (ch, copies, pool, has_triggers, bf), si)
     })
 }
 
@@ -682,7 +740,7 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     let delayed_moved = r.full || r.parts.dr.view_generation(derive::TRIG_SEEN) != seen;
     let moved = !r.full && slots_moved(r, lay);
     if !delayed_moved && !moved {
-        r.parts.dr.take_slots(r.take_slot);
+        r.parts.dr.take_slots_for(r.take_slot, OWED);
         r.parts.dr.clear_owed(OWED);
         return Ok(0);
     }
