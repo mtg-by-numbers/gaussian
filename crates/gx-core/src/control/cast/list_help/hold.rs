@@ -698,12 +698,13 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         let Some(board) = self.reads(cx, (seat, slot)) else {
             return false;
         };
-        // Another way than the printed cast is read with the card where it is.
+        // An alternative cost is read with the card where it is.
         match self.way {
             None => ask::cast(cx, seat, (slot, face), at, board),
-            Some(_) if board.moved() => false,
-            Some(Way::Alternative) => ask::alternative(cx, seat, (slot, face), at),
-            Some(Way::Yard(f, mode)) => ask::from_yard(cx, seat, (slot, f, mode), at),
+            Some(Way::Yard(f, mode)) => ask::from_yard(cx, seat, (slot, f, mode), at, board),
+            Some(Way::Alternative) => {
+                !board.moved() && ask::alternative(cx, seat, (slot, face), at)
+            }
         }
     }
 

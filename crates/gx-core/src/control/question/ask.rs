@@ -41,6 +41,7 @@ const WALK: &[&str] = &[
     "coupled-pool-legs-ignored",
     "declared-attacker-always-taps-others",
     "declared-attacker-pays-nothing",
+    "escape-ignores-mana-sacrifice",
     "forage-mana-uncounted",
     "hand-leg-keeps-one-more",
     "life-spent-on-mana-that-cannot-pay",
@@ -78,6 +79,7 @@ const WALK: &[&str] = &[
     "tap-pick-lists-every-permanent",
     "tapless-tap-leg-never-paired",
     "tap-then-sac-counted-once",
+    "yard-source-counted-without-cards",
 ];
 #[cfg(not(debug_assertions))]
 const WALK: &[&str] = &[];
@@ -409,7 +411,7 @@ const YARD: u8 = 0x10;
 
 /// Whether the cast of the graveyard card in `slot` by a permission of its own, `face` and
 /// `mode` of its cast code, can be paid, what that cost takes besides mana included (CR 118.9, 601.2g,
-/// 601.2h, 702.34a, 702.127a); `at` as in [`cast`].
+/// 601.2h, 702.34a, 702.127a); `at` and `board` as in [`cast`].
 #[cold]
 #[inline(never)]
 pub(in crate::control) fn from_yard<
@@ -422,18 +424,49 @@ pub(in crate::control) fn from_yard<
     seat: u8,
     (slot, face, mode): (u16, u8, u8),
     at: Option<&Pips>,
+    board: cast::Reads,
 ) -> bool {
     // Engine point (wrong): the walk alone says what a graveyard cast can be paid with.
     if gx_state::mutant::on("yard-cast-judge-unasked") {
         return false;
     }
-    let q = (slot, face | YARD, false, at.copied());
+    // Engine point (wrong): a source whose amount counts the graveyard is left out.
+    let counts = !gx_state::mutant::on("yard-cast-judge-count-left-out");
+    let (id, moved) = ((slot, face, mode), board.moved());
+    if moved && !counts {
+        return false;
+    }
+    let q = (slot, face | YARD, moved, at.copied());
     if let Some(said) = cx.env.judge.said(&q) {
         return said;
     }
-    let c = code(class::CAST, super::super::cast::operand(slot, face, mode));
-    let a = play(cx, seat, c, 0).map(|a| at.map_or(a, |t| a.at_total(*t)));
-    let said = Purse::new(cx, seat).is_ok_and(|mut purse| yes(a, &mut purse));
+    let Ok(mut purse) = Purse::new(cx, seat) else {
+        return false;
+    };
+    let at_total = |a: Asked| at.map_or(a, |t| a.at_total(*t));
+    let a = if moved {
+        super::listed::yard(cx, seat, id)
+    } else {
+        play(
+            cx,
+            seat,
+            code(class::CAST, super::super::cast::operand(slot, face, mode)),
+            0,
+        )
+    };
+    let amount = a.as_ref().is_ok_and(Asked::leaves_yard);
+    let mut said = yes(a.map(at_total), &mut purse);
+    // The graveyard is counted once the card has left it, and a card discarded for mana can raise the
+    // count, as for [`cast`].
+    if !said && amount && counts {
+        said = !moved && yes(super::listed::yard(cx, seat, id).map(at_total), &mut purse) || {
+            let first = fall::first(cx, (seat, Some(slot)), |cx, add| {
+                let a = super::listed::yard(cx, seat, id).map(at_total);
+                yes(a.and_then(|a| a.all().with(&[add]).ok_or(Skip::Room)), &mut purse).then_some(())
+            });
+            first.is_ok_and(|f| f.is_some())
+        };
+    }
     cx.env.judge.keep(q, said);
     said
 }

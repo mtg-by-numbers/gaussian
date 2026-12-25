@@ -17,6 +17,9 @@ group! {
     /// It is not asked for a cast from the graveyard, with flashback or aftermath, so one
     /// that another choice pays for is not offered (wrong, CR 601.2g, 601.2h, 702.34a, 702.127a).
     YardCastJudgeUnasked,
+    /// For such a cast a source that counts the cards of the graveyard is left out, so one that it
+    /// pays for after a card is discarded for mana is not offered (wrong, CR 601.2g, 702.34a).
+    YardCastJudgeCountLeftOut,
     /// A card that a mana ability puts into the graveyard stands in for the one that an ability's own
     /// cost exiles, its source, so that source is exiled for mana too (wrong, CR 118.3, 602.2b, 702.128a).
     JudgeFallenCardStandsIn,
@@ -121,6 +124,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ListingJudgeInDoubtLists, "listing-judge-in-doubt-lists"),
     (M::HandAbilityJudgeUnasked, "hand-ability-judge-unasked"),
     (M::YardCastJudgeUnasked, "yard-cast-judge-unasked"),
+    (M::YardCastJudgeCountLeftOut, "yard-cast-judge-count-left-out"),
     (M::JudgeFallenCardStandsIn, "judge-fallen-card-stands-in"),
     (M::CoupledSearchNoIsSure, "coupled-search-no-is-sure"),
     (
@@ -198,6 +202,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::YardCastJudgeUnasked,
         &["601.2g", "702.34a", "702.127a"],
         &["a-flashback-cost-that-two-sources-pay-by-tapping-two-others-is-offered", "an-aftermath-half-is-offered-where-a-source-exiles-the-one-given-up"],
+    ),
+    (
+        M::YardCastJudgeCountLeftOut,
+        &["601.2g", "702.34a"],
+        &["a-flashback-cost-is-offered-where-a-card-discarded-for-mana-raises-what-another-source-adds"],
     ),
     (
         M::ListingJudgeUnasked,
@@ -366,6 +375,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ListingJudgeInDoubtLists, "gx-core::control::question::ask"),
     (M::HandAbilityJudgeUnasked, "gx-core::control::activate::hand"),
     (M::YardCastJudgeUnasked, "gx-core::control::question::ask"),
+    (M::YardCastJudgeCountLeftOut, "gx-core::control::question::ask"),
     (M::JudgeFallenCardStandsIn, "gx-core::control::question"),
     (M::CoupledSearchNoIsSure, "gx-core::mana"),
     (
