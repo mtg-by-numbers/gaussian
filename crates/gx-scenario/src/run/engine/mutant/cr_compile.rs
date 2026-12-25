@@ -253,6 +253,7 @@ impl super::Mutation {
             Self::DieRoll(m) => Some(super::die_roll::toggle(m)),
             Self::CombatLeaves(m) => Some(super::combat_leaves::toggle(m)),
             Self::ExchangeControl(m) => Some(super::exchange_control::toggle(m)),
+            Self::SubjectIfOther(m) => Some(super::subject_if_other::toggle(m)),
             Self::CrCompileDamagedObject(m) => {
                 Some(super::cr_compile_damaged_object::toggle(m))
             }

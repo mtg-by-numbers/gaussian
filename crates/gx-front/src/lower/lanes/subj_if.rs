@@ -4,6 +4,7 @@
 //! | Event | Lowering |
 //! |---|---|
 //! | the object leaves the battlefield | the test joins the event's filter: what it was as it last existed never changes (CR 603.10a) |
+//! | the same, tested against a number of another object | the same, and the body is under the test again: that number can change (CR 603.4) |
 //! | a spell cast, tested for having been kicked | the same: how it was cast never changes (CR 702.33d) |
 //! | any other event about one object | the same, and the body is under the test again, for it can change before the ability resolves |
 //!
@@ -67,6 +68,15 @@ fn joined(ev: &Value, f: &Value) -> Option<(Value, bool)> {
     Some((Value::Obj(vec![(k.clone(), Value::Obj(new))]), fixed))
 }
 
+/// Whether the test `f` reads a number of another object.
+fn compares(f: &Value) -> bool {
+    match f {
+        Value::Obj(m) => kind(f) == Some("ObjectProperty") || m.iter().any(|(_, x)| compares(x)),
+        Value::Arr(a) => a.iter().any(compares),
+        _ => false,
+    }
+}
+
 /// The triggered ability `x` on `ev` without its intervening "if" about the event's object, as
 /// the ability's members and its event; `None` for any other "if".
 pub fn split(x: &Value, ev: &Value) -> Option<(Value, Value)> {
@@ -83,7 +93,8 @@ pub fn split(x: &Value, ev: &Value) -> Option<(Value, Value)> {
     if !fixed && super::evsubj_ref::subject_filter(test).is_some() {
         return None;
     }
-    let again = !fixed;
+    // Scoped wrong lowering (CR 603.4): the number of the other object is read once.
+    let again = !fixed || (compares(f) && !crate::toggle::on("subject-if-other-read-once"));
     let _ = x.get("body"); // Read here: the copy holds it under another member's name (#3536).
     let members = (x.obj()?.iter())
         .map(|(n, v)| {

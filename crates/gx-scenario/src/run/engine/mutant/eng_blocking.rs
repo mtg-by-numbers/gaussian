@@ -27,8 +27,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::AnyBlockerCounts,
         &["509.1g"],
         &[
-            "a-real-ability-targets-only-a-creature-blocking-its-source",
-            "a-real-becomes-blocked-trigger-weakens-only-its-own-blockers",
+            "a-real-trigger-counts-the-creatures-blocking-the-creature-it-is-about",
+            "a-real-spell-returns-every-creature-paired-with-its-target",
         ],
     ),
     (

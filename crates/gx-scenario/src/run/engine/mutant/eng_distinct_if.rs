@@ -11,6 +11,10 @@ group! {
     OpponentPoisonIfReadsYou,
     /// "Is dealt 3 or more damage" asks it of each source alone (wrong, CR 510.2, 603.2c).
     EventDamageReadsOneSource,
+    /// A trigger on removed counters reads the damage, not the counters there were (wrong, CR 120.3c).
+    RemovedCountersAreTheDamage,
+    /// Counters two sources take off at once trigger "one or more" twice (wrong, CR 603.2c).
+    RemovalsAtOnceTriggerEach,
 }
 
 /// Engine point names.
@@ -18,6 +22,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::DistinctIfCountsObjects, "distinct-if-counts-objects"),
     (M::OpponentPoisonIfReadsYou, "opponent-poison-if-reads-you"),
     (M::EventDamageReadsOneSource, "event-damage-reads-one-source"),
+    (M::RemovedCountersAreTheDamage, "removed-counters-are-the-damage"),
+    (M::RemovalsAtOnceTriggerEach, "removals-at-once-trigger-each"),
 ];
 
 /// No rule-wide mutants.
@@ -46,6 +52,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["608.2h"],
         &["a-real-creature-dealt-three-damage-by-two-sources-at-once"],
     ),
+    (
+        M::RemovedCountersAreTheDamage,
+        &["608.2h"],
+        &["a-real-planeswalker-loses-no-more-loyalty-than-it-has"],
+    ),
+    (
+        M::RemovalsAtOnceTriggerEach,
+        &["603.2c"],
+        &["a-real-planeswalker-hit-by-two-attackers-triggers-once"],
+    ),
 ];
 
 /// Module each engine point breaks.
@@ -61,5 +77,10 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::EventDamageReadsOneSource,
         "gx-core::trigger::cond::damage",
+    ),
+    (M::RemovedCountersAreTheDamage, "gx-core::act"),
+    (
+        M::RemovalsAtOnceTriggerEach,
+        "gx-core::trigger::last_removed",
     ),
 ];

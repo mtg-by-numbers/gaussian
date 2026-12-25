@@ -30,11 +30,27 @@ fn an_ability_that_asks_after_its_attacker_left_refuses() {
     assert_eq!(why("Activated", cost).as_deref(), Some(LEFT));
 }
 
-/// An attacker that is still there, and a cost that gives up something else, are answered.
+/// The attacker can be removed while the ability waits: a target or a set of its blockers is
+/// refused, a bonus for the attacker itself is not (CR 608.2b, 608.2h).
 #[test]
-fn an_ability_whose_attacker_is_there_is_not_refused() {
-    let blocked = r#""event":{"Object":{"event":"BecomesBlocked"}}"#;
-    assert_eq!(why("Triggered", blocked), None);
-    let cost = r#""cost":{"parts":[{"Sacrifice":{"objects":{"kind":"Zone","args":{"kind":"Any"}}}}]}"#;
-    assert_eq!(why("Activated", cost), None);
+fn an_ability_that_waits_for_its_attackers_blockers_refuses() {
+    let on = |body: &str| {
+        let text = format!(
+            r#"{{"kind":"Triggered","args":{{"event":{{"Object":{{"event":"BecomesBlocked"}}}},"body":{body}}}}}"#
+        );
+        refused(&parse(text.as_bytes()).expect("sample JSON parses"))
+    };
+    let count = format!(r#"{{"kind":"CountObjects","args":{{"filter":{BLOCKING}}}}}"#);
+    let set = format!(r#"{{"kind":"Zone","args":{{"filter":{BLOCKING}}}}}"#);
+    let pump = format!(r#"{{"kind":"Pump","args":{{"power":{count}}}}}"#);
+    assert_eq!(on(&pump), None);
+    assert_eq!(on(&set).as_deref(), Some(LEFT));
+    assert_eq!(on(&count).as_deref(), Some(LEFT));
+    let held = |of: &str| {
+        format!(
+            r#"{{"kind":"CreateContinuousEffect","args":{{"duration":{{"WhileControlled":{{"object":{{"kind":"{of}"}}}}}},"affected":{set}}}}}"#
+        )
+    };
+    assert_eq!(on(&held("Source")), None);
+    assert_eq!(on(&held("AbilityController")).as_deref(), Some(LEFT));
 }

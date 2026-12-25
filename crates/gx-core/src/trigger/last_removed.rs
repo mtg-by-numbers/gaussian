@@ -53,6 +53,16 @@ fn removal_row(prog: &dyn Program, e: &TrigEntry) -> Option<u8> {
     (t.on == On::Enter).then_some(t.this)
 }
 
+/// Whether `ev` takes counters off an object and entry `e` hears "one or more" of them: what one
+/// event takes off is one occurrence (CR 603.2c). Engine point: each removal is its own.
+#[inline(always)]
+pub(super) fn one_or_more(prog: &dyn Program, e: &TrigEntry, ev: &Event) -> bool {
+    ev.kind == K::RemoveCounters as u8
+        && ev.a != 0
+        && removal_row(prog, e).is_some_and(|this| !removal_each(this))
+        && !(gx_state::mutant::LIVE && gx_state::mutant::on("removals-at-once-trigger-each"))
+}
+
 /// Whether entry `e` hears a removal of any number, not only the last one.
 pub(super) fn every(prog: &dyn Program, e: &TrigEntry) -> bool {
     removal_row(prog, e).is_some_and(|this| removal_mode(this) != 0)
