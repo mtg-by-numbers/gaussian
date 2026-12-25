@@ -437,6 +437,47 @@ fn apply_rewrite<G: EmitStore + Source + ?Sized>(
     rewrite(g, ch, rows, at, e.routine)
 }
 
+/// Drops row `at` and any staged children that belonged to it.
+fn drop_row(rows: &mut Rows<'_>, at: usize, ev: &Event) -> u8 {
+    rows.remove(at);
+    if ev.kind == K::ZoneMove as u8 {
+        crate::act::entering::changed::drop_after(rows, at);
+    } else if crate::act::entering::turn::is_turn(ev) {
+        crate::act::entering::turn::drop_staged(rows, at, ev.a);
+    }
+    result::SKIPPED
+}
+
+/// Redirects row `at` to zone `arg` (exile rider/madness when `exile`) and drops any entering
+/// effect staged for a move that no longer goes to the battlefield.
+fn redirect_row<G: EmitStore + ?Sized>(
+    g: &mut G,
+    rows: &mut Rows<'_>,
+    at: usize,
+    ev: &Event,
+    arg: u16,
+    exile: bool,
+) -> u8 {
+    if let Some(to) = redirect_zone(g, ev, arg) {
+        let next = if exile {
+            ev.with_c(pack_dest(to, Pos::Top))
+        } else {
+            values::redirected(g, ev, to)
+        };
+        if let Some(r) = rows.ev.get_mut(at) {
+            *r = next;
+        }
+        if ev.kind == K::ZoneMove as u8 && to != gx_state::zone::battlefield(g.regions().n) {
+            crate::act::entering::changed::drop_after(rows, at + 1);
+        }
+    }
+    if exile {
+        result::MODIFIED
+    } else {
+        values::redirect_result(ev)
+    }
+}
+
 /// Runs routine `id` on row `at`; returns the result bit. A row that ends
 /// dropped is removed.
 pub fn rewrite<G: EmitStore + ?Sized>(
@@ -454,13 +495,7 @@ pub fn rewrite<G: EmitStore + ?Sized>(
         }
     };
     Ok(match routine::form(id) {
-        routine::DROP => {
-            rows.remove(at);
-            if crate::act::entering::turn::is_turn(&ev) {
-                crate::act::entering::turn::drop_staged(rows, at, ev.a);
-            }
-            result::SKIPPED
-        }
+        routine::DROP => drop_row(rows, at, &ev),
         routine::PREVENT if counters::is_rider(id) => counters::prevent_and_change(rows, at, arg)?,
         routine::PREVENT if then::is_then(id) => then::apply(g, ch, rows, at, arg)?,
         // The rider is staged once the entry is applied (`rider::after`).
@@ -499,18 +534,15 @@ pub fn rewrite<G: EmitStore + ?Sized>(
             );
             result::MODIFIED
         }
-        routine::REDIRECT => {
-            if let Some(to) = redirect_zone(g, &ev, arg) {
-                set(rows, values::redirected(g, &ev, to));
-            }
-            values::redirect_result(&ev)
-        }
-        routine::EXILE_RIDER | routine::MADNESS => {
-            if let Some(to) = redirect_zone(g, &ev, u16::from(crate::exec::zone_code::EXILE)) {
-                set(rows, ev.with_c(pack_dest(to, Pos::Top)));
-            }
-            result::MODIFIED
-        }
+        routine::REDIRECT => redirect_row(g, rows, at, &ev, arg, false),
+        routine::EXILE_RIDER | routine::MADNESS => redirect_row(
+            g,
+            rows,
+            at,
+            &ev,
+            u16::from(crate::exec::zone_code::EXILE),
+            true,
+        ),
         routine::REPEAT => tokens::repeat(g, rows, at, arg)?,
         routine::COUNTER_INSTEAD => counters::remove_instead(rows, at, arg)?,
         routine::ZONE_REPL => zone_redirect::rewrite(g, rows, at, arg)?,

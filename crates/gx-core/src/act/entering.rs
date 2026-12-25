@@ -458,9 +458,17 @@ where
     G::Derived: Buffer,
 {
     let mut hosting = false;
+    let mut skip_enters = false;
     for ev in events {
+        if skip_enters && ev.kind == K::CeAdd as u8 && changed::is(ev) {
+            continue;
+        }
+        if ev.kind == K::ZoneMove as u8 {
+            skip_enters = false;
+        }
         if scan.has_stranded() && dropped_move(g, pcx.prog, events, ev) {
             rows.result |= crate::replace::result::SKIPPED;
+            skip_enters = ev.kind == K::ZoneMove as u8;
             continue;
         }
         if scan.0 & Scan::AURA != 0 {
@@ -468,6 +476,7 @@ where
                 aura::Outcome::Keep => {}
                 aura::Outcome::Stay => {
                     rows.result |= crate::replace::result::SKIPPED;
+                    skip_enters = true;
                     continue;
                 }
                 aura::Outcome::To(dest) => {
@@ -475,6 +484,7 @@ where
                         batch,
                         ..ev.with_c(dest)
                     })?;
+                    skip_enters = true;
                     continue;
                 }
                 aura::Outcome::Choose => {
@@ -687,7 +697,7 @@ where
                         d,
                         pcx,
                         (si, mf, Exceptions::of(rows.rows(), &ev)),
-                        &ev,
+                        (&ev, rows.rows()),
                     )?));
         let own_entry = own_entry.filter(|_| !suppressed);
         if own_entry.is_none() && !has_grants {

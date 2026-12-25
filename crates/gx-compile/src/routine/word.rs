@@ -564,12 +564,18 @@ fn looped(
     if !own && crate::toggle::on("batched-word-dropped") {
         return Ok(());
     }
+    let was = t.batched;
     if own {
         t.lines.push("BATCH_OPEN".into());
+        if !t.entering.is_empty() {
+            t.batched = true;
+        }
     }
     let head = t.pc();
     t.lines.push(String::new());
-    super::line(arm, c, t)?;
+    let res = super::line(arm, c, t);
+    t.batched = was;
+    res?;
     if !t.after_batch.is_empty() {
         t.after_batch.clear();
         return Err("compile:registers".into());

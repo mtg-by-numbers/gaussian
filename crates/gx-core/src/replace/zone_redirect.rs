@@ -176,6 +176,7 @@ pub(super) fn rewrite<G: EmitStore + ?Sized>(
     if let Some(r) = rows.ev.get_mut(at) {
         *r = ev.with_c(pack_dest(library, Pos::Top));
     }
+    crate::act::entering::changed::drop_after(rows, at + 1);
     // CR 800.4a: a seat that has left has no library to shuffle (phase 3 skips it).
     rows.insert_child(at, crate::act::shuffle::marker(ev.batch, owner, ev.a))?;
     if arg == REVEALED_SHUFFLED {

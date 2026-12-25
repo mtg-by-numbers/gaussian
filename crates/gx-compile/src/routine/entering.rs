@@ -59,6 +59,9 @@ pub(super) fn take(t: &mut Text<'_>) -> Vec<usize> {
 
 /// Puts the effects `enter` on the object the put before left in `o`.
 pub(super) fn with(enter: &[usize], o: &str, lines: &mut Vec<String>) {
+    if crate::toggle::on("created-effect-skipped") {
+        return;
+    }
     lines.extend(
         enter
             .iter()

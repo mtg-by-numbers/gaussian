@@ -41,6 +41,12 @@ power @art 4
 power @ench 4
 tapped @art
 tapped @ench
+decision p2 trigger-order
+
+[actions]
+p2 order 0
+
+[expect]
 count p2 stack 2
 
 [actions]

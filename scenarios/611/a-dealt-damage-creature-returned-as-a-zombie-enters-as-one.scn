@@ -1,0 +1,63 @@
+# CR 611.2e: a creature (Oracle id 8110f092-41b0-4e53-a7d7-f7e3cbc4a52a) triggers when a creature
+# it dealt damage to this turn dies and returns that card under its controller's control as a black
+# Zombie in addition. It enters so: the creature of p1 (Oracle id
+# 2916f041-f080-450f-ae79-dc09076d971a) triggers when another Zombie enters under its control.
+scenario a-dealt-damage-creature-returned-as-a-zombie-enters-as-one
+cites 611.2e
+source cr-rule 611.2e
+seats 4
+format commander
+tag battlefield layers entry trigger oracle multiplayer
+def "Stand-in Horror" oracle 8110f092-41b0-4e53-a7d7-f7e3cbc4a52a
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Mourner" oracle 2916f041-f080-450f-ae79-dc09076d971a
+
+[setup]
+card p1 battlefield "Stand-in Horror" as @horror
+card p1 battlefield "Stand-in Mourner" as @mourner
+card p2 battlefield "Moss Bear" as @bear
+life p1 20
+life p2 20
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @horror p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @bear @horror
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear battlefield
+controller @bear p1
+subtype @bear Zombie
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 21
+life p2 19

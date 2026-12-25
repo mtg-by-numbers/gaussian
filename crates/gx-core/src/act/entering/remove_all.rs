@@ -24,7 +24,7 @@ use crate::replace::ReplError;
 use super::exceptions::Exceptions;
 
 mod project_own;
-use project_own::project_own;
+use project_own::flush_own;
 
 /// Prospective battlefield characteristics of an entering permanent, face down
 /// included (CR 614.12, 708.2a).
@@ -574,6 +574,10 @@ fn apply_part(
             set_field(&mut ent.sig, pf::sig::KEYWORDS, 48, k & !drop);
         }
         Op::RemoveAll => return true,
+        Op::SetPt if !part.from_regs => {
+            ent.power = part.p;
+            ent.toughness = part.t;
+        }
         _ => {}
     }
     false
@@ -644,14 +648,14 @@ pub(super) fn check<G: EmitStore + Source + ?Sized>(
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
     target: Target,
-    ev: &Event,
+    at: (&Event, &[Event]),
 ) -> Result<bool, ReplError>
 where
     G::Derived: Buffer,
 {
     pcx.pull(&*g, d, ViewId::Ce).map_err(ReplError::Derive)?;
     if ce::has_remove_all(&d.view()) {
-        loses_abilities(g, d, pcx, target, ev)
+        loses_abilities(g, d, pcx, target, at)
     } else {
         Ok(false)
     }
@@ -659,7 +663,7 @@ where
 
 /// Whether an active layer-6 `Op::RemoveAll` continuous effect would remove all
 /// abilities from the entering permanent in slot `si` as it enters under
-/// `ZoneMove` `ev`, after projecting existing Layer 2/4/5/6 effects (CR 614.12).
+/// `ZoneMove` `at.0`, after projecting existing Layer 2/4/5/6 effects (CR 614.12).
 #[cold]
 #[inline(never)]
 pub(super) fn loses_abilities<G: EmitStore + Source + ?Sized>(
@@ -667,12 +671,12 @@ pub(super) fn loses_abilities<G: EmitStore + Source + ?Sized>(
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
     target: Target,
-    ev: &Event,
+    at: (&Event, &[Event]),
 ) -> Result<bool, ReplError>
 where
     G::Derived: Buffer,
 {
-    Ok(project(g, d, pcx, target, (ev, &[]))?.is_some_and(|(_, lost)| lost))
+    Ok(project(g, d, pcx, target, at)?.is_some_and(|(_, lost)| lost))
 }
 
 /// The characteristics an entering permanent has on the battlefield.
@@ -724,28 +728,28 @@ pub(super) fn project_in<G: EmitStore + ?Sized>(
         .get(core::mem::offset_of!(SeatHeader, left))
         .copied()
         .unwrap_or(0);
-    // Its own statics, then what the batch puts on it, which is newer (CR 613.7n, 611.2e).
-    let below = |ent: &mut Prospective| {
-        project_own(prog, (&r, ch, si), ent, left);
-        for p in super::changed::parts(prog, staged, ev).filter(|p| p.layer < layer::L6) {
-            let you = ent.ctl;
-            apply_part(prog, ent, &p, (you, left), None);
-        }
-    };
+    let added = super::changed::span(staged, ev);
     let pfs = prog.has_part_filters();
     let mut multi = MultiTrack::EMPTY;
-    let mut own = false;
+    let mut own_upto = 0u8;
     let mut lost = false;
     for i in 0..ce::count(ch) {
         let Some(e) = ce::entry(ch, i) else {
             continue;
         };
-        if e.layer >= layer::L6 && !own {
-            own = true;
-            below(&mut ent);
-        }
         if e.layer > layer::L6 {
             break;
+        }
+        if e.layer.saturating_sub(1) > own_upto {
+            flush_own(
+                prog,
+                (&r, ch, si),
+                &mut ent,
+                left,
+                added,
+                &mut own_upto,
+                e.layer - 1,
+            );
         }
         if e.layer < layer::L2 || e.scope != ce_scope::NONE || e.flags & ce::flag::LOCKED != 0 {
             continue;
@@ -759,12 +763,22 @@ pub(super) fn project_in<G: EmitStore + ?Sized>(
         let args = (si, &mut ent, &mut multi);
         lost |= project_entry(prog, &r, ch, (pfs, left), args, (&e, &part));
     }
-    if !own {
-        below(&mut ent);
-    }
-    for p in super::changed::parts(prog, staged, ev).filter(|p| p.layer == layer::L6) {
-        let you = ent.ctl;
-        lost |= apply_part(prog, &mut ent, &p, (you, left), None);
+    flush_own(
+        prog,
+        (&r, ch, si),
+        &mut ent,
+        left,
+        added,
+        &mut own_upto,
+        layer::L5,
+    );
+    if !added.is_empty() {
+        for p in super::changed::parts_in(prog, added) {
+            if p.layer == layer::L6 || p.layer == layer::L7B {
+                let you = ent.ctl;
+                lost |= apply_part(prog, &mut ent, &p, (you, left), None);
+            }
+        }
     }
     let projected = Projected {
         types: ent.types,

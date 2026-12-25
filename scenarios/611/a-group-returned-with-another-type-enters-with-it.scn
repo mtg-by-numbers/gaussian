@@ -34,6 +34,12 @@ p4 pass
 [expect]
 controller @two p1
 subtype @two Zombie
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
 count p1 stack 2
 
 [actions]

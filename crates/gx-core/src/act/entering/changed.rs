@@ -6,11 +6,14 @@
 //! the record's routine and part, as `b` names the copied value on the row of an entry copy
 //! (`copying`). A flag tells the two apart.
 //!
-//! Cost: nothing for a batch with no such row; else one scan of the batch per test of its entries.
+//! Cost: one pass of `rows` when the batch holds no such row (no scan per layer or per test); else
+//! one scan of the batch per test of its entries.
 
 use gx_state::event::{Event, EventKind as K};
 use gx_view::ce;
 use gx_view::ce::part::{Part, Program};
+
+use crate::replace::Rows;
 
 /// The flag of a `CeAdd` row whose `b` names the parts its object enters with.
 const ENTERS: u8 = 4;
@@ -22,31 +25,74 @@ pub(crate) fn row(ev: Event, (routine, part): (u16, u8)) -> Event {
 }
 
 /// Whether `r`, a `CeAdd` row, is such a one.
+#[inline]
 pub(super) fn is(r: &Event) -> bool {
     r.flags() & ENTERS != 0
 }
 
-/// The parts the batch `rows` puts on the object the move `ev` makes, as it enters: the rows after that
-/// move, before the next one.
-pub(super) fn parts<'a>(
-    prog: &'a dyn Program,
-    rows: &'a [Event],
-    ev: &Event,
-) -> impl Iterator<Item = Part> + 'a {
+/// The rows of `rows` after move `ev` (before the next move) when the batch holds any entering
+/// effect; empty otherwise.
+#[inline]
+pub(super) fn span<'a>(rows: &'a [Event], ev: &Event) -> &'a [Event] {
+    if !rows.iter().any(|r| r.kind == K::CeAdd as u8 && is(r)) {
+        return &[];
+    }
+    span_slow(rows, ev)
+}
+
+#[cold]
+#[inline(never)]
+fn span_slow<'a>(rows: &'a [Event], ev: &Event) -> &'a [Event] {
+    // Engine point (CR 614.12, wrong): a replacement reads the object without the effect.
+    if gx_state::mutant::on("entry-effect-unread") {
+        return &[];
+    }
     let me = super::made_ref(ev);
     let mv = |r: &Event| r.kind == K::ZoneMove as u8;
-    // Engine point (CR 614.12, wrong): a replacement reads the object without the effect.
-    let from = rows
+    let Some(i) = rows.iter().position(|r| mv(r) && super::made_ref(r) == me) else {
+        return &[];
+    };
+    let rest = rows.get(i + 1..).unwrap_or(&[]);
+    let end = rest.iter().position(mv).unwrap_or(rest.len());
+    let slice = rest.get(..end).unwrap_or(&[]);
+    if slice.iter().any(|r| r.kind == K::CeAdd as u8 && is(r)) {
+        slice
+    } else {
+        &[]
+    }
+}
+
+/// The parts carried by the entering-effect `CeAdd` rows inside `slice` (from [`span`]).
+pub(super) fn parts_in<'a>(
+    prog: &'a dyn Program,
+    slice: &'a [Event],
+) -> impl Iterator<Item = Part> + 'a {
+    slice
         .iter()
-        .position(|r| mv(r) && super::made_ref(r) == me)
-        .filter(|_| !gx_state::mutant::on("entry-effect-unread"))
-        .map_or(rows.len(), |i| i + 1);
-    rows.iter()
-        .skip(from)
-        .take_while(move |r| !mv(r))
         .filter(|r| r.kind == K::CeAdd as u8 && is(r))
         .flat_map(move |r| {
             let (routine, part) = (r.b as u16, (r.b >> 16) as u8);
             (part..part.saturating_add(ce::RECORD_PARTS)).map_while(move |i| prog.part(routine, i))
         })
+}
+
+/// Drops any staged entering-effect `CeAdd` rows starting at `from` before the next `ZoneMove`:
+/// called when a move onto the battlefield is dropped or redirected elsewhere (CR 611.2e, 614.12).
+#[cold]
+#[inline(never)]
+pub(crate) fn drop_after(rows: &mut Rows<'_>, from: usize) {
+    let mut i = from;
+    while i < rows.n {
+        let Some(r) = rows.ev.get(i) else {
+            break;
+        };
+        if r.kind == K::ZoneMove as u8 {
+            break;
+        }
+        if r.kind == K::CeAdd as u8 && is(r) {
+            rows.remove(i);
+        } else {
+            i += 1;
+        }
+    }
 }

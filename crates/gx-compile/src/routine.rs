@@ -750,11 +750,6 @@ fn compile_at(
     t.lines.push("RET".into());
     word::place(&mut t.lines)?;
     word_library::place(&mut t.lines);
-    if std::env::var_os("GXDUMP").is_some() {
-        for (i, l) in t.lines.iter().enumerate() {
-            eprintln!("DUMP {i}: {l}");
-        }
-    } // TEMP
     let eg = t
         .lines
         .iter()
