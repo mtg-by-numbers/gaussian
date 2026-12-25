@@ -87,6 +87,8 @@ files! {
     oracle_face = "oracle_face.rs",
     owed_moves_dirty = "owed_moves_dirty.rs",
     proliferate_mutants = "proliferate_mutants.rs",
+    proof = "proof.rs",
+    proof_model = "proof_model.rs",
     protection_arg_id = "protection_arg_id.rs",
     resolve_review = "resolve_review.rs",
     revfix_b1_mutants = "revfix_b1_mutants.rs",
