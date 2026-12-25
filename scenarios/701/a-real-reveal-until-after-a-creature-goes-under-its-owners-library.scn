@@ -1,0 +1,57 @@
+# Four seats. A real artifact (Oracle id 97024e8e-dfde-4769-bc27-c3d6fad19e7c)
+# puts a creature p2 controls on the bottom of p2's library. Then p2 reveals
+# cards from the top of that library until a creature card is revealed (CR
+# 701.20a, 608.2h). No other creature card is in it, so the last card, the very
+# creature that was put there, is the one found: a new object (CR 400.7) enters
+# under p2. The rest go to the bottom in the order p2 picks, not the
+# artifact's controller (CR 401.4). The tape's pick is there for an engine that
+# would order them at random; it is not read.
+scenario a-real-reveal-until-after-a-creature-goes-under-its-owners-library
+cites 701.20a 401.4
+source cr-rule 701.20a
+seats 4
+format commander
+tag zone activate target decision oracle multiplayer
+def "Stand-in Mill" oracle 97024e8e-dfde-4769-bc27-c3d6fad19e7c
+def "Hill Wolf" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Moss Plot" oracle 00b34fab-5a80-4a4d-b6cf-72479197677a
+
+[setup]
+card p1 battlefield "Stand-in Mill" as @mill
+card p2 battlefield "Hill Wolf" as @old
+mana p1 {2}{U}
+card p1 library "Hill Wolf" as @mine
+card p1 library "Filler Card" x 5
+card p2 library "Moss Plot" as @a
+card p2 library "Moss Plot" as @b
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+tape pick 2 1
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @mill target @old
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+offered choose @a
+offered choose @b
+events Reveal 3
+known @a p3
+known @b p4
+count p2 battlefield 1
+
+[actions]
+p2 choose @b
+
+[expect]
+decision p1 priority main1
+library p2 @b @a
+count p2 battlefield 1
+count p2 graveyard 0
+zone @mine library

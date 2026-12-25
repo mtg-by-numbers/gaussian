@@ -1,0 +1,43 @@
+# Four seats. A real creature (Oracle id de9e8b71-897d-4a9d-942b-af10f31e0425) is
+# sacrificed: its controller reveals cards from the top of their library until a
+# white card is revealed (CR 701.20b), which goes to the hand. The two passed
+# over are exiled face up, and the card below is neither revealed nor moved.
+scenario a-real-reveal-until-a-white-card-exiles-the-others
+cites 701.20b
+source cr-rule 701.20b
+seats 4
+format commander
+tag zone activate exile oracle multiplayer
+def "Stand-in Cleric" oracle de9e8b71-897d-4a9d-942b-af10f31e0425
+def "Hill Wolf" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Pale Fox" oracle 39780477-01ba-40c6-8fe6-2178efb10b92
+
+[setup]
+card p1 battlefield "Stand-in Cleric" as @cleric
+mana p1 {1}{W}
+card p1 library "Hill Wolf" as @a
+card p1 library "Hill Wolf" as @b
+card p1 library "Pale Fox" as @w
+card p1 library "Hill Wolf" as @c
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @cleric
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @cleric graveyard
+zone @w hand
+zone @a exile
+zone @b exile
+library p1 @c
+not-known @c p1
+events Reveal 3

@@ -290,6 +290,7 @@ impl super::Mutation {
             Self::ThisWaySet(m) => Some(super::this_way_set::toggle(m)),
             Self::CardSetColours(m) => Some(super::card_set_colours::toggle(m)),
             Self::Empower(m) => Some(super::empower::toggle(m)),
+            Self::RevealUntil(m) => Some(super::reveal_until::toggle(m)),
             _ => self.rule_wide_toggle(),
         }
     }

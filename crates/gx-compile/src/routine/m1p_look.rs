@@ -40,7 +40,7 @@ const GRAVEYARD: u16 = 3;
 /// `MOVE_SET`'s zone operand: the owner's library, position 0 (top).
 const LIBRARY_TOP: u16 = 0;
 /// `MOVE_SET`'s zone operand: the owner's library, position 1 (bottom).
-const LIBRARY_BOTTOM: u16 = 256;
+pub(super) const LIBRARY_BOTTOM: u16 = 256;
 /// `SEARCH`'s counts word for exactly one card from `s1`, the look's choice.
 const PICK_ONE: u32 = 1 | (1 << 8) | LOOK as u32;
 /// `SEARCH`'s count for any number of cards.
