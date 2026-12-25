@@ -42,9 +42,6 @@ enum Fault {
 enum End {
     Paid,
     Lost,
-    /// Lost once the engine picked which mana of several kinds pays for an ability (CR 602.2b),
-    /// which no step can say, where the rules still pay ([`allowed`]): the pick's fault.
-    Picked,
     /// The window does not list a step that the rules allow, and from which they still pay
     /// ([`allowed`]): the window's fault, as those of [`super::known`] are.
     Hidden,
@@ -73,67 +70,100 @@ fn allowed(b: (&[usize], Mode), cost: Pips, seen: Seen, m: Move) -> bool {
 fn carried(b: (&[usize], usize, Mode), cost: Pips, fault: Fault) -> Option<End> {
     let (cards, start, mode) = b;
     let (mut play, mut spot) = Payment::new(cards, cost, mode, &STARTS[start]);
-    let take = |play: &mut Payment, spot: &mut Spot, want: &dyn Fn(Action) -> bool| {
-        let list = play.list(spot);
-        let i = list.iter().position(|&c| want(operand::decode(c)))?;
-        *spot = play.answer(spot, i);
-        Some(())
-    };
     let begins = |a| matches!(a, Action::Cast { .. } | Action::Activate { .. });
     take(&mut play, &mut spot, &begins)?;
+    let on = On { units: vec![], takes: vec![], begun: false, lost: End::Lost };
+    carry(&mut play, spot, ((cards, mode), cost, fault), on)
+}
+
+/// Takes the first listed answer that is `want`; `None` when there is none.
+fn take(play: &mut Payment, spot: &mut Spot, want: &dyn Fn(Action) -> bool) -> Option<()> {
+    let list = play.list(spot);
+    let i = list.iter().position(|&c| want(operand::decode(c)))?;
+    *spot = play.answer(spot, i);
+    Some(())
+}
+
+/// What is left of the step under way.
+#[derive(Clone)]
+struct On {
+    /// The mana it is to add, of those types.
+    units: Vec<usize>,
+    /// The objects its cost takes.
+    takes: Vec<u16>,
+    begun: bool,
+    /// The end if nothing more is found.
+    lost: End,
+}
+
+/// [`carried`] from `spot` on. No step says which mana of several kinds pays for its ability
+/// (CR 118.3a, 602.2b): each listed way is tried.
+fn carry(
+    play: &mut Payment,
+    mut spot: Spot,
+    of: ((&[usize], Mode), Pips, Fault),
+    mut on: On,
+) -> Option<End> {
+    let ((cards, mode), cost, fault) = of;
     let forgets = if let Fault::Forgets(c) = fault { Some(c) } else { None };
-    let (mut begun, mut lost) = (false, End::Lost);
     while spot.asked.kind != DecisionKind::Priority {
+        if on.begun && spot.asked.kind == DecisionKind::Choose && spot.asked.topic != Topic::Mana {
+            if play.spends(&mut spot, 0).is_some() {
+                let mut end = Some(on.lost);
+                for i in 0..play.list(&mut spot).len() {
+                    let next = play.answer(&spot, i);
+                    end = carry(play, next, of, on.clone());
+                    if end == Some(End::Paid) {
+                        break;
+                    }
+                }
+                return end;
+            }
+            // What the step takes comes before what the play's own cost does.
+            let mut pick = |&s: &u16| {
+                let is = operand::OBJECT_BASE + u32::from(s);
+                take(play, &mut spot, &|a| matches!(a, Action::Choose { n } if n == is))
+            };
+            if on.takes.iter().find_map(&mut pick).is_some() {
+                continue;
+            }
+            let unit = on.units.first().map(|&u| u as u32);
+            let picks = |a| matches!(a, Action::Choose { n } if Some(n) == unit);
+            if take(play, &mut spot, &picks).is_none() {
+                return Some(on.lost);
+            }
+            on.units.remove(0);
+            continue;
+        }
         let (next, takes) = match play.planned(&mut spot, forgets) {
             Ok(next) => next,
             // A plan that is lost on the way was none.
-            Err(_) => return begun.then_some(lost),
+            Err(_) => return on.begun.then_some(on.lost),
         };
-        begun = true;
-        let mut units = vec![];
+        (on.begun, on.takes, on.units) = (true, takes, vec![]);
         let went = if let Some(act) = next {
             let (seen, place) = (play.seen(&spot), play.place(act.slot).unwrap());
             let acts = CARDS[cards[usize::from(place)]].acts;
-            units = Payment::colours(&act.add);
+            on.units = Payment::colours(&act.add);
             // A source with a row for each colour has three, and its first is ability 0.
             let joined = acts.len() == 3;
             let row = if fault == Fault::FirstRow && joined { 0 } else { act.ability };
             let can = || allowed((cards, mode), cost, seen, Move::Ability(place, row));
-            let kinds = seen.free.iter().chain(&seen.bound).filter(|&&n| n > 0);
-            if acts[usize::from(act.ability)].pay > 0 && kinds.count() > 1 && can() {
-                lost = End::Picked;
-            }
             let is = |a| matches!(a, Action::Mana { slot, ability } if (slot, ability) == (act.slot, row));
-            let went = take(&mut play, &mut spot, &is);
+            let went = take(play, &mut spot, &is);
             if went.is_none() && can() {
                 return Some(End::Hidden);
             }
             went
         } else {
             // Nothing left to make: pay.
-            take(&mut play, &mut spot, &|a| matches!(a, Action::Done))
+            take(play, &mut spot, &|a| matches!(a, Action::Done))
         };
         if went.is_none() {
-            return Some(lost);
-        }
-        while spot.asked.kind == DecisionKind::Choose && spot.asked.topic != Topic::Mana {
-            // What the step takes comes before what the play's own cost does.
-            let mut pick = |&s: &u16| {
-                let is = operand::OBJECT_BASE + u32::from(s);
-                take(&mut play, &mut spot, &|a| matches!(a, Action::Choose { n } if n == is))
-            };
-            if takes.iter().find_map(&mut pick).is_some() {
-                continue;
-            }
-            let unit = units.first().map(|&u| u as u32);
-            let picks = |a| matches!(a, Action::Choose { n } if Some(n) == unit);
-            if take(&mut play, &mut spot, &picks).is_none() {
-                return Some(lost);
-            }
-            units.remove(0);
+            return Some(on.lost);
         }
     }
-    Some(if play.committed(&spot) { End::Paid } else { lost })
+    Some(if play.committed(&spot) { End::Paid } else { on.lost })
 }
 
 /// Every cost of up to four pips on every one of [`BOARDS`]: the plans played, and those that did
@@ -176,7 +206,7 @@ const DEALT: [&str; 20] = [
 /// itself stopped, and those lost.
 fn play_dealt(n: u64, seed: u64, fault: Fault) -> (u64, u64, Vec<String>) {
     let (mut draw, mut played, mut lost) = (Draw(seed), 0, vec![]);
-    let (mut picked, mut hidden) = (0, 0);
+    let mut hidden = 0;
     for _ in 0..n {
         let size = 3 + draw.next(3);
         let cards: Vec<_> = (0..size).map(|_| at(DEALT[draw.next(DEALT.len())])).collect();
@@ -189,7 +219,6 @@ fn play_dealt(n: u64, seed: u64, fault: Fault) -> (u64, u64, Vec<String>) {
                 continue;
             };
             played += 1;
-            picked += u64::from(end == End::Picked);
             hidden += u64::from(end == End::Hidden);
             if end == End::Lost {
                 lost.push(said(&cards, start, mode, cost));
@@ -197,8 +226,8 @@ fn play_dealt(n: u64, seed: u64, fault: Fault) -> (u64, u64, Vec<String>) {
         }
     }
     let n = lost.len();
-    println!("{fault:?}: {played} plans, {picked} lost to a pick, {hidden} not listed, {n} lost");
-    (played, picked + hidden, lost)
+    println!("{fault:?}: {played} plans, {hidden} not listed, {n} lost");
+    (played, hidden, lost)
 }
 
 #[test]

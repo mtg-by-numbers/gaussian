@@ -272,6 +272,7 @@ impl Driver<'_> {
     fn pay_done(&mut self, by: usize, abandon: bool) -> Result<(), Refusal> {
         let step = self.eng.turn_step();
         map_eng(self.eng.pay_window_done(by as u8, abandon), true)?;
+        self.eng.spend_unasked();
         self.sync_sticky_mana(step)
     }
 

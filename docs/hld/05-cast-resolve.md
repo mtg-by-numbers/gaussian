@@ -1871,6 +1871,19 @@ that leave it enough of them (`TapCost::due_after`).
 taps, moves or untaps the source when the source is gone by then (`costs::gone`, CR 118.3, 400.7):
 a mana ability can sacrifice it as it resolves.
 
+**The payer says which mana is spent (118.3a, 601.2h, 602.2b; `control::spend`).** At
+stage `PAY` a cast or an activation has written nothing of its payment. When two
+ways to pay leave different mana behind, the frame poses one `Choose` there, an
+option for each way: `CHOOSE | 0` is the way the engine takes when it does not
+ask, `CHOOSE | n` the `n`th way in pool cell order. The answer pays at once.
+Nothing is stored: the list is worked out from the pool, the locked total and the
+mana the cost admits each time it is read. Inside another payment, a way after
+which the judge says no for that payment (601.2g) is left out, unless it says so
+of every way; one way left is taken without a question. The judge is asked where a
+filter's own pick asks it (`filter::judged`), and for at most 32 ways. Automatic
+payment asks nothing. Attack and block costs (508.1, 509.1) still take the
+engine's own way.
+
 **A tap in the cost comes after the mana (601.2g, 601.2h).** The permanents
 that conspire, an alternative, an additional, a flashback or a spliced cost taps
 are chosen and tapped at stage `COSTS`, after `PAY`. The payer may tap them for

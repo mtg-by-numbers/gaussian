@@ -469,7 +469,12 @@ impl Walk<'_> {
                 Action::Done => Move::Done,
                 Action::Abandon => Move::Leave,
                 Action::Choose { .. } if spot.asked.topic == Topic::Mana => Move::Help,
-                Action::Choose { n } if n < operand::OBJECT_BASE => Move::Colour(n as u8),
+                Action::Choose { n } if n < operand::OBJECT_BASE => {
+                    match self.play.spends(spot, n).flatten() {
+                        Some((bound, k)) => Move::Unit(bound, k),
+                        None => Move::Colour(n as u8),
+                    }
+                }
                 Action::Choose { n } => match self.play.object(spot, n - operand::OBJECT_BASE) {
                     Object::Permanent(p) => Move::Permanent(p),
                     Object::Hand | Object::Yard => Move::Card,
@@ -504,14 +509,15 @@ impl Walk<'_> {
         let colours = !over
             && spot.asked.topic != Topic::Mana
             && matches!(self.listed(&mut spot)[..], [(Move::Colour(_), _), ..]);
+        let units = !over && self.play.spends(&mut spot, 0).is_some();
         let fits = |ask: Ask| match ask {
             Ask::Paid => over,
             _ if over => false,
             Ask::Window => spot.asked.topic == Topic::Mana,
             _ if spot.asked.topic == Topic::Mana => false,
             Ask::Colour(..) => colours,
-            Ask::Unit(..) => false,
-            _ => !colours,
+            Ask::Unit(..) => units,
+            _ => !colours && !units,
         };
         let seen = self.play.seen(&spot);
         // The mana is spent before the rest of the cost is asked for.
@@ -526,9 +532,12 @@ impl Walk<'_> {
                 return (seen.gone ^ s.gone) & rest == 0
                     && (seen.tapped ^ s.tapped & !s.gone) & rest == 0;
             }
+            // Nothing of a mana ability's cost is paid while its mana is asked for.
+            let source = if let Ask::Unit(p, _) = q { 1 << p } else { 0 };
+            let now = seen.tapped & source;
             over || seen
                 == Seen {
-                    tapped: s.tapped & !s.gone,
+                    tapped: s.tapped & !s.gone & !source | now,
                     gone: s.gone,
                     hand: s.hand,
                     yard: s.yard,
@@ -570,8 +579,7 @@ impl Walk<'_> {
         None
     }
 
-    /// The engine took `m` without asking. Which mana pays an ability's cost is never asked, so
-    /// there only a choice that loses the payment counts.
+    /// The engine took `m` without asking.
     fn taken(&mut self, at: At, ask: Ask, m: Move, path: &[String]) {
         let moves = self.bill.moves(at, ask);
         let good = |s: &At, q: &Ask| self.ends[&(*s, *q)];
@@ -580,7 +588,7 @@ impl Walk<'_> {
             .iter()
             .find(|(x, s, q)| good(s, q) && !self.bill.alike(at, ask, *x, m))
             .map(|(x, ..)| *x);
-        if let Some(x) = other.filter(|_| lost || !matches!(ask, Ask::Unit(..) | Ask::Window)) {
+        if let Some(x) = other.filter(|_| lost || ask != Ask::Window) {
             let took = format!(" (took {})", self.bill.say(m));
             self.find("HIDDEN", (ask, Some(x)), path, &took);
         }
@@ -616,7 +624,10 @@ impl Walk<'_> {
         let next = |m: Move| legal.iter().find(|x| x.0 == m).map(|x| (x.1, x.2));
         if alive {
             for &(m, _) in list.iter().filter(|x| x.0 != Move::Leave) {
-                if !next(m).is_some_and(|k| self.ends[&k]) {
+                // Which mana to spend is the player's (CR 118.3a): a pick that ends the payment
+                // is legal, and left out only where the engine is sure of it.
+                let own = matches!(m, Move::Unit(..));
+                if !own && !next(m).is_some_and(|k| self.ends[&k]) {
                     self.find("DEAD", (ask, Some(m)), &node.path, "");
                 }
             }

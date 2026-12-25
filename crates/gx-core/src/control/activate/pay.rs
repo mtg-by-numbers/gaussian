@@ -13,6 +13,7 @@ use gx_state::store::ObjRef;
 use gx_state::zone::status;
 use gx_view::derive::{Buffer, ViewId};
 
+use super::super::spend::{self, Way};
 use super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::{PLAN, stage};
 use crate::{act, mana};
@@ -62,6 +63,7 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     seat: u8,
     src: ObjRef,
     ab: &Ability<'_>,
+    way: Option<Way>,
 ) -> Result<bool, StepError> {
     if ab.tap || ab.cost != [0; 8] || !ab.costs.is_empty() {
         cx.pull(ViewId::Chars)?;
@@ -80,16 +82,22 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     // Inside a payment, a mana ability's generic cost spares what the total
     // being paid needs (601.2g, 605.3a); anywhere else, and for an ability with
     // no such cost (most of them), it is `mana::pay`.
-    let paid = match cx.frame(f.below).filter(|_| ab.mana && t[GENERIC] != 0) {
-        Some(parent) => match super::filter::spare(cx, (seat, src.slot, admit), parent, ab)? {
-            Some(take) => {
-                let cells = mana::pool(cx.g, seat);
-                mana::spend(cx, seat, (cells, take))?;
-                true
-            }
-            None => false,
-        },
-        None => mana::pay(cx, seat, &t, admit)?,
+    let paid = if let Some(take) = way {
+        let cells = mana::pool(cx.g, seat);
+        mana::spend(cx, seat, (cells, take))?;
+        true
+    } else {
+        match cx.frame(f.below).filter(|_| ab.mana && t[GENERIC] != 0) {
+            Some(parent) => match super::filter::spare(cx, (seat, src.slot, admit), parent, ab)? {
+                Some(take) => {
+                    let cells = mana::pool(cx.g, seat);
+                    mana::spend(cx, seat, (cells, take))?;
+                    true
+                }
+                None => false,
+            },
+            None => mana::pay(cx, seat, &t, admit)?,
+        }
     };
     if !paid {
         return Ok(false);
@@ -111,6 +119,65 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             .map_err(|e| super::super::replace::step_error(e, f))?;
     }
     Ok(true)
+}
+
+/// Whether the payment in frame `f` stops to ask which mana pays it (CR 118.3a): never when
+/// another part of it cannot be paid.
+pub(super) fn asks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    src: ObjRef,
+    ab: &Ability<'_>,
+) -> Result<bool, StepError> {
+    if !spend::asks(cx, f)? {
+        return Ok(false);
+    }
+    cx.pull(ViewId::Chars)?;
+    Ok(!ab.tap || can_tap(cx, src.slot))
+}
+
+/// The units the engine's own rule takes for the mana ability in frame `f` inside a payment
+/// ([`super::filter::spare`]); `None` where that rule has no part.
+pub(in crate::control) fn own_way<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<Option<Way>, StepError> {
+    let at = f.at as usize;
+    let seat = cx.read(at + super::SEAT, 1) as u8;
+    let src = ObjRef::from_u32(cx.read(at + super::OBJ, 4) as u32);
+    let generic = cx.read(at + PLAN + GENERIC, 1) != 0;
+    let (Some(ab), Some(parent)) = (super::frame_ability(cx, f), cx.frame(f.below)) else {
+        return Ok(None);
+    };
+    if !ab.mana || !generic {
+        return Ok(None);
+    }
+    let admit = super::super::admit::admit(cx, f)?;
+    super::filter::spare(cx, (seat, src.slot, admit), parent, &ab)
+}
+
+/// Which units, taken for the mana ability in frame `f`, surely end the payment of frame `parent`
+/// around it (CR 601.2g, 605.3a); `None` where the judge is not asked ([`super::filter::judge`]).
+pub(in crate::control) fn refused<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    parent: FrameRef,
+) -> Result<Option<impl Fn(&Way) -> bool + use<J, L, G, C>>, StepError> {
+    let src = ObjRef::from_u32(cx.read(f.at as usize + super::OBJ, 4) as u32);
+    let Some(ab) = super::frame_ability(cx, f).filter(|ab| ab.mana) else {
+        return Ok(None);
+    };
+    super::filter::judge(cx, parent, (src.slot, &ab))
 }
 
 /// False. The wrong engine (point `mana-window-ignores-sources`) takes a mana

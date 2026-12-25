@@ -589,26 +589,40 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         stage::COSTS => cx.costing(f, |cx| costs::run(cx, f, o, seat)),
         stage::MANA => pay::open(cx, f, seat),
         stage::PAY => {
+            // CR 118.3a, 601.2h: the caster says which mana is spent.
+            if super::spend::asks(cx, f)? && flex::can_pay_owed(cx, f, seat) {
+                return Ok(ask(seat));
+            }
             let t = cx.read_plan(at);
             let admit = super::admit::admit(cx, f)?;
-            let Some((cells, take)) = mana::pay_cells(cx, seat, &t, admit)? else {
+            let Some(paid) = mana::pay_cells(cx, seat, &t, admit)? else {
                 return abandon(cx, f);
             };
             if !flex::pay_life(cx, f, seat)? {
                 return abandon(cx, f);
             }
-            mana::rider::record_spent(cx, o, &cells, &take)?;
-            if cx.env.derive.prog.has_mana_spent() {
-                mana::spent::record(cx, o, &cells, &take)?;
-            }
-            // CR 700.14: mana spent on a spell counts toward expending.
-            let paid = take.iter().map(|&n| u32::from(n)).sum();
-            crate::trigger::expend::record(cx, seat, paid)?;
-            costs::after_pay(cx, f, o)
+            paid_mana(cx, f, (o, seat), paid)
         }
         stage::COMMIT => commit(cx, f, o, seat),
         _ => Err(StepError::BadFrame(f.at)),
     }
+}
+
+/// What the mana spent on the spell leaves behind, then the stage after it (CR 601.2h).
+fn paid_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (o, seat): (ObjRef, u8),
+    (cells, take): mana::Paid,
+) -> Result<Flow, StepError> {
+    mana::rider::record_spent(cx, o, &cells, &take)?;
+    if cx.env.derive.prog.has_mana_spent() {
+        mana::spent::record(cx, o, &cells, &take)?;
+    }
+    // CR 700.14: mana spent on a spell counts toward expending.
+    let paid = take.iter().map(|&n| u32::from(n)).sum();
+    crate::trigger::expend::record(cx, seat, paid)?;
+    costs::after_pay(cx, f, o)
 }
 
 /// Stage 0 (601.2a): `PushSpell` through `act`, then the card's new
@@ -766,6 +780,9 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     if kind == DecisionKind::Choose && f.pc == stage::MANA {
         return pay::window(cx, f, sink);
     }
+    if kind == DecisionKind::Choose && f.pc == stage::PAY {
+        return super::spend::list(cx, f, sink);
+    }
     if kind == DecisionKind::Choose && f.pc == stage::COSTS {
         return cx.costing(f, |cx| costs::list(cx, f, sink));
     }
@@ -835,6 +852,16 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(), StepError> {
     if f.pc == stage::MANA {
         return pay::answer(cx, f, action);
+    }
+    if f.pc == stage::PAY {
+        let way = super::spend::answered(cx, f, action)?;
+        let (o, seat) = frame_spell_of(cx, f);
+        let cells = mana::pool(cx.g, seat);
+        let paid = mana::spend(cx, seat, (cells, way))?;
+        if !flex::pay_life(cx, f, seat)? {
+            return Err(StepError::OutOfRange);
+        }
+        return paid_mana(cx, f, (o, seat), paid).map(|_| ());
     }
     if f.pc == stage::COSTS {
         return cx.costing(f, |cx| costs::answer(cx, f, action));
