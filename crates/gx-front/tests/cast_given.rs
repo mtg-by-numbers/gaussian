@@ -127,4 +127,37 @@ fn the_real_faces_lower() {
     assert_eq!(casts(&abs, Zone::Exile), 1, "{abs:?}");
     let abs = lowered(&ix, GRAVEYARD).expect("lowers");
     assert_eq!(casts(&abs, Zone::Graveyard), 1, "{abs:?}");
+    // Real creature: triggers on an instant or sorcery with MV >= 5 cast from
+    // the caster's hand (`PlayerRef::CasterOf(Candidate)`).
+    let abs = lowered(&ix, "655ee0db-1913-464f-bd06-072c6bf446bd").expect("lowers");
+    assert_eq!(casts(&abs, Zone::Hand), 1, "{abs:?}");
+}
+
+/// CR 601.2a, 402.1, 112.2: on a "whenever you cast" trigger, `CasterOf(Candidate)`
+/// is the ability's controller; on any other player set it stays refused.
+#[test]
+fn caster_of_candidate_hand_lowers_only_for_controller_casts() {
+    let caster = r#"{"kind":"One","args":{"kind":"CasterOf","args":{"kind":"Candidate"}}}"#;
+    let from = format!(r#"{{"Players":{{"players":{caster},"zone":"Hand"}}}}"#);
+    let (inner, lead) = flow::cast_zone_of_event(&event(&cast("null", &from)))
+        .expect("a cast event")
+        .expect("lowers");
+    assert_eq!(
+        lead,
+        Some(Effect::Intervening(Cond::OnEvent(Box::new(
+            Cond::SpellCastFrom(Zone::Hand)
+        ))))
+    );
+    let owned = format!(r#"{{"args":{YOU},"kind":"OwnedBy"}}"#);
+    assert_eq!(inner, event(&owned));
+    let any_ev = v(&format!(
+        r#"{{"Spell":{{"event":"Cast","players":{{"kind":"All"}},"spells":{}}}}}"#,
+        cast("null", &from)
+    ));
+    assert_eq!(
+        flow::cast_zone_of_event(&any_ev)
+            .expect("a cast event")
+            .err(),
+        Some("shape:cast from one player's zone in a cast trigger".to_owned())
+    );
 }

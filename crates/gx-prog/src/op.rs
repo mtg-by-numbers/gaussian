@@ -74,6 +74,22 @@ pub const SHIELD_REDIRECT_YOU: u16 = 0x91;
 pub const SHIELD_ONCE_SOURCE_YOU: u16 = 0x92;
 /// `SHIELD` form: `SHIELD_ONCE_SOURCE_ANY` that redirects to the controller (CR 614.9).
 pub const SHIELD_ONCE_SOURCE_ANY_YOU: u16 = 0x93;
+
+/// Whether `ops` make a shield of a source of damage a player chooses (CR 609.7a).
+pub fn picks_source(ops: &[d02_ir_program_filters::Op]) -> bool {
+    ops.iter().any(|op| {
+        op.is(Opcode::Shield)
+            && Instr::decode(*op).is_ok_and(|i| {
+                matches!(i.args[2], Arg::Imm(k) if matches!(
+                    k & 0xFF,
+                    SHIELD_ONCE_SOURCE
+                        | SHIELD_ONCE_SOURCE_ANY
+                        | SHIELD_ONCE_SOURCE_YOU
+                        | SHIELD_ONCE_SOURCE_ANY_YOU
+                ))
+            })
+    })
+}
 /// A chosen-source `SHIELD` form carries, from this bit up, the properties of
 /// the source the shield rechecks as damage would be dealt (CR 615.9,
 /// 609.7b): the bits below; none set means no property. A source with any one

@@ -10,6 +10,7 @@ exports_files([
     "crate_sources.bzl",
     "oracle.bzl",
     "oracle_pins.txt",
+    "own_time.py",
 ])
 
 # Set by `--config=bench`, `release` and `fast` (.bazelrc): see TEST_OPT in opt.bzl.

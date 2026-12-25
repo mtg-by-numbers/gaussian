@@ -1,0 +1,67 @@
+# Real cards. Three token copies of a creature are made one after another, each in the place of the
+# last, and each is given up for an ability that reads its power. The first two abilities have
+# resolved, so nothing names those tokens; the third waits and names its own, a choice (CR 609.7a).
+scenario a-real-source-pick-offers-the-third-token-of-a-turn-given-up-for-an-ability
+cites 609.7a
+source cr-rule 609.7a
+seats 2
+format duel
+tag choose source damage token
+def "Card A" oracle 265204a9-0ce2-4a0a-a9ea-8537cd94b079
+def "Altar Card" oracle d64e9152-ef24-4394-aeb0-9c3befc56549
+def "Twin Card" oracle 9e2adca5-f39c-4a09-bcce-8238ebac2c4a
+def "Reed Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card B" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+def "Card C" oracle 0056e07b-416b-487e-9e6c-3697db402dd4
+
+[setup]
+card p1 battlefield "Card A" as @picker
+card p1 battlefield "Altar Card" as @altar
+card p1 battlefield "Reed Bear" as @orig1
+card p1 battlefield "Card B" as @orig2
+card p1 battlefield "Card C" as @orig3
+card p1 graveyard "Reed Bear"
+card p1 graveyard "Card B"
+card p1 graveyard "Card C" as @no
+card p1 hand "Twin Card" as @twin1
+await-copy @copy1 @orig1
+card p1 hand "Twin Card" as @twin2
+await-copy @copy2 @orig2
+card p1 hand "Twin Card" as @twin3
+await-copy @copy3 @orig3
+mana p1 {U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @twin1 target @orig1
+p1 pass
+p2 pass
+p1 activate @altar target p2 sacrifice @copy1
+p1 pass
+p2 pass
+p1 cast @twin2 target @orig2
+p1 pass
+p2 pass
+p1 activate @altar target p2 sacrifice @copy2
+p1 pass
+p2 pass
+p1 cast @twin3 target @orig3
+p1 pass
+p2 pass
+p1 activate @altar target p2 sacrifice @copy3
+p1 activate @picker
+p1 pass
+p2 pass
+
+[expect]
+stack 2
+decision p1 choose
+stale @copy3
+offered choose @copy3
+offered choose @orig3
+not-offered choose @no
+not-offered choose @copy1
+not-offered choose @copy2

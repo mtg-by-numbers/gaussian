@@ -714,7 +714,8 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
             }
             gx_ir::effect::KeywordAct::ExtraTurn(p)
             | gx_ir::effect::KeywordAct::RingTempts(p)
-            | gx_ir::effect::KeywordAct::AttackNextTurn { player: p, .. } => player_ref(*p, seen),
+            | gx_ir::effect::KeywordAct::AttackNextTurn { player: p, .. }
+            | gx_ir::effect::KeywordAct::SkipNext { player: p, .. } => player_ref(*p, seen),
             gx_ir::effect::KeywordAct::BecomeDayNight(_)
             | gx_ir::effect::KeywordAct::BecomeCrewed => {}
             gx_ir::effect::KeywordAct::AttachAnyToChosen { what, player, host } => {

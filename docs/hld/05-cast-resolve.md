@@ -1097,6 +1097,13 @@ object, on the battlefield (`question::given`). Elsewhere a no stays "not known"
 A payment window that asks what is left once a giver goes first leaves out the abilities it gave
 (`Asked::gone_first`). `judge::Use::quick` names in the same way the only effect that gives a new creature
 the haste its {T} needs (CR 302.6), where the creature has none of its own.
+What else such an effect gives is told too where it changes no payment (`given::told`): an ability that
+adds no mana, a keyword like flying while no cost picks by keywords, a size while no cost and no amount
+reads one.
+
+A cost paid from two zones (craft, CR 702.167a; a forage, CR 701.61a) is two parts of the play's own cost,
+one for permanents and one for graveyard cards (`question::mixed`). The judge is asked once for each way
+to divide it: a yes to one is a yes, and only a no to all is a no.
 
 The judge is not asked where the card's move to the stack changes what a mana ability may take or
 what its condition reads (CR 601.2a), nor where mana pays as another type (CR 609.4b): it knows neither. Where a target could make the
@@ -1974,6 +1981,22 @@ that leave it enough of them (`TapCost::due_after`).
 taps, moves or untaps the source when the source is gone by then (`costs::gone`, CR 118.3, 400.7):
 a mana ability can sacrifice it as it resolves.
 
+**The payer says which mana is spent (118.3a, 601.2h, 602.2b; `control::spend`).** At
+stage `PAY` a cast or an activation has written nothing of its payment. When two
+ways to pay leave different mana behind, the frame poses one `Choose` there, an
+option for each way: `CHOOSE | 0` is the way the engine takes when it does not
+ask, `CHOOSE | n` the `n`th way in pool cell order. The answer pays at once.
+Nothing is stored: the list is worked out from the pool, the locked total and the
+mana the cost admits each time it is read. Inside another payment, a way after
+which the judge says no for that payment (601.2g) is left out, unless it says so
+of every way; one way left is taken without a question. The judge is asked where a
+filter's own pick asks it (`filter::judged`), and for at most 32 ways: with more,
+all are listed. With more ways than a list of actions holds (`legal::LIST`,
+1,024), or where that is not known after 4,096 takings tried, nothing is asked and
+the engine takes its own way. Automatic payment asks nothing. Attack and block
+costs (508.1, 509.1) and the mana paid to change or repeat a die roll (706.2) still
+take the engine's own way.
+
 **A tap in the cost comes after the mana (601.2g, 601.2h).** The permanents
 that conspire, an alternative, an additional, a flashback or a spliced cost taps
 are chosen and tapped at stage `COSTS`, after `PAY`. The payer may tap them for
@@ -2131,6 +2154,12 @@ answering the window with those abilities in slot order, less the
   cost, and then, with its yield, the total? A float only turns mana of that
   potential into the same mana in the pool, so a no is final; where sources share
   a cost, or the potential is not exact, the question decides nothing.
+  Where all rules give no step, the judge is asked for a plan (`activate::judged_filter`, #6991): the count
+  can miss a payment, as where a land has another ability for restricted mana too. A plan of
+  nothing but sources that tap themselves, one at least for a mana cost, is begun, one step at each
+  opening. One that takes life, deals damage, gives an object up, leaves a colour to pick or uses convoke is
+  the seat's. So is one with a source whose ability does more than tap it for mana: takes or puts a counter,
+  or keeps it tapped through an untap step (its whole cost and effect are read, `only_taps`). The judge does not weigh creatures against other sources as the rule does.
 - **A source that gives up an object it chooses, after it.** When the filter
   step gives none and the potential pays the locked total (`activate::chosen`),
   the rule activates the lowest-slot, lowest-index ready mana ability with
@@ -2186,9 +2215,10 @@ answering the window with those abilities in slot order, less the
   step: then nothing the player could do after it would pay, and the first step of the judge's own
   plan is taken. Yes or "not known", the rules' step stands. In the same way an object the judge
   refuses (`judged::dead`) is not the one given up while the rules find another
-  (`sacrifice::auto::object`). A step that takes the last of the player's life is not taken either:
+  (`sacrifice::auto::object`). Such a step is not taken either when it takes the last of the player's life:
   it is legal (CR 119.4) and loses the game (CR 704.5a), so a plan that keeps a life goes first, and
-  without one the window is posed. A payment that plain taps pay asks nothing.
+  without one the window is posed. One path still spends the last life: a source's own mana cost paid
+  for an activated ability by the tap-cost rules (#6746). A payment that plain taps pay asks nothing.
 - **A window of one free source is never posed.** When no step above gives one
   and the window the rule would pose lists one entry only, a mana ability of the
   mechanical shape (`{T}` and no other cost, any restriction class), the rule
@@ -2283,11 +2313,33 @@ per routine body:
   the objects on the stack name (609.7a). A copy gets rows of its own (707.10). A cost whose
   object the text does not read writes none, and neither does a returned attacker whose text
   reads only whom it attacked. The turn sweep frees the rows of an owner that is gone. Such a row
-  never takes room from another record: any other record that finds the pool full takes one over, and a
-  payment or a copy with neither a free row nor one of a dead owner is left without, counted in
-  `env.stalls`. The object is then no choice, and the game goes on. A save
-  from before the row has none, and there the choice does not offer the object. Open (#7184): a
-  token that paid has ceased to exist and is not offered, though 609.7a allows the choice.
+  never takes room from another record: any other record that finds the pool full takes one over. A
+  payment or a copy takes a free row, else one of a dead owner, else one of a token that is gone (below);
+  with none of these it is left without, counted in `env.stalls`. The object is then no choice, and the game goes on. A save
+  from before the row has none, and there the choice does not offer the object.
+- A token, or a copy of a spell, that has ceased to exist is a choice too, when something waiting to act
+  names it: the source of an ability, an object that paid, a target, an object of a trigger's event, a
+  shield or a delayed trigger (609.7a, 111.7). It has no slot, and a choice is a set of slots, so
+  another slot stands for it (`choose::departed::stand_ins`): that of its own ability, else that of
+  another ability on the stack, else a free slot that held something before; with none left the token is
+  no choice. A client is told what it was, and so is a seat view, but for a free slot, which it lists as
+  unlisted. The filter asks how it last looked (608.2h): from the last-known-information row an ability holds, else
+  from two link rows of the token, `GONE_CARD` and `GONE_LOOKS`, which `act::gone_token` writes as it
+  leaves. A token that nothing named until it left, such as the object of a trigger's event, gets them
+  as a source is chosen or before the next `PAID_OBJECT` row (`gone_token::settle`). Only a program in which a player chooses a source has
+  them (`rare::SOURCE_PICK`, read off the ops, granted abilities included), so any other game pays one
+  bit test per batch. They are kept while something names the token, on later turns too. The others are
+  freed (`gone_token::forget`) by the turn sweep, before more are written, before a `PAID_OBJECT` row is
+  written, and as a source is chosen (the last two by `settle`). So a loop that uses up a token each time round is still seen as
+  one (104.4b), and only a token that something names takes a slot. What may be chosen is read again
+  before each decision of the choice (`mixed::again`), since a player may leave in the middle (800.4a).
+  A `PAID_OBJECT` row holds four bits of the incarnation, so it fits a token sixteen incarnations before
+  or after as well. It means the oldest one that is remembered, and none is written while an older one is:
+  a token that only its payment would name is then left out. (If a full pool lost the rows of the token
+  that paid, a later one that it fits can be offered in its place.) With fewer than two free rows
+  none is written, any other record that finds the pool full takes them, and the token is then no choice;
+  the pool is as large as before. A save from before the rows loads and plays as it did, without that
+  choice, unless an ability's last-known-information row still tells what the token was.
 - The routine's prologue reads the plan, never the body: `Plan::before` names the targets
   copied at pc 0 (the target LKI above), `Plan::start` the controllers read at pc 0,
   `Plan::moved` and `Plan::counted` the counts and history tests made first, and

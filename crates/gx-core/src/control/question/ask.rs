@@ -129,7 +129,7 @@ where
     let holding = if taps || !hand.read() {
         [0; SLOT_WORDS]
     } else {
-        holding(cx, a.is_given()).ok()?
+        holding(cx, a.tells()).ok()?
     };
     let all: u32 = of.iter().map(|w| w.count_ones()).sum();
     let mut left = a.bits(|s| hand::has(of, s) && !hand::has(&holding, s));
@@ -411,6 +411,30 @@ pub(in crate::control) fn alternative<
     let said = Purse::new(cx, seat).is_ok_and(|mut purse| yes(a, &mut purse));
     cx.env.judge.keep(q, said);
     said
+}
+
+/// Whether nothing surely pays for the cast that [`from_yard`] is about, read with the card on the
+/// stack (CR 601.2a, 601.2h).
+#[cold]
+#[inline(never)]
+pub(in crate::control) fn yard_lost<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    id: (u16, u8, u8),
+) -> bool {
+    // Engine point (wrong): a source counts as a card to come though another cost taps it.
+    if unasked() || gx_state::mutant::on("escape-counts-a-tapped-source") {
+        return false;
+    }
+    let Ok(mut purse) = Purse::new(cx, seat) else {
+        return false;
+    };
+    super::listed::yard(cx, seat, id).is_ok_and(|a| purse.says(a.as_asked()) == Answer::No)
 }
 
 /// Marks the answer for a permission to cast from the graveyard, beside its face, as [`ALTERNATIVE`].

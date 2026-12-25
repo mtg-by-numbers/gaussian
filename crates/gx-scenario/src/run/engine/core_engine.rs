@@ -7,6 +7,21 @@ use super::*;
 use gx_state::event::verify::PatchRefs;
 
 impl CoreEngine {
+    /// Takes the engine's own pick where a payment asks which mana is spent (CR 118.3a) and the
+    /// scenario says nothing about it: its next line neither names a number nor is about the decision.
+    pub(crate) fn spend_unasked(&mut self) {
+        // What it refuses the next line refuses too.
+        let _: Result<(), Refusal> = (|| {
+            each!(self, g => {
+            if !g.spend_asked()? {
+                return Ok(());
+            }
+            let by = g.pending()?.map_or(0, |d| d.answerer);
+            g.spend_as_the_engine(by).map(|_| ())
+        }, Ok(()))
+        })();
+    }
+
     fn check_counts(&mut self) {
         if let Some(Err(c)) = each!(self, g => Some(g.g.ce_counts()), None) {
             panic!("ce_clock and ce_watch disagree with the records: recount {c:?}");
@@ -44,6 +59,10 @@ impl Engine for CoreEngine {
     fn apply(&mut self, action: &Action) -> Result<u32, Refusal> {
         gx_state::mutant::with(self.mutation.switch(), || {
             each!(self, g => g.rebind_commanders(), ());
+            let number = matches!(action.args.first(), Some(Arg::Int(_)));
+            if action.verb != Verb::Choose || !number {
+                self.spend_unasked();
+            }
             let r = if action.verb != Verb::Op {
                 each!(self, g => g.decide(action), Err(refused("no game")))
             } else {
@@ -72,6 +91,13 @@ impl Engine for CoreEngine {
     fn observe(&mut self, expect: &Expect) -> Observed {
         gx_state::mutant::with(self.mutation.switch(), || {
             each!(self, g => g.rebind_commanders(), ());
+            let asks = matches!(
+                expect,
+                Expect::Decision(..) | Expect::NoDecision | Expect::Offered(_, Verb::Choose, _)
+            );
+            if !asks {
+                self.spend_unasked();
+            }
             each!(self, g => g.expect(expect), Observed::Unknown)
         })
     }
@@ -93,6 +119,7 @@ impl Engine for CoreEngine {
             if depth == 0 {
                 return None;
             }
+            self.spend_unasked();
             let d = each!(self, g => g.pending().ok().flatten(), None)?;
             (d.kind != gx_core::control::DecisionKind::Priority)
                 .then(|| format!("p{} {}", d.answerer + 1, observe::kind_name(d.kind)))

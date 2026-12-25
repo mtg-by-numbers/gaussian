@@ -37,6 +37,7 @@ pub(crate) mod phasing;
 pub mod priority;
 pub mod question;
 pub mod rad;
+pub mod spend;
 pub mod step;
 pub mod turn;
 pub(crate) mod turn_end;

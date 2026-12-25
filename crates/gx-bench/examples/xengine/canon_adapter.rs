@@ -47,7 +47,9 @@ pub(crate) use ls::{NO_ROW, OPTIONS};
 use mana::{Answered, ManaPlan};
 
 use gx_bench::transition::n4::{Dv, N, St};
-use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StepError, Topic};
+use gx_core::control::{
+    Ctx, Decision, DecisionKind, Env, FrameKind, Outcome, StepError, Topic, activate, cast,
+};
 use gx_core::legal::{self, class, class_of};
 use gx_oracle::canon::{
     CANON_HEURISTIC, CanonCtx, CanonFixed, CanonPolicy, CanonRandom, MAX_SEATS, StartGame, kind,
@@ -423,7 +425,25 @@ impl<P: Program> CanonSession<'_, P> {
             k.record(d, idx);
         }
         self.native += 1;
-        self.apply_followed(d, idx)
+        let mut o = self.apply_followed(d, idx)?;
+        // Which mana of the pool pays a cost (CR 118.3a) is no choice the engines share here, also
+        // where another one asks it too: this one takes its own pick, the first option.
+        while let Outcome::Decision(n) = o
+            && self.asks_which_mana(&n)
+        {
+            o = self.apply_followed(&n, 0)?;
+        }
+        Ok(o)
+    }
+
+    /// Whether `d` asks which mana of the pool pays a cost.
+    fn asks_which_mana(&mut self, d: &Decision) -> bool {
+        d.kind == DecisionKind::Choose
+            && self.frame_ref(d.frame).is_some_and(|f| match f.kind {
+                FrameKind::Cast => f.pc == cast::stage::PAY,
+                FrameKind::Activate => f.pc == activate::stage::PAY,
+                _ => false,
+            })
     }
 
     fn keep_all_mulligans(&mut self, mut o: Outcome) -> Result<Outcome, String> {

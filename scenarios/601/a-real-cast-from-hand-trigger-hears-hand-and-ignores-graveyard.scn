@@ -1,0 +1,42 @@
+# CR 601.2a, 603.2, 402.1: a real creature whose trigger asks for an instant or
+# sorcery spell with mana value 5 or greater cast from its controller's hand
+# (Oracle id 655ee0db-1913-464f-bd06-072c6bf446bd) is on the battlefield. A
+# real mana-value-5 sorcery with flashback (Oracle id
+# 7a5ff4d4-27b7-47d4-ba88-970c63c4e3fb) cast from the graveyard via flashback
+# does not trigger it; a second copy cast from hand does trigger it.
+scenario a-real-cast-from-hand-trigger-hears-hand-and-ignores-graveyard
+cites 601.2a
+source cr-rule 601.2a
+seats 2
+format duel
+tag trigger cast zone hand flashback oracle
+def "Hand Watcher" oracle 655ee0db-1913-464f-bd06-072c6bf446bd
+def "Big Sorcery" oracle 7a5ff4d4-27b7-47d4-ba88-970c63c4e3fb
+
+[setup]
+card p1 battlefield "Hand Watcher" as @watcher
+card p1 graveyard "Big Sorcery" as @yard_spell
+card p1 hand "Big Sorcery" as @hand_spell
+mana p1 {W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @yard_spell as flashback
+
+[expect]
+zone @yard_spell stack
+events TriggerPend 0
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p1 cast @hand_spell
+
+[expect]
+zone @hand_spell stack
+events TriggerPend 1
+count p1 stack 2

@@ -143,7 +143,13 @@ pub(super) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             autopay::Auto::Activate(slot, i) => {
                 return activate::begin_auto(cx, seat, slot, i).map(|()| Flow::Continue);
             }
-            autopay::Auto::Ask => {}
+            autopay::Auto::Ask => {
+                let who = (seat, &t.wide(), admit);
+                if let Some(n) = activate::judged_filter(cx, f, who) {
+                    return activate::begin_auto(cx, seat, n.slot, n.ability)
+                        .map(|()| Flow::Continue);
+                }
+            }
         }
     }
     if activate::try_any_mana_bar(cx, seat, activate::Bar::NONE)? {

@@ -1,0 +1,46 @@
+# Real cards. A spell makes a token copy that a delayed trigger will exile at the next end step. The
+# token is sacrificed first. The trigger waits and still names it, so it is a choice (CR 609.7a: "by a delayed
+# triggered ability waiting to trigger").
+scenario a-real-source-pick-offers-a-token-that-is-gone-and-that-a-delayed-trigger-names
+cites 609.7a
+source cr-rule 609.7a
+seats 2
+format duel
+tag choose source damage token delayed oracle
+def "Card A" oracle 265204a9-0ce2-4a0a-a9ea-8537cd94b079
+def "Altar Card" oracle d64e9152-ef24-4394-aeb0-9c3befc56549
+def "Mirror Rite" oracle 2db23ceb-448b-45d6-a931-d72e8ccdb541
+def "Reed Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @picker
+card p1 battlefield "Altar Card" as @altar
+card p1 hand "Mirror Rite" as @rite
+card p2 battlefield "Reed Bear" as @bear
+card p2 graveyard "Reed Bear" as @no
+await-copy @copy @bear
+mana p1 {5}{R}{W}{W}{W}{W}{W}{W}{W}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite target @bear
+p1 pass
+p2 pass
+p1 activate @altar target p2 sacrifice @copy
+p1 pass
+p2 pass
+
+p1 activate @picker
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+stale @copy
+tokens p1 0
+offered choose @bear
+offered choose @copy
+not-offered choose @no

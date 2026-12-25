@@ -53,9 +53,10 @@ pub use crate::marks::link::ACT_LIMIT_BIT;
 /// of a convoke deck and every link walk pays for each, so they go with their
 /// owner too; a delayed trigger that names the object may still read them.
 /// The tap-pay rows (`TAP_PAID`) are read only while the spell is paid for, the
-/// paid-object rows (`PAID_OBJECT`) only while their owner is on the stack, and
+/// paid-object rows (`PAID_OBJECT`) only while their owner is on the stack, the rows of a token
+/// that is gone (`GONE_*`) only while something names it (`act::gone_token::waits`), and
 /// the later-text rows (`LATER_*`) only while it resolves, which no turn outlasts.
-pub const OBJECT_MARKS: [u16; 28] = [
+pub const OBJECT_MARKS: [u16; 30] = [
     crate::marks::link::MODES_GAME,
     crate::marks::link::ACT_ONCE,
     crate::marks::link::ACT_ONCE_GRANT,
@@ -74,6 +75,8 @@ pub const OBJECT_MARKS: [u16; 28] = [
     crate::marks::link::CONVOKED,
     crate::marks::link::TAP_PAID,
     crate::marks::link::PAID_OBJECT,
+    crate::marks::link::GONE_CARD,
+    crate::marks::link::GONE_LOOKS,
     crate::marks::link::LATER_TEXT,
     crate::marks::link::LATER_SEAT,
     crate::marks::link::LATER_OBJECT.0,
@@ -484,6 +487,7 @@ fn clear_turn_marks_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<(), StepError> {
     let mut batch: Option<u16> = None;
+    let prog = cx.env.derive.prog;
     let limit = cx.g.regions().links.len();
     for _ in 0..limit {
         let next = {
@@ -525,7 +529,11 @@ fn clear_turn_marks_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
                                 || crate::chosen::is_mark_record(rec))
                                 && gx_state::store::resolve(r.slots, ObjRef::from_u32(rec.owner))
                                     .is_none()
-                                && !delayed_reads(r.delayed, r.delayed_free, rec))
+                                && !delayed_reads(r.delayed, r.delayed_free, rec)
+                                // Engine point (CR 609.7a): wrong, the next turn forgets a token
+                                // that a trigger still waiting names.
+                                && (!crate::act::gone_token::waits(&r, prog, rec)
+                                    || gx_state::mutant::on("source-pick-forgets-a-token-next-turn")))
                     }) {
                         found = Some(i);
                         break;

@@ -1,10 +1,12 @@
-# Report-only static checks (tools/static/report.sh): coverage per crate, mutants
-# over the code main changed in the last three hours, and dependency advisories. They print and never fail, and these jobs are not required checks; the
-# `gate` job (gate.yml) is. The one exception is `checkers`: a missing binary or 0 steps ran fails that job and
-# the run's conclusion (#6579; findings never do). Each part is its own job, capped at 10 minutes (owner rule 11-30)
-# and under a 9-minute inner deadline, so a slow part ends with a message, not a kill. The jobs
-# run one after another, so the report holds one runner at a time. The workflow runs every three
-# hours on main and on demand, one run at a time; a newer run waits and none is cancelled.
+# Report-only static checks (tools/static/report.sh): mutants over the code main changed in the last three
+# hours, dependency advisories and the checkers. Findings print and never fail, and these jobs are not
+# required checks; the `gate` job (gate.yml) is. What fails a job and the run's conclusion is running next to
+# nothing (#6579): under 25% of the mutants tested, a checker's binary missing, 0 checker steps ran. Line
+# coverage is measured by `pins.yml` (its `coverage` job); the one here was stopped at its deadline in every
+# run. Each part is its own job, capped at 10 minutes (owner rule 11-30) and under a 9-minute inner deadline,
+# so a slow part ends with a message, not a kill. The jobs run one after another, so the report holds one
+# runner at a time. The workflow runs every three hours on main and on demand, one run at a time; a newer
+# run waits and none is cancelled.
 name: report
 
 on:
@@ -20,33 +22,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  coverage:
-    runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
-    timeout-minutes: 10
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # The gate's pinned Python and Node (tools/toolchain.toml).
-      - name: toolchain
-        run: tools/toolchain.sh fetch
-      # The card-data tests skip without .cards/oracle-grammar/ (gitignored, so a clean checkout lacks it);
-      # the gate's step (#463). A failed fetch is an annotation and the report carries on with those tests skipped.
-      - name: card data
-        run: |
-          tools/cards/fetch.sh || echo "::warning title=card data missing::tools/cards/fetch.sh failed: coverage is taken with the card-data tests skipped."
-      - name: coverage
-        run: |
-          eval "$(tools/toolchain.sh env)"
-          timeout --signal=TERM --kill-after=20 540 tools/static/report.sh coverage || { rc=$?; case $rc in 124|137|143) echo "report: coverage stopped at the 9-minute deadline (report-only)" ;; *) echo "report: coverage failed, exit $rc (report-only)" ;; esac; }
-
+  # No continue-on-error: under 25% of the mutants tested turns the run red (#6579). Survivors never do.
   mutants:
-    needs: coverage
-    if: ${{ !cancelled() }}
     runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
     timeout-minutes: 10
-    continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,7 +34,7 @@ jobs:
       # The gate's pinned Python and Node (tools/toolchain.toml).
       - name: toolchain
         run: tools/toolchain.sh fetch
-      # As in the coverage job: without the release the card-data tests skip and mutants survive unseen (#463).
+      # Without .cards/oracle-grammar/ (gitignored) the card-data tests skip and mutants survive unseen (#463).
       - name: card data
         run: |
           tools/cards/fetch.sh || echo "::warning title=card data missing::tools/cards/fetch.sh failed: mutants run with the card-data tests skipped."
@@ -64,7 +43,10 @@ jobs:
           eval "$(tools/toolchain.sh env)"
           BASE=$(git rev-list -1 --before='3 hours ago' HEAD)
           export BASE=${BASE:-HEAD~1}
-          timeout --signal=TERM --kill-after=20 540 tools/static/report.sh mutants || { rc=$?; case $rc in 124|137|143) echo "report: mutants stopped at the 9-minute deadline (report-only)" ;; *) echo "report: mutants failed, exit $rc (report-only)" ;; esac; }
+          # 12: a mutant takes one to two minutes and runs tested 3 to 19 in their 8 minutes. The rest of a
+          # bigger sample, the last files of the change, would never be tested.
+          export REPORT_IN_PLACE=1 MUTANTS_MAX=12
+          timeout --signal=TERM --kill-after=20 540 tools/static/report.sh mutants
       # The pins evidence job sums the day's summaries (#2940); a deadline stop still carries `status=`.
       - name: upload the mutants summary
         if: ${{ always() && !cancelled() }}

@@ -130,6 +130,13 @@ group! {
     /// CR 702.138a, 601.2g: wrong, a graveyard cast short of cards waits only for sources that give
     /// themselves up.
     EscapeShortCountEndsIt,
+    /// CR 702.138a, 118.3: wrong, a source counts as a card to come though another cost taps it.
+    EscapeCountsATappedSource,
+    /// CR 601.2g, 602.2b: wrong, a craft or a forage, paid from two zones, is no cost the judge holds: its
+    /// window lists what loses it.
+    JudgeMixedCostUnread,
+    /// CR 601.2g, 611.3b: wrong, what gives haste and something more is not given up before all else.
+    JudgeMoreThanHasteInDoubt,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -191,6 +198,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::JudgeConditionEndsWithAnyCost, "judge-condition-ends-with-any-cost"),
     (M::JudgeTriesManaOfNoUse, "judge-tries-mana-of-no-use"),
     (M::EscapeShortCountEndsIt, "escape-short-count-ends-it"),
+    (M::EscapeCountsATappedSource, "escape-counts-a-tapped-source"),
+    (M::JudgeMixedCostUnread, "judge-mixed-cost-unread"),
+    (M::JudgeMoreThanHasteInDoubt, "judge-more-than-haste-in-doubt"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -199,6 +209,29 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::EscapeCountsATappedSource,
+        &["702.138a"],
+        &["an-escape-is-not-offered-where-the-creature-it-waits-for-is-tapped-for-its-mana"],
+    ),
+    (
+        M::JudgeMixedCostUnread,
+        &["601.2g"],
+        &[
+            "a-craft-window-does-not-offer-the-material-that-leaves-the-cost-unpayable",
+            "a-craft-window-does-not-offer-one-of-two-materials-that-leaves-the-cost-unpayable",
+            "a-forage-window-does-not-offer-the-ability-that-leaves-the-cost-unpayable",
+        ],
+    ),
+    (
+        M::JudgeMoreThanHasteInDoubt,
+        &["601.2g"],
+        &[
+            "a-creature-that-gives-haste-and-more-is-given-up-first-where-all-are-given-up",
+            "a-creature-that-gives-flying-and-haste-is-given-up-first-where-all-are-given-up",
+            "a-creature-that-gives-size-and-haste-is-given-up-first-where-all-are-given-up",
+        ],
+    ),
     (
         M::EscapeShortCountEndsIt,
         &["601.2g", "702.138a"],
@@ -220,7 +253,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::JudgeHasteOutlastsItsGiver,
         &["601.2g"],
-        &["a-creature-that-gives-haste-is-not-given-up-first-where-a-new-one-is-to-be-tapped-for-blue"],
+        &[
+            "a-creature-that-gives-haste-is-not-given-up-first-where-a-new-one-is-to-be-tapped-for-blue",
+            "a-creature-that-gives-flying-and-haste-is-not-given-up-first-where-a-new-one-is-to-be-tapped-for-blue",
+        ],
     ),
     (
         M::JudgeGiverUnknown,
@@ -504,4 +540,7 @@ pub const HOMES: &[(M, &str)] = &[
         M::EscapeShortCountEndsIt,
         "gx-core::control::cast::origin::escape",
     ),
+    (M::EscapeCountsATappedSource, "gx-core::control::question::ask"),
+    (M::JudgeMixedCostUnread, "gx-core::control::question::mixed"),
+    (M::JudgeMoreThanHasteInDoubt, "gx-core::control::question::given"),
 ];

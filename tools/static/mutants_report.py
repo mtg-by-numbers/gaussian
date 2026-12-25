@@ -233,15 +233,15 @@ def write_tsv(tsv_path, survivors, shard):
             fh.write(f"{sanitize(fpath)}\t{line}\t{sanitize(op)}\t{sanitize(shard)}\n")
 
 
-def write_summary(tsv_path, status, tried, survived):
+def write_summary(tsv_path, status, tried, survived, expected):
     """Sidecar of the survivors TSV (`mutants-summary.txt`): how the sweep ended
-    (`ok`, `baseline-failed`, `none-tested`), mutants tried and survivors, so a
+    (`ok`, `baseline-failed`, `none-tested`), mutants tried of those expected and survivors, so a
     reader never mistakes an empty TSV from a failed or empty sweep for a clean one."""
     if not tsv_path:
         return
     path = os.path.join(os.path.dirname(os.path.abspath(tsv_path)), SUMMARY_NAME)
     with open(path, "w", encoding="utf-8") as fh:
-        fh.write(f"status={status}\ntried={tried}\nsurvived={survived}\n")
+        fh.write(f"status={status}\ntried={tried}\nsurvived={survived}\nexpected={expected}\n")
 
 
 def print_grouped_survivors(survivors):
@@ -285,7 +285,7 @@ def main(argv):
 
     if result.get("baseline_failed"):
         write_tsv(args.tsv, [], args.shard)
-        write_summary(args.tsv, "baseline-failed", 0, 0)
+        write_summary(args.tsv, "baseline-failed", 0, 0, args.expected)
         first = first_failing_test([baseline_log, cm_baseline_log, mutants_log])
         if first:
             print(f"mutants: BASELINE FAILED; 0 mutants tested (first failing test: {first})")
@@ -308,7 +308,7 @@ def main(argv):
 
     print(f"mutants: {total} tested, {caught} caught, {missed} missed, {unviable} unviable, {timeout} timeout")
     write_tsv(args.tsv, survivors, args.shard)
-    write_summary(args.tsv, "none-tested" if total == 0 else "ok", total, max(missed, len(survivors)))
+    write_summary(args.tsv, "none-tested" if total == 0 else "ok", total, max(missed, len(survivors)), args.expected)
 
     if total == 0:
         print("mutants: 0 mutants tested; survivor status unknown")

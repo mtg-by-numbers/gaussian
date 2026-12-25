@@ -1,0 +1,122 @@
+# A spell targets a token, which is given up. Fifteen more come and go in its place, and the next is given
+# up for an ability that waits, before the spell is countered. Nothing refers to the first token then. An
+# ability keeps four bits of which token paid for it, the same for both: it does not make the first a
+# choice again (CR 609.7a, 400.7).
+scenario a-source-pick-does-not-offer-the-first-token-for-a-later-one-that-paid
+cites 609.7a
+source cr-rule 609.7a
+seats 2
+format duel
+tag choose source damage token
+def "Stand-in Ward" instant cost {0} filter "in-any-zone" does "LOAD r1, #513; MUL r1, r1, #256; ADD r1, r1, #1; MUL r1, r1, #256; ADD r1, r1, ctx.controller; CHOOSE_OBJS r0, #0, r1; BATCH_OPEN; FOR_EACH_IN r2, s0, #10; SHIELD #0, r2, #130; NEXT #7; BATCH_CLOSE; RET"
+def "Stand-in Hex" instant cost {0} target creature does "DESTROY r0; RET"
+def "Altar Card" artifact activated {0} "GAIN_LIFE ctx.controller, ctx.x; RET" cost sacrifice-another-as-x "creature"
+def "Bear Card" creature 2/2
+def "Big Card" creature 3/3
+def "Huge Card" creature 4/4
+def "Twin Seed" instant cost {0} target creature does "CREATE_TOKEN_COPY r1, r0, ctx.controller; RET"
+def "Flash Seed" instant cost {0} target creature does "CREATE_TOKEN_COPY r1, r0, ctx.controller; DESTROY r1; RET"
+def "Hush Snare" instant cost {0} target spell does "COUNTER r0; RET"
+
+[setup]
+card p1 battlefield "Altar Card" as @a
+card p1 battlefield "Big Card" as @orig1
+card p2 battlefield "Bear Card" as @bear
+card p2 battlefield "Huge Card" as @orig17
+card p1 hand "Twin Seed" as @seed1
+card p1 hand "Flash Seed" as @seed2
+card p1 hand "Flash Seed" as @seed3
+card p1 hand "Flash Seed" as @seed4
+card p1 hand "Flash Seed" as @seed5
+card p1 hand "Flash Seed" as @seed6
+card p1 hand "Flash Seed" as @seed7
+card p1 hand "Flash Seed" as @seed8
+card p1 hand "Flash Seed" as @seed9
+card p1 hand "Flash Seed" as @seed10
+card p1 hand "Flash Seed" as @seed11
+card p1 hand "Flash Seed" as @seed12
+card p1 hand "Flash Seed" as @seed13
+card p1 hand "Flash Seed" as @seed14
+card p1 hand "Flash Seed" as @seed15
+card p1 hand "Flash Seed" as @seed16
+card p1 hand "Twin Seed" as @seed17
+card p1 hand "Stand-in Hex" as @throw
+card p1 hand "Hush Snare" as @hush
+card p1 hand "Stand-in Ward" as @ward
+await-copy @first @orig1
+await-copy @last @orig17
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @seed1 target @orig1
+p1 pass
+p2 pass
+p1 cast @throw target @first
+p1 activate @a sacrifice @first
+p1 pass
+p2 pass
+p1 cast @seed2 target @bear
+p1 pass
+p2 pass
+p1 cast @seed3 target @bear
+p1 pass
+p2 pass
+p1 cast @seed4 target @bear
+p1 pass
+p2 pass
+p1 cast @seed5 target @bear
+p1 pass
+p2 pass
+p1 cast @seed6 target @bear
+p1 pass
+p2 pass
+p1 cast @seed7 target @bear
+p1 pass
+p2 pass
+p1 cast @seed8 target @bear
+p1 pass
+p2 pass
+p1 cast @seed9 target @bear
+p1 pass
+p2 pass
+p1 cast @seed10 target @bear
+p1 pass
+p2 pass
+p1 cast @seed11 target @bear
+p1 pass
+p2 pass
+p1 cast @seed12 target @bear
+p1 pass
+p2 pass
+p1 cast @seed13 target @bear
+p1 pass
+p2 pass
+p1 cast @seed14 target @bear
+p1 pass
+p2 pass
+p1 cast @seed15 target @bear
+p1 pass
+p2 pass
+p1 cast @seed16 target @bear
+p1 pass
+p2 pass
+p1 cast @seed17 target @orig17
+p1 pass
+p2 pass
+p1 activate @a sacrifice @last
+p1 cast @hush target @throw
+p1 pass
+p2 pass
+p1 cast @ward
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+stale @last
+stale @first
+not-offered choose @first
+not-offered choose @last

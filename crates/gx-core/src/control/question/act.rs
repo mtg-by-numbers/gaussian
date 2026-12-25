@@ -32,7 +32,8 @@ pub struct Way<'a> {
 impl<'a> Way<'a> {
     /// `plan` pays `asked` after `change`: without what it does not need.
     pub(super) fn new(asked: &'a Asked, change: &Change<'a>, mut plan: Plan) -> Option<Self> {
-        plan.thin(&asked.changed(change)?);
+        let own = asked.own_in(&plan);
+        plan.thin(&asked.changed(&asked.paid_by(change, &own))?);
         let change = *change;
         Some(Self {
             asked,
@@ -62,7 +63,9 @@ impl<'a> Way<'a> {
     /// convoke), or no one ability and mana was found for it: that says nothing of the payment.
     pub fn act(&self, i: usize) -> Option<Act> {
         let (a, plan) = (self.asked, &self.plan);
-        let (q, step) = (a.changed(&self.change)?, plan.steps().get(i)?);
+        let own = a.own_in(plan);
+        let c = a.paid_by(&self.change, &own);
+        let (q, step) = (a.changed(&c)?, plan.steps().get(i)?);
         let u = q.uses.get(usize::from(step.by))?;
         let slot = *a
             .slots()

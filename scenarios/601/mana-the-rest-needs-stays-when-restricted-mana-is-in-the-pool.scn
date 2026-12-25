@@ -4,6 +4,7 @@
 # spells only (Oracle id 770b2097-5178-42d2-be6c-393b4bfe3727): it pays neither the
 # spell nor the artifact's {1} (CR 106.6). The {1} takes the {R}, so {G} and {G} pay
 # the spell (CR 601.2g, 605.3a). The unusable {U} changes nothing about that choice.
+# Payment is automatic, so nobody is asked which mana is spent.
 scenario mana-the-rest-needs-stays-when-restricted-mana-is-in-the-pool
 cites 601.2g 605.3a 106.6
 source cr-rule 601.2g
@@ -17,6 +18,7 @@ def "Card D" oracle 770b2097-5178-42d2-be6c-393b4bfe3727
 def "Card E" oracle da587161-da7e-48ae-8af6-7f02ee71afd8
 
 [setup]
+autopay
 card p1 battlefield "Card A" as @green
 card p1 battlefield "Card B" as @red
 card p1 battlefield "Card C" as @filter
@@ -31,11 +33,12 @@ priority p1
 castable @spell
 
 [actions]
-p1 cast @spell
 p1 activate @green ability 0
 p1 activate @other ability 0
 p1 activate @red ability 0
+p1 cast @spell
 p1 activate @filter ability 0
 
 [expect]
+decision p1 priority
 zone @spell stack

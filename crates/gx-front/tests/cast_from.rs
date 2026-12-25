@@ -293,3 +293,60 @@ fn a_static_granting_improvise_lowers() {
         );
     }
 }
+
+/// CR 601.2a, 707.10: `CasterOf(Candidate)` on a source cast condition lowers
+/// to `SourceCast(Some(Hand))` when positive and requires `SourceCast(None)`
+/// beside `Not(SourceCast(Some(Hand)))` when negated (so an uncast copy is false),
+/// while an explicit `AbilityController` negation stays bare `Not(SourceCast)`.
+#[test]
+fn source_cast_caster_of_handles_positive_and_negated_copy_edge() {
+    let caster = r#"{"kind":"One","args":{"kind":"CasterOf","args":{"kind":"Candidate"}}}"#;
+    let from_caster = players(caster, "Hand");
+    assert_eq!(
+        flow::condition(&test("Source", &cast("null", &from_caster))),
+        Ok(Cond::SourceCast(Some(Zone::Hand)))
+    );
+    let not_caster = format!(r#"{{"kind":"Not","args":{}}}"#, cast("null", &from_caster));
+    assert_eq!(
+        flow::condition(&test("Source", &not_caster)),
+        Ok(Cond::All(vec![
+            Cond::SourceCast(None),
+            Cond::Not(Box::new(Cond::SourceCast(Some(Zone::Hand)))),
+        ]))
+    );
+    let not_you = format!(r#"{{"kind":"Not","args":{}}}"#, cast(YOU, &players(YOU, "Hand")));
+    assert_eq!(
+        flow::condition(&test("Source", &not_you)),
+        Ok(Cond::Not(Box::new(Cond::SourceCast(Some(Zone::Hand)))))
+    );
+}
+
+#[test]
+fn real_caster_of_cost_and_source_faces_lower() {
+    use gx_ir::costred::Who;
+    let Some(dir) = ogram::default_dir() else {
+        println!("cast_from: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let ix = Index::open(&Release::open(&dir).expect("release")).expect("index");
+    // Shape D: spells cast from anywhere other than hand cost {2} less.
+    let abs = lowered(&ix, "fc74f6a6-9064-4e1b-8dc1-446192bbc448").expect("shape D lowers");
+    let m = abs
+        .iter()
+        .find_map(|a| match a {
+            Ability::CostMod(m) => Some(m),
+            _ => None,
+        })
+        .expect("cost mod");
+    assert_eq!((m.who, m.pips.clone()), (Who::You, vec![(None, 2)]));
+    let f = format!("{:?}", m.spells);
+    assert!(f.contains("Not(AllOf([CastFrom(Hand), Owner(You)]))"), "{f}");
+    // Shape E: positive and negated sorceries with `CasterOf(Candidate)`.
+    for oid in [
+        "d06eedb4-bd5a-4864-9505-a570a745d165",
+        "43a6de3e-152e-4af1-acec-53405742425c",
+        "9c45682f-48b5-4e58-9277-ff4211f389ae",
+    ] {
+        assert!(lowered(&ix, oid).is_some(), "{oid} refused");
+    }
+}

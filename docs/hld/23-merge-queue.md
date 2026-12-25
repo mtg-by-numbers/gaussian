@@ -235,13 +235,14 @@ one-sided; the baseline is owner-review only, `--refresh` writes a new one; a ro
 small re-pins cannot add up past the limit; `gate.mode = "report"`
 passes while the baseline is stale; without valgrind it skips locally, never in CI).
 
-**Scheduled report (`report.yml`).** Every 3 hours on main, `tools/static/report.sh` runs four
-report-only jobs sequentially (9-minute inner deadline each): `coverage`, `mutants` (over the last
-3 hours of changes), `advisories`, and `checkers` (`gx-template` relations, the `offers` dead-end
+**Scheduled report (`report.yml`).** Every 3 hours on main, `tools/static/report.sh` runs three
+report-only jobs sequentially (9-minute inner deadline each): `mutants` (at most 12, spread evenly over
+the last 3 hours of changes; it prints how many the changes hold), `advisories`, and `checkers` (`gx-template` relations, the `offers` dead-end
 check, and the Commander views check: one summary line each, a `NEW` line for any finding absent
 from the previous run's `checkers` artifact, and a counted `SKIP` when card data is missing). The
-checkers build in Cargo's `fast` profile (no fat LTO) and are the one part that fails: a missing
-binary or 0 steps ran turns the job and the run red (#6579); findings never do.
+checkers build in Cargo's `fast` profile (no fat LTO). Running next to nothing turns a job and the run
+red (#6579): under 25% of the sampled mutants tested, a missing binary, or 0 checker steps ran.
+Findings never do. Line coverage is measured by `pins.yml` ([25](25-coverage.md)).
 
 **Fast, wide check (`widecheck.yml`).** On a non-draft pull request to main from this repository whose
 diff touches what `play` is built from (the paths `tools/ci/benched.py` names), on the report pool,
@@ -309,7 +310,11 @@ main gained after the pull request opened (#5514). At that API's cap of 300 file
 
 **`test-times`** (`tools/static/test_times.py`): timed-out tests, then tests over half their
 Bazel timeout, from the run's build events; over 60% fails the `pr` check and is a report in a
-full-mode run. A waiver is a line in `tools/static/baseline/test-times-waivers.txt` (label, a
+full-mode run. The time the machine kept it waiting for a processor (other programs, or the limit on all CI jobs
+together) is taken off first (#6697): `tools/build/own_time.py`, which `.bazelrc` puts before every
+test, ends the test's log with its own time, the threads that were ready and the load. A test that runs
+more threads than its `RUST_TEST_THREADS` waits on its own account, and a log without that line counts
+the whole time. A waiver is a line in `tools/static/baseline/test-times-waivers.txt` (label, a
 ceiling in seconds, why).
 
 **Timeouts and retry.** A timeout is not a red test: when every failed step or test only timed

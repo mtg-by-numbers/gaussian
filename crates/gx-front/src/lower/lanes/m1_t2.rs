@@ -80,10 +80,28 @@ pub(super) fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }
 
+/// Unwraps `WithPresentation` and `Scoped` wrappers around an ability node
+/// without reading any `Scoped` condition.
+fn unwrap_ability(mut a: &Value) -> &Value {
+    while matches!(kind(a), Some("WithPresentation" | "Scoped")) {
+        a = field(args(a), "ability");
+    }
+    a
+}
+
+/// Whether `c` is "during your upkeep", or a top-level `AllOf` containing it.
+fn has_your_upkeep(c: &Value) -> bool {
+    let upkeep = |x: &Value| kind(x) == Some("PlayerState") && is_your_upkeep(args(x));
+    upkeep(c)
+        || (kind(c) == Some("AllOf")
+            && args(c).arr().is_some_and(|arms| arms.iter().any(upkeep)))
+}
+
 /// Exempts the parser kinds of "activate only during your upkeep" inside an
-/// activated ability whose limits condition is exactly that test and which
-/// holds no other `PlayerState` (CR 602.5b, 503.1): a card with the state
-/// anywhere else keeps its refusal.
+/// activated ability (bare, presented, or zone-scoped) whose limits condition
+/// is that test (or a top-level `AllOf` containing it) and which holds no
+/// other `PlayerState` (CR 602.5b, 503.1): a card with the state anywhere else
+/// keeps its refusal.
 fn exempt(a: &Value, k: &str) -> bool {
     if super::m1_s10::WINDOW_KINDS.contains(&k) {
         let a = super::m1_s10::presented(a);
@@ -98,14 +116,13 @@ fn exempt(a: &Value, k: &str) -> bool {
         };
         return kind(a) == Some("Activated") && kind_count(a, "Window") == need;
     }
-    matches!(k, "Condition::PlayerState" | "PlayerState::InTheirUpkeep")
-        && kind(a) == Some("Activated")
-        && {
-            let c = field(field(args(a), "limits"), "condition");
-            kind(c) == Some("PlayerState")
-                && is_your_upkeep(args(c))
-                && kind_count(a, "PlayerState") == 1
-        }
+    matches!(k, "Condition::PlayerState" | "PlayerState::InTheirUpkeep") && {
+        let inner = unwrap_ability(a);
+        let c = field(field(args(inner), "limits"), "condition");
+        kind(inner) == Some("Activated")
+            && has_your_upkeep(c)
+            && kind_count(a, "PlayerState") == 1
+    }
 }
 
 /// How many nodes of `want` kind `v` holds.

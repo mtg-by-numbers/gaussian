@@ -95,13 +95,68 @@ const SLOT_RANGES: [(usize, usize, FacetSet); 22] = [
     (64, 64, 0),
 ];
 
+/// Compile-time per-byte facet table `(facets, run_len, all)` derived from a
+/// slice of `(start, end, facet)` ranges: `facets[b]` is the union of facets
+/// covering byte `b`, and `run_len[b]` is the number of consecutive bytes from
+/// `b` sharing `facets[b]`, so single-field restores finish in one lookup and
+/// multi-field restores step by field rather than scanning every range.
+const fn build_range_lut<const N: usize>(
+    mut ranges: &[(usize, usize, FacetSet)],
+) -> ([FacetSet; N], [u8; N], FacetSet) {
+    let mut facets = [0u64; N];
+    let mut run = [1u8; N];
+    let mut all = 0u64;
+    while let [(s, e, fs), rest @ ..] = ranges {
+        let mut b = *s;
+        while b < *e && b < N {
+            let cur = zone::pick(&facets, b, 0);
+            zone::put(&mut facets, b, cur | *fs);
+            all |= *fs;
+            b += 1;
+        }
+        ranges = rest;
+    }
+    let mut b = N;
+    while b > 1 {
+        b -= 1;
+        if zone::pick(&facets, b - 1, 0) == zone::pick(&facets, b, 0) {
+            let next = zone::pick(&run, b, 1);
+            zone::put(&mut run, b - 1, next.saturating_add(1));
+        }
+    }
+    (facets, run, all)
+}
+
+#[inline(always)]
+fn range_facets_lut<const N: usize>(
+    lut: &([FacetSet; N], [u8; N], FacetSet),
+    off: usize,
+    len: usize,
+) -> FacetSet {
+    if len == 0 || off >= N {
+        return 0;
+    }
+    let end = off.saturating_add(len).min(N);
+    if off == 0 && end == N {
+        return lut.2;
+    }
+    let mut f = 0;
+    let mut cur = off;
+    while cur < end {
+        let Some(&fs) = lut.0.get(cur) else { break };
+        let Some(&step) = lut.1.get(cur) else { break };
+        f |= fs;
+        cur += usize::from(step);
+    }
+    f
+}
+
+const SLOT_LUT: ([FacetSet; 64], [u8; 64], FacetSet) = build_range_lut(&SLOT_RANGES);
+
 /// Facets owning any byte of slot bytes `off..off + len`.
+#[inline]
 pub fn slot_range_facets(off: usize, len: usize) -> FacetSet {
-    let end = off + len;
-    SLOT_RANGES
-        .iter()
-        .filter(|(s, e, _)| *s < end && off < *e)
-        .fold(0, |f, (_, _, x)| f | x)
+    range_facets_lut(&SLOT_LUT, off, len)
 }
 
 /// Seat byte ranges and their facets (01-seat.toml).
@@ -130,14 +185,44 @@ const SEAT_RANGES: [(usize, usize, FacetSet); 14] = [
     (96, 96, 0),
 ];
 
+const SEAT_LUT: ([FacetSet; 96], [u8; 96], FacetSet) = build_range_lut(&SEAT_RANGES);
+
 /// Facets owning any byte of seat bytes `off..off + len`.
+#[inline]
 pub fn seat_range_facets(off: usize, len: usize) -> FacetSet {
-    let end = off + len;
-    SEAT_RANGES
-        .iter()
-        .filter(|(s, e, _)| *s < end && off < *e)
-        .fold(0, |f, (_, _, x)| f | x)
+    range_facets_lut(&SEAT_LUT, off, len)
 }
+
+/// Header byte ranges and their facets (01-header.toml, 13-seat-header.toml).
+const HEADER_RANGES: [(usize, usize, FacetSet); 17] = [
+    (0, 4, facet::TURN | facet::CONTROL),
+    (4, 5, facet::SEAT_STATUS),
+    (5, 6, facet::GAME),
+    (6, 7, facet::GAME),
+    (7, 8, facet::SEAT_STATUS | facet::GAME),
+    (8, 40, facet::RNG),
+    (40, 44, facet::TIMESTAMP),
+    (44, 46, facet::CONTROL),
+    (46, 48, facet::TALLY),
+    (48, 49, facet::DESIGNATION),
+    (49, 50, facet::TEAM),
+    (50, 51, facet::TURN),
+    (51, 52, facet::NEST),
+    (52, 56, facet::MARKERS),
+    (56, 58, facet::ZONE),
+    (58, 62, facet::CE),
+    (62, 64, facet::DEATHTOUCHED),
+];
+
+// The ranges tile the header from byte 0 to its end, in order, so
+// no restorable byte is left without a facet (01 "store header").
+const _: () = assert!(tiles(&HEADER_RANGES, super::emit::header_at::END));
+
+const HEADER_LUT: (
+    [FacetSet; super::emit::header_at::END],
+    [u8; super::emit::header_at::END],
+    FacetSet,
+) = build_range_lut(&HEADER_RANGES);
 
 /// Facets owning any byte of header bytes `off..off + len` (01-header.toml,
 /// 13-seat-header.toml): every byte up to the reserve, so a restored header
@@ -145,33 +230,52 @@ pub fn seat_range_facets(off: usize, len: usize) -> FacetSet {
 /// `game_over` (GAME, CR 104.2); byte 6 is `format`, `GameSetup`'s (GAME);
 /// bytes 56 and 57 are `slot_high`, written only by the allocating move
 /// (ZONE; 01 "Slot high-water mark").
+#[inline]
 pub fn header_range_facets(off: usize, len: usize) -> FacetSet {
-    const R: [(usize, usize, FacetSet); 17] = [
-        (0, 4, facet::TURN | facet::CONTROL),
-        (4, 5, facet::SEAT_STATUS),
-        (5, 6, facet::GAME),
-        (6, 7, facet::GAME),
-        (7, 8, facet::SEAT_STATUS | facet::GAME),
-        (8, 40, facet::RNG),
-        (40, 44, facet::TIMESTAMP),
-        (44, 46, facet::CONTROL),
-        (46, 48, facet::TALLY),
-        (48, 49, facet::DESIGNATION),
-        (49, 50, facet::TEAM),
-        (50, 51, facet::TURN),
-        (51, 52, facet::NEST),
-        (52, 56, facet::MARKERS),
-        (56, 58, facet::ZONE),
-        (58, 62, facet::CE),
-        (62, 64, facet::DEATHTOUCHED),
-    ];
-    // The ranges tile the header from byte 0 to its end, in order, so
-    // no restorable byte is left without a facet (01 "store header").
-    const _: () = assert!(tiles(&R, super::emit::header_at::END));
-    let end = off + len;
-    R.iter()
-        .filter(|(s, e, _)| *s < end && off < *e)
-        .fold(0, |f, (_, _, x)| f | x)
+    range_facets_lut(&HEADER_LUT, off, len)
+}
+
+#[cfg(test)]
+mod lut_tests {
+    use super::*;
+
+    fn scan(ranges: &[(usize, usize, FacetSet)], off: usize, len: usize) -> FacetSet {
+        let end = off + len;
+        ranges
+            .iter()
+            .filter(|(s, e, _)| *s < end && off < *e)
+            .fold(0, |f, (_, _, x)| f | x)
+    }
+
+    #[test]
+    fn range_facet_luts_match_reference_scan_exhaustively() {
+        for off in 0..=64 {
+            assert_eq!(slot_range_facets(off, 0), 0);
+            assert_eq!(header_range_facets(off, 0), 0);
+            for len in 1..=64 - off {
+                assert_eq!(
+                    slot_range_facets(off, len),
+                    scan(&SLOT_RANGES, off, len),
+                    "slot {off}+{len}"
+                );
+                assert_eq!(
+                    header_range_facets(off, len),
+                    scan(&HEADER_RANGES, off, len),
+                    "header {off}+{len}"
+                );
+            }
+        }
+        for off in 0..=96 {
+            assert_eq!(seat_range_facets(off, 0), 0);
+            for len in 1..=96 - off {
+                assert_eq!(
+                    seat_range_facets(off, len),
+                    scan(&SEAT_RANGES, off, len),
+                    "seat {off}+{len}"
+                );
+            }
+        }
+    }
 }
 
 /// Whether `r` covers bytes `0..end` in order, each range non-empty and

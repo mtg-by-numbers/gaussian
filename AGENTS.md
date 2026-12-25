@@ -40,11 +40,11 @@ The gate also runs the static checks in `tools/static/`; each step prints its ti
   violations in the code; never add a baseline line. A line the code no longer has prints
   `stale, remove me`: delete it in any PR (with `owner-ok`: `tools/ci/` and `tools/static/`, the
   gate's checks and baselines, are protected paths).
-- **`test-times`** (hard on the pull request check): a test that took over 60% of its Bazel timeout
-  fails it; split or speed up the test (a slowdown from the PR is reverted). The only waiver is a line in
+- **`test-times`** (hard on the pull request check): a test that took over 60% of its Bazel timeout,
+  less the time the machine kept it waiting for a processor, fails it; split or speed up the test (a slowdown from the PR is reverted). The only waiver is a line in
   `tools/static/baseline/test-times-waivers.txt`.
-- **report** (never fails): `tools/static/report.sh`, the `report` workflow (its `checkers` job fails only
-  when it runs nothing).
+- **report** (never fails): `tools/static/report.sh`, the `report` workflow (its `mutants` and
+  `checkers` jobs fail only when they run next to nothing).
 
 What each step checks, and why: [`docs/hld/23-merge-queue.md`, CI internals](docs/hld/23-merge-queue.md#ci-internals).
 A crate's integration tests link into one Cargo binary and a few Bazel ones: a new `tests/<name>.rs` gets
