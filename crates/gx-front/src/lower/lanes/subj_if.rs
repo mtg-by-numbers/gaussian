@@ -1,5 +1,5 @@
 //! `gx-front::lower::lanes::subj_if`: an intervening "if" about the object of the trigger's event
-//! (CR 603.4): "whenever a creature dies, if it had a +1/+1 counter on it".
+//! (CR 603.4), as a death trigger that asks for a counter on the dead creature.
 //!
 //! | Event | Lowering |
 //! |---|---|
@@ -96,6 +96,10 @@ pub fn split(x: &Value, ev: &Value) -> Option<(Value, Value)> {
         return None;
     }
     let f = args(test).get("filter")?;
+    // How many counters of all kinds an object had is another count: it keeps its refusal.
+    if counts_all_kinds(f) {
+        return None;
+    }
     let (ev, fixed) = joined(ev, f)?;
     // A comparison of the numbers of a permanent that enters is the evolve test's (CR 702.100a).
     if !fixed && super::evsubj_ref::subject_filter(test).is_some() {
@@ -114,6 +118,18 @@ pub fn split(x: &Value, ev: &Value) -> Option<(Value, Value)> {
         })
         .collect();
     Some((Value::Obj(members), ev))
+}
+
+/// Whether the test `f` asks for a number of counters of no named kind.
+fn counts_all_kinds(f: &Value) -> bool {
+    match f {
+        Value::Obj(m) => {
+            (kind(f) == Some("Counters") && args(f).get("kind").is_none_or(Value::is_null))
+                || m.iter().any(|(_, x)| counts_all_kinds(x))
+        }
+        Value::Arr(a) => a.iter().any(counts_all_kinds),
+        _ => false,
+    }
 }
 
 /// The body `b` under the condition `test`.

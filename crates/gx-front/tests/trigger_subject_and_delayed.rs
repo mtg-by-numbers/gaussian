@@ -66,7 +66,10 @@ fn object_trigger_event_subject_and_leaves_if() {
     let p_ev = format!(
         r#"{{"Damage":{{"grouping":"SourceRecipient","kind":"Any","source_kind":"Any","sources":{{"kind":"Any"}},"subject":"Source","recipients":{{"Players":{YOU}}}}}}}"#
     );
-    assert!(lower(&trig(&p_ev, "null", "", &lose)).is_err());
+    // CR 120.3, 603.2: one source deals the damage, so the trigger names it and its controller.
+    assert!(
+        matches!(lower(&trig(&p_ev, "null", "", &lose)).unwrap(), Ability::Triggered { body, .. } if matches!(body.effects.as_slice(), [Effect::LoseLife(PlayerSet::One(PlayerRef::ControllerOf(ObjRef::EventSubject)), _)]))
+    );
 
     let atk_ev = format!(r#"{{"Object":{{"event":"Attacks","objects":{ATT}}}}}"#);
     let tgt = r#"{"slot":0,"chooser":null,"constraints":[],"distribute":null,"count":{"Exactly":{"kind":"Constant","args":1}},"filter":{"kind":"Any"},"kind":"DamageRecipient","players":null}"#;
