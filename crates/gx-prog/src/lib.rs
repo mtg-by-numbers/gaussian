@@ -23,6 +23,7 @@ pub mod flex_leg;
 pub mod format;
 pub mod mana_rider;
 pub mod op;
+pub mod part;
 pub mod player_rule;
 pub mod rare;
 pub mod spell;

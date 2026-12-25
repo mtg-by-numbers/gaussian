@@ -52,7 +52,7 @@ use super::super::SLOT_WORDS;
 /// Whether `seat`, activating the ability of the permanent in `slot`,
 /// controls at least `l.n` (at least one when `n` is 0) permanents that
 /// pass `l.filter`, stopping the walk at the count.
-pub(super) fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
@@ -443,28 +443,23 @@ pub(super) fn same_name<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     })
 }
 
-/// Whether leg kind `k` is an activation test the cost stage passes by.
-pub(in crate::control::activate) const fn never_paid(k: u8) -> bool {
-    matches!(
-        k,
-        leg::REQUIRES_CONTROL | leg::REQUIRES_SAME_NAME | gx_prog::spell_legs::COULD_PRODUCE
-    ) || is_other(k)
-}
-
-/// Whether leg kind `k` is a never-paid test [`other`] answers: the same name,
-/// what a permanent could produce, a total, or an opponent's test.
-pub(super) const fn is_other(k: u8) -> bool {
-    matches!(
-        k,
-        leg::REQUIRES_SAME_NAME
-            | gx_prog::spell_legs::COULD_PRODUCE
-            | spell_legs::REQUIRES_OPPONENT
-    ) || is_total(k)
+/// Whether the test `l` of an ability holds for `seat` and the permanent in `slot` (CR 602.1b, 602.5).
+pub(super) fn met<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    l: &Leg,
+) -> bool {
+    if l.kind == leg::REQUIRES_CONTROL {
+        holds(cx, seat, slot, l)
+    } else {
+        other(cx, seat, slot, l)
+    }
 }
 
 /// Whether leg kind `k` tests a total over the activator's board or graveyard
 /// ([`total`]).
-pub(super) const fn is_total(k: u8) -> bool {
+const fn is_total(k: u8) -> bool {
     matches!(
         k,
         spell_legs::REQUIRES_POWER_SUM | spell_legs::REQUIRES_POWERS | spell_legs::REQUIRES_YARD
@@ -473,7 +468,7 @@ pub(super) const fn is_total(k: u8) -> bool {
 
 /// [`same_name`] for `leg::REQUIRES_SAME_NAME`, [`super::could::holds`] for
 /// `spell_legs::COULD_PRODUCE` (CR 602.5b, 106.7).
-pub(super) fn other<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn other<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
