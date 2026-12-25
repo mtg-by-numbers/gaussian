@@ -1,0 +1,210 @@
+//! `gx-core::control::real`: real steps of a payment, made in place and taken back.
+//!
+//! Design: [05-cast-resolve.md](../../../../docs/hld/05-cast-resolve.md) "Automatic payment";
+//! [03-events-journal.md](../../../../docs/hld/03-events-journal.md) "Savepoints".
+//!
+//! [`trial`] activates mana abilities by the rules code itself, on the game itself, lets the caller
+//! read the board there is then, and undoes everything. It can run inside a listing, where a
+//! decision may be pending:
+//!
+//! - it runs the frames it pushes by the handler table, never by `step`, which would return the
+//!   pending decision;
+//! - it takes a savepoint and no undo mark, and starts a mana ability with cost parts without the
+//!   mark it has in a game (`activate::begin_bare`);
+//! - it puts the `CONTROL` generation back, which is the tag of the pending decision, and sets aside
+//!   what a listing keeps in the working memory ([`Aside`]). Every other generation goes up, as in
+//!   any undo (D11), so a view or a memo made during the trial is never fresh after it.
+//!
+//! A random or hidden result is never looked at ([`unseen`], CR 734.1): the trial stops before it.
+//! What a step needs in mana has to be in the pool: a trial opens no payment window.
+//!
+//! Cost: nothing where it is not called.
+
+use gx_prog::op::Instr;
+use gx_prog::op::d02_ir_program_filters::Op;
+use gx_state::event::{EmitDerived, EventKind as K, Guard, guard, undo_guard};
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_view::derive::{ViewId, fresh_by_mask};
+
+use super::{Ask, Ctx, Decision, Flow, FrameKind, GameStore, StepError, Topic, activate, stall};
+
+mod aside;
+#[cfg(debug_assertions)]
+pub mod probe;
+use aside::Aside;
+
+/// Handler runs of one real step before it is given up.
+const RUNS: usize = 64;
+
+/// One step of a trial: ability `ability` of the permanent in `slot`, and the action codes that
+/// answer what it asks, in the order it asks.
+#[derive(Clone, Copy, Debug)]
+pub struct Step<'s> {
+    /// The source.
+    pub slot: u16,
+    /// The ability's index.
+    pub ability: u8,
+    /// The answers.
+    pub says: &'s [u32],
+}
+
+/// What became of a trial.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Went {
+    /// Every step was made.
+    Done,
+    /// A step asks for an answer that the path does not hold: the frame that asks is on top.
+    Asks(Ask),
+    /// The pool does not pay the mana that a step costs.
+    Short,
+    /// A step has a random or hidden result and was not made.
+    Unseen,
+    /// A step cannot be made.
+    Fails,
+    /// A step did not end within [`RUNS`] handler runs.
+    Far,
+}
+
+/// Whether a routine has a random or hidden result.
+pub(in crate::control) fn unseen(ops: &[Op]) -> bool {
+    let hidden =
+        K::Chance.mask() | K::Shuffle.mask() | K::Draw.mask() | K::LookAt.mask() | K::Reveal.mask();
+    ops.iter()
+        .any(|&op| Instr::decode(op).map_or(true, |i| i.op.info().emits & hidden != 0))
+}
+
+/// Makes the steps of `path` for `seat`, gives `read` what became of them while the board stands,
+/// and takes everything back.
+#[cold]
+#[inline(never)]
+pub fn trial<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, R>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    path: &[Step<'_>],
+    read: impl FnOnce(&mut Ctx<'_, '_, J, L, G, C>, Went) -> R,
+) -> Result<R, StepError> {
+    let was = super::control_generation(cx.d);
+    #[cfg(debug_assertions)]
+    let gens = probe::generations(cx);
+    let mut aside = Aside::take(cx);
+    let r = match guard::<J, L, G>(cx.g, cx.log) {
+        Ok(m) => {
+            let said = steps(cx, seat, path).map(|w| read(cx, w));
+            #[cfg(debug_assertions)]
+            if probe::undone_wrongly(cx, m, &gens)? {
+                return said;
+            }
+            undone(cx, m, was).and(said)
+        }
+        Err(e) => Err(stall(e)),
+    };
+    aside.put_back(cx);
+    aside.pull_again(cx)?;
+    r
+}
+
+/// Takes the trial back, and the number of the pending decision with it.
+fn undone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    m: Guard,
+    was: u32,
+) -> Result<(), StepError> {
+    undo_guard::<J, L, G>(cx.g, cx.d, cx.log, m)?;
+    cx.d.regions().put_back_control(was);
+    Ok(())
+}
+
+/// The steps of `path`, one after the other.
+fn steps<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    path: &[Step<'_>],
+) -> Result<Went, StepError> {
+    for s in path {
+        cx.pull(ViewId::Chars)?;
+        let prog = cx.env.derive.prog;
+        let Some(ab) = activate::ability_of(cx.g, &*cx.d, prog, s.slot, s.ability) else {
+            return Ok(Went::Fails);
+        };
+        let random = |l: &gx_prog::spell::Leg| l.kind == gx_prog::spell::leg::DISCARD_RANDOM;
+        if unseen(ab.effect.ops) || ab.costs.iter().any(random) {
+            return Ok(Went::Unseen);
+        }
+        let depth = cx.g.regions().control.depth;
+        match activate::begin_bare(cx, seat, s.slot, s.ability) {
+            Ok(()) => {}
+            Err(StepError::OutOfRange) => return Ok(Went::Fails),
+            Err(e) => return Err(e),
+        }
+        let went = run(cx, depth, s.says)?;
+        if went != Went::Done {
+            return Ok(went);
+        }
+    }
+    Ok(Went::Done)
+}
+
+/// Runs the frames above `depth` until they are gone.
+fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    depth: u8,
+    says: &[u32],
+) -> Result<Went, StepError> {
+    use activate::stage;
+    let (mut says, mut ends) = (says.iter(), false);
+    for _ in 0..RUNS {
+        if cx.g.regions().control.depth <= depth {
+            // A frame that fails pops itself too: only these two stages end an activation.
+            return Ok(if ends { Went::Done } else { Went::Fails });
+        }
+        let top = cx.top().ok_or(StepError::NoGame)?;
+        ends = top.kind == FrameKind::Activate && matches!(top.pc, stage::COMMIT | stage::FOR_MANA);
+        match top.kind {
+            FrameKind::Activate if top.pc == stage::MANA => return Ok(Went::Short),
+            FrameKind::Activate if top.pc == stage::FOR_MANA => {
+                if activate::trigger_unseen(cx, top)? {
+                    return Ok(Went::Unseen);
+                }
+            }
+            FrameKind::Replace if cx.env.derive.prog.has_chance_rows() => return Ok(Went::Unseen),
+            _ => {}
+        }
+        match super::dispatch(cx, top)? {
+            Flow::Continue => {}
+            Flow::Over | Flow::Halt(_) => return Ok(Went::Fails),
+            Flow::Decide(ask) => {
+                let Some(&code) = says.next() else {
+                    return Ok(Went::Asks(ask));
+                };
+                if !answer(cx, top, ask, code)? {
+                    return Ok(Went::Fails);
+                }
+            }
+        }
+    }
+    Ok(Went::Far)
+}
+
+/// Gives the frame on top the answer `code`; false where it refuses it.
+fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    top: super::FrameRef,
+    ask: Ask,
+    code: u32,
+) -> Result<bool, StepError> {
+    let d = Decision {
+        seat: ask.seat,
+        answerer: ask.answerer,
+        kind: ask.kind,
+        topic: Topic::Plain,
+        frame: top.at,
+        count: 0,
+        tag: 0,
+    };
+    match super::resume(cx, top, d, code) {
+        Ok(_) => Ok(true),
+        Err(StepError::OutOfRange) => Ok(false),
+        Err(e) => Err(e),
+    }
+}

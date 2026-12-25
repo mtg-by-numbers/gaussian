@@ -83,6 +83,30 @@ fn add(total: &mut [u16; unit::TYPES], cell: u32) {
     }
 }
 
+/// Whether a "tapped for mana" row that hears the tap of frame `f`'s source has a random or hidden
+/// result, which no trial may run ([`crate::control::real`]).
+pub(in crate::control) fn unseen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<bool, StepError> {
+    let at = usize::from(f.at);
+    let seat = cx.read(at + super::SEAT, 1) as u8;
+    let src = ObjRef::from_u32(cx.read(at + super::OBJ, 4) as u32);
+    let produced = cx.read(at + super::HEARD, 1) as u8;
+    if produced == 0 || !cx.env.derive.prog.has_mana_trigger() {
+        return Ok(false);
+    }
+    cx.pull(ViewId::TrigIndex)?;
+    cx.pull(ViewId::Chars)?;
+    let mut heard = [(0u16, 0u8, 0u32); MAX_RUN];
+    let n = hearing(cx, seat, src, produced, &mut heard)?;
+    let prog = cx.env.derive.prog;
+    Ok(heard.iter().take(n).any(|&(routine, ..)| {
+        prog.trigger_by_routine(routine)
+            .is_none_or(|t| crate::control::real::unseen(t.effect.ops))
+    }))
+}
+
 /// The pc a row stopped at and the register and answer of its option.
 pub(super) type Resume = (u16, (u8, u32));
 
