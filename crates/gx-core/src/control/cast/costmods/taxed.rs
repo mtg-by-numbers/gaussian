@@ -295,16 +295,6 @@ fn no_way(
     })
 }
 
-/// Whether the total of the cast `b` with what its targets change besides, `d`, cannot be paid.
-fn begun_refuses<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    ask: &Asker,
-    spell: &Spell<'_>,
-    by: (&Begun, &Delta),
-) -> Result<bool, StepError> {
-    Ok(begun_raw(cx, ask, spell, by)? == Answer::No)
-}
-
 /// [`Asker::raw`] for the total of the cast `b` with what its targets change besides, `d`.
 fn begun_raw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -612,6 +602,7 @@ fn refused_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         more: [0; 8],
         life: 0,
         less: [0; 8],
+        told: 0,
     };
     let out = unpayable(cx, &offer, |cx, d| begun_raw(cx, &ask, spell, (&b, d)))?;
     let left = place.players != 0 || out != place.objects;

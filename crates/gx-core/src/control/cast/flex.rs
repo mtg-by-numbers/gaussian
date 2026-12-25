@@ -111,6 +111,21 @@ pub(super) fn unannounced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     out
 }
 
+/// The symbols still to be announced (CR 601.2b).
+pub(super) fn to_come<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, 'e, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+) -> &'e [FlexPip] {
+    let prog = cx.env.derive.prog;
+    let all = match pending(cx, f, o) {
+        Some(idx) => slice(cx.g, prog, o.slot).get(idx..),
+        None => None,
+    };
+    let all = all.unwrap_or(&[]);
+    all.get(..MAX_FLEX).unwrap_or(all)
+}
+
 fn seat_life<G: EmitStore>(g: &mut G, seat: u8) -> i32 {
     g.regions()
         .seats

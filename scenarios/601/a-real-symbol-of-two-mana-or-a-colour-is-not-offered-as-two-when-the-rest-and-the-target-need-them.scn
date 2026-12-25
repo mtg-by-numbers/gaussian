@@ -1,0 +1,42 @@
+# A {2/R}{2/W}{2/B} spell (5a96b93b-bae6-48fb-87f5-05f3ffcf7ba9) takes a creature. The only one is an
+# opponent's and makes a spell that targets it cost {2} more (CR 601.2f). The three symbols cost at least
+# one mana each, whatever is chosen for them (CR 107.4e), so with five mana none of them can be paid with
+# two: that way is not offered for the first one (CR 601.2b, 601.2h).
+scenario a-real-symbol-of-two-mana-or-a-colour-is-not-offered-as-two-when-the-rest-and-the-target-need-them
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost mana target oracle
+def "Card A" oracle aab55af7-8084-47b6-910f-75a75a6313a4
+def "Card B" oracle 5a96b93b-bae6-48fb-87f5-05f3ffcf7ba9
+
+[setup]
+card p2 battlefield "Card A" as @taxed
+card p1 hand "Card B" as @spell
+mana p1 {R}{R}{W}{W}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+offered amount 0
+not-offered amount 1
+
+[actions]
+p1 choose 0
+p1 choose 0
+p1 choose 0
+p1 choose target @taxed
+
+[expect]
+zone @spell stack
+pool p1 0
