@@ -1,0 +1,52 @@
+# The target player leaves with one of two cards chosen to discard. Nobody else discards in their place: their hand
+# has left with them (CR 800.4a, 800.4g, 101.3).
+scenario a-target-who-leaves-at-the-choice-of-a-discard-leaves-it-undone
+cites 800.4g
+source cr-rule 800.4g
+seats 4
+format commander
+tag multiplayer leave oracle
+def "Card Pursuit" oracle 23b7fd18-3129-448f-881f-947ba988f98d
+def "Card Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card Pursuit" as @s
+card p1 hand "Card Cub" as @a
+card p2 hand "Card Cub" as @b1
+card p2 hand "Card Cub" as @b2
+card p2 hand "Card Cub" as @b3
+card p3 hand "Card Cub" as @c1
+card p3 hand "Card Cub" as @c2
+card p3 hand "Card Cub" as @c3
+card p4 hand "Card Cub" as @d1
+card p4 hand "Card Cub" as @d2
+card p4 hand "Card Cub" as @d3
+mana p1 {2}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose @b1
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 concede
+
+[expect]
+decision p1 priority main1
+lost p2
+zone @s graveyard
+count p1 hand 1
+count p3 hand 3
+count p4 hand 3

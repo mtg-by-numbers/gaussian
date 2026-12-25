@@ -15,14 +15,17 @@
 //! a single candidate is taken with no decision, and with no candidate left
 //! the frame below declines as it did before (CR 800.4a).
 //!
+//! What passes on is who chooses, not whose objects they are: a sacrifice, a discard or another
+//! choice among the chooser's own objects has nothing left once they have gone (CR 800.4a), so
+//! `choose::run` passes on only a choice with something left to choose, and nothing happens else
+//! (CR 101.3).
+//!
 //! [`answer`] keeps the picked seat in the frame's pick set; [`deliver_picks`]
 //! writes it into the `seat` byte of the frame below and clears `PASS_ON`, so
 //! that frame poses its own choice to the new seat, unchanged otherwise. The
-//! proxy answers as the chooser, so the choice's one chooser relation, "you"
-//! (a card in your hand, a permanent you control, `choose::candidate` and
-//! `choose::object::member`), reads the new seat; the filter that marked the
-//! candidates was tested against the resolving spell's controller when the
-//! choice was posed (CR 109.5), so the object's own relations do not move.
+//! filter that marked the candidates was tested against the resolving spell's
+//! controller when the choice was posed (CR 109.5), so the object's own
+//! relations do not move.
 //!
 //! Cost: cold; runs only when a choice outlives its chooser.
 
@@ -33,7 +36,9 @@ use gx_state::store::ObjRef;
 use gx_state::store::d04_control_stack::FrameResolve;
 use gx_view::derive::View;
 
-use super::{CKIND, DEST, PASS_ON, PICKED, Pick, SEAT, SET, Spec, byte, deliver_all, has, kind};
+use super::{
+    APNAP, CKIND, DEST, PASS_ON, PICKED, Pick, SEAT, SET, Spec, byte, deliver_all, has, kind,
+};
 use crate::control::{
     Ask, Ctx, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError, step,
 };
@@ -74,12 +79,37 @@ pub(super) fn deliver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 /// controller `ctl` (CR 800.4g). The rule names another opponent of the
 /// controller when the original chooser was one, and every other seat is an
 /// opponent (CR 102.3: no team variant is built), so the two sets are one.
-pub(super) fn seats(live: u8, ctl: u8) -> u8 {
+fn seats(live: u8, ctl: u8) -> u8 {
     // Engine point (CR 800.4g): wrong, the controller may name itself.
     if gx_state::mutant::on("controller-may-be-proxy") {
         return live;
     }
     live & !(1u8 << (ctl & 7))
+}
+
+/// Passes the choice at `at` (its kind byte `ck`) on when its one chooser `seat` has left the game, and
+/// says whether it did. `left`: something is left to choose.
+pub(super) fn pass_on<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    (ck, seat, live): (u8, u8, u8),
+    left: bool,
+) -> Result<bool, StepError> {
+    if ck & (APNAP | PASS_ON) != 0 {
+        return Ok(false);
+    }
+    // CR 800.4g passes on who chooses, not whose objects they are: with nothing left to choose (what the
+    // leaver controlled, held or owned is gone, CR 800.4a) there is no choice to pass on (CR 101.3).
+    // Engine point (CR 800.4g): wrong, another player chooses among objects of their own instead.
+    if !left && !gx_state::mutant::on("leavers-own-choice-passes-on") {
+        return Ok(false);
+    }
+    let Some(ctl) = pass_on_to(cx, usize::from(at), seat)?.filter(|&c| seats(live, c) != 0) else {
+        return Ok(false);
+    };
+    cx.set(usize::from(at) + CKIND, 1, u64::from(ck | PASS_ON))?;
+    pose(cx, at, ctl)?;
+    Ok(true)
 }
 
 /// Whether a choice that has lost its chooser passes on (CR 800.4g), and to
@@ -89,7 +119,7 @@ pub(super) fn seats(live: u8, ctl: u8) -> u8 {
 /// checks the frame's round (a single chooser, not an APNAP round, and not
 /// already passed on); anything this refuses is declined as it was (CR
 /// 800.4a).
-pub(super) fn pass_on_to<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn pass_on_to<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: usize,
     seat: u8,

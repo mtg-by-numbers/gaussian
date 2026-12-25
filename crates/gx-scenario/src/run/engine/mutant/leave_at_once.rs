@@ -20,6 +20,10 @@ group! {
     LeaversBorrowedPickStays,
     /// A pick that left with its owner still counts for the player choosing (wrong, CR 608.2d).
     DepartedPickStillCounts,
+    /// A departed player's choice among their own objects is made by another player among theirs (wrong, CR 800.4g).
+    LeaversOwnChoicePassesOn,
+    /// A player who has left stays on a list of players and in its picks (wrong, CR 800.4a).
+    DepartedSeatStillOffered,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -43,6 +47,11 @@ pub const POINTS: &[(M, &str)] = &[
     (M::DepartureUndoesEveryPick, "departure-undoes-every-pick"),
     (M::LeaversBorrowedPickStays, "leavers-borrowed-pick-stays"),
     (M::DepartedPickStillCounts, "departed-pick-still-counts"),
+    (
+        M::LeaversOwnChoicePassesOn,
+        "leavers-own-choice-passes-on",
+    ),
+    (M::DepartedSeatStillOffered, "departed-seat-still-offered"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -97,6 +106,22 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-player-whose-chosen-creature-leaves-with-its-owner-chooses-another",
         ],
     ),
+    (
+        M::LeaversOwnChoicePassesOn,
+        &["800.4g"],
+        &[
+            "a-target-who-leaves-at-the-choice-of-a-creature-they-control-passes-it-to-nobody",
+            "a-target-who-leaves-at-the-choice-of-a-creature-to-exile-leaves-it-undone",
+            "a-target-who-leaves-at-the-choice-of-a-discard-leaves-it-undone",
+            "a-target-who-leaves-at-the-choice-of-a-return-leaves-it-and-its-repeats-undone",
+            "a-target-who-leaves-at-the-choice-of-a-sacrifice-leaves-it-undone",
+        ],
+    ),
+    (
+        M::DepartedSeatStillOffered,
+        &["800.4"],
+        &["a-player-who-leaves-during-a-proliferate-can-no-longer-be-chosen"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -111,4 +136,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DepartureUndoesEveryPick, "gx-core::control::choose"),
     (M::LeaversBorrowedPickStays, "gx-core::control::choose"),
     (M::DepartedPickStillCounts, "gx-core::control::choose"),
+    (M::LeaversOwnChoicePassesOn, "gx-core::control::choose"),
+    (M::DepartedSeatStillOffered, "gx-core::control::choose"),
 ];

@@ -459,14 +459,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             kind: DecisionKind::Choose,
         }));
     }
-    if ck & (APNAP | PASS_ON) == 0
-        && picked < max
-        && !has(live, seat)
-        && let Some(ctl) = player::pass_on_to(cx, at, seat)?
-        && player::seats(live, ctl) != 0
-    {
-        cx.set(at + CKIND, 1, u64::from(ck | PASS_ON))?;
-        player::pose(cx, f.at, ctl)?;
+    if picked < max && !has(live, seat) && player::pass_on(cx, f.at, (ck, seat, live), left)? {
         return Ok(Flow::Continue);
     }
     if ck & APNAP != 0 {

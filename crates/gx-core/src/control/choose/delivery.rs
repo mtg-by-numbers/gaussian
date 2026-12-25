@@ -226,7 +226,8 @@ fn drop_gone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(0);
     }
     pull_chars(cx)?;
-    let (live, n, mut gone) = (cx.live_mask(), cx.seats() as u8, 0u8);
+    let mut gone = mixed::drop_seats(cx, at)?;
+    let (live, n) = (cx.live_mask(), cx.seats() as u8);
     for i in 0..slots(cx.g) {
         if !picked_slot(cx.g, at, i) {
             continue;
