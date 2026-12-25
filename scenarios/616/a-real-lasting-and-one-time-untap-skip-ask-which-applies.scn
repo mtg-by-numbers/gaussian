@@ -1,0 +1,86 @@
+# Four seats. p1 controls a real enchantment that has players skip their untap
+# steps (Oracle id a8cf1379-0195-4e11-b994-481ef1284245) and activates a real
+# creature (Oracle id 91520db8-2d50-4c17-9f0e-2f92f63285f7) making p1 skip
+# their next untap step. At p1's untap step, p1 must choose which skip applies
+# (CR 616.1, 614.10). Choosing the lasting skip leaves the one-time skip
+# waiting: after @frost's upkeep trigger sacrifices it with no blue mana, p1's
+# tapped land stays tapped through the next untap step and untaps on the turn
+# after that.
+scenario a-real-lasting-and-one-time-untap-skip-ask-which-applies
+cites 616.1 614.10
+source cr-rule 616.1
+seats 4
+format commander
+tag replace turn skip untap oracle multiplayer
+def "Stand-in Frost" oracle a8cf1379-0195-4e11-b994-481ef1284245
+def "Stand-in Jelly" oracle 91520db8-2d50-4c17-9f0e-2f92f63285f7
+def "Blue Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Stand-in Frost" as @frost
+card p1 battlefield "Stand-in Jelly" as @jelly tapped
+card p1 battlefield "Blue Shore" as @land tapped
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 activate @jelly
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p4 end
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+# Choose the lasting untap skip; the one-time skip waits.
+p1 choose @frost
+
+[expect]
+tapped @land
+
+[actions]
+# Resolve @frost's upkeep trigger with no blue mana, sacrificing @frost.
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @frost graveyard
+
+[actions]
+# Next turn: the queued one-time untap skip still keeps @land and @jelly tapped.
+p1 pass-to p4 end
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 priority upkeep
+tapped @land
+tapped @jelly
+
+[actions]
+# Following turn: both untap skips are gone, so @land and @jelly untap.
+p1 pass-to p4 end
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 priority upkeep
+untapped @land
+untapped @jelly

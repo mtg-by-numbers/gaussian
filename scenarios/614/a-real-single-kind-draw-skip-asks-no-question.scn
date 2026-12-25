@@ -1,0 +1,56 @@
+# Four seats. Where only one kind of step skip applies to a player's draw step,
+# no replacement choice is asked (CR 616.1, 614.10): p1 controls two copies of
+# a real enchantment that skips p1's draw step (Oracle id
+# f7f76f39-a0de-4bda-86b6-0f291892fcec) and skips draw unasked, while p2 has a
+# single one-time draw skip from a real sorcery (Oracle id
+# 0a88dcb6-a391-408f-8bfc-7b5b2cc34267) and also skips draw unasked even though
+# p1's lasting draw-skip permanents are on the battlefield.
+scenario a-real-single-kind-draw-skip-asks-no-question
+cites 614.10
+source cr-rule 614.10
+seats 4
+format commander
+tag replace turn skip draw oracle multiplayer
+def "Stand-in Draw-Skip" oracle f7f76f39-a0de-4bda-86b6-0f291892fcec
+def "Skip Draw Spell" oracle 0a88dcb6-a391-408f-8bfc-7b5b2cc34267
+
+[setup]
+card p1 battlefield "Stand-in Draw-Skip" as @s1
+card p1 battlefield "Stand-in Draw-Skip" as @s2
+card p1 hand "Skip Draw Spell" as @spell
+mana p1 {1}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# p2's turn: only p2's one-time skip applies (no question).
+p1 pass-to p2 upkeep
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 priority main1
+count p2 hand 0
+
+[actions]
+# p1's next turn: two identical lasting skips apply (no question).
+p2 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+count p1 hand 0
