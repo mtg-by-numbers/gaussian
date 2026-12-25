@@ -183,6 +183,38 @@ fn next_use(rs: &[Event], j: usize) -> Option<&Event> {
     (next.event_kind() == Some(K::ShieldUse)).then_some(next)
 }
 
+/// Whether damage row `j` is what the redirect shield of row `shield` moved (CR 614.9), maybe with
+/// others after it. The damage moved stands right behind the use that moved it.
+fn moved_by(rs: &[Event], idx: &ReplIndex<'_>, j: usize, shield: u32) -> bool {
+    let from = rs.get(j).and_then(source);
+    let mut at = j;
+    // A later redirect of a part leaves the rest of what it moved between two uses.
+    while let Some(u) = at.checked_sub(1).and_then(|k| rs.get(k))
+        && u.event_kind() == Some(K::ShieldUse)
+        && Some(u.a) == from
+        && moves(idx, u.c())
+    {
+        // Engine point (CR 614.5): wrong, the damage a shield moved is held against it.
+        if u.c() == shield {
+            return !gx_state::mutant::on("moved-damage-owes-shield");
+        }
+        at -= 1;
+        let rest = at.checked_sub(1).and_then(|k| rs.get(k));
+        at -= usize::from(rest.is_some_and(|r| preventable(r) && source(r) == from));
+    }
+    false
+}
+
+/// Whether shield row `shield` moves damage (CR 614.9).
+fn moves(idx: &ReplIndex<'_>, shield: u32) -> bool {
+    let mut found = false;
+    each(&idx.live(), |i| {
+        let e = idx.entry(i);
+        found |= u32::from(e.shield) == shield && repl_index::permanent::is_damage_to(e.routine);
+    });
+    found
+}
+
 /// Whether `ev` is damage a shield can prevent.
 fn preventable(ev: &Event) -> bool {
     ev.event_kind() == Some(K::DamageDealt) && amount(ev) != 0 && !shield::unpreventable(Some(ev))
@@ -382,11 +414,14 @@ impl Contest {
     }
 
     /// Notes the linked shields the answers so far promise to use up:
-    /// - an earlier damage row still deals something, and the shield applied to
-    ///   it (a shield passed over, or one used on it in part);
+    /// - an earlier damage row still deals something, and the shield applies to it: it was
+    ///   passed over, or used on it in part. The row itself tells it, at a later question too.
+    ///   Not so the damage a shield moved: it has met that shield (CR 614.5, [`moved_by`]);
     /// - the shield was used on a row in part and another prevented more of that
     ///   row afterwards. The later use stands before the earlier one ([`next_use`])
-    ///   and carries the shield in its applied set (`Rows::insert_child`);
+    ///   and carries the shield in its applied set (`Rows::insert_child`). A `Replace` frame
+    ///   keeps that set only from the open row on, so a question on a later row does not know it:
+    ///   the shield may then keep something, though no damage it could prevent is dealt;
     /// - it was used in part on the open row itself.
     fn promises<G: EmitStore + Source + ?Sized>(
         &mut self,
@@ -399,10 +434,14 @@ impl Contest {
         let rs = rows.rows();
         for (j, r) in rs.iter().enumerate() {
             let applied = rows.applied_of(j);
-            if j < at && preventable(r) && !repl_index::is_empty(&applied) {
+            if j < at && preventable(r) {
                 let mut set = probe(reads.g, reads.prog, idx, ch, r, &EMPTY, rs);
-                set.iter_mut().zip(&applied).for_each(|(s, a)| *s &= *a);
-                self.owe(idx, &set, |_| true);
+                // Engine point (CR 615.7): wrong, the applied set of the row is asked, which a
+                // `Replace` frame does not keep for a row before the open one.
+                if gx_state::mutant::on("shield-passed-over-forgotten") {
+                    set.iter_mut().zip(&applied).for_each(|(s, a)| *s &= *a);
+                }
+                self.owe(idx, &set, |row| !moved_by(rs, idx, j, row));
             }
             if r.event_kind() == Some(K::ShieldUse)
                 && let Some(u) = next_use(rs, j)

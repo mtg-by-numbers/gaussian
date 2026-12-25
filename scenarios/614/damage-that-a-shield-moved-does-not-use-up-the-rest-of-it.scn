@@ -1,0 +1,46 @@
+# Invented cards. p2's creature has a shield that moves the next 4 damage dealt to it to that same
+# creature. A red and a green source deal it 2 each at once, and it has protection from green. The
+# shield moves the red 2, which it can't meet again (CR 614.5), so no damage is dealt that it could
+# still move. p2 may therefore have protection prevent the green 2 first (CR 616.1), and the shield
+# keeps 2.
+scenario damage-that-a-shield-moved-does-not-use-up-the-rest-of-it
+cites 614.9
+source cr-rule 614.9
+seats 2
+format duel
+tag replace damage
+def "Pale Knight" creature 0/9 protection G activated {0} "SHIELD r0, #4, #144; RET" target creature
+def "Ash Brute" creature 1/9 colour R
+def "Leaf Brute" creature 1/2 colour G
+def "Joint Blow" sorcery cost {0} target creature filter "creature you-control" does "BATCH_OPEN; FOR_EACH_OBJ r1, #0, #4; DEAL_DAMAGE r1, r0, #2; NEXT #1; BATCH_CLOSE; RET"
+
+[setup]
+card p2 battlefield "Pale Knight" as @knight
+card p1 battlefield "Ash Brute" as @ash
+card p1 battlefield "Leaf Brute" as @leaf
+card p1 hand "Joint Blow" as @blow
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @blow target @knight
+p1 pass
+p2 activate @knight ability 0 target @knight
+p2 pass
+p1 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p2 choose
+offered amount 0
+offered amount 32768
+
+[actions]
+p2 choose 32768
+
+[expect]
+damage @knight 2
+events ShieldUse 1

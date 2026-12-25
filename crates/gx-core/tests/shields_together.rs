@@ -21,6 +21,7 @@ use gx_state::store::d07_replacement::Shield;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::ce::part::{Face, Program};
+use gx_view::chars::kw;
 use gx_view::derive::{PullCx, ReplBuf};
 use gx_view::repl_index::{self, ReplDef, class, filter, flags, routine};
 
@@ -36,6 +37,9 @@ const DOUBLED: u8 = 3;
 const LESSENED: u8 = 4;
 /// "The next time": a shield for one source (CR 615.8).
 const ONCE: u16 = 0;
+/// The damaged creature of [`World::warded`], with protection from colour [`COVERED`].
+const WARDED: u16 = 34;
+const COVERED: u8 = 2;
 /// The routine of a shield for damage dealt to anything.
 const ANY_DAMAGE: u16 = 16;
 
@@ -69,6 +73,8 @@ impl Program for Book {
         Face {
             types: CREATURE,
             colours: if card < DOUBLER { card as u8 } else { 0 },
+            keywords: if card == WARDED { kw::PROTECTION } else { 0 },
+            protection: u8::from(card == WARDED) << COVERED,
             power: 2,
             toughness: 2,
             ..Face::default()
@@ -137,6 +143,12 @@ struct State {
 }
 
 fn rules(b: &Board) -> BTreeSet<End> {
+    rules_with(b, None)
+}
+
+/// [`rules`], with protection from the sources of colour `covered`: one more effect,
+/// which prevents all of a source's damage (CR 616.1, 702.16e).
+fn rules_with(b: &Board, covered: Option<u8>) -> BTreeSet<End> {
     let start = State {
         // `None`: a "next time" shield not used yet.
         left: b
@@ -152,7 +164,14 @@ fn rules(b: &Board) -> BTreeSet<End> {
         if !seen.insert(s.clone()) {
             continue;
         }
-        let next = steps(b, &s);
+        let mut next = steps(b, &s);
+        for (j, source) in b.sources.iter().enumerate() {
+            if s.damage[j] != 0 && covered.is_some_and(|c| source.1 & (1 << c) != 0) {
+                let mut t = s.clone();
+                t.damage[j] = 0;
+                next.push(t);
+            }
+        }
         if next.is_empty() {
             let left = s.left.iter().map(|l| l.unwrap_or(u16::MAX)).collect();
             ends.insert((left, s.damage));
@@ -281,6 +300,21 @@ impl World {
         (w, sources)
     }
 
+    /// [`Self::new`] with the shields on a creature that has protection, and its damage.
+    fn warded(b: &Board) -> (Self, Vec<ObjRef>, Batch) {
+        let (mut w, sources) = Self::new(b);
+        let to = w.put(WARDED, 0).to_u32();
+        for sh in &mut w.g.shields[..b.shields.len()] {
+            sh.recipient = to;
+        }
+        EmitDerived::regions(&mut *w.d).bump(facet::SHIELDS);
+        let mut start = batch(b, &sources);
+        for (ev, _) in &mut start.0 {
+            *ev = ev.with_b(to);
+        }
+        (w, sources, start)
+    }
+
     fn put(&mut self, card: u16, seat: u8) -> ObjRef {
         let slot = self.next;
         self.next += 1;
@@ -323,9 +357,19 @@ impl World {
             Err(ReplError::NotCandidate(_)) => return None,
             other => other.unwrap(),
         };
-        let kept = (0..rows.n)
-            .map(|i| (rows.ev[i], rows.applied_of(i)))
-            .collect();
+        // As a `Replace` frame holds them: no applied set of a row before the open one.
+        let open = match stop {
+            Phase1::Choose { cursor, .. } => cursor,
+            Phase1::Done | Phase1::Ahead { .. } => 0,
+        };
+        let set = |i| {
+            if i < open {
+                repl_index::EMPTY
+            } else {
+                rows.applied_of(i)
+            }
+        };
+        let kept = (0..rows.n).map(|i| (rows.ev[i], set(i))).collect();
         Some(match stop {
             Phase1::Done => (Batch(kept, rows.result, rows.n), None),
             Phase1::Ahead { .. } => panic!("no token is created here"),
@@ -347,8 +391,12 @@ fn batch(b: &Board, sources: &[ObjRef]) -> Batch {
 }
 
 fn engine(b: &Board) -> BTreeSet<End> {
-    let (mut w, sources) = World::new(b);
+    let (w, sources) = World::new(b);
     let start = batch(b, &sources);
+    reached(b, (w, sources, start))
+}
+
+fn reached(b: &Board, (mut w, sources, start): (World, Vec<ObjRef>, Batch)) -> BTreeSet<End> {
     let (mut ends, mut seen) = (BTreeSet::new(), BTreeSet::new());
     let mut todo = vec![w.go(&start, None).unwrap()];
     while let Some((at, cand)) = todo.pop() {
@@ -398,6 +446,25 @@ fn end(b: &Board, sources: &[ObjRef], at: &Batch) -> End {
         at.0.iter().filter(of).map(|r| r.0.c()).sum()
     });
     (left.collect(), damage.collect())
+}
+
+/// The ends of `engine` the rules don't allow. `kept`: except those where a shield only keeps more
+/// than it may, and applies to no damage that is dealt. A shield used in part on damage another
+/// shield then prevented is not remembered at a question on a later row.
+fn extra<'a>(
+    b: &Board,
+    (rules, engine): (&'a BTreeSet<End>, &'a BTreeSet<End>),
+    kept: bool,
+) -> Vec<&'a End> {
+    let dealt = |(left, damage): &End| {
+        let met = |k: usize| {
+            let on = |(s, n): (&(u32, u8), &u32)| *n != 0 && s.1 & (1 << k) != 0;
+            left[k] != 0 && b.sources.iter().zip(damage).any(on)
+        };
+        (0..left.len()).any(met)
+    };
+    let ends = engine.difference(rules);
+    ends.filter(|e| !kept || dealt(e)).collect()
 }
 
 fn compare(b: &Board) {
@@ -470,7 +537,12 @@ fn shields_for_one_use_beside_shields_of_an_amount() {
 /// apply before or after each shield, as the player chooses (CR 616.1).
 #[test]
 fn shields_beside_effects_that_change_the_amount() {
-    (0..150).for_each(|n| compare(&drawn(n, 5, false)));
+    for b in (0..150).map(|n| drawn(n, 5, false)) {
+        let (rules, engine) = (rules(&b), engine(&b));
+        assert!(rules.is_subset(&engine), "{b:?}");
+        let extra = extra(&b, (&rules, &engine), true);
+        assert!(extra.is_empty(), "{b:?}\n extra {extra:?}");
+    }
 }
 
 /// The board of the report: one shield applies to both sources, the other only
@@ -643,5 +715,57 @@ fn two_sources_that_damage_the_same_creatures() {
                 assert!(w.go(&at, Some(answer)).is_some(), "{creatures}: {entry}");
             }
         }
+    }
+}
+
+/// Shields beside protection: no other end than the rules allow, also at a question that is
+/// asked after damage a shield was passed over for (CR 615.7, 616.1, 702.16e).
+#[test]
+fn shields_beside_protection() {
+    for n in 0..600 {
+        let b = Board {
+            gains: (n % 8) as u8,
+            ..drawn(n, 3, n % 2 == 0)
+        };
+        let rules = rules_with(&b, Some(COVERED));
+        let engine = reached(&b, World::warded(&b));
+        let extra = extra(&b, (&rules, &engine), b.shields.len() > 1);
+        assert!(extra.is_empty(), "{b:?}\n extra {extra:?}");
+    }
+}
+
+/// A shield that moves the next `n` damage to the creature it is on, 2 damage protection does not
+/// cover and 2 that it does. Moved damage has met the shield (CR 614.5) and holds nothing against it:
+/// the shield may be passed over for the other 2. Damage it left where it was does (CR 615.7).
+#[test]
+fn moved_damage_does_not_hold_the_shield_to_more() {
+    for (n, amount, passes) in [(4, 0, true), (3, 1, false)] {
+        let b = Board {
+            shields: vec![n],
+            sources: vec![(2, 0b001), (2, 0b101)],
+            gains: 0,
+        };
+        let (mut w, _, start) = World::warded(&b);
+        let to = w.g.shields[0].recipient;
+        w.g.shields[0] = Shield {
+            recipient: to,
+            source: to,
+            remaining: n,
+            rider: repl_index::permanent::damage_to(repl_index::permanent::DAMAGE_TO_SOURCE),
+            ..Shield::ZERO
+        };
+        EmitDerived::regions(&mut *w.d).bump(facet::SHIELDS);
+        let (mut at, mut cand) = w.go(&start, None).unwrap();
+        let entry = repl_index::first(&cand.unwrap()).unwrap() as u16;
+        if at.2 == 0 {
+            (at, cand) = w.go(&at, Some(Chosen { entry, amount })).unwrap();
+        }
+        assert!(cand.is_some() && at.2 != 0, "{n}: the covered damage is asked about");
+        let pass = Chosen {
+            entry: DECLINE | entry,
+            amount: 0,
+        };
+        assert_eq!(w.go(&at, Some(pass)).is_some(), passes, "{n}");
+        assert!(w.go(&at, Some(Chosen { entry, amount: 0 })).is_some(), "{n}");
     }
 }

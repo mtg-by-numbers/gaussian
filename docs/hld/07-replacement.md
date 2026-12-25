@@ -502,8 +502,11 @@ answer is listed only when a legal end follows it: no damage is left that a shie
 with something left could prevent, and a shield prevents less of a source than it
 could only when the rest of it is used up on other sources. This is a matching of
 shields to damage rows and not a sum, since a shield may apply to some of the
-sources only. What earlier answers promised is read from the staged rows and their
-applied sets, and nothing is stored for it. Another effect that changes a row's amount counts
+sources only. What earlier answers promised is read from the staged rows, and nothing is
+stored for it: a shield that applies to an earlier row which still deals damage must be used up,
+unless it moved that damage there (614.5, 614.9; the moved row stands right behind its use).
+A frame keeps the applied sets from the open row on only, so one promise is lost at a question
+on a later row: that of a shield used in part on damage another shield then prevented. Another effect that changes a row's amount counts
 in the order that leaves the most to choose (CR 616.1), and it is not offered where it would break a
 promise. For a "next time" (`ONCE`) shield, the legal list offers plain apply
 and, where a legal end follows, decline (`DECLINE | i`), the decline being the one answer a non-optional
