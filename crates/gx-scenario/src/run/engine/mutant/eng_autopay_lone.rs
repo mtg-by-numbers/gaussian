@@ -119,7 +119,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::AutopayPlansFromTheTappingSource, &["601.2g", "118.10"], &["the-payer-plans-the-rest-without-the-source-that-taps-another"]),
     (M::AutopaySpendsAnObjectForAnyType, &["601.2g", "605.3a"], &["the-payer-exiles-a-card-for-the-colour-the-cost-needs"]),
     (M::AutopaySacrificesBeforeTheTap, &["601.2g", "118.3"], &["the-payer-taps-a-source-before-it-sacrifices-it", "the-payer-sacrifices-no-creature-another-source-has-to-tap"]),
-    (M::AutopayFilterLeftToItsCount, &["601.2g"], &["the-payer-pays-a-filter-land-with-a-land-that-an-artifact-gives-another-mana-ability", "an-attack-cost-is-paid-through-a-filter-land-beside-an-artifact-that-gives-lands-another-mana-ability"]),
+    (M::AutopayFilterLeftToItsCount, &["601.2g"], &["an-attack-cost-is-paid-through-a-filter-land-beside-an-artifact-that-gives-lands-another-mana-ability"]),
 ];
 
 /// The module each engine point breaks.
