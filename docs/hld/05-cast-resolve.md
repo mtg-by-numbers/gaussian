@@ -627,6 +627,12 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   proved yield reaches the fixed cells and a single-unit alternative; a source
   whose proved arm is several units of one chosen colour stays one flexible
   unit, which is still guaranteed and keeps its colour choice.
+- **A loop that adds no mana takes none away.** "Each opponent gains 1 life", the greatest power
+  among a set and a count of others of a type are loops of the routine. One that holds no `ADD_MANA`
+  and cannot be left early runs to its end whatever the board holds, so what stands beside it is added
+  as without it (CR 605.3b, 608.2c; `potential::branch::silent`). A loop that adds mana itself can run
+  no times and still guarantees nothing. `gx-bench`'s `single_sources` test puts every permanent of the
+  release with a mana ability alone on the battlefield and asks for the spells it pays for.
 - **Multi-unit alternatives (exact counted buckets).** A source whose two or
   more cost-free ready mana abilities add several units, unequal amounts, or
   differently restricted keys (for example `{R}{R}` or `{G}{G}`, `{G}` or
