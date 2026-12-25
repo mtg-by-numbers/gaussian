@@ -355,16 +355,13 @@ fn lists_bf_defs(
         if !rf.has_repl && !rf.has_grants && slot.card < super::stub::FIRST {
             return false;
         }
-        if slot.face & crate::ce::part::copy_val::PROFILE != 0
-            || crate::chars::flags_at(ch, si) & crate::chars::ch_flag::LOST_ALL != 0
-        {
+        if slot.face & crate::ce::part::copy_val::PROFILE != 0 {
             return false;
         }
         let face = crate::chars::printed_face(prog, slot.card, slot.face);
         return defs(prog, slot.card, face).iter().any(want);
     }
-    crate::chars::flags_at(ch, si) & crate::chars::ch_flag::LOST_ALL == 0
-        && piled_defs(prog, (copies, facts.piles), slot, ch, si).any(want)
+    piled_defs(prog, (copies, facts.piles), slot, ch, si).any(want)
 }
 
 /// Fast path for [`lists`] with per-refresh flags hoisted and battlefield
@@ -395,10 +392,13 @@ fn lists_fast(
         {
             return true;
         }
-        if slot.status & (status::PHASED_OUT | status::FACE_DOWN) != 0 {
-            return false;
+        // One that is not visible can still be the source of a definition that works
+        // everywhere ([`everywhere::lists`]), as the rebuild lists it.
+        if slot.status & (status::PHASED_OUT | status::FACE_DOWN) == 0
+            && crate::chars::flags_at(ch, si) & crate::chars::ch_flag::LOST_ALL == 0
+        {
+            return lists_bf_defs(prog, facts, (ch, copies), rf, si, slot);
         }
-        return lists_bf_defs(prog, facts, (ch, copies), rf, si, slot);
     }
     lists_off_bf(prog, facts, (ch, copies), grant_mask, rf, si, slot)
 }

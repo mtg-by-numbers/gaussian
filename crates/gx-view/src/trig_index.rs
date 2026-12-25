@@ -370,8 +370,7 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
 /// pre-hoisted `has_triggers` (`prog.features().triggers`) flag.
 #[inline]
 fn has_defs_with(prog: &dyn Program, has_triggers: bool, (card, face): (u16, u8)) -> bool {
-    (card >= stub::FIRST && !stub::defs(card).is_empty())
-        || (has_triggers && prog.trigger(card, face, 0).is_some())
+    !stub::defs(card).is_empty() || (has_triggers && prog.trigger(card, face, 0).is_some())
 }
 
 /// Whether face `face` of card `card` has a triggered ability: a stub's, or
@@ -645,7 +644,7 @@ fn lists_fast(
             return false;
         }
         if !copies && slot.pile == 0 {
-            if !has_triggers && slot.card < stub::FIRST {
+            if !has_triggers && stub::defs(slot.card).is_empty() {
                 return false;
             }
             if slot.face & crate::ce::part::copy_val::PROFILE != 0
