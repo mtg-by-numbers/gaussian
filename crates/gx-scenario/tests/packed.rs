@@ -44,15 +44,19 @@ fn packed_steps_are_the_real_ones() {
     assert!(wrong.is_empty(), "{} apart\n{}", wrong.len(), wrong.join("\n"));
 }
 
-/// The check sees a builder that is wrong.
+/// The check sees a builder that is wrong, whatever it forgets: on the scenarios about mana abilities.
 #[test]
 fn a_wrong_row_is_seen() {
     if !LIVE {
         return eprintln!("packed: SKIP: a debug build only");
     }
-    for what in [Forgets::Givers, Forgets::Life] {
-        let (n, wrong, _) = held("scenarios/60", Some(what));
+    let mut unseen = Vec::new();
+    for what in Forgets::ALL {
+        let (n, wrong, _) = held("mana-ability-", Some(what));
         println!("packed: {what:?} forgotten: {} reports in {n} scenarios", wrong.len());
-        assert!(!wrong.is_empty(), "{what:?} forgotten goes unseen");
+        if wrong.is_empty() {
+            unseen.push(what);
+        }
     }
+    assert!(unseen.is_empty(), "unseen: {unseen:?}");
 }
