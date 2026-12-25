@@ -1,0 +1,55 @@
+# CR 601.2g, 702.51a: three lands, an artifact that taps a creature, and four creatures are left for {5}{G}{G}. Every one of the
+# answers listed as offered was played on to a payment, and none of the others could be. Seen in a played game.
+scenario a-source-that-taps-two-is-listed-only-where-convoke-can-spare-one-an-artifact-that-taps-a-creature-and-two-frogs
+cites 601.2g
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana oracle
+def "Card A" oracle 8a802eae-abfb-47fd-8458-1689055531ef
+def "Card B" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card C" oracle f48d30ee-bba6-4449-8c50-caf0d7f06528
+def "Card D" oracle e6b77545-de5c-4f4a-b7ea-83498fb33ba8
+def "Card E" oracle 5e2736e6-b812-43a4-bd79-6f6095344fe1
+def "Card F" oracle bdeb440d-a714-40e8-9038-f651e6ae45fb
+def "Card G" oracle 667c5676-7a18-4fa9-b965-b26797538e23
+
+[setup]
+card p1 battlefield "Card B" as @s4
+card p1 battlefield "Card B" as @s6
+card p1 battlefield "Card C" as @s5
+card p1 battlefield "Card D" as @s8
+card p1 battlefield "Card E" as @s2
+card p1 battlefield "Card F" as @s3
+card p1 battlefield "Card G" as @s9
+card p1 battlefield "Card C" as @s10
+card p1 hand "Card A" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+not-offered activate @s2 0
+not-offered activate @s2 1
+not-offered activate @s2 2
+not-offered activate @s2 3
+not-offered activate @s2 4
+offered activate @s3 0
+offered activate @s3 1
+offered activate @s3 2
+offered activate @s3 3
+offered activate @s3 4
+offered activate @s4 0
+offered activate @s6 0
+offered activate @s8 0
+not-offered activate @s8 1
+not-offered activate @s8 2
+not-offered activate @s8 3
+not-offered activate @s8 4
+not-offered activate @s8 5
+offered convoke

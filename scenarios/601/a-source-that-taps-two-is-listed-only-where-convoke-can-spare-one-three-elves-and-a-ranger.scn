@@ -1,0 +1,50 @@
+# CR 601.2g, 702.51a: seven sources are left for {5}{G}{G}: two lands, a land that taps a creature besides, and four creatures. Every one of the
+# answers listed as offered was played on to a payment, and none of the others could be. Seen in a played game.
+scenario a-source-that-taps-two-is-listed-only-where-convoke-can-spare-one-three-elves-and-a-ranger
+cites 601.2g
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana oracle
+def "Card A" oracle 8a802eae-abfb-47fd-8458-1689055531ef
+def "Card B" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card C" oracle 667c5676-7a18-4fa9-b965-b26797538e23
+def "Card D" oracle 3f3b2c10-21f8-4e13-be83-4ef3fa36e123
+def "Card E" oracle e6b77545-de5c-4f4a-b7ea-83498fb33ba8
+
+[setup]
+card p1 battlefield "Card B" as @s1
+card p1 battlefield "Card C" as @s0
+card p1 battlefield "Card B" as @s5
+card p1 battlefield "Card D" as @s2
+card p1 battlefield "Card D" as @s3
+card p1 battlefield "Card D" as @s4
+card p1 battlefield "Card E" as @s6
+card p1 hand "Card A" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+not-offered activate @s0 0
+not-offered activate @s0 1
+not-offered activate @s0 2
+not-offered activate @s0 3
+not-offered activate @s0 4
+offered activate @s1 0
+offered activate @s2 0
+offered activate @s3 0
+offered activate @s4 0
+offered activate @s5 0
+offered activate @s6 0
+not-offered activate @s6 1
+not-offered activate @s6 2
+not-offered activate @s6 3
+not-offered activate @s6 4
+not-offered activate @s6 5
+offered convoke

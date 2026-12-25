@@ -1,0 +1,60 @@
+# CR 601.2g, 702.51a: {3}{G}{W} is due, and five untapped creatures can each pay for one of it (one came
+# this turn, which does not matter for convoke). Three of them have a mana ability that taps two
+# creatures for one mana: used once, it leaves three creatures and one mana for five. So none of its
+# fifteen answers is listed, and the way on is. Seen in a played game.
+scenario a-source-that-taps-two-creatures-is-not-listed-where-each-is-needed-for-convoke
+cites 702.51a
+source cr-rule 702.51a
+seats 2
+format duel
+tag cast mana oracle
+def "Card A" oracle 54b3ccdc-e5b0-44d9-bc81-a296fc5dc005
+def "Card B" oracle 5e2736e6-b812-43a4-bd79-6f6095344fe1
+def "Card C" oracle b1266feb-516e-4b44-b750-7988ca6e6e55
+def "Card D" oracle 1420b7db-859b-4ad5-9844-10413cc70478
+
+[setup]
+card p1 battlefield "Card B" as @s2
+card p1 battlefield "Card B" as @s9
+card p1 battlefield "Card A" as @s4
+card p1 battlefield "Card C" as @s8
+card p1 battlefield "Card D" as @s10 sick
+card p1 hand "Card A" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+not-offered activate @s2 0
+not-offered activate @s2 1
+not-offered activate @s2 2
+not-offered activate @s2 3
+not-offered activate @s2 4
+not-offered activate @s8 0
+not-offered activate @s8 1
+not-offered activate @s8 2
+not-offered activate @s8 3
+not-offered activate @s8 4
+not-offered activate @s9 0
+not-offered activate @s9 1
+not-offered activate @s9 2
+not-offered activate @s9 3
+not-offered activate @s9 4
+offered convoke
+
+[actions]
+p1 convoke
+p1 choose @s2
+p1 choose @s4
+p1 choose @s8
+p1 choose @s9
+p1 choose @s10
+
+[expect]
+stack 1
+zone @spell stack

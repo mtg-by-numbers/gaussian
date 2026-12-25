@@ -1138,8 +1138,10 @@ can change places in every payment, `Asked::equals`), and not at all where all a
 left. A window that asks several questions gives each the same part of what the judge may spend on one
 (`Asked::share`, `judge::WORK`): the pick shares one allowance among its groups, the other types of a
 hidden source share half of one. That is counted steps, never time, and depends on the board alone, not
-on the order of the objects. A question that runs out is "not known": the object stays listed, the
-hidden ability stays hidden.
+on the order of the objects. A question that runs out is counted once more (`judge::count`): each
+object left to tap has a weight, no activation adds more than what it taps weighs, and where the pool and
+all that is left weigh less than what is due the answer is a no. Else it is "not known": the object stays
+listed, the hidden ability stays hidden.
 
 </details>
 

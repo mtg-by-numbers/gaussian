@@ -110,6 +110,9 @@ group! {
     /// It is not asked for a spell whose modes have costs of their own, so one that another choice pays
     /// for is not offered (wrong, CR 601.2g, 700.2h, 702.172a).
     ModeCostJudgeUnasked,
+    /// Where the judge's search runs out of work, what is left to tap is not counted, and the window
+    /// lists an answer that leaves too little (wrong, CR 601.2g).
+    PaymentJudgeDoesNotCount,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -164,6 +167,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PayWindowAsksEachIdleType, "pay-window-asks-each-idle-type"),
     (M::EscapeCastJudgeUnasked, "escape-cast-judge-unasked"),
     (M::ModeCostJudgeUnasked, "mode-cost-judge-unasked"),
+    (M::PaymentJudgeDoesNotCount, "payment-judge-does-not-count"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -342,7 +346,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2g", "702.51a"],
         &["a-creature-tapped-for-convoke-is-not-sacrificed-for-mana", "a-creature-that-convoke-tapped-is-not-sacrificed-for-a-mana-ability-inside-that-payment"],
     ),
-    (M::PayWindowAsksEachIdleType, &["601.2g"], &["a-colour-of-no-use-is-not-listed-beside-many-creatures-to-tap"]),
+    (M::PayWindowAsksEachIdleType, &["601.2g"], &["a-colour-of-no-use-is-not-listed-beside-a-source-that-costs-mana"]),
     (
         M::EscapeCastJudgeUnasked,
         &["601.2g", "702.138a"],
@@ -353,6 +357,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2g", "702.172"],
         &["a-spree-spell-is-offered-that-a-forage-of-cards-given-up-for-mana-pays"],
     ),
+    (M::PaymentJudgeDoesNotCount, &["601.2g", "702.51a"], &["a-colour-of-no-use-is-not-listed-where-too-few-sources-are-left-for-the-rest", "a-source-that-taps-two-creatures-is-not-listed-where-each-is-needed-for-convoke"]),
 ];
 
 /// The module each engine point breaks.
@@ -428,4 +433,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PayWindowAsksEachIdleType, "gx-core::control::question::after"),
     (M::EscapeCastJudgeUnasked, "gx-core::control::cast::origin::escape"),
     (M::ModeCostJudgeUnasked, "gx-core::control::cast::list_help"),
+    (M::PaymentJudgeDoesNotCount, "gx-core::judge::count"),
 ];

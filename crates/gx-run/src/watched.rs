@@ -7,7 +7,9 @@
 //! `tests/watched_games.rs` holds a fixed set of games to a list of known
 //! findings that may only shrink.
 
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
+use std::hash::{DefaultHasher, Hash, Hasher};
 
 use gx_core::control::DecisionKind;
 use gx_core::legal::operand::{Action, decode};
@@ -83,14 +85,21 @@ const STOP: u32 = 50;
 /// `key` by `seat`: the next priority decision is at another position. `None`
 /// when `left` positions did not settle it. The rules' own test of a payment
 /// (CR 601.2h): it is made, never estimated. `by` gets the answers, last first.
+/// `dead` holds the positions ([`place`]) that nothing completes it from: most
+/// are met again, as the same sources used in another order.
 fn completes(
     t: &Tables,
     at: &mut Live,
     seat: u8,
     key: u64,
     left: &mut u32,
+    dead: &mut BTreeSet<u64>,
     by: &mut Vec<Action>,
 ) -> Option<bool> {
+    let here = place(at);
+    if dead.contains(&here) {
+        return Some(false);
+    }
     let codes = at.codes(t);
     let mut settled = true;
     for (i, &c) in codes.iter().enumerate() {
@@ -105,7 +114,7 @@ fn completes(
             Ok(true) if next.dec.kind == DecisionKind::Priority => {
                 next.dec.answerer != seat || position_key(&mut next, t) != key
             }
-            Ok(true) => match completes(t, &mut next, seat, key, left, by) {
+            Ok(true) => match completes(t, &mut next, seat, key, left, dead, by) {
                 Some(done) => done,
                 None => {
                     settled = false;
@@ -118,7 +127,21 @@ fn completes(
             return Some(true);
         }
     }
+    if settled {
+        dead.insert(here);
+    }
     settled.then_some(false)
+}
+
+/// The position of `at` inside a payment: the game's, with what its open frames
+/// hold, of which the game's own key has the kinds only. Two that differ may be
+/// alike; that only costs tries.
+fn place(at: &mut Live) -> u64 {
+    let mut h = DefaultHasher::new();
+    gx_search::pvs::tt::position_key(&mut at.g, &at.dec).hash(&mut h);
+    let used = usize::from(at.g.control.used);
+    at.g.frames.get(..used).hash(&mut h);
+    h.finish()
 }
 
 impl Reader<'_> {
@@ -203,12 +226,13 @@ impl Reader<'_> {
             return (causes::UNSETTLED, String::new());
         };
         let (seat, key) = (start.dec.answerer, position_key(start, t));
+        let mut dead = BTreeSet::new();
         // The decision that began the action is left out: another play made
         // there is not this action completed.
         for at in self.path.iter_mut().skip(1).rev() {
             let n = at.decisions;
             let mut by = Vec::new();
-            match completes(t, at, seat, key, &mut TRIES.clone(), &mut by) {
+            match completes(t, at, seat, key, &mut TRIES.clone(), &mut dead, &mut by) {
                 Some(true) => {
                     by.reverse();
                     let line = format!(
