@@ -38,6 +38,12 @@ macro_rules! items {
             let _ = routine;
             0
         }
+        /// Whether the cost of activated ability `routine` prints a mana part that is `{0}`: a payment
+        /// of no mana, which is not the same as no mana part (CR 118.5, 602.1a). False by default.
+        fn prints_zero_mana(&self, routine: u16) -> bool {
+            let _ = routine;
+            false
+        }
         /// Whether any routine has a [`Program::run_word`], read once with the
         /// environment so a program with none pays no read per cast or target
         /// decision (CR 601.2c). False by default; a program whose `run_word` is

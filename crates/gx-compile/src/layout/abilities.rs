@@ -70,6 +70,7 @@ pub(crate) fn ability_row(
     identity: u8,
 ) -> Result<AbilityRow, Refusal> {
     let (mut p, mut tap): (Pips, bool) = ([0; 8], false);
+    let zero = CostPart::Mana(gx_ir::cost::ManaCost::default());
     let mut legs = Vec::new();
     for part in &cost.parts {
         match part {
@@ -151,6 +152,7 @@ pub(crate) fn ability_row(
         targets,
         sorcery: limits.sorcery,
         any_player: limits.any_player,
+        zero_mana: cost.parts.contains(&zero),
         counts: upto::ability_counts(body, &legs)?,
         run_word: crate::routine::ability_run_index(body)?,
         totals: upto::totals(body)?,

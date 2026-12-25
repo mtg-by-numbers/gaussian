@@ -5,12 +5,14 @@
 use core::mem::offset_of;
 
 use gx_prog::spell::Ability;
+use gx_prog::spell_legs;
 use gx_state::event::emit::close_mark_logged;
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal, MarkHandle};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d04_control_stack::FramePriority;
+use gx_view::derive::Program;
 
 use super::{
     CURSOR, MARK, MAX_MANA_OPS, PART, PLAN, X_AT, costs, flex, identity, mana_trigger, marked,
@@ -45,7 +47,8 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
     // CR 605.3a: a mana ability begun with priority, or let in by a window,
     // that the pool does not pay has a window of its own ([`super::afford::fed`]).
-    let next = if (!ab.mana && windowed(cx, f, seat, cost != [0; 8] || zero_mana(ab))?)
+    let pays = cost != [0; 8] || (!ab.mana && zero_mana(cx.env.derive.prog, ab));
+    let next = if (!ab.mana && windowed(cx, f, seat, pays)?)
         || (ab.mana && super::afford::fed::opens(cx, f, seat, ab)?)
     {
         stage::MANA
@@ -58,9 +61,10 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 /// Whether the cost of `ab`, whose total came to no mana, still has a mana payment, of
 /// `{0}` (CR 118.5, 601.2g, 602.2b): a mana cost a reduction or an X of 0 brought to
 /// it, or an ability of a permanent that has no other cost, so `{0}` is the one it
-/// shows before the colon (CR 602.1a). `{0}` beside other parts looks the same here as
-/// those parts alone, so it is not told apart.
-fn zero_mana(ab: &Ability<'_>) -> bool {
+/// shows before the colon (CR 602.1a). `{0}` beside other parts looks the same in the ability as
+/// those parts alone: there the program says what the card prints. A cost that is the
+/// mana cost of its source is one, whatever it comes to (CR 118.6).
+fn zero_mana(prog: &dyn Program, ab: &Ability<'_>) -> bool {
     // The wrong engine (scoped point `ZeroCostSkipsActivationWindow`) reads the total only.
     if gx_state::mutant::on("zero-cost-skips-activation-window") {
         return false;
@@ -68,6 +72,10 @@ fn zero_mana(ab: &Ability<'_>) -> bool {
     ab.cost != [0; 8]
         || xcost::count(ab) > 0
         || (!ab.tap && ab.zone == 0 && ab.costs.iter().all(|l| costs::no_payment(l.kind)))
+        // Engine point (wrong): `{0}` beside other parts of the cost is no payment.
+        || !gx_state::mutant::on("zero-mana-beside-parts-skips-window")
+            && (prog.prints_zero_mana(ab.effect.routine)
+                || ab.costs.iter().any(|l| l.kind == spell_legs::MANA_COST_OF_SOURCE))
 }
 
 /// Whether the non-mana ability in frame `f`, whose total has mana in it when

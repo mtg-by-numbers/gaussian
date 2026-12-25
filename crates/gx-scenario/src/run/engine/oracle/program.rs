@@ -413,6 +413,7 @@ impl Program for OracleBook {
         fn up_to_targets(&self, routine: u16) -> u16;
         fn target_counts(&self, routine: u16) -> u16;
         fn run_word(&self, routine: u16) -> u8;
+        fn prints_zero_mana(&self, routine: u16) -> bool;
         fn has_run_words(&self) -> bool;
         fn target_totals(&self, routine: u16) -> &[gx_prog::spell::TargetTotal];
         fn has_target_totals(&self) -> bool;
