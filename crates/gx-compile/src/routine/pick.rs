@@ -11,8 +11,9 @@
 //!
 //! `rK` is `CHOOSE_HAND`'s word: the seat, the least and the most, computed when the count is
 //! (`discard::picked::counted`). Refused: a pick in a mana ability (`engine:pick in a mana
-//! ability`) or in a batch, where a choice cannot wait, and one in a loop over players
-//! (`engine:each player picks`, CR 101.4).
+//! ability`) or in a batch, where a choice cannot wait, one in a loop over players
+//! (`engine:each player picks`, CR 101.4), and one whose number two branches share
+//! ([`shared`]).
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md).
 
@@ -63,6 +64,9 @@ fn kept_set(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal>
     if t.batched {
         return Err("engine:pick in a batch".into());
     }
+    if shared(x, t) {
+        return Err("engine:pick in two branches".into());
+    }
     c.picks_group |= matches!(x.from, ObjSet::EventGroup);
     let set = sacrifice::free_set(t, "pick")?;
     t.lines.push(format!("SET_OP s{set}, s{set}, #0"));
@@ -97,6 +101,24 @@ fn kept_set(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal>
         t.this_way.moves.push((usize::from(id), r, end));
     }
     Ok(())
+}
+
+/// Whether the set offered, or the set kept, has the number of a set already recorded: the
+/// effects of both branches of a condition take the number of the effect that holds them, and a
+/// read by number finds the first, which the branch not taken leaves empty (CR 608.2c).
+fn shared(x: &Pick, t: &Text<'_>) -> bool {
+    let recorded = |k: u8| {
+        t.this_way
+            .moves
+            .iter()
+            .filter(|m| m.0 == usize::from(k))
+            .count()
+    };
+    let offered = match &x.from {
+        ObjSet::Moved(k) | ObjSet::MovedWhere(k, _) => recorded(*k) > 1,
+        _ => false,
+    };
+    offered || recorded(x.keep) > 0
 }
 
 /// Takes the picks `set` out of the offered objects in `r`.

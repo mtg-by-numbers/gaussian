@@ -87,3 +87,14 @@ fn a_pick_in_a_loop_over_players_is_refused() {
     let got = compile(&b, &Subtypes::default());
     assert_eq!(got.expect_err("in a loop"), "engine:each player picks");
 }
+
+/// CR 608.2c: two picks kept under one number, as two branches of a condition would keep them:
+/// a read of the number could not tell which was made.
+#[test]
+fn a_second_pick_under_one_number_is_refused() {
+    let mut b = body(1, false, None);
+    let again = b.effects.clone();
+    b.effects.extend(again);
+    let got = compile(&b, &Subtypes::default());
+    assert_eq!(got.expect_err("one number twice"), "engine:pick in two branches");
+}
