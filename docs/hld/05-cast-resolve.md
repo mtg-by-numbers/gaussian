@@ -1650,6 +1650,11 @@ ability) and `payment::table::State` (120 bytes, the position). Nothing in a gam
 - What a row cannot hold makes it **open**: a second pick part, a sum, X, a counter put, a
   condition that a cost can change, mana that is replaced or that triggers more (CR 106.12a,
   605.1b), an amount that is not told.
+- A condition and a counted amount are read once, when the table is built (`rows::reads`). The row
+  stays closed only where every thing they read is named there and no step in the table changes it:
+  a counted permanent none of which a cost can take, counters that no mana ability moves, what left
+  this turn while nothing can leave, the lands a "could produce" reads (CR 106.7). What is tapped,
+  life, the hand, sizes and all that is not named make the row open.
 - A step of a closed row can still be open, by the object it taps or gives up. A tap is open while
   something reads what is tapped or replaces a tap. A leaving is open while something reads what is
   in the zones, and for an object that gives anything to others (a static ability, a replacement,
