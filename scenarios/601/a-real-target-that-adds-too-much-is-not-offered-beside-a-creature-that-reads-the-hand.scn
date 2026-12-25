@@ -1,0 +1,39 @@
+# A real creature of the opponent (Card A) makes a spell cast at it cost {2} more (CR 601.2f).
+# Card C ({2}{R}) is cast with four lands, beside a creature of its caster (Card D) that is stronger while
+# there is at most one card in the hand. The spell is on the stack already (CR 601.2a), and mana comes from
+# lands alone, so no payment changes that. Card D is a target to choose; Card A makes the total {4}{R},
+# which four lands do not pay (CR 601.2c, 601.2h).
+scenario a-real-target-that-adds-too-much-is-not-offered-beside-a-creature-that-reads-the-hand
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost target oracle
+def "Card A" oracle aab55af7-8084-47b6-910f-75a75a6313a4
+def "Card B" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Card C" oracle 06c3e85c-17d8-44e1-a0f8-07ef3f1624cb
+def "Card D" oracle 46a69558-fad1-4a04-9bb6-8f971bbbb038
+def "Card E" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Card A" as @taxed
+card p1 battlefield "Card D" as @mine
+card p2 battlefield "Card E" as @plain
+card p1 battlefield "Card B" as @l1
+card p1 battlefield "Card B" as @l2
+card p1 battlefield "Card B" as @l3
+card p1 battlefield "Card B" as @l4
+card p1 hand "Card C" as @a
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+
+[expect]
+decision p1 choose
+offered target @mine
+offered target @plain
+not-offered target @taxed

@@ -22,6 +22,10 @@ group! {
     /// A condition on a permanent that is given up for mana is taken to stay met: a spell that
     /// can be paid for is not offered (wrong, CR 601.2g, 611.3a).
     GivenUpTakenToStay,
+    /// The spell being cast is taken to be a card in the hand still while it is paid for, so a condition
+    /// on the hand is in doubt, and a spell or a target that nothing pays for is offered (wrong, CR
+    /// 601.2a, 611.3a).
+    HandInDoubt,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -32,6 +36,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AttackInDoubt, "judge-attack-in-doubt"),
     (M::AttachmentInDoubt, "judge-attachment-in-doubt"),
     (M::GivenUpTakenToStay, "judge-given-up-taken-to-stay"),
+    (M::HandInDoubt, "judge-hand-in-doubt"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -60,6 +65,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::AttackInDoubt, &["601.2f", "611.3a"], &["a-real-spell-is-not-castable-beside-an-effect-on-attacking-creatures"]),
     (M::AttachmentInDoubt, &["601.2f", "611.3a"], &["a-real-spell-is-not-castable-beside-a-creature-with-a-condition-on-being-equipped"]),
     (M::GivenUpTakenToStay, &["601.2g", "611.3a"], &["a-real-spell-is-castable-when-a-creature-given-up-for-mana-turns-another-mana-ability-on"]),
+    (
+        M::HandInDoubt,
+        &["601.2f"],
+        &[
+            "a-real-spell-is-not-castable-beside-a-creature-that-is-stronger-with-an-empty-hand",
+            "a-real-target-that-adds-too-much-is-not-offered-beside-a-creature-that-reads-the-hand",
+        ],
+    ),
 ];
 
 /// The module of each engine point.
@@ -70,4 +83,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AttackInDoubt, "gx-core::control::question"),
     (M::AttachmentInDoubt, "gx-core::control::question"),
     (M::GivenUpTakenToStay, "gx-core::control::question"),
+    (M::HandInDoubt, "gx-core::control::question"),
 ];

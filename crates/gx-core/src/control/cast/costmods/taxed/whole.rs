@@ -84,6 +84,8 @@ struct Cast<'a> {
     exact: bool,
     /// The cast begun, whose frame gives the total in place of the parts here.
     begun: Option<Begun>,
+    /// A no is asked for once more with the card on the stack: that it leaves the hand is in no doubt.
+    again: bool,
 }
 
 impl Cast<'_> {
@@ -255,6 +257,8 @@ pub(super) fn hopeless<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     };
     let ids = (slot, card, face);
     let (inc, red, only, grants) = apply_active(cx, Some(active), seat, ids, None, own);
+    // CR 601.2a: what is read of a hand or of a condition is asked again with the card on the stack.
+    let again = cx.env.cond_read || cx.env.reads_hand_stack;
     let cast = Cast {
         who,
         spell,
@@ -272,11 +276,12 @@ pub(super) fn hopeless<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         number: way.x.filter(|_| !alt).map_or(0, usize::from),
         exact: way.x.is_some(),
         begun: None,
+        again,
     };
     if !refused(cx, &cast, active)? {
         return Ok(false);
     }
-    if !cx.env.cond_read && !cx.env.reads_hand_stack {
+    if !again {
         return Ok(true);
     }
     let Some((mark, moved)) = on_stack::put(cx, (slot, seat), (spell.routine, face)) else {
@@ -666,7 +671,7 @@ impl Search<'_> {
                 let (seat, slot, card, face) = cast.who;
                 let tap = TapPay(card, face, cx.env.has_casting, cast.grants);
                 let admit = admit::listing_spell(cx, (card, face), None);
-                let asked = question::listed(cx, seat, (slot, tap), admit);
+                let asked = question::listed(cx, seat, (slot, tap), admit, !cast.again);
                 self.ask.insert(Asker::new(asked))
             }
         };

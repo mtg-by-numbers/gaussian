@@ -39,7 +39,7 @@ pub(in crate::control) mod by {
     pub const COUNTER: u8 = 4;
     /// Life that is paid, lost or gained, and damage.
     pub const LIFE: u8 = 8;
-    /// A card in the payer's hand, where the card being cast still is in a listing (CR 601.2a).
+    /// A card in the payer's hand, which the card being cast leaves (CR 601.2a).
     pub const HAND: u8 = 16;
     /// Anything else.
     pub const OTHER: u8 = 32;
@@ -51,9 +51,11 @@ fn does(a: &Asked) -> u8 {
     let life = a.due != 0 || uses().any(|u| u.life != 0 || u.hurts != 0 || u.gives != 0);
     // Damage can be dealt in the form of counters (CR 120.3b, 120.3d).
     let counters = a.counters || uses().any(|u| u.hurts != 0);
+    // Engine point (wrong): a card that left the hand for the stack is taken to be there still.
+    let hand = a.in_hand || gx_state::mutant::on("judge-hand-in-doubt");
     by::TAP
-        | by::HAND
         | by::OTHER
+        | if hand { by::HAND } else { 0 }
         | if life { by::LIFE } else { 0 }
         | if counters { by::COUNTER } else { 0 }
 }

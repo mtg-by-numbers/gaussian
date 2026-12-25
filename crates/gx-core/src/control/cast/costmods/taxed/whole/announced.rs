@@ -146,6 +146,7 @@ impl<'a> Asking<'a> {
             number: cx.read(usize::from(f.at) + X_AT, 2) as usize,
             exact: false,
             begun: Some(at),
+            again: false,
         };
         // The life of the symbols announced is off the question's already.
         let asked = question::window(cx, f, Yield::default()).map(Asked::partial);

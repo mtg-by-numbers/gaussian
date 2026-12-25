@@ -1257,7 +1257,7 @@ counters and adds mana. Each condition of a static ability (CR 611.3a), and of a
 | whether the source, or what a filter reads, is tapped | a tap, but not for the source of another player |
 | a number of counters, poison included | a cost or an effect that puts on or removes one, and damage (CR 120.3) |
 | a life total, life gained or lost this turn, max speed | life paid, lost or gained |
-| the cards in a hand | the payer's own spell, which is still there when the listing asks (CR 601.2a), and nothing for another player |
+| the cards in a hand | the payer's own spell as it goes to the stack (CR 601.2a): once it is there, or where the listing asks again with it there, nothing; nor for another player |
 | whose turn it is, the city's blessing (CR 702.131c) | nothing |
 | power, mana value, and every kind not named here | taken to change |
 

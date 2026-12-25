@@ -48,6 +48,7 @@ pub(super) fn play_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
                 cast::question::other(cx, seat, (slot, face, mode), a)
             }
             Action::Activate { slot, ability } if way == 0 => {
+                a.in_hand = false;
                 activate::question_listed::listed(cx, seat, (slot, ability), a)
             }
             _ => Err(Skip::NoPlay),
@@ -77,7 +78,7 @@ pub(super) fn cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         // The board that the listing keeps has the card in the hand.
         let mut a = Asked::new();
         begin(cx, seat, &mut a)?;
-        a.fresh = fresh;
+        (a.fresh, a.in_hand) = (fresh, false);
         cast::question::listed(cx, seat, id, None, &mut a)?;
         let read = |cx: &mut Ctx<'_, '_, J, L, G, C>| finish(cx, seat, None, &mut a);
         cast::on_stack::with(cx, (slot, seat, face), read)?.ok_or(Skip::NoPlay)??;
@@ -116,6 +117,7 @@ pub(super) fn announced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let mut a = Asked::new();
     begin(cx, who.1, &mut a)?;
     a.fresh = !under_way(cx, who.0);
+    a.in_hand = false;
     cast::question::announced(cx, who, cost, &mut a)?;
     finish(cx, who.1, None, &mut a)?;
     Ok(a)
