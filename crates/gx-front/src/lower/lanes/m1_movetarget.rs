@@ -62,7 +62,7 @@ struct Plan<'a> {
 
 /// The set and destination of the one optional move of a `PayCost` `a` whose
 /// selection is exactly the one target.
-fn moved(a: &Value) -> Option<(&Value, &Value)> {
+pub(super) fn moved(a: &Value) -> Option<(&Value, &Value)> {
     if kind(field(a, "player")) != Some("AbilityController")
         || !matches!(a.get("optional"), Some(Value::Bool(true)))
     {
@@ -187,6 +187,17 @@ fn rewrite(x: &Value, p: &Plan<'_>) -> Value {
             })
             .collect(),
     )
+}
+
+/// The one `Optional` the instructions `ins` are when they are such a payment
+/// and its `If` (`super::paid_reads`, whose steps read the object moved).
+pub(super) fn optional(ins: &[Value]) -> Option<Vec<Value>> {
+    let x = obj(vec![(
+        "body",
+        obj(vec![("instructions", Value::Arr(ins.to_vec()))]),
+    )]);
+    let new = rewrite(&x, &plan(field(&x, "body"))?);
+    Some(instructions(field(&new, "body")).to_vec())
 }
 
 /// A triggered ability that may move its one target: the shared lowering of

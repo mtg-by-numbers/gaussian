@@ -1,0 +1,42 @@
+# CR 118.12, 400.7j: the creature given up comes back with three counters
+# (Oracle id 20418984-bc6d-42e5-ada6-30b5281925c0). It is p2's, so it returns
+# under p2's control, a new object; the activated artifact stays gone.
+scenario a-real-creature-paid-returns-from-its-owners-graveyard
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Bloom Vial" oracle 20418984-bc6d-42e5-ada6-30b5281925c0
+
+[setup]
+card p1 battlefield "Bloom Vial" as @vial
+card p2 battlefield "Ash Bear" as @bear controller p1
+mana p1 {R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @vial
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @bear
+
+[expect]
+stale @bear
+count p1 battlefield 0
+count p2 battlefield 1
+count p2 graveyard 0
+zone @vial graveyard

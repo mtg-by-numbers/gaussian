@@ -1,0 +1,47 @@
+# CR 118.12a, 608.2h: a creature given up to counter a sorcery unless its power is
+# paid (Oracle id 1803850e-9499-4bf7-a4d9-6bf655cbe87d) is gone as the ability
+# resolves. Its power is the one it last had, three with two counters: p1 pays
+# three of four.
+scenario a-real-counted-price-reads-the-sacrificed-source-as-it-last-was
+cites 118.12a
+source cr-rule 118.12a
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Dawn Rite" oracle 195837b4-e5e4-479d-8dab-6ac77f9fcd83
+def "Tide Shade" oracle 1803850e-9499-4bf7-a4d9-6bf655cbe87d
+
+[setup]
+card p1 hand "Dawn Rite" as @rite
+mana p1 {W}{W}{W}{W}{W}
+card p2 battlefield "Tide Shade" as @shade counter +1/+1 2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite
+p1 pass
+p2 activate @shade target @rite
+
+[expect]
+zone @shade graveyard
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+pool p1 1
+zone @rite stack

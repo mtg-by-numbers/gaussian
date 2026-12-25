@@ -597,7 +597,13 @@ fn control_parts<'a>(
 /// known information, which keeps neither its counters nor the attachment chain
 /// of a departed one: opening the trigger site to both must not let the row
 /// answer no. A combat-damage row on its source reads both live.
+///
+/// No row's subject is tested against the colours of a set of permanents (CR 105.2): the
+/// engine does not read the set there, so the test would never hold.
 fn worn_subject(filter: &gx_prog::filter::Filter, ev: &TriggerEvent) -> Result<(), Refusal> {
+    if filter.common_colour_set().is_some() {
+        return Err("engine:shared colour of a trigger subject".into());
+    }
     let TriggerEvent::Damage(x) = ev else {
         return Ok(());
     };
@@ -662,6 +668,12 @@ mod tests {
         assert_eq!(worn_subject(&site(&creature), &damage()), Ok(()));
         // Combat damage tested on its source: read live (CR 510.2, 704.3).
         assert_eq!(worn_subject(&site(&worn), &damage()), Ok(()));
+        // CR 105.2: the colours of a set of permanents are read for no trigger row.
+        let shared = Filter::SharesColourAmong(gx_ir::filter::ColourAmong::YourCreatures);
+        assert_eq!(
+            worn_subject(&site(&shared), &damage()),
+            Err("engine:shared colour of a trigger subject".to_owned())
+        );
         let refused = Err("engine:attachment state of a gone object".to_owned());
         let mut noncombat = damage();
         if let TriggerEvent::Damage(n) = &mut noncombat {
