@@ -276,6 +276,7 @@ files! {
     phase_out_one = "phase_out_one.rs",
     phasing = "phasing.rs",
     pick_read = "pick_read.rs",
+    pick_set = "pick_set.rs",
     play_cards = "play_cards.rs",
     play_permits = "play_permits.rs",
     player_event_subject = "player_event_subject.rs",

@@ -150,21 +150,22 @@ fn picks_moved_together_are_one_effect() {
     }
 }
 
-/// A later pick that may name the earlier card again, a move of the picks in another order, and a
-/// pick after the move keep the refusal.
+/// A later pick that may name the earlier card again is one `Effect::Pick` each; a move of the
+/// picks in another order and a pick after the move keep the refusal.
 #[test]
-fn picks_that_are_not_one_move_refuse() {
+fn picks_that_are_not_one_move_are_plain_picks_or_refuse() {
     let swapped = both().replace(
         r#"{"kind":"Selected","args":0},{"kind":"Selected","args":1}"#,
         r#"{"kind":"Selected","args":1},{"kind":"Selected","args":0}"#,
     );
     let land = r#"{"kind":"CardType","args":"Land"}"#;
+    let ins = [pick("UpTo", CREATURE, 0), pick("UpTo", land, 1), both()];
+    let got = spell(&ins).expect("two picks and a move");
+    assert_eq!(got.matches("Pick(Pick {").count(), 2, "{got}");
     for ins in [
-        vec![pick("UpTo", CREATURE, 0), pick("UpTo", land, 1), both()],
-        vec![pick("UpTo", CREATURE, 0), pick("UpTo", &other("Land"), 1), swapped],
-        vec![pick("UpTo", CREATURE, 0), both(), pick("UpTo", &other("Land"), 1)],
+        [pick("UpTo", CREATURE, 0), pick("UpTo", &other("Land"), 1), swapped],
+        [pick("UpTo", CREATURE, 0), both(), pick("UpTo", &other("Land"), 1)],
     ] {
-        let why = spell(&ins).expect_err("not one move of the picks");
-        assert_eq!(why, "Operation::ChooseObjects");
+        assert!(spell(&ins).is_err());
     }
 }

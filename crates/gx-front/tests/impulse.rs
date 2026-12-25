@@ -722,13 +722,13 @@ fn choose_one_shapes_that_stay_refused() {
     let other = r#"{"kind": "EventSubject"}"#;
     refused(
         &[exile(2), pick_of(other, AS_ONE), permit("Either", CHOSEN, "Exile", NEXT_TURN)],
-        "Operation::ChooseObjects",
+        "shape:",
     );
     // Two cards are chosen, not one.
     let two = r#"{"AsManyAsCan": {"args": 2, "kind": "Constant"}}"#;
     refused(
         &[exile(3), pick_of(YOU, two), permit("Either", CHOSEN, "Exile", NEXT_TURN)],
-        "Operation::ChooseObjects",
+        "shape:",
     );
     // A face-down exile, a held window and another's library.
     refused(
