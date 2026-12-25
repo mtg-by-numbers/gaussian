@@ -449,6 +449,27 @@ const fn picks_objects(e: &Entry) -> bool {
     e.devour != 0 || e.amplify != 0 || e.tribute != 0
 }
 
+/// The slot and the entry of what `ev` puts onto the battlefield: what enters as a copy does what the
+/// copied card says (CR 616.1c, 707.5), once that is chosen.
+fn says<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    rs: &[Event],
+    ev: &Event,
+) -> Option<(usize, Entry)> {
+    let (si, e) = entering_move(g, prog, rs, ev, true, false)?;
+    let e = e?;
+    if asks_copy(Some(e), ev) {
+        return Some((si, super::copying::waiting(prog, rs, ev)?));
+    }
+    Some((si, e))
+}
+
+/// Whether the choices of entry `e`, a token staged at `cursor`, find no room.
+fn no_room(prog: &dyn Program, rows: &Rows<'_>, cursor: usize, e: &Entry) -> bool {
+    picks_objects(e) || asks_any(e) && super::late::spare(prog, rows, cursor).is_none_or(|n| n < 2)
+}
+
 /// Probes (`apply == false`) or applies (`apply == true`) `cursor`'s deferred own entering
 /// modifier in phase 1 (CR 614.1c, 616.1e, 616.1f). Its choices are staged as marks that phase 1
 /// has answered before anything else applies ([`chosen::own_asked`]); one whose mark is in the batch
@@ -468,19 +489,9 @@ where
     let rs = rows.rows();
     let create = ev.cause == Cause::Create as u8;
     let whole = create && (rows.entered == Rows::ALL || super::late::with_batch(rows, &ev));
-    let Some((si, Some(mut e))) = (!whole)
-        .then(|| entering_move(g, pcx.prog, rs, &ev, true, false))
-        .flatten()
-    else {
+    let Some((si, e)) = (!whole).then(|| says(g, pcx.prog, rs, &ev)).flatten() else {
         return Ok(false);
     };
-    if asks_copy(Some(e), &ev) {
-        // What enters as a copy does what the copied card says (CR 616.1c, 707.5).
-        match super::copying::waiting(pcx.prog, rs, &ev) {
-            Some(copied) => e = copied,
-            None => return Ok(false),
-        }
-    }
     let down = (!create)
         .then(|| super::face_down_profile(rs, &ev))
         .flatten();
@@ -498,10 +509,7 @@ where
     }
     let asks = Choices::of(&e, chapter::ahead(g, pcx.prog, rows.rows(), &ev), reveal);
     // A token there is no room to ask has no option either.
-    if create
-        && (picks_objects(&e)
-            || asks_any(&e) && super::late::spare(pcx.prog, rows, cursor).is_none_or(|n| n < 2))
-    {
+    if create && no_room(pcx.prog, rows, cursor, &e) {
         return Ok(false);
     }
     let asks = asks.unasked(rows.rows(), me);
