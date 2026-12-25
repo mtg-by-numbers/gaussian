@@ -109,6 +109,7 @@ files! {
     count_distinct = "count_distinct.rs",
     counted_statics = "counted_statics.rs",
     counter_filter = "counter_filter.rs",
+    counter_moves = "counter_moves.rs",
     counter_scaled_statics = "counter_scaled_statics.rs",
     counter_spell = "counter_spell.rs",
     countered_trigger = "countered_trigger.rs",
