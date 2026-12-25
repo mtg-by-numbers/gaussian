@@ -3,8 +3,8 @@
 # C (Oracle id f637d525-2f29-488a-9269-8e5aa377fbb7) one, and the one of Card D (Oracle id
 # 8e5026da-4859-4f30-824c-a49ac308e91a) none, whose controller still gains a life.
 scenario a-real-creature-halves-damage-rounded-down
-cites 107.1a 614.1a
-source cr-rule 107.1a
+cites 614.1a
+source cr-rule 614.1a
 seats 2
 format duel
 tag replacement oracle

@@ -2,8 +2,8 @@
 # prevented. Card A (Oracle id 9243bd95-5467-490d-9bd2-4d5ce1ebc589) prevents nothing, it makes
 # the damage half as much: two is dealt.
 scenario a-real-halving-is-no-prevention-and-halves-damage-that-cant-be-prevented
-cites 615.1a 615.12
-source cr-rule 615.1a
+cites 615.12
+source cr-rule 615.12
 seats 2
 format duel
 tag replacement oracle

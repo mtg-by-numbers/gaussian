@@ -3,8 +3,8 @@
 # p1 is no opponent of its controller and gains five from Card C (Oracle id
 # 1f493e26-a556-4ca0-bb44-5408800ccf82).
 scenario a-real-enchantment-makes-an-opponents-life-gain-a-loss
-cites 119.3 614.1a
-source cr-rule 119.3
+cites 614.1a
+source cr-rule 614.1a
 seats 2
 format duel
 tag replacement oracle
