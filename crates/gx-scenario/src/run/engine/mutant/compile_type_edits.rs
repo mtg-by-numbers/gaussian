@@ -32,7 +32,7 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::RemovalTakesEveryType,
-        &["205.1a"],
+        &["205.2b"],
         &[
             "a-real-artifact-creature-that-stops-being-an-artifact-stays-a-creature",
         ],

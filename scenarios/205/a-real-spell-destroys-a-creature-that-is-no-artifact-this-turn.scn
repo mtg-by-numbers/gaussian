@@ -2,8 +2,8 @@
 # a nonartifact creature (Oracle id 2f092562-9e17-43cd-aeb8-d0567f99363e): before, the artifact
 # creature is no legal target; after, it is one, and it dies (CR 205.1a, 115.1).
 scenario a-real-spell-destroys-a-creature-that-is-no-artifact-this-turn
-cites 205.1a
-source cr-rule 205.1a
+cites 205.2b
+source cr-rule 205.2b
 seats 2
 format duel
 tag layers target oracle

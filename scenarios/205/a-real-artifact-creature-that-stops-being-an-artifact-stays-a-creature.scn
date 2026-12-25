@@ -3,8 +3,8 @@
 # the target is still a creature and keeps its creature type and its size (CR 205.1a). In the cleanup
 # step it is an artifact again.
 scenario a-real-artifact-creature-that-stops-being-an-artifact-stays-a-creature
-cites 205.1a
-source cr-rule 205.1a
+cites 205.2b
+source cr-rule 205.2b
 seats 2
 format duel
 tag layers oracle
