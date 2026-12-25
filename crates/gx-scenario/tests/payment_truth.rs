@@ -1,0 +1,399 @@
+//! The permanent payment check: what the engine offers against a program that tries every order
+//! of making mana (docs/hld/16-scenarios.md, "The payment check").
+//!
+//! A play that can be paid for has to be offered (CR 601.2g, 601.3, 602.2b), and one that no
+//! order pays for must not be. `truth.rs` answers that from the rules and shares no code with the
+//! engine; `cards.txt` is read by hand from the printed cards. The boards are the smallest ones of
+//! the payment bugs so far (`fixed.txt`) and boards dealt from a fixed seed (`deal.rs`).
+//!
+//! `known.txt` lists the boards that the engine still gets wrong, each with its open issue. The
+//! check fails when a board outside the list is wrong, and when a listed board comes out right:
+//! then its line goes, in the change that cured it. A line also says what is wrong, so one mistake
+//! cannot take the place of another.
+//!
+//! A pull request plays the fixed boards, the listed ones and the first of each deal. The deals in
+//! full (`deal_shard_*`) run every two hours on main (`manual` in BUILD.bazel).
+
+gx_alloc::install!();
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+use gx_scenario::ledger::{self, Pin};
+use gx_scenario::run::engine::CoreEngine;
+use gx_scenario::run::{self, Failure, Outcome};
+use gx_scenario::dsl;
+
+#[path = "payment_truth/board.rs"]
+mod board;
+#[path = "payment_truth/cards.rs"]
+mod cards;
+#[path = "payment_truth/deal.rs"]
+mod deal;
+#[path = "payment_truth/truth.rs"]
+mod truth;
+
+use board::Board;
+use cards::Cards;
+
+/// Boards of each deal that a pull request plays.
+const FIRST: u32 = 1_500;
+/// Boards of each deal.
+const FULL: u32 = 6_000;
+/// Shards of the full deal, one test function each.
+const SHARDS: u32 = 2;
+
+fn file(name: &str) -> String {
+    let own = Path::new("crates/gx-scenario/tests/payment_truth").join(name);
+    let cargo = option_env!("CARGO_MANIFEST_DIR")
+        .map(|m| Path::new(m).join("tests/payment_truth").join(name));
+    let at: Vec<PathBuf> = [Some(own), cargo].into_iter().flatten().collect();
+    let p = at.iter().find(|p| p.is_file());
+    let p = p.unwrap_or_else(|| panic!("no {name} at {at:?}"));
+    std::fs::read_to_string(p).expect("a readable list")
+}
+
+/// The lines of a list without comments.
+fn lines(text: &str) -> impl Iterator<Item = &str> {
+    text.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+}
+
+struct Check {
+    cards: Cards,
+    pin: Pin,
+    /// The wrong boards of open issues: the issue, and what is wrong.
+    known: BTreeMap<Board, (String, Came)>,
+}
+
+/// What came of one board.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Came {
+    Right,
+    /// The play can be paid for and is not offered.
+    Hidden,
+    /// No order of mana abilities pays for it, and it is offered.
+    Unpayable,
+    /// The payment ends in another place than the rules say.
+    PaidWrong,
+    /// The engine panicked.
+    Stopped,
+}
+
+impl Came {
+    fn word(self) -> &'static str {
+        match self {
+            Came::Right => "right",
+            Came::Hidden => "payable but hidden",
+            Came::Unpayable => "offered but not payable",
+            Came::PaidWrong => "paid wrongly",
+            Came::Stopped => "the engine stops",
+        }
+    }
+
+    /// The word of a line of known.txt.
+    fn tagged(tag: &str) -> Came {
+        match tag {
+            "hidden" => Came::Hidden,
+            "unpayable" => Came::Unpayable,
+            "paid-wrong" => Came::PaidWrong,
+            "stops" => Came::Stopped,
+            _ => panic!("known.txt: no such kind: {tag}"),
+        }
+    }
+}
+
+/// How a scenario ran.
+enum Ran {
+    Holds,
+    Differs,
+    /// The engine did not take a step.
+    Refused,
+    Stopped,
+}
+
+struct Got {
+    board: Board,
+    came: Came,
+}
+
+impl Check {
+    /// `None` without the card release: there is nothing to play.
+    fn new() -> Option<Check> {
+        if gx_front::ogram::default_dir().is_none() {
+            println!("payment check: skipped, no card release (tools/cards/fetch.sh)");
+            return None;
+        }
+        let root = ledger::root().expect("the repository root");
+        let ids = std::fs::read_to_string(root.join("tools/spike/cr-ids.txt")).expect("the pin");
+        let mut known = BTreeMap::new();
+        for l in lines(&file("known.txt")) {
+            let mut w = l.splitn(3, ' ');
+            let (issue, tag) = (w.next().expect("ISSUE"), w.next().expect("KIND"));
+            let b = Board::parse(w.next().expect("a board"));
+            let old = known.insert(b, (issue.to_string(), Came::tagged(tag)));
+            assert!(old.is_none(), "known.txt has this board twice: {l}");
+        }
+        Some(Check {
+            cards: Cards::parse(&file("cards.txt")),
+            pin: Pin::parse(&ids),
+            known,
+        })
+    }
+
+    fn run(&self, b: &Board, text: &str) -> Ran {
+        let sc = dsl::parse(text).unwrap_or_else(|e| panic!("{b}: {e:?}\n{text}"));
+        let run = || run::run_traced(&sc, &self.pin, &mut CoreEngine::new());
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)) {
+            Ok((Outcome::Pass, _)) => Ran::Holds,
+            Ok((Outcome::Fail(_), Some(Failure::Expectation))) => Ran::Differs,
+            Ok((Outcome::Fail(_), Some(Failure::Refused))) if b.dear || b.pay => Ran::Refused,
+            Ok((out, why)) => panic!("{b} was not played: {why:?} {out:?}\n{text}"),
+            Err(_) => Ran::Stopped,
+        }
+    }
+
+    /// `None`: too many orders to try, or not a board for a payment.
+    fn one(&self, b: &Board) -> Option<Came> {
+        let ask = Board {
+            pay: false,
+            ..b.clone()
+        };
+        let payable = truth::payable(&self.cards, &ask)?;
+        let offered = match self.run(&ask, &ask.scenario(&self.cards, None)) {
+            Ran::Holds => true,
+            Ran::Differs => false,
+            // Aimed: the cast itself. It has another target, which costs no more.
+            Ran::Refused => {
+                let plain = Board { dear: false, ..ask };
+                return Some(match truth::payable(&self.cards, &plain)? {
+                    true => Came::Hidden,
+                    false => Came::Right,
+                });
+            }
+            Ran::Stopped => return Some(Came::Stopped),
+        };
+        if b.pay {
+            let paid = truth::paid(&self.cards, b)?;
+            // What is not offered cannot be paid; `ask` is the board that says whether it should be.
+            if !offered {
+                return Some(Came::Right);
+            }
+            return Some(match self.run(b, &b.scenario(&self.cards, Some(&paid))) {
+                Ran::Holds => Came::Right,
+                // Each step is one that the rules allow, so a refused one is wrong too.
+                Ran::Differs | Ran::Refused => Came::PaidWrong,
+                Ran::Stopped => Came::Stopped,
+            });
+        }
+        Some(match (payable, offered) {
+            (true, false) => Came::Hidden,
+            (false, true) => Came::Unpayable,
+            _ => Came::Right,
+        })
+    }
+
+    /// Plays the boards; a board with too many orders to try is left out.
+    fn play(&self, boards: &[Board]) -> Vec<Got> {
+        let all = run::par_map(boards, run::threads(), |b| (b.clone(), self.one(b)));
+        let left_out = all.iter().filter(|g| g.1.is_none()).count();
+        println!(
+            "{} boards, {left_out} of them with too many orders",
+            all.len()
+        );
+        assert!(left_out * 100 <= all.len(), "too many boards left out");
+        all.into_iter()
+            .filter_map(|(board, came)| came.map(|came| Got { board, came }))
+            .collect()
+    }
+
+    /// The scenario that shows the board's answer.
+    fn text(&self, b: &Board) -> String {
+        let paid = b.pay.then(|| truth::paid(&self.cards, b)).flatten();
+        b.scenario(&self.cards, paid.as_ref())
+    }
+
+    /// The board without every permanent and setting that the same mistake does not need.
+    fn smallest(&self, g: &Got) -> Board {
+        let same = |b: &Board| self.one(b) == Some(g.came);
+        let mut best = g.board.clone();
+        let mut again = true;
+        while again {
+            again = false;
+            let mut less: Vec<Board> = (0..best.perms.len())
+                .map(|i| {
+                    let mut b = best.clone();
+                    b.perms.remove(i);
+                    b
+                })
+                .collect();
+            less.push(Board {
+                seats: 2,
+                ..best.clone()
+            });
+            less.push(Board {
+                life_mod: None,
+                ..best.clone()
+            });
+            less.push(Board {
+                pool: String::new(),
+                ..best.clone()
+            });
+            if let Some(b) = less.into_iter().find(|b| *b != best && same(b)) {
+                best = b;
+                again = true;
+            }
+        }
+        best
+    }
+
+    /// Fails on a wrong board that is not listed, or listed for another mistake, and on a listed
+    /// one that is right.
+    fn hold(&self, all: &[Got]) {
+        let mut said = String::new();
+        let new: Vec<&Got> = all
+            .iter()
+            .filter(|g| g.came != Came::Right)
+            .filter(|g| self.known.get(&g.board).is_none_or(|k| k.1 != g.came))
+            .collect();
+        for (i, g) in new.iter().enumerate() {
+            said += &format!("{}: {}\n", g.came.word(), g.board);
+            if let Some((issue, was)) = self.known.get(&g.board) {
+                said += &format!("  listed under {issue} as: {}\n", was.word());
+            }
+            if i < 5 {
+                let b = self.smallest(g);
+                said += &format!("  smallest: {b}\n");
+                if i == 0 {
+                    said += &format!("  as a scenario:\n{}\n", self.text(&b));
+                }
+            }
+        }
+        let cured = all.iter().filter(|g| g.came == Came::Right);
+        let mut lines = 0;
+        for g in cured {
+            if let Some((issue, _)) = self.known.get(&g.board) {
+                lines += 1;
+                said += &format!("cured, remove from known.txt: {issue} {}\n", g.board);
+            }
+        }
+        let wrong = all.iter().filter(|g| g.came != Came::Right).count();
+        println!("{} played, {wrong} wrong", all.len());
+        assert!(
+            said.is_empty(),
+            "{} boards newly wrong, {lines} listed boards right\n{said}",
+            new.len()
+        );
+    }
+
+    fn dealt(&self, take: impl Fn(u32) -> bool, n: u32) -> Vec<Board> {
+        let all: BTreeSet<Board> = deal::DEALS
+            .into_iter()
+            .flat_map(|d| (0..n).map(move |i| (d, i)))
+            .filter(|&(_, i)| take(i))
+            .map(|(d, i)| deal::board(&self.cards, d, i))
+            .collect();
+        all.into_iter().collect()
+    }
+}
+
+/// A card that stops compiling would take its boards out of the check: it fails here by its id.
+#[test]
+fn every_card_of_the_table_can_be_played() {
+    let Some(c) = Check::new() else { return };
+    let ids = (c.cards.perms.iter().map(|p| &p.id))
+        .chain(c.cards.spells.iter().map(|s| &s.id))
+        .chain(c.cards.hosts.iter().map(|h| &h.perm.id))
+        .chain(c.cards.mods.iter().map(|m| &m.0.id));
+    let ids: Vec<&String> = ids.collect();
+    let fails = run::par_map(&ids, run::threads(), |id| {
+        let text = format!(
+            "scenario one-card\ncites 601.2g\nsource cr-rule 601.2g\nseats 2\nformat duel\ntag cast \
+             mana oracle\ndef \"Card\" oracle {id}\n\n[setup]\nlife p1 7\ncard p1 hand \"Card\" as \
+             @c\nturn p1 main1\npriority p1\n\n[expect]\nlife p1 7\n"
+        );
+        let sc = dsl::parse(&text).expect("a scenario");
+        let out = run::run(&sc, &c.pin, &mut CoreEngine::new());
+        (out != Outcome::Pass).then(|| format!("{id}: {out:?}"))
+    });
+    let fails: Vec<String> = fails.into_iter().flatten().collect();
+    assert!(fails.is_empty(), "{}", fails.join("\n"));
+}
+
+/// `fixed.txt`: the boards of the payment bugs so far. Each has the answer that its issue gives
+/// from the rules, so the program that tries every order is itself checked here.
+#[test]
+fn the_boards_of_the_payment_bugs() {
+    let Some(c) = Check::new() else { return };
+    let mut boards = Vec::new();
+    for l in lines(&file("fixed.txt")) {
+        let mut w = l.splitn(3, ' ');
+        let (issue, says) = (w.next().expect("ISSUE"), w.next().expect("yes or no"));
+        let b = Board::parse(w.next().expect("a board"));
+        let ask = Board {
+            pay: false,
+            ..b.clone()
+        };
+        let t = truth::payable(&c.cards, &ask);
+        assert_eq!(t, Some(says == "yes"), "payable, says {issue}: {b}");
+        boards.push(b);
+    }
+    c.hold(&c.play(&boards));
+}
+
+#[test]
+fn the_known_wrong_boards_are_still_wrong() {
+    let Some(c) = Check::new() else { return };
+    let boards: Vec<Board> = c.known.keys().cloned().collect();
+    if !boards.is_empty() {
+        c.hold(&c.play(&boards));
+    }
+}
+
+#[test]
+fn the_first_dealt_boards() {
+    let Some(c) = Check::new() else { return };
+    c.hold(&c.play(&c.dealt(|_| true, FIRST)));
+}
+
+fn shard(n: u32) {
+    let Some(c) = Check::new() else { return };
+    c.hold(&c.play(&c.dealt(|i| i % SHARDS == n, FULL)));
+}
+
+#[test]
+#[ignore = "the full deal: every two hours on main"]
+fn deal_shard_a() {
+    shard(0);
+}
+
+#[test]
+#[ignore = "the full deal: every two hours on main"]
+fn deal_shard_b() {
+    shard(1);
+}
+
+/// Plays the boards of the file `GX_PAYMENT_BOARDS` names, one a line, or the full deal without
+/// it, and prints each answer, and the smallest board of each wrong one. For whoever works on
+/// a payment bug: `cargo test -p gx-scenario --test tests -- --ignored --nocapture play_a_file`.
+#[test]
+#[ignore = "a tool, not a check"]
+fn play_a_file() {
+    let Some(c) = Check::new() else { return };
+    let boards: Vec<Board> = match std::env::var("GX_PAYMENT_BOARDS") {
+        Ok(p) => lines(&std::fs::read_to_string(p).expect("the file"))
+            .map(Board::parse)
+            .collect(),
+        Err(_) => c.dealt(|_| true, FULL),
+    };
+    let all = c.play(&boards);
+    let small = |g: &Got| {
+        let s = (g.came != Came::Right).then(|| c.smallest(g).to_string());
+        s.unwrap_or_else(|| "-".into())
+    };
+    let small = run::par_map(&all, run::threads(), small);
+    for (g, s) in all.iter().zip(small) {
+        println!("@ {}\t{}\t{s}", g.came.word(), g.board);
+    }
+}
