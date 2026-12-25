@@ -43,7 +43,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::PutCountersAppliedTwice,
         &["614.5"],
-        &["a-real-doubler-doubles-the-counters-on-any-players-creature-once"],
+        &["a-real-doubler-doubles-the-counters-of-one-event-once"],
     ),
 ];
 

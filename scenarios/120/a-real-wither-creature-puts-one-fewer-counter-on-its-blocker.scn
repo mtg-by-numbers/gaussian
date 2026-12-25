@@ -18,7 +18,7 @@ card p1 battlefield "Card C" as @block
 card p2 battlefield "Card A" as @attack
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
-turn p2 main1
+turn p2 begin-combat
 priority p2
 
 [actions]
@@ -28,8 +28,8 @@ p2 attack @attack p1
 p2 pass
 p1 pass
 p1 block @block @attack
-p2 pass
-p1 pass
+p1 block done
+p2 pass-to p2 main2
 
 [expect]
 counter @block -1/-1 2

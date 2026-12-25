@@ -1,6 +1,7 @@
-# Card A (Oracle id 27faa94b-c7a7-45e7-8630-80126fab74ba) returns with a -1/-1 counter on it,
-# which Card B (Oracle id 79770e65-740a-44c7-bea2-a24e6a722c22) replaces with none, so it has
-# none when it dies again and returns once more.
+# Card A (Oracle id 27faa94b-c7a7-45e7-8630-80126fab74ba) of p1 returns with a -1/-1 counter on
+# it, which Card B (Oracle id 79770e65-740a-44c7-bea2-a24e6a722c22) replaces with none. It has
+# none when p2 destroys it again (Card C (Oracle id 938b4e2c-88d9-4637-bc00-e228920c9a78)), so
+# it returns once more.
 scenario a-real-creature-returns-by-persist-without-the-counter-each-time
 cites 702.79a
 source cr-rule 702.79a
@@ -9,36 +10,41 @@ format duel
 tag replace counter oracle
 def "Card A" oracle 27faa94b-c7a7-45e7-8630-80126fab74ba
 def "Card B" oracle 79770e65-740a-44c7-bea2-a24e6a722c22
-def "Card C" oracle cf5b1cf9-dcd3-44d1-b8b2-338651ebb2a1
+def "Card C" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
 
 [setup]
 card p1 battlefield "Card B" as @less
 card p1 battlefield "Card A" as @it
-card p1 hand "Card C" as @one
-card p1 hand "Card C" as @two
-mana p1 {4}{B}{B}
+card p2 hand "Card C" as @one
+card p2 hand "Card C" as @two
+mana p2 {2}{2}{B}{B}{B}{B}
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
-turn p1 main1
-priority p1
+turn p2 main1
+priority p2
 
 [actions]
-p1 cast @one target @it
-p1 pass
+p2 cast @one target @it
 p2 pass
 p1 pass
+
+[expect]
+zone @it graveyard
+
+[actions]
 p2 pass
+p1 pass
 
 [expect]
 zone @it battlefield
 counter @it -1/-1 0
 
 [actions]
-p1 cast @two target @it
-p1 pass
+p2 cast @two target @it
 p2 pass
 p1 pass
 p2 pass
+p1 pass
 
 [expect]
 zone @it battlefield

@@ -1,7 +1,7 @@
 # Card A (Oracle id 046c4052-4c3c-4207-b44e-e9a98a8c017f) of p1 doubles the counters p1 puts on
 # a creature p1 controls, of any kind: two +1/+1 of Card B (Oracle id
 # 650bf82e-7f83-470c-bf4a-34281bfe9341), two -1/-1 of Card C (Oracle id
-# 4eafe158-abff-43e9-aeae-596430c5ce21). The counter p2 puts on p1's creature stays one.
+# 0040db73-ac11-4c15-a1ac-5a2c4c085f09). The counter p2 puts on p1's creature stays one.
 scenario a-real-creature-doubles-only-the-counters-its-controller-puts
 cites 614.1a
 source cr-rule 614.1a
@@ -10,7 +10,7 @@ format duel
 tag replace counter oracle
 def "Card A" oracle 046c4052-4c3c-4207-b44e-e9a98a8c017f
 def "Card B" oracle 650bf82e-7f83-470c-bf4a-34281bfe9341
-def "Card C" oracle 4eafe158-abff-43e9-aeae-596430c5ce21
+def "Card C" oracle 0040db73-ac11-4c15-a1ac-5a2c4c085f09
 def "Card D" oracle 34ceb733-0329-4c1b-8d75-25c34fd4400f
 def "Card E" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
 
@@ -22,7 +22,7 @@ card p1 battlefield "Card E" as @c
 card p1 hand "Card B" as @one
 card p1 hand "Card C" as @minus
 card p2 hand "Card B" as @two
-mana p1 {G}{B}
+mana p1 {G}{3}{B}
 mana p2 {G}
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5

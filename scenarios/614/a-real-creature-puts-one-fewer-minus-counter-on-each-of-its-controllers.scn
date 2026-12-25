@@ -1,7 +1,7 @@
 # Card A (Oracle id 79770e65-740a-44c7-bea2-a24e6a722c22) of p1 takes one from the -1/-1
 # counters put on a creature p1 controls: Card B (Oracle id
 # cf5b1cf9-dcd3-44d1-b8b2-338651ebb2a1) puts three, not four, and Card C (Oracle id
-# 4eafe158-abff-43e9-aeae-596430c5ce21) none. On p2's creature it puts one.
+# 0040db73-ac11-4c15-a1ac-5a2c4c085f09) none. On p2's creature it puts one.
 scenario a-real-creature-puts-one-fewer-minus-counter-on-each-of-its-controllers
 cites 614.1a
 source cr-rule 614.1a
@@ -10,7 +10,7 @@ format duel
 tag replace counter oracle
 def "Card A" oracle 79770e65-740a-44c7-bea2-a24e6a722c22
 def "Card B" oracle cf5b1cf9-dcd3-44d1-b8b2-338651ebb2a1
-def "Card C" oracle 4eafe158-abff-43e9-aeae-596430c5ce21
+def "Card C" oracle 0040db73-ac11-4c15-a1ac-5a2c4c085f09
 def "Card D" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
 def "Card E" oracle 34ceb733-0329-4c1b-8d75-25c34fd4400f
 
@@ -22,7 +22,7 @@ card p2 battlefield "Card D" as @theirs
 card p1 hand "Card B" as @four
 card p1 hand "Card C" as @one
 card p1 hand "Card C" as @two
-mana p1 {2}{B}{B}{B}
+mana p1 {3}{3}{2}{B}{B}{B}
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 turn p1 main1

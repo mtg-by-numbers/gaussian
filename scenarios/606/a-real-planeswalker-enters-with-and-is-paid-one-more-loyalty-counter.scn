@@ -1,0 +1,35 @@
+# Card A (Oracle id 699610c9-c991-4faf-b712-d015ef0799ad) of p1 adds one to the counters of
+# each kind p1 puts on a permanent p1 controls. Card B (Oracle id
+# 298a7e1a-b254-442e-bc1d-2a3e5296d849) enters with four loyalty counters, not three (CR
+# 306.5b, 122.6), and the cost of its first ability puts two on it, not one: six.
+scenario a-real-planeswalker-enters-with-and-is-paid-one-more-loyalty-counter
+cites 606.4
+source cr-rule 606.4
+seats 2
+format duel
+tag replace counter oracle
+def "Card A" oracle 699610c9-c991-4faf-b712-d015ef0799ad
+def "Card B" oracle 298a7e1a-b254-442e-bc1d-2a3e5296d849
+
+[setup]
+card p1 battlefield "Card A" as @more
+card p1 hand "Card B" as @walker
+mana p1 {2}{G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @walker
+p1 pass
+p2 pass
+
+[expect]
+counter @walker loyalty 4
+
+[actions]
+p1 activate @walker
+
+[expect]
+counter @walker loyalty 6
