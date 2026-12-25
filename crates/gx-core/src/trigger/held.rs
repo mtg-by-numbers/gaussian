@@ -4,7 +4,7 @@
 //! Design: [08-triggers.md](../../../docs/hld/08-triggers.md) ("Delayed triggers").
 //!
 //! A delayed trigger created with `gx_prog::delayed::HELD` owns up to
-//! [`stack_word::MAX_RUN`] (32) live objects in the store's links pool: one
+//! [`stack_word::MAX_GROUP`] (320) live objects in the store's links pool: one
 //! `LinkSet` row per member with `owner = member`, `link = link::HELD_ID`,
 //! `value = delayed_row`, written in the `DelayedAdd` batch. Each resolution
 //! gets its own delayed row and owns its own link rows, so two pending
@@ -26,7 +26,7 @@ use gx_state::store::{self, ObjRef};
 use gx_view::derive::{Buffer, Source};
 use gx_view::trig_index::flags;
 
-use super::group::MAX_GROUP_WORDS;
+use super::group::{MAX_GROUP_WORDS, RUN_WORDS, group_full, keeps_32};
 use super::{Before, TrigError, is_free, link, stage};
 
 /// Whether `e` is a delayed trigger entry whose record owns a held-object set
@@ -60,17 +60,18 @@ pub(crate) fn set_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     Ok(())
 }
 
-/// Collects the live objects held by delayed record `row` into a fixed buffer.
-fn collect<G: EmitStore + ?Sized>(
+/// Collects the live objects held by delayed record `row` into a fixed buffer; none for
+/// more than `N`.
+fn collect<G: EmitStore + ?Sized, const N: usize>(
     g: &mut G,
     row: u16,
     source: u32,
-) -> ([u32; stack_word::MAX_RUN], usize) {
-    let mut members = [0u32; stack_word::MAX_RUN];
+) -> Option<([u32; N], usize)> {
+    let mut members = [0u32; N];
     let mut count = 0usize;
     let r = g.regions();
     if crate::control::step::none_used(r.links_free, r.links.len()) {
-        return (members, 0);
+        return Some((members, 0));
     }
     // Engine point (CR 603.7c): carry every held row whose delayed record has
     // the same source, not only this record's own row.
@@ -110,13 +111,13 @@ fn collect<G: EmitStore + ?Sized>(
         if members.iter().take(count).any(|&prev| prev == owner) {
             continue;
         }
-        let Some(dst) = members.get_mut(count) else {
+        if keeps_32(count) {
             break;
-        };
-        *dst = owner;
+        }
+        *members.get_mut(count)? = owner;
         count += 1;
     }
-    (members, count)
+    Some((members, count))
 }
 
 /// `TriggerPend` of a [`link::HELD`] delayed record (CR 603.7c, 400.7):
@@ -129,24 +130,55 @@ pub(super) fn pend<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Siz
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
-    (p, row, batch): (&Pending, u16, u16),
-    (from, event_subject, live_unattach, before): (u8, u32, bool, Before<'_>),
+    rec: (&Pending, u16, u16),
+    of: (u8, u32, bool, Before<'_>),
 ) -> Result<(), TrigError>
 where
     G::Derived: Buffer,
 {
-    let (members, count) = collect(g, row, p.source);
+    const RUN: usize = stack_word::MAX_RUN;
+    const GROUP: usize = stack_word::MAX_GROUP;
+    if pend_sized::<J, L, G, RUN, RUN_WORDS>(g, d, log, rec, of)?
+        || pend_sized::<J, L, G, GROUP, MAX_GROUP_WORDS>(g, d, log, rec, of)?
+    {
+        return Ok(());
+    }
+    Err(group_full())
+}
+
+/// [`pend`] for a set of at most `N` live objects, `W` staged words; `false`, with nothing
+/// done, for a larger one.
+#[inline(never)]
+fn pend_sized<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: EmitStore + Source + ?Sized,
+    const N: usize,
+    const W: usize,
+>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    (p, row, batch): (&Pending, u16, u16),
+    (from, event_subject, live_unattach, before): (u8, u32, bool, Before<'_>),
+) -> Result<bool, TrigError>
+where
+    G::Derived: Buffer,
+{
+    let Some((members, count)) = collect::<G, N>(g, row, p.source) else {
+        return Ok(false);
+    };
     let s = stage(g, &*d, p, (from, event_subject, live_unattach), before);
     if count == 0 {
         let ev = s.event(batch);
         emit::<J, L, G>(g, d, log, &ev, &s.w)?;
-        return Ok(());
+        return Ok(true);
     }
     let images = usize::from(s.cause & pbit::SUBJECT_LKI != 0)
         + usize::from(s.cause & pbit::SOURCE_LKI != 0);
     let facts = usize::from(s.cause & pbit::SUBJECT_FACTS != 0)
         + usize::from(s.cause & pbit::SOURCE_FACTS != 0);
-    let mut w = [0u16; MAX_GROUP_WORDS];
+    let mut w = [0u16; W];
     let at = TRIG_RECORD_WORDS + images * TRIG_LKI_WORDS + facts * gx_state::facts::WORDS;
     if let (Some(dst), Some(src)) = (w.get_mut(..at), s.w.get(..at)) {
         dst.copy_from_slice(src);
@@ -167,7 +199,7 @@ where
     let ev = s.event(batch).with_cause(s.cause | pbit::GROUP);
     let used = w.get(..end).ok_or(TrigError::Full)?;
     emit::<J, L, G>(g, d, log, &ev, used)?;
-    Ok(())
+    Ok(true)
 }
 
 /// Calls `push` with a `LinkClear` event for every held link row owned by

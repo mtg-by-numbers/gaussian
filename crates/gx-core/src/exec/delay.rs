@@ -18,7 +18,7 @@
 //!   (`gx_prog::delayed::HELD`, mutually exclusive with "named") reads the
 //!   live objects from the set register the key names and writes one
 //!   `LinkSet` row (`link::HELD_ID`, value = the record's delayed row) per
-//!   member in the `DelayedAdd` batch, up to `stack_word::MAX_RUN` (32)
+//!   member in the `DelayedAdd` batch, up to `stack_word::MAX_GROUP` (320)
 //!   members (more fails by name with `ExecError::Staging`).
 //! - `REFLEX routine` pends routine `routine` of the resolving ability's
 //!   source for its controller at once (CR 603.12), in a batch of its own.
@@ -170,16 +170,16 @@ impl Exec<'_> {
 
     /// Collects the live objects in set register `reg` for a [`delayed::HELD`]
     /// `DELAY` (CR 603.7c, 400.7). Fails with `ExecError::Staging(pc)` if more
-    /// than `stack_word::MAX_RUN` (32) live objects are in the set.
+    /// than `stack_word::MAX_GROUP` (320) live objects are in the set.
     fn collect_held_set<G: EmitStore + ?Sized>(
         &self,
         g: &mut G,
         reg: u8,
         pc: u16,
         op: Opcode,
-    ) -> Result<([u32; stack_word::MAX_RUN], usize), ExecError> {
+    ) -> Result<([u32; stack_word::MAX_GROUP], usize), ExecError> {
         let (t, base) = self.set_reg(g, Arg::Imm(u16::from(reg)), pc, op)?;
-        let mut members = [0u32; stack_word::MAX_RUN];
+        let mut members = [0u32; stack_word::MAX_GROUP];
         let mut count = 0usize;
         let mut si = 0usize;
         while let Some(o) = Self::member_from(g, t, base, si) {
@@ -206,7 +206,7 @@ impl Exec<'_> {
         (program, named_key, key): (bool, bool, u32),
         pc: u16,
         op: Opcode,
-    ) -> Result<Option<([u32; stack_word::MAX_RUN], usize)>, ExecError> {
+    ) -> Result<Option<([u32; stack_word::MAX_GROUP], usize)>, ExecError> {
         let bad = ExecError::Operand { pc, op };
         let engine = !program && key & HELD_ENGINE != 0;
         if !engine && !(program && key & u32::from(delayed::HELD) != 0) {
@@ -299,7 +299,7 @@ impl Exec<'_> {
         d: &mut G::Derived,
         log: &mut L,
         rec: &Delayed,
-        held_set: Option<([u32; stack_word::MAX_RUN], usize)>,
+        held_set: Option<([u32; stack_word::MAX_GROUP], usize)>,
         link_row: Option<usize>,
         pc: u16,
     ) -> Result<(), ExecError> {
