@@ -1,5 +1,6 @@
 //! An ability that taps an untapped creature and then sacrifices its own source (#7090): the source
-//! is that creature where there is no other to tap (CR 601.2h, 602.2b).
+//! is that creature where there is no other to tap, or where the others have to make the mana (CR
+//! 601.2h, 602.2b).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -90,6 +91,22 @@ fn the_only_creature_is_tapped_first() {
         let round = other.iter().filter(|o| o.starts_with("Some((Endless")).count();
         assert!(paid as usize > n / 3 && round == other.len() && round <= most, "{size}: {paid}, {other:?}");
     }
+}
+
+/// CR 118.3, 601.2h, 602.2b, #7090: beside other creatures, which may have to make the mana, the
+/// ability is offered on each of these boards that can pay and on no other; each one offered can be
+/// finished by listed answers, and is by automatic payment. Where another creature can be tapped the
+/// source is not listed for it: that is the hidden leg. In a larger deal about 2 in 100 of those that
+/// need the source tapped stay off the list, where the judge is not sure.
+#[test]
+fn the_source_is_tapped_where_the_others_make_the_mana() {
+    let dealt = deal(300, 5, 2, false);
+    let mut counts = counts(&by_hand(&dealt).0);
+    counts.retain(|k, _| !k.starts_with("HIDDEN "));
+    assert!(counts.is_empty(), "{counts:?}");
+    let (paid, other) = automatic(&dealt);
+    let lost = other.iter().filter(|o| !o.starts_with("None ")).count();
+    assert!(paid > 200 && lost == 0, "{paid}, {other:?}");
 }
 
 /// The larger deal, which asserts nothing: prints what is wrong and how often. Set `GX_WINDOW_N`,

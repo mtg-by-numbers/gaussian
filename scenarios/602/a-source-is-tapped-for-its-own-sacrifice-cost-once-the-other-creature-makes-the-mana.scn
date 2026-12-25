@@ -1,0 +1,42 @@
+scenario a-source-is-tapped-for-its-own-sacrifice-cost-once-the-other-creature-makes-the-mana
+cites 602.2b
+source cr-rule 602.2b
+seats 2
+format duel
+tag activate mana cost
+def "Lone Drummer" creature 1/1 activated {B} "GAIN_LIFE ctx.controller, #3; RET" cost tap 1 "creature" cost sacrifice this
+def "Marsh Elf" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}
+
+[setup]
+card p1 battlefield "Lone Drummer" as @drummer
+card p1 battlefield "Marsh Elf" as @elf
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @drummer 0
+
+[actions]
+p1 activate @drummer ability 0
+
+[expect]
+decision p1 choose
+offered activate @elf 0
+
+[actions]
+p1 activate @elf ability 0
+p1 choose @drummer
+
+[expect]
+tapped @elf
+zone @drummer graveyard
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 23
