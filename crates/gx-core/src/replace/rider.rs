@@ -88,10 +88,6 @@ pub(crate) fn orphan(rows: &[Event], at: usize) -> bool {
     else {
         return false;
     };
-    // Engine point (CR 614.6, 800.4a, wrong): the token is made though nothing was exiled for it.
-    if gx_state::mutant::on("token-for-a-move-that-is-gone") {
-        return false;
-    }
     let moves = |slot: u32| {
         (rows.iter())
             .any(|r| r.event_kind() == Some(K::ZoneMove) && !creates(r) && r.a & 0xFFFF == slot)
@@ -230,7 +226,14 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
     )
     .with_b(u32::from(token) | u32::from(seat) << 24)
     .with_flags(CREATE_TOKEN);
-    let make = tagged(make, FOR_MOVE | ev.a & SLOT);
+    // Engine point (CR 614.6, 800.4a, wrong): the row names the card, as in a save of an older engine, and the
+    // token is made though nothing was exiled for it.
+    let tag = if gx_state::mutant::on("token-for-a-move-that-is-gone") {
+        u32::from(token)
+    } else {
+        FOR_MOVE | ev.a & SLOT
+    };
+    let make = tagged(make, tag);
     join(g, rows, at + 1, make)
 }
 
