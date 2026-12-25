@@ -445,8 +445,10 @@ fn your_upkeep_lowers_and_other_player_states_refuse() {
     assert!(lower(&state("EachOpponent", "InTheirUpkeep")).is_err());
 }
 
-/// The real card with the upkeep limit lowers whole, and the kinds are
-/// exempt only inside an activated ability whose limit is exactly that test.
+/// The real cards with upkeep limits (bare, presented, graveyard-scoped, and
+/// `AllOf`-combined) lower whole, and the kinds are exempt only inside an
+/// activated ability whose limits condition is that test (never a `Scoped`
+/// wrapper's own condition).
 #[test]
 fn a_real_upkeep_limited_ability_lowers() {
     let Some(dir) = gx_front::ogram::default_dir() else {
@@ -455,13 +457,76 @@ fn a_real_upkeep_limited_ability_lowers() {
     };
     let rel = gx_front::ogram::Release::open(&dir).expect("pinned release");
     let ix = gx_front::lower::index::Index::open(&rel).expect("index");
-    let l = ix
-        .lower_one("2493fe65-2ecb-418f-8e4e-797f83475c73")
-        .expect("lowers")
-        .expect("should lower");
-    assert!(l.card.abilities.iter().any(
-        |a| matches!(a, Ability::Activated { limits, .. } if limits.cond == Some(ActCond::YourUpkeep))
-    ));
+    let has_upkeep = |cond: Option<&ActCond>| match cond {
+        Some(ActCond::YourUpkeep) => true,
+        Some(ActCond::AllOf(all)) => all.contains(&ActCond::YourUpkeep),
+        _ => false,
+    };
+    for id in [
+        "2493fe65-2ecb-418f-8e4e-797f83475c73",
+        "04d8615c-3883-4251-9790-1d8a4a40e142",
+        "884260cf-b3f3-43a4-82b6-4f6a0b19cc75",
+        "e49771ab-cabb-4a5f-aef3-a0ac8147e6bf",
+        "fb7adbee-a3b0-42bf-988f-9d4faf6bd006",
+    ] {
+        let l = ix
+            .lower_one(id)
+            .unwrap_or_else(|e| panic!("{id} lowers: {e:?}"))
+            .unwrap_or_else(|| panic!("{id} should lower"));
+        assert!(
+            l.card.abilities.iter().any(|a| match a {
+                Ability::Activated { limits, .. } => has_upkeep(limits.cond.as_ref()),
+                Ability::Scoped(s) => matches!(
+                    &s.ability,
+                    Ability::Activated { limits, .. } if has_upkeep(limits.cond.as_ref())
+                ),
+                _ => false,
+            }),
+            "{id} should carry ActCond::YourUpkeep"
+        );
+    }
+}
+
+/// A `Scoped` wrapper whose own condition holds `InTheirUpkeep` is not
+/// exempted as an activated ability's limits condition (CR 602.5b, 503.1).
+#[test]
+fn scoped_condition_upkeep_is_not_exempt() {
+    let raw = r#"{
+        "characteristics": {
+            "card_types": ["Creature"], "supertypes": [], "subtypes": [],
+            "mana_cost": [], "power_toughness": [2, 2]
+        },
+        "abilities": [{
+            "kind": "Scoped",
+            "args": {
+                "zones": ["Graveyard"],
+                "condition": {"kind": "PlayerState", "args": {"player": {"kind": "AbilityController"}, "state": "InTheirUpkeep"}},
+                "ability": {
+                    "kind": "Activated",
+                    "args": {
+                        "origin": "Ordinary",
+                        "cost": {"parts": []},
+                        "limits": {"activators": null, "condition": null, "keyword": null, "modifiers": [], "once": false, "once_each_turn": false, "sorcery": false},
+                        "announcement": {"modes": null, "targets": []},
+                        "body": {"instructions": []}
+                    }
+                }
+            }
+        }]
+    }"#;
+    let rec = gx_front::ogram::FaceRec {
+        oracle_id: "00000000-0000-0000-0000-000000000000".into(),
+        name: "ScopedCond".into(),
+        pool: true,
+        layout: "normal".into(),
+        status: "unique".into(),
+        readings: 1,
+        face_index: 0,
+        printed_pt: "Known".into(),
+        meld: None,
+        card: json(raw),
+    };
+    assert!(gx_front::lower::lower(&rec).is_err());
 }
 
 /// "Activate only if a card of one kind is in your graveyard" (CR 602.5b,

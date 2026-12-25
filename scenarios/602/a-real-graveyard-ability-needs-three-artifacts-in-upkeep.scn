@@ -1,0 +1,28 @@
+# "Activate only during your upkeep" combined with an artifact-count condition
+# inside presentation and graveyard wrappers (CR 602.5b, 503.1, 113.6b):
+# during the active player's own upkeep, controlling only two artifacts (plus
+# non-artifact lands able to pay {4}) does not satisfy the condition, so the
+# graveyard ability is not offered.
+scenario a-real-graveyard-ability-needs-three-artifacts-in-upkeep
+cites 602.5
+source cr-rule 602.5
+seats 4
+format commander
+tag activate restriction graveyard oracle multiplayer
+def "Stand-in Automaton" oracle 884260cf-b3f3-43a4-82b6-4f6a0b19cc75
+def "Copper Drone" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 graveyard "Stand-in Automaton" as @mine
+card p1 battlefield "Copper Drone" x 2
+card p1 battlefield "Stand-in Plains" x 4
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+
+[expect]
+not-offered activate @mine
