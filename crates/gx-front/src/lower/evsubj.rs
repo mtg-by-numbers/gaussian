@@ -15,7 +15,7 @@
 
 use core::cell::Cell;
 use gx_ir::ability::TriggerEvent;
-use gx_ir::dmgtrig::{Per, Recipients, Subject};
+use gx_ir::dmgtrig::{DamageEvent, Per, Recipients, Subject};
 use gx_ir::filter::{Filter, ObjRef, Zone};
 
 std::thread_local! {
@@ -129,6 +129,13 @@ pub fn names_one_object(event: &TriggerEvent) -> bool {
     }
 }
 
+/// Whether the side the damage trigger `d` is about is surely a permanent: a recipient object, or
+/// a source with a tested kind. A source of any kind may be a spell, whose controller stays refused
+/// (`dmgtrig` lowers that source with [`Filter::Any`] only).
+fn names_side(d: &DamageEvent) -> bool {
+    d.subject == Subject::Recipient || d.sources != Filter::Any
+}
+
 /// Runs `f`, the lowering of a trigger's body, with the event's object
 /// nameable when `event` is one single-object event (CR 603.2, 608.2h).
 pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
@@ -152,7 +159,7 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
             | TriggerEvent::Explores(_)
             | TriggerEvent::Fights(_)
             | TriggerEvent::TurnedFaceUp(_)
-    ) || matches!(ev, TriggerEvent::Damage(_)) && names_one_object(ev);
+    ) || matches!(ev, TriggerEvent::Damage(d) if names_one_object(ev) && names_side(d));
     let target = matches!(ev, TriggerEvent::BecomesTarget { .. });
     let self_subj = matches!(
         ev,
