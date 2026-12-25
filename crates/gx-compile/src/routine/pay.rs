@@ -480,6 +480,12 @@ pub(super) fn live_floor(t: &Text<'_>) -> u8 {
 
 /// Compiles a payment `x` into `t`: the ask op, then the pay op (CR 118.12).
 pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    // Before any path takes the payment: `pay_chosen` compiles such a pick without `leg`.
+    for part in &x.cost.parts {
+        if let CostPart::Move { set, to, .. } = part {
+            unlinked(set, *to)?;
+        }
+    }
     if super::pay_any::is(x) {
         return super::pay_any::line(x, c, t);
     }
