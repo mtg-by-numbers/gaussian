@@ -553,3 +553,41 @@ fn a_row_knows_whether_it_forbids_a_move() {
         assert!(rows.iter().all(|r| r.cant_move() == want), "{d:?}");
     }
 }
+
+/// CR 119.3, 614.1a: a gain of life that becomes none is dropped, one that becomes a
+/// loss is a `GAIN_INSTEAD` of the event's amount.
+#[test]
+fn a_gain_of_life_that_becomes_none_or_a_loss_compiles() {
+    let of = |lose| {
+        let players = PlayerSet::Opponents(PlayerRef::You);
+        let d = compile_repl(Repl::GainLifeInstead { players, lose }).expect("compiles")[0];
+        (d.kind, d.affected, d.routine)
+    };
+    let loss = routine::code(
+        routine::GAIN_INSTEAD,
+        gx_compile::replace::less::LOSE_THAT_MUCH,
+    );
+    let none = routine::code(routine::DROP, 0);
+    assert_eq!(of(false), (kind::GAIN_LIFE, filter::OPPONENT, none));
+    assert_eq!(of(true), (kind::GAIN_LIFE, filter::OPPONENT, loss));
+}
+
+/// CR 614.1a: damage minus a number and damage halved are the adding and the
+/// multiplying routine with the bit that turns them round.
+#[test]
+fn damage_that_becomes_less_compiles() {
+    let of = |how| {
+        compile_repl(Repl::DamageEdit(Box::new(DamageEdit {
+            sources: Filter::Any,
+            objects: Some(Filter::SameObject(ObjRef::Source)),
+            players: None,
+            kind: DamageClass::Any,
+            how,
+        })))
+        .expect("compiles")[0]
+            .routine
+    };
+    let less = gx_compile::replace::less::LESS;
+    assert_eq!(of(DamageHow::Minus(1)), routine::code(routine::ADD, less | 1));
+    assert_eq!(of(DamageHow::HalfDown), routine::code(routine::MULTIPLY, less | 2));
+}
