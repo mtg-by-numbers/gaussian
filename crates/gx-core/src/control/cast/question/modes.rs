@@ -1,6 +1,6 @@
 //! `gx-core::control::cast::question::modes`: a cast that is not begun yet and is not the plain
-//! one, read into a question for the payment judge: one half of a split card, a flashback, an
-//! escape (CR 709.3, 702.34a, 702.138a, 118.9, 601.2b, 601.2f).
+//! one, read into a question for the payment judge: one half of a split card, a flashback, an aftermath half, an
+//! escape (CR 709.3, 702.34a, 702.127a, 702.138a, 118.9, 601.2b, 601.2f).
 //!
 //! The mana cost is another one, and a flashback or an escape can ask for more than mana: that part
 //! is the cast's own cost, so what it takes pays for no mana ability too (CR 118.3).
@@ -13,11 +13,36 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::zone;
 use gx_view::chars;
+use gx_view::derive::Program;
 
 use super::super::super::question::{Asked, Skip};
 use super::super::super::{Ctx, GameStore, commander};
 use super::super::{mode_cost, origin, required_cost};
 use super::listed::priced;
+
+/// The way a cast code names for `card`, in its player's hand or graveyard: its record, the face the
+/// spell has, and whether the printed cost is paid.
+fn by(
+    prog: &dyn Program,
+    card: u16,
+    (face, mode): (u8, u8),
+    (hand, yard): (bool, bool),
+) -> Result<(Option<Casting>, u8, bool), Skip> {
+    let active = |f: u8, is: fn(&Casting) -> bool| {
+        let c = chars::casting_active(prog, card, f).find(|c| is(c));
+        c.copied().ok_or(Skip::NoPlay)
+    };
+    Ok(match origin::escape::begin(face, mode) {
+        (f, cast_as::HALF) if hand && f != 0 => (None, f, true),
+        (0, origin::FLASHBACK) if yard => {
+            let c = active(0, Casting::flashback)?;
+            (Some(c), 0, c.flags & record::PRINTED != 0)
+        }
+        (2, origin::AFTERMATH) if yard && origin::aftermath::has(prog, card) => (None, 2, true),
+        (f, origin::escape::CAST_AS) if yard => (Some(active(f, Casting::legged)?), f, false),
+        _ => return Err(Skip::Special),
+    })
+}
 
 /// The cast of the card in `slot` as `mode`, with the `face` its action names (`faces::arg`);
 /// [`Skip::Special`] for a mode not read here.
@@ -31,21 +56,8 @@ pub(in crate::control) fn other<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     let s = cx.g.regions().slots.get(usize::from(slot)).copied();
     let s = s.ok_or(Skip::NoPlay)?;
     let (card, n) = (s.card, usize::from(seat));
-    let (hand, yard) = (s.zone == zone::hand(n), s.zone == zone::graveyard(n));
-    let active = |f: u8, is: fn(&Casting) -> bool| {
-        let c = chars::casting_active(prog, card, f).find(|c| is(c));
-        c.copied().ok_or(Skip::NoPlay)
-    };
-    // The way to cast it, the face the spell has, whether the printed cost is paid.
-    let (rec, face, printed) = match origin::escape::begin(face, mode) {
-        (f, cast_as::HALF) if hand && f != 0 => (None, f, true),
-        (0, origin::FLASHBACK) if yard => {
-            let c = active(0, Casting::flashback)?;
-            (Some(c), 0, c.flags & record::PRINTED != 0)
-        }
-        (f, origin::escape::CAST_AS) if yard => (Some(active(f, Casting::legged)?), f, false),
-        _ => return Err(Skip::Special),
-    };
+    let place = (s.zone == zone::hand(n), s.zone == zone::graveyard(n));
+    let (rec, face, printed) = by(prog, card, (face, mode), place)?;
     let mut spell = prog.spell(card, face).ok_or(Skip::NoPlay)?;
     if printed {
         a.add_symbols(prog.flex_pips(card, face).iter().copied(), &mut spell.cost)?;

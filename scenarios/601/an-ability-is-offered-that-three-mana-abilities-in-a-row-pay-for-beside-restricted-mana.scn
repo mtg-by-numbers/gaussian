@@ -1,0 +1,43 @@
+# CR 601.2g, 602.2b, 106.6: an ability costs {B} and the sacrifice of another creature. A land makes
+# {C}, an artifact turns that into {G}{U}, one creature the {G} into {R} and another the {R} into {B}.
+# The one that makes the {B} is the oldest. A second land makes mana for creature spells alone. (#6991)
+scenario an-ability-is-offered-that-three-mana-abilities-in-a-row-pay-for-beside-restricted-mana
+cites 601.2g 602.2b
+source cr-rule 602.2b
+seats 2
+format duel
+tag activated mana cost oracle
+def "Card A" oracle 099fd4b3-92fd-4b5f-bb4f-eefa6f09700c
+def "Card B" oracle fc5e42b5-4da2-4777-828b-138c0a5d234f
+def "Card C" oracle 44503105-3e13-408d-a44f-37d503c61d72
+def "Card D" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+def "Card E" oracle 0baabe39-72ae-47bd-a095-cbf7eb8a6361
+def "Card F" oracle 5fd78088-53db-453b-90a3-b8426b0a8269
+
+[setup]
+card p1 battlefield "Card A" as @black
+card p1 battlefield "Card B" as @red
+card p1 battlefield "Card C" as @artifact
+card p1 battlefield "Card D" as @land
+card p1 battlefield "Card E" as @other
+card p1 battlefield "Card F" as @actor
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @actor 0
+
+[actions]
+p1 activate @actor ability 0 target @actor
+p1 activate @land ability 0
+p1 activate @artifact ability 0
+p1 activate @red ability 0
+p1 activate @black ability 0
+p1 choose done
+p1 choose @black
+
+[expect]
+zone @black graveyard
+pool p1 1

@@ -21,12 +21,13 @@ use gx_view::derive::Program;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
+use super::super::Way;
 use super::{AFTERMATH, FLASHBACK, Listing, operand, printed_testable};
 use crate::control::{Ctx, GameStore, StepError};
 use crate::legal::{Sink, class, code};
 
 /// Whether `card` is a split card whose second half has aftermath.
-pub(super) fn has(prog: &dyn Program, card: u16) -> bool {
+pub(in crate::control) fn has(prog: &dyn Program, card: u16) -> bool {
     prog.has_aftermath()
         && prog.layout(card) == layout::SPLIT
         && prog.split_flags(card) & split::AFTERMATH != 0
@@ -59,7 +60,10 @@ fn castable<
     let Some(spell) = cx.env.derive.prog.spell(card, 2) else {
         return Ok(false);
     };
-    printed_testable(cx, seat, (slot, card), &spell, memo, true, 2)
+    memo.way = Some(Way::Yard(2, AFTERMATH));
+    let ok = printed_testable(cx, seat, (slot, card), &spell, memo, true, 2);
+    memo.way = None;
+    ok
 }
 
 /// Pushes the aftermath cast of `(slot, card)` when it is castable now;

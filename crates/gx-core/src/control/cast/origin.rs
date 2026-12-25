@@ -129,7 +129,7 @@ pub const RETRACE: u8 = 21;
 /// [`RETRACE`]; it costs a discard from hand, and the spell is exiled after.
 pub const JUMP_START: u8 = 24;
 
-mod aftermath;
+pub(super) mod aftermath;
 mod alt_ask;
 pub(super) mod alt_cast;
 pub(in crate::control::cast) mod escape;
@@ -448,9 +448,12 @@ fn flashback_castable<
     if spell.x != 0 && x_unpaid(prog, (card, 0, FLASHBACK)) {
         spell.x = 0;
     }
+    memo.way = (!printed_cost).then_some(super::Way::Yard(0, FLASHBACK));
     let paid = memo.with_leg(cx, (seat, slot, 0), &record.alt, |cx, memo| {
         printed_testable(cx, seat, (slot, card), &spell, memo, printed_cost, 0)
-    })?;
+    });
+    memo.way = None;
+    let paid = paid?;
     if !paid {
         return Ok(false);
     }
@@ -661,7 +664,7 @@ fn testable_here<
                 &t,
                 admit,
             )?)
-        || (memo.alternative
+        || (memo.way.is_some()
             && super::list_help::judged(cx, memo, seat, (slot, card, face, 0), (&t, false))))
 }
 

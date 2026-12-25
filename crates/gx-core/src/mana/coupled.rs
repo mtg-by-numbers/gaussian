@@ -408,6 +408,22 @@ fn search(s: &Supply, pips: &WidePips, admit: u128) -> (bool, u32) {
     if refuted(s, pips, admit) {
         return (false, 0);
     }
+    unrefuted(s, pips, admit)
+}
+
+/// [`pays`], with a no told apart: certain where [`refuted`] decides.
+pub(super) fn told(s: &Supply, pips: &WidePips, admit: u128) -> super::Told {
+    if refuted(s, pips, admit) {
+        super::Told::Lacks
+    } else if unrefuted(s, pips, admit).0 {
+        super::Told::Pays
+    } else {
+        super::Told::Open
+    }
+}
+
+/// [`search`] where [`refuted`] does not decide.
+fn unrefuted(s: &Supply, pips: &WidePips, admit: u128) -> (bool, u32) {
     let (base, mut search) = Search::new(s, pips, admit);
     let (st, start) = (
         (&base, &Yields::EMPTY, &Yields::EMPTY, s.coupled.count),
@@ -422,7 +438,8 @@ fn search(s: &Supply, pips: &WidePips, admit: u128) -> (bool, u32) {
 ///
 /// # Why it is exact
 ///
-/// It only ever says what the search would find. Every pip takes one unit, and
+/// It only ever says what the search would find, and what one without its limits would: a yield is
+/// given here at no cost, so whichever source paid for it. Every pip takes one unit, and
 /// [`Supply::units`] is at least what any choice of activations leaves. And a
 /// supply that has every yield at no cost, with nothing forfeited, holds all
 /// that the search could hold at any of its ends: if that does not pay, paying
@@ -431,7 +448,7 @@ fn search(s: &Supply, pips: &WidePips, admit: u128) -> (bool, u32) {
 /// several units of one type is given as units chosen one by one. A supply that
 /// may have dropped a unit (no cell left empty, no room for a bucket) decides
 /// nothing.
-fn refuted(s: &Supply, pips: &WidePips, admit: u128) -> bool {
+pub(crate) fn refuted(s: &Supply, pips: &WidePips, admit: u128) -> bool {
     let need = pips.typed.iter().map(|&p| u32::from(p)).sum::<u32>() + u32::from(pips.generic);
     if s.units() < need {
         return true;

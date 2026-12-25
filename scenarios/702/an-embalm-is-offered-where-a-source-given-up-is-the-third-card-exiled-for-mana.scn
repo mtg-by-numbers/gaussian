@@ -1,0 +1,29 @@
+# CR 702.128a, 601.2g: embalm costs {3}{G} and the card itself. An artifact makes {R} when it is given
+# up, and is then the third of the other cards in the graveyard. A creature exiles those three for two
+# more, {R} and {1} of that pay for the {R}{R}{R}{R} of the second artifact, and with {G} that is enough.
+scenario an-embalm-is-offered-where-a-source-given-up-is-the-third-card-exiled-for-mana
+cites 702.128a 601.2g
+source cr-rule 702.128a
+seats 2
+format duel
+tag keyword embalm mana graveyard oracle
+def "Card A" oracle b5eb72bb-897f-4911-a797-3153c31df3e0
+def "Card B" oracle 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5
+def "Card C" oracle c5a4d485-ab9c-48bb-866f-448b1f7707cc
+def "Card D" oracle db63d999-97a6-4a62-83bd-e0677e6f8956
+def "Card E" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p1 battlefield "Card A" as @first
+card p1 battlefield "Card B" as @creature
+card p1 battlefield "Card C" as @second
+card p1 graveyard "Card D" as @embalm
+card p1 graveyard "Card E" as @other
+card p1 graveyard "Card E" as @third
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @embalm 0

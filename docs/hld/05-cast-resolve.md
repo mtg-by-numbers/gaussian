@@ -1378,6 +1378,12 @@ boards of real cards is counted by `offers --boards --windows --judged`.
 little mana for a play and could be wrong: a cost looked at a permanent another could use, or the walk
 left something out (`Met::contested`), and all sources together make enough (`question::reach`). The
 walk gives each permanent to one cost only, in the order it meets them. On a yes the play is listed.
+An ability that works from a hand or a graveyard (cycling) is asked about like any other, and so is a
+cast from the graveyard with flashback or aftermath (`question::ask::from_yard`, CR 702.34a, 702.127a), by the way to cast that the listing tests (`cast::Way`).
+It is not asked where that no is sure (`mana::lacks`): the whole supply, with the yield of every mana ability that costs
+mana given at no cost, holds too little that may pay for it (CR 106.6). The count's own search proves nothing: it gives up
+on three such abilities in a row (CR 601.2g).
+Where that cost moves the card itself (embalm), no other card stands in for it (`Asked::add_itself`, CR 702.128a).
 A spell with `{X}` is asked about at the least X that has a target (CR 107.3a, 601.2c), also beside a
 required cost that taps or sacrifices something, unless that cost reads X itself. A cast that has
 begun asks again where a step chooses between two costs (CR 118.9, 601.2b), and for each higher X

@@ -56,6 +56,8 @@ pub(in crate::control) struct Afford {
     /// What the plain sources say of the mana abilities' costs ([`quick::quick`]), from the first
     /// one on: most listings have none.
     seen: Option<quick::Seen>,
+    /// What `pot` says of the ability [`pays_with_admit`] tested last, where it was asked.
+    told: Option<mana::Told>,
 }
 
 impl Afford {
@@ -69,7 +71,16 @@ impl Afford {
             crew: None,
             plain: None,
             seen: None,
+            told: None,
         }
+    }
+
+    /// Whether [`judged`] would say no of the ability tested last without asking: the count's no is
+    /// certain, and nothing that the walk took could pay for another cost.
+    #[inline]
+    fn settled(&self) -> bool {
+        self.told == Some(mana::Told::Lacks)
+            && self.pot.as_ref().is_some_and(|(_, met)| !ask::worth(met))
     }
 
     /// Moves a cached `(pot, met, exact)` out for reuse by another listing on the same board.
@@ -135,10 +146,11 @@ pub(super) fn pays_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     if fed::shaped(ab) {
         return fed::pays(cx, (seat, slot), ab, af);
     }
+    af.told = None;
     if pays_non_zero(cx, seat, slot, ab, af)? {
         return Ok(!counted_twice(cx, (seat, slot, at), ab, af));
     }
-    Ok(at != 0 && judged(cx, (seat, slot, at - 1), ab, af))
+    Ok(at != 0 && !af.settled() && judged(cx, (seat, slot, at - 1), ab, af))
 }
 
 /// Whether the walk pays for `ab`, at place `at` (its index plus one) of the object in `slot`, only
@@ -243,12 +255,28 @@ fn judged<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     ab: &Ability<'_>,
     af: &mut Afford,
 ) -> bool {
+    let told = af.told;
     let Some((pot, met)) = af.pot.as_mut().filter(|_| !ab.mana) else {
         return false;
     };
+    // CR 601.2f: a reduction lowers what is asked about.
+    let t = if reduces_each(ab) {
+        costs::reduce::cost(cx, seat, slot, ab)
+    } else {
+        ab.cost
+    };
     let takes = ab.costs.iter().any(|l| question::how(l.kind).is_some());
-    let worth = (ask::worth(met) && reach::within(cx, (pot, met, 0), &ab.cost))
-        || (takes && mana::pays(pot, &ab.cost, u128::MAX));
+    let worth = (ask::worth(met) && reach::within(cx, (pot, met, 0), &t))
+        || (takes || pot.coupled.len != 0) && {
+            // The walk's own test has told it, but for a supply that dropped a unit.
+            let told = told.unwrap_or_else(|| {
+                // CR 106.6: mana that may not pay for it is none.
+                let admit = crate::control::admit::listing(cx, seat, slot, Some(ab));
+                mana::told(pot, &t, admit.unwrap_or(u128::MAX))
+            });
+            // An own cost that takes nothing needs the judge only where the walk's search ended early.
+            told == mana::Told::Open || takes && told == mana::Told::Pays
+        };
     worth && ask::activation(cx, seat, (slot, i))
 }
 
@@ -330,7 +358,7 @@ pub(super) fn ruled_out_cached<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         && !reduces_each(ab)
         && af.pot.as_mut().is_some_and(|(pot, met)| {
             !met.taps_again()
-                && !mana::pays(pot, &ab.cost, 0)
+                && mana::lacks(pot, &ab.cost, 0)
                 && !(ask::worth(met) && reach::within(cx, (pot, met, 0), &ab.cost))
         })
 }
@@ -475,7 +503,8 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     };
     // Unpaid by an exact `pot`: only a walk where a tap leg chooses otherwise
     // may pay (`potential::pays_for_taps`, CR 605.3a).
-    let unpaid = af.exact && !mana::pays(pot, &t, admit);
+    af.told = af.exact.then(|| mana::told(pot, &t, admit));
+    let unpaid = af.told.is_some_and(|told| told != mana::Told::Pays);
     if unpaid && !met.taps_again() {
         return Ok(false);
     }

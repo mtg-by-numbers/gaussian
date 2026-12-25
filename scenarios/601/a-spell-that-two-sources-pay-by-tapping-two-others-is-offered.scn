@@ -1,0 +1,38 @@
+# CR 601.2g, 601.2h, 118.3: a spell costs {X}{U}{R}, X being 0. Each of two creatures makes one mana of
+# any color by tapping itself and another permanent. One taps the artifact and the other the third
+# creature, whose own mana is not needed, so the spell is offered and paid. (#6571, #6653)
+scenario a-spell-that-two-sources-pay-by-tapping-two-others-is-offered
+cites 601.2g 601.2h 118.3
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana cost oracle
+def "Card A" oracle 0a356d04-2e86-435b-9766-27b93b468a61
+def "Card B" oracle 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5
+def "Card C" oracle 95560508-7ac9-4be9-8a3f-3c7d5b52807b
+def "Card D" oracle 06c1f8a4-4948-435b-ae98-b1276b57e958
+
+[setup]
+card p1 battlefield "Card A" as @first
+card p1 battlefield "Card A" as @second
+card p1 battlefield "Card B" as @creature
+card p1 battlefield "Card C" as @artifact
+card p1 hand "Card D" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell x 0 target p2
+p1 activate @first ability 1
+p1 choose @artifact
+p1 activate @second ability 3
+p1 choose @creature
+
+[expect]
+zone @spell stack
+pool p1 0

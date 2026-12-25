@@ -648,6 +648,49 @@ pub fn pays(s: &Supply, pips: &impl PipCost, admit: u128) -> bool {
     pays_base(s, pips, admit) || (s.coupled.len != 0 && coupled::pays(s, &pips.wide(), admit))
 }
 
+/// What a test says of a payment.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Told {
+    /// It is paid.
+    Pays,
+    /// Surely not, whatever is activated in whatever order ([`lacks`]).
+    Lacks,
+    /// No way was found, which is no proof.
+    Open,
+}
+
+/// [`pays`], with a no told apart as [`lacks`] does, in the steps that `pays` takes.
+#[inline]
+pub(crate) fn told(s: &Supply, pips: &impl PipCost, admit: u128) -> Told {
+    if pays_base(s, pips, admit) {
+        return Told::Pays;
+    }
+    if s.coupled.len == 0 {
+        return Told::Lacks;
+    }
+    match coupled::told(s, &pips.wide(), admit) {
+        Told::Open if search_is_proof() => Told::Lacks,
+        said => said,
+    }
+}
+
+/// Engine point (wrong): what the search of coupled sources does not find is not there.
+#[inline(always)]
+fn search_is_proof() -> bool {
+    gx_state::mutant::on("coupled-search-no-is-sure")
+}
+
+/// Whether `s` surely does not pay `pips`, whatever is activated in whatever order (CR 601.2g,
+/// 605.3a). A [`pays`] that says no is no proof of it with coupled sources: its search lets them pay
+/// for each other only so far, and has an end ([`coupled::refuted`] has neither).
+pub(crate) fn lacks(s: &Supply, pips: &impl PipCost, admit: u128) -> bool {
+    if search_is_proof() {
+        return !pays(s, pips, admit);
+    }
+    // Most costs are paid without a coupled source, which is far cheaper to see than a proof.
+    !pays_base(s, pips, admit) && (s.coupled.len == 0 || coupled::refuted(s, &pips.wide(), admit))
+}
+
 /// [`pays`] leaving the coupled sources out.
 #[inline]
 fn pays_base(s: &Supply, pips: &impl PipCost, admit: u128) -> bool {

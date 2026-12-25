@@ -1,0 +1,45 @@
+# CR 601.2g, 602.2b: an ability costs {B} and the sacrifice of a creature. Four artifacts pay for
+# each other: the land makes {C}, and each artifact turns the mana of the one before into another
+# color. The one the land pays for is the oldest. (#6991)
+scenario an-ability-is-offered-that-four-mana-abilities-in-a-row-pay-for-the-first-one-oldest
+cites 601.2g 602.2b
+source cr-rule 602.2b
+seats 2
+format duel
+tag activated mana cost
+def "Pale Field" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C}
+def "Vine Lens" artifact activated {1}{T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Tide Lens" artifact activated {G}{T} "ADD_MANA ctx.controller, k0; RET" adds {U}
+def "Ember Lens" artifact activated {U}{T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+def "Soot Lens" artifact activated {R}{T} "ADD_MANA ctx.controller, k0; RET" adds {B}
+def "Bone Press" artifact activated {B} "GAIN_LIFE ctx.controller, #1; RET" cost sacrifice 1 "creature"
+def "Dull Husk" creature 1/1
+
+[setup]
+card p1 battlefield "Pale Field" as @land
+card p1 battlefield "Vine Lens" as @g
+card p1 battlefield "Tide Lens" as @u
+card p1 battlefield "Ember Lens" as @r
+card p1 battlefield "Soot Lens" as @b
+card p1 battlefield "Bone Press" as @press
+card p1 battlefield "Dull Husk" as @obj
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @press 0
+
+[actions]
+p1 activate @press ability 0
+p1 activate @land ability 0
+p1 activate @g ability 0
+p1 activate @u ability 0
+p1 activate @r ability 0
+p1 activate @b ability 0
+p1 choose @obj
+
+[expect]
+zone @obj graveyard
+pool p1 0

@@ -16,6 +16,7 @@ gx_alloc::install!();
 use std::collections::{BTreeMap, BTreeSet};
 
 use gx_compile::layout::types as ty;
+use gx_state::mutant::limit::{self, Limit};
 
 #[path = "payable_search/amounts.rs"]
 mod amounts;
@@ -104,6 +105,7 @@ const BB: Pool = [2, 0, 0, 0];
 const R: Pool = [0, 1, 0, 0];
 const RR: Pool = [0, 2, 0, 0];
 const G: Pool = [0, 0, 1, 0];
+const GG: Pool = [0, 0, 2, 0];
 const GGG: Pool = [0, 0, 3, 0];
 const C: Pool = [0, 0, 0, 1];
 const CC: Pool = [0, 0, 0, 2];
@@ -113,7 +115,7 @@ const CC: Pool = [0, 0, 0, 2];
 const PLAIN: usize = 19;
 
 /// The invented cards.
-static CARDS: [Card; PLAIN + 7 + 7 + 2] = [
+static CARDS: [Card; PLAIN + 7 + 7 + 4] = [
     card("PLINTH", ty::ARTIFACT, &[act(false, CREATURE, CC)]),
     card("CENSER", ty::ARTIFACT, &[act(false, CREATURE, B)]),
     card("MOSS", ty::CREATURE, &[act(true, Cost::None, G)]),
@@ -149,6 +151,8 @@ static CARDS: [Card; PLAIN + 7 + 7 + 2] = [
     card("BRACE", ty::ARTIFACT, &[act(false, Cost::TapTwo, B)]),
     card("PRISM", ty::ARTIFACT, &[varies(0, Amount::Different, C)]),
     card("ORB", ty::ARTIFACT, &[varies(2, Amount::Different, C)]),
+    card("BELLOWS", ty::LAND, &[act(false, ARTIFACT, R)]),
+    card("FUSE", ty::ARTIFACT, &[Act { fee: 1, ..act(true, Cost::Itself, GG) }]),
 ];
 
 /// The spell: only its mana, or with convoke, or with "as an additional cost, sacrifice a creature".
@@ -507,6 +511,29 @@ fn sources_that_want_the_same_creature_are_listed_as_they_pay() {
     }
     assert!(asked > 5_000, "{asked}");
     hold(&wrong, &[]);
+}
+
+/// Two limits of the walk are counted when a board goes past them, and not on the last board within
+/// (#6653): the eight permanents it lets choose otherwise, each a creature that another cost could tap
+/// (`Tried`), and the four sources given up for mana of which it notes what took them (`Sackers`).
+#[test]
+fn the_walk_counts_the_limits_it_meets() {
+    let at = |n: &str| CARDS.iter().position(|c| c.name == n).unwrap();
+    let table = engine::Table::new(LIFE.into());
+    let hits = |first: &str, (other, n): (&str, usize), cost: Pips, l: Limit| {
+        let mut cards = vec![at(first)];
+        cards.resize(1 + n, at(other));
+        limit::take();
+        assert!(!table.listed(&cards, cost, (Mode::Plain, false), (HAND, YARD)), "{first} {n}");
+        limit::take()[l as usize]
+    };
+    // Two black for one and more creatures than there are: nothing pays.
+    let tried = |n| hits("BRACE", ("MOSS", n), (9, 0, 9, 0), Limit::Tried);
+    assert_eq!(tried(8), 0);
+    assert!(tried(9) > 0);
+    let sackers = |n| hits("BELLOWS", ("FUSE", n), (0, 9, 9, 0), Limit::Sackers);
+    assert_eq!(sackers(4), 0);
+    assert!(sackers(5) > 0);
 }
 
 /// CR 118.9, 601.2g, 601.2h (#6407): an alternative cost that taps an artifact, on every pair and some

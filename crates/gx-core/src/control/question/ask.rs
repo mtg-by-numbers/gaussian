@@ -29,6 +29,7 @@ const WALK: &[&str] = &[
     "cast-cost-leg-asks-one-walk",
     "coupled-bundle-pair-first-only",
     "coupled-bundles-first-only",
+    "coupled-cost-skips-ability-mana",
     "coupled-counted-adds-one",
     "coupled-filter-first-colour-only-n",
     "coupled-filter-life-ignored",
@@ -351,6 +352,40 @@ pub(in crate::control) fn alternative<
     }
     let a = super::listed::alternative(cx, seat, (slot, face));
     let a = a.map(|a| at.map_or(a, |t| a.at_total(*t)));
+    let said = Purse::new(cx, seat).is_ok_and(|mut purse| yes(a, &mut purse));
+    cx.env.judge.keep(q, said);
+    said
+}
+
+/// Marks the answer for a permission to cast from the graveyard, beside its face, as [`ALTERNATIVE`].
+const YARD: u8 = 0x10;
+
+/// Whether the cast of the graveyard card in `slot` by a permission of its own, `face` and
+/// `mode` of its cast code, can be paid, what that cost takes besides mana included (CR 118.9, 601.2g,
+/// 601.2h, 702.34a, 702.127a); `at` as in [`cast`].
+#[cold]
+#[inline(never)]
+pub(in crate::control) fn from_yard<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, face, mode): (u16, u8, u8),
+    at: Option<&Pips>,
+) -> bool {
+    // Engine point (wrong): the walk alone says what a graveyard cast can be paid with.
+    if gx_state::mutant::on("yard-cast-judge-unasked") {
+        return false;
+    }
+    let q = (slot, face | YARD, false, at.copied());
+    if let Some(said) = cx.env.judge.said(&q) {
+        return said;
+    }
+    let c = code(class::CAST, super::super::cast::operand(slot, face, mode));
+    let a = play(cx, seat, c, 0).map(|a| at.map_or(a, |t| a.at_total(*t)));
     let said = Purse::new(cx, seat).is_ok_and(|mut purse| yes(a, &mut purse));
     cx.env.judge.keep(q, said);
     said

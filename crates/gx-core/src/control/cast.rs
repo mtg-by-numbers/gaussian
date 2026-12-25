@@ -281,6 +281,15 @@ fn castable_with<
 
 static EMPTY_SUPPLY: mana::Supply = mana::Supply::of([0; gx_state::event::mana::CELLS]);
 
+/// A way to cast that is not the printed cast from a hand.
+#[derive(Clone, Copy)]
+enum Way {
+    /// The face's alternative cost.
+    Alternative,
+    /// A permission of a graveyard card: the face and the mode of its cast code (CR 702.34a, 702.127a).
+    Yard(u8, u8),
+}
+
 /// What one listing computes once (audit W4B-3, W4B-5): the seat's mana
 /// potential, and whether the last card's locked total was payable from it,
 /// keyed by its card and face (a hand often holds copies of one card).
@@ -306,9 +315,9 @@ struct Listing<const MODS: bool, const FLEX: bool> {
     shared: Option<(mana::Supply, super::activate::Met, bool)>,
     /// Whether some face was paid for with symbols or with help an effect grants ([`twice`]).
     helped: bool,
-    /// The way being tested is the alternative cost (CR 118.9): what the judge is asked about
+    /// The way being tested, where it is not the printed cast: what the judge is asked about
     /// (`Listing::asks`).
-    alternative: bool,
+    way: Option<Way>,
 }
 
 impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
@@ -331,7 +340,7 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
             yard: None,
             shared: None,
             helped: false,
-            alternative: false,
+            way: None,
         }
     }
 

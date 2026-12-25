@@ -1,0 +1,52 @@
+# CR 601.2g, 601.2h, 118.10, 701.61a: Two creatures each add {G} for {T}, or two mana for {T} and
+# a forage, which exiles three cards of the graveyard or sacrifices a Food. Three cards lie there
+# and there is no Food, so {3} can be paid and {4} can't. (#6653)
+scenario two-forages-share-three-graveyard-cards-once
+cites 601.2g 601.2h 118.10
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana cost oracle
+def "Card A" oracle 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5
+def "First Rite" oracle 7d592d5b-95cf-4416-9ade-1c23a8ba01d1
+def "Third Rite" oracle a382165d-d715-4836-b1ce-9e5d8dc56fb4
+
+[setup]
+card p1 battlefield "Card A" as @one
+card p1 battlefield "Card A" as @two
+card p1 graveyard "Filler Card" as @g0
+card p1 graveyard "Filler Card" as @g1
+card p1 graveyard "Filler Card" as @g2
+card p1 hand "First Rite" as @a
+card p1 hand "Third Rite" as @x
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @a
+not-castable @x
+
+[actions]
+p1 activate @one ability 1
+p1 choose @g0
+p1 choose @g1
+p1 choose @g2
+p1 choose 1
+p1 choose 1
+p1 activate @two ability 0
+
+[expect]
+zone @g0 exile
+zone @g1 exile
+zone @g2 exile
+castable @a
+not-castable @x
+
+[actions]
+p1 cast @a
+
+[expect]
+zone @a stack
+pool p1 0

@@ -11,6 +11,18 @@ group! {
     /// A play the judge has no answer for is offered, though nothing pays for it (wrong, CR
     /// 601.2h).
     ListingJudgeInDoubtLists,
+    /// It is not asked for an ability that works from a hand or a graveyard, such as cycling, so one
+    /// that another choice pays for is not offered (wrong, CR 602.2b, 601.2g).
+    HandAbilityJudgeUnasked,
+    /// It is not asked for a cast from the graveyard, with flashback or aftermath, so one
+    /// that another choice pays for is not offered (wrong, CR 601.2g, 601.2h, 702.34a, 702.127a).
+    YardCastJudgeUnasked,
+    /// A card that a mana ability puts into the graveyard stands in for the one that an ability's own
+    /// cost exiles, its source, so that source is exiled for mana too (wrong, CR 118.3, 602.2b, 702.128a).
+    JudgeFallenCardStandsIn,
+    /// It is not asked where the search over the mana abilities that cost mana gave up, so an ability that
+    /// three of them in a row pay for is not offered (wrong, CR 601.2g, 602.2b).
+    CoupledSearchNoIsSure,
     /// A source whose cost lacks graveyard cards now is taken never to have them, though another
     /// source is given up first, so the judge is not asked (wrong, CR 601.2g, 701.61a).
     ListingUnreadySourceIsNeverReady,
@@ -92,6 +104,10 @@ group! {
 pub const POINTS: &[(M, &str)] = &[
     (M::ListingJudgeUnasked, "listing-judge-unasked"),
     (M::ListingJudgeInDoubtLists, "listing-judge-in-doubt-lists"),
+    (M::HandAbilityJudgeUnasked, "hand-ability-judge-unasked"),
+    (M::YardCastJudgeUnasked, "yard-cast-judge-unasked"),
+    (M::JudgeFallenCardStandsIn, "judge-fallen-card-stands-in"),
+    (M::CoupledSearchNoIsSure, "coupled-search-no-is-sure"),
     (
         M::ListingUnreadySourceIsNeverReady,
         "listing-unready-source-is-never-ready",
@@ -138,6 +154,29 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
+        M::HandAbilityJudgeUnasked,
+        &["602.2b", "605.3a"],
+        &["a-land-with-a-second-restricted-mana-ability-still-pays-a-filter-land"],
+    ),
+    (
+        M::JudgeFallenCardStandsIn,
+        &["702.128a"],
+        &["an-embalm-that-only-its-own-card-exiled-for-mana-pays-is-not-offered"],
+    ),
+    (
+        M::CoupledSearchNoIsSure,
+        &["601.2g", "602.2b"],
+        &[
+            "an-ability-is-offered-that-three-mana-abilities-in-a-row-pay-for-beside-restricted-mana",
+            "an-ability-is-offered-that-four-mana-abilities-in-a-row-pay-for-the-last-one-oldest",
+        ],
+    ),
+    (
+        M::YardCastJudgeUnasked,
+        &["601.2g", "702.34a", "702.127a"],
+        &["a-flashback-cost-that-two-sources-pay-by-tapping-two-others-is-offered", "an-aftermath-half-is-offered-where-a-source-exiles-the-one-given-up"],
+    ),
+    (
         M::ListingJudgeUnasked,
         &["601.2g", "702.51a", "702.175a"],
         &[
@@ -149,6 +188,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-creature-whose-mana-costs-a-discard-is-then-given-up-for-more",
             "a-creature-is-given-up-for-mana-beside-two-that-help-to-cast",
             "an-extra-cost-is-offered-when-a-forage-pays-for-it-with-a-card-given-up-first",
+            "a-spell-that-two-sources-pay-by-tapping-two-others-is-offered",
         ],
     ),
     (
@@ -283,6 +323,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (M::ListingJudgeUnasked, "gx-core::control::question::ask"),
     (M::ListingJudgeInDoubtLists, "gx-core::control::question::ask"),
+    (M::HandAbilityJudgeUnasked, "gx-core::control::activate::hand"),
+    (M::YardCastJudgeUnasked, "gx-core::control::question::ask"),
+    (M::JudgeFallenCardStandsIn, "gx-core::control::question"),
+    (M::CoupledSearchNoIsSure, "gx-core::mana"),
     (
         M::ListingUnreadySourceIsNeverReady,
         "gx-core::control::activate::costs",

@@ -113,9 +113,9 @@ pub(in crate::control::cast) fn alt_castable<
     spell.cost = total::with_generic(rec.cost(spell.cost), tax);
     // CR 118.9: the alternative cost replaces the mana cost, including `{X}`.
     spell.x = 0;
-    memo.alternative = true;
+    memo.way = Some(super::super::Way::Alternative);
     let ok = pays(cx, seat, (slot, card, face), &spell, &rec.alt, memo);
-    memo.alternative = false;
+    memo.way = None;
     ok
 }
 
