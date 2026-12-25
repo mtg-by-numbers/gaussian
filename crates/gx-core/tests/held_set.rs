@@ -131,7 +131,10 @@ impl Program for Guide {
         })
     }
     fn features(&self) -> Features {
-        Features { triggers: true, ..Features::NONE }
+        Features {
+            triggers: true,
+            ..Features::NONE
+        }
     }
     fn trigger_by_routine(&self, routine: u16) -> Option<Trigger<'_>> {
         matches!(routine, ROUTINE_TRIG_END | ROUTINE_TRIG_REPEAT).then(|| self.trigger_row(routine))
@@ -680,4 +683,68 @@ fn full_link_pool_fails_by_name() {
         ),
         "expected capacity error on full link pool, got {err:?}"
     );
+}
+
+/// CR 609.7a, 603.7c: a token of the set that is gone and remembered for the choice of a source of damage
+/// is listed behind the members as the trigger fires, and one entry after it tells the two apart. It is
+/// left out where nothing remembers it, and where the pool would not keep a free run of 32 beside it.
+#[test]
+fn a_remembered_token_that_is_gone_is_listed_behind_the_members() {
+    let key = delayed::held(0) | delayed::ONCE;
+    let asm = format!("DELAY #0, #{}, #{key}\nRET", delayed::PROGRAM);
+    // The members that stay, whether the one that goes is remembered, and the free entries of the pool.
+    for (stay, remembered, free, listed) in [
+        (0, true, 320, true),
+        (1, true, 320, true),
+        (1, false, 320, false),
+        (1, true, 35, true),
+        (1, true, 34, false),
+        (0, true, 33, false),
+        // With the token and the entry after it: a short list still, then a long one.
+        (30, true, 320, true),
+        (31, true, 320, true),
+        (32, true, 320, true),
+        (31, true, 32 + 33, false),
+        (199, true, 320, true),
+    ] {
+        let mut w = World::new();
+        let src = w.put(SOURCE_CARD, 0, zone::battlefield(4));
+        let gone = w.put(FILL, 0, zone::battlefield(4));
+        let there: Vec<ObjRef> = (0..stay).map(|_| w.put(FILL, 0, zone::exile(4))).collect();
+        let mut set = there.clone();
+        set.push(gone);
+        w.run_delay(src, 0, &set, &asm).unwrap();
+        w.with(|cx| {
+            let b = cx.batch().unwrap();
+            for id in [link::GONE_CARD, link::GONE_LOOKS] {
+                let ev = Event::new(K::LinkSet, b)
+                    .with_a(gone.to_u32())
+                    .with_b(u32::from(id));
+                if remembered {
+                    cx.emit_with(&ev, &[]).unwrap();
+                }
+            }
+            let end = pack_dest(zone::NONE, Pos::Top);
+            cx.emit_with(&Event::zone_move(b, gone.to_u32(), end, Cause::Cease), &[])
+                .unwrap();
+        });
+        for i in free..w.g.targets.len() {
+            zone::set_bit(&mut w.g.targets_free, i, false);
+        }
+        let fired = w.fire_end_step(0);
+        let mut want = there.clone();
+        if listed {
+            want.push(gone);
+            want.push(ObjRef {
+                slot: 0xF001,
+                incarnation: u16::MAX,
+            });
+        }
+        assert_eq!(
+            fired,
+            vec![want],
+            "{stay} stay, remembered {remembered}, {free} free"
+        );
+        assert_eq!(w.all_held_rows(), 0);
+    }
 }

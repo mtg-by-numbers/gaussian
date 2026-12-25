@@ -219,7 +219,7 @@ fn group_sum<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some((at, _)) = group else {
         return 0;
     };
-    let Some((first, count)) = gx_state::event::stack_word::run(at) else {
+    let Some((first, count)) = crate::trigger::held::group_run(cx.g.regions().targets, at) else {
         return 0;
     };
     let mut total = 0i32;

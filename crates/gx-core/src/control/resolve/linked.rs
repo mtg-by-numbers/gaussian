@@ -35,7 +35,7 @@ pub(super) fn named<G: GameStore>(g: &mut G, si: Option<usize>) -> Option<u32> {
         return None;
     }
     let at = group_handle(g, si)?;
-    let (first, _) = gx_state::event::stack_word::run(at)?;
+    let (first, _) = crate::trigger::held::group_run(g.regions().targets, at)?;
     Exec::group_member_at(g, first).map(|o| o.to_u32())
 }
 

@@ -2280,7 +2280,7 @@ per routine body:
   object the text does not read writes none, and neither does a returned attacker whose text
   reads only whom it attacked. The turn sweep frees the rows of an owner that is gone. Such a row
   never takes room from another record: any other record that finds the pool full takes one over. A
-  payment or a copy takes a free row, else one of a dead owner, else one of a token that is gone (below);
+  payment or a copy takes a free row, else one of a dead owner, else one of a token that is gone and paid for nothing (below);
   with none of these it is left without, counted in `env.stalls`. The object is then no choice, and the game goes on. A save
   from before the row has none, and there the choice does not offer the object.
 - A token, or a copy of a spell, that has ceased to exist is a choice too, when something waiting to act
@@ -2301,10 +2301,12 @@ per routine body:
   before each decision of the choice (`mixed::again`), since a player may leave in the middle (800.4a).
   A `PAID_OBJECT` row holds four bits of the incarnation, so it fits a token sixteen incarnations before
   or after as well. It means the oldest one that is remembered, and none is written while an older one is:
-  a token that only its payment would name is then left out. (If a full pool lost the rows of the token
-  that paid, a later one that it fits can be offered in its place.) With fewer than two free rows
+  a token that only its payment would name is then left out. With fewer than two free rows
   none is written, any other record that finds the pool full takes them, and the token is then no choice;
-  the pool is as large as before. A save from before the rows loads and plays as it did, without that
+  the pool is as large as before. The `PAID_OBJECT` row of such a token goes with them or before them
+  (`LinkSet`'s `reclaim`, `gone_token::unpay`), so it never comes to mean a later token.
+  A delayed trigger that holds a set of objects lists the remembered ones that are gone behind the members of
+  its group as it fires ([08](08-triggers.md)), so the ability on the stack names them, and a copy of it too. A save from before the rows loads and plays as it did, without that
   choice, unless an ability's last-known-information row still tells what the token was.
 - The routine's prologue reads the plan, never the body: `Plan::before` names the targets
   copied at pc 0 (the target LKI above), `Plan::start` the controllers read at pc 0,
