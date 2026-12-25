@@ -9,11 +9,12 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::zone;
 
+use super::cands::{framed, marked};
 use super::{
-    CKIND, DEST, Pick, REG, SET, START, answers, byte, has, kind, picked_slot, pull_chars, round,
-    slots,
+    APNAP, CKIND, DEST, PICKED, Pick, REG, SEAT, SET, START, answers, byte, has, kind, picked_slot,
+    pull_chars, round, slots,
 };
-use super::{chosen, damage, flow, library, modal, name, object, option, pay, player, set};
+use super::{chosen, damage, flow, library, mixed, modal, name, object, option, pay, player, set};
 use crate::control::{Ctx, FrameKind, FrameRef, GameStore, StepError, priority, step};
 use gx_view::chars;
 use gx_view::derive::Buffer;
@@ -35,6 +36,9 @@ pub(super) fn deliver_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     let n = cx.seats();
     if k == kind::DAMAGE {
         return damage::deliver_amount(cx, f).map(|()| 0);
+    }
+    if framed(k) {
+        drop_departed(cx, at, (k, dest))?;
     }
     if k == kind::LIBRARY {
         return library::deliver_picks(cx, f).map(|()| 0);
@@ -101,6 +105,143 @@ pub(super) fn deliver_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         rows += 1;
     }
     Ok(rows)
+}
+
+/// Takes out of the pick set of the frame at `at` every object that is no candidate any more,
+/// before the picks go into a set register: once a player has left the game, an object picked
+/// before that may have left with them (CR 800.4a), and a set register holds live objects only.
+/// The instruction then does what it can with the rest (CR 101.3, 608.2). Returns how many went.
+/// No player has left: one mask test.
+#[inline]
+fn drop_departed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    (k, dest): (u8, u16),
+) -> Result<u8, StepError> {
+    if cx.live_mask().count_ones() as usize == cx.seats() {
+        return Ok(0);
+    }
+    drop_gone(cx, at, (k, dest))
+}
+
+/// A single chooser's choice that goes on after a player has left: a pick that left with them is
+/// owed again (CR 101.3, 608.2d), so the chooser picks another object while there is one.
+#[inline]
+pub(super) fn owe_again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    ck: u8,
+) -> Result<(), StepError> {
+    if ck & APNAP != 0 || !framed(ck & 0x0f) {
+        return Ok(());
+    }
+    let dest = cx.read(at + DEST, 2) as u16;
+    match drop_departed(cx, at, (ck & 0x0f, dest))? {
+        0 => Ok(()),
+        gone => lower(cx, at, gone),
+    }
+}
+
+/// Takes `gone` off the number of picks the choosing seat of the frame at `at` has made.
+fn lower<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    gone: u8,
+) -> Result<(), StepError> {
+    // Engine point (CR 608.2d): wrong, a pick that left with its owner still counts.
+    if gx_state::mutant::on("departed-pick-still-counts") {
+        return Ok(());
+    }
+    let picked = byte(cx.g, at + PICKED);
+    cx.set(at + PICKED, 1, u64::from(picked.saturating_sub(gone)))
+}
+
+/// Before seats `mask` leave (CR 800.4a), in an each-player round among each player's own
+/// permanents, while the picks still show whose they are. What the leavers picked is forgotten: a
+/// permanent they had borrowed goes back to a player who made, or will make, a choice of their own.
+/// What the player still choosing picked and a leaver owns is owed again; a choice that is finished
+/// stands, and [`drop_departed`] takes the object out of it.
+pub(in crate::control) fn forget_leavers<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    mask: u8,
+) -> Result<(), StepError> {
+    let Some(f) = cx.top().filter(|f| f.kind == FrameKind::Choose) else {
+        return Ok(());
+    };
+    let at = f.at as usize;
+    let ck = byte(cx.g, at + CKIND);
+    // Engine point (CR 800.4a): wrong, a leaver's pick of a borrowed permanent stays.
+    if ck & APNAP == 0
+        || ck & 0x0f != kind::OBJECT
+        || mixed::is(cx.g, at)
+        || gx_state::mutant::on("leavers-borrowed-pick-stays")
+    {
+        return Ok(());
+    }
+    pull_chars(cx)?;
+    let (seat, mut gone) = (byte(cx.g, at + SEAT), 0);
+    for i in 0..slots(cx.g) {
+        if !picked_slot(cx.g, at, i) {
+            continue;
+        }
+        let whose = chars::controller_at(&cx.d.view(), i);
+        let owner = cx.g.regions().slots.get(i).map(|s| s.owner());
+        if whose.is_some_and(|s| has(mask, s)) {
+            unpick(cx, at, i)?;
+        } else if whose == Some(seat) && owner.is_some_and(|s| has(mask, s)) {
+            unpick(cx, at, i)?;
+            gone += 1;
+        }
+    }
+    if gone == 0 {
+        return Ok(());
+    }
+    lower(cx, at, gone)
+}
+
+/// Takes slot `i` out of the pick set of the frame at `at`.
+fn unpick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    i: usize,
+) -> Result<(), StepError> {
+    let b = byte(cx.g, at + SET + i / 8) & !(1 << (i % 8));
+    cx.set(at + SET + i / 8, 1, u64::from(b))
+}
+
+/// [`drop_departed`] in a game a player has left.
+#[cold]
+#[inline(never)]
+fn drop_gone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    (k, dest): (u8, u16),
+) -> Result<u8, StepError> {
+    if cx.frame(dest).is_none_or(|d| d.kind != FrameKind::Resolve) {
+        return Ok(0);
+    }
+    pull_chars(cx)?;
+    let (live, n, mut gone) = (cx.live_mask(), cx.seats() as u8, 0u8);
+    for i in 0..slots(cx.g) {
+        if !picked_slot(cx.g, at, i) {
+            continue;
+        }
+        let v = cx.d.view();
+        // The seat matters to a choice among each player's own objects only.
+        // Engine point (CR 800.4a): wrong, a departure undoes the picks of those still in the game.
+        let here = (0..n).any(|s| has(live, s) && marked(cx.g, &v, at, k, s, i))
+            && !gx_state::mutant::on("departure-undoes-every-pick");
+        if !here {
+            unpick(cx, at, i)?;
+            gone = gone.saturating_add(1);
+        }
+    }
+    Ok(gone)
 }
 
 /// The row an object pick becomes at its destination: the `Step` frame's

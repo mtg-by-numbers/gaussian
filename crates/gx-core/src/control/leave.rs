@@ -510,6 +510,7 @@ pub fn leave<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     let keys = super::replace::Keys::before(cx)?;
+    super::choose::forget_leavers(cx, mask)?;
     let done = matches!(batch::first(cx, mask)?, Batch::Done(_));
     finish(cx, keys, done).map(|()| true)
 }
