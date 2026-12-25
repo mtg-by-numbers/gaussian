@@ -198,12 +198,23 @@ fn a_source_test_on_a_to_graveyard_trigger_refuses() {
     );
 }
 
-/// A body instruction of another kind keeps today's refusal.
+/// A body instruction of a kind that no lane lowers is refused by its name.
 #[test]
 fn other_instructions_keep_todays_refusal() {
     let a = json(
         r#"{"kind":"Spell","args":{"announcement":{"modes":null,"targets":[]},
+            "body":{"instructions":[{"kind":"Repeatable","args":{}}]}}}"#,
+    );
+    assert_eq!(refusal(ability::ability(&a)), "Instruction::Repeatable");
+}
+
+/// CR 608.2c: "for each of them" needs a name for the object each pass is about: a loop without
+/// one is refused.
+#[test]
+fn a_loop_over_objects_without_a_binding_refuses() {
+    let a = json(
+        r#"{"kind":"Spell","args":{"announcement":{"modes":null,"targets":[]},
             "body":{"instructions":[{"kind":"ForEachObject","args":{}}]}}}"#,
     );
-    assert_eq!(refusal(ability::ability(&a)), "Instruction::ForEachObject");
+    assert_eq!(refusal(ability::ability(&a)), "shape:for each binding");
 }

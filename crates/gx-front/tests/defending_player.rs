@@ -96,12 +96,27 @@ fn defending_player_as_a_player_lowers_in_an_attack_trigger() {
     );
 }
 
-/// Only an attack trigger keeps the player after the source has left combat
-/// (CR 508.5): the same words in another trigger keep their refusal.
+/// The start of the controller's upkeep, an event that no attacking creature is part of.
+const UPKEEP: &str = r#"{"Turn": {"point": "UpkeepBegins", "players": {"args": {"kind": "AbilityController"}, "kind": "One"}}}"#;
+
+/// CR 508.5, 509.1h: a creature that becomes blocked is an attacking creature, so its ability
+/// has a defending player, the one the creature was attacking.
 #[test]
-fn defending_player_as_a_player_is_refused_outside_an_attack_trigger() {
-    let err = lower::lower(&face(&lose_life_trigger(SELF_BLOCKED)))
-        .expect_err("a becomes-blocked body keeps the refusal");
+fn defending_player_as_a_player_lowers_in_a_becomes_blocked_trigger() {
+    let card = lower::lower(&face(&lose_life_trigger(SELF_BLOCKED))).expect("the face lowers");
+    let text = format!("{:?}", card.abilities);
+    assert!(
+        text.contains("DefendingPlayerOf(Source)"),
+        "the player is the source's defending player: {text}"
+    );
+}
+
+/// CR 508.5: only an ability about an attacking creature has a defending player. The source of
+/// an upkeep trigger attacks nobody, so the same words are refused by name.
+#[test]
+fn defending_player_as_a_player_is_refused_in_an_upkeep_trigger() {
+    let err = lower::lower(&face(&lose_life_trigger(UPKEEP)))
+        .expect_err("an upkeep trigger has no defending player");
     assert!(
         format!("{err:?}").contains("DefendingPlayerOf"),
         "refused by name: {err:?}"
@@ -131,11 +146,26 @@ fn the_event_attackers_defending_player_lowers_in_an_attack_trigger() {
     );
 }
 
-/// Only a trigger of an attack names an attacker (CR 508.5): the same words in
-/// a block trigger keep their refusal.
+const ANY_BLOCKED: &str = r#"{"Object": {"event": "BecomesBlocked", "objects": {"args": {"args": {"kind": "AbilityController"}, "kind": "One"}, "kind": "ControlledBy"}}}"#;
+
+/// CR 508.5, 509.1h, 603.2: the creature a becomes-blocked trigger is about is an attacker, the
+/// source itself or another one, and its defending player is the one read.
 #[test]
-fn the_event_attackers_defending_player_is_refused_outside_an_attack_trigger() {
-    let err = lower::lower(&face(&event_attacker_trigger(SELF_BLOCKED)))
-        .expect_err("a becomes-blocked body keeps the refusal");
+fn the_event_attackers_defending_player_lowers_in_a_becomes_blocked_trigger() {
+    for event in [SELF_BLOCKED, ANY_BLOCKED] {
+        let card = lower::lower(&face(&event_attacker_trigger(event))).expect("the face lowers");
+        let text = format!("{:?}", card.abilities);
+        assert!(
+            text.contains("DefendingPlayerOf(EventSubject)"),
+            "the player is the attacker's defending player: {text}"
+        );
+    }
+}
+
+/// CR 508.5: the start of a step names no attacker, so the same words are refused by name.
+#[test]
+fn the_event_attackers_defending_player_is_refused_in_an_upkeep_trigger() {
+    let err = lower::lower(&face(&event_attacker_trigger(UPKEEP)))
+        .expect_err("an upkeep trigger names no attacker");
     assert!(format!("{err:?}").contains("DefendingPlayerOf"), "{err:?}");
 }
