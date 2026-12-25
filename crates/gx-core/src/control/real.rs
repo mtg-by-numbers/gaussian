@@ -160,15 +160,8 @@ fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         let top = cx.top().ok_or(StepError::NoGame)?;
         ends = top.kind == FrameKind::Activate && matches!(top.pc, stage::COMMIT | stage::FOR_MANA);
-        match top.kind {
-            FrameKind::Activate if top.pc == stage::MANA => return Ok(Went::Short),
-            FrameKind::Activate if top.pc == stage::FOR_MANA => {
-                if activate::trigger_unseen(cx, top)? {
-                    return Ok(Went::Unseen);
-                }
-            }
-            FrameKind::Replace if cx.env.derive.prog.has_chance_rows() => return Ok(Went::Unseen),
-            _ => {}
+        if let Some(stops) = barred(cx, top)? {
+            return Ok(stops);
         }
         match super::dispatch(cx, top)? {
             Flow::Continue => {}
@@ -184,6 +177,23 @@ fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     Ok(Went::Far)
+}
+
+/// Why a trial may not run the frame `top` on: it would open a payment window, or look at a random or
+/// hidden result.
+fn barred<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    top: super::FrameRef,
+) -> Result<Option<Went>, StepError> {
+    use activate::stage;
+    Ok(match (top.kind, top.pc) {
+        (FrameKind::Activate, stage::MANA) => Some(Went::Short),
+        (FrameKind::Activate, stage::FOR_MANA) if activate::trigger_unseen(cx, top)? => {
+            Some(Went::Unseen)
+        }
+        (FrameKind::Replace, _) if cx.env.derive.prog.has_chance_rows() => Some(Went::Unseen),
+        _ => None,
+    })
 }
 
 /// Gives the frame on top the answer `code`; false where it refuses it.
