@@ -5,10 +5,11 @@
 #   tools/cards/fetch.sh            # fetch if missing, verify, link
 #   GX_ORACLE_DIR=/dir tools/cards/fetch.sh  # the cache directory (default ~/.cache/gaussian/oracle-grammar/<tag>)
 #
-# One pin, in crates/gx-front/src/ogram.rs (TAG, SCHEMA_SHA256; the schema's commit is
-# [oracle_grammar] in tools/spike/pins.toml). The release's files are downloaded to a temp
-# directory beside the cache, checked against the release's SHA256SUMS (and the schema against
-# the pin), and only then moved into place, so a failed download never leaves a half cache.
+# One pin, in crates/gx-front/src/ogram.rs (TAG, SCHEMA_SHA256); the repository the release is
+# published in and the schema's commit are [oracle_grammar] in tools/spike/pins.toml. The
+# release's files are downloaded to a temp directory beside the cache, checked against the
+# release's SHA256SUMS (and the schema against the pin), and only then moved into place, so a
+# failed download never leaves a half cache.
 # `lowered-*.jsonl`, `source-*.jsonl` and `poc-decks.tsv` in the directory are derived caches the
 # front end and the real_game test write themselves; they are not fetched.
 # Prints the directory on its last line; exits 1 on a failed download or checksum.
@@ -20,8 +21,8 @@ SCHEMA_VERSION=$(sed -n 's/^pub const SCHEMA_VERSION: i64 = \([0-9]*\);/\1/p' "$
 SCHEMA_SHA=$(sed -n 's/^pub const SCHEMA_SHA256: &str = "\(.*\)";/\1/p' "$OGRAM")
 SCHEMA_FILE=$(sed -n 's/^pub const SCHEMA_FILE: &str = "\(.*\)";/\1/p' "$OGRAM")
 PIN=$(sed -n '/^\[oracle_grammar\]/,/^\[/{s/^sha = "\(.*\)"/\1/p}' "$ROOT/tools/spike/pins.toml")
-[ -n "$TAG" ] && [ -n "$SCHEMA_VERSION" ] && [ -n "$SCHEMA_SHA" ] && [ -n "$SCHEMA_FILE" ] && [ -n "$PIN" ] || { echo "card data: cannot read the pin from $OGRAM or pins.toml" >&2; exit 1; }
-REPO=https://github.com/vishvananda/oracle-grammar
+REPO=$(sed -n '/^\[oracle_grammar\]/,/^\[/{s/^url = "\(.*\)"/\1/p}' "$ROOT/tools/spike/pins.toml")
+[ -n "$TAG" ] && [ -n "$SCHEMA_VERSION" ] && [ -n "$SCHEMA_SHA" ] && [ -n "$SCHEMA_FILE" ] && [ -n "$PIN" ] && [ -n "$REPO" ] || { echo "card data: cannot read the pin from $OGRAM or pins.toml" >&2; exit 1; }
 ASSETS="SHA256SUMS manifest.json faces.jsonl.gz oracle-source.jsonl.gz"
 if [ -n "${GX_CARD_DATA:-}" ]; then
   echo "card data: GX_CARD_DATA is deprecated; use GX_ORACLE_DIR (mapped for this release)" >&2
@@ -41,7 +42,7 @@ if ! have "$DEST"; then
   done
   echo "card data: rebuilding $SCHEMA_FILE from history deltas (180..$SCHEMA_VERSION)" >&2
   python3 -I "$ROOT/tools/cards/schema.py" \
-    --url-base "https://raw.githubusercontent.com/vishvananda/oracle-grammar/$PIN/crates/oracle-ir/schema/history" \
+    --url-base "${REPO/github.com/raw.githubusercontent.com}/$PIN/crates/oracle-ir/schema/history" \
     --start 180 --target "$SCHEMA_VERSION" \
     --out "$TMP/$SCHEMA_FILE" \
     --sha256 "$SCHEMA_SHA" \

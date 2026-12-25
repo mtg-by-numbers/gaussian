@@ -1,0 +1,37 @@
+# A real sorcery (Oracle id 3d39db09-67b7-4a4e-9667-4e1b806f51a5), cast from
+# the graveyard for its flashback cost (CR 702.34a), puts a counter on target
+# creature and then one on every other creature its controller has. Read in
+# order, the creature left out is the target (CR 608.2c): a sorcery is no
+# creature, so leaving out the spell would leave out nothing and give the
+# target two counters. The creatures are real vanilla ones
+# (14c8f55d-d177-4c25-a931-ebeb9e6062a0); p2's gets no counter.
+scenario each-other-creature-in-a-sorcery-leaves-the-target-out
+cites 702.34a
+source cr-rule 702.34a
+seats 2
+format duel
+tag counters flashback oracle
+def "Stand-in Glory" oracle 3d39db09-67b7-4a4e-9667-4e1b806f51a5
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 graveyard "Stand-in Glory" as @src
+card p1 battlefield "Stand-in Bear" as @aimed
+card p1 battlefield "Stand-in Bear" as @beside
+card p2 battlefield "Stand-in Bear" as @theirs
+mana p1 {4}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @src as flashback target @aimed
+p1 pass
+p2 pass
+
+[expect]
+zone @src exile
+counter @aimed +1/+1 1
+counter @beside +1/+1 1
+counter @theirs +1/+1 0

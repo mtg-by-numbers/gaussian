@@ -1,9 +1,9 @@
 # Derived from crates/gx-front/src/ogram.rs; never edit by hand.
 # Regenerate with `python3 tools/build/tests/oracle_pins_test.py --write`;
 # `test_pin_stamp_matches_ogram` fails when this file and ogram.rs disagree.
-TAG = faces-oracle-20261219100206-s241-g0.25.4-r4
-FACES_SHA256 = f70c5d309ae8fe435dcdccccf215b2b25ddad48f184f974be74129f45ea469c4
-MANIFEST_SHA256 = b926e140e056178ae0007b58c5c8515a060e91cd3c1d4f90620ecf19a89c9e25
+TAG = faces-oracle-20261219100206-s241-g0.25.5-r4
+FACES_SHA256 = 76f0fdb0a2c32116f135adbf4b7be0119286a7b383145ee3ed28090d0fea48d0
+MANIFEST_SHA256 = 8bca8a1e577dbeee282c8121edadd5f54b1e1d758dc7b7e7ff5edde46cee2fad
 SOURCE_SHA256 = f46635c8e8ae810202238627fd954eaec453735918f7b2384c50e6b77e1530f3
 SCHEMA_SHA256 = 05b67c8c402a166ceab545715f71fda0c6a1f1caf9253746a6a716ff677c3034
 SCHEMA_FILE = schema-241.json
