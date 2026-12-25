@@ -1,0 +1,54 @@
+# Four seats. The Ring tempts p1 as a creature (Oracle id 0e353a41-b523-4c22-9bda-d10460ba99c7)
+# enters, and another (342199e0-15b6-4824-83da-25caef2592b3) becomes p1's Ring-bearer, until a new
+# one is chosen or another player gains control of it (CR 701.54a). It phases out and in, which
+# changes no control (CR 702.26d), and is still the Ring-bearer.
+scenario a-real-ring-bearer-is-still-one-when-it-has-phased-out-and-in
+cites 702.26d 701.54a
+source cr-rule 702.26d
+seats 4
+format commander
+tag designation status keyword multiplayer oracle
+def "Raider" oracle 0e353a41-b523-4c22-9bda-d10460ba99c7
+def "Plain Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Veil Away" oracle 42bb7ea9-f6e4-4551-8d93-3b1eae84b865
+
+[setup]
+card p1 hand "Raider" as @raider
+card p1 battlefield "Plain Giant" as @giant
+card p1 hand "Veil Away" as @veil
+mana p1 {2}{W}{W}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @raider battlefield
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @giant
+
+[expect]
+ring-bearer @giant
+
+[actions]
+p1 cast @veil target @giant target done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+phased-out @giant
+
+[actions]
+p1 pass-to p4 end
+p4 pass-to p1 main1
+
+[expect]
+phased-in @giant
+ring-bearer @giant

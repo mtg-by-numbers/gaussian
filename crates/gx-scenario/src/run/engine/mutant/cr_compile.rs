@@ -247,6 +247,7 @@ impl super::Mutation {
             Self::KwActHeard(m) => super::kw_act_heard::toggle(m),
             Self::EngMeld(m) => super::eng_meld::toggle(m),
             Self::WhileSource(m) => super::while_source::toggle(m),
+            Self::EngPhasedDurations(m) => super::eng_phased_durations::toggle(m),
             Self::CrCompileCountersWhole(m) => Some(super::cr_compile_counters_whole::toggle(m)),
             Self::CrCompilePersist(m) => Some(super::cr_compile_persist::toggle(m)),
             Self::CrCompileDiscard(m) => Some(super::cr_compile_discard::toggle(m)),

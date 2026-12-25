@@ -1,0 +1,54 @@
+# Four seats. p1's artifact (Oracle id 0cd5eef6-6830-4c6d-8578-2726900c39a5) taps p2's artifact
+# (02acf8b2-6108-4496-9803-7199ca7e199a) and holds it for as long as it remains tapped itself. It
+# phases out, still tapped, and the duration ends (CR 702.26f): p2's artifact untaps in p2's next
+# untap step.
+scenario a-real-effect-ends-as-its-tapped-source-phases-out
+cites 702.26f 611.2b
+source cr-rule 702.26f
+seats 4
+format commander
+tag effect status untap multiplayer oracle
+def "Lock Lever" oracle 0cd5eef6-6830-4c6d-8578-2726900c39a5
+def "Brass Lamp" oracle 02acf8b2-6108-4496-9803-7199ca7e199a
+def "Veil Away" oracle 42bb7ea9-f6e4-4551-8d93-3b1eae84b865
+
+[setup]
+card p1 battlefield "Lock Lever" as @src
+card p2 battlefield "Brass Lamp" as @lamp
+card p1 hand "Veil Away" as @veil
+mana p1 {2}{2}{2}{W}{W}{W}{W}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @src
+tapped @lamp
+
+[actions]
+p1 cast @veil target @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+phased-out @src
+tapped @src
+tapped @lamp
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+untapped @lamp

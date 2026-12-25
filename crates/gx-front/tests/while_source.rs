@@ -1,5 +1,5 @@
 //! A continuous effect "for as long as the source stays on the battlefield"
-//! lowers to `Duration::WhileSourceOnBattlefield` (CR 611.2b, 400.7); every
+//! lowers to `Duration::WhileSourcePhasedIn` (CR 611.2b, 400.7); every
 //! other container of that duration keeps its refusal by name. Invented
 //! shapes, and real cards when the release is linked.
 
@@ -32,7 +32,7 @@ fn the_source_staying_lowers_to_its_own_duration() {
     let Ok(Effect::Continuous(Continuous { duration, .. })) = r else {
         panic!("lowers: {r:?}");
     };
-    assert_eq!(duration, Duration::WhileSourceOnBattlefield);
+    assert_eq!(duration, Duration::WhileSourcePhasedIn);
 }
 
 /// Another object staying, or an argument beyond the source, is not it.

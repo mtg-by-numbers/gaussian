@@ -48,6 +48,12 @@ pub enum Duration {
     /// leaves the battlefield, and is not made when the object has none
     /// (CR 611.2b, 122.1, 400.7).
     WhileAffectedHasCounter(crate::effect::Counter),
+    /// For as long as the source of the ability that made it remains on the
+    /// battlefield and phased in: it ends as the source leaves or phases out
+    /// (CR 611.2b, 702.26f), and is not made when the source has already left.
+    /// [`Self::WhileSourceOnBattlefield`] is "until the source leaves", which
+    /// phasing out does not end (CR 702.26d).
+    WhileSourcePhasedIn,
 }
 
 /// A continuous effect made at resolution, until end of turn or with no end.

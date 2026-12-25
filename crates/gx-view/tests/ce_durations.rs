@@ -108,7 +108,7 @@ fn end_all(g: &mut St, d: &mut Dv, at: Point) -> usize {
         let mut w = SCRATCH.lock().unwrap_or_else(|e| e.into_inner());
         chars::pull(&*g, d, &Prog, &mut *w).unwrap();
         let mut out = [0u16; 2];
-        let r = ce::watch(&*g, &d.view(), at, &mut out);
+        let r = ce::watch(&*g, &d.view(), at, &|_| false, &mut out);
         for &k in &out[..r.written] {
             let ev = Event::new(EventKind::CeEnd, 0).with_c(k as u32);
             emit::<NoJournal, (), St>(g, d, &mut (), &ev, &[]).unwrap();
@@ -334,7 +334,7 @@ fn indefinite_scoped_record_ends_when_object_leaves_zone() {
 /// The indices `watch` writes at `at` over view `v`.
 fn ends(g: &St, d: &Dv, at: Point) -> ([u16; 16], usize) {
     let mut out = [0u16; 16];
-    let w = ce::watch(g, &d.view(), at, &mut out);
+    let w = ce::watch(g, &d.view(), at, &|_| false, &mut out);
     assert_eq!(w.written, w.total);
     (out, w.written)
 }
@@ -488,4 +488,54 @@ fn while_counter_ends_with_the_last_counter_or_on_leaving() {
     emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &bye, &[]).unwrap();
     let (out, n) = ends(&g, &d, Point::Check);
     assert_eq!(&out[..n], &[1, 2, 3]);
+}
+
+/// CR 702.26d, 702.26f, 611.2b: a "for as long as" record ends as the permanent it tracks
+/// phases out, for each of the four kinds. The permanent it affects is another matter: only
+/// `dur::WHILE_COUNTER` tracks that one. `dur::WHILE_ON_BATTLEFIELD`, an indefinite record, and what
+/// the caller says outlasts phasing go on.
+#[test]
+fn a_tracked_permanent_that_phases_out_ends_the_record() {
+    const PAGE: u32 = 6;
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let bf = pack_dest(zone::battlefield(n4::N), Pos::Bottom);
+    for s in 0..2 {
+        let ev = Event::zone_move(0, s, bf, Cause::Create).with_b(1);
+        emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &[]).unwrap();
+    }
+    let source = g.obj(0).unwrap().to_u32();
+    let taken = g.obj(1).unwrap().to_u32();
+    let put = |g: &mut St, d: &mut Dv, k: EventKind, o: u32, c: u32| {
+        let ev = Event::new(k, 0).with_seat(SEAT_NONE).with_a(o).with_c(c);
+        emit::<NoJournal, (), St>(g, d, &mut (), &ev, &[]).unwrap();
+    };
+    put(&mut g, &mut d, EventKind::Tap, source, 0);
+    put(&mut g, &mut d, EventKind::AddCounters, taken, PAGE | 1 << 8);
+    // Each affects `taken`; all but the counter one track `source`.
+    for (k, kind) in [
+        (0, dur::WHILE_PHASED_IN),
+        (1, dur::WHILE_CONTROLLED),
+        (2, dur::WHILE_TAPPED),
+        (4, dur::WHILE_ON_BATTLEFIELD),
+        (5, dur::INDEFINITE),
+    ] {
+        add_scoped(&mut g, &mut d, k, taken, kind, source);
+    }
+    add_scoped(&mut g, &mut d, 3, taken, dur::WHILE_COUNTER, PAGE);
+    let check = |g: &St, d: &mut Dv, outlasts: bool| {
+        let mut w = SCRATCH.lock().unwrap_or_else(|e| e.into_inner());
+        chars::pull(g, d, &Prog, &mut *w).unwrap();
+        let mut out = [0u16; 16];
+        let r = ce::watch(g, &d.view(), Point::Check, &|_| outlasts, &mut out);
+        out[..r.written].to_vec()
+    };
+    assert!(check(&g, &mut d, false).is_empty(), "both are phased in");
+    put(&mut g, &mut d, EventKind::PhaseOut, taken, 0);
+    assert_eq!(check(&g, &mut d, false), [3], "only the counter one tracks it");
+    put(&mut g, &mut d, EventKind::PhaseOut, source, 0);
+    assert_eq!(check(&g, &mut d, false), [0, 1, 2, 3], "both are out");
+    assert!(check(&g, &mut d, true).is_empty(), "designations go on");
+    put(&mut g, &mut d, EventKind::PhaseIn, taken, 0);
+    assert_eq!(check(&g, &mut d, false), [0, 1, 2], "only the source is out");
 }

@@ -1,0 +1,66 @@
+# Four seats. p1's creature (Oracle id 8dac693b-c5c5-4d80-9739-a3b95949a213) damages p2 and makes
+# p2's land a Plains until the creature leaves the battlefield. That names an event, no state it
+# tracks. An Aura (6e422d5e-d9f5-492d-b82a-31f7274d4153) gives the creature phasing. Phasing out is
+# no zone change (CR 702.26d), so the event has not happened and the land stays a Plains while the
+# creature is out and after it is back.
+scenario a-real-effect-until-its-source-leaves-outlasts-its-phasing
+cites 702.26d
+source cr-rule 702.26d
+seats 4
+format commander
+tag effect layers status combat multiplayer oracle
+def "Field Runner" oracle 8dac693b-c5c5-4d80-9739-a3b95949a213
+def "Cinder Ground" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Drift Aura" oracle 6e422d5e-d9f5-492d-b82a-31f7274d4153
+
+[setup]
+card p1 battlefield "Field Runner" as @src
+card p1 battlefield "Drift Aura" as @aura attached @src
+card p2 battlefield "Cinder Ground" as @land
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @src p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @land
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+subtype @land Plains
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+phased-out @src
+subtype @land Plains
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+phased-in @src
+subtype @land Plains

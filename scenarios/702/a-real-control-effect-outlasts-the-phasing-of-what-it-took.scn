@@ -1,0 +1,58 @@
+# Four seats. The same two creatures, but the taken one phases out. The duration tracks the
+# taker, not what it took (CR 702.26f), and phasing changes no control (CR 702.26d): the creature
+# phases in under p1 at p1's untap step.
+scenario a-real-control-effect-outlasts-the-phasing-of-what-it-took
+cites 702.26d
+source cr-rule 702.26d
+seats 4
+format commander
+tag effect control status keyword multiplayer oracle
+def "Glade Thief" oracle 026ef98e-4f0a-4a6d-b74f-d17ac8b10e37
+def "Plain Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Veil Away" oracle 42bb7ea9-f6e4-4551-8d93-3b1eae84b865
+
+[setup]
+card p1 battlefield "Glade Thief" as @thief counter +1/+1 2
+card p2 battlefield "Plain Giant" as @giant counter +1/+1 1
+card p1 hand "Veil Away" as @veil
+mana p1 {U}{2}{W}{W}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @thief target @giant
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @giant p1
+
+[actions]
+p1 cast @veil target @giant target done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+phased-out @giant
+phased-in @thief
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+phased-out @giant
+
+[actions]
+p2 pass-to p1 main1
+
+[expect]
+phased-in @giant
+controller @giant p1

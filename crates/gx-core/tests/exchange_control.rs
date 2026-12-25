@@ -335,6 +335,7 @@ impl<'a, J: Journal, L: FullLog + 'static> World<'a, J, L> {
                 &*self.g,
                 &self.d.view(),
                 gx_view::ce::Point::Check,
+                &|_| false,
                 &mut out,
             );
             for &k in &out[..r.written] {
