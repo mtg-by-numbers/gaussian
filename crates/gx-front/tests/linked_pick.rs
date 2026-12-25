@@ -86,11 +86,14 @@ fn membership_of_the_linked_set_is_the_link() {
     assert_eq!(v.last(), Some(&Filter::ExiledWith { link: 0 }));
 }
 
-/// Another chooser, or cards not linked to the source, keep the refusal.
+/// Another chooser picks out of the linked set by `Effect::Pick` (`pick_set.rs`); so do
+/// cards not linked to the source.
 #[test]
-fn other_shapes_keep_the_refusal() {
+fn other_shapes_are_a_plain_pick() {
     let target = r#"{"args":{"index":0,"slot":0},"kind":"Target"}"#;
-    assert!(lowered(&spell(target, &exile(LINK), HAND)).is_err());
+    let other = lowered(&spell(target, &exile(LINK), HAND)).expect("another chooser");
+    assert!(matches!(other.first(), Some(Effect::Pick(_))), "{other:?}");
     let any = r#"{"args":"Creature","kind":"CardType"}"#;
-    assert!(lowered(&spell(YOU, &exile(any), HAND)).is_err());
+    let any = lowered(&spell(YOU, &exile(any), HAND)).expect("every exiled card");
+    assert!(matches!(any.first(), Some(Effect::Pick(_))), "{any:?}");
 }

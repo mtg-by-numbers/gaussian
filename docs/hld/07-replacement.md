@@ -493,6 +493,15 @@ at the opponent: 0 pays, 1 declines), then `TRIBUTE_PAID` or `TRIBUTE_UNPAID`, w
 `Cond::TributeNotPaid`, the row `cond::TRIBUTE_UNPAID`: it reads the mark when the event occurs and is not
 asked again on resolution, since the answer is fixed once the permanent is on the battlefield.
 
+**A price in life** (CR 614.1c, 614.12a, 119.4): an optional payment of life
+as a land enters, tapped without it, is one more staged mark, its amount
+in the row's operand (`control::replace::entry::price`). It is asked before
+phase 1, so the `LoseLife` row that a yes puts in the mark's place meets the
+replacements of a loss of life, and a no only sets the move's tapped bit. A
+player who cannot pay, after what the same batch already takes from them, is not
+asked. The row's source is the permanent, so a departure that takes the
+permanent takes the payment too (800.4a).
+
 **Entering as a copy** (CR 614.1c, 614.12, 616.1c, 707.2, 707.5, 707.6): "you may have it enter as
 a copy of a permanent" is an entry (`Entry::copy`: the permanents it may copy, and whether it
 enters tapped) asked first, at the read-ahead stage. Staging inserts one `ENTRY_COPY_LINK` mark

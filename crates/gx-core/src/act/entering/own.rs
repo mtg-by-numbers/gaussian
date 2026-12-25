@@ -359,7 +359,7 @@ fn revealed<G: EmitStore + Source + ?Sized>(
 where
     G::Derived: Buffer,
 {
-    if e.reveal.kind == gx_prog::spell::cond::NONE {
+    if e.reveal.kind == gx_prog::spell::cond::NONE || e.price() != 0 {
         return Ok((false, None));
     }
     pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
@@ -432,7 +432,7 @@ where
 }
 
 /// The move `ev` onto the battlefield, tapped (CR 614.1d).
-pub(super) fn entered_tapped(ev: &Event) -> Event {
+pub(crate) fn entered_tapped(ev: &Event) -> Event {
     if ev.cause == Cause::Create as u8 {
         ev.with_flags(ev.flags() | enter_face::CREATE_TAPPED)
     } else {
@@ -442,7 +442,7 @@ pub(super) fn entered_tapped(ev: &Event) -> Event {
 
 /// Whether entry `e` asks something before its counters are replaced (CR 614.12, 702.136a).
 pub(super) const fn asks_any(e: &Entry) -> bool {
-    picks_objects(e) || e.riot || e.unleash
+    picks_objects(e) || e.riot || e.unleash || e.price() != 0
 }
 
 /// Whether entry `e` asks for objects ([`pick_marks`]): a token's is not in the order (#7134).
