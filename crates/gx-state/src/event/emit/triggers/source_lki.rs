@@ -32,6 +32,9 @@ pub mod source_lki_cause {
     pub const PAID: u8 = 2;
     /// The image is of the object the ability's source is or last was attached to.
     pub const HOST: u8 = 4;
+    /// An ability of the departing object that waits reads what it is attacking: the row
+    /// keeps it (CR 608.2h; `spill::attacking`).
+    pub const ATTACKED: u8 = 8;
 }
 
 /// `Slot.pile` bit of a stack ability whose second `Lki` row is its source's host's
@@ -133,6 +136,7 @@ impl<B: MarkOps> Regions<'_, B> {
             self.spills_blocking(&mut spills, named);
         }
         self.spills_save(&mut spills, Some((row, fresh)), facts, ev.batch)?;
+        let hit = self.attacked_now((row, fresh), (ev, source_lki_cause::ATTACKED), named)?;
         self.patch_hold_save(
             lki::lki_img_patch_fresh(fresh, &img),
             K::SourceLki,
@@ -149,6 +153,7 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         // Then write.
         self.lki_hold(row, fresh, &img, 1, facts, &mut spills);
+        self.attacked_put(row, hit);
         if let Some(x) = self.slots.get_mut(si) {
             let f = match (sub, paid || host) {
                 (true, _) => &mut x.cast_x,

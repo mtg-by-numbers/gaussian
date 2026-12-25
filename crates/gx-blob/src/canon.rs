@@ -40,7 +40,8 @@
 use crate::codec::{CodecError, ObjectOrder, Writer};
 use crate::schema::mix;
 use gx_state::event::emit::{
-    ce_flag, ce_scope, dur, lki_row_attached, lki_row_blocking, lki_row_spell, stack_word,
+    ce_flag, ce_scope, dur, lki_row_attached, lki_row_attacked, lki_row_blocking, lki_row_spell,
+    stack_word,
 };
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::{Lki, Slot};
@@ -415,16 +416,18 @@ fn pool_edges(p: &Parts<'_>, w: &mut W<'_>) -> Result<(), CanonError> {
 }
 
 /// Marks the objects row `r` (digest `d`) names in its spill entries (CR 608.2h): what was
-/// attached to it, what it blocked, and the targets of a spell it was, each by its place.
+/// attached to it, what it blocked or attacked, and the targets of a spell it was, each by its place.
 fn held_marks(p: &Parts<'_>, w: &mut W<'_>, (r, d): (&Lki, u64)) {
     let (att, na, _) = lki_row_attached(r, p.lki_spill);
     let (blk, nb, _) = lki_row_blocking(r, p.lki_spill);
+    let hit = lki_row_attacked(r, p.lki_spill);
     let spell = lki_row_spell(r, p.lki_spill);
     let targets = spell.as_ref().map_or(&[][..], |s| s.targets());
     let named = [
         (11u64, att.get(..na).unwrap_or(&[])),
         (12, blk.get(..nb).unwrap_or(&[])),
         (13, targets),
+        (14, hit.as_slice()),
     ];
     for (tag, words) in named {
         for (k, &v) in words.iter().enumerate() {

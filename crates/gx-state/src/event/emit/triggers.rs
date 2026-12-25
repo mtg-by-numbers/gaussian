@@ -8,7 +8,8 @@
 //!   [`pend::SUBJECT_LKI`] says a 36-word LKI image (72 spec bytes) of the
 //!   event's subject follows, and [`pend::SOURCE_LKI`] says one of the
 //!   source follows it (or, with [`pend::SOURCE_IS_SUBJECT`], that the
-//!   subject's row serves both). The fold takes the lowest free pending row
+//!   subject's row serves both). `b` is what the source was attacking as it left, plus 1,
+//!   when the ability reads it (CR 608.2h), else 0. The fold takes the lowest free pending row
 //!   (08 "Lifetimes"), the lowest free LKI rows, and for a state trigger
 //!   (`flags` [`pflag::STATE`]) a trigger record with `on_stack` set (CR 603.8).
 //! - `TriggerPut`: `c` is the pending row, `cause` [`put::PUT`] or
@@ -52,6 +53,9 @@ pub mod pend {
 pub mod pending_lki {
     /// The image is followed by its facts word, 4 u16 words (D-ARCH1).
     pub const FACTS: u8 = 1;
+    /// An ability of the source that waits reads what it is attacking: the row keeps it
+    /// (CR 608.2h; `spill::attacking`).
+    pub const ATTACKED: u8 = 2;
 }
 
 /// `TriggerPut.cause` values.
@@ -392,9 +396,10 @@ pub(super) use restore::restore;
 pub use source_lki::{HOST_ROW, ability_host_row, ability_source_host, source_lki_cause};
 pub(in crate::event::emit) use spill::Spills;
 pub use spill::{
-    MAX_ATTACHED, MAX_BLOCKING, MAX_SPELL_WORDS, SpellImage, chain_head, combat_blocked_by,
-    lki_row_attached, lki_row_blocking, lki_row_counter, lki_row_facts, lki_row_objects_retarget,
-    lki_row_spell, lki_row_spell_retarget,
+    MAX_ATTACHED, MAX_BLOCKING, MAX_SPELL_WORDS, SpellImage, attacked_kept_unread, chain_head,
+    combat_attacked, combat_blocked_by, lki_row_attached, lki_row_attacked,
+    lki_row_attacked_retarget, lki_row_blocking, lki_row_counter, lki_row_facts,
+    lki_row_objects_retarget, lki_row_spell, lki_row_spell_retarget,
 };
 pub(super) use sweep::Sweep;
 
@@ -604,6 +609,9 @@ impl<B: MarkOps> Regions<'_, B> {
             self.spills_save(&mut spills, src_plan, src_facts, ev.batch)?;
         }
         // Journal everything first.
+        if let Some(plan) = src_plan {
+            self.attacked_save(plan, ev.b, ev.batch)?;
+        }
         self.pend_patch_holds_save(
             (sub_plan, subject.as_ref()),
             (src_plan, source.as_ref()),
@@ -640,6 +648,7 @@ impl<B: MarkOps> Regions<'_, B> {
             if !one_row {
                 self.lki_hold(r, fresh, img, 1, src_facts, &mut spills);
             }
+            self.attacked_put(r, ev.b);
             p.source_lki = r as u16;
         }
         self.set_bit(region::PENDING, target::PENDING_FREE, row, false);

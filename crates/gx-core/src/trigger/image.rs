@@ -15,28 +15,55 @@ use gx_view::derive::Buffer;
 use gx_view::trig_index::ABILITY_RECORD;
 
 use super::{Matches, slot_of};
+use crate::act::lki::Left;
 
 /// Pre-batch context passed into LKI image construction: phase 2's match list
 /// (with `BeforeRow`s), the batch's final events, and the optional cold
-/// pre-batch host slice (`&[]` when no moving object in the batch was attached).
-pub(super) type Before<'a> = (&'a Matches<'a>, &'a [Event], &'a [u32]);
+/// pre-batch links ([`Left`]; `&[]` when no moving object in the batch had one).
+pub(super) type Before<'a> = (&'a Matches<'a>, &'a [Event], &'a [Left]);
 
 /// The staged `TriggerPend` payload: the record, then LKI images and their
 /// facts words (D-ARCH1).
 pub(super) struct Staged {
     pub(super) w: [u16; TRIG_RECORD_WORDS + 2 * (TRIG_LKI_WORDS + gx_state::facts::WORDS)],
     pub(super) cause: u8,
+    /// What the source was attacking as it left, plus 1, when the ability reads it
+    /// ([`attacked_before`]).
+    pub(super) attacked: u32,
+}
+
+impl Staged {
+    /// The `TriggerPend` row of these words.
+    pub(super) const fn event(&self, batch: u16) -> Event {
+        Event::new(K::TriggerPend, batch)
+            .with_cause(self.cause)
+            .with_b(self.attacked)
+    }
+}
+
+/// What `obj`, which the batch moved, was attacking before it, plus 1, when an ability its
+/// leaving triggered reads it (CR 603.10a, 608.2h), else 0.
+pub(super) fn attacked_before((_, rows, left): Before<'_>, obj: u32) -> u32 {
+    // Engine point (CR 603.10a): wrong, a trigger on its source's leaving does not know what
+    // the source was attacking.
+    if gx_state::mutant::on("dies-attack-not-kept") {
+        return 0;
+    }
+    rows.iter()
+        .zip(left)
+        .find(|(ev, _)| ev.event_kind() == Some(K::ZoneMove) && ev.a == obj)
+        .map_or(0, |(_, l)| l.attacked)
 }
 
 /// Pre-batch resolved host recorded in phase 2 for moving or unattaching
 /// object `obj`, or `0` when `obj` had no resolved host (CR 603.10c, 608.2h).
-fn host_before(rows: &[Event], hosts: &[u32], obj: u32) -> u32 {
+fn host_before(rows: &[Event], left: &[Left], obj: u32) -> u32 {
     rows.iter()
-        .zip(hosts.iter())
+        .zip(left)
         .find(|(ev, _)| {
             matches!(ev.event_kind(), Some(K::ZoneMove | K::Unattach | K::Attach)) && ev.a == obj
         })
-        .map_or(0, |(_, &h)| h)
+        .map_or(0, |(_, l)| l.host)
 }
 
 /// The LKI image of slot `si` as the batch found it: its pre-batch `chars`
@@ -139,6 +166,7 @@ pub(super) fn stage<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     let mut s = Staged {
         w: [0; TRIG_RECORD_WORDS + 2 * (TRIG_LKI_WORDS + gx_state::facts::WORDS)],
         cause: 0,
+        attacked: attacked_before(before, p.source),
     };
     bytes_to_words(&pending_to_bytes(p), &mut s.w);
     let moved = |g: &mut G, r: u32| r != 0 && slot_of(g, r).is_none();

@@ -547,6 +547,14 @@ pub(crate) fn held_lki_facts<G: EmitStore + ?Sized>(
     gx_state::event::emit::lki_row_facts(&l, r.lki_spill)
 }
 
+/// What the departed source `src` of the resolving ability was attacking as it left (CR
+/// 113.7a, 608.2h): a seat, or a planeswalker's or battle's `ObjRef` word. `None` when it
+/// attacked nothing, or its row does not say.
+pub(crate) fn held_lki_attacked<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> Option<u32> {
+    let l = top_source_lki_row(g, src)?;
+    gx_state::event::emit::lki_row_attacked(&l, g.regions().lki_spill)
+}
+
 /// The count of counters of kind `id` a departed ability source, delayed named
 /// subject, or event-group member had as it left (CR 122.2, 608.2h), in the
 /// order [`held_lki`] reads the rows: the cells of its spill-pool entries of

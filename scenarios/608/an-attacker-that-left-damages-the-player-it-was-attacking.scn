@@ -1,0 +1,63 @@
+# A real attack trigger (Oracle id c53ba31a) taps untapped permanents of one kind and deals
+# that much damage to the player or planeswalker its source is attacking. The source is
+# returned to its owner's hand in response. The damage is still dealt, to the player it was
+# attacking as it left (CR 608.2h).
+scenario an-attacker-that-left-damages-the-player-it-was-attacking
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag combat trigger lki oracle multiplayer
+def "Brass Orb" oracle c53ba31a-ba27-4e17-9a92-311acb1cab29
+def "Tide Lift" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+def "Small Myr" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Blue Myr" oracle 66e8f7f8-3a6d-46ba-837c-b9713ddf7f40
+
+[setup]
+card p1 battlefield "Brass Orb" as @orb
+card p1 battlefield "Small Myr" as @m1
+card p1 battlefield "Small Myr" as @m2
+card p2 hand "Tide Lift" as @lift
+card p2 battlefield "Blue Myr" as @src
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @orb p3
+p1 attack done
+p1 pass
+p2 activate @src
+p2 cast @lift target @orb
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @orb hand
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @m1
+p1 choose @m2
+
+[expect]
+life p3 38
+life p2 40
+tapped @m1
+tapped @m2

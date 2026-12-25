@@ -321,6 +321,8 @@ impl<B: MarkOps> Regions<'_, B> {
             self.spills_blocking(&mut spills, old);
         }
         self.spills_save(&mut spills, Some((lki_row, fresh)), facts, ev.batch)?;
+        let obj = lki_from_bytes(&img).old;
+        let hit = self.attacked_now((lki_row, fresh), (ev, pending_lki::ATTACKED), obj)?;
         self.patch_hold_save(lki_img_patch_fresh(fresh, &img), K::PendingLki, ev.batch)?;
         self.lki_save(lki_row, fresh, ev.batch)?;
         self.save_row::<{ region::PENDING }>(
@@ -331,6 +333,7 @@ impl<B: MarkOps> Regions<'_, B> {
         )?;
         // Then write.
         self.lki_hold(lki_row, fresh, &img, 1, facts, &mut spills);
+        self.attacked_put(lki_row, hit);
         p.source_lki = lki_row as u16;
         if let Some(x) = self.pending.get_mut(row) {
             *x = p;

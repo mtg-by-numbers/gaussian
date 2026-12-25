@@ -3,7 +3,9 @@
 //! "Algorithms": the order hook), over the copy `canon` writes.
 
 use super::{Item, Parts, PartsMut, W, item, live_excl, until_is_obj, used};
-use gx_state::event::emit::{ce_scope, lki_row_objects_retarget, lki_row_spell_retarget};
+use gx_state::event::emit::{
+    ce_scope, lki_row_attacked_retarget, lki_row_objects_retarget, lki_row_spell_retarget,
+};
 use gx_state::facts;
 use gx_state::store::ObjRef;
 use gx_state::store::d06_layers::LkiSpill;
@@ -245,13 +247,14 @@ pub(super) fn rewrite_pools(p: &Parts<'_>, w: &W<'_>, o: &mut PartsMut<'_>) {
 }
 
 /// Rewrites the targets of every spell an LKI row holds, as it last was on
-/// the stack (CR 608.2h), and every object that was attached to, or blocked by, an object
-/// that has left; a player is a small number and stays.
+/// the stack (CR 608.2h), and every object that was attached to, blocked or attacked by an
+/// object that has left; a player is a small number and stays.
 fn rewrite_held_images(p: &Parts<'_>, inv: &[u16], spill: &mut [LkiSpill]) {
     for (i, l) in p.lki.0.iter().enumerate() {
         if used(p.lki.1, i) {
             lki_row_spell_retarget(l, spill, |v| re(v, inv));
             lki_row_objects_retarget(l, spill, |v| re(v, inv));
+            lki_row_attacked_retarget(l, spill, |v| re(v, inv));
         }
     }
 }

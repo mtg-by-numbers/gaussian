@@ -1,0 +1,84 @@
+# Each attacker has a trigger on its own death that deals 3 damage to the player or planeswalker
+# it is attacking, which looks back at the moment before it died (CR 603.10a, 608.2h). @m1
+# attacked p2, @m2 a planeswalker. @m3 was removed from combat first and attacked nothing (CR
+# 506.4), and @m4 was made to attack p3 after it was declared against p4 (CR 508.7a).
+scenario an-attacker-that-died-damages-what-it-was-attacking
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag combat trigger lki multiplayer
+def "Gear Marshal" creature 2/2 triggered dies this "GET r0, ctx.self, #14; DEAL_DAMAGE ctx.self, r0, #3; RET"
+def "Turncoat Lens" artifact activated {T} "RESELECT r0, #0; RET" target creature
+def "Ash Seer" planeswalker
+
+[setup]
+card p1 battlefield "Turncoat Lens" as @lens
+card p1 battlefield "Gear Marshal" as @m1
+card p1 battlefield "Gear Marshal" as @m2
+card p1 battlefield "Gear Marshal" as @m3
+card p1 battlefield "Gear Marshal" as @m4
+card p3 battlefield "Ash Seer" as @seer counter loyalty 5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @m1 p2
+p1 attack @m2 @seer
+p1 attack @m3 p4
+p1 attack @m4 p4
+p1 activate @lens target @m4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+p1 op MOVE @m1 graveyard
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+
+[actions]
+p1 op MOVE @m2 graveyard
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @seer loyalty 2
+
+[actions]
+p1 op REMOVE_FROM_COMBAT @m3
+p1 op MOVE @m3 graveyard
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op MOVE @m4 graveyard
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+counter @seer loyalty 2
+life p3 37
+life p4 40

@@ -547,7 +547,25 @@ was still on the battlefield when its ability went on the stack travels the
 same way: `act::lki` stages the image a pending row would get, so the stack
 ability and any pending holder of that departure share one row. A live object
 needs no copy: a reader takes `facts[slot]` (`gx-core::facts::of` reads the
-live word, then the row). Not built: a `CeRecord` holds no LKI row, and the
+live word, then the row).
+
+**What a departed attacker was attacking** (CR 608.2h, 113.7a, 508.7a). An
+ability that reads the player or permanent its source is attacking (`GET
+#ATTACKED`) reads, once the source has left, what it was attacking as it left:
+a reselected target counts, and a creature removed from combat first (CR
+506.4), or whose attack cost was never paid (CR 508.1k), attacked nothing. The
+target plus 1 is kept in the two spare words of the row's `FACTS` entry; an
+attacker's facts word is never zero, so the entry is there and the pool gives
+out no other. It is written only when such an ability of that object waits as
+it leaves (`SourceLki` and `PendingLki`, a cause bit; the fold reads the
+combat table) or triggers on its leaving (`TriggerPend`'s `b`, read before the
+batch, CR 603.10a), so no other game's bytes change. A zero word, as in a save
+made before this, means nothing is known: the reader answers nothing, never
+the player the object was declared to attack. A token that enters attacking
+(CR 508.4) does not count as a reader, since its text falls back to another
+defender and its controller then chooses.
+
+Not built: a `CeRecord` holds no LKI row, and the
 `chars` spill chain is not copied into the store's pool (nothing builds one
 yet).
 

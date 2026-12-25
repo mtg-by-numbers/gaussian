@@ -323,6 +323,7 @@ macro_rules! suite {
                     let sp = &mut q.lki_spill;
                     gx_state::event::emit::lki_row_spell_retarget(l, sp, |v| moved(v, &to));
                     gx_state::event::emit::lki_row_objects_retarget(l, sp, |v| moved(v, &to));
+                    gx_state::event::emit::lki_row_attacked_retarget(l, sp, |v| moved(v, &to));
                 }
                 q
             }
@@ -438,6 +439,59 @@ macro_rules! suite {
                     let at = |w: u32| gx_state::store::resolve(&f.slots, ObjRef::from_u32(w));
                     let want = [FIRST, FIRST + 2].map(|s| Some(cix[s as usize] as u16));
                     assert_eq!((n, [at(words[0]), at(words[1])]), (2, want), "kind {kind}");
+                }
+            }
+
+            /// What an object that left was attacking is held beside its facts word (CR
+            /// 608.2h): a planeswalker follows the canonical slots, a player stays a seat, and a
+            /// row saved with no word, though it says whom the object was declared to attack,
+            /// says nothing is known.
+            #[test]
+            fn what_a_departed_attacker_attacked_follows_canonical_renumbering() {
+                use gx_state::event::emit::lki_row_attacked;
+                let build = |hit: Option<u32>| {
+                    let (mut g, mut d) = base();
+                    for (slot, card) in [(FIRST, 7), (FIRST + 1, 9)] {
+                        create(&mut g, &mut d, slot, BF, card, 0);
+                    }
+                    let mut row = Lki::ZERO;
+                    row.from = BF;
+                    row.to = zone::graveyard(0);
+                    let at = core::mem::offset_of!(gx_state::store::d06_layers::ChEntry, spill);
+                    row.chars_copy[at..at + 2].copy_from_slice(&1u16.to_le_bytes());
+                    g.lki[0] = row;
+                    zone::set_bit(&mut g.lki_free, 0, false);
+                    let facts = gx_state::facts::put(0, gx_state::facts::ATTACKED_SEAT, 2);
+                    let word = |i: usize| (facts >> (16 * i)) as u16;
+                    let w = match hit {
+                        None => 0,
+                        Some(s) if s < 4 => s + 1,
+                        Some(s) => obj(&g, s) + 1,
+                    };
+                    g.lki_spill[0] = gx_state::store::d06_layers::LkiSpill {
+                        next: zone::END,
+                        kind: gx_state::facts::lki_spill_kind::FACTS,
+                        count: 4,
+                        items: [word(0), word(1), word(2), word(3), w as u16, (w >> 16) as u16],
+                    };
+                    g.lki_spill_pool.used = 1;
+                    g
+                };
+                for hit in [None, Some(1), Some(FIRST + 1)] {
+                    let g = build(hit);
+                    let (blob, cix) = export(&g);
+                    let mut p = Pick(0x1234_5678_9ABC_DEF1);
+                    assert!(export(&permuted(&g, &mut p)).0 == blob, "{hit:?}: another order");
+                    let mut f = Box::new(St::EMPTY);
+                    f.decode(&blob).unwrap();
+                    let got = lki_row_attacked(&f.lki[0], &f.lki_spill);
+                    match hit {
+                        Some(s) if s >= 4 => assert_eq!(
+                            got.and_then(|w| gx_state::store::resolve(&f.slots, ObjRef::from_u32(w))),
+                            Some(cix[s as usize] as u16),
+                        ),
+                        _ => assert_eq!(got, hit),
+                    }
                 }
             }
 

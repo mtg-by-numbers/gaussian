@@ -1,0 +1,147 @@
+# Twenty creatures attack one planeswalker, and each leaves before its attack trigger resolves.
+# Nineteen of the triggers do not refer to what their source was attacking, so nothing of it is
+# kept for them; the last one does, and its source deals 1 damage to the planeswalker (CR 608.2h,
+# 113.7a).
+scenario an-attacker-that-left-after-nineteen-others-damages-its-planeswalker
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+tag combat trigger lki
+def "Gear Marshal" creature 2/2 triggered attacks this "GET r0, ctx.self, #14; DEAL_DAMAGE ctx.self, r0, #1; RET"
+def "Gear Herald" creature 2/2 triggered attacks this "GAIN_LIFE ctx.controller, #1; RET"
+def "Ash Seer" planeswalker
+
+[setup]
+card p1 battlefield "Gear Herald" as @m0 counter +1/+1 1
+card p1 battlefield "Gear Herald" as @m1
+card p1 battlefield "Gear Herald" as @m2
+card p1 battlefield "Gear Herald" as @m3
+card p1 battlefield "Gear Herald" as @m4
+card p1 battlefield "Gear Herald" as @m5
+card p1 battlefield "Gear Herald" as @m6
+card p1 battlefield "Gear Herald" as @m7
+card p1 battlefield "Gear Herald" as @m8
+card p1 battlefield "Gear Herald" as @m9
+card p1 battlefield "Gear Herald" as @m10
+card p1 battlefield "Gear Herald" as @m11
+card p1 battlefield "Gear Herald" as @m12
+card p1 battlefield "Gear Herald" as @m13
+card p1 battlefield "Gear Herald" as @m14
+card p1 battlefield "Gear Herald" as @m15
+card p1 battlefield "Gear Herald" as @m16
+card p1 battlefield "Gear Herald" as @m17
+card p1 battlefield "Gear Herald" as @m18
+card p1 battlefield "Gear Marshal" as @m19
+card p2 battlefield "Ash Seer" as @seer counter loyalty 30
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @m0 @seer
+p1 attack @m1 @seer
+p1 attack @m2 @seer
+p1 attack @m3 @seer
+p1 attack @m4 @seer
+p1 attack @m5 @seer
+p1 attack @m6 @seer
+p1 attack @m7 @seer
+p1 attack @m8 @seer
+p1 attack @m9 @seer
+p1 attack @m10 @seer
+p1 attack @m11 @seer
+p1 attack @m12 @seer
+p1 attack @m13 @seer
+p1 attack @m14 @seer
+p1 attack @m15 @seer
+p1 attack @m16 @seer
+p1 attack @m17 @seer
+p1 attack @m18 @seer
+p1 attack @m19 @seer
+p1 order 0
+p1 order 1
+p1 order 2
+p1 order 3
+p1 order 4
+p1 order 5
+p1 order 6
+p1 order 7
+p1 order 8
+p1 order 9
+p1 order 10
+p1 order 11
+p1 order 12
+p1 order 13
+p1 order 14
+p1 order 15
+p1 order 16
+p1 order 17
+p1 order 18
+p1 op MOVE @m0 hand
+p1 op MOVE @m1 hand
+p1 op MOVE @m2 hand
+p1 op MOVE @m3 hand
+p1 op MOVE @m4 hand
+p1 op MOVE @m5 hand
+p1 op MOVE @m6 hand
+p1 op MOVE @m7 hand
+p1 op MOVE @m8 hand
+p1 op MOVE @m9 hand
+p1 op MOVE @m10 hand
+p1 op MOVE @m11 hand
+p1 op MOVE @m12 hand
+p1 op MOVE @m13 hand
+p1 op MOVE @m14 hand
+p1 op MOVE @m15 hand
+p1 op MOVE @m16 hand
+p1 op MOVE @m17 hand
+p1 op MOVE @m18 hand
+p1 op MOVE @m19 hand
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+stack 0
+life p1 39
+counter @seer loyalty 29
+life p2 20

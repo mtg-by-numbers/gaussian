@@ -1,0 +1,26 @@
+# A creature chosen to attack is sacrificed for mana to pay the cost of its own attack. It never
+# became an attacking creature (CR 508.1k), so its dies trigger, which deals damage to the player it
+# was attacking, damages nobody (CR 608.2h, 603.10a).
+scenario an-attacker-given-up-for-its-own-attack-cost-damages-nobody
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+tag combat trigger lki
+def "Toll Shard" creature 0/1 attack-cost "{2}" self activated {0} "ADD_MANA ctx.controller, k0; RET" adds {C}{C} cost sacrifice this triggered dies this "GET r0, ctx.self, #14; DEAL_DAMAGE ctx.self, r0, #3; RET"
+
+[setup]
+card p1 battlefield "Toll Shard" as @m1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @m1 p2
+p1 activate @m1
+p1 pass
+p2 pass
+
+[expect]
+life p2 20

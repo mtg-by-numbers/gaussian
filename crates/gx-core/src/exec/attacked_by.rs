@@ -9,6 +9,9 @@
 //! CR 506.4) answers nothing. A battle is no player or planeswalker (CR
 //! 608.2b: the recipient the words describe does not exist), so it answers
 //! nothing too, as does a permanent that has left the battlefield. An
+//! object that has left answers what it was attacking as it left
+//! ([`departed`]; CR 608.2h), and nothing when its last known information does
+//! not say. An
 //! answer of nothing leaves the destination register dead, so a damage op
 //! that reads it skips.
 //!
@@ -21,6 +24,7 @@ use gx_state::store::{ObjRef, resolve};
 use gx_view::chars;
 use gx_view::derive::View;
 
+use crate::control::combat::declared::in_combat_phase;
 use crate::control::combat::{rows, ty};
 
 /// The attack target of the attacking creature in slot `si`: a seat, or the
@@ -52,4 +56,23 @@ pub fn of<G: EmitStore + ?Sized>(g: &mut G, v: &View<'_>, si: usize) -> Option<u
     let slot = resolve(r.slots, ObjRef::from_u32(t))?;
     let e = chars::get(v, usize::from(slot))?;
     (chars::types(&e) & ty::BATTLE == 0).then_some(t)
+}
+
+/// The `GET` of `prop::ATTACKED` for the source `src` of the resolving ability, which has left
+/// the battlefield (CR 113.7a, 608.2h): the player it was attacking as it left, during that
+/// combat, or the permanent, if that is still there and still a planeswalker.
+pub fn departed<G: EmitStore + ?Sized>(g: &mut G, v: &View<'_>, src: u32) -> Option<u32> {
+    // Engine point (CR 608.2h): wrong, an object that has left attacked nothing.
+    if !in_combat_phase(g.regions().turn_plan.cursor)
+        || gx_state::mutant::on("departed-attacker-attacks-nothing")
+    {
+        return None;
+    }
+    let t = crate::act::lki::held_lki_attacked(g, src)?;
+    if t < super::SEAT_LIMIT {
+        return Some(t);
+    }
+    let slot = resolve(g.regions().slots, ObjRef::from_u32(t))?;
+    let e = chars::get(v, usize::from(slot))?;
+    (chars::types(&e) & ty::PLANESWALKER != 0).then_some(t)
 }

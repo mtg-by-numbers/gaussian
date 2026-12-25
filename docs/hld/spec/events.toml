@@ -500,7 +500,7 @@ ordinal = 53
 name = "TriggerPend"
 group = "effect"
 writes = ["PENDING", "LKI", "STACK"]
-payload = [{ operand = "c", width = 24, means = "pending record" }, { operand = "a", width = 32, means = "payload offset of the record; its LKI images, the event group and any facts words follow it (cause bits 1, 2, 8, 16, 32, 64, 128)" }]
+payload = [{ operand = "c", width = 24, means = "pending record" }, { operand = "a", width = 32, means = "payload offset of the record; its LKI images, the event group and any facts words follow it (cause bits 1, 2, 8, 16, 32, 64, 128)" }, { operand = "b", width = 32, means = "what the source was attacking as it left plus 1, when the ability reads it, else 0" }]
 names = "603.2, 608.2h: a facts word follows its object's LKI image when the cause names it (32 the subject's, 64 the source's, 128 each group member's, D-ARCH1)"
 
 [[kind]]
@@ -740,7 +740,7 @@ ordinal = 85
 name = "PendingLki"
 group = "effect"
 writes = ["PENDING", "LKI"]
-payload = [{ operand = "c", width = 24, means = "pending record" }, { operand = "cause", width = 8, means = "bit 0: the image is followed by the source's facts word, 4 u16 words (D-ARCH1); a payload without it reads as today" }]
+payload = [{ operand = "c", width = 24, means = "pending record" }, { operand = "cause", width = 8, means = "bit 0: the image is followed by the source's facts word, 4 u16 words (D-ARCH1); a payload without it reads as today; bit 1: the row keeps what the source is attacking" }]
 names = "603.3, 608.2h, 702.33d: captures a source LKI image (36-word staged payload) onto a live pending trigger whose source_lki is NO_LKI when its source leaves its zone before TriggerPut"
 
 [[kind]]
@@ -804,7 +804,7 @@ ordinal = 93
 name = "SourceLki"
 group = "effect"
 writes = ["STACK", "LKI"]
-payload = [{ operand = "a", width = 32, means = "payload offset of the staged 36-word Lki image (old is the departing source's live ObjRef)" }, { operand = "b", width = 32, means = "the stack ability ObjRef" }, { operand = "cause", width = 8, means = "bit 0: the image is followed by the source's facts word, 4 u16 words (D-ARCH1)" }]
+payload = [{ operand = "a", width = 32, means = "payload offset of the staged 36-word Lki image (old is the departing source's live ObjRef)" }, { operand = "b", width = 32, means = "the stack ability ObjRef" }, { operand = "cause", width = 8, means = "bit 0: the image is followed by the source's facts word, 4 u16 words (D-ARCH1); bit 3: the row keeps what the source is attacking" }]
 names = "113.7a, 608.2h: a stack ability whose source leaves its zone takes a reference on the source's Lki row (shared by equal image, D17) and stores row + 1 in cast_flags bits 0 to 12; activated and triggered alike"
 
 [[kind]]

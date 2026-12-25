@@ -2,8 +2,10 @@
 //! triggers (CR 603.2c, 603.10a, 608.2h).
 
 use super::{
-    Before, Match, Matches, TrigError, facts_before, is_free, lki_image, put_image, slot_of,
+    Before, Match, Matches, TrigError, attacked_before, facts_before, is_free, lki_image,
+    put_image, slot_of,
 };
+use crate::act::lki::Left;
 use gx_state::event::emit::{
     TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, pend as pbit, pending_to_bytes,
 };
@@ -210,7 +212,7 @@ pub(super) fn emit_grouped<J: Journal, L: FullLog + ?Sized, G: EmitStore + Sourc
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
-    (rows, hosts, batch): (&[Event], &[u32], u16),
+    (rows, left, batch): (&[Event], &[Left], u16),
     (m, leader): (&Matches, usize),
     p: &Pending,
 ) -> Result<(), TrigError>
@@ -232,8 +234,7 @@ where
         .is_some_and(|&(s, _, l)| l && s == head.subject);
     let mut w = [0u16; MAX_GROUP_WORDS];
     bytes_to_words(&pending_to_bytes(p), &mut w);
-    let (mut at, mut cause) =
-        stage_head_lki(g, &*d, p, (head, head_live), (m, rows, hosts), &mut w);
+    let (mut at, mut cause) = stage_head_lki(g, &*d, p, (head, head_live), (m, rows, left), &mut w);
     // A member holds an image when it departed or is a live unattached one.
     let held = |g: &mut G, (s, _, live): Member| s != 0 && (live || slot_of(g, s).is_none());
     let has_lki = members.iter().take(count).any(|&x| held(g, x));
@@ -254,7 +255,7 @@ where
         cause |= pbit::GROUP_LKI;
         // Every member image is followed by its facts word when any member has
         // one, zero allowed (D-ARCH1).
-        let before = (m, rows, hosts);
+        let before = (m, rows, left);
         let has_facts = members
             .iter()
             .take(count)
@@ -284,7 +285,9 @@ where
             }
         }
     }
-    let ev = Event::new(K::TriggerPend, batch).with_cause(cause);
+    let ev = Event::new(K::TriggerPend, batch)
+        .with_cause(cause)
+        .with_b(attacked_before((m, rows, left), p.source));
     emit::<J, L, G>(g, d, log, &ev, w.get(..at).unwrap_or(&[]))?;
     Ok(())
 }

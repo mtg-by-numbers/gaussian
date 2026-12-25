@@ -185,7 +185,7 @@ where
     if let Some(dst) = w.get_mut(at..at + 3) {
         dst.copy_from_slice(&[1, named as u16, (named >> 16) as u16]);
     }
-    let ev = Event::new(K::TriggerPend, batch).with_cause(s.cause | pbit::GROUP);
+    let ev = s.event(batch).with_cause(s.cause | pbit::GROUP);
     let used = w.get(..at + 3).ok_or(TrigError::Full)?;
     emit::<J, L, G>(g, d, log, &ev, used)?;
     Ok(())
