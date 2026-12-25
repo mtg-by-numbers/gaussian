@@ -100,7 +100,10 @@ pub fn split(x: &Value, ev: &Value) -> Option<(Value, Value)> {
     if counts_all_kinds(f) {
         return None;
     }
-    let (ev, fixed) = joined(ev, f)?;
+    let (tested, fixed) = joined(ev, f)?;
+    // Scoped wrong lowering (CR 603.4): the test when the event occurs is dropped.
+    let drop = crate::toggle::on("subject-if-not-tested-at-event");
+    let ev = if drop { ev.clone() } else { tested };
     // A comparison of the numbers of a permanent that enters is the evolve test's (CR 702.100a).
     if !fixed && super::evsubj_ref::subject_filter(test).is_some() {
         return None;
