@@ -63,6 +63,7 @@ pub(in crate::canon_adapter) fn test_session<'a, P: Program>(
         combat_plans: Vec::new(),
         trig_rows: Vec::new(),
         kick: Default::default(),
+        gave: Default::default(),
         alt: Default::default(),
         commanders: [1, 1, 1, 1, 0, 0, 0, 0],
         k: 0,

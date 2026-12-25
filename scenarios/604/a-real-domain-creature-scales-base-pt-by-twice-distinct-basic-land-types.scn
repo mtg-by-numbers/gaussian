@@ -1,0 +1,42 @@
+# CR 604.3a, 613.4a, 305.6: a real */* creature (Oracle id
+# 478eeed5-8170-4fb3-8ec2-bcebc0265622) has a domain CDA making its power and
+# toughness each equal to twice the number of basic land types among lands its
+# controller controls. Three Forests give 1 basic land type (2/2 on battlefield
+# and in graveyard); playing a Plains/Island dual land raises it to 3 basic
+# land types (6/6, not 8/8 from counting four lands).
+scenario a-real-domain-creature-scales-base-pt-by-twice-distinct-basic-land-types
+cites 604.3a
+source cr-rule 604.3a
+seats 2
+format duel
+tag layer cda domain oracle
+def "Domain Beast" oracle 478eeed5-8170-4fb3-8ec2-bcebc0265622
+def "Dual Meadow" oracle 02418479-9455-417f-a6a1-004356faff37
+def "Deep Woods" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 battlefield "Domain Beast" as @dom
+card p1 graveyard "Domain Beast" as @in_gy
+card p1 hand "Dual Meadow" as @dual
+card p1 battlefield "Deep Woods"
+card p1 battlefield "Deep Woods"
+card p1 battlefield "Deep Woods"
+card p1 library "Deep Woods" x 5
+card p2 library "Deep Woods" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @dom 2
+toughness @dom 2
+power @in_gy 2
+toughness @in_gy 2
+
+[actions]
+p1 play @dual
+
+[expect]
+power @dom 6
+toughness @dom 6
+power @in_gy 6
+toughness @in_gy 6

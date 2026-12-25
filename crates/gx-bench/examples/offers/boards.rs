@@ -27,7 +27,9 @@
 //!   on the stack. No mana is made before the action, so only the mana abilities 601.2g lets the
 //!   seat activate inside the cast count (unlike `under::reach`, which floats mana first). So is
 //!   every activated ability of the seat's permanents and of the cards in its hand and graveyard
-//!   that neither list has (#6350), and an activation begins with the listing's mana test left
+//!   that neither list has (#6350), and every cast of a card there whose cost takes other cards of
+//!   the graveyard, which a mana ability can still put there. A cast from the hand hidden for want
+//!   of anything but mana is in neither list and is not looked for. And an activation begins with the listing's mana test left
 //!   out (`Hand::unpriced`), so a listing that drops a payable one is seen.
 //!
 //! A board whose cards no longer link (a repin) is skipped, never a finding. `--min` prints each
@@ -392,7 +394,8 @@ const ACT_SHARE: u32 = 3;
 /// answers complete once begun on a copy without the listing (`Arena::force`; an activation with
 /// the listing's mana test left out, so a listing that drops a payable one is seen, #6350): each
 /// action the list over a flooded pool adds (`under::flood`), then each activated ability of the
-/// seat's objects that neither list has (`Arena::activations`, counted in `b.activations`).
+/// seat's objects, and each cast from its graveyard for a cost with a part of its own, that neither
+/// list has (`Arena::activations`, counted in `b.activations`).
 /// Each with `None`, or with the forbidden step when only paths in an order the rules forbid
 /// complete it (`Verdict::Illegal`), so such a path never counts as a way to pay.
 pub fn unlisted<A: Arena>(

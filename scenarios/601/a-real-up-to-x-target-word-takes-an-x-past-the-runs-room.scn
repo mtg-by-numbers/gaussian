@@ -1,7 +1,7 @@
 # Four seats. A real sorcery (Oracle id 1b704798-0c69-4c18-ac7e-42933ce90028) destroys "up to
 # X target artifacts and/or enchantments" and makes twice X tokens. Two artifacts are on the
-# battlefield and {X}{X}{G} is paid from 65 mana, so X is offered up to 32, past the targets
-# the engine can hold, and no further. "Up to X" lets the caster choose two (CR 601.2c): the
+# battlefield and {X}{X}{G} is paid from 65 mana, so X is offered up to 32, past the first
+# targets the engine makes room for, and no further. "Up to X" lets the caster choose two (CR 601.2c): the
 # cast goes on with them, and resolving makes 64 tokens, twice the announced X.
 scenario a-real-up-to-x-target-word-takes-an-x-past-the-runs-room
 cites 601.2c

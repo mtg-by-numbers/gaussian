@@ -192,6 +192,7 @@ fn number(v: &Value, k: u8, r: u8) -> Value {
         }
         Expr::Sum(p, s) => Expr::Sum(*p, super::bound_count::set(s, k, r)),
         Expr::Most(p, s) => Expr::Most(*p, super::bound_count::set(s, k, r)),
+        Expr::ManaSymbols(m, s) => Expr::ManaSymbols(*m, super::bound_count::set(s, k, r)),
         Expr::Players(p) => Expr::Players(set(p, k, r)),
         Expr::Life(p) => Expr::Life(player(p, k, r)),
         Expr::PartySize(p) => Expr::PartySize(player(p, k, r)),
@@ -210,6 +211,7 @@ fn cond(c: &Cond, k: u8, r: u8) -> Cond {
         Cond::Not(x) => Cond::Not(Box::new(cond(x, k, r))),
         Cond::All(v) => Cond::All(v.iter().map(|x| cond(x, k, r)).collect()),
         Cond::Any(v) => Cond::Any(v.iter().map(|x| cond(x, k, r)).collect()),
+        Cond::FlipWonBy(p) => Cond::FlipWonBy(player(p, k, r)),
         other => other.clone(),
     }
 }

@@ -33,6 +33,7 @@ use super::{
     try_potential_into_bar, try_potential_into_without_life, try_ready, walk,
 };
 use crate::control::cast::autopay::{mechanical_admit, pure_ops_admit};
+use crate::control::question::hand::has;
 use crate::legal::{class, code};
 use crate::mana::{self, Supply};
 
@@ -148,9 +149,21 @@ pub(super) fn victim<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     bar: &Bar,
     admit: u128,
 ) -> Result<Option<Pick>, StepError> {
+    victim_but(cx, l, who, bar, (admit, None))
+}
+
+/// [`victim`], not one of the slots `not`.
+pub(super) fn victim_but<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    l: &Leg,
+    who: Who,
+    bar: &Bar,
+    (admit, not): (u128, Option<&[u32; SLOT_WORDS]>),
+) -> Result<Option<Pick>, StepError> {
     let mut set = [0u32; SLOT_WORDS];
     costs::each_unordered(cx, l, who, |s| {
         if !bar.bars_victim(s)
+            && not.is_none_or(|n| !has(n, s))
             && let Some(w) = set.get_mut(usize::from(s) / 32)
         {
             *w |= 1 << (s % 32);
@@ -237,12 +250,8 @@ pub(super) fn auto_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     let Some(p) = victim(cx, l, who, &bar, 0)? else {
         return Ok(false);
     };
-    costs::resume(
-        cx,
-        f,
-        ab,
-        code(class::CHOOSE, u32::from(p.slot) + SLOT_BASE),
-    )?;
+    let slot = super::sacrifice::auto::object(cx, f, (ab, l), (who, &bar), p.slot)?;
+    costs::resume(cx, f, ab, code(class::CHOOSE, u32::from(slot) + SLOT_BASE))?;
     Ok(true)
 }
 

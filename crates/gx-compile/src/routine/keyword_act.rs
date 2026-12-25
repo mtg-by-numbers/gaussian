@@ -5,6 +5,7 @@
 //! |---|---|---|
 //! | `KeywordAct::Connive(o, Fixed(n))`, `o` the source or a target | `GET rW, o, #CONTROLLER`; `DRAW rW, #n`; `ADD rK, rW, #(n << 8)`; `CHOOSE_HAND rN, #any, rK`; `MOVE_SET sN, #GRAVEYARD, #DISCARD`; `LOAD rA, #0`; `FOR_EACH_IN rO, sN, #end`; `TEST rY, #nonland, rO`; `ADD rA, rA, rY`; `NEXT`; `JUMP_IF_NOT rA, #done`; `ADD_COUNTERS o, #PLUS_ONE, rA` | 701.50a, 701.50e |
 //! | `KeywordAct::ExtraTurn(p)` | `ADD_TURN p` | 500.7 |
+//! | `KeywordAct::SkipNext { player, part }` | `SKIP_NEXT player, #part` | 500.11, 614.10 |
 //! | `KeywordAct::BecomeDayNight(d)` | `DESIGNATE ctx.controller, #DESIGNATE_DAY_NIGHT, #1` (day) or `#2` (night) | 732.1 |
 //! | `KeywordAct::PhaseOut(s)`, a set or one object | `PHASE_OUT o`, in one batch over a set | 702.26a, 702.26g |
 //! | `KeywordAct::Monstrosity(n)` | `GET rM, ctx.self, #MONSTROUS`; `JUMP_IF rM, #end`; `ADD_COUNTERS ctx.self, #PLUS_ONE, n`; `DESIGNATE ctx.self, #OBJ_MONSTROUS, #0` | 701.37a, 701.37b |
@@ -74,7 +75,37 @@ pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result
         KeywordAct::CountersOnChosen { set, counter, n } => {
             chosen::counters_on(set, *counter, n, c, t)
         }
+        KeywordAct::SkipNext { player, part } => skip_next(player, *part, t),
     }
+}
+
+/// The player `p` skips their next occurrence of `part` (CR 500.11, 614.10).
+fn skip_next(p: &PlayerRef, part: u8, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if part > 4 {
+        return Err("compile:skip part".into());
+    }
+    // Scoped wrong compile (CR 500.11): hits the ability's controller instead
+    // of the named player.
+    let seat = if crate::toggle::on("skip-next-hits-controller") {
+        "ctx.controller".to_owned()
+    } else {
+        super::player(p, t)?
+    };
+    // Scoped wrong compile (CR 500.11): skips the upkeep step instead of the
+    // named turn, phase or step.
+    let part = if crate::toggle::on("skip-next-wrong-part") {
+        1
+    } else {
+        part
+    };
+    // Scoped wrong compile (CR 614.10b): emits at most one skip per routine,
+    // collapsing stacked skips to one.
+    let op = format!("SKIP_NEXT {seat}, #{part}");
+    if crate::toggle::on("skip-next-collapses-stack") && t.lines.iter().any(|l| l == &op) {
+        return Ok(());
+    }
+    t.lines.push(op);
+    Ok(())
 }
 
 /// `ATTACK_NEXT_TURN seat, obj` (CR 508.1d, 611.2a): `gx-core`'s `exec::attack_next_turn`

@@ -602,7 +602,7 @@ impl Exec<'_> {
 }
 
 /// The most entries a targets run holds (an "X target" run word's picks included).
-const RUN: usize = stack_word::MAX_RUN;
+const RUN: usize = stack_word::MAX_TARGETS;
 
 /// Bit of `COUNT_DISTINCT`'s index operand: leave the routine's source out.
 const OTHER: u8 = 0x80;

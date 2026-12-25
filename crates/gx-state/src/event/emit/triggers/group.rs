@@ -2,7 +2,7 @@
 //! triggers (CR 603.2c, 603.10a, 608.2h; D17).
 //!
 //! A batch trigger's event group is a contiguous run of up to
-//! [`stack_word::MAX_RUN`] (32) `ObjRef`s in the existing `targets` pool.
+//! [`stack_word::MAX_GROUP`] (320) `ObjRef`s in the existing `targets` pool.
 //! While the trigger is pending, its handle lives in `Pending.group_at`
 //! (`08-pending.toml`), with `pflag::GROUP_LKI` set when each member holds a
 //! reference-counted `Lki` row. On `TriggerPut` onto stack object `si`, the
@@ -108,9 +108,10 @@ pub fn ability_group_is_named(slots: &[Slot], choices: &[u32], si: usize) -> boo
     ability_tag_word(slots, choices, si, GROUP_TAG).is_some_and(|w| w & GROUP_NAMED_BIT != 0)
 }
 
-/// Maximum distinct LKI rows touched by one trigger: subject + source + 32
-/// group members.
-const MAX_LKI: usize = 2 + stack_word::MAX_RUN;
+/// Maximum distinct LKI rows touched by one trigger: every row of the largest store.
+const MAX_LKI: usize = crate::store::n8::LKI_ROWS;
+/// The rows a group of [`stack_word::MAX_RUN`] members can touch: those, subject and source.
+const SMALL_LKI: usize = 2 + stack_word::MAX_RUN;
 
 /// Aggregated LKI reference adjustments, deduplicated by LKI row so a row
 /// referenced multiple times (e.g. both `subject_lki` and group member 0) is
@@ -170,14 +171,14 @@ impl HoldSlot {
 }
 
 /// Deduplicated LKI hold plan for a grouped `TriggerPend`.
-struct HoldPlan {
-    slots: [HoldSlot; MAX_LKI],
+struct HoldPlan<const L: usize> {
+    slots: [HoldSlot; L],
     len: usize,
 }
 
-impl HoldPlan {
+impl<const L: usize> HoldPlan<L> {
     const EMPTY: Self = Self {
-        slots: [HoldSlot::ZERO; MAX_LKI],
+        slots: [HoldSlot::ZERO; L],
         len: 0,
     };
 
@@ -238,15 +239,15 @@ pub(in crate::event::emit) struct PutGroupPlan {
     lki_drops: LkiDeltas,
 }
 
-struct ParsedGroup {
+struct ParsedGroup<const N: usize, const L: usize> {
     /// Targets-pool entries to write: live members store their `ObjRef`
     /// (`incarnation != 0`), while members holding LKI store their exact LKI
     /// row index as `ObjRef { slot: row, incarnation: 0 }` (unchanged by
     /// canonical slot rewrite, since `incarnation == 0`, while `lki[row].old`
     /// is rewritten).
-    entries: [ObjRef; stack_word::MAX_RUN],
+    entries: [ObjRef; N],
     count: usize,
-    plan: HoldPlan,
+    plan: HoldPlan<L>,
     head_lki: [u16; 2],
 }
 
@@ -373,7 +374,11 @@ impl<B: MarkOps> Regions<'_, B> {
 
     /// Parses a grouped `TriggerPend` payload into its member `ObjRef`s and
     /// deduplicated LKI hold plan.
-    fn parse_group_pend(&self, ev: &Event, words: &[u16]) -> Result<ParsedGroup, EmitError> {
+    fn parse_group_pend<const N: usize, const L: usize>(
+        &self,
+        ev: &Event,
+        words: &[u16],
+    ) -> Result<ParsedGroup<N, L>, EmitError> {
         let bad = EmitError::BadOperand(K::TriggerPend);
         let both = ev.cause & pend::SOURCE_IS_SUBJECT != 0;
         let has_group_lki = ev.cause & pend::GROUP_LKI != 0;
@@ -400,14 +405,14 @@ impl<B: MarkOps> Regions<'_, B> {
         if count == 0 {
             return Err(bad);
         }
-        if count > stack_word::MAX_RUN {
+        if count > N {
             return Err(EmitError::Capacity(CapacityExceeded {
                 what: Capacity::Pool,
                 need: count as u32,
-                free: stack_word::MAX_RUN as u32,
+                free: N as u32,
             }));
         }
-        let mut entries = [ObjRef::NONE; stack_word::MAX_RUN];
+        let mut entries = [ObjRef::NONE; N];
         for idx in 0..count {
             let lo = *words.get(next).ok_or(bad)?;
             let hi = *words.get(next + 1).ok_or(bad)?;
@@ -421,7 +426,7 @@ impl<B: MarkOps> Regions<'_, B> {
                 *dst = obj;
             }
         }
-        let mut plan = HoldPlan::EMPTY;
+        let mut plan = HoldPlan::<L>::EMPTY;
         let sub_row = match &subject {
             Some(img) => plan.add(self, img, sub_facts)?,
             None => NO_LKI,
@@ -467,14 +472,36 @@ impl<B: MarkOps> Regions<'_, B> {
         })
     }
 
-    /// Cold path of `TriggerPend` when `ev.cause & pend::GROUP != 0`: allocates
+    /// Cold path of `TriggerPend` when `ev.cause & pend::GROUP != 0`, with working memory
+    /// for the group's size.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn fold_trigger_pend_group(
+        &mut self,
+        ev: &Event,
+        words: &[u16],
+        p: Pending,
+        row: usize,
+    ) -> Result<(ObjRef, Touched), EmitError> {
+        let on = |b: u8, n: usize| if ev.cause & b != 0 { n } else { 0 };
+        let images = on(pend::SUBJECT_LKI, LKI_WORDS) + on(pend::SOURCE_LKI, LKI_WORDS);
+        let facts = on(pend::SUBJECT_FACTS, crate::facts::WORDS)
+            + on(pend::SOURCE_FACTS, crate::facts::WORDS);
+        let count = words.get(RECORD_WORDS + images + facts);
+        if count.is_some_and(|&n| usize::from(n) > stack_word::MAX_RUN) {
+            self.pend_group::<{ stack_word::MAX_GROUP }, MAX_LKI>(ev, words, p, row)
+        } else {
+            self.pend_group::<{ stack_word::MAX_RUN }, SMALL_LKI>(ev, words, p, row)
+        }
+    }
+
+    /// The fold of a grouped `TriggerPend` of at most `N` members and `L` LKI rows: allocates
     /// a `targets` pool run for the group's members, holds LKI rows for any
     /// departed subject, source, and (with `pend::GROUP_LKI`) group members,
     /// and writes the pending row with `group_at` set. All checks and journal
     /// saves run before the first write.
-    #[cold]
     #[inline(never)]
-    pub(super) fn fold_trigger_pend_group(
+    fn pend_group<const N: usize, const L: usize>(
         &mut self,
         ev: &Event,
         words: &[u16],
@@ -486,7 +513,7 @@ impl<B: MarkOps> Regions<'_, B> {
             count,
             plan,
             head_lki: [sub_row, src_row],
-        } = self.parse_group_pend(ev, words)?;
+        } = self.parse_group_pend::<N, L>(ev, words)?;
         let first = self.find_run(count)?;
         // Journal everything before writing anything.
         let mut spills = Spills::EMPTY;
@@ -499,7 +526,7 @@ impl<B: MarkOps> Regions<'_, B> {
         if let Some(at) = source {
             self.attacked_save(at, ev.b, ev.batch)?;
         }
-        let mut p_ids = [0u8; MAX_LKI];
+        let mut p_ids = [0u8; L];
         for (dst, s) in p_ids.iter_mut().zip(plan.slots.iter().take(plan.len)) {
             *dst = lki::lki_img_patch_fresh(s.fresh, &s.img);
         }

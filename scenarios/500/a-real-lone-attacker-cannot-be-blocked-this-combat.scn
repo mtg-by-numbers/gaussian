@@ -1,0 +1,36 @@
+# A creature that no creature can block in a combat it attacks alone in (oracle
+# id 8ad91015-db7f-43ea-97c9-bf2bf5656858): with no legal block the defending
+# player is not asked (CR 509.1b) and takes 2. The effect ends with the combat
+# phase (CR 500.5a).
+scenario a-real-lone-attacker-cannot-be-blocked-this-combat
+cites 500.5a 509.1b
+source cr-rule 500.5a
+seats 4
+format commander
+tag combat trigger oracle multiplayer
+def "Lone Runner" oracle 8ad91015-db7f-43ea-97c9-bf2bf5656858
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Lone Runner" as @runner
+card p2 battlefield "Field Hound" as @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @runner p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 end-combat
+[expect]
+life p2 38
+untapped @hound

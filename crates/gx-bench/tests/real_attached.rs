@@ -444,6 +444,6 @@ fn commander_games_with_seated_auras_attach_real_auras_seeds_1_4_shard_a() {
 }
 
 #[test]
-fn commander_games_with_seated_auras_attach_real_auras_seeds_12_18_shard_b() {
-    commander::aura_commander_games(12..=18);
+fn commander_games_with_seated_auras_attach_real_auras_seeds_16_22_shard_b() {
+    commander::aura_commander_games(16..=22);
 }

@@ -102,20 +102,56 @@ pub mod stack_word {
     pub const fn c(pool: u32, index: u8, count: u8) -> u32 {
         index as u32 | (count as u32) << 8 | pool << 20
     }
-    /// Bits of a slot's `targets_at` that hold the run's first entry + 1;
-    /// the bits above hold its count - 1 (slot.toml `targets_at`). The pool
-    /// holds S/2 entries, 640 at eight seats, so 11 bits always fit it.
+    // The run word: a slot's `targets_at` and `choice_at`, a pending trigger's
+    // `group_at` and the group word of an ability's `choices`. [`at`] alone
+    // writes it and [`run`] alone reads it; the word itself says its form.
+    //
+    //   short, 1 to 32 entries:   bits 0 to 10 first + 1 (0: no run), 11 to 15 count - 1
+    //   long, 33 to 512 entries:  bit 10 set, bits 0 to 5 first / 16,
+    //                             bits 6 to 9 and 11 to 15 count - 1, low bits first
+    //
+    // No pool has 1,023 entries, so no short word has bit 10 set. A trigger's
+    // event group ([`MAX_GROUP`]) and an object's targets ([`MAX_TARGETS`]) take
+    // the long form; a choice run holds [`MAX_RUN`] entries at most.
+    /// Bits of a short run word that hold the run's first entry + 1; the bits
+    /// above hold its count - 1.
     pub const FIRST_BITS: u32 = 11;
-    /// The most targets one run holds (5 bits of count); more is a capacity
-    /// stall.
+    /// The most entries of a short run (5 bits of count), and the most words of
+    /// a choice run; more is a capacity stall.
     pub const MAX_RUN: usize = 1 << (16 - FIRST_BITS);
-    /// A slot's `targets_at` for a run at `first` of `count` (1 to
-    /// [`MAX_RUN`]) entries.
+    /// The most entries of an object's targets run (8 bits of count in [`c`]);
+    /// more is a capacity stall.
+    pub const MAX_TARGETS: usize = 255;
+    /// The most members of a trigger's event group, the whole pool at four
+    /// seats; more is a capacity stall.
+    pub const MAX_GROUP: usize = 320;
+    /// The bit of a run word that says a long run.
+    const LONG: u16 = 1 << (FIRST_BITS - 1);
+    /// A long run starts at a multiple of this.
+    pub const LONG_STEP: usize = 16;
+    // The targets pool (S/2 entries) and the choices pool (S/4), at most seats.
+    const _: () = assert!(crate::store::n8::S / 2 < LONG as usize);
+    const _: () = assert!(crate::store::n8::S / 4 < LONG as usize);
+    const _: () = assert!(crate::store::n8::S / 2 <= 64 * LONG_STEP && MAX_GROUP <= 512);
+    /// The run word of a run at `first` of `count` entries, 1 to [`MAX_GROUP`]; a
+    /// run of more than [`MAX_RUN`] starts at a multiple of [`LONG_STEP`].
     pub const fn at(first: usize, count: usize) -> u16 {
+        if count > MAX_RUN {
+            let n = count as u16 - 1;
+            return LONG | (first / LONG_STEP) as u16 | (n & 15) << 6 | (n >> 4) << FIRST_BITS;
+        }
         ((first + 1) as u32 | ((count as u32 - 1) << FIRST_BITS)) as u16
     }
-    /// The run `targets_at` names: its first entry and count; none for 0.
+    #[cold]
+    const fn long_run(at: u16) -> (usize, usize) {
+        let n = (at >> 6 & 15) | (at >> FIRST_BITS) << 4;
+        ((at & 63) as usize * LONG_STEP, n as usize + 1)
+    }
+    /// The run a run word names: its first entry and count; none for 0.
     pub const fn run(at: u16) -> Option<(usize, usize)> {
+        if at & LONG != 0 {
+            return Some(long_run(at));
+        }
         let first = (at as u32 & ((1 << FIRST_BITS) - 1)) as usize;
         if first == 0 {
             None
@@ -272,10 +308,13 @@ impl<B: MarkOps> Regions<'_, B> {
     /// slot's `targets_at` names the run ([`stack_word::at`]: first entry
     /// and count, 0 for none); the first write allocates the run
     /// (contiguous, set = free), and a later write must give the same
-    /// count; the allocation writes every other entry of the run
+    /// count, but the write of the entry just past the run's last may give a
+    /// larger one: the run grows to it ([`Self::grow_run`]). The allocation
+    /// writes every other entry of the run
     /// [`stack_word::UNCHOSEN`], so an entry never written is told apart from
     /// seat 0. With `RELEASE` the run is freed and `targets_at` cleared. A
-    /// full pool, or a run over [`stack_word::MAX_RUN`], is a capacity stall.
+    /// full pool, or a run over [`stack_word::MAX_TARGETS`] (a choice run:
+    /// [`stack_word::MAX_RUN`]), is a capacity stall.
     ///
     /// Every check and every save comes before the first write, so a stall
     /// on the undo mark leaves the store as it was (all or
@@ -290,12 +329,15 @@ impl<B: MarkOps> Regions<'_, B> {
             Some(sl) if sl.zone == stack => stack_word::run(sl.targets_at),
             _ => return Err(EmitError::BadOperand(k)),
         };
+        let touched = Touched {
+            slot: Some(si as u16),
+            ..Touched::default()
+        };
         if count == 0 || index >= count {
             return Err(EmitError::BadOperand(k));
         }
-        // A run over the limit stalls in every pool: `stack_word::at`
-        // holds 5 bits of count.
-        if count > stack_word::MAX_RUN {
+        // The 8 bits of count hold no targets run over its limit.
+        if count > stack_word::MAX_RUN && pool != stack_word::TARGETS {
             return Err(EmitError::Capacity(CapacityExceeded {
                 what: Capacity::Pool,
                 need: count as u32,
@@ -304,13 +346,7 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         if pool != stack_word::TARGETS {
             self.fold_choice_word(ev, si, index, count)?;
-            return Ok((
-                ObjRef::NONE,
-                Touched {
-                    slot: Some(si as u16),
-                    ..Touched::default()
-                },
-            ));
+            return Ok((ObjRef::NONE, touched));
         }
         if ev.c() & stack_word::RELEASE != 0 {
             if at.is_none() {
@@ -321,8 +357,12 @@ impl<B: MarkOps> Regions<'_, B> {
         } else {
             let (first, fresh) = match at {
                 None => (self.find_run(count)?, true),
-                // A run is written with the count it was allocated with.
+                // A run is written with the count it was allocated with, or grows.
                 Some((f, n)) if n == count => (f, false),
+                Some((f, n)) if index == n && count > n => {
+                    self.grow_run(si, (f, n), count, ev)?;
+                    return Ok((ObjRef::NONE, touched));
+                }
                 Some(_) => return Err(EmitError::BadOperand(k)),
             };
             let e = first + index;
@@ -354,13 +394,70 @@ impl<B: MarkOps> Regions<'_, B> {
                 *t = ObjRef::from_u32(ev.b);
             }
         }
-        Ok((
-            ObjRef::NONE,
-            Touched {
-                slot: Some(si as u16),
-                ..Touched::default()
-            },
-        ))
+        Ok((ObjRef::NONE, touched))
+    }
+
+    /// Grows the targets run `(first, n)` of the stack object in slot `si` to
+    /// `count` entries (CR 601.2c: a word with no bound that found more to
+    /// choose): it moves to a free piece of the pool, which may take in its old
+    /// entries, keeps each entry at its place, puts `ev`'s after them and gives
+    /// the rest [`stack_word::UNCHOSEN`]. Every save comes before the first write.
+    #[cold]
+    #[inline(never)]
+    fn grow_run(
+        &mut self,
+        si: usize,
+        (first, n): (usize, usize),
+        count: usize,
+        ev: &Event,
+    ) -> Result<(), EmitError> {
+        let old = first..first + n;
+        let step = if count > stack_word::MAX_RUN {
+            stack_word::LONG_STEP
+        } else {
+            1
+        };
+        let to = (0..self.targets.len().saturating_sub(count - 1))
+            .step_by(step)
+            .find(|&f| (f..f + count).all(|i| self.free_bit(i) || old.contains(&i)))
+            .ok_or(EmitError::Capacity(CapacityExceeded {
+                what: Capacity::Pool,
+                need: count as u32,
+                free: 0,
+            }))?;
+        self.save_free_words(first, first + n, ev.batch)?;
+        self.save_free_words(to, to + count, ev.batch)?;
+        self.save_slot(si, slot_at::TARGETS_AT, 2, ev.batch)?;
+        for i in old
+            .clone()
+            .chain((to..to + count).filter(|i| !old.contains(i)))
+        {
+            self.save_word(pool::TARGETS, i, ev.batch)?;
+        }
+        let mut kept = [ObjRef::from_u32(stack_word::UNCHOSEN); stack_word::MAX_TARGETS];
+        // Engine point (CR 601.2c; wrong): the targets chosen before are lost.
+        if !crate::mutant::on("grown-run-forgets-its-targets") {
+            for (k, t) in kept.iter_mut().zip(self.targets.iter().skip(first).take(n)) {
+                *k = *t;
+            }
+        }
+        if let Some(k) = kept.get_mut(n) {
+            *k = ObjRef::from_u32(ev.b);
+        }
+        for i in old {
+            if let Some(t) = self.targets.get_mut(i) {
+                *t = ObjRef::NONE;
+            }
+            self.put_free(i, true);
+        }
+        for (i, k) in (to..to + count).zip(kept) {
+            if let Some(t) = self.targets.get_mut(i) {
+                *t = k;
+            }
+            self.put_free(i, false);
+        }
+        self.put_targets_at(si, stack_word::at(to, count));
+        Ok(())
     }
 
     /// Frees slot `si`'s targets run, if it has one, and clears its
@@ -475,16 +572,23 @@ impl<B: MarkOps> Regions<'_, B> {
         count: usize,
         skip: Option<(usize, usize)>,
     ) -> Result<usize, EmitError> {
-        let len = self.targets.len();
-        (0..len.saturating_sub(count - 1))
-            .find(|&f| {
-                (f..f + count)
-                    .all(|i| self.free_bit(i) && !skip.is_some_and(|(s, e)| i >= s && i < e))
-            })
-            .ok_or(EmitError::Capacity(CapacityExceeded {
-                what: Capacity::Pool,
-                need: count as u32,
-                free: 0,
-            }))
+        let mut starts = 0..self.targets.len().saturating_sub(count - 1);
+        let fits = |f: &usize| {
+            (*f..*f + count)
+                .all(|i| self.free_bit(i) && !skip.is_some_and(|(s, e)| i >= s && i < e))
+        };
+        // Engine point (CR 603.2c; wrong): a long run starts at the first free entry,
+        // which its word cannot say.
+        let found = if count > stack_word::MAX_RUN && !crate::mutant::on("long-run-starts-anywhere")
+        {
+            starts.step_by(stack_word::LONG_STEP).find(fits)
+        } else {
+            starts.find(fits)
+        };
+        found.ok_or(EmitError::Capacity(CapacityExceeded {
+            what: Capacity::Pool,
+            need: count as u32,
+            free: 0,
+        }))
     }
 }

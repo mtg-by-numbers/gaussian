@@ -334,15 +334,15 @@ single-event trigger reads its object without a "one or more" word. A batch
 trigger that never reads its event group (`flags::GROUP`
 clear) fires once per batch without collecting members or allocating pool words.
 A group-reading batch trigger (`flags::GROUP` set) collects distinct matching
-objects in the batch, at most `stack_word::MAX_RUN` (32) for one trigger; a larger
+objects in the batch, at most `stack_word::MAX_GROUP` (320) for one trigger; a larger
 group is a counted stall (`Capacity::Pool`), never a short group (#6998). Each
 leader's group is sized on its own: the attackers of one player take no room from
 those of another (CR 508.3b).
 
 | Step | Where the handle lives | LKI |
 |---|---|---|
-| observe (`trigger::pend`) | `TriggerPend` payload (`pend::GROUP`, optional `pend::GROUP_LKI`) carries the `1..=32` member `ObjRef`s and, when any member departed, pre-batch LKI images | one `Lki` row per distinct departed member (`lki_ref` refcounted, shared across triggers via `lki_row_by_old`) |
-| pending row (`08-pending.toml`) | `group_at: u16` (offset 20..22, packed `stack_word::at(first, count)` into `store.targets`); `pflag::GROUP_LKI` marks held LKI | released on `TriggerPut(DROP)` |
+| observe (`trigger::pend`) | `TriggerPend` payload (`pend::GROUP`, optional `pend::GROUP_LKI`) carries the `1..=320` member `ObjRef`s and, when any member departed, pre-batch LKI images | one `Lki` row per distinct departed member (`lki_ref` refcounted, shared across triggers via `lki_row_by_old`) |
+| pending row (`08-pending.toml`) | `group_at: u16` (offset 20..22, packed `stack_word::at(first, count)` into `store.targets`; more than 32 members take the long form of the word, bit 10 set, whose run starts at a multiple of 16); `pflag::GROUP_LKI` marks held LKI | released on `TriggerPut(DROP)` |
 | stack ability (no `slot.toml` change) | `TriggerPut(PUT)` stores a 1-word tagged handle (`GROUP_TAG \| GROUP_LKI_BIT? \| group_at`) in `store.choices` (`Slot.choice_at`), beside a modal ability's mode word. If the source leaves while on the stack, `act::lki` gives the ability a reference on the source's shared `Lki` row (`SourceLki`, `cast_flags` bits 0-12) and the group word stays a one-word run. `CopyStack` deep-copies the `targets` run and increments LKI refcounts. | released on `PopStack` |
 | `Resolve` frame (`control::resolve`, `exec::each`) | `ex.group = ability_group(slots, choices, si)` | `Filter::EVENT_GROUP` (`atom::EVENT_GROUP`) iterates `targets[first..first + count]` directly; `GET` on departed members reads held LKI (even after tokens cease and slots are reused) |
 
@@ -466,7 +466,7 @@ reads as `ctx.event_a`. A kept player who has left is not asked: CR 800.4g would
 A compiled card's delayed trigger (`filter == gx_prog::delayed::PROGRAM`) with
 `gx_prog::delayed::HELD` owns its own held-object set in the store's links pool
 (`gx-core::trigger::held`; CR 603.7c, 400.7): `DELAY` reads the live objects of
-the key's set register (`0..=5`, at most `stack_word::MAX_RUN` = 32; more fails
+the key's set register (`0..=5`, at most `stack_word::MAX_GROUP` = 320; more fails
 by name with `ExecError::Staging`), sets `Delayed.flags` bit 4 (`link::HELD`),
 and writes one `LinkSet` row (`marks::link::HELD`, `value = delayed_row`, cause
 `LINK_BY_VALUE`) per member in the `DelayedAdd` batch. Each resolution owns its
@@ -474,6 +474,12 @@ own delayed row and link rows, so two pending triggers of one source never share
 objects. When the record fires, `trigger::held::pend` carries only the rows of
 its row whose `owner` still resolves to the same object (CR 400.7) as a live
 event group with no LKI images (zero live members emits a plain `TriggerPend`).
+In a game that remembers tokens that are gone for the choice of a source of damage (`act::gone_token`,
+CR 609.7a) the group also lists those of the set, behind its members, and after them one entry that is no
+object: slot `0xF000` plus how many they are, incarnation `0xFFFF`. The ability is not about them, and
+every reader of its members goes through `trigger::held::group_run`, which leaves them out. They are
+left off where the group would be larger than 320 or where the targets and the choices pool would not keep
+a free run of 32 beside it, so they stop no game.
 When the record ends (fire-once in `trigger::pend`, cleanup expiry in
 `control::trigger::expire_delayed`, or controller departure in
 `control::leave::pending`), `trigger::held::end_rows` stages `LinkClear` for

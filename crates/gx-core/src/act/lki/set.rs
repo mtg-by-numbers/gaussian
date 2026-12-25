@@ -4,7 +4,7 @@
 //! test. The read is [`moved_lki`], by slot, after `end_collect`.
 
 use gx_state::event::emit::TRIG_LKI_WORDS;
-use gx_state::event::{EmitStore, Event, EventKind as K, emit, stack_word};
+use gx_state::event::{EmitStore, Event, EventKind as K, emit};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Lki;
@@ -13,8 +13,9 @@ use super::ActError;
 use super::target::Packed;
 use crate::replace::ReplError;
 
-/// The most members one capture holds: the run a tail names (`stack_word`).
-pub(super) const MAX_SET_SNAPS: usize = stack_word::MAX_RUN;
+/// The most members one capture holds: each image takes one last-known row (CR 608.2h), so
+/// no store holds more.
+pub(super) const MAX_SET_SNAPS: usize = gx_state::store::n8::LKI_ROWS;
 
 /// One member's staged image.
 #[derive(Clone, Copy)]
@@ -28,24 +29,25 @@ impl SetSnap {
     };
 }
 
-/// The batch's member images, collected while `with_snapshots` walks its rows.
-pub(super) struct SetStage {
+/// The batch's member images, collected while `with_snapshots` walks its rows: `N` is
+/// [`MAX_SET_SNAPS`] for a batch that asked for images, else 0.
+pub(super) struct SetStage<const N: usize> {
     /// Whether this batch is the collecting set's and asked for images.
     pub(super) on: bool,
-    snaps: [SetSnap; MAX_SET_SNAPS],
+    snaps: [SetSnap; N],
     n: usize,
 }
 
-impl SetStage {
-    pub(super) fn new<G: EmitStore + ?Sized>(g: &mut G, batch: u16) -> Self {
+impl<const N: usize> SetStage<N> {
+    pub(super) fn new() -> Self {
         Self {
-            on: g.regions().set_captures(batch),
-            snaps: [SetSnap::ZERO; MAX_SET_SNAPS],
+            on: N != 0,
+            snaps: [SetSnap::ZERO; N],
             n: 0,
         }
     }
 
-    /// Appends the image of moving `ev`; past a run's size is a stall, never a drop.
+    /// Appends the image of moving `ev`; past [`MAX_SET_SNAPS`] is a stall, never a drop.
     pub(super) fn record(&mut self, ev: &Event, p: &Packed<'_>) -> Result<(), ReplError> {
         if !self.on || !super::is_object_move(ev) {
             return Ok(());

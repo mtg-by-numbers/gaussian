@@ -43,6 +43,13 @@ const fn of_gone(link: u16) -> bool {
     link >= GONE_LINKS.0 && link <= GONE_LINKS.1
 }
 
+/// The tag of an object word: the slot in bits 0 to 11 and the low four bits of the incarnation above
+/// (`gx_core::marks::link::tag`).
+const fn tag(raw: u32) -> u16 {
+    let o = ObjRef::from_u32(raw);
+    o.slot & 0x0FFF | o.incarnation << 12
+}
+
 fn to_bytes(r: &Rec) -> [u8; SIZE] {
     let mut b = [0u8; SIZE];
     b[0..4].copy_from_slice(&r.owner.to_le_bytes());
@@ -62,6 +69,15 @@ fn from_bytes(p: &[u8]) -> Option<Rec> {
 
 fn used(free: &[u32], i: usize) -> bool {
     free.get(i / 32).is_some_and(|w| w & (1 << (i % 32)) == 0)
+}
+
+impl<B: ?Sized> Regions<'_, B> {
+    /// Whether `r` is a row of [`GONE_LINKS`] whose token no [`PAID_OBJECT_LINK`] row names. With no
+    /// free row in the pool, any other record may take it.
+    pub fn gone_unpaid(&self, r: &Rec) -> bool {
+        let mut all = self.links.iter();
+        of_gone(r.link) && !all.any(|p| p.link == PAID_OBJECT_LINK && p.value == tag(r.owner))
+    }
 }
 
 impl<B: MarkOps> Regions<'_, B> {
@@ -86,9 +102,12 @@ impl<B: MarkOps> Regions<'_, B> {
     }
 
     /// Cold: the row a record takes when `links_free` has no free row: a
-    /// [`PAID_OBJECT_LINK`] row with a dead owner, else one of [`GONE_LINKS`], else a
-    /// [`PAID_OBJECT_LINK`] row with a live one, else [`Self::reclaim_dead_mark`]'s. So
-    /// those rows take no room from any other record.
+    /// [`PAID_OBJECT_LINK`] row with a dead owner, else one of [`GONE_LINKS`] whose token no such row
+    /// names, else a [`PAID_OBJECT_LINK`] row with a live one, first one that names a token of
+    /// [`GONE_LINKS`], else [`Self::reclaim_dead_mark`]'s. So
+    /// those rows take no room from any other record, and what a token looked like is never forgotten
+    /// before the row that names it by its tag: a later token that the tag fits would be taken for it
+    /// (CR 400.7, 609.7a).
     #[cold]
     #[inline(never)]
     fn reclaim(&self) -> Option<usize> {
@@ -98,7 +117,13 @@ impl<B: MarkOps> Regions<'_, B> {
                 .position(|r| r.link == PAID_OBJECT_LINK && !(dead && self.live(r.owner).is_ok()))
         };
         paid(true)
-            .or_else(|| self.links.iter().position(|r| of_gone(r.link)))
+            .or_else(|| self.links.iter().position(|r| self.gone_unpaid(r)))
+            .or_else(|| {
+                self.links.iter().position(|p| {
+                    p.link == PAID_OBJECT_LINK
+                        && (self.links.iter()).any(|r| of_gone(r.link) && tag(r.owner) == p.value)
+                })
+            })
             .or_else(|| paid(false))
             .or_else(|| self.reclaim_dead_mark())
     }

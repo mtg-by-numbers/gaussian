@@ -10,7 +10,8 @@ use gx_state::rng::ChanceSource;
 use super::super::cast::costmods::eased::Price;
 use super::super::{Ctx, FrameRef, GameStore, activate, cast};
 use super::listing::{Purse, over};
-use super::{Answer, Asked, Skip, WORK, begin, finish, from_yard, left, under_way};
+use super::{Answer, Asked, Skip, Use, WORK, begin, finish, from_yard, left, under_way};
+use crate::judge::Yield;
 use crate::legal::operand::{Action, decode};
 
 /// The payment of the cast or activation `code` as a question, its cost paid the `way`-th way
@@ -229,6 +230,73 @@ impl Asked {
     /// of a graveyard: only then can a card discarded for mana raise what is left out.
     pub(in crate::control) fn leaves_yard(&self) -> bool {
         self.counts_yard && self.left & left::AMOUNT != 0
+    }
+
+    /// Whether a mana ability is in this question that is not in `was`, with as much mana or more at
+    /// the same price: one that `was` lacks, or has in another way.
+    pub(in crate::control) fn adds_past(&self, was: &Self) -> bool {
+        let of = |a: &Self, u: &Use| a.objs.get(usize::from(u.obj)).copied();
+        let mut uses = self.uses.iter().take(self.n);
+        uses.any(|u| {
+            let same = |b: &&Use| of(was, b) == of(self, u) && b.tag == u.tag;
+            let mut before = was.uses.iter().take(was.n).filter(same);
+            !before.any(|b| {
+                let less = b.add.units() > u.add.units();
+                (b.add == u.add || less) && (b.fee, b.life, b.most) == (u.fee, u.life, u.most)
+            })
+        })
+    }
+
+    /// Mana ability `by` of it: its source, its number there, and the mana.
+    pub(in crate::control) fn named(&self, by: u8) -> Option<(u16, u8, Yield)> {
+        let u = self.uses.get(..self.n)?.get(usize::from(by))?;
+        Some((*self.objs.get(usize::from(u.obj))?, u.tag, u.add))
+    }
+
+    /// Whether it has a mana ability with that name.
+    pub(in crate::control) fn has_named(&self, u: (u16, u8, Yield)) -> bool {
+        (0..self.n as u8).any(|by| self.named(by) == Some(u))
+    }
+
+    /// This question with the mana abilities of `was` too that only tap their source, but for those of a
+    /// source that is `taken`; `None` where there is none, or no room.
+    pub(in crate::control) fn also_before(
+        &self,
+        was: &Self,
+        taken: impl Fn(u16) -> bool,
+    ) -> Option<Self> {
+        let mut to = *self;
+        for (i, u) in was.uses.iter().enumerate().take(was.n) {
+            let slot = *was.objs.get(usize::from(u.obj))?;
+            let one = Use {
+                obj: u.obj,
+                tag: u.tag,
+                tap: true,
+                most: u.most,
+                add: u.add,
+                ..Use::default()
+            };
+            if *u != one || taken(slot) {
+                continue;
+            }
+            let obj = to.obj(slot).ok()?;
+            let here = to.uses.iter().take(self.n);
+            let mut here = here.filter(|v| (v.obj, v.tag, v.add) == (obj, u.tag, u.add));
+            if here.next().is_none() {
+                if let (Some(to), Some(by)) = (to.rows.get_mut(to.n), was.rows.get(i)) {
+                    *to = *by;
+                }
+                to.add_use(Use { obj, ..one }).ok()?;
+            }
+        }
+        to.sort();
+        (to.n != self.n).then_some(to)
+    }
+
+    /// The total and the restricted mana it admits, where the play costs mana alone.
+    pub(in crate::control) fn mana_alone(&self) -> Option<(Pips, u128)> {
+        let more = self.m != 0 || self.q.delves || self.owes || self.due != 0 || self.spent != 0;
+        (!more && self.kept == 0).then_some((self.q.total, self.q.admit))
     }
 
     /// Sets the total, and the restricted mana it admits.
