@@ -89,9 +89,12 @@ pub const COUNT_HOST_CREATURE: u64 = 1 << 22;
 
 /// Bit 16 of a count `arg`: under [`COUNT_HAND`], whose hand is counted. Unset
 /// is the effect controller's; set, the hand of the controller of the object
-/// the source is attached to (CR 301.5f, 303.4m). The low relation bits carry
-/// no other meaning under [`COUNT_HAND`].
+/// the source is attached to (CR 301.5f, 303.4m).
 pub const COUNT_HAND_HOST: u64 = 1 << 16;
+
+/// Bit 17 of a count `arg`: under [`COUNT_HAND`], count cards in all living
+/// players' hands combined (CR 402.1, 604.3, 800.4a).
+pub const COUNT_HAND_ALL: u64 = 1 << 17;
 
 /// Bits 26..32 of a count `arg`: a keyword bit index + 1 the counted objects
 /// must have, 0 none (CR 702, "each creature you control with flying").
@@ -120,6 +123,47 @@ pub const DISTINCT_NAMES: u64 = 3;
 /// graveyards, or both via [`COUNT_YARD`]/[`COUNT_PLUS_YARD`]); 0 for an empty
 /// set ([`COUNT_DISTINCT_SHIFT`]).
 pub const AGG_MAX_MV: u64 = 4;
+
+/// Cards in exile matching `(types_any, owner rel, subtype, extra)`
+/// (CR 406.1, 604.3, [`COUNT_DISTINCT_SHIFT`]).
+pub const COUNT_EXILE: u64 = 5;
+
+/// Cards in exile plus graveyards matching `(types_any, owner rel, subtype, extra)`;
+/// also carries [`COUNT_YARD`] so graveyard changes invalidate the walk
+/// (CR 404.1, 406.1, 604.3, [`COUNT_DISTINCT_SHIFT`]).
+pub const COUNT_EXILE_PLUS_YARD: u64 = 6;
+
+/// Battlefield permanents that have **all** card types in `types_any` rather
+/// than any of them (CR 205.2a, 604.3, [`COUNT_DISTINCT_SHIFT`]).
+pub const COUNT_ALL_TYPES: u64 = 7;
+
+/// Battlefield permanents that have **none** of the supertypes in
+/// `ext & EXT_SUPERTYPES` (CR 205.4, 604.3: "nonbasic lands",
+/// [`COUNT_DISTINCT_SHIFT`]).
+pub const COUNT_NOT_SUPERTYPES: u64 = 8;
+
+/// Battlefield permanents that do **not** have subtype `arg >> 32` (CR 205.3m,
+/// 604.3: "non-Wall creatures", [`COUNT_DISTINCT_SHIFT`]).
+pub const COUNT_NOT_SUBTYPE: u64 = 9;
+
+/// Battlefield permanents whose name id equals `(arg >> 32) as u16` (CR 201.2,
+/// 604.3: "creatures named X", [`COUNT_DISTINCT_SHIFT`]).
+pub const COUNT_NAMED: u64 = 10;
+
+/// Battlefield permanents that have the colour the effect's source chose as it
+/// entered; 0 when no colour was chosen (CR 105.3, 607.2d, 604.3,
+/// [`COUNT_DISTINCT_SHIFT`]).
+pub const COUNT_CHOSEN_COLOUR: u64 = 11;
+
+/// Battlefield permanents having **any** of up to 3 subtype ids packed in `arg`
+/// (`0..16`, `32..48`, `48..64`; `types_any` and `not_types` are unused,
+/// CR 205.3m, 604.3, [`COUNT_DISTINCT_SHIFT`]).
+pub const COUNT_SUBTYPES_ANY: u64 = 12;
+
+/// Sum of battlefield permanent counts over 2 subtype ids packed in `arg`
+/// (`0..16`, `32..48`), so a permanent with both subtypes counts twice
+/// (CR 107.1a, 205.3m, 604.3, [`COUNT_DISTINCT_SHIFT`]).
+pub const COUNT_SUBTYPES_SUM: u64 = 13;
 
 /// Bit 5 of the 6-bit [`COUNT_DISTINCT_SHIFT`] field (values `0x20..=0x3F`):
 /// the low 5 bits hold a WUBRG colour mask (1..=31) and the count is the total

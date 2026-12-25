@@ -49,9 +49,7 @@ pub(crate) use ls::{NO_ROW, OPTIONS};
 use mana::{Answered, ManaPlan};
 
 use gx_bench::transition::n4::{Dv, N, St};
-use gx_core::control::{
-    Ctx, Decision, DecisionKind, Env, FrameKind, Outcome, StepError, Topic, activate, cast,
-};
+use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StepError, Topic, spend};
 use gx_core::legal::{self, class, class_of};
 use gx_oracle::canon::{
     CANON_HEURISTIC, CanonCtx, CanonFixed, CanonPolicy, CanonRandom, MAX_SEATS, StartGame, kind,
@@ -444,11 +442,9 @@ impl<P: Program> CanonSession<'_, P> {
     /// Whether `d` asks which mana of the pool pays a cost.
     fn asks_which_mana(&mut self, d: &Decision) -> bool {
         d.kind == DecisionKind::Choose
-            && self.frame_ref(d.frame).is_some_and(|f| match f.kind {
-                FrameKind::Cast => f.pc == cast::stage::PAY,
-                FrameKind::Activate => f.pc == activate::stage::PAY,
-                _ => false,
-            })
+            && self
+                .frame_ref(d.frame)
+                .is_some_and(|f| spend::poses(f.kind, f.pc))
     }
 
     fn keep_all_mulligans(&mut self, mut o: Outcome) -> Result<Outcome, String> {
