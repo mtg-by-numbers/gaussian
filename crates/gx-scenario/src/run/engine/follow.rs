@@ -2,6 +2,7 @@
 //! names, once a shuffle permuted their slots (docs/compliance.md#driving; CR 400.7, 701.24).
 
 use super::{Game, Layout, ext};
+use crate::dsl::{Arg, Verb};
 use gx_core::control::choose::departed;
 use gx_state::zone;
 
@@ -44,6 +45,18 @@ impl<G: Layout> Game<G> {
             Some(i) => Some(usize::from(i)),
             None => self.follow(h),
         }
+    }
+
+    /// Whether `args` name, for a choice, a handle whose object was there and is gone (CR 111.7).
+    pub(super) fn gone_choice(&mut self, verb: Verb, args: &[Arg]) -> bool {
+        let (Verb::Choose, [Arg::Word(w), Arg::Handle(h)]) = (verb, args) else {
+            return false;
+        };
+        w == "choose"
+            && self
+                .bound(h)
+                .is_some_and(|b| b.obj.incarnation != ext::AWAITED)
+            && self.chosen_slot(h).is_none()
     }
 
     /// The one candidate slot no other handle of the same card claims: a card

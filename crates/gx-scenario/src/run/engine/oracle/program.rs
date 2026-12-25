@@ -336,6 +336,11 @@ impl Program for OracleBook {
         self.book.layout(card)
     }
 
+    /// Read off the book's word, made once: the method itself reads every routine of the book.
+    fn has_source_pick(&self) -> bool {
+        self.book.rare() & gx_prog::rare::SOURCE_PICK != 0
+    }
+
     fn has_turn_rules(&self) -> bool {
         // The wrong engine that drops every attack requirement reads no row of one either.
         self.mutation != Mutation::Cr2Combat(mutant::cr2_combat::M::MustAttackDropped)
@@ -384,7 +389,6 @@ impl Program for OracleBook {
         fn history_watches(&self) -> &[gx_prog::spell::tally::Watch];
         fn has_mana_spent(&self) -> bool;
         fn has_spell_copy(&self) -> bool;
-        fn has_source_pick(&self) -> bool;
         fn has_damage_pairs(&self) -> bool;
         fn reads_arrivals(&self) -> bool;
         fn has_prevented_trigger(&self) -> bool;

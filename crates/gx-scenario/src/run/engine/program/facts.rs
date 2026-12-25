@@ -154,14 +154,12 @@ impl ScenarioProgram {
     }
 }
 
-/// Whether any row's ops give a seat a rule for the turn
-/// (`Program::has_turn_rules`, CR 611.2a).
-/// Whether any routine of `r` has a player choose a source of damage (`Program::has_source_pick`).
+/// Whether any routine of `r`, one of a trigger it grants included, has a player choose a source of damage (`Program::has_source_pick`).
 fn picks_source(r: &super::Row) -> bool {
     let picks = gx_prog::op::picks_source;
     picks(&r.ops)
         || r.abilities.iter().any(|a| picks(&a.ops))
-        || r.triggers.iter().any(|t| picks(&t.ops))
+        || r.triggers.iter().chain(&r.granted).any(|t| picks(&t.ops))
 }
 
 /// Whether any routine of `r` copies a stack object (`Program::has_spell_copy`).
@@ -176,6 +174,8 @@ fn copies_spell(r: &super::Row) -> bool {
     has(&r.ops) || r.abilities.iter().any(|a| has(&a.ops)) || r.triggers.iter().any(|t| has(&t.ops))
 }
 
+/// Whether any row's ops give a seat a rule for the turn
+/// (`Program::has_turn_rules`, CR 611.2a).
 fn turn_rules(rows: &[super::Row]) -> bool {
     let g = gx_prog::player_rule::grants;
     rows.iter().any(|r| {

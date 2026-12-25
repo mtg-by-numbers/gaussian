@@ -22,8 +22,12 @@ group! {
     TokenLooksForgotten,
     /// The next turn forgets a token that is gone though a delayed trigger still names it (wrong, CR 609.7a).
     TokenForgottenNextTurn,
-    /// A token stays remembered once nothing names it, so no two rounds of a loop look the same (wrong, CR 104.4b).
+    /// A token stays remembered, and a choice, once nothing names it, and no two rounds of a loop look the same (wrong, CR 104.4b, 609.7a).
     TokenRememberedForNothing,
+    /// The row of a token paid for an ability also names an older token of the same slot (wrong, CR 400.7, 609.7a).
+    TokenTakenForAnother,
+    /// What may be chosen is not read again when a player leaves while the choice is open (wrong, CR 609.7a, 800.4a).
+    SourcePickReadOnce,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -37,6 +41,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TokenLooksForgotten, "source-pick-remembers-no-token"),
     (M::TokenForgottenNextTurn, "source-pick-forgets-a-token-next-turn"),
     (M::TokenRememberedForNothing, "source-pick-remembers-a-token-nothing-names"),
+    (M::TokenTakenForAnother, "source-pick-takes-one-token-for-another"),
+    (M::SourcePickReadOnce, "source-pick-is-read-once"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -91,6 +97,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-source-pick-offers-a-token-that-is-gone-and-that-a-spell-targets",
             "a-source-pick-offers-a-token-that-is-gone-and-that-a-waiting-shield-names",
             "a-real-source-pick-offers-a-token-that-is-gone-and-that-a-delayed-trigger-names",
+            "a-real-source-pick-that-an-aura-gives-offers-a-token-that-is-gone",
         ],
     ),
     (
@@ -100,8 +107,24 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::TokenRememberedForNothing,
-        &["104.4b"],
-        &["a-mandatory-loop-of-tokens-is-a-draw-beside-a-choice-of-a-source"],
+        &["104.4b", "609.7a"],
+        &[
+            "a-mandatory-loop-of-tokens-is-a-draw-beside-a-choice-of-a-source",
+            "a-real-source-pick-offers-the-third-token-of-a-turn-given-up-for-an-ability",
+        ],
+    ),
+    (
+        M::TokenTakenForAnother,
+        &["609.7a"],
+        &["a-source-pick-tells-the-token-an-ability-names-from-the-first-in-its-place"],
+    ),
+    (
+        M::SourcePickReadOnce,
+        &["609.7a"],
+        &[
+            "a-source-pick-is-read-again-when-a-player-leaves",
+            "a-source-pick-that-passes-to-another-player-still-offers-a-token-that-is-gone",
+        ],
     ),
 ];
 
@@ -116,4 +139,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TokenLooksForgotten, "gx-core::act"),
     (M::TokenForgottenNextTurn, "gx-core::control"),
     (M::TokenRememberedForNothing, "gx-core::act"),
+    (M::TokenTakenForAnother, "gx-core::control"),
+    (M::SourcePickReadOnce, "gx-core::control"),
 ];

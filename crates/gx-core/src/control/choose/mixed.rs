@@ -363,7 +363,8 @@ impl Named {
         (!another(s, then)).then_some(i)
     }
 
-    /// Whether the object is `raw`.
+    /// Whether the object is `raw`. A tag also fits an object that had the slot sixteen incarnations
+    /// before or after (`act::gone_token` tells the two apart).
     pub(super) fn is(self, raw: u32) -> bool {
         match self {
             Named::Word(w) => w == raw,
@@ -506,6 +507,27 @@ pub(crate) fn begin_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     super::object::begin(cx, at, seat, f, src, ctl, super::kind::SOURCE_ZONES)?;
     let t = tail(cx.g, usize::from(at));
     cx.set(t + 2, 1, u64::from(SOURCE_FLAG))
+}
+
+/// Reads anew what may be chosen at the source-of-damage choice `f`, nothing at any other: a player who
+/// left took objects along, and what those named is a choice no more (CR 609.7a, 800.4a). Another slot
+/// may stand for a token that is gone then ([`super::departed`]), so the marks go with it.
+pub(super) fn again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: crate::control::FrameRef,
+) -> Result<(), StepError> {
+    let at = usize::from(f.at);
+    // Engine point (CR 609.7a, 800.4a): wrong, what was a choice before a player left stays one.
+    if !is_source(cx.g, at) || gx_state::mutant::on("source-pick-is-read-once") {
+        return Ok(());
+    }
+    let seat = byte(cx.g, at + super::SEAT);
+    let dest = cx.read(at + super::DEST, 2) as u16;
+    // With no text left to go on there is nothing the pick could do.
+    match crate::exec::choice::posed_source(cx, dest) {
+        Some((filter, src, ctl, x)) => begin_source(cx, f.at, seat, &filter, (src, x), ctl),
+        None => Ok(()),
+    }
 }
 
 /// Marks the seat candidates of the seats-only mixed frame `at`

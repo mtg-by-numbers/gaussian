@@ -252,6 +252,11 @@ pub fn remembered(copy: u32, types: u16, colours: u8, controller: u8, spell: boo
     e
 }
 
+/// Whether `e` is the entry of an object on the stack.
+pub fn was_spell(e: &ChEntry) -> bool {
+    field(sig_of(e), sig::ZONE, 8) as u8 == ce::part::zone_bit::STACK
+}
+
 /// Card type bit of a creature (02-signature bit order).
 const CREATURE: u16 = 1 << 3;
 

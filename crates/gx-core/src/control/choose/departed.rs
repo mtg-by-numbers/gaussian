@@ -6,16 +6,22 @@
 //! target, the event of a trigger, a shield or a delayed trigger names. It has no slot any
 //! more, and a choice is a set of slots, so another slot stands for it ([`stand_ins`]): the
 //! slot of its own ability, which is never a source of damage itself (CR 120.7), else that of
-//! another ability on the stack, else a free slot. The shield made from the pick reads the
-//! source back the same way ([`named`]): nothing changes the store between the two.
+//! another ability on the stack, else a free slot that held something before; with none of these
+//! left the token is no choice.
 //!
-//! What the filter of the choice asks (CR 608.2h) comes from the last-known-information row
-//! that an ability holds. For a token that no ability needed one of, `act::gone_token` wrote
-//! two link rows as it left ([`GONE_CARD`], [`GONE_LOOKS`]).
+//! Which slot stands for which token is worked out anew each time, and the shield made from the
+//! pick reads the source back the same way ([`named`]). The two agree: the store does not change
+//! between the pick and the shield, and what may be chosen is read again before each decision
+//! (`mixed::again`), since a player may leave while the choice is open.
+//!
+//! What the filter of the choice asks (CR 608.2h) comes, for a token of its own ability, from the
+//! last-known-information row that the ability holds; for any other, from two link rows of the
+//! token ([`GONE_CARD`], [`GONE_LOOKS`]), which `act::gone_token` keeps while something names it.
 //!
 //! A source is offered once. A player is shown the source, not the slot ([`shown`]).
 //!
-//! Cost: one read per slot, last-known-information row and link row when the choice is posed.
+//! Cost: when the choice is posed, one read per slot, last-known-information row and link row, and
+//! one of all that waits to act per token that is remembered.
 
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::subtype_kinds::ty;
@@ -32,6 +38,7 @@ use gx_view::ce::part::copy_val;
 use gx_view::chars;
 
 use super::mixed::{self, used};
+use crate::act::gone_token;
 use crate::control::{Ctx, GameStore, StepError};
 use crate::marks::link::{GONE_CARD, GONE_LOOKS};
 
@@ -56,13 +63,31 @@ fn own<'a>(r: &Read<'a>, a: &Slot) -> Option<Gone<'a>> {
         return None;
     }
     let row = usize::from((a.cast_flags & push_ability::LKI_MASK).checked_sub(1)?);
-    let l = held(r, row).filter(|l| l.old == a.stack_source)?;
-    Some(Gone::Row(l))
+    let l = r.lki.get(row).filter(|_| used(r.lki_free, row))?;
+    (l.old == a.stack_source).then_some(Gone::Row(l))
 }
 
-/// Last-known-information row `row`, if it is in use.
-fn held<'a>(r: &Read<'a>, row: usize) -> Option<&'a Lki> {
-    r.lki.get(row).filter(|_| used(r.lki_free, row))
+/// The object of last-known-information row `row`, its card and its [`looks`], when that object is gone,
+/// something names it by its whole word and no link rows say this of it yet: an ability that triggered as
+/// it left, say (CR 603.10a). One that no more than a tag fits was left out as it went.
+pub(crate) fn unrecorded<B: ?Sized>(
+    r: &Regions<'_, B>,
+    prog: &dyn gx_view::derive::Program,
+    row: usize,
+) -> Option<(u32, u16, u16)> {
+    let l = r.lki.get(row).filter(|_| used(r.lki_free, row))?;
+    let has = |id: u16| {
+        let mut all = r.links.iter().enumerate();
+        all.any(|(k, x)| x.link == id && x.owner == l.old && used(r.links_free, k))
+    };
+    if !gone(r.slots, l.old) || has(GONE_CARD) && has(GONE_LOOKS) {
+        return None;
+    }
+    if !named_by_word(r, prog, l.old) {
+        return None;
+    }
+    let e = chars::from_bytes(&l.chars_copy);
+    Some((l.old, card(&e), looks(&e, l.owner(), chars::was_spell(&e))))
 }
 
 /// What is known of an object that is gone.
@@ -76,8 +101,8 @@ enum Gone<'a> {
 
 /// The value of a token's [`GONE_LOOKS`] row: its colours in bits 0 to 4, whether it was an
 /// artifact and whether it was a land in bits 5 and 6, its controller in bits 7 to 9, its owner in
-/// bits 10 to 12, its face in bits 13 and 14, and in bit 15 whether it was a copy of a spell. All that the filter of a source choice asks
-/// (`gx-compile`'s `source_props`) and that a player is shown.
+/// bits 10 to 12, its face in bits 13 and 14, and in bit 15 whether it was a copy of a spell. All
+/// that the filter of a source choice asks (`gx-compile`'s `source_props`) and that a player is shown.
 pub(crate) fn looks(e: &ChEntry, owner: u8, spell: bool) -> u16 {
     let types = chars::types(e);
     let is = |bit: u16| u16::from(types & bit != 0);
@@ -140,22 +165,15 @@ impl Gone<'_> {
     }
 }
 
-/// The objects that are gone and that no ability on the stack has for its source: those with a
-/// last-known-information row, then those with two link rows, each once.
+/// The objects that are gone, that two link rows say something of and that no ability on the stack has
+/// for its source, each once. While a choice is open these are the ones that something names
+/// (`act::gone_token`): any other is no choice, and it would take a slot from one that is.
 fn others<'a>(r: &'a Read<'a>) -> impl Iterator<Item = Gone<'a>> + 'a {
-    let rows = move || (0..r.lki.len()).filter_map(move |k| held(r, k).map(|l| (k, l)));
     let of_ability = move |o: u32| {
         r.slots
             .iter()
             .any(|a| own(r, a).is_some_and(|x| x.obj() == o))
     };
-    let with_row = rows().filter(move |&(k, l)| {
-        gone(r.slots, l.old)
-            && !rows()
-                .take_while(|&(j, _)| j < k)
-                .any(|(_, b)| b.old == l.old)
-            && !of_ability(l.old)
-    });
     let link =
         move |l: &LinkedAbilityRecord, k: usize, id: u16| l.link == id && used(r.links_free, k);
     let find = move |o: u32, id: u16| {
@@ -163,12 +181,11 @@ fn others<'a>(r: &'a Read<'a>) -> impl Iterator<Item = Gone<'a>> + 'a {
         all.find(|(k, l)| link(l, *k, id) && l.owner == o)
             .map(|(_, l)| l.value)
     };
-    let linked = r.links.iter().enumerate().filter_map(move |(k, l)| {
+    r.links.iter().enumerate().filter_map(move |(k, l)| {
         let o = Some(l.owner).filter(|&o| link(l, k, GONE_CARD) && gone(r.slots, o))?;
-        let known = rows().any(|(_, b)| b.old == o) || of_ability(o);
-        (!known).then_some(Gone::Links(o, l.value, find(o, GONE_LOOKS)?))
-    });
-    with_row.map(|(_, l)| Gone::Row(l)).chain(linked)
+        let looks = find(o, GONE_LOOKS)?;
+        (!of_ability(o)).then_some(Gone::Links(o, l.value, looks))
+    })
 }
 
 /// The slots that may stand for [`others`]: of each ability on the stack that stands for no
@@ -235,6 +252,7 @@ fn mark_gone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(());
     }
     let prog = cx.env.derive.prog;
+    gone_token::settle::<J, L, G>((&mut *cx.g, &mut *cx.d, &mut *cx.log), prog)?;
     // Engine point (CR 609.7a): wrong, only the source of an ability is offered.
     let only_own = gx_state::mutant::on("source-pick-forgets-a-token-without-an-ability");
     // Engine point (CR 609.7a, 608.2h): wrong, the filter of the choice is not asked.
@@ -244,7 +262,6 @@ fn mark_gone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let slot = {
             let r = cx.g.regions();
             let read = Read::of(&r);
-            let refs = mixed::Refs::new(&r, prog);
             let mut next = stand_ins(&read)
                 .enumerate()
                 .skip(k)
@@ -254,7 +271,7 @@ fn mark_gone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                         .slots
                         .get(usize::from(slot))
                         .is_some_and(|a| a.stack_source == o);
-                    (own || !only_own && mixed::names(&refs).any(|n| n.is(o)))
+                    (own || !only_own)
                         && (any
                             || pf::test(f, &chars::candidate(prog, &x.chars(), o, f, None), fcx))
                 });
@@ -276,6 +293,33 @@ pub(crate) fn is_named<B: ?Sized>(
     raw: u32,
 ) -> bool {
     mixed::names(&mixed::Refs::new(r, prog)).any(|n| n.is(raw))
+}
+
+/// [`is_named`] of the object `raw` that is about to leave. A paid object is named by its tag, four bits
+/// of its incarnation. While an older token of the slot with the same tag is remembered it may be that
+/// one, and the object is left out rather than offered in its place.
+pub(crate) fn is_meant<B: ?Sized>(
+    r: &Regions<'_, B>,
+    prog: &dyn gx_view::derive::Program,
+    raw: u32,
+) -> bool {
+    use crate::marks::link::tag;
+    let older = || {
+        r.links.iter().enumerate().any(|(k, l)| {
+            let same = l.owner != raw && tag(l.owner) == tag(raw);
+            l.link == GONE_CARD && same && used(r.links_free, k)
+        })
+    };
+    is_named(r, prog, raw) && (named_by_word(r, prog, raw) || !older())
+}
+
+/// Whether something waiting to act names the object `raw` by its whole word.
+fn named_by_word<B: ?Sized>(
+    r: &Regions<'_, B>,
+    prog: &dyn gx_view::derive::Program,
+    raw: u32,
+) -> bool {
+    mixed::names(&mixed::Refs::new(r, prog)).any(|n| matches!(n, mixed::Named::Word(w) if w == raw))
 }
 
 /// The source of damage that the picked object `obj` stands for: one that is gone

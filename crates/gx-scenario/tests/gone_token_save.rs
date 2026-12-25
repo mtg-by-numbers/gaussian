@@ -1,7 +1,8 @@
 //! A token that is gone and that something waiting to act names is a choice of a source of damage
 //! (CR 609.7a, 111.7), and a saved game keeps what is remembered of it (`gx-core::act::gone_token`):
 //! two rows of the links pool. A save without them loads and plays, and offers the token no more
-//! than the build that wrote it did. A full pool leaves the token out and loses no other record.
+//! than the build that wrote it did. A full pool leaves the token out and loses no other record. An
+//! undo and a fork in the middle of the choice keep what each option means.
 
 gx_alloc::install!();
 
@@ -272,6 +273,56 @@ fn a_save_keeps_a_token_that_is_gone() {
         t.pick(&dec, only);
         assert_eq!(shields(&t), [token.to_u32(); 2], "{reloads:?}");
     }
+}
+
+/// CR 609.7a: each of three tokens that are gone is an option of its own, and means the same token in the
+/// game that is played on, in one saved and loaded with the choice open, in a copy of it, and once a pick
+/// is taken back.
+#[test]
+fn an_option_means_the_same_token_after_an_undo_a_fork_and_a_save() {
+    use gx_state::event::{open_mark, rollback};
+    use gx_state::journal::Undo;
+    let mut t = Table::new(true);
+    let tokens = [(); 3].map(|()| t.named_token());
+    tokens.iter().for_each(|&o| t.die(o));
+    let dec = t.ask();
+    let options = t.sources(&dec);
+    assert_eq!(options.len(), 3);
+    let posed = t.g.clone();
+    let made = |t: &Table| shields(t).last().copied();
+    let mut named = vec![];
+    for &want in &options {
+        // Taken back: the store is the one that asked, bit for bit.
+        let dec = t.posed();
+        let i = t.offered(&dec).iter().position(|&c| c == want).expect("offered") as u16;
+        let mark = open_mark::<Undo, (), St>(&mut t.g, &()).expect("a mark");
+        {
+            let mut src = StoreRng;
+            let mut env = Env::new(&mut src, &t.prog, &mut *t.x);
+            let (g, d) = (&mut *t.g, &mut *t.d);
+            apply::<Undo, (), St, StoreRng>(g, d, &mut (), &mut env, dec.tag, i).expect("a step");
+        }
+        let undone = made(&t).expect("a shield");
+        rollback::<Undo, (), St>(&mut t.g, &mut t.d, &mut (), mark, &mut [], &[]).expect("undone");
+        assert!(*t.g == *posed, "undo of {want}");
+        let again = t.posed();
+        assert_eq!(t.sources(&again), options);
+        // Forked, and forked by way of a save.
+        for reload in [false, true] {
+            if reload {
+                t.reload();
+            }
+            let dec = t.posed();
+            t.pick(&dec, want);
+            assert_eq!(made(&t), Some(undone), "{want}, saved {reload}");
+            (t.g, t.d) = (posed.clone(), Box::new(n4::Derived::ZERO));
+        }
+        named.push(undone);
+    }
+    named.sort_unstable();
+    let mut all = tokens.map(ObjRef::to_u32);
+    all.sort_unstable();
+    assert_eq!(named, all, "each option is one of the tokens");
 }
 
 /// A save written before the two rows were kept: it loads, and the choice is what it was, without

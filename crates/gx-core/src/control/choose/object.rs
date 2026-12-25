@@ -312,7 +312,8 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             };
             word |= u64::from(hit) << (i % 64);
         }
-        if word != 0 {
+        // Only a choice of a source is read again (`mixed::again`): its marks go as well.
+        if word != 0 || sources && cx.read(base + 8 * k, 8) != 0 {
             cx.set(base + 8 * k, 8, word)?;
         }
     }

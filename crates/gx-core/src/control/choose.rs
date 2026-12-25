@@ -422,6 +422,9 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let picked = byte(cx.g, at + PICKED);
     let max = byte(cx.g, at + MAX);
     let live = round::round_mask(cx, at);
+    if ck & (MIXED | 0x0f) == MIXED | kind::OBJECT && picked < max {
+        mixed::again(cx, f)?;
+    }
     pull_chars(cx)?;
     let convoke_dest = super::cast::convoke::Ops(cx).is_choose(at);
     let crew = power::of(cx, at);
