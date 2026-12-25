@@ -66,9 +66,9 @@ pub(crate) use shield::{offered, shield_answer_ok, zero_damage_stays};
 use shield::{shield_serves, use_shield};
 use values::{HALF_UP, amount, half_left, redirect_zone, with_amount};
 
-/// Staged rows a batch may hold in phase 1 (07 "Failure modes"). A four-seat
-/// combat staged 225 (#1994); the control stack bounds a batch at a choice.
-pub const MAX_ROWS: usize = 384;
+/// Staged rows a batch may hold in phase 1 (07 "Failure modes"): more than the undo record takes at four
+/// seats, 288 tokens with a counter each (#6576). The control stack bounds a batch at a choice.
+pub const MAX_ROWS: usize = 768;
 
 const _: () = assert!(MAX_ROWS == gx_state::scratch::REPL_ROWS);
 const _: () = assert!(

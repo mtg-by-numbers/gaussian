@@ -165,31 +165,24 @@ fn a_departure_between_the_questions_takes_no_answer_away() {
     play(120, |i| (i % 7 == 3) as u16, 60, Some(100));
 }
 
-/// Limit (CR 614.12a): the working rows of one creation hold 128 tokens that each ask. Of 129, 127 are
-/// asked and two enter with nothing their text gives; the game goes on.
+/// Limit (CR 614.12a): at four seats the undo record of the last answer, which creates every token, is
+/// full before the working rows of the batch are. 200 tokens are each asked; 220 are a counted stop,
+/// and no token enters unasked.
 #[test]
-fn the_most_tokens_that_ask_are_128() {
-    let Some(packed) = play(128, |_| 0, 64, None) else {
+fn very_many_tokens_are_each_asked_or_the_game_stops() {
+    let Some(packed) = play(200, |_| 0, 100, None) else {
         return;
     };
     assert!(packed > 0);
-    let sc = dsl::parse(&board(129)).expect("the scenario parses");
+    let sc = dsl::parse(&board(220)).expect("the scenario parses");
     let mut e = start(&sc).expect("card data");
     let g = four(&mut e);
     take(g, 0).expect("the last pass");
-    let mut asked = 0;
-    while batch(g).is_some() {
-        take(g, 0).expect("an answer");
-        asked += 1;
+    for i in 0..219 {
+        take(g, 0).unwrap_or_else(|why| panic!("answer {i}: {why:?}"));
     }
-    assert_eq!(asked, 127);
-    let r = g.g.regions();
-    let bf = gx_state::zone::battlefield(4);
-    let mine = r
-        .slots
-        .iter()
-        .filter(|s| s.zone == bf && s.controller() == 0);
-    assert_eq!(mine.count(), 129);
+    let why = format!("{:?}", take(g, 0).expect_err("a counted stop"));
+    assert!(why.contains("CapacityExceeded { what: Undo"), "{why}");
 }
 
 /// Answers `k`, first under an open mark as a search does and taken back, then for good.

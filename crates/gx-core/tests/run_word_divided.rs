@@ -19,7 +19,7 @@ use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Spell, Target, Timing};
 use gx_state::event::{EmitStore, Event, EventKind as K, mana};
-use gx_state::journal::{FullLog, FullLogError, FullMark, NoJournal};
+use gx_state::journal::{Capacity, FullLog, FullLogError, FullMark, NoJournal};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef, n4};
@@ -405,5 +405,66 @@ fn a_pick_gone_before_resolution_loses_only_its_share() {
     w.resolve(p);
     for &s in &b[1..9] {
         assert!(w.on_battlefield(s) && w.damage(s) == 1, "slot {s} is dealt its 1, not 2");
+    }
+}
+
+/// CR 601.2c, 601.2d: 40 and 61 picks, the most whose shares the choice run holds, each take
+/// their own share; the picks past the first 31 are in a run that has grown. With 61 no other
+/// creature is there: a 62nd pick would have no room (below).
+#[test]
+fn picks_past_thirty_two_entries_take_their_own_shares() {
+    for n in [31usize, 32, 40, 61] {
+        let mut w = World::new(Book::new(n as u16 + 1));
+        let b = w.bears(if n == 61 { 61 } else { 70 });
+        let d = choose(&mut w, &b[..n]);
+        assert_eq!(w.codes(&d).iter().map(|&c| arg_of(c)).collect::<Vec<_>>(), [1, 2]);
+        let p = divide(&mut w, d, 2);
+        assert_eq!(p.kind, DecisionKind::Priority, "{n} picks");
+        let o = w.top();
+        let mut want = vec![0, 2];
+        want.resize(n + 1, 1);
+        assert_eq!(w.shares(o, n + 1), want, "{n} picks");
+        let armed = gx_alloc::check::arm();
+        w.resolve(p);
+        assert_eq!(armed.disarm(), 0);
+        assert!(!w.on_battlefield(b[0]), "the first pick is dealt 2");
+        for (k, &s) in b.iter().enumerate().skip(1) {
+            let dealt = u32::from(k < n);
+            assert!(w.on_battlefield(s) && w.damage(s) == dealt, "{n} picks, creature {k}");
+        }
+    }
+}
+
+/// CR 601.2d: an amount equal to the number of picks ends the word there, past 32 entries too.
+#[test]
+fn the_amount_ends_the_picks_past_thirty_two_entries() {
+    let mut w = World::new(Book::new(45));
+    let b = w.bears(60);
+    let mut d = w.cast();
+    for &s in &b[..45] {
+        let i = w.pick(&d, s);
+        d = w.next(&d, i);
+    }
+    assert!(!w.has_done(&d) && !w.offers(&d, b[45]), "no 46th pick");
+    assert_eq!(w.codes(&d).iter().map(|&c| arg_of(c)).collect::<Vec<_>>(), [1]);
+}
+
+/// With 61 picks taken, one more to choose and enough to divide, the choice run has no room for
+/// its share: a counted stall, never a word cut short (D6).
+#[test]
+fn a_share_past_the_choice_run_is_a_counted_stall() {
+    let mut w = World::new(Book::new(70));
+    let b = w.bears(70);
+    let mut d = w.cast();
+    for &s in &b[..60] {
+        let i = w.pick(&d, s);
+        d = w.next(&d, i);
+    }
+    let i = w.pick(&d, b[60]);
+    match w.try_apply(&d, i) {
+        Err(StepError::Stall(e)) => {
+            assert_eq!((e.what, e.need, e.free), (Capacity::Pool, 63, 62));
+        }
+        other => panic!("{other:?}"),
     }
 }

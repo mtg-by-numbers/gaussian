@@ -1,0 +1,44 @@
+# A creature whose attack trigger flips a coin (oracle id
+# 61bebdfa-5df0-4952-abf9-dc5e0e4f57ea), with vigilance from another permanent:
+# attacking leaves it untapped (CR 508.1f, 702.20b), and a lost flip both takes it out of
+# combat and taps it (CR 705.1, 705.2, 506.4, 701.26a).
+scenario a-real-attackers-lost-flip-taps-it-although-attacking-did-not
+cites 506.4 701.26a
+source cr-rule 506.4
+seats 2
+format duel
+tag coin trigger combat oracle
+def "Card A" oracle 61bebdfa-5df0-4952-abf9-dc5e0e4f57ea
+def "Card B" oracle 49cdd05c-feeb-4c24-9d88-069f5d2e08c3
+
+[setup]
+card p1 battlefield "Card A" as @it
+card p1 battlefield "Card B" as @watch
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+tape coin tails
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @it p2
+
+[expect]
+attacking @it
+untapped @it
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+tape-empty
+out-of-combat @it
+tapped @it
+
+[actions]
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 20

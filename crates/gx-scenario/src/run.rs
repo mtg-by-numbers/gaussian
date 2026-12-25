@@ -75,6 +75,11 @@ pub trait Engine {
     fn open_decision(&mut self) -> Option<String> {
         None
     }
+    /// What each `def` row's card did in the run ([`engine::acted`]); nothing
+    /// by default.
+    fn acted(&self, _defs: usize) -> Vec<(usize, Vec<String>)> {
+        Vec::new()
+    }
     /// The engine's name in a report: `real`, or the wrong engine's.
     fn label(&self) -> String {
         String::from("real")
