@@ -1,0 +1,342 @@
+//! `gx-core::control::question::packed::log`: the real steps of a payment, by what they are in the
+//! game: slots, abilities, picks and types, whatever table the search found them on.
+//!
+//! The search names mana by kind and leaves types open. Here each plain unit gets its source, tapped
+//! where the unit is needed, and a type that a later table settles is settled in the step that made
+//! the unit. So the whole way can be made from its start at any time.
+//!
+//! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "Packed rows".
+
+use super::*;
+use crate::payment::search::{Ask, Move, Use as Spends};
+use crate::payment::table::PLAIN;
+
+/// Steps of a way, the plain sources among them.
+const RECS: usize = 48;
+/// Uses of mana of a way.
+const PAYS: usize = 96;
+/// Objects that one step picks.
+const PICKED: usize = 8;
+
+/// One mana ability used once.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Rec {
+    pub slot: u16,
+    /// The ability, or the first of those that differ in their type alone.
+    pub ability: u8,
+    /// Whether it is a source of plain mana: its abilities stand in no order then.
+    pub plain: bool,
+    /// The slots it picks, the first [`Self::n`].
+    pub picks: [u16; PICKED],
+    pub n: u8,
+    /// The types its units can have, and how many units get each; any for the rest.
+    pub mask: u8,
+    pub types: [u8; mana::TYPES],
+    /// How it answers what else it asks, for a step that the records do not hold.
+    pub way: Option<u16>,
+}
+
+/// Units of a step whose type may still be chosen, or that nothing has used yet.
+#[derive(Clone, Copy, Debug, Default)]
+struct Rest {
+    rec: u8,
+    key: u16,
+    mask: u8,
+    n: u8,
+    /// Of a plain source: they are named by their kind.
+    plain: bool,
+}
+
+/// The steps from the start of the question on, and the mana that pays for each.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Log {
+    rec: [Rec; RECS],
+    n: u8,
+    /// Which step it pays for, or [`Self::PLAY`], and the units as a mana word.
+    pay: [(u8, u32); PAYS],
+    m: u8,
+    rest: [Rest; PLAIN],
+    rests: u8,
+    /// The kinds of plain mana of the table in force that are sources; those after them are
+    /// [`Self::rest`].
+    base: u8,
+}
+
+impl Log {
+    pub const NONE: Self = Self {
+        rec: [Rec {
+            slot: 0,
+            ability: 0,
+            plain: false,
+            picks: [0; PICKED],
+            n: 0,
+            mask: 0,
+            types: [0; mana::TYPES],
+            way: None,
+        }; RECS],
+        n: 0,
+        pay: [(0, 0); PAYS],
+        m: 0,
+        rest: [Rest {
+            rec: 0,
+            key: 0,
+            mask: 0,
+            n: 0,
+            plain: false,
+        }; PLAIN],
+        rests: 0,
+        base: u8::MAX,
+    };
+
+    /// The step that a use of mana for the play itself is noted with.
+    pub const PLAY: u8 = u8::MAX;
+
+    /// The steps.
+    pub fn recs(&self) -> &[Rec] {
+        self.rec.get(..usize::from(self.n)).unwrap_or(&[])
+    }
+
+    /// The mana that pays for step `i`.
+    pub fn pays(&self, i: u8) -> impl Iterator<Item = u32> + Clone + '_ {
+        let mine = self.pay.iter().take(self.m.into());
+        mine.filter(move |p| p.0 == i).map(|p| p.1)
+    }
+
+    /// Adds `steps` of the table of `from` and what `uses` pays for them, and for the play after them
+    /// if they are the last; the last step answers in the `way`-th way. `None` when it does not fit, or
+    /// a plain source is not found.
+    pub fn add<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        from: &Ask,
+        (steps, uses): (&[Move], &[Spends]),
+        way: Option<u16>,
+    ) -> Result<Option<()>, StepError> {
+        let first = self.n;
+        for (i, m) in steps.iter().enumerate() {
+            let mine = uses.iter().filter(|u| usize::from(u.at) == i);
+            if self.fund(cx, (from, first), mine, false)?.is_none() {
+                return Ok(None);
+            }
+            let last = i + 1 == steps.len();
+            if self.step(from.seat, m, way.filter(|_| last)).is_none() {
+                return Ok(None);
+            }
+        }
+        let rest = uses.iter().filter(|u| usize::from(u.at) == steps.len());
+        self.fund(cx, (from, first), rest, true)
+    }
+
+    /// Notes one step.
+    fn step(&mut self, t: &Seat, m: &Move, way: Option<u16>) -> Option<()> {
+        let r = t.row.get(usize::from(m.row))?;
+        let y = t.adds(r).copied().unwrap_or_default();
+        let mask = y.mask & !how::BITS;
+        let slot = |x: usize| t.slots.get(x).copied();
+        let mut rec = Rec {
+            slot: slot(r.obj.into())?,
+            ability: r.ability,
+            mask,
+            types: m.types,
+            way,
+            ..Rec::default()
+        };
+        for x in (0..OBJS).filter(|x| m.picks >> x & 1 != 0) {
+            *rec.picks.get_mut(usize::from(rec.n))? = slot(x)?;
+            rec.n += 1;
+        }
+        let left = y.n.saturating_sub(m.types.iter().sum());
+        if left != 0 {
+            self.rests((y.key, mask, left), false)?;
+        }
+        self.push(rec)
+    }
+
+    fn push(&mut self, rec: Rec) -> Option<()> {
+        *self.rec.get_mut(usize::from(self.n))? = rec;
+        self.n += 1;
+        Some(())
+    }
+
+    /// Notes units of the next step that nothing has used yet.
+    fn rests(&mut self, (key, mask, n): (u16, u8, u8), plain: bool) -> Option<()> {
+        *self.rest.get_mut(usize::from(self.rests))? = Rest {
+            rec: self.n,
+            key,
+            mask,
+            n,
+            plain,
+        };
+        self.rests += 1;
+        Some(())
+    }
+
+    /// Notes what pays for the next step, or for the play, and taps the plain sources for it.
+    fn fund<'u, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        (from, first): (&Ask, u8),
+        uses: impl Iterator<Item = &'u Spends> + Clone,
+        play: bool,
+    ) -> Result<Option<()>, StepError> {
+        for u in uses.clone() {
+            let Some(i) = u.from.checked_sub(1) else {
+                continue;
+            };
+            let (key, mut need) = (mana::key_of(u.word), mana::count(u.word) as u8);
+            let ty = usize::from(mana::ty(key));
+            while need != 0 {
+                let kind = from.play.plain.get(usize::from(i)).copied();
+                let Some(p) = kind else { return Ok(None) };
+                let rests = self.rest.iter_mut().take(self.rests.into()).enumerate();
+                let found = match i.checked_sub(self.base) {
+                    Some(j) => rests.map(|r| r.1).nth(j.into()).filter(|r| r.n != 0),
+                    None => rests
+                        .map(|r| r.1)
+                        .find(|r| r.plain && r.n != 0 && (r.key, r.mask) == (p.key, p.mask)),
+                };
+                let Some(r) = found else {
+                    if i >= self.base || self.tap(cx, (from.seat, first), (p.key, p.mask))?.is_none()
+                    {
+                        return Ok(None);
+                    }
+                    continue;
+                };
+                let n = need.min(r.n);
+                (need, r.n) = (need - n, r.n - n);
+                let types = self.rec.get_mut(usize::from(r.rec)).map(|r| &mut r.types);
+                if r.mask.count_ones() > 1
+                    && let Some(t) = types.and_then(|t| t.get_mut(ty))
+                {
+                    *t += n;
+                }
+            }
+        }
+        let at = if play { Self::PLAY } else { self.n };
+        for u in uses {
+            let Some(p) = self.pay.get_mut(usize::from(self.m)) else {
+                return Ok(None);
+            };
+            *p = (at, u.word);
+            self.m += 1;
+        }
+        Ok(Some(()))
+    }
+
+    /// Taps a source of plain mana of the kind `of` that the table does not hold and no step since
+    /// `first` has used.
+    fn tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        (t, first): (&Seat, u8),
+        of: (u16, u8),
+    ) -> Result<Option<()>, StepError> {
+        let mut at = 0;
+        loop {
+            let r = cx.g.regions();
+            let all = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
+            let Some(&slot) = all.get(at) else {
+                return Ok(None);
+            };
+            at += 1;
+            let up = |s: &gx_state::store::d01_store_identity_zones::Slot| {
+                s.status & (status::TAPPED | status::PHASED_OUT) == 0
+            };
+            let up = r.slots.get(usize::from(slot)).is_some_and(up);
+            let mut since = self.recs().iter().skip(first.into());
+            if !up || place(t, slot).is_some() || since.any(|r| r.slot == slot) {
+                continue;
+            }
+            let units = plain(cx, t.seat, slot)?;
+            if !units.iter().any(|u| (u.0, u.1) == of && u.2 != 0) {
+                continue;
+            }
+            for &u in units.iter().filter(|u| u.2 != 0) {
+                if self.rests(u, true).is_none() {
+                    return Ok(None);
+                }
+            }
+            let mask = units.iter().map(|u| u.1).find(|m| m.count_ones() > 1);
+            return Ok(self.push(Rec {
+                slot,
+                plain: true,
+                mask: mask.unwrap_or(0),
+                ..Rec::default()
+            }));
+        }
+    }
+
+    /// Puts the units whose type is still open beside the plain mana of `b`, the board after the last
+    /// step, which has them in its pool as the first type each can have.
+    pub fn seal(&mut self, b: &mut Board) -> Option<()> {
+        let mut kept = [Rest::default(); PLAIN];
+        let mut n = 0;
+        let open = |r: &&Rest| r.n != 0 && r.mask.count_ones() > 1;
+        for r in self.rest.iter().take(self.rests.into()).filter(open) {
+            let key = r.key | (r.mask.trailing_zeros() as u16) << 8;
+            let cell = |c: &&mut u32| mana::count(**c) != 0 && mana::key_of(**c) == key;
+            let c = b.state.pool.iter_mut().find(cell)?;
+            let left = mana::count(*c).checked_sub(r.n.into())?;
+            *c = if left == 0 { 0 } else { u32::from(key) | u32::from(left) << 16 };
+            let at = b.plain.get_mut(usize::from(b.plains) + n)?;
+            *at = crate::payment::table::Plain {
+                key: r.key,
+                mask: r.mask,
+                n: r.n,
+            };
+            *kept.get_mut(n)? = Rest { plain: false, ..*r };
+            n += 1;
+        }
+        self.base = b.plains;
+        b.plains += n as u8;
+        (self.rest, self.rests) = (kept, n as u8);
+        Some(())
+    }
+
+    /// The first question's plain mana: all of it has sources.
+    pub fn start(b: &Board) -> Self {
+        Self {
+            base: b.plains,
+            ..Self::NONE
+        }
+    }
+}
+
+/// What the source of plain mana in `slot` adds when it is tapped: key without its type, types, units.
+fn plain<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+) -> Result<[(u16, u8, u8); 3], StepError> {
+    let mut out = [(0, 0, 0); 3];
+    let mut want = activate::mana_mask(cx, slot)?;
+    while want != 0 {
+        let i = want.trailing_zeros() as u8;
+        want &= want - 1;
+        let ab = activate::ability_of(cx.g, &*cx.d, cx.env.derive.prog, slot, i);
+        let Some(ab) = ab else { continue };
+        if !activate::try_ready(cx, seat, slot, &ab, true)? {
+            continue;
+        }
+        let Some(y) = activate::question::adds(cx, slot, i)? else {
+            return Ok([(0, 0, 0); 3]);
+        };
+        let [a, b] = y.words;
+        let word = |w: u32| {
+            let k = mana::key_of(w);
+            let bare = mana::key(mana::class(k), 0, mana::attr(k));
+            (bare, crate::mana::type_mask(k), mana::count(w) as u8)
+        };
+        // One word alone is a choice of one type: another ability of the source may have the next.
+        let units = match (a, b, y.n) {
+            (w, 0, 0) => [(0, 0, 0), (0, 0, 0), word(w)],
+            _ => [word(a), word(b), (y.key, y.mask, y.n)],
+        };
+        for (o, u) in out.iter_mut().zip(units) {
+            if u.2 != 0 {
+                *o = (u.0, o.1 | u.1, u.2);
+            }
+        }
+    }
+    Ok(out)
+}

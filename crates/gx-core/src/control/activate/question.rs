@@ -1144,6 +1144,24 @@ pub(in crate::control) fn amounts<
     Ok(())
 }
 
+/// The mana that ability `i` of the permanent in `slot` adds ([`amount`]).
+pub(in crate::control) fn adds<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    i: u8,
+) -> Result<Option<Yield>, StepError> {
+    let ab = ability_of(cx.g, &*cx.d, cx.env.derive.prog, slot, i);
+    Ok(match ab.filter(|ab| ab.mana) {
+        Some(ab) => amount(cx, slot, &ab)?.map(|(y, _)| y),
+        None => None,
+    })
+}
+
 /// The mana one activation of `ab` adds, and the life it can take besides ([`Use::hurts`]); `None`
 /// when its amount of mana is not a constant, or it does something else that could help to pay.
 pub(super) fn amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(

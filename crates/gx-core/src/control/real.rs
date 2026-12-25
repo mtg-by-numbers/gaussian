@@ -84,13 +84,29 @@ pub fn trial<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, R>(
     path: &[Step<'_>],
     read: impl FnOnce(&mut Ctx<'_, '_, J, L, G, C>, Went) -> R,
 ) -> Result<R, StepError> {
+    within(cx, |cx| steps(cx, seat, path).map(|w| read(cx, w)))
+}
+
+/// Runs `body`, which may make real steps by [`one`], and takes back everything it did.
+#[cold]
+#[inline(never)]
+pub(in crate::control) fn within<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    R,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    body: impl FnOnce(&mut Ctx<'_, '_, J, L, G, C>) -> Result<R, StepError>,
+) -> Result<R, StepError> {
     let was = super::control_generation(cx.d);
     #[cfg(debug_assertions)]
     let gens = probe::generations(cx);
     let mut aside = Aside::take(cx);
     let r = match guard::<J, L, G>(cx.g, cx.log) {
         Ok(m) => {
-            let said = steps(cx, seat, path).map(|w| read(cx, w));
+            let said = body(cx);
             #[cfg(debug_assertions)]
             if probe::undone_wrongly(cx, m, &gens)? {
                 return said;
@@ -122,22 +138,10 @@ fn steps<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     path: &[Step<'_>],
 ) -> Result<Went, StepError> {
     for s in path {
-        cx.pull(ViewId::Chars)?;
-        let prog = cx.env.derive.prog;
-        let Some(ab) = activate::ability_of(cx.g, &*cx.d, prog, s.slot, s.ability) else {
-            return Ok(Went::Fails);
-        };
-        let random = |l: &gx_prog::spell::Leg| l.kind == gx_prog::spell::leg::DISCARD_RANDOM;
-        if unseen(ab.effect.ops) || ab.costs.iter().any(random) {
-            return Ok(Went::Unseen);
-        }
-        let depth = cx.g.regions().control.depth;
-        match activate::begin_bare(cx, seat, s.slot, s.ability) {
-            Ok(()) => {}
-            Err(StepError::OutOfRange) => return Ok(Went::Fails),
-            Err(e) => return Err(e),
-        }
-        let went = run(cx, depth, s.says)?;
+        let mut says = s.says.iter();
+        let went = one(cx, seat, (s.slot, s.ability), &mut |_, _, _| {
+            Ok(says.next().copied())
+        })?;
         if went != Went::Done {
             return Ok(went);
         }
@@ -145,14 +149,44 @@ fn steps<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(Went::Done)
 }
 
+/// Gives the code that answers what the frame asks; `None` leaves it unanswered.
+pub(in crate::control) type Say<'s, 'a, 'e, J, L, G, C> =
+    dyn FnMut(&mut Ctx<'a, 'e, J, L, G, C>, super::FrameRef, Ask) -> Result<Option<u32>, StepError>
+        + 's;
+
+/// Makes one step: ability `i` of the permanent in `slot`, what it asks answered by `say`. Only
+/// inside [`within`].
+pub(in crate::control) fn one<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'a, 'e, J, L, G, C>,
+    seat: u8,
+    (slot, i): (u16, u8),
+    say: &mut Say<'_, 'a, 'e, J, L, G, C>,
+) -> Result<Went, StepError> {
+    cx.pull(ViewId::Chars)?;
+    let prog = cx.env.derive.prog;
+    let Some(ab) = activate::ability_of(cx.g, &*cx.d, prog, slot, i) else {
+        return Ok(Went::Fails);
+    };
+    let random = |l: &gx_prog::spell::Leg| l.kind == gx_prog::spell::leg::DISCARD_RANDOM;
+    if unseen(ab.effect.ops) || ab.costs.iter().any(random) {
+        return Ok(Went::Unseen);
+    }
+    let depth = cx.g.regions().control.depth;
+    match activate::begin_bare(cx, seat, slot, i) {
+        Ok(()) => run(cx, depth, say),
+        Err(StepError::OutOfRange) => Ok(Went::Fails),
+        Err(e) => Err(e),
+    }
+}
+
 /// Runs the frames above `depth` until they are gone.
-fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
+fn run<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'a, 'e, J, L, G, C>,
     depth: u8,
-    says: &[u32],
+    say: &mut Say<'_, 'a, 'e, J, L, G, C>,
 ) -> Result<Went, StepError> {
     use activate::stage;
-    let (mut says, mut ends) = (says.iter(), false);
+    let mut ends = false;
     for _ in 0..RUNS {
         if cx.g.regions().control.depth <= depth {
             // A frame that fails pops itself too: only these two stages end an activation.
@@ -167,7 +201,7 @@ fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             Flow::Continue => {}
             Flow::Over | Flow::Halt(_) => return Ok(Went::Fails),
             Flow::Decide(ask) => {
-                let Some(&code) = says.next() else {
+                let Some(code) = say(cx, top, ask)? else {
                     return Ok(Went::Asks(ask));
                 };
                 if !answer(cx, top, ask, code)? {
@@ -197,7 +231,7 @@ fn barred<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Gives the frame on top the answer `code`; false where it refuses it.
-fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     top: super::FrameRef,
     ask: Ask,

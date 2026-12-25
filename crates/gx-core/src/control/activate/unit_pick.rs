@@ -124,7 +124,21 @@ fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         FrameKind::Activate => stage::MANA,
         _ => return None,
     };
-    if parent.pc != window || f.pc != stage::COMMIT {
+    if parent.pc != window {
+        return None;
+    }
+    let (to_come, words, n) = words(cx, f)?;
+    let asked = question::window(cx, parent, to_come);
+    Some(Unit { asked, words, n })
+}
+
+/// Of the question for a unit's type that the mana ability in frame `f` stopped for: the units still
+/// to come, the mana word each of its options adds, in option order, and how many there are.
+pub(in crate::control) fn words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Option<(Yield, [u32; unit::TYPES], usize)> {
+    if f.pc != stage::COMMIT {
         return None;
     }
     let at = usize::from(f.at);
@@ -143,12 +157,11 @@ fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         ..Yield::default()
     };
     let src = (u16::from(unit::NO_TYPE), snow);
-    let asked = question::window(cx, parent, to_come);
     let ops = rest.iter().take_while(|o| !o.is(Opcode::ChooseValue));
     let of = ops.filter_map(|&o| yield_chosen(o, ab.effect.consts, src));
     let (mut words, mut n) = ([0; unit::TYPES], 0);
     for (to, w) in words.iter_mut().zip(of) {
         (*to, n) = (w, n + 1);
     }
-    Some(Unit { asked, words, n })
+    Some((to_come, words, n))
 }

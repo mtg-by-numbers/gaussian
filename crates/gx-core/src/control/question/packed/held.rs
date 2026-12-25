@@ -1,0 +1,234 @@
+//! `gx-core::control::question::packed::held`: a plan of the packed search played to the end by the
+//! rules code (debug builds, for tests, on a copy of the game).
+//!
+//! The mana abilities are made already ([`super::steps::ask`]). Here the play itself is begun if it is
+//! not, and paid: who helps, what delve exiles, what its parts take and which mana is spent come from
+//! the plan, every other answer (a target, a mode, a number) from a [`Script`], which goes through all
+//! of them from one copy of the game to the next.
+//!
+//! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "Packed rows".
+
+use super::steps::{Way, spends};
+use super::*;
+use crate::control::cast::{convoke, delve};
+use crate::control::{Ask as Asks, DecisionKind, Flow, pay, real};
+use crate::legal::{self, Sink, class, class_of, code};
+
+/// Answers of a [`Script`].
+const ANSWERS: usize = 24;
+/// Entries of a list that are read.
+const LIST: usize = 64;
+/// Handler runs of a play.
+const RUNS: usize = 400;
+/// The code of slot 0 in a list of objects.
+const FIRST: u32 = 16;
+
+/// The answers of one run to what the plan does not say, and how many there were for each.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Script {
+    say: [(u16, u16); ANSWERS],
+    at: usize,
+}
+
+impl Script {
+    /// The number of the next answer, of `n`.
+    fn next(&mut self, n: usize) -> usize {
+        let Some(s) = self.say.get_mut(self.at) else {
+            return 0;
+        };
+        self.at += 1;
+        s.1 = n as u16;
+        usize::from(s.0)
+    }
+
+    /// The script of the next run; `None` after the last.
+    pub fn after(mut self) -> Option<Self> {
+        let n = self.at.min(ANSWERS);
+        for i in (0..n).rev() {
+            let s = self.say.get_mut(i)?;
+            if s.0 + 1 < s.1 {
+                s.0 += 1;
+                self.at = 0;
+                self.say.get_mut(i + 1..)?.fill((0, 0));
+                return Some(self);
+            }
+        }
+        None
+    }
+}
+
+/// How a play ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum End {
+    /// It is paid.
+    Paid,
+    /// The rules code does not list it, or not the answer that the plan has.
+    Unlisted(&'static str),
+    /// It was given up at this stage of its frame.
+    GivenUp(u16),
+    /// It did not end.
+    Far,
+}
+
+/// Plays `of` from the board after the plan's mana abilities to the end.
+pub fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, of): (u8, Of),
+    way: &Way,
+    script: &mut Script,
+) -> Result<End, StepError> {
+    let mut hints = Hints {
+        help: way.help,
+        delve: way.delve,
+        own: way.own,
+    };
+    let depth = match of {
+        Of::Window(_) => cx.g.regions().control.depth - 1,
+        Of::Play { code, .. } => {
+            let depth = cx.g.regions().control.depth;
+            let top = cx.top().ok_or(StepError::NoGame)?;
+            let ask = Asks {
+                seat,
+                answerer: seat,
+                kind: DecisionKind::Priority,
+            };
+            if !real::answer(cx, top, ask, code)? {
+                return Ok(End::Unlisted("the play"));
+            }
+            depth
+        }
+    };
+    let mut ends = None;
+    for _ in 0..RUNS {
+        let top = cx.top().ok_or(StepError::NoGame)?;
+        if cx.g.regions().control.depth <= depth {
+            return Ok(match ends {
+                Some((_, _, true)) => End::Paid,
+                Some((_, pc, _)) => End::GivenUp(pc),
+                None => End::Unlisted("the play"),
+            });
+        }
+        let mine = cx.g.regions().control.depth == depth + 1;
+        if mine {
+            use activate::stage;
+            let done = matches!(
+                (top.kind, top.pc),
+                (FrameKind::Cast, cast::stage::COMMIT)
+                    | (FrameKind::Activate, stage::COMMIT | stage::FOR_MANA)
+            );
+            ends = Some((top.kind, top.pc, done));
+        }
+        let here = mine
+            && matches!(
+                (top.kind, top.pc),
+                (FrameKind::Cast, cast::stage::MANA) | (FrameKind::Activate, activate::stage::MANA)
+            );
+        if here {
+            if let Some(e) = at_window(cx, top, &mut hints)? {
+                return Ok(e);
+            }
+            continue;
+        }
+        match super::super::super::dispatch(cx, top)? {
+            Flow::Continue => {}
+            Flow::Over | Flow::Halt(_) => return Ok(End::Far),
+            Flow::Decide(ask) => {
+                let Some(c) = hints.say(cx, top, ask, way, script)? else {
+                    return Ok(End::Unlisted("an answer"));
+                };
+                if !real::answer(cx, top, ask, c)? {
+                    return Ok(End::Unlisted("an answer refused"));
+                }
+            }
+        }
+    }
+    Ok(End::Far)
+}
+
+/// Answers the mana window of frame `f`: help and delve, then the end of it.
+fn at_window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    hints: &mut Hints,
+) -> Result<Option<End>, StepError> {
+    let seat = pay::payer(cx, f);
+    let some = |s: &[u32; SLOT_WORDS]| s.iter().any(|&w| w != 0);
+    if some(&hints.help) {
+        return Ok(match convoke::answer(cx, f, seat, code(class::CHOOSE, convoke::OPEN)) {
+            Ok(()) => None,
+            Err(_) => Some(End::Unlisted("help")),
+        });
+    }
+    if some(&hints.delve) {
+        return Ok(match delve::answer(cx, f, seat, code(class::CHOOSE, delve::OPEN)) {
+            Ok(()) => None,
+            Err(_) => Some(End::Unlisted("delve")),
+        });
+    }
+    if !pay::pool_pays(cx, f, seat)? {
+        return Ok(Some(End::Unlisted("the mana")));
+    }
+    cx.set_pc(f.at, cast::stage::PAY)?;
+    Ok(None)
+}
+
+/// What the plan has for the play, less what was named.
+struct Hints {
+    help: [u32; SLOT_WORDS],
+    delve: [u32; SLOT_WORDS],
+    own: [u32; SLOT_WORDS],
+}
+
+impl Hints {
+    fn say<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        top: FrameRef,
+        ask: Asks,
+        way: &Way,
+        script: &mut Script,
+    ) -> Result<Option<u32>, StepError> {
+        let mut buf = [0u32; LIST];
+        let mut sink = Sink::head(&mut buf);
+        legal::try_enumerate(cx, top, ask.kind, &mut sink)?;
+        let n = (sink.count() as usize).min(LIST);
+        let list = buf.get(..n).unwrap_or(&[]);
+        let of = match top.kind {
+            FrameKind::Choose => cx.frame(top.below).unwrap_or(top),
+            _ => top,
+        };
+        let (cast, act) = (of.kind == FrameKind::Cast, of.kind == FrameKind::Activate);
+        if (cast || act) && top.kind != FrameKind::Choose && top.pc == cast::stage::PAY {
+            let named = spends(cx, top, list, way.pays())?;
+            return Ok(named.or(list.first().copied()));
+        }
+        let costs = cast && of.pc == cast::stage::COSTS || act && of.pc == activate::stage::COSTS;
+        let sets = match of.pc {
+            _ if costs => &mut self.own,
+            cast::stage::MANA if cast && self.help.iter().any(|&w| w != 0) => &mut self.help,
+            cast::stage::MANA if cast => &mut self.delve,
+            _ => return Ok(list.get(script.next(list.len())).copied()),
+        };
+        let slot = |c: u32| u16::try_from(legal::arg_of(c).checked_sub(FIRST)?).ok();
+        let mine = |c: &&u32| {
+            class_of(**c) == class::CHOOSE && slot(**c).is_some_and(|s| hand::has(sets, s))
+        };
+        if let Some(&c) = list.iter().find(mine) {
+            if let Some(w) = slot(c).and_then(|s| Some((s, sets.get_mut(usize::from(s) / 32)?))) {
+                *w.1 &= !(1 << (w.0 % 32));
+            }
+            return Ok(Some(c));
+        }
+        let done = list.iter().find(|&&c| class_of(c) == class::DONE);
+        let left = sets.iter().any(|&w| w != 0);
+        if !left && let Some(&c) = done {
+            return Ok(Some(c));
+        }
+        if of.pc == cast::stage::MANA && cast {
+            // The rest cannot help any more.
+            *sets = [0; SLOT_WORDS];
+            return Ok(done.copied());
+        }
+        Ok(list.get(script.next(list.len())).copied())
+    }
+}
