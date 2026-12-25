@@ -180,7 +180,10 @@ fn asks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     cx.pull(ViewId::Chars)?;
-    Ok(!ab.tap || can_tap(cx, src.slot))
+    if ab.tap && !can_tap(cx, src.slot) {
+        return Ok(false);
+    }
+    Ok(!super::costs::needs_source(ab) || !super::costs::gone(cx, src))
 }
 
 /// The units the engine's own rule takes for the mana ability in frame `f` inside a payment

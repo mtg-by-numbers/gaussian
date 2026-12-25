@@ -395,6 +395,12 @@ pub(super) fn gone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     gx_state::store::resolve(cx.g.regions().slots, src).is_none()
 }
 
+/// Whether the cost of `ab` taps, moves or untaps its own source, so that it needs one that is not
+/// [`gone`].
+pub(super) fn needs_source(ab: &Ability<'_>) -> bool {
+    ab.tap || ab.costs.iter().any(|l| moved::by_source(l.kind))
+}
+
 /// What becomes of the part of the cost at `at` that taps, moves or untaps a source that is
 /// [`gone`], as it left while the mana was made: it cannot be paid (CR 118.3, 601.2h).
 fn of_gone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
