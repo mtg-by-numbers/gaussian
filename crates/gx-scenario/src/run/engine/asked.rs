@@ -124,11 +124,13 @@ fn about<G: Layout>(g: &mut Game<G>, seat: u8, of: Of, runs: &mut usize) -> Ques
                 (q.ends, q.paid) = ("Paid".into(), Some(true));
                 return q;
             }
-            Ok(Ok(e)) => q.ends = format!("{e:?}"),
-            Ok(Err(went)) => q.ends = format!("the steps: {went:?}"),
-            Err(e) => q.ends = format!("{e:?}"),
+            Ok(Ok(e)) => q.ends = format!("{e:?}: {way:?}"),
+            Ok(Err(went)) => q.ends = format!("the steps: {went:?}: {way:?}"),
+            // A random result of the play itself, past what the search is about.
+            Err(StepError::Chance(_)) => (q.ends, script) = ("random".into(), None),
+            Err(e) => q.ends = format!("{e:?}: {way:?}"),
         }
-        script = s.after();
+        script = script.and_then(|_| s.after());
         q.paid = script.is_none().then_some(false);
     }
     if q.paid.is_none() {
@@ -140,15 +142,15 @@ fn about<G: Layout>(g: &mut Game<G>, seat: u8, of: Of, runs: &mut usize) -> Ques
 /// Asks about the play `code`, each way its cost can be paid.
 fn play<G: Layout>(g: &mut Game<G>, dec: &Decision, code: u32, listed: bool) -> Question {
     let mut best: Option<Question> = None;
-    'all: for way in 0..2 {
+    for way in 0..=packed::OTHER {
         for nth in 0.. {
             let symbols = on_copy(g, |cx| packed::symbols(cx, code, nth));
             let Some(symbols) = symbols else { break };
             let of = Of::Play { code, way, symbols };
             // A no of one way is no matter while another may be a yes.
             let q = about(g, dec.seat, of, &mut RUNS.clone());
-            if way == 1 && q.why == "not asked: Skip(NoPlay)" {
-                break 'all;
+            if way != 0 && q.why == "not asked: Skip(NoPlay)" {
+                break;
             }
             let better = |b: &Question| match (b.answer, q.answer) {
                 (Some(true), Some(true)) => b.paid != Some(true),
@@ -172,6 +174,22 @@ fn play<G: Layout>(g: &mut Game<G>, dec: &Decision, code: u32, listed: bool) -> 
         paid: None,
         made: 0,
     });
+    // The plan of a listed play is made once more in its window, with everything before it answered: a
+    // source can be given up for mana there after its own ability is activated (CR 602.2b, 601.2g).
+    // And a no is one at the printed price: a target or a number can make another.
+    if listed && q.answer == Some(true) && q.paid != Some(true) {
+        let was = core::mem::take(&mut q.ends);
+        q = begun(g, dec.seat, code).unwrap_or(q);
+        q.ends += &format!(", before its window {was}");
+    } else if listed && q.answer == Some(false) && q.paid != Some(false) {
+        let then = begun(g, dec.seat, code);
+        if let Some(then) = then.filter(|t| t.answer == Some(true) && t.paid == Some(true)) {
+            q = Question {
+                why: "at another price".into(),
+                ..then
+            };
+        }
+    }
     (q.code, q.listed) = (Some(code), listed);
     let slot = match legal::operand::decode(code) {
         legal::operand::Action::Cast { slot, .. }
@@ -185,4 +203,32 @@ fn play<G: Layout>(g: &mut Game<G>, dec: &Decision, code: u32, listed: bool) -> 
         .find(|(_, b)| mine(b))
         .map_or(String::new(), |(n, _)| n.clone());
     q
+}
+
+/// Begins the play `code` and asks in its payment window, for each answer to what is asked before it,
+/// until one ends paid.
+fn begun<G: Layout>(g: &mut Game<G>, seat: u8, code: u32) -> Option<Question> {
+    let mut script = Some(Script::default());
+    let mut last = None;
+    for _ in 0..RUNS {
+        let Some(mut s) = script else { break };
+        // The game as it is, to come back to.
+        let kept = (g.g.clone(), copy(g), g.log.clone(), g.tape.clone());
+        let mut walk = G::fresh_walk();
+        let mut env = Env::new(&mut g.tape, &g.prog, &mut *walk);
+        let mut cx = Cx::<G>::new(&mut g.g, &mut g.d, &mut g.log, &mut env);
+        let end = held::begin(&mut cx, (seat, code), &mut s);
+        let q = match end {
+            Ok(End::Window(f)) => Some(about(g, seat, Of::Window(f), &mut RUNS.clone())),
+            _ => None,
+        };
+        (g.g, g.d, g.log, g.tape) = kept;
+        let paid = q.as_ref().is_some_and(|q| q.paid == Some(true));
+        last = q.or(last);
+        if paid {
+            break;
+        }
+        script = s.after();
+    }
+    last
 }

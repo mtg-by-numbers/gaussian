@@ -77,7 +77,7 @@ impl<'a> End<'a> {
         let mut objs = 0;
         for i in bits(self.help) {
             let r = at(&self.seat.row, i);
-            if self.seat.can(&r, s) {
+            if self.seat.may(&r, s) {
                 objs |= bit(r.obj);
             }
         }
@@ -88,7 +88,7 @@ impl<'a> End<'a> {
         }
         bits(objs.into()).map(move |x| {
             let of = bits(self.help).map(|i| at(&self.seat.row, i));
-            let mine = of.filter(|r| usize::from(r.obj) == x && self.seat.can(r, s));
+            let mine = of.filter(|r| usize::from(r.obj) == x && self.seat.may(r, s));
             let helps = mine.fold(0, |w, r| w | self.helps(&r));
             (x, helps | self.taps(1 << x, s))
         })

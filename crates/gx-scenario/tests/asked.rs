@@ -34,7 +34,8 @@ fn the_search_says_what_the_game_says() {
             let kind = if q.code.is_some() { "play" } else { "window" };
             let listed = if q.listed { "listed" } else { "not listed" };
             let answer = match q.answer {
-                Some(true) => "yes",
+                Some(true) if q.why.is_empty() => "yes",
+                Some(true) => &format!("yes {}", q.why),
                 Some(false) => "no",
                 None => &q.why,
             };

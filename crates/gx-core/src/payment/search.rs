@@ -384,7 +384,7 @@ impl Search<'_, '_> {
         }
         for i in bits(self.like.free) {
             let r = at(&self.seat.row, i);
-            if self.useful(&r) && self.seat.can(&r, &p.s) {
+            if self.useful(&r) && self.seat.may(&r, &p.s) {
                 return self.take(p, i, 0, depth);
             }
         }
@@ -398,7 +398,7 @@ impl Search<'_, '_> {
         for i in bits(rows & first).chain(bits(rows & !first)) {
             let r = at(&self.seat.row, i);
             if self.useful(&r)
-                && self.seat.can(&r, &p.s)
+                && self.seat.may(&r, &p.s)
                 && !self.like.later(self.seat, &p.s, r.obj)
                 && self.pick(p, i, (self.seat.can_pick(&r, &p.s), r.n), 0, depth)
             {

@@ -143,7 +143,7 @@ pub fn replay(ask: &Ask, plan: &Plan) -> Result<(), String> {
             paired(paid.len(), wants.len(), &pays),
             "step {i}: the fee is not paid by {paid:x?}"
         );
-        must!(seat.can(r, &s), "step {i} can't be used");
+        must!(seat.may(r, &s), "step {i} can't be used");
         let picks = m.picks & !seat.can_pick(r, &s) == 0 && m.picks.count_ones() == r.n.into();
         must!(picks, "step {i} picks what it can't");
         must!(!seat.open(r, m.picks), "step {i} is not in the records");
@@ -167,7 +167,7 @@ fn end(ask: &Ask, plan: &Plan, mut s: State) -> Result<(), String> {
     {
         let y = seat.adds(r).ok_or("a helper without mana")?;
         must!(
-            y.mask & how::BITS == how::HELP && seat.can(r, &s) && play.help >> i & 1 != 0,
+            y.mask & how::BITS == how::HELP && seat.may(r, &s) && play.help >> i & 1 != 0,
             "row {i} can't help"
         );
         must!(taps & 1 << r.obj == 0, "an object helps twice");

@@ -304,7 +304,7 @@ impl Search<'_, '_> {
         out.m = 0;
         for (d, &(row, picks, set)) in path.step.iter().enumerate().take(path.n.into()) {
             let r = at(&self.seat.row, row.into());
-            if !self.seat.can(&r, &p.s) || picks & !self.seat.can_pick(&r, &p.s) != 0 {
+            if !self.seat.may(&r, &p.s) || picks & !self.seat.can_pick(&r, &p.s) != 0 {
                 return None;
             }
             let fee = path.paid.iter().take(path.m);
@@ -335,7 +335,7 @@ impl Search<'_, '_> {
     fn helper(&self, s: &State, x: usize, g: usize) -> u64 {
         let fits = |&i: &usize| {
             let r = at(&self.seat.row, i);
-            usize::from(r.obj) == x && self.seat.can(&r, s) && self.end.helps(&r) >> g & 1 != 0
+            usize::from(r.obj) == x && self.seat.may(&r, s) && self.end.helps(&r) >> g & 1 != 0
         };
         bits(self.end.help).find(fits).map_or(0, |i| 1 << i)
     }

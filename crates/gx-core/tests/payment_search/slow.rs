@@ -97,7 +97,7 @@ pub fn uses(ask: &Ask, s: &State, r: &Row, out: &mut Vec<State>) -> bool {
     let help = seat
         .adds(r)
         .is_some_and(|y| y.mask & how::BITS == how::HELP);
-    if help || ask.taps_only && !r.only_taps() || !seat.can(r, s) {
+    if help || ask.taps_only && !r.only_taps() || !seat.may(r, s) {
         return false;
     }
     let mut paid = Vec::new();
@@ -221,7 +221,7 @@ impl Try<'_> {
             for (_, r) in rows.filter(|r| play.help >> r.0 & 1 != 0) {
                 let y = self.ask.seat.adds(r).copied().unwrap_or_default();
                 let own = 1 << r.obj;
-                if y.mask & how::BITS == how::HELP && self.ask.seat.can(r, s) && taps & own == 0 {
+                if y.mask & how::BITS == how::HELP && self.ask.seat.may(r, s) && taps & own == 0 {
                     helpers.push((own, y.mask & 63));
                 }
             }

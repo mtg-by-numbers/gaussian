@@ -36,7 +36,7 @@ pub enum Of {
     Play {
         /// The code.
         code: u32,
-        /// A cost choice has two ways.
+        /// A cost choice has two ways, and [`OTHER`] is the alternative cost of the card's face.
         way: u8,
         /// How its symbols are paid, if it has any.
         symbols: Option<u16>,
@@ -74,6 +74,9 @@ pub fn symbols<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (nth < ways).then(|| (n != 0).then(|| twice::choices(own, nth)))
 }
 
+/// The [`Of::Play::way`] of an alternative cost (CR 118.9).
+pub const OTHER: u8 = 2;
+
 /// Why a payment is not asked about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Left {
@@ -104,12 +107,12 @@ impl From<StepError> for Left {
 }
 
 /// The play alone: its total, what that admits and what it takes, with no mana ability read; and the
-/// slot of the card that leaves its zone when it is cast (CR 601.2a).
+/// slot and the face of the card that leaves its zone when it is cast (CR 601.2a).
 fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     of: Of,
-) -> Result<(Asked, Option<u16>), Skip> {
+) -> Result<(Asked, Option<(u16, u8)>), Skip> {
     let mut a = Asked::new();
     // Its own source may be what a part taps, and be given up by another after that: the search
     // knows the difference.
@@ -132,6 +135,10 @@ fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     a.symbols = symbols;
     let card = match decode(code) {
+        Action::Cast { slot, face, .. } if way == OTHER => {
+            cast::question::alternative(cx, seat, (slot, face), &mut a)?;
+            Some((slot, face))
+        }
         Action::Cast {
             slot,
             face,
@@ -139,11 +146,11 @@ fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         } => {
             let id = ((slot, face), way, (true, false));
             cast::question::listed(cx, seat, id, None, &mut a)?;
-            Some(slot)
+            Some((slot, face))
         }
         Action::Cast { slot, face, mode } if way == 0 => {
             cast::question::other(cx, seat, (slot, face, mode), &mut a)?;
-            Some(slot)
+            Some((slot, cast::question::named(face, mode).0))
         }
         Action::Activate { slot, ability } | Action::Mana { slot, ability } if way == 0 => {
             a.in_hand = false;
@@ -167,10 +174,27 @@ pub fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if a.mixed.is_some() {
         return Err(Left::Mixed);
     }
+    let Some((slot, face)) = card else {
+        return seat_of(cx, seat, &a, b);
+    };
+    // What the seat has is read once the card is on the stack (CR 601.2a, 601.2g).
+    let read = |cx: &mut Ctx<'_, '_, J, L, G, C>| seat_of(cx, seat, &a, b);
+    cast::on_stack::with(cx, (slot, seat, face), read)?.ok_or(Skip::NoPlay)??;
+    gone(b, slot);
+    Ok(())
+}
+
+/// Puts what `seat` has and what the play `a` takes into `b`.
+fn seat_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    a: &Asked,
+    b: &mut Board,
+) -> Result<(), Left> {
     let mut rows = Built::NONE;
     build(cx, seat, false, &mut rows)?;
     // A source of plain mana that the play has another use for needs its rows.
-    if wants_plain(cx, &a, &rows.t)? {
+    if wants_plain(cx, a, &rows.t)? {
         build(cx, seat, true, &mut rows)?;
     }
     *b = Board {
@@ -183,12 +207,8 @@ pub fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         life: u16::try_from(a.owed).unwrap_or(u16::MAX),
         ..Board::NONE
     };
-    objects(cx, seat, &a, b)?;
-    fees(cx, seat, b)?;
-    if let Some(slot) = card {
-        gone(b, slot);
-    }
-    Ok(())
+    objects(cx, seat, a, b)?;
+    fees(cx, seat, b)
 }
 
 /// Whether the play uses an object that `t` does not hold though it has mana abilities.

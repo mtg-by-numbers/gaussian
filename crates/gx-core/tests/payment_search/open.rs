@@ -63,7 +63,7 @@ impl Rules {
         for (i, m) in steps.iter().enumerate() {
             let r = &t.seat.row[usize::from(m.row)];
             replay::units(&ask, &plan, i, &mut s)?;
-            if !t.seat.can(r, &s) || m.picks & !t.seat.can_pick(r, &s) != 0 {
+            if !t.seat.may(r, &s) || m.picks & !t.seat.can_pick(r, &s) != 0 {
                 return Err(format!("step {i} can't be made"));
             }
             t.seat.make(r, m.picks, &mut s);

@@ -81,7 +81,7 @@ pub fn make<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// What a plan has for the play itself once its mana abilities are used, by slots.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub struct Way {
     /// The permanents that help to pay.
     pub help: [u32; SLOT_WORDS],
@@ -90,6 +90,17 @@ pub struct Way {
     /// What its own parts take.
     pub own: [u32; SLOT_WORDS],
     log: Log,
+}
+
+impl core::fmt::Debug for Way {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        for (name, set) in [("help", self.help), ("delve", self.delve), ("own", self.own)] {
+            for slot in (0..32 * SLOT_WORDS as u16).filter(|&s| hand::has(&set, s)) {
+                write!(f, "{name} {slot} ")?;
+            }
+        }
+        self.log.fmt(f)
+    }
 }
 
 impl Way {
@@ -260,8 +271,9 @@ fn ability<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let ty = 1u8 << ty.unwrap_or(rec.mask.trailing_zeros() as usize & 7);
     let types = |y: Yield| match y.words {
         _ if y.n != 0 => y.mask,
-        [w, 0] => crate::mana::type_mask(mana::key_of(w)),
-        _ => 0,
+        [a, b] => [a, b].iter().filter(|w| **w != 0).fold(0, |m, &w| {
+            m | crate::mana::type_mask(mana::key_of(w))
+        }),
     };
     if rec.plain {
         cx.pull(ViewId::Chars)?;
@@ -270,7 +282,7 @@ fn ability<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let i = want.trailing_zeros() as u8;
             want &= want - 1;
             let y = activate::question::adds(cx, rec.slot, i)?;
-            if y.is_some_and(|y| rec.mask == 0 || types(y) & ty != 0) {
+            if y.is_some_and(|y| types(y) & ty != 0) {
                 return Ok(Some(i));
             }
         }
@@ -347,7 +359,7 @@ impl<'r> Says<'r> {
         } else if top.pc == activate::stage::PAY && top.kind == FrameKind::Activate {
             return spends(cx, top, list, self.log.pays(self.i));
         } else if let Some(f) = of
-            && self.rec.way.is_none()
+            && (self.rec.way.is_none() || self.rec.mask.count_ones() > 1)
             && let Some((_, words, n)) = unit_pick::words(cx, f)
         {
             return Ok(self.colour(words.get(..n).unwrap_or(&[]), list));

@@ -76,14 +76,35 @@ impl Seat {
 
     /// Whether `r` can be used now but for its mana cost.
     pub fn can(&self, r: &Row, s: &State) -> bool {
+        self.same(s) & bit(r.obj) != 0 && self.has(r, s)
+    }
+
+    /// Whether `r` can be used at this place of a payment but for its mana cost: now, or begun before
+    /// its source left and paid for now. An ability with a mana cost is on its own once it is activated
+    /// (CR 113.7a), and all that is done up to now can be done while its cost is paid (CR 602.2b,
+    /// 605.3a); only a cost that needs the source itself is not paid without it.
+    pub fn may(&self, r: &Row, s: &State) -> bool {
+        (self.same(s) & bit(r.obj) != 0 || self.begun(r)) && self.has(r, s)
+    }
+
+    /// Whether `r` can be begun and paid for after its source has left.
+    const fn begun(&self, r: &Row) -> bool {
+        let needs = flag::TAP | flag::OPEN;
+        self.field & bit(r.obj) != 0
+            && r.fee != 0
+            && r.flags & needs == 0
+            && matches!(r.own(), Goes::Stays)
+    }
+
+    /// Whether there is all that `r` needs besides its source and its mana cost.
+    fn has(&self, r: &Row, s: &State) -> bool {
         let cell = usize::from(r.cell).checked_sub(1);
         let left = match cell {
             _ if r.has(flag::ENERGY) => s.energy,
             Some(i) => s.left.get(i).copied().unwrap_or(0).into(),
             None => u16::MAX,
         };
-        self.same(s) & bit(r.obj) != 0
-            && !(r.has(flag::TAP) && s.tapped & bit(r.obj) != 0)
+        !(r.has(flag::TAP) && s.tapped & bit(r.obj) != 0)
             && (r.has(flag::HURTS) || r.life == 0 || i32::from(r.life) <= s.life)
             && u16::from(r.uses) <= left
             && self.can_pick(r, s).count_ones() >= u32::from(r.n)

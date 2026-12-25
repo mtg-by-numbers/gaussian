@@ -48,7 +48,7 @@ struct Rest {
 }
 
 /// The steps from the start of the question on, and the mana that pays for each.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub(super) struct Log {
     rec: [Rec; RECS],
     n: u8,
@@ -60,6 +60,24 @@ pub(super) struct Log {
     /// The kinds of plain mana of the table in force that are sources; those after them are
     /// [`Self::rest`].
     base: u8,
+}
+
+impl core::fmt::Debug for Log {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        for (r, i) in self.recs().iter().zip(0..) {
+            let picks = r.picks.get(..usize::from(r.n)).unwrap_or(&[]);
+            write!(f, "[slot {}", r.slot)?;
+            match r.plain {
+                true => write!(f, " plain")?,
+                false => write!(f, " ability {}", r.ability)?,
+            }
+            write!(f, " picks {picks:?} types {:?} way {:?} paid", r.types, r.way)?;
+            self.pays(i).try_for_each(|w| write!(f, " {w:x}"))?;
+            write!(f, "]")?;
+        }
+        write!(f, " then")?;
+        self.pays(Self::PLAY).try_for_each(|w| write!(f, " {w:x}"))
+    }
 }
 
 impl Log {
@@ -231,39 +249,37 @@ impl Log {
         (t, first): (&Seat, u8),
         of: (u16, u8),
     ) -> Result<Option<()>, StepError> {
-        let mut at = 0;
-        loop {
+        let mut found = None;
+        let used = |log: &Self, slot| {
+            let mut since = log.recs().iter().skip(first.into());
+            since.any(|r| r.slot == slot)
+        };
+        activate::each(cx, t.seat, true, |cx, slot| {
             let r = cx.g.regions();
-            let all = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
-            let Some(&slot) = all.get(at) else {
-                return Ok(None);
-            };
-            at += 1;
-            let up = |s: &gx_state::store::d01_store_identity_zones::Slot| {
-                s.status & (status::TAPPED | status::PHASED_OUT) == 0
-            };
-            let up = r.slots.get(usize::from(slot)).is_some_and(up);
-            let mut since = self.recs().iter().skip(first.into());
-            if !up || place(t, slot).is_some() || since.any(|r| r.slot == slot) {
-                continue;
+            let status = r.slots.get(usize::from(slot)).map_or(u16::MAX, |s| s.status);
+            let up = status & (status::TAPPED | status::PHASED_OUT) == 0;
+            if !up || place(t, slot).is_some() || used(self, slot) {
+                return Ok(true);
             }
             let units = plain(cx, t.seat, slot)?;
-            if !units.iter().any(|u| (u.0, u.1) == of && u.2 != 0) {
-                continue;
+            let such = units.iter().any(|u| (u.0, u.1) == of && u.2 != 0);
+            found = such.then_some((slot, units));
+            Ok(!such)
+        })?;
+        let Some((slot, units)) = found else {
+            return Ok(None);
+        };
+        for &u in units.iter().filter(|u| u.2 != 0) {
+            if self.rests(u, true).is_none() {
+                return Ok(None);
             }
-            for &u in units.iter().filter(|u| u.2 != 0) {
-                if self.rests(u, true).is_none() {
-                    return Ok(None);
-                }
-            }
-            let mask = units.iter().map(|u| u.1).find(|m| m.count_ones() > 1);
-            return Ok(self.push(Rec {
-                slot,
-                plain: true,
-                mask: mask.unwrap_or(0),
-                ..Rec::default()
-            }));
         }
+        Ok(self.push(Rec {
+            slot,
+            plain: true,
+            mask: units.iter().fold(0, |m, u| m | u.1),
+            ..Rec::default()
+        }))
     }
 
     /// Puts the units whose type is still open beside the plain mana of `b`, the board after the last
