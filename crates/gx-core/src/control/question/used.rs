@@ -277,7 +277,10 @@ impl Asked {
             self.q.delve,
             self.strays,
         ];
+        // One that gives others an ability is not like one that gives none (CR 611.3b).
+        let gives = |u: &Use| [o + 1, p + 1].contains(&u.needs);
         rest.into_iter().all(two)
+            && !(self.q.given && uses.iter().any(gives))
             && self.own.iter().take(self.m).all(|t| two(t.from))
             && uses.iter().all(|u| {
                 let sets: [bool; TAKES] = u.takes.map(|t| t.n == 0 || two(t.from));

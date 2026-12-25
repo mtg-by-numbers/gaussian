@@ -1,0 +1,46 @@
+# {4}{U}. One creature gives lands "{T}: Add one mana of any color.", another has no ability, and an
+# artifact adds {C}{C} for a creature given up. Both creatures go, and the land's {U} has to come before
+# the giver does (CR 601.2g, 604.2, 611.3b). The other creature may go at once, so the artifact is
+# listed in the first window. (#7257)
+scenario a-creature-is-given-up-for-mana-first-beside-one-that-gives-a-land-its-mana-ability
+cites 601.2g 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana cost oracle
+def "Card A" oracle 139b098c-d4be-4dca-9bde-9eb8ea97c7bf
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card D" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+def "Card E" oracle 445bb343-9758-459b-970f-47f1705f1e55
+
+[setup]
+card p1 battlefield "Card A" as @giver
+card p1 battlefield "Card B" as @other
+card p1 battlefield "Card C" as @land
+card p1 battlefield "Card D" as @altar
+card p1 hand "Card E" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+offered activate @altar 0
+
+[actions]
+p1 activate @altar
+p1 choose @other
+p1 activate @land ability 2
+p1 activate @altar
+p1 choose @giver
+
+[expect]
+zone @other graveyard
+zone @giver graveyard
+zone @spell stack
+pool p1 0
