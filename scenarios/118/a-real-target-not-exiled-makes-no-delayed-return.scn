@@ -1,0 +1,57 @@
+# CR 118.12, 603.7a: the same target (Oracle id
+# 7aa5db50-5057-45fd-bce9-fb4a5e874263) left alone: no trigger waits for the end
+# step and the creature is the one it was.
+scenario a-real-target-not-exiled-makes-no-delayed-return
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag cost trigger oracle multiplayer
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Star Drift" oracle 7aa5db50-5057-45fd-bce9-fb4a5e874263
+def "Toll Rune" oracle 2c51e20b-07b2-4c96-8d73-87379aafbc7c
+
+[setup]
+card p1 battlefield "Star Drift" as @drift
+card p2 battlefield "Ash Bear" as @bear
+card p1 hand "Toll Rune" as @rune
+mana p1 {U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @rune discard @rune
+p1 choose target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+live @bear
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+decision p1 priority end
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+live @bear
+count p2 exile 0
