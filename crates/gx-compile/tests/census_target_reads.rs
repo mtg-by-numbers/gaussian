@@ -573,6 +573,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
                 obj_set(host, seen);
             }
             gx_ir::effect::KeywordAct::Clash(win) => effects(win, seen),
+            gx_ir::effect::KeywordAct::CountersOnChosen { set, n, .. } => {
+                obj_set(set, seen);
+                value(n, seen);
+            }
         },
         Effect::BecomeMonarch(p) | Effect::TakeInitiative(p) | Effect::Venture(p) => player_ref(*p, seen),
         Effect::LookAtRandomInHand { player: p, .. }

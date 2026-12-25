@@ -1,0 +1,44 @@
+# Four seats. A real sorcery (Oracle id d0372cde-bf30-4a1b-93bb-9ff4ac1c116d)
+# exiles all creatures, then empowers for the number of creatures exiled that
+# way: four, of three players, and not a creature card that was in exile
+# already. The instructions are followed in order (CR 608.2c, 701.71a).
+scenario a-real-empower-counts-what-the-same-spell-exiled
+cites 701.71a
+source cr-rule 701.71a
+seats 4
+format commander
+tag keyword token counters loyalty exile oracle multiplayer
+def "Clean Slate" oracle d0372cde-bf30-4a1b-93bb-9ff4ac1c116d
+def "Thorn Coil" oracle 5c151e3b-fcf2-4adb-a60b-9eff0c360705
+
+[setup]
+card p1 hand "Clean Slate" as @slate
+card p1 battlefield "Thorn Coil" as @a
+card p2 battlefield "Thorn Coil" as @b
+card p2 battlefield "Thorn Coil" as @c
+card p4 battlefield "Thorn Coil" as @d
+card p3 exile "Thorn Coil" as @e
+await @mind "Jace"
+mana p1 {4}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @slate
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @a exile
+zone @b exile
+zone @c exile
+zone @d exile
+tokens p1 1 planeswalker
+counter @mind loyalty 4

@@ -1,0 +1,45 @@
+# Four seats. A real sorcery (Oracle id 07617648-6490-4719-acec-7705671f7e01)
+# gives p1 a planeswalker token with six loyalty counters. On p2's turn a real
+# creature (Oracle id 5c151e3b-fcf2-4adb-a60b-9eff0c360705) attacks it: the
+# damage takes that many loyalty counters off it and p1 loses no life (CR
+# 306.8, 120.3c, 701.71a).
+scenario a-real-empowered-token-is-attacked-and-loses-loyalty
+cites 306.8 701.71a
+source cr-rule 306.8
+seats 4
+format commander
+tag combat damage token loyalty keyword oracle multiplayer
+def "Quiet Lesson" oracle 07617648-6490-4719-acec-7705671f7e01
+def "Thorn Coil" oracle 5c151e3b-fcf2-4adb-a60b-9eff0c360705
+
+[setup]
+card p1 hand "Quiet Lesson" as @lesson
+card p2 battlefield "Thorn Coil" as @coil
+await @mind "Jace"
+mana p1 {3}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @lesson
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @coil @mind
+p2 pass-to p2 main2
+
+[expect]
+decision p2 priority main2
+life p1 40
+counter @mind loyalty 5
+tokens p1 1 planeswalker

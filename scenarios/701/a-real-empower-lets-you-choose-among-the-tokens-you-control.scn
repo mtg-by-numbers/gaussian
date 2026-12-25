@@ -1,0 +1,92 @@
+# Four seats. p1 and p2 each control a token, made by a real sorcery that
+# empowers for six (Oracle id 07617648-6490-4719-acec-7705671f7e01) and a real
+# instant that empowers for two (Oracle id
+# 406e853b-713f-4c89-9efb-aca74a11183f). p1 gains control of p2's for as long
+# as it controls a real creature (Oracle id
+# 44581d4f-746b-43b8-a34d-16dc383ab70e): it is a token p1 controls, whoever
+# made it. p1 empowers for two: one pick list offers both and not p1's
+# planeswalker of the same type that is no token (Oracle id
+# cc2b6e58-2d6f-495e-95f3-9496105c4cba), and only the chosen one gets the
+# counters (CR 701.71a, 608.2d).
+scenario a-real-empower-lets-you-choose-among-the-tokens-you-control
+cites 701.71a
+source cr-rule 701.71a
+seats 4
+format commander
+tag keyword token counters loyalty control oracle multiplayer
+def "Steep Climb" oracle 406e853b-713f-4c89-9efb-aca74a11183f
+def "Quiet Lesson" oracle 07617648-6490-4719-acec-7705671f7e01
+def "Thorn Coil" oracle 5c151e3b-fcf2-4adb-a60b-9eff0c360705
+def "Mind Sage" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+def "Tribute Wyrm" oracle 44581d4f-746b-43b8-a34d-16dc383ab70e
+
+[setup]
+card p1 battlefield "Mind Sage" as @sage counter loyalty 3
+card p2 battlefield "Thorn Coil" as @coil
+card p2 hand "Steep Climb" as @climb
+card p1 hand "Quiet Lesson" as @lesson
+card p1 hand "Tribute Wyrm" as @sway
+card p1 hand "Steep Climb" as @climb2
+await @theirs "Jace"
+await @mine "Jace"
+mana p1 {3}{U}{4}{U}{B}{1}{W}
+mana p2 {1}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @lesson
+p1 pass
+p2 cast @climb target @coil
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @sway
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @theirs
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+tokens p1 2 planeswalker
+controller @theirs p1
+
+[actions]
+p1 cast @climb2 target @coil
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @theirs
+offered choose @mine
+not-offered choose @sage
+not-offered choose @coil
+done-not-offered
+
+[actions]
+p1 choose @theirs
+
+[expect]
+decision p1 priority main1
+tokens p1 2 planeswalker
+counter @theirs loyalty 4
+counter @mine loyalty 6
+counter @sage loyalty 3

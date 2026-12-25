@@ -1,0 +1,40 @@
+# Four seats. A real creature card (Oracle id
+# c1a9d60f-a469-48f9-8f1c-3ca5ae86bd64) has an ability activated from its
+# owner's graveyard, which exiles the card as a cost and empowers for two (CR
+# 701.71a, 602.1a).
+scenario a-real-empower-from-a-graveyard-makes-the-token
+cites 701.71a
+source cr-rule 701.71a
+seats 4
+format commander
+tag keyword token counters loyalty activate graveyard oracle multiplayer
+def "Hall Herald" oracle c1a9d60f-a469-48f9-8f1c-3ca5ae86bd64
+
+[setup]
+card p1 graveyard "Hall Herald" as @herald
+await @mind "Jace"
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @herald
+
+[expect]
+zone @herald exile
+tokens p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+tokens p1 1 planeswalker
+counter @mind loyalty 2

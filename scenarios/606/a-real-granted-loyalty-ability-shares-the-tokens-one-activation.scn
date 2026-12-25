@@ -1,0 +1,63 @@
+# Four seats. A real enchantment (Oracle id
+# 10721d62-dc68-43b4-bfa2-dcb8cf8ea980) empowers for five as it enters and
+# gives each planeswalker its controller controls a loyalty ability that costs
+# four. The token has that ability beside its own two; once it is activated
+# none of the three may be, for the rest of the turn (CR 606.3, 613.1f). It
+# deals 2 damage to the target creature and 2 to the target player.
+scenario a-real-granted-loyalty-ability-shares-the-tokens-one-activation
+cites 606.3
+source cr-rule 606.3
+seats 4
+format commander
+tag activate token loyalty keyword grant trigger oracle multiplayer
+def "War Banner" oracle 10721d62-dc68-43b4-bfa2-dcb8cf8ea980
+def "Thorn Coil" oracle 5c151e3b-fcf2-4adb-a60b-9eff0c360705
+
+[setup]
+card p1 hand "War Banner" as @banner
+card p2 battlefield "Thorn Coil" as @coil
+await @mind "Jace"
+mana p1 {2}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @banner
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+counter @mind loyalty 5
+offered activate @mind 0
+offered activate @mind 1
+offered activate @mind 2
+
+[actions]
+p1 activate @mind ability 2 target @coil target p3
+
+[expect]
+counter @mind loyalty 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 38
+zone @coil graveyard
+counter @mind loyalty 1
+not-offered activate @mind 0
+not-offered activate @mind 2
