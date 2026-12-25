@@ -2763,11 +2763,13 @@ the up-to masks, the frame registers), and the stored layouts are not widened.
 Design (option b). An X-bounded word is one place, a *run word*, whose picks are
 stored as a counted run in the targets pool and read at resolution by a set op:
 
-1. **Storage.** A stack object's `targets_at` run holds up to `stack_word::MAX_RUN`
-   (32) entries and is allocated with the count of its first write, so X, announced
-   first (CR 601.2b), sizes it: entries `0..n` are the spec places, entries `n..n+X`
-   the run word's picks. No layout changes; `targets_of` still reads at most eight.
-   A run past 32 is a counted capacity stall, never a cut (D6).
+1. **Storage.** A stack object's `targets_at` run holds up to `stack_word::MAX_TARGETS`
+   (255, the 8-bit count of a `StackWord` event) entries and is allocated with the count of
+   its first write, so X, announced first (CR 601.2b), sizes it: entries `0..n` are the spec
+   places, entries `n..n+X` the run word's picks. A run of up to `MAX_RUN` (32) entries has
+   the short run word, a longer one the long form (`stack_word`, #6670); `targets_of` still
+   reads at most eight. A run past 255, or one the targets pool (160 entries at two seats,
+   320 at four) has no free piece for, is a counted capacity stall, never a cut (D6).
 2. **IR and program.** One appended `ObjSet` variant names the run word's picks (last
    in its enum, D-LABEL) and one new op in `gx-prog` loads them into a set register
    in the frame's set tail. `Program` gets a default-bodied `run_word(routine)`
@@ -2785,9 +2787,13 @@ stored as a counted run in the targets pool and read at resolution by a set op:
    open and an unchosen entry stays unchosen. Each pick lists its legal candidates, the
    target it has among them while legal, else `DONE` keeps it; a pick whose one answer
    is keeping is not asked. An "X target" word's X past the run's room is offered and is a
-   counted capacity stall once announced. An "up to X" word's X past the room is cast, its
-   run cut to the room (CR 601.2c, #6670); it, like an "any number" run, stalls only when
-   the run is full with a candidate left (`DONE` before that ends it).
+   counted capacity stall once announced. An open run ("up to X", "any number", a number
+   read from the game) starts with at most 32 entries and grows by up to 32 each time it is
+   full with a candidate left (CR 601.2c, #6670; `cast::run::grows`): the `StackWord` that
+   writes the entry just past the last, with the larger count, moves the run to a new piece
+   of the pool in one fold. It stalls only when it can't grow (`DONE` before that ends it).
+   Engine points: `open-run-never-grows` ends the word at the first 32 entries,
+   `grown-run-forgets-its-targets` loses the picks made before.
    No pick is left with no answer (#6491): a pick an earlier one displaced (it took the
    target the pick holds) must change, since one object is named once for its word (CR
    115.3). Every pick has the word's spec, so the later picks can all be answered while
@@ -2815,7 +2821,7 @@ stored as a counted run in the targets pool and read at resolution by a set op:
 Slices: PR 1 this note; PR 2 the `ObjSet::RunWord` variant, the `RUN_WORD s, index`
 op (reads the X entries of the run from `index`, drops a pick that is gone; `gx-core`
 test with nine picks) and the `Program::run_word` accessor (the storage needs no
-change: a run of up to 32 is already one `StackWord` allocation); PR 3 the front and
+change: a run is already one `StackWord` allocation); PR 3 the front and
 compile lowering of the word to a run word, the cast loop, the X listing and a soak check of "X target creatures" above
 eight, the scenario for nine mana sources and nine lands (X up to 9) and the mutant
 with the old cap (an engine point needs a scenario to kill it). Protected: the
@@ -2846,7 +2852,7 @@ activated ability's open word, and a lone "up to N target" word whose N is read 
 (`lanes::m1_t4_read`: counters, times kicked, a count of objects) on a spell or an activated
 ability; the word's `read` (`Program::trigger_count`) is kept over the one place. Such a run is open
 and is sized before its first pick is written: the candidates, at most the number read and at most
-32, so the number is read once, as the targets are chosen (CR 601.2c, 602.2b; `run::read_cap`).
+32 (it grows past that when full, below), so the number is read once, as the targets are chosen (CR 601.2c, 602.2b; `run::read_cap`).
 `activate::targets::picks` sizes the run as a spell's is and `DONE` ends it. A triggered ability's
 run is picked at its `TriggerOrder` frame (`trigger::run`, CR 603.3d): the pc steps past the place,
 each pick is `targets::BASE` plus its entry, listed by `run::list` and written by `run::write`, and
@@ -2885,7 +2891,7 @@ target" or "any number of target" object word. Its count entry has no X minimum 
 place's max bit only; "any number": no bit, which `gx-compile` accepts only when the body reads a
 run word), so the run is *open*: each pick lists `DONE`, which ends the word and leaves the rest
 of the run unchosen (CR 601.2c, 115.1d). An "any number" run is sized at its first write: the
-count of the run already written, else the places plus the word's candidates, at most 32. A pick
+count of the run already written, else the places plus the word's candidates, at most 32 (full, it grows: "Storage" above). A pick
 that a per-target cost would leave unpayable is not offered and the word ends, as at a place
 (`per_target::capped`, CR 601.2f). `RUN_WORD` reads the picks to the run's end (for an X word,
 `n + X`), skipping the unchosen entries. Other effects over the word keep the spread until a
@@ -2910,7 +2916,8 @@ also at most the amount, read once as it is sized, since each target takes at le
 (`cast::divide::run_cap`, CR 601.2d). After the picks, the share stage asks each chosen pick its
 share in entry order (`divide::next`, `run_split`, the bounds `share_bounds` gives a place), and
 share `e` is the share of targets-run entry `e`: the choice run holds a share per entry of the
-targets run (`divide::words`, at most 17 words for 32 entries), so no gx-ir variant and no layout
+targets run (`divide::words`, at most 17 words for 32 entries; a divided run does not grow, and past 32 it is
+a counted capacity stall), so no gx-ir variant and no layout
 change is needed. At resolution `routine::word` loops the picks, and the share of each is
 `RUN_SHARE rK, r<place>, #n` (0xBC): the share of the entry, from `n`, that holds the loop's
 object; a pick the recheck wrote out holds no share (CR 608.2b). Engine point

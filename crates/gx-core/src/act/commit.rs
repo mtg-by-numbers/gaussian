@@ -102,7 +102,7 @@ where
         gone_token::note::<J, L, G>((g, d, log), pcx, rows, batch)?;
     }
     if lki::watching(g, rows, batch) {
-        return lki::with_snapshots(g, d, pcx, rows, batch, |g, d, pcx, snaps| {
+        return lki::snapshots(g, d, pcx, rows, batch, |g, d, pcx, snaps| {
             commit_body::<J, L, G, O>(g, d, log, pcx, rows, batch, (run, combat, snaps, pre, rare))
         });
     }

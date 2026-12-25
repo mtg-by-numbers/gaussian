@@ -28,8 +28,8 @@ pub fn targets_of<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef, count: usize) -> 
 pub fn targets_run<G: EmitStore + ?Sized>(
     g: &mut G,
     o: ObjRef,
-) -> ([u32; stack_word::MAX_RUN], usize) {
-    let mut out = [stack_word::UNCHOSEN; stack_word::MAX_RUN];
+) -> ([u32; stack_word::MAX_TARGETS], usize) {
+    let mut out = [stack_word::UNCHOSEN; stack_word::MAX_TARGETS];
     let r = g.regions();
     let run = r
         .slots
