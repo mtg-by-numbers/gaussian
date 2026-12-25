@@ -204,3 +204,16 @@ pub(super) fn hand_at_least(v: &Value, n: u8) -> Option<Result<StaticCond, Refus
         false => Some(Err(shape("static count"))),
     }
 }
+
+/// "Your devotion to the colours is at least `n`" (CR 700.5, 611.3a): the
+/// devotion the shared number lowering reads (`lanes::m1_thisway::devotion`),
+/// of the ability's controller alone.
+pub(super) fn devotion_at_least(v: &Value, n: u8) -> Result<StaticCond, Refusal> {
+    match crate::lower::lanes::m1_thisway::devotion(v)? {
+        Num::Expr(e) => match *e {
+            Expr::Devotion(mask) => Ok(StaticCond::DevotionAtLeast(mask, n)),
+            _ => Err(shape("mana symbols")),
+        },
+        _ => Err(shape("mana symbols")),
+    }
+}

@@ -222,6 +222,7 @@ fn of_static(prog: &dyn Program, (card, face): (u16, u8), i: u8, theirs: bool) -
         | cond::HOST_CONTROLLER_NOT_MONARCH
         | cond::LINKED_CREATURE_CARD
         | cond::CONTROLS_COMMANDER
+        | cond::DEVOTION_AT_LEAST
         | cond::YARD_AT_LEAST
         | cond::YARD_TYPES_AT_LEAST
         | cond::YARD_SUBTYPE_AT_LEAST => by::MOVE,
