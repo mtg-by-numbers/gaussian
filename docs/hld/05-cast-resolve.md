@@ -1666,6 +1666,10 @@ ability) and `payment::table::State` (120 bytes, the position). Nothing in a gam
   a lasting effect, an attachment) or whose own leaving is replaced (CR 614.1).
 - An open step is for the rules code ([Real steps inside a listing](#real-steps-inside-a-listing)).
 
+The abilities are walked once and the board once (`question::steady::felt`), and only for what some
+cost or effect in the table can bring about. An object that no row can make leave has no bit in
+`Seat::go_open`: nothing reads it.
+
 The table is of the board it was built from: an object that was tapped or gone then has no use in it,
 so it is stale once anything untaps, enters or changes, and good along one payment.
 

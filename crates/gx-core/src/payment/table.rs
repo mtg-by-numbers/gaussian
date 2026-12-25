@@ -243,7 +243,7 @@ pub struct Seat {
     pub card: Set,
     /// The objects whose tapping does more than a [`State`] holds.
     pub tap_open: Set,
-    /// The objects whose leaving does more than a [`State`] holds.
+    /// The objects whose leaving does more than a [`State`] holds, of those that a row can make leave.
     pub go_open: Set,
     /// The rows.
     pub row: [Row; ROWS],
