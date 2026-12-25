@@ -1004,7 +1004,7 @@ source's `ObjRef`, value the recipient's 16-bit link tag (`gx-core/src/trigger/l
 It is the shape of the combat-damage seat record `DAMAGE_SEAT` (`marks.rs`), written beside the damage
 row in the same batch (`gx-core/src/act/toxic.rs`). Rejected: a journal scan (the `NoJournal` and
 `Undo` modes that search and the bench run keep no history to scan), a new store region (the four-seat
-store has 1,344 B left, [01](01-store-identity-zones.md#byte-ledger)) and a per-object field (a pair has
+store has no byte left, [01](01-store-identity-zones.md#byte-ledger)) and a per-object field (a pair has
 no bound per object).
 
 <details>

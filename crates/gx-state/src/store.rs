@@ -147,11 +147,9 @@ macro_rules! layout {
             /// seat leaves 10 departures, plus 8 delayed records naming a departed
             /// object and 6 stack objects whose source has left.
             pub const LKI_ROWS: usize = 3 * S / 20;
-            /// Pending trigger rows: 40 per seat, S/4 (160 at four seats, 320 at
-            /// eight). 01 "Bookkeeping worst cases": the wipe of 10 permanents per
-            /// seat, four death triggers each (its own and three that watch every
-            /// death, CR 603.10a).
-            pub const PENDING_ROWS: usize = S / 4;
+            /// Pending trigger rows ([`super::pending_rows`]): 80 at two seats, 215 at
+            /// four, 320 at eight.
+            pub const PENDING_ROWS: usize = super::pending_rows(N, S);
             /// The undo mark buffer's bytes, cursor included: the mass reshuffle
             /// at N seats under one `Undo` mark (01 "Bookkeeping worst cases",
             /// [`super::mark_buffer_bytes`]): 45,504 at four seats, 90,624 at eight.
