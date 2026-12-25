@@ -10,6 +10,7 @@
 //! | `KeywordAct::PhaseOut(s)`, a set or one object | `PHASE_OUT o`, in one batch over a set | 702.26a, 702.26g |
 //! | `KeywordAct::Monstrosity(n)` | `GET rM, ctx.self, #MONSTROUS`; `JUMP_IF rM, #end`; `ADD_COUNTERS ctx.self, #PLUS_ONE, n`; `DESIGNATE ctx.self, #OBJ_MONSTROUS, #0` | 701.37a, 701.37b |
 //! | `KeywordAct::Airbend(o)` | `AIRBEND o` | 701.65a |
+//! | `KeywordAct::Suspect(s)`, `Unsuspect(s)` | `ADD_EFFECT` of the marked parts, `UNDESIGNATE o, OBJ_SUSPECT`, one per object | 701.60a, 701.60c |
 //! | `KeywordAct::AirbendEach(s)` | `AIRBEND o`, in one batch over a set | 701.65a, 608.2f |
 //! | `KeywordAct::Manifest { who, kind, count }` | `ADD rN, count, #0`; `MAX rN, rN, #0`; per card: `JUMP_IF_NOT rN, #end`; `MANIFEST rD, who, #kind`; `SUB rN, rN, #1`; `JUMP #head` (one `MANIFEST` for a count of 1) | 701.40a, 701.40e, 701.58a, 701.62a |
 //! | `KeywordAct::CountersOnChosen { set, counter, n }` | the pick, then `ADD_COUNTERS` on it (`chosen`) | 122.1, 608.2d, 701.71a |
@@ -34,6 +35,7 @@
 //! refuses by name.
 
 mod chosen;
+mod suspect;
 
 use super::sacrifice::free_set;
 use super::{
@@ -53,6 +55,9 @@ const PICK_MAX: i32 = 31;
 const GRAVEYARD: u8 = 3;
 /// `MOVE_SET`'s cause operand: `Cause::Discard` (`gx-state::zone`).
 const DISCARD: u8 = 4;
+/// `DESIGNATE`'s id of the city's blessing (`gx_state::event::designation::CITYS_BLESSING`,
+/// CR 702.131c).
+const CITYS_BLESSING: u8 = 2;
 
 /// Compiles `Effect::KeywordAct(a)` into `t`.
 pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
@@ -67,6 +72,9 @@ pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result
         KeywordAct::Airbend(o) => airbend(*o, t),
         KeywordAct::AirbendEach(s) => airbend_each(s, c, t),
         KeywordAct::BecomeCrewed => become_crewed(t),
+        KeywordAct::Exploit => chosen::exploit(c, t),
+        KeywordAct::Suspect(s) => suspect::suspect(s, c, t),
+        KeywordAct::Unsuspect(s) => suspect::unsuspect(s, c, t),
         KeywordAct::BecomeSaddled(s) => become_saddled(s, c, t),
         KeywordAct::AttachAnyToChosen { what, player, host } => {
             super::attach::attach_any(what, player, host, c, t)
@@ -77,6 +85,12 @@ pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result
             chosen::counters_on(set, *counter, n, c, t)
         }
         KeywordAct::SkipNext { player, part } => skip_next(player, *part, t),
+        KeywordAct::GetCitysBlessing(p) => {
+            let s = super::player(p, t)?;
+            t.lines
+                .push(format!("DESIGNATE {s}, #{CITYS_BLESSING}, #0"));
+            Ok(())
+        }
     }
 }
 

@@ -40,6 +40,8 @@ const fn creatures(kind: u8, n: u16) -> Leg {
 const SELF: [Leg; 1] = [creatures(leg::SACRIFICE_SELF, 1)];
 const ONE: [Leg; 1] = [creatures(leg::SACRIFICE, 1)];
 const SAC_OTHER: [Leg; 1] = [creatures(leg::SACRIFICE_OTHER, 1)];
+const READ_TOUGHNESS: [Leg; 1] = [creatures(spell_legs::SACRIFICE_TOUGHNESS, 1)];
+const READ_OTHER_POWER: [Leg; 1] = [creatures(leg::SACRIFICE_OTHER_POWER, 1)];
 const BLIGHT_TWO: [Leg; 1] = [creatures(spell_legs::BLIGHT, 2)];
 
 /// The mana routine, the empty routine, the host's generic pips and leg, and `flex_mana`.
@@ -160,6 +162,13 @@ fn a_creature_the_cost_takes_is_kept_out_of_the_mana_that_takes_it() {
         (&[ALTAR, BODY, BODY], 1, &ONE, true),
         (&[ALTAR, BODY, BODY], 2, &ONE, false),
         (&[ELF], 1, &ONE, true),
+        // A sacrifice whose toughness or power the effect reads.
+        (&[ALTAR, BODY], 1, &READ_TOUGHNESS, false),
+        (&[ALTAR, BODY, BODY], 1, &READ_TOUGHNESS, true),
+        (&[ALTAR, BODY, BODY], 2, &READ_TOUGHNESS, false),
+        (&[ELF], 1, &READ_TOUGHNESS, true),
+        (&[GEM, TREASURE], 2, &READ_OTHER_POWER, false),
+        (&[GEM, GEM, TREASURE], 2, &READ_OTHER_POWER, true),
         // Counters on the only creature, which taps for mana or feeds an outlet (seed 4336's).
         (&[ELF, ALTAR], 2, &BLIGHT_TWO, false),
         (&[ELF, ALTAR], 1, &BLIGHT_TWO, true),

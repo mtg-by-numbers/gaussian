@@ -82,6 +82,7 @@ fn arith_registers_its_kinds() {
         "PaymentRef::Casting",
         "ObjectPhase::Before",
         "Expr::TimesKicked",
+        "Aggregation::Minimum",
         "Expr::ManaSpent",
         "SpentManaAggregation::Count",
         "SpentManaAggregation::DistinctColors",
@@ -97,7 +98,7 @@ fn arith_registers_its_kinds() {
     ] {
         assert!(arith::KINDS.contains(&k), "{k}");
     }
-    assert_eq!(arith::KINDS.len(), 36);
+    assert_eq!(arith::KINDS.len(), 37);
 }
 
 /// CR 107.1: "twice X", a sum, a difference, nested.
@@ -156,7 +157,7 @@ fn a_division_rounds_as_stated_or_down() {
     );
 }
 
-/// The greatest and the total of a characteristic over a set.
+/// The greatest, the least and the total of a characteristic over a set.
 #[test]
 fn the_greatest_and_the_total_lower() {
     let agg = |a: &str, p: &str| {
@@ -176,8 +177,11 @@ fn the_greatest_and_the_total_lower() {
         lower(&agg("Sum", "Toughness")),
         Ok(ex(Expr::Sum(Prop::Toughness, my_creatures())))
     );
+    assert_eq!(
+        lower(&agg("Minimum", "Power")),
+        Ok(ex(Expr::Least(Prop::Power, my_creatures())))
+    );
     // Not this family's: today's refusal by the kind.
-    assert_eq!(refusal(lower(&agg("Minimum", "Power"))), "Expr::Aggregate");
     assert_eq!(
         refusal(lower(&agg("Maximum", "Loyalty"))),
         "Expr::Aggregate"

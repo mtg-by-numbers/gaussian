@@ -1,0 +1,67 @@
+# Four seats. A real sorcery bolsters for the number of cards in its caster's hand and then
+# gives trample to each of the caster's creatures with a +1/+1 counter (Oracle id
+# bbfced8f-0f83-4cc9-9143-aa2473828b48). With no creature nothing is chosen (CR 701.39a). Cast
+# again with a 2/2 beside a 3/3 and two cards left in hand, it puts two counters on the 2/2
+# (CR 608.2h).
+scenario a-real-bolster-counts-as-it-resolves-and-does-nothing-without-creatures
+cites 701.39a 608.2h
+source cr-rule 701.39a
+seats 4
+format commander
+tag oracle multiplayer keyword counters cast
+def "Pond Kin" oracle 218d9277-c179-4de3-9c7f-79b5a6d4fa38
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Leaf Spirit" oracle 18202185-f9d4-446a-b34e-fae9800240f9
+def "Fern Beast" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+def "Gray Rider" oracle 0d3d0da2-73fe-4f8a-b13c-23981eb7e2ee
+def "Dawn Touch" oracle bbfced8f-0f83-4cc9-9143-aa2473828b48
+
+[setup]
+card p1 hand "Dawn Touch" as @s
+card p1 hand "Dawn Touch" as @t
+card p1 hand "Moss Bear" as @b
+card p1 hand "Leaf Spirit" as @c
+card p1 hand "Fern Beast" as @h
+card p1 hand "Gray Rider" as @i
+card p2 battlefield "Pond Kin" as @d
+mana p1 {4}{G}{G}{G}{G}{1}{G}{1}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 priority main1
+zone @s graveyard
+counter @d +1/+1 0
+
+[actions]
+p1 cast @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 priority main1
+count p1 hand 2
+counter @b +1/+1 2
+power @b 4
+counter @c +1/+1 0

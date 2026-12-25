@@ -655,7 +655,7 @@ fn end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(());
     }
     let b = cx.batch()?;
-    pool::empty_pools(cx, b)?;
+    pool::empty_pools(cx, b, step)?;
     cx.emit_with(&Event::new(K::StepEnd, b).with_c(step as u32), &[])?;
     let fl = cx.read(at + FLAGS, 1) as u8;
     if super::turn_end::repeat_cleanup(cx, step, fl)? {

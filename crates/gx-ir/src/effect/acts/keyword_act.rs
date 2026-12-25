@@ -123,6 +123,21 @@ pub enum KeywordAct {
         /// Which part (`0` untap, `1` upkeep, `2` draw, `3` combat, `4` turn).
         part: u8,
     },
+    // SIGN: gx-4e1d ascend, appended
+    /// The player gets the city's blessing for the rest of the game (CR 702.131a,
+    /// 702.131c). One who has it already gets nothing, and nothing takes it away.
+    GetCitysBlessing(PlayerRef),
+    /// The controller may sacrifice one creature; if they do, the source exploits
+    /// it (CR 702.110a, 702.110b): one pick of up to one creature they control,
+    /// and the sacrifice and the exploit are one event.
+    Exploit,
+    // SIGN: gx-4e1d #5755, appended
+    /// Each object of the set becomes suspected: it has menace and can't block until it
+    /// leaves the battlefield or is suspected no longer (CR 701.60a, 701.60c); one that is
+    /// suspected stays as it is (CR 701.60d).
+    Suspect(ObjSet),
+    /// Each object of the set is suspected no longer (CR 701.60a).
+    Unsuspect(ObjSet),
     // SIGN: saddle, appended
     /// Each permanent of the set becomes saddled until the end of the turn (CR 702.171a,
     /// 702.171b): the source of a saddle ability, or the Mount an instruction names.

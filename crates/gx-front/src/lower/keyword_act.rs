@@ -1,6 +1,8 @@
 //! `gx-front::lower::keyword_act`: `KeywordAction`s that lower to
 //! [`Effect::KeywordAct`] (CR 701). Design: `docs/hld/02-ir-program-filters.md`.
 
+mod adapt;
+mod ascend;
 pub(super) mod empower;
 mod learn;
 mod skip;
@@ -179,6 +181,12 @@ pub(super) fn player_action(a: &Value, act: &Value) -> Option<Result<Vec<Effect>
     }
     if let Some(x) = act.get("EmpowerJace") {
         return Some(empower::lower(a, x));
+    }
+    if let Some(r) = adapt::action(a, act) {
+        return Some(r);
+    }
+    if act.str() == Some("Ascend") {
+        return Some(ascend::lower(field(a, "actor")));
     }
     if act.str() == Some("Recruit") {
         return Some(recruit(a));
@@ -397,6 +405,9 @@ pub(super) fn keyword_each(a: &Value) -> Result<Vec<Effect>, Refusal> {
     // A goad of a set or target union (CR 701.15a) (`lanes::goad`).
     if field(field(a, "action"), "Goad").obj().is_some() {
         return super::lanes::goad::each(a);
+    }
+    if let Some(r) = super::lanes::suspect::each(a) {
+        return r;
     }
     let airbend = field(a, "action").str() == Some("Airbend");
     let detain = field(a, "action").str() == Some("Detain");
