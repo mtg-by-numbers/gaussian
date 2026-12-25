@@ -1,0 +1,59 @@
+# Four seats. p1's creature (Oracle id 342199e0-15b6-4824-83da-25caef2592b3) wears an Equipment
+# (452e3f5f-ce17-4682-966b-5cc100210aee), and p3's Aura (f4b18451-1f40-48bd-8ca9-eec784ad5dd7) is on
+# the Equipment. An instant (42bb7ea9-f6e4-4551-8d93-3b1eae84b865) phases the creature out. The
+# Equipment phases out for that, and so the Aura with the Equipment (CR 702.26g). All three phase in
+# together at p1's untap step, still attached.
+scenario a-real-aura-on-an-equipment-phases-out-and-in-with-the-equipped-creature
+cites 702.26g
+source cr-rule 702.26g
+seats 4
+format commander
+tag status aura equipment multiplayer oracle
+def "Plain Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Bone Edge" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Rust Mark" oracle f4b18451-1f40-48bd-8ca9-eec784ad5dd7
+def "Veil Away" oracle 42bb7ea9-f6e4-4551-8d93-3b1eae84b865
+
+[setup]
+card p1 battlefield "Plain Giant" as @host
+card p1 battlefield "Bone Edge" as @bone attached @host
+card p3 battlefield "Rust Mark" as @mark attached @bone
+card p1 hand "Veil Away" as @veil
+mana p1 {2}{W}{W}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @veil target @host target done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events PhaseOut 3
+phased-out @host
+phased-out @bone
+phased-out @mark
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+phased-out @host
+
+[actions]
+p2 pass-to p1 upkeep
+
+[expect]
+events PhaseIn 3
+events Undesignate 2
+phased-in @host
+phased-in @bone
+phased-in @mark
+attached @bone @host
+attached @mark @bone

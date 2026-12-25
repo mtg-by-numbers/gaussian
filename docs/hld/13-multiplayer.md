@@ -443,7 +443,7 @@ reads for that seat only.
 | The active player leaves during their turn | 800.4j | turn continues without them; priority starts at the next seat in turn order (turn and step code, not `leave`) |
 | Combat damage assigned to a departed player | 800.4e | not assigned; the attacking creatures stay attacking |
 | A departed player would pay a cost | 800.4f | not built: no payer check for a departed seat is in the code |
-| A departed player would choose for an object | 800.4g | the object's resolving spell or ability picks a live player, who makes the choice (the proxy `Choose` kind, `control::choose::player`); whether to pay a cost (800.4f) stays declined |
+| A departed player would choose for an object | 800.4g | the object's resolving spell or ability picks a live player, who makes the choice (the proxy `Choose` kind, `control::choose::player`); a choice among the departed player's own objects (a sacrifice, a discard) has nothing left and is not made (101.3); whether to pay a cost (800.4f) stays declined |
 | A rule asks a departed player to choose | 800.4h | the next seat in turn order chooses |
 | A commander merged or melded | 903.3b, 903.3c, 903.9c | each component in the pile keeps its own `cmdr` marker; the 903.9b move to the command zone takes only the component that is a commander, and each other component goes where the move was going (`ZoneMove.b` keeps that destination, `gx-state::event::emit::pile::ORIG_DEST`) |
 | Two commanders (partner) | 903.3, 903.8 | two commander indexes per seat; tax and damage per commander |

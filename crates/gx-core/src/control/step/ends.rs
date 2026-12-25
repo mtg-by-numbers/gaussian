@@ -301,6 +301,30 @@ fn end_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Err(full(MAX_END_ROUNDS * ENDS))
 }
 
+/// [`end_durations`] at a check, again until nothing more ends: with the control of a permanent
+/// also ends what lasts for as long as that is controlled (CR 611.2b, 502.3). The state-based
+/// checks do this by being repeated; the untap step has none.
+///
+/// Every round but the last ends a live record, so there are no more rounds than records and
+/// one; past that is a counted stall.
+pub(super) fn end_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: u16,
+) -> Result<(), StepError> {
+    let rounds = cx.g.regions().ce.len() + 1;
+    for _ in 0..rounds {
+        if !can_end(cx.g, Point::Check) {
+            return Ok(());
+        }
+        let (waits, ended) = end_rows(cx, f, 0, Point::Check)?;
+        // Engine point (CR 611.2b): wrong, the first round is the only one.
+        if waits || !ended || gx_state::mutant::on("phasing-ends-one-link") {
+            return Ok(());
+        }
+    }
+    Err(full(rounds))
+}
+
 /// Bound on [`end_after`]'s rounds: every live record, [`ENDS`] at a time,
 /// plus the round the first rows may fill.
 const MAX_END_ROUNDS: usize = 65;

@@ -1,0 +1,46 @@
+# While a player chooses permanents and players that get another counter, one of those players leaves. The list no
+# longer has them (CR 608.2d, 800.4a), so with everything else chosen the choice is complete and the counters are put.
+scenario a-player-who-leaves-during-a-proliferate-can-no-longer-be-chosen
+cites 800.4
+source cr-rule 800.4
+seats 4
+format commander
+tag multiplayer leave oracle
+def "Card Leg" oracle 066f6a3d-5e7b-40a4-b348-6dfb5d5239de
+def "Card Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+poison p2 1
+poison p3 1
+card p1 battlefield "Card Leg" as @s
+card p1 battlefield "Card Cub" counter +1/+1 1 as @a
+card p2 battlefield "Card Cub" counter +1/+1 1 as @b
+mana p1 {1}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose p2
+offered choose p3
+
+[actions]
+p1 choose @a
+p1 choose p3
+p2 concede
+
+[expect]
+decision p1 priority main1
+lost p2
+stats @a 4 4
+poison p3 2

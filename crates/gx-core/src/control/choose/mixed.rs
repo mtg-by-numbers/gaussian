@@ -492,15 +492,49 @@ pub(crate) fn begin_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     cx.set(t + 3, 1, u64::from(owner))
 }
 
+/// The seats of `mask` still in the game: a player who has left can't be chosen (CR 608.2d, 800.4a).
+fn staying<G: EmitStore>(g: &mut G, mask: u8) -> u8 {
+    // Engine point (CR 800.4a): wrong, a player who has left stays on the list and in the picks.
+    if gx_state::mutant::on("departed-seat-still-offered") {
+        return mask;
+    }
+    (0..SEATS as u8).fold(0, |m, s| {
+        m | (mask & 1 << s & !(u8::from(crate::exec::each::left(g, s)) << s))
+    })
+}
+
+/// The candidate seats of the mixed frame at `at` that are still in the game and not yet picked.
+fn seats_open<G: EmitStore>(g: &mut G, at: usize) -> u8 {
+    let t = tail(g, at);
+    let open = byte(g, t) & !byte(g, t + 1);
+    if open == 0 { 0 } else { staying(g, open) }
+}
+
 /// Whether seat `s` is a candidate of the mixed frame at `at` not yet picked.
 fn seat_open<G: EmitStore>(g: &mut G, at: usize, s: usize) -> bool {
-    let t = tail(g, at);
-    byte(g, t) >> s & 1 != 0 && byte(g, t + 1) >> s & 1 == 0
+    seats_open(g, at) >> s & 1 != 0
+}
+
+/// Takes the seats that have left out of the picked seats of the frame at `at`; returns how many.
+pub(super) fn drop_seats<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+) -> Result<u8, StepError> {
+    if !is(cx.g, at) {
+        return Ok(0);
+    }
+    let t = tail(cx.g, at) + 1;
+    let picked = byte(cx.g, t);
+    let stay = staying(cx.g, picked);
+    if stay != picked {
+        cx.set(t, 1, u64::from(stay))?;
+    }
+    Ok((picked & !stay).count_ones() as u8)
 }
 
 /// Whether the mixed frame at `at` has a seat left to pick.
 pub(super) fn seat_left<G: EmitStore>(g: &mut G, at: usize) -> bool {
-    is(g, at) && (0..SEATS).any(|s| seat_open(g, at, s))
+    is(g, at) && seats_open(g, at) != 0
 }
 
 /// Number of candidate seats not yet picked in the mixed frame at `at`.
@@ -508,8 +542,7 @@ pub(super) fn open_seats<G: EmitStore>(g: &mut G, at: usize) -> usize {
     if !is(g, at) {
         return 0;
     }
-    let t = tail(g, at);
-    (byte(g, t) & !byte(g, t + 1)).count_ones() as usize
+    seats_open(g, at).count_ones() as usize
 }
 
 /// Lists `CHOOSE | seat` for every open seat of a mixed frame, ascending;
@@ -518,8 +551,9 @@ pub(super) fn list<G: EmitStore>(g: &mut G, at: usize, sink: &mut Sink) -> bool 
     if !is(g, at) {
         return true;
     }
+    let open = seats_open(g, at);
     (0..SEATS)
-        .filter(|&s| seat_open(g, at, s))
+        .filter(|&s| open >> s & 1 != 0)
         .all(|s| sink.push(code(class::CHOOSE, s as u32)))
 }
 

@@ -1,0 +1,70 @@
+# Four seats. Seventeen Auras (Oracle id 9357de36-f8be-4f49-b2c8-9fe9eaf82b07) of all four players are on p1's
+# creature (342199e0-15b6-4824-83da-25caef2592b3). An instant (42bb7ea9-f6e4-4551-8d93-3b1eae84b865)
+# phases it out: every one goes along and comes back with it at p1's untap step, however many there
+# are (CR 702.26g).
+scenario seventeen-real-auras-phase-out-and-in-with-their-creature
+cites 702.26g
+source cr-rule 702.26g
+seats 4
+format commander
+tag status aura multiplayer oracle
+def "Plain Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Bright Mark" oracle 9357de36-f8be-4f49-b2c8-9fe9eaf82b07
+def "Veil Away" oracle 42bb7ea9-f6e4-4551-8d93-3b1eae84b865
+
+[setup]
+card p1 battlefield "Plain Giant" as @host
+card p1 battlefield "Bright Mark" as @m0 attached @host
+card p2 battlefield "Bright Mark" as @m1 attached @host
+card p3 battlefield "Bright Mark" as @m2 attached @host
+card p4 battlefield "Bright Mark" as @m3 attached @host
+card p1 battlefield "Bright Mark" as @m4 attached @host
+card p2 battlefield "Bright Mark" as @m5 attached @host
+card p3 battlefield "Bright Mark" as @m6 attached @host
+card p4 battlefield "Bright Mark" as @m7 attached @host
+card p1 battlefield "Bright Mark" as @m8 attached @host
+card p2 battlefield "Bright Mark" as @m9 attached @host
+card p3 battlefield "Bright Mark" as @m10 attached @host
+card p4 battlefield "Bright Mark" as @m11 attached @host
+card p1 battlefield "Bright Mark" as @m12 attached @host
+card p2 battlefield "Bright Mark" as @m13 attached @host
+card p3 battlefield "Bright Mark" as @m14 attached @host
+card p4 battlefield "Bright Mark" as @m15 attached @host
+card p1 battlefield "Bright Mark" as @m16 attached @host
+card p1 hand "Veil Away" as @veil
+mana p1 {2}{W}{W}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @veil target @host target done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events PhaseOut 18
+phased-out @m0
+phased-out @m16
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+phased-out @host
+
+[actions]
+p2 pass-to p1 upkeep
+
+[expect]
+events PhaseIn 18
+phased-in @host
+power @host 20
+toughness @host 37
+attached @m0 @host
+attached @m16 @host

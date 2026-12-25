@@ -1,0 +1,101 @@
+# Four seats. p1's creature (Oracle id 026ef98e-4f0a-4a6d-b74f-d17ac8b10e37) takes p2's
+# (9a410f83-ed92-4b55-834a-c7cec8f5d1e2) for as long as it remains, and with that p1 takes p3's
+# artifact (02acf8b2-6108-4496-9803-7199ca7e199a) for as long as p1 controls p2's creature. An Aura
+# (6e422d5e-d9f5-492d-b82a-31f7274d4153) phases the first out in p1's untap step. Both controls end
+# (CR 702.26f, 611.2b), the second for the first's end, before p1's permanents untap (CR 502.3):
+# neither p2's creature nor p3's artifact untaps.
+scenario control-that-hangs-on-control-ends-before-the-permanents-untap
+cites 702.26f 611.2b
+source cr-rule 702.26f
+seats 4
+format commander
+tag effect control status multiplayer oracle
+def "Glade Thief" oracle 026ef98e-4f0a-4a6d-b74f-d17ac8b10e37
+def "Drift Aura" oracle 6e422d5e-d9f5-492d-b82a-31f7274d4153
+def "Dusk Warden" oracle 9a410f83-ed92-4b55-834a-c7cec8f5d1e2
+def "Brass Lamp" oracle 02acf8b2-6108-4496-9803-7199ca7e199a
+def "Cinder Ground" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Tide Ground" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Glade Thief" as @thief counter +1/+1 2
+card p1 hand "Drift Aura" as @aura
+card p1 battlefield "Cinder Ground" as @r1
+card p1 battlefield "Cinder Ground" as @r2
+card p1 battlefield "Cinder Ground" as @r3
+card p1 battlefield "Tide Ground" as @b1
+card p1 battlefield "Tide Ground" as @b2
+card p2 battlefield "Dusk Warden" as @warden counter +1/+1 1
+card p3 battlefield "Brass Lamp" as @lamp
+mana p1 {U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @thief target @warden
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @warden p1
+
+[actions]
+p1 pass-to p1 upkeep
+p1 pass-to p1 main1
+p1 activate @r1
+p1 activate @r2
+p1 activate @r3
+p1 activate @warden target @lamp
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op TAP @lamp
+
+[expect]
+controller @warden p1
+controller @lamp p1
+tapped @lamp
+
+[actions]
+p1 activate @b1
+p1 activate @b2
+p1 cast @aura target @thief
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @thief phasing
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p4 main1
+p4 pass-to p4 end
+
+[expect]
+tapped @lamp
+controller @lamp p1
+phased-in @thief
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+phased-out @thief
+controller @warden p2
+controller @lamp p3
+tapped @lamp
+tapped @warden

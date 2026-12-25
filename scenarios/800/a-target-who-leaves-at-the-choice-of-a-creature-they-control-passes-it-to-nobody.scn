@@ -1,0 +1,49 @@
+# The target player chooses a creature they control and it is destroyed. They leave at that choice. Another
+# player may choose for them (CR 800.4g), but what they choose among does not change: the creatures the target
+# controls, and those have left (CR 800.4a). Nothing is chosen or destroyed (CR 101.3).
+scenario a-target-who-leaves-at-the-choice-of-a-creature-they-control-passes-it-to-nobody
+cites 800.4g
+source cr-rule 800.4g
+seats 4
+format duel
+tag multiplayer leave choice
+
+def "Grave Demand" sorcery cost {0} target player does "CHOOSE_OBJ r0, #0, r0; MOVE_SET s0, #3, #2; RET" filter "creature opponent-controls"
+def "Bramble Cub" creature 1/1
+
+[setup]
+card p1 hand "Grave Demand" as @spell
+card p2 battlefield "Bramble Cub" as @b2
+card p3 battlefield "Bramble Cub" as @b3
+card p3 battlefield "Bramble Cub" as @b3b
+card p4 battlefield "Bramble Cub" as @b4
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+offered choose @b2
+not-offered choose @b3
+
+[actions]
+p2 concede
+
+[expect]
+decision p1 priority main1
+lost p2
+stale @b2
+zone @spell graveyard
+zone @b3 battlefield
+zone @b3b battlefield
+zone @b4 battlefield
