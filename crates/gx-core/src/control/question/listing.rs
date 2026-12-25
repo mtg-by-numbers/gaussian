@@ -37,14 +37,12 @@ const MANA: u32 = 16;
 const ANEW: u32 = 3;
 
 /// What the questions of one listing share (`Env::judge`). Most listings ask nothing: beginning one
-/// writes three small fields, and [`Kept`] is first written by the first question.
+/// writes two small fields, and [`Kept`] is first written by the first question.
 pub struct Listing {
     /// Inside a listing: the board does not change between two questions.
     on: bool,
     /// Whether `kept` is of this listing.
     live: bool,
-    /// The part of each question, once one was asked.
-    part: Option<(u8, u32)>,
     kept: Option<Kept>,
 }
 
@@ -65,6 +63,8 @@ struct Kept {
     /// The last answers, the next one at place `n`.
     said: [Option<(Asker, bool)>; SAID],
     n: usize,
+    /// The part of each question, once one was asked.
+    part: Option<(u8, u32)>,
     /// The discard for mana that is tried, once one was looked for ([`fall`](activate::question::fall)).
     fall: Option<Option<Fall>>,
     /// What the questions about paid mana abilities took so far ([`Listing::asks_mana`]).
@@ -79,6 +79,7 @@ impl Kept {
             read: [Held::Nothing; 2],
             said: [None; SAID],
             n: 0,
+            part: None,
             fall: None,
             mana: 0,
             counts: None,
@@ -116,7 +117,6 @@ impl Listing {
         Self {
             on: false,
             live: false,
-            part: None,
             kept: None,
         }
     }
@@ -188,7 +188,7 @@ impl Listing {
         if !self.on && !on {
             return;
         }
-        (self.on, self.live, self.part) = (on, false, None);
+        (self.on, self.live) = (on, false);
     }
 
     /// What this listing kept so far.
@@ -210,7 +210,8 @@ impl Listing {
         self.live = true;
         let kept = self.held();
         if !live {
-            (kept.said, kept.n, kept.fall, kept.mana) = ([None; SAID], 0, None, 0);
+            (kept.said, kept.n, kept.part) = ([None; SAID], 0, None);
+            (kept.fall, kept.mana) = (None, 0);
             kept.read.iter_mut().for_each(|r| *r = Held::Nothing);
         }
         Some(kept)
@@ -509,12 +510,18 @@ pub fn part<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     {
         return Ok(0);
     }
-    if let Some((_, part)) = cx.env.judge.part.filter(|p| p.0 == seat) {
+    if let Some((_, part)) = cx
+        .env
+        .judge
+        .kept()
+        .and_then(|k| k.part)
+        .filter(|p| p.0 == seat)
+    {
         return Ok(part);
     }
     let part = WORK.min(LISTING / askers(cx, seat)?.max(1));
-    if cx.env.judge.on {
-        cx.env.judge.part = Some((seat, part));
+    if let Some(kept) = cx.env.judge.keeps() {
+        kept.part = Some((seat, part));
     }
     Ok(part)
 }
@@ -555,16 +562,16 @@ mod tests {
         for on in [true, false] {
             l.begin(true);
             l.keep(q, true);
-            l.part = Some((0, 9));
+            l.keeps().unwrap().part = Some((0, 9));
             l.keeps().unwrap().read = [Held::Board((0, 0), Err(Skip::Room)); 2];
             assert_eq!(l.said(&q), Some(true));
             l.begin(on);
             assert_eq!(l.said(&q), None);
-            assert!(l.part.is_none() && l.kept().is_none() && l.on == on);
+            assert!(l.kept().is_none() && l.on == on);
             // The next question finds nothing of the last listing either.
-            let read = l
-                .keeps()
-                .map(|k| k.read.iter().all(|h| matches!(h, Held::Nothing)) && k.n == 0);
+            let read = l.keeps().map(|k| {
+                k.read.iter().all(|h| matches!(h, Held::Nothing)) && k.n == 0 && k.part.is_none()
+            });
             assert_eq!(read, on.then_some(true));
         }
     }
