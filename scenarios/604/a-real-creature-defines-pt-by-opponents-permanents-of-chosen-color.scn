@@ -1,0 +1,46 @@
+# CR 604.3a, 613.4a, 105.3, 607.2d: a real */* creature (Oracle id
+# 9ae547df-d280-41fb-81b4-24e52d60c25b) chooses a colour as it enters and
+# defines its power and toughness as the number of permanents of the chosen
+# colour its controller's opponents control. In hand before any colour is
+# chosen it is 0/0; cast and choosing red against two red permanents and one
+# blue permanent under p2, it enters as 2/2.
+scenario a-real-creature-defines-pt-by-opponents-permanents-of-chosen-color
+cites 604.3a
+source cr-rule 604.3a
+seats 2
+format duel
+tag layer cda colour choice oracle
+def "Prism Shade" oracle 9ae547df-d280-41fb-81b4-24e52d60c25b
+def "Red Hound" oracle 0056e07b-416b-487e-9e6c-3697db402dd4
+def "Sea Hatchling" oracle 08e6c786-d553-4c23-9137-cfad84146739
+def "Deep Woods" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Prism Shade" as @shade
+card p2 battlefield "Red Hound" x 2
+card p2 battlefield "Sea Hatchling"
+mana p1 {3}{U}
+card p1 library "Deep Woods" x 5
+card p2 library "Deep Woods" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @shade 0
+toughness @shade 0
+
+[actions]
+p1 cast @shade
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose R
+
+[expect]
+zone @shade battlefield
+power @shade 2
+toughness @shade 2
