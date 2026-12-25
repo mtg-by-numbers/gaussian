@@ -1,0 +1,89 @@
+# Four seats. A real creature (Oracle id ae9f4b85-46ed-4a1a-ada4-54ce56f41815)
+# rolls a d20 whenever it attacks: 1 to 9 gains 1 life, 10 to 19 gains 2, and
+# 20 gains 5. Five of them attack and roll the first and the last number of
+# each range. Every result is in exactly one row (CR 706.3a), so the life
+# gained is 1 + 1 + 2 + 2 + 5.
+scenario a-real-results-table-has-one-row-for-each-result
+cites 706.3a
+source cr-rule 706.3a
+seats 4
+format commander
+tag dice tape trigger combat oracle multiplayer
+def "Quiet Herder" oracle ae9f4b85-46ed-4a1a-ada4-54ce56f41815
+
+[setup]
+card p1 battlefield "Quiet Herder" as @a
+card p1 battlefield "Quiet Herder" as @b
+card p1 battlefield "Quiet Herder" as @c
+card p1 battlefield "Quiet Herder" as @d
+card p1 battlefield "Quiet Herder" as @e
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+tape die 20 1
+tape die 20 9
+tape die 20 10
+tape die 20 19
+tape die 20 20
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p2
+p1 attack @c p2
+p1 attack @d p2
+p1 attack @e p2
+p1 order 0
+p1 order 1
+p1 order 2
+p1 order 3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 41
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 42
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 44
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 46
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 51
+events Chance 5
+tape-empty

@@ -1,0 +1,101 @@
+# Four seats. A real permanent (Oracle id 2f959c67-2b0b-4ba8-a8aa-90c25a3806ec) gives those attackers
+# a keyword when one or more creatures attack. 33 creatures attack three players: it triggers once, and
+# each of the 33 has the keyword, the last one declared too (CR 508.3d, 611.2c).
+scenario each-of-thirty-three-attackers-is-in-the-group-of-their-attack
+cites 508.3d
+source cr-rule 508.3d
+seats 4
+format commander
+tag trigger combat multiplayer oracle
+def "Ash Bear" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+def "Stand-in Guardian" oracle 2f959c67-2b0b-4ba8-a8aa-90c25a3806ec
+
+[setup]
+card p1 battlefield "Stand-in Guardian"
+card p1 battlefield "Ash Bear" as @a0
+card p1 battlefield "Ash Bear" as @a1
+card p1 battlefield "Ash Bear" as @a2
+card p1 battlefield "Ash Bear" as @a3
+card p1 battlefield "Ash Bear" as @a4
+card p1 battlefield "Ash Bear" as @a5
+card p1 battlefield "Ash Bear" as @a6
+card p1 battlefield "Ash Bear" as @a7
+card p1 battlefield "Ash Bear" as @a8
+card p1 battlefield "Ash Bear" as @a9
+card p1 battlefield "Ash Bear" as @a10
+card p1 battlefield "Ash Bear" as @a11
+card p1 battlefield "Ash Bear" as @a12
+card p1 battlefield "Ash Bear" as @a13
+card p1 battlefield "Ash Bear" as @a14
+card p1 battlefield "Ash Bear" as @a15
+card p1 battlefield "Ash Bear" as @a16
+card p1 battlefield "Ash Bear" as @a17
+card p1 battlefield "Ash Bear" as @a18
+card p1 battlefield "Ash Bear" as @a19
+card p1 battlefield "Ash Bear" as @a20
+card p1 battlefield "Ash Bear" as @a21
+card p1 battlefield "Ash Bear" as @a22
+card p1 battlefield "Ash Bear" as @a23
+card p1 battlefield "Ash Bear" as @a24
+card p1 battlefield "Ash Bear" as @a25
+card p1 battlefield "Ash Bear" as @a26
+card p1 battlefield "Ash Bear" as @a27
+card p1 battlefield "Ash Bear" as @a28
+card p1 battlefield "Ash Bear" as @a29
+card p1 battlefield "Ash Bear" as @a30
+card p1 battlefield "Ash Bear" as @a31
+card p1 battlefield "Ash Bear" as @a32
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a0 p2
+p1 attack @a1 p3
+p1 attack @a2 p4
+p1 attack @a3 p2
+p1 attack @a4 p3
+p1 attack @a5 p4
+p1 attack @a6 p2
+p1 attack @a7 p3
+p1 attack @a8 p4
+p1 attack @a9 p2
+p1 attack @a10 p3
+p1 attack @a11 p4
+p1 attack @a12 p2
+p1 attack @a13 p3
+p1 attack @a14 p4
+p1 attack @a15 p2
+p1 attack @a16 p3
+p1 attack @a17 p4
+p1 attack @a18 p2
+p1 attack @a19 p3
+p1 attack @a20 p4
+p1 attack @a21 p2
+p1 attack @a22 p3
+p1 attack @a23 p4
+p1 attack @a24 p2
+p1 attack @a25 p3
+p1 attack @a26 p4
+p1 attack @a27 p2
+p1 attack @a28 p3
+p1 attack @a29 p4
+p1 attack @a30 p2
+p1 attack @a31 p3
+p1 attack @a32 p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 1
+has-keyword @a0 indestructible
+has-keyword @a31 indestructible
+has-keyword @a32 indestructible

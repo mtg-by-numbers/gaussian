@@ -19,7 +19,7 @@ use gx_state::store::{ObjRef, resolve};
 use super::super::{Ctx, GameStore, StepError};
 use crate::act::gone_token;
 use crate::control::choose::departed::has_older;
-use crate::marks::link::{GONE_CARD, GONE_LOOKS, PAID_OBJECT, tag};
+use crate::marks::link::{PAID_OBJECT, tag};
 use crate::marks::used_rows;
 
 /// The row that says the text of stack object `on` refers to the paid object
@@ -33,13 +33,13 @@ pub(crate) fn row(on: u32, paid: u16, b: u16) -> Event {
 
 /// Whether the pool takes `want` more rows without taking one from another
 /// record or from a paid object something on the stack still refers to. What is remembered of a
-/// token that is gone (`act::gone_token`) is no such record: it gives way.
+/// token that is gone and that paid for nothing (`act::gone_token`) is no such record: it gives way.
 pub(crate) fn room<B: ?Sized>(r: &Regions<'_, B>, want: usize) -> bool {
     let rows = r.links.len();
     let used = || used_rows(r.links_free, rows).filter_map(|i| r.links.get(i));
     let free = rows.saturating_sub(used().count());
     let dead = |l: &&LinkedAbilityRecord| {
-        matches!(l.link, GONE_CARD | GONE_LOOKS)
+        r.gone_unpaid(l)
             || l.link == PAID_OBJECT && resolve(r.slots, ObjRef::from_u32(l.owner)).is_none()
     };
     free >= want || free + used().filter(dead).count() >= want

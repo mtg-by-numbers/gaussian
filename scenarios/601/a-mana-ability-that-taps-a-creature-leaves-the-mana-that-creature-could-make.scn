@@ -37,6 +37,7 @@ p1 activate @drum ability 0
 p1 choose @elder
 p1 activate @field ability 0
 p1 activate @sieve ability 0
+p1 choose 0
 
 [expect]
 offered choose done

@@ -444,7 +444,7 @@ pub(super) fn same_name<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 }
 
 /// Whether leg kind `k` is an activation test the cost stage passes by.
-pub(super) const fn never_paid(k: u8) -> bool {
+pub(in crate::control::activate) const fn never_paid(k: u8) -> bool {
     matches!(
         k,
         leg::REQUIRES_CONTROL | leg::REQUIRES_SAME_NAME | gx_prog::spell_legs::COULD_PRODUCE

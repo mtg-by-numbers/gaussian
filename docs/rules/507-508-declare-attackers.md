@@ -105,6 +105,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | "Whenever you attack with two or more creatures" (a real card): three attackers trigger it once, one attacker never | 508.3d |
 | "Whenever another player attacks with two or more creatures" (the same card): the attacking player's two attackers trigger it once and they draw; the controller's own-attack wording does not hear it; one of the two at the controller and nothing is drawn | 508.3d |
 | "Whenever one or more creatures you control attack" (a real card): two attackers at two players trigger it once, and it counts both | 508.3d |
+| A group of more than 32 attackers (a real card): 33 attackers at three players trigger it once, and it is about every one of them (mutant `GroupKeepsThirtyTwo`) | 508.3d |
 | "Whenever you're attacked" triggers once for each attacked player: two creatures on the second seat fire its watcher once, a third seat's attacker once, and an un-attacked seat's watcher never | 508.3b |
 | "Whenever you attack a player" triggers once for each player attacked: two creatures on one player and one on another fire the watcher twice | 508.3e |
 | Ninjutsu creature enters attacking the planeswalker its returned creature attacked | 508.4 |

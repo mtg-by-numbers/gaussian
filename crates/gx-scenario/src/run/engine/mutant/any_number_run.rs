@@ -14,6 +14,11 @@ group! {
     /// An "up to X target" run word's X is offered only as far as the run holds, though
     /// the caster may announce more and choose fewer targets (CR 601.2c).
     OpenXHeldToRunRoom,
+    /// An "any number of target" or "up to X target" run word ends when its first 32
+    /// entries are full, though a legal target is left (CR 601.2c, 115.1d).
+    OpenRunNeverGrows,
+    /// A run word that grows past 32 entries loses the targets chosen before (CR 601.2c).
+    GrownRunForgetsItsTargets,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -21,6 +26,11 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AnyNumberRunHeldToEight, "any-number-run-held-to-eight"),
     (M::OpenRunOffersNoDone, "open-run-offers-no-done"),
     (M::OpenXHeldToRunRoom, "open-x-held-to-run-room"),
+    (M::OpenRunNeverGrows, "open-run-never-grows"),
+    (
+        M::GrownRunForgetsItsTargets,
+        "grown-run-forgets-its-targets",
+    ),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -52,6 +62,23 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2c"],
         &["a-real-up-to-x-target-word-takes-an-x-past-the-runs-room"],
     ),
+    (
+        M::OpenRunNeverGrows,
+        &["601.2c"],
+        &[
+            "a-real-up-to-x-target-word-destroys-thirty-three-chosen-artifacts",
+            "a-watcher-triggers-for-each-of-thirty-four-creatures-that-become-targets-of-one-spell",
+            "a-real-read-count-ability-destroys-thirty-three-chosen-creatures",
+        ],
+    ),
+    (
+        M::GrownRunForgetsItsTargets,
+        &["601.2c"],
+        &[
+            "a-real-up-to-x-target-word-destroys-thirty-three-chosen-artifacts",
+            "a-real-read-count-ability-destroys-thirty-three-chosen-creatures",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -59,4 +86,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AnyNumberRunHeldToEight, "gx-core::control::cast::run"),
     (M::OpenRunOffersNoDone, "gx-core::control::cast::run"),
     (M::OpenXHeldToRunRoom, "gx-core::control::cast::count"),
+    (M::OpenRunNeverGrows, "gx-core::control::cast::run"),
+    (
+        M::GrownRunForgetsItsTargets,
+        "gx-state::event::emit::cast",
+    ),
 ];

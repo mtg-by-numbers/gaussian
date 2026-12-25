@@ -86,7 +86,7 @@ pub(super) use moved::{could_tap_own, needs_self, removes_self, spent};
 pub(super) use pick::{Who, each_unordered, needs_candidates, x_window};
 pub(in crate::control) use pick::{cant_give, gives_watched};
 use pick::{chosen, each, fit_set, fits, pool_ok};
-pub(super) use requires::{outlasts, stays_off};
+pub(super) use requires::{never_paid, outlasts, stays_off};
 pub(super) use tap::{Crew, crew_payable};
 
 const PART: usize = offset_of!(CastFrame, part);
@@ -393,6 +393,12 @@ pub(super) fn gone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     src: ObjRef,
 ) -> bool {
     gx_state::store::resolve(cx.g.regions().slots, src).is_none()
+}
+
+/// Whether the cost of `ab` taps, moves or untaps its own source, so that it needs one that is not
+/// [`gone`].
+pub(super) fn needs_source(ab: &Ability<'_>) -> bool {
+    ab.tap || ab.costs.iter().any(|l| moved::by_source(l.kind))
 }
 
 /// What becomes of the part of the cost at `at` that taps, moves or untaps a source that is

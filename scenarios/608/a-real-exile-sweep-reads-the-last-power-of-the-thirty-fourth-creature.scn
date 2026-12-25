@@ -1,0 +1,72 @@
+# Oracle id 25e1d5fe exiles all creatures and gives each player a 0/0 with +1/+1 counters equal to
+# the last-known power of the creatures of theirs it exiled (CR 608.2h, 400.7j). It exiles 34: 33
+# of p2 and, last to enter, one of p3. Each of the two has a token that lives, so p3's one creature
+# was read too; p1's token has no counter and dies (CR 704.5f).
+scenario a-real-exile-sweep-reads-the-last-power-of-the-thirty-fourth-creature
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag multiplayer exile token counters oracle lki
+def "Fold of Forms" oracle 25e1d5fe-c2d8-4a11-ad54-bf1626f9ab45
+def "Ridge Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Ridge Bear" as @b1
+card p2 battlefield "Ridge Bear" as @b2
+card p2 battlefield "Ridge Bear" as @b3
+card p2 battlefield "Ridge Bear" as @b4
+card p2 battlefield "Ridge Bear" as @b5
+card p2 battlefield "Ridge Bear" as @b6
+card p2 battlefield "Ridge Bear" as @b7
+card p2 battlefield "Ridge Bear" as @b8
+card p2 battlefield "Ridge Bear" as @b9
+card p2 battlefield "Ridge Bear" as @b10
+card p2 battlefield "Ridge Bear" as @b11
+card p2 battlefield "Ridge Bear" as @b12
+card p2 battlefield "Ridge Bear" as @b13
+card p2 battlefield "Ridge Bear" as @b14
+card p2 battlefield "Ridge Bear" as @b15
+card p2 battlefield "Ridge Bear" as @b16
+card p2 battlefield "Ridge Bear" as @b17
+card p2 battlefield "Ridge Bear" as @b18
+card p2 battlefield "Ridge Bear" as @b19
+card p2 battlefield "Ridge Bear" as @b20
+card p2 battlefield "Ridge Bear" as @b21
+card p2 battlefield "Ridge Bear" as @b22
+card p2 battlefield "Ridge Bear" as @b23
+card p2 battlefield "Ridge Bear" as @b24
+card p2 battlefield "Ridge Bear" as @b25
+card p2 battlefield "Ridge Bear" as @b26
+card p2 battlefield "Ridge Bear" as @b27
+card p2 battlefield "Ridge Bear" as @b28
+card p2 battlefield "Ridge Bear" as @b29
+card p2 battlefield "Ridge Bear" as @b30
+card p2 battlefield "Ridge Bear" as @b31
+card p2 battlefield "Ridge Bear" as @b32
+card p2 battlefield "Ridge Bear" as @b33
+card p3 battlefield "Ridge Bear" as @last
+card p1 library "Ridge Bear" x 5
+card p2 library "Ridge Bear" x 5
+card p3 library "Ridge Bear" x 5
+card p4 library "Ridge Bear" x 5
+card p1 hand "Fold of Forms" as @sweep
+mana p1 {4}{G}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sweep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b1 exile
+zone @b33 exile
+zone @last exile
+count p1 battlefield 0
+count p2 battlefield 1
+count p3 battlefield 1
+count p4 battlefield 0

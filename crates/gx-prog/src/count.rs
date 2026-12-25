@@ -112,6 +112,21 @@ pub const DISTINCT_LAND_TYPES: u64 = 1;
 /// none ([`COUNT_DISTINCT_SHIFT`]).
 pub const DISTINCT_COLOURS: u64 = 2;
 
+/// The different names (CR 201.2) among the counted permanents; a nameless
+/// object (name id 0) adds none ([`COUNT_DISTINCT_SHIFT`]).
+pub const DISTINCT_NAMES: u64 = 3;
+
+/// The greatest mana value (CR 202.3) among the counted objects (battlefield,
+/// graveyards, or both via [`COUNT_YARD`]/[`COUNT_PLUS_YARD`]); 0 for an empty
+/// set ([`COUNT_DISTINCT_SHIFT`]).
+pub const AGG_MAX_MV: u64 = 4;
+
+/// Bit 5 of the 6-bit [`COUNT_DISTINCT_SHIFT`] field (values `0x20..=0x3F`):
+/// the low 5 bits hold a WUBRG colour mask (1..=31) and the count is the total
+/// number of mana symbols of those colours in the mana costs of the counted
+/// objects (CR 700.5; battlefield or graveyards via [`COUNT_YARD`]).
+pub const AGG_MANA_SYMBOLS_BIT: u64 = 0x20;
+
 /// Bits 48..64 of a count `arg`: card types the counted object must have none
 /// of, 0 none (CR 205.2, "each noncreature, nonland card").
 pub const COUNT_TYPES_NOT_SHIFT: u32 = 48;

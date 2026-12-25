@@ -186,6 +186,7 @@ impl<P: Program> CanonSession<'_, P> {
                 }
             }
         }
+        self.drop_given_up(d.answerer);
         self.fold_alt_casts(&d);
         self.add_kicked_casts(&d);
         let Some(ch) = self.pose_canon(d.answerer, kind::PRIORITY, 0) else {

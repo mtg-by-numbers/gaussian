@@ -193,6 +193,7 @@ fn effects_have_sacrifice_one(effects: &[Effect]) -> bool {
         | Effect::ChooseMove { .. }
         | Effect::ChooseCards(_)
         | Effect::ChooseCardsTogether(_)
+        | Effect::RemoveFromCombat(_)
         | Effect::ChooseAct(_)
         | Effect::ChooseRest(_)
         | Effect::ChooseKinds(_)

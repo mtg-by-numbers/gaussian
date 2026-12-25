@@ -291,6 +291,10 @@ impl Program for OracleBook {
         self.stub_cant_move || self.book.has_cant_move()
     }
 
+    fn has_chance_rows(&self) -> bool {
+        self.stub_chance || self.book.has_chance_rows()
+    }
+
     fn repl_defs(&self, card: u16, face: u8) -> &[ReplDef] {
         if matches!(
             self.mutation,
@@ -382,7 +386,6 @@ impl Program for OracleBook {
         fn meld_pair(&self, card: u16) -> Option<(u16, u16)>;
         fn split_flags(&self, card: u16) -> u8;
         fn has_aftermath(&self) -> bool;
-        fn has_chance_rows(&self) -> bool;
         fn tally_clamp(&self) -> &Clamp;
         fn tally_reads(&self) -> u64;
         fn dungeons(&self) -> &[gx_prog::dungeon::Dungeon];

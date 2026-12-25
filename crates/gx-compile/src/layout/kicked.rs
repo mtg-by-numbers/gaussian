@@ -31,6 +31,7 @@ fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
         | Cond::AttacksEnchanted(_)
         | Cond::DayNight(_)
         | Cond::FlipWon
+        | Cond::FlipWonBy(_)
         | Cond::HighestAmong(..)
         | Cond::SubjectHadCounters
         | Cond::SubjectCounters(..)
