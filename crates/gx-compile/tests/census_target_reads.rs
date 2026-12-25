@@ -316,6 +316,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
             filter(f, seen);
         }
         Cond::DayNight(_) | Cond::FlipWon => {}
+        Cond::FlipWonBy(p) => player_ref(*p, seen),
         Cond::Not(x) | Cond::OnEvent(x) => cond(x, seen),
         Cond::All(v) | Cond::Any(v) => {
             for x in v {

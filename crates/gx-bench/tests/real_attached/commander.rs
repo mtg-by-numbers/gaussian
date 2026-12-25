@@ -386,7 +386,9 @@ pub(crate) fn aura_commander_games(seeds: std::ops::RangeInclusive<u64>) {
     // a non-control Aura. Measured at 1555c3bca (meld lowered, the pool moved):
     // seeds 5..=14 attach none, 15 and 17 attach one each, so shard b played
     // 11..=17; with a cost of counters of any kind lowered (the pool moved again)
-    // seed 11 plays 240 turns with no winner, so shard b plays 12..=18.
+    // seed 11 plays 240 turns with no winner, so shard b played 12..=18; with
+    // coin-flip cards lowered (the pool moved again) seed 15 hits the decision
+    // cap in a mana-filter loop on turn 24, so shard b plays 16..=22.
     assert!(
         aura_casts > 0,
         "CR 303.4a, 608.3c: seeds {seeds:?} cast no non-control Aura"

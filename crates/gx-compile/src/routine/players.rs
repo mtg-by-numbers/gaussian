@@ -210,6 +210,7 @@ fn cond(c: &Cond, k: u8, r: u8) -> Cond {
         Cond::Not(x) => Cond::Not(Box::new(cond(x, k, r))),
         Cond::All(v) => Cond::All(v.iter().map(|x| cond(x, k, r)).collect()),
         Cond::Any(v) => Cond::Any(v.iter().map(|x| cond(x, k, r)).collect()),
+        Cond::FlipWonBy(p) => Cond::FlipWonBy(player(p, k, r)),
         other => other.clone(),
     }
 }

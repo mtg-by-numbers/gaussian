@@ -388,6 +388,7 @@ fn tests_source(e: &Effect) -> bool {
             | Cond::MaxSpeed(_)
             | Cond::DayNight(_)
             | Cond::FlipWon
+            | Cond::FlipWonBy(_)
             | Cond::HighestAmong(..)
             | Cond::SubjectHadCounters
             | Cond::SubjectCounters(..)

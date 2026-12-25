@@ -89,6 +89,7 @@ files! {
     clash = "clash.rs",
     class_layout = "class_layout.rs",
     codecs = "codecs.rs",
+    coin_flip = "coin_flip.rs",
     combat_tax = "combat_tax.rs",
     commander_casts = "commander_casts.rs",
     commander_mv_and_cda_sum = "commander_mv_and_cda_sum.rs",
