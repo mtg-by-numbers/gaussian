@@ -44,6 +44,18 @@ pub(super) fn check<G: Layout>(g: &mut Game<G>) {
                 plays.push(c);
             }
         }
+        let only = trials::of().map(|(name, ability)| {
+            let slot = g.handles.get(name).map_or(u16::MAX, |b| b.obj.slot);
+            match ability {
+                Some(i) => legal::code(class::ACTIVATE, activate::operand(slot, i)),
+                None => legal::code(class::CAST, cast::operand(slot, 0, 0)),
+            }
+        });
+        if let Some(c) = only {
+            let q = play(g, &dec, c, plays.iter().take(listed).any(|&p| p == c));
+            trials::said(q);
+            return;
+        }
         for (i, &code) in plays.iter().enumerate() {
             let q = play(g, &dec, code, i < listed);
             trials::said(q);
@@ -126,7 +138,7 @@ fn about<G: Layout>(g: &mut Game<G>, seat: u8, of: Of, runs: &mut usize) -> Ques
         });
         match end {
             Ok(Ok(End::Paid)) => {
-                (q.ends, q.paid) = ("Paid".into(), Some(true));
+                (q.ends, q.paid) = (format!("Paid: {way:?}"), Some(true));
                 return q;
             }
             Ok(Ok(e)) => q.ends = format!("{e:?}: {way:?}"),

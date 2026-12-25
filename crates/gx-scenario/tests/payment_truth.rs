@@ -37,6 +37,8 @@ mod board;
 mod cards;
 #[path = "payment_truth/deal.rs"]
 mod deal;
+#[path = "payment_truth/search.rs"]
+mod search;
 #[path = "payment_truth/truth.rs"]
 mod truth;
 
@@ -488,6 +490,58 @@ fn deal_shard_c() {
 #[ignore = "the full deal: every two hours on main"]
 fn deal_shard_d() {
     shard(3);
+}
+
+impl Check {
+    /// Holds what the packed search says of `boards` against every order: no answer may be wrong, and
+    /// few may be missing.
+    fn hold_search(&self, boards: &[Board]) {
+        let plays: BTreeSet<Board> = boards.iter().map(|b| b.how(How::Offered)).collect();
+        let plays: Vec<Board> = plays.into_iter().collect();
+        let all = run::par_map(&plays, run::threads(), |b| self.searched(b));
+        let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+        let (mut wrong, mut none) = (Vec::new(), 0);
+        for s in all.iter().flatten() {
+            *counts.entry(s.word()).or_default() += 1;
+            none += usize::from(s.answer.is_none());
+            if s.answer.is_none() && std::env::var_os("GX_ASKED_LIMITS").is_some() {
+                println!("none {}: {}", s.board, s.word());
+            }
+            if s.wrong() {
+                wrong.push(format!("{}: {}: {}", s.board, s.word(), s.why));
+            }
+        }
+        for (word, n) in &counts {
+            println!("{n:6} {word}");
+        }
+        assert!(wrong.is_empty(), "{} wrong\n{}", wrong.len(), wrong.join("\n"));
+        assert!(none * 100 <= plays.len().max(1_000), "{none} of {} without an answer", plays.len());
+    }
+}
+
+/// The packed search is right about the boards of the bugs, the listed ones and the first of each deal.
+#[test]
+fn the_packed_search_says_what_every_order_says() {
+    let Some(c) = Check::new().filter(|_| cfg!(debug_assertions)) else { return };
+    let fixed = file("fixed.txt");
+    let mut boards = c.dealt(|_| true, FIRST_BEGUN);
+    boards.extend(lines(&fixed).filter_map(|l| l.splitn(3, ' ').last()).map(Board::parse));
+    boards.extend(c.known.keys().cloned());
+    c.hold_search(&boards);
+}
+
+/// The same for the full deal, or for the boards of the file `GX_PAYMENT_BOARDS` names.
+#[test]
+#[ignore = "the full deal: a tool, not a check"]
+fn the_packed_search_on_the_full_deal() {
+    let Some(c) = Check::new().filter(|_| cfg!(debug_assertions)) else { return };
+    let boards: Vec<Board> = match std::env::var("GX_PAYMENT_BOARDS") {
+        Ok(p) => lines(&std::fs::read_to_string(p).expect("the file"))
+            .map(Board::parse)
+            .collect(),
+        Err(_) => c.dealt(|_| true, FULL),
+    };
+    c.hold_search(&boards);
 }
 
 /// The game option "taps only" leaves sources out, so it can only make fewer plays payable.

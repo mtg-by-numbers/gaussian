@@ -17,6 +17,7 @@ thread_local! {
     static ON: Cell<bool> = const { Cell::new(false) };
     static PACKED: Cell<bool> = const { Cell::new(false) };
     static ASKS: Cell<bool> = const { Cell::new(false) };
+    static OF: Cell<Option<Play>> = const { Cell::new(None) };
     static SAID: RefCell<Vec<Question>> = const { RefCell::new(Vec::new()) };
     static APART: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     static FOUND: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
@@ -131,6 +132,28 @@ pub fn asked<R>(f: impl FnOnce() -> R) -> (R, Vec<Question>) {
     {
         (f(), Vec::new())
     }
+}
+
+/// One play: the handle of the card or the permanent, and the ability that is activated, or `None` to
+/// cast it.
+pub type Play = (&'static str, Option<u8>);
+
+/// [`asked`] about `play` alone, whether the game lists it or not.
+pub fn asked_of<R>(play: Play, f: impl FnOnce() -> R) -> (R, Vec<Question>) {
+    #[cfg(debug_assertions)]
+    OF.set(Some(play));
+    let r = asked(f);
+    #[cfg(debug_assertions)]
+    OF.set(None);
+    #[cfg(not(debug_assertions))]
+    let _ = play;
+    r
+}
+
+/// The one play that this thread asks about.
+#[cfg(debug_assertions)]
+pub(super) fn of() -> Option<Play> {
+    OF.get()
 }
 
 /// Whether this thread asks.
