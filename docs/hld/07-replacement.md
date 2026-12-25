@@ -466,7 +466,9 @@ stage: one `DEVOUR_LINK` or `AMPLIFY_LINK` mark after the move and one placehold
 The question is one `Choose` frame of the object kind with a minimum of none and `DONE`, never a yes or
 no for each creature, over the creatures its controller controls or the cards of its hand that share a
 creature type. That type is one of the creature as it enters, with the exceptions of the copy it is (CR
-614.12, 707.9b, `gx-core::act::entering::picks`). What already moves in the batch is no choice, a
+614.12, 707.9b, `gx-core::act::entering::picks`). An exception made together with a token is a patch the store has
+only once the batch is written: every reading of an entering object takes it from its `PatchAdd` row
+(`gx-core::act::entering::exceptions`). What already moves in the batch is no choice, a
 creature sacrificed for another permanent of it among them (CR 614.13a). When the creature can't enter
 any more because a player left, its
 sacrifices and reveals leave the batch with its move (CR 800.4a, `replace::rebuild`).

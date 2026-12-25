@@ -8,7 +8,8 @@
 gx_alloc::install!();
 
 use gx_state::event::emit::patch::{
-    PATCH_SIZE, PatchBody, patch_body_to_words, patch_from_bytes, patch_to_bytes,
+    PATCH_SIZE, PatchBody, patch_body_to_words, patch_from_bytes, patch_from_row, patch_row,
+    patch_to_bytes,
 };
 use gx_state::event::emit::{
     CREATE_COPY, CREATE_PATCH, CREATE_TOKEN, LAYER_L1A, NO_LKI, PATCH_WORDS, RECORD_WORDS,
@@ -683,6 +684,35 @@ fn a_patch_with_a_size_round_trips_its_words_and_bytes() {
     let (e, _) = sized_add(3, 0, 0, (1, 1), &mut w);
     w[4] = 2;
     assert_eq!(em(&mut g, &mut d, e, &w[..PATCH_WORDS]), Err(EmitError::BadOperand(K::PatchAdd)));
+}
+
+/// The row of a patch says what the patch will hold once it is written; an older row says nothing.
+#[test]
+fn a_patch_row_says_what_the_store_will_hold() {
+    let row = |b: &PatchBody| patch_from_row(&Event::new(K::PatchAdd, 1).with_b(patch_row(b)));
+    for (parent, template, size) in [
+        (0, 7, None),
+        (3, u16::MAX, None),
+        (0, 0, Some((0, 0))),
+        (40, 0, Some((-1, 12))),
+    ] {
+        let body = PatchBody {
+            parent,
+            template,
+            size,
+        };
+        let p = row(&body).expect("a patch");
+        let sized = (p.flags & PATCH_SIZE != 0).then_some((p.power, p.toughness));
+        assert_eq!((p.parent, p.template, sized), (parent, template, size));
+    }
+    let big = PatchBody {
+        parent: 0,
+        template: 0,
+        size: Some((300, -300)),
+    };
+    let p = row(&big).expect("a patch");
+    assert_eq!((p.power, p.toughness), (127, -128), "the nearest that fits");
+    assert!(patch_from_row(&Event::new(K::PatchAdd, 1)).is_none());
 }
 
 /// A size is lost nowhere: the rollback of a freed sized row puts the size back.

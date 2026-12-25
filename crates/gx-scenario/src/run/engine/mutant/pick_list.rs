@@ -21,8 +21,8 @@ group! {
     /// A creature chosen for devour that left the game with its owner still gives its counters
     /// (wrong, CR 702.82a, 800.4a).
     DevourCountsACreatureThatLeft,
-    /// The copy exceptions made with a token are not read for its amplify (wrong, CR 702.38a, 707.9b).
-    AmplifyReadsNoNewException,
+    /// The copy exceptions made with a token are not read as it enters (wrong, CR 702.38a, 614.12, 707.9b).
+    EntryReadsNoNewException,
     /// A token made in place of an exile is made though a player left and nothing was exiled (wrong,
     /// CR 614.6, 800.4a).
     TokenForAMoveThatIsGone,
@@ -47,8 +47,8 @@ pub const POINTS: &[(M, &str)] = &[
         "devour-counts-a-creature-that-left",
     ),
     (
-        M::AmplifyReadsNoNewException,
-        "amplify-reads-no-new-exception",
+        M::EntryReadsNoNewException,
+        "entry-reads-no-new-exception",
     ),
     (M::TokenForAMoveThatIsGone, "token-for-a-move-that-is-gone"),
 ];
@@ -113,9 +113,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
-        M::AmplifyReadsNoNewException,
-        &["702.38a", "707.9b"],
-        &["a-token-with-an-added-creature-type-reveals-a-card-of-that-type"],
+        M::EntryReadsNoNewException,
+        &["614.12", "702.38a", "707.9b"],
+        &[
+            "a-token-with-an-added-creature-type-reveals-a-card-of-that-type",
+            "a-new-token-with-an-added-creature-type-gets-the-counter-given-to-that-type",
+        ],
     ),
     (
         M::TokenForAMoveThatIsGone,
@@ -148,8 +151,8 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::replace::entry::devour",
     ),
     (
-        M::AmplifyReadsNoNewException,
-        "gx-core::act::entering::picks",
+        M::EntryReadsNoNewException,
+        "gx-core::act::entering::exceptions",
     ),
     (M::TokenForAMoveThatIsGone, "gx-core::replace::rider"),
 ];
