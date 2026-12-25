@@ -1,0 +1,51 @@
+# A real permanent with "Skip your draw step" (Oracle id
+# f7f76f39-a0de-4bda-86b6-0f291892fcec) skips only its controller's draw step
+# (CR 614.10, 504.1). Its controller's untap step still untaps their tapped
+# permanent, and the opponent still draws on their own draw step.
+scenario a-real-skip-your-draw-step-permanent-skips-only-its-controllers-draw-step
+cites 614.10 504.1
+source cr-rule 614.10
+seats 2
+format duel
+tag replace turn oracle
+def "Stand-in Draw-Skip" oracle f7f76f39-a0de-4bda-86b6-0f291892fcec
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Draw-Skip" as @skip
+card p1 battlefield "Stand-in Island" as @land tapped
+card p1 library "Stand-in Bear" x 5
+card p2 library "Stand-in Bear" x 5
+turn p2 end
+priority p2
+
+[actions]
+# End p2's turn -> p1 untaps @land, enters p1 upkeep (draw step skipped).
+p2 pass
+p1 pass
+# p1 upkeep -> p1 main1 (draw step skipped).
+p1 pass
+p2 pass
+# p1 main1 -> begin combat -> declare attackers -> end combat -> main2 -> end -> p2 turn.
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+# p2 upkeep -> p2 draw (p2 draws a card).
+p2 pass
+p1 pass
+
+[expect]
+untapped @land
+count p1 hand 0
+count p2 hand 1
+events Draw 1
