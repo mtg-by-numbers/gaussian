@@ -37,6 +37,8 @@ pub(super) struct Seen {
     pub(super) moved: u8,
     /// Bit mask of effect indexes `k` read as `ObjSet::Moved*` / `MovedBefore`.
     pub(super) this_way: u8,
+    /// Bit `k` set: the group effect `k` acted on is read (`ObjSet::Affected`).
+    affected: u8,
     /// Bit mask of effect indexes `k` read as `ObjSet::MovedBefore(k, _)` (LKI capture).
     pub(super) this_way_lki: u8,
     /// Bit mask of effect indexes `i` read as `Expr::Performed(i)`.
@@ -121,6 +123,13 @@ pub(super) fn reads_back(list: &[Effect]) -> Vec<(Value, bool)> {
     seen.back
 }
 
+/// Whether `list` holds an instruction that can move cards (`look_back`).
+pub(super) fn stirs(list: &[Effect]) -> bool {
+    let mut seen = Seen::default();
+    effects(list, &mut seen);
+    seen.stirred
+}
+
 /// The one walk of `b`'s own effects (`asof::Plan::of`).
 pub(super) fn walk(b: &Body) -> Seen {
     let mut seen = Seen::default();
@@ -197,6 +206,13 @@ pub(super) fn reads_event_group(b: &Body) -> bool {
     let mut seen = Seen::default();
     effects(&b.effects, &mut seen);
     seen.event_group
+}
+
+/// Bit mask of the effect indexes `k` whose group `list` reads (`ObjSet::Affected`, CR 608.2c).
+pub(super) fn affected(list: &[Effect]) -> u8 {
+    let mut seen = Seen::default();
+    effects(list, &mut seen);
+    seen.affected
 }
 
 /// Bit mask of cost part indexes `k` the body reads as an object's power
@@ -352,6 +368,7 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
         ObjSet::EventGroup => seen.event_group = true,
         ObjSet::Held => seen.outer = true,
         ObjSet::Created(_) | ObjSet::Found(_) | ObjSet::RunWord => {}
+        ObjSet::Affected(k) => seen.affected |= 1u8.checked_shl(u32::from(*k)).unwrap_or(0),
         ObjSet::Moved(k) => seen.this_way |= 1u8.checked_shl(u32::from(*k)).unwrap_or(0),
         ObjSet::MovedWhere(k, f) => {
             seen.this_way |= 1u8.checked_shl(u32::from(*k)).unwrap_or(0);

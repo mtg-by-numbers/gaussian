@@ -178,7 +178,8 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
         | ObjSet::Found(_)
         | ObjSet::MovedBefore(..)
         | ObjSet::Held
-        | ObjSet::RunWord => {}
+        | ObjSet::RunWord
+        | ObjSet::Affected(_) => {}
         ObjSet::MovedWhere(_, f) => filter(f, seen),
         ObjSet::ChosenUpTo(x) => obj_set(&x.set, seen),
     }
@@ -688,6 +689,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::DieExileThisTurn(s)
         | Effect::ReturnAtNextEndStep { set: s, .. }
         | Effect::SkipNextUntap(s)
+        | Effect::SkipNextUntapLive(s)
         | Effect::SkipYourNextUntap(s)
         | Effect::BecomeRenowned(s) => obj_set(s, seen),
         Effect::PreventToObject(x) => obj_set(&x.set, seen),
