@@ -74,12 +74,21 @@ pub(super) fn note<G: EmitStore + ?Sized>(
     if lack == 0 {
         return;
     }
-    for ev in rows.ev.iter_mut().take(rows.n) {
-        if [NOBODY, to_seat].contains(&seat(ev, SHORT)) && depth(g, ev).is_some_and(|d| d.0 == lib)
-        {
-            let had = if noted(ev) { self::lack(ev) } else { 0 };
-            *ev = with_lack(with_seat(*ev, SHORT, to_seat), had + lack as u32);
-            return;
+    // A row whose note is of its own player's damage gives way when no other is free: that player took the
+    // cards first, so no card of another's damage can go to it.
+    for own in [false, true] {
+        for ev in rows.ev.iter_mut().take(rows.n) {
+            let s = seat(ev, SHORT);
+            let free = if own {
+                s == seat(ev, FOR)
+            } else {
+                [NOBODY, to_seat].contains(&s)
+            };
+            if free && depth(g, ev).is_some_and(|d| d.0 == lib) {
+                let had = if s == to_seat { self::lack(ev) } else { 0 };
+                *ev = with_lack(with_seat(*ev, SHORT, to_seat), had + lack as u32);
+                return;
+            }
         }
     }
 }
