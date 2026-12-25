@@ -38,7 +38,7 @@ pub(super) const MAX_ALTS: usize = 16;
 /// Most activations of one source a plan with sources that cost mana counts.
 const MAX_COPIES: u8 = 4;
 /// Most multi sources one window may carry.
-const MAX_MULTI: usize = MAX_CANDS;
+const MAX_MULTI: usize = 8;
 /// Most combinations of the multi sources' abilities one window may try.
 const MAX_COMBOS: u32 = 256;
 

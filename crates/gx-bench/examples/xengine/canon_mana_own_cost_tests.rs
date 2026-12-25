@@ -1,5 +1,5 @@
 //! What pays the cost of a mana ability (CR 106.6, 601.2g, 605.1a): mana that only abilities of artifacts may use pays an
-//! artifact's and not a land's, and the plan finds the source it needs on a long board.
+//! artifact's and not a land's.
 
 use gx_compile::layout::types;
 use gx_core::control::{DecisionKind, Outcome};
@@ -24,14 +24,11 @@ const ENGINE: u16 = 5;
 const PRISM: u16 = 6;
 /// Land: `{1}, {T}`: add `{W}`.
 const GROTTO: u16 = 7;
-/// Artifact: `{1}, {T}`: add `{B}`.
-const DARK_PRISM: u16 = 8;
 
 /// The class of mana for abilities of artifacts only: no spell use, ability use 3.
 const ARTIFACT_ABILITIES: u8 = 3;
 const C: [u32; 1] = [unit::word(unit::key(0, 5, unit::GENERIC), 1)];
 const W: [u32; 1] = [unit::word(unit::key(0, 0, unit::GENERIC), 1)];
-const B: [u32; 1] = [unit::word(unit::key(0, 2, unit::GENERIC), 1)];
 const UU: [u32; 1] = [unit::word(
     unit::key(ARTIFACT_ABILITIES, 1, unit::GENERIC),
     2,
@@ -47,7 +44,7 @@ impl Program for Book {
         let types = match c {
             SPELL_2 | SPELL_W => types::INSTANT,
             ENGINE => types::CREATURE,
-            PRISM | DARK_PRISM => types::ARTIFACT,
+            PRISM => types::ARTIFACT,
             _ => types::LAND,
         };
         let pt = i16::from(c == ENGINE);
@@ -84,7 +81,6 @@ impl Program for Book {
             (WASTE, 0) => (0, &C),
             (ENGINE, 0) => (0, &UU),
             (PRISM | GROTTO, 0) => (1, &W),
-            (DARK_PRISM, 0) => (1, &B),
             _ => return None,
         };
         Some(Ability {
@@ -149,20 +145,4 @@ fn mana_for_artifact_abilities_pays_no_cost_of_a_land() {
     assert_eq!(cast(SPELL_W, &[ENGINE, GROTTO, WASTE]), Ok(vec![1, 2]));
     let both = [ENGINE, GROTTO, WASTE, PRISM, WASTE];
     assert_eq!(cast(SPELL_2, &both), Ok(vec![2, 4]));
-}
-
-/// CR 601.2g: ten artifacts that make no white come first; the one that does is found though the search over all of them
-/// runs out of tries.
-#[test]
-fn the_one_source_of_a_colour_is_found_behind_many_others_that_cost_mana() {
-    let mut board = vec![DARK_PRISM; 10];
-    board.extend([WASTE; 6]);
-    board.push(PRISM);
-    assert_eq!(cast(SPELL_W, &board), Ok(vec![10, 16]));
-}
-
-/// CR 601.2g: like lands past those that can matter are left out on a board of 140 too.
-#[test]
-fn a_board_of_140_like_lands_is_planned() {
-    assert_eq!(cast(SPELL_2, &[WASTE; 140]), Ok(vec![0, 1]));
 }

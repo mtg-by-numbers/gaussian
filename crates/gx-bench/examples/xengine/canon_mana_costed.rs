@@ -22,8 +22,6 @@ use super::yield_::LinearYield;
 use crate::{canon_adapter::St, canon_state::CountingRng};
 
 const MAX_C: usize = 24;
-/// Most sources that cost mana one payment activates.
-const MAX_DEEP: usize = 4;
 /// Most ways to spend mana on one source's own cost the search tries.
 const MAX_WAYS: usize = 12;
 const C_TY: u8 = 5;
@@ -44,14 +42,13 @@ struct Costed(u16, u8, u8, u8, [u8; 8], LinearYield, u128);
 #[derive(Clone, Copy)]
 struct St0(Pool, u32, [u8; MAX_C], Steps, usize, usize);
 
-/// `(ctx, plain, costeds, budget, best, most sources that cost mana)`.
+/// `(ctx, plain, costeds, budget, best)`.
 struct Search<'a>(
     CtxInfo<'a>,
     &'a [PlanCand],
     &'a [Costed],
     u32,
     Option<(Rank, Steps)>,
-    usize,
 );
 
 fn push_step(s: &mut Steps, r: u16, ab: u8) -> bool {
@@ -202,7 +199,7 @@ impl Search<'_> {
         let worse = self
             .4
             .is_some_and(|(b, _)| st.4 > b.0 || (st.4 == b.0 && sources(&st.3) >= b.1));
-        if worse || (st.5 > 0 && self.finish(s, &st)) || st.5 >= self.5 || st.3.1 >= MAX_CANDS {
+        if worse || (st.5 > 0 && self.finish(s, &st)) || st.5 >= 4 || st.3.1 >= MAX_CANDS {
             return;
         }
         for (ci, c) in self.2.iter().enumerate() {
@@ -511,30 +508,22 @@ impl<P: Program> CanonSession<'_, P> {
         if nc == 0 {
             return None;
         }
-        let mut caps = [0u8; MAX_C];
-        for i in 0..nc {
-            caps[i] = cs[i].2;
-        }
-        let mut best = None;
-        // Where the search runs out of tries on a long board, it starts again with the payments of few such sources.
-        for deepest in [MAX_DEEP].into_iter().chain(1..=MAX_DEEP) {
-            let mut budget = 256u32;
-            for combo in 0..multi.combo_count().clamp(1, 16) {
-                let mut plain = [PlanCand::EMPTY; MAX_CANDS];
-                plain[..base.len()].copy_from_slice(base);
-                multi.instantiate(combo, &mut plain[..base.len()]);
-                plain[..base.len()].sort_unstable_by_key(|c| c.key);
-                let ctx = (d, codes, pips, admit, sac);
-                let mut s = Search(ctx, &plain[..base.len()], &cs[..nc], budget, best, deepest);
-                let empty = ([(0, u8::MAX); MAX_CANDS], 0);
-                s.run(self, St0(*pool, 0, caps, empty, 0, 0));
-                (budget, best) = (s.3, s.4);
-                if budget == 0 {
-                    break;
-                }
+        let (mut best, mut budget) = (None, 256u32);
+        for combo in 0..multi.combo_count().clamp(1, 16) {
+            let mut plain = [PlanCand::EMPTY; MAX_CANDS];
+            plain[..base.len()].copy_from_slice(base);
+            multi.instantiate(combo, &mut plain[..base.len()]);
+            plain[..base.len()].sort_unstable_by_key(|c| c.key);
+            let mut caps = [0u8; MAX_C];
+            for i in 0..nc {
+                caps[i] = cs[i].2;
             }
-            // A search that ended by itself has seen every payment.
-            if budget > 0 && deepest == MAX_DEEP {
+            let ctx = (d, codes, pips, admit, sac);
+            let mut s = Search(ctx, &plain[..base.len()], &cs[..nc], budget, best);
+            let empty = ([(0, u8::MAX); MAX_CANDS], 0);
+            s.run(self, St0(*pool, 0, caps, empty, 0, 0));
+            (budget, best) = (s.3, s.4);
+            if budget == 0 {
                 break;
             }
         }
