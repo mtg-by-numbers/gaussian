@@ -54,12 +54,14 @@ type Count = (u8, Filter, u32);
 /// The counts kept: a choice of a colour is an ability for each, all with the same one.
 const COUNTS: usize = 2;
 
-/// What a listing keeps once it has asked something. `counts` and `open` are of no listing: they last
-/// as long as this does, and are here so that a step that asks nothing never writes them.
+/// What a listing keeps once it has asked something. `counts` and what a payment window asked are of no
+/// listing: they last until they are written over, and are here so that a step that asks nothing never
+/// writes them.
 struct Kept {
     /// The pool and the mana abilities of a seat, with no cost to pay yet; and the same with some
-    /// life owed already, for the last amount asked about.
-    read: [Option<Read>; 2],
+    /// life owed already, for the last amount asked about. Outside a listing they hold the last two
+    /// questions of payment windows: both are large, and every step makes room for them on its stack.
+    read: [Held; 2],
     /// The last answers, the next one at place `n`.
     said: [Option<(Asker, bool)>; SAID],
     n: usize,
@@ -69,27 +71,31 @@ struct Kept {
     mana: u32,
     /// The cards of graveyards counted while one question is read ([`Listing::count`]); `None` outside.
     counts: Option<[Option<Count>; COUNTS]>,
-    /// The last two questions of payment windows without a yes, what was said, and what that left of
-    /// what one question may cost ([`Listing::way`]).
-    open: [Option<(Asked, Answer, u32)>; 2],
 }
 
 impl Kept {
     const fn new() -> Self {
         Self {
-            read: [const { None }; 2],
+            read: [Held::Nothing; 2],
             said: [None; SAID],
             n: 0,
             fall: None,
             mana: 0,
             counts: None,
-            open: [None; 2],
         }
     }
 }
 
-/// A board as it was read: for which seat, and with how much life owed.
-type Read = ((u8, u16), Result<Asked, Skip>);
+/// What one of the two large places holds.
+#[derive(Clone, Copy)]
+enum Held {
+    Nothing,
+    /// A board as it was read: for which seat, and with how much life owed.
+    Board((u8, u16), Result<Asked, Skip>),
+    /// A question of a payment window without a yes, what was said, and what that left of what one
+    /// question may cost ([`Listing::way`]).
+    Open(Asked, Answer, u32),
+}
 
 /// The answers a listing keeps.
 const SAID: usize = 16;
@@ -151,8 +157,12 @@ impl Listing {
     /// time with and without what counts a graveyard, and a question without a yes can take all it may
     /// cost. The answer depends on the question alone, so it holds for as long as this is kept.
     pub(in crate::control) fn way<'a>(&mut self, a: &'a Asked) -> Result<Way<'a>, (Answer, Purse)> {
-        let open = self.kept.as_ref().map_or(&[][..], |k| &k.open);
-        if let Some(&(_, said, left)) = open.iter().flatten().find(|(b, ..)| b == a) {
+        let held = self.kept.as_ref().map_or(&[][..], |k| &k.read);
+        let known = held.iter().find_map(|h| match h {
+            Held::Open(b, said, left) if b == a => Some((*said, *left)),
+            _ => None,
+        });
+        if let Some((said, left)) = known {
             return Err((said, Purse::of(left)));
         }
         let (c, mut plan) = (Change::default(), Plan::NONE);
@@ -164,8 +174,8 @@ impl Listing {
             said => said,
         };
         let left = WORK.saturating_sub(plan.nodes.saturating_mul(a.n as u32));
-        let open = &mut self.held().open;
-        *open = [Some((*a, said, left)), open[0]];
+        let held = &mut self.held().read;
+        *held = [Held::Open(*a, said, left), held[0]];
         Err((said, Purse::of(left)))
     }
 
@@ -198,7 +208,7 @@ impl Listing {
         let kept = self.held();
         if !live {
             (kept.said, kept.n, kept.fall, kept.mana) = ([None; SAID], 0, None, 0);
-            kept.read.iter_mut().for_each(|r| *r = None);
+            kept.read.iter_mut().for_each(|r| *r = Held::Nothing);
         }
         Some(kept)
     }
@@ -353,8 +363,9 @@ fn board<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<Asked, Skip> {
     let (key, at) = ((seat, life), usize::from(life != 0));
     let kept = cx.env.judge.kept();
-    let kept = kept.and_then(|k| k.read.get(at)?.as_ref());
-    if let Some((_, read)) = kept.filter(|r| r.0 == key) {
+    if let Some(Held::Board(of, read)) = kept.and_then(|k| k.read.get(at))
+        && *of == key
+    {
         return *read;
     }
     let mut a = Asked::new();
@@ -366,7 +377,7 @@ fn board<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     a.ahead = life.into();
     let read = read.map(|()| a);
     if let Some(to) = cx.env.judge.keeps().and_then(|k| k.read.get_mut(at)) {
-        *to = Some((key, read));
+        *to = Held::Board(key, read);
     }
     read
 }
@@ -542,7 +553,7 @@ mod tests {
             l.begin(true);
             l.keep(q, true);
             l.part = Some((0, 9));
-            l.keeps().unwrap().read = [Some(((0, 0), Err(Skip::Room))); 2];
+            l.keeps().unwrap().read = [Held::Board((0, 0), Err(Skip::Room)); 2];
             assert_eq!(l.said(&q), Some(true));
             l.begin(on);
             assert_eq!(l.said(&q), None);
@@ -550,7 +561,7 @@ mod tests {
             // The next question finds nothing of the last listing either.
             let read = l
                 .keeps()
-                .map(|k| k.read.iter().all(Option::is_none) && k.n == 0);
+                .map(|k| k.read.iter().all(|h| matches!(h, Held::Nothing)) && k.n == 0);
             assert_eq!(read, on.then_some(true));
         }
     }
