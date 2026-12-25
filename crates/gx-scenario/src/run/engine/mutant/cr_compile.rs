@@ -322,7 +322,6 @@ impl super::Mutation {
             Self::BoundCount(m) => Some(super::bound_count::toggle(m)),
             Self::MovedPerPlayer(m) => Some(super::moved_per_player::toggle(m)),
             Self::EachObject(m) => Some(super::each_object::toggle(m)),
-            Self::FirstWilling(m) => Some(super::first_willing::toggle(m)),
             _ => None,
         }
     }
@@ -377,7 +376,6 @@ impl super::Mutation {
             Self::AttachedHost(m) => super::attached_host::toggle(m),
             Self::BoundCount(_)
             | Self::EachObject(_)
-            | Self::FirstWilling(_)
             | Self::MovedPerPlayer(_) => self.loop_toggle(),
             Self::DredgeCompile(m) => Some(super::dredge_compile::toggle(m)),
             Self::SpliceCompile(m) => Some(super::splice_compile::toggle(m)),

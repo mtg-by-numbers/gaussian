@@ -103,21 +103,11 @@ fn another_named_payer_lowers_to_pay_by() {
     assert!(p.must);
 }
 
-/// "Any player may pay" (CR 101.4, 118.12) keeps whom it is offered to as its payer.
-#[test]
-fn any_player_may_pay_keeps_the_players_asked() {
-    let any = r#"{"args":{"kind":"All"},"kind":"FirstWilling"}"#;
-    let e = ability::effect(&op(any, true, TWO)).expect("lowers");
-    let Effect::PayBy(p) = e else { panic!("{e:?}") };
-    assert_eq!(p.payer, PlayerRef::FirstWilling(gx_ir::players::Seats::All));
-    assert!(!p.must);
-}
-
-/// A set of payers no loop visits and a payment that says nothing
+/// A set of payers ("any player may pay") and a payment that says nothing
 /// about `optional` are refused by name, so each is counted.
 #[test]
 fn another_payer_and_a_missing_optional_refuse() {
-    let other = r#"{"args":{"kind":"Matching"},"kind":"FirstWilling"}"#;
+    let other = r#"{"args":{"kind":"All"},"kind":"FirstWilling"}"#;
     assert_eq!(
         ability::effect(&op(other, true, TWO)).err().as_deref(),
         Some("shape:pay other player")

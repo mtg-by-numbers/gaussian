@@ -191,7 +191,6 @@ fn leg(
         CostPart::Move { set, count, to } => {
             let own = own_yard(set, payer);
             let set = own.as_ref().unwrap_or(set);
-            unlinked(set, *to)?;
             match crate::layout::parts::yard_leg(set, *count, *to, st) {
                 Some(r) => r?,
                 // CR 118.3, 602.2b, 400.3, 406.2: a permanent the payer
@@ -229,24 +228,6 @@ fn leg(
         }
         other => return Err(crate::layout::parts::part_reason(other).into()),
     })
-}
-
-/// Refuses a payment that exiles a permanent or a card in hand on a face that reads "the exiled
-/// card" (CR 607.2a): only the exile of a target writes that link (`super::linked`), so the
-/// reader would find nothing.
-fn unlinked(set: &ObjSet, to: gx_ir::effect::Destination) -> Result<(), Refusal> {
-    let exiled = to == gx_ir::effect::Destination::Exile
-        && matches!(
-            set,
-            ObjSet::Zone {
-                zone: Zone::Battlefield | Zone::Hand,
-                ..
-            }
-        );
-    if exiled && super::linked::face_link().is_some() {
-        return Err("engine:linked exile of a payment".into());
-    }
-    Ok(())
 }
 
 /// A life payment's leg (CR 119.4): a fixed number, half the payer's life, or
@@ -480,12 +461,6 @@ pub(super) fn live_floor(t: &Text<'_>) -> u8 {
 
 /// Compiles a payment `x` into `t`: the ask op, then the pay op (CR 118.12).
 pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    // Before any path takes the payment: `pay_chosen` compiles such a pick without `leg`.
-    for part in &x.cost.parts {
-        if let CostPart::Move { set, to, .. } = part {
-            unlinked(set, *to)?;
-        }
-    }
     if super::pay_any::is(x) {
         return super::pay_any::line(x, c, t);
     }
@@ -574,9 +549,6 @@ fn line_value(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<u16, Refusa
 /// payer's seat goes into a register first, and both ops carry
 /// [`PAY_PAYER`] with that register's number above [`PAYER_SHIFT`].
 pub(super) fn line_by(x: &PayBy, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if let PlayerRef::FirstWilling(who) = x.payer {
-        return super::pay_first::line(x, who, c, t);
-    }
     if !x.must
         && let Some(r) = super::pay_object::line(&x.pay, Some(&x.payer), c, t)
     {
@@ -813,11 +785,6 @@ pub(super) fn unless(x: &gx_ir::flow::Cond, c: &mut Compiled, t: &mut Text<'_>) 
         };
         *line = line.replacen(&from, &format!(", #{to}, "), 1);
     }
-}
-
-/// The result register of the last payment asked for so far.
-pub(super) fn last(t: &Text<'_>) -> Option<u8> {
-    ops(t).iter().rfind(|o| !o.1).map(|o| o.0)
 }
 
 /// The `index` immediate of a pay-family line.

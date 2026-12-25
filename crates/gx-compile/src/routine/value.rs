@@ -25,15 +25,6 @@ pub(super) fn target_may_be_player(i: u8, targets: &[Target]) -> bool {
     })
 }
 
-/// The refusal of a player no op reads here: the payer of an "any player may pay" payment
-/// (`pay_first` alone reads it), or the enchanted player of another object.
-fn unread(p: &PlayerRef) -> Refusal {
-    match p {
-        PlayerRef::FirstWilling(_) => "engine:who of any player paid".into(),
-        _ => "engine:enchanted player read".into(),
-    }
-}
-
 /// The register that holds the seat property `code` of the source.
 fn own_seat(code: u8, t: &mut Text<'_>) -> Result<String, Refusal> {
     let r = t.reg()?;
@@ -70,7 +61,7 @@ pub(crate) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal>
         // CR 303.4, 701.3a: "enchanted player" of the source Aura, the seat it is
         // attached to; any other object keeps its refusal.
         PlayerRef::EnchantedBy(ObjRef::Source) => own_seat(prop::ENCHANTED_PLAYER, t)?,
-        PlayerRef::FirstWilling(_) | PlayerRef::EnchantedBy(_) => return Err(unread(p)),
+        PlayerRef::EnchantedBy(_) => return Err("engine:enchanted player read".into()),
         PlayerRef::DefendingPlayerOf(o) => return defending(*o, t),
         PlayerRef::OwnerOf(ObjRef::AttachedToSource | ObjRef::AttachedToSourceLki) => {
             return host_owner(t);

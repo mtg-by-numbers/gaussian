@@ -214,10 +214,6 @@ pub enum PlayerRef {
     /// (CR 303.4, 701.3a): the player host of `ObjRef`, which is the ability's
     /// source in a Curse's own text. Nobody when it is attached to no player.
     EnchantedBy(ObjRef),
-    /// The first of these players, in turn order from the active player, who pays the
-    /// optional cost each is offered ("any player may pay {2}"; CR 101.4, 118.12): the
-    /// payer of an [`crate::effect::Effect::PayBy`] only.
-    FirstWilling(crate::players::Seats),
 }
 
 /// A set of players (CR 102.1, 102.3).

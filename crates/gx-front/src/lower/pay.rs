@@ -46,7 +46,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "pay/12";
+pub const VERSION: &str = "pay/11";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -86,8 +86,9 @@ pub fn effect(kind: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
 
 /// One `PayCost` (CR 118.12): the payer's payment, optional or not. A
 /// payer other than the ability's controller ("unless its controller
-/// pays", "any player may pay") lowers to [`Effect::PayBy`]; a payer the player
-/// lowering does not take keeps `shape:pay other player`.
+/// pays") lowers to [`Effect::PayBy`]; a payer the player lowering does not
+/// take, or a set of players ("any player may pay"), keeps
+/// `shape:pay other player`.
 fn pay(a: &Value) -> Result<Effect, Refusal> {
     let payer = match super::kind(field(a, "player")) {
         Some("AbilityController") => None,

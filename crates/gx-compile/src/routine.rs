@@ -101,7 +101,6 @@ mod modal;
 pub mod pay;
 mod pay_any;
 mod pay_chosen;
-mod pay_first;
 mod pay_object;
 mod pick;
 mod pick_together;

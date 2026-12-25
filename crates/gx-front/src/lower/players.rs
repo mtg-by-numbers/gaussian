@@ -47,7 +47,6 @@ pub const KINDS: &[&str] = &[
     "PlayerRef::EventSubject",
     "PlayerRef::EnchantedBy",
     "PlayerRef::PlayerOrControllerOf",
-    "PlayerRef::FirstWilling",
     "PlayerSet::OthersThan",
     "PlayerSet::Union",
     "PlayerSet::Intersection",
@@ -56,7 +55,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "players/11";
+pub const VERSION: &str = "players/10";
 
 /// The effect a body instruction `i` of kind `ForEachPlayer` lowers to, or `None` for today's `Instruction::<kind>` refusal (`super::flow::instruction`).
 pub fn instruction(i: &Value) -> Option<Result<Effect, Refusal>> {
@@ -109,8 +108,6 @@ pub fn player(p: &Value) -> Option<Result<PlayerRef, Refusal>> {
         Some("EnchantedBy") if kind(args(p)) == Some("Source") => {
             Some(Ok(PlayerRef::EnchantedBy(ObjRef::Source)))
         }
-        // CR 101.4, 118.12: "any player may pay"; the compile step takes it as a payer alone.
-        Some("FirstWilling") => Some(seats(args(p)).map(PlayerRef::FirstWilling)),
         _ => None,
     }
 }
