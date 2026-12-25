@@ -74,6 +74,7 @@ impl Engine for CoreEngine {
             if self.mutation != Mutation::None {
                 each!(self, g => { g.g.recount_ce(); g.g.recount_damaged(); }, ());
             }
+            each!(self, g => g.note_acts(), ());
             let n = r?;
             // A concession that waited for a cast to close is asked again.
             each!(self, g => g.leave_deferred(), Ok(()))?;
@@ -106,6 +107,9 @@ impl Engine for CoreEngine {
             Mutation::None => String::from("real"),
             m => format!("{m}"),
         }
+    }
+    fn acted(&self, defs: usize) -> Vec<(usize, Vec<String>)> {
+        CoreEngine::acted(self, defs)
     }
     fn open_decision(&mut self) -> Option<String> {
         gx_state::mutant::with(self.mutation.switch(), || {

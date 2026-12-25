@@ -12,6 +12,10 @@
 //! |---|---|
 //! | "one or more permanent cards are put into your graveyard" | cards you own, not tokens, of any card type |
 //! | "Sacrifice another nontoken creature: Return that card" | the source returns |
+//!
+//! [`spoil`] holds two wrong readings of every card, for the proof templates
+//! (docs/hld/16-scenarios.md, "Proof templates"): they read the release's text without this crate,
+//! so they must notice when this crate reads it wrongly.
 
 use crate::json::{Value, parse};
 use crate::lower::kind;
@@ -133,4 +137,52 @@ pub fn fix(f: &FaceRec) -> Option<FaceRec> {
     };
     let mut card = f.card.clone();
     (walk(at(&mut card, "abilities")?, old) > 0).then(|| FaceRec { card, ..f.clone() })
+}
+
+/// Reads each written amount, power and toughness one too high.
+fn one_higher(v: &mut Value) -> Option<()> {
+    let Value::Obj(kv) = v else { return None };
+    let mut some = None;
+    for (_, x) in (kv.iter_mut()).filter(|(k, _)| ["amount", "power", "toughness"].contains(&&**k))
+    {
+        if kind(x) == Some("Constant")
+            && let Some(Value::Int(n)) = at(x, "args")
+        {
+            *n += 1;
+            some = Some(());
+        }
+    }
+    some
+}
+
+/// Reads "your opponents" as every player.
+fn everyone(v: &mut Value) -> Option<()> {
+    let you = v.get("args").and_then(kind) == Some("AbilityController");
+    (kind(v) == Some("OpponentsOf") && you).then_some(())?;
+    *v = parse(br#"{"kind":"All"}"#).ok()?;
+    Some(())
+}
+
+/// The names of the two wrong readings of every card, as [`crate::toggle`] knows them.
+pub const WRONG: [&str; 2] = ["amounts-one-higher", "opponents-read-as-everyone"];
+
+/// `v` as the wrong reading `name` has it; `None` when it has nothing to misread.
+pub fn spoiled(name: &str, v: &Value) -> Option<Value> {
+    let mut v = v.clone();
+    let wrong = if name == WRONG[0] {
+        one_higher
+    } else {
+        everyone
+    };
+    (walk(&mut v, wrong) > 0).then_some(v)
+}
+
+/// The face with its text read wrongly, when one of the two wrong readings is on and the text has
+/// what it misreads; `None` otherwise.
+pub fn spoil(f: &FaceRec) -> Option<FaceRec> {
+    let name = WRONG.into_iter().find(|n| crate::toggle::on(n))?;
+    let mut card = f.card.clone();
+    let abs = at(&mut card, "abilities")?;
+    *abs = spoiled(name, abs)?;
+    Some(FaceRec { card, ..f.clone() })
 }

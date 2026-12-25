@@ -11,6 +11,7 @@
 pub mod dsl;
 pub mod known;
 pub mod ledger;
+pub mod proof;
 pub mod run;
 pub mod template;
 pub mod vizier;
