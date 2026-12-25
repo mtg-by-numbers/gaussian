@@ -405,6 +405,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         Filter::SameObject(o)
         | Filter::AttachedTo(o)
         | Filter::BlockedBy(o)
+        | Filter::BlockingObject(o)
         | Filter::WasDealtDamageBy(o)
         | Filter::DealtDamageTo(o)
         | Filter::SharesNameWith(o)

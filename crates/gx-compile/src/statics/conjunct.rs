@@ -113,6 +113,7 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         // CR 509.1h, 509.2: creatures blocked by an object are tested by the
         // program scope (`program_scope`).
         Filter::BlockedBy(_) => return Err(atom("blocked by")),
+        Filter::BlockingObject(_) => return Err(atom("blocking an object")),
         // CR 700.9: a static's scope does not read the attachment chain yet.
         Filter::Modified | Filter::Equipped | Filter::Enchanted | Filter::IsAttached => {
             return Err(atom("attachment state"));

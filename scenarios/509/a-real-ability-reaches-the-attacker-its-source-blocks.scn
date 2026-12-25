@@ -1,0 +1,61 @@
+# The same ability (oracle id 376601b6-fe51-4e2d-8ec6-98f965d649a3) with its source as the
+# blocker: the attacker it blocks is a legal target, another attacker and another blocker of
+# that attacker are not (CR 509.1h).
+scenario a-real-ability-reaches-the-attacker-its-source-blocks
+cites 509.1g
+source cr-rule 509.1g
+seats 4
+format commander
+tag combat activate oracle multiplayer
+def "Five Shade" oracle 376601b6-fe51-4e2d-8ec6-98f965d649a3
+def "Rough Colossus" oracle 2457a9f7-8a46-4c7a-b35e-bcbf4a79c365
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "White Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Black Fen" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p2 battlefield "Five Shade" as @shade
+card p2 battlefield "Field Hound" as @mate
+card p1 battlefield "Rough Colossus" as @near
+card p1 battlefield "Rough Colossus" as @far
+card p2 battlefield "White Meadow" as @w1
+card p2 battlefield "Black Fen" as @b1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @near p2
+p1 attack @far p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @shade @near
+p2 block @mate @near
+[expect]
+blocking @shade
+[actions]
+p1 pass
+p2 activate @w1
+p2 activate @b1
+p2 activate @shade ability 0
+[expect]
+offered target @near
+not-offered target @far
+not-offered target @mate
+[actions]
+p2 choose target @near
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+zone @near graveyard
+zone @far battlefield

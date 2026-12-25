@@ -1,0 +1,60 @@
+# An ability that destroys a target creature blocking or blocked by its source (oracle id
+# 376601b6-fe51-4e2d-8ec6-98f965d649a3). As an attacker its source reaches its blocker and not
+# another attacker (CR 509.1g).
+scenario a-real-ability-reaches-a-creature-on-either-side-of-its-pair
+cites 509.1g
+source cr-rule 509.1g
+seats 4
+format commander
+tag combat activate oracle multiplayer
+def "Five Shade" oracle 376601b6-fe51-4e2d-8ec6-98f965d649a3
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "White Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Black Fen" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Five Shade" as @shade
+card p1 battlefield "Field Hound" as @mate
+card p2 battlefield "Field Hound" as @near
+card p2 battlefield "Field Hound" as @far
+card p1 battlefield "White Meadow" as @w1
+card p1 battlefield "Black Fen" as @b1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @shade p2
+p1 attack @mate p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @near @shade
+p2 block @far @mate
+[expect]
+blocking @near
+[actions]
+[actions]
+p1 activate @w1
+p1 activate @b1
+p1 activate @shade ability 0
+[expect]
+offered target @near
+not-offered target @far
+not-offered target @mate
+[actions]
+p1 choose target @near
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @near graveyard
+zone @far battlefield

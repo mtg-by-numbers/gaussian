@@ -181,6 +181,7 @@ fn samples() -> Vec<Filter> {
         F::SharesNameWith(ObjRef::Target(0)), F::CastFrom(Zone::Hand), F::IsAttached,
         F::HadToAttack, F::BlockedBy(o), F::WasDealtDamageBy(o), F::ConvokedSource,
         F::DealtDamageTo(o),
+        F::BlockingObject(o),
         F::SharesWith(SharedProp::Colours, ObjRef::Target(0)),
         F::AttachedToMatching(Box::new(F::Type(CardType::Creature))),
         F::SharesColourAmong(ColourAmong::MostCommonPermanents),
@@ -210,6 +211,7 @@ fn listed(f: &Filter) {
         | F::Named(_) | F::SharesNameWith(_) | F::CastFrom(_) | F::IsAttached | F::HadToAttack
         | F::ActivatedThisTurn
         | F::BlockedBy(_)
+        | F::BlockingObject(_)
         | F::WasDealtDamageBy(_)
         | F::DealtDamageTo(_)
         | F::ConvokedSource
@@ -259,6 +261,37 @@ fn blocked_by_compiles_evaluates_and_gates_sites() {
     assert!(compile_with(&bt, Site::Routine, &st, fills::ROUTINE).is_ok() && compile_with(&bt, Site::Static, &st, fills::SCOPE).is_err());
     assert!(compile(&bs, Site::Other, &st).is_err() && compile(&bt, Site::Other, &st).is_err() && compile(&Filter::BlockedBy(ObjRef::SourceCard), Site::Other, &st).is_err());
     assert!(compile_with(&Filter::BlockedBy(ObjRef::Target(4)), Site::Routine, &st, fills::ROUTINE).is_err());
+}
+
+/// CR 509.1g, 603.2: "blocking this creature", "blocking target creature" and "blocking it" of
+/// a trigger each compile to their own atom, and only where the pairs are read. One filter cannot
+/// ask about the source and the event's object: the two share a bit.
+#[test]
+fn blocking_an_object_compiles_and_gates_sites() {
+    use gx_prog::filter::atom;
+    let st = Subtypes::default();
+    let blocking = Filter::BlockingObject;
+    let kind = |f: Filter, site, fl| compile_with(&f, site, &st, fl).map(|c| c.atoms[0].kind);
+    let target = blocking(ObjRef::Target(0));
+    assert_eq!(
+        kind(blocking(ObjRef::Source), Site::SpellTarget, fills::TARGET),
+        Ok(atom::BLOCKING_SOURCE)
+    );
+    assert_eq!(
+        kind(target.clone(), Site::Routine, fills::ROUTINE),
+        Ok(atom::BLOCKING_TARGET)
+    );
+    assert!(kind(target, Site::Static, fills::SCOPE).is_err());
+    assert!(kind(blocking(ObjRef::Source), Site::Other, 0).is_err());
+    assert!(kind(blocking(ObjRef::SourceCard), Site::Routine, fills::ROUTINE).is_err());
+    let two = Filter::AllOf(vec![
+        blocking(ObjRef::Source),
+        blocking(ObjRef::EventSubject),
+    ]);
+    assert_eq!(
+        kind(two, Site::Routine, u16::MAX),
+        Err("engine:filter blocking two objects".into())
+    );
 }
 
 #[test]

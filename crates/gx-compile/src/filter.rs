@@ -299,6 +299,18 @@ fn attached_to_lit(o: ObjRef, neg: bool, site: Site) -> Result<Lit, Refusal> {
     }
 }
 
+/// Compiles `Filter::BlockingObject(o)` (CR 509.1g, 603.2): a creature blocking the
+/// ability's source, a target, or the object the event names.
+fn blocking_lit(o: ObjRef, neg: bool) -> Result<Lit, Refusal> {
+    let one = |kind| Ok(Lit::Atom(kind, [cmp::EQ, cmp::NE][usize::from(neg)], 1));
+    match o {
+        ObjRef::Source => one(atom::BLOCKING_SOURCE),
+        ObjRef::EventSubject => one(atom::BLOCKING_EVENT_OBJECT),
+        ObjRef::Target(i) => relation::blocking(i, neg),
+        _ => Err("engine:filter blocking atom".into()),
+    }
+}
+
 /// Compiles `Filter::BlockedBy(o)` (CR 509.1h, 509.2, 608.2h): attacking
 /// creature blocked by the ability's source or an earlier/resolving target.
 fn blocked_by_lit(o: ObjRef, neg: bool) -> Result<Lit, Refusal> {
@@ -496,6 +508,7 @@ pub(super) fn literal(
         // CR 301.5, 303.4, 613: the host's own types, controller and combat status.
         Filter::AttachedToMatching(f) => host::attached_to_matching(f, neg)?,
         Filter::BlockedBy(o) => blocked_by_lit(*o, neg)?,
+        Filter::BlockingObject(o) => blocking_lit(*o, neg)?,
         Filter::SharesNameWith(o) => relation::shares_name(*o, neg)?,
         Filter::SharesWith(p, o) => relation::shares_with(*p, *o, neg, site)?,
         // CR 105.1, 105.2: the colours tied for most common among permanents, read as tested.
@@ -572,6 +585,12 @@ pub(crate) fn compile_in(
     sx: &Scratch<'_>,
 ) -> Result<pf::Filter, Refusal> {
     let pf = build(f, site, st, sx)?;
+    // CR 509.1g, 603.2: the source's pairs and the event object's share one bit.
+    if pf.holds(atom::BLOCKING_EVENT_OBJECT)
+        && (pf.holds(atom::BLOCKING_SOURCE) || pf.holds(atom::BLOCKED_BY_SOURCE))
+    {
+        return Err("engine:filter blocking two objects".into());
+    }
     let missing = pf.needs
         & (needs::X
             | needs::OPERANDS

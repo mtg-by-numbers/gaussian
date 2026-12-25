@@ -598,6 +598,35 @@ pub(super) fn obj_matches<G: EmitStore + ?Sized>(
     })
 }
 
+/// Whether `c`'s count holds with the seat of event `ev` as the filter's "you" (CR 603.4).
+fn event_count<G: EmitStore + ?Sized>(
+    (g, v, prog): (&mut G, &gx_view::derive::View<'_>, &dyn Program),
+    c: &Cond,
+    mut cx: FilterCx,
+    ev: Option<&Event>,
+) -> bool {
+    event_seat(g, v, ev).is_some_and(|s| {
+        cx.controller = s;
+        compare(tally(g, v, prog, &c.filter, &cx, false), c.cmp, c.value)
+    })
+}
+
+/// Whether the creature of block pair `e` that the row's own filter does not read passes `c`'s
+/// filter (CR 509.3a, 509.3d, 603.2).
+fn block_pair_other<G: EmitStore + ?Sized>(
+    (g, v, prog): (&mut G, &gx_view::derive::View<'_>, &dyn Program),
+    c: &Cond,
+    cx: &FilterCx,
+    e: &Event,
+) -> bool {
+    // Engine points (CR 509.3a, 603.2): the test is skipped; or it reads the row's own creature.
+    let own = gx_state::mutant::on("block-pair-other-reads-own");
+    let other = if (c.value == 1) != own { e.a } else { e.b };
+    e.event_kind() == Some(K::DeclareBlocker)
+        && (gx_state::mutant::on("block-pair-other-ignored")
+            || obj_matches((g, v, prog), (other, &c.filter, cx), false))
+}
+
 /// Whether condition `c` holds now for an ability controlled by `ctl`
 /// whose source is the object `source` (an ObjRef): [`cond::NONE`] always,
 /// a count or source test as the module says, an unknown kind never. `seen` is
@@ -663,13 +692,7 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
             c.value,
         ),
         // CR 603.4: "that player" is the filter's "you".
-        cond::EVENT_COUNT => event_seat(g, &v, ev).is_some_and(|s| {
-            let cx = FilterCx {
-                controller: s,
-                ..cx
-            };
-            compare(tally(g, &v, prog, &c.filter, &cx, false), c.cmp, c.value)
-        }),
+        cond::EVENT_COUNT => event_count((g, &v, prog), c, cx, ev),
         // CR 603.4, 603.2: "that player" against the controller, the one
         // filter read with each as "you". Engine point: the event's seat is
         // counted as the controller.
@@ -705,15 +728,7 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         // CR 509.3a, 509.3d, 603.2: the creature of the block pair the row's
         // own filter does not read: the blocker (`a` of the event, value 1, for a
         // "becomes blocked by" row) or the attacker (`b`, value 0).
-        cond::BLOCK_PAIR_OTHER => ev.is_some_and(|e| {
-            // Engine points (CR 509.3a, 603.2): the test is skipped; or it reads
-            // the row's own creature.
-            let own = gx_state::mutant::on("block-pair-other-reads-own");
-            let other = if (c.value == 1) != own { e.a } else { e.b };
-            e.event_kind() == Some(K::DeclareBlocker)
-                && (gx_state::mutant::on("block-pair-other-ignored")
-                    || obj_matches((g, &v, prog), (other, &c.filter, &cx), false))
-        }),
+        cond::BLOCK_PAIR_OTHER => ev.is_some_and(|e| block_pair_other((g, &v, prog), c, &cx, e)),
         cond::SUBJECT_HAD_COUNTERS => ev.is_some_and(|e| had_counters(g, e)),
         // CR 603.10a, 603.4: "if it had no +1/+1 counters on it".
         cond::SUBJECT_COUNTERS => ev.is_some_and(|e| subject_counters(g, e, c)),
