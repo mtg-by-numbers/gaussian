@@ -36,9 +36,12 @@ type J = Full;
 
 /// A stand-in creature: "{0}: gets +1/+2 until end of turn".
 const G_PUMPER: u16 = 2;
+/// A stand-in creature: "{0}: gets +1/+2 until end of turn, and again", two records of one batch, as a spell with two targets makes them.
+const G_TWICE: u16 = 4;
 /// A filler card the decks hold.
 const G_FILLER: u16 = 3;
 const RT_PUMP: u16 = 200;
+const RT_TWICE: u16 = 201;
 const DECK: [u16; 20] = [G_FILLER; 20];
 
 /// The record table's size at four seats.
@@ -46,6 +49,7 @@ const RECORDS: usize = 160;
 
 struct Book {
     ops: [Instr; 2],
+    twice: [Instr; 5],
 }
 
 impl Book {
@@ -56,20 +60,23 @@ impl Book {
             &mut ops,
         )
         .expect("assembles");
-        Self { ops }
+        let mut twice = [Instr::ZERO; 5];
+        let add = format!("ADD_EFFECT #0, ctx.self, #{}\n", dur::END_OF_TURN);
+        assemble(&format!("BATCH_OPEN\n{add}{add}BATCH_CLOSE\nRET"), &mut twice).expect("assembles");
+        Self { ops, twice }
     }
 
-    fn pump(&self) -> Ability<'_> {
+    fn pump(&self, routine: u16) -> Ability<'_> {
         Ability {
             any_player: false,
             cost: [0; 8],
             tap: false,
             mana: false,
             effect: Spell {
-                ops: &self.ops,
+                ops: if routine == RT_TWICE { &self.twice } else { &self.ops },
                 consts: &[],
                 timing: Timing::Instant,
-                routine: RT_PUMP,
+                routine,
                 regs: 1,
                 ..Spell::EMPTY
             },
@@ -92,15 +99,19 @@ impl Program for Book {
     }
 
     fn ability(&self, card: u16, _face: u8, i: u8) -> Option<Ability<'_>> {
-        (card == G_PUMPER && i == 0).then(|| self.pump())
+        match (card, i) {
+            (G_PUMPER, 0) => Some(self.pump(RT_PUMP)),
+            (G_TWICE, 0) => Some(self.pump(RT_TWICE)),
+            _ => None,
+        }
     }
 
     fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>> {
-        (routine == RT_PUMP).then(|| self.pump())
+        matches!(routine, RT_PUMP | RT_TWICE).then(|| self.pump(routine))
     }
 
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
-        (routine == RT_PUMP && i == 0).then_some(Part {
+        (matches!(routine, RT_PUMP | RT_TWICE) && i == 0).then_some(Part {
             ext: 0,
             layer: layer::L7C,
             op: Op::ModPt,
@@ -309,4 +320,24 @@ fn each_creature_keeps_its_own_sum() {
     let n = each as i16;
     assert_eq!(w.pt(a), (1 + n, 1 + 2 * n));
     assert_eq!(w.pt(b), (1 + n, 1 + 2 * n));
+}
+
+/// One resolution that makes two effects, with 63 to 70 live before it: each gets a record of its
+/// own (CR 611.2c). With 64 live both took the same one, and the game stopped.
+#[test]
+fn two_effects_of_one_resolution_past_the_64th_record() {
+    for before in 63..=70 {
+        let mut w = World::new();
+        let a = w.put(G_PUMPER, 0);
+        let b = w.put(G_TWICE, 0);
+        for _ in 0..before {
+            w.activate(1);
+        }
+        assert_eq!(w.live(), before);
+        w.activate(2);
+        assert_eq!(w.live(), before + 2);
+        let n = before as i16;
+        assert_eq!(w.pt(a), (1 + n, 1 + 2 * n));
+        assert_eq!(w.pt(b), (3, 5));
+    }
 }
