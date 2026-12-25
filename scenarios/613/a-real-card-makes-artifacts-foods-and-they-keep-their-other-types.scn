@@ -3,8 +3,8 @@
 # is a Food and still an Equipment, and still gives its bonus; an opponent's artifact is no Food. The
 # new ability sacrifices the Equipment for 3 life (CR 205.1b, 613.1d).
 scenario a-real-card-makes-artifacts-foods-and-they-keep-their-other-types
-cites 205.1b
-source cr-rule 205.1b
+cites 613.1d
+source cr-rule 613.1d
 seats 4
 format commander
 tag layers oracle multiplayer

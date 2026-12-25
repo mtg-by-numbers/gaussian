@@ -4,7 +4,7 @@
 # large as printed (CR 301.5c, 704.5n, 205.1b). In the cleanup step it is an Equipment again, and it
 # goes back onto nothing.
 scenario a-real-equipment-that-becomes-a-creature-and-no-equipment-comes-off
-cites 301.5c 205.1b
+cites 301.5c 613.1d
 source cr-rule 301.5c
 seats 2
 format duel

@@ -1,7 +1,7 @@
 // group: CompileTypeEdits + HOMES + SCOPED + POINTS
 //! `gx-scenario::run::engine::mutant::compile_type_edits`: wrong compiles of an effect that
 //! takes a card type, a supertype or a subtype away, that adds or sets artifact types, and
-//! that switches power and toughness (CR 205.1a, 205.1b, 205.4b, 613.4d), each a branch behind
+//! that switches power and toughness (CR 205.1a, 205.1b, 205.4b, 613.1d, 613.4d), each a branch behind
 //! `toggle::on("name")` in `gx-compile` ([`toggle`] names it), and one engine point ([`POINTS`]):
 //! what is no Equipment any more stays attached (CR 301.5c, 704.5p).
 
@@ -49,7 +49,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::AddedSubtypeReplaces,
-        &["205.1b"],
+        &["613.1d"],
         &["a-real-card-makes-artifacts-foods-and-they-keep-their-other-types"],
     ),
     (

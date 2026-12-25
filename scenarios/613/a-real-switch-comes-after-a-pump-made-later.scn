@@ -1,7 +1,7 @@
 # A real spell switches a 1/4 creature's power and toughness until end of turn (Oracle id
-# 72a75113-4ddf-460d-8d9b-03931c2788da): 4/1. A real pump of +3/+3 that resolves later still applies
-# first, in layer 7c, and the switch last, in layer 7d: 7/4 and not 4/7 (CR 613.4d). In the cleanup
-# step both end.
+# 72a75113-4ddf-460d-8d9b-03931c2788da): 4/1. A real pump of +4/+0 that resolves later still applies
+# first, in layer 7c, to 5/4, and the switch last, in layer 7d: 4/5. Applied in the order they came
+# it would be 8/1 (CR 613.4d). In the cleanup step both end.
 scenario a-real-switch-comes-after-a-pump-made-later
 cites 613.4d
 source cr-rule 613.4d
@@ -9,7 +9,7 @@ seats 2
 format duel
 tag layers oracle
 def "Wrongway Hex" oracle 72a75113-4ddf-460d-8d9b-03931c2788da
-def "Sudden Bulk" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Sudden Bulk" oracle fc05e582-e760-4fe2-ba43-e9d8e63f3f85
 def "Shell Back" oracle 7a4ae76b-6241-4fa8-b239-5ec941a0e7df
 
 [setup]
@@ -17,7 +17,7 @@ card p1 battlefield "Shell Back" as @shell
 card p2 battlefield "Shell Back" as @other
 card p1 hand "Wrongway Hex" as @turn
 card p1 hand "Sudden Bulk" as @bulk
-mana p1 {1}{B}{G}
+mana p1 {C}{C}{B}{R}
 card p1 library "Filler Card" x 8
 card p2 library "Filler Card" x 8
 turn p1 main2
@@ -40,8 +40,8 @@ p1 pass
 p2 pass
 
 [expect]
-power @shell 7
-toughness @shell 4
+power @shell 4
+toughness @shell 5
 
 [actions]
 p1 pass-to p2 upkeep
