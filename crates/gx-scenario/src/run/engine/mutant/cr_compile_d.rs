@@ -117,6 +117,12 @@ group! {
     /// is any card, "that card" a cost moved is the source (wrong, CR 603.2c,
     /// 110.4a, 608.2k).
     CardMisreadKept,
+    /// Every written amount, power and toughness is lowered one too high (wrong, CR 608.2c);
+    /// only the proof templates kill it, for they read the text without the front end.
+    AmountsReadOneHigher,
+    /// "Your opponents" is lowered as every player (wrong, CR 102.3); only the proof templates
+    /// kill it.
+    OpponentsReadAsEveryone,
     /// "Get N energy" puts one counter whatever the amount (wrong, CR 107.14).
     EnergyGainIsOne,
     /// The `{E}` cost leg names no energy, so the ability costs nothing of it
@@ -433,6 +439,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TapChoiceDropsController, "gx-front::lower::lanes::m1p_choose"),
     (M::BecomesTypeKeepsOthers, "gx-front::lower::cda"),
     (M::CardMisreadKept, "gx-front::lower::misread"),
+    (M::AmountsReadOneHigher, "gx-front::lower::misread"),
+    (M::OpponentsReadAsEveryone, "gx-front::lower::misread"),
     (M::EnergyGainIsOne, "gx-front::lower::keyword_act"),
     (M::EnergyCostPaysNothing, "gx-compile::layout::parts::legs"),
     (M::PayAnyPerformedIsFlag, "gx-compile::routine::pay_any"),
@@ -484,6 +492,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::TapChoiceDropsController => "tap-choice-drops-controller",
         M::BecomesTypeKeepsOthers => "becomes-type-keeps-others",
         M::CardMisreadKept => "card-misread-kept",
+        M::AmountsReadOneHigher => "amounts-one-higher",
+        M::OpponentsReadAsEveryone => "opponents-read-as-everyone",
         M::EnergyGainIsOne => "energy-gain-is-one",
         M::EnergyCostPaysNothing => "energy-cost-pays-nothing",
         M::PayAnyPerformedIsFlag => "pay-any-performed-is-flag",

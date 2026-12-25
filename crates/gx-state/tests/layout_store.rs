@@ -171,7 +171,7 @@ fn fork_bytes_match_the_ledger() {
     );
 }
 
-/// `Scratch`: 172,808 B at four seats, 317,328 B at eight (D2; 14 "Scratch";
+/// `Scratch`: 194,312 B at four seats, 338,832 B at eight (D2; 14 "Scratch";
 /// the layer-6 grant table is the derived pool's builder).
 #[test]
 fn scratch_rows_match_the_ledger() {
@@ -191,7 +191,7 @@ fn scratch_rows_match_the_ledger() {
         ("lki_copies", 4_480, 8_960),
         ("matches", 1_280, 2_560),
         ("zeta", 640, 640),
-        ("repl_ev", 21_504, 21_504),
+        ("repl_ev", 43_008, 43_008),
     ];
     use gx_state::scratch::{n4 as s4, n8 as s8};
     let r4 = rows!(s4::Scratch, size_of::<s4::Scratch>();
@@ -204,8 +204,8 @@ fn scratch_rows_match_the_ledger() {
         assert_eq!(r4[i], (name, b4), "row {name} at four seats");
         assert_eq!(r8[i], (name, b8), "row {name} at eight seats");
     }
-    assert_eq!(size_of::<Scratch<4, 640>>(), 172_808);
-    assert_eq!(size_of::<Scratch<8, 1280>>(), 317_328);
+    assert_eq!(size_of::<Scratch<4, 640>>(), 194_312);
+    assert_eq!(size_of::<Scratch<8, 1280>>(), 338_832);
 }
 
 /// The store is 64-aligned and a whole number of lines; `derived` is
