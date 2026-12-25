@@ -374,6 +374,23 @@ fn permitted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     walk
 }
 
+/// Whether a permission to play the card itself, timed or held, names the nonland
+/// card in `slot` for `seat` now: not a foretold, plotted or warped card's own.
+pub(super) fn names<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+) -> bool {
+    super::foretell::holds(permitted(cx, seat, false), slot)
+}
+
+/// Whether the card in `slot` lies in a graveyard, where a permission may name it.
+pub(super) fn from_graveyard<G: GameStore>(g: &mut G, slot: u16) -> bool {
+    let r = g.regions();
+    let s = r.slots.get(usize::from(slot));
+    s.is_some_and(|s| in_graveyard(s.zone, r.n))
+}
+
 /// Whether `seat` may play the land in `slot` from exile now (CR 305.1).
 pub(in crate::control) fn land_permitted<
     J: Journal,
@@ -430,8 +447,7 @@ pub(super) fn push<
         if plotted && !super::plot::push(cx, seat, (slot, card), sink, memo) {
             return false;
         }
-        let mut w = permitted(cx, seat, false);
-        if !core::iter::from_fn(|| w.pop()).any(|s| s == slot) && !warped(cx, seat, slot) {
+        if !names(cx, seat, slot) && !warped(cx, seat, slot) {
             return true;
         }
     }
@@ -499,8 +515,7 @@ fn face_down<
     {
         return true;
     }
-    let mut w = permitted(cx, seat, false);
-    if !core::iter::from_fn(|| w.pop()).any(|s| s == slot) {
+    if !names(cx, seat, slot) {
         return true;
     }
     !super::super::facedown::castable(cx, seat, (slot, card), memo)
@@ -512,7 +527,7 @@ fn face_down<
 
 /// Whether a live `EXILE_HELD` row of the card in `slot` lets `seat` cast it for
 /// {2} (CR 701.65a). One bitmap test when none is held.
-fn held_two<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn held_two<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,

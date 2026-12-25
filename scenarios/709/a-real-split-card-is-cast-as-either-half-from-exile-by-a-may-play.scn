@@ -1,0 +1,62 @@
+# A real sorcery (Oracle id 19ad338a-c89f-406d-ad1a-222c22044e1b) exiles the top three cards of the
+# library and lets its controller play them this turn (CR 601.3). A split card is cast as one half
+# (CR 709.3), so a permission offers either half (Oracle id ae92942b-919c-4ea9-b693-85fcef765d5a). Two
+# halves together with fuse are for a card in a hand alone (CR 702.102a; Oracle id
+# 9842734c-1eac-4509-a731-4c22017ae586), and an aftermath half for one in a graveyard (CR 702.127a;
+# Oracle id 7bc3f92f-68a2-4934-afc4-89f6d0e8cf98).
+scenario a-real-split-card-is-cast-as-either-half-from-exile-by-a-may-play
+cites 709.3 702.102a 702.127a
+source cr-rule 709.3
+seats 2
+format duel
+tag cast exile split oracle
+def "Three Sparks" oracle 19ad338a-c89f-406d-ad1a-222c22044e1b
+def "Burn Freeze" oracle ae92942b-919c-4ea9-b693-85fcef765d5a
+def "Break Both" oracle 9842734c-1eac-4509-a731-4c22017ae586
+def "Night Morning" oracle 7bc3f92f-68a2-4934-afc4-89f6d0e8cf98
+def "Chest" oracle 2c654772-c786-4966-a46e-9556bbf31d7c
+def "Banner" oracle 022dae2e-7fc3-486e-9168-59652d9ab21c
+
+[setup]
+card p1 hand "Three Sparks" as @s
+card p1 library "Burn Freeze" as @fi
+card p1 library "Break Both" as @wt
+card p1 library "Night Morning" as @dd
+card p2 battlefield "Chest" as @chest
+card p2 battlefield "Banner" as @banner
+mana p1 {R}{R}{R}{R}{R}{R}{U}{U}{U}{W}{W}{W}{W}{W}{W}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+
+[expect]
+zone @fi exile
+zone @wt exile
+zone @dd exile
+castable-face @fi 1 half
+castable-face @fi 2 half
+not-castable-impulse @fi
+castable-face @wt 1 half
+castable-face @wt 2 half
+not-castable-face @wt 0 fused
+not-castable-impulse @wt
+castable-face @dd 1 half
+not-castable-face @dd 2 half
+not-castable-face @dd 2 aftermath
+not-castable-impulse @dd
+
+[actions]
+p1 cast @wt face 2 as half target @banner
+p1 pass
+p2 pass
+
+[expect]
+zone @banner graveyard
+zone @chest battlefield
+zone @wt graveyard

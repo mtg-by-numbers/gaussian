@@ -1,0 +1,35 @@
+# A real creature (Oracle id a1602bd0-f346-43cf-86ec-1dd300a7f2ed) lets its controller cast creature
+# spells with power 4 or greater from the top of the library (CR 601.3). An Adventurer card there
+# (Oracle id 7e84aff5-2cb6-4214-befd-3d2de31229e5) has its creature's characteristics (CR 716.4), so
+# it may be cast as the creature; as its Adventure it is a sorcery, which this permission leaves
+# out (CR 716.3a).
+scenario a-real-adventurer-card-on-top-of-the-library-is-cast-as-its-creature
+cites 716.3 716.3a
+source cr-rule 716.3
+seats 2
+format duel
+tag cast permission oracle
+def "Stand-in Guide" oracle a1602bd0-f346-43cf-86ec-1dd300a7f2ed
+def "Rose Beast" oracle 7e84aff5-2cb6-4214-befd-3d2de31229e5
+
+[setup]
+card p1 battlefield "Stand-in Guide" as @guide
+card p1 library "Rose Beast" as @g
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {G}{G}{G}
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @g top-granted
+not-castable-face @g 1 inset
+
+[actions]
+p1 cast @g as top-granted
+p1 pass
+p2 pass
+
+[expect]
+zone @g battlefield
+power @g 5

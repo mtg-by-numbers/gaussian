@@ -134,6 +134,7 @@ mod alt_ask;
 pub(super) mod alt_cast;
 pub(in crate::control::cast) mod escape;
 pub(crate) mod exile_permit;
+mod faced;
 pub(crate) mod foretell;
 pub(in crate::control::cast) mod jumpstart;
 pub(super) mod madness;
@@ -250,16 +251,13 @@ fn others<
         let Some(card) = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.card) else {
             continue;
         };
-        match faced(
-            cx,
-            seat,
-            (slot, card),
-            (recorded, permitted),
-            (&mut *sink, &mut *memo),
-        ) {
-            Some(true) => continue,
-            Some(false) => break,
-            None => {}
+        if prog.layout(card) != layout::NORMAL {
+            let out = (&mut *sink, &mut *memo);
+            match faced::codes(cx, seat, (slot, card), (recorded, permitted), out) {
+                Some(true) => continue,
+                Some(false) => break,
+                None => {}
+            }
         }
         if recorded && !record_codes(cx, seat, (slot, card), sink, memo) {
             break;
@@ -307,37 +305,6 @@ fn return_shared<const MODS: bool, const FLEX: bool>(
     if let Some(af) = af {
         memo.return_afford(af, cond_read);
     }
-}
-
-/// The cast codes of a card that is not one-faced, from where `others` finds it:
-/// `Some(false)` when the sink is full, `Some(true)` when the card is done (its
-/// codes pushed, or none because the printed cast lists its faces), `None` for a
-/// one-faced card, which `others` goes on to list. The aftermath half of a split
-/// card is cast from its graveyard (CR 702.127a); the copy of a prepared
-/// permanent's prepare spell from exile (CR 723.3c).
-fn faced<
-    J: Journal,
-    L: FullLog + ?Sized,
-    G: GameStore,
-    C: ChanceSource,
-    const MODS: bool,
-    const FLEX: bool,
->(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    (slot, card): (u16, u16),
-    (recorded, permitted): (bool, bool),
-    (sink, memo): (&mut Sink, &mut Listing<MODS, FLEX>),
-) -> Option<bool> {
-    let prog = cx.env.derive.prog;
-    if recorded && aftermath::has(prog, card) {
-        return Some(aftermath::push(cx, seat, (slot, card), sink, memo));
-    }
-    if permitted && prog.layout(card) == layout::PREPARE {
-        return Some(prepared::push(cx, seat, (slot, card), sink, memo));
-    }
-    // Only a one-faced card: a split or modal card's faces are the printed cast's.
-    (prog.layout(card) != layout::NORMAL).then_some(true)
 }
 
 /// The next slot of four ascending walks (casting records, this turn's marks,

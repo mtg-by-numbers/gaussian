@@ -84,7 +84,7 @@ pub(super) fn slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 }
 
 /// Whether the object in `slot` is a prepare-spell copy `seat` may cast now.
-fn offered<G: GameStore>(g: &mut G, seat: u8, slot: u16) -> bool {
+pub(super) fn offered<G: GameStore>(g: &mut G, seat: u8, slot: u16) -> bool {
     let Some(inc) = g
         .regions()
         .slots

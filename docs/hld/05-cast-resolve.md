@@ -1733,6 +1733,18 @@ no live row; with a live row, its marks are collected in one pass over the
 used rows and merged with the casting records' slots by slot number, so the
 codes stay ascending.
 
+**A card of another layout** (`cast::origin::faced`). Every permission offers the
+face a card shows as it offers a plain card, so a transforming, modal, Adventurer,
+bestow or prototype card is cast the normal way from wherever a plain one is; a
+split card or a Room has no such cast (CR 709.3). A permission to play an exiled
+or milled card (`exile_permit`) also offers the further faces a cast from the
+hand does (`faces::options`): the other face of a modal card that is no land, a
+half, the inset, the card bestowed or prototyped, but never a fused cast (CR
+702.102a) and an aftermath half from a graveyard alone (702.127a). Their operand
+is the hand cast's, face and mode, as the spell is the same; a permission that
+changes what is paid (mana of any type, {2}) offers face 0 only, since its own
+cast-as mode is what says so.
+
 ![Graveyard cast listing: records or a live mark gate the walk; three permissions produce CAST codes.](img/05-graveyard-casts.svg)
 
 
