@@ -61,12 +61,20 @@ pub(super) fn shield_once<G: Source + ?Sized>(g: &G, e: &ReplEntry) -> bool {
 /// and a "next time" shield serves only the source event that used it first
 /// (CR 615.8): every row of that source goes on being served before it
 /// ends, rows of another source are not (07 "Shields"). Not a shield: true.
+// Asked of every candidate of every row: only a shield's costs a call.
+#[inline(always)]
 pub(super) fn shield_serves<G: Source + ?Sized>(
     g: &G,
     e: &ReplEntry,
     staged: &[Event],
     ev: &Event,
 ) -> bool {
+    e.shield == NIL || serves(g, e, staged, ev)
+}
+
+/// [`shield_serves`] for an entry with a shield.
+#[inline(never)]
+fn serves<G: Source + ?Sized>(g: &G, e: &ReplEntry, staged: &[Event], ev: &Event) -> bool {
     if shield_left(g, e, staged) == Some(0) {
         return false;
     }

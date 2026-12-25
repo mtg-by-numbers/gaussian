@@ -216,6 +216,23 @@ fn madness<G: EmitStore + ?Sized>(
     rows.set_applied(at + 1, EMPTY)
 }
 
+/// Uses the `routine::SHIELD_GAIN` entry `e` on row `at`, then its life ([`shield_gain`]). Out of line: the
+/// step every replacement effect goes through has no part in it.
+#[cold]
+#[inline(never)]
+pub(super) fn use_for_life<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    rows: &mut Rows<'_>,
+    at: usize,
+    e: &ReplEntry,
+    amount: u8,
+) -> Result<u8, ReplError> {
+    let before = shield::staged_use(rows.rows(), e.shield);
+    let bit = shield::use_shield(g, rows, at, e, amount)?;
+    shield_gain(g, rows, at, e, before)?;
+    Ok(bit)
+}
+
 /// After a `routine::SHIELD_GAIN` entry was used on row `at` (CR 615.5): the shield's controller
 /// gains life equal to all the damage the shield prevents of the batch, `before` of it until this use.
 /// It is one gain, whatever number of sources the damage is from, so an effect on it applies once
@@ -223,7 +240,7 @@ fn madness<G: EmitStore + ?Sized>(
 /// on, and right after its use where there is none: no such effect has met it while it grows. It follows
 /// the prevention at once and is no trigger. Nothing prevented (unpreventable damage, CR 615.12) gains
 /// nothing; a controller who has left the game gains none (CR 800.4b).
-pub(super) fn shield_gain<G: EmitStore + Source + ?Sized>(
+fn shield_gain<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     rows: &mut Rows<'_>,
     at: usize,
