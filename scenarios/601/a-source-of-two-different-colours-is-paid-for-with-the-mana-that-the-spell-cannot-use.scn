@@ -32,5 +32,6 @@ p1 choose 0
 p1 choose 0
 
 [expect]
+decision p1 priority
 zone @s stack
 zone @two graveyard

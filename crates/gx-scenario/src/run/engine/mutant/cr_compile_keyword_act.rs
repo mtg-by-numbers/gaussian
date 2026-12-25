@@ -43,6 +43,15 @@ group! {
     /// A player who reveals no card in a clash counts as one who revealed a
     /// card of mana value 0 (wrong, CR 701.30d).
     ClashNoCardIsZero,
+    /// A one-shot skip hits the ability's controller instead of the named
+    /// player (wrong, CR 500.11, 614.10).
+    SkipNextHitsController,
+    /// Stacked skips in one routine collapse to a single skip instead of
+    /// skipping each occurrence (wrong, CR 500.11).
+    SkipNextCollapsesStack,
+    /// A one-shot skip emits the upkeep step bit instead of the named turn,
+    /// phase or step (wrong, CR 500.11).
+    SkipNextWrongPart,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -120,6 +129,29 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-clash-counts-only-the-cards-revealed-in-it",
         ],
     ),
+    (
+        M::SkipNextHitsController,
+        &["500.11"],
+        &[
+            "a-real-spell-skips-target-players-next-draw-step",
+            "a-real-creature-skips-target-opponents-next-combat-phase",
+        ],
+    ),
+    (
+        M::SkipNextCollapsesStack,
+        &["500.11"],
+        &["a-real-artifact-creature-skips-controllers-next-two-turns"],
+    ),
+    (
+        M::SkipNextWrongPart,
+        &["500.11"],
+        &[
+            "a-real-spell-skips-target-players-next-draw-step",
+            "a-real-creature-skips-target-opponents-next-combat-phase",
+            "a-real-artifact-creature-skips-controllers-next-two-turns",
+            "a-real-creature-ability-skips-controllers-next-untap-step",
+        ],
+    ),
 ];
 
 /// The module each wrong compile or engine point breaks.
@@ -143,6 +175,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::FightNotAnAct, "gx-core::exec::damage::fight"),
     (M::ClashEveryPlayer, "gx-compile::routine::clash"),
     (M::ClashNoCardIsZero, "gx-compile::routine::clash"),
+    (M::SkipNextHitsController, "gx-compile::routine::keyword_act"),
+    (M::SkipNextCollapsesStack, "gx-compile::routine::keyword_act"),
+    (M::SkipNextWrongPart, "gx-compile::routine::keyword_act"),
 ];
 
 /// The `gx_state::mutant::on` names the engine points turn on.
@@ -171,5 +206,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::AirbendFirstTargetOnly => Some("airbend-first-target-only"),
         M::ClashEveryPlayer => Some("clash-every-player"),
         M::ClashNoCardIsZero => Some("clash-no-card-is-zero"),
+        M::SkipNextHitsController => Some("skip-next-hits-controller"),
+        M::SkipNextCollapsesStack => Some("skip-next-collapses-stack"),
+        M::SkipNextWrongPart => Some("skip-next-wrong-part"),
     }
 }

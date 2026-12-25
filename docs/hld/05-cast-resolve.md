@@ -1097,6 +1097,13 @@ object, on the battlefield (`question::given`). Elsewhere a no stays "not known"
 A payment window that asks what is left once a giver goes first leaves out the abilities it gave
 (`Asked::gone_first`). `judge::Use::quick` names in the same way the only effect that gives a new creature
 the haste its {T} needs (CR 302.6), where the creature has none of its own.
+What else such an effect gives is told too where it changes no payment (`given::told`): an ability that
+adds no mana, a keyword like flying while no cost picks by keywords, a size while no cost and no amount
+reads one.
+
+A cost paid from two zones (craft, CR 702.167a; a forage, CR 701.61a) is two parts of the play's own cost,
+one for permanents and one for graveyard cards (`question::mixed`). The judge is asked once for each way
+to divide it: a yes to one is a yes, and only a no to all is a no.
 
 The judge is not asked where the card's move to the stack changes what a mana ability may take or
 what its condition reads (CR 601.2a), nor where mana pays as another type (CR 609.4b): it knows neither. Where a target could make the
@@ -1138,7 +1145,7 @@ Every caller has a line here, with what its question leaves out that could hurt.
 its line, and asks a `Partial` unless the last column says "nothing".
 
 <details>
-<summary>Every caller: 10 rows</summary>
+<summary>Every caller: 13 rows</summary>
 
 | Caller | Uses | Leaves out that could hurt |
 |---|---|---|
@@ -1149,6 +1156,7 @@ its line, and asks a `Partial` unless the last column says "nothing".
 | a play the walk hides (`question::ask::{cast, alternative, activation}`), and the cost or the X of a begun cast (`question::ask::announced`) | yes | nothing: the play's own cost is in the question |
 | a hidden mana ability, and each other one of its source (`activate::sacrifice::judged::{next, rows}`) | yes | nothing; the mana the ability's own cost takes is tried unit by unit |
 | what a mana ability gives up or taps (`activate::sacrifice::judged::dead`) | no | the mana, the life and the use of that ability: `Partial` |
+| a step of automatic payment (`activate::sacrifice::auto::instead`) | no | what `question::used` leaves out: not known then, and the step stands. An eighth of one question's work, for a payment has many steps |
 | a listed mana ability (`question::after`) | no | nothing; an ability that could be activated before its source is given up works on after that too, which can only turn a no into a yes (`Asked::outlast`) |
 | what is tapped for convoke or exiled for delve (`cast::{convoke, delve}::losing`) | no | the same; each way the picks can stand for pips is asked about |
 | the way out of a payment (`activate::sacrifice::judged::pays`, `question::ask::cannot`) | yes, no | nothing |
@@ -1484,6 +1492,17 @@ that can change what the walk read, the listing tests the card again with a walk
 that test asks the judge: what the cast's own cost takes and the mana abilities are read with the card
 on the stack too (`cast::on_stack::with`). `ask::cast` takes the board to read as a value only
 `Listing::reads` makes, so no caller can leave the test out.
+
+**A permanent whose effect stops mana can be given up for mana itself** (`activate::question::freed`, CR
+601.2g, 605.3a, 611.3b). The question reads each mana ability on the board as it is, so mana that comes
+only once the permanent is gone is in no question. Where the judge says no yes, such a permanent is given
+up under an undo mark, the question is asked there for the same total (CR 601.2f), and the permanent is
+put back. Which permanents count is read, not listed: one of the seat's mana abilities has to be there
+after that was not there before. The mana that a source adds only until then can be taken first, a second
+permanent can be given up after the first, and where the judge does not hold a source, the walk is asked
+on that board. The listing, an announced X, the mana window and automatic payment ask the same way. A
+listing looks for these permanents once, and only where a cost looked at a permanent whose static ability
+does more than give a bonus.
 
 **The mana window** (`activate::sacrifice::judged`) asks where a test of its own hides an ability
 that could be activated. On a yes the first ability of the judge's plan is listed, and with it
@@ -1973,6 +1992,22 @@ that leave it enough of them (`TapCost::due_after`).
 taps, moves or untaps the source when the source is gone by then (`costs::gone`, CR 118.3, 400.7):
 a mana ability can sacrifice it as it resolves.
 
+**The payer says which mana is spent (118.3a, 601.2h, 602.2b; `control::spend`).** At
+stage `PAY` a cast or an activation has written nothing of its payment. When two
+ways to pay leave different mana behind, the frame poses one `Choose` there, an
+option for each way: `CHOOSE | 0` is the way the engine takes when it does not
+ask, `CHOOSE | n` the `n`th way in pool cell order. The answer pays at once.
+Nothing is stored: the list is worked out from the pool, the locked total and the
+mana the cost admits each time it is read. Inside another payment, a way after
+which the judge says no for that payment (601.2g) is left out, unless it says so
+of every way; one way left is taken without a question. The judge is asked where a
+filter's own pick asks it (`filter::judged`), and for at most 32 ways: with more,
+all are listed. With more ways than a list of actions holds (`legal::LIST`,
+1,024), or where that is not known after 4,096 takings tried, nothing is asked and
+the engine takes its own way. Automatic payment asks nothing. Attack and block
+costs (508.1, 509.1) and the mana paid to change or repeat a die roll (706.2) still
+take the engine's own way.
+
 **A tap in the cost comes after the mana (601.2g, 601.2h).** The permanents
 that conspire, an alternative, an additional, a flashback or a spliced cost taps
 are chosen and tapped at stage `COSTS`, after `PAY`. The payer may tap them for
@@ -2130,6 +2165,12 @@ answering the window with those abilities in slot order, less the
   cost, and then, with its yield, the total? A float only turns mana of that
   potential into the same mana in the pool, so a no is final; where sources share
   a cost, or the potential is not exact, the question decides nothing.
+  Where all rules give no step, the judge is asked for a plan (`activate::judged_filter`, #6991): the count
+  can miss a payment, as where a land has another ability for restricted mana too. A plan of
+  nothing but sources that tap themselves, one at least for a mana cost, is begun, one step at each
+  opening. One that takes life, deals damage, gives an object up, leaves a colour to pick or uses convoke is
+  the seat's. So is one with a source whose ability does more than tap it for mana: takes or puts a counter,
+  or keeps it tapped through an untap step (its whole cost and effect are read, `only_taps`). The judge does not weigh creatures against other sources as the rule does.
 - **A source that gives up an object it chooses, after it.** When the filter
   step gives none and the potential pays the locked total (`activate::chosen`),
   the rule activates the lowest-slot, lowest-index ready mana ability with
@@ -2178,6 +2219,17 @@ answering the window with those abilities in slot order, less the
   payer should not end a payable cast or activation in a rollback (#6735). `offers
   --boards` counts the boards where it still does (`UNDONE`); the ones left hold
   sources that give objects up, or convoke or delve.
+- **A step that loses the payment is not taken.** The rules above for a source that costs more than
+  its `{T}` count the rest with one walk, which can give one object to two costs. So before such a
+  step the payment judge is asked once whether anything still pays after it
+  (`activate::sacrifice::auto::instead`, CR 601.2g, 601.2h, 118.3; #6746). Only a sure no changes the
+  step: then nothing the player could do after it would pay, and the first step of the judge's own
+  plan is taken. Yes or "not known", the rules' step stands. In the same way an object the judge
+  refuses (`judged::dead`) is not the one given up while the rules find another
+  (`sacrifice::auto::object`). Such a step is not taken either when it takes the last of the player's life:
+  it is legal (CR 119.4) and loses the game (CR 704.5a), so a plan that keeps a life goes first, and
+  without one the window is posed. One path still spends the last life: a source's own mana cost paid
+  for an activated ability by the tap-cost rules (#6746). A payment that plain taps pay asks nothing.
 - **A window of one free source is never posed.** When no step above gives one
   and the window the rule would pose lists one entry only, a mana ability of the
   mechanical shape (`{T}` and no other cost, any restriction class), the rule
@@ -2273,7 +2325,7 @@ per routine body:
   object the text does not read writes none, and neither does a returned attacker whose text
   reads only whom it attacked. The turn sweep frees the rows of an owner that is gone. Such a row
   never takes room from another record: any other record that finds the pool full takes one over. A
-  payment or a copy takes a free row, else one of a dead owner, else one of a token that is gone (below);
+  payment or a copy takes a free row, else one of a dead owner, else one of a token that is gone and paid for nothing (below);
   with none of these it is left without, counted in `env.stalls`. The object is then no choice, and the game goes on. A save
   from before the row has none, and there the choice does not offer the object.
 - A token, or a copy of a spell, that has ceased to exist is a choice too, when something waiting to act
@@ -2294,10 +2346,12 @@ per routine body:
   before each decision of the choice (`mixed::again`), since a player may leave in the middle (800.4a).
   A `PAID_OBJECT` row holds four bits of the incarnation, so it fits a token sixteen incarnations before
   or after as well. It means the oldest one that is remembered, and none is written while an older one is:
-  a token that only its payment would name is then left out. (If a full pool lost the rows of the token
-  that paid, a later one that it fits can be offered in its place.) With fewer than two free rows
+  a token that only its payment would name is then left out. With fewer than two free rows
   none is written, any other record that finds the pool full takes them, and the token is then no choice;
-  the pool is as large as before. A save from before the rows loads and plays as it did, without that
+  the pool is as large as before. The `PAID_OBJECT` row of such a token goes with them or before them
+  (`LinkSet`'s `reclaim`, `gone_token::unpay`), so it never comes to mean a later token.
+  A delayed trigger that holds a set of objects lists the remembered ones that are gone behind the members of
+  its group as it fires ([08](08-triggers.md)), so the ability on the stack names them, and a copy of it too. A save from before the rows loads and plays as it did, without that
   choice, unless an ability's last-known-information row still tells what the token was.
 - The routine's prologue reads the plan, never the body: `Plan::before` names the targets
   copied at pc 0 (the target LKI above), `Plan::start` the controllers read at pc 0,
@@ -2756,11 +2810,13 @@ the up-to masks, the frame registers), and the stored layouts are not widened.
 Design (option b). An X-bounded word is one place, a *run word*, whose picks are
 stored as a counted run in the targets pool and read at resolution by a set op:
 
-1. **Storage.** A stack object's `targets_at` run holds up to `stack_word::MAX_RUN`
-   (32) entries and is allocated with the count of its first write, so X, announced
-   first (CR 601.2b), sizes it: entries `0..n` are the spec places, entries `n..n+X`
-   the run word's picks. No layout changes; `targets_of` still reads at most eight.
-   A run past 32 is a counted capacity stall, never a cut (D6).
+1. **Storage.** A stack object's `targets_at` run holds up to `stack_word::MAX_TARGETS`
+   (255, the 8-bit count of a `StackWord` event) entries and is allocated with the count of
+   its first write, so X, announced first (CR 601.2b), sizes it: entries `0..n` are the spec
+   places, entries `n..n+X` the run word's picks. A run of up to `MAX_RUN` (32) entries has
+   the short run word, a longer one the long form (`stack_word`, #6670); `targets_of` still
+   reads at most eight. A run past 255, or one the targets pool (160 entries at two seats,
+   320 at four) has no free piece for, is a counted capacity stall, never a cut (D6).
 2. **IR and program.** One appended `ObjSet` variant names the run word's picks (last
    in its enum, D-LABEL) and one new op in `gx-prog` loads them into a set register
    in the frame's set tail. `Program` gets a default-bodied `run_word(routine)`
@@ -2778,9 +2834,13 @@ stored as a counted run in the targets pool and read at resolution by a set op:
    open and an unchosen entry stays unchosen. Each pick lists its legal candidates, the
    target it has among them while legal, else `DONE` keeps it; a pick whose one answer
    is keeping is not asked. An "X target" word's X past the run's room is offered and is a
-   counted capacity stall once announced. An "up to X" word's X past the room is cast, its
-   run cut to the room (CR 601.2c, #6670); it, like an "any number" run, stalls only when
-   the run is full with a candidate left (`DONE` before that ends it).
+   counted capacity stall once announced. An open run ("up to X", "any number", a number
+   read from the game) starts with at most 32 entries and grows by up to 32 each time it is
+   full with a candidate left (CR 601.2c, #6670; `cast::run::grows`): the `StackWord` that
+   writes the entry just past the last, with the larger count, moves the run to a new piece
+   of the pool in one fold. It stalls only when it can't grow (`DONE` before that ends it).
+   Engine points: `open-run-never-grows` ends the word at the first 32 entries,
+   `grown-run-forgets-its-targets` loses the picks made before.
    No pick is left with no answer (#6491): a pick an earlier one displaced (it took the
    target the pick holds) must change, since one object is named once for its word (CR
    115.3). Every pick has the word's spec, so the later picks can all be answered while
@@ -2808,7 +2868,7 @@ stored as a counted run in the targets pool and read at resolution by a set op:
 Slices: PR 1 this note; PR 2 the `ObjSet::RunWord` variant, the `RUN_WORD s, index`
 op (reads the X entries of the run from `index`, drops a pick that is gone; `gx-core`
 test with nine picks) and the `Program::run_word` accessor (the storage needs no
-change: a run of up to 32 is already one `StackWord` allocation); PR 3 the front and
+change: a run is already one `StackWord` allocation); PR 3 the front and
 compile lowering of the word to a run word, the cast loop, the X listing and a soak check of "X target creatures" above
 eight, the scenario for nine mana sources and nine lands (X up to 9) and the mutant
 with the old cap (an engine point needs a scenario to kill it). Protected: the
@@ -2839,7 +2899,7 @@ activated ability's open word, and a lone "up to N target" word whose N is read 
 (`lanes::m1_t4_read`: counters, times kicked, a count of objects) on a spell or an activated
 ability; the word's `read` (`Program::trigger_count`) is kept over the one place. Such a run is open
 and is sized before its first pick is written: the candidates, at most the number read and at most
-32, so the number is read once, as the targets are chosen (CR 601.2c, 602.2b; `run::read_cap`).
+32 (it grows past that when full, below), so the number is read once, as the targets are chosen (CR 601.2c, 602.2b; `run::read_cap`).
 `activate::targets::picks` sizes the run as a spell's is and `DONE` ends it. A triggered ability's
 run is picked at its `TriggerOrder` frame (`trigger::run`, CR 603.3d): the pc steps past the place,
 each pick is `targets::BASE` plus its entry, listed by `run::list` and written by `run::write`, and
@@ -2878,7 +2938,7 @@ target" or "any number of target" object word. Its count entry has no X minimum 
 place's max bit only; "any number": no bit, which `gx-compile` accepts only when the body reads a
 run word), so the run is *open*: each pick lists `DONE`, which ends the word and leaves the rest
 of the run unchosen (CR 601.2c, 115.1d). An "any number" run is sized at its first write: the
-count of the run already written, else the places plus the word's candidates, at most 32. A pick
+count of the run already written, else the places plus the word's candidates, at most 32 (full, it grows: "Storage" above). A pick
 that a per-target cost would leave unpayable is not offered and the word ends, as at a place
 (`per_target::capped`, CR 601.2f). `RUN_WORD` reads the picks to the run's end (for an X word,
 `n + X`), skipping the unchosen entries. Other effects over the word keep the spread until a
@@ -2903,7 +2963,8 @@ also at most the amount, read once as it is sized, since each target takes at le
 (`cast::divide::run_cap`, CR 601.2d). After the picks, the share stage asks each chosen pick its
 share in entry order (`divide::next`, `run_split`, the bounds `share_bounds` gives a place), and
 share `e` is the share of targets-run entry `e`: the choice run holds a share per entry of the
-targets run (`divide::words`, at most 17 words for 32 entries), so no gx-ir variant and no layout
+targets run (`divide::words`, at most 17 words for 32 entries; a divided run does not grow, and past 32 it is
+a counted capacity stall), so no gx-ir variant and no layout
 change is needed. At resolution `routine::word` loops the picks, and the share of each is
 `RUN_SHARE rK, r<place>, #n` (0xBC): the share of the entry, from `n`, that holds the loop's
 object; a pick the recheck wrote out holds no share (CR 608.2b). Engine point

@@ -1,0 +1,29 @@
+# CR 118.3, 602.2b, 734.1: a creature's ability costs {2} and its own sacrifice, and p1 has {B}. The
+# creature's mana ability adds {R}{R} and then sacrifices it, as an effect. Two ways to pay {2}
+# leave different mana, but the creature is gone and nothing pays the sacrifice. So p1 is not
+# asked which mana is spent: the activation and the mana are taken back at once.
+scenario no-mana-is-picked-for-the-sacrifice-of-a-creature-that-is-gone
+cites 118.3 602.2b
+source cr-rule 118.3
+seats 2
+format duel
+tag activate mana cost
+def "Card A" creature 1/1 activated {2} "GAIN_LIFE ctx.controller, #3; RET" cost sacrifice this activated {0} "ADD_MANA ctx.controller, k0; ADD_MANA ctx.controller, k0; SACRIFICE ctx.self; RET" adds {R}{R}
+
+[setup]
+card p1 battlefield "Card A" as @given
+mana p1 {B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @given ability 0
+p1 activate @given ability 1
+
+[expect]
+decision p1 priority
+zone @given battlefield
+pool p1 1
+life p1 20

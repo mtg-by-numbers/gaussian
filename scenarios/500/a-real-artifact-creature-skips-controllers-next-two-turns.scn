@@ -1,0 +1,59 @@
+# CR 500.11: a real artifact creature costing {4} (Oracle id
+# 205f6384-7203-42ed-bc0f-8803cf1f4514) has an enters trigger causing its
+# controller to skip their next two turns. Stacked skips skip two consecutive
+# turns of p1: after p1's turn ends, p2 takes three turns in a row before p1
+# begins another turn.
+scenario a-real-artifact-creature-skips-controllers-next-two-turns
+cites 500.11
+source cr-rule 500.11
+seats 2
+format duel
+tag turn skip stack oracle
+def "Slumbering Giant" oracle 205f6384-7203-42ed-bc0f-8803cf1f4514
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Slumbering Giant" as @giant
+mana p1 {4}
+card p1 library "Stand-in Bear" x 8
+card p2 library "Stand-in Bear" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 cast @giant
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass-to p2 upkeep
+
+[expect]
+decision p2 priority upkeep
+
+[actions]
+p2 pass-to p2 end
+p2 pass
+p1 pass
+
+[expect]
+decision p2 priority upkeep
+count p2 hand 1
+
+[actions]
+p2 pass-to p2 end
+p2 pass
+p1 pass
+
+[expect]
+decision p2 priority upkeep
+count p2 hand 2
+
+[actions]
+p2 pass-to p2 end
+p2 pass
+p1 pass
+
+[expect]
+decision p1 priority upkeep
+count p2 hand 3

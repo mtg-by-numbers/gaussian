@@ -54,7 +54,7 @@ pub(crate) use read::*;
 
 mod set;
 pub use set::moved_lki;
-use set::{SetSnap, SetStage, emit_set_snaps};
+use set::{MAX_SET_SNAPS, SetSnap, SetStage, emit_set_snaps};
 
 mod target;
 #[cfg(test)]
@@ -558,7 +558,7 @@ fn live_host(
 /// `#[cold]` and `#[inline(never)]` so the normal path pays zero stack space.
 #[cold]
 #[inline(never)]
-pub(super) fn with_snapshots<G: EmitStore + Source>(
+pub(super) fn snapshots<G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
@@ -569,12 +569,31 @@ pub(super) fn with_snapshots<G: EmitStore + Source>(
 where
     G::Derived: Buffer,
 {
+    if g.regions().set_captures(batch) {
+        return with_snapshots::<MAX_SET_SNAPS, G>(g, d, pcx, rows, f);
+    }
+    with_snapshots::<0, G>(g, d, pcx, rows, f)
+}
+
+/// [`snapshots`] with room for `N` images of the collecting set: none unless the batch
+/// is that set's, so no other batch pays for them.
+#[inline(never)]
+fn with_snapshots<const N: usize, G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    rows: &[Event],
+    f: impl FnOnce(&mut G, &mut G::Derived, &mut PullCx<'_>, Snaps<'_>) -> Result<(), ActError>,
+) -> Result<(), ActError>
+where
+    G::Derived: Buffer,
+{
     pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
     let mut stack_stage = StackStage::NEW;
     let mut pending_stage = PendingStage::NEW;
     let (mut group_snaps, mut gn) = ([GroupSnap::ZERO; MAX_GROUP_SNAPS], 0usize);
     let (mut target_snaps, mut tn) = ([TargetSnap::ZERO; MAX_TARGETS], 0usize);
-    let mut set = SetStage::new(g, batch);
+    let mut set = SetStage::<N>::new();
     let tail = target::target_tail(g);
     {
         let v = d.view();

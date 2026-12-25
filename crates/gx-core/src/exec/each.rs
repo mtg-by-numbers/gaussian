@@ -134,10 +134,7 @@ impl Exec<'_> {
     /// Targets-pool slice `(first, count)` of the resolving batch trigger's
     /// event group, if any (CR 603.2c).
     pub(super) fn group_run<G: EmitStore + ?Sized>(&self, g: &mut G) -> Option<(usize, usize)> {
-        let at = self.group?;
-        let (first, count) = gx_state::event::stack_word::run(at)?;
-        let end = first.checked_add(count)?;
-        (end <= g.regions().targets.len()).then_some((first, count))
+        crate::trigger::held::group_run(g.regions().targets, self.group?)
     }
 
     /// Fills the triggering event's seat and object into `cx`, for a filter that

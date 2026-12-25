@@ -45,6 +45,7 @@ use crate::mana::{self, Supply};
 
 mod cache;
 use cache::SacCache;
+pub(crate) mod auto;
 pub(crate) mod judged;
 pub(crate) mod losing;
 use losing::{Eats, Listed, beside_own};

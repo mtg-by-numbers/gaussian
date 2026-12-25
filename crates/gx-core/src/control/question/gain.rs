@@ -8,7 +8,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "The judge".
 
-use super::{Answer, Asked, How, Plan, Question, Use, Why};
+use super::{Answer, Asked, How, OWN, Plan, Question, Take, Use, Why};
 
 /// More than any limit on the uses of an ability, and not [`crate::judge::NO_LIMIT`].
 const OFTEN: u8 = 254;
@@ -69,7 +69,8 @@ impl Asked {
     /// Whether `q` can be paid once each `{T}` ability that gives life, and whose cost is there, is
     /// activated. The payment itself takes the life `owed`.
     fn can(&self, q: &Question<'_>, owed: i64) -> bool {
-        let (mut uses, mut own) = (self.uses, self.own);
+        let (mut uses, mut own) = (self.uses, [Take::default(); OWN]);
+        own.iter_mut().zip(q.own).for_each(|(to, t)| *to = *t);
         let mut life = self.held + i64::from(self.due);
         let uses = uses.get_mut(..self.n).unwrap_or(&mut []);
         for (i, u) in uses.iter_mut().enumerate() {
@@ -111,7 +112,7 @@ impl Asked {
         let Ok(life) = u32::try_from(life - owed) else {
             return false;
         };
-        let own = own.get(..self.m).unwrap_or(&[]);
+        let own = own.get(..q.own.len()).unwrap_or(&[]);
         let q = Question {
             life,
             uses,

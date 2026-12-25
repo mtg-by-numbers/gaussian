@@ -1,0 +1,50 @@
+# CR 601.2a, 601.2f, 118.7, 402.1: a real creature whose static reduces spells
+# you cast from anywhere other than your hand by {2} (Oracle id
+# fc74f6a6-9064-4e1b-8dc1-446192bbc448) is on the battlefield. A real cantrip
+# costing {1}{U} with flashback {2}{U} (Oracle id
+# fa85c5a2-8e83-4624-a35a-a0bbf17ecbb4) cast from hand pays the full {1}{U},
+# while a second copy cast from the graveyard via flashback pays only {U}.
+scenario spells-cast-from-anywhere-other-than-hand-cost-less-from-graveyard-only
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost reduce flashback oracle
+def "Beyond Sage" oracle fc74f6a6-9064-4e1b-8dc1-446192bbc448
+def "Brisk Notes" oracle fa85c5a2-8e83-4624-a35a-a0bbf17ecbb4
+def "Blue Shallows" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Beyond Sage" as @sage
+card p1 hand "Brisk Notes" as @hand_notes
+card p1 graveyard "Brisk Notes" as @yard_notes
+card p1 battlefield "Blue Shallows" as @i1
+card p1 battlefield "Blue Shallows" as @i2
+card p1 battlefield "Blue Shallows" as @i3
+card p1 battlefield "Blue Shallows" as @i4
+card p1 battlefield "Blue Shallows" as @i5
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @i1
+p1 activate @i2
+p1 activate @i3
+p1 activate @i4
+p1 activate @i5
+p1 cast @hand_notes
+
+[expect]
+zone @hand_notes stack
+pool p1 3
+
+[actions]
+p1 pass
+p2 pass
+p1 cast @yard_notes as flashback
+
+[expect]
+zone @yard_notes stack
+pool p1 2

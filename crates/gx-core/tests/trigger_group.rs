@@ -330,7 +330,7 @@ impl<'a, J: Journal, L: FullLog> World<'a, J, L> {
     }
 
     fn destroy_all(&mut self, objs: &[ObjRef]) -> Result<(), ActError> {
-        let mut evs = [Event::ZERO; 40];
+        let mut evs = [Event::ZERO; 96];
         for (i, &o) in objs.iter().enumerate() {
             let owner = self.g.slots[usize::from(o.slot)].owner() as usize;
             evs[i] = Event::zone_move(
@@ -655,28 +655,86 @@ fn a_live_batch_trigger_acts_on_entering_members() {
     assert_eq!(w.pools_empty(), (true, true, true));
 }
 
+/// A group of 32 and larger ones (CR 603.2c, 608.2c): every member is there, and its last
+/// known information, and the pools are empty again afterwards.
 #[test]
-fn a_group_of_32_is_whole_and_allocates_nothing() {
+fn a_group_of_32_or_more_is_whole_and_allocates_nothing() {
     let book = Book::new();
     let bf = zone::battlefield(n4::N);
-    let mut w = World::<NoJournal, ()>::new(8, &book, ());
+    for n in [32, 33, 47, 48, 80] {
+        let mut w = World::<NoJournal, ()>::new(8, &book, ());
+        let (s0, s1) = w.main1();
+        w.spawn(s0, WATCH_COUNT_SUM, bf, false);
+        let mut victims = [ObjRef::NONE; 80];
+        for v in victims.iter_mut().take(n) {
+            *v = w.spawn(s1, VOLE, bf, false);
+        }
+
+        let armed = gx_alloc::check::arm();
+        w.destroy_all(&victims[..n]).expect("a wipe");
+        assert_eq!(w.pending_count(), 1);
+        let dec = w.put_pending_on_stack();
+        let _ = w.drain_stack(dec);
+        assert_eq!(armed.disarm(), 0);
+        // n members (each 2/2): 10 for each and its power.
+        let gained = 12 * i32::try_from(n).unwrap();
+        assert_eq!(w.g.seats[usize::from(s0)].life, 20 + gained, "{n} members");
+        assert_eq!(w.pools_empty(), (true, true, true));
+    }
+}
+
+/// Two watchers of one wipe of 40: each has a run of its own, a copy of one takes a third
+/// (CR 707.10), and undo and a full replay give back every byte.
+#[test]
+fn groups_of_40_are_copied_undone_and_replayed() {
+    let book = Book::new();
+    let bf = zone::battlefield(n4::N);
+    let mut w = World::<Undo, ()>::new(11, &book, ());
     let (s0, s1) = w.main1();
     w.spawn(s0, WATCH_COUNT_SUM, bf, false);
-    let mut victims = [ObjRef::NONE; 32];
-    for v in &mut victims {
-        *v = w.spawn(s1, VOLE, bf, false);
-    }
+    w.spawn(s0, WATCH_COUNT_SUM, bf, false);
+    let victims: Vec<ObjRef> = (0..40).map(|_| w.spawn(s1, VOLE, bf, false)).collect();
+    let snap = *w.g;
+    let mark = open_mark::<Undo, (), St>(&mut *w.g, &()).unwrap();
+    w.destroy_all(&victims).expect("wipe under undo");
+    assert_eq!(w.pending_count(), 2);
+    let mut keeps = [Event::ZERO; 16];
+    rollback::<Undo, (), St>(&mut *w.g, &mut *w.d, &mut (), mark, &mut keeps, &[]).unwrap();
+    assert!(*w.g == snap, "undo of two groups of 40");
 
-    let armed = gx_alloc::check::arm();
-    w.destroy_all(&victims).expect("a wipe of 32");
-    assert_eq!(w.pending_count(), 1);
+    let mut base = Box::new(St::EMPTY);
+    base.set_rng(&Xoshiro256::from_seed(12));
+    let mut w = World::<Full, Rec>::new(12, &book, Rec::new(*base));
+    let (s0, s1) = w.main1();
+    w.spawn(s0, WATCH_COUNT_SUM, bf, false);
+    let victims: Vec<ObjRef> = (0..40).map(|_| w.spawn(s1, VOLE, bf, false)).collect();
+    w.destroy_all(&victims).expect("wipe under full");
     let dec = w.put_pending_on_stack();
+    let top = w.stack_top();
+    let orig = ObjRef {
+        slot: top,
+        incarnation: w.g.slots[usize::from(top)].incarnation,
+    };
+    let to = (0..w.g.slots.len()).find(|&i| zone::bit(&w.g.free, i));
+    let batch = next_batch(&mut *w.g).unwrap();
+    let copy = Event::new(K::CopyStack, batch)
+        .with_a(to.expect("free slot") as u32)
+        .with_b(orig.to_u32())
+        .with_seat(s0);
+    emit::<Full, Rec, St>(&mut *w.g, &mut *w.d, &mut w.log, &copy, &[]).expect("copy stack");
+    let run = |si: usize| {
+        let (at, _) = ability_group(&w.g.slots, &w.g.choices, si).unwrap();
+        stack_word::run(at).unwrap()
+    };
+    let (a, b) = (run(usize::from(top)), run(to.unwrap()));
+    assert_eq!((a.1, b.1), (40, 40));
+    assert!(a.0 + 40 <= b.0 || b.0 + 40 <= a.0, "each has its own entries");
     let _ = w.drain_stack(dec);
-    assert_eq!(armed.disarm(), 0);
-    // 32 members (each 2/2): 32*10 + 32*2 = 384 life gained. For 33, see
-    // `trigger_group_fixes` (#6998).
-    assert_eq!(w.g.seats[usize::from(s0)].life, 20 + 384);
+    assert_eq!(w.g.seats[usize::from(s0)].life, 20 + 2 * 480);
     assert_eq!(w.pools_empty(), (true, true, true));
+    let mut replayed = Box::new(St::EMPTY);
+    let mut rd = Box::new(Dv::ZERO);
+    verify_into(&w.log, &*w.g, &mut *replayed, &mut *rd).expect("replay of a group of 40");
 }
 
 #[test]

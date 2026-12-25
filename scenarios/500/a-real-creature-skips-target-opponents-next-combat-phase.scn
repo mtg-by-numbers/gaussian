@@ -1,0 +1,42 @@
+# CR 500.11, 614.10: a real creature costing {3}{W} (Oracle id
+# 65368569-68bf-4498-9979-d2935942ca49) has an enters trigger causing target
+# opponent to skip their next combat phase. p1 casts it targeting p2; on p2's
+# turn, passing from main1 skips combat completely and goes straight to main2
+# without offering declare attackers, while p1's next turn enters combat.
+scenario a-real-creature-skips-target-opponents-next-combat-phase
+cites 500.11
+source cr-rule 500.11
+seats 2
+format duel
+tag turn skip combat oracle
+def "Peace Warden" oracle 65368569-68bf-4498-9979-d2935942ca49
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Peace Warden" as @warden
+card p2 battlefield "Stand-in Bear" as @bear
+mana p1 {3}{W}
+card p1 library "Stand-in Bear" x 5
+card p2 library "Stand-in Bear" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @warden
+p1 pass
+p2 pass
+
+[expect]
+zone @warden battlefield
+decision p1 choose
+
+[actions]
+p1 choose p2
+p1 pass
+p2 pass
+p1 pass-to p2 main1
+p2 pass
+p1 pass
+
+[expect]
+decision p2 priority main2

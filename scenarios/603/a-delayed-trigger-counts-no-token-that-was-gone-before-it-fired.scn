@@ -1,0 +1,50 @@
+# Two tokens are made with a delayed trigger that, at the end step, counts those of them that are there.
+# One is destroyed first. The trigger is about the other alone (CR 603.7c, 400.7), also in a game in which
+# a player may choose a source of damage and the token that is gone is remembered for that choice.
+scenario a-delayed-trigger-counts-no-token-that-was-gone-before-it-fired
+cites 603.7c
+source cr-rule 603.7c
+seats 2
+format duel
+tag trigger delayed token choose
+def "Bear Card" creature 2/2
+def "Stand-in Ward" instant cost {0} filter "in-any-zone" does "LOAD r1, #513; MUL r1, r1, #256; ADD r1, r1, #1; MUL r1, r1, #256; ADD r1, r1, ctx.controller; CHOOSE_OBJS r0, #0, r1; BATCH_OPEN; FOR_EACH_IN r2, s0, #10; SHIELD #0, r2, #130; NEXT #7; BATCH_CLOSE; RET"
+def "Stand-in Hex" instant cost {0} target creature does "DESTROY r0; RET"
+def "Twin Seed" sorcery cost {0} token own "Bear Card" does "CREATE_TOKEN r0, #61439, ctx.controller; SET_ADD s0, r0, #0; CREATE_TOKEN r1, #61439, ctx.controller; SET_ADD s0, r1, #0; RET" delayed end hold s0 "COUNT r0, #0; GAIN_LIFE ctx.controller, r0; RET" filter "event-group"
+
+[setup]
+card p1 hand "Twin Seed" as @seed
+card p1 hand "Stand-in Hex" as @hex
+card p1 hand "Stand-in Ward" as @ward
+await @one "Bear Card"
+await @two "Bear Card"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @seed
+p1 pass
+p2 pass
+p1 cast @hex
+p1 choose target @one
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+stack 1
+life p1 20
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 21

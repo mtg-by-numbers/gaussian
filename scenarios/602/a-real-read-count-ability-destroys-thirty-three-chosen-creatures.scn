@@ -1,0 +1,149 @@
+# A real enchantment (Oracle id a72213e7-16f0-4fbe-91d3-750ca51a4336) has an ability that destroys
+# up to X target nonblack creatures, where X is the number of verse counters on it. It has 33: a
+# 33rd creature is still offered after 32 (CR 601.2c, 602.2b), and after it no more, though one
+# creature is left. The 33 are destroyed.
+scenario a-real-read-count-ability-destroys-thirty-three-chosen-creatures
+cites 602.2b 601.2c
+source cr-rule 602.2b
+seats 2
+format duel
+tag activate target counters oracle
+def "Stand-in Lament" oracle a72213e7-16f0-4fbe-91d3-750ca51a4336
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Lament" as @req counter verse 33
+card p2 battlefield "Plain Cub" as @c1
+card p2 battlefield "Plain Cub" as @c2
+card p2 battlefield "Plain Cub" as @c3
+card p2 battlefield "Plain Cub" as @c4
+card p2 battlefield "Plain Cub" as @c5
+card p2 battlefield "Plain Cub" as @c6
+card p2 battlefield "Plain Cub" as @c7
+card p2 battlefield "Plain Cub" as @c8
+card p2 battlefield "Plain Cub" as @c9
+card p2 battlefield "Plain Cub" as @c10
+card p2 battlefield "Plain Cub" as @c11
+card p2 battlefield "Plain Cub" as @c12
+card p2 battlefield "Plain Cub" as @c13
+card p2 battlefield "Plain Cub" as @c14
+card p2 battlefield "Plain Cub" as @c15
+card p2 battlefield "Plain Cub" as @c16
+card p2 battlefield "Plain Cub" as @c17
+card p2 battlefield "Plain Cub" as @c18
+card p2 battlefield "Plain Cub" as @c19
+card p2 battlefield "Plain Cub" as @c20
+card p2 battlefield "Plain Cub" as @c21
+card p2 battlefield "Plain Cub" as @c22
+card p2 battlefield "Plain Cub" as @c23
+card p2 battlefield "Plain Cub" as @c24
+card p2 battlefield "Plain Cub" as @c25
+card p2 battlefield "Plain Cub" as @c26
+card p2 battlefield "Plain Cub" as @c27
+card p2 battlefield "Plain Cub" as @c28
+card p2 battlefield "Plain Cub" as @c29
+card p2 battlefield "Plain Cub" as @c30
+card p2 battlefield "Plain Cub" as @c31
+card p2 battlefield "Plain Cub" as @c32
+card p2 battlefield "Plain Cub" as @c33
+card p2 battlefield "Plain Cub" as @c34
+mana p1 {1}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @req
+p1 choose target @c1
+p1 choose target @c2
+p1 choose target @c3
+p1 choose target @c4
+p1 choose target @c5
+p1 choose target @c6
+p1 choose target @c7
+p1 choose target @c8
+p1 choose target @c9
+p1 choose target @c10
+p1 choose target @c11
+p1 choose target @c12
+p1 choose target @c13
+p1 choose target @c14
+p1 choose target @c15
+p1 choose target @c16
+p1 choose target @c17
+p1 choose target @c18
+p1 choose target @c19
+p1 choose target @c20
+p1 choose target @c21
+p1 choose target @c22
+p1 choose target @c23
+p1 choose target @c24
+p1 choose target @c25
+p1 choose target @c26
+p1 choose target @c27
+p1 choose target @c28
+p1 choose target @c29
+p1 choose target @c30
+p1 choose target @c31
+
+[expect]
+decision p1 choose
+offered target @c32
+offered choose done
+
+[actions]
+p1 choose target @c32
+
+[expect]
+decision p1 choose
+offered target @c33
+offered choose done
+not-offered target @c1
+
+[actions]
+p1 choose target @c33
+
+[expect]
+decision p1 priority
+zone @req graveyard
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @c1 graveyard
+zone @c2 graveyard
+zone @c3 graveyard
+zone @c4 graveyard
+zone @c5 graveyard
+zone @c6 graveyard
+zone @c7 graveyard
+zone @c8 graveyard
+zone @c9 graveyard
+zone @c10 graveyard
+zone @c11 graveyard
+zone @c12 graveyard
+zone @c13 graveyard
+zone @c14 graveyard
+zone @c15 graveyard
+zone @c16 graveyard
+zone @c17 graveyard
+zone @c18 graveyard
+zone @c19 graveyard
+zone @c20 graveyard
+zone @c21 graveyard
+zone @c22 graveyard
+zone @c23 graveyard
+zone @c24 graveyard
+zone @c25 graveyard
+zone @c26 graveyard
+zone @c27 graveyard
+zone @c28 graveyard
+zone @c29 graveyard
+zone @c30 graveyard
+zone @c31 graveyard
+zone @c32 graveyard
+zone @c33 graveyard
+zone @c34 battlefield

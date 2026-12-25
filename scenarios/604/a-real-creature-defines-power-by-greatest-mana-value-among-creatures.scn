@@ -1,0 +1,39 @@
+# CR 604.3a, 613.4a, 202.3: a real */4 creature costing {3}{G} (Oracle id
+# 0684771f-46ea-40a3-b021-e98a7d7cd79d) defines its power as the greatest mana
+# value among creatures its controller controls. Starting with a 2-mana
+# creature gives 2/4 in the graveyard; casting a 4-mana copy raises both
+# battlefield and graveyard copies to 4/4 (not 6/4 from summing mana values).
+scenario a-real-creature-defines-power-by-greatest-mana-value-among-creatures
+cites 604.3a
+source cr-rule 604.3a
+seats 2
+format duel
+tag layer cda mana-value oracle
+def "Canopy Ape" oracle 0684771f-46ea-40a3-b021-e98a7d7cd79d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Deep Woods" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 hand "Canopy Ape" as @ape
+card p1 graveyard "Canopy Ape" as @in_gy
+card p1 battlefield "Stand-in Bear"
+mana p1 {3}{G}
+card p1 library "Deep Woods" x 5
+card p2 library "Deep Woods" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @in_gy 2
+toughness @in_gy 4
+
+[actions]
+p1 cast @ape
+p1 pass
+p2 pass
+
+[expect]
+power @ape 4
+toughness @ape 4
+power @in_gy 4
+toughness @in_gy 4

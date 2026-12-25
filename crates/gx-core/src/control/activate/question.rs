@@ -24,8 +24,8 @@ use gx_view::derive::Buffer;
 use super::super::question::hand::{Hand, mark};
 use super::super::question::steady::{self, by, conditional, reads_counters};
 use super::super::question::{
-    Asked, Skip, any_card, begin, condition, finish, given, holding, how, left, measures, passive,
-    turn,
+    Asked, Skip, any_card, begin, condition, finish, given, holding, how, keyed, left, measures,
+    mixed, passive, turn,
 };
 use super::super::{FrameKind, admit};
 use super::costs::{self, pick, tap};
@@ -39,6 +39,7 @@ mod after;
 mod comes;
 mod exact;
 pub(in crate::control) mod fall;
+pub(in crate::control) mod freed;
 mod marks;
 pub(in crate::control) mod most;
 pub(in crate::control) mod yard;
@@ -182,6 +183,19 @@ pub(super) fn own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
                 let t = take(cx, who, &l, How::Leave, a)?;
                 a.add_own(t)?;
             }
+            k if mixed::field(k).is_some() => {
+                // Of a forage any graveyard card will do, whatever the permanent has to be.
+                let picks = if k == spell_legs::CRAFT_EXILE {
+                    How::Yard
+                } else {
+                    How::Leave
+                };
+                let t = take(cx, who, l, picks, a)?;
+                let yard = zone::graveyard(usize::from(who.0));
+                let slots = cx.g.regions().slots;
+                let there = |s: u16| slots.get(usize::from(s)).is_some_and(|s| s.zone == yard);
+                a.add_mixed(k, t, a.bits(there))?;
+            }
             k => {
                 let how = how(k).ok_or(Skip::Leg(k))?;
                 let t = take(cx, who, l, how, a)?;
@@ -211,6 +225,7 @@ fn take<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     room?;
     a.picky |= how == How::Yard && !any_card(&l.filter, false);
     a.measured |= measures(l);
+    a.keyed |= keyed(l);
     Ok(Take {
         from,
         n: u8::try_from(l.n).map_err(|_| Skip::Room)?,
@@ -396,7 +411,7 @@ fn least<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !reads.board || gone == [0; SLOT_WORDS] {
         return Ok(true);
     }
-    let holding = holding(cx, false)?;
+    let holding = holding(cx, given::Told::default())?;
     Ok(gone.iter().zip(&holding).all(|(g, h)| g & h == 0))
 }
 
@@ -785,6 +800,7 @@ fn source_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The mana an ability under way is still to add: one of a few ways.
+#[derive(Clone, Copy)]
 pub(super) struct Coming([Yield; differ::WAYS], usize);
 
 impl Coming {

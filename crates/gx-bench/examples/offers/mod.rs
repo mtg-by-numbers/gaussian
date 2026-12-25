@@ -58,7 +58,9 @@ pub trait Arena {
     }
     /// The activated abilities, mana abilities left out, of the permanents `d`'s seat controls
     /// and the cards in its hand and graveyard, as action codes, listed or not (`--boards`,
-    /// #6350); none for a game that cannot say.
+    /// #6350), and the casts from its graveyard whose cost can take cards from there: a list over a
+    /// full pool leaves one out where too few cards lie there yet (CR 601.2g, 702.138a). None for a
+    /// game that cannot say.
     fn activations(&mut self, _: &Decision) -> Vec<u32> {
         vec![]
     }

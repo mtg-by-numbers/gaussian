@@ -1,0 +1,24 @@
+# The control: the pool holds {B}{B} and the spell costs {1}. Both ways leave a {B}, so no
+# question is asked (CR 118.3a, 601.2h).
+scenario a-spell-paid-with-one-kind-of-mana-asks-nothing
+cites 118.3a 601.2h
+source cr-rule 118.3a
+seats 2
+format duel
+def "Quiet Rite" sorcery cost {1} does "RET"
+
+[setup]
+card p1 hand "Quiet Rite" as @rite
+mana p1 {B}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite
+
+[expect]
+decision p1 priority main1
+zone @rite stack
+pool p1 1

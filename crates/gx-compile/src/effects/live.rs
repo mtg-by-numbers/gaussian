@@ -104,6 +104,7 @@ pub(super) fn dur_code(d: gx_ir::continuous::Duration) -> Result<u16, Refusal> {
         D::WhileYouControlSource => super::WHILE_CONTROLLED,
         D::WhileSourceTapped => super::WHILE_TAPPED,
         D::WhileSourcePhasedIn => super::WHILE_PHASED_IN,
+        D::EndOfCombat => super::END_OF_COMBAT,
     })
 }
 

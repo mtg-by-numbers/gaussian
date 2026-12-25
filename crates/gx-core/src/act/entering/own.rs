@@ -13,6 +13,7 @@ use gx_view::chars;
 use gx_view::derive::{Buffer, Program, PullCx, Source, ViewId};
 
 use super::asks::{self, Choices};
+use super::exceptions::Exceptions;
 use super::{chapter, chosen, enter_face_of, grant, insert};
 use crate::replace::{ReplError, Rows};
 
@@ -497,7 +498,7 @@ where
         .flatten();
     let mf = super::meld::face(rs, &ev);
     if (down.is_some() && !super::face_down_entry_kept())
-        || super::remove_all::check(g, d, pcx, (si, mf, 0), &ev)?
+        || super::remove_all::check(g, d, pcx, (si, mf, Exceptions::of(rs, &ev)), &ev)?
     {
         return Ok(false);
     }
