@@ -70,3 +70,20 @@ pub(super) fn turn_history<G: EmitStore + ?Sized>(g: &mut G, c: &Cond, ctl: u8, 
             && crate::exec::tally::read(g, usize::from(s), id).is_some_and(test)
     })
 }
+
+/// Whether some opponent of `ctl` still in the game has a number of poison counters that passes
+/// the row's test (CR 122.1f, 102.2, 800.4a). Engine point: the controller's own are read.
+#[cold]
+#[inline(never)]
+pub(super) fn opponent_poison<G: EmitStore + ?Sized>(g: &mut G, c: &Cond, ctl: u8) -> bool {
+    let own = gx_state::mutant::on("opponent-poison-if-reads-you");
+    let n = crate::exec::seats(g).min(8) as u8;
+    (0..n).any(|s| {
+        (s == ctl) == own
+            && !crate::exec::each::left(g, s)
+            && g.regions()
+                .seats
+                .get(usize::from(s))
+                .is_some_and(|x| super::compare(i32::from(x.poison), c.cmp, c.value))
+    })
+}

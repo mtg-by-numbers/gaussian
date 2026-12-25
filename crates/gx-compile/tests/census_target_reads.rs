@@ -203,6 +203,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         Filter::SameObject(o)
         | Filter::AttachedTo(o)
         | Filter::BlockedBy(o)
+        | Filter::BlockingObject(o)
         | Filter::WasDealtDamageBy(o)
         | Filter::DealtDamageTo(o)
         | Filter::SharesNameWith(o)
@@ -401,6 +402,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::Explore(o)
         | Effect::BecomeBlocked(o)
         | Effect::RemoveFromCombat(o) => obj_ref(*o, seen),
+        Effect::ExchangeControl(a, b) => {
+            obj_ref(*a, seen);
+            obj_ref(*b, seen);
+        }
         Effect::TapAnyNumber { set, .. } | Effect::PutWithCounter { set, .. } => obj_set(set, seen),
         Effect::PutOntoBattlefieldWithCounters {
             set,

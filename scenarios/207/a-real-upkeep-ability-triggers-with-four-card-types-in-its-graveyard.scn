@@ -1,0 +1,40 @@
+# A creature that grows by three counters at its controller's upkeep while four
+# card types are in their graveyard (oracle id
+# 6cc99047-91dc-4ef2-99f3-65932b82ca31): a creature, an instant, a land and a
+# sorcery are four types (CR 205.2a), so it triggers and resolves (CR 603.4).
+scenario a-real-upkeep-ability-triggers-with-four-card-types-in-its-graveyard
+cites 207.2c
+source cr-rule 207.2c
+seats 4
+format commander
+tag trigger graveyard oracle multiplayer
+def "Grave Wurm" oracle 6cc99047-91dc-4ef2-99f3-65932b82ca31
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Ember Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Red Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Deep Study" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+
+[setup]
+card p1 battlefield "Grave Wurm" as @wurm
+card p1 graveyard "Field Hound" x 1
+card p1 graveyard "Ember Bolt" x 1
+card p1 graveyard "Red Ridge" x 1
+card p1 graveyard "Deep Study" x 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 end
+
+[actions]
+p4 pass-to p1 upkeep
+[expect]
+count p1 stack 1
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+counter @wurm +1/+1 3
+power @wurm 6

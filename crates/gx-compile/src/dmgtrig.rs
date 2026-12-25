@@ -22,9 +22,11 @@
 //! Design: [08-triggers.md](../../../docs/hld/08-triggers.md#algorithms); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use crate::filter::Refusal;
+use gx_ir::ability::TriggerEvent;
 use gx_ir::dmgtrig::{DamageEvent, Per, Recipients};
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
-use gx_prog::spell::{On, seat, this};
+use gx_prog::filter::cmp;
+use gx_prog::spell::{Cond, On, cond, seat, this};
 
 /// The extra bits of a damage row's `seat` byte (bits 0 and 1 are the
 /// [`seat`] relation of a player recipient). `gx-core::trigger::dmgtrig` has the same values.
@@ -76,6 +78,27 @@ pub fn this_bits(x: &DamageEvent) -> u8 {
         Per::Source => this::PER_SOURCE,
         Per::SourceRecipient => 0,
     }
+}
+
+/// The row `c` of the trigger on `ev`, a test of the event's damage ([`cond::EVENT_DAMAGE`])
+/// made one of all the damage its group is (CR 510.2, 603.2c). A group's test holds for its
+/// first row alone when it is "at least"; any other one is refused.
+pub(crate) fn amount_row(ev: &TriggerEvent, c: Cond) -> Result<Cond, Refusal> {
+    if c.kind != cond::EVENT_DAMAGE {
+        return Ok(c);
+    }
+    let TriggerEvent::Damage(x) = ev else {
+        return Err("engine:damage amount of a batch".into());
+    };
+    let kind = match x.per {
+        Per::SourceRecipient => return Ok(c),
+        Per::Recipient => cond::EVENT_DAMAGE_TO,
+        Per::Source => cond::EVENT_DAMAGE_BY,
+    };
+    if !matches!(c.cmp, cmp::GE | cmp::GT) {
+        return Err("engine:damage amount of a batch".into());
+    }
+    Ok(Cond { kind, ..c })
 }
 
 /// Whether a damage row can read its event group, "that creature" (CR 603.2, 120.3):
