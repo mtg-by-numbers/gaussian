@@ -64,8 +64,8 @@ impl<'a> OwnTap<'a> {
                     && counted(p.arg, &me, Some(e.controller()))
             };
             if let Some(p) = part.filter(counts) {
-                e.power = e.power.saturating_sub(p.p.into());
-                e.toughness = e.toughness.saturating_sub(p.t.into());
+                e.power = e.power.saturating_sub(p.p);
+                e.toughness = e.toughness.saturating_sub(p.t);
             }
         }
         e
