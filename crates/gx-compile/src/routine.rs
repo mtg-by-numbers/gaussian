@@ -63,6 +63,7 @@ mod draw_up_to;
 mod each_obj;
 mod each_object;
 mod emblem;
+mod entering;
 mod evmember;
 mod exchange;
 mod fight;
@@ -291,6 +292,8 @@ pub(crate) struct Text<'s> {
     this_way: sacrifice::ThisWay,
     /// The groups earlier effects acted on that a later one reads ([`affected`]).
     affected: affected::Kept,
+    /// The part of each effect the put compiled next puts on what it makes ([`entering`]).
+    entering: Vec<usize>,
     /// The effects whose amount a later `Expr::Performed` reads (`arith`).
     performed: arith::Performed,
     /// The register that says whether the instruction just compiled was
@@ -304,6 +307,9 @@ pub(crate) struct Text<'s> {
     pub(super) carry: Option<u8>,
     /// True while a `Library::Search`'s found set in `s0` is not yet consumed by a put (CR 701.23a).
     pub(super) found_live: bool,
+    /// Set by a search: the register that says whether the library was searched, `None` in it when
+    /// it always was (`Cond::LibrarySearched`, CR 701.24a).
+    pub(super) library_asked: Option<Option<u8>>,
     /// True once a library-set op (`s1`, `SEARCH`, `SCRY`, `SURVEIL`) has been
     /// emitted on the current path (`library::look::guard`); saved/restored
     /// across mutually exclusive `ChooseAmong` arms.
@@ -686,11 +692,13 @@ fn new_text<'s>(
         arm_regs: [None; 2],
         this_way: sacrifice::ThisWay::new(b),
         affected: Vec::new(),
+        entering: Vec::new(),
         performed: arith::Performed::new(b),
         done: None,
         pay_any: None,
         carry: None,
         found_live: false,
+        library_asked: None,
         look_used: false,
         chosen_pays: Vec::new(),
         made: Vec::new(),

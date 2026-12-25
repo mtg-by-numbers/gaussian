@@ -331,6 +331,7 @@ impl super::Mutation {
             Self::CrCompileLess(m) => Some(super::cr_compile_less::toggle(m)),
             Self::CrCompileDrawn(m) => Some(super::cr_compile_drawn::toggle(m)),
             Self::CrCompileNextTime(m) => Some(super::cr_compile_next_time::toggle(m)),
+            Self::SearchZones(m) => super::search_zones::toggle(m),
             _ => self.rule_wide_toggle(),
         }
     }

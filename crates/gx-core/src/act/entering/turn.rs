@@ -94,7 +94,13 @@ where
         };
         pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
         if chars::get(&d.view(), si).is_some_and(|c| c.flags & ch_flag::LOST_ALL != 0)
-            || remove_all::check(g, d, pcx, (si, Some((card, face)), Exceptions::NONE), &ev)?
+            || remove_all::check(
+                g,
+                d,
+                pcx,
+                (si, Some((card, face)), Exceptions::NONE),
+                (&ev, &[]),
+            )?
         {
             i += 1;
             continue;

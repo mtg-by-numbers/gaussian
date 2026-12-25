@@ -6,7 +6,7 @@
 
 use super::super::{Game, Layout};
 use super::Mutation;
-use gx_state::event::emit::ce_scope;
+use gx_state::event::emit::{ce_flag, ce_scope};
 use gx_state::event::facet;
 use gx_state::zone;
 
@@ -34,6 +34,43 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ReturnsEvenIfSourceGone, &["610.3b"]),
 ];
 
+/// Widens one live continuous-effect record `k` so it reaches every battlefield permanent of its
+/// controller, recording any dirtied slots (`usize::MAX` marks a `CeRecord` write).
+fn widen_record<B: ?Sized>(
+    r: &mut gx_state::event::Regions<'_, B>,
+    n: usize,
+    words: usize,
+    k: usize,
+    dirty: &mut Vec<usize>,
+) {
+    let rec = r.ce[k];
+    let bf = zone::battlefield(n);
+    if let Some(s) = ce_scope::set(rec.scope) {
+        for (si, slot) in r.slots.iter().enumerate() {
+            if slot.zone == bf
+                && slot.controller() == rec.controller()
+                && let Some(w) = r.locked.get_mut(s * words + si / 32)
+                && *w & (1 << (si % 32)) == 0
+            {
+                *w |= 1 << (si % 32);
+                dirty.push(si);
+            }
+        }
+    } else if rec.scope >= ce_scope::SET + ce_scope::SETS
+        && rec.flags() & ce_flag::LOCKED != 0
+        && rec.flags() & ce_flag::COPY == 0
+    {
+        r.ce[k].scope = ce_scope::NONE;
+        r.ce[k].set_flags(rec.flags() & !ce_flag::LOCKED);
+        dirty.push(usize::MAX);
+        for (si, slot) in r.slots.iter().enumerate() {
+            if slot.zone == bf && slot.controller() == rec.controller() {
+                dirty.push(si);
+            }
+        }
+    }
+}
+
 impl<G: Layout> Game<G> {
     /// `EffectSetNotLocked`: widens every live locked set to the
     /// permanents its record's controller controls now, outside `emit`.
@@ -44,32 +81,23 @@ impl<G: Layout> Game<G> {
         let n = self.n();
         let mut dirty = Vec::new();
         {
-            let r = self.g.regions();
+            let mut r = self.g.regions();
             let words = r.locked.len() / ce_scope::SETS as usize;
             for k in 0..r.ce.len() {
                 let free = r
                     .ce_free
                     .get(k / 32)
                     .is_some_and(|w| w & (1 << (k % 32)) != 0);
-                let rec = r.ce[k];
-                let Some(s) = ce_scope::set(rec.scope).filter(|_| !free) else {
-                    continue;
-                };
-                for (si, slot) in r.slots.iter().enumerate() {
-                    if slot.zone != zone::battlefield(n) || slot.controller() != rec.controller() {
-                        continue;
-                    }
-                    if let Some(w) = r.locked.get_mut(s * words + si / 32)
-                        && *w & (1 << (si % 32)) == 0
-                    {
-                        *w |= 1 << (si % 32);
-                        dirty.push(si);
-                    }
+                if !free {
+                    widen_record(&mut r, n, words, k, &mut dirty);
                 }
             }
         }
+        if dirty.contains(&usize::MAX) {
+            gx_state::event::EmitDerived::regions(&mut *self.d).bump_ce_records();
+        }
         for si in dirty {
-            self.touched(Some(si), None, facet::CE);
+            self.touched((si != usize::MAX).then_some(si), None, facet::CE);
         }
     }
 }

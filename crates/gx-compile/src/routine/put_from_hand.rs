@@ -611,6 +611,7 @@ fn put_loop(
     (tapped, host): (bool, Option<String>),
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    let enter = super::entering::take(t);
     t.lines.push("BATCH_OPEN".into());
     let head = t.pc();
     t.lines.push(String::new());
@@ -622,6 +623,7 @@ fn put_loop(
         Some(h) => format!("PUT_ATTACHED r{r}, {seat}, {h}"),
         None => format!("PUT_ONTO_BATTLEFIELD r{r}, {seat}, #{}", u8::from(tapped)),
     });
+    super::entering::with(&enter, &format!("r{r}"), &mut t.lines);
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
     t.lines.push("BATCH_CLOSE".into());

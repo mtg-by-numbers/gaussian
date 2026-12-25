@@ -331,6 +331,7 @@ files! {
     search_in_body = "search_in_body.rs",
     search_pair = "search_pair.rs",
     search_up_to = "search_up_to.rs",
+    search_zones = "search_zones.rs",
     selfhit = "selfhit.rs",
     shared_name = "shared_name.rs",
     shown_set = "shown_set.rs",

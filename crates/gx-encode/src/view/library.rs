@@ -6,13 +6,21 @@ use gx_state::zone;
 use gx_view::seat_view;
 
 impl SeatView<'_> {
-    /// The library card in `slot` as the viewer knows it, else `Unlisted`.
+    /// The card in `slot` that a search or a look offers, as the viewer knows it, else `Unlisted`:
+    /// a card of a graveyard or the viewer's hand, which a search of several zones offers too
+    /// (CR 701.23a), is the listed object; one of a library or another hand is named by its card.
     pub(super) fn library_card(&self, slot: u16) -> Named {
         let n = self.b.n;
         let s = self.b.slots.get(usize::from(slot));
-        let Some(s) = s.filter(|s| zone::kind(s.zone, n) == zone::ZoneKind::Library) else {
+        let Some(s) = s else {
             return Named::Unlisted;
         };
+        match zone::kind(s.zone, n) {
+            zone::ZoneKind::Library => {}
+            zone::ZoneKind::Hand if s.zone != zone::hand(usize::from(self.seat)) => {}
+            zone::ZoneKind::Hand | zone::ZoneKind::Graveyard => return self.named_slot(slot),
+            _ => return Named::Unlisted,
+        }
         if !seat_view::sees(s, self.seat, n) {
             return Named::Unlisted;
         }

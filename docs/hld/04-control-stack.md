@@ -146,7 +146,9 @@ enumerated from). The cost is a copy of `count` codes per mark; it touches the
 
 **A search inside a resolution** (CR 701.23, 701.24a, 400.6): `SEARCH` stops the run, the `Resolve` frame
 suspends at the next op, and a `LIBRARY` `Choose` frame above it asks the searcher; the picks land in `s0`,
-where the put and the shuffle that follow read them.
+where the put and the shuffle that follow read them. A search of the library with the graveyard or the hand is
+the same frame with the cards of all its zones as candidates; the yes or no about the library comes before it
+(`CHOOSE_MAY`), and the shuffle reads that answer.
 
 ![SEARCH suspends into a Choose frame, puts the picks into a set, puts them onto the battlefield and always shuffles.](img/04-search-flow.svg)
 

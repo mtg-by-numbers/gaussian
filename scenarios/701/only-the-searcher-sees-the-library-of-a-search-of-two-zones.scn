@@ -1,0 +1,62 @@
+# The same real creature, with a match in the library only. While its controller chooses, the other players
+# learn that they choose and no card. The found card is revealed; the dearer one beside it stays hidden.
+scenario only-the-searcher-sees-the-library-of-a-search-of-two-zones
+cites 701.23a
+source cr-rule 701.23a
+seats 4
+format commander
+tag decision oracle multiplayer
+def "Stand-in Seeker" oracle 60043b87-6008-4cfa-9d8f-6ee6e3f70766
+def "Brass Idol" oracle 09aeea91-b1dc-443f-a509-4758f052c0a7
+def "Clay Idol" oracle 09c96077-3804-4f12-a613-5bebc5e0413f
+def "Iron Idol" oracle 02e81bb8-ba80-4483-9b9f-973dcae0fc9d
+
+[setup]
+tape shuffle p1 4 3 2 1
+card p1 hand "Stand-in Seeker" as @seeker
+card p1 graveyard "Iron Idol" as @worn
+card p1 library "Brass Idol" as @found
+card p1 library "Iron Idol" as @dear
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+mana p1 {3}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @seeker
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered choose @found
+not-offered choose @worn
+known @found p1
+known @dear p1
+not-known @found p2
+not-known @found p3
+not-known @found p4
+not-known @dear p2
+
+[actions]
+p1 choose @found
+
+[expect]
+decision p1 priority main1
+zone @found hand
+not-known @found p2
+not-known @found p4
+not-known @dear p2
+events Reveal 1
+events Shuffle 1
+count p1 library 4

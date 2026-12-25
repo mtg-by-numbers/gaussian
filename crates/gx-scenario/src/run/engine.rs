@@ -661,6 +661,8 @@ mod saved_choice_tests;
 #[cfg(test)]
 mod saved_duration_tests;
 #[cfg(test)]
+mod saved_search_tests;
+#[cfg(test)]
 mod undo_tests;
 
 impl CoreEngine {

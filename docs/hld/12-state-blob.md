@@ -189,7 +189,9 @@ is sorted; a store with no edge runs no round, any other runs four. Keys are
 cost a sort per round. Ranks cover objects, effects, keyword counters and
 stickers, start at 1, and `next_ts` follows the last. A link row that holds a
 timestamp (`ACT_ONCE_GRANT`, the mark of a granted "activate only once" ability,
-CR 602.5c: a place among one effect's grants above, 13 bits of timestamp below)
+and `TRIG_ONCE_GRANT`, the per-turn mark of a granted once-each-turn triggered
+ability, CR 113.2c, 602.5c: a place among one effect's grants above, 13 bits of
+timestamp below)
 has those bits rewritten to the rank of the effect or object that has them and
 left out of the object's key; a row no item has names an ended grant and keeps no
 bits. Slots below the

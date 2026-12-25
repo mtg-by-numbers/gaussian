@@ -83,6 +83,19 @@ pub(super) fn line_once(
     line_with(steps, once, otherwise, None, c, t)
 }
 
+/// Emits `CHOOSE_MAY r{d}, {seat}`, or `LOAD r{d}, #1` under `SearchMayForced` (CR 608.2d, 701.24a).
+fn emit_may_ask(steps: &[Effect], d: u8, seat: &str, t: &mut Text<'_>) {
+    if matches!(
+        steps.first(),
+        Some(Effect::Library(l)) if matches!(**l, gx_ir::library::Library::SearchZones(_))
+    ) && crate::toggle::on("search-may-forced")
+    {
+        t.lines.push(format!("LOAD r{d}, #1"));
+    } else {
+        t.lines.push(format!("CHOOSE_MAY r{d}, {seat}"));
+    }
+}
+
 /// [`line_once`] with `decider` asked in the controller's place.
 fn line_with(
     steps: &[Effect],
@@ -158,7 +171,7 @@ fn line_with(
     let mark = t.next;
     let seat = asked(decider, t)?;
     let d = t.reg()?;
-    t.lines.push(format!("CHOOSE_MAY r{d}, {seat}"));
+    emit_may_ask(steps, d, &seat, t);
     let jump = hole(t);
     t.release(mark, c);
     if let Some(idx) = once {

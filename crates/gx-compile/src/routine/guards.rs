@@ -459,6 +459,9 @@ pub(crate) fn set_filter(s: &ObjSet) -> Result<(Filter, Vec<ObjRef>), Refusal> {
 pub(crate) fn set_filter_seats(
     s: &ObjSet,
 ) -> Result<(Filter, Vec<ObjRef>, Vec<DynCompare>), Refusal> {
+    if matches!(s, ObjSet::Entering(_)) {
+        return Err("compile:entering objects without their put".into());
+    }
     let zs = set_filter_owner(s)?;
     if zs.event_group {
         return Err("engine:event group".into());

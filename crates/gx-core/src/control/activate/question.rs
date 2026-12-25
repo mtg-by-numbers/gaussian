@@ -38,7 +38,7 @@ use crate::mana;
 mod after;
 pub(super) use after::puts;
 mod comes;
-mod exact;
+pub(super) mod exact;
 pub(in crate::control) mod fall;
 pub(in crate::control) mod freed;
 mod marks;

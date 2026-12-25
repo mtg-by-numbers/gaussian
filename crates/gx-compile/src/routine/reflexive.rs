@@ -488,6 +488,17 @@ pub(super) fn step(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    // CR 611.2e: compiled with the put before it.
+    if super::entering::follows(list, i) {
+        return Ok(());
+    }
+    super::entering::leave(list, i, t)?;
+    one(list, i, c, t)?;
+    super::entering::taken(t)
+}
+
+/// [`step`] without what is on the objects effect `i` makes as they enter.
+fn one(list: &[Effect], i: usize, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let Some(e) = list.get(i) else {
         return Ok(());
     };
