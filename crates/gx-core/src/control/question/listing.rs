@@ -86,8 +86,11 @@ impl Kept {
     }
 }
 
-/// What one of the two large places holds.
+/// What one of the two large places holds. Its tag is one byte: as wide as the alignment, which the
+/// compiler may make it, it would also be where `Listing::kept` marks "nothing", and every step
+/// writes that mark.
 #[derive(Clone, Copy)]
+#[repr(u8)]
 enum Held {
     Nothing,
     /// A board as it was read: for which seat, and with how much life owed.
