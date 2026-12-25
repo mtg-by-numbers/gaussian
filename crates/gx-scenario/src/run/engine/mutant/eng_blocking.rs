@@ -4,7 +4,7 @@
 group! {
     EngBlocking;
     /// A creature that blocks any attacker counts as blocking the named one (wrong, CR 509.1g).
-    BlockingAnyAttacker,
+    AnyBlockerCounts,
     /// "Blocking it" is read as "blocked by it" (wrong, CR 509.1g, 509.1h).
     BlockingReadAsBlockedBy,
     /// A static ability does not see the creatures blocking its source (wrong, CR 611.3a).
@@ -13,7 +13,7 @@ group! {
 
 /// Engine point names.
 pub const POINTS: &[(M, &str)] = &[
-    (M::BlockingAnyAttacker, "blocking-any-attacker"),
+    (M::AnyBlockerCounts, "blocking-any-attacker"),
     (M::BlockingReadAsBlockedBy, "blocking-read-as-blocked-by"),
     (M::BlockingUnreadInStatics, "blocking-unread-in-statics"),
 ];
@@ -24,7 +24,7 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped engine points: CR ids and the scenario stems each kills.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
-        M::BlockingAnyAttacker,
+        M::AnyBlockerCounts,
         &["509.1g"],
         &[
             "a-real-ability-targets-only-a-creature-blocking-its-source",
@@ -48,7 +48,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// Module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
-    (M::BlockingAnyAttacker, "gx-core::control::combat"),
+    (M::AnyBlockerCounts, "gx-core::control::combat"),
     (M::BlockingReadAsBlockedBy, "gx-core::control::combat"),
     (M::BlockingUnreadInStatics, "gx-view::chars::attacked"),
 ];
