@@ -138,10 +138,11 @@ runs and the payload stay as they are. In place of the rows stand:
   window, which an answer changes.
 
 An unknown header flag, a size that does not match or a record that is not whole is
-a bad frame. The working rows are the limit that is left: 128 tokens that each ask
-one question as they enter (CR 614.12a), three rows each, fill the 384. Of more, as
-many are asked as fit, and the others enter with nothing their text gives
-(`gx-core::act::entering::late::room_after`): a wrong result, but the game goes on.
+a bad frame. Phase 1 works with 768 rows (`MAX_ROWS`), but a batch that still asks how
+a token enters may have 384 of them (`gx-core::act::entering::late::ASKED_ROWS`), so
+that its frame fits: 128 tokens that each ask one question (CR 614.12a), three rows
+each, fill those. Of more, as many are asked as fit, and the others enter with
+nothing their text gives (`late::spare`): a wrong result, but the game goes on.
 
 The batch's staged payload (03: the shuffle orders of its `Shuffle` rows, the
 8-word records of its `ShieldAdd` rows, the header word and slot ids of its
