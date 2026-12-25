@@ -57,7 +57,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "costred/8";
+pub const VERSION: &str = "costred/9";
 
 /// The key of a one-entry object, and its value.
 fn only(v: &Value) -> Option<(&str, &Value)> {
@@ -277,9 +277,12 @@ fn lower_with(rule: &Value, affected: &Value, granted: bool) -> Result<Ability, 
     if matches!(scale, Scale::PerCommanderCast | Scale::PerCounted(_)) && who != Who::You {
         return Err(shape("cost players"));
     }
+    let spells = super::cast_filter::with_caster_is_you(who == Who::You, || {
+        spells_of(rule.get("spells").unwrap_or(&Value::Null), granted)
+    })?;
     Ok(Ability::CostMod(Box::new(CostMod {
         who,
-        spells: spells_of(rule.get("spells").unwrap_or(&Value::Null), granted)?,
+        spells,
         pips,
         increase,
         scale,

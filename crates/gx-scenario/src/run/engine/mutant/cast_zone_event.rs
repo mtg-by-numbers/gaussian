@@ -61,12 +61,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-cast-from-exile-trigger-hears-only-the-spell-cast-from-exile",
             "a-real-draw-on-a-cast-from-your-graveyard-hears-only-that-cast",
+            "a-real-cast-from-hand-trigger-hears-hand-and-ignores-graveyard",
         ],
     ),
     (
         M::CastFromOfCostIgnored,
         &["601.2f"],
-        &["spells-cast-from-your-graveyard-cost-less-but-the-same-card-from-hand-does-not"],
+        &[
+            "spells-cast-from-your-graveyard-cost-less-but-the-same-card-from-hand-does-not",
+            "spells-cast-from-anywhere-other-than-hand-cost-less-from-graveyard-only",
+        ],
     ),
     (
         M::GrantedAffinityCountsEveryController,
