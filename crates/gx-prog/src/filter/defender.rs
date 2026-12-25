@@ -89,6 +89,19 @@ impl super::Filter {
         self.needs & super::needs::DEFENDER != 0
     }
 
+    /// Whether an atom reads the source of an ability on the stack (CR 113.7;
+    /// [`atom::stack_fact::SOURCE`](super::atom::stack_fact::SOURCE)).
+    pub fn reads_ability_source(&self) -> bool {
+        self.reads_stack_fact(super::atom::stack_fact::SOURCE)
+    }
+
+    /// Whether an atom reads the [`stack_fact`](super::atom::stack_fact) `bit`.
+    pub fn reads_stack_fact(&self, bit: u8) -> bool {
+        self.reads_defender()
+            && (self.atoms.iter().take(self.atoms_n.into()))
+                .any(|a| a.kind == super::atom::STACK_FACT && a.value == i16::from(bit))
+    }
+
     /// Whether an atom tests [`UNBLOCKED`] (CR 509.1h).
     pub fn reads_unblocked(&self) -> bool {
         (self.atoms.iter().take(self.atoms_n.into())).any(|a| a.kind == super::atom::UNBLOCKED)

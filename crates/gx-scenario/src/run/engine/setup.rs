@@ -59,6 +59,7 @@ impl<G: Layout> Game<G> {
             handles: BTreeMap::new(),
             cmdr_handles: Vec::new(),
             pinned_handles: BTreeSet::new(),
+            awaited_abilities: BTreeMap::new(),
             melds: BTreeMap::new(),
             cards: 0,
             counters: counters

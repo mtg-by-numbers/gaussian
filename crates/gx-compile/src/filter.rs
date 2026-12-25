@@ -43,6 +43,7 @@ mod operand_x;
 pub(crate) mod relation;
 pub mod sites;
 pub(crate) use relation::{forward_ref, move_forward_exclusions, unmarked_body, word_places};
+pub(crate) mod stack;
 mod subtypes;
 use clause::{clause, simplify};
 mod word;
@@ -453,6 +454,8 @@ pub(super) fn literal(
         Filter::Card => st(status::CARD),
         Filter::Permanent => st(status::PERMANENT),
         Filter::Spell => st(status::SPELL),
+        // CR 113.1c, 113.3: an ability on the stack, of either sort or of one (`stack`).
+        Filter::StackAbility(a) => stack::sort(*a, neg)?,
         // CR 701.42b, 201.2a: in a meld set a name in the IR is the name of the
         // source's meld partner, so the compiler names no card id: the engine reads
         // the partner through `Program::meld_pair` (`FilterCx::meld_name`). At any
@@ -515,7 +518,11 @@ pub(super) fn literal(
         // CR 601.2f: read only as a cost modifier's whole spell filter (`costred`).
         Filter::HasTargetMatching(_) => return Err("engine:filter spell targets site".into()),
         Filter::ArrivedThisTurn(from) => arrived::lit(*from, neg)?,
-        Filter::Any | Filter::AllOf(_) | Filter::AnyOf(_) | Filter::Not(_) => {
+        Filter::Any
+        | Filter::AllOf(_)
+        | Filter::AnyOf(_)
+        | Filter::Not(_)
+        | Filter::AbilityOf(_) => {
             return Err("compile:filter literal".into());
         }
     })
@@ -598,6 +605,10 @@ pub(crate) fn compile_in(
     }
     if missing & needs::TARGETS != 0 {
         return Err("engine:filter same object site".into());
+    }
+    // CR 113.7: an ability's source is read where a target is judged and nowhere else.
+    if pf.reads_ability_source() && fills != fills::TARGET {
+        return Err(stack::SITE.into());
     }
     // CR 506.2: only a target spec's engine fills the defending player.
     if missing & needs::DEFENDING != 0 {

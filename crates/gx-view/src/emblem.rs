@@ -95,7 +95,15 @@ pub(crate) fn status_bits(slot: &Slot, st: u16, zone_b: u8, types: u16) -> u64 {
     let ability = zone_b == zone_bit::STACK && slot.stack_source != 0;
     let emblem = has_none(zone_b, types, slot.cmdr);
     if ability {
-        b |= 1 << 12;
+        use gx_prog::filter::status::{ABILITY, ACTIVATED};
+        b |= 1 << ABILITY;
+        // CR 113.3b: which of the two sorts it is.
+        // Engine point: wrong, a triggered ability reads as an activated one and the reverse.
+        if (slot.cast_flags & gx_state::event::push_ability::ACTIVATED != 0)
+            != gx_state::mutant::on("ability-sorts-swapped")
+        {
+            b |= 1 << ACTIVATED;
+        }
     } else if zone_b == zone_bit::STACK {
         b |= 1 << 11;
     }

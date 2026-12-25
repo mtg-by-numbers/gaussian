@@ -275,6 +275,17 @@ pub const SADDLED: u8 = 58;
 /// [`Candidate::blocked_by`](super::Candidate::blocked_by) bits 6-7
 /// ([`blocked_by::ARRIVED_SHIFT`]): `Candidate` is full at 64 bytes.
 pub const ARRIVED_THIS_TURN: u8 = 59;
+/// The candidate has a [`stack_fact`] of `value` (CR 113.7, 113.7a): `EQ` only.
+/// It reads the high bits of [`Candidate::worn`](super::Candidate::worn), which no
+/// object on the stack has otherwise. Filled for a target spec only.
+pub const STACK_FACT: u8 = 60;
+
+/// Bits of [`Candidate::worn`](super::Candidate::worn) for an object on the stack.
+pub mod stack_fact {
+    /// The candidate holds the characteristics of the source of the ability it stands
+    /// for (CR 113.7), under the ability's own controller, zone and status.
+    pub const SOURCE: u8 = 1 << 7;
+}
 
 /// Candidate shares a colour with earlier target `value` (`value < MAX_TARGET_REFS`;
 /// CR 105.2, 115.3): `EQ` only. Reads the candidate's five colour bits against
@@ -355,6 +366,7 @@ pub const ALL: &[(u8, &str)] = &[
     (NAME_IS, "NAME_IS"),
     (SADDLED, "SADDLED"),
     (ARRIVED_THIS_TURN, "ARRIVED_THIS_TURN"),
+    (STACK_FACT, "STACK_FACT"),
 ];
 
 /// The sets of [`COMMON_COLOUR`] (`value`).

@@ -1,0 +1,59 @@
+# An ability is on the stack without its source, and what the source was is read as it last
+# existed (CR 113.7a, 608.2h). The artifact was sacrificed for the cost of its ability; the
+# ability is still one from an artifact source and may be copied.
+# Real Oracle cards:
+# - Stand-in Tinkerer (e835da40-f484-4d8b-98de-595cd23b51bc): a creature, {U}{R}, {T}: copy target activated or triggered ability you control from an artifact source.
+# - Stand-in Vial (ac2711b7-318d-478a-b69c-d44baff46f2d): an artifact, sacrifice it: 2 damage to any target.
+scenario a-real-copy-of-an-ability-whose-artifact-was-sacrificed
+cites 113.7a 608.2h
+source cr-rule 113.7a
+seats 4
+format commander
+tag stack copy ability source oracle multiplayer
+def "Stand-in Tinkerer" oracle e835da40-f484-4d8b-98de-595cd23b51bc
+def "Stand-in Vial" oracle ac2711b7-318d-478a-b69c-d44baff46f2d
+
+[setup]
+card p1 battlefield "Stand-in Tinkerer" as @twin
+card p1 battlefield "Stand-in Vial" as @vial
+await-ability @zap @vial
+mana p1 {U}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @vial sacrifice @vial target p2
+
+[expect]
+stack 1
+zone @vial graveyard
+
+[actions]
+p1 activate @twin
+
+[expect]
+offered target @zap
+
+[actions]
+p1 choose target @zap
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+life p3 38

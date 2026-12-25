@@ -21,6 +21,7 @@
 //! [`Target::YOURS`] also needs the object's controller to be the source's
 //! (CR 702.6a "creature you control").
 
+mod ability_source;
 mod source_face;
 
 use gx_prog::filter::{self, Candidate, FilterCx};
@@ -221,6 +222,10 @@ impl Quick {
             *to = filter::patched(cl, fx);
             n += 1;
         }
+        // CR 113.7: a clause about an ability's source is not read on the ability.
+        if f.reads_ability_source() {
+            n = 0;
+        }
         Self {
             types: spec.types,
             yours: spec.zones & Target::YOURS != 0,
@@ -369,6 +374,12 @@ fn legal_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C
         return Ok(!0);
     }
     let prog = cx.env.derive.prog;
+    // CR 113.7: a clause may ask for the source of an ability on the stack.
+    let of_source = if spec.filter.reads_ability_source() {
+        ability_source::bits(cx, spec, (v, si), (fx, MASK.then_some(base)))?
+    } else {
+        0
+    };
     let regions = cx.g.regions();
     let slot = regions.slots.get(si);
     let mut c = e.map_or(Candidate::default(), |e| {
@@ -400,8 +411,8 @@ fn legal_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C
     }
     crate::facts::fill_damage_pair(&mut c, fl, &regions, fx, v);
     Ok(if MASK {
-        filter::x_mask_from(&spec.filter, &c, fx, base)
-    } else if filter::test(&spec.filter, &c, fx) {
+        filter::x_mask_from(&spec.filter, &c, fx, base) | of_source
+    } else if of_source != 0 || filter::test(&spec.filter, &c, fx) {
         !0
     } else {
         0

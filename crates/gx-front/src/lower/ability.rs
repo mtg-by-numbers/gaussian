@@ -90,6 +90,29 @@ fn target(t: &Value, at: usize) -> Result<Target, Refusal> {
                 .get("Object")
                 .ok_or_else(|| format!("TargetKind::{}", tk.str().unwrap_or("?")))?;
             let zones = field(obj, "zones").arr().unwrap_or(&[]);
+            // CR 115.1, 601.2c: "target spell or permanent", one target of either zone; the
+            // filter names what it may be in each.
+            if let [a, b] = zones
+                && field(obj, "kind").str() == Some("Any")
+                && (a.str(), b.str()) == (Some("Stack"), Some("Battlefield"))
+            {
+                // Scoped wrong lowering (CR 115.1): the word takes a permanent alone.
+                if crate::toggle::on("spell-or-permanent-as-permanent") {
+                    return Ok(Target {
+                        kind: TargetKind::Object(gx_ir::filter::Zone::Battlefield),
+                        filter: f,
+                        players: Players::All,
+                    });
+                }
+                return Ok(Target {
+                    kind: TargetKind::Either(
+                        gx_ir::filter::Zone::Stack,
+                        gx_ir::filter::Zone::Battlefield,
+                    ),
+                    filter: f,
+                    players: Players::All,
+                });
+            }
             let [z] = zones else {
                 return Err(shape("target zones"));
             };
@@ -97,6 +120,11 @@ fn target(t: &Value, at: usize) -> Result<Target, Refusal> {
             match field(obj, "kind").str() {
                 Some("Permanent") if z == gx_ir::filter::Zone::Battlefield => {}
                 Some("Card") if z != gx_ir::filter::Zone::Battlefield => {}
+                // CR 113.1, 115.1: an ability on the stack, or a spell or an ability.
+                Some("Ability") if z == gx_ir::filter::Zone::Stack => {
+                    f = super::lanes::stack_ability::ability(f);
+                }
+                Some("Any") if z == gx_ir::filter::Zone::Stack => {}
                 Some("Spell") if z == gx_ir::filter::Zone::Stack => {
                     f = if f == Filter::Any {
                         Filter::Spell

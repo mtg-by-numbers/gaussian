@@ -70,6 +70,8 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         Filter::Card => return Err(atom("card")),
         Filter::Keyword(_) => return Err(atom("keyword")),
         Filter::Spell => return Err(atom("spell")),
+        // CR 113.7: a static's scope holds permanents and spells, no ability.
+        Filter::StackAbility(_) | Filter::AbilityOf(_) => return Err(atom("ability on the stack")),
         Filter::Commander => return Err(atom("commander")),
         Filter::Named(_) => return Err(atom("name")),
         Filter::SharesNameWith(_) => return Err(atom("shares name")),

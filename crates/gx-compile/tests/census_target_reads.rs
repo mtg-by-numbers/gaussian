@@ -197,7 +197,10 @@ fn recipient(r: &Recipient, seen: &mut Seen) {
 fn filter(f: &Filter, seen: &mut Seen) {
     match f {
         Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().for_each(|x| filter(x, seen)),
-        Filter::Not(x) | Filter::AttachedToMatching(x) | Filter::HasTargetMatching(x) => {
+        Filter::Not(x)
+        | Filter::AttachedToMatching(x)
+        | Filter::HasTargetMatching(x)
+        | Filter::AbilityOf(x) => {
             filter(x, seen)
         }
         Filter::SameObject(o)
@@ -232,6 +235,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Permanent
         | Filter::Keyword(_)
         | Filter::Spell
+        | Filter::StackAbility(_)
         | Filter::Commander
         | Filter::ChosenType
         | Filter::ChosenColour

@@ -215,9 +215,27 @@ fn plain_spell_of<'p, G: EmitStore>(
 ) -> Option<Spell<'p>> {
     let (card, face) = {
         let s = g.regions().slots.get(slot as usize)?;
+        if s.stack_source != 0 {
+            return ability_effect(prog, s);
+        }
         (s.card, s.face)
     };
     facedown::spell_of(prog, card, face)
+}
+
+/// The effect of the ability on the stack `s`, whose targets a frame asks again
+/// (CR 115.7, 707.10c): an ability has no card of its own to read a spell from.
+#[cold]
+#[inline(never)]
+fn ability_effect<'p>(
+    prog: &'p dyn gx_view::derive::Program,
+    s: &gx_state::store::d01_store_identity_zones::Slot,
+) -> Option<Spell<'p>> {
+    // Engine point (CR 707.10c): wrong, an ability's copy keeps its targets, asks nothing.
+    if gx_state::mutant::on("ability-new-targets-skipped") {
+        return None;
+    }
+    super::resolve::effect_of(prog, s)
 }
 
 /// The controller of stack object `o` (the caster, 601.2a).

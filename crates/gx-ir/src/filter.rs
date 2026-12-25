@@ -496,6 +496,26 @@ pub enum Filter {
     /// from "another target", a word of its own, because a copy may leave the second
     /// kind's target unchanged though illegal (CR 707.10c), never the first kind's.
     WordPlace(u8),
+    // #7304 abilities on the stack (D-LABEL append)
+    /// The object is an ability on the stack of the named sort (CR 113.1, 113.3,
+    /// 405.1): never a spell, and never a mana ability, which does not use the
+    /// stack (CR 605.3b).
+    StackAbility(StackAbility),
+    /// The object is an ability on the stack whose source matches the filter
+    /// (CR 113.7): the source as it is now, or as it last existed once it has
+    /// left the zone it was in (CR 113.7a, 608.2h). A spell never matches.
+    AbilityOf(Box<Filter>),
+}
+
+/// The sort of ability a [`Filter::StackAbility`] names (CR 113.3b, 113.3c).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum StackAbility {
+    /// Any ability.
+    Any,
+    /// An activated ability (CR 602.1), a loyalty ability among them (CR 606.1).
+    Activated,
+    /// A triggered ability (CR 603.1).
+    Triggered,
 }
 
 /// The permanents whose colours a [`Filter::SharesColourAmong`] reads.

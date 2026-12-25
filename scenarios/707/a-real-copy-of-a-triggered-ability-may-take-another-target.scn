@@ -1,0 +1,110 @@
+# A copy of a triggered ability goes on the stack above it with the same target, and its
+# controller may choose a new one (CR 707.10, 707.10c). The original keeps its own. An
+# opponent's trigger and an activated ability are not among the targets of the card.
+# Real Oracle cards:
+# - Stand-in Echoer (cf751552-156f-4f81-ac94-9814dce099f9): an artifact, {2}, {T}: copy target triggered ability you control, new targets if you like.
+# - Stand-in Initiate (69003cbc-8e5a-41dc-ac53-18f6e776217b): a 1/1 creature, when it enters it deals 1 damage to any target.
+# - Stand-in Sparker (29b3cb3e-aeb1-43eb-8095-9f7881aa34bd): a red 1/1 creature, {T}: 1 damage to any target.
+# - Stand-in Musing (fa7efcef-a688-4e25-a823-4d53b2e96508): an enchantment, whenever you cast a spell you gain 1 life.
+# - Stand-in Jolt (a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d): an instant, 2 damage to any target.
+scenario a-real-copy-of-a-triggered-ability-may-take-another-target
+cites 707.10c 707.10 113.3c
+source cr-rule 707.10c
+seats 4
+format commander
+tag stack copy ability oracle multiplayer
+def "Stand-in Echoer" oracle cf751552-156f-4f81-ac94-9814dce099f9
+def "Stand-in Initiate" oracle 69003cbc-8e5a-41dc-ac53-18f6e776217b
+def "Stand-in Sparker" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Stand-in Musing" oracle fa7efcef-a688-4e25-a823-4d53b2e96508
+def "Stand-in Jolt" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 battlefield "Stand-in Echoer" as @echo
+card p1 battlefield "Stand-in Sparker" as @spark
+card p1 hand "Stand-in Initiate" as @init
+card p2 battlefield "Stand-in Musing" as @muse
+card p2 hand "Stand-in Jolt" as @jolt
+await-ability @enter @init
+await-ability @ping @spark
+await-ability @gain @muse
+mana p1 {1}{R}{2}
+mana p2 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @init
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p3
+p1 activate @spark target p2
+p1 pass
+p2 cast @jolt target p4
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 4
+
+[actions]
+p1 activate @echo
+
+[expect]
+offered target @enter
+not-offered target @ping
+not-offered target @gain
+not-offered target @echo
+
+[actions]
+p1 choose target @enter
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+stack 5
+
+[actions]
+p1 choose target p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p4 39
+life p3 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+life p4 37
+life p3 39
+life p2 40

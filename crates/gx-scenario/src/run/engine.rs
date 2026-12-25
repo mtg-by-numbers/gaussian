@@ -181,6 +181,8 @@ pub struct Game<G: Layout> {
     /// abilities): once their object ceases to exist, they never follow
     /// another slot with the same card id (CR 111.7, 400.7).
     pinned_handles: BTreeSet<String>,
+    /// Handles an `await-ability` line bound, and the handle of the ability's source.
+    awaited_abilities: BTreeMap<String, String>,
     /// Handles that name a melded permanent ([`meld`]).
     melds: BTreeMap<String, meld::Meld>,
     /// The last card id given out: one id per setup card (a stub keeps its own).
