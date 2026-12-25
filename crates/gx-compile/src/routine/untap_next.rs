@@ -5,6 +5,9 @@
 //! |---|---|---|
 //! | `Effect::SkipNextUntap(One(o))`, `o` the source or a target | `DESIGNATE o, #OBJ_SKIP_UNTAP, #0` | 502.3, 611.2a |
 //! | `Effect::SkipYourNextUntap(One(o))` | `DESIGNATE o, #OBJ_SKIP_YOUR_UNTAP, ctx.controller` | 109.5, 502.3 |
+//! | either one `EventGroup`, in a trigger body | the same op with the event's object, by `evmember::each` | 603.2, 608.2h |
+//! | `Effect::SkipNextUntap` of a `Zone` set ("each attacking creature") | the first op in a `FOR_EACH_OBJ` over the set | 611.2c |
+//! | `Effect::SkipNextUntapLive` | refused `engine:untap next live set` (`super`) | 611.2c |
 //! | any other set | refused `engine:untap next set` | |
 //!
 //! The engine keeps a one-shot controller-following "skip untapping it" bit on
@@ -15,7 +18,7 @@
 //! up by that seat's next untap step whoever controls the permanent. A gone or
 //! phased-out object is left unmarked (CR 608.2b, 702.26b).
 
-use super::{Refusal, Text, resolve_obj};
+use super::{Compiled, Refusal, Text, resolve_obj};
 use gx_ir::filter::{ObjRef, ObjSet};
 
 /// The `DESIGNATE` object id of the controller-following "skip the next untap"
@@ -31,14 +34,40 @@ pub const OBJ_SKIP_YOUR_UNTAP: u8 = 24;
 
 /// Compiles `Effect::SkipNextUntap(s)`, or with `your`
 /// `Effect::SkipYourNextUntap(s)`.
-pub(super) fn line(s: &ObjSet, your: bool, t: &mut Text<'_>) -> Result<(), Refusal> {
+pub(super) fn line(
+    s: &ObjSet,
+    your: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if *s == ObjSet::EventGroup {
+        return super::evmember::each(c, t, |_, t, o| {
+            mark(o, your, t);
+            Ok(())
+        });
+    }
+    // CR 611.2c, 608.2h: a set read once, as the effect resolves.
+    if matches!(s, ObjSet::Zone { .. }) && !your {
+        let marked = !crate::toggle::on("untap-next-unmarked");
+        return super::each_obj::each_obj_ops(s, (t.batched, false, false), t, c, |o, lines| {
+            if marked {
+                lines.push(format!("DESIGNATE {o}, #{OBJ_SKIP_UNTAP}, #0"));
+            }
+        });
+    }
     let ObjSet::One(o @ (ObjRef::Source | ObjRef::Target(_))) = s else {
         return Err("engine:untap next set".into());
     };
     let o = resolve_obj(*o, t)?;
+    mark(&o, your, t);
+    Ok(())
+}
+
+/// The mark on the object of operand `o`.
+fn mark(o: &str, your: bool, t: &mut Text<'_>) {
     // Scoped wrong compile (CR 502.3): the mark names no seat's untap step.
     if crate::toggle::on("untap-next-unmarked") {
-        return Ok(());
+        return;
     }
     // Scoped wrong compile (CR 109.5): "your" is read as "its controller's".
     t.lines.push(
@@ -48,5 +77,4 @@ pub(super) fn line(s: &ObjSet, your: bool, t: &mut Text<'_>) -> Result<(), Refus
             format!("DESIGNATE {o}, #{OBJ_SKIP_UNTAP}, #0")
         },
     );
-    Ok(())
 }

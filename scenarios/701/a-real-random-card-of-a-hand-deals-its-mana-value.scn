@@ -1,0 +1,61 @@
+# Four seats. A real enchantment (Oracle id 2e482522-2eef-4f6c-887a-fcc51be61dc2)
+# has target opponent reveal one card of their hand at random and deals that player damage
+# equal to its mana value. Every player sees that card and no other (CR 701.20a), and it
+# stays in the hand. A player with an empty hand reveals none and is dealt none.
+scenario a-real-random-card-of-a-hand-deals-its-mana-value
+cites 701.20a
+source cr-rule 701.20a
+seats 4
+format commander
+tag multiplayer oracle reveal hand activate damage random
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Twin Wurm" oracle 38bdb4f8-012e-460c-ad20-e51bec1e6745
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Curse" oracle 2e482522-2eef-4f6c-887a-fcc51be61dc2
+
+[setup]
+card p1 battlefield "Stand-in Curse" as @x
+mana p1 {3}{R}{3}{R}
+card p1 hand "Pale Field"
+card p1 hand "Pale Field"
+card p1 hand "Pale Field"
+card p2 hand "Hill Brute" as @h1
+card p2 hand "Pale Field" as @h2
+card p2 hand "Twin Wurm" as @h3
+tape pick 3 2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @x target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+events Reveal 1
+life p2 35
+zone @h3 hand
+known @h3 p1
+known @h3 p4
+not-known @h1 p1
+not-known @h2 p4
+tape-empty
+
+[actions]
+p1 activate @x target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+events Reveal 1
+life p3 40

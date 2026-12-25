@@ -1,0 +1,47 @@
+# A real 2/2 (Oracle id 857818d4-6cf0-4234-b9e0-d7181ba6b54f) that deals combat
+# damage to a creature makes that creature's controller lose that much life
+# (CR 603.2, 119.3). Four seats: p1 attacks p2 and p3's side is untouched. p2's
+# 1/4 blocks and is dealt 2, so p2, who controls it, loses 2; nobody else
+# loses life.
+scenario a-real-damage-trigger-costs-the-damaged-creatures-controller-life
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag combat damage trigger multiplayer oracle
+def "Bone Raider" oracle 857818d4-6cf0-4234-b9e0-d7181ba6b54f
+def "Gate Watch" oracle 1ef5003c-f540-4cdc-913f-7d5280ad9f62
+
+[setup]
+card p1 battlefield "Bone Raider" as @raider
+card p2 battlefield "Gate Watch" as @watch
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @raider p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @watch @raider
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 main2
+
+[expect]
+life p1 40
+life p2 38
+life p3 40
+life p4 40
+damage @watch 2
+events TriggerPend 1

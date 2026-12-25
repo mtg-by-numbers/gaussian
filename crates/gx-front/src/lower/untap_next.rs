@@ -10,9 +10,9 @@
 //! The effect names the object's controller as it resolves (CR 608.2h): that
 //! seat's next untap step skips untapping the object, once. Its evaluation is
 //! a snapshot or a live effect on the source or targets, which name the same
-//! objects (CR 611.2c); a live effect over a set (it would also reach permanents that
-//! come under that player's control later) keeps the
-//! `EffectEvaluation::LiveObjects` refusal. Any other change keeps the shared
+//! objects (CR 611.2c); a live effect over a set (it also reaches permanents that
+//! come under that player's control later) is `Effect::SkipNextUntapLive(set)`,
+//! unless its filter only names objects. Any other change keeps the shared
 //! lowering's refusal; a second change refuses `shape:untap next changes`.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
@@ -22,7 +22,7 @@ use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::change::Change;
 use gx_ir::effect::Effect;
-use gx_ir::filter::{ObjRef, ObjSet};
+use gx_ir::filter::{Filter, ObjRef, ObjSet};
 use gx_ir::rule::Rule;
 
 /// The duration this module lowers.
@@ -95,11 +95,24 @@ fn objects(a: &Value) -> Result<&Value, Refusal> {
         .ok_or_else(|| shape("untap next objects"))
 }
 
+/// Whether `f` passes named objects only ("this creature and that one"): the
+/// set is the same however late it is read (CR 611.2c).
+fn names_objects(f: &Filter) -> bool {
+    match f {
+        Filter::SameObject(_) => true,
+        Filter::AnyOf(fs) => fs.iter().all(names_objects),
+        Filter::AllOf(fs) => fs.iter().any(names_objects),
+        _ => false,
+    }
+}
+
 fn skip_next(a: &Value, set: ObjSet) -> Result<Effect, Refusal> {
     // CR 611.2c: a live effect on one designated object (an arm of "those
     // creatures" too) names the same object a snapshot does; `evaluation`
     // takes both there and refuses a live one on any other set.
     evaluation(a)?;
+    let live = a.get("evaluation").and_then(Value::str) == Some("LiveObjects");
+    let live = live && matches!(&set, ObjSet::Zone { filter, .. } if !names_objects(filter));
     if kind(a.get("source").unwrap_or(&Value::Null)) != Some("Source") {
         return Err(shape("effect source"));
     }
@@ -117,5 +130,9 @@ fn skip_next(a: &Value, set: ObjSet) -> Result<Effect, Refusal> {
         Some(Err(e)) => return Err(e),
         _ => return Err(shape("untap next changes")),
     }
-    Ok(Effect::SkipNextUntap(set))
+    Ok(if live {
+        Effect::SkipNextUntapLive(set)
+    } else {
+        Effect::SkipNextUntap(set)
+    })
 }

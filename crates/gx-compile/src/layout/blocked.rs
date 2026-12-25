@@ -78,14 +78,19 @@ pub(super) fn pair_cond(
             0,
         ));
     }
-    // The blocked creature's row reads the blocker as the other one.
-    let blocked = matches!(ev, TriggerEvent::BecomesBlockedBy(_));
+    // The blocked creature's row reads the blocker as the other one, and a row
+    // about the object dealt damage reads the source of that damage (CR 120.3).
+    let value = match ev {
+        TriggerEvent::Damage(_) => cond::PAIR_DAMAGE_SOURCE,
+        TriggerEvent::BecomesBlockedBy(_) => 1,
+        _ => 0,
+    };
     Ok((
         Cond {
             kind: cond::BLOCK_PAIR_OTHER,
             filter: filter::compile(other, Site::Other, st)?,
             cmp: cmp::EQ,
-            value: i16::from(blocked),
+            value,
         },
         0,
     ))

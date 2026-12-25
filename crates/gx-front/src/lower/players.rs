@@ -55,7 +55,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "players/9";
+pub const VERSION: &str = "players/10";
 
 /// The effect a body instruction `i` of kind `ForEachPlayer` lowers to, or `None` for today's `Instruction::<kind>` refusal (`super::flow::instruction`).
 pub fn instruction(i: &Value) -> Option<Result<Effect, Refusal>> {
@@ -143,13 +143,22 @@ fn for_each(a: &Value) -> Result<Effect, Refusal> {
     let (seats, only) = match matching(set) {
         Some((outer, m)) => (
             seats(outer)?,
-            Some(poisoned(m, a).or_else(|e| attacking(m, a).ok_or(e))?),
+            Some(
+                poisoned(m, a)
+                    .or_else(|e| attacking(m, a).ok_or(e))
+                    .or_else(|e| moved_by(m, a).map_err(|_| e))?,
+            ),
         ),
         // CR 608.2c: "its controller", the players who controlled a moved object.
         None if kind(set) == Some("Matching") => (Seats::All, Some(moved_by(args(set), a)?)),
         None => (seats(set)?, None),
     };
-    let moved = matches!(&only, Some(Cond::Compare(Num::Count(_), ..)));
+    let counts = |c: &Cond| matches!(c, Cond::Compare(Num::Count(_), ..));
+    let moved = match &only {
+        Some(Cond::Not(c)) => counts(c),
+        Some(c) => counts(c),
+        None => false,
+    };
     let null = |k: &str| a.get(k).is_none_or(Value::is_null);
     if !null("starting_with") {
         return Err(shape("for each starting player"));
@@ -261,7 +270,10 @@ pub fn attackers_loop(ins: &[Value], at: usize) -> Option<(usize, Result<Vec<Eff
     let set = args(i)
         .get("operation")
         .and_then(|o| args(o).get("players"))?;
-    let (_, m) = matching(set)?;
+    let m = match matching(set) {
+        Some((_, m)) => m,
+        None => args(Some(set).filter(|s| kind(s) == Some("Matching"))?),
+    };
     let n = m.get("binding")?.int()?;
     let own = format!(r#"{{"kind":"One","args":{{"kind":"Bound","args":{n}}}}}"#);
     let body = Value::Obj(vec![(
@@ -279,7 +291,9 @@ pub fn attackers_loop(ins: &[Value], at: usize) -> Option<(usize, Result<Vec<Eff
         ("players".into(), set.clone()),
         ("starting_with".into(), Value::Null),
     ]);
-    attacking(m, &each).map(|_| (1, for_each(&each).map(|e| vec![e])))
+    attacking(m, &each)
+        .or_else(|| moved_by(m, &each).ok())
+        .map(|_| (1, for_each(&each).map(|e| vec![e])))
 }
 
 /// Whether `e` leaves every creature attacking as it was: life, a draw, a mill,
@@ -310,15 +324,20 @@ fn moved_by(m: &Value, a: &Value) -> Result<Cond, Refusal> {
         return Err(deny());
     }
     let c = m.get("condition").ok_or_else(deny)?;
-    match super::flow::condition(c).map_err(|_| deny())? {
-        Cond::Compare(Num::Count(set), Cmp::Gt, Num::Fixed(0))
-            if matches!(&*set, ObjSet::MovedBefore(_, f)
-                if **f == Filter::Controller(Relation::Bound(bound))) =>
-        {
-            Ok(Cond::Compare(Num::Count(set), Cmp::Gt, Num::Fixed(0)))
-        }
-        _ => Err(deny()),
-    }
+    let theirs = |set: &ObjSet| match set {
+        ObjSet::MovedBefore(_, f) => **f == Filter::Controller(Relation::Bound(bound)),
+        ObjSet::MovedWhere(_, f) => **f == Filter::Owner(Relation::Bound(bound)),
+        // Only the wrong lowering `per-player-reads-all-players` writes it.
+        ObjSet::Moved(_) => crate::toggle::on("per-player-reads-all-players"),
+        _ => false,
+    };
+    let some = |c: &Cond| matches!(c, Cond::Compare(Num::Count(set), Cmp::Gt, Num::Fixed(0)) if theirs(set));
+    let c = super::flow::condition(c).map_err(|_| deny())?;
+    let ok = match &c {
+        Cond::Not(c) => some(c),
+        c => some(c),
+    };
+    if ok { Ok(c) } else { Err(deny()) }
 }
 
 /// Whether `e` leaves every player's poison counters as they are.

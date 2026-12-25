@@ -345,6 +345,12 @@ fn match_look_take<'a>(ins: &'a [Value], at: usize) -> Option<Match<'a>> {
     })
 }
 
+/// Whether a reveal until one card, its move and the rest under the library in a random order
+/// start at `ins[at]`: a chain read here whole, when nothing after it names the cards.
+pub(crate) fn is_reveal_until(ins: &[Value], at: usize) -> bool {
+    match_reveal_until(ins, at).is_some()
+}
+
 fn match_reveal_until<'a>(ins: &'a [Value], at: usize) -> Option<Match<'a>> {
     let (Some(rev_res), "RevealUntil", rua) = effect_op(ins.get(at)?)? else {
         return None;

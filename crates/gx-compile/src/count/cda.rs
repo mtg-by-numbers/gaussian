@@ -3,6 +3,8 @@
 //! mana symbols (devotion, graveyard chroma), greatest mana value, and small
 //! positive constant multipliers.
 
+mod filtered;
+
 use super::{
     COUNT_DISTINCT_SHIFT, EXT_DISTINCT_TYPES, EXT_FLAGS, REL_YOU, SCALE_EXT, SCALE_MAX,
     distinct_on_field, ext_of, pack, pack_scale, packed, sum, turn_tally, zone_of,
@@ -57,6 +59,7 @@ fn size_base(v: &Value, st: &Subtypes) -> Option<(u64, u16)> {
         .or_else(|| distinct_names(v, st))
         .or_else(|| mana_symbols(v, st))
         .or_else(|| max_mv(v, st))
+        .or_else(|| filtered::pack_cda(v, st))
 }
 
 /// CR 201.2, 604.3: different names among battlefield permanents (e.g. lands

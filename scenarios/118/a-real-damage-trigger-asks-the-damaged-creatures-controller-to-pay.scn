@@ -1,0 +1,48 @@
+# A real 1/1 (Oracle id d287c11e-0684-42ed-abdb-758852ed0502) that deals combat
+# damage to a creature destroys that creature unless its controller pays {2} (CR
+# 118.12a, 603.2). The 1/4 that blocks is p2's: p2, not the attacker's
+# controller, is asked, declines, and the 1/4 is destroyed.
+scenario a-real-damage-trigger-asks-the-damaged-creatures-controller-to-pay
+cites 118.12a 608.2h
+source cr-rule 118.12a
+seats 2
+format duel
+tag combat damage trigger cost oracle
+def "Blight Mite" oracle d287c11e-0684-42ed-abdb-758852ed0502
+def "Gate Watch" oracle 1ef5003c-f540-4cdc-913f-7d5280ad9f62
+def "Bay Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Blight Mite" as @mite
+card p2 battlefield "Gate Watch" as @watch
+card p2 battlefield "Bay Shore" as @i1
+card p2 battlefield "Bay Shore" as @i2
+card p1 library "Moss Bear" x 5
+card p2 library "Moss Bear" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @mite p2
+p1 pass
+p2 pass
+p2 block @watch @mite
+p1 pass
+p2 pass
+p1 pass
+p2 activate @i1
+p2 activate @i2
+p2 pass
+p1 pass
+
+[expect]
+decision p2 choose
+zone @watch battlefield
+
+[actions]
+p2 choose no
+
+[expect]
+zone @watch graveyard
