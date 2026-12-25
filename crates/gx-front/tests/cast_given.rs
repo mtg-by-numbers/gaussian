@@ -133,13 +133,18 @@ fn the_real_faces_lower() {
     assert_eq!(casts(&abs, Zone::Hand), 1, "{abs:?}");
 }
 
-/// CR 601.2a, 402.1, 112.2: on a "whenever you cast" trigger, `CasterOf(Candidate)`
-/// is the ability's controller; on any other player set it stays refused.
+/// CR 601.2a, 401.1, 402.1, 108.3, 112.2: `CasterOf(Candidate)` lowers for
+/// controller-only positive casts (`OwnedBy(You)` + `SpellCastFrom`), for
+/// non-controller positive casts (`SpellCastFromCaster`), and for negated
+/// "from anywhere other than its caster's hand" casts (`Not(SpellCastFromCaster)`).
 #[test]
-fn caster_of_candidate_hand_lowers_only_for_controller_casts() {
+fn caster_of_candidate_hand_and_library_lower_positive_and_negated() {
     let caster = r#"{"kind":"One","args":{"kind":"CasterOf","args":{"kind":"Candidate"}}}"#;
-    let from = format!(r#"{{"Players":{{"players":{caster},"zone":"Hand"}}}}"#);
-    let (inner, lead) = flow::cast_zone_of_event(&event(&cast("null", &from)))
+    let from_hand = format!(r#"{{"Players":{{"players":{caster},"zone":"Hand"}}}}"#);
+    let from_lib = format!(r#"{{"Players":{{"players":{caster},"zone":"Library"}}}}"#);
+
+    // Controller positive hand: keeps OwnedBy(You) + SpellCastFrom(Hand).
+    let (inner, lead) = flow::cast_zone_of_event(&event(&cast("null", &from_hand)))
         .expect("a cast event")
         .expect("lowers");
     assert_eq!(
@@ -150,14 +155,74 @@ fn caster_of_candidate_hand_lowers_only_for_controller_casts() {
     );
     let owned = format!(r#"{{"args":{YOU},"kind":"OwnedBy"}}"#);
     assert_eq!(inner, event(&owned));
+
+    // Controller positive library: OwnedBy(You) + SpellCastFrom(Library).
+    let (inner, lead) = flow::cast_zone_of_event(&event(&cast("null", &from_lib)))
+        .expect("a cast event")
+        .expect("lowers");
+    assert_eq!(
+        lead,
+        Some(Effect::Intervening(Cond::OnEvent(Box::new(
+            Cond::SpellCastFrom(Zone::Library)
+        ))))
+    );
+    assert_eq!(inner, event(&owned));
+
+    // Any-player positive hand: SpellCastFromCaster(Hand), no OwnedBy(You) in spell filter.
     let any_ev = v(&format!(
         r#"{{"Spell":{{"event":"Cast","players":{{"kind":"All"}},"spells":{}}}}}"#,
-        cast("null", &from)
+        cast("null", &from_hand)
     ));
+    let (inner, lead) = flow::cast_zone_of_event(&any_ev)
+        .expect("a cast event")
+        .expect("lowers");
     assert_eq!(
-        flow::cast_zone_of_event(&any_ev)
+        lead,
+        Some(Effect::Intervening(Cond::OnEvent(Box::new(
+            Cond::SpellCastFromCaster(Zone::Hand)
+        ))))
+    );
+    assert_eq!(
+        inner,
+        v(r#"{"Spell":{"event":"Cast","players":{"kind":"All"},"spells":{"kind":"Any"}}}"#)
+    );
+
+    // Controller and opponent negated hand: Not(SpellCastFromCaster(Hand)), no OwnedBy(You).
+    let not_hand = format!(r#"{{"kind":"Not","args":{}}}"#, cast("null", &from_hand));
+    let (inner, lead) = flow::cast_zone_of_event(&event(&not_hand))
+        .expect("a cast event")
+        .expect("lowers");
+    assert_eq!(
+        lead,
+        Some(Effect::Intervening(Cond::OnEvent(Box::new(Cond::Not(
+            Box::new(Cond::SpellCastFromCaster(Zone::Hand))
+        )))))
+    );
+    assert_eq!(inner, event(r#"{"kind":"Any"}"#));
+
+    let opp_ev = v(&format!(
+        r#"{{"Spell":{{"event":"Cast","players":{{"args":{{"kind":"AbilityController"}},"kind":"OpponentsOf"}},"spells":{not_hand}}}}}"#
+    ));
+    let (inner, lead) = flow::cast_zone_of_event(&opp_ev)
+        .expect("a cast event")
+        .expect("lowers");
+    assert_eq!(
+        lead,
+        Some(Effect::Intervening(Cond::OnEvent(Box::new(Cond::Not(
+            Box::new(Cond::SpellCastFromCaster(Zone::Hand))
+        )))))
+    );
+    assert_eq!(
+        inner,
+        v(r#"{"Spell":{"event":"Cast","players":{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"},"spells":{"kind":"Any"}}}"#)
+    );
+
+    // Negated "was cast" without a zone refuses.
+    let not_any = format!(r#"{{"kind":"Not","args":{}}}"#, cast("null", "null"));
+    assert_eq!(
+        flow::cast_zone_of_event(&event(&not_any))
             .expect("a cast event")
             .err(),
-        Some("shape:cast from one player's zone in a cast trigger".to_owned())
+        Some("shape:negated cast without a zone".to_owned())
     );
 }

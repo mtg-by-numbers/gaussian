@@ -1,0 +1,45 @@
+# CR 604.3a, 613.4a, 205.2a: a real */2 artifact creature (Oracle id
+# d9806ba7-8af4-4e8e-9238-7bc40c6bee0b) defines its power as the number of
+# artifact creatures its controller controls. A non-creature artifact and a
+# non-artifact creature do not count (1/2 on battlefield and in hand); casting
+# a second artifact creature raises both to 2/2.
+scenario a-real-creature-defines-power-by-artifact-creatures-you-control
+cites 604.3a
+source cr-rule 604.3a
+seats 2
+format duel
+tag layer cda types oracle
+def "Alloy Drone" oracle d9806ba7-8af4-4e8e-9238-7bc40c6bee0b
+def "Alloy Scout" oracle 2dfafd63-83fb-4783-8e12-30018680a905
+def "Brass Bauble" oracle 011ff7a5-6bce-4784-a19b-e74f7b49b8f1
+def "Green Cub" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Deep Woods" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Alloy Drone" as @drone
+card p1 hand "Alloy Drone" as @in_hand
+card p1 battlefield "Brass Bauble"
+card p1 battlefield "Green Cub"
+card p1 hand "Alloy Scout" as @scout
+mana p1 {1}
+card p1 library "Deep Woods" x 5
+card p2 library "Deep Woods" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @drone 1
+toughness @drone 2
+power @in_hand 1
+toughness @in_hand 2
+
+[actions]
+p1 cast @scout
+p1 pass
+p2 pass
+
+[expect]
+power @drone 2
+toughness @drone 2
+power @in_hand 2
+toughness @in_hand 2

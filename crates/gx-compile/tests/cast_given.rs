@@ -43,12 +43,75 @@ fn row(c: &Card) -> layout::Row {
 /// routine holds no re-test.
 #[test]
 fn the_row_tests_the_zone_the_event_carries() {
-    for (zone, want) in [(Zone::Hand, 2), (Zone::Graveyard, 4), (Zone::Exile, 6)] {
+    for (zone, want) in [
+        (Zone::Library, 1),
+        (Zone::Hand, 2),
+        (Zone::Graveyard, 4),
+        (Zone::Exile, 6),
+    ] {
         let r = row(&card(zone));
         let t = &r.triggers[0].cond;
-        assert_eq!((t.kind, t.value), (cond::EVENT_CAST_FROM, want), "{zone:?}");
+        assert_eq!(
+            (t.kind, t.cmp, t.value),
+            (cond::EVENT_CAST_FROM, gx_prog::filter::cmp::EQ, want),
+            "{zone:?}"
+        );
         assert!(!r.mech.cast_from && !r.reads_cast_from(), "{zone:?}");
     }
+}
+
+/// CR 601.2a, 603.2, 108.3: `SpellCastFromCaster` sets `EVENT_CAST_CASTER_OWNS`
+/// on `cond::EVENT_CAST_FROM`, and `Cond::Not` sets `cmp::NE`.
+#[test]
+fn caster_owned_and_negated_event_cast_rows_encode_flags_and_cmp() {
+    let make = |c: Cond| Card {
+        types: vec![CardType::Creature],
+        abilities: vec![Ability::Triggered {
+            event: TriggerEvent::Cast {
+                players: PlayerSet::All,
+                spells: Filter::Any,
+            },
+            body: Body {
+                effects: vec![
+                    Effect::Intervening(Cond::OnEvent(Box::new(c))),
+                    Effect::GainLife(
+                        PlayerSet::One(PlayerRef::You),
+                        gx_ir::value::Value::Fixed(1),
+                    ),
+                ],
+                ..Default::default()
+            },
+        }],
+        ..Card::default()
+    };
+    let pos = row(&make(Cond::SpellCastFromCaster(Zone::Hand))).triggers[0].cond;
+    assert_eq!(
+        (pos.kind, pos.cmp, pos.value),
+        (
+            cond::EVENT_CAST_FROM,
+            gx_prog::filter::cmp::EQ,
+            2 | cond::EVENT_CAST_CASTER_OWNS
+        )
+    );
+    let neg = row(&make(Cond::Not(Box::new(Cond::SpellCastFromCaster(
+        Zone::Hand,
+    )))))
+    .triggers[0]
+        .cond;
+    assert_eq!(
+        (neg.kind, neg.cmp, neg.value),
+        (
+            cond::EVENT_CAST_FROM,
+            gx_prog::filter::cmp::NE,
+            2 | cond::EVENT_CAST_CASTER_OWNS
+        )
+    );
+    let neg_exile = row(&make(Cond::Not(Box::new(Cond::SpellCastFrom(Zone::Exile))))).triggers[0]
+        .cond;
+    assert_eq!(
+        (neg_exile.kind, neg_exile.cmp, neg_exile.value),
+        (cond::EVENT_CAST_FROM, gx_prog::filter::cmp::NE, 6)
+    );
 }
 
 /// CR 404.1, 108.3: "from your graveyard" is the zone plus an owner test of the
@@ -89,6 +152,18 @@ fn the_real_faces_compile() {
         ("55e4d4b2-1bd8-4c29-a21a-c014a974b715", 0),
         ("1b3d7411-7a25-4353-83c0-d09525a4fa08", 0),
         ("258f5045-3aa7-4b95-a15f-3172577294a8", 0),
+        // Real creatures casting from anywhere other than their caster's hand (#7326).
+        ("23f86ee2-b1e3-45c2-bfd5-044919033922", 1),
+        ("292aafef-8945-4827-90b2-1dd9764e517b", 1),
+        ("3778e06c-62c7-4b8f-90ff-b2fc2d2e213c", 1),
+        ("52925539-423a-42ec-91b9-0d39e7df565c", 1),
+        ("7986908d-8af2-465a-8597-26e92ca2f1c9", 1),
+        ("89505f24-6c96-4062-8171-1851f7e7395b", 1),
+        ("8fb39f48-10a1-4d9c-870a-eeda070bf12b", 1),
+        ("95e66851-7aff-4559-91b4-6b8a95c6e1f8", 1),
+        ("afacc200-16ff-40f3-9d43-268438131d24", 1),
+        ("b32484ee-c7d8-472d-818f-2c37783d028a", 1),
+        ("e4275202-4960-4cde-b941-27be8163ad6e", 1),
     ] {
         let l = ix.lower_one(oid).expect("lower_one").expect("lowers");
         let r = match compile(&l.card, &Subtypes::default()) {

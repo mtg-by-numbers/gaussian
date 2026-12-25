@@ -16,6 +16,7 @@ use gx_state::rng::ChanceSource;
 use crate::control::admit::combat_tax;
 use crate::control::cast::autopay;
 use crate::control::pay::ABANDON;
+use crate::control::spend::{self, Way};
 use crate::control::{
     Ask, Ctx, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError, activate,
 };
@@ -118,14 +119,31 @@ fn load_plan<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.read(f.at as usize + lay.plan, 8).to_le_bytes()
 }
 
+/// The seat that pays in declaration frame `f`, and the locked total (CR 508.1h, 509.1d).
+pub(in crate::control) fn owed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> (u8, Pips) {
+    let lay = if f.kind == FrameKind::DeclareBlockers {
+        super::block::PAY_LAYOUT
+    } else {
+        super::attack::PAY_LAYOUT
+    };
+    let seat = cx.read(f.at as usize + lay.seat, 1) as u8;
+    (seat, load_plan(cx, f, lay))
+}
+
 /// Opens the mana window (CR 508.1i, 509.1e): automatic payment when enabled,
 /// else a `Choose` decision (`Topic::Mana`) while mana abilities exist, else
-/// straight to `pay_pc`.
+/// straight to `pay_pc`. At `pay_pc` it pays ([`stage`]).
 pub(super) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     lay: Layout,
 ) -> Result<Flow, StepError> {
+    if f.pc == lay.pay_pc {
+        return stage(cx, f, lay);
+    }
     let seat = cx.read(f.at as usize + lay.seat, 1) as u8;
     // Engine points: the mana window never opens (CR 508.1i, 509.1e).
     if (lay.block && gx_state::mutant::on("block-mana-window-skipped"))
@@ -167,13 +185,17 @@ pub(super) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     cx.set_pc(f.at, lay.pay_pc).map(|()| Flow::Continue)
 }
 
-/// Lists the mana window's legal actions (CR 508.1i, 509.1e).
+/// Lists the mana window's legal actions (CR 508.1i, 509.1e), and at `pay_pc` the ways to pay
+/// that leave different mana (CR 118.3a).
 pub(super) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     lay: Layout,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
+    if f.pc == lay.pay_pc {
+        return spend::list(cx, f, sink);
+    }
     cx.pull(gx_view::derive::ViewId::SbaCand)?;
     let seat = cx.read(f.at as usize + lay.seat, 1) as u8;
     let t = load_plan(cx, f, lay);
@@ -196,13 +218,18 @@ pub(super) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     Ok(())
 }
 
-/// Answers the mana window: activates a mana ability, pays, or abandons.
+/// Answers the mana window: activates a mana ability, pays, or abandons. At `pay_pc` it pays with
+/// the mana that `action` names (CR 118.3a).
 pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     lay: Layout,
     action: u32,
 ) -> Result<(), StepError> {
+    if f.pc == lay.pay_pc {
+        let way = spend::answered(cx, f, action)?;
+        return pay(cx, f, lay, Some(way));
+    }
     let seat = cx.read(f.at as usize + lay.seat, 1) as u8;
     let t = load_plan(cx, f, lay);
     super::pull(cx)?;
@@ -242,13 +269,53 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     }
 }
 
-/// Pays the locked cost from `seat`'s pool (CR 508.1j, 509.1f) and closes the
-/// undo mark, returning `Ok(true)`. When the pool cannot pay, rolls back to
-/// the frame's undo mark (CR 734.1) and returns `Ok(false)`.
-pub(super) fn pay_or_rollback<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Stage `pay_pc`: the payer says which mana is spent where two ways leave different mana
+/// (CR 118.3a), then the declaration is paid (CR 508.1j, 509.1f).
+fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     lay: Layout,
+) -> Result<Flow, StepError> {
+    // Engine points (wrong): the engine takes its own pick (CR 118.3a).
+    let own = (lay.block && gx_state::mutant::on("block-mana-not-asked"))
+        || (!lay.block && gx_state::mutant::on("attack-mana-not-asked"));
+    if !own && spend::asks(cx, f)? {
+        let seat = cx.read(f.at as usize + lay.seat, 1) as u8;
+        return Ok(Flow::Decide(Ask {
+            seat,
+            answerer: seat,
+            kind: DecisionKind::Choose,
+        }));
+    }
+    pay(cx, f, lay, None).map(|()| Flow::Continue)
+}
+
+/// Pays, with the mana `way` names if it does, and moves the declaration on; rolls it back when the
+/// pool cannot pay.
+fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    lay: Layout,
+    way: Option<Way>,
+) -> Result<(), StepError> {
+    if !pay_or_rollback(cx, f, lay, way)? {
+        return Ok(());
+    }
+    if lay.block {
+        super::block::paid(cx, f)
+    } else {
+        enter(cx, f.at, super::attack::pc::OBSERVE)
+    }
+}
+
+/// Pays the locked cost from `seat`'s pool (CR 508.1j, 509.1f) and closes the
+/// undo mark, returning `Ok(true)`. When the pool cannot pay, rolls back to
+/// the frame's undo mark (CR 734.1) and returns `Ok(false)`.
+fn pay_or_rollback<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    lay: Layout,
+    way: Option<Way>,
 ) -> Result<bool, StepError> {
     let seat = cx.read(f.at as usize + lay.seat, 1) as u8;
     let t = load_plan(cx, f, lay);
@@ -258,7 +325,14 @@ pub(super) fn pay_or_rollback<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     let unpaid = (lay.block && gx_state::mutant::on("block-cost-unpaid"))
         || (!lay.block && gx_state::mutant::on("attack-cost-unpaid"));
     // Engine point: a block paid in full is still rolled back (CR 509.1f).
-    let paid = unpaid || mana::pay(cx, seat, &t, admit)?;
+    let paid = match way.filter(|_| !unpaid) {
+        Some(take) => {
+            let cells = mana::pool(cx.g, seat);
+            mana::spend(cx, seat, (cells, take))?;
+            true
+        }
+        None => unpaid || mana::pay(cx, seat, &t, admit)?,
+    };
     if paid && !(lay.block && gx_state::mutant::on("block-paid-rolled-back")) {
         close_if_marked(cx, f, lay)?;
         return Ok(true);

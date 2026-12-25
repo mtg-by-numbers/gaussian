@@ -627,6 +627,12 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   proved yield reaches the fixed cells and a single-unit alternative; a source
   whose proved arm is several units of one chosen colour stays one flexible
   unit, which is still guaranteed and keeps its colour choice.
+- **A loop that adds no mana takes none away.** "Each opponent gains 1 life", the greatest power
+  among a set and a count of others of a type are loops of the routine. One that holds no `ADD_MANA`
+  and cannot be left early runs to its end whatever the board holds, so what stands beside it is added
+  as without it (CR 605.3b, 608.2c; `potential::branch::silent`). A loop that adds mana itself can run
+  no times and still guarantees nothing. `gx-bench`'s `single_sources` test puts every permanent of the
+  release with a mana ability alone on the battlefield and asks for the spells it pays for.
 - **Multi-unit alternatives (exact counted buckets).** A source whose two or
   more cost-free ready mana abilities add several units, unequal amounts, or
   differently restricted keys (for example `{R}{R}` or `{G}{G}`, `{G}` or
@@ -2004,9 +2010,9 @@ of every way; one way left is taken without a question. The judge is asked where
 filter's own pick asks it (`filter::judged`), and for at most 32 ways: with more,
 all are listed. With more ways than a list of actions holds (`legal::LIST`,
 1,024), or where that is not known after 4,096 takings tried, nothing is asked and
-the engine takes its own way. Automatic payment asks nothing. Attack and block
-costs (508.1, 509.1) and the mana paid to change or repeat a die roll (706.2) still
-take the engine's own way.
+the engine takes its own way. Automatic payment asks nothing. A declaration of
+attackers or blockers asks the same at its stage `PAY` (508.1j, 509.1f); it is a payment inside no other, so no
+way is left out. The mana paid to change or repeat a die roll (706.2) still takes the engine's own way.
 
 **A tap in the cost comes after the mana (601.2g, 601.2h).** The permanents
 that conspire, an alternative, an additional, a flashback or a spliced cost taps
