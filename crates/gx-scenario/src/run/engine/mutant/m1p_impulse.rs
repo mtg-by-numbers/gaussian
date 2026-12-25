@@ -51,7 +51,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::PermitsListPlainCardsOnly,
-        &["601.3e", "702.103a", "712.8b", "719.3"],
+        &["601.3e", "702.103a"],
         &[
             "a-real-bestow-card-is-cast-bestowed-from-exile-by-a-may-play",
             "a-real-prototype-card-is-cast-prototyped-from-a-graveyard-by-a-may-play",

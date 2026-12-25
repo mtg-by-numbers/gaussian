@@ -4,8 +4,8 @@
 # is a land (CR 305.9; Oracle id 2ac1c95c-2a9d-40bc-9cad-9cadfa3f19f7); a transforming one with its
 # front face up alone (CR 712.8; Oracle id 7552a9b4-b82f-491f-ad52-e271cf730211).
 scenario a-real-double-faced-card-is-cast-by-its-castable-faces-under-a-may-play
-cites 712.8b
-source cr-rule 712.8b
+cites 601.3e
+source cr-rule 601.3e
 seats 2
 format duel
 tag cast exile oracle
