@@ -174,14 +174,10 @@ fn discover_of_a_computed_number_reads_it_once_and_clamps_it() {
     assert_eq!(ops, want(text));
 }
 
-/// CR 702.85a: the bottom takes a found card only beside a cast and with the
-/// rest on the bottom too.
+/// CR 702.85a: the bottom takes a found card only with the rest on the bottom
+/// too.
 #[test]
-fn a_bottom_destination_needs_a_cast_and_the_rest_on_the_bottom() {
-    assert_eq!(
-        refusal(reveal(PlayerRef::You, BOTTOM, Rest::Bottom, None)),
-        "engine:reveal until cast destination"
-    );
+fn a_bottom_destination_needs_the_rest_on_the_bottom() {
     assert_eq!(
         refusal(reveal(
             PlayerRef::You,
@@ -266,6 +262,70 @@ fn the_found_card_onto_the_battlefield_for_you() {
     assert_eq!(ops_of(&b), want(text));
 }
 
+/// CR 110.2a, 701.20a: from each opponent's library, the found card enters
+/// under that player or under you, and the rest stay for a later shuffle.
+#[test]
+fn the_found_card_of_another_library_enters_under_the_named_player() {
+    for (to, under) in [
+        (Dest::BattlefieldUnderOwner, "r0"),
+        (Dest::Battlefield, "ctx.controller"),
+    ] {
+        let b = Body {
+            effects: vec![Effect::ForEachPlayer(Box::new(ForEach {
+                binding: 0,
+                seats: Seats::Opponents,
+                body: vec![Effect::Library(Box::new(reveal(
+                    PlayerRef::Bound(0),
+                    to,
+                    Rest::Stay,
+                    None,
+                )))],
+            }))],
+            ..Default::default()
+        };
+        let text = format!(
+            "FOR_EACH_SEAT r0, #1, #14; SET_OP s1, s1, #0; LOAD r1, #256; \
+             MUL r1, r1, #256; ADD r1, r1, #1; TAKE_TOP s0, r0, r1; \
+             FOR_EACH_IN r2, s0, #13; REVEAL r2, #255; SET_ADD s1, r2, #0; \
+             TEST r3, #0, r2; JUMP_IF_NOT r3, #4; SET_ADD s1, r2, #1; \
+             PUT_ONTO_BATTLEFIELD r2, {under}, #0; NEXT #0; RET"
+        );
+        assert_eq!(ops_of(&b), want(&text));
+    }
+}
+
+/// CR 701.20a: with no cast the rest are exiled once the found card is put,
+/// not as they are revealed.
+#[test]
+fn the_rest_are_exiled_after_the_found_card_is_put() {
+    let b = body(vec![reveal(PlayerRef::You, HAND, Rest::Exile, None)]);
+    let text = "SET_OP s1, s1, #0; LOAD r0, #256; MUL r0, r0, #256; ADD r0, r0, #1; \
+        TAKE_TOP s0, ctx.controller, r0; FOR_EACH_IN r1, s0, #12; REVEAL r1, #255; \
+        SET_ADD s1, r1, #0; TEST r2, #0, r1; JUMP_IF_NOT r2, #3; SET_ADD s1, r1, #1; \
+        MOVE r1, #1, #0; MOVE_SET s1, #5, #0; RET";
+    assert_eq!(ops_of(&b), want(text));
+}
+
+/// CR 401.4, 608.2h: every revealed card to the bottom in the order the player
+/// picks, one at a time, and the found card's mana value kept for a later read.
+#[test]
+fn the_bottom_in_a_picked_order_keeps_the_found_cards_mana_value() {
+    let mut b = body(vec![reveal(PlayerRef::You, BOTTOM, Rest::BottomChosen, None)]);
+    b.effects.push(Effect::GainLife(
+        PlayerSet::One(PlayerRef::You),
+        Value::Expr(Box::new(Expr::Sum(Prop::ManaValue, ObjSet::Found(0)))),
+    ));
+    let text = "SET_OP s1, s1, #0; LOAD r2, #0; LOAD r0, #256; MUL r0, r0, #256; \
+         ADD r0, r0, #1; TAKE_TOP s0, ctx.controller, r0; FOR_EACH_IN r1, s0, #12; \
+         REVEAL r1, #255; SET_ADD s1, r1, #0; TEST r2, #0, r1; JUMP_IF_NOT r2, #4; \
+         GET r2, r1, #3; COUNT_SET r3, s1, #0; LE r3, r3, #1; JUMP_IF r3, #23; \
+         LOAD r4, #33025; SEARCH r4, #10, ctx.controller; SET_OP s1, s0, #3; \
+         MOVE_SET s0, #256, #0; COUNT_SET r3, s1, #0; LE r3, r3, #1; \
+         JUMP_IF r3, #23; JUMP #16; MOVE_SET s1, #256, #0; \
+         GAIN_LIFE ctx.controller, r2; RET";
+    assert_eq!(ops_of(&b), want(text));
+}
+
 /// The seam's other shapes refuse by name.
 #[test]
 fn what_the_lane_does_not_build_refuses() {
@@ -299,14 +359,15 @@ fn what_the_lane_does_not_build_refuses() {
         )),
         "engine:reveal until cast destination"
     );
+    // A cast and an order picked by the player (CR 401.4) are not built together.
     assert_eq!(
         refusal(reveal(
-            PlayerRef::Bound(0),
-            Dest::Battlefield,
-            Rest::Bottom,
-            None
+            PlayerRef::You,
+            BOTTOM,
+            Rest::BottomChosen,
+            Some(Value::Fixed(3))
         )),
-        "engine:reveal until another battlefield"
+        "engine:reveal until rest chosen"
     );
     // A seat nobody bound has no register.
     assert_eq!(

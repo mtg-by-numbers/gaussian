@@ -1,0 +1,62 @@
+# Four seats. A real creature (Oracle id 16f6438d-2a29-41cb-bf0c-4d02bd66112b)
+# reveals cards from the top of its controller's library until a basic land
+# card is revealed (CR 701.20b). Two cards are passed over, one of them a land
+# that is not basic; the basic land goes to the hand, the two to the
+# graveyard, and the card below it is not revealed. With no basic land left a
+# second activation reveals the whole library and buries it, and nothing goes
+# to the hand.
+scenario a-real-reveal-until-a-basic-land-takes-it-and-buries-the-rest
+cites 701.20b
+source cr-rule 701.20b
+seats 4
+format commander
+tag zone activate oracle multiplayer
+def "Stand-in Druid" oracle 16f6438d-2a29-41cb-bf0c-4d02bd66112b
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Hill Wolf" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Moss Plot" oracle 00b34fab-5a80-4a4d-b6cf-72479197677a
+
+[setup]
+card p1 battlefield "Stand-in Druid" as @druid
+card p1 battlefield "Stand-in Druid" as @druid2
+mana p1 {G}{G}
+card p1 library "Hill Wolf" as @a
+card p1 library "Moss Plot" as @b
+card p1 library "Plain Forest" as @f
+card p1 library "Hill Wolf" as @c
+card p1 library "Moss Plot" as @d
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @druid
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @f hand
+zone @a graveyard
+zone @b graveyard
+library p1 @c @d
+not-known @c p1
+events Reveal 3
+
+[actions]
+p1 activate @druid2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+count p1 hand 1
+count p1 library 0
+zone @c graveyard
+zone @d graveyard

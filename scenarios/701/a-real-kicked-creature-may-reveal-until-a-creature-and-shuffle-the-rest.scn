@@ -1,0 +1,88 @@
+# Four seats. A real creature with kicker (Oracle id
+# a85390b6-e90b-4d0c-9573-eb67ce01a0aa) enters. Not kicked, nothing triggers
+# (CR 702.33d). Kicked, its controller may reveal cards until a creature card is
+# revealed: the one who says no reveals and shuffles nothing; the one who says
+# yes puts the card found onto the battlefield and shuffles the others away
+# (CR 701.24a).
+scenario a-real-kicked-creature-may-reveal-until-a-creature-and-shuffle-the-rest
+cites 701.24a
+source cr-rule 701.24a
+seats 4
+format commander
+tag trigger zone kicker cast decision oracle multiplayer
+def "Stand-in Elemental" oracle a85390b6-e90b-4d0c-9573-eb67ce01a0aa
+def "Hill Wolf" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Moss Plot" oracle 00b34fab-5a80-4a4d-b6cf-72479197677a
+
+[setup]
+card p1 hand "Stand-in Elemental" as @e1
+card p1 hand "Stand-in Elemental" as @e2
+card p1 hand "Stand-in Elemental" as @e3
+mana p1 {3}{G}{G}{4}{G}{G}{G}{4}{G}{G}{G}
+card p1 library "Moss Plot" as @a
+card p1 library "Moss Plot" as @b
+card p1 library "Hill Wolf" as @found
+card p1 library "Moss Plot" as @c
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+tape shuffle p1 3 2 1
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e1 kick 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @e1 battlefield
+events Reveal 0
+
+[actions]
+p1 cast @e2 kick 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+decision p1 priority main1
+events Reveal 0
+events Shuffle 0
+library p1 @a @b @found @c
+
+[actions]
+p1 cast @e3 kick 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+decision p1 priority main1
+zone @found battlefield
+controller @found p1
+library p1 @c @b @a
+count p1 graveyard 0
+events Reveal 3
+events Shuffle 1
+tape-empty
