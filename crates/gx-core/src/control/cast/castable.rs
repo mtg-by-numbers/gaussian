@@ -385,22 +385,21 @@ fn printed<
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
     let (card, in_hand) = at;
+    if !in_hand && !command {
+        return Ok(false);
+    }
     // 307.5, 117.1a, 702.8a: a sorcery-timed face without printed flash in a
     // shut window is refused below whatever else holds, unless it is a
     // legendary instant or sorcery (205.4e's test comes first and may stall).
     // Without casting records nothing else can open the window, so the
-    // listing refuses it here, before the spell read.
+    // listing refuses it here, before the spell read. Pure lands and no-cost
+    // faces without casting records are also uncastable before reading the spell.
     let printed = prog.face(card, face);
-    if !CASTING
-        && printed.sorcery_timed
-        && !battle_at_instant(printed.types)
-        && !legend::is_legendary_spell(printed.types, printed.supertypes)
-        && memo.sorcery_shut(cx, seat)
-    {
+    if !CASTING && face_refused_early(cx, seat, &printed, memo) {
         return Ok(false);
     }
     let read = prog.spell(card, face); // read in place; the pricing path copies it
-    let Some(spell) = read.as_ref().filter(|_| in_hand || command) else {
+    let Some(spell) = read.as_ref() else {
         return Ok(false);
     };
     if cx.env.reads_hand_stack
@@ -504,6 +503,33 @@ fn printed<
         return list_help::pays_helped(cx, memo, seat, (slot, card, face), &t, admit);
     }
     list_help::pays_plain(cx, memo, seat, (slot, card, face), &spell, &red)
+}
+
+/// Fast pre-spell refusal for a face without casting records: sorcery-timed in
+/// a shut window (except legendary spells whose 205.4e check may stall), or an
+/// uncastable card type (e.g. a plain land) when no hand/stack static reads it.
+#[inline(always)]
+fn face_refused_early<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    printed: &gx_view::ce::part::Face,
+    memo: &mut Listing<MODS, FLEX>,
+) -> bool {
+    if printed.sorcery_timed
+        && !battle_at_instant(printed.types)
+        && !legend::is_legendary_spell(printed.types, printed.supertypes)
+        && memo.sorcery_shut(cx, seat)
+    {
+        return true;
+    }
+    !cx.env.reads_hand_stack && printed.types & UNCASTABLE != 0 && !land_and_more(printed.types)
 }
 
 /// Engine point `land-with-another-type-castable` (CR 300.2a): wrong, an

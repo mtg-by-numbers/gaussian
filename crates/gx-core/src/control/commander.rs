@@ -97,6 +97,29 @@ pub fn next_in_command<G: EmitStore>(g: &mut G, seat: u8, last: Option<u16>) -> 
         .min()
 }
 
+/// Inserts every commander `seat` owns in the command zone into `walk` in a
+/// single pass over the command zone segment (CR 903.8).
+#[inline]
+pub(in crate::control) fn add_in_command<G: EmitStore>(
+    g: &mut G,
+    seat: u8,
+    walk: &mut super::cast::SlotWalk,
+) {
+    let r = g.regions();
+    let seg = zone::segment(r.order, r.zones, r.index, zone::command(r.n));
+    if seg.is_empty() {
+        return;
+    }
+    for &s in seg {
+        if r.slots
+            .get(usize::from(s))
+            .is_some_and(|x| x.owner() == seat && cmdr::index_of(x.cmdr).is_some())
+        {
+            walk.insert(s);
+        }
+    }
+}
+
 /// The frame byte of the decided-commander mask: the two reserve bytes
 /// after the seat masks (09-sba-frame-map).
 pub(super) fn decided_at(f: FrameRef, sb: usize) -> usize {

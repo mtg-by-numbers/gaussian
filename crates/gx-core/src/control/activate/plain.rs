@@ -58,11 +58,36 @@ pub(crate) fn face_of<G: EmitStore, D: Buffer + ?Sized>(
     prog: &dyn Program,
     slot: u16,
 ) -> Option<(u16, u8)> {
-    let s = g.regions().slots.get(slot as usize).copied()?;
+    let r = g.regions();
+    let s = r.slots.get(slot as usize).copied()?;
     let v = d.view();
-    let hand = hand::zone_of(s.zone, zone::battlefield(g.regions().n)) != 0;
+    let hand = hand::zone_of(s.zone, zone::battlefield(r.n)) != 0;
     let copies = chars::copies(v.ce_orders) && !hand;
     chars::ability_face(prog, copies, &s, v.chars, slot.into())
+}
+
+/// Reads `(ability_face, chars_flags, status)` for a slot already verified to
+/// be on the battlefield in one store-region and view borrow, skipping the
+/// zone test and fast-pathing non-copied face-up front-face permanents.
+#[inline(always)]
+pub(crate) fn bf_slot_info<G: EmitStore, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    slot: u16,
+) -> (Option<(u16, u8)>, u8, u16) {
+    let Some(s) = g.regions().slots.get(usize::from(slot)).copied() else {
+        return (None, 0, zone::status::TAPPED);
+    };
+    let v = d.view();
+    let flags = chars::flags_at(v.chars, usize::from(slot));
+    let copies = chars::copies(v.ce_orders);
+    let at = if !copies && s.status & zone::status::FACE_DOWN == 0 && s.face == 0 {
+        Some((s.card, 0))
+    } else {
+        chars::ability_face(prog, copies, &s, v.chars, usize::from(slot))
+    };
+    (at, flags, s.status)
 }
 
 /// The broken-engine point that drops the granted abilities of mana sources.
