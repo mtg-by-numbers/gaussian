@@ -33,6 +33,7 @@ not-offered activate @theirs 0
 
 [actions]
 p1 activate @fa
+p1 choose 0
 
 [expect]
 decision p1 choose

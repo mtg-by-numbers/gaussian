@@ -388,6 +388,7 @@ fn tests_source(e: &Effect) -> bool {
             | Cond::MaxSpeed(_)
             | Cond::DayNight(_)
             | Cond::FlipWon
+            | Cond::FlipWonBy(_)
             | Cond::HighestAmong(..)
             | Cond::SubjectHadCounters
             | Cond::SubjectCounters(..)
@@ -573,6 +574,7 @@ fn compare_cond(a: &Value) -> Result<Cond, Refusal> {
     }
     if let Some(r) = super::lanes::m1p_history::occurred(left, t)
         .or_else(|| super::lanes::paid_cast::cond(left, t))
+        .or_else(|| super::lanes::dice::cond(left, t))
     {
         return r;
     }

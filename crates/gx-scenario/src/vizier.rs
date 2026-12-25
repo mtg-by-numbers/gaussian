@@ -654,6 +654,8 @@ impl<'a> Driver<'a> {
             RunRefusal::NotImpl(m) => Refusal::unsupported("engine:not-impl", m),
             RunRefusal::Refused(m) => Refusal::illegal(m),
         })?;
+        // A case that means other mana pays the cost itself (CR 118.3a).
+        self.eng.spend_unasked();
         self.sync_sticky_mana(before_step)?;
         self.made_resolving(resolving)
     }

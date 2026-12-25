@@ -29,6 +29,7 @@ castable @spark
 
 [actions]
 p1 cast @sunder target @target
+p1 choose 0
 
 [expect]
 decision p1 priority main1

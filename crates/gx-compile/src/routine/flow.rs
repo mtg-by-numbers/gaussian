@@ -693,6 +693,7 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
         // CR 732.1: the game's designation, read as the instruction runs.
         C::DayNight(d) => super::keyword_act::day_night_is(*d, t)?,
         C::FlipWon => cmps::flip_won(t)?,
+        C::FlipWonBy(p) => cmps::flip_won_by(p, t)?,
         // Seam M1-IR2 (M1L-22): no routine op reads the subject's counters yet.
         C::SubjectHadCounters | C::SubjectCounters(..) | C::TributeNotPaid => cmps::not_built()?,
         // CR 603.2, 608.2h (seam M1Z-3): built by M1Z-13.

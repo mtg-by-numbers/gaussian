@@ -1097,6 +1097,13 @@ object, on the battlefield (`question::given`). Elsewhere a no stays "not known"
 A payment window that asks what is left once a giver goes first leaves out the abilities it gave
 (`Asked::gone_first`). `judge::Use::quick` names in the same way the only effect that gives a new creature
 the haste its {T} needs (CR 302.6), where the creature has none of its own.
+What else such an effect gives is told too where it changes no payment (`given::told`): an ability that
+adds no mana, a keyword like flying while no cost picks by keywords, a size while no cost and no amount
+reads one.
+
+A cost paid from two zones (craft, CR 702.167a; a forage, CR 701.61a) is two parts of the play's own cost,
+one for permanents and one for graveyard cards (`question::mixed`). The judge is asked once for each way
+to divide it: a yes to one is a yes, and only a no to all is a no.
 
 The judge is not asked where the card's move to the stack changes what a mana ability may take or
 what its condition reads (CR 601.2a), nor where mana pays as another type (CR 609.4b): it knows neither. Where a target could make the
@@ -1138,7 +1145,7 @@ Every caller has a line here, with what its question leaves out that could hurt.
 its line, and asks a `Partial` unless the last column says "nothing".
 
 <details>
-<summary>Every caller: 10 rows</summary>
+<summary>Every caller: 13 rows</summary>
 
 | Caller | Uses | Leaves out that could hurt |
 |---|---|---|
@@ -1149,6 +1156,7 @@ its line, and asks a `Partial` unless the last column says "nothing".
 | a play the walk hides (`question::ask::{cast, alternative, activation}`), and the cost or the X of a begun cast (`question::ask::announced`) | yes | nothing: the play's own cost is in the question |
 | a hidden mana ability, and each other one of its source (`activate::sacrifice::judged::{next, rows}`) | yes | nothing; the mana the ability's own cost takes is tried unit by unit |
 | what a mana ability gives up or taps (`activate::sacrifice::judged::dead`) | no | the mana, the life and the use of that ability: `Partial` |
+| a step of automatic payment (`activate::sacrifice::auto::instead`) | no | what `question::used` leaves out: not known then, and the step stands. An eighth of one question's work, for a payment has many steps |
 | a listed mana ability (`question::after`) | no | nothing; an ability that could be activated before its source is given up works on after that too, which can only turn a no into a yes (`Asked::outlast`) |
 | what is tapped for convoke or exiled for delve (`cast::{convoke, delve}::losing`) | no | the same; each way the picks can stand for pips is asked about |
 | the way out of a payment (`activate::sacrifice::judged::pays`, `question::ask::cannot`) | yes, no | nothing |
@@ -1973,6 +1981,22 @@ that leave it enough of them (`TapCost::due_after`).
 taps, moves or untaps the source when the source is gone by then (`costs::gone`, CR 118.3, 400.7):
 a mana ability can sacrifice it as it resolves.
 
+**The payer says which mana is spent (118.3a, 601.2h, 602.2b; `control::spend`).** At
+stage `PAY` a cast or an activation has written nothing of its payment. When two
+ways to pay leave different mana behind, the frame poses one `Choose` there, an
+option for each way: `CHOOSE | 0` is the way the engine takes when it does not
+ask, `CHOOSE | n` the `n`th way in pool cell order. The answer pays at once.
+Nothing is stored: the list is worked out from the pool, the locked total and the
+mana the cost admits each time it is read. Inside another payment, a way after
+which the judge says no for that payment (601.2g) is left out, unless it says so
+of every way; one way left is taken without a question. The judge is asked where a
+filter's own pick asks it (`filter::judged`), and for at most 32 ways: with more,
+all are listed. With more ways than a list of actions holds (`legal::LIST`,
+1,024), or where that is not known after 4,096 takings tried, nothing is asked and
+the engine takes its own way. Automatic payment asks nothing. Attack and block
+costs (508.1, 509.1) and the mana paid to change or repeat a die roll (706.2) still
+take the engine's own way.
+
 **A tap in the cost comes after the mana (601.2g, 601.2h).** The permanents
 that conspire, an alternative, an additional, a flashback or a spliced cost taps
 are chosen and tapped at stage `COSTS`, after `PAY`. The payer may tap them for
@@ -2130,6 +2154,12 @@ answering the window with those abilities in slot order, less the
   cost, and then, with its yield, the total? A float only turns mana of that
   potential into the same mana in the pool, so a no is final; where sources share
   a cost, or the potential is not exact, the question decides nothing.
+  Where all rules give no step, the judge is asked for a plan (`activate::judged_filter`, #6991): the count
+  can miss a payment, as where a land has another ability for restricted mana too. A plan of
+  nothing but sources that tap themselves, one at least for a mana cost, is begun, one step at each
+  opening. One that takes life, deals damage, gives an object up, leaves a colour to pick or uses convoke is
+  the seat's. So is one with a source whose ability does more than tap it for mana: takes or puts a counter,
+  or keeps it tapped through an untap step (its whole cost and effect are read, `only_taps`). The judge does not weigh creatures against other sources as the rule does.
 - **A source that gives up an object it chooses, after it.** When the filter
   step gives none and the potential pays the locked total (`activate::chosen`),
   the rule activates the lowest-slot, lowest-index ready mana ability with
@@ -2178,6 +2208,17 @@ answering the window with those abilities in slot order, less the
   payer should not end a payable cast or activation in a rollback (#6735). `offers
   --boards` counts the boards where it still does (`UNDONE`); the ones left hold
   sources that give objects up, or convoke or delve.
+- **A step that loses the payment is not taken.** The rules above for a source that costs more than
+  its `{T}` count the rest with one walk, which can give one object to two costs. So before such a
+  step the payment judge is asked once whether anything still pays after it
+  (`activate::sacrifice::auto::instead`, CR 601.2g, 601.2h, 118.3; #6746). Only a sure no changes the
+  step: then nothing the player could do after it would pay, and the first step of the judge's own
+  plan is taken. Yes or "not known", the rules' step stands. In the same way an object the judge
+  refuses (`judged::dead`) is not the one given up while the rules find another
+  (`sacrifice::auto::object`). Such a step is not taken either when it takes the last of the player's life:
+  it is legal (CR 119.4) and loses the game (CR 704.5a), so a plan that keeps a life goes first, and
+  without one the window is posed. One path still spends the last life: a source's own mana cost paid
+  for an activated ability by the tap-cost rules (#6746). A payment that plain taps pay asks nothing.
 - **A window of one free source is never posed.** When no step above gives one
   and the window the rule would pose lists one entry only, a mana ability of the
   mechanical shape (`{T}` and no other cost, any restriction class), the rule

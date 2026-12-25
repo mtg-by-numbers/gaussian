@@ -1,0 +1,35 @@
+# p1 controls a watcher of one or more creatures dying, which adds up the power of those creatures.
+# 33 creatures die at once, one of them with 3 power: the ability triggers once and reads all 33 as
+# they last were, 67 in all (CR 603.2c).
+scenario each-of-thirty-three-creatures-that-die-together-is-in-the-group-of-their-deaths
+cites 603.2c
+source cr-rule 603.2c
+seats 2
+format duel
+tag trigger zone batch
+def "Ash Ledger" enchantment triggered dies batch "LOAD r1, #0; FOR_EACH_OBJ r0, #0, #5; GET r2, r0, #1; ADD r1, r1, r2; NEXT #1; GAIN_LIFE ctx.controller, r1; RET" filter "event-group"
+def "Marsh Vole" creature 2/2
+def "Fen Stag" creature 3/3
+def "Sweep" sorcery cost {0} filter "creature" does "BATCH_OPEN; FOR_EACH_OBJ r0, #0, #4; DESTROY r0; NEXT #1; BATCH_CLOSE; RET"
+
+[setup]
+card p1 battlefield "Ash Ledger"
+card p2 battlefield "Marsh Vole" x 32
+card p2 battlefield "Fen Stag"
+card p1 hand "Sweep" as @sweep
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sweep
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+count p2 graveyard 33
+events TriggerPend 1
+life p1 87

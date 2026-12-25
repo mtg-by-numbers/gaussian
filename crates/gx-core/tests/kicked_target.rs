@@ -9,7 +9,9 @@ gx_alloc::install!();
 use gx_compile::layout::types;
 use gx_core::control::cast::{self, Asked};
 use gx_core::control::game::{self, Setup};
-use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
+use gx_core::control::{
+    Ctx, Decision, DecisionKind, Env, FrameKind, Outcome, StoreRng, apply, step,
+};
 use gx_core::legal::{arg_of, class, class_of};
 use gx_prog::casting::{self, Casting};
 use gx_prog::op::assemble;
@@ -298,7 +300,21 @@ impl World {
         step::<J, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env).unwrap()
     }
 
+    /// The position after answer `i`. Which mana pays the cost is taken as the engine would
+    /// (CR 118.3a).
     fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
+        let mut o = self.apply_one(d, i);
+        while let Outcome::Decision(q) = o
+            && q.kind == DecisionKind::Choose
+            && self.with(|cx| cx.frame(q.frame)).is_some_and(|f| {
+                f.kind == FrameKind::Cast && f.pc == gx_core::control::cast::stage::PAY
+            })
+        {
+            o = self.apply_one(&q, 0);
+        }
+        o
+    }
+    fn apply_one(&mut self, d: &Decision, i: u16) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         apply::<J, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env, d.tag, i)
@@ -587,8 +603,10 @@ fn unkicked_only_with_no_candidate_is_castable_only_when_kicker_payable() {
         }
         o = w0.apply(&d, 0);
     };
-    assert!(!w0.with(|cx| (0..cx.g.regions().slots.len() as u16)
-        .any(|si| cast::castable(cx, seat, si).unwrap_or(false))));
+    assert!(!w0.with(|cx| {
+        (0..cx.g.regions().slots.len() as u16)
+            .any(|si| cast::castable(cx, seat, si).unwrap_or(false))
+    }));
     let mut w = World::new(mk());
     let prio = w.until_cast(&[(3, 1), (5, 1)]);
     let cast_idx = (0..prio.count)

@@ -13,7 +13,8 @@
 use core::mem::offset_of;
 
 use gx_blob::StoreCodec as _;
-use gx_core::control::cast::autopay;
+use gx_compile::layout::types::INSTANT;
+use gx_core::control::cast::{self, autopay};
 use gx_core::control::game::{self, Options, Setup};
 use gx_core::control::step::id::MAIN1;
 use gx_core::control::{
@@ -33,6 +34,7 @@ use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Program};
+use gx_view::chars::{casting_active, kw};
 
 use gx_bench::real_cmdr::link::{self, List, Pool};
 
@@ -40,6 +42,10 @@ use super::Arena;
 
 type St = n4::Store;
 type Dv = n4::Derived;
+
+/// The mode and the face nibble of a cast from the graveyard with escape, or for a cost of its own
+/// (`gx_core::control::cast::origin::escape`).
+const YARD: (u8, u8) = (9, 3);
 
 const FILLER: u16 = 1;
 const ACT: u16 = 2;
@@ -611,6 +617,16 @@ impl Arena for Hand {
     fn activations(&mut self, d: &Decision) -> Vec<u32> {
         let seat = usize::from(d.seat);
         let mut out = vec![];
+        let bare = self.g.zone_slots(zone::stack(4)).is_empty();
+        for &s in self.g.zone_slots(zone::graveyard(seat)) {
+            let card = self.g.slots[usize::from(s)].card;
+            let row = self.book.face(card, 0);
+            // CR 117.1a: over a trigger only an instant, or a card with flash (702.8a), is cast.
+            let now = bare || row.types & INSTANT != 0 || row.keywords & kw::FLASH != 0;
+            if now && casting_active(&*self.book, card, 0).any(|c| c.legged()) {
+                out.push(legal::code(class::CAST, cast::operand(s, YARD.1, YARD.0)));
+            }
+        }
         for z in [
             zone::battlefield(4),
             zone::hand(seat),

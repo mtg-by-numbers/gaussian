@@ -227,10 +227,11 @@ impl<B: MarkOps> Regions<'_, B> {
 
         let (holder, first, count) = self.group_lki_holder(ev)?;
         let end = first.checked_add(count).ok_or(bad)?;
-        if end > self.targets.len() || count > stack_word::MAX_RUN {
+        if end > self.targets.len() || count > stack_word::MAX_GROUP {
             return Err(bad);
         }
 
+        // The members of a group are distinct, so one entry matches.
         let mut match_pos = [0usize; stack_word::MAX_RUN];
         let mut hits = 0usize;
         for pos in first..end {

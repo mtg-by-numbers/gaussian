@@ -188,7 +188,12 @@ impl<G: Layout> Game<G> {
         .map(|_| ())
     }
 
-    fn send(&mut self, seat: u8, want: u32, kind: Kind) -> Result<(), Refusal> {
+    pub(in crate::run::engine) fn send(
+        &mut self,
+        seat: u8,
+        want: u32,
+        kind: Kind,
+    ) -> Result<(), Refusal> {
         let a = Action {
             seat: Seat(seat),
             verb: Verb::Choose,
@@ -368,7 +373,8 @@ impl<G: Layout> Game<G> {
                 return Ok(());
             }
             if self.listed(code(class::DONE, 0))? {
-                return self.send(seat, code(class::DONE, 0), Kind::Pay);
+                self.send(seat, code(class::DONE, 0), Kind::Pay)?;
+                return self.spend_as_the_engine(seat).map(|_| ());
             }
             self.pay_window_auto_step(seat, &dec, &mut tried, (avoid, strict))?;
         }

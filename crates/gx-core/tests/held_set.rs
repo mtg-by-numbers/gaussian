@@ -4,7 +4,7 @@
 //! Each `DELAY` with `gx_prog::delayed::HELD` writes one `Delayed` record with
 //! `link::HELD` (bit 4) and one `LinkSet` row (`marks::link::HELD`,
 //! `value = row`) per live member in the named set register, up to
-//! `stack_word::MAX_RUN` (32). On fire, `trigger::held::pend` carries only
+//! `stack_word::MAX_GROUP` (320). On fire, `trigger::held::pend` carries only
 //! that record's own live members as a live event group; when the record ends
 //! (fire-once, turn expiry, or controller departure), its held link rows are
 //! cleared in the same batch.
@@ -518,21 +518,20 @@ fn once_fire_and_expiry_and_seat_leave_clear_held_rows() {
     }
 }
 
+/// A delayed trigger is about every object of its set (CR 603.7c), past 32 too.
 #[test]
-fn more_than_32_members_fails_by_name() {
-    let mut w = World::new();
-    let src = w.put(SOURCE_CARD, 0, zone::battlefield(4));
-    let members: Vec<ObjRef> = (0..=stack_word::MAX_RUN)
-        .map(|_| w.put(FILL, 0, zone::exile(4)))
-        .collect();
-    assert_eq!(members.len(), 33);
-
+fn a_held_set_past_32_is_whole() {
     let key = delayed::held(0) | delayed::ONCE;
     let asm = format!("DELAY #0, #{}, #{key}\nRET", delayed::PROGRAM);
-    let err = w.run_delay(src, 0, &members, &asm).unwrap_err();
-    assert_eq!(err, ExecError::Staging(0));
-    assert!(w.used_delayed_rows().is_empty());
-    assert_eq!(w.all_held_rows(), 0);
+    for n in [33usize, 100, 200] {
+        let mut w = World::new();
+        let src = w.put(SOURCE_CARD, 0, zone::battlefield(4));
+        let members: Vec<ObjRef> = (0..n).map(|_| w.put(FILL, 0, zone::exile(4))).collect();
+        w.run_delay(src, 0, &members, &asm).unwrap();
+        assert_eq!(w.all_held_rows(), n);
+        assert_eq!(w.fire_end_step(0), vec![members]);
+        assert_eq!(w.all_held_rows(), 0);
+    }
 }
 
 #[test]
