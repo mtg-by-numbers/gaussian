@@ -44,8 +44,6 @@ const THREADS: usize = 4;
 /// the test, one that happens more often fails it, and one that is down to half
 /// or less fails until its number is lowered, or its line deleted at none.
 const KNOWN: &[(&str, &str, u32, usize)] = &[
-    // A mana of no use to the payment, listed on a board with many creatures to tap (#6734).
-    ("undone", causes::OTHER_ANSWER, 6734, 1),
     ("undone", causes::UNSETTLED, 6734, 4),
 ];
 

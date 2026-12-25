@@ -197,6 +197,12 @@ impl After {
     }
 }
 
+/// `types` with only the first of those in `idle`, which is asked about for all of them.
+const fn one_of(types: u8, idle: u8) -> u8 {
+    let like = types & idle;
+    types & !idle | like.isolate_lowest_one()
+}
+
 impl Asked {
     /// Lets each ability that could be activated before its source is given up for the mana it costs
     /// ([`left::FED`]) work on after that: more than the rules let it do, so a no is as certain, and
@@ -236,6 +242,7 @@ impl Asked {
         let (mut ones, mut n) = ([One::default(); ANSWERS], 0usize);
         let mut like = [u8::MAX; USES];
         let mut asks = 0u32;
+        let idle = self.idle_types();
         for at in 0..self.n {
             let u = self.uses.get(at)?;
             if !self.open_to(at, u) || self.beside(u, needs) {
@@ -246,7 +253,7 @@ impl Asked {
                 continue;
             }
             let picks = u.tag == MANY;
-            let types = if picks { u.add.mask } else { 1 };
+            let types = if picks { one_of(u.add.mask, idle) } else { 1 };
             let mut each = None;
             for k in (0..mana::TYPES as u8).filter(|k| types >> k & 1 != 0) {
                 let one = One {
@@ -274,15 +281,15 @@ impl Asked {
             delve: false,
         };
         for &one in ones.iter().take(n) {
+            let bits = self.stands_for(one, idle)?;
             let asked = like
                 .iter()
                 .zip(0u8..)
-                .any(|(&l, at)| l == one.at && self.wants(of, at, one.ty));
-            if !asked && !self.wants(of, one.at, one.ty) {
+                .any(|(&l, at)| l == one.at && self.wants_any(of, at, one, bits));
+            if !asked && !self.wants_any(of, one.at, one, bits) {
                 continue;
             }
             if out.a.loses_now(one).unwrap_or_else(|| out.a.never(one)) {
-                let bits = one.ty.map_or(WHOLE, |k| 1 << k);
                 *out.lost.get_mut(usize::from(one.at))? |= bits;
             }
         }
@@ -292,6 +299,44 @@ impl Asked {
             }
         }
         (out.lost != [0; USES]).then_some(out)
+    }
+
+    /// The types that `one` is asked for, a bit each: its own, or all of the `idle` ones it can be.
+    fn stands_for(&self, one: One, idle: u8) -> Option<u8> {
+        let mask = self.uses.get(usize::from(one.at))?.add.mask;
+        Some(one.ty.map_or(WHOLE, |k| match 1 << k {
+            k if k & idle != 0 => mask & idle,
+            k => k,
+        }))
+    }
+
+    /// [`Self::wants`] of `one` at the place `at`, with any of the types `bits`.
+    fn wants_any(&self, of: Of<'_>, at: u8, one: One, bits: u8) -> bool {
+        let mut types = (0..mana::TYPES as u8).filter(|k| bits >> k & 1 != 0);
+        match one.ty {
+            None => self.wants(of, at, None),
+            Some(_) => types.any(|k| self.wants(of, at, Some(k))),
+        }
+    }
+
+    /// The types of mana, a bit each, that no symbol of the total or of a mana ability's cost asks
+    /// for: a unit of one pays what a unit of another does, a generic pip (CR 107.4b, 202.1a). So
+    /// what is said of one is said of all, and one question is enough.
+    fn idle_types(&self) -> u8 {
+        // Engine point (wrong): each is asked about, and the work for one question runs out.
+        if gx_state::mutant::on("pay-window-asks-each-idle-type") {
+            return 0;
+        }
+        let fees = self.fees.iter().take(self.f);
+        let costs = fees.map(|f| (f.pips, f.either));
+        let mut idle = (1u8 << mana::TYPES) - 1;
+        for (pips, either) in costs.chain([(self.q.total, 0)]) {
+            idle &= !either;
+            for (k, &n) in pips.iter().enumerate().take(mana::TYPES) {
+                idle &= !(u8::from(n != 0) << k);
+            }
+        }
+        idle
     }
 
     /// The abilities that take a counter the play's own cost needs (CR 118.3): they lose, unasked.

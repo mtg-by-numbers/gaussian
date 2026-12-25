@@ -1,0 +1,41 @@
+# CR 601.2g, 601.2h: {G}{G}{G} is due, five creatures and an artifact are untapped, and nothing has a
+# cost with a mana symbol. White, blue, black or red mana pays for nothing here. Two creatures tapped
+# for it leave three, and with the artifact those make two mana at most: the cast could not be
+# completed. The window lists the source for green alone.
+scenario a-colour-of-no-use-is-not-listed-beside-many-creatures-to-tap
+cites 601.2g
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana oracle
+def "Card A" oracle 48d9747f-f9eb-4f71-93c9-e5151a7ff3ea
+def "Card B" oracle b1266feb-516e-4b44-b750-7988ca6e6e55
+def "Card C" oracle 667c5676-7a18-4fa9-b965-b26797538e23
+def "Card D" oracle 0b7f9c71-6f3c-4056-9bed-04b9f2296f3b
+def "Card E" oracle f48d30ee-bba6-4449-8c50-caf0d7f06528
+def "Card F" oracle 54b3ccdc-e5b0-44d9-bc81-a296fc5dc005
+def "Card G" oracle bdeb440d-a714-40e8-9038-f651e6ae45fb
+
+[setup]
+card p1 battlefield "Card E" as @e
+card p1 battlefield "Card B" as @b
+card p1 battlefield "Card C" as @c
+card p1 battlefield "Card D" as @d
+card p1 battlefield "Card G" as @g
+card p1 battlefield "Card F" as @f
+card p1 hand "Card A" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+not-offered activate @b 0
+not-offered activate @b 1
+not-offered activate @b 2
+not-offered activate @b 3
+offered activate @b 4
