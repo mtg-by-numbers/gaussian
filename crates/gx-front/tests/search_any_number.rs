@@ -200,8 +200,7 @@ fn a_search_for_any_number_lowers_through_judge() {
 }
 
 /// "Any number of" in a position other than a search's count (the target
-/// half) keeps `Count::AnyNumber` in the refusal, even beside a search that
-/// lowers.
+/// half), read by nothing, keeps the refusal even beside a search that lowers.
 #[test]
 fn any_number_beside_a_search_still_refuses() {
     let s = mini_schema();
@@ -216,9 +215,9 @@ fn any_number_beside_a_search_still_refuses() {
     let both = format!("{},{choose}", any_number_search());
     let refused = lower::judge(&schema, &spell_face(&both)).expect_err("refuses");
     assert!(
-        refused.iter().any(|r| r == "Count::AnyNumber"),
+        refused.iter().any(|r| r == "Operation::ChooseObjects"),
         "{refused:?}"
     );
     let alone = lower::judge(&schema, &spell_face(&choose)).expect_err("refuses");
-    assert!(alone.iter().any(|r| r == "Count::AnyNumber"), "{alone:?}");
+    assert!(alone.iter().any(|r| r == "Operation::ChooseObjects"), "{alone:?}");
 }

@@ -14,12 +14,16 @@
 //! goes dead (CR 608.2b), as it does when the seat operand is dead (an
 //! illegal target).
 //!
+//! With the mode `AMONG` in the seat word the picks are among the members of a set register
+//! (`choice::random_among`).
+//!
 //! Cost: none when absent (only this op routes here); present, two passes over
 //! the hand (a filter test a card each) and one draw.
 
 use gx_prog::filter as pf;
-use gx_prog::op::Opcode;
+use gx_prog::op::{Arg, Opcode, choose_hand};
 use gx_state::event::{EmitStore, Event, Purpose};
+use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::zone;
@@ -30,10 +34,16 @@ use super::super::{Exec, ExecError};
 
 impl Exec<'_> {
     /// Runs `CHOOSE_RANDOM` (module docs).
-    pub(in crate::exec) fn choose_random_step<G: EmitStore + Source, C: ChanceSource>(
+    pub(in crate::exec) fn choose_random_step<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: EmitStore + Source,
+        C: ChanceSource,
+    >(
         &mut self,
         g: &mut G,
         d: &mut G::Derived,
+        log: &mut L,
         chance: &mut C,
         at: &At<'_, '_>,
     ) -> Result<(), ExecError>
@@ -43,16 +53,22 @@ impl Exec<'_> {
         let &At { routine, ins, pc } = at;
         let op = ins.op;
         let [a, b, c] = ins.args;
-        let f = routine
-            .consts
-            .get(usize::from(Self::imm(b))..)
-            .and_then(pf::Filter::decode)
-            .ok_or(ExecError::Operand { pc, op })?;
         // A dead seat operand (an illegal target): nothing to pick from.
         let Some(s) = self.val(routine, c, pc, op)? else {
             self.kill(a);
             return Ok(());
         };
+        if let (seat, _, n, choose_hand::AMONG) = choose_hand::unpack(s) {
+            let Arg::Reg(reg) = a else {
+                return Err(ExecError::Operand { pc, op });
+            };
+            return self.random_among::<J, L, G, C>(g, d, (log, chance), (reg, seat, n), pc);
+        }
+        let f = routine
+            .consts
+            .get(usize::from(Self::imm(b))..)
+            .and_then(pf::Filter::decode)
+            .ok_or(ExecError::Operand { pc, op })?;
         let seat = Self::seat(g, s, pc, op)?;
         let n = self.hand_pick(g, d, &f, seat, u32::MAX, pc)?.0;
         if n == 0 {

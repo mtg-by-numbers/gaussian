@@ -20,6 +20,7 @@ use crate::replace::{self as repl, Rows};
 
 mod copy;
 pub(super) mod devour;
+mod price;
 pub(super) mod tribute;
 mod turn;
 use copy::{copied_value, copy_none, copy_staged};
@@ -186,6 +187,7 @@ const fn mark_kind(link: u16) -> u8 {
         || link == crate::chosen::RIOT_LINK
         || link == crate::chosen::REVEAL_LINK
         || link == crate::chosen::UNLEASH_LINK
+        || link == crate::chosen::ENTER_PRICE_LINK
     {
         // CR 208.2b, 614.12a: a size choice is one of two listed sizes, the
         // same shape as a word choice, `CHOOSE | 0..1`.
@@ -217,6 +219,11 @@ pub(super) fn entry_run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     }
     if link == crate::chosen::TRIBUTE_LINK {
         return tribute::run(cx, f, (row, seat));
+    }
+    if let Some(s) = seat.filter(|_| link == crate::chosen::ENTER_PRICE_LINK)
+        && !price::payable(cx, f, row, s)
+    {
+        return price::settle(cx, f, row, (s, false)).map(|()| Flow::Continue);
     }
     let askable = seat.is_some()
         && if link == crate::act::entering::aura::HOST_TAG {
@@ -503,6 +510,11 @@ pub(in crate::control) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, 
             entry_drop_n(cx, f, row, 1)?;
         }
         return Ok(());
+    }
+    if link == crate::chosen::ENTER_PRICE_LINK {
+        let seat = mark_seat(cx, f, row).ok_or(StepError::BadFrame(f.at))?;
+        let pays = value != crate::chosen::ENTER_PRICE_DECLINE;
+        return price::settle(cx, f, row, (seat, pays));
     }
     if link == crate::chosen::RIOT_LINK || link == crate::chosen::UNLEASH_LINK {
         return answer_counter(cx, f, row, at, link, value);

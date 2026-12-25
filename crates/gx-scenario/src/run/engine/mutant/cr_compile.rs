@@ -261,6 +261,7 @@ impl super::Mutation {
             }
             Self::PutRead(m) => Some(super::put_read::toggle(m)),
             Self::MeasuredCost(m) => Some(super::measured_cost::toggle(m)),
+            Self::PickSet(m) => super::pick_set::toggle(m),
             Self::EngMeld(m) => super::eng_meld::toggle(m),
             Self::WhileSource(m) => super::while_source::toggle(m),
             Self::EngPhasedDurations(m) => super::eng_phased_durations::toggle(m),
