@@ -1,0 +1,84 @@
+# Four seats. A real creature (Oracle id 38538aff-b6f9-4c30-992e-7fd78da3c44a) dies
+# and reveals its controller's top card, an Aura that enchants creatures (Oracle id
+# 5f5e0b10-c8cf-450c-bfd3-bcb0528ec330). Its controller picks it, but no creature is left, so the
+# Aura stays in the library as it is about to enter (CR 303.4g): it was not put onto the
+# battlefield, and goes to the hand as a card not picked does (CR 608.2c). A second one dies while
+# another player has a creature: the Aura picked then enters attached to it, and not to the hand.
+scenario a-real-revealed-aura-with-nothing-to-enchant-goes-where-a-card-not-put-goes
+cites 701.20a
+source cr-rule 303.4g
+seats 4
+format commander
+tag multiplayer oracle library trigger reveal aura
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Sudden End" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Stand-in Aura" oracle 5f5e0b10-c8cf-450c-bfd3-bcb0528ec330
+def "Stand-in Shaper" oracle 38538aff-b6f9-4c30-992e-7fd78da3c44a
+
+[setup]
+card p1 battlefield "Stand-in Shaper" as @x
+card p1 hand "Stand-in Shaper" as @y
+card p1 hand "Sudden End" as @e
+card p1 hand "Sudden End" as @f
+card p2 hand "Moss Bear" as @b
+mana p1 {1}{B}{B}{1}{B}{B}
+card p1 library "Stand-in Aura" as @a
+card p1 library "Stand-in Aura" as @c
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+known @a p3
+offered choose @a
+
+[actions]
+p1 choose @a
+
+[expect]
+decision p1 priority
+zone @a hand
+zone @c library
+events Reveal 1
+
+[actions]
+p1 op MOVE @y battlefield
+p2 op MOVE @b battlefield
+p1 cast @f target @y
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @c
+
+[expect]
+decision p1 choose
+offered choose @b
+
+[actions]
+p1 choose @b
+
+[expect]
+decision p1 priority
+zone @c battlefield
+attached @c @b
+zone @a hand

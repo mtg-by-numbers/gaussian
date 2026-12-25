@@ -53,7 +53,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::AttackControllerIsActive,
         &["508.3a", "608.2h"],
-        &["an-attack-trigger-reads-the-attacking-creatures-controller-on-resolution"],
+        &["an-attack-trigger-reads-the-attacking-creatures-controller-on-resolution", "a-real-damage-trigger-gives-life-to-the-controller-of-the-dealing-creature"],
     ),
     (
         M::UnblockedBatchPerAttacker,

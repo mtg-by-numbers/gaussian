@@ -27,4 +27,5 @@ files! {
     fx_blob = "fx_blob.rs",
     r#gen = "gen.rs",
     held_face_down = "held_face_down.rs",
+    older_tables = "older_tables.rs",
 }

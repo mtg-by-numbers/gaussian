@@ -25,6 +25,7 @@ mod parts;
 // `judge` asks it where a count of "any number" lowers (CR 702.122a).
 pub(crate) mod tapcost;
 mod unions;
+pub(in crate::lower) use unions::acts;
 pub(in crate::lower) mod ward;
 
 pub use costs::{cost, mana, mana_cost};
@@ -263,9 +264,10 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
             match source {
                 ObjRef::Source => unprev(Effect::Damage { to, amount }),
                 // CR 120.2, 120.3: the object itself deals the damage.
-                source @ (ObjRef::Target(_) | ObjRef::EventSubject | ObjRef::Picked(_)) => {
-                    unprev(Effect::DamageFrom { source, to, amount })
-                }
+                source @ (ObjRef::Target(_)
+                | ObjRef::EventSubject
+                | ObjRef::Picked(_)
+                | ObjRef::Bound(_)) => unprev(Effect::DamageFrom { source, to, amount }),
                 // Neither is an object a damage instruction can name.
                 _ => return Err(shape("damage source")),
             }
@@ -503,6 +505,7 @@ fn cast_lead(
 /// refused; CR 603.4), the limits, the event, then the targets and body
 /// (CR 603.1).
 pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
+    super::evsubj::paid_defender(x, ev)?;
     super::lanes::m1_t13::tapper_lowered(x, ev, |x| {
         super::dmgtrig::recipient_lowered(x, ev, triggered_as)
     })
@@ -651,6 +654,9 @@ pub(crate) fn keyword_node(v: &Value) -> &Value {
 
 /// One `Ability`, through any presentation wrapper (CR 207.2c).
 pub fn ability(a: &Value) -> Result<Ability, Refusal> {
+    if let Some(why) = super::lanes::blocking::refused(a) {
+        return Err(why);
+    }
     let _payments = super::pay::number::enter(a);
     // Two whole-ability rewrites, an M1 lane's ability (SEAM-M1), else today's arms.
     if let Some(r) = super::arrived::ability(a).or_else(|| super::lanes::ability(a)) {

@@ -1,0 +1,88 @@
+# Four seats. A real creature (Oracle id dacf7f0d-9ce2-4e28-98a5-e7ec270a4c83) looks at the top
+# card as an artifact its controller controls enters, a token too, but no opponent's. Only that
+# player sees it (CR 401.2, 701.20e). A land card may be shown and taken; another card may only go
+# to the graveyard, and here stays on top.
+scenario a-real-creature-looks-at-the-top-card-as-an-artifact-enters
+cites 401.2
+source cr-rule 401.2
+seats 4
+format commander
+tag multiplayer oracle library look artifact trigger
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Twin Wurm" oracle 38bdb4f8-012e-460c-ad20-e51bec1e6745
+def "Gray Golem" oracle 24e48968-bfeb-4965-9e06-8b04397fcb53
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Smith" oracle dacf7f0d-9ce2-4e28-98a5-e7ec270a4c83
+def "Stand-in Hoard" oracle c96402dc-1509-4136-bbfd-c86a85e3ee6f
+
+[setup]
+card p1 battlefield "Stand-in Smith" as @x
+card p1 hand "Gray Golem" as @g
+card p1 hand "Stand-in Hoard" as @t
+card p2 hand "Gray Golem" as @o
+mana p1 {5}{2}{R}
+card p1 library "Pale Field" as @a
+card p1 library "Moss Bear" as @b
+card p1 library "Twin Wurm" as @c
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+known @a p1
+not-known @a p2
+
+[actions]
+p1 choose @a
+
+[expect]
+zone @a hand
+events Reveal 1
+
+[actions]
+p2 op MOVE @o battlefield
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 cast @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @b
+not-known @b p2
+
+[actions]
+p1 choose done
+
+[expect]
+library p1 @b @c
+count p1 graveyard 1
+events Reveal 1

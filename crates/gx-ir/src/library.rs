@@ -116,6 +116,13 @@ pub enum Rest {
     // SIGN: #7296, appended
     /// Their owner's hand.
     Hand,
+    // SIGN: #7296 PR 9, appended
+    /// The graveyard, if the player who looks says so; else they stay where they are
+    /// (CR 608.2d).
+    MayGraveyard,
+    /// The bottom of the library, if the player who looks says so; else they stay where they
+    /// are (CR 608.2d, 401.4).
+    MayBottom,
 }
 
 // SIGN: #4369 PR 3, appended

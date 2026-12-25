@@ -400,6 +400,14 @@ fn repl_row(r: &gx_ir::ability::Repl, st: &Subtypes, row: &mut Row) -> Result<()
     if let gx_ir::ability::Repl::CantCast { who, spells } = r {
         return crate::player_rule::ban((*who, spells), st, &mut row.player_rules);
     }
+    if let gx_ir::ability::Repl::SkipStep { who, step } = r {
+        return crate::player_rule::skip_step((*who, *step), None, st, row);
+    }
+    if let gx_ir::ability::Repl::When { cond, repl } = r
+        && let gx_ir::ability::Repl::SkipStep { who, step } = &**repl
+    {
+        return crate::player_rule::skip_step((*who, *step), Some(cond), st, row);
+    }
     let mut pf =
         crate::replace::ProgFilters::with_conds(st, &mut row.repl_filters, &mut row.repl_conds);
     crate::replace::row(r, &mut row.repl, &mut pf)

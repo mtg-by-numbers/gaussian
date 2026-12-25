@@ -82,6 +82,8 @@ pub const LOWERED: &[&str] = &[
     // Transform and convert (CR 701.27a, 701.28a, 712.6, 712.11a), `lower::transform`, `lower::library`.
     "ObjectEvent::Transforms",
     "ObjectState::Transformed",
+    // Face-down object state (CR 708.2, 406.3), `lower::transform::state`.
+    "ObjectState::FaceDown",
     "BattlefieldState::Transformed",
     // Attachment state (CR 301.5, 303.4, 700.9), `lower::transform::state`.
     "ObjectState::Equipped",
@@ -268,6 +270,7 @@ pub const LOWERED: &[&str] = &[
     "ObjectFilter::SameObject",
     "ObjectFilter::AttachedTo",
     "ObjectFilter::BlockedByObject",
+    "ObjectFilter::BlockingObject",
     "ObjectFilter::SharesNameWith",
     "ObjectFilter::Shares",
     "ObjectFilter::SharesMostCommonColor",

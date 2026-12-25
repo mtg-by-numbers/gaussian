@@ -1,0 +1,209 @@
+//! `gx-compile::routine::each_object`: instructions done for each object of a set (CR 608.2c,
+//! 608.2f) as routine ops.
+//!
+//! | IR | Ops | CR |
+//! |---|---|---|
+//! | `ForEachObj { binding, set, body }`, `set` a zone's | `SET_OP sN` cleared, the members collected (`SET_ADD`); `BATCH_OPEN`; `FOR_EACH_IN o, sN, #end`; the body; `NEXT`; `BATCH_CLOSE` | 608.2f, 608.2h |
+//! | the same, `set` what effect `k` moved, or of it what is in a zone | the loop over the set register that move left, a member outside the zone passed over (`TEST`) | 608.2c, 400.7j, 614.6 |
+//! | the same, `set` the word's one target the enclosing word loop is at (`routine::word`) | the body on that register | 601.2c, 107.3a |
+//! | the same, the body neither makes nor deals anything (a draw, life) | as above without the batch | 121.2, 608.2f |
+//!
+//! Inside the body `ObjRef::Bound` of the loop's binding is the loop's register. Its controller
+//! is read as it is; of an object an earlier step moved, as it last existed (`GET` with
+//! `prop::MOVED_LKI` of the image the move kept, CR 608.2h). The set is found once, before the
+//! first pass: a token a pass makes is no member (CR 608.2h).
+//!
+//! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
+
+use super::{Compiled, Text, filter_ref, flow, mill_this_way, sacrifice};
+use crate::filter::Refusal;
+use gx_ir::each::ForEachObj;
+use gx_ir::effect::Effect;
+use gx_ir::filter::{Filter, ObjRef, ObjSet};
+use gx_prog::filter::prop;
+
+/// The object a loop in scope is at.
+#[derive(Clone, Copy)]
+pub(super) struct At {
+    binding: u8,
+    /// The register that holds it.
+    reg: u8,
+    /// The set register whose move kept its last-known image.
+    moved: Option<u8>,
+}
+
+/// The loop in scope that binds `k`.
+fn at(k: u8, t: &Text<'_>) -> Result<At, Refusal> {
+    let a = t.bound_objects.iter().rev().find(|a| a.binding == k);
+    a.copied().ok_or_else(|| "engine:bound object".into())
+}
+
+impl Text<'_> {
+    /// The register of the object binding `k` names.
+    pub(crate) fn bound_object(&self, k: u8) -> Result<String, Refusal> {
+        Ok(format!("r{}", at(k, self)?.reg))
+    }
+}
+
+/// [`Text::bound_object`] for a read of the object's own numbers: of one an earlier step moved they are
+/// its last-known ones (CR 608.2h), which no op here reads yet.
+pub(super) fn unmoved(k: u8, t: &Text<'_>) -> Result<String, Refusal> {
+    match at(k, t)?.moved {
+        Some(_) => Err("engine:bound object moved before its number".into()),
+        None => t.bound_object(k),
+    }
+}
+
+/// The controller or owner (`code`) of the object binding `k` names (CR 608.2h).
+pub(super) fn whose(k: u8, code: u8, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let a = at(k, t)?;
+    let r = t.reg()?;
+    // Wrong compile (scenario mutant, CR 608.2h): the object is read where it is now.
+    let moved = (a.moved).filter(|_| !crate::toggle::on("each-object-controller-now"));
+    let code = match moved {
+        Some(s) if code == prop::CONTROLLER => {
+            u16::from(code) | u16::from(prop::MOVED_LKI | s) << 8
+        }
+        _ => u16::from(code),
+    };
+    t.lines.push(format!("GET r{r}, r{}, #{code}", a.reg));
+    Ok(format!("r{r}"))
+}
+
+/// Whether the passes' instances of `e` are one simultaneous step: it makes, moves or changes
+/// objects or deals damage. Cards are drawn one at a time (CR 121.2) and life is one player's.
+fn at_once(e: &Effect) -> Result<bool, Refusal> {
+    Ok(match e {
+        Effect::CreateTokens(_)
+        | Effect::CreateTokensTapped(_)
+        | Effect::CreateTokensAttached(..)
+        | Effect::CreateTokenCopies(_)
+        | Effect::Damage { .. }
+        | Effect::DamageFrom { .. } => true,
+        Effect::Draw(..) | Effect::GainLife(..) | Effect::LoseLife(..) => false,
+        _ => return Err("engine:each object body".into()),
+    })
+}
+
+/// Compiles the loop `e`, over players or over objects.
+pub(super) fn either(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    match e {
+        Effect::ForEachPlayer(x) => super::players::line(x, c, t),
+        Effect::ForEachObject(x) => line(x, c, t),
+        _ => Err("compile:loop".into()),
+    }
+}
+
+/// Compiles the loop `x`.
+fn line(x: &ForEachObj, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let kinds = (x.body.iter().map(at_once)).collect::<Result<Vec<_>, _>>()?;
+    let once = kinds.iter().any(|k| *k);
+    if once && kinds.iter().any(|k| !*k) {
+        return Err("engine:each object body".into());
+    }
+    // The word's loop holds the pick in its own register and has the batch open: no draw in it.
+    if let ObjSet::One(ObjRef::Target(i)) = x.set {
+        if !once {
+            return Err("engine:each object body".into());
+        }
+        let outer = core::mem::replace(&mut t.batched, true);
+        let done = pass(x, i, None, c, t);
+        t.batched = outer;
+        return done;
+    }
+    if t.batched {
+        return Err("engine:each object in a batch".into());
+    }
+    let mark = t.next;
+    let (set, test, moved) = members(&x.set, c, t)?;
+    let batch = once && !crate::toggle::on("each-object-one-at-a-time");
+    if batch {
+        t.lines.push("BATCH_OPEN".into());
+    }
+    let r = t.reg()?;
+    let head = flow::hole(t);
+    let skip = match &test {
+        None => None,
+        Some(f) => {
+            let f = filter_ref(c, f, t.st)?;
+            let y = t.reg()?;
+            t.lines.push(format!("TEST r{y}, {f}, r{r}"));
+            Some((flow::hole(t), y))
+        }
+    };
+    let outer = core::mem::replace(&mut t.batched, batch);
+    let done = pass(x, r, moved.then_some(set), c, t);
+    t.batched = outer;
+    done?;
+    // Wrong compile (scenario mutant, CR 608.2c): the body runs for the first one only.
+    let next = t.pc();
+    if crate::toggle::on("each-object-runs-once") {
+        t.lines.push(format!("JUMP #{}", next + 2));
+    }
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    if batch {
+        t.lines.push("BATCH_CLOSE".into());
+    }
+    if let Some((at, y)) = skip {
+        flow::fill(t, at, format!("JUMP_IF_NOT r{y}, #{}", end - 1));
+    }
+    flow::fill(t, head, format!("FOR_EACH_IN r{r}, s{set}, #{end}"));
+    t.release(mark, c);
+    Ok(())
+}
+
+/// The body with the loop's object in register `r`.
+fn pass(
+    x: &ForEachObj,
+    r: u8,
+    moved: Option<u8>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let mark = t.next;
+    t.bound_objects.push(At {
+        binding: x.binding,
+        reg: r,
+        moved,
+    });
+    let done = x.body.iter().try_for_each(|e| {
+        super::line(e, c, t)?;
+        t.release(mark, c);
+        Ok(())
+    });
+    t.bound_objects.pop();
+    done
+}
+
+/// The set register that holds the members of `s`, the test a member has to pass, and whether
+/// an earlier step moved them.
+fn members(
+    s: &ObjSet,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(u8, Option<Filter>, bool), Refusal> {
+    match s {
+        ObjSet::Moved(k) => Ok((sacrifice::moved_reg(*k, t)?, None, true)),
+        ObjSet::MovedWhere(k, f) => {
+            let mut zones = vec![f];
+            while let Some(Filter::AllOf(v)) = zones.pop().map(|f| &**f) {
+                if !v.iter().all(|x| matches!(x, Filter::Zone(_) | Filter::Any)) {
+                    return Err(sacrifice::THIS_WAY.into());
+                }
+            }
+            Ok((sacrifice::moved_reg(*k, t)?, Some((**f).clone()), true))
+        }
+        ObjSet::Zone { .. } => {
+            let reg = sacrifice::free_set(t, "each object")?;
+            t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+            let mark = t.next;
+            mill_this_way::collect_into(s, reg, c, t)?;
+            t.release(mark, c);
+            Ok((reg, None, false))
+        }
+        // The picks of an "X target" word: `routine::word` gathers them and loops.
+        ObjSet::RunWord => Err("compile:one object as a set".into()),
+        _ => Err("engine:each object set".into()),
+    }
+}

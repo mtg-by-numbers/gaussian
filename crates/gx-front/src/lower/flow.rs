@@ -159,8 +159,8 @@ pub fn instruction(i: &Value) -> Option<Result<Effect, Refusal>> {
         Some("Optional") => Some(optional(a)),
         // CR 608.2d: the controller chooses one of two instruction lists.
         Some("ChooseOne") => Some(choose_one(a)),
-        // A for-each-player instruction: the players family, else `None`.
-        _ => super::players::instruction(i),
+        // A for-each-object instruction, or the players family's, else `None`.
+        _ => super::each_object::instruction(i).or_else(|| super::players::instruction(i)),
     }
 }
 
@@ -224,12 +224,15 @@ pub fn intervening(c: &Value) -> Option<Result<Effect, Refusal>> {
 /// 603.2), or `None` for any other event.
 pub fn filtered(ev: &Value) -> Option<Result<(&Value, Effect), Refusal>> {
     let f = ev.get("Filtered")?;
-    Some(condition(field(f, "condition")).map(|c| {
-        (
-            field(f, "event"),
-            Effect::Intervening(Cond::OnEvent(Box::new(c))),
-        )
-    }))
+    let read = || condition(field(f, "condition"));
+    Some(
+        super::dmgtrig::event_condition(field(f, "event"), read).map(|c| {
+            (
+                field(f, "event"),
+                Effect::Intervening(Cond::OnEvent(Box::new(c))),
+            )
+        }),
+    )
 }
 
 thread_local! {

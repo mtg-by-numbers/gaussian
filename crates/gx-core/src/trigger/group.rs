@@ -13,7 +13,7 @@ use gx_state::event::{EmitError, EmitStore, Event, EventKind as K, emit, stack_w
 use gx_state::journal::{Capacity, CapacityExceeded, FullLog, Journal};
 use gx_state::store::d08_triggers::{Pending, TrigEntry};
 use gx_view::derive::{Buffer, Program, Source};
-use gx_view::trig_index::{self, ABILITY_RECORD, TrigIndex, flags};
+use gx_view::trig_index::{self, ABILITY_RECORD, NIL, TrigIndex, flags};
 
 /// Bit 7 of `Match.ctl`: this match is a continuation member of an earlier
 /// `BATCH` match for the same entry in the same phase (`0` bytes added to
@@ -55,12 +55,41 @@ pub(super) const fn group_full() -> TrigError {
 
 /// Whether `o` and `e` are one ability for "one or more" (CR 603.2c): the
 /// same source and routine and, for delayed records, the same record row
-/// (CR 603.7). One `On::Unattached` trigger has three index entries
-/// (`ZoneMove`, `Unattach`, host-change `Attach`; CR 603.10c) under one key.
+/// (CR 603.7), or for a once-each-turn row the same instance ([`instance`]).
+/// One `On::Unattached` trigger has three index entries (`ZoneMove`,
+/// `Unattach`, host-change `Attach`; CR 603.10c) under one key.
 pub(super) fn same_ability(o: &TrigEntry, e: &TrigEntry) -> bool {
     o.source == e.source
         && o.ability == e.ability
-        && (e.flags & flags::DELAYED == 0 || o.row == e.row)
+        && (e.flags & (flags::DELAYED | flags::ONCE_EACH_TURN) == 0 || o.row == e.row)
+}
+
+/// Which of the like abilities of its source once-each-turn entry `e` is, from 0: two effects may
+/// each give an object the same ability, and each instance has a use of its own (CR 113.2c).
+/// The instances are alike, so instance `i` is spent when more than `i` uses are on record.
+fn instance(e: &TrigEntry) -> usize {
+    if e.flags & flags::ONCE_EACH_TURN == 0 || e.flags & flags::DELAYED != 0 || e.row == NIL {
+        return 0;
+    }
+    usize::from(e.row)
+}
+
+/// Whether once-each-turn entry `e`, whose limit the routines `group` share, has triggered in turn
+/// `turn` (CR 113.2c): each use is a trigger record of its own.
+pub(super) fn spent<G: EmitStore + ?Sized>(
+    g: &mut G,
+    e: &TrigEntry,
+    group: &core::ops::RangeInclusive<u16>,
+    turn: u16,
+) -> bool {
+    let r = g.regions();
+    let mut used = r.trig_records.iter().enumerate().filter(|(i, m)| {
+        !is_free(r.trig_free, *i)
+            && m.source == e.source
+            && group.contains(&m.ability)
+            && m.last_turn() == turn
+    });
+    used.nth(instance(e)).is_some()
 }
 
 /// Whether match entry `x` is batch entry `entry` or another entry of their
@@ -379,19 +408,21 @@ pub(super) fn append_continuation(
     })
 }
 
-/// Whether the pending area already holds (source, ability) for this batch.
+/// Whether the pending area already holds (source, ability) for this batch, for each instance of
+/// the ability up to `e`'s.
 pub(super) fn batch_in_pending<G: EmitStore + ?Sized>(
     g: &mut G,
     e: &TrigEntry,
     batch: u16,
 ) -> bool {
     let r = g.regions();
-    r.pending.iter().enumerate().any(|(i, p)| {
-        !is_free(r.pending_free, i)
+    let mut held = r.pending.iter().enumerate().filter(|(i, p)| {
+        !is_free(r.pending_free, *i)
             && p.source == e.source
             && p.ability == e.ability
             && p.batch == batch
-    })
+    });
+    held.nth(instance(e)).is_some()
 }
 
 /// The routines of the printed ability whose once-each-turn limit routine
@@ -424,12 +455,14 @@ pub(super) fn limit_mate_taken<G: EmitStore + ?Sized>(
 ) -> bool {
     let mate = |a: u16| a != e.ability && group.contains(&a);
     let r = g.regions();
-    r.pending.iter().enumerate().any(|(i, p)| {
-        !is_free(r.pending_free, i) && p.source == e.source && mate(p.ability) && p.batch == batch
-    }) || m.as_slice().iter().any(|x| {
-        let o = idx.entry(x.entry as usize);
-        o.source == e.source && mate(o.ability)
-    })
+    let mut held = r.pending.iter().enumerate().filter(|(i, p)| {
+        !is_free(r.pending_free, *i) && p.source == e.source && mate(p.ability) && p.batch == batch
+    });
+    held.nth(instance(e)).is_some()
+        || m.as_slice().iter().any(|x| {
+            let o = idx.entry(x.entry as usize);
+            o.source == e.source && mate(o.ability) && instance(&o) == instance(e)
+        })
 }
 
 /// Whether `m` already holds (source, ability) in this phase. Two delayed

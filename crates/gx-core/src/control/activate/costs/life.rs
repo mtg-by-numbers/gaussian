@@ -1,13 +1,15 @@
 //! Paying life as a cost (CR 119.4, 119.8, 118.12), split out of
 //! `costs.rs`.
 
+use gx_prog::spell::{Ability, Leg, leg};
+use gx_prog::spell_legs;
 use gx_state::event::Event;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
 use super::super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
-use super::{PART, Paid, emit};
+use super::{PART, Paid, SEAT, emit};
 
 /// Pays `n` life (CR 119.4): a `LoseLife` row, or nothing for 0, which is
 /// payable at any life total even a negative one (CR 119.4b). A payment whose
@@ -64,21 +66,37 @@ fn units<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     u32::from(s & !SCALE_ON)
 }
 
-/// Pays `n` life for each unit of the amount the frame holds (CR 119.4,
-/// 118.12): the whole amount as one `LoseLife` row. An amount past what a
-/// leg holds is no payment.
-pub(super) fn pay_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// The life part `l` takes from `seat` as a listing knows it: 0 for one whose amount the payment itself
+/// reads (`value_payable` asks), `None` for one that is undefined (CR 903.4f).
+pub(super) fn listed<G: GameStore>(g: &mut G, seat: u8, l: &Leg) -> Option<u32> {
+    match l.kind {
+        leg::LIFE => Some(u32::from(l.n)),
+        spell_legs::LIFE_VALUE => Some(0),
+        k => super::identity_life::of(g, seat, k),
+    }
+}
+
+/// The life that part `l` of `ab`, at place `i`, takes in the activation `f`; `None` where it cannot
+/// be paid (CR 119.4, 903.4f), as an amount past what a part holds.
+pub(super) fn owed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-    src: ObjRef,
-    seat: u8,
-    n: u16,
-    nx: u8,
-) -> Result<Paid, StepError> {
-    let total = u32::from(n).saturating_mul(units(cx, f));
-    match u16::try_from(total) {
-        Ok(t) => pay_life(cx, f, src, seat, t, nx),
-        Err(_) => Ok(Paid::Fail),
+    (ab, l): (&Ability<'_>, &Leg),
+    i: usize,
+) -> Option<u16> {
+    match l.kind {
+        leg::LIFE => Some(l.n),
+        // CR 118.12, 608.2c: `n` life for each unit of the amount the frame holds.
+        spell_legs::LIFE_VALUE => u16::try_from(u32::from(l.n).saturating_mul(units(cx, f))).ok(),
+        // CR 107.4f, 119.4: a symbol announced as 2 life is paid here (the source's at its leg).
+        leg::FLEX_PIP | spell_legs::MANA_COST_OF_SOURCE => {
+            Some(super::super::flex::life_at(cx, f, ab, i))
+        }
+        k => {
+            let seat = cx.read(usize::from(f.at) + SEAT, 1) as u8;
+            let n = super::identity_life::of(cx.g, seat, k)?;
+            Some(u16::try_from(n).unwrap_or(u16::MAX))
+        }
     }
 }
 
@@ -88,12 +106,12 @@ pub(super) fn pay_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 pub(crate) fn value_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    costs: &[gx_prog::spell::Leg],
+    costs: &[Leg],
     units: u32,
 ) -> bool {
     let total: u32 = costs
         .iter()
-        .filter(|l| l.kind == gx_prog::spell_legs::LIFE_VALUE)
+        .filter(|l| l.kind == spell_legs::LIFE_VALUE)
         .map(|l| u32::from(l.n).saturating_mul(units))
         .sum();
     total == 0

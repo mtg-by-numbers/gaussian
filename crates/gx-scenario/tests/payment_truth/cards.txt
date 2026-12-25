@@ -1,0 +1,231 @@
+# The cards of the payment check, read by hand from their printed text: real cards, by Oracle id.
+# Nothing here comes from the card compiler, so a wrong compile shows as a wrong answer too.
+#
+# perm ID TYPES POWER : ABILITY ; ABILITY ...
+#   TYPES    c creature, a artifact, l land, e enchantment; f elf, g goblin, d druid, m mutant, v sliver
+#   POWER    a number, or: gc creature cards in its owner's graveyard, ga+1 artifact cards there and 1,
+#            up untapped artifacts, creatures and lands its controller has
+#   ABILITY  COST > MANA NOTES, or `grant TYPE COST > MANA`: every permanent of that type has it too
+#   COST     T tap it; S sacrifice it; S:c sacrifice a creature; S:oc another creature;
+#            A:2c tap two untapped creatures; X3 exile three cards from one's graveyard;
+#            {1B} mana; L1 pay 1 life
+#   MANA     WUBRGC, * is one of any colour; | between choices; any2 two of any one colour;
+#            diff2 two of different colours; max as much {G} as the greatest power among one's creatures
+#   NOTES    life+1, life-2 as it resolves; mate+1 the same, with another mutant beside it; once each turn;
+#            after1 an activated ability that makes no mana is printed before it;
+#            pow8 creatures of total power 8 needed; big4 a creature of power 4 needed
+# spell ID COST NOTES     a small letter in COST is that colour or 2 life; life3 also costs 3 life;
+#                         at: it has a target, so it can be aimed at the creature that makes it cost {2} more;
+#                         S:c it also costs a creature to sacrifice; X, where a card has it, is 0
+# host ID TYPES POWER N COST   the N-th ability (from 0) of a permanent, whose cost has more than mana in it
+# mod ID N                life gained is multiplied by N
+
+perm 56719f6a-1a6c-4c0a-8d21-18f7d7350b68 l 0 : T > B
+perm b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6 l 0 : T > G
+perm a3fb7228-e76b-4e96-a40e-20b5fed75685 l 0 : T > R
+perm b2c6aa39-2d2a-459c-a555-fb48ba993373 l 0 : T > U
+perm bc71ebf6-2056-41f7-be35-b2e5c34afa99 l 0 : T > W
+perm 05d24b0c-904a-46b6-b42a-96a4d91a0dd4 l 0 : T > C
+
+# Mana and life at once.
+perm 1b3d7fce-e9fe-4176-9d9a-472415826cdd a 0 : T > C life+1
+perm c0d20e66-deb6-4a20-a2c1-8a79514e3792 cm 1 : T > G mate+1
+perm d33c3fbb-8306-4c2d-b0dd-88f12639da94 l 0 : T > C ; T > R|G
+perm a94bb381-74e2-488f-896d-a017a2b568ab cd 2 : T > G|U
+perm 351091cb-1263-4202-9447-021c6019cff1 cfd 1 : T L1 > G
+perm 026f4a4b-eedd-44e1-9d37-ca4fb8d6db98 l 0 : T L1 > U|R
+perm 262a5d83-506c-4781-9bc9-1a2b5d83955c l 0 : T L1 > G|W
+perm 2cc8c24f-cca8-462c-a5ad-1f8662e69a8a a 0 : {1} T L1 > *
+perm 23467047-6dba-4498-b783-1ebc4f74b8c2 l 0 : T > CC life-2
+perm 20347559-95a9-4689-bb79-c5bb3809b719 cfd 1 : T > B life-1
+perm 0fe16212-66c3-4e45-a641-7391e9b2e304 l 0 : T > C ; T > U|R life-1
+perm 826d4279-1576-4898-a1c2-26fd547fb0d0 c 2 : L3 > R
+perm 695ce90b-a5a2-4d8c-ac05-07f04010603e c 1 : {B} L1 > *
+perm af698bd5-5f56-4d2a-9f02-8c3e781210cd l 0 : T > C ; T L1 > B
+perm 8305715e-f711-47d6-8efe-d0efe4ced418 l 0 : T > C ; T L1 > W
+
+# Given up for mana, alone or for another's ability.
+perm af0ad159-8264-4526-9a95-eddd32c0a13f l 0 : T > G ; T S > RW
+perm e0c3c87b-83e3-4cff-b05f-78a192e2bba4 l 0 : T > W ; T S > GU
+perm cbef6ad5-717f-4b02-9c62-e5deba407ad1 l 0 : T > R ; T S > RR
+perm 616d6013-24f4-4999-9bf3-5b0764e52fa6 l 0 : T > C ; T S > CC
+perm 8d02b297-97c4-4379-9862-0a462400f66f a 0 : S:c > *
+perm 4d18bcba-a346-445e-a182-6cc30b7e066d a 0 : S:c > CC
+perm c886fa01-bcee-4c73-9c46-2328711fc4f0 c 4 : S:c > R after1
+perm c18013e4-0b99-44e3-a2b2-027ace68723a cg 1 : S:g > R
+perm 1861e642-21d5-4232-89f3-b5557f2946c1 l 0 : T > C ; T S:c > BB
+perm 68e1f7e0-a9b3-437f-8086-0c0cb85f2880 a 0 : S:a > CC
+perm 32e5339e-9e4f-46f8-b305-f9d6d3ba8bb5 a 0 : T S > *
+perm 68ac061a-e4a3-46df-9169-62f6a8481584 c 2 : T S > CC
+perm 756b4bc9-6f3f-4eae-b6b0-63c94ed8482f cg 2 : T S:a > RR
+perm e05c6c80-a91a-45e0-b991-0014fd5a6472 c 1 : S > B
+perm 24472823-d33c-4d96-add1-233116f6f4f7 cd 1 : S > *
+perm 7779525d-080d-4669-bb65-af532bf0983e c 2 : S > RR
+perm 9da50130-3f83-4968-983c-7dcba257cf1b c 1 : T S > BB
+perm fa602f8f-1d80-4f6d-8b8f-d1a1f36037bd cg 2 : T S:og > BR
+perm 784970de-ef8c-4672-b5d0-24a4b0a978a3 ca 4 : S > WUBRG
+perm ddd053ea-5b91-4def-a003-2e297a170d99 e 0 : S > GG after1
+perm 3b9bcf88-7304-48c5-bd46-3e37a93967a5 a 0 : T > G ; S > G
+perm 18e7ba0d-88a5-466b-9228-d3f5aae8f83e cv 2 : grant v S > BB
+
+# Other permanents tapped for mana.
+perm bdeb440d-a714-40e8-9038-f651e6ae45fb a 0 : T A:1c > *
+perm 5e2736e6-b812-43a4-bd79-6f6095344fe1 c 0 : T A:1c > *
+perm 1420b7db-859b-4ad5-9844-10413cc70478 c 1 : T A:1c > *
+perm e2f98813-4f39-4135-b05b-407e9eb797f6 cf 1 : T A:1c > *
+perm 0a356d04-2e86-435b-9766-27b93b468a61 ca 1 : T A:1p > *
+perm 152e7e91-4eda-4e72-a9fb-bd5cb2e68239 l 0 : T > C ; T A:1c > *
+perm e6b77545-de5c-4f4a-b7ea-83498fb33ba8 l 0 : T > C ; T A:1c > *
+perm b1266feb-516e-4b44-b750-7988ca6e6e55 c 3 : A:2c > *
+perm 667c5676-7a18-4fa9-b965-b26797538e23 cfd 1 : A:2f > *
+perm 48d9747f-f9eb-4f71-93c9-e5151a7ff3ea cd 2 : A:1d > G
+
+# Mana that costs mana.
+perm 9ea58a77-9b2e-4ae2-8a31-a51804900a3b ca 1 : {1} > * once
+perm 6223b1c0-bfe0-490c-b2d4-28537b05f571 ca 3 : {1} S > URB
+perm 781542b7-155b-4a66-aa52-eec0ebb29bb2 ca 3 : {1} S > RGW
+perm 64b63847-27dd-469b-aad3-58e061f92817 ca 3 : {3} S > RRR
+perm 239fea8d-c49d-40bc-96e1-b84d328a0e1e a 0 : {B} T S:c > CCC
+perm 9e7ade56-ab68-42ab-8a6f-bc38957f1563 a 0 : {2} T S > **
+perm a7e7cacf-cc2f-45ce-abb1-7b66d1e2fabc a 0 : {2} T S > diff2
+perm d19567ac-1f52-40eb-b2cf-4c791823ec92 a 0 : {1} T S > any2
+perm 498ec48f-cb28-48d4-96f4-9d60bb4bb45c a 0 : {5} T S > WUBRG
+perm c5a4d485-ab9c-48bb-866f-448b1f7707cc e 0 : {1R} S > RRRR
+perm fc5e42b5-4da2-4777-828b-138c0a5d234f c 1 : {G} T > R
+perm 7d881c57-0bd9-4c57-aa4a-b10808b86143 a 0 : {1} T > UB
+perm 1436dd81-496e-42a5-b210-fb5b9cdf073f a 0 : {1} T > GW
+perm 2fda4fe7-8b0c-489c-a000-6d358e614e34 a 0 : {1} T > UR
+perm 44503105-3e13-408d-a44f-37d503c61d72 a 0 : {1} T > GU
+perm 62c15af0-40e1-407d-b056-7a3d909e3fdb l 0 : {1} T > UR
+perm 35922a30-6b84-44dd-a2f0-306554a1ae90 l 0 : T > C ; {1} T > *
+perm f15fb0cc-8e96-4f03-94d0-b51410415afd l 0 : T > C ; {1} T > *
+perm eb228a6c-bceb-45c3-a258-3f209682e1c6 a 0 : {2} T > *
+perm 420290d9-7bb9-4e5a-82ec-c777152ccc72 a 0 : {2} > *
+perm feb4fcec-6f3a-4643-9ffb-69d3f5953322 ca 2 : {2} > *
+perm 23f93411-f83c-4ed2-abed-99cf905f7d7f c 1 : {1} > B
+perm 3d02ee2f-b7bd-40b0-b9be-2420991b2be0 c 2 : {1} > W|B|G once
+
+# A plain tap for mana, on a creature or an artifact.
+perm 68954295-54e3-4303-a6bc-fc4547a4e3a3 cfd 1 : T > G
+perm 3f3b2c10-21f8-4e13-be83-4ef3fa36e123 cfd 1 : T > G
+perm 4aab6794-506f-413c-91e0-d886e0019dce cfd 1 : T > G
+perm 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5 c 2 : T > G ; T X3 > **
+perm 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93 cd 1 : T X1 > * after1
+perm f35aa497-bd0f-4642-8713-820b9f014da5 c 1 : T X1 > R
+perm 3a48541a-240b-4406-945c-1d0d032eca25 cf 2 : T > B
+perm 389a9d46-d3fb-47f0-91cd-f6d487636916 c 2 : T > R
+perm 2e5e0abd-38a6-46ca-b922-556db52f1332 c 3 : T > GG
+perm 27eef5c1-259a-4d37-93af-7451f50905af c 1 : T > GU
+perm d3a0b660-358c-41bd-9cd2-41fbf3491b1a c 0 : T > *
+perm 73a9122c-60d2-4fdc-bc7b-3576bcbca241 c 0 : T > *
+perm 0b9a4e06-b21d-4cbe-906f-9dbd08dbe5d3 ca 0 : T > C
+perm 0677f49e-f8bf-4349-af52-2ccde9287c2e a 0 : T > B
+perm c97361b5-af16-4a7b-af85-a429dbaf4ad2 a 0 : T > C
+perm 1ce6ae30-33c3-4f05-9286-69b0871b1c2d a 0 : T > B|R
+perm 9a02a9a7-39d9-4763-85d3-747a0540b60b a 0 : T > any3
+perm 043f869d-b11c-4c0d-9591-2bf0df7bde55 e 0 : grant c T > *
+perm 2c09ca09-8e62-4fe3-9b3d-61573dd2ffbc cv 1 : grant v T > *
+
+# Mana that depends on the board.
+perm f720f80a-74bc-4681-ad4f-d33152ff988b c 2 : T > CCC pow8
+perm 7973820b-fdaf-46ec-9e3e-d4c0e77b5067 cd 1 : T > G ; T > GGGG big4
+perm c1e456b6-5d2b-4c42-9464-54a8f9f8f3ba c 0 : T > G ; T > GG big4
+perm 826e6a6f-3b66-4225-87ee-04e345e047b3 c 2 : T > max
+
+# No mana ability: to be tapped, given up, or counted.
+perm 315ddc7a-c39c-43d9-b134-23acbd865e3e cm 1 :
+perm 6a462a69-3e42-41de-a3aa-a488d9f38d69 c 6 :
+perm 128b6751-4b47-4d7d-895e-c5d85776f6c4 c gc :
+perm 196d6ef6-80d9-4bfd-a5ed-d9e8b00faad0 ca ga+1 :
+perm af4b67c5-53dc-4e4d-9ec4-fa51cc3cd49a c up :
+perm 08e6c786-d553-4c23-9137-cfad84146739 c 0 :
+perm 0ee14128-3bec-4b65-8ee4-619337d4ed45 c 4 :
+perm 14c8f55d-d177-4c25-a931-ebeb9e6062a0 c 2 :
+perm 3e922661-80df-4e84-a12a-524bc74e6c9d ca 1 :
+perm 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e c 3 :
+perm 0994d596-0b15-4156-8e94-5b566dcad6cd c 2 :
+perm ec49dfcf-d16d-4621-af4b-4a6f09043221 c 2 :
+perm d8067f42-68c0-42da-a1d6-859953939555 c 2 :
+perm da587161-da7e-48ae-8af6-7f02ee71afd8 cf 2 :
+perm dd0da475-55d0-462e-bfac-6eeb5d39a099 cf 2 :
+perm 342199e0-15b6-4824-83da-25caef2592b3 c 3 :
+perm 7d592d5b-95cf-4416-9ade-1c23a8ba01d1 cav 2 :
+perm a382165d-d715-4836-b1ce-9e5d8dc56fb4 ca 3 :
+perm 4caa8e68-e599-416f-b839-3d009569ff29 ca 2 :
+
+spell 6d1f8073-4da2-4abc-abb4-2053c4a40bbf 2G
+spell 333555d6-3fcc-4021-ab60-afc36d723877 RG
+spell 64cf5d59-7bcd-4b0b-a160-c8468d4c0f60 1b
+spell 66442396-f804-47f3-8daa-0d43d8cfb482 2w
+spell 76558381-c4ae-4bc3-8c7b-fa0b717f0282 4r
+spell a9e33138-e1c0-4b69-b868-1ce8493c073d 3BR life3
+spell 655a2b78-6a6c-4b9e-b7c0-48d3768978f5 2B at
+spell cc7dcb89-534b-4e86-abd2-8362855e2f66 W at
+spell 837182db-1bf3-4a2c-bd01-1af9d9873561 U at
+spell c17b9e5b-58b6-4ccf-8283-945ba77429e7 g at
+spell fd74f8eb-0253-42dd-8277-186d4934da38 1bb at
+spell dd0da475-55d0-462e-bfac-6eeb5d39a099 GU
+spell 45baa5d1-79aa-4583-b938-0d5feaa5aa0c UR
+spell 3a48541a-240b-4406-945c-1d0d032eca25 BG
+spell bca13a12-6723-4a5e-8f1b-21646a8b3e7e B
+spell da587161-da7e-48ae-8af6-7f02ee71afd8 GG
+spell 68954295-54e3-4303-a6bc-fc4547a4e3a3 G
+spell 99545320-b6ad-4caf-b29a-47f637395ef7 G
+spell 04be1e69-2d5c-4931-8906-a6807b5b08ca G
+spell 0994d596-0b15-4156-8e94-5b566dcad6cd 1G
+spell 4aab6794-506f-413c-91e0-d886e0019dce 1G
+spell a382165d-d715-4836-b1ce-9e5d8dc56fb4 4
+spell 4caa8e68-e599-416f-b839-3d009569ff29 2
+spell 6db09a0a-6c8e-4829-9b55-00745f0587b5 RW
+spell 000d5588-5a4c-434e-988d-396632ade42c 1U
+spell 4ed27607-21a8-4bc3-997e-6d2242313f6d 1U
+spell 0056e07b-416b-487e-9e6c-3697db402dd4 1R
+spell 00f1d167-c143-471d-bd52-da2a65d087c4 3G
+spell 031cd561-d9b1-4a0e-bc38-bc09e80563c3 R
+spell 0370afa0-07d3-4787-8a5b-10272cb3a486 3
+spell 04683bd7-b100-4fc8-8165-316c5508c255 1BG
+spell 0a1a0911-dcd5-4a2f-8deb-abb5b273b0fb W
+spell 08ae9f91-48c8-4721-a82d-063defc1b727 B
+spell 1be478ee-87f3-4265-94d7-08521703c888 1B
+spell 1f6bff6c-a2f0-4ed7-8169-acb4d31a7187 2UR
+spell 296e79f9-57cb-4af7-9e18-48d2d655b537 1B
+spell 4a6e367c-7bc9-44a3-8ede-f2d0651abad3 BRG
+spell 547ab16c-b8d1-4357-9219-7cabde80f5ba 1GG
+spell 57da1d3f-7469-4efa-9b82-b2d915177d89 2R
+spell 5748ebf1-24e3-499d-ab7c-c2cebd462a24 G at
+spell 594132ac-32a7-41d5-b7f0-3692bbed7f6f 1R
+spell 67a52a74-9474-4f4e-8785-6ff54078a8ca G
+spell 713332c1-5bd8-400f-bfff-c1ca0697a043 U
+spell 80b4a9f7-008d-4979-a3df-7637fae68167 3UU
+spell a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d R at
+spell b3f609b5-fb4e-4e66-a70a-53bbe0fa2b9a 2R
+spell be8d3788-709b-4d10-861c-a6f27d4b63a6 1W
+spell bdeb440d-a714-40e8-9038-f651e6ae45fb 1
+spell c3779271-1186-4754-8b8d-0ee18e585bb6 1GW
+spell ce585b28-f22f-41ba-8858-aebc0164922d 1G
+spell d40ea3d9-8c48-4846-b1f4-99018d4fd789 WUB at
+spell ee11cecc-4772-4bb2-9af8-a2a99eb037f9 5R
+spell 186b4def-4fff-4a2b-bcbf-5318b0ac5fa9 2GG
+spell 9d4b1e44-3c66-4b1b-8a1d-308aa4f841f8 1UR
+spell 365548fb-5acc-4a8a-b20b-26d28b7d029f B S:c
+spell 42a3855d-25ab-45b3-9e5d-9a0f3da35a05 UU S:a
+spell 0b67dff0-5bb7-44fe-a72b-d3b1a6c0ee72 R S:c
+
+host 03fe19bb-8e22-4030-8299-2ddd2d5a7eb2 l 0 1 {3} T S:c : T > C
+host b816b3cc-ae4b-4fb7-8b1a-e01ab83459a3 c 4 0 {R} T S:oc :
+host 2d92a035-dd7a-4426-a8c0-f04e0b836dad c 1 0 {1} S:c :
+host af6124cf-e8c5-44f3-964a-4ac0caa6f22b c 7 0 {B} S:c :
+host 87e65e36-9483-49fe-b644-2caca092107f cf gc+2 0 {1BG} S:oc :
+host e6a35729-edee-4a8c-9aa1-041114d66c69 c 2 0 {1} S:oc :
+host 1787ac2f-762d-4f3a-b7e5-12db6d3d470d a 0 0 {2} T S:oa :
+host e0af613a-05ba-438d-ba74-3f6a9958576c a 0 0 {3} T S:c :
+host 25fc274f-d5af-4174-b8e8-c2e65bb4c13f c 2 0 {1R} S:g :
+host 8c8c9f16-a3d0-49f2-a95b-dfef756de0b3 c 4 0 {1G} S:oc :
+host 239fea8d-c49d-40bc-96e1-b84d328a0e1e a 0 1 {2} T S:c : {B} T S:c > CCC
+host 0287d541-3f73-4c8b-9a77-87f99898758d c 2 0 {1} T S:oc :
+host a5827d57-ae8b-44b0-a81b-3d191a0ba2fa e 0 0 {1} L1 :
+host a5e3ca74-ec33-4679-9366-8b1a45048783 a 0 0 {2} L2 :
+host 94e8b0a9-44a1-4dce-8d44-78681ae638a1 l 0 2 {3} T L1 : T > C
+host 9a691e96-fb47-4c23-a063-3b287c51147b c 1 0 {1} T L1 :
+
+mod b86d3142-568a-4eea-b1ae-5fcfc1453533 2

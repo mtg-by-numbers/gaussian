@@ -21,15 +21,13 @@ use gx_prog::spell::{Ability, Leg, leg};
 use gx_state::event::{Event, Purpose, SourceFlag};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::{ChanceSource, Rng, Xoshiro256};
-use gx_state::store::ObjRef;
-use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_state::zone;
 
 use super::super::super::choose::several;
 use super::super::super::combat::{SlotSet, members};
-use super::super::super::step;
 use super::super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
 use super::super::SLOT_WORDS;
-use super::{PART, Paid};
+use super::{PART, Paid, event};
 
 /// The cards in `seat`'s hand, in zone order.
 fn hand<G: GameStore>(g: &mut G, seat: u8) -> &[u16] {
@@ -161,16 +159,9 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         flip(&mut taken, slot);
     }
     cx.set(at + PART, 1, u64::from(nx))?;
-    let mut n = 0;
+    let (mut n, by) = (0, event::by(cx, f, ab));
     for si in members(&taken, 0) {
-        let incarnation = cx.g.regions().slots.get(si).map_or(0, |s| s.incarnation);
-        let o = ObjRef {
-            slot: si as u16,
-            incarnation,
-        };
-        let to = pack_dest(zone::graveyard(usize::from(seat)), Pos::Top);
-        step::stage(cx, n, Event::zone_move(0, o.to_u32(), to, Cause::Discard))?;
-        n += 1;
+        n = event::stage(cx, n, (l.kind, 1), si, by)?;
     }
     several::move_all(cx, f.at, n)?;
     Ok(Paid::On(Flow::Continue))

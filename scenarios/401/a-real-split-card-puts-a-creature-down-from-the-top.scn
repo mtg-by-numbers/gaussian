@@ -1,0 +1,83 @@
+# Four seats. A real split card (Oracle id e2b152ea-82d5-465e-8e13-3d62aacd6692): its first half
+# scries three. From the graveyard its other half looks at the top card, unseen by the others (CR
+# 401.2, 701.20e): the creature card kept there may enter, and the spell is exiled. A second copy
+# finds a land card, which goes to the hand unseen.
+scenario a-real-split-card-puts-a-creature-down-from-the-top
+cites 401.2
+source cr-rule 401.2
+seats 4
+format commander
+tag multiplayer oracle library look scry split
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Twin Wurm" oracle 38bdb4f8-012e-460c-ad20-e51bec1e6745
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Blue Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Dusk" oracle e2b152ea-82d5-465e-8e13-3d62aacd6692
+
+[setup]
+card p1 hand "Stand-in Dusk" as @x
+card p1 graveyard "Stand-in Dusk" as @y
+mana p1 {U}{4}{G}{4}{G}
+card p1 library "Pale Field" as @a
+card p1 library "Moss Bear" as @b
+card p1 library "Blue Shore" as @c
+card p1 library "Twin Wurm" as @d
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x face 1 as half
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+known @c p1
+not-known @c p2
+not-known @d p1
+
+[actions]
+p1 choose @a
+p1 choose done
+p1 choose @b
+
+[expect]
+library p1 @b @c @d
+zone @x graveyard
+
+[actions]
+p1 cast @y face 2 as aftermath
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @b
+not-known @b p2
+
+[actions]
+p1 choose @b
+
+[expect]
+zone @b battlefield
+zone @y exile
+
+[actions]
+p1 cast @x face 2 as aftermath
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c hand
+not-known @c p2
+zone @x exile
+library p1 @d
+events Reveal 0

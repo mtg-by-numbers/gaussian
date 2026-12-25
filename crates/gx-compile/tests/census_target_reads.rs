@@ -103,7 +103,7 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
     seen.refs.push(o);
     match o {
         ObjRef::Target(i) | ObjRef::HostOfTarget(i) => seen.note(i, |_| {}),
-        ObjRef::HostOfSourceHost => {}
+        ObjRef::HostOfSourceHost | ObjRef::Bound(_) | ObjRef::HostOfBound(_) => {}
         ObjRef::Paid(_) | ObjRef::Source | ObjRef::AttachedToSource => {}
         ObjRef::SourceCard | ObjRef::AttachedToSourceLki => {}
         // Seam M1-IR2 (M1L-19).
@@ -203,6 +203,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         Filter::SameObject(o)
         | Filter::AttachedTo(o)
         | Filter::BlockedBy(o)
+        | Filter::BlockingObject(o)
         | Filter::WasDealtDamageBy(o)
         | Filter::DealtDamageTo(o)
         | Filter::SharesNameWith(o)
@@ -241,6 +242,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::ConvokedSource
         | Filter::SharesColourAmong(_)
         | Filter::Transformed
+        | Filter::FaceDown
         | Filter::Unblocked
         | Filter::HadToAttack
         | Filter::EnteredThisTurn
@@ -400,6 +402,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::Explore(o)
         | Effect::BecomeBlocked(o)
         | Effect::RemoveFromCombat(o) => obj_ref(*o, seen),
+        Effect::ExchangeControl(a, b) => {
+            obj_ref(*a, seen);
+            obj_ref(*b, seen);
+        }
         Effect::TapAnyNumber { set, .. } | Effect::PutWithCounter { set, .. } => obj_set(set, seen),
         Effect::PutOntoBattlefieldWithCounters {
             set,
@@ -539,6 +545,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
             cost(&p.pay.cost, seen);
         }
         Effect::ForEachPlayer(x) => effects(&x.body, seen),
+        Effect::ForEachObject(x) => {
+            obj_set(&x.set, seen);
+            effects(&x.body, seen);
+        }
         Effect::Discard(d) => match &**d {
             Discard::Cards { players, count, .. } => {
                 player_set(players, seen);

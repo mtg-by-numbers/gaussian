@@ -26,6 +26,9 @@
 //! 400.7). The references come from `m1_l19`'s marks through `filter::obj_ref`;
 //! two different ones in one body, or one with a named event subject, refuse.
 //!
+//! A body that names a target, the event's object or the source beside one keeps
+//! those objects, by [`held_ref`]; one that pays or adds mana refuses.
+//!
 //! A trigger with an intervening "if" or a filtered event puts that condition
 //! before its body's effects (CR 603.4, 603.2): the lane counts it in the index
 //! of the exile or the held set (`m1_thisway::body_map_with`); its `If` and
@@ -34,10 +37,10 @@
 //! Design: [08-triggers.md](../../../../../docs/hld/08-triggers.md).
 
 use super::m1_thisway::{body_map_with, lowered_copy, with};
-use super::{Answer, Hooks};
+use super::{Answer, Hooks, held_ref};
 use crate::json::Value;
 use crate::lower::ability::instructions;
-use crate::lower::{Refusal, args, kind, null, shape};
+use crate::lower::{Refusal, args, evsubj, kind, null, shape};
 use gx_ir::ability::{Ability, DelayedTrigger};
 use gx_ir::effect::Effect;
 use gx_ir::filter::{ObjRef, ObjSet, PlayerRef};
@@ -63,7 +66,7 @@ pub const HOOKS: Hooks = Hooks {
 const OP: &str = "ReturnNextEnd";
 const OP_HELD: &str = "DelayedHeld";
 /// Internal `ObjectSet` marker written by [`held_created`] for `ObjSet::Held`.
-const HELD_SET: &str = "DelayedHeldSet";
+pub(super) const HELD_SET: &str = "DelayedHeldSet";
 
 fn held_set(v: &Value) -> Answer<ObjSet> {
     (kind(v) == Some(HELD_SET)).then_some(Ok(ObjSet::Held))
@@ -165,14 +168,28 @@ fn at_combat_end(d: &Value) -> bool {
     turn.and_then(|t| t.get("point")).and_then(Value::str) == Some("CombatEnds")
 }
 
+/// The kinds that name something of the ability that makes the trigger.
+pub(super) const OUTER: &[&str] = &[
+    "Target",
+    "Targets",
+    "Created",
+    "Transition",
+    "Result",
+    "EventSubject",
+    "EventDestination",
+    "Query",
+    "BlockPair",
+];
+
 /// Whether `v` names a creating-body reference that a delayed trigger's body
-/// cannot read without holding it explicitly (CR 603.7c).
-fn has_outer_ref(v: &Value) -> bool {
+/// cannot read without holding it explicitly (CR 603.7c). A result of one of the
+/// body's own instructions, `own`, is none.
+fn has_outer_ref(v: &Value, own: &[i64]) -> bool {
     match v {
-        Value::Arr(xs) => xs.iter().any(has_outer_ref),
+        Value::Arr(xs) => xs.iter().any(|x| has_outer_ref(x, own)),
         Value::Obj(kv) => {
-            matches!(kind(v), Some("Target" | "Targets" | "Created" | "Transition" | "Result" | "EventSubject" | "EventDestination" | "Query" | "BlockPair"))
-                || kv.iter().any(|(_, x)| has_outer_ref(x))
+            !held_ref::reads_own(v, own)
+                && (kind(v).is_some_and(|k| OUTER.contains(&k)) || kv.iter().any(|(_, x)| has_outer_ref(x, own)))
         }
         _ => false,
     }
@@ -201,44 +218,18 @@ fn lower_immediate(d: &Value, hold: Option<ObjSet>) -> Result<Effect, Refusal> {
         return Err(denied());
     }
     let (ev, subject) = super::sb_delayed::split_event(raw_ev).map_err(|_| denied())?;
-    if has_outer_ref(&ev) || has_outer_ref(d.get("intervening_if").unwrap_or(&Value::Null)) {
+    if has_outer_ref(&ev, &[]) || has_outer_ref(d.get("intervening_if").unwrap_or(&Value::Null), &[]) {
         return Err(denied());
     }
     if hold.is_some() && (subject.is_some() || !null(d.get("intervening_if"))) {
         return Err(denied());
     }
     let body = d.get("body").unwrap_or(&Value::Null);
-    if hold.is_none() && has_outer_ref(body) {
+    if hold.is_none() && has_outer_ref(body, &held_ref::own_results(body)) {
         if subject.is_some() || !null(d.get("intervening_if")) {
             return Err(denied());
         }
-        let mut made = None;
-        if let (Some(b), Some(r)) = (swap_outer(body, &mut made, &made_ref), made) {
-            return credited(d, with(d, "body", b), |c| lower_immediate(c, Some(ObjSet::One(r))));
-        }
-        // CR 603.7c, 608.2h: "it" of the creating trigger's event, held as it is now.
-        let mut subject = None;
-        if let Some(b) = swap_outer(body, &mut subject, &|v| {
-            // CR 509.3d, 603.7c: "that creature" of a block pair is the pair row's subject.
-            let pair = kind(v) == Some("One")
-                && kind(args(v)) == Some("BlockPair")
-                && crate::lower::filter::obj_ref(args(v)).is_ok_and(|o| o == ObjRef::EventSubject);
-            ((kind(v) == Some("One") && kind(args(v)) == Some("EventSubject")) || pair)
-                .then_some(ObjRef::EventSubject)
-        }) && subject.is_some()
-        {
-            let hold = Some(ObjSet::One(ObjRef::EventSubject));
-            return credited(d, with(d, "body", b), |c| lower_immediate(c, hold));
-        }
-        let mut target = None;
-        let body2 = swap_outer(body, &mut target, &|v| {
-            (kind(v) == Some("One") && kind(args(v)) == Some("Target"))
-                .then(|| crate::lower::filter::target_index(args(args(v))).ok())?
-        })
-        .ok_or_else(denied)?;
-        let i = target.ok_or_else(denied)?;
-        let hold = Some(ObjSet::One(ObjRef::Target(i)));
-        return credited(d, with(d, "body", body2), |c| lower_immediate(c, hold));
+        return lower_keeping(d, body);
     }
     let d_clean = with(d, "event", ev.clone());
     match credited(d, d_clean, |c| crate::lower::ability::triggered(c, &ev))? {
@@ -253,6 +244,32 @@ fn lower_immediate(d: &Value, hold: Option<ObjSet>) -> Result<Effect, Refusal> {
         }))),
         _ => Err(denied()),
     }
+}
+
+/// [`lower_immediate`] of `d`, whose `body` names something of the creating
+/// ability: with the set the trigger holds for it (CR 603.7c).
+fn lower_keeping(d: &Value, body: &Value) -> Result<Effect, Refusal> {
+    if held_ref::pays(body) {
+        return Err(denied());
+    }
+    let mut made = None;
+    if let (Some(b), Some(r)) = (swap_outer(body, &mut made, &made_ref), made) {
+        return credited(d, with(d, "body", b), |c| lower_immediate(c, Some(ObjSet::One(r))));
+    }
+    let kept = held_ref::keep(body);
+    // CR 603.7d: on the source's own event "it" is the source the trigger has too.
+    if kept.as_ref().is_none_or(|k| k.2)
+        && let Some(b) = held_ref::as_source(body)
+        && !has_outer_ref(&b, &held_ref::own_results(&b))
+    {
+        return credited(d, with(d, "body", b), |c| lower_immediate(c, None));
+    }
+    let (b, hold, alone) = kept.ok_or_else(denied)?;
+    // An event about an object of its own is what "that creature" would be.
+    if alone && d.get("event").is_none_or(|e| e.get("Turn").is_none()) {
+        return Err(denied());
+    }
+    credited(d, with(d, "body", b), |c| evsubj::holding(alone, || lower_immediate(c, Some(hold))))
 }
 
 /// Whether `d` is a `CreateDelayedTrigger` starting next turn on any player's
@@ -362,13 +379,26 @@ fn lower_held(a: &Value) -> Result<Effect, Refusal> {
     credited(a, Value::Obj(held.cloned().collect()), |d| lower_immediate(d, Some(hold)))
 }
 
-/// Replaces every node matched by `take` (all yielding one equal id `T`) with
-/// [`HELD_SET`], refusing if any other outer reference appears.
+/// Replaces every node of the delayed body `v` matched by `take` (all yielding
+/// one equal id `T`) with [`HELD_SET`], refusing if any other outer reference
+/// appears; what the body makes itself is none.
 pub(super) fn swap_outer<T: PartialEq>(
     v: &Value,
     seen: &mut Option<T>,
     take: &impl Fn(&Value) -> Option<T>,
 ) -> Option<Value> {
+    swap_in(v, &held_ref::own_results(v), seen, take)
+}
+
+fn swap_in<T: PartialEq>(
+    v: &Value,
+    own: &[i64],
+    seen: &mut Option<T>,
+    take: &impl Fn(&Value) -> Option<T>,
+) -> Option<Value> {
+    if held_ref::reads_own(v, own) {
+        return Some(v.clone());
+    }
     if let Some(id) = take(v) {
         if seen.as_ref().is_some_and(|p| *p != id) {
             return None;
@@ -377,12 +407,12 @@ pub(super) fn swap_outer<T: PartialEq>(
         return Some(Value::Obj(vec![("kind".to_owned(), Value::Str(HELD_SET.into()))]));
     }
     match v {
-        Value::Arr(xs) => xs.iter().map(|x| swap_outer(x, seen, take)).collect::<Option<Vec<_>>>().map(Value::Arr),
+        Value::Arr(xs) => xs.iter().map(|x| swap_in(x, own, seen, take)).collect::<Option<Vec<_>>>().map(Value::Arr),
         Value::Obj(kv) => {
-            if matches!(kind(v), Some("Target" | "Targets" | "Created" | "Transition" | "Result" | "EventSubject" | "EventDestination" | "Query" | "BlockPair")) {
+            if kind(v).is_some_and(|k| OUTER.contains(&k)) {
                 return None;
             }
-            kv.iter().map(|(k, x)| Some((k.clone(), swap_outer(x, seen, take)?))).collect::<Option<Vec<_>>>().map(Value::Obj)
+            kv.iter().map(|(k, x)| Some((k.clone(), swap_in(x, own, seen, take)?))).collect::<Option<Vec<_>>>().map(Value::Obj)
         }
         other => Some(other.clone()),
     }
@@ -426,7 +456,7 @@ fn made_ref(v: &Value) -> Option<ObjRef> {
 pub(super) fn can_hold(d: &Value) -> bool {
     immediate_next(d).is_some()
         && null(d.get("intervening_if"))
-        && !has_outer_ref(d.get("event").unwrap_or(&Value::Null))
+        && !has_outer_ref(d.get("event").unwrap_or(&Value::Null), &[])
 }
 
 /// `inst` with its delayed trigger `d` as an [`OP_HELD`] of body `body2`: the
@@ -434,6 +464,7 @@ pub(super) fn can_hold(d: &Value) -> bool {
 /// effect index `n` and `hold`, so what lowering the copy read lines up with
 /// the release (#3536).
 pub(super) fn wrap_held(inst: &Value, d: &Value, body2: Value, n: i64, hold: &str) -> Value {
+    let body2 = held_ref::returned(body2);
     let held = with(&with(&with(d, "body", body2), "effect", Value::Int(n)), "hold", Value::Str(hold.into()));
     let op = Value::Obj(vec![("kind".to_owned(), Value::Str(OP_HELD.into())), ("args".to_owned(), held)]);
     with(inst, "args", with(args(inst), "operation", op))
@@ -446,8 +477,14 @@ fn held_created(before: &[Value], inst: &Value, d: &Value, lead: usize) -> Optio
         return None;
     }
     let mut r = None;
-    let body2 = swap_outer(d.get("body")?, &mut r, &|v| {
-        (kind(v) == Some("Created")).then(|| args(v).int())?
+    let body2 = swap_outer(d.get("body")?, &mut r, &|v| match kind(v)? {
+        "Created" => args(v).int(),
+        // "The token": the one node of a creation's result (CR 111.1).
+        "One" if kind(args(v)) == Some("Result") => {
+            let x = args(args(v));
+            (x.get("phase").and_then(Value::str) == Some("After")).then(|| x.get("result")?.int())?
+        }
+        _ => None,
     })?;
     let r = r?;
     // A populate makes its token as a token creation does (CR 701.36a).
@@ -595,6 +632,9 @@ fn rewrite_arm(outer: &[Value], body: &Value, lead: usize) -> Option<Value> {
     for (k, inst) in nested.iter().enumerate() {
         let op = args(inst).get("operation").unwrap_or(&Value::Null);
         if kind(inst) != Some("Effect") || kind(op) != Some("CreateDelayedTrigger") {
+            if let Some(v) = own_body(inst, op) {
+                out.get_or_insert_with(|| nested.to_vec())[k] = v;
+            }
             continue;
         }
         let d = args(op);
@@ -603,6 +643,24 @@ fn rewrite_arm(outer: &[Value], body: &Value, lead: usize) -> Option<Value> {
         }
     }
     out.map(|v| with(body, "instructions", Value::Arr(v)))
+}
+
+/// Rewrites the body of the trigger the instruction `inst` (operation `op`) makes,
+/// whose own instructions make what its delayed trigger names: a reflexive
+/// trigger's (CR 603.12), or one that lasts this turn (CR 603.7b).
+fn own_body(inst: &Value, op: &Value) -> Option<Value> {
+    if kind(inst) != Some("Effect") || !matches!(kind(op), Some("ReflexiveTrigger" | "CreateTrigger")) {
+        return None;
+    }
+    let x = args(op);
+    let filtered = x.get("event").is_some_and(|e| crate::lower::flow::filtered(e).is_some());
+    if filtered || !null(x.get("intervening_if")) {
+        return None;
+    }
+    let body = x.get("body")?;
+    let new = rewrite(body.get("instructions").and_then(Value::arr)?, 0).ok()??;
+    let body = with(body, "instructions", Value::Arr(new));
+    Some(with(inst, "args", with(args(inst), "operation", with(op, "args", with(x, "body", body)))))
 }
 
 /// Rewrites one top-level instruction at `j` of `ins`, if needed.
@@ -626,7 +684,10 @@ fn rewrite_inst(ins: &[Value], j: usize, inst: &Value, lead: usize) -> Option<Va
         }
         "Effect" => {
             let op = args(inst).get("operation").unwrap_or(&Value::Null);
-            if kind(op) != Some("CreateDelayedTrigger") || is_next_upkeep(args(op)) {
+            if kind(op) != Some("CreateDelayedTrigger") {
+                return own_body(inst, op);
+            }
+            if is_next_upkeep(args(op)) {
                 return None;
             }
             let d = args(op);
@@ -743,14 +804,13 @@ fn exile_index(ins: &[Value], j: usize, r: i64) -> Result<i64, Refusal> {
         .position(|x| kind(x) == Some("Effect") && args(x).get("result").and_then(Value::int) == Some(r))
         .ok_or_else(denied)?;
     let op = args(before.get(i).unwrap_or(&Value::Null)).get("operation").unwrap_or(&Value::Null);
-    let selected = kind(args(op).get("objects").unwrap_or(&Value::Null)) == Some("Selected");
-    if kind(op) != Some("Move")
-        || args(op).get("destination").and_then(|d| d.get("Exile")).is_none()
-        || selected
-    {
+    if kind(op) != Some("Move") || args(op).get("destination").and_then(|d| d.get("Exile")).is_none() {
         return Err(denied());
     }
-    let n = instructions(before.get(..i).unwrap_or(&[]))?.len();
+    // CR 608.2d: the choice of what is exiled and the exile are one effect.
+    let selected = kind(args(op).get("objects").unwrap_or(&Value::Null)) == Some("Selected");
+    let first = if selected { i.checked_sub(1).ok_or_else(denied)? } else { i };
+    let n = instructions(before.get(..first).unwrap_or(&[]))?.len();
     (instructions(before.get(..=i).unwrap_or(&[]))?.len() == n + 1)
         .then(|| i64::try_from(n).ok())
         .flatten()

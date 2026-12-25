@@ -1,0 +1,39 @@
+# Two seats. A real attacker with wither (Oracle id bcdd64d7-8414-488b-9b13-d5678d06625f) is
+# blocked by a creature without it. The attacker's controller puts the -1/-1 counters its combat
+# damage makes (CR 120.3d, 122.6) and gets the token of the real watcher (Oracle id
+# a8ddea1c-8d80-49c1-a5b4-630d5e51d66e); the blocker's controller, who has one too, gets none.
+scenario counters-from-real-wither-combat-damage-are-put-by-the-attacker
+cites 120.3d
+source cr-rule 120.3d
+seats 2
+format duel
+tag counters combat damage trigger oracle
+def "Counter Watcher" oracle a8ddea1c-8d80-49c1-a5b4-630d5e51d66e
+def "Elephant Stand-in" oracle 4c9f5359-249e-488b-9a7e-db1a43c2b1f4
+def "Withering Guard" oracle bcdd64d7-8414-488b-9b13-d5678d06625f
+
+[setup]
+card p1 battlefield "Counter Watcher"
+card p2 battlefield "Counter Watcher" as @other tapped
+card p1 battlefield "Withering Guard" as @attacker
+card p2 battlefield "Elephant Stand-in" as @blocker
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @attacker p2
+p1 pass
+p2 pass
+p2 block @blocker @attacker
+p1 pass-to p1 main2
+
+[expect]
+zone @blocker battlefield
+counter @blocker -1/-1 2
+damage @blocker 0
+damage @attacker 3
+count p1 battlefield 3
+count p2 battlefield 2

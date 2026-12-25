@@ -63,9 +63,9 @@ pub use gx_prog::count::{
     REL_OPPONENT, REL_YOU,
 };
 use gx_prog::count::{
-    COUNT_DISTINCT_SHIFT, DISTINCT_COLOURS, DISTINCT_LAND_TYPES, EXT_ATTACHED_SOURCE,
-    EXT_COLOURS_SHIFT, EXT_COUNTERS, EXT_DISTINCT_TYPES, EXT_FLAGS, EXT_TOKEN, SCALE_EXT,
-    SCALE_MAX, SCALE_MIN, pack_scale,
+    COUNT_DISTINCT_SHIFT, COUNT_FACE_DOWN, DISTINCT_COLOURS, DISTINCT_LAND_TYPES,
+    EXT_ATTACHED_SOURCE, EXT_COLOURS_SHIFT, EXT_COUNTERS, EXT_DISTINCT_TYPES, EXT_FLAGS, EXT_TOKEN,
+    SCALE_EXT, SCALE_MAX, SCALE_MIN, pack_scale,
 };
 
 /// The `COUNT_OTHER_*` code of a count that excludes the object the source is
@@ -90,6 +90,8 @@ struct ZoneCount {
     /// Attached to the effect's source.
     attached: bool,
     untapped: bool,
+    /// Face down (CR 708.2; [`COUNT_FACE_DOWN`]).
+    face_down: bool,
     /// Attached to a creature (CR 301.5, 303.4; [`COUNT_HOST_CREATURE`]).
     host_creature: bool,
     /// 0 none, 1 the source, 2 the object the source is attached to.
@@ -137,7 +139,7 @@ fn distinct_types(set: &ObjSet, st: &Subtypes) -> Option<(u64, u16)> {
         rel: c.rel,
         ..ZoneCount::default()
     };
-    (c.zone == Some(Zone::Graveyard) && pack(c) == pack(plain) && ext_of(c) == 0)
+    (c.zone == Some(Zone::Graveyard) && !c.face_down && pack(c) == pack(plain) && ext_of(c) == 0)
         .then(|| (pack(c), EXT_DISTINCT_TYPES))
 }
 
@@ -157,7 +159,7 @@ fn distinct_on_field(v: &Value, st: &Subtypes) -> Option<(u64, u16)> {
         _ => return None,
     };
     let c = zone_of(set, st)?;
-    (c.zone == Some(Zone::Battlefield) && c.keyword == 0).then(|| {
+    (c.zone == Some(Zone::Battlefield) && c.keyword == 0 && !c.face_down).then(|| {
         (
             pack(c) | property << COUNT_DISTINCT_SHIFT,
             ext_of(c) | EXT_DISTINCT_TYPES,
@@ -420,7 +422,16 @@ fn single(set: &ObjSet, st: &Subtypes) -> Option<(u64, u16)> {
         };
         return (matches!(filter, Filter::Any | Filter::Card)).then_some((COUNT_HAND | whose, 0));
     }
-    zone_of(set, st).map(|c| (pack(c), ext_of(c)))
+    let c = zone_of(set, st)?;
+    if c.face_down {
+        return (c.zone == Some(Zone::Battlefield) && c.keyword == 0).then(|| {
+            (
+                pack(c) | COUNT_FACE_DOWN << COUNT_DISTINCT_SHIFT,
+                ext_of(c) | EXT_DISTINCT_TYPES,
+            )
+        });
+    }
+    Some((pack(c), ext_of(c)))
 }
 
 /// The zone, types, relation and subtype of one counted set.
@@ -477,6 +488,8 @@ fn sum(a: ZoneCount, b: ZoneCount) -> Option<(u64, u16)> {
         && field.token == yard.token
         && field.attached == yard.attached
         && field.untapped == yard.untapped
+        && !field.face_down
+        && !yard.face_down
         && field.host_creature == yard.host_creature
         && field.other == yard.other;
     same.then(|| (pack(field) | COUNT_PLUS_YARD, ext_of(field)))
@@ -549,13 +562,11 @@ fn walk(f: &Filter, c: &mut ZoneCount, st: &Subtypes) -> Result<(), Refusal> {
             c.types = bit;
             Ok(())
         }
-        // CR 205.4: "basic", "snow": the signature's supertype bits, which the
-        // count's `ext` word carries (one bit each, so two supertypes AND).
-        Filter::Supertype(s) => {
-            c.supers |= 1u8 << (*s as u8);
-            Ok(())
-        }
-        Filter::Colour(_) | Filter::Token | Filter::AttachedTo(_) => walk_ext(f, c),
+        Filter::Supertype(_)
+        | Filter::Colour(_)
+        | Filter::Token
+        | Filter::AttachedTo(_)
+        | Filter::FaceDown => walk_ext(f, c),
         // CR 301.5, 303.4: "each Aura attached to a creature": the host's own
         // card type, read from its walked characteristics. Any other host
         // test (its controller, a status, another type) is not one bit.
@@ -634,6 +645,8 @@ fn walk(f: &Filter, c: &mut ZoneCount, st: &Subtypes) -> Result<(), Refusal> {
 /// the effect's source" (`EXT_COLOURS`, `EXT_TOKEN`, `EXT_ATTACHED_SOURCE`).
 fn walk_ext(f: &Filter, c: &mut ZoneCount) -> Result<(), Refusal> {
     match f {
+        // CR 205.4: "basic", "snow": the signature's supertype bits (`ext`).
+        Filter::Supertype(s) => c.supers |= 1u8 << (*s as u8),
         // CR 105.2: one colour; two at once ("white and blue") are an "and"
         // the mask (any of) cannot carry.
         Filter::Colour(k) => {
@@ -648,6 +661,8 @@ fn walk_ext(f: &Filter, c: &mut ZoneCount) -> Result<(), Refusal> {
         // CR 301.5, 303.4: "each Aura attached to it"; what is attached to
         // another object is not read.
         Filter::AttachedTo(ObjRef::Source) => c.attached = true,
+        // CR 708.2: face-down permanents (`COUNT_FACE_DOWN` under `EXT_DISTINCT_TYPES`).
+        Filter::FaceDown => c.face_down = true,
         _ => return Err(ATOM.into()),
     }
     Ok(())

@@ -142,6 +142,9 @@ pub fn unfilled(f: &gx_prog::filter::Filter) -> Option<&'static str> {
             atom::UNBLOCKED => "unblocked attackers",
             atom::HAD_TO_ATTACK => "attackers that had to attack",
             atom::BLOCKED_BY_SOURCE | atom::BLOCKED_BY_TARGET => "blocking creatures",
+            atom::BLOCKING_SOURCE | atom::BLOCKING_TARGET | atom::BLOCKING_EVENT_OBJECT => {
+                "creatures blocking an object"
+            }
             atom::CONVOKED_SOURCE => "convoking creatures",
             atom::CHOSEN_TYPE | atom::CHOSEN_COLOUR => "a chosen value",
             atom::DEALT_TO_CONTROLLER

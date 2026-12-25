@@ -99,6 +99,8 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         }
         // CR 712.6: the walk tests no status atom; refused by name.
         Filter::Transformed => return Err(atom("transformed")),
+        // CR 708.2: face-down status is tested by the program scope (`program_scope`).
+        Filter::FaceDown => return Err(atom("face down")),
         // CR 509.1h, 506.7: unblocked and had-to-attack read combat rows, not a static walk.
         Filter::Unblocked | Filter::HadToAttack => return Err(atom("a combat row")),
         Filter::EnteredThisTurn
@@ -113,6 +115,7 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         // CR 509.1h, 509.2: creatures blocked by an object are tested by the
         // program scope (`program_scope`).
         Filter::BlockedBy(_) => return Err(atom("blocked by")),
+        Filter::BlockingObject(_) => return Err(atom("blocking an object")),
         // CR 700.9: a static's scope does not read the attachment chain yet.
         Filter::Modified | Filter::Equipped | Filter::Enchanted | Filter::IsAttached => {
             return Err(atom("attachment state"));

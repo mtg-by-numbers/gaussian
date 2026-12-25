@@ -61,8 +61,10 @@ mod discard_this_way;
 mod divided;
 mod draw_up_to;
 mod each_obj;
+mod each_object;
 mod emblem;
 mod evmember;
+mod exchange;
 mod fight;
 pub(crate) mod flow;
 pub(crate) mod follow;
@@ -225,6 +227,8 @@ pub(crate) struct Text<'s> {
     /// The register of each for-each-player binding in scope
     /// ([`PlayerRef::Bound`]): (binding, register), innermost last.
     bound: Vec<(u8, u8)>,
+    /// The object of each for-each-object loop in scope ([`ObjRef::Bound`]), innermost last.
+    bound_objects: Vec<each_object::At>,
     /// The register of each bound value in scope
     /// ([`Value::Bound`]): (binding id, register), innermost last.
     bound_values: Vec<(u8, u8)>,
@@ -439,7 +443,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
             pay::dispatch(e, c, t)?
         }
         Effect::ChooseAmong(_) | Effect::ChooseSubset(_) => choose_among::effect(e, c, t)?,
-        Effect::ForEachPlayer(x) => players::line(x, c, t)?,
+        Effect::ForEachPlayer(_) | Effect::ForEachObject(_) => each_object::either(e, c, t)?,
         Effect::Discard(x) => discard::line(x, c, t)?,
         Effect::Reveal(s) => reveal_line(s, c, t)?,
         Effect::Counter(s) => each_obj(s, alone, true, t, c, |o| format!("COUNTER {o}"))?,
@@ -492,6 +496,7 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         | Effect::PutSelfAttacking { .. }
         | Effect::BecomeBlocked(_)
         | Effect::RemoveFromCombat(_) => m1p::combat::line(e, c, t)?,
+        Effect::ExchangeControl(a, b) => exchange::line((*a, *b), t)?,
         _ if m1p::fight::owns(e) => m1p::fight::line(e, c, t)?,
         Effect::AddCountersEach { on, counter, count } => {
             counters_each::line(on, *counter, *count, false, c, t)?
@@ -642,6 +647,7 @@ fn compile_tried(
     // #6522: a fixed word's `WordPlace` compiles as `SameObject(Target(_))` (CR 115.3).
     let unmarked = crate::filter::unmarked_body(b);
     let b = unmarked.as_ref().unwrap_or(b);
+    attach::picked::past_eight(b)?;
     let first = compile_at(b, st, (trigger, became, held_once), None);
     word::retry(first, b, st, (trigger, became, held_once))
 }
@@ -659,6 +665,7 @@ fn new_text<'s>(
         peak: base,
         st,
         bound: Vec::new(),
+        bound_objects: Vec::new(),
         bound_values: Vec::new(),
         targets: &b.targets,
         effects: &b.effects,

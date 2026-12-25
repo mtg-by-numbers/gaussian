@@ -1,0 +1,60 @@
+# The attacker, not the enchantment or the creature at home, phases out after its damage.
+scenario a-real-attacker-phases-out-at-end-of-combat
+cites 603.7c
+source cr-rule 603.7c
+seats 4
+format commander
+tag oracle trigger delayed multiplayer
+def "Stand-in Shroud" oracle c6db2ea4-954c-443b-9603-c41596555c31
+def "Stand-in Moss Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Shroud" as @s
+card p1 battlefield "Stand-in Moss Cub" as @a
+card p1 battlefield "Stand-in Moss Cub" as @o
+card p1 battlefield "Stand-in Moss Cub" as @h
+card p2 battlefield "Stand-in Moss Cub" as @w
+turn p1 begin-combat
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p3
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+phased-in @a
+
+[actions]
+p1 pass-to p1 end-combat
+
+[expect]
+count p1 stack 1
+phased-in @a
+life p3 38
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+phased-out @a
+phased-in @h
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+phased-out @a

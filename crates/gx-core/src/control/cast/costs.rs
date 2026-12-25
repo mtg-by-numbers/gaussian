@@ -19,6 +19,7 @@
 use core::mem::offset_of;
 
 use gx_prog::filter::{self as pf, FilterCx};
+use gx_prog::part::{Does, from};
 use gx_prog::spell::{Leg, leg};
 use gx_prog::spell_legs;
 use gx_state::event::Event;
@@ -30,7 +31,7 @@ use gx_state::zone::{self, status};
 use gx_view::chars;
 use gx_view::derive::{Buffer, ViewId};
 
-use super::super::activate::costs;
+use super::super::activate::costs::{self, event};
 use super::super::{Ctx, Flow, FrameKind, FrameRef, GameStore, StepError};
 use super::{ADDL_AT, CURSOR, FLAGS, SEAT, abandon, ask, flag, obj, stage};
 use crate::act::Acted;
@@ -198,7 +199,8 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     si: usize,
     check: bool,
 ) -> Option<ObjRef> {
-    if super::behold_leg::auto_leg(l.kind) {
+    let p = l.part();
+    if !p.picked() {
         return None;
     }
     let (z, st, inc, n) = {
@@ -206,38 +208,19 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let s = r.slots.get(si)?;
         (s.zone, s.status, s.incarnation, r.n)
     };
-    let taps = l.kind == leg::TAP_UNTAPPED;
-    // CR 701.9a, 118.3, 406.2: a discard or exile-from-hand leg draws from the
-    // caster's hand, never the spell itself (it leaves the hand for the stack).
-    let hand_only = matches!(l.kind, leg::DISCARD | spell_legs::EXILE_FROM_HAND);
-    // CR 118.3, 400.3, 406.2: graveyard move legs draw from the caster's graveyard.
-    let yard_only = matches!(
-        l.kind,
-        spell_legs::EXILE_FROM_GRAVEYARD | spell_legs::RETURN_FROM_GRAVEYARD
-    );
-    // CR 701.4a: a behold leg takes a permanent its caster controls or a
-    // card in their hand, never the spell itself (on the stack, 601.2a).
-    let behold = l.kind == spell_legs::BEHOLD;
-    let hand = zone::hand(usize::from(seat));
-    let yard = zone::graveyard(usize::from(seat));
-    let from = if hand_only {
-        hand
-    } else if yard_only {
-        yard
-    } else {
-        zone::battlefield(n)
-    };
-    let non_bf = (z == hand && (hand_only || behold))
-        || (z == yard && (yard_only || l.kind == spell_legs::FORAGE));
+    // CR 701.9a, 118.3, 400.3, 406.2, 701.4a: a permanent, or a card of the caster's hand or
+    // graveyard, as the part's entry says; never the spell itself, which left there for the stack
+    // (CR 601.2a).
+    let non_bf = z != zone::battlefield(n);
     // Wrong engines (points `behold-counts-itself`, `escape-counts-itself`): the
     // spell itself is a candidate for a behold leg, or for escape's exile leg.
     let itself = si == usize::from(o.slot)
-        && !(behold && gx_state::mutant::on("behold-counts-itself"))
-        && !(yard_only && gx_state::mutant::on("escape-counts-itself"));
-    if (z != from && !non_bf)
+        && !(p.does == Does::Show && gx_state::mutant::on("behold-counts-itself"))
+        && !(p.from == from::YARD && gx_state::mutant::on("escape-counts-itself"));
+    if !costs::takes_from(p, z, seat, n)
         || (non_bf && itself)
         || st & status::PHASED_OUT != 0
-        || (taps && st & status::TAPPED != 0)
+        || (p.taps() && st & status::TAPPED != 0)
     {
         return None;
     }
@@ -317,40 +300,24 @@ pub(in crate::control) fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     l: &Leg,
     mut f: impl FnMut(ObjRef) -> bool,
 ) -> Result<(), StepError> {
-    if super::behold_leg::auto_leg(l.kind) {
+    let p = l.part();
+    if !p.picked() {
         return Ok(());
     }
     cx.pull(ViewId::Chars)?;
     let check = watched(cx, l)?;
-    let mut walk = if matches!(l.kind, leg::DISCARD | spell_legs::EXILE_FROM_HAND) {
-        super::SlotWalk::hand(cx.g, seat)
-    } else if matches!(
-        l.kind,
-        spell_legs::EXILE_FROM_GRAVEYARD | spell_legs::RETURN_FROM_GRAVEYARD
-    ) {
-        let mut w = super::SlotWalk::empty();
-        let r = cx.g.regions();
-        let gy = zone::graveyard(usize::from(seat));
-        for &si in zone::segment(r.order, r.zones, r.index, gy) {
-            w.insert(si);
+    let mut walk = super::SlotWalk::empty();
+    let r = cx.g.regions();
+    let hand = zone::hand(usize::from(seat));
+    for z in costs::zones(p, seat, r.n) {
+        // Wrong engine (CR 701.4a): a behold leg reads no hand.
+        if z == hand && p.does == Does::Show && gx_state::mutant::on("cast-behold-no-hand") {
+            continue;
         }
-        w
-    } else {
-        // CR 701.4a: a behold leg also reads the caster's hand.
-        let mut w = if l.kind == spell_legs::BEHOLD && !gx_state::mutant::on("cast-behold-no-hand")
-        {
-            super::SlotWalk::hand(cx.g, seat)
-        } else {
-            super::SlotWalk::empty()
-        };
-        super::forage_leg::seed(cx.g, seat, l, &mut w);
-        let r = cx.g.regions();
-        let bf = zone::battlefield(r.n);
-        for &si in zone::segment(r.order, r.zones, r.index, bf) {
-            w.insert(si);
+        for &si in zone::segment(r.order, r.zones, r.index, z) {
+            walk.insert(si);
         }
-        w
-    };
+    }
     while let Some(si) = walk.pop() {
         if let Some(obj) = fits(cx, o, seat, l, usize::from(si), check)
             && !f(obj)
@@ -519,7 +486,7 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let Some(l) = cost_leg(cx, f, o) else {
         return Ok(());
     };
-    if super::behold_leg::auto_leg(l.kind) {
+    if !l.part().picked() {
         return Ok(());
     }
     let picked = cx.read(f.at as usize + CURSOR, 1) as u16;
@@ -549,7 +516,7 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let Some(l) = cost_leg(cx, f, o) else {
         return Err(StepError::OutOfRange);
     };
-    if super::behold_leg::auto_leg(l.kind) {
+    if !l.part().picked() {
         return Err(StepError::OutOfRange);
     }
     let picked = cx.read(f.at as usize + CURSOR, 1) as u16;
@@ -566,12 +533,13 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let check = watched(cx, &l)?;
     let obj = fits(cx, o, seat, &l, usize::from(si), check).ok_or(StepError::OutOfRange)?;
     let (si, obj) = super::required_cost::first_instead(cx, o, seat, &l, (si, obj))?;
-    if l.kind == spell_legs::BEHOLD {
-        return super::behold_leg::behold(cx, f, obj);
-    }
+    let ev = match event::of(cx, (l.kind, l.n), obj, super::several::by(o, seat)) {
+        Some(ev) if l.part().does != Does::Show => ev,
+        // CR 701.4a: what is shown stays where it is.
+        shown => return super::behold_leg::behold(cx, f, shown),
+    };
     cx.set(f.at as usize + PENDING, 1, u64::from(si) + 1)?;
     let food = super::forage_leg::is_food(cx, &full, obj);
-    let ev = super::several::row(cx, &l, obj);
     super::paid_cost::record(cx, o, seat, &l, usize::from(si))?;
     let acted = super::super::step::act_cost(cx, ev)
         .map_err(|e| super::super::replace::step_error(e, f))?;

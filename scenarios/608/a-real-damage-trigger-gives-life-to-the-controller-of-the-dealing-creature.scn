@@ -1,0 +1,57 @@
+# Four seats. A real creature (Oracle id 1f35f5e3-ddd1-4293-96f8-1181bbda77eb) of p2 watches
+# every Sliver deal damage: the controller of the one that did gains that much life. On the
+# turn of p1 a Sliver of p3 blocks and deals 1 damage to the attacker. p3 gains 1 life (CR
+# 608.2h), not p2, who controls the ability, and not p1, whose turn it is.
+scenario a-real-damage-trigger-gives-life-to-the-controller-of-the-dealing-creature
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle multiplayer trigger combat damage life
+def "Watcher" oracle 1f35f5e3-ddd1-4293-96f8-1181bbda77eb
+def "Tin Sliver" oracle 2dfafd63-83fb-4783-8e12-30018680a905
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Moss Bear" as @a
+card p2 battlefield "Watcher" as @t
+card p3 battlefield "Tin Sliver" as @s
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p3 block @s @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 damage
+
+[expect]
+zone @s graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 40
+life p2 40
+life p3 41
+life p4 40

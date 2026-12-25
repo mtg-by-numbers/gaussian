@@ -1,0 +1,111 @@
+# Four seats. p1 controls a real creature that manifests the top card of its
+# controller's library at end step and can be sacrificed to give face-up
+# nontoken creatures you control a dies-manifest trigger until end of turn. At
+# end step the first ability manifests one card face down; sacrificing the
+# creature then grants the dies trigger only to p1's face-up nontoken creature,
+# not to p1's face-down creature (CR 708.2).
+scenario a-real-elemental-manifests-at-end-step-and-grants-dies-trigger-to-face-up-only
+cites 708.2
+source cr-rule 708.2
+seats 4
+format commander
+tag faces trigger oracle multiplayer
+def "Card A" oracle 8ec7c7ce-23a5-4ba7-8cfd-4caf8601a9c8
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Dark Land" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Card A" as @elem
+card p1 battlefield "Card B" as @up
+card p1 battlefield "Card B" as @down face-down
+card p2 hand "Card C" as @kill1
+card p2 hand "Card C" as @kill2
+card p2 battlefield "Dark Land" as @s1
+card p2 battlefield "Dark Land" as @s2
+card p2 battlefield "Dark Land" as @s3
+card p2 battlefield "Dark Land" as @s4
+card p2 battlefield "Dark Land" as @s5
+card p2 battlefield "Dark Land" as @s6
+card p1 library "Card B" as @m1
+card p1 library "Card B" as @m2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main2
+priority p1
+
+[expect]
+face-down @down
+face-up @up
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m1 battlefield
+face-down @m1
+
+[actions]
+p1 activate @elem
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @elem graveyard
+
+[actions]
+p1 pass
+p2 activate @s1
+p2 activate @s2
+p2 activate @s3
+p2 cast @kill1 target @down
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @down graveyard
+count p1 stack 0
+zone @m2 library
+
+[actions]
+p1 pass
+p2 activate @s4
+p2 activate @s5
+p2 activate @s6
+p2 cast @kill2 target @up
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @up graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m2 battlefield
+face-down @m2
