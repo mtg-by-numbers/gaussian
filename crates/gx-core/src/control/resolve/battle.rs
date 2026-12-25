@@ -10,7 +10,7 @@ use gx_view::chars;
 use gx_view::derive::Buffer;
 
 use super::{AUX, CTL, FLAGS, flag};
-use crate::control::{Ctx, Decision, DecisionKind, FrameRef, GameStore, StepError};
+use crate::control::{Ctx, Decision, DecisionKind, Flow, FrameRef, GameStore, StepError};
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
 /// Outcome of determining a resolving battle spell's protector (CR 310.9a, 310.12a).
@@ -125,4 +125,18 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         1,
         u64::from((fl & !flag::CHOOSING_PROTECTOR) | flag::PROTECTOR_CHOSEN),
     )
+}
+
+/// A frame choosing a battle's protector only finishes (CR 310.8).
+pub(super) fn protector<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (o, fl): (ObjRef, u8),
+    spell: Option<&gx_prog::spell::Spell<'_>>,
+) -> Option<Result<Flow, StepError>> {
+    if fl & (flag::CHOOSING_PROTECTOR | flag::PROTECTOR_CHOSEN) == 0 {
+        return None;
+    }
+    let targets = spell.map_or(0, |s| s.targets.len().min(8));
+    Some(super::finish::finish(cx, f, o, targets, false))
 }

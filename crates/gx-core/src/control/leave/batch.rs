@@ -123,6 +123,10 @@ pub(super) fn batch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     rest: u8,
 ) -> Result<Batch, StepError> {
     let over = over_row(lv.mask, rest).map(|ev| (ev, tail_state(cx.g).0));
+    if over.is_none() {
+        // CR 608.2m: a resolving spell that goes with its caster resolves fully.
+        super::super::resolve::later::departing(cx, lv.mask)?;
+    }
     let env = &mut *cx.env;
     let mut rows = Rows {
         out: env.staged,

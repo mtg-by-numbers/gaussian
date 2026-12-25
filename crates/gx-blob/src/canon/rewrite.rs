@@ -28,6 +28,10 @@ const CONVOKED_LINK: u16 = 0x7F77;
 /// permanent tapped to pay the owner spell's cost (CR 702.126a).
 const TAP_PAID_LINK: u16 = 0x7F7F;
 
+/// `gx_core::marks::link::LATER_OBJECT`: each row holds the tag of a target of the
+/// text a spell gone from the stack still runs (CR 608.2m).
+const LATER_OBJECT_LINKS: (u16, u16) = (0x7F88, 0x7F8F);
+
 /// `gx_core::marks::link::ONCE_TAKEN` and the last id of its 64-id
 /// `(ability index, controller seat)` block: the once-each-turn action marks
 /// hold their source's tag (CR 603.2h, 109.5).
@@ -56,6 +60,7 @@ pub const fn is_tag_valued_link(link: u16) -> bool {
         || link == ENLISTED_BY_LINK
         || link == CONVOKED_LINK
         || link == TAP_PAID_LINK
+        || (link >= LATER_OBJECT_LINKS.0 && link <= LATER_OBJECT_LINKS.1)
         || (link >= ONCE_TAKEN_LINKS.0 && link <= ONCE_TAKEN_LINKS.1)
         || (link >= RESOLVED_LINKS.0 && link <= RESOLVED_LINKS.1)
 }

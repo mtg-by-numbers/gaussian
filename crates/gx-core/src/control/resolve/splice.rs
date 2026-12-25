@@ -23,6 +23,9 @@ use super::super::{Ctx, Flow, FrameRef, GameStore, StepError, cast};
 use super::{AUX, DEAD, FLAGS, HALF_DEAD, ITER, flag, reg_at};
 use crate::marks::{link, used_rows};
 
+/// How many `SPLICE_i` ids there are.
+const MARKS: usize = (link::SPLICE.1 - link::SPLICE.0 + 1) as usize;
+
 /// How many cards are spliced onto stack object `o` (CR 702.47b): the
 /// `spliced` fact less its "asked" step; 0 when it has none.
 pub(crate) fn count<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef) -> usize {
@@ -54,6 +57,21 @@ fn part<'p, G: EmitStore + ?Sized>(
     prog.spell(card, 0)
 }
 
+/// The lowest part of `o` still marked: its index, its mark's row and its spell.
+pub(super) fn first<'p, G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &'p dyn Program,
+    o: ObjRef,
+) -> Option<(usize, usize, Spell<'p>)> {
+    (0..MARKS).find_map(|i| Some((i, mark(g, o, i)?.0, part(g, prog, o, i)?)))
+}
+
+/// How many targets the parts of `o` still marked have: the end of its run.
+pub(super) fn owed<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, o: ObjRef) -> usize {
+    let parts = (0..MARKS).filter_map(|i| part(g, prog, o, i));
+    parts.map(|p| p.targets.len()).sum()
+}
+
 /// `regs` of the frame `o` resolves with: the main spell's, its set count
 /// (high nibble) raised to the largest among the spliced parts, so the frame's
 /// set tail serves every part (CR 702.47c).
@@ -83,14 +101,14 @@ pub(crate) fn main_targets<G: EmitStore + ?Sized>(
 }
 
 /// First entry (CR 702.47d, 608.2b): every part's targets rechecked, their
-/// dead bits into `half_dead`. Returns the parts' target, live and chosen counts.
+/// dead bits into `half_dead`. Returns whether there are parts, and their target, live and chosen counts.
 pub(super) fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     o: ObjRef,
     main: usize,
     (by, colours): ((u8, u32), u8),
-) -> Result<(usize, usize, usize), StepError> {
+) -> Result<(bool, usize, usize, usize), StepError> {
     let (prog, k) = (cx.env.derive.prog, count(cx.g, o));
     let t = cast::targets_of(cx.g, o, 8);
     let (mut at, mut live, mut chosen, mut half) = (main, 0, 0, 0u16);
@@ -110,7 +128,7 @@ pub(super) fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     if half != 0 {
         cx.set(f.at as usize + HALF_DEAD, 1, u64::from(half))?;
     }
-    Ok((at - main, live, chosen))
+    Ok((k > 0, at - main, live, chosen))
 }
 
 /// The text a `Resolve` frame runs: the spliced part its header `routine`
@@ -165,10 +183,20 @@ pub(super) fn next<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     o: ObjRef,
     main: usize,
 ) -> Result<Option<Flow>, StepError> {
-    let (prog, k) = (cx.env.derive.prog, count(cx.g, o));
-    let Some((i, row, sp)) =
-        (0..k).find_map(|i| Some((i, mark(cx.g, o, i)?.0, part(cx.g, prog, o, i)?)))
-    else {
+    let prog = cx.env.derive.prog;
+    let r = cx.g.regions();
+    let Some(si) = gx_state::store::resolve(r.slots, o) else {
+        // The spell is gone from the stack: its later text runs all the same.
+        return super::later::next(cx, f, o);
+    };
+    let spliced = r
+        .facts
+        .get(usize::from(si))
+        .map_or(0, |&w| facts::get(w, facts::SPLICED));
+    if spliced <= 1 {
+        return Ok(None);
+    }
+    let Some((_, row, sp)) = first(cx.g, prog, o) else {
         return Ok(None);
     };
     // The run holds the main text's targets, then each part's: this part's
@@ -179,18 +207,36 @@ pub(super) fn next<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         .get(usize::from(o.slot))
         .and_then(|s| stack_word::run(s.targets_at));
     let run = run.map_or(0, |(_, n)| n);
-    let owed: usize = (i..k)
-        .filter_map(|j| part(cx.g, prog, o, j))
-        .map(|p| p.targets.len())
-        .sum();
-    let off = run.saturating_sub(owed).max(main);
+    let off = run.saturating_sub(owed(cx.g, prog, o)).max(main);
     let n = sp.targets.len().min(8);
-    let (at, t) = (f.at as usize, cast::targets_of(cx.g, o, 8));
-    let half = cx.read(at + HALF_DEAD, 1) as u8;
+    let t = cast::targets_of(cx.g, o, 8);
+    let half = cx.read(f.at as usize + HALF_DEAD, 1) as u8;
     let dead = (half >> (off - main)) & ((1u16 << n) - 1) as u8;
-    for r in 0..8 {
-        let v = t.get(off + r).filter(|_| r < n && dead >> r & 1 == 0);
-        let v = v.copied().unwrap_or(0);
+    let mut regs = [0u32; 8];
+    for (r, v) in regs.iter_mut().enumerate() {
+        let live = t.get(off + r).filter(|_| r < n && dead >> r & 1 == 0);
+        *v = live.copied().unwrap_or(0);
+    }
+    super::later::forget(cx, o)?;
+    let flow = begin(cx, f, (regs, dead), (sp.routine, row))?;
+    // CR 608.2m: a part that moves the spell leaves the parts after it to do.
+    if super::later::moves_itself(sp.ops) {
+        super::later::keep(cx, f, o)?;
+    }
+    Ok(Some(flow))
+}
+
+/// The frame starts a later part of the text: its registers and dead mask, its
+/// `routine` in the header; `pc`, `iter`, `aux` and the set registers restart,
+/// and the link row `row` that held the part is freed.
+pub(super) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (regs, dead): ([u32; 8], u8),
+    (routine, row): (u16, usize),
+) -> Result<Flow, StepError> {
+    let at = f.at as usize;
+    for (r, v) in regs.into_iter().enumerate() {
         if cx.read(at + reg_at(r), 4) as u32 != v {
             cx.set(at + reg_at(r), 4, u64::from(v))?;
         }
@@ -200,7 +246,7 @@ pub(super) fn next<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     cx.set(
         at + core::mem::offset_of!(gx_state::store::d04_control_stack::FrameResolve, routine),
         2,
-        u64::from(sp.routine),
+        u64::from(routine),
     )?;
     for (off, w, v) in [(DEAD, 1, u64::from(dead)), (ITER, 2, 0), (AUX, 4, 0)] {
         if cx.read(at + off, w) != v {
@@ -213,5 +259,5 @@ pub(super) fn next<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     super::fused::empty_sets(cx, f)?;
     let b = cx.batch()?;
     cx.emit_with(&Event::new(K::LinkClear, b).with_c(row as u32), &[])?;
-    Ok(Some(Flow::Continue))
+    Ok(Flow::Continue)
 }

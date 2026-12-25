@@ -1,0 +1,36 @@
+# The left half of a fused spell could exile the spell and does not; the right half does. The right half
+# happens once (CR 702.102d, 608.2m).
+scenario a-right-half-that-exiles-its-spell-happens-once
+cites 702.102d
+source cr-rule 702.102d
+seats 4
+format commander
+def "FS" instant cost {R}{B} half "LH" half "RH" layout split fuse
+def "LH" instant cost {R}  does "LOAD r5, #0; JUMP_IF r5, #3; JUMP #4; EXILE ctx.self; GAIN_LIFE ctx.controller, #1; RET"
+def "RH" instant cost {B} target player does "EXILE ctx.self; LOSE_LIFE r0, #1; RET" filter "creature"
+def "Bear" creature 2/2
+
+[setup]
+card p1 hand "FS" as @s
+card p2 battlefield "Bear" as @b1
+card p2 battlefield "Bear" as @b2
+card p2 battlefield "Bear" as @b3
+mana p1 {R}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s face 0 as fused target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 39
+life p1 41
+zone @s exile
