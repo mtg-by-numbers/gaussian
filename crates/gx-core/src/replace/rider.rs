@@ -29,6 +29,100 @@ use gx_view::ce::part::Program;
 use gx_view::derive::{Source, View};
 use gx_view::repl_index::{EMPTY, ReplIndex, reflex, routine};
 
+/// Tag, in the high half of `a`, of a staged creation row whose token is made in place of a move: the low bits are
+/// the slot of the object that moves. Any other row has the card there, which `b` has too, and a row an older
+/// engine saved is always one of those. A frame saves the tag with the row, and [`unlink`] takes it off before the
+/// batch is written.
+const FOR_MOVE: u32 = 0xE000;
+/// Beside [`FOR_MOVE`]: one token added to the whole creation, not to one of its tokens (CR 614.5).
+const FOR_ALL: u32 = 0x1000;
+/// The slot under the tag.
+const SLOT: u32 = 0x0FFF;
+const _: () = assert!(gx_state::store::n8::S as u32 <= SLOT);
+
+/// The tag of creation `ev`, if its token is made in place of a move.
+const fn tag(ev: &Event) -> Option<u32> {
+    let tag = ev.a >> 16;
+    if tag & FOR_MOVE == FOR_MOVE && tag != ev.b & 0xFFFF {
+        Some(tag)
+    } else {
+        None
+    }
+}
+
+/// `make`, a creation, with `tag` in the high half of `a`.
+const fn tagged(make: Event, tag: u32) -> Event {
+    make.with_a((make.a & 0xFFFF) | tag << 16)
+}
+
+/// Whether creation `ev` is made in place of a move.
+pub(super) const fn made_for(ev: &Event) -> bool {
+    tag(ev).is_some()
+}
+
+/// `make`, a creation, for the same move as the creation `of` is made for, if there is one.
+pub(super) const fn for_move_of(make: Event, of: &Event) -> Event {
+    match tag(of) {
+        Some(t) => tagged(make, t),
+        None => make,
+    }
+}
+
+/// The creation rows `from..to` were added once for the whole creation.
+pub(super) fn for_all(rows: &mut Rows<'_>, from: usize, to: usize) {
+    for ev in rows.ev.get_mut(from..to).into_iter().flatten() {
+        if let Some(t) = tag(ev) {
+            *ev = tagged(*ev, t | FOR_ALL);
+        }
+    }
+}
+
+/// Whether row `at` makes a token in place of a move that is no longer in the batch: a player has left, and
+/// the event the token was part of does not happen (CR 614.6, 800.4a).
+pub(crate) fn orphan(rows: &[Event], at: usize) -> bool {
+    use super::each_token::{creates, creator};
+    let Some((ev, mine)) = rows
+        .get(at)
+        .filter(|ev| creates(ev))
+        .and_then(|ev| Some((ev, tag(ev)?)))
+    else {
+        return false;
+    };
+    // Engine point (CR 614.6, 800.4a, wrong): the token is made though nothing was exiled for it.
+    if gx_state::mutant::on("token-for-a-move-that-is-gone") {
+        return false;
+    }
+    let moves = |slot: u32| {
+        (rows.iter())
+            .any(|r| r.event_kind() == Some(K::ZoneMove) && !creates(r) && r.a & 0xFFFF == slot)
+    };
+    if mine & FOR_ALL == 0 {
+        return !moves(mine & SLOT);
+    }
+    // One more token for the whole creation goes when no other token of it is left.
+    !rows.iter().any(|r| {
+        creator(r) == creator(ev) && tag(r).is_none_or(|t| t & FOR_ALL == 0 && moves(t & SLOT))
+    })
+}
+
+/// Takes the moves off the creation rows ([`FOR_MOVE`]) before the batch is written: `a` names the card again.
+#[inline(always)]
+pub(crate) fn unlink(rows: &mut Rows<'_>) {
+    if rows.result & super::result::MODIFIED != 0 {
+        unlinked(rows);
+    }
+}
+
+#[cold]
+#[inline(never)]
+fn unlinked(rows: &mut Rows<'_>) {
+    for ev in rows.ev.iter_mut().take(rows.n) {
+        if super::each_token::creates(ev) && made_for(ev) {
+            *ev = tagged(*ev, ev.b & 0xFFFF);
+        }
+    }
+}
+
 /// Whether `ev`'s object is a nontoken creature controlled by a player other
 /// than `you` (the `OPPONENT_NONTOKEN_CREATURE` affected filter).
 pub(super) fn nontoken_opponent_creature<G: EmitStore + ?Sized>(
@@ -130,12 +224,13 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
     let slot = free_scan::first_set_from(r.free, floor, r.slots.len()).ok_or(ReplError::Staging)?;
     let make = Event::zone_move(
         ev.batch,
-        slot as u32 | u32::from(token) << 16,
+        slot as u32,
         pack_dest(zone::battlefield(n), Pos::Top),
         Cause::Create,
     )
     .with_b(u32::from(token) | u32::from(seat) << 24)
     .with_flags(CREATE_TOKEN);
+    let make = tagged(make, FOR_MOVE | ev.a & SLOT);
     join(g, rows, at + 1, make)
 }
 

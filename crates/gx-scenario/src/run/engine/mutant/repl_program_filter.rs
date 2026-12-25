@@ -116,6 +116,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-effect-making-lands-creatures-taps-an-entering-land",
             "a-real-permanent-taps-an-opponents-land-that-another-effect-makes-a-creature",
+            "a-creature-given-a-chosen-creature-type-reveals-a-card-of-that-type",
         ],
     ),
     (
@@ -132,6 +133,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-artifact-that-enters-as-a-copy-of-a-made-creature-enters-tapped",
             "a-real-artifact-that-enters-as-a-copy-of-a-copy-of-a-made-creature-enters-tapped",
+            "a-copy-of-a-token-with-an-added-creature-type-reveals-a-card-of-that-type",
         ],
     ),
     (

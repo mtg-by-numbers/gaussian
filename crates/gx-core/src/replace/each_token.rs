@@ -125,7 +125,11 @@ pub(super) fn rider<G: EmitStore + Source + ?Sized>(
     at: usize,
     e: &ReplEntry,
 ) -> Result<(), ReplError> {
+    let n = rows.n;
     super::tokens::rider(g, prog, ch, (idx, &mut *rows), at, e)?;
+    if routine::arg(e.routine) & routine::TOKEN_THAT_MANY == 0 {
+        super::rider::for_all(rows, at + 1, at + 1 + rows.n - n);
+    }
     if let Some(i) = index_of(idx, e) {
         used(idx, rows, at, i);
     }

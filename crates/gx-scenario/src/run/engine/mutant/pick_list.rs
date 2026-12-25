@@ -1,7 +1,7 @@
 // group: PickList + HOMES + SCOPED + POINTS
 //! `gx-scenario::run::engine::mutant::pick_list`: wrong engines of the pick lists
 //! devour and amplify ask (CR 702.82a, 702.38a; #4969), engine points in
-//! `gx-core::control::replace::entry::devour` (`POINTS`). Debug builds only.
+//! `gx-core::control::replace::entry::devour` and the modules it calls (`POINTS`). Debug builds only.
 
 group! {
     PickList;
@@ -21,6 +21,11 @@ group! {
     /// A creature chosen for devour that left the game with its owner still gives its counters
     /// (wrong, CR 702.82a, 800.4a).
     DevourCountsACreatureThatLeft,
+    /// The copy exceptions made with a token are not read for its amplify (wrong, CR 702.38a, 707.9b).
+    AmplifyReadsNoNewException,
+    /// A token made in place of an exile is made though a player left and nothing was exiled (wrong,
+    /// CR 614.6, 800.4a).
+    TokenForAMoveThatIsGone,
 }
 
 /// The `gx_state::mutant::on` name each engine point turns on.
@@ -41,6 +46,11 @@ pub const POINTS: &[(M, &str)] = &[
         M::DevourCountsACreatureThatLeft,
         "devour-counts-a-creature-that-left",
     ),
+    (
+        M::AmplifyReadsNoNewException,
+        "amplify-reads-no-new-exception",
+    ),
+    (M::TokenForAMoveThatIsGone, "token-for-a-move-that-is-gone"),
 ];
 
 /// No wrong engine is rule-wide: each is claim-scoped to its scenarios.
@@ -102,6 +112,20 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-permanent-whose-only-devoured-creature-left-gets-no-counter",
         ],
     ),
+    (
+        M::AmplifyReadsNoNewException,
+        &["702.38a", "707.9b"],
+        &["a-token-with-an-added-creature-type-reveals-a-card-of-that-type"],
+    ),
+    (
+        M::TokenForAMoveThatIsGone,
+        &["614.6", "800.4"],
+        &[
+            "no-token-is-made-for-a-sacrifice-that-its-owners-departure-undoes",
+            "no-token-is-made-for-a-creature-that-leaves-with-its-owner-before-it-is-exiled",
+            "tokens-added-for-each-of-two-deaths-go-with-the-death-of-the-player-who-leaves",
+        ],
+    ),
 ];
 
 /// The module each wrong engine breaks.
@@ -122,4 +146,9 @@ pub const HOMES: &[(M, &str)] = &[
         M::DevourCountsACreatureThatLeft,
         "gx-core::control::replace::entry::devour",
     ),
+    (
+        M::AmplifyReadsNoNewException,
+        "gx-core::act::entering::picks",
+    ),
+    (M::TokenForAMoveThatIsGone, "gx-core::replace::rider"),
 ];

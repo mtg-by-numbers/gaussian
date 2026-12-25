@@ -33,7 +33,7 @@ pub(super) fn rows<G: EmitStore + ?Sized>(
 ) -> Result<usize, ReplError> {
     let create = ev.cause == Cause::Create as u8;
     let (card, owner) = if create {
-        ((ev.a >> 16) as u16, create_owner(ev))
+        (ev.b as u16, create_owner(ev))
     } else {
         let s = g.regions().slots.get(si).ok_or(ReplError::Staging)?;
         (s.card, s.owner())

@@ -1,0 +1,50 @@
+# CR 702.38a, 707.9b, 614.12: a spell makes a token that is a copy of a creature with amplify and has one creature
+# type more. The exception is part of what the token enters as, so a card of the hand with only the added type may be
+# revealed for it, beside one of the printed type, and a card with neither may not.
+scenario a-token-with-an-added-creature-type-reveals-a-card-of-that-type
+cites 702.38a 707.9b 614.12
+source cr-rule 702.38a
+seats 4
+format commander
+tag replace keyword counter copy token oracle
+def "Card Amplify" oracle 696bff10-4e46-48a7-b2af-13387b9d9da0
+def "Card Maker" oracle 0b786547-67ed-49fa-9981-35c4c2175f62
+def "Card Added" oracle fc8ee6e1-a2e1-4033-a164-7968fc79dd27
+def "Card Printed" oracle 7d3e5d95-2658-4c1a-9ed3-df1f554d87ea
+def "Card Other" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card Amplify" as @it
+card p1 hand "Card Maker" as @s
+card p1 hand "Card Added" as @hero
+card p1 hand "Card Printed" as @sol
+card p1 hand "Card Other" as @cub
+mana p1 {3}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s mode 0 target @it
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @hero
+offered choose @sol
+not-offered choose @cub
+
+[actions]
+p1 choose @hero
+p1 choose @sol
+
+[expect]
+decision p1 priority main1
+tokens p1 1 creature
+events AddCounters 1

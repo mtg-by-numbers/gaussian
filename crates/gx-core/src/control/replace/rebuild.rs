@@ -573,6 +573,8 @@ fn rebuilt_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             && keys.shown(o + 1)
             && names_left(cx.g, rows.rows(), i + 1);
         lost |= goes_with_creature(cx.g, rows, (i, o), keys, live);
+        // The moves stand before the tokens made in place of them.
+        lost |= repl::rider::orphan(rows.rows(), i);
         o += 1;
         if !(lost || leaves_gone(rows, i, live) || gone(cx.g, rows, i, live)) {
             i += 1;
@@ -646,7 +648,7 @@ pub(super) fn keep_entry(rows: &mut Rows<'_>, cursor: usize) {
 fn rebuilt_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-    rows: &Rows<'_>,
+    rows: &mut Rows<'_>,
     batch: u16,
 ) -> Result<crate::act::Acted, StepError> {
     let pending = rows

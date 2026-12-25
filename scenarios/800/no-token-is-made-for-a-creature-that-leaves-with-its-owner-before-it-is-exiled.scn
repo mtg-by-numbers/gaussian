@@ -1,0 +1,49 @@
+# CR 800.4a, 614.6: damage kills a creature of p2 and one of p3 at once. An effect of p4 exiles each instead and
+# creates a token, and p4 orders two effects on those tokens. p3 leaves meanwhile and takes that creature along: it is
+# not exiled, so only the token for p2's creature is made, and that many more is one.
+scenario no-token-is-made-for-a-creature-that-leaves-with-its-owner-before-it-is-exiled
+cites 800.4 614.6
+source cr-rule 800.4a
+seats 4
+format commander
+tag multiplayer leave replace token oracle
+def "Card Exiler" oracle e1cfd1cb-44a5-429f-a5c1-e6d29bad1c71
+def "Card Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Sweep" oracle 99915b5a-5092-4900-8824-6de2aab1b2c1
+def "Card Many" oracle f15b3b76-d38a-48db-bb44-3296183c8641
+def "Card More" oracle 188da0ad-8524-4fb2-915e-1876dc9df89f
+
+[setup]
+card p4 battlefield "Card Exiler" as @maker
+card p4 battlefield "Card Many" as @b
+card p4 battlefield "Card More" as @e
+card p2 battlefield "Card Cub" as @c0
+card p3 battlefield "Card Cub" as @c1
+card p1 hand "Card Sweep" as @spell
+mana p1 {1}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p4 choose
+
+[actions]
+p3 concede
+p4 choose @b
+
+[expect]
+decision p1 priority main1
+tokens p4 2 creature
+tokens p4 1 artifact
+zone @c0 exile

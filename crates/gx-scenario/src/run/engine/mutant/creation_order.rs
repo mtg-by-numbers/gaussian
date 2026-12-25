@@ -92,6 +92,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-doubled-token-asks-for-its-own-creature-type",
             "a-doubled-token-with-echo-asks-for-its-own-payment",
             "each-doubled-copy-of-a-reveal-land-asks-for-its-own-card",
+            "each-of-two-tokens-that-devour-takes-its-own-creatures",
         ],
     ),
     (

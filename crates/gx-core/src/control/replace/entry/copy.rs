@@ -131,27 +131,6 @@ pub(super) fn entering_face<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     crate::act::entering::chapter::move_face(cx.g, prog, &mv)
 }
 
-/// The characteristics of the object of the staged row `row` of `f` as it enters (CR 614.12): those of
-/// what it copies, those of a created token's face, else its own.
-pub(super) fn entering_chars<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    (row, seat): (usize, u8),
-) -> Option<gx_state::store::d06_layers::ChEntry> {
-    if let Some(v) = enters_as(copied_value(cx, f, row)) {
-        let prog = cx.env.derive.prog;
-        return Some(crate::act::entering::aura::copy_entry(prog, v, seat));
-    }
-    let o = Off::at(G::SLOTS);
-    let me = frame_row(cx, f, &o, row).a;
-    let si = usize::from(gx_state::store::ObjRef::from_u32(me).slot);
-    if let Some(e) = created_entry(cx, f, row, si) {
-        return Some(e);
-    }
-    cx.pull(gx_view::derive::ViewId::Chars).ok()?;
-    gx_view::chars::get(&cx.d.view(), si)
-}
-
 /// The answers the object of mark `row` of `f` was already given, read from the records staged
 /// before the mark; `printed` is the entry of the card that enters.
 fn answers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
