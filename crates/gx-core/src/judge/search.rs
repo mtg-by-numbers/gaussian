@@ -701,6 +701,7 @@ impl Search<'_> {
             self.kill();
             self.orphans();
         }
+        self.idle();
         self.arrange();
         if self.q.uses.iter().flat_map(|u| &u.takes).any(|t| t.n > 0) {
             self.kinds();

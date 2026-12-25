@@ -122,6 +122,9 @@ group! {
     /// A mana ability with a condition is left out as soon as any cost gives something up, though what the
     /// condition counts stays, so a payable cast is not offered (wrong, CR 601.2g, 602.5b).
     JudgeConditionEndsWithAnyCost,
+    /// The judge tries each way to use a land whose mana nothing here admits, runs out of work, and a
+    /// payable cast is not offered (wrong, CR 106.6, 601.2g).
+    JudgeTriesManaOfNoUse,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -180,6 +183,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PaymentJudgeDoesNotCount, "payment-judge-does-not-count"),
     (M::JudgeGiverUnknown, "judge-giver-unknown"),
     (M::JudgeConditionEndsWithAnyCost, "judge-condition-ends-with-any-cost"),
+    (M::JudgeTriesManaOfNoUse, "judge-tries-mana-of-no-use"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -188,6 +192,11 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::JudgeTriesManaOfNoUse,
+        &["106.6", "601.2g"],
+        &["an-escape-is-offered-beside-a-land-whose-mana-pays-for-creature-spells-alone"],
+    ),
     (
         M::JudgeConditionEndsWithAnyCost,
         &["601.2g", "602.5b"],
@@ -469,4 +478,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PaymentJudgeDoesNotCount, "gx-core::judge::count"),
     (M::JudgeGiverUnknown, "gx-core::control::question::given"),
     (M::JudgeConditionEndsWithAnyCost, "gx-core::control::question::steady::on"),
+    (M::JudgeTriesManaOfNoUse, "gx-core::judge::search::spare"),
 ];

@@ -1,0 +1,65 @@
+# CR 702.138a, 601.2g, 701.61a, 106.6: escape costs {3}{U} and four other cards of the graveyard, where
+# five lie. An artifact is sacrificed for {U}, which pays to sacrifice another for {U}{U}: seven cards. A
+# creature exiles three of them for two mana, and four are left for the escape. The mana of the one land
+# pays for creature spells alone, so it is no use here, and the cast is offered all the same.
+scenario an-escape-is-offered-beside-a-land-whose-mana-pays-for-creature-spells-alone
+cites 702.138a 601.2g 106.6
+source cr-rule 702.138a
+seats 2
+format duel
+tag keyword escape mana graveyard oracle
+def "Card A" oracle 74558981-4226-4961-be33-0af867d0bdf2
+def "Card B" oracle 0baabe39-72ae-47bd-a095-cbf7eb8a6361
+def "Card C" oracle 00cd3bf9-0dd6-4ec0-a841-1839a71604ab
+def "Card D" oracle 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5
+def "Card E" oracle 02c60b8b-f665-4279-a00f-ae03991df4a6
+def "Card F" oracle 2b3f791a-d672-46fb-a03a-96e19f2c3121
+def "Card G" oracle c023538d-2feb-4af5-a44e-b355a190f081
+def "Card H" oracle 84c9d8b8-8dd9-41fc-a2b6-af1ffb9090f9
+def "Card I" oracle c1e456b6-5d2b-4c42-9464-54a8f9f8f3ba
+def "Card J" oracle 63788566-e25a-44bb-bb55-197e1b93b3e8
+
+[setup]
+card p1 battlefield "Card A" as @egg
+card p1 battlefield "Card B" as @land
+card p1 battlefield "Card C" as @coin
+card p1 battlefield "Card D" as @forager
+card p1 graveyard "Card E" as @y1
+card p1 graveyard "Card F" as @y2
+card p1 graveyard "Card G" as @spell
+card p1 graveyard "Card H" as @y3
+card p1 graveyard "Card I" as @y4
+card p1 graveyard "Card J" as @y5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @spell escape
+
+[actions]
+p1 cast @spell as escape target p2
+p1 activate @coin ability 1
+p1 activate @egg ability 1
+p1 activate @forager ability 1
+p1 choose @y1
+p1 choose @y2
+p1 choose @y3
+p1 choose 1
+p1 choose 1
+p1 choose done
+p1 choose @y4
+p1 choose @y5
+p1 choose @egg
+p1 choose @coin
+
+[expect]
+zone @spell stack
+zone @y1 exile
+zone @y5 exile
+zone @egg exile
+zone @coin exile
+tapped @forager
+untapped @land
+pool p1 0

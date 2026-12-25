@@ -1364,7 +1364,8 @@ sacrifice, another source's cost, the play's), CR 118.3. Six things keep it smal
 - *A count of the objects* (`judge::search::spare`). An object is tapped once and moved away once (CR
   118.3). For the objects one or more costs choose from: what the play and the abilities settled on
   still take of them is owed, and those left make no more, of each type and in all, than the best
-  ability makes with each. An ability whose own mana cost has a type nothing makes is left out, and
+  ability makes with each. An ability whose own mana cost has a type nothing makes is left out, one whose
+  mana neither the total nor a mana cost admits (CR 106.6) too if it gives up nothing and gives no life, and
   no object is given to the cost of one whose source is used for something else. What this needs is
   made ready only when the plain sum of the mana does not already say no.
 - *Equal objects in one order.* Two objects that can change places in every payment (the same
