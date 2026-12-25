@@ -16,7 +16,7 @@ use gx_prog::spell::{MAX_TRIGGERS, leg};
 use gx_state::event::Event;
 use gx_state::event::emit::open_mark;
 use gx_state::store::ObjRef;
-use gx_state::zone::{Cause, Pos, ZoneClass, pack_dest};
+use gx_state::zone::{Cause, Pos, ZoneClass, pack_dest, status};
 use gx_view::derive::ViewId;
 use gx_view::trig_index;
 
@@ -347,19 +347,58 @@ pub(in crate::control) fn with<
     (seat, card): (u8, u16),
     read: impl FnOnce(&mut Ctx<'_, '_, J, L, G, C>) -> Option<R>,
 ) -> Result<Option<R>, StepError> {
-    let s = cx.g.regions().slots.get(usize::from(card));
-    let incarnation = s.map_or(0, |s| s.incarnation);
-    let o = ObjRef {
-        slot: card,
-        incarnation,
-    };
     let Ok(h) = open_mark::<J, L, G>(cx.g, cx.log) else {
         return Ok(None);
     };
     cx.env.listing_memo.1 = 0;
-    let to = pack_dest(zone::graveyard(usize::from(seat)), Pos::Top);
-    let moved = cx.emit_with(&Event::zone_move(0, o.to_u32(), to, Cause::Discard), &[]);
-    let said = moved.is_ok().then(|| read(cx)).flatten();
+    let said = if bury(cx, seat, card) { read(cx) } else { None };
+    crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
+    cx.env.listing_memo.1 = 0;
+    Ok(said)
+}
+
+/// Puts the card in slot `card` into the graveyard of `owner`; whether that could be done.
+fn bury<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    owner: u8,
+    card: u16,
+) -> bool {
+    let s = cx.g.regions().slots.get(usize::from(card));
+    let o = ObjRef {
+        slot: card,
+        incarnation: s.map_or(0, |s| s.incarnation),
+    };
+    let to = pack_dest(zone::graveyard(usize::from(owner)), Pos::Top);
+    let e = Event::zone_move(0, o.to_u32(), to, Cause::Discard);
+    cx.emit_with(&e, &[]).is_ok()
+}
+
+/// What `read` says once each card of `gone` that is not in a graveyard is in that of its owner, taken
+/// back after. No token is a card (CR 108.2, 111.7).
+pub(super) fn with_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, R>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    gone: &Hand,
+    read: impl FnOnce(&mut Ctx<'_, '_, J, L, G, C>) -> Option<R>,
+) -> Result<Option<R>, StepError> {
+    let Ok(h) = open_mark::<J, L, G>(cx.g, cx.log) else {
+        return Ok(None);
+    };
+    cx.env.listing_memo.1 = 0;
+    let (n, mut all) = (cx.layout_seats(), true);
+    for card in (0..(SLOT_WORDS * 32) as u16).filter(|&c| hand::has(gone, c)) {
+        let Some(&s) = cx.g.regions().slots.get(usize::from(card)) else {
+            continue;
+        };
+        let there = zone::kind(s.zone, n) == zone::ZoneKind::Graveyard;
+        // CR 713.8, 731.3: a melded or merged permanent is more cards than one.
+        all &= s.pile == 0;
+        // Engine point (CR 608.2h, wrong): what is given up is in no count.
+        let stays = gx_state::mutant::on("judge-most-of-a-count-is-now");
+        if !there && s.status & status::TOKEN == 0 && !stays {
+            all &= bury(cx, s.owner(), card);
+        }
+    }
+    let said = if all { read(cx) } else { None };
     crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
     cx.env.listing_memo.1 = 0;
     Ok(said)

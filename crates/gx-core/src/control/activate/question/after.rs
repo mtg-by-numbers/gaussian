@@ -50,6 +50,7 @@ fn waits(prog: &dyn Program, ab: &Ability<'_>, op: Op) -> bool {
         return false;
     };
     match (ins.op, ins.args) {
+        (Opcode::AddCounters, [Arg::Ctx(Slot::Source), ..]) => ab.tap && puts(ab),
         (Opcode::Designate, [Arg::Ctx(Slot::Source), Arg::Imm(id), _]) => {
             [OBJ_SKIP_UNTAP, OBJ_SKIP_YOUR_UNTAP]
                 .map(u16::from)
@@ -61,6 +62,15 @@ fn waits(prog: &dyn Program, ab: &Ability<'_>, op: Op) -> bool {
         }
         _ => false,
     }
+}
+
+/// Whether the effect of `ab` puts counters on its own source, and `{T}` lets it do so once. What could
+/// feel them is noted ([`Asked::puts`](super::Asked)).
+pub(super) fn puts(ab: &Ability<'_>) -> bool {
+    let own = |i: Instr| matches!(i.args.first(), Some(Arg::Ctx(Slot::Source)));
+    let is = |o: &Op| o.is(Opcode::AddCounters) && Instr::decode(*o).is_ok_and(own);
+    // Engine point (CR 605.3b, wrong): with such a part the mana is not known.
+    ab.tap && ab.effect.ops.iter().any(is) && !gx_state::mutant::on("judge-counter-hides-the-mana")
 }
 
 /// Whether the trigger that part `part` of the effect of `ab` grants is known and adds no mana.

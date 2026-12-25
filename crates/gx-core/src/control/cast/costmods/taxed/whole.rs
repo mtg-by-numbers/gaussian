@@ -22,6 +22,7 @@
 //! Design: [05-cast-resolve.md](../../../../../../../docs/hld/05-cast-resolve.md#target-dependent-costs).
 
 pub(in crate::control::cast) mod announced;
+pub(super) mod together;
 
 use core::ops::Range;
 
@@ -74,6 +75,9 @@ struct Cast<'a> {
     /// The optional places and the words, and the places the cast does not fill.
     up_to: u16,
     skip: u8,
+    /// The places of modes that are not chosen (CR 700.2c), and those whose target the cast has.
+    off: u8,
+    known: u8,
     /// The X the total has already: the least its targets allow in the listing, else what is announced.
     x: u8,
     /// The words whose number of targets X sets, as `Program::target_counts`, and that number, or a
@@ -96,7 +100,12 @@ impl Cast<'_> {
         } else {
             upto::optional(self.up_to, i)
         };
-        !open && self.skip >> i & 1 == 0
+        !open && (self.skip | self.off) >> i & 1 == 0
+    }
+
+    /// Whether what place `i` takes is known when a later place reads it, or no place reads it.
+    fn told(&self, i: usize) -> bool {
+        self.fills(i) || (self.off | self.known) >> i & 1 != 0
     }
 }
 
@@ -270,6 +279,8 @@ pub(super) fn hopeless<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         mode: way.mode,
         up_to,
         skip,
+        off: 0,
+        known: 0,
         x,
         counts: prog.target_counts(spell.routine),
         // With no X asked about, X = 0 needs no target of such a word and adds the least.
@@ -442,7 +453,7 @@ impl Search<'_> {
         let earlier = t.filter.needs & needs::TARGETS != 0;
         let by_x = t.filter.reads_x();
         // A place that reads one the cast may leave empty, or X beside another target.
-        if earlier && (by_x || !(self.from..k).all(|i| cast.fills(i))) {
+        if earlier && (by_x || !(self.from..k).all(|i| cast.told(i))) {
             return Ok(true);
         }
         let Some(left) = self.left.checked_sub(1) else {

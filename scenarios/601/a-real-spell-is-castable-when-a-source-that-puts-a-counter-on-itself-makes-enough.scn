@@ -1,0 +1,42 @@
+# A real permanent (Oracle id aab55af7-8084-47b6-910f-75a75a6313a4) makes a spell an
+# opponent casts at it cost {2} more, and it is the only target of a real {1}{B} spell
+# (Oracle id 59e7f2ae-4535-4191-98be-3e65b6b2befa). A real land (Oracle id
+# 2ffb2647-60bb-4916-b919-cbcf18e5e424) adds one mana and then puts a counter on itself,
+# which nothing in this payment reads (CR 122.1, 605.3b). With three more lands there is
+# four mana for a total of four (CR 601.2c, 601.2f, 601.2h).
+scenario a-real-spell-is-castable-when-a-source-that-puts-a-counter-on-itself-makes-enough
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost target oracle
+def "Stand-in Granter" oracle aab55af7-8084-47b6-910f-75a75a6313a4
+def "Stand-in Vent" oracle 2ffb2647-60bb-4916-b919-cbcf18e5e424
+def "Stand-in Marsh" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Verdict" oracle 59e7f2ae-4535-4191-98be-3e65b6b2befa
+
+[setup]
+card p2 battlefield "Stand-in Granter" as @granter
+card p1 battlefield "Stand-in Vent" as @vent
+card p1 battlefield "Stand-in Marsh" as @l1
+card p1 battlefield "Stand-in Marsh" as @l2
+card p1 battlefield "Stand-in Marsh" as @l3
+card p1 hand "Stand-in Verdict" as @h0
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @h0
+
+[actions]
+p1 cast @h0
+p1 choose target @granter
+p1 activate @vent ability 0
+p1 activate @l1
+p1 activate @l2
+p1 activate @l3
+
+[expect]
+zone @h0 stack
