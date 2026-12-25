@@ -1,5 +1,5 @@
 # Card A (Oracle id 30d2437a-87c9-4f88-8fb8-b686d6522677) of p2 deals three damage to its
-# blocker, Card C (Oracle id 34ceb733-0329-4c1b-8d75-25c34fd4400f) of p1, as three -1/-1
+# blocker, Card C (Oracle id 18202185-f9d4-446a-b34e-fae9800240f9) of p1, as three -1/-1
 # counters; Card B (Oracle id 79770e65-740a-44c7-bea2-a24e6a722c22) of p1 makes them two. The
 # blocker, a 3/3 with none marked, is a 1/1 and lives.
 scenario a-real-wither-creature-puts-one-fewer-counter-on-its-blocker
@@ -10,7 +10,7 @@ format duel
 tag replace counter oracle
 def "Card A" oracle 30d2437a-87c9-4f88-8fb8-b686d6522677
 def "Card B" oracle 79770e65-740a-44c7-bea2-a24e6a722c22
-def "Card C" oracle 34ceb733-0329-4c1b-8d75-25c34fd4400f
+def "Card C" oracle 18202185-f9d4-446a-b34e-fae9800240f9
 
 [setup]
 card p1 battlefield "Card B" as @less
