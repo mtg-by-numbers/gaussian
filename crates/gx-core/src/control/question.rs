@@ -181,6 +181,8 @@ pub struct Asked {
     pub(super) measured: bool,
     /// What the play's own cost removes counters from, how many and of which kind (0 for several).
     pub(super) unmarked: (u32, u16, u8),
+    /// The source the play's own cost needs until it is paid, and leaves where it is (CR 118.3).
+    pub(super) stays: u32,
     /// A graveyard cost takes only some cards.
     pub(super) picky: bool,
     /// The life of the seat, under 0 too, and what the play itself costs of it ([`gain`]).
@@ -328,6 +330,7 @@ impl Asked {
             marked: 0,
             measured: false,
             unmarked: (0, 0, 0),
+            stays: 0,
             picky: false,
             held: 0,
             owed: 0,
@@ -953,7 +956,7 @@ fn closed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let r = cx.g.regions();
     let yard = zone::graveyard(usize::from(seat));
-    let (mut cards, mut spent) = (0u32, 0u32);
+    let (mut cards, mut spent) = (0u32, a.stays);
     let objs = a.objs;
     for (i, &slot) in objs.iter().enumerate().take(a.k) {
         let Some(s) = r.slots.get(usize::from(slot)) else {

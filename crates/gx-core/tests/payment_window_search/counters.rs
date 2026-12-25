@@ -8,8 +8,9 @@ use super::own::{Own, Part};
 use super::player::{At, Bill};
 use super::{CARDS, Draw, Finding, Mode, NO, Start, at, costs, hold, ty, walk};
 
-/// The sources, of which a board has one.
-pub const MARKED: [&str; 3] = ["M_ART", "M_CRE", "M_ANY"];
+/// The sources, of which a board has one. The last has no mana ability that removes counters, but one
+/// that gives it up.
+pub const MARKED: [&str; 4] = ["M_ART", "M_CRE", "M_ANY", "M_SAC"];
 /// The kind of the counters: one that changes no size.
 const KIND: u16 = 9;
 
@@ -39,7 +40,7 @@ impl Bill<'_> {
 
 /// What is on the board beside it: none taps another permanent for mana or costs mana, which are
 /// questions of their own.
-const BESIDE: [&str; 7] = ["MOSS", "PEAT", "LENS", "GROVE", "HUSK", "CENSER", "SEED"];
+const BESIDE: [&str; 9] = ["MOSS", "PEAT", "LENS", "GROVE", "HUSK", "CENSER", "PLINTH", "CAIRN", "SEED"];
 
 /// The costs of the source's own ability beside its mana.
 static PARTS: [&[Part]; 6] = [
@@ -78,17 +79,11 @@ fn dealt(n: u32, seed: u64) -> (Vec<Finding>, u64) {
     (found, asked)
 }
 
-/// What is wrong today: the source is sacrificed for mana though its counter is still to be removed.
-const KNOWN: &[(u32, &str, &str)] = &[
-    (6734, "DEAD play", "Own(Counters(1)) M_CRE CENSER with 3 3001*1"),
-    (6734, "STUCK window", "Own(Counters(1)) M_CRE CENSER with 3 3001*6"),
-];
-
 /// CR 118.3, 122.1, 601.2g, 602.2b: the play is listed when the counters pay for it, and not when one
 /// of them would have to pay twice; every answer inside can finish the payment.
 #[test]
 fn a_counter_pays_once_and_for_its_own_source_too() {
     let (found, asked) = dealt(1_500, 11);
     assert!(asked > 1_500, "{asked}");
-    hold(&found, KNOWN);
+    hold(&found, &[]);
 }

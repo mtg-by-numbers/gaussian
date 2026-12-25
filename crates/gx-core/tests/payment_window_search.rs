@@ -154,7 +154,7 @@ const CC: Pool = [0, 0, 0, 2];
 
 /// The invented cards: those of `payable_search`, then sources that tap one or two others, of
 /// several colours, of restricted mana, and that cost mana.
-static CARDS: [Card; DRAWN + 23] = [
+static CARDS: [Card; DRAWN + 24] = [
     card("PLINTH", ty::ARTIFACT, &[act(false, CREATURE, CC)]),
     card("CENSER", ty::ARTIFACT, &[act(false, CREATURE, B)]),
     card("MOSS", ty::CREATURE, &[act(true, Cost::None, G)]),
@@ -297,6 +297,7 @@ static CARDS: [Card; DRAWN + 23] = [
             act(false, Cost::Counters(1), G),
         ],
     ),
+    card("M_SAC", ty::CREATURE, &[act(false, Cost::Itself, CC)]),
 ];
 /// "{1}, {T}, `cost`: Add `made`."
 const fn paid(cost: Cost, made: Made) -> Act {

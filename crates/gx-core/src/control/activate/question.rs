@@ -128,7 +128,20 @@ pub(super) fn own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     if ab.tap {
         a.add_own(me)?;
     }
-    if costs::removes_self(ab)
+    let gives_up = costs::removes_self(ab);
+    // CR 118.3: counters are put on it or removed once the mana is paid, so nothing gives it up before.
+    if !ab.tap && !gives_up && costs::needs_self(ab) {
+        // Engine point (wrong): it is gone once that is paid, so conditions and counts that read it end.
+        if gx_state::mutant::on("counter-cost-source-leaves") {
+            a.add_own(Take {
+                how: How::Leave,
+                ..me
+            })?;
+        } else {
+            a.stays = me.from;
+        }
+    }
+    if costs::needs_self(ab)
         && costs::Outer::source(ab, who.1).is_some_and(|o| o.to_tap().is_none())
     {
         a.kept = me.from;

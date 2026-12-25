@@ -1,0 +1,51 @@
+# The same two cards (Oracle ids 15902a15-090a-44e6-b8d2-59e0f26ed46f and
+# 4d18bcba-a346-445e-a182-6cc30b7e066d) beside one more creature (Oracle id
+# 14c8f55d-d177-4c25-a931-ebeb9e6062a0). Now the ability can be paid for: the artifact takes the
+# other creature, as the one with the counter has to be there when the counter is removed.
+scenario another-creature-is-sacrificed-while-a-counter-is-still-to-be-removed
+cites 118.3 602.2b 601.2g
+source cr-rule 118.3
+seats 2
+format duel
+tag activate mana cost counters oracle
+def "Card A" oracle 15902a15-090a-44e6-b8d2-59e0f26ed46f
+def "Card B" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @a counter +1/+1 2
+card p1 battlefield "Card B" as @altar
+card p1 battlefield "Card C" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @a 0
+
+[actions]
+p1 activate @a ability 0 target @a
+p1 activate @altar
+
+[expect]
+decision p1 choose
+offered choose @bear
+not-offered choose @a
+
+[actions]
+p1 choose @bear
+p1 choose done
+
+[expect]
+zone @a battlefield
+zone @bear graveyard
+counter @a +1/+1 1
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+counter @a +1/+1 2

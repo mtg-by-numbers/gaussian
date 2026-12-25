@@ -936,8 +936,9 @@ because payment runs the real abilities one decision at a time.
 for, a mana ability's cost may not take that source, and one function says for which cost
 (`costs::outer::Outer::refuses`, asked by the listing's walk, the window and the pick; CR
 118.3, 601.2g, 601.2h, 602.2b). A source the outer cost taps is refused for every cost. A
-source it only sacrifices, exiles or returns is refused for a cost that gives it up, and
-may be tapped: mana comes before costs, and a tapped permanent can still leave.
+source it only sacrifices, exiles or returns, or puts counters on or removes them from, is refused
+for a cost that gives it up, and may be tapped: mana comes before costs, and a tapped permanent can
+still leave or lose a counter.
 It can be tapped once only, for its own mana or for another source's cost, so in this window
 the judge is asked about each listed mana ability (`tap_cost::given`): with what it taps
 tapped, what it adds in the pool and the life its effect takes gone, can the payment be
