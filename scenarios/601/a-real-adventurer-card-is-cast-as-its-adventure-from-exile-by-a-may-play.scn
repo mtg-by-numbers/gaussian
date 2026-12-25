@@ -1,0 +1,54 @@
+# A real sorcery (Oracle id 19ad338a-c89f-406d-ad1a-222c22044e1b) exiles the top three cards of the
+# library and lets its controller play them this turn (CR 601.3). An Adventurer card (Oracle id
+# 7e84aff5-2cb6-4214-befd-3d2de31229e5) is played as itself or as its Adventure (CR 716.3). Cast as the
+# Adventure it goes to exile as it resolves and may then be cast as the creature alone (CR 716.3d).
+scenario a-real-adventurer-card-is-cast-as-its-adventure-from-exile-by-a-may-play
+cites 601.3e
+source cr-rule 601.3e
+seats 2
+format duel
+tag cast exile oracle
+def "Three Sparks" oracle 19ad338a-c89f-406d-ad1a-222c22044e1b
+def "Rose Beast" oracle 7e84aff5-2cb6-4214-befd-3d2de31229e5
+
+[setup]
+card p1 hand "Three Sparks" as @s
+card p1 library "Rose Beast" as @g1
+card p1 library "Rose Beast" as @g2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 5
+mana p1 {R}{R}{R}{G}{G}{G}{G}{G}{G}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+
+[expect]
+zone @g1 exile
+castable-impulse @g1
+castable-face @g1 1 inset
+
+[actions]
+p1 cast @g1 face 1 as inset
+p1 pass
+p2 pass
+
+[expect]
+count p1 battlefield 1
+zone @g1 exile
+castable-face @g1 0
+not-castable-face @g1 1 inset
+not-castable-impulse @g1
+castable-impulse @g2
+
+[actions]
+p1 cast @g2 as impulse
+p1 pass
+p2 pass
+
+[expect]
+zone @g2 battlefield
+power @g2 5

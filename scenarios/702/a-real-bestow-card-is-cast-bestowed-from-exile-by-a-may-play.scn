@@ -1,0 +1,55 @@
+# A real creature (Oracle id 6677cd5a-0785-499b-ba99-f6bdcfb196d5) exiles the top two cards of the
+# library and lets its controller play them this turn (CR 601.3). A card with bestow (Oracle id
+# 8a3ad2ef-8bcb-40c0-85de-f03328c2b644) may be cast from any zone it could be played from as itself
+# or bestowed (CR 702.103a): p1 casts one each way, the second as an Aura on the first.
+scenario a-real-bestow-card-is-cast-bestowed-from-exile-by-a-may-play
+cites 702.103a 601.3e
+source cr-rule 702.103a
+seats 2
+format duel
+tag cast exile oracle
+def "Dig Detective" oracle 6677cd5a-0785-499b-ba99-f6bdcfb196d5
+def "Spring Moth" oracle 8a3ad2ef-8bcb-40c0-85de-f03328c2b644
+
+[setup]
+card p1 battlefield "Dig Detective" as @j
+card p1 library "Spring Moth" as @m
+card p1 library "Spring Moth" as @m2
+mana p1 {G}{G}{G}{G}
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-impulse @m
+not-castable-face @m 1
+
+[actions]
+p1 activate @j
+p1 pass
+p2 pass
+
+[expect]
+zone @m exile
+castable-impulse @m
+castable-face @m 1
+
+[actions]
+p1 cast @m as impulse
+p1 pass
+p2 pass
+
+[expect]
+zone @m battlefield
+castable-impulse @m2
+castable-face @m2 1
+
+[actions]
+p1 cast @m2 face 1 target @m
+p1 pass
+p2 pass
+
+[expect]
+zone @m2 battlefield
+attached @m2 @m
+pool p1 0

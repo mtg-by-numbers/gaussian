@@ -1,0 +1,43 @@
+# A real artifact (Oracle id 2c654772-c786-4966-a46e-9556bbf31d7c) mills a card and lets its
+# controller play it this turn. A prototype card (Oracle id 19f344ee-031d-4346-9553-c5d32b02df43)
+# milled so may be cast prototyped, for its prototype cost (CR 702.160a, 719.3, 601.3); its full cost
+# can't be paid here, so the normal way is not offered. It enters as the prototype (CR 719.3b).
+scenario a-real-prototype-card-is-cast-prototyped-from-a-graveyard-by-a-may-play
+cites 601.3e
+source cr-rule 601.3e
+seats 2
+format duel
+tag cast graveyard oracle
+def "Hunger Ark" oracle 2c654772-c786-4966-a46e-9556bbf31d7c
+def "Fast Robot" oracle 19f344ee-031d-4346-9553-c5d32b02df43
+
+[setup]
+card p1 battlefield "Hunger Ark" as @ark
+card p1 library "Fast Robot" as @r
+mana p1 {R}{R}{R}{R}
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @ark
+p1 pass
+p2 pass
+
+[expect]
+zone @r graveyard
+castable-face @r 1 prototype
+not-castable-impulse @r
+
+[actions]
+# The artifact's own trigger, a card leaving the graveyard, resolves first.
+p1 cast @r face 1 as prototype
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @r battlefield
+power @r 3
+pool p1 1

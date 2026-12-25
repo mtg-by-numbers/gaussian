@@ -245,19 +245,32 @@ pub(super) fn tally<J: Journal, L: FullLog + ?Sized, G: GameStore>(
         .map_err(|e| super::TrigError::Emit(gx_state::event::EmitError::Mark(e)))
 }
 
-/// An object's targets are chosen and it is on the stack (CR 601.2c, 602.2b,
-/// 603.3d): ward triggers (CR 702.21a), then the objects that became a target
-/// ([`on_targets`]), then the crime they may make (CR 700.13), which a
-/// targeted player makes too, so it does not wait on an object target.
+/// A player put `stack_obj` on the stack with its targets chosen, by casting a
+/// spell, activating an ability or a triggered ability of theirs (CR 601.2c,
+/// 602.2b, 603.3d): what [`new_targets`] hears, then the crime they may make
+/// (CR 700.13), which a targeted player makes too, so it does not wait on an
+/// object target.
 pub fn targeted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     stack_obj: ObjRef,
     caster: u8,
 ) -> Result<(), StepError> {
-    super::keyword::ward_on_targets(cx, stack_obj, caster)?;
-    on_targets(cx, stack_obj, caster)?;
+    new_targets(cx, stack_obj, caster)?;
     if cx.env.derive.prog.has_crimes() {
         crime(cx, stack_obj, caster)?;
     }
     Ok(())
+}
+
+/// The targets of `stack_obj` are chosen, or chosen anew for a copy of it or by
+/// an effect that changes them (CR 115.7, 707.10c): ward triggers (CR 702.21a),
+/// then the objects that became a target ([`on_targets`]). No crime: nothing was
+/// cast, activated or put on the stack as a triggered ability (CR 700.13, 707.10).
+pub fn new_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    stack_obj: ObjRef,
+    caster: u8,
+) -> Result<(), StepError> {
+    super::keyword::ward_on_targets(cx, stack_obj, caster)?;
+    on_targets(cx, stack_obj, caster)
 }
