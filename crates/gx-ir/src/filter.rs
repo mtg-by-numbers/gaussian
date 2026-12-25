@@ -169,6 +169,12 @@ pub enum ObjRef {
     /// [`ObjRef::AttachedToSourceLki`] does: "the permanent enchanted Equipment
     /// is attached to". It reads nothing when either link is absent.
     HostOfSourceHost,
+    // #7292 (CR 608.2c, 608.2f)
+    /// The object an enclosing "for each object" instruction
+    /// ([`ForEachObj`](crate::each::ForEachObj)) is at, by its binding.
+    Bound(u8),
+    /// The object that one is attached to, or was last (CR 301.5, 303.4, 608.2h).
+    HostOfBound(u8),
 }
 
 /// One player the ability names.
@@ -208,6 +214,10 @@ pub enum PlayerRef {
     /// (CR 303.4, 701.3a): the player host of `ObjRef`, which is the ability's
     /// source in a Curse's own text. Nobody when it is attached to no player.
     EnchantedBy(ObjRef),
+    /// The first of these players, in turn order from the active player, who pays the
+    /// optional cost each is offered ("any player may pay {2}"; CR 101.4, 118.12): the
+    /// payer of an [`crate::effect::Effect::PayBy`] only.
+    FirstWilling(crate::players::Seats),
 }
 
 /// A set of players (CR 102.1, 102.3).

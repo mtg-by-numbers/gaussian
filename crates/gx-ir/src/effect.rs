@@ -755,4 +755,8 @@ pub enum Effect {
     // #6988 (appended)
     /// One player picks cards of their own graveyard one pick after the other, no card twice, and then all of them move at once (CR 608.2c, 608.2d, 603.2c). Every pick names the same chooser, destination and `tapped`.
     ChooseCardsTogether(Vec<ChooseCards>),
+    // #7292 (CR 608.2c, 608.2f)
+    /// The body once for each object of a set: "for each creature your opponents control,
+    /// create a token attached to that creature".
+    ForEachObject(Box<crate::each::ForEachObj>),
 }

@@ -1,0 +1,62 @@
+// group: EachObject + HOMES + SCOPED
+//! `gx-scenario::run::engine::mutant::each_object`: the wrong compiles of an instruction done
+//! for each object of a set (CR 608.2c, 608.2f, 608.2h), each a branch behind
+//! `toggle::on("name")` ([`toggle`] names it).
+
+#![allow(clippy::enum_variant_names)]
+
+group! {
+    EachObject;
+    /// The body is done for the first object only (wrong, CR 608.2c).
+    EachObjectRunsOnce,
+    /// The passes happen one after another (wrong, CR 608.2f).
+    EachObjectOneAtATime,
+    /// The controller of an object an earlier step moved is read where the object is now, so
+    /// it is its owner (wrong, CR 608.2h).
+    EachObjectControllerNow,
+}
+
+/// No mutation here is rule-wide: each applies to its scoped scenarios.
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Claim-scoped mutations: CR ids and the scenario stems that must fail on it.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::EachObjectRunsOnce,
+        &["608.2c"],
+        &[
+            "a-real-spell-puts-an-aura-token-on-each-creature-of-the-opponents",
+            "a-real-spell-has-each-enchantment-damage-its-controller-and-each-aura-its-host",
+            "a-real-spell-puts-an-aura-token-on-each-of-two-targets",
+        ],
+    ),
+    (
+        M::EachObjectOneAtATime,
+        &["608.2f"],
+        &["a-real-spell-puts-every-aura-token-in-at-once"],
+    ),
+    (
+        M::EachObjectControllerNow,
+        &["608.2h"],
+        &["a-real-artifact-has-the-last-controller-of-each-permanent-it-exiled-draw"],
+    ),
+];
+
+/// The module each mutation breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::EachObjectRunsOnce, "gx-compile::routine::each_object"),
+    (M::EachObjectOneAtATime, "gx-compile::routine::each_object"),
+    (
+        M::EachObjectControllerNow,
+        "gx-compile::routine::each_object",
+    ),
+];
+
+/// The toggle name a wrong compile turns on in `gx_compile::toggle`.
+pub const fn toggle(m: M) -> &'static str {
+    match m {
+        M::EachObjectRunsOnce => "each-object-runs-once",
+        M::EachObjectOneAtATime => "each-object-one-at-a-time",
+        M::EachObjectControllerNow => "each-object-controller-now",
+    }
+}

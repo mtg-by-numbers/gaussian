@@ -224,6 +224,11 @@ fn lower_immediate(d: &Value, hold: Option<ObjSet>) -> Result<Effect, Refusal> {
         }
         let mut target = None;
         let body2 = swap_outer(body, &mut target, &|v| {
+            // CR 115.1, 603.7c: "that creature" of an "up to one target" word: the lanes before
+            // this one leave a word of one place as it is and spread or mark any other.
+            if kind(v) == Some("Targets") && v.get(crate::lower::xrun::RUN).is_none() {
+                return args(v).int().and_then(|s| u8::try_from(s).ok());
+            }
             (kind(v) == Some("One") && kind(args(v)) == Some("Target"))
                 .then(|| crate::lower::filter::target_index(args(args(v))).ok())?
         })

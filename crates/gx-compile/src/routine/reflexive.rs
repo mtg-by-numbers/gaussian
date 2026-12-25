@@ -158,6 +158,7 @@ fn checked(list: &[Effect]) -> Result<usize, Refusal> {
                 lists.iter().map(|l| checked(l)).sum::<Result<_, _>>()?
             }
             Effect::ForEachPlayer(x) => checked(&x.body)?,
+            Effect::ForEachObject(x) => checked(&x.body)?,
             Effect::Modal(m) => m
                 .modes
                 .iter()

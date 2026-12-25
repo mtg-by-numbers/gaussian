@@ -64,6 +64,8 @@ pub(crate) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal>
                 .push(format!("GET r{r}, ctx.self, #{}", prop::ENCHANTED_PLAYER));
             format!("r{r}")
         }
+        // The payer of an "any player may pay" payment (`pay_first`), read anywhere else.
+        PlayerRef::FirstWilling(_) => return Err("engine:who of any player paid".into()),
         PlayerRef::EnchantedBy(_) => return Err("engine:enchanted player read".into()),
         PlayerRef::DefendingPlayerOf(o) => return defending(*o, t),
         PlayerRef::OwnerOf(ObjRef::AttachedToSource | ObjRef::AttachedToSourceLki) => {
@@ -119,6 +121,8 @@ pub(crate) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal>
                     }
                     return Ok(format!("r{dst}"));
                 }
+                // CR 608.2h: as it is, or as it last was before the step that moved it.
+                ObjRef::Bound(b) => return super::each_object::whose(b, k, t),
                 other => (resolve_obj(other, t)?, t.reg()?),
             };
             t.lines.push(format!("GET r{r}, {src}, #{k}"));

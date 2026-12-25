@@ -1,0 +1,43 @@
+# Four seats. A real instant (Oracle id 1aa8fdc3-efeb-450d-9540-2ef0efaf270d): each
+# enchantment deals 2 damage to its controller, then each Aura on a creature deals 2
+# damage to that creature (CR 608.2c, 120.2). p2 has two enchantments, one of them an Aura
+# on a creature of p3: p2 loses 4, p3 with none loses 0, and the creature has 2 damage.
+scenario a-real-spell-has-each-enchantment-damage-its-controller-and-each-aura-its-host
+cites 608.2c 120.2
+source cr-rule 608.2c
+seats 4
+format commander
+tag oracle multiplayer damage aura
+def "Barbed Rite" oracle 1aa8fdc3-efeb-450d-9540-2ef0efaf270d
+def "Vast Cat" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+def "Still Garden" oracle eb4188bb-62df-4309-bde1-f66318fe2f05
+def "Thin Veil" oracle 9357de36-f8be-4f49-b2c8-9fe9eaf82b07
+
+[setup]
+card p1 hand "Barbed Rite" as @spell
+card p2 battlefield "Still Garden" as @garden
+card p3 battlefield "Vast Cat" as @cat
+card p2 battlefield "Thin Veil" as @veil attached @cat
+card p4 battlefield "Still Garden" as @other
+mana p1 {2}{R}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+life p1 40
+life p2 36
+life p3 40
+life p4 38
+damage @cat 2

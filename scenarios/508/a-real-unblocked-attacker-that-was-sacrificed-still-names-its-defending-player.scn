@@ -1,0 +1,51 @@
+# Four seats. A real creature (Oracle id 43abe1f3-7b92-411a-bf93-e158f949685c) attacks p3
+# and is not blocked; its controller may sacrifice it, and then the defending player
+# discards three cards. The creature is gone by then, and the player it was attacking is
+# still p3 (CR 508.5, 509.3g), not p2 or p4.
+scenario a-real-unblocked-attacker-that-was-sacrificed-still-names-its-defending-player
+cites 508.5 509.3g
+source cr-rule 508.5
+seats 4
+format commander
+tag oracle multiplayer combat trigger discard
+def "Pale Thrall" oracle 43abe1f3-7b92-411a-bf93-e158f949685c
+
+[setup]
+card p1 battlefield "Pale Thrall" as @thrall
+card p2 hand "Filler Card" x 3
+card p3 hand "Filler Card" x 3
+card p4 hand "Filler Card" x 3
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @thrall p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @thrall graveyard
+count p2 hand 3
+count p3 hand 0
+count p4 hand 3
+life p3 40

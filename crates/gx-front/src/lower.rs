@@ -60,6 +60,7 @@ pub mod attach;
 pub mod cmdr;
 pub mod costred;
 pub(crate) mod dmgby;
+mod each_object;
 pub mod enter;
 pub mod evsubj;
 pub(crate) mod exile_read;

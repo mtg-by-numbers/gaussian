@@ -338,6 +338,7 @@ pub(crate) fn has_modes(list: &[Effect]) -> bool {
             lists.iter().any(|v| has_modes(v))
         }
         Effect::ForEachPlayer(x) => has_modes(&x.body),
+        Effect::ForEachObject(x) => has_modes(&x.body),
         _ => false,
     })
 }

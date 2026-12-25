@@ -492,6 +492,9 @@ fn line_value(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<u16, Refusa
 /// payer's seat goes into a register first, and both ops carry
 /// [`PAY_PAYER`] with that register's number above [`PAYER_SHIFT`].
 pub(super) fn line_by(x: &PayBy, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if let PlayerRef::FirstWilling(who) = x.payer {
+        return super::pay_first::line(x, who, c, t);
+    }
     if !x.must
         && let Some(r) = super::pay_object::line(&x.pay, Some(&x.payer), c, t)
     {
@@ -722,6 +725,11 @@ pub(super) fn unless(x: &gx_ir::flow::Cond, c: &mut Compiled, t: &mut Text<'_>) 
         };
         *line = line.replacen(&from, &format!(", #{to}, "), 1);
     }
+}
+
+/// The result register of the last payment asked for so far.
+pub(super) fn last(t: &Text<'_>) -> Option<u8> {
+    ops(t).iter().rfind(|o| !o.1).map(|o| o.0)
 }
 
 /// The `index` immediate of a pay-family line.

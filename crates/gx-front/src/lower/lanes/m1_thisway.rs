@@ -80,7 +80,16 @@ fn ability(a: &Value) -> Answer<Ability> {
     if !refers(a) {
         return None;
     }
-    crate::lower::thisway_lki::with_targets(a, || match body_map_with(a, &|ins, lead| shifted(ins, lead)) {
+    let mapped = || body_map_with(a, &|ins, lead| shifted(ins, lead));
+    // The rewrite lowers each instruction to count it: as the trigger's body reads it (CR 603.2).
+    let event = (kind(a) == Some("Triggered"))
+        .then(|| crate::lower::ability::trigger_event(args(a).get("event")?).ok())
+        .flatten();
+    let mapped = || match &event {
+        Some(e) => crate::lower::evsubj::body(e, mapped),
+        None => mapped(),
+    };
+    crate::lower::thisway_lki::with_targets(a, || match mapped() {
         Ok(Some(copy)) => Some(lowered_copy(a, &copy)),
         Ok(None) => match modal_map(a, rewrite) {
             Ok(Some(copy)) => Some(lowered_copy(a, &copy)),
@@ -431,6 +440,15 @@ fn rewrite(ins: &[Value]) -> Swap<Vec<Value>> {
             }
             if hit {
                 out[j] = with(inst, "args", a);
+                changed = true;
+            }
+            continue;
+        }
+        // CR 608.2c: the objects a loop runs over; its body reads them by their binding.
+        if kind(inst) == Some("ForEachObject") {
+            let set = args(inst).get("objects").unwrap_or(&Value::Null);
+            if let Some(new) = map_node(set, &mut |n| resolve(ins, j, n))? {
+                out[j] = with(inst, "args", with(args(inst), "objects", new));
                 changed = true;
             }
             continue;

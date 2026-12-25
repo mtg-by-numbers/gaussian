@@ -33,6 +33,7 @@ pub mod cost;
 pub mod costred;
 pub mod discard;
 pub mod dmgtrig;
+pub mod each;
 pub mod effect;
 pub mod enter;
 pub mod filter;

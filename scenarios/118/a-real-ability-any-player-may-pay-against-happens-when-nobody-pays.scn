@@ -1,0 +1,47 @@
+# Four seats. The same creature: p2 and p4 have the mana, the others do not. Only a player
+# who can pay is asked (CR 118.3): p2 declines, p4 declines, and the creature gets +1/+1
+# (CR 118.12).
+scenario a-real-ability-any-player-may-pay-against-happens-when-nobody-pays
+cites 118.12 118.3
+source cr-rule 118.12
+seats 4
+format commander
+tag oracle multiplayer choice cost activated
+def "Low Shade" oracle ce969713-fdaa-4c31-b164-76a9b0b9ff81
+
+[setup]
+card p1 battlefield "Low Shade" as @shade
+mana p1 {B}
+mana p2 {2}
+mana p4 {2}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @shade ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 0
+
+[expect]
+decision p4 choose
+
+[actions]
+p4 choose 0
+
+[expect]
+decision p1 priority main1
+power @shade 3
+pool p2 2
+pool p4 2

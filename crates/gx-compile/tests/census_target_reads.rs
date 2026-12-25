@@ -103,7 +103,7 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
     seen.refs.push(o);
     match o {
         ObjRef::Target(i) | ObjRef::HostOfTarget(i) => seen.note(i, |_| {}),
-        ObjRef::HostOfSourceHost => {}
+        ObjRef::HostOfSourceHost | ObjRef::Bound(_) | ObjRef::HostOfBound(_) => {}
         ObjRef::Paid(_) | ObjRef::Source | ObjRef::AttachedToSource => {}
         ObjRef::SourceCard | ObjRef::AttachedToSourceLki => {}
         // Seam M1-IR2 (M1L-19).
@@ -531,6 +531,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
             cost(&p.pay.cost, seen);
         }
         Effect::ForEachPlayer(x) => effects(&x.body, seen),
+        Effect::ForEachObject(x) => {
+            obj_set(&x.set, seen);
+            effects(&x.body, seen);
+        }
         Effect::Discard(d) => match &**d {
             Discard::Cards { players, count, .. } => {
                 player_set(players, seen);

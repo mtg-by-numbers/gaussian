@@ -233,7 +233,7 @@ fn of(p: Prop, o: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
         // Only a paid object's power is an operand: the leg writes it to X.
         ObjRef::Paid(_) => return Err("compile:paid object as an object (arith)".into()),
         ObjRef::AttachedToSourceLki => return Err("engine:attached to source lki not built".into()),
-        ObjRef::HostOfTarget(_) | ObjRef::HostOfSourceHost => {
+        ObjRef::HostOfTarget(_) | ObjRef::HostOfSourceHost | ObjRef::HostOfBound(_) => {
             return Err("engine:host as a property operand".into());
         }
         // CR 400.7, 400.7j: the register the move of target `i` left holds the
@@ -259,6 +259,8 @@ fn of(p: Prop, o: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
         ObjRef::Returned(_) => return Err("engine:returned object as a number".into()),
         // CR 608.2c: the register the body's pick left its permanent in.
         ObjRef::Picked(k) => t.picked_operand(k)?,
+        // CR 608.2c: the object the enclosing loop is at.
+        ObjRef::Bound(k) => super::each_object::unmoved(k, t)?,
     };
     let code = prop_code(p);
     let d = t.reg()?;

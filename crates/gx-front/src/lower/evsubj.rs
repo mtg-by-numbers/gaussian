@@ -158,9 +158,19 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
     );
     let source_attacks = matches!(
         ev,
-        TriggerEvent::Attacks(f) | TriggerEvent::AttacksAlone(f) if is_self_source(f)
+        TriggerEvent::Attacks(f)
+            | TriggerEvent::AttacksAlone(f)
+            | TriggerEvent::BecomesBlocked(f)
+            | TriggerEvent::AttacksUnblocked(f)
+            if is_self_source(f)
     );
-    let any_attacks = matches!(ev, TriggerEvent::Attacks(_) | TriggerEvent::AttacksAlone(_));
+    let any_attacks = matches!(
+        ev,
+        TriggerEvent::Attacks(_)
+            | TriggerEvent::AttacksAlone(_)
+            | TriggerEvent::BecomesBlocked(_)
+            | TriggerEvent::AttacksUnblocked(_)
+    );
     let self_enter = matches!(
         ev,
         TriggerEvent::ZoneChange { to: Zone::Battlefield, objects, .. } if is_self_source(objects)
@@ -246,14 +256,15 @@ pub fn self_enter() -> bool {
 }
 
 /// Whether the body being lowered is the trigger of the source's own attack
-/// ("whenever this creature attacks"), whose defending player the stack
-/// object keeps after the source leaves combat (CR 508.5, 113.7a).
+/// ("whenever this creature attacks", "becomes blocked", "attacks and isn't blocked"),
+/// whose defending player the stack object keeps after the source leaves combat
+/// (CR 508.5, 509.3c, 509.3g, 113.7a).
 pub fn source_attacks() -> bool {
     SOURCE_ATTACKS.with(Cell::get)
 }
 
 /// Whether the body being lowered is the trigger of one creature's attack
-/// ("whenever a creature you control attacks"), whose event subject is that
+/// ("whenever a creature you control attacks", or becomes blocked or is not), whose event subject is that
 /// attacker and whose stack object keeps its defending seat (CR 508.5).
 pub fn attacker_event() -> bool {
     ANY_ATTACKS.with(Cell::get)
