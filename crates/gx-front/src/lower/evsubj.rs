@@ -276,10 +276,9 @@ pub fn attacker_event() -> bool {
     ANY_ATTACKS.with(Cell::get)
 }
 
-/// Refuses "defending player" in what follows a payment ("you may sacrifice it. If you do, defending
-/// player ...", CR 118.12, 508.5) in a trigger of an attacker that became blocked, or was not
-/// blocked: held back until payments are open to new cards again (#7292). An attack trigger with
-/// the same words is not touched.
+/// Refuses the defending player named in what depends on a payment made as the ability resolves
+/// (CR 118.12, 508.5), in a trigger of an attacker that became blocked, or was not blocked: held
+/// back until payments are open to new cards again (#7292). An attack trigger is not touched.
 pub fn paid_defender(x: &Value, ev: &Value) -> Result<(), Refusal> {
     let event = ev.get("Object").and_then(|o| o.get("event")?.str());
     let new = matches!(event, Some("BecomesBlocked" | "AttacksAndIsNotBlocked"));
