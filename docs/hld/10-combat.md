@@ -456,13 +456,18 @@ them, since an ability of theirs that taps others need not be used (605.3a).
 A source that is off once the attackers are tapped is the hard case. The count on that
 board leaves it out, and its no stands only when paying can turn nothing on
 (`question::steady::stays_off`): what a tap or a sacrifice changes can only end, and
-what ends only gave something, as a bonus that lasts while its source is untapped. Else
-a land tapped for mana may turn the source on, and the answer is the one on the board
-before the taps. That one can be wrong both ways: a source that is off there too, and
-that only a land tapped for the payment turns on, is not counted.
+what ends only gave something, as a bonus that lasts while its source is untapped, or is a
+size that counts untapped permanents. A source that adds as much mana as it has power
+adds no more then. Else a land tapped for mana may turn the source on, and an attack is
+offered when one of three counts pays for it: the one on that board, the one on the board
+before the taps, and the one with every plain source tapped for its mana first
+(`afford::first`: a permanent that costs `{T}` alone and only adds printed mana), whose taps
+can turn on what pays the rest (605.3a). An offer can still be wrong there, and an attack
+that needs just some of the plain sources tapped first is not counted.
 
 A block is offered by the same check, one total for all of the seat's blockers
-(509.1d, 509.1e): nothing taps for it, so a blocker may still be tapped for the cost.
+(509.1d, 509.1e): nothing taps for it, so a blocker may still be tapped for the cost. When
+the answer is not known, the plain sources are tapped first here too.
 
 Myriad (702.116a, 702.116b) is one `On::Attacks` row per instance
 (`gx-compile::mech::myriad`): the controller's `CHOOSE_MAY` for each opponent

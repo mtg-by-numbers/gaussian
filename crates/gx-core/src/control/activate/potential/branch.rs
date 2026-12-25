@@ -19,6 +19,7 @@
 //! arm the board takes is summed instead of the minimum (CR 605.3a, 601.2g).
 
 mod cond;
+mod own_tap;
 
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Instr, Opcode};
@@ -146,7 +147,7 @@ pub(crate) fn counted_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     me: Option<u16>,
     at: usize,
 ) -> Option<u32> {
-    cond::counted_word(cx, ops, consts, (seat, me, None), at)
+    cond::counted_word(cx, ops, consts, (seat, me, None, false), at)
 }
 
 /// [`counted_yield`] for the ability `ab` of the object in `slot`, with the objects `gone` in no count.
@@ -162,7 +163,7 @@ pub(in crate::control::activate) fn counted_without<
     gone: &[u32; SLOT_WORDS],
     at: usize,
 ) -> Option<u32> {
-    let who = (seat, Some(slot), Some(gone));
+    let who = (seat, Some(slot), Some(gone), ab.tap);
     cond::counted_word(cx, ab.effect.ops, ab.effect.consts, who, at)
 }
 
@@ -183,7 +184,13 @@ pub(super) fn counted_type<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     if ops.iter().any(is_branch_op) || gx_state::mutant::on("counted-tap-heard-by-none") {
         return None;
     }
-    let w = cond::counted_word(cx, ops, ab.effect.consts, (seat, Some(slot), None), at)?;
+    let w = cond::counted_word(
+        cx,
+        ops,
+        ab.effect.consts,
+        (seat, Some(slot), None, ab.tap),
+        at,
+    )?;
     let some = (w >> 16) & 0xff != 0 || gx_state::mutant::on("counted-tap-of-none-heard");
     some.then(|| unit::ty(unit::key_of(w)))
 }
@@ -216,8 +223,8 @@ pub(super) fn merge_counted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
 ) {
     let ops = ab.effect.ops;
     for pc in 0..ops.len() {
-        let Some(mut w) = cond::counted_word(cx, ops, ab.effect.consts, (seat, me, None), pc)
-        else {
+        let who = (seat, me, None, ab.tap);
+        let Some(mut w) = cond::counted_word(cx, ops, ab.effect.consts, who, pc) else {
             continue;
         };
         if gx_state::mutant::on("potential-counted-adds-one") && (w >> 16) & 0xff > 1 {
@@ -342,7 +349,8 @@ pub(super) fn branched_guaranteed<
         return ([0; unit::CELLS], false);
     };
     (
-        analyze_if_else(cx, ab, src, jump_pc, Some((seat, None, None))).unwrap_or([0; unit::CELLS]),
+        analyze_if_else(cx, ab, src, jump_pc, Some((seat, None, None, ab.tap)))
+            .unwrap_or([0; unit::CELLS]),
         true,
     )
 }
@@ -384,7 +392,7 @@ pub(in crate::control::activate) fn least_branched<
     let Some(at) = jump.filter(|_| ops.iter().all(plain)) else {
         return [0; unit::CELLS];
     };
-    let surely = surely.map(|(seat, slot, gone)| (seat, Some(slot), Some(gone)));
+    let surely = surely.map(|(seat, slot, gone)| (seat, Some(slot), Some(gone), ab.tap));
     let holds = surely.filter(|&w| cond::taken_arm(cx, ops, consts, w, at) == Some(true));
     analyze_if_else(cx, ab, src, at, holds).unwrap_or([0; unit::CELLS])
 }

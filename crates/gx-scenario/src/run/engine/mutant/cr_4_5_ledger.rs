@@ -30,6 +30,9 @@ group! {
     /// Whether a block's cost can be paid is told by how much mana there could
     /// be alone, not by which abilities can be used together (CR 509.1e, 605.3a).
     BlockCostJudgeUnread,
+    /// A block is not offered when only what is tapped for its cost turns on the source that pays the
+    /// rest (CR 509.1e, 602.5b, 605.3a).
+    BlockCostOwnTapsUnread,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -41,6 +44,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::BlockPaidRolledBack, "block-paid-rolled-back"),
     (M::BlockCostPerAttacker, "block-cost-per-attacker"),
     (M::BlockCostJudgeUnread, "block-cost-judge-unread"),
+    (M::BlockCostOwnTapsUnread, "block-cost-own-taps-unread"),
 ];
 
 /// No row is rule-wide: each is claim-scoped to its scenarios.
@@ -83,6 +87,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["509.1e"],
         &["a-block-is-offered-when-the-blocker-itself-is-tapped-for-the-cost"],
     ),
+    (
+        M::BlockCostOwnTapsUnread,
+        &["611.3a"],
+        &["a-block-is-offered-when-only-a-land-tapped-for-it-turns-a-source-on"],
+    ),
 ];
 
 /// The module each wrong engine breaks (the rule-map Home column).
@@ -95,6 +104,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BlockPaidRolledBack, "gx-core::control::combat::pay"),
     (M::BlockCostPerAttacker, "gx-core::control::combat::checks"),
     (M::BlockCostJudgeUnread, "gx-core::control::combat::afford"),
+    (M::BlockCostOwnTapsUnread, "gx-core::control::combat::afford"),
 ];
 
 /// The `after` hook reads the slots as they were.

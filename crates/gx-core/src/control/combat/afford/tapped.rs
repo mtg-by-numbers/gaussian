@@ -148,7 +148,7 @@ impl<'a> Whose<'a> {
 
 /// Whether the count `arg` of an effect that `you` control could include `e`, by its controller
 /// and card types (CR 107.1a, 109.5); not known who that is, by its types.
-fn counted(arg: u64, e: &ChEntry, you: Option<u8>) -> bool {
+pub(in crate::control) fn counted(arg: u64, e: &ChEntry, you: Option<u8>) -> bool {
     const RELATION: u64 = 3 << 16;
     let types = (u128::from_le_bytes(e.signature) >> sig::TYPES) as u16;
     let (any, none) = (arg as u16, (arg >> COUNT_TYPES_NOT_SHIFT) as u16);

@@ -1,0 +1,32 @@
+# An attack costs {2}. The attacker gives its controller's green creatures +1/+1 only while it is
+# untapped, and one of those taps for as much {G} as it has power, 2 with that and 1 without. The
+# attacker is tapped before mana abilities are activated (CR 508.1f, 508.1i, 611.3a), so {G} is all.
+# An attack on the other player costs nothing.
+scenario an-attack-is-not-offered-when-its-tap-ends-the-power-its-mana-counts
+cites 605.3b
+source cr-rule 605.3b
+seats 3
+format commander
+tag combat mana oracle
+def "Card A" oracle ded2fc21-1a69-48f8-865a-467e21b2758b
+def "Card B" oracle 84244aa6-11be-4940-b102-e029f955fc9a
+def "Card C" oracle 75e09ac6-d789-4c4d-9aca-845d68f3899f
+
+[setup]
+card p1 battlefield "Card A" as @a0
+card p1 battlefield "Card B" as @a1
+card p2 battlefield "Card C" as @t0
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 attackers attackers
+offered attack @a0 p3
+not-offered attack @a0 p2

@@ -42,3 +42,11 @@ p1 attack @b p2
 [expect]
 decision p1 choose
 offered activate @f 1
+
+[actions]
+p1 activate @f ability 1
+p1 choose done
+
+[expect]
+attacking @a
+attacking @b

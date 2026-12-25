@@ -2,14 +2,17 @@
 //! (CR 601.2g, 602.5b, 611.3a).
 //!
 //! [`super::stays`] asks that no condition changes. Here one may, if it can only end, and what ends
-//! only gave: a bonus that lasts while its source is untapped, or is there. With less power and
-//! fewer permanents, no ability that waits for more comes on. What is not named here could turn
+//! only gave: a bonus that lasts while its source is untapped, or is there; or a size that counts
+//! what is untapped. With less power and fewer permanents, no ability that waits for more comes on,
+//! and one that adds as much as its source has power adds no more. What is not named here could turn
 //! something on.
 //!
 //! Design: [10-combat.md](../../../../../../docs/hld/10-combat.md), "Flow".
 
-use gx_prog::filter::{Filter, atom, cmp};
-use gx_prog::op::spec::chars_field as cf;
+use gx_prog::count::COUNT_UNTAPPED;
+use gx_prog::filter::{Filter, atom, cmp, prop};
+use gx_prog::op::spec::{chars_field as cf, facet};
+use gx_prog::op::{Arg, Ctx as OpCtx, Instr, Opcode};
 use gx_prog::spell::{Ability, Leg, leg, tally};
 use gx_prog::spell_legs;
 use gx_state::journal::{FullLog, Journal};
@@ -17,15 +20,16 @@ use gx_state::rng::ChanceSource;
 use gx_state::zone;
 use gx_view::ce::{self, part::Op, part::static_cond as cond};
 use gx_view::chars;
-use gx_view::derive::{Buffer, Program};
+use gx_view::derive::{Buffer, Program, View};
 use gx_view::repl_index;
 
 use super::super::super::{Ctx, GameStore, StepError, activate};
-use super::super::{Asked, condition, how, passive};
-use super::{by, does, leaves, of_filter, of_leg, of_static, pays_alone};
+use super::super::{Asked, condition, how, left, passive};
+use super::{by, does, lasting, leaves, of_filter, of_leg, of_static, pays_alone};
 use crate::judge::How;
 
-/// Whether no mana ability of `seat` that is off can come on while it pays what `a` asks.
+/// Whether no mana ability of `seat` that is off can come on while it pays what `a` asks, and none
+/// whose amount `a` does not hold can add more than the count of the mana there could be says.
 pub(in crate::control) fn stays_off<
     J: Journal,
     L: FullLog + ?Sized,
@@ -45,8 +49,48 @@ pub(in crate::control) fn stays_off<
     if more || !pays_alone(cx, a) || starts(cx, seat, does) {
         return Ok(false);
     }
-    let on = |_, ab: &Ability<'_>| !ab.costs.iter().all(|l| waits_in_vain(l, does));
+    let unread = a.left & left::AMOUNT != 0;
+    let on = |_, ab: &Ability<'_>| {
+        !ab.costs.iter().all(|l| waits_in_vain(l, does)) || unread && !falls(ab)
+    };
     Ok(!activate::any_mana_ability(cx, seat, on)?)
+}
+
+/// Whether the mana that `ab` adds is printed, or is counted from the size of its source or from
+/// permanents, so that it can only become less with them (CR 605.3b, 608.2h).
+fn falls(ab: &Ability<'_>) -> bool {
+    // Engine point (wrong): an amount that is counted could become more.
+    if gx_state::mutant::on("attack-cost-size-in-doubt") {
+        return false;
+    }
+    let mut counts = false;
+    let known = ab.effect.ops.iter().all(|&op| {
+        let Ok(i) = Instr::decode(op) else {
+            return false;
+        };
+        match i.op {
+            Opcode::AddMana => {
+                counts |= matches!(i.args.get(1), Some(Arg::Reg(_)));
+                true
+            }
+            Opcode::Ret | Opcode::ChooseValue | Opcode::DealDamage | Opcode::LoseLife => true,
+            Opcode::Load | Opcode::Add | Opcode::Mul | Opcode::Min | Opcode::Max => true,
+            Opcode::Get => {
+                let size = [prop::POWER, prop::TOUGHNESS].map(|p| Arg::Imm(p.into()));
+                i.args.get(1) == Some(&Arg::Ctx(OpCtx::Source))
+                    && i.args.get(2).is_some_and(|p| size.contains(p))
+            }
+            Opcode::Count => {
+                let Some(&Arg::Imm(k)) = i.args.get(1) else {
+                    return false;
+                };
+                let f = ab.effect.consts.get(usize::from(k)..);
+                f.and_then(Filter::decode).is_some_and(|f| lasting(&f))
+            }
+            _ => false,
+        }
+    });
+    known && (!counts || ab.costs.iter().all(|l| condition(l.kind)))
 }
 
 /// Whether part `l` of a cost, or a condition, that is not met now is not met either once what
@@ -100,7 +144,7 @@ fn starts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // CR 611.2b: an effect of a spell or an ability can last for as long as something stays.
     let lasts = ce::entries(&v).any(|e| e.record != ce::NO_RECORD);
     lasts
-        || ce::status_scoped(&v) && ce::tap_scoped(&v, prog)
+        || ce::status_scoped(&v) && grows(&v, prog)
         || field.iter().any(|&si| {
             let at = usize::from(si);
             let s = r.slots.get(at);
@@ -120,6 +164,23 @@ fn starts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 })
             })
         })
+}
+
+/// Whether an effect could give more once something is tapped: any on what is tapped or granted, but
+/// not a size that counts untapped permanents, which is less then (CR 110.5, 604.3).
+fn grows(v: &View<'_>, prog: &dyn Program) -> bool {
+    let falls = |p: ce::part::Part| {
+        let more = p.p >= 0 && p.t >= 0 && p.ext == 0;
+        // Engine point (wrong): a count of what is untapped could become more.
+        p.arg & COUNT_UNTAPPED == 0
+            || more && !gx_state::mutant::on("attack-cost-untapped-count-in-doubt")
+    };
+    ce::entries(v).any(|e| {
+        let part = prog.part(e.routine, e.part);
+        let f = prog.part_filter(e.routine, e.part);
+        part.is_none_or(|p| p.op == Op::GrantStatic || p.op.is_pt_count() && !falls(p))
+            || f.is_some_and(|f| f.self_reads & facet::TAPPED != 0)
+    })
 }
 
 /// Whether what paying could do to the condition of static ability `i` of `(card, face)`, `could`,

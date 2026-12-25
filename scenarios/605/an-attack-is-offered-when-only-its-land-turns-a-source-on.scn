@@ -1,0 +1,43 @@
+# Two taxes of {2} make one attack cost {4}. The attacker gets +3/+3 while its controller has no
+# untapped land, and an ability for {G}{G}{G}{G} asks for a creature of power 4, which nothing has
+# yet. Mana abilities are activated one after another while the cost is paid (CR 508.1i, 605.3a):
+# the only land taps for {G}, the attacker has power 4 or more then, and that turns the other on
+# (CR 602.5b, 611.3a).
+scenario an-attack-is-offered-when-only-its-land-turns-a-source-on
+cites 605.3a
+source cr-rule 605.3a
+seats 2
+format duel
+tag combat mana oracle
+def "Card A" oracle 88ef3413-21bc-428a-9803-d275e437c4bd
+def "Card B" oracle 7973820b-fdaf-46ec-9e3e-d4c0e77b5067
+def "Card C" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card D" oracle 75e09ac6-d789-4c4d-9aca-845d68f3899f
+
+[setup]
+card p1 battlefield "Card A" as @a0
+card p1 battlefield "Card B" as @a1
+card p1 battlefield "Card C" as @a2
+card p2 battlefield "Card D" as @t0
+card p2 battlefield "Card D" as @t1
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 attackers attackers
+offered attack @a0 p2
+
+[actions]
+p1 attack @a0 p2
+p1 activate @a2
+p1 activate @a1 ability 1
+
+[expect]
+attacking @a0
+tapped @a1
+tapped @a2

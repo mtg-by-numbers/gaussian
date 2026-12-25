@@ -42,11 +42,13 @@ use gx_view::chars;
 use gx_view::derive::{Buffer, ViewId};
 
 use super::is_flow_op;
+use super::own_tap::OwnTap;
 use crate::control::activate::{Ctx, GameStore, SLOT_WORDS};
 
-/// Who asks: a seat, its ability's source slot, when the caller has it, and the objects that no
-/// count of permanents is to have, by slot.
-pub(super) type Who<'a> = (u8, Option<u16>, Option<&'a [u32; SLOT_WORDS]>);
+/// Who asks: a seat, its ability's source slot, when the caller has it, the objects that no count of
+/// permanents is to have, by slot, and whether the ability costs `{T}`: its source is tapped when
+/// the amount is read ([`OwnTap`]).
+pub(super) type Who<'a> = (u8, Option<u16>, Option<&'a [u32; SLOT_WORDS]>, bool);
 
 /// The most ops the walk reads back from the jump for one register.
 const WALK: u8 = 8;
@@ -288,7 +290,7 @@ fn op_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     at: usize,
     depth: u8,
 ) -> Option<u32> {
-    let (seat, me, _) = who;
+    let (seat, me, _, tap) = who;
     if gx_state::mutant::on("mana-amount-potential-blind")
         && matches!(ins.op, Opcode::CountCounters | Opcode::Get)
     {
@@ -342,7 +344,10 @@ fn op_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
             let si = usize::from(source_read(ops, me?, at)?);
             cx.pull(ViewId::Chars).ok()?;
-            let e = chars::get(&cx.d.view(), si)?;
+            let v = cx.d.view();
+            let own = OwnTap::of(&v, cx.env.derive.prog, &cx.g.regions(), me.filter(|_| tap));
+            let mut e = chars::get(&v, si)?;
+            own.lower(&v, si, &mut e);
             // Engine point (CR 208.3): wrong, the size kept for a permanent that is no creature.
             if gx_state::mutant::on("mana-potential-keeps-power") {
                 return Some(e.power as i32 as u32);
@@ -482,7 +487,7 @@ fn count_matches<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 fn scan<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     consts: &[u32],
-    (seat, me, gone): Who<'_>,
+    (seat, me, gone, tap): Who<'_>,
     k: usize,
     mut each: impl FnMut(&ChEntry),
 ) -> Option<()> {
@@ -511,15 +516,17 @@ fn scan<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx_f.source_name = chars::get(&v, usize::from(me?))?.name;
     }
     let r = cx.g.regions();
+    let own = OwnTap::of(&v, prog, &r, me.filter(|_| tap));
     let mut visit = |si: usize, s: &Slot| {
         let out = gone.and_then(|g| g.get(si / 32));
         let out = out.is_some_and(|w| w >> (si % 32) & 1 != 0);
         if out || s.zone == zone::NONE || s.status & status::PHASED_OUT != 0 {
             return;
         }
-        let Some(e) = chars::get(&v, si) else {
+        let Some(mut e) = chars::get(&v, si) else {
             return;
         };
+        own.lower(&v, si, &mut e);
         let o = ObjRef {
             slot: si as u16,
             incarnation: s.incarnation,
