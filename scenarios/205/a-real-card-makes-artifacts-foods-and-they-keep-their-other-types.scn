@@ -1,10 +1,10 @@
 # Four seats. A real creature makes the artifacts of its controller Foods in addition to their other
 # types, with a Food's ability (Oracle id 76f5445a-5193-4794-8593-b44f961334b6). An Equipment of p1's
 # is a Food and still an Equipment, and still gives its bonus; an opponent's artifact is no Food. The
-# new ability sacrifices the Equipment for 3 life (CR 205.1b, 613.1d).
+# new ability sacrifices the Equipment for 3 life (CR 205.1b, 205.3g, 613.1d).
 scenario a-real-card-makes-artifacts-foods-and-they-keep-their-other-types
-cites 613.1d
-source cr-rule 613.1d
+cites 205.3g
+source cr-rule 205.3g
 seats 4
 format commander
 tag layers oracle multiplayer
