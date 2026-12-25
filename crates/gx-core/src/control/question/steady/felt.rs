@@ -3,14 +3,19 @@
 //!
 //! [`super::changes`] says it of one sort of change and stops there; who needs several sorts asks here.
 
+use gx_prog::filter::Filter;
+use gx_prog::op::spec::facet;
+use gx_prog::spell::tally;
 use gx_state::journal::{FullLog, Journal};
+use gx_state::mutant::trial::{self, Forgets};
 use gx_state::rng::ChanceSource;
 use gx_state::zone;
-use gx_view::derive::Buffer;
+use gx_view::ce::part::static_cond as cond;
+use gx_view::derive::{Buffer, Program};
 use gx_view::{ce, chars, repl_index};
 
 use super::super::super::{Ctx, GameStore};
-use super::{of_static, untap_step};
+use super::{by, of_static, untap_step};
 
 /// The bits of `want` ([`super::by`]) that a condition of a permanent reads, or an effect on what is
 /// tapped, while `seat` pays: each bit as [`super::changes`] tells it, and no more once all are found.
@@ -34,7 +39,8 @@ pub(in crate::control) fn felt<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
             continue;
         };
         for (i, st) in (0u8..).zip(prog.statics(id.0, id.1)) {
-            let could = of_static(prog, id, i, s.controller() != seat) & want & !found;
+            let of = of_static(prog, id, i, s.controller() != seat);
+            let could = (of | unnamed(prog, id, i, of)) & want & !found;
             if could != 0 && !untap_step(prog, st) {
                 found |= could;
             }
@@ -51,3 +57,35 @@ pub(in crate::control) fn felt<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     }
     found
 }
+
+/// What could change a condition of which `of` says that something not named there can: every sort of
+/// change, but a tap only where the condition reads what is tapped, or nothing says what it reads. A
+/// size or a name hangs on a tap through another condition alone, which the walk finds by itself.
+fn unnamed(prog: &dyn Program, (card, face): (u16, u8), i: u8, of: u8) -> u8 {
+    if of & by::OTHER == 0 || trial::forgets(Forgets::Unnamed) {
+        return 0;
+    }
+    if prog.static_cond(card, face, i) == cond::TURN_HISTORY {
+        // While a cost is paid no spell is cast, no target is chosen and no ability goes on the stack
+        // (CR 601.2g, 605.3a, 605.3b): a count of those is left out, or every row would be open
+        // beside a permanent that asks whether a spell was cast this turn.
+        let id = prog.static_cond_arg(card, face, i).0;
+        return if STILL.contains(&id) { 0 } else { u8::MAX };
+    }
+    let taps = |f: &Filter| (f.self_reads | f.ctx_reads) & facet::TAPPED != 0;
+    if prog.static_cond_filter(card, face, i).is_none_or(taps) {
+        u8::MAX
+    } else {
+        u8::MAX & !by::TAP
+    }
+}
+
+/// The counts of this turn that no payment changes.
+const STILL: [u16; 6] = [
+    tally::CASTS,
+    tally::NONCREATURE_SPELLS_CAST,
+    tally::INSTANT_SORCERY_SPELLS_CAST,
+    tally::CAST_FROM_YARD,
+    tally::ACTIVATED_FROM_YARD,
+    tally::CRIMES,
+];

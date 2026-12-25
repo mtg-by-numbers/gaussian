@@ -525,10 +525,13 @@ pub mod trial {
         Heard,
         /// That the source of a triggered mana ability can leave.
         HearerLeaves,
+        /// That a condition can read what the walk over the board has no name for.
+        Unnamed,
     }
 
     impl Forgets {
-        /// All of them.
+        /// Those that a scenario shows. [`Self::Unnamed`] is shown by a test of `gx-core`: no card
+        /// that compiles has such a condition on anything a payment reads.
         pub const ALL: [Self; 9] = [
             Self::Givers,
             Self::Life,
