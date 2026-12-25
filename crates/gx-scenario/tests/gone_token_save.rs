@@ -3,6 +3,8 @@
 //! two rows of the links pool. A save without them loads and plays, and offers the token no more
 //! than the build that wrote it did. A full pool leaves the token out and loses no other record.
 
+gx_alloc::install!();
+
 use gx_blob::StoreCodec;
 use gx_core::act;
 use gx_core::control::game::{self, Setup};
