@@ -1584,6 +1584,54 @@ abilities have the same numbers (`Asked::twins`: two effects that came in anothe
 otherwise). An answer that is not known is never taken over for an equal object: the judge may get
 further with that one.
 
+#### Cost parts
+
+A cost is a mana cost and a list of parts (`gx_prog::spell::Leg`: a kind, a number, a filter). What a
+kind is stands in one place, the table in `gx_prog::part`: one line for each kind, which makes both
+the kind's number and its entry (`Part`). A kind cannot be written without an entry, and a number
+with no line is a part that nobody can pay. An entry answers:
+
+| Field | Question |
+|---|---|
+| `does` | what paying it does: tap, untap, exert, show, put or remove counters, give up, pay life or energy, count a use, or nothing (a condition, a note for the effect) |
+| `takes` | who or what is taken: nobody, the source, the permanent it is attached to, objects the payer picks, objects drawn at random, every object that fits |
+| `from`, `to` | the zones the objects come from, and where one that is given up goes |
+| `flags` | the exceptions: "another", what the effect reads afterwards, a part not asked about in advance |
+
+The rules code reads the entry and no list of kinds of its own:
+
+- whether a part can be paid, and with which objects (`activate::costs::payable_without`, `pick`,
+  `yard::{zones, takes_from}`);
+- the event that pays it (`activate::costs::event::of`), one maker for an activation, a cast and a
+  payment made as an ability resolves. Whether an object can pay asks about the same event
+  (`event::cant_give`, CR 614.17b), so what is offered and what is paid cannot disagree on it;
+- what the payment judge counts as gone (`lost`).
+
+A new kind is one line of the table. A kind that needs more than one event (exert, loyalty, the
+source's own counters) names its own function in `activate::costs::run`.
+
+#### Real steps inside a listing
+
+`control::real::trial` makes steps of a payment by the rules code itself, on the game itself, lets
+its caller read the board there is then, and takes everything back. A step is a mana ability and the
+answers to what it asks. Nothing in a game calls it yet: it is what will answer a step that packed
+records cannot hold, and what those records are compared with.
+
+- It runs the frames it pushes by the handler table and never by `step`, which would return the
+  decision that is already pending.
+- It takes a savepoint ([03](03-events-journal.md#savepoints-d6)) and no undo mark. A mana ability
+  with cost parts begins without the mark it has in a game, so a trial fits under any marks.
+- The undo raises the generation of every facet it touched (D11), so no view and no memo made in the
+  trial is fresh after it, and none made before it is wrongly fresh. The one it puts back is that of
+  `CONTROL`, the tag of the pending decision, which no view is keyed by. What a listing keeps in
+  `derived` and in the working memory is set aside before and pulled again after (`real::Aside`).
+- An ability with a random or hidden result (chance, a shuffle, a draw, a look, a reveal) is not
+  begun: nobody may look at such a result and take it back (CR 734.1).
+- A trial opens no payment window: mana that a step costs has to be in the pool.
+
+`gx-scenario`'s `trials` test runs every scenario with trials made inside every listing
+([16](16-scenarios.md#real-steps-inside-a-listing)).
+
 #### Activation cost parts
 
 An activated ability's cost parts

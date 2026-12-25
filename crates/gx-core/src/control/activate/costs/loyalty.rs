@@ -262,7 +262,7 @@ pub(super) fn pay_loyalty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
 }
 
 /// Pays a non-loyalty once-each-turn restriction leg on `src` (CR 602.5b).
-pub(super) fn pay_once<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn pay_once<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     src: ObjRef,
@@ -376,11 +376,33 @@ pub(super) fn limit_spent<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     }
 }
 
+/// Pays the use limit leg `l` of `ab` on `src`: writes its mark (CR 602.5b).
+pub(super) fn pay_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    src: ObjRef,
+    (ab, l): (&gx_prog::spell::Ability<'_>, &gx_prog::spell::Leg),
+    next: u8,
+) -> Result<Paid, StepError> {
+    let routine = ab.effect.routine;
+    match l.kind {
+        gx_prog::spell::leg::ONCE_PER_TURN => {
+            pay_once(cx, f, src, super::once_per_turn_key(l.n, routine), next)
+        }
+        gx_prog::spell_legs::MAX_PER_TURN => pay_max_per_turn(cx, f, src, (routine, l.n), next),
+        _ => {
+            let grant = cx.read(f.at as usize + super::GRANT_KEY, 2) as u16;
+            let key = super::once_ever_key(l.n, routine);
+            pay_once_ever(cx, f, src, (key, grant), next)
+        }
+    }
+}
+
 /// Pays a "no more than `n` times each turn" leg on `src` (CR 602.5b): fails
 /// when the ability's `n` uses of the turn are spent, else writes use number
 /// `uses` of the turn. A count-limited leg (`MAX_PER_COUNT`) is paid by
 /// `tally::pay`.
-pub(super) fn pay_max_per_turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn pay_max_per_turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     src: ObjRef,
@@ -410,7 +432,7 @@ pub(super) fn pay_max_per_turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
 
 /// Pays an "activate only once" restriction leg on `src` (CR 602.5b): writes
 /// the object-lifetime mark for the ability `routine`, or for its grant.
-pub(super) fn pay_once_ever<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn pay_once_ever<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     src: ObjRef,

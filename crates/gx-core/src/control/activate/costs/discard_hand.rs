@@ -13,16 +13,14 @@
 //! activator's hand, and one more to ask each card in a program with a card that
 //! forbids a move.
 
-use gx_prog::spell::leg;
-use gx_state::event::Event;
+use gx_prog::spell::{Ability, leg};
+use gx_prog::spell_legs;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
-use gx_state::store::ObjRef;
-use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_state::zone;
 
-use super::super::super::step;
 use super::super::super::{Ctx, FrameRef, GameStore, StepError};
-use super::{PART, Paid, cant_give, gives_watched};
+use super::{PART, Paid, cant_give, event, gives_watched};
 
 /// How many cards `seat` holds.
 pub(super) fn hand_len<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -60,14 +58,13 @@ pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-    seat: u8,
-    nx: u8,
+    ab: &Ability<'_>,
+    (seat, nx): (u8, u8),
 ) -> Result<Paid, StepError> {
     if !payable(cx, seat) {
         return Ok(Paid::Fail);
     }
     cx.set(f.at as usize + PART, 1, u64::from(nx))?;
-    let to = pack_dest(zone::graveyard(usize::from(seat)), Pos::Top);
     let r = cx.g.regions();
     let n = zone::segment(r.order, r.zones, r.index, zone::hand(usize::from(seat))).len();
     // Engine point (CR 701.9a, 118.3): "your hand" is every card, not one.
@@ -76,14 +73,14 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     } else {
         n
     };
+    let (mut staged, by) = (0, event::by(cx, f, ab));
     for i in 0..take {
         let r = cx.g.regions();
         let hand = zone::segment(r.order, r.zones, r.index, zone::hand(usize::from(seat)));
         let Some(&slot) = hand.get(i) else { break };
-        let incarnation = r.slots.get(usize::from(slot)).map_or(0, |s| s.incarnation);
-        let o = ObjRef { slot, incarnation };
-        step::stage(cx, i, Event::zone_move(0, o.to_u32(), to, Cause::Discard))?;
+        let part = (spell_legs::DISCARD_HAND, 1);
+        staged = event::stage(cx, staged, part, usize::from(slot), by)?;
     }
     // CR 118.3: no cards is nothing to move, and the cost is paid.
-    super::propose_all(cx, f, take)
+    super::propose_all(cx, f, staged)
 }

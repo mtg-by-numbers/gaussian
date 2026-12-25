@@ -59,6 +59,8 @@ pub mod follow;
 
 pub mod replace;
 
+pub mod real;
+
 pub mod combat;
 pub mod player_rules;
 pub mod subgame;
