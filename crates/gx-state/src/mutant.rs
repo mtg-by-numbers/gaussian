@@ -511,12 +511,6 @@ pub mod trial {
         Givers,
         /// The life a cost takes.
         Life,
-        /// That a condition reads what is tapped.
-        Taps,
-        /// That a condition reads a life total.
-        LifeLeft,
-        /// That a condition reads counters.
-        Counters,
         /// That a condition reads what is there.
         Leaving,
         /// That a condition reads what lands could produce.
@@ -527,6 +521,19 @@ pub mod trial {
         CountedCounters,
         /// That an amount counts what left this turn.
         CountedHistory,
+    }
+
+    impl Forgets {
+        /// All of them.
+        pub const ALL: [Self; 7] = [
+            Self::Givers,
+            Self::Life,
+            Self::Leaving,
+            Self::Lands,
+            Self::CountedLeaving,
+            Self::CountedCounters,
+            Self::CountedHistory,
+        ];
     }
 
     /// Makes the builder of this thread forget `what`; `None`: nothing.

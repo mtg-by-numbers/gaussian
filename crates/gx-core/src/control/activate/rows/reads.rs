@@ -42,24 +42,8 @@ pub(super) fn condition<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     if b.far {
         of |= of_leg(l) & by::COUNTER;
     }
-    let forgets = |m| match m {
-        by::TAP => trial::forgets(Forgets::Taps),
-        by::LIFE => trial::forgets(Forgets::LifeLeft),
-        by::COUNTER => trial::forgets(Forgets::Counters),
-        _ => false,
-    };
-    let rest = [
-        by::TAP,
-        by::LIFE,
-        by::COUNTER,
-        by::HAND,
-        by::SEAT,
-        by::OTHER,
-    ];
-    if rest
-        .into_iter()
-        .any(|m| of & b.does & m != 0 && !forgets(m))
-    {
+    // What is tapped, a life total, counters, a hand: each can go up and down, so none is worked out.
+    if of & !(by::MOVE | by::LAND) & b.does != 0 {
         return Ok(true);
     }
     if of & by::MOVE != 0 && b.leaves && !trial::forgets(Forgets::Leaving) {
