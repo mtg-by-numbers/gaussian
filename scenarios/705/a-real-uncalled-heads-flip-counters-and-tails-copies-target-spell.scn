@@ -1,0 +1,54 @@
+# CR 705.1, 705.2: the first face of a real split instant costing {U}{R}
+# (Oracle id 82922f3a-a444-49cf-b136-f30a3c85f791) flips an uncalled coin: on
+# heads it counters target instant or sorcery spell, on tails it copies it.
+# Cast first on a real gain-5-life sorcery with heads, the target is countered
+# and p1 stays at 20 life; cast second with tails, the target is copied and
+# both resolve, raising p1 to 30 life.
+scenario a-real-uncalled-heads-flip-counters-and-tails-copies-target-spell
+cites 705.1 705.2
+source cr-rule 705.2
+seats 2
+format duel
+tag coin counter copy oracle
+def "Split Gamble" oracle 82922f3a-a444-49cf-b136-f30a3c85f791
+def "Stand-in Boon" oracle 195837b4-e5e4-479d-8dab-6ac77f9fcd83
+
+[setup]
+card p1 hand "Split Gamble" as @g1
+card p1 hand "Split Gamble" as @g2
+card p1 hand "Stand-in Boon" as @b1
+card p1 hand "Stand-in Boon" as @b2
+mana p1 {W}{W}{U}{U}{R}{R}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+tape coin heads
+tape coin tails
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @b1
+p1 cast @g1 face 1 as half target @b1
+p1 pass
+p2 pass
+
+[expect]
+zone @b1 graveyard
+life p1 20
+events Chance 1
+
+[actions]
+p1 cast @b2
+p1 cast @g2 face 1 as half target @b2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @b2 graveyard
+life p1 30
+events Chance 2
+tape-empty

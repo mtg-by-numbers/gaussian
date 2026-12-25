@@ -272,12 +272,15 @@ fn value(v: &Value, seen: &mut Seen) {
                 value(a, seen);
                 value(b, seen);
             }
-            Expr::Most(_, s) | Expr::Sum(_, s) | Expr::Distinct(s, _) => obj_set(s, seen),
+            Expr::Most(_, s) | Expr::Sum(_, s) | Expr::Distinct(s, _) | Expr::ManaSymbols(_, s) => {
+                obj_set(s, seen)
+            }
             Expr::Players(p) => player_set(p, seen),
             Expr::Life(p) | Expr::PartySize(p) | Expr::OpponentsAttacked(p) => player_ref(*p, seen),
             Expr::DungeonsCompleted(p) => player_ref(*p, seen),
             Expr::IdentityColours(_)
             | Expr::EventAmount
+            | Expr::RollDie(_)
             | Expr::Performed(_)
             | Expr::Devotion(_)
             | Expr::TimesMutated
@@ -316,6 +319,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
             filter(f, seen);
         }
         Cond::DayNight(_) | Cond::FlipWon => {}
+        Cond::FlipWonBy(p) => player_ref(*p, seen),
         Cond::Not(x) | Cond::OnEvent(x) => cond(x, seen),
         Cond::All(v) | Cond::Any(v) => {
             for x in v {
@@ -391,7 +395,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::LockOrUnlockDoor(s)
         | Effect::Prepare(s)
         | Effect::Unprepare(s) => obj_set(s, seen),
-        Effect::ReselectAttack(o) | Effect::Explore(o) | Effect::BecomeBlocked(o) => obj_ref(*o, seen),
+        Effect::ReselectAttack(o)
+        | Effect::Explore(o)
+        | Effect::BecomeBlocked(o)
+        | Effect::RemoveFromCombat(o) => obj_ref(*o, seen),
         Effect::TapAnyNumber { set, .. } | Effect::PutWithCounter { set, .. } => obj_set(set, seen),
         Effect::PutOntoBattlefieldWithCounters {
             set,
@@ -582,7 +589,8 @@ fn effect(e: &Effect, seen: &mut Seen) {
             }
             gx_ir::effect::KeywordAct::ExtraTurn(p)
             | gx_ir::effect::KeywordAct::RingTempts(p)
-            | gx_ir::effect::KeywordAct::AttackNextTurn { player: p, .. } => player_ref(*p, seen),
+            | gx_ir::effect::KeywordAct::AttackNextTurn { player: p, .. }
+            | gx_ir::effect::KeywordAct::SkipNext { player: p, .. } => player_ref(*p, seen),
             gx_ir::effect::KeywordAct::BecomeDayNight(_)
             | gx_ir::effect::KeywordAct::BecomeCrewed => {}
             gx_ir::effect::KeywordAct::Airbend(o) => obj_ref(*o, seen),

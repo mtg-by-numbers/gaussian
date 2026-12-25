@@ -46,6 +46,7 @@ not-offered target @pup
 
 [actions]
 p1 choose target @brute
+p1 choose 0
 
 [expect]
 decision p1 priority main1

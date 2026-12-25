@@ -649,7 +649,7 @@ impl<'a> Stager<'a> {
         }
         for (obj, i) in staged {
             let tgts = &obs.stack[i].targets;
-            let count = tgts.len().min(stack_word::MAX_RUN);
+            let count = tgts.len().min(stack_word::MAX_TARGETS);
             for (k, wt) in tgts.iter().take(count).enumerate() {
                 let w = match wt {
                     WireTarget::Player(s) => seat_idx(s) as u32,

@@ -1,0 +1,46 @@
+# Under automatic payment, p1 activates an ability that costs {B/G} and the sacrifice of another
+# creature. The only mana is {B} for a creature sacrificed. The symbol is announced as {B}
+# (CR 602.2b, 107.4e). The cost can take the calf alone, so the smith is given up for the mana: its
+# ability does not need it any more (CR 601.2g, 118.3; #6746).
+scenario the-payer-of-an-ability-with-a-two-coloured-symbol-keeps-the-creature-its-cost-needs
+cites 602.2b 601.2g 118.3
+source cr-rule 602.2b
+seats 2
+format duel
+tag activate mana
+def "Grey Calf" creature 1/1
+def "Dusk Smith" creature 1/1 activated {B/G} "GAIN_LIFE ctx.controller, #3; RET" cost sacrifice 1 "creature another"
+def "Bone Pit" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B} cost sacrifice 1 "creature"
+
+[setup]
+autopay
+card p1 battlefield "Grey Calf" as @calf
+card p1 battlefield "Bone Pit" as @pit
+card p1 battlefield "Dusk Smith" as @smith
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @smith ability 0
+
+[expect]
+decision p1 choose
+offered mode 0
+
+[actions]
+p1 choose 0
+
+[expect]
+decision p1 choose
+zone @smith graveyard
+zone @calf battlefield
+
+[actions]
+p1 choose @calf
+
+[expect]
+zone @calf graveyard
+tapped @pit
+stack 1

@@ -13,7 +13,7 @@ use gx_core::control::{
 };
 use gx_core::exec::zone_code;
 use gx_core::legal::operand::OBJECT_BASE;
-use gx_core::legal::{arg_of, class, class_of};
+use gx_core::legal::{arg_of, class, class_of, code};
 use gx_prog::filter::{Clause, Filter, patch, sig};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
@@ -303,15 +303,17 @@ impl World {
         self.index(d, |c| class_of(c) == class::CHOOSE && arg_of(c) == want)
             .unwrap_or_else(|| panic!("slot {slot} not offered"))
     }
-    fn add_black(&mut self, n: u8) {
+    fn add_black(&mut self, n: u16) {
         self.with(|cx| {
             let b = cx.batch().unwrap();
             for seat in 0..4 {
                 let key = mana::key(0, 2, mana::GENERIC);
-                let ev = Event::new(K::AddMana, b)
-                    .with_seat(seat)
-                    .with_c(mana::word(key, n));
-                cx.emit_with(&ev, &[]).unwrap();
+                for n in [n.min(200) as u8, n.saturating_sub(200) as u8] {
+                    let ev = Event::new(K::AddMana, b)
+                        .with_seat(seat)
+                        .with_c(mana::word(key, n));
+                    cx.emit_with(&ev, &[]).unwrap();
+                }
             }
         });
     }
@@ -341,7 +343,7 @@ impl World {
         });
     }
     /// The first priority with mana in every pool, and the index of `card`'s cast.
-    fn priority(&mut self, black: u8, card: u16) -> (Decision, u16) {
+    fn priority(&mut self, black: u16, card: u16) -> (Decision, u16) {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         let mut o = step::<J, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env)
@@ -387,7 +389,7 @@ impl World {
 
 /// Casts "X target creatures" with `x` at `picks`; the priority that follows.
 fn cast_x(w: &mut World, x: u32, picks: &[u16]) -> Decision {
-    let (d, i) = w.priority(40, SPELL);
+    let (d, i) = w.priority(x.max(38) as u16 + 2, SPELL);
     let dx = w.next(&d, i);
     let ix = w.index(&dx, |c| arg_of(c) == x).expect("X offered");
     let mut t = w.next(&dx, ix);
@@ -485,29 +487,34 @@ fn a_copys_pick_with_nothing_else_to_choose_is_not_asked() {
     assert_eq!(slots(&w.top_run()[1..]), b);
 }
 
-/// CR 601.2c, 107.3, D6: X at the run's ceiling (31 picks after the word's place) is
-/// chosen whole.
+/// CR 601.2c, 107.3 (#6670): an X at and past the short run's 32 entries takes every pick.
 #[test]
-fn x_at_the_run_ceiling_takes_every_pick() {
-    let mut w = World::new(Book::new(false));
-    let b = w.bears(33);
-    let room = stack_word::MAX_RUN - 1;
-    let p = cast_x(&mut w, room as u32, &b[..room]);
-    assert_eq!(p.kind, DecisionKind::Priority);
-    assert_eq!(slots(&w.top_run()[1..]), b[..room]);
-    assert_eq!(w.stalls, 0);
+fn an_x_past_thirty_two_entries_takes_every_pick() {
+    for x in [31, 32, 33, 70] {
+        let mut w = World::new(Book::new(false));
+        let b = w.bears(x + 1);
+        let b = &b[..x as usize];
+        let p = cast_x(&mut w, x, b);
+        assert_eq!(p.kind, DecisionKind::Priority);
+        assert_eq!(slots(&w.top_run()[1..]), b);
+        assert_eq!(w.stalls, 0);
+    }
 }
 
-/// D6, CR 601.2c: an X one past the ceiling is offered, and announcing it is a counted
-/// capacity stall, never a shorter run.
+/// CR 601.2c, D6 (#6670): the largest X a run holds is 254; one more is offered, and
+/// announcing it is a counted capacity stall, never a shorter run.
 #[test]
-fn x_past_the_run_ceiling_is_a_counted_stall() {
+fn an_x_past_what_a_run_holds_is_a_counted_stall() {
+    let most = stack_word::MAX_TARGETS as u32 - 1;
     let mut w = World::new(Book::new(false));
-    w.bears(33);
-    let (d, i) = w.priority(40, SPELL);
+    let b = w.bears(most + 1);
+    cast_x(&mut w, most, &b[..1]);
+    assert_eq!((w.top_run().len(), w.stalls), (stack_word::MAX_TARGETS, 0));
+    let mut w = World::new(Book::new(false));
+    w.bears(most + 1);
+    let (d, i) = w.priority(most as u16 + 3, SPELL);
     let dx = w.next(&d, i);
-    let past = stack_word::MAX_RUN as u32;
-    let ix = w.index(&dx, |c| arg_of(c) == past).expect("X past the ceiling offered");
+    let ix = w.index(&dx, |c| arg_of(c) == most + 1).expect("X offered");
     let r = w.try_apply(&dx, ix);
     assert!(
         matches!(r, Err(StepError::Stall(c)) if c.what == Capacity::Pool),
@@ -549,59 +556,95 @@ fn done_ends_an_any_number_run_with_more_candidates_than_room() {
     assert_eq!(w.stalls, 0);
 }
 
-/// CR 601.2c, D6: an "up to X" run past its room that is filled with a candidate left
-/// is a counted stall, not a word cut short; with exactly its room it ends.
+/// CR 601.2c (#6670): an "up to X" word that fills its first 32 entries asks on while X and
+/// the candidates allow it, and ends at X.
 #[test]
-fn an_up_to_x_run_filled_past_its_room_is_a_counted_stall() {
-    let room = stack_word::MAX_RUN - 1;
-    for (bears, stalls) in [(room, 0), (room + 2, 1)] {
+fn an_up_to_x_run_filled_past_its_room_asks_on() {
+    let x = stack_word::MAX_RUN;
+    for bears in [x - 1, x, x + 2] {
         let mut w = World::new(Book::up_to_x());
         let b = w.bears(bears as u32);
-        let (d, i) = w.priority(40, SPELL);
-        let dx = w.next(&d, i);
-        let ix = w.index(&dx, |c| arg_of(c) == stack_word::MAX_RUN as u32);
-        let mut t = w.next(&dx, ix.expect("X past the ceiling offered"));
-        for &s in &b[..room - 1] {
-            let i = w.pick(&t, s);
-            t = w.next(&t, i);
-        }
-        let i = w.pick(&t, b[room - 1]);
-        let r = w.try_apply(&t, i);
-        assert_eq!(w.stalls, stalls, "{bears} candidates: {r:?}");
+        let b = &b[..bears.min(x)];
+        let p = cast_x(&mut w, x as u32, b);
+        assert_eq!((p.kind, w.stalls), (DecisionKind::Priority, 0), "{bears}");
+        assert_eq!(slots(&w.top_run()[1..]), b);
     }
 }
 
-/// Picks every listed creature of an "any number" run until it ends or stalls.
+/// CR 601.2c, 115.1d: `DONE` ends a run that grew; what it did not take stays unchosen.
+#[test]
+fn done_ends_a_run_that_grew() {
+    let mut w = World::new(Book::up_to_x());
+    let b = w.bears(60);
+    let d = cast_x(&mut w, 60, &b[..40]);
+    let done = w.index(&d, |c| class_of(c) == class::DONE).expect("may stop");
+    assert_eq!(w.next(&d, done).kind, DecisionKind::Priority);
+    let run = w.top_run();
+    assert_eq!(slots(&run[1..41]), b[..40]);
+    assert!(run[41..].iter().all(|&v| v == stack_word::UNCHOSEN));
+}
+
+/// Picks the first listed creature of an "any number" run until it ends or stalls.
 fn take_all(w: &mut World, bears: u32) -> (Result<Outcome, StepError>, usize) {
     let b = w.bears(bears);
     let (d, i) = w.priority(40, SPELL);
     let mut d = w.next(&d, i);
     for (k, &s) in b.iter().enumerate() {
-        let i = w.pick(&d, s);
-        match w.try_apply(&d, i) {
+        assert_eq!(w.code(&d, 1), code(class::CHOOSE, OBJECT_BASE + u32::from(s)));
+        match w.try_apply(&d, 1) {
             Ok(Outcome::Decision(n)) if n.kind == DecisionKind::Choose => d = n,
-            r => return (r, k + 1),
+            r => {
+                assert_eq!(slots(&w.top_run()[1..k + 2]), b[..=k]);
+                return (r, k + 1);
+            }
         }
     }
     panic!("the run never ended");
 }
 
-/// CR 601.2c, 115.1d, D6: an "any number" run with exactly its room of candidates ends
-/// after the last; with one more, the full run is a counted stall, not a word cut short.
+/// CR 601.2c, 115.1d, D6 (#6670): an "any number" run takes every candidate, also past its
+/// first 32 entries, up to the 254 picks a run holds; full there with a candidate left it is
+/// a counted stall, not a word cut short.
 #[test]
-fn an_any_number_run_past_its_room_is_a_counted_stall() {
-    let room = stack_word::MAX_RUN - 1;
+fn an_any_number_run_takes_every_candidate_a_run_holds() {
+    let most = stack_word::MAX_TARGETS as u32 - 1;
+    for bears in [31, 32, 33, 64, 100, most] {
+        let mut w = World::new(Book::new(true));
+        let (r, picked) = take_all(&mut w, bears);
+        assert!(
+            matches!(r, Ok(Outcome::Decision(d)) if d.kind == DecisionKind::Priority),
+            "{bears}: {r:?}"
+        );
+        assert_eq!((picked, w.stalls), (bears as usize, 0));
+    }
     let mut w = World::new(Book::new(true));
-    let (r, picked) = take_all(&mut w, room as u32);
-    assert!(matches!(r, Ok(Outcome::Decision(d)) if d.kind == DecisionKind::Priority), "{r:?}");
-    assert_eq!((picked, w.stalls), (room, 0));
-    let mut w = World::new(Book::new(true));
-    let (r, picked) = take_all(&mut w, room as u32 + 2);
+    let (r, picked) = take_all(&mut w, most + 1);
     assert!(
         matches!(r, Err(StepError::Stall(c)) if c.what == Capacity::Pool),
         "{r:?}"
     );
-    assert_eq!((picked, w.stalls), (room, 1));
+    assert_eq!((picked, w.stalls), (most as usize, 1));
+}
+
+/// CR 707.10, 707.10c (#6670): a copy of a spell with 40 targets has all 40, and asks each
+/// of them anew.
+#[test]
+fn a_copy_of_a_forty_target_spell_asks_every_pick() {
+    let mut w = World::new(Book::new(true));
+    let b = w.bears(41);
+    let (d, i) = w.priority(40, SPELL);
+    let mut d = w.next(&d, i);
+    for &s in &b[..40] {
+        let i = w.pick(&d, s);
+        d = w.next(&d, i);
+    }
+    let done = w.index(&d, |c| class_of(c) == class::DONE).expect("may stop");
+    let p = w.next(&d, done);
+    let d = copy_it(&mut w, &p);
+    let asked = walk(&mut w, d, |k| Some(if k == 39 { b[40] } else { b[k] }));
+    assert_eq!(asked, 40);
+    let run = slots(&w.top_run()[1..41]);
+    assert_eq!((&run[..39], run[39]), (&b[..39], b[40]));
 }
 
 /// Answers a copy's new targets until priority: at each decision the object `want` gives

@@ -85,7 +85,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "arith/21";
+pub const VERSION: &str = "arith/22";
 
 /// The deepest nesting of computed numbers a card may use.
 pub const DEPTH: usize = 4;
@@ -139,6 +139,7 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
         k @ ("Multiply" | "Add" | "Subtract") => pair(k, args(v)),
         "Divide" => divide(args(v)),
         "Aggregate" => aggregate(args(v))?,
+        "Maximum" => maximum_of_most(args(v))?,
         "CountPlayers" if kind(args(v)) == Some("OpponentsAttackedBy") => {
             opponents_attacked(args(args(v)))
         }
@@ -244,6 +245,39 @@ fn aggregate(a: &Value) -> Option<Result<Expr, Refusal>> {
             Expr::Sum(p, s)
         }
     }))
+}
+
+/// `Maximum` of two `Aggregate(Maximum, P, set)` expressions of the same
+/// property (CR 202.3: "the greatest mana value among permanents you control
+/// and cards in your graveyard"): folded into `Expr::Most(P, Union[a, b])`.
+/// Any other `Maximum` gives `None` and keeps its `Expr::Maximum` refusal.
+fn maximum_of_most(a: &Value) -> Option<Result<Expr, Refusal>> {
+    let [l, r] = a.arr()? else {
+        return None;
+    };
+    if kind(l) != Some("Aggregate") || kind(r) != Some("Aggregate") {
+        return None;
+    }
+    let (al, ar) = (args(l), args(r));
+    if al.get("aggregation").and_then(Value::str) != Some("Maximum")
+        || ar.get("aggregation").and_then(Value::str) != Some("Maximum")
+    {
+        return None;
+    }
+    let (pl, pr) = (
+        al.get("property").and_then(Value::str)?,
+        ar.get("property").and_then(Value::str)?,
+    );
+    if pl != pr {
+        return None;
+    }
+    Some(match (aggregate(al)?, aggregate(ar)?) {
+        (Ok(Expr::Most(p, sa)), Ok(Expr::Most(_, sb))) => {
+            Ok(Expr::Most(p, ObjSet::Union(vec![sa, sb])))
+        }
+        (Err(e), _) | (_, Err(e)) => Err(e),
+        _ => return None,
+    })
 }
 
 /// `ObjectProperty`: one object's power, toughness, mana value or number of

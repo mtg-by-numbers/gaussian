@@ -31,6 +31,7 @@ priority p1
 
 [actions]
 p1 cast @rite kick 1
+p1 choose 0
 
 [expect]
 offered choose @big

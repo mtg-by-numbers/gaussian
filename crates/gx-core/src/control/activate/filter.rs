@@ -585,6 +585,17 @@ fn keep_way(
     }
 }
 
+/// Whether units the cost of mana ability `ab` of the permanent in `slot` could take surely end the
+/// payment of frame `parent`; `None` where the judge is not asked ([`Judged::of`]).
+pub(super) fn judge<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    parent: FrameRef,
+    of: (u16, &Ability<'_>),
+) -> Result<Option<impl Fn(&[u16; unit::CELLS]) -> bool + use<J, L, G, C>>, StepError> {
+    let judge = Judged::of(cx, parent, of)?;
+    Ok(judge.map(|j| move |t: &[u16; unit::CELLS]| j.steps(t) == Err(Answer::No)))
+}
+
 /// The units mana ability `ab`'s cost takes from the pool when it is paid
 /// inside the payment of frame `parent` (CR 601.2g, 605.3a): [`way`] over the
 /// parent's locked total, one that brings it nearer first, else what

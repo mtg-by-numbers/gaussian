@@ -153,8 +153,16 @@ fn immediate_next(d: &Value) -> Option<bool> {
     match d.get("expires") {
         None | Some(Value::Null) => Some(true),
         Some(Value::Str(s)) if s == "EndOfTurn" => Some(false),
+        // CR 603.7b, 511.2: "at end of combat" waits for the next end of combat step.
+        Some(Value::Str(s)) if s == "EndOfCombat" && at_combat_end(d) => Some(true),
         _ => None,
     }
+}
+
+/// Whether the delayed trigger `d` fires as an end of combat step begins (CR 511.1).
+fn at_combat_end(d: &Value) -> bool {
+    let turn = d.get("event").and_then(|e| e.get("Turn"));
+    turn.and_then(|t| t.get("point")).and_then(Value::str) == Some("CombatEnds")
 }
 
 /// Whether `v` names a creating-body reference that a delayed trigger's body

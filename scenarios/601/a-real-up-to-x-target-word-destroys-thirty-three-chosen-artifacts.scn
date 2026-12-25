@@ -1,0 +1,155 @@
+# Four seats. A real sorcery (Oracle id 1b704798-0c69-4c18-ac7e-42933ce90028) destroys "up to X
+# target artifacts and/or enchantments" and makes twice X tokens. It is cast with X = 33 while the
+# other seats have 34 artifacts. The caster may choose any number of them up to X (CR 601.2c): the
+# 33rd is still offered after 32, and with 33 chosen the word is full. All 33 are destroyed.
+scenario a-real-up-to-x-target-word-destroys-thirty-three-chosen-artifacts
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag target x oracle
+def "Vast Unmaking" oracle 1b704798-0c69-4c18-ac7e-42933ce90028
+def "Twin Cairn" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+card p1 hand "Vast Unmaking" as @spell
+card p2 battlefield "Twin Cairn" as @a1
+card p3 battlefield "Twin Cairn" as @a2
+card p4 battlefield "Twin Cairn" as @a3
+card p2 battlefield "Twin Cairn" as @a4
+card p3 battlefield "Twin Cairn" as @a5
+card p4 battlefield "Twin Cairn" as @a6
+card p2 battlefield "Twin Cairn" as @a7
+card p3 battlefield "Twin Cairn" as @a8
+card p4 battlefield "Twin Cairn" as @a9
+card p2 battlefield "Twin Cairn" as @a10
+card p3 battlefield "Twin Cairn" as @a11
+card p4 battlefield "Twin Cairn" as @a12
+card p2 battlefield "Twin Cairn" as @a13
+card p3 battlefield "Twin Cairn" as @a14
+card p4 battlefield "Twin Cairn" as @a15
+card p2 battlefield "Twin Cairn" as @a16
+card p3 battlefield "Twin Cairn" as @a17
+card p4 battlefield "Twin Cairn" as @a18
+card p2 battlefield "Twin Cairn" as @a19
+card p3 battlefield "Twin Cairn" as @a20
+card p4 battlefield "Twin Cairn" as @a21
+card p2 battlefield "Twin Cairn" as @a22
+card p3 battlefield "Twin Cairn" as @a23
+card p4 battlefield "Twin Cairn" as @a24
+card p2 battlefield "Twin Cairn" as @a25
+card p3 battlefield "Twin Cairn" as @a26
+card p4 battlefield "Twin Cairn" as @a27
+card p2 battlefield "Twin Cairn" as @a28
+card p3 battlefield "Twin Cairn" as @a29
+card p4 battlefield "Twin Cairn" as @a30
+card p2 battlefield "Twin Cairn" as @a31
+card p3 battlefield "Twin Cairn" as @a32
+card p4 battlefield "Twin Cairn" as @a33
+card p2 battlefield "Twin Cairn" as @a34
+mana p1 {66}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell x 33
+p1 choose target @a1
+p1 choose target @a2
+p1 choose target @a3
+p1 choose target @a4
+p1 choose target @a5
+p1 choose target @a6
+p1 choose target @a7
+p1 choose target @a8
+p1 choose target @a9
+p1 choose target @a10
+p1 choose target @a11
+p1 choose target @a12
+p1 choose target @a13
+p1 choose target @a14
+p1 choose target @a15
+p1 choose target @a16
+p1 choose target @a17
+p1 choose target @a18
+p1 choose target @a19
+p1 choose target @a20
+p1 choose target @a21
+p1 choose target @a22
+p1 choose target @a23
+p1 choose target @a24
+p1 choose target @a25
+p1 choose target @a26
+p1 choose target @a27
+p1 choose target @a28
+p1 choose target @a29
+p1 choose target @a30
+p1 choose target @a31
+
+[expect]
+decision p1 choose
+offered target @a32
+offered choose done
+
+[actions]
+p1 choose target @a32
+
+[expect]
+decision p1 choose
+offered target @a33
+offered target @a34
+offered choose done
+not-offered target @a1
+
+[actions]
+p1 choose target @a33
+
+[expect]
+decision p1 priority
+zone @spell stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a1 graveyard
+zone @a2 graveyard
+zone @a3 graveyard
+zone @a4 graveyard
+zone @a5 graveyard
+zone @a6 graveyard
+zone @a7 graveyard
+zone @a8 graveyard
+zone @a9 graveyard
+zone @a10 graveyard
+zone @a11 graveyard
+zone @a12 graveyard
+zone @a13 graveyard
+zone @a14 graveyard
+zone @a15 graveyard
+zone @a16 graveyard
+zone @a17 graveyard
+zone @a18 graveyard
+zone @a19 graveyard
+zone @a20 graveyard
+zone @a21 graveyard
+zone @a22 graveyard
+zone @a23 graveyard
+zone @a24 graveyard
+zone @a25 graveyard
+zone @a26 graveyard
+zone @a27 graveyard
+zone @a28 graveyard
+zone @a29 graveyard
+zone @a30 graveyard
+zone @a31 graveyard
+zone @a32 graveyard
+zone @a33 graveyard
+zone @a34 battlefield
+count p1 battlefield 66

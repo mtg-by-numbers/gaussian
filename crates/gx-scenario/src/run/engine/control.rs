@@ -295,9 +295,7 @@ impl<G: Layout> Game<G> {
         let mut answers = answers.into_iter().peekable();
         let in_window = self.activation_window();
         while let Some(ans) = answers.next() {
-            if ans.kind != Kind::Pay {
-                n += self.pay_activation(a, in_window)?;
-            }
+            n += self.before_answer(a, ans.kind, in_window)?;
             let r = if ans.want == super::verbs::DONE_IF_OPEN {
                 self.done_if_open(a)
             } else {
@@ -342,6 +340,19 @@ impl<G: Layout> Game<G> {
         self.cr61_passes(a.verb, stack[0])?;
         self.cleanup_mutation()?;
         self.after(before)?;
+        Ok(n)
+    }
+
+    /// The mana `a` pays before its next answer, of kind `kind` (CR 601.2g, 602.2b): an activation's
+    /// open window, and, before a cost it names, the question which mana is spent (CR 118.3a).
+    fn before_answer(&mut self, a: &Action, kind: Kind, in_window: bool) -> Result<u32, Refusal> {
+        let mut n = 0;
+        if kind != Kind::Pay {
+            n += self.pay_activation(a, in_window)?;
+        }
+        if kind == Kind::Cost {
+            n += self.spend_as_the_engine(a.seat.0)?;
+        }
         Ok(n)
     }
 

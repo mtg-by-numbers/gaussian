@@ -36,6 +36,7 @@
 //! the battlefield once instead of once per object. A chosen-type grant adds
 //! one mark read per granter that carries one, and none when no face does.
 
+use super::exceptions::Exceptions;
 use gx_prog::enter::{Grant, grant_flags};
 use gx_prog::filter::ObjectSubtypes;
 use gx_prog::spell::tally;
@@ -94,8 +95,8 @@ pub(crate) struct Entering {
     /// The card and face it enters as: the printed one, a melded or copied one, or
     /// `copy_val::PROFILE` and the face-down profile (CR 708.2a).
     face: (u16, u8),
-    /// The copy-exception patch the face is read with (CR 707.9b), `0` for none.
-    patch: u8,
+    /// The copy exceptions the face is read with (CR 707.9b).
+    patch: Exceptions,
     /// The object under the battlefield's continuous effects, once read ([`Entering::project`]).
     seen: Option<super::remove_all::Projected>,
     /// Whether it is a token the move creates (CR 111.1): a granted choice
@@ -136,7 +137,7 @@ impl Entering {
     /// types it would have on the battlefield once [`Entering::project`] has read them.
     pub(crate) fn entry(&self, prog: &dyn Program) -> gx_state::store::d06_layers::ChEntry {
         let (card, face) = self.face;
-        let mut e = chars::value_entry(prog, copy_val::pack(card, face, self.patch));
+        let mut e = chars::value_entry(prog, copy_val::pack(card, face, self.patch.id()));
         if let Some(p) = &self.seen {
             e.signature = p.sig.to_le_bytes();
             (e.power, e.toughness, e.mana_value) = (p.power, p.toughness, p.mana_value);
@@ -178,10 +179,10 @@ impl Entering {
     fn face<G: EmitStore + ?Sized>(
         (g, prog): (&mut G, &dyn Program),
         (card, face): (u16, u8),
-        (patch, ctl): (u8, u8),
+        (patch, ctl): (Exceptions, u8),
     ) -> Self {
-        let v = copy_val::pack(card, face, patch);
-        let (shown, subtypes) = values_patched(prog, g.regions().patches, v);
+        let v = copy_val::pack(card, face, patch.id());
+        let (shown, subtypes) = patch.over(g.regions().patches, |all| values_patched(prog, all, v));
         Self {
             types: shown.types,
             subtypes,
@@ -231,7 +232,11 @@ pub(crate) fn entering_info<G: EmitStore + ?Sized>(
             && gx_state::mutant::on("entering-copy-of-face-down-unread"))
     {
         let f = (copy_val::card(v), copy_val::face(v));
-        ent = Entering::face((g, prog), f, (copy_val::patch(v), ent.ctl));
+        ent = Entering::face(
+            (g, prog),
+            f,
+            (Exceptions::named(rows, copy_val::patch(v)), ent.ctl),
+        );
     }
     Some(ent)
 }
@@ -266,7 +271,7 @@ fn printed_info<G: EmitStore + ?Sized>(
     if ev.cause == Cause::Create as u8 {
         let (card, face, ctl) = (ev.b as u16, (ev.b >> 16) as u8, super::create_owner(ev));
         return Some(
-            Entering::face((g, prog), (card, face), (super::own::create_patch(ev), ctl)).made(),
+            Entering::face((g, prog), (card, face), (Exceptions::of(rows, ev), ctl)).made(),
         );
     }
     let r = g.regions();
@@ -278,7 +283,7 @@ fn printed_info<G: EmitStore + ?Sized>(
     } else {
         super::meld::face(rows, ev).unwrap_or((slot.card, super::enter_face_of(ev, slot)))
     };
-    Some(Entering::face((g, prog), shown, (0, ctl)))
+    Some(Entering::face((g, prog), shown, (Exceptions::NONE, ctl)))
 }
 
 /// What `ev` puts onto the battlefield as it would exist there (CR 614.12, 701.7b).

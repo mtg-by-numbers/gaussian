@@ -7,7 +7,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
-use gx_state::event::emit::{close_mark_logged, stack_word::MAX_RUN};
+use gx_state::event::emit::{close_mark_logged, stack_word::MAX_TARGETS};
 use gx_state::journal::{MarkHandle, MarkOps, pool};
 
 use super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
@@ -638,7 +638,7 @@ pub(super) fn new_targets_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     let copy = copys_new_targets(cx, o);
     // Read while the mark is open: its records are the old targets.
     let (aimed, n) = if copy {
-        ([0; MAX_RUN], 0)
+        ([0; MAX_TARGETS], 0)
     } else {
         newly_aimed(cx, o, h)
     };
@@ -675,8 +675,8 @@ fn newly_aimed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: ObjRef,
     h: MarkHandle,
-) -> ([u32; MAX_RUN], usize) {
-    let (mut new, mut n) = ([0; MAX_RUN], 0);
+) -> ([u32; MAX_TARGETS], usize) {
+    let (mut new, mut n) = ([0; MAX_TARGETS], 0);
     let r = cx.g.regions();
     let run = r
         .slots

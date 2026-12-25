@@ -73,6 +73,8 @@ type Pair = (usize, usize);
 const IN_COMBAT: u16 = status::ATTACKING | status::BLOCKING;
 /// The combat damage step's index in `dsl::STEPS`.
 const DAMAGE: u8 = 7;
+/// The cursors of the steps of the combat phase (CR 506.1).
+const COMBAT: std::ops::RangeInclusive<u8> = 4..=8;
 
 impl<G: Layout> Game<G> {
     /// An `ATTACK(slot, target)` as the mutation reads it: another creature
@@ -153,11 +155,13 @@ impl<G: Layout> Game<G> {
                 true,
             ),
             // A leaver (by an op), a permanent whose controller changed in
-            // place or one that phased out (any action) stays in combat
-            // (506.4, 702.26b). The phasing mutant is the same wrong engine
+            // place, one that phased out or one an effect removed while the
+            // combat goes on (any action) stays in combat (506.4, 702.26b). The phasing mutant is the same wrong engine
             // seen from 702.26b: every 506.4 scenario must fail on both.
             Mutation::LeaverStaysInCombat => {
                 let op = !b.decided;
+                let fight = COMBAT.contains(&b.cursor)
+                    && COMBAT.contains(&self.g.regions().turn_plan.cursor);
                 self.restore_bits(
                     b,
                     |o, s| {
@@ -166,7 +170,12 @@ impl<G: Layout> Game<G> {
                             && s.controller() != o.controller();
                         let phased = s.status & status::PHASED_OUT != 0
                             && o.status & status::PHASED_OUT == 0;
-                        o.status & IN_COMBAT != 0 && (op && s.zone != o.zone || stolen || phased)
+                        let removed = fight
+                            && s.zone == o.zone
+                            && s.incarnation == o.incarnation
+                            && s.status & IN_COMBAT == 0;
+                        o.status & IN_COMBAT != 0
+                            && (op && s.zone != o.zone || stolen || phased || removed)
                     },
                     IN_COMBAT,
                     true,

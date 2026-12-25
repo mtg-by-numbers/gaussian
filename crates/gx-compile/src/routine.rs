@@ -54,6 +54,7 @@ mod counters_on;
 pub(crate) mod created;
 mod damage;
 mod dest;
+mod dice;
 mod discard;
 mod discard_this_way;
 mod divided;
@@ -115,6 +116,7 @@ pub(crate) mod sacrifice;
 mod sacrifice_any;
 mod seam;
 mod shield;
+mod target_sum;
 pub(crate) mod targets;
 pub use carries::carries_group;
 mod door;
@@ -482,7 +484,8 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         Effect::AddCombatAfterThis
         | Effect::PutAttacking { .. }
         | Effect::PutSelfAttacking { .. }
-        | Effect::BecomeBlocked(_) => m1p::combat::line(e, c, t)?,
+        | Effect::BecomeBlocked(_)
+        | Effect::RemoveFromCombat(_) => m1p::combat::line(e, c, t)?,
         _ if m1p::fight::owns(e) => m1p::fight::line(e, c, t)?,
         Effect::AddCountersEach { on, counter, count } => {
             counters_each::line(on, *counter, *count, false, c, t)?

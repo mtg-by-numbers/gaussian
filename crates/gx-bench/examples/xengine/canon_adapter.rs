@@ -23,6 +23,8 @@ mod finish;
 mod follow;
 #[path = "canon_follow_script.rs"]
 mod follow_script;
+#[path = "canon_given_up.rs"]
+mod given_up;
 #[path = "canon_kick.rs"]
 mod kick;
 #[path = "ls_script.rs"]
@@ -47,7 +49,9 @@ pub(crate) use ls::{NO_ROW, OPTIONS};
 use mana::{Answered, ManaPlan};
 
 use gx_bench::transition::n4::{Dv, N, St};
-use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StepError, Topic};
+use gx_core::control::{
+    Ctx, Decision, DecisionKind, Env, FrameKind, Outcome, StepError, Topic, activate, cast,
+};
 use gx_core::legal::{self, class, class_of};
 use gx_oracle::canon::{
     CANON_HEURISTIC, CanonCtx, CanonFixed, CanonPolicy, CanonRandom, MAX_SEATS, StartGame, kind,
@@ -226,6 +230,8 @@ pub(super) struct CanonSession<'a, P: Program> {
     pub(super) last_answer: Option<Answered>,
     /// The decision whose window fell back to the greedy payment (D-XPAR1).
     pub(super) fallback_answer: Option<Answered>,
+    /// The plays taken back since a colour chosen for them could not pay (`canon_given_up.rs`).
+    pub(super) gave: given_up::GivenUp,
     /// The leader's payment script this run follows, and the open window's
     /// state (`--pay-follow`; `canon_mana_follow.rs`).
     pub(super) follow: FollowLog,
@@ -340,6 +346,7 @@ pub fn play_canon_with<P: Program>(
         pay: PayLog::new(cfg.pay_trace),
         last_answer: None,
         fallback_answer: None,
+        gave: Default::default(),
         follow: FollowLog::new(
             cfg.pay_follow.is_some(),
             cfg.pay_follow.cloned().unwrap_or_default(),
@@ -423,7 +430,25 @@ impl<P: Program> CanonSession<'_, P> {
             k.record(d, idx);
         }
         self.native += 1;
-        self.apply_followed(d, idx)
+        let mut o = self.apply_followed(d, idx)?;
+        // Which mana of the pool pays a cost (CR 118.3a) is no choice the engines share here, also
+        // where another one asks it too: this one takes its own pick, the first option.
+        while let Outcome::Decision(n) = o
+            && self.asks_which_mana(&n)
+        {
+            o = self.apply_followed(&n, 0)?;
+        }
+        Ok(o)
+    }
+
+    /// Whether `d` asks which mana of the pool pays a cost.
+    fn asks_which_mana(&mut self, d: &Decision) -> bool {
+        d.kind == DecisionKind::Choose
+            && self.frame_ref(d.frame).is_some_and(|f| match f.kind {
+                FrameKind::Cast => f.pc == cast::stage::PAY,
+                FrameKind::Activate => f.pc == activate::stage::PAY,
+                _ => false,
+            })
     }
 
     fn keep_all_mulligans(&mut self, mut o: Outcome) -> Result<Outcome, String> {
@@ -650,6 +675,8 @@ impl<P: Program> CanonSession<'_, P> {
         };
         self.out
             .decision(self.k, seat, dec_kind, purpose, opts, chosen);
+        self.gave
+            .answered(seat, dec_kind, cands[usize::from(chosen)].code);
         self.k += 1;
         self.canon += 1;
         Some(cands[usize::from(chosen)])

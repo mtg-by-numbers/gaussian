@@ -590,11 +590,21 @@ impl Asked {
     /// Adds mana the seat gets besides, one of the ways `to_come`, from an object nothing else names.
     /// It has a `{T}`, so that no more than one of them comes.
     fn comes(&mut self, to_come: &[Yield]) -> Result<(), Skip> {
-        for &add in to_come.iter().filter(|y| y.units() != 0) {
-            let obj = self.obj(u16::MAX)?;
+        self.comes_of(u16::MAX, to_come.iter().copied())
+    }
+
+    /// The same from the object that `name` stands for, which nothing else names.
+    pub(in crate::control) fn comes_of(
+        &mut self,
+        name: u16,
+        to_come: impl ExactSizeIterator<Item = Yield>,
+    ) -> Result<(), Skip> {
+        let tap = to_come.len() > 1;
+        for add in to_come.filter(|y| y.units() != 0) {
+            let obj = self.obj(name)?;
             self.add_use(Use {
                 obj,
-                tap: to_come.len() > 1,
+                tap,
                 most: 1,
                 add,
                 ..Use::default()
