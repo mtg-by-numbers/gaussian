@@ -460,6 +460,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::ConvokedSource
         | Filter::SharesColourAmong(_)
         | Filter::Transformed
+        | Filter::FaceDown
         | Filter::Unblocked
         | Filter::HadToAttack
         | Filter::EnteredThisTurn

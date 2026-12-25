@@ -109,3 +109,36 @@ fn transformed_filter_is_status_bit_six() {
     assert_eq!(f.clauses[0].want, tapped.clauses[0].want << shift);
     let _ = sig::STATUS;
 }
+
+/// CR 708.2: the face-down filter is signature status bit 2, reads `FACE_DOWN`,
+/// and a scaled static pump counting face-down creatures packs `COUNT_FACE_DOWN`
+/// alongside `pack_scale(2, 2)`.
+#[test]
+fn face_down_filter_is_status_bit_two_and_packs_counted_pump() {
+    use gx_ir::arith::Expr;
+    use gx_ir::filter::{CardType, ObjSet, Zone};
+    use gx_prog::count::{COUNT_DISTINCT_SHIFT, COUNT_FACE_DOWN, EXT_DISTINCT_TYPES, unpack_scale};
+    use gx_prog::op::spec::facet;
+    assert_eq!(status::FACE_DOWN, 2);
+    let tapped = filter::compile(&Filter::Tapped, Site::Other, &Subtypes::default()).unwrap();
+    let f = filter::compile(&Filter::FaceDown, Site::Other, &Subtypes::default()).unwrap();
+    assert_eq!(f.n, 1);
+    let shift = status::FACE_DOWN - status::TAPPED;
+    assert_eq!(f.clauses[0].mask, tapped.clauses[0].mask << shift);
+    assert_eq!(f.clauses[0].want, tapped.clauses[0].want << shift);
+    assert_ne!(f.self_reads & facet::FACE_DOWN, 0);
+
+    let set = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(vec![Filter::Type(CardType::Creature), Filter::FaceDown]),
+    };
+    let doubled = Value::Expr(Box::new(Expr::Mul(
+        Value::Fixed(2),
+        Value::Count(Box::new(set)),
+    )));
+    let (arg, ext) = gx_compile::count::pump(&doubled, &doubled, &Subtypes::default()).unwrap();
+    assert_eq!((arg >> COUNT_DISTINCT_SHIFT) & 0x3F, COUNT_FACE_DOWN);
+    assert_ne!(ext & EXT_DISTINCT_TYPES, 0);
+    assert_eq!(unpack_scale(ext, 1, 1), (2, 2));
+}

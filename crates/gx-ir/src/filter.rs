@@ -496,6 +496,11 @@ pub enum Filter {
     /// from "another target", a word of its own, because a copy may leave the second
     /// kind's target unchanged though illegal (CR 707.10c), never the first kind's.
     WordPlace(u8),
+    // #7328 face-down object state (CR 708.2, 406.3; D-LABEL append)
+    /// The object is face down (CR 708.2, 406.3): a face-down permanent on the
+    /// battlefield, a face-down spell on the stack, or a face-down exiled card.
+    /// Face-up objects are expressed as `Filter::Not(Box::new(Filter::FaceDown))`.
+    FaceDown,
 }
 
 /// The permanents whose colours a [`Filter::SharesColourAmong`] reads.
