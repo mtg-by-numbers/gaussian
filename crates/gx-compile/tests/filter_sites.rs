@@ -188,7 +188,7 @@ fn samples() -> Vec<Filter> {
         F::HasTargetMatching(Box::new(F::Type(CardType::Creature))),
         F::ArrivedThisTurn(Some(Zone::Battlefield)),
         F::ArrivedThisTurn(None),
-        F::Not(Box::new(F::WordPlace(0))),
+        F::Not(Box::new(F::WordPlace(0))), F::Saddled,
     ]
 }
 
@@ -208,7 +208,7 @@ fn listed(f: &Filter) {
         | F::AttackedThisTurn | F::DealtDamageThisTurn | F::AttachedTo(_) | F::Modified
         | F::Equipped | F::Enchanted | F::HasFamily(_) | F::AttackingPlayerOrWalker(_)
         | F::Named(_) | F::SharesNameWith(_) | F::CastFrom(_) | F::IsAttached | F::HadToAttack
-        | F::ActivatedThisTurn
+        | F::ActivatedThisTurn | F::Saddled
         | F::BlockedBy(_)
         | F::WasDealtDamageBy(_)
         | F::DealtDamageTo(_)

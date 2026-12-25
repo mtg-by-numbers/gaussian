@@ -6,7 +6,7 @@
 
 use gx_ir::cost::CostPart;
 use gx_ir::effect::Destination;
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_prog::spell;
 
 use super::super::MAX_FLEX;
@@ -338,6 +338,18 @@ fn leg_inner(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
         CostPart::TapUntapped { .. } | CostPart::TapX { .. } | CostPart::TapPower { .. } => {
             tap_leg(part, st)?
         }
+        // CR 702.171a: saddle's any-number tap, crew's without its bonus; the leg never
+        // takes the source.
+        CostPart::TapSaddle { power } => spell::Leg {
+            // Test-only wrong compile: crew's leg, which counts a crewing bonus.
+            kind: if crate::toggle::on("saddle-takes-crew-bonus") {
+                spell::leg::TAP_POWER
+            } else {
+                gx_prog::spell_legs::TAP_POWER_SADDLE
+            },
+            n: u16::from(*power),
+            filter: filter::compile(&Filter::Type(CardType::Creature), Site::Other, st)?,
+        },
         // CR 601.2f, 118.7: not paid, but lowers the mana cost's generic part
         // by `per` for each counted permanent (`gx-core::control::activate::
         // costs::reduce`).
@@ -550,7 +562,7 @@ pub(crate) fn part_reason(part: &CostPart) -> &'static str {
         }
         CostPart::RemoveCounters { .. } => "engine:cost part remove counters",
         CostPart::TapUntapped { .. } => "engine:cost part tap untapped",
-        CostPart::TapPower { .. } => "engine:cost part tap power",
+        CostPart::TapPower { .. } | CostPart::TapSaddle { .. } => "engine:cost part tap power",
         CostPart::OneOf(_) => "engine:cost part one of",
         CostPart::ManaAnyNumberOfTimes(_) => "engine:cost part any amount",
         CostPart::ManaCostOf(_) => "engine:cost part mana cost of",

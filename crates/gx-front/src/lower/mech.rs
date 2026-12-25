@@ -38,6 +38,7 @@ mod arms;
 pub mod kw2;
 pub mod kw3;
 pub mod renown;
+mod saddle;
 mod unit;
 use arms::{affinity, afterlife, enchant_player, hideaway, living_weapon, ninjutsu, reinforce};
 use unit::{unit_casting, unit_keyword, unit_repl};
@@ -61,6 +62,7 @@ pub const LOWERED: &[&str] = &[
 /// The `Ability::Mechanic` names that lower.
 pub const MECHANICS: &[&str] = &[
     renown::NAME,
+    saddle::NAME,
     "Annihilator",
     "StartYourEngines",
     "Outlast",
@@ -645,6 +647,7 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
         "Hideaway" => hideaway(x, &refused),
         // CR 702.112a: renown N.
         renown::NAME => renown::renown(x, &refused),
+        saddle::NAME => saddle::saddle(x, &refused), // CR 702.171a
         // CR 702.89a: umbra armor — if enchanted permanent would be destroyed,
         // instead remove all damage marked on it and destroy this Aura.
         "UmbraArmor" => unit_repl(x, Repl::UmbraArmor, &refused),

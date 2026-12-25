@@ -67,6 +67,7 @@ pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result
         KeywordAct::Airbend(o) => airbend(*o, t),
         KeywordAct::AirbendEach(s) => airbend_each(s, c, t),
         KeywordAct::BecomeCrewed => become_crewed(t),
+        KeywordAct::BecomeSaddled(s) => become_saddled(s, c, t),
         KeywordAct::AttachAnyToChosen { what, player, host } => {
             super::attach::attach_any(what, player, host, c, t)
         }
@@ -129,6 +130,22 @@ fn become_crewed(t: &mut Text<'_>) -> Result<(), Refusal> {
         .push(format!("DESIGNATE {me}, #{OBJ_CREWED}, ctx.controller"));
     Ok(())
 }
+
+/// Each permanent `o` of `s` becomes saddled (CR 702.171b): `DESIGNATE o, #OBJ_SADDLED, #0`.
+/// The engine writes it on a permanent of the battlefield only, and clears it as the turn
+/// ends. A scoped wrong compile never writes it.
+fn become_saddled(s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if crate::toggle::on("saddle-undesignated") {
+        return Ok(());
+    }
+    super::each_obj(s, t.batched, false, t, c, |o| {
+        format!("DESIGNATE {o}, #{OBJ_SADDLED}, #0")
+    })
+}
+
+/// `DESIGNATE`'s object id of the saddled designation (CR 702.171b):
+/// `gx_core::control::combat::require::OBJ_SADDLED`.
+pub const OBJ_SADDLED: u8 = 21;
 
 /// `DESIGNATE`'s object id of a Vehicle becoming crewed (CR 702.122e):
 /// `gx_core::control::combat::require::OBJ_CREWED`.

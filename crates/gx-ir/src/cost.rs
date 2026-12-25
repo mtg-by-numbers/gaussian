@@ -340,6 +340,14 @@ pub enum CostPart {
     /// [`PayEnergyAnyAmount`](Self::PayEnergyAnyAmount) of at least one ("pay
     /// one or more {E}", CR 107.14, 118.12): a payer who pays nothing declines.
     PayEnergyOneOrMore,
+    // SIGN: saddle, appended
+    /// Saddle's cost (CR 702.171a): tap any number of untapped creatures the activator
+    /// controls, other than the source, whose power totals `power` or more. Unlike
+    /// [`TapPower`](Self::TapPower) it takes no bonus to crewing Vehicles.
+    TapSaddle {
+        /// The least total power.
+        power: u8,
+    },
 }
 
 /// A cost: its parts in printed order.

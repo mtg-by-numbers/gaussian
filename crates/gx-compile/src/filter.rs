@@ -332,6 +332,8 @@ fn turn_history_lit(f: &Filter, neg: bool) -> Option<Result<Lit, Refusal>> {
         Filter::DealtDamageThisTurn => atom::DEALT_DAMAGE_THIS_TURN,
         // CR 700.10: the permanent's activated-this-turn bit.
         Filter::ActivatedThisTurn => atom::ACTIVATED_THIS_TURN,
+        // CR 702.171b: the permanent's saddled bit, kept beside the turn's history.
+        Filter::Saddled => atom::SADDLED,
         // CR 120.3, 603.10a: creature dealt damage by the ability's source this turn.
         Filter::WasDealtDamageBy(ObjRef::Source) => atom::WAS_DEALT_DAMAGE_BY_SOURCE,
         // CR 120.3, 603.2: the candidate dealt damage to the event's object.
@@ -445,6 +447,7 @@ pub(super) fn literal(
         | Filter::AttackedThisTurn
         | Filter::DealtDamageThisTurn
         | Filter::ActivatedThisTurn
+        | Filter::Saddled
         | Filter::WasDealtDamageBy(_)
         | Filter::DealtDamageTo(_)
         | Filter::DealtDamageToControllerBySource

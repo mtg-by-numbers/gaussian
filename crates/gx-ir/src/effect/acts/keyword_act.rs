@@ -123,6 +123,10 @@ pub enum KeywordAct {
         /// Which part (`0` untap, `1` upkeep, `2` draw, `3` combat, `4` turn).
         part: u8,
     },
+    // SIGN: saddle, appended
+    /// Each permanent of the set becomes saddled until the end of the turn (CR 702.171a,
+    /// 702.171b): the source of a saddle ability, or the Mount an instruction names.
+    BecomeSaddled(ObjSet),
 }
 
 /// The three face-down actions of [`KeywordAct::Manifest`].

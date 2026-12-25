@@ -48,6 +48,7 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
                 }
             }
             CostPart::Behold(f) => filter(f, seen),
+            CostPart::TapSaddle { .. } => {}
         }
     }
 }

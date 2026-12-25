@@ -48,6 +48,7 @@
 pub(crate) mod look;
 pub(crate) mod look_read;
 pub(crate) mod pair;
+pub(crate) mod top_else;
 pub(crate) mod until;
 
 use super::filter::{filter, number, player_ref, player_set, set as object_set};

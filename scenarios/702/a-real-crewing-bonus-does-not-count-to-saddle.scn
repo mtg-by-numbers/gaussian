@@ -1,0 +1,54 @@
+# Four seats. A real Mount (Oracle id 376cbc85-2941-4d97-b031-bffff86550e7)
+# has saddle 3 and its controller's other creature has power 2. That creature counts for 2
+# more when it crews a Vehicle, but saddling is not crewing (CR 702.171a): the total is 2, so
+# the ability cannot be paid for. With a second creature of power 2 it can.
+scenario a-real-crewing-bonus-does-not-count-to-saddle
+cites 702.171a
+source cr-rule 702.171a
+seats 4
+format commander
+tag multiplayer oracle activate cost
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Gryph" oracle 376cbc85-2941-4d97-b031-bffff86550e7
+def "Stand-in Fox" oracle 8576201b-186d-4e28-97d4-deb344f14436
+
+[setup]
+card p1 battlefield "Stand-in Gryph" as @x
+card p1 battlefield "Stand-in Fox" as @f
+card p1 hand "Moss Bear" as @b
+mana p1 {1}{G}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+
+[expect]
+not-offered activate @x
+
+[actions]
+p1 cast @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @x
+
+[actions]
+p1 activate @x
+p1 choose @f
+
+[expect]
+not-offered choose done
+
+[actions]
+p1 choose @b
+
+[expect]
+tapped @f
+tapped @b

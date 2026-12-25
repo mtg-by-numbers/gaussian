@@ -26,6 +26,15 @@ fn renowned_id_is_the_engine_one() {
     );
 }
 
+/// The compile writes the saddled designation (CR 702.171b) with the engine's id.
+#[test]
+fn saddled_id_is_the_engine_one() {
+    assert_eq!(
+        gx_compile::routine::keyword_act::OBJ_SADDLED,
+        gx_core::control::combat::require::OBJ_SADDLED
+    );
+}
+
 /// The compile writes the prepared designation (CR 723.3a) with the engine's id.
 #[test]
 fn prepared_id_is_the_engine_one() {

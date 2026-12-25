@@ -294,7 +294,27 @@ fn leave_rest(
         Rest::Hand => t.lines.push(format!("MOVE_SET s1, #{HAND}, #0")),
         // CR 401.4: the cards not taken have not moved.
         Rest::Stay => {}
+        Rest::MayGraveyard => may_put(GRAVEYARD, seat, c, t)?,
+        Rest::MayBottom => may_put(LIBRARY_BOTTOM, seat, c, t)?,
     }
+    Ok(())
+}
+
+/// The one card not taken, if there is one, goes to `zone` when `seat` picks it: one pick list
+/// that a player may leave empty, not a yes or no (CR 608.2d). No card left, nothing is asked.
+fn may_put(zone: u16, seat: &str, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    // The pick takes the set of the card taken, so a later "this way" cannot read it.
+    if t.this_way.read() {
+        return Err("compile:look rest may, read after".into());
+    }
+    let f = pick_ref(&Filter::Any, c, t)?;
+    let k = t.reg()?;
+    // Wrong compile (scenario mutant, CR 608.2d): the card must go.
+    let least = u16::from(crate::toggle::on("top-card-rest-forced"));
+    t.lines
+        .push(format!("LOAD r{k}, #{}", 1 | least << 8 | LOOK));
+    t.lines.push(format!("SEARCH r{k}, {f}, {seat}"));
+    t.lines.push(format!("MOVE_SET s0, #{zone}, #0"));
     Ok(())
 }
 

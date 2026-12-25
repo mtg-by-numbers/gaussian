@@ -496,6 +496,10 @@ pub enum Filter {
     /// from "another target", a word of its own, because a copy may leave the second
     /// kind's target unchanged though illegal (CR 707.10c), never the first kind's.
     WordPlace(u8),
+    // SIGN: saddle, appended
+    /// The permanent is saddled (CR 702.171b): until the end of the turn or until it
+    /// leaves the battlefield.
+    Saddled,
 }
 
 /// The permanents whose colours a [`Filter::SharesColourAmong`] reads.
