@@ -52,15 +52,40 @@ pub(super) fn walk<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if words == 0 {
         return Ok(());
     }
-    walk_words(cx, seat, mana, masked, words, f)
+    if masked {
+        walk_words::<_, _, _, _, true>(cx, seat, mana, words, f)
+    } else {
+        walk_words::<_, _, _, _, false>(cx, seat, mana, words, f)
+    }
+}
+
+#[inline(always)]
+fn slot_mask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    mana: bool,
+    c: u8,
+) -> Option<u64> {
+    if c != act_sets::OVERFLOW {
+        return Some(u64::from(c));
+    }
+    match decode_overflow_slot(cx, slot, mana, true) {
+        0 => None,
+        mask => Some(mask),
+    }
 }
 
 #[inline(never)]
-fn walk_words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn walk_words<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MASKED: bool,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     mana: bool,
-    masked: bool,
     mut words: u64,
     mut f: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, u16, u64) -> Result<bool, StepError>,
 ) -> Result<(), StepError> {
@@ -68,19 +93,18 @@ fn walk_words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     while words != 0 {
         let k = words.trailing_zeros() as usize;
         words &= words - 1;
-        let mut live = live_word(cx, (seat, mana), k, masked.then_some(&mut want));
+        let mut live = live_word(cx, (seat, mana), k, MASKED.then_some(&mut want));
         while live != 0 {
             let b = live.trailing_zeros() as usize;
             live &= live - 1;
-            let c = want.get(b).copied().unwrap_or(0);
             let slot = (32 * k + b) as u16;
-            let w = if c != act_sets::OVERFLOW {
-                u64::from(c)
+            let w = if !MASKED {
+                0
+            } else if let Some(mask) = slot_mask(cx, slot, mana, want.get(b).copied().unwrap_or(0))
+            {
+                mask
             } else {
-                match decode_overflow_slot(cx, slot, mana, true) {
-                    0 => continue,
-                    mask => mask,
-                }
+                continue;
             };
             if !f(cx, slot, w)? {
                 return Ok(());
@@ -101,15 +125,20 @@ fn live_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> u32 {
     let v = cx.d.view();
     let mut m = act_sets::walked(&v, usize::from(seat), mana).word(k);
+    if m == 0 {
+        return 0;
+    }
     let r = cx.g.regions();
     let bf = zone::battlefield(r.n);
+    let slots = r.slots;
+    let base = 32 * k;
     let mut live = 0u32;
     while m != 0 {
         let b = m.trailing_zeros() as usize;
         m &= m - 1;
-        let si = 32 * k + b;
-        let (st, mut on) = live_slot(&v, r.slots.get(si), bf, si);
-        if let (true, Some(c)) = (on, want.as_deref_mut().and_then(|w| w.get_mut(b))) {
+        let si = base + b;
+        let (st, mut on) = live_slot(&v, slots.get(si), bf, si);
+        if on && let Some(c) = want.as_deref_mut().and_then(|w| w.get_mut(b)) {
             let tapped = st & status::TAPPED != 0 && !super::pay::tapped_haste_point(&v, si);
             *c = act_sets::to_decode(&v, si, mana, tapped);
             on = *c != 0;

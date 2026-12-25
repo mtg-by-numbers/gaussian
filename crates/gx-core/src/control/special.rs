@@ -449,13 +449,7 @@ fn face_down_walk<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         let k = nz.trailing_zeros() as usize;
         nz &= nz - 1;
         let word = set.word(k);
-        if word != 0
-            && let Some(dst) = w.words.get_mut(k)
-        {
-            *dst = word;
-            w.lo = w.lo.min(k);
-            w.hi = w.hi.max(k + 1);
-        }
+        w.insert_word(k, word);
     }
     w
 }
