@@ -1448,7 +1448,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `DRAW_GAME` | 0x99 | - | - | - | `SEAT_STATUS` | `GameOver` | [104](../rules/100-105-general.md) | [104](../rules/100-105-general.md) |
 | `RESTART` | 0x9A | - | - | - | `GAME` | `Restart` | [728](../rules/724-730-control-designations-subgames.md) | new |
 | `ENTER_BLOCKING` | 0x9B | `obj` | `obj` attacker | - | `COMBAT`, `ZONE` | `DeclareBlocker` | [509](../rules/509-declare-blockers.md) | [509](../rules/509-declare-blockers.md) |
-| `RESELECT` | 0x9C | `obj` attacker | `val` seat + 1 of the only player offered (and their planeswalkers), 0: every defender | - | `COMBAT`, `ZONE`, `CONTROL`, `SEAT_STATUS` | `ReselectAttack`, `ChoiceMade` | [508](../rules/507-508-declare-attackers.md) | new |
+| `RESELECT` | 0x9C | `obj` attacker | `val` seat + 1 of the only player offered (and their planeswalkers), 0: every defender; plus 256 when the creature's controller chooses, not the ability's (508.4) | - | `COMBAT`, `ZONE`, `CONTROL`, `SEAT_STATUS` | `ReselectAttack`, `ChoiceMade` | [508](../rules/507-508-declare-attackers.md) | new |
 | `BECOME_BLOCKED` | 0x9D | `obj` attacker | - | - | `COMBAT` | `DeclareBlocker` | [509](../rules/509-declare-blockers.md) | new |
 | `IN_SET` | 0xA0 | `dst` | `set` | `obj` | none | none | [02](#set-registers) | new |
 | `TARGET_SHARE` | 0xA1 | `dst` | `index` target | - | `STACK` | none | [05](05-cast-resolve.md) | new |
@@ -1917,7 +1917,8 @@ The rule map rows stay in the 701 rules docs; this table only names the ops.
 | 701.12 | exchange | `EXCHANGE_CONTROL`, `EXCHANGE_LIFE`; zones as `MOVE` pairs in one event batch |
 | 701.13 | exile | `EXILE` |
 | 701.14 | fight | two `DEAL_DAMAGE` between `BATCH_OPEN` and `BATCH_CLOSE` |
-| 701.15, 701.35, 701.43, 701.54, 701.60, 701.64 | goad, detain, exert, the Ring tempts you, suspect, harness | `DESIGNATE` |
+| 701.15, 701.35, 701.43, 701.54, 701.64 | goad, detain, exert, the Ring tempts you, harness | `DESIGNATE` |
+| 701.60 | suspect; its end | `ADD_EFFECT` of two parts marked suspect (menace, can't block) while the object stays on the battlefield, one record per object; `UNDESIGNATE o, OBJ_SUSPECT` |
 | 701.17 | mill | `MILL` |
 | 701.19 | regenerate | `ADD_EFFECT` of a regeneration shield |
 | 701.20 | reveal | `REVEAL` |

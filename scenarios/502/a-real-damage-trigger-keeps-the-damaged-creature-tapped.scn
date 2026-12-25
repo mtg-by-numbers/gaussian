@@ -1,0 +1,63 @@
+# A real 1/1 (Oracle id c20728ac-c01c-470f-a43b-de6104836645) taps to deal 1
+# damage to a creature with flying; whenever it deals damage to a creature it
+# taps that creature, which does not untap during its controller's next untap
+# step (CR 603.2, 502.3). p2's untapped 2/2 flier is hit in p1's turn: it is
+# tapped, stays tapped through p2's untap step, where p2's other tapped
+# creature untaps, and untaps in the one after that.
+scenario a-real-damage-trigger-keeps-the-damaged-creature-tapped
+cites 502.3
+source cr-rule 502.3
+seats 2
+format duel
+tag damage trigger untap oracle
+def "Reed Archer" oracle c20728ac-c01c-470f-a43b-de6104836645
+def "Mist Drake" oracle d6ffdaf0-ac08-4de9-bbce-2eab2f86bcca
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Reed Archer" as @archer
+card p2 battlefield "Mist Drake" as @drake
+card p2 battlefield "Moss Bear" as @bear tapped
+card p1 library "Moss Bear" x 5
+card p2 library "Moss Bear" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @archer target @drake
+p1 pass
+p2 pass
+
+[expect]
+damage @drake 1
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+tapped @drake
+tapped @archer
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+tapped @drake
+untapped @bear
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 upkeep
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 upkeep
+
+[expect]
+untapped @drake

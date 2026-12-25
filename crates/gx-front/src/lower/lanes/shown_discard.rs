@@ -24,7 +24,7 @@ use super::hand_discard::{
 use crate::json::Value;
 use crate::lower::ability::instructions;
 use crate::lower::filter::{number, player_ref};
-use crate::lower::{Refusal, args, kind, shape};
+use crate::lower::{Refusal, args, kind, null, shape};
 use gx_ir::discard::Discard;
 use gx_ir::effect::Effect;
 use gx_ir::filter::{Filter, ObjSet};
@@ -182,6 +182,35 @@ fn effect(first: &Shown<'_>, p: &Pick<'_>, upto: bool) -> Result<Effect, Refusal
         upto,
         reveal: first.reveal,
     })))
+}
+
+/// Whether `v` holds a run whose "if you do" steps stand where [`after`] would count wrong: in
+/// a branch, or in a body an intervening "if" or a filtered event puts one effect before. The
+/// ability then keeps the refusals of its kinds.
+pub(super) fn misplaced(v: &Value) -> bool {
+    misplaced_in(v, false)
+}
+
+/// [`misplaced`], `inner` when `v` stands in such a place.
+fn misplaced_in(v: &Value, inner: bool) -> bool {
+    match v {
+        Value::Obj(m) => {
+            let list = v.get("instructions").and_then(Value::arr);
+            let steps = |ins: &[Value], i: usize| {
+                let some = ins.get(i + 1).and_then(optional);
+                some.is_some_and(|b| b.len() > 2) && run(ins, i).is_some()
+            };
+            let led = !null(v.get("intervening_if"))
+                || v.get("event")
+                    .is_some_and(|e| crate::lower::flow::filtered(e).is_some());
+            let here = inner && list.is_some_and(|l| (0..l.len()).any(|i| steps(l, i)));
+            here || m
+                .iter()
+                .any(|(_, x)| misplaced_in(x, inner || led || list.is_some()))
+        }
+        Value::Arr(xs) => xs.iter().any(|x| misplaced_in(x, inner)),
+        _ => false,
+    }
 }
 
 /// `steps`, done when the run at `at` discarded a card (CR 608.2c).

@@ -52,7 +52,7 @@ fn produced(c: &Card, choices: bool) -> u8 {
 fn abilities_produced(abilities: &[Ability], lands: u8, choices: bool) -> u8 {
     abilities
         .iter()
-        .filter(|a| !super::colours::intrinsic(a, lands))
+        .filter(|a| !super::colours::intrinsic(a, lands) && (choices || !firebending(a)))
         .fold(0, |out, a| {
             out | match a {
                 Ability::Activated { body, .. }
@@ -67,6 +67,28 @@ fn abilities_produced(abilities: &[Ability], lands: u8, choices: bool) -> u8 {
                 _ => 0,
             }
         })
+}
+
+/// Whether `a` is what firebending means (CR 702.189a): its red symbol stands in reminder text
+/// alone, which an identity ignores (CR 903.4c). The census over the pool holds this shape test
+/// to the release's identities, so a card that prints the same trigger in full fails there.
+fn firebending(a: &Ability) -> bool {
+    use gx_ir::ability::TriggerEvent;
+    use gx_ir::effect::Effect;
+    use gx_ir::filter::{Filter, ObjRef};
+    let Ability::Triggered { event, body } = a else {
+        return false;
+    };
+    matches!(
+        event,
+        TriggerEvent::Attacks(Filter::SameObject(ObjRef::Source))
+    ) && matches!(
+        body.effects.as_slice(),
+        [Effect::AddManaPersists(
+            _,
+            gx_ir::continuous::Duration::EndOfCombat
+        )]
+    )
 }
 
 /// The mana symbols printed in the abilities `changes` grant (CR 903.4).

@@ -14,6 +14,8 @@
 //! already use `s4` or `s5` refuses `shape:fight sets`.
 //!
 //! | `Effect::LoseGame(One(You))` | `LOSE_GAME ctx.controller` | 104.3e |
+//! | `Effect::LoseGame(One(EventSubject))`, "that player loses the game" | `LOSE_GAME ctx.event_a` | 104.3e, 603.2 |
+//! | `Effect::LoseGame(One(Target(i)))` | `LOSE_GAME ctx.target[i]` | 104.3e, 115.1 |
 //! | `Effect::WinGame(One(You))` | `WIN_GAME ctx.controller` | 104.2b |
 //! | `Effect::ModesUnchosen { this_turn }` | none: [`mode_history`] | 700.2b, 603.3c |
 //!
@@ -79,9 +81,13 @@ pub(crate) fn owns(e: &Effect) -> bool {
 /// `Effect::ModesUnchosen`.
 pub(crate) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     match e {
-        Effect::LoseGame(PlayerSet::One(PlayerRef::You)) => {
-            let you = player(&PlayerRef::You, t)?;
-            t.lines.push(format!("LOSE_GAME {you}"));
+        Effect::LoseGame(PlayerSet::One(
+            p @ (PlayerRef::You | PlayerRef::EventSubject | PlayerRef::Target(_)),
+        )) => {
+            // Scoped wrong compile (CR 603.2): "that player" is the controller.
+            let you = crate::toggle::on("that-player-loses-as-you");
+            let who = player(if you { &PlayerRef::You } else { p }, t)?;
+            t.lines.push(format!("LOSE_GAME {who}"));
             return Ok(());
         }
         Effect::LoseGame(_) => return Err("engine:lose game players".into()),

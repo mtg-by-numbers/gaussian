@@ -569,7 +569,13 @@ fn bits(prog: &dyn Program, card: u16, face: u8) -> u8 {
     // A wrong read counts the other keywords' faces as flashback too.
     let any = gx_state::mutant::on("family-filter-flashback-reads-other-keywords")
         && out & (family::UNEARTH | family::MORPH | family::SUSPEND) != 0;
-    if (any || super::level::casting_active(prog, card, face).any(|c| c.flashback()))
+    // CR 702.196a: beam me up casts the same way and is no flashback; the wrong engine
+    // (point `beam-up-reads-as-flashback`) finds it too.
+    let keyword = |c: &gx_prog::casting::Casting| {
+        c.flashback_keyword()
+            || (c.flashback() && gx_state::mutant::on("beam-up-reads-as-flashback"))
+    };
+    if (any || super::level::casting_active(prog, card, face).any(keyword))
         && !gx_state::mutant::on("family-filter-flashback-unread")
     {
         out |= family::FLASHBACK;

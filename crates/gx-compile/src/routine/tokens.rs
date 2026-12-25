@@ -395,12 +395,14 @@ pub(super) fn line_attached(
 /// | `at` | per token |
 /// |---|---|
 /// | `Some(p)` | `ENTER_ATTACKING t, p` (the loop's seat) |
-/// | `None` | `GET #ATTACKED` of the source, `ENTER_ATTACKING t, that`, `ENTER_ATTACKING t, first opponent`, `RESELECT t` |
+/// | `None` | `GET #ATTACKED` of the source, `ENTER_ATTACKING t, that`, `ENTER_ATTACKING t, first opponent`, `ENTER_ATTACKING t, ctx.controller`, `RESELECT t, #256` |
 ///
 /// The token is never declared (CR 508.4). When the source attacks nothing (an
 /// enchantment, a spell), `GET` leaves its register dead and the op skips, so
-/// the second `ENTER_ATTACKING` starts the token at the first live opponent,
-/// and `RESELECT` asks the controller (one defender: no question, CR 101.3). A
+/// the second `ENTER_ATTACKING` starts the token at the first live opponent of
+/// the ability's controller, the third at that player when the first opponent
+/// is the one who controls the token (each skips a creature that attacks
+/// already), and `RESELECT` asks the token's controller (one defender: no question, CR 101.3). A
 /// token that may not attack only enters (CR 506.3, 508.4a). Not in a batch:
 /// the objects do not exist until it closes.
 pub(super) fn line_attacking(
@@ -505,9 +507,14 @@ fn line_attacking_with(
     Ok(())
 }
 
+/// `RESELECT`'s second operand for "every defender, and the creature's controller chooses"
+/// (`gx-core::exec::reselect`, CR 508.4).
+const ITS_CONTROLLER: u16 = 1 << 8;
+
 /// Puts every object collected in set register `s{set_reg}` onto the attack
 /// (CR 508.4, 508.7): at `at` when given, else at the source's `#ATTACKED`
-/// target, falling back to the first live opponent, then `RESELECT`. With
+/// target, falling back to the first live opponent, then to the ability's
+/// controller (an attacker that opponent controls), then `RESELECT`. With
 /// `walker`, `at` is then reselected among that player and their planeswalkers
 /// ("that player or a planeswalker they control", CR 508.4).
 pub(super) fn enter_attacking_in(
@@ -557,11 +564,25 @@ pub(super) fn enter_attacking_in(
             t.lines.push(format!("ENTER_ATTACKING r{r}, r{d}"));
             if let Some(f) = f {
                 t.lines.push(format!("ENTER_ATTACKING r{r}, r{f}"));
+                // CR 508.4: a defender is an opponent of the object's controller. When
+                // that is the opponent just tried, the ability's controller is one.
+                // Scoped wrong compile: only the ability's controller's opponents are.
+                if !crate::toggle::on("attacking-token-spares-ability-controller") {
+                    t.lines
+                        .push(format!("ENTER_ATTACKING r{r}, ctx.controller"));
+                }
             }
             // Scoped wrong compile (CR 508.4): the object attacks what the
             // source does; the controller is never asked.
             if !crate::toggle::on("attacking-token-follows-source") {
-                t.lines.push(format!("RESELECT r{r}, #0"));
+                // CR 508.4: the object's controller chooses, whoever controls the ability.
+                // Scoped wrong compile: the ability's controller does.
+                let by = if crate::toggle::on("attacking-token-ability-controller-chooses") {
+                    0
+                } else {
+                    ITS_CONTROLLER
+                };
+                t.lines.push(format!("RESELECT r{r}, #{by}"));
             }
         }
     }

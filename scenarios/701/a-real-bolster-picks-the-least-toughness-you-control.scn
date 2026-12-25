@@ -1,0 +1,45 @@
+# Four seats. A real sorcery bolsters three (Oracle id 0e564f52-94fb-4c44-926f-0eebedc7d4c0).
+# p1 controls a 1/4, a 2/2 and a 3/3; p2 controls a 1/1. Only p1's own creatures are compared,
+# and by toughness, not power: the 2/2 is the one creature that may be chosen, so nothing is
+# asked and it gets the three counters (CR 701.39a).
+scenario a-real-bolster-picks-the-least-toughness-you-control
+cites 701.39a
+source cr-rule 701.39a
+seats 4
+format commander
+tag oracle multiplayer keyword counters cast
+def "Pond Kin" oracle 218d9277-c179-4de3-9c7f-79b5a6d4fa38
+def "Hill Scout" oracle 18710b5e-5403-48cd-9541-8154ba0a0b30
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Leaf Spirit" oracle 18202185-f9d4-446a-b34e-fae9800240f9
+def "Buried Store" oracle 0e564f52-94fb-4c44-926f-0eebedc7d4c0
+
+[setup]
+card p1 hand "Buried Store" as @s
+card p1 battlefield "Hill Scout" as @a
+card p1 battlefield "Moss Bear" as @b
+card p1 battlefield "Leaf Spirit" as @c
+card p2 battlefield "Pond Kin" as @d
+mana p1 {2}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 priority main1
+counter @a +1/+1 0
+counter @b +1/+1 3
+power @b 5
+toughness @b 5
+counter @c +1/+1 0
+counter @d +1/+1 0
+zone @s graveyard

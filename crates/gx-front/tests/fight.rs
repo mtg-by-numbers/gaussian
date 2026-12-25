@@ -98,14 +98,19 @@ fn any_availability_has_no_memory() {
     assert!(matches!(&got[..], [Effect::Modal(_)]), "{got:?}");
 }
 
-/// "That player loses the game" refuses by shape.
+/// CR 603.2, 104.3e: the player the event names loses; a player named another
+/// way refuses by shape.
 #[test]
-fn another_loser_refuses() {
-    let err = body(&card(
-        r#""Any""#,
-        &[mode(DRAW), mode(&lose("EventSubject"))],
-        "null",
-    ))
-    .expect_err("refused");
+fn the_events_player_loses_and_another_loser_refuses() {
+    let modes = |who: &str| card(r#""Any""#, &[mode(DRAW), mode(&lose(who))], "null");
+    let got = body(&modes("EventSubject")).expect("lowers");
+    let [Effect::Modal(m)] = &got[..] else {
+        panic!("{got:?}");
+    };
+    assert_eq!(
+        m.modes[1].1,
+        [Effect::LoseGame(PlayerSet::One(PlayerRef::EventSubject))]
+    );
+    let err = body(&modes("ActivePlayer")).expect_err("refused");
     assert!(err.contains("lose game actor"), "{err}");
 }

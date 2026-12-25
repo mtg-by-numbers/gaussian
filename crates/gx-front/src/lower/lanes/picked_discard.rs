@@ -211,7 +211,7 @@ fn exempt(a: &Value, k: &str) -> bool {
         _ => return false,
     };
     let (all, mine) = tally(a);
-    all[at] > 0 && all[at] == mine[at]
+    all[at] > 0 && all[at] == mine[at] && !super::shown_discard::misplaced(a)
 }
 
 /// How many of each kind of [`HELD`] `v` holds, and how many of them in a run

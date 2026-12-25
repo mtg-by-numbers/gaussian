@@ -113,18 +113,21 @@ pub(super) fn single_defender_batch(b: &Value) -> Option<bool> {
 /// by a creature"; the other half must be any creature, else it refuses.
 fn block_pair(p: &Value) -> Answer<TriggerEvent> {
     let ev = at(p, "event").str()?;
-    if !matches!(ev, "Blocks" | "BecomesBlockedBy") {
+    if !matches!(ev, "Blocks" | "BecomesBlockedBy" | "Exploits") {
         return None;
     }
     let creature = Filter::Type(gx_ir::filter::CardType::Creature);
     Some(filter(at(p, "others")).and_then(|others| {
         let plain = others == Filter::Any || others == creature;
-        if !plain && !quality(&others) {
+        let reads = quality(&others) || ev == "Exploits" && sacrificed(&others);
+        if !plain && !reads {
             return Err("shape:block pair other".into());
         }
         let objects = filter(at(p, "objects"))?;
         let inner = match ev {
             "Blocks" => TriggerEvent::Blocks(objects),
+            // CR 702.110b: the creature with exploit, and the one sacrificed.
+            "Exploits" => TriggerEvent::Exploits(objects),
             _ => TriggerEvent::BecomesBlockedBy(objects),
         };
         // CR 509.3a, 509.3d: "a white creature", the other creature's test.
@@ -134,6 +137,17 @@ fn block_pair(p: &Value) -> Answer<TriggerEvent> {
             TriggerEvent::PairOther(Box::new(inner), others)
         })
     }))
+}
+
+/// Whether `f` is a quality of the exploited creature (CR 702.110b): those of [`quality`], and
+/// whether it was a token (CR 608.2h: read as it last was).
+fn sacrificed(f: &Filter) -> bool {
+    match f {
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().all(sacrificed),
+        Filter::Not(x) => sacrificed(x),
+        Filter::Token => true,
+        _ => quality(f),
+    }
 }
 
 /// Whether `f` is a quality of one creature read from its own characteristics

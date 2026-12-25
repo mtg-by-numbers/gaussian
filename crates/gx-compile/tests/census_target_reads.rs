@@ -178,7 +178,8 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
         | ObjSet::Found(_)
         | ObjSet::MovedBefore(..)
         | ObjSet::Held
-        | ObjSet::RunWord => {}
+        | ObjSet::RunWord
+        | ObjSet::Affected(_) => {}
         ObjSet::MovedWhere(_, f) => filter(f, seen),
         ObjSet::ChosenUpTo(x) => obj_set(&x.set, seen),
     }
@@ -272,7 +273,7 @@ fn value(v: &Value, seen: &mut Seen) {
                 value(a, seen);
                 value(b, seen);
             }
-            Expr::Most(_, s) | Expr::Sum(_, s) | Expr::Distinct(s, _) | Expr::ManaSymbols(_, s) => {
+            Expr::Most(_, s) | Expr::Least(_, s) | Expr::Sum(_, s) | Expr::Distinct(s, _) | Expr::ManaSymbols(_, s) => {
                 obj_set(s, seen)
             }
             Expr::Players(p) => player_set(p, seen),
@@ -328,7 +329,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         }
         Cond::Paid(_) | Cond::Kicked | Cond::KickedWith(_) | Cond::GiftPromised => {}
         Cond::OpponentHasMore(m) => measure(m, seen),
-        Cond::Monarch(p) | Cond::MaxSpeed(p) | Cond::AttacksEnchanted(p) => player_ref(*p, seen),
+        Cond::Monarch(p) | Cond::CitysBlessing(p) | Cond::MaxSpeed(p) | Cond::AttacksEnchanted(p) => player_ref(*p, seen),
         Cond::HighestAmong(_, f) => filter(f, seen),
         Cond::SubjectHadCounters | Cond::SubjectCounters(..) => {}
         Cond::EventSubjectIs(f) => filter(f, seen),
@@ -337,7 +338,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         // M1P-5c: a tally of the opponents names no target.
         Cond::OpponentHistory(_, _, n) | Cond::OpponentCounters(_, _, n) => value(n, seen),
         // CR 702.30a, 702.74a: the echo-due mark and the alternative cost name no target.
-        Cond::EchoDue | Cond::AltCostPaid | Cond::SourceCast(_) | Cond::SpellCastFrom(_) | Cond::Renowned | Cond::TributeNotPaid | Cond::DefenderHasMostLife | Cond::OpponentCount(..) | Cond::DefenderCount(..) => {}
+        Cond::EchoDue | Cond::AltCostPaid | Cond::SourceCast(_) | Cond::SpellCastFrom(_) | Cond::SpellCastFromCaster(_) | Cond::Renowned | Cond::TributeNotPaid | Cond::DefenderHasMostLife | Cond::OpponentCount(..) | Cond::DefenderCount(..) => {}
     }
 }
 
@@ -586,12 +587,16 @@ fn effect(e: &Effect, seen: &mut Seen) {
             gx_ir::effect::KeywordAct::ExtraTurn(p)
             | gx_ir::effect::KeywordAct::RingTempts(p)
             | gx_ir::effect::KeywordAct::AttackNextTurn { player: p, .. }
+            | gx_ir::effect::KeywordAct::GetCitysBlessing(p)
             | gx_ir::effect::KeywordAct::SkipNext { player: p, .. } => player_ref(*p, seen),
             gx_ir::effect::KeywordAct::BecomeDayNight(_)
+            | gx_ir::effect::KeywordAct::Exploit
             | gx_ir::effect::KeywordAct::BecomeCrewed => {}
             gx_ir::effect::KeywordAct::Airbend(o) => obj_ref(*o, seen),
             gx_ir::effect::KeywordAct::Monstrosity(n) => value(n, seen),
-            gx_ir::effect::KeywordAct::PhaseOut(s)
+            gx_ir::effect::KeywordAct::Suspect(s)
+            | gx_ir::effect::KeywordAct::Unsuspect(s)
+            | gx_ir::effect::KeywordAct::PhaseOut(s)
             | gx_ir::effect::KeywordAct::AirbendEach(s) => obj_set(s, seen),
             gx_ir::effect::KeywordAct::Manifest { who, count, .. } => {
                 player_ref(*who, seen);
@@ -688,6 +693,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::DieExileThisTurn(s)
         | Effect::ReturnAtNextEndStep { set: s, .. }
         | Effect::SkipNextUntap(s)
+        | Effect::SkipNextUntapLive(s)
         | Effect::SkipYourNextUntap(s)
         | Effect::BecomeRenowned(s) => obj_set(s, seen),
         Effect::PreventToObject(x) => obj_set(&x.set, seen),

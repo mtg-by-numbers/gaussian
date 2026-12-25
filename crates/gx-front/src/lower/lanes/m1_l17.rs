@@ -386,6 +386,24 @@ pub(crate) fn is_max_speed_you(a: &Value) -> bool {
         && kind(field(a, "player")) == Some("AbilityController")
 }
 
+/// `a` names the controller and the city's blessing (CR 702.131c).
+pub(crate) fn is_blessed_you(a: &Value) -> bool {
+    field(a, "state").str() == Some("CitysBlessing")
+        && kind(field(a, "player")) == Some("AbilityController")
+}
+
+/// Whether `v` holds a `PlayerState` of `CitysBlessing` for the controller.
+fn has_blessing_test(v: &Value) -> bool {
+    match v {
+        Value::Arr(a) => a.iter().any(has_blessing_test),
+        Value::Obj(m) => {
+            (kind(v) == Some("PlayerState") && is_blessed_you(args(v)))
+                || m.iter().any(|(_, x)| has_blessing_test(x))
+        }
+        _ => false,
+    }
+}
+
 /// `a` names the controller and "has committed a crime this turn" (CR 700.13).
 pub(crate) fn is_committed_crime_you(a: &Value) -> bool {
     field(a, "state").str() == Some("CommittedCrime")
@@ -456,6 +474,8 @@ fn exempt(a: &Value, k: &str) -> bool {
     (matches!(k, "Condition::PlayerState" | "PlayerState::Monarch") && has_monarch_test(a))
         || (matches!(k, "Condition::PlayerState" | "PlayerState::MaxSpeed")
             && has_max_speed_test(a))
+        || (matches!(k, "Condition::PlayerState" | "PlayerState::CitysBlessing")
+            && has_blessing_test(a))
         || (matches!(k, "Condition::PlayerState" | "PlayerState::CommittedCrime")
             && has_crime_test(a))
         || (matches!(k, "Condition::PlayerState" | "PlayerState::Descended")
@@ -470,6 +490,13 @@ pub fn player_state(c: &Value) -> Option<Result<Cond, Refusal>> {
         let a = args(c);
         if is_monarch_you(a) {
             Ok(Cond::Monarch(PlayerRef::You))
+        } else if is_blessed_you(a) {
+            // CR 702.131c, 702.131d: the designation, not a count of permanents.
+            Ok(if crate::toggle::on("blessing-read-as-monarch") {
+                Cond::Monarch(PlayerRef::You)
+            } else {
+                Cond::CitysBlessing(PlayerRef::You)
+            })
         } else if is_max_speed_you(a) {
             Ok(Cond::MaxSpeed(PlayerRef::You))
         } else if is_committed_crime_you(a) {

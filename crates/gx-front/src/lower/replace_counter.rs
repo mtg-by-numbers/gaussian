@@ -163,6 +163,7 @@ fn state_cond(c: &FlowCond) -> bool {
         FlowCond::Is(ObjRef::Source | ObjRef::AttachedToSource, _)
         | FlowCond::MaxSpeed(PlayerRef::You)
         | FlowCond::Monarch(PlayerRef::You)
+        | FlowCond::CitysBlessing(PlayerRef::You)
         | FlowCond::Renowned => true,
         FlowCond::Not(inner) => state_cond(inner),
         _ => false,
