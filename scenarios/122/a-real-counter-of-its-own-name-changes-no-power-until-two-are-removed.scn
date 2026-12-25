@@ -1,0 +1,70 @@
+# Four seats. A real creature (Oracle id 65b7a7ca-0e39-4612-9bcd-743bf903544a), a 1/1 with
+# flying, gets a counter at the end step of a turn a creature died in. The counter has no
+# rules meaning of its own (CR 122.1): it is no power and toughness counter and no keyword
+# counter, so the creature stays 1/1 (122.1a, 122.1b). Two of them pay for +1/+1 until end
+# of turn.
+scenario a-real-counter-of-its-own-name-changes-no-power-until-two-are-removed
+cites 122.6
+source cr-rule 122.6
+seats 4
+format commander
+tag counters oracle multiplayer end-step cost
+def "Grave Kite" oracle 65b7a7ca-0e39-4612-9bcd-743bf903544a
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Sudden End" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 battlefield "Grave Kite" as @kite counter carrion 1
+card p2 battlefield "Moss Bear" as @bear
+card p1 hand "Sudden End" as @end
+mana p1 {1}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @end target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear graveyard
+counter @kite carrion 1
+stats @kite 1 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority end
+counter @kite carrion 2
+stats @kite 1 1
+
+[actions]
+p1 activate @kite
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @kite carrion 0
+stats @kite 2 2

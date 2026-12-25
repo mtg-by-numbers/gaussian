@@ -81,21 +81,93 @@ pub const PLAIN_COUNTERS: &[&str] = &[
     "Winch",
     "Age",
     "Fade",
+    // #7309
+    "Ice",
+    "Corpse",
+    "Tide",
+    "Blaze",
+    "Fungus",
+    "Healing",
+    "Memory",
+    "Flood",
+    "Blood",
+    "Delay",
+    "Egg",
+    "Point",
+    "Velocity",
+    "Awakening",
+    "Bloodline",
+    "Book",
+    "Carrion",
+    "Cell",
+    "Conqueror",
+    "Credit",
+    "Croak",
+    "Crystal",
+    "Dread",
+    "Ember",
+    "Filibuster",
+    "Fury",
+    "Hatching",
+    "Hourglass",
+    "Isolation",
+    "Landmark",
+    "Loot",
+    "Matrix",
+    "Mine",
+    "Night",
+    "Palliation",
+    "Petrification",
+    "Phylactery",
+    "Plot",
+    "Possession",
+    "Prey",
+    "Promotion",
+    "Rejection",
+    "Ribbon",
+    "Ritual",
+    "Rope",
+    "Rust",
+    "Saurian",
+    "Shell",
+    "Sleep",
+    "Slumber",
+    "Soot",
+    "Spite",
+    "Story",
+    "Strife",
+    "Takeover",
+    "Tower",
+    "Training",
+    "Treasure",
+    "Valor",
 ];
 
 /// The first counter-pool id of a [`super::Counter::Plain`]: the named kinds below
-/// it are numbered one by one, and the keyword counters start at `0x80`.
+/// it are numbered one by one, and the power/toughness counters start at `0x70`.
 pub const PLAIN_COUNTER_BASE: u8 = 32;
+/// The first [`super::Counter::Plain`] whose id lies above the keyword counters.
+const PLAIN_ABOVE: u8 = 0x70 - PLAIN_COUNTER_BASE;
+/// The first counter-pool id above the keyword counters
+/// (`gx-state::event::counter::KEYWORD_TO`).
+pub const PLAIN_COUNTER_HIGH: u8 = 0xB0;
 
-/// The counter-pool id of [`super::Counter::Plain`]`(i)`, `None` past the room
-/// below the keyword counters (CR 122.1).
+/// The counter-pool id of [`super::Counter::Plain`]`(i)` (CR 122.1): from
+/// [`PLAIN_COUNTER_BASE`] up to the power/toughness counters, then from
+/// [`PLAIN_COUNTER_HIGH`] up; `None` past the list, and never 0xFF, "any kind".
 pub const fn plain_counter_id(i: u8) -> Option<u8> {
-    if (i as usize) < PLAIN_COUNTERS.len() && i < 0x80 - PLAIN_COUNTER_BASE {
+    if (i as usize) >= PLAIN_COUNTERS.len() {
+        None
+    } else if i < PLAIN_ABOVE {
         Some(PLAIN_COUNTER_BASE + i)
     } else {
-        None
+        Some(PLAIN_COUNTER_HIGH + (i - PLAIN_ABOVE))
     }
 }
+
+// A longer list needs more ids than a byte has left (0xFF is "any kind").
+const _: () =
+    assert!(PLAIN_COUNTERS.len() <= PLAIN_ABOVE as usize + (0xFF - PLAIN_COUNTER_HIGH) as usize);
 
 /// The keyword counters (CR 122.1b), named as the parser writes them without
 /// the `Counter` suffix. Append only: a [`super::Counter::Keyword`] is an index into

@@ -1,0 +1,31 @@
+# Four seats. A real creature (Oracle id 3f8182e5-4df5-4beb-a3b7-387ed1e86c99) keeps every
+# creature that has a counter of one name on it from untapping during its controller's
+# untap step (CR 502.3). Of two tapped creatures only the one without the counter untaps.
+scenario a-real-creature-with-the-named-counter-does-not-untap
+cites 502.3
+source cr-rule 502.3
+seats 4
+format commander
+tag counters oracle multiplayer untap static
+def "Frost Wyrm" oracle 3f8182e5-4df5-4beb-a3b7-387ed1e86c99
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Frost Wyrm" as @wyrm
+card p1 battlefield "Moss Bear" as @cold tapped counter ice 1
+card p1 battlefield "Moss Bear" as @warm tapped
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+decision p1 priority upkeep
+tapped @cold
+untapped @warm
+counter @cold ice 1
