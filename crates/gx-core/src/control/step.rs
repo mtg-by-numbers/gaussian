@@ -356,6 +356,11 @@ fn skipped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
 ) -> Result<Flow, StepError> {
     let prev = cx.read(f.at as usize + PREV, 1) as u8;
+    // CR 302.6: the turn has begun all the same.
+    if cx.read(f.at as usize + STEP, 1) as u8 == id::UNTAP {
+        let seat = active(cx.g);
+        super::follow::while_out::untap_skipped(cx, seat)?;
+    }
     cx.pop()?;
     super::turn::step_skipped(cx, prev)?;
     Ok(Flow::Continue)

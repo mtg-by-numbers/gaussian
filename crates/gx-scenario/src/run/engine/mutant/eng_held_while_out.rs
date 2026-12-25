@@ -15,6 +15,10 @@ group! {
     HeldWhileOutByAnyone,
     /// An Aura that is phased out with the permanent counts as gone.
     HeldWhileOutUnderAnAura,
+    /// Nothing is remembered in a turn whose untap step is skipped.
+    HeldWhileOutNeedsAnUntapStep,
+    /// An untap step added to a turn counts as the beginning of it.
+    HeldWhileOutInAnAddedUntap,
 }
 
 /// The name each variant turns on.
@@ -23,6 +27,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::HeldWhileOutStays, "held-while-out-stays"),
     (M::HeldWhileOutByAnyone, "held-while-out-by-anyone"),
     (M::HeldWhileOutUnderAnAura, "held-while-out-under-an-aura"),
+    (M::HeldWhileOutNeedsAnUntapStep, "held-while-out-needs-an-untap-step"),
+    (M::HeldWhileOutInAnAddedUntap, "held-while-out-in-an-added-untap"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -45,6 +51,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["302.6"],
         &["a-phased-out-creature-whose-control-ends-in-its-owners-turn-is-new"],
     ),
+    (
+        M::HeldWhileOutNeedsAnUntapStep,
+        &["302.6"],
+        &["a-creature-back-while-phased-out-can-tap-after-a-skipped-untap-step"],
+    ),
+    (
+        M::HeldWhileOutInAnAddedUntap,
+        &["302.6"],
+        &["a-creature-back-during-the-turn-is-new-after-an-added-untap-step"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -53,4 +69,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::HeldWhileOutStays, "gx-core::control::follow"),
     (M::HeldWhileOutByAnyone, "gx-core::control::follow"),
     (M::HeldWhileOutUnderAnAura, "gx-core::control::follow"),
+    (M::HeldWhileOutNeedsAnUntapStep, "gx-core::control::follow"),
+    (M::HeldWhileOutInAnAddedUntap, "gx-core::control::follow"),
 ];

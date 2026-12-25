@@ -5,6 +5,7 @@
 
 use super::ScenarioProgram;
 use gx_prog::enter::Entry;
+use gx_prog::spell::On;
 use gx_view::ce::part::features::static_reads_hand_or_stack as reads;
 use gx_view::ce::part::layer;
 use gx_view::ce::part::static_cond::{DYNAMIC, TEN_PERMANENTS, UNLESS_OTHER_POWER};
@@ -51,6 +52,8 @@ pub(super) struct Has {
     pub(super) yard_triggers: bool,
     /// Any def's "whenever you commit a crime" (`Program::has_crimes`, CR 700.13).
     pub(super) crimes: bool,
+    /// Any def's "damage is prevented" (`Program::has_prevented_trigger`, CR 615.13).
+    pub(super) prevented: bool,
     /// Any def's ops give a seat a rule for the turn (`Program::has_turn_rules`, CR 611.2a).
     pub(super) turn_rules: bool,
     /// Any def's condition or count reads the crime tally (CR 700.13, 500.4).
@@ -134,11 +137,8 @@ impl ScenarioProgram {
             flex_pips: any(|r| !r.flex.is_empty()),
             mana_trigger: false,
             yard_triggers: any(|r| r.triggers.iter().any(super::serve::from_yard)),
-            crimes: any(|r| {
-                r.triggers
-                    .iter()
-                    .any(|t| t.on == gx_prog::spell::On::CommitsCrime)
-            }),
+            prevented: any(|r| r.triggers.iter().any(|t| t.on == On::DamagePrevented)),
+            crimes: any(|r| r.triggers.iter().any(|t| t.on == On::CommitsCrime)),
             crime_reads: false,
             turn_rules: turn_rules(rows),
         };

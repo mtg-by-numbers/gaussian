@@ -491,6 +491,8 @@ impl Program for ScenarioProgram {
         gx_view::ce::part::counts_crimes(self.has.crimes, self.has.crime_reads)
     }
     #[rustfmt::skip]
+    fn has_prevented_trigger(&self) -> bool { self.has.prevented }
+    #[rustfmt::skip]
     fn has_graveyard_triggers(&self) -> bool { self.has.yard_triggers }
     fn trigger_zone(&self, card: u16, face: u8, i: u8) -> u8 {
         let t = self.face_row(card, face).and_then(|r| self.rows.get(r));

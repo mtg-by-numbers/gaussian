@@ -101,6 +101,8 @@ pub(crate) struct Rare {
     pub(crate) damage_pairs: bool,
     /// `Program::reads_arrivals`: some row reads the graveyard arrival code (CR 400.7).
     pub(crate) arrivals: bool,
+    /// `Program::has_prevented_trigger`: some row has the trigger (CR 615.13).
+    pub(crate) prevented: bool,
     /// `Program::rare`: the word, set once the book is whole ([`Rare::with_word`]).
     pub(crate) word: u32,
     /// Some row has a state trigger (CR 603.8).
@@ -117,6 +119,11 @@ impl Rare {
             spell_copy: rows.iter().any(Row::copies_spell),
             damage_pairs: rows.iter().any(Row::reads_damage_pairs),
             arrivals: rows.iter().any(Row::reads_arrivals),
+            prevented: (rows.iter()).any(|r| {
+                r.triggers
+                    .iter()
+                    .any(|t| t.on == gx_prog::spell::On::DamagePrevented)
+            }),
             word: 0,
             state: rows
                 .iter()
@@ -153,6 +160,9 @@ macro_rules! rare_methods {
         }
         fn reads_arrivals(&$s) -> bool {
             $s.rare.arrivals
+        }
+        fn has_prevented_trigger(&$s) -> bool {
+            $s.rare.prevented
         }
         fn rare(&$s) -> u32 {
             $s.rare.word

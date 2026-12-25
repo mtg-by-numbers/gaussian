@@ -501,9 +501,9 @@ pub trait Program {
     /// program, so a spell or ability looks for a crime only when it is true,
     /// and a card that asks if one was committed this turn finds it counted.
     /// False by default.
-    fn has_crimes(&self) -> bool {
-        false
-    }
+    #[rustfmt::skip]    fn has_crimes(&self) -> bool { false }
+    /// Whether some card has a "damage is prevented" trigger (CR 615.13): only then is it noted.
+    #[rustfmt::skip]    fn has_prevented_trigger(&self) -> bool { false }
     /// Whether some face has madness (CR 702.35a): a fact of the program, so
     /// a batch looks for a madness exile only when it is true. False by default.
     fn has_madness(&self) -> bool {
