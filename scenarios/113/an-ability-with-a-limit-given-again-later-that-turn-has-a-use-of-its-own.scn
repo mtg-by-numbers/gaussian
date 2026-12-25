@@ -1,9 +1,9 @@
-# CR 113.2c, 603.2h: Card G (Oracle id d5e5cf55-eb9e-4f01-9056-791215411b27) gives Card E (Oracle id
+# CR 113.2c: Card G (Oracle id d5e5cf55-eb9e-4f01-9056-791215411b27) gives Card E (Oracle id
 # 68954295-54e3-4303-a6bc-fc4547a4e3a3) an ability that triggers as it becomes tapped, only once
 # each turn. With one Card G it triggers once in the turn. Then Card H (Oracle id
 # 83b43aba-bf9c-4da2-967d-9daa632e97d2) makes a token copy of Card G, whose instance has its use left.
 scenario an-ability-with-a-limit-given-again-later-that-turn-has-a-use-of-its-own
-cites 113.2c 603.2h
+cites 113.2c
 source cr-rule 113.2c
 seats 4
 format commander

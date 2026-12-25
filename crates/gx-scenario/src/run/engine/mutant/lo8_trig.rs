@@ -55,7 +55,7 @@ group! {
     /// or with counters (wrong, CR 614.12, 613.1f, 611.2e).
     ArrivalNoAbilitiesKeepsEnterModifiers,
     /// Two effects that each give an object one "only once each turn" ability
-    /// give it one use, not one for each instance (wrong, CR 113.2c, 603.2h).
+    /// give it one use, not one for each instance (wrong, CR 113.2c).
     LikeInstancesShareALimit,
 }
 
