@@ -2134,7 +2134,8 @@ answering the window with those abilities in slot order, less the
   can miss a payment, as where a land has another ability for restricted mana too. A plan of
   nothing but sources that tap themselves, one at least for a mana cost, is begun, one step at each
   opening. One that takes life, deals damage, gives an object up, leaves a colour to pick or uses convoke is
-  the seat's. The judge does not weigh creatures against other sources as the rule does.
+  the seat's. So is one with a source whose ability does more than tap it for mana: takes or puts a counter,
+  or keeps it tapped through an untap step (its whole cost and effect are read, `only_taps`). The judge does not weigh creatures against other sources as the rule does.
 - **A source that gives up an object it chooses, after it.** When the filter
   step gives none and the potential pays the locked total (`activate::chosen`),
   the rule activates the lowest-slot, lowest-index ready mana ability with
