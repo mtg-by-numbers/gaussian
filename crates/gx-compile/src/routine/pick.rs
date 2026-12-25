@@ -55,13 +55,13 @@ fn kept_set(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal>
     if !c.adds.is_empty() {
         return Err("engine:pick in a mana ability".into());
     }
-    if t.batched {
-        return Err("engine:pick in a batch".into());
-    }
     // CR 101.4, 608.2e: the picks of every player are made before anything is done with them, and
     // the body of a loop over players would use one player's before the next has picked.
     if !t.bound.is_empty() {
         return Err("engine:each player picks".into());
+    }
+    if t.batched {
+        return Err("engine:pick in a batch".into());
     }
     c.picks_group |= matches!(x.from, ObjSet::EventGroup);
     let set = sacrifice::free_set(t, "pick")?;

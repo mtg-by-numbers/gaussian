@@ -15,7 +15,8 @@
 //! with each read of the choice marked by the id. A read it cannot mark refuses
 //! `shape:pick read`, and a choice no later instruction reads
 //! `Operation::ChooseObjects`; a library, or a hand another player would have to be
-//! shown, `shape:pick set`; any other constraint its own kind.
+//! shown, `shape:pick set`; a set tested by a card name, `shape:pick name`; any other
+//! constraint its own kind.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
@@ -347,6 +348,11 @@ fn picked(
     }
     let by = player_ref(by)?;
     let from = lower_set(reads.from)?;
+    // CR 201.4: inside a token's ability a card's name is read as the token's own, so a pick by
+    // name would offer nothing.
+    if by_name(reads.from) {
+        return Err(shape("pick name"));
+    }
     if !open(&from, by, at_random) {
         return Err(shape("pick set"));
     }
@@ -381,6 +387,16 @@ fn counted(c: &Value) -> Result<(Option<gx_ir::value::Value>, bool), Refusal> {
         }
     }
     Err(shape("pick count"))
+}
+
+/// Whether the set `v` tests a card name.
+fn by_name(v: &Value) -> bool {
+    kind(v) == Some("Name")
+        || match v {
+            Value::Obj(m) => m.iter().any(|(_, x)| by_name(x)),
+            Value::Arr(xs) => xs.iter().any(by_name),
+            _ => false,
+        }
 }
 
 /// Whether `by` can see every object of `s` to pick among them: no library, and

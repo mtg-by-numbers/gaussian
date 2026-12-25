@@ -100,4 +100,7 @@ fn a_library_and_another_constraint_are_refused() {
         names.expect_err("names"),
         "SelectionConstraint::DifferentNames"
     );
+    let named = cards("Graveyard").replace(r#""kind":"CardType","args":"Creature""#, r#""kind":"Name","args":"Stub""#);
+    let by_name = lower(&[choose(r#""AnyNumber""#, &named, "[]"), to_hand(SELECTED)]);
+    assert_eq!(by_name.expect_err("a card name"), "shape:pick name");
 }
