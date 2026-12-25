@@ -82,40 +82,21 @@ pub fn numbering_ok<G: Source + ?Sized, D: Buffer + ?Sized>(
             return false;
         };
         i = next;
-        // CR 122.1c, 122.1h: its shield and finality counters' rules entries follow.
-        let rules = repl_index::counter_defs(&f, slot);
+        // The rules entries that follow, in this order: its shield and finality counters' (CR 122.1c,
+        // 122.1h), a commander's (903.9b), its draw entry while it is in a library (121.1), an
+        // unearthed permanent's (702.84a) and a rebound spell's (702.88a).
+        let rules = [
+            (commanders && repl_index::commander_here(slot, f.n)).then(repl_index::commander_def),
+            (commanders && repl_index::commander_drawable(slot, f.n))
+                .then(repl_index::commander_draw_def),
+            repl_index::unearth_here(&f, slot, si).then(repl_index::unearth_def),
+            repl_index::rebound::here(prog, &f, slot, si).then(repl_index::rebound::def),
+        ];
+        let rules = repl_index::counter_defs(&f, slot).chain(rules.into_iter().flatten());
         let Some(next) = numbered(&idx, i, src, rules) else {
             return false;
         };
         i = next;
-        // A commander's 903.9b rules entry follows its slot's own entries.
-        if commanders && repl_index::commander_here(slot, f.n) {
-            if idx.entry(i) != repl_index::entry_of(&repl_index::commander_def(), src, NIL) {
-                return false;
-            }
-            i += 1;
-        }
-        // Its draw entry, while it is in a library (CR 121.1).
-        if commanders && repl_index::commander_drawable(slot, f.n) {
-            if idx.entry(i) != repl_index::entry_of(&repl_index::commander_draw_def(), src, NIL) {
-                return false;
-            }
-            i += 1;
-        }
-        // An unearthed permanent's 702.84a rules entry follows.
-        if repl_index::unearth_here(&f, slot, si) {
-            if idx.entry(i) != repl_index::entry_of(&repl_index::unearth_def(), src, NIL) {
-                return false;
-            }
-            i += 1;
-        }
-        // A rebound spell's 702.88a rules entry follows.
-        if repl_index::rebound::here(prog, &f, slot, si) {
-            if idx.entry(i) != repl_index::entry_of(&repl_index::rebound::def(), src, NIL) {
-                return false;
-            }
-            i += 1;
-        }
     }
     shields_numbered(g, &idx, i)
 }
