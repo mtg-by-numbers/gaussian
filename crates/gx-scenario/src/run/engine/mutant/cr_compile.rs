@@ -253,6 +253,7 @@ impl super::Mutation {
             Self::DiscardPicked(m) => Some(super::discard_picked::toggle(m)),
             Self::RevealSet(m) => Some(super::reveal_set::toggle(m)),
             Self::DieRoll(m) => Some(super::die_roll::toggle(m)),
+            Self::TokenMakerName(m) => Some(super::token_maker_name::toggle(m)),
             Self::CombatLeaves(m) => Some(super::combat_leaves::toggle(m)),
             Self::CountedPayment(m) => Some(super::counted_payment::toggle(m)),
             Self::PaidObject(m) => Some(super::paid_object::toggle(m)),
