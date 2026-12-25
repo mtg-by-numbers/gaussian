@@ -1,0 +1,40 @@
+# Two creatures that cost {2} each to block with. One land taps itself and one of them for two
+# mana, and the other taps for one: three mana in all. That pays for one block, and not for the {4}
+# that both cost together (CR 509.1d, 509.1e). With no other block to choose, the first is paid for.
+scenario a-second-block-is-not-offered-when-both-costs-cannot-be-paid
+cites 509.1d 509.1e
+source cr-rule 509.1e
+seats 2
+format duel
+tag combat mana
+def "Card A" creature 2/2
+def "Card B" creature 1/1 block-cost "{2}" self activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Card C" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}{B} cost tap 1 "creature"
+
+[setup]
+card p1 battlefield "Card A" as @atk
+card p2 battlefield "Card B" as @one
+card p2 battlefield "Card B" as @two
+card p2 battlefield "Card C" as @land
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @atk p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @one @atk
+offered block @two @atk
+
+[actions]
+p2 block @one @atk
+
+[expect]
+decision p2 choose blockers
+not-offered block @two @atk

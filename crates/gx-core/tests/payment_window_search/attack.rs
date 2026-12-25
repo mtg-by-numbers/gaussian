@@ -1,7 +1,8 @@
-//! Attacks under a cost, beside the player that knows only the rules (CR 508.1d, 508.1f, 508.1h to
-//! 508.1j, 605.3a; #6979): at each step of a declaration, an attack is listed when the total of
-//! all attackers can be paid once they are tapped, and only then; and what is declared can be
-//! paid at the mana window.
+//! Attacks and blocks under a cost, beside the player that knows only the rules (CR 508.1d, 508.1f,
+//! 508.1h to 508.1j, 509.1d to 509.1f, 605.3a; #6979, #7074): at each step of a declaration, an
+//! attack is listed when the total of all attackers can be paid once they are tapped, and only
+//! then; a block the same, but nothing taps for it; and what is declared can be paid at the mana
+//! window.
 
 use std::collections::BTreeSet;
 
@@ -10,12 +11,25 @@ use gx_core::legal::operand::{self, Action};
 
 use super::engine::{Payment, Spot};
 use super::player::{Ask, Bill};
-use super::{CARDS, DRAWN, Draw, Mode, STARTS, TWINS, first, ty};
+use super::{CARDS, DRAWN, Draw, Mode, NO, Start, TWINS, first, ty};
 
-/// What each attacker of the taxed seat costs.
+/// What each attacker of the taxed seat costs, and each blocker of its creature.
 pub const TOLL: u8 = 2;
 
-/// The attackers declared, a bit each, and how many of them attack the taxed seat.
+/// The cards in hand and in the graveyard a board starts with.
+static STARTS: [Start; 3] = [start(1, 1), start(0, 2), start(1, 0)];
+
+const fn start(hand: u8, yard: u8) -> Start {
+    Start {
+        name: "",
+        hand,
+        yard,
+        free: NO,
+        bound: NO,
+    }
+}
+
+/// The attackers or blockers declared, a bit each, and how many of them cost mana.
 #[derive(Clone, Copy)]
 struct Declared {
     all: u8,
@@ -25,39 +39,56 @@ struct Declared {
 struct Battle<'a> {
     bill: Bill<'a>,
     play: Payment,
+    /// The seat blocks.
+    block: bool,
     board: String,
-    /// The cards in hand: the seat has drawn one.
-    hand: u8,
+    /// The cards in hand and in the graveyard when it declares: the seat may have drawn some.
+    held: (u8, u8),
     found: Vec<String>,
     asked: u32,
 }
 
 impl Battle<'_> {
+    fn kind(&self) -> DecisionKind {
+        if self.block {
+            DecisionKind::DeclareBlockers
+        } else {
+            DecisionKind::DeclareAttackers
+        }
+    }
+
     /// Whether some way pays for `d`.
     fn pays(&self, d: Declared) -> bool {
         let mut from = first(&STARTS[0], (0, 0, 0, d.taxed * TOLL));
-        (from.tapped, from.hand) = (d.all, self.hand);
+        from.tapped = if self.block { 0 } else { d.all };
+        (from.hand, from.yard) = self.held;
         self.bill.finishes(from)[&(from, Ask::Window)]
     }
 
-    /// The attacks listed at `spot`: the creature, whether at the taxed seat, the answer's place.
+    /// The attacks or blocks listed at `spot`: the creature, whether it costs mana, the answer's
+    /// place.
     fn listed(&mut self, spot: &mut Spot) -> Vec<(u8, bool, usize)> {
         let mut out = vec![];
         for (i, &code) in self.play.list_apart(spot).iter().enumerate() {
-            if let Action::Attack { slot, target } = operand::decode(code) {
-                let toll = target == operand::Ref::Seat(self.play.taxed());
-                out.push((self.play.place(slot).unwrap(), toll, i));
-            }
+            let (slot, toll) = match operand::decode(code) {
+                Action::Attack { slot, target } => {
+                    (slot, target == operand::Ref::Seat(self.play.taxed()))
+                }
+                Action::Block { slot, .. } => (slot, true),
+                _ => continue,
+            };
+            out.push((self.play.place(slot).unwrap(), toll, i));
         }
         out
     }
 
-    /// Every attack that may be added to `d` at `spot`, creatures from `next` on.
+    /// Every attack or block that may be added to `d` at `spot`, creatures from `next` on.
     fn declare(&mut self, mut spot: Spot, d: Declared, next: u8, path: &str) {
         let list = self.listed(&mut spot);
         let creatures = self.bill.all().filter(|&p| self.bill.is(p, ty::CREATURE));
+        let tolls: &[bool] = if self.block { &[true] } else { &[true, false] };
         for p in creatures.filter(|&p| p >= next).collect::<Vec<_>>() {
-            for toll in [true, false] {
+            for &toll in tolls {
                 self.asked += 1;
                 let to = Declared {
                     all: d.all | 1 << p,
@@ -76,7 +107,7 @@ impl Battle<'_> {
                     Some(&(.., i)) => {
                         let after = self.play.answer(&spot, i);
                         self.finish(&after, &what);
-                        if after.asked.kind == DecisionKind::DeclareAttackers {
+                        if after.asked.kind == self.kind() {
                             self.declare(after, to, p + 1, &what);
                         }
                     }
@@ -89,7 +120,7 @@ impl Battle<'_> {
     /// Ends the declaration at `spot` and looks for a run of answers that pays for it.
     fn finish(&mut self, spot: &Spot, what: &str) {
         let mut spot = spot.clone();
-        if spot.asked.kind == DecisionKind::DeclareAttackers {
+        if spot.asked.kind == self.kind() {
             let done = |&c: &u32| operand::decode(c) == Action::Done;
             let Some(i) = self.play.list(&mut spot).iter().position(done) else {
                 self.found.push(format!("UNENDED {}:{what}", self.board));
@@ -101,7 +132,7 @@ impl Battle<'_> {
         while let Some(mut s) = open.pop() {
             match s.asked.kind {
                 DecisionKind::Priority => return,
-                DecisionKind::DeclareAttackers => continue,
+                k if k == self.kind() => continue,
                 _ => {}
             }
             let list = self.play.list(&mut s);
@@ -120,26 +151,44 @@ impl Battle<'_> {
     }
 }
 
-/// What is wrong on a board, and how many attacks were asked about.
-fn walk(cards: &[usize], reads: bool) -> (Vec<String>, u32) {
+/// What is wrong on a board, and how many attacks or blocks were asked about.
+fn walk(cards: &[usize], start: &Start, block: bool, reads: bool) -> (Vec<String>, u32) {
     let bill = Bill {
         cards,
         mode: Mode::Plain,
         fixed: false,
     };
     let names: Vec<_> = cards.iter().map(|&c| CARDS[c].name).collect();
-    let (play, spot) = Payment::attack(cards, &STARTS[0], reads);
-    let hand = play.seen(&spot).hand;
+    let (play, spot, asked) = if block {
+        Payment::block(cards, start)
+    } else {
+        let (play, spot) = Payment::attack(cards, start, reads);
+        (play, spot, true)
+    };
+    let seen = play.seen(&spot);
     let mut b = Battle {
-        hand,
+        // The spell of `Mode::Plain` stays in hand, and `Seen` does not count it.
+        held: (seen.hand + 1, seen.yard),
         bill,
         play,
-        board: names.join(" "),
+        block,
+        board: format!("{} +{}/{}", names.join(" "), start.hand, start.yard),
         found: vec![],
         asked: 0,
     };
     let none = Declared { all: 0, taxed: 0 };
-    b.declare(spot, none, 0, "");
+    if asked {
+        b.declare(spot, none, 0, "");
+        return (b.found, b.asked);
+    }
+    let creatures = b.bill.all().filter(|&p| b.bill.is(p, ty::CREATURE));
+    for p in creatures.collect::<Vec<_>>() {
+        b.asked += 1;
+        if b.pays(Declared { all: 1 << p, taxed: 1 }) {
+            let what = format!("HIDDEN {}: {}!, no block at all", b.board, b.bill.name(p));
+            b.found.push(what);
+        }
+    }
     (b.found, b.asked)
 }
 
@@ -165,7 +214,7 @@ fn an_attack_is_listed_when_what_its_tap_or_a_land_turns_on_can_pay() {
     for n in 0..120 {
         let mut cards = vec![place("FORGE"), place(TURNS[1 + n % 2])];
         cards.extend((0..2 + draw.next(3)).map(|_| place(TURNS[draw.next(TURNS.len())])));
-        let (f, a) = walk(&cards, false);
+        let (f, a) = walk(&cards, &STARTS[n % 3], false, false);
         asked += a;
         let known = |f: &String| waits(&cards) && f.starts_with("HIDDEN");
         left += f.iter().filter(|f| known(f)).count();
@@ -182,10 +231,10 @@ fn an_attack_is_listed_when_what_its_tap_or_a_land_turns_on_can_pay() {
 fn an_attack_is_listed_when_its_taps_lower_a_count_of_untapped_creatures() {
     let (mut draw, mut found, mut asked) = (Draw(6), vec![], 0);
     let place = |name| CARDS.iter().position(|c| c.name == name).unwrap();
-    for _ in 0..60 {
+    for n in 0..60 {
         let mut cards: Vec<_> = ["FORGE", "SWARM", "HUSK"].map(place).to_vec();
         cards.extend((0..draw.next(4)).map(|_| place(["HUSK", "SWARM", "LENS"][draw.next(3)])));
-        let (f, a) = walk(&cards, false);
+        let (f, a) = walk(&cards, &STARTS[n % 3], false, false);
         asked += a;
         found.extend(f);
     }
@@ -193,10 +242,9 @@ fn an_attack_is_listed_when_its_taps_lower_a_count_of_untapped_creatures() {
     assert!(found.is_empty(), "{} of {asked}: {found:#?}", found.len());
 }
 
-/// The boards of one seed; `GX_ATTACKS` walks more of them.
-#[test]
-fn an_attack_is_listed_when_its_cost_can_be_paid() {
-    let n: u32 = std::env::var("GX_ATTACKS").map_or(60, |n| n.parse().unwrap());
+/// `n` boards of one seed, `least` questions or more a board; `GX_ATTACKS` walks more of them.
+fn search(block: bool, n: u32, least: u32) {
+    let n: u32 = std::env::var("GX_ATTACKS").map_or(n, |n| n.parse().unwrap());
     let mut draw = Draw(9);
     let (mut found, mut asked, mut boards) = (vec![], 0, 0);
     while boards < n {
@@ -209,14 +257,25 @@ fn an_attack_is_listed_when_its_cost_can_be_paid() {
         boards += 1;
         // Once more with something on the board that reads what is tapped: the attackers are then
         // tapped while the question is asked.
-        for reads in [false, true] {
-            let (f, a) = walk(&cards, reads);
+        for reads in [false, true].into_iter().take(1 + usize::from(!block)) {
+            let (f, a) = walk(&cards, &STARTS[boards as usize % 3], block, reads);
             found.extend(f);
             asked += a;
         }
     }
-    assert!(asked > 14 * n, "{asked}");
+    assert!(asked > least * n, "{asked}");
     assert!(found.is_empty(), "{} of {asked}: {found:#?}", found.len());
+}
+
+#[test]
+fn an_attack_is_listed_when_its_cost_can_be_paid() {
+    search(false, 60, 14);
+}
+
+#[test]
+fn a_block_is_listed_when_its_cost_can_be_paid() {
+    // Few boards ask much of a block: a count of the mana alone is wrong on 2 of these.
+    search(true, 240, 2);
 }
 
 /// With no undo mark left, or no room in its buffer for the taps of all attackers, an attack is

@@ -129,7 +129,7 @@ impl Payment {
     /// The position in which the seat may attack with `cards`, and the seat after it has a
     /// [`TOLL`]; with `reads` something on the board reads what is tapped.
     pub fn attack(cards: &[usize], start: &Start, reads: bool) -> (Self, Spot) {
-        let (mut me, mut at) = Self::taxed_game(cards, start, reads);
+        let (mut me, mut at) = Self::taxed_game(cards, start, (false, reads));
         while at.asked.kind != DecisionKind::DeclareAttackers {
             let pass = me
                 .list(&mut at)
@@ -141,10 +141,38 @@ impl Payment {
         (me, at)
     }
 
+    /// The position in which the seat may block, with `cards`, a creature that costs
+    /// [`super::super::attack::TOLL`] to block, and whether it is asked for blocks at all: if not,
+    /// the position in which that creature may attack.
+    pub fn block(cards: &[usize], start: &Start) -> (Self, Spot, bool) {
+        use legal::operand::{Ref, decode};
+        let (mut me, mut at) = Self::taxed_game(cards, start, (true, false));
+        let (seat, raider) = (Ref::Seat(me.seat), me.taxed());
+        let mut before: Option<Spot> = None;
+        while at.asked.kind != DecisionKind::DeclareBlockers {
+            let list = me.list(&mut at);
+            let find = |f: &dyn Fn(Action) -> bool| list.iter().position(|&c| f(decode(c)));
+            let hits = find(&|a| matches!(a, Action::Attack { target, .. } if target == seat));
+            let attacks = at.asked.kind == DecisionKind::DeclareAttackers;
+            let raid = hits.filter(|_| attacks && at.asked.seat == raider);
+            if let Some(b) = before.take_if(|_| attacks && (raid.is_some() || at.asked.seat != raider)) {
+                return (me, b, false);
+            }
+            if raid.is_some() {
+                before = Some(at.clone());
+            }
+            // Else the first answer: what is discarded as the turn ends.
+            let on = || find(&|a| matches!(a, Action::Pass | Action::Done));
+            at = me.answer(&at, raid.or_else(on).unwrap_or(0));
+        }
+        assert_eq!(Ref::Seat(at.asked.seat), seat);
+        (me, at, true)
+    }
+
     /// A game with `cards`, and a [`TOLL`] of the seat after.
-    fn taxed_game(cards: &[usize], start: &Start, reads: bool) -> (Self, Spot) {
+    fn taxed_game(cards: &[usize], start: &Start, (raid, reads): (bool, bool)) -> (Self, Spot) {
         let (mut me, mut at) = Self::new(cards, (0, 0, 0, 0), Mode::Plain, start);
-        (me.book.toll, me.book.reads) = (true, reads);
+        (me.book.toll, me.book.raid, me.book.reads) = (true, raid, reads);
         let taxed = me.taxed();
         me.with(&mut at, |cx| {
             let (b, to) = (

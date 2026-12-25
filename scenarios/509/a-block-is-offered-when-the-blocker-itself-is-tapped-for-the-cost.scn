@@ -1,0 +1,47 @@
+# A creature that costs {2} to block with, and a land that taps itself and a creature for
+# two mana. Nothing taps as blocks are chosen (CR 509.1a), so the blocker is there to be tapped
+# for the land while the cost is paid (CR 509.1e), and it blocks once it is paid (CR 509.1f, 509.1g).
+scenario a-block-is-offered-when-the-blocker-itself-is-tapped-for-the-cost
+cites 509.1d 509.1e 509.1f
+source cr-rule 509.1e
+seats 2
+format duel
+tag combat mana
+def "Card A" creature 2/2
+def "Card B" creature 1/1 block-cost "{2}" self activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Card C" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}{B} cost tap 1 "creature"
+
+[setup]
+card p1 battlefield "Card A" as @atk
+card p2 battlefield "Card B" as @one
+card p2 battlefield "Card C" as @land
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @atk p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @one @atk
+
+[actions]
+p2 block @one @atk
+
+[expect]
+decision p2 choose blockers
+offered activate @land 0
+
+[actions]
+p2 activate @land
+p2 choose @one
+
+[expect]
+tapped @one
+blocking @one
+blocked @atk

@@ -41,6 +41,13 @@ static TOLLS: [Check; 1] = [Check {
     by: Filter::ANY,
 }];
 
+/// A creature that costs its controller's opponents mana to block (CR 509.1d).
+static RAIDER: [Check; 1] = [Check {
+    kind: Kind::BlockCost,
+    scope: Scope::BlockingThis,
+    ..TOLLS[0]
+}];
+
 /// A leg of `kind` taking `n` objects of the card types `types` (0: any).
 pub const fn of(kind: u8, n: u16, types: u16) -> Leg {
     let mut f = Filter::ANY;
@@ -116,6 +123,8 @@ struct Book {
     flex: bool,
     /// A [`TOLL`] is about.
     toll: bool,
+    /// It is a creature that costs mana to block.
+    raid: bool,
     /// It works only while it is untapped, though it does nothing (CR 611.3a): the board reads what
     /// is tapped.
     reads: bool,
@@ -192,6 +201,7 @@ impl Book {
             casting,
             flex,
             toll: false,
+            raid: false,
             reads: false,
             forgets: None,
             given: board.last().copied().filter(|_| mode.gives()),
@@ -222,6 +232,9 @@ impl Program for Book {
             if card.types & ty::CREATURE != 0 {
                 (f.power, f.toughness) = (if c == battle::SWARM { 5 } else { 1 }, 1);
             }
+        }
+        if c == TOLL && self.raid {
+            (f.types, f.power, f.toughness) = (ty::CREATURE, 1, 1);
         }
         f.name = u32::from(c);
         f
@@ -331,7 +344,11 @@ impl Program for Book {
         self.toll
     }
     fn combat_checks(&self, c: u16, _: u8) -> &[Check] {
-        if c == TOLL { &TOLLS } else { &[] }
+        match c {
+            TOLL if self.raid => &RAIDER,
+            TOLL => &TOLLS,
+            _ => &[],
+        }
     }
     fn features(&self) -> Features {
         Features {

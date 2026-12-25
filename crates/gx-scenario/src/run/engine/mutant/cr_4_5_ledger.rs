@@ -27,6 +27,9 @@ group! {
     /// A creature that blocks two attackers pays its cost to block for each of
     /// them (CR 509.1d).
     BlockCostPerAttacker,
+    /// Whether a block's cost can be paid is told by how much mana there could
+    /// be alone, not by which abilities can be used together (CR 509.1e, 605.3a).
+    BlockCostJudgeUnread,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -37,6 +40,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::BlockCostUnpaid, "block-cost-unpaid"),
     (M::BlockPaidRolledBack, "block-paid-rolled-back"),
     (M::BlockCostPerAttacker, "block-cost-per-attacker"),
+    (M::BlockCostJudgeUnread, "block-cost-judge-unread"),
 ];
 
 /// No row is rule-wide: each is claim-scoped to its scenarios.
@@ -74,6 +78,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-cost-to-block-one-player-s-creatures-is-paid-once-for-each-blocker",
         ],
     ),
+    (
+        M::BlockCostJudgeUnread,
+        &["509.1e"],
+        &["a-block-is-offered-when-the-blocker-itself-is-tapped-for-the-cost"],
+    ),
 ];
 
 /// The module each wrong engine breaks (the rule-map Home column).
@@ -85,6 +94,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BlockCostUnpaid, "gx-core::control::combat::pay"),
     (M::BlockPaidRolledBack, "gx-core::control::combat::pay"),
     (M::BlockCostPerAttacker, "gx-core::control::combat::checks"),
+    (M::BlockCostJudgeUnread, "gx-core::control::combat::afford"),
 ];
 
 /// The `after` hook reads the slots as they were.

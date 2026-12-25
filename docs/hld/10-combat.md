@@ -461,6 +461,9 @@ a land tapped for mana may turn the source on, and the answer is the one on the 
 before the taps. That one can be wrong both ways: a source that is off there too, and
 that only a land tapped for the payment turns on, is not counted.
 
+A block is offered by the same check, one total for all of the seat's blockers
+(509.1d, 509.1e): nothing taps for it, so a blocker may still be tapped for the cost.
+
 Myriad (702.116a, 702.116b) is one `On::Attacks` row per instance
 (`gx-compile::mech::myriad`): the controller's `CHOOSE_MAY` for each opponent
 but the defending player in turn order, then one batch of
