@@ -3,6 +3,7 @@
 
 pub(super) mod empower;
 mod learn;
+mod skip;
 
 use super::filter::{number, obj_ref, player_ref, player_set, set, set_list};
 use super::{Refusal, args, kind, shape};
@@ -58,6 +59,9 @@ pub(super) fn turn_phase(a: &Value, act: &Value) -> Option<Result<Vec<Effect>, R
     let actor = field(a, "actor");
     if let Some(x) = act.get("TakeExtraTurn") {
         return Some(extra_turn(actor, x));
+    }
+    if let Some(x) = act.get("Skip") {
+        return Some(skip::lower(actor, x));
     }
     if let Some(x) = act.get("Monstrosity") {
         return Some(monstrosity(actor, x));

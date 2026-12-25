@@ -97,3 +97,29 @@ fn becomes_monstrous_trigger_compiles_and_refuses_x() {
         Some("compile:X in a trigger".to_owned())
     );
 }
+
+#[test]
+fn skip_next_compiles_for_controller_event_subject_and_stacking() {
+    let text = compile(KeywordAct::SkipNext {
+        player: PlayerRef::You,
+        part: 4,
+    })
+    .expect("compiles");
+    assert_eq!(count(&text, "SKIP_NEXT ctx.controller, #4"), 1, "{text}");
+
+    let ev_text = compile(KeywordAct::SkipNext {
+        player: PlayerRef::EventSubject,
+        part: 0,
+    })
+    .expect("compiles");
+    assert_eq!(count(&ev_text, "SKIP_NEXT ctx.event_a, #0"), 1, "{ev_text}");
+
+    assert_eq!(
+        compile(KeywordAct::SkipNext {
+            player: PlayerRef::You,
+            part: 5,
+        })
+        .err(),
+        Some("compile:skip part".to_owned())
+    );
+}
