@@ -6,7 +6,7 @@
 //! "X target" word (never decided: the cursor skips it) and, after its other places,
 //! one pick per unit of the announced X: entries `start..start + X` of the targets
 //! run, each decided with the word's spec, an earlier pick never offered again.
-//! Every write names the run's whole count `start + X` (at most [`MAX_RUN`]).
+//! Every write names the run's whole count `start + X` (at most [`MAX_TARGETS`]).
 //! [`enumerate`] and [`resume`] stand before `cast::enumerate` and `cast::resume`;
 //! `activate::targets::picks` is the activated ability's twin (CR 602.2b).
 //! Cost: a program with no run word (`Env::run_words` false) pays one bool test per
@@ -19,6 +19,10 @@
 //! unchosen (CR 601.2c, 115.1d). Under no X maximum ("any number") the run's count is
 //! fixed at its first write: the count of a run already written, else `start` plus the
 //! word's candidates, at most [`MAX_RUN`] ([`sized`]).
+//!
+//! An open run is allocated with at most [`MAX_RUN`] entries and grows when it is full with a
+//! candidate left ([`grows`]), up to [`MAX_TARGETS`], so a word with many candidates and few
+//! picks takes no more of the pool than it did. A run a spell divides over does not grow.
 //!
 //! A word a spell divides an amount over is open, and its run is sized by that amount as
 //! well: each pick takes at least 1 (CR 601.2d; `divide::run_cap`), and each chosen pick is
@@ -38,9 +42,9 @@
 //! a change would take the last target a displaced later pick could move to ([`must_keep`]).
 //! A copy's places of one word take the same rule (`cast::resolving::place_must_keep`).
 //!
-//! An "X target" word's X past the run's room, or an "up to X" or "any number" run full
-//! with a candidate left, is a counted capacity stall (D6; `Capacity::Pool`, as the
-//! `StackWord` fold names a run over [`MAX_RUN`]), never a shorter run.
+//! An "X target" word's X past [`most`], or an "up to X" or "any number" run of that size
+//! full with a candidate left, is a counted capacity stall (D6; `Capacity::Pool`), never a
+//! shorter run; so is a run the targets pool has no piece for.
 
 use gx_prog::filter::needs;
 use gx_prog::spell::{Spell, Target};
@@ -57,6 +61,9 @@ use crate::legal::{Sink, arg_of, class, class_of, code};
 use crate::target;
 
 const MAX_RUN: usize = stack_word::MAX_RUN;
+const MAX_TARGETS: usize = stack_word::MAX_TARGETS;
+/// The entries an open run grows by at once, at most.
+const GROW: usize = 32;
 const OBJECT: u32 = crate::legal::operand::OBJECT_BASE;
 
 /// Where the run word's place and picks lie in the targets run.
@@ -73,12 +80,12 @@ pub(crate) struct Run {
     /// Whether the picks are new targets for a run already chosen (CR 707.10c, 115.7a):
     /// each may keep the target it has.
     pub keep: bool,
-    /// Whether an "up to X" word's X asks more picks than the run holds: the run is
-    /// cut to its room, and filling it with a candidate left stalls ([`fits`]).
-    pub past: bool,
+    /// The most picks the announced X allows (CR 601.2c), `usize::MAX` when none bounds
+    /// the word: an open run full below it with a candidate left grows ([`grows`]).
+    pub x: usize,
 }
 
-/// How many picks a run starting at entry `start` holds at most.
+/// How many picks an open run starting at entry `start` is allocated with at most.
 pub(crate) fn room(start: usize) -> usize {
     // Engine point (CR 601.2c, 107.3): the old spread, the word held to the places
     // the others leave of eight (X at most `9 - start`).
@@ -90,8 +97,16 @@ pub(crate) fn room(start: usize) -> usize {
     end.saturating_sub(start)
 }
 
+/// How many picks a run starting at entry `start` holds at most.
+fn most(start: usize) -> usize {
+    match room(start) {
+        r if r < MAX_RUN.saturating_sub(start) => r,
+        _ => MAX_TARGETS.saturating_sub(start),
+    }
+}
+
 /// How many picks X is offered for in X window `w` (64 values from `64 * w`) of a run
-/// starting at `start`: every candidate, counted to the window's end. An X past [`room`]
+/// starting at `start`: every candidate, counted to the window's end. An X past [`most`]
 /// is a counted stall once announced ([`of`]), never a value left out (D6).
 pub(crate) fn offered(start: usize, w: u16) -> usize {
     // The old spread's engine point holds `room` to eight places: X is offered no further.
@@ -102,13 +117,12 @@ pub(crate) fn offered(start: usize, w: u16) -> usize {
     usize::from(w) * 64 + 64
 }
 
-/// The capacity stall of a run that needs `need` entries (D6): a targets run holds
-/// [`MAX_RUN`], as the `StackWord` fold counts it.
-fn full(need: usize) -> StepError {
+/// The capacity stall of a run that needs `need` entries and holds `free` (D6).
+fn full(need: usize, free: usize) -> StepError {
     StepError::Stall(CapacityExceeded {
         what: Capacity::Pool,
         need: need as u32,
-        free: MAX_RUN as u32,
+        free: free as u32,
     })
 }
 
@@ -122,7 +136,7 @@ pub(super) fn place_of(counts: u16, start: usize) -> Option<usize> {
 }
 
 /// The run word of `routine`, whose frame is at `at`, given the announced X: an X past
-/// the run's [`room`] is a counted capacity stall (D6).
+/// what the run holds ([`most`]) is a counted capacity stall (D6).
 pub(crate) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     routine: u16,
@@ -151,21 +165,26 @@ fn of_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     let x = at.map_or(0, |at| cx.read(at + X_AT, 2) as usize);
     let bounded = !super::count::ignores_max() && counts >> place & 1 != 0;
-    let past = bounded && x > room(start);
-    // CR 601.2c: an "up to X" word takes any number of targets from 0 to X, so an X
-    // past the room is cast; only a word that needs X targets cannot be.
-    if past && counts >> (8 + place) & 1 != 0 {
-        return Err(full(start + x));
+    let exact = counts >> (8 + place) & 1 != 0;
+    // CR 601.2c: an "up to X" word takes any number of targets from 0 to X, so any X
+    // is cast; only a word that needs X targets cannot be past what a run holds.
+    if bounded && exact && x > most(start) {
+        return Err(full(start + x, start + most(start)));
     }
-    let x = room(start).min(if bounded { x } else { usize::MAX });
+    let x = if bounded { x } else { usize::MAX };
+    let picks = if bounded && exact {
+        x
+    } else {
+        x.min(room(start))
+    };
     Ok(Some(Run {
         place,
         start,
-        total: start + x,
+        total: start + picks,
         // Engine point (CR 601.2c, 115.1d): an open word offers no `DONE`.
-        open: counts >> (8 + place) & 1 == 0 && !gx_state::mutant::on("open-run-offers-no-done"),
+        open: !exact && !gx_state::mutant::on("open-run-offers-no-done"),
         keep: false,
-        past,
+        x,
     }))
 }
 
@@ -184,9 +203,9 @@ fn chosen<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef, mut run: Run) -> Run {
     run
 }
 
-/// `run` of `spell` on stack object `o` with its count fixed (CR 601.2c, 115.1d): a word X
-/// bounds keeps `start + X`; else the count of the run already written (a run keeps the
-/// count it was allocated with), else `start` and the word's candidates, at most [`room`]
+/// `run` of `spell` on stack object `o` with its count fixed (CR 601.2c, 115.1d): a word that
+/// needs X targets keeps `start + X`; else the count of the run already written (what it was
+/// allocated with, or grew to), else, when no X bounds the word, `start` and the word's candidates, at most [`room`]
 /// and at most the number the word reads from the game ([`read_cap`]). `ability`: `o` is
 /// an activated or triggered ability.
 fn sized<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -194,8 +213,12 @@ fn sized<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (o, spell, ability): (ObjRef, &Spell<'_>, bool),
     mut run: Run,
 ) -> Result<Run, StepError> {
-    let prog = cx.env.derive.prog;
-    if prog.target_counts(spell.routine) >> run.place & 1 != 0 || super::count::ignores_max() {
+    // CR 601.2d: a share is kept for each entry, in a choice run of [`MAX_RUN`] words.
+    if spell.divide != 0 && run.total > MAX_RUN {
+        return Err(full(run.total, MAX_RUN));
+    }
+    let bounded = run.x != usize::MAX;
+    if super::count::ignores_max() || bounded && run.total == run.start + run.x {
         return Ok(run);
     }
     let r = cx.g.regions();
@@ -205,6 +228,9 @@ fn sized<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .and_then(|s| stack_word::run(s.targets_at))
     {
         run.total = n.max(run.start);
+        return Ok(run);
+    }
+    if bounded {
         return Ok(run);
     }
     let spec = spell.targets.get(run.place).ok_or(StepError::OutOfRange)?;
@@ -358,8 +384,8 @@ fn taken<G: EmitStore + ?Sized>(
     o: ObjRef,
     run: &Run,
     i: usize,
-) -> ([u32; MAX_RUN], usize) {
-    let mut out = [stack_word::UNCHOSEN; MAX_RUN];
+) -> ([u32; MAX_TARGETS], usize) {
+    let mut out = [stack_word::UNCHOSEN; MAX_TARGETS];
     let r = g.regions();
     let Some((first, n)) = r
         .slots
@@ -368,7 +394,7 @@ fn taken<G: EmitStore + ?Sized>(
     else {
         return (out, 0);
     };
-    let end = i.min(n).min(run.start + MAX_RUN);
+    let end = i.min(n);
     let mut k = 0;
     for e in run.start..end {
         if let (Some(t), Some(d)) = (r.targets.get(first + e), out.get_mut(k)) {
@@ -455,7 +481,7 @@ fn must_keep<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .iter()
         .filter(|&&v| v != stack_word::UNCHOSEN && earlier.contains(&v))
         .count();
-    let mut held = [None; MAX_RUN];
+    let mut held = [None; MAX_TARGETS];
     for (h, &v) in held.iter_mut().zip(later) {
         *h = listed_as(cx.g, v);
     }
@@ -514,45 +540,76 @@ pub(crate) fn passes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             || listed_as(cx.g, k).is_some_and(|c| one == code(class::CHOOSE, c))))
 }
 
-/// Refuses an open run whose maximum is past the room ("any number", a number read from
-/// the game, or an "up to X" word's X) that is full with a legal candidate left (D6; CR
-/// 601.2c, 115.1d): the run holds no further pick, a counted stall rather than a word cut
-/// short. `ability`: `o` is an activated or triggered ability.
-pub(crate) fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Whether the open run `run`, full at pick `i`, has grown and asks on (CR 601.2c, 115.1d): its
+/// word allows more picks ("any number", a number read from the game, or an "up to X" word's X)
+/// and a legal candidate is left. The run takes the entries it still needs, at most [`GROW`] at
+/// once; a run that holds no more ([`most`]) is a counted stall rather than a word cut short (D6).
+/// `ability`: `o` is an activated or triggered ability; `by_source`: who chooses, for what.
+pub(crate) fn grows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (o, spell, ability): (ObjRef, &Spell<'_>, bool),
-    run: &Run,
-    i: usize,
-) -> Result<(), StepError> {
-    let counts = cx.env.derive.prog.target_counts(spell.routine);
+    (run, i): (&Run, usize),
+    by_source: (u8, u32),
+) -> Result<bool, StepError> {
     if !run.open
+        || run.keep
         || i < run.total
         || run.total < run.start + room(run.start)
-        || (counts >> run.place & 1 != 0 && !run.past)
+        || run.total >= run.start.saturating_add(run.x)
     {
-        return Ok(());
+        return Ok(false);
     }
+    grow(cx, (o, spell, ability), (run, i), by_source)
+}
+
+/// [`grows`] for a run at least as full as it is first allocated.
+#[cold]
+#[inline(never)]
+fn grow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (o, spell, ability): (ObjRef, &Spell<'_>, bool),
+    (run, i): (&Run, usize),
+    by_source: (u8, u32),
+) -> Result<bool, StepError> {
     // CR 601.2c: a run `DONE` ended is not full; the caster chose to stop.
     let (ts, _) = super::targets_run(cx.g, o);
     if ts.get(run.total - 1) == Some(&stack_word::UNCHOSEN) {
-        return Ok(());
+        return Ok(false);
     }
     let spec = spell.targets.get(run.place).ok_or(StepError::OutOfRange)?;
     let by = super::controller(cx.g, o);
     // A run the number read from the game, or the amount divided, ended is whole, though
     // candidates are left.
-    let cap = read_cap(cx, (o, by), (spell, ability), run.place)?;
-    if cap.min(super::divide::run_cap(cx, spell, by)?) <= room(run.start) {
-        return Ok(());
+    let cap = read_cap(cx, (o, by), (spell, ability), run.place)?
+        .min(super::divide::run_cap(cx, spell, by)?)
+        .min(run.x);
+    let want = cap.saturating_sub(run.total - run.start);
+    if want == 0 {
+        return Ok(false);
     }
     let mut codes = [0u32; 2];
     let mut sink = Sink::all(&mut codes);
-    list(cx, (o, run, i), (spec, (by, 0)), &mut sink)?;
-    // `DONE` is listed first; any code past it is a candidate the run cannot hold.
-    if sink.count() > 1 {
-        return Err(full(run.total + 1));
+    list(cx, (o, run, i), (spec, by_source), &mut sink)?;
+    // `DONE` is listed first; any code past it is a candidate the run cannot hold yet.
+    let left = (sink.count() as usize).saturating_sub(1);
+    if left == 0 {
+        return Ok(false);
     }
-    Ok(())
+    let end = if spell.divide != 0 {
+        run.total
+    } else {
+        run.start + most(run.start)
+    };
+    let total = (run.total + want.min(left).min(GROW)).min(end);
+    if total == run.total {
+        return Err(full(run.total + 1, end));
+    }
+    // Engine point (CR 601.2c, 115.1d): wrong, the word ends at the first 32 entries.
+    if gx_state::mutant::on("open-run-never-grows") {
+        return Ok(false);
+    }
+    entry(cx, o, (run.total, total), stack_word::UNCHOSEN)?;
+    Ok(true)
 }
 
 /// Whether answer `v` for pick `i` of `run` repeats an earlier pick (CR 601.2c).
@@ -615,6 +672,16 @@ pub(crate) fn write<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         true => super::targets_run(cx.g, o).1,
         false => run.total,
     };
+    entry(cx, o, (i, total), v)
+}
+
+/// Writes `v` as entry `i` of the targets run of `o`, of `total` entries.
+fn entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+    (i, total): (usize, usize),
+    v: u32,
+) -> Result<(), StepError> {
     let b = cx.batch()?;
     let c = stack_word::c(stack_word::TARGETS, i as u8, total as u8);
     let ev = Event::new(K::StackWord, b)

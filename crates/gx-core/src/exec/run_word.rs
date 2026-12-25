@@ -41,12 +41,9 @@ fn picks<G: EmitStore + ?Sized>(g: &mut G, me: u32, start: usize) -> [u64; 4096 
     } else {
         n
     };
-    let mut found = [0u32; stack_word::MAX_RUN];
-    for (dst, e) in found.iter_mut().zip(start..end) {
-        *dst = r.targets.get(first + e).map_or(0, |o| o.to_u32());
-    }
     let mut gone = false;
-    for o in found {
+    for e in start..end {
+        let o = (g.regions().targets.get(first + e)).map_or(0, |o| o.to_u32());
         if o < SEAT_LIMIT || o == stack_word::UNCHOSEN {
             continue;
         }
