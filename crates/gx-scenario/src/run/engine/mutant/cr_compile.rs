@@ -171,9 +171,6 @@ impl super::Mutation {
             Self::CrCompileWordLibrary(m) => Some(super::cr_compile_word_library::toggle(m)),
             Self::CrCompileUnblocked(m) => Some(super::cr_compile_unblocked::toggle(m)),
             Self::CrCompileDmgBy(m) => Some(super::cr_compile_dmgby::toggle(m)),
-            Self::CrCompileDamagedObject(m) => {
-                Some(super::cr_compile_damaged_object::toggle(m))
-            }
             Self::CrCompileAttacksAlone(m) => Some(super::cr_compile_attacks_alone::toggle(m)),
             Self::CrCompileMayBy(m) => Some(super::cr_compile_mayby::toggle(m)),
             Self::CrCompileChooseAct(m) => Some(super::cr_compile_choose_act::toggle(m)),
@@ -252,6 +249,9 @@ impl super::Mutation {
             Self::KwActHeard(m) => super::kw_act_heard::toggle(m),
             Self::RandomDiscard(m) => super::random_discard::toggle(m),
             Self::DiscardPicked(m) => Some(super::discard_picked::toggle(m)),
+            Self::CrCompileDamagedObject(m) => {
+                Some(super::cr_compile_damaged_object::toggle(m))
+            }
             Self::EngMeld(m) => super::eng_meld::toggle(m),
             Self::WhileSource(m) => super::while_source::toggle(m),
             Self::EngPhasedDurations(m) => super::eng_phased_durations::toggle(m),
