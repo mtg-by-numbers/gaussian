@@ -343,8 +343,9 @@ fn is_prohibit(a: &Value) -> bool {
 
 /// The prohibition a `PlayerRule::Prohibit` names: `LoseGame` with no reason
 /// is "can't lose the game" (`win: false`) and `WinGame` is "can't win the
-/// game" (`win: true`); any other action refuses by its name (CR 101.2,
-/// 104.3a, 104.2b).
+/// game" (`win: true`); `GainLife` and `Draw` are "can't gain life" and
+/// "can't draw cards"; any other action refuses by its name (CR 101.2,
+/// 104.3a, 104.2b, 119.7, 121.3).
 fn prohibit(a: &Value) -> Result<Change, Refusal> {
     let Some([(k, action)]) = a.obj() else {
         return Err(format!("PlayerRule::{}", variant(a)));
@@ -363,6 +364,12 @@ fn prohibit(a: &Value) -> Result<Change, Refusal> {
             return Err(shape("prohibition reason"));
         }
         return Ok(Change::ProhibitGameEnd { win: false });
+    }
+    // CR 101.2, 119.7, 121.3: the gain or the draw does not happen.
+    match action.str() {
+        Some("GainLife") => return Ok(Change::NoLifeGain),
+        Some("Draw") => return Ok(Change::NoDraws),
+        _ => {}
     }
     Err(format!(
         "PlayerAction::{}",

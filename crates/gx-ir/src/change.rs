@@ -155,4 +155,8 @@ pub enum Change {
     /// 702.111a; `n` at least 2). Mirror of [`Change::MaxBlockers`]; appended
     /// under D-LABEL.
     MinBlockers(u8),
+    // #7295 (D-LABEL append)
+    /// The affected players can't draw cards (CR 101.2, 121.3): the mirror of
+    /// [`Change::NoLifeGain`].
+    NoDraws,
 }

@@ -709,7 +709,10 @@ pub fn row_with(
             // copy (CR 707.2, 613.1a) keeps refusing as a static: a walk part
             // has no `COPY_VALUE` to read; `crate::layout::copy` builds the
             // copy a resolving effect makes.
-            Change::FlashFor(_) | Change::ProhibitGameEnd { .. } | Change::CopyOf(_) => {
+            Change::FlashFor(_)
+            | Change::ProhibitGameEnd { .. }
+            | Change::NoDraws
+            | Change::CopyOf(_) => {
                 return Err(no_part(c));
             }
             // CR 607.2a, 613.4b, 613.1d: the source's own size and types, from

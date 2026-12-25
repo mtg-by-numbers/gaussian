@@ -313,7 +313,7 @@ fn parts(
                 // prohibition of the game's end is a seat's rule too
                 // (`crate::replace::game_end` serves a static's; CR 101.2,
                 // 104.3a, 104.2b).
-                Change::FlashFor(_) | Change::ProhibitGameEnd { .. } => {
+                Change::FlashFor(_) | Change::ProhibitGameEnd { .. } | Change::NoDraws => {
                     return Err("engine:player rule effect".to_owned());
                 }
                 // A check of a face's statics too: an effect that made one has

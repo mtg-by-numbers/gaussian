@@ -271,6 +271,7 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
             (26, i32::from(*generic), i32::from(each.is_some()), None)
         }
         Change::MinBlockers(n) => (27, i32::from(*n), 0, None),
+        Change::NoDraws => (28, 0, 0, None),
     }
 }
 

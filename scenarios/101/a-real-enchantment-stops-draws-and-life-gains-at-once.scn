@@ -1,0 +1,28 @@
+# One static with both words (oracle id 8ca2f668-2a4d-4a1e-abcc-093ccbc29295): no draw and no
+# life gain, for its controller too (CR 101.2).
+scenario a-real-enchantment-stops-draws-and-life-gains-at-once
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag draw life static cant oracle multiplayer
+def "Still Pact" oracle 8ca2f668-2a4d-4a1e-abcc-093ccbc29295
+
+[setup]
+card p1 battlefield "Still Pact" as @pact
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+
+[actions]
+p1 op DRAW p1 1
+p1 op GAIN_LIFE p1 2
+p1 op DRAW p3 1
+p1 op GAIN_LIFE p3 2
+[expect]
+count p1 hand 0
+count p3 hand 0
+life p1 40
+life p3 40

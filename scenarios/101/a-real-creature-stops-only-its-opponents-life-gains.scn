@@ -1,0 +1,26 @@
+# Your opponents can't gain life (oracle id 815ae30f-f455-4795-96eb-4bcc41d415e8): each
+# opponent's gain does not happen, its controller's does (CR 101.2, 102.3).
+scenario a-real-creature-stops-only-its-opponents-life-gains
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag life static cant multiplayer oracle multiplayer
+def "Stern Rider" oracle 815ae30f-f455-4795-96eb-4bcc41d415e8
+
+[setup]
+card p1 battlefield "Stern Rider" as @rider
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+
+[actions]
+p1 op GAIN_LIFE p2 3
+p1 op GAIN_LIFE p3 3
+p1 op GAIN_LIFE p1 3
+[expect]
+life p2 40
+life p3 40
+life p1 43

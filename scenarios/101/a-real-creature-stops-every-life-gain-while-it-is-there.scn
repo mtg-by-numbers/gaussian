@@ -1,0 +1,38 @@
+# Players can't gain life (oracle id bd0c0e85-ff24-46c9-a547-4f633355c131): nobody's life goes
+# up, the source's controller's included (CR 101.2), and nothing triggers on the gain that did
+# not happen. Once the creature is gone a gain counts and triggers again.
+scenario a-real-creature-stops-every-life-gain-while-it-is-there
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag life static cant oracle multiplayer
+def "Dry Horn" oracle bd0c0e85-ff24-46c9-a547-4f633355c131
+def "Glad Cat" oracle 95e94dea-5ac0-4d6f-adec-ca147aee861f
+
+[setup]
+card p1 battlefield "Dry Horn" as @horn
+card p1 battlefield "Glad Cat" as @cat
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+
+[actions]
+p1 op GAIN_LIFE p1 3
+p1 op GAIN_LIFE p2 3
+[expect]
+life p1 40
+life p2 40
+count p1 stack 0
+[actions]
+p1 op DESTROY @horn
+p1 op GAIN_LIFE p1 3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+life p1 43
+stats @cat 3 3
