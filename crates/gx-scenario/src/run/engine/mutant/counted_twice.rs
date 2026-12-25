@@ -55,6 +55,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-life-cost-and-a-life-mana-ability-need-the-sum",
             "a-real-creature-convokes-or-makes-restricted-mana-not-both",
             "a-creature-tapped-for-another-s-mana-does-not-convoke",
+            "a-graveyard-card-a-paid-mana-ability-exiles-does-not-pay-the-cost-it-makes-mana-for",
         ],
     ),
     (

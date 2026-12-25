@@ -1,0 +1,28 @@
+# CR 118.3: with an empty pool an artifact's mana ability costs {G} and the tap of one untapped
+# creature. Only a creature makes {G}: it taps itself and another untapped creature, and then none is
+# left for the ability's own cost. An artifact that adds mana whenever a land is tapped for mana does
+# not help. The cost cannot be paid, so the ability cannot be activated.
+scenario a-paid-mana-ability-no-one-can-be-sure-of-waits-for-its-mana
+cites 118.3
+source cr-rule 118.3
+seats 2
+format duel
+tag activate mana cost
+def "Card A" artifact activated {G} "ADD_MANA ctx.controller, k0; RET" adds {R}{R} cost tap 1 "creature"
+def "Card B" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G} cost tap 1 "creature"
+def "Card C" artifact triggered-tapped-for-mana "MUL r0, #256, #293; ADD_MANA ctx.controller, r0; RET"
+def "Card D" creature 1/1
+
+[setup]
+card p1 battlefield "Card A" as @paid
+card p1 battlefield "Card B" as @tapper
+card p1 battlefield "Card C" as @idol
+card p1 battlefield "Card D" as @idle
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @tapper 0
+not-offered activate @paid 0

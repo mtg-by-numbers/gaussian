@@ -14,18 +14,27 @@
 //! The pool and the mana abilities are the same for every play, so they are read once ([`over`]).
 
 use gx_prog::filter::Filter;
-use gx_prog::spell::Pips;
+use gx_prog::spell::{Ability, Pips};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 use super::super::activate::question::fall::Fall;
 use super::super::{Ctx, GameStore, StepError, activate, cast};
 use super::{
-    Answer, Asked, Change, Plan, Skip, Use, WORK, Way, Why, begin, closed, finish, help_left_apart,
+    Answer, Asked, Change, Plan, Skip, Use, WORK, Way, Why, begin, closed, finish_of,
+    help_left_apart,
 };
+use crate::judge::{How, Take};
 
 /// The steps all questions of one listing may take together. One question takes [`WORK`] at most.
 const LISTING: u32 = 4 * WORK;
+
+/// What the questions about paid mana abilities may take in one listing: 1 each, and [`ANEW`] more
+/// for one that reads the whole board anew.
+const MANA: u32 = 16;
+
+/// See [`MANA`].
+const ANEW: u32 = 3;
 
 /// What the questions of one listing share (`Env::judge`). Most listings ask nothing: beginning one
 /// writes three small fields, and [`Kept`] is first written by the first question.
@@ -60,6 +69,8 @@ struct Kept {
     n: usize,
     /// The discard for mana that is tried, once one was looked for ([`fall`](activate::question::fall)).
     fall: Option<Option<Fall>>,
+    /// What the questions about paid mana abilities took so far ([`Listing::asks_mana`]).
+    mana: u32,
 }
 
 /// A board as it was read: for which seat, and with how much life owed.
@@ -157,10 +168,11 @@ impl Listing {
             said: [None; SAID],
             n: 0,
             fall: None,
+            mana: 0,
         };
         let kept = self.kept.get_or_insert_with(empty);
         if !self.live {
-            (kept.said, kept.n, kept.fall) = ([None; SAID], 0, None);
+            (kept.said, kept.n, kept.fall, kept.mana) = ([None; SAID], 0, None, 0);
             kept.read.iter_mut().for_each(|r| *r = None);
             self.live = true;
         }
@@ -193,6 +205,18 @@ impl Listing {
             .any(|(q, yes)| *yes && (q.0, q.1) == (slot, face))
     }
 
+    /// Whether this listing still has `n` for a question about a mana ability begun with priority,
+    /// which it then takes: getting one ready costs much on a crowded board, however little the judge
+    /// may search. Outside a listing there is one question.
+    pub(super) fn asks_mana(&mut self, n: u32) -> bool {
+        let Some(kept) = self.keeps() else {
+            return true;
+        };
+        let has = kept.mana + n <= MANA;
+        kept.mana += if has { n } else { 0 };
+        has
+    }
+
     /// Keeps the answer to `q` while the listing lasts.
     pub fn keep(&mut self, q: Asker, yes: bool) {
         let Some(kept) = self.keeps() else { return };
@@ -205,7 +229,8 @@ impl Listing {
 
 /// The payment of a play of `seat` that is not begun, as a question about the whole board that has
 /// its part of what the listing may spend: `cost` writes the play's total and its own cost into it.
-/// Outside a listing the board is read for it alone.
+/// Outside a listing the board is read for it alone. With `mana` the play is this mana ability of the
+/// permanent in that slot ([`closed`]).
 ///
 /// A cost that takes life changes what the mana abilities are read as (CR 119.4): they are read
 /// with that much life owed. One that gives up what an amount counts is written first, and they are
@@ -213,6 +238,7 @@ impl Listing {
 pub fn over<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
+    mana: Option<(u16, &Ability<'_>)>,
     mut cost: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, &mut Asked) -> Result<(), Skip>,
 ) -> Result<Asked, Skip> {
     let work = part(cx, seat)?;
@@ -227,24 +253,42 @@ pub fn over<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         a = with(cx, seat, life, &mut cost)?;
     }
     anew |= a.owed > u16::MAX.into() && !a.as_often()
-        || a.counts && activate::question::own_gives_up(&a);
+        || a.counts && activate::question::own_gives_up(&a) && !a.own_uncounted();
     if anew {
+        if mana.is_some() && !cx.env.judge.asks_mana(ANEW) {
+            return Err(Skip::Room);
+        }
         a = Asked::new();
         begin(cx, seat, &mut a)?;
         cost(cx, &mut a)?;
-        finish(cx, seat, None, &mut a)?;
+        finish_of(cx, seat, (None, mana), &mut a)?;
     } else {
         // What helps to pay the cost stands behind the mana abilities of the board.
         if !help_left_apart() {
             a.sort();
         }
-        closed(cx, seat, (None, None), &mut a)?;
+        closed(cx, seat, (None, mana), &mut a)?;
     }
     a.work = work;
     Ok(a)
 }
 
 impl Asked {
+    /// Whether all that the play's own cost could take away is what the cost of a mana ability could
+    /// take away too: then it is in no count that was read, and a board read anew is the same.
+    fn own_uncounted(&self) -> bool {
+        let away = |t: &[Take]| {
+            let t = t.iter().filter(|t| t.n != 0 && t.how != How::Tap);
+            t.fold(0, |m, t| m | t.from)
+        };
+        let q = self.facts();
+        let uses = q.uses.iter();
+        let uses = uses.fold(0, |m, u| {
+            m | away(&u.takes) | u32::from(u.leaves) << (u.obj & 31)
+        });
+        away(q.own) & !uses == 0
+    }
+
     /// Whether each ability read before the life `owed` was can be activated as often now that it
     /// is: life is part of that only for one that can be repeated (`activate::question::times`).
     fn as_often(&self) -> bool {

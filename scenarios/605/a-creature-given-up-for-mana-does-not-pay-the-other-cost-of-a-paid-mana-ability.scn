@@ -1,0 +1,39 @@
+# CR 605.3a, 602.2b, 118.3: two mana abilities cost {1} besides a creature, one sacrificed and one
+# tapped. The {1} can only come from a sacrificed creature, and there is one. It cannot pay both costs,
+# so neither is offered, nor once the creature is gone and the mana is there.
+scenario a-creature-given-up-for-mana-does-not-pay-the-other-cost-of-a-paid-mana-ability
+cites 605.3a 118.3
+source cr-rule 118.3
+seats 2
+format duel
+tag activate mana cost
+def "Card A" artifact activated {1} "ADD_MANA ctx.controller, k0; RET" adds {R}{R} cost sacrifice 1 "creature"
+def "Card B" artifact activated {1} "ADD_MANA ctx.controller, k0; RET" adds {G}{G} cost tap 1 "creature"
+def "Card C" artifact activated {0} "ADD_MANA ctx.controller, k0; RET" adds {C} cost sacrifice 1 "creature"
+def "Card E" creature 1/1
+
+[setup]
+card p1 battlefield "Card A" as @gives
+card p1 battlefield "Card B" as @taps
+card p1 battlefield "Card C" as @altar
+card p1 battlefield "Card E" as @only
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @altar 0
+not-offered activate @gives 0
+not-offered activate @taps 0
+
+[actions]
+p1 activate @altar ability 0
+p1 choose @only
+
+[expect]
+decision p1 priority main1
+zone @only graveyard
+pool p1 1
+not-offered activate @gives 0
+not-offered activate @taps 0

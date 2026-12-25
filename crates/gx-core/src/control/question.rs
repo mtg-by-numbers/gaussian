@@ -39,6 +39,7 @@ pub(super) mod reach;
 pub(super) mod steady;
 pub(super) mod twice;
 mod used;
+pub(super) use listed::pays_mana;
 pub use listed::play;
 #[cfg(test)]
 mod tests;
@@ -754,6 +755,8 @@ pub(in crate::control) const fn passive(l: &Leg) -> bool {
             | spell_legs::ONCE_EVER
             | spell_legs::MAX_PER_TURN
             | spell_legs::RECORD_PAID
+            // CR 701.43b: a source can be exerted again, tapped or not: nothing is used up.
+            | spell_legs::EXERT_SELF
             // CR 107.3b: X of the mana part, 0 in a listing and in the locked total later.
             | leg::X_MANA
     ) || condition(l.kind)

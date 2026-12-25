@@ -3,14 +3,14 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "The judge".
 
-use gx_prog::spell::Pips;
+use gx_prog::spell::{Ability, Pips};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 use super::super::cast::costmods::eased::Price;
 use super::super::{Ctx, FrameRef, GameStore, activate, cast};
-use super::listing::over;
-use super::{Asked, Skip, WORK, begin, finish, from_yard, left, under_way};
+use super::listing::{Purse, over};
+use super::{Answer, Asked, Skip, WORK, begin, finish, from_yard, left, under_way};
 use crate::legal::operand::{Action, decode};
 
 /// The payment of the cast or activation `code` as a question, its cost paid the `way`-th way
@@ -35,7 +35,7 @@ pub(super) fn play_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 ) -> Result<Asked, Skip> {
     let play = decode(code);
     let fresh = !matches!(play, Action::Cast { slot, .. } if from_yard(cx, slot));
-    let mut a = over(cx, seat, |cx, a| {
+    let mut a = over(cx, seat, None, |cx, a| {
         a.fresh = fresh;
         a.symbols = symbols;
         match play {
@@ -87,7 +87,7 @@ pub(super) fn cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         cast::on_stack::with(cx, (slot, seat, face), read)?.ok_or(Skip::NoPlay)??;
         a
     } else {
-        over(cx, seat, |cx, a| {
+        over(cx, seat, None, |cx, a| {
             a.fresh = fresh;
             cast::question::listed(cx, seat, id, None, a)
         })?
@@ -104,11 +104,49 @@ pub(super) fn alternative<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     (slot, face): (u16, u8),
 ) -> Result<Asked, Skip> {
     let id = (slot, face);
-    let mut a = over(cx, seat, |cx, a| {
+    let mut a = over(cx, seat, None, |cx, a| {
         cast::question::alternative(cx, seat, id, a)
     })?;
     a.cast(slot);
     Ok(a)
+}
+
+/// Whether the judge says that mana ability `ab` of the permanent in `slot`, begun with priority, can
+/// be paid for with what its window lists (CR 605.3a, 602.2b, 601.2g).
+#[cold]
+#[inline(never)]
+pub(in crate::control) fn pays_mana<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    ab: &Ability<'_>,
+) -> bool {
+    // Engine point (wrong): what no plain source pays waits for its mana in the pool.
+    if gx_state::mutant::on("paid-mana-ability-judge-unasked") {
+        return false;
+    }
+    if !cx.env.judge.asks_mana(1) {
+        return false;
+    }
+    let a = over(cx, seat, Some((slot, ab)), |cx, a| {
+        activate::question_listed::of(cx, (seat, slot), ab, a)
+    });
+    let (Ok(a), Ok(purse)) = (a, Purse::new(cx, seat)) else {
+        return false;
+    };
+    // Half of a play's part: a crowded board has many of them, and one left out can still wait
+    // for its mana in the pool.
+    let mut purse = purse.half();
+    match purse.says(a.as_asked()) {
+        Answer::Yes => true,
+        Answer::No => false,
+        // Engine point (wrong): what the judge does not know is a yes.
+        Answer::Unknown(_) => gx_state::mutant::on("paid-mana-ability-in-doubt-listed"),
+    }
 }
 
 /// The cast in frame `f` of `seat` as it is announced, at the total and the restricted mana `cost`;

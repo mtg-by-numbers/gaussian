@@ -22,6 +22,12 @@ group! {
     /// Such an ability that takes life too is listed for a source that takes that life first
     /// (wrong, CR 118.3, 119.4).
     SourceLifeUnread,
+    /// It is listed only when plain sources, `{T}` and nothing else, pay for it (wrong, CR 605.3a,
+    /// 601.2g).
+    PlainSourcesAlonePay,
+    /// It is listed also where the payment judge does not know whether it can be paid (wrong,
+    /// CR 605.3a, 601.2h).
+    InDoubtItIsListed,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -33,6 +39,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PaidManaAbilityUnmarked, "paid-mana-ability-unmarked"),
     (M::CountedForItself, "paid-mana-ability-counted-for-itself"),
     (M::SourceLifeUnread, "paid-mana-ability-source-life-unread"),
+    (M::PlainSourcesAlonePay, "paid-mana-ability-judge-unasked"),
+    (M::InDoubtItIsListed, "paid-mana-ability-in-doubt-listed"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -61,6 +69,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["118.3"],
         &["a-paid-mana-ability-is-not-offered-when-its-only-source-takes-the-life-it-costs"],
     ),
+    (
+        M::PlainSourcesAlonePay,
+        &["605.3a"],
+        &["a-paid-mana-ability-is-paid-by-a-creature-given-up-for-mana"],
+    ),
+    (
+        M::InDoubtItIsListed,
+        &["118.3"],
+        &["a-paid-mana-ability-no-one-can-be-sure-of-waits-for-its-mana"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -75,4 +93,6 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::CountedForItself, "gx-core::control::activate::question"),
     (M::SourceLifeUnread, "gx-core::control::activate::afford::quick"),
+    (M::PlainSourcesAlonePay, "gx-core::control::question::listed"),
+    (M::InDoubtItIsListed, "gx-core::control::question::listed"),
 ];

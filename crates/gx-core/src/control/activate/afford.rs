@@ -281,8 +281,9 @@ fn judged<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// [`pays_in`] of a mana ability begun with priority ([`fed::first`]): the pool or the other plain
-/// sources pay ([`quick::quick`]), which its own window then lists. Where they do not tell, or the
-/// cost takes something they could need ([`quick::lone`]), it waits for its mana in the pool.
+/// sources pay ([`quick::quick`]). Where they do not tell, or the cost takes something they could
+/// need ([`quick::lone`]), the payment judge does, asked where the potential has the mana
+/// ([`question::pays_mana`]). In doubt it waits for its mana in the pool.
 #[inline(never)]
 fn pays_windowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -296,13 +297,49 @@ fn pays_windowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     if t == [0; 8] {
         return Ok(true);
     }
-    if !quick::lone(cx.env.derive.prog, ab) {
-        return Ok(mana::plan(&mana::pool(cx.g, seat), &t, admit).is_some());
-    }
-    let memo = af.plain.get_or_insert_with(super::plain::Memo::new);
+    // A choice of colours is an ability for each (CR 106.1b), and all have one answer.
+    let same = (ab.tap && ab.costs.is_empty()).then_some((slot, t, admit));
     let seen = af.seen.get_or_insert(quick::Seen::NONE);
-    let ok = quick::quick(cx, (seat, slot), ab, (&t, admit), memo, seen)?;
-    Ok(ok.unwrap_or(false))
+    if let Some(ok) = seen.last(same) {
+        return Ok(ok);
+    }
+    let known = if quick::lone(cx.env.derive.prog, ab) {
+        let memo = af.plain.get_or_insert_with(super::plain::Memo::new);
+        quick::quick(cx, (seat, slot), ab, (&t, admit), memo, seen)?
+    } else {
+        let pool = mana::plan(&mana::pool(cx.g, seat), &t, admit);
+        pool.map(|_| true)
+    };
+    let ok = match known {
+        Some(ok) => ok,
+        None => {
+            full(cx, seat, af)?;
+            let pot = af.pot.as_ref();
+            let some = |(pot, met): &(Supply, Met)| met.taps_again() || mana::pays(pot, &t, admit);
+            (!af.exact || pot.is_some_and(some)) && question::pays_mana(cx, (seat, slot), ab)
+        }
+    };
+    if let Some(seen) = &mut af.seen {
+        seen.keep(same, ok);
+    }
+    Ok(ok)
+}
+
+/// Fills the listing's cached full potential where it has none.
+#[inline]
+fn full<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    af: &mut Afford,
+) -> Result<(), StepError> {
+    if af.pot.is_none() {
+        let plain = af.plain.get_or_insert_with(super::plain::Memo::new);
+        let (pot, met) = af
+            .pot
+            .insert((Supply::of([0; gx_state::event::mana::CELLS]), Met::new()));
+        af.exact = try_potential_met(cx, seat, pot, met, Some(plain))?;
+    }
+    Ok(())
 }
 
 #[inline(never)]
@@ -490,16 +527,9 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     }
     // The largest supply the seat has: a cost it cannot pay no supply with
     // sources removed pays (see this function's docs).
-    let (pot, met) = match af.pot.as_ref() {
-        Some((pot, met)) => (pot, met),
-        None => {
-            let plain = af.plain.get_or_insert_with(super::plain::Memo::new);
-            let (pot, met) = af
-                .pot
-                .insert((Supply::of([0; gx_state::event::mana::CELLS]), Met::new()));
-            af.exact = try_potential_met(cx, seat, pot, met, Some(plain))?;
-            (&*pot, &*met)
-        }
+    full(cx, seat, af)?;
+    let Some((pot, met)) = af.pot.as_ref() else {
+        return Ok(false);
     };
     // Unpaid by an exact `pot`: only a walk where a tap leg chooses otherwise
     // may pay (`potential::pays_for_taps`, CR 605.3a).

@@ -811,9 +811,12 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   it, or when the pool and the seat's other plain sources do, those that cost `{T}` and
   nothing else (CR 605.3a, 602.2b, 601.2g; #6782). They are added one at a time
   (`afford::quick`): most such costs are paid by one of them, and by none in a seat
-  tapped out. An ability that only other sources pay, or whose own cost could take one
-  of them, waits for its mana in the pool, and so does one whose cost takes life that
-  those sources could take first (CR 118.3, 119.4): the seat can always make the mana first. When
+  tapped out. Where they leave the answer open (a source with a cost of its own pays, or the
+  ability's own cost, life counted, could take what they need, CR 118.3, 119.4) and the
+  potential has the mana, the payment judge is asked, about what the ability's own window will
+  list, with half of a play's part of the listing's allowance ("One allowance for a listing"). Only
+  its certain yes lists the ability (`question::pays_mana`): in doubt it waits for its mana in the
+  pool, since the seat can always make the mana first. When
   the pool does not pay, its `Activate` frame opens an undo mark and poses the
   window (`TOTAL` to `MANA`), so a payment given up takes back what was tapped
   for it (CR 734.1). When the pool pays, no window is posed.
@@ -1382,7 +1385,10 @@ to the next (`Purse`). Past its part a question ends as not known. `priority::en
 begins and ends the listing; one that asks nothing writes no more than that. In between the pool and
 the mana abilities are read once and copied for each question (`over`). They are read again for a
 cost that takes life, where that changes how often one can be activated, and for one that gives up
-something an amount counts. Outside a listing nothing is kept, and the part is the same.
+something an amount counts, unless a mana ability could give it up too, since then no count holds it.
+Outside a listing nothing is kept, and the part is the same. Getting a question ready costs much on a
+crowded board, so a listing asks about 16 paid mana abilities at most, fewer where the board is read
+again (`listing::MANA`).
 
 **The abilities of one object stand together** in a question. The search counts them as one block, so
 apart they would give a no to what can be paid. They are sorted once everything is written into it,
