@@ -77,33 +77,43 @@ pub trait MarkOps: Copy {
 }
 
 impl<const LEN: usize> MarkOps for MarkBuffer<LEN> {
+    #[inline(always)]
     fn head(&self) -> usize {
         Self::head(self)
     }
+    #[inline(always)]
     fn free(&self) -> usize {
         Self::free(self)
     }
+    #[inline(always)]
     fn open_marks(&self) -> usize {
         Self::open_marks(self)
     }
+    #[inline(always)]
     fn newest(&self) -> Option<MarkHandle> {
         Self::newest(self)
     }
+    #[inline(always)]
     fn is_open(&self) -> bool {
         Self::is_open(self)
     }
+    #[inline(always)]
     fn save_used(&self) -> usize {
         Self::save_used(self)
     }
+    #[inline]
     fn savepoint(&mut self, used: u16) -> Option<Savepoint> {
         Self::savepoint(self, used)
     }
+    #[inline]
     fn release(&mut self, sp: Savepoint) {
         Self::release(self, sp);
     }
+    #[inline]
     fn bare(&mut self, used: u16) -> Savepoint {
         Self::bare(self, used)
     }
+    #[inline]
     fn rollback_to<T: UndoTarget>(
         &mut self,
         sp: Savepoint,
@@ -111,15 +121,19 @@ impl<const LEN: usize> MarkOps for MarkBuffer<LEN> {
     ) -> Result<(), MarkError> {
         Self::rollback_to(self, sp, target)
     }
+    #[inline(always)]
     fn mark(&self, index: usize) -> Option<&Mark> {
         Self::mark(self, index)
     }
+    #[inline]
     fn open(&mut self, state: MarkState) -> Result<MarkHandle, CapacityExceeded> {
         Self::open(self, state)
     }
+    #[inline(always)]
     fn push(&mut self, rec: UndoRec, prior: &[u8]) -> Result<bool, CapacityExceeded> {
         Self::push(self, rec, prior)
     }
+    #[inline(always)]
     fn push_data(&mut self, rec: UndoRec, prior: &[u8]) -> Result<bool, CapacityExceeded> {
         Self::push_data(self, rec, prior)
     }
@@ -143,6 +157,7 @@ impl<const LEN: usize> MarkOps for MarkBuffer<LEN> {
     fn word_at_mark(&self, h: MarkHandle, pool_id: u16, word: usize) -> Option<u32> {
         Self::word_at_mark(self, h, pool_id, word)
     }
+    #[inline(always)]
     fn truncate_to(&mut self, head: usize) {
         Self::truncate_to(self, head);
     }

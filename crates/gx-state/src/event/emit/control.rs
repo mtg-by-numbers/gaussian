@@ -180,7 +180,8 @@ impl<B: MarkOps> Regions<'_, B> {
                 offset: p as u16,
                 event: ev,
             };
-            self.mb.push(rec, self.frames.get(p..q).unwrap_or(&[]))?;
+            self.mb
+                .push_data(rec, self.frames.get(p..q).unwrap_or(&[]))?;
             p = q;
         }
         Ok(())

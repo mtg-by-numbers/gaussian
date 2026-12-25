@@ -25,37 +25,52 @@ impl<const LEN: usize> MarkBuffer<LEN> {
     /// [`MarkOps`] folder's `save` names its region as a constant, and
     /// `region::is_data` holds for all of them): the region test is the
     /// caller's, so this path is a length test and a copy.
-    #[inline]
+    #[inline(always)]
     pub fn push_data(&mut self, rec: UndoRec, prior: &[u8]) -> Result<bool, CapacityExceeded> {
         if !self.is_open() {
             return Ok(false);
         }
-        if prior.len() > MAX_PRIOR {
-            return Err(CapacityExceeded::record(prior.len()));
+        let plen = prior.len();
+        if plen > MAX_PRIOR {
+            return Err(CapacityExceeded::record(plen));
         }
-        let at = self.reserve(UndoRec::SIZE + pad8(prior.len()))?;
-        self.write_header(
-            at,
-            &UndoRec {
-                len: prior.len() as u8,
-                ..rec
-            },
+        let padded = pad8(plen);
+        let total = UndoRec::SIZE + padded;
+        let at = self.head();
+        let free = Self::CAPACITY - at;
+        if total > free {
+            return Err(CapacityExceeded {
+                what: Capacity::Undo,
+                need: total as u32,
+                free: free as u32,
+            });
+        }
+        let (t, o, e) = (
+            rec.target.to_le_bytes(),
+            rec.offset.to_le_bytes(),
+            rec.event.to_le_bytes(),
         );
-        let p = at + UndoRec::SIZE;
-        let end = p + pad8(prior.len());
-        // Both spans were reserved above, so neither `get_mut` is refused;
-        // an indexing write here would be a panic lint in this crate.
-        // The pad is zeroed (one 8-byte store under the record's last word):
-        // a live record holds no byte a fork left behind.
-        if (end > p)
-            && let Some(d) = self.rec_mut().get_mut(end - 8..end)
+        let hd = [rec.region, plen as u8, t[0], t[1], o[0], o[1], e[0], e[1]];
+        // One slice for header + prior + pad (already reserved above; no indexing lint).
+        if let Some(dst) = self
+            .bytes
+            .get_mut(CURSOR_BYTES + at..CURSOR_BYTES + at + total)
+            && let Some((h, body)) = dst.split_first_chunk_mut::<{ UndoRec::SIZE }>()
         {
-            d.copy_from_slice(&[0; 8]);
+            *h = hd;
+            // Zero the tail word only when padding bytes exist: a live record
+            // holds no byte a fork left behind, and a multiple-of-8 prior
+            // overwrites the entire body.
+            if !plen.is_multiple_of(8)
+                && let Some(tail) = body.get_mut(padded - 8..padded)
+            {
+                tail.copy_from_slice(&[0; 8]);
+            }
+            if let Some(p) = body.get_mut(..plen) {
+                p.copy_from_slice(prior);
+            }
         }
-        if let Some(d) = self.rec_mut().get_mut(p..p + prior.len()) {
-            d.copy_from_slice(prior);
-        }
-        self.set_head(at + UndoRec::SIZE + pad8(prior.len()));
+        self.set_head(at + total);
         Ok(true)
     }
 }
