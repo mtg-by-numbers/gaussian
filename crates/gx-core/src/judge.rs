@@ -162,7 +162,7 @@ pub struct Use {
 }
 
 /// What is asked: a position and a play.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Question<'a> {
     /// The mana in the pool.
     pub pool: [u32; mana::CELLS],

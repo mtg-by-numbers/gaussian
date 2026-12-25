@@ -13,12 +13,16 @@
 //!
 //! The pool and the mana abilities are the same for every play, so they are read once ([`over`]).
 
+use gx_prog::filter::Filter;
 use gx_prog::spell::Pips;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
+use super::super::activate::question::fall::Fall;
 use super::super::{Ctx, GameStore, StepError, activate, cast};
-use super::{Answer, Asked, Plan, Skip, Use, WORK, Why, begin, closed, finish, help_left_apart};
+use super::{
+    Answer, Asked, Change, Plan, Skip, Use, WORK, Way, Why, begin, closed, finish, help_left_apart,
+};
 
 /// The steps all questions of one listing may take together. One question takes [`WORK`] at most.
 const LISTING: u32 = 4 * WORK;
@@ -33,7 +37,18 @@ pub struct Listing {
     /// The part of each question, once one was asked.
     part: Option<(u8, u32)>,
     kept: Option<Kept>,
+    /// The cards of graveyards counted while one question is read ([`Self::count`]); `None` outside.
+    counts: Option<[Option<Count>; COUNTS]>,
+    /// The last two questions of payment windows without a yes, what was said, and what that left of
+    /// what one question may cost ([`Self::way`]).
+    open: [Option<(Asked, Answer, u32)>; 2],
 }
+
+/// For whom and by which filter cards of graveyards were counted, and how many there are.
+type Count = (u8, Filter, u32);
+
+/// The counts kept: a choice of a colour is an ability for each, all with the same one.
+const COUNTS: usize = 2;
 
 /// What a listing keeps once it has asked something.
 struct Kept {
@@ -43,6 +58,8 @@ struct Kept {
     /// The last answers, the next one at place `n`.
     said: [Option<(Asker, bool)>; SAID],
     n: usize,
+    /// The discard for mana that is tried, once one was looked for ([`fall`](activate::question::fall)).
+    fall: Option<Option<Fall>>,
 }
 
 /// A board as it was read: for which seat, and with how much life owed.
@@ -66,7 +83,54 @@ impl Listing {
             live: false,
             part: None,
             kept: None,
+            counts: None,
+            open: [None; 2],
         }
+    }
+
+    /// Begins to read one question (`true`), in which the board does not change, or ends that.
+    pub(in crate::control) fn count(&mut self, on: bool) {
+        self.counts = on.then_some([None; COUNTS]);
+    }
+
+    /// Whether a question is being read that counts the cards of a graveyard.
+    #[inline(always)]
+    pub(in crate::control) const fn counts(&self) -> bool {
+        self.counts.is_some()
+    }
+
+    /// How many cards of graveyards `f` counts for `seat`, if this question counted them.
+    pub(in crate::control) fn counted(&self, seat: u8, f: &Filter) -> Option<u32> {
+        let mut counts = self.counts.iter().flatten().flatten();
+        counts.find(|c| (c.0, &c.1) == (seat, f)).map(|c| c.2)
+    }
+
+    /// Keeps that `f` counts `n` for `seat`; `f` reads nothing but cards of graveyards.
+    pub(in crate::control) fn keep_count(&mut self, seat: u8, f: Filter, n: u32) {
+        let to = self.counts.iter_mut().flatten().find(|c| c.is_none());
+        if let Some(to) = to {
+            *to = Some((seat, f, n));
+        }
+    }
+
+    /// [`Asked::way`] of `a` as it is. One window asks the same for its way out and for its list, each
+    /// time with and without what counts a graveyard, and a question without a yes can take all it may
+    /// cost. The answer depends on the question alone, so it holds for as long as this is kept.
+    pub(in crate::control) fn way<'a>(&mut self, a: &'a Asked) -> Result<Way<'a>, (Answer, Purse)> {
+        if let Some(&(_, said, left)) = self.open.iter().flatten().find(|(b, ..)| b == a) {
+            return Err((said, Purse::of(left)));
+        }
+        let (c, mut plan) = (Change::default(), Plan::NONE);
+        let said = match a.after(&c, &mut plan) {
+            Answer::Yes => match Way::new(a, &c, plan) {
+                Some(way) => return Ok(way),
+                None => Answer::Unknown(Why::Room),
+            },
+            said => said,
+        };
+        let left = WORK.saturating_sub(plan.nodes.saturating_mul(a.n as u32));
+        self.open = [Some((*a, said, left)), self.open[0]];
+        Err((said, Purse::of(left)))
     }
 
     /// Begins a listing (`true`) or ends one: nothing read before is used again.
@@ -92,10 +156,11 @@ impl Listing {
             read: [const { None }; 2],
             said: [None; SAID],
             n: 0,
+            fall: None,
         };
         let kept = self.kept.get_or_insert_with(empty);
         if !self.live {
-            (kept.said, kept.n) = ([None; SAID], 0);
+            (kept.said, kept.n, kept.fall) = ([None; SAID], 0, None);
             kept.read.iter_mut().for_each(|r| *r = None);
             self.live = true;
         }
@@ -106,6 +171,18 @@ impl Listing {
     pub fn said(&self, q: &Asker) -> Option<bool> {
         let mut said = self.kept()?.said.iter().flatten();
         said.find(|(k, _)| k == q).map(|&(_, yes)| yes)
+    }
+
+    /// The discard for mana this listing looked for already; `Some(None)`: there is none.
+    pub(in crate::control) fn fall(&self) -> Option<Option<Fall>> {
+        self.kept()?.fall
+    }
+
+    /// Keeps what was found while the listing lasts.
+    pub(in crate::control) fn keep_fall(&mut self, found: Option<Fall>) {
+        if let Some(kept) = self.keeps() {
+            kept.fall = Some(found);
+        }
     }
 
     /// Whether the judge said yes to the cast of face `face` of the card in `slot`, at any price.
@@ -227,6 +304,7 @@ fn board<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// What one play may spend on all its questions together: its ways to pay, its symbols, its prices.
 /// It is used up in their order, which the play itself fixes, so no other play changes an answer.
+#[derive(Clone, Copy)]
 pub struct Purse {
     left: u32,
     /// What would be left if the last question had none of the mana that is asked about later
@@ -269,6 +347,26 @@ impl Purse {
         }
     }
 
+    /// What is left of it, and no more than a quarter of what one question has.
+    pub const fn at_most_quarter(&self) -> Self {
+        let left = if self.left < WORK / 4 {
+            self.left
+        } else {
+            WORK / 4
+        };
+        Self::of(left)
+    }
+
+    /// What both have.
+    pub(super) fn least(&self, other: &Self) -> Self {
+        Self::of(self.left.min(other.left))
+    }
+
+    /// Takes from it what was spent of `had`, of which `left` is left.
+    pub(super) fn pay(&mut self, had: &Self, left: &Self) {
+        self.left = self.left.saturating_sub(had.left.saturating_sub(left.left));
+    }
+
     /// How many steps the search could take with what is left in a question of `n` abilities.
     pub const fn steps(&self, n: u32) -> u32 {
         self.left / if n == 0 { 1 } else { n }
@@ -280,7 +378,24 @@ impl Purse {
     }
 
     /// What the judge says of `a` with what is left, and takes from that what it spent.
-    pub fn says(&mut self, mut a: Asked) -> Answer {
+    pub fn says(&mut self, a: Asked) -> Answer {
+        let (said, all) = self.first(a);
+        all.map_or(said, |all| self.one(all))
+    }
+
+    /// The same without what counts a graveyard, and the question that has it too where the answer is
+    /// still open. A play with more to ask asks all of these first: so no question that has no
+    /// such count gets less for it.
+    pub(super) fn first(&mut self, a: Asked) -> (Answer, Option<Asked>) {
+        let Some((less, _)) = a.less() else {
+            return (self.one(a), None);
+        };
+        let said = self.one(less);
+        (said, (!super::settles(said)).then(|| a.all()))
+    }
+
+    /// The answer to one question.
+    fn one(&mut self, mut a: Asked) -> Answer {
         if self.empty() {
             return Answer::Unknown(Why::Budget);
         }

@@ -411,7 +411,7 @@ fn printed_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some(least) = x::first(cx, spell, (o.slot, seat, 0), (false, false))? else {
         return Ok(false);
     };
-    let top = crate::control::cast::announce::x_max(cx, f, seat, spell, o)?;
+    let top = crate::control::cast::announce::x_max(cx, f, seat, (spell, o), None)?;
     if top.short != 0 {
         let of = (spell, o.slot, seat, false);
         return Ok(costmods::by_x::next(cx, of, top, least.into())?.is_some());

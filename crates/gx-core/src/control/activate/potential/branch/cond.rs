@@ -473,8 +473,21 @@ fn count_matches<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     who: Who<'_>,
     k: usize,
 ) -> Option<u32> {
+    // The rows of one ability, a colour each, count the same cards of a graveyard.
+    let f = if cx.env.judge.counts() {
+        consts.get(k..).and_then(pf::Filter::decode)
+    } else {
+        None
+    };
+    let f = f.filter(|f| f.only_zone(zone_bit::GRAVEYARD) && !f.reads_source_name());
+    if let Some(n) = f.and_then(|f| cx.env.judge.counted(who.0, &f)) {
+        return Some(n);
+    }
     let mut n = 0u32;
     scan(cx, consts, who, k, |_| n = n.saturating_add(1))?;
+    if let Some(f) = f {
+        cx.env.judge.keep_count(who.0, f, n);
+    }
     Some(n)
 }
 
@@ -483,7 +496,7 @@ fn count_matches<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 /// `None` when the filter cannot be answered from `chars` and those two. The order is not the slots': both callers
 /// fold with an operation that commutes (a count, a sum, a greatest). Every
 /// listing asks this for each conditional source, so a filter over the
-/// battlefield walks the battlefield, not every card of every library.
+/// battlefield or over graveyards walks those, not every card of every library.
 fn scan<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     consts: &[u32],
@@ -539,14 +552,20 @@ fn scan<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     };
     // The signature's zone bit is the slot's zone (`chars::base`), so a filter
-    // that wants the battlefield bit passes no slot outside that segment.
-    if f.only_zone(zone_bit::BATTLEFIELD) {
-        for &si in zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n)) {
+    // that wants the battlefield bit passes no slot outside that segment, and one that wants the
+    // graveyard bit none outside the graveyards.
+    let mut walk = |z: u8| {
+        for &si in zone::segment(r.order, r.zones, r.index, z) {
             let si = usize::from(si);
             if let Some(s) = r.slots.get(si) {
                 visit(si, s);
             }
         }
+    };
+    if f.only_zone(zone_bit::BATTLEFIELD) {
+        walk(zone::battlefield(r.n));
+    } else if f.only_zone(zone_bit::GRAVEYARD) {
+        (0..r.n).for_each(|seat| walk(zone::graveyard(seat)));
     } else {
         for (si, s) in r.slots.iter().enumerate() {
             visit(si, s);

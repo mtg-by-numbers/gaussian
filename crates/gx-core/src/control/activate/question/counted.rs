@@ -85,6 +85,9 @@ pub(super) struct Reads {
     field: bool,
     /// The cost of one puts counters on its source or removes some.
     counters: bool,
+    /// The cards of a graveyard may be counted: what is played is no longer among them (CR 601.2a).
+    /// Only a cost takes one from there while paying, and what else goes there raises the count.
+    pub(super) yard: bool,
 }
 
 impl Reads {
@@ -97,6 +100,7 @@ impl Reads {
             any: false,
             field: false,
             counters: false,
+            yard: false,
         }
     }
 
@@ -167,7 +171,7 @@ pub(super) fn amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             if at.replace(i).is_some() {
                 return None;
             }
-        } else if !op.is(Opcode::Ret) && !reads(op, consts, ab.tap) {
+        } else if !op.is(Opcode::Ret) && !reads(op, consts, ab.tap, r.yard) {
             return None;
         }
     }
@@ -202,7 +206,8 @@ pub(super) fn floor<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     // One that holds for what stays holds with more besides.
     let grows = |op: &Op| {
         let at_least = |i: Instr| matches!(i.args.get(1), Some(Arg::Imm(_) | Arg::Const(_)));
-        op.is(Opcode::Le) && Instr::decode(*op).is_ok_and(at_least) || reads(*op, consts, false)
+        op.is(Opcode::Le) && Instr::decode(*op).is_ok_and(at_least)
+            || reads(*op, consts, false, r.yard)
     };
     let jump = ops.iter().position(|o| o.is(Opcode::JumpIf))?;
     let lasts = r.board && ops.get(..jump)?.iter().all(grows);
@@ -218,7 +223,7 @@ pub(super) fn floor<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 
 /// Whether `op` is arithmetic that cannot fall as a count in it grows, or a read of what only an
 /// effect or a permanent that leaves could change.
-fn reads(op: Op, consts: &[u32], tap: bool) -> bool {
+fn reads(op: Op, consts: &[u32], tap: bool, yard: bool) -> bool {
     let Ok(ins) = Instr::decode(op) else {
         return false;
     };
@@ -232,10 +237,48 @@ fn reads(op: Op, consts: &[u32], tap: bool) -> bool {
                 return false;
             };
             let f = consts.get(usize::from(k)..).and_then(Filter::decode);
-            f.is_some_and(|f| still(&f))
+            f.is_some_and(|f| still(&f) || yard && of_cards(&f))
         }
         _ => false,
     }
+}
+
+/// Whether `f` passes only cards of a graveyard, by what they keep there.
+fn of_cards(f: &Filter) -> bool {
+    f.only_zone(zone_bit::GRAVEYARD) && lasting(f)
+}
+
+/// Whether the amount of `ab` counts cards of a graveyard.
+pub(super) fn of_yard(ab: &Ability<'_>) -> bool {
+    ab.effect.ops.iter().any(|&op| {
+        let Some(Arg::Imm(k)) = (op.is(Opcode::Count).then(|| Instr::decode(op).ok()))
+            .flatten()
+            .and_then(|i| i.args.get(1).copied())
+        else {
+            return false;
+        };
+        let f = ab
+            .effect
+            .consts
+            .get(usize::from(k)..)
+            .and_then(Filter::decode);
+        f.is_some_and(|f| of_cards(&f))
+    })
+}
+
+/// Whether that is so, and nothing else of the board is counted.
+pub(super) fn of_yard_alone(ab: &Ability<'_>) -> bool {
+    let other = |o: &Op| {
+        o.is(Opcode::CountCounters)
+            || o.is(Opcode::AddCounters)
+            || o.is(Opcode::Count) && {
+                let k = Instr::decode(*o).ok().and_then(|i| i.args.get(1).copied());
+                let of = |k: u16| ab.effect.consts.get(usize::from(k)..);
+                !matches!(k, Some(Arg::Imm(k))
+                    if of(k).and_then(Filter::decode).is_some_and(|f| of_cards(&f)))
+            }
+    };
+    of_yard(ab) && !ab.effect.ops.iter().any(other)
 }
 
 /// Whether what `f` passes on the battlefield stays the same while permanents are only tapped.

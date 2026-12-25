@@ -10,7 +10,7 @@ use gx_state::rng::ChanceSource;
 use super::super::cast::costmods::eased::Price;
 use super::super::{Ctx, FrameRef, GameStore, activate, cast};
 use super::listing::over;
-use super::{Asked, Skip, WORK, begin, finish, from_yard, under_way};
+use super::{Asked, Skip, WORK, begin, finish, from_yard, left, under_way};
 use crate::legal::operand::{Action, decode};
 
 /// The payment of the cast or activation `code` as a question, its cost paid the `way`-th way
@@ -80,7 +80,10 @@ pub(super) fn cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         begin(cx, seat, &mut a)?;
         (a.fresh, a.in_hand) = (fresh, false);
         cast::question::listed(cx, seat, id, None, &mut a)?;
-        let read = |cx: &mut Ctx<'_, '_, J, L, G, C>| finish(cx, seat, None, &mut a);
+        let read = |cx: &mut Ctx<'_, '_, J, L, G, C>| {
+            finish(cx, seat, None, &mut a)?;
+            activate::question::yard::behind(cx, seat, None, &mut a)
+        };
         cast::on_stack::with(cx, (slot, seat, face), read)?.ok_or(Skip::NoPlay)??;
         a
     } else {
@@ -108,11 +111,13 @@ pub(super) fn alternative<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     Ok(a)
 }
 
-/// The cast in frame `f` of `seat` as it is announced, at the total and the restricted mana `cost`.
+/// The cast in frame `f` of `seat` as it is announced, at the total and the restricted mana `cost`;
+/// `yard`: with what counts a graveyard ([`yard`](activate::question::yard)).
 pub(super) fn announced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     who: (FrameRef, u8),
     cost: (Pips, u128),
+    yard: bool,
 ) -> Result<Asked, Skip> {
     let mut a = Asked::new();
     begin(cx, who.1, &mut a)?;
@@ -120,10 +125,19 @@ pub(super) fn announced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     a.in_hand = false;
     cast::question::announced(cx, who, cost, &mut a)?;
     finish(cx, who.1, None, &mut a)?;
+    if yard {
+        activate::question::yard::behind(cx, who.1, None, &mut a)?;
+    }
     Ok(a)
 }
 
 impl Asked {
+    /// Whether some mana ability is left out because its amount is not read, and one counts the cards
+    /// of a graveyard: only then can a card discarded for mana raise what is left out.
+    pub(in crate::control) fn leaves_yard(&self) -> bool {
+        self.counts_yard && self.left & left::AMOUNT != 0
+    }
+
     /// Sets the total, and the restricted mana it admits.
     pub(in crate::control) fn set_total(&mut self, total: Pips, admit: u128) {
         (self.q.total, self.q.admit) = (total, admit);

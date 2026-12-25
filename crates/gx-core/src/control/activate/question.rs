@@ -35,6 +35,8 @@ use crate::mana;
 
 mod after;
 mod comes;
+pub(in crate::control) mod fall;
+pub(in crate::control) mod yard;
 
 /// The own cost of the activation in frame `f`, at its mana window: nothing of it is paid yet.
 pub(in crate::control) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -280,10 +282,11 @@ pub(in crate::control) fn sources<
         }
         // Too many abilities to hold is no reason to leave out the question without them.
         if matches!(read, Ok(true)) {
-            let whole = board && b.left == 0 && reads.stay(gives_up(&b));
+            let stays = board && reads.stay(gives_up(&b));
+            let whole = stays && b.left == 0;
             // Mana of different colours counts nothing: whatever leaves, it is what it is.
             if whole || !reads.any || least(cx, &reads, &b)? {
-                b.left |= if whole { 0 } else { left::AMOUNT };
+                read_as(&mut b, stays, whole);
                 *a = b;
                 a.counts = board && reads.any;
                 break;
@@ -294,6 +297,14 @@ pub(in crate::control) fn sources<
         }
     }
     Ok(())
+}
+
+/// Notes what the amounts in `b` are worth: `whole`, or the least they can become. Where they stay as
+/// they are and nothing else is left out, only what counts a graveyard can still be missing: that
+/// changes none of the rest ([`yard`]).
+fn read_as(b: &mut Asked, stays: bool, whole: bool) {
+    b.blind |= !stays || b.left & !left::AMOUNT != 0;
+    b.left |= if whole { 0 } else { left::AMOUNT };
 }
 
 /// Whether the amounts in `a` are the least that each can become: what `reads` leaves out of every
@@ -618,6 +629,9 @@ fn source_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if known.is_none() {
         // What it adds whatever its condition is then can still pay.
         a.left |= left::AMOUNT;
+        let of_yard = counted::of_yard(ab);
+        a.counts_yard |= of_yard;
+        a.unread(slot, of_yard && yard::is(ab));
         known = reads.and_then(|r| Some((counted::floor(cx, (seat, slot), ab, r)?, 0)));
     }
     match known {

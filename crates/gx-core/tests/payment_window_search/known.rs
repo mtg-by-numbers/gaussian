@@ -4,15 +4,8 @@
 //! deleted, or their numbers lowered.
 
 pub const TWO: &[(u32, &str, &str)] = &[
-    (6406, "HIDDEN source", "Delve MOSS SEED+r 0041*1"),
 ];
 pub const TAPS: &[(u32, &str, &str)] = &[
-    (
-        6406,
-        "HIDDEN source",
-        "Delve BEACON LOOM WISP BEACON 0031*1, Delve MOSS WISP PEAT BEACON+r 1031*2, \
-         Delve PEAT WISP WISP LOOM+B 1042*4",
-    ),
 ];
 pub const THREE: &[(u32, &str, &str)] = &[
     (6734, "DEAD sacrifice", "Delve DOLL BLOOM KILN 0211*2"),
@@ -27,7 +20,6 @@ pub const THREE: &[(u32, &str, &str)] = &[
         "DEAD source",
         "Delve SIEVE CAIRN WITCH 2011*2",
     ),
-    (6406, "HIDDEN source", "Delve CENSER BLOOM KILN+r 1021*1"),
 ];
 
 /// A source that turns one mana into one of any colour. Main lists the same losing answers.

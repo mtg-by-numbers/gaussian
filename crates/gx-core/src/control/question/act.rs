@@ -6,7 +6,7 @@
 use gx_state::event::mana;
 
 use super::{Asked, Change};
-use crate::judge::{MANY, Plan, Yield};
+use crate::judge::{MANY, Plan, Step, TAKES, Use, Yield};
 
 /// A step of a plan as something to do ([`Way::act`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,6 +46,13 @@ impl<'a> Way<'a> {
         &self.plan
     }
 
+    /// Whether the plan pays the mana cost of a mana ability.
+    pub(in crate::control) fn costed(&self) -> bool {
+        let uses = self.asked.facts().uses;
+        let fee = |s: &Step| uses.get(usize::from(s.by)).is_some_and(|u| u.fee != 0);
+        self.plan.steps().iter().any(fee)
+    }
+
     /// What step `i` activates first, for a caller that carries the plan out; after it, ask
     /// again. `None` when the step is no ability (a tap for
     /// convoke), or no one ability and mana was found for it: that says nothing of the payment.
@@ -71,5 +78,42 @@ impl<'a> Way<'a> {
             times: step.times,
             add,
         })
+    }
+
+    /// Whether the plan can be carried out with ability `ability` of the permanent in `slot` before
+    /// all else: it has it as a step whose cost takes nothing but its own source, and no step before
+    /// that one uses the source or, as `frees` says, could need what ends when it leaves (CR 601.2g,
+    /// 605.3a, 611.3b). The amounts are read without what a cost gives up, and no ability with a
+    /// condition is in such a plan (`activate::question::leaving`, `holds`).
+    pub(in crate::control) fn can_begin(
+        &self,
+        (slot, ability): (u16, u8),
+        frees: impl FnOnce() -> bool,
+    ) -> bool {
+        let (q, steps) = (self.asked.facts(), self.plan.steps());
+        let uses = |s: &Step| -> Option<&Use> { q.uses.get(usize::from(s.by)) };
+        let named = |k: &usize| {
+            self.act(*k)
+                .is_some_and(|a| (a.slot, a.ability) == (slot, ability))
+        };
+        let Some(k) = (0..steps.len()).find(named) else {
+            return false;
+        };
+        if k == 0 {
+            return true;
+        }
+        let Some((s, u)) = steps.get(k).and_then(|s| Some((s, uses(s)?))) else {
+            return false;
+        };
+        let me = 1u32 << (u.obj & 31);
+        let alone = s.times == 1 && (u.fee, u.life, u.hurts) == (0, 0, 0);
+        // Engine point (wrong): only the plan's first step is one to begin with.
+        !gx_state::mutant::on("pay-window-begins-with-the-first-step")
+            && alone
+            && s.took == [0; TAKES]
+            && steps.iter().take(k).all(|b| {
+                b.took.iter().all(|t| t & me == 0) && uses(b).is_some_and(|x| x.obj != u.obj)
+            })
+            && !frees()
     }
 }

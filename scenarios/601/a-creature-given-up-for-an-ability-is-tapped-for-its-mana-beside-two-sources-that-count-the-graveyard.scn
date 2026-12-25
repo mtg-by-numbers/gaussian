@@ -1,0 +1,67 @@
+# Card F is given up for its own ability, which costs {1}{G} besides. While that is paid, Card I taps
+# another creature for one mana, and Card F is one it can tap: it is still given up afterwards (CR
+# 601.2g, 602.2b, 118.3). Two sources that count the graveyard only add ways to pay, and hide none.
+# (#6406)
+scenario a-creature-given-up-for-an-ability-is-tapped-for-its-mana-beside-two-sources-that-count-the-graveyard
+cites 601.2g
+source cr-rule 601.2g
+seats 2
+format duel
+tag activate mana cost oracle
+def "Card A" oracle 1420b7db-859b-4ad5-9844-10413cc70478
+def "Card B" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Card C" oracle 85573cba-07ae-4421-a167-a8569f85c0f7
+def "Card D" oracle 211814a5-195d-41c6-b96c-4c26b2cbb33c
+def "Card E" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Card F" oracle ee90b4c5-f646-47a9-8aa8-393c86e35536
+def "Card G" oracle ba95f24d-42da-48ce-bcf1-1b7c4b3c45b5
+def "Card H" oracle b52148c3-fe97-4cc0-a814-a5a0f5d426f6
+def "Card I" oracle e2f98813-4f39-4135-b05b-407e9eb797f6
+def "Card J" oracle 33826f91-7680-4a4c-be39-db6c2c0bd465
+def "Card K" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+def "Card L" oracle fbb0f73b-5e30-4632-99c1-e49582e41f8d
+def "Card M" oracle 837f72a9-9522-46e9-a48c-c6ff6d0bbe67
+def "Card N" oracle 0c1b6305-8863-43e0-b50d-ae1c5e31be55
+def "Card O" oracle d97c4bca-6433-4cb0-b63a-fdf8360fc29c
+
+[setup]
+card p1 battlefield "Card A" as @dryad
+card p1 battlefield "Card B" as @plains
+card p1 battlefield "Card C" as @witch
+card p1 battlefield "Card D" as @smith
+card p1 battlefield "Card E" as @island
+card p1 battlefield "Card F" as @twig
+card p1 battlefield "Card G" as @imp
+card p1 battlefield "Card H" as @rite1
+card p1 battlefield "Card I" as @elf
+card p1 battlefield "Card J" as @eldrazi
+card p1 battlefield "Card K" as @wastes
+card p1 battlefield "Card H" as @rite2
+card p1 battlefield "Card L" as @bloom
+card p1 hand "Card M" as @h
+card p1 graveyard "Card N"
+card p1 graveyard "Card O"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+life p1 3
+
+[actions]
+p1 activate @twig
+p1 choose target @rite2
+p1 choose target @rite1
+p1 activate @elf ability 3
+
+[expect]
+decision p1 choose
+offered choose @twig
+
+[actions]
+p1 choose @twig
+p1 activate @bloom ability 1
+p1 choose @h
+p1 choose done
+
+[expect]
+zone @twig graveyard
