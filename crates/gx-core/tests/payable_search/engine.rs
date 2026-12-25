@@ -9,9 +9,9 @@ use gx_core::legal::{self, class, class_of};
 use gx_prog::casting::{Casting, flag};
 use gx_prog::filter::{self as pf, Atom, Filter, atom, cmp};
 use gx_prog::op::{assemble, d02_ir_program_filters::Op};
-use gx_prog::spell::{Ability, GENERIC, Leg, Pips, Spell, leg, mana_bit};
+use gx_prog::spell::{Ability, GENERIC, Leg, On, Pips, Spell, Trigger, leg, mana_bit, seat, this};
 use gx_prog::spell_legs::EXILE_FROM_GRAVEYARD;
-use gx_state::event::{Event, mana};
+use gx_state::event::{Event, emit::open_mark, mana};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_state::{journal::Undo, rng::Xoshiro256, scratch::n4::Scratch, store::n4};
 use gx_view::ce::part::{Face, Program, features::Features};
@@ -39,6 +39,14 @@ fn creatures() -> Filter {
     let lit = u128::from(ty::CREATURE) << pf::sig::TYPES | zone;
     let mut f = Filter::ANY;
     f.clauses[0] = pf::Clause { mask: lit, want: lit, patch: pf::patch::CTRL_EQ };
+    f.n = 1;
+    f.with_reads()
+}
+/// "Cards in your graveyard" (CR 404.1, 108.3).
+fn dead() -> Filter {
+    let lit = u128::from(gx_view::ce::part::zone_bit::GRAVEYARD) << pf::sig::ZONE;
+    let mut f = Filter::ANY;
+    f.clauses[0] = pf::Clause { mask: lit, want: lit, patch: pf::patch::OWNER_EQ };
     f.n = 1;
     f.with_reads()
 }
@@ -155,7 +163,8 @@ fn action(mode: Mode) -> (u32, bool) {
 /// The invented cards and the spell, for one question.
 struct Book {
     ops: [Op; 2],
-    /// The routines of [`Amount::PerCreature`], [`Amount::WithThree`] and [`Amount::Different`].
+    /// The routines of [`Amount::PerCreature`] and [`Amount::PerDead`], of [`Amount::WithThree`] and of
+    /// [`Amount::Different`].
     grows: [Vec<Op>; 3],
     /// `made[card][ability]`: the mana word the ability adds; before it what the routine counts,
     /// after it one unit more or twice the word.
@@ -176,6 +185,7 @@ impl Book {
             ops
         };
         let at = creatures().words();
+        assert_eq!(at, dead().words(), "one routine counts either");
         let each = format!(
             "COUNT r0, #0\nMUL r1, r0, k{}\nADD r1, r1, k{at}\nADD_MANA ctx.controller, r1\nRET",
             at + 1
@@ -190,10 +200,11 @@ impl Book {
             let i = a.made.iter().position(|&n| n > 0).unwrap();
             let of = |n: u8| mana::word(mana::key(0, COLOUR[i], mana::GENERIC), n);
             let mut words = vec![0; at];
-            creatures().encode(&mut words);
+            let counted = if a.amount == Amount::PerDead { dead() } else { creatures() };
+            counted.encode(&mut words);
             match a.amount {
                 Amount::Printed => words = vec![of(a.made[i])],
-                Amount::PerCreature => words.extend([of(0), of(a.made[i]) - of(0)]),
+                Amount::PerCreature | Amount::PerDead => words.extend([of(0), of(a.made[i]) - of(0)]),
                 Amount::Different => {
                     let one = |ty| mana::word(mana::key(0, ty, mana::GENERIC), 1);
                     words = (0..5).map(one).collect();
@@ -277,7 +288,7 @@ impl Program for Book {
         a.cost[GENERIC] = act.fee;
         a.effect.ops = match act.amount {
             Amount::Printed => &self.ops,
-            Amount::PerCreature => &self.grows[0],
+            Amount::PerCreature | Amount::PerDead => &self.grows[0],
             Amount::WithThree => &self.grows[1],
             Amount::Different => &self.grows[2],
         };
@@ -285,8 +296,18 @@ impl Program for Book {
         a.effect.routine = 100 + 4 * c + u16::from(i);
         Some(a)
     }
+    fn trigger(&self, c: u16, _: u8, i: u8) -> Option<Trigger<'_>> {
+        let name = c.checked_sub(FIRST).and_then(|k| CARDS.get(usize::from(k)))?.name;
+        (name == "EAR" && i == 0).then_some(())?;
+        let effect = Spell { ops: &self.ops[1..], regs: 1, routine: 900, ..Spell::EMPTY };
+        Some(Trigger { on: On::Discard, seat: seat::ANY, this: this::ANY, filter: Filter::ANY, effect })
+    }
+    fn trigger_by_routine(&self, r: u16) -> Option<Trigger<'_>> {
+        let ear = CARDS.iter().position(|c| c.name == "EAR").unwrap();
+        (r == 900).then(|| self.trigger(FIRST + ear as u16, 0, 0)).flatten()
+    }
     fn features(&self) -> Features {
-        Features { flex_mana: self.flex, ..Features::NONE }
+        Features { flex_mana: self.flex, triggers: true, ..Features::NONE }
     }
 }
 
@@ -341,6 +362,27 @@ impl Table {
             let f = cx.frame(dec.frame).unwrap();
             let count = legal::fill(cx, f, dec.kind);
             (0..count).any(|i| class_of(legal::nth(cx, f, dec.kind, i).unwrap()) == class::CAST)
+        })
+    }
+
+    /// [`Table::listed`] for a plain cast, and whether the store is as it was before, byte for byte;
+    /// `full`: with every undo mark of the store taken.
+    pub fn untouched(
+        &self,
+        cards: &[usize],
+        cost: (u8, u8, u8, u8),
+        (hand, yard): (u8, u8),
+        full: bool,
+    ) -> (bool, bool) {
+        // Its memory is there before the call, which allocates nothing.
+        let mut before = self.store.clone();
+        self.put(cards, cost, (Mode::Plain, false), (hand, yard), |cx, dec, _| {
+            while full && open_mark::<Undo, (), St>(cx.g, cx.log).is_ok() {}
+            (*before).clone_from(cx.g);
+            let f = cx.frame(dec.frame).unwrap();
+            let count = legal::fill(cx, f, dec.kind);
+            let cast = |i| class_of(legal::nth(cx, f, dec.kind, i).unwrap()) == class::CAST;
+            ((0..count).any(cast), *cx.g == *before)
         })
     }
 

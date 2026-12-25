@@ -17,7 +17,7 @@ use gx_state::store::ObjRef;
 
 use super::super::super::{Ctx, FrameKind, FrameRef, GameStore};
 use super::super::{Bar, Met};
-use super::{OBJ, removes_self};
+use super::{OBJ, needs_self};
 
 /// A permanent a cost leg may not take, for a cost that still needs it.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -37,7 +37,7 @@ impl Outer {
     }
 
     /// The source of `ab` in `slot` when `ab` needs it for its own cost: `{T}`, or a
-    /// sacrifice or move of it as "this". A cost that also taps what it chooses keeps the
+    /// sacrifice or move of it as "this", or counters on it. A cost that also taps what it chooses keeps the
     /// source from tap legs too: they would compete with its own leg for it, which the
     /// walks do not count (CR 118.3).
     pub(in super::super) fn source(ab: &Ability<'_>, slot: u16) -> Option<Self> {
@@ -47,8 +47,7 @@ impl Outer {
                 || spell_legs::taps_power(k))
                 && !gx_state::mutant::on("outer-tap-leg-unread")
         };
-        let gives_up = removes_self(ab);
-        (ab.tap || gives_up).then(|| Self {
+        (ab.tap || needs_self(ab)).then(|| Self {
             slot,
             tapped: ab.tap || ab.costs.iter().any(|l| taps(l.kind)),
         })

@@ -171,3 +171,59 @@ fn equal_objects_whose_abilities_are_numbered_otherwise_are_no_twins() {
     assert_eq!((c.like(), c.held(0)), (a.like(), c.held(1)));
     assert_eq!(c.twins()[..3], [61, 2, 61]);
 }
+
+/// Whoever asks: what counts a graveyard hides no yes that there is without it (CR 601.2g, 605.3a),
+/// though the question with it runs out.
+#[test]
+fn what_counts_a_graveyard_hides_no_yes_however_it_is_asked() {
+    let none = Change::default();
+    let (mut hidden, mut found) = (0, 0);
+    for (left, generic) in (0..7).flat_map(|l| (0..5).map(move |g| (l, g))) {
+        let a = pairs(left, generic);
+        let mut b = a;
+        b.turn = turn::YARD;
+        for slot in 90..94 {
+            let obj = b.obj(slot).unwrap();
+            let u = Use {
+                obj,
+                tap: true,
+                most: 1,
+                ..a.uses[0]
+            };
+            b.add_use(Use {
+                takes: Use::default().takes,
+                fee: 0,
+                ..u
+            })
+            .unwrap();
+        }
+        (b.turn, b.more) = (turn::BOTH, true);
+        b.sort();
+        for n in (0..13).map(|k| 1 << k) {
+            let (a, b) = (a.share(n), b.share(n));
+            // Both together cost no more than one question may.
+            let mut spent = Plan::NONE;
+            b.ask(&mut spent);
+            let uses = b.n as u32;
+            assert!(
+                spent.nodes * uses <= b.work + 2 * uses,
+                "{left} {generic} {n}"
+            );
+            let all = b.all().says(&none);
+            let said = b.says(&none);
+            if a.says(&none) == Answer::Yes {
+                hidden += u32::from(all != Answer::Yes);
+                let mut plan = Plan::NONE;
+                assert_eq!(said, Answer::Yes, "{left} {generic} {n}");
+                assert_eq!(b.ask(&mut plan), Answer::Yes);
+                assert_eq!(b.counted(&none).0, Answer::Yes);
+                assert!(b.way(&none).is_ok());
+            } else {
+                found += u32::from(said == Answer::Yes);
+                assert!(said == all || said == Answer::Unknown(Why::Budget));
+            }
+        }
+    }
+    assert!(hidden > 0, "the larger question runs out somewhere");
+    assert!(found > 0, "the smaller one leaves something to find");
+}

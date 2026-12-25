@@ -38,7 +38,7 @@ pub(in crate::control::cast) fn offered<
     if gx_state::mutant::on("mode-judged-at-x-zero") || !x::moves(cx, spell, o.slot)? {
         return super::feasible_mode(cx, prog, spell, o.slot, seat, v, None);
     }
-    let top = announce::x_top(cx, f, seat, spell, o)?;
+    let top = announce::x_top(cx, f, seat, (spell, o), None)?;
     let word = chosen | 1 << v;
     let need = u32::from(least).saturating_sub(word.count_ones());
     let was = cx.x_value;

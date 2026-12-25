@@ -331,8 +331,8 @@ fn what_paid_alone_is_remembered_for_that_cost_and_other_permanents() {
 fn a_paid_mana_ability_has_one_answer_in_any_order() {
     use super::super::pays_windowed;
     for (board, want) in [
-        // Only a sacrifice of another permanent pays, which no plain source does.
-        (&[STONE, STONE, KILN, KILN][..], [false; 2]),
+        // Each sacrifices the other, or the stone that is not asked about.
+        (&[STONE, STONE, KILN, KILN][..], [true; 2]),
         // The kiln has to sacrifice another permanent, and the stone asked about is the only one.
         (&[STONE, KILN][..], [false; 2]),
         (&[STONE, STONE, PRISM, PRISM][..], [false; 2]),

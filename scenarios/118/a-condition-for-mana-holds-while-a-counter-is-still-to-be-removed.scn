@@ -1,0 +1,39 @@
+# The only creature (Oracle id c7a8daff-9913-4970-8765-52ba9d9d01db) has an ability that costs {2}{W}
+# and a counter removed from it. A land (Oracle id 55a519b4-61cb-448a-875b-4d6dbe00580f) makes white
+# mana only while its controller has an artifact. Removing the counter takes nothing away, so that
+# condition holds: one white, one colorless from the other land, and one for tapping the creature.
+scenario a-condition-for-mana-holds-while-a-counter-is-still-to-be-removed
+cites 118.3 601.2g 602.2b
+source cr-rule 118.3
+seats 2
+format duel
+tag activate mana cost counters oracle
+def "Card A" oracle c7a8daff-9913-4970-8765-52ba9d9d01db
+def "Card B" oracle 55a519b4-61cb-448a-875b-4d6dbe00580f
+def "Card C" oracle e6b77545-de5c-4f4a-b7ea-83498fb33ba8
+def "Card D" oracle 7346c266-19d8-4432-acf5-f00aff074ad5
+
+[setup]
+card p1 battlefield "Card A" as @a counter +1/+1 5
+card p1 battlefield "Card B" as @spire
+card p1 battlefield "Card C" as @land
+card p1 battlefield "Card D" as @artifact
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @a 0
+
+[actions]
+p1 activate @a ability 0
+p1 activate @spire ability 1
+p1 activate @land ability 0
+p1 activate @artifact
+p1 choose @a
+
+[expect]
+counter @a +1/+1 4
+zone @a battlefield
+count p1 stack 1

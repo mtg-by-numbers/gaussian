@@ -84,6 +84,20 @@ pub fn any_totals(rows: &[Row]) -> bool {
     })
 }
 
+/// Whether the cost of the activated ability whose routine is `routine` among `rows` prints `{0}`
+/// (`Program::prints_zero_mana`; CR 118.5, 602.1a): false for any other routine.
+pub fn zero_mana_of(rows: &[Row], routine: u16) -> bool {
+    let row = |k: u16| {
+        rows.get(usize::from(k / 8).checked_sub(1)?)?
+            .abilities
+            .get(usize::from(k % 8))
+    };
+    let k = routine
+        .checked_sub(ABILITIES)
+        .filter(|_| trigger_split(routine).is_none());
+    k.and_then(row).is_some_and(|a| a.zero_mana)
+}
+
 /// Whether some spell or activated ability among `rows` has a run word
 /// (`Program::has_run_words`; CR 601.2c, 107.3a).
 pub fn any_run_word(rows: &[Row]) -> bool {
@@ -122,6 +136,9 @@ macro_rules! count_methods {
         }
         fn run_word(&$s, r: u16) -> u8 {
             $crate::real::upto::run_word_of(&$s.rows, r)
+        }
+        fn prints_zero_mana(&$s, r: u16) -> bool {
+            $crate::real::upto::zero_mana_of(&$s.rows, r)
         }
         fn has_run_words(&$s) -> bool {
             $s.runs

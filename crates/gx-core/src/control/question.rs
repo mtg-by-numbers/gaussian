@@ -39,6 +39,7 @@ pub(super) mod reach;
 pub(super) mod steady;
 pub(super) mod twice;
 mod used;
+pub(super) use listed::pays_mana;
 pub use listed::play;
 #[cfg(test)]
 mod tests;
@@ -113,6 +114,18 @@ pub(in crate::control) mod turn {
     /// The one with them, asked where the first says no yes.
     pub const LATE: u8 = 2;
     pub const BOTH: u8 = EARLY | LATE;
+    /// Neither: one that counts the cards of a graveyard, asked with all of these where they say no
+    /// yes ([`yard`](super::activate::question::yard)).
+    pub const YARD: u8 = 4;
+}
+
+/// The permanents that count a graveyard which one question holds.
+const YARDS: usize = 4;
+
+/// Whether `said` of a question without the abilities that count a graveyard is the answer
+/// ([`Asked::after`]).
+pub(super) const fn settles(said: Answer) -> bool {
+    matches!(said, Answer::Yes | Answer::Unknown(Why::Budget))
 }
 
 /// A question that holds every cost and limit of the payment, with the arrays it borrows and the
@@ -121,7 +134,7 @@ pub(in crate::control) mod turn {
 /// Its answers ([`Self::says`], [`Self::way`]): yes with a plan, a real way to pay; no; not known. Where a
 /// choice is missing ([`Self::left`]: a mana ability, a way to pay) a yes is as good, and there is
 /// no certain no: it is not known instead.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Asked {
     q: Question<'static>,
     uses: [Use; USES],
@@ -162,10 +175,14 @@ pub struct Asked {
     pub(super) unfed: bool,
     /// The objects a mana ability's own cost moves elsewhere than into the graveyard.
     pub(super) strays: u32,
-    /// The objects that a mana ability without `{T}` puts a counter on as its cost, and whether a cost
-    /// takes what has some size ([`measures`]).
+    /// The objects that a mana ability without `{T}` puts a counter on as its cost, or removes one
+    /// from, and whether a cost takes what has some size ([`measures`]).
     pub(super) marked: u32,
     pub(super) measured: bool,
+    /// What the play's own cost removes counters from, how many and of which kind (0 for several).
+    pub(super) unmarked: (u32, u16, u8),
+    /// The source the play's own cost needs until it is paid, and leaves where it is (CR 118.3).
+    pub(super) stays: u32,
     /// A graveyard cost takes only some cards.
     pub(super) picky: bool,
     /// The life of the seat, under 0 too, and what the play itself costs of it ([`gain`]).
@@ -186,12 +203,26 @@ pub struct Asked {
     fresh: bool,
     /// What is played may still be a card in the hand, which it leaves before anything is paid (CR
     /// 601.2a).
-    in_hand: bool,
+    pub(super) in_hand: bool,
+    /// Whether an ability in it is of [`turn::YARD`].
+    pub(super) more: bool,
+    /// The permanents with abilities that are left out because they count the cards of a graveyard,
+    /// and whether the amount of any other is not known.
+    yards: [u16; YARDS],
+    yards_n: u8,
+    pub(super) blind: bool,
+    /// Whether the amount of one of all these counts the cards of a graveyard.
+    pub(super) counts_yard: bool,
     /// Some permanent has a condition, and each stays as it is while nothing leaves its zone.
     still: bool,
     pub(super) rich: bool,
     /// An amount in it counts the board, which holds only while nothing is given up.
     pub(super) counts: bool,
+    /// An amount in it is that of now ([`activate::question`]'s `exact`): it holds only while no
+    /// counter moves either.
+    pub(super) sized: bool,
+    /// A count in it is another one once something that a cost could take is gone.
+    pub(super) varies: bool,
     /// The source an ability's own cost gives up, if no mana ability may tap it
     /// ([`Self::as_asked`]).
     pub(super) kept: u32,
@@ -303,6 +334,8 @@ impl Asked {
             strays: 0,
             marked: 0,
             measured: false,
+            unmarked: (0, 0, 0),
+            stays: 0,
             picky: false,
             held: 0,
             owed: 0,
@@ -313,9 +346,16 @@ impl Asked {
             vague: false,
             fresh: false,
             in_hand: true,
+            more: false,
+            yards: [0; YARDS],
+            yards_n: 0,
+            blind: false,
+            counts_yard: false,
             still: false,
             rich: false,
             counts: false,
+            sized: false,
+            varies: false,
             kept: 0,
             work: WORK,
             lists: false,
@@ -415,7 +455,48 @@ impl Asked {
     pub(super) fn early(&self) -> Self {
         let mut a = self.pick(turn::EARLY, None).0;
         a.left |= left::AMOUNT;
+        a.blind = true;
         a
+    }
+
+    /// Notes that the amount of an ability of the object in `slot` is left out; `yard`: it counts the
+    /// cards of a graveyard alone.
+    pub(super) fn unread(&mut self, slot: u16, yard: bool) {
+        if yard && self.yards().contains(&slot) {
+            return;
+        }
+        match self.yards.get_mut(usize::from(self.yards_n)) {
+            Some(to) if yard => {
+                *to = slot;
+                self.yards_n += 1;
+            }
+            _ => self.blind = true,
+        }
+    }
+
+    /// The permanents with an ability left out because it counts the cards of a graveyard.
+    pub(super) fn yards(&self) -> &[u16] {
+        self.yards.get(..usize::from(self.yards_n)).unwrap_or(&[])
+    }
+
+    /// The question without the abilities that count a graveyard, if it has some, and the place
+    /// here of each of its uses: what is asked first, and a yes of it is one for the whole payment.
+    fn less(&self) -> Option<(Self, [u8; USES])> {
+        // Engine point (wrong): the larger question alone is asked, and what it leaves open is hidden.
+        if !self.more || gx_state::mutant::on("pay-window-count-hides-an-answer") {
+            return None;
+        }
+        let (mut a, by) = self.pick(turn::BOTH, None);
+        a.left |= left::AMOUNT;
+        Some((a, by))
+    }
+
+    /// The question with all of them in it alike, not asked without them first.
+    pub(super) fn all(mut self) -> Self {
+        let yards = self.turns.iter_mut().filter(|t| **t == turn::YARD);
+        yards.for_each(|t| *t = turn::BOTH);
+        self.more = false;
+        self
     }
 
     /// The question `t` of the two, and the place here of each of its uses. Where the
@@ -423,7 +504,7 @@ impl Asked {
     /// may pay for nothing here, and that does nothing else, is in no later one (CR 106.6).
     fn pick(&self, t: u8, paid: Option<Pips>) -> (Self, [u8; USES]) {
         let (mut to, mut by) = (*self, [0; USES]);
-        to.n = 0;
+        (to.n, to.more) = (0, false);
         let fees = self.fees.iter().take(self.f);
         let admit = fees.fold(self.q.admit, |m, f| m | f.admit);
         for i in 0..self.n {
@@ -687,6 +768,8 @@ pub(in crate::control) const fn passive(l: &Leg) -> bool {
             | spell_legs::ONCE_EVER
             | spell_legs::MAX_PER_TURN
             | spell_legs::RECORD_PAID
+            // CR 701.43b: a source can be exerted again, tapped or not: nothing is used up.
+            | spell_legs::EXERT_SELF
             // CR 107.3b: X of the mana part, 0 in a listing and in the locked total later.
             | leg::X_MANA
     ) || condition(l.kind)
@@ -741,6 +824,7 @@ pub(super) fn window_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     a.comes(to_come)?;
     let mana = mana.as_ref().map(|(slot, ab)| (*slot, ab));
     finish_of(cx, seat, (hand, mana), &mut a)?;
+    activate::question::yard::behind(cx, seat, mana, &mut a)?;
     Ok(a)
 }
 
@@ -879,7 +963,7 @@ fn closed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let r = cx.g.regions();
     let yard = zone::graveyard(usize::from(seat));
-    let (mut cards, mut spent) = (0u32, 0u32);
+    let (mut cards, mut spent) = (0u32, a.stays);
     let objs = a.objs;
     for (i, &slot) in objs.iter().enumerate().take(a.k) {
         let Some(s) = r.slots.get(usize::from(slot)) else {
@@ -1191,8 +1275,24 @@ pub(super) fn holding<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     Ok(set)
 }
 
+/// Whether an effect could end or change when the permanent in `slot` leaves ([`holding`],
+/// [`steady::conditional`]).
+pub(super) fn holds_effects<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+) -> bool {
+    // Engine point (wrong): what the source gives the others is there without it.
+    if gx_state::mutant::on("pay-window-effect-outlives-its-source") {
+        return false;
+    }
+    let mut me = [0; SLOT_WORDS];
+    hand::mark(&mut me, slot);
+    steady::conditional(cx)
+        || holding(cx).map_or(true, |h| h.iter().zip(&me).any(|(h, m)| h & m != 0))
+}
+
 /// Whether an effect is worked out anew from the objects there are, which could read a size.
-fn scoped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn scoped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &Ctx<'_, '_, J, L, G, C>,
 ) -> bool {
     ce::entries(&cx.d.view()).any(|e| e.flags & ce::flag::FULL_WALK != 0)
@@ -1235,6 +1335,7 @@ impl Asked {
             self.rows.swap(to, i);
             self.limits.swap(to, i);
             self.iffy.swap(to, i);
+            self.turns.swap(to, i);
             to += 1;
         }
         // The sets over all abilities read the free places too.
@@ -1273,7 +1374,7 @@ impl Asked {
     }
 
     /// Puts the abilities of one object together.
-    fn sort(&mut self) {
+    pub(super) fn sort(&mut self) {
         let uses = self.uses.get_mut(..self.n).unwrap_or(&mut []);
         for i in 1..uses.len() {
             let mut j = i;
@@ -1315,11 +1416,36 @@ impl Asked {
         (self.after(c, &mut plan), plan.leaves)
     }
 
-    /// The answer after `c`. Mana of different colours are many uses, and the work of a question is
-    /// bounded by their number: so it is asked without them first, and a yes stands. Else it is asked
-    /// with them: with as much in a payment under way, which has to find what a listing found, and in a
-    /// listing with what is left to spend, at least half.
+    /// The answer after `c`. What counts a graveyard only adds ways to pay, and more to try on the same
+    /// allowance: so it is asked without that first, and a yes stands (CR 601.2g, 605.3a). The larger
+    /// question has what that left of the allowance, and is not asked where it is used up.
     fn after(&self, c: &Change<'_>, plan: &mut Plan) -> Answer {
+        if !self.more {
+            return self.both(c, plan);
+        }
+        let (mut all, n) = (self.all(), (self.n as u32).max(1));
+        let mut spent = 0;
+        if let Some((less, by)) = self.less() {
+            let said = less.both(c, plan);
+            spent = plan.nodes.saturating_mul(less.n as u32);
+            all.work = all.work.saturating_sub(spent);
+            if settles(said) || all.work == 0 {
+                plan.nodes = spent / n;
+                plan.rename(&by);
+                return said;
+            }
+            *plan = Plan::NONE;
+        }
+        let said = all.both(c, plan);
+        plan.nodes = plan.nodes.saturating_add(spent / n);
+        said
+    }
+
+    /// The same with no regard to that. Mana of different colours are many uses, and the work of a
+    /// question is bounded by their number: so it is asked without them first, and a yes stands. Else
+    /// it is asked with them: with as much in a payment under way, which has to find what a listing
+    /// found, and in a listing with what is left to spend, at least half.
+    fn both(&self, c: &Change<'_>, plan: &mut Plan) -> Answer {
         if !self.apart() {
             return self.answer(c, plan);
         }

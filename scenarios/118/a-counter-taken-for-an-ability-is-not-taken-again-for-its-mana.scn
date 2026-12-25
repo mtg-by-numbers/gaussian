@@ -1,0 +1,47 @@
+# An artifact makes mana by removing a counter from itself, and has an ability that costs mana, its
+# tap and a counter. One counter cannot pay for both, so with one the ability is not offered. Once a
+# second is put there, one makes the mana and the other pays the rest.
+scenario a-counter-taken-for-an-ability-is-not-taken-again-for-its-mana
+cites 118.3 602.2b 601.2g
+source cr-rule 118.3
+seats 2
+format duel
+tag activate mana cost counters
+def "Card A" artifact activated {0} "ADD_MANA ctx.controller, k0; RET" adds {B} cost remove-counter gold 1 activated {1}{T} "GAIN_LIFE ctx.controller, #3; RET" cost remove-counter gold 1 activated {0} "ADD_COUNTERS ctx.self, #13, #1; RET" once-each-turn
+
+[setup]
+card p1 battlefield "Card A" as @a counter gold 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+life p1 20
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @a 1
+
+[actions]
+p1 activate @a ability 2
+p1 pass
+p2 pass
+
+[expect]
+counter @a gold 2
+offered activate @a 1
+
+[actions]
+p1 activate @a ability 1
+
+[expect]
+decision p1 choose
+offered activate @a 0
+
+[actions]
+p1 activate @a ability 0
+p1 pass
+p2 pass
+
+[expect]
+tapped @a
+counter @a gold 0
+life p1 23

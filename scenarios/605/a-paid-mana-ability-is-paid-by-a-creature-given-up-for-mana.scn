@@ -1,0 +1,42 @@
+# CR 605.3a, 602.2b, 601.2g: with an empty pool a land's mana ability costs {1} and {T}. An artifact
+# adds {C} for a creature sacrificed. That pays the {1}, so the ability can be activated, and its
+# payment is where the creature is given up.
+scenario a-paid-mana-ability-is-paid-by-a-creature-given-up-for-mana
+cites 605.3a 602.2b
+source cr-rule 605.3a
+seats 2
+format duel
+tag activate mana cost
+def "Card A" land activated {1}{T} "ADD_MANA ctx.controller, k0; RET" adds {R}{R}
+def "Card B" artifact activated {0} "ADD_MANA ctx.controller, k0; RET" adds {C} cost sacrifice 1 "creature"
+def "Card C" creature 1/1
+
+[setup]
+card p1 battlefield "Card A" as @paid
+card p1 battlefield "Card B" as @altar
+card p1 battlefield "Card C" as @given
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @paid 0
+
+[actions]
+p1 activate @paid ability 0
+
+[expect]
+decision p1 choose
+offered activate @altar 0
+not-offered activate @paid 0
+
+[actions]
+p1 activate @altar ability 0
+p1 choose @given
+
+[expect]
+decision p1 priority main1
+zone @given graveyard
+tapped @paid
+pool p1 2

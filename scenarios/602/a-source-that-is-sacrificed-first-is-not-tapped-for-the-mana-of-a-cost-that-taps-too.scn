@@ -1,7 +1,7 @@
 # An ability costs {G}{G}, "sacrifice this" and "tap an untapped creature". One creature taps itself
 # and another for {G}, and one taps itself for {G}. With the ability's own source that is three
 # creatures, all tapped for the mana, and none is left for its own cost (CR 602.2b, 118.3, 601.2h). An
-# artifact that makes {G} for each enchantment is there too, and makes none.
+# artifact that makes {U} for each creature is there too, and {U} pays no {G}.
 scenario a-source-that-is-sacrificed-first-is-not-tapped-for-the-mana-of-a-cost-that-taps-too
 cites 602.2b
 source cr-rule 602.2b
@@ -11,7 +11,7 @@ tag activate mana cost tap sacrifice
 def "Moss Hermit" creature 1/1 activated {G}{G} "GAIN_LIFE ctx.controller, #3; RET" cost sacrifice this cost tap 1 "creature"
 def "Pair Drummer" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G} cost tap 1 "creature"
 def "Moss Elf" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
-def "Counting Stone" artifact activated {T} "COUNT r0, #0; MUL r1, r0, #256; MUL r1, r1, #256; ADD r1, r1, #9216; ADD_MANA ctx.controller, r1; RET" filter "enchantment"
+def "Counting Stone" artifact activated {T} "COUNT r0, #0; MUL r1, r0, #256; MUL r1, r1, #256; ADD r1, r1, #8448; ADD_MANA ctx.controller, r1; RET" filter "creature"
 
 [setup]
 card p1 battlefield "Pair Drummer" as @drummer

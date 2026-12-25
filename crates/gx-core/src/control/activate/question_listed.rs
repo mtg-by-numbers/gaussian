@@ -3,7 +3,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "The judge".
 
-use gx_prog::spell::{Leg, leg};
+use gx_prog::spell::{Ability, Leg, leg};
 use gx_prog::spell_legs;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -22,6 +22,16 @@ pub(in crate::control) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, 
 ) -> Result<(), Skip> {
     let prog = cx.env.derive.prog;
     let ab = ability_of(cx.g, &*cx.d, prog, slot, i).ok_or(Skip::NoPlay)?;
+    of(cx, (seat, slot), &ab, a)
+}
+
+/// [`listed`], of ability `ab` of that object.
+pub(in crate::control) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    ab: &Ability<'_>,
+    a: &mut Asked,
+) -> Result<(), Skip> {
     if ab
         .costs
         .iter()
@@ -34,18 +44,13 @@ pub(in crate::control) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, 
         return Err(Skip::Leg(leg::X_MANA));
     }
     let reduced = |l: &Leg| matches!(l.kind, leg::REDUCE_EACH | leg::REDUCE_IF);
-    let mut total = if ab.costs.iter().any(reduced) || costs::reduce::is_boast(&ab) {
-        costs::reduce::cost(cx, seat, slot, &ab)
+    let mut total = if ab.costs.iter().any(reduced) || costs::reduce::is_boast(ab) {
+        costs::reduce::cost(cx, seat, slot, ab)
     } else {
         ab.cost
     };
-    a.add_symbols(flex::symbol_legs(&ab), &mut total)?;
-    let admit = crate::control::admit::listing(cx, seat, slot, Some(&ab))?;
+    a.add_symbols(flex::symbol_legs(ab), &mut total)?;
+    let admit = crate::control::admit::listing(cx, seat, slot, Some(ab))?;
     a.set_total(total, admit);
-    own(
-        cx,
-        (seat, slot, costs::removes_self(&ab), None, None),
-        &ab,
-        a,
-    )
+    own(cx, (seat, slot, costs::removes_self(ab), None, None), ab, a)
 }

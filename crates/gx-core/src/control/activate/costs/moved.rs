@@ -45,6 +45,15 @@ pub(crate) fn removes_self(ab: &Ability<'_>) -> bool {
     })
 }
 
+/// Whether a cost of `ab` needs its source to be there until it is paid: it takes it away
+/// ([`removes_self`]), or puts counters on it or removes some (CR 118.3, 602.2b).
+pub(crate) fn needs_self(ab: &Ability<'_>) -> bool {
+    let counters = |k| matches!(k, leg::ADD_COUNTERS_SELF | leg::REMOVE_COUNTERS_SELF);
+    // Engine point (wrong): a source whose counter the cost removes can be sacrificed for its mana.
+    let forgets = gx_state::mutant::on("counter-cost-source-given-up");
+    removes_self(ab) || !forgets && ab.costs.iter().any(|l| counters(l.kind))
+}
+
 /// CR 118.3, 602.2b: a cost that moves `o` to its owner's hand
 /// ([`leg::MOVE`], [`spell_legs::MOVE_SELF`], CR 400.3) or to exile
 /// ([`leg::MOVE_EXILE`], [`spell_legs::MOVE_SELF_EXILE`], CR 406.2).

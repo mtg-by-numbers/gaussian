@@ -14,6 +14,7 @@ use gx_view::chars;
 use gx_view::derive::Program;
 
 use super::super::activate::{Met, pays_again, try_potential_met};
+use super::super::question::ask::Announced;
 use super::super::{Ctx, Flow, FrameRef, GameStore, StepError, question};
 use super::{
     ADDL_AT, CURSOR, FLAGS, MODES, PART, announce, ask, costmods, flag, kick_cost, modes, origin,
@@ -427,6 +428,18 @@ impl Pay {
         seat: u8,
         extra: Pips,
     ) -> Result<bool, StepError> {
+        self.pays_with(cx, seat, extra, None)
+    }
+
+    /// [`Self::pays_total`] with what `judge` has read; without one it is made where it is asked, so
+    /// that a step that does not ask makes no room for it on its stack.
+    fn pays_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+        extra: Pips,
+        mut judge: Option<&mut Announced>,
+    ) -> Result<bool, StepError> {
         // The wrong engine (scoped point `AltAskedByOneWalk`) stops at the first walk.
         if self.pays_at_some_x(extra) {
             return Ok(true);
@@ -435,7 +448,7 @@ impl Pay {
             return Ok(false);
         }
         for at in self.each() {
-            if at.pays_by_again(cx, seat, extra)? {
+            if at.pays_by_again(cx, seat, extra, judge.as_deref_mut())? {
                 return Ok(true);
             }
         }
@@ -449,6 +462,7 @@ impl Pay {
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         seat: u8,
         extra: Pips,
+        judge: Option<&mut Announced>,
     ) -> Result<bool, StepError> {
         let Some(kicks) = checked_add_times(&self.prior, &extra, 1) else {
             return Ok(false);
@@ -464,11 +478,11 @@ impl Pay {
         {
             return Ok(true);
         }
-        Ok(question::ask::announced(
-            cx,
-            (self.f, seat),
-            (self.total(kicks), self.admit),
-        ))
+        let total = self.total(kicks);
+        Ok(match judge {
+            Some(judge) => judge.pays(cx, total),
+            None => question::ask::announced(cx, (self.f, seat), (total, self.admit)),
+        })
     }
 
     /// Whether the payment judge finds a way to pay all of the cost with no more kicks, its other
@@ -525,7 +539,8 @@ impl Pay {
 
     /// The most times the payer can pay a multikicker's `step` (CR 702.33c, 601.2b):
     /// what the walk for every payment covers, then one more at a time while a walk
-    /// for that payment alone does ([`Self::pays_total`]).
+    /// for that payment alone does ([`Self::pays_total`]). Out of line for what the judge has read.
+    #[inline(never)]
     fn max_kicks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -538,11 +553,12 @@ impl Pay {
             return Ok(n);
         }
         let cap = lane_cap(&self.base, &self.additional, &self.prior, &step);
+        let mut judge = Announced::new((self.f, seat), self.admit, false);
         while n < cap {
             let Some(extra) = checked_add_times(&[0; 8], &step, n + 1) else {
                 break;
             };
-            if !self.pays_total(cx, seat, extra)? {
+            if !self.pays_with(cx, seat, extra, Some(&mut judge))? {
                 break;
             }
             n += 1;

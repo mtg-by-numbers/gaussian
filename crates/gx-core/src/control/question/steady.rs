@@ -61,7 +61,7 @@ fn does(a: &Asked) -> u8 {
 }
 
 /// What could change whether an object passes `f`.
-fn of_filter(f: &Filter) -> u8 {
+pub(in crate::control) fn of_filter(f: &Filter) -> u8 {
     if lasting(f) {
         return by::MOVE;
     }
@@ -122,7 +122,7 @@ fn of_filter(f: &Filter) -> u8 {
 }
 
 /// What could change this turn's count `id` of a player.
-fn of_tally(id: u16) -> u8 {
+pub(in crate::control) fn of_tally(id: u16) -> u8 {
     match id {
         tally::LIFE_GAINED | tally::LIFE_LOST | tally::DAMAGE_TAKEN => by::LIFE,
         tally::DRAWS

@@ -1,0 +1,45 @@
+# CR 605.3a, 601.2h, 118.3: the {1} of two mana abilities can only come from tapping the one creature.
+# The ability that also taps a creature is not offered. The one that also sacrifices a creature is: the
+# creature is tapped for the {1} first, and a tapped creature can be sacrificed.
+scenario a-creature-tapped-for-mana-is-not-tapped-again-for-a-paid-mana-ability-but-can-be-given-up
+cites 605.3a 118.3
+source cr-rule 118.3
+seats 2
+format duel
+tag activate mana cost
+def "Card A" artifact activated {1} "ADD_MANA ctx.controller, k0; RET" adds {R}{R} cost sacrifice 1 "creature"
+def "Card B" artifact activated {1} "ADD_MANA ctx.controller, k0; RET" adds {G}{G} cost tap 1 "creature"
+def "Card D" artifact activated {0} "ADD_MANA ctx.controller, k0; RET" adds {C} cost tap 1 "creature"
+def "Card E" creature 1/1
+
+[setup]
+card p1 battlefield "Card A" as @gives
+card p1 battlefield "Card B" as @taps
+card p1 battlefield "Card D" as @drum
+card p1 battlefield "Card E" as @only
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @drum 0
+offered activate @gives 0
+not-offered activate @taps 0
+
+[actions]
+p1 activate @gives ability 0
+
+[expect]
+decision p1 choose
+offered activate @drum 0
+
+[actions]
+p1 activate @drum ability 0
+p1 choose @only
+p1 choose @only
+
+[expect]
+decision p1 priority main1
+zone @only graveyard
+pool p1 2

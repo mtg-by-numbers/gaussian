@@ -1,0 +1,24 @@
+# A creature (Oracle id 15902a15-090a-44e6-b8d2-59e0f26ed46f) has an ability that costs {2} and a
+# counter removed from it. An artifact (Oracle id 4d18bcba-a346-445e-a182-6cc30b7e066d) sacrifices a
+# creature for two colorless mana. Costs are paid once the mana is made, and a counter cannot be
+# removed from a creature that is gone, so with no other creature the ability can't be paid for.
+scenario a-creature-whose-counter-is-the-cost-is-not-sacrificed-for-its-mana
+cites 118.3 602.2b
+source cr-rule 118.3
+seats 2
+format duel
+tag activate mana cost counters oracle
+def "Card A" oracle 15902a15-090a-44e6-b8d2-59e0f26ed46f
+def "Card B" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+
+[setup]
+card p1 battlefield "Card A" as @a counter +1/+1 1
+card p1 battlefield "Card B" as @altar
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @altar
+not-offered activate @a 0

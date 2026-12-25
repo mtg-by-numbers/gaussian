@@ -766,7 +766,11 @@ fn judged_slow<
     // `told`: what a target takes off (CR 601.2f).
     let at = told && !gx_state::mutant::on("listing-judge-told-no-target-reduction")
         || prog.spell(card, face).is_some_and(|s| s.x != 0)
-            && !gx_state::mutant::on("listing-judge-asked-for-no-x");
+            && !gx_state::mutant::on("listing-judge-asked-for-no-x")
+        // CR 700.2h, 601.2f: `t` holds the cost of the mode asked about.
+        || cx.env.has_mode_costs
+            && super::mode_cost::face(prog, card, face)
+            && !gx_state::mutant::on("mode-cost-judge-unasked");
     worth && memo.asks(cx, (seat, slot, face), at.then_some(t))
 }
 

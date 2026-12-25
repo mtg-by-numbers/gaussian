@@ -811,9 +811,12 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   it, or when the pool and the seat's other plain sources do, those that cost `{T}` and
   nothing else (CR 605.3a, 602.2b, 601.2g; #6782). They are added one at a time
   (`afford::quick`): most such costs are paid by one of them, and by none in a seat
-  tapped out. An ability that only other sources pay, or whose own cost could take one
-  of them, waits for its mana in the pool, and so does one whose cost takes life that
-  those sources could take first (CR 118.3, 119.4): the seat can always make the mana first. When
+  tapped out. Where they leave the answer open (a source with a cost of its own pays, or the
+  ability's own cost, life counted, could take what they need, CR 118.3, 119.4) and the
+  potential has the mana, the payment judge is asked, about what the ability's own window will
+  list, with half of a play's part of the listing's allowance ("One allowance for a listing"). Only
+  its certain yes lists the ability (`question::pays_mana`): in doubt it waits for its mana in the
+  pool, since the seat can always make the mana first. When
   the pool does not pay, its `Activate` frame opens an undo mark and poses the
   window (`TOTAL` to `MANA`), so a payment given up takes back what was tapped
   for it (CR 734.1). When the pool pays, no window is posed.
@@ -933,8 +936,9 @@ because payment runs the real abilities one decision at a time.
 for, a mana ability's cost may not take that source, and one function says for which cost
 (`costs::outer::Outer::refuses`, asked by the listing's walk, the window and the pick; CR
 118.3, 601.2g, 601.2h, 602.2b). A source the outer cost taps is refused for every cost. A
-source it only sacrifices, exiles or returns is refused for a cost that gives it up, and
-may be tapped: mana comes before costs, and a tapped permanent can still leave.
+source it only sacrifices, exiles or returns, or puts counters on or removes them from, is refused
+for a cost that gives it up, and may be tapped: mana comes before costs, and a tapped permanent can
+still leave or lose a counter.
 It can be tapped once only, for its own mana or for another source's cost, so in this window
 the judge is asked about each listed mana ability (`tap_cost::given`): with what it taps
 tapped, what it adds in the pool and the life its effect takes gone, can the payment be
@@ -1158,14 +1162,42 @@ left out and nothing in the question can change the count: the ability counts pe
 they are, and no cost in the question gives up, exiles or discards something; or it counts the
 counters on its own source, which such a cost leaves alone. Besides, no mana ability changes
 counters by its cost, none has another effect than mana, and no static ability has a condition
-paying could change. A count of cards in a graveyard or a hand, of
-what is tapped, or of a power stays unread. An ability that adds nothing by the count is left out
-without a note (CR 106.4, 605.3b).
+paying could change. A count of cards in a hand or of
+what is tapped stays unread. An ability that adds nothing by the count, or by a type that was not
+chosen, is left out without a note (CR 106.4, 106.5, 605.3b). A count is whole, too, beside a cost
+that gives something up, where it is the same without all that such costs could take.
+
+Once what is played has left the hand, *what an ability would add now*
+(`activate::question::exact`) is read first: a power, a count that asks for one, and the way that the
+board takes through a condition ("add {G}{G} instead"). It stands only if no cost in the question
+gives anything up and no counter moves (`Asked::sized`): such a payment taps permanents, takes life
+and adds mana, which changes none of these. Otherwise the question is read again without it.
 
 Where the payment can change the count, or the amount depends on a condition, the *least* it can be
 is read (`counted::Reads::least`): the count without everything that some cost of the question could
 take, and for a condition that can end the smaller of its two sides. A source with that amount is a
 real one, so a yes stands; the note stays, so there is no no.
+
+**What counts the cards of a graveyard** (`activate::question::yard`) is read once what is played is on
+the stack (CR 601.2a), as the least it can be, if `{T}` and mana are all the ability costs. The
+question is read without it, and its rows stand behind the others (`question::turn::YARD`). They only
+add ways to pay, and more to try on the same allowance: so every question is asked without them
+first, whoever asks (`Asked::after`), and a yes stands. Where that leaves it open, it is asked with
+them too, for what is left of the same allowance; a listing asks every way to pay without them before
+it asks one with them (`Purse::first`). So reading a count hides no answer that is found without it,
+and no play may cost more for it.
+
+**A card discarded for mana** (`activate::question::fall`) is counted by a source that counts the
+graveyard (CR 605.3a, 608.2h). Where a cast has no yes and an amount is left out, one such discard is
+made under an undo mark, the question is asked on that board, and the discard is taken back: a yes
+is a plan that begins with it, and anything else changes nothing. The listing, the step that picks
+how a spell is paid, and the mana window ask so. It is not tried where an effect could replace the
+move (CR 614.6) or a triggered ability hears it (CR 603.2). One card of each kind that the counts, or
+the abilities that can discard it, tell apart is tried, so the order of the hand and of the permanents
+does not decide what is offered; never two in a row.
+The values of X a cast can announce are asked about on one reading of the board and of each discard,
+and share what one question may cost; so the highest X that is offered can be lower than the highest
+that could be paid. The answer that picks an X asks about that X alone, with the full cost.
 
 **Two mana of different colours** (`activate::question::differ`, CR 105.1, 106.1b) are a few uses of
 one ability, each with some of the colours for its first unit and the others for its second, so
@@ -1189,6 +1221,14 @@ payment (CR 603.3, 603.7, 603.12), and a mark that keeps the source from untappi
 **A counter put on as a cost** (CR 118.3, 122.1) is held for an ability with a limit of uses each
 turn: the limit is what ends it. Where a counter could change what the question reads, such as a size
 that a cost, a condition or a static ability looks at, the ability has no use in it, noted.
+
+**Counters removed as a cost** (CR 118.3, 122.1, 602.2b) limit how often an ability without `{T}` is used: the
+counters on its source, shared by all such abilities of it. The source can be the one whose own ability is paid
+for, with `{T}` in that cost: removing a counter doesn't tap it (CR 601.2g, 605.3a). The walk behind the
+priority list leaves out all of a source that the cost taps, so there the list asks the judge. Counters that
+the play's own cost removes from that source are not there for its mana ability, in the list and in the window;
+a no is noted where the two name different kinds. Left out and noted where another mana ability of the source puts some on or removes some
+beside `{T}`, and, as above, where a counter could change what the question reads.
 
 **An alternative cost that taps permanents** (CR 118.9) is asked about when the walk without those
 permanents cannot pay: one of them can have a mana ability with no `{T}`, used before it is tapped.
@@ -1361,7 +1401,10 @@ to the next (`Purse`). Past its part a question ends as not known. `priority::en
 begins and ends the listing; one that asks nothing writes no more than that. In between the pool and
 the mana abilities are read once and copied for each question (`over`). They are read again for a
 cost that takes life, where that changes how often one can be activated, and for one that gives up
-something an amount counts. Outside a listing nothing is kept, and the part is the same.
+something an amount counts, unless a mana ability could give it up too, since then no count holds it.
+Outside a listing nothing is kept, and the part is the same. Getting a question ready costs much on a
+crowded board, so a listing asks about 16 paid mana abilities at most, fewer where the board is read
+again (`listing::MANA`).
 
 **The abilities of one object stand together** in a question. The search counts them as one block, so
 apart they would give a no to what can be paid. They are sorted once everything is written into it,
@@ -1409,7 +1452,6 @@ The question is built once for the window and takes a part of one question's wor
 A mana ability of the play's own source that neither taps it nor gives it up is asked about too
 (CR 602.2b). When the window's own bar leaves no mana ability at all, the judge is asked before the
 payment is given up. An attack or block cost's window asks the same way. "Not known" changes nothing.
-
 **What a mana ability gives up or taps** is a second question (`judged::dead`, CR 118.3): while a spell
 or an ability is paid for, an object after which nothing pays is not offered. If that is said of every
 object, all are offered. A cost that returns a card to a hand is not asked about: the card could be
@@ -1450,10 +1492,13 @@ alone. In a debug build the judge is asked wherever a test says that it need not
 it refuses a listed answer there (`pay::losing::twin`).
 
 **The way out**, "give the payment up" (CR 601.2h, 734.1), is offered where the walk finds too little
-mana, unless the judge finds a way the listed answers can carry out. A plan that pays the mana cost of
-a mana ability is not taken for one: the engine picks that mana itself, asking the judge only up to a
-bound (`filter::judged`), and past it the plan can need the unit it takes. Such a window lists the plan's next ability and still offers
-the way out. A certain no counts in one place: where the play gives its source up, the way out is
+mana, unless the judge finds a way the listed answers can carry out. The mana cost of a mana ability
+needs care: the engine picks that mana itself, asking the judge only up to a bound (`filter::judged`),
+and past it the plan can need the unit it takes. Where the ability also takes its `{T}`, an object or
+one of a number of times, that comes to an end: each activation leaves less, and the window after
+one that took the wrong mana asks again and offers the way out once nothing pays. An ability that
+only mana limits (`{1}`: add `{G}`) can lead back to the same window for ever, so a payment whose plan
+has one lists the plan's next ability and the way out. A certain no counts in one place: where the play gives its source up, the way out is
 offered even if the walk finds enough mana, since the walk does not see what else is due
 (`question::ask::cannot`).
 
@@ -1861,8 +1906,9 @@ cast's stage 6 code), then pays at stage 7, also when the pool already
 pays it (601.2g, 602.2b); one with no mana in its total, and a cast
 that pays no mana cost, go straight to stage 7. A mana cost of `{0}`, printed or
 reduced to it, is paid at the window (118.5), for an activation too
-(`stages::zero_mana`); only `{0}` printed beside other parts of an activation's
-cost is not told from those parts alone, and opens none. Automatic payment never asks for
+(`stages::zero_mana`). The compiled ability keeps the amount of mana only, so for `{0}` beside
+other parts of an activation's cost the program says what is printed
+(`Program::prints_zero_mana`, asked only when the total came to no mana). Automatic payment never asks for
 mana the pool has, so with it on a pool that pays skips an activation's window,
 and so does the pool for a cost-only frame (118.12). Beside a pool that pays,
 an activation that still taps other permanents lists only the mana abilities

@@ -3,8 +3,9 @@
 
 use super::Driver;
 use super::choice::three_way;
+use super::payment::Prep;
 use crate::dsl::{Arg, Verb};
-use crate::run::engine::Options;
+use crate::run::engine::{Options, PaymentPending};
 use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::case::{Act, COLOURS, Payment};
 use gx_prog::spell::GENERIC;
@@ -20,6 +21,23 @@ impl Driver<'_> {
     /// Whether `by`'s next action (directives aside) is a `payment cancel`.
     pub(super) fn next_cancels(&self, at: usize, by: usize) -> bool {
         self.later(at).next().is_some_and(|a| cancels(a, by))
+    }
+
+    /// [`Self::begin_pay`] for an activation; a mana ability whose payment the next
+    /// line cancels opens one too: its window has to stay open to be given up (CR 605.3a, 602.2b, 734.1).
+    pub(super) fn begin_activation_pay(
+        &mut self,
+        at: usize,
+        by: usize,
+        mana: bool,
+    ) -> Result<Option<Prep>, Refusal> {
+        let prep = self.begin_pay(at, by)?;
+        if prep.is_some() || !mana || !self.next_cancels(at, by) {
+            return Ok(prep);
+        }
+        let before = self.pool_of(by)?;
+        self.eng.set_autopay(false);
+        Ok(Some((by, before, true, [0; 6])))
     }
 
     /// Whether the case cancels a payment of `by`'s and then has them attack:
@@ -39,6 +57,33 @@ impl Driver<'_> {
         Ok(())
     }
 
+    /// Whether a `payment cancel` of `by`'s backs out of an activation (CR 602.2b,
+    /// 734.1): its cost stage is open, or its mana window is and can still be paid
+    /// (the engine offers to give a window up only when it cannot be). The cost that
+    /// follows a payment nobody could make is not one.
+    pub(super) fn backs_out(&mut self, by: usize) -> Result<bool, Refusal> {
+        if self.auto_declined {
+            return Ok(false);
+        }
+        match self.pay_state()? {
+            PaymentPending::Window { seat, abandon, .. } => {
+                Ok(!abandon && usize::from(seat) == by && self.begun_at().is_some())
+            }
+            PaymentPending::None => self.cost_stage_pending(),
+            PaymentPending::Ask(_) => Ok(false),
+        }
+    }
+
+    /// The activation, with no cost object named, that the action under way follows.
+    fn begun_at(&self) -> Option<usize> {
+        self.case.actions[..self.at]
+            .iter()
+            .rposition(|a| !matches!(a, Act::Checkpoint | Act::AssertReplay))
+            .filter(|&i| {
+                matches!(&self.case.actions[i], Act::Activate { costs, .. } if costs.is_empty())
+            })
+    }
+
     /// Backs out of an activation whose cost is still being chosen (CR 602.2b,
     /// 734.1). The engine takes no such answer once the cost asks for an
     /// object, so the game is played again up to that activation.
@@ -46,13 +91,9 @@ impl Driver<'_> {
         let first = self.cancel(by);
         let Err(e) = first else { return first };
         let at = self.at;
-        let Some(begun) = self.case.actions[..at]
-            .iter()
-            .rposition(|a| !matches!(a, Act::Checkpoint | Act::AssertReplay))
-            .filter(|&i| {
-                matches!(&self.case.actions[i], Act::Activate { by: b, costs, .. }
-                    if *b == by && costs.is_empty())
-            })
+        let Some(begun) = self
+            .begun_at()
+            .filter(|&i| matches!(&self.case.actions[i], Act::Activate { by: b, .. } if *b == by))
         else {
             return Err(e);
         };

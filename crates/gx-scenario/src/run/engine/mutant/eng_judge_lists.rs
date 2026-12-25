@@ -63,10 +63,13 @@ group! {
     /// The mana window offers to give a payment up that can still be made, because one walk does
     /// not find the mana (wrong, CR 601.2h, 734.1).
     PayWindowGivesUpUnasked,
-    /// It does not offer to give a payment up that can be made only with a mana ability that costs
-    /// mana, although the engine picks that mana and may pick what the rest needs (wrong,
-    /// CR 601.2h, 734.1).
+    /// It does not offer to give a payment up that can be made only with a mana ability that nothing
+    /// but mana limits, although the engine picks that mana and may pick what the rest needs, again
+    /// and again (wrong, CR 601.2h, 734.1).
     PayWindowTrustsACostedPlan,
+    /// It offers to give a payment up that can be made, because a mana ability of that payment costs
+    /// mana beside its `{T}` (wrong, CR 601.2h, 734.1).
+    PayWindowDoubtsEachCostedPlan,
     /// Where one type of mana an ability can add finishes the payment, the mana window lists the
     /// ability for every type (wrong, CR 601.2g, 106.1b).
     PayWindowAnyTypeWillDo,
@@ -98,6 +101,15 @@ group! {
     /// The mana window lists the own sacrifice of a creature that is tapped for convoke, because the
     /// rest could be paid after it (wrong, CR 601.2g, 601.2h, 702.51a).
     JudgeKeptSourceIsUsed,
+    /// The judge is asked about each type of mana that the payment has no use for, runs out of work,
+    /// and the mana window lists them though nothing pays after them (wrong, CR 601.2g, 601.2h).
+    PayWindowAsksEachIdleType,
+    /// The judge is not asked for a cast with escape, so one that a mana ability paid by another one
+    /// makes payable is not offered (wrong, CR 601.2g, 702.138a).
+    EscapeCastJudgeUnasked,
+    /// It is not asked for a spell whose modes have costs of their own, so one that another choice pays
+    /// for is not offered (wrong, CR 601.2g, 700.2h, 702.172a).
+    ModeCostJudgeUnasked,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -129,6 +141,10 @@ pub const POINTS: &[(M, &str)] = &[
         M::PayWindowTrustsACostedPlan,
         "pay-window-trusts-a-costed-plan",
     ),
+    (
+        M::PayWindowDoubtsEachCostedPlan,
+        "pay-window-doubts-each-costed-plan",
+    ),
     (M::PayWindowAnyTypeWillDo, "pay-window-any-type-will-do"),
     (
         M::PayWindowListsThePlansTypeAlone,
@@ -145,6 +161,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::JudgeConditionRefusesTheQuestion, "judge-condition-refuses-the-question"),
     (M::PayWindowAsksAboutOneSource, "pay-window-asks-about-one-source"),
     (M::JudgeKeptSourceIsUsed, "judge-kept-source-is-used"),
+    (M::PayWindowAsksEachIdleType, "pay-window-asks-each-idle-type"),
+    (M::EscapeCastJudgeUnasked, "escape-cast-judge-unasked"),
+    (M::ModeCostJudgeUnasked, "mode-cost-judge-unasked"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -276,6 +295,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2g", "602.2b"],
         &["a-payment-that-needs-one-mana-for-an-ability-and-keeps-another-can-be-given-up", "an-ability-whose-source-makes-the-mana-it-costs-with-mana-can-be-given-up"],
     ),
+    (
+        M::PayWindowDoubtsEachCostedPlan,
+        &["601.2g", "601.2h"],
+        &["a-spell-paid-through-an-altar-that-costs-mana-is-not-given-up", "a-payment-that-lost-its-mana-to-a-mana-ability-can-be-given-up"],
+    ),
     (M::PayWindowAnyTypeWillDo, &["601.2g"], &["an-ability-that-costs-mana-is-listed-only-for-a-colour-that-pays"]),
     (
         M::PayWindowListsThePlansTypeAlone,
@@ -318,6 +342,17 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2g", "702.51a"],
         &["a-creature-tapped-for-convoke-is-not-sacrificed-for-mana", "a-creature-that-convoke-tapped-is-not-sacrificed-for-a-mana-ability-inside-that-payment"],
     ),
+    (M::PayWindowAsksEachIdleType, &["601.2g"], &["a-colour-of-no-use-is-not-listed-beside-many-creatures-to-tap"]),
+    (
+        M::EscapeCastJudgeUnasked,
+        &["601.2g", "702.138a"],
+        &["an-escape-cost-is-offered-that-a-mana-ability-paid-by-another-one-feeds"],
+    ),
+    (
+        M::ModeCostJudgeUnasked,
+        &["601.2g", "702.172"],
+        &["a-spree-spell-is-offered-that-a-forage-of-cards-given-up-for-mana-pays"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -359,6 +394,10 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::activate::sacrifice::judged",
     ),
     (
+        M::PayWindowDoubtsEachCostedPlan,
+        "gx-core::control::activate::sacrifice::judged",
+    ),
+    (
         M::PayWindowAnyTypeWillDo,
         "gx-core::control::activate::sacrifice::judged",
     ),
@@ -386,4 +425,7 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::activate::sacrifice::judged",
     ),
     (M::JudgeKeptSourceIsUsed, "gx-core::control::question::used"),
+    (M::PayWindowAsksEachIdleType, "gx-core::control::question::after"),
+    (M::EscapeCastJudgeUnasked, "gx-core::control::cast::origin::escape"),
+    (M::ModeCostJudgeUnasked, "gx-core::control::cast::list_help"),
 ];

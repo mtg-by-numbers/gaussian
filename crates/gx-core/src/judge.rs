@@ -161,8 +161,16 @@ pub struct Use {
     pub add: Yield,
 }
 
+impl Use {
+    /// Whether each activation takes something besides mana that it cannot take again: its `{T}`, an
+    /// object, or one of so many times.
+    pub(crate) fn uses_up(&self) -> bool {
+        self.tap || self.leaves || self.most != NO_LIMIT || self.takes.iter().any(|t| t.n > 0)
+    }
+}
+
 /// What is asked: a position and a play.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Question<'a> {
     /// The mana in the pool.
     pub pool: [u32; mana::CELLS],
@@ -388,8 +396,7 @@ fn fee_of(q: &Question<'_>, u: &Use) -> Option<Fee> {
 
 /// Whether nothing but its mana cost limits `u`: no object and no use of its own.
 fn endless(q: &Question<'_>, u: &Use) -> bool {
-    let bound = u.tap || u.leaves || u.most != NO_LIMIT || u.takes.iter().any(|t| t.n > 0);
-    !bound && fee_of(q, u).is_some()
+    !u.uses_up() && fee_of(q, u).is_some()
 }
 
 /// Whether objects `x` and `y` of `q` can change places in every payment: what is said of a payment

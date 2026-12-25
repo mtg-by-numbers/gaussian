@@ -1,0 +1,43 @@
+# A spell with delve costs {5}{B}, and the graveyard is empty. Three lands and a creature that
+# sacrifices itself for {B}{B} make five mana, and the card of that creature pays for the sixth.
+# The creature may be sacrificed before any land is tapped (CR 601.2g, 605.3a, 702.66a). (#6406)
+scenario a-creature-whose-card-is-needed-in-the-graveyard-can-be-sacrificed-for-mana-first
+cites 601.2g 605.3a 702.66a
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana cost oracle
+def "Card A" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Card B" oracle 9da50130-3f83-4968-983c-7dcba257cf1b
+def "Card C" oracle 837f72a9-9522-46e9-a48c-c6ff6d0bbe67
+
+[setup]
+card p1 battlefield "Card A" as @l1
+card p1 battlefield "Card B" as @x
+card p1 battlefield "Card A" as @l2
+card p1 battlefield "Card A" as @l3
+card p1 hand "Card C" as @s
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+
+[expect]
+decision p1 choose
+offered activate @x 0
+offered activate @l1 0
+
+[actions]
+p1 activate @x
+p1 activate @l1
+p1 activate @l2
+p1 activate @l3
+p1 delve
+p1 choose @x
+
+[expect]
+zone @s stack
+zone @x exile

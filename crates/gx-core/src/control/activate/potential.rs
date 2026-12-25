@@ -40,7 +40,7 @@ use slot::{
 pub(crate) use word::yield_of;
 pub(super) use word::{chosen_ty, yield_chosen, yield_raw};
 
-pub(super) use branch::{counted_without, least_branched};
+pub(super) use branch::{counted_without, least_branched, resolved};
 pub(crate) use branch::{counted_yield, fold_end};
 use branch::{
     has_branch, is_flow_op, merge_branched, merge_counted, one_unit_branched, steady_count,

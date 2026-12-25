@@ -1,0 +1,66 @@
+# A sorcery costs {X}{5}{R}, and X is 4: every source of player 1 is needed. An artifact turns {1}
+# into two mana of one colour, whichever it is. Beside a land that counts the graveyard there are
+# more ways to try, and each colour is still offered: the payment is finished with it (CR 601.2g,
+# 605.3a). (#6406)
+scenario a-source-is-offered-for-each-colour-though-one-that-counts-the-graveyard-makes-the-payment-long
+cites 601.2g 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana cost oracle
+def "Card A" oracle d19567ac-1f52-40eb-b2cf-4c791823ec92
+def "Card B" oracle ba95f24d-42da-48ce-bcf1-1b7c4b3c45b5
+def "Card C" oracle 4fe8af73-c84a-44bd-9739-ee5c8b027874
+def "Card D" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Card E" oracle 3ea71eed-e1ae-4e28-a4f5-44ff115949f4
+def "Card F" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+def "Card G" oracle c886fa01-bcee-4c73-9c46-2328711fc4f0
+def "Card H" oracle 8c70980b-3c38-4624-8f19-5e29d271acf5
+def "Card I" oracle de6e4aa2-23f1-46e5-a061-05522944e0c6
+def "Card J" oracle b6244b6c-664d-417a-bd58-ace5c7a995a2
+
+[setup]
+card p1 battlefield "Card A" as @two
+card p1 battlefield "Card B" as @imp
+card p1 battlefield "Card C" as @count
+card p1 battlefield "Card D" as @swamp
+card p1 battlefield "Card E" as @minion
+card p1 battlefield "Card F" as @altar
+card p1 battlefield "Card G" as @slug1
+card p1 battlefield "Card G" as @slug2
+card p1 hand "Card I" as @h1
+card p1 hand "Card H" as @s
+card p1 hand "Card I" as @h2
+card p1 graveyard "Card J" as @y
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s x 4
+p1 activate @swamp
+
+[expect]
+offered activate @two 0
+offered activate @two 1
+offered activate @two 2
+offered activate @two 3
+offered activate @two 4
+
+[actions]
+p1 activate @two ability 0
+p1 activate @count ability 0
+p1 activate @imp ability 0
+p1 choose @h1
+p1 activate @minion ability 0
+p1 choose @h2
+p1 activate @altar ability 0
+p1 choose @imp
+p1 activate @slug2 ability 1
+p1 choose @slug1
+p1 activate @slug2 ability 1
+p1 choose @slug2
+
+[expect]
+zone @s stack

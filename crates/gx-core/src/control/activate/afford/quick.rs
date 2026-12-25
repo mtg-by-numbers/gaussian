@@ -60,11 +60,6 @@ pub(super) fn quick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     if let Some(known) = seen.tells(slot, (t, admit), own_life) {
         return Ok(known);
     }
-    // A choice of colours is an ability for each (CR 106.1b), and all have one answer.
-    let same = (ab.tap && ab.costs.is_empty()).then_some((slot, *t, admit));
-    if let Some((_, ok)) = seen.last.filter(|l| Some(l.0) == same) {
-        return Ok(Some(ok));
-    }
     let mut cells = mana::pool(cx.g, seat);
     let empty = cells.iter().all(|&c| unit::count(c) == 0);
     if !empty && mana::pays_cells(&cells, t, admit) {
@@ -105,18 +100,14 @@ pub(super) fn quick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         // Alone, and for whoever may spend it: the listing's next question of this cost.
         let safe = left.spare.map_or(0, |n| n + own_life);
         seen.sole = payer.map(|s| (s, *t, admit, safe)).or(seen.sole);
-        seen.last = same.map(|k| (k, true));
         return Ok(Some(true));
     }
     let mut open = left.open;
     open |= left.fed && (added || !empty);
     open |= added && cx.env.derive.prog.has_mana_trigger();
     open = open || (!ab.tap && !idle(cx, slot, own, ab));
-    if !open {
-        seen.last = same.map(|k| (k, false));
-    }
     // With a source left out for its life the cells are not all there is.
-    if !left.hurt && same.is_none_or(|_| open) {
+    if !left.hurt && (open || !ab.tap || !ab.costs.is_empty()) {
         note_short(cx, (seat, slot, own), (cells, t, admit), memo, seen);
     }
     Ok((!open).then_some(false))
@@ -212,8 +203,11 @@ pub(super) struct Seen {
     /// permanent do not pay: this walk has no yes for them, whichever permanent is left out.
     short: [Option<(Pips, u128)>; 6],
     /// The last answer, for a cost of mana and `{T}` alone: of which permanent, and its total.
-    last: Option<((u16, Pips, u128), bool)>,
+    last: Option<(Asked, bool)>,
 }
+
+/// A cost of mana and `{T}` alone: of which permanent, its total and the restricted mana it admits.
+type Asked = (u16, Pips, u128);
 
 impl Seen {
     pub(super) const NONE: Self = Self {
@@ -221,6 +215,17 @@ impl Seen {
         short: [None; 6],
         last: None,
     };
+
+    /// The last answer, if it is that of `cost`.
+    pub(super) fn last(&self, cost: Option<Asked>) -> Option<bool> {
+        let last = self.last.filter(|(c, _)| Some(*c) == cost);
+        last.map(|(_, ok)| ok)
+    }
+
+    /// Keeps the answer for `cost`.
+    pub(super) fn keep(&mut self, cost: Option<Asked>, ok: bool) {
+        self.last = cost.map(|c| (c, ok));
+    }
 
     /// The answer of [`quick`] for `t` and the permanent in `slot`, if it is known; the cost takes
     /// `life` too.

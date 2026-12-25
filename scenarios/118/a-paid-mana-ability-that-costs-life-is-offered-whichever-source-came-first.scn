@@ -1,0 +1,37 @@
+# CR 118.3, 119.4: with an empty pool and 4 life, an artifact's mana ability costs {B}, {T} and 1 life.
+# Two lands take 2 life each from their player. The first makes {G}, which is not needed, and the second
+# makes {B}. There is life for one of them, and the second alone pays, so the ability is offered.
+scenario a-paid-mana-ability-that-costs-life-is-offered-whichever-source-came-first
+cites 118.3 119.4
+source cr-rule 118.3
+seats 2
+format duel
+tag activate mana life cost
+def "Card A" artifact activated {B}{T} "ADD_MANA ctx.controller, k0; RET" adds {G}{G} cost pay life 1
+def "Card B" land activated {T} "ADD_MANA ctx.controller, k0; LOSE_LIFE ctx.controller, #2; RET" adds {G}
+def "Card C" land activated {T} "ADD_MANA ctx.controller, k0; LOSE_LIFE ctx.controller, #2; RET" adds {B}
+
+[setup]
+card p1 battlefield "Card B" as @green
+card p1 battlefield "Card C" as @black
+card p1 battlefield "Card A" as @paid
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+life p1 4
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @paid 0
+
+[actions]
+p1 activate @paid ability 0
+p1 activate @black ability 0
+p1 choose done
+
+[expect]
+decision p1 priority main1
+tapped @paid
+untapped @green
+life p1 1
+pool p1 2

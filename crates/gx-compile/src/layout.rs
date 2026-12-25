@@ -124,6 +124,8 @@ pub struct AbilityRow {
     pub divide: u16,
     /// Any player may activate it (CR 602.2; `Limits::any_player`).
     pub any_player: bool,
+    /// Its cost prints a mana part that is `{0}` (CR 118.5, 602.1a; `Program::prints_zero_mana`).
+    pub zero_mana: bool,
     /// The tallies its routine compares with a constant (`Compiled::tally`).
     pub tally: Box<gx_prog::spell::tally::Clamp>,
     /// The shields this ability's resolution creates (CR 615.1, 615.3;

@@ -1,0 +1,52 @@
+# CR 702.138a, 601.2g, 601.2h, 118.3: escape costs {2}{U} and three other cards of the graveyard,
+# where two lie. An enchantment is sacrificed for {G}{G}: three. A creature exiles one of them for
+# {U}: two. The land's {B} pays an artifact to sacrifice that tapped creature: three again. Each card
+# pays once, so the cast is offered, and paid that way: six mana for a cost of three, three are left.
+scenario an-escape-cost-is-offered-that-a-mana-ability-paid-by-another-one-feeds
+cites 702.138a 601.2g 601.2h
+source cr-rule 702.138a
+seats 2
+format duel
+tag keyword escape mana graveyard sacrifice oracle
+def "Card A" oracle 239fea8d-c49d-40bc-96e1-b84d328a0e1e
+def "Card B" oracle ddd053ea-5b91-4def-a003-2e297a170d99
+def "Card C" oracle 2b8144a0-08d2-4c28-9fd7-5d90f90105e4
+def "Card D" oracle 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93
+def "Card E" oracle 5e1b400f-ec5c-4703-bf30-65bb16bd3ca6
+def "Card F" oracle 34909cf0-780d-4bc7-9926-9f7625b8f200
+
+[setup]
+card p1 battlefield "Card A" as @altar
+card p1 battlefield "Card B" as @growth
+card p1 battlefield "Card C" as @land
+card p1 battlefield "Card D" as @insect
+card p1 graveyard "Card E" as @spell
+card p1 graveyard "Card F" as @y1
+card p1 graveyard "Card F" as @y2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @spell escape
+
+[actions]
+p1 cast @spell as escape target @insect
+p1 activate @growth ability 1
+p1 activate @insect ability 2
+p1 choose @y1
+p1 activate @land ability 0
+p1 activate @altar ability 0
+p1 choose @insect
+p1 choose @y2
+p1 choose @growth
+p1 choose @insect
+
+[expect]
+zone @spell stack
+zone @y1 exile
+zone @y2 exile
+zone @growth exile
+zone @insect exile
+pool p1 3
