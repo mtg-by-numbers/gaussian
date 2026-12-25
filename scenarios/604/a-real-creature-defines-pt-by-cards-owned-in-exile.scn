@@ -1,0 +1,46 @@
+# CR 604.3a, 613.4a, 406.1, 208.2a: a real */1+* creature (Oracle id
+# 99d8c5f9-ad8f-450e-9a7c-51a4c0ca5043) defines its power as the number of
+# cards its controller owns in exile and its toughness as that number plus 1.
+# With 2 cards owned by p1 in exile and 3 owned by p2 in exile it is 2/3 on
+# the battlefield and in hand; flashing back a graveyard cantrip (Oracle id
+# fa85c5a2-8e83-4624-a35a-a0bbf17ecbb4) exiles it on resolution, raising both
+# to 3/4.
+scenario a-real-creature-defines-pt-by-cards-owned-in-exile
+cites 604.3a
+source cr-rule 604.3a
+seats 2
+format duel
+tag layer cda exile flashback oracle
+def "Void Beast" oracle 99d8c5f9-ad8f-450e-9a7c-51a4c0ca5043
+def "Brisk Notes" oracle fa85c5a2-8e83-4624-a35a-a0bbf17ecbb4
+def "Deep Woods" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Void Beast" as @beast
+card p1 hand "Void Beast" as @in_hand
+card p1 exile "Deep Woods" x 2
+card p2 exile "Deep Woods" x 3
+card p1 graveyard "Brisk Notes" as @notes
+mana p1 {2}{U}
+card p1 library "Deep Woods" x 5
+card p2 library "Deep Woods" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @beast 2
+toughness @beast 3
+power @in_hand 2
+toughness @in_hand 3
+
+[actions]
+p1 cast @notes as flashback
+p1 pass
+p2 pass
+
+[expect]
+zone @notes exile
+power @beast 3
+toughness @beast 4
+power @in_hand 3
+toughness @in_hand 4

@@ -77,7 +77,7 @@ const MARK: usize = offset_of!(FrameBlockers, mark);
 /// The 8-byte locked block cost plan stored in `FrameBlockers.reserve`.
 const PLAN: usize = offset_of!(FrameBlockers, reserve);
 
-const PAY_LAYOUT: PayLayout = PayLayout {
+pub(super) const PAY_LAYOUT: PayLayout = PayLayout {
     seat: SEAT,
     flags: FLAGS,
     mark: MARK,
@@ -143,18 +143,23 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     match f.pc {
         pc::DECLARE => return run_declare(cx, f),
         pc::TOTAL => total_cost(cx, f)?,
-        pc::MANA => return super::pay::open(cx, f, PAY_LAYOUT),
-        pc::PAY if super::pay::pay_or_rollback(cx, f, PAY_LAYOUT)? => {
-            finish_seat(cx, f)?;
-            // CR 509.1g: now they are blocking creatures.
-            super::pay::counts_anew(cx);
-        }
-        pc::PAY => {}
+        pc::MANA | pc::PAY => return super::pay::open(cx, f, PAY_LAYOUT),
         // Sets `POP` first, so a batch suspended in `Replace` never re-stages.
         pc::SENT => send::declared(cx, f)?,
         _ => cx.pop()?,
     }
     Ok(Flow::Continue)
+}
+
+/// The seat's blocks are paid for (CR 509.1f).
+pub(super) fn paid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<(), StepError> {
+    finish_seat(cx, f)?;
+    // CR 509.1g: now they are blocking creatures.
+    super::pay::counts_anew(cx);
+    Ok(())
 }
 
 fn run_declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -241,7 +246,7 @@ fn finish_seat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The legal list: `BLOCK` codes in blocker slot then attacker row order,
-/// then `DONE`; at `pc::MANA`, the 509.1e mana window.
+/// then `DONE`; at `pc::MANA`, the 509.1e mana window; at `pc::PAY`, which mana is spent (118.3a).
 #[inline(never)]
 pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -249,7 +254,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     _kind: DecisionKind,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
-    if f.pc == pc::MANA {
+    if matches!(f.pc, pc::MANA | pc::PAY) {
         return super::pay::window(cx, f, PAY_LAYOUT, sink);
     }
     super::pull(cx)?;
@@ -316,7 +321,7 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// The answer: `BLOCK` writes one `DeclareBlocker` (observation deferred to the
 /// closing batch at `pc::SENT`, CR 509.1i); `DONE` finishes the seat
 /// (moving to cost payment when block costs exist); at `pc::MANA`, answers the
-/// 509.1e mana window.
+/// 509.1e mana window, and at `pc::PAY` which mana is spent.
 #[inline(never)]
 pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -324,7 +329,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     _d: Decision,
     action: u32,
 ) -> Result<(), StepError> {
-    if f.pc == pc::MANA {
+    if matches!(f.pc, pc::MANA | pc::PAY) {
         return super::pay::answer(cx, f, PAY_LAYOUT, action);
     }
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;

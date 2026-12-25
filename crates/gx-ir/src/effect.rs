@@ -763,4 +763,7 @@ pub enum Effect {
     /// The players who control two permanents exchange control of them, with no end (CR 701.12a,
     /// 701.12b): nothing happens when either is gone or one player controls both.
     ExchangeControl(ObjRef, ObjRef),
+    // #7308 (D-LABEL append)
+    /// [`Effect::SkipNextUntap`] of a set that is not fixed as the effect begins: it also holds permanents that come into it before that untap step (CR 502.3, 611.2c).
+    SkipNextUntapLive(ObjSet),
 }

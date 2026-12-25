@@ -12,6 +12,8 @@
 //! groupings, kinds and source kinds, and a recipient that names a target or
 //! another event object (`shape:damage refers to event`).
 //!
+//! A body that names the damaged object ([`recipient`]) lowers about the recipient.
+//!
 //! Design: [08-triggers.md](../../../../docs/hld/08-triggers.md#algorithms); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::filter::{filter, player_set};
@@ -23,9 +25,12 @@ use gx_ir::ability::TriggerEvent;
 use gx_ir::arith::Expr;
 use gx_ir::dmgtrig::{DamageEvent, Per, Recipients, Subject};
 use gx_ir::effect::Effect;
-use gx_ir::filter::{Filter, ObjSet, PlayerSet};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::value::Value as Num;
+
+mod recipient;
+pub use recipient::lowered as recipient_lowered;
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &[
@@ -43,6 +48,7 @@ pub const KINDS: &[&str] = &[
     "DamageSubject::Recipient",
     "Expr::EventAmount",
     "ObjectSet::Damage",
+    "ObjectRef::Damage",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
@@ -153,7 +159,26 @@ pub fn members(args: &Value) -> Option<ObjSet> {
 /// The event an `EventSpec` `ev` of damage lowers to, or `None` for today's `<kind>Event::<event>` refusal (`super::ability::trigger_event`).
 pub fn event(ev: &Value) -> Option<Result<TriggerEvent, Refusal>> {
     let a = ev.get("Damage")?;
-    Some(damage(a).map(|d| TriggerEvent::Damage(Box::new(d))))
+    Some(damage(a).map(sides))
+}
+
+/// The event of `d`: the plain damage event, or, for damage about a tested
+/// recipient whose source is tested too, the pair of the two (CR 603.2, 120.3).
+/// The row reads its own source and what that is attached to by itself.
+fn sides(mut d: DamageEvent) -> TriggerEvent {
+    let row_reads = matches!(
+        d.sources,
+        Filter::Any | Filter::SameObject(ObjRef::Source | ObjRef::AttachedToSource)
+    );
+    let pair = d.subject == Subject::Recipient
+        && d.per == Per::SourceRecipient
+        && !row_reads
+        && matches!(&d.recipients, Recipients::Objects(f) if *f != Filter::Any);
+    if !pair {
+        return TriggerEvent::Damage(Box::new(d));
+    }
+    let sources = core::mem::replace(&mut d.sources, Filter::Any);
+    TriggerEvent::PairOther(Box::new(TriggerEvent::Damage(Box::new(d))), sources)
 }
 
 /// A damage event `ev` whose recipients are "a player who <condition>"

@@ -409,7 +409,9 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         T::PhasesIn(f) => (On::PhasesIn, seat::ANY, f),
         T::BecomesMonstrous(f) => (On::BecomesMonstrous, seat::ANY, f), // CR 701.37a: subject
         T::Connives(_) | T::ExertedAsAttacks | T::Exerts { .. } | T::Fights(_) => act_parts(ev)?,
-        T::Crewed(_) | T::Scries(_) | T::Surveils(_) | T::Explores(_) => keyword_parts(ev)?,
+        T::Crewed(_) | T::Scries(_) | T::Surveils(_) | T::Explores(_) | T::Exploits(_) => {
+            keyword_parts(ev)?
+        }
         // CR 701.21a, 603.10a: the sacrificer is the object's controller, as it
         // last existed.
         T::Sacrifices { players, objects } => (On::Sacrifice, seat_of(players)?, objects),
@@ -575,6 +577,8 @@ fn keyword_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
         TriggerEvent::Scries(p) => Ok((On::Scries, seat_of(p)?, &ANY)),
         TriggerEvent::Surveils(p) => Ok((On::Surveils, seat_of(p)?, &ANY)),
         TriggerEvent::Explores(f) => Ok((On::Explores, seat::ANY, f)),
+        // CR 702.110b: the creature with exploit is the event's subject.
+        TriggerEvent::Exploits(f) => Ok((On::Exploits, seat::ANY, f)),
         _ => unreachable!(),
     }
 }

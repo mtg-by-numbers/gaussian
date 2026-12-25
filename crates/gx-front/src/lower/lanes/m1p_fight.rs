@@ -9,7 +9,9 @@
 //!
 //! `Keyword { action: LoseGame, actor: One(AbilityController) }` ("you lose
 //! the game") lowers to [`Effect::LoseGame`] of the controller (CR 104.3e);
-//! any other actor refuses `shape:lose game actor`. "You win the game" by the
+//! the event's player ("that player", CR 603.2) and a target player lower
+//! the same way, and any
+//! other actor refuses `shape:lose game actor`. "You win the game" by the
 //! controller lowers to [`Effect::WinGame`] (CR 104.2b); any other actor
 //! refuses `shape:win game actor`.
 //!
@@ -23,7 +25,7 @@
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::triggered as shared_triggered;
-use crate::lower::filter::obj_ref;
+use crate::lower::filter::{obj_ref, player_ref};
 use crate::lower::{args, kind, shape};
 use gx_ir::ability::Ability;
 use gx_ir::effect::Effect;
@@ -61,6 +63,12 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
     }
     let action = a.get("action")?;
     if action.str() == Some("LoseGame") {
+        let one = a.get("actor").filter(|v| kind(v) == Some("One")).map(args);
+        // CR 603.2: "that player", the one the triggering event names; CR 115.1:
+        // "target player".
+        if matches!(one.and_then(kind), Some("EventSubject" | "Target")) {
+            return Some(player_ref(one?).map(|p| Effect::LoseGame(PlayerSet::One(p))));
+        }
         if !by_controller(a) {
             return Some(Err(shape("lose game actor")));
         }

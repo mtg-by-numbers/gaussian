@@ -230,7 +230,9 @@ delayed trigger's named object does, so its routine reads it as
 `ctx.event_a` (#3819). When that spell or ability is countered while the ward
 trigger waits, `GroupLki` keeps it as it last was (`act::lki::group`: a spell's
 `ZoneMove`, an ability's `PopStack` of cause `Counter`), so a second ward still asks its last
-known controller to pay (CR 118.12a, 608.2h). The designations' inherent triggers (the monarch's end-step draw and
+known controller to pay (CR 118.12a, 608.2h). Of the objects of all waiting groups at most 64
+can leave in one batch, each counted once however many triggers wait for it (CR 603.2c); past that the
+batch is a counted stall. The designations' inherent triggers (the monarch's end-step draw and
 its combat-damage steal, the initiative's steal) and the rad counters' mill
 (CR 122.1i, `RAD_MILL` `0x7F37`) are sourceless ones: `is_inherent` lists
 them, and the rad one resolves from the store (`gx-core::control::rad`)
@@ -399,7 +401,9 @@ a filter, one `chars` read.
 Three object tests are expressible: the source (any `this` and filter), the
 recipient (when the source is untested: "whenever this is dealt damage") and the
 recipient with the source fixed to the ability's own ("whenever this deals combat
-damage to a creature"). A test on both ends refuses `engine:damage object tests`.
+damage to a creature"). A test on both ends refuses `engine:damage object tests`,
+unless the body goes on about the damaged object: the row is then about the recipient
+and tests the source as the pair's other object (`cond::PAIR_DAMAGE_SOURCE`).
 
 Damage grouped by recipient ("whenever this is dealt damage", "whenever one or
 more creatures you control deal combat damage to a player": one trigger for

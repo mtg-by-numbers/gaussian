@@ -53,7 +53,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "flow/20";
+pub const VERSION: &str = "flow/21";
 
 /// A source state "kicked", "bargained" (CR 702.166a), "alternative cost paid"
 /// (CR 702.137a) or "tribute wasn't paid" (CR 702.104b).
@@ -256,69 +256,105 @@ pub fn defer_event_check() -> SubjectTests {
     SubjectTests(SUBJECT_TESTS.with(|c| c.replace(true)))
 }
 
+/// A `Cast` or `Not(Cast)` member of a cast trigger's spell filter: its `Cast`
+/// arguments and whether it is negated.
+fn cast_member(x: &Value) -> Option<(&Value, bool)> {
+    match kind(x) {
+        Some("Cast") => Some((args(x), false)),
+        Some("Not") if kind(args(x)) == Some("Cast") => Some((args(args(x)), true)),
+        _ => None,
+    }
+}
+
+/// Lowers a `Cast` (or `Not(Cast)`) member's `from` field in a cast trigger
+/// event into its event condition (CR 601.2a, 603.2, 108.3), optionally adding
+/// an `OwnedBy` filter to `rest` for positive controller-owned zones.
+fn event_cast_cond(
+    from: &Value,
+    caster: &Value,
+    caster_is_you: bool,
+    negated: bool,
+    rest: &mut Vec<Value>,
+) -> Result<Option<Cond>, Refusal> {
+    let wrap = |c: Cond| if negated { Cond::Not(Box::new(c)) } else { c };
+    if matches!(from, Value::Null) {
+        return if negated {
+            Err(shape("negated cast without a zone"))
+        } else {
+            Ok(None)
+        };
+    }
+    if from.get("Shared").and_then(Value::str) == Some("Exile") {
+        return Ok(Some(wrap(Cond::SpellCastFrom(Zone::Exile))));
+    }
+    let Some(pf) = from.get("Players") else {
+        return Err(shape("cast from zone"));
+    };
+    let zone = match field(pf, "zone").str() {
+        Some("Hand") => Zone::Hand,
+        Some("Graveyard") => Zone::Graveyard,
+        Some("Library") => Zone::Library,
+        _ => return Err(shape("cast from zone")),
+    };
+    let who = field(pf, "players");
+    if kind(who) == Some("All") {
+        return Ok(Some(wrap(Cond::SpellCastFrom(zone))));
+    }
+    let you = super::cast_filter::is_you_players(who);
+    let caster_of = super::cast_filter::is_caster_of_candidate(who);
+    if !negated && (you || (caster_is_you && caster_of)) {
+        let owner = if you { who } else { caster };
+        rest.push(Value::Obj(vec![
+            ("args".into(), owner.clone()),
+            ("kind".into(), Value::Str("OwnedBy".into())),
+        ]));
+        return Ok(Some(Cond::SpellCastFrom(zone)));
+    }
+    if caster_of || (caster_is_you && you) {
+        return Ok(Some(wrap(Cond::SpellCastFromCaster(zone))));
+    }
+    Err(shape("cast from one player's zone in a cast trigger"))
+}
+
 /// A cast trigger event `ev` (`{"Spell": {"event": "Cast", ..}}`) whose spell
-/// filter holds `ObjectFilter::Cast` (CR 601.2a, 603.2): the event with that
-/// member taken out, and the leading condition of the event it left (`None`
-/// for "was cast" at all, which every cast event is). The caster is the
-/// event's `players`, so `by` must be absent; a copy is not cast (CR 707.10),
-/// so no cast event names one. `None` for any other event.
+/// filter holds `ObjectFilter::Cast` or `Not(ObjectFilter::Cast)` (CR 601.2a,
+/// 603.2): the event with that member taken out, and the leading condition of
+/// the event it left (`None` for "was cast" at all, which every cast event is).
+/// The caster is the event's `players`, so `by` must be absent; a copy is not
+/// cast (CR 707.10), so no cast event names one. `None` for any other event.
 pub fn cast_zone_of_event(ev: &Value) -> Option<Result<(Value, Option<Effect>), Refusal>> {
     let p = ev
         .get("Spell")
         .filter(|p| field(p, "event").str() == Some("Cast"))?;
     let spells = field(p, "spells");
-    let is_cast = |x: &Value| kind(x) == Some("Cast");
-    let rest = if is_cast(spells) {
-        Vec::new()
-    } else if kind(spells) == Some("AllOf") {
-        let all = args(spells).arr()?;
-        if !all.iter().any(is_cast) {
+    let (casts, mut rest): (Vec<(&Value, bool)>, Vec<Value>) =
+        if let Some(one) = cast_member(spells) {
+            (vec![one], Vec::new())
+        } else if kind(spells) == Some("AllOf") {
+            let all = args(spells).arr()?;
+            let casts: Vec<_> = all.iter().filter_map(cast_member).collect();
+            if casts.is_empty() {
+                return None;
+            }
+            let rest = all
+                .iter()
+                .filter(|x| cast_member(x).is_none())
+                .cloned()
+                .collect();
+            (casts, rest)
+        } else {
             return None;
-        }
-        all.iter().filter(|x| !is_cast(x)).cloned().collect()
-    } else {
-        return None;
-    };
-    let casts: Vec<&Value> = if is_cast(spells) {
-        vec![spells]
-    } else {
-        args(spells).arr()?.iter().filter(|x| is_cast(x)).collect()
-    };
-    let [one] = casts.as_slice() else {
+        };
+    let [(a, negated)] = casts.as_slice() else {
         return Some(Err(shape("two cast tests")));
     };
-    let a = args(one);
     if !matches!(field(a, "by"), Value::Null) {
         return Some(Err(shape("cast by in a cast trigger")));
     }
-    // "From your graveyard": the cast event carries the zone, not whose it is
-    // (CR 400.1), but a card in a graveyard or a hand is there as its owner's
-    // (CR 404.1, 108.3): the zone of one's own is the zone plus an owner test of
-    // the spell, added to the spell filter as a member.
-    let from = field(a, "from");
     let caster = field(p, "players");
     let caster_is_you = super::cast_filter::is_you_players(caster);
-    let mut rest = rest;
-    if let Some(pf) = from.get("Players") {
-        let who = field(pf, "players");
-        let owner = if super::cast_filter::is_you_players(who) {
-            Some(who.clone())
-        } else if caster_is_you && super::cast_filter::is_caster_of_candidate(who) {
-            Some(caster.clone())
-        } else {
-            None
-        };
-        if let Some(owner) = owner {
-            rest.push(Value::Obj(vec![
-                ("args".into(), owner),
-                ("kind".into(), Value::Str("OwnedBy".into())),
-            ]));
-        } else if kind(who) != Some("All") {
-            return Some(Err(shape("cast from one player's zone in a cast trigger")));
-        }
-    }
-    let zone = match super::cast_filter::cast_zone_with(from, caster_is_you) {
-        Ok(z) => z,
+    let cond = match event_cast_cond(field(a, "from"), caster, caster_is_you, *negated, &mut rest) {
+        Ok(c) => c,
         Err(r) => return Some(Err(r)),
     };
     let left = match rest.len() {
@@ -343,7 +379,7 @@ pub fn cast_zone_of_event(ev: &Value) -> Option<Result<(Value, Option<Effect>), 
         })
         .collect();
     let inner = Value::Obj(vec![("Spell".into(), Value::Obj(members))]);
-    let lead = zone.map(|z| Effect::Intervening(Cond::OnEvent(Box::new(Cond::SpellCastFrom(z)))));
+    let lead = cond.map(|c| Effect::Intervening(Cond::OnEvent(Box::new(c))));
     Some(Ok((inner, lead)))
 }
 
@@ -381,13 +417,15 @@ fn tests_source(e: &Effect) -> bool {
             | Cond::GiftPromised
             | Cond::AltCostPaid
             | Cond::SourceCast(_)
-            | Cond::SpellCastFrom(_) => false,
+            | Cond::SpellCastFrom(_)
+            | Cond::SpellCastFromCaster(_) => false,
             // Tested only when the event occurs, while the source exists.
             Cond::OnEvent(_) => false,
             Cond::Paid(_) => false,
             // Seam M1-IR2 (M1L-17, M1L-22): none reads the source.
             Cond::OpponentHasMore(_)
             | Cond::Monarch(_)
+            | Cond::CitysBlessing(_)
             | Cond::MaxSpeed(_)
             | Cond::DayNight(_)
             | Cond::FlipWon
@@ -578,6 +616,7 @@ fn compare_cond(a: &Value) -> Result<Cond, Refusal> {
     if let Some(r) = super::lanes::m1p_history::occurred(left, t)
         .or_else(|| super::lanes::paid_cast::cond(left, t))
         .or_else(|| super::lanes::dice::cond(left, t))
+        .or_else(|| super::mostlife::than_an_opponent(left, t).map(Ok))
     {
         return r;
     }

@@ -1,0 +1,43 @@
+# CR 604.3a, 613.4a, 205.3m: a real */* creature (Oracle id
+# acc869f8-dcbe-4d57-baa0-3eef4aceb251) defines its power and toughness as the
+# number of non-Wall creatures its controller controls. A Wall creature does
+# not count (1/1 on battlefield and in hand); casting a non-Wall creature
+# raises both to 2/2.
+scenario a-real-creature-defines-pt-by-non-wall-creatures-you-control
+cites 604.3a
+source cr-rule 604.3a
+seats 2
+format duel
+tag layer cda subtype oracle
+def "Hill Chief" oracle acc869f8-dcbe-4d57-baa0-3eef4aceb251
+def "Stone Barrier" oracle 5ccb57e1-ca94-4b5a-8e5f-b8b5e692cfb9
+def "Green Cub" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Deep Woods" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Hill Chief" as @chief
+card p1 hand "Hill Chief" as @in_hand
+card p1 battlefield "Stone Barrier"
+card p1 hand "Green Cub" as @cub
+mana p1 {1}{G}
+card p1 library "Deep Woods" x 5
+card p2 library "Deep Woods" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @chief 1
+toughness @chief 1
+power @in_hand 1
+toughness @in_hand 1
+
+[actions]
+p1 cast @cub
+p1 pass
+p2 pass
+
+[expect]
+power @chief 2
+toughness @chief 2
+power @in_hand 2
+toughness @in_hand 2

@@ -69,6 +69,7 @@ mod enlist;
 mod exclude;
 mod exert;
 mod pay;
+pub(in crate::control) use pay::owed;
 pub mod require;
 pub(crate) mod reselect;
 mod rule;

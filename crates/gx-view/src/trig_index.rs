@@ -329,6 +329,7 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             | On::Scries
             | On::Surveils
             | On::Explores
+            | On::Exploits
             | On::Amasses => (EventKind::Act, 0),
         }
     };

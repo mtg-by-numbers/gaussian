@@ -1,0 +1,45 @@
+# CR 604.3a, 613.4a, 208.2a, 205.3m: a real 2+*/2+* creature (Oracle id
+# 3ebbe05c-7cc4-4845-87e5-ab93d7ac9623) defines its power and toughness as 2
+# plus the number of Soldiers and Warriors its controller controls. A creature
+# that is both a Soldier and a Warrior (Oracle id
+# 6ec24c24-7e87-4c12-b94e-3cd5b184beb5) counts once (3/3 on battlefield and in
+# hand); casting a second Soldier (Oracle id
+# 0bb1c704-47f1-4d0c-8158-cfcd0b5e4d06) raises both to 4/4.
+scenario a-real-creature-defines-pt-by-soldiers-and-warriors-with-offset
+cites 604.3a
+source cr-rule 604.3a
+seats 2
+format duel
+tag layer cda subtype oracle
+def "Banner Knight" oracle 3ebbe05c-7cc4-4845-87e5-ab93d7ac9623
+def "Dual Trooper" oracle 6ec24c24-7e87-4c12-b94e-3cd5b184beb5
+def "River Guard" oracle 0bb1c704-47f1-4d0c-8158-cfcd0b5e4d06
+def "Deep Woods" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Banner Knight" as @knight
+card p1 hand "Banner Knight" as @in_hand
+card p1 battlefield "Dual Trooper"
+card p1 hand "River Guard" as @guard
+mana p1 {1}{U}
+card p1 library "Deep Woods" x 5
+card p2 library "Deep Woods" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @knight 3
+toughness @knight 3
+power @in_hand 3
+toughness @in_hand 3
+
+[actions]
+p1 cast @guard
+p1 pass
+p2 pass
+
+[expect]
+power @knight 4
+toughness @knight 4
+power @in_hand 4
+toughness @in_hand 4

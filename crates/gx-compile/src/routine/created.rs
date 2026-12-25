@@ -136,8 +136,15 @@ pub(super) fn mode_lines(
     each(list, true, c, t)
 }
 
+/// Whether an `If` on `cond` holds the texts of a spell's branches: each arm is a
+/// body whose reads name its own effects.
+pub(super) fn own_index(cond: &gx_ir::flow::Cond) -> bool {
+    use gx_ir::flow::Cond;
+    matches!(cond, Cond::GiftPromised | Cond::Kicked | Cond::AltCostPaid)
+}
+
 /// [`lines`] for one `If` arm; for a top-level spell branch (`Gift` / `Kicker`,
-/// CR 702.174a, 702.33a) with no outer moves, gives the arm its own moved-set
+/// CR 702.174a, 702.33a, 702.96a) with no outer moves, gives the arm its own moved-set
 /// state so a delayed return or held move inside it names its own effect `i`.
 pub(super) fn branch_lines(
     cond: &gx_ir::flow::Cond,
@@ -145,10 +152,7 @@ pub(super) fn branch_lines(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let branch = matches!(
-        cond,
-        gx_ir::flow::Cond::GiftPromised | gx_ir::flow::Cond::Kicked
-    );
+    let branch = own_index(cond);
     if !branch || t.this_way.has_moves() {
         return lines(list, c, t);
     }
@@ -164,6 +168,17 @@ pub(super) fn branch_lines(
 
 fn each(list: &[Effect], indexed: bool, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let mark = t.next;
+    // CR 608.2c, 700.2a: a mode's `Affected(k)` names an effect of that mode.
+    let outer = core::mem::take(&mut t.affected);
+    let kept = if indexed {
+        super::affected::plan(list)?
+    } else {
+        None
+    };
+    let list = kept.as_ref().map_or(list, |p| &p.list[..]);
+    if !indexed {
+        t.affected.clone_from(&outer);
+    }
     reserve(list, t);
     for i in 0..list.len() {
         if indexed {
@@ -172,12 +187,14 @@ fn each(list: &[Effect], indexed: bool, c: &mut Compiled, t: &mut Text<'_>) -> R
         if collects(list, i) {
             t.lines.push(COLLECT.into());
         }
+        super::affected::gather(kept.as_ref(), i, c, t)?;
         super::reflexive::step(list, i, c, t)?;
         t.release(mark, c);
         if indexed {
             super::look_back::keep(list, i, c, t)?;
         }
     }
+    t.affected = outer;
     Ok(())
 }
 

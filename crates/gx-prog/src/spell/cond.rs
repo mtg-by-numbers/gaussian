@@ -179,10 +179,16 @@ pub const ONCE_NOT_TAKEN: u8 = 41;
 /// ([`ONCE_NOT_TAKEN`]): the value is the face's ability index below this, and
 /// `gx_core::marks::link::ONCE_TAKEN` has one id for each.
 pub const ONCE_TAKEN_N: u8 = 8;
-/// The spell the event names was cast from the zone whose code + 1 is
-/// `value` (CR 601.2a, 603.2): the `CastCommitted` event's cast zone. It fails
-/// on any other event.
+/// The spell the event names was cast from the zone whose code + 1 is in the
+/// low byte of `value` (CR 601.2a, 603.2): the `CastCommitted` event's cast
+/// zone. When [`EVENT_CAST_CASTER_OWNS`] is set in `value`, also requires the
+/// cast spell's owner to be its caster (its controller on the stack, CR 108.3,
+/// 401.1, 402.1, 404.1). `cmp == cmp::NE` negates the combined test ("from
+/// anywhere other than its caster's hand"). Fails on any other event.
 pub const EVENT_CAST_FROM: u8 = 42;
+/// Flag bit on [`EVENT_CAST_FROM`]'s `value` requiring the cast spell's owner
+/// to equal its caster (CR 601.2a, 108.3).
+pub const EVENT_CAST_CASTER_OWNS: i16 = 0x100;
 /// The lowest life total among the seats still in the game (CR 119.1, 800.4a)
 /// compared by `cmp` with `value`: "a player has N or less life". A seat that
 /// has left the game has no life total and is skipped.
@@ -199,8 +205,12 @@ pub const CAST_X: u8 = 45;
 /// The other creature of the block pair the event names passes the filter
 /// (CR 509.3a, 509.3d, 603.2): "whenever this creature blocks or becomes
 /// blocked by a white creature". `value` 0 reads the attacker (the row's own
-/// creature blocked), 1 the blocker (the row's own creature was blocked).
+/// creature blocked), 1 the blocker (the row's own creature was blocked),
+/// [`PAIR_DAMAGE_SOURCE`] the source of the damage the row's own object was dealt.
 pub const BLOCK_PAIR_OTHER: u8 = 46;
+/// The [`BLOCK_PAIR_OTHER`] `value` of a damage row about its recipient: the
+/// other object of the pair is the source of the damage (CR 120.3, 603.2).
+pub const PAIR_DAMAGE_SOURCE: i16 = 2;
 /// At least `value` (by `cmp`) creatures passing the filter were declared as
 /// attacking the defending player of the `DeclareAttacker` event, a seat or the
 /// controller of a planeswalker (CR 508.1b, 508.3b; never a battle, never one
@@ -222,29 +232,37 @@ pub const SPELLS_LAST_TURN_MAX: u8 = 49;
 /// passing the filter (read for that seat as "you") comparing by `cmp` with
 /// `value` (CR 508.3a, 603.2). False when the source attacks no player.
 pub const DEFENDER_COUNT: u8 = 50;
+/// The controller has the city's blessing (CR 702.131c, 702.131d, 603.4): "if
+/// you have the city's blessing", tested when the event occurs; the routine
+/// tests it again on resolution with a `GET` of `filter::prop::CITYS_BLESSING`.
+pub const CITYS_BLESSING: u8 = 51;
+/// The creature sacrificed to an exploit, which the event names beside the
+/// exploiter, passes the filter as it was on the battlefield (CR 702.110b,
+/// 603.2): "whenever a creature you control exploits a nontoken creature".
+pub const EXPLOITED_OTHER: u8 = 52;
 
 /// The number of different powers among the objects the filter names compares by
 /// `cmp` with `value` (CR 208.1, 603.4): "if you control creatures with three or
 /// more different powers".
-pub const DISTINCT_POWERS: u8 = 51;
+pub const DISTINCT_POWERS: u8 = 53;
 /// The number of card types among the cards the filter names compares by `cmp`
 /// with `value` (CR 205.2a, 603.4): "if there are four or more card types among
 /// cards in your graveyard".
-pub const DISTINCT_TYPES: u8 = 52;
+pub const DISTINCT_TYPES: u8 = 54;
 /// The number of different names among the objects the filter names compares by
 /// `cmp` with `value` (CR 201.2, 603.4); an object without a name adds none.
-pub const DISTINCT_NAMES: u8 = 53;
+pub const DISTINCT_NAMES: u8 = 55;
 /// Some opponent still in the game has a number of poison counters that compares by
 /// `cmp` with `value` (CR 122.1f, 102.2, 603.4, 800.4a): "if an opponent has three or
 /// more poison counters".
-pub const OPP_POISON: u8 = 54;
+pub const OPP_POISON: u8 = 56;
 /// The damage one source deals one recipient in the event compares by `cmp` with `value`
 /// (CR 120.3, 603.2): "whenever a source you control deals 5 or more damage to a player".
-pub const EVENT_DAMAGE: u8 = 55;
+pub const EVENT_DAMAGE: u8 = 57;
 /// All the damage the event's recipient is dealt at once (CR 510.2, 603.2c), by GE or GT.
-pub const EVENT_DAMAGE_TO: u8 = 56;
+pub const EVENT_DAMAGE_TO: u8 = 58;
 /// All the damage the event's source deals at once (CR 510.2, 603.2c), by GE or GT.
-pub const EVENT_DAMAGE_BY: u8 = 57;
+pub const EVENT_DAMAGE_BY: u8 = 59;
 
 /// Every kind with its name: a new kind takes its line here and the next unused
 /// number (`tests/id_registry.rs`).
@@ -300,6 +318,8 @@ pub const ALL: &[(u8, &str)] = &[
     (TRIBUTE_UNPAID, "TRIBUTE_UNPAID"),
     (SPELLS_LAST_TURN_MAX, "SPELLS_LAST_TURN_MAX"),
     (DEFENDER_COUNT, "DEFENDER_COUNT"),
+    (CITYS_BLESSING, "CITYS_BLESSING"),
+    (EXPLOITED_OTHER, "EXPLOITED_OTHER"),
     (DISTINCT_POWERS, "DISTINCT_POWERS"),
     (DISTINCT_TYPES, "DISTINCT_TYPES"),
     (DISTINCT_NAMES, "DISTINCT_NAMES"),

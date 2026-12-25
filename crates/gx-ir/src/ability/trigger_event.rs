@@ -479,4 +479,12 @@ pub enum TriggerEvent {
         /// Only a card that was cycled.
         cycled: bool,
     },
+    // SIGN: gx-4e1d exploit (D-LABEL, appended)
+    /// A creature passing the filter exploits a creature (CR 702.110b, 603.2):
+    /// the controller of its exploit ability sacrifices a creature as that
+    /// ability resolves. The filter reads the creature with exploit as it was
+    /// right before, for it may be the one sacrificed. "Exploits a nontoken
+    /// creature" is [`Self::PairOther`] of this and the filter of the sacrificed
+    /// creature.
+    Exploits(Filter),
 }

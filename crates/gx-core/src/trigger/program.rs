@@ -60,6 +60,7 @@ fn declared_ok<G: EmitStore + Source + ?Sized>(
         }
         (On::Connives, act_kind::CONNIVED) => true,
         (On::Explores, act_kind::EXPLORED) => true,
+        (On::Exploits, act_kind::EXPLOITED) => true,
         (On::Fights, act_kind::FOUGHT) => true,
         (On::Exerts, act_kind::EXERTED) => seat_ok(t.seat, event_seat(g, at.ev), ctl),
         (On::Crewed, act_kind::CREWED) => true,
@@ -77,6 +78,7 @@ fn declared_cause(cause: u8) -> bool {
             | act_kind::BECOMES_TARGET
             | act_kind::CONNIVED
             | act_kind::EXPLORED
+            | act_kind::EXPLOITED
             | act_kind::EXERTED
             | act_kind::FOUGHT
             | act_kind::CREWED
