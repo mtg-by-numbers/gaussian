@@ -73,6 +73,7 @@ pub(crate) mod legend;
 mod list_help;
 mod mode_cost;
 pub(crate) mod modes;
+mod must;
 pub(in crate::control) mod on_stack;
 pub(crate) mod origin;
 mod origin_sig;
@@ -113,8 +114,8 @@ pub use begin::{Ready, begin, open, prepare, push_spell};
 pub(crate) use resolving::face_payable;
 pub(super) use resolving::keep_unlisted;
 pub use resolving::{
-    begin_new_targets, begin_resolving, begin_resolving_as, begin_resolving_madness,
-    begin_resolving_transformed, flag,
+    begin_must_change, begin_new_targets, begin_resolving, begin_resolving_as,
+    begin_resolving_madness, begin_resolving_transformed, flag,
 };
 
 pub(in crate::control) use walk::SlotWalk;
@@ -215,9 +216,27 @@ fn plain_spell_of<'p, G: EmitStore>(
 ) -> Option<Spell<'p>> {
     let (card, face) = {
         let s = g.regions().slots.get(slot as usize)?;
+        if s.stack_source != 0 {
+            return ability_effect(prog, s);
+        }
         (s.card, s.face)
     };
     facedown::spell_of(prog, card, face)
+}
+
+/// The effect of the ability on the stack `s`, whose targets a frame asks again
+/// (CR 115.7, 707.10c): an ability has no card of its own to read a spell from.
+#[cold]
+#[inline(never)]
+fn ability_effect<'p>(
+    prog: &'p dyn gx_view::derive::Program,
+    s: &gx_state::store::d01_store_identity_zones::Slot,
+) -> Option<Spell<'p>> {
+    // Engine point (CR 707.10c): wrong, an ability's copy keeps its targets, asks nothing.
+    if gx_state::mutant::on("ability-new-targets-skipped") {
+        return None;
+    }
+    super::resolve::effect_of(prog, s)
 }
 
 /// The controller of stack object `o` (the caster, 601.2a).
@@ -806,53 +825,67 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         stage::TARGETS => {}
         _ => return Ok(()),
     }
+    enumerate_target(cx, f, sink)
+}
+
+/// Lists the legal targets at `stage::TARGETS` of `f` (CR 601.2c, 115.7).
+fn enumerate_target<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    sink: &mut Sink,
+) -> Result<(), StepError> {
     let prog = cx.env.derive.prog;
     let o = obj(cx, f);
     let i = cx.read(f.at as usize + CURSOR, 1) as usize;
     let Some(spell) = spell_for(cx, prog, o.slot) else {
         return Ok(());
     };
+    // CR 115.7a: another legal target, and no answer that keeps the one it has.
+    if resolving::must_change(cx, f.at as usize) {
+        let seat = cx.read(f.at as usize + SEAT, 1) as u8;
+        return must::list(cx, (o, &spell), seat, i, sink);
+    }
     // CR 601.2c, 107.3a: a word X bounds takes no `DONE` below X and no
     // target at X.
     if i >= spell.targets.len() {
         return splice::Ops(cx).enumerate_target(o, &spell, i, sink);
     }
     let bound = count::bound(cx, spell.routine, f.at as usize, i);
-    if bound == count::Bound::Below
-        || costmods::eased::last::offer_done(cx, f, (o, &spell), i, sink)?
+    if bound != count::Bound::Below
+        && !costmods::eased::last::offer_done(cx, f, (o, &spell), i, sink)?
     {
-        // CR 601.2d: no more targets than the amount divided among them.
-        let seat = cx.read(f.at as usize + SEAT, 1) as u8;
-        if bound == count::Bound::Capped
-            || count::read_capped(cx, &spell, (o, seat, false), i)?
-            || divide::capped(cx, &spell, o, seat, i)?
-            || per_target::capped(cx, f, &spell, o)?
-        {
-            return Ok(());
-        }
-        let by = controller(cx.g, o);
-        // CR 702.33g, 601.2c: a spell not kicked has no kicked-only target, so
-        // a later one does not strand this choice.
-        let specs = announce::active_targets(cx.g, &spell, o);
-        // CR 601.2c, 601.2h: a reduction read from the target offers only
-        // the targets that keep the cast payable.
-        if i == 0 && target_pay::offer(cx, f, o, &spell, sink)? {
-            return Ok(());
-        }
-        // A view-pool stall reaches `step` counted, never a 0-option list (D5).
-        let lookahead = spell.modes == 0
-            && (!cx.env.has_casting || announce::lookahead(cx.g, prog, &spell, o, i));
-        // Decided once per listing: only new targets (CR 115.7, 707.10c)
-        // may keep a target; every other cast lists as it always did.
-        if resolving::renews_targets(cx, f.at as usize) {
-            resolving::list_keeping(cx, f.at as usize, (o, i), (specs, lookahead, by), sink)?;
-        } else {
-            // CR 601.2c, 601.2f, 601.2h: not a target whose added cost cannot be paid.
-            let place = (specs, i, lookahead, by);
-            costmods::taxed::list(cx, f, (o, &spell), place, sink)?;
-        }
+        return Ok(());
     }
-    Ok(())
+    // CR 601.2d: no more targets than the amount divided among them.
+    let seat = cx.read(f.at as usize + SEAT, 1) as u8;
+    if bound == count::Bound::Capped
+        || count::read_capped(cx, &spell, (o, seat, false), i)?
+        || divide::capped(cx, &spell, o, seat, i)?
+        || per_target::capped(cx, f, &spell, o)?
+    {
+        return Ok(());
+    }
+    let by = controller(cx.g, o);
+    // CR 702.33g, 601.2c: a spell not kicked has no kicked-only target, so
+    // a later one does not strand this choice.
+    let specs = announce::active_targets(cx.g, &spell, o);
+    // CR 601.2c, 601.2h: a reduction read from the target offers only
+    // the targets that keep the cast payable.
+    if i == 0 && target_pay::offer(cx, f, o, &spell, sink)? {
+        return Ok(());
+    }
+    // A view-pool stall reaches `step` counted, never a 0-option list (D5).
+    let lookahead =
+        spell.modes == 0 && (!cx.env.has_casting || announce::lookahead(cx.g, prog, &spell, o, i));
+    // Decided once per listing: only new targets (CR 115.7, 707.10c)
+    // may keep a target; every other cast lists as it always did.
+    if resolving::renews_targets(cx, f.at as usize) {
+        resolving::list_keeping(cx, f.at as usize, (o, i), (specs, lookahead, by), sink)
+    } else {
+        // CR 601.2c, 601.2f, 601.2h: not a target whose added cost cannot be paid.
+        let place = (specs, i, lookahead, by);
+        costmods::taxed::list(cx, f, (o, &spell), place, sink)
+    }
 }
 
 /// Answers a target decision: the chosen target is written by `StackWord`

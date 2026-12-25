@@ -1,0 +1,32 @@
+# A real land adds one mana of a type that a land its controller has could produce (Oracle id
+# 67f43ac6-2a58-4b53-b5d7-0330e2a252e2). The only other land taps for {U}, or is given up for
+# {W}{B}. Then the first can only be tapped for
+# nothing: its own ability is not read for itself (CR 106.5, 106.7).
+scenario a-real-mana-ability-that-reads-your-lands-adds-nothing-once-the-only-one-is-given-up
+cites 106.7
+source cr-rule 106.7
+seats 2
+format duel
+tag activate mana oracle sacrifice
+def "Mirror Pool" oracle 67f43ac6-2a58-4b53-b5d7-0330e2a252e2
+def "Stand-in Vein" oracle 2160849a-184f-4a49-8931-fd021e16f7cb
+
+[setup]
+card p1 battlefield "Mirror Pool" as @mirror
+card p1 battlefield "Stand-in Vein" as @vein
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @mirror 0
+
+[actions]
+p1 activate @vein ability 1
+
+[expect]
+zone @vein graveyard
+pool p1 2
+not-offered activate @mirror 0
+offered activate @mirror 6

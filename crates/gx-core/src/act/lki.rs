@@ -538,18 +538,15 @@ fn record_for(
     Ok(())
 }
 
-/// Resolved pre-batch `attached` host of `slot`, or `ObjRef::NONE`.
+/// Resolved pre-batch `attached` host of `slot` (or player host), else `ObjRef::NONE`.
 fn live_host(
     slots: &[gx_state::store::d01_store_identity_zones::Slot],
     slot: &gx_state::store::d01_store_identity_zones::Slot,
 ) -> u32 {
-    if slot.attached != ObjRef::NONE.to_u32()
-        && gx_state::store::resolve(slots, ObjRef::from_u32(slot.attached)).is_some()
-    {
-        slot.attached
-    } else {
-        ObjRef::NONE.to_u32()
-    }
+    let a = slot.attached;
+    let ok = gx_state::event::emit::host_seat(a).is_some()
+        || (a != 0 && gx_state::store::resolve(slots, ObjRef::from_u32(a)).is_some());
+    if ok { a } else { ObjRef::NONE.to_u32() }
 }
 
 /// Captures pre-batch `ChEntry` and `Lki` snapshots for every stack ability,

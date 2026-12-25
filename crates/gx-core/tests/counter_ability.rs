@@ -497,3 +497,65 @@ fn countering_a_spell_moves_it_to_its_owners_graveyard() {
         "countered spell must move by ZoneMove with Cause::Counter"
     );
 }
+
+/// CR 115.9a vs 115.9c: "with a single target" counts every instance of the word "target"
+/// (two words naming the same creature are two targets), whereas "that targets only [creature]"
+/// counts distinct targets (two words naming the same creature are one). A departed target still
+/// counts for 115.9a but is ignored for 115.9b/c.
+#[test]
+fn one_same_target_vs_single_target() {
+    use gx_compile::filter::{Site, Subtypes, compile_with, fills};
+    use gx_ir::filter::CardType;
+    use gx_ir::filter::Filter as Ir;
+
+    let st = Subtypes::default();
+    let f_only = compile_with(
+        &Ir::AllOf(vec![
+            Ir::Spell,
+            Ir::OneSameTarget,
+            Ir::HasTargetMatching(Box::new(Ir::Type(CardType::Creature))),
+        ]),
+        Site::SpellTarget,
+        &st,
+        fills::TARGET,
+    )
+    .expect("OneSameTarget compiles");
+    let f_single = compile_with(
+        &Ir::AllOf(vec![Ir::Spell, Ir::SingleTarget]),
+        Site::SpellTarget,
+        &st,
+        fills::TARGET,
+    )
+    .expect("SingleTarget compiles");
+    let spec_only = Target { filter: f_only, ..STACK_TARGET[0] };
+    let spec_single = Target { filter: f_single, ..STACK_TARGET[0] };
+
+    let mut w = W::new(99);
+    let a = w.put_in(DECK_CARD, 0, zone::battlefield(n4::N));
+    let b = w.put_in(DECK_CARD, 0, zone::battlefield(n4::N));
+    let sp = w.put_in(GAIN_SPELL, 0, zone::stack(n4::N));
+
+    let check = |w: &mut W, tgts: &[ObjRef], want_only: bool, want_single: bool, label: &str| {
+        for (i, &t) in tgts.iter().enumerate() {
+            w.g.targets[i] = t;
+        }
+        w.g.slots[usize::from(sp.slot)].targets_at =
+            gx_state::event::stack_word::at(0, tgts.len());
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &*BOOK, &mut *w.x);
+        let mut cx =
+            Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut *w.g, &mut *w.d, &mut *w.log, &mut env);
+        let got_only = gx_core::target::legal(&mut cx, &spec_only, sp.to_u32(), (1, 0), 0).unwrap();
+        let got_single =
+            gx_core::target::legal(&mut cx, &spec_single, sp.to_u32(), (1, 0), 0).unwrap();
+        assert_eq!((got_only, got_single), (want_only, want_single), "{label}");
+    };
+
+    check(&mut w, &[a], true, true, "one creature target");
+    check(&mut w, &[a, a], true, false, "two words naming the same creature");
+    check(&mut w, &[a, b], false, false, "two distinct creatures");
+    // Move `a` off the battlefield: incarnation bumps, so `a` is departed (CR 400.7, 115.9a/b/c).
+    w.g.slots[usize::from(a.slot)].incarnation =
+        gx_state::zone::next_incarnation(w.g.slots[usize::from(a.slot)].incarnation);
+    check(&mut w, &[a], false, true, "single departed creature target");
+}

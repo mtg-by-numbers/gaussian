@@ -1,0 +1,83 @@
+# The card copies an ability from another legendary source that is not a commander. Being a
+# commander is a mark on the source, not on its ability (CR 113.7, 903.3): the
+# ability of the commander is not among the targets, nor that of a creature that is no legend.
+# Real Oracle cards:
+# - Stand-in Dynamo (da21f1a7-65d0-46d0-8ad1-f84a387ba753): a legendary artifact creature, {1}, {T}: copy target ability you control from another legendary source that is not a commander.
+# - Stand-in Duelist (3186fddd-23fd-440c-ad61-b4130e00f765): a legendary 3/1, {T}: 1 damage to any target.
+# - Stand-in Savant (7085d5c6-da96-465e-90cf-8469fcacb474): a legendary 0/1, {T}: 2 damage to any target.
+# - Stand-in Sparker (29b3cb3e-aeb1-43eb-8095-9f7881aa34bd): a red 1/1 creature, {T}: 1 damage to any target.
+scenario a-real-copy-of-an-ability-from-a-legend-that-is-no-commander
+cites 113.7 903.3d
+source cr-rule 113.7
+seats 4
+format commander
+tag stack copy ability source commander oracle multiplayer
+def "Stand-in Dynamo" oracle da21f1a7-65d0-46d0-8ad1-f84a387ba753
+def "Stand-in Duelist" oracle 3186fddd-23fd-440c-ad61-b4130e00f765
+def "Stand-in Savant" oracle 7085d5c6-da96-465e-90cf-8469fcacb474
+def "Stand-in Sparker" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+
+[setup]
+card p1 battlefield "Stand-in Dynamo" as @dyn
+commander p1 "Stand-in Duelist" battlefield as @lead
+card p1 battlefield "Stand-in Savant" as @duel
+card p1 battlefield "Stand-in Sparker" as @spark
+await-ability @byduel @duel
+await-ability @bylead @lead
+await-ability @byspark @spark
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @duel target p2
+p1 activate @lead target p2
+p1 activate @spark target p2
+
+[expect]
+stack 3
+offered activate @dyn 0
+
+[actions]
+p1 activate @dyn
+
+[expect]
+offered target @byduel
+not-offered target @bylead
+not-offered target @byspark
+
+[actions]
+p1 choose target @byduel
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 38
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 36

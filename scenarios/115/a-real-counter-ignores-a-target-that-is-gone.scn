@@ -1,0 +1,54 @@
+# What a spell targets is asked of its targets as they are now; one that left the battlefield is
+# passed over, and what it was is not read (CR 115.9b). Once p1 has sacrificed the creature the
+# spell aims at, no spell on the stack targets a permanent p1 controls and the card cannot be
+# cast (CR 601.2c).
+# Real Oracle cards:
+# - Stand-in Bouncer (f5822e53-ddec-4c77-bcf4-091e35c1e731): an instant, counter target spell that targets a permanent you control.
+# - Stand-in Fanatic (7efd5d62-6da2-428a-98e3-5b842f668656): a creature, sacrifice it: 1 damage to any target.
+# - Stand-in Zapper (a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d): an instant, 2 damage to any target.
+scenario a-real-counter-ignores-a-target-that-is-gone
+cites 115.9b
+source cr-rule 115.9b
+seats 4
+format commander
+tag stack counter target gone oracle multiplayer
+def "Stand-in Bouncer" oracle f5822e53-ddec-4c77-bcf4-091e35c1e731
+def "Stand-in Fanatic" oracle 7efd5d62-6da2-428a-98e3-5b842f668656
+def "Stand-in Zapper" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 hand "Stand-in Bouncer" as @reb
+card p1 battlefield "Stand-in Fanatic" as @fan
+card p2 hand "Stand-in Zapper" as @jolt
+mana p1 {W}
+mana p2 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @jolt target @fan
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+castable @reb
+
+[actions]
+p1 activate @fan sacrifice @fan target p2
+
+[expect]
+not-castable @reb
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 39

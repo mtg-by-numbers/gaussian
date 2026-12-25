@@ -511,6 +511,35 @@ pub mod trial {
         Givers,
         /// The life a cost takes.
         Life,
+        /// That a condition reads what is there.
+        Leaving,
+        /// That a condition reads what lands could produce.
+        Lands,
+        /// That an amount counts what is there.
+        CountedLeaving,
+        /// That an amount counts counters.
+        CountedCounters,
+        /// That an amount counts what left this turn.
+        CountedHistory,
+        /// The mana of a triggered mana ability.
+        Heard,
+        /// That the source of a triggered mana ability can leave.
+        HearerLeaves,
+    }
+
+    impl Forgets {
+        /// All of them.
+        pub const ALL: [Self; 9] = [
+            Self::Givers,
+            Self::Life,
+            Self::Leaving,
+            Self::Lands,
+            Self::CountedLeaving,
+            Self::CountedCounters,
+            Self::CountedHistory,
+            Self::Heard,
+            Self::HearerLeaves,
+        ];
     }
 
     /// Makes the builder of this thread forget `what`; `None`: nothing.

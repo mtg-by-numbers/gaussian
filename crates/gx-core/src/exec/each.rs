@@ -191,7 +191,7 @@ impl Exec<'_> {
             controller: self.ctx_of(Ctx::Controller) as u8,
             source,
             attached: if f.reads_attached() {
-                crate::trigger::attached_of(g.regions().slots, source)
+                crate::act::lki::attached_for_filter(g, self.group, source)
             } else {
                 0
             },

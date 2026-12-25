@@ -150,7 +150,10 @@ pub(in crate::act) fn with_left<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
                 continue;
             };
             let host = r.slots.get(usize::from(si)).map_or(0, |s| s.attached);
-            if host != 0 && gx_state::store::resolve(r.slots, ObjRef::from_u32(host)).is_some() {
+            if host != 0
+                && (gx_state::event::emit::host_seat(host).is_some()
+                    || gx_state::store::resolve(r.slots, ObjRef::from_u32(host)).is_some())
+            {
                 dst.host = host;
             }
             if kind == Some(K::ZoneMove) && attacks(&r, ev.a) && heard(&*d, prog, m, ev.a) {

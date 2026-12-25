@@ -33,7 +33,7 @@ pub(in crate::control) mod off;
 pub(super) mod on;
 #[cfg(test)]
 mod tests;
-pub(in crate::control) use apart::{alone, marks, of_own_leg};
+pub(in crate::control) use apart::{alone, lands_count, marks, of_own_leg};
 pub(in crate::control) use off::stays_off;
 
 /// What could change a condition, a bit each.

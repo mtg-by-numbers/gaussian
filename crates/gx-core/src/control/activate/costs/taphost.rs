@@ -23,7 +23,12 @@ use super::{PART, Paid, emit};
 
 /// The slot of the permanent the source in `slot` is attached to, if it
 /// still resolves (CR 400.7).
-pub(super) fn host<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control::activate) fn host<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
 ) -> Option<u16> {

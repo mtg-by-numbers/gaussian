@@ -95,9 +95,6 @@ fn host_bits_of(
     let Some(he) = entry(hi) else {
         return 0;
     };
-    if crate::chars::status(&he) & (1 << pf::status::PERMANENT) == 0 {
-        return 0;
-    }
     // CR 613.1d: the host's types as layer 4 leaves them, never its printed ones.
     let types = if gx_state::mutant::on("host-reads-printed-types") {
         let face = crate::chars::printed_face(prog, hslot.card, hslot.face);
@@ -105,6 +102,15 @@ fn host_bits_of(
     } else {
         crate::chars::types(&he)
     };
+    host_bits_entry(types, &he, you)
+}
+
+/// The [`host`] bits of a permanent's `ChEntry` `he` (live or last-known, CR
+/// 301.5, 303.4, 608.2h), relative to filter controller `you`.
+fn host_bits_entry(types: u16, he: &ChEntry, you: u8) -> u8 {
+    if crate::chars::status(he) & (1 << pf::status::PERMANENT) == 0 {
+        return 0;
+    }
     let mut out = 0u8;
     if types & ty::CREATURE != 0 {
         out |= host::CREATURE;
@@ -122,7 +128,7 @@ fn host_bits_of(
         out |= host::PLANESWALKER;
     }
     // CR 508.1k: the entry's bit, clear while the attack is still being paid for.
-    if crate::chars::status(&he) & (1 << pf::status::ATTACKING) != 0 {
+    if crate::chars::status(he) & (1 << pf::status::ATTACKING) != 0 {
         out |= host::ATTACKING;
     }
     out |= if (he.controller() == you) != gx_state::mutant::on("host-controller-inverted") {
@@ -171,6 +177,14 @@ pub fn fill_host_of(
     if f.reads_counters() && f.reads_host() {
         let (v, prog) = view;
         c.host = host_bits_of((&|x| get(v, x), prog), slots, (attached, you));
+    }
+}
+
+/// Fills `c.host` of a departed attachment whose host also left the battlefield,
+/// from that host's last-known `ChEntry` `he` (CR 301.5, 303.4, 608.2h).
+pub fn fill_host_entry(c: &mut Candidate, f: &pf::Filter, he: &ChEntry, you: u8) {
+    if f.reads_counters() && f.reads_host() {
+        c.host = host_bits_entry(crate::chars::types(he), he, you);
     }
 }
 

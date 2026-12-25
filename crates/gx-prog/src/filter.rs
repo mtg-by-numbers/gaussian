@@ -61,8 +61,13 @@ pub mod status {
     pub const ATTACKING: u32 = 7;
     /// Blocking (CR 506.4).
     pub const BLOCKING: u32 = 8;
+    /// An activated ability on the stack (CR 113.3b, 602.2a): set with [`ABILITY`] only,
+    /// in the bit a creature's "blocked" would take, which nothing on the stack is.
+    pub const ACTIVATED: u32 = 9;
     /// A spell on the stack, not an ability (CR 112.1).
     pub const SPELL: u32 = 11;
+    /// An ability on the stack, not a spell (CR 113.1c, 405.1).
+    pub const ABILITY: u32 = 12;
     /// A card (CR 108.2): not a token, copy or ability.
     pub const CARD: u32 = 13;
     /// A permanent (CR 110.1): on the battlefield.
