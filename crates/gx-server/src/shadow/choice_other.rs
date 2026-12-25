@@ -257,17 +257,22 @@ impl In<'_> {
         }
         let v = adj + self.apply_benefit(t, ot, opt, w);
         if opt && v == 0 {
-            let mut words = t.split_whitespace().peekable();
-            if words.peek().is_some() {
-                if words.clone().all(|w| w == "land" || w == "lands") {
-                    return Some(if self.4 < 3 { 120 } else { 0 });
-                }
-                if words.all(|w| w == "creature" || w == "creatures") {
-                    return Some(if self.4 >= 3 { 120 } else { 60 });
-                }
-            }
+            return Some(self.option_fallback(t));
         }
         Some(v + i64::from(!opt && v == 0 && !any_kw(t, "pay|lose|sacrifice|discard")) * 90)
+    }
+    fn option_fallback(&self, t: &str) -> i64 {
+        let mut words = t.split_whitespace().peekable();
+        if words.peek().is_none() {
+            return 0;
+        }
+        if words.clone().all(|w| w == "land" || w == "lands") {
+            return if self.4 < 3 { 120 } else { 0 };
+        }
+        if words.all(|w| w == "creature" || w == "creatures") {
+            return if self.4 >= 3 { 120 } else { 60 };
+        }
+        0
     }
     fn apply_benefit(&self, t: &str, ot: bool, opt: bool, w: &mut Work) -> i64 {
         let (vw, opp, s) = (self.2.seat, 1 - self.2.seat, usize::from(self.2.seat));
