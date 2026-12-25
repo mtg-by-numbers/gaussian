@@ -527,7 +527,7 @@ pub(super) fn build(
                 l.card.abilities.retain(|a| {
                     !matches!(
                         a,
-                        Ability::Replacement(Repl::DamageEdit(e)) if matches!(e.how, DamageHow::Times(_))
+                        Ability::Replacement(Repl::DamageEdit(e)) if e.how != DamageHow::PreventHalfUp
                     ) && !matches!(
                         a,
                         Ability::Replacement(
@@ -544,6 +544,8 @@ pub(super) fn build(
                                 | Repl::TokensOf { .. }
                                 | Repl::TokensMay(_)
                                 | Repl::PutCounters(_)
+                                | Repl::GainLifeInstead { .. }
+                                | Repl::DrawInstead { .. }
                                 | Repl::TokensEach { .. }
                         )
                     )

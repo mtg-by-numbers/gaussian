@@ -1,0 +1,49 @@
+# This creature can't be blocked by creatures with power 2 or less this turn (oracle id
+# 8fc049e7-a16d-4b48-b930-5c346f6718b9): the effect is about its own source. The 2/2 can't block
+# it and can block the other attacker; the 6/4 can block it (CR 509.1b, 611.2a).
+scenario a-real-ability-keeps-small-creatures-from-blocking-its-source
+cites 509.1b
+source cr-rule 509.1b
+seats 4
+format commander
+tag combat effect activate oracle multiplayer
+def "Tall Rider" oracle 8fc049e7-a16d-4b48-b930-5c346f6718b9
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Great Wurm" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+def "Green Glade" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Tall Rider" as @rider
+card p1 battlefield "Great Wurm" as @mate
+card p2 battlefield "Field Hound" as @small
+card p2 battlefield "Great Wurm" as @large
+card p1 battlefield "Green Glade" as @g1
+card p1 battlefield "Green Glade" as @g2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+
+[actions]
+p1 activate @rider ability 0 pay @g1 pay @g2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @rider p2
+p1 attack @mate p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+not-offered block @small @rider
+offered block @small @mate
+offered block @large @rider
+decision p2 blockers

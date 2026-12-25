@@ -643,6 +643,17 @@ fn effects(list: &[Effect], seen: &mut Seen) {
     }
 }
 
+/// The reads of a shield against the next damage of one source.
+fn next_time(x: &gx_ir::shield::NextTime, seen: &mut Seen) {
+    match &x.from {
+        gx_ir::shield::NextSource::Chosen(f) => filter(f, seen),
+        gx_ir::shield::NextSource::Object(o) => obj_ref(*o, seen),
+    }
+    if let Some(to) = &x.to {
+        recipient(to, seen);
+    }
+}
+
 /// One effect's reads: damage, object moves, counters, life, mana and tokens;
 /// the rest are in `effect_rest`.
 fn effect(e: &Effect, seen: &mut Seen) {
@@ -652,6 +663,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             value(amount, seen);
         }
         Effect::RedirectNext { shield, .. } => effect(shield, seen),
+        Effect::NextTimeFrom(x) => next_time(x, seen),
         Effect::PreventNextFromChosenSource { sources, to } => {
             filter(sources, seen);
             if let Some(to) = to {

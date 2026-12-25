@@ -137,6 +137,7 @@ fn is_unlayered(c: &Change) -> bool {
         Change::Rule(_)
             | Change::MaxBlockers(_)
             | Change::MinBlockers(_)
+            | Change::BlockExtra(_)
             | Change::BlockedBy(_)
             | Change::CantBlock(_)
     )

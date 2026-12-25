@@ -132,6 +132,7 @@ pub(super) fn trigger_row_with(
     // CR 106.12a, 605.1b: a "tapped for mana" row is a triggered mana ability.
     let for_mana = manatrig::marks(ev, batch, nth)?;
     let (on, seat, objects) = event_parts(ev)?;
+    let seat = blocked::once(ev, pair_other, seat);
     refuse_shapes(body)?;
     let (modes, mode_targets) = parts::trigger_modes(body, body.targets.len())?;
     let (targets, extra_up_to) = parts::trigger_targets(&body.targets, modes > 0, st)?;
@@ -355,7 +356,13 @@ static ME: Filter = Filter::SameObject(gx_ir::filter::ObjRef::Source);
 
 /// The row of a block event: `Blocks`, with the seat bits of [`block_seat`].
 fn block_row<'a>(ev: &TriggerEvent, f: &'a Filter) -> (On, u8, &'a Filter) {
-    (On::Blocks, block_seat(ev), f)
+    // Wrong compile (rule-wide `BlocksReadAsAttacks`, CR 509.3a): heard on attacks instead.
+    let on = if crate::toggle::on("blocks-read-as-attacks") {
+        On::Attacks
+    } else {
+        On::Blocks
+    };
+    (on, block_seat(ev), f)
 }
 
 /// The seat bits of a block row: "becomes blocked by" reads the attacker (CR 509.3d);

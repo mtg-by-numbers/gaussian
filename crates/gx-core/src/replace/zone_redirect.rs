@@ -221,9 +221,11 @@ fn dredge_ok<G: EmitStore + ?Sized>(
     let milled = staged
         .iter()
         .filter(|r| {
-            r.event_kind() == Some(K::ZoneMove)
-                && r.cause == Cause::Mill as u8
-                && owner_of(g, r.a) == Some(seat)
+            // CR 121.2: a draw before this one takes a card too.
+            r.event_kind() == Some(K::Draw) && r.seat() == seat
+                || r.event_kind() == Some(K::ZoneMove)
+                    && r.cause == Cause::Mill as u8
+                    && owner_of(g, r.a) == Some(seat)
         })
         .count();
     let r = g.regions();

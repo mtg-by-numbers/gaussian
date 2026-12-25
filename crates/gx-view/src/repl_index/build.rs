@@ -590,6 +590,9 @@ fn shield_def_of(
     if super::permanent::is_damage_to(sh.rider) {
         return Some(super::permanent::shield_redirect(sh));
     }
+    if routine::form(sh.rider) == routine::SHIELD_GAIN {
+        return Some(super::permanent::shield_then(sh));
+    }
     if let Some(step) = skip_step::shield_step(sh.rider) {
         return Some(skip_step::shield_def(step));
     }

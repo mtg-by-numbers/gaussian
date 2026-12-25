@@ -213,7 +213,7 @@ pub(crate) fn held_lki<G: EmitStore + ?Sized>(
     }
     held_source_lki(g, obj)
         .or_else(|| {
-            let l = top_subject_lki_row(g, obj)?;
+            let l = top_subject_lki_row(g, obj).or_else(|| top_host_lki_row(g, obj))?;
             Some(chars::from_bytes(&l.chars_copy))
         })
         .or_else(|| {
@@ -442,14 +442,31 @@ fn resolving_subject_row<G: EmitStore + ?Sized>(g: &mut G) -> Option<Lki> {
     r.lki.get(row).copied()
 }
 
+/// The held host `Lki` row of the resolving ability (`SourceLki`, cause `HOST`;
+/// CR 301.5, 303.4, 608.2h).
+fn resolving_host_row<G: EmitStore + ?Sized>(g: &mut G) -> Option<Lki> {
+    let top = resolving_stack_slot(g)?;
+    let r = g.regions();
+    let row = ability_host_row(r.slots.get(top)?)?;
+    r.lki
+        .get(row)
+        .filter(|_| !lki_is_free(r.lki_free, row))
+        .copied()
+}
+
+/// Resolving ability's held host `Lki` row matching `obj` (CR 301.5, 303.4, 608.2h).
+fn top_host_lki_row<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> Option<Lki> {
+    if obj == 0 {
+        return None;
+    }
+    resolving_host_row(g).filter(|l| l.old == obj)
+}
+
 /// The last known characteristics of the object the resolving ability's source was
 /// attached to, with that object, once it left the battlefield while the ability waited
 /// (CR 301.5, 303.4, 608.2h): the ability's own row of it (`SourceLki`, cause `HOST`).
 pub(crate) fn departed_host<G: EmitStore + ?Sized>(g: &mut G) -> Option<(u32, ChEntry)> {
-    let top = resolving_stack_slot(g)?;
-    let r = g.regions();
-    let row = ability_host_row(r.slots.get(top)?)?;
-    let l = r.lki.get(row).filter(|_| !lki_is_free(r.lki_free, row))?;
+    let l = resolving_host_row(g)?;
     Some((l.old, chars::from_bytes(&l.chars_copy)))
 }
 
@@ -460,11 +477,7 @@ pub(crate) fn departed_host_owner<G: EmitStore + ?Sized>(g: &mut G) -> Option<u3
     if gx_state::mutant::on("departed-host-owner-unread") {
         return None;
     }
-    let top = resolving_stack_slot(g)?;
-    let r = g.regions();
-    let row = ability_host_row(r.slots.get(top)?)?;
-    let l = r.lki.get(row).filter(|_| !lki_is_free(r.lki_free, row))?;
-    Some(u32::from(l.owner()))
+    Some(u32::from(resolving_host_row(g)?.owner()))
 }
 
 /// The host word `host` when it resolves and is phased in now (CR 400.7,
@@ -502,6 +515,30 @@ pub(crate) fn held_lki_host<G: EmitStore + ?Sized>(
         })
         .or_else(|| target::held_target_lki(g, obj).map(|l| l.attached))?;
     resolve_phased_in_host(g, host)
+}
+
+/// [`held_lki_host`], also returning the source's last-known host when that
+/// host itself left while the ability waited and the resolving ability holds
+/// its `Lki` row (`SourceLki`, cause `HOST`; CR 603.10a, 608.2h). Returns
+/// `None` when the departed source was attached to nothing as it left (CR
+/// 704.5m).
+#[cold]
+#[inline(never)]
+pub(crate) fn held_lki_host_for<G: EmitStore + ?Sized>(
+    g: &mut G,
+    group: Option<u16>,
+    obj: u32,
+    prop: u8,
+) -> Option<u32> {
+    if let Some(live) = held_lki_host(g, group, obj) {
+        return Some(live);
+    }
+    // Engine point (CR 608.2h): wrong, a host that also left is lost.
+    if prop != gx_prog::filter::prop::HOST_LKI || gx_state::mutant::on("departed-host-ref-lost") {
+        return None;
+    }
+    let host = top_source_lki_row(g, obj)?.attached;
+    top_host_lki_row(g, host).map(|_| host)
 }
 
 /// Pre-batch attached host held on the top stack ability's `Lki` row or its

@@ -1,0 +1,35 @@
+# Any player may activate the ability of Card A (Oracle id
+# 9d96671c-7a98-48ec-b479-bc451e18264d). p2 does: the next damage p1's creature would deal to
+# p2 is prevented. Its damage to p1 is not, and neither is the second damage to p2.
+scenario any-player-has-a-real-creature-spare-them-once
+cites 609.7
+source cr-rule 609.7
+seats 2
+format duel
+tag replacement oracle
+def "Card A" oracle 9d96671c-7a98-48ec-b479-bc451e18264d
+
+[setup]
+card p1 battlefield "Card A" as @hired
+mana p2 {3}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p2 main1
+priority p2
+
+[actions]
+p2 activate @hired ability 0
+p2 pass
+p1 pass
+p1 op DEAL_DAMAGE @hired p1 1
+p1 op DEAL_DAMAGE @hired p2 3
+
+[expect]
+life p1 19
+life p2 20
+
+[actions]
+p1 op DEAL_DAMAGE @hired p2 3
+
+[expect]
+life p2 17

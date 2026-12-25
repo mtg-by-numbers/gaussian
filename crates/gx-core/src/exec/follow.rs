@@ -203,6 +203,16 @@ impl Exec<'_> {
         self.flush::<J, L, G>(g, d, log, self.pc)
     }
 
+    /// Whether the game has already ended (CR 104.1; header `flags.game_over`).
+    #[inline(always)]
+    pub(super) fn game_over<G: EmitStore + ?Sized>(g: &mut G) -> bool {
+        g.regions()
+            .header
+            .seat_fields
+            .get(super::FLAGS_AT)
+            .is_some_and(|&f| f & gx_state::event::verify::GAME_OVER != 0)
+    }
+
     pub(super) fn need_flush(&self, pc: u16) -> Result<(), ExecError> {
         if self.open {
             Err(ExecError::NeedsFlush(pc))

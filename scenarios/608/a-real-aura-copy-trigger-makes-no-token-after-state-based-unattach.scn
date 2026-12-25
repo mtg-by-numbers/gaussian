@@ -1,0 +1,51 @@
+# CR 608.2h, 704.5m: the enchanted creature is destroyed first while the Aura upkeep
+# trigger waits on the stack, and the Aura goes to the graveyard afterwards as a
+# state-based action. Because the Aura was attached to nothing as it left, no copy
+# token is created.
+scenario a-real-aura-copy-trigger-makes-no-token-after-state-based-unattach
+cites 608.2h 704.5m
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger copy oracle multiplayer
+def "Stand-in Alder" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Birch" oracle 732b1314-68bb-4d3d-9f3f-7e66e763caf5
+def "Stand-in Elm" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Stand-in Fen" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Alder" as @d
+card p1 battlefield "Stand-in Birch" as @x attached @d
+card p2 hand "Stand-in Elm" as @kill
+card p2 battlefield "Stand-in Fen" as @s0
+card p2 battlefield "Stand-in Fen" as @s1
+card p2 battlefield "Stand-in Fen" as @s2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 cast @kill target @d pay @s0 pay @s1 pay @s2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+zone @d graveyard
+zone @x graveyard
+count p1 stack 1
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+count p1 battlefield 0
+tokens p1 0 creature
