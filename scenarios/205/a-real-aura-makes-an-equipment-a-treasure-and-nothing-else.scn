@@ -1,0 +1,60 @@
+# A real Aura makes the permanent it enchants a Treasure artifact with a Treasure's ability and
+# nothing else (Oracle id 0a5e6223-ca31-4605-9c33-9ce492aaf556). On an Equipment the new artifact type
+# takes the place of the old one, so it comes off its creature; on a creature the creature type goes
+# with its card type (CR 205.1a, 704.5p, 301.5c).
+scenario a-real-aura-makes-an-equipment-a-treasure-and-nothing-else
+cites 205.1a 704.5p
+source cr-rule 205.1a
+seats 2
+format duel
+tag layers attach oracle
+def "Gilt Cage" oracle 0a5e6223-ca31-4605-9c33-9ce492aaf556
+def "Bone Cleaver" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Plain Bear" as @bear
+card p2 battlefield "Plain Bear" as @second
+card p2 battlefield "Bone Cleaver" as @cleaver attached @bear
+card p1 hand "Gilt Cage" as @cage
+card p1 hand "Gilt Cage" as @cage2
+mana p1 {4}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @cage target @cleaver
+p1 pass
+p2 pass
+
+[expect]
+attached @cage @cleaver
+subtype @cleaver Treasure
+not-subtype @cleaver Equipment
+has-type @cleaver artifact
+unattached @cleaver
+power @bear 2
+
+[actions]
+p1 cast @cage2 target @second
+p1 pass
+p2 pass
+
+[expect]
+subtype @second Treasure
+not-subtype @second Bear
+has-type @second artifact
+not-type @second creature
+subtype @bear Bear
+has-type @bear creature
+
+# The Treasure's own ability.
+[actions]
+p1 pass
+p2 activate @second ability 1
+
+[expect]
+zone @second graveyard
+pool p2 1

@@ -543,6 +543,7 @@ pub(super) fn build(
                                 | Repl::TokensChange { .. }
                                 | Repl::TokensOf { .. }
                                 | Repl::TokensMay(_)
+                                | Repl::PutCounters(_)
                                 | Repl::TokensEach { .. }
                         )
                     )
