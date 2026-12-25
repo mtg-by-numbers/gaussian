@@ -112,9 +112,11 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     } else {
         0
     };
-    r.parts.dr.take_slots(r.take_slot);
-    for seat in 0..r.facts.n {
-        r.parts.dr.take_seat(seat, r.take_seat);
+    r.parts.dr.take_slots_for(r.take_slot, OWED);
+    if r.take_seat != 0 {
+        for seat in 0..r.facts.n {
+            r.parts.dr.take_seat(seat, r.take_seat);
+        }
     }
     r.parts.dr.clear_owed(OWED);
     Ok(n)
@@ -288,6 +290,29 @@ fn shields(
     finish(b, r.prog, r.facts, commanders, ch, false)
 }
 
+/// Per-refresh program flags hoisted out of the per-slot quiet walk.
+#[derive(Clone, Copy)]
+struct ReplFlags {
+    has_repl: bool,
+    has_grants: bool,
+    has_rebound: bool,
+    bf: u8,
+    stack: u8,
+}
+
+impl ReplFlags {
+    #[inline]
+    fn of(prog: &dyn Program, n: usize) -> Self {
+        Self {
+            has_repl: prog.has_repl_defs(),
+            has_grants: prog.has_yard_grants(),
+            has_rebound: prog.has_rebound(),
+            bf: zone::battlefield(n),
+            stack: zone::stack(n),
+        }
+    }
+}
+
 /// Whether a slot with a dirty input or owed to the view (another view
 /// took its bit, or `chars` flipped its abilities) was a source at the last
 /// build (its per-object head is set) or is one now. With no such slot and
@@ -298,13 +323,105 @@ fn slots_moved(r: &Refresh<'_, '_, '_>, lay: &Layout) -> bool {
     let copies = crate::chars::copies(r.parts.ce_orders);
     let prev_mask = buf.get(grants_at(lay)).copied().unwrap_or(0);
     let src = sources_at(lay);
+    let rf = ReplFlags::of(r.prog, f.n);
+    let by_obj = buf
+        .get(lay.by_object()..lay.by_object() + 2 * f.slots.len())
+        .unwrap_or(&[])
+        .as_chunks::<2>()
+        .0;
     derive::any_owed(&r.parts.dr, SLOT_INPUTS, OWED, |si| {
-        match u16_at(buf, lay.by_object() + 2 * si) {
-            NIL => bit_at(buf, src, si) || lists(r.prog, f, (ch, copies), prev_mask, si),
+        match by_obj.get(si).map_or(NIL, |b| u16::from_le_bytes(*b)) {
+            NIL => bit_at(buf, src, si) || lists_fast(r.prog, f, (ch, copies), prev_mask, rf, si),
             // A source stays quiet when a rebuild would write its entries again.
             head => !same::entries_kept(r.prog, f, (buf, lay), (ch, copies), prev_mask, si, head),
         }
     })
+}
+
+/// Whether a visible battlefield permanent in `slot` has any printed/piled
+/// replacement definition or yard-grant definition.
+#[inline(always)]
+fn lists_bf_defs(
+    prog: &dyn Program,
+    facts: &Facts<'_>,
+    (ch, copies): (&[u8], bool),
+    rf: ReplFlags,
+    si: usize,
+    slot: &Slot,
+) -> bool {
+    let want =
+        |d: &ReplDef| everywhere::on_battlefield(d) || (rf.has_grants && yard_grant::is_grant(d));
+    if !copies && slot.pile == 0 {
+        if !rf.has_repl && !rf.has_grants && slot.card < super::stub::FIRST {
+            return false;
+        }
+        if slot.face & crate::ce::part::copy_val::PROFILE != 0
+            || crate::chars::flags_at(ch, si) & crate::chars::ch_flag::LOST_ALL != 0
+        {
+            return false;
+        }
+        let face = crate::chars::printed_face(prog, slot.card, slot.face);
+        return defs(prog, slot.card, face).iter().any(want);
+    }
+    crate::chars::flags_at(ch, si) & crate::chars::ch_flag::LOST_ALL == 0
+        && piled_defs(prog, (copies, facts.piles), slot, ch, si).any(want)
+}
+
+/// Fast path for [`lists`] with per-refresh flags hoisted and battlefield
+/// slots tested first.
+#[inline]
+fn lists_fast(
+    prog: &dyn Program,
+    facts: &Facts<'_>,
+    (ch, copies): (&[u8], bool),
+    grant_mask: u8,
+    rf: ReplFlags,
+    si: usize,
+) -> bool {
+    let Some(slot) = facts.slots.get(si) else {
+        return false;
+    };
+    if commander_here(slot, facts.n) {
+        return true;
+    }
+    if slot.zone == rf.bf {
+        if slot.status & status::PHASED_OUT == 0 && counters::kinds_of(facts, slot) != 0 {
+            return true;
+        }
+        if facts
+            .slot_facts
+            .get(si)
+            .is_some_and(|w| gx_state::facts::get(*w, gx_state::facts::UNEARTHED) != 0)
+        {
+            return true;
+        }
+        if slot.status & (status::PHASED_OUT | status::FACE_DOWN) != 0 {
+            return false;
+        }
+        return lists_bf_defs(prog, facts, (ch, copies), rf, si, slot);
+    }
+    lists_off_bf(prog, facts, (ch, copies), grant_mask, rf, si, slot)
+}
+
+#[cold]
+#[inline(never)]
+fn lists_off_bf(
+    prog: &dyn Program,
+    facts: &Facts<'_>,
+    (ch, copies): (&[u8], bool),
+    grant_mask: u8,
+    rf: ReplFlags,
+    si: usize,
+    slot: &Slot,
+) -> bool {
+    (rf.has_rebound && slot.zone == rf.stack && rebound::here(prog, facts, slot, si))
+        || (rf.has_grants && yard_grant::has_grant_def(prog, facts, (ch, copies), si, slot))
+        || if visible(prog, facts, ch, si, slot) {
+            piled_defs(prog, (copies, facts.piles), slot, ch, si).any(everywhere::on_battlefield)
+        } else {
+            everywhere::lists((prog, rf.has_repl), copies, slot, ch, si)
+                || (grant_mask != 0 && yard_grant::lists_yard(grant_mask, ch, si, slot))
+        }
 }
 
 /// The replacement definitions of slot `si`, resolved through
@@ -694,19 +811,6 @@ impl Ones {
 /// effect set (`CE`, a stamp-only input) is in every zone move's write-set
 /// and changes no entry the rebuild writes, so it is not summed.
 const SEEN_FACETS: FacetSet = facet::SHIELDS;
-
-/// Whether slot `si` is a source a rebuild would list: functions in its zone
-/// (battlefield or command-zone emblem), not phased out or face down, not
-/// stripped of its abilities (layer 6), with at least one replacement
-/// definition; or a commander outside the command zone (903.9b); or an
-/// unearthed permanent on the battlefield (702.84a); or a battlefield
-/// permanent with a shield or a finality counter (122.1c, 122.1h).
-fn lists(prog: &dyn Program, facts: &Facts<'_>, cc: (&[u8], bool), mask: u8, si: usize) -> bool {
-    facts
-        .slots
-        .get(si)
-        .is_some_and(|slot| has_entries(prog, facts, cc, true, mask, si, slot))
-}
 
 /// Whether face `face` of card `card` has a static ability with a layer-1a
 /// `Op::Copy` part (so a newly entering static cloner invalidates `may_hear`

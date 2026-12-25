@@ -68,20 +68,38 @@ pub(crate) fn seen_sum(dr: &DerivedRegions<'_>, f: FacetSet) -> u32 {
 /// another view cleared their bit, or `chars` changed their abilities),
 /// each tested once with `hit`. An owed slot is tested whatever its dirty
 /// bits are.
+#[inline]
 pub(crate) fn any_owed(
     dr: &DerivedRegions<'_>,
     f: FacetSet,
     which: usize,
     mut hit: impl FnMut(usize) -> bool,
 ) -> bool {
-    for k in 0..dr.slot_words() {
-        let owed = dr.owed_word(which, k);
-        let mut m = dr.summary_word(k) | owed;
+    let words = dr.slot_words();
+    let summary_words = dr.marks.as_chunks::<8>().0;
+    let owed_words = if which < gx_state::event::emit::OWED_VIEWS {
+        let owed_at = (2 + which) * (dr.s / 8);
+        dr.marks.get(owed_at..).unwrap_or(&[]).as_chunks::<8>().0
+    } else {
+        &[]
+    };
+    let dirty = dr.dirty.as_chunks::<8>().0;
+    for k in 0..words {
+        let owed = owed_words.get(k).map_or(0, |w| u64::from_le_bytes(*w));
+        let sw = summary_words.get(k).map_or(0, |w| u64::from_le_bytes(*w));
+        let mut m = sw | owed;
+        if m == 0 {
+            continue;
+        }
         while m != 0 {
             let b = m.trailing_zeros();
             m &= m - 1;
             let si = 64 * k + b as usize;
-            if ((owed >> b) & 1 != 0 || dr.dirty_slot(si) & f != 0) && hit(si) {
+            let matched = (owed >> b) & 1 != 0
+                || dirty
+                    .get(si)
+                    .is_some_and(|w| u64::from_le_bytes(*w) & f != 0);
+            if matched && hit(si) {
                 return true;
             }
         }
@@ -104,14 +122,15 @@ pub(crate) fn owed_within(
 ) -> Option<bool> {
     let mut seen = 0;
     let words = dr.slot_words();
-    // Hoist both mark bitmap slices once instead of per-word bounds and offset math.
+    // Hoist mark bitmap and dirty slices once instead of per-word/slot bounds and offset math.
     let summary_words = dr.marks.as_chunks::<8>().0;
     let owed_words = if which < gx_state::event::emit::OWED_VIEWS {
-        let owed_at = (2 + which) * dr.s / 8;
+        let owed_at = (2 + which) * (dr.s / 8);
         dr.marks.get(owed_at..).unwrap_or(&[]).as_chunks::<8>().0
     } else {
         &[]
     };
+    let dirty = dr.dirty.as_chunks::<8>().0;
     for k in 0..words {
         let owed = owed_words.get(k).map_or(0, |w| u64::from_le_bytes(*w));
         let sw = summary_words.get(k).map_or(0, |w| u64::from_le_bytes(*w));
@@ -123,7 +142,11 @@ pub(crate) fn owed_within(
             let b = m.trailing_zeros();
             m &= m - 1;
             let si = 64 * k + b as usize;
-            if (owed >> b) & 1 != 0 || dr.dirty_slot(si) & f != 0 {
+            if (owed >> b) & 1 != 0
+                || dirty
+                    .get(si)
+                    .is_some_and(|w| u64::from_le_bytes(*w) & f != 0)
+            {
                 seen += 1;
                 if seen > OWED_BUDGET {
                     return None;
@@ -140,17 +163,36 @@ pub(crate) fn owed_within(
 /// Whether some slot the dirty summary names holds a dirty facet of `f`
 /// for which `hit` says yes: a walk over the summary's set bits only, never
 /// over S (03 "Incremental behaviour").
+#[inline]
 pub(crate) fn any_dirty(
     dr: &DerivedRegions<'_>,
     f: FacetSet,
     mut hit: impl FnMut(usize) -> bool,
 ) -> bool {
-    for k in 0..dr.slot_words() {
-        let mut m = dr.summary_word(k);
+    any_dirty_mask(dr, f, |si, _| hit(si))
+}
+
+/// [`any_dirty`] passing each matching slot's already-loaded dirty facet mask
+/// to `hit`, avoiding a second load per dirty slot.
+#[inline]
+pub(crate) fn any_dirty_mask(
+    dr: &DerivedRegions<'_>,
+    f: FacetSet,
+    mut hit: impl FnMut(usize, FacetSet) -> bool,
+) -> bool {
+    let words = dr.slot_words();
+    let summary_words = dr.marks.as_chunks::<8>().0;
+    let dirty = dr.dirty.as_chunks::<8>().0;
+    for k in 0..words {
+        let mut m = summary_words.get(k).map_or(0, |w| u64::from_le_bytes(*w));
+        if m == 0 {
+            continue;
+        }
         while m != 0 {
             let si = 64 * k + m.trailing_zeros() as usize;
             m &= m - 1;
-            if dr.dirty_slot(si) & f != 0 && hit(si) {
+            let d = dirty.get(si).map_or(0, |w| u64::from_le_bytes(*w));
+            if d & f != 0 && hit(si, d) {
                 return true;
             }
         }

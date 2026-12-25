@@ -459,7 +459,9 @@ mod layouts;
 mod quiet;
 pub use dynamic::{DYN, fresh_by_mask, fresh_or_answered};
 pub use quiet::{CE_RECORDS, CE_SEEN, REPL_SEEN, TRIG_SEEN};
-pub(crate) use quiet::{any_dirty, any_owed, has, members, owed_within, put, seen_sum};
+pub(crate) use quiet::{
+    any_dirty, any_dirty_mask, any_owed, has, members, owed_within, put, seen_sum,
+};
 
 // ---------------------------------------------------------------- stamps
 

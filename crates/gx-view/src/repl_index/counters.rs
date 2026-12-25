@@ -83,6 +83,9 @@ pub fn here(facts: &Facts<'_>, slot: &Slot) -> bool {
 /// with one bit per kind ([`counter::SHIELD`], [`counter::FINALITY`]).
 #[inline]
 pub fn kinds_of(facts: &Facts<'_>, slot: &Slot) -> u16 {
+    if (slot.counters_0 | slot.counters_1 | slot.counters_2) == 0 && slot.spill == zone::END {
+        return 0;
+    }
     let mut m = 0u16;
     for kind in [counter::SHIELD, counter::FINALITY] {
         if counter::counters_in(facts.counter_spill, slot, kind) != 0 {
