@@ -20,8 +20,6 @@
 pub(in crate::control::cast) mod number;
 pub(in crate::control::cast) mod whole;
 
-use core::ops::Range;
-
 use gx_prog::costmod::{CostMod, flag as mods};
 use gx_prog::filter::atom;
 use gx_prog::spell::{FlexPip, Pips, Spell, Target};
@@ -38,9 +36,9 @@ use super::super::{FLAGS, MAX_MODES, SLOT_BASE, X_AT, flag, total};
 use super::targeting::{Delta, Hits};
 use super::{Active, Listing, eased};
 use crate::control::activate::{SLOT_WORDS, bits};
-use crate::control::question::{self, Asked, Change, Partial, Skip};
+use crate::control::question::{self, Change, Partial, Skip};
 use crate::control::{Ctx, FrameRef, GameStore, StepError};
-use crate::judge::{Answer, Why, Yield};
+use crate::judge::{Answer, Why};
 use crate::legal::{Sink, class, code};
 use whole::announced::Begun;
 
@@ -48,6 +46,7 @@ use whole::announced::Begun;
 pub(in crate::control::cast) type Set = [u32; SLOT_WORDS];
 
 /// The candidates of one place, and how many of them are no object (a player is never taxed).
+#[derive(Clone, Copy)]
 struct Place {
     objects: Set,
     players: u32,
@@ -170,13 +169,6 @@ fn last_place(prog: &dyn Program, spell: &Spell<'_>, word: u32) -> Option<usize>
         .filter(|at| !at.is_empty())
         .map(|at| at.end)
         .max()
-}
-
-/// The places of the one mode in `word`; `None` for none or more than one.
-fn only_mode(prog: &dyn Program, spell: &Spell<'_>, word: u32) -> Option<Range<usize>> {
-    let offsets = prog.mode_targets(spell.routine);
-    let n = spell.targets.len().min(8);
-    (word.count_ones() == 1).then(|| target_range(offsets, n, word.trailing_zeros()))
 }
 
 /// How a listed cast is made: what the listing's test of it says of its cost and its places.
@@ -550,7 +542,27 @@ fn refused_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         })?;
         Ok(place)
     };
-    refused_of(cx, f, (o, spell), all, (i, rest, last), done)
+    let mut place = Place::NONE;
+    let each = |cx: &mut Ctx<'_, '_, J, L, G, C>, by: u8| {
+        let found = all(cx, by);
+        place = *found.as_ref().unwrap_or(&Place::NONE);
+        found
+    };
+    let out = refused_of(cx, f, (o, spell), each, (i, rest, last), done)?;
+    // Those that can be paid for alone are asked about with what the later places need.
+    let mut left = place.objects;
+    let had = out.unwrap_or([0; SLOT_WORDS]);
+    left.iter_mut().zip(had).for_each(|(w, n)| *w &= !n);
+    if left == [0; SLOT_WORDS] {
+        return Ok(out);
+    }
+    let mut both = whole::together::refused(cx, f, (o, spell), (i, &left))?;
+    if both == [0; SLOT_WORDS] {
+        return Ok(out);
+    }
+    both.iter_mut().zip(had).for_each(|(w, n)| *w |= n);
+    let left = place.players != 0 || both != place.objects || done;
+    Ok(if left { Some(both) } else { out })
 }
 
 /// [`refused`] for the candidates `all` finds for the caster. `i`: how many targets are chosen;
@@ -585,7 +597,7 @@ fn refused_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let place = all(cx, s.controller())?;
     let (chosen, _) = super::super::targets_run(cx.g, o);
     // A cast with a spliced card, whose cost is more yet, is not asked about.
-    let ask = Asker::new(question::window(cx, f, Yield::default()).map(Asked::partial));
+    let ask = Asker::new(question::window_no(cx, f));
     let chosen = chosen.get(..i).unwrap_or(&[]);
     let offer = Offer {
         active: &active,

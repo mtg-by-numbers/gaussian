@@ -62,7 +62,9 @@ pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
 
 fn stages(x: &Value) -> Result<Vec<Ability>, Refusal> {
     let counter = match super::counter::kind(field(x, "counter"))? {
-        Counter::Keyword(_) | Counter::Poison => return Err(shape("counter stages counter")),
+        Counter::Keyword(_) | Counter::Poison | Counter::Rad => {
+            return Err(shape("counter stages counter"));
+        }
         c => c,
     };
     // CR 702.87a, 711.1: a level-up band comes with its cost; a Station band

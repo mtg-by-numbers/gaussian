@@ -255,8 +255,9 @@ fn list_both<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, con
     let mut rules = None;
     let mut active = None;
     if other.fill(|s| origin::list(cx, seat, s, &mut rules, &mut active, af.as_deref_mut())) {
+        let held = (!other.is_empty()).then_some(&mut other);
         let mut sh = Shared {
-            held: Some(&mut other),
+            held,
             rules: rules.as_ref(),
             active: Some(&mut active),
             af,
@@ -356,20 +357,19 @@ fn list_with<
     sink: &mut Sink,
     mut shared: Option<&mut Shared<'_>>,
 ) -> bool {
-    let mut memo = Listing::<MODS, FLEX>::new();
-    if SHARED && let Some(sh) = shared.as_deref_mut() {
-        sh.take_into::<MODS, FLEX, CASTING>(&mut memo);
-    }
     let faced = cx.env.derive.prog.features().faces;
     let mut walk = SlotWalk::empty();
     walk.add_hand(cx.g, seat);
-    let mut command = commander::next_in_command(cx.g, seat, None);
-    while let Some(c) = command {
-        walk.insert(c);
-        command = commander::next_in_command(cx.g, seat, Some(c));
-    }
+    commander::add_in_command(cx.g, seat, &mut walk);
     if faced {
         faces::adventures(cx.g, seat, &mut walk);
+    }
+    if walk.is_empty() {
+        return true;
+    }
+    let mut memo = Listing::<MODS, FLEX>::new();
+    if SHARED && let Some(sh) = shared.as_deref_mut() {
+        sh.take_into::<MODS, FLEX, CASTING>(&mut memo);
     }
     let mut ok = true;
     while let Some(slot) = walk.pop() {
@@ -532,13 +532,22 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         if open {
             return false;
         }
-        !rules || ((MODS || FLEX) && self.no_permission(cx, seat))
+        if !rules {
+            return true;
+        }
+        if !(MODS || FLEX) {
+            return false;
+        }
+        if let Some(shut) = self.no_perm {
+            return shut;
+        }
+        self.no_permission(cx, seat)
     }
 
     /// Whether nothing can let `seat` cast at instant timing (CR 601.3e): no
     /// permanent whose player rules it has, and no flash an effect gave it for
     /// the turn (611.2a), whose source may have left, as when it was sacrificed
-    /// to pay the cost (#6027).
+    /// to pay the cost (#6027). Cached in `self.no_perm` for the rest of the listing.
     #[cold]
     #[inline(never)]
     fn no_permission<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -546,8 +555,10 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         seat: u8,
     ) -> bool {
-        self.sources(cx, seat).is_ok_and(Sources::is_empty)
-            && !flash::turn_any(cx.g, cx.env.derive.prog, seat)
+        let shut = self.sources(cx, seat).is_ok_and(Sources::is_empty)
+            && !flash::turn_any(cx.g, cx.env.derive.prog, seat);
+        self.no_perm = Some(shut);
+        shut
     }
 
     /// The window (active seat, stack, step) and `has_flash_for`, read

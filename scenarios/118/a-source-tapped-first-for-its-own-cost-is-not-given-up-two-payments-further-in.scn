@@ -1,0 +1,52 @@
+# CR 118.3, 601.2g, 602.2b: an ability costs {G}, the tap of a creature and its own sacrifice. An
+# artifact's "{1}: Add {G}" is paid by a land that sacrifices a creature. It may take the other
+# creature, as the source can be tapped for its own cost, and never the source, which is still to be
+# sacrificed.
+scenario a-source-tapped-first-for-its-own-cost-is-not-given-up-two-payments-further-in
+cites 118.3 602.2b
+source cr-rule 118.3
+seats 2
+format duel
+tag activate mana cost
+def "Card A" creature 1/1 activated {G} "GAIN_LIFE ctx.controller, #3; RET" cost tap 1 "creature" cost sacrifice this
+def "Card B" artifact activated {1} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Card C" land activated {0} "ADD_MANA ctx.controller, k0; RET" adds {B} cost sacrifice 1 "creature"
+def "Card M" creature 1/1
+def "Card F" land activated {0} "ADD_MANA ctx.controller, k0; RET" adds {R} cost sacrifice 1 "artifact"
+
+[setup]
+card p1 battlefield "Card A" as @given
+card p1 battlefield "Card B" as @filter
+card p1 battlefield "Card F" as @feeder
+card p1 battlefield "Card C" as @altar
+card p1 battlefield "Card M" as @helper
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @given ability 0
+p1 activate @filter ability 0
+p1 activate @altar ability 0
+
+[expect]
+decision p1 choose
+offered choose @helper
+not-offered choose @given
+
+[actions]
+p1 choose @helper
+p1 choose done
+p1 choose done
+p1 choose @given
+
+[expect]
+zone @given graveyard
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 23

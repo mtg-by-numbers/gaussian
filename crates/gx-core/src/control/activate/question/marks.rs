@@ -13,7 +13,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 use super::super::{Ctx, GameStore, ability_of, costs, mana_mask};
-use super::{Asked, NO_LIMIT, Skip, Use, left};
+use super::{Asked, NO_LIMIT, Skip, Use, after, left};
 
 /// The name of the limit that the counters on a source are ([`Asked::join`]).
 const LIMIT: u32 = 2 << 16;
@@ -84,7 +84,7 @@ impl Asked {
     }
 }
 
-/// Whether a mana ability of the object in `slot` puts counters on it as its cost, or removes some
+/// Whether a mana ability of the object in `slot` puts counters on it, or removes some
 /// beside a `{T}` or the loss of that object.
 fn others<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -98,7 +98,8 @@ fn others<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             continue;
         };
         let once = ab.tap || costs::removes_self(&ab);
-        if ab.costs.iter().any(|l| l.kind == leg::ADD_COUNTERS_SELF) || once && removes(&ab) {
+        let puts = ab.costs.iter().any(|l| l.kind == leg::ADD_COUNTERS_SELF) || after::puts(&ab);
+        if puts || once && removes(&ab) {
             return Ok(true);
         }
     }

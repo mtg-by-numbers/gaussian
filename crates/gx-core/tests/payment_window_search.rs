@@ -45,6 +45,8 @@ mod attack;
 mod budget;
 #[path = "payment_window_search/counters.rs"]
 mod counters;
+#[path = "payment_window_search/drum.rs"]
+mod drum;
 #[path = "payment_window_search/engine.rs"]
 mod engine;
 #[path = "payment_window_search/falls.rs"]
@@ -154,7 +156,7 @@ const CC: Pool = [0, 0, 0, 2];
 
 /// The invented cards: those of `payable_search`, then sources that tap one or two others, of
 /// several colours, of restricted mana, and that cost mana.
-static CARDS: [Card; DRAWN + 24] = [
+static CARDS: [Card; DRAWN + 25] = [
     card("PLINTH", ty::ARTIFACT, &[act(false, CREATURE, CC)]),
     card("CENSER", ty::ARTIFACT, &[act(false, CREATURE, B)]),
     card("MOSS", ty::CREATURE, &[act(true, Cost::None, G)]),
@@ -298,6 +300,8 @@ static CARDS: [Card; DRAWN + 24] = [
         ],
     ),
     card("M_SAC", ty::CREATURE, &[act(false, Cost::Itself, CC)]),
+    // The other source of [`Mode::Drum`].
+    card("DRUM", ty::CREATURE, &[]),
 ];
 /// "{1}, {T}, `cost`: Add `made`."
 const fn paid(cost: Cost, made: Made) -> Act {
@@ -341,11 +345,16 @@ enum Mode {
     /// As [`Self::Given`], for {T} and the sacrifice of a creature: of [`exit`] alone.
     Chosen,
     Own(own::Own),
+    /// An ability of the last card of the board that taps an untapped creature and then sacrifices
+    /// that card: of [`drum`] alone.
+    Drum,
+    /// The same without automatic payment.
+    DrumByHand,
 }
 impl Mode {
     /// Restricted mana pays for an ability.
     fn ability(self) -> bool {
-        matches!(self, Mode::Relic | Mode::Own(_)) || self.gives()
+        matches!(self, Mode::Relic | Mode::Own(_) | Mode::Drum | Mode::DrumByHand) || self.gives()
     }
     /// The ability is one of the last card of the board and can give that card up.
     fn gives(self) -> bool {

@@ -113,6 +113,8 @@ pub fn kind(k: &Value) -> Result<Counter, Refusal> {
         // CR 122.1c, 122.1h: kinds the rules give a meaning.
         "ShieldCounter" => Ok(Counter::Shield),
         "FinalityCounter" => Ok(Counter::Finality),
+        // CR 122.1j: the engine's layer 7c reads it.
+        "HoneCounter" => Ok(Counter::Hone),
         "PageCounter" => Ok(Counter::Page),
         "LoreCounter" => Ok(Counter::Lore),
         "GoldCounter" => Ok(Counter::Gold),
@@ -137,6 +139,8 @@ pub fn kind(k: &Value) -> Result<Counter, Refusal> {
         "DefenseCounter" => Ok(Counter::Defense),
         // CR 122.1f, 704.5c: poison is a player counter.
         "PoisonCounter" => Ok(Counter::Poison),
+        // CR 122.1i: so is rad.
+        "RadCounter" => Ok(Counter::Rad),
         // CR 122.1: a kind with no rules meaning of its own, by its index;
         // CR 122.1b: a keyword counter, by its index.
         _ => plain(name)
@@ -145,11 +149,13 @@ pub fn kind(k: &Value) -> Result<Counter, Refusal> {
     }
 }
 
-/// Like [`kind`], refusing player-only counter kinds (`Counter::Poison`,
-/// CR 122.1f) where only an object counter is legal.
+/// Like [`kind`], refusing player-only counter kinds (`Counter::Poison`, `Counter::Rad`,
+/// CR 122.1f, 122.1i) where only an object counter is legal.
 pub fn object_kind(k: &Value) -> Result<Counter, Refusal> {
     match kind(k)? {
         Counter::Poison => Err(shape("poison counter on object")),
+        // CR 122.1g, 122.1i.
+        Counter::Energy | Counter::Rad => Err(shape("player counter on object")),
         c => Ok(c),
     }
 }

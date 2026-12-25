@@ -622,6 +622,12 @@ impl Held {
         }
     }
 
+    /// Whether no codes are held.
+    #[inline(always)]
+    pub const fn is_empty(&self) -> bool {
+        self.n == 0
+    }
+
     /// Runs `walk` into the hold; false when it made more codes than fit
     /// (nothing is then held, and the caller lists the plain way).
     pub fn fill(&mut self, walk: impl FnOnce(&mut Sink)) -> bool {

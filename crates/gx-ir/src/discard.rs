@@ -57,4 +57,52 @@ pub enum Discard {
         /// by `chooser` only (CR 701.20e).
         reveal: bool,
     },
+    // #7299 (D-LABEL append)
+    /// `player` chooses cards of their own hand that match `filter`, as the
+    /// instruction runs, and discards them together (CR 608.2d, 701.9b):
+    /// `n` cards, or as many as they can (CR 609.3); up to `n`, none included,
+    /// when `upto`. An `n` of 255 with `upto` is any number. A later
+    /// `ObjSet::Moved` of this instruction's index reads the cards discarded.
+    Picked {
+        /// Who chooses and discards.
+        player: crate::filter::PlayerRef,
+        /// What a chosen card must match.
+        filter: crate::filter::Filter,
+        /// How many cards at most.
+        n: u8,
+        /// Fewer than `n` may be chosen.
+        upto: bool,
+    },
+    /// `player` chooses `keep` cards of their hand, or as many as they can,
+    /// and discards the rest (CR 608.2d, 609.3, 701.9a).
+    AllBut {
+        /// Who chooses and discards.
+        player: crate::filter::PlayerRef,
+        /// How many cards stay in the hand.
+        keep: Value,
+    },
+    /// `from` shows cards of their hand, `chooser` chooses among the cards
+    /// shown, and `from` discards those chosen (CR 608.2d, 609.3, 701.9a). It
+    /// says what [`Discard::ChosenFromHand`] cannot: a part of the hand
+    /// (`shown` is `Some`), a count that is not a fixed number, or a choice
+    /// that may take fewer (`upto`). A whole hand with a fixed, compulsory
+    /// count is always `ChosenFromHand`, never this.
+    ChosenFromShown {
+        /// Who chooses the cards to discard.
+        chooser: crate::filter::PlayerRef,
+        /// Whose hand it is: who picks the cards shown, and who discards.
+        from: crate::filter::PlayerRef,
+        /// How many cards `from` picks to show, or as many as they have;
+        /// `None` is the whole hand.
+        shown: Option<Value>,
+        /// What a chosen card must match.
+        filter: crate::filter::Filter,
+        /// How many cards to choose, or as many as there are.
+        count: Value,
+        /// Fewer than `count` may be chosen, none included.
+        upto: bool,
+        /// Shown to every player (CR 701.20a); else to `chooser` only
+        /// (CR 701.20e).
+        reveal: bool,
+    },
 }

@@ -1,0 +1,68 @@
+# Four seats. As a real creature (Oracle id f8ea46e2-84ca-4dcb-b675-a2374bc967bc)
+# enters, its controller discards a card at random (CR 701.9b); if that is a
+# creature card, the target player is dealt damage equal to its power
+# (CR 608.2c, 400.7j). The first one draws a 2/2, so that player loses 2 life. The
+# second draws a land and deals no damage.
+scenario a-real-random-discard-is-read-for-its-power
+cites 701.9a
+source cr-rule 701.9b
+seats 4
+format commander
+tag multiplayer oracle discard random tape
+def "Loud Giant" oracle f8ea46e2-84ca-4dcb-b675-a2374bc967bc
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 hand "Loud Giant" as @one
+card p1 hand "Loud Giant" as @two
+card p1 hand "Moss Bear" as @a
+card p1 hand "Pale Field" as @b
+card p1 hand "Moss Bear" as @c
+mana p1 {4}{R}{R}{R}{R}
+tape pick 4 1
+tape pick 2 0
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+zone @b hand
+zone @c hand
+life p3 38
+decision p1 priority main1
+
+[actions]
+p1 cast @two
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tape-empty
+zone @b graveyard
+zone @c hand
+life p3 38
+decision p1 priority main1

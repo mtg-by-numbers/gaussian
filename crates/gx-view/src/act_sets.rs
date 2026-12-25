@@ -399,23 +399,44 @@ pub struct ActSets<'a> {
     bytes: &'a mut [u8],
     n: usize,
     set: usize,
+    slots_at: usize,
+    fd_at: usize,
+    all_empty: bool,
+    fd_empty: bool,
 }
 
 impl<'a> ActSets<'a> {
     /// The sets in `region` at `n` seats and `s` slots; `None` when it is
     /// too short.
     pub fn new(region: &'a mut [u8], n: usize, s: usize) -> Option<Self> {
-        let bytes = region.get_mut(..bytes(n, s))?;
+        let len = bytes(n, s);
+        let bytes = region.get_mut(..len)?;
+        let set = s / 8;
+        let slots_at = 3 * n * (set + 8);
+        let fd_at = len - (set + 8);
+        let mut any = 0u64;
+        for w in bytes.as_chunks::<8>().0.iter().take(n) {
+            any |= u64::from_le_bytes(*w);
+        }
+        let fd_mask = bytes
+            .get(fd_at..fd_at + 8)
+            .map_or(0, |x| u64::from_le_bytes(x.try_into().unwrap_or([0; 8])));
         Some(Self {
             bytes,
             n,
-            set: s / 8,
+            set,
+            slots_at,
+            fd_at,
+            all_empty: any == 0,
+            fd_empty: fd_mask == 0,
         })
     }
 
     /// Empties every set.
     pub fn clear(&mut self) {
         self.bytes.fill(0);
+        self.all_empty = true;
+        self.fd_empty = true;
     }
 
     /// Writes slot `si`'s membership from [`classify`]: out of every set,
@@ -423,6 +444,12 @@ impl<'a> ActSets<'a> {
     /// set, so it clears nothing.
     #[inline]
     pub fn put(&mut self, si: usize, class: Option<Class>) {
+        if self.all_empty {
+            if class.is_some() {
+                self.add(si, class);
+            }
+            return;
+        }
         let at = self.slot_at(si);
         let prev = match self.bytes.get(at..at + 3) {
             Some(&[a, b, c]) => [a, b, c],
@@ -459,6 +486,7 @@ impl<'a> ActSets<'a> {
     #[inline]
     pub fn add(&mut self, si: usize, class: Option<Class>) {
         if let Some(c) = class {
+            self.all_empty = false;
             self.bit(c.seat, si, true);
             if c.mana_any {
                 self.bit(self.n + c.seat, si, true);
@@ -471,10 +499,10 @@ impl<'a> ActSets<'a> {
     }
 
     /// Updates slot `si`'s membership in the battlefield face-down set.
-    /// Fast path: when `on` is false and the set is empty, reads one u64.
+    /// Fast path: when `on` is false and the set is empty, checks one cached bool.
     #[inline(always)]
     pub fn put_face_down(&mut self, si: usize, on: bool) {
-        if !on && self.fd_mask() == 0 {
+        if !on && self.fd_empty {
             return;
         }
         self.fd_bit(si, on);
@@ -490,18 +518,13 @@ impl<'a> ActSets<'a> {
 
     #[inline(always)]
     fn fd_at(&self) -> usize {
-        self.bytes.len() - (self.set + 8)
-    }
-
-    #[inline(always)]
-    fn fd_mask(&self) -> u64 {
-        let at = self.fd_at();
-        self.bytes
-            .get(at..at + 8)
-            .map_or(0, |x| u64::from_le_bytes(x.try_into().unwrap_or([0; 8])))
+        self.fd_at
     }
 
     fn fd_bit(&mut self, si: usize, on: bool) {
+        if on {
+            self.fd_empty = false;
+        }
         let mask_at = self.fd_at();
         let base = mask_at + 8;
         let Some(b) = self.bytes.get_mut(base + si / 8) else {
@@ -521,13 +544,14 @@ impl<'a> ActSets<'a> {
             let mut mask = u64::from_le_bytes(x.try_into().unwrap_or([0; 8]));
             mask = (mask & !(1 << w)) | u64::from(live) << w;
             x.copy_from_slice(&mask.to_le_bytes());
+            self.fd_empty = mask == 0;
         }
     }
 
     /// Where slot `si`'s masks start.
     #[inline(always)]
     fn slot_at(&self, si: usize) -> usize {
-        3 * self.n * (self.set + 8) + 3 * si
+        self.slots_at + 3 * si
     }
 
     #[inline(always)]

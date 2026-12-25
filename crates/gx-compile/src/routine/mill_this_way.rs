@@ -3,11 +3,11 @@
 //!
 //! | IR | Ops | CR |
 //! |---|---|---|
-//! | `Mill(One(p), n)` effect `i` that a later `MovedWhere(i, f)` reads | `TAKE_TOP sN, seat, n`; `MOVE_SET sN, #(graveyard, in library order), #5`: one batch with cause mill, the top card first as `MILL` does, and `sN` then holds the cards that reached the graveyard | 701.17a, 400.7j |
-//! | `Count(MovedWhere(i, f))` after it | `LOAD rA, #0`; `FOR_EACH_IN rO, sN, #end`; `TEST rT, #(graveyard and f), rO`; `ADD rA, rA, rT`; `NEXT`; the count is `rA` (a milled card a replacement sent elsewhere is not in the graveyard and is not counted) | 608.2c, 400.7j, 701.17a |
+//! | `Mill(One(p), n)` effect `i` that a later `MovedWhere(i, f)` reads | `TAKE_TOP sN, seat, n`; `MOVE_SET sN, #(graveyard, in library order), #5`: one batch with cause mill, the top card first as `MILL` does, and `sN` then holds the milled cards that are in a public zone | 701.17a, 701.17c |
+//! | `Count(MovedWhere(i, f))` after it | `LOAD rA, #0`; `FOR_EACH_IN rO, sN, #end`; `TEST rT, #((graveyard or exile) and f), rO`; `ADD rA, rA, rT`; `NEXT`; the count is `rA` (a milled card exiled instead is found there; "put into a graveyard this way" has the graveyard in `f`, CR 614.6) | 608.2c, 701.17c |
 //!
 //! | `Count(MovedWhere(i, f))` after a `Move` ("for each creature card exiled this way") | the same loop with `f` alone: the set `MOVE_SET` left holds only the cards that arrived | 608.2c, 400.7j, 614.1a |
-//! | `ChooseCards { set: MovedWhere(i, f), to }` after it | `CHOOSE_HAND sN, #f, rK` with the set bit of the count word (candidates: the milled cards in the chooser's graveyard that pass `f`; the picks replace `sN`); `MOVE_SET sN, #zone, #cause` (`put_from_hand::cards`) | 608.2c, 608.2d, 701.17a |
+//! | `ChooseCards { set: MovedWhere(i, f), to }` after it | `CHOOSE_HAND sN, #f, rK` with the set bit of the count word (candidates: the milled cards in a graveyard or in exile that pass `f`; the picks replace `sN`); `MOVE_SET sN, #zone, #cause` (`put_from_hand::cards`) | 608.2c, 608.2d, 701.17a |
 //!
 //! | `Count`, `Sum` or `Most` of `MovedBefore(i, f)` | `LOAD rA, #0`; `FOR_EACH_IN rO, sN, #end`; per test of `f`, `GET rV, rO, #(code \| MOVED_LKI)`; `EQ rV, rV, want` (the controller, or a card type bit `LKI_TYPE + t` equal to 1 or 0), or `TEST rV, #nontoken, rO` on the member now; `JUMP_IF_NOT` past it for each but a count's last; then the fold | 608.2h, 111.7 |
 //!
@@ -32,19 +32,9 @@ const GRAVEYARD_IN_ORDER: u16 = 0x10 << 8 | 3;
 /// `MOVE_SET`'s cause operand: `Cause::Mill` (`gx-state::zone`).
 const MILL: u8 = 5;
 
-/// The cause a mill's `MOVE_SET` carries. Test-only wrong compile (CR 614.6):
-/// a discard's (4), whose set keeps a card a replacement sent elsewhere.
-fn cause() -> u8 {
-    if crate::toggle::on("milled-count-any-zone") {
-        4
-    } else {
-        MILL
-    }
-}
-
 /// Compiles `Mill(p, n)` that a later `MovedWhere` reads: the top cards go to
 /// a set register, then to the graveyard as one batch that collects them
-/// (CR 400.7j).
+/// (CR 400.7j), each in the public zone it went to (CR 701.17c).
 pub(super) fn line(
     p: &PlayerSet,
     n: &Value,
@@ -54,8 +44,7 @@ pub(super) fn line(
     emit(p, n, c, t).map(|_| ())
 }
 
-/// [`line`], returning the set register that holds the cards that reached the
-/// graveyard (a reflexive trigger counts it, `routine::reflexive`).
+/// [`line`], returning the set register that holds the milled cards (a reflexive trigger counts it, `routine::reflexive`).
 pub(super) fn emit(
     p: &PlayerSet,
     n: &Value,
@@ -72,10 +61,8 @@ pub(super) fn emit(
             let seat = player(who, t)?;
             let n = amount(n, c, t)?;
             t.lines.push(format!("TAKE_TOP s{reg}, {seat}, {n}"));
-            t.lines.push(format!(
-                "MOVE_SET s{reg}, #{GRAVEYARD_IN_ORDER}, #{}",
-                cause()
-            ));
+            t.lines
+                .push(format!("MOVE_SET s{reg}, #{GRAVEYARD_IN_ORDER}, #{MILL}"));
             sacrifice::record_this_way(t);
             t.this_way.note_milled();
             if *who == PlayerRef::You {
@@ -98,10 +85,8 @@ pub(super) fn emit(
             let head = t.pc();
             t.lines.push(String::new());
             t.lines.push(format!("TAKE_TOP s{tmp}, r{seat}, {n}"));
-            t.lines.push(format!(
-                "MOVE_SET s{tmp}, #{GRAVEYARD_IN_ORDER}, #{}",
-                cause()
-            ));
+            t.lines
+                .push(format!("MOVE_SET s{tmp}, #{GRAVEYARD_IN_ORDER}, #{MILL}"));
             t.lines.push(format!("SET_OP s{reg}, s{tmp}, #2"));
             t.lines.push(format!("NEXT #{head}"));
             let end = t.pc();
@@ -126,12 +111,33 @@ impl super::sacrifice::ThisWay {
         }
     }
 
-    /// Whether a read of effect `k`'s set tests that the card is in the
-    /// graveyard: a mill a replacement sent elsewhere never milled the card
-    /// (CR 701.17a), a discard it sent elsewhere still discarded it.
-    pub(super) fn in_graveyard(&self, k: u8) -> bool {
-        let discard = k < 8 && self.milled & (0x100 << k) != 0;
-        self.is_milled(k) && (!discard || crate::toggle::on("discard-this-way-reads-graveyard"))
+    /// Where a read of effect `k`'s set finds its cards: a milled card in the
+    /// public zone it went to from the library (CR 701.17c), and not one an
+    /// instruction since put into a hand. `None` tests no zone: a discard's
+    /// card a replacement sent elsewhere was still discarded (CR 701.9c).
+    fn found_in(&self, k: u8) -> Option<Filter> {
+        let on = crate::toggle::on;
+        let grave = Filter::Zone(Zone::Graveyard);
+        if !self.is_milled(k) {
+            None
+        } else if self.is_discarded(k) {
+            on("discard-this-way-reads-graveyard").then_some(grave)
+        } else if on("milled-found-in-graveyard-only") {
+            // Test-only wrong compile (CR 701.17c).
+            Some(grave)
+        } else {
+            Some(Filter::AnyOf(vec![grave, Filter::Zone(Zone::Exile)]))
+        }
+    }
+
+    /// `f` over the cards of effect `k`'s set where a read finds them
+    /// ([`Self::found_in`]). An `f` that names the graveyard ("put into a
+    /// graveyard this way", CR 614.6) says it already.
+    fn found(&self, k: u8, f: &Filter) -> Option<Filter> {
+        let named =
+            matches!(f, Filter::AllOf(v) if v.first() == Some(&Filter::Zone(Zone::Graveyard)));
+        let zone = self.found_in(k).filter(|_| !named)?;
+        Some(Filter::AllOf(vec![zone, f.clone()]))
     }
 
     /// Whether effect `k`'s set holds discarded cards, which a replacement may
@@ -180,15 +186,10 @@ pub(super) fn count(
     } else {
         f
     };
-    // A mill's set can hold a card a replacement sent on, so its test adds
-    // the graveyard; a `MOVE_SET` of a `Move` (`sacrifice::move_this_way`)
-    // holds only what arrived, wherever that is (CR 614.1a).
-    // Test-only wrong compile (CR 614.6): a card sent elsewhere counts too.
-    let both = if t.this_way.in_graveyard(k) && !crate::toggle::on("milled-count-any-zone") {
-        Filter::AllOf(vec![Filter::Zone(Zone::Graveyard), f.clone()])
-    } else {
-        f.clone()
-    };
+    // A mill's test adds the zones its cards are found in; a `MOVE_SET` of a
+    // `Move` (`sacrifice::move_this_way`) holds only what arrived, wherever
+    // that is (CR 614.1a).
+    let both = t.this_way.found(k, f).unwrap_or_else(|| f.clone());
     let f = filter_ref(c, &both, t.st)?;
     let (acc, o, yes) = (t.reg()?, t.reg()?, t.reg()?);
     t.lines.push(format!("LOAD r{acc}, #0"));
@@ -253,8 +254,8 @@ pub(super) fn target_of(k: u8, t: &Text<'_>) -> Option<u8> {
 }
 
 /// `Move(Moved(k) | MovedWhere(k, f), d)`: moves every card in effect `k`'s
-/// recorded set that passes `f` (and is still in the graveyard when effect `k`
-/// was a mill) to `d` (CR 400.7, 608.2c, 701.17a).
+/// recorded set that passes `f` (and is still where it was milled to when effect
+/// `k` was a mill) to `d` (CR 400.7, 608.2c, 701.17c).
 pub(super) fn move_matching(
     k: u8,
     f: &Filter,
@@ -282,8 +283,8 @@ pub(super) fn move_matching(
 }
 
 /// Iterates every member of effect `k`'s recorded set register that passes `f`
-/// (conjoined with `Filter::Zone(Zone::Graveyard)` when effect `k` was a mill,
-/// CR 701.17a; a discard's set is read wherever its cards are, CR 701.9c) and emits `op` on each member. When `wrap`
+/// (and is where a mill's cards are found, [`ThisWay::found`](sacrifice::ThisWay),
+/// CR 701.17c; a discard's set is read wherever its cards are, CR 701.9c) and emits `op` on each member. When `wrap`
 /// is true, wraps the loop in `BATCH_OPEN` / `BATCH_CLOSE` (CR 400.6, 608.2f).
 pub(super) fn each_moved(
     k: u8,
@@ -307,7 +308,6 @@ pub(super) fn each_moved_ops(
 ) -> Result<(), Refusal> {
     let reg = sacrifice::moved_reg(k, t)?;
     let milled = t.this_way.is_milled(k);
-    let grave = t.this_way.in_graveyard(k);
     // Test-only wrong compile: drop the filter and move every milled card.
     let f = if milled && crate::toggle::on("milled-move-ignores-filter") {
         &Filter::Any
@@ -318,11 +318,8 @@ pub(super) fn each_moved_ops(
     // zone, so a discarded card a replacement put into a library is not moved
     // on (it was still discarded, CR 701.9c, and is counted and tested).
     let hidden = t.this_way.is_discarded(k);
-    let effective = if grave {
-        Some(Filter::AllOf(vec![
-            Filter::Zone(Zone::Graveyard),
-            f.clone(),
-        ]))
+    let effective = if let Some(found) = t.this_way.found(k, f) {
+        Some(found)
     } else if hidden {
         Some(Filter::AllOf(vec![
             Filter::Not(Box::new(Filter::Zone(Zone::Library))),
@@ -416,8 +413,8 @@ pub(super) fn collect_into(
 }
 
 /// `Sum(p, Moved(k))` (`op = "ADD"`) or `Most(p, Moved(k))` (`op = "MAX"`):
-/// folds characteristic `p` over the cards effect `k` milled that are still
-/// in the graveyard (CR 608.2c, 400.7j).
+/// folds characteristic `p` over the cards effect `k` milled, where they are
+/// found (CR 608.2c, 701.17c).
 pub(super) fn fold(
     op: &str,
     p: Prop,
@@ -432,17 +429,13 @@ pub(super) fn fold(
         Prop::ManaValue => prop::MANA_VALUE,
         Prop::ColorCount => prop::COLOR_COUNT,
     };
-    let gy = if t.this_way.in_graveyard(k) {
-        Filter::Zone(Zone::Graveyard)
-    } else {
-        Filter::Any
-    };
-    let gy = filter_ref(c, &gy, t.st)?;
+    let found = t.this_way.found_in(k).unwrap_or(Filter::Any);
+    let found = filter_ref(c, &found, t.st)?;
     let (acc, o, yes, val) = (t.reg()?, t.reg()?, t.reg()?, t.reg()?);
     t.lines.push(format!("LOAD r{acc}, #0"));
     let head = t.pc();
     t.lines.push(String::new());
-    t.lines.push(format!("TEST r{yes}, {gy}, r{o}"));
+    t.lines.push(format!("TEST r{yes}, {found}, r{o}"));
     let skip = t.pc();
     t.lines.push(String::new());
     t.lines.push(format!("GET r{val}, r{o}, #{code}"));

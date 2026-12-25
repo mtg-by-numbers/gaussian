@@ -211,7 +211,7 @@ impl Asked {
     }
 
     /// The card in `slot` is on the stack while its cost is paid (CR 601.2a): it pays for nothing.
-    fn cast(&mut self, slot: u16) {
+    pub(super) fn cast(&mut self, slot: u16) {
         let Some(i) = self.slots().iter().position(|&s| s == slot) else {
             return;
         };

@@ -305,6 +305,7 @@ struct Listing<const MODS: bool, const FLEX: bool> {
     active: Option<costmods::Active>,
     tried: bool,
     window: Option<(bool, bool)>,
+    no_perm: Option<bool>,
     sources: Option<super::player_rules::Sources>,
     plain: Option<super::activate::PlainMemo>,
     /// The graveyard cards a cast being tested holds back: no cost leg of a
@@ -336,6 +337,7 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
             active: None,
             tried: false,
             window: None,
+            no_perm: None,
             sources: None,
             plain: None,
             yard: None,

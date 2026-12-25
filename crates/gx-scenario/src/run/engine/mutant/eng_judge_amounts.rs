@@ -94,6 +94,28 @@ group! {
     /// Whatever is given up for mana is taken to change every count, so what a count that stays cannot
     /// pay for is offered (wrong, CR 601.2c, 601.2h, 608.2h).
     JudgeCountInDoubt,
+    /// What is discarded for mana can raise the count of a graveyard by any number, so a target that
+    /// no payment pays for is offered (wrong, CR 601.2c, 601.2h, 608.2h; #7049).
+    JudgeMostOfACountUnread,
+    /// The most that a count of a graveyard can add is what it adds now, so a target is left out that
+    /// a card discarded for mana pays for (wrong, CR 601.2g, 608.2h; #7049).
+    JudgeMostOfACountIsNow,
+    /// A mana ability that also puts a counter on its source is taken to add an amount nobody knows,
+    /// so a spell it cannot pay for is offered (wrong, CR 601.2h, 605.3b; #7049).
+    JudgeCounterHidesTheMana,
+    /// A counter that a mana ability puts on its own source could change what a condition of another
+    /// object reads, so a spell that no payment pays for is offered (wrong, CR 122.1, 601.2h, 611.3a;
+    /// #7049).
+    JudgeCounterFeltElsewhere,
+    /// A counter that a cost removes from one object could change the count of those on another (wrong,
+    /// CR 122.1, 601.2h; #7049).
+    JudgeCountFeelsAnyCounter,
+    /// What the lands could produce is in doubt once any permanent leaves or gets a counter (wrong,
+    /// CR 106.7, 601.2h; #7049).
+    JudgeLandsFeelEverything,
+    /// What a cost gives up could end the condition of an object that stays and reads itself alone
+    /// (wrong, CR 601.2h, 611.3a; #7049).
+    JudgeWhatLeavesFeltElsewhere,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -126,6 +148,13 @@ pub const POINTS: &[(M, &str)] = &[
     (M::JudgeTypeNotChosenUnread, "judge-type-not-chosen-unread"),
     (M::JudgeThirdTypeUnread, "judge-third-type-unread"),
     (M::JudgeCountInDoubt, "judge-count-in-doubt"),
+    (M::JudgeMostOfACountUnread, "judge-most-of-a-count-unread"),
+    (M::JudgeMostOfACountIsNow, "judge-most-of-a-count-is-now"),
+    (M::JudgeCounterHidesTheMana, "judge-counter-hides-the-mana"),
+    (M::JudgeCounterFeltElsewhere, "judge-counter-felt-elsewhere"),
+    (M::JudgeCountFeelsAnyCounter, "judge-count-feels-any-counter"),
+    (M::JudgeLandsFeelEverything, "judge-lands-feel-everything"),
+    (M::JudgeWhatLeavesFeltElsewhere, "judge-what-leaves-felt-elsewhere"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -327,6 +356,41 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-target-that-adds-too-much-beside-a-count-that-nothing-given-up-changes-is-not-offered",
         ],
     ),
+    (
+        M::JudgeMostOfACountUnread,
+        &["601.2f"],
+        &["a-real-target-is-not-offered-when-all-that-can-be-discarded-raises-a-count-too-little"],
+    ),
+    (
+        M::JudgeMostOfACountIsNow,
+        &["601.2f"],
+        &["a-real-target-is-offered-when-what-is-discarded-raises-a-count-enough"],
+    ),
+    (
+        M::JudgeCounterHidesTheMana,
+        &["601.2f"],
+        &["a-real-spell-is-not-castable-when-a-source-that-puts-a-counter-on-itself-makes-too-little"],
+    ),
+    (
+        M::JudgeCounterFeltElsewhere,
+        &["601.2f"],
+        &["a-real-spell-is-not-castable-when-a-counter-moves-on-a-source-that-no-condition-reads"],
+    ),
+    (
+        M::JudgeCountFeelsAnyCounter,
+        &["601.2f"],
+        &["a-real-spell-is-not-castable-when-a-counter-is-counted-beside-a-source-that-has-none-to-remove"],
+    ),
+    (
+        M::JudgeLandsFeelEverything,
+        &["601.2f"],
+        &["a-real-spell-is-not-castable-when-what-is-given-up-is-no-land-and-the-lands-make-nothing"],
+    ),
+    (
+        M::JudgeWhatLeavesFeltElsewhere,
+        &["601.2f"],
+        &["a-real-spell-is-not-castable-when-what-is-given-up-is-not-what-a-condition-reads"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -359,4 +423,11 @@ pub const HOMES: &[(M, &str)] = &[
     (M::JudgeTypeNotChosenUnread, "gx-core::control::activate::question"),
     (M::JudgeThirdTypeUnread, "gx-core::control::activate::question"),
     (M::JudgeCountInDoubt, "gx-core::control::activate::question"),
+    (M::JudgeMostOfACountUnread, "gx-core::control::activate::question::most"),
+    (M::JudgeMostOfACountIsNow, "gx-core::control::activate::question::fall"),
+    (M::JudgeCounterHidesTheMana, "gx-core::control::activate::question::after"),
+    (M::JudgeCounterFeltElsewhere, "gx-core::control::question::steady::apart"),
+    (M::JudgeCountFeelsAnyCounter, "gx-core::control::activate::question::counted"),
+    (M::JudgeLandsFeelEverything, "gx-core::control::question::steady::apart"),
+    (M::JudgeWhatLeavesFeltElsewhere, "gx-core::control::question::steady::apart"),
 ];

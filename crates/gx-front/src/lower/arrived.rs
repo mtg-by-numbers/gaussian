@@ -5,13 +5,13 @@
 //! | Parser kind | Read as |
 //! |---|---|
 //! | `TransitionWhere { phase, result: r, from: null or Battlefield, to: Exile }`, `r` an earlier `Move` to exile (of battlefield permanents, when `from` says so) | `Transition { phase, result: r }` |
-//! | `TransitionWhere { phase, result: r, from: null or Library, to: Graveyard }`, `r` an earlier `Mill` | `Transition { phase, result: r }` |
+//! | `TransitionWhere { phase, result: r, from: null or Library, to: Graveyard }`, `r` an earlier `Mill` | `Transition { phase, result: r }` marked [`IN_GRAVEYARD`] |
 //!
 //! The plain form names the same objects there: the set a move to exile leaves
 //! holds only the members that are in exile after it
-//! (`gx-core::exec::sets::end_collect`), and a count over a mill tests the
-//! graveyard (`gx-compile::routine::mill_this_way`), so an object a
-//! replacement sent elsewhere is in neither. A node naming any other
+//! (`gx-core::exec::sets::end_collect`). A milled card is found in any public
+//! zone it went to (CR 701.17c), so the mark adds the graveyard to the filter
+//! ([`arrived`]). An object a replacement sent elsewhere is in neither. A node naming any other
 //! instruction, or a zone that instruction does not move between, is left as
 //! it is and refuses `ObjectSet::TransitionWhere`: a destroy, a discard and a
 //! sacrifice keep a redirected member in their set, so the plain form would
@@ -29,6 +29,7 @@ use super::thisway_lki::{moves_permanents, with_targets};
 use super::{args, kind};
 use crate::json::Value;
 use gx_ir::ability::Ability;
+use gx_ir::filter::{Filter, Zone};
 
 /// `a` lowered with each arrival read it holds in the plain form; `None` when
 /// it holds none that names a move of those zones.
@@ -94,6 +95,19 @@ fn result<'a>(before: &[&'a Value], r: &Value) -> Option<&'a Value> {
     args(i).get("operation")
 }
 
+/// The lane-private member of a `Transition` over a mill whose cards must be in
+/// a graveyard ("put into a graveyard this way", CR 614.6).
+const IN_GRAVEYARD: &str = "in_graveyard";
+
+/// `f` over the objects of the `Transition` `t`, with the graveyard first when
+/// `t` is marked [`IN_GRAVEYARD`].
+pub(super) fn arrived(t: &Value, f: Filter) -> Filter {
+    if t.get(IN_GRAVEYARD).is_none() {
+        return f;
+    }
+    Filter::AllOf(vec![Filter::Zone(Zone::Graveyard), f])
+}
+
 /// The `Transition` that names what the arrival read `n` does, when `n` is one
 /// and the instruction it names moves its objects between the zones it says.
 fn transition(n: &Value, before: &[&Value]) -> Option<Value> {
@@ -124,10 +138,15 @@ fn transition(n: &Value, before: &[&Value]) -> Option<Value> {
         ("phase".into(), phase.clone()),
         ("result".into(), r.clone()),
     ]);
-    Some(Value::Obj(vec![
+    let mut plain = vec![
         ("kind".into(), Value::Str("Transition".into())),
         ("args".into(), named),
-    ]))
+    ];
+    // Wrong lowering (scenario mutant): a card sent elsewhere counts too.
+    if to.str() == Some("Graveyard") && !crate::toggle::on("milled-count-any-zone") {
+        plain.push((IN_GRAVEYARD.into(), Value::Bool(true)));
+    }
+    Some(Value::Obj(plain))
 }
 
 /// Whether a move's `objects` are permanents on the battlefield: a set of

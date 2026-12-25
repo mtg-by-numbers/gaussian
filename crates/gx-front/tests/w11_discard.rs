@@ -97,13 +97,23 @@ fn x_lowers() {
     assert_eq!(count, Num::X);
 }
 
-/// CR 701.9b: a discard at random refuses by name (the engine cannot draw
-/// from the chance source at that op yet); a player the shared lowering
-/// refuses stays refused.
+/// CR 701.9b: a discard at random lowers with its flag, and one the players
+/// choose lowers without it.
 #[test]
-fn a_random_discard_and_an_unknown_player_refuse() {
-    let r = ability::effect(&op(r#"{"args":1,"kind":"Constant"}"#, YOU, true));
-    assert_eq!(r.err().as_deref(), Some("shape:discard random"));
+fn a_random_discard_lowers() {
+    for want in [true, false] {
+        let Discard::Cards { random, count, .. } =
+            lowered(&op(r#"{"args":2,"kind":"Constant"}"#, YOU, want))
+        else {
+            panic!("not a discard of a number of cards")
+        };
+        assert_eq!((random, count), (want, Num::Fixed(2)));
+    }
+}
+
+/// A player the shared lowering refuses stays refused.
+#[test]
+fn an_unknown_player_refuses() {
     let r = ability::effect(&op(
         r#"{"args":1,"kind":"Constant"}"#,
         r#"{"args":{"kind":"Affected"},"kind":"One"}"#,

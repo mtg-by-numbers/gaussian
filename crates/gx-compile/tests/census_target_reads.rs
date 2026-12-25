@@ -538,6 +538,28 @@ fn effect(e: &Effect, seen: &mut Seen) {
             }
             Discard::AnyNumber => {}
             Discard::Objects(s) => obj_set(s, seen),
+            Discard::Picked { player, filter: f, .. } => {
+                player_ref(*player, seen);
+                filter(f, seen);
+            }
+            Discard::AllBut { player, keep } => {
+                player_ref(*player, seen);
+                value(keep, seen);
+            }
+            Discard::ChosenFromShown {
+                chooser,
+                from,
+                shown,
+                filter: f,
+                count,
+                ..
+            } => {
+                player_ref(*chooser, seen);
+                player_ref(*from, seen);
+                shown.iter().for_each(|n| value(n, seen));
+                filter(f, seen);
+                value(count, seen);
+            }
             Discard::ChosenFromHand { chooser, from, filter: f, .. } => {
                 player_ref(*chooser, seen);
                 player_ref(*from, seen);

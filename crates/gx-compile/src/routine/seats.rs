@@ -70,6 +70,13 @@ fn scan_union(arms: &[Effect], targets: &[Target], multi: &mut usize, player_arm
                 Discard::ChosenFromHand { from, .. } => {
                     classify_player_set(&PlayerSet::One(*from), multi, player_arms);
                 }
+                Discard::ChosenFromShown { chooser, from, .. } => {
+                    classify_player_set(&PlayerSet::One(*chooser), multi, player_arms);
+                    classify_player_set(&PlayerSet::One(*from), multi, player_arms);
+                }
+                Discard::Picked { player, .. } | Discard::AllBut { player, .. } => {
+                    classify_player_set(&PlayerSet::One(*player), multi, player_arms);
+                }
                 Discard::AnyNumber | Discard::Objects(_) => {}
             },
             Effect::ForEachPlayer(_) => {

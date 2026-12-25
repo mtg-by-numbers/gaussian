@@ -1,0 +1,34 @@
+# CR 602.2b, 601.2h: an ability costs "tap an untapped creature you control, sacrifice this", and its
+# source is the only creature. The parts of a cost are paid in any order, so the source is tapped
+# first and then sacrificed: the ability can be activated.
+scenario a-creature-its-own-ability-sacrifices-is-first-tapped-for-that-cost
+cites 602.2b
+source cr-rule 602.2b
+seats 2
+format duel
+tag activate cost
+def "Lone Drummer" creature 1/1 activated {0} "GAIN_LIFE ctx.controller, #3; RET" cost tap 1 "creature" cost sacrifice this
+
+[setup]
+card p1 battlefield "Lone Drummer" as @drummer
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @drummer 0
+
+[actions]
+p1 activate @drummer ability 0
+p1 choose @drummer
+
+[expect]
+zone @drummer graveyard
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 23

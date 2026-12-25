@@ -953,6 +953,12 @@ finds the mana (`question::ask::cannot`). Automatic payment keeps to its rules' 
 then, or when they have none, it takes a step of the judge's plan, unless the plan holds one
 the rules never take by themselves.
 
+**A source that the cost taps and then gives up.** The parts of a cost are paid in the order they
+are written in, so "tap an untapped creature, sacrifice this" can be paid with the source alone (CR
+601.2h, 602.2b; `costs::spent`). The engine takes the source only where its player has nothing else to
+tap for that part; then the ability needs it untapped, and no mana ability may use it. Beside another
+creature, with `{T}`, for more than one tap, or in a mana ability, the source stays out of the tap.
+
 **What the cost taps is not mana too.** The count leaves out a source that the tap leg cannot do
 without. It does not see two creatures that it can each do without and that make the mana
 together, or another source that gives up or taps the one that is left. So when it says yes for an
@@ -1184,9 +1190,9 @@ for no mana, while its own abilities still work (CR 601.2g, 601.2h).
 An amount that *counts the board* (`activate::question::counted`) is read when it is the one thing
 left out and nothing in the question can change the count: the ability counts permanents by what
 they are, and no cost in the question gives up, exiles or discards something; or it counts the
-counters on its own source, which such a cost leaves alone. Besides, no mana ability changes
+counters on its own source, which such a cost leaves alone. Besides, no mana ability of that source changes
 counters by its cost, none has another effect than mana, and no static ability has a condition
-paying could change. A count of cards in a hand or of
+paying could change (`question::steady`). A count of cards in a hand or of
 what is tapped stays unread. An ability that adds nothing by the count, or by a type that was not
 chosen, is left out without a note (CR 106.4, 106.5, 605.3b). A count is whole, too, beside a cost
 that gives something up, where it is the same without all that such costs could take.
@@ -1210,6 +1216,19 @@ first, whoever asks (`Asked::after`), and a yes stands. Where that leaves it ope
 them too, for what is left of the same allowance; a listing asks every way to pay without them before
 it asks one with them (`Purse::first`). So reading a count hides no answer that is found without it,
 and no play may cost more for it.
+
+**The most a count of a graveyard can become** (`activate::question::most`) is read for a caller that
+wants a no alone (a target that adds a cost). All that the costs of the question could take is put into
+its owner's graveyard under an undo mark, the counts are read there, and it is taken back: a payment
+that cannot be made with those amounts cannot be made at all (CR 601.2h, 608.2h). It is not read
+where anything else is left out, where a condition or an effect could change with what moves, or
+where a cost could take the source that counts.
+
+**A counter that a mana ability puts on its own source** besides its mana
+(`activate::question::after::puts`, CR 122.1, 605.3b) hides nothing of that mana where `{T}` lets it
+happen once. It is not read beside a static ability with a condition or an effect worked out anew
+from the objects there are, nor beside a cost or an activation condition that could ask for a size
+(`Asked::puts`).
 
 **A card discarded for mana** (`activate::question::fall`) is counted by a source that counts the
 graveyard (CR 605.3a, 608.2h). Where a cast has no yes and an amount is left out, one such discard is
@@ -1313,13 +1332,15 @@ counters and adds mana. Each condition of a static ability (CR 611.3a), and of a
 (`question::steady`). A no stands where the two do not meet:
 
 <details>
-<summary>Full numbers: what can change a condition, 7 rows</summary>
+<summary>Full numbers: what can change a condition, 9 rows</summary>
 
 | Read by the condition | Changed by |
 |---|---|
-| types, subtypes, colors, names, abilities, controllers of permanents; what is attached; what attacks or blocks (CR 506.4); the monarch; the cards in a graveyard; what entered, left or died this turn; what a land could produce (CR 106.7) | an object that leaves its zone |
+| types, subtypes, colors, names, abilities, controllers of permanents; what is attached; what attacks or blocks (CR 506.4); the monarch; the cards in a graveyard; what entered, left or died this turn | an object that leaves its zone |
+| what a land could produce (CR 106.7) | a land that leaves its zone, or on which a counter is put or removed; any object that leaves, and any counter, where the amount of some land is counted or depends on a condition |
 | whether the source, or what a filter reads, is tapped | a tap, but not for the source of another player |
-| a number of counters, poison included | a cost or an effect that puts on or removes one, and damage (CR 120.3) |
+| a number of counters on a permanent | a cost or an effect that puts one on or removes one; one on the source of the condition, where the condition reads that source alone (`steady::apart`) |
+| poison of a player | such a cost or effect, and damage (CR 120.3b) |
 | a life total, life gained or lost this turn, max speed | life paid, lost or gained |
 | the cards in a hand | the payer's own spell as it goes to the stack (CR 601.2a): once it is there, or where the listing asks again with it there, nothing; nor for another player |
 | whose turn it is, the city's blessing (CR 702.131c) | nothing |
@@ -1327,8 +1348,9 @@ counters and adds mana. Each condition of a static ability (CR 611.3a), and of a
 
 </details>
 
-Where something could leave its zone for mana, all but the turn and the blessing are in doubt. So are they while a
-mana ability is under way, for a card cast from a graveyard (CR 601.2a), and where an effect
+Where something could leave its zone for mana, what the first row reads is in doubt, but for a condition
+that reads its own source alone, where that source stays. A mana ability that has a condition is not
+counted on then. All but the turn and the blessing are in doubt while a mana ability is under way, for a card cast from a graveyard (CR 601.2a), and where an effect
 replaces the damage, the loss or the gain of life of a mana ability (CR 614.1a).
 
 An ability that adds no mana as it is printed (the one that stands for a color no land could
@@ -1667,6 +1689,17 @@ further target adds nothing; an ability each object of a set has itself applies
 once for each of them that is a target (113.10). What the judge does not know stays
 offered. Nothing is asked for a target without an added cost.
 
+Where a later word still needs targets, a target that could be paid for by itself is asked about
+once more with what those need (`taxed::whole::together`): it is left out when no choice for them can
+be paid for beside it. Of candidates that change the cost alike and that the later places take alike
+one is tried, all of a decision within the 96 places and 768 totals of one search; where those
+end, a target stays. Not asked: a word whose number of targets X sets, a target that reads X, and
+where something could take the cost down (CR 601.2c, 601.2f, 601.2h).
+
+Where the filter of a target reads X and every X that is found payable is refused, the lowest of the
+next eight X above them that is not refused is offered in their place: the search for a payment tries
+one discard at a time, so it can miss that one (CR 107.3a, 601.2b, 601.2h).
+
 A target can lower the cost too: by a static ("spells that target a creature cost {2}
 less") or by the spell's own words ("if it targets a tapped creature",
 `TARGETS_MATCH`). What the target asked about takes off is in its total. Where a choice
@@ -1704,6 +1737,8 @@ them together (`whole::begun`); with more it counts as nothing.
 A kicker, an entwine cost, a gift and an alternative cost come before the modes, and are asked
 about with each mode that could follow (`announced::optional`): a kicker or gift after which no
 targets can be paid for is not offered, and with one cost left the cast takes it unasked.
+A further mode is asked about together with the modes chosen before it, and what is announced after
+the modes with all of them (CR 700.2a, 700.2c).
 When that would leave out every choice, all are listed. An announced X counts in the mana
 value (CR 202.3e), so where a cost modifier reads that of a spell with `{X}` a higher X can
 cost less: the listing and the choice of X then ask at each X ("X max"), and another decision

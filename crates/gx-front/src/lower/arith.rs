@@ -20,7 +20,7 @@
 //! | `ConvokeCount` of `Source` | `Expr::ConvokeCount` (an entry's counter amount) | 702.51c |
 //! | `ManaSpent` of `Source`, `EventSubject` or `Target` (`Count`, `DistinctColors`, `MaximumPerColor`) | `Expr::ManaSpent`, `ManaSpentColours`, `ManaSpentMaxColour` | 601.2h, 207.2c, 105.4 |
 //! | `CountDistinct` of `Powers`, `BasicLandTypes`, `CardTypes` or `Colors` over a set | `Expr::Distinct` | 208.1, 305.6, 205.2a, 105.2 |
-//! | `CountCounters` of `PoisonCounter` on `Players` (`CurrentOrLastKnown`) | `Expr::PlayerCounters` | 122.1f |
+//! | `CountCounters` of `PoisonCounter` or `RadCounter` on `Players` (`CurrentOrLastKnown`) | `Expr::PlayerCounters` | 122.1f, 122.1i |
 //!
 //! Operands lower through `super::filter::number`, so a number nests; a
 //! tree deeper than [`DEPTH`] refuses `shape:expression depth`. Any other
@@ -390,7 +390,8 @@ fn player_counters(a: &Value) -> Result<Expr, Refusal> {
         Value::Null => return Err(shape("player counter kind")),
         k => super::counter::kind(k)?,
     };
-    if k != gx_ir::effect::Counter::Poison {
+    use gx_ir::effect::Counter;
+    if !matches!(k, Counter::Poison | Counter::Rad) {
         return Err(shape("player counter kind"));
     }
     Ok(Expr::PlayerCounters(k, player_set(args(rec))?))
