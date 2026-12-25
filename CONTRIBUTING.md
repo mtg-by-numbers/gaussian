@@ -27,15 +27,20 @@ tools/toolchain.sh fetch         # pinned Python, Node and bazelisk, linked from
 
 ## 2. Build
 
-- **Cargo** builds the tools and binaries and runs most local work: `cargo build -p <crate>`,
-  `cargo check -p <crate> --all-targets`. Prefer `-p <crate>` to `--workspace`.
-- **Bazel** runs the tests in CI (`.bin/bazelisk test //...`, Bazel 9, `rules_rust`). Reach for it
-  when you change a `BUILD.bazel` or add a test file that reads data: Cargo cannot see a missing
-  `srcs` or `data` entry (`tools/static/bazel_test_data.py` checks them). A dependency goes in the
-  crate's `Cargo.toml` and `BUILD.bazel` together.
-- **Profiles** (`Cargo.toml`): `dev` (default, line tables only; `gx-front` and `gx-blob` are
-  optimised even here), `release` (fat LTO, one codegen unit, slow to build; the benches use it),
-  `profiling` (release plus line tables, for profilers only; published numbers never come from it).
+- **Bazel** builds the programs and runs the tests, here and in CI (`.bin/bazelisk`, Bazel 9, `rules_rust`).
+  With a disk cache (`user.bazelrc`), what one worktree built or tested is not built or run again in another:
+  `.bin/bazelisk build --config=bench //crates/gx-bench:offers`. A dependency goes in the crate's
+  `Cargo.toml` and `BUILD.bazel` together; `tools/static/bazel_test_data.py` finds a missing `data` entry.
+- **Optimised programs** need a configuration (`.bazelrc`): `bench` (thin LTO, 16 codegen units: the usual
+  choice), `release` (fat LTO, one unit, slow to build: programs that play recorded or published games) or
+  `fast` (no LTO: a program that only has to run). Never compare instruction counts of two of them. A program
+  built this way finds the card data through `GX_ORACLE_DIR`.
+- **Cargo** stays for what Bazel does not do here: `clippy`, `fmt`, `check`, rust-analyzer, a coverage run,
+  the container image, the programs with no Bazel target, and the scripts under `tools/` that still call it.
+  `gx-ledger` needs a debug build: its wrong engines are compiled out of an optimised one. Prefer
+  `-p <crate>` to `--workspace`. Its profiles (`Cargo.toml`) are `dev` (default, line tables only; `gx-front` and `gx-blob`
+  are optimised even here), `release` (fat LTO, one codegen unit), `fast`, and `profiling` (release plus line
+  tables, for profilers only; published numbers never come from it).
 - Generated code is never committed: `tools/gen/` builds it from `docs/hld/layouts/*.toml` and
   `docs/hld/spec/*.toml` (each crate's `build.rs` under Cargo).
 - Box-local Bazel settings go in `user.bazelrc` (gitignored). Pipe long output to a file under
@@ -43,26 +48,26 @@ tools/toolchain.sh fetch         # pinned Python, Node and bazelisk, linked from
 
 ## 3. Test
 
-**To test the crate you changed, run `cargo test -p <crate>`.** Link the card data first
-(`bash tools/cards/fetch.sh`, section 1) and set `GX_ORACLE_REQUIRE=1` so a missing release fails
-instead of skipping: `GX_ORACLE_REQUIRE=1 cargo test -p gx-front`. The other commands answer other questions:
+**To test the crate you changed, run `.bin/bazelisk test //crates/<crate>/...`**, as CI does. Link the
+card data first (`bash tools/cards/fetch.sh`, section 1). A `(cached)` pass is a real pass of the same code.
+The other commands answer other questions:
 
 | Command | Use it for |
 |---|---|
-| `cargo test -p <crate>` | one crate while iterating (the default); for `gx-bench`, name the files (`--test tests <file>::`) |
-| `tools/gate.sh --group test --pr` | what CI runs on a pull request: Bazel over the crates your diff touches |
-| `.bin/bazelisk test //crates/<crate>/...` | Bazel-only checks, such as a `BUILD.bazel` `srcs` or `data` entry Cargo cannot see |
+| `.bin/bazelisk test //crates/<crate>/...` | one crate while iterating (the default); `--test_filter=<file>::` for one file |
+| `tools/gate.sh --group test --pr` | what CI runs on a pull request: the crates your diff touches |
+| `cargo test -p <crate>` | a test that needs `--release`, a debugger, or no Bazel at all |
 | `tools/repro/flake.sh <crate> <test> [N]` | does one test fail under load (N runs, `--load K`) |
 | `tools/repro/build.sh` | every test binary built once, listed in a manifest, to run without Cargo |
 
 ```sh
-cargo test -p gx-state                       # one crate (the usual loop)
+.bin/bazelisk test //crates/gx-state/...     # one crate (the usual loop), as CI runs it
+cargo test -p gx-state                       # the same through Cargo
 cargo test -p gx-state --test tests <file>:: # one integration test file (each is a module of tests/main.rs)
 cargo test -p gx-state --lib                 # unit tests only
 cargo test --workspace                       # every crate (slow; CI does this per changed crate)
 cargo clippy -p <crate> --all-targets -- -D warnings
 cargo fmt --all --check
-.bin/bazelisk test //crates/gx-state/...     # the same crate as CI runs it
 python3 tools/spike/check.py                 # every CR id has one home; diagrams; pinned links
 ```
 
