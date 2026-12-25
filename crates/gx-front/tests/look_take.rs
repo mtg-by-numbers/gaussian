@@ -521,13 +521,13 @@ fn chain_kinds_stay_out_of_kinds_and_non_matching_chains_refuse() {
     // The reader of `look_read` names the part it does not know.
     assert_eq!(err, vec!["shape:look rest"], "{err:?}");
 
-    // Move to Exile refuses by its part.
+    // Move to Exile face down refuses by its part.
     let exile = look_take_chain(
         4,
         1,
         r#"{"kind":"CardType","args":"Artifact"}"#,
         false,
-        r#"{"Exile":{"visibility":"FaceUp"}}"#,
+        r#"{"Exile":{"visibility":"FaceDown"}}"#,
     );
     let err = lower::judge(&schema, &spell_face(&exile)).unwrap_err();
     assert_eq!(err, vec!["shape:look to"], "{err:?}");

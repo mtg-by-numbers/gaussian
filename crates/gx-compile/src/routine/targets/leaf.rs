@@ -165,15 +165,8 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
             value(n, seen);
         }
         Library::ExileHeld { owner, n, .. } => held(*owner, n, seen),
-        Library::LookArrange {
-            player, n, pick, ..
-        }
-        | Library::RevealArrange {
-            player, n, pick, ..
-        } => {
-            player_ref(*player, seen);
-            value(n, seen);
-            filter(pick, seen);
+        Library::LookArrange { .. } | Library::RevealArrange { .. } | Library::LookOther { .. } => {
+            arrange_reads(l, seen)
         }
         Library::RevealArrangeCounters {
             player,
@@ -203,6 +196,28 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
         Library::SeparateSet(s) => separate_reads(s, seen),
         Library::MayPlayUntil { card, .. } => obj_ref(*card, seen),
         Library::MayPlayLinked { .. } => {}
+    }
+}
+
+/// The player whose library is read, the number of cards and the cards that may
+/// be taken of a look or a reveal whose cards go to two places.
+fn arrange_reads(l: &Library, seen: &mut Seen) {
+    if let Library::LookArrange {
+        player, n, pick, ..
+    }
+    | Library::RevealArrange {
+        player, n, pick, ..
+    }
+    | Library::LookOther {
+        library: player,
+        n,
+        pick,
+        ..
+    } = l
+    {
+        player_ref(*player, seen);
+        value(n, seen);
+        filter(pick, seen);
     }
 }
 
