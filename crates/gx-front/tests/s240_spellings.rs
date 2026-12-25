@@ -143,7 +143,7 @@ fn choose_objects_can_move_to_battlefield_lowers_and_mismatch_refuses() {
     ));
     assert_eq!(
         lower::lower(&face(&mismatch)).expect_err("mismatch refuses"),
-        "Operation::ChooseObjects"
+        "SelectionConstraint::CanMoveTo"
     );
 }
 

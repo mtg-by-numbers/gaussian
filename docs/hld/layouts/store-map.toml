@@ -16,11 +16,11 @@ regions = [
   { name = "LKI, spill", bytes = 8216, kind = "objects" },
   { name = "control", bytes = 3904, kind = "procedure" },
   { name = "undo marks", bytes = 45600, kind = "procedure" },
-  { name = "triggers, shields", bytes = 6136, kind = "procedure" },
+  { name = "triggers, shields", bytes = 7464, kind = "procedure" },
   { name = "effects", bytes = 5792, kind = "effectsg" },
   { name = "combat", bytes = 3220, kind = "procedure" },
   { name = "pools", bytes = 8524, kind = "procedure" },
-  { name = "padding", bytes = 172, kind = "reserve" },
+  { name = "padding", bytes = 188, kind = "reserve" },
 ]
 
 [[map.bars]]

@@ -22,7 +22,7 @@ use crate::chosen as link;
 use crate::replace::{ReplError, Rows, probe, result};
 
 /// The marks of [`Choices`], in the order they are asked.
-const LINKS: [u16; 7] = [
+const LINKS: [u16; 8] = [
     link::CHOSEN_TYPE_LINK,
     link::CHOSEN_COLOUR_LINK,
     link::CHOSEN_WORD_LINK,
@@ -30,6 +30,7 @@ const LINKS: [u16; 7] = [
     chapter::READ_AHEAD_LINK,
     link::RIOT_LINK,
     link::UNLEASH_LINK,
+    link::ENTER_PRICE_LINK,
 ];
 
 /// What the own text of one entering object asks.
@@ -39,6 +40,8 @@ pub(super) struct Choices {
     marks: u8,
     /// The card a reveal asks for (CR 701.20a).
     reveal: Option<u32>,
+    /// The life it may take to enter untapped (CR 119.4), 0 for none.
+    price: u16,
 }
 
 impl Choices {
@@ -54,9 +57,14 @@ impl Choices {
             ahead,
             e.riot,
             e.unleash,
+            e.price() != 0,
         ];
         let marks = (asks.iter().rev()).fold(0, |m, &a| m << 1 | u8::from(a));
-        Self { marks, reveal }
+        Self {
+            marks,
+            reveal,
+            price: e.price(),
+        }
     }
 
     /// Whether nothing is asked.
@@ -94,7 +102,13 @@ impl Choices {
         }
         for (i, &l) in LINKS.iter().enumerate() {
             if self.marks & 1 << i != 0 {
+                let row = at;
                 at = stage_mark(rows, (at, batch, me), l, acc)?;
+                if l == link::ENTER_PRICE_LINK
+                    && let Some(r) = rows.ev.get_mut(row)
+                {
+                    *r = r.with_c(u32::from(self.price));
+                }
             }
         }
         Ok(at)

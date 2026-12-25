@@ -30,7 +30,7 @@ use crate::json::Value;
 use crate::lower::lanes::Answer;
 use crate::lower::{Refusal, args, filter, kind, shape};
 use gx_ir::effect::Effect;
-use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Relation};
+use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::shield::CreatedShield;
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
@@ -67,6 +67,11 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
 /// passing `sources`" (CR 615.1, 615.3), or `None` for any other
 /// `CreateReplacement`.
 pub(crate) fn created(a: &Value) -> Option<Result<CreatedShield, Refusal>> {
+    created_by(a, field(field(a, "event").get("Damage")?, "sources"))
+}
+
+/// [`created`] with `sources` as the event's source filter.
+fn created_by(a: &Value, sources: &Value) -> Option<Result<CreatedShield, Refusal>> {
     if field(a, "duration").str() != Some("EndOfTurn")
         || field(a, "limit").str() != Some("UntilExpired")
     {
@@ -75,7 +80,6 @@ pub(crate) fn created(a: &Value) -> Option<Result<CreatedShield, Refusal>> {
     // The event is exactly one `Damage` (a shield covers that one event
     // kind), and the body is exactly one prevention of the whole event.
     let damage = field(a, "event").get("Damage")?;
-    let sources = field(damage, "sources");
     let source_ok = match field(damage, "source_kind").str() {
         Some("Permanent") => true,
         // CR 615.1, 615.3, 510.2, 105.2: "prevent all [combat] damage that
@@ -83,6 +87,9 @@ pub(crate) fn created(a: &Value) -> Option<Result<CreatedShield, Refusal>> {
         // `sources: Any`, or `sources: Color` after `sb_colour` splits a
         // colour choice.
         Some("Any") => matches!(kind(sources), Some("Any" | "Color")),
+        // "Damage target instant or sorcery spell would deal": the compile reads
+        // the target's own filter (CR 400.7b).
+        Some("Spell") => target_object(sources),
         _ => false,
     };
     if field(damage, "grouping").str() != Some("SourceRecipient")
@@ -102,11 +109,53 @@ pub(crate) fn created(a: &Value) -> Option<Result<CreatedShield, Refusal>> {
         _ => return None,
     };
     let gain_prevented = prevent_damage(a)?;
+    let spell = field(damage, "source_kind").str() == Some("Spell");
+    // Wrong lowering (scenario mutant `ShieldFromEverySource`): the damage of
+    // every source is prevented, not that of the named ones (CR 615.1).
+    if crate::toggle::on("shield-from-every-source") {
+        return Some(Ok(CreatedShield {
+            sources: Filter::Any,
+            combat_only,
+            gain_prevented,
+        }));
+    }
     Some(filter::filter(sources).map(|sources| CreatedShield {
-        sources,
+        sources: if spell {
+            Filter::AllOf(vec![sources, Filter::Zone(Zone::Stack)])
+        } else {
+            sources
+        },
         combat_only,
         gain_prevented,
     }))
+}
+
+/// Whether filter `f` names one target and nothing else.
+fn target_object(f: &Value) -> bool {
+    kind(f) == Some("SameObject") && kind(args(f)) == Some("Target")
+}
+
+/// "Prevent all damage that sources of one colour and sources of another would
+/// deal this turn" (CR 105.2, 615.1): one [`Effect::CreateShield`] for each
+/// colour. A source of both colours meets two shields, and the first one
+/// prevents all of its damage. `None` for any other operation.
+pub(crate) fn either_colour(a: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
+    let sources = field(field(a, "event").get("Damage")?, "sources");
+    if kind(sources) != Some("AnyOf") || prevent_damage(a) != Some(false) {
+        return None;
+    }
+    let of = |c: &Value| {
+        (kind(c) == Some("Color"))
+            .then(|| created_by(a, c))
+            .flatten()
+    };
+    let arms: Option<Vec<_>> = args(sources).arr()?.iter().map(of).collect();
+    Some(
+        arms?
+            .into_iter()
+            .map(|r| r.map(|x| Effect::CreateShield(Box::new(x))))
+            .collect(),
+    )
 }
 
 /// The operation of one body instruction, when it is an `Effect`.

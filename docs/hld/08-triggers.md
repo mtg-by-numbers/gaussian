@@ -109,7 +109,7 @@ eight).
 
 | Part | Lives in | Element | Count at four seats | at eight |
 |---|---|---|---|---|
-| pending area | store | pending row, 24 B | 160 (S/4: the board wipe of [01](01-store-identity-zones.md#bookkeeping-worst-cases), 40 a seat) | 320 |
+| pending area | store | pending row, 24 B | 215 (`store::pending_rows`: the board wipe of [01](01-store-identity-zones.md#bookkeeping-worst-cases) needs 160, 40 a seat; the rest is what D17 leaves) | 320 |
 | delayed records | store | delayed record, 24 B | 40 | 80 |
 | trigger records | store | trigger record, 8 B | 80 | 160 |
 | `trig_index.entries` | derived | `TrigEntry`, 16 B | E = 320 | E = 640 |
@@ -133,8 +133,8 @@ region (4 B to 0), so `derived` keeps its size.
 
 `by_object` is u16 with `0xFFFF` as the sentinel, so no entry id collides with
 it at any seat count. Generations and dirty bits for the index sit in
-`derived`. The `TriggerOrder` frame holds up to 160 pending row indexes, u16 each (320 at
-eight seats), plus a cursor: one per pending row.
+`derived`. The `TriggerOrder` frame holds no row: the order is read from the pending area
+each time.
 
 Bucket keys are 03's (kind, qualifier) pairs ([D5](00-decisions.md)): `ZoneMove`
 by zone-move class ("dies" is `Die`, "enters" is `Enter`, "leaves the
@@ -693,7 +693,7 @@ relinks for that slot.
 - Pull: O(entries of each dirty slot), through `by_object` and `next`.
 - Allocation: none. A full pending area, delayed table or trigger record table is a
   counted capacity stall with the event that caused it, never a dropped
-  trigger.
+  trigger. At four seats that is the 216th waiting trigger.
 
 ### Invariants and verify
 

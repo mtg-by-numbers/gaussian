@@ -237,6 +237,10 @@ pub mod link {
     /// controller chose as it entered: 0 reveal a card from hand, 1 enter
     /// tapped. Asked only when a card can be revealed. An object-lifetime mark.
     pub const REVEAL: u16 = 0x7F66;
+    /// Id of a staged optional life payment, or else tapped, (CR
+    /// 614.1c, 119.4): its answer 0 pays, 1 enters it tapped. Taken out by the
+    /// entry stage, so no permanent keeps it.
+    pub const ENTER_PRICE: u16 = 0x7F57;
     /// Id on an entering permanent with unleash holding the index its
     /// controller chose as it entered: 0 the additional +1/+1 counter, 1 none
     /// (CR 702.98a). Kept either way: it records that the permanent has the
@@ -518,6 +522,7 @@ pub mod link {
         (ATTACKS_TURN, "ATTACKS_TURN"),
         (RIOT, "RIOT"),
         (REVEAL, "REVEAL"),
+        (ENTER_PRICE, "ENTER_PRICE"),
         (UNLEASH, "UNLEASH"),
         (MADNESS, "MADNESS"),
         (REPL_REFLEX, "REPL_REFLEX"),

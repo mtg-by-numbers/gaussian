@@ -44,7 +44,11 @@ pub(super) fn apply(p: &Part, x: &mut ChEntry, (ctl, left): (u8, u8), regs: Opti
             types_part(&mut s, p.arg, false);
         }
         Op::SetTypes => types_part(&mut s, p.arg, true),
-        Op::RemoveTypes => set_field(&mut s, sig::TYPES, 16, types & !p.arg),
+        // The width takes the supertypes in, which `arg` names above the types.
+        Op::RemoveTypes => {
+            let t = field(s, sig::TYPES, 24);
+            set_field(&mut s, sig::TYPES, 24, t & !p.arg);
+        }
         Op::AddColors => set_field(&mut s, sig::COLOURS, 8, colour_byte(col | p.arg)),
         Op::SetColors => {
             // CR 202.2f, 105.3: an effect that sets a colour replaces the old ones.

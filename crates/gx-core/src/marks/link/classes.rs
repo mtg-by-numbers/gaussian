@@ -68,6 +68,7 @@ pub const NON_TAG_VALUED: &[u16] = &[
     ATTACKS_TURN,
     RIOT,
     REVEAL,
+    ENTER_PRICE,
     UNLEASH,
     MADNESS,
     REPL_REFLEX,

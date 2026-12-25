@@ -1,0 +1,29 @@
+# The player who pays the cost of Card A (Oracle id 17661062-928c-4e33-a4f3-92ddc9d8c817) puts
+# its -1/-1 counter on it (CR 118.3): Card B (Oracle id 046c4052-4c3c-4207-b44e-e9a98a8c017f)
+# of that player doubles it. It is untapped with two, a 0/4 made a -2/2.
+scenario a-real-cost-of-one-minus-counter-puts-two-under-a-doubler
+cites 118.11
+source cr-rule 118.11
+seats 2
+format duel
+tag replace counter oracle
+def "Card A" oracle 17661062-928c-4e33-a4f3-92ddc9d8c817
+def "Card B" oracle 046c4052-4c3c-4207-b44e-e9a98a8c017f
+
+[setup]
+card p1 battlefield "Card B" as @double
+card p1 battlefield "Card A" as @it tapped
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @it ability 1
+p1 pass
+p2 pass
+
+[expect]
+untapped @it
+counter @it -1/-1 2
+toughness @it 2

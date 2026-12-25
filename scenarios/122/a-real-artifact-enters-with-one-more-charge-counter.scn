@@ -1,0 +1,35 @@
+# Card A (Oracle id 9f38914f-7870-44bf-887e-ee893e98989c) of p1 adds one to the charge counters
+# put on an artifact p1 controls, which Card B (Oracle id 571c1923-790f-48b7-86d2-70c3e79fdba3)
+# enters with: four. It does not add to the +1/+1 counter Card C (Oracle id
+# 650bf82e-7f83-470c-bf4a-34281bfe9341) puts on it.
+scenario a-real-artifact-enters-with-one-more-charge-counter
+cites 122.6
+source cr-rule 122.6
+seats 2
+format duel
+tag replace counter oracle
+def "Card A" oracle 9f38914f-7870-44bf-887e-ee893e98989c
+def "Card B" oracle 571c1923-790f-48b7-86d2-70c3e79fdba3
+def "Card C" oracle 650bf82e-7f83-470c-bf4a-34281bfe9341
+
+[setup]
+card p1 battlefield "Card A" as @more
+card p1 hand "Card B" as @box
+card p1 hand "Card C" as @one
+mana p1 {1}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @box
+p1 pass
+p2 pass
+p1 cast @one target @more
+p1 pass
+p2 pass
+
+[expect]
+counter @box charge 4
+counter @more +1/+1 1

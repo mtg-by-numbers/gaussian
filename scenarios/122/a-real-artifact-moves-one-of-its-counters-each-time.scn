@@ -1,0 +1,65 @@
+# A real artifact with two +1/+1 counters moves one of them onto a creature of its controller (Oracle
+# id 072d05c4-e0d7-47af-b2a9-16b90810fd30): it has one left and the creature one. A turn later it
+# moves the other. With none left the third activation moves nothing, and the creature keeps two
+# (CR 122.5). Moved back by an effect, both leave the creature.
+scenario a-real-artifact-moves-one-of-its-counters-each-time
+cites 122.5
+source cr-rule 122.5
+seats 2
+format duel
+tag counters oracle
+def "Coat Rack" oracle 072d05c4-e0d7-47af-b2a9-16b90810fd30
+def "Marsh Vole" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Coat Rack" as @rack counter +1/+1 2
+card p1 battlefield "Marsh Vole" as @vole
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main2
+priority p1
+
+[actions]
+p1 activate @rack target @vole
+p1 pass
+p2 pass
+
+[expect]
+counter @rack +1/+1 1
+counter @vole +1/+1 1
+power @vole 3
+
+[actions]
+p1 pass-to p2 upkeep
+p1 pass-to p1 main1
+p1 activate @rack target @vole
+p1 pass
+p2 pass
+
+[expect]
+counter @rack +1/+1 0
+counter @vole +1/+1 2
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 upkeep
+p1 pass-to p1 main1
+p1 activate @rack target @vole
+p1 pass
+p2 pass
+
+[expect]
+counter @rack +1/+1 0
+counter @vole +1/+1 2
+power @vole 4
+toughness @vole 4
+
+[actions]
+p1 op MOVE_COUNTERS @vole @rack +1/+1
+
+[expect]
+counter @rack +1/+1 2
+counter @vole +1/+1 0

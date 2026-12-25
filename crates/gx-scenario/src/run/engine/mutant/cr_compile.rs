@@ -243,6 +243,9 @@ impl super::Mutation {
     const fn later_toggle(self) -> Option<&'static str> {
         match self {
             Self::CompileTargetRange(m) => Some(super::compile_target_range::toggle(m)),
+            Self::CompileTypeEdits(m) => super::compile_type_edits::toggle(m),
+            Self::StaticDevotion(m) => super::static_devotion::toggle(m),
+            Self::CounterMoves(m) => Some(super::counter_moves::toggle(m)),
             Self::CompilePhaseOutOne(m) => super::compile_phase_out_one::toggle(m),
             Self::CompileCounterNames(m) => Some(super::compile_counter_names::toggle(m)),
             Self::RulesSortG(m) => super::rules_sort_g::toggle(m),
@@ -251,12 +254,15 @@ impl super::Mutation {
             Self::DiscardPicked(m) => Some(super::discard_picked::toggle(m)),
             Self::RevealSet(m) => Some(super::reveal_set::toggle(m)),
             Self::DieRoll(m) => Some(super::die_roll::toggle(m)),
+            Self::TokenMakerName(m) => Some(super::token_maker_name::toggle(m)),
             Self::CombatLeaves(m) => Some(super::combat_leaves::toggle(m)),
             Self::CountedPayment(m) => Some(super::counted_payment::toggle(m)),
             Self::PaidObject(m) => Some(super::paid_object::toggle(m)),
             Self::CrCompileDamagedObject(m) => {
                 Some(super::cr_compile_damaged_object::toggle(m))
             }
+            Self::PickSet(m) => super::pick_set::toggle(m),
+            Self::CrCompilePreventAmounts(m) => Some(super::cr_compile_prevent_amounts::toggle(m)),
             Self::EngMeld(m) => super::eng_meld::toggle(m),
             Self::WhileSource(m) => super::while_source::toggle(m),
             Self::EngPhasedDurations(m) => super::eng_phased_durations::toggle(m),

@@ -1,0 +1,41 @@
+# p2 puts a +1/+1 counter (Card C (Oracle id 650bf82e-7f83-470c-bf4a-34281bfe9341)) on the
+# creature of p1, who has Card A (Oracle id a1f3da21-af6d-450e-bf0b-985d158418e6), which adds
+# one, and Card B (Oracle id 28fe909b-06e0-424c-9f75-c824a25f5865), which doubles. The
+# controller of the creature, p1, chooses which applies first, though p2 cast the spell; the
+# added counter is doubled with the first: four counters.
+scenario a-real-counter-adder-chosen-before-a-doubler-is-doubled-too
+cites 616.1f
+source cr-rule 616.1f
+seats 2
+format duel
+tag replace counter oracle
+def "Card A" oracle a1f3da21-af6d-450e-bf0b-985d158418e6
+def "Card B" oracle 28fe909b-06e0-424c-9f75-c824a25f5865
+def "Card C" oracle 650bf82e-7f83-470c-bf4a-34281bfe9341
+def "Card D" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @add
+card p1 battlefield "Card B" as @double
+card p2 battlefield "Card D" as @bear2
+card p1 battlefield "Card D" as @bear
+card p2 hand "Card C" as @one
+mana p2 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @one target @bear
+p2 pass
+p1 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @add
+
+[expect]
+counter @bear +1/+1 4

@@ -58,6 +58,10 @@ const _: () = {
     assert!(c::routine::MULTIPLY == repl_index::routine::MULTIPLY);
     assert!(c::routine::ADD == repl_index::routine::ADD);
     assert!(c::routine::PREVENT == repl_index::routine::PREVENT);
+    assert!(c::qual::PUT_COUNTERS == repl_index::put_counters::QUAL);
+    assert!(c::put_counters::WORD == repl_index::put_counters::MINUS_ONE);
+    assert!(c::put_counters::WORD == repl_index::put_counters::HALF);
+    assert!(c::put_counters::MAX as u16 == repl_index::put_counters::MAX);
 };
 
 /// The rows a static `Repl` compiles to, as the view reads them.
@@ -594,19 +598,55 @@ fn red_spell_or_planeswalker_plus_two_adds_only_for_matching_sources() {
     let gy_red_inst = w.create_in(0, RED_INSTANT, gy0);
     let stack_red_pw = w.create_in(0, RED_PW, stack);
 
-    assert_eq!(w.deal(own_red_inst, World::seat(1), 3, false, 0).amount, Some(5));
-    assert_eq!(w.deal(own_red_inst, target.to_u32(), 3, false, 0).amount, Some(5));
-    assert_eq!(w.deal(own_red_sorc, World::seat(1), 2, false, 0).amount, Some(4));
-    assert_eq!(w.deal(own_red_pw, World::seat(1), 1, false, 0).amount, Some(3));
-    assert_eq!(w.deal(own_red_pw, target.to_u32(), 1, false, 0).amount, Some(3));
+    assert_eq!(
+        w.deal(own_red_inst, World::seat(1), 3, false, 0).amount,
+        Some(5)
+    );
+    assert_eq!(
+        w.deal(own_red_inst, target.to_u32(), 3, false, 0).amount,
+        Some(5)
+    );
+    assert_eq!(
+        w.deal(own_red_sorc, World::seat(1), 2, false, 0).amount,
+        Some(4)
+    );
+    assert_eq!(
+        w.deal(own_red_pw, World::seat(1), 1, false, 0).amount,
+        Some(3)
+    );
+    assert_eq!(
+        w.deal(own_red_pw, target.to_u32(), 1, false, 0).amount,
+        Some(3)
+    );
 
-    assert_eq!(w.deal(own_blue_inst, World::seat(1), 3, false, 0).amount, Some(3));
-    assert_eq!(w.deal(foe_red_inst, World::seat(0), 3, false, 0).amount, Some(3));
-    assert_eq!(w.deal(own_red_cr, World::seat(1), 2, true, 0).amount, Some(2));
-    assert_eq!(w.deal(own_blue_pw, World::seat(1), 1, false, 0).amount, Some(1));
-    assert_eq!(w.deal(foe_red_pw, World::seat(0), 1, false, 0).amount, Some(1));
-    assert_eq!(w.deal(gy_red_inst, World::seat(1), 2, false, 0).amount, Some(2));
-    assert_eq!(w.deal(stack_red_pw, World::seat(1), 2, false, 0).amount, Some(2));
+    assert_eq!(
+        w.deal(own_blue_inst, World::seat(1), 3, false, 0).amount,
+        Some(3)
+    );
+    assert_eq!(
+        w.deal(foe_red_inst, World::seat(0), 3, false, 0).amount,
+        Some(3)
+    );
+    assert_eq!(
+        w.deal(own_red_cr, World::seat(1), 2, true, 0).amount,
+        Some(2)
+    );
+    assert_eq!(
+        w.deal(own_blue_pw, World::seat(1), 1, false, 0).amount,
+        Some(1)
+    );
+    assert_eq!(
+        w.deal(foe_red_pw, World::seat(0), 1, false, 0).amount,
+        Some(1)
+    );
+    assert_eq!(
+        w.deal(gy_red_inst, World::seat(1), 2, false, 0).amount,
+        Some(2)
+    );
+    assert_eq!(
+        w.deal(stack_red_pw, World::seat(1), 2, false, 0).amount,
+        Some(2)
+    );
 
     // CR 616.1: with a doubler too, the affected player chooses +2 then x2 (10) or x2 then +2 (8).
     w.create(0, OPP_DOUBLER);
