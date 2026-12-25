@@ -130,6 +130,7 @@ files! {
     departed_attacker = "departed_attacker.rs",
     destroy_no_regeneration = "destroy_no_regeneration.rs",
     devoid_cda = "devoid_cda.rs",
+    die_roll = "die_roll.rs",
     dies_exile_instead = "dies_exile_instead.rs",
     discard_hand_cost = "discard_hand_cost.rs",
     discard_trigger = "discard_trigger.rs",

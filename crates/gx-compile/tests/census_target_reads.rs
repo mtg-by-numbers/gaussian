@@ -278,6 +278,7 @@ fn value(v: &Value, seen: &mut Seen) {
             Expr::DungeonsCompleted(p) => player_ref(*p, seen),
             Expr::IdentityColours(_)
             | Expr::EventAmount
+            | Expr::RollDie(_)
             | Expr::Performed(_)
             | Expr::Devotion(_)
             | Expr::TimesMutated

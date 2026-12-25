@@ -143,6 +143,7 @@ files! {
     destroy_no_regen = "destroy_no_regen.rs",
     dethrone = "dethrone.rs",
     devoid_token = "devoid_token.rs",
+    die_roll = "die_roll.rs",
     dies_exile_instead = "dies_exile_instead.rs",
     discard_hand_cost = "discard_hand_cost.rs",
     discard_random = "discard_random.rs",
