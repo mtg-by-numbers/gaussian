@@ -90,13 +90,21 @@ pub(super) fn minus_counters(bits: u64, n: u32) -> u32 {
 }
 
 /// The -1/-1 counters row of damage dealt as counters (CR 120.3d-e): on
-/// `to`, with its source `src` in `b`; no player puts them (CR 122.6).
+/// `to`, with its source `src` in `b`. The source's controller `by` puts them
+/// (CR 120.3d, 122.6): the row names that seat, the last controller of a source
+/// that has left (CR 113.7a, 608.2h).
 #[inline(always)]
-pub(super) fn minus_row(batch: u16, (to, src): (u32, u32), c: u32) -> Event {
-    Event::new(K::AddCounters, batch)
+pub(super) fn minus_row(batch: u16, (to, src): (u32, u32), by: Option<u8>, c: u32) -> Event {
+    let ev = Event::new(K::AddCounters, batch)
         .with_a(to)
         .with_b(src)
-        .with_c(c)
+        .with_c(c);
+    match by {
+        // Wrong (CR 120.3d): the row names no player, so the controller of the
+        // damaged creature is heard as the one who puts them.
+        Some(p) if !gx_state::mutant::on("damage-counters-name-no-putter") => ev.with_seat(p),
+        _ => ev,
+    }
 }
 
 /// The mark that goes with wither damage dealt as counters. Wrong (CR

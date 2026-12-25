@@ -10,7 +10,8 @@ use super::codec::{entry_bytes, entry_from};
 use super::counters::{finality_def, shield_damage_def, shield_destroy_def};
 use super::{Layout, NIL, ReplEntry, commander_here, counters, entry_of, filter, qual, routine};
 use super::{
-    ReplDef, ReplIndex, commander::commander_def, everywhere, unearth::unearth_def, yard_grant,
+    ReplDef, ReplIndex, commander::commander_def, everywhere, skip_step, unearth::unearth_def,
+    yard_grant,
 };
 use super::{class, flags};
 use crate::ce::part::Program;
@@ -46,14 +47,28 @@ fn collect_defs(
     n: &mut usize,
 ) -> bool {
     if visible(prog, facts, ch, si, slot) {
-        piled_defs(prog, (copies, facts.piles), slot, ch, si)
+        let mut ok = piled_defs(prog, (copies, facts.piles), slot, ch, si)
             .filter(|def| everywhere::on_battlefield(def))
-            .all(|def| push_want(want, n, def, src))
+            .all(|def| push_want(want, n, def, src));
+        if ok && skip_step::enabled(prog) {
+            ok = skip_step::piled_defs(prog, (copies, facts.piles), slot, ch, si)
+                .all(|def| push_want(want, n, &def, src));
+        }
+        ok
     } else {
-        everywhere::defs_of(prog, copies, slot, ch, si)
+        let mut ok = everywhere::defs_of(prog, copies, slot, ch, si)
             .iter()
             .filter(|def| everywhere::active_off_bf(def, slot))
-            .all(|def| push_want(want, n, def, src))
+            .all(|def| push_want(want, n, def, src));
+        if ok
+            && skip_step::enabled(prog)
+            && skip_step::outlives_source()
+            && slot.zone != gx_state::zone::NONE
+        {
+            ok = skip_step::piled_defs(prog, (copies, facts.piles), slot, ch, si)
+                .all(|def| push_want(want, n, &def, src));
+        }
+        ok
     }
 }
 
@@ -155,17 +170,23 @@ fn match_defs<'d>(
 /// counter, commander and unearth rules entries.
 pub(super) fn slot_step<'d>(
     defs: impl Iterator<Item = &'d ReplDef> + Clone,
+    skips: impl Iterator<Item = ReplDef>,
     granted: Option<ReplDef>,
     slot: &Slot,
     idx: &ReplIndex<'_>,
-    n: usize,
-    i: usize,
+    (n, i): (usize, usize),
     src: u32,
 ) -> Option<usize> {
     let eq = |k: usize, d: &ReplDef| i + k < n && idx.entry(i + k) == entry_of(d, src, NIL);
     let mut step = match_defs(defs.clone().filter(|d| everywhere::on_battlefield(d)), &eq)
         .or_else(|| match_defs(defs.filter(|d| everywhere::active_off_bf(d, slot)), &eq))
         .unwrap_or(0);
+    for d in skips {
+        if !eq(step, &d) {
+            return None;
+        }
+        step += 1;
+    }
     if let Some(d) = granted {
         if !eq(step, &d) {
             return None;

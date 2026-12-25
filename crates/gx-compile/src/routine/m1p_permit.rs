@@ -61,8 +61,15 @@ fn lands(f: &gx_ir::filter::Filter) -> bool {
 }
 
 /// The player rule a play permission compiles to (CR 601.3); the filter's own
-/// `engine:filter ...` reason passes through.
+/// `engine:filter ...` reason passes through, and any filter reading whether a
+/// spell is face down refuses [`crate::filter::FACE_DOWN_SPELL`].
 pub(crate) fn rule(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
+    let mut r = raw_rule(c, st)?;
+    r.filter = crate::filter::refuse_face_down_spell(r.filter)?;
+    Ok(r)
+}
+
+fn raw_rule(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
     Ok(match c {
         Change::PlayFromTop {
             filter,
