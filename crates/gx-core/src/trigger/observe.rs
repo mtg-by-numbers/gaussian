@@ -405,6 +405,7 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                         }
                         amount = u16::try_from(n).unwrap_or(u16::MAX);
                     }
+                    let (times, amount) = last_removed::occurrences(prog, &e, ev, amount);
                     let m = Match {
                         entry: i as u16,
                         row: ri as u16,
@@ -413,11 +414,7 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                         subject,
                         amount,
                     };
-                    last_removed::push_each(prog, &e, ev, m, out)?;
-                    // CR 603.2d: each extra trigger is the same match again.
-                    if again {
-                        super::again::repeat(g, d, prog, (&e, &at), m, out)?;
-                    }
+                    push_times(g, d, prog, (&e, &at), (m, times, again), out)?;
                     // Engine point (CR 702.29d): a cycled card's discard matches twice.
                     if gx_state::mutant::on("cycled-discard-triggers-twice")
                         && ev.flags() & gx_state::event::emit::CYCLED != 0
@@ -431,6 +428,26 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                 EntryMatch::Fold => fold_counters(&idx, out, rows, (&e, ri)),
                 EntryMatch::None => {}
             }
+        }
+    }
+    Ok(())
+}
+
+/// Pushes match `m` of entry `e` for each of its `times` occurrences (CR
+/// 603.2c), and with `again` once more for each additional trigger (CR 603.2d).
+#[inline(always)]
+fn push_times<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    (e, at): (&TrigEntry, &Seen<'_>),
+    (m, times, again): (Match, u32, bool),
+    out: &mut Matches,
+) -> Result<(), TrigError> {
+    for _ in 0..times {
+        out.push(m)?;
+        if again {
+            super::again::repeat(g, d, prog, (e, at), m, out)?;
         }
     }
     Ok(())
@@ -570,6 +587,8 @@ pub(super) fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             .any(|x| x.subject == at.subject && same_ability(&idx.entry(x.entry as usize), e))
         // Engine point (CR 603.2c): each placement of one object triggers.
         && !gx_state::mutant::on("counter-placements-trigger-each")
+        // CR 603.2c: a row that hears each counter hears those of every placement.
+        && !last_removed::each(prog, e)
     {
         return EntryMatch::Fold;
     }

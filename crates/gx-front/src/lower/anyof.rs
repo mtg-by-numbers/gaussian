@@ -319,7 +319,7 @@ fn class(e: &TriggerEvent) -> Class {
         T::Damage(_) => Class::Other(7),
         T::Discards(_) | T::Discarded { .. } => Class::Other(8),
         // CR 603.2, 122.1a: counters put is its own occurrence.
-        T::CountersPut { .. } => Class::Other(9),
+        T::CountersPut { .. } | T::EachCounterPut { .. } => Class::Other(9),
         // CR 603.2, 122.1: a counter running out is its own occurrence; it is
         // also a removal, so never disjoint from one (CR 122.6).
         T::LastCounterRemoved { .. } | T::CountersRemoved { .. } => Class::Other(35),
@@ -407,6 +407,7 @@ fn objects(e: &TriggerEvent) -> Option<&Filter> {
         | T::Crewed(f) => Some(f),
         T::AttacksDefender { attackers, .. } | T::AttacksEnchanted { attackers } => Some(attackers),
         T::CountersPut { objects, .. }
+        | T::EachCounterPut { objects, .. }
         | T::LastCounterRemoved { objects, .. }
         | T::CountersRemoved { objects, .. }
         | T::ControlChange { objects, .. }
