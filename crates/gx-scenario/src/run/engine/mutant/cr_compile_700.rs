@@ -22,6 +22,10 @@ group! {
     /// such kind's id, so "remove three spore counters" counts oil counters
     /// (wrong, CR 122.1).
     PlainCountersShareOneId,
+    /// A hone counter compiles to a kind that means nothing (wrong, CR 122.1j).
+    HoneCounterIsPlain,
+    /// Rad counters are put on a player as energy counters (wrong, CR 122.1i).
+    RadCounterIsEnergy,
     /// Proliferate adds only the `+1/+1` and `-1/-1` kinds a permanent holds,
     /// so a spore counter stays as it was (wrong, CR 701.34a).
     ProliferateListedKindsOnly,
@@ -81,6 +85,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-plain-counter-is-removed-as-a-cost"],
     ),
     (
+        M::HoneCounterIsPlain,
+        &["122.1j"],
+        &["a-real-creature-puts-hone-counters-on-each-equipment"],
+    ),
+    (
+        M::RadCounterIsEnergy,
+        &["122.1i"],
+        &["a-real-spell-gives-each-player-rad-counters"],
+    ),
+    (
         M::ProliferateListedKindsOnly,
         &["122.1"],
         &["proliferate-adds-every-kind-the-permanent-holds"],
@@ -129,6 +143,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::HistoricForgetsLegendaries, "gx-compile::filter::word"),
     (M::OutlawForgetsPirates, "gx-compile::filter::word"),
     (M::PlainCountersShareOneId, "gx-compile::routine::counter"),
+    (M::HoneCounterIsPlain, "gx-compile::routine::counter"),
+    (M::RadCounterIsEnergy, "gx-compile::routine::counter"),
     (M::ProliferateListedKindsOnly, "gx-compile::routine::proliferate"),
     (M::PayIfYouDontForced, "gx-compile::routine::pay"),
     (M::MustPaymentDeclined, "gx-compile::routine::pay"),
@@ -147,6 +163,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::HistoricForgetsLegendaries => "historic-forgets-legendaries",
         M::OutlawForgetsPirates => "outlaw-forgets-pirates",
         M::PlainCountersShareOneId => "plain-counters-share-one-id",
+        M::HoneCounterIsPlain => "hone-counter-is-plain",
+        M::RadCounterIsEnergy => "rad-counter-is-energy",
         M::ProliferateListedKindsOnly => "proliferate-listed-kinds-only",
         M::PayIfYouDontForced => "pay-if-you-dont-forced",
         M::MustPaymentDeclined => "must-payment-declined",
