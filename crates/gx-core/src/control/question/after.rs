@@ -254,7 +254,9 @@ impl Asked {
                     ty: picks.then_some(k),
                 };
                 // The same for each type.
-                asks += *each.get_or_insert_with(|| self.first(one).map_or(1, |u| u.asks()));
+                asks += *each.get_or_insert_with(|| {
+                    self.adds(one).map_or(1, |add| self.count_asks(at, add))
+                });
                 *ones.get_mut(n)? = one;
                 n += 1;
             }
