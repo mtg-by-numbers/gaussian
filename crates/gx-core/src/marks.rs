@@ -362,6 +362,18 @@ pub mod link {
     /// 601.2h, 702.51a, 702.126a). An object-lifetime mark (CR 400.7).
     pub const TAP_PAID: u16 = 0x7F7F;
 
+    /// Ids on a resolving spell about to leave the stack with text still to run (CR
+    /// 608.2m, 800.4a; `control::resolve::later`): `value` is the routine of a fused
+    /// spell's right half (CR 702.102d). Freed as that text starts.
+    pub const LATER_TEXT: u16 = 0x7F80;
+    /// A player that text targets: `value` is the target's place from the end of the
+    /// spell's targets (1 the last) and the seat shifted left by 8, one
+    /// `LINK_BY_VALUE` row per target.
+    pub const LATER_SEAT: u16 = 0x7F81;
+    /// An object that text targets, `value` its 16-bit tag (`tag`): `LATER_OBJECT.0 + e`
+    /// is the target `e + 1` places from the end of the spell's targets.
+    pub const LATER_OBJECT: (u16, u16) = (0x7F88, 0x7F8F);
+
     /// Every link id, with the name the registry test prints.
     pub const ALL: &[(u16, &str)] = &[
         (PREPARED_COPY, "PREPARED_COPY"),
@@ -497,6 +509,16 @@ pub mod link {
         (MADNESS, "MADNESS"),
         (REPL_REFLEX, "REPL_REFLEX"),
         (TAP_PAID, "TAP_PAID"),
+        (LATER_TEXT, "LATER_TEXT"),
+        (LATER_SEAT, "LATER_SEAT"),
+        (LATER_OBJECT.0, "LATER_OBJECT_0"),
+        (LATER_OBJECT.0 + 1, "LATER_OBJECT_1"),
+        (LATER_OBJECT.0 + 2, "LATER_OBJECT_2"),
+        (LATER_OBJECT.0 + 3, "LATER_OBJECT_3"),
+        (LATER_OBJECT.0 + 4, "LATER_OBJECT_4"),
+        (LATER_OBJECT.0 + 5, "LATER_OBJECT_5"),
+        (LATER_OBJECT.0 + 6, "LATER_OBJECT_6"),
+        (LATER_OBJECT.1, "LATER_OBJECT_7"),
         (SUSPEND_HASTE, "SUSPEND_HASTE"),
         (FORETOLD, "FORETOLD"),
         (PLOTTED, "PLOTTED"),
@@ -525,6 +547,7 @@ pub mod link {
         (ENLISTED_BY, ENLISTED_BY),
         (CONVOKED, CONVOKED),
         (TAP_PAID, TAP_PAID),
+        LATER_OBJECT,
         (ONCE_TAKEN, ONCE_TAKEN_LAST),
         (RESOLVED, RESOLVED + ONCE_TAKEN_N as u16 - 1),
     ];

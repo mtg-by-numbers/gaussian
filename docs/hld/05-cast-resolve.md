@@ -2495,6 +2495,19 @@ kind.
   event, so undo restores it. When no `SPLICE_*` mark remains, the spell leaves
   the stack (CR 608.2n, 702.47e).
 
+- **A spell gone before its later text (CR 608.2m, 800.4a).** A spell that leaves
+  the stack while it resolves still resolves fully, but its slot and targets run
+  go with it. Just before that (`control::resolve::later`: a departure whose
+  leavers own or control it, or a first text that may move its own spell) the
+  parts not begun are written as link rows of the spell, which stay when their
+  owner is gone: `LATER_TEXT` (the routine of a fused spell's right half; a
+  spliced part has its `SPLICE_i` mark already), and one `LATER_SEAT` or
+  `LATER_OBJECT_0..LATER_OBJECT_7` per target still legal at the recheck, by its
+  place from the end of the run. The end of each text turns the frame to the next
+  part from those rows and frees them. A fused spell's header `routine` then names
+  the half that runs, as a spliced part's does. No row is written for any other
+  resolution.
+
 **Copies (CR 707.2, 707.10).** Splice is a text-changing effect (CR 612.10), not
 a copiable value, so a copy of a spliced spell has none of the spliced text or
 targets. `facts::COPY_MASK` excludes the uncarried `spliced` field and

@@ -144,6 +144,7 @@ pub(super) fn split_dead<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     card: u16,
+    (o, whole): (ObjRef, Spell<'_>),
 ) -> Result<(), StepError> {
     let at = f.at as usize;
     let n1 = targets_of_half(cx.env.derive.prog, card, 1);
@@ -154,6 +155,10 @@ pub(super) fn split_dead<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     }
     if left != dead {
         cx.set(at + DEAD, 1, u64::from(left))?;
+    }
+    // CR 608.2m: a left half that moves its own spell leaves the right half to do.
+    if super::later::moves_itself(half(cx.env.derive.prog, card, 0, whole).ops) {
+        super::later::keep(cx, f, o)?;
     }
     Ok(())
 }
@@ -176,6 +181,12 @@ pub(super) fn to_right<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     card: u16,
 ) -> Result<Flow, StepError> {
     let (at, prog) = (f.at as usize, cx.env.derive.prog);
+    if gx_state::store::resolve(cx.g.regions().slots, o).is_none() {
+        // CR 608.2m: the left half moved the spell; its right half still runs.
+        let next = super::later::next(cx, f, o)?;
+        return next.map_or_else(|| super::finish::finish(cx, f, o, 0, false), Ok);
+    }
+    super::later::forget(cx, o)?;
     let (n1, n2) = (
         targets_of_half(prog, card, 1),
         targets_of_half(prog, card, 2),

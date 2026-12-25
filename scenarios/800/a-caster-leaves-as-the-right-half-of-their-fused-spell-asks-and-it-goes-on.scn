@@ -1,0 +1,50 @@
+# The caster of a fused spell leaves the game while another player picks the creature to sacrifice for its
+# right half. The spell leaves with them, but it had begun to resolve, so it resolves fully: that player
+# still sacrifices the creature they pick (CR 608.2m, 702.102d, 800.4a).
+scenario a-caster-leaves-as-the-right-half-of-their-fused-spell-asks-and-it-goes-on
+cites 800.4 702.102d
+source cr-rule 800.4a
+seats 4
+format commander
+tag multiplayer leave fuse resolve oracle
+def "Bounce and Edict" oracle e4b1ef6a-6f05-472e-aaed-1c24dd6605c7
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Bounce and Edict" as @s
+card p3 battlefield "Plain Bear" as @c1
+card p2 battlefield "Plain Bear" as @b1
+card p2 battlefield "Plain Bear" as @b2
+mana p1 {3}{U}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s face 0 as fused target @c1 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p1 concede
+
+[expect]
+lost p1
+stale @s
+decision p2 choose
+
+[actions]
+p2 choose @b1
+
+[expect]
+zone @b1 graveyard
+zone @b2 battlefield
+decision p2 priority main1

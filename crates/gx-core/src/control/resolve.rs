@@ -57,6 +57,7 @@ pub(crate) mod copy_legal;
 pub(crate) mod copy_order;
 mod finish;
 pub(crate) mod fused;
+pub(in crate::control) mod later;
 mod levels;
 mod linked;
 pub(crate) mod splice;
@@ -124,7 +125,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let prog = cx.env.derive.prog;
     let routine = cx.read(at + offset_of!(FrameResolve, routine), 2) as u16;
     let (si, found, ability, fused) = fused::lookup(cx.g, prog, o, (routine, fl));
-    if let Some(r) = protector(cx, f, (o, fl), found.as_ref()) {
+    if let Some(r) = battle::protector(cx, f, (o, fl), found.as_ref()) {
         return r;
     }
     let Some(spell) = found else {
@@ -135,7 +136,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             return Ok(flow);
         }
         if let Some(card) = fused {
-            fused::split_dead(cx, f, card)?;
+            fused::split_dead(cx, f, card, (o, spell))?;
         }
     }
     let regs = load_regs(cx, at);
@@ -219,20 +220,6 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             crate::exec::choice::resolve(cx, f, e, &regs, [u64::from(iter), u64::from(aux)], last)
         }
     }
-}
-
-/// A frame choosing a battle's protector only finishes (CR 310.8).
-fn protector<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    (o, fl): (ObjRef, u8),
-    spell: Option<&gx_prog::spell::Spell<'_>>,
-) -> Option<Result<Flow, StepError>> {
-    if fl & (flag::CHOOSING_PROTECTOR | flag::PROTECTOR_CHOSEN) == 0 {
-        return None;
-    }
-    let targets = spell.map_or(0, |s| s.targets.len().min(8));
-    Some(finish(cx, f, o, targets, false))
 }
 
 /// A resolution that only finishes a step it began: the leave that waits in a
@@ -486,7 +473,7 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         (&mut dead, &mut live),
     )?;
     // CR 702.47d: the spliced parts' targets count with the spell's.
-    let (pn, plive, pchosen) = splice::recheck(cx, f, o, main, (by, colours))?;
+    let (spliced, pn, plive, pchosen) = splice::recheck(cx, f, o, main, (by, colours))?;
     // CR 608.2b: an "X target" run word's picks are rechecked; an illegal one is dropped.
     let (rlive, rchosen) = cast::run::recheck(cx, (o, spell), by, colours)?;
     let (n, mut live, chosen) = (n + pn, live + plive + rlive, chosen + pchosen + rchosen);
@@ -503,6 +490,8 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let regs = splice::regs(cx.g, cx.env.derive.prog, o, spell.regs);
     init_tail(cx, f, regs)?;
     cx.set(at + FLAGS, 1, u64::from(fl | flag::RECHECKED))?;
+    // CR 608.2m: a spell that its own text moves goes on with the spliced texts.
+    let moves = spliced && later::moves_itself(spell.ops);
     // 608.2b: no target legal, it does not resolve: a spell, permanent or
     // not, goes to its owner's graveyard. One whose
     // "up to" targets were all left unchosen has none, and resolves (601.2c).
@@ -514,6 +503,9 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // CR 702.103e: a bestowed Aura spell resolves as a creature spell.
         let removed = !bestow::ended(cx, o, si)?;
         return finish(cx, f, o, n, removed).map(Some);
+    }
+    if moves {
+        later::keep(cx, f, o)?;
     }
     Ok(None)
 }

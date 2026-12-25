@@ -52,8 +52,9 @@ pub use crate::marks::link::ACT_LIMIT_BIT;
 /// that convoked a spell, carried onto its permanent) are one more per spell
 /// of a convoke deck and every link walk pays for each, so they go with their
 /// owner too; a delayed trigger that names the object may still read them.
-/// The tap-pay rows (`TAP_PAID`) are read only while the spell is paid for.
-pub const OBJECT_MARKS: [u16; 17] = [
+/// The tap-pay rows (`TAP_PAID`) are read only while the spell is paid for, and
+/// the later-text rows (`LATER_*`) only while it resolves, which no turn outlasts.
+pub const OBJECT_MARKS: [u16; 27] = [
     crate::marks::link::MODES_GAME,
     crate::marks::link::ACT_ONCE,
     crate::marks::link::ACT_ONCE_GRANT,
@@ -71,6 +72,16 @@ pub const OBJECT_MARKS: [u16; 17] = [
     crate::marks::link::PREPARED_COPY,
     crate::marks::link::CONVOKED,
     crate::marks::link::TAP_PAID,
+    crate::marks::link::LATER_TEXT,
+    crate::marks::link::LATER_SEAT,
+    crate::marks::link::LATER_OBJECT.0,
+    crate::marks::link::LATER_OBJECT.0 + 1,
+    crate::marks::link::LATER_OBJECT.0 + 2,
+    crate::marks::link::LATER_OBJECT.0 + 3,
+    crate::marks::link::LATER_OBJECT.0 + 4,
+    crate::marks::link::LATER_OBJECT.0 + 5,
+    crate::marks::link::LATER_OBJECT.0 + 6,
+    crate::marks::link::LATER_OBJECT.1,
 ];
 
 /// Link id shared by all loyalty abilities of one permanent (CR 606.3); from
