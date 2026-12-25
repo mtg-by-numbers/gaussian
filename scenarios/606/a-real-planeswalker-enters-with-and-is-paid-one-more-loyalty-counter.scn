@@ -3,7 +3,7 @@
 # 298a7e1a-b254-442e-bc1d-2a3e5296d849) enters with four loyalty counters, not three (CR
 # 306.5b, 122.6), and the cost of its first ability puts two on it, not one: six.
 scenario a-real-planeswalker-enters-with-and-is-paid-one-more-loyalty-counter
-cites 606.4
+cites 606.4 122.6
 source cr-rule 606.4
 seats 2
 format duel
