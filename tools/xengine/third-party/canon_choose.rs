@@ -496,17 +496,8 @@ impl Canon {
         let dealt = shield_damage(game, request, by, cards).filter(|_| cards.len() <= 6)?;
         let mut src: Vec<(u16, usize)> = cards.iter().enumerate().map(|(i, &c)| (self.r(Some(c)), i)).collect();
         src.sort_unstable();
-        let mut ways: Vec<(Vec<usize>, Vec<u32>)> = crate::canon_glue::orders(cards.len())
-            .into_iter()
-            .map(|p| {
-                let (mut l, mut x) = (left, vec![0; cards.len()]);
-                for &i in &p {
-                    x[i] = dealt[i].min(l);
-                    l -= x[i];
-                }
-                (p, x)
-            })
-            .collect();
+        let by_ref: Vec<(usize, u32)> = src.iter().map(|&(_, i)| (i, dealt[i])).collect();
+        let mut ways = shield_ways(&by_ref, left);
         for (r, i) in src {
             let mut xs: Vec<u32> = ways.iter().map(|w| w.1[i]).collect();
             xs.sort_unstable();
@@ -874,8 +865,8 @@ impl Canon {
 
 /// The damage each of `cards` would deal to what shield source `by` protects, read from a copy of the game that answers
 /// this ask and the shield's next ones with their first source (CR 615.7: what is dealt and what is prevented of it).
-/// Another player's choice of which effect applies first can come in between, and takes its first option: that player
-/// chooses for the damage to them and theirs (CR 616.1), which is not the damage read here. What is prevented is logged
+/// A choice of which effect applies first (CR 616.1) can come in between, and takes the shield asked about, so that what it
+/// prevents is seen; where that shield is no option, the first one: how much is dealt is the same whichever is first. What is prevented is logged
 /// before that, the damage itself only when all is dealt at once (CR 510.2), so it is read on until then.
 /// [`shield_split`] tells which of it the ask is about.
 fn shield_damage(game: &Game, request: &Request, by: ObjectId, cards: &[ObjectId]) -> Option<Vec<u32>> {
@@ -888,7 +879,9 @@ fn shield_damage(game: &Game, request: &Request, by: ObjectId, cards: &[ObjectId
         let next = g.pending().map(|r| (r.id, r.player, &r.kind));
         (id, who, answer) = match next {
             Some((i, p, RequestKind::ChooseCards { purpose: Purpose::PreventDamageFrom(_), cards: c, .. })) => (i, p, Answer::Cards(vec![*c.first()?])),
-            Some((i, p, RequestKind::ChooseReplacement { .. })) if p != request.player && !done(&g) => (i, p, Answer::Index(0)),
+            Some((i, p, RequestKind::ChooseReplacement { sources, .. })) if !done(&g) => {
+                (i, p, Answer::Index(sources.iter().position(|&s| s == by).unwrap_or(0) as u8))
+            }
             _ => break,
         };
     }

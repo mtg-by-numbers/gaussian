@@ -3158,6 +3158,33 @@ pub fn shield_split<S: Copy + Eq, T: Copy + Eq>(hits: &[ShieldHit<S, T>], cards:
     found.map(|f| f.1)
 }
 
+/// The splits partner B's order of whole sources reaches (CR 615.7) of a shield with `left`, over `(source, damage)` in
+/// ascending ref: for each the order that reaches it, the sources prevented whole first and in ascending ref
+/// (`canon.rs` "Replacement order"), and how much of each source's damage it prevents, by source.
+pub fn shield_ways(by_ref: &[(usize, u32)], left: u32) -> Vec<(Vec<usize>, Vec<u32>)> {
+    let mut ways = Vec::new();
+    for set in 0u32..1 << by_ref.len() {
+        let whole = |k: usize| set >> k & 1 != 0;
+        let spent: u32 = (0..by_ref.len()).filter(|&k| whole(k)).map(|k| by_ref[k].1).sum();
+        let part = (0..by_ref.len()).filter(|&k| !whole(k) && spent < left && by_ref[k].1 > left - spent);
+        let ends = part.map(Some).chain((spent == left || whole_set(set, by_ref.len()) && spent < left).then_some(None));
+        for end in ends {
+            let mut order: Vec<usize> = (0..by_ref.len()).filter(|&k| whole(k)).chain(end).collect();
+            let mut x = vec![0; by_ref.len()];
+            for &k in &order {
+                x[by_ref[k].0] = if end == Some(k) { left - spent } else { by_ref[k].1 };
+            }
+            order.extend((0..by_ref.len()).filter(|&k| !whole(k) && end != Some(k)));
+            ways.push((order.into_iter().map(|k| by_ref[k].0).collect(), x));
+        }
+    }
+    ways
+}
+
+fn whole_set(set: u32, n: usize) -> bool {
+    set + 1 == 1 << n
+}
+
 /// A replacement option's hint without the number of equal effects that stand behind it, and that number (1 where none is
 /// written). `None` where the hint speaks of identical effects but no number of two or more can be read.
 pub fn identical_effects(hint: &str) -> Option<(&str, usize)> {

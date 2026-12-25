@@ -4409,22 +4409,3 @@ pub(crate) fn plain_effect(game: &Game, s: ObjectId, hint: &str) -> bool {
             })
     })
 }
-
-/// Every order of `n` items (Heap's algorithm).
-pub(crate) fn orders(n: usize) -> Vec<Vec<usize>> {
-    let (mut p, mut c, mut out): (Vec<usize>, Vec<usize>, Vec<Vec<usize>>) = ((0..n).collect(), vec![0; n], Vec::new());
-    out.push(p.clone());
-    let mut i = 0;
-    while i < n {
-        if c[i] < i {
-            p.swap(if i % 2 == 0 { 0 } else { c[i] }, i);
-            out.push(p.clone());
-            c[i] += 1;
-            i = 0;
-        } else {
-            c[i] = 0;
-            i += 1;
-        }
-    }
-    out
-}

@@ -2848,6 +2848,20 @@ fn a_shield_is_split_for_the_permanent_that_the_asked_cards_damage() {
     assert_eq!(shield_split(&hits(&rows), &[76, 33]), None);
 }
 
+/// CR 615.7: every split that taking whole sources one after the other reaches, once, the whole ones first.
+#[test]
+fn a_shield_is_split_over_whole_sources() {
+    let mut ways = shield_ways(&[(1, 4), (0, 2)], 2);
+    ways.sort();
+    assert_eq!(ways, [(vec![0, 1], vec![2, 0]), (vec![1, 0], vec![0, 2])], "never one of each");
+    let mut splits: Vec<Vec<u32>> = shield_ways(&[(0, 2), (1, 1), (2, 1)], 2).into_iter().map(|w| w.1).collect();
+    splits.sort();
+    assert_eq!(splits, [[0, 1, 1], [1, 0, 1], [1, 1, 0], [2, 0, 0]]);
+    let whole_first = shield_ways(&[(0, 3), (1, 1)], 2);
+    assert!(whole_first.contains(&(vec![1, 0], vec![1, 1])));
+    assert_eq!(shield_ways(&[(0, 1), (1, 1)], 3), [(vec![0, 1], vec![1, 1])], "a shield that covers all");
+}
+
 /// CR 616.1: equal effects of one ability are one option, named by the copy with the lowest ref; where the option may
 /// stand for something else as well, nothing is guessed.
 #[test]
