@@ -2,7 +2,7 @@
 //! (CR 613.1f, 613.7, 613.7c): a filter read inside layer 6 sees the set the
 //! walk holds there, never the entry the walk ends with.
 
-use gx_state::event::counter::KEYWORD_FROM;
+use gx_state::event::counter::{KEYWORD_FROM, is_keyword};
 use gx_state::store::d06_layers::{CeEntry, ChEntry};
 use gx_state::store::{self, ObjRef};
 use gx_view::ce;
@@ -79,7 +79,7 @@ fn counters(rd: &WardRead<'_>, si: usize, lo: u32, hi: u32) -> u64 {
         let Some(c) = rd.spill.get(cell) else { break };
         let id = (c.cell & 0xff) as u8;
         let within = (lo..hi).contains(&c.stamp) || (hi == u32::MAX && c.stamp == hi);
-        if c.cell >> 8 != 0 && id >= KEYWORD_FROM && within {
+        if c.cell >> 8 != 0 && is_keyword(id) && within {
             add |= 1u64.checked_shl(u32::from(id - KEYWORD_FROM)).unwrap_or(0);
         }
         cell = usize::from(c.next);

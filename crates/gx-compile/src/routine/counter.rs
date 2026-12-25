@@ -89,7 +89,14 @@ pub fn of(k: gx_ir::effect::Counter) -> Result<u8, crate::filter::Refusal> {
             } else {
                 i
             };
-            gx_ir::effect::plain_counter_id(i).ok_or("engine:counter kind id")?
+            let id = gx_ir::effect::plain_counter_id(i).ok_or("engine:counter kind id")?;
+            // Scoped wrong compile (CR 122.1a, 122.1b): the list runs on from 0x70, through
+            // the power/toughness and the keyword counters' ids.
+            if id >= KEYWORD_TO && crate::toggle::on("plain-counter-ids-run-on") {
+                id - KEYWORD_TO + PT_FROM
+            } else {
+                id
+            }
         }
         Counter::Keyword(i) => keyword(i)?,
         // CR 122.1a, 613.4c: non-±1/±1 power/toughness counters (`0x70..=0x7E`).
@@ -112,6 +119,10 @@ pub fn seat_of(k: gx_ir::effect::Counter) -> Result<u8, crate::filter::Refusal> 
 
 /// The first counter-pool id of a keyword counter (`gx-state::event::counter::KEYWORD_FROM`).
 pub const KEYWORD_FROM: u8 = 0x80;
+/// The first id above the keyword counters (`gx-state::event::counter::KEYWORD_TO`).
+pub const KEYWORD_TO: u8 = 0xB0;
+// CR 122.1b: the ids of the plain kinds start again where the keyword counters end.
+const _: () = assert!(gx_ir::effect::PLAIN_COUNTER_HIGH == KEYWORD_TO);
 
 /// The counter-pool id of keyword counter `i` (CR 122.1b, 613.1f):
 /// [`KEYWORD_FROM`] plus its keyword's signature bit, which layer 6 reads as
@@ -123,7 +134,9 @@ fn keyword(i: u8) -> Result<u8, crate::filter::Refusal> {
         .ok_or("engine:counter kind id")?;
     let bit = gx_ir::keyword::Keyword::of(name)
         .map(crate::layout::keyword_bit)
-        .filter(|b| b.count_ones() == 1 && b.trailing_zeros() < 48)
+        .filter(|b| {
+            b.count_ones() == 1 && b.trailing_zeros() < u32::from(KEYWORD_TO - KEYWORD_FROM)
+        })
         .ok_or_else(|| format!("engine:keyword counter {name}"))?;
     // Mutant: the counter lands below the keyword range, where no layer reads it.
     if crate::toggle::on("keyword-counters-plain") {

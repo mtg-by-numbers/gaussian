@@ -961,7 +961,8 @@ leads both (4,290 cards, 369 asking); defender is asked about most after it.
 
 - **Set and cleared by `chars`** (06): layer 0 copies the face's printed bits;
   layer 6 `AddKeywords`, `RemoveKeywords` and `RemoveAll` (with `LOST_ALL`)
-  change them; a keyword counter `KEYWORD_FROM + k` (CR 122.1b) grants bit `k`
+  change them; a keyword counter `KEYWORD_FROM + k` (CR 122.1b; ids `0x80` to
+  `0xAF`, the ids above are plain kinds of 122.1) grants bit `k`
   at its own timestamp within layer 6.
 - **A keyword without a bit** is read from the object's ability list: a check
   scans the face's abilities and the granted `(template id, parameter index)`

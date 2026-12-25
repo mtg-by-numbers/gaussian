@@ -1,7 +1,9 @@
 //! `gx-ir::effect::counter`: [`Counter`], moved out of [`super`] (the file-length cap).
 
 mod names;
-pub use names::{KEYWORD_COUNTERS, PLAIN_COUNTER_BASE, PLAIN_COUNTERS, plain_counter_id};
+pub use names::{
+    KEYWORD_COUNTERS, PLAIN_COUNTER_BASE, PLAIN_COUNTER_HIGH, PLAIN_COUNTERS, plain_counter_id,
+};
 
 /// A counter kind (CR 122.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]

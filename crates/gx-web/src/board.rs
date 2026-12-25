@@ -180,13 +180,13 @@ fn target(v: &Value) -> Option<Target> {
 /// `P1P1`, `M1M1`, `LOYALTY`; a keyword counter by its keyword, CR
 /// 122.1b; any other kind `C<k>`).
 pub fn counter_name(k: i64) -> String {
-    use gx_state::event::counter::KEYWORD_FROM;
+    use gx_state::event::counter::{KEYWORD_FROM, is_keyword};
     use gx_view::sba_cand::counter as c;
     match u8::try_from(k).unwrap_or(0) {
         c::PLUS_ONE => "P1P1".into(),
         c::MINUS_ONE => "M1M1".into(),
         c::LOYALTY => "LOYALTY".into(),
-        x if x >= KEYWORD_FROM => gx_view::chars::kw::NAMES
+        x if is_keyword(x) => gx_view::chars::kw::NAMES
             .get(usize::from(x - KEYWORD_FROM))
             .map_or_else(|| format!("C{k}"), |n| n.to_uppercase()),
         _ => format!("C{k}"),
