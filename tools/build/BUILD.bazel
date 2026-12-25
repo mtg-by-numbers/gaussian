@@ -12,6 +12,13 @@ exports_files([
     "oracle_pins.txt",
 ])
 
+# Set by `--config=bench`, `release` and `fast` (.bazelrc): see TEST_OPT in opt.bzl.
+config_setting(
+    name = "program",
+    define_values = {"gx_build": "program"},
+    visibility = ["//visibility:public"],
+)
+
 # The crate root of every bundled integration test (`gx_tests`, tests.bzl) and the
 # proc macro that declares its modules, one per tests/<name>.rs. Bazel only.
 rust_proc_macro(
