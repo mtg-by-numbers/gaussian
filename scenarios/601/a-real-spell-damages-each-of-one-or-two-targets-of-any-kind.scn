@@ -1,0 +1,59 @@
+# Four seats. p1's real sorcery (Oracle id d5021db4-64d3-4a0f-9167-499ccbe16e1e) deals 2 damage to
+# each of one or two targets, each a creature or a player (CR 115.4). The first is required
+# (CR 601.2c) and a player once taken is not offered again (CR 115.3). p1 takes p3 and p2's 2/2:
+# p3 loses 2 life and the creature is destroyed.
+scenario a-real-spell-damages-each-of-one-or-two-targets-of-any-kind
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag cast damage target oracle multiplayer
+def "Iron Rain" oracle d5021db4-64d3-4a0f-9167-499ccbe16e1e
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Tall Runner" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+
+[setup]
+card p1 hand "Iron Rain" as @rain
+card p2 battlefield "Plain Bear" as @bear
+card p2 battlefield "Tall Runner" as @runner
+mana p1 {3}{R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rain
+
+[expect]
+decision p1 choose
+offered choose p2
+offered choose p3
+offered target @bear
+not-offered choose done
+
+[actions]
+p1 choose target p3
+
+[expect]
+decision p1 choose
+not-offered choose p3
+offered choose p2
+offered target @bear
+offered choose done
+
+[actions]
+p1 choose target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 38
+life p2 40
+zone @bear graveyard
+zone @runner battlefield
+damage @runner 0

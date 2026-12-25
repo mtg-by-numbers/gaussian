@@ -1,0 +1,43 @@
+# Four seats. p1's real instant (Oracle id 05a1e1ee-67f0-4158-a012-01612bc9cc70) returns one or two
+# creature cards from p1's graveyard, which holds one. One target meets the range, so the spell can
+# be cast (CR 601.2c); with nothing left to choose the word ends by itself, and the card comes back.
+scenario a-real-one-or-two-target-spell-is-cast-with-one-legal-object
+cites 115.1a
+source cr-rule 115.1a
+seats 4
+format commander
+tag cast graveyard target oracle multiplayer
+def "Grave Call" oracle 05a1e1ee-67f0-4158-a012-01612bc9cc70
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Grave Call" as @call
+card p1 graveyard "Plain Bear" as @bear
+mana p1 {3}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @call
+
+[actions]
+p1 cast @call
+p1 choose target @bear
+
+[expect]
+decision p1 priority
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear hand
+zone @call graveyard

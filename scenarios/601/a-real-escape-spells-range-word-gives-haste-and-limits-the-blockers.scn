@@ -1,0 +1,82 @@
+# Four seats. p1's real instant (Oracle id c95bedcc-911f-4c0f-a148-1cf5787e82bd) gives one or two
+# creatures haste, and they can be blocked this turn only by creatures with haste. Cast from the
+# graveyard by escape, which exiles four other cards (CR 702.138a), it still goes
+# to its owner's graveyard as it resolves (CR 608.2n). Of p2's two creatures only the one
+# with haste may block p1's target (CR 509.1b).
+scenario a-real-escape-spells-range-word-gives-haste-and-limits-the-blockers
+cites 601.2c 702.138a 509.1b 608.2n
+source cr-rule 601.2c
+seats 4
+format commander
+tag cast combat keyword escape target oracle multiplayer
+def "Swift Flight" oracle c95bedcc-911f-4c0f-a148-1cf5787e82bd
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Tall Runner" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Quick Imp" oracle 29f22168-21aa-4ca9-ab72-b09396a12c76
+def "Dusk Rat" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+
+[setup]
+card p1 graveyard "Swift Flight" as @flight
+card p1 graveyard "Filler Card" as @g1
+card p1 graveyard "Filler Card" as @g2
+card p1 graveyard "Filler Card" as @g3
+card p1 graveyard "Filler Card" as @g4
+card p1 battlefield "Plain Bear" as @bear
+card p1 battlefield "Dusk Rat" as @rat
+card p1 battlefield "Tall Runner" as @runner
+card p2 battlefield "Tall Runner" as @slow
+card p2 battlefield "Quick Imp" as @imp
+mana p1 {2}{U}{R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @flight as escape
+
+[expect]
+decision p1 choose
+offered target @bear
+not-offered choose done
+
+[actions]
+p1 choose target @bear
+p1 choose target @rat
+p1 choose @g1
+p1 choose @g2
+p1 choose @g3
+p1 choose @g4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @bear haste
+has-keyword @rat haste
+not-keyword @runner haste
+zone @flight graveyard
+count p1 exile 4
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p2
+p1 attack @runner p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers
+not-offered block @slow @bear
+offered block @slow @runner
+offered block @imp @bear
+offered block @imp @runner

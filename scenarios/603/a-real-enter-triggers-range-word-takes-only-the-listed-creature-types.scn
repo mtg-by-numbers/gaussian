@@ -1,0 +1,74 @@
+# Four seats. p1 casts a real Vehicle-like artifact (Oracle id 8ea8ee52-30e1-415c-af52-66b209f05f0a)
+# whose trigger, as it enters, gives flying to one or two creatures of two listed types that p1
+# controls. p1's two Warriors are offered; p1's creature of another type and p2's Warrior are not
+# (CR 115.1). At least one is required (CR 603.3d, 601.2c). p1 stops at one, and in the cleanup
+# step the flying ends (CR 514.2).
+scenario a-real-enter-triggers-range-word-takes-only-the-listed-creature-types
+cites 603.3d 601.2c
+source cr-rule 603.3d
+seats 4
+format commander
+tag trigger keyword target oracle multiplayer
+def "Raider Hull" oracle 8ea8ee52-30e1-415c-af52-66b209f05f0a
+def "Tall Runner" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Red Pike" oracle 50608184-90d3-43d2-a221-deb186c78323
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Raider Hull" as @hull
+card p1 battlefield "Tall Runner" as @runner
+card p1 battlefield "Red Pike" as @pike
+card p1 battlefield "Plain Bear" as @bear
+card p2 battlefield "Tall Runner" as @theirs
+mana p1 {3}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @hull
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered target @runner
+offered target @pike
+not-offered target @bear
+not-offered target @theirs
+not-offered choose done
+
+[actions]
+p1 choose target @runner
+
+[expect]
+offered target @pike
+offered choose done
+
+[actions]
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @runner flying
+not-keyword @pike flying
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+
+[expect]
+not-keyword @runner flying

@@ -1,0 +1,65 @@
+# Four seats. p1's real instant (Oracle id 73992788-8084-459c-8375-9ccc8579c5d7) taps one or two
+# creatures an opponent controls and puts a stun counter on each of them. p1's own creature is no
+# target (CR 115.1), and the first target is required (CR 601.2c). Each target gets one counter, so
+# in its controller's next untap step the counter goes instead of the untap (CR 122.1d).
+scenario a-real-spell-taps-and-stuns-each-target-of-its-range-word
+cites 601.2c 122.1d
+source cr-rule 601.2c
+seats 4
+format commander
+tag cast counter target oracle multiplayer
+def "Deep Frost" oracle 73992788-8084-459c-8375-9ccc8579c5d7
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Tall Runner" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Dusk Rat" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+
+[setup]
+card p1 hand "Deep Frost" as @frost
+card p1 battlefield "Dusk Rat" as @mine
+card p2 battlefield "Plain Bear" as @bear
+card p3 battlefield "Tall Runner" as @runner
+mana p1 {2}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @frost
+
+[expect]
+decision p1 choose
+offered target @bear
+offered target @runner
+not-offered target @mine
+not-offered choose done
+
+[actions]
+p1 choose target @bear
+p1 choose target @runner
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @bear
+tapped @runner
+counter @bear stun 1
+counter @runner stun 1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+
+[expect]
+tapped @bear
+counter @bear stun 0
+counter @runner stun 1

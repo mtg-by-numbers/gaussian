@@ -4,6 +4,7 @@
 //! |---|---|---|
 //! | a `TargetSpec` with `count: UpTo(Constant n)`, `1 <= n <= 8`, no chooser, constraints or division, in a spell, activated or triggered ability with no modes | `n` targets, each `TargetKind::UpTo(base, k)` at its place `k` in the word; a word of `n >= 5` is read as one set ([`big_word`]) | 115.1, 601.2c |
 //! | a plain `TargetSpec` with `count: Exactly(Constant n)`, `2 <= n <= 8`, no chooser, constraints or division, in a spell, activated, triggered, or modal ability | `n` required targets, each later target `start + p` filtered with `Not(SameObject(Target(k)))` for `start <= k < start + p` | 115.1, 115.3, 601.2c |
+//! | a plain word with `count: Between { 1, m }` | [`super::m1_t4_range`] | 601.2c |
 //! | `Targets(s)` of that word, `n > 1` | `ObjSet::Union` of its `n` targets (one batch, `routine::members`) | 608.2c, 608.2b |
 //! | `Target { slot: s, index: i }` of that word | target `start(s) + i` | 115.1 |
 //! | such a word with the one constraint `DifferentFromTarget(s - 1)` ("up to two other targets"), the spec before it one plain target | its places start at 1, so the word continues target `s - 1`'s and none of its targets may be that target again | 115.3, 601.2c |
@@ -52,7 +53,7 @@ pub const HOOKS: Hooks = Hooks {
 /// The most targets of one word whose arms are read one each (the engine reads
 /// up to four earlier targets back, `gx_prog::filter::MAX_TARGET_REFS`); a
 /// longer "up to" word is read as one set.
-const MAX_WORD: i64 = 4;
+pub(super) const MAX_WORD: i64 = 4;
 /// The most targets of one ability (`gx-compile` refuses more).
 pub(in crate::lower) const MAX_TARGETS: usize = 8;
 /// The key that marks a union this lane wrote, so [`set`] lowers only it.
@@ -71,24 +72,7 @@ fn up_to(t: &Value) -> Option<i64> {
     .then_some(n)
 }
 
-/// The count `n` of a fixed multi-target object spec (`Exactly(Constant(n))`,
-/// `2 <= n <= MAX_WORD`, plain chooser, constraints and distribute, CR 115.1,
-/// 115.3, 601.2c) that this lane spreads into `n` required distinct slots.
-fn fixed_multi(t: &Value) -> Option<i64> {
-    let c = t.get("count")?.get("Exactly")?;
-    let n = (c.get("kind")?.str()? == "Constant").then(|| c.get("args")?.int())??;
-    let plain = |k: &str| t.get(k).is_none_or(|v| v.is_null() || v.arr() == Some(&[]));
-    let ok = t.get("kind").is_some_and(|k| {
-        k.get("Object").is_some() || matches!(k.str(), Some("Player" | "DamageRecipient"))
-    });
-    ((2..=MAX_TARGETS as i64).contains(&n)
-        && ok
-        && plain("chooser")
-        && plain("constraints")
-        && plain("distribute"))
-    .then_some(n)
-}
-
+use super::m1_t4_range::{fixed_multi, place, range};
 pub(in crate::lower) use crate::lower::total_word::{Var, total_of, variable, variable_with};
 
 fn any_numbers(v: &Value) -> usize {
@@ -101,7 +85,7 @@ fn any_numbers(v: &Value) -> usize {
 }
 
 /// The target specs of `a` when it is a spell or ability with no modes.
-fn spell_specs(a: &Value) -> Option<(&str, &[Value])> {
+pub(super) fn spell_specs(a: &Value) -> Option<(&str, &[Value])> {
     let mut x = a;
     while matches!(
         x.get("kind").and_then(Value::str),
@@ -339,6 +323,8 @@ enum SpecKind {
         first: u8,
     },
     Fixed(i64),
+    /// One to this many targets ([`range`]).
+    Range(i64),
     PerPlayer,
     /// A variable-count word spread to `places` optional places.
     Var {
@@ -351,7 +337,7 @@ enum SpecKind {
 fn places(kind: &SpecKind) -> i64 {
     match *kind {
         SpecKind::Plain => 1,
-        SpecKind::UpTo { n, .. } | SpecKind::Fixed(n) => n,
+        SpecKind::UpTo { n, .. } | SpecKind::Fixed(n) | SpecKind::Range(n) => n,
         SpecKind::PerPlayer => MAX_OPPONENTS,
         SpecKind::Var { places, .. } => places,
     }
@@ -391,6 +377,10 @@ fn classify(specs: &[Value], s: usize, allow: Allow, rest: i64) -> Option<SpecKi
     }
     if allow_fixed && let Some(n) = fixed_multi(t) {
         return Some(SpecKind::Fixed(n));
+    }
+    // A mode's range word is refused by name (`m1_t4_range::refuse`).
+    if allow_per_player && let Some(n) = range(t) {
+        return Some(SpecKind::Range(n));
     }
     if let Some(n) = up_to(t) {
         return Some(SpecKind::UpTo {
@@ -439,6 +429,10 @@ fn push_spec(out: &mut SpreadSpecs, t: &Value, kind: SpecKind) {
                     (0, 0)
                 },
             ),
+            SpecKind::Range(_) => {
+                let (at, excl) = place(p, start as u8);
+                (at, None, excl)
+            }
             SpecKind::PerPlayer => (Some(0), Some(p as u8), (0, 0)),
             SpecKind::Var { .. } => (Some(p as u8), None, (0, 0)),
         };
@@ -447,6 +441,14 @@ fn push_spec(out: &mut SpreadSpecs, t: &Value, kind: SpecKind) {
         out.distinct.push(excl);
         out.specs.push(c);
     }
+}
+
+/// Whether spec `t` is a word of more than one place, or of an optional one.
+fn spreads(t: &Value, allow: Allow) -> bool {
+    up_to(t).is_some()
+        || (allow.per_player && (per_player_opponents(t) || range(t).is_some()))
+        || (allow.fixed && fixed_multi(t).is_some())
+        || var_of(t, allow).is_some()
 }
 
 /// The target specs `specs` with each "up to", fixed multi-target, or
@@ -460,13 +462,7 @@ pub(in crate::lower) fn spread_specs(
     allow: Allow,
     room: usize,
 ) -> Option<SpreadSpecs> {
-    let (allow_per_player, allow_fixed) = (allow.per_player, allow.fixed);
-    if !specs.iter().any(|t| {
-        up_to(t).is_some()
-            || (allow_per_player && per_player_opponents(t))
-            || (allow_fixed && fixed_multi(t).is_some())
-            || var_of(t, allow).is_some()
-    }) {
+    if !specs.iter().any(|t| spreads(t, allow)) {
         return None;
     }
     // One variable word takes the places the other targets leave (the

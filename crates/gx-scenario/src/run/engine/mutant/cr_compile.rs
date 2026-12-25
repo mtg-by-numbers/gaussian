@@ -242,6 +242,7 @@ impl super::Mutation {
     /// goes here, so that no one function outgrows the length cap.
     const fn later_toggle(self) -> Option<&'static str> {
         match self {
+            Self::CompileTargetRange(m) => Some(super::compile_target_range::toggle(m)),
             Self::RulesSortG(m) => super::rules_sort_g::toggle(m),
             Self::KwActHeard(m) => super::kw_act_heard::toggle(m),
             Self::EngMeld(m) => super::eng_meld::toggle(m),

@@ -1,0 +1,85 @@
+# Four seats. p1's real instant (Oracle id fd57dfa5-f29d-4b79-8748-c34a73efb7f0) may be cast only in
+# a declare attackers step in which p1 was attacked, so it is not offered before the attack (CR
+# 601.3). p2 attacks p1 and p3 with one creature each and keeps a third at home: both attackers are
+# targets, the third is not (CR 115.1); one is required (CR 601.2c). p1 returns both, and no combat
+# damage is dealt (CR 506.4).
+scenario a-real-declare-attackers-spells-range-word-takes-attackers-only
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag cast combat target oracle multiplayer
+def "Field Recall" oracle fd57dfa5-f29d-4b79-8748-c34a73efb7f0
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Tall Runner" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Dusk Rat" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+def "Blue Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 hand "Field Recall" as @recall
+card p1 battlefield "Blue Shore" as @i1
+card p1 battlefield "Blue Shore" as @i2
+card p1 battlefield "Blue Shore" as @i3
+card p2 battlefield "Plain Bear" as @bear
+card p2 battlefield "Tall Runner" as @runner
+card p2 battlefield "Dusk Rat" as @rat
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 begin-combat number 3
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+not-offered cast @recall
+
+[actions]
+p1 pass
+p2 attack @bear p1
+p2 attack @runner p3
+p2 attack done
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+offered cast @recall
+
+[actions]
+p1 cast @recall
+
+[expect]
+decision p1 choose
+offered target @bear
+offered target @runner
+not-offered target @rat
+not-offered choose done
+
+[actions]
+p1 choose target @bear
+p1 choose target @runner
+p1 activate @i1 ability 0
+p1 activate @i2 ability 0
+p1 activate @i3 ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear hand
+zone @runner hand
+
+[actions]
+p1 pass-to p2 main2
+
+[expect]
+life p1 40
+life p3 40

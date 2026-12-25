@@ -1,0 +1,61 @@
+# Four seats. p1's real instant (Oracle id 05a1e1ee-67f0-4158-a012-01612bc9cc70) returns creature
+# cards from p1's graveyard, at least one and at most two. The number is the caster's choice in
+# that range (CR 601.2c): the first target must be chosen, so nothing ends the word before it.
+# Then the word may end or take the other card, never the same card again (CR 115.3). p2's card is
+# in another graveyard and is no target. p1 stops at one: only that card comes back.
+scenario a-real-one-or-two-target-spell-asks-for-one-target-and-may-stop-after-it
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag cast graveyard target oracle multiplayer
+def "Grave Call" oracle 05a1e1ee-67f0-4158-a012-01612bc9cc70
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dusk Rat" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+
+[setup]
+card p1 hand "Grave Call" as @call
+card p1 graveyard "Plain Bear" as @bear
+card p1 graveyard "Dusk Rat" as @rat
+card p2 graveyard "Plain Bear" as @theirs
+mana p1 {3}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @call
+
+[actions]
+p1 cast @call
+
+[expect]
+decision p1 choose
+offered target @bear
+offered target @rat
+not-offered target @theirs
+not-offered choose done
+
+[actions]
+p1 choose target @bear
+
+[expect]
+decision p1 choose
+offered target @rat
+offered choose done
+not-offered target @bear
+
+[actions]
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear hand
+zone @rat graveyard
+zone @call graveyard

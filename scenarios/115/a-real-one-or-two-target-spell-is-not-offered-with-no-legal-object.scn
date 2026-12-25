@@ -1,0 +1,28 @@
+# Four seats. p1's real instant (Oracle id 05a1e1ee-67f0-4158-a012-01612bc9cc70) needs at least one
+# creature card in p1's own graveyard, which holds a land card; p2's graveyard holds a creature
+# card. The least number of targets cannot be chosen, so the spell cannot be cast (CR 601.2c).
+scenario a-real-one-or-two-target-spell-is-not-offered-with-no-legal-object
+cites 115.1a
+source cr-rule 115.1a
+seats 4
+format commander
+tag cast graveyard target oracle multiplayer
+def "Grave Call" oracle 05a1e1ee-67f0-4158-a012-01612bc9cc70
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dark Fen" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 hand "Grave Call" as @call
+card p1 graveyard "Dark Fen" as @fen
+card p2 graveyard "Plain Bear" as @theirs
+mana p1 {3}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+decision p1 priority
+not-offered cast @call

@@ -1,0 +1,73 @@
+# Four seats. p1's real artifact (Oracle id 8ea8ee52-30e1-415c-af52-66b209f05f0a) has four charge
+# counters, so it is a creature and attacks. Its attack trigger gives flying to two Warriors p1
+# controls, chosen one after the other, never the same twice (CR 115.3), and p2's creature without
+# flying can then block neither (CR 702.9b).
+scenario a-real-attack-triggers-range-word-gives-both-attackers-flying
+cites 603.3d
+source cr-rule 603.3d
+seats 4
+format commander
+tag trigger combat keyword target oracle multiplayer
+def "Raider Hull" oracle 8ea8ee52-30e1-415c-af52-66b209f05f0a
+def "Tall Runner" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Red Pike" oracle 50608184-90d3-43d2-a221-deb186c78323
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Raider Hull" as @hull counter charge 4
+card p1 battlefield "Tall Runner" as @runner
+card p1 battlefield "Red Pike" as @pike
+card p2 battlefield "Plain Bear" as @bear
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @hull p2
+p1 attack @runner p2
+p1 attack @pike p2
+
+[expect]
+decision p1 choose
+offered target @runner
+offered target @pike
+not-offered choose done
+
+[actions]
+p1 choose target @runner
+
+[expect]
+not-offered target @runner
+offered target @pike
+offered choose done
+
+[actions]
+p1 choose target @pike
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @runner flying
+has-keyword @pike flying
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 30
+zone @bear battlefield

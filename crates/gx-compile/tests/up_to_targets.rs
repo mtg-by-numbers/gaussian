@@ -164,6 +164,21 @@ fn up_to_two_other_targets_continue_the_plain_target_before_them() {
     assert_eq!(row.up_to, 0b110 | 1 << 9 | 1 << 10);
 }
 
+/// CR 601.2c, 115.3: "one to three targets" is a required target and two places that
+/// continue its word; a word after it stands alone.
+#[test]
+fn a_range_word_is_a_required_target_and_optional_places_of_its_word() {
+    let k = |n: u8| format!(r#"{{"args": {n}, "kind": "Constant"}}"#);
+    let count = format!(r#"{{"Between": {{"maximum": {}, "minimum": {}}}}}"#, k(3), k(1));
+    let face = sorcery(
+        &[spec(0, &count), spec(1, &up_to(1))],
+        &[exile(&targets(0)), exile(&targets(1))],
+    );
+    let row = compile(&face).expect("compiles");
+    assert_eq!(row.targets.len(), 4);
+    assert_eq!(row.up_to, 0b1110 | 1 << 9 | 1 << 10);
+}
+
 /// "Other" this lane does not lower keeps its refusal: on a plain target (no
 /// up-to word to continue), naming a target that is not just before it, and
 /// after an optional target (DONE there would end the "other" word too).

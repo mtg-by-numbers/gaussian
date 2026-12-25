@@ -1,0 +1,98 @@
+# Four seats. p1 casts three real spells whose word takes one or two creatures: +2/+1
+# (Oracle id c7502366-1a13-473a-b952-a26ce2e21cf2) on two creatures, +2/+1 (Oracle id
+# cea09261-41a2-43e5-bf43-c4097e6615c6) on one of them, paid in part by tapping a creature, and
+# flying (Oracle id c7fb6ff0-4555-4bd1-b00d-ba2ed1cb4afc) on two. The first target of each is
+# required, the second is not (CR 601.2c); each target gets the whole bonus, and the bonuses add up.
+scenario real-range-words-give-each-chosen-creature-the-same-bonus
+cites 601.2c 702.51a
+source cr-rule 601.2c
+seats 4
+format commander
+tag cast keyword convoke target oracle multiplayer
+def "Warm Blood" oracle c7502366-1a13-473a-b952-a26ce2e21cf2
+def "Sun Plea" oracle cea09261-41a2-43e5-bf43-c4097e6615c6
+def "High Wind" oracle c7fb6ff0-4555-4bd1-b00d-ba2ed1cb4afc
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Tall Runner" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Dusk Rat" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+
+[setup]
+card p1 hand "Warm Blood" as @warm
+card p1 hand "Sun Plea" as @sun
+card p1 hand "High Wind" as @wind
+card p1 battlefield "Plain Bear" as @bear
+card p2 battlefield "Tall Runner" as @runner
+card p3 battlefield "Dusk Rat" as @rat
+mana p1 {1}{R}{3}{W}{1}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @warm
+
+[expect]
+not-offered choose done
+
+[actions]
+p1 choose target @bear
+p1 choose target @runner
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @bear 4
+toughness @bear 3
+power @runner 5
+toughness @runner 4
+power @rat 2
+
+[actions]
+p1 cast @sun
+
+[expect]
+not-offered choose done
+
+[actions]
+p1 choose target @bear
+
+[expect]
+offered choose done
+not-offered target @bear
+
+[actions]
+p1 choose done
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @bear 6
+toughness @bear 4
+power @runner 5
+
+[actions]
+p1 cast @wind
+
+[expect]
+not-offered choose done
+
+[actions]
+p1 choose target @runner
+p1 choose target @rat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @runner flying
+has-keyword @rat flying
+not-keyword @bear flying
