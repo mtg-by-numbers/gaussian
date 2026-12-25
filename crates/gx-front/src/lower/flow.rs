@@ -159,8 +159,8 @@ pub fn instruction(i: &Value) -> Option<Result<Effect, Refusal>> {
         Some("Optional") => Some(optional(a)),
         // CR 608.2d: the controller chooses one of two instruction lists.
         Some("ChooseOne") => Some(choose_one(a)),
-        // A for-each-player instruction: the players family, else `None`.
-        _ => super::players::instruction(i),
+        // A for-each-object instruction, or the players family's, else `None`.
+        _ => super::each_object::instruction(i).or_else(|| super::players::instruction(i)),
     }
 }
 

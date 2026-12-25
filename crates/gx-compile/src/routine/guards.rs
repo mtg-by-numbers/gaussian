@@ -73,6 +73,7 @@ pub(crate) fn host_of(o: ObjRef, t: &mut Text<'_>) -> Option<Result<String, Refu
             return Some(host_lki(t));
         }
         ObjRef::HostOfSourceHost => host_lki(t),
+        ObjRef::HostOfBound(k) => t.bound_object(k),
         _ => return None,
     };
     Some(from.and_then(|obj| {
@@ -118,7 +119,8 @@ pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal
         ObjRef::Exiled(k) => t.exiled_operand(k),
         ObjRef::Returned(k) => t.returned_operand(k),
         ObjRef::Picked(k) => t.picked_operand(k),
-        ObjRef::HostOfTarget(_) | ObjRef::HostOfSourceHost => {
+        ObjRef::Bound(k) => t.bound_object(k),
+        ObjRef::HostOfTarget(_) | ObjRef::HostOfSourceHost | ObjRef::HostOfBound(_) => {
             host_of(o, t).unwrap_or_else(|| Err("compile:host".into()))
         }
     }
@@ -211,7 +213,8 @@ pub(crate) fn emit_skips(
             ObjRef::Exiled(k) => t.exiled_operand(k)?,
             ObjRef::Returned(k) => t.returned_operand(k)?,
             ObjRef::Picked(k) => t.picked_operand(k)?,
-            ObjRef::HostOfTarget(_) | ObjRef::HostOfSourceHost => {
+            ObjRef::Bound(k) => t.bound_object(k)?,
+            ObjRef::HostOfTarget(_) | ObjRef::HostOfSourceHost | ObjRef::HostOfBound(_) => {
                 host_of(ex, t).unwrap_or_else(|| Err("compile:host".into()))?
             }
             // CR 115.1, 707.10d: the only target of the spell being copied, read
