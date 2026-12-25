@@ -8,8 +8,8 @@
 use super::group::{EntryMatch, batch_in_matches, batch_in_pending, same_ability};
 use super::subject::subject_of;
 use super::{
-    Match, Matches, TrigError, bits, carry, dmgtrig, group, last_removed, last_turn, link, program,
-    slot_of, subject, turn_no,
+    Match, Matches, TrigError, bits, carry, dmgtrig, group, last_removed, link, program, slot_of,
+    subject, turn_no,
 };
 use gx_state::event::emit::kind_of;
 use gx_state::event::{EmitStore, Event, EventKind as K, bucket};
@@ -575,11 +575,7 @@ pub(super) fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     if e.flags & flags::ONCE_EACH_TURN != 0 {
         let turn = turn_no(g);
         let group = group::limit_group(prog, e.ability);
-        if turn != 0
-            && group
-                .clone()
-                .any(|a| last_turn(g, e.source, a) == Some(turn))
-        {
+        if turn != 0 && group::spent(g, e, &group, turn) {
             return EntryMatch::None;
         }
         if group::limit_mate_taken(g, idx, e, group, (batch, m)) {
