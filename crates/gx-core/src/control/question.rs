@@ -993,6 +993,8 @@ pub(super) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     seat: u8,
     a: &mut Asked,
 ) -> Result<(), Skip> {
+    #[cfg(debug_assertions)]
+    activate::rows::held::asked(cx, seat)?;
     cx.pull(ViewId::Chars)?;
     a.q.pool = crate::mana::pool(cx.g, seat);
     let life = cx.g.regions().seats.get(usize::from(seat));

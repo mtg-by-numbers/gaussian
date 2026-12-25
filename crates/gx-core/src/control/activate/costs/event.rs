@@ -285,6 +285,7 @@ pub(in crate::control) fn cant_give<
         To::Discarded => mutant::on("cant-discard-cost-payable"),
         To::Sacrificed => mutant::on("cant-sacrifice-cost-payable"),
         To::Exile => mutant::on("cant-exile-cost-payable"),
+        To::Forage => false,
         _ => !super::counters::watched(cx),
     };
     !payable && cant_with(cx, kind, (k, n), si, seat)

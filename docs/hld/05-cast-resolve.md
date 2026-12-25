@@ -1632,6 +1632,38 @@ records cannot hold, and what those records are compared with.
 `gx-scenario`'s `trials` test runs every scenario with trials made inside every listing
 ([16](16-scenarios.md#real-steps-inside-a-listing)).
 
+#### Packed rows
+
+`gx_core::payment` holds what a seat's mana abilities cost and add as flat records, and what one
+step does to them: `payment::table::Seat` (824 bytes, one row of 10 bytes for each way to use an
+ability) and `payment::table::State` (120 bytes, the position). Nothing in a game reads them yet.
+`control::activate::rows::build` makes both from the board, and is where the rules are:
+
+- A row is the ability's cost parts by their entries ([Cost parts](#cost-parts)): its `{T}`, life or
+  energy, what becomes of its source, at most one set of objects to pick from with their number, one
+  limit (uses this turn, counters on the source) and its mana cost after reductions.
+- An ability that this payment can never use has no row: one that needs priority (CR 602.5d,
+  602.5e), or whose condition fails and cannot change while a cost is paid (CR 602.5b).
+- Abilities of one source, one after the other, that differ only in the type of their mana, in the
+  order of the types, share a row. The ability for a type is then the row's own plus the number of
+  the row's types below it.
+- What a row cannot hold makes it **open**: a second pick part, a sum, X, a counter put, a
+  condition that a cost can change, mana that is replaced or that triggers more (CR 106.12a,
+  605.1b), an amount that is not told.
+- A step of a closed row can still be open, by the object it taps or gives up. A tap is open while
+  something reads what is tapped or replaces a tap. A leaving is open while something reads what is
+  in the zones, and for an object that gives anything to others (a static ability, a replacement,
+  a lasting effect, an attachment) or whose own leaving is replaced (CR 614.1).
+- An open step is for the rules code ([Real steps inside a listing](#real-steps-inside-a-listing)).
+
+The table is of the board it was built from: an object that was tapped or gone then has no use in it,
+so it is stale once anything untaps, enters or changes, and good along one payment.
+
+`gx-scenario`'s `packed` test holds the rows against the rules code: at every decision of every
+scenario each closed step is made both ways, alone and after one other, and the two boards have to
+agree in zones, tapped objects, life, energy, mana, and in the rows usable next with their picks
+([16](16-scenarios.md#real-steps-inside-a-listing)).
+
 #### Activation cost parts
 
 An activated ability's cost parts

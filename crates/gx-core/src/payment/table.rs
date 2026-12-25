@@ -110,7 +110,9 @@ pub mod flag {
 pub struct Row {
     /// The source.
     pub obj: u8,
-    /// The ability's index on the source.
+    /// The ability's index on the source. Abilities next to each other that differ in the type of
+    /// their one mana alone are one row: this is the first of them, for the lowest type of its
+    /// [`Yield`]'s mask, and each next type is the next ability.
     pub ability: u8,
     /// The mana it adds: a place in [`Seat::add`], counted from 1; 0 for none.
     pub add: u8,

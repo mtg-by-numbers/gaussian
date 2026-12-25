@@ -158,3 +158,35 @@ fn add_cold(
 pub(super) fn may_hear_off_bf(prog: &dyn Program, has_skip: bool, s: &Slot) -> bool {
     has_skip && outlives_source() && s.zone != zone::NONE && has_def(prog, s.card, s.face)
 }
+
+/// The `Shield::rider` code for a one-shot step-skip shield row (CR 614.10):
+/// `routine::DROP` with non-zero arg `1 + step_id` (`0` untap, `1` upkeep, `2` draw).
+pub const fn shield_rider(step: u8) -> u16 {
+    routine::code(routine::DROP, 1 + step as u16)
+}
+
+/// The step id (`0..=2`) of a step-skip shield row's `rider`, or `None`.
+pub const fn shield_step(rider: u16) -> Option<u8> {
+    if routine::form(rider) == routine::DROP {
+        let arg = routine::arg(rider);
+        if arg >= 1 && arg <= 3 {
+            return Some((arg - 1) as u8);
+        }
+    }
+    None
+}
+
+/// The `StepBegin` drop replacement definition for a step-skip shield row
+/// (CR 614.10, 500.11).
+pub const fn shield_def(step: u8) -> ReplDef {
+    ReplDef {
+        kind: EventKind::StepBegin,
+        zq: 0,
+        qualifier: qual::STEP_BASE + step,
+        class: class::OTHER,
+        flags: 0,
+        routine: routine::code(routine::DROP, 0),
+        affected: filter::SELF,
+        source: filter::ANY,
+    }
+}

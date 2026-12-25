@@ -73,15 +73,8 @@ fn same<G: EmitStore + ?Sized>(
     rest: Bits,
     e: &ReplEntry,
 ) -> bool {
-    if prevents_all(g, e) {
-        let mut m = rest;
-        while let Some(j) = repl_index::first(&m) {
-            repl_index::remove(&mut m, j);
-            if !prevents_all(g, &idx.entry(j)) {
-                return false;
-            }
-        }
-        return !gx_state::mutant::on("prevent-all-always-asked");
+    if let Some(done) = same_all_or_drops(g, idx, rest, e) {
+        return done;
     }
     let regen = routine::form(e.routine) == routine::REGENERATE
         && !gx_state::mutant::on("regeneration-shields-always-asked");
@@ -228,4 +221,66 @@ fn origin<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, source: u32) -> Optio
     let si = slot_of(g, source)?;
     let card = g.regions().slots.get(si)?.card;
     Some((card, controller_of(g, ch, source)?))
+}
+
+/// Early check for candidates that each prevent all damage ([`prevents_all`])
+/// or each spend an identical `DROP` shield row ([`same_drop_shields`]).
+fn same_all_or_drops<G: EmitStore + ?Sized>(
+    g: &mut G,
+    idx: &ReplIndex<'_>,
+    rest: Bits,
+    e: &ReplEntry,
+) -> Option<bool> {
+    if prevents_all(g, e) {
+        let mut m = rest;
+        while let Some(j) = repl_index::first(&m) {
+            repl_index::remove(&mut m, j);
+            if !prevents_all(g, &idx.entry(j)) {
+                return Some(false);
+            }
+        }
+        return Some(!gx_state::mutant::on("prevent-all-always-asked"));
+    }
+    same_drop_shields(g, idx, rest, e).then_some(true)
+}
+
+/// Whether `e` and every candidate in `rest` are identical `DROP` shield rows
+/// (same entry except shield row, same expiration, flags and rider): choosing
+/// any one drops the event and frees one identical row (CR 616.1, 614.10).
+fn same_drop_shields<G: EmitStore + ?Sized>(
+    g: &mut G,
+    idx: &ReplIndex<'_>,
+    rest: Bits,
+    e: &ReplEntry,
+) -> bool {
+    if e.shield == NIL
+        || routine::form(e.routine) != routine::DROP
+        || e.flags() & (flags::OPTIONAL | flags::ONCE) != 0
+    {
+        return false;
+    }
+    let shields = g.regions().shields;
+    let Some(sa) = shields.get(usize::from(e.shield)) else {
+        return false;
+    };
+    let mut m = rest;
+    while let Some(j) = repl_index::first(&m) {
+        repl_index::remove(&mut m, j);
+        let mut o = idx.entry(j);
+        let Some(sb) = shields.get(usize::from(o.shield)) else {
+            return false;
+        };
+        if o.shield == NIL
+            || sb.expires() != sa.expires()
+            || sb.flags != sa.flags
+            || sb.rider != sa.rider
+        {
+            return false;
+        }
+        o.shield = e.shield;
+        if o != *e {
+            return false;
+        }
+    }
+    true
 }
