@@ -1,0 +1,42 @@
+# A creature adds one more {C} whenever its controller taps a permanent for {C}. An artifact adds {G}
+# for a creature given up. When that creature goes first, nothing hears the land's tap: {G} and {C}
+# are all there is (CR 106.12a, 605.4a).
+scenario a-mana-ability-is-heard-no-more-once-its-hearer-is-given-up-for-mana
+cites 605.4a 106.12a
+source cr-rule 106.12a
+seats 2
+format duel
+tag mana trigger sacrifice
+def "Hollow Imp" creature 1/1 triggered-tapped-for-mana "MUL r0, #256, #293; ADD_MANA ctx.controller, r0; RET"
+def "Bone Kiln" artifact activated {0} "ADD_MANA ctx.controller, k0; RET" adds {G} cost sacrifice 1 "creature"
+def "Waste Land" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C}
+
+[setup]
+card p1 battlefield "Hollow Imp" as @imp
+card p1 battlefield "Bone Kiln" as @kiln
+card p1 battlefield "Waste Land" as @waste
+card p1 battlefield "Waste Land" as @waste2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @waste
+
+[expect]
+pool p1 2
+
+[actions]
+p1 activate @kiln
+p1 choose @imp
+
+[expect]
+zone @imp graveyard
+pool p1 3
+
+[actions]
+p1 activate @waste2
+
+[expect]
+pool p1 4

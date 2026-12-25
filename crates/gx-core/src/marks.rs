@@ -199,6 +199,9 @@ pub mod link {
     /// The seat mask this source dealt any damage to this turn (CR 120.3a):
     /// [`DAMAGE_SEAT`]'s twin, written only when `Program::has_damage_pairs`.
     pub const DAMAGE_SEAT_ANY: u16 = 0x7E0C;
+    /// Per-turn use of a granted once-each-turn trigger (CR 113.2c, 602.5c):
+    /// `value` is `place` (1..=6) in top 3 bits and effect timestamp in low 13 (`is_ts_valued`).
+    pub const TRIG_ONCE_GRANT: u16 = 0x7E0E;
 
     /// Id on a card in exile its controller may play for a time (CR 601.2, 305.1,
     /// 611.2a), holding the seat, the window and the turn it opened in
@@ -517,6 +520,7 @@ pub mod link {
         (ENLISTED_BY, "ENLISTED_BY"),
         (DAMAGE_PAIR, "DAMAGE_PAIR"),
         (DAMAGE_SEAT_ANY, "DAMAGE_SEAT_ANY"),
+        (TRIG_ONCE_GRANT, "TRIG_ONCE_GRANT"),
         (MODES_GAME, "MODES_GAME"),
         (MODES_TURN, "MODES_TURN"),
         (ATTACKS_TURN, "ATTACKS_TURN"),

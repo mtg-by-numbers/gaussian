@@ -17,6 +17,8 @@
 //!   `s1` (the looked-at cards a `TAKE_TOP` holds) that pass the filter, and
 //!   no `LookAt` of the whole library is made (the routine's `LOOK_AT` ops
 //!   showed the looked-at cards); `min` is then bits 8 to 14.
+//!   A header word in the constants ([`PAIR_HEAD`]) names a pair search, or the zones a search of
+//!   several zones looks through ([`zones_head`], `control::choose::library::zones`).
 //! - `PUT_ATTACHED o, seat, host` (`put_attached`): `PUT_ONTO_BATTLEFIELD o, seat, #0`
 //!   with the object attached to `host` as it enters (CR 303.4h, 303.4i).
 //! - `PUT_ONTO_BATTLEFIELD o, seat, #flags`: one `ZoneMove` of `o` onto the
@@ -69,6 +71,22 @@ pub const PAIR_HEAD: u32 = 0xFF;
 /// its rows are the candidates' filter, then that filter with each of the five
 /// basic land types; `n` is 5 and the picks must have a land type in common.
 pub const PAIR_SHARED: u32 = 0x800;
+
+/// The header bits of a search of several zones (CR 701.23a, 701.23b): the header's `n` is 0 with
+/// one filter row, or a pair's filter count. No zone bit: the seat's library, as for a pair.
+pub mod zones_head {
+    /// The library is searched.
+    pub const LIBRARY: u32 = 1 << 12;
+    /// The graveyard is searched.
+    pub const GRAVEYARD: u32 = 1 << 13;
+    /// The hand is searched.
+    pub const HAND: u32 = 1 << 14;
+    /// The fewest cards found is the number of matches in the graveyard, up to the most cards
+    /// (CR 400.2: a public zone hides no match).
+    pub const PUBLIC: u32 = 1 << 15;
+    /// The bits that name a zone.
+    pub const ZONES: u32 = LIBRARY | GRAVEYARD | HAND;
+}
 
 /// The set register a [`SEARCH_LOOK`] choice offers the cards of.
 pub(crate) const LOOK_SET: u8 = 1;

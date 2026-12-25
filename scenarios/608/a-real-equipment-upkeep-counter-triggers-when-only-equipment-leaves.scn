@@ -1,0 +1,49 @@
+# CR 113.7a, 608.2h: the Equipment (412f57e8-76af-4636-bab0-e0940300ee2e) triggers on
+# upkeep to put a +1/+1 counter on equipped creature if it is red. Returning only the
+# Equipment to hand while the trigger waits still puts the counter on the live red host.
+scenario a-real-equipment-upkeep-counter-triggers-when-only-equipment-leaves
+cites 608.2h 113.7a
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Stand-in Alder" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Ring" oracle 412f57e8-76af-4636-bab0-e0940300ee2e
+def "Stand-in Bounce" oracle 9d8fe3f8-5027-4f9e-999e-e277caa96478
+def "Stand-in Dune" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Stand-in Alder" as @c
+card p1 battlefield "Stand-in Ring" as @eq attached @c
+card p2 hand "Stand-in Bounce" as @q
+card p2 battlefield "Stand-in Dune" as @i0
+card p2 battlefield "Stand-in Dune" as @i1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 cast @q target @eq pay @i0 pay @i1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+zone @eq hand
+zone @c battlefield
+count p1 stack 1
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+power @c 4
+toughness @c 4

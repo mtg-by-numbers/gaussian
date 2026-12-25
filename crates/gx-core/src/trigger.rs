@@ -185,7 +185,16 @@ pub(crate) fn attached_of(
     let Some(si) = gx_state::store::resolve(slots, ObjRef::from_u32(source)) else {
         return 0;
     };
-    let host = slots.get(usize::from(si)).map_or(0, |s| s.attached);
+    attached_of_slot(slots, usize::from(si))
+}
+
+/// Live, phased-in host (or player host) of resolved slot `si`; 0 when none.
+#[inline]
+pub(crate) fn attached_of_slot(
+    slots: &[gx_state::store::d01_store_identity_zones::Slot],
+    si: usize,
+) -> u32 {
+    let host = slots.get(si).map_or(0, |s| s.attached);
     // CR 303.4, 701.3a: a player host has no slot to resolve; the atom reads it.
     if gx_state::event::emit::host_seat(host).is_some()
         && !gx_state::mutant::on("curse-trigger-host-unread")
@@ -284,7 +293,7 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match, obj_ctl: u8) -> 
     if e.flags & flags::STATE != 0 {
         fl |= pflag::STATE;
     }
-    if e.flags & flags::ONCE_EACH_TURN != 0 {
+    if e.flags & flags::ONCE_EACH_TURN != 0 && group::grant_key(e).is_none() {
         fl |= pflag::ONCE_EACH_TURN;
     }
     if e.subject_filter & filter::PROGRAM != 0 {
@@ -523,6 +532,7 @@ where
             let ev = s.event(batch);
             emit::<J, L, G>(g, d, log, &ev, &s.w)?;
         }
+        mark_granted_once::<J, L, G>(g, d, log, &e, p.source, batch)?;
         if e.flags & flags::ONCE != 0
             && !is_free(g.regions().delayed_free, usize::from(e.row))
             // Engine point (CR 603.7b): a once held record is not ended when it fires.
@@ -534,6 +544,29 @@ where
                 held::clear_rows::<J, L, G>(g, d, log, e.row, batch)?;
             }
         }
+    }
+    Ok(())
+}
+
+/// Records a per-turn `TRIG_ONCE_GRANT` mark when a granted once-each-turn
+/// trigger fires on a still-live source (CR 113.2c, 602.5c, 400.7).
+#[inline]
+fn mark_granted_once<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    e: &TrigEntry,
+    source: u32,
+    batch: u16,
+) -> Result<(), TrigError> {
+    if let Some(key) = group::grant_key(e)
+        && slot_of(g, source).is_some()
+    {
+        let ev = Event::new(K::LinkSet, batch)
+            .with_cause(gx_state::event::emit::LINK_BY_VALUE)
+            .with_a(source)
+            .with_b(u32::from(crate::marks::link::TRIG_ONCE_GRANT) | (u32::from(key) << 16));
+        emit::<J, L, G>(g, d, log, &ev, &[])?;
     }
     Ok(())
 }

@@ -202,6 +202,45 @@ pub(super) fn grant(table: &mut [u32], slot: usize, routine: u16) -> Result<(), 
     )
 }
 
+/// Records a granted once-each-turn trigger (`routine`, granting effect's low
+/// 13 timestamp bits) on `slot`, in walk order (CR 113.2c, 602.5c, 613.7).
+pub(super) fn grant_once_trigger(
+    table: &mut [u32],
+    slot: usize,
+    routine: u16,
+    ts13: u16,
+) -> Result<(), DeriveError> {
+    let mut n = len(table);
+    let k = chars_spill_kind::GRANTED_ONCE_TRIGGER;
+    push(table, &mut n, slot, (k, routine))?;
+    push(table, &mut n, slot, (k, ts13))
+}
+
+/// Layer-6 grant or removal payload for [`record`]: `Some(Some((routine, ts13)))`
+/// for a grant (`ts13` present only on a once-each-turn trigger), `Some(None)`
+/// for `RemoveAll`, `None` otherwise (ordinary path: one match per entry).
+#[inline]
+pub(super) fn grant_for(
+    prog: &dyn crate::derive::Program,
+    op: crate::ce::part::Op,
+    arg: u16,
+    ts: u32,
+) -> Option<Option<(u16, Option<u16>)>> {
+    use crate::ce::part::Op;
+    match op {
+        Op::GrantTrigger => {
+            let once = prog
+                .trigger_by_routine(arg)
+                .is_some_and(|t| crate::trig_index::is_once_each_turn(&t))
+                .then_some((ts & u32::from(crate::trig_index::GRANT_TS_MASK)) as u16);
+            Some(Some((arg, once)))
+        }
+        Op::GrantActivated | Op::GrantStatic => Some(Some((arg, None))),
+        Op::RemoveAll => Some(None),
+        _ => None,
+    }
+}
+
 /// Records a layer-6 grant of protection from the filter `id` on `slot`
 /// (CR 702.16a, 613.1f), in walk order.
 pub(super) fn grant_protection(table: &mut [u32], slot: usize, id: u8) -> Result<(), DeriveError> {
@@ -310,12 +349,13 @@ pub(super) fn landwalk_part(
 pub(super) fn record(
     table: &mut [u32],
     o: usize,
-    grants: Option<Option<u16>>,
+    grants: Option<Option<(u16, Option<u16>)>>,
     prot: Option<(crate::ce::part::Op, u64, Option<super::chosen::Marks>)>,
     walk: Option<(crate::ce::part::Op, u64)>,
 ) -> Result<(), DeriveError> {
     match grants {
-        Some(Some(routine)) => grant(table, o, routine)?,
+        Some(Some((routine, Some(ts13)))) => grant_once_trigger(table, o, routine, ts13)?,
+        Some(Some((routine, None))) => grant(table, o, routine)?,
         Some(None) => revoke(table, o),
         None => {}
     }

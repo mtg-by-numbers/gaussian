@@ -54,6 +54,7 @@ pub const NON_TAG_VALUED: &[u16] = &[
     RING_LEVEL,
     DAMAGE_SEAT,
     DAMAGE_SEAT_ANY,
+    TRIG_ONCE_GRANT,
     CAST_THIS_TURN,
     READ_AHEAD,
     EXILE_PERMIT,
@@ -93,7 +94,7 @@ pub const NON_TAG_VALUED: &[u16] = &[
 /// `value` (`gx-blob::canon` mirrors this, pinned by `blob_link_tag`).
 #[inline]
 pub const fn is_ts_valued(id: u16) -> bool {
-    id == ACT_ONCE_GRANT
+    id == ACT_ONCE_GRANT || id == TRIG_ONCE_GRANT
 }
 
 /// Whether `id` is a per-turn mark, freed when any turn begins.

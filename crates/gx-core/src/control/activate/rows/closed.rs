@@ -21,17 +21,30 @@ use gx_view::{ce, chars, repl_index};
 
 use super::super::super::question::steady::{self, by};
 use super::super::costs::tap;
-use super::super::potential::manatrig;
-use super::super::{Ctx, GameStore, StepError, each};
+use super::super::{Ctx, GameStore, SLOT_WORDS, StepError, each};
+use super::heard::Triggers;
 use crate::replace;
 
-/// What the board says about every step.
+/// What the mana abilities of a seat could change.
 #[derive(Clone, Copy, Debug)]
+pub(super) struct Can {
+    /// See [`Board`].
+    pub(super) does: u8,
+    /// See [`Board`].
+    pub(super) far: bool,
+    /// The objects that a cost could take besides its source, or tap.
+    pub(super) taken: [u32; SLOT_WORDS],
+    /// Those that a cost could make leave, the source too.
+    pub(super) gone: [u32; SLOT_WORDS],
+}
+
+/// What the board says about every step.
+#[derive(Clone, Copy)]
 pub(super) struct Board {
     /// Mana is replaced as it is added (CR 106.12b, 614.1a).
     pub(super) mana: bool,
-    /// A triggered mana ability hears what mana abilities do (CR 605.1b, 106.12a).
-    pub(super) for_mana: bool,
+    /// The triggered mana abilities that hear what mana abilities do (CR 605.1b, 106.12a).
+    pub(super) triggers: Triggers,
     /// Something reads what is tapped.
     pub(super) tap: bool,
     /// Something reads what is there: on the battlefield, in a hand, in a graveyard.
@@ -42,13 +55,19 @@ pub(super) struct Board {
     pub(super) counters: bool,
     /// What the mana abilities of the seat could change ([`by`]).
     pub(super) does: u8,
+    /// Some mana ability puts a counter on another object than its source, or takes one from there.
+    pub(super) far: bool,
+    /// The objects that a cost of a mana ability could make leave their zone.
+    pub(super) gone: [u32; SLOT_WORDS],
+    /// Whether there is one.
+    pub(super) leaves: bool,
 }
 
-/// Reads it for `seat`; `does` is what its mana abilities could change.
+/// Reads it for `seat`; `can` is what its mana abilities could change.
 pub(super) fn board<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    does: u8,
+    can: &Can,
 ) -> Result<Board, StepError> {
     for v in [ViewId::Ce, ViewId::Chars, ViewId::ReplIndex] {
         cx.pull(v)?;
@@ -56,13 +75,16 @@ pub(super) fn board<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let watched = |cx: &mut Ctx<'_, '_, J, L, G, C>, k| tap::watched(cx, k);
     Ok(Board {
         mana: watched(cx, EventKind::AddMana),
-        for_mana: manatrig::adds_on_tap(cx, seat)?,
+        triggers: Triggers::read(cx, can)?,
         tap: steady::changes(cx, seat, by::TAP, None) || watched(cx, EventKind::Tap),
         there: steady::changes(cx, seat, by::MOVE | by::HAND | by::LAND, None),
         life: steady::changes(cx, seat, by::LIFE | by::SEAT, None)
             || watched(cx, EventKind::LoseLife),
         counters: steady::changes(cx, seat, by::COUNTER, None) || scoped(cx, facet::COUNTERS),
-        does,
+        does: can.does,
+        far: can.far,
+        gone: can.gone,
+        leaves: can.gone.iter().any(|&w| w != 0),
     })
 }
 

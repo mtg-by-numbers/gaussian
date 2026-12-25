@@ -50,6 +50,7 @@ mod evidence;
 mod exert;
 mod taphost;
 pub(super) use energy::{held as energy, most as energy_most};
+pub(super) use taphost::host;
 mod grant;
 pub(super) use counters::{amount_kind, have, remove_reps};
 pub(super) use grant::KEY as GRANT_KEY;

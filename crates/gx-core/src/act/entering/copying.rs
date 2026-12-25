@@ -376,7 +376,10 @@ fn record_row(rows: &[Event], ev: &Event) -> Option<usize> {
     let mv = (rows.iter()).position(|r| is(r, K::ZoneMove) && super::made_ref(r) == me)?;
     (mv + 1..rows.len())
         .take_while(|&i| rows.get(i).is_some_and(|r| !is(r, K::ZoneMove)))
-        .find(|&i| rows.get(i).is_some_and(|r| is(r, K::CeAdd) && r.b != 0))
+        .find(|&i| {
+            rows.get(i)
+                .is_some_and(|r| is(r, K::CeAdd) && r.b != 0 && !super::changed::is(r))
+        })
 }
 
 /// The flag of a copy's record row while phase 1 runs: what the copied card does itself as it enters is an
@@ -520,8 +523,10 @@ where
     let mv = *rows.ev.get(mi).ok_or(ReplError::Staging)?;
     let face = super::meld::face(rows.rows(), &mv);
     let made = super::exceptions::Exceptions::of(rows.rows(), &mv);
-    Ok(super::remove_all::check(g, d, pcx, (si, face, made), &mv)?
-        || !copied_aura(g, d, pcx, rows, (mi, first, at), last)?)
+    Ok(
+        super::remove_all::check(g, d, pcx, (si, face, made), (&mv, rows.rows()))?
+            || !copied_aura(g, d, pcx, rows, (mi, first, at), last)?,
+    )
 }
 
 /// What a copy of the Aura value `v` does to the move `mi` of `rows` (CR 707.5, 303.4f, 303.4g),
@@ -562,6 +567,9 @@ where
     }
     if out == Outcome::Stay {
         rows.remove(mi);
+        super::changed::drop_after(rows, mi);
+    } else {
+        super::changed::drop_after(rows, mi + 1);
     }
     Ok(false)
 }

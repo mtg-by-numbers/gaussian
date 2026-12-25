@@ -15,7 +15,7 @@
 
 #[path = "worn.rs"]
 mod worn;
-pub use worn::{fill_host_of, fill_worn, fill_worn_walk};
+pub use worn::{fill_host_entry, fill_host_of, fill_worn, fill_worn_walk};
 
 use super::{ChEntry, ID, ch_flag, kw};
 use crate::ce::part::{Op, Part, Program, copy_val};

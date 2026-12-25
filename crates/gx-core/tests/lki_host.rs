@@ -716,7 +716,7 @@ fn activated_ability_source_sacrificed_reads_its_row_host() {
     assert_eq!(w.g.seats[usize::from(s1)].life, 23);
     assert!(store::resolve(w.g.regions().slots, host).is_none());
 
-    // 3. Host leaves before resolution: snapshot host no longer resolves -> None (CR 400.7).
+    // 3. Host leaves after source: host LKI gives controller (CR 608.2h); DESTROY no-ops (400.7).
     let (mut w, s1, host, halo) = setup_halo(&book, 9, CARD_HALO, true);
     let armed = gx_alloc::check::arm();
     let dec = w.activate_in_main1(halo);
@@ -724,7 +724,7 @@ fn activated_ability_source_sacrificed_reads_its_row_host() {
     w.destroy_all(&[host]).expect("destroy host");
     let _ = w.drain_stack(dec);
     assert_eq!(armed.disarm(), 0);
-    assert_eq!(w.g.seats[usize::from(s1)].life, 20);
+    assert_eq!(w.g.seats[usize::from(s1)].life, 23);
 
     // 4. Host phases out before resolution: snapshot host reads None (CR 702.26b).
     let (mut w, s1, host, halo) = setup_halo(&book, 10, CARD_HALO, true);

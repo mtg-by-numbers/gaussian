@@ -130,6 +130,11 @@ const ALLOWED: &[(&str, &str, &str)] = &[
     ),
     (
         "gx-blob/src/canon/rewrite.rs",
+        "0x7E0E",
+        "mirror of link::TRIG_ONCE_GRANT (gx-blob cannot import gx-core), pinned by blob_link_tag",
+    ),
+    (
+        "gx-blob/src/canon/rewrite.rs",
         "0x7E0B",
         "mirror of link::DAMAGE_PAIR (gx-blob cannot import gx-core), pinned by blob_link_tag",
     ),

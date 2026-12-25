@@ -8,10 +8,15 @@
 //! | the same `Transition`, the `Move` returning the cards an earlier exile left in exile (`InZone { zone: Exile, objects: Transition { phase: After, result: r } }`; "exile it, then return that card ... it gains first strike") | `ObjSet::Created(i)`, the exile read as `MovedWhere(j, Zone(Exile))` | 400.7, 406.1, 608.2c |
 //!
 //! `m1_thisway` asks [`run`] while it resolves a node and [`moved`] when it
-//! reads one back; any other read of such a move keeps its refusal. A change of
-//! the card types of what a zone set's move put there refuses
-//! `shape:group enters with other types`: the group must enter already changed
-//! (CR 611.2e), and the engine applies the change once it is there.
+//! reads one back; any other read of such a move keeps its refusal.
+//!
+//! An effect with no end that changes the types or colours of what a zone set's
+//! move put there ("they are artifacts ...") is on the group as it enters
+//! ([`says_is`], CR 611.2e): `ObjSet::Entering(i)`. The release has no verb, but
+//! what a text says a permanent "becomes" sets its power and toughness too; that
+//! shape refuses `shape:group enters with other types`. A keyword or an ability alone is
+//! gained once the group is there. `tests/arrival_changes_target.rs` lists
+//! every card of the release this reads so.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
@@ -32,6 +37,10 @@ pub const HOOKS: Hooks = Hooks::NONE;
 /// battlefield: the set is the objects that arrived, read as `ObjSet::Created`.
 const ENTERED: &str = "entered";
 
+/// The member beside [`ENTERED`] when the effect is on the objects as they
+/// enter: the set is read as `ObjSet::Entering` (CR 611.2e).
+const ENTERS: &str = "enters";
+
 /// The member `look_read::taken_mark` puts on a bare `Transition` it resolved:
 /// the cards a look took (CR 608.2c, 701.20a).
 pub(in crate::lower) const TAKEN: &str = "taken";
@@ -40,7 +49,9 @@ pub(in crate::lower) const TAKEN: &str = "taken";
 /// the cards a look took when `look_read::taken_mark` did.
 pub(super) fn moved(v: &Value) -> Result<ObjSet, Refusal> {
     let i = index(v)?;
-    Ok(if v.get(ENTERED).is_some() {
+    Ok(if v.get(ENTERS).is_some() {
+        ObjSet::Entering(i)
+    } else if v.get(ENTERED).is_some() {
         ObjSet::Created(i)
     } else if v.get(TAKEN).is_some() {
         ObjSet::MovedWhere(i, Box::new(Filter::Any))
@@ -125,19 +136,32 @@ fn transition(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     if instructions(&upto)?.len() != before + 1 {
         return Ok(None);
     }
-    if sets_card_types(args(op_j)) {
-        return Err(shape("group enters with other types"));
-    }
     let idx = i64::try_from(before).map_err(|_| shape("this way source"))?;
-    Ok(Some(with(&with(n, EFFECT, Value::Int(idx)), ENTERED, Value::Bool(true))))
+    let made = with(&with(n, EFFECT, Value::Int(idx)), ENTERED, Value::Bool(true));
+    Ok(Some(if says_is(args(op_j))? {
+        with(&made, ENTERS, Value::Bool(true))
+    } else {
+        made
+    }))
 }
 
-/// Whether the effect `a` changes the card types of what it affects.
-fn sets_card_types(a: &Value) -> bool {
-    const KINDS: [&str; 4] = ["SetCardTypes", "ReplaceCardTypes", "AddCardType", "RemoveCardType"];
-    a.get("changes")
-        .and_then(Value::arr)
-        .is_some_and(|cs| cs.iter().any(|c| kind(c).is_some_and(|k| KINDS.contains(&k))))
+/// Whether the effect `a` says what the objects are, so that they enter so (CR 611.2e): it has no end
+/// and changes their types or colours. Refuses one that sets their size as well.
+fn says_is(a: &Value) -> Result<bool, Refusal> {
+    const KINDS: [&str; 6] =
+        ["SetCardTypes", "ReplaceCardTypes", "AddCardType", "RemoveCardType", "Subtypes", "Colors"];
+    let has = |ks: &[&str]| {
+        a.get("changes")
+            .and_then(Value::arr)
+            .is_some_and(|cs| cs.iter().any(|c| kind(c).is_some_and(|k| ks.contains(&k))))
+    };
+    if !has(&KINDS) {
+        return Ok(false);
+    }
+    if has(&["SetBasePowerToughness"]) || a.get("duration").and_then(Value::str) != Some("Indefinite") {
+        return Err(shape("group enters with other types"));
+    }
+    Ok(true)
 }
 
 /// Whether a `Move`'s objects are a zone set, or the cards an earlier exile
