@@ -172,7 +172,8 @@ fn marked_effect(ins: &[Value], j: usize) -> Swap<Value> {
     // CR 608.2c, 107.1b: "that much" in the trigger's body reads what the
     // payment it follows paid (`Expr::Performed(i)`, the payment's index).
     let op = match r {
-        Some(r) if paid(ins, j, r) => with(&op, "args", with(args(&op), "body", marked(args(&op).get("body"), r))),
+        // The same of "that many" cards a pick discarded (CR 603.12, 701.9b).
+        Some(r) if paid(ins, j, r) || picked(ins, j, r) => with(&op, "args", with(args(&op), "body", marked(args(&op).get("body"), r))),
         _ => op,
     };
     Ok(Some(with(inst, "args", with(x, "operation", op))))
@@ -201,7 +202,7 @@ fn index(ins: &[Value], j: usize, r: Option<i64>) -> Result<i64, Refusal> {
 
 /// Whether the instruction `ins[at]` acts on the set the instruction right
 /// before it chose (`ChooseObjects`, then an operation on `Selected` of it).
-fn chose(ins: &[Value], at: usize) -> bool {
+pub(super) fn chose(ins: &[Value], at: usize) -> bool {
     let Some(prev) = at.checked_sub(1).map(|i| &ins[i]) else {
         return false;
     };
@@ -235,11 +236,39 @@ fn paid(ins: &[Value], j: usize, r: i64) -> bool {
         })
 }
 
-/// `v` with each `Performed` node naming result `r` marked [`CARRIED`].
+/// Whether the instruction before `j` whose `result` is `r` discards the cards the one before
+/// it picked (`super::picked_discard`).
+fn picked(ins: &[Value], j: usize, r: i64) -> bool {
+    ins[..j].iter().enumerate().any(|(at, x)| {
+        kind(x) == Some("Effect")
+            && args(x).get("result").and_then(Value::int) == Some(r)
+            && kind(args(x).get("operation").unwrap_or(&Value::Null)) == Some("DiscardObjects")
+            && chose(ins, at)
+    })
+}
+
+/// Whether `v` counts the objects result `r` moved, as they were before it.
+fn counts(v: &Value, r: i64) -> bool {
+    let t = args(v);
+    kind(v) == Some("CountObjects")
+        && kind(t) == Some("Transition")
+        && args(t).get("phase").and_then(Value::str) == Some("Before")
+        && args(t).get("result").and_then(Value::int) == Some(r)
+}
+
+/// `v` with each `Performed` node naming result `r`, and each count of the objects it moved,
+/// marked [`CARRIED`].
 fn marked(v: Option<&Value>, r: i64) -> Value {
     match v {
         Some(Value::Obj(m)) => {
             let node = Value::Obj(m.clone());
+            if counts(&node, r) {
+                return Value::Obj(vec![
+                    ("kind".into(), Value::Str("Performed".into())),
+                    ("args".into(), Value::Int(r)),
+                    (EFFECT.into(), Value::Int(CARRIED)),
+                ]);
+            }
             let hit = kind(&node) == Some("Performed") && args(&node).int() == Some(r);
             let out = m.iter().map(|(k, x)| (k.clone(), marked(Some(x), r))).collect();
             let out = Value::Obj(out);

@@ -1,0 +1,90 @@
+# Four seats. A real sorcery (Oracle id 2dc6da5d-c4d1-4f2c-8f46-11a935bc0044) has a target
+# player reveal three cards from their hand; its controller chooses one of them and that
+# player discards it. The player who holds the hand picks what is shown (CR 608.2d);
+# every player sees those three and no other (CR 701.20a); only a shown card can be
+# chosen; and the player who held it is the one who discards it (CR 701.9a), so an
+# enchantment that hears an opponent discard takes 2 life from that player.
+scenario a-real-hand-shows-three-cards-its-owner-picks-and-loses-one
+cites 701.20a 701.9a
+source cr-rule 701.20a
+seats 4
+format commander
+tag multiplayer oracle discard reveal cast targets
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Gray Golem" oracle 24e48968-bfeb-4965-9e06-8b04397fcb53
+def "Port Goblin" oracle 343ecf2f-0bbc-4840-8fb3-f5f61b26e76f
+def "Pale Watcher" oracle a4aec0d6-13fa-4709-b1a9-2f483f032744
+def "Hard Bargain" oracle 2dc6da5d-c4d1-4f2c-8f46-11a935bc0044
+
+[setup]
+card p1 hand "Hard Bargain" as @one
+card p1 battlefield "Pale Watcher" as @w
+card p2 hand "Moss Bear" as @a
+card p2 hand "Hill Brute" as @b
+card p2 hand "Pale Field" as @c
+card p2 hand "Gray Golem" as @d
+card p2 hand "Port Goblin" as @e
+mana p1 {B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+offered choose @a
+offered choose @b
+offered choose @c
+offered choose @d
+offered choose @e
+not-offered choose done
+
+[actions]
+p2 choose @a
+p2 choose @c
+p2 choose @e
+
+[expect]
+decision p1 choose
+known @a p1
+known @c p3
+known @e p4
+not-known @b p1
+not-known @d p3
+offered choose @a
+offered choose @c
+offered choose @e
+not-offered choose @b
+not-offered choose @d
+not-offered choose done
+
+[actions]
+p1 choose @e
+
+[expect]
+zone @e graveyard
+zone @a hand
+zone @c hand
+count p2 hand 4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+life p2 38
+life p1 40

@@ -40,10 +40,10 @@ pub(crate) mod row;
 mod union;
 use super::{Compiled, Text, amount, filter_ref_regs, resolve_obj};
 use crate::filter::Refusal;
-use gx_ir::effect::Effect;
 use gx_ir::filter::{Filter, ObjRef, PlayerRef};
 use gx_ir::flow::Cond as C;
 use gx_ir::value::{Cmp, Value};
+use gx_ir::{discard::Discard, effect::Effect};
 use gx_prog::filter::prop;
 pub(super) use row::{cond, members};
 use union::{act, batch_ones_of, draw_or_mill_union, is_batch, union_draw_or_mill};
@@ -171,7 +171,7 @@ fn may_by(
         }
         Some(Effect::Discard(x)) => matches!(
             **x,
-            gx_ir::discard::Discard::Cards { players: gx_ir::filter::PlayerSet::One(p), .. } if p == *who
+            Discard::Cards { players: gx_ir::filter::PlayerSet::One(p), .. } | Discard::Picked { player: p, .. } if p == *who
         ),
         _ => false,
     };
@@ -296,7 +296,6 @@ fn try_may_pick(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Option<Result<(), Refusal>> {
-    use gx_ir::discard::Discard;
     use gx_ir::effect::Destination;
     use gx_ir::filter::{ObjSet, PlayerSet, Zone};
     if crate::toggle::on("may-set-yes-no")
@@ -354,6 +353,7 @@ fn try_may_pick(
             }
             may_discard_one(c, t)
         }
+        Effect::Discard(x) => super::discard::may(x, c, t)?,
         _ => return None,
     };
     Some(run.and_then(|()| may_pick_rest(rest, c, t)))

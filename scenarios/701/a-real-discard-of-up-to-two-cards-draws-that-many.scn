@@ -1,0 +1,86 @@
+# Four seats. A mode of a real instant (Oracle id f7e55117-69fb-412e-b16e-d92e0f95f629)
+# has its controller discard up to two cards and then draw that many. The player picks
+# as the instruction runs (CR 608.2d): one card, then none, then two; the cards go from
+# the hand to the graveyard (CR 701.9a) and as many are drawn as were discarded (CR
+# 608.2c).
+scenario a-real-discard-of-up-to-two-cards-draws-that-many
+cites 701.9a
+source cr-rule 701.9a
+seats 4
+format commander
+tag multiplayer oracle discard modal cast
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Burnt Offer" oracle f7e55117-69fb-412e-b16e-d92e0f95f629
+
+[setup]
+card p1 hand "Burnt Offer" as @one
+card p1 hand "Burnt Offer" as @two
+card p1 hand "Burnt Offer" as @three
+card p1 hand "Moss Bear" as @a
+card p1 hand "Hill Brute" as @b
+card p1 hand "Pale Field" as @c
+mana p1 {3}{R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one mode 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @b
+offered choose @c
+offered choose @two
+offered choose done
+
+[actions]
+p1 choose @a
+p1 choose done
+
+[expect]
+decision p1 priority main1
+zone @a graveyard
+zone @b hand
+count p1 library 7
+count p1 hand 5
+
+[actions]
+p1 cast @two mode 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+
+[expect]
+decision p1 priority main1
+zone @b hand
+count p1 library 7
+count p1 hand 4
+
+[actions]
+p1 cast @three mode 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @b
+p1 choose @c
+
+[expect]
+decision p1 priority main1
+zone @b graveyard
+zone @c graveyard
+count p1 library 5
+count p1 hand 3
