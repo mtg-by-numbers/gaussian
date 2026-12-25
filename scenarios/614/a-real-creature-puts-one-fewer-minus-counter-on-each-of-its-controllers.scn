@@ -12,7 +12,7 @@ def "Card A" oracle 79770e65-740a-44c7-bea2-a24e6a722c22
 def "Card B" oracle cf5b1cf9-dcd3-44d1-b8b2-338651ebb2a1
 def "Card C" oracle 0040db73-ac11-4c15-a1ac-5a2c4c085f09
 def "Card D" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
-def "Card E" oracle 34ceb733-0329-4c1b-8d75-25c34fd4400f
+def "Card E" oracle 18202185-f9d4-446a-b34e-fae9800240f9
 
 [setup]
 card p1 battlefield "Card A" as @less
