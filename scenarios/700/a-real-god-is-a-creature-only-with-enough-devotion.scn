@@ -1,0 +1,62 @@
+# A real God is no creature while its controller's devotion to green is less than five (Oracle id
+# 43674fdf-496f-42dc-8a0a-5c42a7c7d910). It counts itself and a creature that costs {G}{G}{G}: four.
+# The {W}{W} of a third permanent and the opponent's {G} do not count, so it is an enchantment and no
+# creature, and its creature type goes with the card type; it still gives trample to the others. A
+# creature of {G} makes it five: a 6/6 creature and a God, until that creature is destroyed
+# (CR 205.1a, 700.5, 604.1).
+scenario a-real-god-is-a-creature-only-with-enough-devotion
+cites 700.5
+source cr-rule 700.5
+seats 2
+format duel
+tag layers oracle
+def "Hunt Keeper" oracle 43674fdf-496f-42dc-8a0a-5c42a7c7d910
+def "Triple Beast" oracle 0ee14128-3bec-4b65-8ee4-619337d4ed45
+def "Lone Scout" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Pale Charger" oracle 29233aa4-3fa0-4074-ad0f-c8e7101052f3
+def "Quick Snuff" oracle 59e7f2ae-4535-4191-98be-3e65b6b2befa
+
+[setup]
+card p1 battlefield "Hunt Keeper" as @god
+card p1 battlefield "Triple Beast" as @three
+card p1 battlefield "Pale Charger" as @white
+card p1 hand "Lone Scout" as @one
+card p2 battlefield "Lone Scout" as @theirs
+card p2 hand "Quick Snuff" as @snuff
+mana p1 {G}
+mana p2 {1}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-type @god creature
+has-type @god enchantment
+not-subtype @god God
+is-legendary @god
+has-keyword @god indestructible
+has-keyword @three trample
+
+[actions]
+p1 cast @one
+p1 pass
+p2 pass
+
+[expect]
+has-type @god creature
+has-type @god enchantment
+subtype @god God
+power @god 6
+toughness @god 6
+not-keyword @god trample
+
+[actions]
+p1 pass
+p2 cast @snuff target @one
+p2 pass
+p1 pass
+
+[expect]
+not-type @god creature
+not-subtype @god God

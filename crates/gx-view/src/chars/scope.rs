@@ -523,6 +523,7 @@ impl Walk<'_, '_> {
                     .is_some_and(|s| s.life >= i32::from(n))
             }
             c if crate::ce::cond::is_yard(c) => self.yard_holds(e, ctl),
+            static_cond::DEVOTION_AT_LEAST => self.devotion_holds(e, ctl),
             static_cond::TURN_HISTORY => self.history_holds(e, ctl),
             static_cond::OPPONENT_SEAT_COUNTERS => self.opponent_seat_counters_holds(e, ctl),
             static_cond::LINKED_CREATURE_CARD => {
@@ -651,6 +652,7 @@ impl Walk<'_, '_> {
                     .is_some_and(|s| s.life >= i32::from(n))
             }
             c if crate::ce::cond::is_yard(c) => self.yard_holds(e, ctl),
+            static_cond::DEVOTION_AT_LEAST => self.devotion_holds(e, ctl),
             static_cond::TURN_HISTORY => self.history_holds(e, ctl),
             static_cond::OPPONENT_SEAT_COUNTERS => self.opponent_seat_counters_holds(e, ctl),
             static_cond::LINKED_CREATURE_CARD => {

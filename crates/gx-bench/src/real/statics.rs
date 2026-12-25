@@ -109,6 +109,7 @@ fn rule_layer(b: u16) -> u8 {
 /// The `gx-view` part of one compiled part row, and whether it is a
 /// characteristic-defining ability (CR 604.3).
 fn part_of(r: &PartRow, card: u16) -> Part {
+    let link = linked::arg;
     let (layer, op, arg, p, t, cda) = match r.op {
         COp::ModPt { p, t } => (layer::L7C, Op::ModPt, 0, p, t, false),
         COp::AddKeywords(k) => (layer::L6, Op::AddKeywords, k, 0, 0, false),
@@ -118,6 +119,9 @@ fn part_of(r: &PartRow, card: u16) -> Part {
         COp::SetPt { p, t } => (layer::L7B, Op::SetPt, 0, p, t, false),
         COp::AddTypes(m) => (layer::L4, Op::AddTypes, u64::from(m), 0, 0, false),
         COp::SetTypes(m) => (layer::L4, Op::SetTypes, u64::from(m), 0, 0, false),
+        COp::RemoveTypes(m) => (layer::L4, Op::RemoveTypes, u64::from(m), 0, 0, false),
+        COp::RemoveSubtypes(a) => (layer::L4, Op::RemoveSubtypes, a, 0, 0, false),
+        COp::Switch => (layer::L7D, Op::Switch, 0, 0, 0, false),
         COp::AddColors(m) => (layer::L5, Op::AddColors, u64::from(m), 0, 0, false),
         COp::SetColors(m) => (layer::L5, Op::SetColors, u64::from(m), 0, 0, false),
         COp::RemoveAll => (layer::L6, Op::RemoveAll, 0, 0, 0, false),
@@ -130,14 +134,7 @@ fn part_of(r: &PartRow, card: u16) -> Part {
         COp::AddChosenType => (layer::L4, Op::AddChosenType, 0, 0, 0, false),
         // CR 607.2a, 613.4b, 613.1d: the last linked card's size and creature
         // types, read from the link rows each walk (D-M2).
-        COp::SetPtLinked(n) => (
-            layer::L7B,
-            Op::SetPt,
-            linked::arg(linked::SET_PT, n),
-            0,
-            0,
-            false,
-        ),
+        COp::SetPtLinked(n) => (layer::L7B, Op::SetPt, link(linked::SET_PT, n), 0, 0, false),
         COp::AddTypesLinked(n) => (
             layer::L4,
             Op::AddChosenType,

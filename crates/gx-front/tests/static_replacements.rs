@@ -125,7 +125,10 @@ fn every_other_shape_keeps_the_refusal() {
     );
     assert!(matches!(
         ability::ability(&a),
-        Ok(Ability::Replacement(Repl::PreventDamage { players: None, .. }))
+        Ok(Ability::Replacement(Repl::PreventDamage {
+            players: None,
+            ..
+        }))
     ));
 
     // The prevention body must be the whole body.
@@ -267,7 +270,10 @@ fn token_change_lowers() {
     assert_eq!(token.face.subtypes, ["Frog"]);
     assert!(matches!(
         lowered(0, event),
-        Ok(Ability::Replacement(Repl::TokensChange { instead: true, .. }))
+        Ok(Ability::Replacement(Repl::TokensChange {
+            instead: true,
+            ..
+        }))
     ));
     // A count of the event with the copies kept is "that many more": a limit
     // of its own (see `token_change_with_a_limit_lowers`). No copy and one
@@ -355,13 +361,19 @@ fn token_change_with_a_limit_lowers() {
     // The creator, with no kind, is the controller's row.
     assert!(matches!(
         lowered(("null", YOU), ANY, 1, one),
-        Ok(Ability::Replacement(Repl::TokensChange { instead: false, .. }))
+        Ok(Ability::Replacement(Repl::TokensChange {
+            instead: false,
+            ..
+        }))
     ));
     // Neither, or both, names no one creator.
     assert!(lowered(("null", "null"), ANY, 1, one).is_err());
     assert!(lowered((YOU, YOU), ANY, 1, one).is_err());
-    let Ok(Ability::Replacement(Repl::TokensOf { kind: k, that_many, change })) =
-        lowered((YOU, "null"), kind, 0, many)
+    let Ok(Ability::Replacement(Repl::TokensOf {
+        kind: k,
+        that_many,
+        change,
+    })) = lowered((YOU, "null"), kind, 0, many)
     else {
         panic!("a kind of token wraps the change");
     };
@@ -370,7 +382,10 @@ fn token_change_with_a_limit_lowers() {
     assert!(matches!(*change, Repl::TokensChange { instead: true, .. }));
     assert!(matches!(
         lowered((YOU, "null"), ANY, 1, many),
-        Ok(Ability::Replacement(Repl::TokensOf { that_many: true, .. }))
+        Ok(Ability::Replacement(Repl::TokensOf {
+            that_many: true,
+            ..
+        }))
     ));
 }
 
@@ -386,7 +401,11 @@ fn optional_token_replacement_lowers() {
             "colors":[],"name":"FromSubtypes","power_toughness":[{{"kind":"Constant","args":2}},
             {{"kind":"Constant","args":2}}],"subtypes":["{name}"],"supertypes":[]}}}},"words":"Rules"}}"#
         );
-        let tokens = if name.is_empty() { String::new() } else { token };
+        let tokens = if name.is_empty() {
+            String::new()
+        } else {
+            token
+        };
         let change = modify(&format!(
             r#"{{"ReplaceTokens":{{"copies":{copies},"tokens":[{tokens}]}}}}"#
         ));
@@ -405,7 +424,11 @@ fn optional_token_replacement_lowers() {
             r#"{{"kind":"ChooseAction","args":{{"actor":{actor},"options":[{}],"villainous":false}}}}"#,
             options.join(",")
         );
-        ability::ability(&replacement("Battlefield", &event, &[effect(4294967295, &choose)]))
+        ability::ability(&replacement(
+            "Battlefield",
+            &event,
+            &[effect(4294967295, &choose)],
+        ))
     };
     let keep = face("", 1, many);
     let cat = face("Cat", 0, many);
@@ -422,5 +445,70 @@ fn optional_token_replacement_lowers() {
     assert!(lowered(r#"{"kind":"All"}"#, &[cat.clone(), keep.clone()]).is_err());
     assert!(lowered(YOU, &[cat.clone(), dog.clone()]).is_err());
     assert!(lowered(YOU, &[keep.clone(), cat.clone()]).is_err());
-    assert!(lowered(YOU, &[face("Cat", 0, r#"{"kind":"Constant","args":1}"#), keep]).is_err());
+    assert!(
+        lowered(
+            YOU,
+            &[face("Cat", 0, r#"{"kind":"Constant","args":1}"#), keep]
+        )
+        .is_err()
+    );
+}
+
+/// A replacement of the counters put on this permanent, with number `to`.
+fn put_counters(more: &str, to: &str) -> Value {
+    let event = format!(
+        r#"{{"Counters":{{"kind":null,"objects":{{"kind":"SameObject","args":{{"kind":"Source"}}}},
+        "by":null,{more}}}}}"#
+    );
+    let change = modify(&format!(r#"{{"SetAmount":{to}}}"#));
+    replacement("Battlefield", &event, &[effect(0, &change)])
+}
+
+/// CR 122.6, 614.1a: another number of counters put on this permanent; counters
+/// on players, those only an effect puts and any other number refuse by name.
+#[test]
+fn another_number_of_counters_put_on_this_permanent() {
+    use gx_front::ir::put_counters::{CounterChange, PutCounters, Putter};
+    let plain = r#""players":null,"effect_only":false"#;
+    let pair = |k: &str, n: i64| {
+        format!(
+            r#"{{"kind":"{k}","args":[{{"kind":"EventAmount"}},{{"kind":"Constant","args":{n}}}]}}"#
+        )
+    };
+    for (to, change) in [
+        (pair("Add", 1), CounterChange::Plus(1)),
+        (pair("Multiply", 2), CounterChange::Times(2)),
+        (pair("Subtract", 1), CounterChange::Minus(1)),
+    ] {
+        assert_eq!(
+            ability::ability(&put_counters(plain, &to)),
+            Ok(Ability::Replacement(Repl::PutCounters(Box::new(
+                PutCounters {
+                    kind: None,
+                    objects: gx_front::ir::filter::Filter::SameObject(
+                        gx_front::ir::filter::ObjRef::Source
+                    ),
+                    by: Putter::Any,
+                    change,
+                }
+            ))))
+        );
+    }
+    let one = pair("Add", 1);
+    for (more, to, want) in [
+        (
+            format!(r#""players":{YOU},"effect_only":false"#),
+            &one,
+            "replaced counters on players",
+        ),
+        (
+            r#""players":null,"effect_only":true"#.into(),
+            &one,
+            "replaced counters of an effect",
+        ),
+        (plain.into(), &pair("Add", 0), "replaced counter number"),
+    ] {
+        let err = format!("{:?}", ability::ability(&put_counters(&more, to)));
+        assert!(err.contains(want), "{err}");
+    }
 }

@@ -560,6 +560,10 @@ pub enum Repl {
         /// The spells they can't cast, as each would be on the stack.
         spells: Filter,
     },
+    // #7307 (D-LABEL append)
+    /// "If one or more counters would be put on a permanent, another number of
+    /// them is put on it instead" (CR 122.6, 614.1a).
+    PutCounters(Box<crate::put_counters::PutCounters>),
 }
 
 /// One ability of a face.
