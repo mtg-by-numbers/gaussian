@@ -1,0 +1,36 @@
+# Four seats. A real 2/1 with ascend has flying as long as its controller has the city's
+# blessing (Oracle id 0b6db929-1b6a-4372-8146-aa047258b552). p1 and p3 control one each and
+# have ten permanents: both have the blessing, since any number of players may (CR 702.131).
+# p2 controls one and five permanents, and neither blessing gives p2's creature flying.
+scenario a-real-ascend-creature-reads-its-own-controllers-blessing
+cites 702.131
+source cr-rule 702.131c
+seats 4
+format commander
+tag oracle multiplayer keyword status continuous
+def "Quiet Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Dusk Recruit" oracle 0b6db929-1b6a-4372-8146-aa047258b552
+
+[setup]
+card p1 battlefield "Dusk Recruit" as @x
+card p2 battlefield "Dusk Recruit" as @y
+card p3 battlefield "Dusk Recruit" as @z
+card p1 battlefield "Quiet Wood" x 9
+card p2 battlefield "Quiet Wood" x 4
+card p3 battlefield "Quiet Wood" x 9
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+[expect]
+designated p1 citys-blessing
+not-designated p2 citys-blessing
+designated p3 citys-blessing
+has-keyword @x flying
+not-keyword @y flying
+has-keyword @z flying

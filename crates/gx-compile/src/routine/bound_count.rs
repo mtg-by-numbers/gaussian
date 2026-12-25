@@ -33,6 +33,12 @@ pub(super) fn filter(f: &Filter, k: u8, to: Relation) -> Filter {
                 *c,
                 Value::Expr(Box::new(Expr::Most(*q, within(s, k, to)))),
             ),
+            // CR 208.1: "the least power among creatures that player controls".
+            Expr::Least(q, s) => Filter::Compare(
+                *p,
+                *c,
+                Value::Expr(Box::new(Expr::Least(*q, within(s, k, to)))),
+            ),
             _ => f.clone(),
         },
         other => other.clone(),
@@ -81,6 +87,8 @@ pub(super) fn set(s: &ObjSet, k: u8, r: u8) -> ObjSet {
             filter: filter(f, k, to(r)),
         },
         ObjSet::MovedBefore(i, f) => ObjSet::MovedBefore(*i, Box::new(filter(f, k, to(r)))),
+        // CR 108.3, 608.2c: "the cards they discarded this way" are those they own.
+        ObjSet::MovedWhere(i, f) => ObjSet::MovedWhere(*i, Box::new(filter(f, k, to(r)))),
         ObjSet::Union(v) => ObjSet::Union(v.iter().map(|x| set(x, k, r)).collect()),
         other => other.clone(),
     }

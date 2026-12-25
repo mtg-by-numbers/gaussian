@@ -244,6 +244,8 @@ fn planned(e: &Effect, seen: &mut Seen) {
         // SB-CHOOSE-CARDS: the chooser and the cards chosen among.
         Effect::ChooseCards(x) => picks(core::slice::from_ref(&**x), seen),
         Effect::ChooseCardsTogether(x) => picks(x, seen),
+        // CR 608.2h: the mana that stays is made by the production inside.
+        Effect::AddManaPersists(made, _) => super::effect(made, seen),
         // CR 118.9: the linked card is not a target of this instruction; CR
         // 603.12: a reflexive trigger's body is its own routine's; CR
         // 701.34a, 104.3e, 700.2b: these read no target.

@@ -482,7 +482,9 @@ attacks the player; a planeswalker the opponent controls is not offered.
 A defined token that enters attacking (`Effect::CreateTokensAttacking`,
 `gx-compile::routine::tokens`, 508.4, 506.3) is collected (`COLLECT_NEXT`), then
 each token is `ENTER_ATTACKING` what its source attacks (`GET #ATTACKED`, dead
-for an enchantment), again at the first live opponent, and `RESELECT`ed. Inside
+for an enchantment), again at the first live opponent of the ability's controller,
+then at that controller (the token's own controller may be that opponent), and
+`RESELECT`ed by the token's controller. Inside
 a for-each-opponent loop it is `ENTER_ATTACKING` at the loop's seat, with no
 choice. The token is never declared; one that may not attack only enters. One
 token for each opponent (`players::attacking`) is made in one batch: the seats
@@ -491,7 +493,8 @@ and `BATCH_CLOSE` (603.2c), then each collected token is `ENTER_ATTACKING` the
 seat of the same digit. "That player or a planeswalker they control"
 (`Effect::CreateTokensAttackingOrWalker`) adds `RESELECT token, seat + 1`: the
 second operand of `RESELECT` narrows the defenders offered to that seat and the
-planeswalkers it controls (0: every defender), so one defender is no question
+planeswalkers it controls (0: every defender; 256 added: the creature's
+controller chooses, not the ability's), so one defender is no question
 (508.4, 508.7, 101.3). A player the triggering event names lowers to
 `ENTER_ATTACKING` at `ctx.event_a`, with no choice.
 

@@ -218,7 +218,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::OneGoaderCounts, &["701.15c"]),
     (M::RepeatGoadAddsRequirement, &["701.15d"]),
     (M::SuspectEndsAtEot, &["701.60", "701.60a"]),
-    (M::UnsuspectIgnored, &["701.60a"]),
     (M::SuspectCanBlock, &["701.60c"]),
     (M::RepeatSuspectReapplies, &["701.60d"]),
     (M::RingBearerCondIgnored, &["701.54e"]),
@@ -236,6 +235,8 @@ pub const ALL: &[(M, &[&str])] = &[
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    // The two scenarios in which a suspected creature is suspected no longer.
+    (M::UnsuspectIgnored, &["701.60a"], &["suspect-grants-menace-and-prevents-blocking", "a-real-second-suspect-adds-nothing-and-one-end-ends-it"]),
     // The countered spells that go to a graveyard: a spell that can't be
     // countered, or an aftermath half (exiled however it leaves the stack),
     // never reaches the point.

@@ -93,7 +93,7 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
                 check(out == (f.word == "phased-out"), format!("phased out {out}"))
             }
         },
-        ("suspected" | "not-suspected", [Arg::Handle(h)]) => match g.live_slot(h) {
+        ("suspected" | "not-suspected", [Arg::Handle(h)]) => match g.live_slot(h).or_else(|| g.follow(h)) {
             None => Observed::Differs("no live object".into()),
             Some(si) => {
                 let has = is_suspected(g, si);

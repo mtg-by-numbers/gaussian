@@ -66,6 +66,18 @@ pub(super) fn pair_cond(
     if got.0.kind != cond::NONE || got.1 != 0 {
         return Err("engine:block pair other with a condition".into());
     }
+    // CR 702.110b: the creature sacrificed to an exploit.
+    if matches!(ev, TriggerEvent::Exploits(_)) {
+        return Ok((
+            Cond {
+                kind: cond::EXPLOITED_OTHER,
+                filter: filter::compile(other, Site::Other, st)?,
+                cmp: cmp::EQ,
+                value: 0,
+            },
+            0,
+        ));
+    }
     // The blocked creature's row reads the blocker as the other one, and a row
     // about the object dealt damage reads the source of that damage (CR 120.3).
     let value = match ev {

@@ -179,7 +179,11 @@ fn line_with(e: &Effect, upto: bool, c: &mut Compiled, t: &mut Text<'_>) -> Resu
     if !late {
         capture(set_reg, many, t)?;
     }
-    t.lines.push(format!("MOVE_SET s{set_reg}, #3, #2"));
+    // CR 608.2h: "each player who can't" reads who controlled each permanent, as it last was.
+    t.lines.push(format!(
+        "MOVE_SET s{set_reg}, #3, #{}",
+        2 | t.this_way.lki_flag()
+    ));
     record_this_way(t);
     if late {
         capture(set_reg, many, t)?;

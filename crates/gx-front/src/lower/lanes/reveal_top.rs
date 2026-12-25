@@ -58,6 +58,8 @@ const OP: &str = "RevealTop";
 /// An ability with a reveal this lane takes: lowered from a marked copy.
 fn ability(a: &Value) -> Answer<Ability> {
     match copy(a) {
+        // A copy with a reader left over cannot lower: `shown_set` reads more of them.
+        Ok(Some(c)) if left(&c) => None,
         Ok(Some(c)) => Some(super::fold_credit::lowered(a, &c, super::fold_credit::pick)),
         Ok(None) => None,
         Err(e) => Some(Err(e)),
