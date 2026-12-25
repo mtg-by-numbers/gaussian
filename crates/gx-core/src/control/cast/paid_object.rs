@@ -6,7 +6,7 @@
 //! ([`super::paid_cost`], `activate::costs::power_x`); [`write`] adds which
 //! object it was, as one `marks::link::PAID_OBJECT` row of the spell or
 //! ability, inside the same undo mark. A choice of a source of damage reads the
-//! rows ([`slots`]), and a copy takes them over ([`rows`]).
+//! rows ([`tags`]), and a copy takes them over ([`rows`]).
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
 
@@ -82,13 +82,13 @@ pub(crate) fn rows<'a>(
         .map(|l| l.value)
 }
 
-/// Each paid object that the text of an object on the stack refers to: its slot
-/// and the low four bits of the incarnation it had as it was paid.
-pub(in crate::control) fn slots<'a>(
+/// The tag of each paid object that the text of an object on the stack refers to
+/// (`marks::link::tag`: its slot and the low four bits of the incarnation it had as it was paid).
+pub(in crate::control) fn tags<'a>(
     slots: &'a [gx_state::store::d01_store_identity_zones::Slot],
     (links, free): (&'a [LinkedAbilityRecord], &'a [u32]),
     n: usize,
-) -> impl Iterator<Item = (usize, u16)> + 'a {
+) -> impl Iterator<Item = u16> + 'a {
     let stack = gx_state::zone::stack(n);
     used_rows(free, links.len())
         .filter_map(|i| links.get(i))
@@ -98,5 +98,5 @@ pub(in crate::control) fn slots<'a>(
                     .and_then(|i| slots.get(usize::from(i)))
                     .is_some_and(|s| s.zone == stack)
         })
-        .map(|l| (usize::from(l.value & 0x0FFF), l.value >> 12))
+        .map(|l| l.value)
 }

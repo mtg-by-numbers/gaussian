@@ -187,21 +187,7 @@ fn asked<G: EmitStore>(
             .for_each(|(i, _)| note(i));
         // CR 609.7a: any object an object on the stack refers to, even one
         // that has left the zone it was in.
-        let refs = super::mixed::Refs {
-            slots: r.slots,
-            targets: r.targets,
-            shields: r.shields,
-            shields_free: r.shields_free,
-            delayed: r.delayed,
-            delayed_free: r.delayed_free,
-            links: r.links,
-            links_free: r.links_free,
-            choices: r.choices,
-            lki: r.lki,
-            lki_free: r.lki_free,
-            prog,
-            n: r.n,
-        };
+        let refs = super::mixed::Refs::new(&r, prog);
         super::mixed::referred(&refs).for_each(&mut note);
     } else {
         let held = zone::segment(r.order, r.zones, r.index, field);

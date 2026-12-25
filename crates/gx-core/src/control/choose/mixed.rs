@@ -152,6 +152,7 @@ pub(super) fn source_zone(sl: &Slot, n: usize) -> bool {
 
 /// What a source-of-damage choice reads besides the slots (CR 609.7a): the
 /// targets pool, the shield and delayed-trigger rows and their free masks.
+#[derive(Clone, Copy)]
 pub(super) struct Refs<'a> {
     /// Every slot.
     pub slots: &'a [Slot],
@@ -177,6 +178,30 @@ pub(super) struct Refs<'a> {
     pub prog: &'a dyn gx_view::derive::Program,
     /// Seats in the game.
     pub n: usize,
+}
+
+impl<'a> Refs<'a> {
+    /// What a choice reads of the store `r` under program `prog`.
+    pub(super) fn new<B: ?Sized>(
+        r: &'a gx_state::event::Regions<'_, B>,
+        prog: &'a dyn gx_view::derive::Program,
+    ) -> Self {
+        Refs {
+            slots: r.slots,
+            targets: r.targets,
+            shields: r.shields,
+            shields_free: r.shields_free,
+            delayed: r.delayed,
+            delayed_free: r.delayed_free,
+            links: r.links,
+            links_free: r.links_free,
+            choices: r.choices,
+            lki: r.lki,
+            lki_free: r.lki_free,
+            prog,
+            n: r.n,
+        }
+    }
 }
 
 /// Whether slot `s` holds an object there is: one in a zone, and no phased-out
@@ -215,34 +240,36 @@ fn another(s: &Slot, incarnation: u16) -> bool {
 }
 
 /// Whether row `k` of a pool is in use (its bit in `free` is clear).
-fn used(free: &[u32], k: usize) -> bool {
+pub(super) fn used(free: &[u32], k: usize) -> bool {
     free.get(k / 32).is_some_and(|w| w & (1 << (k % 32)) == 0)
 }
 
-/// The slot of the object that entry `t` of an event's group names: the object itself, or, once it has
+/// The object that entry `t` of an event's group names: the object itself, or, once it has
 /// left the zone it was in, the one its last-known-information row was taken from (CR 603.10a, 609.7a).
-fn member(r: &Refs<'_>, t: gx_state::store::ObjRef) -> Option<usize> {
+fn member(r: &Refs<'_>, t: gx_state::store::ObjRef) -> Option<u32> {
     if t.incarnation == 0 {
         departed(r, usize::from(t.slot))
     } else {
-        held(r.slots, t.to_u32())
+        Some(t.to_u32())
     }
 }
 
-/// The slot of the object that last-known-information row `row` was taken from ([`held`]).
-fn departed(r: &Refs<'_>, row: usize) -> Option<usize> {
+/// The object that last-known-information row `row` was taken from.
+fn departed(r: &Refs<'_>, row: usize) -> Option<u32> {
     // Engine point (CR 609.7a): wrong, an object of the event that has left is forgotten.
     if gx_state::mutant::on("source-pick-forgets-a-departed-event-object") {
         return None;
     }
-    let l = r.lki.get(row).filter(|_| used(r.lki_free, row))?;
-    held(r.slots, l.old)
+    r.lki
+        .get(row)
+        .filter(|_| used(r.lki_free, row))
+        .map(|l| l.old)
 }
 
-/// The slot of the object whose departure triggered the ability in slot `a`, when its text goes on with
+/// The object whose departure triggered the ability in slot `a`, when its text goes on with
 /// that card ("return it", `FOLLOW`; CR 400.7, 603.10a). Such a text holds no group: it reads the
 /// last-known-information row the ability keeps in `cast_x`.
-fn followed(r: &Refs<'_>, a: &Slot) -> Option<usize> {
+fn followed(r: &Refs<'_>, a: &Slot) -> Option<u32> {
     use gx_prog::op::{FOLLOW_SUBJECT, Instr, Opcode};
     let triggered = a.stack_source != 0
         && a.cast_flags & gx_state::event::push_ability::ACTIVATED == 0
@@ -309,36 +336,68 @@ fn asks_defender(ops: &[gx_prog::op::d02_ir_program_filters::Op], at: usize) -> 
         && end == Arg::Imm(at as u16 + 3)
 }
 
-/// The slots of objects an object waiting to act refers to, besides the
-/// [`source_zone`] ones, that are still in a zone (CR 609.7a: "any object
+/// An object that something waiting to act names ([`names`]).
+#[derive(Clone, Copy)]
+pub(super) enum Named {
+    /// By its whole word.
+    Word(u32),
+    /// By its 16-bit tag: the slot and the low four bits of the incarnation (`marks::link::tag`).
+    Tag(u16),
+}
+
+impl Named {
+    /// The slot of the object while it, or the card it was, is in a zone ([`held`]).
+    fn slot(self, slots: &[Slot]) -> Option<usize> {
+        let tag = match self {
+            Named::Word(raw) => return held(slots, raw),
+            Named::Tag(tag) => tag,
+        };
+        let i = usize::from(tag & 0x0FFF);
+        let s = slots.get(i).filter(|s| there(s))?;
+        // The tag keeps the low bits of the incarnation: enough to tell a token from what took its slot.
+        let then = if s.incarnation & 0xF == tag >> 12 {
+            s.incarnation
+        } else {
+            !s.incarnation
+        };
+        (!another(s, then)).then_some(i)
+    }
+
+    /// Whether the object is `raw`.
+    pub(super) fn is(self, raw: u32) -> bool {
+        match self {
+            Named::Word(w) => w == raw,
+            Named::Tag(tag) => tag == crate::marks::link::tag(raw),
+        }
+    }
+}
+
+/// The objects an object waiting to act refers to (CR 609.7a: "any object
 /// referred to by an object on the stack, by a replacement or prevention effect
 /// waiting to apply, or by a delayed triggered ability waiting to trigger ...
 /// even if that object is no longer in the zone"): the `stack_source` of an
-/// ability on the stack (its card, wherever it is, not what took a freed slot), each target of a spell
+/// ability on the stack, each target of a spell
 /// or ability on the stack, the source a "next time" shield names, and the
 /// object or the objects a delayed trigger names, while it waits and once it is on
 /// the stack, and an object given up for the cost of a spell or ability on the
 /// stack whose text refers to it (`cast::paid_object`). An "until" return is no trigger (CR 610.3), so what it returns is no
-/// choice. A slot may be listed twice.
-pub(super) fn referred<'a>(r: &'a Refs<'a>) -> impl Iterator<Item = usize> + 'a {
+/// choice. An object may be listed twice, and one may have ceased to exist
+/// ([`super::departed`]); a word that names no object is listed too.
+pub(super) fn names<'a>(r: &'a Refs<'a>) -> impl Iterator<Item = Named> + 'a {
     let on = !gx_state::mutant::on("source-pick-ignores-stack-refs");
     let n = r.n;
     let stack = r.slots.iter().filter(move |a| a.zone == zone::stack(n));
-    let src = stack.clone().filter_map(|a| {
-        let live = a.stack_source != 0 && a.stack_source != gx_state::event::emit::SOURCELESS;
-        let o = gx_state::store::ObjRef::from_u32(a.stack_source);
+    let src = stack.clone().map(|a| a.stack_source).filter(|&raw| {
         // Engine point (CR 609.7a): wrong, a card still where its ability was activated, such as in a
         // graveyard, is not offered.
-        let stayed = !gx_state::mutant::on("source-pick-forgets-a-card-that-stayed");
-        let refers = live
-            && r.slots.get(usize::from(o.slot)).is_some_and(|s| {
-                there(s) && (stayed || s.incarnation != o.incarnation) && !another(s, o.incarnation)
-            });
-        refers.then_some(usize::from(o.slot))
+        raw != gx_state::event::emit::SOURCELESS
+            && !(gx_state::mutant::on("source-pick-forgets-a-card-that-stayed")
+                && gx_state::store::resolve(r.slots, gx_state::store::ObjRef::from_u32(raw))
+                    .is_some())
     });
     let targets = stack.flat_map(|a| {
         let (first, k) = gx_state::event::stack_word::run(a.targets_at).unwrap_or((0, 0));
-        (first..first + k).filter_map(|j| r.targets.get(j).and_then(|t| held(r.slots, t.to_u32())))
+        (first..first + k).filter_map(|j| r.targets.get(j).map(|t| t.to_u32()))
     });
     // The objects a triggered ability on the stack took with it: a delayed trigger's own, or the
     // group of its event, which it holds only when its text reads it (`this::GROUP`). An event object
@@ -368,9 +427,7 @@ pub(super) fn referred<'a>(r: &'a Refs<'a>) -> impl Iterator<Item = usize> + 'a 
             gx_view::repl_index::filter::SHIELD_SOURCE
                 | gx_view::repl_index::filter::SHIELD_SOURCE_ANY
         );
-        (once && named && used(r.shields_free, k))
-            .then(|| held(r.slots, sh.source))
-            .flatten()
+        (once && named && used(r.shields_free, k)).then_some(sh.source)
     });
     let waits = |k: usize| {
         let d = r.delayed.get(k).filter(|_| used(r.delayed_free, k))?;
@@ -379,32 +436,29 @@ pub(super) fn referred<'a>(r: &'a Refs<'a>) -> impl Iterator<Item = usize> + 'a 
             || gx_state::mutant::on("source-pick-offers-an-until-return");
         waits.then_some(d)
     };
-    let delayed = (0..r.delayed.len()).filter_map(move |k| held(r.slots, waits(k)?.named));
+    let delayed = (0..r.delayed.len()).filter_map(move |k| waits(k).map(|d| d.named));
     // Engine point (CR 609.7a): wrong, of a trigger that names several objects none is offered.
     let sets = !gx_state::mutant::on("source-pick-ignores-a-held-set");
     let several = r.links.iter().enumerate().filter_map(move |(k, l)| {
         (sets && l.link == crate::trigger::link::HELD_ID && used(r.links_free, k)).then_some(())?;
-        waits(usize::from(l.value)).and_then(|_| held(r.slots, l.owner))
+        waits(usize::from(l.value)).map(|_| l.owner)
     });
-    let paid = crate::control::cast::paid_object::slots(r.slots, (r.links, r.links_free), n);
-    let paid = paid.filter_map(|(i, inc)| {
-        let s = r.slots.get(i).filter(|s| there(s))?;
-        // The row keeps the low bits of the incarnation: enough to tell a token from what took its slot.
-        let then = if s.incarnation & 0xF == inc {
-            s.incarnation
-        } else {
-            !s.incarnation
-        };
-        (!another(s, then)).then_some(i)
-    });
+    let paid = crate::control::cast::paid_object::tags(r.slots, (r.links, r.links_free), n);
     src.chain(targets)
-        .chain(paid)
         .chain(group)
         .chain(followed)
         .chain(shields)
         .chain(delayed)
         .chain(several)
+        .map(Named::Word)
+        .chain(paid.map(Named::Tag))
         .filter(move |_| on)
+}
+
+/// The slots of the objects [`names`] lists, besides the [`source_zone`] ones, that are still in a
+/// zone: a card, wherever it is, not what took a freed slot. A slot may be listed twice.
+pub(super) fn referred<'a>(r: &'a Refs<'a>) -> impl Iterator<Item = usize> + 'a {
+    names(r).filter_map(|o| o.slot(r.slots))
 }
 
 /// Whether the mixed frame at `at` is a fixed-object sacrifice payment

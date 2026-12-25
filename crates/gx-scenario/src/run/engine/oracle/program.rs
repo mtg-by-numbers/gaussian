@@ -384,6 +384,7 @@ impl Program for OracleBook {
         fn history_watches(&self) -> &[gx_prog::spell::tally::Watch];
         fn has_mana_spent(&self) -> bool;
         fn has_spell_copy(&self) -> bool;
+        fn has_source_pick(&self) -> bool;
         fn has_damage_pairs(&self) -> bool;
         fn reads_arrivals(&self) -> bool;
         fn has_prevented_trigger(&self) -> bool;

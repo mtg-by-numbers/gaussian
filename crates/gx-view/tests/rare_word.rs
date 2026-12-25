@@ -5,7 +5,10 @@ gx_alloc::install!();
 
 use gx_prog::dungeon::Dungeon;
 use gx_prog::player_rule::{PlayerRule, ban, kind};
+use gx_prog::op::d02_ir_program_filters::Op;
+use gx_prog::op::{self, assemble};
 use gx_prog::rare;
+use gx_prog::spell::Spell;
 use gx_view::ce::part::{CardMasks, Face, NoProgram, Part, Program, Static};
 
 /// A program with a named dungeon, a Saga and madness, by its methods alone.
@@ -126,4 +129,56 @@ fn the_word_has_the_cast_ban_bit_for_a_ban_and_no_other_player_rule() {
     assert!(!of(kind::FLASH_FOR, true));
     // A program that does not say which cards have rules cannot say it has none of these.
     assert!(of(kind::FLASH_FOR, false));
+}
+
+/// A program whose card 70, face 1, runs `ops`; `masked` is whether it says how many cards there are.
+struct Picks {
+    ops: [Op; 2],
+    masked: bool,
+}
+
+impl Program for Picks {
+    fn face(&self, _: u16, _: u8) -> Face {
+        Face::default()
+    }
+    fn statics(&self, _: u16, _: u8) -> &[Static] {
+        &[]
+    }
+    fn part(&self, _: u16, _: u8) -> Option<Part> {
+        None
+    }
+    fn spell(&self, card: u16, face: u8) -> Option<Spell<'_>> {
+        ((card, face) == (70, 1)).then_some(Spell {
+            ops: &self.ops,
+            ..Spell::EMPTY
+        })
+    }
+    fn card_masks(&self) -> Option<CardMasks<'_>> {
+        self.masked.then(|| CardMasks {
+            player_rules: &[0; 2],
+            ..CardMasks::default()
+        })
+    }
+}
+
+/// CR 609.7a: the word is asked of every card's text; a shield of a source the text itself names
+/// asks nobody.
+#[test]
+fn the_word_has_the_source_pick_bit_for_a_shield_of_a_chosen_source() {
+    let of = |form: u16, masked| {
+        let mut ops = [Op::ZERO; 2];
+        assemble(&format!("SHIELD #0, r1, #{form}\nRET"), &mut ops).expect("the text");
+        Picks { ops, masked }.rare() & rare::SOURCE_PICK != 0
+    };
+    let red = 1 << op::SHIELD_PROPS_SHIFT;
+    for form in [
+        op::SHIELD_ONCE_SOURCE,
+        op::SHIELD_ONCE_SOURCE_ANY | red,
+        op::SHIELD_ONCE_SOURCE_YOU,
+        op::SHIELD_ONCE_SOURCE_ANY_YOU,
+    ] {
+        assert!(of(form, true), "{form:#x}");
+        assert!(!of(form, false), "{form:#x}: nothing says which cards there are");
+    }
+    assert!(!of(0, true));
 }

@@ -554,6 +554,9 @@ impl Program for ScenarioProgram {
     fn has_mana_spent(&self) -> bool { self.has.mana_spent }
     #[rustfmt::skip]
     fn has_spell_copy(&self) -> bool { self.has.spell_copy }
+    fn has_source_pick(&self) -> bool {
+        self.has.source_pick
+    }
     fn player_rules(&self, card: u16, face: u8) -> &[PlayerRule] {
         self.face_at(card, face)
             .map_or(&[], |r| r.player_rules.as_slice())

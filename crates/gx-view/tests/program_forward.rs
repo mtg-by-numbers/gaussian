@@ -534,6 +534,7 @@ impl Program for NonDefault {
     fn has_mana_spent(&self) -> bool { true }
     #[rustfmt::skip]
     fn has_spell_copy(&self) -> bool { true }
+    fn has_source_pick(&self) -> bool { true }
     fn player_rules(&self, _: u16, _: u8) -> &[gx_prog::player_rule::PlayerRule] {
         &SAMPLE_PLAYER_RULES
     }
@@ -718,6 +719,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert!(p.has_retain_mana());
     assert!(p.has_mana_spent());
     assert!(p.has_spell_copy());
+    assert!(p.has_source_pick());
     assert_eq!(p.player_rules(1, 0), &SAMPLE_PLAYER_RULES);
     assert!(p.cant_be_countered(1, 0));
     assert!(p.trigger_cant_be_countered(1));

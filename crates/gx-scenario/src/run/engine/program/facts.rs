@@ -28,6 +28,8 @@ pub(super) struct Has {
     pub(super) mana_spent: bool,
     /// Any def has a `COPY_STACK_OBJECT` (`Program::has_spell_copy`, CR 707.10).
     pub(super) spell_copy: bool,
+    /// Any def has a player choose a source of damage (`Program::has_source_pick`, CR 609.7a).
+    pub(super) source_pick: bool,
     pub(super) cost_mods: bool,
     pub(super) casting: bool,
     pub(super) entries: bool,
@@ -117,6 +119,7 @@ impl ScenarioProgram {
                     })
             },
             spell_copy: any(copies_spell),
+            source_pick: any(picks_source),
             cost_mods: any(|r| !r.cost_mods.is_empty()),
             casting: any(|r| !r.casting.is_empty()),
             entries: any(enters),
@@ -153,6 +156,14 @@ impl ScenarioProgram {
 
 /// Whether any row's ops give a seat a rule for the turn
 /// (`Program::has_turn_rules`, CR 611.2a).
+/// Whether any routine of `r` has a player choose a source of damage (`Program::has_source_pick`).
+fn picks_source(r: &super::Row) -> bool {
+    let picks = gx_prog::op::picks_source;
+    picks(&r.ops)
+        || r.abilities.iter().any(|a| picks(&a.ops))
+        || r.triggers.iter().any(|t| picks(&t.ops))
+}
+
 /// Whether any routine of `r` copies a stack object (`Program::has_spell_copy`).
 fn copies_spell(r: &super::Row) -> bool {
     let has = |ops: &[gx_prog::op::d02_ir_program_filters::Op]| {

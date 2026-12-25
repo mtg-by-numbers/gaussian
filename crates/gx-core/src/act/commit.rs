@@ -13,7 +13,8 @@ use gx_view::derive::{Buffer, PullCx, Source};
 use super::quiet::{blockers_fell, emit_rows, empty_batch, leave_combat, quiet};
 use super::shuffle::Pay;
 use super::{
-    ActError, Run, combat_skip, listen, lki, observe, patch_hold, resolved, take_batch, tally,
+    ActError, Run, combat_skip, gone_token, listen, lki, observe, patch_hold, resolved, take_batch,
+    tally,
 };
 
 /// Phases 2 to 4 over the final rows, each stamped with `batch` (D4, 08
@@ -95,6 +96,10 @@ where
 {
     if rows.is_empty() {
         return empty_batch::<J, L, G>((g, d, log), batch);
+    }
+    // CR 609.7a: before the snapshots, which read the store the rows find.
+    if rare & gx_prog::rare::SOURCE_PICK != 0 {
+        gone_token::note::<J, L, G>((g, d, log), pcx, rows, batch)?;
     }
     if lki::watching(g, rows, batch) {
         return lki::with_snapshots(g, d, pcx, rows, batch, |g, d, pcx, snaps| {

@@ -231,6 +231,27 @@ pub fn from_bytes(b: &[u8]) -> ChEntry {
     entry_at(b, 0)
 }
 
+/// The entry of an object of which no more is known than these (CR 608.2h): its `copy` word, the
+/// type bits, the colours, the controller and whether it was a spell, else a permanent. Every other
+/// field is zero.
+pub fn remembered(copy: u32, types: u16, colours: u8, controller: u8, spell: bool) -> ChEntry {
+    let mut e = from_bytes(&[0; ChEntry::SIZE]);
+    let mut s = 0;
+    set_field(&mut s, sig::TYPES, 16, u64::from(types));
+    set_field(&mut s, sig::COLOURS, 8, u64::from(colours));
+    set_field(&mut s, sig::CTL, 8, 1 << (controller & 7));
+    let zone = if spell {
+        ce::part::zone_bit::STACK
+    } else {
+        ce::part::zone_bit::BATTLEFIELD
+    };
+    set_field(&mut s, sig::ZONE, 8, u64::from(zone));
+    e.signature = s.to_le_bytes();
+    e.copy = copy;
+    e.bits_controller = controller;
+    e
+}
+
 /// Card type bit of a creature (02-signature bit order).
 const CREATURE: u16 = 1 << 3;
 

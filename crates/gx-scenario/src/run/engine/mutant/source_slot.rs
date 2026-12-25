@@ -16,6 +16,10 @@ group! {
     DepartedTokenNotAsked,
     /// The card of an ability on the stack is offered only once it has changed zones (wrong, CR 609.7a).
     CardThatStayedForgotten,
+    /// A token that is gone is offered only by its own ability (wrong, CR 609.7a).
+    TokenWithoutAnAbilityForgotten,
+    /// Nobody remembers how a token looked that a spell, a shield or a delayed trigger names (wrong, CR 608.2h, 609.7a).
+    TokenLooksForgotten,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -25,6 +29,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::DepartedTokenNamesTheAbility, "departed-token-shield-names-the-ability"),
     (M::DepartedTokenNotAsked, "source-pick-asks-nothing-of-a-departed-token"),
     (M::CardThatStayedForgotten, "source-pick-forgets-a-card-that-stayed"),
+    (M::TokenWithoutAnAbilityForgotten, "source-pick-forgets-a-token-without-an-ability"),
+    (M::TokenLooksForgotten, "source-pick-remembers-no-token"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -61,6 +67,26 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["609.7a"],
         &["a-real-source-pick-offers-the-card-of-a-graveyard-ability-on-the-stack"],
     ),
+    (
+        M::TokenWithoutAnAbilityForgotten,
+        &["609.7a"],
+        &[
+            "a-real-source-pick-offers-a-token-sacrificed-for-an-ability-that-reads-its-power",
+            "a-real-source-pick-offers-a-token-that-died-when-a-trigger-reads-its-size",
+            "a-source-pick-offers-each-of-more-tokens-that-are-gone-than-there-are-abilities",
+        ],
+    ),
+    (
+        M::TokenLooksForgotten,
+        &["609.7a"],
+        &[
+            "a-real-source-pick-offers-a-token-sacrificed-for-a-spell-that-reads-its-power",
+            "a-real-source-pick-asks-a-token-that-paid-for-a-spell-for-its-qualities",
+            "a-source-pick-offers-a-token-that-is-gone-and-that-a-spell-targets",
+            "a-source-pick-offers-a-token-that-is-gone-and-that-a-waiting-shield-names",
+            "a-real-source-pick-offers-a-token-that-is-gone-and-that-a-delayed-trigger-names",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -70,4 +96,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DepartedTokenNamesTheAbility, "gx-core::control"),
     (M::DepartedTokenNotAsked, "gx-core::control"),
     (M::CardThatStayedForgotten, "gx-core::control"),
+    (M::TokenWithoutAnAbilityForgotten, "gx-core::control"),
+    (M::TokenLooksForgotten, "gx-core::act"),
 ];

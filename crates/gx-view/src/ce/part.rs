@@ -619,6 +619,23 @@ pub trait Program {
     fn has_spell_copy(&self) -> bool {
         false
     }
+    /// Whether a card has a player choose a source of damage (CR 609.7a). By default read off
+    /// every card [`Self::card_masks`] has a bit for: asked once, for [`Self::rare`]. False for a
+    /// program without masks.
+    fn has_source_pick(&self) -> bool {
+        let picks = gx_prog::op::picks_source;
+        self.card_masks().is_some_and(|m| {
+            m.cards().any(|(c, f)| {
+                self.spell(c, f).is_some_and(|s| picks(s.ops))
+                    || (0..=u8::MAX)
+                        .map_while(|i| self.ability(c, f, i))
+                        .any(|a| picks(a.effect.ops))
+                    || (0..=u8::MAX)
+                        .map_while(|i| self.trigger(c, f, i))
+                        .any(|t| picks(t.effect.ops))
+            })
+        })
+    }
     /// The player rules of face `face` of card `card` (CR 402.2, 305.2,
     /// 601.3e, 702.11c). Empty by default.
     fn player_rules(&self, card: u16, face: u8) -> &[gx_prog::player_rule::PlayerRule] {

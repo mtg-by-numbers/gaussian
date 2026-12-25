@@ -315,7 +315,7 @@ impl Snaps<'_> {
 
 /// Whether `ev` is a non-creation `ZoneMove` naming a live object.
 #[inline]
-fn is_object_move(ev: &Event) -> bool {
+pub(super) fn is_object_move(ev: &Event) -> bool {
     kind_of(ev.kind) == Some(K::ZoneMove) && ev.cause != zone::Cause::Create as u8 && ev.a != 0
 }
 

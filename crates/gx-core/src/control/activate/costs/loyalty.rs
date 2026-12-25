@@ -55,7 +55,7 @@ pub use crate::marks::link::ACT_LIMIT_BIT;
 /// The tap-pay rows (`TAP_PAID`) are read only while the spell is paid for, the
 /// paid-object rows (`PAID_OBJECT`) only while their owner is on the stack, and
 /// the later-text rows (`LATER_*`) only while it resolves, which no turn outlasts.
-pub const OBJECT_MARKS: [u16; 28] = [
+pub const OBJECT_MARKS: [u16; 30] = [
     crate::marks::link::MODES_GAME,
     crate::marks::link::ACT_ONCE,
     crate::marks::link::ACT_ONCE_GRANT,
@@ -74,6 +74,8 @@ pub const OBJECT_MARKS: [u16; 28] = [
     crate::marks::link::CONVOKED,
     crate::marks::link::TAP_PAID,
     crate::marks::link::PAID_OBJECT,
+    crate::marks::link::GONE_CARD,
+    crate::marks::link::GONE_LOOKS,
     crate::marks::link::LATER_TEXT,
     crate::marks::link::LATER_SEAT,
     crate::marks::link::LATER_OBJECT.0,

@@ -2221,8 +2221,19 @@ per routine body:
   never takes room from another record: any other record that finds the pool full takes one over, and a
   payment or a copy with neither a free row nor one of a dead owner is left without, counted in
   `env.stalls`. The object is then no choice, and the game goes on. A save
-  from before the row has none, and there the choice does not offer the object. Open (#7184): a
-  token that paid has ceased to exist and is not offered, though 609.7a allows the choice.
+  from before the row has none, and there the choice does not offer the object.
+- A token, or a copy of a spell, that has ceased to exist is a choice too, when something waiting to act
+  names it: the source of an ability, an object that paid, a target, an object of a trigger's event, a
+  shield or a delayed trigger (609.7a, 111.7). It has no slot, and a choice is a set of slots, so
+  another slot stands for it (`choose::departed::stand_ins`): that of its own ability, else that of
+  another ability on the stack, else a free slot. A client and a seat view are told what it was. The
+  filter asks how it last looked (608.2h): from the last-known-information row an ability holds, else
+  from two link rows of the token, `GONE_CARD` and `GONE_LOOKS`, which `act::gone_token` writes as it
+  leaves. Only a program in which a player chooses a source has them (`rare::SOURCE_PICK`), so any
+  other game pays one bit test per batch. The turn sweep frees them once no delayed trigger names the
+  token. With fewer than two free rows none is written, any other record that finds the pool full takes
+  them, and the token is then no choice; the pool is as large as before. A save from before the rows
+  loads and plays as it did, without that choice.
 - The routine's prologue reads the plan, never the body: `Plan::before` names the targets
   copied at pc 0 (the target LKI above), `Plan::start` the controllers read at pc 0,
   `Plan::moved` and `Plan::counted` the counts and history tests made first, and
