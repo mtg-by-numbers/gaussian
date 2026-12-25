@@ -1,0 +1,53 @@
+# The same instant on a creature that stays home: the delayed trigger asks about that creature,
+# though another one attacked.
+scenario a-real-creature-that-did-not-attack-is-not-destroyed-at-the-end-step
+cites 603.7c
+source cr-rule 603.7c
+seats 4
+format commander
+tag oracle trigger delayed multiplayer
+def "Stand-in Rage" oracle 8b67d192-9a05-4a47-82ae-5fc4b7834d88
+def "Stand-in Moss Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Moss Cub" as @a
+card p1 battlefield "Stand-in Moss Cub" as @o
+card p1 hand "Stand-in Rage" as @r
+card p1 battlefield "Stand-in Wood" as @f
+turn p1 begin-combat
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+
+[actions]
+p1 cast @r target @a pay @f
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @a 4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @o p3
+p1 pass-to p1 end
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+zone @o battlefield

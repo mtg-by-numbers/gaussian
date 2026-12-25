@@ -1,0 +1,76 @@
+# Activated in the second main phase: the next combat is the next seat's.
+scenario a-real-delayed-return-made-after-combat-waits-for-the-next-players-combat
+cites 603.7b
+source cr-rule 603.7b
+seats 4
+format commander
+tag oracle trigger delayed multiplayer
+def "Stand-in War Plan" oracle 7b23bceb-1b82-4c9c-b7c1-8e8ef4643fb0
+def "Stand-in Moss Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Mt" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Pl" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Red One" oracle 50608184-90d3-43d2-a221-deb186c78323
+def "Stand-in White One" oracle 60ba93eb-39e6-4af2-9c66-cd38f72daff2
+
+[setup]
+card p1 battlefield "Stand-in War Plan" as @s
+card p1 battlefield "Stand-in Red One" as @r
+card p1 battlefield "Stand-in White One" as @w
+card p2 battlefield "Stand-in Moss Cub" as @t controller p1
+card p2 battlefield "Stand-in Red One" as @o
+card p1 battlefield "Stand-in Moss Cub" as @k token
+card p1 battlefield "Stand-in Mt" as @m1
+card p1 battlefield "Stand-in Pl" as @m2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main2
+p1 activate @s pay @m1 pay @m2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @r exile
+count p1 stack 0
+
+[actions]
+p1 pass-to p2 begin-combat
+
+[expect]
+count p1 stack 1
+zone @r exile
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @r battlefield
+zone @t battlefield
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p3 begin-combat
+
+[expect]
+count p1 stack 0
+decision p3 priority begin-combat

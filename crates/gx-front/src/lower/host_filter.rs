@@ -43,6 +43,8 @@ pub(super) fn attached_to(v: &Value) -> Result<Filter, Refusal> {
             o @ (ObjRef::EventSubject | ObjRef::AttachedToSourceLki) => o,
             _ => return Err(shape("attached to")),
         },
+        // CR 603.7c: the one object a delayed trigger holds.
+        Some("EventSubject") if super::evsubj::in_held_body() => ObjRef::EventSubject,
         _ => return Err(shape("attached to")),
     };
     Ok(Filter::AttachedTo(obj))

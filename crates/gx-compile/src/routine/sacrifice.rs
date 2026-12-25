@@ -202,8 +202,17 @@ fn line_fixed(
     if *set == ObjSet::One(ObjRef::Source) {
         return source(players, t);
     }
-    if *set == ObjSet::Held && *players == PlayerSet::One(PlayerRef::You) && t.held {
-        return super::sacrifice_special::held_sacrifice(c, t);
+    if *set == ObjSet::Held && t.held {
+        match players {
+            PlayerSet::One(PlayerRef::You) => {
+                return super::sacrifice_special::held_sacrifice(c, t);
+            }
+            // CR 701.21a: "its controller sacrifices it", whoever that is now.
+            PlayerSet::One(PlayerRef::ControllerOf(ObjRef::EventSubject)) => {
+                return super::sacrifice_special::held_sacrifice_own(c, t);
+            }
+            _ => {}
+        }
     }
     if matches!(
         (set, players),

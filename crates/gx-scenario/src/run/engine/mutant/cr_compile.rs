@@ -381,6 +381,7 @@ impl super::Mutation {
             Self::OwnersControl(m) => Some(super::owners_control::toggle(m)),
             Self::AttachedHost(m) => super::attached_host::toggle(m),
             Self::EventObjectIf(m) => Some(super::event_object_if::toggle(m)),
+            Self::HeldObject(m) => Some(super::held_object::toggle(m)),
             Self::BoundCount(_)
             | Self::EachObject(_)
             | Self::MovedPerPlayer(_) => self.loop_toggle(),
