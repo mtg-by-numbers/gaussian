@@ -64,7 +64,7 @@ pub(super) struct Seen {
     paid_other: bool,
     /// The `(cost part, filter)` test `Cond::Is(ObjRef::Paid(k), f)` makes of a
     /// paid object before it moves (CR 400.7j, 608.2h).
-    paid_cond: Option<(u8, Filter)>,
+    paid_cond: Option<(u8, Vec<Filter>)>,
     /// Bit mask of cost part indexes `0..8` whose attacked defender is read by
     /// `Effect::PutSelfAttacking` (CR 702.49c, 400.7j).
     paid_attacked: u8,

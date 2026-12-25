@@ -17,7 +17,14 @@ use gx_view::derive::{Buffer, ViewId};
 
 use super::super::{Ctx, GameStore, StepError};
 
-fn paid_matches<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Whether the object in `si` passes `filter` for `seat` and the source `o`
+/// before it is paid (0 or 1; CR 400.7j, 608.2h).
+pub(in crate::control) fn paid_matches<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: ObjRef,
     seat: u8,
