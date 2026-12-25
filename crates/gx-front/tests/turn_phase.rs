@@ -8,7 +8,7 @@ use gx_front::ir::effect::{Effect, KeywordAct};
 use gx_front::ir::filter::{ObjRef, ObjSet, PlayerRef};
 use gx_front::ir::value::Value as Num;
 use gx_front::json::{Value, parse};
-use gx_front::lower::ability::effects_of;
+use gx_front::lower::ability::{effects_of, triggered};
 
 const YOU: &str = r#"{"kind":"One","args":{"kind":"AbilityController"}}"#;
 const TARGET: &str = r#"{"kind":"One","args":{"kind":"Target","args":{"slot":0,"index":0}}}"#;
@@ -183,4 +183,28 @@ fn skip_next_refuses_turn_bounded_parts_bad_times_and_non_single_actors() {
     }
     let op = keyword(r#"{"Skip":{"part":"Turn","times":null}}"#, r#"{"kind":"All"}"#);
     assert_eq!(effects_of(&op), Err("shape:skip actor".to_owned()));
+}
+
+/// CR 500.11, 614.10a: the record of a skipped draw step does not say which turn's, and in an
+/// upkeep the draw step of this turn is still to come, so an upkeep trigger refuses it. The same
+/// skip in an end step trigger, and an untap step skipped in an upkeep, still lower.
+#[test]
+fn a_draw_step_skip_refuses_in_an_upkeep_trigger_only() {
+    let run = |point: &str, part: &str| {
+        let ev = format!(r#"{{"Turn":{{"players":{YOU},"point":"{point}"}}}}"#);
+        let op = format!(
+            r#"{{"kind":"Keyword","args":{{"action":{{"Skip":{{"part":"{part}","times":null}}}},"actor":{YOU}}}}}"#
+        );
+        let x = format!(
+            r#"{{"announcement":{{"modes":null,"targets":[]}},"body":{{"instructions":[{{"kind":"Effect","args":{{"operation":{op},"result":4294967295}}}}]}},"event":{ev},"intervening_if":null,"limits":{{"per_turn":null,"total":null}}}}"#
+        );
+        let x = parse(x.as_bytes()).expect("sample JSON parses");
+        triggered(&x, x.get("event").expect("an event")).map(|_| ())
+    };
+    assert_eq!(
+        run("UpkeepBegins", "DrawStep"),
+        Err("shape:draw step skip in an upkeep".to_owned())
+    );
+    assert_eq!(run("EndStepBegins", "DrawStep"), Ok(()));
+    assert_eq!(run("UpkeepBegins", "UntapStep"), Ok(()));
 }

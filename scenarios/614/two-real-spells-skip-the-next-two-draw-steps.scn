@@ -1,0 +1,59 @@
+# CR 614.10a: a real sorcery costing {1}{U} (Oracle id
+# 0a88dcb6-a391-408f-8bfc-7b5b2cc34267) makes a player skip the next draw step.
+# p1 casts two copies at p2. The first skip takes the draw step of p2's next
+# turn, the second waits for the one after, and p2 draws again on the third.
+scenario two-real-spells-skip-the-next-two-draw-steps
+cites 614.10a
+source cr-rule 614.10a
+seats 2
+format duel
+tag turn skip draw oracle
+def "Skip Draw Spell" oracle 0a88dcb6-a391-408f-8bfc-7b5b2cc34267
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Skip Draw Spell" as @one
+card p1 hand "Skip Draw Spell" as @two
+mana p1 {2}{U}{U}
+card p1 library "Stand-in Bear" x 6
+card p2 library "Stand-in Bear" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one target p2
+p1 pass
+p2 pass
+p1 cast @two target p2
+p1 pass
+p2 pass
+p1 pass-to p2 upkeep
+p2 pass
+p1 pass
+
+[expect]
+decision p2 priority main1
+count p2 hand 0
+
+[actions]
+p2 pass-to p1 draw
+
+[expect]
+decision p1 priority draw
+count p1 hand 1
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass
+p1 pass
+
+[expect]
+decision p2 priority main1
+count p2 hand 0
+
+[actions]
+p2 pass-to p2 draw
+
+[expect]
+decision p2 priority draw
+count p2 hand 1
