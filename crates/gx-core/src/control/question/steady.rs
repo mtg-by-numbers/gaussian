@@ -346,7 +346,12 @@ pub(in crate::control) fn reads_counters<
 
 /// [`conditional`] for `seat`, where paying does no more than `does` ([`by`]), and with `a` only to the
 /// objects that this question names.
-fn changes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control) fn changes<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     does: u8,

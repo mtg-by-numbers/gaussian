@@ -1,0 +1,31 @@
+# CR 118.3, 601.2h: an ability costs {1} and another creature sacrificed, whose power it reads. Nothing
+# stops the sacrifice, so it is offered and paid.
+scenario a-real-sacrifice-whose-power-is-read-is-paid
+cites 614.17b
+source cr-rule 614.17b
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Card A" oracle 2121bcb4-f5fe-447f-9112-c7e5b5c45baf
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card B" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {1}
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @a
+
+[actions]
+p1 activate @a sacrifice @b
+
+[expect]
+zone @b graveyard
+count p1 stack 1
