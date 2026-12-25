@@ -1,0 +1,63 @@
+# CR 616.1e, 616.1f, 614.12a: p1's creature (Oracle id
+# e8d20361-d9b7-4f9c-8ec5-3ac7c460dcb2) has p1's lands enter untapped, and this land (Oracle id
+# 16052b52-ade1-406f-a06b-ce7ea607fb63) has its own effect; p1 orders the two. The land's own
+# first: p1 declines, and the other effect then has it enter untapped, at no cost.
+# p2's land, put down at the same time, is asked for once.
+scenario a-real-land-declined-first-is-untapped-by-the-other-effect
+cites 614.12a
+source cr-rule 614.12a
+seats 4
+format commander
+tag entry choice pay life land oracle multiplayer
+def "Red Grove" oracle 16052b52-ade1-406f-a06b-ce7ea607fb63
+def "Bright Scout" oracle e8d20361-d9b7-4f9c-8ec5-3ac7c460dcb2
+def "Shared Gift" oracle b83a3ba0-249e-4c39-bbf0-cb005413f7d2
+
+[setup]
+card p1 battlefield "Bright Scout" as @hive
+card p1 hand "Shared Gift" as @gift
+card p1 hand "Red Grove" as @mine
+card p2 hand "Red Grove" as @theirs
+mana p1 {2}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @gift
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 choose @mine
+p2 choose @theirs
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 1
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @mine
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 priority main1
+untapped @mine
+tapped @theirs
+life p1 40
+life p2 40
