@@ -33,6 +33,19 @@ pub const fn trig_index_bytes(s: usize) -> usize {
 /// (`PushAbility`); and 20 tokens, copies and emblems per seat stay live.
 pub const SLOTS_PER_SEAT: usize = 100 + 40 + 20;
 
+/// Pending trigger rows at N seats and S slots: 40 a seat, S/4 (01 "Bookkeeping worst
+/// cases": the wipe of 10 permanents a seat, four death triggers each, its own and three
+/// that watch every death, CR 603.10a). The four-seat store has 215, what the 128 KB of
+/// D17 leave room for: one event of a large game sets off more than 160 triggers (#6576).
+pub const fn pending_rows(n: usize, s: usize) -> usize {
+    if n == 4 { 215 } else { older_pending_rows(s) }
+}
+
+/// The pending rows of every store before #6576, S/4: what a game saved then holds.
+pub const fn older_pending_rows(s: usize) -> usize {
+    s / 4
+}
+
 /// Journal bytes of one zone move under an `Undo` mark (measured,
 /// tests/store_worst_cases.rs): the 64-byte slot with its 8-byte header, the
 /// 8-byte segment edit and the 4-byte timestamp, each padded with a header.
