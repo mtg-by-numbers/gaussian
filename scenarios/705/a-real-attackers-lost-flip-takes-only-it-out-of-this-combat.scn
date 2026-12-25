@@ -1,0 +1,100 @@
+# A creature whose attack trigger flips a coin (oracle id
+# 61bebdfa-5df0-4952-abf9-dc5e0e4f57ea) attacks beside another one, and the flip is
+# lost: it leaves combat (CR 705.2, 506.4), so it cannot be blocked and deals and takes
+# no damage; it stays tapped. The other creature goes on attacking. Nothing of it lasts:
+# in its controller's next turn it untaps and attacks, wins the flip and deals its damage.
+scenario a-real-attackers-lost-flip-takes-only-it-out-of-this-combat
+cites 705.2 506.4
+source cr-rule 705.2
+seats 2
+format duel
+tag coin trigger combat oracle
+def "Card A" oracle 61bebdfa-5df0-4952-abf9-dc5e0e4f57ea
+def "Card B" oracle 0f7c70c4-9795-4c76-8b27-043942a963c6
+def "Card C" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+
+[setup]
+card p1 battlefield "Card A" as @it
+card p1 battlefield "Card C" as @other
+card p2 battlefield "Card B" as @wall
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+tape coin tails
+tape coin heads
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @it p2
+p1 attack @other p2
+p1 pass
+p2 pass
+
+[expect]
+events Chance 1
+out-of-combat @it
+tapped @it
+attacking @other
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+offered block @wall @other
+
+[actions]
+p2 block done
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 17
+zone @it battlefield
+damage @it 0
+damage @wall 0
+tapped @it
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+tapped @it
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 main1
+
+[expect]
+untapped @it
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+
+[expect]
+offered attack @it p2
+
+[actions]
+p1 attack @it p2
+p1 attack done
+p1 pass
+p2 pass
+
+[expect]
+events Chance 2
+tape-empty
+attacking @it
+
+[actions]
+p1 pass
+p2 pass
+p2 block done
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 11
