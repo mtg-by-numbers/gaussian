@@ -1,0 +1,43 @@
+// group: CounterMoves + HOMES + SCOPED
+//! `gx-scenario::run::engine::mutant::counter_moves`: wrong lowerings of a card that moves the
+//! counters of one object onto another, or puts as many on another as it had (CR 122.5, 122.8),
+//! each a branch behind `toggle::on("name")` in `gx-front` ([`toggle`] names it).
+
+group! {
+    CounterMoves;
+    /// "Move a counter" moves every counter of the kind (wrong, CR 122.5).
+    OneIsAll,
+    /// "Its counters" put on another are one counter (wrong, CR 122.8).
+    CopiedAreOne,
+}
+
+/// No wrong lowering here is rule-wide: each is scoped to its scenario.
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// CR ids and the scenario file stems each wrong lowering must fail.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::OneIsAll,
+        &["122.5"],
+        &["a-real-artifact-moves-one-of-its-counters-each-time"],
+    ),
+    (
+        M::CopiedAreOne,
+        &["122.8"],
+        &["a-real-creature-that-dies-leaves-as-many-counters-on-another"],
+    ),
+];
+
+/// The module each wrong lowering breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::OneIsAll, "gx-front::lower::lanes"),
+    (M::CopiedAreOne, "gx-front::lower::lanes"),
+];
+
+/// The toggle name a wrong lowering turns on.
+pub const fn toggle(m: M) -> &'static str {
+    match m {
+        M::OneIsAll => "one-moved-counter-is-all",
+        M::CopiedAreOne => "copied-counters-are-one",
+    }
+}
