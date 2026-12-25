@@ -166,7 +166,9 @@ pub(super) fn keyword_counters_pass(
     lo: u32,
     hi: u32,
 ) -> bool {
-    use gx_state::event::counter::KEYWORD_FROM;
+    use gx_state::event::counter::{KEYWORD_FROM, KEYWORD_TO, is_keyword};
+    // CR 122.1b: every keyword bit's counter id lies below the next range.
+    const _: () = assert!(super::kw::NAMES.len() <= (KEYWORD_TO - KEYWORD_FROM) as usize);
     let mut any = false;
     let pool = f.counter_spill;
     #[cfg(debug_assertions)]
@@ -182,7 +184,7 @@ pub(super) fn keyword_counters_pass(
             let id = (c.cell & 0xff) as u8;
             // `hi == u32::MAX` is the last window: it holds `u32::MAX` too (F14).
             let within = (lo..hi).contains(&c.stamp) || (hi == u32::MAX && c.stamp == hi);
-            if c.cell >> 8 != 0 && id >= KEYWORD_FROM {
+            if c.cell >> 8 != 0 && is_keyword(id) {
                 any = true;
                 if within {
                     add |= 1u64.checked_shl(u32::from(id - KEYWORD_FROM)).unwrap_or(0);

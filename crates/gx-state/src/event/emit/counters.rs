@@ -95,7 +95,7 @@ impl<B: MarkOps> Regions<'_, B> {
                 // the next timestamp (CR 613.7c); removal keeps it.
                 // Engine point: the old stamp is kept.
                 let restamp = add
-                    && id >= counter::KEYWORD_FROM
+                    && counter::is_keyword(id)
                     && !crate::mutant::on("keyword-counter-keeps-stamp");
                 self.put_spill(ci, v, restamp, ev.batch)?;
             } else {
@@ -107,7 +107,7 @@ impl<B: MarkOps> Regions<'_, B> {
             return Ok((ObjRef::NONE, t));
         }
         let v = id as u32 | n.min(0xFF_FFFF) << 8;
-        let keyword = id >= counter::KEYWORD_FROM;
+        let keyword = counter::is_keyword(id);
         if let Some(i) = inline.iter().position(|&c| c == 0).filter(|_| !keyword) {
             self.save_slot(si, slot_at::COUNTERS_0 + 4 * i, 4, ev.batch)?;
             self.set_inline(si, i, v);
