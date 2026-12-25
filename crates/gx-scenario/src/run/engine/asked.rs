@@ -197,14 +197,7 @@ fn play<G: Layout>(g: &mut Game<G>, dec: &Decision, code: u32, listed: bool) -> 
             if way != 0 && q.why == "not asked: Skip(NoPlay)" {
                 break;
             }
-            let better = |b: &Question| match (b.answer, q.answer) {
-                (Some(true), Some(true)) => b.paid != Some(true),
-                (Some(true), _) => false,
-                (_, Some(true)) => true,
-                (Some(false), None) => true,
-                _ => false,
-            };
-            if best.as_ref().is_none_or(better) {
+            if best.as_ref().is_none_or(|b| tells_more(&q, b)) {
                 best = Some(q);
             }
         }
@@ -236,18 +229,31 @@ fn play<G: Layout>(g: &mut Game<G>, dec: &Decision, code: u32, listed: bool) -> 
         }
     }
     (q.code, q.listed) = (Some(code), listed);
+    q.name = name_of(g, code);
+    q
+}
+
+/// Whether `q`, of another way to pay, says more of the play than `b`: a yes counts first.
+fn tells_more(q: &Question, b: &Question) -> bool {
+    match (b.answer, q.answer) {
+        (Some(true), Some(true)) => b.paid != Some(true),
+        (Some(true), _) => false,
+        (_, Some(true)) => true,
+        (Some(false), None) => true,
+        _ => false,
+    }
+}
+
+/// The scenario's name of the object that the play `code` uses.
+fn name_of<G: Layout>(g: &Game<G>, code: u32) -> String {
     let slot = match legal::operand::decode(code) {
         legal::operand::Action::Cast { slot, .. }
         | legal::operand::Action::Activate { slot, .. } => slot,
         _ => u16::MAX,
     };
     let mine = |b: &&super::Bound| b.obj.slot == slot;
-    q.name = g
-        .handles
-        .iter()
-        .find(|(_, b)| mine(b))
-        .map_or(String::new(), |(n, _)| n.clone());
-    q
+    let named = g.handles.iter().find(|(_, b)| mine(b));
+    named.map_or(String::new(), |(n, _)| n.clone())
 }
 
 /// Begins the play `code` and asks in its payment window, for each answer to what is asked before it,

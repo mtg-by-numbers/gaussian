@@ -311,6 +311,22 @@ struct Search<'a, 'r> {
     whole: bool,
 }
 
+/// What the first `yields` of the table add, by kind; `None` where there is no room for the kinds.
+fn gains(
+    ask: &Ask,
+    yields: u8,
+    (bills, kinds): (&Bills, &mut Kinds),
+) -> Option<[Gain; super::table::YIELDS]> {
+    let mut gains = [Gain::NOTHING; super::table::YIELDS];
+    // The first round finds the kinds, the second numbers them.
+    for _ in 0..2 {
+        for (g, y) in gains.iter_mut().zip(&ask.seat.add).take(yields.into()) {
+            *g = Gain::new(y, bills, kinds)?;
+        }
+    }
+    Some(gains)
+}
+
 /// [`search`] where the plain mana does not settle it, or a plan is asked for.
 #[cold]
 #[inline(never)]
@@ -330,19 +346,10 @@ fn hard<'a>(
     each_unit(ask, |key, mask, _| {
         fits &= kinds.add(bills.reach(key, mask))
     });
-    let mut gains = [Gain::NOTHING; super::table::YIELDS];
-    // The first round finds the kinds, the second numbers them.
-    for _ in 0..2 {
-        for (g, y) in gains.iter_mut().zip(&ask.seat.add).take(yields.into()) {
-            match Gain::new(y, &bills, &mut kinds) {
-                Some(new) => *g = new,
-                None => fits = false,
-            }
-        }
-    }
-    if !fits {
+    let gains = gains(ask, yields, (&bills, &mut kinds));
+    let Some(gains) = gains.filter(|_| fits) else {
         return limit(Answer::Limit(Why::Size), 0);
-    }
+    };
     // No mana there is pays the fee of these rows.
     let dear = |&i: &usize| {
         let fee = usize::from(at(&ask.seat.row, i).fee);

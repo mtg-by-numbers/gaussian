@@ -131,29 +131,17 @@ fn go<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     stops: bool,
     script: &mut Script,
 ) -> Result<End, StepError> {
-    use activate::stage;
     let mut ends = None;
     for _ in 0..RUNS {
         let top = cx.top().ok_or(StepError::NoGame)?;
         let above = cx.g.regions().control.depth.saturating_sub(depth);
         if above == 0 {
-            return Ok(match ends {
-                Some((_, true)) => End::Paid,
-                Some((pc, _)) => End::GivenUp(pc),
-                None => End::Unlisted("the play"),
-            });
+            return Ok(ended(ends));
         }
-        let at = (top.kind, top.pc);
+        let (window, paid) = place_of(top);
         if above == 1 {
-            let done = matches!(
-                at,
-                (FrameKind::Cast, cast::stage::COMMIT)
-                    | (FrameKind::Activate, stage::COMMIT | stage::FOR_MANA)
-            );
-            ends = Some((top.pc, done));
+            ends = Some((top.pc, paid));
         }
-        let window =
-            (FrameKind::Cast, cast::stage::MANA) == at || (FrameKind::Activate, stage::MANA) == at;
         if above == 1 && window {
             if stops {
                 return Ok(End::Window(top));
@@ -179,6 +167,26 @@ fn go<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     Ok(End::Far)
+}
+
+/// How a play ended whose frame was at stage `ends` last, and whether it was paid there.
+fn ended(ends: Option<(u16, bool)>) -> End {
+    match ends {
+        Some((_, true)) => End::Paid,
+        Some((pc, _)) => End::GivenUp(pc),
+        None => End::Unlisted("the play"),
+    }
+}
+
+/// Whether the play in frame `f` is at its payment window, and whether it is paid.
+fn place_of(f: FrameRef) -> (bool, bool) {
+    use activate::stage;
+    match (f.kind, f.pc) {
+        (FrameKind::Cast, cast::stage::MANA) | (FrameKind::Activate, stage::MANA) => (true, false),
+        (FrameKind::Cast, cast::stage::COMMIT)
+        | (FrameKind::Activate, stage::COMMIT | stage::FOR_MANA) => (false, true),
+        _ => (false, false),
+    }
 }
 
 /// Answers the mana window of frame `f`: help and delve, then the end of it.
@@ -262,26 +270,34 @@ impl Hints<'_> {
             cast::stage::MANA if cast => &mut self.delve,
             _ => return Ok(list.get(script.next(list.len())).copied()),
         };
-        let slot = |c: u32| u16::try_from(legal::arg_of(c).checked_sub(FIRST)?).ok();
-        let mine = |c: &&u32| {
-            class_of(**c) == class::CHOOSE && slot(**c).is_some_and(|s| hand::has(sets, s))
-        };
-        if let Some(&c) = list.iter().find(mine) {
-            if let Some(w) = slot(c).and_then(|s| Some((s, sets.get_mut(usize::from(s) / 32)?))) {
-                *w.1 &= !(1 << (w.0 % 32));
-            }
-            return Ok(Some(c));
-        }
-        let done = list.iter().find(|&&c| class_of(c) == class::DONE);
-        let left = sets.iter().any(|&w| w != 0);
-        if !left && let Some(&c) = done {
+        if let Some(c) = named(sets, list) {
             return Ok(Some(c));
         }
         if of.pc == cast::stage::MANA && cast {
             // The rest cannot help any more.
             *sets = [0; SLOT_WORDS];
-            return Ok(done.copied());
+            return Ok(done(list));
         }
         Ok(list.get(script.next(list.len())).copied())
     }
+}
+
+/// The first entry of `list` that names an object of `sets`, which is taken off; the end of the list
+/// once none is left there.
+fn named(sets: &mut [u32; SLOT_WORDS], list: &[u32]) -> Option<u32> {
+    if sets.iter().all(|&w| w == 0) {
+        return done(list);
+    }
+    let slot = |c: u32| u16::try_from(legal::arg_of(c).checked_sub(FIRST)?).ok();
+    let mine =
+        |c: &&u32| class_of(**c) == class::CHOOSE && slot(**c).is_some_and(|s| hand::has(sets, s));
+    let c = *list.iter().find(mine)?;
+    let s = slot(c)?;
+    *sets.get_mut(usize::from(s) / 32)? &= !(1 << (s % 32));
+    Some(c)
+}
+
+/// The entry of `list` that ends it.
+fn done(list: &[u32]) -> Option<u32> {
+    list.iter().find(|&&c| class_of(c) == class::DONE).copied()
 }
