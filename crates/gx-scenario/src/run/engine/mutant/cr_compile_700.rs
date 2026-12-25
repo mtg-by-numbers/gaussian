@@ -26,6 +26,9 @@ group! {
     HoneCounterIsPlain,
     /// Rad counters are put on a player as energy counters (wrong, CR 122.1i).
     RadCounterIsEnergy,
+    /// The counters with no rules meaning past the 80th take the ids of the power/toughness
+    /// and the keyword counters (wrong, CR 122.1).
+    PlainCounterIdsRunOn,
     /// Proliferate adds only the `+1/+1` and `-1/-1` kinds a permanent holds,
     /// so a spore counter stays as it was (wrong, CR 701.34a).
     ProliferateListedKindsOnly,
@@ -95,6 +98,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-spell-gives-each-player-rad-counters"],
     ),
     (
+        M::PlainCounterIdsRunOn,
+        &["122.6"],
+        &["a-real-counter-of-its-own-name-changes-no-power-until-two-are-removed"],
+    ),
+    (
         M::ProliferateListedKindsOnly,
         &["122.1"],
         &["proliferate-adds-every-kind-the-permanent-holds"],
@@ -145,6 +153,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PlainCountersShareOneId, "gx-compile::routine::counter"),
     (M::HoneCounterIsPlain, "gx-compile::routine::counter"),
     (M::RadCounterIsEnergy, "gx-compile::routine::counter"),
+    (M::PlainCounterIdsRunOn, "gx-compile::routine::counter"),
     (M::ProliferateListedKindsOnly, "gx-compile::routine::proliferate"),
     (M::PayIfYouDontForced, "gx-compile::routine::pay"),
     (M::MustPaymentDeclined, "gx-compile::routine::pay"),
@@ -165,6 +174,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::PlainCountersShareOneId => "plain-counters-share-one-id",
         M::HoneCounterIsPlain => "hone-counter-is-plain",
         M::RadCounterIsEnergy => "rad-counter-is-energy",
+        M::PlainCounterIdsRunOn => "plain-counter-ids-run-on",
         M::ProliferateListedKindsOnly => "proliferate-listed-kinds-only",
         M::PayIfYouDontForced => "pay-if-you-dont-forced",
         M::MustPaymentDeclined => "must-payment-declined",

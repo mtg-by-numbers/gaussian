@@ -5,9 +5,14 @@ use super::*;
 use gx_blob::StoreCodec as _;
 use gx_state::event::emit::dur;
 
+/// Whether an effect with duration `kind` is in the store.
+fn lasts(kind: u8) -> impl Fn(&n4::Store) -> bool {
+    move |g| g.ce.iter().any(|r| r.dur_kind == kind)
+}
+
 /// Plays `text` on an engine whose cards lower `with`, saves the game at its first facts and loads
 /// it, then plays the rest; each fact that does not hold, by line. `None` with no card data.
-fn saved(text: &str, with: Mutation, kind: u8) -> Option<Vec<u32>> {
+fn saved(text: &str, with: Mutation, stored: &dyn Fn(&n4::Store) -> bool) -> Option<Vec<u32>> {
     let sc = dsl::parse(text).expect("the scenario parses");
     let mut e = CoreEngine::mutant(with);
     match e.setup(&sc) {
@@ -31,14 +36,14 @@ fn saved(text: &str, with: Mutation, kind: u8) -> Option<Vec<u32>> {
                     let Some(Either::N4(g)) = &mut e.game else {
                         panic!("a four-seat game");
                     };
-                    assert!(
-                        g.g.ce.iter().any(|r| r.dur_kind == kind),
-                        "stored as {kind}"
-                    );
+                    assert!(stored(&g.g), "the save holds what the test is about");
                     let mut b = vec![0u8; n4::Store::MAX_BYTES];
                     let n = g.g.encode(&mut b).expect("the save");
                     let mut into = Box::new(n4::Store::EMPTY);
                     into.decode(&b[..n]).expect("the load");
+                    let mut again = vec![0u8; n4::Store::MAX_BYTES];
+                    let m = into.encode(&mut again).expect("the second save");
+                    assert!(b[..n] == again[..m], "saved again byte for byte");
                     (g.g, g.d) = (into, Box::new(n4::Derived::ZERO));
                     e.mutation = Mutation::None;
                     loaded = true;
@@ -175,7 +180,7 @@ fn an_old_save_plays_on_as_it_did() {
     use mutant::eng_phased_durations::M;
     let old = Mutation::EngPhasedDurations(M::WhileHereGoesOn);
     // The old save: what was taken stays taken, which only the control facts notice.
-    if let Some(wrong) = saved(TOOK, old, dur::WHILE_ON_BATTLEFIELD) {
+    if let Some(wrong) = saved(TOOK, old, &lasts(dur::WHILE_ON_BATTLEFIELD)) {
         let control = |l: &u32| {
             let line = TOOK.lines().nth(*l as usize - 1).unwrap_or_default();
             line.starts_with("controller @giant p2")
@@ -188,8 +193,50 @@ fn an_old_save_plays_on_as_it_did() {
         (TOOK, dur::WHILE_PHASED_IN),
         (LEAVES, dur::WHILE_ON_BATTLEFIELD),
     ] {
-        if let Some(wrong) = saved(text, Mutation::None, kind) {
+        if let Some(wrong) = saved(text, Mutation::None, &lasts(kind)) {
             assert!(wrong.is_empty(), "{wrong:?}");
         }
+    }
+}
+
+/// CR 122.1: a counter whose id lies above the keyword counters' (`counter::KEYWORD_TO`) is saved,
+/// loaded and saved again as it is, and is still that counter in the game played on.
+#[test]
+fn a_save_with_a_counter_above_the_keyword_ids_plays_on() {
+    let text = r#"scenario a-save-with-a-counter-above-the-keyword-ids
+cites 122.1
+source cr-rule 122.1
+seats 4
+format commander
+tag counters oracle multiplayer
+def "Grave Kite" oracle 65b7a7ca-0e39-4612-9bcd-743bf903544a
+
+[setup]
+card p1 battlefield "Grave Kite" as @kite counter carrion 2
+card p1 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+counter @kite carrion 2
+stats @kite 1 1
+
+[actions]
+p1 activate @kite
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @kite carrion 0
+stats @kite 2 2
+"#;
+    let high = |g: &n4::Store| {
+        let to = u32::from(gx_state::event::counter::KEYWORD_TO);
+        g.slots.iter().any(|s| s.counters_0 & 0xff >= to)
+    };
+    if let Some(wrong) = saved(text, Mutation::None, &high) {
+        assert_eq!(wrong, Vec::<u32>::new());
     }
 }

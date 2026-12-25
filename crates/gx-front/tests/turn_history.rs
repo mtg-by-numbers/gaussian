@@ -565,15 +565,11 @@ fn the_real_faces_read_the_count_and_the_triggers_lower() {
         let dbg = format!("{:?}", l.card.abilities);
         assert!(dbg.contains("TokensCreated"), "{id}: {dbg}");
     }
-    for id in ["168d5711", "0636b6c3", "2a20530b", "a720f3d3"] {
+    for id in ["168d5711", "0636b6c3", "2a20530b", "a720f3d3", "0c4e2c90"] {
         let Some(r) = real(id) else { return };
         let l = r.unwrap_or_else(|why| panic!("{id}: {why:?}"));
         let dbg = format!("{:?}", l.card.abilities);
         assert!(dbg.contains("CreatesToken"), "{id}: {dbg}");
-    }
-    if let Some(r) = real("0c4e2c90") {
-        let why = r.expect_err("0c4e2c90");
-        assert!(why.iter().all(|w| !w.contains("CreatesToken")), "{why:?}");
     }
 }
 

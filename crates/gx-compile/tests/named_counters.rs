@@ -166,14 +166,16 @@ fn the_m1p_named_counter_ids_are_distinct() {
 }
 
 /// CR 122.1: each counter with no rules meaning of its own has its own id,
-/// above every named kind and below the keyword counters.
+/// above every named kind and clear of the power/toughness and the keyword counters;
+/// 0xFF stays "any kind".
 #[test]
 fn the_plain_counter_ids_are_distinct() {
     use gx_ir::effect::{Counter, PLAIN_COUNTERS};
     let mut seen: Vec<u8> = (1..=31).collect();
     for i in 0..u8::try_from(PLAIN_COUNTERS.len()).expect("list fits u8") {
         let id = ids::of(Counter::Plain(i)).expect("every listed kind has an id");
-        assert!(id < 0x80, "{i}: id {id} is a keyword counter's");
+        let free = (0x20..0x70).contains(&id) || (ids::KEYWORD_TO..0xFF).contains(&id);
+        assert!(free, "{i}: id {id} is another range's");
         assert!(!seen.contains(&id), "{i} reuses id {id}");
         seen.push(id);
     }

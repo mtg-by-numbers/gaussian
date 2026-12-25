@@ -157,6 +157,15 @@ pub mod counter {
     /// Ids from here up are keyword counters (CR 122.1b): each goes to the
     /// counter spill pool with a CR 613.7c timestamp (01, 06), never inline.
     pub const KEYWORD_FROM: u8 = 0x80;
+    /// Ids from here up are kinds with no rules meaning again (CR 122.1); 0xFF stays
+    /// free, the filters' "any kind" (`gx_prog::filter::atom::ANY_COUNTER`).
+    pub const KEYWORD_TO: u8 = 0xB0;
+
+    /// Whether `id` is a keyword counter's (CR 122.1b).
+    #[inline(always)]
+    pub const fn is_keyword(id: u8) -> bool {
+        id >= KEYWORD_FROM && id < KEYWORD_TO
+    }
 }
 
 /// Seat designation ids for `Designate` and `Undesignate` (`c` low byte; the
