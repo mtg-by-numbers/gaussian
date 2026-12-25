@@ -7,7 +7,8 @@
 //! the payment bugs so far (`fixed.txt`) and boards dealt from a fixed seed (`deal.rs`).
 //!
 //! Where a play can be paid for, automatic payment is let loose on it too (`auto.rs`): it must not
-//! lose the play. `truth.rs` can also leave out every source that costs more than its own tap, for
+//! lose the play. And the first payment window of the play has to list what leads to a finished
+//! payment. `truth.rs` can also leave out every source that costs more than its own tap, for
 //! the game option "taps only".
 //!
 //! `known.txt` lists the boards that the engine still gets wrong, each with its open issue. The
@@ -44,8 +45,8 @@ use cards::Cards;
 
 /// Boards of each deal that a pull request plays.
 const FIRST: u32 = 1_500;
-/// Those that automatic payment pays there: each takes several games.
-const FIRST_AUTO: u32 = 500;
+/// Those that are begun there, too: automatic payment takes several games for each.
+const FIRST_BEGUN: u32 = 500;
 /// Boards of each deal.
 const FULL: u32 = 6_000;
 /// Shards of the full deal, one test function each.
@@ -91,6 +92,12 @@ enum Came {
     AutoError,
     /// Automatic payment takes the play back, or gets to where no answer pays for it any more.
     AutoUndone,
+    /// The payment window lists nothing that leads to a finished payment.
+    WindowStuck,
+    /// The window leaves out a mana ability that can be used now and leads there.
+    WindowHides,
+    /// The window lists one that leads nowhere, where the design promises not to.
+    WindowDeadEnd,
 }
 
 impl Came {
@@ -103,6 +110,9 @@ impl Came {
             Came::Stopped => "the engine stops",
             Came::AutoError => "automatic payment ends in an error",
             Came::AutoUndone => "automatic payment undoes the play",
+            Came::WindowStuck => "the window lists nothing that pays",
+            Came::WindowHides => "the window hides a way to pay",
+            Came::WindowDeadEnd => "the window lists a dead end",
         }
     }
 
@@ -115,6 +125,9 @@ impl Came {
             "stops" => Came::Stopped,
             "auto-error" => Came::AutoError,
             "auto-undone" => Came::AutoUndone,
+            "window-stuck" => Came::WindowStuck,
+            "window-hides" => Came::WindowHides,
+            "window-dead-end" => Came::WindowDeadEnd,
             _ => panic!("known.txt: no such kind: {tag}"),
         }
     }
@@ -172,8 +185,10 @@ impl Check {
 
     /// `None`: too many orders to try, or not a board for a payment.
     fn one(&self, b: &Board) -> Option<Came> {
-        if b.how == How::Auto {
-            return self.auto(b);
+        match b.how {
+            How::Auto => return self.auto(b),
+            How::Window => return self.window(b),
+            How::Offered | How::ByHand => {}
         }
         let ask = b.how(How::Offered);
         let payable = truth::payable(&self.cards, &ask)?;
@@ -224,8 +239,46 @@ impl Check {
             Ok(auto::End::Error) => Some(Came::AutoError),
             Ok(auto::End::Undone) => Some(Came::AutoUndone),
             Ok(auto::End::TooMany) => None,
+            Ok(auto::End::NotPlayed(why)) => panic!("{b} was not played: {why}"),
             Err(_) => Some(Came::Stopped),
         }
+    }
+
+    /// The first payment window lists what leads to a finished payment (CR 601.2g, 605.3a).
+    fn window(&self, b: &Board) -> Option<Came> {
+        let ask = b.how(How::Offered);
+        if !truth::payable(&self.cards, &ask)? || self.one(&ask)? != Came::Right {
+            return Some(Came::Right);
+        }
+        let entries = truth::window(&self.cards, b)?;
+        let name = |e: &truth::Entry| (e.of.map_or("h".into(), |i| format!("k{i}")), e.index);
+        let names: Vec<(String, usize)> = entries.iter().map(name).collect();
+        if names.is_empty() {
+            return Some(Came::Right);
+        }
+        let read = || auto::window(&b.scenario(&self.cards, None), &names);
+        let listed = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(read)) {
+            Ok(Ok(Some(listed))) => listed,
+            Ok(Ok(None)) => return Some(Came::Right),
+            Ok(Err(why)) => panic!("{b} was not played: {why}"),
+            Err(_) => return Some(Came::Stopped),
+        };
+        let all = || entries.iter().zip(&listed);
+        for ((e, l), (n, i)) in all().zip(&names) {
+            if *l != e.leads && (e.leads || e.promised) {
+                let what = if *l { "listed, leads nowhere" } else { "leads there, not listed" };
+                println!("{b}: @{n} ability {i}: {what}");
+            }
+        }
+        Some(if !all().any(|(e, l)| *l && e.leads) {
+            Came::WindowStuck
+        } else if all().any(|(e, l)| !*l && e.leads) {
+            Came::WindowHides
+        } else if all().any(|(e, l)| *l && e.promised && !e.leads) {
+            Came::WindowDeadEnd
+        } else {
+            Came::Right
+        })
     }
 
     /// Plays the boards; a board with too many orders to try is left out.
@@ -333,11 +386,14 @@ impl Check {
 }
 
 impl Check {
-    /// The boards whose play can be paid for, for automatic payment to pay.
-    fn autos(&self, boards: &[Board]) -> Vec<Board> {
+    /// The boards whose play can be paid for, for automatic payment to pay and to read the payment
+    /// window of.
+    fn begun(&self, boards: &[Board]) -> Vec<Board> {
         let offered = boards.iter().filter(|b| b.how == How::Offered);
         let payable = offered.filter(|b| truth::payable(&self.cards, b) == Some(true));
-        payable.map(|b| b.how(How::Auto)).collect()
+        payable
+            .flat_map(|b| [b.how(How::Auto), b.how(How::Window)])
+            .collect()
     }
 }
 
@@ -378,7 +434,7 @@ fn the_boards_of_the_payment_bugs() {
         assert_eq!(t, Some(says == "yes"), "payable, says {issue}: {b}");
         boards.push(b);
     }
-    boards.extend(c.autos(&boards));
+    boards.extend(c.begun(&boards));
     c.hold(&c.play(&boards));
 }
 
@@ -398,15 +454,15 @@ fn the_first_dealt_boards() {
 }
 
 #[test]
-fn automatic_payment_pays_the_first_dealt_boards() {
+fn the_first_dealt_boards_are_begun() {
     let Some(c) = Check::new() else { return };
-    c.hold(&c.play(&c.autos(&c.dealt(|_| true, FIRST_AUTO))));
+    c.hold(&c.play(&c.begun(&c.dealt(|_| true, FIRST_BEGUN))));
 }
 
 fn shard(n: u32) {
     let Some(c) = Check::new() else { return };
     let mut boards = c.dealt(|i| i % SHARDS == n, FULL);
-    boards.extend(c.autos(&boards));
+    boards.extend(c.begun(&boards));
     c.hold(&c.play(&boards));
 }
 
@@ -470,7 +526,7 @@ fn play_a_file() {
             .collect(),
         Err(_) => {
             let mut all = c.dealt(|_| true, FULL);
-            all.extend(c.autos(&all));
+            all.extend(c.begun(&all));
             all
         }
     };

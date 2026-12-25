@@ -6,7 +6,8 @@
 //!
 //! `pay use a5e3ca74 life 3 pool B : 23467047` goes on: the ability is activated and the permanents
 //! are tapped for mana in the order of the line, all of them.
-//! `auto use 03fe19bb life 20 : 2e5e0abd 8d02b297` lets automatic payment pay.
+//! `auto use 03fe19bb life 20 : 2e5e0abd 8d02b297` lets automatic payment pay, and with `window`
+//! in place of `auto` the first payment window is read.
 //!
 //! Cards are the first eight characters of their Oracle id. `dear`: the spell is aimed at the
 //! creature that makes it cost {2} more. `mod` names a permanent that changes the life gained,
@@ -33,6 +34,8 @@ pub enum How {
     ByHand,
     /// It is begun and automatic payment pays.
     Auto,
+    /// It is begun and the payment window's list of mana abilities is read.
+    Window,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -63,6 +66,7 @@ impl fmt::Display for Board {
             How::Offered => {}
             How::ByHand => write!(f, "pay ")?,
             How::Auto => write!(f, "auto ")?,
+            How::Window => write!(f, "window ")?,
         }
         match &self.play {
             Play::Cast(s) => write!(f, "cast {s}")?,
@@ -94,6 +98,7 @@ impl Board {
         let (how, rest) = match line.split_once(' ') {
             Some(("pay", rest)) => (How::ByHand, rest),
             Some(("auto", rest)) => (How::Auto, rest),
+            Some(("window", rest)) => (How::Window, rest),
             _ => (How::Offered, line),
         };
         let (head, perms) = rest
@@ -146,12 +151,12 @@ impl Board {
         }
     }
 
-    /// The action that begins the play. Automatic payment's search answers what is asked itself,
-    /// the target too, but for the target that a `dear` board is about.
+    /// The action that begins the play. What is asked after it, the target too, is answered in
+    /// `auto.rs`, but for the target that a `dear` board is about.
     pub fn begin(&self, cards: &Cards) -> String {
         match &self.play {
             Play::Cast(_) if self.dear => "p1 cast @s target @dear".into(),
-            Play::Cast(_) if self.how == How::Auto => "p1 cast @s".into(),
+            Play::Cast(_) if matches!(self.how, How::Auto | How::Window) => "p1 cast @s".into(),
             Play::Cast(s) if cards.spell(s).cost.life > 0 => {
                 "p1 cast @s target @easy target @land".into()
             }
@@ -232,6 +237,8 @@ impl Board {
         }
         if self.how == How::Auto {
             setup += "autopay\n";
+        }
+        if matches!(self.how, How::Auto | How::Window) {
             ask = format!("[actions]\n{}\n", self.begin(cards));
         }
         let defs: String = defs
