@@ -360,9 +360,13 @@ fn that_creature_is_the_damaged_object() {
         "shape:damage trigger names both objects"
     );
     assert_eq!(
-        refused(lower(beast, "SourceRecipient", &[DEALER])),
+        refused(lower(r#"{"kind":"Any"}"#, "SourceRecipient", &[DEALER])),
         "shape:damage trigger names its source"
     );
+    // A tested source keeps its event, which has no row in the compiler.
+    let both = lower(beast, "SourceRecipient", &[DEALER]).expect("lowers");
+    assert!(matches!(both, Ability::Triggered { event: TriggerEvent::Damage(d), .. }
+        if d.subject == Subject::Source && d.sources == other));
     assert_eq!(
         refused(lower(SRC, "Source", &[HIT])),
         "shape:damage recipients of one source"

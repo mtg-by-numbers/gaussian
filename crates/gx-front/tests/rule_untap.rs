@@ -108,10 +108,10 @@ fn source_skip_during_your_next_untap_step_lowers() {
 }
 
 /// CR 502.3, 611.2c: a set read once as the effect resolves lowers; a live one
-/// would also hold permanents that come later and refuses, unless its filter
-/// only names objects.
+/// also holds permanents that come later and is an effect of its own, unless
+/// its filter only names objects.
 #[test]
-fn a_live_set_during_the_next_untap_step_refuses() {
+fn a_live_set_during_the_next_untap_step_is_told_apart() {
     use gx_front::ir::effect::Effect;
     use gx_front::lower::ability;
 
@@ -132,8 +132,6 @@ fn a_live_set_during_the_next_untap_step_refuses() {
         let got = make(filter, evaluation).expect("lowers");
         assert!(matches!(&got[..], [Effect::SkipNextUntap(_)]), "{got:?}");
     }
-    assert_eq!(
-        make(attackers, "LiveObjects"),
-        Err("shape:untap next live set".into())
-    );
+    let got = make(attackers, "LiveObjects").expect("lowers");
+    assert!(matches!(&got[..], [Effect::SkipNextUntapLive(_)]), "{got:?}");
 }

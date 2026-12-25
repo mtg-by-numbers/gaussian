@@ -755,4 +755,7 @@ pub enum Effect {
     // #6988 (appended)
     /// One player picks cards of their own graveyard one pick after the other, no card twice, and then all of them move at once (CR 608.2c, 608.2d, 603.2c). Every pick names the same chooser, destination and `tapped`.
     ChooseCardsTogether(Vec<ChooseCards>),
+    // #7308 (D-LABEL append)
+    /// [`Effect::SkipNextUntap`] of a set that is not fixed as the effect begins: it also holds permanents that come into it before that untap step (CR 502.3, 611.2c).
+    SkipNextUntapLive(ObjSet),
 }

@@ -399,7 +399,9 @@ a filter, one `chars` read.
 Three object tests are expressible: the source (any `this` and filter), the
 recipient (when the source is untested: "whenever this is dealt damage") and the
 recipient with the source fixed to the ability's own ("whenever this deals combat
-damage to a creature"). A test on both ends refuses `engine:damage object tests`.
+damage to a creature"). A test on both ends refuses `engine:damage object tests`,
+unless the body goes on about the damaged object: the row is then about the recipient
+and tests the source as the pair's other object (`cond::PAIR_DAMAGE_SOURCE`).
 
 Damage grouped by recipient ("whenever this is dealt damage", "whenever one or
 more creatures you control deal combat damage to a player": one trigger for
