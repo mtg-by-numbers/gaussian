@@ -305,8 +305,17 @@ impl<const N: usize> Match<N> {
             return Some(c);
         }
         // A persisting unit goes last (CR 601.2h): spending it first only empties more mana.
+        // One that stays until end of turn goes after one that stays until end of combat.
         let first = gx_state::mutant::on("mana-persist-spent-first");
-        let key = |c: usize| (mana::class(self.key(c)) == rider::PERSIST_CLASS) != first;
+        let combat = 1 + 2 * u8::from(gx_state::mutant::on("mana-combat-persist-spent-last"));
+        let key = |c: usize| {
+            let k = match mana::class(self.key(c)) {
+                rider::PERSIST_CLASS => 2u8,
+                rider::PERSIST_COMBAT_CLASS => combat,
+                _ => 0,
+            };
+            if first { 3 - k } else { k }
+        };
         (0..self.n()).filter(free).min_by_key(|&c| key(c))
     }
 

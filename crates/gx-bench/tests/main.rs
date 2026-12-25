@@ -127,6 +127,7 @@ files! {
     search_tree = "search_tree.rs",
     seat_view = "seat_view.rs",
     seat_view_frames = "seat_view_frames.rs",
+    single_sources = "single_sources.rs",
     stall_repro = "stall_repro.rs",
     standins = "standins.rs",
     statics_dirty = "statics_dirty.rs",

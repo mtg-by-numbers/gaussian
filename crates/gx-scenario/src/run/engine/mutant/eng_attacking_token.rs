@@ -38,6 +38,12 @@ group! {
     /// A look-take's creature put onto the battlefield attacking enters and
     /// is never put onto the attack (wrong, CR 508.4).
     LookPutStaysHome,
+    /// A token made attacking for the attacking player may attack only the
+    /// opponents of the ability's controller, never that player (wrong, CR 508.4).
+    TokenSparesAbilityController,
+    /// The ability's controller says whom the attacking player's token attacks (wrong,
+    /// CR 508.4).
+    TokenDefenderByAbilityController,
 }
 
 const NO_DECLARED: &str = "a-token-entering-attacking-is-no-declared-attacker";
@@ -49,6 +55,7 @@ const PUT_ATK_CTR: &str = "a-graveyard-card-returns-attacking-with-a-counter";
 const PUT_ATK_TGT: &str = "a-targeted-graveyard-creature-returns-attacking";
 const WALKER: &str = "an-attacking-token-for-an-opponent-may-attack-their-planeswalker";
 const LOOK_ATK: &str = "a-real-attack-trigger-puts-a-looked-at-creature-attacking-that-player";
+const THEIRS: &str = "a-real-creature-gives-its-attacker-a-token-attacking-it";
 const ONE_BATCH: &str = "an-attacking-token-for-each-opponent-is-created-as-one-batch";
 
 /// The `gx_state::mutant::on` name of each engine point.
@@ -87,6 +94,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::EachOpponentTokenInTurn, &["508.4"], &[ONE_BATCH]),
     (M::LookPutAttackingAsksDefender, &["508.4", "508.3a"], &[LOOK_ATK]),
     (M::LookPutStaysHome, &["508.4"], &[LOOK_ATK]),
+    (M::TokenSparesAbilityController, &["508.4"], &[THEIRS]),
+    (M::TokenDefenderByAbilityController, &["508.4"], &[THEIRS]),
 ];
 
 /// The module each wrong engine breaks.
@@ -101,6 +110,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EachOpponentTokenInTurn, "gx-compile::routine::players::attacking"),
     (M::LookPutAttackingAsksDefender, "gx-compile::routine::library::look"),
     (M::LookPutStaysHome, "gx-compile::routine::library::look"),
+    (M::TokenSparesAbilityController, "gx-compile::routine::tokens"),
+    (M::TokenDefenderByAbilityController, "gx-compile::routine::tokens"),
 ];
 
 /// The wrong-compile toggle a variant turns on (`None` for an engine point).
@@ -116,5 +127,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::EachOpponentTokenInTurn => Some("each-opponent-token-in-turn"),
         M::LookPutAttackingAsksDefender => Some("look-put-attacking-asks-defender"),
         M::LookPutStaysHome => Some("look-put-attacking-not-attacking"),
+        M::TokenSparesAbilityController => Some("attacking-token-spares-ability-controller"),
+        M::TokenDefenderByAbilityController => Some("attacking-token-ability-controller-chooses"),
     }
 }

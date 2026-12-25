@@ -1,6 +1,6 @@
 load("@rules_rust//rust:defs.bzl", "rust_library")
 load("//tools/build:card_data.bzl", "ORACLE")
-load("//tools/build:tests.bzl", "gx_tests")
+load("//tools/build:tests.bzl", "gx_tests", "gx_unit_test")
 
 rust_library(
     name = "gx_infer",
@@ -12,6 +12,19 @@ rust_library(
         "//crates/gx-simd:gx_simd",
     ],
     visibility = ["//visibility:public"],
+)
+
+# The `#[cfg(test)]` tests inside src/: `gx_tests` declares targets for `tests/*.rs` only.
+gx_unit_test(
+    name = "unit",
+    crate = ":gx_infer",
+    # Cargo's dev-dependencies that src/mlp3/cardlib_tests.rs names.
+    deps = [
+        "//crates/gx-core:gx_core",
+        "//crates/gx-state:gx_state",
+        "//crates/gx-view:gx_view",
+    ],
+    env = {"RUST_TEST_THREADS": "2"},
 )
 
 # The tests/*.rs files, bundled into a few rust_tests (tools/build/tests.bzl); attn_net and mlp_game play the

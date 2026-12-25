@@ -269,6 +269,16 @@ pub enum Expr {
     /// stands only under `Effect::BindValue`, once; what uses the result reads
     /// the bound number. A roll that is ignored leaves no number (CR 706.6).
     RollDie(u16),
+    // #7330 (D-LABEL append)
+    /// Mana symbols of the colours in the WUBRG bitmask (bits 0-4) across the
+    /// objects of a set (CR 700.5, Chroma): used when the set is not
+    /// "permanents you control" (`Expr::Devotion` is kept for that set).
+    ManaSymbols(u8, ObjSet),
+    // SIGN: keyword lane, CR 701.39a (D-LABEL append)
+    /// The least value of a characteristic among a set of battlefield objects (CR 701.39a,
+    /// 208.1): the reverse of [`Expr::Most`], and it may be negative. With no object it is
+    /// 32,767, a number no characteristic compares equal to or below.
+    Least(Prop, ObjSet),
 }
 
 /// The crossing a [`Expr::Watched`] tally counts.

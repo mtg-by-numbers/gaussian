@@ -6,8 +6,8 @@
 //! A trigger's run word is an "any number of target" word, or an "up to N target" word
 //! whose N is read from the game (`Program::trigger_count`): both are open, so each pick
 //! lists `DONE`, which ends the word (CR 601.2c). The run is sized before its first pick
-//! is written (`cast::run::of_ability`): its candidates, at most the read N, at most 32;
-//! so N is read once, as the ability goes on the stack. The word's own place is never
+//! is written (`cast::run::of_ability`): its candidates, at most the read N, at most 32, and
+//! it grows past that when it is full (`cast::run::grows`). The word's own place is never
 //! decided: the `TriggerOrder` frame's pc steps past it, then holds `targets::BASE` plus
 //! the pick's entry in the run, each pick listed by `cast::run::list` and written by
 //! `cast::run::write`.
@@ -85,6 +85,11 @@ pub(super) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         return Ok(None);
     }
     if i >= r.total {
+        // CR 601.2c, 603.3d: an open run full with a candidate left grows and asks on.
+        let (o, by, t) = top;
+        if run::grows(cx, (o, &t.effect, true), (&r, i), by)? {
+            return Ok(Some(Stage::Moved));
+        }
         return done(cx).map(Some);
     }
     // CR 601.2c, 603.3d: an open word always has `DONE`, so the pick is asked.

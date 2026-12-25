@@ -160,6 +160,22 @@ pub(super) fn record_taken(t: &mut Text<'_>, reg: u8) {
     }
 }
 
+/// `f` without its test "owned by the loop's player", and that player's seat register: a
+/// filter's words read a target of the stack object, never a register of the routine.
+fn of_loops_player(f: &Filter, t: &Text<'_>) -> (Option<u8>, Filter) {
+    let looped = |x: &Filter| match x {
+        Filter::Owner(Relation::TargetPlayer(r)) if t.bound.iter().any(|b| b.1 == *r) => Some(*r),
+        _ => None,
+    };
+    match f {
+        Filter::AllOf(v) => (
+            v.iter().find_map(looped),
+            Filter::AllOf(v.iter().filter(|x| looped(x).is_none()).cloned().collect()),
+        ),
+        x => looped(x).map_or_else(|| (None, x.clone()), |r| (Some(r), Filter::Any)),
+    }
+}
+
 /// `Count(MovedWhere(k, f))`: how many of the cards effect `k` milled pass `f`.
 pub(super) fn count(
     k: u8,
@@ -178,7 +194,11 @@ pub(super) fn count(
     let reg = if took && !crate::toggle::on("look-taken-reads-rest") {
         sacrifice::moved_reg(k + TAKEN as u8, t)?
     } else {
-        sacrifice::moved_reg(k, t)?
+        // A batch opened since the move holds none of it back: the set is final
+        // (`create that many tokens` for each player, CR 101.4).
+        let since = t.this_way.moves.iter().find(|m| m.0 == usize::from(k));
+        let closed = since.is_some_and(|m| t.lines[m.2..].iter().any(|l| l == "BATCH_OPEN"));
+        sacrifice::moved_reg_in(k, closed, t)?
     };
     // Test-only wrong compile: the card test is dropped, every milled card counts.
     let f = if crate::toggle::on("milled-count-ignores-filter") {
@@ -189,6 +209,7 @@ pub(super) fn count(
     // A mill's test adds the zones its cards are found in; a `MOVE_SET` of a
     // `Move` (`sacrifice::move_this_way`) holds only what arrived, wherever
     // that is (CR 614.1a).
+    let (seat, f) = &of_loops_player(f, t);
     let both = t.this_way.found(k, f).unwrap_or_else(|| f.clone());
     let f = filter_ref(c, &both, t.st)?;
     let (acc, o, yes) = (t.reg()?, t.reg()?, t.reg()?);
@@ -196,6 +217,16 @@ pub(super) fn count(
     let head = t.pc();
     t.lines.push(String::new());
     t.lines.push(format!("TEST r{yes}, {f}, r{o}"));
+    if let Some(s) = seat {
+        // CR 108.3: whose card it is, compared with the loop's seat. A member that
+        // moved on is no object now (400.7): its dead register skips the ADD.
+        let own = t.reg()?;
+        t.lines.push(format!("GET r{own}, r{o}, #{}", prop::OWNER));
+        t.lines.push(format!("EQ r{own}, r{own}, r{s}"));
+        let at = t.lines.len();
+        t.lines.push(format!("JUMP_IF r{own}, #{}", at + 2));
+        t.lines.push(format!("JUMP #{}", at + 3));
+    }
     t.lines.push(format!("ADD r{acc}, r{acc}, r{yes}"));
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();

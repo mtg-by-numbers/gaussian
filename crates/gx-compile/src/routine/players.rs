@@ -6,6 +6,7 @@
 //! | the same, body creates or moves objects | `BATCH_OPEN`, `FOR_EACH_SEAT ...`, the body, `NEXT`, `BATCH_CLOSE` | 101.4 |
 //! | the body is one `ChooseCards` of the bound seat's own hand or graveyard, moved to a hand, graveyard, exile or (one card) library ([`chosen`]) | `SET_OP sP` cleared; `FOR_EACH_SEAT`, the seat's `CHOOSE_HAND`, `SET_OP sP, s, #2`, `NEXT`; then one `MOVE_SET sP` | 101.4, 608.2d |
 //! | the body is one `DrawUpTo` of the bound seat ([`draws`]) | `FOR_EACH_SEAT`, the seat's `CHOOSE_VALUE`, `NEXT`; then `FOR_EACH_SEAT`, the seat's `DRAW`, `NEXT` | 101.4, 608.2e, 121.2c |
+//! | the body's moved cards are read later, or it is a discard the looped player chooses under a condition ([`gather`]) | the choices in one loop, then one move of every seat's cards | 101.4, 608.2c |
 //! | `Cond::OpponentHasMore(m)`, `Expr::OpponentsWithMore(m)` ([`opponent_more`]) | the controller's measure (`GET ... #LIFE`, or `COUNT`), `FOR_EACH_SEAT` over the opponents reading each one's (a count: an inner `FOR_EACH_OBJ` adding 1 where `GET ... #CONTROLLER` or `#OWNER` is the seat), `LT`, then `MAX` (some) or `ADD` (how many) | 603.4, 119.1 |
 //! | `Cond::HighestAmong(p, f)` ([`highest`]) | `FOR_EACH_OBJ` over `f` taking the `MAX` of `GET ... #p`, a second loop over it testing the controller and the equal value | 603.4, 202.3 |
 //!
@@ -46,11 +47,13 @@ use gx_prog::spell::cond;
 mod attacking;
 mod chosen;
 mod draws;
+mod gather;
 mod together;
 
 /// Compiles a for-each-player instruction `x` into `t` (CR 608.2c, 101.4).
 pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if together::line(x, c, t)?
+    if gather::line(x, c, t)?
+        || together::line(x, c, t)?
         || attacking::line(x, c, t)?
         || chosen::line(x, c, t)?
         || draws::line(x, c, t)?
@@ -192,6 +195,8 @@ fn number(v: &Value, k: u8, r: u8) -> Value {
         }
         Expr::Sum(p, s) => Expr::Sum(*p, super::bound_count::set(s, k, r)),
         Expr::Most(p, s) => Expr::Most(*p, super::bound_count::set(s, k, r)),
+        Expr::ManaSymbols(m, s) => Expr::ManaSymbols(*m, super::bound_count::set(s, k, r)),
+        Expr::Least(p, s) => Expr::Least(*p, super::bound_count::set(s, k, r)),
         Expr::Players(p) => Expr::Players(set(p, k, r)),
         Expr::Life(p) => Expr::Life(player(p, k, r)),
         Expr::PartySize(p) => Expr::PartySize(player(p, k, r)),

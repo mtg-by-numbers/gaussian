@@ -3,7 +3,7 @@
 //! names the cast spell occurs (`CastCommitted`, CR 601.2i), after its
 //! targets were chosen (CR 601.2c).
 //!
-//! Cost: one read of the stack object's targets run (at most 32 entries) and
+//! Cost: one read of the stack object's targets run (at most 255 entries) and
 //! one filter test per target object; nothing for a player target.
 
 use gx_prog::filter::{self as pf, FilterCx};

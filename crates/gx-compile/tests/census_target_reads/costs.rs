@@ -107,6 +107,16 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
             filter(f, seen);
         }
         Library::RevealFound(_) | Library::Hideaway { .. } | Library::RevealTop { .. } => {}
+        Library::RevealMatching { player, filter: f, count } => {
+            player_ref(*player, seen);
+            filter(f, seen);
+            value(count, seen);
+        }
+        Library::RevealTops { players, n } => {
+            player_set(players, seen);
+            value(n, seen);
+        }
+        Library::RevealAtRandom { player } => player_ref(*player, seen),
         Library::RevealPiles { player, .. } | Library::RevealPilesChosen { player, .. } => player_ref(*player, seen),
         Library::PutAttacking {
             from,

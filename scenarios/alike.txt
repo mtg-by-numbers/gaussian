@@ -55,6 +55,7 @@ EntryStampOldest NewestEffectFirst EntryStampOldest: a permanent entering the ba
 EvolveNoResolutionTest EvolveTwoCounters EvolveNoResolutionTest: the size is not compared again on resolution; EvolveTwoCounters: one trigger puts two counters
 ExertTwiceCancels ExertUntappedIgnored ExertTwiceCancels: second exert clears the mark; ExertUntappedIgnored: untapped permanent is not exerted
 ExileSameZoneKeeps SameZoneKeepsObject ExileSameZoneKeeps: only an exile-to-exile move keeps the object; SameZoneKeepsObject: every move to the object's own zone keeps it
+ExploitedOtherIgnored ExploitedOtherReadsOwn ExploitedOtherIgnored: the test of the sacrificed creature is skipped; ExploitedOtherReadsOwn: the creature with exploit is tested in its place
 FaceUpNeedsEmptyStack TurnUpNeedsEmptyStack FaceUpNeedsEmptyStack: engine legal check lists no turn-up with a non-empty stack; TurnUpNeedsEmptyStack: observer lists no turn-up with a card on the stack
 FamilyFilterAsksIfConvoked FamilyFilterReadsNothing FamilyFilterAsksIfConvoked: family empty only when nothing is tapped; FamilyFilterReadsNothing: family never filled
 FightEachNeverFights FightEachPairsTheTokens FightEachNeverFights: fight is a no-op; FightEachPairsTheTokens: each fights itself
@@ -75,8 +76,6 @@ LandPlayUsesStack SpecialActionUsesStack LandPlayUsesStack: engine puts a played
 LeaverRecordsEndAtNextTurn NextTurnEndsAtLeave LeaverRecordsEndAtNextTurn: a departed seat's until-your-next-turn effects end at the next turn choice; NextTurnEndsAtLeave: they end as the seat leaves
 LifelinkInstancesDropped LifelinkMissesCombatToPlayers LifelinkInstancesDropped: lifelink removed from the card table; LifelinkMissesCombatToPlayers: combat damage to a player gains no life
 LoreStepAddsNothing LoreStepPutsPlusOne LoreStepAddsNothing: lore step adds no counter; LoreStepPutsPlusOne: lore step adds a plus counter
-LoseEffectWins PreventedLossStillEnds LoseEffectWins: the seat a lose-the-game effect names wins; PreventedLossStillEnds: a loss a can't-lose effect stops still ends the game, the other seats winning
-LoseGameIgnored LossKeepsSeat LoseGameIgnored: lose-game effect does nothing; LossKeepsSeat: departed-seat mask cleared after the loss
 LossDeferred SbaCheckNeedsStack LossDeferred: harness puts the departed-seat mask back after each action; SbaCheckNeedsStack: engine checks state-based actions before priority only with an object on the stack
 ManaAddedColourless ManaAddedTwice ManaAddedColourless: doubled mana all added as colourless; ManaAddedTwice: doubled mana factor one too many
 MaxSpeedAtThree MaxSpeedStaticGateDropped MaxSpeedAtThree: max speed threshold three; MaxSpeedStaticGateDropped: static max-speed condition dropped
@@ -93,7 +92,6 @@ PaidNumbersSwapped PaidSecondNumberIsTheFirst PaidNumbersSwapped: second number 
 PendingSourceIsFirstPermanent StackedSourceIsFirstPermanent PendingSourceIsFirstPermanent: waiting trigger row source rewritten; StackedSourceIsFirstPermanent: stack object source rewritten
 PhasesInHearsPhaseOut PhasesInLooksBack PhasesInHearsPhaseOut: the phases-in row is indexed on the phase-out event; PhasesInLooksBack: the phases-in row looks back, so it never sees the returned permanent
 PoisonCapNine PoisonLossOnlyAtTen PoisonCapNine: harness caps poison at nine; PoisonLossOnlyAtTen: engine loses a seat only at exactly ten poison, so eleven survives
-PoolKeptBetweenSteps PoolSurvivesStep PoolKeptBetweenSteps: whole pool reset to a step snapshot; PoolSurvivesStep: lost amounts added back when the cursor moves
 PrototypeNotCopiable TokenCopyFaceDropped PrototypeNotCopiable: prototype token copy reset to face 0 afterwards; TokenCopyFaceDropped: every token copy drops its face
 RealGoadByTargetController RealGoadIsMustAttack RealGoadByTargetController: goader set to the goaded creature controller; RealGoadIsMustAttack: goad lowered to a plain must-attack
 ReduceIfIgnored ReduceIfPooled ReduceIfIgnored: opponent test skipped, reduction always applies; ReduceIfPooled: opponents permanents counted together

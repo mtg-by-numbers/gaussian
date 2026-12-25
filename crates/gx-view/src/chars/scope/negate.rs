@@ -44,6 +44,7 @@ impl Walk<'_, '_> {
                 | static_cond::HAND_AT_LEAST
                 | static_cond::TURN_HISTORY
                 | static_cond::SOURCE_MATCHES
+                | static_cond::CITYS_BLESSING
         ) {
             return holds;
         }

@@ -120,6 +120,27 @@ fn pair_reads(l: &Library, seen: &mut Seen) {
     }
 }
 
+/// The players, the filter and the count a reveal of a set of cards names (CR 701.20a).
+fn reveal_reads(l: &Library, seen: &mut Seen) {
+    match l {
+        Library::RevealMatching {
+            player,
+            filter: f,
+            count,
+        } => {
+            player_ref(*player, seen);
+            filter(f, seen);
+            value(count, seen);
+        }
+        Library::RevealTops { players, n } => {
+            player_set(players, seen);
+            value(n, seen);
+        }
+        Library::RevealAtRandom { player } => player_ref(*player, seen),
+        _ => {}
+    }
+}
+
 pub(super) fn library(l: &Library, seen: &mut Seen) {
     match l {
         Library::Search {
@@ -153,6 +174,9 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
             filter(f, seen);
         }
         Library::RevealFound(_) | Library::RevealTop { .. } => {}
+        Library::RevealMatching { .. }
+        | Library::RevealTops { .. }
+        | Library::RevealAtRandom { .. } => reveal_reads(l, seen),
         Library::RevealPiles { player, .. } | Library::RevealPilesChosen { player, .. } => {
             player_ref(*player, seen)
         }

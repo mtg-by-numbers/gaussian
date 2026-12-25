@@ -174,6 +174,17 @@ pub enum Cond {
     /// flipper is not the ability's controller (`Cond::FlipWon` is kept for
     /// the controller so existing programs stay unchanged).
     FlipWonBy(PlayerRef),
+    // SIGN: gx-a4e7 #7326, appended
+    /// The spell the trigger event names was cast from its caster's zone
+    /// (hand, graveyard, or library; CR 601.2a, 603.2, 108.3): both the cast
+    /// zone and that the spell's owner is its caster (its controller on the
+    /// stack). Wrapped in [`Cond::OnEvent`], optionally under [`Cond::Not`]
+    /// for "from anywhere other than its caster's hand".
+    SpellCastFromCaster(Zone),
+    // SIGN: gx-4e1d ascend (D-LABEL append)
+    /// The player has the city's blessing (CR 702.131c, 702.131d, 603.4), as a
+    /// designation any number of players may have.
+    CitysBlessing(PlayerRef),
 }
 
 /// The game's day and night designation (CR 732.1).

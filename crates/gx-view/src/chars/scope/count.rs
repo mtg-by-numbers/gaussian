@@ -5,22 +5,24 @@
 //! Design: [06-layers.md](../../../../../docs/hld/06-layers.md); module map row
 //! in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
+mod agg;
 mod extra;
+mod filtered;
 mod yard_subtype;
 
 use extra::Extra;
 
 use super::trial;
 use crate::ce::part::{
-    COUNT_CMDR_CASTS, COUNT_CMDR_MV, COUNT_CMDR_MV_SUM, COUNT_HAND, COUNT_HAND_HOST, COUNT_YARD,
-    COUNT_YARDS, Op, Part, layer, zone_bit,
+    COUNT_CMDR_CASTS, COUNT_CMDR_MV, COUNT_CMDR_MV_SUM, COUNT_HAND, COUNT_YARD, COUNT_YARDS, Op,
+    Part, layer, zone_bit,
 };
 use crate::chars::{ChEntry, Walk, field, has_subtype, sig, sig_of};
 use crate::derive;
 use crate::sba_cand::counter;
 use gx_prog::count::{
-    COUNT_DISTINCT_SHIFT, DISTINCT_COLOURS, DISTINCT_LAND_TYPES, EXT_COUNTERS, EXT_DISTINCT_TYPES,
-    EXT_FLAGS,
+    AGG_MANA_SYMBOLS_BIT, AGG_MAX_MV, COUNT_DISTINCT_SHIFT, DISTINCT_COLOURS, DISTINCT_LAND_TYPES,
+    DISTINCT_NAMES, EXT_COUNTERS, EXT_DISTINCT_TYPES, EXT_FLAGS,
 };
 use gx_prog::filter as pf;
 use gx_state::store::d06_layers::CeEntry;
@@ -410,17 +412,7 @@ impl Walk<'_, '_> {
             return self.commander_count(ctl, p.arg);
         }
         if p.arg & COUNT_HAND != 0 {
-            // CR 301.5f, 303.4m: an Aura counts its host's controller's hand.
-            let ctl = if p.arg & COUNT_HAND_HOST == 0 {
-                Some(ctl)
-            } else {
-                self.host_controller(e)
-            };
-            let Some(ctl) = ctl else {
-                return 0;
-            };
-            let hand = zone::hand(usize::from(ctl));
-            return self.hand_cards(hand);
+            return self.hand_count(p.arg, ctl, e);
         }
         let types_any = p.arg as u16;
         let rel = ((p.arg >> 16) & 3) as u8;
@@ -464,11 +456,9 @@ impl Walk<'_, '_> {
         n
     }
 
-    /// The count of a part that counts different values, not objects, or `None`
-    /// for any other part: the card types among graveyard cards (CR 205.2a, 604.3,
-    /// "the number of card types among cards in graveyards"), or the basic land
-    /// types or colours among the permanents (CR 305.6, 105.2, 613.4c), whose
-    /// property the keyword bits name.
+    /// The count of a part that counts different values, mana symbols or a
+    /// greatest mana value rather than objects, or `None` for any other part
+    /// (CR 201.2, 202.3, 205.2a, 305.6, 604.3, 700.5).
     fn distinct_values(
         &self,
         p: &Part,
@@ -476,13 +466,28 @@ impl Walk<'_, '_> {
         (rel, ctl): (u8, u8),
         e: &CeEntry,
     ) -> Option<i32> {
+        if p.ext & EXT_DISTINCT_TYPES == 0 || p.arg & (COUNT_HAND | COUNT_CMDR_MV) != 0 {
+            return None;
+        }
         if distinct_yard_types(p) {
             return Some(self.yard_card_types(types_any, rel, ctl));
         }
-        let what = distinct_on_field(p)?;
+        let mode = (p.arg >> COUNT_DISTINCT_SHIFT) & 0x3F;
         let arg = p.arg & !(0x3F << COUNT_DISTINCT_SHIFT);
         let subtype = (p.arg >> 32) as u16;
-        Some(self.field_distinct(what, arg, (p.ext, subtype), (rel, ctl), e))
+        match mode {
+            DISTINCT_LAND_TYPES | DISTINCT_COLOURS if p.arg & COUNT_YARDS == 0 => {
+                Some(self.field_distinct(mode, arg, (p.ext, subtype), (rel, ctl), e))
+            }
+            DISTINCT_NAMES if p.arg & COUNT_YARDS == 0 => {
+                Some(self.field_distinct_names(arg, (p.ext, subtype), (rel, ctl), e))
+            }
+            AGG_MAX_MV => Some(self.agg_max_mv(arg, (p.ext, subtype), (rel, ctl), e)),
+            m if m & AGG_MANA_SYMBOLS_BIT != 0 => {
+                Some(self.agg_mana_symbols((m & 0x1F) as u8, arg, (p.ext, subtype), (rel, ctl), e))
+            }
+            mode => self.filtered_count(mode, arg, (p.ext, subtype), (rel, ctl), e),
+        }
     }
 
     /// The number of different basic land types (`what` [`DISTINCT_LAND_TYPES`],
@@ -504,7 +509,8 @@ impl Walk<'_, '_> {
         let prog = self.prog;
         let basics = prog.basic_land_subtypes();
         let mask = core::cell::Cell::new(0u32);
-        let every = gx_state::mutant::on("static-distinct-counts-permanents");
+        let every =
+            gx_state::mutant::on("static-distinct-counts-permanents") || distinct_counts_objects();
         // Engine point: counts every player's permanents (CR 613.4c).
         let rel = if gx_state::mutant::on("static-distinct-ignores-controller") {
             0
@@ -661,7 +667,7 @@ impl Walk<'_, '_> {
         } else {
             self.pt_count(p, ctl, e)
         };
-        let (sp, st) = if p.op == Op::ModPtCount {
+        let (sp, st) = if matches!(p.op, Op::ModPtCount | Op::SetPtCount) {
             gx_prog::count::unpack_scale(p.ext, p.p, p.t)
         } else {
             (p.p, p.t)
@@ -687,8 +693,15 @@ impl Walk<'_, '_> {
     ) {
         let (dp, dt) = self.pt_count_delta(p, ctl, e);
         let set = p.op == Op::SetPtCount;
+        // Engine point (CR 604.3): wrong, a counted-size CDA applies only on
+        // the battlefield, leaving the card's printed `*` as 0 elsewhere.
+        let bf_only = e.flags & crate::ce::flag::CDA != 0
+            && gx_state::mutant::on("cda-count-battlefield-only-zone");
         for o in derive::members(mem) {
             if let Some(x) = self.walk.get_mut(o) {
+                if bf_only && field(sig_of(x), sig::ZONE, 8) as u8 != zone_bit::BATTLEFIELD {
+                    continue;
+                }
                 if set {
                     x.power = dp;
                     x.toughness = dt;
@@ -702,22 +715,11 @@ impl Walk<'_, '_> {
 }
 
 /// Whether a counted part reads the different card types among graveyard cards
-/// ([`EXT_DISTINCT_TYPES`] under [`COUNT_YARD`]; CR 205.2a, 604.3).
+/// ([`EXT_DISTINCT_TYPES`] under [`COUNT_YARD`] with mode 0; CR 205.2a, 604.3).
 fn distinct_yard_types(p: &Part) -> bool {
-    p.arg & COUNT_YARD != 0 && p.ext & (EXT_FLAGS | EXT_DISTINCT_TYPES) == EXT_DISTINCT_TYPES
-}
-
-/// The property ([`DISTINCT_LAND_TYPES`] or [`DISTINCT_COLOURS`]) a counted part
-/// reads the different values of among battlefield permanents ([`EXT_DISTINCT_TYPES`]
-/// without [`COUNT_YARD`], the property in `arg` bits 26..32).
-fn distinct_on_field(p: &Part) -> Option<u64> {
-    if p.arg & (COUNT_YARDS | COUNT_HAND | COUNT_CMDR_MV) != 0 || p.ext & EXT_DISTINCT_TYPES == 0 {
-        return None;
-    }
-    match (p.arg >> COUNT_DISTINCT_SHIFT) & 0x3F {
-        k @ (DISTINCT_LAND_TYPES | DISTINCT_COLOURS) => Some(k),
-        _ => None,
-    }
+    p.arg & COUNT_YARD != 0
+        && (p.arg >> COUNT_DISTINCT_SHIFT) & 0x3F == 0
+        && p.ext & (EXT_FLAGS | EXT_DISTINCT_TYPES) == EXT_DISTINCT_TYPES
 }
 
 /// Engine point (CR 702.26b): wrong, a static's count of the permanents a
@@ -725,4 +727,11 @@ fn distinct_on_field(p: &Part) -> Option<u64> {
 #[cold]
 fn counts_phased_point() -> bool {
     gx_state::mutant::on("static-count-sees-phased-out")
+}
+
+/// Engine point (CR 201.2, 305.6, 604.3): wrong, distinct-value CDA counts
+/// count every matching object instead of distinct values.
+#[cold]
+pub(super) fn distinct_counts_objects() -> bool {
+    gx_state::mutant::on("cda-distinct-counts-objects")
 }

@@ -314,6 +314,9 @@ macro_rules! suite {
                         moved(l.attached, &to),
                     );
                 }
+                for t in q.targets.iter_mut() {
+                    *t = ObjRef::from_u32(moved(t.to_u32(), &to));
+                }
                 for (i, c) in q.counter_spill.iter_mut().enumerate() {
                     if !zone::bit(&g.counter_free, i) {
                         c.slot = to[c.slot as usize];
@@ -649,6 +652,43 @@ macro_rules! suite {
                         assert_eq!(f.slots[usize::from(t.slot)].incarnation, t.incarnation);
                     }
                     assert!(export(&f).0 == blob, "export(import(b)) == b");
+                }
+            }
+
+            /// A spell with 40 targets, its run grown past 32 entries (CR 601.2c, #6670): the
+            /// saved word names the same 40 in the same order.
+            #[test]
+            fn a_spell_with_40_targets_follows_canonical_renumbering() {
+                let (mut g, mut d) = base();
+                let ids: Vec<u32> = (FIRST..FIRST + 40).collect();
+                let spell = FIRST + 40;
+                for i in FIRST..=spell {
+                    create(&mut g, &mut d, i, BF, 500, 0);
+                }
+                let a = obj(&g, spell);
+                let push = Event::new(EventKind::PushSpell, 1).with_a(a);
+                let o = emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &push, &[]).unwrap();
+                for (k, &i) in ids.iter().enumerate() {
+                    let n = if k < 32 { 32 } else { 40 };
+                    let ev = Event::new(EventKind::StackWord, 1)
+                        .with_a(o.to_u32())
+                        .with_b(obj(&g, i))
+                        .with_c(stack_word::c(stack_word::TARGETS, k as u8, n));
+                    em(&mut g, &mut d, ev);
+                }
+                let (blob, cix) = export(&g);
+                let mut f = Box::new(St::EMPTY);
+                f.decode(&blob).unwrap();
+                let (first, n) = stack_word::run(f.slots[cix[spell as usize]].targets_at).unwrap();
+                assert_eq!(n, 40);
+                for (t, &i) in f.targets[first..first + n].iter().zip(&ids) {
+                    assert_eq!(usize::from(t.slot), cix[i as usize]);
+                    assert_eq!(f.slots[usize::from(t.slot)].incarnation, t.incarnation);
+                }
+                assert!(export(&f).0 == blob, "export(import(b)) == b");
+                for k in 1..=3 {
+                    let q = permuted(&g, &mut Pick(k));
+                    assert!(export(&q).0 == blob, "a permutation is invisible");
                 }
             }
 

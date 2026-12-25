@@ -10,12 +10,18 @@ group! {
     /// A pick after which the payment around it cannot be finished is listed too (wrong,
     /// CR 601.2g, 601.2h).
     ManaSpentListsDeadWays,
+    /// The engine takes its own pick where the cost of an attack is paid (wrong, CR 118.3a, 508.1j).
+    AttackManaNotAsked,
+    /// The engine takes its own pick where the cost of a block is paid (wrong, CR 118.3a, 509.1f).
+    BlockManaNotAsked,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::ManaSpentNotAsked, "mana-spent-not-asked"),
     (M::ManaSpentListsDeadWays, "mana-spent-lists-dead-ways"),
+    (M::AttackManaNotAsked, "attack-mana-not-asked"),
+    (M::BlockManaNotAsked, "block-mana-not-asked"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -34,10 +40,22 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2g"],
         &["a-pick-that-ends-the-payment-is-not-listed"],
     ),
+    (
+        M::AttackManaNotAsked,
+        &["508.1j"],
+        &["the-attacking-player-says-which-mana-pays-an-attack-tax"],
+    ),
+    (
+        M::BlockManaNotAsked,
+        &["509.1f"],
+        &["the-defending-player-says-which-mana-pays-a-block-tax"],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::ManaSpentNotAsked, "gx-core::control::spend"),
     (M::ManaSpentListsDeadWays, "gx-core::control::spend"),
+    (M::AttackManaNotAsked, "gx-core::control::combat::pay"),
+    (M::BlockManaNotAsked, "gx-core::control::combat::pay"),
 ];

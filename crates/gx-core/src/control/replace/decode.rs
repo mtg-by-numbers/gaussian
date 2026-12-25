@@ -9,7 +9,8 @@
 //! payload word directly from that slice, returning [`StepError::BadFrame`] on
 //! any out-of-bounds read or malformed layout.
 
-use gx_state::event::{EmitStore, Event};
+use gx_state::event::emit::patch::{PATCH_WORDS, patch_body_from_words, patch_row};
+use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_view::ce::part::Program;
@@ -136,6 +137,38 @@ fn load_payload(
     Ok(())
 }
 
+/// Gives each `PatchAdd` row that does not say its patch the short form of its record in the
+/// frame's `p` payload words at `off` ([`patch_row`]). A frame saved by a build from before the
+/// row had one holds 0 there, and what reads the batch as its tokens enter would find no copy
+/// exception (CR 614.12, 707.9b).
+#[cold]
+#[inline(never)]
+pub(super) fn name_patches(
+    frame: &Frame<'_>,
+    (off, p): (usize, usize),
+    rows: &mut Rows<'_>,
+) -> Result<(), StepError> {
+    let n = rows.n;
+    let unnamed = |e: &&mut Event| e.kind == K::PatchAdd as u8 && e.b == 0;
+    for ev in rows.ev.iter_mut().take(n).filter(unnamed) {
+        let at = ev.a as usize;
+        if at + PATCH_WORDS > p {
+            return Err(StepError::BadFrame(frame.at()));
+        }
+        let mut words = [0u16; PATCH_WORDS];
+        for (w, &b) in words
+            .iter_mut()
+            .zip(frame.words(off + 2 * at, PATCH_WORDS)?)
+        {
+            *w = u16::from_le_bytes(b);
+        }
+        if let Some(body) = patch_body_from_words(&words) {
+            ev.b = patch_row(&body);
+        }
+    }
+    Ok(())
+}
+
 /// The offset of the first run of `frame`, which has `k` rows, its runs and its payload words, the frame's size checked against them.
 #[inline(always)]
 pub(super) fn tail(
@@ -188,6 +221,9 @@ fn load_runs(
     let k = rows.n;
     let (runs, m, p) = tail(frame, o, k)?;
     load_payload(frame, runs + m * replace_run(o.s), p, staging)?;
+    if p != 0 {
+        name_patches(frame, (runs + m * replace_run(o.s), p), rows)?;
+    }
     let mut next = cursor + 1;
     for j in 0..m {
         let at = runs + j * replace_run(o.s);

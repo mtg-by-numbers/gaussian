@@ -47,7 +47,7 @@ use super::{
 use crate::filter::Refusal;
 use gx_ir::arith::Expr;
 use gx_ir::effect::Destination;
-use gx_ir::filter::{Filter, ObjSet, PlayerRef, Prop, Zone};
+use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::library::{Chosen, Dest, Library};
 use gx_ir::value::Value;
 
@@ -211,18 +211,21 @@ pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     Ok(())
 }
 
+/// Compiles `Library::Shuffle(p)` (CR 701.24a), after a batched move when one is open.
+fn shuffle(p: &PlayerSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    c.library = true;
+    if t.batched {
+        super::dest::defer_player_shuffle(p, t)
+    } else {
+        each_seat(p, true, t, |s| format!("SHUFFLE {s}"))
+    }
+}
+
 fn dispatch(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     match x {
         Library::Search { .. } | Library::SearchUpTo { .. } => search(x, c, t)?,
         Library::SearchPair { .. } => pair::search(x, c, t)?,
-        Library::Shuffle(p) => {
-            c.library = true;
-            if t.batched {
-                super::dest::defer_player_shuffle(p, t)?;
-            } else {
-                each_seat(p, true, t, |s| format!("SHUFFLE {s}"))?;
-            }
-        }
+        Library::Shuffle(p) => shuffle(p, c, t)?,
         Library::Put {
             from: Chosen::Selected(0),
             to,
@@ -290,6 +293,9 @@ fn dispatch(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refus
         Library::RevealPiles { .. } | Library::RevealPilesChosen { .. } => piles::of(x, c, t)?,
         Library::SeparateSet(s) => pile_set::of(s, c, t)?,
         Library::MayPlayUntil { .. } | Library::MayPlayLinked { .. } => permit(x, c, t)?,
+        Library::RevealMatching { .. }
+        | Library::RevealTops { .. }
+        | Library::RevealAtRandom { .. } => super::reveal_set::line(x, c, t)?,
     }
     Ok(())
 }

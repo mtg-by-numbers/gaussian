@@ -21,6 +21,8 @@ use gx_view::emblem;
 
 use crate::replace::ReplError;
 
+use super::exceptions::Exceptions;
+
 mod project_own;
 use project_own::project_own;
 
@@ -116,8 +118,8 @@ struct EnterInfo {
     prev_inc: u16,
 }
 
-/// The slot, the face a meld or copy names for it, and that copy's exception patch (`0`: none).
-pub(super) type Target = (usize, Option<(u16, u8)>, u8);
+/// The slot, the face a meld or copy names for it, and that copy's exceptions.
+pub(super) type Target = (usize, Option<(u16, u8)>, Exceptions);
 
 fn enter_info<B: ?Sized>(r: &Regions<'_, B>, (si, mf, _): Target, ev: &Event) -> Option<EnterInfo> {
     if ev.cause == Cause::Create as u8 {
@@ -183,17 +185,13 @@ fn prospective<G: EmitStore + ?Sized>(
     let (r, si) = (g.regions(), target.0);
     let info = enter_info(&r, target, ev)?;
     // CR 707.9b, 707.9d, 614.12: a copy's exceptions are part of the values it enters with.
-    let patch = match target.2 {
-        0 => super::own::create_patch(ev),
-        p => p,
-    };
-    let patch = if gx_state::mutant::on("repl-entering-read-drops-exceptions") {
-        0
+    let made = if gx_state::mutant::on("repl-entering-read-drops-exceptions") {
+        Exceptions::NONE
     } else {
-        patch
+        target.2
     };
-    let v = copy_val::pack(info.card, info.face, patch);
-    let (printed, subtypes) = chars::values_patched(prog, r.patches, v);
+    let v = copy_val::pack(info.card, info.face, made.id());
+    let (printed, subtypes) = made.over(r.patches, |all| chars::values_patched(prog, all, v));
     // CR 712.6d, 710.1c: a transformed or flipped back face's mana value comes
     // from its front face's mana cost.
     let mana_value = if info.face != 0
@@ -348,7 +346,7 @@ fn active_source<'a, B: ?Sized>(
         return None;
     }
     let you = src_ch.controller();
-    if e.reserve == u16::from(static_cond::CITYS_BLESSING) {
+    if e.reserve as u8 == static_cond::CITYS_BLESSING {
         let bit = 1u8 << designation::CITYS_BLESSING;
         if r.seats
             .get(usize::from(you))
