@@ -49,25 +49,32 @@ impl<'a> OwnTap<'a> {
         }))
     }
 
-    /// `e`, the object in slot `si`, as it is once the source is tapped.
-    pub(super) fn after(self, v: &View<'_>, si: usize, mut e: ChEntry) -> ChEntry {
-        let Some((me, prog)) = self.0 else {
-            return e;
-        };
-        for x in ce::entries(v).filter(|x| usize::from(x.src as u16) == si) {
-            let part = prog.part(x.routine, x.part);
-            let counts = |p: &Part| {
-                p.op.is_pt_count()
-                    && p.arg & !(0xffff | 3 << 16) == COUNT_UNTAPPED
-                    && p.ext == 0
-                    && own_size(&x, p)
-                    && counted(p.arg, &me, Some(e.controller()))
-            };
-            if let Some(p) = part.filter(counts) {
-                e.power = e.power.saturating_sub(p.p);
-                e.toughness = e.toughness.saturating_sub(p.t);
-            }
+    /// Makes `e`, the object in slot `si`, what it is once the source is tapped.
+    // Asked of every object a mana ability counts: one test where no size counts what is untapped.
+    #[inline(always)]
+    pub(super) fn lower(&self, v: &View<'_>, si: usize, e: &mut ChEntry) {
+        if let Some((me, prog)) = &self.0 {
+            lower(v, (me, *prog), si, e);
         }
-        e
+    }
+}
+
+/// [`OwnTap::lower`] where the `{T}` of `me` may count.
+#[cold]
+#[inline(never)]
+fn lower(v: &View<'_>, (me, prog): (&ChEntry, &dyn Program), si: usize, e: &mut ChEntry) {
+    for x in ce::entries(v).filter(|x| usize::from(x.src as u16) == si) {
+        let part = prog.part(x.routine, x.part);
+        let counts = |p: &Part| {
+            p.op.is_pt_count()
+                && p.arg & !(0xffff | 3 << 16) == COUNT_UNTAPPED
+                && p.ext == 0
+                && own_size(&x, p)
+                && counted(p.arg, me, Some(e.controller()))
+        };
+        if let Some(p) = part.filter(counts) {
+            e.power = e.power.saturating_sub(p.p);
+            e.toughness = e.toughness.saturating_sub(p.t);
+        }
     }
 }

@@ -346,7 +346,8 @@ fn op_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             cx.pull(ViewId::Chars).ok()?;
             let v = cx.d.view();
             let own = OwnTap::of(&v, cx.env.derive.prog, &cx.g.regions(), me.filter(|_| tap));
-            let e = own.after(&v, si, chars::get(&v, si)?);
+            let mut e = chars::get(&v, si)?;
+            own.lower(&v, si, &mut e);
             // Engine point (CR 208.3): wrong, the size kept for a permanent that is no creature.
             if gx_state::mutant::on("mana-potential-keeps-power") {
                 return Some(e.power as i32 as u32);
@@ -522,10 +523,10 @@ fn scan<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if out || s.zone == zone::NONE || s.status & status::PHASED_OUT != 0 {
             return;
         }
-        let Some(e) = chars::get(&v, si) else {
+        let Some(mut e) = chars::get(&v, si) else {
             return;
         };
-        let e = own.after(&v, si, e);
+        own.lower(&v, si, &mut e);
         let o = ObjRef {
             slot: si as u16,
             incarnation: s.incarnation,
