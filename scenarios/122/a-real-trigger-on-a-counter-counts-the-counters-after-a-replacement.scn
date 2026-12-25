@@ -1,0 +1,42 @@
+# A replacement that changes how many counters are put applies before the event
+# happens (CR 614.1a), and a trigger on a counter hears what was put (CR 603.2c,
+# 122.6). p2's test stub doubles the counters put on p2's permanents. One -1/-1
+# counter for p2's creature becomes two, so p1's real card (Oracle id
+# f1b26eb1-6337-42d6-a475-53ad6427f00f) triggers twice; one for p3's creature
+# stays one, and the card triggers once more.
+scenario a-real-trigger-on-a-counter-counts-the-counters-after-a-replacement
+cites 122.6
+source cr-rule 122.6
+seats 4
+format commander
+tag counters trigger replacement oracle multiplayer
+def "Card A" oracle f1b26eb1-6337-42d6-a475-53ad6427f00f
+def "Card G" oracle 2764741c-1f3e-459a-a487-54cbac2c84a6
+
+[setup]
+card p1 battlefield "Card A"
+card p2 battlefield "Stub Double Counters"
+card p2 battlefield "Card G" as @twice
+card p3 battlefield "Card G" as @plain
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p4 op ADD_COUNTERS @twice -1/-1 1
+
+[expect]
+counter @twice -1/-1 2
+events TriggerPend 2
+
+[actions]
+p1 order 0
+p4 op ADD_COUNTERS @plain -1/-1 1
+
+[expect]
+counter @plain -1/-1 1
+events TriggerPend 3
+count p1 stack 3

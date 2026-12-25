@@ -487,4 +487,16 @@ pub enum TriggerEvent {
     /// creature" is [`Self::PairOther`] of this and the filter of the sacrificed
     /// creature.
     Exploits(Filter),
+    // #7503 (D-LABEL, appended)
+    /// "Whenever a +1/+1 counter is put on this creature": as
+    /// [`Self::CountersPut`], "whenever one or more", but every counter put is
+    /// an occurrence of its own (CR 603.2c, 122.6).
+    EachCounterPut {
+        /// What the object must be.
+        objects: Filter,
+        /// The counter kind.
+        counter: crate::effect::Counter,
+        /// Who puts them, any when `None`.
+        by: Option<PlayerSet>,
+    },
 }

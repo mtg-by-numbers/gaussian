@@ -51,6 +51,24 @@ fn a_counters_put_trigger_compiles_to_the_counters_row() {
     assert!(!row.batch);
 }
 
+/// CR 603.2c: "a counter is put" differs from "one or more" by the each mark
+/// alone, which the once-each-turn mark (CR 603.2h) can stand beside.
+#[test]
+fn a_trigger_on_each_counter_carries_the_each_mark() {
+    use layout::counters::{EACH, ONCE};
+    let each = || TriggerEvent::EachCounterPut {
+        objects: Filter::SameObject(ObjRef::Source),
+        counter: Counter::PlusOne,
+        by: Some(PlayerSet::One(PlayerRef::You)),
+    };
+    let whole = row_of(counters(Counter::PlusOne)).expect("the trigger compiles");
+    let row = row_of(each()).expect("the trigger compiles");
+    assert_eq!(whole.this & EACH, 0);
+    assert_eq!((row.on, row.seat, row.this), (whole.on, whole.seat, whole.this | EACH));
+    let once = row_of(TriggerEvent::OnceEachTurn(Box::new(each()))).expect("compiles");
+    assert_eq!(once.this, row.this | ONCE);
+}
+
 /// CR 122.1a: a -1/-1 counters event carries the other kind bit.
 #[test]
 fn minus_one_counters_carry_the_minus_mark() {

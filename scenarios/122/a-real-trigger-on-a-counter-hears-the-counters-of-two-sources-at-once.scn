@@ -1,0 +1,49 @@
+# Two real creatures with infect, each of power 2 (Oracle id
+# 02d4fe7d-ade4-40b1-b323-73a52c440525), block one creature: combat damage puts
+# two -1/-1 counters on it from each of them at once (CR 120.3d, 510.2). p3's real
+# card that triggers whenever a -1/-1 counter is put on a creature (Oracle id
+# f1b26eb1-6337-42d6-a475-53ad6427f00f) hears all four (CR 603.2c, 122.6).
+scenario a-real-trigger-on-a-counter-hears-the-counters-of-two-sources-at-once
+cites 122.6
+source cr-rule 122.6
+seats 4
+format commander
+tag counters trigger batch combat infect oracle multiplayer
+def "Card A" oracle f1b26eb1-6337-42d6-a475-53ad6427f00f
+def "Card B" oracle 02d4fe7d-ade4-40b1-b323-73a52c440525
+def "Card G" oracle 2764741c-1f3e-459a-a487-54cbac2c84a6
+
+[setup]
+card p3 battlefield "Card A"
+card p1 battlefield "Card G" as @giant
+card p2 battlefield "Card B" as @one
+card p2 battlefield "Card B" as @two
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @giant p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @one @giant
+p2 block @two @giant
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @giant -1/-1 4
+events TriggerPend 4
+decision p3 trigger-order

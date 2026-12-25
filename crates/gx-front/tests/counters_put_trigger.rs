@@ -1,8 +1,8 @@
 //! A trigger on one or more counters being put on the source, and "this
 //! ability triggers only once each turn" (`EventSpec::Counters`,
-//! `BatchPer::Subject`, CR 603.2, 603.2h, 122.1a): the counters event lowers
-//! to [`TriggerEvent::CountersPut`], the release's subject batch is that one
-//! event (one object cannot be the subject of two batches), and a
+//! `BatchPer::Subject`, CR 603.2, 603.2h, 122.1a): the counters event alone
+//! lowers to [`TriggerEvent::EachCounterPut`] (CR 603.2c), in the release's
+//! subject batch, "one or more", to [`TriggerEvent::CountersPut`], and a
 //! `per_turn: 1` limit wraps it in [`TriggerEvent::OnceEachTurn`] (CR 603.2h).
 //! The samples are hand-written in the parser's shape: no card text.
 
@@ -102,12 +102,25 @@ fn a_counters_put_without_a_limit_lowers_plain() {
 fn minus_one_counters_lower() {
     assert_eq!(
         trigger_event(&json(&counters("Put", r#"{"PowerToughness":[-1,-1]}"#))),
-        Ok(TriggerEvent::CountersPut {
+        Ok(TriggerEvent::EachCounterPut {
             objects: Filter::SameObject(ObjRef::Source),
             counter: Counter::MinusOne,
             by: Some(PlayerSet::One(PlayerRef::You)),
         })
     );
+}
+
+/// CR 603.2c, 603.2h: "whenever a counter is put" hears each counter, and stays
+/// that event under a once-each-turn limit; the subject batch never becomes it.
+#[test]
+fn a_counter_put_lowers_to_each_counter() {
+    let once = triggered(COUNTERS_PUT, r#"{"per_turn":1,"total":null}"#);
+    let Ability::Triggered { event, .. } = ability(&once).expect("the ability lowers") else {
+        panic!("not a triggered ability");
+    };
+    let each = trigger_event(&json(COUNTERS_PUT)).expect("the event lowers");
+    assert!(matches!(each, TriggerEvent::EachCounterPut { counter: Counter::PlusOne, .. }));
+    assert_eq!(event, TriggerEvent::OnceEachTurn(Box::new(each)));
 }
 
 /// CR 122.1a: a counter of a named kind has no place yet (M1L-9b).

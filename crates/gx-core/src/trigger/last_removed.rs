@@ -8,17 +8,18 @@
 //! read from it. A removal row with a mode code hears every removal of its
 //! kind (CR 122.6), and each counter when it says so (CR 603.2c); the seat a
 //! removal row names is the player who removed them, none for damage or a
-//! state-based action.
+//! state-based action. A placement row that says "a counter" hears each one put
+//! the same way.
 
-use super::{Match, Matches, TrigError, slot_of};
+use super::slot_of;
 use gx_prog::spell::On;
 use gx_state::event::{EmitStore, Event, EventKind as K, SEAT_NONE};
 use gx_state::store::d08_triggers::TrigEntry;
 use gx_view::derive::{Program, Source};
 use gx_view::sba_cand::{counter, counters_in};
-use gx_view::trig_index::{ABILITY_RECORD, filter, removal_each, removal_mode};
+use gx_view::trig_index::{ABILITY_RECORD, filter, flags, put_each, removal_each, removal_mode};
 
-/// The most occurrences one removal row is for a row that hears each counter
+/// The most occurrences one event is for a row that hears each counter it moves
 /// (CR 603.2c): more counters at once trigger it this many times (pending
 /// rows are 40 a seat, 01 "Bookkeeping worst cases").
 pub const EACH_MAX: u32 = 16;
@@ -43,8 +44,8 @@ pub(super) fn heard<G: EmitStore + ?Sized>(
     kind != Some(K::RemoveCounters) || qualifier == 0 || every() || leaves_none(g, ev)
 }
 
-/// The removal row program entry `e` is, by its `this` byte: `None` for any
-/// other entry.
+/// The counters row program entry `e` is, by its `this` byte: `None` for an
+/// entry with no such row.
 fn removal_row(prog: &dyn Program, e: &TrigEntry) -> Option<u8> {
     if e.subject_filter & filter::PROGRAM == 0 {
         return None;
@@ -58,44 +59,46 @@ pub(super) fn every(prog: &dyn Program, e: &TrigEntry) -> bool {
     removal_row(prog, e).is_some_and(|this| removal_mode(this) != 0)
 }
 
-/// Pushes match `m` of entry `e`, then again for each more counter the
-/// removal row `ev` took off when `e` hears each (CR 603.2c: each counter
-/// removed is an occurrence of its own), at most [`EACH_MAX`] in all. Any
-/// other event pays one byte compare.
+/// Whether entry `e`, of a counters row, hears each counter put or removed as an
+/// occurrence of its own (CR 603.2c).
+#[cold]
+pub(super) fn each(prog: &dyn Program, e: &TrigEntry) -> bool {
+    removal_row(prog, e).is_some_and(|this| removal_each(this) || put_each(this))
+}
+
+/// How many times entry `e` triggers for `ev`, and the amount each match
+/// carries: once, with `amount`, for every event but counters put or removed
+/// that `e` hears one by one ([`each`]; CR 603.2c). Each of those is an event of
+/// one counter, and there are at most [`EACH_MAX`]; an ability that triggers only
+/// once each turn hears the first (CR 603.2h). Any other event pays one compare.
 #[inline(always)]
-pub(super) fn push_each(
+pub(super) fn occurrences(
     prog: &dyn Program,
     e: &TrigEntry,
     ev: &Event,
-    m: Match,
-    out: &mut Matches,
-) -> Result<(), TrigError> {
-    out.push(m)?;
-    if ev.kind != K::RemoveCounters as u8 {
-        return Ok(());
+    amount: u16,
+) -> (u32, u16) {
+    if ev.kind != K::AddCounters as u8 && ev.kind != K::RemoveCounters as u8 {
+        return (1, amount);
     }
-    each_again_cold(prog, e, ev, m, out)
+    counters_moved(prog, e, ev, amount)
 }
 
 #[cold]
 #[inline(never)]
-fn each_again_cold(
-    prog: &dyn Program,
-    e: &TrigEntry,
-    ev: &Event,
-    m: Match,
-    out: &mut Matches,
-) -> Result<(), TrigError> {
-    if !removal_row(prog, e).is_some_and(removal_each)
-        // Engine point (CR 603.2c): a removal of several counters is one occurrence.
-        || (gx_state::mutant::LIVE && gx_state::mutant::on("removed-counters-one-occurrence"))
-    {
-        return Ok(());
+fn counters_moved(prog: &dyn Program, e: &TrigEntry, ev: &Event, amount: u16) -> (u32, u16) {
+    if !each(prog, e) {
+        return (1, amount);
     }
-    for _ in 1..(ev.c() >> 8).min(EACH_MAX) {
-        out.push(m)?;
+    let put = ev.kind == K::AddCounters as u8;
+    // Engine points (CR 603.2c): several counters at once are one occurrence.
+    let whole = gx_state::mutant::LIVE
+        && ((put && gx_state::mutant::on("put-counters-one-occurrence"))
+            || (!put && gx_state::mutant::on("removed-counters-one-occurrence")));
+    if whole || e.flags & flags::ONCE_EACH_TURN != 0 {
+        return (1, 1);
     }
-    Ok(())
+    ((ev.c() >> 8).min(EACH_MAX), 1)
 }
 
 /// The seat that removed the counters of an object's removal row `ev` (CR
