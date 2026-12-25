@@ -203,7 +203,7 @@ pub struct Triggered {
 }
 
 /// The event words of `triggered`.
-pub const TRIGGER_EVENTS: [&str; 7] = [
+pub const TRIGGER_EVENTS: [&str; 8] = [
     "enters",
     "dies",
     "upkeep",
@@ -211,6 +211,7 @@ pub const TRIGGER_EVENTS: [&str; 7] = [
     "gain-life",
     "draw",
     "cast",
+    "opponent-casts",
 ];
 
 /// One `activated COST "ASM" [adds MANA]...` ability (CR 602.1): its mana

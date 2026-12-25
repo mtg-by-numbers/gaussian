@@ -1,0 +1,54 @@
+# p2 blocks with a creature whose block costs {1}.
+# p2 taps a land for {R} and one for {B}. p2 is asked which of the two is spent
+# (CR 118.3a, 509.1f) and spends the {B}, so the {R} pays for a red spell in the same step.
+scenario the-defending-player-says-which-mana-pays-a-block-tax
+cites 509.1f 118.3a
+source cr-rule 509.1f
+seats 2
+format duel
+tag combat mana
+def "Filler Bear" creature 2/2
+def "Toll Guard" creature 2/2 block-cost "{1}" self
+def "Red Spring" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+def "Black Spring" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}
+def "Red Jab" instant cost {R} target player does "LOSE_LIFE r0, #1; RET"
+def "Black Jab" instant cost {B} target player does "LOSE_LIFE r0, #1; RET"
+
+[setup]
+card p1 battlefield "Filler Bear" as @g
+card p2 battlefield "Toll Guard" as @guard
+card p2 battlefield "Red Spring" as @r
+card p2 battlefield "Black Spring" as @b
+card p2 hand "Red Jab" as @red
+card p2 hand "Black Jab" as @black
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @g p2
+p1 pass
+p2 pass
+p2 block @guard @g
+
+[expect]
+decision p2 choose blockers
+offered activate @r
+
+[actions]
+p2 activate @r
+p2 activate @b
+
+[expect]
+decision p2 choose blockers
+
+[actions]
+p2 choose 2
+p1 pass
+
+[expect]
+blocking @guard
+decision p2 priority
+castable @red

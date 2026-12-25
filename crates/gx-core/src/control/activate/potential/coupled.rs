@@ -765,7 +765,9 @@ fn one_bundle(ab: &Ability<'_>, src: (u16, bool)) -> Option<[u32; COUPLED_WORDS]
             }
             let t = v.get_mut(usize::from(unit::ty(k)))?;
             *t = t.checked_add(n).filter(|&n| n <= 15)?;
-        } else if is_flow_op(&op) || op.is(gx_prog::op::Opcode::AddMana) {
+        } else if op.is(gx_prog::op::Opcode::AddMana)
+            || is_flow_op(&op) && has_branch(ab.effect.ops)
+        {
             return None;
         }
     }
@@ -857,7 +859,9 @@ fn const_words(ab: &Ability<'_>, src: (u16, bool)) -> Option<[u32; COUPLED_WORDS
                 *out.get_mut(len)? = unit::word(k, n);
                 len += 1;
             }
-        } else if is_flow_op(&op) || op.is(gx_prog::op::Opcode::AddMana) {
+        } else if op.is(gx_prog::op::Opcode::AddMana)
+            || is_flow_op(&op) && has_branch(ab.effect.ops)
+        {
             return None;
         }
     }

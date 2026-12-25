@@ -8,6 +8,13 @@ group! {
     /// The event's cast zone is not tested: a spell cast from anywhere passes
     /// "cast from exile" (wrong, CR 601.2a, 603.2).
     CastZoneOfEventIgnored,
+    /// `EVENT_CAST_FROM` with `EVENT_CAST_CASTER_OWNS` checks the cast spell's
+    /// owner against the trigger's controller instead of its caster (wrong, CR
+    /// 601.2a, 108.3, 402.1).
+    EventCastOwnerReadsTriggerController,
+    /// `EVENT_CAST_FROM` ignores `cmp::NE` negation, so "from anywhere other
+    /// than its caster's hand" tests positive hand casts (wrong, CR 601.2a).
+    EventCastNegationIgnored,
     /// A cost modifier over spells cast from a zone holds for a spell cast from any zone:
     /// "cast from your graveyard" reduces a hand cast too (wrong, CR 601.2a, 601.2f).
     CastFromOfCostIgnored,
@@ -26,6 +33,11 @@ group! {
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::CastZoneOfEventIgnored, "cast-zone-of-event-ignored"),
+    (
+        M::EventCastOwnerReadsTriggerController,
+        "event-cast-owner-reads-trigger-controller",
+    ),
+    (M::EventCastNegationIgnored, "event-cast-negation-ignored"),
     (M::CastFromOfCostIgnored, "cast-from-of-cost-ignored"),
     (
         M::GrantedAffinityCountsEveryController,
@@ -62,6 +74,23 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-cast-from-exile-trigger-hears-only-the-spell-cast-from-exile",
             "a-real-draw-on-a-cast-from-your-graveyard-hears-only-that-cast",
             "a-real-cast-from-hand-trigger-hears-hand-and-ignores-graveyard",
+            "a-real-not-from-hand-cast-trigger-fires-on-flashback-and-ignores-hand",
+            "a-real-not-from-hand-cast-trigger-fires-on-cascade-exile-cast",
+            "an-opponent-cast-from-their-hand-trigger-checks-caster-ownership",
+        ],
+    ),
+    (
+        M::EventCastOwnerReadsTriggerController,
+        &["601.2a"],
+        &["an-opponent-cast-from-their-hand-trigger-checks-caster-ownership"],
+    ),
+    (
+        M::EventCastNegationIgnored,
+        &["601.2a"],
+        &[
+            "a-real-not-from-hand-cast-trigger-fires-on-flashback-and-ignores-hand",
+            "a-real-not-from-hand-cast-trigger-fires-on-cascade-exile-cast",
+            "an-opponent-cast-from-their-hand-trigger-checks-caster-ownership",
         ],
     ),
     (
@@ -88,6 +117,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 /// The module each mutation breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::CastZoneOfEventIgnored, "gx-core::trigger::cond"),
+    (
+        M::EventCastOwnerReadsTriggerController,
+        "gx-core::trigger::cond",
+    ),
+    (M::EventCastNegationIgnored, "gx-core::trigger::cond"),
     (M::CastFromOfCostIgnored, "gx-core::control::cast::costmods"),
     (
         M::GrantedAffinityCountsEveryController,
