@@ -11,7 +11,7 @@ tag replace counter oracle
 def "Card A" oracle 046c4052-4c3c-4207-b44e-e9a98a8c017f
 def "Card B" oracle 650bf82e-7f83-470c-bf4a-34281bfe9341
 def "Card C" oracle 0040db73-ac11-4c15-a1ac-5a2c4c085f09
-def "Card D" oracle 34ceb733-0329-4c1b-8d75-25c34fd4400f
+def "Card D" oracle 18202185-f9d4-446a-b34e-fae9800240f9
 def "Card E" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
 
 [setup]
