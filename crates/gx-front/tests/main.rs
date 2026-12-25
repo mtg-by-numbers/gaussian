@@ -326,6 +326,7 @@ files! {
     search_up_to = "search_up_to.rs",
     selfhit = "selfhit.rs",
     shared_name = "shared_name.rs",
+    shown_set = "shown_set.rs",
     size_one_side = "size_one_side.rs",
     snow_mana = "snow_mana.rs",
     some_player = "some_player.rs",

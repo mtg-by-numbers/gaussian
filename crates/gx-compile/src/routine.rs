@@ -85,6 +85,7 @@ pub(crate) mod m1p;
 pub(crate) mod mana;
 mod members;
 mod mill_this_way;
+mod reveal_set;
 mod reveal_top;
 use members::{one_obj, one_obj_ops};
 mod bound_count;

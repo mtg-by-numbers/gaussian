@@ -603,7 +603,9 @@ fn early_pump(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result<bool
     let early = t.has_this_way_moves()
         && x_pump(x)?.is_some()
         && crate::layout::copy::one(x)?.is_none()
-        && format!("{:?}", x.changes).contains("Moved(");
+        && ["Moved(", "MovedWhere("]
+            .iter()
+            .any(|k| format!("{:?}", x.changes).contains(k));
     if early {
         emit_pump(x, c, t)?;
     }
