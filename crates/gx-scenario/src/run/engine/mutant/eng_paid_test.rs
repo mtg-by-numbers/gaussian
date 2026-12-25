@@ -10,14 +10,14 @@ group! {
     /// The object paid passes every test (wrong, CR 400.7j).
     PaidTestsAlwaysHold,
     /// Two tests of one object answer for each other (wrong, CR 400.7j).
-    PaidTestsSwapped,
+    TwoPaidTestsSwapped,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::PaidTestsNeverHold, "paid-tests-never-hold"),
     (M::PaidTestsAlwaysHold, "paid-tests-always-hold"),
-    (M::PaidTestsSwapped, "paid-tests-swapped"),
+    (M::TwoPaidTestsSwapped, "paid-tests-swapped"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -49,7 +49,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
-        M::PaidTestsSwapped,
+        M::TwoPaidTestsSwapped,
         &["400.7j"],
         &["a-real-two-tests-of-the-creature-paid-are-apart"],
     ),
@@ -66,7 +66,7 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::activate::costs::power_x",
     ),
     (
-        M::PaidTestsSwapped,
+        M::TwoPaidTestsSwapped,
         "gx-core::control::activate::costs::power_x",
     ),
 ];

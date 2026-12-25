@@ -1,0 +1,47 @@
+# Mana abilities are activated before the rest of a cost is paid (CR 601.2g, 601.2h, 602.2b), and
+# a cost the player has nothing left for cannot be paid (CR 118.3). The only
+# creature taps for two mana and an artifact would give it up for the third; the land's ability
+# costs {3}, {T} and a creature, whose toughness it reads. So it is not offered, until there is a
+# second creature: one is given up for the mana and the other for the cost.
+scenario a-real-creature-given-up-for-mana-is-not-also-the-sacrifice-whose-toughness-is-read
+cites 602.2b 118.3
+source cr-rule 602.2b
+seats 2
+format duel
+tag activate cost mana oracle
+def "Moss Giant" oracle 2e5e0abd-38a6-46ca-b922-556db52f1332
+def "Bone Altar" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+def "Quiet Well" oracle 03fe19bb-8e22-4030-8299-2ddd2d5a7eb2
+def "Field Mouse" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Moss Giant" as @giant
+card p1 battlefield "Bone Altar" as @altar
+card p1 battlefield "Quiet Well" as @well
+card p1 hand "Field Mouse" as @mouse
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @well 1
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @mouse p1 0
+
+[expect]
+offered activate @well 1
+
+[actions]
+p1 activate @giant
+p1 activate @altar ability 2 sacrifice @mouse
+p1 activate @well ability 1 sacrifice @giant
+p1 pass
+p2 pass
+
+[expect]
+zone @mouse graveyard
+zone @giant graveyard
+pool p1 0
+life p1 24

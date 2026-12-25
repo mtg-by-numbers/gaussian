@@ -210,8 +210,8 @@ Inside `mana_potential`, the activation sets take 2,976 of the region's 8,832 by
 | LKI copies | batch phase 2: pre-batch `ChEntry` of each departing member | [03](03-events-journal.md), [08](08-triggers.md) | 56 B x S/8 | 4,480 | 8,960 | worst case: 20 a seat, the wipe's 10 departures twice over (CR 603.10a) |
 | look-back matches | batch phase 2: entry, member and LKI index per match | [08](08-triggers.md) | 8 B x S/4 | 1,280 | 2,560 | worst case: one per pending row, 40 a seat |
 | zeta tables | Hall test over 64 subsets: four attribute bins and the demand table | [05](05-cast-resolve.md) | 5 x 64 x 2 B | 640 | 640 | 6 cost attributes, 64 subsets |
-| replacement batch rows | the staged rows and applied sets of one replacement batch | [07](07-replacement.md) | 16 B x 384 + 40 B x 384 | 21,504 | 21,504 | `MAX_ROWS` (#1994: a combat staged 225 rows) |
-| **total** | | | | **172,808** | **317,328** | |
+| replacement batch rows | the staged rows and applied sets of one replacement batch | [07](07-replacement.md) | 16 B x 768 + 40 B x 768 | 43,008 | 43,008 | `MAX_ROWS` (#6576: 256 tokens with a counter each stage 512 rows) |
+| **total** | | | | **194,312** | **338,832** | |
 
 </details>
 
@@ -220,7 +220,7 @@ Inside `mana_potential`, the activation sets take 2,976 of the region's 8,832 by
 | store | 129,728 | 258,560 | 131,072 at four seats (99.0%, 1,344 B left); eight seats measured ([D17](00-decisions.md)) |
 | `derived` | 105,016 | 209,656 | no target; copied by every fork |
 | fork (store + `derived`) | 234,744 | 468,216 | one store-slab block ([14](14-speed-alloc.md)) |
-| `Scratch` | 172,808 | 317,328 | one per thread, never forked |
+| `Scratch` | 194,312 | 338,832 | one per thread, never forked |
 
 <a id="bookkeeping-worst-cases"></a>**Bookkeeping worst cases.** The design case is a
 Commander table: each seat has a 99-card deck and a commander, 39 cards in the
@@ -666,7 +666,7 @@ their read-set includes `ZONE` counts (for example "for each card in your gravey
 | Incarnation wraps at 65,536 moves of one slot | 400.7 | `verify` asserts no stored ObjRef is more than 32,768 incarnations behind; a game never reaches it in practice |
 | A mana ability that only mana limits, repeated in one payment | 601.2g, 605.3a | declared, counted limit (#6666): each use writes records under the cast's undo mark, and no rule ends the repeats. While fewer than 16 KiB of the mark buffer are free (about three times the largest whole payment measured on the seeded offer boards), a payment window lists every source but an ability with no `{T}` and nothing but mana in its cost; the payer still pays or takes the cast back. Counted (`mutant::limit`, `UndoRoom`). A rest that needs more is the counted stall `Capacity::Undo` |
 | More than S objects | 111.1 | capacity stall `Capacity::Slots`, counted (not `Record`) |
-| A token swarm that doubles each turn under the uniform test policy | 111.1 | declared, counted limit (#1994, D-CAP-1994b): S stays 640 and the 128 KB ceiling stays, since the first step of 64 more slots alone passes that ceiling by 6,336 B; at e2cddfb21 it is 23 of 5,400 uniform games (seeds 1 to 2,700, orders 3012 and 2301, `runs/m1-soak.toml`'s decks), stopping as a slot, staging, pending, SBA-row or combatant stall; and 21 of 10,000 uniform games at b236028f (cyclic orders, seeds 1 to 2,500; 12 `Staging`, 9 `Record`); commander-policy games show 1 of 48,000 at 1e76c98a (orders `all`, seeds 1 to 2,000; `Staging`, need 1, free 0, a 54-item batch; #3217, owner decision 12-07, revisit with the M3 lists) |
+| A token swarm that doubles each turn under the uniform test policy | 111.1 | declared, counted limit (#1994, D-CAP-1994b): S stays 640 and the 128 KB ceiling stays, since the first step of 64 more slots alone passes that ceiling by 6,336 B; at e2cddfb21 it is 23 of 5,400 uniform games (seeds 1 to 2,700, orders 3012 and 2301, `runs/m1-soak.toml`'s decks), stopping as a slot, staging, pending, SBA-row or combatant stall; and 21 of 10,000 uniform games at b236028f (cyclic orders, seeds 1 to 2,500; 12 `Staging`, 9 `Record`); commander-policy games show 1 of 48,000 at 1e76c98a (orders `all`, seeds 1 to 2,000; `Staging`, need 1, free 0, a 54-item batch; #3217, owner decision 12-07, revisit with the M3 lists); with `hbot` at every seat over 12 precons 53 of 104,000 at 2e05325c65, 27 of them on the replacement rows, 384 then and 768 now (#6576) |
 | One combat of 119 combatants needing 321 trigger matches in one phase | - | declared, counted limit beside D-CAP-1994b (#1994): the record table holds 320; the measured case is commander policy, order 0123, seed 5376 (`Record`, need 321, free 320); declared, not fixed |
 
 </details>

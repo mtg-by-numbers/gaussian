@@ -113,6 +113,11 @@ fn run_seeded(case: &Case, salt: u64) -> Result<(Result<String, Refusal>, bool),
         Err(e) => Err(e),
         Ok(()) => d.observe(),
     };
+    if salt == 0 && crate::run::engine::acted::file().is_some() {
+        let ids = def_ids(case);
+        let end = if ran.is_ok() { "legal" } else { "other" };
+        crate::run::engine::acted::write(&case.id, end, &ids, &d.eng.acted(ids.len()));
+    }
     Ok((ran, d.eng.fallback_draws() != (0, 0)))
 }
 
@@ -163,12 +168,18 @@ fn seat(p: usize) -> Seat {
     Seat(p as u8)
 }
 
-/// The scenario text of a case's starting state: one `def` per Oracle id,
-/// a handle `@vN` per alias (aliases may hold capitals, handles may not).
-fn scenario(case: &Case, handles: &BTreeMap<String, String>) -> Result<String, Refusal> {
+/// The Oracle ids of a case's cards, in the order of its `def` rows.
+fn def_ids(case: &Case) -> Vec<&str> {
     let mut defs: Vec<&str> = case.cards.iter().map(|c| c.oracle.as_str()).collect();
     defs.sort_unstable();
     defs.dedup();
+    defs
+}
+
+/// The scenario text of a case's starting state: one `def` per Oracle id,
+/// a handle `@vN` per alias (aliases may hold capitals, handles may not).
+fn scenario(case: &Case, handles: &BTreeMap<String, String>) -> Result<String, Refusal> {
+    let defs = def_ids(case);
     let mut t = format!(
         "scenario corpus-case\ncites 100.1\nsource import \"corpus\"\nseats {}\n",
         case.labels.len()
