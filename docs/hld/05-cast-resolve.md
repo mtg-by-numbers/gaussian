@@ -1138,7 +1138,7 @@ Every caller has a line here, with what its question leaves out that could hurt.
 its line, and asks a `Partial` unless the last column says "nothing".
 
 <details>
-<summary>Every caller: 10 rows</summary>
+<summary>Every caller: 13 rows</summary>
 
 | Caller | Uses | Leaves out that could hurt |
 |---|---|---|
@@ -1149,6 +1149,7 @@ its line, and asks a `Partial` unless the last column says "nothing".
 | a play the walk hides (`question::ask::{cast, alternative, activation}`), and the cost or the X of a begun cast (`question::ask::announced`) | yes | nothing: the play's own cost is in the question |
 | a hidden mana ability, and each other one of its source (`activate::sacrifice::judged::{next, rows}`) | yes | nothing; the mana the ability's own cost takes is tried unit by unit |
 | what a mana ability gives up or taps (`activate::sacrifice::judged::dead`) | no | the mana, the life and the use of that ability: `Partial` |
+| a step of automatic payment (`activate::sacrifice::auto::instead`) | no | what `question::used` leaves out: not known then, and the step stands. An eighth of one question's work, for a payment has many steps |
 | a listed mana ability (`question::after`) | no | nothing; an ability that could be activated before its source is given up works on after that too, which can only turn a no into a yes (`Asked::outlast`) |
 | what is tapped for convoke or exiled for delve (`cast::{convoke, delve}::losing`) | no | the same; each way the picks can stand for pips is asked about |
 | the way out of a payment (`activate::sacrifice::judged::pays`, `question::ask::cannot`) | yes, no | nothing |
@@ -2178,6 +2179,16 @@ answering the window with those abilities in slot order, less the
   payer should not end a payable cast or activation in a rollback (#6735). `offers
   --boards` counts the boards where it still does (`UNDONE`); the ones left hold
   sources that give objects up, or convoke or delve.
+- **A step that loses the payment is not taken.** The rules above for a source that costs more than
+  its `{T}` count the rest with one walk, which can give one object to two costs. So before such a
+  step the payment judge is asked once whether anything still pays after it
+  (`activate::sacrifice::auto::instead`, CR 601.2g, 601.2h, 118.3; #6746). Only a sure no changes the
+  step: then nothing the player could do after it would pay, and the first step of the judge's own
+  plan is taken. Yes or "not known", the rules' step stands. In the same way an object the judge
+  refuses (`judged::dead`) is not the one given up while the rules find another
+  (`sacrifice::auto::object`). A step that takes the last of the player's life is not taken either:
+  it is legal (CR 119.4) and loses the game (CR 704.5a), so a plan that keeps a life goes first, and
+  without one the window is posed. A payment that plain taps pay asks nothing.
 - **A window of one free source is never posed.** When no step above gives one
   and the window the rule would pose lists one entry only, a mana ability of the
   mechanical shape (`{T}` and no other cost, any restriction class), the rule

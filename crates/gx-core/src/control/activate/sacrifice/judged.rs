@@ -231,7 +231,7 @@ impl Plan {
 
 /// Whether the payment can be finished once mana ability `i` of the permanent in `slot` is
 /// activated and its own cost is paid from the pool; one of `n` such questions ([`Asked::share`]).
-fn after<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn after<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     asked: &Asked,
     (seat, slot, i): (u8, u16, u8),
@@ -278,7 +278,7 @@ fn after<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// The question for the payment of frame `f`, with `to_come` besides; `None` where it is not
 /// asked, as for the cost of a mana ability itself ([`question::Skip::Frame`]).
-fn asked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn asked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     (seat, total, admit): (u8, &WidePips, u128),
