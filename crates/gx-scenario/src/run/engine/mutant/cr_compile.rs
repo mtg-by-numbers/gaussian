@@ -353,6 +353,7 @@ impl super::Mutation {
             Self::Flow(super::flow::M::MayForced) => Some("split-found-choice-skipped"),
             Self::OwnersControl(m) => Some(super::owners_control::toggle(m)),
             Self::AttachedHost(m) => super::attached_host::toggle(m),
+            Self::EventObjectIf(m) => Some(super::event_object_if::toggle(m)),
             Self::BoundCount(m) => Some(super::bound_count::toggle(m)),
             Self::MovedPerPlayer(m) => Some(super::moved_per_player::toggle(m)),
             Self::DredgeCompile(m) => Some(super::dredge_compile::toggle(m)),
