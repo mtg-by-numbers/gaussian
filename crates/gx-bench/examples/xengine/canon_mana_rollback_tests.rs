@@ -129,7 +129,7 @@ fn unpayable_mana_window_stops_once_with_mana_plan_unpayable() {
 }
 
 /// The board and window of the test above, but the policy chose a colour in this payment before nothing
-/// was left to pay with (CR 605.4a): the play is taken back (CR 733.1), the game goes on, and the
+/// was left to pay with (CR 605.4a): the play is taken back (CR 734.1), the game goes on, and the
 /// play is not offered again this turn (`canon.rs` grain rule 2). Without that choice the driver stops.
 #[test]
 fn a_play_lost_by_a_chosen_colour_is_given_up_for_the_turn() {

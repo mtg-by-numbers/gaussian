@@ -1,5 +1,5 @@
 //! A play whose payment the player's own colour choice lost (`canon.rs` grain rule 2; CR 601.2g,
-//! 601.2h, 605.4a, 733.1).
+//! 601.2h, 605.4a, 734.1).
 //!
 //! The colour that a triggered mana ability asks for during a payment is a decision of the policy. It
 //! may be one that nothing left can pay with. The play is taken back then, by the rules, and both
