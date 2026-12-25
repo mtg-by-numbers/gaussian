@@ -46,7 +46,7 @@ fn obj_ref(v: &Value) -> Answer<ObjRef> {
 /// The filter of an intervening `ObjectMatches(EventSubject, f)` whose `f`
 /// holds only comparisons of the subject's numbers, `None` for any other
 /// condition.
-fn subject_filter(ii: &Value) -> Option<&Value> {
+pub(super) fn subject_filter(ii: &Value) -> Option<&Value> {
     if kind(ii) != Some("ObjectMatches")
         || kind(args(ii).get("object")?) != Some("EventSubject")
     {

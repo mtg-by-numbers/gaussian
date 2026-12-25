@@ -299,7 +299,7 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match, obj_ctl: u8) -> 
         Some(K::DamageDealt) => ev.c(),
         // CR 603.2c, 608.2h: the sum of the batch's placements on this object.
         Some(K::AddCounters) if x.amount != 0 => u32::from(x.amount),
-        Some(K::AddCounters) => ev.c() >> 8,
+        Some(K::AddCounters | K::RemoveCounters) => ev.c() >> 8,
         // CR 509.3e, 509.3g: the declaration of blockers counts the
         // attacker's blockers in `c`, the amount the trigger tests at
         // resolution (`ctx.event_n`).

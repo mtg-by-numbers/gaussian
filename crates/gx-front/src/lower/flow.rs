@@ -224,12 +224,15 @@ pub fn intervening(c: &Value) -> Option<Result<Effect, Refusal>> {
 /// 603.2), or `None` for any other event.
 pub fn filtered(ev: &Value) -> Option<Result<(&Value, Effect), Refusal>> {
     let f = ev.get("Filtered")?;
-    Some(condition(field(f, "condition")).map(|c| {
-        (
-            field(f, "event"),
-            Effect::Intervening(Cond::OnEvent(Box::new(c))),
-        )
-    }))
+    let read = || condition(field(f, "condition"));
+    Some(
+        super::dmgtrig::event_condition(field(f, "event"), read).map(|c| {
+            (
+                field(f, "event"),
+                Effect::Intervening(Cond::OnEvent(Box::new(c))),
+            )
+        }),
+    )
 }
 
 thread_local! {

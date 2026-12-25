@@ -223,6 +223,29 @@ pub const SPELLS_LAST_TURN_MAX: u8 = 49;
 /// `value` (CR 508.3a, 603.2). False when the source attacks no player.
 pub const DEFENDER_COUNT: u8 = 50;
 
+/// The number of different powers among the objects the filter names compares by
+/// `cmp` with `value` (CR 208.1, 603.4): "if you control creatures with three or
+/// more different powers".
+pub const DISTINCT_POWERS: u8 = 51;
+/// The number of card types among the cards the filter names compares by `cmp`
+/// with `value` (CR 205.2a, 603.4): "if there are four or more card types among
+/// cards in your graveyard".
+pub const DISTINCT_TYPES: u8 = 52;
+/// The number of different names among the objects the filter names compares by
+/// `cmp` with `value` (CR 201.2, 603.4); an object without a name adds none.
+pub const DISTINCT_NAMES: u8 = 53;
+/// Some opponent still in the game has a number of poison counters that compares by
+/// `cmp` with `value` (CR 122.1f, 102.2, 603.4, 800.4a): "if an opponent has three or
+/// more poison counters".
+pub const OPP_POISON: u8 = 54;
+/// The damage one source deals one recipient in the event compares by `cmp` with `value`
+/// (CR 120.3, 603.2): "whenever a source you control deals 5 or more damage to a player".
+pub const EVENT_DAMAGE: u8 = 55;
+/// All the damage the event's recipient is dealt at once (CR 510.2, 603.2c), by GE or GT.
+pub const EVENT_DAMAGE_TO: u8 = 56;
+/// All the damage the event's source deals at once (CR 510.2, 603.2c), by GE or GT.
+pub const EVENT_DAMAGE_BY: u8 = 57;
+
 /// Every kind with its name: a new kind takes its line here and the next unused
 /// number (`tests/id_registry.rs`).
 pub const ALL: &[(u8, &str)] = &[
@@ -277,4 +300,11 @@ pub const ALL: &[(u8, &str)] = &[
     (TRIBUTE_UNPAID, "TRIBUTE_UNPAID"),
     (SPELLS_LAST_TURN_MAX, "SPELLS_LAST_TURN_MAX"),
     (DEFENDER_COUNT, "DEFENDER_COUNT"),
+    (DISTINCT_POWERS, "DISTINCT_POWERS"),
+    (DISTINCT_TYPES, "DISTINCT_TYPES"),
+    (DISTINCT_NAMES, "DISTINCT_NAMES"),
+    (OPP_POISON, "OPP_POISON"),
+    (EVENT_DAMAGE, "EVENT_DAMAGE"),
+    (EVENT_DAMAGE_TO, "EVENT_DAMAGE_TO"),
+    (EVENT_DAMAGE_BY, "EVENT_DAMAGE_BY"),
 ];

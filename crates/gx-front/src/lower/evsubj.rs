@@ -112,6 +112,7 @@ pub fn names_one_object(event: &TriggerEvent) -> bool {
         | TriggerEvent::Connives(_)
         | TriggerEvent::Explores(_)
         | TriggerEvent::Fights(_)
+        | TriggerEvent::TurnedFaceUp(_)
         | TriggerEvent::Cast { .. }
         | TriggerEvent::CastGiven { .. } => true,
         // The group names the dealing source for a source's trigger (one
@@ -125,6 +126,19 @@ pub fn names_one_object(event: &TriggerEvent) -> bool {
             }
         },
         _ => false,
+    }
+}
+
+/// Whether the trigger on damage `d` carries the one object its body names (CR 120.3, 603.2): the
+/// recipient of a recipient's trigger, or the source of a source's one unless the event tests
+/// what the recipient is, for its row names the object it tests (`gx-compile::dmgtrig::row`).
+fn damage_object(d: &gx_ir::dmgtrig::DamageEvent) -> bool {
+    match d.subject {
+        Subject::Recipient => matches!(d.recipients, Recipients::Objects(_)),
+        Subject::Source => {
+            d.per != Per::Recipient
+                && !matches!(&d.recipients, Recipients::Objects(f) if *f != Filter::Any)
+        }
     }
 }
 
@@ -150,11 +164,8 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
             | TriggerEvent::Connives(_)
             | TriggerEvent::Explores(_)
             | TriggerEvent::Fights(_)
-    ) || matches!(
-        ev,
-        TriggerEvent::Damage(d)
-            if d.subject == Subject::Recipient && matches!(d.recipients, Recipients::Objects(_))
-    );
+            | TriggerEvent::TurnedFaceUp(_)
+    ) || matches!(ev, TriggerEvent::Damage(d) if damage_object(d));
     let target = matches!(ev, TriggerEvent::BecomesTarget { .. });
     let self_subj = matches!(
         ev,

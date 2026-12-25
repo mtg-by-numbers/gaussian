@@ -46,7 +46,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "dmgtrig/7";
+pub const VERSION: &str = "dmgtrig/8";
 
 /// [`IN_BODY`]: not a damage trigger's body.
 const NONE: u8 = 0;
@@ -56,8 +56,14 @@ const DAMAGE: u8 = 1;
 /// "those creatures" is the batch's sources that hit the recipient ([`members`]).
 const MEMBERS: u8 = 2;
 /// [`IN_BODY`]: the body of a trigger on life gained or lost, whose "that
-/// much" is the event's points.
+/// much" is the event's points, or on counters put or removed in one batch.
 const AMOUNT: u8 = 3;
+/// [`IN_BODY`]: the body of a trigger on the cards one event moves, whose "that
+/// many" counts them (CR 603.2c, 608.2h).
+const MOVED: u8 = 4;
+/// [`IN_BODY`]: the condition of a damage event, which reads the damage before
+/// the ability triggers (CR 603.2).
+const EVENT: u8 = 5;
 
 std::thread_local! {
     /// What kind of damage trigger's body is being lowered ([`NONE`], [`DAMAGE`], [`MEMBERS`]).
@@ -89,7 +95,25 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
         TriggerEvent::Damage(_) => DAMAGE,
         // CR 119.3: the engine keeps the points of a gain or loss on the trigger.
         TriggerEvent::GainsLife(_) | TriggerEvent::LosesLife(_) => AMOUNT,
+        // CR 603.2c, 122.6: the counters one event puts on, or takes from, one object.
+        TriggerEvent::CountersPut { .. } | TriggerEvent::CountersRemoved { each: false, .. } => {
+            AMOUNT
+        }
+        TriggerEvent::Batch(x) if matches!(**x, TriggerEvent::ZoneChange { .. }) => MOVED,
+        TriggerEvent::OnceEachTurn(x) => return body(x, f),
         _ => NONE,
+    };
+    let _guard = InBodyGuard(IN_BODY.with(|c| c.replace(on)));
+    f()
+}
+
+/// Runs `f`, the lowering of the condition of the trigger event `ev`, with
+/// `EventAmount` lowered when `ev` is damage: "is dealt 3 or more damage" (CR 603.2, 120.3).
+pub(super) fn event_condition<T>(ev: &Value, f: impl FnOnce() -> T) -> T {
+    let on = if ev.get("Damage").is_some() {
+        EVENT
+    } else {
+        NONE
     };
     let _guard = InBodyGuard(IN_BODY.with(|c| c.replace(on)));
     f()
@@ -111,6 +135,9 @@ pub fn amount() -> Option<Num> {
     // Wrong lowering (CR 119.3, 603.2): "that much" of a life event reads one.
     if on == AMOUNT && crate::toggle::on("life-trigger-amount-one") {
         return Some(Num::Fixed(1));
+    }
+    if on == MOVED {
+        return Some(Num::Count(Box::new(ObjSet::EventGroup)));
     }
     (on != NONE).then(|| Num::Expr(Box::new(Expr::EventAmount)))
 }
