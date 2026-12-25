@@ -1,0 +1,56 @@
+# CR 601.2a, 603.2, 402.1: a real creature that triggers whenever its controller
+# casts a spell from anywhere other than their hand to draw a card (Oracle id
+# 95e66851-7aff-4559-91b4-6b8a95c6e1f8) is on the battlefield. Casting a real
+# cantrip (Oracle id fa85c5a2-8e83-4624-a35a-a0bbf17ecbb4; flashback {2}{U})
+# from hand does not trigger it; casting a second copy from the graveyard via
+# flashback triggers it, drawing an extra card before the spell resolves.
+scenario a-real-not-from-hand-cast-trigger-fires-on-flashback-and-ignores-hand
+cites 601.2a
+source cr-rule 601.2a
+seats 2
+format duel
+tag trigger cast zone hand flashback oracle
+def "Outcast Bird" oracle 95e66851-7aff-4559-91b4-6b8a95c6e1f8
+def "Brisk Notes" oracle fa85c5a2-8e83-4624-a35a-a0bbf17ecbb4
+
+[setup]
+card p1 battlefield "Outcast Bird" as @bird
+card p1 hand "Brisk Notes" as @hand_spell
+card p1 graveyard "Brisk Notes" as @yard_spell
+mana p1 {3}{U}{U}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @hand_spell
+
+[expect]
+zone @hand_spell stack
+events TriggerPend 0
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 1
+
+[actions]
+p1 cast @yard_spell as flashback
+
+[expect]
+zone @yard_spell stack
+events TriggerPend 1
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 3

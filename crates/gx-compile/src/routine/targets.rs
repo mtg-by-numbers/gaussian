@@ -591,7 +591,8 @@ fn cond(c: &Cond, seen: &mut Seen) {
         | Cond::Kicked
         | Cond::KickedWith(_)
         | Cond::GiftPromised
-        | Cond::SpellCastFrom(_) => {}
+        | Cond::SpellCastFrom(_)
+        | Cond::SpellCastFromCaster(_) => {}
         // Seam M1-IR2 (M1L-17, M1L-22).
         Cond::OpponentHasMore(m) => measure(m, seen),
         Cond::Monarch(p) | Cond::MaxSpeed(p) | Cond::AttacksEnchanted(p) => player_ref(*p, seen),

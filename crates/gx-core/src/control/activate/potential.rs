@@ -106,8 +106,8 @@ pub(super) fn single_add(ab: &Ability<'_>, src: (u16, bool)) -> SingleAdd {
                 }
                 out = Some((k, n));
             }
-            ManaOp::Branch => return SingleAdd::Branched,
-            ManaOp::Other => {
+            ManaOp::Branch if has_branch(ab.effect.ops) => return SingleAdd::Branched,
+            ManaOp::Branch | ManaOp::Other => {
                 if op.is(Opcode::AddMana) {
                     return SingleAdd::Other;
                 }
@@ -150,11 +150,11 @@ pub(super) fn merge_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
                     mana::merge(cells, prev);
                 }
             }
-            ManaOp::Branch => {
+            ManaOp::Branch if has_branch(ab.effect.ops) => {
                 merge_branched(cx, cells, ab, seat, src);
                 return;
             }
-            ManaOp::Other => counted |= op.is(gx_prog::op::Opcode::AddMana),
+            ManaOp::Branch | ManaOp::Other => counted |= op.is(gx_prog::op::Opcode::AddMana),
         }
     }
     if let Some(w) = first {
@@ -192,8 +192,10 @@ fn unmerge_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                     };
                 }
             }
-            ManaOp::Branch => return unmerge_branched(cx, cells, ab, seat, src),
-            ManaOp::Other => {}
+            ManaOp::Branch if has_branch(ab.effect.ops) => {
+                return unmerge_branched(cx, cells, ab, seat, src);
+            }
+            ManaOp::Branch | ManaOp::Other => {}
         }
     }
     *cells = next;
@@ -451,8 +453,10 @@ pub(crate) fn one_unit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
                 }
                 out = Some(k);
             }
-            ManaOp::Branch => return one_unit_branched(cx, ab, seat, src),
-            ManaOp::Other => {}
+            ManaOp::Branch if has_branch(ab.effect.ops) => {
+                return one_unit_branched(cx, ab, seat, src);
+            }
+            ManaOp::Branch | ManaOp::Other => {}
         }
     }
     out

@@ -81,7 +81,7 @@ const MARK: usize = offset_of!(FrameAttackers, mark);
 /// The 8-byte locked attack cost plan stored in `FrameAttackers.reserve`.
 const PLAN: usize = offset_of!(FrameAttackers, reserve);
 
-const PAY_LAYOUT: PayLayout = PayLayout {
+pub(super) const PAY_LAYOUT: PayLayout = PayLayout {
     seat: SEAT,
     flags: FLAGS,
     mark: MARK,
@@ -167,12 +167,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         pc::ENLIST => return super::enlist::run(cx, f),
         pc::BAND => return super::band::run(cx, f),
         pc::TOTAL => total_cost(cx, f)?,
-        pc::MANA => return super::pay::open(cx, f, PAY_LAYOUT),
-        pc::PAY => {
-            if super::pay::pay_or_rollback(cx, f, PAY_LAYOUT)? {
-                super::pay::enter(cx, f.at, pc::OBSERVE)?;
-            }
-        }
+        pc::MANA | pc::PAY => return super::pay::open(cx, f, PAY_LAYOUT),
         pc::OBSERVE => {
             super::pay::close_if_marked(cx, f, PAY_LAYOUT)?;
             cx.set_pc(f.at, pc::POP)?;
@@ -202,7 +197,7 @@ fn total_cost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The legal list: `ATTACK` codes in slot then target order, then `DONE`; at
-/// `pc::MANA`, the 508.1i mana window.
+/// `pc::MANA`, the 508.1i mana window; at `pc::PAY`, which mana is spent (118.3a).
 #[inline(never)]
 pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -210,7 +205,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     _kind: DecisionKind,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
-    if f.pc == pc::MANA {
+    if matches!(f.pc, pc::MANA | pc::PAY) {
         return super::pay::window(cx, f, PAY_LAYOUT, sink);
     }
     if f.pc == pc::EXERT {
@@ -571,7 +566,7 @@ fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// The answer: `ATTACK` proposes one `DeclareAttacker` (the cursor moves on
 /// first, so a suspended batch never repeats); `DONE` moves to tapping; at
-/// `pc::MANA`, answers the 508.1i mana window.
+/// `pc::MANA` and `pc::PAY`, answers the 508.1i mana window or which mana is spent.
 #[inline(never)]
 pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -579,7 +574,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     _d: Decision,
     action: u32,
 ) -> Result<(), StepError> {
-    if f.pc == pc::MANA {
+    if matches!(f.pc, pc::MANA | pc::PAY) {
         return super::pay::answer(cx, f, PAY_LAYOUT, action);
     }
     if f.pc == pc::EXERT {

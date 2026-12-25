@@ -1,0 +1,53 @@
+# p1 attacks with a creature whose attack costs {2}. Two lands that add {R}
+# and one that adds {B} are tapped for it, so one mana stays. p1 is asked which mana is spent
+# (CR 118.3a, 508.1j) and spends {B}{R}, so the {R} left can pay for a red spell in the same step.
+scenario the-attacking-player-says-which-mana-pays-an-attack-tax
+cites 508.1j 118.3a
+source cr-rule 508.1j
+seats 2
+format duel
+tag combat mana
+def "Toll Boar" creature 2/2 attack-cost "{2}" self
+def "Red Spring" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+def "Black Spring" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}
+def "Red Jab" instant cost {R} target player does "LOSE_LIFE r0, #1; RET"
+def "Black Jab" instant cost {B} target player does "LOSE_LIFE r0, #1; RET"
+
+[setup]
+card p1 battlefield "Toll Boar" as @boar
+card p1 battlefield "Red Spring" as @r
+card p1 battlefield "Black Spring" as @b
+card p1 battlefield "Red Spring" as @r2
+card p1 battlefield "Black Spring" as @b2
+card p1 hand "Red Jab" as @red
+card p1 hand "Black Jab" as @black
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @boar p2
+
+[expect]
+decision p1 choose attackers
+offered activate @r
+
+[actions]
+p1 activate @r
+p1 activate @b
+p1 activate @r2
+p1 choose done
+
+[expect]
+decision p1 choose attackers
+
+[actions]
+p1 choose 2
+
+[expect]
+attacking @boar
+pool p1 1
+decision p1 priority
+castable @red
