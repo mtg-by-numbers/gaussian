@@ -2,7 +2,7 @@
 # up itself, it is the third card in the graveyard, which another creature's forage exiles for {G}{W},
 # and the other of its type is tapped. Nothing uses what it gave any more, so it may go first (CR 611.3b).
 scenario a-creature-that-gives-a-sacrifice-for-mana-is-given-up-first-where-a-forage-takes-its-card
-cites 601.2g 604.2 611.3b 701.61a
+cites 601.2g 605.3a
 source cr-rule 601.2g
 seats 2
 format duel

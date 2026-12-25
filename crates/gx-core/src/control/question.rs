@@ -1308,6 +1308,11 @@ fn holding_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(set)
 }
 
+/// Engine point (wrong): what a source gives the others is there without it.
+fn effects_outlast() -> bool {
+    gx_state::mutant::on("pay-window-effect-outlives-its-source")
+}
+
 /// Whether an effect could end or change when the permanent in `slot` leaves ([`holding`],
 /// `told` as there; [`steady::conditional`]).
 pub(super) fn holds_effects<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -1315,8 +1320,7 @@ pub(super) fn holds_effects<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     slot: u16,
     told: bool,
 ) -> bool {
-    // Engine point (wrong): what the source gives the others is there without it.
-    if gx_state::mutant::on("pay-window-effect-outlives-its-source") {
+    if effects_outlast() {
         return false;
     }
     let mut me = [0; SLOT_WORDS];

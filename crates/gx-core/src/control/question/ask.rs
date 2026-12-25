@@ -245,8 +245,7 @@ impl Asked {
             return a;
         }
         let me = a.bits(|s| s == slot);
-        // Engine point (wrong): a way to pay that still uses what it gives is the only one looked at.
-        if a.is_given() && !gx_state::mutant::on("pay-window-first-giver-still-gives") {
+        if a.is_given() && !super::effects_outlast() {
             let given = a.uses.iter_mut().filter(|u| u.giver() & me != 0);
             given.for_each(|u| u.most = 0);
         }

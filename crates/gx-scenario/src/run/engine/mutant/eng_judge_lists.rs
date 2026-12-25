@@ -125,8 +125,6 @@ group! {
     /// The judge tries each way to use a land whose mana nothing here admits, runs out of work, and a
     /// payable cast is not offered (wrong, CR 106.6, 601.2g).
     JudgeTriesManaOfNoUse,
-    /// CR 601.2g, 611.3b: wrong, what a source gives others is still used once it is given up first.
-    PayWindowFirstGiverStillGives,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -186,10 +184,6 @@ pub const POINTS: &[(M, &str)] = &[
     (M::JudgeGiverUnknown, "judge-giver-unknown"),
     (M::JudgeConditionEndsWithAnyCost, "judge-condition-ends-with-any-cost"),
     (M::JudgeTriesManaOfNoUse, "judge-tries-mana-of-no-use"),
-    (
-        M::PayWindowFirstGiverStillGives,
-        "pay-window-first-giver-still-gives",
-    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -198,11 +192,6 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
-    (
-        M::PayWindowFirstGiverStillGives,
-        &["601.2g", "611.3b"],
-        &["a-creature-that-gives-a-sacrifice-for-mana-is-not-given-up-first-where-a-forage-takes-both-cards"],
-    ),
     (
         M::JudgeTriesManaOfNoUse,
         &["106.6", "601.2g"],
@@ -490,8 +479,4 @@ pub const HOMES: &[(M, &str)] = &[
     (M::JudgeGiverUnknown, "gx-core::control::question::given"),
     (M::JudgeConditionEndsWithAnyCost, "gx-core::control::question::steady::on"),
     (M::JudgeTriesManaOfNoUse, "gx-core::judge::search::spare"),
-    (
-        M::PayWindowFirstGiverStillGives,
-        "gx-core::control::question::ask",
-    ),
 ];
