@@ -64,7 +64,7 @@ pub(crate) mod splice;
 mod tail;
 use begin_cast::begin_cast;
 use finish::finish;
-use levels::{apply_case_solve, apply_class_level};
+use levels::level_or_solve;
 pub use tail::has_tail;
 use tail::init_tail;
 
@@ -188,11 +188,8 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if let Some(card) = fused.filter(|_| fl & flag::RIGHT_HALF == 0) {
                 return fused::to_right(cx, f, o, card);
             }
-            if ability && !triggered && cx.env.derive.prog.has_class_levels() {
-                apply_class_level(cx, si, (source, f.at))?;
-            }
-            if ability && triggered && cx.env.derive.prog.has_cases() {
-                apply_case_solve(cx, si, source, (rt.ops, last))?;
+            if ability {
+                level_or_solve(cx, (si, triggered), (source, f.at), (rt.ops, last))?;
             }
             let n = cast::modes::count(cx.g, prog, &spell, o, !ability && cx.env.has_casting);
             splice::end(cx, f, o, (n, spell.targets.len().min(8)))
