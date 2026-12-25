@@ -583,7 +583,7 @@ fn another_number_of_counters_on_itself_alone_is_refused() {
     );
     assert!(
         compile(
-            &card(Filter::CardType(CardType::Creature)),
+            &card(Filter::Type(CardType::Creature)),
             &Subtypes::default()
         )
         .is_ok()
