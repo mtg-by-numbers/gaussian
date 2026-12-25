@@ -1477,6 +1477,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `ATTACK_NEXT_TURN` | 0xBA | `obj` the seat | `obj` the object it must attack | - | `LINK` | `LinkSet` | [508](../rules/507-508-declare-attackers.md) | new |
 | `RUN_WORD` | 0xBB | `set` | `index` the first entry of the run | - | `STACK`, `ZONE` | `FrameSet` | [05](05-cast-resolve.md) | new |
 | `RUN_SHARE` | 0xBC | `dst` | `obj` a pick of the run word | `index` the first entry of the run | `STACK` | none | [05](05-cast-resolve.md) | new |
+| `MUST_CHANGE_TARGET` | 0xBD | `obj` a stack object with one target | - | - | `STACK` | none | [115](../rules/115-targets.md) | new |
 
 </details>
 
@@ -1485,10 +1486,10 @@ xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
   y-axis "ops" 0 --> 35
-  bar [13, 16, 16, 10, 32, 12, 14, 16, 14, 27]
+  bar [13, 16, 16, 10, 32, 12, 14, 16, 14, 28]
 ```
 
-170 ops, against the 120 target of the vocabulary chart below. Every op that
+171 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 

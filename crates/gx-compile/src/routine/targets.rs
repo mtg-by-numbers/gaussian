@@ -454,6 +454,9 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Keyword(_)
         | Filter::Spell
         | Filter::StackAbility(_)
+        | Filter::HasTargetPlayer(_)
+        | Filter::SingleTarget
+        | Filter::OneSameTarget
         | Filter::Commander
         | Filter::Named(_)
         | Filter::ChosenType

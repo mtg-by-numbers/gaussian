@@ -193,6 +193,9 @@ fn samples() -> Vec<Filter> {
         F::StackAbility(gx_ir::filter::StackAbility::Activated),
         F::StackAbility(gx_ir::filter::StackAbility::Triggered),
         F::AbilityOf(Box::new(F::Type(CardType::Creature))),
+        F::HasTargetPlayer(None),
+        F::SingleTarget,
+        F::OneSameTarget,
     ]
 }
 
@@ -225,6 +228,9 @@ fn listed(f: &Filter) {
         | F::ArrivedThisTurn(_)
         | F::StackAbility(_)
         | F::AbilityOf(_)
+        | F::HasTargetPlayer(_)
+        | F::SingleTarget
+        | F::OneSameTarget
         | F::WordPlace(_) => {}
     }
 }

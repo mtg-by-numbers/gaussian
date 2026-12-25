@@ -380,6 +380,12 @@ fn legal_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C
     } else {
         0
     };
+    // CR 115.9: what the spell or ability targets, as its targets are now.
+    let aims = if spec.filter.reads_targets_of_stack() {
+        ability_source::aims(cx, spec, si, fx)
+    } else {
+        0
+    };
     let regions = cx.g.regions();
     let slot = regions.slots.get(si);
     let mut c = e.map_or(Candidate::default(), |e| {
@@ -410,6 +416,7 @@ fn legal_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C
         c.blocked_by |= crate::facts::arrived_of(&regions, si);
     }
     crate::facts::fill_damage_pair(&mut c, fl, &regions, fx, v);
+    c.worn |= aims;
     Ok(if MASK {
         filter::x_mask_from(&spec.filter, &c, fx, base) | of_source
     } else if of_source != 0 || filter::test(&spec.filter, &c, fx) {

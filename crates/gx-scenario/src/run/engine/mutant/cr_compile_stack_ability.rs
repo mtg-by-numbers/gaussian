@@ -1,6 +1,7 @@
 // group: CrCompileStackAbility + HOMES + SCOPED
 //! `gx-scenario::run::engine::mutant::cr_compile_stack_ability`: wrong compiles of a
-//! target that is an ability on the stack (CR 113.1c, 113.3, 113.7). A variant is a
+//! target that is an ability on the stack (CR 113.1c, 113.3, 113.7), or a spell or ability
+//! by what it targets (CR 115.7a, 115.9). A variant is a
 //! one-line wrong branch behind `toggle::on("name")`, turned on while the scenario's
 //! `oracle` card table is built ([`toggle`] names it).
 
@@ -15,6 +16,13 @@ group! {
     AbilitySourceUnread,
     /// "Target spell or creature" takes a permanent alone (wrong, CR 115.1).
     SpellOrPermanentAsPermanent,
+    /// "That targets a creature you control" takes a spell at any player (wrong, CR 115.9b).
+    SpellTargetUnread,
+    /// "That targets only this creature" takes a spell that targets another too (wrong,
+    /// CR 115.9c).
+    OnlyTargetAmongOthers,
+    /// "Change the target" lets the target stay as it is (wrong, CR 115.7a).
+    MustChangeTargetOptional,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to its scenarios.
@@ -47,6 +55,24 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["115.1"],
         &["a-real-spell-no-one-can-counter-goes-back-to-its-owners-hand"],
     ),
+    (
+        M::SpellTargetUnread,
+        &["115.9b"],
+        &["a-real-counter-asks-what-a-spell-or-ability-targets"],
+    ),
+    (
+        M::OnlyTargetAmongOthers,
+        &["115.9c"],
+        &["a-real-spell-that-targets-only-this-creature-is-turned-away"],
+    ),
+    (
+        M::MustChangeTargetOptional,
+        &["115.7a"],
+        &[
+            "a-real-change-of-a-target-has-to-name-another-one",
+            "a-real-target-of-an-ability-is-changed",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -58,6 +84,12 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AbilitySortUnread, "gx-compile::filter::stack"),
     (M::AbilitySourceUnread, "gx-compile::filter::stack"),
     (M::SpellOrPermanentAsPermanent, "gx-front::lower::ability"),
+    (M::SpellTargetUnread, "gx-compile::filter::stack"),
+    (M::OnlyTargetAmongOthers, "gx-compile::filter::stack"),
+    (
+        M::MustChangeTargetOptional,
+        "gx-compile::routine::copy_spell",
+    ),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` or `gx_compile::toggle`.
@@ -67,5 +99,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::AbilitySortUnread => "ability-sort-unread",
         M::AbilitySourceUnread => "ability-source-unread",
         M::SpellOrPermanentAsPermanent => "spell-or-permanent-as-permanent",
+        M::SpellTargetUnread => "spell-target-unread",
+        M::OnlyTargetAmongOthers => "only-target-among-others",
+        M::MustChangeTargetOptional => "must-change-target-optional",
     }
 }

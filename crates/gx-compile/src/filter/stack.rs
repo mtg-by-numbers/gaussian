@@ -6,9 +6,14 @@
 //! ([`of_source`]) is read on a second candidate, the source's own characteristics (last
 //! known ones once it has left, CR 113.7a) under the ability's controller, zone and
 //! status, which only a target's judge makes ([`SITE`] elsewhere).
+//!
+//! What a spell or ability targets (CR 115.9) is read the same way: the clauses that describe
+//! a target carry [`stack_fact::TARGET`](atom::stack_fact::TARGET) and are tested on each of
+//! its targets, and the clauses about the object itself ask for the answer
+//! ([`fact`]; [`TARGETS_SITE`] where no judge looks).
 
 use super::{Lit, Refusal};
-use gx_ir::filter::StackAbility;
+use gx_ir::filter::{Filter, Relation, StackAbility};
 use gx_prog::filter::{atom, cmp, sig, status};
 
 /// The refusal of a read of an ability's source at a site that does not make it.
@@ -47,4 +52,60 @@ pub(super) fn of_source() -> Vec<Lit> {
         Lit::Sig(bit(status::ABILITY), bit(status::ABILITY)),
         Lit::Atom(atom::STACK_FACT, cmp::EQ, i16::from(atom::stack_fact::SOURCE)),
     ]
+}
+
+/// The refusal of a read of what a spell or ability targets at a site that does not
+/// look at its targets.
+pub(crate) const TARGETS_SITE: &str = "engine:filter spell targets site";
+
+/// The literal of one [`stack_fact`](atom::stack_fact) mask; `neg`: none of its bits.
+pub(super) const fn fact(bits: u8, neg: bool) -> Lit {
+    let cmp = if neg { cmp::NE } else { cmp::EQ };
+    Lit::Atom(atom::STACK_FACT, cmp, bits as i16)
+}
+
+/// The facts of "that targets [an object]" (CR 115.9b).
+pub(super) fn matched() -> u8 {
+    use atom::stack_fact::{AIMS_AT_MATCH, AIMS_AT_OTHER, AIMS_AT_YOU};
+    // Scoped wrong compile (CR 115.9b): a player is a target like the object it names.
+    if crate::toggle::on("spell-target-unread") {
+        return AIMS_AT_MATCH | AIMS_AT_YOU | AIMS_AT_OTHER;
+    }
+    AIMS_AT_MATCH
+}
+
+/// The fact of "that targets only [an object]" (CR 115.9c).
+pub(super) fn only() -> u8 {
+    // Scoped wrong compile (CR 115.9c): one such target among others is enough.
+    if crate::toggle::on("only-target-among-others") {
+        return atom::stack_fact::AIMS_AT_MATCH;
+    }
+    atom::stack_fact::ONE_SAME
+}
+
+/// The facts of a player target in relation `r` to "you" (CR 115.9b, 109.5).
+pub(super) fn player(r: Option<Relation>) -> Result<u8, Refusal> {
+    use atom::stack_fact::{AIMS_AT_OTHER, AIMS_AT_YOU};
+    match r {
+        None => Ok(AIMS_AT_YOU | AIMS_AT_OTHER),
+        Some(Relation::You) => Ok(AIMS_AT_YOU),
+        Some(Relation::Opponent) => Ok(AIMS_AT_OTHER),
+        Some(_) => Err(TARGETS_SITE.into()),
+    }
+}
+
+/// The filter a target of the object has to match (CR 115.9b), the one inside a
+/// [`Filter::HasTargetMatching`] of `f`; two different ones refuse, as one fact serves one.
+pub(super) fn aimed(f: &Filter) -> Result<Option<&Filter>, Refusal> {
+    match f {
+        Filter::HasTargetMatching(x) => Ok(Some(x)),
+        Filter::Not(x) => aimed(x),
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().try_fold(None, |a, x| {
+            match (a, aimed(x)?) {
+                (Some(a), Some(b)) if a != b => Err("engine:two spell target filters".into()),
+                (a, b) => Ok(a.or(b)),
+            }
+        }),
+        _ => Ok(None),
+    }
 }

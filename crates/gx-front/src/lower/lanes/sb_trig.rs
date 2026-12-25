@@ -163,7 +163,7 @@ fn cast_targeting(
 
 /// The target objects' filter from the `TargetsAny` set `v`: this object, or
 /// battlefield objects passing a filter (CR 115.9b).
-fn target_filter(v: &Value) -> Result<Filter, Refusal> {
+pub(super) fn target_filter(v: &Value) -> Result<Filter, Refusal> {
     match set(v)? {
         ObjSet::One(ObjRef::Source) => Ok(Filter::SameObject(ObjRef::Source)),
         ObjSet::Zone {

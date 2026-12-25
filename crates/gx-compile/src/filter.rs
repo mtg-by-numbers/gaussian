@@ -516,7 +516,11 @@ pub(super) fn literal(
         }
         Filter::CastFrom(_) => return Err("engine:cast from filter site".into()),
         // CR 601.2f: read only as a cost modifier's whole spell filter (`costred`).
-        Filter::HasTargetMatching(_) => return Err("engine:filter spell targets site".into()),
+        // CR 115.9b: some target passes the clauses `build` adds for it.
+        Filter::HasTargetMatching(_) => stack::fact(stack::matched(), neg),
+        Filter::HasTargetPlayer(r) => stack::fact(stack::player(*r)?, neg),
+        Filter::SingleTarget => stack::fact(atom::stack_fact::SINGLE, neg),
+        Filter::OneSameTarget => stack::fact(stack::only(), neg),
         Filter::ArrivedThisTurn(from) => arrived::lit(*from, neg)?,
         Filter::Any
         | Filter::AllOf(_)
@@ -610,6 +614,9 @@ pub(crate) fn compile_in(
     if pf.reads_ability_source() && fills != fills::TARGET {
         return Err(stack::SITE.into());
     }
+    if pf.reads_targets_of_stack() && fills != fills::TARGET {
+        return Err(stack::TARGETS_SITE.into());
+    }
     // CR 506.2: only a target spec's engine fills the defending player.
     if missing & needs::DEFENDING != 0 {
         return Err("engine:defending player site".into());
@@ -687,7 +694,16 @@ pub fn compile_partner_with(
 
 fn build(f: &Filter, site: Site, st: &Subtypes, sx: &Scratch<'_>) -> Result<pf::Filter, Refusal> {
     let mut raw = Vec::new();
-    for lits in dnf(f, false, site, st, sx)? {
+    let mut all = dnf(f, false, site, st, sx)?;
+    if let Some(x) = stack::aimed(f)? {
+        // A target is read as it is now, with nothing else filled (CR 115.9b).
+        compile_in(x, site, st, 0, sx)?;
+        for mut lits in dnf(x, false, site, st, sx)? {
+            lits.push(stack::fact(atom::stack_fact::TARGET, false));
+            all.push(lits);
+        }
+    }
+    for lits in all {
         if let Some(conj) = clause(&lits)? {
             if conj.0.mask == 0 && conj.0.patch == patch::NONE && conj.1.is_empty() {
                 return Ok(pf::Filter::ANY);

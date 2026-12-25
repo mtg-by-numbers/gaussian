@@ -762,4 +762,8 @@ pub enum Effect {
     // #7308 (D-LABEL append)
     /// [`Effect::SkipNextUntap`] of a set that is not fixed as the effect begins: it also holds permanents that come into it before that untap step (CR 502.3, 611.2c).
     SkipNextUntapLive(ObjSet),
+    // #7304 the target must change (D-LABEL append)
+    /// The controller changes the one target of a spell or ability on the stack to another
+    /// legal target; with none, the target is unchanged (CR 115.7a). No choice to leave it.
+    MustChangeTarget(ObjRef),
 }

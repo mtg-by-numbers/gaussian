@@ -8,6 +8,10 @@
 //! (CR 113.7a, 608.2h), under the ability's own controller, owner, zone and status, since
 //! "you control" there is about the ability (CR 113.8).
 //!
+//! [`aims`] answers "that targets a creature you control" and "with a single target" (CR
+//! 115.9) in the same byte: the clauses that carry
+//! [`stack_fact::TARGET`](gx_prog::filter::atom::stack_fact::TARGET) are tested on each target.
+//!
 //! Cost: one bit test for a filter without such a clause.
 
 use gx_prog::filter::{self, FilterCx, atom::stack_fact, sig, status};
@@ -63,4 +67,60 @@ pub(super) fn bits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         None if filter::test(&spec.filter, &c, fx) => !0,
         None => 0,
     })
+}
+
+/// The [`stack_fact`] bits of the spell or ability in slot `si`: which targets it has, each
+/// read as it is now (CR 115.9b; a target that left is ignored), and how many were chosen
+/// (CR 115.9a, 115.9c: those that left count).
+#[cold]
+#[inline(never)]
+pub(super) fn aims<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spec: &Target,
+    si: usize,
+    fx: &FilterCx,
+) -> u8 {
+    use gx_state::event::stack_word;
+    let prog = cx.env.derive.prog;
+    let r = cx.g.regions();
+    let Some((first, n)) = r.slots.get(si).and_then(|s| stack_word::run(s.targets_at)) else {
+        return 0;
+    };
+    let v = cx.d.view();
+    let (mut bits, mut count, mut last, mut same) = (0, 0u32, None, true);
+    let chosen = (first..first + n)
+        .filter_map(|e| r.targets.get(e).map(|t| t.to_u32()))
+        .filter(|&t| t != stack_word::UNCHOSEN);
+    for t in chosen {
+        count += 1;
+        same &= last.is_none_or(|l| l == t);
+        last = Some(t);
+        if t < crate::exec::SEAT_LIMIT {
+            bits |= if t == u32::from(fx.controller) {
+                stack_fact::AIMS_AT_YOU
+            } else {
+                stack_fact::AIMS_AT_OTHER
+            };
+            continue;
+        }
+        let Some(i) = store::resolve(r.slots, ObjRef::from_u32(t)).map(usize::from) else {
+            continue;
+        };
+        if let Some(e) = chars::get(&v, i) {
+            let mut c = chars::candidate(prog, &e, t, &spec.filter, r.slots.get(i));
+            c.worn = stack_fact::TARGET;
+            if filter::test(&spec.filter, &c, fx) {
+                bits |= stack_fact::AIMS_AT_MATCH;
+            }
+        }
+    }
+    // Engine point (CR 115.9a): wrong, a spell with several targets has a single one.
+    let one = count == 1 || count > 1 && gx_state::mutant::on("single-target-uncounted");
+    if one {
+        bits |= stack_fact::SINGLE;
+    }
+    if count > 0 && same {
+        bits |= stack_fact::ONE_SAME;
+    }
+    bits
 }

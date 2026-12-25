@@ -73,6 +73,7 @@ pub(crate) mod legend;
 mod list_help;
 mod mode_cost;
 pub(crate) mod modes;
+mod must;
 pub(in crate::control) mod on_stack;
 pub(crate) mod origin;
 mod origin_sig;
@@ -113,7 +114,7 @@ pub use begin::{Ready, begin, open, prepare, push_spell};
 pub(crate) use resolving::face_payable;
 pub(super) use resolving::keep_unlisted;
 pub use resolving::{
-    begin_new_targets, begin_resolving, begin_resolving_as, begin_resolving_madness,
+    begin_must_change, begin_new_targets, begin_resolving, begin_resolving_as, begin_resolving_madness,
     begin_resolving_transformed, flag,
 };
 
@@ -830,6 +831,10 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     let Some(spell) = spell_for(cx, prog, o.slot) else {
         return Ok(());
     };
+    // CR 115.7a: another legal target, and no answer that keeps the one it has.
+    if resolving::must_change(cx, f.at as usize) {
+        return must::list(cx, (o, &spell), i, sink);
+    }
     // CR 601.2c, 107.3a: a word X bounds takes no `DONE` below X and no
     // target at X.
     if i >= spell.targets.len() {

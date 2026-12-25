@@ -35,6 +35,9 @@ pub mod flag {
     /// 115.7d) and 601.2e is not asked of the whole. The bit is
     /// [`COMMITTED`]'s, which such a frame never reaches.
     pub const STALE_TARGET: u8 = COMMITTED;
+    /// In a [`NEW_TARGETS`] frame: the target has to become another one (CR 115.7a). The bit
+    /// is [`FLASH_FOR`]'s, which such a frame never reads.
+    pub const MUST_CHANGE: u8 = FLASH_FOR;
     /// The gift was asked (CR 601.2b): the answer is on the stack object's
     /// facts word (D-ARCH1), never asked again.
     pub const GIFT_ASKED: u8 = 64;
@@ -233,6 +236,39 @@ pub fn begin_new_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     seat: u8,
     copy: ObjRef,
 ) -> Result<(), StepError> {
+    open_new_targets(cx, seat, copy, 0)
+}
+
+/// [`begin_new_targets`] for a spell or ability whose one target `seat` has to change to
+/// another legal one (CR 115.7a); with no other, nothing is asked and it keeps the one it has.
+pub fn begin_must_change<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    spell: ObjRef,
+) -> Result<(), StepError> {
+    if super::must::another(cx, spell)? {
+        open_new_targets(cx, seat, spell, flag::MUST_CHANGE)
+    } else {
+        Ok(())
+    }
+}
+
+/// Whether the frame at `at` has to change the target (CR 115.7a).
+pub(super) fn must_change<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+) -> bool {
+    const BOTH: u8 = flag::NEW_TARGETS | flag::MUST_CHANGE;
+    cx.read(at + FLAGS, 1) as u8 & BOTH == BOTH
+}
+
+/// The frame of [`begin_new_targets`], with `extra` in its flags.
+fn open_new_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    copy: ObjRef,
+    extra: u8,
+) -> Result<(), StepError> {
     if gx_state::store::resolve(cx.g.regions().slots, copy).is_none()
         || gx_state::mutant::on("new-targets-skipped")
     {
@@ -275,7 +311,7 @@ pub fn begin_new_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
             .map_or(0, |s| s.face);
     // The flag goes into the frame with its push (F24).
     let mut r = begin::prepare(cx, seat, super::faces::arg(copy.slot, face, 0))?;
-    r.flags = flag::NEW_TARGETS | if stale { flag::STALE_TARGET } else { 0 };
+    r.flags = flag::NEW_TARGETS | extra | if stale { flag::STALE_TARGET } else { 0 };
     begin::open(cx, r)?;
     // The frame is open with its mark: a refusal of either write below
     // takes both back (D6; the rollback removes the frame, cast.rs).
@@ -339,7 +375,10 @@ pub(super) fn kept_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     o: ObjRef,
     i: usize,
 ) -> Option<u32> {
-    if !renews_targets(cx, at) || gx_state::mutant::on("copy-target-must-change") {
+    if !renews_targets(cx, at)
+        || must_change(cx, at)
+        || gx_state::mutant::on("copy-target-must-change")
+    {
         return None;
     }
     let v = *super::targets_of(cx.g, o, i + 1).get(i)?;

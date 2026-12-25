@@ -18,6 +18,8 @@ group! {
     /// The copy of an ability keeps its targets and its controller is asked nothing (wrong,
     /// CR 707.10c).
     AbilityNewTargetsSkipped,
+    /// A spell with two targets has a single target (wrong, CR 115.9a).
+    SingleTargetUncounted,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -32,6 +34,7 @@ pub const POINTS: &[(M, &str)] = &[
         "ability-of-its-sources-controller",
     ),
     (M::AbilityNewTargetsSkipped, "ability-new-targets-skipped"),
+    (M::SingleTargetUncounted, "single-target-uncounted"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -60,6 +63,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["707.10c"],
         &["a-real-copy-of-a-triggered-ability-may-take-another-target"],
     ),
+    (
+        M::SingleTargetUncounted,
+        &["115.9a"],
+        &["a-real-change-of-a-target-has-to-name-another-one"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -74,4 +82,5 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::target::ability_source",
     ),
     (M::AbilityNewTargetsSkipped, "gx-core::control::cast"),
+    (M::SingleTargetUncounted, "gx-core::target::ability_source"),
 ];

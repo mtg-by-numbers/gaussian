@@ -505,6 +505,15 @@ pub enum Filter {
     /// (CR 113.7): the source as it is now, or as it last existed once it has
     /// left the zone it was in (CR 113.7a, 608.2h). A spell never matches.
     AbilityOf(Box<Filter>),
+    /// The spell or ability has a player target (CR 115.1, 115.9b): any player, or one
+    /// that stands in the relation to the filter's "you".
+    HasTargetPlayer(Option<Relation>),
+    /// The spell or ability has one target: one instance of the word was answered, whatever
+    /// became of the target since (CR 115.9a).
+    SingleTarget,
+    /// Every target of the spell or ability is one same object or player (CR 115.9c): it
+    /// "targets only" what the filter beside this one describes.
+    OneSameTarget,
 }
 
 /// The sort of ability a [`Filter::StackAbility`] names (CR 113.3b, 113.3c).

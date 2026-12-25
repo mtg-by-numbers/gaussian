@@ -236,6 +236,9 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Keyword(_)
         | Filter::Spell
         | Filter::StackAbility(_)
+        | Filter::HasTargetPlayer(_)
+        | Filter::SingleTarget
+        | Filter::OneSameTarget
         | Filter::Commander
         | Filter::ChosenType
         | Filter::ChosenColour
@@ -657,7 +660,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             obj_ref(x.spell, seen);
             player_ref(x.controller, seen);
         }
-        Effect::ChangeTargets(o) => obj_ref(*o, seen),
+        Effect::ChangeTargets(o) | Effect::MustChangeTarget(o) => obj_ref(*o, seen),
         Effect::CopySpellTo(x) => {
             obj_ref(x.spell, seen);
             player_ref(x.controller, seen);

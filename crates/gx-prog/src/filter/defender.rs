@@ -95,6 +95,16 @@ impl super::Filter {
         self.reads_stack_fact(super::atom::stack_fact::SOURCE)
     }
 
+    /// Whether an atom reads a target of the object on the stack, or how many it has
+    /// (CR 115.9).
+    pub fn reads_targets_of_stack(&self) -> bool {
+        self.reads_defender()
+            && (self.atoms.iter().take(self.atoms_n.into())).any(|a| {
+                a.kind == super::atom::STACK_FACT
+                    && a.value != i16::from(super::atom::stack_fact::SOURCE)
+            })
+    }
+
     /// Whether an atom reads the [`stack_fact`](super::atom::stack_fact) `bit`.
     pub fn reads_stack_fact(&self, bit: u8) -> bool {
         self.reads_defender()

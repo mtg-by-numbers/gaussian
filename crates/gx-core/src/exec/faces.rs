@@ -132,7 +132,9 @@ impl Exec<'_> {
                 self.create_token_copy::<J, L, G>(g, d, log, routine, ins, pc)
             }
             Opcode::CopyStackObject => self.copy_stack::<J, L, G>(g, d, log, routine, ins, pc),
-            Opcode::ChangeTargets => self.change_targets(g, routine, ins, pc),
+            Opcode::ChangeTargets | Opcode::MustChangeTarget => {
+                self.change_targets(g, routine, ins, pc)
+            }
             Opcode::TurnFaceUp => {
                 let Some(si) = self
                     .val(routine, a, pc, op)?
@@ -520,7 +522,11 @@ impl Exec<'_> {
             card: card.to_u32(),
             flags: super::cast_flag::NEW_TARGETS,
             face: 0,
-            mode: 0,
+            mode: if op == Opcode::MustChangeTarget {
+                super::cast_flag::MUST_CHANGE
+            } else {
+                0
+            },
         })
     }
 

@@ -89,6 +89,7 @@ fn target(t: &Value, at: usize) -> Result<Target, Refusal> {
             let obj = tk
                 .get("Object")
                 .ok_or_else(|| format!("TargetKind::{}", tk.str().unwrap_or("?")))?;
+            f = super::lanes::stack_ability::only(f);
             let zones = field(obj, "zones").arr().unwrap_or(&[]);
             // CR 115.1, 601.2c: "target spell or permanent", one target of either zone; the
             // filter names what it may be in each.
