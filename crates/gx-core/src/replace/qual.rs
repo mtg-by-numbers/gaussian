@@ -73,6 +73,9 @@ fn own_row_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Event) -> bo
     if e.qualifier == qual::WON {
         return ev.event_kind() == Some(K::GameOver);
     }
+    if let Some(r) = skip_step_ok(e.qualifier, ev) {
+        return r;
+    }
     // "If you would get one or more {E}" (CR 107.14, 122.1): a seat counter
     // row of the energy id, never an object's counter or another seat counter.
     if e.qualifier == gx_view::repl_index::energy::QUAL {
@@ -93,6 +96,24 @@ fn own_row_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Event) -> bo
     }
 }
 
+/// Whether `ev` passes a `StepBegin` skip qualifier (`qual::STEP_BASE..=STEP_LAST`),
+/// or `None` for any other qualifier (CR 614.10).
+fn skip_step_ok(q: u8, ev: &Event) -> Option<bool> {
+    if !(qual::STEP_BASE..=qual::STEP_LAST).contains(&q) {
+        return None;
+    }
+    let want = u32::from(q - qual::STEP_BASE);
+    let step_ok = if gx_state::mutant::on("skip-step-ignores-which-step") {
+        if want == 0 {
+            ev.c() == 11
+        } else {
+            ev.c() == want || ev.c() == 0
+        }
+    } else {
+        ev.c() == want
+    };
+    Some(ev.event_kind() == Some(K::StepBegin) && step_ok)
+}
 /// The candidates `cand` of `ev` that may be chosen now: all of them, but for a
 /// destruction ([`destruction_first`]).
 #[inline(always)]

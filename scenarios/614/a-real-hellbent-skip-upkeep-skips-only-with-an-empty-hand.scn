@@ -1,0 +1,73 @@
+# A real permanent with Hellbent "Skip your upkeep step if you have no cards in
+# hand" (Oracle id fbf6f677-d96b-406a-bc6f-4b244df72c7b) skips its controller's
+# upkeep step only while they have zero cards in hand (CR 614.10, 611.3a,
+# 503.1). On the first turn with an empty hand, its controller skips upkeep
+# (avoiding the upkeep life loss) and draws a card; on the opponent's turn the
+# opponent's upkeep still happens; on the controller's next turn with a card in
+# hand, the upkeep is no longer skipped and the upkeep trigger resolves.
+scenario a-real-hellbent-skip-upkeep-skips-only-with-an-empty-hand
+cites 614.10 611.3a
+source cr-rule 614.10
+seats 2
+format duel
+tag replace turn oracle
+def "Stand-in Hellbent" oracle fbf6f677-d96b-406a-bc6f-4b244df72c7b
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Hellbent" as @hellbent
+card p2 hand "Stand-in Bear" as @p2h
+card p1 library "Stand-in Bear" x 5
+card p2 library "Stand-in Bear" x 5
+turn p2 end
+priority p2
+
+[actions]
+# Turn 1 (p1): empty hand -> p1 upkeep skipped (no trigger) -> p1 draws 1.
+p2 pass
+p1 pass
+# p1 draw -> main1 -> begin combat -> declare attackers -> end combat -> main2 -> end -> p2 turn.
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+# Turn 2 (p2): p2 upkeep NOT skipped -> upkeep trigger fires (p2 loses 1, discards).
+p2 pass
+p1 pass
+# p2 upkeep -> draw -> main1 -> begin combat -> declare attackers -> end combat -> main2 -> end -> p1 turn.
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+# Turn 3 (p1): p1 now has 1 card in hand -> upkeep NOT skipped -> trigger fires!
+p1 pass
+p2 pass
+
+[expect]
+life p1 19
+life p2 19
+count p1 hand 0
+count p2 hand 1
+events Draw 2

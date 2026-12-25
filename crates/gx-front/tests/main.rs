@@ -330,6 +330,7 @@ files! {
     shared_name = "shared_name.rs",
     shown_set = "shown_set.rs",
     size_one_side = "size_one_side.rs",
+    skip_step = "skip_step.rs",
     snow_mana = "snow_mana.rs",
     some_player = "some_player.rs",
     source_cache = "source_cache.rs",

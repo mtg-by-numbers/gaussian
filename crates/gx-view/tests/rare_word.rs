@@ -131,6 +131,23 @@ fn the_word_has_the_cast_ban_bit_for_a_ban_and_no_other_player_rule() {
     assert!(of(kind::FLASH_FOR, false));
 }
 
+#[test]
+fn the_word_has_the_skip_step_bit_for_a_skip_and_no_other_player_rule() {
+    let of = |kind, masked| {
+        let n = gx_prog::player_rule::skip::encode(ban::YOU, 2);
+        let rule = [PlayerRule {
+            kind,
+            n,
+            ..PlayerRule::NONE
+        }];
+        Rules { rule, masked }.rare() & rare::SKIP_STEP != 0
+    };
+    assert!(of(kind::SKIP_STEP, true));
+    assert!(!of(kind::FLASH_FOR, true));
+    assert!(!of(kind::CANT_CAST, true));
+    assert!(of(kind::FLASH_FOR, false));
+}
+
 /// A program in which `ops` is the text of an ability that a card gives another object, served by its
 /// routine only, or of a spell; `masked` is whether it has [`Program::card_masks`].
 struct Picks {
