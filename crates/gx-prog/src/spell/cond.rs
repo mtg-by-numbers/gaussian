@@ -179,10 +179,16 @@ pub const ONCE_NOT_TAKEN: u8 = 41;
 /// ([`ONCE_NOT_TAKEN`]): the value is the face's ability index below this, and
 /// `gx_core::marks::link::ONCE_TAKEN` has one id for each.
 pub const ONCE_TAKEN_N: u8 = 8;
-/// The spell the event names was cast from the zone whose code + 1 is
-/// `value` (CR 601.2a, 603.2): the `CastCommitted` event's cast zone. It fails
-/// on any other event.
+/// The spell the event names was cast from the zone whose code + 1 is in the
+/// low byte of `value` (CR 601.2a, 603.2): the `CastCommitted` event's cast
+/// zone. When [`EVENT_CAST_CASTER_OWNS`] is set in `value`, also requires the
+/// cast spell's owner to be its caster (its controller on the stack, CR 108.3,
+/// 401.1, 402.1, 404.1). `cmp == cmp::NE` negates the combined test ("from
+/// anywhere other than its caster's hand"). Fails on any other event.
 pub const EVENT_CAST_FROM: u8 = 42;
+/// Flag bit on [`EVENT_CAST_FROM`]'s `value` requiring the cast spell's owner
+/// to equal its caster (CR 601.2a, 108.3).
+pub const EVENT_CAST_CASTER_OWNS: i16 = 0x100;
 /// The lowest life total among the seats still in the game (CR 119.1, 800.4a)
 /// compared by `cmp` with `value`: "a player has N or less life". A seat that
 /// has left the game has no life total and is skipped.

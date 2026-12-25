@@ -108,6 +108,9 @@ fn count_words(c: &mut Cur<'_>, measures: bool) -> Result<CountWords, Problem> {
         // CR 508.3a, 508.1b, 506.2: the player this creature directly attacks
         // has a count of objects passing the filter comparing with N.
         "defender" if measures => (cond::DEFENDER_COUNT, None),
+        // CR 601.2a, 603.2, 108.3: cast-event origin zone (low byte zone code + 1;
+        // bit 0x100 requires caster == owner; cmp::NE negates).
+        "cast-from" if measures => (cond::EVENT_CAST_FROM, Some(FilterWords::default())),
         _ => return err(line, "expected `count \"FILTER\" CMP N`"),
     };
     let filter = match filter {

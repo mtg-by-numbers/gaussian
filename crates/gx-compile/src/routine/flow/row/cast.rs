@@ -10,7 +10,8 @@
 use crate::filter::{Refusal, zone_code};
 use crate::routine::Text;
 use gx_ir::filter::Zone;
-use gx_prog::filter::prop;
+use gx_ir::flow::Cond as IrCond;
+use gx_prog::filter::{cmp, prop};
 use gx_prog::spell::{Cond, cond};
 
 /// The zone code + 1 the fact holds for `z`, 0 for any zone.
@@ -31,14 +32,35 @@ pub(in crate::routine) fn row(z: Option<Zone>) -> Cond {
     }
 }
 
-/// The trigger row's test of the event's spell (CR 601.2a, 603.2):
-/// `cond::EVENT_CAST_FROM`, the zone the `CastCommitted` event carries. It is a
-/// condition of the event, asked as the spell is cast and not again.
-pub(in crate::routine) fn event_row(z: Zone) -> Cond {
+/// The trigger row's test of the event's spell (CR 601.2a, 603.2, 108.3):
+/// `cond::EVENT_CAST_FROM`, the zone the `CastCommitted` event carries, with
+/// optional caster-ownership check (`EVENT_CAST_CASTER_OWNS`) and negation
+/// (`cmp::NE`). Asked as the spell is cast and not again.
+fn event_row(z: Zone, caster_owns: bool, negated: bool) -> Cond {
+    let mut value = zone_code(z) as i16 + 1;
+    if caster_owns {
+        value |= cond::EVENT_CAST_CASTER_OWNS;
+    }
     Cond {
         kind: cond::EVENT_CAST_FROM,
-        value: zone_code(z) as i16 + 1,
+        cmp: if negated { cmp::NE } else { cmp::EQ },
+        value,
         ..Cond::NONE
+    }
+}
+
+/// Compiles `SpellCastFrom`, `SpellCastFromCaster`, or `Not(...)` of either
+/// inside `Cond::OnEvent` into `cond::EVENT_CAST_FROM` (CR 601.2a, 603.2).
+pub(in crate::routine) fn event_row_of(k: &IrCond) -> Option<Cond> {
+    match k {
+        IrCond::SpellCastFrom(z) => Some(event_row(*z, false, false)),
+        IrCond::SpellCastFromCaster(z) => Some(event_row(*z, true, false)),
+        IrCond::Not(inner) => match &**inner {
+            IrCond::SpellCastFrom(z) => Some(event_row(*z, false, true)),
+            IrCond::SpellCastFromCaster(z) => Some(event_row(*z, true, true)),
+            _ => None,
+        },
+        _ => None,
     }
 }
 
