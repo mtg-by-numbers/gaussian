@@ -54,6 +54,9 @@ group! {
     /// abilities still applies its own entry modifiers such as entering tapped
     /// or with counters (wrong, CR 614.12, 613.1f, 611.2e).
     ArrivalNoAbilitiesKeepsEnterModifiers,
+    /// Two effects that each give an object one "only once each turn" ability
+    /// give it one use, not one for each instance (wrong, CR 113.2c, 603.2h).
+    LikeInstancesShareALimit,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -77,6 +80,7 @@ pub const POINTS: &[(M, &str)] = &[(M::TapIgnoresTappedState, "tap-ignores-tappe
         M::TriggerModeListedWithoutTarget,
         "trigger-mode-listed-without-target",
     ),
+    (M::LikeInstancesShareALimit, "like-instances-share-a-limit"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -156,6 +160,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["614.12"],
         &["a-creature-returned-with-no-abilities-enters-untapped"],
     ),
+    (
+        M::LikeInstancesShareALimit,
+        &["113.2c"],
+        &[
+            "two-effects-that-give-one-ability-with-a-limit-each-give-it-a-use",
+            "an-ability-with-a-limit-given-again-later-that-turn-has-a-use-of-its-own",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -173,6 +185,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SharedLimitCountsEachEvent, "gx-core::trigger::group"),
     (M::GrantedSelfRuleDropped, "gx-front::lower::grant"),
     (M::GrantedRuleSurvivesLoss, "gx-view::chars"),
+    (M::LikeInstancesShareALimit, "gx-view::trig_index::rebuild"),
     (
         M::ArrivalNoAbilitiesKeepsEnterTriggers,
         "gx-core::exec::effect",
