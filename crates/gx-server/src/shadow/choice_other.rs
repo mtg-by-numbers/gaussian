@@ -100,13 +100,42 @@ impl In<'_> {
         let wd = mana::word(mana::key(0, i as u8, mana::GENERIC), 1);
         let ev = Event::new(EventKind::AddMana, 0).with_seat(vw).with_c(wd);
         em(w, ev);
+        let defensive =
+            t.contains("protection")
+                || is_prevent(t)
+                || self
+                    .1
+                    .decision
+                    .context
+                    .source_name
+                    .as_deref()
+                    .is_some_and(|n| n.eq_ignore_ascii_case("Prismatic Strands"))
+                || self.1.decision.observation.stack.iter().any(|st| {
+                    st.controller_seat == me && st.text.as_deref().is_some_and(is_prevent)
+                });
+        if !defensive {
+            return i64::from(d[i]) * 25;
+        }
         let mut opp = 0i64;
         for p in &self.1.decision.observation.players {
             for b in p.battlefield.iter().filter(|_| p.seat != me) {
-                opp += i64::from(b.obj.colors.iter().any(|x| color_idx(x) == Some(i)));
+                if b.obj.colors.iter().any(|x| color_idx(x) == Some(i)) {
+                    opp += if b.attacking { 3 } else { 1 };
+                }
             }
         }
-        [i64::from(d[i]) * 25, opp * 120][t.contains("protection") as usize]
+        let cbit = 1u8 << i;
+        for st in &self.1.decision.observation.stack {
+            if st.controller_seat != me
+                && let Some(name) = st.card_name.as_deref()
+                && let Some(card) = self.0.lookup_card(name, false)
+                && card < self.2.prog.stub_base()
+                && (self.2.prog.face(card, 0).colours & cbit) != 0
+            {
+                opp += 3;
+            }
+        }
+        opp * 120
     }
     fn bool_cost(&self, k: &str, t: &str, c: &Candidate, w: &mut Work) -> Result<i64, i64> {
         let ot = opt_text(c);
@@ -227,6 +256,17 @@ impl In<'_> {
             adj += [-350, 0][(mv_top(w, (hd, gy, 1), Cause::Discard, None) > 0) as usize];
         }
         let v = adj + self.apply_benefit(t, ot, opt, w);
+        if opt && v == 0 {
+            let mut words = t.split_whitespace().peekable();
+            if words.peek().is_some() {
+                if words.clone().all(|w| w == "land" || w == "lands") {
+                    return Some(if self.4 < 3 { 120 } else { 0 });
+                }
+                if words.all(|w| w == "creature" || w == "creatures") {
+                    return Some(if self.4 >= 3 { 120 } else { 60 });
+                }
+            }
+        }
         Some(v + i64::from(!opt && v == 0 && !any_kw(t, "pay|lose|sacrifice|discard")) * 90)
     }
     fn apply_benefit(&self, t: &str, ot: bool, opt: bool, w: &mut Work) -> i64 {
@@ -436,5 +476,48 @@ mod tests {
         reset_work(&base, &mut w);
         assert_eq!(inp.number("deal x damage.", cand, &mut w), Ok(160));
         assert_eq!(opp_life(&mut w), 16);
+    }
+
+    #[test]
+    fn prevent_damage_choose_color_picks_opponent_threat_color() {
+        let cat = ShadowCatalog::custom(Arc::new(NoProgram), Vec::new());
+        let gs = parse_game_start(
+            &parse(br#"{"game_id":"ps","seat":"p0","agent_seed":1,"own_deck":{"deck_id":"d0","name":"D0","decklist":[]},"opponent_deck":{"deck_id":"d1","name":"D1","decklist":[]}}"#).unwrap(),
+        );
+        let sess = cat.build_session(&gs, 1);
+        let req = parse_choose(
+            &parse(br#"{"game_id":"ps","decision":{"acting_seat":"p0","seat_step":1,"context":{"kind":"choice","purpose":"effect","text":"Prevent all damage that sources of the chosen color would deal this turn.","source":{"card_name":"Prismatic Strands"}},"observation":{"viewer":"p0","turn":4,"phase_step":"declare_attackers","active_seat":"p1","priority_seat":"p0","passed_seats":[],"players":[{"seat":"p0","life":10,"lands_played_this_turn":0,"mana_pool":{},"hand_count":2,"library_count":40,"hand":[{"object_id":"h1","card_name":"Squadron Hawk","owner_seat":"p0","controller_seat":"p0","zone":"hand","characteristics":{"types":["Creature"],"colors":["W"],"mana_cost":"{1}{W}","mana_value":2}},{"object_id":"h2","card_name":"Thraben Inspector","owner_seat":"p0","controller_seat":"p0","zone":"hand","characteristics":{"types":["Creature"],"colors":["W"],"mana_cost":"{W}","mana_value":1}}],"battlefield":[],"graveyard":[],"exile":[]},{"seat":"p1","life":20,"lands_played_this_turn":0,"mana_pool":{},"hand_count":2,"library_count":40,"hand":[],"battlefield":[{"object_id":"r1","card_name":"Monastery Swiftspear","owner_seat":"p1","controller_seat":"p1","zone":"battlefield","characteristics":{"types":["Creature"],"colors":["R"],"power":1,"toughness":2},"permanent":{"attacking":true}}],"graveyard":[],"exile":[]}],"stack":[],"known":[]},"candidates":[{"candidate_id":10,"display_text":"White","semantic":{"kind":"choose_color","color":"W"}},{"candidate_id":20,"display_text":"Red","semantic":{"kind":"choose_color","color":"R"}}]}}"#).unwrap(),
+        );
+        let pick = evaluate_choice(&sess, &req, 7, (&gx_search::eval::Spec::default(), false));
+        assert_eq!(
+            pick,
+            Some(20),
+            "Prismatic Strands must pick opponent Red over own White"
+        );
+    }
+
+    #[test]
+    fn winding_way_choose_option_picks_land_early_and_creature_later() {
+        let cat = ShadowCatalog::custom(Arc::new(NoProgram), Vec::new());
+        let gs = parse_game_start(
+            &parse(br#"{"game_id":"ww","seat":"p0","agent_seed":1,"own_deck":{"deck_id":"d0","name":"D0","decklist":[]},"opponent_deck":{"deck_id":"d1","name":"D1","decklist":[]}}"#).unwrap(),
+        );
+        let sess = cat.build_session(&gs, 1);
+        for (lands, want) in [(1usize, 2u64), (3usize, 1u64)] {
+            let bf: Vec<String> = (0..lands)
+                .map(|k| {
+                    format!(
+                        r#"{{"object_id":"l{k}","card_name":"Forest","owner_seat":"p0","controller_seat":"p0","zone":"battlefield","characteristics":{{"types":["Land"]}}}}"#
+                    )
+                })
+                .collect();
+            let raw = format!(
+                r#"{{"game_id":"ww","decision":{{"acting_seat":"p0","seat_step":1,"context":{{"kind":"choice","purpose":"effect_option","text":"Choose creature or land.","source":{{"card_name":"Winding Way"}}}},"observation":{{"viewer":"p0","turn":2,"phase_step":"precombat_main","active_seat":"p0","priority_seat":"p0","passed_seats":[],"players":[{{"seat":"p0","life":20,"lands_played_this_turn":0,"mana_pool":{{}},"hand_count":3,"library_count":40,"hand":[],"battlefield":[{}],"graveyard":[],"exile":[]}},{{"seat":"p1","life":20,"lands_played_this_turn":0,"mana_pool":{{}},"hand_count":3,"library_count":40,"hand":[],"battlefield":[],"graveyard":[],"exile":[]}}],"stack":[],"known":[]}},"candidates":[{{"candidate_id":1,"display_text":"Creature","semantic":{{"kind":"choose_option","option":"creature"}}}},{{"candidate_id":2,"display_text":"Land","semantic":{{"kind":"choose_option","option":"land"}}}}]}}}}"#,
+                bf.join(",")
+            );
+            let req = parse_choose(&parse(raw.as_bytes()).unwrap());
+            let pick = evaluate_choice(&sess, &req, 7, (&gx_search::eval::Spec::default(), false));
+            assert_eq!(pick, Some(want), "Winding Way with {lands} lands");
+        }
     }
 }
