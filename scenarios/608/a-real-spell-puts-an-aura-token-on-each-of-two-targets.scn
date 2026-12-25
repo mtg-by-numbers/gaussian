@@ -2,7 +2,7 @@
 # two target creatures haste and makes an Aura token for each of them, attached to it (CR
 # 608.2c): each has +1/+1 and trample. A creature that is not a target has neither.
 scenario a-real-spell-puts-an-aura-token-on-each-of-two-targets
-cites 608.2h 303.4f
+cites 608.2h
 source cr-rule 608.2h
 seats 4
 format commander

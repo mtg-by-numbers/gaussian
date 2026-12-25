@@ -3,7 +3,7 @@
 # creature, all at once (CR 608.2c, 608.2f). Each enchanted creature is 1/1. The caster's
 # own creature gets none.
 scenario a-real-spell-puts-an-aura-token-on-each-creature-of-the-opponents
-cites 608.2h 303.4f
+cites 608.2h
 source cr-rule 608.2h
 seats 4
 format commander
