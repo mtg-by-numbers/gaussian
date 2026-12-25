@@ -1,8 +1,8 @@
 # The same ability (oracle id 2348f3d4-02cc-4611-a7e0-b77604d5f2e8) with nothing done in response:
 # the creature that died had 3 power and still beats it, so it gets its counter (CR 603.4, 608.2h).
 scenario a-real-creature-counts-the-dead-one-that-had-more-power
-cites 603.4
-source cr-rule 603.4
+cites 608.2h
+source cr-rule 608.2h
 seats 4
 format commander
 tag trigger counter oracle multiplayer

@@ -3,8 +3,8 @@
 # with the ability on the stack the source grows to 4/4: the test is made again as the ability
 # resolves and fails, so there is no counter (CR 603.4, 608.2h).
 scenario a-real-creature-that-outgrew-the-dead-one-gets-no-counter
-cites 603.4
-source cr-rule 603.4
+cites 608.2h
+source cr-rule 608.2h
 seats 4
 format commander
 tag trigger counter oracle multiplayer

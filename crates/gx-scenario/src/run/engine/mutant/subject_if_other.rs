@@ -21,7 +21,7 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Each wrong compile, its CR id and the scenario stems it must fail.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::SubjectIfOtherReadOnce,
-    &["603.4"],
+    &["608.2h"],
     &["a-real-creature-that-outgrew-the-dead-one-gets-no-counter"],
 )];
 
