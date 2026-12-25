@@ -167,6 +167,11 @@ pub struct Use {
 }
 
 impl Use {
+    /// The object whose effect alone gives it ([`Self::needs`]), as a bitmask; none for its own.
+    pub(crate) fn giver(&self) -> u32 {
+        self.needs.checked_sub(1).map_or(0, |x| 1 << (x & 31))
+    }
+
     /// Whether each activation takes something besides mana that it cannot take again: its `{T}`, an
     /// object, or one of so many times.
     pub(crate) fn uses_up(&self) -> bool {
