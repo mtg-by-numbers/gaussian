@@ -2,10 +2,11 @@
 //! (damage, life or counters) and the zone a redirect sends a moved object to
 //! (07 "Algorithms"; CR 614.1, 615.1).
 
-use super::slot_of;
+use super::{counters, damage_amount, slot_of, then, then_from};
 use gx_state::event::emit::pile::with_orig_dest;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::repl_index::{less, routine};
 
 /// The amount field of a row: damage, life, counters.
 pub(super) fn amount(ev: &Event) -> u32 {
@@ -17,21 +18,71 @@ pub(super) fn amount(ev: &Event) -> u32 {
     }
 }
 
-/// A `PREVENT` argument that prevents half of the damage, rounded up (CR 615.1).
-pub(super) use gx_view::repl_index::routine::HALF_UP;
-
 const _: () = assert!(
-    gx_view::repl_index::routine::ZONE_BATTLEFIELD == crate::exec::zone_code::BATTLEFIELD as u16
-        && gx_view::repl_index::routine::ZONE_EXILE == crate::exec::zone_code::EXILE as u16
+    routine::ZONE_BATTLEFIELD == crate::exec::zone_code::BATTLEFIELD as u16
+        && routine::ZONE_EXILE == crate::exec::zone_code::EXILE as u16
 );
 
-/// What is left of `n` damage when half of it, rounded up, is prevented.
-pub(super) fn half_left(n: u32) -> u32 {
-    // Wrong engine (scenario mutant `PreventHalfRoundedDown`): the prevented half rounds down.
-    if gx_state::mutant::on("prevent-half-rounded-down") {
-        n - n / 2
+/// What a [`routine::PREVENT`] row of argument `arg` leaves of `n` damage
+/// (CR 615.1, 615.1a, 615.10).
+fn unprevented(n: u32, arg: u16) -> u32 {
+    // Engine point (CR 615.10): a fixed amount prevents the whole event.
+    if arg == routine::ALL || gx_state::mutant::on("prevent-amount-whole") {
+        0
+    } else if arg == routine::HALF_UP {
+        // "Prevent half that damage, rounded up": the rest is rounded down.
+        // Wrong engine (scenario mutant `PreventHalfRoundedDown`): the prevented half rounds down.
+        if gx_state::mutant::on("prevent-half-rounded-down") {
+            n - n / 2
+        } else {
+            n / 2
+        }
     } else {
-        n / 2
+        // Engine point (CR 615.1): the last point is never prevented.
+        let left = n.saturating_sub(u32::from(arg));
+        if gx_state::mutant::on("prevent-keeps-one") {
+            left.max(1)
+        } else {
+            left
+        }
+    }
+}
+
+/// `n` plus `arg` for event kind `k` (CR 614.1, 119.10).
+fn added(k: K, n: u32, arg: u16) -> u32 {
+    // Engine points: "plus N" adds one (CR 614.1); a would-gain replacement applies twice (CR 119.10).
+    let by = if gx_state::mutant::on("plus-adds-one") {
+        1
+    } else if gx_state::mutant::on("gain-replacement-twice") && k == K::GainLife {
+        2 * u32::from(arg)
+    } else {
+        u32::from(arg)
+    };
+    n.saturating_add(by)
+}
+
+/// What the entry routine `id` makes of the amount `n` of an event of kind `k`
+/// (CR 614.1a, 615.1, 119.10). `None` when it is no arithmetic on the amount: the event is
+/// replaced or moved whole, a rider follows the prevention (CR 615.5), or a shield keeps its own count.
+/// More or fewer counters are `put_counters::changed`'s, which packs them.
+pub(super) fn amount_after(k: K, id: u16, n: u32) -> Option<u32> {
+    let arg = routine::arg(id);
+    match routine::form(id) {
+        routine::MULTIPLY | routine::ADD if k == K::AddCounters => None,
+        routine::MULTIPLY | routine::ADD if k == K::DamageDealt && arg & less::LESS != 0 => {
+            // Engine point (CR 614.1a): the reduction is not applied.
+            let off = gx_state::mutant::on("damage-not-lessened");
+            less::left(id, n).map(|left| if off { n } else { left })
+        }
+        routine::PREVENT
+            if counters::is_rider(id) || then::is_then(id) || then_from::is_from(id) =>
+        {
+            None
+        }
+        routine::PREVENT => Some(unprevented(n, arg)),
+        routine::MULTIPLY => Some(damage_amount::scaled(n, u32::from(arg))),
+        routine::ADD => Some(added(k, n, arg)),
+        _ => None,
     }
 }
 
