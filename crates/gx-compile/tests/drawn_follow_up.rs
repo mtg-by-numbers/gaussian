@@ -92,15 +92,36 @@ fn draw_then_exile_emits_drawn() {
     assert_eq!(format!("{:?}", got.ops), format!("{:?}", want));
 }
 
-/// Multi-card or multi-player draws read by `Moved` refuse by name.
+/// A fixed multi-card draw read by a later reveal compiles to a loop of single
+/// draws (`DRAW #1`, `DRAWN`, `SET_ADD`) so each draw is replaced individually
+/// (CR 121.2, 614.11), then `REVEAL` over the collected set register.
+#[test]
+fn multi_card_draw_reveal_emits_single_draw_loop() {
+    let got = compile(vec![
+        Effect::Draw(PlayerSet::One(PlayerRef::You), Value::Fixed(3)),
+        Effect::Reveal(ObjSet::Moved(0)),
+    ])
+    .expect("multi-card draw compiles");
+    let k = codes(&got);
+    let draw = assemble_text("DRAW ctx.controller, #1").expect("assembles")[0].code();
+    let drawn = assemble_text("DRAWN r0").expect("assembles")[0].code();
+    let set_add = assemble_text("SET_ADD s0, r0, #0").expect("assembles")[0].code();
+    let reveal = assemble_text("REVEAL r0, #255").expect("assembles")[0].code();
+    assert!(k.contains(&draw), "emits DRAW: {k:?}");
+    assert!(k.contains(&drawn), "emits DRAWN: {k:?}");
+    assert!(k.contains(&set_add), "emits SET_ADD: {k:?}");
+    assert!(k.contains(&reveal), "emits REVEAL: {k:?}");
+}
+
+/// Dynamic, multi-player, or unlinked drawn shapes refuse by name.
 #[test]
 fn unbuilt_drawn_shapes_refuse() {
     assert_eq!(
         compile(vec![
-            Effect::Draw(PlayerSet::One(PlayerRef::You), Value::Fixed(2)),
+            Effect::Draw(PlayerSet::One(PlayerRef::You), Value::X),
             Effect::Reveal(ObjSet::Moved(0)),
         ])
-        .expect_err("multi-card draw refused"),
+        .expect_err("dynamic draw refused"),
         "compile:this way set"
     );
     assert_eq!(

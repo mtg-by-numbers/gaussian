@@ -1,0 +1,163 @@
+# Real activated-ability venture permanents and land Aura (Oracle ids
+# 44924f1e-edc4-481b-93f3-78606d4fd691, 66aa6905-86f9-4800-988d-ffebafd4a9dc,
+# f086a63c-0c62-4674-bd27-82e7aed12b1a, 860eb9eb-c318-4eae-9b54-088f667115ec):
+# flying bird tapping another creature to venture at sorcery speed; rope artifact
+# with all three abilities (Wall can't block, target creature doesn't untap next
+# untap step, and sorcery venture); land entering tapped, tapping for {C}, and
+# tapping a legendary creature to venture; and land Aura venturing on entry and
+# granting "{T}: Add {G}{G}"
+# (CR 701.49a).
+scenario real-activated-venture-permanents-and-land-aura
+cites 701.49a
+source cr-rule 701.49a
+seats 2
+format duel
+tag keyword-action activate aura land oracle
+
+def "Camp Bird" oracle 44924f1e-edc4-481b-93f3-78606d4fd691
+def "Long Rope" oracle 66aa6905-86f9-4800-988d-ffebafd4a9dc
+def "Cave Land" oracle f086a63c-0c62-4674-bd27-82e7aed12b1a
+def "Path Aura" oracle 860eb9eb-c318-4eae-9b54-088f667115ec
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Lead Hound" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Wood Wall" oracle aa5e6894-8c97-46f8-a0fd-07c6db51e9a7
+def "Green Vale" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Camp Bird" as @bird
+card p1 battlefield "Camp Bird" as @bird2
+card p1 battlefield "Long Rope" as @rope1
+card p1 battlefield "Long Rope" as @rope2
+card p1 battlefield "Long Rope" as @rope3
+card p1 battlefield "Cave Land" as @caveland1
+card p1 battlefield "Cave Land" as @caveland2
+card p1 battlefield "Plain Cub" as @cub
+card p1 battlefield "Plain Cub" as @cub2
+card p1 battlefield "Lead Hound" as @legend
+card p1 battlefield "Green Vale" as @vale
+card p1 hand "Cave Land" as @caveland_hand
+card p1 hand "Path Aura" as @path
+card p2 battlefield "Wood Wall" as @wall
+card p2 battlefield "Plain Cub" as @p2cub tapped
+card p2 battlefield "Plain Cub" as @p2cub2
+card p1 library "Green Vale" as @sc1
+card p1 library "Green Vale" x 11
+card p2 library "Green Vale" x 12
+mana p1 {16}{G}
+turn p1 main1 number 3
+priority p1
+
+# Cave Land played from hand enters tapped!
+[actions]
+p1 play @caveland_hand
+
+[expect]
+zone @caveland_hand battlefield
+tapped @caveland_hand
+
+# Cave Land ability 1 adds {C}; Path Aura enchants @vale, enters -> ventures (dungeon 0 room 1) and grants {T}: Add {G}{G}!
+[actions]
+p1 activate @caveland1 ability 0
+
+[expect]
+pool p1 18
+
+[actions]
+p1 cast @path target @vale
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose 0
+p1 pass
+p2 pass
+
+[expect]
+zone @path battlefield
+venture-room p1 1
+
+# Activate granted {T}: Add {G}{G} on @vale!
+[actions]
+p1 activate @vale ability 1
+
+[expect]
+tapped @vale
+pool p1 17
+
+# Activate Camp Bird ({3}, {T}, tap another creature @cub -> ventures to room 2: Scry 1).
+[actions]
+p1 activate @bird ability 0
+p1 choose @cub
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose done
+
+[expect]
+tapped @bird
+tapped @cub
+venture-room p1 2
+
+# Activate Cave Land ({4}, {T}, tap legendary @legend -> ventures to room 3: Treasure).
+[actions]
+p1 activate @caveland2 ability 1
+p1 choose @legend
+p1 pass
+p2 pass
+p1 choose 0
+p1 pass
+p2 pass
+
+[expect]
+tapped @caveland2
+tapped @legend
+venture-room p1 3
+
+# Activate all three abilities of Long Rope:
+# AB0 ({T}: target Wall can't block this turn) on @wall;
+# AB1 ({3}, {T}: target creature doesn't untap next untap step) on @p2cub;
+# AB2 ({4}, {T}: venture) -> room 5 (Scry 2).
+[actions]
+p1 activate @rope1 ability 0 target @wall
+p1 pass
+p2 pass
+p1 activate @rope2 ability 1 target @p2cub
+p1 pass
+p2 pass
+p1 activate @rope3 ability 2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose done
+p1 choose @sc1
+
+[expect]
+venture-room p1 5
+
+# Combat: attack with @bird2 (flying -> @p2cub2 cannot block!) and @cub2 (@wall cannot block because of Long Rope AB0!).
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 attack @bird2 p2
+p1 attack @cub2 p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers blockers
+not-offered block @p2cub2 @bird2
+not-offered block @wall @cub2
+offered block @p2cub2 @cub2
+
+[actions]
+p2 block done
+p1 pass-to p2 main1
+
+[expect]
+# @p2cub did NOT untap during p2's untap step!
+tapped @p2cub
+life p2 17

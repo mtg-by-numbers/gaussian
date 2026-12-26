@@ -1,0 +1,211 @@
+# Real combat-damage venture creatures and aura (Oracle ids
+# 27cfa916-282d-476c-8ee9-ca7f0d84f551, 8ef06396-861d-4599-9976-6e5c04575456,
+# f0e4dda1-2ffb-4353-a292-dcbc966967b4, da1b633f-82b5-4f3e-884c-58c2fe4fcb0f,
+# e49228d6-6488-4cbc-aa53-303afd3a549b): combat-damage triggers, deathtouch,
+# unblockable when attacking alone, legendary-only blocking, one-or-more trigger
+# firing once per batch (and twice with two on board), and an aura granting
+# flying and combat-damage venture whose granted ability belongs to the
+# enchanted creature's new controller after a change of control
+# (CR 701.49a).
+scenario real-combat-damage-venture-creatures-and-aura-with-control-change
+cites 701.49a
+source cr-rule 701.49a
+seats 2
+format duel
+tag keyword-action combat aura control oracle
+
+def "Short Seeker" oracle 27cfa916-282d-476c-8ee9-ca7f0d84f551
+def "Fang Rogue" oracle 8ef06396-861d-4599-9976-6e5c04575456
+def "Lone Rogue" oracle f0e4dda1-2ffb-4353-a292-dcbc966967b4
+def "Wing Aura" oracle da1b633f-82b5-4f3e-884c-58c2fe4fcb0f
+def "Night Guide" oracle e49228d6-6488-4cbc-aa53-303afd3a549b
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Heavy Beast" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+def "Lead Hound" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Take Mind" oracle 5912546a-acc2-448c-b042-64bdac5ec129
+
+def "Chalk Flat" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+autopay
+card p1 battlefield "Chalk Flat" x 4
+card p1 battlefield "Blue Isle" x 6
+card p2 battlefield "Blue Isle" x 6
+card p1 battlefield "Fang Rogue" as @fang2
+card p1 battlefield "Short Seeker" as @seeker
+card p1 battlefield "Fang Rogue" as @fang
+card p1 battlefield "Lone Rogue" as @lone
+card p1 battlefield "Plain Cub" as @cub
+card p1 hand "Wing Aura" as @aura
+card p1 hand "Night Guide" as @guide1
+card p1 hand "Night Guide" as @guide2
+card p2 battlefield "Plain Cub" as @p2cub
+card p2 battlefield "Heavy Beast" as @p2beast
+card p2 battlefield "Lead Hound" as @p2legend
+card p2 hand "Take Mind" as @steal
+card p1 library "Plain Cub" as @sc1
+card p1 library "Plain Cub" as @sc2
+card p1 library "Plain Cub" as @sc3
+card p1 library "Plain Cub" x 11
+card p2 library "Plain Cub" x 14
+mana p1 {10}{W}{W}{U}{U}{U}
+mana p2 {10}{U}{U}
+turn p1 main1 number 3
+priority p1
+
+# Enchant @cub with Wing Aura -> grants flying and combat-damage venture.
+[actions]
+p1 cast @aura target @cub
+p1 pass
+p2 pass
+
+[expect]
+zone @aura battlefield
+
+# Combat 1: attack ALONE with @lone (can't be blocked when attacking alone -> blockers skipped!).
+# Deals combat damage -> ventures into dungeon 0 room 1 (Gain 1 life).
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 attack @lone p2
+p1 attack done
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority blockers
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose 0
+p1 pass
+p2 pass
+
+[expect]
+venture-room p1 1
+life p1 21
+life p2 18
+
+# Main 2: cast both Night Guides (two of them at once: creatures you control can't be blocked except by legendary creatures, and one-or-more combat damage triggers twice!).
+[actions]
+p1 pass-to p1 main2
+p1 cast @guide1
+p1 pass
+p2 pass
+p1 cast @guide2
+p1 pass
+p2 pass
+
+[expect]
+zone @guide1 battlefield
+zone @guide2 battlefield
+
+# Pass to p2's turn: p2 casts Take Mind on @cub (enchanted with p1's @aura!).
+[actions]
+p1 pass-to p2 main1
+p2 cast @steal target @cub
+p2 pass
+p1 pass
+
+[expect]
+controller @cub p2
+controller @aura p1
+
+# Pass back to p1's turn: attack with @seeker, @fang (deathtouch), @lone (NOT alone now, though Night Guide restricts to legendary only).
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @seeker p2
+p1 attack @fang p2
+p1 attack @lone p2
+p1 attack done
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers blockers
+not-offered block @p2cub @seeker
+not-offered block @p2cub @lone
+offered block @p2legend @lone
+
+# Block @lone with @p2legend; @seeker and @fang both deal combat damage to p2 -> 4 venture triggers (seeker, fang, guide1 once, guide2 once)!
+# Dungeon 0 advances: room 2 (Scry 1), room 3 (Treasure), room 5 (Scry 2), room 6 (Exile 2)!
+[actions]
+p2 block @p2legend @lone
+p1 pass
+p2 pass
+p1 order 0
+p1 order 1
+p1 order 2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose done
+p1 pass
+p2 pass
+p1 choose 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose done
+p1 choose @sc2
+p1 pass
+p2 pass
+p1 choose 0
+p1 pass
+p2 pass
+
+[expect]
+venture-room p1 6
+zone @lone graveyard
+zone @p2legend graveyard
+
+# Pass to p2's turn: p2 attacks with @cub (now controlled by p2, flying from p1's @aura -> p1's non-flying @seeker cannot block!).
+# @cub deals combat damage to p1 -> p2 controls the granted ability, so p2 ventures (NOT p1)!
+# Also block a fresh p2 attack? First verify @cub's granted ability ventures for p2!
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack @cub p1
+p2 attack @p2beast p1
+p2 pass
+p1 pass
+
+[expect]
+decision p1 blockers blockers
+not-offered block @guide1 @cub
+offered block @fang2 @p2beast
+
+# Block @p2beast (4/4) with @fang2 (2/2 deathtouch -> kills @p2beast!), let @cub connect -> p2 ventures into dungeon 0 room 1!
+[actions]
+p1 block @fang2 @p2beast
+p1 block done
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 choose 0
+p2 pass
+p1 pass
+
+[expect]
+zone @p2beast graveyard
+zone @fang2 graveyard
+venture-room p2 1
+venture-room p1 6

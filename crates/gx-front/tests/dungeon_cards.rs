@@ -92,15 +92,13 @@ fn a_room_that_does_not_lower_leaves_its_dungeon_out() {
     assert!(lower::judge(&schema, &f).is_err());
 }
 
-/// Every Dungeon face of the release is lowered or named as left out.
+/// Every Dungeon face of the release lowers whole (all four dungeons).
 #[test]
 fn each_release_dungeon_is_lowered_or_left_out_by_name() {
     let Some(rel) = release() else { return };
     let ds = dungeon::cards(&rel).expect("the faces read");
-    assert_eq!(ds.cards.len() + ds.left_out.len(), 4);
-    for (name, kinds) in &ds.left_out {
-        assert!(!name.is_empty() && !kinds.is_empty(), "{name}: {kinds:?}");
-    }
+    assert!(ds.left_out.is_empty(), "left out: {:?}", ds.left_out);
+    assert_eq!(ds.cards.len(), 4);
 }
 
 /// The release's flag of a dungeon a free venture never begins (CR 701.49d), on a
@@ -167,4 +165,21 @@ fn the_initiatives_dungeon_lowers_with_its_last_room() {
         gx_front::ir::effect::Recipient::Objects(ObjSet::Created(0))
     );
     assert!(matches!(&**shuffle, Library::Shuffle(_)));
+}
+
+/// CR 701.49a: a game whose cards venture holds the release's dungeons or does not start; a
+/// game with no such card never reads the release.
+#[test]
+fn a_venture_without_a_readable_release_is_an_error() {
+    let Some(rel) = release() else { return };
+    let schema = Schema::new(&rel.schema).expect("schema");
+    let nowhere = std::path::Path::new("no/such/release");
+    for word in ["Venture", "TakeInitiative"] {
+        let op = VENTURE.replace("\"Venture\"", &format!("\"{word}\""));
+        let l = lower::judge(&schema, &face(&[room("Only", &[], &op)])).expect("lowers");
+        let e = dungeon::outside(&[&l], nowhere).expect_err(word);
+        assert!(e.starts_with("dungeons: Io"), "{e}");
+        assert_eq!(dungeon::outside(&[&l], rel.dir()).expect("reads").cards.len(), 4);
+    }
+    assert!(dungeon::outside(&[], nowhere).expect("not read").cards.is_empty());
 }

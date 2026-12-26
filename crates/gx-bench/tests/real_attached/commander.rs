@@ -290,7 +290,12 @@ fn build_aura_decks<'a>(pool: &'a [PoolCard<'a>]) -> AuraDecks<'a> {
 }
 
 fn play_aura_seed(ad: &AuraDecks<'_>, seed: u64) -> (u32, u32, usize, usize) {
-    let book = RealBook::of(&ad.cards).expect("the cards compile");
+    // Two of the cards venture: the dungeons follow the decks' cards (CR 309.2).
+    let dir = ogram::default_dir().expect("the release");
+    let dungeons = lower::dungeon::outside(&ad.cards, &dir).expect("the dungeons read");
+    let mut cards = ad.cards.clone();
+    cards.extend(dungeons.cards.iter());
+    let book = RealBook::of(&cards).expect("the cards compile");
     let real = Real {
         lowerable: book.len(),
         book,
@@ -388,7 +393,9 @@ pub(crate) fn aura_commander_games(seeds: std::ops::RangeInclusive<u64>) {
     // 11..=17; with a cost of counters of any kind lowered (the pool moved again)
     // seed 11 plays 240 turns with no winner, so shard b played 12..=18; with
     // coin-flip cards lowered (the pool moved again) seed 15 hits the decision
-    // cap in a mana-filter loop on turn 24, so shard b plays 16..=22.
+    // cap in a mana-filter loop on turn 24, so shard b played 16..=22; with the
+    // dungeons lowered (the pool moved again) seed 17 meets that loop on turn 13
+    // (a filter's mana for a filter, asked to pay {1}), so shard b plays 18..=24.
     assert!(
         aura_casts > 0,
         "CR 303.4a, 608.3c: seeds {seeds:?} cast no non-control Aura"

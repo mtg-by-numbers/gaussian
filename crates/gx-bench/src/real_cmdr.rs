@@ -438,7 +438,10 @@ fn assemble(
     used.sort_unstable();
     used.dedup();
     let id = |i: usize| -> u16 { used.binary_search(&i).map_or(0, |k| k as u16 + 1) };
-    let cards: Vec<&lower::Lowered> = used.iter().map(|&i| pool[i].l).collect();
+    let mut cards: Vec<&lower::Lowered> = used.iter().map(|&i| pool[i].l).collect();
+    let dir = ogram::default_dir().ok_or(Missing::Absent)?;
+    let dungeons = lower::dungeon::outside(&cards, &dir).map_err(Missing::Broken)?;
+    cards.extend(dungeons.cards.iter());
     let book = RealBook::of(&cards).map_err(Missing::Broken)?;
     let facts = deck_facts(&cards, &book.rows, legal);
     let decks: [Vec<u16>; 4] = core::array::from_fn(|k| {
@@ -451,8 +454,10 @@ fn assemble(
         commanders: core::array::from_fn(|k| id(picked[k].0)),
         decks,
         names: cards.iter().map(|l| l.name.clone()).collect(),
-        oracle_ids: used.iter().map(|&i| pool[i].l.oracle_id.clone()).collect(),
-        families: used.iter().map(|&i| pool[i].family).collect(),
+        oracle_ids: cards.iter().map(|l| l.oracle_id.clone()).collect(),
+        families: (used.iter().map(|&i| pool[i].family))
+            .chain(dungeons.cards.iter().map(|_| "dungeon"))
+            .collect(),
         facts,
         book,
     })

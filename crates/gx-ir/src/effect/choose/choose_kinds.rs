@@ -14,6 +14,10 @@ pub enum KindsChooser {
     /// The ability's controller picks, for each player in the game, among the
     /// permanents that player controls.
     ForEachPlayer,
+    /// The ability's controller picks a different permanent for each kind, as many
+    /// as can be, among those they control, and the picks are what `act` is done
+    /// to (`pick` and `rest` are the same set; CR 609.3).
+    You,
 }
 
 /// The choice [`super::Effect::ChooseKinds`] poses and what happens to the rest.

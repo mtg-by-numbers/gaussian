@@ -155,10 +155,12 @@ fn commander_decks_pass_with_release_statuses() {
     );
     assert!(words.len() > 1, "the facts carry each card's own statuses");
     assert!(
-        c.facts.iter().skip(1).all(
-            |f| f.legality.get(LegalityField::Commander) == Status::Legal
+        // The dungeons come from outside the decks (CR 309.2).
+        (c.facts.iter().skip(1).zip(&c.families)).all(|(f, &family)| {
+            family == "dungeon"
+                || f.legality.get(LegalityField::Commander) == Status::Legal
                 || f.legality.get(LegalityField::Commander) == Status::Restricted
-        ),
+        }),
         "every picked Commander deck card is Commander-legal"
     );
 }
@@ -305,7 +307,9 @@ fn linking_lowers_only_the_chosen_cards() {
         fresh.lowered_count(),
         fresh.lowered_ids().count()
     );
-    assert_eq!(fresh.lowered_count(), l.book.len(), "the chosen cards only");
+    // The dungeons come from outside the lists (CR 309.2), not from the pool.
+    let chosen = l.book.len() - l.book.dungeons().len();
+    assert_eq!(fresh.lowered_count(), chosen, "the chosen cards only");
     assert!(fresh.lowered_count() < fresh.lowered_ids().count());
 }
 

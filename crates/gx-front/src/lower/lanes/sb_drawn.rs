@@ -3,18 +3,19 @@
 //!
 //! | Parser shape | IR | CR |
 //! |---|---|---|
-//! | `Transition { phase: After, result: r }` over a single-card `Draw` (`One(_)`, `Constant(1)`) | `ObjSet::Moved(i)`, `i` the draw's effect index | 121.6c, 614.11b |
-//! | `Matching { filter, Transition { phase: After, result: r } }` over a single-card `Draw` | `ObjSet::MovedWhere(i, filter)` | 121.6c, 608.2c |
+//! | `Transition { phase: After, result: r }` over a fixed-count `Draw` (`One(_)`, `Constant(n)`, `n` 1 or more) | `ObjSet::Moved(i)`, `i` the draw's effect index | 121.6c, 614.11b |
+//! | `Matching { filter, Transition { phase: After, result: r } }` over a fixed-count `Draw` | `ObjSet::MovedWhere(i, filter)` | 121.6c, 608.2c |
+//! | `InZone { zone: Hand, <that Transition> }` ("reveal them", "cast one of them") | `ObjSet::MovedWhere(i, Filter::Zone(Zone::Hand))` (`m1_thisway`) | 121.6c, 400.7, 608.2c |
 //! | `Reveal { objects: <that Transition> }` | `Effect::Reveal(ObjSet::Moved(i))` | 701.20a, 121.6c |
 //! | `DiscardObjects { objects: <that Transition> }` | `Effect::Discard(Discard::Objects(ObjSet::Moved(i)))` | 701.9a, 121.6c |
 //!
-//! The `ability` hook resolves references to an earlier single-card `Draw` in
+//! The `ability` hook resolves references to an earlier fixed-count `Draw` in
 //! the same body (in top-level effects, `If` conditions and branches, and
 //! `Optional` bodies) by marking the `Transition` node with the draw's effect
 //! index (`effect`) and a `drawn` flag so `m1_thisway::set` lowers the set and
 //! [`effect`] lowers `Reveal` and `DiscardObjects`. `Operation::Reveal` and
 //! `Operation::DiscardObjects` are exempted only inside an ability whose every
-//! occurrence of them acts on a single-card `Draw` ([`exempt`]); any other
+//! occurrence of them acts on a fixed-count `Draw` ([`exempt`]); any other
 //! reveal or discard keeps its refusal by name.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
@@ -43,12 +44,12 @@ pub const HOOKS: Hooks = Hooks {
 
 /// The member `m1_thisway` reads for the effect index.
 const EFFECT: &str = "effect";
-/// The marker set on `Transition` nodes resolved to a single-card `Draw`.
+/// The marker set on `Transition` nodes resolved to a fixed-count `Draw`.
 const DRAWN: &str = "drawn";
 
-/// Whether `inst` is a single-card `Draw` (`players: One(_)`, `amount: Constant(1)`)
+/// Whether `inst` is a fixed-count `Draw` (`players: One(_)`, `amount: Constant(n)`, `n` 1 or more)
 /// with `result == r`.
-fn is_single_draw(inst: &Value, r: i64) -> bool {
+fn is_fixed_draw(inst: &Value, r: i64) -> bool {
     if kind(inst) != Some("Effect") {
         return false;
     }
@@ -63,13 +64,15 @@ fn is_single_draw(inst: &Value, r: i64) -> bool {
     let oa = args(op);
     let players = oa.get("players").unwrap_or(&Value::Null);
     let amount = oa.get("amount").unwrap_or(&Value::Null);
-    kind(players) == Some("One") && kind(amount) == Some("Constant") && args(amount).int() == Some(1)
+    kind(players) == Some("One")
+        && kind(amount) == Some("Constant")
+        && args(amount).int().is_some_and(|n| n >= 1)
 }
 
-/// The effect index of the single-card `Draw` before `j` with `result == r`,
+/// The effect index of the fixed-count `Draw` before `j` with `result == r`,
 /// when it lowers to exactly one effect.
 fn draw_index(ins: &[Value], j: usize, r: i64) -> Result<Option<i64>, Refusal> {
-    let Some(i) = ins[..j].iter().position(|x| is_single_draw(x, r)) else {
+    let Some(i) = ins[..j].iter().position(|x| is_fixed_draw(x, r)) else {
         return Ok(None);
     };
     results::index(&ins[..i], &ins[..=i])
@@ -87,7 +90,7 @@ fn has_unmarked_transition(v: &Value) -> bool {
     }
 }
 
-/// An ability whose body references an earlier single-card `Draw`: lowered
+/// An ability whose body references an earlier fixed-count `Draw`: lowered
 /// from a copy whose references carry the draw's effect index.
 fn ability(a: &Value) -> Answer<Ability> {
     if !has_unmarked_transition(a) {
@@ -100,13 +103,24 @@ fn ability(a: &Value) -> Answer<Ability> {
     }
 }
 
-/// `Reveal` and `DiscardObjects` on a resolved single-card `Draw` transition.
+/// The set in an `InZone` of a hand (drawn cards still there), or `v` itself.
+fn bare(v: &Value) -> &Value {
+    let a = args(v);
+    if kind(v) == Some("InZone") && a.get("zone").and_then(Value::str) == Some("Hand") {
+        a.get("objects").unwrap_or(&Value::Null)
+    } else {
+        v
+    }
+}
+
+/// `Reveal` and `DiscardObjects` on a resolved fixed-count `Draw` transition.
 fn effect(k: &str, a: &Value) -> Answer<Effect> {
     if !matches!(k, "Reveal" | "DiscardObjects") {
         return None;
     }
     let objects = a.get("objects").unwrap_or(&Value::Null);
-    if kind(objects) != Some("Transition") || objects.get(DRAWN).is_none() {
+    let drawn = bare(objects);
+    if kind(drawn) != Some("Transition") || drawn.get(DRAWN).is_none() {
         return None;
     }
     Some(match k {
@@ -116,7 +130,7 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
     })
 }
 
-/// Rewrites references to earlier single-card `Draw` instructions in `ins`.
+/// Rewrites references to earlier fixed-count `Draw` instructions in `ins`.
 fn rewrite(ins: &[Value]) -> Swap<Vec<Value>> {
     let mut out = ins.to_vec();
     let mut changed = false;
@@ -211,10 +225,11 @@ fn map_node(v: &Value, f: &mut dyn FnMut(&Value) -> Swap<Value>) -> Swap<Value> 
     }
 }
 
-/// Marks a `Transition { phase: After, result: r }` (directly or inside
-/// `Matching`) when `r` names an earlier single-card `Draw` in `ins[..j]`.
+/// Marks a `Transition { phase: After, result: r }` (directly, in a `Matching`
+/// or in an `InZone` of a hand) when `r` names an earlier fixed-count `Draw` in `ins[..j]`.
 fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
-    if kind(n) == Some("Matching") {
+    let in_hand = !std::ptr::eq(bare(n), n);
+    if kind(n) == Some("Matching") || in_hand {
         let t = args(n).get("objects").unwrap_or(&Value::Null);
         let Some(marked) = mark_transition(ins, j, t)? else {
             return Ok(None);
@@ -225,7 +240,7 @@ fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
 }
 
 /// Marks `t` with `EFFECT` and `DRAWN` when it is an unmarked `After`
-/// `Transition` naming an earlier single-card `Draw`.
+/// `Transition` naming an earlier fixed-count `Draw`.
 fn mark_transition(ins: &[Value], j: usize, t: &Value) -> Swap<Value> {
     if kind(t) != Some("Transition") || t.get(EFFECT).is_some() {
         return Ok(None);
@@ -245,11 +260,12 @@ fn mark_transition(ins: &[Value], j: usize, t: &Value) -> Swap<Value> {
 }
 
 /// Extracts the own top-level instruction slice of a spell, activated or
-/// triggered ability (unwrapping `WithPresentation`).
+/// triggered ability (unwrapping `WithPresentation`) or a room of a dungeon.
 fn own_instructions(a: &Value) -> Option<&[Value]> {
     let x = args(a);
     match kind(a) {
         Some("WithPresentation") => own_instructions(x.get("ability").unwrap_or(&Value::Null)),
+        Some("DungeonRoom") => own_instructions(x.get("body").unwrap_or(&Value::Null)),
         Some("Spell" | "Activated" | "Triggered") => {
             let own = match kind(a) {
                 Some("Spell") => crate::lower::null(x.get("announcement").and_then(|n| n.get("modes"))),
@@ -268,8 +284,9 @@ fn own_instructions(a: &Value) -> Option<&[Value]> {
 }
 
 /// Whether `objects` is `Transition { phase: After, result: r }` naming an
-/// earlier single-card `Draw` in `ins[..j]`.
+/// earlier fixed-count `Draw` in `ins[..j]`.
 fn is_drawn_transition(ins: &[Value], j: usize, objects: &Value) -> bool {
+    let objects = bare(objects);
     if kind(objects) != Some("Transition") {
         return false;
     }
@@ -280,7 +297,7 @@ fn is_drawn_transition(ins: &[Value], j: usize, objects: &Value) -> bool {
     let Some(r) = ta.get("result").and_then(Value::int) else {
         return false;
     };
-    ins[..j].iter().any(|x| is_single_draw(x, r))
+    ins[..j].iter().any(|x| is_fixed_draw(x, r))
 }
 
 /// Checks every occurrence of `op_kind` (`"Reveal"` or `"DiscardObjects"`)
@@ -343,7 +360,7 @@ fn contains_op(v: &Value, op_kind: &str) -> bool {
 }
 
 /// Exempts `Operation::Reveal` or `Operation::DiscardObjects` only when every
-/// occurrence of it in ability `a` acts on an earlier single-card `Draw`.
+/// occurrence of it in ability `a` acts on an earlier fixed-count `Draw`.
 fn exempt(a: &Value, k: &str) -> bool {
     let op_kind = match k {
         "Operation::Reveal" => "Reveal",

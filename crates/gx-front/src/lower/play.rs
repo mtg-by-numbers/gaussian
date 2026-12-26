@@ -81,7 +81,10 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
     }
     let count = a.get("count").unwrap_or(&Value::Null);
     let any = count.str() == Some("AnyNumber");
-    if !any && (count.is_null() || super::ability::count_one(count).ok() != Some(1)) {
+    let up_to_one = count
+        .get("UpTo")
+        .is_some_and(|v| kind(v) == Some("Constant") && args(v).int() == Some(1));
+    if !any && !up_to_one && (count.is_null() || super::ability::count_one(count).ok() != Some(1)) {
         return Err(shape("play cards count"));
     }
     let set = super::filter::set(a.get("cards").unwrap_or(&Value::Null))?;
@@ -97,11 +100,16 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
         return Err(shape("play cards zone"));
     }
     read_terms(a);
-    Ok(Effect::PlayCards(Box::new(PlayCards {
+    let eff = Effect::PlayCards(Box::new(PlayCards {
         set,
         free,
         count: if any { ANY } else { 1 },
-    })))
+    }));
+    Ok(if up_to_one {
+        Effect::May(vec![eff])
+    } else {
+        eff
+    })
 }
 
 /// Whether the ability value `a` holds a `PlayCards` of "any number of" cards

@@ -480,6 +480,7 @@ fn add_face_statics(
         if *effect >= effects {
             return Err(DeriveError::Capacity(ID));
         }
+        let listed = b.n;
         let walks = !gate_power_unwalked(prog, reserve, (card, face, idx as u8));
         push_kept(
             prog,
@@ -489,7 +490,9 @@ fn add_face_statics(
             (*effect as u16, reserve, codes),
             walks,
         )?;
-        *effect += 1;
+        // A static that lists no entry takes no id: `quiet` sees nothing of it, so
+        // the ids after it must not move when it comes or goes.
+        *effect += usize::from(b.n != listed);
     }
     Ok(())
 }
