@@ -46,23 +46,6 @@ macro_rules! part_count {
     }};
 }
 
-/// Normalizes one entry of `BlockRequirements::capacities` to `(blocker, max_attackers)`.
-trait BlockCapEntry {
-    fn block_cap(self) -> (ObjectId, u32);
-}
-impl BlockCapEntry for &(ObjectId, u32) { fn block_cap(self) -> (ObjectId, u32) { *self } }
-impl BlockCapEntry for &(ObjectId, u16) { fn block_cap(self) -> (ObjectId, u32) { (self.0, u32::from(self.1)) } }
-impl BlockCapEntry for &(ObjectId, u8) { fn block_cap(self) -> (ObjectId, u32) { (self.0, u32::from(self.1)) } }
-impl BlockCapEntry for &(ObjectId, usize) { fn block_cap(self) -> (ObjectId, u32) { (self.0, u32::try_from(self.1).unwrap_or(u32::MAX)) } }
-impl BlockCapEntry for &(ObjectId, Option<u32>) { fn block_cap(self) -> (ObjectId, u32) { (self.0, self.1.unwrap_or(u32::MAX)) } }
-impl BlockCapEntry for &(ObjectId, Option<usize>) { fn block_cap(self) -> (ObjectId, u32) { (self.0, self.1.map_or(u32::MAX, |n| u32::try_from(n).unwrap_or(u32::MAX))) } }
-impl BlockCapEntry for (&ObjectId, &u32) { fn block_cap(self) -> (ObjectId, u32) { (*self.0, *self.1) } }
-impl BlockCapEntry for (&ObjectId, &u16) { fn block_cap(self) -> (ObjectId, u32) { (*self.0, u32::from(*self.1)) } }
-impl BlockCapEntry for (&ObjectId, &u8) { fn block_cap(self) -> (ObjectId, u32) { (*self.0, u32::from(*self.1)) } }
-impl BlockCapEntry for (&ObjectId, &usize) { fn block_cap(self) -> (ObjectId, u32) { (*self.0, u32::try_from(*self.1).unwrap_or(u32::MAX)) } }
-impl BlockCapEntry for (&ObjectId, &Option<u32>) { fn block_cap(self) -> (ObjectId, u32) { (*self.0, self.1.unwrap_or(u32::MAX)) } }
-impl BlockCapEntry for (&ObjectId, &Option<usize>) { fn block_cap(self) -> (ObjectId, u32) { (*self.0, self.1.map_or(u32::MAX, |n| u32::try_from(n).unwrap_or(u32::MAX))) } }
-
 /// The most answers [`payment_found`] tries for one play.
 const MOST_TRIED: usize = 300;
 
@@ -3667,14 +3650,13 @@ impl Canon {
         self.follow(game);
         let at = at(game);
         let limit = |a: ObjectId| requirements.limits.iter().find(|l| l.0 == a).map_or((1, u32::MAX), |l| (l.1, l.2));
-        let capacities: Vec<(ObjectId, u32)> = q.capacities.iter().map(BlockCapEntry::block_cap).collect();
         let mut chosen: Vec<(ObjectId, ObjectId)> = Vec::new();
         loop {
             let on = |a: ObjectId, chosen: &[(ObjectId, ObjectId)]| chosen.iter().filter(|c| c.1 == a).count() as u32;
-            let mut pairs = filter_block_pairs(allowed, &chosen, &requirements.limits, &capacities);
+            let mut pairs = filter_block_pairs(allowed, &chosen, &requirements.limits, &q.capacities);
             if q.most > 0 {
                 let mut tries = 20_000;
-                let reaches = |p: &(ObjectId, ObjectId)| blocks_reach(allowed, &[&chosen[..], &[*p]].concat(), &q.limits, &capacities, &|b| q.obeyed(b), q.most, &mut tries);
+                let reaches = |p: &(ObjectId, ObjectId)| blocks_reach(allowed, &[&chosen[..], &[*p]].concat(), &q.limits, &q.capacities, &|b| q.obeyed(b), q.most, &mut tries);
                 let Some(keep) = pairs.iter().map(reaches).collect::<Option<Vec<bool>>>() else {
                     self.sess.exception(ExceptionClass::Unencodable, "block requirement search");
                     return None;
