@@ -110,8 +110,8 @@ pub struct Env<'a, C> {
     /// The hand cards kept while [`hand_for`](Self::hand_for) is `Kept`.
     pub(in crate::control) hand_kept: Option<super::activate::held::Held>,
     /// The packed search has the rules code make a step whose picks its plan names
-    /// (`question::packed::steps`): the lists of its costs leave nothing out, so no payment is
-    /// looked for inside the one that is.
+    /// (`question::packed::steps`): the lists of its costs and of the colours of its mana leave
+    /// nothing out, so no payment is looked for inside the one that is.
     pub(in crate::control) planned: bool,
     /// `Program::has_restricted_mana`, read once when the environment is
     /// built so a listing test reads a bool, not a dyn call per card.

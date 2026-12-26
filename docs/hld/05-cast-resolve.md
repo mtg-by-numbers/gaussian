@@ -1777,6 +1777,8 @@ nothing is asked. Where the search ends at a limit or cannot hold the play, the 
   then: at most 32 real steps a question, 4 open ones along a way, else `Limit(Open)`. A source whose
   units are all of one type is used once for each type that matters. Which types do is told by the fees in
   the table, so a no on a board with a new fee is `Limit(Open)`.
+  While such a step is made no question leaves a choice out, a colour among them (`Env::planned`): the plan
+  names it, or the unit stays any colour until a later step or the total names one.
 - **Which open step comes first** (`deep::guess`). The search looks for a way with every open step taken as
   if the records held it, but for the rows that do not say their mana. The first open step on that way
   is made first, with the type that its mana has there. A way with more open steps than may still be made
