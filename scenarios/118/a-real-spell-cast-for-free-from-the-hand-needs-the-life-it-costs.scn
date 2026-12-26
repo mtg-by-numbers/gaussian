@@ -2,8 +2,8 @@
 # additional cost of 3 life still costs that life (CR 118.9d). With 2 life p1 cannot cast it: the cost has
 # no mana in it, so the artifact that gives 1 life with its mana is not used first (CR 119.4, 601.2g).
 scenario a-real-spell-cast-for-free-from-the-hand-needs-the-life-it-costs
-cites 119.4 601.2g
-source cr-rule 119.4
+cites 118.3
+source cr-rule 118.3
 seats 2
 format duel
 tag cast cost life oracle

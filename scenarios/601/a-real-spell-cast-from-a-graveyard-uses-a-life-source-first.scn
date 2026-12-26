@@ -2,8 +2,8 @@
 # pool and an artifact that adds {C} and gives its player 1 life. That ability is used before the cost is
 # paid, so there are 3 life then and the spell can be cast (CR 601.2g, 119.4).
 scenario a-real-spell-cast-from-a-graveyard-uses-a-life-source-first
-cites 119.4 601.2g
-source cr-rule 119.4
+cites 601.2g
+source cr-rule 601.2g
 seats 2
 format duel
 tag cast cost life oracle

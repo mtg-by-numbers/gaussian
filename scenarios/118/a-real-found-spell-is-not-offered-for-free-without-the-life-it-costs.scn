@@ -3,8 +3,8 @@
 # cannot pay it (CR 119.4), and a cast for no mana gives no chance to use the artifact that adds a mana
 # and gives 1 life (CR 601.2g). So no choice is posed and the card goes to the hand.
 scenario a-real-found-spell-is-not-offered-for-free-without-the-life-it-costs
-cites 119.4 601.2g
-source cr-rule 119.4
+cites 118.3
+source cr-rule 118.3
 seats 2
 format duel
 tag cast cost life oracle

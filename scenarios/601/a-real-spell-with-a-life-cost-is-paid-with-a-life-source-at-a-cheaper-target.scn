@@ -2,8 +2,8 @@
 # that target a creature cost {2} less, and this one does (CR 601.2c, 601.2f), so {1}{B}{R} and 3 life are
 # left. The artifact that adds {C} and gives 1 life pays for both, and the spell can be cast (CR 601.2g).
 scenario a-real-spell-with-a-life-cost-is-paid-with-a-life-source-at-a-cheaper-target
-cites 119.4 601.2f 601.2g
-source cr-rule 119.4
+cites 601.2f 601.2g
+source cr-rule 601.2g
 seats 2
 format duel
 tag cast cost life oracle

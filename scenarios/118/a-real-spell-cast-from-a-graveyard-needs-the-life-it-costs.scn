@@ -2,8 +2,8 @@
 # additional cost of 3 life. The mana for it is in the pool, but with 2 life p1 cannot pay that cost and
 # nothing gives life, so the spell cannot be cast (CR 119.4, 601.2h).
 scenario a-real-spell-cast-from-a-graveyard-needs-the-life-it-costs
-cites 119.4 601.2h
-source cr-rule 119.4
+cites 118.3
+source cr-rule 118.3
 seats 2
 format duel
 tag cast cost life oracle
