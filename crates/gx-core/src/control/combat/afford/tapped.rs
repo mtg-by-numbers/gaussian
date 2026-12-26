@@ -421,3 +421,69 @@ pub(super) fn once<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     };
     Ok(under_mark(cx, put, ask)?.unwrap_or(None))
 }
+
+#[cfg(test)]
+mod table_tests {
+    use super::*;
+
+    fn class(w: Whose<'_>) -> u8 {
+        match w {
+            Whose::None => 0,
+            Whose::Own => 1,
+            Whose::Passing(_) => 2,
+            Whose::Counted(_) => 3,
+            Whose::All => 4,
+        }
+    }
+
+    const fn expected(code: u8) -> (bool, u8, u8, u8) {
+        match code {
+            cond::NONE | cond::MONARCH | cond::TEN_PERMANENTS | cond::CITYS_BLESSING => {
+                (false, 0, 0, 0)
+            }
+            cond::SOURCE_UNTAPPED => (true, 1, 1, 1),
+            cond::CONTROLS_AT_LEAST | cond::HOST_MATCHES => (true, 0, 0, 2),
+            cond::UNLESS_OTHER_POWER | cond::DURING_YOUR_TURN => (false, 0, 0, 0),
+            cond::SOURCE_MATCHES => (true, 0, 0, 1),
+            cond::CONTROLS_COMMANDER
+            | cond::LIFE_AT_LEAST
+            | cond::LIFE_OVER_START
+            | cond::SOURCE_ATTACKING
+            | cond::HOST_CONTROLLER_MONARCH
+            | cond::HOST_CONTROLLER_NOT_MONARCH
+            | cond::YARD_AT_LEAST
+            | cond::LINKED_CREATURE_CARD
+            | cond::TURN_HISTORY
+            | cond::MAX_SPEED
+            | cond::START_YOUR_ENGINES
+            | cond::OPPONENT_SEAT_COUNTERS
+            | cond::YARD_TYPES_AT_LEAST
+            | cond::HAND_AT_LEAST
+            | cond::YARD_SUBTYPE_AT_LEAST
+            | cond::DEVOTION_AT_LEAST => (true, 0, 0, 0),
+            _ => (true, 4, 4, 4),
+        }
+    }
+
+    #[test]
+    fn every_code_matches_pinned_tapped_table() {
+        let plain = Filter::default();
+        let tap = Filter {
+            self_reads: facet::TAPPED,
+            ..Filter::default()
+        };
+        assert!(!tests(&plain));
+        assert!(tests(&tap));
+        for code in 0..=u8::MAX {
+            let (dyn_want, none_want, plain_want, tap_want) = expected(code);
+            assert_eq!(dynamic(code), dyn_want, "dynamic({code})");
+            assert_eq!(class(asks(code, None)), none_want, "asks({code}, None)");
+            assert_eq!(
+                class(asks(code, Some(&plain))),
+                plain_want,
+                "asks({code}, plain)"
+            );
+            assert_eq!(class(asks(code, Some(&tap))), tap_want, "asks({code}, tap)");
+        }
+    }
+}

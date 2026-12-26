@@ -269,3 +269,235 @@ pub(crate) fn entry_filter<'p>(f: &Facts<'_>, prog: &'p dyn Program, slot: &Slot
     let (card, face) = super::statics::entry_face(f, prog, slot, e);
     prog.static_cond_filter(card, face, (e.reserve >> 8) as u8)
 }
+
+#[cfg(test)]
+mod table_tests {
+    use super::*;
+    use crate::ce::part::zone_bit;
+    use gx_state::store::n2::Store;
+
+    /// Expected `(zones, wake, walks_kept, walks_drop, res_kind, is_yard, dyn_plain, dyn_tap, dyn_atk)`
+    /// for every code `0..=255` on main, pinning every list before consolidation.
+    /// `res_kind`: `0` = not walk-time (`0`), `1` = code only, `2` = `code | (idx << 8)`.
+    const fn expected(code: u8) -> (u8, u16, bool, bool, u8, bool, bool, bool, bool) {
+        use head::dyn_code as d;
+        use static_cond as sc;
+        use zone_bit as z;
+        match code {
+            sc::NONE | sc::MONARCH | sc::TEN_PERMANENTS => {
+                (z::ALL, 0, false, false, 0, false, true, true, true)
+            }
+            sc::CITYS_BLESSING => (z::ALL, 0, false, false, 2, false, true, true, true),
+            sc::SOURCE_UNTAPPED => (
+                0,
+                d::SOURCE_UNTAPPED,
+                false,
+                false,
+                0,
+                false,
+                true,
+                false,
+                true,
+            ),
+            sc::CONTROLS_AT_LEAST => (
+                0,
+                d::CONTROLS_AT_LEAST,
+                true,
+                false,
+                2,
+                false,
+                true,
+                true,
+                true,
+            ),
+            sc::CONTROLS_COMMANDER => (
+                0,
+                d::CONTROLS_COMMANDER,
+                true,
+                false,
+                1,
+                false,
+                true,
+                true,
+                true,
+            ),
+            sc::LIFE_AT_LEAST => (0, d::LIFE_AT_LEAST, true, false, 2, false, true, true, true),
+            sc::UNLESS_OTHER_POWER => (z::ALL, 0, false, false, 0, false, false, false, false),
+            sc::LIFE_OVER_START => (
+                0,
+                d::LIFE_OVER_START,
+                true,
+                false,
+                2,
+                false,
+                true,
+                true,
+                true,
+            ),
+            sc::SOURCE_ATTACKING => (
+                0,
+                d::SOURCE_ATTACKING,
+                false,
+                false,
+                0,
+                false,
+                false,
+                false,
+                true,
+            ),
+            sc::DURING_YOUR_TURN => (
+                0,
+                d::DURING_YOUR_TURN,
+                true,
+                false,
+                2,
+                false,
+                true,
+                true,
+                true,
+            ),
+            sc::HOST_CONTROLLER_MONARCH | sc::HOST_CONTROLLER_NOT_MONARCH => {
+                (0, d::HOST_MONARCH, true, false, 1, false, true, true, true)
+            }
+            sc::YARD_AT_LEAST | sc::YARD_TYPES_AT_LEAST | sc::YARD_SUBTYPE_AT_LEAST => (
+                z::GRAVEYARD,
+                d::YARD_AT_LEAST,
+                true,
+                true,
+                2,
+                true,
+                true,
+                true,
+                true,
+            ),
+            sc::LINKED_CREATURE_CARD => (
+                0,
+                d::LINKED_CREATURE_CARD,
+                true,
+                false,
+                2,
+                false,
+                true,
+                true,
+                true,
+            ),
+            sc::TURN_HISTORY => (
+                z::ALL & !z::STACK,
+                d::TURN_HISTORY,
+                true,
+                true,
+                2,
+                false,
+                true,
+                true,
+                true,
+            ),
+            sc::HOST_MATCHES => (0, d::HOST_CHARS, true, false, 2, false, true, true, true),
+            sc::MAX_SPEED => (0, d::MAX_SPEED, true, false, 1, false, true, true, true),
+            sc::START_YOUR_ENGINES => (z::ALL, 0, false, false, 0, false, false, false, false),
+            sc::OPPONENT_SEAT_COUNTERS => (
+                0,
+                d::OPPONENT_SEAT_COUNTERS,
+                true,
+                false,
+                2,
+                false,
+                true,
+                true,
+                true,
+            ),
+            sc::SOURCE_MATCHES => (0, d::SOURCE_STATE, true, false, 2, false, true, true, true),
+            sc::HAND_AT_LEAST => (
+                z::HAND,
+                d::YARD_AT_LEAST,
+                true,
+                true,
+                2,
+                true,
+                true,
+                true,
+                true,
+            ),
+            sc::DEVOTION_AT_LEAST => (
+                0,
+                d::CONTROLS_AT_LEAST,
+                true,
+                false,
+                2,
+                false,
+                true,
+                true,
+                true,
+            ),
+            _ => (z::ALL, d::OTHER, false, false, 0, false, true, true, true),
+        }
+    }
+
+    #[test]
+    fn every_code_matches_pinned_ce_table() {
+        static EMPTY: Store = Store::EMPTY;
+        let f = crate::derive::Source::facts(&EMPTY);
+        let plain = Slot::ZERO;
+        let mut tapped = Slot::ZERO;
+        tapped.status = status::TAPPED;
+        let mut atk = Slot::ZERO;
+        atk.status = status::ATTACKING;
+        for code in 0..=u8::MAX {
+            let (z, wake, wk_t, wk_f, res_kind, yard, dp, dt, da) = expected(code);
+            let want_r0 = if res_kind == 0 { 0 } else { u16::from(code) };
+            let want_r7 = match res_kind {
+                0 => 0,
+                1 => u16::from(code),
+                _ => u16::from(code) | (7u16 << 8),
+            };
+            assert_eq!(static_cond::zones(code), z, "zones({code})");
+            assert_eq!(head::dyn_code::bit(code), wake, "dyn_code::bit({code})");
+            assert_eq!(walks_full(code, true), wk_t, "walks_full({code}, true)");
+            assert_eq!(walks_full(code, false), wk_f, "walks_full({code}, false)");
+            assert_eq!(walk_reserve(code, 0), want_r0, "walk_reserve({code}, 0)");
+            assert_eq!(walk_reserve(code, 7), want_r7, "walk_reserve({code}, 7)");
+            assert_eq!(is_yard(code), yard, "is_yard({code})");
+            assert_eq!(
+                dynamic_holds(&f, 0, &plain, code, (0, 0)),
+                dp,
+                "dynamic_holds plain({code})"
+            );
+            assert_eq!(
+                dynamic_holds(&f, 0, &tapped, code, (0, 0)),
+                dt,
+                "dynamic_holds tapped({code})"
+            );
+            assert_eq!(
+                dynamic_holds(&f, 0, &atk, code, (0, 0)),
+                da,
+                "dynamic_holds attacking({code})"
+            );
+        }
+    }
+
+    #[test]
+    fn list_disagreements_match_step4_section5() {
+        for code in 0..=u8::MAX {
+            let in_reserve = walk_reserve(code, 0) != 0;
+            let in_walks = walks_full(code, true);
+            let has_wake = head::dyn_code::bit(code) != 0;
+            // Only CITYS_BLESSING has an entry word while omitted from walks_full and wake.
+            assert_eq!(
+                in_reserve != in_walks,
+                code == static_cond::CITYS_BLESSING,
+                "reserve vs walks_full ({code})"
+            );
+            assert_eq!(
+                in_reserve && !has_wake,
+                code == static_cond::CITYS_BLESSING,
+                "reserve without wake ({code})"
+            );
+            // is_yard is identical to sharing the YARD_AT_LEAST wake bit.
+            assert_eq!(
+                is_yard(code),
+                head::dyn_code::bit(code) == head::dyn_code::YARD_AT_LEAST,
+                "is_yard vs wake ({code})"
+            );
+        }
+    }
+}
