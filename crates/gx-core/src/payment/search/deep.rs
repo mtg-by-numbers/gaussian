@@ -149,6 +149,22 @@ fn like((from, s, r): (&Ask, &State, &Row), (to, q): (&Board, &Row)) -> bool {
         && bits(mine.into()).all(picked)
 }
 
+/// The rows of `to` that the first `owe` abilities under way have there, and those of them that nobody
+/// uses again; `None` where one is not found.
+fn under_way(
+    from: (&Ask, &State),
+    next: &Next,
+    owe: usize,
+    to: &Board,
+) -> Option<([u64; BEGUN], u64)> {
+    let (mut begun, mut last) = ([0; BEGUN], 0);
+    for (rows, &set) in begun.iter_mut().zip(next.begun).take(owe) {
+        *rows = found(from, set, to)?;
+        last |= if set & next.last != 0 { *rows } else { 0 };
+    }
+    Some((begun, last))
+}
+
 /// The rows `set` of `from` at the position `s` as rows of `to`; `None` where one is not the same there.
 fn found((from, s): (&Ask, &State), set: u64, to: &Board) -> Option<u64> {
     let mut out = 0;
@@ -329,16 +345,12 @@ impl Search<'_, '_> {
             play: &play,
             taps_only: self.ask.taps_only,
         };
-        let (mut begun, mut last, owe) = ([0; BEGUN], 0, usize::from(owe));
-        for (to_set, &set) in begun.iter_mut().zip(self.next.begun).take(owe) {
-            let Some(rows) = found((self.ask, &self.path.last), set, &to) else {
-                self.why = self.why.or(Some(Why::Open));
-                run.real.back();
-                return Came::Not;
-            };
-            *to_set = rows;
-            last |= if set & self.next.last != 0 { rows } else { 0 };
-        }
+        let (from, owe) = ((self.ask, &self.path.last), usize::from(owe));
+        let Some((begun, last)) = under_way(from, &self.next, owe, &to) else {
+            self.why = self.why.or(Some(Why::Open));
+            run.real.back();
+            return Came::Not;
+        };
         let next = Next {
             first: None,
             begun: begun.get(..owe).unwrap_or(&[]),

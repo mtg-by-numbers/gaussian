@@ -3,7 +3,7 @@
 # creature, which counts untapped permanents (CR 208.2a): that is why the tap is made for real to look
 # on from there, and it has to be made for each colour.
 scenario a-target-that-costs-more-is-offered-while-the-tap-that-pays-for-it-makes-a-creature-smaller
-cites 601.2g 601.2c 208.2a
+cites 601.2g
 source cr-rule 601.2g
 seats 2
 format duel
