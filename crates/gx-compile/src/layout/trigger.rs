@@ -401,6 +401,7 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         T::CastTargeting { .. } | T::TurnedFaceUp(_) => targeting::parts(ev)?,
         T::CastTargetingOnly { .. } => targeting::parts(ev)?,
         T::BecomesTapped(f) => (On::Tapped, seat::ANY, f),
+        T::BecomesUntapped(f) => (On::Untapped, seat::ANY, f),
         T::Cast { players, spells } | T::CastGiven { players, spells } => {
             (On::Cast, seat_of(players)?, spells)
         }
