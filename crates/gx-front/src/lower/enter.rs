@@ -68,7 +68,7 @@ use sums::{counts_own_yard, on_battlefield};
 use super::{Refusal, args, filter, flow, kind, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
-use gx_ir::arith::Expr;
+use gx_ir::arith::{Expr, History};
 use gx_ir::effect::Counter;
 use gx_ir::enter::{Choose, CopyEntry, Entry, Grant};
 use gx_ir::filter::{Colour, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
@@ -108,7 +108,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "enter/17";
+pub const VERSION: &str = "enter/18";
 
 /// The ability a `Replacement` ability's arguments `x` lower to, or `None`
 /// for today's `Ability::Replacement` refusal (`super::ability::ability`).
@@ -744,6 +744,52 @@ fn amount(v: &Value) -> Result<Num, Refusal> {
             }
             _ => Err(shape("enter counter amount")),
         },
+        // CR 614.1c, 614.12, 700.4: "for each creature that died under your
+        // control this turn", where the entering replacement names the
+        // entering permanent's controller as `ControllerOf(EventSubject)`.
+        Some("EventHistory") => entering_history(v),
         _ => Err(shape("enter counter amount")),
+    }
+}
+
+/// A this-turn creature-death tally for the entering permanent's controller
+/// (`ControllerOf(EventSubject)`, CR 614.12, 700.4).
+fn entering_history(v: &Value) -> Result<Num, Refusal> {
+    let h = args(v);
+    if h.get("measure").and_then(Value::str) != Some("Occurrences")
+        || h.get("window").and_then(Value::str) != Some("ThisTurn")
+    {
+        return Err(shape("enter counter amount"));
+    }
+    let Some(z) = h.get("event").and_then(|e| e.get("ZoneChange")) else {
+        return Err(shape("enter counter amount"));
+    };
+    if z.get("from").and_then(Value::str) != Some("Battlefield")
+        || z.get("to").and_then(Value::str) != Some("Graveyard")
+    {
+        return Err(shape("enter counter amount"));
+    }
+    let Some(o) = z.get("objects") else {
+        return Err(shape("enter counter amount"));
+    };
+    let is_creature = |p: &Value| kind(p) == Some("CardType") && args(p).str() == Some("Creature");
+    let is_ctl = |p: &Value| {
+        kind(p) == Some("ControlledBy")
+            && kind(args(p)) == Some("One")
+            && kind(args(args(p))) == Some("ControllerOf")
+            && kind(args(args(args(p)))) == Some("EventSubject")
+    };
+    let parts = if kind(o) == Some("AllOf") {
+        args(o).arr().unwrap_or(&[])
+    } else {
+        &[]
+    };
+    if matches!(parts, [a, b] if (is_creature(a) && is_ctl(b)) || (is_ctl(a) && is_creature(b))) {
+        Ok(Num::Expr(Box::new(Expr::TurnHistory(
+            PlayerSet::One(PlayerRef::You),
+            History::CreatureDiedControlled,
+        ))))
+    } else {
+        Err(shape("enter counter amount"))
     }
 }

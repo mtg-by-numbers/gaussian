@@ -76,6 +76,10 @@ pub const OPPONENT_SEAT_COUNTERS: u8 = 20;
 /// row ([`super::StaticRow::cond_filter`], CR 611.3a, 122.1): decided in the
 /// layer walk against the source's walk entry, counters and status.
 pub const SOURCE_MATCHES: u8 = 21;
+/// Mask bit in [`super::StaticRow::arg`].0 for [`SOURCE_MATCHES`] requiring
+/// that the source's alternative cost was paid (`facts::ALT != 0`, CR 118.9,
+/// 702.176a).
+pub const SOURCE_ALT_PAID: u16 = 1;
 /// Applies only while the cards in its controller's own graveyard have at
 /// least `n` different card types among them ([`super::StaticRow::arg`]
 /// `(0, n)`, CR 611.3a, 205.2a, 404.1, 709.4).

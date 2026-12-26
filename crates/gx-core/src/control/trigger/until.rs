@@ -33,7 +33,7 @@ use gx_state::rng::ChanceSource;
 
 use super::{Ctx, GameStore, StepError, used};
 use crate::exec::{Context, Exec, ExecError, Routine, Work};
-pub use crate::marks::routine::{ENCORE_SAC, MYRIAD_EXILE, UNTIL_RETURN};
+pub use crate::marks::routine::{ENCORE_SAC, MYRIAD_EXILE, UNTIL_RETURN, UNTIL_RETURN_HAND};
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Mode, Opcode};
 
@@ -54,6 +54,19 @@ pub const UNTIL_RETURN_OPS: [Op; 3] = [
         Slot::EventA as u16,
         1,
         0,
+    ),
+    Op::new(Opcode::Ret, 0, 0, 0, 0),
+];
+
+/// The return of [`UNTIL_RETURN_HAND`] (CR 610.3): `MOVE ctx.event_a, #HAND,
+/// #EFFECT; RET`, returning the exiled card to its owner's hand.
+pub const UNTIL_RETURN_HAND_OPS: [Op; 2] = [
+    Op::new(
+        Opcode::Move,
+        (Mode::Ctx as u8) | ((Mode::Imm as u8) << 2) | ((Mode::Imm as u8) << 4),
+        Slot::EventA as u16,
+        crate::exec::zone_code::HAND as u16,
+        gx_state::zone::Cause::Effect as u16,
     ),
     Op::new(Opcode::Ret, 0, 0, 0, 0),
 ];
@@ -245,6 +258,8 @@ fn run_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // 610.3); a program row serves every other.
         let ops = if routine == UNTIL_RETURN {
             Some((&UNTIL_RETURN_OPS[..], &[][..]))
+        } else if routine == UNTIL_RETURN_HAND {
+            Some((&UNTIL_RETURN_HAND_OPS[..], &[][..]))
         } else {
             prog.trigger_by_routine(routine)
                 .map(|t| (t.effect.ops, t.effect.consts))

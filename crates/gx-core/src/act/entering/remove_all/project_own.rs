@@ -7,7 +7,7 @@
 //! controller's graveyard is no such type, and meets no grant for one, with fewer.
 
 use gx_prog::filter::{self as pf, Candidate, FilterCx};
-use gx_state::event::{Event, Regions};
+use gx_state::event::{Event, EventKind as K, Regions};
 use gx_state::zone;
 use gx_view::ce;
 use gx_view::ce::part::{Program, Rel, copy_val, layer, static_cond, zone_bit};
@@ -28,6 +28,7 @@ fn project_own<B: ?Sized>(
     (r, ch, si): (&Regions<'_, B>, &View<'_>, usize),
     ent: &mut Prospective,
     left: u8,
+    staged: &[Event],
     layers: core::ops::RangeInclusive<u8>,
 ) {
     if ent.face & copy_val::PROFILE != 0 {
@@ -38,7 +39,7 @@ fn project_own<B: ?Sized>(
             continue;
         }
         if !gx_state::mutant::on("entering-own-static-condition-ignored")
-            && !holds(prog, (r, ch, si), ent, idx as u8)
+            && !holds(prog, (r, ch, si), ent, idx as u8, staged)
         {
             continue;
         }
@@ -78,6 +79,7 @@ fn holds<B: ?Sized>(
     (r, ch, si): (&Regions<'_, B>, &View<'_>, usize),
     ent: &Prospective,
     idx: u8,
+    staged: &[Event],
 ) -> bool {
     let code = prog.static_cond(ent.card, ent.face, idx);
     if code == static_cond::NONE {
@@ -131,20 +133,51 @@ fn holds<B: ?Sized>(
         static_cond::CITYS_BLESSING => r.seats.get(seat).is_some_and(|s| {
             s.designations & (1u8 << gx_state::event::designation::CITYS_BLESSING) != 0
         }),
-        static_cond::SOURCE_MATCHES => source_matches(prog, ent, idx),
+        static_cond::SOURCE_MATCHES => source_matches(prog, (r, si), ent, idx, mask, staged),
         _ => return true,
     };
     met != not
 }
 
-/// Whether the static's own test of its source (`SOURCE_MATCHES`, "as long as
-/// this has five or more counters on it") passes for the permanent as it would
-/// enter (CR 614.12, 611.3a, 122.1): it has no counters yet and is not
-/// attacking (CR 508.1b), and has the types and subtypes it would enter with.
-/// A row without its filter holds.
-fn source_matches(prog: &dyn Program, ent: &Prospective, idx: u8) -> bool {
+/// Counters of `kind` (`ANY_COUNTER` for any) on `ent` as it enters: existing
+/// counters when transforming in place plus staged `AddCounters` rows (CR 614.12, 616.1f).
+fn entering_counters<B: ?Sized>(
+    r: &Regions<'_, B>,
+    si: usize,
+    ent: &Prospective,
+    kind: u8,
+    staged: &[Event],
+) -> i16 {
+    let any = kind == pf::atom::ANY_COUNTER;
+    let mut total = ent.on_bf.then(|| r.slots.get(si)).flatten().map_or(0, |s| {
+        gx_view::sba_cand::filter_count(r.counter_spill, s, kind) as u32
+    });
+    for ev in staged
+        .iter()
+        .filter(|e| e.kind == K::AddCounters as u8 && e.a == ent.obj)
+    {
+        if any || (ev.c() & 0xff) as u8 == kind {
+            total = total.saturating_add(ev.c() >> 8);
+        }
+    }
+    i16::try_from(total).unwrap_or(i16::MAX)
+}
+
+/// Whether `SOURCE_MATCHES` passes for `ent` as it would enter (CR 614.12,
+/// 611.3a, 122.1), including staged counters (CR 616.1f) and `SOURCE_ALT_PAID`.
+fn source_matches<B: ?Sized>(
+    prog: &dyn Program,
+    (r, si): (&Regions<'_, B>, usize),
+    ent: &Prospective,
+    idx: u8,
+    mask: u16,
+    staged: &[Event],
+) -> bool {
     if gx_state::mutant::on("entering-own-source-filter-ignored") {
         return true;
+    }
+    if mask & static_cond::SOURCE_ALT_PAID != 0 && !ent.alt_paid {
+        return false;
     }
     let Some(f) = prog.static_cond_filter(ent.card, ent.face, idx) else {
         return true;
@@ -162,6 +195,11 @@ fn source_matches(prog: &dyn Program, ent: &Prospective, idx: u8) -> bool {
         obj: ent.obj,
         commander: f.reads_commander() && ent.commander,
         defender: 0,
+        counters: if f.reads_counters() {
+            entering_counters(r, si, ent, f.counter_kind(), staged)
+        } else {
+            0
+        },
         ..Candidate::default()
     };
     let cx = FilterCx {
@@ -179,20 +217,20 @@ pub(super) fn flush_own<B: ?Sized>(
     rc: (&Regions<'_, B>, &View<'_>, usize),
     ent: &mut Prospective,
     left: u8,
-    added: &[Event],
+    (added, staged): (&[Event], &[Event]),
     upto: &mut u8,
     to_layer: u8,
 ) {
     if added.is_empty() {
         if to_layer >= layer::L5 && *upto == 0 {
             *upto = layer::L5;
-            project_own(prog, rc, ent, left, layer::L2..=layer::L5);
+            project_own(prog, rc, ent, left, staged, layer::L2..=layer::L5);
         }
         return;
     }
     for l in [layer::L2, layer::L4, layer::L5] {
         if l > *upto && l <= to_layer {
-            project_own(prog, rc, ent, left, l..=l);
+            project_own(prog, rc, ent, left, staged, l..=l);
             for p in super::super::changed::parts_in(prog, added).filter(|p| p.layer == l) {
                 let you = ent.ctl;
                 apply_part(prog, ent, &p, (you, left), None);

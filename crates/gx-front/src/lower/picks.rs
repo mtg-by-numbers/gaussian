@@ -36,7 +36,7 @@ fn taken(ins: &[Value], at: usize) -> Option<usize> {
     if let Some((used, Ok(_))) = pay_by_doing::pair(ins, at) {
         return Some(used);
     }
-    if let Some((used, Ok(_))) = hand_discard::triple(ins, at)
+    if let Some((used, Ok(_))) = hand_discard::triple(ins, at, 0)
         .or_else(|| picked_discard::run(ins, at))
         .or_else(|| arrive_changes::run(ins, at))
         .or_else(|| note_objects::run(ins, at))

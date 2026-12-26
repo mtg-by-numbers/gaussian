@@ -189,6 +189,10 @@ pub mod static_cond {
     /// `FULL_WALK` and decided by `chars::Walk::cond_holds` against the
     /// source's walk entry, counters and status as they stand.
     pub const SOURCE_MATCHES: u8 = 21;
+    /// Mask bit in `Program::static_cond_arg`.0 for [`SOURCE_MATCHES`]
+    /// requiring that the source's alternative cost was paid (`facts::ALT != 0`,
+    /// CR 118.9, 702.176a).
+    pub const SOURCE_ALT_PAID: u16 = 1;
     /// Applies only while the cards in the source's controller's own
     /// graveyard have at least `n` different card types among them
     /// (`Program::static_cond_arg` `(0, n)`, CR 611.3a, 205.2a, 404.1, 709.4):

@@ -110,6 +110,7 @@ fn split(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
         .or_else(|| super::statics::conditional_list(a))
         .or_else(|| super::stages::abilities(a))
         .or_else(|| super::cmdr::deck_abilities(a))
+        .or_else(|| mech::kw2::impending::abilities(a))
 }
 
 /// Lowers one printed ability `a` and appends it to `card.abilities`,

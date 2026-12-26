@@ -34,6 +34,8 @@ struct Prospective {
     changeling: bool,
     ctl: u8,
     commander: bool,
+    alt_paid: bool,
+    on_bf: bool,
     sig: u128,
     power: i16,
     toughness: i16,
@@ -226,7 +228,8 @@ fn prospective<G: EmitStore + ?Sized>(
         | u128::from(zone_bit::BATTLEFIELD) << pf::sig::ZONE
         | u128::from(st) << pf::sig::STATUS
         | u128::from(printed.keywords & ((1u64 << 48) - 1)) << pf::sig::KEYWORDS;
-    let obj = if ev.kind == gx_state::event::EventKind::SetFace as u8 {
+    let turn = ev.kind == gx_state::event::EventKind::SetFace as u8;
+    let obj = if turn {
         ev.a
     } else {
         ObjRef {
@@ -235,12 +238,21 @@ fn prospective<G: EmitStore + ?Sized>(
         }
         .to_u32()
     };
+    // CR 400.7, 614.12: a resolving spell from the stack carries `facts::ALT` onto the
+    // permanent it becomes, and a permanent transforming in place keeps its own facts word.
+    let alt_paid = ev.cause != Cause::Create as u8
+        && (turn || r.slots.get(si).is_some_and(|s| s.zone == zone::stack(r.n)))
+        && r.facts
+            .get(si)
+            .is_some_and(|&w| gx_state::facts::get(w, gx_state::facts::ALT) != 0);
     Some(Prospective {
         types: printed.types,
         subtypes,
         changeling: printed.keywords & kw::CHANGELING != 0,
         ctl: info.ctl,
         commander: info.commander,
+        alt_paid,
+        on_bf: turn,
         sig,
         power: printed.power,
         toughness: printed.toughness,
@@ -746,7 +758,7 @@ pub(super) fn project_in<G: EmitStore + ?Sized>(
                 (&r, ch, si),
                 &mut ent,
                 left,
-                added,
+                (added, staged),
                 &mut own_upto,
                 e.layer - 1,
             );
@@ -768,7 +780,7 @@ pub(super) fn project_in<G: EmitStore + ?Sized>(
         (&r, ch, si),
         &mut ent,
         left,
-        added,
+        (added, staged),
         &mut own_upto,
         layer::L5,
     );

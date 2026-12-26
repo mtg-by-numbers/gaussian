@@ -1,0 +1,159 @@
+# Four seats. A real adventurer card (Oracle id
+# 0e7405e3-e9e6-4213-a73f-e0c01a7d6721) whose Adventure sorcery has target
+# creature you control deal damage equal to its power to any other target and
+# then sacrifices it (CR 701.21a, 715.3d, 608.2b), and whose 2/2 creature half
+# enters with a +1/+1 counter for each creature that died under your control
+# this turn (CR 614.1c, 700.4). Casting the first Adventure sacrifices a 2/2 to
+# deal 2 to p2; on a second Adventure p3 gains control of the targeted creature
+# in response (Oracle id 634d6357-af76-4e25-8c63-81522bc726f5), making that
+# target illegal so it deals no damage, nobody sacrifices it, and the Adventure
+# still exiles (CR 608.2b, 715.3d); p3 destroys another creature p1 controls and
+# one p2 controls (only p1's deaths count); casting both creature halves from
+# exile enters each with two +1/+1 counters; casting a third on the next turn
+# enters with none.
+scenario a-real-adventure-sacrifices-after-damage-and-creature-enters-with-death-counters
+cites 701.21a 614.1c
+source cr-rule 701.21a
+seats 4
+format commander
+tag adventure sacrifice counter oracle multiplayer
+def "Cinder Mercenary" oracle 0e7405e3-e9e6-4213-a73f-e0c01a7d6721
+def "Field Hound" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Blade Fell" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Sudden Seizure" oracle 634d6357-af76-4e25-8c63-81522bc726f5
+def "Black Gem" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+
+[setup]
+card p1 hand "Cinder Mercenary" as @ss1
+card p1 hand "Cinder Mercenary" as @ss2
+card p1 hand "Cinder Mercenary" as @ss3
+card p1 battlefield "Field Hound" as @h1
+card p1 battlefield "Field Hound" as @h2
+card p1 battlefield "Field Hound" as @h3
+card p1 battlefield "Black Gem" as @gem1
+card p1 battlefield "Black Gem" as @gem2
+card p2 battlefield "Field Hound" as @opp
+card p3 hand "Sudden Seizure" as @grab
+card p3 hand "Blade Fell" as @k1
+card p3 hand "Blade Fell" as @k2
+mana p1 {2}{R}{R}{B}{B}
+mana p3 {6}{R}{B}{B}{B}{B}
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+# First Adventure: @h1 (2/2) deals 2 to p2, then p1 sacrifices @h1; @ss1 goes to exile.
+[actions]
+p1 cast @ss1 face 1 as inset target @h1 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+zone @h1 graveyard
+zone @ss1 exile
+
+# Second Adventure: p3 gains control of @h2 in response. Target 0 ("target
+# creature you control") is now illegal while target 1 (p3) is still legal, so
+# the spell resolves without dealing damage or sacrificing @h2 (CR 608.2b,
+# 701.21a) and still goes to exile on an adventure (CR 715.3d).
+[actions]
+p1 cast @ss2 face 1 as inset target @h2 target p3
+p1 pass
+p2 pass
+p3 cast @grab target @h2
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @h2 battlefield
+controller @h2 p3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 40
+zone @h2 battlefield
+controller @h2 p3
+zone @ss2 exile
+
+# p3 destroys @h3 (dies under p1's control) and @opp (dies under p2's control).
+[actions]
+p1 pass
+p2 pass
+p3 cast @k1 target @h3
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p3 cast @k2 target @opp
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @h3 graveyard
+zone @opp graveyard
+
+# Cast both creature halves from exile on this same turn: exactly two creatures
+# (@h1 and @h3) died under p1's control this turn, so both enter as 4/4s with
+# two +1/+1 counters each.
+[actions]
+p1 cast @ss1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ss1 battlefield
+counter @ss1 +1/+1 2
+power @ss1 4
+toughness @ss1 4
+
+[actions]
+p1 cast @ss2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ss2 battlefield
+counter @ss2 +1/+1 2
+power @ss2 4
+toughness @ss2 4
+
+# Next turn of p1: death tally reset, so casting @ss3 enters with 0 counters.
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 activate @gem1
+p1 activate @gem2
+p1 cast @ss3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ss3 battlefield
+counter @ss3 +1/+1 0
+power @ss3 2
+toughness @ss3 2

@@ -40,6 +40,8 @@ use gx_ir::filter::{ChosenUpTo, Filter, ObjRef, ObjSet, Zone};
 
 /// The engine's "until" return routine (`gx-core::marks::routine::UNTIL_RETURN`).
 pub const ROUTINE: u16 = 0x7F3C;
+/// The engine's "until" return-to-hand routine (`gx-core::marks::routine::UNTIL_RETURN_HAND`).
+pub const ROUTINE_HAND: u16 = 0x7F3F;
 /// The delayed record's subject filter: the ability's own source
 /// (`gx-view::trig_index::filter::SELF`).
 pub const SELF: u16 = 8;
@@ -260,6 +262,60 @@ fn exile_chosen(x: &ChosenUpTo, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
         t.lines.push(String::new());
         t.lines.push(format!("LINK r{o}, #{ROUTINE}"));
         t.lines.push(format!("DELAY #{ROUTINE}, #{SELF}, #{KEY}"));
+        t.lines.push(format!("NEXT #{head}"));
+        let done = t.pc();
+        t.lines[head] = format!("FOR_EACH_IN r{o}, s0, #{done}");
+    }
+    let after = t.pc();
+    if let Some(at) = left {
+        t.lines[at] = format!("JUMP #{after}");
+    }
+    t.this_way.returned |= 1u8.checked_shl(t.this_way.at as u32).unwrap_or(0);
+    Ok(())
+}
+
+/// Compiles `ChooseCards` from a hand to exile that a later `ReturnAfter`
+/// returns to its owner's hand when the source leaves (CR 610.3, 610.3a,
+/// 610.3b): skipped if the source has already left, else chooses and exiles
+/// via `put_from_hand::cards` (leaving the exiled cards in `s0`) and attaches
+/// a `ROUTINE_HAND` return record to each.
+pub(super) fn exile_hand_cards(
+    x: &gx_ir::effect::ChooseCards,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if !c.adds.is_empty()
+        || t.batched
+        || x.to != Some(Destination::Exile)
+        || !matches!(
+            x.set,
+            ObjSet::Zone {
+                zone: Zone::Hand,
+                ..
+            }
+        )
+    {
+        return Err(REFUSED.into());
+    }
+    let a = t.reg()?;
+    let left = if crate::toggle::on("until-exile-unguarded") {
+        None
+    } else {
+        t.lines.push(format!("BASE_PT r{a}, ctx.self, #0"));
+        t.lines.push(format!("ADD r{a}, r{a}, #1"));
+        let at = t.pc();
+        t.lines.push(format!("JUMP_IF r{a}, #{}", at + 2));
+        t.lines.push(String::new());
+        Some(at + 1)
+    };
+    super::put_from_hand::cards(x, c, t)?;
+    if !crate::toggle::on("until-return-dropped") {
+        let o = t.reg()?;
+        let head = t.pc();
+        t.lines.push(String::new());
+        t.lines.push(format!("LINK r{o}, #{ROUTINE_HAND}"));
+        t.lines
+            .push(format!("DELAY #{ROUTINE_HAND}, #{SELF}, #{KEY}"));
         t.lines.push(format!("NEXT #{head}"));
         let done = t.pc();
         t.lines[head] = format!("FOR_EACH_IN r{o}, s0, #{done}");

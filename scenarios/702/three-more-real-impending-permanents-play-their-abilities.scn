@@ -1,0 +1,290 @@
+# Four seats. Three more real enchantment creatures with impending (CR 702.176a):
+# blue (Oracle id 31196f0b-33ee-4981-ac97-24226e8b405f, flying, draw two then
+# discard one), white (Oracle id 7e64b1dc-a238-4bff-98ff-2bea44340568, creates
+# two 2/1 white Insect creature tokens with flying), and red (Oracle id
+# c2db05e0-879b-43e4-9009-37a95fd848dc, deals 4 damage to any target). One copy
+# of each is cast for its impending cost, enters as a noncreature with four time
+# counters, fires its enters trigger, and removes a time counter at its
+# controller's end step; a second copy of each is cast for its printed cost and
+# attacks on the next turn, firing all three attack triggers, verifying the 2/1
+# white flying Insect tokens and the blue permanent's flying in combat.
+scenario three-more-real-impending-permanents-play-their-abilities
+cites 702.176a
+source cr-rule 702.176a
+seats 4
+format commander
+tag keyword cost alternative trigger static counter combat oracle multiplayer
+def "Flood Avatar" oracle 31196f0b-33ee-4981-ac97-24226e8b405f
+def "Mist Avatar" oracle 7e64b1dc-a238-4bff-98ff-2bea44340568
+def "Boiler Avatar" oracle c2db05e0-879b-43e4-9009-37a95fd848dc
+def "Field Hound" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 hand "Flood Avatar" as @u
+card p1 hand "Mist Avatar" as @w
+card p1 hand "Boiler Avatar" as @r
+card p1 hand "Flood Avatar" as @u2
+card p1 hand "Mist Avatar" as @w2
+card p1 hand "Boiler Avatar" as @r2
+card p2 battlefield "Field Hound" as @guard
+mana p1 {17}{U}{U}{U}{U}{W}{W}{W}{W}{R}{R}{R}{R}
+await @t1 "2/1"
+await @t2 "2/1"
+await @t3 "2/1"
+await @t4 "2/1"
+await @t5 "2/1"
+await @t6 "2/1"
+card p1 library "Filler Card" as @d1
+card p1 library "Filler Card" as @d2
+card p1 library "Filler Card" as @d3
+card p1 library "Filler Card" x 14
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+# Blue impending 4 for {1}{U}{U}: flying, enters trigger draws 2 then discards 1.
+[actions]
+p1 cast @u
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @u battlefield
+counter @u time 4
+not-type @u creature
+has-keyword @u flying
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @d1
+
+[expect]
+count p1 hand 6
+count p1 graveyard 1
+
+# White impending 4 for {2}{W}{W}: enters trigger creates two 2/1 white Insect
+# creature tokens with flying.
+[actions]
+p1 cast @w
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w battlefield
+counter @w time 4
+not-type @w creature
+tokens p1 2 creature
+zone @t1 battlefield
+power @t1 2
+toughness @t1 1
+has-keyword @t1 flying
+has-type @t1 creature
+subtype @t1 Insect
+colour @t1 W
+zone @t2 battlefield
+power @t2 2
+toughness @t2 1
+has-keyword @t2 flying
+has-type @t2 creature
+subtype @t2 Insect
+colour @t2 W
+
+# Red impending 4 for {2}{R}{R}: enters trigger deals 4 damage to p2.
+[actions]
+p1 cast @r
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @r battlefield
+counter @r time 4
+not-type @r creature
+life p2 36
+
+# Cast a second copy of each for its printed cost so all three enter as creatures.
+[actions]
+p1 cast @u2
+p1 choose no
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @d2
+p1 cast @w2
+p1 choose no
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @r2
+p1 choose no
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @u2 battlefield
+counter @u2 time 0
+has-type @u2 creature
+has-keyword @u2 flying
+zone @w2 battlefield
+counter @w2 time 0
+has-type @w2 creature
+tokens p1 4 creature
+zone @r2 battlefield
+counter @r2 time 0
+has-type @r2 creature
+life p2 32
+
+# At p1's end step only the three impending copies remove a time counter.
+[actions]
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p1 order 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @u time 3
+counter @w time 3
+counter @r time 3
+
+# Next turn of p1: attack p2 with @u2, @w2, and @r2 to play all three attack
+# triggers and @u2's printed flying against p2's ground creature @guard.
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @u2 p2
+p1 attack @w2 p2
+p1 attack @r2 p2
+p1 attack done
+p1 order 0
+p1 order 1
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @d3
+
+[expect]
+life p3 36
+tokens p1 6 creature
+zone @t5 battlefield
+power @t5 2
+toughness @t5 1
+has-keyword @t5 flying
+has-type @t5 creature
+subtype @t5 Insect
+colour @t5 W
+zone @t6 battlefield
+power @t6 2
+toughness @t6 1
+has-keyword @t6 flying
+has-type @t6 creature
+subtype @t6 Insect
+colour @t6 W
+count p1 graveyard 3
+
+# Declare blockers: @guard can block @w2, but cannot block @u2 because of flying.
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @guard @w2
+not-offered block @guard @u2
+
+[actions]
+p2 block @guard @w2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @guard graveyard
+life p2 22

@@ -20,6 +20,12 @@ pub(super) fn spell_fact(n: &Value) -> Option<(u8, u8)> {
         Expr::TurnHistory(PlayerSet::Opponents(PlayerRef::You), History::DamageTaken) => {
             Some((counted::OPP_DAMAGE, 0))
         }
+        Expr::TurnHistory(PlayerSet::One(PlayerRef::You), h) => {
+            crate::routine::m1p::history::id(*h)
+                .ok()
+                .and_then(|id| u8::try_from(id).ok())
+                .map(|id| (counted::TALLY, id))
+        }
         // CR 702.51c: the creatures that convoked the spell, times a constant.
         Expr::ConvokeCount(ObjRef::Source) => Some((counted::CONVOKED, 1)),
         Expr::Mul(Value::Fixed(k), Value::Expr(c)) | Expr::Mul(Value::Expr(c), Value::Fixed(k))
