@@ -634,7 +634,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         Cond::FlipWonBy(p) => player_ref(*p, seen),
         Cond::EventSubjectIs(f) => filter(f, seen),
         // Seam M1-combat (M1Z-8).
-        Cond::DuringStep(_) => {}
+        Cond::DuringStep(_) | Cond::DuringCombat => {}
         // M1P-0b (seam M1P).
         Cond::ActivePlayerIs(p) => player_ref(*p, seen),
         // M1P-5c: a tally of the opponents names no target.

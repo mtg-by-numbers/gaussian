@@ -450,6 +450,7 @@ fn tests_source(e: &Effect) -> bool {
             | Cond::EventSubjectIs(_) => false,
             // Seam M1-combat (M1Z-8): the turn's step, not the source.
             Cond::DuringStep(_)
+            | Cond::DuringCombat
             | Cond::ActivePlayerIs(_)
             | Cond::OpponentHistory(..)
             | Cond::OpponentCounters(..)

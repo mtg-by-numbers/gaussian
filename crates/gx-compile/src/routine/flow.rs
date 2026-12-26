@@ -712,6 +712,7 @@ pub(super) fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
         C::EventSubjectIs(f) => super::m1z_13::event_subject_is(f, c, t)?,
         // CR 500.1, 603.4 (seam M1-combat): built by M1Z-8.
         C::DuringStep(st) => cmps::step_now(*st, t)?,
+        C::DuringCombat => cmps::not_built()?,
         // CR 702.105a, 508.1, 603.4: the source's defending player, again as it resolves.
         C::DefenderHasMostLife => super::players::defender_most_life(t)?,
         // CR 102.1 (seam M1P): built by the history lane.

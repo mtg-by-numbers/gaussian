@@ -1,0 +1,96 @@
+# Two seats. A combat-only opponent cast ban holds through declare blockers and
+# combat damage steps and lifts when its creature loses all abilities mid-combat;
+# casting the back face of a modal double-faced turn ban binds opponents on its
+# controller's turn.
+scenario a-real-combat-ban-checks-combat-steps-ability-loss-and-back-face
+cites 601.3 101.2
+source cr-rule 601.3
+seats 2
+format duel
+tag cast prohibition combat oracle
+def "Combat Opp Ban" oracle 17475cf0-661d-4361-827b-1e4d638089f1
+def "Ability Strip" oracle c1cbbda0-e02b-4b9c-8669-ea87ca629520
+def "DFC Ban" oracle c867a778-97ef-4872-b890-b088b96a1281
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Burn Instant" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Land W" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Land G" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Land U" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Land R" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+autopay
+card p1 battlefield "Combat Opp Ban" as @cban
+card p1 battlefield "Bear" as @atk
+card p2 battlefield "Bear" as @blk
+card p1 hand "Ability Strip" as @strip
+card p1 hand "DFC Ban" as @dfc
+card p2 hand "Burn Instant" as @p2_burn
+card p1 battlefield "Land W" x 4
+card p1 battlefield "Land G" x 3
+card p1 battlefield "Land U" x 3
+card p2 battlefield "Land R" x 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-face @dfc 0
+castable-face @dfc 1
+
+[actions]
+p1 cast @dfc face 1
+p1 pass
+p2 pass
+
+[expect]
+zone @dfc battlefield
+stats @dfc 6 6
+
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority main1
+not-castable @p2_burn
+
+[actions]
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack @blk p1
+p2 pass
+p1 pass
+p1 block @atk @blk
+p1 block done
+
+[expect]
+decision p2 priority blockers
+not-castable @p2_burn
+
+[actions]
+p2 pass
+p1 pass
+p1 choose target p2
+p2 pass
+p1 pass
+p1 choose 0
+
+[expect]
+decision p2 priority damage
+not-castable @p2_burn
+
+[actions]
+p2 pass
+p1 cast @strip
+p1 pass
+p2 pass
+
+[expect]
+decision p2 priority damage
+castable @p2_burn

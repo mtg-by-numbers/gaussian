@@ -250,6 +250,10 @@ pub const YOUR_TURN: u16 = 0x200;
 /// while the event's player is the active player ("the first time during each
 /// of their turns", CR 102.1, 603.2).
 pub const EVENT_TURN: u16 = 0x2000;
+/// A flag on a [`super::cond::TURN_HISTORY`] row's id: read the tally of the
+/// event's or affected player (`EventSubject`) rather than the controller
+/// (CR 500.4, 601.3).
+pub const EVENT_SEAT: u16 = 0x4000;
 
 /// Set in the `n` of a [`super::leg::REQUIRES_CONTROL`] leg that compares a
 /// this-turn tally with a constant instead of counting permanents (CR 602.5b,

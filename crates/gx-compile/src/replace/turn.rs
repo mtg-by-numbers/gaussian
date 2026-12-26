@@ -46,14 +46,20 @@ pub(super) fn on_your_turn(
     Ok(())
 }
 
-/// Compiles `Repl::When { cond, repl }` into `out`, gating each row with `COND_BASE | k`.
-pub(super) fn when_cond(
+/// Compiles a pure game-state IR condition for a `Program::repl_cond` row
+/// (CR 614.1, 615.1, 611.3a, 601.3); `allow_actor` admits event/caster-subject
+/// checks (`cond::ACTIVE` bit 1, `tally::EVENT_SEAT`).
+pub(crate) fn repl_cond(
     ir_cond: &IrCond,
-    inner: &Repl,
-    out: &mut Vec<ReplDef>,
-    pf: &mut ProgFilters<'_>,
-) -> Result<(), Refusal> {
-    let c = crate::routine::flow::row::cond_of_ir(ir_cond, pf.st)?;
+    st: &Subtypes,
+    allow_actor: bool,
+) -> Result<Cond, Refusal> {
+    let c = if allow_actor {
+        crate::routine::m1p::history::row_for(ir_cond, true)
+            .or_else(|_| crate::routine::flow::row::cond_of_ir(ir_cond, st))?
+    } else {
+        crate::routine::flow::row::cond_of_ir(ir_cond, st)?
+    };
     let ok = c.filter.ops_n == 0
         && (matches!(
             c.kind,
@@ -67,13 +73,30 @@ pub(super) fn when_cond(
                 | cond::MONARCH
                 | cond::CITYS_BLESSING
                 | cond::RENOWNED
-        ) || (c.kind == cond::TURN_HISTORY
-            && c.tally_id()
-                .is_some_and(|id| id < gx_prog::spell::tally::WATCH_FROM))
+                | cond::DURING_COMBAT
+        ) || (c.kind == cond::ACTIVE && (allow_actor || c.value & 2 == 0))
+            || (c.kind == cond::TURN_HISTORY
+                && c.tally_id().is_some_and(|id| {
+                    let actor = id & gx_prog::spell::tally::EVENT_SEAT != 0;
+                    (!actor || allow_actor)
+                        && (id & !gx_prog::spell::tally::EVENT_SEAT)
+                            < gx_prog::spell::tally::WATCH_FROM
+                }))
             || (c.kind == cond::MAX_SPEED && c.value != 1));
     if !ok {
         return Err("engine:conditional replacement condition".into());
     }
+    Ok(c)
+}
+
+/// Compiles `Repl::When { cond, repl }` into `out`, gating each row with `COND_BASE | k`.
+pub(super) fn when_cond(
+    ir_cond: &IrCond,
+    inner: &Repl,
+    out: &mut Vec<ReplDef>,
+    pf: &mut ProgFilters<'_>,
+) -> Result<(), Refusal> {
+    let c = repl_cond(ir_cond, pf.st, false)?;
     let n = out.len();
     row(inner, out, pf)?;
     let conds = pf

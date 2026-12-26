@@ -115,7 +115,15 @@ pub(in crate::control::cast) fn payable<
     face: u8,
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
-    let Some(card) = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.card) else {
+    let Some((card, from)) = ({
+        let r = cx.g.regions();
+        r.slots.get(usize::from(slot)).map(|s| {
+            (
+                s.card,
+                crate::target::code_of(s.zone, r.n).unwrap_or(crate::exec::zone_code::EXILE),
+            )
+        })
+    }) else {
         return Ok(false);
     };
     let (Some(c), Some(mut spell)) = (prog.madness_cost(card, face), prog.spell(card, face)) else {
@@ -129,7 +137,7 @@ pub(in crate::control::cast) fn payable<
     apply_x(prog, card, face, &mut spell);
     spell.timing = Timing::Instant;
     // CR 101.2, 601.3: "can't" beats the permission.
-    let asked = (card, face, super::MADNESS);
+    let asked = (card, face, super::MADNESS, from);
     super::super::ban::casting(cx, seat, asked, spell.x != 0, |cx| {
         super::testable(cx, seat, (slot, card), &spell, false, face)
     })
