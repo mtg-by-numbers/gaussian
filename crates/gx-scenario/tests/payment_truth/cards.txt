@@ -8,10 +8,12 @@
 #   ABILITY  COST > MANA NOTES, or `grant TYPE COST > MANA`: every permanent of that type has it too
 #   COST     T tap it; S sacrifice it; S:c sacrifice a creature; S:oc another creature;
 #            A:2c tap two untapped creatures; X3 exile three cards from one's graveyard;
+#            C:oa exile another artifact, from the battlefield or one's graveyard (craft);
 #            {1B} mana; L1 pay 1 life
 #   MANA     WUBRGC, * is one of any colour; | between choices; any2 two of any one colour;
 #            diff2 two of different colours; max as much {G} as the greatest power among one's creatures
 #   NOTES    life+1, life-2 as it resolves; mate+1 the same, with another mutant beside it; once each turn;
+#            more it does something else too that changes nothing here, as life for another player;
 #            after1 an activated ability that makes no mana is printed before it;
 #            pow8 creatures of total power 8 needed; big4 a creature of power 4 needed
 # spell ID COST NOTES     a small letter in COST is that colour or 2 life; life3 also costs 3 life;
@@ -30,8 +32,8 @@ perm 05d24b0c-904a-46b6-b42a-96a4d91a0dd4 l 0 : T > C
 # Mana and life at once.
 perm 1b3d7fce-e9fe-4176-9d9a-472415826cdd a 0 : T > C life+1
 perm c0d20e66-deb6-4a20-a2c1-8a79514e3792 cm 1 : T > G mate+1
-perm d33c3fbb-8306-4c2d-b0dd-88f12639da94 l 0 : T > C ; T > R|G
-perm a94bb381-74e2-488f-896d-a017a2b568ab cd 2 : T > G|U
+perm d33c3fbb-8306-4c2d-b0dd-88f12639da94 l 0 : T > C ; T > R|G more
+perm a94bb381-74e2-488f-896d-a017a2b568ab cd 2 : T > G|U more
 perm 351091cb-1263-4202-9447-021c6019cff1 cfd 1 : T L1 > G
 perm 026f4a4b-eedd-44e1-9d37-ca4fb8d6db98 l 0 : T L1 > U|R
 perm 262a5d83-506c-4781-9bc9-1a2b5d83955c l 0 : T L1 > G|W
@@ -229,3 +231,5 @@ host 94e8b0a9-44a1-4dce-8d44-78681ae638a1 l 0 2 {3} T L1 : T > C
 host 9a691e96-fb47-4c23-a063-3b287c51147b c 2 0 {1} T L1 :
 
 mod b86d3142-568a-4eea-b1ae-5fcfc1453533 2
+# What it exiles is no sacrifice, and the payment search has no row for it.
+host 2420828e-b886-42d3-81ba-8ee81b6e1eb8 a 0 0 {2W} S C:oa :

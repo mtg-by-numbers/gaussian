@@ -88,6 +88,8 @@ pub struct Terms {
     pub may: Loss,
     /// Whether a permanent stays that has a mana ability which does not give it up.
     pub sources: bool,
+    /// Whether the payer has life left once the mana is made (CR 119.4, 704.5a).
+    pub lives: bool,
     /// Abilities that it does without, by slot and number.
     pub not: [Option<(u16, u8)>; NOT],
     /// The price in place of the one the play has as it stands, if a choice changes it.
@@ -99,6 +101,7 @@ impl Terms {
     pub const ANY: Self = Self {
         may: ALL,
         sources: false,
+        lives: false,
         not: [None; NOT],
         price: None,
     };
@@ -110,6 +113,9 @@ impl Terms {
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         b: &mut Board,
     ) -> (Loss, [u32; SLOT_WORDS]) {
+        if self.lives {
+            b.life = b.life.max(1);
+        }
         if self.may == ALL && self.not.iter().all(Option::is_none) && !self.sources {
             return (0, [0; SLOT_WORDS]);
         }
