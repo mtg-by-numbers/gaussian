@@ -1761,13 +1761,14 @@ Phyrexian symbol) is one question for each. Automatic payment asks it and makes 
 
 `control::question::offered` puts it in the list of plays: whether a cast or an activated ability that is
 not begun is listed for what it costs. The count over the sources answers where nothing could be wanted
-twice. Everywhere else each way to pay is asked: one yes lists the play, a no to all hides it. At `Limit`,
-and for a play that cannot be asked about yet (`packed::Left`: a part of an ability's cost that reads X, a
-price that depends on the target, the cost of a mode), the judge's answer stands. An ability with `{X}` is
-asked about at the least X that leaves its targets legal (`question_listed::least_x`; CR 107.3a, 601.2c).
-Each question may cost the same, however many the list asks, and no answer is kept, so what it says of a
-play does not depend on the others. A mana ability that costs mana is still the judge's question, out of
-one budget for the listing (#7517).
+twice. Life could be, where a mana ability pays some and all of them could take more than there is, as a
+cost or as they resolve (CR 119.4; `Met::life_tight`). Where something could, each way to pay is asked: one
+yes lists the play, a no to all hides it. At `Limit`, and for a play that cannot be asked about yet
+(`packed::Left`: a part of an ability's cost that reads X, a price that depends on the target, the cost of
+a mode), the judge's answer stands. An ability with `{X}` is asked about at the least X that leaves its
+targets legal (`question_listed::least_x`; CR 107.3a, 601.2c). Each question may cost the same, however
+many the list asks, and no answer is kept, so what it says of a play does not depend on the others. A mana
+ability that costs mana is still the judge's question, out of one budget for the listing (#7517).
 
 A spell whose own cost takes more life than there is can still be cast if a mana ability gives enough life
 first, and only a total with mana in it lets one be used (CR 119.4, 601.2g). So a cast for no mana is

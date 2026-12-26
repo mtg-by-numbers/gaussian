@@ -94,3 +94,5 @@
 7049 no cast 655a2b78 dear life 5 : 4d18bcba c0d20e66 feb4fcec
 7620 yes window use af6124cf life 5 : 56719f6a 695ce90b
 7620 yes window use 2d92a035 life 3 : 420290d9 68ac061a
+7620 no cast cc7dcb89 life 1 : 20347559 695ce90b
+7620 yes cast cc7dcb89 life 2 : 20347559 695ce90b
