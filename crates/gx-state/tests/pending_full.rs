@@ -7,7 +7,7 @@ use gx_state::event::emit::{NO_LKI, TRIG_RECORD_WORDS, bytes_to_words, pending_t
 use gx_state::event::{EmitError, Event, EventKind as K, emit, open_mark, rollback};
 use gx_state::journal::{Capacity, CapacityExceeded, NoJournal, Undo};
 use gx_state::store::d08_triggers::Pending;
-use gx_state::store::{n2, n4, n8, older_pending_rows};
+use gx_state::store::{n2, n4, n8};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 
 macro_rules! full {
@@ -16,7 +16,7 @@ macro_rules! full {
         fn $name() {
             type St = $m::Store;
             assert_eq!($m::PENDING_ROWS, $rows);
-            assert!($m::PENDING_ROWS >= older_pending_rows($m::S));
+            assert!($m::PENDING_ROWS >= $m::S / 4);
             let mut g = Box::new(St::EMPTY);
             let mut d = Box::new($m::Derived::ZERO);
             let to = pack_dest(zone::battlefield($m::N), Pos::Bottom);

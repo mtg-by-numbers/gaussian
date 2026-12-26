@@ -23,6 +23,10 @@ use crate::payment::search::Answer as Told;
 /// The ways to pay the printed cost of a cast: a cost choice has two.
 const PRINTED: Range<u8> = 0..2;
 
+/// The ways to pay the cost of an ability: one that can take objects from two zones has one for each
+/// number of them from the battlefield (CR 702.167a).
+const DIVIDED: Range<u8> = 0..9;
+
 /// The most ways to pay its symbols a play is asked about with, each a question.
 const SYMBOLS: usize = 16;
 
@@ -66,7 +70,7 @@ pub(in crate::control) fn activation<
     (slot, i): (u16, u8),
 ) -> Option<bool> {
     let play = code(class::ACTIVATE, activate::operand(slot, i));
-    says(cx, seat, play, 0..1)
+    says(cx, seat, play, DIVIDED)
 }
 
 /// What the search says of the play `code` with its cost paid one of the `ways`; `None` where it does
@@ -79,9 +83,8 @@ fn says<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     code: u32,
     ways: Range<u8>,
 ) -> Option<bool> {
-    // Engine point (wrong): the count and the judge alone make the list. So they do while any other
-    // wrong engine is on: their scenarios test them.
-    if gx_state::mutant::on("listing-search-unasked") || gx_state::mutant::any() {
+    // While a wrong engine is on, the count and the judge answer alone: their scenarios test them.
+    if gx_state::mutant::any() {
         return None;
     }
     gx_state::mutant::trial::asked(code);
@@ -110,8 +113,10 @@ fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                     Told::No => {}
                     Told::Limit(_) => sure = false,
                 },
-                // A cost with no choice is paid one way.
-                Err(Left::Skip(Skip::NoPlay)) if way == 1 => break,
+                // Past the last way; a cost with no choice is paid one way.
+                Err(Left::Skip(Skip::NoPlay)) if way != 0 && way != OTHER => {
+                    return sure.then_some(false);
+                }
                 Err(_) => sure = false,
             }
         }

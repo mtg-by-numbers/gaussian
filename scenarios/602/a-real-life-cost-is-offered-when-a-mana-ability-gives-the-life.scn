@@ -1,0 +1,23 @@
+# An ability costs {2} and 2 life, and its controller has 1 life and {C}. An artifact taps for {C} and gives 1
+# life, before the cost is paid (CR 119.4, 601.2g, 602.2b), so the ability is offered (#7467).
+scenario a-real-life-cost-is-offered-when-a-mana-ability-gives-the-life
+cites 602.2b 119.4 601.2g
+source cr-rule 602.2b
+seats 2
+format duel
+tag activate mana cost oracle
+def "Card A" oracle a5e3ca74-ec33-4679-9366-8b1a45048783
+def "Card B" oracle 1b3d7fce-e9fe-4176-9d9a-472415826cdd
+
+[setup]
+life p1 1
+card p1 battlefield "Card A" as @host
+card p1 battlefield "Card B" as @gives
+mana p1 {C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @host 0

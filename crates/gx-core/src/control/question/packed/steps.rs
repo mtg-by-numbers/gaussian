@@ -40,13 +40,24 @@ pub fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     of: Of,
 ) -> Result<(Said, Option<Way>), Left> {
+    ask_at(cx, seat, of, None)
+}
+
+/// [`ask`] at the price `at`, if there is one.
+pub fn ask_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    of: Of,
+    at: Option<Price>,
+) -> Result<(Said, Option<Way>), Left> {
     let mut b = Board::NONE;
-    fill(cx, seat, of, &mut b)?;
+    fill(cx, seat, of, at, &mut b)?;
     let said = real::within(cx, |cx| {
         let mut steps = Steps {
             cx,
             seat,
             of,
+            price: at,
             total: (b.total, b.admit),
             way: [Log::start(&b); 1 + LEVELS as usize],
             at: 0,
@@ -120,6 +131,7 @@ struct Steps<'c, 'a, 'e, J, L: ?Sized, G: GameStore, C> {
     cx: &'c mut Ctx<'a, 'e, J, L, G, C>,
     seat: u8,
     of: Of,
+    price: Option<Price>,
     /// The total as it was locked, and the mana it admits.
     total: (Pips, u128),
     /// The way to the board before each open step, and to the one that stands.
@@ -214,7 +226,7 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Steps<'_, '
             Went::Short | Went::Fails => return Ok(Made::Fails),
             Went::Asks(_) | Went::Unseen | Went::Far => return Ok(Made::Unseen),
         }
-        if fill(self.cx, self.seat, self.of, to).is_err() {
+        if fill(self.cx, self.seat, self.of, self.price, to).is_err() {
             return Ok(Made::Unseen);
         }
         (to.total, to.admit) = self.total;

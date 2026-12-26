@@ -1,0 +1,23 @@
+# An ability costs {1} and 1 life, and its controller has 1 life. The one source of mana deals 1 damage to its
+# controller as it is tapped, so no life is left for the cost (CR 119.4, 601.2g, 602.2b): it is not offered
+# (#7516).
+scenario a-real-life-cost-is-not-offered-beside-mana-that-hurts
+cites 602.2b 119.4 601.2g
+source cr-rule 602.2b
+seats 2
+format duel
+tag activate mana cost oracle
+def "Card A" oracle a5827d57-ae8b-44b0-a81b-3d191a0ba2fa
+def "Card B" oracle 20347559-95a9-4689-bb79-c5bb3809b719
+
+[setup]
+life p1 1
+card p1 battlefield "Card A" as @host
+card p1 battlefield "Card B" as @hurts
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @host 0

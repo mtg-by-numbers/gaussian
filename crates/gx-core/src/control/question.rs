@@ -32,6 +32,7 @@ use gx_view::repl_index;
 mod act;
 pub(super) mod after;
 pub(super) mod ask;
+pub(super) mod choice;
 mod gain;
 pub(super) mod given;
 pub(super) mod hand;

@@ -28,9 +28,9 @@
 
 use core::mem::offset_of;
 
-use crate::codec::{CodecError, Reader, check_blob, seal};
+use crate::codec::{CodecError, Reader, check_blob, seal, section_range};
 use crate::schema::d12_state_blob::BlobHeader;
-use crate::schema::{Section, Wire, frame};
+use crate::schema::{Section, Wire};
 use gx_state::event::emit::{
     CHOOSE_KIND, MAX_SETS, RESOLVE_KIND, choose_pick, frame as fr, set_tail,
 };
@@ -98,17 +98,9 @@ pub const N8: Layout = Layout {
     seats: crate::schema::n8::SEATS,
 };
 
-/// The payload range of section `name`.
-fn payload(sections: &[Section], name: &str) -> Option<(usize, usize)> {
-    let mut at = BlobHeader::BYTES;
-    for s in sections {
-        let start = at + frame::SIZE;
-        if s.name == name {
-            return Some((start, start + s.bytes));
-        }
-        at = start + s.bytes;
-    }
-    None
+/// The payload range of section `name` in a checked blob.
+fn payload(blob: &[u8], sections: &[Section], name: &str) -> Option<(usize, usize)> {
+    section_range(blob, sections, name)
 }
 
 fn u16_at(b: &[u8], at: usize) -> u16 {
@@ -159,7 +151,7 @@ pub fn redact(layout: &Layout, blob: &[u8], seat: u8, out: &mut [u8]) -> Result<
         .ok_or(CodecError::Truncated { at: 0, need: end })?;
     dst.copy_from_slice(src);
     let n = usize::from(layout.seats);
-    let (s0, s1) = payload(layout.sections, "slots").ok_or(CodecError::Hash)?;
+    let (s0, s1) = payload(blob, layout.sections, "slots").ok_or(CodecError::Hash)?;
     let slots = dst
         .get_mut(s0..s1)
         .ok_or(CodecError::Truncated { at: s0, need: s1 })?;
@@ -168,7 +160,7 @@ pub fn redact(layout: &Layout, blob: &[u8], seat: u8, out: &mut [u8]) -> Result<
             blank(r);
         }
     }
-    let (l0, l1) = payload(layout.sections, "links").ok_or(CodecError::Hash)?;
+    let (l0, l1) = payload(blob, layout.sections, "links").ok_or(CodecError::Hash)?;
     let (head, links) = dst
         .split_at_mut_checked(l0)
         .ok_or(CodecError::Truncated { at: l0, need: l1 })?;
@@ -194,8 +186,8 @@ pub fn redact(layout: &Layout, blob: &[u8], seat: u8, out: &mut [u8]) -> Result<
             );
         }
     }
-    let (c0, c1) = payload(layout.sections, "control").ok_or(CodecError::Hash)?;
-    let (f0, f1) = payload(layout.sections, "frames").ok_or(CodecError::Hash)?;
+    let (c0, c1) = payload(blob, layout.sections, "control").ok_or(CodecError::Hash)?;
+    let (f0, f1) = payload(blob, layout.sections, "frames").ok_or(CodecError::Hash)?;
     let (head, tail) = dst
         .split_at_mut_checked(f0)
         .ok_or(CodecError::Truncated { at: f0, need: f1 })?;

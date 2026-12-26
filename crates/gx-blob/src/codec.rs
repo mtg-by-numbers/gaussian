@@ -18,11 +18,12 @@
 use crate::schema::d12_state_blob::BlobHeader;
 use crate::schema::{self, CR_EDITION, LEVEL_L0, LEVEL_L1, MAGIC, Section, Wire};
 use gx_state::journal::MarkBuffer;
-use gx_state::store::d08_triggers::Pending;
-use gx_state::zone;
 
 mod check;
+mod pending;
 pub(crate) use check::{check_store, mark_parts, put_marks};
+pub use pending::{SparsePending, SparsePendingMut};
+pub(crate) use pending::{section_range, used_pending_count, validate_pending};
 
 /// Why a blob could not be written or read.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -134,6 +135,11 @@ pub enum Invalid {
     CardTable,
     /// The mark section is malformed.
     Marks(gx_state::journal::WireError),
+    /// The pending section's free mask has a non-zero padding bit past the last row.
+    PendingPad {
+        /// Index of the first mask word with a non-zero padding bit.
+        word: u8,
+    },
 }
 
 /// A cursor writing into a caller's buffer.
@@ -246,6 +252,10 @@ impl ObjectOrder for SlotOrder {
 
 /// A section payload that writes itself (object-safe [`Wire`]).
 pub trait Put {
+    /// Payload bytes this section writes (defaults to the section's fixed length).
+    fn put_len(&self, default: usize) -> usize {
+        default
+    }
     /// Writes the payload.
     fn put_dyn(&self, w: &mut Writer<'_>) -> Result<(), CodecError>;
 }
@@ -263,8 +273,8 @@ impl<T: Wire> Put for T {
 }
 
 impl<T: Wire> Get for T {
-    fn get_dyn(&mut self, bytes: usize, r: &mut Reader<'_>) -> Result<(), CodecError> {
-        self.get_first(bytes, r)
+    fn get_dyn(&mut self, _bytes: usize, r: &mut Reader<'_>) -> Result<(), CodecError> {
+        self.get(r)
     }
 }
 
@@ -317,8 +327,9 @@ fn put_frame(w: &mut Writer<'_>, s: &Section) -> Result<(), CodecError> {
     w.bytes(&len.to_le_bytes())
 }
 
-/// Reads a frame and checks it against `s`.
-fn check_frame(r: &mut Reader<'_>, s: &Section) -> Result<(), CodecError> {
+/// Reads a frame, checks tag and version against `s`, and for fixed sections
+/// checks exact length; returns the frame's payload length.
+fn check_frame(r: &mut Reader<'_>, s: &Section) -> Result<u32, CodecError> {
     let at = r.at();
     let tag = r.u16()?;
     let version = r.u16()?;
@@ -337,14 +348,14 @@ fn check_frame(r: &mut Reader<'_>, s: &Section) -> Result<(), CodecError> {
             want: s.version,
         });
     }
-    if len as usize != s.bytes {
+    if s.tag != schema::PENDING_TAG && len as usize != s.bytes {
         return Err(CodecError::Length {
             tag,
             found: len,
             want: s.bytes as u32,
         });
     }
-    Ok(())
+    Ok(len)
 }
 
 /// Writes each section's frame and payload.
@@ -354,7 +365,11 @@ pub fn put_all(
     w: &mut Writer<'_>,
 ) -> Result<(), CodecError> {
     sections.iter().zip(fields).try_for_each(|(s, f)| {
-        put_frame(w, s)?;
+        let s = Section {
+            bytes: f.put_len(s.bytes),
+            ..*s
+        };
+        put_frame(w, &s)?;
         f.put_dyn(w)
     })
 }
@@ -366,29 +381,20 @@ pub fn get_all(
     r: &mut Reader<'_>,
 ) -> Result<(), CodecError> {
     sections.iter().zip(fields).try_for_each(|(s, f)| {
-        check_frame(r, s)?;
-        f.get_dyn(s.bytes, r)
+        let len = check_frame(r, s)?;
+        f.get_dyn(len as usize, r)
     })
 }
 
-/// The pending rows from `rows` on empty and free, whatever the mask of a shorter table
-/// said past its last row (its padding bits are zero, "in use").
-pub(crate) fn free_from(pending: &mut [Pending], free: &mut [u32], rows: usize) {
-    let len = pending.len();
-    for (i, p) in pending.iter_mut().enumerate().skip(rows) {
-        *p = Pending::ZERO;
-        zone::set_bit(free, i, true);
-    }
-    for i in len.max(rows)..free.len() * 32 {
-        zone::set_bit(free, i, false);
-    }
-}
-
-/// Every frame checked and every payload skipped: the end of the sections.
-fn validate(sections: &[Section], r: &mut Reader<'_>) -> Result<usize, CodecError> {
+/// Every frame checked and every payload validated/skipped: the end of the sections.
+fn validate(sections: &[Section], seats: u8, r: &mut Reader<'_>) -> Result<usize, CodecError> {
     sections.iter().try_for_each(|s| {
-        check_frame(r, s)?;
-        r.take(s.bytes).map(|_| ())
+        let len = check_frame(r, s)?;
+        if s.tag == schema::PENDING_TAG {
+            validate_pending(s, seats, len, r)
+        } else {
+            r.take(s.bytes).map(|_| ())
+        }
     })?;
     Ok(r.at())
 }
@@ -511,7 +517,7 @@ pub(crate) fn check_blob(
     let mut h = BlobHeader::ZERO;
     h.get(&mut r)?;
     let want = check_header(&h, schema, seats)?;
-    let end = validate(sections, &mut r)?;
+    let end = validate(sections, seats, &mut r)?;
     let mark = match bytes.len() > end {
         true if h.level == LEVEL_L1 => Some(mark_frame(&mut r, sections, bytes.len())?),
         true => return Err(CodecError::Trailing { at: end }),
@@ -527,26 +533,6 @@ pub(crate) fn check_blob(
         end,
         mark,
     })
-}
-
-/// [`check_blob`] against `now`, or against `older` when a section has the length it has
-/// there: a game saved before its table grew (#6576). Returns the table that fits.
-fn check_either<'a, const K: usize>(
-    bytes: &[u8],
-    (now, older): (&'a [Section; K], &'a [Section; K]),
-    schema: u16,
-    seats: u8,
-) -> Result<(&'a [Section; K], Checked), CodecError> {
-    match check_blob(bytes, now, schema, seats) {
-        Err(CodecError::Length { tag, found, .. })
-            if older
-                .iter()
-                .any(|s| s.tag == tag && s.bytes == found as usize) =>
-        {
-            check_blob(bytes, older, schema, seats).map(|c| (older, c))
-        }
-        c => c.map(|c| (now, c)),
-    }
 }
 
 /// The mark section's frame (tag one past the last region's, 12 "L1
@@ -614,8 +600,9 @@ macro_rules! codec {
             }
 
             fn encode_with<O: ObjectOrder>(&self, order: &O, out: &mut [u8]) -> Result<usize, CodecError> {
-                if out.len() < Self::BYTES {
-                    return Err(CodecError::Space { need: Self::BYTES, have: out.len() });
+                let need = schema::$m::encoded_bytes(self);
+                if out.len() < need {
+                    return Err(CodecError::Space { need, have: out.len() });
                 }
                 let mut w = Writer::new(out);
                 BlobHeader::ZERO.put(&mut w)?;
@@ -640,12 +627,8 @@ macro_rules! codec {
             }
 
             fn decode(&mut self, bytes: &[u8]) -> Result<(), CodecError> {
-                let (s, c) = check_either(
-                    bytes,
-                    (&schema::$m::SECTIONS, &schema::$m::OLDER),
-                    Self::SCHEMA,
-                    Self::SEATS,
-                )?;
+                let s = &schema::$m::SECTIONS;
+                let c = check_blob(bytes, s, Self::SCHEMA, Self::SEATS)?;
                 check_store(bytes, s, &c, &gx_state::store::$m::Store::EMPTY.slots)?;
                 let marks = match c.mark {
                     Some(at) => {
@@ -659,7 +642,7 @@ macro_rules! codec {
                 let body = bytes.get(..c.end).ok_or(CodecError::Truncated { at: 0, need: c.end })?;
                 let mut r = Reader::new(body);
                 r.take(BlobHeader::SIZE)?;
-                schema::$m::get(self, s, &mut r)?;
+                schema::$m::get(self, &mut r)?;
                 if let Some((used, marks)) = marks {
                     self.mark_buffer
                         .load(used, &marks)
