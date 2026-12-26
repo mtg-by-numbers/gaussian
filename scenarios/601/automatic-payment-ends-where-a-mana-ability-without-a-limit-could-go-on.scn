@@ -1,7 +1,7 @@
 # {B}{B}{G}{G} is owed under automatic payment, with a creature to tap (CR 602.2b). {B} is in the pool, one land adds
 # {B}{B} for life, and another {C}, or {B}{B} for that same creature. The filter turns any one mana into {G} as often
-# as it is paid. Once a player turned {B} into {G}, automatic payment goes on with the other land and stops: it does
-# not turn {G} into {G} for ever (CR 605.3a).
+# as it is paid. Automatic payment uses it twice, for the {G}{G}, and ends: it does not turn {G} into {G} for ever
+# (CR 605.3a). The creature is tapped for the cost, so it is not given up for mana.
 scenario automatic-payment-ends-where-a-mana-ability-without-a-limit-could-go-on
 cites 601.2g 602.2b 605.3a
 source cr-rule 601.2g
@@ -29,9 +29,18 @@ priority p1
 
 [actions]
 p1 activate @x ability 0
-p1 activate @f ability 0
 
 [expect]
 decision p1 choose
+life p1 18
 tapped @l
 tapped @o
+pool p1 0
+
+[actions]
+p1 choose @c
+
+[expect]
+tapped @c
+zone @c battlefield
+pool p1 0

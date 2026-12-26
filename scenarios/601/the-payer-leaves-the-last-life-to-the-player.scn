@@ -36,6 +36,7 @@ p1 cast @rite
 
 [expect]
 decision p1 choose
-offered activate @lens 0
+offered activate @field 0
+untapped @field
 life p1 1
 zone @calf battlefield

@@ -6,7 +6,7 @@
 use gx_prog::spell::Pips;
 use gx_state::event::mana;
 
-use super::table::{CELLS, FEES, OWN, Own, PLAIN, Plain, Play, Seat, Set, State, Zone};
+use super::table::{CELLS, FEES, OWN, Own, PLAIN, Plain, Play, ROWS, Row, Seat, Set, State, Zone};
 use crate::payment::table::Goes;
 
 /// The rows of a seat, its position and a play: [`super::search::Ask`] with nothing borrowed.
@@ -79,6 +79,23 @@ impl Board {
         help: 0,
         keep: 0,
     };
+
+    /// Leaves out the rows that `keep` says no to.
+    pub fn keep_rows(&mut self, mut keep: impl FnMut(&Row) -> bool) {
+        let (all, help) = (self.seat.row, self.help);
+        (self.seat.row, self.help) = ([Row::default(); ROWS], 0);
+        let rows = all.iter().take(usize::from(self.seat.rows)).enumerate();
+        let mut to = self.seat.row.iter_mut().enumerate();
+        self.seat.rows = 0;
+        for (i, r) in rows.filter(|(_, r)| keep(r)) {
+            let Some((n, at)) = to.next() else {
+                return;
+            };
+            *at = *r;
+            self.help |= (help >> i & 1) << n;
+            self.seat.rows += 1;
+        }
+    }
 
     /// The play.
     pub fn play(&self) -> Play<'_> {

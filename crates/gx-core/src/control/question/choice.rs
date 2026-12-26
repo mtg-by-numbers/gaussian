@@ -8,6 +8,7 @@
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "Packed rows".
 
 use super::super::activate::Met;
+use super::packed::loss::Terms;
 use super::packed::{Of, Price, steps};
 use super::*;
 use crate::payment::search::Answer as Found;
@@ -36,7 +37,11 @@ pub(in crate::control) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     {
         return None;
     }
-    let (said, _) = steps::ask_at(cx, seat, of, Some(at)).ok()?;
+    let terms = Terms {
+        price: Some(at),
+        ..Terms::ANY
+    };
+    let (said, _) = steps::ask_as(cx, seat, of, terms).ok()?;
     match said.told.answer {
         Found::Yes => Some(true),
         Found::No => Some(false),
