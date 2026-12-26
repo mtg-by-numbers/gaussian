@@ -3,6 +3,7 @@
 
     python3 tools/bench/stall_repro_migrate.py [--from SHA]
     python3 tools/bench/stall_repro_migrate.py --from SHA --write SCHEMA TAG VERSION
+    python3 tools/bench/stall_repro_migrate.py --from SHA --sparse SCHEMA VERSION ROWS [--write-sparse]
 
 A change of the patch record (docs/hld/layouts/11-patch.toml) moves the store blob's
 schema, so `crates/gx-bench/tests/stall_repro/*.blob` no longer read. Recording again
@@ -20,6 +21,11 @@ migration) and the committed new bytes, unpacks both store blobs, and asserts:
     (the patch pool: no patch is live in any recorded game);
   - the new hash is the 128-bit FNV-1a of the header's first 16 bytes and every
     byte after the header (gx_blob::codec::blob_hash).
+
+`--sparse` is the other kind of move (#7557): the fixed table of waiting triggers and the
+section of its free mask became one section, the mask of ROWS rows followed by the rows in
+use, and every later tag fell by one. With `--write-sparse` it writes the files; both ways
+it reads every section of the new file back into the old form and compares the bytes.
 
 Decoding the migrated blobs under this build, and replaying them to their recorded
 stall, is `cargo test -p gx-bench --test tests stall_repro::` itself. Exit 1 on any failure.
@@ -125,10 +131,76 @@ def migrate(old, schema, tag, version):
     return bytes(head) + pack(bytes(blob))
 
 
+# The section of waiting triggers, and the bytes of one row of it.
+PENDING, ROW = 17, 24
+
+
+def in_use(mask, rows):
+    """The rows below `rows` whose bit in the free mask is clear, ascending."""
+    return [i for i in range(rows) if not mask[i // 8] >> (i % 8) & 1]
+
+
+def sparse(old, schema, version, rows):
+    """The repro file `old` with its waiting triggers written as a mask and the rows in use."""
+    head, blob = repro(old)
+    assert head + pack(blob) == old, "the file packs back to its own bytes"
+    old_frames, out = frames(blob), bytearray(blob[:HEADER])
+    (table,) = [p for t, _, _, p in old_frames if t == PENDING]
+    (mask,) = [p for t, _, _, p in old_frames if t == PENDING + 1]
+    had = len(table) // ROW
+    assert had <= rows, "the table did not shrink"
+    used = in_use(mask, had)
+    free = bytearray(4 * ((rows + 31) // 32))
+    for i in range(rows):
+        if i not in used:
+            free[i // 8] |= 1 << (i % 8)
+    for tag, ver, _, payload in old_frames:
+        if tag == PENDING + 1:
+            continue
+        if tag == PENDING:
+            ver = version
+            payload = bytes(free) + b"".join(table[i * ROW : (i + 1) * ROW] for i in used)
+        out += struct.pack("<HHI", tag - (tag > PENDING), ver, len(payload)) + payload
+    struct.pack_into("<H", out, 4, schema)
+    out[16:32] = fnv(fnv(BASIS, out[:HASHED]), out[HEADER:]).to_bytes(16, "little")
+    head = bytearray(head)
+    struct.pack_into("<H", head, 10, schema)
+    struct.pack_into("<I", head, len(head) - 4, len(out))
+    return bytes(head) + pack(bytes(out))
+
+
+def check_sparse(name, old, new, schema, version, rows):
+    """Asserts that `new` holds what `old` does, its waiting triggers row by row."""
+    (oh, ob), (nh, nb) = repro(old), repro(new)
+    assert oh[:6] == nh[:6] and oh[12:-4] == nh[12:-4], "the repro header keeps all but versions and length"
+    assert ob[:4] == nb[:4] and ob[6:16] == nb[6:16], "only schema and hash move in the blob header"
+    assert struct.unpack_from("<H", nh, 10) == struct.unpack_from("<H", nb, 4) == (schema,), "the schema"
+    of, nf = frames(ob), {t: (v, p) for t, v, _, p in frames(nb)}
+    assert len(nf) == len(of) - 1, "one section fewer"
+    old_at = {t: (v, p) for t, v, _, p in of}
+    for t, (v, p) in old_at.items():
+        if t not in (PENDING, PENDING + 1):
+            assert nf[t - (t > PENDING)] == (v, p), f"section {t} moved"
+    table, mask = old_at[PENDING][1], old_at[PENDING + 1][1]
+    v, p = nf[PENDING]
+    wide = 4 * ((rows + 31) // 32)
+    used = in_use(p[:wide], rows)
+    assert v == version and used == in_use(mask, len(table) // ROW), "the same rows are in use"
+    assert not any(p[i // 8] >> (i % 8) & 1 for i in range(rows, 8 * wide)), "padding bits are zero"
+    assert p[wide:] == b"".join(table[i * ROW : (i + 1) * ROW] for i in used), "the same rows"
+    for i in set(range(len(table) // ROW)) - set(used):
+        assert not any(table[i * ROW : (i + 1) * ROW]), f"free row {i} held something"
+    want = fnv(fnv(BASIS, nb[:HASHED]), nb[HEADER:])
+    assert nb[16:32] == want.to_bytes(16, "little"), "the header hash is blob_hash"
+    print(f"{name}: schema {schema}, {len(used)} waiting triggers, {len(ob)} -> {len(nb)} bytes, hash ok")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--from", dest="sha", default=FROM)
     ap.add_argument("--write", nargs=3, type=int, metavar=("SCHEMA", "TAG", "VERSION"))
+    ap.add_argument("--sparse", nargs=3, type=int, metavar=("SCHEMA", "VERSION", "ROWS"))
+    ap.add_argument("--write-sparse", action="store_true")
     a = ap.parse_args(argv)
     files = sorted(glob.glob(os.path.join(ROOT, DIR, "*.blob")))
     if not files:
@@ -141,6 +213,14 @@ def main(argv=None):
         with open(path, "rb") as fh:
             new = fh.read()
         try:
+            if a.sparse:
+                if a.write_sparse:
+                    new = sparse(old, *a.sparse)
+                check_sparse(os.path.basename(rel), old, new, *a.sparse)
+                if a.write_sparse:
+                    with open(path, "wb") as fh:
+                        fh.write(new)
+                continue
             if a.write:
                 new = migrate(old, *a.write)
             check(os.path.basename(rel), old, new)
