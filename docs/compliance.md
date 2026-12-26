@@ -330,7 +330,7 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   asked for tribute (CR 702.104a), an empty list at a copy's new target keeps the one it has
   (CR 707.10c), `payment auto` after a `begin_cast` already paid does nothing, and a payment by
   hand takes a remaining cost leg that has one possible object (CR 601.2h), and so does a yes that ends the
-  case (CR 118.12); an empty list at an offered cost of mana alone pays it (CR 118.12);
+  case (CR 118.12);
 - a payment an action opens (CR 118.12) that the next action answers with no payment line, cancel or
   choice is made, as `payment auto` makes it; a choice that names an object makes a payment of
   mana first, since it answers what follows the payment (CR 603.12); so does one that names the

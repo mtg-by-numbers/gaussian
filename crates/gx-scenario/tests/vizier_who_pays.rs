@@ -30,13 +30,17 @@ fn bf(id: &str, alias: &str) -> String {
     )
 }
 
-fn holds(state: &str, actions: &str, expected: &[&str]) {
+fn run(state: &str, actions: &str) -> (Code, String) {
     let src = format!(
         "compliance = 5;\nid = \"gx.payer\";\ncase = \"payer\";\nrules = \"r\";\noracle = \"o\";\n\
          defaults = isolated_action_v3;\nstate {{\n{state}}}\nactions {{\n{actions}\n}}\n"
     );
     let (code, out) = answer(src.as_bytes());
-    let out = String::from_utf8(out).expect("UTF-8");
+    (code, String::from_utf8(out).expect("UTF-8"))
+}
+
+fn holds(state: &str, actions: &str, expected: &[&str]) {
+    let (code, out) = run(state, actions);
     assert_eq!(code, Code::Legal, "{out}");
     for fact in expected {
         assert!(out.contains(&format!("{fact};\n")), "{fact} missing:\n{out}");
@@ -452,25 +456,6 @@ fn a_yes_to_a_cost_with_one_object_pays_it() {
 }
 
 #[test]
-fn an_empty_list_at_a_cost_of_mana_alone_pays_it() {
-    if no_cards() {
-        return;
-    }
-    let state = format!(
-        "mana A = {{ red: 1 }};\n{}{}{}{}",
-        hand(RED_BURN, "burn"),
-        bf(PAY_ON_DEATH, "asker"),
-        bf(GREEN_CREATURE, "bear"),
-        bf(FOREST, "forest")
-    );
-    holds(
-        &state,
-        "A cast $burn targeting $bear;\nA choose for $asker choice 0 = [];",
-        &["$asker.zone = A.hand", "$forest.tapped = true"],
-    );
-}
-
-#[test]
 fn a_number_at_an_offered_mana_cost_with_x_is_the_x() {
     if no_cards() {
         return;
@@ -486,6 +471,12 @@ fn a_number_at_an_offered_mana_cost_with_x_is_the_x() {
         "A cast $burn targeting $bear;\nA choose for $vigil choice 0 = 2;",
         &["A.life = 22", "A.mana[0].amount = 1"],
     );
+    // More than the mana there is: no smaller X is taken for it.
+    let (code, out) = run(
+        &state,
+        "A cast $burn targeting $bear;\nA choose for $vigil choice 0 = 4;",
+    );
+    assert_ne!(code, Code::Legal, "{out}");
 }
 
 /// Exiles any number of the top three cards of a library, the rest go back on top in any order.

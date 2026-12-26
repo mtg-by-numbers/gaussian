@@ -167,8 +167,9 @@ impl Driver<'_> {
             Numbering::Paid if n == 1 && p.done => {
                 self.apply(by, Verb::Choose, vec![Arg::Word("done".into())])
             }
-            // Every X of an offered mana cost, after "no" and X = 0 (CR 107.3, 118.12).
-            Numbering::Paid if !p.done && self.costs_mana(by, n + 1) => {
+            // Every X of an offered mana cost, after "no" and X = 0 (CR 107.3, 118.12): X = 1
+            // tells it from an amount of something else. An X nobody can pay is refused.
+            Numbering::Paid if !p.done && self.costs_mana(by, 2) => {
                 self.apply(by, Verb::Choose, vec![Arg::Int(n + 1)])
             }
             Numbering::Paid => self.apply(by, Verb::Choose, vec![Arg::Int(n - 1)]),
@@ -844,7 +845,9 @@ impl Driver<'_> {
                 {
                     return Ok(());
                 }
-                if targets.is_empty() && self.nothing_named(at, by)? {
+                if targets.is_empty()
+                    && (self.close_target_stage(by)? || self.keep_copy_target(by)?)
+                {
                     return Ok(());
                 }
                 if self.answer_state_based(by, targets.len())? {
@@ -873,18 +876,6 @@ impl Driver<'_> {
             }
             PickList::Ordinals(ordinals) => self.apply_choose_ordinals(by, ordinals, false),
         }
-    }
-
-    /// `[]` where the engine's own word for it is another; `true` when it was one.
-    fn nothing_named(&mut self, at: usize, by: usize) -> Result<bool, Refusal> {
-        if self.close_target_stage(by)? || self.keep_copy_target(by)? {
-            return Ok(true);
-        }
-        // No object to name for a cost of mana alone: it is paid (CR 118.12).
-        if self.pay_ask_for(by)? && self.asks_mana(by) {
-            return self.pay_ask(at, by).map(|()| true);
-        }
-        Ok(false)
     }
 
     /// `choose for $x choice 0 = ordered [...]` (CR 603.3b, 608.2d).

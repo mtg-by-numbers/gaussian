@@ -92,7 +92,7 @@ impl Driver<'_> {
     /// Whether a yes to the payment asked of `by` goes on to its mana.
     #[cold]
     #[inline(never)]
-    pub(super) fn asks_mana(&self, by: usize) -> bool {
+    fn asks_mana(&self, by: usize) -> bool {
         self.probe().is_some_and(|mut probe| {
             probe.pay_apart(by).is_ok()
                 && probe
@@ -125,7 +125,7 @@ impl Driver<'_> {
         }
     }
 
-    pub(super) fn pay_ask(&mut self, at: usize, seat: usize) -> Result<(), Refusal> {
+    fn pay_ask(&mut self, at: usize, seat: usize) -> Result<(), Refusal> {
         self.accept_ask(at, seat, (&[0; 6], &[0; 6]))?;
         if self.at_priority()? {
             let b = self.resume_to.take().unwrap_or(0);
