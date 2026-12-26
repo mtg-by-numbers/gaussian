@@ -21,8 +21,9 @@ use crate::payment::board::Board;
 use crate::payment::step::bit;
 use crate::payment::table::{Goes, Own, Row, Seat, Set, Yield as Adds, Zone, flag, how};
 use activate::rows::{Built, told};
+use gx_prog::op::{Instr, Opcode};
 use gx_prog::part::Does;
-use gx_prog::spell::FlexPip;
+use gx_prog::spell::{Ability, FlexPip};
 use steady::by;
 
 #[cfg(debug_assertions)]
@@ -287,10 +288,12 @@ fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut of = 0;
     for r in t.rows().iter().filter(|r| r.has(flag::OPEN)) {
         let slot = t.slots.get(usize::from(r.obj)).copied().unwrap_or(0);
-        if activate::question::adds(cx, (t.seat, slot), r.ability, false)?.is_none() {
+        let ab = activate::ability_of(cx.g, &*cx.d, cx.env.derive.prog, slot, r.ability);
+        let told = ab.is_some_and(|ab| fixed(&ab))
+            || activate::question::adds(cx, (t.seat, slot), r.ability, false)?.is_some();
+        if !told {
             of |= by::MOVE;
         }
-        let ab = activate::ability_of(cx.g, &*cx.d, cx.env.derive.prog, slot, r.ability);
         for l in ab.map_or(&[][..], |ab| ab.costs) {
             if l.part().does == Does::Test {
                 of |= steady::of_own_leg(cx, (t.seat, slot), l)?;
@@ -298,6 +301,25 @@ fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     Ok(of)
+}
+
+/// Whether `ab` does the same whatever is on the table: mana, life and damage in numbers of its own, for
+/// one player or each of some. None of these counts anything into a register.
+fn fixed(ab: &Ability<'_>) -> bool {
+    ab.effect.ops.iter().all(|&op| {
+        Instr::decode(op).is_ok_and(|i| {
+            matches!(
+                i.op,
+                Opcode::AddMana
+                    | Opcode::GainLife
+                    | Opcode::LoseLife
+                    | Opcode::DealDamage
+                    | Opcode::ForEachSeat
+                    | Opcode::Next
+                    | Opcode::Ret
+            )
+        })
+    })
 }
 
 /// Whether the play uses an object that `t` does not hold though it has mana abilities.

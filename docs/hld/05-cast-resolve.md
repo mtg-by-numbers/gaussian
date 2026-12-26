@@ -1082,7 +1082,8 @@ Where none is found the caller has nothing to do, which says nothing of the paym
 
 A cost that is one whole or another (a choice of costs, a mode) is one question each.
 So is each way to pay a play's hybrid and Phyrexian symbols (CR 107.4e, 107.4f, 601.2b): the caller
-names the way, and the life it takes is owed with the rest.
+names the way, and the life it takes is owed with the rest. A way that takes more life than the
+player has now is offered where the search says that a mana ability gives it first (CR 119.4, 601.2g).
 
 **One thing for two costs** (`question::twice`, CR 118.3, 119.4, 601.2h, 602.2b). The walk does not
 hold what the play itself takes, so it can count one hand or graveyard card, one life total or one
@@ -1648,7 +1649,9 @@ ability) and `payment::table::State` (120 bytes, the position).
   order of the types, share a row. The ability for a type is then the row's own plus the number of
   the row's types below it.
 - What a row cannot hold makes it **open**: a second pick part, a sum, X, a counter put, a
-  condition that a cost can change, mana that is replaced, an amount that is not told.
+  condition that a cost can change, mana that is replaced, an amount that is not told. No step that
+  could change such a condition or amount is made ahead; mana, life and damage in fixed numbers hang on
+  nothing (`packed::fixed`).
 - A triggered mana ability resolves at once (CR 605.4a), so what it adds is part of the row that it
   hears (CR 106.12a; `rows::heard`). Which ones hear a tap is asked with `mana_trigger::hears`, as
   the rules code does. The row takes the mana where the trigger adds fixed units, or units of a
@@ -2242,7 +2245,8 @@ the current state and does one of three things: the pool pays, so the payment go
    says which of them, and activates the lowest-slot one through the same `activate::begin` a
    window answer calls. It is asked only where the rest of the cost can be paid whatever is
    tapped (`auto::alone`): not where the play's own cost taps, returns or gives up a permanent,
-   which could be one of those sources.
+   which could be one of those sources, and not while that cost takes more life than the payer has
+   (`auto::short`, CR 119.4). While that is so, a pool that pays the total does not end the payment either.
 2. **Everything else** is the payment search's ("Packed rows"). Its plan is carried out to the
    end at once ("The plan of the search", below).
 

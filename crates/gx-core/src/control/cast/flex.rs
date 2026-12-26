@@ -17,7 +17,7 @@ use gx_state::zone::Cause;
 use gx_view::derive::Program;
 
 use super::super::activate::{Met, try_potential_met};
-use super::super::pay::{can_pay_life, spare_life};
+use super::super::pay::{can_pay_life, life_loss_prohibited, spare_life};
 use super::super::question::choice;
 use super::super::question::packed::{Of, Price};
 use super::super::{Ctx, FrameRef, GameStore, StepError};
@@ -154,11 +154,13 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     };
     let committed_life = i32::from(cx.read(f.at as usize + LIFE_AT, 2) as u16);
     let mut judge = Judge::of(cx, f, seat, o, spell, idx)?;
-    let (mut can, mut legal) = (0u8, 0u8);
+    let (mut can, mut legal, mut later) = (0u8, 0u8, 0u8);
     for opt in 0..pip.options() {
         // CR 118.3, 107.4f, 119.8: cannot pay 2 more life with fewer than 2
-        // remaining life, or while the seat can't lose life.
+        // remaining life, or while the seat can't lose life. A mana ability
+        // that is used first can give what is missing (CR 601.2g).
         if pip.is_life(opt) && !can_pay_life(cx, seat, committed_life + 2) {
+            later |= u8::from(!life_loss_prohibited(cx, seat, 2)?) << opt;
             continue;
         }
         // CR 601.2b, 601.2h: a symbol is announced the way some completion of
@@ -166,7 +168,7 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         can |= u8::from(judge.allows(opt)) << opt;
         legal |= 1 << opt;
     }
-    let can = judge.searched(cx, (f, seat), legal, can);
+    let can = judge.searched(cx, (f, seat), (legal, later), can);
     // CR 601.2c, 601.2f: and one after which a target it needs can be paid for.
     let can = super::costmods::taxed::whole::announced::ways(cx, f, (o, spell), pip, can)?;
     for opt in (0..pip.options()).filter(|o| can >> o & 1 != 0) {
@@ -200,7 +202,8 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let at = f.at as usize;
     let committed_life = cx.read(at + LIFE_AT, 2) as u16;
     if pip.is_life(opt) {
-        if !can_pay_life(cx, seat, i32::from(committed_life) + 2) {
+        // The life itself can come first from a mana ability ([`list`]).
+        if life_loss_prohibited(cx, seat, 2)? {
             return Err(StepError::OutOfRange);
         }
         cx.set(at + LIFE_AT, 2, u64::from(committed_life.saturating_add(2)))?;
@@ -545,19 +548,20 @@ impl<'p> Judge<'p> {
 
     /// Of the ways `legal` to pay the symbol, those after which the search says that the cast can still
     /// be paid for; for one it has no answer to what the count said, `can` (CR 107.4e, 107.4f, 601.2b,
-    /// 601.2h). With none left the count's stay, or else all: a decision always has an answer.
+    /// 601.2h). A way of `later` takes life that a mana ability has to give first: only the search
+    /// says so. With none left the count's stay, or else all: a decision always has an answer.
     fn searched<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         (f, seat): (FrameRef, u8),
-        legal: u8,
+        (legal, later): (u8, u8),
         can: u8,
     ) -> u8 {
         if !self.on || self.sure || self.any.any() {
             return can;
         }
         let mut out = 0;
-        for opt in (0..self.pip.options()).filter(|o| legal >> o & 1 != 0) {
+        for opt in (0..self.pip.options()).filter(|o| (legal | later) >> o & 1 != 0) {
             let said = choice::some_way(self.rest, &mut |more, life| {
                 let mut paid = life;
                 let base = apply_wide(self.pip, opt, self.base, &mut paid)?;
