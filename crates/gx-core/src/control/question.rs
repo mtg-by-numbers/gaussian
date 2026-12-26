@@ -196,8 +196,10 @@ pub struct Asked {
     pub(super) unmarked: (u32, u16, u8),
     /// The source the play's own cost needs until it is paid, and leaves where it is (CR 118.3).
     pub(super) stays: u32,
-    /// A graveyard cost takes only some cards.
+    /// A graveyard cost takes only some cards ([`Self::picks`]).
     pub(super) picky: bool,
+    /// The card types it wants, where it is the one such cost and asks for nothing else ([`types_of`]).
+    kind: Option<(u16, u16)>,
     /// The life of the seat, under 0 too, and what the play itself costs of it ([`gain`]).
     held: i64,
     owed: u32,
@@ -361,6 +363,7 @@ impl Asked {
             unmarked: (0, 0, 0),
             stays: 0,
             picky: false,
+            kind: None,
             held: 0,
             owed: 0,
             ahead: 0,
@@ -754,6 +757,29 @@ pub(super) fn any_card(f: &Filter, cast: bool) -> bool {
     let clauses = f.clauses.get(..usize::from(f.n)).unwrap_or(&f.clauses);
     let atoms = f.atoms.get(..usize::from(f.atoms_n)).unwrap_or(&f.atoms);
     clauses.iter().all(any) && atoms.iter().all(other)
+}
+
+impl Asked {
+    /// Notes that a cost takes cards `f` from the graveyard ([`any_card`]).
+    pub(super) fn picks(&mut self, f: &Filter, cast: bool) {
+        if any_card(f, cast) {
+            return;
+        }
+        self.kind = if self.picky { None } else { types_of(f) };
+        self.picky = true;
+    }
+}
+
+/// The card types that `f` looks at and those of them it wants, where it asks nothing else of a card.
+fn types_of(f: &Filter) -> Option<(u16, u16)> {
+    let card = 1u128 << (sig::STATUS + is::CARD);
+    let types = u128::from(u16::MAX) << sig::TYPES;
+    let [c] = f.clauses.get(..usize::from(f.n))? else {
+        return None;
+    };
+    let plain = f.atoms_n == 0 && c.patch == patch::NONE;
+    (plain && c.mask & !(types | card) == 0 && c.want & card == c.mask & card)
+        .then_some(((c.mask >> sig::TYPES) as u16, (c.want >> sig::TYPES) as u16))
 }
 
 /// Whether what cost part `l` can take could change with a counter: it asks for more than what kind of

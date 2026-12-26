@@ -1,0 +1,52 @@
+# Craft with a creature costs {4}{B} here (CR 702.167a). Two artifacts given up make {C}{C} each, and
+# the creature forages with those two cards and the one that lay in the graveyard (CR 701.61a) for two
+# mana more, all before the costs are paid (CR 601.2g). The tapped creature is then the material.
+scenario a-craft-is-offered-while-a-forage-exiles-the-artifacts-given-up-for-its-mana
+cites 702.167a 701.61a 601.2g 602.2b
+source cr-rule 702.167a
+seats 2
+format duel
+tag keyword cost activate mana oracle
+def "Snack Forager" oracle 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5
+def "Hollow Landmark" oracle 2420828e-b886-42d3-81ba-8ee81b6e1eb8
+def "Iron Works" oracle 68e1f7e0-a9b3-437f-8086-0c0cb85f2880
+def "Tithe Blade" oracle 883a4180-9ede-4249-a4b8-3a29c998fb63
+def "Old Egg" oracle 25977c02-e2d4-4afd-b12d-37ce4d58f453
+def "Plain Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Snack Forager" as @forager
+card p1 battlefield "Hollow Landmark" as @mark
+card p1 battlefield "Iron Works" as @works
+card p1 battlefield "Tithe Blade" as @blade
+card p1 graveyard "Old Egg" as @egg
+card p1 library "Plain Card" x 5
+card p2 library "Plain Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @blade 0
+
+[actions]
+p1 activate @blade ability 0
+p1 activate @works ability 0
+p1 choose @mark
+p1 activate @works ability 0
+p1 choose @works
+p1 activate @forager ability 1
+p1 choose @egg
+p1 choose @mark
+p1 choose @works
+p1 choose 2
+p1 choose 2
+p1 choose @forager
+p1 pass
+p2 pass
+
+[expect]
+back-face-up @blade
+zone @forager exile
+zone @works exile
+zone @mark exile
+zone @egg exile

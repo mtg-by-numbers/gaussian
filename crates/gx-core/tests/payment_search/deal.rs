@@ -117,6 +117,7 @@ impl Table {
             life: self.life,
             energy: self.energy,
             own: &self.own,
+            split: None,
             delve: self.delve,
             help: self.help,
             keep: self.keep,

@@ -11,11 +11,11 @@ use gx_state::event::mana;
 
 use super::next::{BEGUN, alone, ends};
 use super::unit::{at, bits, mask_of};
-use super::{Answer, Ask, Next, Pos, SEEN, Search, Told, Turn, Why, hard, search};
+use super::{Answer, Ask, Next, Pos, SEEN, Search, Told, Turn, Why, divide, hard, search};
 use crate::payment::board::Board;
 use crate::payment::search::plan::{Plan, Use};
 use crate::payment::step::bit;
-use crate::payment::table::{Made, PLAIN, Real, Row, Seat, State, flag};
+use crate::payment::table::{Made, OWN, Own, PLAIN, Real, Row, Seat, State, flag};
 
 /// Real steps of a question.
 pub const REALS: u8 = 32;
@@ -53,12 +53,14 @@ impl<'r> Run<'r> {
 #[cold]
 #[inline(never)]
 pub fn search_real(ask: &Ask, plan: &mut Plan, real: &mut dyn Real) -> Told {
-    let mut run = Run::new(real);
-    let answer = deep(ask, Next::NONE, plan, &mut run, &mut [0; SEEN]);
-    Told {
-        answer,
-        positions: run.positions,
-    }
+    divide::each(ask, |ask| {
+        let mut run = Run::new(&mut *real);
+        let answer = deep(ask, Next::NONE, plan, &mut run, &mut [0; SEEN]);
+        Told {
+            answer,
+            positions: run.positions,
+        }
+    })
 }
 
 /// The question `ask`, first without any open step.
@@ -306,7 +308,10 @@ impl Search<'_, '_> {
                 return if again { Came::Not } else { Came::Stops };
             }
         }
-        let play = to.play();
+        let (mut own, mut play) = ([Own::default(); OWN], to.play());
+        if let Some(n) = self.ask.play.split.and_then(|s| s.field) {
+            play = play.divided(n, &mut own);
+        }
         let ask = Ask {
             seat: &to.seat,
             state: &to.state,

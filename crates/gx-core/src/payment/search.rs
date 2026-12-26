@@ -30,6 +30,7 @@ use super::table::{OBJS, OWN, PLAIN, Play, ROWS, Row, Seat, Set, State, flag, ho
 
 mod ahead;
 mod deep;
+mod divide;
 mod end;
 mod fit;
 mod like;
@@ -109,7 +110,12 @@ pub struct Told {
 }
 
 /// Whether `ask` can be paid. On a yes, `plan` is how.
-pub fn search(ask: &Ask, plan: Option<&mut Plan>) -> Told {
+pub fn search(ask: &Ask, mut plan: Option<&mut Plan>) -> Told {
+    divide::each(ask, |ask| one_way(ask, plan.as_deref_mut()))
+}
+
+/// [`search`] with every part of its own cost settled.
+fn one_way(ask: &Ask, plan: Option<&mut Plan>) -> Told {
     let told = |answer| Told {
         answer,
         positions: 0,

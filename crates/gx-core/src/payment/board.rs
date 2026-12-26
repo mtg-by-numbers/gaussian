@@ -6,7 +6,9 @@
 use gx_prog::spell::Pips;
 use gx_state::event::mana;
 
-use super::table::{CELLS, FEES, OWN, Own, PLAIN, Plain, Play, ROWS, Row, Seat, Set, State, Zone};
+use super::table::{
+    CELLS, FEES, OWN, Own, PLAIN, Plain, Play, ROWS, Row, Seat, Set, Split, State, Zone,
+};
 use crate::payment::table::Goes;
 
 /// The rows of a seat, its position and a play: [`super::search::Ask`] with nothing borrowed.
@@ -34,6 +36,8 @@ pub struct Board {
     pub own: [Own; OWN],
     /// How many parts of its own cost.
     pub owns: u8,
+    /// [`Play::split`].
+    pub split: Option<Split>,
     /// [`Play::delve`].
     pub delve: Set,
     /// [`Play::help`].
@@ -78,6 +82,7 @@ impl Board {
             goes: Goes::Stays,
         }; OWN],
         owns: 0,
+        split: None,
         delve: 0,
         help: 0,
         keep: 0,
@@ -111,6 +116,7 @@ impl Board {
             life: self.life,
             energy: self.energy,
             own: self.own.get(..self.owns.into()).unwrap_or(&[]),
+            split: self.split,
             delve: self.delve,
             help: self.help,
             keep: self.keep,

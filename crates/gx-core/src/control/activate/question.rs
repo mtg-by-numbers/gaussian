@@ -24,8 +24,8 @@ use gx_view::derive::Buffer;
 use super::super::question::hand::{Hand, mark};
 use super::super::question::steady::{self, by, conditional, reads_counters};
 use super::super::question::{
-    Asked, Skip, any_card, begin, condition, finish, given, holding, how, keyed, left, measures,
-    mixed, passive, turn,
+    Asked, Skip, begin, condition, finish, given, holding, how, keyed, left, measures, mixed,
+    passive, turn,
 };
 use super::super::{FrameKind, admit};
 use super::costs::{self, pick, tap};
@@ -224,7 +224,9 @@ fn take<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         room.is_ok()
     });
     room?;
-    a.picky |= how == How::Yard && !any_card(&l.filter, false);
+    if how == How::Yard {
+        a.picks(&l.filter, false);
+    }
     a.measured |= measures(l);
     a.keyed |= keyed(l);
     Ok(Take {

@@ -1678,6 +1678,8 @@ ability) and `payment::table::State` (120 bytes, the position).
 - Abilities of one source, one after the other, that differ only in the type of their mana, in the
   order of the types, share a row. The ability for a type is then the row's own plus the number of
   the row's types below it.
+- A forage is two rows of one ability, one that gives up a permanent and one that exiles cards of the
+  graveyard (CR 701.61a; `parts::ways`).
 - What a row cannot hold makes it **open**: a second pick part, a sum, X, a counter put, a
   condition that a cost can change, mana that is replaced, an amount that is not told. No step that
   could change such a condition or amount is made ahead; mana, life and damage in fixed numbers hang on
@@ -1741,6 +1743,14 @@ way. Where the pool and plain sources alone pay, and the cost takes nothing else
 nothing is asked. Where the search ends at a limit or cannot hold the play, the older answer stands. CR
 601.2b, 601.2c, 601.2f, 601.2h, 107.4e, 107.4f.
 
+- **A cost paid from two zones.** Craft exiles permanents or graveyard cards, some of each if need be (CR
+  702.167a); a forage is one or the other (CR 701.61a). The play has two parts for it (`Play::split`), and
+  the search is asked once for each way to divide it, graveyard cards first (`payment::search::divide`): a
+  yes to one is a yes, only a no to all is a no. The payment window asks the same way.
+- **What comes to the graveyard for the play's own cost.** A card that a mana ability puts there can pay
+  such a part (CR 601.2g, 601.2h), but never one that takes the source of the ability itself. Where the
+  part asks for card types alone, the front face says whether a card will do (CR 712.8a). Where it asks for
+  more, or an effect reaches into the graveyard, that step is open.
 - **Open steps.** The search first looks for a way without one. Then it has the rules code make an open
   step after the closed ones before it (`packed::steps`), and asks again on the board that is there
   then: at most 32 real steps a question, 4 open ones along a way, else `Limit(Open)`.

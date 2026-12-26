@@ -148,6 +148,21 @@ fn ways_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !try_ready(cx, seat, slot, &bare, true)? {
         return Ok(());
     }
+    for way in 0..parts::ways(ab) {
+        one_way(cx, (seat, slot, i), (ab, way), board, b, ways)?;
+    }
+    Ok(())
+}
+
+/// The `way`-th way to use `ab`, as [`ways_of`] says.
+fn one_way<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot, i): (u8, u16, u8),
+    (ab, way): (&Ability<'_>, u8),
+    board: &Board,
+    b: &mut Built,
+    ways: &mut Ways,
+) -> Result<(), StepError> {
     let mut row = Row {
         obj: match b.obj(slot) {
             Some(o) => o,
@@ -158,7 +173,7 @@ fn ways_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         ..Row::default()
     };
     let mut open = board.mana || flex::any(ab);
-    if !parts::packed(cx, (seat, slot), ab, board, b, (&mut row, &mut open))? {
+    if !parts::packed(cx, (seat, slot), (ab, way), board, b, (&mut row, &mut open))? {
         return Ok(());
     }
     let mut fee = Fee::default();
