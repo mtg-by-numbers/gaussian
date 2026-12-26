@@ -95,7 +95,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::PayWindowInDoubtHides,
         &["601.2g"],
-        &["an-artifact-is-offered-to-be-given-up-when-no-answer-finishes-the-payment"],
+        &["an-artifact-is-offered-to-be-given-up-once-its-own-ability-is-announced"],
     ),
     (
         M::PayWindowOneTypeLosesForAll,

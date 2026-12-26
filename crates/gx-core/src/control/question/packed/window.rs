@@ -22,11 +22,9 @@ const ASKED: usize = 8;
 /// An answer that a payment can be given.
 #[derive(Clone, Copy, Debug)]
 pub enum Does {
-    /// Ability `.1` of the permanent in slot `.0` is activated, and its mana cost is paid from the pool as
-    /// it is.
+    /// Ability `.1` of the permanent in slot `.0` is announced. What pays for its mana cost is in the pool or
+    /// made after that (CR 602.2b).
     Mana(u16, u8),
-    /// The same ability is announced, and what pays for it is made after that (CR 602.2b).
-    Announce(u16, u8),
     /// A permanent is tapped to help pay (CR 702.51a), whichever.
     Help,
     /// A card of the graveyard pays (CR 702.66a), whichever.
@@ -132,8 +130,7 @@ impl Window {
         does: Does,
     ) -> Option<bool> {
         let told = match does {
-            Does::Mana(slot, i) => self.mana(cx, (slot, i), true),
-            Does::Announce(slot, i) => self.mana(cx, (slot, i), false),
+            Does::Mana(slot, i) => self.mana(cx, (slot, i)),
             Does::Help => self.help(cx),
             Does::Delve => self.delve(cx),
             Does::Unit(w, rest) => self.unit(cx, w, rest),
@@ -143,6 +140,30 @@ impl Window {
             Ok(Answer::No) => Some(false),
             Ok(Answer::Limit(_)) | Err(_) => None,
         }
+    }
+
+    /// Whether the payment around the mana ability of frame `f`, whose cost is not begun yet, can be finished
+    /// if the pool pays for that ability now and its source is never given up; `None` where the search does
+    /// not know. A no is where the source has to go in between (CR 113.7a, 601.2g, 605.3a).
+    pub fn at_once<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        f: FrameRef,
+    ) -> Option<bool> {
+        let w = Self::read(cx, f).ok()?;
+        let (me, mut b) = (announced(cx, f).ok()?, w.b);
+        let (rows, _) = rows_under(cx, &mut b, &me).ok()?;
+        b.keep |= bit(place(&b.seat, me.slot)?) & b.seat.field;
+        let first = First { rows, with: 0 };
+        match w.ask(cx, &b, Some(first)) {
+            Ok(Answer::Yes) => Some(true),
+            Ok(Answer::No) if rows != 0 => Some(false),
+            _ => None,
+        }
+    }
+
+    /// Whether some mana ability there costs mana.
+    pub fn fees(&self) -> bool {
+        self.b.seat.fees != 0
     }
 
     /// What is under way.
@@ -169,7 +190,6 @@ impl Window {
         &mut self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         (slot, i): (u16, u8),
-        now: bool,
     ) -> Result<Answer, Left> {
         let mut under = self.under.iter().take(self.n);
         if under.any(|u| (u.slot, u.ability) == (slot, i)) {
@@ -187,11 +207,10 @@ impl Window {
             return self.plain(cx, slot, i);
         }
         let dear = |k: usize| b.seat.row.get(k).is_some_and(|r| r.fee != 0);
-        if now || !(0..64).any(|k| rows >> k & 1 != 0 && dear(k)) {
+        if !(0..64).any(|k| rows >> k & 1 != 0 && dear(k)) {
             let first = First { rows, with: 0 };
             return self.ask(cx, &b, Some(first));
         }
-        // What pays for it may be made after it is announced (CR 602.2b).
         let (mut begun, mut under) = (self.begun, self.under);
         begun.push((rows, last))?;
         begun.fresh = true;

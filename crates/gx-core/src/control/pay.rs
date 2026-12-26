@@ -40,7 +40,7 @@ use crate::mana;
 
 pub(super) mod auto;
 mod before;
-mod finish;
+pub(super) mod finish;
 pub(super) mod losing;
 pub(super) mod plenty;
 
@@ -113,13 +113,14 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if activate::try_any_mana_bar(cx, seat, bar)?
         || super::cast::convoke::any(cx, f, seat)?
         || super::cast::delve::any(cx, f, seat)?
-        || (!pool_pays(cx, f, seat)?
-            && (judged(cx, f, seat)? || finish::pays(cx, f, seat)? == Some(true)))
+        || (!pool_pays(cx, f, seat)? && judged(cx, f, seat)?)
+        || ((finish::inside(cx, f) || !pool_pays(cx, f, seat)?)
+            && finish::pays(cx, f, seat)? == Some(true))
     {
         // One `stuck` run per posing: `window` and `answer` read the bit.
         let on = !pool_pays(cx, f, seat)?
-            && match finish::pays(cx, f, seat)? {
-                Some(pays) => !pays,
+            && match finish::stuck(cx, f, seat)? {
+                Some(on) => on,
                 None => stuck(cx, f, seat, &bar)?,
             };
         set_stuck(cx, f, on)?;

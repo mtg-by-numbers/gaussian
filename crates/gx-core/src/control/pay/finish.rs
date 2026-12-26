@@ -18,6 +18,8 @@ pub(super) struct Told {
     pub pays: bool,
     /// Of some answer the search does not know, and the older tests list it.
     pub maybe: bool,
+    /// Some mana ability costs mana.
+    pub fees: bool,
 }
 
 impl Told {
@@ -29,8 +31,8 @@ impl Told {
 }
 
 /// Gives `on` every answer to the window of frame `f` that leaves a way to pay, in the order of the list,
-/// until it says stop, and whether it surely does; `None` where the search can't be asked about the payment. The last ones, the
-/// permanents that help and the cards that pay, are one answer each.
+/// until it says stop, and whether it surely does; `None` where the search can't be asked about the payment.
+/// The last ones, the permanents that help and the cards that pay, are one answer each.
 pub(super) fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -41,12 +43,9 @@ pub(super) fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let Ok(mut w) = Window::read(cx, f) else {
         return Ok(None);
     };
-    let (mut told, mut go_on, mut more) = (Told::default(), true, false);
-    activate::each_mana(cx, seat, |cx, (slot, i), now| {
-        more |= !now;
-        if !now {
-            return Ok(true);
-        }
+    let (mut told, mut go_on) = (Told::default(), true);
+    told.fees = w.fees();
+    activate::each_mana(cx, seat, |cx, (slot, i)| {
         let known = w.after(cx, Does::Mana(slot, i));
         let listed = match known {
             Some(yes) => yes,
@@ -60,17 +59,6 @@ pub(super) fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     })?;
     if go_on {
         help(cx, f, seat, (&mut w, &mut told), on)?;
-    }
-    // One whose mana cost nothing pays yet is announced first only where nothing else surely pays: what
-    // pays for it may need its source (CR 602.2b, 605.3a).
-    if more && !told.pays {
-        activate::each_mana(cx, seat, |cx, (slot, i), now| {
-            let known = w
-                .after(cx, Does::Announce(slot, i))
-                .filter(|yes| *yes && !now);
-            told.pays |= known.is_some();
-            Ok(known.is_none() || on(mana_code(slot, i), true))
-        })?;
     }
     Ok(Some(told))
 }
@@ -123,6 +111,49 @@ pub(super) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         Some(Told { maybe: false, .. }) => Some(false),
         _ => None,
     })
+}
+
+/// Whether mana ability `f`, which the pool pays for, still gets a window for its mana cost, inside the
+/// payment it is activated for: paid for at once it loses that payment as long as its source stays, and an
+/// answer to its own window that comes first saves it (CR 113.7a, 601.2g, 605.3a). `f` then stands there.
+#[cold]
+#[inline(never)]
+pub(in crate::control) fn waits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+) -> Result<bool, StepError> {
+    if !inside(cx, f) || Window::at_once(cx, f) != Some(false) {
+        return Ok(false);
+    }
+    cx.set_pc(f.at, activate::stage::MANA)?;
+    let own = cx.frame(f.at).unwrap_or(f);
+    Ok(pays(cx, own, seat)? == Some(true))
+}
+
+/// Whether frame `f` pays for a mana ability inside another payment. What its pool pays for now may still
+/// need more mana before that, as its source can be given up for some.
+pub(super) fn inside<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> bool {
+    let below = cx.frame(f.below).map(|p| p.kind);
+    f.kind == FrameKind::Activate && matches!(below, Some(FrameKind::Cast | FrameKind::Activate))
+}
+
+/// Whether the payment of frame `f` offers the way out; `None` where the older tests say it. They do too where
+/// a mana ability costs mana: while every way to finish spends mana on one, the way out stays listed.
+pub(super) fn stuck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+) -> Result<Option<bool>, StepError> {
+    let told = each(cx, f, seat, &mut |_, sure| !sure)?;
+    Ok(told.and_then(|t| match (t.pays, t.maybe) {
+        (true, _) => (!t.fees).then_some(false),
+        (false, true) => None,
+        (false, false) => Some(true),
+    }))
 }
 
 /// Whether the window of frame `f` lists `action`; `None` where the older tests say it, for there the

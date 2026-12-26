@@ -1,23 +1,24 @@
-# An activation the player can no longer finish can be given up (CR 602.2b, 601.2h, 734.1). {G}{G}, the land
-# itself and a creature are due. The grove gave up the only creature for {G}. The land could still make
-# the other {G}, but nothing is left to sacrifice. The charm's mana ability also gives life: until it is
-# used the window does not tell that the payment is lost.
+# An activation the player can no longer finish can be given up (CR 602.2b, 601.2h, 734.1). {G}{G}{G}, the
+# land itself and a creature are due. One creature makes {G} and could be sacrificed after that; the grove
+# gave it up for {G} instead of the other. The land could still make the second {G}, but the third would
+# take the creature that is left. That creature's mana ability also gives life: the choice does not tell
+# that the payment is lost.
 scenario an-ability-whose-creature-to-sacrifice-went-for-mana-can-be-given-up
 cites 602.2b
 source cr-rule 602.2b
 seats 2
 format duel
 tag activate mana
-def "Green Elder" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Green Elder" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; GAIN_LIFE ctx.controller, #1; RET" adds {G}
+def "Plain Bear" creature 2/2
 def "Dark Grove" land activated {0} "ADD_MANA ctx.controller, k0; RET" adds {G} cost sacrifice 1 "creature"
-def "Red Charm" artifact activated {T} "ADD_MANA ctx.controller, k0; GAIN_LIFE ctx.controller, #1; RET" adds {R}
-def "Old Land" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G} activated {G}{G} "GAIN_LIFE ctx.controller, #3; RET" cost sacrifice this cost sacrifice 1 "creature"
+def "Old Land" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G} activated {G}{G}{G} "GAIN_LIFE ctx.controller, #3; RET" cost sacrifice this cost sacrifice 1 "creature"
 
 [setup]
 card p1 battlefield "Green Elder" as @elder
 card p1 battlefield "Dark Grove" as @grove
 card p1 battlefield "Old Land" as @land
-card p1 battlefield "Red Charm" as @charm
+card p1 battlefield "Plain Bear" as @bear
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 turn p1 main1
@@ -27,7 +28,6 @@ priority p1
 p1 activate @land ability 1
 p1 activate @grove ability 0
 p1 choose @elder
-p1 activate @charm ability 0
 
 [expect]
 decision p1 choose
@@ -40,3 +40,5 @@ p1 choose abandon
 decision p1 priority
 untapped @land
 zone @elder battlefield
+zone @bear battlefield
+pool p1 0
