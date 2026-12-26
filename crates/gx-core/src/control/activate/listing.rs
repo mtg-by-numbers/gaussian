@@ -313,16 +313,14 @@ fn list_ability<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// Gives `on` each mana ability that `seat` may activate while paying, whether its mana cost can be paid or
 /// not (CR 601.2g, 602.2b, 605.3a), by slot and index in the order of the list, until it says stop.
 pub(in crate::control) fn each_mana<
-    'a,
-    'e,
     J: Journal,
     L: FullLog + ?Sized,
     G: GameStore,
     C: ChanceSource,
 >(
-    cx: &mut Ctx<'a, 'e, J, L, G, C>,
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    mut on: impl FnMut(&mut Ctx<'a, 'e, J, L, G, C>, u16, u8) -> Result<bool, StepError>,
+    mut on: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, u16, u8) -> Result<bool, StepError>,
 ) -> Result<(), StepError> {
     walk(cx, seat, true, true, |cx, slot, mut want| {
         while want != 0 {

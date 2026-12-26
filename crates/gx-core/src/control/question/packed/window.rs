@@ -14,6 +14,7 @@ use super::*;
 use crate::payment::search::{Answer, BEGUN, First, Next};
 use crate::payment::table::{Fee, PLAIN};
 use activate::{flag as frame_flag, stage};
+use gx_prog::spell::GENERIC;
 
 /// Plain sources that were asked about, by the position after them.
 const ASKED: usize = 8;
@@ -301,6 +302,34 @@ impl Window {
             b.plains += 1;
         }
         Ok(self.ask_records(&b))
+    }
+}
+
+/// Whether the play in frame `f` can be paid for with what is there, once no mana ability is used any more
+/// (CR 118.3, 601.2h): its mana from the pool and its other parts. `None` where the search does not know.
+pub fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Option<bool> {
+    #[cfg(debug_assertions)]
+    if gx_state::mutant::any() {
+        return None;
+    }
+    let mut b = Board::NONE;
+    let seat = crate::control::pay::payer(cx, f);
+    fill(cx, seat, Of::Window(f), &mut b).ok()?;
+    (b.seat.rows, b.help, b.plains) = (0, 0, 0);
+    let play = b.play();
+    let ask = crate::payment::search::Ask {
+        seat: &b.seat,
+        state: &b.state,
+        play: &play,
+        taps_only: false,
+    };
+    match crate::payment::search::search(&ask, None).answer {
+        Answer::Yes => Some(true),
+        Answer::No => Some(false),
+        Answer::Limit(_) => None,
     }
 }
 

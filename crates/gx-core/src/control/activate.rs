@@ -143,12 +143,12 @@ pub(crate) use walk::{controlled, each, mana_mask, try_controlled};
 use walk::{walk, walk_lazy};
 
 const H: usize = FrameHeader::SIZE;
-const OBJ: usize = offset_of!(CastFrame, obj);
+pub(in crate::control) const OBJ: usize = offset_of!(CastFrame, obj);
 /// The `ability` field holds the ability's routine id after [`prepare`]
 /// (B-F23): every stage reads the ability it began with by that id, never
 /// by its source's face or copy values (CR 113.7a, 602.2).
-const ABILITY: usize = offset_of!(CastFrame, ability);
-const FLAGS: usize = offset_of!(CastFrame, flags);
+pub(in crate::control) const ABILITY: usize = offset_of!(CastFrame, ability);
+pub(in crate::control) const FLAGS: usize = offset_of!(CastFrame, flags);
 const SEAT: usize = offset_of!(CastFrame, seat);
 const CURSOR: usize = offset_of!(CastFrame, cursor);
 /// What a mana ability keeps while its routine stops for an option

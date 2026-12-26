@@ -17,6 +17,7 @@ use gx_state::rng::ChanceSource;
 use super::potential::{each, yield_chosen};
 use super::*;
 use crate::control::FrameKind;
+use crate::control::question::packed::window::{Does, Window};
 use crate::control::question::{self, Asked, Change, Skip};
 use crate::judge::{Answer, Yield};
 
@@ -46,6 +47,9 @@ pub(crate) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if gx_state::mutant::on("unit-pick-lists-every-colour") {
         return Ok(None);
     }
+    if let Some(open) = packed(cx, f) {
+        return Ok(open);
+    }
     let Some(u) = read(cx, f) else {
         return Ok(None);
     };
@@ -64,6 +68,21 @@ pub(crate) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         open |= u32::from(!no) << i;
     }
     Ok(Some(open).filter(|&m| m != 0 && m != all))
+}
+
+/// [`open`] as the packed search says it; `None` where it does not know of some option.
+fn packed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Option<Option<u32>> {
+    paid(cx, f)?;
+    let (to_come, words, n) = words(cx, f)?;
+    let mut w = Window::read(cx, f).ok()?;
+    let mut open = 0u32;
+    for (i, &word) in words.iter().enumerate().take(n) {
+        open |= u32::from(w.after(cx, Does::Unit(word, Some(to_come?)))?) << i;
+    }
+    Some(Some(open).filter(|&m| m != 0 && m != (1 << n) - 1))
 }
 
 /// What the judge says of one option, for a count over many boards (`offers --windows
@@ -116,6 +135,18 @@ fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Option<Unit> {
+    let parent = paid(cx, f)?;
+    let (to_come, words, n) = words(cx, f)?;
+    let to_come = to_come?;
+    let asked = question::window(cx, parent, to_come);
+    Some(Unit { asked, words, n })
+}
+
+/// The payment that the mana ability in frame `f` is for, when it stands in its mana window.
+fn paid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Option<FrameRef> {
     let parent = cx.frame(f.below)?;
     // Outside a payment every colour is as good (CR 605.3a). A "tapped for mana" row's
     // own question (`stage::FOR_MANA`) is not read here.
@@ -124,13 +155,7 @@ fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         FrameKind::Activate => stage::MANA,
         _ => return None,
     };
-    if parent.pc != window {
-        return None;
-    }
-    let (to_come, words, n) = words(cx, f)?;
-    let to_come = to_come?;
-    let asked = question::window(cx, parent, to_come);
-    Some(Unit { asked, words, n })
+    (parent.pc == window).then_some(parent)
 }
 
 /// Of the question for a unit's type that the mana ability in frame `f` stopped for: the units still
