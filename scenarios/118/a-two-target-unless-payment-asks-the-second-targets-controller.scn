@@ -1,0 +1,85 @@
+# CR 118.12a: a two-target bounce spell returns one creature and returns a
+# second unless its controller pays one mana (Oracle id
+# 626882c5-15a8-43ea-ab08-33a7e949c88c). With both targets legal, the second
+# target's controller pays to keep it, declines and returns it, or is not asked
+# when unable to pay.
+scenario a-two-target-unless-payment-asks-the-second-targets-controller
+cites 118.12a
+source cr-rule 118.12a
+seats 4
+format commander
+tag resolve target cost oracle multiplayer
+def "Stand-in Bounce" oracle 626882c5-15a8-43ea-ab08-33a7e949c88c
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Bounce" as @s1
+card p1 hand "Stand-in Bounce" as @s2
+card p1 hand "Stand-in Bounce" as @s3
+card p2 battlefield "Stand-in Bear" as @a1
+card p2 battlefield "Stand-in Bear" as @a2
+card p2 battlefield "Stand-in Bear" as @a3
+card p3 battlefield "Stand-in Bear" as @b1
+card p3 battlefield "Stand-in Bear" as @b2
+card p4 battlefield "Stand-in Bear" as @b3
+mana p1 {U}{U}{U}{U}{U}{U}{U}
+mana p3 {U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s1 target @a1 target @b1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose 1
+
+[expect]
+decision p1 priority
+zone @a1 hand
+zone @b1 battlefield
+pool p3 1
+pool p1 5
+
+[actions]
+p1 cast @s2 target @a2 target @b2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose 0
+
+[expect]
+decision p1 priority
+zone @a2 hand
+zone @b2 hand
+pool p3 1
+pool p1 3
+
+[actions]
+p1 cast @s3 target @a3 target @b3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+zone @a3 hand
+zone @b3 hand
+pool p1 1

@@ -1,0 +1,75 @@
+# CR 118.12a, 608.2h: a combat-damage trigger that destroys the damaged
+# creature unless its controller pays two mana does not target that creature
+# (Oracle id d287c11e-0684-42ed-abdb-758852ed0502). Even if the damaged
+# creature leaves before resolution, the trigger still resolves and asks its
+# last known controller to pay.
+scenario a-nontarget-unless-payment-still-asks-its-controllers-seat
+cites 118.12a 608.2h
+source cr-rule 118.12a
+seats 4
+format commander
+tag combat damage trigger cost oracle multiplayer
+def "Stand-in Stinger" oracle d287c11e-0684-42ed-abdb-758852ed0502
+def "Stand-in Guard" oracle 1ef5003c-f540-4cdc-913f-7d5280ad9f62
+def "Stand-in Doom" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Stinger" as @stinger
+card p3 battlefield "Stand-in Guard" as @guard
+card p3 battlefield "Stand-in Island" as @i1
+card p3 battlefield "Stand-in Island" as @i2
+card p4 hand "Stand-in Doom" as @doom
+card p4 battlefield "Stand-in Swamp" as @s1
+card p4 battlefield "Stand-in Swamp" as @s2
+card p4 battlefield "Stand-in Swamp" as @s3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @stinger p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p3 block @guard @stinger
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 activate @i1
+p3 activate @i2
+p3 pass
+p4 activate @s1
+p4 activate @s2
+p4 activate @s3
+p4 cast @doom target @guard
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p3 choose
+zone @guard graveyard
+
+[actions]
+p3 choose 0
+
+[expect]
+decision p1 priority
+pool p3 2
