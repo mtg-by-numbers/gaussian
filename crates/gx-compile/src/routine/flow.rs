@@ -245,6 +245,7 @@ fn batch_if(then: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), R
         let wrap = !then
             .iter()
             .all(|x| matches!(x, Effect::Draw(..) | Effect::Mill(..)));
+        let open = t.lines.len();
         if wrap {
             t.lines.push("BATCH_OPEN".into());
         }
@@ -270,6 +271,7 @@ fn batch_if(then: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), R
             return Err(err);
         }
         if wrap {
+            super::players::unflushed(t.lines.get(open..).unwrap_or_default())?;
             t.lines.push("BATCH_CLOSE".into());
         }
         super::dest::flush_after_batch(t)?;

@@ -8,6 +8,7 @@ gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::layout;
+use gx_ir::flow::Cond;
 use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
 use gx_ir::card::Card;
@@ -196,4 +197,24 @@ fn for_each_player_batch_refuses_unsafe_draw_mill_and_double_life_change() {
     );
     // Alone it stays.
     assert!(batch(Seats::All, vec![Effect::SetLife(bound, Value::Fixed(10))]).is_ok());
+}
+
+/// The same holds for the parts of one instruction that act together, however
+/// deep they stand, and for damage of every kind.
+#[test]
+fn a_batch_with_a_set_life_total_has_no_other_change_of_life() {
+    let you = PlayerSet::One(PlayerRef::You);
+    let set = |n| Effect::SetLife(you, Value::Fixed(n));
+    let at_once = |then| Effect::If {
+        cond: Cond::OnEvent(Box::new(Cond::All(Vec::new()))),
+        then,
+        otherwise: Vec::new(),
+    };
+    let refused = |body| try_compile_spell(Vec::new(), vec![at_once(body)]).is_err();
+    assert!(refused(vec![at_once(vec![set(10)]), at_once(vec![set(5)])]));
+    assert!(refused(vec![
+        at_once(vec![set(10)]),
+        at_once(vec![Effect::LoseLife(you, Value::Fixed(2))]),
+    ]));
+    assert!(!refused(vec![set(10)]));
 }

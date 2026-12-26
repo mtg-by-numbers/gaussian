@@ -129,6 +129,55 @@ fn push_ban(out: &mut Bans<'_>, need: &mut usize, row: Row) {
     }
 }
 
+/// Calls `each` for every ban on the board that would bind `caster` if its
+/// condition holds: the permanent's slot, its controller, the row and its `n`.
+/// Whether some ban, binding or not, has a condition.
+fn binding<G: GameStore>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    prog: &dyn Program,
+    caster: u8,
+    mut each: impl FnMut(u16, u8, Row, u8),
+) -> bool {
+    let mut conditional = false;
+    for ctl in 0..g.regions().n as u8 {
+        player_rules::walk(prog, g, v, ctl, |slot, (card, face), list| {
+            for (idx, r) in list.iter().enumerate() {
+                if r.kind != kind::CANT_CAST {
+                    continue;
+                }
+                conditional |= ban::is_cond(r.n);
+                // Wrong on purpose under a mutant: a ban binds every player.
+                if ban::binds(r.n, ctl, caster) || gx_state::mutant::on("cast-ban-binds-everyone") {
+                    let idx = idx as u8;
+                    each(slot, ctl, Row { card, face, idx }, r.n);
+                }
+            }
+        });
+    }
+    conditional
+}
+
+/// Whether the condition of a conditional ban holds now for `caster`: the row
+/// `(slot, controller, row, n)` of the permanent that has it.
+fn row_holds<G: GameStore>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    prog: &dyn Program,
+    (slot, ctl, row, n): (u16, u8, Row, u8),
+    caster: u8,
+) -> bool {
+    let src = g
+        .regions()
+        .slots
+        .get(usize::from(slot))
+        .map_or(0, |s| u32::from(slot) | u32::from(s.incarnation) << 16);
+    prog.repl_cond(row.card, row.face, ban::cond_idx(n))
+        .is_some_and(|(c, _)| {
+            crate::trigger::cond::holds_view_for(g, v, prog, c, ctl, src, Some(caster))
+        })
+}
+
 /// [`of`] for a program with such a card.
 #[cold]
 #[inline(never)]
@@ -144,53 +193,32 @@ fn walk<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         rows: [Row::default(); MAX_BANS],
         n: 0,
     };
-    let mut cands = [(0u16, 0u8, Row::default(), 0u8); MAX_BANS];
-    let (mut cn, mut need, mut step_read) = (0, 0, false);
-    for ctl in 0..cx.g.regions().n as u8 {
-        player_rules::walk(prog, cx.g, &v, ctl, |slot, (card, face), list| {
-            for (idx, r) in list.iter().enumerate() {
-                if r.kind != kind::CANT_CAST {
-                    continue;
-                }
-                let cond = ban::is_cond(r.n);
-                step_read |= cond;
-                // Wrong on purpose under a mutant: a ban binds every player.
-                if !(ban::binds(r.n, ctl, caster)
-                    || gx_state::mutant::on("cast-ban-binds-everyone"))
-                {
-                    continue;
-                }
-                let row = Row {
-                    card,
-                    face,
-                    idx: idx as u8,
-                };
-                if cond {
-                    if let Some(at) = cands.get_mut(cn) {
-                        *at = (slot, ctl, row, r.n);
-                        cn += 1;
-                    } else {
-                        need += 1;
-                    }
-                } else {
+    let (mut need, mut step_read, mut seen) = (0, false, 0usize);
+    // The conditions are asked between walks, for the walk holds the store: a
+    // round takes the next few conditional rows, so no board has too many.
+    loop {
+        let mut cands = [(0, 0, Row::default(), 0); MAX_BANS];
+        let mut met = 0usize;
+        step_read |= binding(cx.g, &v, prog, caster, |slot, ctl, row, n| {
+            if !ban::is_cond(n) {
+                if seen == 0 {
                     push_ban(&mut out, &mut need, row);
                 }
+                return;
             }
+            if let Some(at) = met.checked_sub(seen).and_then(|i| cands.get_mut(i)) {
+                *at = (slot, ctl, row, n);
+            }
+            met += 1;
         });
-    }
-    for &(slot, ctl, row, n) in cands.iter().take(cn) {
-        let src =
-            cx.g.regions()
-                .slots
-                .get(usize::from(slot))
-                .map_or(0, |s| u32::from(slot) | u32::from(s.incarnation) << 16);
-        if prog
-            .repl_cond(row.card, row.face, ban::cond_idx(n))
-            .is_some_and(|(c, _)| {
-                crate::trigger::cond::holds_view_for(cx.g, &v, prog, c, ctl, src, Some(caster))
-            })
-        {
-            push_ban(&mut out, &mut need, row);
+        for &(slot, ctl, row, n) in cands.iter().take(met.saturating_sub(seen)) {
+            if row_holds(cx.g, &v, prog, (slot, ctl, row, n), caster) {
+                push_ban(&mut out, &mut need, row);
+            }
+        }
+        seen += MAX_BANS;
+        if met <= seen {
+            break;
         }
     }
     if step_read {

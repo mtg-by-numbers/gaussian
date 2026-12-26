@@ -42,6 +42,7 @@ use gx_ir::library::Library;
 use gx_ir::players::{ForEach, Seats};
 use gx_ir::value::Value;
 use gx_prog::filter::{prop, seats};
+use gx_prog::op::{Opcode, spec::EventKind as K};
 use gx_prog::spell::cond;
 
 mod attacking;
@@ -108,9 +109,6 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
         t.after_batch.clear();
         return Err("engine:library read after a batched shuffle".into());
     }
-    if batch || outer {
-        unflushed(t.lines.get(head + 1..).unwrap_or_default(), s, outer)?;
-    }
     if hoist > 0 {
         super::dest::defer_all_seats(x.seats == Seats::All, t);
     }
@@ -122,6 +120,9 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     }
     if let Some(l) = t.lines.get_mut(head) {
         *l = format!("FOR_EACH_SEAT r{s}, #{code}, #{end}");
+    }
+    if batch {
+        unflushed(t.lines.get(head..).unwrap_or_default())?;
     }
     t.release(mark, c);
     Ok(())
@@ -155,24 +156,42 @@ fn makes_or_moves(e: &Effect) -> bool {
     )
 }
 
-/// Refuses a loop body in an open batch (its lines, for the seat in `s`) that
-/// reads what the batch has not written yet: a draw or mill takes the top of a
-/// library (CR 121.2), and a set life total is a change from the one it reads
-/// (CR 119.5), so it stands alone and once for each seat.
-fn unflushed(body: &[String], s: u8, outer: bool) -> Result<(), Refusal> {
-    let n = |ops: &[&str]| {
-        let hit = |l: &&String| l.split(' ').next().is_some_and(|op| ops.contains(&op));
-        body.iter().filter(hit).count()
-    };
-    if n(&["DRAW", "MILL"]) > 0 {
-        return Err("engine:for each player batch draw or mill".into());
+/// Refuses a batch (its lines) with an op that reads what the batch has not
+/// written yet: a draw or mill takes the top of a library (CR 121.2), and a set
+/// life total is a change from the one it reads (CR 119.5), so it is the batch's
+/// one change of life, once for each seat.
+pub(super) fn unflushed(batch: &[String]) -> Result<(), Refusal> {
+    let op = |l: &String| l.split(' ').next().unwrap_or_default().to_owned();
+    if batch.iter().any(|l| matches!(&*op(l), "DRAW" | "MILL")) {
+        return Err("engine:draw or mill in a batch".into());
     }
-    let own = format!("SET_LIFE r{s},");
-    let after = body.iter().skip_while(|l| !l.starts_with(&own));
-    let alone = n(&["SET_LIFE", "GAIN_LIFE", "LOSE_LIFE", "DEAL_DAMAGE"]) == 1
-        && body.iter().any(|l| l.starts_with(&own))
-        && !after.into_iter().any(|l| l.starts_with("NEXT"));
-    if n(&["SET_LIFE"]) > 0 && (outer || !alone) {
+    let Some(at) = batch.iter().position(|l| op(l) == "SET_LIFE") else {
+        return Ok(());
+    };
+    // What an op can do is its own table's to say.
+    let life = K::GainLife.mask() | K::LoseLife.mask();
+    let changes =
+        |l: &&String| Opcode::from_name(&op(l)).is_some_and(|o| o.info().emits & life != 0);
+    // The loops around it: none, or one over the seats it is set for.
+    let (before, rest) = batch.split_at(at);
+    let mut loops: Vec<&String> = Vec::new();
+    for l in before {
+        if l.starts_with("FOR_EACH") {
+            loops.push(l);
+        } else if l.starts_with("NEXT") {
+            loops.pop();
+        }
+    }
+    let seat = rest
+        .first()
+        .and_then(|l| l.split([' ', ',']).nth(1))
+        .unwrap_or_default();
+    let once = match &*loops {
+        [] => true,
+        [one] => one.starts_with(&format!("FOR_EACH_SEAT {seat},")),
+        _ => false,
+    };
+    if !once || batch.iter().filter(changes).count() != 1 {
         return Err("engine:set life beside another change in a batch".into());
     }
     Ok(())
