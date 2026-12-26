@@ -109,23 +109,6 @@ fn untold(own: bool, eats: &Eats, bar: &Bar) -> bool {
     kept || eats.fee == u8::MAX || eats.objs > 1 || bar.owes()
 }
 
-/// Whether the window of frame `f` surely lists two answers or more ([`activate::two_stay`]).
-pub(super) fn many<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    seat: u8,
-    bar: &Bar,
-) -> Result<bool, StepError> {
-    if bar.keeps() || own(cx, f) != Own::Nothing {
-        return Ok(false);
-    }
-    let generic = cx.read_plan(usize::from(f.at)).generic != 0;
-    match cast::convoke::losing::helps(cx, f, seat)? {
-        Some(helps) => activate::two_stay(cx, seat, helps, generic),
-        None => Ok(false),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

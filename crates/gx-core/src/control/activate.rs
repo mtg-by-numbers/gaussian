@@ -111,7 +111,7 @@ pub use potential::Left;
 pub(in crate::control) use potential::manatrig::in_play as heard_for_mana;
 pub use potential::plain_ability_word;
 pub use potential::proved::{coupled_ready, each_unit, object_reps, proved_yield};
-pub(crate) use potential::surely::{Helps, surely, two_stay};
+pub(crate) use potential::surely::{Helps, surely};
 pub(in crate::control) use potential::{HandFor, held};
 pub(crate) use potential::{
     Met, SkipSlots, SlotMana, buckets, buries, claimed_pools, counted_yield, drop_takers, falls,
