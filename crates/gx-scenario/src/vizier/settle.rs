@@ -32,12 +32,15 @@ impl Driver<'_> {
         if !settling {
             return Ok(());
         }
+        self.answer_unscripted()?;
         if matches!(last, Some(Act::Cast { hold: false, .. })) {
             self.resolve(None, 0)?;
         } else if matches!(last, Some(Act::Activate { hold: false, .. }))
             && let Some(floor) = self.mana_floor.take()
         {
             self.resolve(None, floor)?;
+            // The mana it made is what the case looks at: the step stays (CR 500.5).
+            return Ok(());
         }
         let at = step_index(self.read()?.step);
         if (step_index("attackers")..=step_index("end-combat")).contains(&at) {

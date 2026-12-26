@@ -133,7 +133,9 @@ impl Reader<'_> {
             ability: small(*n, "ability")?,
             creating: t.creating,
             targets: t.targets,
+            groups: t.groups,
             modes: t.modes,
+            divisions: t.divisions,
             costs: t.costs,
             producing: t.producing,
             x: t.x,
@@ -304,7 +306,7 @@ impl Reader<'_> {
             // `choose for $anchor choice N = VALUE`: one value or a pick list.
             [
                 Tok::Word(f),
-                Tok::Alias(_),
+                Tok::Alias(of),
                 Tok::Word(c),
                 Tok::Int(_),
                 Tok::Sym("="),
@@ -319,6 +321,7 @@ impl Reader<'_> {
                     (Ok(value), _) => Act::Choose { by, value },
                     (Err(_), Tok::Word(w)) => Act::ChooseWord {
                         by,
+                        of: of.clone(),
                         word: w.clone(),
                     },
                     (Err(_), _) => return Err(uns("action:choose-value", s)),

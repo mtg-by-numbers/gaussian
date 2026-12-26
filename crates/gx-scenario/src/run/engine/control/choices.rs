@@ -12,6 +12,12 @@ use gx_core::legal::{self, class, class_of, code};
 use gx_state::journal::Full;
 use gx_state::store::d04_control_stack::FrameChoose;
 
+/// The word part of a [`Game::trigger_place`] that stands for all its words.
+pub(super) const ANY_WORD: u32 = 0xff;
+/// `gx_core::control::trigger::targets::{BASE, DIVIDE_BASE}`: the frame pcs of
+/// a trigger's targets.
+const TARGET_PCS: core::ops::Range<u16> = 0x100..0x200;
+
 /// Whether a `Verb::Choose` action uses a pick-list or ordered-list form:
 /// `choose list ...`, `choose ordinals ...`, `choose ordered-list ...`,
 /// `choose ordered-ordinals ...`, or a multi-handle/seat list `choose @h1 @h2 ...`.
@@ -20,7 +26,12 @@ pub(super) fn is_choose_list(args: &[Arg]) -> bool {
         [Arg::Word(w), ..]
             if matches!(
                 w.as_str(),
-                "list" | "ordinals" | "ordered-list" | "ordered-ordinals"
+                "list"
+                    | "word-list"
+                    | "ordinals"
+                    | "ordered-list"
+                    | "ordered-ordinals"
+                    | "ordered-next"
             ) =>
         {
             true
@@ -34,7 +45,7 @@ pub(super) fn is_choose_list(args: &[Arg]) -> bool {
 pub(super) fn is_ordered_choose(args: &[Arg]) -> bool {
     matches!(
         args.first(),
-        Some(Arg::Word(w)) if w == "ordered-list" || w == "ordered-ordinals"
+        Some(Arg::Word(w)) if w == "ordered-list" || w == "ordered-ordinals" || w == "ordered-next"
     )
 }
 
@@ -219,7 +230,11 @@ impl<G: Layout> Game<G> {
 
     /// The `CHOOSE` code for the candidate of a pending `Replace` frame whose
     /// source is `slot` (CR 616.1).
-    fn replacement_code(&mut self, dec: &ctl::Decision, slot: usize) -> Result<u32, Refusal> {
+    pub(in crate::run::engine) fn replacement_code(
+        &mut self,
+        dec: &ctl::Decision,
+        slot: usize,
+    ) -> Result<u32, Refusal> {
         let entry = self.control(|g, d, log, env| {
             let mut cx = Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
             let posing = cx.frame(dec.frame).ok_or(StepError::BadFrame(dec.frame))?;
@@ -446,6 +461,29 @@ impl<G: Layout> Game<G> {
             .collect())
     }
 
+    /// Where the target stage of a trigger being put on the stack stands: the
+    /// ability's slot and the word of the target asked, or [`ANY_WORD`]
+    /// (CR 603.3d, 601.2c). `None` at any other decision.
+    pub(super) fn trigger_place(&mut self, dec: &ctl::Decision, any: bool) -> Option<u32> {
+        let r = self.g.regions();
+        let f = ctl::frame_at(r.frames, r.control.used, dec.frame)
+            .filter(|f| f.kind == FrameKind::TriggerOrder && TARGET_PCS.contains(&f.pc))?;
+        let stack = gx_state::zone::stack(r.n);
+        let slot = *gx_state::zone::segment(r.order, r.zones, r.index, stack).first()?;
+        let word = if any {
+            ANY_WORD
+        } else {
+            // A pick past the eight places belongs to the run word.
+            let i = (f.pc - TARGET_PCS.start).min(8);
+            let ability = r.slots.get(usize::from(slot))?.stack_ability;
+            let mask = gx_view::derive::Program::up_to_targets(&self.prog, ability);
+            (1..=i)
+                .filter(|&j| j >= 8 || mask >> (8 + j) & 1 == 0)
+                .count() as u32
+        };
+        Some(u32::from(slot) << 8 | word)
+    }
+
     /// Resolves one pick-list or ordered-list `Verb::Choose` action into the
     /// sequence of answers (and trailing `DONE` when the frame stays open)
     /// that completes that decision (CR 603.3b, 608.2d, 700.2, 701.22, 701.25).
@@ -465,10 +503,12 @@ impl<G: Layout> Game<G> {
             )));
         }
         if dec.kind == ctl::DecisionKind::TriggerOrder {
-            return Ok((
-                self.trigger_order_answers(&dec, ordered, ordinals, items)?,
-                None,
-            ));
+            let mut answers = self.trigger_order_answers(&dec, ordered, ordinals, items)?;
+            // The next one alone: its targets come before the one after it.
+            if matches!(a.args.first(), Some(Arg::Word(w)) if w == "ordered-next") {
+                answers.truncate(1);
+            }
+            return Ok((answers, None));
         }
         if dec.kind != ctl::DecisionKind::Choose
             || matches!(dec.topic, ctl::Topic::YesNo | ctl::Topic::Mana)
@@ -522,7 +562,10 @@ impl<G: Layout> Game<G> {
         if need_done {
             out.push(Answer::done());
         } else if sequential {
-            out.push(Answer::done_if_open());
+            // `word-list` leaves the next word of the same ability to the next
+            // answer; the others leave the rest of its words unchosen.
+            let one_word = matches!(a.args.first(), Some(Arg::Word(w)) if w == "word-list");
+            out.push(Answer::done_if_open(self.trigger_place(&dec, !one_word)));
         }
         Ok((out, follow_bottom))
     }
@@ -604,10 +647,12 @@ impl<G: Layout> Game<G> {
 /// Splits a pick-list `Verb::Choose` argument slice into `(ordered, ordinals, items)`.
 fn parse_list_args(args: &[Arg]) -> (bool, bool, &[Arg]) {
     match args {
-        [Arg::Word(w), rest @ ..] if w == "list" => (false, false, rest),
+        [Arg::Word(w), rest @ ..] if w == "list" || w == "word-list" => (false, false, rest),
         [Arg::Word(w), rest @ ..] if w == "ordinals" => (false, true, rest),
         [Arg::Word(w), rest @ ..] if w == "ordered-list" => (true, false, rest),
-        [Arg::Word(w), rest @ ..] if w == "ordered-ordinals" => (true, true, rest),
+        [Arg::Word(w), rest @ ..] if w == "ordered-ordinals" || w == "ordered-next" => {
+            (true, true, rest)
+        }
         rest => (false, false, rest),
     }
 }

@@ -93,6 +93,11 @@ impl CoreEngine {
         on_game!(self, g => Some(g.rule_choice_pending()), None)
     }
 
+    /// Whether the open replacement choice offers one whose source is `handle` (CR 616.1).
+    pub fn offers_replacement_of(&mut self, handle: &str) -> Option<Result<bool, Refusal>> {
+        on_game!(self, g => Some(g.offers_replacement_of(handle)), None)
+    }
+
     /// Whether `handle` is offered as a bandmate at the pending band choice (CR 508.1e).
     pub fn band_offered(&mut self, handle: &str) -> bool {
         on_game!(
@@ -128,6 +133,15 @@ impl<G: Layout> Game<G> {
             d.kind == DecisionKind::Choose
                 && matches!(d.topic, Topic::Replacement | Topic::StateBased)
         }))
+    }
+
+    fn offers_replacement_of(&mut self, handle: &str) -> Result<bool, Refusal> {
+        let topic = gx_core::control::Topic::Replacement;
+        let Some(dec) = self.pending()?.filter(|d| d.topic == topic) else {
+            return Ok(false);
+        };
+        let slot = self.chosen_slot(handle);
+        Ok(slot.is_some_and(|slot| self.replacement_code(&dec, slot).is_ok()))
     }
 
     /// The action code an `attack` or `block` names.

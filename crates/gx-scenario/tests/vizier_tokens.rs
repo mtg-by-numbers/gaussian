@@ -109,6 +109,12 @@ fn treasure_token_resolves_split_mana_ability_and_honours_producing() {
          A cast $bounce targeting $bear;",
         &["$bear.zone = B.hand", "$bounce.zone = A.graveyard"],
     );
+    // CR 111.4: a token whose name nothing states is named by its subtypes and "Token".
+    ok(
+        &format!("{st}mana A = {{}};\n"),
+        "A attack [$dino] at B;",
+        &["$created_token_1.name = \"Treasure Token\""],
+    );
     // Without `producing`, the split mana group picks its first branch (white).
     ok(
         &format!("{st}mana A = {{}};\n"),

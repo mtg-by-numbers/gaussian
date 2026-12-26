@@ -3,12 +3,17 @@
 //! [docs/compliance.md](../../../../docs/compliance.md#driving)).
 
 use super::Driver;
+use super::drive::PASSES;
+use crate::dsl::{Arg, Verb};
 use gx_oracle::vizier::Refusal;
+use gx_oracle::vizier::case::Act;
 
 impl Driver<'_> {
     /// Turns the suite's ordinals into the engine's. The suite numbers the
-    /// waiting abilities by their source, the cards of `state` by alias and
-    /// then what the game created; the engine by the row each waits in.
+    /// waiting abilities by their source: as the case declares them where the
+    /// blocks just declared set them off, then the cards of
+    /// `state` by alias, then what the game created; the engine by the row
+    /// each waits in.
     /// Abilities of one source keep the engine's order.
     pub(super) fn trigger_ordinals(&mut self, given: &[u32]) -> Result<Vec<u32>, Refusal> {
         let sources = self
@@ -18,6 +23,7 @@ impl Driver<'_> {
         if sources.len() != given.len() {
             return Ok(given.to_vec());
         }
+        let declared = self.declared_order()?;
         let mut alias = |slot: usize| {
             self.handles
                 .iter()
@@ -25,10 +31,14 @@ impl Driver<'_> {
                 .map(|(a, _)| a.clone())
                 .filter(|a| self.case.cards.iter().any(|c| c.alias == *a))
         };
-        let mut rows: Vec<((bool, Option<String>), u32)> = Vec::new();
+        let mut rows: Vec<((usize, String), u32)> = Vec::new();
         for (i, &slot) in sources.iter().enumerate() {
             let named = alias(slot);
-            rows.push(((named.is_none(), named), i as u32 + 1));
+            let place = (named.as_ref())
+                .and_then(|a| declared.iter().position(|d| d == a))
+                .unwrap_or(declared.len());
+            // `~` sorts after every alias: what the game created comes last.
+            rows.push(((place, named.unwrap_or_else(|| "~".into())), i as u32 + 1));
         }
         rows.sort();
         Ok(given
@@ -40,5 +50,70 @@ impl Driver<'_> {
                     .map_or(n, |r| r.1)
             })
             .collect())
+    }
+
+    /// Puts the waiting abilities on the stack in the order `ordinals`, the
+    /// engine's own; `false` when no order is asked. A targeted one asks its
+    /// targets before the next is put (CR 603.3b, 603.3d), so what is not
+    /// placed yet is held for [`Self::place_waiting`].
+    pub(super) fn order_waiting(&mut self, by: usize, ordinals: &[u32]) -> Result<bool, Refusal> {
+        let waiting = self.waiting()?;
+        if waiting < 2 {
+            return Ok(false);
+        }
+        let mut seen: Vec<u32> = ordinals.to_vec();
+        seen.sort_unstable();
+        if !(1..=waiting as u32).eq(seen.iter().copied()) {
+            return Err(Refusal::illegal("not an order of the waiting abilities"));
+        }
+        self.order = Some((by, ordinals.to_vec()));
+        self.place_waiting()?;
+        Ok(true)
+    }
+
+    fn waiting(&mut self) -> Result<usize, Refusal> {
+        self.eng
+            .trigger_order_sources()
+            .map(|s| s.len())
+            .map_err(|e| Refusal::fault(format!("reading the waiting triggers: {e}")))
+    }
+
+    /// Places the next of the ordered abilities as long as an order is asked.
+    /// The last goes without a question.
+    pub(super) fn place_waiting(&mut self) -> Result<(), Refusal> {
+        for _ in 0..PASSES {
+            let Some((by, left)) = self.order.clone() else {
+                return Ok(());
+            };
+            let waiting = self.waiting()?;
+            if waiting < 2 {
+                return Ok(());
+            }
+            if waiting != left.len() {
+                self.order = None;
+                return Ok(());
+            }
+            // The engine numbers what still waits from 1.
+            let rank = |n: &u32| left.iter().filter(|m| *m <= n).count() as i64;
+            let mut args = vec![Arg::Word("ordered-next".into())];
+            args.extend(left.iter().map(|n| Arg::Int(rank(n))));
+            self.apply(by, Verb::Choose, args)?;
+            self.order = (left.len() > 2).then(|| (by, left[1..].to_vec()));
+        }
+        Ok(())
+    }
+
+    /// The creatures of the blocks just declared, in the order the case declares them.
+    fn declared_order(&mut self) -> Result<Vec<String>, Refusal> {
+        if self.read()?.step != "blockers" {
+            return Ok(Vec::new());
+        }
+        let done = self.case.actions.get(..self.at).unwrap_or(&[]);
+        let pairs = done.iter().rev().find_map(|a| match a {
+            Act::Block { pairs, .. } => Some(pairs),
+            _ => None,
+        });
+        let pair = |(a, b): &(String, String)| [a.clone(), b.clone()];
+        Ok(pairs.into_iter().flatten().flat_map(pair).collect())
     }
 }

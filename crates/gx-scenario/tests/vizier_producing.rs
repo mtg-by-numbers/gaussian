@@ -289,3 +289,33 @@ fn non_wubrg_dual_land_intrinsic_abilities_follow_canonical_wubrg_order() {
     let (code, out) = run(&gw, "A activate $land ability printed 3 producing white;");
     assert_eq!(code, Code::Illegal, "GW printed 3 is G, not W:\n{out}");
 }
+
+/// A land whose second line is `{G/W}, {T}: Add {G}{G}, {G}{W}, or {W}{W}.`
+const FILTER_LAND: &str = "61b85077-64aa-4bcc-890d-2d88da9543c0";
+
+/// CR 106.1, 605.1a: `mode_group 1 = [mode M]` on a mana ability of several outputs is
+/// the M-th output as printed, whichever colour pays the hybrid symbol (CR 107.4e).
+#[test]
+fn a_mode_of_a_mana_ability_is_its_output_in_printed_order() {
+    if !have_release() {
+        return;
+    }
+    for paid in ["green", "white"] {
+        for (mode, want) in [
+            (1, &["A.mana[0].kind = green", "A.mana[0].amount = 2"][..]),
+            (2, &["A.mana[0].amount = 1", "A.mana[1].amount = 1"]),
+            (3, &["A.mana[0].kind = white", "A.mana[0].amount = 2"]),
+        ] {
+            let state = format!(
+                "mana A = {{ {paid}: 1 }};\n\
+                 card oracle \"{FILTER_LAND}\" as $land {{ owner = A; controller = A; zone = battlefield; }}"
+            );
+            let act = format!(
+                "A activate $land ability printed 2 choosing {{ mode_group 1 = [mode {mode}]; }};"
+            );
+            let (code, out) = run(&state, &act);
+            assert_eq!(code, Code::Legal, "{paid} {mode}: {out}");
+            has(&out, want);
+        }
+    }
+}
