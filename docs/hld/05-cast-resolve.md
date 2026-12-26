@@ -1781,8 +1781,11 @@ nothing is asked. Where the search ends at a limit or cannot hold the play, the 
   names it, or the unit stays any colour until a later step or the total names one.
 - **Which open step comes first** (`deep::guess`). The search looks for a way with every open step taken as
   if the records held it, but for the rows that do not say their mana. The first open step on that way
-  is made first, with the type that its mana has there. That is an order and no answer: what the rules code
+  is made first, with the type that its mana has there. A way with more open steps than may still be made
+  one after the other counts only where there is no other. That is an order and no answer: what the rules code
   makes of the step decides, and every other way is searched after it, the same step with another type too.
+  Of these a row that does not say its mana comes first, then the other open rows: where only that mana pays,
+  each step made before it is wasted.
 - **What an open row reads.** While an open row has a condition that moves, or an amount that is not
   told, every step that can change it is open too (`packed::read`), so none is made ahead of it.
 - **An ability whose source leaves.** An ability with a mana cost, no `{T}` and a source that stays can be
@@ -2426,10 +2429,12 @@ the current state and does one of three things: the pool pays, so the payment go
   anything else. The search is asked with the lightest set first (`loss::TIERS`): nothing but the
   sources' own taps and mana; then other permanents tapped; then life; then a permanent in place of
   life; then both. The first plan found is the one carried out. A plan that would take the last of the
-  payer's life is none (`Terms::lives`), so the next set is asked for. A set is left out when no ability
-  that was left out before fits it.
+  payer's life is none (`Terms::lives`), so the next set is asked for. So it is where the real steps of
+  the search run out in a set (`Limit(Open)`): a heavier plan may be found with fewer of them, and each
+  ability that takes something and that it can do without is left out of it. A set is left out when no
+  ability that was left out before fits it.
 - **Still asked.** The window is posed where no plan in those sets pays, or the search does not say
-  (a limit, or a play that its records do not hold). So these stay the player's choice: an ability
+  (the last set ends at its real steps, another limit, or a play that its records do not hold). So these stay the player's choice: an ability
   that discards or exiles a card of the hand, returns a permanent, takes or puts a counter, pays
   energy, or leaves its source tapped through an untap step, or that has any other effect than mana
   and a loss of life; and mana that takes the last of the payer's life (CR 119.4, 704.5a). Modes, X
