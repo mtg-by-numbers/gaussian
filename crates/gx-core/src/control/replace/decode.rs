@@ -10,15 +10,19 @@
 //! any out-of-bounds read or malformed layout.
 
 use gx_state::event::emit::patch::{PATCH_WORDS, patch_body_from_words, patch_row};
+use gx_state::event::emit::{RECORD_WORDS, record_from_words, record_to_words};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
+use gx_state::store::d01_store_identity_zones::Slot;
 use gx_view::ce::part::Program;
 use gx_view::derive::View;
 use gx_view::repl_index::{self, Bits};
 
 use super::super::{Ctx, FrameRef, GameStore, StepError, replace_run, replace_size};
 use super::{MAX_PAY, MAX_RUNS, Off, RUN_LEN, RUN_SET, packed, stall};
+use crate::act::entering::{changed, made_ref_in};
 use crate::replace::Rows;
 
 /// One borrowed slice of a `Replace` frame (`f.at..f.at + f.size`).
@@ -208,12 +212,52 @@ pub(super) fn load_rows(
     Ok(())
 }
 
+/// Expands sharing entering `CeAdd` rows (`ev.a < hi`) with their preceding move's `scope`.
+#[cold]
+#[inline(never)]
+fn expand_entering_ce(
+    at: u16,
+    slots: &[Slot],
+    rows: &mut Rows<'_>,
+    staging: &mut [u16],
+    p: usize,
+) -> Result<(), StepError> {
+    let (bad, cap) = (StepError::BadFrame(at), staging.len());
+    let (mut hi, mut end, mut last_mv) = (0usize, p, None);
+    for ev in rows.ev.iter_mut().take(rows.n) {
+        if ev.kind == K::ZoneMove as u8 {
+            last_mv = Some(*ev);
+        } else if ev.kind == K::CeAdd as u8 && changed::is(ev) {
+            let a = ev.a as usize;
+            let a_end = a.checked_add(RECORD_WORDS).filter(|&e| e <= p).ok_or(bad)?;
+            if a >= hi {
+                hi = a_end;
+                continue;
+            }
+            let mv = last_mv.ok_or(bad)?;
+            let mut rec = staging
+                .get(a..a_end)
+                .and_then(record_from_words)
+                .ok_or(bad)?;
+            let next = end
+                .checked_add(RECORD_WORDS)
+                .ok_or(stall(usize::MAX, cap))?;
+            rec.scope = made_ref_in(slots, &mv, usize::from(ObjRef::from_u32(mv.a).slot));
+            record_to_words(&rec, staging.get_mut(end..next).ok_or(stall(next, cap))?);
+            *ev = ev.with_a(end as u32);
+            end = next;
+        }
+    }
+    Ok(())
+}
+
 /// Reads the frame's runs back into `rows`: each must lie after the cursor,
 /// inside the rows, ascending and disjoint, or the frame is bad.
 #[inline]
 fn load_runs(
     frame: &Frame<'_>,
     o: &Off,
+    slots: &[Slot],
     rows: &mut Rows<'_>,
     cursor: usize,
     staging: &mut [u16],
@@ -222,6 +266,13 @@ fn load_runs(
     let (runs, m, p) = tail(frame, o, k)?;
     load_payload(frame, runs + m * replace_run(o.s), p, staging)?;
     if p != 0 {
+        if rows
+            .rows()
+            .iter()
+            .any(|e| e.kind == K::CeAdd as u8 && changed::is(e))
+        {
+            expand_entering_ce(frame.at(), slots, rows, staging, p)?;
+        }
         name_patches(frame, (runs + m * replace_run(o.s), p), rows)?;
     }
     let mut next = cursor + 1;
@@ -263,6 +314,7 @@ fn asked_ahead(f: FrameRef, rows: &Rows<'_>, cursor: usize) -> Result<usize, Ste
 
 fn decode_into<G: EmitStore + ?Sized>(
     frames: &[u8],
+    slots: &[Slot],
     f: FrameRef,
     rows: &mut Rows<'_>,
     staging: &mut [u16],
@@ -277,7 +329,7 @@ fn decode_into<G: EmitStore + ?Sized>(
     let applied = frame.set(o.applied(), o.sets)?;
     rows.set_applied(row, applied)
         .map_err(|_| StepError::BadFrame(f.at))?;
-    load_runs(&frame, &o, rows, row, staging)?;
+    load_runs(&frame, &o, slots, rows, row, staging)?;
     rows.result = frame.u8_at(o.result())?;
     Ok((batch, cursor))
 }
@@ -290,7 +342,7 @@ pub fn load<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     rows: &mut Rows<'_>,
 ) -> Result<(u16, usize), StepError> {
     let r = cx.g.regions();
-    decode_into::<G>(r.frames, f, rows, cx.env.staging)
+    decode_into::<G>(r.frames, r.slots, f, rows, cx.env.staging)
 }
 
 /// The cursor row of the suspended `Replace` frame `f`: the event whose

@@ -2,13 +2,13 @@
 //! that take plain sources or granted abilities away.
 
 use gx_core::payment::board::Board;
-use gx_core::payment::search::{Answer, Ask, Move, Plan, Use, Why, search_real};
+use gx_core::payment::search::{Answer, Ask, Move, Next, Plan, Use, Why, search_next, search_real};
 use gx_core::payment::table::{
-    Goes, Made, Plain, Real, Row, Seat, State, Zone, flag,
+    Goes, Made, Plain, Real, Row, Seat, State, Yield, Zone, flag,
 };
 use gx_state::event::mana;
 
-use super::{G, R, U, W, empty_play, run_case, w_word};
+use super::{B, C, G, R, U, W, empty_play, plain_key, run_case, w_word};
 
 /// CR 605.3c + CR 113.6.
 /// Obj 0 has Row 0: {1}, Pay 1 life: Add {G}{G} (no tap, own=Stays).
@@ -161,6 +161,7 @@ fn an_open_step_takes_plain_sources_away() {
             from: &Ask,
             (_, uses): (&[Move], &[Use]),
             way: u16,
+            _: u8,
             to: &mut Board,
         ) -> Made {
             if way != 0 {
@@ -266,7 +267,7 @@ fn an_open_step_takes_plain_sources_away() {
 fn deep_lost_granted_begun_row_slot_still_on_field() {
     struct LoseGrant;
     impl Real for LoseGrant {
-        fn make(&mut self, from: &Ask, _: (&[Move], &[Use]), way: u16, to: &mut Board) -> Made {
+        fn make(&mut self, from: &Ask, _: (&[Move], &[Use]), way: u16, _: u8, to: &mut Board) -> Made {
             if way != 0 {
                 return Made::NoWay;
             }
@@ -333,6 +334,7 @@ fn what_an_open_step_gives_up_was_begun_before() {
             from: &Ask,
             (steps, _): (&[Move], &[Use]),
             way: u16,
+            _: u8,
             to: &mut Board,
         ) -> Made {
             if way != 0 {
@@ -441,5 +443,77 @@ fn a_source_tapped_and_given_up_had_its_other_ability_begun() {
         let play = empty_play([0, 0, 0, 0, green, 0, 0, 0]);
         let (b, w, _) = run_case(&seat, &state, &play, false);
         assert_eq!((b, w), (says, says), "{green}");
+    }
+}
+
+/// Obj 0 has "{2}: add {W}" and the same for each other color, or one ability for any color: Row 0 is all of
+/// them, which does not say which, and Row 1 the one that is announced now. Obj 1 has "{B}, {T}, sacrifice Obj 0: add {C}{C}{C}". The pool is
+/// {C}{C}{C} and the cost {W}{2}. With black announced now it is paid: {B}, then white is begun, then Obj 0 is
+/// given up. With white announced now black would have to be made inside it. One ability is not begun again
+/// before it has resolved (CR 605.3c), and two can be.
+#[test]
+fn an_ability_that_shares_a_row_with_one_under_way_is_not_known() {
+    let mut seat = Seat::NONE;
+    seat.objs = 2;
+    seat.field = 0b11;
+    seat.card = 0b11;
+    seat.yields = 3;
+    seat.add[0] = Yield {
+        key: plain_key(0),
+        mask: 0b11111,
+        n: 1,
+        ..Yield::default()
+    };
+    seat.add[2].words[0] = w_word(C, 3);
+    seat.fees = 2;
+    seat.fee[0].pips[7] = 2;
+    seat.fee[1].pips[usize::from(B)] = 1;
+    seat.picks = 1;
+    seat.pick[0] = 0b01;
+    seat.rows = 3;
+    seat.row[0] = Row {
+        obj: 0,
+        add: 1,
+        fee: 1,
+        ..Row::default()
+    };
+    seat.row[2] = Row {
+        obj: 1,
+        add: 3,
+        fee: 2,
+        pick: 1,
+        n: 1,
+        flags: flag::TAP | (Goes::Yard as u8) << flag::PICKED,
+        ..Row::default()
+    };
+    let mut state = State {
+        field: 0b11,
+        ..State::default()
+    };
+    assert!(state.add(w_word(C, 3)));
+    let play = empty_play([1, 0, 0, 0, 0, 0, 0, 2]);
+    for (ty, says) in [(W, Answer::Limit(Why::Open)), (B, Answer::Yes)] {
+        seat.add[1] = Yield {
+            mask: 1 << ty,
+            ..seat.add[0]
+        };
+        seat.row[1] = Row {
+            ability: ty,
+            add: 2,
+            ..seat.row[0]
+        };
+        let ask = Ask {
+            seat: &seat,
+            state: &state,
+            play: &play,
+            taps_only: false,
+        };
+        let next = Next {
+            begun: &[0b010],
+            beside: &[0b001],
+            fresh: true,
+            ..Next::NONE
+        };
+        assert_eq!(search_next(&ask, &next, None).answer, says, "{ty}");
     }
 }

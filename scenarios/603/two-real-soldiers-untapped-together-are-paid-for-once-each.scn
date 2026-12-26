@@ -1,0 +1,65 @@
+# Four seats. Two copies of a real creature (Oracle id e861ddd5-64f7-4c59-ab96-0c69ef74febe) untap
+# together and make two triggers (CR 603.2); each asks for its own {2}{W} as it resolves. Both are
+# paid with six lands: four 1/1 tokens. A third copy that p3 controls stays tapped in p1's untap
+# step.
+scenario two-real-soldiers-untapped-together-are-paid-for-once-each
+cites 603.2
+source cr-rule 603.2
+seats 4
+format commander
+tag trigger status oracle multiplayer
+def "Card M" oracle e861ddd5-64f7-4c59-ab96-0c69ef74febe
+def "Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Card M" as @m1 tapped
+card p1 battlefield "Card M" as @m2 tapped
+card p3 battlefield "Card M" as @m3 tapped
+await @tok "1/1"
+card p1 battlefield "Field" as @l0 tapped
+card p1 battlefield "Field" as @l1 tapped
+card p1 battlefield "Field" as @l2 tapped
+card p1 battlefield "Field" as @l3 tapped
+card p1 battlefield "Field" as @l4 tapped
+card p1 battlefield "Field" as @l5 tapped
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 activate @l0
+p1 activate @l1
+p1 activate @l2
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 activate @l3
+p1 activate @l4
+p1 activate @l5
+
+[expect]
+tokens p1 4 creature
+subtype @tok Soldier
+tokens p3 0
+tapped @m3

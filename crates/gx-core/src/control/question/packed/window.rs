@@ -11,7 +11,8 @@
 use super::log::{self, Units};
 use super::steps::{ask_after, ask_next};
 use super::*;
-use crate::payment::search::{Answer, BEGUN, First, Next};
+use crate::payment::board::shifted;
+use crate::payment::search::{Answer, BEGUN, First, Next, Why};
 use crate::payment::table::{Fee, Goes, PLAIN};
 use activate::{flag as frame_flag, stage};
 use gx_prog::spell::GENERIC;
@@ -39,6 +40,8 @@ pub enum Does {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Begun {
     rows: [u64; BEGUN],
+    /// [`Next::beside`].
+    beside: [u64; BEGUN],
     n: usize,
     /// The last is announced now.
     fresh: bool,
@@ -52,17 +55,27 @@ impl Begun {
         Next {
             first,
             begun: self.rows.get(..self.n).unwrap_or(&[]),
+            beside: self.beside.get(..self.n).unwrap_or(&[]),
             fresh: self.fresh,
             last: self.last,
             gone: 0,
         }
     }
 
-    fn push(&mut self, (rows, last): (u64, u64)) -> Result<(), Left> {
-        *self.rows.get_mut(self.n).ok_or(Left::Room)? = rows;
+    fn push(&mut self, r: Rows) -> Result<(), Left> {
+        *self.rows.get_mut(self.n).ok_or(Left::Room)? = r.all;
+        *self.beside.get_mut(self.n).ok_or(Left::Room)? = r.beside;
         self.n += 1;
-        self.last |= last;
+        self.last |= r.last;
         Ok(())
+    }
+
+    /// The rows from `at` on have moved up ([`Board::put_row`]).
+    fn shift(&mut self, at: usize) {
+        let all = self.rows.iter_mut().chain(&mut self.beside);
+        for rows in all.chain([&mut self.last]) {
+            *rows = shifted(*rows, at);
+        }
     }
 }
 
@@ -163,15 +176,20 @@ impl Window {
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         f: FrameRef,
     ) -> Option<bool> {
-        let w = Self::read(cx, f).ok()?;
-        let (me, mut b) = (announced(cx, f).ok()?, w.b);
-        let (rows, _) = rows_under(cx, &mut b, &me).ok()?;
-        let mut mine = b.seat.rows().iter().enumerate();
+        let mut w = Self::read(cx, f).ok()?;
+        let me = announced(cx, f).ok()?;
+        let rows = rows_under(cx, (&mut w.b, &mut w.begun), &me).ok()?.all;
+        let mut mine = w.b.seat.rows().iter().enumerate();
         if mine.any(|(k, r)| rows >> k & 1 != 0 && !r.has(flag::TAP)) {
-            b.keep |= bit(place(&b.seat, me.slot)?) & b.seat.field;
+            w.b.keep |= bit(place(&w.b.seat, me.slot)?) & w.b.seat.field;
         }
         let first = First { rows, with: 0 };
-        match w.ask(cx, &b, Some(first)) {
+        match ask_next(
+            cx,
+            (w.seat, w.of),
+            &w.b,
+            (&w.begun.next(Some(first)), w.way_out()),
+        ) {
             Ok(Answer::Yes) => Some(true),
             Ok(Answer::No) if rows != 0 => Some(false),
             _ => None,
@@ -188,21 +206,6 @@ impl Window {
         self.under.get(..self.n).unwrap_or(&[])
     }
 
-    /// The answer from `b` on.
-    fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-        &self,
-        cx: &mut Ctx<'_, '_, J, L, G, C>,
-        b: &Board,
-        first: Option<First>,
-    ) -> Result<Answer, Left> {
-        Ok(ask_next(
-            cx,
-            (self.seat, self.of),
-            b,
-            (&self.begun.next(first), self.way_out()),
-        )?)
-    }
-
     fn mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &mut self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -213,32 +216,32 @@ impl Window {
             // It is not begun again before it has resolved (CR 605.3c).
             return Ok(Answer::No);
         }
-        let mut b = self.b;
+        let (mut b, mut begun, mut under) = (self.b, self.begun, self.under);
         let me = Under {
             slot,
             ability: i,
             fee: Pips::default(),
         };
-        let (rows, last) = rows_under(cx, &mut b, &me)?;
+        let mine = rows_under(cx, (&mut b, &mut begun), &me)?;
+        let rows = mine.all;
         if rows == 0 {
             return self.plain(cx, slot, i);
         }
+        // Inside an ability that came from the same row nobody knows whether it may be begun.
+        let vague = begun.beside.iter().any(|b| b & mine.beside != 0);
         let dear = |k: usize| b.seat.row.get(k).is_some_and(|r| r.fee != 0);
-        if !(0..64).any(|k| rows >> k & 1 != 0 && dear(k)) {
-            let first = First { rows, with: 0 };
-            return self.ask(cx, &b, Some(first));
+        let mut first = Some(First { rows, with: 0 });
+        if (0..64).any(|k| rows >> k & 1 != 0 && dear(k)) {
+            (first, begun.fresh) = (None, true);
+            begun.push(mine)?;
+            *under.get_mut(self.n).ok_or(Left::Room)? = me;
         }
-        let (mut begun, mut under) = (self.begun, self.under);
-        begun.push((rows, last))?;
-        begun.fresh = true;
-        *under.get_mut(self.n).ok_or(Left::Room)? = me;
-        let under = under.get(..=self.n).unwrap_or(&[]);
-        Ok(ask_next(
-            cx,
-            (self.seat, self.of),
-            &b,
-            (&begun.next(None), under),
-        )?)
+        let under = under.get(..begun.n).unwrap_or(&[]);
+        let of = (self.seat, self.of);
+        match ask_next(cx, of, &b, (&begun.next(first), under))? {
+            Answer::Yes if vague => Ok(Answer::Limit(Why::Open)),
+            told => Ok(told),
+        }
     }
 
     /// A source that has no rows: it is only tapped, for units that are in the plain mana.
@@ -260,7 +263,7 @@ impl Window {
             return Ok(k.2);
         }
         let mut told = self.ask_records(&b, None);
-        if told == Answer::Limit(crate::payment::search::Why::Open) {
+        if told == Answer::Limit(Why::Open) {
             told = ask_after(cx, (self.seat, self.of), &self.b, (slot, i), self.way_out())?;
         }
         if let Some(k) = self.asked.get_mut(self.askeds) {
@@ -443,34 +446,43 @@ pub(super) fn begun<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 ) -> Result<Begun, Left> {
     let mut out = Begun::default();
     for u in under {
-        let (rows, last) = rows_under(cx, b, u)?;
-        if rows == 0 {
+        let mine = rows_under(cx, (&mut *b, &mut out), u)?;
+        if mine.all == 0 {
             return Err(Left::Room);
         }
-        for k in (0..usize::from(b.seat.rows)).filter(|k| rows >> k & 1 != 0) {
+        for k in (0..usize::from(b.seat.rows)).filter(|k| mine.all >> k & 1 != 0) {
             let r = b.seat.row.get(k).copied().unwrap_or_default();
             let same = |f: &Fee| f.either == 0 && f.pips == u.fee;
             if !r.has(flag::OPEN) && !b.seat.costs(&r).is_some_and(same) {
                 return Err(Left::Room);
             }
         }
-        out.push((rows, last))?;
+        out.push(mine)?;
     }
     Ok(out)
 }
 
-/// The rows of `b` that ability `u` has, and which of them nobody uses again after this one use, since a
-/// limit is reached with it (CR 602.5b). That limit is on the turn and does not go with the source, so
-/// those rows say nothing of it any more. None where its source has left.
+/// The rows of one ability, a bit each.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Rows {
+    all: u64,
+    /// Those that nobody uses again after this one use, since a limit is reached with it (CR 602.5b). That
+    /// limit is on the turn and does not go with the source, so they say nothing of it any more.
+    last: u64,
+    /// The row that has it beside abilities for other types ([`Next::beside`]).
+    beside: u64,
+}
+
+/// The rows of `b` that ability `u` has; none where its source has left. `begun` is what was read of others.
 pub(super) fn rows_under<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    b: &mut Board,
+    (b, begun): (&mut Board, &mut Begun),
     u: &Under,
-) -> Result<(u64, u64), Left> {
-    let (rows, mut last) = (rows_of(cx, b, (u.slot, u.ability))?, 0);
+) -> Result<Rows, Left> {
+    let mut out = rows_of(cx, (&mut *b, &mut *begun), (u.slot, u.ability))?;
     let mut mine = b.seat.rows().iter().enumerate();
-    if !mine.any(|(k, r)| rows >> k & 1 != 0 && r.cell != 0) {
-        return Ok((rows, last));
+    if !mine.any(|(k, r)| out.all >> k & 1 != 0 && r.cell != 0) {
+        return Ok(out);
     }
     let ab = activate::ability_of(cx.g, &*cx.d, cx.env.derive.prog, u.slot, u.ability);
     let on_turn = ab.is_some_and(|ab| {
@@ -478,32 +490,36 @@ pub(super) fn rows_under<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
             .iter()
             .any(|l| l.part().does == gx_prog::part::Does::Mark)
     });
-    for k in (0..usize::from(b.seat.rows)).filter(|k| on_turn && rows >> k & 1 != 0) {
+    for k in (0..usize::from(b.seat.rows)).filter(|k| on_turn && out.all >> k & 1 != 0) {
         let Some(r) = b.seat.row.get_mut(k) else {
             continue;
         };
         let left = usize::from(r.cell).checked_sub(1);
         if left.and_then(|c| b.state.left.get(c)) == Some(&r.uses) && !r.has(flag::ENERGY) {
             (r.cell, r.uses) = (0, 0);
-            last |= 1 << k;
+            out.last |= 1 << k;
         }
     }
-    Ok((rows, last))
+    Ok(out)
 }
 
-/// The rows of ability `i` of the permanent in `slot`, a bit each. Where it shares one with abilities
-/// that differ in the type alone, the row in `b` becomes its own: the source is tapped once.
+/// The rows of ability `i` of the permanent in `slot`. Where it shares one with abilities
+/// that differ in the type alone, the row in `b` becomes its own where the source is used once, and one of
+/// its own is put beside it where the source can be used again.
 fn rows_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    b: &mut Board,
+    (b, begun): (&mut Board, &mut Begun),
     (slot, i): (u16, u8),
-) -> Result<u64, Left> {
+) -> Result<Rows, Left> {
     let Some(obj) = place(&b.seat, slot) else {
-        return Ok(0);
+        return Ok(Rows::default());
     };
-    let mut rows = 0;
-    for k in 0..usize::from(b.seat.rows) {
-        let r = b.seat.row.get(k).copied().unwrap_or_default();
+    let mut out = Rows::default();
+    for k in 0..b.seat.row.len() {
+        // One put beside another moves those after it up.
+        let Some(r) = b.seat.rows().get(k).copied() else {
+            break;
+        };
         if r.obj != obj || r.ability > i || r.ability == u8::MAX {
             continue;
         }
@@ -520,31 +536,42 @@ fn rows_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             None => false,
         };
         if !shared {
-            rows |= u64::from(r.ability == i) << k;
+            out.all |= u64::from(r.ability == i) << k;
             continue;
         }
         let nth = usize::from(i - r.ability);
         let Some(t) = (0..8u8).filter(|t| types >> t & 1 != 0).nth(nth) else {
             continue;
         };
-        // A source that can be used again could make another type then.
         let left = usize::from(r.cell).checked_sub(1);
         let left = left.and_then(|c| b.state.left.get(c)).copied();
         let last = left.is_some_and(|n| r.uses != 0 && u16::from(n) < 2 * u16::from(r.uses));
-        if !r.has(flag::TAP) && r.own() == Goes::Stays && !last {
-            return Err(Left::Room);
-        }
+        let again = !r.has(flag::TAP) && r.own() == Goes::Stays && !last;
         let own = Adds {
             mask: 1 << t | y.mask & how::BITS,
             ..y
         };
         let add = b.seat.yields_at(&own).ok_or(Left::Room)?;
-        if let Some(to) = b.seat.row.get_mut(k) {
-            (to.ability, to.add) = (i, add);
+        let own = Row {
+            ability: i,
+            add,
+            ..r
+        };
+        // A source that can be used again could make another type then: it keeps the shared row too.
+        let mut at = k;
+        if again {
+            let there = b.seat.rows().iter().position(|q| *q == own);
+            at = there.unwrap_or(k + 1);
+            if there.is_none() {
+                b.put_row(at, own).ok_or(Left::Room)?;
+                begun.shift(at);
+            }
+            out.beside = 1 << k;
         }
-        rows |= 1 << k;
+        *b.seat.row.get_mut(at).ok_or(Left::Room)? = own;
+        out.all |= 1 << at;
     }
-    Ok(rows)
+    Ok(out)
 }
 
 /// The one type that `y` adds, if it is one.

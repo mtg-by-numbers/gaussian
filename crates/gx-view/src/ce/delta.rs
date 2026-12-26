@@ -603,12 +603,12 @@ pub(super) fn pt_reached(prog: &dyn Program, ents: &[u8], n: usize) -> bool {
 
 /// Whether some layer-6 entry's scope filter reads a keyword that another layer-6
 /// entry of a different effect and the same CDA class gives or takes
-/// (CR 613.8a): gates `head::special::ABILITY_REACHED` so games with no such
-/// pair stay on the plain timestamp loop. Two parts of one effect are no pair
-/// (CR 613.6).
+/// (CR 613.8a), and whether any layer-6 entry's scope filter reads a keyword at
+/// all (`head::KEYWORD_SCOPE`, for keyword counters, CR 122.1b, 613.7c). Two
+/// parts of one effect are no pair (CR 613.6).
 #[cold]
 #[inline(never)]
-pub(super) fn keyword_reached(prog: &dyn Program, ents: &[u8], n: usize) -> bool {
+pub(super) fn keyword_reached(prog: &dyn Program, ents: &[u8], n: usize) -> (bool, bool) {
     let start = (0..n)
         .take_while(|&i| super::layer_at(ents, i) < layer::L6)
         .count();
@@ -616,14 +616,15 @@ pub(super) fn keyword_reached(prog: &dyn Program, ents: &[u8], n: usize) -> bool
         + (start..n)
             .take_while(|&i| super::layer_at(ents, i) == layer::L6)
             .count();
-    if end - start < 2 {
-        return false;
+    if start == end {
+        return (false, false);
     }
     let decode = |i: usize| {
         let e = entry_from_bytes(entry_at_bytes(ents, i));
         let p = super::part_of(prog, e.routine, e.part)?;
         Some((e, p))
     };
+    let mut scope = false;
     for i in start..end {
         let Some((ex, px)) = decode(i) else {
             continue;
@@ -632,6 +633,10 @@ pub(super) fn keyword_reached(prog: &dyn Program, ents: &[u8], n: usize) -> bool
         if read == 0 {
             continue;
         }
+        scope = true;
+        if end - start < 2 {
+            return (false, true);
+        }
         for j in start..end {
             if j != i
                 && let Some((ey, py)) = decode(j)
@@ -639,11 +644,11 @@ pub(super) fn keyword_reached(prog: &dyn Program, ents: &[u8], n: usize) -> bool
                 && (ex.flags & flag::CDA) == (ey.flags & flag::CDA)
                 && crate::chars::dep_writes_keywords(&py) & read != 0
             {
-                return true;
+                return (true, true);
             }
         }
     }
-    false
+    (false, scope)
 }
 
 /// Whether some layer-5 entry's scope filter reads colours and another layer-5

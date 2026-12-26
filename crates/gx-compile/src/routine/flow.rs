@@ -222,11 +222,21 @@ fn batch_if(then: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), R
         return super::sacrifice::move_this_way(&gx_ir::filter::ObjSet::Union(sets), *dest, c, t);
     }
     if t.batched {
+        let prev = core::mem::replace(&mut t.dedup_seats, true);
+        if !prev {
+            t.batch_seats.clear();
+        }
         let mark = t.next;
-        for x in then {
+        let res: Result<(), Refusal> = then.iter().try_for_each(|x| {
             super::line(x, c, t)?;
             t.release(mark, c);
+            Ok(())
+        });
+        t.dedup_seats = prev;
+        if !prev {
+            t.batch_seats.clear();
         }
+        res?;
     } else if let Some((is_draw, arms)) = draw_or_mill_union(then) {
         union_draw_or_mill(is_draw, &arms, c, t)?;
     } else {
@@ -235,21 +245,24 @@ fn batch_if(then: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), R
         let wrap = !then
             .iter()
             .all(|x| matches!(x, Effect::Draw(..) | Effect::Mill(..)));
+        let open = t.lines.len();
         if wrap {
             t.lines.push("BATCH_OPEN".into());
         }
         t.batched = true;
+        t.dedup_seats = true;
         t.batch_ones.clear();
         t.batch_seats.clear();
         t.batch_zone_skip = batch_ones_of(then);
         t.after_batch.clear();
         let mark = t.next;
-        let res = then.iter().try_for_each(|x| {
+        let res: Result<(), Refusal> = then.iter().try_for_each(|x| {
             act(x, c, t)?;
             t.release(mark, c);
             Ok(())
         });
         t.batched = false;
+        t.dedup_seats = false;
         t.batch_ones.clear();
         t.batch_seats.clear();
         t.batch_zone_skip.clear();
@@ -258,6 +271,7 @@ fn batch_if(then: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), R
             return Err(err);
         }
         if wrap {
+            super::players::unflushed(t.lines.get(open..).unwrap_or_default())?;
             t.lines.push("BATCH_CLOSE".into());
         }
         super::dest::flush_after_batch(t)?;
@@ -700,6 +714,7 @@ pub(super) fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
         C::EventSubjectIs(f) => super::m1z_13::event_subject_is(f, c, t)?,
         // CR 500.1, 603.4 (seam M1-combat): built by M1Z-8.
         C::DuringStep(st) => cmps::step_now(*st, t)?,
+        C::DuringCombat => cmps::not_built()?,
         // CR 702.105a, 508.1, 603.4: the source's defending player, again as it resolves.
         C::DefenderHasMostLife => super::players::defender_most_life(t)?,
         // CR 102.1 (seam M1P): built by the history lane.

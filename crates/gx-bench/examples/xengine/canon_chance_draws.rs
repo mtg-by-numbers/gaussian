@@ -4,8 +4,45 @@
 use gx_state::event::{Event, EventKind};
 use gx_state::journal::FullMark;
 use gx_state::store::ObjRef;
+use gx_state::zone::{self, Pos};
 
 use super::{ChanceLog, ChanceRow, LibOp, Row, apply_op};
+
+/// Applies one zone-moving row to `hands`. Once a random pick has run on a seat
+/// (`picked[seat]`), removals from that hand are skipped because `told` filters `gone`.
+fn apply_hand(hands: &mut [Vec<u16>], op: LibOp, picked: &[bool]) {
+    let remove = |hands: &mut [Vec<u16>], slot: u16| {
+        for (i, h) in hands.iter_mut().enumerate() {
+            if !picked.get(i).copied().unwrap_or(false) {
+                h.retain(|&x| x != slot);
+            }
+        }
+    };
+    match op {
+        LibOp::Top(seat, slot) => {
+            remove(hands, slot);
+            if let Some(h) = hands.get_mut(usize::from(seat)) {
+                h.push(slot);
+            }
+        }
+        LibOp::Out(slot) => remove(hands, slot),
+        LibOp::Move(slot, to, pos) => {
+            remove(hands, slot);
+            if let Some(h) = (0..hands.len())
+                .find(|&i| zone::hand(i) == to)
+                .and_then(|i| hands.get_mut(i))
+            {
+                let at = match pos {
+                    Pos::Top => 0,
+                    Pos::Bottom => h.len(),
+                    Pos::FromTop(k) => usize::from(k).min(h.len()),
+                };
+                h.insert(at, slot);
+            }
+        }
+        LibOp::Nop => {}
+    }
+}
 
 /// One random result of a step ([`ChanceLog::step_draws`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -22,21 +59,24 @@ pub enum StepDraw {
         seat: u8,
         bound: u32,
         value: u32,
+        /// `seat`'s hand slots when the pick ran (including cards added earlier
+        /// in the same step).
+        hand: Vec<u16>,
     },
     /// A coin flip (`Purpose::Coin`; CR 705.1, 705.2): `0` heads/won, `1` tails/lost.
-    Flip {
-        seat: u8,
-        value: u32,
-    },
+    Flip { seat: u8, value: u32 },
 }
 
 impl ChanceLog {
     /// The random results logged since `from`, in order, each shuffle with the
     /// library it found and the cards that had left that library when the rows
-    /// end. `None` when one of them is no shuffle and no plain pick.
-    pub fn step_draws(&self, from: FullMark) -> Option<Vec<StepDraw>> {
+    /// end, and each pick with `seat`'s hand as it stood when the pick ran.
+    /// `None` when one of them is no shuffle, plain pick, or coin flip.
+    pub fn step_draws(&self, from: FullMark, before_hands: &[Vec<u16>]) -> Option<Vec<StepDraw>> {
         let from = usize::try_from(from.ring_tail.checked_sub(self.base)?).ok()?;
         let mut libs = self.libs.clone();
+        let mut hands = before_hands.to_vec();
+        let mut picked = vec![false; hands.len()];
         let mut out = Vec::new();
         for (i, r) in self.rows.iter().enumerate() {
             match r {
@@ -52,10 +92,16 @@ impl ChanceLog {
                     }
                 }
                 Row::Chance(ChanceRow::Pick(seat, bound, value)) if i >= from => {
+                    let s = usize::from(*seat);
+                    let hand = hands.get(s).cloned().unwrap_or_default();
+                    if let Some(p) = picked.get_mut(s) {
+                        *p = true;
+                    }
                     out.push(StepDraw::Pick {
                         seat: *seat,
                         bound: *bound,
                         value: *value,
+                        hand,
                     });
                 }
                 Row::Chance(ChanceRow::Flip(seat, value)) if i >= from => {
@@ -72,7 +118,12 @@ impl ChanceLog {
                     l.retain(|x| !order.contains(x));
                     l.extend_from_slice(order);
                 }
-                Row::Lib(op) => apply_op(&mut libs, *op),
+                Row::Lib(op) => {
+                    apply_op(&mut libs, *op);
+                    if i >= from {
+                        apply_hand(&mut hands, *op, &picked);
+                    }
+                }
                 Row::Chance(_) | Row::Placed(_) | Row::Looked(_) | Row::One => {}
             }
         }
@@ -160,7 +211,7 @@ mod tests {
         };
         l.append(&Event::draw(0, 0, top.to_u32()));
         l.append(&pick(3));
-        let draws = l.step_draws(from).unwrap();
+        let draws = l.step_draws(from, &[vec![5]]).unwrap();
         let shuffle = StepDraw::Shuffle {
             seat: 0,
             order: vec![2, 0, 1],
@@ -171,6 +222,7 @@ mod tests {
             seat: 0,
             bound: 4,
             value: 3,
+            hand: vec![5, 10],
         };
         assert_eq!(draws, [shuffle, picked]);
         // Only the step's own pick is shared; the one before it still excludes.
@@ -189,7 +241,7 @@ mod tests {
         l.append(&flip(1, 0));
         l.append(&flip(0, 1));
         assert_eq!(
-            l.step_draws(from),
+            l.step_draws(from, &[]),
             Some(vec![
                 StepDraw::Flip { seat: 1, value: 0 },
                 StepDraw::Flip { seat: 0, value: 1 },
@@ -201,7 +253,7 @@ mod tests {
         assert_eq!((l.chances(), l.explained()), (2, 0));
         // A die roll is unshared and makes step_draws decline.
         l.append(&Event::chance(0, Purpose::Die, 6, 3, SourceFlag::Rng).with_seat(1));
-        assert_eq!(l.step_draws(from), None);
+        assert_eq!(l.step_draws(from, &[]), None);
         l.share_draws(from);
         assert_eq!(l.chances(), 1, "the die roll stays unshared");
         assert!(l.flips_since(from).is_empty());

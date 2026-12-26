@@ -552,22 +552,14 @@ fn help(b: &mut Board, obj: u8, y: &Yield) -> Result<(), Left> {
     let rows = usize::from(seat.rows);
     let last = seat.rows().iter().rposition(|r| r.obj == obj);
     let to = last.map_or(rows, |i| i + 1);
-    let after = seat.row.get_mut(to..=rows).ok_or(Left::Room)?;
-    after.rotate_right(1);
-    if let Some(r) = after.first_mut() {
-        *r = Row {
-            obj,
-            ability: u8::MAX,
-            add,
-            flags: flag::TAP,
-            ..Row::default()
-        };
-    }
-    seat.rows += 1;
-    // The rows after it have moved up.
-    let below = (1 << to) - 1;
-    b.rest = b.rest & below | (b.rest & !below) << 1;
-    Ok(())
+    let own = Row {
+        obj,
+        ability: u8::MAX,
+        add,
+        flags: flag::TAP,
+        ..Row::default()
+    };
+    b.put_row(to, own).ok_or(Left::Room)
 }
 
 /// What restricted mana each mana cost of a row admits (CR 106.6). Rows of one mana cost that admit

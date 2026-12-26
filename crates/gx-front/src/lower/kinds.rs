@@ -62,6 +62,7 @@ pub const LOWERED: &[&str] = &[
     // "Attacks alone" (CR 506.5), `TriggerEvent::AttacksAlone`.
     "ObjectEvent::AttacksAlone",
     "ObjectEvent::BecomesTapped",
+    "ObjectEvent::BecomesUntapped",
     "ObjectEvent::LeavesBattlefield",
     // "Whenever a card leaves your graveyard" (CR 603.10a), `TriggerEvent::LeavesGraveyard`.
     "ObjectEvent::LeavesGraveyard",
@@ -300,6 +301,7 @@ pub const LOWERED: &[&str] = &[
     "Operation::DrawUpTo",
     "Operation::GainLife",
     "Operation::LoseLife",
+    "Operation::SetLifeTotal",
     "Operation::Mill",
     "Operation::CreateRegenerationShields",
     "Operation::AddMana",

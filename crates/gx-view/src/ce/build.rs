@@ -43,6 +43,9 @@ pub(super) struct Builder<'b> {
     pub(super) l4_types: u16,
     /// Whether any pushed entry is `Op::GrantStatic` (`head::GRANTS_STATIC`).
     pub(super) grants_static: bool,
+    /// Whether any pushed non-self, non-CDA layer-6 static can read another
+    /// object's keyword (gates `delta::keyword_reached`).
+    pub(super) has_l6_scope: bool,
 }
 
 impl Builder<'_> {
@@ -90,7 +93,7 @@ impl Builder<'_> {
     fn mark_granted_cond(&mut self, gs: &part::GrantedStatic<'_>) {
         use {gx_state::event::facet as fc, head::{dyn_code as dc, special as sp}, part::static_cond as sc};
         if super::cond::walk_reserve(gs.cond, 0) != 0 { self.dyn_codes |= dc::bit(gs.cond); }
-        let status_cond = matches!(gs.cond, sc::SOURCE_UNTAPPED | sc::SOURCE_ATTACKING | sc::SOURCE_MATCHES);
+        let status_cond = super::cond::own_status_reads(dc::bit(gs.cond)) != 0;
         let tap_filter = gs.cond == sc::CONTROLS_AT_LEAST && gs.cond_filter.is_some_and(|g| g.self_reads & fc::TAPPED != 0);
         if status_cond || tap_filter { self.special |= sp::STATUS_SCOPE; }
         if matches!(gs.cond, sc::HOST_MATCHES | sc::SOURCE_MATCHES) && gs.cond_filter.is_some_and(super::history::reads_history) {

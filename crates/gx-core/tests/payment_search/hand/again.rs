@@ -101,7 +101,14 @@ fn one_that_left_before_the_question_is_not_like_one_that_is_there() {
 fn an_open_step_that_changes_what_an_ability_adds() {
     struct Other;
     impl Real for Other {
-        fn make(&mut self, from: &Ask, _: (&[Move], &[Use]), way: u16, to: &mut Board) -> Made {
+        fn make(
+            &mut self,
+            from: &Ask,
+            _: (&[Move], &[Use]),
+            way: u16,
+            _: u8,
+            to: &mut Board,
+        ) -> Made {
             if way != 0 {
                 return Made::NoWay;
             }
@@ -177,6 +184,7 @@ fn mana_made_before_an_open_step_can_save_life() {
             from: &Ask,
             (_, uses): (&[Move], &[Use]),
             way: u16,
+            _: u8,
             to: &mut Board,
         ) -> Made {
             if way != 0 {
@@ -245,6 +253,7 @@ fn no_room_in_the_plan_for_what_is_made_before_an_open_step() {
             from: &Ask,
             (_, uses): (&[Move], &[Use]),
             way: u16,
+            _: u8,
             to: &mut Board,
         ) -> Made {
             if way != 0 {
@@ -471,6 +480,7 @@ fn the_step_to_begin_with_is_made_again_with_another_type() {
             from: &Ask,
             (steps, _): (&[Move], &[Use]),
             way: u16,
+            _: u8,
             to: &mut Board,
         ) -> Made {
             if way != 0 {

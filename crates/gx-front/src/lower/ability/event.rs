@@ -296,6 +296,7 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
         // CR 506.5: the only creature declared as an attacker.
         ("Object", Some("AttacksAlone")) => TriggerEvent::AttacksAlone(objects()?),
         ("Object", Some("BecomesTapped")) => TriggerEvent::BecomesTapped(objects()?),
+        ("Object", Some("BecomesUntapped")) => TriggerEvent::BecomesUntapped(objects()?),
         ("Object", Some("Transforms")) => TriggerEvent::Transforms(objects()?),
         ("Object", Some("LeavesBattlefield")) => TriggerEvent::Leaves(objects()?),
         // CR 603.10b: "when this phases out"; looks back at the permanent.

@@ -383,13 +383,21 @@ pub trait Real {
     /// taken back, the last of them open. `uses` says what mana pays their fees, and which plain
     /// sources are tapped for it. What the open step asks besides that is answered in the `way`-th
     /// way, counted from 0. `to` is then what is there: a new table, its objects numbered anew, the
-    /// real pool, and the units of `steps` whose type nothing settled as plain mana beside it. Uses at
+    /// real pool, and the units of `steps` whose type nothing settled as plain mana beside it. Of the abilities
+    /// under way the first `owe` still are, and have there the rows that `from` has for them. Uses at
     /// [`Use::FLOAT`] pay for nothing: these units are made just before the open step, and one of a
     /// source with several types is such a unit whose type is open, whatever type its word names.
     /// Objects that `to` has in [`Seat::field`] and not in [`State::field`] are those that left on the way,
     /// whose abilities can have been begun before that ([`Board::begun_before`]).
     /// Only after [`Made::Yes`] there is something to take back.
-    fn make(&mut self, from: &Ask, path: (&[Move], &[Use]), way: u16, to: &mut Board) -> Made;
+    fn make(
+        &mut self,
+        from: &Ask,
+        path: (&[Move], &[Use]),
+        way: u16,
+        owe: u8,
+        to: &mut Board,
+    ) -> Made;
     /// Takes back what the last call of [`Self::make`] did that is not taken back.
     fn back(&mut self);
 }

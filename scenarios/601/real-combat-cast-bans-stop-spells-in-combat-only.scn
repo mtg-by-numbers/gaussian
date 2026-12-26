@@ -1,0 +1,168 @@
+# Four seats. A combat-only opponent cast ban goads damaged opponents' creatures,
+# while a flying all-players combat ban stops everyone during combat and forces a
+# target creature to attack; removing it restores controller combat casting.
+scenario real-combat-cast-bans-stop-spells-in-combat-only
+cites 601.3 101.2
+source cr-rule 601.3
+seats 4
+format commander
+tag cast prohibition combat goad keyword oracle multiplayer
+def "Combat Opp Ban" oracle 17475cf0-661d-4361-827b-1e4d638089f1
+def "Combat All Ban" oracle 4a480736-4cdc-4e3a-a8cb-d1c726982f9f
+def "Burn Instant" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Ground" oracle 0a1a0911-dcd5-4a2f-8deb-abb5b273b0fb
+def "Destroy Creature" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Land W" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Land B" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Land R" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+autopay
+card p1 battlefield "Combat Opp Ban" as @opp_ban
+card p1 hand "Combat All Ban" as @all_ban
+card p1 hand "Burn Instant" as @p1_burn
+card p2 hand "Burn Instant" as @p2_burn
+card p2 hand "Destroy Creature" as @kill
+card p3 hand "Burn Instant" as @p3_burn
+card p2 battlefield "Ground" as @p2_cre
+card p3 battlefield "Ground" as @p3_cre
+card p1 battlefield "Land W" x 3
+card p1 battlefield "Land R" x 4
+card p2 battlefield "Land R" x 2
+card p2 battlefield "Land B" x 3
+card p3 battlefield "Land R" x 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority main1
+castable @p2_burn
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority begin-combat
+castable @p1_burn
+
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority begin-combat
+not-castable @p2_burn
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 attack @opp_ban p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block done
+p1 pass-to p1 main2
+p1 cast @all_ban
+p1 pass
+
+[expect]
+life p2 35
+decision p2 priority main2
+castable @p2_burn
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 attackers attackers
+done-not-offered
+not-offered attack @p2_cre p1
+offered attack @p2_cre p3
+
+[actions]
+p2 attack @p2_cre p3
+
+[expect]
+decision p2 priority attackers
+not-castable @p2_burn
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority attackers
+not-castable @p1_burn
+
+[actions]
+p1 pass
+p3 block done
+p2 pass-to p3 main1
+p3 pass
+p4 pass
+p1 activate @all_ban target @p3_cre
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p3 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p3 attackers attackers
+done-not-offered
+
+[actions]
+p3 attack @p3_cre p4
+p3 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @all_ban p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered block @p2_cre @all_ban
+decision p1 priority blockers
+
+[actions]
+p1 pass-to p1 main2
+p1 pass
+p2 cast @kill target @all_ban
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority begin-combat
+castable @p1_burn

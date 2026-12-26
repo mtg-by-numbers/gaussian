@@ -334,6 +334,7 @@ files! {
     search_up_to = "search_up_to.rs",
     search_zones = "search_zones.rs",
     selfhit = "selfhit.rs",
+    set_life = "set_life.rs",
     shared_name = "shared_name.rs",
     shown_set = "shown_set.rs",
     size_one_side = "size_one_side.rs",

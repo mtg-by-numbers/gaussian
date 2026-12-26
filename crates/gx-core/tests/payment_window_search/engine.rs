@@ -13,7 +13,7 @@ use gx_prog::combat::{Check, Kind, Scope};
 use gx_prog::filter::{self as pf, Filter};
 use gx_prog::op::{OPTION_BASE, assemble, d02_ir_program_filters::Op};
 use gx_prog::spell::{Ability, GENERIC, Leg, Pips, Spell, leg, mana_bit};
-use gx_prog::spell_legs::EXILE_FROM_GRAVEYARD;
+use gx_prog::spell_legs::{self, EXILE_FROM_GRAVEYARD};
 use gx_state::event::{Event, EventKind, emit::set_decision, mana};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_state::event::emit::open_mark;
@@ -25,7 +25,7 @@ use gx_view::ce::part::{Face, Part, Program, Static, features::Features, static_
 mod battle;
 
 use super::own::{Own, is_source};
-use super::{Act, CARDS, Cost, Made, Mode, Pool, Start, counters};
+use super::{Act, CARDS, Cost, Made, Mode, Pool, Start, counters, limits};
 
 /// The spell paid for, the permanent whose ability is paid for ([`Mode::Relic`]), and a card with
 /// nothing on it. Card `i` of [`CARDS`] is `FIRST + i`.
@@ -71,6 +71,8 @@ static DISCARD: [Leg; 1] = [of(leg::DISCARD, 1, 0)];
 static YARD: [Leg; 1] = [of(EXILE_FROM_GRAVEYARD, 1, 0)];
 static COUNTER: [Leg; 1] = [of(leg::REMOVE_COUNTERS_SELF, counters::word(1), 0)];
 static LIFE: [Leg; 1] = [of(leg::LIFE, 2, 0)];
+static UNTAP: [Leg; 1] = [of(spell_legs::UNTAP_SELF, 1, 0)];
+static TWICE: [Leg; 1] = [of(spell_legs::MAX_PER_TURN, 2, 0)];
 
 fn legs(cost: Cost) -> &'static [Leg] {
     match cost {
@@ -85,6 +87,8 @@ fn legs(cost: Cost) -> &'static [Leg] {
         Cost::TwoLife => &LIFE,
         Cost::Big => &battle::BIG,
         Cost::Counters(_) => &COUNTER,
+        Cost::Untap(_) => &UNTAP,
+        Cost::Twice => &TWICE,
     }
 }
 
@@ -152,6 +156,7 @@ impl Book {
         assemble(text, &mut hurts).unwrap();
         let made = |a: &Act| match a.made {
             Made::Any(_) => (0..3).map(|k| word(0, k, 1)).collect(),
+            Made::None => vec![0],
             Made::Of(p) | Made::Hurts(p) | Made::Bound(p) => {
                 let at = p.iter().position(|&n| n > 0).unwrap();
                 vec![word(
@@ -294,15 +299,16 @@ impl Program for Book {
             return Some(a);
         }
         let act = acts.get(usize::from(i))?;
-        (a.tap, a.costs, a.cost[GENERIC]) = (act.tap, legs(act.cost), act.pay);
+        (a.tap, a.costs) = (act.tap, legs(act.cost));
+        a.cost[act.only().map_or(GENERIC, |k| COLOUR[usize::from(k)].into())] = act.pay;
         if self.forgets == Some(act.cost) {
             a.costs = &[];
         }
-        a.mana = mana_bit(false, true, false, false);
+        a.mana = mana_bit(false, act.made != Made::None, false, false);
         let picks = match act.made {
             Made::Any(n) => n,
             Made::Hurts(_) => 3,
-            Made::Of(_) | Made::Bound(_) => 0,
+            Made::Of(_) | Made::Bound(_) | Made::None => 0,
         };
         (a.effect.ops, a.effect.consts) = (
             &self.ops[usize::from(picks)],
@@ -490,6 +496,9 @@ impl Payment {
                 if z == zone::battlefield(4) {
                     sl.set_controller(seat);
                     sl.status &= !(status::SICK | status::TAPPED | status::TOKEN);
+                    if k < cards.len() && limits::tapped(cards) >> k & 1 != 0 {
+                        sl.status |= status::TAPPED;
+                    }
                 }
                 slots.push(slot);
             }

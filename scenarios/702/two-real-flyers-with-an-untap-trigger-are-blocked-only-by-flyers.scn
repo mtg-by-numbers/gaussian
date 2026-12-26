@@ -1,0 +1,41 @@
+# Two real creatures with flying (Oracle ids 54634ef2-cb7a-4203-8e48-2733f8c3911b and
+# abb9a164-34cd-41d7-8e89-5700fff336dd) attack beside one without it. A creature without flying or
+# reach may block only the third; a creature with flying may block each (CR 702.9b).
+scenario two-real-flyers-with-an-untap-trigger-are-blocked-only-by-flyers
+cites 702.9b
+source cr-rule 702.9b
+seats 2
+format duel
+tag combat keyword oracle
+def "Card B" oracle 54634ef2-cb7a-4203-8e48-2733f8c3911b
+def "Card Q" oracle abb9a164-34cd-41d7-8e89-5700fff336dd
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Gale Drake" oracle d6ffdaf0-ac08-4de9-bbce-2eab2f86bcca
+
+[setup]
+card p1 battlefield "Card B" as @b
+card p1 battlefield "Card Q" as @q
+card p1 battlefield "Ash Bear" as @bear
+card p2 battlefield "Ash Bear" as @ground
+card p2 battlefield "Gale Drake" as @air
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @b p2
+p1 attack @q p2
+p1 attack @bear p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers blockers
+not-offered block @ground @b
+not-offered block @ground @q
+offered block @ground @bear
+offered block @air @b
+offered block @air @q

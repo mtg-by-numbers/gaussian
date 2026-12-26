@@ -331,6 +331,7 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
         Some("DrawUpTo") => draw_up_to(players()?, n("amount")?)?,
         Some("GainLife") => Effect::GainLife(players()?, n("amount")?),
         Some("LoseLife") => Effect::LoseLife(players()?, n("amount")?),
+        Some("SetLifeTotal") => Effect::SetLife(players()?, n("amount")?),
         Some("Mill") => Effect::Mill(players()?, n("amount")?),
         Some("AddMana") => super::mana::add_mana(a)?,
         Some("CreateTokens") => super::tokens::effect(a)?,

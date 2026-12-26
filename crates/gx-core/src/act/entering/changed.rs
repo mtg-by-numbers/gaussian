@@ -34,7 +34,7 @@ pub(crate) fn row(ev: Event, (routine, part): (u16, u8), if_creature: bool) -> E
 
 /// Whether `r`, a `CeAdd` row, is such a one.
 #[inline]
-pub(super) fn is(r: &Event) -> bool {
+pub(crate) fn is(r: &Event) -> bool {
     r.flags() & ENTERS != 0
 }
 

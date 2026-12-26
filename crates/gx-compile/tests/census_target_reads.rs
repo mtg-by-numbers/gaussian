@@ -343,7 +343,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         Cond::HighestAmong(_, f) => filter(f, seen),
         Cond::SubjectHadCounters | Cond::SubjectCounters(..) | Cond::LibrarySearched => {}
         Cond::EventSubjectIs(f) => filter(f, seen),
-        Cond::DuringStep(_) => {}
+        Cond::DuringStep(_) | Cond::DuringCombat => {}
         Cond::ActivePlayerIs(p) => player_ref(*p, seen),
         // M1P-5c: a tally of the opponents names no target.
         Cond::OpponentHistory(_, _, n) | Cond::OpponentCounters(_, _, n) => value(n, seen),
@@ -441,6 +441,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::Draw(p, n)
         | Effect::GainLife(p, n)
         | Effect::LoseLife(p, n)
+        | Effect::SetLife(p, n)
         | Effect::Mill(p, n)
         | Effect::PutPlayerCounters {
             players: p,
