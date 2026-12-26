@@ -15,6 +15,7 @@ impl Driver<'_> {
     /// After the action at `at`: pays each payment asked (CR 118.12) that the
     /// next action does not answer, and settles what waited for it.
     pub(super) fn pay_unscripted(&mut self, at: usize) -> Result<(), Refusal> {
+        self.pay_sole_object(at)?;
         for _ in 0..PASSES {
             let PaymentPending::Ask(seat) = self.pay_state()? else {
                 return Ok(());
@@ -25,6 +26,22 @@ impl Driver<'_> {
             self.pay_ask(at, usize::from(seat))?;
         }
         Ok(())
+    }
+
+    /// After a yes that ends the case: the one object the cost can take is paid (CR 118.12).
+    fn pay_sole_object(&mut self, at: usize) -> Result<(), Refusal> {
+        let Some(Act::ChooseWord { by, word, .. }) = self.case.actions.get(at) else {
+            return Ok(());
+        };
+        if !word.eq_ignore_ascii_case("true") || self.later(at).next().is_some() {
+            return Ok(());
+        }
+        match self.pending_choice()? {
+            Some(p) if p.topic == "permanent" && !p.done && p.choices.len() == 1 => {
+                self.apply(*by, Verb::Choose, vec![Arg::Int(i64::from(p.choices[0]))])
+            }
+            _ => Ok(()),
+        }
     }
 
     /// Whether the case answers the payment asked of `seat` next, perhaps
@@ -75,7 +92,7 @@ impl Driver<'_> {
     /// Whether a yes to the payment asked of `by` goes on to its mana.
     #[cold]
     #[inline(never)]
-    fn asks_mana(&self, by: usize) -> bool {
+    pub(super) fn asks_mana(&self, by: usize) -> bool {
         self.probe().is_some_and(|mut probe| {
             probe.pay_apart(by).is_ok()
                 && probe
@@ -92,7 +109,7 @@ impl Driver<'_> {
         }
     }
 
-    fn pay_ask(&mut self, at: usize, seat: usize) -> Result<(), Refusal> {
+    pub(super) fn pay_ask(&mut self, at: usize, seat: usize) -> Result<(), Refusal> {
         self.accept_ask(at, seat, (&[0; 6], &[0; 6]))?;
         if self.at_priority()? {
             let b = self.resume_to.take().unwrap_or(0);

@@ -429,3 +429,43 @@ fn a_card_that_changed_zones_is_numbered_after_those_that_stayed() {
         &["$newer.zone = A.hand", "$older.zone = A.graveyard"],
     );
 }
+
+/// When it dies its controller may exile it to search for an enchantment card.
+const EXILE_TO_SEARCH: &str = "e3c85068-b4b6-40b9-a16c-5c3b2d059ec4";
+
+#[test]
+fn a_yes_to_a_cost_with_one_object_pays_it() {
+    if no_cards() {
+        return;
+    }
+    let state = format!(
+        "mana A = {{ red: 1 }};\n{}{}zone A.library bottom_to_top {{ \
+         card oracle \"{GREEN_CREATURE}\" as $bear; }}\n",
+        hand(RED_BURN, "burn"),
+        bf(EXILE_TO_SEARCH, "rector")
+    );
+    holds(
+        &state,
+        "A cast $burn targeting $rector;\nA choose for $rector choice 0 = true;",
+        &["$rector.zone = exile", "stack.objects = []"],
+    );
+}
+
+#[test]
+fn an_empty_list_at_a_cost_of_mana_alone_pays_it() {
+    if no_cards() {
+        return;
+    }
+    let state = format!(
+        "mana A = {{ red: 1 }};\n{}{}{}{}",
+        hand(RED_BURN, "burn"),
+        bf(PAY_ON_DEATH, "asker"),
+        bf(GREEN_CREATURE, "bear"),
+        bf(FOREST, "forest")
+    );
+    holds(
+        &state,
+        "A cast $burn targeting $bear;\nA choose for $asker choice 0 = [];",
+        &["$asker.zone = A.hand", "$forest.tapped = true"],
+    );
+}

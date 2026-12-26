@@ -840,9 +840,7 @@ impl Driver<'_> {
                 {
                     return Ok(());
                 }
-                if targets.is_empty()
-                    && (self.close_target_stage(by)? || self.keep_copy_target(by)?)
-                {
+                if targets.is_empty() && self.nothing_named(at, by)? {
                     return Ok(());
                 }
                 if self.answer_state_based(by, targets.len())? {
@@ -871,6 +869,18 @@ impl Driver<'_> {
             }
             PickList::Ordinals(ordinals) => self.apply_choose_ordinals(by, ordinals, false),
         }
+    }
+
+    /// `[]` where the engine's own word for it is another; `true` when it was one.
+    fn nothing_named(&mut self, at: usize, by: usize) -> Result<bool, Refusal> {
+        if self.close_target_stage(by)? || self.keep_copy_target(by)? {
+            return Ok(true);
+        }
+        // No object to name for a cost of mana alone: it is paid (CR 118.12).
+        if self.pay_ask_for(by)? && self.asks_mana(by) {
+            return self.pay_ask(at, by).map(|()| true);
+        }
+        Ok(false)
     }
 
     /// `choose for $x choice 0 = ordered [...]` (CR 603.3b, 608.2d).
