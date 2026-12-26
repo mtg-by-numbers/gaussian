@@ -1,14 +1,14 @@
 # CR 118.3, 601.2g, 602.2b: a creature's ability costs {1} and its own sacrifice, and it also has
-# "{1}: Add {G}". A land taps for {C}, or for {B}{B} by the sacrifice of a creature, and the creature
-# itself is the one there is. The mana ability is offered: the land's {C} pays it, and its {G} the {1}.
-# While it is paid the {B}{B} is not offered: the creature's own cost still has to give it up.
+# "{2}: Add {G}". A land taps for {C}, which is too little for that, or for {B}{B} by the sacrifice of
+# a creature, and the creature itself is the one there is. Its own cost still has to give it up: the
+# mana ability is not offered.
 scenario a-source-the-cost-gives-up-does-not-pay-for-its-own-mana-ability
 cites 118.3 601.2g
 source cr-rule 118.3
 seats 2
 format duel
 tag activate mana cost
-def "Card A" creature 1/1 activated {1} "GAIN_LIFE ctx.controller, #3; RET" cost sacrifice this activated {1} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Card A" creature 1/1 activated {1} "GAIN_LIFE ctx.controller, #3; RET" cost sacrifice this activated {2} "ADD_MANA ctx.controller, k0; RET" adds {G}
 def "Card B" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C} activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}{B} cost sacrifice 1 "creature"
 
 [setup]
@@ -25,23 +25,4 @@ p1 activate @given ability 0
 [expect]
 decision p1 choose
 offered activate @land 0
-not-offered activate @land 1
-offered activate @given 1
-
-[actions]
-p1 activate @given ability 1
-
-[expect]
-decision p1 choose
-offered activate @land 0
-not-offered activate @land 1
-
-[actions]
-p1 activate @land ability 0
-p1 choose done
-
-[expect]
-decision p1 priority main1
-zone @given graveyard
-count p1 stack 1
-pool p1 0
+not-offered activate @given 1

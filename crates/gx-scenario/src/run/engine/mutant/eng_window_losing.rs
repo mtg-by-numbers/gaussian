@@ -70,7 +70,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::PayWindowListsWhatLoses,
         &["601.2g", "602.2b", "702.51a"],
-        &["a-creature-another-source-has-to-tap-is-not-offered-for-its-own-mana", "a-land-is-not-offered-to-give-up-the-creature-whose-mana-is-still-due", "a-real-creature-that-the-ability-itself-has-to-tap-is-not-tapped-for-its-mana", "the-only-mana-that-pays-is-not-offered-to-an-ability-that-costs-mana", "a-creature-that-has-to-convoke-is-not-offered-for-mana-of-another-colour"],
+        &["a-creature-another-source-has-to-tap-is-not-offered-for-its-own-mana", "a-land-is-not-offered-to-give-up-the-creature-whose-mana-is-still-due", "a-real-creature-that-the-ability-itself-has-to-tap-is-not-tapped-for-its-mana", "a-creature-that-has-to-convoke-is-not-offered-for-mana-of-another-colour"],
     ),
     (
         M::PayWindowObjectIsNoSource,

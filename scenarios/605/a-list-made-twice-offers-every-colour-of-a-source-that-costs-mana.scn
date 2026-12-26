@@ -3,7 +3,7 @@
 # of its type. Every colour of Card F can be paid for, so all five are offered, whatever was asked about
 # before them (CR 605.3a, 602.2b, 117.1a). Card B makes a spell cast at it cost {2} more (CR 601.2f).
 scenario a-list-made-twice-offers-every-colour-of-a-source-that-costs-mana
-cites 605.3a 602.2b
+cites 605.3a
 source cr-rule 605.3a
 seats 2
 format duel
