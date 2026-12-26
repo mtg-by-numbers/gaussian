@@ -204,7 +204,7 @@ impl<'a> Lister<'a> {
                         || !try_ready_in(cx, seat, slot, &ab, true, &mut self.af, 0)?
                         || !super::costs::outer::spares_outer(cx, (seat, slot), &ab, self.bar)
                         || self.kept(bit, slot, &ab)
-                        || room::drops(cx, (seat, slot), &ab)?
+                        || room::drops(cx, &ab)
                     {
                         continue;
                     }

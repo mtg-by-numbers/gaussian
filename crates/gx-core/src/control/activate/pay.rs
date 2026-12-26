@@ -94,6 +94,7 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             return Ok(false);
         }
     }
+    super::room::mark(cx, f, ab)?;
     // Engine point (CR 602.1a): the active player pays, not the one activating.
     let seat = if gx_state::mutant::on("activation-paid-by-active") {
         super::super::step::active(cx.g)

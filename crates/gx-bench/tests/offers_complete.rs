@@ -331,11 +331,6 @@ const LIMITS: &[(&str, u64, Limit, u32)] = &[
     ("herd", 7, Limit::Walks, 6653),
     ("herd", 57, Limit::Starved, 6653),
     ("herd", 57, Limit::Walks, 6653),
-    // Left out: an ability with a cost past mana and {T}, announced inside another such one before its own
-    // mana is there; making that mana first and then announcing it is listed, and pays.
-    ("corpus", 27, Limit::UndoRoom, 7526),
-    ("corpus", 41, Limit::UndoRoom, 7526),
-    ("corpus", 5283, Limit::UndoRoom, 7526),
 ];
 
 /// Fails when a board of `seeds` in `set` or a copy played on from it met a question with no answer

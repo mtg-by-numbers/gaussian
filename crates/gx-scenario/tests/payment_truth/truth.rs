@@ -126,6 +126,15 @@ fn ways(cost: &Cost, more: usize) -> Vec<(Vec<u8>, i8)> {
     out
 }
 
+/// `s` once ability `h`, number `tag`, is announced and waits for its mana at place `free`.
+fn announced(s: At, h: &Here, (free, tag): (usize, u8)) -> At {
+    let mut t = s;
+    t.used |= u16::from(h.a.once) << h.of;
+    t.waiting[free] = tag;
+    t.waiting.sort_unstable_by(|a, b| b.cmp(a));
+    t
+}
+
 impl Table<'_> {
     fn fits(&self, k: Kind, me: usize, j: usize) -> bool {
         self.perms[j].types.contains(&k.letter) && !(k.other && j == me)
@@ -272,24 +281,20 @@ impl Table<'_> {
         let mut out = Vec::new();
         for (n, h) in self.abilities.iter().enumerate() {
             let c = &h.a.cost;
+            let tag = n as u8 + 1;
+            if let Some(at) = s.waiting.iter().position(|&w| w == tag) {
+                let mut t = s;
+                t.waiting[at] = 0;
+                t.waiting.sort_unstable_by(|a, b| b.cmp(a));
+                self.paid(t, h, &mut out);
+            }
             // Only its mana (and life) is asked for: it can wait while others are activated.
             let waits = !c.mana.is_empty() && !c.tap && !c.sac_self && c.sac.is_none();
             if waits {
-                let tag = n as u8 + 1;
                 if self.allowed(&s, h)
                     && let Some(free) = s.waiting.iter().position(|&w| w == 0)
                 {
-                    let mut t = s;
-                    t.used |= u16::from(h.a.once) << h.of;
-                    t.waiting[free] = tag;
-                    t.waiting.sort_unstable_by(|a, b| b.cmp(a));
-                    out.push(t);
-                }
-                if let Some(at) = s.waiting.iter().position(|&w| w == tag) {
-                    let mut t = s;
-                    t.waiting[at] = 0;
-                    t.waiting.sort_unstable_by(|a, b| b.cmp(a));
-                    self.paid(t, h, &mut out);
+                    out.push(announced(s, h, (free, tag)));
                 }
             } else if self.allowed(&s, h) {
                 self.paid(s, h, &mut out);
@@ -331,7 +336,8 @@ pub struct Entry {
     pub of: Option<usize>,
     /// The engine numbers the abilities of a permanent from 0, one for each colour of a choice.
     pub index: usize,
-    /// It can be used at once, and after it some order of mana abilities still pays for the play.
+    /// It can be announced now, and some order of mana abilities still pays for it and for the play. Its
+    /// own mana may be made after that (CR 602.2b, 605.3a).
     pub leads: bool,
     /// The engine's design promises to list it only if it leads there: its permanent only taps for
     /// mana, and another of its abilities does lead there (docs/hld/05-cast-resolve.md, "A tap gives
@@ -342,7 +348,7 @@ pub struct Entry {
 /// What the first payment window may list; empty where the pool pays already, and where the place
 /// of an ability in the engine's numbers is not known here. `None`: too many positions.
 pub fn window(cards: &Cards, b: &Board) -> Option<Vec<Entry>> {
-    let p = Payment::new(cards, b, Sources::All);
+    let mut p = Payment::new(cards, b, Sources::All);
     let mut out = Vec::new();
     if p.done(&p.start) {
         return Some(out);
@@ -354,7 +360,8 @@ pub fn window(cards: &Cards, b: &Board) -> Option<Vec<Entry>> {
         return Some(out);
     }
     let first = usize::from(matches!(b.play, Play::Use(_)));
-    for (of, perm) in p.table.perms.iter().enumerate() {
+    let perms = p.table.perms.clone();
+    for (of, perm) in perms.into_iter().enumerate() {
         let (mut index, before) = (0, out.len());
         for a in &perm.abilities {
             index += a.after;
@@ -364,15 +371,10 @@ pub fn window(cards: &Cards, b: &Board) -> Option<Vec<Entry>> {
                     by: of,
                     a: Ability { made, ..a.clone() },
                 };
-                let mut after = Vec::new();
-                if p.table.allowed(&p.start, &h) {
-                    p.table.paid(p.start, &h, &mut after);
-                }
-                let now = !after.is_empty();
                 out.push(Entry {
                     of: of.checked_sub(first),
                     index,
-                    leads: now && p.can(after)?,
+                    leads: p.leads(h)?,
                     promised: false,
                 });
                 index += 1;
@@ -490,6 +492,25 @@ fn new(cards: &'a Cards, b: &Board, from: Sources) -> Payment<'a> {
         s.waiting[0] == 0
             && self.ways.iter().any(mana_and_life)
             && !self.table.objects(*s, 0, &self.rest).is_empty()
+    }
+
+    /// Whether some order pays that begins with `h`, announced now.
+    fn leads(&mut self, h: Here) -> Option<bool> {
+        if !self.table.allowed(&self.start, &h) {
+            return Some(false);
+        }
+        let mut after = Vec::new();
+        if h.a.cost.mana.is_empty() {
+            self.table.paid(self.start, &h, &mut after);
+            return self.can(after);
+        }
+        // It is one more ability of the board as long as this is asked.
+        let tag = self.table.abilities.len() as u8 + 1;
+        after.push(announced(self.start, &h, (0, tag)));
+        self.table.abilities.push(h);
+        let can = self.can(after);
+        self.table.abilities.pop();
+        can
     }
 
     /// Whether some order of mana abilities pays from one of these positions.
