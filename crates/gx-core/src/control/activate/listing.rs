@@ -292,6 +292,7 @@ fn list_ability<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if ab.mana == mana_class
             && !bar.bars(slot, &ab)
             && !(paying && room::short(cx.g) && room::withholds(&ab))
+            && !(paying && room::no_mark(cx, (seat, slot), &ab)?)
             && try_ready_in(cx, seat, slot, &ab, paying, af, i.saturating_add(1))?
             && !sink.push(code(cls, operand(slot, i)))
         {
@@ -331,7 +332,8 @@ pub(in crate::control) fn each_mana<
                 break;
             };
             let bare = gx_prog::spell::Ability { cost: [0; 8], ..ab };
-            let held = room::short(cx.g) && room::withholds(&ab);
+            let held =
+                room::short(cx.g) && room::withholds(&ab) || room::no_mark(cx, (seat, slot), &ab)?;
             if !ab.mana || held || !super::try_ready(cx, seat, slot, &bare, true)? {
                 continue;
             }
