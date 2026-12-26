@@ -6,11 +6,14 @@ use super::Driver;
 use super::drive::PASSES;
 use crate::dsl::{Arg, Verb};
 use gx_oracle::vizier::Refusal;
+use gx_oracle::vizier::case::Act;
 
 impl Driver<'_> {
     /// Turns the suite's ordinals into the engine's. The suite numbers the
-    /// waiting abilities by their source, the cards of `state` by alias and
-    /// then what the game created; the engine by the row each waits in.
+    /// waiting abilities by their source: as the case declares them where the
+    /// blocks just declared set them off, then the cards of
+    /// `state` by alias, then what the game created; the engine by the row
+    /// each waits in.
     /// Abilities of one source keep the engine's order.
     pub(super) fn trigger_ordinals(&mut self, given: &[u32]) -> Result<Vec<u32>, Refusal> {
         let sources = self
@@ -20,6 +23,7 @@ impl Driver<'_> {
         if sources.len() != given.len() {
             return Ok(given.to_vec());
         }
+        let declared = self.declared_order()?;
         let mut alias = |slot: usize| {
             self.handles
                 .iter()
@@ -27,10 +31,14 @@ impl Driver<'_> {
                 .map(|(a, _)| a.clone())
                 .filter(|a| self.case.cards.iter().any(|c| c.alias == *a))
         };
-        let mut rows: Vec<((bool, Option<String>), u32)> = Vec::new();
+        let mut rows: Vec<((usize, String), u32)> = Vec::new();
         for (i, &slot) in sources.iter().enumerate() {
             let named = alias(slot);
-            rows.push(((named.is_none(), named), i as u32 + 1));
+            let place = (named.as_ref())
+                .and_then(|a| declared.iter().position(|d| d == a))
+                .unwrap_or(declared.len());
+            // `~` sorts after every alias: what the game created comes last.
+            rows.push(((place, named.unwrap_or_else(|| "~".into())), i as u32 + 1));
         }
         rows.sort();
         Ok(given
@@ -93,5 +101,19 @@ impl Driver<'_> {
             self.order = (left.len() > 2).then(|| (by, left[1..].to_vec()));
         }
         Ok(())
+    }
+
+    /// The creatures of the blocks just declared, in the order the case declares them.
+    fn declared_order(&mut self) -> Result<Vec<String>, Refusal> {
+        if self.read()?.step != "blockers" {
+            return Ok(Vec::new());
+        }
+        let done = self.case.actions.get(..self.at).unwrap_or(&[]);
+        let pairs = done.iter().rev().find_map(|a| match a {
+            Act::Block { pairs, .. } => Some(pairs),
+            _ => None,
+        });
+        let pair = |(a, b): &(String, String)| [a.clone(), b.clone()];
+        Ok(pairs.into_iter().flatten().flat_map(pair).collect())
     }
 }

@@ -344,3 +344,37 @@ fn true_for_the_source_of_a_replacement_effect_applies_that_one() {
     );
 }
 
+/// As it becomes blocked it may deal its power to a creature instead of combat damage.
+const BLOCKED_STRIKE: &str = "f973daa7-241e-4eb7-9d98-9ea7557caa3a";
+
+#[test]
+fn abilities_of_blocked_creatures_are_numbered_as_the_blocks_are_declared() {
+    if no_cards() {
+        return;
+    }
+    let theirs = |alias: &str| {
+        format!(
+            "card oracle \"{BIG_CREATURE}\" as ${alias} {{ owner = B; controller = B; \
+             zone = battlefield; }}\n"
+        )
+    };
+    let state = format!(
+        "{}card oracle \"{BLOCKED_STRIKE}\" as $abe {{ owner = A; controller = A; \
+         zone = battlefield; controlled_since = before_current_turn; counters = {{\"+1/+1\": 1}}; \
+         }}\n{}{}{}",
+        bf(BLOCKED_STRIKE, "zed"),
+        theirs("one"),
+        theirs("two"),
+        theirs("idle")
+    );
+    // The second in the order resolves first (CR 603.3b, 405.5): $abe's, with one power more.
+    holds(
+        &state,
+        "A attack [$zed, $abe] at B hold;\nB block [$one -> $zed, $two -> $abe];\n\
+         A choose for $zed choice 0 = ordered [1, 2];\nA choose for $zed choice 0 = $idle;\n\
+         A choose for $abe choice 0 = $idle;\nA pass priority;\nB pass priority;\n\
+         A choose for $abe choice 0 = true;\nA pass priority;\nB pass priority;\n\
+         A choose for $zed choice 0 = false;\nA pass priority;\nB pass priority;",
+        &["$idle.damage = 3", "$one.damage = 2", "$two.damage = 0"],
+    );
+}
