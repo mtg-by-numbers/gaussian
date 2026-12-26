@@ -69,6 +69,8 @@ pub(super) struct Log {
     m: u8,
     rest: [Rest; PLAIN],
     rests: u8,
+    /// The objects whose abilities were left out of the table in force ([`loss::Terms`]).
+    pub out: [u32; SLOT_WORDS],
     /// The kinds of plain mana of the table in force that are sources; those after them are
     /// [`Self::rest`].
     base: u8,
@@ -121,6 +123,7 @@ impl Log {
             plain: false,
         }; PLAIN],
         rests: 0,
+        out: [0; SLOT_WORDS],
         base: u8::MAX,
     };
 
@@ -342,7 +345,8 @@ impl Log {
             let up = status & (status::TAPPED | status::PHASED_OUT) == 0;
             // One without rows is only in the table for the play.
             let mine = |x| t.rows().iter().any(|r| r.obj == x);
-            if !up || place(t, slot).is_some_and(mine) || used(self, slot) {
+            let tabled = place(t, slot).is_some_and(mine) || hand::has(&self.out, slot);
+            if !up || tabled || used(self, slot) {
                 return Ok(true);
             }
             let units = if heard {
@@ -402,8 +406,9 @@ impl Log {
     }
 
     /// The first question's plain mana: all of it has sources.
-    pub fn start(b: &Board) -> Self {
+    pub fn start(b: &Board, out: [u32; SLOT_WORDS]) -> Self {
         Self {
+            out,
             base: b.plains,
             ..Self::NONE
         }

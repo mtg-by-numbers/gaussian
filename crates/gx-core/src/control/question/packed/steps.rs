@@ -58,7 +58,7 @@ pub fn ask_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(Said, Option<Way>), Left> {
     let mut b = Board::NONE;
     fill(cx, seat, of, &mut b)?;
-    let left = terms.apply(cx, &mut b);
+    let (left, out) = terms.apply(cx, &mut b);
     let said = real::within(cx, |cx| {
         let mut steps = Steps {
             cx,
@@ -66,7 +66,7 @@ pub fn ask_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             of,
             terms,
             total: (b.total, b.admit),
-            way: [Log::start(&b); 1 + LEVELS as usize],
+            way: [Log::start(&b, out); 1 + LEVELS as usize],
             at: 0,
             ways: 0,
             stands: None,
@@ -327,7 +327,7 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Steps<'_, '
         if fill(self.cx, self.seat, self.of, to).is_err() {
             return Ok(Made::Unseen);
         }
-        self.terms.apply(self.cx, to);
+        log.out = self.terms.apply(self.cx, to).1;
         (to.total, to.admit) = self.total;
         let Some(at) = self
             .way

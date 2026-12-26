@@ -101,19 +101,19 @@ impl Terms {
     };
 
     /// Takes what is to be left alone out of `b`, and says what the abilities take that
-    /// [`Self::may`] left out.
+    /// [`Self::may`] left out, and the objects with an ability that is left out.
     pub(super) fn apply<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         b: &mut Board,
-    ) -> Loss {
+    ) -> (Loss, [u32; SLOT_WORDS]) {
         if self.may == ALL && self.not.iter().all(Option::is_none) && !self.sources {
-            return 0;
+            return (0, [0; SLOT_WORDS]);
         }
         if self.sources {
             b.keep |= sources(cx, b);
         }
-        let (slots, mut out) = (b.seat.slots, 0);
+        let (slots, mut left, mut out) = (b.seat.slots, 0, [0; SLOT_WORDS]);
         b.keep_rows(|r| {
             let slot = slots.get(usize::from(r.obj)).copied().unwrap_or(0);
             // A row with which an object helps to pay is no ability.
@@ -121,10 +121,14 @@ impl Terms {
                 u8::MAX => 0,
                 i => taken(cx, (slot, i)) & !self.may,
             };
-            out |= more;
-            more == 0 && !self.not.contains(&Some((slot, r.ability)))
+            left |= more;
+            let stays = more == 0 && !self.not.contains(&Some((slot, r.ability)));
+            if !stays {
+                hand::mark(&mut out, slot);
+            }
+            stays
         });
-        out
+        (left, out)
     }
 }
 

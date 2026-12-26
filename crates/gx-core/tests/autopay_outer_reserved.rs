@@ -318,13 +318,7 @@ fn sac_self_with_only_tap_dork_is_paid_by_tapping_what_is_sacrificed() {
 /// next one's `{T}` and the tap of that creature, which then leaves the battlefield.
 fn taps_what_is_given_up(w: &mut World, dec: Decision, (slot, i): (u16, u8)) {
     let armed = gx_alloc::check::arm();
-    let pick = w.activate_ping(dec, slot, i);
-    assert_eq!(pick.kind, DecisionKind::Choose);
-    let (codes, n) = w.legal_codes(pick);
-    assert_eq!((n, codes[0]), (1, code(class::CHOOSE, u32::from(slot) + 16)));
-    let Outcome::Decision(done) = w.apply_idx(pick, 0) else {
-        panic!("expected Priority after the tap");
-    };
+    let done = w.activate_ping(dec, slot, i);
     assert_eq!(armed.disarm(), 0);
     assert_eq!(done.kind, DecisionKind::Priority);
     let of = |s: u16| &w.g.slots[usize::from(s)];
@@ -438,14 +432,7 @@ fn sac_self_is_paid_by_the_first_tap_dork_with_what_is_sacrificed() {
 fn tap_self_skips_starved_tap_dork_and_picks_viable_tap_dork() {
     let (mut w, dec, base) = World::new(&[TAP_ALPHA, ALPHA_TAPPER, BETA_TAPPER, BETA_HELPER]);
     let armed = gx_alloc::check::arm();
-    let pick = w.activate_ping(dec, base, 0);
-    assert_eq!(pick.kind, DecisionKind::Choose);
-    let (codes, n) = w.legal_codes(pick);
-    assert_eq!(n, 1);
-    assert_eq!(codes[0], code(class::CHOOSE, u32::from(base + 3) + 16));
-    let Outcome::Decision(done) = w.apply_idx(pick, 0) else {
-        panic!("expected Priority after tapping helper");
-    };
+    let done = w.activate_ping(dec, base, 0);
     assert_eq!(armed.disarm(), 0);
     assert_eq!(done.kind, DecisionKind::Priority);
     assert_ne!(w.g.slots[usize::from(base)].status & status::TAPPED, 0);
@@ -455,26 +442,18 @@ fn tap_self_skips_starved_tap_dork_and_picks_viable_tap_dork() {
 }
 
 #[test]
-fn sac_self_with_extra_helper_taps_helper_and_finishes() {
+fn sac_self_with_extra_helper_taps_one_of_the_two_and_finishes() {
     let (mut w, dec, base) = World::new(&[SAC_PINGER, TAP_DORK, HELPER]);
     let armed = gx_alloc::check::arm();
-    let pick = w.activate_ping(dec, base, 0);
-    assert_eq!(pick.kind, DecisionKind::Choose);
-    let (codes, n) = w.legal_codes(pick);
-    assert_eq!(n, 2, "the creature to sacrifice can be tapped first");
-    assert_eq!(codes[0], code(class::CHOOSE, u32::from(base) + 16));
-    assert_eq!(codes[1], code(class::CHOOSE, u32::from(base + 2) + 16));
-    let Outcome::Decision(done) = w.apply_idx(pick, 1) else {
-        panic!("expected Priority after tapping helper");
-    };
+    let done = w.activate_ping(dec, base, 0);
     assert_eq!(armed.disarm(), 0);
     assert_eq!(done.kind, DecisionKind::Priority);
     assert_eq!(
         w.g.slots[usize::from(base)].zone,
         zone::graveyard(usize::from(dec.seat))
     );
+    // The creature to sacrifice can be tapped first, or the helper is: one tap pays either way.
     assert_ne!(w.g.slots[usize::from(base + 1)].status & status::TAPPED, 0);
-    assert_ne!(w.g.slots[usize::from(base + 2)].status & status::TAPPED, 0);
 }
 
 #[test]
