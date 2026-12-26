@@ -345,8 +345,6 @@ fn same_row(own: &AbilityRow, g: &AbilityRow) -> bool {
         copy_names,
         watches,
     } = g;
-    // Every shared row has `*tap`, so it can never be begun twice before resolving (CR 605.3c).
-    let _ = mana_with_prev;
     let clean = *mana
         && *tap
         && targets.is_empty()
@@ -386,6 +384,7 @@ fn same_row(own: &AbilityRow, g: &AbilityRow) -> bool {
         && own.divide == 0
         && own.any_player == *any_player
         && own.zero_mana == *zero_mana
+        && own.mana_with_prev == *mana_with_prev
         && own.tally == *tally
         && own.created.is_empty()
         && own.copy_excepts.is_empty()

@@ -84,33 +84,27 @@ pub fn any_totals(rows: &[Row]) -> bool {
     })
 }
 
+fn ability_of(rows: &[Row], routine: u16) -> Option<&gx_compile::layout::AbilityRow> {
+    if trigger_split(routine).is_some() {
+        return None;
+    }
+    let k = routine.checked_sub(ABILITIES)?;
+    rows.get(usize::from(k / 8).checked_sub(1)?)?
+        .abilities
+        .get(usize::from(k % 8))
+}
+
 /// Whether the cost of the activated ability whose routine is `routine` among `rows` prints `{0}`
 /// (`Program::prints_zero_mana`; CR 118.5, 602.1a): false for any other routine.
 pub fn zero_mana_of(rows: &[Row], routine: u16) -> bool {
-    let row = |k: u16| {
-        rows.get(usize::from(k / 8).checked_sub(1)?)?
-            .abilities
-            .get(usize::from(k % 8))
-    };
-    let k = routine
-        .checked_sub(ABILITIES)
-        .filter(|_| trigger_split(routine).is_none());
-    k.and_then(row).is_some_and(|a| a.zero_mana)
+    ability_of(rows, routine).is_some_and(|a| a.zero_mana)
 }
 
 /// Whether the activated mana ability whose routine is `routine` among `rows` is one printed
 /// ability with the one before it (`Program::mana_with_prev`; CR 106.1, 605.3c): false for any
 /// other routine.
 pub fn mana_with_prev_of(rows: &[Row], routine: u16) -> bool {
-    let row = |k: u16| {
-        rows.get(usize::from(k / 8).checked_sub(1)?)?
-            .abilities
-            .get(usize::from(k % 8))
-    };
-    let k = routine
-        .checked_sub(ABILITIES)
-        .filter(|_| trigger_split(routine).is_none());
-    k.and_then(row).is_some_and(|a| a.mana_with_prev)
+    ability_of(rows, routine).is_some_and(|a| a.mana_with_prev)
 }
 
 /// Whether some spell or activated ability among `rows` has a run word

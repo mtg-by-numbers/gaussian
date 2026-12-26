@@ -17,7 +17,7 @@ const NEEDS: [&str; 2] = ["SLUICE", "KEY"];
 /// Whether what permanent `p` has is one ability that adds one of two types, as the engine has it: one for each,
 /// of which none is begun before the other has resolved (CR 605.3c).
 pub fn one(cards: &[usize], p: u8) -> bool {
-    [MARKED, "URN"].contains(&CARDS[cards[usize::from(p)]].name)
+    [MARKED, "URN", "SPLIT", "SPLIT2"].contains(&CARDS[cards[usize::from(p)]].name)
 }
 
 /// The permanents that the payment starts with tapped: those that untap, a bit each.

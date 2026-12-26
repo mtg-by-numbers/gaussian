@@ -335,7 +335,9 @@ impl Program for Book {
             return false;
         };
         match card.name {
-            limits::MARKED | "URN" | "KEY" | "M_ANY" | "BEACON" | "PRISM" => i > 0,
+            limits::MARKED | "URN" | "KEY" | "M_ANY" | "BEACON" | "PRISM" | "SPLIT" | "SPLIT2" => {
+                i > 0
+            }
             "SHRINE" | "TEMPLE" => i == 1,
             _ => false,
         }

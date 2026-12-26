@@ -536,58 +536,84 @@ fn rows_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(r) = b.seat.rows().get(k).copied() else {
             break;
         };
-        if r.obj != obj || r.ability > i || r.ability == u8::MAX {
+        if r.obj != obj || r.ability == u8::MAX {
             continue;
         }
         let y = b.seat.adds(&r).copied().unwrap_or_default();
         let types = y.mask & !how::BITS;
-        let mut each = (0..8u8).filter(|t| types >> t & 1 != 0);
-        let (first, second) = (each.next().unwrap_or(0), each.next());
-        let one = |cx: &mut Ctx<'_, '_, J, L, G, C>, i, t| -> Result<bool, StepError> {
-            let y = activate::question::adds(cx, (b.seat.seat, slot), i, true)?;
-            Ok(y.is_some_and(|y| lone(&y) == Some(t)))
-        };
-        let shared = match second {
-            Some(t) => one(cx, r.ability, first)? && one(cx, r.ability + 1, t)?,
-            None => false,
-        };
-        if !shared {
-            out.all |= u64::from(r.ability == i) << k;
-            continue;
-        }
-        let nth = usize::from(i - r.ability);
-        let Some(t) = (0..8u8).filter(|t| types >> t & 1 != 0).nth(nth) else {
-            continue;
-        };
-        let left = usize::from(r.cell).checked_sub(1);
-        let left = left.and_then(|c| b.state.left.get(c)).copied();
-        let last = left.is_some_and(|n| r.uses != 0 && u16::from(n) < 2 * u16::from(r.uses));
-        let again = !r.has(flag::TAP) && r.own() == Goes::Stays && !last;
-        let own = Adds {
-            mask: 1 << t | y.mask & how::BITS,
-            ..y
-        };
-        let add = b.seat.yields_at(&own).ok_or(Left::Room)?;
-        let own = Row {
-            ability: i,
-            add,
-            ..r
-        };
-        // A source that can be used again could make another type then: it keeps the shared row too.
-        let mut at = k;
-        if again {
-            let there = b.seat.rows().iter().position(|q| *q == own);
-            at = there.unwrap_or(k + 1);
-            if there.is_none() {
-                b.put_row(at, own).ok_or(Left::Room)?;
-                begun.shift(at);
+        if r.ability <= i
+            && let Some(t) = shared_type(cx, (b.seat.seat, slot), (r.ability, i), types)?
+        {
+            let (at, again) = split_row((b, begun), (k, r, y, i, t))?;
+            if again {
+                out.beside |= 1 << k;
             }
-            out.beside = 1 << k;
+            out.all |= 1 << at;
+        } else if r.ability == i {
+            out.all |= 1 << k;
+        } else if b.seat.fees != 0 && same_printed(cx, slot, r.ability, i) {
+            out.beside |= 1 << k;
         }
-        *b.seat.row.get_mut(at).ok_or(Left::Room)? = own;
-        out.all |= 1 << at;
     }
     Ok(out)
+}
+
+/// The type `i` owns in a shared row, or `None` when `r` is not shared or `i` is past its types.
+fn shared_type<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    (ra, i): (u8, u8),
+    types: u8,
+) -> Result<Option<u8>, StepError> {
+    let mut each = (0..8u8).filter(|t| types >> t & 1 != 0);
+    let (Some(first), Some(second)) = (each.next(), each.next()) else {
+        return Ok(None);
+    };
+    let nth = match i - ra {
+        0 => first,
+        1 => second,
+        d => match each.nth(usize::from(d - 2)) {
+            Some(t) => t,
+            None => return Ok(None),
+        },
+    };
+    let one = |cx: &mut Ctx<'_, '_, J, L, G, C>, idx, t| -> Result<bool, StepError> {
+        let y = activate::question::adds(cx, (seat, slot), idx, true)?;
+        Ok(y.is_some_and(|y| lone(&y) == Some(t)))
+    };
+    Ok((one(cx, ra, first)? && one(cx, ra + 1, second)?).then_some(nth))
+}
+
+fn split_row(
+    (b, begun): (&mut Board, &mut Begun),
+    (k, r, y, i, t): (usize, Row, Adds, u8, u8),
+) -> Result<(usize, bool), Left> {
+    let left = usize::from(r.cell).checked_sub(1);
+    let left = left.and_then(|c| b.state.left.get(c)).copied();
+    let last = left.is_some_and(|n| r.uses != 0 && u16::from(n) < 2 * u16::from(r.uses));
+    let again = !r.has(flag::TAP) && r.own() == Goes::Stays && !last;
+    let own = Adds {
+        mask: 1 << t | y.mask & how::BITS,
+        ..y
+    };
+    let add = b.seat.yields_at(&own).ok_or(Left::Room)?;
+    let own = Row {
+        ability: i,
+        add,
+        ..r
+    };
+    // A source that can be used again could make another type then: it keeps the shared row too.
+    let mut at = k;
+    if again {
+        let there = b.seat.rows().iter().position(|q| *q == own);
+        at = there.unwrap_or(k + 1);
+        if there.is_none() {
+            b.put_row(at, own).ok_or(Left::Room)?;
+            begun.shift(at);
+        }
+    }
+    *b.seat.row.get_mut(at).ok_or(Left::Room)? = own;
+    Ok((at, again))
 }
 
 /// The one type that `y` adds, if it is one.
