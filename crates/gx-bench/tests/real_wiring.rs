@@ -319,3 +319,54 @@ fn case_gates_reach_the_real_program() {
     println!("real_wiring: cases cards={cards} unserved={unserved}");
     assert_eq!(unserved, 0, "compiled Case gates the program ignores");
 }
+
+#[test]
+fn printed_ability_masks_matches_ability_walk() {
+    let Some(dir) = ogram::default_dir() else {
+        return skip();
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let all = lower::cached(&rel).expect("the release lowers");
+    let st = Subtypes::default();
+    let sample: Vec<&Lowered> = all
+        .iter()
+        .filter(|l| !another_face_refuses(l, &st))
+        .filter(|l| compile_row(l, &st).is_ok())
+        .take(SAMPLE_CAP)
+        .collect();
+    let book = RealBook::of(&sample).expect("RealBook::of");
+    let mut with_abilities = 0usize;
+    for card in 0..=(sample.len() as u16 + 1) {
+        for f in 0..=1u8 {
+            let (got_masks, got_own) = book
+                .printed_ability_masks(card, f)
+                .expect("RealBook always supplies printed_ability_masks");
+            let mut want_masks = [0u8; 3];
+            let mut want_own = 0u8;
+            for i in 0..gx_view::act_sets::MAX_ABILITIES {
+                let Some(ab) = book.ability(card, f, i) else {
+                    break;
+                };
+                want_own = i + 1;
+                let bit = 1u8 << i;
+                if ab.mana {
+                    want_masks[1] |= bit;
+                } else {
+                    want_masks[0] |= bit;
+                }
+                if ab.tap {
+                    want_masks[2] |= bit;
+                }
+            }
+            assert_eq!(
+                (got_masks, got_own),
+                (want_masks, want_own),
+                "printed_ability_masks disagreed with ability() walk at card={card} face={f}"
+            );
+            if want_own > 0 {
+                with_abilities += 1;
+            }
+        }
+    }
+    assert!(with_abilities > 0, "sample had no cards with abilities");
+}
