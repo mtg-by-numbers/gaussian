@@ -179,6 +179,12 @@ pub fn left_out_line(game: u32, k: u32, turn: u16, seat: u8, rec: &OptRec, found
     format!("N\t{game}\t{k}\t{turn}\t{seat}\t{}\t{}\t{}\t{}\t{}", rec.kind, rec.source, rec.ability, u8::from(rec.kicked), u8::from(found))
 }
 
+/// Side record (`K`) for a prompt or option the adapter elides or drops without posing a canonical decision:
+/// `K\t<game>\t<k>\t<seat>\t<source>\t<reason>`. Never enters the rolling digest.
+pub fn skipped_line(game: u32, k: u32, seat: u8, source: u16, reason: &str) -> String {
+    format!("K\t{game}\t{k}\t{seat}\t{source}\t{reason}")
+}
+
 /// A card partner B's own data reads otherwise than gaussian's, whose game the glue works round: that card only, and only
 /// the one fault its issue names. Every use is a `J` record ([`worked_round_line`]).
 pub struct KnownFault {
@@ -1312,13 +1318,21 @@ impl PayPhase {
             (true, false) => PayPhase::Tap,
         }
     }
+}
 
-    /// Whether partner B's `remaining` is the whole cost so floating mana (both the pool row and restricted
-    /// mana held in `Canon::held`) must be added back to the sources: true only in `PayPhase::Tap` (`Net` and
-    /// `Mana` already deduct floating/made mana from `remaining`).
-    pub fn counts_pool(self) -> bool {
-        matches!(self, PayPhase::Tap)
+/// Lowercases `text` with parenthesized reminder text stripped.
+fn strip_reminder(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut depth = 0u32;
+    for ch in text.chars() {
+        match ch {
+            '(' => depth += 1,
+            ')' => depth = depth.saturating_sub(1),
+            _ if depth == 0 => out.push(ch.to_ascii_lowercase()),
+            _ => {}
+        }
     }
+    out
 }
 
 /// Whether a permanent's static text grants `(convoke, improvise, delve)` to a spell you cast with
@@ -1327,16 +1341,7 @@ impl PayPhase {
 /// stay false so nothing is over-granted.
 pub fn granted_pay_with(text: &str, spell_types: u8, spell_colors: u8) -> (bool, bool, bool) {
     use crate::canon::view_types as v;
-    let mut plain = String::with_capacity(text.len());
-    let mut depth = 0u32;
-    for ch in text.chars() {
-        match ch {
-            '(' => depth += 1,
-            ')' => depth = depth.saturating_sub(1),
-            _ if depth == 0 => plain.push(ch.to_ascii_lowercase()),
-            _ => {}
-        }
-    }
+    let plain = strip_reminder(text);
     let word_matches = |w: &str| -> Option<bool> {
         Some(match w {
             "creature" => spell_types & v::CREATURE != 0,
@@ -1367,24 +1372,21 @@ pub fn granted_pay_with(text: &str, spell_types: u8, spell_colors: u8) -> (bool,
         if qual.is_empty() {
             return true;
         }
-        let mut any_match = false;
-        let mut any_clause = false;
-        for part in qual.split(',') {
-            for sub in part.split(" and ").flat_map(|p| p.split(" or ")) {
-                let sub = sub.trim();
-                if sub.is_empty() {
-                    continue;
-                }
-                any_clause = true;
-                let mut clause_ok = true;
-                for w in sub.split_whitespace() {
-                    match word_matches(w) {
-                        Some(m) => clause_ok &= m,
-                        None => return false,
-                    }
-                }
-                any_match |= clause_ok;
+        let (mut any_match, mut any_clause) = (false, false);
+        for sub in qual.split(" and ").flat_map(|p| p.split(" or ")) {
+            let sub = sub.trim();
+            if sub.is_empty() {
+                continue;
             }
+            any_clause = true;
+            let mut clause_ok = true;
+            for w in sub.split(|c: char| c.is_whitespace() || c == ',').filter(|w| !w.is_empty()) {
+                match word_matches(w) {
+                    Some(m) => clause_ok &= m,
+                    None => return false,
+                }
+            }
+            any_match |= clause_ok;
         }
         any_clause && any_match
     };
@@ -1395,7 +1397,7 @@ pub fn granted_pay_with(text: &str, spell_types: u8, spell_colors: u8) -> (bool,
             continue;
         }
         let Some((before, after)) = s.split_once("spells you cast have ") else { continue };
-        if !qualifier_matches(before) {
+        if [" as long as ", " if ", " unless ", " from ", " only "].iter().any(|c| after.contains(c)) || !qualifier_matches(before) {
             continue;
         }
         for w in after.split(|c: char| !c.is_ascii_alphanumeric()) {
@@ -1519,35 +1521,21 @@ pub fn decide_payment_x(sess: &mut Session, seat: u8, payable: impl FnMut(&u32) 
     sess.decide(seat, kind::CHOOSE, 0, &recs, at).map_or(0, |i| u32::from(recs[i].mode))
 }
 
-/// Whether a spell's required additional cost names an `X` ("pay X life", "sacrifice X creatures", "discard X cards",
-/// "exile X cards", "tap X untapped ...", "pay {X}"; CR 601.2b, 107.3a, 118.3): the X is announced with the cast.
+/// Whether a spell's required non-mana additional cost names an `X` ("pay X life", "sacrifice X creatures",
+/// "discard X cards", "exile X cards", "tap X untapped ..."; CR 601.2b, 107.3a, 118.3): the X is announced
+/// with the cast. Mana `{X}` is excluded so `payable_x` never skips mana checks for it.
 pub fn additional_cost_pays_x(text: &str) -> bool {
-    let mut plain = String::with_capacity(text.len());
-    let mut depth = 0u32;
-    for ch in text.chars() {
-        match ch {
-            '(' => depth += 1,
-            ')' => depth = depth.saturating_sub(1),
-            _ if depth == 0 => plain.push(ch.to_ascii_lowercase()),
-            _ => {}
-        }
-    }
+    let plain = strip_reminder(text);
     let needle = "as an additional cost to cast this spell, ";
     let mut rest = plain.as_str();
     while let Some((_, after)) = rest.split_once(needle) {
         let clause = after.split(['.', '\n']).next().unwrap_or("");
-        if clause.split(|c: char| !c.is_ascii_alphanumeric()).any(|w| w == "x") {
+        if !clause.contains("{x}") && clause.split(|c: char| !c.is_ascii_alphanumeric()).any(|w| w == "x") {
             return true;
         }
         rest = after;
     }
     false
-}
-
-/// Index of the cheapest payable additional-cost alternative (`(non_mana_payable, total_mana)`; CR 601.2b, 601.2f,
-/// 118.8), breaking ties by lowest index; `None` when no alternative's non-mana cost can be paid.
-pub fn cheapest_payable_choice(choices: &[(bool, u32)]) -> Option<usize> {
-    choices.iter().enumerate().filter(|(_, (ok, _))| *ok).min_by_key(|&(i, &(_, mana))| (mana, i)).map(|(i, _)| i)
 }
 
 /// Whether a card's required additional cost is mana or something else ("pay {4} or sacrifice a creature", in either
@@ -1839,12 +1827,6 @@ pub struct SacReserve {
 
 const TAP_ONCE_TRIES: u32 = 256;
 
-/// Finds a payment plan over `sources` that taps each permanent at most once (grain rule 2; CR 118.3,
-/// 601.2g-h, 602.2b), returning steps indexed into `sources`. `taps` is parallel to `sources`.
-pub fn tap_once_plan(sources: &[PaySource], taps: &[TapCost], plan: Plan) -> Option<Vec<(usize, Option<usize>)>> {
-    plan_with_resources(sources, taps, &[], &SacReserve::default(), plan)
-}
-
 /// Finds a payment plan over `sources` that taps each permanent at most once (`taps`) and sacrifices each permanent
 /// at most once across all mana sources (`sacs`) and the cost being paid (`sac_reserve`), returning steps indexed
 /// into `sources` (CR 118.3, 601.2g-h, 602.2b, 701.21a).
@@ -2012,18 +1994,26 @@ fn resource_once_clash(
 fn cap_resource_sources(sources: &[PaySource], taps: &[TapCost], sacs: &[TapCost], sac_reserve: &SacReserve) -> Vec<PaySource> {
     let cap_one = |res: &[TapCost], mut busy: Vec<u16>, reserve_others: &[(Vec<u16>, usize)]| -> Vec<bool> {
         let mut keep: Vec<bool> = res.iter().map(|t| t.others.is_none()).collect();
+        let self_perms: Vec<u16> = res.iter().filter(|t| t.others.is_none() && t.taps_self && t.perm != POOL_REF).map(|t| t.perm).collect();
         for (refs, count) in reserve_others {
             let mut left = *count;
-            for &r in refs {
-                if left > 0 && !busy.contains(&r) {
-                    busy.push(r);
-                    left -= 1;
+            // Reserve non-mana permanents before standalone mana sources so a Treasure stays free when another fits.
+            for &prefer_non_mana in &[true, false] {
+                for &r in refs {
+                    if left > 0 && !busy.contains(&r) && (self_perms.contains(&r) != prefer_non_mana) {
+                        busy.push(r);
+                        left -= 1;
+                    }
                 }
             }
         }
         for (i, t) in res.iter().enumerate() {
-            if t.taps_self && t.perm != POOL_REF && busy.contains(&t.perm) {
-                keep[i] = false;
+            if t.others.is_none() && t.taps_self && t.perm != POOL_REF {
+                if busy.contains(&t.perm) {
+                    keep[i] = false;
+                } else {
+                    busy.push(t.perm);
+                }
             }
         }
         let mut seen: Vec<(u16, usize)> = Vec::new();
@@ -2045,11 +2035,6 @@ fn cap_resource_sources(sources: &[PaySource], taps: &[TapCost], sacs: &[TapCost
     let kt = if taps.is_empty() { vec![true; sources.len()] } else { cap_one(taps, Vec::new(), &[]) };
     let ks = if sacs.is_empty() { vec![true; sources.len()] } else { cap_one(sacs, sac_reserve.self_ref.into_iter().collect(), &sac_reserve.others) };
     sources.iter().enumerate().filter(|&(i, _)| kt[i] && ks[i]).map(|(_, &s)| s).collect()
-}
-
-/// Like [`has_payable_plan`], enforcing grain rule 2 ("a permanent is tapped once") against `taps`.
-pub fn has_payable_plan_tapping(base: &Owed, flex: &[Flex], sources: &[PaySource], taps: &[TapCost], filters: &[CostedSource], have: i64) -> bool {
-    has_payable_plan_with_resources(base, flex, sources, taps, &[], &SacReserve::default(), filters, have)
 }
 
 /// Like [`has_payable_plan`], enforcing both tap-once (`taps`) and sacrifice-once (`sacs`, `sac_reserve`) constraints.
@@ -2148,11 +2133,11 @@ impl Paying {
         } else {
             vec![steps]
         };
-        let made = |gone: Vec<(usize, Option<usize>)>| {
+        let made = |gone: Vec<(usize, Option<usize>)>| -> Option<Paying> {
             let mut next = self.clone();
             for &(idx, sym) in &gone {
-                if sym.is_some() && let Some(t) = next.taps.get_mut(self.pool[idx].1) {
-                    t.sym = sym;
+                if !lock_sym(&mut next.taps, self.pool[idx].1, sym) {
+                    return None;
                 }
             }
             next.pool = self.pool.iter().enumerate().filter(|(i, _)| !gone.iter().any(|&(g, _)| g == *i)).map(|(_, u)| *u).collect();
@@ -2160,9 +2145,9 @@ impl Paying {
             next.pool.extend(c.yields.iter().map(|&y| (y, self.taps.len())));
             next.taps.push(ManaTap { source: c.source, sym: None, costed: true });
             next.costed += 1;
-            next
+            Some(next)
         };
-        spent.into_iter().map(made).collect()
+        spent.into_iter().filter_map(made).collect()
     }
 
     /// The payments with the fewest more permanents tapped that can pay `cost`, and with more of them where that spares a
@@ -2202,6 +2187,16 @@ impl Paying {
         }
         found
     }
+}
+
+/// Locks `sym` onto `taps[at]`; returns `false` if that tap was already committed to a different color (CR 106.1b).
+fn lock_sym(taps: &mut [ManaTap], at: usize, sym: Option<usize>) -> bool {
+    let (Some(c), Some(t)) = (sym, taps.get_mut(at)) else { return true };
+    if !t.costed && t.sym.is_some_and(|prev| prev != c) {
+        return false;
+    }
+    t.sym = Some(c);
+    true
 }
 
 struct CostedSearch<'a> {
@@ -2259,8 +2254,8 @@ impl CostedSearch<'_> {
         let (mut taps, mut tail, mut creatures) = (at.taps.clone(), Vec::<ManaTap>::new(), at.creatures);
         for (i, sym) in steps {
             if i < made {
-                if sym.is_some() && let Some(t) = taps.get_mut(at.pool[i].1) {
-                    t.sym = sym;
+                if !lock_sym(&mut taps, at.pool[i].1, sym) {
+                    return false;
                 }
                 continue;
             }
@@ -3282,18 +3277,6 @@ pub struct CombatDivision {
     pub defender: Option<OptRec>,
 }
 
-/// The `V` side record of an `AssignCombatDamage` request (verbose only; CR 510.1c, 702.19b, 702.22j):
-/// `V\t<game>\t<k>\t<seat>\t<div1> <div2> ...`, where each division is
-/// `<source_ref>:<damage>:<may_def>:<c1>/<lethal1>,<c2>/<lethal2>`.
-pub fn combat_division_line(game: u32, k: u32, seat: u8, divisions: &[CombatDivision]) -> String {
-    let mut parts = Vec::with_capacity(divisions.len());
-    for d in divisions {
-        let cs: Vec<String> = d.creatures.iter().map(|&(r, _, l)| format!("{r}/{l}")).collect();
-        parts.push(format!("{}:{}:{}:{}", d.source, d.damage, u8::from(d.defender.is_some()), cs.join(",")));
-    }
-    format!("V\t{game}\t{k}\t{seat}\t{}", parts.join(" "))
-}
-
 /// Poses combat damage divisions for `seat` (CR 510.1c, 510.1d, 702.19b, 702.22j, 702.22k) as the contract's
 /// `DIVISION`: one `ASSIGN` decision per point, source by source in ascending canonical ref, options the recipient
 /// creatures (`b` = ref, `flags` = owner) in ascending ref with no lethal floor; a trampler's defender is offered
@@ -3381,7 +3364,7 @@ pub fn guards_another(kind: &str, me: u8) -> bool {
 
 /// Whether `text` has a conditional top-card take ("look at / reveal the top card of your library.
 /// If it's ..., you may ... into your hand / onto the battlefield"; CR 608.2c-d, 701.20e):
-/// `Some(has_followup_may)` where `true` means a second "you may" follows in the same ability.
+/// `Some(has_followup_may)` where `true` means a later sentence in the same ability also says "you may".
 pub fn looks_top_to_take(text: &str) -> Option<bool> {
     text.lines().find_map(|l| {
         let l = l.to_ascii_lowercase();
@@ -3391,8 +3374,8 @@ pub fn looks_top_to_take(text: &str) -> Option<bool> {
         if head.contains('.') {
             return None;
         }
-        let first = may.split_once('.').map_or(may, |(s, _)| s);
-        (first.contains("into your hand") || first.contains("onto the battlefield")).then(|| may.contains("you may "))
+        let (first, after) = may.split_once('.').unwrap_or((may, ""));
+        (first.contains("into your hand") || first.contains("onto the battlefield")).then(|| after.contains("you may "))
     })
 }
 
@@ -3403,8 +3386,6 @@ pub enum OwnEntry {
     XCounters,
     /// "Enters tapped unless" and a condition that asks nothing.
     TappedUnless,
-    /// "Enters with <n> <kind> counter(s) on it if <cond>" (0=+1/+1, 1=-1/-1, 2=loyalty, 3=charge).
-    CountersIf(u8),
 }
 
 /// The [`OwnEntry`] of `text`; `None` for any other text, or one with a second clause about entering.
@@ -3414,45 +3395,13 @@ pub fn own_entry(text: &str) -> Option<OwnEntry> {
         l.contains(" enters with ") || l.contains(" enters tapped") || l.contains(" enters as ") || l.contains("enter as ") || l.starts_with("as ") && l.contains(" enters")
     });
     let Some((line, None)) = about.next().map(|l| (l, about.next())) else { return None };
-    let asks = ["you may", "you pay", "you reveal", "you discard", "you sacrifice", "you exile", "you return"];
     if let Some((_, rest)) = line.split_once(" enters with x ") {
         let end = [" counters on it.", " counters on him.", " counters on her."].iter().find_map(|e| rest.strip_suffix(e))?;
         return (!end.contains(['.', ',', '('])).then_some(OwnEntry::XCounters);
     }
-    if let Some((_, rest)) = line.split_once(" enters with ") {
-        let (before, cond) = rest.split_once(" counter on it if ").or_else(|| rest.split_once(" counters on it if "))?;
-        if !cond.ends_with('.') || asks.iter().any(|a| cond.contains(a)) {
-            return None;
-        }
-        let kind = ["+1/+1", "-1/-1", "loyalty", "charge"].iter().position(|k| before.ends_with(k))?;
-        return Some(OwnEntry::CountersIf(kind as u8));
-    }
     let (_, unless) = line.split_once(" enters tapped unless ")?;
+    let asks = ["you may", "you pay", "you reveal", "you discard", "you sacrifice", "you exile", "you return"];
     (unless.ends_with('.') && !asks.iter().any(|a| unless.contains(a))).then_some(OwnEntry::TappedUnless)
-}
-
-/// Whether an `OwnEntry::TappedUnless` condition is met from the controller's other battlefield permanents
-/// (CR 614.1c, 616.1), for when another tapper also taps the permanent on a probe copy.
-pub fn tapped_unless_met(text: &str, other_lands: usize, has_subtype: impl Fn(&str) -> bool) -> bool {
-    let text = text.to_ascii_lowercase();
-    let Some(unless) = text.lines().find_map(|l| l.split_once(" enters tapped unless ").and_then(|(_, u)| u.strip_suffix('.'))) else {
-        return false;
-    };
-    match unless {
-        "you control two or fewer other lands" => other_lands <= 2,
-        "you control two or more other lands" => other_lands >= 2,
-        _ => unless.strip_prefix("you control ").is_some_and(|rest| {
-            fn word(p: &str) -> Option<&str> {
-                p.strip_prefix("a ").or_else(|| p.strip_prefix("an ")).filter(|w| !w.is_empty() && w.bytes().all(|b| b.is_ascii_alphabetic()))
-            }
-            rest.split(" or ").all(|p| word(p).is_some())
-                && rest.split(" or ").filter_map(word).any(|w| {
-                    let mut b = w.as_bytes().to_vec();
-                    b[0] = b[0].to_ascii_uppercase();
-                    std::str::from_utf8(&b).is_ok_and(&has_subtype)
-                })
-        }),
-    }
 }
 
 /// Follow-up `May` / `ChooseReplacement` answers owed to partner B after a `REPLACE` decision with

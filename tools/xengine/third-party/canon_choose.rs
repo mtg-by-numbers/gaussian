@@ -53,6 +53,11 @@ impl Canon {
             && !has_goal(request)
             && let Some(all) = forced_pick(game, request)
         {
+            let src = match &request.kind {
+                RequestKind::ChooseCards { source, .. } => Some(*source),
+                _ => None,
+            };
+            self.note_skipped(me.0, src, "forced-pick");
             // All of them, but their owner orders what goes on a library (CR 401.4).
             return Some(Answer::Cards(self.put_order(game, me, &why, all)));
         }
@@ -369,6 +374,7 @@ impl Canon {
                 && (sources[i] == sources[j] && equal_effects(game, sources[i], subject, me) || named[i] == named[j] && plain_effect(game, sources[i], &hints[i]))
         });
         if let Some(idle) = self.idle_own_entry(game, me, sources, subject) {
+            self.note_skipped(me.0, subject, "idle-entry");
             kept.retain(|&i| i != idle);
         }
         if kept.len() == 1 && sources.len() > 1 && !optional[kept[0]] {
@@ -391,8 +397,8 @@ impl Canon {
     }
 
     /// Which effect is the entering permanent's own and changes nothing whatever the order, so that it is no option
-    /// (`canon.rs` "Replacement order", CR 616.1): counters for an X of 0, "enters tapped unless" whose condition is
-    /// met, or conditional counters whose condition is unmet.
+    /// (`canon.rs` "Replacement order", CR 616.1): counters for an X of 0, or "enters tapped unless" whose condition is
+    /// met, seen on a copy of the game where it applies last and the permanent is untapped.
     fn idle_own_entry(&mut self, game: &Game, me: PlayerId, sources: &[ObjectId], subject: Option<ObjectId>) -> Option<usize> {
         let own = subject?;
         let mut at = (0..sources.len()).filter(|&i| sources[i] == own);
@@ -400,48 +406,21 @@ impl Canon {
         if sources.len() < 2 {
             return None;
         }
-        let text = game.cards.get(game.state.obj(own).card).text;
-        let after_others = || {
-            let mut copy = game.clone();
-            while let Some((id, j)) = copy.pending().filter(|r| r.player == me).and_then(|r| match &r.kind {
-                RequestKind::ChooseReplacement { sources, subject, .. } if *subject == Some(own) => Some((r.id, sources.iter().position(|&s| s != own)?)),
-                _ => None,
-            }) {
-                copy.answer(id, me, Answer::Index(j as u8)).ok()?;
-            }
-            let now = follow_obj(&copy, own);
-            copy.state.zone(Zone::BATTLEFIELD).contains(&now).then_some((copy, now))
-        };
-        match own_entry(text)? {
+        match own_entry(game.cards.get(game.state.obj(own).card).text)? {
             OwnEntry::XCounters => {
                 let r = self.r(Some(own));
                 (self.cast_x.get(&r) == Some(&0)).then_some(i)
             }
             OwnEntry::TappedUnless => {
-                let (copy, now) = after_others()?;
-                if !copy.state.obj(now).tapped {
-                    return Some(i);
+                let mut copy = game.clone();
+                while let Some((id, j)) = copy.pending().filter(|r| r.player == me).and_then(|r| match &r.kind {
+                    RequestKind::ChooseReplacement { sources, subject, .. } if *subject == Some(own) => Some((r.id, sources.iter().position(|&s| s != own)?)),
+                    _ => None,
+                }) {
+                    copy.answer(id, me, Answer::Index(j as u8)).ok()?;
                 }
-                let who = game.state.obj(own).controller;
-                let tap_only = |s: ObjectId| {
-                    let t = game.cards.get(game.state.obj(s).card).text.to_ascii_lowercase();
-                    t.contains("enter tapped") || t.contains("enters tapped")
-                };
-                let same = copy.state.obj(now).controller == who && copy.state.obj(now).card == game.state.obj(own).card;
-                if !same || !sources.iter().enumerate().all(|(k, &s)| k == i || tap_only(s)) {
-                    return None;
-                }
-                let mine = || game.state.zone(Zone::BATTLEFIELD).iter().copied().filter(|&o| o != own && game.state.obj(o).controller == who);
-                let lands = mine().filter(|&o| game.chars(o).types.has(CardType::Land)).count();
-                let has_sub = |sub: &str| {
-                    mine().any(|o| format!("{:?}", game.cards.get(game.state.obj(o).card).subtypes).split(|ch: char| !ch.is_ascii_alphanumeric()).any(|w| w == sub))
-                };
-                tapped_unless_met(text, lands, has_sub).then_some(i)
-            }
-            OwnEntry::CountersIf(k) => {
-                let (copy, now) = after_others()?;
-                let kind = [CounterKind::PlusOne, CounterKind::MinusOne, CounterKind::Loyalty, CounterKind::Charge][k as usize];
-                (copy.state.obj(now).counters(kind) == 0).then_some(i)
+                let now = follow_obj(&copy, own);
+                (copy.state.zone(Zone::BATTLEFIELD).contains(&now) && !copy.state.obj(now).tapped).then_some(i)
             }
         }
     }
@@ -877,9 +856,6 @@ impl Canon {
                 .collect();
             divs.push(CombatDivision { source: self.r(Some(d.source)), damage: u32::from(d.damage), creatures, defender });
         }
-        if self.sess.verbose {
-            self.sess.side(&combat_division_line(self.sess.game, self.sess.k, me.0, &divs));
-        }
         let mut shares = Vec::new();
         for (di, got, def_share) in divide_combat_damage(&mut self.sess, me.0, &divs, &at) {
             let d = &divisions[di];
@@ -1063,15 +1039,21 @@ pub(crate) fn state_mutated(before: &Game, after: &Game) -> bool {
     false
 }
 
-/// Every card `request` allows, when the pick must take them all: `all` completes the selection with nothing
-/// further addable, and omitting any single card leaves it incomplete (`canon_map::forced_pick_all`).
+/// Every card `request` allows, when the pick must take them all (matching gaussian's `canon_may.rs` `forced_pick`):
+/// hand or battlefield cards only, `all` completes the selection with nothing further addable, and omitting any single
+/// card leaves it incomplete (`canon_map::forced_pick_all`).
 fn forced_pick(game: &Game, request: &Request) -> Option<Vec<ObjectId>> {
     let (cards, v0) = selection_verdict(game, request, &[])?;
     let open: Vec<ObjectId> = cards.iter().enumerate().filter(|&(i, _)| v0.addable.get(i)).map(|(_, &c)| c).collect();
     if open.is_empty() {
         return v0.complete.then_some(Vec::new());
     }
-    if v0.complete {
+    if v0.complete
+        || !open.iter().all(|&c| {
+            let o = game.state.obj(c);
+            o.zone == Zone::BATTLEFIELD || o.zone == Zone::hand(o.owner)
+        })
+    {
         return None;
     }
     let all = forced_pick_all(&open, |sub| selection_verdict(game, request, sub).map(|(_, v)| v.complete))?;

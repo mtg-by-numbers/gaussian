@@ -1375,7 +1375,7 @@ fn two_phase_payment(owed: Owed, lands: &[PaySource], later: &[PaySource]) -> Ve
             }
             PayDecision::Act(i, sym) => {
                 pay(&mut whole, &srcs[i], sym);
-                if i < pool.len() { drop(pool.remove(i)) } else { used.push(srcs[i].source) }
+                if i < pool.len() { let _ = pool.remove(i); } else { used.push(srcs[i].source) }
             }
             PayDecision::Confirm => mana_done = true,
             PayDecision::Short => panic!("cast given up in {phase:?} after {used:?}"),
@@ -1394,48 +1394,6 @@ fn pay_phase_of_each_prompt() {
     assert_eq!(PayPhase::of(true, false, false, true), PayPhase::Tap);
     // A permanent that gives the spell improvise (CR 613.1f): nothing on the card says so, only what is listed.
     assert_eq!(PayPhase::of(false, true, false, true), PayPhase::Tap);
-    // Only Tap resets `remaining` to the whole cost, so only Tap re-adds floating / held mana.
-    assert!(!PayPhase::Net.counts_pool());
-    assert!(!PayPhase::Mana.counts_pool());
-    assert!(PayPhase::Tap.counts_pool());
-}
-
-/// CR 601.2g-h, 702.126a: restricted mana made during `PayPhase::Mana` is already deducted from `remaining` by
-/// partner B; re-adding `held` during `PayPhase::Mana` would double-count it and confirm one mana early, whereas
-/// `PayPhase::Tap` resets `remaining` to the whole cost and MUST count `held`.
-#[test]
-fn restricted_held_mana_is_counted_only_in_tap_phase() {
-    let u = color_bit(1);
-    let w = color_bit(0);
-    let owed1 = Owed { generic: 1, ..Owed::default() };
-    let owed5 = Owed { generic: 5, ..Owed::default() };
-    let held = [u];
-    // In PayPhase::Mana with remaining = {1} after tapping a restricted source and 1 untapped land left:
-    // pool/held must NOT be injected, so the last land is tapped rather than confirming early.
-    let mana_phase = PayPhase::of(true, false, true, true);
-    assert!(!mana_phase.counts_pool());
-    let mut mana_srcs = vec![PaySource { source: 0x9d, produces: w, opt: true, creature: false }];
-    if mana_phase.counts_pool() {
-        mana_srcs.extend(floating(held));
-    }
-    let mana_act: Vec<bool> = mana_srcs.iter().map(|s| s.opt).collect();
-    assert_eq!(next_pay_decision(&owed1, &mana_srcs, &[], &mana_act), PayDecision::Act(0, None));
-    // Still says no: in PayPhase::Mana with remaining = {1}, held = [{U}], and 0 sources left, must return Short (not Confirm).
-    let mut empty_mana_srcs: Vec<PaySource> = Vec::new();
-    if mana_phase.counts_pool() {
-        empty_mana_srcs.extend(floating(held));
-    }
-    assert_eq!(next_pay_decision(&owed1, &empty_mana_srcs, &[], &[]), PayDecision::Short);
-    // In PayPhase::Tap with remaining = {5}, 3 unrestricted pool + 1 held restricted + 1 TapToPay artifact -> taps artifact.
-    let tap_phase = PayPhase::of(true, true, false, true);
-    assert!(tap_phase.counts_pool());
-    let mut tap_srcs = vec![PaySource { source: 0x90, produces: GENERIC_ONLY, opt: true, creature: false }];
-    tap_srcs.extend(floating([u, w, w]));
-    if tap_phase.counts_pool() {
-        tap_srcs.extend(floating(held));
-    }
-    let tap_act: Vec<bool> = tap_srcs.iter().map(|s| s.opt).collect();
-    assert_eq!(next_pay_decision(&owed5, &tap_srcs, &[], &tap_act), PayDecision::Act(0, None));
 }
 
 /// Convoke (CR 702.51a, 601.2g-h): `{3}` with one land and two creatures ends the mana phase and taps both; with
@@ -1631,8 +1589,8 @@ fn an_additional_cost_that_pays_x_life_is_known() {
     assert!(additional_cost_pays_x("As an additional cost to cast this spell, discard X cards."));
     assert!(additional_cost_pays_x("As an additional cost to cast this spell, exile X cards from your graveyard."));
     assert!(additional_cost_pays_x("As an additional cost to cast this spell, tap X untapped artifacts you control."));
-    assert!(additional_cost_pays_x("As an additional cost to cast this spell, pay {X}."));
-    // Still says no: 'x' inside another word ("exile"), X only in a later sentence, fixed count, or activated ability.
+    // Still says no: mana `{X}`, 'x' inside a word ("exile"), X in a later sentence, fixed count, or activated ability.
+    assert!(!additional_cost_pays_x("As an additional cost to cast this spell, pay {X}."));
     assert!(!additional_cost_pays_x("As an additional cost to cast this spell, exile a card from your graveyard."));
     assert!(!additional_cost_pays_x("As an additional cost to cast this spell, sacrifice a creature.\nDraw X cards."));
     assert!(!additional_cost_pays_x("As an additional cost to cast this spell, pay 3 life.\nDraw a card."));
@@ -2111,7 +2069,7 @@ fn tap_n_creatures_ability_counts_once_per_set() {
     };
     let check = |pairs: &[(PaySource, TapCost)], owed: &Owed, filters: &[CostedSource]| {
         let (srcs, taps): (Vec<_>, Vec<_>) = pairs.iter().cloned().unzip();
-        has_payable_plan_tapping(owed, &[], &srcs, &taps, filters, 20)
+        has_payable_plan_with_resources(owed, &[], &srcs, &taps, &[], &SacReserve::default(), filters, 20)
     };
     // 3 green lands + 2 creatures each with "Tap two untapped creatures: Add one mana of any color" -> 4 mana,
     // so {X}{G}{G} pays X = 0..=2 and never X = 3.
@@ -3094,79 +3052,32 @@ fn shared_sacrifices_count_once_across_sources_and_cost() {
     assert!(!check(&self_only, &cost2, &SacReserve { self_ref: None, others: vec![(vec![0x30], 1)] }));
 }
 
-/// CR 601.2b, 601.2f, 118.8: an additional-cost choice ("sacrifice a legendary creature or pay {2}") takes the
-/// cheapest payable alternative; when the non-mana alternative cannot be paid, the mana alternative's cost applies.
-#[test]
-fn cheapest_payable_choice_skips_unpayable_non_mana_alternatives() {
-    let u = color_bit(1);
-    let two_lands = [
-        PaySource { source: 0x10, produces: u, opt: true, creature: false },
-        PaySource { source: 0x11, produces: u, opt: true, creature: false },
-    ];
-    let three_lands = [
-        two_lands[0],
-        two_lands[1],
-        PaySource { source: 0x12, produces: u, opt: true, creature: false },
-    ];
-    // Choice 0: sacrifice a legendary creature ({0} extra mana), Choice 1: pay {2}.
-    // Without a legendary creature -> choice 1 ({2}) selected -> total {2}{U}: still says no with 2 lands, yes with 3.
-    let extra = [(false, 0u32), (true, 2u32)];
-    let picked = cheapest_payable_choice(&extra);
-    assert_eq!(picked, Some(1));
-    let owed_2u = Owed { colored: [0, 1, 0, 0, 0], generic: extra[picked.unwrap()].1, ..Owed::default() };
-    assert!(!has_payable_plan(&owed_2u, &[], &two_lands, &[], 20));
-    assert!(has_payable_plan(&owed_2u, &[], &three_lands, &[], 20));
-    // With a legendary creature -> choice 0 ({0}) selected -> total {U}: pays with 2 lands.
-    assert_eq!(cheapest_payable_choice(&[(true, 0), (true, 2)]), Some(0));
-    // Still says no: when no alternative can be paid -> None.
-    assert_eq!(cheapest_payable_choice(&[(false, 0), (false, 2)]), None);
-}
-
-/// CR 702.51a, 702.66a, 702.126a, 613.1f: static battlefield abilities granting convoke, improvise, or delve apply
-/// only to spells matching their qualifier; non-matching spell types, unrecognized qualifiers, conditional clauses,
-/// and activated abilities never grant the keyword.
+/// CR 702.51a, 702.66a, 702.126a, 613.1f: static grants apply only to matching qualifiers; commas are AND, and
+/// trailing conditions, unrecognized qualifiers, zone limits, and activated abilities never grant.
 #[test]
 fn granted_pay_with_matches_qualifiers_and_rejects_non_matches() {
     use canon::view_types as v;
-    let noncreature_improvise = "Noncreature spells you cast have improvise. (Your artifacts can help cast those spells.)";
-    assert_eq!(granted_pay_with(noncreature_improvise, v::INSTANT, color_bit(1)), (false, true, false));
-    assert_eq!(granted_pay_with(noncreature_improvise, v::ARTIFACT, 0), (false, true, false));
-    // Still says no: creature and artifact-creature spells are not noncreature spells.
-    assert_eq!(granted_pay_with(noncreature_improvise, v::CREATURE, color_bit(1)), (false, false, false));
-    assert_eq!(granted_pay_with(noncreature_improvise, v::ARTIFACT | v::CREATURE, 0), (false, false, false));
-
-    let all_convoke = "Spells you cast have convoke.";
-    assert_eq!(granted_pay_with(all_convoke, v::CREATURE, color_bit(4)), (true, false, false));
-    assert_eq!(granted_pay_with(all_convoke, v::SORCERY, color_bit(0)), (true, false, false));
-
-    let inst_sorc_delve = "Instant and sorcery spells you cast have delve.";
-    assert_eq!(granted_pay_with(inst_sorc_delve, v::INSTANT, color_bit(1)), (false, false, true));
-    assert_eq!(granted_pay_with(inst_sorc_delve, v::SORCERY, color_bit(2)), (false, false, true));
-    assert_eq!(granted_pay_with(inst_sorc_delve, v::CREATURE, color_bit(2)), (false, false, false));
-
-    let red_convoke = "Red spells you cast have convoke.";
-    assert_eq!(granted_pay_with(red_convoke, v::INSTANT, color_bit(3)), (true, false, false));
-    assert_eq!(granted_pay_with(red_convoke, v::INSTANT, color_bit(1)), (false, false, false));
-
-    // Still says no: unrecognized subtype, conditional clause, zone restriction, or activated ability.
+    assert_eq!(granted_pay_with("Noncreature spells you cast have improvise. (Reminder.)", v::INSTANT, color_bit(1)), (false, true, false));
+    assert_eq!(granted_pay_with("Noncreature spells you cast have improvise.", v::CREATURE, color_bit(1)), (false, false, false));
+    assert_eq!(granted_pay_with("Spells you cast have convoke.", v::CREATURE, color_bit(4)), (true, false, false));
+    assert_eq!(granted_pay_with("Instant and sorcery spells you cast have delve.", v::SORCERY, color_bit(2)), (false, false, true));
+    assert_eq!(granted_pay_with("Red spells you cast have convoke.", v::INSTANT, color_bit(3)), (true, false, false));
+    assert_eq!(granted_pay_with("Red spells you cast have convoke.", v::INSTANT, color_bit(1)), (false, false, false));
+    // Commas conjoin qualifiers (AND), and trailing conditions are rejected.
+    let both = "Noncreature, nonartifact spells you cast have improvise.";
+    assert_eq!(granted_pay_with(both, v::INSTANT, color_bit(1)), (false, true, false));
+    assert_eq!(granted_pay_with(both, v::ARTIFACT, 0), (false, false, false));
+    assert_eq!(granted_pay_with(both, v::CREATURE, color_bit(1)), (false, false, false));
+    assert_eq!(granted_pay_with("Noncreature spells you cast have improvise as long as you control an artifact.", v::INSTANT, color_bit(1)), (false, false, false));
     assert_eq!(granted_pay_with("Goblin spells you cast have convoke.", v::CREATURE, color_bit(3)), (false, false, false));
-    assert_eq!(granted_pay_with("As long as you control an artifact, noncreature spells you cast have improvise.", v::INSTANT, color_bit(1)), (false, false, false));
     assert_eq!(granted_pay_with("Spells you cast from exile have convoke.", v::INSTANT, color_bit(1)), (false, false, false));
     assert_eq!(granted_pay_with("{T}: Noncreature spells you cast this turn have improvise.", v::INSTANT, color_bit(1)), (false, false, false));
-
-    // Granted improvise makes {2}{U} payable with 2 lands + 1 artifact, and still says no with 1 land + 1 artifact.
-    let island = |r| PaySource { source: r, produces: color_bit(1), opt: true, creature: false };
-    let art = |r| PaySource { source: r, produces: GENERIC_ONLY, opt: false, creature: true };
-    let owed_2u = Owed { colored: [0, 1, 0, 0, 0], generic: 2, ..Owed::default() };
-    assert!(has_payable_plan(&owed_2u, &[], &[island(0x10), island(0x11), art(0x12)], &[], 20));
-    assert!(!has_payable_plan(&owed_2u, &[], &[island(0x10), art(0x12)], &[], 20));
 }
 
-/// CR 605.1a, 601.2g: when a plain any-color source (e.g. a Treasure) pays a colored activation cost (`{G}`) of a
-/// costed mana source, `costed_plan` records `sym: Some(4)` on that plain tap so it makes `{G}` instead of `{W}`;
-/// a source that cannot make `{G}` still returns `None`.
+/// CR 605.1a, 106.1b, 601.2g: `costed_plan` records the color symbol on a plain source paying a costed ability,
+/// and rejects a single multi-mana any-one-color source asked to produce two different colors.
 #[test]
-fn costed_plan_records_color_symbol_on_source_paying_costed_ability() {
+fn costed_plan_records_color_symbol_and_rejects_conflicting_colors() {
     let any = 0b1_1111;
     let g = color_bit(4);
     let w = color_bit(0);
@@ -3183,75 +3094,77 @@ fn costed_plan_records_color_symbol_on_source_paying_costed_ability() {
     let treasure = [PaySource { source: 0x4001, produces: any, opt: true, creature: false }];
     let taps = costed_plan(&[green_costed.clone()], &treasure, &plan).expect("treasure + green costed pays {3}");
     assert_eq!(taps, vec![ManaTap { source: 0x4001, sym: Some(4), costed: false }, ManaTap { source: 0x1a, sym: None, costed: true }]);
-    // Still says no: a Plains ({W}) cannot pay the `{G}` activation cost of the costed source.
     let plains = [PaySource { source: 0x10, produces: w, opt: true, creature: false }];
     assert_eq!(costed_plan(&[green_costed], &plains, &plan), None);
-}
-
-/// Verbose `V` side record for `AssignCombatDamage` logs each division's source, damage, defender-excess flag, and
-/// per-blocker lethal thresholds without affecting the rolling digest.
-#[test]
-fn combat_division_line_formats_divisions_as_side_data() {
-    let def = OptRec { kind: act::ASSIGN, target: seat_ref(1), ..OptRec::default() };
-    let divs = [
-        CombatDivision { source: 0x12, damage: 3, creatures: vec![(0x95, Some(1), 2)], defender: None },
-        CombatDivision { source: 0x15, damage: 2, creatures: vec![(0x95, Some(1), 2)], defender: Some(def) },
+    // Doubled any-one-color source cannot pay `{G}` for a costed land AND `{W}` for the remaining spell cost.
+    let filter_gg = CostedSource {
+        source: 0x1b,
+        creature: false,
+        cost: Owed { colored: [0, 0, 0, 0, 1], ..Owed::default() },
+        yields: vec![g, g],
+        taps: true,
+        cap: 1,
+    };
+    let doubled = [
+        PaySource { source: 0x4001, produces: any, opt: true, creature: false },
+        PaySource { source: EXTRA_REF, produces: any, opt: true, creature: false },
     ];
-    let line = combat_division_line(7, 42, 0, &divs);
-    assert_eq!(line, "V\t7\t42\t0\t18:3:0:149/2 21:2:1:149/2");
-    let mut s = Session::new(PolicyName::Fixed, 7, 1, 2, true);
-    s.side(&line);
-    let bare = Session::new(PolicyName::Fixed, 7, 1, 2, true);
-    assert_eq!(s.finish(0, 1).1, bare.finish(0, 1).1, "side data does not move the digest");
+    let owed_2w = Owed { colored: [1, 0, 0, 0, 0], generic: 2, ..Owed::default() };
+    assert_eq!(costed_plan(&[filter_gg], &doubled, &|s| plan_payment(&owed_2w, s)), None);
 }
 
-/// Conditional top-card look/reveal moves (`looks_top_to_take`, CR 608.2c-d, 701.20e): identifies the
-/// conditional "if it's ..., you may ... into your hand / onto the battlefield" form and whether a second
-/// "you may" follows; unconditional look-and-move or reveal-only stays `None` (must still be asked).
+/// CR 601.2g-h, 701.21a: `cap_resource_sources` prefers reserving non-mana permanents ahead of mana sources,
+/// and counts standalone self-sacrificing sources before capping sacrifice-another groups.
 #[test]
-fn looks_top_to_take_classifies_conditional_top_moves() {
+fn resource_cap_prefers_non_mana_reserve_and_blocks_self_sac_double_use() {
+    let any = 0b1_1111;
+    let r = color_bit(3);
+    let c = COLORLESS;
+    let filter_rr = CostedSource {
+        source: 0x1f,
+        creature: false,
+        cost: Owed { generic: 1, ..Owed::default() },
+        yields: vec![r, r],
+        taps: true,
+        cap: 1,
+    };
+    // Treasure 0x10 + non-mana artifact 0x11 + filter land for {2} with "Sacrifice another artifact":
+    // 0x11 satisfies the reserve so 0x10 stays free to fund the filter land.
+    let srcs = [PaySource { source: 0x10, produces: any, opt: true, creature: false }];
+    let sacs = [TapCost { perm: 0x10, taps_self: true, group: 0, others: None }];
+    let res = SacReserve { self_ref: None, others: vec![(vec![0x10, 0x11], 1)] };
+    let owed2 = Owed { generic: 2, ..Owed::default() };
+    assert!(has_payable_plan_with_resources(&owed2, &[], &srcs, &[], &sacs, &res, &[filter_rr.clone()], 20));
+    // Self-sacrificing creature 0x10 + "Sac a creature: Add any" 0x11 + filter land cannot pay {3}.
+    let srcs2 = [
+        PaySource { source: 0x10, produces: c, opt: true, creature: true },
+        PaySource { source: 0x11, produces: any, opt: true, creature: false },
+    ];
+    let sacs2 = [
+        TapCost { perm: 0x10, taps_self: true, group: 0, others: None },
+        TapCost { perm: 0x11, taps_self: false, group: 1, others: Some((vec![0x10], 1, 1)) },
+    ];
+    let owed3 = Owed { generic: 3, ..Owed::default() };
+    assert!(!has_payable_plan_with_resources(&owed3, &[], &srcs2, &[], &sacs2, &SacReserve::default(), &[filter_rr], 20));
+}
+
+/// Conditional top-card moves (`looks_top_to_take`) and `K` skip records (`skipped_line`).
+#[test]
+fn looks_top_to_take_and_skipped_line() {
     for (text, want) in [
-        ("{3}, {T}: Look at the top card of your library. If it's a Mount card, you may reveal it and put it into your hand. If you don't put it into your hand, you may put it on the bottom of your library.", Some(true)),
-        ("Whenever this creature becomes tapped, look at the top card of your library. If it's a land card, you may reveal it and put it into your hand. If you don't put the card into your hand, you may put it into your graveyard.", Some(true)),
-        ("Whenever this creature or another Elemental you control enters, look at the top card of your library. If it's a land card, you may put it onto the battlefield tapped. If you don't put the card onto the battlefield, put it into your hand.", Some(false)),
-        ("Whenever this Vehicle attacks, look at the top card of your library. If it's a land card, you may put it onto the battlefield tapped.", Some(false)),
-        ("When this enters, reveal the top card of your library. If it's a Goblin card, you may put it into your hand.", Some(false)),
-        ("Look at the top card of your library. You may put it on the bottom of your library.", None),
-        ("Look at the top card of your library. You may put that card into your graveyard.", None),
+        ("Look at the top card of your library. If it's a Mount card, you may put it into your hand. If you don't, you may put it on the bottom.", Some(true)),
+        ("Look at the top card of your library. If it's a land card, you may put it onto the battlefield tapped. If you don't, put it into your hand.", Some(false)),
+        ("Reveal the top card of your library. If it's a Goblin card, you may put it into your hand.", Some(false)),
+        ("Look at the top card of your library. If it's a land card, you may reveal it and you may put it into your hand.", Some(false)),
+        ("Look at the top card of your library. You may put it on the bottom.", None),
         ("Look at the top card of your library. If it's a land card, you may reveal it.", None),
-        ("Whenever this attacks, you may draw a card.", None),
     ] {
         assert_eq!(looks_top_to_take(text), want, "{text}");
     }
-}
-
-/// Conditional own-entry counters (`OwnEntry::CountersIf`) and `"enters tapped unless"` conditions
-/// evaluated beside another tapper (`tapped_unless_met`, CR 614.1c, 616.1): unmet or unknown conditions stay askable.
-#[test]
-fn own_entry_conditional_counters_and_tapped_unless_met() {
-    use OwnEntry::*;
-    for (text, want) in [
-        ("Flying\nThis creature enters with a +1/+1 counter on it if a creature died this turn.\nPlot {1}{B}", Some(CountersIf(0))),
-        ("This creature enters with two -1/-1 counters on it if you cast it from your hand.", Some(CountersIf(1))),
-        ("This enters with a loyalty counter on it if an opponent lost life this turn.", Some(CountersIf(2))),
-        ("This artifact enters with a charge counter on it if you control an artifact.", Some(CountersIf(3))),
-        ("This creature enters with a +1/+1 counter on it.", None),
-        ("This creature enters with a +1/+1 counter on it if you pay {2}.", None),
-        ("This creature enters with a shield counter on it if a creature died this turn.", None),
-    ] {
-        assert_eq!(own_entry(text), want, "{text}");
-    }
-    let mtn = "This land enters tapped unless you control a Mountain.\n{T}: Add {R}.";
-    assert!(tapped_unless_met(mtn, 1, |s| s == "Mountain"));
-    assert!(!tapped_unless_met(mtn, 1, |s| s == "Plains" || s == "Mount"));
-    let check = "This land enters tapped unless you control a Plains or an Island.";
-    assert!(tapped_unless_met(check, 1, |s| s == "Island"));
-    assert!(!tapped_unless_met(check, 1, |s| s == "Swamp"));
-    let fast = "This land enters tapped unless you control two or fewer other lands.";
-    assert!(tapped_unless_met(fast, 2, |_| false));
-    assert!(!tapped_unless_met(fast, 3, |_| false));
-    let slow = "This land enters tapped unless you control two or more other lands.";
-    assert!(tapped_unless_met(slow, 2, |_| false));
-    assert!(!tapped_unless_met(slow, 1, |_| false));
-    assert!(!tapped_unless_met("This land enters tapped unless an opponent has 13 or less life.", 0, |_| true));
+    let line = skipped_line(3, 19, 1, 0x97, "top-take");
+    assert_eq!(line, "K\t3\t19\t1\t151\ttop-take");
+    let mut s = Session::new(PolicyName::Fixed, 3, 1, 2, true);
+    s.side(&line);
+    let bare = Session::new(PolicyName::Fixed, 3, 1, 2, true);
+    assert_eq!(s.finish(0, 1).1, bare.finish(0, 1).1, "K record does not move the digest");
 }
