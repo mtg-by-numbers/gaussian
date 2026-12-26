@@ -1,0 +1,89 @@
+# Four seats. Two real modal spells each have a second mode with a one-or-two target creature range
+# word (Oracle ids 43306a78-85b5-4df4-a018-75dd75aa8997 and 22f259b3-9de1-44a1-a89d-f2f1b1249d4d).
+# Under CR 601.2c and 700.2c, choosing that mode requires at least one target (`done` is not
+# offered at the first place). After the first target is chosen, `done` is offered and the first
+# target is not offered again (CR 115.3). Stopping at one affects only that creature; choosing a
+# second affects both.
+scenario a-real-modal-range-word-asks-for-one-target-and-never-repeats-it
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag cast modes target oracle multiplayer
+def "Spark Choice" oracle 43306a78-85b5-4df4-a018-75dd75aa8997
+def "Flare Choice" oracle 22f259b3-9de1-44a1-a89d-f2f1b1249d4d
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dusk Rat" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+
+[setup]
+card p1 hand "Spark Choice" as @spark
+card p1 hand "Flare Choice" as @flare
+card p1 battlefield "Plain Bear" as @bear
+card p2 battlefield "Dusk Rat" as @rat
+mana p1 {R}{1}{R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spark
+p1 choose 1
+
+[expect]
+decision p1 choose
+offered target @bear
+offered target @rat
+not-offered choose done
+
+[actions]
+p1 choose target @bear
+
+[expect]
+decision p1 choose
+offered target @rat
+offered choose done
+not-offered target @bear
+
+[actions]
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @bear 3
+has-keyword @bear first-strike
+power @rat 2
+not-keyword @rat first-strike
+
+[actions]
+p1 cast @flare
+p1 choose 1
+
+[expect]
+decision p1 choose
+not-offered choose done
+
+[actions]
+p1 choose target @bear
+
+[expect]
+decision p1 choose
+not-offered target @bear
+offered target @rat
+offered choose done
+
+[actions]
+p1 choose target @rat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @bear 5
+power @rat 4

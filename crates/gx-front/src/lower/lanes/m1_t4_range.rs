@@ -1,13 +1,14 @@
-//! `gx-front::lower::lanes::m1_t4_range`: the fixed and the ranged target words `m1_t4`
-//! spreads (CR 115.1, 115.3, 601.2c, 603.3d).
+//! `gx-front::lower::lanes::m1_t4_range`: the fixed, per-player and ranged target words
+//! `m1_t4` spreads (CR 115.1, 115.1c, 115.3, 601.2c, 603.3d, 700.2c).
 //!
 //! | Release shape | IR | CR |
 //! |---|---|---|
-//! | a `TargetSpec` with `count: Between { minimum: 1, maximum: m }`, both constants, `2 <= m <= 4`, no chooser, constraints or division, in a spell, activated or triggered ability with no modes | one required target, then `m - 1` places `TargetKind::UpTo(base, k)`, `k` from 1, that continue its word: none may be left out before the first target, none repeats an earlier one | 601.2c, 115.3 |
+//! | a `TargetSpec` with `count: Between { minimum: 1, maximum: m }`, both constants, `2 <= m <= 4`, no chooser, constraints or division, in a spell, activated or triggered ability, or a mode of a modal ability | one required target, then `m - 1` places `TargetKind::UpTo(base, k)`, `k` from 1, that continue its word: none may be left out before the first target, none repeats an earlier one | 601.2c, 115.3, 700.2c |
+//! | a battlefield object `TargetSpec` with `count: PerPlayer { each: UpTo(Constant 1), players }`, `players` the controller's opponents (`OpponentsOf`) or `All`, plain chooser, constraints and division | 7 (`OpponentsOf`) or 8 (`All`) independent `UpTo(base, 0)` places, filtered by `Relation::You` (for `All`) and `Relation::OpponentSeat(0..7)` | 115.1c, 101.4, 601.2c |
 //!
-//! It is the row "up to N other targets" already has, written by one spec. Every reference
-//! to the word and to a later target is rewritten as for the other words of `m1_t4`. Any
-//! other range keeps a refusal that names what stands in the way ([`refuse`]). A divided
+//! A range word is the row "up to N other targets" already has, written by one spec. Every
+//! reference to the word and to a later target is rewritten as for the other words of `m1_t4`.
+//! Any other range keeps a refusal that names what stands in the way ([`refuse`]). A divided
 //! word is `m1_t5`'s.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
@@ -16,6 +17,7 @@ use super::Hooks;
 use super::m1_t4::{MAX_TARGETS, MAX_WORD, spell_specs};
 use crate::json::Value;
 use crate::lower::shape;
+use gx_ir::filter::Relation;
 
 /// The parser kinds this lane lowers: none; [`exempt`] answers for each ability.
 pub const KINDS: &[&str] = &[];
@@ -28,6 +30,27 @@ pub const HOOKS: Hooks = Hooks {
 
 const BETWEEN: &str = "Count::Between";
 
+const OPPONENTS: [Relation; 7] = [
+    Relation::OpponentSeat(0),
+    Relation::OpponentSeat(1),
+    Relation::OpponentSeat(2),
+    Relation::OpponentSeat(3),
+    Relation::OpponentSeat(4),
+    Relation::OpponentSeat(5),
+    Relation::OpponentSeat(6),
+];
+
+const ALL_SEATS: [Relation; 8] = [
+    Relation::You,
+    Relation::OpponentSeat(0),
+    Relation::OpponentSeat(1),
+    Relation::OpponentSeat(2),
+    Relation::OpponentSeat(3),
+    Relation::OpponentSeat(4),
+    Relation::OpponentSeat(5),
+    Relation::OpponentSeat(6),
+];
+
 /// Whether member `k` of spec `t` is absent, null or empty.
 fn plain(t: &Value, k: &str) -> bool {
     t.get(k)
@@ -38,12 +61,43 @@ fn constant(v: &Value) -> Option<i64> {
     (v.get("kind")?.str()? == "Constant").then(|| v.get("args")?.int())?
 }
 
-/// The count `n` of a fixed multi-target object spec (`Exactly(Constant(n))`,
+/// The count `n` of a fixed multi-target spec (`Exactly(Constant(n))`,
 /// `2 <= n <= MAX_TARGETS`, plain chooser, constraints and distribute, CR 115.1,
 /// 115.3, 601.2c) that `m1_t4` spreads into `n` required distinct slots.
 pub(super) fn fixed_multi(t: &Value) -> Option<i64> {
     let n = constant(t.get("count")?.get("Exactly")?)?;
     ((2..=MAX_TARGETS as i64).contains(&n) && word_kind(t) && plain_word(t)).then_some(n)
+}
+
+/// The seat controller relations of a per-player "up to one target" object spec
+/// (`Count::PerPlayer { each: UpTo(1), players }`, CR 115.1c, 101.4) that `m1_t4` lowers.
+pub(super) fn per_player(t: &Value) -> Option<&'static [Relation]> {
+    let pp = t.get("count")?.get("PerPlayer")?;
+    let each_one = pp
+        .get("each")
+        .and_then(|e| e.get("UpTo"))
+        .and_then(constant)
+        == Some(1);
+    let zones = t
+        .get("kind")
+        .and_then(|k| k.get("Object")?.get("zones")?.arr());
+    let battlefield = matches!(zones, Some([z]) if z.str() == Some("Battlefield"));
+    if !each_one || !battlefield || !plain_word(t) {
+        return None;
+    }
+    let p = pp.get("players")?;
+    match p.get("kind").and_then(Value::str) {
+        Some("OpponentsOf")
+            if p.get("args")
+                .and_then(|a| a.get("kind"))
+                .and_then(Value::str)
+                == Some("AbilityController") =>
+        {
+            Some(&OPPONENTS)
+        }
+        Some("All") if plain(p, "args") => Some(&ALL_SEATS),
+        _ => None,
+    }
 }
 
 fn word_kind(t: &Value) -> bool {
@@ -90,11 +144,54 @@ fn ranges(v: &Value) -> usize {
     }
 }
 
-/// The ability's own range words this lane lowers.
+fn ann_ranges(ann: Option<&Value>) -> usize {
+    let Some(ann) = ann.filter(|a| plain(a, "modes")) else {
+        return 0;
+    };
+    ann.get("targets")
+        .and_then(Value::arr)
+        .map_or(0, |ts| ts.iter().filter(|t| range(t).is_some()).count())
+}
+
+fn modal_ranges(x: &Value) -> usize {
+    if !matches!(
+        x.get("kind").and_then(Value::str),
+        Some("Spell" | "Activated" | "Triggered")
+    ) {
+        return 0;
+    }
+    let Some(ann) = x.get("args").and_then(|g| g.get("announcement")) else {
+        return 0;
+    };
+    if !plain(ann, "targets") {
+        return 0;
+    }
+    ann.get("modes")
+        .and_then(|m| m.get("options"))
+        .and_then(Value::arr)
+        .map_or(0, |os| {
+            os.iter()
+                .map(|o| ann_ranges(o.get("announcement")))
+                .sum()
+        })
+}
+
+/// The range words in ability `a` that `m1_t4` and `modeword::spread_mode` lower.
 fn own(a: &Value) -> usize {
-    spell_specs(a).map_or(0, |(_, ts)| {
-        ts.iter().filter(|t| range(t).is_some()).count()
-    })
+    let mut x = a;
+    while matches!(
+        x.get("kind").and_then(Value::str),
+        Some("WithPresentation" | "Scoped")
+    ) {
+        let Some(i) = x.get("args").and_then(|g| g.get("ability")) else {
+            return 0;
+        };
+        x = i;
+    }
+    if let Some((_, ts)) = spell_specs(x) {
+        return ts.iter().filter(|t| range(t).is_some()).count();
+    }
+    modal_ranges(x)
 }
 
 /// Whether `k` is `Count::Between` and every one in ability `a` counts a word [`range`]
@@ -116,7 +213,7 @@ fn why(t: &Value) -> &'static str {
     } else {
         match (bound("minimum"), bound("maximum")) {
             (Some(_), Some(m)) if m > MAX_TARGETS as i64 => "target range over eight targets",
-            (Some(_), Some(_)) if range(t).is_some() => "target range in a mode",
+            (Some(_), Some(_)) if range(t).is_some() => "target range site",
             (Some(_), Some(_)) => "target range bounds",
             _ => "target range not constant",
         }

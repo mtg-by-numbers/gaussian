@@ -1,0 +1,86 @@
+# Four seats. Two real modal spells return one or two cards from p1's graveyard to p1's hand in one
+# of their modes (Oracle ids adbbb968-5721-427c-a15a-320d49ab4c3e in mode 0, and
+# edcb0248-e7c9-4df9-8dba-982048654fd2 in mode 1). Under CR 601.2c and 115.3, the first target is
+# required (`done` is not offered), and after the first pick `done` is offered while the chosen card
+# is not offered again. p1 stops after one card on the first spell and returns two on the second.
+scenario a-real-modal-graveyard-range-word-returns-chosen-cards-only
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag cast graveyard modes target oracle multiplayer
+def "Void Salvage" oracle adbbb968-5721-427c-a15a-320d49ab4c3e
+def "Dark Choice" oracle edcb0248-e7c9-4df9-8dba-982048654fd2
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dusk Rat" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+def "Tall Runner" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+
+[setup]
+card p1 hand "Void Salvage" as @salvage
+card p1 hand "Dark Choice" as @dark
+card p1 graveyard "Plain Bear" as @bear
+card p1 graveyard "Dusk Rat" as @rat
+card p1 graveyard "Tall Runner" as @runner
+mana p1 {2}{B}{B}{B}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @salvage
+p1 choose 0
+
+[expect]
+decision p1 choose
+offered target @bear
+offered target @rat
+offered target @runner
+not-offered choose done
+
+[actions]
+p1 choose target @bear
+
+[expect]
+decision p1 choose
+not-offered target @bear
+offered target @rat
+offered target @runner
+offered choose done
+
+[actions]
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear hand
+zone @rat graveyard
+zone @runner graveyard
+
+[actions]
+p1 cast @dark
+p1 choose 1
+p1 choose target @rat
+
+[expect]
+decision p1 choose
+not-offered target @rat
+offered target @runner
+offered choose done
+
+[actions]
+p1 choose target @runner
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @rat hand
+zone @runner hand
+zone @dark graveyard

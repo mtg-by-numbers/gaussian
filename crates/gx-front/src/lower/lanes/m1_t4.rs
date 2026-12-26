@@ -39,8 +39,6 @@ pub const KINDS: &[&str] = &[
 const OTHER: &str = "SelectionConstraint::DifferentFromTarget";
 /// The refusal of a per-player target count this lane does not lower.
 const PER_PLAYER: &str = "Count::PerPlayer";
-/// Maximum opponents in an eight-seat game (CR 115.1c).
-const MAX_OPPONENTS: i64 = 7;
 
 /// This lane's hooks.
 pub const HOOKS: Hooks = Hooks {
@@ -72,7 +70,7 @@ fn up_to(t: &Value) -> Option<i64> {
     .then_some(n)
 }
 
-use super::m1_t4_range::{fixed_multi, place, range};
+use super::m1_t4_range::{fixed_multi, per_player, place, range};
 pub(in crate::lower) use crate::lower::total_word::{Var, total_of, variable, variable_with};
 
 fn any_numbers(v: &Value) -> usize {
@@ -140,33 +138,6 @@ fn exempt(a: &Value, k: &str) -> bool {
     );
     let words = own + crate::lower::modeword::extra_any_words(a);
     words > 0 && words == any_numbers(a)
-}
-
-/// Whether `t` is a per-opponent "up to one target" object spec
-/// (`Count::PerPlayer { each: UpTo(1), players: OpponentsOf(AbilityController) }`,
-/// CR 115.1c) that this lane lowers.
-fn per_player_opponents(t: &Value) -> bool {
-    let Some(pp) = t.get("count").and_then(|c| c.get("PerPlayer")) else {
-        return false;
-    };
-    let each_one = pp.get("each").and_then(|e| e.get("UpTo")).is_some_and(|c| {
-        c.get("kind").and_then(Value::str) == Some("Constant")
-            && c.get("args").and_then(Value::int) == Some(1)
-    });
-    let opp = pp.get("players").is_some_and(|p| {
-        p.get("kind").and_then(Value::str) == Some("OpponentsOf")
-            && p.get("args")
-                .and_then(|a| a.get("kind"))
-                .and_then(Value::str)
-                == Some("AbilityController")
-    });
-    let plain = |k: &str| t.get(k).is_none_or(|v| v.is_null() || v.arr() == Some(&[]));
-    each_one
-        && opp
-        && t.get("kind").and_then(|k| k.get("Object")).is_some()
-        && plain("chooser")
-        && plain("constraints")
-        && plain("distribute")
 }
 
 /// The earlier slot `j` of an "up to N other targets" word's one constraint,
@@ -307,7 +278,7 @@ pub(in crate::lower) struct SpreadSpecs {
     pub(in crate::lower) specs: Vec<Value>,
     pub(in crate::lower) map: Map,
     pub(in crate::lower) places: Vec<Option<u8>>,
-    pub(in crate::lower) opps: Vec<Option<u8>>,
+    pub(in crate::lower) opps: Vec<Option<Relation>>,
     /// Earlier target slots `[lo..hi)` a spread required target must differ from (CR 115.3).
     pub(in crate::lower) distinct: Vec<(u8, u8)>,
     /// The variable-count word, if any: (first target, places, count).
@@ -325,7 +296,7 @@ enum SpecKind {
     Fixed(i64),
     /// One to this many targets ([`range`]).
     Range(i64),
-    PerPlayer,
+    PerPlayer(&'static [Relation]),
     /// A variable-count word spread to `places` optional places.
     Var {
         places: i64,
@@ -338,7 +309,7 @@ fn places(kind: &SpecKind) -> i64 {
     match *kind {
         SpecKind::Plain => 1,
         SpecKind::UpTo { n, .. } | SpecKind::Fixed(n) | SpecKind::Range(n) => n,
-        SpecKind::PerPlayer => MAX_OPPONENTS,
+        SpecKind::PerPlayer(rs) => rs.len() as i64,
         SpecKind::Var { places, .. } => places,
     }
 }
@@ -372,14 +343,13 @@ fn classify(specs: &[Value], s: usize, allow: Allow, rest: i64) -> Option<SpecKi
     if let Some(var) = var_of(t, allow) {
         return Some(SpecKind::Var { places: rest, var });
     }
-    if allow_per_player && per_player_opponents(t) {
-        return Some(SpecKind::PerPlayer);
+    if allow_per_player && let Some(rs) = per_player(t) {
+        return Some(SpecKind::PerPlayer(rs));
     }
     if allow_fixed && let Some(n) = fixed_multi(t) {
         return Some(SpecKind::Fixed(n));
     }
-    // A mode's range word is refused by name (`m1_t4_range::refuse`).
-    if allow_per_player && let Some(n) = range(t) {
+    if allow_fixed && let Some(n) = range(t) {
         return Some(SpecKind::Range(n));
     }
     if let Some(n) = up_to(t) {
@@ -433,7 +403,7 @@ fn push_spec(out: &mut SpreadSpecs, t: &Value, kind: SpecKind) {
                 let (at, excl) = place(p, start as u8);
                 (at, None, excl)
             }
-            SpecKind::PerPlayer => (Some(0), Some(p as u8), (0, 0)),
+            SpecKind::PerPlayer(rs) => (Some(0), Some(rs[p as usize]), (0, 0)),
             SpecKind::Var { .. } => (Some(p as u8), None, (0, 0)),
         };
         out.places.push(place);
@@ -446,8 +416,8 @@ fn push_spec(out: &mut SpreadSpecs, t: &Value, kind: SpecKind) {
 /// Whether spec `t` is a word of more than one place, or of an optional one.
 fn spreads(t: &Value, allow: Allow) -> bool {
     up_to(t).is_some()
-        || (allow.per_player && (per_player_opponents(t) || range(t).is_some()))
-        || (allow.fixed && fixed_multi(t).is_some())
+        || (allow.per_player && per_player(t).is_some())
+        || (allow.fixed && (fixed_multi(t).is_some() || range(t).is_some()))
         || var_of(t, allow).is_some()
 }
 
@@ -568,7 +538,7 @@ pub fn mark(ts: &mut [gx_ir::effect::Target], places: &[Option<u8>]) -> Result<(
 struct SpreadAbility {
     ability: Value,
     places: Vec<Option<u8>>,
-    opps: Vec<Option<u8>>,
+    opps: Vec<Option<Relation>>,
     distinct: Vec<(u8, u8)>,
     var: Option<(u8, u8, Var)>,
     total: Option<TargetTotal>,
@@ -645,13 +615,13 @@ pub(in crate::lower) fn ability(a: &Value) -> Answer<Ability> {
     Some(lowered.and_then(|mut ab| {
         let body = body_mut(&mut ab).ok_or_else(|| shape("up to target"))?;
         mark(&mut body.targets, &s.places)?;
-        for (t, opp) in body.targets.iter_mut().zip(&s.opps) {
-            if let Some(k) = opp {
-                let rel = Filter::Controller(Relation::OpponentSeat(*k));
+        for (t, rel) in body.targets.iter_mut().zip(&s.opps) {
+            if let Some(r) = rel {
+                let ctl = Filter::Controller(*r);
                 t.filter = if t.filter == Filter::Any {
-                    rel
+                    ctl
                 } else {
-                    Filter::AllOf(vec![core::mem::replace(&mut t.filter, Filter::Any), rel])
+                    Filter::AllOf(vec![core::mem::replace(&mut t.filter, Filter::Any), ctl])
                 };
             }
         }
