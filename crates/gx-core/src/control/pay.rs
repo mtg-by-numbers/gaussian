@@ -43,6 +43,7 @@ mod before;
 pub(super) mod finish;
 pub(super) mod losing;
 pub(super) mod plenty;
+mod rest;
 
 use auto::Step;
 

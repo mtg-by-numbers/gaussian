@@ -135,6 +135,18 @@ pub(super) const fn settles(said: Answer) -> bool {
     matches!(said, Answer::Yes | Answer::Unknown(Why::Budget))
 }
 
+/// Which parts of the play's own cost a question leaves out. Whoever pays by its answer sees to it that
+/// they can still be paid (`pay::rest`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Without {
+    /// None: a question with one that it does not hold is not asked.
+    Nothing,
+    /// Those that it does not hold.
+    Unknown,
+    /// All that take other objects than the source.
+    Others,
+}
+
 /// A question that holds every cost and limit of the payment, with the arrays it borrows and the
 /// slots of its objects.
 ///
@@ -222,6 +234,8 @@ pub struct Asked {
     /// What is played may still be a card in the hand, which it leaves before anything is paid (CR
     /// 601.2a).
     pub(super) in_hand: bool,
+    /// Which parts of the play's own cost are left out.
+    pub(super) without: Without,
     /// Whether an ability in it is of [`turn::YARD`].
     pub(super) more: bool,
     /// The permanents with abilities that are left out because they count the cards of a graveyard,
@@ -372,6 +386,7 @@ impl Asked {
             beside: false,
             spares: false,
             in_hand: true,
+            without: Without::Nothing,
             more: false,
             yards: [0; YARDS],
             yards_n: 0,
