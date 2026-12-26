@@ -41,9 +41,12 @@ pub(super) fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let Ok(mut w) = Window::read(cx, f) else {
         return Ok(None);
     };
-    let mut told = Told::default();
-    let mut go_on = true;
-    activate::each_mana(cx, seat, |cx, slot, i| {
+    let (mut told, mut go_on, mut more) = (Told::default(), true, false);
+    activate::each_mana(cx, seat, |cx, (slot, i), now| {
+        more |= !now;
+        if !now {
+            return Ok(true);
+        }
         let known = w.after(cx, Does::Mana(slot, i));
         let listed = match known {
             Some(yes) => yes,
@@ -51,21 +54,40 @@ pub(super) fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         };
         if listed {
             told.note(known);
-            go_on = on(
-                code(class::MANA, activate::operand(slot, i)),
-                known.is_some(),
-            );
+            go_on = on(mana_code(slot, i), known.is_some());
         }
         Ok(go_on)
     })?;
+    if go_on {
+        help(cx, f, seat, (&mut w, &mut told), on)?;
+    }
+    // One whose mana cost nothing pays yet is announced first only where nothing else surely pays: what
+    // pays for it may need its source (CR 602.2b, 605.3a).
+    if more && !told.pays {
+        activate::each_mana(cx, seat, |cx, (slot, i), now| {
+            let known = w
+                .after(cx, Does::Announce(slot, i))
+                .filter(|yes| *yes && !now);
+            told.pays |= known.is_some();
+            Ok(known.is_none() || on(mana_code(slot, i), true))
+        })?;
+    }
+    Ok(Some(told))
+}
+
+/// [`each`] of the permanents that help to pay and the cards that do, each an answer of its own.
+fn help<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+    (w, told): (&mut Window, &mut Told),
+    on: &mut dyn FnMut(u32, bool) -> bool,
+) -> Result<(), StepError> {
     let mut help = [0u32; 2];
     let mut sink = Sink::head(&mut help);
     helps(cx, f, seat, None, &mut sink)?;
     let n = (sink.count() as usize).min(help.len());
     for &c in help.get(..n).unwrap_or(&[]) {
-        if !go_on {
-            break;
-        }
         let delve = super::super::cast::delve::is_code(c);
         let does = if delve { Does::Delve } else { Does::Help };
         let known = w.after(cx, does);
@@ -75,10 +97,17 @@ pub(super) fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         };
         if listed {
             told.note(known);
-            go_on = on(c, known.is_some());
+            if !on(c, known.is_some()) {
+                break;
+            }
         }
     }
-    Ok(Some(told))
+    Ok(())
+}
+
+/// The answer that activates ability `i` of the permanent in `slot`.
+fn mana_code(slot: u16, i: u8) -> u32 {
+    code(class::MANA, activate::operand(slot, i))
 }
 
 /// Whether some answer to the window of frame `f` surely leaves a way to pay; `None` where the search does

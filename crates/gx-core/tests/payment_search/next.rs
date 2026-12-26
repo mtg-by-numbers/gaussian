@@ -1,8 +1,8 @@
 //! [`search_next`] against the slow search: what is still payable once a step is taken, with abilities
 //! under way (CR 601.2g, 602.2b, 605.3a, 605.3c).
 //!
-//! On every dealt table each step that can be taken is the first one: a row without a mana cost, with
-//! each thing it can pick. And each ability with a mana cost is under
+//! On every dealt table each step that can be taken is the first one: a row, with each thing it can pick,
+//! or paid for from the pool. And each ability with a mana cost is under
 //! way, alone and beneath another one.
 
 use gx_core::payment::search::{Ask, First, Next, Told, search_next};
@@ -19,7 +19,6 @@ struct Case {
     first: Option<First>,
     begun: Vec<u64>,
     from: Vec<Place>,
-    ban: Option<usize>,
     /// The step is out of the records.
     open: bool,
 }
@@ -38,11 +37,21 @@ fn firsts(t: &Table, ask: &Ask) -> Vec<Case> {
         first: Some(first),
         begun: Vec::new(),
         from: from.into_iter().map(|s| (s, Vec::new())).collect(),
-        ban: None,
         open: false,
     };
     for (i, r) in seat.rows().iter().enumerate() {
-        if r.fee != 0 || slow::helps(seat, r) || !seat.can(r, s) || t.taps_only && !r.only_taps() {
+        if slow::helps(seat, r) || !seat.can(r, s) || t.taps_only && !r.only_taps() {
+            continue;
+        }
+        if r.fee != 0 {
+            // What pays for it is in the pool.
+            let mut from = Vec::new();
+            let open = slow::uses(ask, s, r, &mut from);
+            let (rows, with) = (1 << i, 0);
+            out.push(Case {
+                open,
+                ..case(First { rows, with }, from)
+            });
             continue;
         }
         let can = seat.can_pick(r, s);
@@ -57,14 +66,11 @@ fn firsts(t: &Table, ask: &Ask) -> Vec<Case> {
                 from.extend(slow::adds(ask, q, r));
             }
             let open = picks.iter().any(|&p| seat.open(r, p));
-            for rest in [false, true] {
-                let rows = 1 << i;
-                out.push(Case {
-                    ban: rest.then_some(i),
-                    open,
-                    ..case(First { rows, with, rest }, from.clone())
-                });
-            }
+            let rows = 1 << i;
+            out.push(Case {
+                open,
+                ..case(First { rows, with }, from)
+            });
         }
     }
     out
@@ -86,7 +92,6 @@ fn under_way(t: &Table) -> Vec<Case> {
         first: None,
         begun: begun.iter().map(|i| 1 << i).collect(),
         from: vec![(t.state, begun)],
-        ban: None,
         open: false,
     };
     lists.into_iter().map(case).collect()
@@ -103,7 +108,7 @@ fn asked(t: &Table, c: &Case) -> (Option<String>, Option<Slow>, Told) {
     };
     let told = search_next(&ask, &next, None);
     let most = number("GX_PAY_MOST", 10_000) as usize;
-    let slow = match slow::answer_from(&ask, &c.from, c.ban, most) {
+    let slow = match slow::answer_from(&ask, &c.from, most) {
         Some(Slow::Not) if c.open => Some(Slow::Open),
         s => s,
     };

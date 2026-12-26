@@ -77,7 +77,7 @@ pub(super) fn deep(
     if told.answer != Answer::Limit(Why::Open) || run.levels == 0 {
         return told.answer;
     }
-    let (on, none) = ends(ask, next);
+    let (on, none) = ends(ask);
     run.levels -= 1;
     run.tables += 1;
     let told = hard(ask, next, on, none, (seen, Some(plan)), Some(&mut *run));

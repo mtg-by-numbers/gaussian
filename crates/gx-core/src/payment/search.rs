@@ -294,6 +294,8 @@ struct Search<'a, 'r> {
     ask: &'a Ask<'a>,
     /// What the way has to hold.
     next: Next<'a>,
+    /// What plain sources add, while the cost of the first step is paid.
+    held: [u16; KINDS],
     /// What the rules code makes of open steps, if it is asked to.
     run: Option<&'a mut Run<'r>>,
     /// Whether the end was found on a board after one of them.
@@ -399,6 +401,7 @@ fn hard<'a>(
     let mut search = Search {
         ask,
         next,
+        held: [0; KINDS],
         beyond: false,
         out: plan,
         seat: ask.seat,
@@ -646,6 +649,19 @@ impl Search<'_, '_> {
 
     /// Adds the mana of `t`, its types chosen in every way that matters, and goes on.
     fn gain(&mut self, q: &mut Pos, t: &Turn) -> bool {
+        if t.depth == 0 && self.next.first.is_some() {
+            // Its cost is paid, so that plain sources count again.
+            let mut all = *q;
+            for (u, held) in all.units.iter_mut().zip(self.held) {
+                *u += held;
+            }
+            return self.gained(&mut all, t);
+        }
+        self.gained(q, t)
+    }
+
+    /// [`Self::gain`] with all the mana there is.
+    fn gained(&mut self, q: &mut Pos, t: &Turn) -> bool {
         if t.unsure {
             self.why = self.why.or(Some(Why::Open));
             return false;

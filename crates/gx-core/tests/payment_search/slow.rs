@@ -20,15 +20,13 @@ pub enum Slow {
 
 /// What trying everything says of `ask`; `None` where that takes more than `most` positions.
 pub fn answer(ask: &Ask, most: usize) -> Option<Slow> {
-    answer_from(ask, &[(*ask.state, Vec::new())], None, most)
+    answer_from(ask, &[(*ask.state, Vec::new())], most)
 }
 
-/// [`answer`] from the places `from`, where the abilities under way are begun already. Row `ban` is not
-/// used.
-pub fn answer_from(ask: &Ask, from: &[Place], ban: Option<usize>, most: usize) -> Option<Slow> {
+/// [`answer`] from the places `from`, where the abilities under way are begun already.
+pub fn answer_from(ask: &Ask, from: &[Place], most: usize) -> Option<Slow> {
     let mut t = Try {
         ask,
-        ban,
         given: from.iter().map(|p| p.1.len()).max().unwrap_or(0),
         seen: BTreeSet::new(),
         most,
@@ -132,8 +130,6 @@ pub fn choices(set: Set, n: u32) -> Vec<Set> {
 
 struct Try<'a> {
     ask: &'a Ask<'a>,
-    /// A row that is not used.
-    ban: Option<usize>,
     /// How many abilities were under way at the start.
     given: usize,
     seen: BTreeSet<Vec<u32>>,
@@ -295,9 +291,6 @@ impl Try<'_> {
             taps(ask, s, i, &mut next);
         }
         for (i, r) in (0u8..).zip(seat.rows()) {
-            if self.ban == Some(i.into()) {
-                continue;
-            }
             // An ability is not begun again before it has resolved (CR 605.3c), whichever row it is.
             let of = |r: &Row| (r.obj, r.ability);
             let mut inside = begun.iter().map(|&b| &seat.rows()[usize::from(b)]);
@@ -319,7 +312,7 @@ impl Try<'_> {
             return;
         };
         let r = &seat.rows()[usize::from(i)];
-        let there = s.field >> r.obj & 1 != 0;
+        let there = seat.same(s) >> r.obj & 1 != 0;
         // With its source there it could as well be begun only now, if it was not already.
         let can = match there {
             true => begun.len() <= self.given && seat.can(r, s),

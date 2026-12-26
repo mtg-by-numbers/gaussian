@@ -35,17 +35,14 @@ pub struct Next<'a> {
     pub last: u64,
 }
 
-/// The step that is taken now: one ability without a mana cost. The tap of a plain source needs none of
-/// this: it is another position to ask from.
+/// The step that is taken now: one ability, its mana cost paid from the pool as it is. The tap of a plain
+/// source needs none of this: it is another position to ask from.
 #[derive(Clone, Copy, Debug)]
 pub struct First {
     /// Its rows, a bit each: any of them.
     pub rows: u64,
     /// What it surely picks.
     pub with: Set,
-    /// It is what is left of an ability under way: nobody uses it again, and the rules code does not
-    /// make it.
-    pub rest: bool,
 }
 
 impl<'a> Next<'a> {
@@ -77,19 +74,6 @@ impl<'a> Next<'a> {
     /// Whether the way has gone on with an ability that the rules code has under way.
     pub(super) fn under_way(&self, owe: u8) -> bool {
         usize::from(owe) < self.begun.len() - usize::from(self.fresh)
-            || matches!(self.first, Some(First { rest: true, .. }))
-    }
-
-    /// Of `rows`, those that a way can use after its first step.
-    const fn after(&self, rows: u64) -> u64 {
-        match self.first {
-            Some(First {
-                rows: own,
-                rest: true,
-                ..
-            }) => rows & !own,
-            _ => rows,
-        }
     }
 }
 
@@ -120,10 +104,10 @@ pub fn search_next(ask: &Ask, next: &Next, real: Option<&mut dyn Real>) -> Told 
 }
 
 /// The end of `ask` and what can still come, and what it means when nothing pays.
-pub(super) fn ends<'a>(ask: &'a Ask<'a>, next: Next) -> ((End<'a>, Ahead), Answer) {
+pub(super) fn ends<'a>(ask: &'a Ask<'a>) -> ((End<'a>, Ahead), Answer) {
     let (rows, help, none) = split(ask);
     let end = End::new(ask, help);
-    ((end, Ahead::new(&end, next.after(rows))), none)
+    ((end, Ahead::new(&end, rows)), none)
 }
 
 /// The question from the records alone.
@@ -134,7 +118,7 @@ pub(super) fn alone(ask: &Ask, next: Next, plan: &mut Plan) -> Told {
             positions: 0,
         };
     }
-    let (on, none) = ends(ask, next);
+    let (on, none) = ends(ask);
     hard(ask, next, on, none, (&mut [0; SEEN], Some(plan)), None)
 }
 
@@ -163,6 +147,18 @@ impl Search<'_, '_> {
     /// [`Self::go`] for a way that begins with one of `rows`, which picks `with`.
     pub(super) fn first(&mut self, p: &Pos, rows: u64, with: Set) -> bool {
         let n = with.count_ones() as u8;
+        // What plain sources can add is not in the pool yet.
+        let (mut bare, mut held) = (*p, self.held);
+        for (i, m) in self.ask.play.plain.iter().enumerate() {
+            let k = usize::from(self.kinds.of(self.bills.reach(m.key, m.mask)));
+            let n = m.n.saturating_sub(at(&self.ask.state.spent, i));
+            if let (Some(u), Some(h)) = (bare.units.get_mut(k), held.get_mut(k)) {
+                *u = u.saturating_sub(n.into());
+                *h += u16::from(n);
+            }
+        }
+        self.held = held;
+        let p = &bare;
         for i in bits(rows) {
             let r = at(&self.seat.row, i);
             let set = self.seat.can_pick(&r, &p.s);
