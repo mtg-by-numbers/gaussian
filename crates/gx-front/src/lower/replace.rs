@@ -67,7 +67,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "replace/16";
+pub const VERSION: &str = "replace/17";
 
 /// Whether the `EventChange` `change` prevents all of the damage (CR 615.1):
 /// `PreventDamage` of `All`. Schema 239 gave the change its amount; a
@@ -99,7 +99,8 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
         prevent_combat_damage(damage, x)
             .or_else(|| prevent_counters(damage, x))
             .or_else(|| super::replace_then::prevent_then(damage, x))
-            .or_else(|| super::replace_from::prevent_from(damage, x))?
+            .or_else(|| super::replace_from::prevent_from(damage, x))
+            .or_else(|| redirect_damage(damage, x))?
     } else if let Some(zone) = event.get("ZoneChange") {
         super::replace_dies::dies_exile_instead(zone, x)?
     } else if let Some(tokens) = event.get("Tokens") {
@@ -692,6 +693,52 @@ pub(crate) fn damage_any(d: &Value, change: DamageChange) -> Option<Repl> {
             })))
         }
     }
+}
+
+/// General static damage redirection (CR 614.9): any source filter and recipients
+/// sent to this permanent, its host, its controller, or the damage source's controller.
+fn redirect_damage(d: &Value, x: &Value) -> Option<Repl> {
+    let [one] = x.get("body")?.get("instructions")?.arr()? else {
+        return None;
+    };
+    let r = change(one)?.get("RedirectDamage")?;
+    if !r.obj().is_some_and(|m| m.len() == 2)
+        || field(r, "amount").str() != Some("All")
+        || field(d, "grouping").str() != Some("SourceRecipient")
+        || field(d, "subject").str() != Some("Recipient")
+    {
+        return None;
+    }
+    let to = field(r, "recipients");
+    let one = (kind(args(to)) == Some("One")).then(|| args(args(to)))?;
+    let to = match (kind(to), kind(one)) {
+        (Some("Objects"), Some("Source")) => gx_ir::shield::RedirectTo::Source,
+        (Some("Objects"), Some("AttachedTo")) if kind(args(one)) == Some("Source") => {
+            gx_ir::shield::RedirectTo::AttachedHost
+        }
+        (Some("Players"), Some("AbilityController")) => gx_ir::shield::RedirectTo::Controller,
+        (Some("Players"), Some("ControllerOf"))
+            if kind(args(one)) == Some("Damage") && args(args(one)).str() == Some("Source") =>
+        {
+            gx_ir::shield::RedirectTo::SourceController
+        }
+        _ => return None,
+    };
+    let dk = match field(d, "kind").str()? {
+        "Any" => DamageClass::Any,
+        "Combat" => DamageClass::Combat,
+        "Noncombat" => DamageClass::Noncombat,
+        _ => return None,
+    };
+    let sources = damage_sources(d)?;
+    let (objects, players) = damage_recipients(field(d, "recipients"))?;
+    Some(Repl::RedirectDamage {
+        sources,
+        objects: objects.unwrap_or_else(|| Filter::Not(Box::new(Filter::Any))),
+        players,
+        kind: dk,
+        to,
+    })
 }
 
 /// The source filter of a plain damage event `d`: a source of kind `Permanent`

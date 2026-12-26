@@ -102,19 +102,21 @@ fn shapes_lower_and_read_all_fields() {
     }
 }
 
-/// Out-of-scope shapes stay refused: `RedirectDamage`, extra body instructions,
-/// combat-only, non-`NextOccurrence`, non-`EndOfTurn`, mismatched `Result` id,
-/// unsupported source filter, and `Players(All)`.
+/// Out-of-scope shapes stay refused: target `RedirectDamage`, `UntilExpired` with a
+/// redirect destination (never silently lowered to `ONCE`), extra body instructions,
+/// combat-only, non-`EndOfTurn`, mismatched `Result` id, unsupported source filter,
+/// and `Players(All)`.
 #[test]
 fn out_of_scope_shapes_stay_refused() {
     let redirect = r#"{"args":{"change":{"RedirectDamage":{"amount":"All","recipients":{"args":{"args":{"args":{"index":0,"slot":1},"kind":"Target"},"kind":"One"},"kind":"Objects"}}}},"kind":"ModifyEvent"}"#;
+    let redirect_you = r#"{"args":{"change":{"RedirectDamage":{"amount":"All","recipients":{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"Players"}}}},"kind":"ModifyEvent"}"#;
     let gain_life = r#"{"args":{"amount":{"args":1,"kind":"Performed"},"players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"GainLife"}"#;
     let ctl = r#"{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"}"#;
     let refused = [
         pair_body(0, ANY_SRC, YOU_REC, 0, r#""NextOccurrence""#, "EndOfTurn", "Any", &[redirect]),
+        pair_body(0, ANY_SRC, YOU_REC, 0, r#""UntilExpired""#, "EndOfTurn", "Any", &[redirect_you]),
         pair_body(0, ANY_SRC, YOU_REC, 0, r#""NextOccurrence""#, "EndOfTurn", "Any", &[PREVENT, gain_life]),
         pair_body(0, ANY_SRC, YOU_REC, 0, r#""NextOccurrence""#, "EndOfTurn", "Combat", &[PREVENT]),
-        pair_body(0, ANY_SRC, YOU_REC, 0, r#""UntilExpired""#, "EndOfTurn", "Any", &[PREVENT]),
         pair_body(0, ANY_SRC, YOU_REC, 0, r#""NextOccurrence""#, "Indefinite", "Any", &[PREVENT]),
         pair_body(0, ANY_SRC, YOU_REC, 1, r#""NextOccurrence""#, "EndOfTurn", "Any", &[PREVENT]),
         pair_body(0, ctl, YOU_REC, 0, r#""NextOccurrence""#, "EndOfTurn", "Any", &[PREVENT]),
@@ -126,6 +128,10 @@ fn out_of_scope_shapes_stay_refused() {
         let stops = ["ChooseObjects", "shape:pick"];
         assert!(stops.iter().any(|k| err.contains(k)), "{err}");
     }
+    let all_turn = pair_body(0, ANY_SRC, YOU_REC, 0, r#""UntilExpired""#, "EndOfTurn", "Any", &[PREVENT]);
+    let got = ability::body(Some(&all_turn), Vec::new()).expect("all-turn chosen source lowers");
+    let you = Some(Recipient::Players(PlayerSet::One(PlayerRef::You)));
+    assert_eq!(got.effects, vec![next(any(), you, NextThen::AllThisTurn)]);
 }
 
 /// CR 615.5: the life gained is the damage this shield prevented and goes to its

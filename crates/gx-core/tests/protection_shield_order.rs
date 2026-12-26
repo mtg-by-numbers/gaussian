@@ -24,19 +24,73 @@ type Dv = n4::Derived;
 /// Protected from everything (CR 702.16j).
 const WARDED: u16 = 1;
 const SOURCE: u16 = 2;
+/// Static redirect of damage to this creature onto its controller (CR 614.9).
+const WARDED_REDIRECT_YOU: u16 = 3;
+/// Static redirect of damage to a creature onto this non-creature artifact (CR 614.9).
+const DEAD_REDIRECT_ARTIFACT: u16 = 4;
+
+const REDIRECT_YOU_DEFS: [repl_index::ReplDef; 1] = [repl_index::ReplDef {
+    kind: K::DamageDealt,
+    zq: 0,
+    qualifier: repl_index::qual::ANY,
+    class: repl_index::class::OTHER,
+    flags: 0,
+    routine: repl_index::permanent::damage_to(repl_index::permanent::DAMAGE_TO_CONTROLLER),
+    affected: repl_index::filter::SELF,
+    source: repl_index::filter::ANY,
+}];
+
+const DEAD_REDIRECT_DEFS: [repl_index::ReplDef; 1] = [repl_index::ReplDef {
+    kind: K::DamageDealt,
+    zq: 0,
+    qualifier: repl_index::qual::ANY,
+    class: repl_index::class::OTHER,
+    flags: 0,
+    routine: repl_index::permanent::damage_to(repl_index::permanent::DAMAGE_TO_SOURCE),
+    affected: repl_index::filter::CREATURE_YOU,
+    source: repl_index::filter::ANY,
+}];
+
+const PLUS_ONE_CARD: u16 = 5;
+const PLUS_ONE_DEFS: [repl_index::ReplDef; 1] = [repl_index::ReplDef {
+    kind: K::DamageDealt,
+    zq: 0,
+    qualifier: repl_index::qual::ANY,
+    class: repl_index::class::OTHER,
+    flags: 0,
+    routine: repl_index::routine::code(repl_index::routine::ADD, 1),
+    affected: repl_index::filter::ANY,
+    source: repl_index::filter::ANY,
+}];
 
 struct Book;
 
 impl Program for Book {
     fn face(&self, card: u16, _: u8) -> Face {
-        let warded = card == WARDED;
+        let warded = matches!(card, WARDED | WARDED_REDIRECT_YOU);
+        let creature = card != DEAD_REDIRECT_ARTIFACT;
         Face {
-            types: CREATURE,
+            types: if creature {
+                CREATURE
+            } else {
+                gx_compile::layout::types::ARTIFACT
+            },
             keywords: if warded { kw::PROTECTION } else { 0 },
             protection: if warded { PROTECTION_EVERYTHING } else { 0 },
-            power: 2,
-            toughness: 2,
+            power: if creature { 2 } else { 0 },
+            toughness: if creature { 2 } else { 0 },
             ..Face::default()
+        }
+    }
+    fn has_repl_defs(&self) -> bool {
+        true
+    }
+    fn repl_defs(&self, card: u16, _: u8) -> &[repl_index::ReplDef] {
+        match card {
+            WARDED_REDIRECT_YOU => &REDIRECT_YOU_DEFS,
+            DEAD_REDIRECT_ARTIFACT => &DEAD_REDIRECT_DEFS,
+            PLUS_ONE_CARD => &PLUS_ONE_DEFS,
+            _ => &[],
         }
     }
     fn statics(&self, _: u16, _: u8) -> &[Static] {
@@ -180,4 +234,38 @@ fn protection_alone_asks_nothing() {
     let warded = w.put(WARDED, 2);
     let (left, asked, used) = w.deal(src, warded, 3, |i| i);
     assert_eq!((left, asked.len(), used.len()), (None, 0, 0));
+}
+
+/// CR 616.1, 702.16e, 614.9: a static damage redirect on a protected creature
+/// competes with protection; choosing the redirect deals the damage to the
+/// controller instead of preventing it.
+#[test]
+fn static_redirect_orders_against_protection() {
+    let mut w = World::new();
+    let src = w.put(SOURCE, 0);
+    let warded = w.put(WARDED_REDIRECT_YOU, 2);
+    let (left, asked, _) = w.deal(src, warded, 3, |i| i);
+    assert_eq!(asked, vec![2], "controller must order redirect vs protection");
+    assert_eq!(left, Some(3), "redirected damage to controller is not prevented");
+}
+
+/// CR 614.9: a static redirect whose destination cannot take damage (e.g. a
+/// non-creature artifact) does not apply and must not be offered in probe.
+#[test]
+fn dead_static_redirect_does_not_offer_against_protection() {
+    let mut w = World::new();
+    let src = w.put(SOURCE, 0);
+    let target = w.put(SOURCE, 2);
+    let _art = w.put(DEAD_REDIRECT_ARTIFACT, 2);
+    let _plus = w.put(PLUS_ONE_CARD, 0);
+    let (left, asked, _) = w.deal(src, target, 3, |i| i);
+    assert!(
+        asked.is_empty(),
+        "dead static redirect must not pose a choice beside +1: {asked:?}"
+    );
+    assert_eq!(left, Some(4), "+1 alone applies");
+    let warded = w.put(WARDED, 2);
+    let (left, asked, _) = w.deal(src, warded, 3, |i| i);
+    assert!(asked.is_empty(), "dead redirect must not pose a choice: {asked:?}");
+    assert_eq!(left, None, "protection prevents the damage");
 }

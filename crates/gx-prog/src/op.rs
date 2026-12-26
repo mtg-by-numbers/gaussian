@@ -89,8 +89,15 @@ pub const SHIELD_ONCE_SOURCE_ANY_EXILE: u16 = 0x98;
 pub const SHIELD_ONCE_SOURCE_BACK: u16 = 0x99;
 /// `SHIELD` form: `SHIELD_ONCE_SOURCE_ANY` that redirects to the source's controller (CR 614.9).
 pub const SHIELD_ONCE_SOURCE_ANY_BACK: u16 = 0x9A;
+/// `SHIELD` form: plain redirect shield whose destination (object or seat) sits in register
+/// `form >> SHIELD_PROPS_SHIFT` (CR 614.9, 615.7).
+pub const SHIELD_REDIRECT_DEST: u16 = 0x9B;
+/// `SHIELD` form: all-turn chosen-source prevention shield for fixed recipient `a` (CR 615.1, 615.6).
+pub const SHIELD_ALL_SOURCE: u16 = 0x9D;
+/// `SHIELD` form: all-turn chosen-source prevention shield for any recipient (CR 615.1, 615.6).
+pub const SHIELD_ALL_SOURCE_ANY: u16 = 0x9E;
 
-/// Whether `form` stages a `ONCE` shield row keyed to one source of damage.
+/// Whether `form` stages a shield row keyed to one chosen source of damage.
 pub const fn once_source(form: u16) -> bool {
     matches!(
         form & 0xFF,
@@ -98,8 +105,19 @@ pub const fn once_source(form: u16) -> bool {
             | SHIELD_ONCE_SOURCE_ANY
             | SHIELD_ONCE_SOURCE_YOU
             | SHIELD_ONCE_SOURCE_ANY_YOU
-            | SHIELD_ONCE_SOURCE_GAIN..=SHIELD_ONCE_SOURCE_ANY_BACK
+            | SHIELD_ONCE_SOURCE_GAIN
+            ..=SHIELD_ONCE_SOURCE_ANY_BACK | SHIELD_ALL_SOURCE | SHIELD_ALL_SOURCE_ANY
     )
+}
+
+/// Whether a [`once_source`] `form` lasts all turn rather than one event (CR 615.1).
+pub const fn all_turn_source(form: u16) -> bool {
+    matches!(form & 0xFF, SHIELD_ALL_SOURCE | SHIELD_ALL_SOURCE_ANY)
+}
+
+/// Whether `form` stages a redirect shield to the destination in `form >> SHIELD_PROPS_SHIFT`.
+pub const fn redirect_dest(form: u16) -> bool {
+    form & 0xFF == SHIELD_REDIRECT_DEST
 }
 
 /// Whether a [`once_source`] `form` covers damage to any recipient.
@@ -111,6 +129,7 @@ pub const fn once_source_any(form: u16) -> bool {
             | SHIELD_ONCE_SOURCE_ANY_GAIN
             | SHIELD_ONCE_SOURCE_ANY_EXILE
             | SHIELD_ONCE_SOURCE_ANY_BACK
+            | SHIELD_ALL_SOURCE_ANY
     )
 }
 

@@ -41,15 +41,15 @@ pub(super) fn redirect_rider(form: u16) -> Option<u16> {
     }
 }
 
-/// Whether `form` stages a chosen-source `ONCE` shield row.
+/// Whether `form` stages a chosen-source or destination-register shield row.
 pub(super) fn once_source(form: u16) -> bool {
-    pop::once_source(form)
+    pop::once_source(form) || pop::redirect_dest(form)
 }
 
 impl Exec<'_> {
-    /// Stages a `ONCE` plain prevention shield row for a chosen damage source
-    /// (`SHIELD_ONCE_SOURCE` = fixed recipient `a`, `SHIELD_ONCE_SOURCE_ANY` =
-    /// any recipient; `b` = chosen source `ObjRef`; CR 615.1, 615.6–615.8).
+    /// Stages a chosen-source (`ONCE` or all-turn) shield row, or a redirect
+    /// shield to the destination held in `form >> SHIELD_PROPS_SHIFT` (CR 614.9,
+    /// 615.1, 615.6–615.8).
     pub(super) fn once_source_shield_step<G: EmitStore + Source + ?Sized>(
         &mut self,
         g: &mut G,
@@ -58,6 +58,9 @@ impl Exec<'_> {
         pc: u16,
     ) -> Result<(), ExecError> {
         let (op, [a, b, c]) = (Opcode::Shield, ins.args);
+        if pop::redirect_dest(Self::imm(c)) {
+            return self.redirect_dest_shield_step(g, routine, ins, pc);
+        }
         let (form, props) = (
             Self::imm(c) & 0xFF,
             (Self::imm(c) >> pop::SHIELD_PROPS_SHIFT) as u8,
@@ -98,7 +101,59 @@ impl Exec<'_> {
             } | u16::from(self.row_props(g, props)) << pop::SHIELD_PROPS_SHIFT,
             rider: once_rider(form),
             bits_controller: ctl,
-            flags: shield_flag::ONCE,
+            flags: if pop::all_turn_source(form) {
+                0
+            } else {
+                shield_flag::ONCE
+            },
+        };
+        self.stage_shield(&*g, &sh, pc)
+    }
+
+    /// Stages a plain redirect shield to the object or seat in `form >> SHIELD_PROPS_SHIFT` (CR 614.9, 615.7).
+    #[cold]
+    #[inline(never)]
+    fn redirect_dest_shield_step<G: EmitStore + Source + ?Sized>(
+        &mut self,
+        g: &mut G,
+        routine: &Routine<'_>,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let (op, [a, b, c]) = (Opcode::Shield, ins.args);
+        let bad = ExecError::Operand { pc, op };
+        let reg = (Self::imm(c) >> pop::SHIELD_PROPS_SHIFT) as usize;
+        if reg >= usize::from(pop::REGS) {
+            return Err(bad);
+        }
+        if self.regs.dead & (1 << reg) != 0 {
+            return Ok(());
+        }
+        let dest = *self.regs.r.get(reg).ok_or(bad)?;
+        let dead_dest = (dest >= SEAT_LIMIT && live(g, dest).is_none())
+            || (dest < SEAT_LIMIT && crate::exec::each::left(g, dest as u8));
+        let (Some(recipient), Some(rem)) =
+            (self.val(routine, a, pc, op)?, self.val(routine, b, pc, op)?)
+        else {
+            return Ok(());
+        };
+        let remaining = u16::try_from(super::amount(rem)).map_err(|_| bad)?;
+        if dead_dest || remaining == 0 || (recipient >= SEAT_LIMIT && live(g, recipient).is_none())
+        {
+            return Ok(());
+        }
+        let sh = Shield {
+            recipient,
+            source: dest,
+            remaining,
+            source_filter: 0,
+            rider: permanent::damage_to(permanent::DAMAGE_TO_DEST),
+            bits_controller: self
+                .ctx
+                .slots
+                .get(Ctx::Controller as usize)
+                .map_or(0, |&s| s as u8),
+            flags: 0,
         };
         self.stage_shield(&*g, &sh, pc)
     }

@@ -1,0 +1,161 @@
+# Four seats. Real creature target-redirect cards and their keywords (Oracle ids
+# 644b7aba-a7b8-4861-9e83-73329cf85be2, 9e60c102-412e-4956-a7bb-a2cd737d6692,
+# b8d395a3-0bfe-45c3-bb3a-820d4f235b88, d830a136-6fb9-42e7-81f1-97e1d713ee82,
+# e85f6251-8801-414b-adc9-5488794e7456, ef49dc78-9fd9-4cf8-af10-5a6b8ef7fc57,
+# f066174a-a959-4365-920f-c04506d94a5a): plays every redirect activation plus
+# flanking, contested flying (not-offered block by ground blocker), vigilance,
+# haste, and trample in combat.
+scenario a-real-redirect-target-creatures-and-keywords
+cites 614.9
+source cr-rule 614.9
+seats 4
+format commander
+tag replace damage combat oracle multiplayer
+def "Card A" oracle 644b7aba-a7b8-4861-9e83-73329cf85be2
+def "Card B" oracle 9e60c102-412e-4956-a7bb-a2cd737d6692
+def "Card C" oracle b8d395a3-0bfe-45c3-bb3a-820d4f235b88
+def "Card D" oracle d830a136-6fb9-42e7-81f1-97e1d713ee82
+def "Card E" oracle e85f6251-8801-414b-adc9-5488794e7456
+def "Card F" oracle ef49dc78-9fd9-4cf8-af10-5a6b8ef7fc57
+def "Card G" oracle f066174a-a959-4365-920f-c04506d94a5a
+def "Card H" oracle 59edd0e7-37c2-45f9-9f9d-8002be459662
+def "Card I" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Card J" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Card J" as @w1
+card p1 battlefield "Card J" as @w2
+card p1 battlefield "Card A" as @flk1
+card p1 battlefield "Card B" as @flk2
+card p1 battlefield "Card C" as @nom
+card p1 hand "Card D" as @ang
+card p1 battlefield "Card E" as @clr
+card p1 battlefield "Card F" as @trm
+card p1 battlefield "Card G" as @fly
+card p1 battlefield "Card H" as @sink
+card p2 battlefield "Card I" as @b1
+card p2 battlefield "Card I" as @b2
+card p2 battlefield "Card I" as @b3
+card p2 battlefield "Card H" as @foe
+card p3 battlefield "Card I" as @g3
+mana p1 {6}{R}{R}{W}{W}{W}{W}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ang
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @nom ability 0 target @sink
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @clr ability 0 target @foe
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @fly ability 0 target @sink
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @trm ability 0 target @sink
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 op DEAL_DAMAGE @foe @nom 1
+p2 op DEAL_DAMAGE @foe @clr 1
+p2 op DEAL_DAMAGE @foe @fly 1
+p2 op DEAL_DAMAGE @foe @trm 1
+
+[expect]
+damage @nom 0
+damage @clr 0
+damage @fly 0
+damage @trm 0
+damage @sink 3
+damage @foe 1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @flk1 p2
+p1 attack @flk2 p2
+p1 attack @ang p3
+p1 attack @trm p2
+p1 attack @fly p3
+p1 attack @sink p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @b1 @flk1
+p2 block @b2 @flk2
+p2 block @b3 @trm
+p2 block done
+
+[expect]
+not-offered block @g3 @ang
+not-offered block @g3 @fly
+offered block @g3 @sink
+untapped @ang
+
+[actions]
+p3 block done
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @flk1 ability 0 target @sink
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @w1 ability 0
+p1 activate @w2 ability 0
+p1 activate @flk2 ability 0 target p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @ang ability 0 target @trm target @foe
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 2
+p1 pass-to p1 main2
+
+[expect]
+zone @b1 graveyard
+zone @b2 graveyard
+zone @b3 graveyard
+damage @flk1 0
+damage @flk2 0
+damage @trm 0
+damage @sink 4
+damage @foe 3
+life p2 39
+life p3 31
+life p4 39
