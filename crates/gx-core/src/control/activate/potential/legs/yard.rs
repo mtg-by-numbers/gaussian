@@ -16,6 +16,7 @@
 //! Design: [05-cast-resolve.md](../../../../../../../docs/hld/05-cast-resolve.md), "Mana potential".
 
 use gx_prog::filter::Filter;
+use gx_prog::part::from;
 use gx_prog::spell::{Ability, Leg, leg};
 use gx_prog::spell_legs;
 use gx_state::event::{Event, EventKind};
@@ -166,6 +167,11 @@ pub(crate) fn to_come<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         Ok(true)
     })?;
     Ok(n)
+}
+
+/// Whether the part `l` of a cost takes cards that the payer picks in the graveyard.
+pub(crate) fn digs(l: &Leg) -> bool {
+    l.part().picked() && l.part().draws(from::YARD)
 }
 
 /// Whether the cost of some mana ability of `seat` gives up a permanent or discards a card, which

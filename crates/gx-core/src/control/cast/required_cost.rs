@@ -41,7 +41,10 @@ use gx_view::derive::Program;
 use super::super::question::offered;
 use super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
 use super::{ADDL_AT, abandon, ask, blight_leg, costs, kick};
-use crate::control::activate::{Met, SLOT_WORDS, pays_for_taps, try_potential_into_without_life};
+use crate::control::activate::{
+    Met, SLOT_WORDS, buries, digs, pays_for_taps, try_potential_into_without_life,
+};
+use crate::control::real;
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
 /// A bit of the frame's `addl` word past the kick flags (`kick::MASK`): the
@@ -132,14 +135,49 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     spell: &Spell<'_>,
     c: &Casting,
 ) -> Result<(bool, bool), StepError> {
-    let sac = leg_payable(cx, o, seat, &c.alt)?;
-    let mana = match kick::Pay::build(cx, f, seat, spell, (o, false))? {
+    let pay = kick::Pay::build(cx, f, seat, spell, (o, false))?;
+    let sac = leg_payable(cx, o, seat, &c.alt)?
+        || match &pay {
+            Some(p) => refilled(cx, seat, &c.alt)? && by_leg(cx, f, seat, p),
+            None => false,
+        };
+    let mana = match pay {
         // The wrong engine (scoped point `CostChoiceAskedByOneWalk`) looks once.
         Some(p) if gx_state::mutant::on("cost-choice-asked-by-one-walk") => p.pays_extra(c.pips),
         Some(p) => p.pays_total(cx, seat, c.pips)?,
         None => false,
     };
     Ok((sac, mana))
+}
+
+/// Whether the search says that the cast in frame `f` can be paid with the leg of its cost choice (CR
+/// 601.2b, 601.2g).
+fn by_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+    p: &kick::Pay,
+) -> bool {
+    let at = f.at as usize + ADDL_AT;
+    let said = real::within(cx, |cx| {
+        let addl = cx.read(at, 2);
+        cx.set(at, 2, addl | u64::from(ASKED))?;
+        Ok(p.searched(cx, seat))
+    });
+    matches!(said, Ok(Some(true)))
+}
+
+/// Whether the leg `l`, which cannot be paid now, takes cards of the graveyard where the cost of a mana
+/// ability puts one there: mana abilities are used first (CR 601.2g, 601.2h). Whether that is enough, the
+/// search says.
+#[cold]
+#[inline(never)]
+fn refilled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    l: &Leg,
+) -> Result<bool, StepError> {
+    Ok(digs(l) && buries(cx, seat)?)
 }
 
 /// The cost choice of spell `o` still to be answered in frame `f`.
@@ -232,7 +270,8 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 /// when a required [`leg::TAP_UNTAPPED`] or [`leg::SACRIFICE`] leg, or a cost
 /// choice's sacrifice, still needs [`tap_ok`]'s check against the mana it leaves; for a
 /// cost choice whose leg cannot be paid, `own` takes `spell` with the choice's
-/// mana added, the cast's only way.
+/// mana added, the cast's only way. Where only cards of the graveyard are wanting and a mana ability can
+/// put one there, the search says whether the leg can be paid ([`refilled`]).
 ///
 /// A mana ability can give the life that is wanting first, if the cast costs mana (CR 119.4, 601.2g):
 /// whether one does, the search says. `ask` is `None` for a caller that asks it later (`twice::counted`),
@@ -263,8 +302,16 @@ fn listed_slow<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     (own, tap, ask): (&mut Option<Spell<'p>>, &mut bool, Option<bool>),
 ) -> Result<bool, StepError> {
     let mut short = false;
+    // Whether the search says that the printed cast is paid, though its leg cannot be yet. For a cast that
+    // has another cost nobody asks.
+    let printed = ask.is_none();
+    let by_cards = |cx: &mut Ctx<'_, '_, J, L, G, C>, l: &Leg| {
+        let asked = printed && refilled(cx, seat, l)?;
+        Ok::<_, StepError>(asked && offered::cast(cx, seat, (slot, face, 0)) == Some(true))
+    };
     if refuses(cx, seat, slot, (card, face), &mut short)? {
-        return Ok(false);
+        let l = of_face(cx.env.derive.prog, card, face, 0);
+        return l.map_or(Ok(false), |l| by_cards(cx, &l));
     }
     // The search is not told the symbols of a printed cost here (CR 107.4e): then it does not say.
     let symbols = |p: &dyn Program| ask == Some(true) && !p.flex_pips(card, face).is_empty();
@@ -294,7 +341,7 @@ fn listed_slow<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             // the creature sacrificed as mana too.
             *tap |= c.alt.kind == leg::SACRIFICE
                 && !gx_state::mutant::on("cost-choice-sacrifice-unreserved");
-        } else {
+        } else if !by_cards(cx, &c.alt)? {
             *own = Some(with_mana(spell, &c));
         }
     }

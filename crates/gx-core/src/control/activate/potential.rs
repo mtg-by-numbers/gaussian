@@ -27,7 +27,7 @@ pub(crate) use energy::{own_spend, spend};
 use legs::Budget;
 pub(in crate::control) use legs::held::{self, HandFor};
 pub(crate) use legs::{
-    SkipSlots, buries, claimed_pools, falls, has_tap_pool, never_falls, shares, takes_hand,
+    SkipSlots, buries, claimed_pools, digs, falls, has_tap_pool, never_falls, shares, takes_hand,
     takes_untapped, to_come, ways, zone_moves_replaced,
 };
 pub use met::Left;

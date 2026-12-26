@@ -15,7 +15,7 @@ mod modes;
 pub(in crate::control) use listed::{helped, listed, prices, spell};
 pub(in crate::control) use modes::{alternative, named, other};
 
-use super::super::question::{Asked, Skip, Without, how, keyed, measures, passive};
+use super::super::question::{Asked, Skip, Without, how, keyed, measures, mixed, passive};
 use super::super::resolve::splice;
 use super::super::{Ctx, FrameRef, GameStore};
 use super::{convoke, costs, delve, flex};
@@ -86,8 +86,12 @@ fn own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let how = match how(l.kind) {
         _ if a.without == Without::Others => return Ok(()),
-        None if a.without == Without::Unknown => return Ok(()),
-        how => how.ok_or(Skip::Leg(l.kind))?,
+        // What a cost paid from two zones does to the permanent (CR 701.61a).
+        None => match mixed::field(l.kind) {
+            None if a.without == Without::Unknown => return Ok(()),
+            how => how.ok_or(Skip::Leg(l.kind))?,
+        },
+        Some(how) => how,
     };
     let (mut from, mut room) = (0u32, Ok(()));
     costs::each(cx, o, seat, l, |c| {
@@ -104,7 +108,14 @@ fn own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     a.measured |= measures(l);
     a.keyed |= keyed(l);
-    a.add_own(Take { from, n, how })
+    let t = Take { from, n, how };
+    if mixed::field(l.kind).is_none() {
+        return a.add_own(t);
+    }
+    let yard = zone::graveyard(usize::from(seat));
+    let slots = cx.g.regions().slots;
+    let there = |s: u16| slots.get(usize::from(s)).is_some_and(|s| s.zone == yard);
+    a.add_mixed(l.kind, t, a.bits(there))
 }
 
 /// The permanents that help to pay for `tp` with a tap, and the cards delve exiles (CR 702.51a,

@@ -352,13 +352,12 @@ pub(super) fn payable_later<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     }
     let own = super::life_cost(ab);
     let life = own != 0 && super::super::question::twice::beyond(cx.g, seat, own);
-    let digs = |p: Part| p.picked() && p.draws(from::YARD);
-    let cards = ab.costs.iter().any(|l| digs(l.part())) && super::buries(cx, seat)?;
+    let cards = ab.costs.iter().any(super::digs) && super::buries(cx, seat)?;
     if !life && !cards || life && super::super::pay::life_loss_prohibited(cx, seat, own)? {
         return Ok(false);
     }
-    let wanting = |p: Part| life && p.does == Does::Life || cards && digs(p);
-    let Some((legs, n)) = parts(ab, |p| !wanting(p)) else {
+    let wanting = |l: &Leg| life && l.part().does == Does::Life || cards && super::digs(l);
+    let Some((legs, n)) = parts(ab, |l| !wanting(l)) else {
         return Ok(false);
     };
     let costs = legs.get(..n).unwrap_or(&[]);
@@ -367,9 +366,9 @@ pub(super) fn payable_later<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
 }
 
 /// The cost parts of `ab` that `keep` keeps, and how many they are; `None` if there is no room for them.
-fn parts(ab: &Ability<'_>, keep: impl Fn(Part) -> bool) -> Option<([Leg; NIBBLE], usize)> {
+fn parts(ab: &Ability<'_>, keep: impl Fn(&Leg) -> bool) -> Option<([Leg; NIBBLE], usize)> {
     let (mut legs, mut n) = ([super::question::NO_LEG; NIBBLE], 0);
-    for l in ab.costs.iter().filter(|l| keep(l.part())) {
+    for l in ab.costs.iter().filter(|l| keep(l)) {
         *legs.get_mut(n)? = *l;
         n += 1;
     }
@@ -397,7 +396,8 @@ pub(in crate::control) fn rest_payable<
         return false;
     }
     super::xcost::at_costs(cx, f, &ab, move |cx, ab| {
-        let last = |p: Part| !p.unpaid() && !matches!(p.does, Does::Loyalty | Does::Life);
+        let last =
+            |l: &Leg| !l.part().unpaid() && !matches!(l.part().does, Does::Loyalty | Does::Life);
         let Some((legs, n)) = parts(ab, last) else {
             return false;
         };

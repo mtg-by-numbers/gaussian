@@ -1,0 +1,41 @@
+# The spell costs {2}{U} and the exile of a creature card from the graveyard, where no card lies. One land
+# adds {U}. A creature gives itself up for {C}{C} while the cost is paid: that is the mana, and its card is the
+# one that is exiled. So the spell can be cast (CR 601.2g, 601.2h).
+scenario a-spell-that-exiles-a-creature-card-from-a-graveyard-is-castable-where-a-creature-given-up-for-its-mana-is-that-card
+cites 601.2g 601.2h
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana graveyard sacrifice oracle
+def "Card A" oracle 203365d4-4793-47af-840e-418bd5569d50
+def "Card B" oracle 68ac061a-e4a3-46df-9169-62f6a8481584
+def "Card C" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 hand "Card A" as @spell
+card p1 battlefield "Card B" as @giver
+card p1 battlefield "Card C" as @island
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+offered activate @giver 0
+
+[actions]
+p1 activate @giver ability 0
+p1 activate @island ability 0
+p1 choose @giver
+
+[expect]
+decision p1 priority
+zone @spell stack
+zone @giver exile
