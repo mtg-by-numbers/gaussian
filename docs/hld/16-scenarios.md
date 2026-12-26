@@ -1594,8 +1594,8 @@ takes 2 life in place of its colour. One card of `cards.txt` with a craft cost s
 the payment search does not hold.
 
 **The payment window.** A third board (`window ...`) begins the play and reads the first window. For
-each mana ability `truth.rs` says whether it can be used now and whether some order still pays
-after it. The window fails when nothing it lists leads to a finished payment (`window-stuck`), and
+each mana ability `truth.rs` says whether it can be announced now and whether some order still pays for
+it and for the play; its own mana may be made after that (CR 602.2b, 605.3a). The window fails when nothing it lists leads to a finished payment (`window-stuck`), and
 when it leaves out an ability that does (`window-hides`, CR 601.2g, 605.3a). It also fails when it
 lists one that leads nowhere (`window-dead-end`), but only where 05 promises not to ("A tap gives
 up the source's other abilities"): the source only taps, and another of its abilities does lead
