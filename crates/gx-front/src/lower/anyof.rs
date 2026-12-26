@@ -304,6 +304,8 @@ fn class(e: &TriggerEvent) -> Class {
         // CR 509.3g: the same declaration point, but a different engine row.
         T::AttacksUnblocked(_) => Class::Other(23),
         T::BecomesTapped(_) => Class::Other(2),
+        // CR 701.26b: becoming untapped is its own occurrence.
+        T::BecomesUntapped(_) => Class::Other(42),
         // CR 106.12a: a tap for mana is a `Tap` too (605.1b), so it is the
         // same engine event as a plain becomes-tapped and never proved
         // disjoint from it.

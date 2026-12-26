@@ -1,0 +1,81 @@
+# A real creature (Oracle id fe168bf1-f626-460c-890b-1ce758af01fc) becomes untapped and {2} is paid
+# for a card (CR 603.2). It draws again when an opponent casts a spell from a graveyard, not from a
+# hand, and a card discarded for its last ability keeps it from being blocked.
+scenario a-real-creature-draws-for-its-untap-and-for-a-spell-cast-from-no-hand
+cites 603.2
+source cr-rule 603.2
+seats 2
+format duel
+tag trigger status oracle
+def "Card W" oracle fe168bf1-f626-460c-890b-1ce758af01fc
+def "Shoal" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Twice" oracle 203eb24c-f135-44e2-bdae-80b7b3d0fb15
+
+[setup]
+card p1 battlefield "Card W" as @w tapped
+card p1 battlefield "Shoal" as @l0 tapped
+card p1 battlefield "Shoal" as @l1 tapped
+card p1 library "Ash Bear" as @c1
+card p1 library "Ash Bear" as @c2
+card p1 library "Ash Bear" as @c3
+card p2 battlefield "Ash Bear" as @wall
+card p2 battlefield "Field" as @f1
+card p2 battlefield "Field" as @f2
+card p2 hand "Twice" as @twice
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 end
+priority p2
+
+[actions]
+p2 pass
+p1 pass
+p1 pass
+p2 pass
+p1 choose yes
+p1 activate @l0
+p1 activate @l1
+
+[expect]
+zone @c1 hand
+zone @c2 library
+
+[actions]
+p1 pass-to p1 main1
+p1 activate @w discard @c1
+p1 pass
+p2 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @w p2
+p1 pass
+p2 pass
+
+[expect]
+not-offered block @wall @w
+
+[actions]
+p1 pass-to p2 main1
+p2 cast @twice target @wall pay @f1
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p2 pass
+p1 pass
+p2 cast @twice as flashback target @wall pay @f2
+
+[expect]
+events TriggerPend 2
+zone @c3 library
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+zone @c3 hand

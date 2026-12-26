@@ -108,13 +108,15 @@ impl Takes {
         seat: u8,
         met: Option<&activate::Met>,
     ) -> bool {
-        // Two abilities that tap what they choose share it with each other, whatever the play takes.
+        // Two abilities that tap what they choose, or take life, share it with each other, whatever the
+        // play takes.
         met.is_some_and(|m| {
-            if self.objects {
-                m.took_any()
-            } else {
-                m.taps_twice()
-            }
+            m.life_tight
+                || if self.objects {
+                    m.took_any()
+                } else {
+                    m.taps_twice()
+                }
         }) || (self.life != 0 && life_short(cx, seat, self.life))
     }
 }
@@ -241,7 +243,12 @@ pub(in crate::control) fn beyond<G: GameStore>(g: &mut G, seat: u8, own: u32) ->
 /// seat has (CR 119.4).
 #[cold]
 #[inline(never)]
-fn life_short<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control) fn life_short<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     own: u32,

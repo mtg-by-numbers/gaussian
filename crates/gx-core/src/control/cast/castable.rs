@@ -118,7 +118,9 @@ fn card_test<
         lean = true;
         // CR 118.3: what its cost takes, or one mana ability, is no mana for it too.
         printed::<J, L, G, C, MODS, FLEX, false>(cx, seat, slot, at, face, memo, command)?
-            && !((memo.legs_looked() || memo.helped)
+            && !((memo.legs_looked()
+                || memo.helped
+                || memo.met.as_ref().is_some_and(|m| m.life_tight))
                 && twice::counted(cx, memo, seat, (slot, card, face)))
     } else {
         printed::<J, L, G, C, MODS, FLEX, true>(cx, seat, slot, at, face, memo, command)?

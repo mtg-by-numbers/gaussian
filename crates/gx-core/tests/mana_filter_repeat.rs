@@ -7,6 +7,7 @@ gx_alloc::install!();
 use gx_core::control::game::{self, Options};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
 use gx_core::legal::{self, class, class_of};
+use gx_core::payment::table::OBJS;
 use gx_prog::op::{assemble, d02_ir_program_filters::Op};
 use gx_prog::filter::Filter;
 use gx_prog::spell::{Ability, GENERIC, Leg, Pips, Spell, Timing, mana_bit};
@@ -313,24 +314,28 @@ fn by_hand(cards: &[u16], cost: Pips) -> (u32, u32, bool, usize, u32) {
 }
 
 /// Repeating the filter by hand ends before the undo buffer is full: the window then leaves
-/// it out, counts that, and the payer still pays (CR 601.2g, 734.1). With the only {G} for a cost of
-/// {G} the filter is never listed: it would spend that mana.
+/// it out, counts that, and the payer still pays (CR 601.2g, 733.1). With the only {G} for a cost of
+/// {G} the filter is never listed: it would spend that mana. Nor is it beside an untapped source whose cost
+/// is {Q}, which can make no other {G}.
 #[test]
 fn a_filter_repeated_by_hand_leaves_room_to_pay() {
     let (uses, counted, stack, tapped, units) = by_hand(&[MOUNTAIN], pips(0, 0, 0, 1));
     assert!(uses > 50 && counted > 0, "{uses} uses, counted {counted}");
     assert_eq!((stack, tapped, units), (true, 1, 0), "paid");
-    let (uses, counted, stack, tapped, units) = by_hand(&[FOREST], pips(0, 0, 1, 0));
-    assert_eq!((uses, counted), (0, 0));
-    assert_eq!((stack, tapped, units), (true, 1, 0), "paid");
+    for cards in [&[FOREST][..], &[FOREST, STILL]] {
+        let (uses, counted, stack, tapped, units) = by_hand(cards, pips(0, 0, 1, 0));
+        assert_eq!((uses, counted), (0, 0), "{cards:?}");
+        assert_eq!((stack, tapped, units), (true, 1, 0), "{cards:?} paid");
+    }
 }
 
-/// The same where nothing pays any more and the judge can't tell, for a source with a cost it does not
-/// hold: the filter turns the only {G} into {B} for as long as there is room, and no longer. The way
-/// out is still listed (CR 601.2h, 734.1; #6763).
+/// The same where nothing pays any more and nobody can tell: sources with a cost that the older judge does
+/// not hold, and more of them than the search has room for. The filter turns the only {G} into {B} for as long
+/// as there is room, and no longer. The way out is still listed (CR 601.2h, 733.1; #6763).
 #[test]
 fn a_filter_in_a_window_that_nothing_completes_ends_at_the_room_and_can_be_left() {
-    let (uses, counted, stack, tapped, units) = by_hand(&[FOREST, STILL], pips(0, 0, 1, 0));
+    let cards = [&[FOREST][..], &[STILL; OBJS]].concat();
+    let (uses, counted, stack, tapped, units) = by_hand(&cards, pips(0, 0, 1, 0));
     assert!(uses > 50 && counted > 0, "{uses} uses, counted {counted}");
     assert_eq!((stack, tapped, units), (false, 0, 0), "taken back");
 }

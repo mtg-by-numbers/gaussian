@@ -4,7 +4,7 @@ use gx_prog::spell::On;
 
 /// Whether a trigger on `on` carries an event group of objects, from a batch or
 /// from a single-event trigger: mirrors `gx-core::trigger::subject_of`, which
-/// returns an object only for `ZoneMove`, `Tap`, `DeclareAttacker`,
+/// returns an object only for `ZoneMove`, `Tap`, `Untap`, `DeclareAttacker`,
 /// `DeclareBlocker`, `CastCommitted`, `SetFace` and `TurnFaceUp` rows, the
 /// declaration-of-blockers `Act` (it names the attacker, CR 509.3c), the
 /// becomes-a-target `Act` (it names the targeted permanent, CR 115.1), and, for a
@@ -24,6 +24,7 @@ pub fn carries_group(on: &On) -> bool {
         | On::Attacks
         | On::Blocks
         | On::Tapped
+        | On::Untapped
         | On::Cast
         | On::CopiesSpell
         | On::Discard

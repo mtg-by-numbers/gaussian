@@ -125,6 +125,9 @@ pub(crate) struct Met {
     /// does not cover may be covered by a walk for that payment alone
     /// ([`super::pays_for_life`]).
     pub(crate) life_short: bool,
+    /// Whether one of the mana abilities pays life, and all of them could take more than there is, as a
+    /// cost or as they resolve (CR 119.4): the walk may have counted some life twice.
+    pub(crate) life_tight: bool,
     /// Whether a ready test of the walk read an activation condition (CR
     /// 602.5b; [`try_potential_met`]): the move of a card being cast may
     /// change its answer (CR 601.2a). True unless known.
@@ -152,6 +155,7 @@ impl Met {
             taps: true,
             helpers: u8::MAX,
             life_short: false,
+            life_tight: false,
             cond: true,
             always: true,
             fields: gx_state::event::chars_field::FieldMask::MAX,
@@ -160,7 +164,8 @@ impl Met {
     /// Notes a walk over sources with no cost leg at all.
     #[inline]
     pub(crate) fn note_plain(&mut self) {
-        (self.triggers, self.starved, self.life_short) = (false, false, false);
+        (self.triggers, self.starved) = (false, false);
+        (self.life_short, self.life_tight) = (false, false);
         self.askers.1 = 0;
         (self.taps, self.helpers) = (false, 0);
         (self.left_out, self.reach) = (Left::NONE, None);
@@ -174,6 +179,7 @@ impl Met {
     pub(in crate::control) fn is_plain(&self) -> bool {
         !self.triggers
             && !self.life_short
+            && !self.life_tight
             && self.left_out == Left::NONE
             && !self.cond
             && !self.always
@@ -186,12 +192,12 @@ impl Met {
     pub(super) fn note(
         met: Option<&mut Self>,
         budget: &Budget<'_>,
-        triggers: Option<Option<[u32; SLOT_WORDS]>>,
+        (triggers, tight): (Option<Option<[u32; SLOT_WORDS]>>, bool),
     ) {
         let Some(m) = met else { return };
         (m.triggers, m.starved) = (triggers.is_some(), budget.starved());
         (m.taps, m.helpers, m.reach) = (budget.tap_leg(), budget.helpers(), None);
-        m.life_short = budget.life.short;
+        (m.life_short, m.life_tight) = (budget.life.short, tight);
         m.seen = budget.seen();
         match budget.askers() {
             (_, 0) => m.askers.1 = 0,

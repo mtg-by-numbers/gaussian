@@ -54,6 +54,12 @@ pub struct Board {
     pub moved: bool,
 }
 
+/// The rows `set`, a bit each, once a row is put at place `at` ([`Board::put_row`]).
+pub const fn shifted(set: u64, at: usize) -> u64 {
+    let below = (1 << at) - 1;
+    set & below | (set & !below) << 1
+}
+
 impl Board {
     /// Nothing to pay and nothing there.
     pub const NONE: Self = Self {
@@ -111,6 +117,17 @@ impl Board {
             self.rest |= (rest >> i & 1) << n;
             self.seat.rows += 1;
         }
+    }
+
+    /// Puts `r` at place `at` of the rows, and those from there on one further ([`shifted`]); `None` where
+    /// there is no room.
+    pub fn put_row(&mut self, at: usize, r: Row) -> Option<()> {
+        let after = self.seat.row.get_mut(at..=usize::from(self.seat.rows))?;
+        after.rotate_right(1);
+        *after.first_mut()? = r;
+        self.seat.rows += 1;
+        (self.help, self.rest) = (shifted(self.help, at), shifted(self.rest, at));
+        Some(())
     }
 
     /// Adds what can have been begun before its source left on the way `steps` from `from` to this board, and

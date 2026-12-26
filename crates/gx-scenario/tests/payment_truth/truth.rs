@@ -44,6 +44,9 @@ struct Table<'a> {
     abilities: Vec<Here>,
     /// Life gained is multiplied by this.
     gain: i8,
+    /// The ability that was announced before every other one: its number, 0 for none, and which of
+    /// `abilities` it is with its colour picked.
+    first: (u8, usize),
 }
 
 /// The mana abilities that may be used.
@@ -282,6 +285,11 @@ impl Table<'_> {
         for (n, h) in self.abilities.iter().enumerate() {
             let c = &h.a.cost;
             let tag = n as u8 + 1;
+            // What is begun while it waits for its mana has resolved before it is paid for (CR 601.2g, 601.2h,
+            // 602.2b, 605.3b).
+            if tag == self.first.0 && s.waiting.iter().any(|&w| w != 0 && w != tag) {
+                continue;
+            }
             if let Some(at) = s.waiting.iter().position(|&w| w == tag) {
                 let mut t = s;
                 t.waiting[at] = 0;
@@ -291,7 +299,10 @@ impl Table<'_> {
             // Only its mana (and life) is asked for: it can wait while others are activated.
             let waits = !c.mana.is_empty() && !c.tap && !c.sac_self && c.sac.is_none();
             if waits {
-                if self.allowed(&s, h)
+                // It is not begun again before it has resolved (CR 605.3c).
+                let same = |w: u8| w != 0 && (w == tag || (w, n) == self.first);
+                if !s.waiting.into_iter().any(same)
+                    && self.allowed(&s, h)
                     && let Some(free) = s.waiting.iter().position(|&w| w == 0)
                 {
                     out.push(announced(s, h, (free, tag)));
@@ -360,7 +371,7 @@ pub fn window(cards: &Cards, b: &Board) -> Option<Vec<Entry>> {
         return Some(out);
     }
     let first = usize::from(matches!(b.play, Play::Use(_)));
-    let perms = p.table.perms.clone();
+    let (perms, mut nth) = (p.table.perms.clone(), 0);
     for (of, perm) in perms.into_iter().enumerate() {
         let (mut index, before) = (0, out.len());
         for a in &perm.abilities {
@@ -374,11 +385,12 @@ pub fn window(cards: &Cards, b: &Board) -> Option<Vec<Entry>> {
                 out.push(Entry {
                     of: of.checked_sub(first),
                     index,
-                    leads: p.leads(h)?,
+                    leads: p.leads(nth, h)?,
                     promised: false,
                 });
                 index += 1;
             }
+            nth += 1;
         }
         let taps = perm.abilities.iter().all(|a| {
             only_taps(&Cost {
@@ -459,6 +471,7 @@ fn new(cards: &'a Cards, b: &Board, from: Sources) -> Payment<'a> {
     abilities.retain(|h: &Here| from.allow(&h.a));
     let table = Table {
         gain: life_mod.map_or(1, |m| m.1),
+        first: (0, 0),
         perms,
         abilities,
     };
@@ -495,7 +508,7 @@ fn new(cards: &'a Cards, b: &Board, from: Sources) -> Payment<'a> {
     }
 
     /// Whether some order pays that begins with `h`, announced now.
-    fn leads(&mut self, h: Here) -> Option<bool> {
+    fn leads(&mut self, nth: usize, h: Here) -> Option<bool> {
         if !self.table.allowed(&self.start, &h) {
             return Some(false);
         }
@@ -508,7 +521,9 @@ fn new(cards: &'a Cards, b: &Board, from: Sources) -> Payment<'a> {
         let tag = self.table.abilities.len() as u8 + 1;
         after.push(announced(self.start, &h, (0, tag)));
         self.table.abilities.push(h);
+        self.table.first = (tag, nth);
         let can = self.can(after);
+        self.table.first = (0, 0);
         self.table.abilities.pop();
         can
     }
