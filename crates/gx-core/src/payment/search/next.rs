@@ -14,7 +14,7 @@
 
 use super::deep::{Run, deep};
 use super::unit::{at, bits};
-use super::{Ahead, Answer, Ask, End, Pos, SEEN, Search, Told, Why, hard, search, split};
+use super::{Ahead, Answer, Ask, End, Pos, SEEN, Search, Told, Why, divide, hard, search, split};
 use crate::payment::search::plan::Plan;
 use crate::payment::step::{May, bit};
 use crate::payment::table::{PLAIN, Real, Row, Seat, Set};
@@ -92,15 +92,17 @@ pub fn search_next(ask: &Ask, next: &Next, real: Option<&mut dyn Real>) -> Told 
     let Some(real) = real else {
         return match next.none() {
             true => search(ask, None),
-            false => alone(ask, *next, &mut plan),
+            false => divide::each(ask, |ask| alone(ask, *next, &mut plan)),
         };
     };
-    let mut run = Run::new(real);
-    let answer = deep(ask, *next, &mut plan, &mut run, &mut [0; SEEN]);
-    Told {
-        answer,
-        positions: run.positions,
-    }
+    divide::each(ask, |ask| {
+        let mut run = Run::new(&mut *real);
+        let answer = deep(ask, *next, &mut plan, &mut run, &mut [0; SEEN]);
+        Told {
+            answer,
+            positions: run.positions,
+        }
+    })
 }
 
 /// The end of `ask` and what can still come, and what it means when nothing pays.

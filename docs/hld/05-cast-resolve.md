@@ -1530,8 +1530,12 @@ A mana ability of the play's own source that neither taps it nor gives it up is 
 payment is given up. An attack or block cost's window asks the same way. "Not known" changes nothing.
 **What a mana ability gives up or taps** is a second question (`judged::dead`, CR 118.3): while a spell
 or an ability is paid for, an object after which nothing pays is not offered. If that is said of every
-object, all are offered. A cost that returns a card to a hand is not asked about: the card could be
-discarded for mana, which no question holds. An attack or block cost's payment does not ask this yet.
+object, all are offered. The packed search is asked first (`packed::window::pick`): what is left of the
+mana ability is a row of its own (`rows::Rest`), used once and before any other, and each object is asked
+about with that row. It is there although the ability's own `{T}` has tapped its source, or its use of the
+turn is marked. The judge, and the test for a tap, are asked only about the objects that the search does not
+know. To them a cost that returns a card to a hand is no question: the card could be discarded for mana,
+which they do not hold. An attack or block cost's payment does not ask this yet.
 
 **An answer the window lists itself** can use up what the rest still needs (CR 601.2g, 118.3): a mana
 ability that taps the creature another cost has to take, gives it up, or pays with the only mana that
@@ -1684,6 +1688,8 @@ ability) and `payment::table::State` (120 bytes, the position).
 - Abilities of one source, one after the other, that differ only in the type of their mana, in the
   order of the types, share a row. The ability for a type is then the row's own plus the number of
   the row's types below it.
+- A forage is two rows of one ability, one that gives up a permanent and one that exiles cards of the
+  graveyard (CR 701.61a; `parts::ways`).
 - What a row cannot hold makes it **open**: a second pick part, a sum, X, a counter put, a
   condition that a cost can change, mana that is replaced, an amount that is not told. No step that
   could change such a condition or amount is made ahead; mana, life and damage in fixed numbers hang on
@@ -1758,13 +1764,23 @@ way. Where the pool and plain sources alone pay, and the cost takes nothing else
 nothing is asked. Where the search ends at a limit or cannot hold the play, the older answer stands. CR
 601.2b, 601.2c, 601.2f, 601.2h, 107.4e, 107.4f.
 
+- **A cost paid from two zones.** Craft exiles permanents or graveyard cards, some of each if need be (CR
+  702.167a); a forage is one or the other (CR 701.61a). The play has two parts for it (`Play::split`), and
+  the search is asked once for each way to divide it, graveyard cards first (`payment::search::divide`): a
+  yes to one is a yes, only a no to all is a no. The payment window asks the same way.
+- **What comes to the graveyard for the play's own cost.** A card that a mana ability puts there can pay
+  such a part (CR 601.2g, 601.2h), but never one that takes the source of the ability itself. Where the
+  part asks for card types alone, the front face says whether a card will do (CR 712.8a). Where it asks for
+  more, or an effect reaches into the graveyard, that step is open.
 - **Open steps.** The search first looks for a way without one. Then it has the rules code make an open
   step after the closed ones before it (`packed::steps`), and asks again on the board that is there
-  then: at most 32 real steps a question, 4 open ones along a way, else `Limit(Open)`.
+  then: at most 32 real steps a question, 4 open ones along a way, else `Limit(Open)`. A source whose
+  units are all of one type is used once for each type that matters. Which types do is told by the fees in
+  the table, so a no on a board with a new fee is `Limit(Open)`.
 - **Which open step comes first** (`deep::guess`). The search looks for a way with every open step taken as
   if the records held it, but for the rows that do not say their mana. The first open step on that way
-  is made first. That is an order and no answer: what the rules code makes of the step decides, and every
-  other way is searched after it.
+  is made first, with the type that its mana has there. That is an order and no answer: what the rules code
+  makes of the step decides, and every other way is searched after it, the same step with another type too.
 - **What an open row reads.** While an open row has a condition that moves, or an amount that is not
   told, every step that can change it is open too (`packed::read`), so none is made ahead of it.
 - **An ability whose source leaves.** An ability with a mana cost, no `{T}` and a source that stays can be

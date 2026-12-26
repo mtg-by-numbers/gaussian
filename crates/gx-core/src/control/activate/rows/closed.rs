@@ -24,6 +24,7 @@ use gx_view::{ce, chars, repl_index};
 use super::super::super::question::steady::{self, by};
 use super::super::costs::tap;
 use super::super::{Ctx, GameStore, SLOT_WORDS, StepError, each};
+use super::Rest;
 use super::heard::Triggers;
 use crate::replace;
 
@@ -159,7 +160,7 @@ impl<'e> Found<'e> {
     pub(super) fn again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &self,
         cx: &mut Ctx<'_, 'e, J, L, G, C>,
-        seat: u8,
+        seat: (u8, Option<Rest>),
         mut f: impl FnMut(
             &mut Ctx<'_, '_, J, L, G, C>,
             (u16, u8),
@@ -174,15 +175,19 @@ impl<'e> Found<'e> {
     }
 }
 
-/// Calls `f` with each mana ability of the permanents of `seat` that is worth a look, by source.
+/// Calls `f` with each mana ability of the permanents of `seat` that is worth a look, and with the one that
+/// is under way, by source.
 pub(super) fn abilities<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, 'e, J, L, G, C>,
-    seat: u8,
+    (seat, rest): (u8, Option<Rest>),
     mut f: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, (u16, u8), &Ability<'e>) -> Result<(), StepError>,
 ) -> Result<(), StepError> {
     let prog = cx.env.derive.prog;
     each(cx, seat, true, |cx, slot| {
         let mut want = super::super::mana_mask(cx, slot)?;
+        want |= rest
+            .filter(|r| r.slot == slot)
+            .map_or(0, |r| 1 << r.ability);
         while want != 0 {
             let i = want.trailing_zeros() as u8;
             want &= want - 1;

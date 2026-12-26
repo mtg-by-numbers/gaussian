@@ -458,3 +458,77 @@ fn a_row_of_several_types_may_be_begun_for_each() {
     assert_eq!(b, Answer::Limit(Why::Open));
     assert_eq!(b, w);
 }
+
+/// "Add {W}{W} or {U}{U}" and "{W}{W}, {T}: add {U}{U}", for {U}{U}. In the records white pays through the
+/// second source, which is off once the first one is tapped. So the search begins with white, which pays
+/// nothing then, and has to make the same step with blue.
+#[test]
+fn the_step_to_begin_with_is_made_again_with_another_type() {
+    struct TurnsOff(Vec<u8>);
+    impl Real for TurnsOff {
+        fn make(
+            &mut self,
+            from: &Ask,
+            (steps, _): (&[Move], &[Use]),
+            way: u16,
+            to: &mut Board,
+        ) -> Made {
+            if way != 0 {
+                return Made::NoWay;
+            }
+            let last = steps.last().expect("the open step");
+            assert_eq!((steps.len(), last.row), (1, 1));
+            let ty = last.types.iter().position(|&n| n == 2);
+            let ty = ty.expect("one type") as u8;
+            self.0.push(ty);
+            let mut b = Board::NONE;
+            b.total = from.play.total;
+            assert!(b.state.add(w_word(ty, 2)));
+            *to = b;
+            Made::Yes
+        }
+        fn back(&mut self) {}
+    }
+    let mut seat = Seat::NONE;
+    seat.objs = 2;
+    seat.field = 0b11;
+    seat.yields = 2;
+    seat.add[0].words[0] = w_word(U, 2);
+    seat.add[1] = Yield {
+        words: [0; 2],
+        key: mana::key(0, 0, mana::GENERIC),
+        mask: (1 << W) | (1 << U) | how::SAME,
+        n: 2,
+    };
+    seat.fees = 1;
+    seat.fee[0].pips[usize::from(W)] = 2;
+    seat.rows = 2;
+    seat.row[0] = Row {
+        obj: 0,
+        add: 1,
+        fee: 1,
+        flags: flag::TAP,
+        ..Row::default()
+    };
+    seat.row[1] = Row {
+        obj: 1,
+        add: 2,
+        flags: flag::TAP | flag::OPEN,
+        ..Row::default()
+    };
+    let state = State {
+        field: 0b11,
+        ..State::default()
+    };
+    let play = empty_play([0, 2, 0, 0, 0, 0, 0, 0]);
+    let ask = Ask {
+        seat: &seat,
+        state: &state,
+        play: &play,
+        taps_only: false,
+    };
+    let (mut plan, mut real) = (Plan::EMPTY, TurnsOff(Vec::new()));
+    let told = search_real(&ask, &mut plan, &mut real);
+    assert_eq!(told.answer, Answer::Yes);
+    assert_eq!(real.0, [W, U]);
+}

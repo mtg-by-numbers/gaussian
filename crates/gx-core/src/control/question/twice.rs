@@ -77,7 +77,7 @@ pub(in crate::control) struct Takes {
 impl Takes {
     /// These and what the cost part `l` takes.
     pub(in crate::control) fn and(mut self, l: &Leg) -> Self {
-        if how(l.kind).is_some() {
+        if mixed::takes(l.kind) {
             self.objects = true;
             self.n = self.n.saturating_add(l.n.into());
         }

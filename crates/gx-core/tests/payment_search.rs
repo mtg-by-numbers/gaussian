@@ -14,6 +14,8 @@ use gx_core::payment::search::{Answer, Plan, Why, search};
 
 #[path = "payment_search/deal.rs"]
 mod deal;
+#[path = "payment_search/divide.rs"]
+mod divide;
 #[path = "payment_search/hand.rs"]
 mod hand;
 #[path = "payment_search/next.rs"]
