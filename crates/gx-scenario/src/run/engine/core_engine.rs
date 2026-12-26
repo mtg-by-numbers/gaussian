@@ -22,6 +22,11 @@ impl CoreEngine {
         })();
     }
 
+    /// Whether a payment asks which mana of the pool is spent (CR 118.3a).
+    pub(crate) fn spend_open(&mut self) -> Option<Result<bool, Refusal>> {
+        Some(each!(self, g => g.spend_asked(), return None))
+    }
+
     fn check_counts(&mut self) {
         if let Some(Err(c)) = each!(self, g => Some(g.g.ce_counts()), None) {
             panic!("ce_clock and ce_watch disagree with the records: recount {c:?}");

@@ -139,3 +139,44 @@ fn offspring_is_one_line() {
         &["$source.tapped = true"],
     );
 }
+
+/// Two statics on two lines that lower to one ability, then an untap ability.
+const ALERT: &str = "5f657279-cc0f-4431-b517-47bd1c7109b6";
+/// An Equipment that gives two abilities on one line, then equip.
+const QUIVER: &str = "f1ebccc2-d12a-4440-8a73-86c1bc901feb";
+/// "Partner with" and its reminder text, first strike, then a goad ability.
+const PARTNER: &str = "f2f8847d-17a8-4c26-8a7a-1bb6c02f2b39";
+
+/// CR 113.1, 702.124j: lines are counted in the text, not in what they lower to.
+#[test]
+fn lines_are_counted_as_the_text_prints_them() {
+    if !have_release() {
+        return;
+    }
+    let on_bear = "targeting $bear";
+    let paid = "choosing { sacrifice = $bear; target_group 1 = [$source]; }";
+    let shot = "A activate $bear ability printed 1 targeting B;";
+    for (id, mana, tapped, act, then, fact) in [
+        (
+            ALERT,
+            "white: 1, blue: 1, colorless: 2",
+            true,
+            on_bear,
+            "",
+            "$bear.tapped = false",
+        ),
+        (QUIVER, "colorless: 5", false, on_bear, shot, "B.life = 19"),
+        (PARTNER, "colorless: 2", false, paid, "", "$bear.zone = A.graveyard"),
+    ] {
+        let state = format!(
+            "mana A = {{ {mana} }};\n{}{}",
+            card("source", id, 'A', ""),
+            card("bear", BEAR, 'A', &format!("tapped = {tapped}; ")),
+        );
+        let go = |n: u32| format!("A activate $source ability printed {n} {act};");
+        legal(&state, &format!("{}\n{then}", go(3)), &[fact]);
+        // The control: the line before it is no activated ability.
+        let (code, out) = run(&state, &go(2));
+        assert_ne!(code, Code::Legal, "{id}: {out}");
+    }
+}

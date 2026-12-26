@@ -12,7 +12,7 @@ use gx_prog::spell::GENERIC;
 
 impl Driver<'_> {
     /// The case's actions after `at`, directives aside.
-    fn later(&self, at: usize) -> impl Iterator<Item = &Act> {
+    pub(super) fn later(&self, at: usize) -> impl Iterator<Item = &Act> {
         let rest = self.case.actions.get(at + 1..).unwrap_or(&[]);
         rest.iter()
             .filter(|a| !matches!(a, Act::Checkpoint | Act::AssertReplay))
@@ -21,6 +21,24 @@ impl Driver<'_> {
     /// Whether `by`'s next action (directives aside) is a `payment cancel`.
     pub(super) fn next_cancels(&self, at: usize, by: usize) -> bool {
         self.later(at).next().is_some_and(|a| cancels(a, by))
+    }
+
+    /// Whether `by`'s next action (directives aside) is a choice.
+    pub(super) fn picks_follow(&self, at: usize, by: usize) -> bool {
+        self.later(at).next().is_some_and(|a| {
+            matches!(a, Act::Choose { by: b, .. } | Act::ChooseMany { by: b, .. } | Act::ChooseOrdered { by: b, .. } if *b == by)
+        })
+    }
+
+    /// Whether the next action (directives aside) is a `payment cancel`, whoever's.
+    pub(super) fn next_declines(&self, at: usize) -> bool {
+        matches!(
+            self.later(at).next(),
+            Some(Act::Payment {
+                kind: Payment::Cancel,
+                ..
+            })
+        )
     }
 
     /// [`Self::begin_pay`] for an activation; a mana ability whose payment the next

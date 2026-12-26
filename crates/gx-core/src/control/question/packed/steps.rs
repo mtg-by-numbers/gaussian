@@ -342,6 +342,9 @@ struct Steps<'c, 'a, 'e, 'u, J, L: ?Sized, G: GameStore, C> {
     last: Board,
     /// The mana abilities under way, whose rows each board names alike ([`rows_under`]).
     under: &'u [Under],
+    /// The permanents that no step may give up ([`Board::keep`]). The board that is read after a step does
+    /// not have one that is gone, so it can't say that one of them left.
+    keep: [u32; SLOT_WORDS],
 }
 
 impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
@@ -353,6 +356,12 @@ impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         (seat, of, terms): (u8, Of, Terms),
         (b, out): (&Board, [u32; SLOT_WORDS]),
     ) -> Self {
+        let mut keep = [0; SLOT_WORDS];
+        for (i, &slot) in b.seat.slots.iter().enumerate() {
+            if b.keep >> i & 1 != 0 {
+                hand::mark(&mut keep, slot);
+            }
+        }
         Self {
             cx,
             seat,
@@ -368,13 +377,29 @@ impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             made: 0,
             last: *b,
             under: &[],
+            keep,
         }
     }
 
-    /// Makes `rec` before anything else and reads the board there is then; `false` where that fails.
+    /// Whether every permanent that has to stay is still there. One that was tapped to help to pay is given
+    /// up by no mana ability after that (CR 601.2g, 601.2h, 702.51a).
+    fn kept(&mut self) -> bool {
+        let r = self.cx.g.regions();
+        let field = zone::battlefield(r.n);
+        let mut slots = (0u16..).zip(r.slots);
+        self.keep == [0; SLOT_WORDS]
+            || slots.all(|(i, s)| s.zone == field || !hand::has(&self.keep, i))
+    }
+
+    /// Makes `rec` before anything else and reads the board there is then; `false` where that fails. A
+    /// unit whose type is a choice has any of them until a later step or the total names one.
     fn start(&mut self, rec: Rec, to: &mut Board) -> Result<bool, StepError> {
         let mut log = Log::NONE;
-        if log.push(rec).is_none() || self.run(&log)? != Went::Done {
+        let y = activate::question::adds(self.cx, (self.seat, rec.slot), rec.ability, true)?;
+        let y = y.unwrap_or_default();
+        let units = (y.key, y.mask & !how::BITS, y.n);
+        let noted = y.n == 0 || log.rests(units, false).is_some();
+        if !noted || log.push(rec).is_none() || self.run(&log)? != Went::Done {
             return Ok(false);
         }
         let price = self.terms.price;
@@ -403,7 +428,10 @@ impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         if let Some(known) = self.ways.get_mut(self.at) {
             *known = ways.max(*known);
         }
-        Ok(went)
+        Ok(match went {
+            Went::Done if !self.kept() => Went::Fails,
+            went => went,
+        })
     }
 
     /// The whole way, with the steps of `plan`, which goes on from the board that stands; `None` if a
@@ -477,6 +505,9 @@ impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         }
         log.out = self.terms.apply(self.cx, to).1;
         (to.total, to.admit) = self.total;
+        for (i, &slot) in to.seat.slots.iter().enumerate() {
+            to.keep |= Set::from(hand::has(&self.keep, slot)) << i & to.seat.field;
+        }
         // What was made counts the card where it is, once the board after it reads the move.
         let Some(at) = self
             .way

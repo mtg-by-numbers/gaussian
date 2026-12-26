@@ -112,8 +112,8 @@ pub use potential::proved::{coupled_ready, each_unit, object_reps, proved_yield}
 pub(crate) use potential::surely::{Helps, surely};
 pub(in crate::control) use potential::{HandFor, held};
 pub(crate) use potential::{
-    Met, SkipSlots, SlotMana, buckets, buries, claimed_pools, counted_yield, drop_takers, falls,
-    fold_end, keeps_unit, life_cost, never_falls, one_unit, pays_again, pays_for_taps,
+    Met, SkipSlots, SlotMana, buckets, buries, claimed_pools, counted_yield, digs, drop_takers,
+    falls, fold_end, keeps_unit, life_cost, never_falls, one_unit, pays_again, pays_for_taps,
     plain_covers, potential_cells_only, slot_mana, tap_exclusive, to_come, try_potential,
     try_potential_into, try_potential_into_bar, try_potential_into_without,
     try_potential_into_without_life, try_potential_met, unmerge_unit, yield_of,
@@ -394,7 +394,10 @@ fn pays_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         _ => costs::payable_at(cx, seat, slot, ab, at),
     };
     if !paid {
-        return Ok(false);
+        // CR 601.2g: what is wanting may be there once the mana is made.
+        return Ok(costs::comes(ab)
+            && costs::payable_later(cx, (seat, slot, at), ab)?
+            && super::question::offered::activation(cx, seat, (slot, at - 1)) == Some(true));
     }
     // CR 602.2b, 118.13: some payment of its hybrid and Phyrexian symbols.
     if flex::any(ab) {
@@ -656,15 +659,16 @@ fn prepare_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     })
 }
 
-/// [`begin`]'s writes: the frame (a mana ability's with no mark), else the
-/// undo mark, then the frame. Its only refusals are capacity ones.
+/// [`begin`]'s writes: the frame (a mana ability's with no mark, or with one that
+/// it takes later, [`room::late`]), else the undo mark, then the frame. Its only
+/// refusals are capacity ones.
 pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     r: Ready,
 ) -> Result<(), StepError> {
     let mut body = r.body;
     let snow = if r.source_snow { flag::SOURCE_SNOW } else { 0 };
-    if r.mana && !r.parts {
+    if r.mana && (!r.parts || room::late(cx)) {
         let planned = if r.planned { flag::PLANNED } else { 0 };
         put(&mut body, FLAGS - H, &[flag::NO_STACK | snow | planned]);
         cx.push(FrameKind::Activate, stage::TOTAL, &body)?;
@@ -732,6 +736,10 @@ fn abandon<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let h = MarkHandle(cx.read(f.at as usize + MARK, 4) as u32);
     crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
+    // A mark taken after the announcement ([`room::mark`]) leaves the frame.
+    if no_stack && cx.top().is_some_and(|t| t.at == f.at) {
+        cx.pop()?;
+    }
     Ok(Flow::Continue)
 }
 

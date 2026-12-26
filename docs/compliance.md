@@ -304,8 +304,8 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   mana sources alone; the permanents of `state` are set up in the order of their aliases, and of
   equal sources the payment taps the first (the rules leave the choice to the player, CR 601.2g, 605.3a),
   as it does of the creatures that can convoke when the case names none (CR 702.51a);
-- a cast or a non-mana activation without `hold` resolves back to its pre-action stack depth (or
-  until a non-priority decision stops it; a `choose` that follows with the stack not empty and no
+- a cast or a non-mana activation without `hold` resolves the whole stack, what an earlier `hold` left there
+  too (or until a non-priority decision stops it, and what was held then stays; a `choose` that follows with the stack not empty and no
   decision open, whether it names objects, a word, a number or a division, keeps it passing until
   the stack object that poses the choice resolves), and settles remaining `hold`-pinned stack items only when
   the next action cannot be made at the present decision (never when a legal response, choice or
@@ -329,9 +329,43 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   `yes` and `no` leave the same state is answered (CR 608.2d); the case may name the sole opponent
   asked for tribute (CR 702.104a), an empty list at a copy's new target keeps the one it has
   (CR 707.10c), `payment auto` after a `begin_cast` already paid does nothing, and a payment by
-  hand takes a remaining cost leg that has one possible object (CR 601.2h);
+  hand takes a remaining cost leg that has one possible object (CR 601.2h), and so does a yes that ends the
+  case (CR 118.12);
+- a payment an action opens (CR 118.12) that the next action answers with no payment line, cancel or
+  choice is made, as `payment auto` makes it; a choice that names an object makes a payment of
+  mana first, since it answers what follows the payment (CR 603.12); so does one that names the
+  object of the cost itself, and a yes to paying life the case says itself;
+- a list answers one target word: with another list of the same player next, the ability's next word
+  waits for it, and without one it is left unchosen (CR 601.2c, 603.3d);
+- the block of an activation is held and each part given to its own question, whatever the order the
+  engine asks in: modes, colours, target groups, shares, costs (CR 602.2b, 601.2b-h); a named cost object
+  the engine never asks for is illegal unless it is the source itself; a mode number of "in any
+  combination of colours" is one combination (CR 605.3b);
+- a boolean of the player who flipped a coin calls it, once for each coin (CR 705.2); the flip is random, so a
+  case whose result hangs on it is `rng:sha256-case-id`;
+- `false` where nothing is asked declines a "you may" there was nothing to take for, once for each spell or
+  ability that resolved since the last action that is no answer; `true` there is illegal (CR 608.2d);
+- the token something was attached to as it was created, and the one planeswalker token that got loyalty,
+  may be named where nothing is asked, once for each (CR 701.3a, 608.2d);
+- "you may reveal a card" as a land enters: 1 shows none and 2 shows the card; with no card to show nothing
+  is asked, and 1 is then right if the hand holds no such card and the land entered tapped (CR 614.12);
+- a mandatory pick with one candidate, and the one candidate after a `true` of the same player, is
+  taken; the card the case then names must be it (CR 608.2d, 701.39a); one card left to order must be the
+  card named (CR 401.4);
+- naming the new target of a spell is the yes to changing it (CR 115.7), and naming a card that only a
+  later way of paying takes is no to the ways before it; a number at such a payment is the way, and
+  `false` is no to every way (CR 118.12a); payment lines at "any number of times" give the amount they pay
+  exactly (CR 107.3, 118.12);
+- "a Forest card and a Plains card" takes one list for each description (CR 701.23a); a mode is named as
+  often as it is chosen (CR 700.2d); a replacement is numbered in the engine's order (CR 616.1), what to
+  enter as a copy of from 1, and `[]` is no copy (CR 707.9);
+- an order of several triggers is held while each asks its targets, and the next is put after them
+  (CR 603.3b, 603.3d);
+- the objects on offer are numbered from 1, the cards of `state` by alias and then what the game
+  created, in a list of numbers too; the number after the last ends an optional pick, and any other is illegal (CR 608.2d);
 - colours and printed options are numbered from 1; after each of "one or more" the word `true` leaves
-  the next to the following number and `false` ends the set; an amount is taken as written, and
+  the next to the following number and `false` ends the set; an amount is taken as written, but one to
+  pay counts from 1 for paying nothing, and the X of an offered mana cost is the number itself (CR 107.3); and
   `cancel decision` at an amount to pay pays 0; a colour set still open at the case's end is
   answered only when another answer would leave the same state (CR 105.3, 608.2d, 118.12);
 - where the suite words an answer unlike the engine's question it is translated: the defender of a
@@ -340,13 +374,23 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   the first for a card from outside the game, which is never on offer (CR 701.48a); `false` takes the
   first pile (CR 700.3); naming the card looked at says yes to acting on it (CR 608.2d);
 - an attack names one defender for each attacker (`[$a -> $walker, $b] at B`; an attacker without `->` attacks the `at` target); the defending players are each attacked player once, a planeswalker's controller standing for it (CR 508.1b, 508.5);
-- `choose ... = ordered [2, 1]` for a player's waiting triggers numbers them by their source, the
-  cards of `state` by alias and then what the game created (abilities of one source in the engine's order), the last of the list resolving first (CR 603.3b);
+- `choose ... = ordered [2, 1]` for a player's waiting triggers numbers them by their source: the creatures of the blocks just declared as they were declared, then the
+  cards of `state` by alias, those that have changed zones since after the others (CR 400.7), and then what the game created (abilities of one source in the engine's order), the last of the list resolving first (CR 603.3b);
 - the partner's alias names the melded permanent (CR 701.42a) and stays with the first card once they
   separate, the other card taking the next `$materialized_component_N` (CR 713.8); a `choose` that names
   the meld already made is accepted;
 - a list that puts cards on the top or the bottom of a library is one order and one identity epoch
-  however many decisions the engine asks, and may name every card on offer (CR 401.4);
+  however many decisions the engine asks, and may name every card on offer (CR 401.4); single answers name
+  the cards from the outer end inwards, the one left over innermost, and so does a list, but for cards from
+  another zone put on the bottom, which it names from the bottom card up; a look that exiles cards is no scry (CR 701.22a): what goes back is
+  named from the outer end too;
+- `true` at an optional pick with one card on offer takes that card, unless the case goes on to name or number a
+  pick (CR 608.2d); an activation that names fewer targets than it needs is illegal unless the case goes on to
+  choose them (CR 602.2b, 601.2c);
+- when several players discard to one effect, a player's cards are asked in turn order (CR 101.4);
+- `true` for the source of one of several replacement effects applies that one (CR 616.1); of two piles the
+  first is the one whose objects the case named (CR 700.3);
+- a pass the case writes that ends a step empties the mana the step holds, `mana` of `state` included (CR 500.5);
 - a mode named with a mana ability is the colour it asks for as it resolves, the same for each mana of
   "any combination" (CR 605.3b); `choice N = color C` is read when the case's next number says that colour;
 - `$created_copy_N` is the N-th copy of a spell on the stack (CR 707.10), `$created_ability_N` as an answer
@@ -392,9 +436,15 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
 A refused scenario action is an illegal case (code 1); a statement the engine has no frame for is
 `unsupported engine:not-impl`.
 
+A cast that a permanent's rule offers (CR 118.9, 601.3) is said by its mode: 701600 is the cast without
+paying the mana cost and 701591 the one for it. The rule has to offer the first, and the second has to be
+possible; with neither named, the driver takes the paid cast and else the free one.
+
 An `activate ... ability printed N` counts the printed ability lines of the face the engine reads
 from 1, statics and triggers included, a run of keywords with no activation as one line (CR 113.1),
-and names the activated ability on that line (`gx_compile::layout::ability_rows`). When printed
+and names the activated ability on that line (`gx_compile::layout::ability_rows`). The lines are the
+text's own where it prints more of them than the lowered card has abilities (two statics that lower
+to one, a deck rule), and a line that gives several quoted abilities counts once for each. When printed
 line `N` is a keyword special action — morph, megamorph or disguise (cast face down for `{3}` from
 hand, or `play ... up` on a face-down permanent, CR 116.2b, 702.37, 702.168), suspend (CR 116.2f,
 702.62a), foretell (CR 116.2h, 702.143a) or plot (CR 116.2k, 702.170a) — the driver dispatches
@@ -443,8 +493,8 @@ of `gx_oracle::vizier::obs::Obs`, so none can be left out.
 | attacks declared, defending players | what the driver declared | one count per non-empty declaration |
 | turn number, active player, phase and step, priority holder | the turn plan and the pending decision | `upcoming` lists the queued extra turns, then the fixture's declared turns while one is queued (CR 500.7) |
 | controlled since | the `sick` status | the turn number when sick, 0 when not, -1 off the battlefield |
-| library identity epochs | the event log's per-seat `Shuffle` counts (CR 701.24a) | kept shuffles since the first action; other zones' epochs, cleanup iteration, passed players and teams remain 0 or empty |
-| mana pool units | the seat's pool cells | unrestricted WUBRG/colourless (including snow) printed; restricted or rider mana refuses the case; a unit's source is named when the case activated it (in a payment by hand too) or a triggered ability that resolved added it, and left out otherwise (CR 106.4) |
+| library identity epochs | the event log's rows that touch the library (CR 701.24a, 401.4) | one for each shuffle, each scry or surveil order, each list of the library's own cards put back on it, and cards put on the bottom in a random order unless the library holds fewer than two; a card from another zone counts none; other zones' epochs, cleanup iteration, passed players and teams remain 0 or empty |
+| mana pool units | the seat's pool cells | unrestricted WUBRG/colourless (including snow) printed; restricted or rider mana refuses the case; a unit's source is named when the case activated it (in a payment by hand too) or a triggered ability that resolved added it, and left out otherwise; what one ability or effect made of one kind is one entry, in the order they made it, and the pool's oldest mana counts as spent first (CR 106.4) |
 | the match result | the seats that left and `SbaChecked` / `SeatLeaves` | `concession`, `empty_library`, `life_total`, and `rule` for any other loss such as poison or commander damage (with `draw` when every seat left); players lost for different reasons, or one for several at once, refuse the case |
 
 </details>
@@ -484,7 +534,9 @@ or state. The kinds below are found before a game is built.
 
 The run adds the kinds only a game shows: `setup:refused` (a card the census does not compile),
 `engine:not-impl`, `action:assign-order`, `action:assign-unasked`,
-`drive:open-decision`, `drive:no-rest`, `directive:checkpoint-open-op`,
+`drive:open-decision`, `drive:no-rest`, `drive:stopped-early` (an illegal action with more play after it, other than
+passes and payments: the adapter stopped short of what the case tests, so it answers neither `legal` nor `illegal`, and the
+case is a mismatch whatever it expects), `directive:checkpoint-open-op`,
 `fact:mana`, `fact:pending_triggers`, `fact:phased_out`,
 `fact:unnamed-object`, `fact:result.reason`, `rng:sha256-case-id` (the observation, or whether the case is legal, changes with the
 seed: the corpus draws with `sha256_case_id_v1`, which is not implemented, so a case whose facts depend on a

@@ -38,6 +38,20 @@ pub struct PendingChoice {
     /// The code that declines the open replacement, when it is a commander's
     /// move to its owner's hand or library that the owner may decline (CR 903.9b).
     pub decline: Option<u32>,
+    /// What an entry choice of two answers asks (CR 614.1c); `None` for another decision.
+    pub entry: Option<EntryAsk>,
+}
+
+/// What a permanent's entry asks its controller with two answers (CR 614.1c).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EntryAsk {
+    /// Counters or not: riot's (CR 702.136a), unleash's (CR 702.98a) and tribute's (CR 702.104a);
+    /// `0` is the counters.
+    Counter,
+    /// Pay life or reveal a card, or enter tapped (CR 118.12, 701.20a); `0` does it.
+    Price,
+    /// One of two printed words (CR 607.2f), or a chapter or another entry answer.
+    Other,
 }
 
 /// What the numbers of an option decision stand for.
@@ -56,6 +70,8 @@ pub enum Options {
     Defender,
     /// Yes or no: take the first pile (CR 700.3).
     Pile,
+    /// Another player's pick of a pile: `1` is the first pile (CR 700.3).
+    PileOf,
     /// Yes or no: act on the card just looked at (CR 608.2d).
     TopCard,
 }
@@ -73,8 +89,12 @@ pub enum ActionProbe {
 
 /// The `ckind` values the adapter tells apart.
 pub mod ckind {
+    /// An optional or "unless" payment (CR 118.12).
+    pub const PAY: u8 = gx_core::control::choose::kind::PAY;
     /// An entry colour choice (CR 105.1, 614.12).
     pub const COLOUR: u8 = gx_core::control::choose::kind::COLOUR;
+    /// An entry choice of a creature type or of what to copy (CR 614.12a).
+    pub const ENTRY: u8 = gx_core::control::choose::kind::TYPE;
     /// A two-word entry choice, riot's among them (CR 702.136a).
     pub const WORD: u8 = gx_core::control::choose::kind::WORD;
     /// An option list (`ChooseOne`, CR 700.2a, 608.2d).
@@ -100,6 +120,27 @@ impl CoreEngine {
 }
 
 impl CoreEngine {
+    /// The mana added to `seat`'s pool so far (`Counts::mana_made`); empty before a setup.
+    pub fn mana_made(&self, seat: usize) -> Vec<(u16, u32)> {
+        match &self.game {
+            Some(Either::N2(g)) => g.log.mana_made(seat),
+            Some(Either::N4(g)) => g.log.mana_made(seat),
+            Some(Either::N8(g)) => g.log.mana_made(seat),
+            None => Vec::new(),
+        }
+    }
+
+    /// Whether the card in `slot` last came to its library from another zone
+    /// (CR 400.7); `false` before a setup.
+    pub fn put_into_library(&self, slot: usize) -> bool {
+        match &self.game {
+            Some(Either::N2(g)) => g.log.put_into_library(slot),
+            Some(Either::N4(g)) => g.log.put_into_library(slot),
+            Some(Either::N8(g)) => g.log.put_into_library(slot),
+            None => false,
+        }
+    }
+
     /// Whether the card in `slot` was last put into a graveyard by an effect
     /// or a mill; `false` before a setup.
     pub fn put_into_graveyard(&self, slot: usize) -> bool {
@@ -126,9 +167,11 @@ impl CoreEngine {
 }
 
 impl CoreEngine {
-    /// The `CHOOSE` argument that keeps the one target of the copy on top of
-    /// the stack; `None` when the top is no copy with exactly one target.
-    pub fn copy_kept_target(&mut self) -> Option<u32> {
+    /// The `CHOOSE` argument that keeps the target already at the open
+    /// new-targets decision's cursor (CR 115.7c-d, 707.10c): `None` outside
+    /// such a decision, `Some(Some(code))` when the kept target is live, and
+    /// `Some(None)` when the kept target object has left its zone.
+    pub fn copy_kept_target(&mut self) -> Option<Option<u32>> {
         match &mut self.game {
             Some(Either::N2(g)) => g.copy_kept_target(),
             Some(Either::N4(g)) => g.copy_kept_target(),
@@ -155,6 +198,38 @@ impl CoreEngine {
             Some(Either::N4(g)) => Some((g.log.tail(), g.log.resolutions())),
             Some(Either::N8(g)) => Some((g.log.tail(), g.log.resolutions())),
             None => None,
+        }
+    }
+
+    /// The coins `seat` flipped at or after `since` in the event log (CR 705.1).
+    pub fn coins_since(&self, since: u64, seat: u8) -> usize {
+        match &self.game {
+            Some(Either::N2(g)) => g.log.coins_since(since, seat),
+            Some(Either::N4(g)) => g.log.coins_since(since, seat),
+            Some(Either::N8(g)) => g.log.coins_since(since, seat),
+            None => 0,
+        }
+    }
+
+    /// Whether something is attached to the object in `slot` (CR 701.3a).
+    pub fn has_attached(&mut self, slot: usize) -> bool {
+        use gx_state::event::emit::{EmitStore, attached_to};
+        match &mut self.game {
+            Some(Either::N2(g)) => attached_to(g.g.regions().slots, slot).next().is_some(),
+            Some(Either::N4(g)) => attached_to(g.g.regions().slots, slot).next().is_some(),
+            Some(Either::N8(g)) => attached_to(g.g.regions().slots, slot).next().is_some(),
+            None => false,
+        }
+    }
+
+    /// The subtypes of the cards that may be revealed as the card `handle` names
+    /// enters, or it enters tapped (CR 614.12); empty for any other card.
+    pub fn shown_to_enter(&mut self, handle: &str) -> Vec<String> {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.shown_to_enter(handle),
+            Some(Either::N4(g)) => g.shown_to_enter(handle),
+            Some(Either::N8(g)) => g.shown_to_enter(handle),
+            None => Vec::new(),
         }
     }
 
@@ -235,6 +310,19 @@ impl CoreEngine {
         }
     }
 
+    /// The mana ability of printed line `line` (from 0) of `handle` that adds the line's mode
+    /// `mode` (from 0), when the line's modes compiled to one mana ability each; of the ones for
+    /// each way to pay a hybrid symbol, one that can be activated now (CR 107.4e).
+    pub fn mana_mode(&mut self, handle: &str, line: usize, mode: usize) -> Option<u8> {
+        let at = match &mut self.game {
+            Some(Either::N2(g)) => g.mana_mode(handle, line, mode),
+            Some(Either::N4(g)) => g.mana_mode(handle, line, mode),
+            Some(Either::N8(g)) => g.mana_mode(handle, line, mode),
+            None => None,
+        }?;
+        self.is_mana_ability(handle, at).then_some(at)
+    }
+
     /// Whether `seat` can legally take `probe` on `handle` at the present
     /// `Priority` decision.
     pub fn action_legal_now(
@@ -253,6 +341,15 @@ impl CoreEngine {
 }
 
 impl<G: Layout> Game<G> {
+    fn shown_to_enter(&mut self, handle: &str) -> Vec<String> {
+        let at = self.live_slot(handle).or_else(|| self.follow(handle));
+        let slot = at.and_then(|i| self.g.regions().slots.get(i).copied());
+        match (&self.prog, slot) {
+            (super::Prog::Real(book), Some(s)) => book.shown_to_enter(s.card).to_vec(),
+            _ => Vec::new(),
+        }
+    }
+
     fn is_decision_source(&mut self, handle: &str) -> Result<bool, Refusal> {
         let Some(dec) = self.pending()? else {
             return Ok(false);
@@ -389,8 +486,14 @@ impl<G: Layout> Game<G> {
         let options = (ckind == Some(ckind::OPTION) || ckind == Some(ckind::FLOW))
             .then(|| self.options_of(&dec));
         let decline = self.commander_decline(&dec, &choices);
+        let entry = if ckind == Some(ckind::WORD) {
+            Some(self.entry_asked(&dec)?)
+        } else {
+            None
+        };
         Ok(Some(PendingChoice {
             decline,
+            entry,
             splice,
             exert,
             options,
@@ -402,6 +505,39 @@ impl<G: Layout> Game<G> {
             mode,
             seat,
         }))
+    }
+
+    fn mana_mode(&mut self, handle: &str, line: usize, mode: usize) -> Option<u8> {
+        let slot = self.live_slot(handle)?;
+        let cf = self.ability_face(slot)?;
+        let ways = super::oracle::printed::mana_choice(&self.prog, cf, line, mode);
+        for &i in &ways {
+            let o = ctl::activate::operand(u16::try_from(slot).ok()?, i);
+            let code = gx_core::legal::code(gx_core::legal::class::MANA, o);
+            if self.listed(code).ok()? {
+                return Some(i);
+            }
+        }
+        ways.first().copied()
+    }
+
+    /// What the entry choice `dec` of two answers asks (CR 614.1c).
+    fn entry_asked(&mut self, dec: &ctl::Decision) -> Result<EntryAsk, Refusal> {
+        use super::{Counts, Full, ScenarioTape};
+        use gx_core::chosen::{
+            ENTER_PRICE_LINK, REVEAL_LINK, RIOT_LINK, TRIBUTE_LINK, UNLEASH_LINK,
+        };
+        let link = self.control(|g, d, log, env| {
+            let mut cx = ctl::Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
+            Ok(cx
+                .frame(dec.frame)
+                .and_then(|f| ctl::choose::entry_link(&mut cx, f)))
+        })?;
+        Ok(match link {
+            Some(RIOT_LINK | UNLEASH_LINK | TRIBUTE_LINK) => EntryAsk::Counter,
+            Some(ENTER_PRICE_LINK | REVEAL_LINK) => EntryAsk::Price,
+            _ => EntryAsk::Other,
+        })
     }
 
     /// Whether `dec` is a cast's splice picks: a `Choose` of hand cards that
@@ -425,11 +561,14 @@ impl<G: Layout> Game<G> {
                 .is_some_and(|d| d.kind == FrameKind::Cast)
     }
 
-    fn copy_kept_target(&mut self) -> Option<u32> {
-        use gx_state::zone;
+    fn copy_kept_target(&mut self) -> Option<Option<u32>> {
+        let dec = self.pending().ok()??;
+        if dec.kind != ctl::DecisionKind::Choose || dec.topic != ctl::Topic::Target {
+            return None;
+        }
         let r = self.g.regions();
-        let &top = zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).first()?;
-        super::snapshot::copy_kept_target(r.slots, r.targets, top)
+        let f = ctl::frame_at(r.frames, r.control.used, dec.frame)?;
+        super::snapshot::copy_kept_target(r.frames, r.slots, r.targets, f)
     }
 
     /// The decline code of an open replacement whose only entry is a commander's

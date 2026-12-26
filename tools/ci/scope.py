@@ -1,11 +1,12 @@
 """Which workspace crates a diff touches (`own`) and affects (`affected`).
 
     python3 tools/ci/scope.py --since REF [--json]
-    python3 tools/ci/scope.py --since REF --bazel-tests own|affected
+    python3 tools/ci/scope.py --since REF --bazel-tests own|affected|checked
 
 `own` is every crate the changed paths fall in or feed; `affected` adds every crate that depends on
 one of those, through any dependency kind, transitively (from `cargo metadata --offline`, never a
-hand list). A change to a global input (the workspace manifest, the toolchain pin, the build rules,
+hand list); `checked`, what a pull request tests, is `affected` without the crates that only play the
+engine (`PLAYERS`), unless the diff touches them. A change to a global input (the workspace manifest, the toolchain pin, the build rules,
 the generators, the allocator's sign-offs) makes `own` and `affected` every crate.
 
 The inputs a crate reads from outside its own directory are derived, not listed: the `//...` labels
@@ -35,6 +36,9 @@ GLOBAL = (
     "MODULE.bazel", "MODULE.bazel.lock", "BUILD.bazel", ".bazelrc", ".bazelversion",
     "tools/build/", "tools/gen/", "alloc/", "tools/cards/", "tools/toolchain.toml", "clippy.toml",
 )
+# Crates that play the engine and that no engine crate needs. A pull request that changes only what is
+# below them leaves their tests to main's 2-hourly run (`checked`).
+PLAYERS = ("gx-client", "gx-infer", "gx-policy", "gx-run", "gx-search", "gx-server", "gx-train", "gx-web")
 WILD = re.compile(r"[*?\[]")
 
 
@@ -329,6 +333,13 @@ def affected(files, model):
     return sorted(out)
 
 
+def checked(files, model):
+    """What a pull request tests: `affected` without the `PLAYERS` that the diff itself does not touch.
+    Every crate, when it changes a global input."""
+    base = own(files, model)
+    return [n for n in affected(files, model) if n in base or n not in PLAYERS]
+
+
 def classify(files, model):
     """{"own", "affected", "global", "other"}: `other` counts the files that touch no crate."""
     glob = any(is_global(f) for f in files)
@@ -338,7 +349,8 @@ def classify(files, model):
         for f in files:
             if not own([f], model):
                 other += 1
-    return {"own": o, "affected": affected(files, model), "global": glob, "other": other}
+    return {"own": o, "affected": affected(files, model), "checked": checked(files, model),
+            "global": glob, "other": other}
 
 
 def bazel_patterns(result, model, which):
@@ -363,7 +375,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--since", required=True, help="diff base: files from `git diff --name-only REF HEAD`")
     ap.add_argument("--json", action="store_true", help="print the classification as JSON")
-    ap.add_argument("--bazel-tests", choices=("own", "affected"),
+    ap.add_argument("--bazel-tests", choices=("own", "affected", "checked"),
                     help="print one Bazel pattern per line instead")
     ap.add_argument("--root", default=ROOT, help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
@@ -372,7 +384,8 @@ def main(argv=None):
     files = diff_files(a.since, a.root)
     if files is None:
         print(f"scope: cannot read the diff since {a.since}; treating it as global", file=sys.stderr)
-        res = {"own": sorted(model["crates"]), "affected": sorted(model["crates"]), "global": True, "other": 0}
+        every = sorted(model["crates"])
+        res = {"own": every, "affected": every, "checked": every, "global": True, "other": 0}
     else:
         res = classify(files, model)
     if a.bazel_tests:

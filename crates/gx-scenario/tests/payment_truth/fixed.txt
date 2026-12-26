@@ -1,7 +1,7 @@
-# ISSUE yes|no BOARD: the smallest boards of the payment bugs so far, open and closed.
+# ISSUE yes|no|alone BOARD: the smallest boards of the payment bugs so far, open and closed.
 #
-# yes: the play can be paid for, by the rules; no: it cannot. `payment_truth/board.rs` says how a
-# board is written. An open bug's board stands in known.txt too, until it is cured. A bug whose
+# yes: the play can be paid for, by the rules; no: it cannot; alone: it can, and automatic payment does it
+# without a question in the payment window. `payment_truth/board.rs` says how a board is written. An open bug's board stands in known.txt too, until it is cured. A bug whose
 # board needs more than cards.txt can say has a scenario instead.
 4455 yes cast be8d3788 life 20 : 05d24b0c 0a356d04 b34bb2dc
 4455 no cast be8d3788 life 20 : 0a356d04 b34bb2dc
@@ -63,6 +63,7 @@
 7525 yes auto cast 76558381 life 2 : 23467047 a94bb381 af0ad159
 7526 yes auto cast 837182db dear life 2 : 68e1f7e0 9ea58a77
 7526 yes window cast 837182db dear life 2 : 68e1f7e0 9ea58a77
+7526 yes window cast 837182db dear life 2 mod b86d3142 : 68e1f7e0 9ea58a77 f720f80a
 7527 yes auto use 94e8b0a9 life 3 pool B : 23467047 2cc8c24f
 7528 yes auto cast 655a2b78 dear life 2 : 20347559 e0c3c87b e0c3c87b
 7528 yes window cast 655a2b78 dear life 1 : 56719f6a af0ad159 cbef6ad5
@@ -78,6 +79,10 @@
 7508 no cast 655a2b78 dear life 1 : 0ee14128 196d6ef6 32e5339e f720f80a
 7508 yes cast cc7dcb89 dear life 3 : 315ddc7a af0ad159 af4b67c5 cbef6ad5 cbef6ad5 f720f80a
 7516 no cast a9e33138 life 3 mod b86d3142 : 026f4a4b 23467047 32e5339e c0d20e66
+7586 alone auto cast 655a2b78 dear life 1 : 0ee14128 128b6751 8d02b297 cbef6ad5 f720f80a
+7586 alone auto cast 655a2b78 dear life 1 : 128b6751 32e5339e 56719f6a 8d02b297 af4b67c5 f720f80a
+7586 alone auto cast 655a2b78 dear life 3 seats 4 mod b86d3142 : 0ee14128 128b6751 1861e642 196d6ef6 8d02b297 f720f80a
+7586 alone auto use 87e65e36 life 20 : 64b63847 68954295 c18013e4 c886fa01 fa602f8f
 7586 yes use 2420828e life 20 : 05d24b0c 05d24b0c 1b3d7fce bc71ebf6
 7586 yes use 2420828e life 20 : 05d24b0c 05d24b0c 4caa8e68 bc71ebf6
 7586 yes use 2420828e life 20 : 05d24b0c 32e5339e 4caa8e68 bc71ebf6

@@ -44,7 +44,7 @@ impl Driver<'_> {
                 [one] => self.named_top_card(*by, one),
                 _ => Ok(false),
             },
-            Act::ChooseWord { by, word } => match boolean(word) {
+            Act::ChooseWord { by, word, .. } => match boolean(word) {
                 Some(yes) => Ok(self.pile(*by, yes)? || self.no_outside_card(*by, yes)?),
                 None => Ok(false),
             },
@@ -162,7 +162,7 @@ impl Driver<'_> {
     /// an empty hand, where nothing is asked, neither boolean does.
     fn no_outside_card(&mut self, by: usize, yes: bool) -> Result<bool, Refusal> {
         let word_by = |a: Option<&Act>| match a {
-            Some(Act::ChooseWord { by: b, word }) if *b == by => boolean(word),
+            Some(Act::ChooseWord { by: b, word, .. }) if *b == by => boolean(word),
             _ => None,
         };
         let next = word_by(self.case.actions.get(self.at + 1));

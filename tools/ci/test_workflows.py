@@ -234,24 +234,51 @@ class WorkflowRegressionTests(unittest.TestCase):
     def test_report_jobs_that_run_tests_fetch_the_card_data_first(self):
         """#463: a clean checkout has no .cards/oracle-grammar, so every data test skips unless fetched."""
         text = (WORKFLOWS / "report.yml").read_text(encoding="utf-8")
-        job = job_block(text, "mutants")
-        fetch = job.find("tools/cards/fetch.sh")
-        self.assertGreaterEqual(fetch, 0, "report.yml mutants has no card data step")
-        self.assertLess(fetch, job.index("- name: mutants\n"), "fetch comes before the run")
+        for jname, step in (("mutants", "- name: mutants\n"),):
+            job = job_block(text, jname)
+            fetch = job.find("tools/cards/fetch.sh")
+            self.assertGreaterEqual(fetch, 0, f"report.yml {jname} has no card data step")
+            self.assertLess(fetch, job.index(step), f"{jname}: fetch comes before the run")
+
+    def test_report_leaves_coverage_to_pins(self):
+        """pins.yml measures line coverage; a second job here would spend a runner on it twice."""
+        self.assertNotIn("report.sh coverage", (WORKFLOWS / "report.yml").read_text(encoding="utf-8"))
 
     def test_report_mutants_that_run_next_to_nothing_turn_the_run_red(self):
-        """#6579: 7 runs tested 3 to 19 of 123 to 150 mutants and stayed green."""
-        job = job_block((WORKFLOWS / "report.yml").read_text(encoding="utf-8"), "mutants")
-        self.assertNotIn("continue-on-error", job)
+        """#6579: mutants run in sequential shards on a kept target and merge into mutants-summary."""
+        text = (WORKFLOWS / "report.yml").read_text(encoding="utf-8")
+        job = job_block(text, "mutants")
+        self.assertNotRegex(job, r"(?m)^\s*continue-on-error:")
+        self.assertIn("timeout-minutes: 10", job)
+        self.assertIn("max-parallel: 1", job)
+        self.assertIn("$RUNNER_WORKSPACE/.gx-cache/target", job)
         run = step_run_block(job, "mutants")
         self.assertIn("tools/static/report.sh mutants", run)
+        self.assertIn("MUTANTS_SHARD_INDEX=${{ matrix.shard }}", run)
+        self.assertIn("CARGO_INCREMENTAL=0", run)
         self.assertNotIn("||", run, "a failure must fail the step")
+        summary = job_block(text, "mutants-summary")
+        self.assertIn("mutants_report.py --merge", step_run_block(summary, "merge shard summaries"))
+        self.assertIn("name: mutants-summary", summary)
 
     def test_report_checkers_that_run_nothing_turn_the_run_red(self):
-        """#6579: the checkers job printed ERROR for 8 runs and the run stayed green."""
-        job = job_block((WORKFLOWS / "report.yml").read_text(encoding="utf-8"), "checkers")
-        self.assertNotIn("continue-on-error", job)
-        for step, cmd in (("build", "checkers-build"), ("relations", "relations"), ("offers", "offers"),
+        """#6579: checkers-build runs in its own job with kept target and uploads binaries; checkers runs them."""
+        text = (WORKFLOWS / "report.yml").read_text(encoding="utf-8")
+        build = job_block(text, "checkers-build")
+        self.assertNotRegex(build, r"(?m)^\s*continue-on-error:")
+        self.assertIn("timeout-minutes: 10", build)
+        self.assertIn("$RUNNER_WORKSPACE/.gx-cache/target", build)
+        build_run = step_run_block(build, "build")
+        self.assertIn("tools/static/report.sh checkers-build", build_run)
+        self.assertNotIn("||", build_run, "build: a failure must fail the step")
+        self.assertIn("name: checkers-bins", build)
+
+        job = job_block(text, "checkers")
+        self.assertNotRegex(job, r"(?m)^\s*continue-on-error:")
+        self.assertIn("timeout-minutes: 10", job)
+        self.assertIn("needs: checkers-build", job)
+        self.assertIn("name: checkers-bins", job)
+        for step, cmd in (("relations", "relations"), ("offers", "offers"),
                           ("cmdr-table check", "cmdr-check"), ("summary", "checkers-summary")):
             run = step_run_block(job, step)
             self.assertIn(f"tools/static/report.sh {cmd}", run)

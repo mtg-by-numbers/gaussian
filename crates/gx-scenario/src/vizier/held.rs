@@ -1,0 +1,266 @@
+//! `gx-scenario::vizier::held`: what a case names with an activation and the
+//! engine asks later ([docs/compliance.md](../../../../docs/compliance.md#driving)).
+//!
+//! The case writes modes, targets and the objects its cost takes in one line.
+//! The engine asks them in the rules' order (CR 602.2b, 601.2b-h): modes and
+//! targets, then the mana, then the objects that pay the rest; a mana ability
+//! asks its colours last, as it resolves (CR 605.3b). What is not asked yet
+//! stays held until the payment is made.
+
+use super::Driver;
+use super::drive::PASSES;
+use crate::dsl::{Arg, Verb};
+use crate::run::engine::{Options, PaymentPending, PendingChoice};
+use gx_oracle::vizier::Refusal;
+
+/// The answers of one activation that are still to be asked.
+#[derive(Default)]
+pub(super) struct Held {
+    by: usize,
+    /// One-based, in the case's order (CR 700.2).
+    modes: Vec<u32>,
+    /// `choose` arguments, one entry a target or a word left empty.
+    targets: Vec<Vec<Arg>>,
+    /// Each target's share of a divided amount (CR 601.2d).
+    shares: Vec<u32>,
+    /// The objects the cost takes, by handle.
+    costs: Vec<String>,
+    /// Whether the case named any object for the cost.
+    named: bool,
+    /// The handle of what is activated.
+    source: String,
+}
+
+impl Held {
+    pub(super) fn new(
+        by: usize,
+        (modes, targets, shares): (&[u32], Vec<Vec<Arg>>, &[u32]),
+        (costs, source): (Vec<String>, &Arg),
+    ) -> Self {
+        Self {
+            by,
+            modes: modes.to_vec(),
+            targets,
+            shares: shares.to_vec(),
+            named: !costs.is_empty(),
+            costs,
+            source: match source {
+                Arg::Handle(h) => h.clone(),
+                _ => String::new(),
+            },
+        }
+    }
+
+    pub(super) fn named(&self) -> bool {
+        self.named
+    }
+}
+
+/// The colour asks of one mana ability: how many, and whether a colour given
+/// once is offered again.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub(super) struct ColourAsks {
+    pub(super) n: usize,
+    distinct: bool,
+}
+
+/// Combination `k` (from 1) of `n` of `colours`, counted in their order, with
+/// repeats unless `distinct`; `None` when there are fewer.
+fn combination(colours: &[u32], asks: ColourAsks, k: u32) -> Option<Vec<u32>> {
+    let mut left = k.checked_sub(1)?;
+    let mut picks: Vec<usize> = Vec::with_capacity(asks.n);
+    fn walk(m: usize, from: usize, a: ColourAsks, left: &mut u32, picks: &mut Vec<usize>) -> bool {
+        if picks.len() == a.n {
+            if *left == 0 {
+                return true;
+            }
+            *left -= 1;
+            return false;
+        }
+        for i in from..m {
+            picks.push(i);
+            if walk(m, i + usize::from(a.distinct), a, left, picks) {
+                return true;
+            }
+            picks.pop();
+        }
+        false
+    }
+    walk(colours.len(), 0, asks, &mut left, &mut picks)
+        .then(|| picks.iter().map(|&i| colours[i]).collect())
+}
+
+fn colour_ask(p: &PendingChoice) -> bool {
+    p.options == Some(Options::OneOf)
+}
+
+impl Driver<'_> {
+    /// Answers what the engine asks of the held activation now, in its order;
+    /// stops at a payment and at a question the case names nothing for.
+    pub(super) fn feed_held(&mut self) -> Result<(), Refusal> {
+        for _ in 0..PASSES {
+            let Some(held) = &self.held else {
+                return Ok(());
+            };
+            let by = held.by;
+            if self.pay_state()? != PaymentPending::None
+                || !matches!(self.read()?.decision, Some((s, "choose")) if usize::from(s) == by)
+            {
+                return Ok(());
+            }
+            let Some(p) = self.pending_choice()? else {
+                return Ok(());
+            };
+            let Some(answer) = self.held_answer(&p)? else {
+                return Ok(());
+            };
+            for a in answer {
+                self.apply(by, Verb::Choose, a)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The held answers to `p`; `None` when the case holds none for it.
+    fn held_answer(&mut self, p: &PendingChoice) -> Result<Option<Vec<Vec<Arg>>>, Refusal> {
+        let cost = self.cost_stage_pending()?;
+        let count = self.counting.is_some() && colour_ask(p);
+        let Some(held) = self.held.as_mut() else {
+            return Ok(None);
+        };
+        if p.topic == "announce" {
+            let n = if !held.modes.is_empty() {
+                i64::from(held.modes.remove(0)) - 1
+            } else if !held.shares.is_empty() {
+                i64::from(held.shares.remove(0))
+            } else {
+                return Ok(None);
+            };
+            return Ok(Some(vec![vec![Arg::Int(n)]]));
+        }
+        if p.topic == "target" {
+            if held.targets.is_empty() {
+                return Ok(None);
+            }
+            return Ok(Some(vec![held.targets.remove(0)]));
+        }
+        if cost {
+            let costs = held.costs.clone();
+            let slots: Vec<_> = costs.iter().map(|h| self.eng.handle_slot(h)).collect();
+            let at = slots
+                .iter()
+                .position(|s| s.is_some_and(|s| super::ordinals::offers(p, s)));
+            return Ok(match (at, self.held.as_mut()) {
+                (Some(i), Some(held)) => Some(vec![vec![Arg::Handle(held.costs.remove(i))]]),
+                _ => None,
+            });
+        }
+        if !colour_ask(p) || held.modes.is_empty() {
+            return Ok(None);
+        }
+        if count {
+            return Ok(self.count_ask(p));
+        }
+        let modes = held.modes.clone();
+        self.colours(p, &modes).map(Some)
+    }
+
+    /// The colours a mana ability's modes name (CR 605.3b): with one mode for
+    /// several mana, the mode numbers their combinations; with more modes,
+    /// each is the colour of one mana and the last that of the rest.
+    fn colours(&mut self, p: &PendingChoice, modes: &[u32]) -> Result<Vec<Vec<Arg>>, Refusal> {
+        let one = |c: u32| vec![Arg::Int(i64::from(c))];
+        if let &[k] = modes {
+            let asks = self.colour_asks();
+            if asks.n > 1 {
+                if let Some(held) = self.held.as_mut() {
+                    held.modes.clear();
+                }
+                return combination(&p.choices, asks, k)
+                    .map(|cs| cs.into_iter().map(one).collect())
+                    .ok_or_else(|| Refusal::illegal(format!("no mana combination {k}")));
+            }
+        }
+        if let Some(held) = self.held.as_mut() {
+            held.modes.remove(0);
+        }
+        Ok(vec![one(modes[0].saturating_sub(1))])
+    }
+
+    /// How many colours the ability under way asks: a fresh game driven to
+    /// this action, with the first colour taken each time.
+    #[cold]
+    #[inline(never)]
+    fn colour_asks(&mut self) -> ColourAsks {
+        let Ok(mut probe) = Driver::new(self.case, self.salt) else {
+            return ColourAsks::default();
+        };
+        for (i, a) in self.case.actions[..=self.at].iter().enumerate() {
+            if i == self.at {
+                probe.counting = Some((ColourAsks::default(), Vec::new()));
+            }
+            if probe.act(i, a).is_err() {
+                break;
+            }
+        }
+        probe.counting.map_or_else(ColourAsks::default, |c| c.0)
+    }
+
+    fn count_ask(&mut self, p: &PendingChoice) -> Option<Vec<Vec<Arg>>> {
+        let (asks, last) = self.counting.as_mut()?;
+        let first = *p.choices.first()?;
+        asks.distinct |= !last.is_empty() && p.choices.len() < last.len();
+        asks.n += 1;
+        last.clone_from(&p.choices);
+        Some(vec![vec![Arg::Int(i64::from(first))]])
+    }
+
+    /// The slots of the objects still held for the cost: not to be tapped or
+    /// sacrificed for its mana.
+    pub(super) fn held_slots(&mut self) -> Vec<u16> {
+        let Some(held) = &self.held else {
+            return Vec::new();
+        };
+        held.costs
+            .iter()
+            .filter_map(|h| self.eng.handle_slot(h))
+            .filter_map(|s| u16::try_from(s).ok())
+            .collect()
+    }
+
+    /// Once the activation is paid: what it held and nobody asked is illegal
+    /// (CR 601.2h, 602.2b).
+    pub(super) fn close_held(&mut self) -> Result<(), Refusal> {
+        self.feed_held()?;
+        let Some(held) = self.held.take() else {
+            return Ok(());
+        };
+        // "Sacrifice this" is paid with no question (CR 601.2h).
+        let left = held.costs.iter().any(|h| *h != held.source);
+        if self.counting.is_none() && left {
+            return Err(Refusal::illegal("the cost takes no such object"));
+        }
+        self.close_cost_stage(held.by, !held.named)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn combinations_are_counted_in_the_order_of_the_colours() {
+        let of = |n, distinct, k| combination(&[0, 1, 2, 3, 4], ColourAsks { n, distinct }, k);
+        assert_eq!(of(2, false, 1), Some(vec![0, 0]));
+        assert_eq!(of(2, false, 2), Some(vec![0, 1]));
+        assert_eq!(of(2, false, 13), Some(vec![3, 3]));
+        assert_eq!(of(2, false, 15), Some(vec![4, 4]));
+        assert_eq!(of(2, false, 16), None);
+        assert_eq!(of(5, false, 126), Some(vec![4; 5]));
+        assert_eq!(of(5, false, 127), None);
+        assert_eq!(of(2, true, 1), Some(vec![0, 1]));
+        assert_eq!(of(2, true, 10), Some(vec![3, 4]));
+        assert_eq!(of(2, true, 11), None);
+        assert_eq!(of(2, false, 0), None);
+    }
+}

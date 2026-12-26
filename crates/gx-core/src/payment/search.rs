@@ -96,7 +96,7 @@ pub enum Answer {
     Yes,
     /// It can't, whatever is done.
     No,
-    /// Not known: the play is offered, and automatic payment stops and asks.
+    /// Not known: the play is offered, and automatic payment asks, or takes a heavier plan.
     Limit(Why),
 }
 
@@ -319,6 +319,8 @@ struct Search<'a, 'r> {
     open: bool,
     /// The rows of which every use is one, a bit each.
     open_rows: u64,
+    /// Those of them that do not say their mana either ([`flag::OPEN`]).
+    blank_rows: u64,
     /// Which table of the question this is ([`Run::tables`]).
     table: u64,
     seen: &'a mut [u64],
@@ -331,8 +333,9 @@ struct Search<'a, 'r> {
     tight: Option<Pos>,
     /// Whether every step of the way stays in the plan: one that gives nothing can make room.
     whole: bool,
-    /// Open steps are taken as if the records held them, to find the one to begin with ([`deep`]).
-    guess: bool,
+    /// Open steps are taken as if the records held them, to find the one to begin with ([`deep`]): so many
+    /// more of them.
+    guess: Option<u8>,
     /// The first of them on the way found so.
     begin: Option<deep::Begin>,
     /// That step, once the rules code has made it.
@@ -404,6 +407,12 @@ fn hard<'a>(
     limit(answer, search.positions)
 }
 
+/// Those of `rows` that pass `is`, a bit each.
+fn rows_with(rows: u64, seat: &Seat, is: impl Fn(&Row) -> bool) -> u64 {
+    let rows = bits(rows).filter(|&i| is(&at(&seat.row, i)));
+    rows.fold(0, |s, i| s | 1 << i)
+}
+
 /// The search of `ask` and where it starts; `None` where it has more kinds of mana than there is room for.
 fn set_up<'a, 'r>(
     ask: &'a Ask<'a>,
@@ -441,6 +450,7 @@ fn set_up<'a, 'r>(
         like.free = 0;
     }
     like.trim(&mut pos.s);
+    let open_rows = rows_with(ahead.rows, ask.seat, |r| ask.seat.open(r, 0));
     let search = Search {
         ask,
         next,
@@ -453,9 +463,8 @@ fn set_up<'a, 'r>(
         gains,
         like,
         open: open_ahead(&ahead, &end, ask.state),
-        open_rows: bits(ahead.rows)
-            .filter(|&i| ask.seat.open(&at(&ask.seat.row, i), 0))
-            .fold(0, |s, i| s | 1 << i),
+        open_rows,
+        blank_rows: rows_with(open_rows, ask.seat, |r| r.has(flag::OPEN)),
         end,
         ahead,
         table: run.as_ref().map_or(0, |r| r.tables),
@@ -468,7 +477,7 @@ fn set_up<'a, 'r>(
         path: plan::Path::EMPTY,
         tight,
         whole: false,
-        guess: false,
+        guess: None,
         begin: None,
         tried: 0,
     };
@@ -505,14 +514,17 @@ impl Search<'_, '_> {
                 return self.take(p, i, 0, depth);
             }
         }
-        // What the rules code makes comes first: it is best made while everything is still there.
+        // What the rules code makes comes first: it is best made while everything is still there. Most of
+        // all a row that does not say its mana: where nothing pays without it, all others are made for
+        // nothing.
         let rows = self.ahead.rows & !self.like.free;
-        let first = if self.run.is_some() {
-            self.open_rows
+        let (blank, first) = if self.run.is_some() {
+            (self.blank_rows, self.open_rows & !self.blank_rows)
         } else {
-            0
+            (0, 0)
         };
-        for i in bits(rows & first).chain(bits(rows & !first)) {
+        let order = [blank, first, !(blank | first)];
+        for i in order.into_iter().flat_map(|of| bits(rows & of)) {
             let r = at(&self.seat.row, i);
             if self.can_be_next(p, i, &r)
                 && self.may(&r, &p.s) != May::No
@@ -576,7 +588,7 @@ impl Search<'_, '_> {
     /// Whether a use of `r` can be good for anything: its mana, life, or a card that it moves.
     fn useful(&self, r: &Row) -> bool {
         let picks = at(&self.seat.pick, usize::from(r.pick).wrapping_sub(1));
-        r.has(flag::OPEN) && !self.guess
+        r.has(flag::OPEN) && self.guess.is_none()
             || self.open && self.seat.open(r, Set::MAX)
             || self.gain_of(r.add).any_use()
             || self.like.life && r.takes() < 0
@@ -712,11 +724,20 @@ impl Search<'_, '_> {
             }
             self.path.step(t.depth, t.row, t.picks, set);
             let m = self.path.m;
-            let paid = if t.open && !self.guess {
-                self.make(q, t, set)
-            } else {
-                gain.add(&mut q.units, set);
-                self.go(q, t.depth + 1)
+            let paid = match self.guess {
+                None if t.open => self.make(q, t, set),
+                // No table is left for it.
+                Some(0) if t.open => {
+                    self.why = self.why.or(Some(Why::Open));
+                    false
+                }
+                guess => {
+                    self.guess = guess.map(|n| n - u8::from(t.open));
+                    gain.add(&mut q.units, set);
+                    let paid = self.go(q, t.depth + 1);
+                    self.guess = guess;
+                    paid
+                }
             };
             if paid {
                 q.units = before;

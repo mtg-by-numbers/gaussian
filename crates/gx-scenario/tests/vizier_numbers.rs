@@ -20,6 +20,8 @@ const RALLY: &str = "810e1371-e028-47e7-b97e-a627a35932e0";
 /// Returns a creature to its owner's hand.
 const BOUNCE: &str = "837182db-1bf3-4a2c-bd01-1af9d9873561";
 const BEAR: &str = "14c8f55d-d177-4c25-a931-ebeb9e6062a0";
+/// Its controller picks a creature card from an opponent's hand, then scries 1.
+const SCRUTINY: &str = "31338e24-a437-4587-acab-cec46be021e7";
 const LAND: &str = "b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6";
 
 fn have_release() -> bool {
@@ -178,5 +180,36 @@ fn an_amount_of_energy_is_not_an_option_number() {
         // CR 107.14: 0 is not "one or more".
         let (code, out) = run(&state, "A cast $subject;\nA variables x = 0;");
         assert_ne!(code, Code::Legal, "{out}");
+    }
+}
+
+/// CR 608.2d, 701.22a: the objects on offer are numbered from 1 by alias, not
+/// by the order the game holds them in; the number after the last ends an
+/// optional pick, and one past that names nothing.
+#[test]
+fn an_object_on_offer_is_numbered_by_its_alias() {
+    if !have_release() {
+        return;
+    }
+    let theirs = |alias: &str| card(alias, BEAR, "hand").replace("owner = A", "owner = B");
+    let state = format!(
+        "mana A = {{ black: 1 }};\n{}{}{}{}",
+        card("look", SCRUTINY, "hand"),
+        theirs("zed"),
+        theirs("ant"),
+        card("top", LAND, "library"),
+    );
+    let acts = |pick: u32, scry: u32| {
+        format!(
+            "A cast $look targeting B;\nA choose for $look choice 0 = {pick};\n\
+             A choose for $look choice 0 = {scry};"
+        )
+    };
+    legal(&state, &acts(1, 2), &["$ant.zone = B.graveyard", "$zed.zone = B.hand"]);
+    legal(&state, &acts(2, 1), &["$zed.zone = B.graveyard", "$ant.zone = B.hand"]);
+    // The wrong number is the last action: what follows a refused one is not judged.
+    let first = "A cast $look targeting B;\nA choose for $look choice 0 = 3;";
+    for acts in [first.to_owned(), acts(1, 3)] {
+        assert_eq!(run(&state, &acts).0, Code::Illegal, "{acts}");
     }
 }

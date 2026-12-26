@@ -5,7 +5,8 @@ decision and is not proposed again. A change lands in three steps, and each step
 owner.
 
 1. **The pull request check.** `pr` runs `static`, `lint` and the tests of the crates the
-   diff touches and of every crate that depends on them, on a non-draft pull request to main
+   diff touches and of the crates that depend on them, but for those that only play the engine
+   (`tools/ci/scope.py`, `PLAYERS`: the 2-hourly run has them), on a non-draft pull request to main
    from this repository.
 2. **The sweeper.** A sweeper merges every non-draft pull request whose own `pr` check is
    green, every 60 seconds. It updates a pull request's branch only when GitHub reports it
@@ -82,10 +83,10 @@ two crossed changes is the signal that the net was needed.
 
 | When | Status | Runs |
 |---|---|---|
-| Pull request (non-draft, to main, from this repository) | `pr` | `static`, `lint`, `test` over the crates the diff touches and those that depend on them |
+| Pull request (non-draft, to main, from this repository) | `pr` | `static`, `lint`, `test` over the crates the diff touches and those that depend on them, without `PLAYERS` |
 | Every 2 hours on main (dispatched by the operator's daemon; the cron `41 */2 * * *` is best effort), and by hand from main | none; the run's conclusion is the result | all four groups: `static`, `lint`, `test` (sharded), every crate, empty base; `bench` is one job that says SKIP unless a hand run passes `-f bench=true` |
 | 07:00 UTC on main (dispatched by the operator's daemon; `pins.yml` has no cron), and again on each new head while a failed run holds merging | none; a held row or a failed shard turns the run red and freezes merging | `pins.yml`'s bench: every row (`GX_PINS_BENCH_SHARDS` jobs), the gated rows checked against their pins and the drift reference, the rest re-pinned once by the bot's pull request; and the chained drift: every merge since the ledger's last that changes `play` (up to `GX_DRIFT_SHARDS` jobs) |
-| Push to main | none; no gate runs | `pins.yml` (census, stream, coverage and the M1 floors; never the bench; only when the push touches `crates/**`, `Cargo.lock`, `tools/cards/**`, `tools/gen/**`, `tools/bench/**`, `tools/coverage/**`, `scenarios/**`, `alloc/**` or the toolchain files), `pages.yml` (publishes the docs site), `image.yml` (only when `deploy/docker/**` changes) |
+| Push to main | none; no gate runs | `image.yml` (only when `deploy/docker/**` changes) |
 
 A draft, a stacked pull request (its base is not main) and a fork run nothing. A new push
 cancels the pull request's run before it. The check tests the pull request's own head, not
@@ -235,14 +236,19 @@ one-sided; the baseline is owner-review only, `--refresh` writes a new one; a ro
 small re-pins cannot add up past the limit; `gate.mode = "report"`
 passes while the baseline is stale; without valgrind it skips locally, never in CI).
 
-**Scheduled report (`report.yml`).** Every 3 hours on main, `tools/static/report.sh` runs three
-report-only jobs sequentially (9-minute inner deadline each): `mutants` (at most 12, spread evenly over
-the last 3 hours of changes; it prints how many the changes hold), `advisories`, and `checkers` (`gx-template` relations, the `offers` dead-end
-check, and the Commander views check: one summary line each, a `NEW` line for any finding absent
-from the previous run's `checkers` artifact, and a counted `SKIP` when card data is missing). The
-checkers build in Cargo's `fast` profile (no fat LTO). Running next to nothing turns a job and the run
-red (#6579): under 25% of the sampled mutants tested, a missing binary, or 0 checker steps ran.
-Findings never do. Line coverage is measured by `pins.yml` ([25](25-coverage.md)).
+**Scheduled report (`report.yml`).** Every 3 hours on main, `tools/static/report.sh` runs
+sequentially (holding one runner at a time, every job capped at 10 minutes, keeping Cargo's `target/`
+across runs): `mutants` (two sequential 6-mutant shards over the last 3 hours
+of core changes, merged by `mutants-summary` into the `mutants-summary` artifact), `advisories`,
+`checkers-build` (builds `gx-template`, `offers` and `gx-bench` in Cargo's `fast` profile with
+`CARGO_INCREMENTAL=0` for sccache and `RUST_MIN_STACK=33554432` to avoid an LLVM `ScalarEvolution`
+stack overflow on `gx-scenario`, and uploads the binaries), and `checkers` (downloads those binaries
+and runs `gx-template` relations, the `offers` dead-end check, and the Commander views check: one
+summary line each, a `NEW` line for any finding absent from the previous run's `checkers` artifact, and
+a counted `SKIP` when card data is missing). Running next to nothing turns a job and the run red
+(#6579): under 25% of a mutant shard tested, a missing
+binary, or 0 checker steps ran. Findings never do. Line coverage is measured by `pins.yml`
+([25](25-coverage.md)).
 
 **Fast, wide check (`widecheck.yml`).** On a non-draft pull request to main from this repository whose
 diff touches what `play` is built from (the paths `tools/ci/benched.py` names), on the report pool,

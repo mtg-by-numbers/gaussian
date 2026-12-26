@@ -138,7 +138,7 @@ impl<G: Layout> Game<G> {
                 .get(usize::from(gx_state::store::resolve(r.slots, o)?))?;
             let ops = ctl::resolve::effect_of(&self.prog, slot)?.ops;
             let pc = usize::from(res.pc);
-            // The two instructions up to `pc` and the two from it.
+            // The two instructions up to `pc` and the four from it.
             Some(
                 [2, 1, 0]
                     .map(|back| pc.checked_sub(back))
@@ -148,7 +148,7 @@ impl<G: Layout> Game<G> {
                             .map(|i| i.op)
                     })
                     .into_iter()
-                    .chain([pc + 1].map(|i| {
+                    .chain([pc + 1, pc + 2, pc + 3].map(|i| {
                         ops.get(i)
                             .and_then(|w| Instr::decode(*w).ok())
                             .map(|i| i.op)
@@ -210,15 +210,21 @@ impl<G: Layout> Game<G> {
 }
 
 /// What a `Resolve` frame's ask numbers, from the instructions around its
-/// `pc`: two before it, the one at it and the one after.
+/// `pc`: two before it, the one at it and three after.
 fn asked_options(ops: &[Option<gx_prog::op::Opcode>]) -> Options {
     use gx_prog::op::Opcode as O;
-    let &[two, one, at, after] = ops else {
+    let &[two, one, at, after, next, last] = ops else {
         return Options::Amount;
     };
     let near = |op| one == Some(op) || at == Some(op);
     match (one, at) {
         // Three lists and more are compared one by one; two branch at once.
+        (Some(O::ChooseValue), Some(O::JumpIf))
+            if [after, next, last].iter().all(|&op| op == Some(O::SetOp)) =>
+        {
+            // The two piles trade registers unless the first is taken.
+            Options::PileOf
+        }
         (Some(O::ChooseValue), Some(O::Eq | O::JumpIf)) => Options::OneOf,
         (Some(O::ChooseMay), Some(O::JumpIf))
             if two == Some(O::SetOp) && after == Some(O::SetOp) =>

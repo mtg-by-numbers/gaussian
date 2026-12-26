@@ -60,12 +60,3 @@
 7049 unpayable cast 655a2b78 dear life 4 seats 4 : 2cc8c24f 8d02b297 9ea58a77 c0d20e66
 7049 unpayable cast 655a2b78 dear life 4 seats 4 mod b86d3142 : 128b6751 1b3d7fce 8d02b297 af4b67c5 f720f80a
 
-# payable but hidden
-
-# payable but hidden
-
-# offered but not payable
-
-# the payment window: window-stuck
-7526 window-stuck window cast 837182db dear life 2 : 68e1f7e0 9ea58a77
-7526 window-stuck window cast 837182db dear life 2 mod b86d3142 : 68e1f7e0 9ea58a77 f720f80a

@@ -58,19 +58,27 @@ impl Begin {
 /// nowhere. So all but those that say nothing of their mana are first taken as if the records held them,
 /// and where the play could be paid then, the first open step on that way is the one. It is only a guess:
 /// what the rules code makes of it decides, and all other ways are searched after it as they would be.
+///
+/// A way with more open steps than `levels`, the tables that may follow, is looked for only where there is no
+/// other: it can be made only if some of its steps are no longer open once the first ones are made.
 #[cold]
 #[inline(never)]
-fn guess(ask: &Ask, next: Next) -> Option<Begin> {
+fn guess(ask: &Ask, next: Next, levels: u8) -> Option<Begin> {
+    match guess_in(ask, next, levels) {
+        Err(Some(Why::Open)) => guess_in(ask, next, u8::MAX).ok(),
+        found => found.ok(),
+    }
+}
+
+/// [`guess`] with at most `open` open steps; what was left out where there is none.
+fn guess_in(ask: &Ask, next: Next, open: u8) -> Result<Begin, Option<Why>> {
     let (on, _) = ends(ask);
     let mut seen = [0; SEEN];
-    let (mut search, pos) = set_up(ask, next, on, (&mut seen, None), None)?;
+    let (mut search, pos) = set_up(ask, next, on, (&mut seen, None), None).ok_or(None)?;
     // Whether a pool has room for it all is seen when the way is made.
-    (search.guess, search.open, search.tight) = (true, false, None);
-    if search.go(&pos, 0) {
-        search.begin
-    } else {
-        None
-    }
+    (search.guess, search.open, search.tight) = (Some(open), false, None);
+    let found = search.go(&pos, 0);
+    search.begin.filter(|_| found).ok_or(search.why)
 }
 
 impl<'r> Run<'r> {
@@ -119,7 +127,7 @@ pub(super) fn deep(
     if told.answer != Answer::Limit(Why::Open) || run.levels == 0 {
         return told.answer;
     }
-    run.begin = guess(ask, next);
+    run.begin = guess(ask, next, run.levels);
     let (on, none) = ends(ask);
     run.levels -= 1;
     run.tables += 1;
@@ -284,7 +292,7 @@ impl Search<'_, '_> {
     /// Notes the open step `t` of a way that was found, its cost paid in `q` with the first `m` uses of
     /// mana and its own mana of `types`. The first one on the way is noted last.
     pub(super) fn begins(&mut self, q: &Pos, t: &Turn, (m, types): (usize, u8)) {
-        if self.guess && t.open {
+        if self.guess.is_some() && t.open {
             let (q, t, mut path) = (*q, *t, self.path);
             path.m = m;
             self.begin = Some(Begin { q, t, types, path });

@@ -1,0 +1,52 @@
+# {3}{G}{G} is due. An artifact creature pays {1} and gives itself up for {U}{B}{R}; its card is then the
+# third one in the graveyard, and another creature forages with all three for {G}{G}. One of the other two
+# has a static ability, so what is left once it is exiled is read from the game. The colours of the forage's
+# mana are not named then, and the artifact creature is offered (CR 601.2g, 605.3a).
+scenario a-source-given-up-for-its-own-mana-is-listed-where-its-card-is-the-third-that-a-forage-exiles
+cites 601.2g 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana graveyard sacrifice oracle
+def "Card A" oracle 6223b1c0-bfe0-490c-b2d4-28537b05f571
+def "Card B" oracle 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5
+def "Card C" oracle 92a5e50d-8477-4654-9c1b-219e4fe3c5ab
+def "Card D" oracle 2aa0e0e5-cb6d-4518-8eff-d29f935486e0
+def "Card E" oracle 18e7ba0d-88a5-466b-9228-d3f5aae8f83e
+
+[setup]
+card p1 battlefield "Card A" as @golem
+card p1 battlefield "Card B" as @forager
+card p1 battlefield "Card C" as @stone
+card p1 graveyard "Card E" as @y1
+card p1 graveyard "Filler Card" as @y2
+card p1 hand "Card D" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 choose 3
+
+[expect]
+decision p1 choose
+offered activate @golem 0
+offered activate @stone 0
+
+[actions]
+p1 activate @golem ability 0
+p1 activate @stone ability 0
+p1 choose done
+p1 activate @forager ability 1
+p1 choose @y1
+p1 choose @y2
+p1 choose @golem
+p1 choose 4
+p1 choose 4
+
+[expect]
+decision p1 priority
+zone @spell stack
+zone @golem exile

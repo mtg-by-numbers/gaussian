@@ -1576,7 +1576,7 @@ payment judge, not its count of mana, not its reading of the cards.
 | File in `tests/payment_truth/` | What it holds |
 |---|---|
 | `cards.txt` | what each card costs and makes, read by hand from the printed card, by Oracle id |
-| `fixed.txt` | the smallest boards of the payment bugs so far, each with the answer that the rules give; on these the engine also compares each count of a payment window with the search that it saves, and stops where they differ |
+| `fixed.txt` | the smallest boards of the payment bugs so far, each with the answer that the rules give, and with `alone` where automatic payment has to pay without a question in the payment window; on these the engine also compares each count of a payment window with the search that it saves, and stops where they differ |
 | `known.txt` | the boards that the engine gets wrong today, each with its open issue and what is wrong |
 
 The other boards are dealt from a fixed seed (`deal.rs`): board `i` of a deal has its own seed, so
@@ -1594,8 +1594,8 @@ takes 2 life in place of its colour. One card of `cards.txt` with a craft cost s
 the payment search does not hold.
 
 **The payment window.** A third board (`window ...`) begins the play and reads the first window. For
-each mana ability `truth.rs` says whether it can be used now and whether some order still pays
-after it. The window fails when nothing it lists leads to a finished payment (`window-stuck`), and
+each mana ability `truth.rs` says whether it can be announced now and whether some order still pays for
+it and for the play; its own mana may be made after that (CR 602.2b, 605.3a). The window fails when nothing it lists leads to a finished payment (`window-stuck`), and
 when it leaves out an ability that does (`window-hides`, CR 601.2g, 605.3a). It also fails when it
 lists one that leads nowhere (`window-dead-end`), but only where 05 promises not to ("A tap gives
 up the source's other abilities"): the source only taps, and another of its abilities does lead

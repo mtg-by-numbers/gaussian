@@ -15,6 +15,7 @@ use gx_view::derive::Program;
 
 use super::super::activate::{Met, pays_again, try_potential_met};
 use super::super::question::ask::Announced;
+use super::super::question::packed::{Of, Price};
 use super::super::{Ctx, Flow, FrameRef, GameStore, StepError, question};
 use super::{
     ADDL_AT, CURSOR, FLAGS, MODES, PART, announce, ask, costmods, flag, kick_cost, modes, origin,
@@ -495,6 +496,17 @@ impl Pay {
     ) -> bool {
         let t = (self.total(self.prior), self.admit);
         question::ask::announced(cx, (self.f, seat), t)
+    }
+
+    /// What the payment search says of the same as the frame has its other part; `None`: not known.
+    #[cold]
+    pub(super) fn searched<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+    ) -> Option<bool> {
+        let total = self.total(self.prior);
+        question::choice::pays(cx, seat, Of::Window(self.f), Price { total, life: 0 })
     }
 
     /// [`Self::pays_extra`], for a spell with `{X}` whose modifiers differ with X at some allowed X

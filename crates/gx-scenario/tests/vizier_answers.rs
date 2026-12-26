@@ -171,7 +171,7 @@ fn myriad_a_planeswalker_named_says_yes_and_is_attacked() {
     // The first question is about C, not about the player who controls it.
     for of in ["B", "D"] {
         let (code, out) = myriad_beside(&walker(of), "A choose for $subject choice 0 = $w;");
-        assert_eq!(code, Code::Illegal, "{of}: {out}");
+        stops_there(code, &out);
     }
 }
 
@@ -184,7 +184,7 @@ fn myriad_another_player_than_the_one_asked_is_illegal() {
     // each not the player it is about.
     for who in ["D", "B", "A"] {
         let (code, out) = myriad(&format!("A choose for $subject choice 0 = {who};"));
-        assert_eq!(code, Code::Illegal, "{who}: {out}");
+        stops_there(code, &out);
     }
 }
 
@@ -283,6 +283,14 @@ fn a_free_cast_with_x_gets_its_one_legal_value_unasked() {
     assert_eq!(code, Code::Legal, "{out}");
 }
 
+/// The action before the last is refused: no answer to the case, and not `illegal`,
+/// which a case may expect of its last action.
+#[track_caller]
+fn stops_there(code: Code, out: &str) {
+    assert_eq!(code, Code::Unsupported, "{out}");
+    assert!(out.contains("drive:stopped-early") && out.contains("is illegal here"), "{out}");
+}
+
 fn regen(first: &str, second: &str) -> (Code, String) {
     run(
         &format!(
@@ -313,7 +321,7 @@ fn a_shield_number_is_taken_once_when_one_of_two_equal_shields_was_used() {
         "A choose for $creature choice 0 = 1;\nA choose for $creature choice 0 = 1;",
         "",
     );
-    assert_eq!(code, Code::Illegal, "{out}");
+    stops_there(code, &out);
 }
 
 #[test]
@@ -323,11 +331,11 @@ fn a_shield_number_outside_the_shields_or_with_no_regeneration_is_illegal() {
     }
     for n in [0, 3] {
         let (code, out) = regen(&format!("A choose for $creature choice 0 = {n};"), "");
-        assert_eq!(code, Code::Illegal, "{n}: {out}");
+        stops_there(code, &out);
     }
     // Another seat does not control the permanent.
     let (code, out) = regen("B choose for $creature choice 0 = 1;", "");
-    assert_eq!(code, Code::Illegal, "{out}");
+    stops_there(code, &out);
     // No regeneration yet: a number at priority is no answer.
     let (code, out) = run(
         &format!(

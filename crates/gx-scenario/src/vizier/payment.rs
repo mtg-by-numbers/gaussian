@@ -2,6 +2,7 @@
 //! (`kind::PAY`, `Topic::Mana`, floating-pool validation; CR 118.12, 601.2h).
 
 use super::Driver;
+use super::held::Held;
 use crate::dsl::{Arg, Verb};
 use crate::run::Refusal as RunRefusal;
 use crate::run::engine::PaymentPending;
@@ -24,7 +25,7 @@ pub(super) struct PayTracker {
     paused_autopay: bool,
 }
 
-fn diff(a: &Pool, b: &Pool) -> Pool {
+pub(super) fn diff(a: &Pool, b: &Pool) -> Pool {
     core::array::from_fn(|i| a[i].saturating_sub(b[i]))
 }
 
@@ -89,6 +90,14 @@ impl Driver<'_> {
         Ok(matches!(
             self.pay_state()?,
             PaymentPending::Window { seat, .. } if usize::from(seat) == by
+        ))
+    }
+
+    /// Whether `by`'s mana window is open and the mana in the pool pays as it stands.
+    pub(super) fn pool_pays(&mut self, by: usize) -> Result<bool, Refusal> {
+        Ok(matches!(
+            self.pay_state()?,
+            PaymentPending::Window { seat, commit: true, .. } if usize::from(seat) == by
         ))
     }
 
@@ -159,7 +168,7 @@ impl Driver<'_> {
     /// Slots of permanents referenced by `by`'s later `attack`, `block`,
     /// `activate`, `cast` cost, or `payment activate` actions (CR 508.1,
     /// 602.2, 605.3a, 702.51a).
-    fn future_avoid_slots(&mut self, at: usize, by: usize) -> Vec<u16> {
+    pub(super) fn future_avoid_slots(&mut self, at: usize, by: usize) -> Vec<u16> {
         let mut aliases: Vec<&str> = Vec::new();
         for a in self.case.actions.get(at + 1..).unwrap_or(&[]) {
             match a {
@@ -207,30 +216,37 @@ impl Driver<'_> {
 
     pub(super) fn pay_auto(&mut self, at: usize, by: usize) -> Result<(), Refusal> {
         let step = self.eng.turn_step();
-        let avoid = self.future_avoid_slots(at, by);
+        let mut avoid = self.future_avoid_slots(at, by);
+        avoid.extend(self.held_slots());
+        let later = self.later_pips(at, by);
+        self.eng.set_flex_later(later);
         map_eng(self.eng.pay_window_auto_avoiding(by as u8, &avoid), true)?;
         self.sync_sticky_mana(step)
     }
 
     /// Applies an `Activate` verb, driving any unscripted mana window through
-    /// [`Self::pay_auto`] so later-needed permanents stay untapped.
+    /// [`Self::pay_auto`] so later-needed permanents stay untapped, and answers
+    /// what the engine asks from what the case named ([`Held`]). A window the
+    /// case pays itself leaves the rest held ([`Self::close_held`]).
     pub(super) fn apply_activate(
         &mut self,
         at: usize,
         by: usize,
-        src: &Arg,
+        (src, held): (&Arg, Held),
         args: Vec<Arg>,
         manual_pay: bool,
-        (no_costs, modes, late): (bool, &[u32], &[Arg]),
     ) -> Result<(), Refusal> {
         if manual_pay {
             self.eng.set_autopay(false);
         }
+        let no_costs = !held.named();
+        let outer = self.held.replace(held);
         let res = (|| {
             self.apply(by, Verb::Activate, args)?;
-            self.answer_activation(by, modes, late)?;
+            self.feed_held()?;
             if self.open_stage()?.1 {
                 self.apply(by, Verb::Choose, vec![Arg::Word("done".into())])?;
+                self.feed_held()?;
             }
             if manual_pay && self.mana_window_for(by)? {
                 self.pay_auto(at, by)?;
@@ -241,10 +257,16 @@ impl Driver<'_> {
             {
                 self.apply(by, Verb::Choose, vec![src.clone()])?;
             }
-            self.close_cost_stage(by, no_costs)
+            if self.mana_window_for(by)? {
+                return Ok(());
+            }
+            self.close_held()
         })();
         if manual_pay {
             self.eng.set_autopay(true);
+        }
+        if res.is_err() || self.held.is_none() {
+            self.held = outer;
         }
         res
     }
@@ -265,7 +287,7 @@ impl Driver<'_> {
         Ok(())
     }
 
-    fn pay_done(&mut self, by: usize, abandon: bool) -> Result<(), Refusal> {
+    pub(super) fn pay_done(&mut self, by: usize, abandon: bool) -> Result<(), Refusal> {
         let step = self.eng.turn_step();
         map_eng(self.eng.pay_window_done(by as u8, abandon), true)?;
         self.eng.spend_unasked();
@@ -404,6 +426,20 @@ impl Driver<'_> {
         Ok(())
     }
 
+    /// Opens the case's own payment of an amount just named (CR 118.12): the
+    /// spell's tracker, if one is still there, has nothing left to pay.
+    pub(super) fn pay_apart(&mut self, by: usize) -> Result<(), Refusal> {
+        self.eng.set_autopay(false);
+        self.pay = Some(PayTracker {
+            seat: by,
+            before: self.pool_of(by)?,
+            res_to: self.pay.as_ref().and_then(|t| t.res_to),
+            paused_autopay: true,
+            ..PayTracker::default()
+        });
+        Ok(())
+    }
+
     pub(super) fn payment(&mut self, at: usize, by: usize, kind: &Payment) -> Result<(), Refusal> {
         match kind {
             Payment::Splice(_) => self.spliced_at(at),
@@ -533,18 +569,16 @@ impl Driver<'_> {
         if tr.is_some_and(|t| t.seat != by) {
             return Err(Refusal::illegal("wrong player for payment"));
         }
+        if *kind != Payment::Cancel
+            && let Some(t) = tr
+        {
+            self.spend_named(by, t)?;
+        }
         self.ask_payment(by, kind, tr.map(|t| (t.explicit, t.produced)))?;
         let res_to = tr.and_then(|t| t.res_to);
         let explicit = tr.map_or([0; 6], |t| t.explicit);
         let produced = tr.map_or([0; 6], |t| t.produced);
-        let paid = match tr {
-            Some(t) if t.paid.is_some() => t.paid,
-            Some(t) => Some(diff(
-                &core::array::from_fn(|i| t.before[i] + t.produced[i]),
-                &self.pool_of(by)?,
-            )),
-            None => None,
-        };
+        let paid = tr.map(|t| self.paid_by(by, t)).transpose()?;
         match (kind, self.pay_state()?) {
             (Payment::Commit, PaymentPending::None) if let Some(p) = paid => {
                 check_spent(&p, &explicit, &produced)?
@@ -583,23 +617,61 @@ impl Driver<'_> {
                 return self.pay_done(by, true);
             }
             (Payment::Cancel, PaymentPending::None)
-                if self.auto_declined
-                    && tr.is_none()
-                    && matches!(
-                        self.read()?.decision,
-                        Some((
-                            _,
-                            "priority" | "attackers" | "blockers" | "choose" | "trigger-order"
-                        ))
-                    ) =>
+                if tr.is_none() && self.declined_unasked()? =>
             {
                 self.auto_declined = false;
                 return Ok(());
             }
             _ => return Err(Refusal::illegal("no payment decision pending")),
         }
-        self.close_sole_legs(by, kind)?;
+        self.close_paid(by, kind)?;
         res_to.map_or(Ok(()), |b| self.resolve(Some(at), b))
+    }
+
+    /// What the payment left open: the block's costs still held, once no mana
+    /// window is open, and the legs with one object (CR 601.2h).
+    fn close_paid(&mut self, by: usize, kind: &Payment) -> Result<(), Refusal> {
+        if !self.mana_window_for(by)? {
+            self.close_held()?;
+        }
+        self.close_sole_legs(by, kind)
+    }
+
+    /// The mana the payment that `t` follows has taken from the pool.
+    fn paid_by(&mut self, by: usize, t: &PayTracker) -> Result<Pool, Refusal> {
+        if let Some(p) = t.paid {
+            return Ok(p);
+        }
+        let had = core::array::from_fn(|i| t.before[i] + t.produced[i]);
+        Ok(diff(&had, &self.pool_of(by)?))
+    }
+
+    /// Whether the engine declined the cost by itself, as nobody could pay it, and has gone on.
+    fn declined_unasked(&mut self) -> Result<bool, Refusal> {
+        let on = [
+            "priority",
+            "attackers",
+            "blockers",
+            "choose",
+            "trigger-order",
+        ];
+        Ok(self.auto_declined
+            && (self.read()?.decision).is_some_and(|(_, what)| on.contains(&what)))
+    }
+
+    /// Answers which mana is spent, asked once the last source is tapped: the units the case
+    /// names (CR 118.3a, 601.2h).
+    fn spend_named(&mut self, by: usize, t: &PayTracker) -> Result<(), Refusal> {
+        if self.eng.spend_open().is_none_or(|r| !matches!(r, Ok(true))) {
+            return Ok(());
+        }
+        let named = core::array::from_fn(|i| t.explicit[i] + t.produced[i]);
+        let held = self.hold_unnamed(by, &named)?;
+        self.eng.spend_unasked();
+        if let Some(held) = held {
+            self.put_back(by, held)?;
+        }
+        Ok(())
     }
 
     /// Commits a mana window: pays from the named units only (CR 601.2h).
@@ -621,7 +693,12 @@ impl Driver<'_> {
     }
 
     /// Says yes to a payment asked of `by` (CR 118.12) and makes it.
-    fn accept_ask(&mut self, at: usize, by: usize, named: (&Pool, &Pool)) -> Result<(), Refusal> {
+    pub(super) fn accept_ask(
+        &mut self,
+        at: usize,
+        by: usize,
+        named: (&Pool, &Pool),
+    ) -> Result<(), Refusal> {
         self.apply(by, Verb::Choose, vec![Arg::Word("yes".into())])?;
         self.pick_pay_half(by)?;
         // A cost the engine's rule leaves to the player (a counter to remove).
@@ -727,7 +804,7 @@ impl Driver<'_> {
     /// Declines an optional payment, then each further leg the engine poses on
     /// the same resolving stack object: an either-or cost is one `PAY_COST` per
     /// alternative, and one cancel declines the whole of it (CR 118.12a).
-    fn decline_every_leg(&mut self, by: usize) -> Result<(), Refusal> {
+    pub(super) fn decline_every_leg(&mut self, by: usize) -> Result<(), Refusal> {
         let stack = self.stack_count()?;
         self.apply(by, Verb::Choose, vec![Arg::Word("no".into())])?;
         while self.pay_state()? == PaymentPending::Ask(by as u8) && self.stack_count()? == stack {

@@ -633,3 +633,55 @@ fn cast_prepared_casts_the_prepare_spell_copy_once() {
     let (code, out) = once(&card(VAN, "s", "A", "battlefield"), "A cast prepared $s;");
     assert_eq!(code, Code::Illegal, "{out}");
 }
+
+/// A permanent that lets its controller cast from the hand for nothing.
+const FREE_HAND: &str = "730e39e6-c61d-48b5-8827-bfd952bf1be7";
+/// One that does so for a noncreature spell, once each turn.
+const FREE_ONCE: &str = "1a44261a-2b6a-45dc-91a4-b2eb219ba6fb";
+/// One that lets its controller cast a Zombie card from the graveyard, once each turn.
+const GRAVE_ONCE: &str = "20e94d0f-6887-45f8-a137-877011d786c6";
+const ZOMBIE: &str = "1e775053-ab50-4cf7-8eef-e19a6eb79e1b";
+const TWO_CARDS: &str = "273b339c-964b-4a18-8eb5-ceb8abcdfd9e";
+
+/// CR 118.9, 601.3: a rule of a permanent offers the cast, for nothing (mode 701600 of
+/// the suite) or for the mana cost (701591), and the case says which.
+#[test]
+fn a_rule_that_offers_a_cast_is_taken_as_the_case_says() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let free = "choosing { mode_group 1 = [mode 701600]; }";
+    let paid = "choosing { mode_group 1 = [mode 701591]; }";
+    let spells = |rule: &str, card_: &str, zone: &str, mana: &str| {
+        let mut s = card(rule, "rule", "A", "battlefield");
+        s += &card(card_, "one", "A", zone);
+        s += &card(card_, "two", "A", zone);
+        for top in ["l1", "l2", "l3", "l4", "l5"] {
+            s += &card(VAN, top, "A", "library");
+        }
+        s + &format!("mana A = {{ {mana} }};")
+    };
+    let hand = spells(FREE_HAND, TWO_CARDS, "hand", "blue: 1, colorless: 2");
+    ok(
+        &hand,
+        &format!("A cast $one {free}; A cast $two {paid};"),
+        "A.spells_cast = 2",
+    );
+    // For the mana cost twice there is mana for one alone.
+    let (code, out) = once(&hand, &format!("A cast $one {paid}; A cast $two {paid};"));
+    assert_eq!(code, Code::Illegal, "{out}");
+    // Once each turn: the second is not cast for nothing, and still for its cost.
+    let limited = spells(FREE_ONCE, TWO_CARDS, "hand", "blue: 1, colorless: 2");
+    ok(
+        &limited,
+        &format!("A cast $one {free}; A cast $two;"),
+        "A.spells_cast = 2",
+    );
+    let (code, out) = once(&limited, &format!("A cast $one {free}; A cast $two {free};"));
+    assert_eq!(code, Code::Illegal, "{out}");
+    // From the graveyard, once each turn.
+    let grave = spells(GRAVE_ONCE, ZOMBIE, "graveyard", "black: 2, colorless: 2");
+    ok(&grave, "A cast $one;", "$one.zone = battlefield");
+    let (code, out) = once(&grave, "A cast $one; A cast $two;");
+    assert_eq!(code, Code::Illegal, "{out}");
+}

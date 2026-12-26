@@ -116,7 +116,7 @@ the mana part (601.2h).
 | Irreversible mana abilities | Rollback undoes to the mark, then re-emits the kept span: mana abilities that moved a card to or out of a library (not to the stack; since the 2026-11-06 pin only through another object's replacement effect, because 605.1a makes an ability whose own cost or effect does so a stack ability), shuffled or revealed a library, and every earlier mana ability of the cast when a kept one paid a mana cost | Undo everything; forbid such abilities mid-cast | CR 734.1 forbids reversing exactly those; keeping a reversible mana ability is always allowed, which makes the earlier-ability closure legal without tracking which unit paid what |
 | Cost total | One `cost` routine computes base, additional, increases, reductions (118.7), locked at 601.2f into the cost plan | Recompute during payment | CR 601.2f locks it; CR 601.8 and 602.4 then hold for free |
 | Automatic payment | A game option chosen at setup and kept in the store; one deterministic canonical rule over mechanical sources (fewest creatures, fewest sources, lowest ascending slots, with bounded greedy fallback), activated through the window's own path in slot order; the window is posed whenever the rule does not pay | Always pay automatically; a policy outside the engine answering the window | Search and simulation want explicit payment where it matters and none where it does not; going through `activate::begin` keeps the events of the explicit path, and the fallback keeps every non-mechanical choice the seat's. CR 601.2g, 601.2h, 605.3a |
-| Mana abilities | `Activate` frame with the `no_stack` flag; resolves inside the frame; resets the pass counter when activated with priority ([D17](00-decisions.md)); one with a cost part past mana and `{T}` (life, a sacrifice, a discard) also carries `marked` and pays under an undo mark, closed once its effect runs, so a part that fails after `{T}` or another part rolls the whole activation back (734.1) | Put on the stack and resolve at once | CR 605.3b, 117.4; no priority, no `Resolve` frame |
+| Mana abilities | `Activate` frame with the `no_stack` flag; resolves inside the frame; resets the pass counter when activated with priority ([D17](00-decisions.md)); one with a cost part past mana and `{T}` (life, a sacrifice, a discard) also carries `marked` and pays under an undo mark ("How deep"), closed once its effect runs, so a part that fails after `{T}` or another part rolls the whole activation back (734.1) | Put on the stack and resolve at once | CR 605.3b, 117.4; no priority, no `Resolve` frame |
 | Linked abilities | Linked-ability records keyed by (ObjRef, link instance id), written by `LinkSet` and `LinkClear` | One chosen value per object (gorge) | gorge's 607 partial and deviates rows all come from per-object storage. CR 607.1, 607.5 |
 
 </details>
@@ -1593,13 +1593,13 @@ resolved (CR 605.3c).
 **How deep.** The undo buffer holds four marks. The spell or ability that is paid for takes one, and so does each
 mana ability whose cost has a part besides mana and `{T}` (a sacrifice, life), until it has resolved. The frames
 under way hold three together. The fourth is free for a caller: a search opens its own on a posed list and
-answers by number, so the list counts the marks of the frames, not those that are open. The window lists no
-ability that has no mark, and the last one is kept for an ability that the pool pays for now
-(`activate::room::no_mark`). So one such ability can be announced before its mana is there, and a second inside it
-if the pool pays for it. **Not listed:** a second such ability inside the first whose own mana is not there yet; the
-payer makes that mana first. An ability that costs mana and `{T}` alone takes no mark. Past four abilities under
-way the search does not know, and the older tests list only what the pool pays for. The rules know no such
-depth: each ability that the window lists but for the mark is counted (`mutant::limit`), and the way out stays.
+answers by number, so the list counts the marks of the frames, not those that are open. The third is for the ability
+that is being paid for. One announced where only that is left waits for its mana without a mark and takes it as the
+first part of its cost is paid (`activate::room::late`, `room::mark`), for until then it has written nothing. So
+abilities can be announced inside each other as deep as the board allows (CR 602.2b, 605.3a). Given up before that,
+such an ability leaves the mana made for it in the pool, which CR 734.1 allows; one that has its mark takes it back. An
+ability that costs mana and `{T}` alone takes no mark. Past four abilities under way the search does not know, and the
+older tests list only what the pool pays for.
 
 **The way out**, "give the payment up" (CR 601.2h, 734.1), is offered where the walk finds too little
 mana, unless the judge finds a way the listed answers can carry out. The mana cost of a mana ability
@@ -1743,13 +1743,15 @@ Phyrexian symbol) is one question for each. Automatic payment asks it and makes 
 (CR 508.1h, 509.1d), is a question without a play (`Of::Mana`): combat asks it
 ([10](10-combat.md)).
 
-`control::question::offered` puts it in the list of plays: whether a cast or an activated ability that
-is not begun is listed for what it costs. The count over the sources answers where nothing could be
-wanted twice. Everywhere else each way to pay is asked: one yes lists the play, a no to all hides it. At
-`Limit`, and for a play that cannot be asked about yet (`packed::Left`: X, a price that depends on the
-target, the cost of a mode), the judge's answer stands. Each question may cost the same, however many the
-list asks, and no answer is kept, so what it says of a play does not depend on the others. A mana ability
-that costs mana is still the judge's question, out of one budget for the listing (#7517).
+`control::question::offered` puts it in the list of plays: whether a cast or an activated ability that is
+not begun is listed for what it costs. The count over the sources answers where nothing could be wanted
+twice. Everywhere else each way to pay is asked: one yes lists the play, a no to all hides it. At `Limit`,
+and for a play that cannot be asked about yet (`packed::Left`: a part of an ability's cost that reads X, a
+price that depends on the target, the cost of a mode), the judge's answer stands. An ability with `{X}` is
+asked about at the least X that leaves its targets legal (`question_listed::least_x`; CR 107.3a, 601.2c).
+Each question may cost the same, however many the list asks, and no answer is kept, so what it says of a
+play does not depend on the others. A mana ability that costs mana is still the judge's question, out of
+one budget for the listing (#7517).
 
 A spell whose own cost takes more life than there is can still be cast if a mana ability gives enough life
 first, and only a total with mana in it lets one be used (CR 119.4, 601.2g). So a cast for no mana is
@@ -1759,10 +1761,12 @@ once for each price that targets make of it, with all that helps to pay. A sure 
 
 A choice made while a cast is announced is a question of its own (`question::choice`): a target that adds
 to the cost, and how a symbol is paid. The caller works out the total with that choice in it and the life
-its symbols owe; the search says whether that can be paid, with the symbols still to be announced paid some
-way. Where the pool and plain sources alone pay, and the cost takes nothing else, the count is exact and
-nothing is asked. Where the search ends at a limit or cannot hold the play, the older answer stands. CR
-601.2b, 601.2c, 601.2f, 601.2h, 107.4e, 107.4f.
+its symbols owe; the search says whether that can be paid, with the symbols still to be announced paid
+some way. Where the pool and plain sources alone pay, and the cost takes nothing else, the count is exact
+and nothing is asked. How a symbol of an activated ability is paid is asked the same way, each time
+(`activate::flex`; CR 602.2b), and so is the highest X of one, where the count is not exact
+(`xcost::pays_begun`; CR 107.3a, 601.2b). Where the search ends at a limit or cannot hold the play, the
+older answer stands. CR 601.2b, 601.2c, 601.2f, 601.2h, 107.4e, 107.4f.
 
 - **A cost paid from two zones.** Craft exiles permanents or graveyard cards, some of each if need be (CR
   702.167a); a forage is one or the other (CR 701.61a). The play has two parts for it (`Play::split`), and
@@ -1772,15 +1776,27 @@ nothing is asked. Where the search ends at a limit or cannot hold the play, the 
   such a part (CR 601.2g, 601.2h), but never one that takes the source of the ability itself. Where the
   part asks for card types alone, the front face says whether a card will do (CR 712.8a). Where it asks for
   more, or an effect reaches into the graveyard, that step is open.
+- **What is wanting as a play begins.** An ability is in the list though its cost takes cards of the
+  graveyard, or life, that are not there yet, if a mana ability can bring them and the search says that they
+  are enough (`costs::payable_later`; CR 601.2g, 602.2b). The other parts have to be payable at once.
+  So is a spell from the hand whose required cost lacks such cards, and of a cost choice ("forage or pay
+  mana") that way is offered as the spell is announced (`required_cost::refilled`; CR 601.2b).
 - **Open steps.** The search first looks for a way without one. Then it has the rules code make an open
   step after the closed ones before it (`packed::steps`), and asks again on the board that is there
   then: at most 32 real steps a question, 4 open ones along a way, else `Limit(Open)`. A source whose
   units are all of one type is used once for each type that matters. Which types do is told by the fees in
   the table, so a no on a board with a new fee is `Limit(Open)`.
+  While such a step is made no question leaves a choice out, a colour among them (`Env::planned`): the plan
+  names it, or the unit stays any colour until a later step or the total names one.
+  A step after which a permanent is gone that has to stay, as one that was tapped for convoke, is no way
+  (`Steps::kept`; CR 601.2g, 601.2h, 702.51a): the board that is read then would not know of it.
 - **Which open step comes first** (`deep::guess`). The search looks for a way with every open step taken as
   if the records held it, but for the rows that do not say their mana. The first open step on that way
-  is made first, with the type that its mana has there. That is an order and no answer: what the rules code
+  is made first, with the type that its mana has there. A way with more open steps than may still be made
+  one after the other counts only where there is no other. That is an order and no answer: what the rules code
   makes of the step decides, and every other way is searched after it, the same step with another type too.
+  Of these a row that does not say its mana comes first, then the other open rows: where only that mana pays,
+  each step made before it is wasted.
 - **What an open row reads.** While an open row has a condition that moves, or an amount that is not
   told, every step that can change it is open too (`packed::read`), so none is made ahead of it.
 - **An ability whose source leaves.** An ability with a mana cost, no `{T}` and a source that stays can be
@@ -2424,10 +2440,12 @@ the current state and does one of three things: the pool pays, so the payment go
   anything else. The search is asked with the lightest set first (`loss::TIERS`): nothing but the
   sources' own taps and mana; then other permanents tapped; then life; then a permanent in place of
   life; then both. The first plan found is the one carried out. A plan that would take the last of the
-  payer's life is none (`Terms::lives`), so the next set is asked for. A set is left out when no ability
-  that was left out before fits it.
+  payer's life is none (`Terms::lives`), so the next set is asked for. So it is where the real steps of
+  the search run out in a set (`Limit(Open)`): a heavier plan may be found with fewer of them, and each
+  ability that takes something and that it can do without is left out of it. A set is left out when no
+  ability that was left out before fits it.
 - **Still asked.** The window is posed where no plan in those sets pays, or the search does not say
-  (a limit, or a play that its records do not hold). So these stay the player's choice: an ability
+  (the last set ends at its real steps, another limit, or a play that its records do not hold). So these stay the player's choice: an ability
   that discards or exiles a card of the hand, returns a permanent, takes or puts a counter, pays
   energy, or leaves its source tapped through an untap step, or that has any other effect than mana
   and a loss of life; and mana that takes the last of the payer's life (CR 119.4, 704.5a). Modes, X

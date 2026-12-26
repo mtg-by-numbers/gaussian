@@ -21,10 +21,15 @@ mod drive;
 mod ending;
 mod exert;
 mod forms;
+mod held;
+mod left;
+mod legs;
 mod library;
 mod meld;
+mod modes;
 mod moot;
 mod observe;
+mod ordinals;
 mod pay_pick;
 mod payment;
 mod random_order;
@@ -38,7 +43,9 @@ mod splice;
 mod triggers;
 mod turns;
 mod types;
+mod unasked;
 mod units;
+mod unscripted;
 
 pub use types::creature_types;
 
@@ -71,7 +78,8 @@ fn rules() -> String {
 /// Runs one case: its observation text, or why there is none.
 pub fn run(src: &str) -> Result<String, Refusal> {
     let case = case::read(src)?;
-    let (ran, drew) = run_seeded(&case, 0)?;
+    let (ran, probes) = run_seeded(&case, 0)?;
+    let drew = probes != 0;
     // The corpus draws with `sha256_case_id_v1`, which the adapter cannot
     // reproduce, so an answer that another seed changes is a result the corpus
     // did not mean: counted unsupported, never a mismatch.
@@ -83,7 +91,7 @@ pub fn run(src: &str) -> Result<String, Refusal> {
         ));
     }
     if drew && judged {
-        for salt in 1..=RNG_PROBES {
+        for salt in 1..=probes {
             let same = match (&ran, run_seeded(&case, salt)) {
                 (Ok(obs), Ok((Ok(o), _))) => random_order::canon(&o) == random_order::canon(obs),
                 (Err(_), Ok((Err(e), _))) => e.code == Code::Illegal,
@@ -103,10 +111,14 @@ pub fn run(src: &str) -> Result<String, Refusal> {
 /// Extra seeds a case that drew at random is re-run under.
 const RNG_PROBES: u64 = 3;
 
+/// The same for a case that calls a coin (CR 705.2): it is sure to hang on a draw
+/// with two results, which come out alike four times in one of eight.
+const COIN_PROBES: u64 = 16;
+
 /// One run of a case under the seed `salt` selects: its observation or why
-/// there is none, and whether the engine's own generator answered a draw with
-/// several results.
-fn run_seeded(case: &Case, salt: u64) -> Result<(Result<String, Refusal>, bool), Refusal> {
+/// there is none, and the seeds to run it under again: none unless the engine's
+/// own generator answered a draw with several results.
+fn run_seeded(case: &Case, salt: u64) -> Result<(Result<String, Refusal>, u64), Refusal> {
     let mut d = Driver::new(case, salt)?;
     let ran = match drive_case(&mut d, case) {
         Err(e) if e.code == Code::Illegal => Err(d.classify_skew(e)),
@@ -118,7 +130,12 @@ fn run_seeded(case: &Case, salt: u64) -> Result<(Result<String, Refusal>, bool),
         let end = if ran.is_ok() { "legal" } else { "other" };
         crate::run::engine::acted::write(&case.id, end, &ids, &d.eng.acted(ids.len()));
     }
-    Ok((ran, d.eng.fallback_draws() != (0, 0)))
+    let probes = match d.eng.fallback_draws() {
+        (0, 0) => 0,
+        _ if d.auto_choice.offers.coin_called => COIN_PROBES,
+        _ => RNG_PROBES,
+    };
+    Ok((ran, probes))
 }
 
 fn drive_case(d: &mut Driver<'_>, case: &Case) -> Result<(), Refusal> {
@@ -126,7 +143,7 @@ fn drive_case(d: &mut Driver<'_>, case: &Case) -> Result<(), Refusal> {
         if *a == Act::AssertReplay {
             d.assert_replay(i)?;
         } else {
-            d.act(i, a)?;
+            d.act(i, a).map_err(|e| skew::early(case, i, e))?;
         }
     }
     d.settle_end()?;
@@ -365,6 +382,8 @@ struct Driver<'a> {
     /// The stack depth a settling stopped short of at a non-priority decision (a
     /// trigger's target); the choice that answers it resumes settling to it.
     resume_to: Option<usize>,
+    /// How many objects the stack held as the cast or activation being driven began.
+    depth: usize,
     /// Who said yes to a copy for which seat, and what the copy attacks
     /// (CR 702.116a), since the last action that is no answer.
     copies: Vec<(usize, u8, Target)>,
@@ -388,6 +407,14 @@ struct Driver<'a> {
     picked: Vec<usize>,
     /// What cards put back into a library keep between answers.
     library: library::State,
+    /// The seat and the engine's ordinals of the triggers it has ordered and the
+    /// engine has not asked to place yet ([`triggers`]).
+    order: Option<(usize, Vec<u32>)>,
+    /// What the activation under way names and the engine has not asked yet.
+    held: Option<held::Held>,
+    /// Set in a probe game: the colours the action under way asks, and the
+    /// choices of the last one ([`held`]).
+    counting: Option<(held::ColourAsks, Vec<u32>)>,
 }
 
 impl<'a> Driver<'a> {
@@ -457,6 +484,7 @@ impl<'a> Driver<'a> {
             spliced: Vec::new(),
             option_false: false,
             mana_floor: None,
+            depth: 0,
             resume_to: None,
             copies: Vec::new(),
             at: 0,
@@ -468,6 +496,9 @@ impl<'a> Driver<'a> {
             auto_choice: choice::AutoChoiceSnap::default(),
             picked: Vec::new(),
             library: library::State::default(),
+            order: None,
+            held: None,
+            counting: None,
         })
     }
 

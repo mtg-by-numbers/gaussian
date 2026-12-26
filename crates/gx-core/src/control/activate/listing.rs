@@ -293,7 +293,7 @@ fn list_ability<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             && !bar.bars(slot, &ab)
             && !(paying && room::short(cx.g) && room::withholds(&ab))
             && try_ready_in(cx, seat, slot, &ab, paying, af, i.saturating_add(1))?
-            && !(paying && room::drops(cx, (seat, slot), &ab)?)
+            && !(paying && room::drops(cx, &ab))
             && !sink.push(code(cls, operand(slot, i)))
         {
             return Ok(Some(false));
@@ -370,7 +370,7 @@ fn ready_to_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !ab.mana || held || !super::try_ready(cx, seat, slot, &bare, true)? {
         return Ok(None);
     }
-    Ok(Some(!room::no_mark(cx, (seat, slot), &ab)?))
+    Ok(Some(!room::no_mark(cx, &ab)))
 }
 
 /// Appends the mana abilities `seat` may activate while paying (CR 601.2g,

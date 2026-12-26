@@ -490,14 +490,12 @@ fn a_queued_extra_turn_is_listed_before_the_turns_the_fixture_declared() {
     has(&out, &["turn.upcoming_players = [A, B, A]"]);
 }
 
+/// CR 205.3m: the list holds the newest creature types, and writes a plain apostrophe.
 #[test]
-fn creature_types_follow_the_rules_release() {
-    use gx_scenario::vizier::creature_types;
-    let pin = creature_types(gx_oracle::vizier::CORPUS_RULES);
-    assert!(pin.iter().any(|n| n == "C\u{2019}tan") && pin.iter().any(|n| n == "Shi\u{2019}ar"));
-    assert!(!pin.iter().any(|n| n.contains('\'') || n == "Klingon" || n == "Q" || n == "Officer"));
-    assert!(pin.iter().any(|n| n == "Zombie") && pin.windows(2).all(|w| w[0] < w[1]));
-    let newer = creature_types("mcr-2026-11-06");
-    assert!(newer.iter().any(|n| n == "C'tan") && newer.iter().any(|n| n == "Klingon"));
-    assert_eq!(newer.len(), pin.len() + 43);
+fn creature_types_are_the_engines_own_list() {
+    let all = gx_scenario::vizier::creature_types();
+    for n in ["C'tan", "Shi'ar", "Klingon", "Time Lord", "Zombie"] {
+        assert!(all.iter().any(|t| t == n), "{n}");
+    }
+    assert!(all.windows(2).all(|w| w[0] < w[1]));
 }

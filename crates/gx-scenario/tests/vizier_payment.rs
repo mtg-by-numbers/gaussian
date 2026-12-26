@@ -133,11 +133,18 @@ fn defs_spend_from_activate_cancel_and_sticky_mana() {
     let bc = format!(
         "mana A = {{ red: 1 }};\ncard oracle \"{JAB}\" as $j {{ owner = A; zone = A.hand; }}"
     );
+    // The mana of the state stays for steps the adapter moves through, not past a step that the
+    // case's own passes end (CR 500.5).
     check(
         &bc,
-        "A pass priority;\nB pass priority;\nA cast $j targeting B;",
+        "A attack [] at B;\nA cast $j targeting B;",
         &["B.life = 18"],
     );
+    let passed = run_once(
+        &bc,
+        "A pass priority;\nB pass priority;\nA cast $j targeting B;",
+    );
+    assert_eq!(passed.0, Code::Illegal);
     assert_eq!(run_once(&bc, "A cancel decision;").0, Code::Illegal);
 
     let opt = format!(

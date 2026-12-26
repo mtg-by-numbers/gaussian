@@ -121,8 +121,12 @@ pub enum Act {
         /// otherwise the created token).
         creating: Option<String>,
         targets: Vec<Target>,
+        /// The size of each `target_group`, in order (empty for `targeting`).
+        groups: Vec<usize>,
         /// `mode_group N = [mode K]`: the modes picked, one-based (CR 700.2).
         modes: Vec<u32>,
+        /// `divisions N = [3, 2]`: each target's share of a divided amount (CR 601.2d).
+        divisions: Vec<u32>,
         costs: Vec<(&'static str, String)>,
         producing: Option<String>,
         x: Option<u32>,
@@ -181,6 +185,8 @@ pub enum Act {
     /// A word answer: a colour, a type, an option's name, or `true` / `false`.
     ChooseWord {
         by: usize,
+        /// The object the choice is `for`: the source that asks, or whose replacement effect is meant.
+        of: String,
         word: String,
     },
     /// `P payment ...`: one step inside an open payment (CR 118.12, 601.2g-h).

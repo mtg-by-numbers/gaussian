@@ -1,0 +1,54 @@
+# The spell costs {1}{B} and a forage or {B} more. Two cards lie in the graveyard, and one land adds {B}, so
+# {B} more can't be paid. A creature gives itself up for {C}{C} while the cost is paid: that is mana for {1},
+# and its card is the third one. So the spell can be cast, and the forage is the way that is announced,
+# though it could not be paid yet at that point (CR 601.2g, 601.2h, 701.61a).
+scenario a-spell-that-forages-or-costs-more-is-castable-where-a-creature-given-up-for-its-mana-is-the-third-card
+cites 601.2g 601.2h
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana graveyard sacrifice oracle
+def "Card A" oracle c338eedb-9b70-4b77-b5d6-8ea74b7bea3e
+def "Card B" oracle 68ac061a-e4a3-46df-9169-62f6a8481584
+def "Card C" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Card D" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Card E" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @spell
+card p1 battlefield "Card B" as @giver
+card p1 battlefield "Card D" as @swamp
+card p1 battlefield "Card C" as @l1
+card p1 graveyard "Filler Card" as @y1
+card p1 graveyard "Filler Card" as @y2
+card p2 battlefield "Card E" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell target @bear
+
+[expect]
+decision p1 choose
+offered activate @giver 0
+
+[actions]
+p1 activate @giver ability 0
+p1 activate @swamp ability 0
+p1 choose done
+p1 choose @y1
+p1 choose @y2
+p1 choose @giver
+
+[expect]
+decision p1 priority
+zone @spell stack
+zone @giver exile
+zone @y1 exile
+zone @y2 exile
+untapped @l1

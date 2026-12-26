@@ -67,6 +67,9 @@ impl Driver<'_> {
         by: usize,
         kind: &Payment,
     ) -> Result<(), Refusal> {
+        if self.payment_amount(at, by, kind)? {
+            return Ok(());
+        }
         let open = self.paid_mana(by)?;
         let before = self.pool_of(by)?;
         self.payment(at, by, kind)?;

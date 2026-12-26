@@ -166,6 +166,34 @@ impl Driver<'_> {
         true
     }
 
+    /// The pick of a bolster with one creature of the least toughness: the
+    /// engine put the counters on it without posing a choice, so the named
+    /// creature has more of them than before the action (CR 701.39a).
+    pub(super) fn consume_sole_bolster(&mut self, by: usize, read: &GameRead, alias: &str) -> bool {
+        let Some(handle) = self.handles.get(alias).cloned() else {
+            return false;
+        };
+        // One the case picked got its counters from that pick.
+        let slot = self.eng.handle_slot(&handle);
+        if slot.is_none_or(|s| self.auto_choice.explicit_slots.contains(&s)) {
+            return false;
+        }
+        let now = read
+            .zones
+            .iter()
+            .filter(|z| z.0 == crate::dsl::Zone::Battlefield)
+            .flat_map(|z| &z.2)
+            .find(|o| o.controller == by as u8 && o.handles.contains(&handle))
+            .map_or(0, plus_one_count);
+        // A creature that was not there before was not on the list.
+        let Some(before) = self.auto_choice.plus_one.get_mut(&handle) else {
+            return false;
+        };
+        let more = now > *before;
+        *before = now;
+        more
+    }
+
     /// The pick of a manifest dread that had one card to look at: the engine
     /// put it onto the battlefield face down without posing a choice, so the
     /// named card is a face-down permanent of the chooser's that no earlier

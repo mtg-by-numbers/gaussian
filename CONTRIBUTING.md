@@ -163,10 +163,10 @@ tools/gate.sh                    # the pull request set: static, lint, and the t
 
 | When | Status | Runs |
 |---|---|---|
-| Pull request (non-draft, from this repository) | `pr` | `static`, `lint`, `test` over the crates the diff touches and those that depend on them |
+| Pull request (non-draft, from this repository) | `pr` | `static`, `lint`, `test` over the crates the diff touches and those that depend on them, without the crates that only play the engine (`tools/ci/scope.py`, `PLAYERS`) |
 | Every 2 hours on main (dispatched by the operator's daemon; the repository's own cron is best effort) | none (the run's conclusion is the result) | all four groups: `static`, `lint`, `test` (sharded); `bench` says SKIP unless a hand run passes `-f bench=true` |
 | 07:00 UTC on main (dispatched by the operator's daemon) | none (a held row or a failed shard turns the run red and freezes merging) | `pins.yml`: every bench row measured (instruction counts, built once, then sharded into 30-minute jobs (the one exception to the 10-minute cap, D-BENCH-DAILY-1221)), the gated rows checked against their pins, the rest re-pinned once by the bot's pull request |
-| Push to main | no gate and no status | `pins.yml` (census, stream, coverage; never the bench), `pages.yml` and `image.yml` start on their own paths; the 2-hourly run is the backstop |
+| Push to main | no gate and no status | `image.yml` starts on its own paths; `pins.yml` and `pages.yml` run once a day; the 2-hourly run is the backstop |
 
 **Landing runs outside this repository.** The `pr` check is all the repository itself does: no file here
 merges, dispatches the backstop or the bench run, or freezes main on red (no pull request is measured). The

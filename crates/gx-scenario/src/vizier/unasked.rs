@@ -1,0 +1,151 @@
+//! `gx-scenario::vizier::unasked`: answers to questions the engine does not
+//! ask, because only one answer is possible
+//! ([docs/compliance.md](../../../../docs/compliance.md#driving)).
+
+use super::Driver;
+use crate::dsl::Zone;
+use crate::run::engine::{GameRead, ObjectRead};
+use gx_oracle::vizier::Refusal;
+use gx_oracle::vizier::case::Act;
+
+/// The objects on the battlefield.
+fn battlefield(read: &GameRead) -> impl Iterator<Item = &ObjectRead> {
+    (read.zones.iter())
+        .filter(|z| z.0 == Zone::Battlefield)
+        .flat_map(|z| &z.2)
+}
+
+/// The loyalty counters on `o`.
+pub(super) fn loyalty(o: &ObjectRead) -> u32 {
+    let of = |(k, n): &(String, u32)| k.eq_ignore_ascii_case("loyalty").then_some(*n);
+    o.counters.iter().find_map(of).unwrap_or(0)
+}
+
+/// The planeswalker bit of `ObjectRead::types` (CR 300.1).
+const PLANESWALKER: u16 = 1 << 11;
+
+/// The offers a case may still decline though the engine made none.
+#[derive(Default)]
+pub(super) struct Offers {
+    /// Spells and abilities that had resolved before the last action that is no
+    /// answer.
+    resolved: u32,
+    declined: u32,
+    /// The length of the event log then, and the coins called since.
+    log: u64,
+    called: usize,
+    /// Whether any answer of the case called a coin.
+    pub(super) coin_called: bool,
+}
+
+impl Driver<'_> {
+    pub(super) fn snapshot_offers(&mut self) {
+        let (log, resolved) = self.eng.auto_choice_log().unwrap_or((0, 0));
+        self.auto_choice.offers = Offers {
+            resolved,
+            log,
+            coin_called: self.auto_choice.offers.coin_called,
+            ..Offers::default()
+        };
+    }
+
+    fn resolved(&self) -> u32 {
+        self.eng.auto_choice_log().map_or(0, |(_, r)| r)
+    }
+
+    /// Whether `word` is the call of a coin `by` flipped, heads or tails (CR 705.2):
+    /// the engine flips and asks nothing, the same chance. Once for each coin. The
+    /// flip is a random draw, so a case whose result hangs on it is not judged
+    /// (`rng:sha256-case-id`).
+    pub(super) fn calls_a_coin(&mut self, by: usize, word: &str) -> bool {
+        let offers = &mut self.auto_choice.offers;
+        let boolean = word.eq_ignore_ascii_case("true") || word.eq_ignore_ascii_case("false");
+        if !boolean || offers.called >= self.eng.coins_since(offers.log, by as u8) {
+            return false;
+        }
+        offers.called += 1;
+        offers.coin_called = true;
+        true
+    }
+
+    /// Whether `word` is a `false` to a "you may" there was nothing to take for:
+    /// the engine asks nothing (CR 608.2d), and taking nothing is what happened.
+    /// Once for each spell or ability that resolved; `true` stays refused, since the
+    /// case then says something could be taken.
+    pub(super) fn declines_no_offer(&mut self, word: &str) -> Result<bool, Refusal> {
+        let resolved = self.resolved();
+        let offers = &mut self.auto_choice.offers;
+        if !word.eq_ignore_ascii_case("false")
+            || offers.declined >= resolved.saturating_sub(offers.resolved)
+        {
+            return Ok(false);
+        }
+        offers.declined += 1;
+        self.at_priority()
+    }
+
+    /// The token an instruction made or added loyalty to, named by the case where
+    /// the engine asks nothing: the one something became attached to as it was
+    /// created (CR 701.3a), or the only planeswalker token of `by`'s, with more
+    /// loyalty than before the action.
+    pub(super) fn consume_sole_token(&mut self, by: usize, read: &GameRead, alias: &str) -> bool {
+        let Some(handle) = self.handles.get(alias).cloned() else {
+            return false;
+        };
+        let mine = |o: &&ObjectRead| o.token() && usize::from(o.controller) == by;
+        let Some(o) = battlefield(read)
+            .filter(mine)
+            .find(|o| o.handles.contains(&handle))
+        else {
+            return false;
+        };
+        let before = self.auto_choice.loyalty.get(&handle).copied();
+        let walker = |o: &&ObjectRead| o.types & PLANESWALKER != 0;
+        let grew = walker(&o)
+            && battlefield(read).filter(mine).filter(walker).count() == 1
+            && loyalty(o) > before.unwrap_or(0);
+        let host = before.is_none() && self.eng.has_attached(o.slot);
+        let taken = &mut self.auto_choice.consumed_slots;
+        if !(grew || host) || taken.contains(&o.slot) {
+            return false;
+        }
+        taken.push(o.slot);
+        true
+    }
+
+    /// The land `by` played last and the subtypes of the cards it may be shown,
+    /// when it is one that enters tapped unless a card is revealed (CR 614.12).
+    fn reveal_land(&mut self, by: usize) -> Option<(String, Vec<String>)> {
+        let before = self.case.actions[..self.at]
+            .iter()
+            .rfind(|a| !matches!(a, Act::Checkpoint | Act::AssertReplay));
+        let Some(Act::Play { by: p, card, .. }) = before else {
+            return None;
+        };
+        let handle = self.handles.get(card)?.clone();
+        let shown = self.eng.shown_to_enter(&handle);
+        (*p == by && !shown.is_empty()).then_some((handle, shown))
+    }
+
+    /// Whether answer 1, "none", to the "you may reveal a card" of a land just
+    /// played is what happened: the hand holds no card it may be shown, so the
+    /// engine asks nothing, and the land came in tapped (CR 614.12).
+    pub(super) fn showed_no_card(&mut self, by: usize, n: i64) -> Result<bool, Refusal> {
+        if n != 1 || !self.at_priority()? {
+            return Ok(false);
+        }
+        let Some((land, shown)) = self.reveal_land(by) else {
+            return Ok(false);
+        };
+        let read = self.read()?;
+        let none_to_show = (read.zones.iter())
+            .filter(|z| z.0 == Zone::Hand && z.1.map(usize::from) == Some(by))
+            .flat_map(|z| &z.2)
+            .all(|o| !o.all_creature_types && !o.subtypes.iter().any(|s| shown.contains(s)));
+        let tapped = (read.zones.iter())
+            .filter(|z| z.0 == Zone::Battlefield)
+            .flat_map(|z| &z.2)
+            .any(|o| o.handles.contains(&land) && o.tapped());
+        Ok(none_to_show && tapped)
+    }
+}
