@@ -5,12 +5,15 @@
 #
 #   tools/static/report.sh [coverage|mutants|mutants-sweep|advisories|headroom|hotspots|defects|all]   # default: all
 #
-#   coverage       cargo-llvm-cov over the workspace's tests, lines covered per crate
+#   coverage       cargo-llvm-cov over one of 12 fixed groups of the workspace's crates, named in the
+#                  output; by hand only (`pins.yml` measures coverage in CI). Fails on timeout, tool error, or 0 lines measured (#6579).
+#                  REPORT_COVERAGE_SHARD=K or REPORT_COVERAGE_CRATES="a b" overrides the rotation.
 #   mutants        cargo-mutants over core crate changes since the merge base with
-#                  BASE (default origin/main): every Nth of them, at most MUTANTS_MAX, judged by
-#                  `cargo test -p gx-scenario --test tests real::`. Under 25% of those tested
-#                  fails (#6579); survivors never do. REPORT_IN_PLACE=1 mutates this checkout, a
-#                  CI job's, and so keeps its build; else a scratch copy builds everything again.
+#                  BASE (default origin/main): every Nth of them, at most MUTANTS_MAX (shard
+#                  MUTANTS_SHARD_INDEX, default 0), judged by `cargo test -p gx-scenario --test
+#                  tests real::`. Under 25% of those tested fails (#6579); survivors never do.
+#                  REPORT_IN_PLACE=1 mutates this checkout, a CI job's, and so keeps its build;
+#                  else a scratch copy builds everything again.
 #   mutants-sweep  rotating whole-engine sweep over crates/gx-core/src and
 #                  crates/gx-view/src, shard K/N derived from HEAD's committer date
 #                  (N=${MUTANTS_SWEEP_SHARDS:-48}), judged by `gx-scenario --test tests real::`
@@ -44,7 +47,7 @@
 # REPORT_COVERAGE_LCOV=FILE overrides the all-inputs LCOV used to classify survivors;
 # REPORT_PREV=DIR holds the last run's checkers artifact (default $REPORT_OUT/previous);
 # REPORT_BIN=DIR holds the checker binaries (default $CARGO_TARGET_DIR/fast, else target/fast); the deadlines in seconds are
-# CHECKERS_BUILD_DEADLINE (240), RELATIONS_DEADLINE (110), OFFERS_DEADLINE (90), CMDR_DEADLINE (40), and
+# COVERAGE_DEADLINE (480), CHECKERS_BUILD_DEADLINE (240), RELATIONS_DEADLINE (300), OFFERS_DEADLINE (90), CMDR_DEADLINE (40), and
 # OFFERS_ARGS is the fixed sample of decisions (default `--seeds 16 --every 1 --turns 12 --budget 300`);
 # REPORT_NO_TOOLS=1 skips the tool install (the tests set it).
 #
@@ -116,17 +119,94 @@ cleanup_mutants() {
 	sweep_scratch
 }
 
+# Twelve fixed shards covering all 23 workspace crates (Cargo.toml [workspace] members):
+# heavy crates run alone; lighter crates are grouped so each shard fits a 10-minute cap (#6579).
+COVERAGE_SHARDS=(
+	"gx-core"
+	"gx-scenario"
+	"gx-front"
+	"gx-compile"
+	"gx-search"
+	"gx-bench"
+	"gx-view"
+	"gx-train"
+	"gx-server gx-web gx-client"
+	"gx-state gx-prog gx-alloc gx-simd"
+	"gx-run gx-infer"
+	"gx-oracle gx-encode gx-policy gx-blob gx-log gx-ir"
+)
+
 coverage() {
 	echo "== coverage [tier: report]"
-	cargo llvm-cov --quiet --workspace --json --summary-only --output-path "$OUT/coverage.json" >"$OUT/coverage.log" 2>&1 || {
-		tail -20 "$OUT/coverage.log"
+	local n_shards=${#COVERAGE_SHARDS[@]} crates="" label="" k="" ct slot
+	if [ -n "${REPORT_COVERAGE_CRATES:-}" ]; then
+		crates=$REPORT_COVERAGE_CRATES
+		label="crates: $crates"
+	else
+		if [ -n "${REPORT_COVERAGE_SHARD:-}" ]; then
+			k=${REPORT_COVERAGE_SHARD%%/*}
+			if ! [[ "$k" =~ ^[0-9]+$ ]] || [ "$k" -ge "$n_shards" ]; then
+				fail_line "coverage: FAIL: invalid REPORT_COVERAGE_SHARD='$REPORT_COVERAGE_SHARD' (want 0..$((n_shards - 1)))"
+				return 0
+			fi
+		else
+			if [ -n "${REPORT_HEAD_TIME:-}" ]; then
+				ct=$REPORT_HEAD_TIME
+			else
+				ct=$(git show -s --format=%ct HEAD 2>/dev/null || echo 0)
+			fi
+			[[ "$ct" =~ ^[0-9]+$ ]] || ct=0
+			slot=$((ct / 10800))
+			k=$((slot % n_shards))
+		fi
+		crates=${COVERAGE_SHARDS[$k]}
+		label="shard $k/$n_shards (crates: $crates)"
+	fi
+	echo "coverage: $label"
+	local pkg_args=() c
+	for c in $crates; do
+		pkg_args+=(-p "$c")
+	done
+	if [ "${#pkg_args[@]}" -eq 0 ]; then
+		fail_line "coverage: FAIL: no crates selected ($label)"
 		return 0
-	}
-	python3 - "$OUT/coverage.json" "$PWD" <<'EOF'
+	fi
+	local secs=${COVERAGE_DEADLINE:-480} rc=0 t0=$SECONDS
+	rm -f "$OUT/coverage.json" "$OUT/coverage.log"
+	if [ "$secs" -gt 0 ] && command -v timeout >/dev/null 2>&1; then
+		timeout --signal=TERM --kill-after=20 "$secs" \
+			env CARGO_INCREMENTAL=0 cargo llvm-cov --quiet "${pkg_args[@]}" --json --summary-only --output-path "$OUT/coverage.json" \
+			>"$OUT/coverage.log" 2>&1 || rc=$?
+	else
+		CARGO_INCREMENTAL=0 cargo llvm-cov --quiet "${pkg_args[@]}" --json --summary-only --output-path "$OUT/coverage.json" \
+			>"$OUT/coverage.log" 2>&1 || rc=$?
+	fi
+	case $rc in
+	0) ;;
+	124 | 137 | 143)
+		tail -20 "$OUT/coverage.log"
+		fail_line "coverage: FAIL: stopped at the ${secs}s deadline ($label)"
+		return 0
+		;;
+	*)
+		tail -20 "$OUT/coverage.log"
+		fail_line "coverage: FAIL: cargo llvm-cov exit $rc ($label)"
+		return 0
+		;;
+	esac
+	python3 - "$OUT/coverage.json" "$PWD" <<'EOF' || {
 import json, sys
-data, root = json.load(open(sys.argv[1])), sys.argv[2].rstrip("/") + "/"
+try:
+    data = json.load(open(sys.argv[1], encoding="utf-8"))
+except (OSError, ValueError) as err:
+    print(f"coverage: bad json ({err})", file=sys.stderr)
+    sys.exit(2)
+root = sys.argv[2].rstrip("/") + "/"
+entries = data.get("data") or []
+if not entries:
+    sys.exit(2)
 per = {}
-for f in data["data"][0]["files"]:
+for f in entries[0].get("files") or []:
     name = f["filename"].removeprefix(root)
     if not name.startswith("crates/"):
         continue
@@ -134,11 +214,18 @@ for f in data["data"][0]["files"]:
     lines = f["summary"]["lines"]
     c, n = per.get(crate, (0, 0))
     per[crate] = (c + lines["covered"], n + lines["count"])
+t = (entries[0].get("totals") or {}).get("lines") or {}
+total_count = int(t.get("count", 0) or 0)
+if total_count <= 0 or not per:
+    sys.exit(2)
 for crate, (c, n) in sorted(per.items()):
     print(f"coverage: {crate:12} {c:6}/{n:<6} lines {100 * c / n if n else 0:5.1f}%")
-t = data["data"][0]["totals"]["lines"]
 print(f"coverage: total        {t['covered']:6}/{t['count']:<6} lines {t['percent']:5.1f}%")
 EOF
+		fail_line "coverage: FAIL: 0 lines measured ($label)"
+		return 0
+	}
+	echo "coverage: done ($label, $((SECONDS - t0))s)"
 }
 
 # Run a command in its own process group under an inner deadline, redirecting to a log file.
@@ -205,7 +292,7 @@ run_mutants_corpus() {
 	mkdir -p "$SCRATCH"
 	sweep_scratch
 	sweep_legacy
-	export TMPDIR=$SCRATCH
+	export TMPDIR=$SCRATCH CARGO_INCREMENTAL=0
 	trap cleanup_mutants EXIT
 	trap 'cleanup_mutants; exit 143' TERM
 	trap 'cleanup_mutants; exit 130' INT
@@ -275,21 +362,33 @@ mutants() {
 		echo "mutants: no core Rust change since the merge base; nothing to mutate"
 		return 0
 	fi
-	local crates n shards shard_count
+	local crates n shards shard_count idx=${MUTANTS_SHARD_INDEX:-0} pkg_args=() c
 	crates=$(grep -oE '^\+\+\+ b/crates/[^/]+' "$diff" | sort -u | sed 's|.*/||' | tr '\n' ' ')
 	echo "mutants: changed crates: $crates"
-	n=$(cargo mutants --in-diff "$diff" --list 2>/dev/null | wc -l)
+	for c in $crates; do
+		pkg_args+=(-p "$c")
+	done
+	if ! [[ "$idx" =~ ^[0-9]+$ ]]; then
+		fail_line "mutants: FAIL: invalid MUTANTS_SHARD_INDEX='$idx'"
+		return 0
+	fi
+	n=$(cargo mutants --in-diff "$diff" "${pkg_args[@]}" --list 2>/dev/null | wc -l)
 	if [ "$n" -eq 0 ]; then
 		echo "mutants: 0 mutants in the diff; nothing to mutate"
 		return 0
 	fi
 	shards=$(((n + MUTANTS_MAX - 1) / MUTANTS_MAX))
 	[ "$shards" -ge 1 ] || shards=1
-	shard_count=$(((n + shards - 1) / shards))
-	echo "mutants: $n mutants in the diff; testing $shard_count, spread evenly (shard 0/$shards)"
-	local args=(--in-diff "$diff" --sharding=round-robin) tried
+	if [ "$idx" -ge "$shards" ]; then
+		echo "mutants: $n mutants in the diff; shard $idx/$shards has no mutants (covered by earlier shards)"
+		printf 'status=none-tested\ntried=0\nsurvived=0\nexpected=0\n' >"$OUT/mutants-summary.txt"
+		return 0
+	fi
+	shard_count=$(((n - idx + shards - 1) / shards))
+	echo "mutants: $n mutants in the diff; testing $shard_count, spread evenly (shard $idx/$shards)"
+	local args=(--in-diff "$diff" "${pkg_args[@]}" --sharding=round-robin) tried
 	[ -z "${REPORT_IN_PLACE:-}" ] || args+=(--in-place)
-	run_mutants_corpus "0/$shards" "$shard_count" "${args[@]}"
+	run_mutants_corpus "$idx/$shards" "$shard_count" "${args[@]}"
 	tried=$(sed -n 's/^tried=//p' "$OUT/mutants-summary.txt")
 	[ $((${tried:-0} * 4)) -ge "$shard_count" ] || fail_line "mutants: FAIL: ${tried:-0} of $shard_count mutants tested, under 25%"
 }
@@ -346,18 +445,25 @@ checkers_build() {
 	[ -z "${REPORT_NO_BUILD:-}" ] || return 0
 	local secs=${CHECKERS_BUILD_DEADLINE:-240} t0=$SECONDS rc=0 b missing=()
 	mkdir -p "$CHK"
+	# CARGO_INCREMENTAL=0 lets sccache cache the fast profile (Cargo.toml sets incremental = true).
+	# RUST_MIN_STACK=33554432 avoids an LLVM ScalarEvolution stack overflow in rustc 1.98 on gx-scenario (#6579).
 	timeout --signal=TERM --kill-after=10 "$secs" \
+		env CARGO_INCREMENTAL=0 RUST_MIN_STACK="${RUST_MIN_STACK:-33554432}" \
 		cargo build --profile fast -j "${GX_JOBS:-4}" -p gx-scenario --bin gx-template -p gx-bench --bin gx-bench --bin offers \
 		>"$CHK/build.log" 2>&1 || rc=$?
-	tail -3 "$CHK/build.log"
 	for b in "${CHECKER_BINS[@]}"; do [ -x "$BIN/$b" ] || missing+=("$b"); done
-	if [ "${#missing[@]}" -gt 0 ]; then
+	if [ "$rc" -ne 0 ] || [ "${#missing[@]}" -gt 0 ]; then
+		grep -E '^(error|note: rustc|help: .*RUST_MIN_STACK|sccache:)' "$CHK/build.log" 2>/dev/null | tail -10
+		tail -3 "$CHK/build.log"
+		local miss_note=""
+		[ "${#missing[@]}" -eq 0 ] || miss_note="; no ${missing[*]} in $BIN"
 		case $rc in
-		124 | 137 | 143) fail_line "checkers-build: FAIL: stopped at the ${secs}s deadline; no ${missing[*]} in $BIN" ;;
-		*) fail_line "checkers-build: FAIL: cargo exit $rc; no ${missing[*]} in $BIN (log: $CHK/build.log)" ;;
+		124 | 137 | 143) fail_line "checkers-build: FAIL: stopped at the ${secs}s deadline${miss_note}" ;;
+		*) fail_line "checkers-build: FAIL: cargo exit $rc${miss_note} (log: $CHK/build.log)" ;;
 		esac
 		return 0
 	fi
+	tail -3 "$CHK/build.log"
 	echo "checkers-build: ${#CHECKER_BINS[@]} of ${#CHECKER_BINS[@]} binaries in $BIN ($((SECONDS - t0))s, cargo exit $rc)"
 }
 
@@ -420,7 +526,7 @@ checker_end() {
 
 relations() {
 	echo "== relations [tier: report]"
-	local secs=${RELATIONS_DEADLINE:-110}
+	local secs=${RELATIONS_DEADLINE:-300}
 	rm -rf "$CHK/relations" "$CHK/relations.keys" "$CHK/relations.log"
 	checker_run relations "$secs" gx-template --relations --out "$CHK/relations"
 	# stderr lines: `rotate: finding PATH (Rotate(1)): why`; the key leaves out the why.
