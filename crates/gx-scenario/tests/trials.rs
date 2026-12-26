@@ -2,7 +2,8 @@
 //! (docs/hld/05-cast-resolve.md "Automatic payment"; `gx_core::control::real`): it ends with the same
 //! result and the same state as without them, and at every decision one state gives one list,
 //! whether `derived` is as it was, has its memos emptied, or is built from zero. A debug build
-//! only: the trials are compiled out of any other.
+//! only: the trials are compiled out of any other. The scenarios are played in [`PARTS`] parts, each a
+//! target of its own (`shards` in BUILD.bazel).
 
 gx_alloc::install!();
 
@@ -16,15 +17,55 @@ use gx_scenario::run::{self, CoreEngine, Outcome, RunResult, trials};
 #[cfg(debug_assertions)]
 type End = (RunResult, Option<Vec<u8>>);
 
+/// How many parts play the scenarios: one test each.
+#[cfg(debug_assertions)]
+const PARTS: usize = 3;
+
+/// The scenarios of part `n`.
+#[cfg(debug_assertions)]
+fn files_of(root: &std::path::Path, n: usize) -> Vec<std::path::PathBuf> {
+    let all = run::files(root).into_iter().enumerate();
+    all.filter(|(i, _)| i % PARTS == n)
+        .map(|(_, p)| p)
+        .collect()
+}
+
+/// Together the parts play each scenario once.
 #[test]
-fn trials_inside_every_listing_change_nothing() {
+#[cfg(debug_assertions)]
+fn the_parts_together_play_each_scenario_once() {
+    let root = ledger::root().expect("repo root");
+    let mut played: Vec<_> = (0..PARTS).flat_map(|n| files_of(&root, n)).collect();
+    let mut all = run::files(&root);
+    played.sort();
+    all.sort();
+    assert!(all.len() > 1000 && played == all);
+}
+
+#[test]
+fn trials_inside_every_listing_change_nothing_shard_a() {
+    part(0);
+}
+
+#[test]
+fn trials_inside_every_listing_change_nothing_shard_b() {
+    part(1);
+}
+
+#[test]
+fn trials_inside_every_listing_change_nothing_shard_c() {
+    part(2);
+}
+
+/// Plays part `n`.
+fn part(n: usize) {
     #[cfg(not(debug_assertions))]
-    eprintln!("trials: SKIP: a debug build only");
+    eprintln!("trials: SKIP: a debug build only, part {n}");
     #[cfg(debug_assertions)]
     {
         let root = ledger::root().expect("repo root");
         let inputs = ledger::inputs(&root).expect("ledger inputs");
-        let files = run::files(&root);
+        let files = files_of(&root, n);
         let once = |path: &std::path::PathBuf| -> End {
             let mut engine = CoreEngine::new();
             let result = run::run_file(&root, path, &inputs.pin, &mut engine);

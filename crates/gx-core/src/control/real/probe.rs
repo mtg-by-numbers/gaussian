@@ -41,14 +41,15 @@ pub mod place {
 }
 
 /// Tries every mana ability of `seat`'s permanents, each alone and the first with each other one
-/// after it, where the switch is on.
+/// after it, where the switch is on and the place is one of those that are tried ([`switch::here`]).
 pub fn here<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
 ) -> Result<(), StepError> {
-    if !switch::arm(false) {
+    if !switch::armed() || !switch::here() {
         return Ok(());
     }
+    switch::arm(false);
     let r = every(cx, seat);
     switch::arm(true);
     r

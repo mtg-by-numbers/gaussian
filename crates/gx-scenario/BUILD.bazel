@@ -351,6 +351,7 @@ gx_tests(
         "payment_truth": ["a", "b", "c", "d"],
         "proof": ["a", "b", "c"],
         "template": ["a"],
+        "trials": ["a", "b", "c"],
     },
     # The payment check's full deal: only in the 2-hourly run on main (docs/hld/16-scenarios.md).
     manual = ["payment_truth"],
@@ -362,6 +363,9 @@ gx_tests(
         "payment_truth_c": 4,
         "payment_truth_d": 4,
         "trials": 4,
+        "trials_a": 4,
+        "trials_b": 4,
+        "trials_c": 4,
         "asked": 4,
         "packed": 4,
         "proof": 2,

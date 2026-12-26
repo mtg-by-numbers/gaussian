@@ -38,6 +38,7 @@ impl<G: Layout> Game<G> {
         #[cfg(debug_assertions)]
         let was = {
             let tries = crate::run::trials::on() && self.mutation == super::Mutation::None;
+            gx_state::mutant::trial::listing();
             gx_state::mutant::trial::arm(tries)
         };
         let r = {

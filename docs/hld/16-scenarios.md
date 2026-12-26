@@ -1624,11 +1624,12 @@ taps a source too many, or asks when it need not, is no failure here.
 ### Real steps inside a listing
 
 `crates/gx-scenario/tests/trials.rs` runs every scenario of the corpus once more and, at each
-decision, does two things that must change nothing (`run::trials`):
+decision, does two things that must change nothing (`run::trials`). Three targets play a third of the
+corpus each:
 
 | Check | What must hold |
 |---|---|
-| Real steps ([05](05-cast-resolve.md#real-steps-inside-a-listing)) are made and taken back at several places inside every listing, for each seat's mana abilities | the list, the state hash and every generation but the undone facets' are those of a run without them |
+| Real steps ([05](05-cast-resolve.md#real-steps-inside-a-listing)) are made and taken back at places inside every listing (the first eight, then each whose number is a power of two), for each seat's mana abilities | the list, the state hash and every generation but the undone facets' are those of a run without them |
 | The same decision is listed from the `derived` the game has, from one whose keys are cleared, and from one of zeros | the three lists are equal |
 | A listed mana ability is made as a trial and by the player's own answers (with automatic payment a trial also asks which mana pays for it, and is given the game's own way) | the two boards are equal |
 | Each closed packed row ([05](05-cast-resolve.md#packed-rows)) of the seat that decides is made as a trial, alone and after one other (`crates/gx-scenario/tests/packed.rs`) | the board is the one the records say, and so are the rows usable next and their picks |

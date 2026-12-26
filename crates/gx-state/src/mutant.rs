@@ -447,6 +447,7 @@ pub mod trial {
         use core::cell::Cell;
         std::thread_local! {
             pub(super) static ON: Cell<bool> = const { Cell::new(false) };
+            pub(super) static PLACE: Cell<u32> = const { Cell::new(0) };
             pub(super) static SEEN: Cell<[u64; COUNTS]> = const { Cell::new([0; COUNTS]) };
             pub(super) static WRONG: Cell<Option<super::Wrong>> = const { Cell::new(None) };
             pub(super) static HELD: Cell<[u64; COUNTS]> = const { Cell::new([0; COUNTS]) };
@@ -501,6 +502,28 @@ pub mod trial {
         {
             false
         }
+    }
+
+    /// Whether trials are made at the place a listing has come to: at its first eight and then at each
+    /// whose number is a power of two. A listing that asks about one payment after another comes to
+    /// thousands, and one board is looked at at all of them.
+    pub fn here() -> bool {
+        #[cfg(debug_assertions)]
+        {
+            let n = live::PLACE.get() + 1;
+            live::PLACE.set(n);
+            n <= 8 || n.is_power_of_two()
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            false
+        }
+    }
+
+    /// Begins to count the places of [`here`] anew: another listing.
+    pub fn listing() {
+        #[cfg(debug_assertions)]
+        live::PLACE.set(0);
     }
 
     /// Turns it on or off and says what it was.

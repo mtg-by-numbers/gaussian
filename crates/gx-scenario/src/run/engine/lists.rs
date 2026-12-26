@@ -27,7 +27,11 @@ pub(super) fn check<G: Layout>(g: &mut Game<G>) {
     }
     let was = trial::arm(false);
     if let Some(dec) = pending(g) {
-        trials::note(same(g, &dec));
+        // Each expectation of a scenario comes here too: a decision is checked once.
+        let store = blob(g);
+        if trials::first(dec.tag, &store) {
+            trials::note(same(g, &dec, &store));
+        }
     }
     trial::arm(was);
 }
@@ -76,6 +80,7 @@ pub(super) fn list<G: Layout>(
         Ctx::<Full, Counts, G, ScenarioTape>::new(&mut g.g, &mut g.d, &mut g.log, &mut env);
     let mut sink = Sink::all(&mut out);
     if let Some(posing) = cx.frame(dec.frame) {
+        trial::listing();
         trial::arm(trials);
         legal::enumerate(&mut cx, posing, dec.kind, &mut sink);
         trial::arm(false);
@@ -110,9 +115,9 @@ fn blob<G: Layout>(g: &Game<G>) -> Vec<u8> {
     out
 }
 
-fn same<G: Layout>(g: &mut Game<G>, dec: &ctl::Decision) -> Result<(), String> {
+/// The checks of the decision `dec` of the game whose store is `before`.
+fn same<G: Layout>(g: &mut Game<G>, dec: &ctl::Decision, before: &[u8]) -> Result<(), String> {
     let kind = dec.kind;
-    let before = blob(g);
     let posed = g.posed(dec).map(<[u32]>::to_vec);
     let mut kept = copy(g);
     // From nothing, with no trial: what the list is.

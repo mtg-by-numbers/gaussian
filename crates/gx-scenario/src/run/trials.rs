@@ -22,6 +22,7 @@ thread_local! {
     static APART: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     static FOUND: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     static LISTS: Cell<u64> = const { Cell::new(0) };
+    static LAST: RefCell<Option<(u32, Vec<u8>)>> = const { RefCell::new(None) };
     static COMPARED: RefCell<BTreeMap<String, u64>> = const { RefCell::new(BTreeMap::new()) };
 }
 
@@ -45,6 +46,7 @@ pub fn checked<R>(f: impl FnOnce() -> R) -> (R, Seen) {
     {
         // What a run that panicked left behind is not this one's.
         let _ = (sw::take(), FOUND.take(), LISTS.take(), COMPARED.take());
+        LAST.set(None);
         ON.set(true);
         let r = f();
         ON.set(false);
@@ -186,6 +188,18 @@ pub(super) fn came_apart(at: &str) {
 #[cfg(debug_assertions)]
 pub(super) fn on() -> bool {
     ON.get()
+}
+
+/// Whether the decision with number `tag` of the game whose store is `store` is another one than the last.
+#[cfg(debug_assertions)]
+pub(super) fn first(tag: u32, store: &[u8]) -> bool {
+    LAST.with_borrow_mut(|last| {
+        let again = (last.as_ref()).is_some_and(|(t, s)| *t == tag && s.as_slice() == store);
+        if !again {
+            *last = Some((tag, store.to_vec()));
+        }
+        !again
+    })
 }
 
 /// Notes one decision listed again and what differed.
