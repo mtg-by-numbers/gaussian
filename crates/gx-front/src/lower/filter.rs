@@ -400,23 +400,33 @@ fn opponents_except(members: &Value) -> Result<PlayerSet, Refusal> {
     }
 }
 
-/// The relation of a `PlayerSet` to the ability's controller.
-fn relation(v: &Value) -> Result<Relation, Refusal> {
-    // An M1 lane's lowering (SEAM-M1), else today's arms.
-    if let Some(r) = super::lanes::relation(v) {
-        return r;
+/// A `PlayerSet` in `ControlledBy`, including `DefendingPlayerOf(Source)`
+/// (CR 506.2) which `players::player` only lowers inside attack triggers.
+fn controlled_player_set(v: &Value) -> Result<PlayerSet, Refusal> {
+    if kind(v) == Some("One")
+        && kind(args(v)) == Some("DefendingPlayerOf")
+        && kind(args(args(v))) == Some("Source")
+    {
+        return Ok(PlayerSet::One(PlayerRef::DefendingPlayerOf(ObjRef::Source)));
     }
-    match player_set(v)? {
-        PlayerSet::One(PlayerRef::You) => Ok(Relation::You),
-        PlayerSet::Opponents(PlayerRef::You) => Ok(Relation::Opponent),
-        PlayerSet::One(PlayerRef::EventSubject) => Ok(Relation::EventSubject),
-        // CR 303.4, 701.3a: "enchanted player controls".
-        PlayerSet::One(PlayerRef::EnchantedBy(ObjRef::Source)) => Ok(Relation::EnchantedPlayer),
-        // CR 608.2c: the seat a "for each player" loop is at; the compiler
-        // reads it in a count of the loop body and refuses it elsewhere.
-        PlayerSet::One(PlayerRef::Bound(k)) => Ok(Relation::Bound(k)),
-        _ => Err(shape("relation")),
-    }
+    player_set(v)
+}
+
+/// The relation of a `PlayerSet` to the ability's controller (CR 108.3, 109.5,
+/// 115.1, 303.4, 506.2, 603.2, 608.2c): the one player-set-to-relation mapping.
+pub(crate) fn relation_of(p: PlayerSet) -> Option<Relation> {
+    Some(match p {
+        PlayerSet::One(PlayerRef::You) => Relation::You,
+        PlayerSet::Opponents(PlayerRef::You) => Relation::Opponent,
+        PlayerSet::One(PlayerRef::Target(k)) => Relation::TargetPlayer(k),
+        PlayerSet::One(PlayerRef::EventSubject) => Relation::EventSubject,
+        PlayerSet::One(PlayerRef::DefendingPlayerOf(ObjRef::Source)) => {
+            Relation::DefendingPlayerOfSource
+        }
+        PlayerSet::One(PlayerRef::EnchantedBy(ObjRef::Source)) => Relation::EnchantedPlayer,
+        PlayerSet::One(PlayerRef::Bound(k)) => Relation::Bound(k),
+        _ => return None,
+    })
 }
 
 fn prop(v: &Value) -> Result<Prop, Refusal> {
@@ -520,13 +530,22 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
             .map(Filter::Keyword)
             .ok_or_else(|| format!("Keyword::{}", kind(a).unwrap_or("?")))?,
         Some("HasKeywordFamily") => super::family_filter::filter(s())?,
-        Some("ControlledBy") => Filter::Controller(relation(a)?),
+        Some("ControlledBy") => match relation_of(controlled_player_set(a)?) {
+            Some(Relation::TargetPlayer(_) | Relation::DefendingPlayerOfSource)
+                if kind(a) != Some("One") =>
+            {
+                return Err(shape("relation"));
+            }
+            Some(r) => Filter::Controller(r),
+            None => return Err(shape("relation")),
+        },
         Some("OwnedBy") => match player_set(a)? {
             // CR 108.3, 111.2: every object has an owner.
             PlayerSet::All => Filter::Any,
-            PlayerSet::One(PlayerRef::You) => Filter::Owner(Relation::You),
-            PlayerSet::Opponents(PlayerRef::You) => Filter::Owner(Relation::Opponent),
-            _ => return Err(shape("relation")),
+            p => match relation_of(p) {
+                Some(r @ (Relation::You | Relation::Opponent)) => Filter::Owner(r),
+                _ => return Err(shape("relation")),
+            },
         },
         Some("Cast") => super::cast_filter::filter(a)?,
         Some("SameObject") => same_object(a)?,
@@ -574,17 +593,12 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
             let (z, who) = scope(a)?;
             match who {
                 None => Filter::Zone(z),
-                Some(p) => {
-                    let owner = match p {
-                        PlayerSet::One(PlayerRef::You) => Relation::You,
-                        PlayerSet::Opponents(PlayerRef::You) => Relation::Opponent,
-                        // CR 115.1, 400.1: "target player's graveyard", the player an
-                        // earlier target of the same ability chose.
-                        PlayerSet::One(PlayerRef::Target(k)) => Relation::TargetPlayer(k),
-                        _ => return Err(shape("zone owner")),
-                    };
-                    Filter::AllOf(vec![Filter::Zone(z), Filter::Owner(owner)])
-                }
+                Some(p) => match relation_of(p) {
+                    Some(r @ (Relation::You | Relation::Opponent | Relation::TargetPlayer(_))) => {
+                        Filter::AllOf(vec![Filter::Zone(z), Filter::Owner(r)])
+                    }
+                    _ => return Err(shape("zone owner")),
+                },
             }
         }
         _ => return refuse("ObjectFilter", v),

@@ -263,12 +263,11 @@ pub(super) fn affinity(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Abili
 /// Enchant player (CR 702.5d, 303.4a): any player, or an opponent of the
 /// Aura's controller ("enchant opponent"); any other player set is refused.
 pub(super) fn enchant_player(p: &Value) -> Result<Keyword, Refusal> {
-    use gx_ir::filter::PlayerSet;
     match super::super::filter::player_set(p)? {
         PlayerSet::All => Ok(Keyword::EnchantPlayer(None)),
-        PlayerSet::Opponents(PlayerRef::You) => {
-            Ok(Keyword::EnchantPlayer(Some(Relation::Opponent)))
-        }
-        _ => Err("engine:enchant filter".to_owned()),
+        p => match super::super::filter::relation_of(p) {
+            Some(r @ Relation::Opponent) => Ok(Keyword::EnchantPlayer(Some(r))),
+            _ => Err("engine:enchant filter".to_owned()),
+        },
     }
 }
