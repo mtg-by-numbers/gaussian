@@ -167,9 +167,11 @@ impl CoreEngine {
 }
 
 impl CoreEngine {
-    /// The `CHOOSE` argument that keeps the one target of the copy on top of
-    /// the stack; `None` when the top is no copy with exactly one target.
-    pub fn copy_kept_target(&mut self) -> Option<u32> {
+    /// The `CHOOSE` argument that keeps the target already at the open
+    /// new-targets decision's cursor (CR 115.7c-d, 707.10c): `None` outside
+    /// such a decision, `Some(Some(code))` when the kept target is live, and
+    /// `Some(None)` when the kept target object has left its zone.
+    pub fn copy_kept_target(&mut self) -> Option<Option<u32>> {
         match &mut self.game {
             Some(Either::N2(g)) => g.copy_kept_target(),
             Some(Either::N4(g)) => g.copy_kept_target(),
@@ -559,11 +561,14 @@ impl<G: Layout> Game<G> {
                 .is_some_and(|d| d.kind == FrameKind::Cast)
     }
 
-    fn copy_kept_target(&mut self) -> Option<u32> {
-        use gx_state::zone;
+    fn copy_kept_target(&mut self) -> Option<Option<u32>> {
+        let dec = self.pending().ok()??;
+        if dec.kind != ctl::DecisionKind::Choose || dec.topic != ctl::Topic::Target {
+            return None;
+        }
         let r = self.g.regions();
-        let &top = zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).first()?;
-        super::snapshot::copy_kept_target(r.slots, r.targets, top)
+        let f = ctl::frame_at(r.frames, r.control.used, dec.frame)?;
+        super::snapshot::copy_kept_target(r.frames, r.slots, r.targets, f)
     }
 
     /// The decline code of an open replacement whose only entry is a commander's

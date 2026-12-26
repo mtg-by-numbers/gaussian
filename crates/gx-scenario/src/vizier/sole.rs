@@ -202,23 +202,28 @@ impl Driver<'_> {
                 .is_some_and(|d| usize::from(d.0) == *q))
     }
 
-    /// An empty list at a copy's new target: it keeps the one it has
-    /// (CR 707.10c). `true` when answered.
+    /// An empty list at a spell's or copy's new target: leaves the target
+    /// already there as it is, choosing it when listed or `DONE` when the
+    /// engine offers `DONE` to keep an unlisted target (CR 115.7c-d, 707.10c).
+    /// `true` when answered.
     pub(super) fn keep_copy_target(&mut self, by: usize) -> Result<bool, Refusal> {
         let Some(p) = self.pending_choice()? else {
             return Ok(false);
         };
-        if p.topic != "target" || p.done {
+        if p.topic != "target" {
             return Ok(false);
         }
-        let Some(kept) = self
-            .eng
-            .copy_kept_target()
-            .filter(|k| p.choices.contains(k))
-        else {
+        let Some(kept) = self.eng.copy_kept_target() else {
             return Ok(false);
         };
-        self.apply(by, Verb::Choose, vec![Arg::Int(i64::from(kept))])?;
+        let arg = if let Some(code) = kept.filter(|k| p.choices.contains(k)) {
+            Arg::Int(i64::from(code))
+        } else if p.done {
+            Arg::Word("done".into())
+        } else {
+            return Ok(false);
+        };
+        self.apply(by, Verb::Choose, vec![arg])?;
         Ok(true)
     }
 }
