@@ -330,6 +330,8 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   asked for tribute (CR 702.104a), an empty list at a copy's new target keeps the one it has
   (CR 707.10c), `payment auto` after a `begin_cast` already paid does nothing, and a payment by
   hand takes a remaining cost leg that has one possible object (CR 601.2h);
+- a list answers one target word: with another list of the same player next, the ability's next word
+  waits for it, and without one it is left unchosen (CR 601.2c, 603.3d);
 - the objects on offer are numbered from 1, the cards of `state` by alias and then what the game
   created; the number after the last ends an optional pick, and any other is illegal (CR 608.2d);
 - colours and printed options are numbered from 1; after each of "one or more" the word `true` leaves

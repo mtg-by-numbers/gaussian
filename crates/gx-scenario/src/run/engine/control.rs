@@ -307,7 +307,7 @@ impl<G: Layout> Game<G> {
         while let Some(ans) = answers.next() {
             n += self.before_answer(a, ans.kind, in_window)?;
             let r = if ans.want == super::verbs::DONE_IF_OPEN {
-                self.done_if_open(a)
+                self.done_if_open(a, ans.alt)
             } else {
                 self.answer(a, ans)
             };
@@ -367,11 +367,19 @@ impl<G: Layout> Game<G> {
     }
 
     /// Closes a target stage the picks left open with `DONE`; nothing when
-    /// the picks filled it (CR 601.2c, 603.3d).
-    fn done_if_open(&mut self, a: &Action) -> Result<u32, Refusal> {
+    /// the picks filled it (CR 601.2c, 603.3d). `place` is where they began
+    /// ([`Self::trigger_place`]): another ability's targets stay open.
+    fn done_if_open(&mut self, a: &Action, place: Option<u32>) -> Result<u32, Refusal> {
         let Some(dec) = self.pending()? else {
             return Ok(0);
         };
+        if let Some(from) = place
+            && let Some(now) =
+                self.trigger_place(&dec, from & choices::ANY_WORD == choices::ANY_WORD)
+            && now != from
+        {
+            return Ok(0);
+        }
         let open = dec.answerer == a.seat.0
             && dec.topic == ctl::Topic::Target
             && self.legal_codes(&dec)?.contains(&code(class::DONE, 0));

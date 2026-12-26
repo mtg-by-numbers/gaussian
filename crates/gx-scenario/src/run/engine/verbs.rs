@@ -75,9 +75,13 @@ impl Answer {
     pub(super) fn done() -> Self {
         Self::of(Kind::Verb, code(class::DONE, 0))
     }
-    /// `DONE` only if the picks left a target stage open with `DONE` legal.
-    pub(super) fn done_if_open() -> Self {
-        Self::of(Kind::Verb, DONE_IF_OPEN)
+    /// `DONE` only if the picks left a target stage open with `DONE` legal:
+    /// that of the object and, when given, of the word in `place`.
+    pub(super) fn done_if_open(place: Option<u32>) -> Self {
+        Self {
+            alt: place,
+            ..Self::of(Kind::Verb, DONE_IF_OPEN)
+        }
     }
     pub(super) fn of(kind: Kind, want: u32) -> Self {
         Self {

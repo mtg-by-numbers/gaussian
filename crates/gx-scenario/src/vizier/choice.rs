@@ -747,7 +747,14 @@ impl Driver<'_> {
         picked: &[usize],
         ordered: bool,
     ) -> Result<(), Refusal> {
-        let word = if ordered { "ordered-list" } else { "list" };
+        // The case answers each target word with a list of its own (CR 601.2c).
+        let word = if ordered {
+            "ordered-list"
+        } else if self.next_chooses(by) {
+            "word-list"
+        } else {
+            "list"
+        };
         let mut args = Vec::with_capacity(items.len() + 1);
         args.push(Arg::Word(word.into()));
         args.extend(items.iter().cloned());
