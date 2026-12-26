@@ -30,6 +30,7 @@ pub mod held;
 mod log;
 pub mod loss;
 pub mod steps;
+pub mod window;
 
 /// The payment that is asked about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

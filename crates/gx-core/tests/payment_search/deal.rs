@@ -18,17 +18,17 @@ use super::slow;
 pub struct Table {
     pub seat: Seat,
     pub state: State,
-    total: Pips,
+    pub total: Pips,
     admit: u128,
     fees: [u128; FEES],
     pub plain: Vec<Plain>,
-    life: u16,
-    energy: u16,
-    own: Vec<Own>,
-    delve: u32,
+    pub life: u16,
+    pub energy: u16,
+    pub own: Vec<Own>,
+    pub delve: u32,
     help: u64,
-    keep: u32,
-    taps_only: bool,
+    pub keep: u32,
+    pub taps_only: bool,
 }
 
 /// Numbers from a seed (splitmix64).

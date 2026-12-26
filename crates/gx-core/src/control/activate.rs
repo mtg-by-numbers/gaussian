@@ -97,8 +97,8 @@ pub use consts::{flag, stage};
 pub use costs::{OBJECT_MARKS, Progress, clear_turn_marks, progress};
 pub(super) use costs::{power, several};
 pub(crate) use hand::any as hand_or_yard;
-pub(in crate::control) use listing::try_list_with;
 pub use listing::{any_mana, any_mana_bar, list, list_paying, list_paying_bar};
+pub(in crate::control) use listing::{each_mana, try_list_with};
 pub(crate) use listing::{try_any_mana_bar, try_list_paying_bar};
 pub(in crate::control) use mana_trigger::unseen as trigger_unseen;
 pub(crate) use mana_trigger::{paying_mana_ability, top_activate_flags};
@@ -134,12 +134,12 @@ pub(crate) use walk::{controlled, each, mana_mask, try_controlled};
 use walk::{walk, walk_lazy};
 
 const H: usize = FrameHeader::SIZE;
-const OBJ: usize = offset_of!(CastFrame, obj);
+pub(in crate::control) const OBJ: usize = offset_of!(CastFrame, obj);
 /// The `ability` field holds the ability's routine id after [`prepare`]
 /// (B-F23): every stage reads the ability it began with by that id, never
 /// by its source's face or copy values (CR 113.7a, 602.2).
-const ABILITY: usize = offset_of!(CastFrame, ability);
-const FLAGS: usize = offset_of!(CastFrame, flags);
+pub(in crate::control) const ABILITY: usize = offset_of!(CastFrame, ability);
+pub(in crate::control) const FLAGS: usize = offset_of!(CastFrame, flags);
 const SEAT: usize = offset_of!(CastFrame, seat);
 const CURSOR: usize = offset_of!(CastFrame, cursor);
 /// What a mana ability keeps while its routine stops for an option
@@ -538,6 +538,21 @@ pub fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     i: u8,
 ) -> Result<(), StepError> {
     let r = prepare(cx, seat, slot, i)?;
+    open(cx, r)
+}
+
+/// [`begin`] of a mana ability that a payment window lists: what pays for it may be made after it is
+/// announced (CR 602.2b, 605.3a).
+pub(super) fn begin_listed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    i: u8,
+) -> Result<(), StepError> {
+    let r = prepare_as(cx, seat, (slot, i), false)?;
+    if !r.mana {
+        return Err(StepError::OutOfRange);
+    }
     open(cx, r)
 }
 

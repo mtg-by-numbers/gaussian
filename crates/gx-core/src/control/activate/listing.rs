@@ -310,6 +310,40 @@ fn list_ability<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     ))
 }
 
+/// Gives `on` each mana ability that `seat` may activate while paying (CR 601.2g, 602.2b, 605.3a), by slot
+/// and index in the order of the list, until it says stop; and whether the pool pays its mana cost now.
+pub(in crate::control) fn each_mana<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    mut on: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, (u16, u8), bool) -> Result<bool, StepError>,
+) -> Result<(), StepError> {
+    walk(cx, seat, true, true, |cx, slot, mut want| {
+        while want != 0 {
+            let i = want.trailing_zeros() as u8;
+            want &= want - 1;
+            let prog = cx.env.derive.prog;
+            let Some(ab) = super::ability_of(cx.g, &*cx.d, prog, slot, i) else {
+                break;
+            };
+            let bare = gx_prog::spell::Ability { cost: [0; 8], ..ab };
+            let held = room::short(cx.g) && room::withholds(&ab);
+            if !ab.mana || held || !super::try_ready(cx, seat, slot, &bare, true)? {
+                continue;
+            }
+            let now = ab.cost == [0; 8] || super::try_ready(cx, seat, slot, &ab, true)?;
+            if !on(cx, (slot, i), now)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    })
+}
+
 /// Appends the mana abilities `seat` may activate while paying (CR 601.2g,
 /// 605.3a), as `class::MANA` codes.
 pub fn list_paying<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(

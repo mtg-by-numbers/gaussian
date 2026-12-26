@@ -14,7 +14,7 @@ use gx_state::zone::status;
 use gx_view::derive::{Buffer, ViewId};
 
 use super::super::spend::{self, Way};
-use super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
+use super::super::{Ctx, Flow, FrameRef, GameStore, StepError, question};
 use super::{PLAN, stage};
 use crate::{act, mana};
 
@@ -181,6 +181,9 @@ fn asks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     cx.pull(ViewId::Chars)?;
     if ab.tap && !can_tap(cx, src.slot) {
+        return Ok(false);
+    }
+    if !ab.mana && question::packed::window::payable(cx, f) == Some(false) {
         return Ok(false);
     }
     Ok(!super::costs::needs_source(ab) || !super::costs::gone(cx, src))

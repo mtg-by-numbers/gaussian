@@ -26,9 +26,9 @@ pub(super) struct Like {
 }
 
 impl Like {
-    /// `first`: the battlefield when the payment began; `rows`: those that may be used; `help`: those
-    /// that help at the end.
-    pub fn new((seat, first): (&Seat, Set), play: &Play, rows: u64, help: u64) -> Self {
+    /// `first`: the battlefield when the payment began; `odd`: objects that are like no other; `rows`:
+    /// those that may be used; `help`: those that help at the end.
+    pub fn new((seat, first, odd): (&Seat, Set, Set), play: &Play, rows: u64, help: u64) -> Self {
         let mut out = Self {
             kin: [0; OBJS],
             span: [(0, 0); OBJS],
@@ -54,6 +54,7 @@ impl Like {
         for x in 0..usize::from(seat.objs).min(OBJS) {
             let same = |&y: &usize| {
                 usize::from(at(&out.kin, y)) == y
+                    && odd & (1 << x | 1 << y) == 0
                     && out.swap((seat, first), play, rows | help, (y, x))
             };
             let first = (0..x).find(same).unwrap_or(x);
