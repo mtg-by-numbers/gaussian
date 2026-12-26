@@ -91,7 +91,7 @@ pub(crate) fn play_cards(
     let (kind, filter) = spell_kind(filter);
     let set = ObjSet::Zone {
         zone: *zone,
-        players: players.clone(),
+        players: *players,
         filter,
     };
     let (fl, excluded) = set_filter(&set).map_err(|_| "engine:play cards set".to_owned())?;
