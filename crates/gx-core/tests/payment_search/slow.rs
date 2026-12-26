@@ -20,8 +20,16 @@ pub enum Slow {
 
 /// What trying everything says of `ask`; `None` where that takes more than `most` positions.
 pub fn answer(ask: &Ask, most: usize) -> Option<Slow> {
+    answer_from(ask, &[(*ask.state, Vec::new())], None, most)
+}
+
+/// [`answer`] from the places `from`, where the abilities under way are begun already. Row `ban` is not
+/// used.
+pub fn answer_from(ask: &Ask, from: &[Place], ban: Option<usize>, most: usize) -> Option<Slow> {
     let mut t = Try {
         ask,
+        ban,
+        given: from.iter().map(|p| p.1.len()).max().unwrap_or(0),
         seen: BTreeSet::new(),
         most,
         open: helps_open(ask),
@@ -29,12 +37,12 @@ pub fn answer(ask: &Ask, most: usize) -> Option<Slow> {
         loose: false,
         limits: false,
     };
-    let mut paid = t.from(*ask.state);
+    let mut paid = t.from(from);
     if !paid && t.limits && !t.lost {
         // Nobody can say whether these limits are counters that left with their source, or on the turn;
         // or whether a row of several types is one ability.
         (t.loose, t.seen) = (true, BTreeSet::new());
-        t.open |= t.from(*ask.state);
+        t.open |= t.from(from);
         paid = false;
     }
     if t.lost {
@@ -124,6 +132,10 @@ pub fn choices(set: Set, n: u32) -> Vec<Set> {
 
 struct Try<'a> {
     ask: &'a Ask<'a>,
+    /// A row that is not used.
+    ban: Option<usize>,
+    /// How many abilities were under way at the start.
+    given: usize,
     seen: BTreeSet<Vec<u32>>,
     most: usize,
     open: bool,
@@ -136,7 +148,7 @@ struct Try<'a> {
 }
 
 /// A position and the abilities that are begun and not paid for yet, the last one inside the others.
-type Place = (State, Vec<u8>);
+pub type Place = (State, Vec<u8>);
 
 /// `s` without one unit of pool cell `i`.
 fn less(mut s: State, i: usize) -> State {
@@ -171,7 +183,7 @@ pub fn uses(ask: &Ask, s: &State, r: &Row, out: &mut Vec<State>) -> bool {
 }
 
 /// Whether `r` is no mana ability but a way to help.
-fn helps(seat: &Seat, r: &Row) -> bool {
+pub fn helps(seat: &Seat, r: &Row) -> bool {
     seat.adds(r)
         .is_some_and(|y| y.mask & how::BITS == how::HELP)
 }
@@ -235,9 +247,9 @@ pub fn adds(ask: &Ask, mut s: State, r: &Row) -> Vec<State> {
 }
 
 impl Try<'_> {
-    /// Whether some position that `s` leads to is paid.
-    fn from(&mut self, s: State) -> bool {
-        let mut todo: Vec<Place> = vec![(s, Vec::new())];
+    /// Whether some position that one of `from` leads to is paid.
+    fn from(&mut self, from: &[Place]) -> bool {
+        let mut todo = from.to_vec();
         while let Some((s, begun)) = todo.pop() {
             let sets = [
                 s.tapped,
@@ -283,6 +295,9 @@ impl Try<'_> {
             taps(ask, s, i, &mut next);
         }
         for (i, r) in (0u8..).zip(seat.rows()) {
+            if self.ban == Some(i.into()) {
+                continue;
+            }
             // An ability is not begun again before it has resolved (CR 605.3c), whichever row it is.
             let of = |r: &Row| (r.obj, r.ability);
             let mut inside = begun.iter().map(|&b| &seat.rows()[usize::from(b)]);
@@ -300,15 +315,20 @@ impl Try<'_> {
             }
         }
         out.extend(next.drain(..).map(|q| (q, begun.clone())));
-        // With its source there it could as well be begun only now.
         let Some((&i, rest)) = begun.split_last() else {
             return;
         };
         let r = &seat.rows()[usize::from(i)];
-        if s.field >> r.obj & 1 != 0 || !affords(seat, r, s) {
+        let there = s.field >> r.obj & 1 != 0;
+        // With its source there it could as well be begun only now, if it was not already.
+        let can = match there {
+            true => begun.len() <= self.given && seat.can(r, s),
+            false => alone(seat, r) && affords(seat, r, s),
+        };
+        if !can {
             return;
         }
-        if counts(r) && !self.loose {
+        if !there && counts(r) && !self.loose {
             self.limits = true;
             return;
         }

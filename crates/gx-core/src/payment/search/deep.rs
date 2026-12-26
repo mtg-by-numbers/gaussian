@@ -9,8 +9,9 @@
 
 use gx_state::event::mana;
 
+use super::next::{BEGUN, alone, ends};
 use super::unit::{at, bits, mask_of};
-use super::{Ahead, Answer, Ask, End, Pos, SEEN, Search, Told, Turn, Why, hard, search, split};
+use super::{Answer, Ask, Next, Pos, SEEN, Search, Told, Turn, Why, hard, search};
 use crate::payment::board::Board;
 use crate::payment::search::plan::{Plan, Use};
 use crate::payment::step::bit;
@@ -33,20 +34,27 @@ pub(super) struct Run<'r> {
     pub ways: u32,
 }
 
+impl<'r> Run<'r> {
+    /// The first table is still to come.
+    pub fn new(real: &'r mut dyn Real) -> Self {
+        Self {
+            real,
+            left: REALS,
+            levels: LEVELS,
+            tables: 0,
+            positions: 0,
+            ways: 0,
+        }
+    }
+}
+
 /// [`search`], with `real` making the steps that the records do not hold. On a yes those of the way
 /// that was found still stand, and `plan` goes on from the board after the last of them.
 #[cold]
 #[inline(never)]
 pub fn search_real(ask: &Ask, plan: &mut Plan, real: &mut dyn Real) -> Told {
-    let mut run = Run {
-        real,
-        left: REALS,
-        levels: LEVELS,
-        tables: 0,
-        positions: 0,
-        ways: 0,
-    };
-    let answer = deep(ask, plan, &mut run, &mut [0; SEEN]);
+    let mut run = Run::new(real);
+    let answer = deep(ask, Next::NONE, plan, &mut run, &mut [0; SEEN]);
     Told {
         answer,
         positions: run.positions,
@@ -54,17 +62,25 @@ pub fn search_real(ask: &Ask, plan: &mut Plan, real: &mut dyn Real) -> Told {
 }
 
 /// The question `ask`, first without any open step.
-fn deep(ask: &Ask, plan: &mut Plan, run: &mut Run, seen: &mut [u64]) -> Answer {
-    let told = search(ask, Some(&mut *plan));
+pub(super) fn deep(
+    ask: &Ask,
+    next: Next,
+    plan: &mut Plan,
+    run: &mut Run,
+    seen: &mut [u64],
+) -> Answer {
+    let told = if next.none() {
+        search(ask, Some(&mut *plan))
+    } else {
+        alone(ask, next, plan)
+    };
     if told.answer != Answer::Limit(Why::Open) || run.levels == 0 {
         return told.answer;
     }
-    let (rows, help, none) = split(ask);
-    let end = End::new(ask, help);
+    let (on, none) = ends(ask, next);
     run.levels -= 1;
     run.tables += 1;
-    let on = (end, Ahead::new(&end, rows));
-    let told = hard(ask, on, none, (seen, Some(plan)), Some(&mut *run));
+    let told = hard(ask, next, on, none, (seen, Some(plan)), Some(&mut *run));
     run.levels += 1;
     told.answer
 }
@@ -117,6 +133,16 @@ fn like((from, s, r): (&Ask, &State, &Row), (to, q): (&Board, &Row)) -> bool {
         && from_zone(was, r) == from_zone(now, q)
         && mine.count_ones() == picks.count_ones()
         && bits(mine.into()).all(picked)
+}
+
+/// The rows `set` of `from` at the position `s` as rows of `to`; `None` where one is not the same there.
+fn found((from, s): (&Ask, &State), set: u64, to: &Board) -> Option<u64> {
+    let mut out = 0;
+    for r in bits(set).map(|i| at(&from.seat.row, i)) {
+        let mut now = to.seat.rows().iter();
+        out |= 1 << now.position(|q| like((from, s, &r), (to, q)))?;
+    }
+    Some(out)
 }
 
 /// Whether two boards are the same, whether their mana is made already or not.
@@ -191,6 +217,11 @@ impl Search<'_, '_> {
     pub(super) fn make(&mut self, q: &Pos, t: &Turn) -> bool {
         self.path.step(t.depth, t.row, t.picks, 0);
         self.path.finish(q.s, q.units, t.depth + 1);
+        // The rules code would begin again what is under way.
+        if self.next.under_way(q.owe) {
+            self.why = self.why.or(Some(Why::Open));
+            return false;
+        }
         let mut way_to = Plan::EMPTY;
         let told = self.run.is_none() || self.steps(self.ask, &mut way_to).is_some();
         let (Some(run), true) = (self.run.as_deref_mut(), told) else {
@@ -276,7 +307,20 @@ impl Search<'_, '_> {
             play: &play,
             taps_only: self.ask.taps_only,
         };
-        match deep(&ask, out, run, self.seen) {
+        let mut begun = [0; BEGUN];
+        for (to_set, &set) in begun.iter_mut().zip(self.next.begun) {
+            let Some(rows) = found((self.ask, &self.path.last), set, &to) else {
+                self.why = self.why.or(Some(Why::Open));
+                run.real.back();
+                return Came::Not;
+            };
+            *to_set = rows;
+        }
+        let next = Next {
+            first: None,
+            begun: begun.get(..self.next.begun.len()).unwrap_or(&[]),
+        };
+        match deep(&ask, next, out, run, self.seen) {
             Answer::Yes => {
                 self.beyond = true;
                 return Came::Paid;

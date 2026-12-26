@@ -1,0 +1,175 @@
+//! `gx-core::payment::search::next`: whether a payment can still be finished once a step is taken, with
+//! mana abilities under way (CR 601.2g, 602.2b, 605.3a).
+//!
+//! Every answer that a payment asks for is such a step: a mana ability to activate, an object that a cost
+//! takes, the type of a unit. [`search_next`] looks only at the ways that begin with it.
+//!
+//! Who pays for a mana ability in the middle of a payment has announced it and not paid yet, and the
+//! payment is finished only when that ability is too. Such an ability is a row that the way has to use,
+//! the last announced before the one ahead of it (CR 605.3c), with anything else before and between. An
+//! ability with a mana cost that is announced now is one of them, not the first step: what pays for it
+//! may be made after that.
+//!
+//! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "Packed rows".
+
+use super::deep::{Run, deep};
+use super::unit::{at, bits};
+use super::{Ahead, Answer, Ask, End, Pos, SEEN, Search, Told, Why, hard, search, split};
+use crate::payment::search::plan::Plan;
+use crate::payment::step::{May, bit};
+use crate::payment::table::{PLAIN, Real, Seat, Set};
+
+/// Abilities under way at once that a question takes.
+pub const BEGUN: usize = 4;
+
+/// What a way has to hold.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Next<'a> {
+    /// Its first step.
+    pub first: Option<First>,
+    /// The abilities announced and not yet paid for, the outermost first; each by its rows, a bit each.
+    pub begun: &'a [u64],
+}
+
+/// The step that is taken now: one ability without a mana cost. The tap of a plain source needs none of
+/// this: it is another position to ask from.
+#[derive(Clone, Copy, Debug)]
+pub struct First {
+    /// Its rows, a bit each: any of them.
+    pub rows: u64,
+    /// What it surely picks.
+    pub with: Set,
+    /// It is what is left of an ability under way: nobody uses it again, and the rules code does not
+    /// make it.
+    pub rest: bool,
+}
+
+impl<'a> Next<'a> {
+    /// Any way will do.
+    pub const NONE: Self = Self {
+        first: None,
+        begun: &[],
+    };
+
+    /// Whether any way will do.
+    pub(super) const fn none(&self) -> bool {
+        self.first.is_none() && self.begun.is_empty()
+    }
+
+    /// The sources of what is under way.
+    pub(super) fn sources(&self, seat: &Seat) -> Set {
+        let rows = bits(self.begun.iter().fold(0, |a, b| a | b));
+        rows.fold(0, |s, i| s | bit(at(&seat.row, i).obj))
+    }
+
+    /// The place of row `i` among the first `owe` abilities under way.
+    fn place(&self, owe: u8, i: usize) -> Option<usize> {
+        let mine = |b: &u64| b >> i & 1 != 0;
+        self.begun.iter().take(owe.into()).position(mine)
+    }
+
+    /// Whether the way has gone on with an ability that the rules code has under way.
+    pub(super) fn under_way(&self, owe: u8) -> bool {
+        usize::from(owe) != self.begun.len() || matches!(self.first, Some(First { rest: true, .. }))
+    }
+
+    /// Of `rows`, those that a way can use after its first step.
+    const fn after(&self, rows: u64) -> u64 {
+        match self.first {
+            Some(First {
+                rows: own,
+                rest: true,
+                ..
+            }) => rows & !own,
+            _ => rows,
+        }
+    }
+}
+
+/// Whether `ask` can be paid by a way that holds `next`, `real` making the steps that the records do not
+/// hold; without it the answer is [`Why::Open`] where one is needed.
+#[cold]
+#[inline(never)]
+pub fn search_next(ask: &Ask, next: &Next, real: Option<&mut dyn Real>) -> Told {
+    if next.begun.len() > BEGUN {
+        return Told {
+            answer: Answer::Limit(Why::Size),
+            positions: 0,
+        };
+    }
+    let mut plan = Plan::EMPTY;
+    let Some(real) = real else {
+        return match next.none() {
+            true => search(ask, None),
+            false => alone(ask, *next, &mut plan),
+        };
+    };
+    let mut run = Run::new(real);
+    let answer = deep(ask, *next, &mut plan, &mut run, &mut [0; SEEN]);
+    Told {
+        answer,
+        positions: run.positions,
+    }
+}
+
+/// The end of `ask` and what can still come, and what it means when nothing pays.
+pub(super) fn ends<'a>(ask: &'a Ask<'a>, next: Next) -> ((End<'a>, Ahead), Answer) {
+    let (rows, help, none) = split(ask);
+    let end = End::new(ask, help);
+    ((end, Ahead::new(&end, next.after(rows))), none)
+}
+
+/// The question from the records alone.
+pub(super) fn alone(ask: &Ask, next: Next, plan: &mut Plan) -> Told {
+    if ask.play.own.len() > super::OWN || ask.play.plain.len() > PLAIN {
+        return Told {
+            answer: Answer::Limit(Why::Size),
+            positions: 0,
+        };
+    }
+    let (on, none) = ends(ask, next);
+    hard(ask, next, on, none, (&mut [0; SEEN], Some(plan)), None)
+}
+
+impl Search<'_, '_> {
+    /// Whether row `i` of the object `obj` can be used in `p`, as far as the abilities under way go. Of
+    /// those only the last one is, and it is neither begun again nor paid for before that. Any other whose
+    /// source has left was begun before it did, inside the last one under way.
+    pub(super) fn can_be_next(&self, p: &Pos, i: usize, obj: u8) -> bool {
+        match self.next.place(p.owe, i) {
+            Some(k) => k + 1 == usize::from(p.owe),
+            None => p.left & bit(obj) == 0,
+        }
+    }
+
+    /// What a use of row `i` makes of the abilities under way: `q` is the position after it.
+    pub(super) fn follow(&self, q: &mut Pos, i: usize, depth: u8) {
+        let ends = self.next.place(q.owe, i).is_some();
+        q.owe -= u8::from(ends);
+        // What was begun inside it is paid for before it (CR 605.3c), and nothing was begun before the
+        // first step.
+        if ends || depth == 0 && self.next.first.is_some() {
+            q.left = self.seat.field & !q.s.field;
+        }
+    }
+
+    /// [`Self::go`] for a way that begins with one of `rows`, which picks `with`.
+    pub(super) fn first(&mut self, p: &Pos, rows: u64, with: Set) -> bool {
+        let n = with.count_ones() as u8;
+        for i in bits(rows) {
+            let r = at(&self.seat.row, i);
+            let set = self.seat.can_pick(&r, &p.s);
+            if self.seat.may(&r, &p.s, self.end.first) != May::No
+                && with & !set == 0
+                && n <= r.n
+                && self.pick(p, i, (set & !with, r.n - n), with, 0)
+            {
+                return true;
+            }
+            if self.halt {
+                return false;
+            }
+        }
+        false
+    }
+}

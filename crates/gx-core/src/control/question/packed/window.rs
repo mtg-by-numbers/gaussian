@@ -1,0 +1,487 @@
+//! `gx-core::control::question::packed::window`: an answer to a payment that is taken, and whether the
+//! payment can still be finished (CR 601.2g, 602.2b, 605.3a).
+//!
+//! [`Window::read`] finds the payment that frame stands in, from the innermost mana ability under way to
+//! the play around them all, and reads it once. [`Window::after`] is the one question: with the answer
+//! taken, is there still a way to pay for everything that is under way? No kind of cost is named here: the
+//! rows of the table say what an ability costs and gives.
+//!
+//! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "The way out".
+
+use super::log::{self, Units};
+use super::steps::{ask_after, ask_next};
+use super::*;
+use crate::payment::search::{Answer, BEGUN, First, Next};
+use crate::payment::table::{Fee, PLAIN};
+use activate::{flag as frame_flag, stage};
+
+/// Plain sources that were asked about, by the position after them.
+const ASKED: usize = 8;
+
+/// An answer that a payment can be given.
+#[derive(Clone, Copy, Debug)]
+pub enum Does {
+    /// Ability `.1` of the permanent in slot `.0` is activated.
+    Mana(u16, u8),
+    /// A permanent is tapped to help pay (CR 702.51a), whichever.
+    Help,
+    /// A card of the graveyard pays (CR 702.66a), whichever.
+    Delve,
+    /// The ability on top adds the unit `.0`, and may then add the units `.1`.
+    Unit(u32, Option<Yield>),
+}
+
+/// The mana abilities under way as rows of a board, the outermost first.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Begun {
+    rows: [u64; BEGUN],
+    n: usize,
+}
+
+impl Begun {
+    /// What a way has to hold that begins with `first`.
+    pub fn next(&self, first: Option<First>) -> Next<'_> {
+        Next {
+            first,
+            begun: self.rows.get(..self.n).unwrap_or(&[]),
+        }
+    }
+
+    fn push(&mut self, rows: u64) -> Result<(), Left> {
+        *self.rows.get_mut(self.n).ok_or(Left::Room)? = rows;
+        self.n += 1;
+        Ok(())
+    }
+}
+
+/// A mana ability announced and not paid for yet: its source, its place there, its locked mana cost.
+#[derive(Clone, Copy, Debug, Default)]
+struct Under {
+    slot: u16,
+    ability: u8,
+    fee: Pips,
+}
+
+/// A payment that waits for an answer.
+pub struct Window {
+    seat: u8,
+    of: Of,
+    b: Board,
+    under: [Under; BEGUN],
+    n: usize,
+    begun: Begun,
+    /// The positions after the plain sources asked about, and the answers.
+    asked: [([u8; PLAIN], [u32; mana::CELLS], Answer); ASKED],
+    askeds: usize,
+}
+
+impl Window {
+    /// The payment that frame `f` stands in.
+    pub fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        f: FrameRef,
+    ) -> Result<Self, Left> {
+        // A wrong engine is a wrong count or a wrong judge: its scenario needs those.
+        #[cfg(debug_assertions)]
+        if gx_state::mutant::any() {
+            return Err(Left::Skip(Skip::Frame));
+        }
+        let (mut under, mut n, mut play) = ([Under::default(); BEGUN], 0, f);
+        while let Some(below) = around(cx, play)? {
+            if play.pc == stage::MANA {
+                *under.get_mut(n).ok_or(Left::Room)? = announced(cx, play)?;
+                n += 1;
+            }
+            play = below;
+        }
+        if let Some(all) = under.get_mut(..n) {
+            all.reverse();
+        }
+        let seat = crate::control::pay::payer(cx, play);
+        let mut w = Self {
+            seat,
+            of: Of::Window(play),
+            b: Board::NONE,
+            under,
+            n,
+            begun: Begun::default(),
+            asked: [([0; PLAIN], [0; mana::CELLS], Answer::No); ASKED],
+            askeds: 0,
+        };
+        fill(cx, seat, w.of, &mut w.b)?;
+        w.begun = begun(cx, (seat, under.get(..n).unwrap_or(&[])), &mut w.b)?;
+        Ok(w)
+    }
+
+    /// Whether everything under way can still be paid for once `does` is done; `None` where the search
+    /// does not know.
+    pub fn after<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        does: Does,
+    ) -> Option<bool> {
+        let told = match does {
+            Does::Mana(slot, i) => self.mana(cx, slot, i),
+            Does::Help => self.help(cx),
+            Does::Delve => self.delve(cx),
+            Does::Unit(w, rest) => self.unit(cx, w, rest),
+        };
+        match told {
+            Ok(Answer::Yes) => Some(true),
+            Ok(Answer::No) => Some(false),
+            Ok(Answer::Limit(_)) | Err(_) => None,
+        }
+    }
+
+    /// The answer from `b` on.
+    fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        b: &Board,
+        first: Option<First>,
+    ) -> Result<Answer, Left> {
+        Ok(ask_next(
+            cx,
+            (self.seat, self.of),
+            b,
+            &self.begun.next(first),
+        )?)
+    }
+
+    fn mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        slot: u16,
+        i: u8,
+    ) -> Result<Answer, Left> {
+        let mut under = self.under.iter().take(self.n);
+        if under.any(|u| (u.slot, u.ability) == (slot, i)) {
+            // It is not begun again before it has resolved (CR 605.3c).
+            return Ok(Answer::No);
+        }
+        let mut b = self.b;
+        let rows = rows_of(cx, &mut b, (slot, i))?;
+        if rows == 0 {
+            return self.plain(cx, slot, i);
+        }
+        let dear = |k: usize| b.seat.row.get(k).is_some_and(|r| r.fee != 0);
+        if !(0..64).any(|k| rows >> k & 1 != 0 && dear(k)) {
+            let first = First {
+                rows,
+                with: 0,
+                rest: false,
+            };
+            return self.ask(cx, &b, Some(first));
+        }
+        // What pays for it may be made after it is announced (CR 602.2b).
+        let mut begun = self.begun;
+        begun.push(rows)?;
+        Ok(ask_next(cx, (self.seat, self.of), &b, &begun.next(None))?)
+    }
+
+    /// A source that has no rows: it is only tapped, for units that are in the plain mana.
+    fn plain<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        slot: u16,
+        i: u8,
+    ) -> Result<Answer, Left> {
+        let mut b = self.b;
+        let of = place(&b.seat, slot);
+        let mine = |r: &Row| Some(r.obj) == of && r.ability != u8::MAX;
+        if b.seat.rows().iter().any(mine) || !tap(cx, (self.seat, slot, i), &mut b)? {
+            return Err(Left::Room);
+        }
+        let now = (b.state.spent, b.state.pool);
+        let mut known = self.asked.iter().take(self.askeds);
+        if let Some(k) = known.find(|k| (k.0, k.1) == now) {
+            return Ok(k.2);
+        }
+        let mut told = self.ask_records(&b);
+        if told == Answer::Limit(crate::payment::search::Why::Open) {
+            let (seat, under) = (self.seat, self.under);
+            let all = under.get(..self.n).unwrap_or(&[]);
+            told = ask_after(cx, (seat, self.of), &self.b, (slot, i), |cx, to| {
+                begun(cx, (seat, all), to)
+            })?;
+        }
+        if let Some(k) = self.asked.get_mut(self.askeds) {
+            *k = (now.0, now.1, told);
+            self.askeds += 1;
+        }
+        Ok(told)
+    }
+
+    /// The answer from `b` on by the records alone: the game is not where `b` says.
+    fn ask_records(&self, b: &Board) -> Answer {
+        let play = b.play();
+        let ask = crate::payment::search::Ask {
+            seat: &b.seat,
+            state: &b.state,
+            play: &play,
+            taps_only: false,
+        };
+        crate::payment::search::search_next(&ask, &self.begun.next(None), None).answer
+    }
+
+    /// Whether some helper can be tapped now for some pip.
+    fn help<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        _: &mut Ctx<'_, '_, J, L, G, C>,
+    ) -> Result<Answer, Left> {
+        let mut told = Answer::No;
+        for (k, r) in self.b.seat.rows().iter().enumerate() {
+            let Some(y) = self.b.seat.adds(r) else {
+                continue;
+            };
+            if self.b.help >> k & 1 == 0 || !self.b.seat.can(r, &self.b.state) {
+                continue;
+            }
+            let pips = u16::from(y.mask & !how::BITS) | 1 << GENERIC;
+            for g in (0..8).filter(|g| pips >> g & 1 != 0) {
+                let mut b = self.b;
+                let Some(n) = b.total.get_mut(g).filter(|n| **n != 0) else {
+                    continue;
+                };
+                *n -= 1;
+                b.state.tapped |= bit(r.obj);
+                // One that helped to pay is not given up after that (CR 601.2h).
+                b.keep |= bit(r.obj) & b.seat.field;
+                match self.ask_records(&b) {
+                    Answer::Yes => return Ok(Answer::Yes),
+                    Answer::No => {}
+                    limit => told = limit,
+                }
+            }
+        }
+        Ok(told)
+    }
+
+    /// Whether some card of the graveyard can pay now.
+    fn delve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        _: &mut Ctx<'_, '_, J, L, G, C>,
+    ) -> Result<Answer, Left> {
+        let mut told = Answer::No;
+        let cards = self.b.delve & self.b.state.yard;
+        for x in (0..OBJS as u8).filter(|&x| cards & bit(x) != 0) {
+            let mut b = self.b;
+            let Some(n) = b.total.get_mut(GENERIC).filter(|n| **n != 0) else {
+                break;
+            };
+            *n -= 1;
+            b.state.yard &= !bit(x);
+            match self.ask_records(&b) {
+                Answer::Yes => return Ok(Answer::Yes),
+                Answer::No => {}
+                limit => told = limit,
+            }
+        }
+        Ok(told)
+    }
+
+    /// The unit `w` is added, and `rest` may be after it.
+    fn unit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        _: &mut Ctx<'_, '_, J, L, G, C>,
+        w: u32,
+        rest: Option<Yield>,
+    ) -> Result<Answer, Left> {
+        let mut b = self.b;
+        if !b.state.add(w) {
+            return Err(Left::Room);
+        }
+        if let Some(y) = rest.filter(|y| y.n != 0) {
+            let to = b.plain.get_mut(usize::from(b.plains)).ok_or(Left::Room)?;
+            *to = crate::payment::table::Plain {
+                key: y.key,
+                mask: y.mask & !how::BITS,
+                n: y.n,
+            };
+            b.plains += 1;
+        }
+        Ok(self.ask_records(&b))
+    }
+}
+
+/// The payment that the mana ability in frame `f` is activated for; `None` where `f` is the play itself.
+fn around<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<Option<FrameRef>, Left> {
+    let flags = cx.read(usize::from(f.at) + activate::FLAGS, 1) as u8;
+    if f.kind != FrameKind::Activate || flags & frame_flag::NO_STACK == 0 {
+        return Ok(None);
+    }
+    let Some(below) = cx.frame(f.below) else {
+        return Ok(None);
+    };
+    match below.kind {
+        FrameKind::Cast if below.pc == cast::stage::MANA => Ok(Some(below)),
+        FrameKind::Activate if below.pc == stage::MANA => Ok(Some(below)),
+        FrameKind::Game | FrameKind::Turn | FrameKind::Step | FrameKind::Priority => Ok(None),
+        // Another sort of payment, which nobody reads here yet.
+        _ => Err(Left::Skip(Skip::Frame)),
+    }
+}
+
+/// The mana ability that frame `f` has announced.
+fn announced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<Under, Left> {
+    let at = usize::from(f.at);
+    let slot = gx_state::store::ObjRef::from_u32(cx.read(at + activate::OBJ, 4) as u32).slot;
+    let routine = cx.read(at + activate::ABILITY, 2) as u16;
+    cx.pull(ViewId::Chars)?;
+    let mut want = activate::mana_mask(cx, slot)?;
+    while want != 0 {
+        let ability = want.trailing_zeros() as u8;
+        want &= want - 1;
+        let ab = activate::ability_of(cx.g, &*cx.d, cx.env.derive.prog, slot, ability);
+        if ab.is_some_and(|ab| ab.effect.routine == routine) {
+            let fee = cx.read_plan(at).saturating_pips();
+            return Ok(Under { slot, ability, fee });
+        }
+    }
+    // Its source has left, or does not have it any more.
+    Err(Left::Skip(Skip::Frame))
+}
+
+/// What is under way as rows of `b`, each with the mana cost that was locked (CR 601.2f, 602.2b).
+fn begun<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (_, under): (u8, &[Under]),
+    b: &mut Board,
+) -> Result<Begun, Left> {
+    let mut out = Begun::default();
+    for u in under {
+        let rows = rows_of(cx, b, (u.slot, u.ability))?;
+        if rows == 0 {
+            return Err(Left::Room);
+        }
+        for k in (0..usize::from(b.seat.rows)).filter(|k| rows >> k & 1 != 0) {
+            let r = b.seat.row.get(k).copied().unwrap_or_default();
+            let same = |f: &Fee| f.either == 0 && f.pips == u.fee;
+            if !r.has(flag::OPEN) && !b.seat.costs(&r).is_some_and(same) {
+                return Err(Left::Room);
+            }
+        }
+        out.push(rows)?;
+    }
+    Ok(out)
+}
+
+/// The rows of ability `i` of the permanent in `slot`, a bit each. Where it shares one with abilities
+/// that differ in the type alone, the row in `b` becomes its own: the source is tapped once.
+fn rows_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    b: &mut Board,
+    (slot, i): (u16, u8),
+) -> Result<u64, Left> {
+    let Some(obj) = place(&b.seat, slot) else {
+        return Ok(0);
+    };
+    let mut rows = 0;
+    for k in 0..usize::from(b.seat.rows) {
+        let r = b.seat.row.get(k).copied().unwrap_or_default();
+        if r.obj != obj || r.ability > i || r.ability == u8::MAX {
+            continue;
+        }
+        let y = b.seat.adds(&r).copied().unwrap_or_default();
+        let types = y.mask & !how::BITS;
+        let mut each = (0..8u8).filter(|t| types >> t & 1 != 0);
+        let (first, second) = (each.next().unwrap_or(0), each.next());
+        let one = |cx: &mut Ctx<'_, '_, J, L, G, C>, i, t| -> Result<bool, StepError> {
+            let y = activate::question::adds(cx, (b.seat.seat, slot), i, true)?;
+            Ok(y.is_some_and(|y| lone(&y) == Some(t)))
+        };
+        let shared = match second {
+            Some(t) => one(cx, r.ability, first)? && one(cx, r.ability + 1, t)?,
+            None => false,
+        };
+        if !shared {
+            rows |= u64::from(r.ability == i) << k;
+            continue;
+        }
+        let nth = usize::from(i - r.ability);
+        let Some(t) = (0..8u8).filter(|t| types >> t & 1 != 0).nth(nth) else {
+            continue;
+        };
+        if !r.has(flag::TAP) {
+            return Err(Left::Room);
+        }
+        let own = Adds {
+            mask: 1 << t | y.mask & how::BITS,
+            ..y
+        };
+        let n = usize::from(b.seat.yields);
+        let held = b.seat.add.iter().take(n).position(|a| *a == own);
+        let at = held.unwrap_or(n);
+        *b.seat.add.get_mut(at).ok_or(Left::Room)? = own;
+        b.seat.yields = b.seat.yields.max(at as u8 + 1);
+        if let Some(to) = b.seat.row.get_mut(k) {
+            (to.ability, to.add) = (i, at as u8 + 1);
+        }
+        rows |= 1 << k;
+    }
+    Ok(rows)
+}
+
+/// The one type that `y` adds, if it is one.
+fn lone(y: &Yield) -> Option<u8> {
+    let types = match y.words {
+        _ if y.n != 0 => y.mask & !how::BITS,
+        [a, b] => [a, b]
+            .iter()
+            .filter(|w| **w != 0)
+            .fold(0, |m, &w| m | crate::mana::type_mask(mana::key_of(w))),
+    };
+    types
+        .is_power_of_two()
+        .then_some(types.trailing_zeros() as u8)
+}
+
+/// Taps the source of plain mana in `slot` for its ability `i` in `b`; `false` where its units are not
+/// told. A unit whose type is still to be chosen stays as it is.
+fn tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot, i): (u8, u16, u8),
+    b: &mut Board,
+) -> Result<bool, Left> {
+    if activate::heard_for_mana(cx)? {
+        return Ok(false);
+    }
+    let all = log::plain(cx, seat, slot)?;
+    let Some(y) = activate::question::adds(cx, (seat, slot), i, true)? else {
+        return Ok(false);
+    };
+    let mut mine: [Units; 3] = [(0, 0, 0); 3];
+    log::put(&mut mine, (y.words, y.key, y.mask, y.n));
+    for (a, m) in all.iter().zip(&mine).filter(|p| p.0.2 != 0) {
+        if (a.0, a.2) != (m.0, m.2) {
+            return Ok(false);
+        }
+        let kinds = b.plain.iter().take(b.plains.into());
+        let Some(k) = kinds
+            .enumerate()
+            .find(|(_, p)| (p.key, p.mask) == (a.0, a.1))
+            .map(|(k, _)| k)
+        else {
+            return Ok(false);
+        };
+        if m.1.count_ones() > 1 {
+            continue;
+        }
+        let word = mana::word(a.0 | (m.1.trailing_zeros() as u16) << 8, a.2);
+        let n = b.plain.get(k).map_or(0, |p| p.n);
+        let Some(spent) = b.state.spent.get_mut(k) else {
+            return Ok(false);
+        };
+        *spent += a.2;
+        if *spent > n || !b.state.add(word) {
+            return Ok(false);
+        }
+    }
+    Ok(all.iter().any(|a| a.2 != 0))
+}

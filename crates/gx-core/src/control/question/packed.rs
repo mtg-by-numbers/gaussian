@@ -27,6 +27,7 @@ use steady::by;
 pub mod held;
 mod log;
 pub mod steps;
+pub mod window;
 
 /// The payment that is asked about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

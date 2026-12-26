@@ -100,8 +100,8 @@ pub use consts::{flag, stage};
 pub use costs::{OBJECT_MARKS, Progress, clear_turn_marks, progress};
 pub(super) use costs::{power, several};
 pub(crate) use hand::any as hand_or_yard;
-pub(in crate::control) use listing::try_list_with;
 pub use listing::{any_mana, any_mana_bar, list, list_paying, list_paying_bar};
+pub(in crate::control) use listing::{each_mana, try_list_with};
 pub(crate) use listing::{try_any_mana_bar, try_list_paying_bar};
 pub(in crate::control) use mana_trigger::unseen as trigger_unseen;
 pub(crate) use mana_trigger::{paying_mana_ability, top_activate_flags};
@@ -545,6 +545,21 @@ pub fn begin_auto<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 ) -> Result<(), StepError> {
     let mut r = prepare(cx, seat, slot, i)?;
     r.auto = r.mana;
+    open(cx, r)
+}
+
+/// [`begin`] of a mana ability that a payment window lists: what pays for it may be made after it is
+/// announced (CR 602.2b, 605.3a).
+pub(super) fn begin_listed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    i: u8,
+) -> Result<(), StepError> {
+    let r = prepare_as(cx, seat, (slot, i), false)?;
+    if !r.mana {
+        return Err(StepError::OutOfRange);
+    }
     open(cx, r)
 }
 

@@ -16,7 +16,9 @@ use super::*;
 use crate::control::real::{self, Went};
 use crate::control::{Ask as Asks, activate::unit_pick, spend, stall};
 use crate::legal::{self, Sink, arg_of, class, class_of, code};
-use crate::payment::search::{Ask, LEVELS, Move, Plan, Told, Use as Spends, search_real};
+use crate::payment::search::{
+    Answer, Ask, LEVELS, Move, Next, Plan, Told, Use as Spends, Why, search_next, search_real,
+};
 use crate::payment::table::{Made, Real};
 
 /// Entries of a list that are read.
@@ -70,6 +72,65 @@ pub fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         Ok((Said { told, made }, way))
     });
     Ok(said?)
+}
+
+/// Whether the payment `of` of `seat`, which stands as `b` says, can be finished by a way that holds
+/// `next`. The rules code makes steps only where the records alone do not settle it.
+pub fn ask_next<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, of): (u8, Of),
+    b: &Board,
+    next: &Next,
+) -> Result<Answer, StepError> {
+    let play = b.play();
+    let ask = Ask {
+        seat: &b.seat,
+        state: &b.state,
+        play: &play,
+        taps_only: false,
+    };
+    let told = search_next(&ask, next, None).answer;
+    if told != Answer::Limit(Why::Open) {
+        return Ok(told);
+    }
+    real::within(cx, |cx| {
+        let mut steps = Steps::new(cx, (seat, of), b);
+        Ok(search_next(&ask, next, Some(&mut steps)).answer)
+    })
+}
+
+/// The same once ability `ability` of the source of plain mana in `slot` is used: the rules code taps it,
+/// and `under` names on the board there is then what is under way.
+pub fn ask_after<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, of): (u8, Of),
+    b: &Board,
+    (slot, ability): (u16, u8),
+    mut under: impl FnMut(
+        &mut Ctx<'_, '_, J, L, G, C>,
+        &mut Board,
+    ) -> Result<super::window::Begun, Left>,
+) -> Result<Answer, StepError> {
+    const OPEN: Answer = Answer::Limit(Why::Open);
+    real::within(cx, |cx| {
+        let mut steps = Steps::new(cx, (seat, of), b);
+        let mut to = Board::NONE;
+        if !steps.start(Rec::one(slot, ability), &mut to)? {
+            return Ok(OPEN);
+        }
+        let Ok(begun) = under(steps.cx, &mut to) else {
+            return Ok(OPEN);
+        };
+        steps.last = to;
+        let play = to.play();
+        let ask = Ask {
+            seat: &to.seat,
+            state: &to.state,
+            play: &play,
+            taps_only: false,
+        };
+        Ok(search_next(&ask, &begun.next(None), Some(&mut steps)).answer)
+    })
 }
 
 /// Makes the mana abilities of `way` in the game that it was found in, or a copy of it.
@@ -135,7 +196,40 @@ struct Steps<'c, 'a, 'e, J, L: ?Sized, G: GameStore, C> {
     last: Board,
 }
 
-impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Steps<'_, '_, '_, J, L, G, C> {
+impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
+    Steps<'c, 'a, 'e, J, L, G, C>
+{
+    /// No step made yet of the payment `of` of `seat`, which stands as `b` says.
+    fn new(cx: &'c mut Ctx<'a, 'e, J, L, G, C>, (seat, of): (u8, Of), b: &Board) -> Self {
+        Self {
+            cx,
+            seat,
+            of,
+            total: (b.total, b.admit),
+            way: [Log::start(b); 1 + LEVELS as usize],
+            at: 0,
+            ways: 0,
+            stands: None,
+            there: true,
+            made: 0,
+            last: *b,
+        }
+    }
+
+    /// Makes `rec` before anything else and reads the board there is then; `false` where that fails.
+    fn start(&mut self, rec: Rec, to: &mut Board) -> Result<bool, StepError> {
+        let mut log = Log::NONE;
+        if log.push(rec).is_none() || self.run(&log)? != Went::Done {
+            return Ok(false);
+        }
+        if fill(self.cx, self.seat, self.of, to).is_err() || log.seal(to).is_none() {
+            return Ok(false);
+        }
+        (to.total, to.admit) = self.total;
+        self.way = [log; 1 + LEVELS as usize];
+        Ok(true)
+    }
+
     /// Takes back what stands.
     fn undo(&mut self) -> Result<(), StepError> {
         match self.stands.take() {

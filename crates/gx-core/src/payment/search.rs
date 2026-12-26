@@ -15,7 +15,8 @@
 //! is used; a row whose use takes nothing from anything else is used at once.
 //!
 //! A step that is not in the records is left out by [`search`]. [`search_real`] has the rules code make
-//! it ([`deep`]) and goes on from the board there is then, which has another table.
+//! it ([`deep`]) and goes on from the board there is then, which has another table. [`search_next`] asks
+//! about the ways that begin with one step, in a payment that has abilities under way.
 //!
 //! **Limit is not no.** Where the search stops early, or leaves a step out, the answer is
 //! [`Answer::Limit`] with the reason.
@@ -32,10 +33,12 @@ mod deep;
 mod end;
 mod fit;
 mod like;
+mod next;
 mod plan;
 mod unit;
 
 pub use deep::{LEVELS, REALS, search_real};
+pub use next::{BEGUN, First, Next, search_next};
 pub use plan::{Move, Plan, STEPS, USES, Use};
 
 use ahead::Ahead;
@@ -128,10 +131,11 @@ pub fn search(ask: &Ask, plan: Option<&mut Plan>) -> Told {
     if !paid && !open_ahead(&ahead, &end, ask.state) && !ahead.hope(&end, ask.state, there, units) {
         return told(none);
     }
+    let on = (end, ahead);
     if paid {
-        hard(ask, (end, ahead), none, (&mut [], plan), None)
+        hard(ask, Next::NONE, on, none, (&mut [], plan), None)
     } else {
-        hard(ask, (end, ahead), none, (&mut [0; SEEN], plan), None)
+        hard(ask, Next::NONE, on, none, (&mut [0; SEEN], plan), None)
     }
 }
 
@@ -240,6 +244,10 @@ fn open_ahead(ahead: &Ahead, end: &End, s: &State) -> bool {
 struct Pos {
     s: State,
     units: [u16; KINDS],
+    /// How many of the abilities under way ([`Next::begun`]) are still to be paid for.
+    owe: u8,
+    /// The objects that left before anything that can still be paid for was begun ([`next`]).
+    left: Set,
 }
 
 impl Pos {
@@ -250,7 +258,11 @@ impl Pos {
         let mut mix = |w: u64| h = (h.rotate_left(23) ^ w).wrapping_mul(0x9e37_79b9_7f4a_7c15);
         mix(two(s.tapped, s.field));
         mix(two(s.hand, s.yard));
-        mix(two(s.life as u32, s.energy.into()));
+        mix(two(
+            s.life as u32,
+            u32::from(self.owe) << 16 | u32::from(s.energy),
+        ));
+        mix(self.left.into());
         for c in s.left.chunks(8) {
             mix(c.iter().fold(0, |w, &b| w << 8 | u64::from(b)));
         }
@@ -280,6 +292,8 @@ struct Turn {
 /// A search on its way.
 struct Search<'a, 'r> {
     ask: &'a Ask<'a>,
+    /// What the way has to hold.
+    next: Next<'a>,
     /// What the rules code makes of open steps, if it is asked to.
     run: Option<&'a mut Run<'r>>,
     /// Whether the end was found on a board after one of them.
@@ -332,6 +346,7 @@ fn gains(
 #[inline(never)]
 fn hard<'a>(
     ask: &'a Ask<'a>,
+    next: Next<'a>,
     (end, mut ahead): (End<'a>, Ahead),
     none: Answer,
     (seen, plan): (&'a mut [u64], Option<&'a mut Plan>),
@@ -359,6 +374,8 @@ fn hard<'a>(
     let mut pos = Pos {
         s: *ask.state,
         units: [0; KINDS],
+        owe: next.begun.len() as u8,
+        left: 0,
     };
     (pos.s.pool, pos.s.spent) = ([0; mana::CELLS], [0; PLAIN]);
     each_unit(ask, |key, mask, n| {
@@ -367,7 +384,12 @@ fn hard<'a>(
             *u = u.saturating_add(n);
         }
     });
-    let mut like = Like::new((ask.seat, end.first), ask.play, ahead.rows, end.help);
+    let mut like = Like::new(
+        (ask.seat, end.first, next.sources(ask.seat)),
+        ask.play,
+        ahead.rows,
+        end.help,
+    );
     let tight = crowded(ask, yields).then_some(pos);
     if tight.is_some() {
         // No step is for nothing where its mana may be too much.
@@ -376,6 +398,7 @@ fn hard<'a>(
     like.trim(&mut pos.s);
     let mut search = Search {
         ask,
+        next,
         beyond: false,
         out: plan,
         seat: ask.seat,
@@ -419,8 +442,13 @@ fn hard<'a>(
 impl Search<'_, '_> {
     /// Whether the play can be paid from `p`, `depth` steps on.
     fn go(&mut self, p: &Pos, depth: u8) -> bool {
+        if depth == 0
+            && let Some(First { rows, with, .. }) = self.next.first
+        {
+            return self.first(p, rows, with);
+        }
         let (there, units) = self.there(p);
-        if self.end.paid(&p.s, there) {
+        if p.owe == 0 && self.end.paid(&p.s, there) {
             self.path.finish(p.s, p.units, depth);
             return self.tight.is_none_or(|start| self.holds(&start));
         }
@@ -452,6 +480,7 @@ impl Search<'_, '_> {
             let r = at(&self.seat.row, i);
             if self.useful(&r)
                 && self.may(&r, &p.s) != May::No
+                && self.can_be_next(p, i, r.obj)
                 && !self.like.later(self.seat, &p.s, r.obj)
                 && self.pick(p, i, (self.seat.can_pick(&r, &p.s), r.n), 0, depth)
             {
@@ -560,6 +589,7 @@ impl Search<'_, '_> {
         };
         let mut q = *p;
         self.seat.make(&r, picks, &mut q.s);
+        self.follow(&mut q, i, depth);
         self.like.trim(&mut q.s);
         self.pay(&mut q, &turn, (0, None), 0)
     }
