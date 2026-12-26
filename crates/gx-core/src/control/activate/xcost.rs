@@ -231,9 +231,35 @@ pub(super) fn with_x(ab: &Ability<'_>, x: u8) -> Pips {
     c
 }
 
+/// `x` for each `{X}` of `ab` added to the generic part of `total` (CR 107.3a, 601.2f).
+pub(super) fn add(ab: &Ability<'_>, x: u8, total: &mut Pips) {
+    if let Some(g) = total.get_mut(GENERIC) {
+        *g = g.saturating_add(count(ab).saturating_mul(x));
+    }
+}
+
+/// Whether the ability of frame `f`, whose X is not announced yet, can be paid for with X as `x`: the
+/// payment search says it, as it does for the list of plays, and the count of the mana where that is exact
+/// or the search has no answer (CR 107.3a, 601.2b, 601.2g, 602.2b).
+fn pays_begun<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (f, seat, slot): (FrameRef, u8, u16),
+    ab: &Ability<'_>,
+    x: u8,
+    af: &mut Afford,
+) -> Result<bool, StepError> {
+    let counted = pays_at(cx, (seat, slot), ab, x, af)?;
+    if tap_x(ab) || reads_x(ab) || af.sure(ab) {
+        return Ok(counted);
+    }
+    let mut total = super::costs::reduce::reduced_total(cx, seat, slot, ab)?;
+    add(ab, x, &mut total);
+    Ok(flex::searched(cx, (f, seat), ab, (total, 0), 0).unwrap_or(counted))
+}
+
 /// The largest X the activator can pay (CR 107.3a, 602.2b; 05 "X max"):
 /// a binary search over X, paying being monotone in it, each step the
-/// listing's own test with that X (its hybrid symbols' options included).
+/// test of the list of plays with that X (its hybrid symbols' options included).
 fn max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -253,7 +279,7 @@ fn max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let (mut lo, mut hi) = (0u8, by_mana);
     while lo < hi {
         let mid = lo + (hi - lo).div_ceil(2);
-        if pays_at(cx, (seat, src.slot), ab, mid, &mut af)? {
+        if pays_begun(cx, (f, seat, src.slot), ab, mid, &mut af)? {
             lo = mid;
         } else {
             hi = mid - 1;

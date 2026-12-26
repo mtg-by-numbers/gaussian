@@ -1743,13 +1743,15 @@ Phyrexian symbol) is one question for each. Automatic payment asks it and makes 
 (CR 508.1h, 509.1d), is a question without a play (`Of::Mana`): combat asks it
 ([10](10-combat.md)).
 
-`control::question::offered` puts it in the list of plays: whether a cast or an activated ability that
-is not begun is listed for what it costs. The count over the sources answers where nothing could be
-wanted twice. Everywhere else each way to pay is asked: one yes lists the play, a no to all hides it. At
-`Limit`, and for a play that cannot be asked about yet (`packed::Left`: X, a price that depends on the
-target, the cost of a mode), the judge's answer stands. Each question may cost the same, however many the
-list asks, and no answer is kept, so what it says of a play does not depend on the others. A mana ability
-that costs mana is still the judge's question, out of one budget for the listing (#7517).
+`control::question::offered` puts it in the list of plays: whether a cast or an activated ability that is
+not begun is listed for what it costs. The count over the sources answers where nothing could be wanted
+twice. Everywhere else each way to pay is asked: one yes lists the play, a no to all hides it. At `Limit`,
+and for a play that cannot be asked about yet (`packed::Left`: a part of an ability's cost that reads X, a
+price that depends on the target, the cost of a mode), the judge's answer stands. An ability with `{X}` is
+asked about at the least X that leaves its targets legal (`question_listed::least_x`; CR 107.3a, 601.2c).
+Each question may cost the same, however many the list asks, and no answer is kept, so what it says of a
+play does not depend on the others. A mana ability that costs mana is still the judge's question, out of
+one budget for the listing (#7517).
 
 A spell whose own cost takes more life than there is can still be cast if a mana ability gives enough life
 first, and only a total with mana in it lets one be used (CR 119.4, 601.2g). So a cast for no mana is
@@ -1759,11 +1761,12 @@ once for each price that targets make of it, with all that helps to pay. A sure 
 
 A choice made while a cast is announced is a question of its own (`question::choice`): a target that adds
 to the cost, and how a symbol is paid. The caller works out the total with that choice in it and the life
-its symbols owe; the search says whether that can be paid, with the symbols still to be announced paid some
-way. Where the pool and plain sources alone pay, and the cost takes nothing else, the count is exact and
-nothing is asked. How a symbol of an activated ability is paid is asked the same way, each time
-(`activate::flex`; CR 602.2b). Where the search ends at a limit or cannot hold the play, the older answer stands. CR
-601.2b, 601.2c, 601.2f, 601.2h, 107.4e, 107.4f.
+its symbols owe; the search says whether that can be paid, with the symbols still to be announced paid
+some way. Where the pool and plain sources alone pay, and the cost takes nothing else, the count is exact
+and nothing is asked. How a symbol of an activated ability is paid is asked the same way, each time
+(`activate::flex`; CR 602.2b), and so is the highest X of one, where the count is not exact
+(`xcost::pays_begun`; CR 107.3a, 601.2b). Where the search ends at a limit or cannot hold the play, the
+older answer stands. CR 601.2b, 601.2c, 601.2f, 601.2h, 107.4e, 107.4f.
 
 - **A cost paid from two zones.** Craft exiles permanents or graveyard cards, some of each if need be (CR
   702.167a); a forage is one or the other (CR 701.61a). The play has two parts for it (`Play::split`), and

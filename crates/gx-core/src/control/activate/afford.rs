@@ -85,6 +85,14 @@ impl Afford {
                 .is_some_and(|(pot, met)| !ask::worth(met) && pot.coupled.len == 0)
     }
 
+    /// Whether what was counted last for `ab` is sure: the pool paid, or the walk met sources alone that are
+    /// only tapped, and the cost takes nothing that a mana ability could want too.
+    pub(super) fn sure(&self, ab: &Ability<'_>) -> bool {
+        let plain = |(_, met): &(Supply, Met)| met.is_plain();
+        let takes = |l: &Leg| l.kind == leg::LIFE || question::mixed::takes(l.kind);
+        self.pot.as_ref().is_none_or(plain) && !ab.costs.iter().any(takes)
+    }
+
     /// Moves a cached `(pot, met, exact)` out for reuse by another listing on the same board.
     #[inline]
     pub(in crate::control) fn take_pot(&mut self) -> Option<(Supply, Met, bool)> {
