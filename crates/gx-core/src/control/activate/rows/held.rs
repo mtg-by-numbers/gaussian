@@ -171,16 +171,19 @@ fn moved<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
+/// A step that was made, the row that says how its cost was paid ([`way`]), what it picked and the pool
+/// after it.
+type Stepped = (Made, Row, Set, [u32; unit::CELLS]);
+
 /// Makes row `r`, picking from its candidate `nth` on, at the position `s` of the table `b`, after
-/// `before` if there is one, and holds the board there against the records: the step, the row that says
-/// how its cost was paid ([`way`]), what it picked and the pool then.
+/// `before` if there is one, and holds the board there against the records.
 fn one<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, inside): (u8, bool),
     (b, s): (&Built, &State),
     (r, nth): (&Row, usize),
     before: Option<&Made>,
-) -> Result<Option<(Made, Row, Set, [u32; unit::CELLS])>, StepError> {
+) -> Result<Option<Stepped>, StepError> {
     let slot = b.t.slots.get(usize::from(r.obj)).copied().unwrap_or(0);
     let mut made = Made {
         slot,
@@ -218,11 +221,13 @@ fn one<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         };
         let list = buf.get(..len.min(LIST)).unwrap_or(&[]);
         let picking = cost && r.pick != 0;
-        if picking && can && !open {
-            if let Some(off) = listed(&b.t, left, (list, len), inside) {
-                apart(off);
-                return Ok(None);
-            }
+        if picking
+            && can
+            && !open
+            && let Some(off) = listed(&b.t, left, (list, len), inside)
+        {
+            apart(off);
+            return Ok(None);
         }
         let at = (nth + n).checked_rem(list.len());
         let (Some(&code), Some(to)) = (at.and_then(|i| list.get(i)), made.says.get_mut(n)) else {
