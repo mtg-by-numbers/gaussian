@@ -82,30 +82,8 @@ fn refused<
     if !fed && !takes.shared(cx, seat, memo.met.as_ref()) {
         return false;
     }
-    if symbols.is_empty() {
-        let most = at_most(cx, memo, (seat, slot, card, face), recs);
-        // With no helper and no cost of its own only the mana abilities could share.
-        let alone =
-            takes.n == 0 && takes.life == 0 && !memo.met.as_ref().is_some_and(Met::taps_twice);
-        if alone && memo.pays(&most, 0) {
-            return false;
-        }
-        let others = if recs.iter().any(Casting::tap_pay) {
-            let mut set: twice::Slots = [0; _];
-            let tp = convoke::TapPay(card, face, true, 0);
-            let all = convoke::each_help(cx, tp, seat, |s, pips| {
-                if let Some(w) = set.get_mut(usize::from(s / 32)) {
-                    *w |= u32::from(pips >> 7) << (s % 32);
-                }
-            });
-            (all.is_ok().then_some(set), true)
-        } else {
-            let met = memo.met.as_ref();
-            (met.and_then(Met::alts).copied(), false)
-        };
-        if twice::Sure::of(cx, seat, others).pay(&most, takes.n) {
-            return false;
-        }
+    if symbols.is_empty() && surely(cx, memo, (seat, slot, card, face), &takes) {
+        return false;
     }
     // CR 609.4b: neither the search nor the judge knows of mana spent as though it were another.
     // Engine points (wrong): it is asked all the same.
@@ -124,6 +102,44 @@ fn refused<
         return false;
     }
     at_each_price(cx, memo, (seat, slot, card, face), symbols)
+}
+
+/// Whether plain sources surely pay the most that the cast could cost, beside what it `takes`: then
+/// nothing is asked.
+fn surely<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut Listing<MODS, FLEX>,
+    (seat, slot, card, face): (u8, u16, u16, u8),
+    takes: &Takes,
+) -> bool {
+    let recs = cx.env.derive.prog.casting(card, face);
+    let most = at_most(cx, memo, (seat, slot, card, face), recs);
+    // With no helper and no cost of its own only the mana abilities could share.
+    let alone = takes.n == 0 && takes.life == 0 && !memo.met.as_ref().is_some_and(Met::taps_twice);
+    if alone && memo.pays(&most, 0) {
+        return true;
+    }
+    let others = if recs.iter().any(Casting::tap_pay) {
+        let mut set: twice::Slots = [0; _];
+        let tp = convoke::TapPay(card, face, true, 0);
+        let all = convoke::each_help(cx, tp, seat, |s, pips| {
+            if let Some(w) = set.get_mut(usize::from(s / 32)) {
+                *w |= u32::from(pips >> 7) << (s % 32);
+            }
+        });
+        (all.is_ok().then_some(set), true)
+    } else {
+        let met = memo.met.as_ref();
+        (met.and_then(Met::alts).copied(), false)
+    };
+    twice::Sure::of(cx, seat, others).pay(&most, takes.n)
 }
 
 /// Whether the targets of the cast can surely make no other price of it than the printed one (CR

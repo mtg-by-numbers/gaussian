@@ -37,8 +37,7 @@ pub(in crate::control::combat) fn payable<
     if is_zero(need) {
         return Ok(Some(true));
     }
-    // Engine point (wrong): the board is looked at before the attackers tap.
-    let before = gx_state::mutant::on("attack-cost-judged-before-the-tap");
+    let before = tapped::looks_too_early();
     // Every other wrong engine breaks the judge or the count, which answer where the search does not.
     if how == Taps::Watched || gx_state::mutant::any() && !before {
         return Ok(None);

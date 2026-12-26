@@ -20,6 +20,11 @@ const JUDGE: [&str; 3] = ["judge-", "announced-judge-", "listing-judge-"];
 /// The most ways to pay the symbols of one cost that are asked about.
 const WAYS: u32 = 32;
 
+/// Engine point (wrong): every way to pay a symbol is offered.
+pub(in crate::control) fn unfiltered() -> bool {
+    gx_state::mutant::on("cast-flex-option-unfiltered")
+}
+
 /// Whether `seat` can pay for `of` at the price `at`. `None` where the search has no answer: the
 /// caller's own then stands.
 #[cold]
@@ -31,10 +36,7 @@ pub(in crate::control) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     at: Price,
 ) -> Option<bool> {
     // A wrong engine of the walk is tested by the walk, one of the judge by the judge.
-    if ask::stands_down()
-        || JUDGE.iter().any(|g| gx_state::mutant::in_group(g))
-        || gx_state::mutant::on("cast-flex-option-unfiltered")
-    {
+    if ask::stands_down() || JUDGE.iter().any(|g| gx_state::mutant::in_group(g)) || unfiltered() {
         return None;
     }
     let terms = Terms {

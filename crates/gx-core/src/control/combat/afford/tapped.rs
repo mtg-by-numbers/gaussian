@@ -38,6 +38,11 @@ pub(in crate::control::combat) enum Taps {
     Watched,
 }
 
+/// Engine point (wrong): the board is looked at before the attackers tap.
+pub(super) fn looks_too_early() -> bool {
+    gx_state::mutant::on("attack-cost-judged-before-the-tap")
+}
+
 /// [`Taps`] for some untapped attackers of `seat` and its mana abilities, and the permanents whose
 /// tap something reads, as long as `taps` of them tap or fewer. The tap of another attacker
 /// changes nothing but what that one can pay.
@@ -52,8 +57,7 @@ pub(super) fn how<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     if idx.is_ok_and(|i| i.kinds() & EventKind::Tap.mask() != 0) {
         return Ok((Taps::Watched, seen));
     }
-    // Engine point (wrong): the board is looked at before the attackers tap.
-    if gx_state::mutant::on("attack-cost-judged-before-the-tap") {
+    if looks_too_early() {
         return Ok((Taps::Unread, seen));
     }
     let mut heeded = Heeds::REST;

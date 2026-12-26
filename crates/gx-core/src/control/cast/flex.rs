@@ -492,9 +492,7 @@ impl<'p> Judge<'p> {
         let (inc, red, only) = super::costmods::before_targets(cx, (f, o), spell, false)?;
         let mut base = super::origin::base(cx, f, o, spell);
         // The reductions engine point breaks payment, not this filter.
-        let on = base.is_some()
-            && !reductions_off()
-            && !gx_state::mutant::on("cast-flex-option-unfiltered");
+        let on = base.is_some() && !reductions_off() && !choice::unfiltered();
         let mut b = base.take().unwrap_or([0; 8]);
         // The symbols announced so far, as stage `TOTAL` applies them.
         let choices = cx.read(at + CHOICES_AT, 2) as u16;
@@ -636,7 +634,6 @@ pub(super) fn listing_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
 
 /// [`listing_pays`] with the ways to help that an effect gives the card, and beside it whether, where
 /// it is not paid, more life alone would pay it.
-
 pub(super) fn listing_pays_granted<
     J: Journal,
     L: FullLog + ?Sized,

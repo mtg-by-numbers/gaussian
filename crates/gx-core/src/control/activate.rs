@@ -372,6 +372,19 @@ fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     {
         return Ok(false);
     }
+    pays_all(cx, (seat, slot, at), ab, paying, af)
+}
+
+/// Whether every part of the cost of `ab` can be paid, its mana last (CR 602.2b, 118.3): the end of
+/// [`try_ready_in`].
+#[inline]
+fn pays_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot, at): (u8, u16, u8),
+    ab: &Ability<'_>,
+    paying: bool,
+    af: &mut Afford,
+) -> Result<bool, StepError> {
     // CR 602.2b, 118.3: every other cost part can be paid.
     let paid = match ab.costs {
         [] => true,

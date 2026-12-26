@@ -31,6 +31,7 @@ use gx_prog::spell::{FlexPip, GENERIC, Pips, Spell, Target};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_view::derive::Program;
 
 use super::super::super::candidates::feasible::{joint, x as feasible_x};
 use super::super::super::candidates::{candidates, candidates_with, named_slots, upto};
@@ -261,19 +262,10 @@ pub(super) fn hopeless<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     if ways > WAYS || any_x || unread(cx, slot, (alt, by_x), active) {
         return Ok(false);
     }
-    let up_to = prog.up_to_targets(spell.routine);
-    let skip = if cx.env.has_casting {
-        inactive_alt_mask_for(prog, card, face, alt)
-    } else {
-        0
-    };
-    let skip = joint::inactive_mask(spell.targets, true, kicked, skip);
-    // What the cast could choose besides could take something off the cost (CR 601.2f).
-    let empty = |i| upto::optional(up_to, i) || skip >> i & 1 != 0;
-    let modes = spell.modes != 0
-        && (prog.mode_pick(spell.routine).max > 1 || !prog.mode_costs(spell.routine).is_empty());
-    let more = modes || (0..spell.targets.len().min(8)).any(empty);
-    if more && active.eases() && !gx_state::mutant::on("target-tax-lone-target-eases") {
+    let by_cost = cx.env.has_casting.then_some((card, face, alt));
+    let skip = unfilled(prog, spell, by_cost, kicked);
+    let more = active.eases() && chooses_more(prog, spell, skip);
+    if more && !gx_state::mutant::on("target-tax-lone-target-eases") {
         return Ok(false);
     }
     // CR 609.4b: with mana spent as though it were of another type, the symbols to announce are
@@ -312,7 +304,7 @@ pub(super) fn hopeless<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         grants,
         recs: records(prog, card, face),
         mode: way.mode,
-        up_to,
+        up_to: prog.up_to_targets(spell.routine),
         skip,
         off: 0,
         known: 0,
@@ -338,6 +330,30 @@ pub(super) fn hopeless<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     let no = moved.and_then(|moved| Ok(moved && refused(cx, &cast, active, &mut lost)?));
     crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, mark)?;
     no
+}
+
+/// The places of `spell` that a cast paid so does not fill (CR 601.2c), as a bit set. `by_cost`: its
+/// card, its face and whether its alternative cost is paid, where the program has such costs.
+fn unfilled(
+    prog: &dyn Program,
+    spell: &Spell<'_>,
+    by_cost: Option<(u16, u8, bool)>,
+    kicked: bool,
+) -> u8 {
+    let skip = by_cost.map_or(0, |(card, face, alt)| {
+        inactive_alt_mask_for(prog, card, face, alt)
+    });
+    joint::inactive_mask(spell.targets, true, kicked, skip)
+}
+
+/// Whether the cast could choose something besides, a further mode or a place that it may leave empty
+/// (`skip`: those it does not fill): that could take something off the cost (CR 601.2f).
+fn chooses_more(prog: &dyn Program, spell: &Spell<'_>, skip: u8) -> bool {
+    let up_to = prog.up_to_targets(spell.routine);
+    let empty = |i| upto::optional(up_to, i) || skip >> i & 1 != 0;
+    let modes = spell.modes != 0
+        && (prog.mode_pick(spell.routine).max > 1 || !prog.mode_costs(spell.routine).is_empty());
+    modes || (0..spell.targets.len().min(8)).any(empty)
 }
 
 /// The X that the cost given has: the one asked about, or the least that the targets allow.

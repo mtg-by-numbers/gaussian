@@ -285,15 +285,13 @@ impl Asker {
         total: Pips,
         life: u16,
     ) -> Option<bool> {
-        let hides = gx_state::mutant::on("target-tax-in-doubt-hides");
-        let (seat, of) = self.of.filter(|_| !hides)?;
+        let (seat, of) = self.of.filter(|_| !doubt_hides())?;
         choice::pays(cx, seat, of, Price { total, life })
     }
 
     /// What the judge's question says for itself ([`Partial::raw`]).
     pub(super) fn judged(&self, total: Pips, life: u16) -> Answer {
-        // Engine point (wrong): what the judge does not know is a no.
-        if gx_state::mutant::on("target-tax-in-doubt-hides") {
+        if doubt_hides() {
             return Answer::No;
         }
         let Some(a) = &self.asked else {
@@ -307,6 +305,11 @@ impl Asker {
         };
         a.raw(&c)
     }
+}
+
+/// Engine point (wrong): what the judge does not know is a no, and the search is not asked.
+fn doubt_hides() -> bool {
+    gx_state::mutant::on("target-tax-in-doubt-hides")
 }
 
 /// Whether `refuses` every cost that `base` and the symbols `flex` make, each announced one of its
