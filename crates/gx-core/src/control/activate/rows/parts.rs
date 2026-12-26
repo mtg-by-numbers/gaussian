@@ -4,6 +4,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "Packed rows".
 
+use gx_prog::filter::Filter;
 use gx_prog::op::Opcode;
 use gx_prog::part::{Does, Part, Takes, To, from};
 use gx_prog::spell::{Ability, Leg, leg};
@@ -92,19 +93,46 @@ enum Held {
     Never,
 }
 
-/// Puts the cost parts of `ab` of the object in `slot` into `row`, and sets `open` where the row
-/// cannot hold them or a step does more than a position holds; `false` where the ability is of no
-/// use in this payment.
+/// How many ways there are to pay the cost parts of `ab`, each a row of its own: a forage gives up one
+/// permanent or exiles cards of the graveyard (CR 701.61a).
+pub(super) fn ways(ab: &Ability<'_>) -> u8 {
+    1 + u8::from(ab.costs.iter().any(|l| l.part().to == To::Forage))
+}
+
+/// Part `l` as the `way`-th of [`ways`] pays it, where that is another part than `l`. No other part is
+/// copied: what is kept of a test is kept by the place of its part ([`costs::payable_at`]).
+fn paid(l: &Leg, way: u8) -> Option<Leg> {
+    if l.part().to != To::Forage {
+        return None;
+    }
+    Some(match way {
+        0 => Leg {
+            kind: leg::SACRIFICE,
+            n: 1,
+            ..*l
+        },
+        _ => Leg {
+            kind: spell_legs::EXILE_FROM_GRAVEYARD,
+            filter: Filter::ANY,
+            ..*l
+        },
+    })
+}
+
+/// Puts the cost parts of `ab` of the object in `slot`, paid the `way`-th way, into `row`, and sets
+/// `open` where the row cannot hold them or a step does more than a position holds; `false` where that
+/// is of no use in this payment.
 pub(super) fn packed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: (u8, u16),
-    ab: &Ability<'_>,
+    (ab, way): (&Ability<'_>, u8),
     board: &Board,
     b: &mut Built,
     (row, open): (&mut Row, &mut bool),
 ) -> Result<bool, StepError> {
     for l in ab.costs {
-        match part(cx, at, (ab, l), board, b, row)? {
+        let paid = paid(l, way);
+        match part(cx, at, (ab, paid.as_ref().unwrap_or(l)), board, b, row)? {
             Held::Yes => {}
             Held::Open => *open = true,
             Held::Never => return Ok(false),

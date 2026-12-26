@@ -1,7 +1,7 @@
 # CR 601.2g, 602.2b, 734.1: an ability costs {G}{B}. A land makes {G} for the sacrifice of a creature,
 # and one of the three creatures makes {B} and gains 1 life. That creature is sacrificed, so nothing
-# makes {B} any more. (What an ability does besides mana is not looked into before the choice, so
-# the creature can be chosen.)
+# makes {B} any more. (The creature makes the others larger: what its leaving does is not looked into
+# before the choice, so it can be chosen.)
 # Another land still could make {R} for two tapped creatures, which pays nothing here. The window
 # lists the way out, and the activation and the sacrifice are taken back.
 scenario a-payment-is-given-up-after-the-creature-that-makes-the-other-colour-was-sacrificed-for-mana
@@ -12,7 +12,7 @@ format duel
 tag activate mana cost
 def "Card A" artifact activated {G}{B} "GAIN_LIFE ctx.controller, #3; RET"
 def "Card B" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G} cost sacrifice 1 "creature"
-def "Card C" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; GAIN_LIFE ctx.controller, #1; RET" adds {B}
+def "Card C" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; GAIN_LIFE ctx.controller, #1; RET" adds {B} static pump +1/+1 your-creatures
 def "Card D" creature 1/1
 def "Card E" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R} cost tap 2 "creature"
 

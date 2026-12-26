@@ -23,6 +23,19 @@ use gx_view::derive::{Buffer, Source};
 use super::{Tail, cast_flag};
 use crate::exec::{Exec, ExecError, Routine};
 
+/// The flags `CAST` knows.
+const FLAGS: u16 = cast_flag::FREE
+    | cast_flag::MAY
+    | cast_flag::TRANSFORMED
+    | cast_flag::ONE
+    | cast_flag::ANY
+    | cast_flag::MADNESS
+    | cast_flag::SUSPEND
+    | cast_flag::INSTANT_FACE
+    | cast_flag::SORCERY_FACE
+    | cast_flag::PERMANENT_FACE
+    | cast_flag::FACE_FILTER;
+
 impl Exec<'_> {
     /// `CAST` (CR 608.2g, 118.9; 05 "Cast during resolution"): the first
     /// candidate, in slot order, whose mana value is at most the cap `c`
@@ -49,21 +62,15 @@ impl Exec<'_> {
         let op = ins.op;
         let [a, b, c] = ins.args;
         let flags = Self::imm(b);
-        let allowed = cast_flag::FREE
-            | cast_flag::MAY
-            | cast_flag::TRANSFORMED
-            | cast_flag::ONE
-            | cast_flag::ANY
-            | cast_flag::MADNESS
-            | cast_flag::SUSPEND
-            | cast_flag::INSTANT_FACE
-            | cast_flag::SORCERY_FACE
-            | cast_flag::PERMANENT_FACE;
-        if flags & !allowed != 0 {
+        if flags & !FLAGS != 0 {
             return Err(ExecError::Unsupported(op));
         }
         self.need_flush(pc)?;
-        let Some(cap) = self.val(routine, c, pc, op)? else {
+        let (cap, asked) = if flags & cast_flag::FACE_FILTER != 0 {
+            (0xFFFF, Some(self.face_filter(g, d, routine, c, pc, op)?))
+        } else if let Some(cap) = self.val(routine, c, pc, op)? {
+            (cap, None)
+        } else {
             return Ok(());
         };
         let (t, reg) = self.set_reg(g, a, pc, op)?;
@@ -71,6 +78,7 @@ impl Exec<'_> {
             cap,
             transformed: flags & cast_flag::TRANSFORMED != 0,
             flags,
+            asked: asked.as_ref(),
         };
         if flags & cast_flag::ANY != 0 {
             let any = One {
@@ -158,7 +166,7 @@ impl Exec<'_> {
         g: &mut G,
         o: u32,
         mask: u8,
-        opts: Cast,
+        opts: Cast<'_>,
     ) -> Option<(u8, u8)> {
         if opts.transformed || gx_state::mutant::on("face-pick-always-face-zero") {
             return Some((0, 0));
@@ -213,7 +221,7 @@ impl Exec<'_> {
         g: &mut G,
         d: &mut G::Derived,
         log: &mut L,
-        one: One,
+        one: One<'_>,
     ) -> Result<(), ExecError>
     where
         G::Derived: Buffer,
@@ -298,7 +306,7 @@ impl Exec<'_> {
         g: &mut G,
         d: &mut G::Derived,
         log: &mut L,
-        any: One,
+        any: One<'_>,
     ) -> Result<(), ExecError>
     where
         G::Derived: Buffer,
@@ -427,7 +435,7 @@ impl Exec<'_> {
         g: &mut G,
         d: &mut G::Derived,
         o: u32,
-        opts: Cast,
+        opts: Cast<'_>,
         pc: u16,
         op: Opcode,
     ) -> Result<u8, ExecError>
@@ -452,11 +460,55 @@ impl Exec<'_> {
             .enumerate()
             .filter_map(|(i, x)| Some((i, x?)))
         {
-            if self.face_castable(g, d, s.card, face, opts, (pc, op))? {
+            let asked = opts
+                .asked
+                .is_none_or(|f| self.face_passes(g, d, f, o, face));
+            if asked && self.face_castable(g, d, s.card, face, opts, (pc, op))? {
                 mask |= 1 << i;
             }
         }
         Ok(mask)
+    }
+
+    /// The filter of [`cast_flag::FACE_FILTER`], with the view it reads pulled.
+    #[inline(never)]
+    fn face_filter<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        routine: &Routine<'_>,
+        c: Arg,
+        pc: u16,
+        op: Opcode,
+    ) -> Result<gx_prog::filter::Filter, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        self.pull_chars(g, d, pc)?;
+        Self::filter_at(routine, c, pc, op)
+    }
+
+    /// Whether card `o` cast as `face` is a spell that passes `f`: its characteristics
+    /// are that face's alone, the mana value too (CR 601.3e, 709.3a, 715.3a; [`super::face_value`]).
+    #[inline(never)]
+    fn face_passes<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        f: &gx_prog::filter::Filter,
+        o: u32,
+        face: u8,
+    ) -> bool
+    where
+        G::Derived: Buffer,
+    {
+        let prog = self.work.derive.prog;
+        let si = ObjRef::from_u32(o).slot as usize;
+        let Some(card) = g.regions().slots.get(si).map(|s| s.card) else {
+            return false;
+        };
+        let e = gx_view::chars::face_entry(prog, card, face);
+        self.entry_passes(g, d, f, o, &e)
     }
 
     /// Whether face `face` of `card` may be cast now (see [`Self::castable_now`]).
@@ -466,7 +518,7 @@ impl Exec<'_> {
         d: &mut G::Derived,
         card: u16,
         face: u8,
-        opts: Cast,
+        opts: Cast<'_>,
         (pc, op): (u16, Opcode),
     ) -> Result<bool, ExecError>
     where
@@ -475,20 +527,13 @@ impl Exec<'_> {
         let prog = self.work.derive.prog;
         // CR 305.9, 608.2g: a card with no spell (a land) is never cast; it
         // stays in the set like one over the cap.
-        let Some(sp) = prog.spell(card, face) else {
+        if prog.spell(card, face).is_none() {
             return Ok(false);
-        };
-        let mv: u32 = if opts.transformed {
-            u32::from(prog.face(card, 0).mana_value)
-        } else {
-            let capped = if gx_state::mutant::on("face-cap-on-face-zero") {
-                prog.spell(card, 0).unwrap_or(sp)
-            } else {
-                sp
-            };
-            capped.cost.iter().map(|&p| u32::from(p)).sum()
-        };
-        if opts.cap != 0xFFFF && mv > opts.cap {
+        }
+        // CR 202.3b: a back face cast transformed has the front's mana value.
+        let front = opts.transformed || gx_state::mutant::on("face-cap-on-face-zero");
+        let valued = if front { 0 } else { face };
+        if opts.cap != 0xFFFF && super::face_value(prog, card, valued) > opts.cap {
             return Ok(false);
         }
         // CR 205.4e, 608.2g: a legendary instant or sorcery cannot be cast
@@ -512,7 +557,7 @@ impl Exec<'_> {
 /// set register it walks, the register's index (the `Choose` error names it),
 /// the op's operands and where the instruction is.
 #[derive(Clone, Copy)]
-struct One {
+struct One<'a> {
     /// The frame's set tail and the register's byte offset in it.
     t: Tail,
     /// Byte offset of the register.
@@ -520,7 +565,7 @@ struct One {
     /// The op's `a` operand, the set index a `SET` choice delivers into.
     a: Arg,
     /// The cap and the transformed bit.
-    opts: Cast,
+    opts: Cast<'a>,
     /// The op's flags without `ONE` and `MAY`: what the single candidate is cast with.
     flags: u16,
     /// The op's `MAY` flag: the pick may be none, and one candidate is asked too.
@@ -535,13 +580,15 @@ struct One {
 /// mana-value cap (`0xFFFF` none, CR 601.2h) and whether it is cast
 /// transformed (CR 712.8a).
 #[derive(Clone, Copy)]
-struct Cast {
+struct Cast<'a> {
     /// The cap from the op's `c` operand.
     cap: u32,
     /// The op's `TRANSFORMED` flag: face 1 is the one cast.
     transformed: bool,
     /// The op's flags, for the kind of face it casts ([`super::face_fits`]).
     flags: u16,
+    /// The filter a face has to pass ([`cast_flag::FACE_FILTER`]).
+    asked: Option<&'a gx_prog::filter::Filter>,
 }
 
 /// Face index a `CAST` candidate uses, or `None` when a transformed cast is

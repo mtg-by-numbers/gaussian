@@ -322,6 +322,18 @@ pub struct Own {
     pub goes: Goes,
 }
 
+/// Two parts of its own cost that pay for one thing: permanents, or cards of the graveyard (CR 701.61a,
+/// 702.167a). Each part has the most it may take.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Split {
+    /// The place of the part that takes permanents; the next one takes the cards.
+    pub at: u8,
+    /// One of the two pays it all: not some of each.
+    pub either: bool,
+    /// How many permanents pay it, in a question about one way to divide it; `None`: about all of them.
+    pub field: Option<u8>,
+}
+
 /// What is to be paid at the end: after every mana ability (CR 601.2g, 601.2h), in any order.
 #[derive(Clone, Copy, Debug)]
 pub struct Play<'a> {
@@ -340,6 +352,8 @@ pub struct Play<'a> {
     /// What its own cost takes. No object pays for two parts, but one can be tapped for a part and
     /// given up for another.
     pub own: &'a [Own],
+    /// Those of its parts that can be divided, if there are any.
+    pub split: Option<Split>,
     /// Cards that each pay one generic pip if they are in the graveyard then (CR 702.66a).
     pub delve: Set,
     /// The rows that may help it ([`how::HELP`]), a bit each: a seat's table can have rows for a
@@ -447,6 +461,17 @@ impl Seat {
     /// The mana row `r` adds, if any.
     pub fn adds(&self, r: &Row) -> Option<&Yield> {
         self.add.get(usize::from(r.add).checked_sub(1)?)
+    }
+
+    /// The place of `y` among what rows add ([`Row::add`]), a new one if no row adds it yet; `None` where
+    /// there is no room.
+    pub fn yields_at(&mut self, y: &Yield) -> Option<u8> {
+        let n = usize::from(self.yields);
+        let held = self.add.iter().take(n).position(|a| a == y);
+        let at = held.unwrap_or(n);
+        *self.add.get_mut(at)? = *y;
+        self.yields = self.yields.max(at as u8 + 1);
+        Some(at as u8 + 1)
     }
 
     /// The mana row `r` costs, if any.

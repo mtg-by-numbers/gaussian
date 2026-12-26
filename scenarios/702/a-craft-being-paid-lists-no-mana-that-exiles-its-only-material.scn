@@ -1,0 +1,33 @@
+# Craft with an artifact costs {2}{R} here and takes an artifact card of the graveyard as well (CR
+# 702.167a). While the mana is made (CR 601.2g, 602.2b), the creature could exile the only such card for
+# one mana. Then no material is left (CR 118.3), so that ability is not listed. The lands are.
+scenario a-craft-being-paid-lists-no-mana-that-exiles-its-only-material
+cites 702.167a 118.3 601.2g 602.2b
+source cr-rule 702.167a
+seats 2
+format duel
+tag keyword cost activate mana oracle
+def "Mill Druid" oracle 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93
+def "Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Deep Idol" oracle e7ba349e-b9c1-4373-b79f-755688138b7c
+def "Hollow Landmark" oracle 2420828e-b886-42d3-81ba-8ee81b6e1eb8
+def "Plain Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Mill Druid" as @druid
+card p1 battlefield "Red Land" as @red
+card p1 battlefield "Red Land" x 2
+card p1 battlefield "Deep Idol" as @idol
+card p1 graveyard "Hollow Landmark" as @mark
+card p1 library "Plain Card" x 5
+card p2 library "Plain Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @idol ability 0
+
+[expect]
+not-offered activate @druid 1
+offered activate @red 0
+decision p1 choose

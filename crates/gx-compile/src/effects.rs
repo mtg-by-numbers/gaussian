@@ -41,7 +41,7 @@ mod merge;
 mod play;
 mod suspect;
 use grant::{grant_part, granted_keyword, with_more};
-pub(crate) use play::{face_cap, play_cards, spell_asked};
+pub(crate) use play::{face_operands, play_cards, spell_asked};
 mod live;
 use dynamic::{DynPump, has_double, load_size, operand, x_pump};
 
@@ -108,6 +108,8 @@ pub const CAST_ANY: u16 = 8;
 pub const CAST_INSTANT_FACE: u16 = 1024;
 /// `CAST`'s `b` bit: a face that is a sorcery (`gx_core::exec::cast_flag::SORCERY_FACE`; CR 601.3e).
 pub const CAST_SORCERY_FACE: u16 = 4096;
+/// `CAST`'s `b` bit: `c` is a filter of the face (`gx_core::exec::cast_flag::FACE_FILTER`; CR 601.3e).
+pub const CAST_FACE_FILTER: u16 = 8192;
 /// `CAST`'s `b` bit: no face that is an instant or sorcery (`gx_core::exec::cast_flag::PERMANENT_FACE`; CR 601.3e).
 pub const CAST_PERMANENT_FACE: u16 = 2048;
 

@@ -11,11 +11,11 @@ use gx_state::event::mana;
 
 use super::next::{BEGUN, alone, ends};
 use super::unit::{at, bits, mask_of};
-use super::{Answer, Ask, Next, Pos, SEEN, Search, Told, Turn, Why, hard, search, set_up};
+use super::{Answer, Ask, Next, Pos, SEEN, Search, Told, Turn, Why, divide, hard, search, set_up};
 use crate::payment::board::Board;
 use crate::payment::search::plan::{Path, Plan, Use};
 use crate::payment::step::bit;
-use crate::payment::table::{Made, PLAIN, Real, Row, Seat, State, flag};
+use crate::payment::table::{FEES, Made, OWN, Own, PLAIN, Real, Row, Seat, State, flag};
 
 /// Real steps of a question.
 pub const REALS: u8 = 32;
@@ -41,13 +41,15 @@ pub(super) struct Run<'r> {
 pub(super) struct Begin {
     q: Pos,
     t: Turn,
+    /// The types of its mana.
+    types: u8,
     path: Path,
 }
 
 impl Begin {
-    /// A name for it.
-    fn key(q: &Pos, t: &Turn) -> u64 {
-        let step = u64::from(t.row) << 32 | u64::from(t.picks);
+    /// A name for it: the same step with other types is another one.
+    fn key(q: &Pos, t: &Turn, types: u8) -> u64 {
+        let step = u64::from(types) << 40 | u64::from(t.row) << 32 | u64::from(t.picks);
         (q.hash() ^ step.wrapping_mul(0xd6e8_feb8_6659_fd93)).max(1)
     }
 }
@@ -91,12 +93,14 @@ impl<'r> Run<'r> {
 #[cold]
 #[inline(never)]
 pub fn search_real(ask: &Ask, plan: &mut Plan, real: &mut dyn Real) -> Told {
-    let mut run = Run::new(real);
-    let answer = deep(ask, Next::NONE, plan, &mut run, &mut [0; SEEN]);
-    Told {
-        answer,
-        positions: run.positions,
-    }
+    divide::each(ask, |ask| {
+        let mut run = Run::new(&mut *real);
+        let answer = deep(ask, Next::NONE, plan, &mut run, &mut [0; SEEN]);
+        Told {
+            answer,
+            positions: run.positions,
+        }
+    })
 }
 
 /// The question `ask`, first without any open step.
@@ -143,6 +147,18 @@ fn lost_row(from: &Ask, s: &State, to: &Board) -> bool {
     })
 }
 
+/// Whether `to` has a fee that `from` has not: the types of the mana made so far were chosen without it
+/// ([`Search::worse`]).
+fn new_fee(from: &Ask, to: &Board) -> bool {
+    let of = |t: &Seat, admits: &[u128]| {
+        let (fee, n) = (t.fee, usize::from(t.fees));
+        let admits: [u128; FEES] = core::array::from_fn(|i| at(admits, i));
+        fee.into_iter().zip(admits).take(n)
+    };
+    let mut new = of(&to.seat, &to.fees);
+    new.any(|f| !of(from.seat, &from.play.fees).any(|old| old == f))
+}
+
 /// Whether row `q` of the board `to` is `r` at the position `s` of `from`: the same ability of the same
 /// object, there still, with the same cost to pay, the same to pick from, the same mana and as many uses.
 fn like((from, s, r): (&Ask, &State, &Row), (to, q): (&Board, &Row)) -> bool {
@@ -172,6 +188,22 @@ fn like((from, s, r): (&Ask, &State, &Row), (to, q): (&Board, &Row)) -> bool {
         && from_zone(was, r) == from_zone(now, q)
         && mine.count_ones() == picks.count_ones()
         && bits(mine.into()).all(picked)
+}
+
+/// The rows of `to` that the first `owe` abilities under way have there, and those of them that nobody
+/// uses again; `None` where one is not found.
+fn under_way(
+    from: (&Ask, &State),
+    next: &Next,
+    owe: usize,
+    to: &Board,
+) -> Option<([u64; BEGUN], u64)> {
+    let (mut begun, mut last) = ([0; BEGUN], 0);
+    for (rows, &set) in begun.iter_mut().zip(next.begun).take(owe) {
+        *rows = found(from, set, to)?;
+        last |= if set & next.last != 0 { *rows } else { 0 };
+    }
+    Some((begun, last))
 }
 
 /// The rows `set` of `from` at the position `s` as rows of `to`; `None` where one is not the same there.
@@ -250,38 +282,38 @@ impl Stock {
 
 impl Search<'_, '_> {
     /// Notes the open step `t` of a way that was found, its cost paid in `q` with the first `m` uses of
-    /// mana. The first one on the way is noted last.
-    pub(super) fn begins(&mut self, q: &Pos, t: &Turn, m: usize) {
+    /// mana and its own mana of `types`. The first one on the way is noted last.
+    pub(super) fn begins(&mut self, q: &Pos, t: &Turn, (m, types): (usize, u8)) {
         if self.guess && t.open {
             let (q, t, mut path) = (*q, *t, self.path);
             path.m = m;
-            self.begin = Some(Begin { q, t, path });
+            self.begin = Some(Begin { q, t, types, path });
         }
     }
 
     /// Makes the step to begin with, if there is one, and searches on from there.
     pub(super) fn begin(&mut self) -> bool {
         let first = self.run.as_mut().and_then(|r| r.begin.take());
-        let Some(Begin { q, t, path }) = first else {
+        let Some(Begin { q, t, types, path }) = first else {
             return false;
         };
         self.path = path;
-        let paid = self.make(&q, &t);
+        let paid = self.make(&q, &t, types);
         if !paid {
-            (self.path, self.tried) = (Path::EMPTY, Begin::key(&q, &t));
+            (self.path, self.tried) = (Path::EMPTY, Begin::key(&q, &t, types));
         }
         paid
     }
 
     /// Takes the step `t`, which the records do not hold and whose fee is paid in `q`: in every way
-    /// that the rules code has for it, each searched on.
+    /// that the rules code has for it with the `types` of its mana, which the path names too, each searched
+    /// on.
     #[cold]
     #[inline(never)]
-    pub(super) fn make(&mut self, q: &Pos, t: &Turn) -> bool {
-        if self.tried != 0 && self.tried == Begin::key(q, t) {
+    pub(super) fn make(&mut self, q: &Pos, t: &Turn, types: u8) -> bool {
+        if self.tried != 0 && self.tried == Begin::key(q, t, types) {
             return false;
         }
-        self.path.step(t.depth, t.row, t.picks, 0);
         self.path.finish(q.s, q.units, t.depth + 1);
         // The rules code would begin again what is under way.
         if self.next.under_way(q.owe) {
@@ -372,23 +404,22 @@ impl Search<'_, '_> {
                 return if again { Came::Not } else { Came::Stops };
             }
         }
-        let play = to.play();
+        let (mut own, mut play) = ([Own::default(); OWN], to.play());
+        if let Some(n) = self.ask.play.split.and_then(|s| s.field) {
+            play = play.divided(n, &mut own);
+        }
         let ask = Ask {
             seat: &to.seat,
             state: &to.state,
             play: &play,
             taps_only: self.ask.taps_only,
         };
-        let (mut begun, mut last, owe) = ([0; BEGUN], 0, usize::from(owe));
-        for (to_set, &set) in begun.iter_mut().zip(self.next.begun).take(owe) {
-            let Some(rows) = found((self.ask, &self.path.last), set, &to) else {
-                self.why = self.why.or(Some(Why::Open));
-                run.real.back();
-                return Came::Not;
-            };
-            *to_set = rows;
-            last |= if set & self.next.last != 0 { rows } else { 0 };
-        }
+        let (from, owe) = ((self.ask, &self.path.last), usize::from(owe));
+        let Some((begun, last)) = under_way(from, &self.next, owe, &to) else {
+            self.why = self.why.or(Some(Why::Open));
+            run.real.back();
+            return Came::Not;
+        };
         let next = Next {
             first: None,
             begun: begun.get(..owe).unwrap_or(&[]),
@@ -400,7 +431,7 @@ impl Search<'_, '_> {
                 self.beyond = true;
                 return Came::Paid;
             }
-            Answer::No if lost_row(self.ask, &self.path.last, &to) => {
+            Answer::No if lost_row(self.ask, &self.path.last, &to) || new_fee(self.ask, &to) => {
                 self.why = self.why.or(Some(Why::Open))
             }
             Answer::No => {}

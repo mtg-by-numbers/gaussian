@@ -182,15 +182,14 @@ pub(crate) fn any_playable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         let mut m = 0u8;
         for (i, opt) in options_of(prog, &s, n).into_iter().enumerate() {
             let Some((face, _)) = opt else { continue };
-            let Some(sp) = prog.spell(s.card, face) else {
+            if prog.spell(s.card, face).is_none() {
                 continue;
-            };
+            }
             // CR 601.3e, 715.3a: the type asked for is that of the face being cast.
             if !crate::exec::face_fits(flags, prog.face(s.card, face).types) {
                 continue;
             }
-            let mv: u32 = sp.cost.iter().map(|&p| u32::from(p)).sum();
-            if cap == 0xFFFF || mv <= cap {
+            if cap == 0xFFFF || crate::exec::face_value(prog, s.card, face) <= cap {
                 m |= 1 << i;
             }
         }

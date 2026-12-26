@@ -1,0 +1,42 @@
+# The artifact has one counter. Its first ability removes a counter from it for {B}, its second costs
+# {1}{B}{G} and {T}. To remove the counter does not tap it, so while the second one is paid for the first
+# is offered and pays the {B} (CR 602.2b, 601.2g). The land and the creature make the rest.
+scenario a-counter-of-the-source-makes-mana-for-its-own-ability-with-a-tap
+cites 602.2b 601.2g
+source cr-rule 602.2b
+seats 2
+format duel
+tag activate mana
+def "Gilded Relic" artifact activated {0} "ADD_MANA ctx.controller, k0; RET" adds {B} cost remove-counter gold 1 activated {1}{B}{G}{T} "GAIN_LIFE ctx.controller, #3; RET"
+def "Bone Fen" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C} activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}{B} cost sacrifice 1 "creature"
+def "Green Elder" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+
+[setup]
+card p1 battlefield "Gilded Relic" as @relic counter gold 1
+card p1 battlefield "Bone Fen" as @fen
+card p1 battlefield "Green Elder" as @elder
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @relic 1
+
+[actions]
+p1 activate @relic ability 1
+
+[expect]
+decision p1 choose
+offered activate @relic 0
+
+[actions]
+p1 activate @relic ability 0
+p1 activate @fen ability 0
+p1 activate @elder ability 0
+
+[expect]
+tapped @relic
+zone @elder battlefield
+pool p1 0
+stack 1

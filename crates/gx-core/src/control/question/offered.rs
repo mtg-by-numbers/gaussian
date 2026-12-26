@@ -23,10 +23,6 @@ use crate::payment::search::Answer as Told;
 /// The ways to pay the printed cost of a cast: a cost choice has two.
 const PRINTED: Range<u8> = 0..2;
 
-/// The ways to pay the cost of an ability: one that can take objects from two zones has one for each
-/// number of them from the battlefield (CR 702.167a).
-const DIVIDED: Range<u8> = 0..9;
-
 /// The most ways to pay its symbols a play is asked about with, each a question.
 const SYMBOLS: usize = 16;
 
@@ -114,7 +110,7 @@ pub(in crate::control) fn activation<
     (slot, i): (u16, u8),
 ) -> Option<bool> {
     let play = code(class::ACTIVATE, activate::operand(slot, i));
-    says(cx, seat, play, DIVIDED)
+    says(cx, seat, play, 0..1)
 }
 
 /// What the search says of the play `code` with its cost paid one of the `ways`; `None` where it does

@@ -14,7 +14,7 @@ tag cast mana rollback trigger
 def "Stand-in Eight" artifact triggered expend-8 "GAIN_LIFE ctx.controller, #3; RET"
 def "Ember Seven" instant cost {6}{R} does "RET"
 def "Cost One" instant cost {1} does "RET"
-def "Split Spring" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W} cost pay life half activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+def "Split Spring" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W} cost pay life half activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R} static pump +1/+1 your-creatures
 def "Old Altar" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W} cost pay life half cost sacrifice 1 "artifact"
 def "Spare Relic" artifact
 

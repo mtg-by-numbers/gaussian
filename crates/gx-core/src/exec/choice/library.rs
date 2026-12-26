@@ -400,6 +400,12 @@ pub(super) fn set_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
             Arg::Reg(r) => regs.r.get(usize::from(r)).copied().unwrap_or(0xFFFF),
             _ => 0xFFFF,
         };
+        // The op pruned the set by its filter already (CR 601.3e): `c` is no cap.
+        let cap = if flags & crate::exec::cast_flag::FACE_FILTER != 0 {
+            0xFFFF
+        } else {
+            cap
+        };
         Some(filter_cast_set(cx, f, reg, seat, flags, cap)?)
     } else {
         None

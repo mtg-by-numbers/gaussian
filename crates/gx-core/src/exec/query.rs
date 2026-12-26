@@ -25,7 +25,7 @@ use super::At;
 
 impl Exec<'_> {
     /// Pulls `ViewId::Chars` for a query op, surfacing capacity stalls.
-    fn pull_chars<G: EmitStore + Source>(
+    pub(in crate::exec) fn pull_chars<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
         d: &mut G::Derived,
@@ -258,6 +258,25 @@ impl Exec<'_> {
         let Some(e) = self.query_entry(g, d, t) else {
             return false;
         };
+        self.entry_passes(g, d, f, t, &e)
+    }
+
+    /// Whether the object `t`, with the characteristics `e`, passes filter `f` for the
+    /// running ability. Caller pulled `ViewId::Chars`.
+    pub(in crate::exec) fn entry_passes<G: EmitStore + Source>(
+        &self,
+        g: &mut G,
+        d: &G::Derived,
+        f: &pf::Filter,
+        t: u32,
+        e: &gx_state::store::d06_layers::ChEntry,
+    ) -> bool
+    where
+        G::Derived: Buffer,
+    {
+        let Some(si) = live(g, t) else {
+            return false;
+        };
         let source = self
             .ctx
             .slots
@@ -299,7 +318,7 @@ impl Exec<'_> {
         // CR 608.2b, 115.3: the targets the resolving object holds.
         crate::filter_cx::targets::fill_resolving(g, d, f, &mut cx, self.stack_obj);
         let mut c =
-            gx_view::chars::candidate(self.work.derive.prog, &e, t, f, g.regions().slots.get(si));
+            gx_view::chars::candidate(self.work.derive.prog, e, t, f, g.regions().slots.get(si));
         // CR 508.1b: whom the creature attacks, from the combat table.
         let r = g.regions();
         if f.reads_defender() {
@@ -323,7 +342,7 @@ impl Exec<'_> {
         );
         let prog = self.work.derive.prog;
         gx_view::chars::fill_printed(&mut c, f, prog, r.slots.get(si)); // CR 702.29b
-        gx_view::chars::fill_family(&mut c, f, prog, &e); // CR 702.51a
+        gx_view::chars::fill_family(&mut c, f, prog, e); // CR 702.51a
         pf::test(f, &c, &cx)
     }
 

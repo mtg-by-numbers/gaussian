@@ -1,0 +1,27 @@
+# Craft with an artifact costs {2}{R} here (CR 702.167a). {R} comes only from the creature, which exiles
+# a card from the graveyard for it: the artifact card, the only one there. The creature given up to the
+# land for {B}{B} is no artifact, so nothing is left to be the material (CR 118.3).
+scenario a-craft-is-not-offered-when-its-only-artifact-card-is-exiled-for-its-red-mana
+cites 702.167a 118.3
+source cr-rule 702.167a
+seats 2
+format duel
+tag keyword cost activate mana oracle
+def "Mill Druid" oracle 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93
+def "Dark Tower" oracle 1861e642-21d5-4232-89f3-b5557f2946c1
+def "Deep Idol" oracle e7ba349e-b9c1-4373-b79f-755688138b7c
+def "Hollow Landmark" oracle 2420828e-b886-42d3-81ba-8ee81b6e1eb8
+def "Plain Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Mill Druid" as @druid
+card p1 battlefield "Dark Tower" as @tower
+card p1 battlefield "Deep Idol" as @idol
+card p1 graveyard "Hollow Landmark" as @mark
+card p1 library "Plain Card" x 5
+card p2 library "Plain Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @idol 0

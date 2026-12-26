@@ -16,7 +16,7 @@ use gx_state::zone::{self, status};
 
 use super::super::pay::can_pay_life;
 use super::super::question::steady::by;
-use super::potential::each::different;
+use super::potential::each::{different, one_of_each};
 use super::question::comes::gained;
 use super::question::exact::Gives;
 use super::question::{amount, gains};
@@ -42,6 +42,20 @@ pub use near::told;
 /// Ways to use one object that are looked at together.
 const WAYS: usize = 16;
 
+/// What is still to be paid for a mana ability under way: its mana cost, its `{T}` and the parts of its
+/// cost before one are paid (CR 602.2b).
+#[derive(Clone, Copy, Debug)]
+pub struct Rest {
+    /// Its source.
+    pub slot: u16,
+    /// Its place there.
+    pub ability: u8,
+    /// The first part of its cost that is not paid.
+    pub part: u8,
+    /// How many objects are picked for that part.
+    pub done: u8,
+}
+
 /// What [`build`] makes.
 #[derive(Clone, Copy, Debug)]
 pub struct Built {
@@ -53,6 +67,8 @@ pub struct Built {
     pub plain: [Plain; PLAIN],
     /// How many kinds.
     pub plains: u8,
+    /// The rows of what is left of an ability under way ([`Rest`]), a bit each.
+    pub rest: u64,
     /// What each cell of the position counts: the object, and the limit's name on it.
     limits: [(u8, u32); CELLS],
     /// The pick sets of which not every card would do, a bit each.
@@ -69,6 +85,8 @@ struct Way {
     row: Row,
     add: Yield,
     fee: Fee,
+    /// It is what is left of an ability under way ([`Rest`]).
+    rest: bool,
     /// Its effect gives a player life besides the mana: automatic payment leaves that to the player,
     /// so it is no plain mana.
     more: bool,
@@ -82,12 +100,22 @@ struct Ways {
 
 /// Builds the rows of `seat` and the position. With `all` every source has rows; else those whose
 /// mana is all there is to them are added up in [`Built::plain`].
-#[cold]
-#[inline(never)]
 pub fn build<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     all: bool,
+    b: &mut Built,
+) -> Result<(), StepError> {
+    build_under(cx, seat, (all, None), b)
+}
+
+/// [`build`], with a row of its own for what is left of the ability `rest`.
+#[cold]
+#[inline(never)]
+fn build_under<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (all, rest): (bool, Option<Rest>),
     b: &mut Built,
 ) -> Result<(), StepError> {
     *b = Built::NONE;
@@ -99,7 +127,7 @@ pub fn build<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         gone: [0; super::SLOT_WORDS],
     };
     let mut found = Found::NONE;
-    closed::abilities(cx, seat, |cx, (slot, i), ab| {
+    closed::abilities(cx, (seat, rest), |cx, (slot, i), ab| {
         found.keep((slot, i), ab);
         parts::can(cx, (seat, slot), ab, &mut can);
         Ok(())
@@ -119,12 +147,16 @@ pub fn build<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         ways.n = 0;
     };
-    found.again(cx, seat, |cx, (slot, i), ab| {
+    found.again(cx, (seat, rest), |cx, (slot, i), ab| {
         if now != Some(slot) {
             put(b, now, &mut ways);
             now = Some(slot);
         }
-        ways_of(cx, (seat, slot, i), ab, &board, b, &mut ways)
+        ways_of(cx, (seat, slot, i), ab, &board, b, &mut ways)?;
+        match rest.filter(|r| (r.slot, r.ability) == (slot, i)) {
+            Some(r) => rest_of(cx, seat, (ab, r), &board, b, &mut ways),
+            None => Ok(()),
+        }
     })?;
     put(b, now, &mut ways);
     position(cx, b)?;
@@ -153,18 +185,62 @@ fn ways_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !try_ready(cx, seat, slot, &bare, true)? {
         return Ok(());
     }
+    for way in 0..parts::ways(ab) {
+        if let Some(w) = one_way(cx, (seat, slot, i), (ab, way), board, b)? {
+            ways.push(b, w);
+        }
+    }
+    Ok(())
+}
+
+/// The way to pay what is left of `ab`, which is under way: whether it can be begun is no question.
+fn rest_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (ab, r): (&Ability<'_>, Rest),
+    board: &Board,
+    b: &mut Built,
+    ways: &mut Ways,
+) -> Result<(), StepError> {
+    let left = Ability {
+        tap: false,
+        cost: [0; 8],
+        costs: ab.costs.get(usize::from(r.part)..).unwrap_or(&[]),
+        ..*ab
+    };
+    // Which way a forage goes is asked with its cards.
+    if parts::ways(&left) != 1 {
+        return Ok(());
+    }
+    if let Some(mut w) = one_way(cx, (seat, r.slot, r.ability), (&left, 0), board, b)?
+        && let Some(n) = w.row.n.checked_sub(r.done)
+    {
+        (w.row.n, w.rest) = (n, true);
+        ways.push(b, w);
+    }
+    Ok(())
+}
+
+/// The `way`-th way to use `ab`, as [`ways_of`] says.
+fn one_way<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot, i): (u8, u16, u8),
+    (ab, way): (&Ability<'_>, u8),
+    board: &Board,
+    b: &mut Built,
+) -> Result<Option<Way>, StepError> {
     let mut row = Row {
         obj: match b.obj(slot) {
             Some(o) => o,
-            None => return Ok(()),
+            None => return Ok(None),
         },
         ability: i,
         flags: if ab.tap { flag::TAP } else { 0 },
         ..Row::default()
     };
     let mut open = board.mana || flex::any(ab);
-    if !parts::packed(cx, (seat, slot), ab, board, b, (&mut row, &mut open))? {
-        return Ok(());
+    if !parts::packed(cx, (seat, slot), (ab, way), board, b, (&mut row, &mut open))? {
+        return Ok(None);
     }
     let mut fee = Fee::default();
     if ab.cost != [0; 8] {
@@ -177,14 +253,14 @@ fn ways_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         row.flags |= flag::OPEN;
     }
     let add = add.filter(|_| !open).unwrap_or_default();
-    let way = Way {
+    let rest = false;
+    Ok(Some(Way {
         row,
         add,
         fee,
+        rest,
         more,
-    };
-    ways.push(b, way);
-    Ok(())
+    }))
 }
 
 /// The mana `ab` adds; `None` where it is not told, or the ability does more than a [`State`] holds.
@@ -196,15 +272,21 @@ fn adds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     board: &Board,
     (row, more): (&mut Row, &mut bool),
 ) -> Result<Option<Yield>, StepError> {
-    if let Some((key, n)) = different(ab, mana::slot_is_snow(&*cx.d, slot)) {
-        return Ok(Some(Yield {
-            words: [0; 2],
-            key,
-            mask: COLOURS | how::DIFFERENT,
-            n,
-        }));
+    let snow = mana::slot_is_snow(&*cx.d, slot);
+    let of_types = |key, mask, n| Yield {
+        words: [0; 2],
+        key,
+        mask: mask | how::DIFFERENT,
+        n,
+    };
+    if let Some((key, n)) = different(ab, snow) {
+        return Ok(Some(of_types(key, COLOURS, n)));
     }
     let told = match amount(cx, slot, ab)? {
+        // More types than an amount has words for: as many different ones as there are.
+        None if let Some((key, mask)) = one_of_each(ab, snow) => {
+            return Ok(Some(of_types(key, mask, mask.count_ones() as u8)));
+        }
         None => reads::amount(cx, (seat, slot), ab, board)?,
         Some((y, hurts)) => Some((y, hurts, Gives::default())),
     };
@@ -265,6 +347,7 @@ impl Ways {
             row: Seat::NONE.row[0],
             add: Seat::NONE.add[0],
             fee: Seat::NONE.fee[0],
+            rest: false,
             more: false,
         }; WAYS],
         n: 0,
@@ -280,6 +363,7 @@ impl Ways {
     fn push(&mut self, b: &mut Built, w: Way) {
         let last = self.n.checked_sub(1).and_then(|i| self.way.get_mut(i));
         if let Some(l) = last
+            && !(l.rest || w.rest)
             && w.row.flags & flag::OPEN == 0
             && (l.fee, l.more) == (w.fee, w.more)
             && (l.row
@@ -346,6 +430,7 @@ impl Built {
             n: 0,
         }; PLAIN],
         plains: 0,
+        rest: 0,
         limits: [(0, 0); CELLS],
         picky: 0,
         to_hand: 0,
@@ -441,6 +526,7 @@ impl Built {
             match self.t.row.get_mut(usize::from(self.t.rows)) {
                 Some(to) => {
                     *to = row;
+                    self.rest |= u64::from(w.rest) << self.t.rows;
                     self.t.rows += 1;
                 }
                 None => self.t.full = 1,

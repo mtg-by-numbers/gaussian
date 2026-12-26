@@ -518,8 +518,10 @@ fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     log: &Log,
 ) -> Result<(Went, u32), StepError> {
     let mut ways = 0;
-    let went = part(cx, (seat, log), (0, log.recs().len()), &mut ways)?;
-    Ok((went, ways))
+    let was = core::mem::replace(&mut cx.env.planned, true);
+    let went = part(cx, (seat, log), (0, log.recs().len()), &mut ways);
+    cx.env.planned = was;
+    Ok((went?, ways))
 }
 
 /// Makes the steps from `from` up to `to`. One whose source an earlier step gives up is begun before

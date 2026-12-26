@@ -70,7 +70,10 @@ pub const NOT_AMOUNTS: [(Opcode, &str); 28] = [
     (Opcode::AddMana, "a mana word"),
     (Opcode::PoolCount, "a mana type"),
     (Opcode::Designate, "a designation's value"),
-    (Opcode::Cast, "a mana value cap, 0xFFFF for none"),
+    (
+        Opcode::Cast,
+        "a mana value cap, 0xFFFF for none, or with `FACE_FILTER` a filter",
+    ),
     (
         Opcode::ChooseNumber,
         "the most a player may choose; unsupported in `exec` (`exec_routes`), so no run: move it to `AMOUNTS` when it is built",
