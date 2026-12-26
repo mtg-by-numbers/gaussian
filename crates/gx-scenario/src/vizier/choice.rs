@@ -232,7 +232,7 @@ impl Driver<'_> {
         by: usize,
         (of, word): (&str, &str),
     ) -> Result<(), Refusal> {
-        if self.replacement_of(by, of, word)? {
+        if self.calls_a_coin(by, word) || self.replacement_of(by, of, word)? {
             return Ok(());
         }
         if let Some(p) = self.pending_choice()?

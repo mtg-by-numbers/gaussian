@@ -340,6 +340,8 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   engine asks in: modes, colours, target groups, shares, costs (CR 602.2b, 601.2b-h); a named cost object
   the engine never asks for is illegal unless it is the source itself; a mode number of "in any
   combination of colours" is one combination (CR 605.3b);
+- a boolean of the player who flipped a coin calls it, once for each coin (CR 705.2); the flip is random, so a
+  case whose result hangs on it is `rng:sha256-case-id`;
 - `false` where nothing is asked declines a "you may" there was nothing to take for, once for each spell or
   ability that resolved since the last action that is no answer; `true` there is illegal (CR 608.2d);
 - the token something was attached to as it was created, and the one planeswalker token that got loyalty,

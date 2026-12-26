@@ -6,7 +6,7 @@
 //! undone) takes its rows back out of the counts: `events KIND N` counts
 //! only the events the game kept.
 
-use gx_state::event::{Event, EventKind, emit::leave_cause};
+use gx_state::event::{Event, EventKind, Purpose, emit::leave_cause};
 use gx_state::journal::{FullLog, FullLogError, FullMark};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause};
@@ -56,6 +56,10 @@ struct LibRow {
     seat: u8,
     what: LibWhat,
 }
+
+/// The `extra` bit of a `Chance` row that is a coin flip, the seat in the low
+/// bits (CR 705.1).
+const COIN: u8 = 0x80;
 
 /// Event counts by kind since the first action, over a ring of row kinds.
 #[derive(Clone, Debug)]
@@ -352,6 +356,16 @@ impl Counts {
         out
     }
 
+    /// The coins `seat` flipped at or after `since` that the ring still holds
+    /// (CR 705.1).
+    pub fn coins_since(&self, since: u64, seat: u8) -> usize {
+        let start = since.max(self.tail.saturating_sub(RING as u64));
+        (start..self.tail)
+            .filter_map(|t| self.at(t).and_then(|i| self.rows.get(i)))
+            .filter(|r| r.0 == EventKind::Chance as u8 && r.1 == COIN | seat)
+            .count()
+    }
+
     /// Forgets every row: `events` counts from the first action (16).
     pub fn clear(&mut self) {
         self.by_kind = [0; 256];
@@ -391,6 +405,8 @@ impl FullLog for Counts {
         let mut slot = 0u16;
         if k == EventKind::Shuffle as u8 {
             extra = self.note_shuffle(ev);
+        } else if k == EventKind::Chance as u8 && ev.cause == Purpose::Coin as u8 {
+            extra = COIN | (ev.seat() & 7);
         } else if k == EventKind::SbaChecked as u8 {
             self.sba_drew = Some((ev.batch, ev.a as u8));
         } else if k == EventKind::SeatLeaves as u8

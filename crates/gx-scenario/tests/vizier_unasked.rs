@@ -138,3 +138,29 @@ fn an_offer_with_nothing_to_take_may_be_declined() {
         assert_ne!(code, Code::Legal, "{wrong}\n{out}");
     }
 }
+
+/// A sorcery that flips a coin: 1 damage to each creature and player, or a card for each player.
+const FLIP: &str = "fb150d6a-5f81-4fd8-92b2-22a9615bfd4f";
+
+/// CR 705.2: the call of a coin is taken once. What the flip decides is random, so
+/// such a case is not judged; it is never a pass.
+#[test]
+fn a_coin_is_called_once_and_its_result_is_not_judged() {
+    if !have_release() {
+        return;
+    }
+    let state = "mana A = { red: 1 };\n".to_owned()
+        + &card("subject", FLIP, "A", "hand")
+        + &card("one", FOREST, "A", "library")
+        + &card("two", FOREST, "B", "library");
+    for call in ["true", "false"] {
+        let one = format!("A choose for $subject choice 0 = {call};");
+        let (code, out) = run(&state, &format!("A cast $subject;\n{one}"));
+        assert_eq!(code, Code::Unsupported, "{out}");
+        assert!(out.contains("rng:"), "{out}");
+        let (_, out) = run(&state, &format!("A cast $subject;\n{one}\n{one}\n{one}\n{one}"));
+        assert!(!out.contains("rng:"), "{out}");
+        let (code, out) = run(&state, &one);
+        assert_ne!(code, Code::Legal, "{out}");
+    }
+}

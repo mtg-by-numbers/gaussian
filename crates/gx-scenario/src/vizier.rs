@@ -78,7 +78,8 @@ fn rules() -> String {
 /// Runs one case: its observation text, or why there is none.
 pub fn run(src: &str) -> Result<String, Refusal> {
     let case = case::read(src)?;
-    let (ran, drew) = run_seeded(&case, 0)?;
+    let (ran, probes) = run_seeded(&case, 0)?;
+    let drew = probes != 0;
     // The corpus draws with `sha256_case_id_v1`, which the adapter cannot
     // reproduce, so an answer that another seed changes is a result the corpus
     // did not mean: counted unsupported, never a mismatch.
@@ -90,7 +91,7 @@ pub fn run(src: &str) -> Result<String, Refusal> {
         ));
     }
     if drew && judged {
-        for salt in 1..=RNG_PROBES {
+        for salt in 1..=probes {
             let same = match (&ran, run_seeded(&case, salt)) {
                 (Ok(obs), Ok((Ok(o), _))) => random_order::canon(&o) == random_order::canon(obs),
                 (Err(_), Ok((Err(e), _))) => e.code == Code::Illegal,
@@ -110,10 +111,14 @@ pub fn run(src: &str) -> Result<String, Refusal> {
 /// Extra seeds a case that drew at random is re-run under.
 const RNG_PROBES: u64 = 3;
 
+/// The same for a case that calls a coin (CR 705.2): it is sure to hang on a draw
+/// with two results, which come out alike four times in one of eight.
+const COIN_PROBES: u64 = 16;
+
 /// One run of a case under the seed `salt` selects: its observation or why
-/// there is none, and whether the engine's own generator answered a draw with
-/// several results.
-fn run_seeded(case: &Case, salt: u64) -> Result<(Result<String, Refusal>, bool), Refusal> {
+/// there is none, and the seeds to run it under again: none unless the engine's
+/// own generator answered a draw with several results.
+fn run_seeded(case: &Case, salt: u64) -> Result<(Result<String, Refusal>, u64), Refusal> {
     let mut d = Driver::new(case, salt)?;
     let ran = match drive_case(&mut d, case) {
         Err(e) if e.code == Code::Illegal => Err(d.classify_skew(e)),
@@ -125,7 +130,12 @@ fn run_seeded(case: &Case, salt: u64) -> Result<(Result<String, Refusal>, bool),
         let end = if ran.is_ok() { "legal" } else { "other" };
         crate::run::engine::acted::write(&case.id, end, &ids, &d.eng.acted(ids.len()));
     }
-    Ok((ran, d.eng.fallback_draws() != (0, 0)))
+    let probes = match d.eng.fallback_draws() {
+        (0, 0) => 0,
+        _ if d.auto_choice.offers.coin_called => COIN_PROBES,
+        _ => RNG_PROBES,
+    };
+    Ok((ran, probes))
 }
 
 fn drive_case(d: &mut Driver<'_>, case: &Case) -> Result<(), Refusal> {

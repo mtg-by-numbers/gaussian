@@ -31,18 +31,41 @@ pub(super) struct Offers {
     /// answer.
     resolved: u32,
     declined: u32,
+    /// The length of the event log then, and the coins called since.
+    log: u64,
+    called: usize,
+    /// Whether any answer of the case called a coin.
+    pub(super) coin_called: bool,
 }
 
 impl Driver<'_> {
     pub(super) fn snapshot_offers(&mut self) {
+        let (log, resolved) = self.eng.auto_choice_log().unwrap_or((0, 0));
         self.auto_choice.offers = Offers {
-            resolved: self.resolved(),
-            declined: 0,
+            resolved,
+            log,
+            coin_called: self.auto_choice.offers.coin_called,
+            ..Offers::default()
         };
     }
 
     fn resolved(&self) -> u32 {
         self.eng.auto_choice_log().map_or(0, |(_, r)| r)
+    }
+
+    /// Whether `word` is the call of a coin `by` flipped, heads or tails (CR 705.2):
+    /// the engine flips and asks nothing, the same chance. Once for each coin. The
+    /// flip is a random draw, so a case whose result hangs on it is not judged
+    /// (`rng:sha256-case-id`).
+    pub(super) fn calls_a_coin(&mut self, by: usize, word: &str) -> bool {
+        let offers = &mut self.auto_choice.offers;
+        let boolean = word.eq_ignore_ascii_case("true") || word.eq_ignore_ascii_case("false");
+        if !boolean || offers.called >= self.eng.coins_since(offers.log, by as u8) {
+            return false;
+        }
+        offers.called += 1;
+        offers.coin_called = true;
+        true
     }
 
     /// Whether `word` is a `false` to a "you may" there was nothing to take for:

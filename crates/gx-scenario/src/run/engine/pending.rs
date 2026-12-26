@@ -199,6 +199,16 @@ impl CoreEngine {
         }
     }
 
+    /// The coins `seat` flipped at or after `since` in the event log (CR 705.1).
+    pub fn coins_since(&self, since: u64, seat: u8) -> usize {
+        match &self.game {
+            Some(Either::N2(g)) => g.log.coins_since(since, seat),
+            Some(Either::N4(g)) => g.log.coins_since(since, seat),
+            Some(Either::N8(g)) => g.log.coins_since(since, seat),
+            None => 0,
+        }
+    }
+
     /// Whether something is attached to the object in `slot` (CR 701.3a).
     pub fn has_attached(&mut self, slot: usize) -> bool {
         use gx_state::event::emit::{EmitStore, attached_to};
