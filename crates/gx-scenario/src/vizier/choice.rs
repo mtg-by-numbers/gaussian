@@ -737,7 +737,9 @@ impl Driver<'_> {
             let forced = p.topic == "permanent"
                 && !p.done
                 && p.required > 0
-                && p.choices.len() <= usize::from(p.required);
+                && p.choices.len() <= usize::from(p.required)
+                // The one permanent or player an Aura can enchant as it enters (CR 303.4f).
+                || p.topic == "plain" && !p.done && p.required == 1 && p.choices.len() == 1;
             let Some((seat, _)) = self.read()?.decision.filter(|_| rule || forced) else {
                 return Ok(());
             };
