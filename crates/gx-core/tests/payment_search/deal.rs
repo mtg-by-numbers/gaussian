@@ -343,6 +343,8 @@ impl Table {
             return 1;
         }
         self.state.left[usize::from(self.seat.cells)] = left;
+        // Every other one is a limit on the turn.
+        self.seat.turns |= u32::from(self.seat.cells & 1) << self.seat.cells;
         self.seat.cells += 1;
         self.seat.cells
     }
@@ -402,7 +404,9 @@ impl Table {
         match d.below(8) {
             0 => r.life = 1 + d.below(2),
             1 => {
-                r.life = 1 + d.below(2);
+                // Every other object gives it.
+                let n = 1 + d.below(2);
+                r.life = if obj & 1 == 0 { n } else { n.wrapping_neg() };
                 r.flags |= flag::HURTS;
             }
             2 => {
@@ -492,6 +496,9 @@ impl Table {
                 let own = usize::from(r.cell);
                 if cells[own] == 0 {
                     cells[own] = self.cell(self.state.left[own - 1]);
+                    let kind = self.seat.turns >> (own - 1) & 1;
+                    let at = cells[own] - 1;
+                    self.seat.turns = self.seat.turns & !(1 << at) | kind << at;
                 }
                 r.cell = cells[own];
             }

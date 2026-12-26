@@ -117,7 +117,7 @@ impl<'a> End<'a> {
 
     /// Whether everything is paid in `s` with the mana `there`.
     pub fn paid(&self, s: &State, mut there: There) -> bool {
-        if !self.owed(s) || !self.leave(s).met() {
+        if !self.owed(s, s.life) || !self.leave(s).met() {
             return false;
         }
         there.add(1 << GENERIC, self.delve(s));
@@ -128,11 +128,12 @@ impl<'a> End<'a> {
         there.covers(&self.want, u16::MAX, |_| 0)
     }
 
-    /// Whether the life and the energy of its own cost are there (CR 119.4), and what it keeps.
-    pub fn owed(&self, s: &State) -> bool {
+    /// Whether the life, of `there`, and the energy of its own cost are there (CR 119.4), and what it
+    /// keeps.
+    pub fn owed(&self, s: &State, there: i32) -> bool {
         let life = i32::from(self.play.life);
         let kept = self.play.keep & !s.field == 0;
-        (life == 0 || s.life >= life) && s.energy >= self.play.energy && kept
+        (life == 0 || there >= life) && s.energy >= self.play.energy && kept
     }
 }
 

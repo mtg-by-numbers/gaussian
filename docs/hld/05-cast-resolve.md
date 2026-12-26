@@ -977,6 +977,12 @@ ability that taps what it chooses, and there are not enough permanents whatever 
 (`afford::spared`; CR 118.3, 602.2b, #6938). A sure no takes the activation off the list; "not
 known" leaves it on.
 
+**A source that is off can still start.** The walk counts no source whose condition fails now (CR
+602.5b). Where a payment can make the condition hold, as when an artifact given up for mana adds to a
+power that is counted, the walk notes that it left the source out (`costs::payable_at`), and the search
+is asked. A count of permanents by what they are only grows less while a cost is paid
+(`requires::stays_off`), so it notes nothing.
+
 **Hand cards kept back.** One function says which hand cards a mana ability's
 cost may not take, for every walk (`legs::held::reserved`, CR 601.2a, 601.2g-h,
 602.2b, 118.3, 118.10; #6751, #6655, #6755). It asks what the mana is for:
@@ -1693,11 +1699,19 @@ ability) and `payment::table::State` (120 bytes, the position).
   a counted permanent none of which a cost can take, counters that no mana ability moves, what left
   this turn while nothing can leave, the lands a "could produce" reads (CR 106.7). What is tapped,
   life, the hand, sizes and all that is not named make the row open.
+- A total of power (CR 208.1, 602.5b) moves by the powers that leave (`rows::total`): one that is short
+  stays short, and one that is met without what could leave stays met. Where an effect works a size out
+  from the board, or a mana ability moves counters, nothing is told and the row is open.
+- Life that an ability gives its player is part of its row, as life below 0 (CR 119.3, 119.4): a fixed
+  amount, or one counted from the board, for its player alone or for each player. It pays for life that
+  another step or the play itself takes after it. Such a source keeps a row of its own and is no plain
+  mana, so automatic payment sees what it does. A gain that is replaced, prevented, or hangs on the order of
+  what it is changed by makes the row open.
 - A step of a closed row can still be open, by the object it taps or gives up. A tap is open while
   something reads what is tapped or replaces a tap. A leaving is open while something reads what is
   in the zones, and for an object that gives anything to others (a static ability, a replacement,
   a lasting effect, an attachment) or whose own leaving is replaced (CR 614.1).
-- A condition that reads something this page has no name for, as a power, leaves every step open that
+- A condition that reads something this page has no name for leaves every step open that
   the walk asks about, and a tap only where it reads what is tapped. Not so a count of the spells
   cast this turn: no payment changes it (CR 601.2g, 605.3b).
 - An open step is for the rules code ([Real steps inside a listing](#real-steps-inside-a-listing)).
@@ -1747,6 +1761,10 @@ nothing is asked. Where the search ends at a limit or cannot hold the play, the 
 - **Open steps.** The search first looks for a way without one. Then it has the rules code make an open
   step after the closed ones before it (`packed::steps`), and asks again on the board that is there
   then: at most 32 real steps a question, 4 open ones along a way, else `Limit(Open)`.
+- **Which open step comes first** (`deep::guess`). The search looks for a way with every open step taken as
+  if the records held it, but for the rows that do not say their mana. The first open step on that way
+  is made first. That is an order and no answer: what the rules code makes of the step decides, and every
+  other way is searched after it.
 - **What an open row reads.** While an open row has a condition that moves, or an amount that is not
   told, every step that can change it is open too (`packed::read`), so none is made ahead of it.
 - **An ability whose source leaves.** An ability with a mana cost, no `{T}` and a source that stays can be

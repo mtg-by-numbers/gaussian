@@ -1597,6 +1597,12 @@ up the source's other abilities"): the source only taps, and another of its abil
 there. Not read: a window whose pool pays already, permanents that give others a mana ability, and
 abilities that pick several colours at once.
 
+**Paying by hand.** A `pay ...` board begins the play and taps its permanents for mana in the order of
+its line. At the end the play is paid for, or the player says which mana is spent. A tap that leaves too
+little life for the cost is legal (CR 605.3a), but the play could then only be taken back whole (CR 118.3,
+119.4, 601.2h, 734.1). 05 leaves such an answer out while another one pays ("What the window lists"), so
+the board fails when the window offers that tap.
+
 **Taps only.** `truth.rs` can leave out every source whose cost is more than its own tap
 (`Sources::TapsOnly`), for the game option of that name. The engine is not compared with it yet.
 

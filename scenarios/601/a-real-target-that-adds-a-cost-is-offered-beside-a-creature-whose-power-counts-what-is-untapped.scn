@@ -1,0 +1,41 @@
+# A real creature of the opponent (Card A) makes a spell cast at it cost {2} more, so Card B ({W})
+# at it costs {2}{W} (CR 601.2f). p1's Card C taps for green, or is tapped and sacrificed for red and
+# white; each Card D taps for red, or is tapped and sacrificed for two red. Card E taps for three
+# colourless mana only while p1's creatures have total power 8 or more, and the power of Card F is
+# the number of untapped artifacts, creatures and lands p1 controls: every tap changes it. Card G is
+# a creature with power 1. Card C and one Card D pay for the spell, so Card A can be chosen (CR
+# 601.2c, 601.2g).
+scenario a-real-target-that-adds-a-cost-is-offered-beside-a-creature-whose-power-counts-what-is-untapped
+cites 601.2g
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast cost mana target oracle
+def "Card A" oracle aab55af7-8084-47b6-910f-75a75a6313a4
+def "Card B" oracle cc7dcb89-534b-4e86-abd2-8362855e2f66
+def "Card C" oracle af0ad159-8264-4526-9a95-eddd32c0a13f
+def "Card D" oracle cbef6ad5-717f-4b02-9c62-e5deba407ad1
+def "Card E" oracle f720f80a-74bc-4681-ad4f-d33152ff988b
+def "Card F" oracle af4b67c5-53dc-4e4d-9ec4-fa51cc3cd49a
+def "Card G" oracle 315ddc7a-c39c-43d9-b134-23acbd865e3e
+
+[setup]
+card p2 battlefield "Card A" as @taxed
+card p1 battlefield "Card G" as @one
+card p1 battlefield "Card C" as @l1
+card p1 battlefield "Card F" as @counts
+card p1 battlefield "Card D" as @l2
+card p1 battlefield "Card D" as @l3
+card p1 battlefield "Card E" as @cond
+card p1 hand "Card B" as @a
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+
+[expect]
+decision p1 choose
+offered target @taxed

@@ -22,9 +22,10 @@ use gx_state::rng::ChanceSource;
 use super::super::super::question::hand::mark;
 use super::super::super::question::steady::{by, marks, of_filter, of_leg, of_own_leg};
 use super::super::costs::{self, pick};
-use super::super::question::exact;
+use super::super::question::exact::{self, Gives};
 use super::super::{Ctx, GameStore, SLOT_WORDS, StepError};
 use super::closed::Board;
+use super::total;
 use crate::judge;
 
 /// Whether a step of this payment could change condition `l` of the object in `slot`, which holds now
@@ -35,6 +36,9 @@ pub(super) fn condition<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     (l, now): (&Leg, bool),
     b: &Board,
 ) -> Result<bool, StepError> {
+    if l.kind == spell_legs::REQUIRES_POWER_SUM {
+        return Ok(total::changes(cx, at, (l, now), b));
+    }
     let mut of = of_own_leg(cx, at, l)?;
     // That looks at counters each source moves on itself alone.
     if b.far {
@@ -87,14 +91,14 @@ fn leaves<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     found
 }
 
-/// The mana that `ab` of the object at `at` adds as the board is, and the life it can take; `None`
-/// where that is not told or a step of this payment could change it.
+/// The mana that `ab` of the object at `at` adds as the board is, the life it can take and the life it
+/// gives; `None` where that is not told or a step of this payment could change it.
 pub(super) fn amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: (u8, u16),
     ab: &Ability<'_>,
     b: &Board,
-) -> Result<Option<(judge::Yield, u16)>, StepError> {
+) -> Result<Option<(judge::Yield, u16, Gives)>, StepError> {
     for &op in ab.effect.ops {
         let Ok(ins) = Instr::decode(op) else {
             return Ok(None);
@@ -126,7 +130,7 @@ pub(super) fn amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         }
     }
     // Every other instruction that reads something is refused there.
-    Ok(exact::amount(cx, at, ab, false))
+    Ok(exact::whole(cx, at, ab))
 }
 
 /// Whether a step could change how many permanents pass `f`.

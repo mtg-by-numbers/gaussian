@@ -17,6 +17,8 @@ use gx_state::zone::{self, status};
 use super::super::pay::can_pay_life;
 use super::super::question::steady::by;
 use super::potential::each::different;
+use super::question::comes::gained;
+use super::question::exact::Gives;
 use super::question::{amount, gains};
 use super::{Ctx, GameStore, StepError, costs, flex, try_ready};
 use crate::mana;
@@ -33,6 +35,7 @@ pub mod held;
 mod near;
 mod parts;
 mod reads;
+pub(in crate::control) mod total;
 use closed::{Board, Can, Found};
 pub use near::told;
 
@@ -66,6 +69,9 @@ struct Way {
     row: Row,
     add: Yield,
     fee: Fee,
+    /// Its effect gives a player life besides the mana: automatic payment leaves that to the player,
+    /// so it is no plain mana.
+    more: bool,
 }
 
 /// The ways to use one object.
@@ -164,23 +170,31 @@ fn ways_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if ab.cost != [0; 8] {
         fee.pips = costs::reduce::reduced_total(cx, seat, slot, ab)?;
     }
-    let add = adds(cx, (seat, slot), ab, board, &mut row)?;
+    let mut more = false;
+    let add = adds(cx, (seat, slot), ab, board, (&mut row, &mut more))?;
     let add = add.and_then(|y| board.triggers.with(cx, (seat, slot), ab, y));
     if open || add.is_none() {
         row.flags |= flag::OPEN;
     }
     let add = add.filter(|_| !open).unwrap_or_default();
-    ways.push(b, Way { row, add, fee });
+    let way = Way {
+        row,
+        add,
+        fee,
+        more,
+    };
+    ways.push(b, way);
     Ok(())
 }
 
 /// The mana `ab` adds; `None` where it is not told, or the ability does more than a [`State`] holds.
+/// The life it takes or gives goes into `row`; `more` ([`Way::more`]) says that it gives some.
 fn adds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot): (u8, u16),
     ab: &Ability<'_>,
     board: &Board,
-    row: &mut Row,
+    (row, more): (&mut Row, &mut bool),
 ) -> Result<Option<Yield>, StepError> {
     if let Some((key, n)) = different(ab, mana::slot_is_snow(&*cx.d, slot)) {
         return Ok(Some(Yield {
@@ -192,25 +206,31 @@ fn adds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let told = match amount(cx, slot, ab)? {
         None => reads::amount(cx, (seat, slot), ab, board)?,
-        told => told,
+        Some((y, hurts)) => Some((y, hurts, Gives::default())),
     };
-    let Some((y, hurts)) = told else {
+    let Some((y, hurts, gives)) = told else {
         return Ok(None);
     };
     if super::question::puts(ab) && board.counters {
         return Ok(None);
     }
-    if hurts != 0 {
-        let told = row.life == 0 && !board.life && gains(cx, (seat, slot), ab) == Some(0);
-        let Some(n) = u8::try_from(hurts).ok().filter(|_| told) else {
+    *more = gives != Gives::default();
+    if hurts != 0 || *more {
+        let told = row.life == 0 && !board.life;
+        let told = told && (hurts == 0 || gains(cx, (seat, slot), ab) == Some(0));
+        let gained = told.then(|| gained(cx, (seat, slot), gives)).flatten();
+        let takes = gained.map(|n| i64::from(hurts) - n);
+        let Some(n) = takes.and_then(|n| i8::try_from(n).ok()) else {
             return Ok(None);
         };
         // Damage by a source with infect takes no life (CR 120.3b).
-        if parts::poisons(cx, slot) {
+        if hurts != 0 && parts::poisons(cx, slot) {
             return Ok(None);
         }
-        row.life = n;
-        row.flags |= flag::HURTS;
+        if n != 0 {
+            row.life = n as u8;
+            row.flags |= flag::HURTS;
+        }
     }
     Ok(Some(one_type(Yield {
         words: y.words,
@@ -245,6 +265,7 @@ impl Ways {
             row: Seat::NONE.row[0],
             add: Seat::NONE.add[0],
             fee: Seat::NONE.fee[0],
+            more: false,
         }; WAYS],
         n: 0,
     };
@@ -260,7 +281,7 @@ impl Ways {
         let last = self.n.checked_sub(1).and_then(|i| self.way.get_mut(i));
         if let Some(l) = last
             && w.row.flags & flag::OPEN == 0
-            && l.fee == w.fee
+            && (l.fee, l.more) == (w.fee, w.more)
             && (l.row
                 == Row {
                     ability: l.row.ability,
@@ -351,7 +372,7 @@ impl Built {
         let mut sum = Yield::default();
         for w in ways.all() {
             let y = w.add;
-            let bare = w.row.only_taps() && w.row.life == 0 && !w.row.has(flag::OPEN);
+            let bare = w.row.only_taps() && w.row.life == 0 && !w.row.has(flag::OPEN) && !w.more;
             let each = y.mask & how::BITS == how::EACH && w.row.cell == 0;
             let alike = sum == Yield::default()
                 || y.n == 1 && sum.n == 1 && y.key == sum.key && y.words == sum.words;
@@ -431,11 +452,10 @@ impl Built {
     /// there is no room for it.
     fn cell(&mut self, obj: u8, name: u32, left: u32) -> u8 {
         let c = place(&mut self.limits, &mut self.t.cells, (obj, name));
-        if let Some(l) = usize::from(c)
-            .checked_sub(1)
-            .and_then(|i| self.s.left.get_mut(i))
-        {
+        let at = usize::from(c).checked_sub(1);
+        if let Some((i, l)) = at.and_then(|i| Some((i, self.s.left.get_mut(i)?))) {
             *l = u8::try_from(left).unwrap_or(u8::MAX);
+            self.t.turns |= u32::from(name & parts::USES != 0) << i;
         }
         c
     }

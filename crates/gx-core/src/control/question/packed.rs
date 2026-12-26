@@ -324,7 +324,9 @@ fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             of |= by::MOVE;
         }
         for l in ab.map_or(&[][..], |ab| ab.costs) {
-            if l.part().does == Does::Test {
+            if l.kind == gx_prog::spell_legs::REQUIRES_POWER_SUM {
+                of |= activate::rows::total::reads(cx, l);
+            } else if l.part().does == Does::Test {
                 of |= steady::of_own_leg(cx, (t.seat, slot), l)?;
             }
         }
@@ -345,6 +347,9 @@ fn fixed(ab: &Ability<'_>) -> bool {
                     | Opcode::DealDamage
                     | Opcode::ForEachSeat
                     | Opcode::Next
+                    // What is between them happens at once.
+                    | Opcode::BatchOpen
+                    | Opcode::BatchClose
                     | Opcode::Ret
             )
         })

@@ -19,8 +19,10 @@ use gx_view::chars;
 use gx_view::derive::Buffer;
 use gx_view::repl_index::{self, Bits, flags, program};
 
+use super::exact::Gives;
 use super::{Asked, Ctx, GameStore, tap};
 use crate::control::combat;
+use crate::control::pay::can_pay_life;
 use crate::replace::{self, Chosen, Phase1, Rows, SHIELD_ALL};
 
 /// The most ways to order the effects on one event that are tried (CR 616.1).
@@ -55,6 +57,39 @@ pub(super) fn one<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         Event::lose_life(0, seat, n.into(), me)
     };
     dry(cx, seat, ev, i64::max)
+}
+
+/// The life that `seat` has more when an ability of the object in `slot` gives `gives`; `None` where
+/// that is not known, hangs on the order that a player picks, or is not all that comes of it.
+pub(in super::super) fn gained<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    gives: Gives,
+) -> Option<i64> {
+    let r = cx.g.regions();
+    let seats = r.n as u8;
+    let incarnation = r.slots.get(usize::from(slot))?.incarnation;
+    let life = r.seats.get(usize::from(seat))?.life;
+    // CR 119.4, 119.8: one who can pay no life can't pay with this either.
+    if !can_pay_life(cx, seat, life.min(1)) {
+        return Some(0);
+    }
+    if gives == Gives::default() || !tap::watched(cx, K::GainLife) {
+        return Some(gives.own.into());
+    }
+    if conditional(cx) {
+        return None;
+    }
+    let me = ObjRef { slot, incarnation }.to_u32();
+    let same = |a, b| if a == b { a } else { i64::from(i32::MIN) };
+    let mut life = 0;
+    for p in 0..seats {
+        let n = if p == seat { gives.own } else { gives.others };
+        if n != 0 {
+            life += dry(cx, seat, Event::gain_life(0, p, n, me), same)?;
+        }
+    }
+    Some(life)
 }
 
 /// The life that `ev` leaves `seat` more or less: over every order of the effects on it, which
@@ -140,6 +175,11 @@ fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         (rows.n, rows.result) = (0, 0);
         rows.push(ev).ok()?;
         ways = ways.max(settle(cx, seat, way, rows)?);
+        // Cards that come instead of life are not told.
+        let life = |r: &Event| matches!(r.event_kind(), Some(K::GainLife | K::LoseLife));
+        if ev.event_kind() == Some(K::GainLife) && !rows.rows().iter().all(life) {
+            return None;
+        }
         let life = read(cx, seat, rows)?;
         kept = Some(kept.map_or(life, |k| of(k, life)));
         way += 1;

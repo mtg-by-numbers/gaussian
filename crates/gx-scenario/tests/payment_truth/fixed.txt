@@ -71,3 +71,10 @@
 7533 yes window cast 837182db life 1 : 2cc8c24f 351091cb a94bb381
 7534 yes window cast 837182db dear life 4 : a94bb381 af0ad159
 7536 yes window cast 333555d6 life 5 : 0fe16212 68e1f7e0 756b4bc9 a94bb381
+7526 yes cast 837182db dear life 2 : 68e1f7e0 9ea58a77
+7526 yes cast 837182db dear life 2 mod b86d3142 : 68e1f7e0 9ea58a77 f720f80a
+7532 yes cast 837182db dear life 1 : 0fe16212 2cc8c24f 756b4bc9 af0ad159 cbef6ad5 f720f80a
+7532 yes use a5e3ca74 life 2 pool C : 0fe16212 1861e642 20347559 a3fb7228 d33c3fbb
+7508 no cast 655a2b78 dear life 1 : 0ee14128 196d6ef6 32e5339e f720f80a
+7508 yes cast cc7dcb89 dear life 3 : 315ddc7a af0ad159 af4b67c5 cbef6ad5 cbef6ad5 f720f80a
+7516 no cast a9e33138 life 3 mod b86d3142 : 026f4a4b 23467047 32e5339e c0d20e66

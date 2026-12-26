@@ -38,8 +38,7 @@ pub fn answer_from(ask: &Ask, from: &[Place], most: usize) -> Option<Slow> {
     };
     let mut paid = t.from(from);
     if !paid && t.limits && !t.lost {
-        // Nobody can say whether these limits are counters that left with their source, or on the turn;
-        // or whether a row of several types is one ability.
+        // Nobody can say whether a row of several types is one ability.
         (t.loose, t.seen) = (true, BTreeSet::new());
         t.open |= t.from(from);
         paid = false;
@@ -55,11 +54,12 @@ pub fn answer_from(ask: &Ask, from: &[Place], most: usize) -> Option<Slow> {
 }
 
 /// Whether the ability of `r` can be on its own while its mana cost is paid: nothing else of its cost
-/// needs the source. An open row may have a mana cost that it doesn't say.
+/// needs the source, as counters on it would (CR 122.2). An open row may have a mana cost that it doesn't say.
 pub fn alone(seat: &Seat, r: &Row) -> bool {
     seat.field >> r.obj & 1 != 0
         && r.flags & flag::TAP == 0
         && r.own() == Goes::Stays
+        && (!counts(r) || seat.turns >> (r.cell - 1) & 1 != 0)
         && (r.fee != 0 || r.flags & flag::OPEN != 0)
 }
 
@@ -69,8 +69,8 @@ pub fn several(seat: &Seat, r: &Row) -> bool {
     r.flags & flag::OPEN != 0 || types.count_ones() > 1
 }
 
-/// Whether `r` counts on something that may be a counter on its source.
-pub fn counts(r: &Row) -> bool {
+/// Whether `r` counts on something: uses left this turn, or counters on its source.
+fn counts(r: &Row) -> bool {
     r.cell != 0 && r.flags & flag::ENERGY == 0
 }
 
@@ -139,8 +139,7 @@ struct Try<'a> {
     most: usize,
     open: bool,
     lost: bool,
-    /// Whether what a row counts on is a limit on the turn, and stays when the source leaves, and a row
-    /// of several types is as many abilities.
+    /// Whether a row of several types is as many abilities.
     loose: bool,
     /// Whether that made a difference.
     limits: bool,
@@ -324,10 +323,6 @@ impl Try<'_> {
             false => alone(seat, r) && affords(seat, r, s),
         };
         if !can {
-            return;
-        }
-        if !there && counts(r) && !self.loose {
-            self.limits = true;
             return;
         }
         self.open |= spend(ask, s, r, &mut next);
