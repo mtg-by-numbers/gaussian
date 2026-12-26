@@ -1761,7 +1761,8 @@ A choice made while a cast is announced is a question of its own (`question::cho
 to the cost, and how a symbol is paid. The caller works out the total with that choice in it and the life
 its symbols owe; the search says whether that can be paid, with the symbols still to be announced paid some
 way. Where the pool and plain sources alone pay, and the cost takes nothing else, the count is exact and
-nothing is asked. Where the search ends at a limit or cannot hold the play, the older answer stands. CR
+nothing is asked. How a symbol of an activated ability is paid is asked the same way, each time
+(`activate::flex`; CR 602.2b). Where the search ends at a limit or cannot hold the play, the older answer stands. CR
 601.2b, 601.2c, 601.2f, 601.2h, 107.4e, 107.4f.
 
 - **A cost paid from two zones.** Craft exiles permanents or graveyard cards, some of each if need be (CR

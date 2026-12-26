@@ -17,8 +17,10 @@
 //! offers an option only while some assignment of the symbols after it,
 //! with the announced ones and the ability's own cost, still pays
 //! (CR 602.2b, 601.2h, 727.2: a choice that makes the cost unpayable is
-//! never one the player may make). The `Cast` frame's announcement shares
-//! the rule but not this code ([`crate::control::cast::flex`]).
+//! never one the player may make). The payment search says it ([`searched`]),
+//! and the count of the mana where the search has no answer. The `Cast` frame's
+//! announcement shares the rule but not this code
+//! ([`crate::control::cast::flex`]).
 //!
 //! A [`spell_legs::MANA_COST_OF_SOURCE`] leg stands for its source's own
 //! symbols, in the side-list's order, at its place among the legs
@@ -36,6 +38,8 @@ use gx_state::store::ObjRef;
 
 use super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::{PLAN, afford::Afford, xcost};
+use crate::control::question::choice;
+use crate::control::question::packed::{Of, Price};
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
 /// Packed 2-bit choices for up to [`MAX_FLEX`] symbols (`CostPlan.legs[0..2]`).
@@ -201,9 +205,23 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let Some(pip) = pending(cx, f, ab) else {
         return Ok(());
     };
-    let mut af = Afford::new();
+    let (mut af, mut out, mut counts) = (Afford::new(), 0u8, 0u8);
     for o in 0..pip.options() {
-        if !offers(cx, f, seat, ab, &mut af, o)? {
+        match searched(cx, (f, seat), ab, o)? {
+            Some(ok) => out |= u8::from(ok) << o,
+            None => counts |= 1 << o,
+        }
+    }
+    if out == 0 {
+        // A list of plays that went by the count is not taken back.
+        counts = u8::MAX;
+    }
+    for o in 0..pip.options() {
+        let offered = match counts >> o & 1 {
+            0 => out >> o & 1 != 0,
+            _ => offers(cx, f, seat, ab, &mut af, o)?,
+        };
+        if !offered {
             continue;
         }
         if !sink.push(code(class::CHOOSE, u32::from(o))) {
@@ -213,9 +231,51 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     Ok(())
 }
 
-/// Whether announcing option `o` for the pending symbol leaves a full
-/// payment possible (CR 602.2b, 601.2h): the life for it, then some
-/// assignment of the symbols after it, pays the whole cost.
+/// What the payment search says of option `o` for the pending symbol, the symbols after it paid some way
+/// (CR 602.2b, 601.2g, 601.2h, 107.4e, 107.4f); `None` where it has no answer. The list of plays asked it
+/// too, and it knows ways to pay that the count does not, as one source that is used twice.
+fn searched<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (f, seat): (FrameRef, u8),
+    ab: &Ability<'_>,
+    o: u8,
+) -> Result<Option<bool>, StepError> {
+    let src = super::source_cost::flex_in_frame(cx, f, ab);
+    let (buf, n) = symbols(ab, src);
+    let (choices, idx) = state(cx, f);
+    let Some(&pip) = buf.get(idx) else {
+        return Ok(Some(false));
+    };
+    let (mut paid, mut before) = (0u16, 0u16);
+    // The total as it is locked later (`stages::total`).
+    let slot = ObjRef::from_u32(cx.read(f.at as usize + super::OBJ, 4) as u32).slot;
+    let mut base = super::costs::reduce::reduced_total(cx, seat, slot, ab)?;
+    for (i, p) in pips(ab, src).take(idx).enumerate() {
+        // The life for these is in the question already ([`life_at`]).
+        p.apply(opt(choices, i), &mut base, &mut before);
+    }
+    pip.apply(o, &mut base, &mut paid);
+    if i32::from(paid) > prefix(cx, f, seat, ab, choices, idx).1 {
+        return Ok(Some(false));
+    }
+    if xcost::count(ab) > 0 {
+        xcost::total(cx, f, ab, &mut base);
+    }
+    let rest = buf.get(idx + 1..n).unwrap_or(&[]);
+    Ok(choice::some_way(rest, &mut |more, life| {
+        let mut total = base;
+        for (t, m) in total.iter_mut().zip(more) {
+            *t = t.checked_add(*m)?;
+        }
+        let life = paid.checked_add(life)?;
+        choice::pays(cx, seat, Of::Window(f), Price { total, life })
+    }))
+}
+
+/// Whether the count of the mana says that announcing option `o` for the
+/// pending symbol leaves a full payment possible (CR 602.2b, 601.2h): the
+/// life for it, then some assignment of the symbols after it, pays the whole
+/// cost.
 fn offers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
