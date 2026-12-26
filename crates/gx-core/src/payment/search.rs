@@ -367,7 +367,7 @@ fn hard<'a>(
             *u = u.saturating_add(n);
         }
     });
-    let mut like = Like::new(ask.seat, ask.play, ahead.rows, end.help);
+    let mut like = Like::new((ask.seat, end.first), ask.play, ahead.rows, end.help);
     let tight = crowded(ask, yields).then_some(pos);
     if tight.is_some() {
         // No step is for nothing where its mana may be too much.

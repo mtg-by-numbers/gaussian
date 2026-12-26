@@ -26,8 +26,9 @@ pub(super) struct Like {
 }
 
 impl Like {
-    /// `rows`: those that may be used; `help`: those that help at the end.
-    pub fn new(seat: &Seat, play: &Play, rows: u64, help: u64) -> Self {
+    /// `first`: the battlefield when the payment began; `rows`: those that may be used; `help`: those
+    /// that help at the end.
+    pub fn new((seat, first): (&Seat, Set), play: &Play, rows: u64, help: u64) -> Self {
         let mut out = Self {
             kin: [0; OBJS],
             span: [(0, 0); OBJS],
@@ -52,7 +53,8 @@ impl Like {
         out.free = free(seat, play, rows, help);
         for x in 0..usize::from(seat.objs).min(OBJS) {
             let same = |&y: &usize| {
-                usize::from(at(&out.kin, y)) == y && out.swap(seat, play, rows | help, y, x)
+                usize::from(at(&out.kin, y)) == y
+                    && out.swap((seat, first), play, rows | help, (y, x))
             };
             let first = (0..x).find(same).unwrap_or(x);
             if let Some(k) = out.kin.get_mut(x) {
@@ -95,13 +97,19 @@ impl Like {
     }
 
     /// Whether swapping `x` and `y` leaves the table and the play as they are, but for how much is
-    /// left in the cells of each.
-    fn swap(&self, seat: &Seat, play: &Play, rows: u64, x: usize, y: usize) -> bool {
+    /// left in the cells of each. What was not there at `first` was not begun then ([`Seat::may`]).
+    fn swap(
+        &self,
+        (seat, first): (&Seat, Set),
+        play: &Play,
+        rows: u64,
+        (x, y): (usize, usize),
+    ) -> bool {
         let (a, b) = (1 << x, 1 << y);
         let both = |set: Set| (set & a != 0) == (set & b != 0);
         let swapped = |set: Set| if both(set) { set } else { set ^ (a | b) };
         let sets = [
-            seat.field, seat.hand, seat.yard, seat.card, play.delve, play.keep,
+            first, seat.field, seat.hand, seat.yard, seat.card, play.delve, play.keep,
         ];
         // Nobody knows whether two open steps come to the same.
         let open = (seat.tap_open | seat.go_open) & (a | b) == 0;

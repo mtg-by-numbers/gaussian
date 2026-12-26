@@ -1694,11 +1694,14 @@ Phyrexian symbol) is one question for each. Nothing in a game asks it yet.
   told, every step that can change it is open too (`packed::read`), so none is made ahead of it.
 - **An ability whose source leaves.** An ability with a mana cost, no `{T}` and a source that stays can be
   announced, its source given up for the mana that pays it, and paid then (CR 113.7a, 602.2b, 605.3a),
-  once (605.3c). The records can't always tell: with a second such ability, or a limit that may be a
-  counter on the source, a way that needs it is `Limit(Open)`.
+  once (605.3c), and not if that ability itself gave its source up, by whichever of its rows. The records
+  can't always tell: with a second such ability, a row of several types that may be several abilities, or
+  a limit that may be a counter on the source, a way that needs it is `Limit(Open)`. So is a no after an
+  open step that leaves such an ability with another cost, other mana or other uses.
 - **Plain mana that a step takes away.** Where an open step leads to no, it is made once more with all
-  plain mana made before it. The same mana on both boards means that nothing was lost. Else a way that
-  makes only a part of it before is left out, so the answer is no more than `Limit(Open)`.
+  plain mana made before it, or the answer is `Limit(Uses)` where a plan has no room for that. The same
+  board after it, whichever mana is made already, needs no second search. Else a way that makes only a
+  part of it before is left out, so the answer is no more than `Limit(Open)`.
 - **A full pool.** The pool holds 12 kinds of mana. Where a way does not fit, the answer is
   `Limit(Pool)` unless another way does.
 

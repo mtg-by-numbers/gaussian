@@ -9,7 +9,7 @@
 
 use gx_state::event::mana;
 
-use super::unit::{at, mask_of};
+use super::unit::{at, bits, mask_of};
 use super::{Ahead, Answer, Ask, End, Pos, SEEN, Search, Told, Turn, Why, hard, search, split};
 use crate::payment::board::Board;
 use crate::payment::search::plan::{Plan, Use};
@@ -70,37 +70,68 @@ fn deep(ask: &Ask, plan: &mut Plan, run: &mut Run, seen: &mut [u64]) -> Answer {
 }
 
 /// Whether an ability of `from` that can be begun before the step and be paid for after it
-/// ([`Seat::begun`]) is not the same in `to`: its source may have left, or not have it any more, or its
-/// cost may be another one. The search does not know its row there. One that has no use left at `s`, before
-/// the step, is not missed.
+/// ([`Seat::begun`]) is not the same in `to`: its source may have left, or not have it any more, or it may
+/// be another one now. The search does not know its row there. `s`: the position the step was made in; an
+/// ability that has no use left there is not missed.
 fn lost_row(from: &Ask, s: &State, to: &Board) -> bool {
-    let there = |t: &Seat, s: &State, r: &Row| t.field & s.field & bit(r.obj) != 0;
-    let like = |r: &Row, q: &Row| {
-        let same = Row {
-            obj: r.obj,
-            add: r.add,
-            fee: r.fee,
-            pick: r.pick,
-            cell: r.cell,
-            ..*q
-        };
-        at(&from.seat.slots, r.obj.into()) == at(&to.seat.slots, q.obj.into())
-            && same == *r
-            && from.seat.costs(r) == to.seat.costs(q)
-            && there(&to.seat, &to.state, q)
-    };
     let left = |r: &Row| {
         let cell = usize::from(r.cell)
             .checked_sub(1)
             .filter(|_| !r.has(flag::ENERGY));
         cell.is_none_or(|i| at(&s.left, i) >= r.uses)
     };
-    let mut rows = from
-        .seat
-        .rows()
-        .iter()
-        .filter(|r| from.seat.begun(r) && left(r));
-    rows.any(|r| there(from.seat, from.state, r) && !to.seat.rows().iter().any(|q| like(r, q)))
+    let there = |r: &&Row| from.seat.field & from.state.field & bit(r.obj) != 0;
+    let mut rows = from.seat.rows().iter().filter(there);
+    rows.any(|r| {
+        let mut now = to.seat.rows().iter();
+        from.seat.begun(r) && left(r) && !now.any(|q| like((from, s, r), (to, q)))
+    })
+}
+
+/// Whether row `q` of the board `to` is `r` at the position `s` of `from`: the same ability of the same
+/// object, there still, with the same cost to pay, the same to pick from, the same mana and as many uses.
+fn like((from, s, r): (&Ask, &State, &Row), (to, q): (&Board, &Row)) -> bool {
+    let (was, now) = (from.seat, &to.seat);
+    let same = Row {
+        obj: r.obj,
+        add: r.add,
+        fee: r.fee,
+        pick: r.pick,
+        cell: r.cell,
+        ..*q
+    };
+    let admits = |of: &[u128], r: &Row| at(of, usize::from(r.fee).wrapping_sub(1));
+    let uses = |s: &State, r: &Row| at(&s.left, usize::from(r.cell).wrapping_sub(1));
+    let from_zone = |t: &Seat, r: &Row| at(&t.from, usize::from(r.pick).wrapping_sub(1));
+    let (mine, picks) = (was.can_pick(r, s), now.can_pick(q, &to.state));
+    let picked = |x: usize| bits(picks.into()).any(|y| at(&now.slots, y) == at(&was.slots, x));
+    same == *r
+        && at(&was.slots, r.obj.into()) == at(&now.slots, q.obj.into())
+        && now.field & to.state.field & bit(q.obj) != 0
+        && was.costs(r) == now.costs(q)
+        && admits(&from.play.fees, r) == admits(&to.fees, q)
+        && was.adds(r) == now.adds(q)
+        && (r.cell == 0) == (q.cell == 0)
+        && uses(s, r) == uses(&to.state, q)
+        && (r.pick == 0) == (q.pick == 0)
+        && from_zone(was, r) == from_zone(now, q)
+        && mine.count_ones() == picks.count_ones()
+        && bits(mine.into()).all(picked)
+}
+
+/// Whether two boards are the same, whether their mana is made already or not.
+fn equal(a: &Board, b: &Board) -> bool {
+    let bare = |b: &Board| {
+        let mut b = *b;
+        (b.state.pool, b.state.spent) = ([0; mana::CELLS], [0; PLAIN]);
+        (b.plain, b.plains) = (Board::NONE.plain, 0);
+        // Those after the last object say nothing.
+        for slot in b.seat.slots.iter_mut().skip(b.seat.objs.into()) {
+            *slot = 0;
+        }
+        b
+    };
+    Stock::of(a).same(&Stock::of(b)) && bare(a) == bare(b)
 }
 
 /// The mana of the pool and of plain sources on a board: key without its type, the types a unit can
@@ -172,10 +203,14 @@ impl Search<'_, '_> {
             let mut came = self.go_on(&way_to, way, (false, &mut there));
             // The step may have taken plain sources away, or put others in their place: their mana was
             // to be made before it.
-            if let (Came::Not, Some(_)) = (&came, there)
-                && let Some(all) = way_to.floats(self.ask)
-            {
-                came = self.go_on(&all, way, (true, &mut there));
+            if let (Came::Not, Some(_)) = (&came, &there) {
+                match way_to.floats(self.ask) {
+                    Some(all) if all.m != way_to.m => {
+                        came = self.go_on(&all, way, (true, &mut there));
+                    }
+                    Some(_) => {}
+                    None => self.why = self.why.or(Some(Why::Uses)),
+                }
             }
             match came {
                 Came::Paid => return true,
@@ -192,9 +227,9 @@ impl Search<'_, '_> {
     }
 
     /// Makes the way `path` to an open step and the step in its `way`-th way, and searches on from
-    /// there. `there`: the mana that is there then. `again`: that is known of the step without the plain
-    /// mana that `path` makes before it; the same mana with it is the same board.
-    fn go_on(&mut self, path: &Plan, way: u16, (again, there): (bool, &mut Option<Stock>)) -> Came {
+    /// there. `there`: the board that is there then. `again`: that is known of the step without the plain
+    /// mana that `path` makes before it.
+    fn go_on(&mut self, path: &Plan, way: u16, (again, there): (bool, &mut Option<Board>)) -> Came {
         let (Some(run), Some(out)) = (self.run.as_deref_mut(), self.out.as_deref_mut()) else {
             return Came::Stops;
         };
@@ -212,16 +247,16 @@ impl Search<'_, '_> {
         run.left -= 1;
         let floats = path.uses().iter().filter(|u| u.at == Use::FLOAT);
         let units: u16 = floats.map(|u| mana::count(u.word)).sum();
-        let now = Stock::of(&to);
-        let had = there.replace(now);
+        let had = there.replace(to);
+        let less = |had: &Board| Stock::of(&to).units() < Stock::of(had).units();
         match made {
-            Made::Yes if had.is_some_and(|h| h.same(&now)) => {
+            Made::Yes if had.as_ref().is_some_and(|h| equal(h, &to)) => {
                 run.real.back();
                 return Came::Not;
             }
             // To make a part of it before is a way too, and one that is not tried; and with less mana the
             // step is another one, so that nobody knows what it takes away.
-            Made::Yes if had.is_some_and(|h| units > 1 || now.units() < h.units()) => {
+            Made::Yes if had.as_ref().is_some_and(|h| units > 1 || less(h)) => {
                 self.why = self.why.or(Some(Why::Open));
             }
             Made::Yes => {}
