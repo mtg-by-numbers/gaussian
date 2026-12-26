@@ -177,6 +177,11 @@ pub struct Searcher<'a, P = Heuristic> {
     /// Reusable legal-code buffers for `simulate` and `play` (avoids 4 KB stack `memset` per sim).
     sim_codes: Option<Box<[u32; CODES]>>,
     play_codes: Option<Box<[u32; CODES]>>,
+    /// Reusable per-sim trail, candidate, and payment-plan buffers (avoids
+    /// per-sim stack zero-initialization and by-value `memmove` copies).
+    sim_trail: Option<Box<Trail>>,
+    sim_cands: Option<Box<Cands>>,
+    sim_plans: Option<Box<Plans>>,
     program: &'a dyn Program,
     /// Each seat's turn history at its searched roots, kept across a game's
     /// runs (the walk policies are reset every simulation).
@@ -217,6 +222,9 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             eval: Evaluator::default(),
             sim_codes: Some(Box::new([0u32; CODES])),
             play_codes: Some(Box::new([0u32; CODES])),
+            sim_trail: Some(Box::new(Trail::EMPTY)),
+            sim_cands: Some(Box::new(Cands::default())),
+            sim_plans: Some(Box::new(Plans::default())),
             program,
             repeat: [TurnHistory::NEW; SEATS],
             guard: false,

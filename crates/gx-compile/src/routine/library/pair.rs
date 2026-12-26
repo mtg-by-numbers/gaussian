@@ -16,7 +16,7 @@ use gx_ir::filter::Filter;
 use gx_ir::library::{Library, Pair};
 
 /// The low byte of a pair's header word (`gx-core::exec::library::PAIR_HEAD`).
-const PAIR_HEAD: u32 = 0xFF;
+pub(super) const PAIR_HEAD: u32 = 0xFF;
 
 /// The header bit of a shared land type search: its rows are the filter
 /// itself, then the filter with each basic land type (`gx-core`'s `SHARED`).
@@ -39,7 +39,7 @@ fn shared_rows(filter: &Filter) -> Vec<Filter> {
 }
 
 /// The first pool row of a placed filter operand `#@F<off>`.
-fn row(f: &str) -> Option<usize> {
+pub(super) fn row(f: &str) -> Option<usize> {
     f.strip_prefix("#@F")?.parse().ok()
 }
 
@@ -96,5 +96,6 @@ pub(super) fn search(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<
         t.lines.push(format!("SEARCH r{k}, #@F{head}, {who}"));
     }
     t.found_live = true;
+    t.library_asked = Some(None);
     Ok(())
 }

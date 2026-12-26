@@ -1,0 +1,65 @@
+# Of two such creatures one is destroyed and one sacrificed: only the second returns.
+scenario a-real-sacrifice-trigger-ignores-a-destroyed-creature
+cites 701.21a
+source cr-rule 701.21a
+seats 4
+format commander
+tag oracle trigger delayed multiplayer
+def "Stand-in Roe" oracle 7af3876e-5297-46e6-936e-6c8344f4b6ac
+def "Stand-in Seer" oracle f82a4e85-526d-4456-b700-7760043a31be
+
+[setup]
+card p1 battlefield "Stand-in Roe" as @e
+card p1 battlefield "Stand-in Seer" as @v
+card p1 battlefield "Stand-in Roe" as @d
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @d
+
+[expect]
+zone @d graveyard
+count p1 stack 0
+
+[actions]
+p1 activate @v sacrifice @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+
+[expect]
+zone @e graveyard
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @d graveyard
+zone @e battlefield
+back-face-up @e

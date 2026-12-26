@@ -88,6 +88,9 @@ fn staged_remove_all_slow(
     me: Option<u32>,
 ) -> bool {
     use gx_view::ce::part::{Op, layer};
+    if crate::exec::effect::arrival::keeps_enter_modifiers() {
+        return false;
+    }
     rows.iter().any(|r| {
         r.kind == K::CeAdd as u8
             && payload
@@ -359,7 +362,7 @@ fn revealed<G: EmitStore + Source + ?Sized>(
 where
     G::Derived: Buffer,
 {
-    if e.reveal.kind == gx_prog::spell::cond::NONE {
+    if e.reveal.kind == gx_prog::spell::cond::NONE || e.price() != 0 {
         return Ok((false, None));
     }
     pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
@@ -432,7 +435,7 @@ where
 }
 
 /// The move `ev` onto the battlefield, tapped (CR 614.1d).
-pub(super) fn entered_tapped(ev: &Event) -> Event {
+pub(crate) fn entered_tapped(ev: &Event) -> Event {
     if ev.cause == Cause::Create as u8 {
         ev.with_flags(ev.flags() | enter_face::CREATE_TAPPED)
     } else {
@@ -442,7 +445,7 @@ pub(super) fn entered_tapped(ev: &Event) -> Event {
 
 /// Whether entry `e` asks something before its counters are replaced (CR 614.12, 702.136a).
 pub(super) const fn asks_any(e: &Entry) -> bool {
-    picks_objects(e) || e.riot || e.unleash
+    picks_objects(e) || e.riot || e.unleash || e.price() != 0
 }
 
 /// Whether entry `e` asks for objects ([`pick_marks`]): a token's is not in the order (#7134).
@@ -498,7 +501,7 @@ where
         .flatten();
     let mf = super::meld::face(rs, &ev);
     if (down.is_some() && !super::face_down_entry_kept())
-        || super::remove_all::check(g, d, pcx, (si, mf, Exceptions::of(rs, &ev)), &ev)?
+        || super::remove_all::check(g, d, pcx, (si, mf, Exceptions::of(rs, &ev)), (&ev, rs))?
     {
         return Ok(false);
     }
@@ -610,7 +613,7 @@ where
     let Some(mut ent) = grant::entering_info(g, pcx.prog, rows.rows(), si, ev, down) else {
         return Ok((at, false));
     };
-    super::retype::project(g, d, pcx, &mut ent, si, ev)?;
+    super::retype::project(g, d, pcx, &mut ent, si, (ev, rows.rows()))?;
     // Read ahead is redundant (CR 702.155c): an object that asks it already is
     // not asked again. Each instance of riot or unleash works separately
     // (CR 702.136b, 702.98a).

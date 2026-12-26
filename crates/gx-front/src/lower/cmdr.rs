@@ -121,7 +121,8 @@ pub fn deck_abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
 }
 
 /// The entry trigger of "partner with `name`" (CR 702.124j). The search finds
-/// at most one card, and may find none (CR 701.23b).
+/// at most one card, and may find none (CR 701.23b). The target player "may
+/// search": a no leaves the library as it is, with no shuffle (CR 608.2d).
 fn partner_search(name: &str) -> Ability {
     let who = PlayerRef::Target(0);
     // Wrong compile (scenario mutant, CR 702.124j): any card qualifies.
@@ -142,24 +143,27 @@ fn partner_search(name: &str) -> Ability {
                 filter: Filter::Any,
                 players: Players::All,
             }],
-            effects: vec![
-                Effect::Library(Box::new(Library::Search {
-                    searcher: who,
-                    owner: who,
-                    filter,
-                    max: 1,
-                    exact: false,
-                    into: 0,
-                })),
-                Effect::Library(Box::new(Library::RevealFound(0))),
-                Effect::Library(Box::new(Library::Put {
-                    from: Chosen::Selected(0),
-                    to: Dest::Zone(Destination::Hand),
-                    tapped: false,
-                    controller: who,
-                })),
-                Effect::Library(Box::new(Library::Shuffle(PlayerSet::One(who)))),
-            ],
+            effects: vec![Effect::MayBy(
+                who,
+                vec![
+                    Effect::Library(Box::new(Library::Search {
+                        searcher: who,
+                        owner: who,
+                        filter,
+                        max: 1,
+                        exact: false,
+                        into: 0,
+                    })),
+                    Effect::Library(Box::new(Library::RevealFound(0))),
+                    Effect::Library(Box::new(Library::Put {
+                        from: Chosen::Selected(0),
+                        to: Dest::Zone(Destination::Hand),
+                        tapped: false,
+                        controller: who,
+                    })),
+                    Effect::Library(Box::new(Library::Shuffle(PlayerSet::One(who)))),
+                ],
+            )],
             ..Default::default()
         },
     }

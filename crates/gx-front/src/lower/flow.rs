@@ -159,8 +159,8 @@ pub fn instruction(i: &Value) -> Option<Result<Effect, Refusal>> {
         Some("Optional") => Some(optional(a)),
         // CR 608.2d: the controller chooses one of two instruction lists.
         Some("ChooseOne") => Some(choose_one(a)),
-        // A for-each-player instruction: the players family, else `None`.
-        _ => super::players::instruction(i),
+        // A for-each-object instruction, or the players family's, else `None`.
+        _ => super::each_object::instruction(i).or_else(|| super::players::instruction(i)),
     }
 }
 
@@ -174,6 +174,7 @@ fn optional(a: &Value) -> Result<Effect, Refusal> {
         Some(super::filter::player_ref(d).map_err(|_| shape("optional decider"))?)
     };
     let mut steps = effects(field(a, "body"))?;
+    super::lanes::copy_spell::optional(&mut steps);
     if let Some(one) = super::picks::up_to(who, &mut steps) {
         return Ok(one);
     }
@@ -224,12 +225,15 @@ pub fn intervening(c: &Value) -> Option<Result<Effect, Refusal>> {
 /// 603.2), or `None` for any other event.
 pub fn filtered(ev: &Value) -> Option<Result<(&Value, Effect), Refusal>> {
     let f = ev.get("Filtered")?;
-    Some(condition(field(f, "condition")).map(|c| {
-        (
-            field(f, "event"),
-            Effect::Intervening(Cond::OnEvent(Box::new(c))),
-        )
-    }))
+    let read = || condition(field(f, "condition"));
+    Some(
+        super::dmgtrig::event_condition(field(f, "event"), read).map(|c| {
+            (
+                field(f, "event"),
+                Effect::Intervening(Cond::OnEvent(Box::new(c))),
+            )
+        }),
+    )
 }
 
 thread_local! {
@@ -423,6 +427,7 @@ fn tests_source(e: &Effect) -> bool {
             Cond::OpponentHasMore(_)
             | Cond::Monarch(_)
             | Cond::CitysBlessing(_)
+            | Cond::LibrarySearched
             | Cond::MaxSpeed(_)
             | Cond::DayNight(_)
             | Cond::FlipWon
@@ -563,6 +568,8 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
             return super::lanes::m1_l17::player_state(c)
                 .unwrap_or_else(|| Err("Condition::PlayerState".to_owned()));
         }
+        // CR 701.24a: "if you search your library this way".
+        Some("Searched") => return super::library::zones::searched(c),
         // CR 102.1: "during your turn" (the history lane).
         Some("PlayerIsActive") => return super::lanes::m1p_history::active(a),
         // CR 603.4, 508.1, 508.4: the total power of the creatures you attacked with this combat is at least N.

@@ -345,6 +345,7 @@ fn move_one(
         sacrifice::capture(set, false, t)?;
     }
     t.lines.push(format!("COUNT_SET r{paid}, s{set}, #0"));
+    super::linked::moved_paid(set, zone, t)?;
     t.chosen_pays.push((n, paid));
     Ok(())
 }
@@ -379,6 +380,7 @@ fn move_any(
     t.next = mark;
     t.lines.push(format!("MOVE_SET s0, #{zone}, #{cause}"));
     t.lines.push(format!("COUNT_SET r{paid}, s0, #0"));
+    super::linked::moved_paid(0, zone, t)?;
     t.chosen_pays.push((n, paid));
     Ok(())
 }

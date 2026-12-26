@@ -3,21 +3,15 @@
 
 use super::{
     Checked, CodecError, Invalid, LEVEL_L1, Reader, Section, Wire, Writer, put_frame, schema,
+    section_range,
 };
-use crate::schema::d12_state_blob::BlobHeader;
 use gx_state::journal::MarkBuffer;
 
 /// The bytes of section `name` in a checked blob.
 pub(super) fn region<'a>(bytes: &'a [u8], sections: &[Section], name: &str) -> &'a [u8] {
-    let mut at = BlobHeader::SIZE;
-    for s in sections {
-        at += crate::schema::frame::SIZE;
-        if s.name == name {
-            return bytes.get(at..at + s.bytes).unwrap_or(&[]);
-        }
-        at += s.bytes;
-    }
-    &[]
+    section_range(bytes, sections, name)
+        .and_then(|(s, e)| bytes.get(s..e))
+        .unwrap_or(&[])
 }
 
 /// Reads a record from the start of `bytes`.

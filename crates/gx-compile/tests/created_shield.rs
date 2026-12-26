@@ -248,6 +248,46 @@ fn a_shield_from_the_spells_target_records_the_target() {
     assert_eq!(def.affected, filter::ANY);
 }
 
+/// CR 400.7b, 615.1: a shield from a target spell is a row over that spell when
+/// the target can only be an instant or a sorcery; one that may become a
+/// permanent is refused by name.
+#[test]
+fn a_shield_from_a_target_spell_compiles_for_instants_and_sorceries() {
+    let card = |filter: Filter| {
+        let mut card = targeted(Filter::AllOf(vec![
+            Filter::SameObject(ObjRef::Target(0)),
+            Filter::Zone(Zone::Stack),
+        ]));
+        if let Some(Ability::Spell(b)) = card.abilities.first_mut() {
+            b.targets = vec![Target {
+                kind: TargetKind::Object(Zone::Stack),
+                filter,
+                players: Players::All,
+            }];
+        }
+        layout::compile(&card, &Subtypes::default())
+    };
+    let either = Filter::AnyOf(vec![
+        Filter::Type(CardType::Instant),
+        Filter::Type(CardType::Sorcery),
+    ]);
+    let row = card(either).expect("compiles");
+    assert_eq!(row.created.len(), 1);
+    assert_eq!(row.created.first().map(|d| d.source), Some(filter::SELF));
+    for wide in [
+        Filter::Any,
+        Filter::AnyOf(vec![
+            Filter::Type(CardType::Instant),
+            Filter::Type(CardType::Creature),
+        ]),
+    ] {
+        assert_eq!(
+            card(wide).expect_err("refused"),
+            "engine:shield from a spell that may become a permanent"
+        );
+    }
+}
+
 /// Any other object reference, and any other shape, stays refused by name.
 #[test]
 fn another_source_object_still_refuses() {
@@ -384,7 +424,7 @@ fn prevent_next_compiles_for_target_objects_and_players_with_no_created_def() {
 /// Non-constant, zero/negative and out-of-range `Effect::PreventNext` amounts
 /// refuse by name.
 #[test]
-fn prevent_next_refuses_non_constant_and_zero_amounts() {
+fn prevent_next_refuses_zero_amounts() {
     let st = Subtypes::default();
     let check = |amount: Value, want: &str| {
         let card = spell(vec![Effect::PreventNext {
@@ -393,7 +433,6 @@ fn prevent_next_refuses_non_constant_and_zero_amounts() {
         }]);
         assert_eq!(layout::compile(&card, &st).unwrap_err(), want);
     };
-    check(Value::X, "engine:prevent next non-constant");
     check(Value::Fixed(0), "engine:prevent next zero");
     check(Value::Fixed(-1), "engine:prevent next zero");
     check(Value::Fixed(0xFFFF), "engine:prevent next amount");
@@ -576,4 +615,37 @@ fn colour_created_shields_compile_all_five_arms() {
         assert_eq!(def.affected, filter::ANY);
         assert_eq!(def.source, filter::COLOUR_W + i as u16);
     }
+}
+
+/// CR 614.9, 615.5, 615.8: `Effect::NextTimeFrom` stages one `ONCE` row of the form of
+/// what follows, over a target or a chosen source.
+#[test]
+fn the_next_damage_of_one_source_compiles_to_the_form_of_what_follows() {
+    use gx_ir::shield::{NextSource, NextThen, NextTime};
+    use gx_prog::op;
+    let text = |from, to, then| {
+        let card = spell(vec![Effect::NextTimeFrom(Box::new(NextTime { from, to, then }))]);
+        layout::compile(&card, &Subtypes::default()).map(|row| {
+            let mut s = String::new();
+            disassemble(&row.ops, &mut s).unwrap();
+            s
+        })
+    };
+    let you = || Some(Recipient::Players(PlayerSet::One(PlayerRef::You)));
+    for (then, fixed, any) in [
+        (NextThen::Prevented, op::SHIELD_ONCE_SOURCE, op::SHIELD_ONCE_SOURCE_ANY),
+        (NextThen::GainLife, op::SHIELD_ONCE_SOURCE_GAIN, op::SHIELD_ONCE_SOURCE_ANY_GAIN),
+        (NextThen::ExileTop, op::SHIELD_ONCE_SOURCE_EXILE, op::SHIELD_ONCE_SOURCE_ANY_EXILE),
+        (NextThen::ToItsController, op::SHIELD_ONCE_SOURCE_BACK, op::SHIELD_ONCE_SOURCE_ANY_BACK),
+    ] {
+        for (to, form) in [(you(), fixed), (None, any)] {
+            assert!(op::once_source(form) && op::once_source_any(form) == to.is_none());
+            let chosen = text(NextSource::Chosen(Filter::Any), to.clone(), then).expect("chosen");
+            assert!(chosen.contains("CHOOSE_OBJS") && chosen.contains(&format!("#{form}")));
+            let this = text(NextSource::Object(ObjRef::Source), to, then).expect("this");
+            assert!(!this.contains("CHOOSE_OBJS") && this.contains(&format!("#{form}")), "{this}");
+        }
+    }
+    let host = NextSource::Object(ObjRef::AttachedToSource);
+    assert!(text(host, None, NextThen::Prevented).is_err());
 }

@@ -1,0 +1,52 @@
+# A real artifact with "Players skip their upkeep steps" (Oracle id
+# 84342991-b925-4064-a88f-b6d60fd931e7) skips every player's upkeep step
+# (CR 614.10, 503.1): upkeep triggers do not trigger, while untap and draw
+# steps happen normally for both players.
+scenario a-real-players-skip-their-upkeep-steps-skips-upkeep-triggers-but-keeps-draw
+cites 614.10
+source cr-rule 614.10
+seats 2
+format duel
+tag replace turn oracle
+def "Stand-in Upkeep-Skip" oracle 84342991-b925-4064-a88f-b6d60fd931e7
+def "Stand-in Upkeep-Trigger" oracle ee579a32-a048-4335-b966-231ba731cdea
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Upkeep-Skip" as @skip
+card p1 battlefield "Stand-in Upkeep-Trigger" as @trig
+card p1 battlefield "Stand-in Island" as @land tapped
+card p1 library "Stand-in Bear" x 5
+card p2 library "Stand-in Bear" x 5
+turn p2 end
+priority p2
+
+[actions]
+# End p2's turn -> p1 untaps @land -> p1 upkeep skipped -> p1 draw (draws 1).
+p2 pass
+p1 pass
+# p1 draw -> main1 -> begin combat -> declare attackers -> end combat -> main2 -> end -> p2 turn.
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+# p2 upkeep skipped -> p2 draw (p2 draws 1).
+
+[expect]
+untapped @land
+life p1 20
+count p1 hand 1
+count p2 hand 1
+events TriggerPend 0
+events Draw 2

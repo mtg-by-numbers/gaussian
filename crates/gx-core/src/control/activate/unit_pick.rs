@@ -17,6 +17,7 @@ use gx_state::rng::ChanceSource;
 use super::potential::{each, yield_chosen};
 use super::*;
 use crate::control::FrameKind;
+use crate::control::question::packed::window::{Does, Window};
 use crate::control::question::{self, Asked, Change, Skip};
 use crate::judge::{Answer, Yield};
 
@@ -46,6 +47,9 @@ pub(crate) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if gx_state::mutant::on("unit-pick-lists-every-colour") {
         return Ok(None);
     }
+    if let Some(open) = packed(cx, f) {
+        return Ok(open);
+    }
     let Some(u) = read(cx, f) else {
         return Ok(None);
     };
@@ -64,6 +68,21 @@ pub(crate) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         open |= u32::from(!no) << i;
     }
     Ok(Some(open).filter(|&m| m != 0 && m != all))
+}
+
+/// [`open`] as the packed search says it; `None` where it does not know of some option.
+fn packed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Option<Option<u32>> {
+    paid(cx, f)?;
+    let (to_come, words, n) = words(cx, f)?;
+    let mut w = Window::read(cx, f).ok()?;
+    let mut open = 0u32;
+    for (i, &word) in words.iter().enumerate().take(n) {
+        open |= u32::from(w.after(cx, Does::Unit(word, Some(to_come?)))?) << i;
+    }
+    Some(Some(open).filter(|&m| m != 0 && m != (1 << n) - 1))
 }
 
 /// What the judge says of one option, for a count over many boards (`offers --windows
@@ -116,6 +135,18 @@ fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Option<Unit> {
+    let parent = paid(cx, f)?;
+    let (to_come, words, n) = words(cx, f)?;
+    let to_come = to_come?;
+    let asked = question::window(cx, parent, to_come);
+    Some(Unit { asked, words, n })
+}
+
+/// The payment that the mana ability in frame `f` is for, when it stands in its mana window.
+fn paid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Option<FrameRef> {
     let parent = cx.frame(f.below)?;
     // Outside a payment every colour is as good (CR 605.3a). A "tapped for mana" row's
     // own question (`stage::FOR_MANA`) is not read here.
@@ -124,31 +155,50 @@ fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         FrameKind::Activate => stage::MANA,
         _ => return None,
     };
-    if parent.pc != window || f.pc != stage::COMMIT {
+    (parent.pc == window).then_some(parent)
+}
+
+/// Of the question for a unit's type that the mana ability in frame `f` stopped for: the units still
+/// to come where each can have any type, the mana word each of its options adds, in option order, and
+/// how many there are. Of units of different colours, named lowest first, the colours from the lowest
+/// left on, those included that leave no room for the rest.
+pub(in crate::control) fn words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Option<(Option<Yield>, [u32; unit::TYPES], usize)> {
+    if f.pc != stage::COMMIT {
         return None;
     }
     let at = usize::from(f.at);
     let flags = cx.read(at + FLAGS, 1) as u8;
     let ab = frame_ability(cx, f).filter(|_| flags & flag::NO_STACK != 0)?;
     let snow = flags & flag::SOURCE_SNOW != 0;
-    let e = each::shape(&ab, snow)?;
+    let e = each::shape(&ab, snow);
     // `CURSOR` is past the question asked: the choices after it are the units to come, the
     // mana ops up to the next are what each option adds, in option order.
     let next = usize::from(cx.read(at + CURSOR, 1) as u8);
     let rest = ab.effect.ops.get(next..).unwrap_or(&[]);
-    let to_come = Yield {
+    let to_come = e.as_ref().map(|e| Yield {
         key: e.key,
         mask: e.mask,
         n: rest.iter().filter(|o| o.is(Opcode::ChooseValue)).count() as u8,
         ..Yield::default()
-    };
+    });
     let src = (u16::from(unit::NO_TYPE), snow);
-    let asked = question::window(cx, parent, to_come);
     let ops = rest.iter().take_while(|o| !o.is(Opcode::ChooseValue));
-    let of = ops.filter_map(|&o| yield_chosen(o, ab.effect.consts, src));
+    let mut of = ops.filter_map(|&o| yield_chosen(o, ab.effect.consts, src));
     let (mut words, mut n) = ([0; unit::TYPES], 0);
+    if e.is_none() {
+        each::different(&ab, snow)?;
+        let first = of.next()?;
+        let low = usize::from(unit::ty(unit::key_of(first)));
+        for (to, k) in words.iter_mut().zip(low..unit::NO_TYPE.into()) {
+            (*to, n) = (first + (((k - low) as u32) << 8), n + 1);
+        }
+        return Some((None, words, n));
+    }
     for (to, w) in words.iter_mut().zip(of) {
         (*to, n) = (w, n + 1);
     }
-    Some(Unit { asked, words, n })
+    Some((to_come, words, n))
 }

@@ -1,0 +1,29 @@
+# An artifact has three gold counters. It adds {B} for one of them removed, any number of times, and
+# taps to add {G} for each it has. After one is removed the second ability adds two (CR 605.3b,
+# 608.2h, 122.1).
+scenario a-mana-ability-counts-the-counters-left-after-one-paid-for-mana
+cites 605.3b 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag mana cost counter
+def "Coin Press" artifact activated {0} "ADD_MANA ctx.controller, k0; RET" adds {B} cost remove-counter gold 1 activated {T} "COUNT_COUNTERS r0, ctx.self, #13; MUL r1, r0, #256; MUL r1, r1, #256; ADD r1, r1, #9216; ADD_MANA ctx.controller, r1; RET"
+
+[setup]
+card p1 battlefield "Coin Press" as @press counter gold 3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @press ability 0
+
+[expect]
+pool p1 1
+
+[actions]
+p1 activate @press ability 1
+
+[expect]
+pool p1 3

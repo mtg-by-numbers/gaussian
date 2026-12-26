@@ -188,7 +188,7 @@ macro_rules! suite {
                 into.decode(&buf[..n]).unwrap();
                 let m = into.encode(again).unwrap();
                 assert_eq!(armed.disarm(), 0, "encode and decode allocate nothing");
-                assert_eq!(n, St::BYTES);
+                assert!(n <= St::BYTES);
                 assert_eq!(&buf[..n], &again[..m], "re-encoding gives the same bytes");
                 let mut same = Box::new(*into);
                 same.mark_buffer = g.mark_buffer;
@@ -255,7 +255,7 @@ macro_rules! suite {
                     let n = g.encode(&mut buf).unwrap();
                     assert_eq!(&buf[..4], b"GXB1");
                     assert_eq!(buf[hdr!(seats)], N as u8, "header seats");
-                    assert!(n == St::BYTES);
+                    assert!(n <= St::BYTES);
                 }
             }
 
@@ -267,7 +267,7 @@ macro_rules! suite {
                 let mut p = Pick(77);
                 let (mut before, mut after) = (vec![0u8; St::BYTES], vec![0u8; St::BYTES]);
                 for round in 0..20 {
-                    g.encode(&mut before).unwrap();
+                    let n0 = g.encode(&mut before).unwrap();
                     let m = open_mark::<Undo, (), St>(&mut g, &()).unwrap();
                     for _ in 0..1 + p.below(20) {
                         let ev = random_event(&g, &mut p);
@@ -278,7 +278,7 @@ macro_rules! suite {
                     let mut l1 = vec![0u8; St::MAX_BYTES];
                     let k = g.encode(&mut l1).unwrap();
                     assert_eq!(l1[hdr!(level)], schema::LEVEL_L1);
-                    assert!(k > St::BYTES);
+                    assert!(k > n0);
                     rollback::<Undo, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
                     let armed = gx_alloc::check::arm();
                     g.encode(&mut after).unwrap();

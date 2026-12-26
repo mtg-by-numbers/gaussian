@@ -67,11 +67,14 @@ pub(super) fn check(bytes: &[u8], sections: &[Section], seats: usize) -> Result<
             hold(&mut held, group.map_or(0, |(at, _)| at));
         }
     }
-    let rows = part("pending").as_chunks::<{ Pending::SIZE }>().0;
-    for (i, b) in rows.iter().enumerate() {
-        if used(part("pending_free"), i) {
-            hold(&mut held, read(Pending::ZERO, b)?.group_at);
-        }
+    let (_, mask_bytes) = crate::schema::pending_dims(seats as u8);
+    let rows = part("pending")
+        .get(mask_bytes..)
+        .unwrap_or(&[])
+        .as_chunks::<{ Pending::SIZE }>()
+        .0;
+    for b in rows {
+        hold(&mut held, read(Pending::ZERO, b)?.group_at);
     }
     for (k, b) in slots.iter().enumerate() {
         let Some((entry, lki, _)) = lone(b) else {

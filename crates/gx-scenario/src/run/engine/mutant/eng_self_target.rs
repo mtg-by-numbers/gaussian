@@ -21,7 +21,14 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] =
-    &[(M::SelfTargetOffered, &["115.5"], &["a-spell-is-not-its-own-target"])];
+    &[(
+        M::SelfTargetOffered,
+        &["115.5"],
+        &[
+            "a-spell-is-not-its-own-target",
+            "a-real-ability-that-copies-abilities-is-not-its-own-target",
+        ],
+    )];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[(M::SelfTargetOffered, "gx-core::control::cast::candidates")];

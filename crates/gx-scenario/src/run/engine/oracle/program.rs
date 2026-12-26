@@ -17,6 +17,7 @@ use gx_prog::spell::{
 };
 use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Part, Program, Static};
+use gx_view::chars::ch_flag;
 use gx_view::repl_index::ReplDef;
 
 macro_rules! fwd {
@@ -102,6 +103,10 @@ impl OracleBook {
         if self.mutation == Mutation::TriggerTargetsDropped {
             t.effect.targets = &[];
         }
+        // CR 603.3: a real card's trigger never triggers either.
+        if self.mutation == Mutation::NothingTriggers {
+            t.on = gx_prog::spell::On::Step(0xFF);
+        }
         t
     }
 }
@@ -183,6 +188,12 @@ impl Program for OracleBook {
         self.book
             .ability(card, face, i)
             .map(|a| self.mutate_ability(a))
+    }
+
+    fn printed_ability_masks(&self, card: u16, face: u8) -> Option<([u8; 3], u8)> {
+        (self.mutation == Mutation::None)
+            .then(|| self.book.printed_ability_masks(card, face))
+            .flatten()
     }
 
     fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>> {
@@ -295,6 +306,21 @@ impl Program for OracleBook {
         self.stub_chance || self.book.has_chance_rows()
     }
 
+    fn player_rules(&self, card: u16, face: u8) -> &[PlayerRule] {
+        let rules = self.book.player_rules(card, face);
+        if matches!(
+            self.mutation,
+            Mutation::NoReplacements | Mutation::SkipIgnored
+        ) && rules
+            .iter()
+            .all(|r| r.kind == gx_prog::player_rule::kind::SKIP_STEP)
+        {
+            &[]
+        } else {
+            rules
+        }
+    }
+
     fn repl_defs(&self, card: u16, face: u8) -> &[ReplDef] {
         if matches!(
             self.mutation,
@@ -332,6 +358,21 @@ impl Program for OracleBook {
         {
             p.op = gx_view::ce::part::Op::AddColors;
             p.arg = 0;
+        }
+        // An effect's requirement is dropped, or read as "can't", with a card's own (CR 508.1d).
+        let must = u64::from(ch_flag::MUST_ATTACK >> 4);
+        if p.op == gx_view::ce::part::Op::Rule && p.arg & must != 0 {
+            let cant = match self.mutation {
+                Mutation::Cr2Combat(mutant::cr2_combat::M::MustAttackDropped) => 0,
+                Mutation::Cr2Combat(mutant::cr2_combat::M::MustAttackAsCant) => {
+                    u64::from(ch_flag::CANT_ATTACK >> 4)
+                }
+                _ => return Some(p),
+            };
+            p.arg = p.arg & !must | cant;
+            if p.p == gx_core::control::combat::require::GOAD {
+                p.p = 0;
+            }
         }
         Some(p)
     }
@@ -483,7 +524,6 @@ impl Program for OracleBook {
         fn has_player_rules(&self) -> bool;
         fn has_play_permits(&self) -> bool;
         fn has_retain_mana(&self) -> bool;
-        fn player_rules(&self, card: u16, face: u8) -> &[PlayerRule];
         fn cant_be_countered(&self, card: u16, face: u8) -> bool;
         fn trigger_cant_be_countered(&self, routine: u16) -> bool;
         fn has_class_levels(&self) -> bool;

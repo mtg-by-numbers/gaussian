@@ -1,0 +1,60 @@
+// group: CrCompilePreventAmounts + HOMES + SCOPED
+//! `gx-scenario::run::engine::mutant::cr_compile_prevent_amounts`: wrong compiles
+//! of a prevention whose amount is read as it is made, over players and objects
+//! together, or from named sources (CR 615.1, 615.7, 615.11). A variant is a
+//! one-line wrong branch behind `toggle::on("name")` ([`toggle`] names it).
+
+group! {
+    CrCompilePreventAmounts;
+    /// X, or a count, is not read: one damage is prevented (wrong, CR 615.7).
+    PreventNextNumberAsOne,
+    /// A shield for each creature and each player leaves the players out
+    /// (wrong, CR 615.11).
+    PreventEachForgetsPlayers,
+    /// Damage of every source is prevented, not of the named ones (wrong, CR 615.1).
+    ShieldFromEverySource,
+}
+
+/// No wrong compile is rule-wide: each is claim-scoped to its scenarios.
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Claim-scoped wrong compiles: CR ids and the scenario file stems each must
+/// kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::PreventNextNumberAsOne,
+        &["608.2h"],
+        &[
+            "a-real-spell-prevents-the-next-x-damage-over-two-events",
+            "a-real-spell-that-prevents-the-next-zero-damage-prevents-none",
+            "a-real-ability-prevents-the-next-x-damage-to-its-target",
+            "a-real-ability-prevents-as-much-damage-as-you-have-basic-land-types",
+        ],
+    ),
+    (
+        M::PreventEachForgetsPlayers,
+        &["615.11"],
+        &["a-real-ability-shields-each-creature-and-each-player-from-one-damage"],
+    ),
+    (
+        M::ShieldFromEverySource,
+        &["615.1"],
+        &["a-real-spell-prevents-all-damage-one-target-spell-would-deal"],
+    ),
+];
+
+/// The module each wrong compile breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::PreventNextNumberAsOne, "gx-compile::routine::shield"),
+    (M::PreventEachForgetsPlayers, "gx-front::lower::lanes::prevent_next"),
+    (M::ShieldFromEverySource, "gx-front::lower::lanes::m1_t8"),
+];
+
+/// The toggle name a wrong compile turns on in `gx_front::toggle` or `gx_compile::toggle`.
+pub const fn toggle(m: M) -> &'static str {
+    match m {
+        M::PreventNextNumberAsOne => "prevent-next-number-as-one",
+        M::PreventEachForgetsPlayers => "prevent-each-forgets-players",
+        M::ShieldFromEverySource => "shield-from-every-source",
+    }
+}

@@ -69,7 +69,8 @@ fn free_play_cards_compiles_to_set_fill_and_cast_free_one() {
         Arg::Imm(CAST_FREE | CAST_ONE | CAST_MAY),
         "FREE, ONE and MAY"
     );
-    assert_eq!(casts[0].args[2], Arg::Imm(0xFFFF), "no extra cap");
+    // CR 601.3e: the number is asked of the face being cast.
+    assert_eq!(casts[0].args[2], Arg::Imm(5), "the mana value is the cap");
     assert!(
         row.regs >= 0x10,
         "at least one set register: {:#x}",

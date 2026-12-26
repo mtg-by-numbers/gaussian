@@ -54,28 +54,6 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         Filter::Controller(_) => return Err("engine:target player static".into()),
         Filter::Not(b) if **b == Filter::SameObject(ObjRef::Source) => s.other = true,
         Filter::Not(_) => return Err(atom("not")),
-        Filter::Subtype(_) => return Err(atom("subtype")),
-        Filter::Supertype(_) => return Err(atom("supertype")),
-        Filter::Colour(_) | Filter::Colourless | Filter::Multicoloured => {
-            return Err(atom("colour"));
-        }
-        Filter::Owner(_) => return Err(atom("owner")),
-        Filter::Zone(_) => return Err(atom("zone")),
-        Filter::SameObject(_) | Filter::WordPlace(_) => return Err(atom("same object")),
-        Filter::Compare(..) => return Err(atom("compare")),
-        Filter::Tapped => return Err(atom("tapped")),
-        Filter::Attacking => return Err(atom("attacking")),
-        Filter::Blocking => return Err(atom("blocking")),
-        Filter::Token => return Err(atom("token")),
-        Filter::Card => return Err(atom("card")),
-        Filter::Keyword(_) => return Err(atom("keyword")),
-        Filter::Spell => return Err(atom("spell")),
-        Filter::Commander => return Err(atom("commander")),
-        Filter::Named(_) => return Err(atom("name")),
-        Filter::SharesNameWith(_) => return Err(atom("shares name")),
-        Filter::SharesWith(..) => return Err(atom("shares")),
-        Filter::SharesColourAmong(_) => return Err(atom("common colour")),
-        Filter::HasTargetMatching(_) => return Err(atom("spell targets")),
         // The program filter reads the source's choice (CR 607.2).
         Filter::ChosenType | Filter::ChosenColour => return Err(atom("chosen")),
         Filter::AttackingPlayer(_) | Filter::AttackingPlayerOrWalker(_) => {
@@ -99,6 +77,8 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         }
         // CR 712.6: the walk tests no status atom; refused by name.
         Filter::Transformed => return Err(atom("transformed")),
+        // CR 708.2: face-down status is tested by the program scope (`program_scope`).
+        Filter::FaceDown => return Err(atom("face down")),
         // CR 509.1h, 506.7: unblocked and had-to-attack read combat rows, not a static walk.
         Filter::Unblocked | Filter::HadToAttack => return Err(atom("a combat row")),
         Filter::EnteredThisTurn
@@ -113,6 +93,7 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         // CR 509.1h, 509.2: creatures blocked by an object are tested by the
         // program scope (`program_scope`).
         Filter::BlockedBy(_) => return Err(atom("blocked by")),
+        Filter::BlockingObject(_) => return Err(atom("blocking an object")),
         // CR 700.9: a static's scope does not read the attachment chain yet.
         Filter::Modified | Filter::Equipped | Filter::Enchanted | Filter::IsAttached => {
             return Err(atom("attachment state"));
@@ -123,6 +104,39 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         Filter::CastFrom(_) => return Err(atom("cast from")),
         // CR 702.51c: convoking creatures are read from the source's link rows, not a static walk.
         Filter::ConvokedSource => return Err(atom("convoked")),
+        other => return Err(atom(plain_refusal(other))),
     }
     Ok(())
+}
+
+/// The refusal label of a filter atom the five-field static walk never reads.
+fn plain_refusal(f: &Filter) -> &'static str {
+    match f {
+        Filter::Subtype(_) => "subtype",
+        Filter::Supertype(_) => "supertype",
+        Filter::Colour(_) | Filter::Colourless | Filter::Multicoloured => "colour",
+        Filter::Owner(_) => "owner",
+        Filter::Zone(_) => "zone",
+        Filter::SameObject(_) | Filter::WordPlace(_) => "same object",
+        Filter::Compare(..) => "compare",
+        Filter::Tapped => "tapped",
+        Filter::Attacking => "attacking",
+        Filter::Blocking => "blocking",
+        Filter::Token => "token",
+        Filter::Card => "card",
+        Filter::Keyword(_) => "keyword",
+        Filter::Spell => "spell",
+        // CR 113.7: a static's scope holds permanents and spells, no ability.
+        Filter::StackAbility(_) | Filter::AbilityOf(_) => "ability on the stack",
+        Filter::Commander => "commander",
+        Filter::Named(_) => "name",
+        Filter::SharesNameWith(_) => "shares name",
+        Filter::SharesWith(..) => "shares",
+        Filter::SharesColourAmong(_) => "common colour",
+        Filter::HasTargetMatching(_)
+        | Filter::HasTargetPlayer(_)
+        | Filter::SingleTarget
+        | Filter::OneSameTarget => "spell targets",
+        _ => "other",
+    }
 }

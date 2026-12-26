@@ -23,6 +23,33 @@ pub struct At {
     pub due: u8,
     /// The coloured pips due.
     pub pips: [u8; 3],
+    /// The mana abilities announced and not yet paid for (CR 602.2b, 605.3a), the last one last:
+    /// [`mark`] of each, and 0 for none.
+    pub under: [u8; UNDER],
+}
+
+/// So many mana abilities under way at once are played.
+pub const UNDER: usize = 3;
+
+/// Ability `i` of the permanent `p` as an entry of [`At::under`].
+const fn mark(p: u8, i: u8) -> u8 {
+    1 + p * 8 + i
+}
+
+impl At {
+    /// How many abilities are under way: so many windows the player stands in, inside the first.
+    pub fn deep(&self) -> usize {
+        self.under.iter().filter(|u| **u != 0).count()
+    }
+    /// The ability announced last.
+    fn top(&self) -> Option<(u8, u8)> {
+        let u = self.under.iter().rfind(|u| **u != 0)?;
+        Some(((u - 1) / 8, (u - 1) % 8))
+    }
+    /// The permanents whose ability is under way, a bit each: their `{T}` is not paid yet.
+    pub fn waits(&self) -> u8 {
+        self.under.iter().filter(|u| **u != 0).fold(0, |m, u| m | 1 << ((u - 1) / 8))
+    }
 }
 
 /// The question a payment stands at. A mana ability is a permanent and its place there.
@@ -174,8 +201,8 @@ impl Bill<'_> {
             is(p, "WARDEN") && up(p) || is(p, "ECHO") && !lands || is(p, "SWARM") && many < 2
         })
     }
-    /// The position after ability `i` of `p` began and `{T}`, life and the source itself are
-    /// paid, if every part of its cost can be paid (CR 118.3).
+    /// The position after ability `i` of `p` began and `{T}` is set aside for it, if every part of its
+    /// cost but the mana can be paid (CR 118.3). That may be made later (CR 602.2b, 605.3a).
     pub fn begin(&self, at: At, p: u8, i: u8) -> Option<At> {
         let (a, me, mut s) = (self.act(p, i), 1 << p, at);
         if at.gone & me != 0 || a.tap && at.tapped & me != 0 {
@@ -184,19 +211,33 @@ impl Bill<'_> {
         if a.tap {
             s.tapped |= me;
         }
-        let can = match a.cost {
+        self.can(s, p, i).then_some(s)
+    }
+    /// Whether the cost of ability `i` of `p` can be paid but for the mana, its `{T}` set aside.
+    fn can(&self, at: At, p: u8, i: u8) -> bool {
+        let (a, me) = (self.act(p, i), 1 << p);
+        let there = at.gone & me == 0 || !a.tap && a.cost != Cost::Itself;
+        there && match a.cost {
             Cost::None => true,
             Cost::Itself => at.held & me == 0,
-            Cost::Sacrifice(_) => !self.payers(s, a.cost).is_empty(),
-            Cost::Tap(n) => self.payers(s, a.cost).len() >= n.into(),
+            Cost::Sacrifice(_) => !self.payers(at, a.cost).is_empty(),
+            Cost::Tap(n) => self.payers(at, a.cost).len() >= n.into(),
             Cost::Discard => at.hand > 0,
             Cost::Exile => at.yard > 0,
             Cost::TwoLife => at.life >= 2,
             Cost::Big => self.big(at),
             Cost::Counters(n) => at.marks >= n,
-        };
+        }
+    }
+    /// Pays for the ability announced last, if the pool and the board can.
+    fn paid(&self, mut at: At, (p, i): (u8, u8)) -> Option<(At, Ask)> {
         let mana: u8 = at.free.iter().chain(&at.bound).sum();
-        (can && mana >= a.pay).then_some(s)
+        if mana < self.act(p, i).pay || !self.can(at, p, i) {
+            return None;
+        }
+        let last = at.deep() - 1;
+        at.under[last] = 0;
+        Some((at, Ask::Unit(p, i)))
     }
     /// `at` and the next question of ability `i` of `p`, whose mana and `{T}` are paid.
     pub fn costs(&self, mut at: At, p: u8, i: u8) -> (At, Ask) {
@@ -256,16 +297,27 @@ impl Bill<'_> {
             Ask::Window => {
                 for p in self.all() {
                     for i in 0..CARDS[self.cards[usize::from(p)]].acts.len() as u8 {
-                        let Some(s) = self.begin(at, p, i) else {
+                        // It is not announced again before it has resolved (CR 605.3c).
+                        if at.under.contains(&mark(p, i)) {
+                            continue;
+                        }
+                        let Some(mut s) = self.begin(at, p, i) else {
                             continue;
                         };
-                        let (s, next) = if self.act(p, i).pay > 0 {
-                            (s, Ask::Unit(p, i))
-                        } else {
+                        let (s, next) = if self.act(p, i).pay == 0 {
                             self.costs(s, p, i)
+                        } else if let Some(u) = s.under.get_mut(at.deep()) {
+                            *u = mark(p, i);
+                            (s, Ask::Window)
+                        } else {
+                            continue;
                         };
                         out.push((Move::Ability(p, i), s, next));
                     }
+                }
+                if let Some(last) = at.top() {
+                    out.extend(self.paid(at, last).map(|(s, q)| (Move::Done, s, q)));
+                    return out;
                 }
                 match self.mode {
                     Mode::Convoke if creatures(0).iter().any(|q| self.helps(at, 1 << q)) => {

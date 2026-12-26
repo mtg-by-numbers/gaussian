@@ -32,6 +32,7 @@ mod extra;
 mod goaded;
 use crate::control::{Ctx, GameStore};
 pub(super) use attack_where::{Defending, defending};
+pub use effect_block::assigns_none;
 use effect_block::check_of;
 use effect_reqs::effect_req;
 
@@ -532,7 +533,7 @@ impl Active {
 /// controller and the slot of the permanent that has it: a filter that
 /// compares with a value read from the game (the source's power, CR 509.1b)
 /// reads it through the prepared context, once per call.
-fn passes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn passes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: &Filter,
     u: &Unit,

@@ -1,0 +1,84 @@
+# Four seats. p1 controls a real 1/3 creature with reach that puts a +1/+1
+# counter on both a face-down permanent you control turned face up and itself,
+# plus a face-down morph creature. During p2's attack with a 2/2 flyer, p1
+# turns the morph creature face up: the trigger fires even though TurnFaceUp
+# clears the face-down bit before triggers observe the event (CR 708.8),
+# growing the reach creature to 2/4 so it blocks and kills the flying attacker.
+scenario a-real-trigger-fires-when-a-face-down-permanent-turns-face-up
+cites 708.8
+source cr-rule 708.8
+seats 4
+format commander
+tag faces trigger combat oracle multiplayer
+def "Card A" oracle 6b869c33-a77c-4eb7-9df9-9815d70f7444
+def "Card B" oracle dfe51046-12db-4be8-a4b4-ffa6359cac15
+def "Card C" oracle d6ffdaf0-ac08-4de9-bbce-2eab2f86bcca
+def "Green Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @watcher
+card p1 battlefield "Card B" as @down face-down
+card p1 battlefield "Green Land" as @f1
+card p1 battlefield "Green Land" as @f2
+card p1 battlefield "Green Land" as @f3
+card p1 battlefield "Green Land" as @f4
+card p2 battlefield "Card C" as @flyer
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat
+priority p2
+
+[expect]
+has-keyword @watcher reach
+face-down @down
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @flyer p1
+p2 pass
+p3 pass
+p4 pass
+p1 activate @f1
+p1 activate @f2
+p1 activate @f3
+p1 activate @f4
+p1 play @down up
+
+[expect]
+face-up @down
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+counter @down +1/+1 1
+counter @watcher +1/+1 1
+power @watcher 2
+toughness @watcher 4
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+offered block @watcher @flyer
+
+[actions]
+p1 block @watcher @flyer
+p2 pass-to p2 main2
+
+[expect]
+zone @flyer graveyard
+zone @watcher battlefield

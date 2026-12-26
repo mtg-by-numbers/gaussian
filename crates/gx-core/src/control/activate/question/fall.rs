@@ -20,7 +20,7 @@ use gx_state::zone::{Cause, Pos, ZoneClass, pack_dest, status};
 use gx_view::derive::ViewId;
 use gx_view::trig_index;
 
-use super::super::{costs, falls, try_activatable, zone_moves_replaced};
+use super::super::{costs, falls, room, try_activatable, zone_moves_replaced};
 use super::*;
 use crate::control::question::{hand, scoped};
 
@@ -358,6 +358,9 @@ pub(super) fn marked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     read: impl FnOnce(&mut Ctx<'_, '_, J, L, G, C>) -> Option<R>,
 ) -> Result<Option<R>, StepError> {
+    if room::no_trial(cx) {
+        return Ok(None);
+    }
     let Ok(h) = open_mark::<J, L, G>(cx.g, cx.log) else {
         return Ok(None);
     };
@@ -392,6 +395,9 @@ pub(super) fn with_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     gone: &Hand,
     read: impl FnOnce(&mut Ctx<'_, '_, J, L, G, C>) -> Option<R>,
 ) -> Result<Option<R>, StepError> {
+    if room::no_trial(cx) {
+        return Ok(None);
+    }
     let Ok(h) = open_mark::<J, L, G>(cx.g, cx.log) else {
         return Ok(None);
     };

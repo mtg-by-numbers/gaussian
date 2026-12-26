@@ -267,6 +267,12 @@ pub(crate) fn fold_end(ops: &[Op], head: usize) -> Option<usize> {
     cond::fold_end(ops, head)
 }
 
+/// The index just past the loop headed at `head` that counts all objects of a filter but the source
+/// ([`cond::others_at`]).
+pub(in crate::control::activate) fn others_end(ops: &[Op], head: usize) -> Option<usize> {
+    cond::others_end(ops, head)
+}
+
 /// Merges into `cells` each `ADD_MANA` of `ab` whose amount is counted from
 /// the board ([`cond::counted_word`]): the units the ability adds if it
 /// resolves now (CR 106.4, 605.3b), a count of none adding none (CR 106.5).
@@ -459,8 +465,9 @@ pub(in crate::control::activate) fn least_branched<
 
 /// The mana `ab` of the object in `slot` adds for `seat` if it resolves now, along the one way that
 /// the board takes through its jumps (CR 605.3b, 608.2c); `other` says of each op there that adds
-/// none, and is no jump, whether it may be. `None` for one that may not, for a jump or an amount
-/// that the board does not tell, and for a jump back.
+/// none, and is no jump, which op comes after it: past the end of a loop that it has read whole.
+/// `None` for one that may not be there, for a jump or an amount that the board does not tell, and for
+/// a jump back.
 #[cold]
 #[inline(never)]
 pub(in crate::control::activate) fn resolved<
@@ -472,7 +479,7 @@ pub(in crate::control::activate) fn resolved<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot): (u8, u16),
     ab: &Ability<'_>,
-    mut other: impl FnMut(Op) -> bool,
+    mut other: impl FnMut(usize, Op) -> Option<usize>,
 ) -> Option<[u32; unit::CELLS]> {
     let (ops, consts) = (ab.effect.ops, ab.effect.consts);
     let snow = mana::slot_is_snow(&*cx.d, slot);
@@ -506,12 +513,8 @@ pub(in crate::control::activate) fn resolved<
                 mana::merge(&mut out, w);
             }
             pc + 1
-        } else if !other(op) {
-            return None;
-        } else if op.is(Opcode::ForEachObj) {
-            cond::fold_end(ops, pc)?
         } else {
-            pc + 1
+            other(pc, op)?
         };
         if next <= pc {
             return None;

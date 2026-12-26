@@ -114,7 +114,7 @@ fn the_tap_any_number_trigger_lowers() {
 
 /// The payment taps any number of a set: with no `If` over it, or an `If`
 /// that holds an instruction a count of zero would show, the shape is not
-/// the lane's and the census keeps the refusals.
+/// the lane's and the read of the payment is refused.
 #[test]
 fn a_body_zero_would_show_refuses() {
     let gained = if_paid(&[BIND, PUMP, GAIN]);
@@ -122,7 +122,7 @@ fn a_body_zero_would_show_refuses() {
         return;
     };
     let e = r.expect_err("a gain under the If must refuse");
-    assert!(e.iter().any(|k| k == "Count::AnyNumber"), "{e:?}");
+    assert!(e.iter().any(|k| k == "PaymentRef::Resolution"), "{e:?}");
     let bare = judge(&creature(&triggered(&[PAY, BIND, PUMP])));
     assert!(bare.is_some_and(|r| r.is_err()));
 }

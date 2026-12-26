@@ -1,0 +1,38 @@
+# p1 controls Card A (Oracle id 5277a68e-1ceb-4b40-8e10-3d0564f5d7be) and has one card in the
+# library. Card B (Oracle id c81ca8ff-92f3-481e-82f7-0673b6c74ea0) draws it. The next draw
+# finds none, and p1 wins the game instead.
+scenario a-real-planeswalker-wins-in-place-of-a-draw-from-no-library
+cites 614.11
+source cr-rule 614.11
+seats 2
+format duel
+tag replacement oracle
+def "Card A" oracle 5277a68e-1ceb-4b40-8e10-3d0564f5d7be
+def "Card B" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+
+[setup]
+card p1 battlefield "Card A" as @walker counter loyalty 4
+card p1 hand "Card B" as @one
+card p1 hand "Card B" as @two
+mana p1 {U}{U}
+card p1 library "Filler Card" x 1
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one
+p1 pass
+p2 pass
+
+[expect]
+count p1 library 0
+count p1 hand 2
+
+[actions]
+p1 cast @two
+p1 pass
+p2 pass
+
+[expect]
+winner p1

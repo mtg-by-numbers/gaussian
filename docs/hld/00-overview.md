@@ -59,7 +59,7 @@ doc comment names its page.
 | `gx-front` | `ogram` | Oracle text to IR through [**`oracle-grammar`**](https://github.com/vishvananda/oracle-grammar) | `front` |
 | | `readings` | the selection file and the refusal list | `front` |
 | | `fields` | every present field of a lowered face read or listed with a reason | `front` |
-| `gx-ir` | `card`, `ability`, `again`, `effect`, `filter`, `cost`, `keyword`, `value`, `statics`, `arith`, `casting`, `cda`, `change`, `continuous`, `costred`, `discard`, `dmgtrig`, `enter`, `flow`, `library`, `mana`, `modal`, `pay`, `play`, `players`, `rule`, `scoped`, `shield`, `tokens`, `version` | the typed IR | `front` |
+| `gx-ir` | `card`, `ability`, `again`, `effect`, `filter`, `cost`, `keyword`, `value`, `statics`, `arith`, `casting`, `cda`, `change`, `continuous`, `costred`, `discard`, `dmgtrig`, `each`, `enter`, `flow`, `library`, `mana`, `modal`, `pay`, `play`, `players`, `rule`, `scoped`, `shield`, `tokens`, `version` | the typed IR | `front` |
 | `gx-compile` | `filter` | filter to signature clauses + residual; read-sets | `compile` |
 | | `routine` | effects, costs, conditions to routines | `compile` |
 | | `mech` | the parameterised keywords of a face expanded into its row: protection, landwalk, enchant, equip, fortify, devoid | `compile` |
@@ -93,6 +93,7 @@ doc comment names its page.
 | | `count` | **planned** (D28): the one bit table of a count's `arg` and `ext` words, shared by `gx-view` and `gx-compile` | `table` |
 | | `filter` | filter records, clauses and read-sets | `filter` |
 | | `format` | format rows (one per format; Free-for-All and two-player are columns), the legality word, deck checks (a known card, commander count, fit and pairing, deck and sideboard size, copies, legality and bans, colour identity; CR 100.2a, 903.3 to 903.5, 903.12) | `table`, `check` |
+| | `part` | what each kind of cost part is: one line per kind, which makes its number and its entry ([05](05-cast-resolve.md#cost-parts)) | `table` |
 | | `player_rule` | a face's rules whose subject is a player (CR 402.2, 305.2, 601.3e, 702.11c): the kinds, the per-face rows `Program::player_rules` reads, and the spells a `FLASH_FOR` or `CANT_CAST` row covers | `filter` |
 | `gx-state` | `store` | store and `derived` layouts, facets, slots, ObjRef, store records and pools | `table` |
 | | `free_scan` | word-at-a-time free-bitmap scan for slot allocation | `table` |
@@ -129,6 +130,16 @@ doc comment names its page.
 | | `control::question` | reads the payment a frame stands in, at its mana window, into a question for `judge` ([05](05-cast-resolve.md#the-judge)) | `check` |
 | | `control::question::gain`, `control::activate::question::comes` | whether that payment can be finished with the life its mana abilities give, and how much each gives ([05](05-cast-resolve.md#the-judge)) | `check` |
 | | `control::activate::question`, `control::cast::question` | the parts of that question that come from a seat's mana abilities and an activation's own cost, and from a cast's own cost and what helps to pay it ([05](05-cast-resolve.md#the-judge)) | `check` |
+| | `control::activate::costs::event` | the one event that pays a cost part with an object, for asking and for paying ([05](05-cast-resolve.md#cost-parts)) | `event` |
+| | `control::real` | real steps of a payment, made on the game inside a listing and taken back ([05](05-cast-resolve.md#real-steps-inside-a-listing)) | `frame` |
+| | `control::activate::rows` | builds the packed rows of a seat's mana abilities, and says which steps they hold ([05](05-cast-resolve.md#packed-rows)) | `check` |
+| | `payment::table`, `payment::step` | those rows and a position in a payment as flat records, and what a step does to them ([05](05-cast-resolve.md#packed-rows)) | `check` |
+| | `payment::search`, `payment::board` | whether a play can be paid from those records, and the steps that pay it; the records of one question ([05](05-cast-resolve.md#packed-rows)) | `check` |
+| | `control::question::packed` | a payment of a game as such a question, and the real steps that the records do not hold ([05](05-cast-resolve.md#packed-rows)) | `check` |
+| | `control::question::offered` | whether a play that is not begun can be paid for, and so is in the list of plays ([05](05-cast-resolve.md#packed-rows)) | `check` |
+| | `control::question::packed::window`, `control::pay::finish` | whether a payment under way can still be finished after an answer, with the mana abilities announced in it; and the window's list, made from that ([05](05-cast-resolve.md)) | `check` |
+| | `control::question::packed::loss` | what using a mana ability takes from its player besides taps and mana, and which of it a plan of automatic payment may take ([05](05-cast-resolve.md)) | `check` |
+| | `control::pay::auto` | automatic payment: the pool, the rule for sources that only tap, or the plan of the search carried out to its end ([05](05-cast-resolve.md)) | `frame` |
 | | `control::activate::unit_pick` | which colours the question for one unit of a mana ability lists while a cost is paid: `judge`'s caller today ([05](05-cast-resolve.md#the-judge)) | `check` |
 | | `marks` | the registry of the engine's own link ids and inherent routine ids ([01](01-store-identity-zones.md#facts-word)) | `table` |
 | | `replace` | the `repl_index` probe and replacement routines (CR 614 to 616) | `index`, `op` |
@@ -156,6 +167,7 @@ doc comment names its page.
 | | `vocab` | proposed, not built: the card vocabulary, a named and hashed table from a card key to a token (0 unknown, 1 outside the list) built from a run's Oracle ids, so a seat's statistics over cards mean the same at every table ([search bot](../search-bot.md#nets-the-model-contract)) | `table` |
 | `gx-policy` | `seed`, `draw`, `first`, `random`, `replay`, `fixed`, `heuristic`, `registry`, `mode`, `clairvoyant`, `obs`, `hbot`, `repeat`, `watch`, `with_facts` | the `Policy` trait a bot implements, the seeded draw, the baseline policies and their registry, per-turn priority repeat detection (`repeat`); the counts of undone and repeated actions over a watched game (`watch`); the clairvoyant trait over `gx-encode`'s `FullView` and the view mode; generic observability sinks and trace v2 records ([26](26-policies.md)) | `decision` |
 | `gx-scenario` | `dsl`, `run`, `ledger`, `template` | scenarios and the CR ledger | `check` |
+| | `run::trials` | every decision of a run listed again with real steps tried and taken back inside the list, and from warm, emptied and zeroed `derived` ([16](16-scenarios.md#real-steps-inside-a-listing)) | `check` |
 | | `known` | the runner for scenarios with known results from another source: a JSON case as a scenario, one verdict each (`passed`, `different`, `not-compiled`, `not-expressible`); the `gx-known` binary ([compliance](../compliance.md#known-results)) | `check` |
 | | `vizier` | the engine side of the compliance-corpus adapter: a corpus case as an all-`oracle` scenario, its actions driven to the profile's resting points, the game read whole (`run::engine::snapshot`) into the observation; the `gx-vizier` binary ([compliance](../compliance.md)) | `check` |
 | `gx-search` | `fork`, `determinise`, `tree`, `playout`, `sim`, `clair` | search; `sim` is the honest loop a seat may use: a world per simulation from `determinise`, a base-policy walk to the next searched point and one leaf score, and `playout` is the flat clairvoyant planner it replaces, which measures plumbing and cost, never strength, seats no player, and hands its rollouts the caller's printed card facts (`CardFacts`, HB8); `clair` holds the clairvoyant research settings (hands known, full peek, a played-out leaf) a harness sets through `Searcher::clairvoyant`, outside the masked contract, ceilings to measure against, never a seat | `decision` |

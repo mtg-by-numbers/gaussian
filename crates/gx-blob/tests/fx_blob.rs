@@ -66,7 +66,7 @@ fn a_blob_with_an_open_mark_round_trips_and_rolls_back() {
     let k = into.encode(&mut again).unwrap();
     assert_eq!(armed.disarm(), 0);
     assert_eq!(l1[hdr!(level)], schema::LEVEL_L1);
-    assert!(n > Store::BYTES, "the mark section follows the regions");
+    assert!(n > n0, "the mark section follows the regions");
     assert_eq!(&l1[..n], &again[..k], "re-encoding gives the same bytes");
     assert!(
         *into == *g,
@@ -87,12 +87,13 @@ fn a_blob_with_an_open_mark_round_trips_and_rolls_back() {
 #[test]
 fn a_bad_mark_section_is_refused() {
     let (mut g, _) = game();
-    open_mark::<Undo, (), Store>(&mut g, &()).unwrap();
     let mut b = vec![0u8; Store::MAX_BYTES];
+    let l0_end = g.encode(&mut b).unwrap();
+    open_mark::<Undo, (), Store>(&mut g, &()).unwrap();
     let n = g.encode(&mut b).unwrap();
     let mut b = b[..n].to_vec();
     // The cursor's open-mark count (byte 4 of the payload): zero marks.
-    let at = Store::BYTES + schema::frame::SIZE + 4;
+    let at = l0_end + schema::frame::SIZE + 4;
     b[at] = 0;
     reseal(&mut b);
     let mut into = Box::new(Store::EMPTY);

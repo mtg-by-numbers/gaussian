@@ -220,7 +220,7 @@ impl OpGroup {
 /// "Planned ops": `IN_SET` 0xA0, `TALLY` 0xA2, `REGENERATE` 0xA4 and
 /// `DESTROY_NO_REGEN` 0xA5, and 0xA6 to 0xB1 are taken) and the block
 /// 0xC0 to 0xFF, released from the deferred groups (02 "Op set").
-pub const FREE: (u8, u8) = (0xBD, 0xFF);
+pub const FREE: (u8, u8) = (0xBE, 0xFF);
 
 /// Opcode blocks reserved for the deferred groups of 15 (D23, D24), eight each:
 /// none now. The eight groups (stickers and tickets, ante, subgames,
@@ -398,7 +398,8 @@ ops! {
     ChooseSeat = 0x33 "CHOOSE_SEAT" Choice [Dst Val Obj] reads [SEAT_STATUS CONTROL] chars [] emits [ChoiceMade];
     ChooseNumber = 0x34 "CHOOSE_NUMBER" Choice [Dst Val Obj] reads [CONTROL] chars [] emits [ChoiceMade];
     ChooseValue = 0x35 "CHOOSE_VALUE" Choice [Dst Choice Obj] reads [CONTROL] chars [] emits [ChoiceMade];
-    ChooseRandom = 0x36 "CHOOSE_RANDOM" Choice [Dst Filter Obj] reads [ZONE ORDER RNG] chars [] emits [Chance];
+    ChooseRandom = 0x36 "CHOOSE_RANDOM" Choice [Dst Filter Obj] reads [ZONE ORDER RNG] chars []
+        emits [Chance FrameSet];
     ChooseObjs = 0x37 "CHOOSE_OBJS" Choice [Dst Filter Obj]
         reads [ZONE ORDER CONTROL SEAT_STATUS COUNTERS SEAT_COUNTERS] chars [] emits [ChoiceMade];
     Mode = 0x3A "MODE" Choice [Dst None None] reads [STACK] chars [] emits [];
@@ -592,6 +593,8 @@ ops! {
     RunWord = 0xBB "RUN_WORD" Overflow [Set Index None] reads [STACK ZONE] chars [] emits [FrameSet];
     // CR 601.2d, 608.2b: the divided share of the run-word pick that holds object `b`, searched in the stack object's targets run from entry `idx`; 0 when no pick holds it.
     RunShare = 0xBC "RUN_SHARE" Overflow [Dst Obj Index] reads [STACK] chars [] emits [];
+    // CR 115.7a: the one target of stack object `a` becomes another legal target; unchanged when there is none.
+    MustChangeTarget = 0xBD "MUST_CHANGE_TARGET" Overflow [Obj None None] reads [STACK] chars [] emits [];
 }
 
 const NO_ROW: u8 = 0xFF;

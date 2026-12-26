@@ -79,6 +79,8 @@ group! {
     PermanentSpellLost,
     /// The view does not see a tapped status (CR 110.5).
     TappedStatusUnseen,
+    /// The view does not see a face-down status in signatures (CR 708.2).
+    FaceDownStatusUnseen,
     /// A token copy takes its original's tapped status (CR 110.5a).
     CopyKeepsStatus,
     /// A resolving permanent spell enters tapped (CR 110.5b).
@@ -113,6 +115,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::EffectsNotApplied, "effects-not-applied"),
     (M::PermanentSpellLost, "permanent-spell-lost"),
     (M::TappedStatusUnseen, "tapped-status-unseen"),
+    (M::FaceDownStatusUnseen, "face-down-status-unseen"),
     (M::CopyKeepsStatus, "copy-keeps-status"),
     (M::EntersTapped, "permanent-enters-tapped"),
 ];
@@ -224,6 +227,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["110.5"],
         &["a-counted-pump-counts-untapped-permanents"],
     ),
+    // Scoped: tests filters and counts that read sig::STATUS bit FACE_DOWN.
+    (
+        M::FaceDownStatusUnseen,
+        &["708.2"],
+        &[
+            "a-real-creature-gets-two-two-for-each-face-down-creature-on-battlefield",
+            "a-real-static-buffs-face-down-creatures-and-ability-destroys-only-face-down",
+            "a-real-trigger-draws-when-a-face-down-creature-enters-and-checks-no-face-down",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -261,6 +274,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PermanentSpellLost, "gx-core::control::resolve"),
     // `status_bits`, which the `chars` seed and patch read.
     (M::TappedStatusUnseen, "gx-view::emblem"),
+    (M::FaceDownStatusUnseen, "gx-view::emblem"),
     (M::CopyKeepsStatus, "gx-core::exec"),
     (M::EntersTapped, "gx-core::control::resolve"),
 ];

@@ -10,8 +10,8 @@
 //! ([`bar`], CR 601.2h, 602.5a), since a source tapped for mana cannot
 //! then pay `{T}`.
 //!
-//! - [`open`] is the stage's step: automatic payment's rule when the game
-//!   option is set (05 "Automatic payment"), else the window when the seat
+//! - [`open`] is the stage's step: automatic payment when the game option is
+//!   set ([`auto`]), else the window when the seat
 //!   has a mana ability to activate, else straight to pay.
 //! - [`window`] lists the window: the seat's mana abilities (less one that
 //!   gives its source up and leaves the locked total unpayable,
@@ -32,14 +32,20 @@ use gx_view::derive::{Buffer, ViewId};
 use gx_view::repl_index;
 
 use super::cast::reserve::{set_stuck, stuck_bit};
-use super::cast::{autopay, stage, tap_leg};
+use super::cast::{stage, tap_leg};
 use super::question::after::After;
 use super::{Ask, Ctx, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError, activate};
 use crate::legal::{Sink, arg_of, class, class_of, code};
 use crate::mana;
 
+pub(super) mod auto;
+mod before;
+pub(super) mod finish;
 pub(super) mod losing;
 pub(super) mod plenty;
+mod rest;
+
+use auto::Step;
 
 const SEAT: usize = offset_of!(CastFrame, seat);
 /// The `DONE` operand that abandons a payment the window can never make:
@@ -85,45 +91,22 @@ fn bar_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
-/// The payment stage (601.2g): automatic payment's rule when the game
-/// option is set, else the window when `seat` has a mana ability to
+/// The payment stage (601.2g): automatic payment when the game option is
+/// set, else the window when `seat` has a mana ability to
 /// activate, else straight to pay.
 pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     seat: u8,
 ) -> Result<Flow, StepError> {
-    let legs = tap_leg::find(cx, f);
-    let mut bar = bar_with(cx, f, legs)?;
     cx.pull(ViewId::SbaCand)?;
-    // 05 "Automatic payment": the option's rule pays when it can.
-    let auto = autopay::autopay_on(cx.g);
-    if auto {
-        bar.beside = super::cast::convoke::tap_pay_face(cx, f)?.is_some();
-        let t = cx.read_plan(f.at as usize);
-        let admit = super::admit::admit(cx, f)?;
-        let taps = if f.kind == FrameKind::Activate {
-            activate::TapCost::of_frame(cx, f, seat)?
-        } else if let Some(at) = legs {
-            tap_leg::owed(cx, f, at)?
-        } else {
-            None
-        };
-        match autopay::try_next_except(cx, seat, &t, bar, admit, taps.as_ref())? {
-            autopay::Auto::Pay => {
-                return cx.set_pc(f.at, stage::PAY).map(|()| Flow::Continue);
-            }
-            autopay::Auto::Activate(slot, i) => {
-                return activate::begin_auto(cx, seat, slot, i).map(|()| Flow::Continue);
-            }
-            autopay::Auto::Ask => {
-                if let Some(n) = activate::judged_filter(cx, f, (seat, &t, admit)) {
-                    return activate::begin_auto(cx, seat, n.slot, n.ability)
-                        .map(|()| Flow::Continue);
-                }
-            }
-        }
+    let (t, admit) = (cx.read_plan(f.at as usize), super::admit::admit(cx, f)?);
+    match auto::step(cx, f, seat, (&t, admit))? {
+        Step::Pay => return cx.set_pc(f.at, stage::PAY).map(|()| Flow::Continue),
+        Step::Begun => return Ok(Flow::Continue),
+        Step::Ask => {}
     }
+    let bar = bar(cx, f)?;
     // 601.2g: with a mana ability to activate, a permanent to tap-pay
     // (CR 702.51a, 702.126a), or a graveyard card to delve (CR 702.66a) the
     // payer decides; with none the pool pays as it is.
@@ -132,23 +115,16 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         || super::cast::convoke::any(cx, f, seat)?
         || super::cast::delve::any(cx, f, seat)?
         || (!pool_pays(cx, f, seat)? && judged(cx, f, seat)?)
+        || ((finish::inside(cx, f) || !pool_pays(cx, f, seat)?)
+            && finish::pays(cx, f, seat)? == Some(true))
     {
         // One `stuck` run per posing: `window` and `answer` read the bit.
-        let on = !pool_pays(cx, f, seat)? && stuck(cx, f, seat, &bar)?;
+        let on = !pool_pays(cx, f, seat)?
+            && match finish::stuck(cx, f, seat)? {
+                Some(on) => on,
+                None => stuck(cx, f, seat, &bar)?,
+            };
         set_stuck(cx, f, on)?;
-        // Rule 6: a window of one source of rule 1's shape is not posed.
-        let many = auto && plenty::many(cx, f, seat, &bar)?;
-        #[cfg(debug_assertions)]
-        if many && !gx_state::mutant::any() {
-            let lone = autopay::lone::take(cx, seat, |cx, s| window(cx, f, s))?;
-            assert_eq!(lone, None, "two answers said to be listed");
-        }
-        if auto
-            && !many
-            && let Some((slot, i)) = autopay::lone::take(cx, seat, |cx, s| window(cx, f, s))?
-        {
-            return activate::begin_auto(cx, seat, slot, i).map(|()| Flow::Continue);
-        }
         return Ok(Flow::Decide(Ask {
             seat,
             answerer: seat,
@@ -183,9 +159,20 @@ pub fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
-    let (seat, abilities) = losing::sources(cx, f, sink)?;
-    let t = cx.read_plan(f.at as usize);
+    let seat = payer(cx, f);
     let pays = pool_pays(cx, f, seat)?;
+    let start = sink.mark();
+    let mut abilities = 0;
+    let told = finish::each(cx, f, seat, &mut |c, _| {
+        abilities += u32::from(class_of(c) == class::MANA);
+        sink.push(c)
+    })?;
+    // Where nothing leaves a way to pay, all that can be done is listed beside the way back.
+    if told.is_none() || sink.count() == start.0 && !pays {
+        sink.back(start);
+        abilities = losing::sources(cx, f, sink)?.1;
+    }
+    let t = cx.read_plan(f.at as usize);
     if pays && !withheld(abilities != 0, t.generic == 0 && t.typed == [0; 7]) {
         sink.push(code(class::DONE, 0));
     } else if (stuck_bit(cx, f) || (!pays && bare(sink.count())))
@@ -374,42 +361,27 @@ pub fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     match class_of(action) {
         class::MANA => {
             let (slot, i) = activate::split(arg_of(action));
-            let bar = bar(cx, f)?;
-            // What `bar` keeps, `try_lists` refuses.
-            if !activate::try_activatable(cx, seat, slot, i, true)? {
-                return Err(StepError::OutOfRange);
-            }
-            // Only as `window` lists it: an ability that gives its source up
-            // and leaves the total unpayable is not an answer (601.2g).
-            let t = cx.read_plan(f.at as usize);
-            let admit = super::admit::admit(cx, f)?;
-            let tap_pay = super::cast::convoke::tap_pay_face(cx, f)?;
-            let due = due(cx, f, seat)?;
-            let how = (admit, tap_pay);
-            let Some(loose) =
-                activate::try_lists(cx, seat, bar, &t, how, (due.as_ref(), Some(f)), (slot, i))?
-            else {
-                return Err(StepError::OutOfRange);
+            // Only as `window` lists it (601.2g).
+            let listed = match finish::lists(cx, f, seat, action)? {
+                Some(on) => on,
+                None => before::lists(cx, f, seat, (slot, i))?,
             };
-            // Nor one after which the payment is surely lost, where another may do.
-            if losing::refused(cx, f, seat, Some((slot, i, loose, &bar)), |l| {
-                l.loses(slot, i)
-            })? {
+            if !listed {
                 return Err(StepError::OutOfRange);
             }
-            activate::begin(cx, seat, slot, i)
-        }
-        class::CHOOSE if super::cast::delve::is_code(action) => {
-            if losing::refused(cx, f, seat, None, After::delve)? {
-                return Err(StepError::OutOfRange);
-            }
-            super::cast::delve::answer(cx, f, seat, action)
+            activate::begin_listed(cx, seat, slot, i)
         }
         class::CHOOSE => {
-            if losing::refused(cx, f, seat, None, After::convoke)? {
-                return Err(StepError::OutOfRange);
+            let delve = super::cast::delve::is_code(action);
+            let listed = match finish::lists(cx, f, seat, action)? {
+                Some(on) => on,
+                None => before::helps(cx, f, seat, delve)?,
+            };
+            match (listed, delve) {
+                (false, _) => Err(StepError::OutOfRange),
+                (_, true) => super::cast::delve::answer(cx, f, seat, action),
+                _ => super::cast::convoke::answer(cx, f, seat, action),
             }
-            super::cast::convoke::answer(cx, f, seat, action)
         }
         // `DONE` only as `window` lists it: once the pool pays (F23), or
         // as [`ABANDON`] once nothing can (payment fails, the frame rolls

@@ -212,26 +212,6 @@ impl Driver<'_> {
         self.sync_sticky_mana(step)
     }
 
-    /// Completes an open mana/convoke window after a `Choose` action starts or
-    /// advances a resolving `MAY` cast (CR 601.2h, 702.35a, 702.51a), unless
-    /// the fixture scripts payment or cancel actions next.
-    pub(super) fn settle_choose_mana(&mut self, at: usize, a: &Act) -> Result<(), Refusal> {
-        let by = match a {
-            Act::Choose { by, .. }
-            | Act::ChooseMany { by, .. }
-            | Act::ChooseOrdered { by, .. }
-            | Act::ChooseNumber { by, .. }
-            | Act::ChooseWord { by, .. }
-            | Act::ChooseWords { by, .. }
-            | Act::ChooseDivision { by, .. } => *by,
-            _ => return Ok(()),
-        };
-        if !self.next_pays_or_cancels(at, by) && self.mana_window_for(by)? {
-            self.pay_auto(at, by)?;
-        }
-        Ok(())
-    }
-
     /// Applies an `Activate` verb, driving any unscripted mana window through
     /// [`Self::pay_auto`] so later-needed permanents stay untapped.
     pub(super) fn apply_activate(
@@ -267,6 +247,22 @@ impl Driver<'_> {
             self.eng.set_autopay(true);
         }
         res
+    }
+
+    /// Ends `holds_choice_payment`: a window that the choice opened stays without automatic
+    /// payment until the case's payment ends it.
+    pub(super) fn keep_choice_payment(&mut self, by: usize) -> Result<(), Refusal> {
+        if !self.mana_window_for(by)? {
+            self.eng.set_autopay(true);
+            return Ok(());
+        }
+        self.pay = Some(PayTracker {
+            seat: by,
+            before: self.pool_of(by)?,
+            paused_autopay: true,
+            ..PayTracker::default()
+        });
+        Ok(())
     }
 
     fn pay_done(&mut self, by: usize, abandon: bool) -> Result<(), Refusal> {

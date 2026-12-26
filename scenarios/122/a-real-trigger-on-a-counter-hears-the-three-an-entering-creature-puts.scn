@@ -1,0 +1,66 @@
+# p1 casts a real creature that puts three -1/-1 counters on one creature as it
+# enters (Oracle id c5c225a6-6a5e-4905-9412-dad15ba645b4) and controls a real card
+# that may make a token for each such counter (Oracle id
+# f1b26eb1-6337-42d6-a475-53ad6427f00f). Four abilities trigger in all: one for
+# entering, and one for each of the three counters (CR 603.2c, 122.6).
+scenario a-real-trigger-on-a-counter-hears-the-three-an-entering-creature-puts
+cites 122.6
+source cr-rule 122.6
+seats 4
+format commander
+tag counters trigger entry oracle multiplayer
+def "Card A" oracle f1b26eb1-6337-42d6-a475-53ad6427f00f
+def "Card B" oracle c5c225a6-6a5e-4905-9412-dad15ba645b4
+def "Card G" oracle 2764741c-1f3e-459a-a487-54cbac2c84a6
+
+[setup]
+card p1 battlefield "Card A"
+card p3 battlefield "Card G" as @giant
+card p1 hand "Card B" as @in
+mana p1 {B}{B}{2}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @in
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @giant
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @giant -1/-1 3
+events TriggerPend 4
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 order 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+count p1 stack 0
+count p1 battlefield 5

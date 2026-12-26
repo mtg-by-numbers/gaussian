@@ -49,6 +49,14 @@ p4 pass
 
 [expect]
 decision p2 choose
+offered choose yes
+offered choose no
+
+[actions]
+p2 choose yes
+
+[expect]
+decision p2 choose
 offered choose @named
 not-offered choose @other
 

@@ -6,7 +6,7 @@ use super::cmps::{code, early, negate, refuse, swap};
 use super::count::{count_set, versus, versus_counters};
 use crate::filter::{self, Refusal, Site, Subtypes};
 use crate::routine::Text;
-use gx_ir::arith::Expr;
+use gx_ir::arith::{DistinctProp, Expr};
 use gx_ir::effect::{Body, Counter, Effect};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::flow::Cond as C;
@@ -78,6 +78,9 @@ pub(super) enum Fold {
     /// The X the source's spell was cast with, compared with a number
     /// (CR 107.3m, 603.4).
     CastX(Cmp, i32),
+    /// The number of different values of a property among a set, compared with a
+    /// number, by its `cond::DISTINCT_*` kind (CR 603.4).
+    Distinct(u8, ObjSet, Cmp, i32),
 }
 
 /// The resolution re-test of a source-state condition: echo due (CR 702.30a),
@@ -115,9 +118,12 @@ pub(super) fn measure(v: &Value, op: Cmp, n: i32) -> Option<Fold> {
         Expr::Life(PlayerRef::You) => Fold::Life(cond::LIFE, op, n),
         Expr::Life(PlayerRef::EventSubject) => Fold::Life(cond::EVENT_LIFE, op, n),
         Expr::LowestLife => Fold::Life(cond::LOWEST_LIFE, op, n),
+        // CR 603.2, 120.3: the event's damage, only in the condition of a damage event.
+        Expr::EventAmount => Fold::Life(cond::EVENT_DAMAGE, op, n),
         // CR 603.4, 601.2i: the most one player cast last turn, read when the event occurs.
         Expr::SpellsLastTurnMax => Fold::Life(cond::SPELLS_LAST_TURN_MAX, op, n),
         Expr::Sum(Prop::Power, s) => Fold::Power(s.clone(), op, n),
+        Expr::Distinct(s, p) => Fold::Distinct(distinct_kind(*p)?, s.clone(), op, n),
         // CR 603.4, 608.2h: the source's own power (or toughness or mana
         // value), as it is or as it last existed: the source passes a test of
         // that property.
@@ -144,6 +150,16 @@ pub(super) fn measure(v: &Value, op: Cmp, n: i32) -> Option<Fold> {
             n,
         ),
         _ => return None,
+    })
+}
+
+/// The row kind that counts the different values of `p` (CR 208.1, 205.2a, 201.2).
+fn distinct_kind(p: DistinctProp) -> Option<u8> {
+    Some(match p {
+        DistinctProp::Powers => cond::DISTINCT_POWERS,
+        DistinctProp::CardTypes => cond::DISTINCT_TYPES,
+        DistinctProp::Names => cond::DISTINCT_NAMES,
+        DistinctProp::BasicLandTypes | DistinctProp::Colours => return None,
     })
 }
 
@@ -184,8 +200,13 @@ fn fold_not(x: &C, k: &C) -> Result<Fold, Refusal> {
         Fold::Opponents(op, n) => Fold::Opponents(negate(op), n),
         Fold::Source(f) => Fold::Source(Filter::Not(Box::new(f))),
         Fold::Attached(f) => Fold::Attached(Filter::Not(Box::new(f))),
+        // "No opponent has" is no negated number: some opponent may still pass it.
+        Fold::Life(cond::OPP_POISON, ..) => return refuse(k),
         Fold::Life(e, op, n) => Fold::Life(e, negate(op), n),
         Fold::Power(s, op, n) => Fold::Power(s, negate(op), n),
+        Fold::Distinct(k, s, op, n) => Fold::Distinct(k, s, negate(op), n),
+        // CR 603.4: "if you haven't cast a spell this turn", a this-turn tally's test negated.
+        Fold::Versus(C::Compare(v, op, n)) => Fold::Versus(C::Compare(v, negate(op), n)),
         Fold::Kicked(m) => Fold::NotKicked(m),
         Fold::NotKicked(_) | Fold::Step(_) | Fold::Gift | Fold::Versus(_) | Fold::HadCounters => {
             return refuse(k);
@@ -229,6 +250,10 @@ pub(super) fn fold(k: &C) -> Result<Fold, Refusal> {
         C::OpponentHasMore(_) | C::HighestAmong(..) | C::DefenderHasMostLife => {
             Fold::Versus(k.clone())
         }
+        // CR 122.1f, 603.4: an opponent's poison counters, tested with [`cond::OPP_POISON`].
+        C::OpponentCounters(Counter::Poison, op, Value::Fixed(n)) => {
+            Fold::Life(cond::OPP_POISON, *op, *n)
+        }
         C::SubjectHadCounters => Fold::HadCounters,
         // CR 102.1, 102.2, 508.3a, 603.4: whose turn, an opponent's tally, or defender count.
         C::ActivePlayerIs(_)
@@ -254,6 +279,7 @@ pub(super) fn fold(k: &C) -> Result<Fold, Refusal> {
                         | Fold::Gift
                         | Fold::Life(..)
                         | Fold::Power(..)
+                        | Fold::Distinct(..)
                         | Fold::CountVs(..)
                         | Fold::CountVsCounters(..)
                         | Fold::Opponents(..)
@@ -428,6 +454,20 @@ fn attached_filter(
     }
 }
 
+/// The row that counts the different values of a property among `s` (CR 603.4).
+fn distinct_row(kind: u8, s: &ObjSet, op: Cmp, n: i32, st: &Subtypes) -> Result<Cond, Refusal> {
+    let (f, excluded) = set_filter(s)?;
+    if !excluded.is_empty() {
+        return Err("engine:intervening if Compare".into());
+    }
+    Ok(Cond {
+        kind,
+        filter: filter::compile(&f, Site::Other, st)?,
+        cmp: code(op),
+        value: i16::try_from(n).map_err(|_| "compile:intervening if count")?,
+    })
+}
+
 fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
     Ok(match f {
         Fold::Count(s, op, n) => {
@@ -472,6 +512,9 @@ fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
         },
         Fold::Kicked(mask) => kicked_row(mask, false, on)?,
         Fold::NotKicked(mask) => kicked_row(mask, true, on)?,
+        Fold::Life(cond::EVENT_DAMAGE, ..) if on != Some(On::Damage) => {
+            return Err("engine:intervening if Compare".into());
+        }
         Fold::Life(kind, op, n) => Cond {
             kind,
             filter: gx_prog::filter::Filter::ANY,
@@ -496,6 +539,7 @@ fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
                 value: i16::try_from(n).map_err(|_| "compile:intervening if count")?,
             }
         }
+        Fold::Distinct(kind, s, op, n) => distinct_row(kind, &s, op, n, st)?,
         Fold::Versus(k @ (C::EchoDue | C::AltCostPaid | C::SourceCast(_) | C::TributeNotPaid)) => {
             source_row(&k)
         }

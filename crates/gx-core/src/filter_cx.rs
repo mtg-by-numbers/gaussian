@@ -27,11 +27,13 @@ pub(crate) mod regs;
 mod source_ref;
 pub(crate) mod targets;
 
-/// The name id of the meld partner of `source`'s card (CR 701.42b, 201.2a), read
-/// through `Program::meld_pair`, for a filter with a meld-partner atom; 0 (no
-/// name) for any other filter, a source that is gone and a card with no pair.
+/// The name id of the meld partner of the card whose abilities `source` has, the
+/// copied one's for a copy (CR 701.42b, 201.2a, 707.2), read through `Program::meld_pair`, for a filter with a meld-partner atom; 0 (no
+/// name) for any other filter and a card with no pair. Of a source that has left
+/// it is the card the resolving ability last knew it as (CR 113.7a, 608.2h).
 pub(crate) fn meld_name<G: gx_state::event::EmitStore + ?Sized>(
     g: &mut G,
+    v: &gx_view::derive::View<'_>,
     prog: &dyn gx_view::ce::part::Program,
     f: &Filter,
     source: u32,
@@ -41,8 +43,16 @@ pub(crate) fn meld_name<G: gx_state::event::EmitStore + ?Sized>(
     }
     let slots = g.regions().slots;
     gx_state::store::resolve(slots, gx_state::store::ObjRef::from_u32(source))
-        .and_then(|si| slots.get(usize::from(si)))
-        .and_then(|sl| prog.meld_pair(sl.card))
+        .and_then(|si| Some((usize::from(si), slots.get(usize::from(si))?)))
+        .map(|(si, sl)| {
+            let copies = gx_view::chars::copies(v.ce_orders);
+            gx_view::chars::ability_face(prog, copies, sl, v.chars, si).map_or(sl.card, |f| f.0)
+        })
+        .or_else(|| {
+            let held = crate::act::lki::held_source_lki(g, source)?;
+            Some(gx_view::ce::part::copy_val::card(held.copy))
+        })
+        .and_then(|card| prog.meld_pair(card))
         .map_or(0, |(partner, _)| prog.face(partner, 0).name)
 }
 
@@ -94,7 +104,7 @@ pub(crate) fn fill_names<G: gx_state::event::EmitStore + ?Sized>(
     cx: &mut FilterCx,
     q: u32,
 ) {
-    cx.meld_name = meld_name(g, prog, f, cx.source);
+    cx.meld_name = meld_name(g, v, prog, f, cx.source);
     cx.source_name = source_name(g, v, prog, f, cx.source, q);
     cx.host = host::fill(g, v, prog, f, cx.source);
     cx.event_ref = event_ref::fill(g, v, prog, f, q);

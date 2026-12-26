@@ -245,6 +245,7 @@ impl super::Mutation {
             Self::CompileTargetRange(m) => Some(super::compile_target_range::toggle(m)),
             Self::CompileTypeEdits(m) => super::compile_type_edits::toggle(m),
             Self::StaticDevotion(m) => super::static_devotion::toggle(m),
+            Self::CounterMoves(m) => Some(super::counter_moves::toggle(m)),
             Self::CompilePhaseOutOne(m) => super::compile_phase_out_one::toggle(m),
             Self::CompileCounterNames(m) => Some(super::compile_counter_names::toggle(m)),
             Self::RulesSortG(m) => super::rules_sort_g::toggle(m),
@@ -253,12 +254,19 @@ impl super::Mutation {
             Self::DiscardPicked(m) => Some(super::discard_picked::toggle(m)),
             Self::RevealSet(m) => Some(super::reveal_set::toggle(m)),
             Self::DieRoll(m) => Some(super::die_roll::toggle(m)),
+            Self::TokenMakerName(m) => Some(super::token_maker_name::toggle(m)),
             Self::CombatLeaves(m) => Some(super::combat_leaves::toggle(m)),
+            Self::ExchangeControl(m) => Some(super::exchange_control::toggle(m)),
+            Self::SubjectIfOther(m) => Some(super::subject_if_other::toggle(m)),
             Self::CountedPayment(m) => Some(super::counted_payment::toggle(m)),
             Self::PaidObject(m) => Some(super::paid_object::toggle(m)),
             Self::CrCompileDamagedObject(m) => {
                 Some(super::cr_compile_damaged_object::toggle(m))
             }
+            Self::TopCard(m) => Some(super::top_card::toggle(m)),
+            Self::SkipThisTurn(m) => Some(super::skip_this_turn::toggle(m)),
+            Self::PickSet(m) => super::pick_set::toggle(m),
+            Self::CrCompilePreventAmounts(m) => Some(super::cr_compile_prevent_amounts::toggle(m)),
             Self::EngMeld(m) => super::eng_meld::toggle(m),
             Self::WhileSource(m) => super::while_source::toggle(m),
             Self::EngPhasedDurations(m) => super::eng_phased_durations::toggle(m),
@@ -311,7 +319,39 @@ impl super::Mutation {
             Self::EarlierReads(m) => Some(super::earlier_reads::toggle(m)),
             Self::LookPlaces(m) => Some(super::look_places::toggle(m)),
             Self::BeamMeUp(m) => Some(super::beam_me_up::toggle(m)),
+            _ => self.newest_toggle(),
+        }
+    }
+
+    /// [`Self::later_toggle`], split for its length: new mutants go here.
+    const fn newest_toggle(self) -> Option<&'static str> {
+        match self {
+            Self::PlayerCant(m) => Some(super::player_cant::toggle(m)),
+            Self::BlockCapacity(m) => Some(super::block_capacity::toggle(m)),
+            Self::CrCompileLess(m) => Some(super::cr_compile_less::toggle(m)),
+            Self::CrCompileDrawn(m) => Some(super::cr_compile_drawn::toggle(m)),
+            Self::CrCompileNextTime(m) => Some(super::cr_compile_next_time::toggle(m)),
+            Self::PaidExileLink(m) => Some(super::paid_exile_link::toggle(m)),
+            Self::EnteringIfCreature(m) => super::entering_if_creature::toggle(m),
+            Self::SearchZones(m) => super::search_zones::toggle(m),
+            Self::CrCompileStackAbility(m) => Some(super::cr_compile_stack_ability::toggle(m)),
+            Self::Cr2Queries(super::cr2_queries::M::TargetCountLegalOnly) => {
+                Some("target-count-legal-only")
+            }
+            Self::Cr2Queries(super::cr2_queries::M::TargetsAnyAsOnly) => {
+                Some("targets-any-as-only")
+            }
             _ => self.rule_wide_toggle(),
+        }
+    }
+
+    /// The compile toggle of a wrong loop over seats or objects.
+    const fn loop_toggle(self) -> Option<&'static str> {
+        match self {
+            Self::BoundCount(m) => Some(super::bound_count::toggle(m)),
+            Self::MovedPerPlayer(m) => Some(super::moved_per_player::toggle(m)),
+            Self::EachObject(m) => Some(super::each_object::toggle(m)),
+            _ => None,
         }
     }
 
@@ -327,8 +367,7 @@ impl super::Mutation {
             Self::Cr2Tokens(super::cr2_tokens::M::RestrictionIgnored) => {
                 Some("mana-restriction-ignored")
             }
-            // The rule-wide "a reveal shows the first seat only" (CR 701.20a)
-            // breaks every real `REVEAL` line the same way.
+            // "A reveal shows the first seat only" (CR 701.20a), for every real `REVEAL`.
             Self::Cr2Queries(super::cr2_queries::M::RevealToFirstSeat) => {
                 Some("reveal-to-first-seat")
             }
@@ -363,8 +402,11 @@ impl super::Mutation {
             Self::Flow(super::flow::M::MayForced) => Some("split-found-choice-skipped"),
             Self::OwnersControl(m) => Some(super::owners_control::toggle(m)),
             Self::AttachedHost(m) => super::attached_host::toggle(m),
-            Self::BoundCount(m) => Some(super::bound_count::toggle(m)),
-            Self::MovedPerPlayer(m) => Some(super::moved_per_player::toggle(m)),
+            Self::EventObjectIf(m) => Some(super::event_object_if::toggle(m)),
+            Self::HeldObject(m) => Some(super::held_object::toggle(m)),
+            Self::BoundCount(_)
+            | Self::EachObject(_)
+            | Self::MovedPerPlayer(_) => self.loop_toggle(),
             Self::DredgeCompile(m) => Some(super::dredge_compile::toggle(m)),
             Self::SpliceCompile(m) => Some(super::splice_compile::toggle(m)),
             // The rule-wide intervening "if" mutants (`flow`, CR 603.4,
@@ -436,9 +478,7 @@ impl super::Mutation {
             Self::Effects(super::effects::M::ReturnsEvenIfSourceGone) => {
                 Some("until-exile-unguarded")
             }
-            Self::Cr2Combat(super::cr2_combat::M::MustAttackAsCant) => {
-                Some("must-attack-as-cant")
-            }
+            Self::Cr2Combat(m) => combat_toggle(m),
             _ => None,
         }
     }
@@ -454,6 +494,16 @@ const fn cr_60_toggle(m: super::cr_60::M) -> Option<&'static str> {
         M::LoyaltyCostDropped => Some("loyalty-cost-dropped"),
         M::LoyaltyRestrictionsDropped => Some("loyalty-restrictions-dropped"),
         M::LoyaltyNegativeFree => Some("loyalty-negative-free"),
+        _ => None,
+    }
+}
+
+/// The rule-wide combat mutants that also break a real card's compile: its block trigger (CR
+/// 509.3a), and what must attack (CR 508.1d).
+const fn combat_toggle(m: super::cr2_combat::M) -> Option<&'static str> {
+    match m {
+        super::cr2_combat::M::BlocksReadAsAttacks => Some("blocks-read-as-attacks"),
+        super::cr2_combat::M::MustAttackAsCant => Some("must-attack-as-cant"),
         _ => None,
     }
 }

@@ -130,7 +130,7 @@ object the mask is the ObjectRec's `known_to`. The seat record has a fixed
 
 </details>
 
-The hard bound is 127,908 B at four seats and 254,724 B at eight, a mark section for an L1 blob mid-cast included; without it the blob is 82,300 B at four seats and 163,996 B at eight (`StoreCodec::MAX_BYTES` and `BYTES`). Two sections carry the facts ([01](01-store-identity-zones.md#facts-word)): `seat_facts` after `seats`, and `facts` after `slots`, written in the slots' canonical order so a word travels with its object; the diff reads both under `DESIGNATION`. The cross-engine canonical export leaves them out until a parity brief adds the designations the other engines expose. An `ability` byte
+The hard bound is 131,292 B at four seats and 258,852 B at eight, a mark section for an L1 blob mid-cast included; without it an L0 blob is at most 85,684 B at four seats and 168,124 B at eight (`StoreCodec::MAX_BYTES` and `BYTES`, when every pending trigger row is in use; 80,524 B and 160,444 B when none waits). Two sections carry the facts ([01](01-store-identity-zones.md#facts-word)): `seat_facts` after `seats`, and `facts` after `slots`, written in the slots' canonical order so a word travels with its object; the diff reads both under `DESIGNATION`. The cross-engine canonical export leaves them out until a parity brief adds the designations the other engines expose. An `ability` byte
 is the ordinal of the ability in the card definition, which the IR numbers in
 Oracle text order, so every engine can name it.
 
@@ -189,7 +189,9 @@ is sorted; a store with no edge runs no round, any other runs four. Keys are
 cost a sort per round. Ranks cover objects, effects, keyword counters and
 stickers, start at 1, and `next_ts` follows the last. A link row that holds a
 timestamp (`ACT_ONCE_GRANT`, the mark of a granted "activate only once" ability,
-CR 602.5c: a place among one effect's grants above, 13 bits of timestamp below)
+and `TRIG_ONCE_GRANT`, the per-turn mark of a granted once-each-turn triggered
+ability, CR 113.2c, 602.5c: a place among one effect's grants above, 13 bits of
+timestamp below)
 has those bits rewritten to the rank of the effect or object that has them and
 left out of the object's key; a row no item has names an ended grant and keeps no
 bits. Slots below the
@@ -203,8 +205,10 @@ rounds (each `mix` folds a word byte by byte), the rest edges, sorts and the rew
 Writing the blob straight from the source through the permutation would
 drop the copy; a one-multiply word hash would cut the keys by more than half. Not yet: an L1 store (frames or an
 open undo mark) is refused, since frame payloads and undo records carry
-slot references; pool row order (pending, `ce`, LKI, counter spill and the
-others) is still the engine's; incarnations are not renumbered. What an LKI row names in its spill
+slot references; `pending` rows are compacted into `0..n` in canonical
+sorted order with one fixed free mask (`0..n` used, `n..` free), while the
+other pools (`ce`, LKI, counter spill and the rest) still keep engine
+order; incarnations are not renumbered. What an LKI row names in its spill
 entries (attached objects, blocked attackers, a spell's targets) is renumbered and marks its objects; `choices`
 values are opaque (a stack ability's departed source is an `Lki` row, whose
 `attached` host is already a reference edge).
@@ -269,7 +273,17 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
   sections. Decode also checks, before writing, that the object count is
   the free map's, that the level is L1 exactly when frames or a mark are
   carried, that no card table is announced (none is built yet), and that
-  every slot past the high-water mark is a never-used one. The order hook
+  every slot past the high-water mark is a never-used one. The waiting-trigger table
+  (`pending`, tag 17; #7557) is sparse: `pending_free` is no longer a
+  separate section; `pending` carries the `pending_free` mask words first
+  (padding bits past the last row written as zero), followed by only the
+  live `Pending` rows in ascending row order. Decode checks before writing
+  that the payload holds the mask, every padding bit past the last row is
+  zero (`Invalid::PendingPad`), and the length equals the mask plus the
+  live rows (`mask_bytes + used * Pending::SIZE`) with nothing left over;
+  every free row decodes to `Pending::ZERO` and the mask matches
+  `free_mask` bit for bit. The format schema version is `0xa778` (42872,
+  replacing `0x5350`); older saves are refused with `CodecError::Schema`. The order hook
   accepts the identity, or `canon`'s order for the one store `canon`
   rewrote (`ObjectOrder::rewritten` compares the slot array's address): an
   order that permutes slots without rewriting every stored reference

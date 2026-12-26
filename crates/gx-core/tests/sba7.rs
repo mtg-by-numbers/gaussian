@@ -581,8 +581,9 @@ fn a_cast_clears_a_pending_return() {
     assert_ne!(emit::commander::flags(&w.g.seats[0]) & bit, 0, "pending");
     let from = w.log.n;
     let armed = gx_alloc::check::arm();
-    // 1. Cast via `apply`, then tap the dual stone for {G} so {R} cannot be
-    //    paid and the cast rolls back (CR 734).
+    // 1. Cast via `apply`, then the dual stone is tapped for something else in the
+    //    middle of the payment ({G} is not listed: it loses the payment), so {R}
+    //    cannot be paid and the cast rolls back (CR 734).
     let d = decision(w.step());
     assert_eq!((d.kind, d.seat), (DecisionKind::Priority, 0));
     let at = w.find(&d, class::CAST).expect("graveyard cast listed");
@@ -594,8 +595,11 @@ fn a_cast_clears_a_pending_return() {
     let push = w.rows(from, K::PushSpell).next().copied().unwrap();
     let undo = w.rows(from, K::Undesignate).next().copied().unwrap();
     assert_eq!(push.batch, undo.batch);
-    let green = w.index_of(&win, mana_code(dual.slot, 1)).expect("{G}");
-    let after_rb = decision(w.apply(&win, green));
+    assert_eq!(w.index_of(&win, mana_code(dual.slot, 1)), None, "{{G}}");
+    w.em(Event::tap(0, dual.to_u32()));
+    w.g.control.flags &= !emit::DECISION_PENDING;
+    legal::clear_tag(&mut w.x.legal_tag);
+    let after_rb = decision(w.step());
     assert_eq!((after_rb.kind, after_rb.seat), (DecisionKind::Priority, 0));
     assert_eq!(w.zone(cmd), zone::graveyard(0), "734: back in graveyard");
     assert_ne!(

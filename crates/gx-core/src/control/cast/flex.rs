@@ -16,7 +16,10 @@ use gx_state::store::ObjRef;
 use gx_state::zone::Cause;
 use gx_view::derive::Program;
 
-use super::super::pay::{can_pay_life, spare_life};
+use super::super::activate::{Met, try_potential_met};
+use super::super::pay::{can_pay_life, life_loss_prohibited, spare_life};
+use super::super::question::choice;
+use super::super::question::packed::{Of, Price};
 use super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::origin::FLASHBACK;
 use super::origin::spend::Spend;
@@ -151,17 +154,21 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     };
     let committed_life = i32::from(cx.read(f.at as usize + LIFE_AT, 2) as u16);
     let mut judge = Judge::of(cx, f, seat, o, spell, idx)?;
-    let mut can = 0u8;
+    let (mut can, mut legal, mut later) = (0u8, 0u8, 0u8);
     for opt in 0..pip.options() {
         // CR 118.3, 107.4f, 119.8: cannot pay 2 more life with fewer than 2
-        // remaining life, or while the seat can't lose life.
+        // remaining life, or while the seat can't lose life. A mana ability
+        // that is used first can give what is missing (CR 601.2g).
         if pip.is_life(opt) && !can_pay_life(cx, seat, committed_life + 2) {
+            later |= u8::from(!life_loss_prohibited(cx, seat, 2)?) << opt;
             continue;
         }
         // CR 601.2b, 601.2h: a symbol is announced the way some completion of
         // the cast pays; an option none does would be rolled back at payment.
         can |= u8::from(judge.allows(opt)) << opt;
+        legal |= 1 << opt;
     }
+    let can = judge.searched(cx, (f, seat), (legal, later), can);
     // CR 601.2c, 601.2f: and one after which a target it needs can be paid for.
     let can = super::costmods::taxed::whole::announced::ways(cx, f, (o, spell), pip, can)?;
     for opt in (0..pip.options()).filter(|o| can >> o & 1 != 0) {
@@ -195,7 +202,8 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let at = f.at as usize;
     let committed_life = cx.read(at + LIFE_AT, 2) as u16;
     if pip.is_life(opt) {
-        if !can_pay_life(cx, seat, i32::from(committed_life) + 2) {
+        // The life itself can come first from a mana ability ([`list`]).
+        if life_loss_prohibited(cx, seat, 2)? {
             return Err(StepError::OutOfRange);
         }
         cx.set(at + LIFE_AT, 2, u64::from(committed_life.saturating_add(2)))?;
@@ -455,6 +463,8 @@ struct Judge<'p> {
     rest: &'p [FlexPip],
     pip: FlexPip,
     on: bool,
+    /// Whether the count is sure ([`choice::counted`]).
+    sure: bool,
     any: Spend,
 }
 
@@ -474,15 +484,18 @@ impl<'p> Judge<'p> {
         let (Some(&pip), Some(rest)) = (flex.get(idx), flex.get(idx + 1..cap)) else {
             return Err(StepError::OutOfRange);
         };
-        let mut cells = super::super::activate::try_potential(cx, seat)?;
+        let mut cells = mana::Supply::of([0; gx_state::event::mana::CELLS]);
+        let mut met = Met::new();
+        try_potential_met(cx, seat, &mut cells, &mut met, None)?;
+        // The count does not add the life that a source takes to the life for a symbol.
+        let life = |p: &FlexPip| (0..p.options()).any(|opt| p.is_life(opt));
+        let sure = !flex.iter().any(life) && choice::counted(cx, f, &met)?;
         let admit = super::super::admit::admit(cx, f)?;
         let gen_only = super::convoke::frame_units(cx, f, seat, admit, &mut cells)?;
         let (inc, red, only) = super::costmods::before_targets(cx, (f, o), spell, false)?;
         let mut base = super::origin::base(cx, f, o, spell);
         // The reductions engine point breaks payment, not this filter.
-        let on = base.is_some()
-            && !reductions_off()
-            && !gx_state::mutant::on("cast-flex-option-unfiltered");
+        let on = base.is_some() && !reductions_off() && !choice::unfiltered();
         let mut b = base.take().unwrap_or([0; 8]);
         // The symbols announced so far, as stage `TOTAL` applies them.
         let choices = cx.read(at + CHOICES_AT, 2) as u16;
@@ -528,8 +541,45 @@ impl<'p> Judge<'p> {
             rest,
             pip,
             on,
+            sure,
             any,
         })
+    }
+
+    /// Of the ways `legal` to pay the symbol, those after which the search says that the cast can still
+    /// be paid for; for one it has no answer to what the count said, `can` (CR 107.4e, 107.4f, 601.2b,
+    /// 601.2h). A way of `later` takes life that a mana ability has to give first: only the search
+    /// says so. With none left the count's stay, or else all: a decision always has an answer.
+    fn searched<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        (f, seat): (FrameRef, u8),
+        (legal, later): (u8, u8),
+        can: u8,
+    ) -> u8 {
+        if !self.on || self.sure || self.any.any() {
+            return can;
+        }
+        let mut out = 0;
+        for opt in (0..self.pip.options()).filter(|o| (legal | later) >> o & 1 != 0) {
+            let said = choice::some_way(self.rest, &mut |more, life| {
+                let mut paid = life;
+                let base = apply_wide(self.pip, opt, self.base, &mut paid)?;
+                let base = plus(base, more)?;
+                let t = cost::total_wide(&base, &self.more, &self.inc, (&self.only, &self.red))?;
+                let price = Price {
+                    total: t.as_pips()?,
+                    life: paid,
+                };
+                choice::pays(cx, seat, Of::Window(f), price)
+            });
+            out |= u8::from(said.unwrap_or(can >> opt & 1 != 0)) << opt;
+        }
+        match (out, can) {
+            (0, 0) => legal,
+            (0, _) => can,
+            _ => out,
+        }
     }
 
     fn allows(&mut self, opt: u8) -> bool {
@@ -583,9 +633,11 @@ pub(super) fn listing_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     mods: (&Pips, &Pips, &Pips),
     command: bool,
 ) -> Option<bool> {
-    listing_pays_granted(cx, seat, id, spell, cells, mods, (command, 0))
+    listing_pays_granted(cx, seat, id, spell, cells, mods, (command, 0)).map(|(ok, _)| ok)
 }
 
+/// [`listing_pays`] with the ways to help that an effect gives the card, and beside it whether, where
+/// it is not paid, more life alone would pay it.
 pub(super) fn listing_pays_granted<
     J: Journal,
     L: FullLog + ?Sized,
@@ -599,7 +651,7 @@ pub(super) fn listing_pays_granted<
     cells: &mana::Supply,
     (inc, red, only): (&Pips, &Pips, &Pips),
     (command, grants): (bool, u8),
-) -> Option<bool> {
+) -> Option<(bool, bool)> {
     let prog = cx.env.derive.prog;
     if !cx.env.flex_pips {
         return None;
@@ -648,7 +700,37 @@ pub(super) fn listing_pays_granted<
         any,
     };
     let cap = flex.len().min(MAX_FLEX);
-    Some(pay.search(&base.wide(), flex.get(..cap).unwrap_or(flex), life))
+    let (base, flex) = (base.wide(), flex.get(..cap).unwrap_or(flex));
+    let ok = pay.search(&base, flex, life);
+    // CR 107.4f, 601.2g: life that a mana ability gives first pays for a symbol too.
+    let first = !ok && life < 2 * MAX_FLEX as i32 && pay.search(&base, flex, i32::MAX);
+    Some((ok, first))
+}
+
+/// Whether the search says that the printed cast can be paid for where the count finds no way to pay
+/// its symbols (CR 107.4f, 601.2g): asked where life that a mana ability gives first would do
+/// (`first`), or what one mana ability took could be used for another. `red`: what lowers the cost.
+#[cold]
+#[inline(never)]
+pub(super) fn asked<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut super::Listing<MODS, FLEX>,
+    (seat, slot, face): (u8, u16, u8),
+    (spell, red): (&Spell<'_>, &Pips),
+    first: bool,
+) -> bool {
+    let mut least = spell.cost;
+    for (n, r) in least.iter_mut().zip(red) {
+        *n = n.saturating_sub(*r);
+    }
+    (first || memo.worth(cx, &least)) && memo.asks(cx, (seat, slot, face), None)
 }
 
 /// Whether `cells`, with `gen_only` generic-only units, pays the printed cost
@@ -682,10 +764,15 @@ pub(super) fn pays_printed(
     )
 }
 
-fn apply_wide(pip: FlexPip, opt: u8, mut base: WidePips, life: &mut u16) -> Option<WidePips> {
+fn apply_wide(pip: FlexPip, opt: u8, base: WidePips, life: &mut u16) -> Option<WidePips> {
     let mut d: Pips = [0; 8];
     pip.apply(opt, &mut d, life);
-    for (x, y) in base.typed.iter_mut().zip(d) {
+    plus(base, &d)
+}
+
+/// `base` with `d` more.
+fn plus(mut base: WidePips, d: &Pips) -> Option<WidePips> {
+    for (x, &y) in base.typed.iter_mut().zip(d) {
         *x = x.saturating_add(y);
     }
     base.generic = base.generic.checked_add(u16::from(d[7]))?;
@@ -709,15 +796,16 @@ pub(super) fn listing_plain<
     red: &Pips,
     command: bool,
 ) -> Option<bool> {
-    let ok = listing_pays(
+    let (ok, first) = listing_pays_granted(
         cx,
         seat,
         id,
         spell,
         memo.supply(),
         (&[0; 8], red, &[0; 8]),
-        command,
+        (command, 0),
     )?;
+    let ok = ok || asked(cx, memo, (seat, id.0, id.2), (spell, red), first);
     memo.helped |= ok;
     if !command {
         memo.note_paid(id.1, id.2, ok);

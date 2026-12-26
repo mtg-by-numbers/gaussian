@@ -23,6 +23,7 @@ use gx_state::store::ObjRef;
 use gx_view::sba_cand::counter;
 
 use super::super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
+use super::event::By;
 use super::{OBJ, PART, Paid, SEAT};
 
 pub(in crate::control::activate) fn remove_reps<
@@ -67,7 +68,12 @@ pub(super) fn well_formed(l: &Leg) -> bool {
 
 /// The counters of kind `id` on the object in `slot`, of every kind for
 /// `gx_prog::filter::atom::ANY_COUNTER` (CR 122.1, 122.8).
-fn have<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control::activate) fn have<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
     id: u8,
@@ -244,17 +250,27 @@ fn take_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// `ev`, a counter row a cost stages, with the activation's source in `b` and
 /// its payer in `seat`: the player who pays a cost removes or puts the
 /// counters (CR 602.2b, 118.3, 122.6).
+pub(super) fn named(ev: Event, by: By) -> Event {
+    let ev = ev.with_b(by.src);
+    // Engine point (`gx-scenario` `eng_counter_putter`): the row names no payer,
+    // so "you remove" hears the active player.
+    if gx_state::mutant::on("counter-cost-names-no-payer") {
+        return ev;
+    }
+    ev.with_seat(by.seat)
+}
+
+/// [`named`] for the activation in frame `f`.
 pub(super) fn paid_by<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     ev: Event,
 ) -> Event {
     let at = f.at as usize;
-    let ev = ev.with_b(cx.read(at + OBJ, 4) as u32);
-    // Engine point (`gx-scenario` `eng_counter_putter`): the row names no payer,
-    // so "you remove" hears the active player.
-    if gx_state::mutant::on("counter-cost-names-no-payer") {
-        return ev;
-    }
-    ev.with_seat(cx.read(at + SEAT, 1) as u8)
+    let by = By {
+        seat: cx.read(at + SEAT, 1) as u8,
+        src: cx.read(at + OBJ, 4) as u32,
+        cycling: false,
+    };
+    named(ev, by)
 }

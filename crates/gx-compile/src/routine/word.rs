@@ -11,7 +11,7 @@
 //! | Routine | Op text |
 //! |---|---|
 //! | top | `SET_OP sK, sK, #0`, then `SET_ADD sK, r<i>, #0` for each target `i` of the word (a dead register adds nothing, CR 608.2b) |
-//! | effect on the word (`Destroy`, `DestroyNoRegen`, `Tap`, `Untap`, `Move`, `AddCounters`, `CreateTokenCopiesEach`, a `Library::Put` onto the battlefield, `CountersWhole` of a run word, also inside an `If` branch) | `BATCH_OPEN`; `FOR_EACH_IN r<first>, sK, #end`; the effect on `Target(first)`; `NEXT`; `BATCH_CLOSE` (CR 608.2f: one batch) |
+//! | effect on the word (`Destroy`, `DestroyNoRegen`, `Tap`, `Untap`, `Move`, `AddCounters`, `CreateTokenCopiesEach`, a `Library::Put` onto the battlefield, `CountersWhole` or `ForEachObject` of a run word, also inside an `If` branch) | `BATCH_OPEN`; `FOR_EACH_IN r<first>, sK, #end`; the effect on `Target(first)`; `NEXT`; `BATCH_CLOSE` (CR 608.2f: one batch) |
 //!
 //! Three more reads of a word, for the exile bodies that name the cards they moved:
 //!
@@ -111,6 +111,8 @@ fn set_of(e: &mut Effect) -> Option<&mut ObjSet> {
         Effect::CountersWhole(s @ ObjSet::RunWord, ..) => Some(s),
         // CR 707.2, 608.2f: "for each of those creatures, create a token that's a copy".
         Effect::CreateTokenCopiesEach(k) => Some(&mut k.of),
+        // CR 608.2c, 608.2f: "for each of X target permanents, ...", the body once per pick.
+        Effect::ForEachObject(x) if x.set == ObjSet::RunWord => Some(&mut x.set),
         // CR 400.6, 608.2f: "return two target creature cards to the battlefield".
         Effect::Library(l) => match &mut **l {
             gx_ir::library::Library::Put {
@@ -501,7 +503,7 @@ fn each(
         }
         t.lines.push(format!("MOVE_SET s{reg}, #{zone}, #{cause}"));
         super::sacrifice::record_this_way(t);
-        return Ok(());
+        return super::linked::moved(reg, zone, t);
     }
     // A move or destroy another instruction reads as "this way" collects its own set.
     if matches!(arm, Effect::Move(..) | Effect::Destroy(_)) && t.this_way.read() {
@@ -562,12 +564,18 @@ fn looped(
     if !own && crate::toggle::on("batched-word-dropped") {
         return Ok(());
     }
+    let was = t.batched;
     if own {
         t.lines.push("BATCH_OPEN".into());
+        if !t.entering.is_empty() {
+            t.batched = true;
+        }
     }
     let head = t.pc();
     t.lines.push(String::new());
-    super::line(arm, c, t)?;
+    let res = super::line(arm, c, t);
+    t.batched = was;
+    res?;
     if !t.after_batch.is_empty() {
         t.after_batch.clear();
         return Err("compile:registers".into());

@@ -6,9 +6,8 @@
 # 5e2736e6-b812-43a4-bd79-6f6095344fe1). Both have to make mana, and the first is
 # the only creature the second can tap, so it is tapped before it is sacrificed
 # (CR 601.2g, 118.3, 605.3a). Sacrificed first, it leaves the second source no
-# creature and the cast is undone, so the payer does not take it: it asks p1, who
-# taps the second source and the first with it, and then sacrifices the first
-# itself for the rest (#6735).
+# creature and the cast is undone, so automatic payment taps the second source and
+# the first with it, and then sacrifices the first for the rest (#6735).
 scenario the-payer-sacrifices-no-creature-another-source-has-to-tap
 cites 601.2g 605.3a 118.3
 source cr-rule 601.2g
@@ -36,14 +35,6 @@ castable @sprout
 p1 cast @sprout
 
 [expect]
-decision p1 choose
-zone @pawn battlefield
-offered activate @bower 4
-
-[actions]
-p1 activate @bower ability 4
-p1 choose @pawn
-
-[expect]
+tapped @bower
 zone @pawn graveyard
 zone @sprout stack

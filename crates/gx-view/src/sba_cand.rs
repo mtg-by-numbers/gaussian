@@ -465,18 +465,22 @@ fn classify_with(
     let face = chars::ability_face(prog, copies, s, v.chars, si);
     let mut m = [0u8; 3];
     if let Some((card, f_idx)) = face {
-        for i in 0..act_sets::MAX_ABILITIES {
-            let Some(ab) = prog.ability(card, f_idx, i) else {
-                break;
-            };
-            let bit = 1u8 << i;
-            if ab.mana {
-                m[1] |= bit;
-            } else {
-                m[0] |= bit;
-            }
-            if ab.tap {
-                m[2] |= bit;
+        if let Some((pm, _)) = prog.printed_ability_masks(card, f_idx) {
+            m = pm;
+        } else {
+            for i in 0..act_sets::MAX_ABILITIES {
+                let Some(ab) = prog.ability(card, f_idx, i) else {
+                    break;
+                };
+                let bit = 1u8 << i;
+                if ab.mana {
+                    m[1] |= bit;
+                } else {
+                    m[0] |= bit;
+                }
+                if ab.tap {
+                    m[2] |= bit;
+                }
             }
         }
     }
@@ -543,7 +547,11 @@ impl ActPut<'_, '_> {
             return true;
         }
         let f_idx = chars::printed_face(self.prog, s.card, s.face);
-        if self.prog.ability(s.card, f_idx, 0).is_none() {
+        let none = match self.prog.printed_ability_masks(s.card, f_idx) {
+            Some((_, own)) => own == 0,
+            None => self.prog.ability(s.card, f_idx, 0).is_none(),
+        };
+        if none {
             self.no_ability = key;
             return true;
         }

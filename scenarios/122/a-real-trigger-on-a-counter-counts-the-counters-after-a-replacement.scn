@@ -1,0 +1,44 @@
+# A replacement that changes how many counters are put applies before the event
+# happens (CR 614.1a), and a trigger on a counter hears what was put (CR 603.2c,
+# 122.6). p1 and p3 each control the real creature that triggers whenever a +1/+1
+# counter is put on it (Oracle id 93d0e129-e3b5-4aff-9e50-f34771ed00ff), and p1 a
+# real card that doubles the +1/+1 counters put on p1's creatures (Oracle id
+# 28fe909b-06e0-424c-9f75-c824a25f5865). Two counters on p1's become four: four
+# triggers. Two on p3's stay two: two more triggers, of p3.
+scenario a-real-trigger-on-a-counter-counts-the-counters-after-a-replacement
+cites 122.6
+source cr-rule 122.6
+seats 4
+format commander
+tag counters trigger replacement oracle multiplayer
+def "Card A" oracle 93d0e129-e3b5-4aff-9e50-f34771ed00ff
+def "Card B" oracle 28fe909b-06e0-424c-9f75-c824a25f5865
+
+[setup]
+card p1 battlefield "Card A" as @twice
+card p1 battlefield "Card B"
+card p3 battlefield "Card A" as @plain
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p4 op ADD_COUNTERS @twice +1/+1 2
+
+[expect]
+counter @twice +1/+1 4
+events TriggerPend 4
+
+[actions]
+p1 order 0
+p1 order 1
+p1 order 2
+p4 op ADD_COUNTERS @plain +1/+1 2
+
+[expect]
+counter @plain +1/+1 2
+events TriggerPend 6
+decision p3 trigger-order

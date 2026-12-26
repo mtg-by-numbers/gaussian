@@ -1,0 +1,65 @@
+# Crewed, it attacks, deals its damage and comes back with its other face up, untapped.
+scenario a-real-vehicle-is-exiled-at-end-of-combat-and-returns-as-a-land
+cites 603.7c
+source cr-rule 603.7c
+seats 4
+format commander
+tag oracle trigger delayed multiplayer
+def "Stand-in Galleon" oracle 88b18901-50cd-461c-b1bc-be900210be8e
+def "Stand-in Great Ox" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+
+[setup]
+card p1 battlefield "Stand-in Galleon" as @g
+card p1 battlefield "Stand-in Great Ox" as @x
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @g
+p1 choose @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-type @g creature
+power @g 2
+toughness @g 10
+tapped @x
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @g p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 end-combat
+
+[expect]
+count p1 stack 1
+zone @g battlefield
+life p2 38
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g battlefield
+back-face-up @g
+untapped @g
+has-type @g land
+not-type @g creature
+out-of-combat @g

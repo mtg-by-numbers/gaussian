@@ -1,0 +1,61 @@
+# The same real creature. Its controller searches both zones in one list: cheap artifacts of the library and
+# of the graveyard are offered together, a dearer one is seen and not offered. The card taken is the
+# graveyard's, and the library is shuffled because it was searched.
+scenario a-searched-library-is-shuffled-though-the-card-came-from-the-graveyard
+cites 701.23a 701.24a
+source cr-rule 701.23a
+seats 4
+format commander
+tag decision oracle multiplayer
+def "Stand-in Seeker" oracle 60043b87-6008-4cfa-9d8f-6ee6e3f70766
+def "Brass Idol" oracle 09aeea91-b1dc-443f-a509-4758f052c0a7
+def "Clay Idol" oracle 09c96077-3804-4f12-a613-5bebc5e0413f
+def "Iron Idol" oracle 02e81bb8-ba80-4483-9b9f-973dcae0fc9d
+
+[setup]
+tape shuffle p1 5 4 3 2 1
+card p1 hand "Stand-in Seeker" as @seeker
+card p1 graveyard "Brass Idol" as @yard1
+card p1 graveyard "Clay Idol" as @yard2
+card p1 library "Brass Idol" as @found
+card p1 library "Iron Idol" as @dear
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+mana p1 {3}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @seeker
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered choose @yard1
+offered choose @yard2
+offered choose @found
+not-offered choose @dear
+known @dear p1
+not-known @dear p2
+not-known @found p3
+
+[actions]
+p1 choose @yard1
+
+[expect]
+decision p1 priority main1
+zone @yard1 hand
+zone @found library
+zone @yard2 graveyard
+events Shuffle 1
+tape-empty

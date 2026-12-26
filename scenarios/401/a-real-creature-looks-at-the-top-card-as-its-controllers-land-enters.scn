@@ -1,0 +1,78 @@
+# Four seats. A real creature (Oracle id a075a37b-beb6-409d-b5b6-d291921cdef0) has no colour and
+# reach. A land of its controller enters: that player looks at the top card, unseen by the others
+# (CR 401.2, 701.20e), and may show a creature card and take it. An opponent's land does nothing.
+# The next land finds a land card, which can only go to the graveyard.
+scenario a-real-creature-looks-at-the-top-card-as-its-controllers-land-enters
+cites 401.2
+source cr-rule 401.2
+seats 4
+format commander
+tag multiplayer oracle library look land trigger
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Twin Wurm" oracle 38bdb4f8-012e-460c-ad20-e51bec1e6745
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Blue Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Drone" oracle a075a37b-beb6-409d-b5b6-d291921cdef0
+
+[setup]
+card p1 battlefield "Stand-in Drone" as @x
+card p1 hand "Green Wood" as @l
+card p1 hand "Blue Shore" as @k
+card p2 hand "Pale Field" as @o
+card p1 library "Twin Wurm" as @a
+card p1 library "Pale Field" as @b
+card p1 library "Moss Bear" as @c
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+has-keyword @x reach
+colourless @x
+
+[actions]
+p1 play @l
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+known @a p1
+not-known @a p2
+
+[actions]
+p1 choose @a
+
+[expect]
+zone @a hand
+events Reveal 1
+
+[actions]
+p2 op MOVE @o battlefield
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 op MOVE @k battlefield
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @b
+not-known @b p2
+
+[actions]
+p1 choose @b
+
+[expect]
+zone @b graveyard
+library p1 @c
+events Reveal 1

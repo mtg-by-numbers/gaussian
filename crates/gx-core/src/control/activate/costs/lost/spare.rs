@@ -18,8 +18,8 @@ use gx_view::derive::Buffer;
 use super::super::super::super::combat::{SlotSet, members};
 use super::super::super::super::{Ctx, GameStore};
 use super::super::super::SLOT_WORDS;
-use super::super::pick::{chosen, fit_set};
-use super::super::{Who, each_unordered, needs_candidates, payable_without, spent, tap};
+use super::super::pick::fit_set;
+use super::super::{Who, each_unordered, needs_candidates, payable_without, spent};
 use super::Lost;
 
 /// The slots `ab` (source `slot`, activator `seat`) cannot be paid without:
@@ -42,13 +42,13 @@ pub(super) fn short<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     (seat, slot): (u8, u16),
     ab: &Ability<'_>,
 ) -> Option<Lost> {
-    let picks = ab.costs.iter().filter(|l| chosen(l.kind)).count();
+    let picks = ab.costs.iter().filter(|l| l.part().chosen()).count();
     if picks > 1 || !payable_without(cx, seat, slot, ab, (None, None), 0) {
         return None;
     }
     let mut out = [0u32; 2 * SLOT_WORDS];
     for l in ab.costs.iter().filter(|l| needs_candidates(l.kind)) {
-        let taps = tap::taps(l.kind);
+        let taps = l.part().taps();
         let no_me = spent(cx, (seat, slot), ab) || (taps && ab.tap);
         let who: Who = (seat, slot, no_me, None, None);
         let set = needed(cx, l, who);

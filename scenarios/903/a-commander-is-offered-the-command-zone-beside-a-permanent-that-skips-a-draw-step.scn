@@ -1,0 +1,44 @@
+# Four seats: p3 controls a real permanent that has its controller skip each
+# draw step (CR 614.10), and p2 returns p1's commander to its owner's hand.
+# The skip has no part in that move: p1 is offered the command zone for the
+# commander as ever (CR 903.9b, 616.1) and takes it.
+scenario a-commander-is-offered-the-command-zone-beside-a-permanent-that-skips-a-draw-step
+cites 903.9b
+source cr-rule 903.9b
+seats 4
+format commander
+tag commander replacement oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bounce" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+def "Stand-in Draw-Skip" oracle f7f76f39-a0de-4bda-86b6-0f291892fcec
+
+[setup]
+commander p1 "Stand-in Bear" battlefield as @bear
+card p3 battlefield "Stand-in Draw-Skip"
+card p2 hand "Stand-in Bounce" as @bounce
+mana p2 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @bounce target @bear
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @bear
+
+[expect]
+zone @bear command
+count p1 hand 0
+stack 0

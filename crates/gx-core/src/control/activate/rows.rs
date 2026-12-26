@@ -1,0 +1,588 @@
+//! `gx-core::control::activate::rows`: builds the packed rows of a seat's mana abilities and the
+//! position a payment starts from ([`crate::payment::table`]; CR 601.2g, 602.2b, 605.3a).
+//!
+//! What a cost part is comes from its entry (`gx_prog::part`), what an ability adds from the
+//! instruction table, and what could feel a step from the views ([`closed`]). Whatever a row cannot
+//! say makes it open. Nothing in a game reads the rows yet: a test holds each packed step against the
+//! same step made by the rules code ([`held`]).
+//!
+//! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "Packed rows".
+
+use gx_prog::spell::{Ability, Timing};
+use gx_state::event::mana as unit;
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_state::zone::{self, status};
+
+use super::super::pay::can_pay_life;
+use super::super::question::steady::by;
+use super::potential::each::different;
+use super::question::comes::gained;
+use super::question::exact::Gives;
+use super::question::{amount, gains};
+use super::{Ctx, GameStore, StepError, costs, flex, try_ready};
+use crate::mana;
+use crate::payment::step::bit;
+use crate::payment::table::{
+    CELLS, FEES, Fee, OBJS, PICKS, PLAIN, Plain, ROWS, Row, Seat, Set, State, YIELDS, Yield, Zone,
+    flag, how,
+};
+
+mod closed;
+mod heard;
+#[cfg(debug_assertions)]
+pub mod held;
+mod near;
+mod parts;
+mod reads;
+pub(in crate::control) mod total;
+use closed::{Board, Can, Found};
+pub use near::told;
+
+/// Ways to use one object that are looked at together.
+const WAYS: usize = 16;
+
+/// What [`build`] makes.
+#[derive(Clone, Copy, Debug)]
+pub struct Built {
+    /// The rows.
+    pub t: Seat,
+    /// The position now.
+    pub s: State,
+    /// The plain mana, by kind.
+    pub plain: [Plain; PLAIN],
+    /// How many kinds.
+    pub plains: u8,
+    /// What each cell of the position counts: the object, and the limit's name on it.
+    limits: [(u8, u32); CELLS],
+    /// The pick sets of which not every card would do, a bit each.
+    picky: u16,
+    /// The objects that some cost puts into their owner's hand.
+    to_hand: Set,
+    /// A card that goes from a hand on the stack could change something in it ([`told`]).
+    near: bool,
+}
+
+/// One way to use an ability, before it has a place in the table.
+#[derive(Clone, Copy, Debug, Default)]
+struct Way {
+    row: Row,
+    add: Yield,
+    fee: Fee,
+    /// Its effect gives a player life besides the mana: automatic payment leaves that to the player,
+    /// so it is no plain mana.
+    more: bool,
+}
+
+/// The ways to use one object.
+struct Ways {
+    way: [Way; WAYS],
+    n: usize,
+}
+
+/// Builds the rows of `seat` and the position. With `all` every source has rows; else those whose
+/// mana is all there is to them are added up in [`Built::plain`].
+#[cold]
+#[inline(never)]
+pub fn build<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    all: bool,
+    b: &mut Built,
+) -> Result<(), StepError> {
+    *b = Built::NONE;
+    b.t.seat = seat;
+    let mut can = Can {
+        does: by::TAP | by::OTHER | by::HAND,
+        far: false,
+        taken: [0; super::SLOT_WORDS],
+        gone: [0; super::SLOT_WORDS],
+    };
+    let mut found = Found::NONE;
+    closed::abilities(cx, seat, |cx, (slot, i), ab| {
+        found.keep((slot, i), ab);
+        parts::can(cx, (seat, slot), ab, &mut can);
+        Ok(())
+    })?;
+    if found.none() {
+        return position(cx, b);
+    }
+    let board = closed::board(cx, seat, &can)?;
+    b.near = board.hand;
+    let (mut now, mut ways) = (None, Ways::NONE);
+    let put = |b: &mut Built, slot: Option<u16>, ways: &mut Ways| {
+        let Some(slot) = slot else { return };
+        let word = can.taken.get(usize::from(slot) / 32).copied().unwrap_or(0);
+        let alone = !all && !board.tap && word >> (slot % 32) & 1 == 0;
+        if !(alone && b.add_plain(ways)) {
+            b.add_rows(slot, ways);
+        }
+        ways.n = 0;
+    };
+    found.again(cx, seat, |cx, (slot, i), ab| {
+        if now != Some(slot) {
+            put(b, now, &mut ways);
+            now = Some(slot);
+        }
+        ways_of(cx, (seat, slot, i), ab, &board, b, &mut ways)
+    })?;
+    put(b, now, &mut ways);
+    position(cx, b)?;
+    opens(cx, &board, b);
+    Ok(())
+}
+
+/// The ways to use `ab`, ability `i` of the object in `slot`, while a cost is paid.
+fn ways_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot, i): (u8, u16, u8),
+    ab: &Ability<'_>,
+    board: &Board,
+    b: &mut Built,
+    ways: &mut Ways,
+) -> Result<(), StepError> {
+    // CR 602.5d, 602.5e: who pays a cost has no priority.
+    if costs::needs_priority(ab) || ab.effect.timing != Timing::Instant {
+        return Ok(());
+    }
+    let bare = Ability {
+        cost: [0; 8],
+        costs: &[],
+        ..*ab
+    };
+    if !try_ready(cx, seat, slot, &bare, true)? {
+        return Ok(());
+    }
+    let mut row = Row {
+        obj: match b.obj(slot) {
+            Some(o) => o,
+            None => return Ok(()),
+        },
+        ability: i,
+        flags: if ab.tap { flag::TAP } else { 0 },
+        ..Row::default()
+    };
+    let mut open = board.mana || flex::any(ab);
+    if !parts::packed(cx, (seat, slot), ab, board, b, (&mut row, &mut open))? {
+        return Ok(());
+    }
+    let mut fee = Fee::default();
+    if ab.cost != [0; 8] {
+        fee.pips = costs::reduce::reduced_total(cx, seat, slot, ab)?;
+    }
+    let mut more = false;
+    let add = adds(cx, (seat, slot), ab, board, (&mut row, &mut more))?;
+    let add = add.and_then(|y| board.triggers.with(cx, (seat, slot), ab, y));
+    if open || add.is_none() {
+        row.flags |= flag::OPEN;
+    }
+    let add = add.filter(|_| !open).unwrap_or_default();
+    let way = Way {
+        row,
+        add,
+        fee,
+        more,
+    };
+    ways.push(b, way);
+    Ok(())
+}
+
+/// The mana `ab` adds; `None` where it is not told, or the ability does more than a [`State`] holds.
+/// The life it takes or gives goes into `row`; `more` ([`Way::more`]) says that it gives some.
+fn adds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    ab: &Ability<'_>,
+    board: &Board,
+    (row, more): (&mut Row, &mut bool),
+) -> Result<Option<Yield>, StepError> {
+    if let Some((key, n)) = different(ab, mana::slot_is_snow(&*cx.d, slot)) {
+        return Ok(Some(Yield {
+            words: [0; 2],
+            key,
+            mask: COLOURS | how::DIFFERENT,
+            n,
+        }));
+    }
+    let told = match amount(cx, slot, ab)? {
+        None => reads::amount(cx, (seat, slot), ab, board)?,
+        Some((y, hurts)) => Some((y, hurts, Gives::default())),
+    };
+    let Some((y, hurts, gives)) = told else {
+        return Ok(None);
+    };
+    if super::question::puts(ab) && board.counters {
+        return Ok(None);
+    }
+    *more = gives != Gives::default();
+    if hurts != 0 || *more {
+        let told = row.life == 0 && !board.life;
+        let told = told && (hurts == 0 || gains(cx, (seat, slot), ab) == Some(0));
+        let gained = told.then(|| gained(cx, (seat, slot), gives)).flatten();
+        let takes = gained.map(|n| i64::from(hurts) - n);
+        let Some(n) = takes.and_then(|n| i8::try_from(n).ok()) else {
+            return Ok(None);
+        };
+        // Damage by a source with infect takes no life (CR 120.3b).
+        if hurts != 0 && parts::poisons(cx, slot) {
+            return Ok(None);
+        }
+        if n != 0 {
+            row.life = n as u8;
+            row.flags |= flag::HURTS;
+        }
+    }
+    Ok(Some(one_type(Yield {
+        words: y.words,
+        key: y.key,
+        mask: y.mask,
+        n: y.n,
+    })))
+}
+
+/// The five colours.
+const COLOURS: u8 = 0b1_1111;
+
+/// `y` with a single fixed word written as units of its type, so that two of them can be joined.
+fn one_type(y: Yield) -> Yield {
+    let [w, 0] = y.words else { return y };
+    let key = unit::key_of(w);
+    let mask = mana::type_mask(key);
+    match u8::try_from(unit::count(w)) {
+        Ok(n) if n != 0 && y.n == 0 && mask != 0 => Yield {
+            words: [0; 2],
+            key: unit::key(unit::class(key), 0, unit::attr(key)),
+            mask,
+            n,
+        },
+        _ => y,
+    }
+}
+
+impl Ways {
+    const NONE: Self = Self {
+        way: [Way {
+            row: Seat::NONE.row[0],
+            add: Seat::NONE.add[0],
+            fee: Seat::NONE.fee[0],
+            more: false,
+        }; WAYS],
+        n: 0,
+    };
+
+    fn all(&self) -> &[Way] {
+        self.way.get(..self.n).unwrap_or(&[])
+    }
+
+    /// Adds `w`, or gives the way before it one more type to choose from: abilities one after the
+    /// other that differ in the type alone, in the order of the types, are one choice of the player
+    /// ([`Row::ability`]).
+    fn push(&mut self, b: &mut Built, w: Way) {
+        let last = self.n.checked_sub(1).and_then(|i| self.way.get_mut(i));
+        if let Some(l) = last
+            && w.row.flags & flag::OPEN == 0
+            && (l.fee, l.more) == (w.fee, w.more)
+            && (l.row
+                == Row {
+                    ability: l.row.ability,
+                    ..w.row
+                })
+            && let Some(mask) = l.add.with(&w.add)
+            && u32::from(w.row.ability) == u32::from(l.row.ability) + l.add.types().count_ones()
+        {
+            l.add.mask = mask;
+            return;
+        }
+        match self.way.get_mut(self.n) {
+            Some(to) => {
+                *to = w;
+                self.n += 1;
+            }
+            None => b.t.full = 1,
+        }
+    }
+}
+
+impl Yield {
+    /// The types its units can have.
+    const fn types(&self) -> u8 {
+        self.mask & !how::BITS
+    }
+
+    /// The mask of a choice between its types and the one type of `y`, which comes after them.
+    fn with(&self, y: &Self) -> Option<u8> {
+        let flat = self.words == y.words && self.n == y.n && self.n != 0;
+        let one = self.mask & how::BITS
+            == if self.types().is_power_of_two() {
+                how::EACH
+            } else {
+                how::SAME
+            };
+        let one = one || self.n == 1 && self.mask & how::BITS == how::EACH;
+        let next = y.mask.is_power_of_two() && y.mask > self.types();
+        let ways = if self.n == 1 { how::EACH } else { how::SAME };
+        (flat && one && next && self.key == y.key).then_some(self.types() | y.mask | ways)
+    }
+}
+
+impl Built {
+    /// Nothing built.
+    pub const NONE: Self = Self {
+        t: Seat::NONE,
+        s: State {
+            tapped: 0,
+            field: 0,
+            hand: 0,
+            yard: 0,
+            life: 0,
+            pool: [0; unit::CELLS],
+            spent: [0; PLAIN],
+            left: [0; CELLS],
+            energy: 0,
+        },
+        plain: [Plain {
+            key: 0,
+            mask: 0,
+            n: 0,
+        }; PLAIN],
+        plains: 0,
+        limits: [(0, 0); CELLS],
+        picky: 0,
+        to_hand: 0,
+        near: false,
+    };
+
+    /// The number of the object in `slot`, a new one if it has none.
+    fn obj(&mut self, slot: u16) -> Option<u8> {
+        let n = usize::from(self.t.objs);
+        let held = self.t.slots.iter().take(n).position(|&s| s == slot);
+        let at = held.unwrap_or(n);
+        let Some(to) = self.t.slots.get_mut(at) else {
+            self.t.full = 1;
+            return None;
+        };
+        *to = slot;
+        self.t.objs = self.t.objs.max(at as u8 + 1);
+        Some(at as u8)
+    }
+
+    /// Adds the mana of `ways` to the plain mana, if their one object is of no other use: it is only
+    /// tapped, for units that are the same whichever way is taken.
+    fn add_plain(&mut self, ways: &Ways) -> bool {
+        let mut sum = Yield::default();
+        for w in ways.all() {
+            let y = w.add;
+            let bare = w.row.only_taps() && w.row.life == 0 && !w.row.has(flag::OPEN) && !w.more;
+            let each = y.mask & how::BITS == how::EACH && w.row.cell == 0;
+            let alike = sum == Yield::default()
+                || y.n == 1 && sum.n == 1 && y.key == sum.key && y.words == sum.words;
+            if !(bare && each && alike) || w.fee != Fee::default() {
+                return false;
+            }
+            sum = Yield {
+                mask: sum.mask | y.mask,
+                ..y
+            };
+        }
+        let Some(first) = ways.all().first() else {
+            return true;
+        };
+        let words = sum.words.map(|w| Yield {
+            words: [w, 0],
+            ..Yield::default()
+        });
+        let [a, b] = words.map(one_type);
+        let was = *self;
+        for y in [sum, a, b] {
+            if y.n != 0 && !self.add_units(&y) {
+                *self = was;
+                return false;
+            }
+        }
+        // The object was only looked at.
+        if usize::from(first.row.obj) + 1 == usize::from(self.t.objs) {
+            self.t.objs -= 1;
+        }
+        true
+    }
+
+    /// Adds the units of `y` to the plain mana; `false` when it has no room for their kind.
+    fn add_units(&mut self, y: &Yield) -> bool {
+        let n = usize::from(self.plains);
+        let same = |p: &Plain| (p.key, p.mask) == (y.key, y.mask);
+        let at = self.plain.iter().take(n).position(same).unwrap_or(n);
+        let Some(p) = self.plain.get_mut(at) else {
+            return false;
+        };
+        *p = Plain {
+            key: y.key,
+            mask: y.mask,
+            n: p.n.saturating_add(y.n),
+        };
+        self.plains = self.plains.max(at as u8 + 1);
+        true
+    }
+
+    /// Gives `ways` of the object in `slot` their places in the table.
+    fn add_rows(&mut self, slot: u16, ways: &Ways) {
+        if ways.n != 0 && self.obj(slot).is_none() {
+            return;
+        }
+        for w in ways.all() {
+            let mut row = w.row;
+            if w.fee != Fee::default() {
+                row.fee = place(&mut self.t.fee, &mut self.t.fees, w.fee);
+                row.flags |= if row.fee == 0 { flag::OPEN } else { 0 };
+            }
+            if w.add != Yield::default() && !row.has(flag::OPEN) {
+                row.add = place(&mut self.t.add, &mut self.t.yields, w.add);
+                row.flags |= if row.add == 0 { flag::OPEN } else { 0 };
+            }
+            match self.t.row.get_mut(usize::from(self.t.rows)) {
+                Some(to) => {
+                    *to = row;
+                    self.t.rows += 1;
+                }
+                None => self.t.full = 1,
+            }
+        }
+    }
+
+    /// The cell of the limit `name` on object `obj`, which has `left` now, counted from 1; 0 when
+    /// there is no room for it.
+    fn cell(&mut self, obj: u8, name: u32, left: u32) -> u8 {
+        let c = place(&mut self.limits, &mut self.t.cells, (obj, name));
+        let at = usize::from(c).checked_sub(1);
+        if let Some((i, l)) = at.and_then(|i| Some((i, self.s.left.get_mut(i)?))) {
+            *l = u8::try_from(left).unwrap_or(u8::MAX);
+            self.t.turns |= u32::from(name & parts::USES != 0) << i;
+        }
+        c
+    }
+
+    /// The pick set `set` taken from `from`, counted from 1; 0 when there is no room for it.
+    fn picks(&mut self, set: Set, from: Zone, any: bool) -> u8 {
+        let n = usize::from(self.t.picks);
+        let bits = self.picky;
+        let same = |i: &usize| {
+            self.t.pick.get(*i) == Some(&set)
+                && self.t.from.get(*i) == Some(&(from as u8))
+                && bits >> *i & 1 == u16::from(!any)
+        };
+        let at = (0..n).find(same).unwrap_or(n);
+        let (Some(p), Some(f)) = (self.t.pick.get_mut(at), self.t.from.get_mut(at)) else {
+            return 0;
+        };
+        (*p, *f) = (set, from as u8);
+        self.picky |= u16::from(!any) << at;
+        self.t.picks = self.t.picks.max(at as u8 + 1);
+        at as u8 + 1
+    }
+}
+
+/// The place of `x` in the first `n` of `list`, counted from 1, put there if it has none; 0 when there
+/// is no room.
+fn place<T: PartialEq + Copy>(list: &mut [T], n: &mut u8, x: T) -> u8 {
+    let held = list.iter().take(usize::from(*n)).position(|y| *y == x);
+    let at = held.unwrap_or(usize::from(*n));
+    let Some(to) = list.get_mut(at) else { return 0 };
+    *to = x;
+    *n = (*n).max(at as u8 + 1);
+    at as u8 + 1
+}
+
+/// The sets that say where the objects are, and the position.
+fn position<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    b: &mut Built,
+) -> Result<(), StepError> {
+    let seat = b.t.seat;
+    let (r, p) = (cx.g.regions(), usize::from(seat));
+    for (i, &slot) in b.t.slots.iter().enumerate().take(usize::from(b.t.objs)) {
+        let Some(s) = r.slots.get(usize::from(slot)) else {
+            continue;
+        };
+        let me = bit(i as u8);
+        let on = |x: bool| if x { me } else { 0 };
+        b.t.field |= on(s.zone == zone::battlefield(r.n));
+        b.t.hand |= on(s.zone == zone::hand(p));
+        b.t.yard |= on(s.zone == zone::graveyard(p));
+        b.t.card |= on(s.owner() == seat && s.status & status::TOKEN == 0);
+        b.s.tapped |= on(s.status & status::TAPPED != 0);
+    }
+    let life = r.seats.get(p).map_or(0, |s| s.life);
+    (b.s.field, b.s.hand, b.s.yard) = (b.t.field, b.t.hand, b.t.yard);
+    let all = ((1u64 << b.t.objs) - 1) as Set;
+    b.near |= all & !(b.t.field | b.t.yard) != 0;
+    b.s.energy = u16::try_from(costs::energy(cx, seat)).unwrap_or(u16::MAX);
+    b.s.pool = mana::pool(cx.g, seat);
+    // CR 119.4, 119.8: a seat that cannot lose life pays none.
+    b.s.life = if can_pay_life(cx, seat, life.min(1)) {
+        life
+    } else {
+        0
+    };
+    Ok(())
+}
+
+/// The sets that say which taps and which moves are open. Only what a row can make leave is asked
+/// about its leaving: nothing reads the bit of another object.
+fn opens<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    board: &Board,
+    b: &mut Built,
+) {
+    if board.tap {
+        b.t.tap_open = ((1u64 << b.t.objs) - 1) as Set;
+    }
+    let mut goes = 0;
+    for i in 0..b.t.objs {
+        let slot = b.t.slots.get(usize::from(i)).copied().unwrap_or(0);
+        let word = board.gone.get(usize::from(slot) / 32).copied().unwrap_or(0);
+        if word >> (slot % 32) & 1 == 0 {
+            continue;
+        }
+        goes |= bit(i);
+        if board.there || b.t.go_open & bit(i) == 0 && !closed::inert(cx, slot) {
+            b.t.go_open |= bit(i);
+        }
+    }
+    b.arrivals();
+    b.t.go_open &= goes;
+}
+
+impl Built {
+    /// What a cost puts into a graveyard or a hand is there for the picks of a later one (CR 601.2g):
+    /// any card serves a pick of any card. Whether it serves one that asks for more is not told here,
+    /// so that its leaving is open.
+    fn arrivals(&mut self) {
+        let n = usize::from(self.t.picks);
+        for i in 0..n {
+            let (Some(set), Some(&from)) = (self.t.pick.get_mut(i), self.t.from.get(i)) else {
+                continue;
+            };
+            let come = match from {
+                2 => self.t.card & !self.t.yard,
+                1 => self.t.card & self.to_hand,
+                _ => 0,
+            };
+            if self.picky >> i & 1 == 0 {
+                *set |= come;
+            } else {
+                self.t.go_open |= come;
+            }
+        }
+    }
+}
+
+/// Whether a table for each of `seats` fits in `free` bytes.
+const fn room(seats: usize, free: usize) -> bool {
+    size_of::<Seat>() * seats <= free
+}
+
+const _: () = {
+    assert!(PICKS <= u16::BITS as usize && WAYS <= ROWS);
+    assert!(OBJS == Set::BITS as usize && YIELDS < 255 && FEES < 255 && CELLS < 255);
+    // The rows have room behind the cached supply of every seat, in both layouts (doc 01's ledger).
+    assert!(room(4, 4_296) && room(8, 6_680));
+};

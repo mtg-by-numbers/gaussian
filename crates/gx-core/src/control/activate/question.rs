@@ -24,8 +24,8 @@ use gx_view::derive::Buffer;
 use super::super::question::hand::{Hand, mark};
 use super::super::question::steady::{self, by, conditional, reads_counters};
 use super::super::question::{
-    Asked, Skip, any_card, begin, condition, finish, given, holding, how, keyed, left, measures,
-    mixed, passive, turn,
+    Asked, Skip, Without, any_card, begin, condition, finish, given, holding, how, keyed, left,
+    measures, mixed, passive, turn,
 };
 use super::super::{FrameKind, admit};
 use super::costs::{self, pick, tap};
@@ -36,8 +36,9 @@ use crate::judge::{Fee, How, NO_LIMIT, OBJS, Take, Use, Yield};
 use crate::mana;
 
 mod after;
-mod comes;
-mod exact;
+pub(super) use after::puts;
+pub(super) mod comes;
+pub(super) mod exact;
 pub(in crate::control) mod fall;
 pub(in crate::control) mod freed;
 mod marks;
@@ -52,7 +53,8 @@ pub(in crate::control) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, 
 ) -> Result<(), Skip> {
     let ab = frame_ability(cx, f).ok_or(Skip::Frame)?;
     let flags = cx.read(f.at as usize + super::FLAGS, 1) as u8;
-    if ab.mana && paid_mana(cx, f).is_none() || flags & flag::COST_ONLY != 0 {
+    let all = a.without == Without::Nothing;
+    if all && (ab.mana && paid_mana(cx, f).is_none() || flags & flag::COST_ONLY != 0) {
         return Err(Skip::Frame);
     }
     for i in 0..ab.costs.len() {
@@ -63,7 +65,11 @@ pub(in crate::control) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     if who.2 && costs::could_tap_own(&ab) {
         (a.beside, who.2) = (!a.beside, !a.beside);
     }
-    own(cx, who, &ab, a)
+    if all {
+        return own(cx, who, &ab, a);
+    }
+    // CR 107.3a: X is announced.
+    super::xcost::at_costs(cx, f, &ab, move |cx, ab| own(cx, who, ab, a))
 }
 
 /// The payment of `ab` before it is begun, `who` its source and who activates it: its own cost, and
@@ -129,7 +135,7 @@ pub(super) fn own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     a: &mut Asked,
 ) -> Result<(), Skip> {
     let me = Take {
-        from: 1 << a.obj(who.1)?,
+        from: itself(cx, who.1, a)?,
         n: 1,
         how: How::Tap,
     };
@@ -172,38 +178,89 @@ pub(super) fn own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             leg::LIFE => a.owes_life(l.n),
             // Their mana is in the total, their life taken by the caller (CR 107.4f).
             leg::FLEX_PIP => {}
+            _ if left_out(cx, who.1, l, a)? => {}
             leg::REMOVE_COUNTERS_SELF => marks::own(l, me.from, a),
             _ if passive(l) => {}
-            // CR 701.9b, 601.2h: which card it is shows after the mana is made: any that fits will do.
-            leg::DISCARD_RANDOM => {
-                let l = Leg {
-                    kind: leg::DISCARD,
-                    ..*l
-                };
-                let t = take(cx, who, &l, How::Leave, a)?;
-                a.add_own(t)?;
-            }
-            k if mixed::field(k).is_some() => {
-                // Of a forage any graveyard card will do, whatever the permanent has to be.
-                let picks = if k == spell_legs::CRAFT_EXILE {
-                    How::Yard
-                } else {
-                    How::Leave
-                };
-                let t = take(cx, who, l, picks, a)?;
-                let yard = zone::graveyard(usize::from(who.0));
-                let slots = cx.g.regions().slots;
-                let there = |s: u16| slots.get(usize::from(s)).is_some_and(|s| s.zone == yard);
-                a.add_mixed(k, t, a.bits(there))?;
-            }
-            k => {
-                let how = how(k).ok_or(Skip::Leg(k))?;
-                let t = take(cx, who, l, how, a)?;
-                a.add_own(t)?;
-            }
+            _ => others(cx, who, l, a)?,
         }
     }
     Ok(())
+}
+
+/// The source of a cost in `slot`, as the bit of `a`'s objects.
+fn itself<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    a: &mut Asked,
+) -> Result<u32, Skip> {
+    // CR 118.12: a cost that an instruction makes may be left without its source.
+    if a.without != Without::Nothing && cx.g.regions().slots.get(usize::from(slot)).is_none() {
+        return Ok(0);
+    }
+    Ok(1 << a.obj(slot)?)
+}
+
+/// What the part `l` of a cost takes of other objects.
+fn others<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    who: pick::Who,
+    l: &Leg,
+    a: &mut Asked,
+) -> Result<(), Skip> {
+    match l.kind {
+        // CR 701.9b, 601.2h: which card it is shows after the mana is made: any that fits will do.
+        leg::DISCARD_RANDOM => {
+            let l = Leg {
+                kind: leg::DISCARD,
+                ..*l
+            };
+            let t = take(cx, who, &l, How::Leave, a)?;
+            a.add_own(t)
+        }
+        k if mixed::field(k).is_some() => {
+            // Of a forage any graveyard card will do, whatever the permanent has to be.
+            let picks = if k == spell_legs::CRAFT_EXILE {
+                How::Yard
+            } else {
+                How::Leave
+            };
+            let t = take(cx, who, l, picks, a)?;
+            let yard = zone::graveyard(usize::from(who.0));
+            let slots = cx.g.regions().slots;
+            let there = |s: u16| slots.get(usize::from(s)).is_some_and(|s| s.zone == yard);
+            a.add_mixed(k, t, a.bits(there))
+        }
+        k => {
+            let how = how(k).ok_or(Skip::Leg(k))?;
+            let t = take(cx, who, l, how, a)?;
+            a.add_own(t)
+        }
+    }
+}
+
+/// Whether the question goes without the part `l` of the cost of the ability of `slot` ([`Without`]). The
+/// one that taps what the source is attached to is in it all the same.
+fn left_out<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    l: &Leg,
+    a: &mut Asked,
+) -> Result<bool, Skip> {
+    if a.without == Without::Nothing {
+        return Ok(false);
+    }
+    if l.kind == spell_legs::TAP_HOST {
+        let host = costs::host(cx, slot).ok_or(Skip::Frame)?;
+        let from = 1 << a.obj(host)?;
+        a.add_own(Take {
+            from,
+            n: 1,
+            how: How::Tap,
+        })?;
+        return Ok(true);
+    }
+    let read = matches!(l.kind, leg::DISCARD_RANDOM | leg::REMOVE_COUNTERS_SELF);
+    Ok(a.without == Without::Others || how(l.kind).is_none() && !read)
 }
 
 /// The objects leg `l` may take.
@@ -1049,7 +1106,7 @@ fn shared(key: u16) -> u32 {
 
 /// Cost parts of one ability at most (`costs::NIBBLE`: one with more is never payable).
 const LEGS: usize = 15;
-const NO_LEG: Leg = Leg {
+pub(super) const NO_LEG: Leg = Leg {
     kind: 0,
     n: 0,
     filter: Filter::ANY,
@@ -1143,6 +1200,25 @@ pub(in crate::control) fn amounts<
     Ok(())
 }
 
+/// The mana that ability `i` of the permanent in `slot` adds for `seat` ([`amount`]); with `now` also an
+/// amount that it counts, as the board is, and one beside life that it gives ([`exact::whole`]).
+pub(in crate::control) fn adds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    i: u8,
+    now: bool,
+) -> Result<Option<Yield>, StepError> {
+    let ab = ability_of(cx.g, &*cx.d, cx.env.derive.prog, slot, i);
+    let Some(ab) = ab.filter(|ab| ab.mana) else {
+        return Ok(None);
+    };
+    let told = match amount(cx, slot, &ab)? {
+        None if now => return Ok(exact::whole(cx, (seat, slot), &ab).map(|(y, ..)| y)),
+        told => told,
+    };
+    Ok(told.map(|(y, _)| y))
+}
+
 /// The mana one activation of `ab` adds, and the life it can take besides ([`Use::hurts`]); `None`
 /// when its amount of mana is not a constant, or it does something else that could help to pay.
 pub(super) fn amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -1229,7 +1305,7 @@ fn yielded(cells: [u32; unit::CELLS], none: bool) -> Option<Yield> {
 /// back what the damage takes and no more (CR 120.3a, 120.3f), unless the damage takes no life (dealt
 /// to another, or by a source with infect, CR 120.3b) or an effect changes one of the two (CR 614.1a).
 #[cold]
-fn gains<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn gains<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot): (u8, u16),
     ab: &Ability<'_>,
@@ -1266,6 +1342,16 @@ fn gains<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Some(u16::MAX);
     }
     (life > 0).then(|| life.min(u16::MAX.into()) as u16)
+}
+
+/// The life that one activation of `ab` can take: what its cost pays, and what its effect takes from a
+/// player at most.
+pub(in crate::control) fn life_taken(ab: &Ability<'_>) -> u32 {
+    let ops = ab.effect.ops.iter();
+    let hurts = ops.filter_map(|&op| lost(op, ab.effect.consts));
+    hurts.fold(super::life_cost(ab), |n, more| {
+        n.saturating_add(more.into())
+    })
 }
 
 /// The life that `op`, damage or a loss of life, takes from a player at most: any amount where it

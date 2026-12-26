@@ -147,8 +147,12 @@ pub(super) fn variant(x: &Value) -> &str {
 }
 
 /// The subject: `EffectSubjects::Objects` of one reference or a set, or the
-/// `Players` a prohibition of a game end names (CR 101.2, 104.3a, 104.2b).
+/// `Players` a prohibition names (CR 101.2, 104.3a, 104.2b, 119.7, 121.3).
 pub(super) fn scope(affected: &Value) -> Result<Scope, Refusal> {
+    scope_with(affected, false)
+}
+
+fn scope_with(affected: &Value, all_players: bool) -> Result<Scope, Refusal> {
     let Some([(k, objs)]) = affected.obj() else {
         return Err(format!("EffectSubjects::{}", tag(affected)));
     };
@@ -158,6 +162,7 @@ pub(super) fn scope(affected: &Value) -> Result<Scope, Refusal> {
             PlayerSet::One(PlayerRef::You) | PlayerSet::Opponents(PlayerRef::You) => {
                 Ok(Scope::Players(players))
             }
+            PlayerSet::All if all_players => Ok(Scope::Players(players)),
             _ => Err(shape("prohibition subject")),
         };
     }
@@ -343,8 +348,9 @@ fn is_prohibit(a: &Value) -> bool {
 
 /// The prohibition a `PlayerRule::Prohibit` names: `LoseGame` with no reason
 /// is "can't lose the game" (`win: false`) and `WinGame` is "can't win the
-/// game" (`win: true`); any other action refuses by its name (CR 101.2,
-/// 104.3a, 104.2b).
+/// game" (`win: true`); `GainLife` and `Draw` are "can't gain life" and
+/// "can't draw cards"; any other action refuses by its name (CR 101.2,
+/// 104.3a, 104.2b, 119.7, 121.3).
 fn prohibit(a: &Value) -> Result<Change, Refusal> {
     let Some([(k, action)]) = a.obj() else {
         return Err(format!("PlayerRule::{}", variant(a)));
@@ -363,6 +369,12 @@ fn prohibit(a: &Value) -> Result<Change, Refusal> {
             return Err(shape("prohibition reason"));
         }
         return Ok(Change::ProhibitGameEnd { win: false });
+    }
+    // CR 101.2, 119.7, 121.3: the gain or the draw does not happen.
+    match action.str() {
+        Some("GainLife") => return Ok(Change::NoLifeGain),
+        Some("Draw") => return Ok(Change::NoDraws),
+        _ => {}
     }
     Err(format!(
         "PlayerAction::{}",
@@ -405,7 +417,10 @@ pub fn ability(x: &Value) -> Result<Ability, Refusal> {
         return Err(format!("StaticKind::{}", variant(x)));
     }
     check_keys(x, &["kind", "affected", "changes"])?;
-    let scope = scope(x.get("affected").unwrap_or(&Value::Null))?;
+    let all_players = super::lanes::player_cant::all_bare_gain_or_draw(
+        x.get("changes").and_then(Value::arr).unwrap_or(&[]),
+    );
+    let scope = scope_with(x.get("affected").unwrap_or(&Value::Null), all_players)?;
     let changes = x
         .get("changes")
         .and_then(Value::arr)

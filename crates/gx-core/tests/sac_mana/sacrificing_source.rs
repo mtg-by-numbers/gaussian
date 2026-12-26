@@ -51,24 +51,26 @@ fn the_reserved_source_is_not_counted_for_a_sacrificing_ability() {
     assert_eq!(armed.disarm(), 0);
 }
 
-/// CR 605.3a: only a mana ability that sacrifices its own source is held to
-/// "the total stays payable"; one that pays life is offered as ever. "{T}: add
-/// {G}" and "{T}, pay 1 life: add {R}" on one permanent with a `{G}` cost: the
-/// life ability alone cannot pay, but it is still in the window.
+/// CR 601.2g, 605.3a: a mana ability that pays life is held to "the total stays
+/// payable" like any other. "{T}: add {G}" and "{T}, pay half your life: add {R}"
+/// on one permanent: the window of a `{G}` cost lists the first alone, that of a
+/// `{1}` cost both.
 #[test]
-fn a_mana_ability_that_pays_life_is_still_offered() {
-    let mut p = [0u8; 8];
-    p[4] = 1;
-    let mut w = World::costing(&[MULTI], false, p);
-    let armed = gx_alloc::check::arm();
-    let d = w.priority();
-    let m = at(d.seat, 0);
-    let cast = w.find(&d, class::CAST).expect("listed through the green");
-    let win = decision(w.apply(&d, cast));
-    assert_eq!(win.kind, DecisionKind::Choose, "the window");
-    assert!(w.index_of(&win, mana_code(m, 0)).is_some());
-    assert!(w.index_of(&win, mana_code(m, 1)).is_some(), "the life one");
-    assert_eq!(armed.disarm(), 0);
+fn a_mana_ability_that_pays_life_is_offered_where_it_pays() {
+    for (cost, green, life) in [(4, true, false), (GENERIC, true, true)] {
+        let mut p = [0u8; 8];
+        p[cost] = 1;
+        let mut w = World::costing(&[MULTI], false, p);
+        let armed = gx_alloc::check::arm();
+        let d = w.priority();
+        let m = at(d.seat, 0);
+        let cast = w.find(&d, class::CAST).expect("listed");
+        let win = decision(w.apply(&d, cast));
+        assert_eq!(win.kind, DecisionKind::Choose, "the window");
+        let listed = [0, 1].map(|i| w.index_of(&win, mana_code(m, i)).is_some());
+        assert_eq!(listed, [green, life], "{cost}");
+        assert_eq!(armed.disarm(), 0);
+    }
 }
 
 /// CR 601.2h, 701.21a, 106.1 under automatic payment: two gems of five

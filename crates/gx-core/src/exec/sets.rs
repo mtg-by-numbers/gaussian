@@ -71,6 +71,9 @@ pub mod cast_flag {
     /// new targets (CR 707.10c) in a `Cast` frame that starts at 601.2c
     /// and ends with no payment and no `CastCommitted` (707.10).
     pub const NEW_TARGETS: u16 = 16;
+    /// The mode of a [`NEW_TARGETS`] request (0 a changed target, 1 a copy's) whose one
+    /// target has to become another (CR 115.7a).
+    pub const MUST_CHANGE: u8 = 2;
     /// Cast by its suspend trigger (CR 702.62a): cast-as mode
     /// `control::cast::suspend::SUSPEND`, whose creature spell gains haste.
     pub const SUSPEND: u16 = 256;
@@ -93,6 +96,14 @@ pub mod cast_flag {
     /// The bit of `HIDDEN`'s link operand for "you may cast that card": it is not played,
     /// so an option whose face is a land never counts (CR 305.9, 601.1).
     pub const HIDDEN_CAST: u16 = 0x100;
+    /// "Cast an instant spell": only a face that is one is cast (CR 601.3e, 715.3a,
+    /// 709.3a). The type asked for is the spell's, not the card's.
+    pub const INSTANT_FACE: u16 = 1024;
+    /// "Cast a sorcery spell", the same. Both bits: "an instant or sorcery spell".
+    pub const SORCERY_FACE: u16 = 4096;
+    /// "Cast a creature spell", or one of another permanent type: a face that is
+    /// an instant or sorcery is not cast (CR 601.3e, 715.3a).
+    pub const PERMANENT_FACE: u16 = 2048;
     /// `ExecError::Cast`'s `face` when `MAY` asks `control::resolve::begin_cast`
     /// to filter `mode`'s mask to legally and affordably playable options
     /// (CR 601.2, 608.2g) and pose `YES`/`NO` only when at least one remains.
@@ -112,6 +123,16 @@ pub mod cast_flag {
     /// The `aux` bit of a `CAST` with `ONE | MAY` whose pick list (none allowed)
     /// was posed: the re-run casts the pick, or nothing, without asking again.
     pub const SET_ASKED: u32 = 0x400;
+}
+
+/// Whether a face with card types `types` is one a `CAST` with `flags` may cast
+/// ([`cast_flag::INSTANT_FACE`], [`cast_flag::SORCERY_FACE`],
+/// [`cast_flag::PERMANENT_FACE`]; CR 601.3e).
+pub(crate) const fn face_fits(flags: u16, types: u16) -> bool {
+    let (instant, sorcery) = (types & 1 << 6 != 0, types & 1 << 13 != 0);
+    let (i, s) = (cast_flag::INSTANT_FACE, cast_flag::SORCERY_FACE);
+    (flags & (i | s) == 0 || (instant && flags & i != 0) || (sorcery && flags & s != 0))
+        && !((instant || sorcery) && flags & cast_flag::PERMANENT_FACE != 0)
 }
 
 /// `TAKE_TOP`'s count flag: only the one card at that depth (bit 16; a

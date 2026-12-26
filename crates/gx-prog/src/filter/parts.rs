@@ -50,6 +50,8 @@ pub const COMBAT: u32 = 1 << 19;
 pub const CELLS: u32 = 1 << 20;
 /// The candidate's printed ability kinds.
 pub const PRINTED: u32 = 1 << 21;
+/// Facts of a stack object, its source or its targets (CR 113.7, 115.9).
+pub const STACK_FACT: u32 = 1 << 22;
 /// An atom kind this list does not name: no tester can claim to fill it.
 pub const UNKNOWN: u32 = 1 << 31;
 
@@ -112,9 +114,13 @@ pub const fn of_atom(kind: u8) -> u32 {
         | atom::HAD_TO_ATTACK
         | atom::BLOCKED_BY_SOURCE
         | atom::BLOCKED_BY_TARGET
+        | atom::BLOCKING_SOURCE
+        | atom::BLOCKING_TARGET
         | atom::CONVOKED_SOURCE => COMBAT,
+        atom::BLOCKING_EVENT_OBJECT => COMBAT | EVENT_OBJECT,
         atom::COUNTERS | atom::WORN | atom::HOST => CELLS,
         atom::PRINTED | atom::FAMILY => PRINTED,
+        atom::STACK_FACT => STACK_FACT,
         _ => UNKNOWN,
     }
 }

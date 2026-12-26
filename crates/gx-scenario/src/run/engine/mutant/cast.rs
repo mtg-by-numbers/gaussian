@@ -140,14 +140,15 @@ impl<G: Layout> Game<G> {
     }
 
     /// The priority mutations after a decision verb:
-    /// [`Mutation::RollbackNotUndone`] after an activation and
-    /// [`Mutation::OnePassEndsStep`] after a pass.
+    /// [`Mutation::RollbackNotUndone`] after an activation, which ends in the pick of what its
+    /// cost takes where that is asked, and [`Mutation::OnePassEndsStep`] after a pass.
     pub(in crate::run::engine) fn priority_mutation(
         &mut self,
         verb: Verb,
         [_, steps]: [usize; 2],
     ) -> Result<(), Refusal> {
-        if self.mutation == Mutation::RollbackNotUndone && verb == Verb::Activate {
+        let activates = matches!(verb, Verb::Activate | Verb::Choose);
+        if self.mutation == Mutation::RollbackNotUndone && activates {
             return self.rollback_not_undone();
         }
         if self.mutation == Mutation::OnePassEndsStep {

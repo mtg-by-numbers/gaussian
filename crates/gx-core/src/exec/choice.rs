@@ -48,6 +48,7 @@ mod name;
 mod objs;
 pub mod option;
 mod random;
+mod random_among;
 
 impl Exec<'_> {
     /// Whether `CHOOSE_MAY` at `pc` guards a `DRAW` from an empty library:
@@ -128,17 +129,13 @@ impl Exec<'_> {
                 {
                     return Ok(());
                 }
-                // CR 122.5, 608.2d, 702.58a: skip posing a `may` choice when
-                // its sole guarded counter move is impossible.
-                if self.skip_impossible_move_counters(g, routine, a, pc) {
-                    return Ok(());
-                }
-                // CR 608.2d, 701.14b: likewise for a guarded fight that cannot happen.
-                if self.skip_impossible_fight(g, d, routine, a, pc) {
-                    return Ok(());
-                }
-                // CR 608.2d, 701.26a: likewise for a tap of a permanent that has left.
-                if self.skip_tap_of_gone(g, routine, a, pc) {
+                // CR 121.3, 122.5, 608.2d, 701.14b, 701.26a, 702.58a: skip posing
+                // a `may` choice when its guarded action cannot happen.
+                if self.skip_impossible_move_counters(g, routine, a, pc)
+                    || self.skip_impossible_fight(g, d, routine, a, pc)
+                    || self.skip_tap_of_gone(g, routine, a, pc)
+                    || self.skip_cant_draw(g, d, routine, a, pc)
+                {
                     return Ok(());
                 }
                 return Err(ExecError::Choose {
@@ -317,7 +314,7 @@ impl Exec<'_> {
             controller: slot(Slot::Controller) as u8,
             source,
             attached: if f.reads_attached() {
-                crate::trigger::attached_of(g.regions().slots, source)
+                crate::act::lki::attached_for_filter(g, self.group, source)
             } else {
                 0
             },
@@ -401,7 +398,8 @@ impl Exec<'_> {
     }
 
     /// CR 301.5, 303.4, 608.2h: the host a departed object last had, read as that
-    /// permanent is now, for a filter that tests the host's characteristics.
+    /// permanent is now—or as it last existed if it also left—for a filter that
+    /// tests the host's characteristics.
     fn fill_lki_host<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
@@ -416,14 +414,22 @@ impl Exec<'_> {
         if !f.reads_host() {
             return Ok(());
         }
-        let host = crate::act::lki::held_lki_host(g, self.group, o).unwrap_or(0);
-        self.work
-            .derive
-            .pull(&*g, d, ViewId::Chars)
-            .map_err(derive_err(pc))?;
-        let slots = g.regions().slots;
-        let prog = self.work.derive.prog;
-        gx_view::chars::fill_host_of(c, f, (&d.view(), prog), slots, (host, you));
+        if let Some(host) = crate::act::lki::held_lki_host(g, self.group, o) {
+            self.work
+                .derive
+                .pull(&*g, d, ViewId::Chars)
+                .map_err(derive_err(pc))?;
+            let slots = g.regions().slots;
+            let prog = self.work.derive.prog;
+            gx_view::chars::fill_host_of(c, f, (&d.view(), prog), slots, (host, you));
+            return Ok(());
+        }
+        if let Some(host) =
+            crate::act::lki::held_lki_host_for(g, self.group, o, gx_prog::filter::prop::ATTACHED)
+            && let Some(he) = crate::act::held_lki(g, self.group, host)
+        {
+            gx_view::chars::fill_host_entry(c, f, &he, you);
+        }
         Ok(())
     }
 

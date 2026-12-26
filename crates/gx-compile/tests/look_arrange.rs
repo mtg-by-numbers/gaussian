@@ -93,7 +93,8 @@ fn rest_on_top_of_one_card_moves_nothing() {
 }
 
 /// CR 701.20a: X cards revealed (each of them, to every player), any number to
-/// the battlefield, the rest to the graveyard; the pick reads X.
+/// the battlefield, the rest to the graveyard; the pick reads X. A card still in the library
+/// after the put, which could not enter, is one of the rest (CR 303.4g).
 #[test]
 fn reveal_top_x_reveals_every_card_any_number_rest_to_graveyard() {
     let le_x = Filter::Compare(Prop::ManaValue, Cmp::Le, Value::X);
@@ -113,7 +114,8 @@ fn reveal_top_x_reveals_every_card_any_number_rest_to_graveyard() {
         REVEAL r0, #255; NEXT #2; BATCH_CLOSE; LOAD r1, #33023; \
         SEARCH r1, #0, ctx.controller; SET_OP s1, s0, #3; BATCH_OPEN; \
         FOR_EACH_IN r0, s0, #13; PUT_ONTO_BATTLEFIELD r0, ctx.controller, #0; NEXT #10; \
-        BATCH_CLOSE; MOVE_SET s1, #3, #0; RET";
+        BATCH_CLOSE; FOR_EACH_IN r0, s0, #19; TEST r2, #12, r0; JUMP_IF_NOT r2, #18; \
+        SET_ADD s1, r0, #0; NEXT #14; MOVE_SET s1, #3, #0; RET";
     assert_eq!(format!("{:?}", c.ops), want(text));
 }
 
@@ -150,7 +152,7 @@ fn a_mandatory_take_from_the_owners_library() {
 /// CR 608.2d, 701.20a, 401.4: a reveal that takes every card that passes
 /// (`Exactly(255)`, more than a look holds) asks nothing: the passing cards go
 /// into `s0` by a `TEST` loop, with no `SEARCH`, and the rest to the bottom at
-/// random.
+/// random, with a card that could not enter (CR 303.4g).
 #[test]
 fn a_take_of_every_card_that_passes_asks_nothing() {
     let b = body(vec![Library::RevealArrange {
@@ -167,7 +169,8 @@ fn a_take_of_every_card_that_passes_asks_nothing() {
         TEST r1, #0, r0; JUMP_IF_NOT r1, #11; SET_ADD s0, r0, #0; NEXT #7; \
         SET_OP s1, s0, #3; BATCH_OPEN; FOR_EACH_IN r0, s0, #17; \
         PUT_ONTO_BATTLEFIELD r0, ctx.controller, #1; NEXT #14; BATCH_CLOSE; \
-        MOVE_SET s1, #1024, #0; RET";
+        FOR_EACH_IN r0, s0, #23; TEST r2, #10, r0; JUMP_IF_NOT r2, #22; SET_ADD s1, r0, #0; \
+        NEXT #18; MOVE_SET s1, #1024, #0; RET";
     assert_eq!(ops_of(&b), want(text));
 }
 

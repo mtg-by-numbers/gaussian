@@ -113,6 +113,11 @@ pub mod chars_spill_kind {
     /// words in `items`, oldest grant first (`filter_id | ((col + 1) << 8)`
     /// then `chosen_type`). Kinds 5 to 7 belong to [`lki_spill_kind`].
     pub const GRANTED_PROTECTION_CHOSEN: u8 = 8;
+    /// A chain entry holding once-each-turn triggered abilities granted in
+    /// layer 6 (CR 113.2c, 602.5c, 613.1f): pairs of u16 words in `items`,
+    /// oldest grant first (`routine` then the granting effect's low 13
+    /// timestamp bits).
+    pub const GRANTED_ONCE_TRIGGER: u8 = 9;
 }
 
 /// u16 words a staged payload carries a facts word in: the word
@@ -637,6 +642,7 @@ mod tests {
             chars_spill_kind::GRANTED_PROTECTION,
             chars_spill_kind::GRANTED_LANDWALK,
             chars_spill_kind::GRANTED_PROTECTION_CHOSEN,
+            chars_spill_kind::GRANTED_ONCE_TRIGGER,
         ];
         let lki = [
             lki_spill_kind::FACTS,

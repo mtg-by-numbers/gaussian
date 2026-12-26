@@ -65,7 +65,7 @@ pub(super) fn line(x: &ChooseEach, c: &mut Compiled, t: &mut Text<'_>) -> Result
     if let Some((zone, cause)) = moved {
         t.lines
             .push(format!("MOVE_SET s{picks}, #{zone}, #{cause}"));
-        return Ok(());
+        return crate::routine::linked::moved(picks, zone, t);
     }
     choose_act::act_on(x.act, picks, t)?;
     t.next = mark;

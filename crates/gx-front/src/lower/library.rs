@@ -6,6 +6,7 @@
 //! | `Search` of one choice of up to a counted number of cards (X, or a count of objects), searched by you | `Library::SearchUpTo` (CR 107.3, 701.23a); an exact counted number keeps `shape:search count` |
 //! | `Search` of two to five choices, each up to one card | `Library::SearchPair` ([`pair`], CR 701.23b) |
 //! | `Search` of one choice of up to 2 basic land cards that share a land type | `Library::SearchPair` (`Pair::SharedLandType`, CR 205.3i, 305.6, 701.23b) |
+//! | `Search` with `also`: your graveyard, your hand or both, with or without `either` ("and/or") | `Library::SearchZones` ([`zones`], CR 701.23a, 701.23b); `Condition::Searched` after it: `Cond::LibrarySearched` (CR 701.24a) |
 //! | `Shuffle` of players, excluding none | `Library::Shuffle` |
 //! | `Scry` or `Surveil` of a constant 0 to 6 for you | `Library::Scry`, `Library::Surveil` |
 //! | `Move` of `Selected(r)`, `r` the search most recently walked, onto the battlefield (tapped or not, under any supported player or owner), or to your hand or graveyard | `Library::Put` |
@@ -31,8 +32,8 @@
 //! with two searches live at once refuses at compile time (`engine:two
 //! searches`).
 //!
-//! Refused by name: a search with more choices than [`pair`] takes, `either`, `outside`,
-//! a `top` or `also` (`shape:search <field>`); any other quality constraint
+//! Refused by name: a search with more choices than [`pair`] takes, `outside`,
+//! a `top`, or an `also` that [`zones`] does not take (`shape:search <field>`); any other quality constraint
 //! (`shape:search constraint`); a count that is not a constant "up to" or
 //! "exactly" or "any number" (an "any number" elsewhere in the ability, a
 //! target's count, keeps `Count::AnyNumber`); a searcher who is not the library's owner; another
@@ -48,7 +49,9 @@
 pub(crate) mod look;
 pub(crate) mod look_read;
 pub(crate) mod pair;
+pub(crate) mod top_else;
 pub(crate) mod until;
+pub(crate) mod zones;
 
 use super::filter::{filter, number, player_ref, player_set, set as object_set};
 use super::{Refusal, args, empty, kind, null, shape};
@@ -74,11 +77,13 @@ pub const KINDS: &[&str] = &[
     // Inside a search of up to two basic land cards only ([`pair`]): any other
     // choice that has a constraint keeps `shape:search constraint`.
     "SelectionConstraint::CommonProperty",
+    // "If you search your library this way" ([`zones::searched`]).
+    "Condition::Searched",
     "DistinctProperty::LandTypes",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "library/13";
+pub const VERSION: &str = "library/14";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -254,16 +259,19 @@ fn count(c: &Value) -> Result<(u8, bool), Refusal> {
 
 /// A `Search` (CR 701.23a): one choice from your own library.
 fn search(a: &Value) -> Result<Library, Refusal> {
+    let several = !empty(a.get("also"));
     for f in ["either", "outside"] {
-        if !matches!(a.get(f), None | Some(Value::Bool(false))) {
+        let known = several && f == "either" && matches!(a.get(f), Some(Value::Bool(true)));
+        if !known && !matches!(a.get(f), None | Some(Value::Bool(false))) {
             return Err(shape(&format!("search {f}")));
         }
     }
     if !null(a.get("top")) {
         return Err(shape("search top"));
     }
-    if !empty(a.get("also")) {
-        return Err(shape("search also"));
+    // CR 701.23a: the graveyard or the hand too.
+    if several {
+        return zones::search(a);
     }
     let choices = field(a, "choices").arr().unwrap_or(&[]);
     let [choice] = choices else {

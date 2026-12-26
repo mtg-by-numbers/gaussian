@@ -32,8 +32,7 @@ use super::super::super::super::{FLAGS, MAX_MODES, X_AT, flag, flex};
 use super::super::super::Active;
 use super::super::super::by_x::{ByX, XTop, tax_unread, with_x};
 use super::super::Asker;
-use super::{ASKS, Cast, Search, TRIES, feasible_x, joint, upto};
-use crate::control::question;
+use super::{ASKS, Cast, Lost, Search, TRIES, feasible_x, joint, upto};
 use crate::control::{Ctx, FrameRef, GameStore, StepError};
 
 pub(in crate::control::cast) mod optional;
@@ -148,16 +147,17 @@ impl<'a> Asking<'a> {
             counts: prog.target_counts(spell.routine),
             number: cx.read(usize::from(f.at) + X_AT, 2) as usize,
             exact: false,
+            of: None,
             begun: Some(at),
             again: false,
         };
         // The life of the symbols announced is off the question's already.
-        let asked = question::window_no(cx, f);
+        let ask = Asker::begun(cx, s.controller(), f);
         Some(Self {
             cast,
             active,
             at,
-            ask: Some(Asker::new(asked)),
+            ask: Some(ask),
         })
     }
 
@@ -206,6 +206,7 @@ impl<'a> Asking<'a> {
             from: 0,
             left: TRIES,
             asks: ASKS,
+            lost: Lost::NONE,
         };
         let can = s.can(cx, range);
         self.ask = s.ask;

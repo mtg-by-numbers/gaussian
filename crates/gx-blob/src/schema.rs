@@ -50,6 +50,15 @@ pub const HISTORY_REV: u16 = 1;
 /// The CR edition the engine follows, as yyyymmdd: `tools/spike/pins.toml`'s
 /// `[cr] effective` (docs/README.md "Pins"). Decode refuses any other (F28).
 pub const CR_EDITION: u32 = 20_261_106;
+/// The tag of the store's sparse pending section.
+pub(crate) const PENDING_TAG: u16 = 17;
+
+/// Row count and free-mask byte width of the `pending` section for `seats`.
+pub(crate) const fn pending_dims(seats: u8) -> (usize, usize) {
+    let n = seats as usize;
+    let rows = gx_state::store::pending_rows(n, n * gx_state::store::SLOTS_PER_SEAT);
+    (rows, gx_state::store::mask_words(rows) * 4)
+}
 /// Header `level`: L0, no frames (D10).
 pub const LEVEL_L0: u8 = 0;
 /// Header `level`: L1, with the control stack (D10).
@@ -94,6 +103,7 @@ impl Section {
 const SEED: u64 = 0xcbf2_9ce4_8422_2325;
 const ARRAY: u64 = 0x41;
 const RECORD: u64 = 0x52;
+const SPARSE: u64 = 0x53;
 
 /// One step of the shape fold (64-bit FNV-1a over a word).
 pub const fn mix(h: u64, x: u64) -> u64 {
@@ -293,6 +303,22 @@ pub const fn section<T: Wire>(i: usize, name: &'static str, _: &T) -> Section {
     }
 }
 
+/// A sparse section carrying its `W` free-mask words followed by the live rows
+/// of `[T; K]` in ascending order; `bytes` is the full-table maximum payload.
+pub const fn sparse_section<T: Wire, const K: usize, const W: usize>(
+    i: usize,
+    name: &'static str,
+    _: &[T; K],
+    _: &[u32; W],
+) -> Section {
+    Section {
+        tag: (i + 1) as u16,
+        version: fold16(mix(mix(T::SHAPE, u32::SHAPE), SPARSE)),
+        bytes: 4 * W + K * T::BYTES,
+        name,
+    }
+}
+
 /// The schema version of a section table: every tag and version, and
 /// [`HISTORY_REV`] (12-blob-header.toml `schema`, D17).
 pub const fn schema_of(sections: &[Section]) -> u16 {
@@ -327,11 +353,15 @@ pub const fn blob_bytes(sections: &[Section]) -> usize {
 /// [`mark_section`]).
 macro_rules! store_sections {
     ($m:ident; pads: [$($pad:ident),*]; mark: $mark:ident;
+     sparse: [($sp:ident, $sp_free:ident)];
      regions: [$($(#[$k:ident])? $f:ident),+ $(,)?]) => {
         #[doc = concat!("The sections of [`gx_state::store::", stringify!($m), "::Store`].")]
         pub mod $m {
-            use super::{Section, section, schema_of, blob_bytes};
-            use crate::codec::{CodecError, Get, Put, Reader, Writer, ObjectOrder, Ordered, OrderedBy};
+            use super::{Section, section, sparse_section, schema_of, blob_bytes};
+            use crate::codec::{
+                CodecError, Get, Put, Reader, Writer, ObjectOrder, Ordered, OrderedBy,
+                SparsePending, SparsePendingMut,
+            };
 
             /// The store these sections carry.
             pub type Store = gx_state::store::$m::Store;
@@ -347,14 +377,25 @@ macro_rules! store_sections {
                 let s = &Store::EMPTY;
                 let mut out = [Section::NONE; COUNT];
                 let mut i = 0;
-                $( out[i] = section(i, stringify!($f), &s.$f); i += 1; )+
+                $( out[i] = store_sections!(@sec $($k)? i, stringify!($f), &s.$f, &s.$sp_free); i += 1; )+
                 let _ = i;
                 out
             };
 
+            const _: () = {
+                let i = super::PENDING_TAG as usize - 1;
+                assert!(core::mem::offset_of!(Store, $sp) == [$(core::mem::offset_of!(Store, $f)),+][i]);
+                let (rows, mask_bytes) = super::pending_dims(SEATS);
+                assert!(rows == gx_state::store::$m::PENDING_ROWS);
+                assert!(
+                    mask_bytes + rows * gx_state::store::d08_triggers::Pending::SIZE
+                        == SECTIONS[i].bytes
+                );
+            };
+
             /// The schema version (equal at every seat count).
             pub const SCHEMA: u16 = schema_of(&SECTIONS);
-            /// Bytes of a whole blob of this store.
+            /// Maximum bytes of an L0 blob of this store (a full pending table).
             pub const BYTES: usize = blob_bytes(&SECTIONS);
 
             // Sections follow the generated store's field order.
@@ -367,20 +408,29 @@ macro_rules! store_sections {
                 }
             };
 
-            /// Writes every section; the slots through `order`.
+            /// Exact L0 byte length for `store` (only its live pending rows).
+            pub fn encoded_bytes(store: &Store) -> usize {
+                let used = crate::codec::used_pending_count(&store.$sp_free, store.$sp.len());
+                BYTES - (store.$sp.len() - used) * gx_state::store::d08_triggers::Pending::SIZE
+            }
+
+            /// Writes every section; the slots through `order`, pending sparsely.
             pub fn put<O: ObjectOrder>(store: &Store, order: &O, w: &mut Writer<'_>) -> Result<(), CodecError> {
                 let slots_at = store.slots.as_ptr().cast::<()>();
-                let Store { $($f,)+ $($pad: _,)* $mark: _ } = store;
-                let fields: [&dyn Put; COUNT] = [$( store_sections!(@put $($k)? $f, order, slots_at) ),+];
+                let Store { $($f,)+ $sp_free, $($pad: _,)* $mark: _ } = store;
+                let sparse_p = SparsePending($sp, $sp_free);
+                let fields: [&dyn Put; COUNT] = [$( store_sections!(@put $($k)? $f, order, slots_at, sparse_p) ),+];
                 crate::codec::put_all(&SECTIONS, &fields, w)
             }
 
-            /// Reads every section over `store`, then zeroes the padding rows
-            /// and empties the mark buffer: every byte of `store` is written.
+            /// Reads every section over `store`, then zeroes the padding rows and
+            /// empties the mark buffer: every byte of `store` is written.
             pub fn get(store: &mut Store, r: &mut Reader<'_>) -> Result<(), CodecError> {
-                let Store { $($f,)+ $($pad,)* $mark } = store;
-                let mut fields: [&mut dyn Get; COUNT] = [$( $f ),+];
+                let Store { $($f,)+ $sp_free, $($pad: _,)* $mark: _ } = store;
+                let mut sparse_p = SparsePendingMut($sp, $sp_free);
+                let mut fields: [&mut dyn Get; COUNT] = [$( store_sections!(@get $($k)? $f, sparse_p) ),+];
                 crate::codec::get_all(&SECTIONS, &mut fields, r)?;
+                let Store { $($pad,)* $mark, .. } = store;
                 $( $pad.fill(0); )*
                 crate::codec::empty_marks($mark);
                 // The live-duration counts are a function of the records:
@@ -399,9 +449,18 @@ macro_rules! store_sections {
             }
         }
     };
-    (@put ordered $f:ident, $o:ident, $p:ident) => { &Ordered($f, $o) };
-    (@put follows_slots $f:ident, $o:ident, $p:ident) => { &OrderedBy($f, $o, $p) };
-    (@put $f:ident, $o:ident, $p:ident) => { $f };
+    (@sec sparse $i:ident, $name:expr, $f:expr, $free:expr) => { sparse_section($i, $name, $f, $free) };
+    (@sec ordered $i:ident, $name:expr, $f:expr, $free:expr) => { section($i, $name, $f) };
+    (@sec follows_slots $i:ident, $name:expr, $f:expr, $free:expr) => { section($i, $name, $f) };
+    (@sec $i:ident, $name:expr, $f:expr, $free:expr) => { section($i, $name, $f) };
+    (@put ordered $f:ident, $o:ident, $p:ident, $sp:ident) => { &Ordered($f, $o) };
+    (@put follows_slots $f:ident, $o:ident, $p:ident, $sp:ident) => { &OrderedBy($f, $o, $p) };
+    (@put sparse $f:ident, $o:ident, $p:ident, $sp:ident) => { &$sp };
+    (@put $f:ident, $o:ident, $p:ident, $sp:ident) => { $f };
+    (@get sparse $f:ident, $sp:ident) => { &mut $sp };
+    (@get ordered $f:ident, $sp:ident) => { $f };
+    (@get follows_slots $f:ident, $sp:ident) => { $f };
+    (@get $f:ident, $sp:ident) => { $f };
 }
 
 macro_rules! store_layouts {
@@ -410,10 +469,11 @@ macro_rules! store_layouts {
             $m;
             pads: [pad_slots, pad_order, pad_control, pad_end];
             mark: mark_buffer;
+            sparse: [(pending, pending_free)];
             regions: [
                 header, seats, seat_facts, cmd_damage, #[ordered] slots, #[follows_slots] facts, free, order, zones,
                 lki, lki_free, lki_spill_pool, lki_spill, control, turn_plan, frames,
-                pending, pending_free, delayed, delayed_free, trig_records, trig_free,
+                #[sparse] pending, delayed, delayed_free, trig_records, trig_free,
                 shields, shields_free, ce, ce_free, locked, locked_free, combat,
                 combatants, block_pairs, targets, targets_free, counter_spill,
                 counter_free, choices, choices_free, links, links_free, patches,

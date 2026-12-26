@@ -368,18 +368,19 @@ fn a_concession_keeps_a_kept_event() {
     );
 }
 
-/// CR 734.1: the same kept event, then a payment that cannot be made: the
-/// cast rolls back (601.2h) and the kept row is re-emitted.
+/// CR 734.1: the same kept event, then a payment that cannot be made, as the
+/// one source is tapped in the middle of it for something else (the window does
+/// not list its `{G}`, which would lose the payment): the cast rolls back (601.2h)
+/// and the kept row is re-emitted.
 #[test]
 fn a_failed_payment_keeps_a_kept_event() {
     let mut w = W::new(17);
     let (stone, spell, win) = cast_then_keep(&mut w);
     let shuffles = w.rows(0, K::Shuffle).count();
     let armed = gx_alloc::check::arm();
-    let green = w
-        .index_of(&win, mana_code(stone.slot, 1))
-        .expect("{G} is offered");
-    let after = decision(w.apply(&win, green));
+    assert_eq!(w.index_of(&win, mana_code(stone.slot, 1)), None, "{{G}}");
+    w.em(Event::tap(0, stone.to_u32()));
+    let after = w.repose();
     assert_eq!(armed.disarm(), 0);
     assert_eq!((after.kind, after.seat), (DecisionKind::Priority, 0));
     assert_eq!(w.zone(spell), zone::hand(0), "734.1: the cast is undone");

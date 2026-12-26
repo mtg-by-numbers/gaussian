@@ -1,0 +1,456 @@
+//! `gx-core::payment::table`: the packed records of a payment. Types only.
+//!
+//! | Record | Size | Lives | Holds |
+//! |---|---|---|---|
+//! | [`Row`] | 10 B | in a [`Seat`] | one mana ability of one object, as one way to use it |
+//! | [`Seat`] | 828 B | with the seat's cached supply | objects, rows, what rows pick, add and cost |
+//! | [`State`] | 120 B | on the stack, one a position | what paying changes, and nothing else |
+//! | [`Play`] | | on the stack, one a question | what is to be paid at the end ([`Board`] holds one with its table) |
+//!
+//! **Objects** are numbered 0 to 31 and stand for one bit in every set. An object is in the table
+//! when a row or the play uses it for more than its plain mana: it is the source of a row, or a
+//! cost can take it. Every other source is in [`Play::plain`], added up.
+//!
+//! **Closed and open.** A row, a tap or a leaving is closed when a [`State`] holds all that it
+//! changes. All others are open: [`flag::OPEN`], [`Seat::tap_open`], [`Seat::go_open`]. An open step
+//! says nothing about what comes of it; the rules code makes it ([`Real`]).
+//!
+//! **What a table is good for.** It holds until something moves that its key names. Taps, the pool
+//! and life are no part of it: they are in the [`State`], so the taps of one payment reuse it.
+//!
+//! Design: [05-cast-resolve.md](../../../../docs/hld/05-cast-resolve.md), "Packed rows".
+
+use gx_prog::spell::Pips;
+use gx_state::event::mana;
+
+use super::board::Board;
+use super::search::{Ask, Move, Use};
+
+/// Objects of a table.
+pub const OBJS: usize = 32;
+/// Rows of a table.
+pub const ROWS: usize = 48;
+/// Different pick sets of a table.
+pub const PICKS: usize = 12;
+/// Different yields of a table.
+pub const YIELDS: usize = 12;
+/// Different mana costs of a table's rows.
+pub const FEES: usize = 4;
+/// Counter cells of a [`State`].
+pub const CELLS: usize = 26;
+/// Kinds of plain mana of a [`Play`].
+pub const PLAIN: usize = 24;
+/// Parts of the play's own cost that take objects.
+pub const OWN: usize = 4;
+
+/// A set of objects, a bit each.
+pub type Set = u32;
+
+/// Where an object is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Zone {
+    /// On the battlefield, controlled by the payer unless the part takes anybody's.
+    #[default]
+    Field,
+    /// A card in the payer's hand.
+    Hand,
+    /// A card in the payer's graveyard.
+    Yard,
+}
+
+/// What a cost does with an object.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Goes {
+    /// It stays. What is picked becomes tapped (CR 701.26a); the own source's `{T}` is
+    /// [`flag::TAP`].
+    #[default]
+    Stays,
+    /// Into its owner's graveyard: a sacrifice, a discard (CR 701.21a, 701.9a).
+    Yard,
+    /// Away, into exile or a library (CR 406.2).
+    Away,
+    /// Into its owner's hand.
+    Hand,
+}
+
+impl Goes {
+    /// From the two bits a [`Row`] keeps.
+    pub const fn of(bits: u8) -> Self {
+        match bits & 3 {
+            0 => Self::Stays,
+            1 => Self::Yard,
+            2 => Self::Away,
+            _ => Self::Hand,
+        }
+    }
+}
+
+/// Bits of [`Row::flags`].
+pub mod flag {
+    /// The cost has `{T}`: the source has to be untapped and becomes tapped.
+    pub const TAP: u8 = 1 << 0;
+    /// The row says only whose ability it is and what picks it has: the rules code makes the step.
+    /// [`super::Row::add`] is then 0 and says nothing.
+    pub const OPEN: u8 = 1 << 1;
+    /// [`super::Row::life`] is taken or given by the effect and is no cost: it has not to be there
+    /// (CR 119.4), and is lost all the same.
+    pub const HURTS: u8 = 1 << 2;
+    /// [`super::Row::uses`] is energy ([`super::State::energy`]); [`super::Row::cell`] is 0.
+    pub const ENERGY: u8 = 1 << 3;
+    /// Two bits from here: where the cost puts the source ([`super::Goes`]).
+    pub const OWN: u32 = 4;
+    /// Two bits from here: where the cost puts what is picked ([`super::Goes`]).
+    pub const PICKED: u32 = 6;
+}
+
+/// One way to use one mana ability of one object. An ability has more than one row where its uses
+/// differ in more than the types of units a [`Yield`] can leave open; one that shares a row with the next
+/// ability has no other. The rows of one object stand together, by ability.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(C)]
+pub struct Row {
+    /// The source.
+    pub obj: u8,
+    /// The ability's index on the source. Abilities next to each other that differ in the type of
+    /// their one mana alone are one row: this is the first of them, for the lowest type of its
+    /// [`Yield`]'s mask, and each next type is the next ability.
+    pub ability: u8,
+    /// The mana it adds: a place in [`Seat::add`], counted from 1; 0 for none.
+    pub add: u8,
+    /// The mana it costs: a place in [`Seat::fee`], counted from 1; 0 for none.
+    pub fee: u8,
+    /// What its cost picks: a place in [`Seat::pick`], counted from 1; 0 for nothing. The set has
+    /// what fits; for "another" the source is left out.
+    pub pick: u8,
+    /// How many objects it picks, all different.
+    pub n: u8,
+    /// The life it costs; with [`flag::HURTS`] an `i8`: what its effect takes, below 0 what it gives
+    /// ([`Self::takes`]).
+    pub life: u8,
+    /// The cell that limits it: a place in [`State::left`], counted from 1; 0 for none. Counters of
+    /// one kind on one object, or the uses left of an ability with a limit (CR 602.5b). Rows that
+    /// draw on the same thing have the same cell.
+    pub cell: u8,
+    /// How much one use takes from the cell, or how much energy ([`flag::ENERGY`]).
+    pub uses: u8,
+    /// [`flag`].
+    pub flags: u8,
+}
+
+impl Row {
+    /// Whether it has the bit `f`.
+    pub const fn has(&self, f: u8) -> bool {
+        self.flags & f != 0
+    }
+
+    /// The life that one use takes from the payer; below 0 what it gives.
+    pub const fn takes(&self) -> i32 {
+        if self.has(flag::HURTS) {
+            self.life as i8 as i32
+        } else {
+            self.life as i32
+        }
+    }
+
+    /// Where its cost puts its source.
+    pub const fn own(&self) -> Goes {
+        Goes::of(self.flags >> flag::OWN)
+    }
+
+    /// Where its cost puts what it picks.
+    pub const fn picked(&self) -> Goes {
+        Goes::of(self.flags >> flag::PICKED)
+    }
+
+    /// Whether `{T}` is its whole cost, so that whoever plays by hand can use it at any time
+    /// (a payment of taps only uses no other row).
+    pub const fn only_taps(&self) -> bool {
+        self.has(flag::TAP)
+            && self.fee | self.pick | self.uses == 0
+            && matches!(self.own(), Goes::Stays)
+            && (self.life == 0 || self.has(flag::HURTS))
+    }
+}
+
+/// How the units of [`Yield::mask`] are chosen: its two high bits.
+pub mod how {
+    /// Each of the units on its own.
+    pub const EACH: u8 = 0;
+    /// All of one type.
+    pub const SAME: u8 = 1 << 6;
+    /// All of different types.
+    pub const DIFFERENT: u8 = 2 << 6;
+    /// No mana: a way to help pay the total (CR 702.51a, 702.126a). One unit pays one generic pip or
+    /// one pip of a type in the mask, is never in the pool and pays no fee.
+    pub const HELP: u8 = 3 << 6;
+    /// The bits.
+    pub const BITS: u8 = 3 << 6;
+}
+
+/// The mana one use adds: up to two fixed words and `n` units whose type is chosen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(C)]
+pub struct Yield {
+    /// Fixed mana words (`gx_state::event::mana`), 0 for none.
+    pub words: [u32; 2],
+    /// The key of the `n` units, their type left 0.
+    pub key: u16,
+    /// Bits 0 to 5: the types a unit can have (W, U, B, R, G, C); bits 6 and 7: [`how`].
+    pub mask: u8,
+    /// The units.
+    pub n: u8,
+}
+
+/// The mana one use costs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(C)]
+pub struct Fee {
+    /// Its pips.
+    pub pips: Pips,
+    /// One more pip that any of these types pays (CR 107.4e); 0 for none.
+    pub either: u8,
+    /// 0.
+    pub spare: u8,
+}
+
+/// The rows of one seat.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(C)]
+pub struct Seat {
+    /// The stamp of what it was built from; 0 for never.
+    pub key: u32,
+    /// How many objects are in use.
+    pub objs: u8,
+    /// How many rows.
+    pub rows: u8,
+    /// How many pick sets.
+    pub picks: u8,
+    /// How many yields.
+    pub yields: u8,
+    /// How many fees.
+    pub fees: u8,
+    /// How many cells of [`State::left`].
+    pub cells: u8,
+    /// The seat.
+    pub seat: u8,
+    /// Not 0: something did not fit, and every question that needs a row has the answer "limit".
+    pub full: u8,
+    /// The [`Zone`] each pick set takes from. An object counts for it only while it is there.
+    pub from: [u8; PICKS],
+    /// The cells that hold the uses left of an ability with a limit (CR 602.5b), a bit each. These
+    /// stay when the source leaves; the others hold counters, which go with it (CR 122.2).
+    pub turns: u32,
+    /// The slot of each object.
+    pub slots: [u16; OBJS],
+    /// The objects on the battlefield when the table was built. The rows of an object are those it
+    /// has in the zone it was in then: one that moved has none.
+    pub field: Set,
+    /// Those in the payer's hand then.
+    pub hand: Set,
+    /// Those in the payer's graveyard then.
+    pub yard: Set,
+    /// The cards the payer owns: one that leaves is then in the payer's graveyard or hand. Any other
+    /// object that leaves is in no zone of the [`State`].
+    pub card: Set,
+    /// The objects whose tapping does more than a [`State`] holds.
+    pub tap_open: Set,
+    /// The objects whose leaving does more than a [`State`] holds, of those that a row can make leave.
+    pub go_open: Set,
+    /// The rows.
+    pub row: [Row; ROWS],
+    /// The objects each pick set may take. One in another zone than [`Self::from`] says is one that
+    /// would fit there once a cost has put it there.
+    pub pick: [Set; PICKS],
+    /// The yields.
+    pub add: [Yield; YIELDS],
+    /// The fees.
+    pub fee: [Fee; FEES],
+}
+
+/// What paying changes: a position of the search.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(C)]
+pub struct State {
+    /// The objects that are tapped; of one that has left the battlefield, that an ability of it which
+    /// can be begun before that is used up, or took it away itself ([`Seat::may`]).
+    pub tapped: Set,
+    /// The objects on the battlefield now. One that is in none of the three zones is gone.
+    pub field: Set,
+    /// Those in the payer's hand now.
+    pub hand: Set,
+    /// Those in the payer's graveyard now.
+    pub yard: Set,
+    /// The life the payer has to pay with: 0 at the start for one who cannot pay life. Below 0 when
+    /// an effect took more ([`flag::HURTS`]).
+    pub life: i32,
+    /// The mana pool (`gx_state::event::mana` cells).
+    pub pool: [u32; mana::CELLS],
+    /// The units used so far of each kind of plain mana ([`Play::plain`]). Tapping a plain source
+    /// early changes nothing else, so its unit is used where it is needed.
+    pub spent: [u8; PLAIN],
+    /// What is left in each cell ([`Row::cell`]); 255 for that or more.
+    pub left: [u8; CELLS],
+    /// The payer's energy counters.
+    pub energy: u16,
+}
+
+/// Units of plain mana of one kind: what sources add of which nothing else is of interest.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(C)]
+pub struct Plain {
+    /// The key of the units, their type left 0.
+    pub key: u16,
+    /// The types each unit can have, on its own.
+    pub mask: u8,
+    /// How many units.
+    pub n: u8,
+}
+
+/// One part of the play's own cost that takes objects. The source's `{T}` and its own leaving are
+/// parts too, with a set of one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Own {
+    /// What fits.
+    pub set: Set,
+    /// The zone it is taken from.
+    pub from: Zone,
+    /// How many, all different.
+    pub n: u8,
+    /// What becomes of them.
+    pub goes: Goes,
+}
+
+/// What is to be paid at the end: after every mana ability (CR 601.2g, 601.2h), in any order.
+#[derive(Clone, Copy, Debug)]
+pub struct Play<'a> {
+    /// The locked mana total (CR 601.2f).
+    pub total: Pips,
+    /// The restricted mana the total admits (CR 106.6).
+    pub admit: u128,
+    /// The restricted mana each fee of the table admits.
+    pub fees: [u128; FEES],
+    /// The plain mana.
+    pub plain: &'a [Plain],
+    /// The life its own cost takes (CR 119.4).
+    pub life: u16,
+    /// The energy its own cost takes.
+    pub energy: u16,
+    /// What its own cost takes. No object pays for two parts, but one can be tapped for a part and
+    /// given up for another.
+    pub own: &'a [Own],
+    /// Cards that each pay one generic pip if they are in the graveyard then (CR 702.66a).
+    pub delve: Set,
+    /// The rows that may help it ([`how::HELP`]), a bit each: a seat's table can have rows for a
+    /// play with convoke that help no other (CR 702.51a).
+    pub help: u64,
+    /// Objects of the battlefield that still have to be there: its own cost does something to them
+    /// that takes them nowhere (CR 118.3).
+    pub keep: Set,
+}
+
+/// What became of a step that the rules code was to make ([`Real::make`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Made {
+    /// It was made, and the board after it is told.
+    Yes,
+    /// It cannot be made in this way; in the next one perhaps.
+    Fails,
+    /// There is no such way, nor any after it.
+    NoWay,
+    /// Nobody may look at what comes of it (CR 734.1), or there is no room to tell.
+    Unseen,
+}
+
+/// The rules code, for the steps that records do not hold.
+pub trait Real {
+    /// Makes `steps` on the real board of the question `from`: those since the last call that is not
+    /// taken back, the last of them open. `uses` says what mana pays their fees, and which plain
+    /// sources are tapped for it. What the open step asks besides that is answered in the `way`-th
+    /// way, counted from 0. `to` is then what is there: a new table, its objects numbered anew, the
+    /// real pool, and the units of `steps` whose type nothing settled as plain mana beside it. Uses at
+    /// [`Use::FLOAT`] pay for nothing: these units are made just before the open step, and one of a
+    /// source with several types is such a unit whose type is open, whatever type its word names.
+    /// Only after [`Made::Yes`] there is something to take back.
+    fn make(&mut self, from: &Ask, path: (&[Move], &[Use]), way: u16, to: &mut Board) -> Made;
+    /// Takes back what the last call of [`Self::make`] did that is not taken back.
+    fn back(&mut self);
+}
+
+const _: () = {
+    assert!(size_of::<Row>() == 10 && size_of::<Yield>() == 12 && size_of::<Fee>() == 10);
+    assert!(size_of::<Seat>() == 828 && size_of::<State>() == 120);
+    // A set has a bit for each object, and [`Seat::turns`] one for each cell; a row counts its places from 1.
+    assert!(
+        OBJS == Set::BITS as usize
+            && CELLS <= 32
+            && ROWS < 255
+            && PICKS < 255
+            && YIELDS < 255
+            && FEES < 255
+    );
+};
+
+impl Seat {
+    /// A table with nothing in it.
+    pub const NONE: Self = Self {
+        key: 0,
+        objs: 0,
+        rows: 0,
+        picks: 0,
+        yields: 0,
+        fees: 0,
+        cells: 0,
+        seat: 0,
+        full: 0,
+        from: [0; PICKS],
+        turns: 0,
+        slots: [0; OBJS],
+        field: 0,
+        hand: 0,
+        yard: 0,
+        card: 0,
+        tap_open: 0,
+        go_open: 0,
+        row: [Row {
+            obj: 0,
+            ability: 0,
+            add: 0,
+            fee: 0,
+            pick: 0,
+            n: 0,
+            life: 0,
+            cell: 0,
+            uses: 0,
+            flags: 0,
+        }; ROWS],
+        pick: [0; PICKS],
+        add: [Yield {
+            words: [0; 2],
+            key: 0,
+            mask: 0,
+            n: 0,
+        }; YIELDS],
+        fee: [Fee {
+            pips: [0; 8],
+            either: 0,
+            spare: 0,
+        }; FEES],
+    };
+
+    /// Its rows.
+    pub fn rows(&self) -> &[Row] {
+        self.row.get(..usize::from(self.rows)).unwrap_or(&[])
+    }
+
+    /// The mana row `r` adds, if any.
+    pub fn adds(&self, r: &Row) -> Option<&Yield> {
+        self.add.get(usize::from(r.add).checked_sub(1)?)
+    }
+
+    /// The mana row `r` costs, if any.
+    pub fn costs(&self, r: &Row) -> Option<&Fee> {
+        self.fee.get(usize::from(r.fee).checked_sub(1)?)
+    }
+}

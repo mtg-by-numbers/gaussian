@@ -9,11 +9,11 @@
 //! put back.
 
 use gx_core::control::every_source;
-use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StepError, apply};
+use gx_core::control::{Ctx, Decision, Env, Outcome, StepError, apply, frame_at};
 use gx_core::legal::Sink;
 use gx_core::legal::operand::{Action, decode};
 use gx_prog::spell::Ability;
-use gx_state::event::mana as unit;
+use gx_state::event::{EmitStore, mana as unit};
 use gx_state::journal::NoJournal;
 use gx_view::ce::part::Program;
 
@@ -68,20 +68,20 @@ impl<P: Program> CanonSession<'_, P> {
         }
     }
 
-    /// What entry `idx` of the payment window's list adds with the triggers it
+    /// What action `code` of the payment window adds with the triggers it
     /// sets off, when a trial is asked for; else `own`, what it adds itself.
     /// A trial that makes no more, or mana the payment does not admit, is `own`.
     pub(super) fn with_extra(
         &mut self,
-        idx: usize,
+        code: u32,
         own: Option<LinearYield>,
         admit: u128,
     ) -> Option<LinearYield> {
-        let (Some(d), Some(y), Ok(idx)) = (self.mana_plan.trial, own, u16::try_from(idx)) else {
+        let (Some(d), Some(y)) = (self.mana_plan.trial, own) else {
             return own;
         };
         let before = gx_core::mana::pool(self.g, d.seat);
-        let (done, all) = self.try_source(&d, idx, admit)?;
+        let (done, all) = self.try_source(&d, code, admit)?;
         // A step that ends the payment (what it adds, a sacrifice trigger's too, pays the rest) leaves nothing in the
         // pool to read: it added at least what the pool did not cover (`mana::owed`), which is what it counts for.
         if let Ok(Outcome::Decision(next)) = done
@@ -98,20 +98,31 @@ impl<P: Program> CanonSession<'_, P> {
         })
     }
 
-    /// What entry `idx` of payment window `d` adds to the pool, on a copy of the game, and what the copy asks next. The
+    /// What action `code` of payment window `d` adds to the pool, on a copy of the game, and what the copy asks next. The
     /// mana that `admit` does not admit is left out.
     fn try_source(
         &mut self,
         d: &Decision,
-        idx: u16,
+        code: u32,
         admit: u128,
     ) -> Option<(Result<Outcome, StepError>, LinearYield)> {
+        let mut buf = [0u32; 1024];
+        let n = self.list_codes(d, &mut buf);
+        let idx = u16::try_from(buf[..n].iter().position(|&c| c == code)?).ok()?;
+        let start_pc = {
+            let r = EmitStore::regions(self.g);
+            frame_at(r.frames, r.control.used, d.frame).map(|f| f.pc)
+        };
         let before = gx_core::mana::pool(self.g, d.seat);
         let saved = crate::canon_state::Saved::take(self.g, self.d, self.x);
         let done = {
             let mut rng = CountingRng::new(0);
             let mut env = Env::new(&mut rng, self.book, &mut *self.x);
             apply::<NoJournal, (), St, CountingRng>(self.g, self.d, &mut (), &mut env, d.tag, idx)
+        };
+        let left_window = {
+            let r = EmitStore::regions(self.g);
+            frame_at(r.frames, r.control.used, d.frame).map(|f| f.pc) != start_pc
         };
         let after = gx_core::mana::pool(self.g, d.seat);
         saved.restore(self.g, self.d, self.x);
@@ -129,9 +140,8 @@ impl<P: Program> CanonSession<'_, P> {
         }
         // What was paid for is done, or asks for the rest of its cost: the pool holds only what was left over of what
         // the entry added (CR 601.2h).
-        if let Ok(Outcome::Decision(next)) = &done
-            && (next.kind == DecisionKind::Priority
-                || (next.frame == d.frame && next.topic != d.topic))
+        if done.is_ok()
+            && left_window
             && let Some(paid) = self.paid_by(d, &before, admit)
         {
             for w in paid.words {
@@ -141,19 +151,19 @@ impl<P: Program> CanonSession<'_, P> {
         Some((done, all))
     }
 
-    /// The mana ability `ab`, entry `idx` of the window, makes where its amount is none this planner reads off its ops
+    /// The mana ability `ab`, action `code` of the window, makes where its amount is none this planner reads off its ops
     /// ("an amount of {G} equal to this creature's power"), read off a copy of the game that activates it (CR 605.3b).
     pub(super) fn tried_yield(
         &mut self,
-        idx: usize,
+        code: u32,
         ab: &Ability<'_>,
         admit: u128,
     ) -> Option<LinearYield> {
-        let (d, idx) = (self.mana_plan.window?, u16::try_from(idx).ok()?);
+        let d = self.mana_plan.window?;
         if !ab.effect.targets.is_empty() {
             return None;
         }
-        let (done, all) = self.try_source(&d, idx, admit)?;
+        let (done, all) = self.try_source(&d, code, admit)?;
         (done.is_ok() && all.total > 0).then_some(all)
     }
 

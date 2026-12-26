@@ -80,13 +80,17 @@ pub(crate) fn status_bits(slot: &Slot, st: u16, zone_b: u8, types: u16) -> u64 {
             && status::ATTACKING == 1 << 8
             && status::BLOCKING == 1 << 9
             && status::SICK == 1 << 6
-            // The filter's status atom: slot bit 7 lands at signature bit 6.
+            // The filter's status atoms: slot bit 2 lands at signature bit 2;
+            // slot bit 7 lands at signature bit 6.
+            && status::FACE_DOWN == 1 << gx_prog::filter::status::FACE_DOWN
             && gx_prog::filter::status::TRANSFORMED == 6
             && status::TRANSFORMED >> 1 == 1 << gx_prog::filter::status::TRANSFORMED
     );
-    // Engine point (CR 110.5): wrong, the view does not see a tapped status.
+    // Engine point (CR 110.5, 708.2): wrong, the view does not see a tapped or face-down status.
     let st = if gx_state::mutant::LIVE && gx_state::mutant::on("tapped-status-unseen") {
         st & !status::TAPPED
+    } else if gx_state::mutant::LIVE && gx_state::mutant::on("face-down-status-unseen") {
+        st & !status::FACE_DOWN
     } else {
         st
     };
@@ -95,7 +99,15 @@ pub(crate) fn status_bits(slot: &Slot, st: u16, zone_b: u8, types: u16) -> u64 {
     let ability = zone_b == zone_bit::STACK && slot.stack_source != 0;
     let emblem = has_none(zone_b, types, slot.cmdr);
     if ability {
-        b |= 1 << 12;
+        use gx_prog::filter::status::{ABILITY, ACTIVATED};
+        b |= 1 << ABILITY;
+        // CR 113.3b: which of the two sorts it is.
+        // Engine point: wrong, a triggered ability reads as an activated one and the reverse.
+        if (slot.cast_flags & gx_state::event::push_ability::ACTIVATED != 0)
+            != gx_state::mutant::on("ability-sorts-swapped")
+        {
+            b |= 1 << ACTIVATED;
+        }
     } else if zone_b == zone_bit::STACK {
         b |= 1 << 11;
     }

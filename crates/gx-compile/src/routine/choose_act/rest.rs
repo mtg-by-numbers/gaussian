@@ -117,7 +117,7 @@ pub(super) fn finish(
     t.next = mark;
     if let Some((zone, cause)) = moved {
         t.lines.push(format!("MOVE_SET s{all}, #{zone}, #{cause}"));
-        return Ok(());
+        return crate::routine::linked::moved(all, zone, t);
     }
     choose_act::act_on(act, all, t)?;
     t.next = mark;

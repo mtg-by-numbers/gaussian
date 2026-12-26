@@ -82,6 +82,7 @@ use crate::replace::{ReplError, Rows};
 mod asks;
 pub(crate) mod aura;
 mod bound;
+pub(crate) mod changed;
 pub(crate) mod chapter;
 pub(crate) mod chosen;
 pub(crate) mod copying;
@@ -383,7 +384,9 @@ pub(crate) fn any<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, events: 
     let mut seen = stamps::Seen::default();
     for ev in events {
         if ev.kind != K::ZoneMove as u8 || ev.cause == Cause::Cease as u8 {
-            flags |= if prog.has_turn_entries() && turn::has_entry(g, prog, ev) {
+            flags |= if ev.kind == K::CeAdd as u8 && changed::is_if_creature(ev) {
+                Scan::ENTRIES
+            } else if prog.has_turn_entries() && turn::has_entry(g, prog, ev) {
                 Scan::TURNS
             } else {
                 u8::from(meld::blocked_face_down(g, prog, ev)) * Scan::STRANDED
@@ -457,9 +460,17 @@ where
     G::Derived: Buffer,
 {
     let mut hosting = false;
+    let mut skip_enters = false;
     for ev in events {
+        if skip_enters && ev.kind == K::CeAdd as u8 && changed::is(ev) {
+            continue;
+        }
+        if ev.kind == K::ZoneMove as u8 {
+            skip_enters = false;
+        }
         if scan.has_stranded() && dropped_move(g, pcx.prog, events, ev) {
             rows.result |= crate::replace::result::SKIPPED;
+            skip_enters = ev.kind == K::ZoneMove as u8;
             continue;
         }
         if scan.0 & Scan::AURA != 0 {
@@ -467,6 +478,7 @@ where
                 aura::Outcome::Keep => {}
                 aura::Outcome::Stay => {
                     rows.result |= crate::replace::result::SKIPPED;
+                    skip_enters = true;
                     continue;
                 }
                 aura::Outcome::To(dest) => {
@@ -474,6 +486,7 @@ where
                         batch,
                         ..ev.with_c(dest)
                     })?;
+                    skip_enters = true;
                     continue;
                 }
                 aura::Outcome::Choose => {
@@ -487,6 +500,7 @@ where
         let ev = room::staged(g, pcx.prog, ev, scan.0 & room::FLAG != 0);
         rows.push(Event { batch, ..ev })?;
     }
+    changed::filter_conditional(g, d, pcx, rows)?;
     let mut choosing = hosting;
     // CR 616.1g: how a created token enters is settled in phase 1.
     let which = if late::at_once(pcx.prog, rows.rows(), payload, scan.no_abilities()) {
@@ -686,7 +700,7 @@ where
                         d,
                         pcx,
                         (si, mf, Exceptions::of(rows.rows(), &ev)),
-                        &ev,
+                        (&ev, rows.rows()),
                     )?));
         let own_entry = own_entry.filter(|_| !suppressed);
         if own_entry.is_none() && !has_grants {

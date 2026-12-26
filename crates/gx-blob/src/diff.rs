@@ -29,10 +29,9 @@
 
 use core::fmt::{self, Write};
 
-use crate::codec::{CodecError, Reader, check_blob};
+use crate::codec::{CodecError, Reader, check_blob, section_range};
 use crate::redact::Layout;
-use crate::schema::d12_state_blob::BlobHeader;
-use crate::schema::{Section, frame, mix};
+use crate::schema::{Section, mix};
 use gx_state::event::facet::{NAMES, bit};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
@@ -229,7 +228,7 @@ fn section_facet(name: &str) -> Option<u8> {
         "lki" | "lki_free" | "lki_spill_pool" | "lki_spill" => bit::LKI,
         "control" | "frames" => bit::CONTROL,
         "turn_plan" => bit::TURN_PLAN,
-        "pending" | "pending_free" | "trig_records" | "trig_free" => bit::PENDING,
+        "pending" | "trig_records" | "trig_free" => bit::PENDING,
         "delayed" | "delayed_free" => bit::DELAYED,
         "shields" | "shields_free" => bit::SHIELDS,
         "ce" | "ce_free" | "locked" | "locked_free" => bit::CE,
@@ -252,15 +251,9 @@ fn facet_name(f: u8) -> &'static str {
 
 /// The payload of section `name` in a checked blob.
 fn payload<'a>(blob: &'a [u8], sections: &[Section], name: &str) -> &'a [u8] {
-    let mut at = BlobHeader::SIZE;
-    for s in sections {
-        let start = at + frame::SIZE;
-        if s.name == name {
-            return blob.get(start..start + s.bytes).unwrap_or(&[]);
-        }
-        at = start + s.bytes;
-    }
-    &[]
+    section_range(blob, sections, name)
+        .and_then(|(s, e)| blob.get(s..e))
+        .unwrap_or(&[])
 }
 
 /// Slot record `i` of a slots payload.
@@ -589,7 +582,12 @@ fn section_lines(a: &[u8], b: &[u8], l: &Layout, labels: [&str; 2], o: &mut Out<
             payload(a, l.sections, s.name),
             payload(b, l.sections, s.name),
         );
-        if let Some(k) = pa.iter().zip(pb).position(|(x, y)| x != y) {
+        if pa != pb {
+            let k = pa
+                .iter()
+                .zip(pb)
+                .position(|(x, y)| x != y)
+                .unwrap_or(pa.len().min(pb.len()));
             let (va, vb) = (
                 pa.get(k).copied().unwrap_or(0),
                 pb.get(k).copied().unwrap_or(0),

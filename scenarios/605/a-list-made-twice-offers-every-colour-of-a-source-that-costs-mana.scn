@@ -1,0 +1,39 @@
+# Card F ({1}: one mana of any colour, once a turn) stands beside Card D ({1}, {T}, 1 life: one mana of
+# any colour), Card E ({T}, 1 life: {G}) and Card G, a land whose mana ability does more beside another
+# of its type. Every colour of Card F can be paid for, so all five are offered, whatever was asked about
+# before them (CR 605.3a, 602.2b, 117.1a). Card B makes a spell cast at it cost {2} more (CR 601.2f).
+scenario a-list-made-twice-offers-every-colour-of-a-source-that-costs-mana
+cites 605.3a
+source cr-rule 605.3a
+seats 2
+format duel
+tag activate mana cost oracle
+def "Card A" oracle cc7dcb89-534b-4e86-abd2-8362855e2f66
+def "Card B" oracle aab55af7-8084-47b6-910f-75a75a6313a4
+def "Card D" oracle 2cc8c24f-cca8-462c-a5ad-1f8662e69a8a
+def "Card E" oracle 351091cb-1263-4202-9447-021c6019cff1
+def "Card F" oracle 9ea58a77-9b2e-4ae2-8a31-a51804900a3b
+def "Card G" oracle c0d20e66-deb6-4a20-a2c1-8a79514e3792
+def "Card C" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+
+[setup]
+life p1 2
+card p2 battlefield "Card B" as @taxed
+card p2 battlefield "Card C" as @plain
+card p1 hand "Card A" as @a
+card p1 battlefield "Card D" as @d
+card p1 battlefield "Card E" as @e
+card p1 battlefield "Card F" as @f
+card p1 battlefield "Card G" as @g
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @f 0
+offered activate @f 1
+offered activate @f 2
+offered activate @f 3
+offered activate @f 4
+castable @a

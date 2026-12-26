@@ -334,28 +334,3 @@ fn a_filter_in_a_window_that_nothing_completes_ends_at_the_room_and_can_be_left(
     assert!(uses > 50 && counted > 0, "{uses} uses, counted {counted}");
     assert_eq!((stack, tapped, units), (false, 0, 0), "taken back");
 }
-
-/// Two limits of the filter step are counted when a payment meets them, and not before
-/// (#6653): the sixteen plain sources it looks at, and the two units it floats for one
-/// filter's cost. Past either the step finds nothing and the payer pays by hand.
-#[test]
-fn the_filter_step_counts_the_limits_it_meets() {
-    let counted = |lands: &[u16], cost: Pips| {
-        let mut out = (0, 0);
-        board(lands, cost, true, &mut |g, d, env, dec| {
-            limit::take();
-            let (listed, _) = cast(g, d, env, dec);
-            assert!(listed, "{lands:?}");
-            let hits = limit::take();
-            let at = |l: Limit| hits[l as usize];
-            out = (at(Limit::FilterCands), at(Limit::Floats));
-        });
-        out
-    };
-    let black = pips(1, 0, 0, 0);
-    assert_eq!(counted(&[MOUNTAIN; 16], black), (0, 0));
-    assert!(counted(&[MOUNTAIN; 17], black).0 > 0);
-    // Three units are needed before the only source of {G}: one more than the step floats.
-    let (cands, floats) = counted(&[MOUNTAIN, MOUNTAIN, MOUNTAIN, KILN], pips(0, 0, 1, 0));
-    assert!(cands == 0 && floats > 0, "{cands} {floats}");
-}

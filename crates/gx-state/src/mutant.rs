@@ -45,6 +45,7 @@ mod live {
     std::thread_local! {
         pub(super) static ON: core::cell::Cell<Option<&'static str>> =
             const { core::cell::Cell::new(None) };
+        pub(super) static COMPARED: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
     }
 }
 
@@ -78,6 +79,21 @@ pub fn one_of(names: &[&'static str]) -> bool {
     }
 }
 
+/// Whether an engine point is on for this thread whose name begins with `group`: [`one_of`] for all
+/// the points of one part of the code.
+#[inline(always)]
+pub fn in_group(group: &str) -> bool {
+    #[cfg(debug_assertions)]
+    {
+        live::ON.get().is_some_and(|on| on.starts_with(group))
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        let _ = group;
+        false
+    }
+}
+
 /// Runs `f` with engine point `name` on (`None`: none), restoring the
 /// previous value afterwards, also when `f` panics (a drop guard).
 #[inline(always)]
@@ -96,6 +112,41 @@ pub fn with<R>(name: Option<&'static str>, f: impl FnOnce() -> R) -> R {
     #[cfg(not(debug_assertions))]
     {
         let _ = name;
+        f()
+    }
+}
+
+/// Whether the engine compares each count that answers for a search with that search: always `false`
+/// without debug assertions, and with them only inside [`compared`], for it costs many times the play.
+#[inline(always)]
+pub fn compares() -> bool {
+    #[cfg(debug_assertions)]
+    {
+        live::COMPARED.get()
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        false
+    }
+}
+
+/// Runs `f` with [`compares`] on for this thread, restoring the previous value afterwards, also when
+/// `f` panics.
+#[inline(always)]
+pub fn compared<R>(f: impl FnOnce() -> R) -> R {
+    #[cfg(debug_assertions)]
+    {
+        struct Restore(bool);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                live::COMPARED.set(self.0);
+            }
+        }
+        let _restore = Restore(live::COMPARED.replace(true));
+        f()
+    }
+    #[cfg(not(debug_assertions))]
+    {
         f()
     }
 }
@@ -378,6 +429,347 @@ pub mod limit {
         #[cfg(not(debug_assertions))]
         {
             [0; COUNT]
+        }
+    }
+}
+
+/// The switch and the counts of the real-step probe (`gx-core`'s `control::real::probe`): while it
+/// is on, a listing makes real steps and takes them back at the places where a payment question may
+/// ask for one, and has to come out the same. Test-only, live with debug assertions, by thread.
+pub mod trial {
+    /// Places of the counts.
+    pub const COUNTS: usize = 13;
+
+    #[cfg(debug_assertions)]
+    mod live {
+        extern crate std;
+        use super::COUNTS;
+        use core::cell::Cell;
+        std::thread_local! {
+            pub(super) static ON: Cell<bool> = const { Cell::new(false) };
+            pub(super) static PLACE: Cell<u32> = const { Cell::new(0) };
+            pub(super) static SEEN: Cell<[u64; COUNTS]> = const { Cell::new([0; COUNTS]) };
+            pub(super) static WRONG: Cell<Option<super::Wrong>> = const { Cell::new(None) };
+            pub(super) static HELD: Cell<[u64; COUNTS]> = const { Cell::new([0; COUNTS]) };
+            pub(super) static FORGETS: Cell<Option<super::Forgets>> = const { Cell::new(None) };
+            pub(super) static COUNTING: Cell<bool> = const { Cell::new(false) };
+            pub(super) static ASKED: Cell<Option<[u32; super::ASKED]>> = const { Cell::new(None) };
+            pub(super) static APART: Cell<Option<super::Apart>> = const { Cell::new(None) };
+        }
+    }
+
+    /// A wrong way to take a trial back, by which a test shows that its checks see one.
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub enum Wrong {
+        /// The `CONTROL` generation stays where the trial left it.
+        KeepsControl,
+        /// Every generation goes back, those that key a view too.
+        RestoresAll,
+        /// Nothing is taken back.
+        KeepsAll,
+    }
+
+    /// The wrong way this thread's trials are taken back; `None`, a constant, without debug
+    /// assertions.
+    #[inline(always)]
+    pub fn wrong() -> Option<Wrong> {
+        #[cfg(debug_assertions)]
+        {
+            live::WRONG.get()
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            None
+        }
+    }
+
+    /// Sets it.
+    pub fn go_wrong(how: Option<Wrong>) {
+        #[cfg(debug_assertions)]
+        live::WRONG.set(how);
+        #[cfg(not(debug_assertions))]
+        let _ = how;
+    }
+
+    /// Whether this thread's listings make trials; `false`, a constant, without debug assertions.
+    #[inline(always)]
+    pub fn armed() -> bool {
+        #[cfg(debug_assertions)]
+        {
+            live::ON.get()
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            false
+        }
+    }
+
+    /// Whether trials are made at the place a listing has come to: at its first eight and then at each
+    /// whose number is a power of two. A listing that asks about one payment after another comes to
+    /// thousands, and one board is looked at at all of them.
+    pub fn here() -> bool {
+        #[cfg(debug_assertions)]
+        {
+            let n = live::PLACE.get() + 1;
+            live::PLACE.set(n);
+            n <= 8 || n.is_power_of_two()
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            false
+        }
+    }
+
+    /// Begins to count the places of [`here`] anew: another listing.
+    pub fn listing() {
+        #[cfg(debug_assertions)]
+        live::PLACE.set(0);
+    }
+
+    /// Turns it on or off and says what it was.
+    pub fn arm(on: bool) -> bool {
+        #[cfg(debug_assertions)]
+        {
+            live::ON.replace(on)
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            let _ = on;
+            false
+        }
+    }
+
+    /// Counts one more at `place`.
+    pub fn count(place: usize) {
+        #[cfg(debug_assertions)]
+        {
+            let mut seen = live::SEEN.get();
+            if let Some(n) = seen.get_mut(place) {
+                *n += 1;
+                live::SEEN.set(seen);
+            }
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            let _ = place;
+        }
+    }
+
+    /// Plays of [`asked`] that are kept.
+    pub const ASKED: usize = 64;
+
+    /// The payment of the play `code` is asked about: kept if [`take_asked`] began that.
+    pub fn asked(code: u32) {
+        #[cfg(debug_assertions)]
+        if let Some(mut all) = live::ASKED.get()
+            && !all.contains(&code)
+            && let Some(to) = all.iter_mut().find(|c| **c == 0)
+        {
+            *to = code;
+            live::ASKED.set(Some(all));
+        }
+        #[cfg(not(debug_assertions))]
+        let _ = code;
+    }
+
+    /// The plays asked about since the last call, 0 for none; and with `on` keeps those to come.
+    pub fn take_asked(on: bool) -> [u32; ASKED] {
+        let none = [0; ASKED];
+        #[cfg(debug_assertions)]
+        {
+            live::ASKED.replace(on.then_some(none)).unwrap_or(none)
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            let _ = on;
+            none
+        }
+    }
+
+    /// Places of [`held`]: boards whose packed rows were held against the rules code.
+    pub const BOARDS: usize = 0;
+    /// Boards with too much for a table.
+    pub const FULL: usize = 1;
+    /// Closed steps made both ways, the same.
+    pub const CLOSED: usize = 2;
+    /// Second closed steps among them.
+    pub const PAIRS: usize = 3;
+    /// Open steps.
+    pub const OPEN: usize = 4;
+    /// Steps whose mana cost the pool does not pay.
+    pub const SHORT: usize = 5;
+    /// Steps that neither allows.
+    pub const CANNOT: usize = 6;
+    /// Steps and picks that a payment around them keeps from being made.
+    pub const KEPT: usize = 7;
+    /// Payment questions counted ([`counting`]).
+    pub const QUESTIONS: usize = 8;
+    /// Those in which nothing but plain mana can be used.
+    pub const PLAIN: usize = 9;
+
+    /// Trials that asked for something nobody could answer.
+    pub const LOST: usize = 10;
+    /// Cards whose way to the stack changes no row, held against the rows there.
+    pub const NEAR: usize = 11;
+    /// Cards whose way there could change one.
+    pub const ASIDE: usize = 12;
+
+    /// What a builder of packed rows that is wrong on purpose forgets.
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub enum Forgets {
+        /// What an object gives to others while it is there.
+        Givers,
+        /// The life a cost takes.
+        Life,
+        /// That a condition reads what is there.
+        Leaving,
+        /// That a condition reads what lands could produce.
+        Lands,
+        /// That an amount counts what is there.
+        CountedLeaving,
+        /// That an amount counts counters.
+        CountedCounters,
+        /// That an amount counts what left this turn.
+        CountedHistory,
+        /// The mana of a triggered mana ability.
+        Heard,
+        /// That the source of a triggered mana ability can leave.
+        HearerLeaves,
+        /// That a condition can read what the walk over the board has no name for.
+        Unnamed,
+        /// That a card on its way to the stack can change what the rows hang on.
+        Moved,
+    }
+
+    impl Forgets {
+        /// Those that a scenario shows. [`Self::Unnamed`] is shown by a test of `gx-core`: no card
+        /// that compiles has such a condition on anything a payment reads.
+        pub const ALL: [Self; 10] = [
+            Self::Givers,
+            Self::Life,
+            Self::Leaving,
+            Self::Lands,
+            Self::CountedLeaving,
+            Self::CountedCounters,
+            Self::CountedHistory,
+            Self::Heard,
+            Self::HearerLeaves,
+            Self::Moved,
+        ];
+    }
+
+    /// Makes the builder of this thread forget `what`; `None`: nothing.
+    pub fn forget(what: Option<Forgets>) {
+        #[cfg(debug_assertions)]
+        live::FORGETS.set(what);
+        #[cfg(not(debug_assertions))]
+        let _ = what;
+    }
+
+    /// Whether it forgets `what`.
+    #[inline(always)]
+    pub fn forgets(what: Forgets) -> bool {
+        #[cfg(debug_assertions)]
+        {
+            live::FORGETS.get() == Some(what)
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            let _ = what;
+            false
+        }
+    }
+
+    /// Whether payment questions are counted on this thread; `set` says so first.
+    pub fn counting(set: Option<bool>) -> bool {
+        #[cfg(debug_assertions)]
+        {
+            if let Some(on) = set {
+                live::COUNTING.set(on);
+            }
+            live::COUNTING.get()
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            let _ = set;
+            false
+        }
+    }
+
+    /// Counts one more packed step at `place`.
+    pub fn held(place: usize) {
+        #[cfg(debug_assertions)]
+        {
+            let mut seen = live::HELD.get();
+            if let Some(n) = seen.get_mut(place) {
+                *n += 1;
+                live::HELD.set(seen);
+            }
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            let _ = place;
+        }
+    }
+
+    /// The counts of [`held`] since the last call.
+    pub fn take_held() -> [u64; COUNTS] {
+        #[cfg(debug_assertions)]
+        {
+            live::HELD.replace([0; COUNTS])
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            [0; COUNTS]
+        }
+    }
+
+    /// A packed step and the rules code that came apart.
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct Apart {
+        /// In what.
+        pub what: &'static str,
+        /// The slot and the ability.
+        pub step: (u16, u8),
+        /// Those of the step made before it.
+        pub before: Option<(u16, u8)>,
+        /// What the records say.
+        pub a: u32,
+        /// What is there.
+        pub b: u32,
+    }
+
+    /// Keeps `x`, the first since the last [`take_apart`].
+    pub fn apart(x: Apart) {
+        #[cfg(debug_assertions)]
+        if live::APART.get().is_none() {
+            live::APART.set(Some(x));
+        }
+        #[cfg(not(debug_assertions))]
+        let _ = x;
+    }
+
+    /// Takes it.
+    pub fn take_apart() -> Option<Apart> {
+        #[cfg(debug_assertions)]
+        {
+            live::APART.take()
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            None
+        }
+    }
+
+    /// The counts since the last call.
+    pub fn take() -> [u64; COUNTS] {
+        #[cfg(debug_assertions)]
+        {
+            live::SEEN.replace([0; COUNTS])
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            [0; COUNTS]
         }
     }
 }

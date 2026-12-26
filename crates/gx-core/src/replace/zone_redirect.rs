@@ -176,6 +176,7 @@ pub(super) fn rewrite<G: EmitStore + ?Sized>(
     if let Some(r) = rows.ev.get_mut(at) {
         *r = ev.with_c(pack_dest(library, Pos::Top));
     }
+    crate::act::entering::changed::drop_after(rows, at + 1);
     // CR 800.4a: a seat that has left has no library to shuffle (phase 3 skips it).
     rows.insert_child(at, crate::act::shuffle::marker(ev.batch, owner, ev.a))?;
     if arg == REVEALED_SHUFFLED {
@@ -221,9 +222,11 @@ fn dredge_ok<G: EmitStore + ?Sized>(
     let milled = staged
         .iter()
         .filter(|r| {
-            r.event_kind() == Some(K::ZoneMove)
-                && r.cause == Cause::Mill as u8
-                && owner_of(g, r.a) == Some(seat)
+            // CR 121.2: a draw before this one takes a card too.
+            r.event_kind() == Some(K::Draw) && r.seat() == seat
+                || r.event_kind() == Some(K::ZoneMove)
+                    && r.cause == Cause::Mill as u8
+                    && owner_of(g, r.a) == Some(seat)
         })
         .count();
     let r = g.regions();

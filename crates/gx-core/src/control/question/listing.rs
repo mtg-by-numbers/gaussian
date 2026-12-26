@@ -289,6 +289,14 @@ impl Listing {
         has
     }
 
+    /// The list is made again from its start (CR 601.2a): what the first one asked takes nothing from it,
+    /// so both have the same mana abilities, however far either was read.
+    pub(in crate::control) fn again(&mut self) {
+        if let Some(kept) = self.keeps() {
+            kept.mana = 0;
+        }
+    }
+
     /// Keeps the answer to `q` while the listing lasts.
     pub fn keep(&mut self, q: Asker, yes: bool) {
         let Some(kept) = self.keeps() else { return };
@@ -313,6 +321,8 @@ pub fn over<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     mana: Option<(u16, &Ability<'_>)>,
     mut cost: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, &mut Asked) -> Result<(), Skip>,
 ) -> Result<Asked, Skip> {
+    #[cfg(debug_assertions)]
+    crate::control::real::probe::here(cx, seat)?;
     let work = part(cx, seat)?;
     let (mut a, mut anew) = match with(cx, seat, 0, &mut cost) {
         Err(Skip::Room) => (Asked::new(), true),

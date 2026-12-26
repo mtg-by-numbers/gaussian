@@ -1,0 +1,36 @@
+# p1 taps Card A (Oracle id 1e1d4d81-4a45-41b5-a781-ae2227b4f4c0) and discards Card C (Oracle
+# id 14c8f55d-d177-4c25-a931-ebeb9e6062a0), and chooses Card B (Oracle id
+# c0ce54a1-14a1-45f3-91d0-c57b581afc63) of p2. Its next two damage to p1 are prevented and p1
+# gains two life.
+scenario a-real-ability-gains-the-life-of-the-next-damage-of-a-chosen-source
+cites 615.5
+source cr-rule 615.5
+seats 2
+format duel
+tag replacement oracle
+def "Card A" oracle 1e1d4d81-4a45-41b5-a781-ae2227b4f4c0
+def "Card B" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @mage
+card p1 hand "Card C" as @paid
+card p2 battlefield "Card B" as @red
+mana p1 {1}{W}{W}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @mage ability 0
+p1 choose @paid
+p1 pass
+p2 pass
+p1 choose @red
+p2 op DEAL_DAMAGE @red p1 2
+
+[expect]
+life p1 22
+zone @paid graveyard
+tapped @mage

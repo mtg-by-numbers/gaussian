@@ -9,23 +9,31 @@
 //! `Color`, `CardType`, `AnyOf`, `Chosen(Color)`) and recipients (`Any`,
 //! `Target`, `Objects` `SameObject`, `Players` `One(You | Target)`).
 //!
+//! A prevention that is followed by as much life, or by as many cards exiled from the
+//! top of the library, damage dealt to its source's controller instead (CR 614.9,
+//! 615.5), and a source that is a target or this object lower to
+//! [`Effect::NextTimeFrom`].
+//!
 //! `Operation::ChooseObjects`, `ObjectSet::DamageSources` and
 //! `ReplacementLimit::NextOccurrence` are exempted via [`exempt`] only inside
-//! an ability where every occurrence sits in a matched pair.
+//! an ability where every occurrence sits in a matched pair, the last also in a
+//! `CreateReplacement` that names its source.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
-use super::Hooks;
+use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::{Refusal, args, filter, kind};
 use gx_ir::effect::{Effect, Recipient};
-use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
+use gx_ir::shield::{NextSource, NextThen, NextTime};
 
 /// None globally: all three kinds are [`exempt`]ed only inside matched pairs.
 pub const KINDS: &[&str] = &[];
 
 /// Census exemption hook (`pair` is called from `ability::instructions`).
 pub const HOOKS: Hooks = Hooks {
+    effect: Some(effect),
     exempt: Some(exempt),
     ..Hooks::NONE
 };
@@ -120,6 +128,133 @@ fn prevents_all_only(body: &Value) -> bool {
         && crate::lower::replace::prevents_all(field(ma, "change"))
 }
 
+/// What a body that is no prevention or redirect alone does (CR 614.9, 615.5):
+/// "that damage is dealt to that source's controller instead", or a prevention of
+/// all of it that is followed by as much life or as many exiled cards.
+fn followed(body: &Value) -> Option<NextThen> {
+    if !keys(body, &["instructions"]) {
+        return None;
+    }
+    let of = |i: &Value| {
+        (kind(i) == Some("Effect") && keys(args(i), &["operation", "result"]))
+            .then(|| result_id(field(args(i), "result")))
+            .flatten()
+    };
+    let list = field(body, "instructions").arr()?;
+    let (first, last) = (list.first()?, list.last()?);
+    if of(last)? < UNUSED {
+        return None;
+    }
+    let modify = field(args(first), "operation");
+    let change = field(args(modify), "change");
+    if kind(modify) != Some("ModifyEvent") || !keys(args(modify), &["change"]) {
+        return None;
+    }
+    if list.len() == 1 {
+        return to_dealer(change).then_some(NextThen::ToItsController);
+    }
+    let much = |n: &Value| {
+        kind(n) == Some("Performed") && result_id(args(n)).is_some_and(|r| of(first) == Some(r))
+    };
+    let then = field(args(last), "operation");
+    let a = args(then);
+    let you = |p: &Value| filter::player_set(p).ok() == Some(PlayerSet::One(PlayerRef::You));
+    if list.len() != 2 || !crate::lower::replace::prevents_all(change) {
+        return None;
+    }
+    match kind(then) {
+        Some("GainLife") if keys(a, &["amount", "players"]) => {
+            (much(field(a, "amount")) && you(field(a, "players"))).then_some(NextThen::GainLife)
+        }
+        Some("Move") => exiles_top(a, much, you).then_some(NextThen::ExileTop),
+        _ => None,
+    }
+}
+
+/// Whether `change` deals all the damage to the controller of its source.
+fn to_dealer(change: &Value) -> bool {
+    let r = field(change, "RedirectDamage");
+    let to = field(r, "recipients");
+    let who = args(args(to));
+    keys(r, &["amount", "recipients"])
+        && field(r, "amount").str() == Some("All")
+        && kind(to) == Some("Players")
+        && kind(args(to)) == Some("One")
+        && kind(who) == Some("ControllerOf")
+        && kind(args(who)) == Some("Damage")
+        && args(args(who)).str() == Some("Source")
+}
+
+/// Whether the arguments of a `Move` put `much` cards of the top of your library
+/// into exile, face up and nothing more.
+fn exiles_top(a: &Value, much: impl Fn(&Value) -> bool, you: impl Fn(&Value) -> bool) -> bool {
+    let none = |v: &Value| v.arr().is_some_and(<[_]>::is_empty);
+    let exile = field(field(a, "destination"), "Exile");
+    let arrival = field(exile, "arrival");
+    let take = args(field(a, "objects"));
+    let zone = args(field(take, "objects"));
+    let owner = field(field(zone, "scope"), "Players");
+    keys(a, &["destination", "objects", "qualifiers"])
+        && none(field(a, "qualifiers"))
+        && field(exile, "visibility").str() == Some("FaceUp")
+        && none(field(arrival, "counters"))
+        && none(field(arrival, "states"))
+        && kind(field(a, "objects")) == Some("Take")
+        && much(field(take, "count"))
+        && field(take, "from").str() == Some("Top")
+        && kind(field(take, "objects")) == Some("Zone")
+        && kind(field(zone, "filter")) == Some("Any")
+        && field(owner, "zone").str() == Some("Library")
+        && you(field(owner, "players"))
+}
+
+/// The `CreateReplacement` arguments `ra` of one source's next damage this turn, as
+/// its damage event and what it does; `source` tests the event's source kind.
+fn next_time(
+    ra: &Value,
+    source: impl Fn(Option<&str>) -> bool,
+) -> Option<(&Value, NextThen)> {
+    let ev = field(ra, "event");
+    let dmg = field(ev, "Damage");
+    let body = field(ra, "body");
+    let ok = keys(ra, CREATE_KEYS)
+        && field(ra, "duration").str() == Some("EndOfTurn")
+        && field(ra, "limit").str() == Some("NextOccurrence")
+        && keys(ev, &["Damage"])
+        && keys(dmg, DAMAGE_KEYS)
+        && field(dmg, "grouping").str() == Some("SourceRecipient")
+        && field(dmg, "kind").str() == Some("Any")
+        && source(field(dmg, "source_kind").str())
+        && field(dmg, "subject").str() == Some("Recipient");
+    let then = match followed(body) {
+        Some(then) => then,
+        None if prevents_all_only(body) => NextThen::Prevented,
+        None => return None,
+    };
+    ok.then_some((dmg, then))
+}
+
+/// "The next time target creature (this creature) would deal damage this turn,
+/// prevent that damage" and what follows (CR 609.7, 615.5, 615.8).
+fn named(ra: &Value) -> Option<Result<Effect, Refusal>> {
+    let (dmg, then) = next_time(ra, |k| matches!(k, Some("Any" | "Permanent")))?;
+    let sources = field(dmg, "sources");
+    if kind(sources) != Some("SameObject") {
+        return None;
+    }
+    let from = match filter::obj_ref(args(sources)) {
+        Ok(o @ (ObjRef::Target(_) | ObjRef::Source)) => NextSource::Object(o),
+        _ => return None,
+    };
+    let to = recipient(field(dmg, "recipients"))?;
+    Some(to.map(|to| Effect::NextTimeFrom(Box::new(NextTime { from, to, then }))))
+}
+
+/// This lane's operation hook: a [`named`] source.
+fn effect(k: &str, a: &Value) -> Answer<Effect> {
+    (k == "CreateReplacement").then(|| named(a)).flatten()
+}
+
 fn matches_chosen_source(sources: &Value, res: u64) -> bool {
     let inner = args(sources);
     let ra = args(inner);
@@ -181,10 +316,11 @@ fn matched(ins: &[Value], at: usize) -> Option<Result<Effect, Refusal>> {
     let ev = field(ra, "event");
     let dest = super::prevent_next::redirect_dest(field(ra, "body"));
     let dmg = field(ev, "Damage");
+    let then = next_time(ra, |k| k == Some("Any")).map(|(_, then)| then);
     if !keys(ra, CREATE_KEYS)
         || field(ra, "duration").str() != Some("EndOfTurn")
         || field(ra, "limit").str() != Some("NextOccurrence")
-        || (!prevents_all_only(field(ra, "body")) && dest.is_none())
+        || (then.is_none() && dest.is_none())
         || !keys(ev, &["Damage"])
         || !keys(dmg, DAMAGE_KEYS)
         || field(dmg, "grouping").str() != Some("SourceRecipient")
@@ -213,6 +349,10 @@ fn matched(ins: &[Value], at: usize) -> Option<Result<Effect, Refusal>> {
     if dest == Some(gx_ir::shield::RedirectTo::Source) {
         return Some(Err("engine:redirect from a chosen source to this".into()));
     }
+    if let Some(then @ (NextThen::GainLife | NextThen::ExileTop | NextThen::ToItsController)) = then {
+        let from = NextSource::Chosen(sources);
+        return Some(to.map(|to| Effect::NextTimeFrom(Box::new(NextTime { from, to, then }))));
+    }
     Some(to.map(|to| {
         super::prevent_next::redirected(Effect::PreventNextFromChosenSource { sources, to }, dest)
     }))
@@ -231,12 +371,13 @@ fn exempt(a: &Value, k: &str) -> bool {
         "ReplacementLimit::NextOccurrence" => 2,
         _ => return false,
     };
-    let mut counts = [0usize; 4]; // [choose, damage_sources, next_occ, pairs]
+    let mut counts = [0usize; 5]; // [choose, damage_sources, next_occ, pairs, named]
     tally(a, &mut counts);
-    counts[3] > 0 && counts[idx] == counts[3]
+    let lowered = counts[3] + if idx == 2 { counts[4] } else { 0 };
+    lowered > 0 && counts[idx] == lowered
 }
 
-fn tally(v: &Value, n: &mut [usize; 4]) {
+fn tally(v: &Value, n: &mut [usize; 5]) {
     match v {
         Value::Arr(xs) => {
             for (i, x) in xs.iter().enumerate() {
@@ -247,6 +388,9 @@ fn tally(v: &Value, n: &mut [usize; 4]) {
         Value::Obj(kv) => {
             n[0] += usize::from(kind(v) == Some("ChooseObjects"));
             n[1] += usize::from(kind(v) == Some("DamageSources"));
+            n[4] += usize::from(
+                kind(v) == Some("CreateReplacement") && matches!(named(args(v)), Some(Ok(_))),
+            );
             kv.iter().for_each(|(_, x)| tally(x, n));
         }
         Value::Str(s) if s == "NextOccurrence" => n[2] += 1,

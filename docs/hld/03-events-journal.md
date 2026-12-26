@@ -585,7 +585,9 @@ A savepoint holds, on the caller's stack, the buffer head, the control header an
 
 Releasing it keeps its records for the newest mark and puts the enclosing frame line back. Undoing back to it restores its records newest first, truncates the buffer to its head, zeroes frame bytes above its `used`, restores the control header and decision record and, under `Full`, the log; keep records pushed since it are dropped, since the batch they came with is undone whole.
 
-A savepoint lives within one batch and never across a decision, so `save_used` is zero at every decision and the blob and hash see the same bytes.
+A trial (`control::real`, [05](05-cast-resolve.md#real-steps-inside-a-listing)) takes one while a decision is pending and undoes back to it inside the same listing. It then puts the `CONTROL` generation back, since the undo raises it and the pending decision is tagged with it.
+
+A savepoint lives within one batch or one trial and never across a decision, so `save_used` is zero at every decision and the blob and hash see the same bytes.
 
 Under `Full`, while a mark is open, each change of `save_used` is logged as a
 `SaveLine` row carrying the line after it (`a`): the line a guard's savepoint
@@ -1004,7 +1006,7 @@ source's `ObjRef`, value the recipient's 16-bit link tag (`gx-core/src/trigger/l
 It is the shape of the combat-damage seat record `DAMAGE_SEAT` (`marks.rs`), written beside the damage
 row in the same batch (`gx-core/src/act/toxic.rs`). Rejected: a journal scan (the `NoJournal` and
 `Undo` modes that search and the bench run keep no history to scan), a new store region (the four-seat
-store has 1,344 B left, [01](01-store-identity-zones.md#byte-ledger)) and a per-object field (a pair has
+store has no byte left, [01](01-store-identity-zones.md#byte-ledger)) and a per-object field (a pair has
 no bound per object).
 
 <details>

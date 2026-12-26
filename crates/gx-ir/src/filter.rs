@@ -169,6 +169,12 @@ pub enum ObjRef {
     /// [`ObjRef::AttachedToSourceLki`] does: "the permanent enchanted Equipment
     /// is attached to". It reads nothing when either link is absent.
     HostOfSourceHost,
+    // #7292 (CR 608.2c, 608.2f)
+    /// The object an enclosing "for each object" instruction
+    /// ([`ForEachObj`](crate::each::ForEachObj)) is at, by its binding.
+    Bound(u8),
+    /// The object that one is attached to, or was last (CR 301.5, 303.4, 608.2h).
+    HostOfBound(u8),
 }
 
 /// One player the ability names.
@@ -496,6 +502,45 @@ pub enum Filter {
     /// from "another target", a word of its own, because a copy may leave the second
     /// kind's target unchanged though illegal (CR 707.10c), never the first kind's.
     WordPlace(u8),
+    // #7328 face-down object state (CR 708.2, 406.3; D-LABEL append)
+    /// The object is face down (CR 708.2, 406.3): a face-down permanent on the
+    /// battlefield, a face-down spell on the stack, or a face-down exiled card.
+    /// Face-up objects are expressed as `Filter::Not(Box::new(Filter::FaceDown))`.
+    FaceDown,
+    // #2735 the other side of a block pair (D-LABEL append)
+    /// The object is a creature blocking the named one (CR 509.1g): the other side of
+    /// [`Filter::BlockedBy`], read from the combat as it is; an object that has left is
+    /// out of every pair (CR 506.4).
+    BlockingObject(ObjRef),
+    // #7304 abilities on the stack (D-LABEL append)
+    /// The object is an ability on the stack of the named sort (CR 113.1, 113.3,
+    /// 405.1): never a spell, and never a mana ability, which does not use the
+    /// stack (CR 605.3b).
+    StackAbility(StackAbility),
+    /// The object is an ability on the stack whose source matches the filter
+    /// (CR 113.7): the source as it is now, or as it last existed once it has
+    /// left the zone it was in (CR 113.7a, 608.2h). A spell never matches.
+    AbilityOf(Box<Filter>),
+    /// The spell or ability has a player target (CR 115.1, 115.9b): any player, or one
+    /// that stands in the relation to the filter's "you".
+    HasTargetPlayer(Option<Relation>),
+    /// The spell or ability has one target: one instance of the word was answered, whatever
+    /// became of the target since (CR 115.9a).
+    SingleTarget,
+    /// Every target of the spell or ability is one same object or player (CR 115.9c): it
+    /// "targets only" what the filter beside this one describes.
+    OneSameTarget,
+}
+
+/// The sort of ability a [`Filter::StackAbility`] names (CR 113.3b, 113.3c).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum StackAbility {
+    /// Any ability.
+    Any,
+    /// An activated ability (CR 602.1), a loyalty ability among them (CR 606.1).
+    Activated,
+    /// A triggered ability (CR 603.1).
+    Triggered,
 }
 
 /// The permanents whose colours a [`Filter::SharesColourAmong`] reads.
@@ -603,6 +648,12 @@ pub enum ObjSet {
     /// that effect began ("untap them" after a change of control over a set;
     /// CR 608.2c, 611.2c).
     Affected(u8),
+    // #7488 what a put makes, as it enters (D-LABEL append)
+    /// The objects the body's put onto the battlefield at index `.0` makes, as they
+    /// enter: only a `Continuous` right after that put affects them, for an effect that
+    /// says they "are" or "have" something (CR 611.2e). One that says they "become" or
+    /// "gain" it is over [`Self::Created`], once they are there.
+    Entering(u8),
 }
 
 /// The payload of [`ObjSet::ChosenUpTo`].

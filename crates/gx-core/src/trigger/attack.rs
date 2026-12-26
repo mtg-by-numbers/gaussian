@@ -340,6 +340,23 @@ pub(super) fn member_key(
     event_key(ev).map_or(0, |s| u16::from(s) + 1)
 }
 
+/// The amount of the leader `e` of `ev`: of a per-player attack row it names the player
+/// attacked, who is its "that player" (CR 508.3b, 603.2); any other keeps `amount`.
+#[inline]
+pub(super) fn leader_amount(
+    prog: &dyn gx_view::derive::Program,
+    e: &gx_state::store::d08_triggers::TrigEntry,
+    ev: &Event,
+    amount: u16,
+) -> u16 {
+    let attack = ev.kind == gx_state::event::EventKind::DeclareAttacker as u8;
+    if attack && e.flags & gx_view::trig_index::flags::BATCH != 0 {
+        member_key(prog, e, ev)
+    } else {
+        amount
+    }
+}
+
 /// The key a group member must share with its leader's event (see
 /// [`member_key`]); the leader's own, from its event row.
 pub(super) fn leader_key(ev: &Event) -> u16 {

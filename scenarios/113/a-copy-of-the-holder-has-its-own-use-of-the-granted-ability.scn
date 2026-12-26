@@ -1,0 +1,65 @@
+# CR 113.2c, 707.2: Card G (Oracle id d5e5cf55-eb9e-4f01-9056-791215411b27) grants
+# Card E (Oracle id 68954295-54e3-4303-a6bc-fc4547a4e3a3) a once-each-turn tap trigger.
+# After Card E uses its instance, Card M (Oracle id 42226b87-0746-4ebf-9fd0-108d508462af)
+# enters as a copy of Card E. As a separate permanent (CR 707.2), the copy has its own
+# use of the granted ability while Card E's stays spent.
+scenario a-copy-of-the-holder-has-its-own-use-of-the-granted-ability
+cites 113.2c
+source cr-rule 113.2c
+seats 4
+format commander
+def "Card G" oracle d5e5cf55-eb9e-4f01-9056-791215411b27
+def "Card E" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Card M" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+
+[setup]
+card p1 battlefield "Card G" as @g
+card p1 battlefield "Card E" as @e
+card p1 hand "Card M" as @copy
+mana p1 {3}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op TAP @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 1
+untapped @e
+counter @e +1/+1 1
+
+# Card M enters as a copy of Card E and gets its own use of the granted trigger.
+[actions]
+p1 cast @copy
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @e
+p1 op TAP @copy
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 2
+untapped @copy
+counter @copy +1/+1 1
+
+# Card E's own use is still spent.
+[actions]
+p1 op TAP @e
+
+[expect]
+events TriggerPend 2
+tapped @e
+counter @e +1/+1 1

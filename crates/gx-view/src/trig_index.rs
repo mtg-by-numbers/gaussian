@@ -38,9 +38,11 @@ use gx_state::zone::{self, ZoneClass, status};
 
 mod hear;
 mod last;
-pub use last::{each as removal_each, mode as removal_mode};
+pub use last::{each as removal_each, mode as removal_mode, put_each};
 pub mod rows;
 pub use hear::may_hear;
+pub(crate) use rebuild::grant::is_once_each_turn;
+pub use rebuild::grant::{GRANT_TS_MASK, is_grant_row};
 use rows::set_from_bytes;
 
 /// This view's id in derive's dependency order (D4).
@@ -193,6 +195,9 @@ pub use classes::zone_classes;
 pub mod counters {
     /// This event is counters being put, not damage.
     pub const THIS: u8 = 0x10;
+    /// Each counter put is an occurrence of its own (CR 603.2c); on a removal
+    /// row the bit is one of its mode code's.
+    pub const EACH: u8 = 0x04;
     /// The counter is -1/-1; clear for +1/+1 (CR 122.1a).
     pub const MINUS: u8 = 0x20;
     /// "This ability triggers only once each turn" (CR 603.2h).

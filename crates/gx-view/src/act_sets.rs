@@ -164,12 +164,19 @@ pub fn try_classify(
     let face = chars::ability_face(prog, chars::copies(v.ce_orders), s, v.chars, si);
     let mut m = [0u8; 3];
     let mut own = 0u8;
-    for i in 0..face.map_or(0, |_| MAX_ABILITIES) {
-        let Some(ab) = face.and_then(|(card, face)| prog.ability(card, face, i)) else {
-            break;
-        };
-        own = i + 1;
-        put_bits(&mut m, i, &ab);
+    if let Some((card, f_idx)) = face {
+        if let Some((pm, pown)) = prog.printed_ability_masks(card, f_idx) {
+            m = pm;
+            own = pown;
+        } else {
+            for i in 0..MAX_ABILITIES {
+                let Some(ab) = prog.ability(card, f_idx, i) else {
+                    break;
+                };
+                own = i + 1;
+                put_bits(&mut m, i, &ab);
+            }
+        }
     }
     let granted = chars::grants_at(v.chars, si).1 != 0;
     let has_sub = chars::flags_at(v.chars, si) & ch_flag::SUBTYPES != 0;

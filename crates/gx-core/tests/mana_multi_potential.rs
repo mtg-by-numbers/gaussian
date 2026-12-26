@@ -578,14 +578,9 @@ fn spending_a_multi_source_removes_it() {
         ],
         "each of 4 sacrificing multi sources offers {{R}}{{R}} only for {{R}}x8"
     );
-    // Exact recompute per slot (`SlotPot::overflowed = true`):
-    // T=2 -> 12 ability reads, T=4 -> 40 ability reads (listing reads the
-    // window's stuck bit, set when it opened, instead of running `stuck`: 4
-    // and 8 reads fewer than before). Once a window: the payment judge's question for the
-    // hidden {G}{G}, which also answers whether {G}{G} pays too.
-    // A debug build asks the judge once more, to check that nothing listed loses.
-    let check = if cfg!(debug_assertions) { (4, 8) } else { (0, 0) };
-    assert_eq!((reads2, reads4), (18 + check.0, 52 + check.1));
+    // The window reads the board once and asks about each ability from that reading: four ability
+    // reads a source, and no more a source where there are more of them.
+    assert_eq!((reads2, reads4), (8, 16));
 }
 
 /// CR 601.2g: declared capacity limits (`MULTI = 8` distinct buckets,

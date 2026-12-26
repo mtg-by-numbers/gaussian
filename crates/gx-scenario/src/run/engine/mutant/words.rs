@@ -73,7 +73,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::AbilityTargetsDropped, &["115.1c"]),
     (M::TriggerTargetsDropped, &["115.1d", "603.3d"]),
     (M::SubtypeEffectsDropped, &["613.1d"]),
-    (M::SourceNeverTarget, &["115.5"]),
     (M::AnyTargetPlayersOnly, &["115.4"]),
     (M::TargetZonesWidened, &["115.2", "109.2"]),
     (M::OpponentsAreEveryone, &["102.2"]),
@@ -86,6 +85,11 @@ pub const ALL: &[(M, &[&str])] = &[
 /// the DSL scenario of CR 702.1d only (the real-Oracle one is killed by an
 /// engine point of its own, `cr_702_keyword_points`).
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::SourceNeverTarget,
+        &["115.5"],
+        &["a-spell-is-not-its-own-target"],
+    ),
     (
         M::FilterKeywordIgnored,
         &["702.1d"],

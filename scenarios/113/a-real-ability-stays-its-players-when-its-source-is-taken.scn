@@ -1,0 +1,70 @@
+# The player who activated an ability controls it, whoever controls its source by then (CR 113.8).
+# p2 takes the creature after p1 activated it: p1 may still copy the ability from a creature
+# source that p1 controls.
+# Real Oracle cards:
+# - Stand-in Prodigy (1091c83a-a4b9-457f-a69a-9a44a7e10759): a creature, {1}, {T}: copy target ability you control from a creature source.
+# - Stand-in Sparker (29b3cb3e-aeb1-43eb-8095-9f7881aa34bd): a red 1/1 creature, {T}: 1 damage to any target.
+# - Stand-in Turncoat (634d6357-af76-4e25-8c63-81522bc726f5): an instant, gain control of target creature until end of turn.
+scenario a-real-ability-stays-its-players-when-its-source-is-taken
+cites 113.8 113.7
+source cr-rule 113.8
+seats 4
+format commander
+tag stack copy ability control oracle multiplayer
+def "Stand-in Prodigy" oracle 1091c83a-a4b9-457f-a69a-9a44a7e10759
+def "Stand-in Sparker" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Stand-in Turncoat" oracle 634d6357-af76-4e25-8c63-81522bc726f5
+
+[setup]
+card p1 battlefield "Stand-in Prodigy" as @prod
+card p1 battlefield "Stand-in Sparker" as @spark
+card p2 hand "Stand-in Turncoat" as @turn
+await-ability @ping @spark
+mana p1 {1}
+mana p2 {4}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @spark target p3
+p1 pass
+p2 cast @turn target @spark
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+controller @spark p2
+live @ping
+offered activate @prod 0
+
+[actions]
+p1 activate @prod
+
+[expect]
+offered target @ping
+
+[actions]
+p1 choose target @ping
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 39
+life p4 39

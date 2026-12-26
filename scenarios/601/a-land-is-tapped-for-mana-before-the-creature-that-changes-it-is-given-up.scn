@@ -4,7 +4,8 @@
 # lands (Oracle id 02418479-9455-417f-a6a1-004356faff37) that add {W} or {U} by themselves.
 # A real {R}{W} spell (Oracle id 5fe2ed67-55a6-4816-910f-0e3c38ea06a6) can be paid in one
 # order: one land adds {R} while the effect lasts, the creature is given up, and the other
-# land adds {W} (CR 601.2g, 605.3a, 611.3b).
+# land adds {W} (CR 601.2g, 605.3a, 611.3b). The player taps the first land, and automatic
+# payment does the rest.
 scenario a-land-is-tapped-for-mana-before-the-creature-that-changes-it-is-given-up
 cites 601.2g
 source cr-rule 601.2g
@@ -41,13 +42,8 @@ offered activate @l1 2
 p1 activate @l1 ability 2
 
 [expect]
-offered activate @altar 0
-not-offered choose abandon
-
-[actions]
-p1 activate @altar sacrifice @changer
-
-[expect]
+zone @changer graveyard
+tapped @l2
 decision p1 priority
 zone @h0 stack
 pool p1 2

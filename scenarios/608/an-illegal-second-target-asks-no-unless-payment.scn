@@ -1,0 +1,53 @@
+# CR 608.2b, 118.12a: a two-target spell returns one creature and returns a
+# second unless its controller pays one mana (Oracle id
+# 626882c5-15a8-43ea-ab08-33a7e949c88c). When the second target leaves before
+# resolution while the first stays legal, the spell still returns the first and
+# asks no payment of anyone.
+scenario an-illegal-second-target-asks-no-unless-payment
+cites 608.2h 118.12a
+source cr-rule 608.2b
+seats 4
+format commander
+tag resolve target cost oracle multiplayer
+def "Stand-in Bounce" oracle 626882c5-15a8-43ea-ab08-33a7e949c88c
+def "Stand-in Doom" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Bounce" as @bounce
+card p2 battlefield "Stand-in Bear" as @a
+card p3 battlefield "Stand-in Bear" as @b
+card p4 hand "Stand-in Doom" as @doom
+mana p1 {U}{U}{U}
+mana p3 {U}
+mana p4 {1}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bounce target @a target @b
+p1 pass
+p2 pass
+p3 pass
+p4 cast @doom target @b
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+zone @a hand
+zone @b graveyard
+zone @bounce graveyard
+zone @doom graveyard
+pool p1 1
+pool p3 1

@@ -14,7 +14,7 @@ group! {
     /// graveyard ("return target creature card and target land card"), so the
     /// second named card stays where it was (CR 601.2c).
     NamedGraveyardFirstOnly,
-    /// A union-batch single-object arm deduplicates against earlier arms with
+    /// A union-batch single-object or single-seat arm deduplicates against earlier arms with
     /// `JUMP_IF_NOT` + `JUMP` instead of `JUMP_IF`, so an illegal earlier
     /// target's dead comparison register skips remaining legal targets
     /// (CR 608.2b).
@@ -57,7 +57,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (M::AdventureInsetTakesMainTypes, "gx-compile::layout"),
     (M::NamedGraveyardFirstOnly, "gx-compile::routine::members"),
-    (M::UnionBatchDeadPrevSkips, "gx-compile::routine::members"),
+    (M::UnionBatchDeadPrevSkips, "gx-compile::routine::guards"),
     (
         M::SeparateActsAreOneUnion,
         "gx-compile::routine::flow::union",

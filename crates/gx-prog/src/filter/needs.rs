@@ -96,14 +96,17 @@ pub const fn of_atom(kind: u8) -> u16 {
         | atom::UNBLOCKED
         | atom::HAD_TO_ATTACK
         | atom::BLOCKED_BY_SOURCE
+        | atom::BLOCKING_SOURCE
         | atom::ENTERED_THIS_TURN
         | atom::WAS_DEALT_DAMAGE_THIS_TURN
         | atom::ATTACKED_THIS_TURN
         | atom::DEALT_DAMAGE_THIS_TURN
         | atom::ACTIVATED_THIS_TURN
         | atom::SADDLED
+        | atom::STACK_FACT
         | atom::ARRIVED_THIS_TURN => DEFENDER,
-        atom::BLOCKED_BY_TARGET => DEFENDER | TARGETS,
+        atom::BLOCKED_BY_TARGET | atom::BLOCKING_TARGET => DEFENDER | TARGETS,
+        atom::BLOCKING_EVENT_OBJECT => DEFENDER | EVENT_PLAYER,
         atom::CONVOKED_SOURCE => DEFENDER | MARK,
         atom::EVENT_GROUP => EVENT_GROUP,
         atom::TARGET_REF
@@ -151,8 +154,10 @@ pub(super) const fn extra_reads(
         // CR 506.4c: the combat row's target and its planeswalker's controller.
         atom::ATTACKING_SEAT_OR_WALKER => (cf::CHARS_CONTROLLER, f::COMBAT, 0),
         // CR 509.1h, 509.2: combat rows and block pairs.
-        atom::BLOCKED_BY_SOURCE => (0, f::COMBAT, f::COMBAT),
-        atom::BLOCKED_BY_TARGET => (0, f::COMBAT, 0),
+        atom::BLOCKED_BY_SOURCE | atom::BLOCKING_SOURCE => (0, f::COMBAT, f::COMBAT),
+        atom::BLOCKED_BY_TARGET | atom::BLOCKING_TARGET => (0, f::COMBAT, 0),
+        // CR 603.2: and the event group the stack object holds.
+        atom::BLOCKING_EVENT_OBJECT => (0, f::COMBAT, f::COMBAT | f::STACK),
         // CR 702.51c: the source's convoke link rows.
         atom::CONVOKED_SOURCE => (0, 0, f::LINK),
         atom::ENTERED_THIS_TURN
@@ -168,6 +173,12 @@ pub(super) const fn extra_reads(
         }
         // CR 120.3a, 510.2: the candidate's own per-turn seat rows.
         atom::DEALT_DAMAGE_TO_PLAYER => (0, f::LINK, f::LINK),
+        // CR 113.7, 113.7a: the characteristics of an ability's source.
+        atom::STACK_FACT => (
+            cf::CHARS_TYPES | cf::CHARS_COLORS | cf::CHARS_SUBTYPES,
+            f::STACK | f::ZONE,
+            0,
+        ),
         // CR 700.9: the attachment chain, the counter cells, each attachment's
         // types and controller, and the host's controller.
         atom::WORN => (

@@ -266,3 +266,45 @@ fn noise_alpha_and_fpu_are_off_by_default_deterministic_and_zero_alloc() {
     assert_eq!(low, outcome(&mut tree, r, fx.program(), SEED, &noisy(ONE as u32 / 4)));
     assert_eq!(cut, outcome(&mut tree, r, fx.program(), SEED, &fpu));
 }
+
+#[test]
+fn reused_scratch_and_lazy_snaps_match_fresh_searcher_and_zero_alloc_on_repeat() {
+    let _g = super::GATE.read().unwrap_or_else(|e| e.into_inner());
+    let Some(fx) = roots::build() else {
+        return;
+    };
+    let mut reused = Searcher::new(fx.program());
+    let r = multi_visit_root(&fx, &mut reused, 24);
+
+    // Run with payment plans + lazy node cache enabled first to populate scratch/snaps.
+    let planned = Config {
+        sims: 24,
+        stop_early: false,
+        payment_plans: 4,
+        node_cache: 16,
+        ..Config::DEFAULT
+    };
+    let a_reused = outcome(&mut reused, r, fx.program(), SEED, &planned);
+    let mut fresh_a = Searcher::new(fx.program());
+    let a_fresh = outcome(&mut fresh_a, r, fx.program(), SEED, &planned);
+    assert_eq!(a_reused, a_fresh, "planned search disagreed with fresh searcher");
+
+    // Immediately follow with payment_plans=1 on the same Searcher so any stale
+    // `sim_plans`/`sim_cands`/`sim_trail` or lazy `SnapBuf` mismatch would show up.
+    let plain = Config {
+        sims: 24,
+        stop_early: false,
+        payment_plans: 1,
+        node_cache: 16,
+        ..Config::DEFAULT
+    };
+    let b_reused = outcome(&mut reused, r, fx.program(), SEED.wrapping_add(1), &plain);
+    let mut fresh_b = Searcher::new(fx.program());
+    let b_fresh = outcome(&mut fresh_b, r, fx.program(), SEED.wrapping_add(1), &plain);
+    assert_eq!(b_reused, b_fresh, "plain search after planned disagreed with fresh searcher");
+
+    // Once lazy `SnapBuf` slots are materialized for this search, a repeat run allocates nothing.
+    let _guard = gx_alloc::check::arm();
+    let b_repeat = outcome(&mut reused, r, fx.program(), SEED.wrapping_add(1), &plain);
+    assert_eq!(b_repeat, b_reused);
+}

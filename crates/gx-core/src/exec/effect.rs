@@ -45,7 +45,7 @@ use gx_view::derive::Source;
 
 use super::{Exec, ExecError, Routine, SEAT_LIMIT, live, live_existing};
 
-mod arrival;
+pub(crate) mod arrival;
 mod designated;
 mod full_records;
 mod full_sets;
@@ -219,6 +219,9 @@ impl Exec<'_> {
         let form = Self::imm(c);
         if super::shield::once_source(form) {
             return self.once_source_shield_step(g, routine, ins, pc);
+        }
+        if form == gx_prog::op::SHIELD_SKIP_STEP_THIS_TURN {
+            return self.skip_step_shield(g, routine, ins, pc);
         }
         let rider = super::shield::redirect_rider(form);
         let plain = form == gx_prog::op::SHIELD_PLAIN || rider.is_some();
@@ -510,7 +513,7 @@ impl Exec<'_> {
         if set == 0 && !live_scope && !suspect && !ring && dur_kind == dur::INDEFINITE {
             self.end_superseded(g, &rec, pc)?;
         }
-        self.stage_record(g, rec, set, pc)?;
+        self.stage_record(g, rec, (set, ctr), pc)?;
         self.drop_arrival_triggers(g, (rid, part, set), pc)
     }
 
@@ -611,7 +614,7 @@ impl Exec<'_> {
         &mut self,
         g: &mut G,
         mut rec: CeRecord,
-        set: usize,
+        (set, ctr): (usize, u8),
         pc: u16,
     ) -> Result<(), ExecError> {
         let (recs, sets) = self.claimed();
@@ -680,7 +683,17 @@ impl Exec<'_> {
             return Err(stall);
         }
         rest.copy_from_slice(tail);
-        let ev = Event::new(K::CeAdd, 0).with_a(at as u32).with_c(k as u32);
+        let mut ev = Event::new(K::CeAdd, 0).with_a(at as u32).with_c(k as u32);
+        // CR 611.2e: what replaces the entry reads the object as it enters.
+        if set == 0 && self.entering_in_batch(g, rec.scope) {
+            if arrival::keeps_enter_triggers()
+                && arrival::removes_all(self.work.derive.prog, rec.routine, rec.part)
+            {
+                return Ok(());
+            }
+            let if_creature = rec.dur_kind == dur::INDEFINITE && ctr == 1;
+            ev = crate::act::entering::changed::row(ev, (rec.routine, rec.part), if_creature);
+        }
         self.stage(ev, pc)?;
         self.payload += n;
         Ok(())

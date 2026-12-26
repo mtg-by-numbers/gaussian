@@ -1,0 +1,40 @@
+# Automatic payment, and a ward of {3} to be paid as its trigger resolves (CR 702.21a, 118.12a), with two
+# lands and an artifact that makes {U}{B} for {1} and its tap: exactly the {3}. One land pays for the
+# artifact, and no other question is asked (CR 601.2g, 605.3a, 608.2c).
+scenario automatic-payment-pays-a-ward-through-an-artifact-that-costs-mana
+cites 605.3a
+source cr-rule 605.3a
+seats 2
+format duel
+tag keyword ward trigger mana oracle
+def "Warded Frog" oracle dfb13eca-55fd-4ac6-aee3-2bdbfe9e1c4e
+def "Shatter Bolt" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Waste" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+def "Tarn Seal" oracle 7d881c57-0bd9-4c57-aa4a-b10808b86143
+
+[setup]
+autopay
+card p2 battlefield "Warded Frog" as @frog
+card p1 battlefield "Waste" as @w1
+card p1 battlefield "Waste" as @w2
+card p1 battlefield "Tarn Seal" as @seal
+card p1 hand "Shatter Bolt" as @bolt
+mana p1 {B}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bolt target @frog
+p1 pass
+p2 pass
+p1 choose 1
+
+[expect]
+decision p1 priority
+zone @bolt stack
+count p1 stack 1
+tapped @w1
+tapped @w2
+tapped @seal

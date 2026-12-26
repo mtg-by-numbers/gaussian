@@ -689,6 +689,8 @@ pub(super) fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
         // CR 726.2, 726.3, 702.179e, 608.2c: seat-valued designation checks.
         C::Monarch(p) => seat_prop(p, prop::MONARCH, t)?,
         C::CitysBlessing(p) => seat_prop(p, prop::CITYS_BLESSING, t)?,
+        // CR 701.24a, 608.2c: whether the search before searched the library.
+        C::LibrarySearched => super::library::library_searched(t)?,
         C::MaxSpeed(p) => seat_prop(p, prop::MAX_SPEED, t)?,
         C::AttacksEnchanted(p) => seat_prop(p, prop::ATTACKS_ENCHANTED, t)?,
         // CR 732.1: the game's designation, read as the instruction runs.

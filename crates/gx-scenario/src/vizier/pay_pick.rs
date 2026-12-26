@@ -7,7 +7,7 @@ use super::drive::PASSES;
 use crate::dsl::{Arg, Verb};
 use crate::run::engine::Options;
 use gx_oracle::vizier::Refusal;
-use gx_oracle::vizier::case::{Payment, Target};
+use gx_oracle::vizier::case::{Act, Payment, Target};
 
 type Pool = [u32; 6];
 
@@ -25,6 +25,36 @@ impl Driver<'_> {
             self.resolve_to_payment(kind)?;
         }
         self.pick_pay_option(by, kind, spent)
+    }
+
+    /// Whether the case's next step is `payment auto` of `by`: the window waits for it.
+    pub(super) fn auto_follows(&self, at: usize, by: usize) -> bool {
+        let mut next = self.case.actions.iter().skip(at + 1);
+        let auto = |a: &Act| matches!(a, Act::Payment { by: p, kind: Payment::Auto } if *p == by);
+        next.find(|a| !matches!(a, Act::Checkpoint | Act::AssertReplay))
+            .is_some_and(auto)
+    }
+
+    /// Whether `a` is a choice after which the same seat pays in the case's own steps, so the engine's
+    /// automatic payment waits for them, as it does after a cast ([`Self::begin_pay`]; CR 601.2g).
+    pub(super) fn holds_choice_payment(&mut self, at: usize, a: &Act) -> Option<usize> {
+        let free = !self.begun && self.pay.is_none();
+        let by = chooser(a).filter(|&by| free && self.next_pays_or_cancels(at, by))?;
+        self.eng.set_autopay(false);
+        Some(by)
+    }
+
+    /// Completes an open mana/convoke window after a `Choose` action starts or
+    /// advances a resolving `MAY` cast (CR 601.2h, 702.35a, 702.51a), unless
+    /// the fixture scripts payment or cancel actions next.
+    pub(super) fn settle_choose_mana(&mut self, at: usize, a: &Act) -> Result<(), Refusal> {
+        let Some(by) = chooser(a) else {
+            return Ok(());
+        };
+        if !self.next_pays_or_cancels(at, by) && self.mana_window_for(by)? {
+            self.pay_auto(at, by)?;
+        }
+        Ok(())
     }
 
     /// Passes priority while the stack holds a trigger that will pose the
@@ -150,5 +180,19 @@ impl Driver<'_> {
             }
         }
         Ok(())
+    }
+}
+
+/// The seat that `a` has choose.
+fn chooser(a: &Act) -> Option<usize> {
+    match a {
+        Act::Choose { by, .. }
+        | Act::ChooseMany { by, .. }
+        | Act::ChooseOrdered { by, .. }
+        | Act::ChooseNumber { by, .. }
+        | Act::ChooseWord { by, .. }
+        | Act::ChooseWords { by, .. }
+        | Act::ChooseDivision { by, .. } => Some(*by),
+        _ => None,
     }
 }

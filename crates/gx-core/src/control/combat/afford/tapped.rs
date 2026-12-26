@@ -29,13 +29,18 @@ use crate::control::{Ctx, GameStore, StepError, activate};
 
 /// What the taps of the attackers mean for the board their cost is paid on.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Taps {
+pub(in crate::control::combat) enum Taps {
     /// Nothing on it reads what is tapped: the set of the attackers says enough.
     Unread,
     /// Something does: the question is asked with them tapped ([`once`]).
     Read,
     /// A replacement effect watches taps (CR 614.1): they may stay untapped.
     Watched,
+}
+
+/// Engine point (wrong): the board is looked at before the attackers tap.
+pub(super) fn looks_too_early() -> bool {
+    gx_state::mutant::on("attack-cost-judged-before-the-tap")
 }
 
 /// [`Taps`] for some untapped attackers of `seat` and its mana abilities, and the permanents whose
@@ -52,8 +57,7 @@ pub(super) fn how<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     if idx.is_ok_and(|i| i.kinds() & EventKind::Tap.mask() != 0) {
         return Ok((Taps::Watched, seen));
     }
-    // Engine point (wrong): the board is looked at before the attackers tap.
-    if gx_state::mutant::on("attack-cost-judged-before-the-tap") {
+    if looks_too_early() {
         return Ok((Taps::Unread, seen));
     }
     let mut heeded = Heeds::REST;

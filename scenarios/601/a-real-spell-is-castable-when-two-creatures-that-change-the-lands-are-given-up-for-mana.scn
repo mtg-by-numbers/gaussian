@@ -4,7 +4,7 @@
 # gives a creature up for {C}{C}. A real {W} spell (Oracle id
 # 8dcfa697-5350-43b9-896f-c5eefcc3893a) can be paid with a real land (Oracle id
 # 02418479-9455-417f-a6a1-004356faff37) that adds {W} by itself, once both creatures are
-# given up (CR 601.2g, 605.3a, 611.3b).
+# given up (CR 601.2g, 605.3a, 611.3b). Automatic payment does all of it.
 scenario a-real-spell-is-castable-when-two-creatures-that-change-the-lands-are-given-up-for-mana
 cites 601.2g
 source cr-rule 601.2g
@@ -36,16 +36,9 @@ castable @h0
 p1 cast @h0
 
 [expect]
-offered activate @altar 0
-not-offered choose abandon
-
-[actions]
-p1 activate @altar sacrifice @changer
-
-[actions]
-p1 activate @altar sacrifice @other
-
-[expect]
+zone @changer graveyard
+zone @other graveyard
+tapped @l1
 decision p1 priority
 zone @h0 stack
 pool p1 4

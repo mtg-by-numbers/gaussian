@@ -60,6 +60,7 @@ pub mod attach;
 pub mod cmdr;
 pub mod costred;
 pub(crate) mod dmgby;
+mod each_object;
 pub mod enter;
 pub mod evsubj;
 pub(crate) mod exile_read;
@@ -100,7 +101,9 @@ pub mod untap_next;
 pub mod replace;
 mod replace_counter;
 mod replace_dies;
+mod replace_draw;
 mod replace_from;
+mod replace_less;
 mod replace_put_counters;
 mod replace_then;
 // Wave 12.

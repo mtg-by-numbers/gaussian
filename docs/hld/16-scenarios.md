@@ -1565,6 +1565,88 @@ mistake: settle it with the rule and the card's text before any of them is chang
 `GX_ACTED=FILE` makes any run append one line per scenario with what each card in it did
 (`run::engine::acted`), from which coverage is counted.
 
+### The payment check
+
+`crates/gx-scenario/tests/payment_truth.rs` compares what the engine offers with a second program
+that tries every order of making mana. A play that some order pays for has to be offered (CR
+601.2g, 601.3, 602.2b), and one that no order pays for must not be. The second program
+(`payment_truth/truth.rs`) is written from the rules and shares no code with the engine: not its
+payment judge, not its count of mana, not its reading of the cards.
+
+| File in `tests/payment_truth/` | What it holds |
+|---|---|
+| `cards.txt` | what each card costs and makes, read by hand from the printed card, by Oracle id |
+| `fixed.txt` | the smallest boards of the payment bugs so far, each with the answer that the rules give; on these the engine also compares each count of a payment window with the search that it saves, and stops where they differ |
+| `known.txt` | the boards that the engine gets wrong today, each with its open issue and what is wrong |
+
+The other boards are dealt from a fixed seed (`deal.rs`): board `i` of a deal has its own seed, so
+adding a card or a deal changes no other board.
+
+**Automatic payment.** Where the play can be paid for and is offered, a second board (`auto ...`)
+begins it with automatic payment on. That may ask, so every answer that the engine lists is tried
+(`auto.rs`), until one leaves the play on the stack. If none does, automatic payment has lost a
+play that it had to pay for (CR 601.2g, 601.2h). A play that is still hidden is not tried: its
+`auto` board counts from the change that offers it.
+
+**The payment window.** A third board (`window ...`) begins the play and reads the first window. For
+each mana ability `truth.rs` says whether it can be used now and whether some order still pays
+after it. The window fails when nothing it lists leads to a finished payment (`window-stuck`), and
+when it leaves out an ability that does (`window-hides`, CR 601.2g, 605.3a). It also fails when it
+lists one that leads nowhere (`window-dead-end`), but only where 05 promises not to ("A tap gives
+up the source's other abilities"): the source only taps, and another of its abilities does lead
+there. Not read: a window whose pool pays already, permanents that give others a mana ability, and
+abilities that pick several colours at once.
+
+**Paying by hand.** A `pay ...` board begins the play and taps its permanents for mana in the order of
+its line. At the end the play is paid for, or the player says which mana is spent. A tap that leaves too
+little life for the cost is legal (CR 605.3a), but the play could then only be taken back whole (CR 118.3,
+119.4, 601.2h, 734.1). 05 leaves such an answer out while another one pays ("What the window lists"), so
+the board fails when the window offers that tap.
+
+**Taps only.** `truth.rs` can leave out every source whose cost is more than its own tap
+(`Sources::TapsOnly`), for the game option of that name. The engine is not compared with it yet.
+
+**When it fails.** A board outside `known.txt` came out wrong, or a listed one is wrong in another
+way than its line says: the message has the board, the
+smallest one with the same mistake, and a scenario that shows it. Or a listed board came out
+right: take its line out, in the change that cured it. Never add a line for a mistake that the
+change itself brings; a line needs an open issue.
+
+**When it runs.** On a pull request that touches the engine: the fixed boards, all known ones and
+1,500 of each deal, about 9,600 different ones, and automatic payment and the window on the first
+500 of each. The packed search ([05](05-cast-resolve.md#packed-rows)) is held against the same
+program there: on the fixed boards, one in eight of the known ones and 150 of each deal, and by hand on
+all (`the_packed_search_on_the_full_deal`). The deals in full (6,000 of each, 36,506 different boards)
+are four targets of their own (`payment_truth_a` to `_d`, tagged `manual`), which only the full run
+on main names (`MAIN_ONLY` in `tools/ci/shard.py`). Boards are dealt to them by their number, and
+within a target to its processes when it has a `shard_count` (`TEST_TOTAL_SHARDS`,
+`TEST_SHARD_INDEX`): each number is played once, and the time limit holds for each process. By hand: `bazelisk test //crates/gx-scenario:payment_truth_a`.
+
+**What it does not see.** Convoke, delve, X, craft, costs paid with cards in hand, hybrid mana,
+restricted mana, reductions and permanents that stop abilities; and, but for the few boards that
+begin with `pay`, `auto` or `window`, what happens after the play is begun. That automatic payment
+taps a source too many, or asks when it need not, is no failure here.
+
+### Real steps inside a listing
+
+`crates/gx-scenario/tests/trials.rs` runs every scenario of the corpus once more and, at each
+decision, does two things that must change nothing (`run::trials`). Three targets play a third of the
+corpus each:
+
+| Check | What must hold |
+|---|---|
+| Real steps ([05](05-cast-resolve.md#real-steps-inside-a-listing)) are made and taken back at places inside every listing (the first eight, then each whose number is a power of two), for each seat's mana abilities | the list, the state hash and every generation but the undone facets' are those of a run without them |
+| The same decision is listed from the `derived` the game has, from one whose keys are cleared, and from one of zeros | the three lists are equal |
+| A listed mana ability is made as a trial and by the player's own answers (with automatic payment a trial also asks which mana pays for it, and is given the game's own way) | the two boards are equal |
+| Each closed packed row ([05](05-cast-resolve.md#packed-rows)) of the seat that decides is made as a trial, alone and after one other (`crates/gx-scenario/tests/packed.rs`) | the board is the one the records say, and so are the rows usable next and their picks |
+| The packed search ([05](05-cast-resolve.md#packed-rows)) is asked about every payment the listing asks about, and about the one that is open (`crates/gx-scenario/tests/asked.rs`) | a plan ends with the play paid; after a no, no answer that is tried does |
+
+Three engines that are wrong on purpose show that it can fail: one that keeps the undone `CONTROL`
+generation, one that puts every generation back, one that puts nothing aside. The check is on in
+builds with debug assertions only and only on the thread that asks for it.
+
+**What it does not see.** Trials in whole games, and abilities a trial does not begin.
+
 ### Failure modes
 
 <details>

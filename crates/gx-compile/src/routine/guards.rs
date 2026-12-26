@@ -73,6 +73,7 @@ pub(crate) fn host_of(o: ObjRef, t: &mut Text<'_>) -> Option<Result<String, Refu
             return Some(host_lki(t));
         }
         ObjRef::HostOfSourceHost => host_lki(t),
+        ObjRef::HostOfBound(k) => t.bound_object(k),
         _ => return None,
     };
     Some(from.and_then(|obj| {
@@ -118,7 +119,8 @@ pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal
         ObjRef::Exiled(k) => t.exiled_operand(k),
         ObjRef::Returned(k) => t.returned_operand(k),
         ObjRef::Picked(k) => t.picked_operand(k),
-        ObjRef::HostOfTarget(_) | ObjRef::HostOfSourceHost => {
+        ObjRef::Bound(k) => t.bound_object(k),
+        ObjRef::HostOfTarget(_) | ObjRef::HostOfSourceHost | ObjRef::HostOfBound(_) => {
             host_of(o, t).unwrap_or_else(|| Err("compile:host".into()))
         }
     }
@@ -211,7 +213,8 @@ pub(crate) fn emit_skips(
             ObjRef::Exiled(k) => t.exiled_operand(k)?,
             ObjRef::Returned(k) => t.returned_operand(k)?,
             ObjRef::Picked(k) => t.picked_operand(k)?,
-            ObjRef::HostOfTarget(_) | ObjRef::HostOfSourceHost => {
+            ObjRef::Bound(k) => t.bound_object(k)?,
+            ObjRef::HostOfTarget(_) | ObjRef::HostOfSourceHost | ObjRef::HostOfBound(_) => {
                 host_of(ex, t).unwrap_or_else(|| Err("compile:host".into()))?
             }
             // CR 115.1, 707.10d: the only target of the spell being copied, read
@@ -250,6 +253,31 @@ pub(crate) fn skip_hole(lines: &mut Vec<String>, k: u8, on_true: bool) -> usize 
     lines.push(format!("{op} r{k}, #{}", at + 2));
     lines.push(String::new());
     at + 1
+}
+
+/// The hole of an arm of a union batch that is left out when register `k` is 1: the arm names
+/// what an earlier arm already took (CR 608.2f). [`patch_arm`] fills it. Unlike [`skip_hole`]
+/// a dead register lets the arm run: the earlier arm's target is illegal and took nothing, and
+/// that does not stop a later one (CR 608.2b).
+pub(crate) fn arm_hole(lines: &mut Vec<String>, k: u8) -> usize {
+    // Scoped wrong compile (CR 608.2b): an illegal earlier target leaves the later arm out too.
+    if crate::toggle::on("union-batch-dead-prev-skips") {
+        return skip_hole(lines, k, true);
+    }
+    lines.push(String::new());
+    lines.len() - 1
+}
+
+/// Fills the holes `skips` of [`arm_hole`], tests of register `k`, with the jump to `after`.
+pub(crate) fn patch_arm(lines: &mut [String], skips: &[usize], k: Option<u8>, after: usize) {
+    if crate::toggle::on("union-batch-dead-prev-skips") {
+        return patch_skips(lines, skips, after);
+    }
+    for &at in skips {
+        if let (Some(l), Some(k)) = (lines.get_mut(at), k) {
+            *l = format!("JUMP_IF r{k}, #{after}");
+        }
+    }
 }
 
 /// A dynamic clause split out of a routine set filter: a `Filter::Compare`
@@ -456,6 +484,9 @@ pub(crate) fn set_filter(s: &ObjSet) -> Result<(Filter, Vec<ObjRef>), Refusal> {
 pub(crate) fn set_filter_seats(
     s: &ObjSet,
 ) -> Result<(Filter, Vec<ObjRef>, Vec<DynCompare>), Refusal> {
+    if matches!(s, ObjSet::Entering(_)) {
+        return Err("compile:entering objects without their put".into());
+    }
     let zs = set_filter_owner(s)?;
     if zs.event_group {
         return Err("engine:event group".into());

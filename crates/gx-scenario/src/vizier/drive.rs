@@ -309,10 +309,24 @@ impl Driver<'_> {
         Ok(resume)
     }
 
+    /// Plays a land after combat, which is finished first where it is not over (CR 305.1).
+    fn play_land(&mut self, by: usize, card: &str, back: bool) -> Result<(), Refusal> {
+        let at = step_index(self.read()?.step);
+        if (step_index("blockers")..=step_index("end-combat")).contains(&at) {
+            self.finish_combat()?;
+        }
+        let mut args = vec![self.handle(card)?];
+        if back {
+            args.extend([Arg::Word("face".into()), Arg::Int(1)]);
+        }
+        self.apply(by, Verb::Play, args)
+    }
+
     pub(super) fn act(&mut self, at: usize, a: &Act) -> Result<(), Refusal> {
         self.at = at;
         let resume = self.prepare_act(a)?;
         self.name_copies(a)?;
+        let held = self.holds_choice_payment(at, a);
         let res = match a {
             _ if self.answer_form(a)? => Ok(()),
             Act::Pass(p) => {
@@ -336,18 +350,7 @@ impl Driver<'_> {
                 .try_for_each(|(_, n)| self.choose_number(*by, i64::from(*n))),
             Act::Keep(p) => self.apply(*p, Verb::Keep, Vec::new()),
             Act::Mulligan(p) => self.apply(*p, Verb::Mulligan, Vec::new()),
-            Act::Play { by, card, back } => {
-                let at = step_index(self.read()?.step);
-                if (step_index("blockers")..=step_index("end-combat")).contains(&at) {
-                    self.finish_combat()?;
-                }
-                let h = self.handle(card)?;
-                let mut args = vec![h];
-                if *back {
-                    args.extend([Arg::Word("face".into()), Arg::Int(1)]);
-                }
-                self.apply(*by, Verb::Play, args)
-            }
+            Act::Play { by, card, back } => self.play_land(*by, card, *back),
             _ if self.said_before_splice(at, a) => Ok(()),
             // The one card that could meld was taken with no question asked.
             Act::Choose { value, .. } if self.melded_already(value)? => Ok(()),
@@ -380,6 +383,9 @@ impl Driver<'_> {
                 hold,
             } => self.assign(*by, source, shares, *hold),
         };
+        if let Some(by) = held {
+            self.keep_choice_payment(by)?;
+        }
         if self.begun && ends_begun_cast(a) {
             self.begun = false;
             self.eng.set_autopay(true);

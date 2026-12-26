@@ -360,6 +360,20 @@ compare. Three readings of the design above:
   ability's source against `FilterCx::source_ref` (`gx-core::filter_cx::source_ref`:
   live, else as the resolving ability's held last-known row has it). Compiled only at
   a routine's filter site.
+- **Abilities on the stack, and what an object there targets** (`atom::STACK_FACT`,
+  `atom::stack_fact`; CR 113.3, 113.7, 115.9). `Filter::StackAbility` is the status bit
+  `ABILITY`, or that and `ACTIVATED` (both set in the candidate of an ability on the stack,
+  never on a card or a permanent). The other tests are one mask over `Candidate::worn`, which
+  no object on the stack uses, and are filled only by a target's judge
+  (`gx-core::target::ability_source`); every other site refuses by name.
+  `Filter::AbilityOf(F)`: the clauses of `F` carry `SOURCE` and are tested on the ability's
+  source, live or as it last existed (CR 113.7a), beside the ability's own controller, zone
+  and status. `Filter::HasTargetMatching(F)`: the clauses of `F` carry `TARGET` and are
+  tested on each target as it is now, a target that is gone being passed over (CR 115.9b);
+  the object's own clause asks for `AIMS_AT_MATCH`. `Filter::HasTargetPlayer` asks for
+  `AIMS_AT_YOU`, `AIMS_AT_OTHER` or either. `Filter::SingleTarget` counts the targets
+  chosen, those that left too (`SINGLE`, CR 115.9a); `Filter::OneSameTarget` is "targets
+  only" (`ONE_SAME`, CR 115.9c). One filter takes one `HasTargetMatching` operand.
 - **Colour among a set** (`Filter::SharesColourAmong`, `atom::COMMON_COLOUR`; CR 105.1,
   105.2, 109.4): "shares a colour with the most common colour among all permanents, or
   one tied for it" (`value` 1) and "shares a colour with a creature you control"
@@ -680,6 +694,7 @@ fixed op pattern. Cost is linear in IR nodes; no op runs at compile time.
 | `If` | the condition's ops into a register (below), then `JUMP_IF` over the `otherwise` arm | 608.2c |
 | `Optional` ("you may") | `CHOOSE_MAY` into a register, then `JUMP_IF_NOT` | 608.2d |
 | `Effect::Sacrifice` | `CHOOSE_OBJ` (seat `#255` for all players or one seat) then `MOVE_SET s0, #3, #2` when `one`; `FOR_EACH_OBJ` of `MOVE o, #3, #2` in one batch when not | 701.21a, 101.4 |
+| `Effect::ForEachObject` ("for each of them, ...") | the members collected by `SET_ADD`, or the set the earlier move left; `FOR_EACH_IN` over it with the body, `ObjRef::Bound` the loop's register, in one `BATCH_OPEN` when the body makes tokens or deals damage | 608.2c, 608.2f, 608.2h |
 | `Effect::ChooseRest` | `CHOOSE_OBJ` (seat `#255`: each player among what they control; one seat; or `CHOOSE_OBJS` up to `n` of any player's), `SET_OP s1, s1, #0`, the rest added by `SET_ADD`, `SET_OP s1, s0, #3` so the picks leave it, then `MOVE_SET` or one batch of the act | 608.2d, 609.3, 101.4 |
 | `Effect::ChooseKinds` | one pick list per kind: `FOR_EACH_SEAT` with a `CHOOSE_OBJ` of that seat for each kind inside, so a seat makes all its choices before the next, or the controller's `CHOOSE_OBJS` once per seat offset; each added to the picks by `SET_OP #2`; then as `ChooseRest`: the rest collected, the picks leave it, one `MOVE_SET` to the graveyard as a sacrifice | 608.2d, 101.4, 701.21a |
 | `Effect::ChooseEach` | one pick for each opponent (or each player): the loop's player picks, `FOR_EACH_SEAT` with a `CHOOSE_OBJ` of that seat whose filter reads the loop's player from the seat register (the greatest `P` among theirs included), in turn order from the active seat with a seat that left skipped; or the controller picks, one exact `CHOOSE_OBJS` for each opponent offset with `Controller(OpponentSeat(i))`; each added to the picks by `SET_OP #2`; then `MOVE_SET` or one batch of the act over the picks | 608.2d, 101.4, 800.4a |
@@ -1086,7 +1101,7 @@ largest number of receipts live at once. Six registers cover every ability.
 |---|---|---|---|
 | where it lives | the frame's set tail, inside the control stack's 6 x S bytes | a new store row, lists of 4-byte ObjRefs | nothing per set; a 4-byte batch id per slot, or the log |
 | bytes, worst case at four seats | 488 (6 live sets of any size) | a pool of 5,120 (two sets of S members), stalls beyond | 2,560 (one u32 per slot) |
-| new store bytes against D17's 1,344 B left | 0 | 5,120 | 2,560, or 4 of the slot's 5 reserve bytes (D8) |
+| new store bytes against D17's ceiling | 0 | 5,120 | 2,560, or 4 of the slot's 5 reserve bytes (D8) |
 | membership test | 1 load, shift, and: about 3 instructions | a scan: about 2n | 1 compare of the slot's batch id |
 | iterate m members | S/64 word loads plus 4 per member: 58 for m = 12 | 3 per member: 36 | a scan of every slot: about 1,280 |
 | stale objects (400.7) | the incarnation fold clears the bit, as for locked sets (06) | native: the ObjRef's incarnation fails to resolve | native for moved-this-way; nothing for chosen sets |
@@ -1358,7 +1373,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `CHOOSE_SEAT` | 0x33 | `dst` picked seat mask (`1 << seat`) | `val` candidate seat mask | `obj` chooser in bits 0-7, `min` in bits 8-15, `max` in bits 16-23 (255 any number; APNAP all-seats refused) | `SEAT_STATUS`, `CONTROL` | `ChoiceMade` | [04](04-control-stack.md) | new |
 | `CHOOSE_NUMBER` | 0x34 | `dst` | `val` most | `obj` chooser | `CONTROL` | `ChoiceMade` | [107](../rules/107-108-numbers-cards.md) | new |
 | `CHOOSE_VALUE` | 0x35 | `dst` | `choice` colour, name, type | `obj` chooser | `CONTROL` | `ChoiceMade` | [201](../rules/200-213-parts-of-a-card.md) | new |
-| `CHOOSE_RANDOM` | 0x36 | `dst` | `filter` | `obj` seat whose hand | `ZONE`, `ORDER`, `RNG` | `Chance` | [705](../rules/705-706-coins-and-dice.md) | new |
+| `CHOOSE_RANDOM` | 0x36 | `dst` | `filter` | `obj` seat whose hand; or `CHOOSE_HAND`'s word in mode `AMONG`: `dst` is the set register picked from | `ZONE`, `ORDER`, `RNG` | `Chance`, `FrameSet` | [705](../rules/705-706-coins-and-dice.md) | new |
 | `CHOOSE_OBJS` | 0x37 | `dst` seat mask | `filter` | `obj` chooser | `ZONE`, `ORDER`, `CONTROL`, `SEAT_STATUS`, `COUNTERS`, `SEAT_COUNTERS` | `ChoiceMade` | [04](04-control-stack.md) | new |
 | `MODE` | 0x3A | `dst` | - | - | `STACK` | none | [05](05-cast-resolve.md) | new |
 | `CHOOSE_HAND` | 0x3B | `dst` | `filter` | `obj` chooser | `ZONE`, `ORDER`, `CONTROL` | `ChoiceMade` | [608](../rules/608-resolving.md) | new |
@@ -1372,7 +1387,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `COUNTER` | 0x47 | `obj` | - | - | `ZONE`, `STACK` | `ZoneMove`, `PopStack` | [701](../rules/701-moving-cards.md) | [701](../rules/701-moving-cards.md) |
 | `DRAW` | 0x48 | `obj` seat | `val` count | - | `ZONE`, `ORDER` | `Draw` | [121](../rules/121-drawing.md) | [121](../rules/121-drawing.md) |
 | `SHUFFLE` | 0x49 | `obj` seat | - | - | `ORDER`, `RNG` | `Shuffle` | [701](../rules/701-information.md) | new |
-| `SEARCH` | 0x4A | `dst` counts, max and min; bit 15 a look's choice among the cards of set register 1 | `filter`, or a pair header (low byte 255, `n` in bits 8 to 10) followed by `n` filter rows: one search for cards that fit together, each pick offered while the picks fit (CR 701.23b); set registers 1 to `n` hold the cards each filter passes | `obj` searcher | `ZONE`, `ORDER`, `KNOWN` | `LookAt`, `ChoiceMade` | [701](../rules/701-information.md) | [701](../rules/701-information.md) |
+| `SEARCH` | 0x4A | `dst` counts, max and min; bit 15 a look's choice among the cards of set register 1 | `filter`, or a pair header (low byte 255, `n` in bits 8 to 10) followed by `n` filter rows: one search for cards that fit together, each pick offered while the picks fit (CR 701.23b); set registers 1 to `n` hold the cards each filter passes; header bits 12 to 14 name the zones searched in one list, library, graveyard and hand (`n` 0: one filter row), and bit 15 makes the graveyard's matches count towards the fewest found (CR 701.23a, 400.2) | `obj` searcher | `ZONE`, `ORDER`, `KNOWN` | `LookAt`, `ChoiceMade` | [701](../rules/701-information.md) | [701](../rules/701-information.md) |
 | `SCRY` | 0x4B | `obj` library owner | `val` count | `obj` chooser | `ZONE`, `ORDER`, `KNOWN` | `LookAt`, `ChoiceMade`, `LibraryOrder` | [701](../rules/701-information.md) | [701](../rules/701-information.md) |
 | `SURVEIL` | 0x4C | `obj` seat | `val` count | - | `ZONE`, `ORDER`, `KNOWN` | `LookAt`, `ChoiceMade`, `ZoneMove`, `LibraryOrder` | [701](../rules/701-information.md) | [701](../rules/701-information.md) |
 | `REVEAL` | 0x4D | `obj` | `val` seat mask, bits past the game's seats ignored | - | `KNOWN` | `Reveal` | [701](../rules/701-information.md) | new |
@@ -1477,6 +1492,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `ATTACK_NEXT_TURN` | 0xBA | `obj` the seat | `obj` the object it must attack | - | `LINK` | `LinkSet` | [508](../rules/507-508-declare-attackers.md) | new |
 | `RUN_WORD` | 0xBB | `set` | `index` the first entry of the run | - | `STACK`, `ZONE` | `FrameSet` | [05](05-cast-resolve.md) | new |
 | `RUN_SHARE` | 0xBC | `dst` | `obj` a pick of the run word | `index` the first entry of the run | `STACK` | none | [05](05-cast-resolve.md) | new |
+| `MUST_CHANGE_TARGET` | 0xBD | `obj` a stack object with one target | - | - | `STACK` | none | [115](../rules/115-targets.md) | new |
 
 </details>
 
@@ -1485,10 +1501,10 @@ xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
   y-axis "ops" 0 --> 35
-  bar [13, 16, 16, 10, 32, 12, 14, 16, 14, 27]
+  bar [13, 16, 16, 10, 32, 12, 14, 16, 14, 28]
 ```
 
-170 ops, against the 120 target of the vocabulary chart below. Every op that
+171 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 

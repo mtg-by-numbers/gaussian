@@ -43,6 +43,7 @@ mod operand_x;
 pub(crate) mod relation;
 pub mod sites;
 pub(crate) use relation::{forward_ref, move_forward_exclusions, unmarked_body, word_places};
+pub(crate) mod stack;
 mod subtypes;
 use clause::{clause, simplify};
 mod word;
@@ -299,6 +300,18 @@ fn attached_to_lit(o: ObjRef, neg: bool, site: Site) -> Result<Lit, Refusal> {
     }
 }
 
+/// Compiles `Filter::BlockingObject(o)` (CR 509.1g, 603.2): a creature blocking the
+/// ability's source, a target, or the object the event names.
+fn blocking_lit(o: ObjRef, neg: bool) -> Result<Lit, Refusal> {
+    let one = |kind| Ok(Lit::Atom(kind, [cmp::EQ, cmp::NE][usize::from(neg)], 1));
+    match o {
+        ObjRef::Source => one(atom::BLOCKING_SOURCE),
+        ObjRef::EventSubject => one(atom::BLOCKING_EVENT_OBJECT),
+        ObjRef::Target(i) => relation::blocking(i, neg),
+        _ => Err("engine:filter blocking atom".into()),
+    }
+}
+
 /// Compiles `Filter::BlockedBy(o)` (CR 509.1h, 509.2, 608.2h): attacking
 /// creature blocked by the ability's source or an earlier/resolving target.
 fn blocked_by_lit(o: ObjRef, neg: bool) -> Result<Lit, Refusal> {
@@ -393,6 +406,7 @@ pub(super) fn literal(
         return lit;
     }
     let st = |b: u32| sig_lit(sig::STATUS + b, neg);
+    let eq = |kind, v| Lit::Atom(kind, [cmp::EQ, cmp::NE][usize::from(neg)], v);
     Ok(match f {
         Filter::Type(t) => sig_lit(sig::TYPES + type_bit(*t), neg),
         Filter::Supertype(s) => sig_lit(sig::SUPER + supertype_bit(*s), neg),
@@ -416,12 +430,12 @@ pub(super) fn literal(
         Filter::AttackedControllerThisCombat => relation::attacked_you(neg),
         // CR 712.6, 701.27: the slot's TRANSFORMED bit.
         Filter::Transformed => st(status::TRANSFORMED),
+        // CR 708.2, 406.3: the slot's FACE_DOWN bit.
+        Filter::FaceDown => st(status::FACE_DOWN),
         // CR 509.1h, 702.49c: unblocked attacking creature (declare blockers through end of combat).
         Filter::Unblocked => Lit::Atom(atom::UNBLOCKED, if neg { cmp::NE } else { cmp::EQ }, 1),
         // CR 506.7: the combat row's had-to-attack bit.
-        Filter::HadToAttack => {
-            Lit::Atom(atom::HAD_TO_ATTACK, if neg { cmp::NE } else { cmp::EQ }, 1)
-        }
+        Filter::HadToAttack => eq(atom::HAD_TO_ATTACK, 1),
         // CR 700.9, 301.5, 303.4: the candidate's attachment state, read where the
         // engine fills it (it shares the counters' sites).
         Filter::Modified => worn_lit(atom::worn::MODIFIED, neg),
@@ -429,16 +443,10 @@ pub(super) fn literal(
         Filter::Enchanted => worn_lit(atom::worn::ENCHANTED, neg),
         // CR 301.5, 303.4, 702.151a: the candidate is attached to some object
         // (its own slot's attachment, read where the attachment is filled).
-        Filter::IsAttached => {
-            Lit::Atom(atom::ATTACHED_ANY, [cmp::EQ, cmp::NE][usize::from(neg)], 1)
-        }
+        Filter::IsAttached => eq(atom::ATTACHED_ANY, 1),
         // CR 702.51a: a fact of the face the candidate has, read where the engine
         // fills it (it shares the printed kinds' sites).
-        Filter::HasFamily(f) => Lit::Atom(
-            atom::FAMILY,
-            [cmp::EQ, cmp::NE][usize::from(neg)],
-            i16::from(family::bit(*f)),
-        ),
+        Filter::HasFamily(f) => eq(atom::FAMILY, i16::from(family::bit(*f))),
         // Handled by `turn_history_lit` above.
         Filter::EnteredThisTurn
         | Filter::WasDealtDamageThisTurn
@@ -453,6 +461,8 @@ pub(super) fn literal(
         Filter::Card => st(status::CARD),
         Filter::Permanent => st(status::PERMANENT),
         Filter::Spell => st(status::SPELL),
+        // CR 113.1c, 113.3: an ability on the stack, of either sort or of one (`stack`).
+        Filter::StackAbility(a) => stack::sort(*a, neg)?,
         // CR 701.42b, 201.2a: in a meld set a name in the IR is the name of the
         // source's meld partner, so the compiler names no card id: the engine reads
         // the partner through `Program::meld_pair` (`FilterCx::meld_name`). At any
@@ -466,9 +476,7 @@ pub(super) fn literal(
         // CR 607.2, 614.1c: the source's own entry choice, read through the
         // filter context (`FilterCx::chosen_type`, `chosen_colour`).
         Filter::ChosenType => Lit::Atom(atom::CHOSEN_TYPE, if neg { cmp::NE } else { cmp::EQ }, 1),
-        Filter::ChosenColour => {
-            Lit::Atom(atom::CHOSEN_COLOUR, if neg { cmp::NE } else { cmp::EQ }, 1)
-        }
+        Filter::ChosenColour => eq(atom::CHOSEN_COLOUR, 1),
         Filter::Keyword(k) => sig_lit(keyword_at(k.clone())?, neg),
         Filter::Controller(r) => relation_lit(false, *r, neg)?,
         Filter::Owner(r) => relation_lit(true, *r, neg)?,
@@ -496,6 +504,7 @@ pub(super) fn literal(
         // CR 301.5, 303.4, 613: the host's own types, controller and combat status.
         Filter::AttachedToMatching(f) => host::attached_to_matching(f, neg)?,
         Filter::BlockedBy(o) => blocked_by_lit(*o, neg)?,
+        Filter::BlockingObject(o) => blocking_lit(*o, neg)?,
         Filter::SharesNameWith(o) => relation::shares_name(*o, neg)?,
         Filter::SharesWith(p, o) => relation::shares_with(*p, *o, neg, site)?,
         // CR 105.1, 105.2: the colours tied for most common among permanents, read as tested.
@@ -513,9 +522,17 @@ pub(super) fn literal(
         }
         Filter::CastFrom(_) => return Err("engine:cast from filter site".into()),
         // CR 601.2f: read only as a cost modifier's whole spell filter (`costred`).
-        Filter::HasTargetMatching(_) => return Err("engine:filter spell targets site".into()),
+        // CR 115.9b: some target passes the clauses `build` adds for it.
+        Filter::HasTargetMatching(_) => stack::fact(stack::matched(), neg),
+        Filter::HasTargetPlayer(r) => stack::fact(stack::player(*r)?, neg),
+        Filter::SingleTarget => stack::single(neg),
+        Filter::OneSameTarget => stack::fact(stack::only(), neg),
         Filter::ArrivedThisTurn(from) => arrived::lit(*from, neg)?,
-        Filter::Any | Filter::AllOf(_) | Filter::AnyOf(_) | Filter::Not(_) => {
+        Filter::Any
+        | Filter::AllOf(_)
+        | Filter::AnyOf(_)
+        | Filter::Not(_)
+        | Filter::AbilityOf(_) => {
             return Err("compile:filter literal".into());
         }
     })
@@ -535,6 +552,30 @@ fn attacking(kind: u8, r: Relation, neg: bool) -> Result<Lit, Refusal> {
     };
     let op = if neg { cmp::NE } else { cmp::EQ };
     Ok(Lit::Atom(kind, op, i16::from(code)))
+}
+
+/// Refusal when a pre-cast spell site (cost change, cast ban, flash grant, or
+/// library/cast permission) tests whether a spell is face down: `face_candidate`
+/// does not set `status::FACE_DOWN` while cost/payment changes are frozen (CR 708.4).
+pub const FACE_DOWN_SPELL: &str = "engine:face down spell filter";
+
+/// Whether any clause of `f` tests the `FACE_DOWN` status bit (CR 708.2).
+pub(crate) fn reads_face_down(f: &pf::Filter) -> bool {
+    let bit = 1u128 << (sig::STATUS + status::FACE_DOWN);
+    f.clauses
+        .iter()
+        .take(usize::from(f.n))
+        .any(|c| c.mask & bit != 0)
+}
+
+/// Returns `f` unchanged unless a clause tests whether a spell is face down,
+/// in which case it refuses [`FACE_DOWN_SPELL`].
+pub(crate) fn refuse_face_down_spell(f: pf::Filter) -> Result<pf::Filter, Refusal> {
+    if reads_face_down(&f) {
+        Err(FACE_DOWN_SPELL.into())
+    } else {
+        Ok(f)
+    }
 }
 
 /// Compiles one filter for `site`, numbering subtypes in `st`, at a site
@@ -572,6 +613,12 @@ pub(crate) fn compile_in(
     sx: &Scratch<'_>,
 ) -> Result<pf::Filter, Refusal> {
     let pf = build(f, site, st, sx)?;
+    // CR 509.1g, 603.2: the source's pairs and the event object's share one bit.
+    if pf.holds(atom::BLOCKING_EVENT_OBJECT)
+        && (pf.holds(atom::BLOCKING_SOURCE) || pf.holds(atom::BLOCKED_BY_SOURCE))
+    {
+        return Err("engine:filter blocking two objects".into());
+    }
     let missing = pf.needs
         & (needs::X
             | needs::OPERANDS
@@ -598,6 +645,13 @@ pub(crate) fn compile_in(
     }
     if missing & needs::TARGETS != 0 {
         return Err("engine:filter same object site".into());
+    }
+    // CR 113.7: an ability's source is read where a target is judged and nowhere else.
+    if pf.reads_ability_source() && fills != fills::TARGET {
+        return Err(stack::SITE.into());
+    }
+    if pf.reads_targets_of_stack() && fills != fills::TARGET {
+        return Err(stack::TARGETS_SITE.into());
     }
     // CR 506.2: only a target spec's engine fills the defending player.
     if missing & needs::DEFENDING != 0 {
@@ -676,7 +730,16 @@ pub fn compile_partner_with(
 
 fn build(f: &Filter, site: Site, st: &Subtypes, sx: &Scratch<'_>) -> Result<pf::Filter, Refusal> {
     let mut raw = Vec::new();
-    for lits in dnf(f, false, site, st, sx)? {
+    let mut all = dnf(f, false, site, st, sx)?;
+    if let Some(x) = stack::aimed(f)? {
+        // A target is read as it is now, with nothing else filled (CR 115.9b).
+        compile_in(x, site, st, 0, sx)?;
+        for mut lits in dnf(x, false, site, st, sx)? {
+            lits.push(stack::fact(atom::stack_fact::TARGET, false));
+            all.push(lits);
+        }
+    }
+    for lits in all {
         if let Some(conj) = clause(&lits)? {
             if conj.0.mask == 0 && conj.0.patch == patch::NONE && conj.1.is_empty() {
                 return Ok(pf::Filter::ANY);

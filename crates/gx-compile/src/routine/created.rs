@@ -63,6 +63,7 @@ fn is_creation(e: &Effect) -> bool {
             Library::Put {
                 from: Chosen::Set(
                     ObjSet::Zone { .. }
+                        | ObjSet::Held
                         | ObjSet::MovedWhere(..)
                         | ObjSet::One(ObjRef::Target(_))
                         | ObjSet::Union(_)

@@ -103,7 +103,7 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
     seen.refs.push(o);
     match o {
         ObjRef::Target(i) | ObjRef::HostOfTarget(i) => seen.note(i, |_| {}),
-        ObjRef::HostOfSourceHost => {}
+        ObjRef::HostOfSourceHost | ObjRef::Bound(_) | ObjRef::HostOfBound(_) => {}
         ObjRef::Paid(_) | ObjRef::Source | ObjRef::AttachedToSource => {}
         ObjRef::SourceCard | ObjRef::AttachedToSourceLki => {}
         // Seam M1-IR2 (M1L-19).
@@ -179,7 +179,8 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
         | ObjSet::MovedBefore(..)
         | ObjSet::Held
         | ObjSet::RunWord
-        | ObjSet::Affected(_) => {}
+        | ObjSet::Affected(_)
+        | ObjSet::Entering(_) => {}
         ObjSet::MovedWhere(_, f) => filter(f, seen),
         ObjSet::ChosenUpTo(x) => obj_set(&x.set, seen),
     }
@@ -197,12 +198,16 @@ fn recipient(r: &Recipient, seen: &mut Seen) {
 fn filter(f: &Filter, seen: &mut Seen) {
     match f {
         Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().for_each(|x| filter(x, seen)),
-        Filter::Not(x) | Filter::AttachedToMatching(x) | Filter::HasTargetMatching(x) => {
+        Filter::Not(x)
+        | Filter::AttachedToMatching(x)
+        | Filter::HasTargetMatching(x)
+        | Filter::AbilityOf(x) => {
             filter(x, seen)
         }
         Filter::SameObject(o)
         | Filter::AttachedTo(o)
         | Filter::BlockedBy(o)
+        | Filter::BlockingObject(o)
         | Filter::WasDealtDamageBy(o)
         | Filter::DealtDamageTo(o)
         | Filter::SharesNameWith(o)
@@ -232,6 +237,10 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Permanent
         | Filter::Keyword(_)
         | Filter::Spell
+        | Filter::StackAbility(_)
+        | Filter::HasTargetPlayer(_)
+        | Filter::SingleTarget
+        | Filter::OneSameTarget
         | Filter::Commander
         | Filter::ChosenType
         | Filter::ChosenColour
@@ -241,6 +250,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::ConvokedSource
         | Filter::SharesColourAmong(_)
         | Filter::Transformed
+        | Filter::FaceDown
         | Filter::Unblocked
         | Filter::HadToAttack
         | Filter::EnteredThisTurn
@@ -331,7 +341,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         Cond::OpponentHasMore(m) => measure(m, seen),
         Cond::Monarch(p) | Cond::CitysBlessing(p) | Cond::MaxSpeed(p) | Cond::AttacksEnchanted(p) => player_ref(*p, seen),
         Cond::HighestAmong(_, f) => filter(f, seen),
-        Cond::SubjectHadCounters | Cond::SubjectCounters(..) => {}
+        Cond::SubjectHadCounters | Cond::SubjectCounters(..) | Cond::LibrarySearched => {}
         Cond::EventSubjectIs(f) => filter(f, seen),
         Cond::DuringStep(_) => {}
         Cond::ActivePlayerIs(p) => player_ref(*p, seen),
@@ -367,6 +377,15 @@ fn effect(e: &Effect, seen: &mut Seen) {
             value(amount, seen);
         }
         Effect::RedirectNext { shield, .. } => effect(shield, seen),
+        Effect::NextTimeFrom(x) => {
+            match &x.from {
+                gx_ir::shield::NextSource::Chosen(f) => filter(f, seen),
+                gx_ir::shield::NextSource::Object(o) => obj_ref(*o, seen),
+            }
+            if let Some(to) = &x.to {
+                recipient(to, seen);
+            }
+        }
         Effect::PreventNextFromChosenSource { sources, to } => {
             filter(sources, seen);
             if let Some(to) = to {
@@ -400,6 +419,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::Explore(o)
         | Effect::BecomeBlocked(o)
         | Effect::RemoveFromCombat(o) => obj_ref(*o, seen),
+        Effect::ExchangeControl(a, b) => {
+            obj_ref(*a, seen);
+            obj_ref(*b, seen);
+        }
         Effect::TapAnyNumber { set, .. } | Effect::PutWithCounter { set, .. } => obj_set(set, seen),
         Effect::PutOntoBattlefieldWithCounters {
             set,
@@ -539,6 +562,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
             cost(&p.pay.cost, seen);
         }
         Effect::ForEachPlayer(x) => effects(&x.body, seen),
+        Effect::ForEachObject(x) => {
+            obj_set(&x.set, seen);
+            effects(&x.body, seen);
+        }
         Effect::Discard(d) => match &**d {
             Discard::Cards { players, count, .. } => {
                 player_set(players, seen);
@@ -588,7 +615,8 @@ fn effect(e: &Effect, seen: &mut Seen) {
             | gx_ir::effect::KeywordAct::RingTempts(p)
             | gx_ir::effect::KeywordAct::AttackNextTurn { player: p, .. }
             | gx_ir::effect::KeywordAct::GetCitysBlessing(p)
-            | gx_ir::effect::KeywordAct::SkipNext { player: p, .. } => player_ref(*p, seen),
+            | gx_ir::effect::KeywordAct::SkipNext { player: p, .. }
+            | gx_ir::effect::KeywordAct::SkipThisTurn { player: p, .. } => player_ref(*p, seen),
             gx_ir::effect::KeywordAct::BecomeDayNight(_)
             | gx_ir::effect::KeywordAct::Exploit
             | gx_ir::effect::KeywordAct::BecomeCrewed => {}
@@ -657,7 +685,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             obj_ref(x.spell, seen);
             player_ref(x.controller, seen);
         }
-        Effect::ChangeTargets(o) => obj_ref(*o, seen),
+        Effect::ChangeTargets(o) | Effect::MustChangeTarget(o) => obj_ref(*o, seen),
         Effect::CopySpellTo(x) => {
             obj_ref(x.spell, seen);
             player_ref(x.controller, seen);
@@ -733,6 +761,13 @@ fn effect(e: &Effect, seen: &mut Seen) {
             obj_set(&x.set, seen);
         }
         Effect::ChooseEach(x) => obj_set(&x.set, seen),
+        Effect::Pick(x) => {
+            player_ref(x.by, seen);
+            obj_set(&x.from, seen);
+            if let Some(n) = &x.n {
+                value(n, seen);
+            }
+        }
         Effect::ChooseKinds(x) => {
             obj_set(&x.pick, seen);
             obj_set(&x.rest, seen);

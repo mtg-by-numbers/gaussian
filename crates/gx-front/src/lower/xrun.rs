@@ -107,6 +107,8 @@ fn on_word(e: &Effect, own: bool, p: u8) -> bool {
         Effect::Move(s, d) => w(s) && (own || *d != Destination::LibraryShuffled),
         Effect::Continuous(c) => c.on == Recipient::Objects(ObjSet::RunWord),
         Effect::CreateTokenCopiesEach(k) => w(&k.of),
+        // CR 608.2c, 608.2f: "for each of them, ...", the body once per pick.
+        Effect::ForEachObject(x) => w(&x.set) && !names_word(&format!("{:?}", x.body), p),
         Effect::KeywordAct(a) => {
             matches!(&**a, KeywordAct::PhaseOut(s) | KeywordAct::AirbendEach(s) if w(s))
         }

@@ -171,7 +171,7 @@ impl Met {
     /// any slot, no mana triggers fired, no life-budget shortfall, and no
     /// activation condition was read.
     #[inline]
-    pub(super) fn is_plain(&self) -> bool {
+    pub(in crate::control) fn is_plain(&self) -> bool {
         !self.triggers
             && !self.life_short
             && self.left_out == Left::NONE

@@ -1,0 +1,50 @@
+# A creature that deals an opponent as much damage as +1/+1 counters are put on a
+# creature of its controller (oracle id e7604cd9-d00d-4957-82c9-46a7cdb88209). One
+# spell puts two counters on each of two creatures: two triggers (CR 603.2c), and
+# each deals 2 (CR 608.2h).
+scenario a-real-counters-trigger-deals-as-much-damage-as-counters-were-put
+cites 122.6
+source cr-rule 122.6
+seats 4
+format commander
+tag trigger counter oracle multiplayer
+def "Bright Elf" oracle e7604cd9-d00d-4957-82c9-46a7cdb88209
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Twin Growth" oracle 54bfd255-cce6-4c67-8a18-2bc01400f4b6
+def "Green Glade" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Bright Elf" as @elf
+card p1 battlefield "Field Hound" as @hound
+card p1 hand "Twin Growth" as @growth
+card p1 battlefield "Green Glade" as @g1
+card p1 battlefield "Green Glade" as @g2
+card p1 battlefield "Green Glade" as @g3
+card p1 battlefield "Green Glade" as @g4
+card p1 battlefield "Green Glade" as @g5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+
+[actions]
+p1 cast @growth target @elf target @hound pay @g1 pay @g2 pay @g3 pay @g4 pay @g5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p1 choose target p2
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+life p2 38
+life p3 38

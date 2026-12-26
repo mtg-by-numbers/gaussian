@@ -1,0 +1,52 @@
+# CR 608.2h: the real Aura (05157e8e-4c8c-455e-a5a1-de8271951c51) makes a 1/1
+# token copy of enchanted creature on upkeep. When both the Aura and its creature are
+# destroyed simultaneously while the trigger waits, a 1/1 token copy is created from
+# last known information.
+scenario a-real-aura-copy-trigger-copies-a-creature-destroyed-with-it
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger copy oracle multiplayer
+def "Stand-in Alder" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Fir" oracle 05157e8e-4c8c-455e-a5a1-de8271951c51
+def "Stand-in Grove" oracle 96230edf-568a-47dd-b877-9d92aa58fac8
+def "Stand-in Dune" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Stand-in Alder" as @d
+card p1 battlefield "Stand-in Fir" as @x attached @d
+card p2 battlefield "Stand-in Grove" as @disk
+card p2 battlefield "Stand-in Dune" as @i0
+await-copy @tok @d
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 activate @disk pay @i0
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+zone @x graveyard
+zone @d graveyard
+count p1 stack 1
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+count p1 battlefield 1
+tokens p1 1 creature
+power @tok 1
+toughness @tok 1

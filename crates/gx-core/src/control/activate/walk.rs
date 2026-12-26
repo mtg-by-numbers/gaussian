@@ -177,23 +177,53 @@ pub(super) fn walk_lazy<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         while m != 0 {
             let si = 32 * k + m.trailing_zeros() as usize;
             m &= m - 1;
-            let v = cx.d.view();
-            let r = cx.g.regions();
-            let (st, on) = live_slot(&v, r.slots.get(si), zone::battlefield(r.n), si);
-            if !on {
-                continue;
-            }
-            let tapped = st & status::TAPPED != 0 && !super::pay::tapped_haste_point(&v, si);
-            let want = match act_sets::to_decode(&v, si, mana, tapped) {
-                act_sets::OVERFLOW => decode_overflow_slot(cx, si as u16, mana, true),
-                c => u64::from(c),
-            };
+            let want = want_of(cx, mana, si);
             if want != 0 && !f(cx, si as u16, want)? {
                 return Ok(());
             }
         }
     }
     Ok(())
+}
+
+/// The abilities of the permanent in slot `si`, a member of the walked set, that [`walk`] gives with
+/// `masked`; none where it gives no such slot.
+#[inline(always)]
+fn want_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    mana: bool,
+    si: usize,
+) -> u64 {
+    let v = cx.d.view();
+    let r = cx.g.regions();
+    let (st, on) = live_slot(&v, r.slots.get(si), zone::battlefield(r.n), si);
+    if !on {
+        return 0;
+    }
+    let tapped = st & status::TAPPED != 0 && !super::pay::tapped_haste_point(&v, si);
+    match act_sets::to_decode(&v, si, mana, tapped) {
+        act_sets::OVERFLOW => decode_overflow_slot(cx, si as u16, mana, true),
+        c => u64::from(c),
+    }
+}
+
+/// The abilities of the permanent in `slot` that [`walk`] gives for `seat` with `masked`.
+pub(super) fn wanted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    mana: bool,
+    slot: u16,
+) -> Result<u64, StepError> {
+    cx.pull(ViewId::SbaCand)?;
+    let (k, b) = (usize::from(slot) / 32, slot % 32);
+    let v = cx.d.view();
+    let set = act_sets::walked(&v, usize::from(seat), mana);
+    let on = k < SLOT_WORDS && set.mask() >> k & 1 != 0 && set.word(k) >> b & 1 != 0;
+    Ok(if on {
+        want_of(cx, mana, slot.into())
+    } else {
+        0
+    })
 }
 
 /// Whether `seat` controls at least one live, activatable mana source on the

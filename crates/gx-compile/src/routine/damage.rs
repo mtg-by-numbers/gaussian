@@ -97,6 +97,12 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             to,
             amount: n,
         } => (t.picked_operand(*k)?, to, n),
+        // CR 608.2c, 120.2: the object the enclosing loop is at deals it.
+        Effect::DamageFrom {
+            source: ObjRef::Bound(k),
+            to,
+            amount: n,
+        } => (t.bound_object(*k)?, to, n),
         Effect::DamageFrom { .. } => return Err("compile:damage source".into()),
         _ => return Err("compile:damage op".into()),
     };

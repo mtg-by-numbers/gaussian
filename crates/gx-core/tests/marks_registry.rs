@@ -130,6 +130,11 @@ const ALLOWED: &[(&str, &str, &str)] = &[
     ),
     (
         "gx-blob/src/canon/rewrite.rs",
+        "0x7E0E",
+        "mirror of link::TRIG_ONCE_GRANT (gx-blob cannot import gx-core), pinned by blob_link_tag",
+    ),
+    (
+        "gx-blob/src/canon/rewrite.rs",
         "0x7E0B",
         "mirror of link::DAMAGE_PAIR (gx-blob cannot import gx-core), pinned by blob_link_tag",
     ),
@@ -441,7 +446,10 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
 fn no_engine_id_is_written_outside_the_registry() {
     // Cargo reads the tree; Bazel gets every crate's `src_files` as data
     // (crates/gx-core/BUILD.bazel), found under its runfiles, so the scan runs in both.
-    let crates = match (std::env::var_os("TEST_SRCDIR"), std::env::var_os("TEST_WORKSPACE")) {
+    let crates = match (
+        std::env::var_os("TEST_SRCDIR"),
+        std::env::var_os("TEST_WORKSPACE"),
+    ) {
         (Some(dir), Some(ws)) => Path::new(&dir).join(ws).join("crates"),
         _ => Path::new(env!("CARGO_MANIFEST_DIR")).join(".."),
     };
@@ -507,7 +515,10 @@ fn no_engine_id_is_written_outside_the_registry() {
 /// ATTACKS_TURN`, read by `cond::OBJ_TURN_NTH`) is the registry's.
 #[test]
 fn the_attack_count_id_gx_prog_restates_is_the_registry_id() {
-    assert_eq!(gx_prog::spell::ATTACKS_TURN, gx_core::marks::link::ATTACKS_TURN);
+    assert_eq!(
+        gx_prog::spell::ATTACKS_TURN,
+        gx_core::marks::link::ATTACKS_TURN
+    );
 }
 
 /// Engine ids the turn sweep frees with their object without being in
@@ -532,11 +543,15 @@ const NOT_SWEPT: &[(u16, &str)] = &[
     (link::ECHO, "retired, never written"),
     (link::RING_LEVEL, "retired, never written"),
     (link::ENTRY_COPY, "staged, taken out by the entry stage"),
+    (link::ENTER_PRICE, "staged, taken out by the entry stage"),
     (link::HELD, "its delayed record frees it (trigger::held)"),
     (link::EXILE_PERMIT, "the exile permit sweep frees it"),
     (link::EXILE_HELD, "the exile permit sweep frees it"),
     (link::EXERT, "the untap step frees it"),
-    (link::SPLICE.0, "owned by the spell, cleared as its part starts"),
+    (
+        link::SPLICE.0,
+        "owned by the spell, cleared as its part starts",
+    ),
     (link::SPLICE.0 + 1, "as SPLICE_0"),
     (link::SPLICE.0 + 2, "as SPLICE_0"),
     (link::SPLICE.0 + 3, "as SPLICE_0"),
@@ -583,7 +598,10 @@ fn every_engine_mark_is_swept_or_says_why_not() {
 fn the_link_a_full_pool_gives_up_is_the_registrys() {
     use gx_core::marks::link;
     assert_eq!(gx_state::event::emit::PAID_OBJECT_LINK, link::PAID_OBJECT);
-    assert_eq!(gx_state::event::emit::GONE_LINKS, (link::GONE_CARD, link::GONE_LOOKS));
+    assert_eq!(
+        gx_state::event::emit::GONE_LINKS,
+        (link::GONE_CARD, link::GONE_LOOKS)
+    );
 }
 
 /// The ids `gx_view::seat_view::PUBLIC_LINKS` restates are the registry's, and
@@ -618,7 +636,12 @@ fn public_links_are_the_registry_ids() {
         assert!(public || !permits, "{name} gives a permission blank");
     }
     // A named card (CR 702.106b), a chosen word and a hideaway tag are blanked.
-    for id in [link::CHOSEN_WORD, link::CHOSEN_TYPE, link::CHOSEN_COLOUR, link::CARD.0] {
+    for id in [
+        link::CHOSEN_WORD,
+        link::CHOSEN_TYPE,
+        link::CHOSEN_COLOUR,
+        link::CARD.0,
+    ] {
         assert!(!link_is_public(id), "{id:#x}");
     }
 }

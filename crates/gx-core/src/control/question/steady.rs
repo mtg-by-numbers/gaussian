@@ -29,11 +29,13 @@ use super::Asked;
 use super::hand::mark;
 
 mod apart;
+mod felt;
 pub(in crate::control) mod off;
 pub(super) mod on;
 #[cfg(test)]
 mod tests;
-pub(in crate::control) use apart::{alone, marks, of_own_leg};
+pub(in crate::control) use apart::{alone, lands_count, marks, of_own_leg};
+pub(in crate::control) use felt::felt;
 pub(in crate::control) use off::stays_off;
 
 /// What could change a condition, a bit each.
@@ -346,7 +348,12 @@ pub(in crate::control) fn reads_counters<
 
 /// [`conditional`] for `seat`, where paying does no more than `does` ([`by`]), and with `a` only to the
 /// objects that this question names.
-fn changes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control) fn changes<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     does: u8,

@@ -17,13 +17,15 @@ use super::{
 };
 use crate::filter::Refusal;
 use gx_ir::effect::{Effect, Recipient};
-use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerSet};
-use gx_ir::shield::{CreatedShield, RedirectTo};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerSet, Zone};
+use gx_ir::shield::{CreatedShield, NextSource, NextThen, NextTime, RedirectTo};
 use gx_ir::value::Value;
 use gx_prog::op::{
-    SHIELD_ONCE_SOURCE, SHIELD_ONCE_SOURCE_ANY, SHIELD_ONCE_SOURCE_ANY_YOU, SHIELD_ONCE_SOURCE_YOU,
-    SHIELD_PLAIN, SHIELD_PROP_ARTIFACT, SHIELD_PROP_CHOSEN, SHIELD_PROP_LAND, SHIELD_PROPS_SHIFT,
-    SHIELD_REDIRECT_THIS, SHIELD_REDIRECT_YOU, choose_objs,
+    SHIELD_ONCE_SOURCE, SHIELD_ONCE_SOURCE_ANY, SHIELD_ONCE_SOURCE_ANY_BACK,
+    SHIELD_ONCE_SOURCE_ANY_EXILE, SHIELD_ONCE_SOURCE_ANY_GAIN, SHIELD_ONCE_SOURCE_ANY_YOU,
+    SHIELD_ONCE_SOURCE_BACK, SHIELD_ONCE_SOURCE_EXILE, SHIELD_ONCE_SOURCE_GAIN,
+    SHIELD_ONCE_SOURCE_YOU, SHIELD_PLAIN, SHIELD_PROP_ARTIFACT, SHIELD_PROP_CHOSEN,
+    SHIELD_PROP_LAND, SHIELD_PROPS_SHIFT, SHIELD_REDIRECT_THIS, SHIELD_REDIRECT_YOU, choose_objs,
 };
 
 /// `remaining` of a shield that prevents all of an amount (07-shield.toml).
@@ -37,6 +39,8 @@ pub(super) fn line(x: &CreatedShield, c: &mut Compiled, t: &mut Text<'_>) -> Res
     // its amount is all of the event's. A shield from one target's damage
     // records that target as the row's object (CR 611.2c): the op makes no
     // row when it no longer resolves (CR 608.2b).
+    let spell = of_target_spell(x, t)?;
+    let x = spell.as_ref().unwrap_or(x);
     let recipient = match &x.sources {
         Filter::SameObject(o @ (ObjRef::Target(_) | ObjRef::Source)) => resolve_obj(*o, t)?,
         _ => "#0".to_owned(),
@@ -45,6 +49,41 @@ pub(super) fn line(x: &CreatedShield, c: &mut Compiled, t: &mut Text<'_>) -> Res
     t.lines
         .push(format!("SHIELD {recipient}, #{SHIELD_ALL}, #{idx}"));
     Ok(())
+}
+
+/// The shield of "damage target instant or sorcery spell would deal", its source
+/// the target itself; `None` for sources that are no target on the stack. A
+/// target that may become a permanent is refused by name: the shield would have
+/// to go on with that permanent (CR 400.7b).
+fn of_target_spell(x: &CreatedShield, t: &Text<'_>) -> Result<Option<CreatedShield>, Refusal> {
+    let Filter::AllOf(parts) = &x.sources else {
+        return Ok(None);
+    };
+    let [
+        one @ Filter::SameObject(ObjRef::Target(i)),
+        Filter::Zone(Zone::Stack),
+    ] = &parts[..]
+    else {
+        return Ok(None);
+    };
+    let target = t.targets.get(usize::from(*i)).map(|x| &x.filter);
+    if !target.is_some_and(no_permanent) {
+        return Err("engine:shield from a spell that may become a permanent".into());
+    }
+    Ok(Some(CreatedShield {
+        sources: one.clone(),
+        ..x.clone()
+    }))
+}
+
+/// Whether every object `f` passes is an instant or a sorcery.
+fn no_permanent(f: &Filter) -> bool {
+    match f {
+        Filter::Type(CardType::Instant | CardType::Sorcery) => true,
+        Filter::AnyOf(parts) => !parts.is_empty() && parts.iter().all(no_permanent),
+        Filter::AllOf(parts) => parts.iter().any(no_permanent),
+        _ => false,
+    }
 }
 
 /// Compiles `Effect::PreventNext { to, amount }` (CR 615.1, 615.7): stages one
@@ -58,19 +97,7 @@ pub(super) fn prevent_next(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let Value::Fixed(n) = *amount else {
-        return Err("engine:prevent next non-constant".into());
-    };
-    if n <= 0 {
-        return Err("engine:prevent next zero".into());
-    }
-    // A redirect of all the damage this turn names `u16::MAX` (CR 614.9).
-    let Some(n) = u16::try_from(n)
-        .ok()
-        .filter(|&v| v < SHIELD_ALL || dest.is_some())
-    else {
-        return Err("engine:prevent next amount".into());
-    };
+    let n = next_amount(amount, dest.is_some(), c, t)?;
     let form = match dest {
         None => SHIELD_PLAIN,
         Some(RedirectTo::Source) => SHIELD_REDIRECT_THIS,
@@ -78,7 +105,7 @@ pub(super) fn prevent_next(
         Some(RedirectTo::AttachedHost) => return Err("engine:redirect to the host".into()),
     };
     let alone = t.batched;
-    let op = |o: &str| format!("SHIELD {o}, #{n}, #{form}");
+    let op = |o: &str| format!("SHIELD {o}, {n}, #{form}");
     match to {
         Recipient::Target(i) if alone => seats::target_arm(*i, t, op)?,
         Recipient::Target(i) => one_obj(ObjRef::Target(*i), alone, false, t, op)?,
@@ -91,16 +118,82 @@ pub(super) fn prevent_next(
     Ok(())
 }
 
+/// The operand of a shield's damage total: a constant from 1, or a number read as
+/// the effect resolves (CR 608.2h), for which a 0 makes no shield (CR 615.7).
+fn next_amount(
+    amount: &Value,
+    redirect: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
+    let Value::Fixed(n) = *amount else {
+        // Wrong compile (scenario mutant `PreventNextNumberAsOne`): the number
+        // is not read (CR 615.7).
+        if crate::toggle::on("prevent-next-number-as-one") {
+            return Ok("#1".into());
+        }
+        return super::value::amount(amount, c, t);
+    };
+    if n <= 0 {
+        return Err("engine:prevent next zero".into());
+    }
+    // A redirect of all the damage this turn names `u16::MAX` (CR 614.9).
+    u16::try_from(n)
+        .ok()
+        .filter(|&v| v < SHIELD_ALL || redirect)
+        .map(|n| format!("#{n}"))
+        .ok_or_else(|| "engine:prevent next amount".into())
+}
+
 /// Compiles `Effect::PreventNextFromChosenSource { sources, to }` (CR 120.7,
-/// 608.2d, 609.7a, 615.1, 615.6, 615.7, 615.8): poses a single-pick damage
-/// source choice (`CHOOSE_OBJS` with `SOURCE_WORD` across battlefield, stack,
-/// and command zone) into `s0`, then stages one `ONCE` plain shield row for the
-/// chosen source (`SHIELD_ONCE_SOURCE` for a fixed recipient,
-/// `SHIELD_ONCE_SOURCE_ANY` for any recipient).
+/// 608.2d, 609.7a, 615.1, 615.6, 615.7, 615.8): the shield of [`from_chosen`]
+/// that prevents, or gives the damage to `dest`.
 pub(super) fn prevent_next_from_chosen_source(
     sources: &Filter,
     to: Option<&Recipient>,
     dest: Option<RedirectTo>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    // The row keeps the chosen source, so a redirect goes to its controller only.
+    let forms = match dest {
+        None => (SHIELD_ONCE_SOURCE, SHIELD_ONCE_SOURCE_ANY),
+        Some(RedirectTo::Controller) => (SHIELD_ONCE_SOURCE_YOU, SHIELD_ONCE_SOURCE_ANY_YOU),
+        Some(_) => return Err("engine:redirect from a chosen source to this".into()),
+    };
+    from_chosen(sources, to, forms, c, t)
+}
+
+/// Compiles `Effect::NextTimeFrom` (CR 614.9, 615.5, 615.8): one `ONCE` row for the
+/// source, chosen as the effect resolves or named.
+pub(super) fn next_time(x: &NextTime, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let forms = match x.then {
+        NextThen::Prevented => (SHIELD_ONCE_SOURCE, SHIELD_ONCE_SOURCE_ANY),
+        // Wrong compile (scenario mutant `NextTimeForgetsRider`): only prevented.
+        NextThen::GainLife if crate::toggle::on("next-time-forgets-rider") => {
+            (SHIELD_ONCE_SOURCE, SHIELD_ONCE_SOURCE_ANY)
+        }
+        NextThen::GainLife => (SHIELD_ONCE_SOURCE_GAIN, SHIELD_ONCE_SOURCE_ANY_GAIN),
+        NextThen::ExileTop => (SHIELD_ONCE_SOURCE_EXILE, SHIELD_ONCE_SOURCE_ANY_EXILE),
+        NextThen::ToItsController => (SHIELD_ONCE_SOURCE_BACK, SHIELD_ONCE_SOURCE_ANY_BACK),
+    };
+    match &x.from {
+        NextSource::Chosen(sources) => from_chosen(sources, x.to.as_ref(), forms, c, t),
+        NextSource::Object(o @ (ObjRef::Target(_) | ObjRef::Source)) if !t.batched => {
+            let from = resolve_obj(*o, t)?;
+            from_source(&from, x.to.as_ref(), forms, t)
+        }
+        NextSource::Object(_) => Err("engine:next time from this source".into()),
+    }
+}
+
+/// Poses a single-pick damage source choice (`CHOOSE_OBJS` with `SOURCE_WORD` across
+/// battlefield, stack, and command zone) into `s0`, then stages the row of
+/// [`from_source`] for the chosen one with the properties it is asked for again.
+fn from_chosen(
+    sources: &Filter,
+    to: Option<&Recipient>,
+    (fixed, any): (u16, u16),
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
@@ -122,31 +215,34 @@ pub(super) fn prevent_next_from_chosen_source(
     t.lines.push(format!("CHOOSE_OBJS r{mask}, {f}, r{k}"));
     let head = t.pc();
     t.lines.push(String::new());
-    // The row keeps the chosen source, so a redirect goes to its controller only.
-    let (fixed, any) = match dest {
-        None => (SHIELD_ONCE_SOURCE, SHIELD_ONCE_SOURCE_ANY),
-        Some(RedirectTo::Controller) => (SHIELD_ONCE_SOURCE_YOU, SHIELD_ONCE_SOURCE_ANY_YOU),
-        Some(_) => return Err("engine:redirect from a chosen source to this".into()),
-    };
-    let (fixed, any) = (fixed | props, any | props);
-    let op = |rec: &str| format!("SHIELD {rec}, r{o}, #{fixed}");
-    match to {
-        None => {
-            t.lines.push(format!("SHIELD #0, r{o}, #{any}"));
-        }
-        Some(Recipient::Target(i)) => one_obj(ObjRef::Target(*i), false, false, t, op)?,
-        Some(Recipient::Objects(ObjSet::One(oref))) => one_obj(*oref, false, false, t, op)?,
-        Some(Recipient::Players(PlayerSet::One(p))) => {
-            each_seat(&PlayerSet::One(*p), false, t, op)?;
-        }
-        Some(_) => return Err("engine:prevent next from chosen source recipient".into()),
-    }
+    from_source(&format!("r{o}"), to, (fixed | props, any | props), t)?;
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
     if let Some(l) = t.lines.get_mut(head) {
         *l = format!("FOR_EACH_IN r{o}, s0, #{end}");
     }
     Ok(())
+}
+
+/// Stages one `ONCE` plain shield row for the damage source in operand `from`: of form
+/// `fixed` for a fixed recipient, `any` for any recipient.
+fn from_source(
+    from: &str,
+    to: Option<&Recipient>,
+    (fixed, any): (u16, u16),
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let op = |rec: &str| format!("SHIELD {rec}, {from}, #{fixed}");
+    match to {
+        None => {
+            t.lines.push(format!("SHIELD #0, {from}, #{any}"));
+            Ok(())
+        }
+        Some(Recipient::Target(i)) => one_obj(ObjRef::Target(*i), false, false, t, op),
+        Some(Recipient::Objects(ObjSet::One(oref))) => one_obj(*oref, false, false, t, op),
+        Some(Recipient::Players(PlayerSet::One(p))) => each_seat(&PlayerSet::One(*p), false, t, op),
+        Some(_) => Err("engine:prevent next from chosen source recipient".into()),
+    }
 }
 
 /// The properties of a chosen source the shield rechecks as it would deal

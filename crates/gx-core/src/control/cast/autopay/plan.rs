@@ -40,7 +40,6 @@ use super::{Ctx, GameStore, Mech, act_, mech_with};
 use crate::mana::{self, Supply};
 
 mod search;
-pub(super) mod sparing;
 #[cfg(test)]
 mod tests;
 use search::{Acc, Search};

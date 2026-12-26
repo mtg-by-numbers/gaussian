@@ -21,13 +21,18 @@ group! {
 const SET: &str = "a-real-goad-of-a-set-binds-only-the-creatures-then-there";
 const PLAYER: &str = "a-real-goad-by-target-player-binds-only-that-players-creatures";
 const THOSE: &str = "those-creatures-after-a-goad-are-the-goaded-set-not-a-live-one";
+const LIVE: &str = "creatures-told-to-attack-another-player-avoid-the-effects-controller";
 const MULTI: &str = "a-real-goad-of-multiple-targets-binds-each-chosen-creature";
 
 pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped: CR ids and the scenario stems each must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
-    (M::SetGoadForgetsTheGoader, &["701.15b"], &[SET, PLAYER]),
+    (
+        M::SetGoadForgetsTheGoader,
+        &["701.15b", "508.1d"],
+        &[SET, PLAYER, LIVE],
+    ),
     (M::SetGoadHoldsLaterCreatures, &["701.15a"], &[SET]),
     (M::ThoseCreaturesReadLive, &["701.15a"], &[THOSE]),
     (M::GoadTargetsOnlyFirst, &["701.15a"], &[MULTI]),

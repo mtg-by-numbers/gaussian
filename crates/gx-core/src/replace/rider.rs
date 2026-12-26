@@ -27,7 +27,7 @@ use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status, unpack_dest};
 use gx_view::ce::part::Program;
 use gx_view::derive::{Source, View};
-use gx_view::repl_index::{EMPTY, ReplIndex, reflex, routine};
+use gx_view::repl_index::{EMPTY, ReplIndex, permanent, reflex, routine};
 
 /// Tag, in the high half of `a`, of a staged creation row whose token is made in place of a move: the low bits are
 /// the slot of the object that moves, or [`DEALT`]. Any other row has the card there, which `b` has too, and a row an older
@@ -408,6 +408,9 @@ fn shield_gain<G: EmitStore + Source + ?Sized>(
     if n <= before || crate::exec::each::left(g, seat) {
         return Ok(());
     }
+    if routine::arg(e.routine) == permanent::EXILE_TOP {
+        return exile_top(g, rows, k, seat, n - before);
+    }
     // Engine point (CR 615.5, wrong): only the first source's damage gives life.
     if before != 0 && gx_state::mutant::on("shared-shield-gains-once") {
         return Ok(());
@@ -432,4 +435,23 @@ fn shield_gain<G: EmitStore + Source + ?Sized>(
     }
     let gain = Event::gain_life(batch, seat, n - before, 0);
     crate::act::entering::insert(rows, from.max(k + 1), gain)
+}
+
+/// The top `n` cards of `seat`'s library go to exile behind the shield's use at row
+/// `at`, or as many as there are (CR 615.5, 609.3).
+fn exile_top<G: EmitStore + ?Sized>(
+    g: &mut G,
+    rows: &mut Rows<'_>,
+    at: usize,
+    seat: u8,
+    n: u32,
+) -> Result<(), ReplError> {
+    let batch = rows.ev.get(at).map_or(0, |r| r.batch);
+    // Engine point (CR 615.5, wrong): one card is exiled, whatever was prevented.
+    let n = if gx_state::mutant::on("prevented-exiles-one") {
+        1
+    } else {
+        n
+    };
+    super::then::top_rows(g, rows, (at, batch), (seat, n as usize, true), 1).map(drop)
 }

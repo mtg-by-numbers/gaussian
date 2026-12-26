@@ -50,6 +50,11 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let pays = cost != [0; 8] || (!ab.mana && zero_mana(cx.env.derive.prog, ab));
     let next = if (!ab.mana && windowed(cx, f, seat, pays)?)
         || (ab.mana && super::afford::fed::opens(cx, f, seat, ab)?)
+        || (ab.mana
+            && cost != [0; 8]
+            // The plan of a search knows what pays: its step asks no search of its own.
+            && !super::planned(cx, f)
+            && crate::control::pay::finish::waits(cx, f, seat)?)
     {
         stage::MANA
     } else {

@@ -35,12 +35,22 @@ impl<G: Layout> Game<G> {
         // Only `control::game`'s deal and mulligans read a shuffle of any
         // seat; afterwards a shuffle is its asker's (F23).
         self.tape.deal = self.dealing && self.g.regions().turn_plan.turn_no == 0;
+        #[cfg(debug_assertions)]
+        let was = {
+            let tries = crate::run::trials::on() && self.mutation == super::Mutation::None;
+            gx_state::mutant::trial::listing();
+            gx_state::mutant::trial::arm(tries)
+        };
         let r = {
             let mut env = Env::new(&mut self.tape, &self.prog, &mut *self.walk);
             f(&mut self.g, &mut self.d, &mut self.log, &mut env)
         };
+        #[cfg(debug_assertions)]
+        gx_state::mutant::trial::arm(was);
         self.tape.deal = false;
         let allocs = armed.disarm();
+        #[cfg(debug_assertions)]
+        super::lists::check(self);
         if allocs != 0 {
             return Err(refused(format!("control allocated {allocs} times")));
         }

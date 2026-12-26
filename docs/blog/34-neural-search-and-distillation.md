@@ -382,7 +382,7 @@ Running a 2.5M-parameter Graph Transformer at every CPU search leaf would crush 
 | QAT, `policy_shift_min`, `eval-corpus`, `--value td` | [`crates/gx-train/src/quant.rs`](../../crates/gx-train/src/quant.rs) | `#5331`, `#5685` (`f3cbdcd27`, truncated `TD(λ, K)`) |
 | `5.86×–7.06×` bit-exact `gx-train fit` speedup | [`crates/gx-train/src/fit.rs`](../../crates/gx-train/src/fit.rs) | `#5661` (`5004b741c`, `#5975`, `#5808`, `#5811`) |
 | Native `.gxtrain.zst` compression at rest | [`crates/gx-log/src/train/zst.rs`](../../crates/gx-log/src/train/zst.rs) | `cc059d41a` (`#5496`), `48.3×` shrink |
-| Barred-victim autopay fix (Commander hangs) | [`crates/gx-core/src/control/activate/chosen.rs`](../../crates/gx-core/src/control/activate/chosen.rs) | `8ef3040e0` (`#5510`), `0/640` live hangs |
+| Barred-victim autopay fix (Commander hangs) | [`crates/gx-core/src/control/pay/auto.rs`](../../crates/gx-core/src/control/pay/auto.rs), `activate/chosen.rs` then | `8ef3040e0` (`#5510`), `0/640` live hangs |
 | Round-robin `--deck-pool` and stall fixes | [`crates/gx-run/src/pair/pool.rs`](../../crates/gx-run/src/pair/pool.rs) | `4404ad8a7` (`#5334`), `87f0f18d2` (`#5339`) |
 | Hands-on CLI & custom-arch guide | [Using, training and plugging in a net](../net-howto.md) | Seating, training, PyTorch export, custom `Arch` (`#5964`, `#5981`) |
 | Side branches & open hypothesis ledger | [The search bot and its nets](../search-bot.md) | Route A (`mlp-v2-cmdr`), Route B (`entity-rl`, `rows4-distill`) |

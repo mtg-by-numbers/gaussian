@@ -977,6 +977,12 @@ ability that taps what it chooses, and there are not enough permanents whatever 
 (`afford::spared`; CR 118.3, 602.2b, #6938). A sure no takes the activation off the list; "not
 known" leaves it on.
 
+**A source that is off can still start.** The walk counts no source whose condition fails now (CR
+602.5b). Where a payment can make the condition hold, as when an artifact given up for mana adds to a
+power that is counted, the walk notes that it left the source out (`costs::payable_at`), and the search
+is asked. A count of permanents by what they are only grows less while a cost is paid
+(`requires::stays_off`), so it notes nothing.
+
 **Hand cards kept back.** One function says which hand cards a mana ability's
 cost may not take, for every walk (`legs::held::reserved`, CR 601.2a, 601.2g-h,
 602.2b, 118.3, 118.10; #6751, #6655, #6755). It asks what the mana is for:
@@ -1082,7 +1088,8 @@ Where none is found the caller has nothing to do, which says nothing of the paym
 
 A cost that is one whole or another (a choice of costs, a mode) is one question each.
 So is each way to pay a play's hybrid and Phyrexian symbols (CR 107.4e, 107.4f, 601.2b): the caller
-names the way, and the life it takes is owed with the rest.
+names the way, and the life it takes is owed with the rest. A way that takes more life than the
+player has now is offered where the search says that a mana ability gives it first (CR 119.4, 601.2g).
 
 **One thing for two costs** (`question::twice`, CR 118.3, 119.4, 601.2h, 602.2b). The walk does not
 hold what the play itself takes, so it can count one hand or graveyard card, one life total or one
@@ -1554,11 +1561,41 @@ than `{T}` and fixed mana. The payment stands if that pays:
 - the total again with any one source taken out, where an ability takes one object, since the object
   could be that source.
 
+The window counts so once (`pay::finish::free`), where the play's own cost takes no object and no life: mana
+says nothing of whether those are still there. Where the payment stands, every answer that costs `{T}` or
+gives up its own source alone is listed at once, unless that source helped to pay, and nothing is searched:
+the board is read for the search only when an answer comes that the count does not cover. A tap is checked by the same question for that one
+ability, not by making the list again (`activate::pays_by`). On its fixed boards the payment check asks the
+search about each answer that the count lists (`mutant::compared`, 16 "The payment check").
+
 The test gives no answer, and the judge is asked, where an ability costs mana of a type or several
 objects, or the play's own cost takes life or an object. A kind of cost it has no name for counts as
 taking something. The one exception is an object that serves tapped, beside abilities that cost `{T}`
 alone. In a debug build the judge is asked wherever a test says that it need not be, and it is an error if
 it refuses a listed answer there (`pay::losing::twin`).
+
+**What the window lists** (`pay::finish`, CR 601.2g, 602.2b, 605.3a): every answer after which the payment
+can still be finished, and no other while there is one. For each mana ability the player could begin, the packed
+search says whether a way to pay is left once it is announced (`question::packed::window`). Its own mana cost
+may be made after that, so an ability is listed before its mana is there. Where the search does not know,
+the older tests decide (`pay::before`).
+
+A mana ability announced inside a payment gets a window of its own where the pool does not pay its mana cost
+(`afford::fed::opens`). Where the pool pays, it gets one only if paying at once loses the payment around it and
+another answer first saves it: other mana pays for it, or its source is given up in between, which the ability
+does not need any more (CR 113.7a; `pay::finish::waits`). An ability under way is not announced again before it has
+resolved (CR 605.3c).
+
+**How deep.** The undo buffer holds four marks. The spell or ability that is paid for takes one, and so does each
+mana ability whose cost has a part besides mana and `{T}` (a sacrifice, life), until it has resolved. The frames
+under way hold three together. The fourth is free for a caller: a search opens its own on a posed list and
+answers by number, so the list counts the marks of the frames, not those that are open. The window lists no
+ability that has no mark, and the last one is kept for an ability that the pool pays for now
+(`activate::room::no_mark`). So one such ability can be announced before its mana is there, and a second inside it
+if the pool pays for it. **Not listed:** a second such ability inside the first whose own mana is not there yet; the
+payer makes that mana first. An ability that costs mana and `{T}` alone takes no mark. Past four abilities under
+way the search does not know, and the older tests list only what the pool pays for. The rules know no such
+depth: each ability that the window lists but for the mark is counted (`mutant::limit`), and the way out stays.
 
 **The way out**, "give the payment up" (CR 601.2h, 734.1), is offered where the walk finds too little
 mana, unless the judge finds a way the listed answers can carry out. The mana cost of a mana ability
@@ -1583,6 +1620,178 @@ no), and one of the sources that are equal, of the same card, only tap or cost l
 abilities have the same numbers (`Asked::twins`: two effects that came in another order number them
 otherwise). An answer that is not known is never taken over for an equal object: the judge may get
 further with that one.
+
+#### Cost parts
+
+A cost is a mana cost and a list of parts (`gx_prog::spell::Leg`: a kind, a number, a filter). What a
+kind is stands in one place, the table in `gx_prog::part`: one line for each kind, which makes both
+the kind's number and its entry (`Part`). A kind cannot be written without an entry, and a number
+with no line is a part that nobody can pay. An entry answers:
+
+| Field | Question |
+|---|---|
+| `does` | what paying it does: tap, untap, exert, show, put or remove counters, give up, pay life or energy, count a use, or nothing (a condition, a note for the effect) |
+| `takes` | who or what is taken: nobody, the source, the permanent it is attached to, objects the payer picks, objects drawn at random, every object that fits |
+| `from`, `to` | the zones the objects come from, and where one that is given up goes |
+| `flags` | the exceptions: "another", what the effect reads afterwards, a part not asked about in advance |
+
+The rules code reads the entry and no list of kinds of its own:
+
+- whether a part can be paid, and with which objects (`activate::costs::payable_without`, `pick`,
+  `yard::{zones, takes_from}`);
+- the event that pays it (`activate::costs::event::of`), one maker for an activation, a cast and a
+  payment made as an ability resolves. Whether an object can pay asks about the same event
+  (`event::cant_give`, CR 614.17b), so what is offered and what is paid cannot disagree on it;
+- what the payment judge counts as gone (`lost`).
+
+A new kind is one line of the table. A kind that needs more than one event (exert, loyalty, the
+source's own counters) names its own function in `activate::costs::run`.
+
+#### Real steps inside a listing
+
+`control::real::trial` makes steps of a payment by the rules code itself, on the game itself, lets
+its caller read the board there is then, and takes everything back. A step is a mana ability and the
+answers to what it asks. It is what answers a step that packed records cannot hold, and what those
+records are compared with.
+
+- It runs the frames it pushes by the handler table and never by `step`, which would return the
+  decision that is already pending.
+- It takes a savepoint ([03](03-events-journal.md#savepoints-d6)) and no undo mark. A mana ability
+  with cost parts begins without the mark it has in a game, so a trial fits under any marks.
+- The undo raises the generation of every facet it touched (D11), so no view and no memo made in the
+  trial is fresh after it, and none made before it is wrongly fresh. The one it puts back is that of
+  `CONTROL`, the tag of the pending decision, which no view is keyed by. What a listing keeps in
+  `derived` and in the working memory is set aside before and pulled again after (`real::Aside`).
+- An ability with a random or hidden result (chance, a shuffle, a draw, a look, a reveal) is not
+  begun: nobody may look at such a result and take it back (CR 734.1).
+- A trial opens no payment window: mana that a step costs has to be in the pool.
+
+`gx-scenario`'s `trials` test runs every scenario with trials made inside every listing
+([16](16-scenarios.md#real-steps-inside-a-listing)).
+
+#### Packed rows
+
+`gx_core::payment` holds what a seat's mana abilities cost and add as flat records, and what one
+step does to them: `payment::table::Seat` (824 bytes, one row of 10 bytes for each way to use an
+ability) and `payment::table::State` (120 bytes, the position).
+`control::activate::rows::build` makes both from the board, and is where the rules are:
+
+- A row is the ability's cost parts by their entries ([Cost parts](#cost-parts)): its `{T}`, life or
+  energy, what becomes of its source, at most one set of objects to pick from with their number, one
+  limit (uses this turn, counters on the source) and its mana cost after reductions.
+- An ability that this payment can never use has no row: one that needs priority (CR 602.5d,
+  602.5e), or whose condition fails and cannot change while a cost is paid (CR 602.5b).
+- Abilities of one source, one after the other, that differ only in the type of their mana, in the
+  order of the types, share a row. The ability for a type is then the row's own plus the number of
+  the row's types below it.
+- What a row cannot hold makes it **open**: a second pick part, a sum, X, a counter put, a
+  condition that a cost can change, mana that is replaced, an amount that is not told. No step that
+  could change such a condition or amount is made ahead; mana, life and damage in fixed numbers hang on
+  nothing (`packed::fixed`).
+- A triggered mana ability resolves at once (CR 605.4a), so what it adds is part of the row that it
+  hears (CR 106.12a; `rows::heard`). Which ones hear a tap is asked with `mana_trigger::hears`, as
+  the rules code does. The row takes the mana where the trigger adds fixed units, or units of a
+  chosen type. It is open beside a trigger that does anything else, that hears one type of a choice,
+  whose mana is another player's, whose source a cost can take, or whose filter reads what a cost
+  can change; and, where one hears a sacrifice (CR 605.1b), if the ability gives anything up.
+- A condition and a counted amount are read once, when the table is built (`rows::reads`). The row
+  stays closed only where every thing they read is named there and no step in the table changes it:
+  a counted permanent none of which a cost can take, counters that no mana ability moves, what left
+  this turn while nothing can leave, the lands a "could produce" reads (CR 106.7). What is tapped,
+  life, the hand, sizes and all that is not named make the row open.
+- A total of power (CR 208.1, 602.5b) moves by the powers that leave (`rows::total`): one that is short
+  stays short, and one that is met without what could leave stays met. Where an effect works a size out
+  from the board, or a mana ability moves counters, nothing is told and the row is open.
+- Life that an ability gives its player is part of its row, as life below 0 (CR 119.3, 119.4): a fixed
+  amount, or one counted from the board, for its player alone or for each player. It pays for life that
+  another step or the play itself takes after it. Such a source keeps a row of its own and is no plain
+  mana, so automatic payment sees what it does. A gain that is replaced, prevented, or hangs on the order of
+  what it is changed by makes the row open.
+- A step of a closed row can still be open, by the object it taps or gives up. A tap is open while
+  something reads what is tapped or replaces a tap. A leaving is open while something reads what is
+  in the zones, and for an object that gives anything to others (a static ability, a replacement,
+  a lasting effect, an attachment) or whose own leaving is replaced (CR 614.1).
+- A condition that reads something this page has no name for leaves every step open that
+  the walk asks about, and a tap only where it reads what is tapped. Not so a count of the spells
+  cast this turn: no payment changes it (CR 601.2g, 605.3b).
+- An open step is for the rules code ([Real steps inside a listing](#real-steps-inside-a-listing)).
+
+The abilities are walked once and the board once (`question::steady::felt`), and only for what some
+cost or effect in the table can bring about. An object that no row can make leave has no bit in
+`Seat::go_open`: nothing reads it.
+
+The table is of the board it was built from: an object that was tapped or gone then has no use in it,
+so it is stale once anything untaps, enters or changes, and good along one payment.
+
+`gx-scenario`'s `packed` test holds the rows against the rules code: at every decision of every
+scenario each closed step is made both ways, alone and after one other, and the two boards have to
+agree in zones, tapped objects, life, energy, mana, and in the rows usable next with their picks
+([16](16-scenarios.md#real-steps-inside-a-listing)).
+
+`payment::search` says whether a play can be paid from the rows, and with which steps; a stop at one of
+its limits is `Limit`, never no. `control::question::packed::fill` makes its question from a payment of
+the game: the cost comes from the readers the judge has, the sources from `rows::build` once the card is
+on the stack (CR 601.2a, 601.2g). A play that can be paid in several ways (a cost choice, a hybrid or
+Phyrexian symbol) is one question for each. Automatic payment asks it and makes its plan
+(`control::pay::auto`, "Automatic payment"). A cost of mana alone, as to attack or to block
+(CR 508.1h, 509.1d), is a question without a play (`Of::Mana`): combat asks it
+([10](10-combat.md)).
+
+`control::question::offered` puts it in the list of plays: whether a cast or an activated ability that
+is not begun is listed for what it costs. The count over the sources answers where nothing could be
+wanted twice. Everywhere else each way to pay is asked: one yes lists the play, a no to all hides it. At
+`Limit`, and for a play that cannot be asked about yet (`packed::Left`: X, a price that depends on the
+target, the cost of a mode), the judge's answer stands. Each question may cost the same, however many the
+list asks, and no answer is kept, so what it says of a play does not depend on the others. A mana ability
+that costs mana is still the judge's question, out of one budget for the listing (#7517).
+
+A spell whose own cost takes more life than there is can still be cast if a mana ability gives enough life
+first, and only a total with mana in it lets one be used (CR 119.4, 601.2g). So a cast for no mana is
+refused at once, as one that a resolving spell allows for free. Every other way to cast that is not from the
+hand at the printed cost asks `offered::spell` with the card on the stack (`Of::Life`): the cost of that way,
+once for each price that targets make of it, with all that helps to pay. A sure no takes it off the list.
+
+A choice made while a cast is announced is a question of its own (`question::choice`): a target that adds
+to the cost, and how a symbol is paid. The caller works out the total with that choice in it and the life
+its symbols owe; the search says whether that can be paid, with the symbols still to be announced paid some
+way. Where the pool and plain sources alone pay, and the cost takes nothing else, the count is exact and
+nothing is asked. Where the search ends at a limit or cannot hold the play, the older answer stands. CR
+601.2b, 601.2c, 601.2f, 601.2h, 107.4e, 107.4f.
+
+- **Open steps.** The search first looks for a way without one. Then it has the rules code make an open
+  step after the closed ones before it (`packed::steps`), and asks again on the board that is there
+  then: at most 32 real steps a question, 4 open ones along a way, else `Limit(Open)`.
+- **Which open step comes first** (`deep::guess`). The search looks for a way with every open step taken as
+  if the records held it, but for the rows that do not say their mana. The first open step on that way
+  is made first. That is an order and no answer: what the rules code makes of the step decides, and every
+  other way is searched after it.
+- **What an open row reads.** While an open row has a condition that moves, or an amount that is not
+  told, every step that can change it is open too (`packed::read`), so none is made ahead of it.
+- **An ability whose source leaves.** An ability with a mana cost, no `{T}` and a source that stays can be
+  announced, its source given up for the mana that pays it, and paid then (CR 113.7a, 602.2b, 605.3a),
+  once (605.3c), and not if that ability itself gave its source up, by whichever of its rows. The records
+  can't always tell: with a second such ability, a row of several types that may be several abilities, or
+  a limit that may be a counter on the source, a way that needs it is `Limit(Open)`. So is a no after an
+  open step that leaves such an ability with another cost, other mana or other uses.
+- **Plain mana that a step takes away.** Where an open step leads to no, it is made once more with all
+  plain mana made before it, or the answer is `Limit(Uses)` where a plan has no room for that. The same
+  board after it, whichever mana is made already, needs no second search. Else a way that makes only a
+  part of it before is left out, so the answer is no more than `Limit(Open)`.
+- **The card of a cast not begun.** Where its way to the stack could change what the seat has
+  (`Board::moved`: a count of the hand or of a graveyard, or what reads one), the rows are read with the
+  card there. No real step is made then: it would be made with the card where it is and count it. So an
+  answer that needs one is `Limit(Open)`.
+- **Delve and a cost that fills the graveyard.** The costs are paid in any order (CR 601.2h), so a card
+  that the play's own cost puts into the graveyard can be exiled for delve after it. The search pays both
+  at once and is not asked (`Left::Delved`).
+- **A full pool.** The pool holds 12 kinds of mana. Where a way does not fit, the answer is
+  `Limit(Pool)` unless another way does.
+
+`gx-scenario`'s `asked` test asks it at every decision of every scenario about each play that is listed
+or that the judge is asked about, and about the payment that is open. The plan of a yes is played by the
+rules code and has to end paid; where there is a no, every answer is tried, and none may. `payment_truth`
+holds it against the program that tries every order. Neither compares it with the judge: where they
+differ, the real steps decide.
 
 #### Activation cost parts
 
@@ -1701,8 +1910,8 @@ else is left. A target taken before a later word, and a mode, still are. CR 601.
 601.2f, 601.2h.
 
 A static of another player's permanent that makes a spell cost more for a target
-it has (`flag::TARGETING` with `flag::INCREASE`) is asked of the judge (above):
-`costmods::taxed`. The target decision puts the total with that target's added
+it has (`flag::TARGETING` with `flag::INCREASE`) is asked of the packed search, and of the
+judge where that has no answer: `costmods::taxed`. The target decision puts the total with that target's added
 cost to it and leaves the target out on a clear no; a place with no other
 candidate that must be filled lists them all, and the cast is taken back as
 before. An effect about the spell ("spells that target a creature you control")
@@ -2082,11 +2291,31 @@ the op after the pay while the frames above it run; nothing in it changes.
 
 The option is chosen at setup (`game::Options`) and written by `GameSetup`
 into bit 2 of 13's seat header `flags`, so replays and blobs carry it; it is
-off by default. Each time the window would open, the frame runs the rule on
-the current state and activates its lowest-slot source through the same
-`activate::begin` a window answer calls. The events are those of a seat
-answering the window with those abilities in slot order, less the
-`SetDecision` and `ChoiceMade` rows.
+off by default. Each time the window would open, `control::pay::auto::step` looks at
+the current state and does one of three things: the pool pays, so the payment goes on
+(CR 601.2h); a plan is carried out; or the window is posed. There are three ways to a plan:
+
+1. **Sources that only tap.** Where mechanical sources pay the total, the documented rule below
+   says which of them, and activates the lowest-slot one through the same `activate::begin` a
+   window answer calls. It is asked only where the rest of the cost can be paid whatever is
+   tapped (`rest::needs_untapped`): not where a part of the cost taps something but its source, or
+   takes only what is untapped, and not while the cost takes more life than the payer has
+   (`auto::short`, CR 119.4). While that is so, a pool that pays the total does not end the payment either.
+   The kind of a part says it ("Cost parts"), so a new kind is told without a word here.
+2. **Everything else** is the payment search's ("Packed rows"). Its plan is carried out to the
+   end at once ("The plan of the search", below).
+3. **A cost that the search does not hold**, as one that a resolving ability makes (CR 118.12) or one with
+   a part of a kind that it has no word for, is still paid (`pay::rest`). The mana comes before the other
+   parts and the player picks for those later, so what is made has to leave each of them payable and no
+   more. Where a part needs what is untapped, the documented rule is tried first. Then the search is asked
+   without the parts that it does not hold, or, if it cannot read the rest either, without all those that
+   take other objects (`question::Without`). Its plan is carried out, and the rules code says whether each
+   part can be paid on the board that stands then (`costs::rest_payable`, `cast::costs::payable`). For a
+   mana ability inside another payment, that one has to be payable too: where the search sees no way, the
+   rules code makes the rest of the ability and the search is asked again (`steps::finishes`). Where one
+   can't be paid, or that is not known, all of it is taken back and the window is posed. This is for
+   automatic payment alone: what a window lists for such a cost, the older tests say.
+   `gx-core/tests/autopay_cost_parts.rs` plays every kind of cost part, and a new kind has to be in it.
 
 - **Mechanical source.** A mana ability (605.1a) with a `{T}` cost and no
   other cost, no target, and an effect of `ADD_MANA` ops whose amounts are
@@ -2098,10 +2327,9 @@ answering the window with those abilities in slot order, less the
   none adds none (CR 106.5), so that source is not mechanical at that opening.
 - **A source that asks a colour is the seat's.** A mana ability whose routine
   stops for a colour (one unit, or one for each of several units, CR 106.1b,
-  605.3b) is not mechanical: the rule does not tap it, the window is posed, the
-  seat activates it and answers each colour, and the rule then pays the rest
-  from the pool it finds. Choosing those colours itself is not part of the
-  option (open, #4440).
+  605.3b) is not mechanical: the rule does not tap it. The plan of the search does,
+  with the colours the total needs. Where the seat activates it by hand, it answers
+  each colour itself.
 - **The rule.** Among all subsets of ready mechanical sources whose mana,
   together with the pool, pays the locked total, `autopay::plan::best` chooses
   the subset smallest by, in order: fewest creature sources (reading
@@ -2136,116 +2364,12 @@ answering the window with those abilities in slot order, less the
   trigger, a permanent that entered or a source that became a creature fails the
   test, and the rule plans again. The rest lives in the `Ctx`, starts empty with
   each `step` and is never part of the game.
-- **A source that costs mana, last.** When no mechanical, life or sacrificing
-  step pays and the supply holds a coupled entry (`activate::filter`), the rule
-  finds a filter (a mana ability of the coupled shape that is ready and adds a
-  constant, or one steady amount counted from the board: pure ops with one
-  `ADD_MANA`, no branch, no self-removal, no filter reading tapped state, and no
-  counter-modifying cost beside a source counter or power read, read as the
-  cost-free walks read it, as the ability resolves, CR 605.3b, 608.2h; a count
-  of none or one the payment itself can change lists no entry, and any other
-  amount keeps the answer without the option) whose activation leaves a state the potential still pays: the
-  filter itself when the pool pays its cost and the pool the payment leaves, its
-  yield and every other source pay the locked total, else the lowest-slot plain
-  mechanical source whose mana, floated, leads to that within two units of the
-  filter's cost; a source whose mana the payment itself does not admit is
-  floated only into a filter whose cost admits it (CR 106.6, 605.1a), so a pair
-  for abilities of artifacts pays an artifact's filter with no one-option
-  question. A filter that no `{T}` and no limit stops is used only while the
-  pool then covers more of the total (its typed pips first, then all of it), or
-  the rest needs fewer uses of it: else it would turn a unit into its like, or
-  two filters a unit back and forth, until the undo mark is full (CR 601.2g,
-  605.3a, #6666). The filter's payers are floated before it, so its own
-  payment (the pool, which pays by the same matching) spends exactly them. While
-  a spell with convoke, improvise or delve is paid, the units its cost takes
-  also leave what those cannot pay (CR 702.51a, 702.66a, #6953). That count can
-  use one permanent twice, for mana and for the play's own cost, so at the mana
-  window the judge is asked about the units too (`filter::judged`, #7122): units
-  after which its plan has fewer activations left go before the count's. A
-  filter without a limit is activated by automatic payment only if that number
-  falls, or stays while the count's own units bring the payment nearer. A
-  cost past two units or sixteen candidates, or a surplus whose spent unit the matching picks wrongly for the rest gives no
-  step: the window is posed as without the option, and the cast stays payable
-  by hand. A board with no coupled entry runs one potential walk and nothing
-  more. A filter that no set of floats can help is left out by one question on
-  the board as it stands (`refuted`): do the pool and every other source pay its
-  cost, and then, with its yield, the total? A float only turns mana of that
-  potential into the same mana in the pool, so a no is final; where sources share
-  a cost, or the potential is not exact, the question decides nothing.
-  Where all rules give no step, the judge is asked for a plan (`activate::judged_filter`, #6991): the count
-  can miss a payment, as where a land has another ability for restricted mana too. A plan of
-  nothing but sources that tap themselves, one at least for a mana cost, is begun, one step at each
-  opening. One that takes life, deals damage, gives an object up, leaves a colour to pick or uses convoke is
-  the seat's. So is one with a source whose ability does more than tap it for mana: takes or puts a counter,
-  or keeps it tapped through an untap step (its whole cost and effect are read, `only_taps`). The judge does not weigh creatures against other sources as the rule does.
-- **A source that gives up an object it chooses, after it.** When the filter
-  step gives none and the potential pays the locked total (`activate::chosen`),
-  the rule activates the lowest-slot, lowest-index ready mana ability with
-  constant `ADD_MANA` ops, no mana cost and one chosen leg of a battlefield
-  sacrifice (`leg::SACRIFICE`, `SACRIFICE_OTHER`) or a graveyard exile. The
-  activation carries `flag::AUTO` and the rule picks its object, never a
-  decision: the lowest-slot object that is no mana source; else a source with a
-  ready mechanical ability, which is activated first for its own mana (one
-  object pays once, CR 118.10); else the source, own or other, that leaves the
-  potential the most units. An object whose loss leaves the total unpayable
-  gives no step, and the window is posed. A leg that taps another permanent is
-  not handled here: it has its own step, below.
-- **A source that taps other permanents, last of all.** When no step above
-  gives one (`activate::tapping`), the rule activates the lowest-slot,
-  lowest-index ready mana ability with constant `ADD_MANA` ops, no mana or life
-  cost and only `leg::TAP_UNTAPPED` legs (CR 605.1a, 601.2g, 602.2b), once the
-  potential pays the locked total and the pool, what the ability adds and every
-  source but its own `{T}` one pay it. This is the order of mechanical
-  payment, nothing more: the activation carries no `flag::AUTO`, so the
-  permanents the cost taps are the player's decision and the rule never picks
-  one (owner question #4440). The mechanical sources the rest of the total
-  needs are tapped first, by the rule's own plan for the total less what the
-  ability adds (`autopay::mechanical_step`, `mana::owed`), so each is already
-  tapped and no candidate of the tap when the decision is posed (CR 118.10);
-  a total the lands pay is paid by them and leaves the ability unactivated. The
-  window still lists every candidate that fits the leg: a pick that spends a
-  source the total needs ends the payment in a rollback (the pick list is not
-  narrowed to payable ones; left to #4440). A graveyard exile is the rule above,
-  not this one.
-- **What the payment still has to tap or give up is left for it.** The mana comes
-  before the costs (CR 601.2g, 601.2h), so a source may be needed twice: for its
-  mana, and as the permanent a cost taps. While an activation's own cost has a
-  `leg::TAP_UNTAPPED` to pay (`activate::tap_cost`), the plan is the best, by the
-  same three keys, of the subsets that leave the leg enough untapped candidates
-  (`autopay::plan::sparing`): the plan is the old one whenever that one does. A
-  source that no such plan stands behind (the fallback below, a life, a
-  sacrificing, a filter or a tap-other source) is activated only when some set of
-  candidates as large as the leg can be kept and the total still be paid. In the
-  same way a tap-other source's own leg is spared by the plan for the rest of the
-  total, which never uses that source's `{T}`. A sacrificing source is not taken
-  while its own `{T}`, or its tap for another source's cost, is still needed, and
-  an object is given up for an ability only when the total stays payable after it
-  (so for a type the cost needs). These last two tests are not asked where convoke,
-  improvise or delve may pay the rest (`Bar::beside`), since the potential counts
-  mana only. When no step is left the window is posed: the
-  payer should not end a payable cast or activation in a rollback (#6735). `offers
-  --boards` counts the boards where it still does (`UNDONE`); the ones left hold
-  sources that give objects up, or convoke or delve.
-- **A step that loses the payment is not taken.** The rules above for a source that costs more than
-  its `{T}` count the rest with one walk, which can give one object to two costs. So before such a
-  step the payment judge is asked once whether anything still pays after it
-  (`activate::sacrifice::auto::instead`, CR 601.2g, 601.2h, 118.3; #6746). Only a sure no changes the
-  step: then nothing the player could do after it would pay, and the first step of the judge's own
-  plan is taken. Yes or "not known", the rules' step stands. In the same way an object the judge
-  refuses (`judged::dead`) is not the one given up while the rules find another
-  (`sacrifice::auto::object`). Such a step is not taken either when it takes the last of the player's life:
-  it is legal (CR 119.4) and loses the game (CR 704.5a), so a plan that keeps a life goes first, and
-  without one the window is posed. One path still spends the last life: a source's own mana cost paid
-  for an activated ability by the tap-cost rules (#6746). A payment that plain taps pay asks nothing.
-- **A window of one free source is never posed.** When no step above gives one
-  and the window the rule would pose lists one entry only, a mana ability of the
-  mechanical shape (`{T}` and no other cost, any restriction class), the rule
-  activates it, the answer that window forces (`autopay::lone`, CR 601.2g,
-  605.3a; #6508). It happens once a life source is floated, or when the rest of
-  the total needs a source whose cost the seat decides (a discard): the free
-  sources no longer pay alone, so the subset search takes none of them. The
-  window is listed into a sink of two entries, and only after the rule asked; a
-  game without the option runs nothing more.
+- **A source that costs mana.** The list of plays counts such a source as a conversion
+  (`activate::filter`): some mana the other sources make goes into its cost, and its yield comes
+  out. Its cost can often be paid with different units of the pool. Where the seat activates it by
+  hand in a window, it takes those units after which the payment around it goes on, the ones that
+  bring it nearer first; the payment judge says no to units after which nothing pays
+  (`filter::judged`, CR 601.2g, 605.3a, 118.3a).
 - **Every plan.** Beside the rule, `autopay::plan::each_minimal` walks the
   same source targets in the same order and records every paying subset that
   no recorded subset contains: the distinct plans by what they leave untapped,
@@ -2266,20 +2390,36 @@ answering the window with those abilities in slot order, less the
   multi-ability source exists, and otherwise the window is posed. Once no
   unit is assigned on a matching that pays, the greedy loop runs over the
   other sources.
-- **Still asked.** The window is posed as without the option when the rule
-  runs out of sources: a cost only a mana ability with a mana cost, a side
-  effect or a register amount can pay; restricted mana the cost does not
-  admit; `{S}` from a source that is not snow; a greedy fallback choice that
-  strands a pip past the bounded search's limits. Modes, X and divisions are
-  still announced at stages 1 and 3. Hybrid and Phyrexian pips are not in the
-  cost vector yet.
-- **Activations.** A non-mana ability whose total the pool does not pay
-  opens the same window at its stage 9 (`control::pay`, shared with the
-  cast), and the rule runs there too, never tapping the activation's own
-  source when its cost has `{T}`.
-- **Cost.** The rule reads the pool, `chars` (controller and Layer-4 types)
-  and the battlefield segment's slot status, and writes nothing itself; the
-  bounded subset search runs in stack storage with zero allocation (D2).
+- **The plan of the search.** `auto::carried` asks the search about the window
+  (`question::packed::steps::ask_but`), and makes what its plan says, in its order: each mana
+  ability with the object it takes, the type it adds and the mana that pays its own cost, then the
+  creatures and artifacts that help with convoke or improvise, and the cards that delve exiles
+  (CR 601.2g, 605.3a, 702.51a, 702.66a, 702.126a). The decisions of an ability of the plan are
+  answered from the plan (`activate::flag::PLANNED`), and never by a rule of their own. All of it
+  stands under one mark: where a step does not go as planned, the pool does not pay the total
+  at the end, or the undo buffer has no room for all of it, the mark is undone and the window is posed.
+  So a payment is never left half made, a plan never stops a game, and
+  nothing of a plan is kept from one opening to the next.
+- **What a plan may take.** A payment has many plans, and the payer cares which. Each mana ability
+  has a set of losses (`question::packed::loss::of`), read from its cost parts and its effect: other
+  permanents are tapped; life is paid or lost; a permanent or a card of the graveyard is given up;
+  anything else. The search is asked with the lightest set first (`loss::TIERS`): nothing but the
+  sources' own taps and mana; then other permanents tapped; then life; then a permanent in place of
+  life; then both. The first plan found is the one carried out. A set is left out when no ability
+  that was left out before fits it.
+- **Still asked.** The window is posed where no plan in those sets pays, or the search does not say
+  (a limit, or a play that its records do not hold). So these stay the player's choice: an ability
+  that discards or exiles a card of the hand, returns a permanent, takes or puts a counter, pays
+  energy, or leaves its source tapped through an untap step, or that has any other effect than mana
+  and a loss of life; and mana that takes the last of the payer's life (CR 119.4, 704.5a). Modes, X
+  and divisions are still announced at stages 1 and 3.
+- **Activations, attacks and blocks.** A non-mana ability whose total the pool does not pay
+  opens the same window at its stage 9 (`control::pay`, shared with the cast), and a cost to attack
+  or to block does in its own frame (`control::combat::pay`): the same function answers there. The
+  rule never taps the activation's own source when its cost has `{T}`.
+- **Cost.** The rule for sources that only tap reads the pool, `chars` (controller and Layer-4
+  types) and the battlefield segment's slot status, and writes nothing itself. The search is asked
+  where that rule gives nothing. Both run in stack storage with zero allocation (D2).
 
 The listing is unchanged (`castable` reads the same potential), so a cost
 no source can pay is refused the same way with the option on or off.
@@ -2424,13 +2564,19 @@ frame above the `Resolve` frame ([04](04-control-stack.md#algorithms)). That
 frame runs stages 0 to 8 as usual with its own undo mark, skips the 601.3 timing
 test, and on `CastCommitted` returns to the `Resolve` frame with no priority.
 
+<details>
+<summary>Full numbers: flags of the CAST op, 6 rows</summary>
+
 | `CAST` flag | Meaning | CR |
 |---|---|---|
 | free | the alternative cost "without paying its mana cost": the cost plan's base is zero; additional costs still apply | 118.9, 118.6a, 601.2f |
 | may | the caster may decline: `Choose` offers `DONE` | 608.2g |
 | copy | cast a copy of the card, not the card | 707.12 |
 | any number | one pick list with `DONE` (any number may be none), posed again after each cast over the candidates left, so the caster picks the order: set register `a` keeps the candidates not yet cast and `a + 1` is the list the pick replaces (`cast_flag::ANY`) | 608.2g, 608.2d, 107.1c |
+| instant or sorcery face, permanent face | "cast an instant or sorcery spell" and "cast a creature spell" test the face being cast, not the card: an adventurer creature card is offered as its instant Adventure by the first and never by the second (`cast_flag::INSTANT_FACE`, `SORCERY_FACE`, `PERMANENT_FACE`); a "mana value N or less" beside it is the op's cap, on the same face | 601.3e, 715.3a, 709.3a |
 | mana value cap (operand c) | the resulting spell's mana value is checked at stage 4; above it, rollback | 702.85a, 701.57a |
+
+</details>
 
 The `Resolve` frame guards that contract: it counts the cast requests it meets in
 one transition (`Ctx::cast_repeats`, keyed by op index and card) and refuses

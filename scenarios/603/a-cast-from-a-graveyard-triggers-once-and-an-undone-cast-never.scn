@@ -13,12 +13,16 @@ def "Stand-in Mirror" enchantment triggered leaves-your-graveyard "GAIN_LIFE ctx
 def "Ember Verse" instant cost {2}{W}{R} alt-cost "{W}{R}" target player does "LOSE_LIFE r0, #2; RET"
 def "Hand Jab" instant cost {0} target player does "LOSE_LIFE r0, #1; RET"
 def "Split Spring" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W} cost pay life half activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+def "Old Altar" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W} cost pay life half cost sacrifice 1 "artifact"
+def "Spare Relic" artifact
 
 [setup]
 card p1 battlefield "Stand-in Mirror"
 card p1 graveyard "Ember Verse" as @verse
 card p1 hand "Hand Jab" as @jab
 card p1 battlefield "Split Spring" as @spring
+card p1 battlefield "Old Altar" as @altar
+card p1 battlefield "Spare Relic"
 mana p1 {W}
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
@@ -39,11 +43,13 @@ life p1 20
 # graveyard and the watcher heard nothing.
 [actions]
 p1 cast @verse as flashback target p2
-p1 activate @spring ability 0
+p1 activate @altar ability 0
+p1 choose @spring
 
 [expect]
 zone @verse graveyard
-untapped @spring
+zone @spring battlefield
+untapped @altar
 count p1 stack 0
 life p1 20
 
@@ -51,6 +57,7 @@ life p1 20
 [actions]
 p1 cast @verse as flashback target p2
 p1 activate @spring ability 1
+p1 choose done
 
 [expect]
 zone @verse stack

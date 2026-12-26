@@ -199,6 +199,9 @@ pub mod link {
     /// The seat mask this source dealt any damage to this turn (CR 120.3a):
     /// [`DAMAGE_SEAT`]'s twin, written only when `Program::has_damage_pairs`.
     pub const DAMAGE_SEAT_ANY: u16 = 0x7E0C;
+    /// Per-turn use of a granted once-each-turn trigger (CR 113.2c, 602.5c):
+    /// `value` is `place` (1..=6) in top 3 bits and effect timestamp in low 13 (`is_ts_valued`).
+    pub const TRIG_ONCE_GRANT: u16 = 0x7E0E;
 
     /// Id on a card in exile its controller may play for a time (CR 601.2, 305.1,
     /// 611.2a), holding the seat, the window and the turn it opened in
@@ -237,11 +240,14 @@ pub mod link {
     /// controller chose as it entered: 0 reveal a card from hand, 1 enter
     /// tapped. Asked only when a card can be revealed. An object-lifetime mark.
     pub const REVEAL: u16 = 0x7F66;
+    /// Id of a staged optional life payment, or else tapped, (CR
+    /// 614.1c, 119.4): its answer 0 pays, 1 enters it tapped. Taken out by the
+    /// entry stage, so no permanent keeps it.
+    pub const ENTER_PRICE: u16 = 0x7F57;
     /// Id on an entering permanent with unleash holding the index its
     /// controller chose as it entered: 0 the additional +1/+1 counter, 1 none
-    /// (CR 702.98a). Kept either way: it records that the permanent has the
-    /// restriction ("can't block as long as it has a +1/+1 counter"), which
-    /// `control::combat::block` reads. An object-lifetime mark (CR 400.7).
+    /// (CR 702.98a). The restriction ("can't block as long as it has a +1/+1
+    /// counter") is read from the ability, not from this. An object-lifetime mark (CR 400.7).
     pub const UNLEASH: u16 = 0x7F67;
     /// Id on a card a discard exiled by its own madness (CR 702.35a): the
     /// batch's `LinkSet` of it pends the madness trigger
@@ -513,11 +519,13 @@ pub mod link {
         (ENLISTED_BY, "ENLISTED_BY"),
         (DAMAGE_PAIR, "DAMAGE_PAIR"),
         (DAMAGE_SEAT_ANY, "DAMAGE_SEAT_ANY"),
+        (TRIG_ONCE_GRANT, "TRIG_ONCE_GRANT"),
         (MODES_GAME, "MODES_GAME"),
         (MODES_TURN, "MODES_TURN"),
         (ATTACKS_TURN, "ATTACKS_TURN"),
         (RIOT, "RIOT"),
         (REVEAL, "REVEAL"),
+        (ENTER_PRICE, "ENTER_PRICE"),
         (UNLEASH, "UNLEASH"),
         (MADNESS, "MADNESS"),
         (REPL_REFLEX, "REPL_REFLEX"),

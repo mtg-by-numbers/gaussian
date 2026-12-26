@@ -114,6 +114,14 @@ pub trait Program {
         let _ = (card, face, i);
         None
     }
+    /// Precomputed printed ability masks `([nonmana, mana, tap], own_count)`
+    /// for abilities `0..8` of `(card, face)`, avoiding constructing full
+    /// `Ability` structs during `sba_cand` / `act_sets` refreshes. `None`
+    /// falls back to [`Self::ability`].
+    fn printed_ability_masks(&self, card: u16, face: u8) -> Option<([u8; 3], u8)> {
+        let _ = (card, face);
+        None
+    }
     /// The activated ability whose effect routine is `routine`. None by default.
     fn ability_by_routine(&self, _: u16) -> Option<gx_prog::spell::Ability<'_>> {
         None

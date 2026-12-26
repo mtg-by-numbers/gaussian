@@ -603,7 +603,7 @@ fn testable_here<
     let (mut own, mut tap, id) = (None, false, (seat, slot, card, face));
     if cx.env.has_casting
         && !gx_state::mutant::on("origin-additional-cost-unchecked")
-        && !super::required_cost::listed(cx, id, spell, (&mut own, &mut tap))?
+        && !super::required_cost::listed(cx, id, spell, (&mut own, &mut tap, Some(printed_cost)))?
     {
         return Ok(false);
     }

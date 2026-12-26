@@ -359,7 +359,7 @@ fn owes_blocks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     active: &checks::Active,
 ) -> bool {
-    let mine = blockers(cx, seat);
+    let mine = blockers(cx, seat).with_extra(cx, active);
     build_solver(cx, seat, &mine, active).1 > 0
 }
 
@@ -468,4 +468,46 @@ fn pend_flanking_instances<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
 #[cold]
 fn flanking_point() -> bool {
     gx_state::mutant::on("flanking-blocker-flanking-ignored")
+}
+
+/// Sets remaining block capacity on `prob` when `active` grants extra blocks (CR 509.1a, 509.1c).
+pub(super) fn set_solver_cap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    prob: &mut super::solver::BlockProblem,
+    i: usize,
+    u: &super::Unit,
+    active: &checks::Active,
+) {
+    if !active.has_block_extra() {
+        return;
+    }
+    let already = u.status & gx_state::zone::status::BLOCKING != 0;
+    let tot = 1usize.saturating_add(usize::from(active.extra_blocks(cx, u)));
+    let used = if already {
+        pairs::blocks_made(cx, u.obj.to_u32())
+    } else {
+        0
+    };
+    let cap = tot.saturating_sub(used).min(super::solver::MAX_SIDE) as u16;
+    prob.set_blocker_cap(i, cap, already);
+}
+
+/// Adds legal edge `(i, j)` to `prob`, skipping pairs already declared by `b` (CR 509.1a, 509.1c).
+pub(super) fn add_solver_edge<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    prob: &mut super::solver::BlockProblem,
+    (i, b): (usize, &super::Unit),
+    (j, a): (usize, &super::Unit),
+    mine: &pairs::Blockers,
+    active: &checks::Active,
+) {
+    let dup = b.status & gx_state::zone::status::BLOCKING != 0
+        && prob
+            .attacker_row(j)
+            .is_some_and(|r| pairs::blocks_pair(cx, b.obj.to_u32(), r));
+    if !dup && pairs::pair_may_block(cx, a, b, mine, active) {
+        let lure = active.lure_req(cx, a, b);
+        let free = checks::is_zero(&pairs::added_cost(cx, active, b, a));
+        prob.set_edge(i, j, free, lure);
+    }
 }

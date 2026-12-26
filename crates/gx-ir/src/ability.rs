@@ -37,6 +37,9 @@ pub enum Step {
     DeclareAttackers,
     /// The end of combat step (CR 511).
     EndCombat,
+    // SIGN (gx-a4e7, #7324): appended last.
+    /// The untap step (CR 502).
+    Untap,
 }
 
 mod trigger_event;
@@ -564,6 +567,46 @@ pub enum Repl {
     /// "If one or more counters would be put on a permanent, another number of
     /// them is put on it instead" (CR 122.6, 614.1a).
     PutCounters(Box<crate::put_counters::PutCounters>),
+    // SIGN (gx-a4e7, #7324): appended last.
+    /// "`who` skips their `step` step" (CR 614.10): a lasting replacement
+    /// effect that functions while its permanent is on the battlefield
+    /// (CR 113.6, 611.3a), dropping each matching `StepBegin` event for `who`
+    /// (relative to the permanent's controller: that player, their opponents,
+    /// or every player).
+    SkipStep {
+        /// The players whose step is skipped.
+        who: crate::filter::PlayerSet,
+        /// Which step is skipped (CR 502, 503, 504).
+        step: Step,
+    },
+    /// "If a player would gain life, that player gains none, or loses that much
+    /// life, instead" (CR 119.3, 614.1a).
+    GainLifeInstead {
+        /// The players whose gain is replaced.
+        players: crate::filter::PlayerSet,
+        /// The player loses that much life; without it nothing happens.
+        lose: bool,
+    },
+    /// "If a player would draw a card, ... instead" (CR 121.6, 614.1a, 614.11).
+    DrawInstead {
+        /// The players whose draws are replaced.
+        players: crate::filter::PlayerSet,
+        /// What that player does in place of the one draw.
+        instead: DrawnInstead,
+    },
+}
+
+/// What replaces one draw of a player ([`Repl::DrawInstead`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum DrawnInstead {
+    /// The draw is skipped (CR 614.10).
+    Nothing,
+    /// They draw this many cards.
+    Draw(u8),
+    /// They draw this many cards and lose this much life.
+    DrawAndLose(u8, u8),
+    /// They win the game (CR 104.2b).
+    Win,
 }
 
 /// One ability of a face.

@@ -81,6 +81,33 @@ fn spell_targeting(v: &Value) -> Option<&Value> {
     (at(p, "count").is_null() && !at(p, "targets").is_null()).then_some(p)
 }
 
+/// Strips top-level `Filter::FaceDown` conjuncts (never under `Not`): CR 708.8
+/// guarantees only a face-down permanent can be turned face up, and
+/// `EventKind::TurnFaceUp` clears `status::FACE_DOWN` before triggers observe it.
+fn strip_face_down(f: Filter) -> Filter {
+    // Test-only wrong lowering (CR 708.8): leaves Filter::FaceDown on the
+    // TurnedFaceUp trigger, which never matches after TurnFaceUp clears the bit.
+    if crate::toggle::on("turned-face-up-keeps-face-down") {
+        return f;
+    }
+    match f {
+        Filter::FaceDown => Filter::Any,
+        Filter::AllOf(v) => {
+            let mut kept: Vec<Filter> = v
+                .into_iter()
+                .map(strip_face_down)
+                .filter(|x| *x != Filter::Any)
+                .collect();
+            match kept.len() {
+                0 => Filter::Any,
+                1 => kept.pop().unwrap_or(Filter::Any),
+                _ => Filter::AllOf(kept),
+            }
+        }
+        other => other,
+    }
+}
+
 /// The two events of this lane; `None` for any other event, and for a cast
 /// whose spell filter holds no `TargetsAny` this lane lowers.
 fn event(v: &Value) -> Answer<TriggerEvent> {
@@ -89,7 +116,11 @@ fn event(v: &Value) -> Answer<TriggerEvent> {
         if crate::toggle::on("turned-face-up-any-permanent") {
             return Some(Ok(TriggerEvent::TurnedFaceUp(Filter::Any)));
         }
-        return Some(filter(at(p, "objects")).map(TriggerEvent::TurnedFaceUp));
+        return Some(
+            filter(at(p, "objects"))
+                .map(strip_face_down)
+                .map(TriggerEvent::TurnedFaceUp),
+        );
     }
     if let Some(p) = spell_targeting(v) {
         return Some((|| {
@@ -163,7 +194,7 @@ fn cast_targeting(
 
 /// The target objects' filter from the `TargetsAny` set `v`: this object, or
 /// battlefield objects passing a filter (CR 115.9b).
-fn target_filter(v: &Value) -> Result<Filter, Refusal> {
+pub(super) fn target_filter(v: &Value) -> Result<Filter, Refusal> {
     match set(v)? {
         ObjSet::One(ObjRef::Source) => Ok(Filter::SameObject(ObjRef::Source)),
         ObjSet::Zone {

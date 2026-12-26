@@ -148,7 +148,7 @@ def gx_unit_test(name, crate, **kwargs):
         fail("gx_unit_test: tests/*.rs files belong to gx_tests; a unit test names its crate only")
     rust_test(name = name, crate = crate, **kwargs)
 
-def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = {}, extra_srcs = {}, card_data = [], census_data = [], oracle = None, heavy = [], solo = [], bundle_size = BUNDLE_SIZE, variants = {}, shard_cpus = {}):
+def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = {}, extra_srcs = {}, card_data = [], census_data = [], oracle = None, heavy = [], solo = [], bundle_size = BUNDLE_SIZE, variants = {}, shard_cpus = {}, manual = []):
     """Declares the crate's integration tests: tests/*.rs linked into a few bundled rust_tests.
 
     Args:
@@ -184,6 +184,10 @@ def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = 
         variants: {"<suffix>": (<library label>, [<test name>, ...])}: those files again,
             linked against another build of the crate (gx-alloc's jemalloc build), in one
             target `tests_<suffix>`.
+        manual: [<test name>, ...] sharded files whose shards no pattern (`//...`) runs: they are
+            tagged `manual` and run their `#[ignore]` functions. Each runs as three
+            processes, so such a test has to read Bazel's `TEST_TOTAL_SHARDS`. The full run on main names them
+            (`tools/ci/shard.py`, `MAIN_ONLY`), a pull request never does.
         oracle: the `ORACLE` struct from `//tools/build:card_data.bzl`; required
             when `card_data` or `census_data` is non-empty, since only that load
             puts the release repository in this crate's analysis.
@@ -220,6 +224,9 @@ def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = 
     variant_names = []
     for variant in variants.values():
         variant_names += variant[1]
+    for name in manual:
+        if name not in shards:
+            fail("gx_tests: manual names '{}', which has no shards".format(name))
     for what, names in [("card_data", card_data), ("census_data", census_data), ("heavy", heavy), ("solo", solo), ("variants", variant_names)]:
         for name in names:
             if name not in known:
@@ -261,9 +268,11 @@ def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = 
             _shard_test(
                 name = name + "_" + letter,
                 binary = ":" + name,
-                args = ["_shard_" + letter],
-                tags = tags + (["cpu:" + str(cpus)] if cpus else []),
+                args = ["_shard_" + letter] + (["--include-ignored"] if name in manual else []),
+                tags = tags + (["cpu:" + str(cpus)] if cpus else []) + (["manual"] if name in manual else []),
                 env = {"RUST_TEST_THREADS": str(cpus)} if cpus else {},
+                # Each process of a long shard has the time limit to itself.
+                shard_count = 3 if name in manual else None,
             )
         cpus = shard_cpus.get(name, 0)
         if cpus:

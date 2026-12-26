@@ -33,6 +33,12 @@ p3 pass
 p4 pass
 
 [expect]
+decision p1 choose
+
+[actions]
+p1 choose target p2
+
+[expect]
 count p1 stack 2
 
 [actions]

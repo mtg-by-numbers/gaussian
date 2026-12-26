@@ -282,7 +282,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::CoupledSearchNoIsSure,
         &["601.2g", "602.2b"],
         &[
-            "an-ability-is-offered-that-three-mana-abilities-in-a-row-pay-for-beside-restricted-mana",
             "an-ability-is-offered-that-four-mana-abilities-in-a-row-pay-for-the-last-one-oldest",
         ],
     ),

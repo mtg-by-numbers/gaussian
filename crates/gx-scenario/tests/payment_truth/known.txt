@@ -1,0 +1,71 @@
+# ISSUE KIND BOARD: what the engine gets wrong today, each under the open issue of its cause.
+# KIND: hidden (payable and not offered), unpayable (offered), paid-wrong, stops (it panics), or
+# auto-undone (automatic payment loses a play that can be paid for), auto-error, and for the payment
+# window: window-stuck (it lists nothing that pays), window-hides (it leaves out a way to pay) and
+# window-dead-end (it lists what leads nowhere, where the design promises not to).
+#
+# The check fails when a board that is not here is wrong, when one is wrong in another way than its
+# line says, and when one that is here comes out right:
+# the change that cures it takes the line out. A new line needs an open issue, and is never the
+# way to land a change that brings the mistake. `play_a_file` prints every wrong board.
+
+# offered but not payable
+7049 unpayable cast 655a2b78 dear life 1 : 08e6c786 128b6751 1861e642 196d6ef6 af0ad159 f720f80a
+7049 unpayable cast 655a2b78 dear life 1 : 08e6c786 1861e642 196d6ef6 315ddc7a cbef6ad5 f720f80a
+7049 unpayable cast 655a2b78 dear life 1 : 0ee14128 128b6751 1861e642 cbef6ad5 f720f80a
+7049 unpayable cast 655a2b78 dear life 1 : 128b6751 1861e642 196d6ef6 315ddc7a af0ad159 f720f80a
+7049 unpayable cast 655a2b78 dear life 1 : 196d6ef6 315ddc7a 32e5339e 8d02b297 f720f80a
+7049 unpayable cast 655a2b78 dear life 1 mod b86d3142 : 128b6751 8d02b297 af4b67c5 b34bb2dc f720f80a
+7049 unpayable cast 655a2b78 dear life 1 mod b86d3142 : 20347559 6a462a69 756b4bc9 9ea58a77 bdeb440d
+7049 unpayable cast 655a2b78 dear life 1 seats 4 : 08e6c786 8d02b297 8d02b297 af4b67c5 f720f80a
+7049 unpayable cast 655a2b78 dear life 1 seats 4 : 0ee14128 128b6751 1861e642 315ddc7a cbef6ad5 f720f80a
+7049 unpayable cast 655a2b78 dear life 1 seats 4 : 128b6751 196d6ef6 315ddc7a 8d02b297 f720f80a
+7049 unpayable cast 655a2b78 dear life 1 seats 4 mod b86d3142 : 128b6751 196d6ef6 8d02b297 f720f80a
+7049 unpayable cast 655a2b78 dear life 2 : 08e6c786 0ee14128 128b6751 1861e642 cbef6ad5 f720f80a
+7049 unpayable cast 655a2b78 dear life 2 : 08e6c786 128b6751 1861e642 196d6ef6 32e5339e 56719f6a f720f80a
+7049 unpayable cast 655a2b78 dear life 2 : 08e6c786 128b6751 1861e642 cbef6ad5 f720f80a
+7049 unpayable cast 655a2b78 dear life 2 : 08e6c786 1861e642 8d02b297 af4b67c5 f720f80a
+7049 unpayable cast 655a2b78 dear life 2 : 08e6c786 1861e642 af0ad159 af4b67c5 f720f80a
+7049 unpayable cast 655a2b78 dear life 2 : 08e6c786 8d02b297 af4b67c5 f720f80a
+7049 unpayable cast 655a2b78 dear life 2 : 0ee14128 128b6751 1861e642 32e5339e 56719f6a f720f80a
+7049 unpayable cast 655a2b78 dear life 2 : 0ee14128 128b6751 1b3d7fce 8d02b297 f720f80a
+7049 unpayable cast 655a2b78 dear life 2 : 0ee14128 128b6751 315ddc7a 8d02b297 f720f80a
+7049 unpayable cast 655a2b78 dear life 2 : 128b6751 196d6ef6 315ddc7a 8d02b297 8d02b297 f720f80a
+7049 unpayable cast 655a2b78 dear life 2 : 128b6751 196d6ef6 8d02b297 f720f80a
+7049 unpayable cast 655a2b78 dear life 2 : 196d6ef6 8d02b297 af4b67c5 f720f80a
+7049 unpayable cast 655a2b78 dear life 2 : 315ddc7a 8d02b297 af4b67c5 f720f80a
+7049 unpayable cast 655a2b78 dear life 2 mod b86d3142 : 08e6c786 128b6751 1861e642 196d6ef6 cbef6ad5 f720f80a
+7049 unpayable cast 655a2b78 dear life 2 mod b86d3142 : 0ee14128 0fe16212 0fe16212 32e5339e 6a462a69 c0d20e66
+7049 unpayable cast 655a2b78 dear life 2 mod b86d3142 : 0fe16212 32e5339e 756b4bc9 9ea58a77 f720f80a
+7049 unpayable cast 655a2b78 dear life 2 mod b86d3142 : 128b6751 196d6ef6 8d02b297 8d02b297 b34bb2dc f720f80a
+7049 unpayable cast 655a2b78 dear life 2 seats 4 : 0ee14128 128b6751 1861e642 315ddc7a cbef6ad5 f720f80a
+7049 unpayable cast 655a2b78 dear life 2 seats 4 : 128b6751 196d6ef6 1b3d7fce 8d02b297 f720f80a
+7049 unpayable cast 655a2b78 dear life 2 seats 4 : 128b6751 196d6ef6 8d02b297 f720f80a
+7049 unpayable cast 655a2b78 dear life 2 seats 4 mod b86d3142 : 08e6c786 128b6751 1861e642 196d6ef6 1b3d7fce b34bb2dc f720f80a
+7049 unpayable cast 655a2b78 dear life 3 : 08e6c786 128b6751 1861e642 af0ad159 f720f80a
+7049 unpayable cast 655a2b78 dear life 3 : 08e6c786 196d6ef6 8d02b297 8d02b297 b34bb2dc f720f80a
+7049 unpayable cast 655a2b78 dear life 3 : 128b6751 196d6ef6 8d02b297 f720f80a
+7049 unpayable cast 655a2b78 dear life 3 : 128b6751 1b3d7fce 1b3d7fce 315ddc7a 32e5339e f720f80a
+7049 unpayable cast 655a2b78 dear life 3 : 128b6751 56719f6a 8d02b297 af4b67c5 f720f80a
+7049 unpayable cast 655a2b78 dear life 3 seats 4 : 08e6c786 0ee14128 196d6ef6 8d02b297 f720f80a
+7049 unpayable cast 655a2b78 dear life 3 seats 4 : 08e6c786 128b6751 1861e642 196d6ef6 cbef6ad5 f720f80a
+7049 unpayable cast 655a2b78 dear life 3 seats 4 mod b86d3142 : 1861e642 20347559 6a462a69 9ea58a77
+7049 unpayable cast 655a2b78 dear life 4 : 026f4a4b 315ddc7a 8d02b297 8d02b297 c0d20e66
+7049 unpayable cast 655a2b78 dear life 4 : 08e6c786 196d6ef6 315ddc7a 8d02b297 8d02b297 f720f80a
+7049 unpayable cast 655a2b78 dear life 4 : 08e6c786 8d02b297 af4b67c5 f720f80a
+7049 unpayable cast 655a2b78 dear life 4 : 128b6751 1861e642 196d6ef6 32e5339e b34bb2dc f720f80a
+7049 unpayable cast 655a2b78 dear life 4 : 128b6751 315ddc7a 8d02b297 8d02b297 b34bb2dc f720f80a
+7049 unpayable cast 655a2b78 dear life 4 mod b86d3142 : 08e6c786 8d02b297 af4b67c5 b34bb2dc f720f80a
+7049 unpayable cast 655a2b78 dear life 4 mod b86d3142 : 128b6751 196d6ef6 32e5339e 32e5339e cbef6ad5 f720f80a
+7049 unpayable cast 655a2b78 dear life 4 seats 4 : 2cc8c24f 8d02b297 9ea58a77 c0d20e66
+7049 unpayable cast 655a2b78 dear life 4 seats 4 mod b86d3142 : 128b6751 1b3d7fce 8d02b297 af4b67c5 f720f80a
+
+# payable but hidden
+
+# payable but hidden
+
+# offered but not payable
+
+# the payment window: window-stuck
+7526 window-stuck window cast 837182db dear life 2 : 68e1f7e0 9ea58a77
+7526 window-stuck window cast 837182db dear life 2 mod b86d3142 : 68e1f7e0 9ea58a77 f720f80a

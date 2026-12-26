@@ -32,17 +32,20 @@ use gx_state::store::d08_triggers::TrigEntry;
 /// type it hears and adds one unit of (CR 106.12a, 605.4a; the compiler only
 /// lowers a routine that adds exactly that one unit).
 #[derive(Clone, Copy)]
-struct ForMana {
+pub(in crate::control::activate) struct ForMana {
     /// A "sacrifice" row (CR 605.1b), whose mana is its routine's own constants.
-    sac: bool,
-    ty: u8,
-    snow: bool,
-    entry: TrigEntry,
+    pub(in crate::control::activate) sac: bool,
+    /// The mana type it hears, or [`gx_prog::spell::this::MANA_ANY`].
+    pub(in crate::control::activate) ty: u8,
+    /// Whether its source is snow.
+    pub(in crate::control::activate) snow: bool,
+    /// Its entry.
+    pub(in crate::control::activate) entry: TrigEntry,
 }
 
 /// One unit of the mana type `ty`, unrestricted and able to pay generic pips
 /// (CR 106.1, 106.6): the key an `ADD_MANA` of the type carries.
-fn unit_word(ty: u8) -> u32 {
+pub(in crate::control::activate) fn unit_word(ty: u8) -> u32 {
     unit::word(unit::key(0, ty, unit::GENERIC), 1)
 }
 
@@ -66,6 +69,18 @@ pub(in crate::control::activate) fn adds_on_tap<
     seat: u8,
 ) -> Result<bool, StepError> {
     Ok(for_mana_rows(cx, Some(seat))?.1 != 0)
+}
+
+/// The rows of every seat in play, and how many; [`MAX_FOR_MANA`] for that or more.
+pub(in crate::control::activate) fn in_play_rows<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<([ForMana; MAX_FOR_MANA], usize), StepError> {
+    for_mana_rows(cx, None)
 }
 
 /// The rows of `seat` (of every seat for `None`) the potential counts, as one fixed array and its length

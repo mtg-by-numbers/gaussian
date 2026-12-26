@@ -47,6 +47,7 @@
 use crate::filter::{Refusal, Site, Subtypes};
 use crate::layout::types;
 use crate::statics::{Rel, Scope};
+use gx_ir::change::Change;
 use gx_ir::cost::ManaCost;
 use gx_ir::filter::{Filter as IrFilter, ObjRef, ObjSet, Relation, Zone};
 use gx_ir::rule::Rule;
@@ -198,6 +199,7 @@ fn self_read(f: &IrFilter) -> bool {
         | IrFilter::Controller(_)
         | IrFilter::Owner(_)
         | IrFilter::Tapped
+        | IrFilter::FaceDown
         | IrFilter::Attacking
         | IrFilter::Token
         | IrFilter::Permanent
@@ -426,6 +428,55 @@ pub fn max_blockers(n: u8, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal
 }
 pub fn min_blockers(n: u8, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal> {
     blocker_limit(Kind::MinBlockers, n, sc, st)
+}
+
+/// The check a `Change::BlockExtra(n)` over `sc` compiles to (CR 509.1a): the creatures in scope
+/// can block `n` creatures more than one, [`gx_prog::combat::ANY_NUMBER`] any number.
+pub fn block_extra(n: u8, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal> {
+    blocker_limit(Kind::BlockExtra, extra(n), sc, st)
+}
+
+/// The same check of an effect's one locked object (CR 611.2a, 611.2c).
+pub fn block_extra_effect(n: u8) -> Check {
+    // Wrong compile (scenario mutant `BlockExtraEffectDropped`): the effect allows nothing.
+    let n = if crate::toggle::on("block-extra-effect-dropped") {
+        0
+    } else {
+        extra(n)
+    };
+    Check {
+        kind: Kind::BlockExtra,
+        scope: CheckScope::SelfOnly,
+        flags: 0,
+        pips: [n, 0, 0, 0, 0, 0, 0, 0],
+        who: Filter::ANY,
+        by: Filter::ANY,
+    }
+}
+
+/// The count a [`Kind::BlockExtra`] check carries for `Change::BlockExtra(n)`.
+fn extra(n: u8) -> u8 {
+    let any = n == gx_prog::combat::ANY_NUMBER;
+    match n {
+        // Wrong compile (scenario mutant `AnyNumberIsOneMore`): any number is one more.
+        _ if any && crate::toggle::on("block-any-number-is-one-more") => 1,
+        // Wrong compile (scenario mutant `BlockExtraIsTheTotal`): the number is all it can block.
+        n if !any && crate::toggle::on("block-extra-is-the-total") => n - 1,
+        n => n,
+    }
+}
+
+/// Whether `c` is a rule on who blocks or how many (CR 509.1a, 509.1b): a combat check that
+/// compiles its own subject, never a layer part.
+pub fn is_blocker_change(c: &Change) -> bool {
+    matches!(
+        c,
+        Change::BlockedBy(_)
+            | Change::MaxBlockers(_)
+            | Change::MinBlockers(_)
+            | Change::BlockExtra(_)
+            | Change::CantBlock(_)
+    )
 }
 
 /// The creature scope a plain battlefield creature filter names for a

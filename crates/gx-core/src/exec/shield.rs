@@ -6,9 +6,25 @@ use gx_state::event::emit::{SHIELD_WORDS, shield_flag, shield_to_words};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::d07_replacement::Shield;
 use gx_view::derive::Source;
-use gx_view::repl_index::{filter, permanent};
+use gx_view::repl_index::{filter, permanent, routine};
 
 use super::{Exec, ExecError, Routine, SEAT_LIMIT, live};
+
+/// The `rider` of a once-source `form`: a redirect ([`redirect_rider`]), or a
+/// prevention that then gives life or exiles cards (CR 615.5); 0 for neither.
+fn once_rider(form: u16) -> u16 {
+    let gain = |then| routine::code(routine::SHIELD_GAIN, then);
+    match form {
+        pop::SHIELD_ONCE_SOURCE_GAIN | pop::SHIELD_ONCE_SOURCE_ANY_GAIN => gain(0),
+        pop::SHIELD_ONCE_SOURCE_EXILE | pop::SHIELD_ONCE_SOURCE_ANY_EXILE => {
+            gain(permanent::EXILE_TOP)
+        }
+        pop::SHIELD_ONCE_SOURCE_BACK | pop::SHIELD_ONCE_SOURCE_ANY_BACK => {
+            permanent::damage_to(permanent::DAMAGE_TO_DEALER)
+        }
+        _ => redirect_rider(form).unwrap_or(0),
+    }
+}
 
 /// The `rider` of a redirect `SHIELD` form: the routine that deals the damage
 /// to the creating permanent or to the controller (CR 614.9), or `None` for a
@@ -27,13 +43,7 @@ pub(super) fn redirect_rider(form: u16) -> Option<u16> {
 
 /// Whether `form` stages a chosen-source `ONCE` shield row.
 pub(super) fn once_source(form: u16) -> bool {
-    matches!(
-        form & 0xFF,
-        pop::SHIELD_ONCE_SOURCE
-            | pop::SHIELD_ONCE_SOURCE_ANY
-            | pop::SHIELD_ONCE_SOURCE_YOU
-            | pop::SHIELD_ONCE_SOURCE_ANY_YOU
-    )
+    pop::once_source(form)
 }
 
 impl Exec<'_> {
@@ -52,10 +62,7 @@ impl Exec<'_> {
             Self::imm(c) & 0xFF,
             (Self::imm(c) >> pop::SHIELD_PROPS_SHIFT) as u8,
         );
-        let any_recip = matches!(
-            form,
-            pop::SHIELD_ONCE_SOURCE_ANY | pop::SHIELD_ONCE_SOURCE_ANY_YOU
-        );
+        let any_recip = pop::once_source_any(form);
         let recipient = if any_recip {
             0
         } else {
@@ -89,7 +96,7 @@ impl Exec<'_> {
             } else {
                 filter::SHIELD_SOURCE
             } | u16::from(self.row_props(g, props)) << pop::SHIELD_PROPS_SHIFT,
-            rider: redirect_rider(form).unwrap_or(0),
+            rider: once_rider(form),
             bits_controller: ctl,
             flags: shield_flag::ONCE,
         };
@@ -112,6 +119,51 @@ impl Exec<'_> {
             .unwrap_or(0);
         let chosen = crate::chosen::marks_resolving(g, self.stack_obj, source).col;
         chosen.map_or(kept, |c| kept | 1 << c)
+    }
+
+    /// Stages a `ONCE`, `END_OF_TURN` step-skip shield row for seat `a`
+    /// (`SHIELD_SKIP_STEP_THIS_TURN`; `b` = `1 + step_id` for untap/upkeep/draw;
+    /// CR 500.11, 614.10, 514.2).
+    #[cold]
+    #[inline(never)]
+    pub(super) fn skip_step_shield<G: EmitStore + Source + ?Sized>(
+        &mut self,
+        g: &mut G,
+        routine: &Routine<'_>,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let (op, [a, b, _]) = (Opcode::Shield, ins.args);
+        let Some(seat) = self.val(routine, a, pc, op)? else {
+            return Ok(());
+        };
+        let seat = Self::seat(g, seat, pc, op)?;
+        let Some(code) = self.val(routine, b, pc, op)? else {
+            return Ok(());
+        };
+        if !(1..=3).contains(&code) {
+            return Err(ExecError::Operand { pc, op });
+        }
+        let step = (code - 1) as u8;
+        let sh = Shield {
+            recipient: u32::from(seat),
+            source: self
+                .ctx
+                .slots
+                .get(Ctx::Source as usize)
+                .copied()
+                .unwrap_or(0),
+            remaining: 1,
+            source_filter: 0,
+            rider: gx_view::repl_index::skip_step::shield_rider(step),
+            bits_controller: self
+                .ctx
+                .slots
+                .get(Ctx::Controller as usize)
+                .map_or(0, |&s| s as u8),
+            flags: shield_flag::ONCE,
+        };
+        self.stage_shield(&*g, &sh, pc)
     }
 
     /// Stages `ShieldAdd` into the lowest free row not yet claimed in this batch.

@@ -12,7 +12,7 @@ pub(super) mod history;
 pub(super) mod leaf;
 mod paid_by;
 mod reads;
-use branch::{branches, exclusive_lists, exclusive_modes, for_each_player};
+use branch::{branches, exclusive_lists, exclusive_modes, for_each_object, for_each_player};
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Body, Counter, Effect, Recipient};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation};
@@ -292,6 +292,8 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
         ObjRef::Paid(_) => seen.paid_other = true,
         ObjRef::Source | ObjRef::AttachedToSource | ObjRef::SourceCard => {}
         ObjRef::AttachedToSourceLki | ObjRef::HostOfSourceHost => {}
+        // CR 608.2c: the register of the loop around the read.
+        ObjRef::Bound(_) | ObjRef::HostOfBound(_) => {}
         // CR 400.7 (M1L-19): what target `i` became reads target `i`'s register,
         // which a move of it must have left holding the new object.
         ObjRef::TargetBecame(i) => {
@@ -367,7 +369,7 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
         }
         ObjSet::EventGroup => seen.event_group = true,
         ObjSet::Held => seen.outer = true,
-        ObjSet::Created(_) | ObjSet::Found(_) | ObjSet::RunWord => {}
+        ObjSet::Created(_) | ObjSet::Entering(_) | ObjSet::Found(_) | ObjSet::RunWord => {}
         ObjSet::Affected(k) => seen.affected |= 1u8.checked_shl(u32::from(*k)).unwrap_or(0),
         ObjSet::Moved(k) => seen.this_way |= 1u8.checked_shl(u32::from(*k)).unwrap_or(0),
         ObjSet::MovedWhere(k, f) => {
@@ -416,12 +418,14 @@ fn folded(s: &ObjSet, seen: &mut Seen) {
 fn filter(f: &Filter, seen: &mut Seen) {
     match f {
         Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().for_each(|x| filter(x, seen)),
-        Filter::Not(x) | Filter::AttachedToMatching(x) | Filter::HasTargetMatching(x) => {
-            filter(x, seen)
-        }
+        Filter::Not(x)
+        | Filter::AttachedToMatching(x)
+        | Filter::HasTargetMatching(x)
+        | Filter::AbilityOf(x) => filter(x, seen),
         Filter::SameObject(o)
         | Filter::AttachedTo(o)
         | Filter::BlockedBy(o)
+        | Filter::BlockingObject(o)
         | Filter::WasDealtDamageBy(o)
         | Filter::DealtDamageTo(o)
         | Filter::SharesNameWith(o)
@@ -450,6 +454,10 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Permanent
         | Filter::Keyword(_)
         | Filter::Spell
+        | Filter::StackAbility(_)
+        | Filter::HasTargetPlayer(_)
+        | Filter::SingleTarget
+        | Filter::OneSameTarget
         | Filter::Commander
         | Filter::Named(_)
         | Filter::ChosenType
@@ -460,6 +468,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::ConvokedSource
         | Filter::SharesColourAmong(_)
         | Filter::Transformed
+        | Filter::FaceDown
         | Filter::Unblocked
         | Filter::HadToAttack
         | Filter::EnteredThisTurn
@@ -608,6 +617,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         Cond::SubjectHadCounters
         | Cond::SubjectCounters(..)
         | Cond::DayNight(_)
+        | Cond::LibrarySearched
         | Cond::FlipWon => {}
         Cond::FlipWonBy(p) => player_ref(*p, seen),
         Cond::EventSubjectIs(f) => filter(f, seen),
@@ -639,6 +649,17 @@ fn effects(list: &[Effect], seen: &mut Seen) {
     }
 }
 
+/// The reads of a shield against the next damage of one source.
+fn next_time(x: &gx_ir::shield::NextTime, seen: &mut Seen) {
+    match &x.from {
+        gx_ir::shield::NextSource::Chosen(f) => filter(f, seen),
+        gx_ir::shield::NextSource::Object(o) => obj_ref(*o, seen),
+    }
+    if let Some(to) = &x.to {
+        recipient(to, seen);
+    }
+}
+
 /// One effect's reads: damage, object moves, counters, life, mana and tokens;
 /// the rest are in `effect_rest`.
 fn effect(e: &Effect, seen: &mut Seen) {
@@ -648,6 +669,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             value(amount, seen);
         }
         Effect::RedirectNext { shield, .. } => effect(shield, seen),
+        Effect::NextTimeFrom(x) => next_time(x, seen),
         Effect::PreventNextFromChosenSource { sources, to } => {
             filter(sources, seen);
             if let Some(to) = to {
@@ -680,6 +702,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::Explore(o)
         | Effect::BecomeBlocked(o)
         | Effect::RemoveFromCombat(o) => obj_ref(*o, seen),
+        Effect::ExchangeControl(a, b) => {
+            obj_ref(*a, seen);
+            obj_ref(*b, seen);
+        }
         Effect::AddCounters { on, count, .. } | Effect::RemoveCounters(on, _, count) => {
             obj_set(on, seen);
             value(count, seen);
@@ -743,6 +769,7 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
         Effect::Pay(p) | Effect::PayMust(p) | Effect::PayPerCounter(p, _) => cost(&p.cost, seen),
         Effect::PayBy(p) => paid_by::reads(p, seen),
         Effect::ForEachPlayer(x) => for_each_player(&x.body, seen),
+        Effect::ForEachObject(x) => for_each_object(x, seen),
         Effect::Discard(d) => discard(d, seen),
         Effect::Unpreventable(e) => effects(std::slice::from_ref(&**e), seen),
         Effect::BindValue(_, v) | Effect::Amass { n: v, .. } => value(v, seen),
@@ -755,7 +782,8 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
             | gx_ir::effect::KeywordAct::RingTempts(p)
             | gx_ir::effect::KeywordAct::AttackNextTurn { player: p, .. }
             | gx_ir::effect::KeywordAct::GetCitysBlessing(p)
-            | gx_ir::effect::KeywordAct::SkipNext { player: p, .. } => player_ref(*p, seen),
+            | gx_ir::effect::KeywordAct::SkipNext { player: p, .. }
+            | gx_ir::effect::KeywordAct::SkipThisTurn { player: p, .. } => player_ref(*p, seen),
             gx_ir::effect::KeywordAct::BecomeDayNight(_)
             | gx_ir::effect::KeywordAct::Exploit
             | gx_ir::effect::KeywordAct::BecomeCrewed => {}

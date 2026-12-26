@@ -1,0 +1,58 @@
+# Four seats. A real creature (Oracle id 14934ab0-41ab-44f8-bb28-2b0457eb6f5f)
+# looks at its controller's top card each time it becomes tapped, here to crew a Vehicle on
+# another player's turn: only its controller sees the card (CR 701.20e). A land card may go to the
+# hand; the card not put there may go to the graveyard (CR 608.2d). Told neither, the card
+# stays on top, and nobody was shown it.
+scenario a-real-top-card-not-taken-may-go-to-the-graveyard-or-stay
+cites 701.20e
+source cr-rule 701.20e
+seats 4
+format commander
+tag multiplayer oracle library trigger look
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Skiff" oracle 18a22d9f-81bc-4ed5-bd83-e3f8ec5e38c8
+def "Stand-in Scout" oracle 14934ab0-41ab-44f8-bb28-2b0457eb6f5f
+
+[setup]
+card p2 battlefield "Stand-in Scout" as @x
+card p2 battlefield "Stand-in Skiff" as @v
+card p2 library "Pale Field" as @a
+card p2 library "Moss Bear" as @b
+card p2 library "Filler Card" x 6
+card p1 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p2
+
+[actions]
+p2 activate @v
+p2 choose @x
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose @a
+known @a p2
+not-known @a p1
+
+[actions]
+p2 choose done
+
+[expect]
+decision p2 choose
+zone @a library
+offered choose @a
+offered choose done
+
+[actions]
+p2 choose done
+
+[expect]
+library p2 @a @b
+events Reveal 0
+count p2 graveyard 0

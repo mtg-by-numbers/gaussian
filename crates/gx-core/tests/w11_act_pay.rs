@@ -517,8 +517,10 @@ fn the_second_land_lists_only_the_colour_still_owed() {
 }
 
 /// CR 601.2h, 734.1: `{W}{U}` from a land that adds white or blue and one
-/// that adds blue, or white at the cost of 1 life. Both tapped for white
-/// leave the window stuck; it offers `DONE ABANDON`, which rolls the whole
+/// that adds blue, or white at the cost of 1 life. The first is tapped for
+/// white. The second for white too would lose the payment, so the window does
+/// not list it (CR 601.2g); here its tap and the life happen all the same, and
+/// the window is stuck. It offers `DONE ABANDON`, which rolls the whole
 /// activation back: both lands untapped, the pool empty, the life back,
 /// nothing on the stack, and the seat has priority again.
 #[test]
@@ -530,12 +532,27 @@ fn a_stuck_window_abandons_the_whole_activation() {
     let armed = gx_alloc::check::arm();
     let pick = w.index(&d, act(at(seat, 0), 0)).expect("listed: W and U");
     let mut win = decision(w.apply(&d, pick));
-    for (land, i) in [(1, 0), (2, 1)] {
-        assert_eq!(win.topic, Topic::Mana);
-        let white = code(class::MANA, operand(at(seat, land) as u16, i));
-        let i = w.index(&win, white).expect("the land's white ability");
-        win = decision(w.apply(&win, i));
+    assert_eq!(win.topic, Topic::Mana);
+    let white = |land, i| code(class::MANA, operand(at(seat, land) as u16, i));
+    let i = w
+        .index(&win, white(1, 0))
+        .expect("the land's white ability");
+    win = decision(w.apply(&win, i));
+    assert_eq!(w.index(&win, white(2, 1)), None, "it loses the payment");
+    let fen = gx_state::store::ObjRef {
+        slot: at(seat, 2) as u16,
+        incarnation: w.g.slots[at(seat, 2) as usize].incarnation,
     }
+    .to_u32();
+    w.with(|cx| {
+        let b = cx.batch().unwrap();
+        cx.emit_with(&Event::lose_life(b, seat, 1, fen), &[])
+            .unwrap();
+        cx.emit_with(&Event::tap(b, fen), &[]).unwrap();
+    });
+    w.g.control.flags &= !gx_state::event::emit::DECISION_PENDING;
+    legal::clear_tag(&mut w.x.legal_tag);
+    win = decision(w.step());
     assert_eq!(win.topic, Topic::Mana, "stuck, with the bog left");
     let i = w
         .index(&win, code(class::DONE, cast::ABANDON))

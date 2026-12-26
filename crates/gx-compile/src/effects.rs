@@ -41,7 +41,7 @@ mod merge;
 mod play;
 mod suspect;
 use grant::{grant_part, granted_keyword, with_more};
-pub(crate) use play::play_cards;
+pub(crate) use play::{face_cap, play_cards, spell_asked};
 mod live;
 use dynamic::{DynPump, has_double, load_size, operand, x_pump};
 
@@ -104,6 +104,12 @@ pub const CAST_MAY: u16 = 2;
 pub const CAST_ONE: u16 = 64;
 /// `CAST`'s `b` bit: any number, one pick list per cast (`gx_core::exec::cast_flag::ANY`; CR 107.1c).
 pub const CAST_ANY: u16 = 8;
+/// `CAST`'s `b` bit: a face that is an instant (`gx_core::exec::cast_flag::INSTANT_FACE`; CR 601.3e).
+pub const CAST_INSTANT_FACE: u16 = 1024;
+/// `CAST`'s `b` bit: a face that is a sorcery (`gx_core::exec::cast_flag::SORCERY_FACE`; CR 601.3e).
+pub const CAST_SORCERY_FACE: u16 = 4096;
+/// `CAST`'s `b` bit: no face that is an instant or sorcery (`gx_core::exec::cast_flag::PERMANENT_FACE`; CR 601.3e).
+pub const CAST_PERMANENT_FACE: u16 = 2048;
 
 /// The registers an X pump's two numbers are loaded into just before its
 /// `ADD_EFFECT`, which copies them into the record (CR 611.2d): the last
@@ -203,8 +209,9 @@ pub(crate) fn object_operand(o: &ObjRef, t: &mut Text<'_>) -> Result<String, Ref
         ObjRef::Exiled(k) => t.exiled_operand(*k)?,
         ObjRef::Returned(k) => t.returned_operand(*k)?,
         ObjRef::Picked(k) => t.picked_operand(*k)?,
+        ObjRef::Bound(k) => t.bound_object(*k)?,
         // CR 301.5, 303.4, 608.2h: the host of a target or of the source's host.
-        ObjRef::HostOfTarget(_) | ObjRef::HostOfSourceHost => {
+        ObjRef::HostOfTarget(_) | ObjRef::HostOfSourceHost | ObjRef::HostOfBound(_) => {
             crate::routine::host_of(*o, t).unwrap_or_else(|| Err("compile:host".into()))?
         }
     })
@@ -307,22 +314,18 @@ fn parts(
                     })?,
                     false,
                 ),
-                // A flash grant's subject is a seat: an effect's recipient is
-                // an object, so the change has no home (CR 601.3e). A player
-                // prohibition of the game's end is a seat's rule too
-                // (`crate::replace::game_end` serves a static's; CR 101.2,
-                // 104.3a, 104.2b).
-                Change::FlashFor(_) | Change::ProhibitGameEnd { .. } => {
+                // A seat's rules (CR 601.3e, 101.2, 104.2b, 104.3a, 121.3): an effect's
+                // recipient is an object, so they have no home here.
+                Change::FlashFor(_) | Change::ProhibitGameEnd { .. } | Change::NoDraws => {
                     return Err("engine:player rule effect".to_owned());
                 }
-                // A check of a face's statics too: an effect that made one has
-                // no home either (a layer part is per object, CR 509.1b).
-                // "Can't be blocked by" from an effect: `block::part`; the other
-                // direction has no record that names its attacker.
-                Change::BlockedBy(by) => block::part(x, &by, st)?,
-                Change::CantBlock(_) => return Err("engine:cant block by effect".to_owned()),
-                Change::MaxBlockers(_) => return Err("engine:max blockers not built".to_owned()),
-                Change::MinBlockers(_) => return Err("engine:min blockers not built".to_owned()),
+                // A combat check of the object the effect names (CR 509.1a, 509.1b).
+                ref b @ (Change::BlockedBy(_)
+                | Change::CantBlock(_)
+                | Change::MaxBlockers(_)
+                | Change::MinBlockers(_)
+                | Change::BlockExtra(_)
+                | Change::NoCombatDamage) => block::part(x, b, st)?,
                 // A granted ability (CR 113.10, 611.2a): see `grant_part`.
                 Change::GrantAbility(a) => grant_part(&a, st, granted, &mut more)?,
                 // Layers 4 and 7b from a linked card (seam M1Z-3): built by M1Z-5.
@@ -530,6 +533,15 @@ pub fn sets(lines: &[String]) -> u8 {
         .iter()
         .any(|l| l.starts_with("MANIFEST ") && l.ends_with(", #2"));
     k.max(u8::from(dread)) << 4
+}
+
+/// Whether the effect `x` reads registers a line before its `ADD_EFFECT` loads: a size, a choice or a
+/// copied value.
+pub(crate) fn loads(x: &Continuous) -> Result<bool, Refusal> {
+    Ok(chosen::reads(x)
+        || has_double(x)
+        || x_pump(x)?.is_some()
+        || crate::layout::copy::one(x)?.is_some())
 }
 
 /// The X pump's registers, loaded before its `ADD_EFFECT` reads them (CR

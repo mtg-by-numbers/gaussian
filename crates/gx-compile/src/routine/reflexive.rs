@@ -160,6 +160,7 @@ fn checked(list: &[Effect]) -> Result<usize, Refusal> {
                 lists.iter().map(|l| checked(l)).sum::<Result<_, _>>()?
             }
             Effect::ForEachPlayer(x) => checked(&x.body)?,
+            Effect::ForEachObject(x) => checked(&x.body)?,
             Effect::Modal(m) => m
                 .modes
                 .iter()
@@ -487,6 +488,17 @@ pub(super) fn step(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    // CR 611.2e: compiled with the put before it.
+    if super::entering::follows(list, i) {
+        return Ok(());
+    }
+    super::entering::leave(list, i, t)?;
+    one(list, i, c, t)?;
+    super::entering::taken(t)
+}
+
+/// [`step`] without what is on the objects effect `i` makes as they enter.
+fn one(list: &[Effect], i: usize, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let Some(e) = list.get(i) else {
         return Ok(());
     };
@@ -583,6 +595,7 @@ fn moved(s: &ObjSet, d: Destination, c: &mut Compiled, t: &mut Text<'_>) -> Resu
     super::each_obj(s, true, false, t, c, |o| format!("SET_ADD s{reg}, {o}, #0"))?;
     t.lines.push(format!("MOVE_SET s{reg}, #{zone}, #{cause}"));
     record_this_way(t);
+    super::linked::moved(reg, zone, t)?;
     let r = t.reg()?;
     t.lines.push(format!("COUNT_SET r{r}, s{reg}, #0"));
     t.done = Some(r);

@@ -1,0 +1,77 @@
+# Four seats. A real creature (Oracle id 575ffeb4-6d12-4f69-bcc9-15db325daac1) dies with another
+# Zombie of its controller and with one of an opponent: two triggers. Each looks at the top card,
+# seen by its controller alone (CR 401.2, 701.20e). The first is a Zombie card, shown and taken
+# into the hand; the second is none, so it can only go to the graveyard, and it does.
+scenario a-real-zombie-looks-at-the-top-card-as-it-and-another-zombie-die
+cites 401.2
+source cr-rule 401.2
+seats 4
+format commander
+tag multiplayer oracle library look trigger dies
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Clean Slate" oracle 34515b16-c9a4-4f98-8c77-416a7a523407
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Ghoul" oracle 6048fc70-0dcc-4b54-977d-16e240225f82
+def "Stand-in Cleric" oracle 575ffeb4-6d12-4f69-bcc9-15db325daac1
+
+[setup]
+card p1 battlefield "Stand-in Cleric" as @x
+card p1 battlefield "Stand-in Ghoul" as @z
+card p2 battlefield "Stand-in Ghoul" as @q
+card p1 hand "Clean Slate" as @s
+mana p1 {2}{W}{W}
+card p1 library "Stand-in Ghoul" as @a
+card p1 library "Moss Bear" as @b
+card p1 library "Pale Field" as @c
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+known @a p1
+not-known @a p2
+
+[actions]
+p1 choose @a
+
+[expect]
+zone @a hand
+events Reveal 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @b
+not-known @b p2
+
+[actions]
+p1 choose @b
+
+[expect]
+zone @b graveyard
+library p1 @c
+events Reveal 1

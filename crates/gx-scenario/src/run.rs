@@ -11,6 +11,7 @@
 pub mod engine;
 mod files;
 pub mod monitors;
+pub mod trials;
 
 pub use engine::CoreEngine;
 pub use files::{
@@ -290,7 +291,7 @@ fn check_setup(sc: &Scenario, handles: &mut BTreeMap<String, u32>, out: &mut Vec
                     // The setup word `await @h ...` names a handle (a token
                     // not yet made); any other lane word only uses one.
                     if let dsl::Arg::Handle(h) = a
-                        && (f.word == "await" || f.word == "await-copy")
+                        && matches!(f.word, "await" | "await-copy" | "await-ability")
                         && std::ptr::eq(a, &f.args[0])
                     {
                         define(handles, Some(h), line, out);

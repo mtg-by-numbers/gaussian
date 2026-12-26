@@ -1,0 +1,107 @@
+# Four seats. Two copies of a real enchantment (Oracle id
+# 6f98f270-f6ff-4029-bcdd-3e7f6483eb5d) are both used in p1's upkeep, and in
+# main1 p1 casts a real instant (Oracle id f79f84c9-2023-4348-863b-a3b4bc382904)
+# that draws four cards and skips p1's next turn (CR 614.10, 500.11). The
+# unused second draw-step skip ends at cleanup; p1's next turn is skipped, and
+# on p1's turn after that p1 declines both triggers and draws normally (7 cards).
+scenario a-real-skip-this-turns-draw-step-with-skipped-next-turn
+cites 614.10 500.11
+source cr-rule 614.10
+seats 4
+format commander
+tag turn skip draw oracle multiplayer
+def "Stand-in Glade" oracle 6f98f270-f6ff-4029-bcdd-3e7f6483eb5d
+def "Stand-in DrawFour" oracle f79f84c9-2023-4348-863b-a3b4bc382904
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Blue Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+tape shuffle p1 1 2 3 4 5 6 7 8 9
+tape shuffle p1 1 2 3 4 5 6 7 8
+card p1 battlefield "Stand-in Glade" as @g1
+card p1 battlefield "Stand-in Glade" as @g2
+card p1 battlefield "Blue Shore" as @u1
+card p1 battlefield "Blue Shore" as @u2
+card p1 battlefield "Blue Shore" as @u3
+card p1 hand "Stand-in DrawFour" as @spell
+card p1 library "Plain Forest" as @f1
+card p1 library "Plain Forest" as @f2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @f1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @f2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @u1
+p1 activate @u2
+p1 activate @u3
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+count p1 hand 6
+
+[actions]
+# p1's next turn is skipped, so after p4's end step p2's turn begins.
+p1 pass-to p4 end
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p2 priority upkeep
+
+[actions]
+# One full round later, p1's turn occurs and keeps its draw step.
+p2 pass-to p4 end
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority draw
+count p1 hand 7

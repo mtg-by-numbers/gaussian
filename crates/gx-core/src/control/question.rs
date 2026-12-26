@@ -32,6 +32,7 @@ use gx_view::repl_index;
 mod act;
 pub(super) mod after;
 pub(super) mod ask;
+pub(super) mod choice;
 mod gain;
 pub(super) mod given;
 pub(super) mod hand;
@@ -39,6 +40,8 @@ pub(super) mod helped;
 mod listed;
 pub mod listing;
 pub(in crate::control) mod mixed;
+pub(super) mod offered;
+pub mod packed;
 pub(super) mod reach;
 pub(super) mod steady;
 pub(super) mod twice;
@@ -132,6 +135,18 @@ pub(super) const fn settles(said: Answer) -> bool {
     matches!(said, Answer::Yes | Answer::Unknown(Why::Budget))
 }
 
+/// Which parts of the play's own cost a question leaves out. Whoever pays by its answer sees to it that
+/// they can still be paid (`pay::rest`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Without {
+    /// None: a question with one that it does not hold is not asked.
+    Nothing,
+    /// Those that it does not hold.
+    Unknown,
+    /// All that take other objects than the source.
+    Others,
+}
+
 /// A question that holds every cost and limit of the payment, with the arrays it borrows and the
 /// slots of its objects.
 ///
@@ -214,9 +229,13 @@ pub struct Asked {
     /// Whether the play's own cost could tap its source, which it gives up after that, and the question
     /// taps another for it ([`beside`]); set before the cost is read, it is that other question.
     pub(super) beside: bool,
+    /// Where a target can make the play cost more: its price at a target that does not is read.
+    pub(super) spares: bool,
     /// What is played may still be a card in the hand, which it leaves before anything is paid (CR
     /// 601.2a).
     pub(super) in_hand: bool,
+    /// Which parts of the play's own cost are left out.
+    pub(super) without: Without,
     /// Whether an ability in it is of [`turn::YARD`].
     pub(super) more: bool,
     /// The permanents with abilities that are left out because they count the cards of a graveyard,
@@ -365,7 +384,9 @@ impl Asked {
             vague: false,
             fresh: false,
             beside: false,
+            spares: false,
             in_hand: true,
+            without: Without::Nothing,
             more: false,
             yards: [0; YARDS],
             yards_n: 0,
@@ -813,7 +834,7 @@ pub(in crate::control) const fn passive(l: &Leg) -> bool {
 }
 
 /// Whether a leg of kind `k` is a condition on the activation, never paid (CR 602.5b).
-pub(super) const fn condition(k: u8) -> bool {
+pub(in crate::control) const fn condition(k: u8) -> bool {
     matches!(
         k,
         leg::REQUIRES_CONTROL
@@ -872,6 +893,8 @@ fn window_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     a.fresh = hand.is_none() && !under_way(cx, f);
     a.in_hand = false;
     let seat = super::pay::payer(cx, f);
+    #[cfg(debug_assertions)]
+    super::real::probe::here(cx, seat)?;
     begin(cx, seat, &mut a)?;
     a.q.total = cx.read_plan(usize::from(f.at)).saturating_pips();
     a.q.admit = super::admit::admit(cx, f)?;
@@ -991,6 +1014,8 @@ pub(super) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     seat: u8,
     a: &mut Asked,
 ) -> Result<(), Skip> {
+    #[cfg(debug_assertions)]
+    activate::rows::held::asked(cx, seat)?;
     cx.pull(ViewId::Chars)?;
     a.q.pool = crate::mana::pool(cx.g, seat);
     let life = cx.g.regions().seats.get(usize::from(seat));

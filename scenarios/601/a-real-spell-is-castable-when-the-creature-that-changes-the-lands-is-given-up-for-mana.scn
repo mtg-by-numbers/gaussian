@@ -6,6 +6,7 @@
 # could. A real {U}{U} spell (Oracle id 626882c5-15a8-43ea-ab08-33a7e949c88c) can be paid:
 # the first creature is given up in the payment, its effect ends at once, and the land and
 # the other creature add {U} each (CR 106.7, 601.2g, 605.3a, 611.3b). The {C}{C} stays.
+# The player pays by hand: as the payment can be finished, giving it up is not offered (CR 601.2h).
 scenario a-real-spell-is-castable-when-the-creature-that-changes-the-lands-is-given-up-for-mana
 cites 601.2g
 source cr-rule 601.2g
@@ -20,7 +21,6 @@ def "Stand-in Recall" oracle 626882c5-15a8-43ea-ab08-33a7e949c88c
 def "Stand-in Bystander" oracle 000d5588-5a4c-434e-988d-396632ade42c
 
 [setup]
-autopay
 card p2 battlefield "Stand-in Bystander" as @foe
 card p1 battlefield "Stand-in Moonlit" as @changer
 card p1 battlefield "Stand-in Slab" as @altar
@@ -39,21 +39,21 @@ castable @h0
 p1 cast @h0 target @mirror target @foe
 
 [expect]
+decision p1 choose
 offered activate @altar 0
 not-offered choose abandon
 
 [actions]
-p1 activate @altar sacrifice @changer
-
-[expect]
-offered activate @land 1
-offered activate @mirror 1
-
-[actions]
+p1 activate @altar
+p1 choose @changer
 p1 activate @land ability 1
 p1 activate @mirror ability 1
+p1 choose done
 
 [expect]
+zone @changer graveyard
+tapped @land
+tapped @mirror
 decision p1 priority
 zone @h0 stack
 pool p1 2

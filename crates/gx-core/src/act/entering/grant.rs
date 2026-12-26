@@ -299,7 +299,8 @@ pub(crate) fn entering_read<G: EmitStore + ?Sized>(
     let mut ent = entering_info(g, prog, staged, si, ev, down)?;
     if !ent.bare()
         && !gx_state::mutant::on("repl-entering-read-printed")
-        && let Some((p, _)) = super::remove_all::project_in(g, prog, ch, ent.target(si), ev)
+        && let Some((p, _)) =
+            super::remove_all::project_in(g, prog, ch, ent.target(si), (ev, staged))
     {
         ent.project(p);
     }

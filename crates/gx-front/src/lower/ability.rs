@@ -25,6 +25,7 @@ mod parts;
 // `judge` asks it where a count of "any number" lowers (CR 702.122a).
 pub(crate) mod tapcost;
 mod unions;
+pub(in crate::lower) use unions::acts;
 pub(in crate::lower) mod ward;
 
 pub use costs::{cost, mana, mana_cost};
@@ -41,6 +42,54 @@ fn null_v() -> &'static Value {
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(null_v())
 }
+/// Lowers an `Object` target kind (single zone, or stack-or-battlefield; CR 113.1, 115.1).
+fn object_target(tk: &Value, f: Filter) -> Result<Target, Refusal> {
+    use gx_ir::filter::Zone;
+    let obj = tk
+        .get("Object")
+        .ok_or_else(|| format!("TargetKind::{}", tk.str().unwrap_or("?")))?;
+    let mut f = super::lanes::stack_ability::only(f);
+    let zones = field(obj, "zones").arr().unwrap_or(&[]);
+    if let [a, b] = zones
+        && field(obj, "kind").str() == Some("Any")
+        && (a.str(), b.str()) == (Some("Stack"), Some("Battlefield"))
+    {
+        let kind = if crate::toggle::on("spell-or-permanent-as-permanent") {
+            TargetKind::Object(Zone::Battlefield)
+        } else {
+            TargetKind::Either(Zone::Stack, Zone::Battlefield)
+        };
+        return Ok(Target {
+            kind,
+            filter: f,
+            players: Players::All,
+        });
+    }
+    let [z] = zones else {
+        return Err(shape("target zones"));
+    };
+    let z = zone(z.str())?;
+    match field(obj, "kind").str() {
+        Some("Permanent") if z == Zone::Battlefield => {}
+        Some("Card") if z != Zone::Battlefield => {}
+        Some("Ability") if z == Zone::Stack => f = super::lanes::stack_ability::ability(f),
+        Some("Any") if z == Zone::Stack => {}
+        Some("Spell") if z == Zone::Stack => {
+            f = if f == Filter::Any {
+                Filter::Spell
+            } else {
+                Filter::AllOf(vec![Filter::Spell, f])
+            };
+        }
+        other => return Err(format!("ObjectKind::{}", other.unwrap_or("?"))),
+    }
+    Ok(Target {
+        kind: TargetKind::Object(z),
+        filter: f,
+        players: Players::All,
+    })
+}
+
 /// One `TargetSpec` at announcement position `at`.
 fn target(t: &Value, at: usize) -> Result<Target, Refusal> {
     // An M1 lane's target spec (SEAM-M1), else today's checks.
@@ -57,7 +106,7 @@ fn target(t: &Value, at: usize) -> Result<Target, Refusal> {
     {
         return Err(shape("target count"));
     }
-    let mut f = filter(field(t, "filter"))?;
+    let f = filter(field(t, "filter"))?;
     let tk = field(t, "kind");
     // The players a target may name: any player, or an opponent of the
     // controller ("target opponent", CR 102.2, 115.1c); any other set refuses.
@@ -85,29 +134,7 @@ fn target(t: &Value, at: usize) -> Result<Target, Refusal> {
             }
             TargetKind::Any
         }
-        _ => {
-            let obj = tk
-                .get("Object")
-                .ok_or_else(|| format!("TargetKind::{}", tk.str().unwrap_or("?")))?;
-            let zones = field(obj, "zones").arr().unwrap_or(&[]);
-            let [z] = zones else {
-                return Err(shape("target zones"));
-            };
-            let z = zone(z.str())?;
-            match field(obj, "kind").str() {
-                Some("Permanent") if z == gx_ir::filter::Zone::Battlefield => {}
-                Some("Card") if z != gx_ir::filter::Zone::Battlefield => {}
-                Some("Spell") if z == gx_ir::filter::Zone::Stack => {
-                    f = if f == Filter::Any {
-                        Filter::Spell
-                    } else {
-                        Filter::AllOf(vec![Filter::Spell, f])
-                    };
-                }
-                other => return Err(format!("ObjectKind::{}", other.unwrap_or("?"))),
-            }
-            TargetKind::Object(z)
-        }
+        _ => return object_target(tk, f),
     };
     // An object target names no player: its `players` stays at `All`.
     let players = match tkind {
@@ -263,9 +290,10 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
             match source {
                 ObjRef::Source => unprev(Effect::Damage { to, amount }),
                 // CR 120.2, 120.3: the object itself deals the damage.
-                source @ (ObjRef::Target(_) | ObjRef::EventSubject | ObjRef::Picked(_)) => {
-                    unprev(Effect::DamageFrom { source, to, amount })
-                }
+                source @ (ObjRef::Target(_)
+                | ObjRef::EventSubject
+                | ObjRef::Picked(_)
+                | ObjRef::Bound(_)) => unprev(Effect::DamageFrom { source, to, amount }),
                 // Neither is an object a damage instruction can name.
                 _ => return Err(shape("damage source")),
             }
@@ -458,6 +486,7 @@ fn lane_run(ins: &[Value], i: usize) -> Option<(usize, Result<Vec<Effect>, Refus
         .or_else(|| super::lanes::arrive_changes::run_moved(ins, i))
         .or_else(|| super::lanes::note_objects::run(ins, i))
         .or_else(|| super::players::attackers_loop(ins, i))
+        .or_else(|| super::lanes::pick_set::run(ins, i))
 }
 
 /// A `Program` of effect instructions.
@@ -502,6 +531,7 @@ fn cast_lead(
 /// refused; CR 603.4), the limits, the event, then the targets and body
 /// (CR 603.1).
 pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
+    super::evsubj::paid_defender(x, ev)?;
     super::lanes::m1_t13::tapper_lowered(x, ev, |x| {
         super::dmgtrig::recipient_lowered(x, ev, triggered_as)
     })
@@ -565,31 +595,38 @@ fn triggered_as(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
         }
         _ => None,
     });
-    // The announcement's targets are not the body's: a target filter that reads
-    // the damage amount ("that much") is refused like any other number outside a
-    // damage trigger's body (CR 603.2), so it lowers before `dmgtrig::body`,
-    // while `evsubj::body` lets a becomes-target or zone-change target filter
-    // name the triggering event's player (`ControllerOf(EventStackObject)`).
-    let mut b = super::evsubj::body(&event, || {
-        let ann = announcement(x.get("announcement"));
-        // CR 508.3a, 603.2c: a batched attack trigger reads "their controller"
-        // as the attacking player (the active player); single-creature attack
-        // triggers go through `evsubj` to resolve controller at resolution time.
-        super::atkdef::body(&event, || {
-            super::dmgtrig::body(&event, || {
-                if !null(field(x, "announcement").get("modes")) {
-                    super::modal::trigger(x).unwrap_or_else(|| Err("ModeSelection".into()))
-                } else {
-                    body(x.get("body"), ann?)
-                }
-            })
-        })
-    })?;
+    let mut b = triggered_body(x, ev, &event)?;
     if let Some(e) = lead {
         b.effects.insert(0, e);
     }
     super::flow::check_event(&event, &b.effects)?;
     Ok(Ability::Triggered { event, body: b })
+}
+
+/// The body of the trigger `x` on `event`, which the `EventSpec` `ev` lowered to.
+fn triggered_body(x: &Value, ev: &Value, event: &TriggerEvent) -> Result<Body, Refusal> {
+    // The announcement's targets are not the body's: a target filter that reads
+    // the damage amount ("that much") is refused like any other number outside a
+    // damage trigger's body (CR 603.2), so it lowers before `dmgtrig::body`,
+    // while `evsubj::body` lets a becomes-target or zone-change target filter
+    // name the triggering event's player (`ControllerOf(EventStackObject)`).
+    super::evsubj::naming_attacker(ev, || {
+        super::evsubj::body(event, || {
+            let ann = announcement(x.get("announcement"));
+            // CR 508.3a, 603.2c: a batched attack trigger reads "their controller"
+            // as the attacking player (the active player); single-creature attack
+            // triggers go through `evsubj` to resolve controller at resolution time.
+            super::atkdef::body(event, || {
+                super::dmgtrig::body(event, || {
+                    if !null(field(x, "announcement").get("modes")) {
+                        super::modal::trigger(x).unwrap_or_else(|| Err("ModeSelection".into()))
+                    } else {
+                        body(x.get("body"), ann?)
+                    }
+                })
+            })
+        })
+    })
 }
 
 /// Whether `z` is a public zone (CR 400.2): a zone-change trigger can track
@@ -650,6 +687,9 @@ pub(crate) fn keyword_node(v: &Value) -> &Value {
 
 /// One `Ability`, through any presentation wrapper (CR 207.2c).
 pub fn ability(a: &Value) -> Result<Ability, Refusal> {
+    if let Some(why) = super::lanes::blocking::refused(a) {
+        return Err(why);
+    }
     let _payments = super::pay::number::enter(a);
     // Two whole-ability rewrites, an M1 lane's ability (SEAM-M1), else today's arms.
     if let Some(r) = super::arrived::ability(a).or_else(|| super::lanes::ability(a)) {

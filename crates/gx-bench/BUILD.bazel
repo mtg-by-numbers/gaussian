@@ -380,8 +380,8 @@ gx_tests(
         ],
     },
     shards = {
-        # Its seeded boards are half of its time: it took 203 s of 300 s on a busy machine.
-        "offers_complete": ["a", "b"],
+        # Its seeded boards are most of its time: in one part they took 294 s of 300 s.
+        "offers_complete": ["a", "b", "c", "d", "e", "f"],
         "m1_standins": ["a", "b", "c", "d", "e", "f", "g", "h"],
         "cmdr_set": ["a", "b"],
         "real_attached": ["a", "b"],

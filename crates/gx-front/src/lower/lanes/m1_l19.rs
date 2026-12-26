@@ -348,7 +348,15 @@ fn is_self_object(who: &Value) -> bool {
 /// library leaves none (CR 400.7). The source's own move may come from
 /// anywhere; another object's must come from the battlefield, where the
 /// trigger's subject was a permanent.
+///
+/// A sacrifice of the source is its own move to its owner's graveyard (CR
+/// 701.21a); one of another object is not read here.
 fn moved_to(ev: &Value) -> Leaves {
+    if let Some(p) = ev.get("Player") {
+        let sacrificed = p.get("event").and_then(Value::str) == Some("Sacrifices");
+        return (sacrificed && p.get("objects").is_some_and(is_self_object))
+            .then_some(Moved { zone: "Graveyard", own: true });
+    }
     let z = ev.get("ZoneChange")?;
     let who = z.get("objects").unwrap_or(&Value::Null);
     let own = is_self_object(who);

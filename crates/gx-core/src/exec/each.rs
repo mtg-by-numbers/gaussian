@@ -191,7 +191,7 @@ impl Exec<'_> {
             controller: self.ctx_of(Ctx::Controller) as u8,
             source,
             attached: if f.reads_attached() {
-                crate::trigger::attached_of(g.regions().slots, source)
+                crate::act::lki::attached_for_filter(g, self.group, source)
             } else {
                 0
             },
@@ -616,8 +616,8 @@ impl Exec<'_> {
             if p == prop::OWNER {
                 return Ok(crate::act::held_lki_owner(g, self.group, v));
             }
-            if p == prop::ATTACHED {
-                return Ok(crate::act::lki::held_lki_host(g, self.group, v));
+            if matches!(p, prop::ATTACHED | prop::HOST_LKI) {
+                return Ok(crate::act::lki::held_lki_host_for(g, self.group, v, p));
             }
             if matches!(p, prop::KICKS | prop::KICK_0 | prop::KICK_1) {
                 return Ok(crate::act::lki::held_lki_kicks(g, self.group, v)
@@ -656,7 +656,7 @@ impl Exec<'_> {
         }
         // CR 301.5, 303.4, 603.10c, 702.26b: a resolving live `Unattach`/re-`Attach`
         // trigger reads its captured pre-batch host LKI; otherwise live, phased-in link.
-        if p == prop::ATTACHED {
+        if matches!(p, prop::ATTACHED | prop::HOST_LKI) {
             if let Some(host) = crate::act::lki::held_live_lki_host(g, self.group, v) {
                 return Ok(host);
             }

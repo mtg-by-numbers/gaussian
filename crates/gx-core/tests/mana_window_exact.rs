@@ -32,6 +32,8 @@ use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, GENERIC, Leg, Pips, Spell, Timing, leg, mana_bit};
 use gx_state::event::{Event, mana as emana};
 use gx_state::journal::Undo;
+// The engine compares each count of a payment window with the search that it saves.
+use gx_state::mutant::compared;
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef, n4};
@@ -327,7 +329,7 @@ impl W {
         let mut log = ();
         let mut cx = Cx::new(&mut *self.g, &mut *self.d, &mut log, &mut env);
         let armed = gx_alloc::check::arm();
-        let r = f(&mut cx);
+        let r = compared(|| f(&mut cx));
         assert_eq!(armed.disarm(), 0, "the engine allocated");
         r
     }
@@ -337,7 +339,7 @@ impl W {
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         let armed = gx_alloc::check::arm();
         let r =
-            step::<Undo, (), St, StoreRng>(&mut self.g, &mut self.d, &mut (), &mut env).unwrap();
+            compared(|| step::<Undo, (), St, StoreRng>(&mut self.g, &mut self.d, &mut (), &mut env)).unwrap();
         assert_eq!(armed.disarm(), 0, "step allocated");
         r
     }
@@ -347,7 +349,7 @@ impl W {
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         let armed = gx_alloc::check::arm();
         let r =
-            apply::<Undo, (), St, StoreRng>(&mut self.g, &mut self.d, &mut (), &mut env, d.tag, i)
+            compared(|| apply::<Undo, (), St, StoreRng>(&mut self.g, &mut self.d, &mut (), &mut env, d.tag, i))
                 .unwrap();
         assert_eq!(armed.disarm(), 0, "apply allocated");
         decision(r)
@@ -752,8 +754,27 @@ fn the_window_agrees_with_the_new_listing() {
     let (g1, g2, flt) = (w.create(GROVE, a), w.create(GROVE, a), w.create(FILTER, a));
     let mut win = w.cast_window();
     for (want, pick) in [
-        (&[mana(g1, 0), mana(g2, 0)][..], mana(g1, 0)),
+        // CR 602.2b, 605.3a: the filter may be announced before its mana is there, and the payment
+        // can still be finished then (played below).
+        (&[mana(g1, 0), mana(g2, 0), mana(flt, 0)][..], mana(g1, 0)),
         (&[mana(g2, 0), mana(flt, 0)][..], mana(flt, 0)),
+        (&[mana(g2, 0)][..], mana(g2, 0)),
+    ] {
+        assert_eq!(w.codes(&win), want);
+        win = w.pick(&win, pick);
+    }
+    assert_eq!((win.kind, w.stack_len()), (DecisionKind::Priority, 1));
+
+    // The filter first: a grove pays for it in its own window, and the other one pays the rest.
+    let mut w = W::new([0, 0, 1, 0, 0, 0, 0, 2], true);
+    let a = w.active();
+    let (g1, g2, flt) = (w.create(GROVE, a), w.create(GROVE, a), w.create(FILTER, a));
+    let mut win = w.cast_window();
+    let done = code(class::DONE, 0);
+    for (want, pick) in [
+        (&[mana(g1, 0), mana(g2, 0), mana(flt, 0)][..], mana(flt, 0)),
+        (&[mana(g1, 0), mana(g2, 0)][..], mana(g1, 0)),
+        (&[mana(g2, 0), done][..], done),
         (&[mana(g2, 0)][..], mana(g2, 0)),
     ] {
         assert_eq!(w.codes(&win), want);

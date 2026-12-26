@@ -1,6 +1,7 @@
 # CR 601.2g, 602.2b: an ability costs {B} and the sacrifice of a creature. Four artifacts pay for
 # each other: the land makes {C}, and each artifact turns the mana of the one before into another
-# color. The one that makes the {B} is the oldest. (#6991)
+# color. The one that makes the {B} is the oldest. (#6991) An ability that costs {B} alone is
+# offered too.
 scenario an-ability-is-offered-that-four-mana-abilities-in-a-row-pay-for-the-last-one-oldest
 cites 601.2g 602.2b
 source cr-rule 602.2b
@@ -14,6 +15,7 @@ def "Ember Lens" artifact activated {U}{T} "ADD_MANA ctx.controller, k0; RET" ad
 def "Soot Lens" artifact activated {R}{T} "ADD_MANA ctx.controller, k0; RET" adds {B}
 def "Bone Press" artifact activated {B} "GAIN_LIFE ctx.controller, #1; RET" cost sacrifice 1 "creature"
 def "Dull Husk" creature 1/1
+def "Bone Bell" artifact activated {B} "GAIN_LIFE ctx.controller, #1; RET"
 
 [setup]
 card p1 battlefield "Soot Lens" as @b
@@ -23,6 +25,7 @@ card p1 battlefield "Vine Lens" as @g
 card p1 battlefield "Pale Field" as @land
 card p1 battlefield "Bone Press" as @press
 card p1 battlefield "Dull Husk" as @obj
+card p1 battlefield "Bone Bell" as @bell
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 turn p1 main1
@@ -30,6 +33,7 @@ priority p1
 
 [expect]
 offered activate @press 0
+offered activate @bell 0
 
 [actions]
 p1 activate @press ability 0

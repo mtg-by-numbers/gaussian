@@ -301,6 +301,9 @@ impl<G: Layout> Game<G> {
     /// mutation (one of the regeneration mutants).
     pub(super) fn replace_after(&mut self, b: &Before) -> Result<(), Refusal> {
         self.regen_after(b);
+        if self.mutation == Mutation::SkipIgnored {
+            super::cr2_turns::drop_step_skip_shields(self)?;
+        }
         Ok(())
     }
 
