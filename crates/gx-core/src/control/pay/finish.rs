@@ -68,8 +68,9 @@ impl Asking {
         does: Does,
     ) -> Result<Option<bool>, Unread> {
         if self.free.takes(cx, does) {
-            #[cfg(debug_assertions)]
-            free::holds(cx, self.f, self.seat, does).map_err(|_| Unread)?;
+            if gx_state::mutant::compares() {
+                free::holds(cx, self.f, self.seat, does).map_err(|_| Unread)?;
+            }
             return Ok(Some(true));
         }
         if self.w.is_none() {
@@ -222,11 +223,13 @@ pub(super) fn stuck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let mut asking = Asking::of(cx, f, seat)?;
     if asking.free.stands() {
         // What pays then costs no mana itself.
-        #[cfg(debug_assertions)]
-        assert!(
-            all(cx, &mut asking, &mut |_, sure| !sure)?.is_none_or(|t| t.pays || t.maybe),
-            "a payment said to stand has no answer"
-        );
+        if gx_state::mutant::compares() {
+            let told = all(cx, &mut asking, &mut |_, sure| !sure)?;
+            assert!(
+                told.is_none_or(|t| t.pays || t.maybe),
+                "a payment said to stand has no answer"
+            );
+        }
         return Ok(Some(false));
     }
     let told = all(cx, &mut asking, &mut |_, sure| !sure)?;
@@ -250,8 +253,7 @@ pub(super) fn lists<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         // As a rule it is one of the list, and nothing else has to be asked about.
         let (slot, i) = activate::split(arg_of(action));
         let ready = activate::pays_by(cx, seat, (slot, i))?;
-        #[cfg(debug_assertions)]
-        {
+        if gx_state::mutant::compares() {
             let mut there = false;
             activate::each_mana(cx, seat, |_, at| {
                 there |= at == (slot, i);

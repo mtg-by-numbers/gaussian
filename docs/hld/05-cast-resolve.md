@@ -1555,11 +1555,12 @@ than `{T}` and fixed mana. The payment stands if that pays:
 - the total again with any one source taken out, where an ability takes one object, since the object
   could be that source.
 
-The window counts so once (`pay::finish::free`). Where the payment stands, every answer that costs `{T}` or
-gives up its own source alone is listed at once, and nothing is searched: the board is read for the search
-only when an answer comes that the count does not cover. A tap is checked by the same question for that one
-ability, not by making the list again (`activate::pays_by`). Debug builds ask the search about each answer
-that the count lists.
+The window counts so once (`pay::finish::free`), where the play's own cost takes no object and no life: mana
+says nothing of whether those are still there. Where the payment stands, every answer that costs `{T}` or
+gives up its own source alone is listed at once, unless that source helped to pay, and nothing is searched:
+the board is read for the search only when an answer comes that the count does not cover. A tap is checked by the same question for that one
+ability, not by making the list again (`activate::pays_by`). On its fixed boards the payment check asks the
+search about each answer that the count lists (`mutant::compared`, 16 "The payment check").
 
 The test gives no answer, and the judge is asked, where an ability costs mana of a type or several
 objects, or the play's own cost takes life or an object. A kind of cost it has no name for counts as

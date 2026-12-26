@@ -721,8 +721,13 @@ fn walk<'a>(cards: &'a [usize], start: &'a Start, mode: Mode, cost: Pips) -> Wal
     walk_as(Bill { cards, mode, fixed }, start, cost)
 }
 
-/// [`walk`] beside the player `bill`.
+/// [`walk`] beside the player `bill`. The engine compares each count of a window with the search that it
+/// saves.
 fn walk_as<'a>(bill: Bill<'a>, start: &'a Start, cost: Pips) -> Walk<'a> {
+    gx_state::mutant::compared(|| walk_on(bill, start, cost))
+}
+
+fn walk_on<'a>(bill: Bill<'a>, start: &'a Start, cost: Pips) -> Walk<'a> {
     let (cards, mode) = (bill.cards, bill.mode);
     let at = first(start, cost);
     let names: Vec<_> = cards.iter().map(|&c| CARDS[c].name).collect();

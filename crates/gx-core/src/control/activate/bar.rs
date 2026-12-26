@@ -270,7 +270,7 @@ impl Bar {
 
     /// Whether ability `ab` of the permanent in `slot` is barred, by what it gives up
     /// or by the life it takes from the frame's own cost.
-    pub(super) fn bars(&self, slot: u16, ab: &Ability<'_>) -> bool {
+    pub(in crate::control) fn bars(&self, slot: u16, ab: &Ability<'_>) -> bool {
         self.reserved == Some(slot)
             || self.lost.as_ref().is_some_and(|l| lost_bars(l, slot, ab))
             || (self.owed != 0 && life_cost(ab) > self.spare)
