@@ -2424,10 +2424,12 @@ the current state and does one of three things: the pool pays, so the payment go
   anything else. The search is asked with the lightest set first (`loss::TIERS`): nothing but the
   sources' own taps and mana; then other permanents tapped; then life; then a permanent in place of
   life; then both. The first plan found is the one carried out. A plan that would take the last of the
-  payer's life is none (`Terms::lives`), so the next set is asked for. A set is left out when no ability
-  that was left out before fits it.
+  payer's life is none (`Terms::lives`), so the next set is asked for. So it is where the real steps of
+  the search run out in a set (`Limit(Open)`): a heavier plan may be found with fewer of them, and each
+  ability that takes something and that it can do without is left out of it. A set is left out when no
+  ability that was left out before fits it.
 - **Still asked.** The window is posed where no plan in those sets pays, or the search does not say
-  (a limit, or a play that its records do not hold). So these stay the player's choice: an ability
+  (the last set ends at its real steps, another limit, or a play that its records do not hold). So these stay the player's choice: an ability
   that discards or exiles a card of the hand, returns a permanent, takes or puts a counter, pays
   energy, or leaves its source tapped through an untap step, or that has any other effect than mana
   and a loss of life; and mana that takes the last of the payer's life (CR 119.4, 704.5a). Modes, X

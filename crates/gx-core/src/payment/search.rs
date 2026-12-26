@@ -96,7 +96,7 @@ pub enum Answer {
     Yes,
     /// It can't, whatever is done.
     No,
-    /// Not known: the play is offered, and automatic payment stops and asks.
+    /// Not known: the play is offered, and automatic payment asks, or takes a heavier plan.
     Limit(Why),
 }
 
