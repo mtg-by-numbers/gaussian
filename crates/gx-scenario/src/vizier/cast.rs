@@ -329,7 +329,8 @@ impl Driver<'_> {
         } else {
             // The engine's own automatic payment would sacrifice a source before a
             // free one it disables (CR 605.3b); the adapter orders the window itself.
-            let manual = !defer_mana;
+            // Where the pool pays, a lone `payment auto` is for what asks next; else it is for this cast.
+            let manual = !defer_mana || (prep.is_none() && self.auto_follows(at, *by));
             if manual {
                 self.eng.set_autopay(false);
             }
@@ -432,7 +433,11 @@ impl Driver<'_> {
         match prep {
             Some(p) => Ok(Some(p)),
             None if defer_mana && self.mana_window_for(by)? => {
-                Ok(Some((by, self.pool_of(by)?, false, [0; 6])))
+                let lone = self.auto_follows(self.at, by);
+                if lone {
+                    self.eng.set_autopay(false);
+                }
+                Ok(Some((by, self.pool_of(by)?, lone, [0; 6])))
             }
             None => Ok(None),
         }
