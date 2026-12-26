@@ -423,8 +423,9 @@ impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         }
         match self.run(&log)? {
             Went::Done => {}
-            Went::Short | Went::Fails => return Ok(Made::Fails),
-            Went::Asks(_) | Went::Unseen | Went::Far => return Ok(Made::Unseen),
+            Went::Fails => return Ok(Made::Fails),
+            // Short: its cost needs a window of its own, which a step does not open.
+            Went::Short | Went::Asks(_) | Went::Unseen | Went::Far => return Ok(Made::Unseen),
         }
         if fill(self.cx, self.seat, self.of, self.terms.price, to).is_err() {
             return Ok(Made::Unseen);
