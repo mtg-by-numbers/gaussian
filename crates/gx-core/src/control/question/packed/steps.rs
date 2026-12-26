@@ -2,16 +2,16 @@
 //! CR 601.2g, 605.3a).
 //!
 //! [`Steps`] keeps the way from the start of the question by what its steps are in the game
-//! ([`super::log`]) and makes it on the game itself, inside one savepoint ([`real::within`]), anew from
-//! the first step that is another one than the last time: so a type that a later step needs is chosen
-//! when its unit is made. After it the board is read again, rows and all.
+//! ([`super::log`]) and makes it anew each time, on the game itself, inside one savepoint
+//! ([`real::within`]): so a type that a later step needs is chosen when its unit is made. After it the
+//! board is read again, rows and all.
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "Packed rows" and
 //! "Real steps inside a listing".
 
 use gx_state::event::{Guard, guard, undo_guard};
 
-use super::log::{Log, RECS, Rec};
+use super::log::{Log, Rec};
 use super::*;
 use crate::control::real::{self, Went};
 use crate::control::{Ask as Asks, activate::unit_pick, spend, stall};
@@ -51,8 +51,7 @@ pub fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             way: [Log::start(&b); 1 + LEVELS as usize],
             at: 0,
             ways: 0,
-            stands: Log::NONE,
-            before: [None; RECS],
+            stands: None,
             there: true,
             made: 0,
             last: b,
@@ -128,10 +127,7 @@ struct Steps<'c, 'a, 'e, J, L: ?Sized, G: GameStore, C> {
     at: usize,
     /// How many ways the open step has that was made last, as far as they are known.
     ways: u32,
-    /// The steps that stand in the game, and what takes back each and those after it; `None` for one
-    /// that is made inside a later one.
-    stands: Log,
-    before: [Option<Guard>; RECS],
+    stands: Option<Guard>,
     /// Whether the game is at the end of the way `at`, and not where a later try left it.
     there: bool,
     made: u32,
@@ -140,48 +136,21 @@ struct Steps<'c, 'a, 'e, J, L: ?Sized, G: GameStore, C> {
 }
 
 impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Steps<'_, '_, '_, J, L, G, C> {
-    /// Takes back what stands from step `from` on.
-    fn undo(&mut self, from: usize) -> Result<(), StepError> {
-        let mut first = None;
-        for m in self.before.iter_mut().skip(from) {
-            let m = m.take();
-            first = first.or(m);
-        }
-        match first {
+    /// Takes back what stands.
+    fn undo(&mut self) -> Result<(), StepError> {
+        match self.stands.take() {
             Some(m) => Ok(undo_guard::<J, L, G>(self.cx.g, self.cx.d, self.cx.log, m)?),
             None => Ok(()),
         }
     }
 
-    /// Makes the way `log`, whose first steps may stand already. The last one is made in any case: that
-    /// tells how many ways it has.
+    /// Makes the way `log` from the start of the question.
     fn run(&mut self, log: &Log) -> Result<Went, StepError> {
-        let (n, mut from) = (log.recs().len(), 0);
-        while from < n {
-            let next = log.outer(from, n) + 1;
-            let ended = self.before.get(next).is_some_and(Option::is_some);
-            if next >= n || !ended || !(from..next).all(|k| self.stands.same(log, k)) {
-                break;
-            }
-            from = next;
-        }
-        self.undo(from)?;
-        self.stands = *log;
-        let mut went = Went::Done;
-        while from < n && went == Went::Done {
-            let next = log.outer(from, n) + 1;
-            let m = guard::<J, L, G>(self.cx.g, self.cx.log).map_err(stall)?;
-            if let Some(b) = self.before.get_mut(from) {
-                *b = Some(m);
-            }
-            self.made += (next - from) as u32;
-            let mut ways = 0;
-            went = part(self.cx, (self.seat, log), (from, next), &mut ways)?;
-            if next == n {
-                self.ways = self.ways.max(ways);
-            }
-            from = next;
-        }
+        self.undo()?;
+        self.stands = Some(guard::<J, L, G>(self.cx.g, self.cx.log).map_err(stall)?);
+        self.made += log.recs().len() as u32;
+        let (went, ways) = run(self.cx, self.seat, log)?;
+        self.ways = self.ways.max(ways);
         Ok(went)
     }
 
