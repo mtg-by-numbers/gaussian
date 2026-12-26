@@ -218,15 +218,55 @@ pub(super) fn payable_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     ok
 }
 
-/// The mark value of the "only once" ability `ab` at place `at` ([`grant::key`]):
+/// Whether leg kind `k` is a per-grant activation use limit (`ONCE_PER_TURN`,
+/// `ONCE_EVER` or `MAX_PER_TURN`; CR 602.5b, 602.5c).
+#[inline]
+fn is_use_limit(k: u8) -> bool {
+    matches!(
+        k,
+        leg::ONCE_PER_TURN | spell_legs::ONCE_EVER | spell_legs::MAX_PER_TURN
+    )
+}
+
+/// The mark value of a use-limited ability `ab` at place `at` ([`grant::key`]):
 /// 0 unless an effect granted it; a mana ability is 0 too ([`grant`]).
+#[inline]
 pub(super) fn grant_key<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
     ab: &Ability<'_>,
     at: u8,
 ) -> u16 {
-    if at == 0 || ab.mana || !ab.costs.iter().any(|l| l.kind == spell_legs::ONCE_EVER) {
+    if at == 0
+        || ab.mana
+        || gx_view::chars::grants_at(
+            gx_view::derive::Buffer::view(&*cx.d).chars,
+            usize::from(slot),
+        )
+        .1 == 0
+        || !ab.costs.iter().any(|l| is_use_limit(l.kind))
+    {
+        return 0;
+    }
+    grant::key(cx, slot, ab.effect.routine, at)
+}
+
+/// [`grant_key`] when the caller already holds a use-limit leg of `ab`.
+#[inline]
+pub(super) fn limit_grant_key<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    ab: &Ability<'_>,
+    at: u8,
+) -> u16 {
+    if at == 0
+        || ab.mana
+        || gx_view::chars::grants_at(
+            gx_view::derive::Buffer::view(&*cx.d).chars,
+            usize::from(slot),
+        )
+        .1 == 0
+    {
         return 0;
     }
     grant::key(cx, slot, ab.effect.routine, at)

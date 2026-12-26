@@ -969,3 +969,75 @@ fn canon_of_four_hundred_objects() {
     assert_eq!(armed.disarm(), 0);
     assert_eq!(w.edges(), 20);
 }
+
+/// Per-turn granted activated ability marks (`ACT_ONCE_TURN_GRANT`,
+/// `ACT_COUNT_GRANT`, `ACT_TALLY_GRANT_KEY`) rewrite their low 13 timestamp
+/// bits to canonical ranks, clear ended grants' timestamp bits, and export
+/// identical canonical bytes across raw timestamp shifts (CR 602.5c, 613.7).
+#[test]
+fn per_turn_grant_links_rewrite_timestamps_to_ranks() {
+    use gx_blob::canon::n4::{Work, canon};
+    use gx_state::store::n4::{Derived, Store};
+
+    let build = |shift: u32| -> (Vec<u8>, Box<Store>) {
+        let mut g = Box::new(Store::EMPTY);
+        let mut d = Box::new(Derived::ZERO);
+        let put = |g: &mut Store, d: &mut Derived, id: u32, card: u32| {
+            let ev = Event::zone_move(0, id, pack_dest(zone::battlefield(4), Pos::Bottom), Cause::Create)
+                .with_b(card);
+            emit::<NoJournal, (), Store>(g, d, &mut (), &ev, &[]).unwrap()
+        };
+        let holder = put(&mut g, &mut d, 1, 100);
+        let giver = put(&mut g, &mut d, 2, 101);
+        g.slots[usize::from(holder.slot)].timestamp = 10u32.wrapping_add(shift);
+        g.slots[usize::from(giver.slot)].timestamp = 25u32.wrapping_add(shift);
+        let live_ts = (g.slots[usize::from(giver.slot)].timestamp as u16) & 0x1FFF;
+        let dead_ts = (99u32.wrapping_add(shift) as u16) & 0x1FFF;
+        // Write one live and one ended row for each per-turn ts-valued grant id class.
+        let rows: [(u16, u16); 6] = [
+            (0x7E0F, (1u16 << 13) | live_ts), // ACT_ONCE_TURN_GRANT live
+            (0x7E0F, (1u16 << 13) | dead_ts), // ACT_ONCE_TURN_GRANT ended
+            (0x7E28, (2u16 << 13) | live_ts), // ACT_COUNT_GRANT_0 live
+            (0x7E2F, (2u16 << 13) | dead_ts), // ACT_COUNT_GRANT_7 ended
+            (0x7E18, (3u16 << 13) | live_ts), // ACT_TALLY_GRANT_KEY_0 live
+            (0x7E1B, (3u16 << 13) | dead_ts), // ACT_TALLY_GRANT_KEY_3 ended
+        ];
+        for (link, value) in rows {
+            let ev = Event::new(gx_state::event::EventKind::LinkSet, 0)
+                .with_a(holder.to_u32())
+                .with_b(u32::from(link) | (u32::from(value) << 16))
+                .with_cause(gx_state::event::emit::LINK_BY_VALUE);
+            emit::<NoJournal, (), Store>(&mut g, &mut d, &mut (), &ev, &[]).unwrap();
+        }
+        let mut w = Box::new(Work::ZERO);
+        let mut out = Box::new(Store::EMPTY);
+        let mut buf = vec![0u8; 1 << 20];
+        let n = {
+            let order = canon(&g, &mut w, &mut out).unwrap();
+            order.encode(&mut buf).unwrap()
+        };
+        buf.truncate(n);
+        (buf, out)
+    };
+
+    let (base, out) = build(0);
+    // Live giver got canonical rank 2 (holder rank 1, giver rank 2); ended rows got 0.
+    let vals: Vec<(u16, u16)> = out
+        .links
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| (out.links_free[i / 32] >> (i % 32)) & 1 == 0)
+        .map(|(_, r)| (r.link, r.value))
+        .collect();
+    assert!(vals.contains(&(0x7E0F, (1 << 13) | 2)), "{vals:?}");
+    assert!(vals.contains(&(0x7E0F, 1 << 13)), "{vals:?}");
+    assert!(vals.contains(&(0x7E28, (2 << 13) | 2)), "{vals:?}");
+    assert!(vals.contains(&(0x7E2F, 2 << 13)), "{vals:?}");
+    assert!(vals.contains(&(0x7E18, (3 << 13) | 2)), "{vals:?}");
+    assert!(vals.contains(&(0x7E1B, 3 << 13)), "{vals:?}");
+
+    for shift in [1u32, 0x2345, 0x12345] {
+        let (other, _) = build(shift);
+        assert!(base == other, "shift {shift:#x} must export identical canonical bytes");
+    }
+}
