@@ -278,17 +278,20 @@ fn autopay_skips_goose_with_only_reserved_food_and_uses_altar() {
 }
 
 #[test]
-fn autopay_does_not_loop_when_only_chosen_mana_source_targets_reserved_food() {
+fn autopay_leaves_the_mana_source_that_would_take_the_reserved_food() {
     // Forest + Drum (tap creature) pay {2}, so Food is legal; Goose sits at a
-    // lower slot with only the reserved Food as candidate. Autopay must skip
-    // Goose and pose the payment window instead of looping.
+    // lower slot with only the reserved Food as candidate. Autopay leaves
+    // Goose alone and pays with the other two.
     let (mut w, dec, base) = World::new(&[FOOD, GOOSE, FOREST, DRUM, BODY]);
     let armed = gx_alloc::check::arm();
     let Outcome::Decision(next) = w.activate_and_step(dec, base, 0) else {
-        panic!("expected Choose payment window");
+        panic!("expected Priority after activation");
     };
     assert_eq!(armed.disarm(), 0);
-    assert_eq!(next.kind, DecisionKind::Choose);
+    assert_eq!(next.kind, DecisionKind::Priority);
+    let gy = zone::graveyard(usize::from(dec.seat));
+    assert_eq!(w.g.slots[usize::from(base)].zone, gy, "the cost took the Food");
+    assert_eq!(w.g.slots[usize::from(base + 1)].zone, zone::battlefield(4));
 }
 
 #[test]

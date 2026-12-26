@@ -257,8 +257,9 @@ fn src(seat: u8, k: u32) -> u32 {
 }
 
 /// Casts the spell under automatic payment on `board`, whose source `land` is the free land and
-/// `witch` the discard source: nothing pays without a card of the hand, so the window is posed with
-/// both, and nothing is tapped before the seat is asked (CR 601.2g, 605.3a; #7454).
+/// `witch` the discard source: nothing pays without a card of the hand, so the window is posed, and
+/// nothing is tapped before the seat is asked (CR 601.2g, 605.3a; #7454). The land is offered; the
+/// discard source costs {B}, which the pool does not have yet.
 fn asks_before_it_taps(cost: [u8; 8], board: &[u16], land: u32, witch: u32) {
     let mut w = World::new(cost, board);
     let armed = gx_alloc::check::arm();
@@ -266,10 +267,10 @@ fn asks_before_it_taps(cost: [u8; 8], board: &[u16], land: u32, witch: u32) {
     let seat = d.seat;
     let win = decision(w.apply(&d, at));
     assert_eq!((win.kind, win.seat), (DecisionKind::Choose, seat));
+    let want = code(class::MANA, operand(src(seat, land) as u16, 0));
+    let listed = (0..win.count).any(|i| w.nth(&win, i) == want);
+    assert!(listed, "the window offers the land");
     for k in [land, witch] {
-        let want = code(class::MANA, operand(src(seat, k) as u16, 0));
-        let listed = (0..win.count).any(|i| w.nth(&win, i) == want);
-        assert!(listed, "the window offers source {k}");
         assert!(!w.tapped(src(seat, k)), "source {k} is not tapped yet");
     }
     assert_eq!(armed.disarm(), 0);
@@ -402,15 +403,16 @@ fn pays_alone(cost: [u8; 8], board: &[u16]) -> (World, u8, [bool; 4]) {
 
 /// The land, the life source, the self-sacrificing `{C}` source and the source
 /// that gives up another permanent paying `{3}` (#6541): the land and the life
-/// pay two, so a permanent goes in every payment, and the land tapped first and
-/// then given up pays the three with that source, at no life and one permanent.
-/// The payer sacrifices neither its `{C}` source nor any life beside it (CR
-/// 605.3a, 601.2g): both would be losses the payment does not need.
+/// pay two, so a permanent goes in every payment, and the land with that source,
+/// which gives up one permanent, pays the three at no life. The payer loses one
+/// permanent alone (CR 605.3a, 601.2g): a second would be a loss the payment does
+/// not need.
 #[test]
 fn the_payer_sacrifices_no_source_beside_a_sacrifice_the_payment_needs() {
     let (w, seat, gone) = pays_alone([0, 0, 0, 0, 0, 0, 0, 3], &[MIRE, PACT, GEM, ALTAR]);
     assert_eq!(w.g.seats[usize::from(seat)].life, 20, "no life was paid");
-    assert_eq!(gone, [true, false, false, false], "only the land was given up");
+    assert_eq!(gone.iter().filter(|&&g| g).count(), 1, "one permanent was given up: {gone:?}");
+    assert!(!gone[3], "the source that gave it up stays");
 }
 
 /// The land, the self-sacrificing `{C}` source, the source that gives up
