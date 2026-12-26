@@ -337,7 +337,14 @@ fn put_set_battlefield(
     let (flags, under_owner) = put_flags(to, tapped, controller);
     c.library = true;
     if let Some(link) = super::linked::reader(set) {
-        return put_linked_battlefield(link, flags, controller, under_owner, c, t);
+        return put_linked_battlefield(
+            super::linked::mapped(link),
+            flags,
+            controller,
+            under_owner,
+            c,
+            t,
+        );
     }
     let enter = super::entering::take(t);
     let moved_filter = match set {

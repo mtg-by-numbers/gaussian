@@ -1,0 +1,107 @@
+# Four seats. A real creature (Oracle id d37c4e77-5023-4d13-9cfe-a43f513364bf) enters and its
+# controller declines to pay its exile, then a second copy enters with no other creature to
+# exile. Each is sacrificed and its departure trigger finds no exiled card (CR 607.2a), leaving
+# both a pre-existing exiled card and the creature exiled by another player's copy in exile.
+scenario a-real-permanent-sacrificed-without-paying-exile-returns-nothing
+cites 607.2a
+source cr-rule 607.2a
+seats 4
+format commander
+tag linked exile pay oracle multiplayer
+def "Winged Eater" oracle d37c4e77-5023-4d13-9cfe-a43f513364bf
+def "Field Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Winged Eater" as @declined
+card p1 hand "Winged Eater" as @alone
+card p2 hand "Winged Eater" as @other
+card p1 battlefield "Field Cub" as @kept
+card p2 battlefield "Field Cub" as @taken
+card p1 exile "Field Cub" as @before
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+mana p1 {4}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @other p2 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+offered choose @taken
+
+[actions]
+p2 choose @taken
+
+[expect]
+zone @other battlefield
+zone @taken exile
+
+[actions]
+p1 cast @declined
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @kept
+
+[actions]
+p1 choose done
+
+[expect]
+zone @declined graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+zone @kept battlefield
+zone @before exile
+zone @taken exile
+
+[actions]
+p1 op DESTROY @kept
+p1 cast @alone
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @alone graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+zone @before exile
+zone @taken exile
+zone @other battlefield

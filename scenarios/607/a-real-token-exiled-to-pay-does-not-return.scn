@@ -1,0 +1,52 @@
+# Two seats. A real creature (Oracle id d37c4e77-5023-4d13-9cfe-a43f513364bf) enters and its
+# controller exiles a creature token to pay its entry trigger. The payment succeeds so the
+# creature stays on the battlefield, while the token stops existing in exile (CR 111.7, 704.5d);
+# when the creature leaves, nothing returns (CR 607.2a, 111.8).
+scenario a-real-token-exiled-to-pay-does-not-return
+cites 607.2a 111.7
+source cr-rule 607.2a
+seats 2
+format duel
+tag linked exile pay tokens oracle
+def "Winged Eater" oracle d37c4e77-5023-4d13-9cfe-a43f513364bf
+def "Field Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Winged Eater" as @drake
+card p1 battlefield "Field Cub" token as @token
+card p1 battlefield "Field Cub" as @kept
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+mana p1 {2}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @drake
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @token
+
+[actions]
+p1 choose @token
+
+[expect]
+zone @drake battlefield
+count p1 battlefield 2
+zone @kept battlefield
+
+[actions]
+p1 op DESTROY @drake
+p1 pass
+p2 pass
+
+[expect]
+zone @drake graveyard
+count p1 battlefield 1
+count p1 exile 0
+stack 0

@@ -175,14 +175,28 @@ pub(crate) fn until_rest(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Res
     if let Some(l) = t.lines.get_mut(head) {
         *l = format!("FOR_EACH_IN r{o}, s0, #{end}");
     }
+    move_rest(*rest, exile, &seat, c, t)
+}
+
+/// Moves the revealed rest (`s1`) to its destination after the found card is placed.
+fn move_rest(
+    rest: Rest,
+    exile: bool,
+    seat: &str,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
     match rest {
         // CR 701.57a: the rest go from exile to the bottom.
         Rest::Bottom => random_bottom(t),
         Rest::Graveyard => t.lines.push(format!("MOVE_SET s1, #{GRAVEYARD}, #0")),
         // CR 701.20a: revealed, then exiled, once the found card is put.
-        Rest::Exile if !exile => t.lines.push(format!("MOVE_SET s1, #{EXILE}, #0")),
+        Rest::Exile if !exile => {
+            t.lines.push(format!("MOVE_SET s1, #{EXILE}, #0"));
+            crate::routine::linked::moved(1, EXILE, t)?;
+        }
         // CR 401.4: the player whose library it is orders them.
-        Rest::BottomChosen => super::look::order_rest(super::look::LIBRARY_BOTTOM, &seat, c, t)?,
+        Rest::BottomChosen => super::look::order_rest(super::look::LIBRARY_BOTTOM, seat, c, t)?,
         // No lowering of a reveal-until makes a rest to hand.
         Rest::Hand => return Err("compile:reveal rest hand".into()),
         // Nor one of a rest its player may leave where it is.
