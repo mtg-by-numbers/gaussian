@@ -1785,6 +1785,8 @@ nothing is asked. How a symbol of an activated ability is paid is asked the same
   the table, so a no on a board with a new fee is `Limit(Open)`.
   While such a step is made no question leaves a choice out, a colour among them (`Env::planned`): the plan
   names it, or the unit stays any colour until a later step or the total names one.
+  A step after which a permanent is gone that has to stay, as one that was tapped for convoke, is no way
+  (`Steps::kept`; CR 601.2g, 601.2h, 702.51a): the board that is read then would not know of it.
 - **Which open step comes first** (`deep::guess`). The search looks for a way with every open step taken as
   if the records held it, but for the rows that do not say their mana. The first open step on that way
   is made first, with the type that its mana has there. A way with more open steps than may still be made
