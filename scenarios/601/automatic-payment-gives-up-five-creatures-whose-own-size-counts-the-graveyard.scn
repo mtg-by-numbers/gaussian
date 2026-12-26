@@ -1,0 +1,43 @@
+# {5} is due, and the only mana is one for each creature given up. Each of the five creatures has a static ability
+# that works its own power out from the cards of the graveyard, and gives nothing to another permanent. So
+# automatic payment knows what is left after each of them, and pays with all five without a question (CR 601.2g).
+scenario automatic-payment-gives-up-five-creatures-whose-own-size-counts-the-graveyard
+cites 601.2g
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana sacrifice graveyard oracle
+def "Card A" oracle 24e48968-bfeb-4965-9e06-8b04397fcb53
+def "Card B" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+def "Card C" oracle 196d6ef6-80d9-4bfd-a5ed-d9e8b00faad0
+def "Card D" oracle 128b6751-4b47-4d7d-895e-c5d85776f6c4
+
+[setup]
+autopay
+card p1 hand "Card A" as @golem
+card p1 battlefield "Card B" as @altar
+card p1 battlefield "Card C" as @one
+card p1 battlefield "Card C" as @two
+card p1 battlefield "Card C" as @three
+card p1 battlefield "Card D" as @four
+card p1 battlefield "Card D" as @five
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @golem
+
+[actions]
+p1 cast @golem
+
+[expect]
+zone @golem stack
+zone @one graveyard
+zone @two graveyard
+zone @three graveyard
+zone @four graveyard
+zone @five graveyard
+pool p1 0
+decision p1 priority
