@@ -452,13 +452,15 @@ fn a_shuffle_with_a_token_in_the_library_follows_the_partner() {
     });
 }
 
-/// Stand-in book plus two 0-mana sorceries that flip a coin (CR 705.1, 705.2):
-/// card 5 flips once (win: +3 life, then -25 life); card 6 flips once and on a
-/// win gains 3 life and flips again (win: +5 life), then -30 life.
+/// Stand-in book plus 0-mana sorceries for chance-following tests:
+/// card 5 flips once (CR 705.1); card 6 chains two flips; card 7 draws a card
+/// and discards a card at random in the same step (CR 701.9b).
 struct FlipBook {
     base: crate::self_check::StandInBook,
     one: Vec<gx_prog::op::d02_ir_program_filters::Op>,
     two: Vec<gx_prog::op::d02_ir_program_filters::Op>,
+    draw_discard: Vec<gx_prog::op::d02_ir_program_filters::Op>,
+    consts: Vec<u32>,
 }
 
 impl FlipBook {
@@ -487,13 +489,21 @@ impl FlipBook {
                  GAIN_LIFE ctx.controller, #5\n\
                  LOSE_LIFE ctx.controller, #30\n\
                  RET"),
+            draw_discard: asm("DRAW ctx.controller, #1\n\
+                 CHOOSE_RANDOM r0, #0, ctx.controller\n\
+                 SET_OP s0, s0, #0\n\
+                 SET_ADD s0, r0, #0\n\
+                 MOVE_SET s0, #3, #4\n\
+                 LOSE_LIFE ctx.controller, #25\n\
+                 RET"),
+            consts: vec![0],
         }
     }
 }
 
 impl gx_view::ce::part::Program for FlipBook {
     fn face(&self, card: u16, face: u8) -> gx_view::ce::part::Face {
-        if matches!(card, 5 | 6) {
+        if matches!(card, 5..=7) {
             gx_view::ce::part::Face {
                 types: gx_compile::layout::types::SORCERY,
                 colours: 1,
@@ -506,16 +516,18 @@ impl gx_view::ce::part::Program for FlipBook {
     }
 
     fn spell(&self, card: u16, face: u8) -> Option<gx_prog::spell::Spell<'_>> {
-        let ops = match card {
-            5 => &self.one,
-            6 => &self.two,
+        let (ops, regs) = match card {
+            5 => (&self.one, 2),
+            6 => (&self.two, 2),
+            7 => (&self.draw_discard, 1 | 1 << 4),
             _ => return self.base.spell(card, face),
         };
         Some(gx_prog::spell::Spell {
             cost: [0; 8],
             timing: gx_prog::spell::Timing::Sorcery,
             ops,
-            regs: 2,
+            consts: &self.consts,
+            regs,
             routine: card,
             ..gx_prog::spell::Spell::EMPTY
         })
@@ -672,5 +684,27 @@ fn chained_coin_flips_follow_in_order_and_reject_short_records() {
         short.trace_lines.contains("\tchance\t"),
         "{}",
         short.trace_lines
+    );
+}
+
+/// CR 701.9b: when a step adds a card to a player's hand and then discards a
+/// card at random in the same step, following the partner's `R ... c` record
+/// tracks the hand through the step and discards the exact named card (even
+/// when it is the card just added to hand) without excluding as `chance`.
+#[test]
+fn random_discard_after_draw_in_same_step_follows_partner_c_record() {
+    let bare = run_flip_game(7, None);
+    let x_line = bare
+        .trace_lines
+        .lines()
+        .find(|l| l.starts_with("X\t") && l.contains("\tchance\t"))
+        .expect("unfollowed random discard excludes as chance");
+    let k: u32 = x_line.split('\t').nth(2).unwrap().parse().unwrap();
+    // Seat 0's top library card at deal is pos 7 -> dealt ref 16 + 7 = 23.
+    let followed = run_flip_game(7, Some(&format!("R\t0\t{k}\t0\t1\t0\t23\tc\n")));
+    assert!(
+        !followed.trace_lines.contains("\tchance\t"),
+        "expected random discard of newly drawn card to follow cleanly:\n{}",
+        followed.trace_lines
     );
 }
