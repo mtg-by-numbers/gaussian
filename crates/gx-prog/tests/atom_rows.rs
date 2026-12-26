@@ -369,20 +369,6 @@ const EARLIER_BY_PARTS: &[&str] = &[
     "TARGET_HOST",
 ];
 
-/// Kinds listed in `gx-core/src/control/cast/candidates/feasible/joint.rs:216..=224` (9).
-/// Difference from `EARLIER_BY_NEEDS`: `BLOCKING_TARGET` is missing from `joint.rs`.
-const EARLIER_BY_JOINT_BASE: &[&str] = &[
-    "TARGET_REF",
-    "ATTACHED_TO_TARGET",
-    "SHARES_NAME",
-    "OWNER_TARGET_PLAYER",
-    "CONTROLLER_TARGET_PLAYER",
-    "BLOCKED_BY_TARGET",
-    "SHARES_COLOUR",
-    "SHARES_TYPE",
-    "TARGET_HOST",
-];
-
 fn one_atom(kind: u8) -> Filter {
     let mut flt = Filter::ANY;
     flt.atoms[0] = Atom {
@@ -414,19 +400,13 @@ fn every_atom_kind_matches_pinned_table() {
             flt.parts(),
         );
         assert_eq!(got, want, "atom kind {} ({})", r.kind, r.name);
-        assert_eq!(
-            r.earlier,
-            flt.needs & n::TARGETS != 0,
-            "earlier flag for {}",
-            r.name
-        );
         let probe = Atom {
             kind: r.kind,
             cmp: cmp::EQ,
             value: 3,
             clauses: 0xff,
         };
-        assert_eq!(probe.earlier(), r.earlier.then_some(3));
+        assert_eq!(probe.earlier(), (flt.needs & n::TARGETS != 0).then_some(3));
         if flt.needs & n::TARGETS != 0 {
             needs_targets.push(r.name);
         }
@@ -438,11 +418,4 @@ fn every_atom_kind_matches_pinned_table() {
     assert_eq!(parts_targets, EARLIER_BY_PARTS);
     assert_eq!(EARLIER_BY_NEEDS.len(), 10);
     assert_eq!(EARLIER_BY_PARTS.len(), 8);
-    assert_eq!(EARLIER_BY_JOINT_BASE.len(), 9);
-    assert!(
-        EARLIER_BY_JOINT_BASE
-            .iter()
-            .all(|k| EARLIER_BY_NEEDS.contains(k))
-    );
-    assert!(!EARLIER_BY_JOINT_BASE.contains(&"BLOCKING_TARGET"));
 }

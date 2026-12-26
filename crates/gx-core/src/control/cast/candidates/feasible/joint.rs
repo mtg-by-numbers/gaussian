@@ -808,7 +808,7 @@ mod tests {
 
     #[test]
     fn order_includes_earlier_target_for_every_earlier_kind() {
-        for r in atom::ROWS.iter().filter(|r| r.earlier) {
+        for r in atom::ROWS.iter().filter(|r| r.needs & needs::TARGETS != 0) {
             let specs = [Target::plain(0, 0, false), spec_with(r.kind, 0)];
             let (ord, n) = order(&specs, 1, 0);
             assert_eq!(

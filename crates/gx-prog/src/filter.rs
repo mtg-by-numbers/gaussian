@@ -226,9 +226,10 @@ pub struct Atom {
 }
 
 impl Atom {
-    /// The earlier target this atom reads (CR 115.3), `None` for a kind that reads none.
+    /// The earlier target this atom reads (CR 115.3), `None` for a kind that reads none:
+    /// the low byte of `value` is its index.
     pub const fn earlier(&self) -> Option<u8> {
-        if atom::row(self.kind).earlier {
+        if atom::row(self.kind).needs & needs::TARGETS != 0 {
             Some(self.value as u8)
         } else {
             None

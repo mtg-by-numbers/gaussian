@@ -325,8 +325,6 @@ pub struct Row {
     pub parts: u32,
     /// Read-sets: `(chars_reads, self_reads, ctx_reads)`.
     pub reads: (FieldMask, FacetSet, FacetSet),
-    /// Its `value` names an earlier target (CR 115.3): the low byte is the index.
-    pub earlier: bool,
 }
 
 impl Row {
@@ -337,7 +335,6 @@ impl Row {
         needs: 0,
         parts: p::UNKNOWN,
         reads: (0, 0, 0),
-        earlier: false,
     };
 }
 
@@ -349,7 +346,6 @@ macro_rules! row {
         $(, chars: $ch:expr)?
         $(, own: $o:expr)?
         $(, ctx: $c:expr)?
-        $(, earlier: $e:expr)?
     ) => {
         Row {
             kind: $k,
@@ -357,7 +353,6 @@ macro_rules! row {
             needs: 0 $(| $n)?,
             parts: 0 $(| $p)?,
             reads: (0 $(| $ch)?, 0 $(| $o)?, 0 $(| $c)?),
-            earlier: false $(|| $e)?,
         }
     };
 }
@@ -390,7 +385,7 @@ pub const ROWS: &[Row] = &[
     row!(PROTECTOR, needs: n::PROTECTOR, parts: p::PROTECTOR, chars: cf::CHARS_CONTROLLER, ctx: f::DESIGNATION),
     row!(SUBTYPE_IN, needs: n::SUBTYPES, chars: cf::CHARS_SUBTYPES | cf::CHARS_COPY),
     // CR 115.3: compares the candidate's reference with the context's.
-    row!(TARGET_REF, needs: n::TARGETS, parts: p::TARGETS, earlier: true),
+    row!(TARGET_REF, needs: n::TARGETS, parts: p::TARGETS),
     // CR 508.7a: the declared defender is the facts word's field.
     row!(ATTACKED_CONTROLLER_THIS_COMBAT, needs: n::DEFENDER, parts: p::COMBAT, ctx: f::DESIGNATION),
     // CR 506.2: controller against the seat the source's combat-table row attacks.
@@ -407,7 +402,7 @@ pub const ROWS: &[Row] = &[
     row!(ATTACKED_THIS_TURN, needs: n::DEFENDER, own: f::DESIGNATION),
     row!(DEALT_DAMAGE_THIS_TURN, needs: n::DEFENDER, own: f::DESIGNATION),
     row!(ATTACHED_TO_SOURCE, needs: n::ATTACHED, parts: p::SOURCE, own: f::ATTACH, ctx: f::ZONE),
-    row!(ATTACHED_TO_TARGET, needs: n::ATTACHED | n::TARGETS, parts: p::TARGETS, own: f::ATTACH, earlier: true),
+    row!(ATTACHED_TO_TARGET, needs: n::ATTACHED | n::TARGETS, parts: p::TARGETS, own: f::ATTACH),
     // CR 700.9: shares `needs::COUNTERS`; attachment chain, counter cells, and controllers.
     row!(WORN, needs: n::COUNTERS, parts: p::CELLS, chars: cf::CHARS_CONTROLLER | cf::CHARS_SUBTYPES, own: f::ATTACH | f::COUNTERS | f::CHARS_BASE | f::CONTROLLER),
     // CR 702.51a: shares `needs::PRINTED`; reads the face the copy value names.
@@ -415,22 +410,22 @@ pub const ROWS: &[Row] = &[
     // CR 506.4c: the combat row's target and its planeswalker's controller.
     row!(ATTACKING_SEAT_OR_WALKER, needs: n::DEFENDER, parts: p::COMBAT, chars: cf::CHARS_CONTROLLER, own: f::COMBAT),
     // CR 201.2a: the candidate's name.
-    row!(SHARES_NAME, needs: n::TARGETS, parts: p::TARGETS, chars: cf::CHARS_NAME, earlier: true),
+    row!(SHARES_NAME, needs: n::TARGETS, parts: p::TARGETS, chars: cf::CHARS_NAME),
     // Keeps legacy `CHARS_PT` read-set from the former default arm.
-    row!(OWNER_TARGET_PLAYER, needs: n::TARGETS, parts: p::TARGETS, chars: cf::CHARS_PT, earlier: true),
+    row!(OWNER_TARGET_PLAYER, needs: n::TARGETS, parts: p::TARGETS, chars: cf::CHARS_PT),
     row!(ATTACHED_ANY, needs: n::ATTACHED, own: f::ATTACH),
     row!(MELD_PARTNER, parts: p::MELD_NAME, chars: cf::CHARS_NAME),
     // CR 603.2: the candidate's reference against the event group's object.
     row!(EVENT_OBJECT, needs: n::EVENT_PLAYER, parts: p::EVENT_OBJECT, ctx: f::STACK),
     // Keeps legacy `CHARS_PT` read-set from the former default arm.
-    row!(CONTROLLER_TARGET_PLAYER, needs: n::TARGETS, parts: p::TARGETS, chars: cf::CHARS_PT, earlier: true),
+    row!(CONTROLLER_TARGET_PLAYER, needs: n::TARGETS, parts: p::TARGETS, chars: cf::CHARS_PT),
     row!(SOURCE_NAME, parts: p::SOURCE_NAME, chars: cf::CHARS_NAME),
     row!(ACTIVATED_THIS_TURN, needs: n::DEFENDER, own: f::DESIGNATION),
     row!(HAD_TO_ATTACK, needs: n::DEFENDER, parts: p::COMBAT, own: f::COMBAT),
     // CR 509.1h, 509.2: combat rows and block pairs.
     row!(BLOCKED_BY_SOURCE, needs: n::DEFENDER, parts: p::COMBAT, own: f::COMBAT, ctx: f::COMBAT),
     // `parts` stays `COMBAT` without `TARGETS`: combat fill reads its target (`gx-core` `combat/mod.rs`).
-    row!(BLOCKED_BY_TARGET, needs: n::DEFENDER | n::TARGETS, parts: p::COMBAT, own: f::COMBAT, earlier: true),
+    row!(BLOCKED_BY_TARGET, needs: n::DEFENDER | n::TARGETS, parts: p::COMBAT, own: f::COMBAT),
     // CR 120.3, 603.10a: bit 54 on the candidate plus per-turn `DAMAGE_PAIR` row.
     row!(WAS_DEALT_DAMAGE_BY_SOURCE, needs: n::MARK, parts: p::DAMAGE, own: f::DESIGNATION | f::LINK, ctx: f::LINK),
     // CR 702.51c: the source's convoke link rows.
@@ -438,9 +433,9 @@ pub const ROWS: &[Row] = &[
     // CR 120.3a, 510.2: the candidate's own per-turn seat rows.
     row!(DEALT_DAMAGE_TO_PLAYER, needs: n::MARK, parts: p::DAMAGE, own: f::LINK, ctx: f::LINK),
     // CR 105.2: the candidate's colours.
-    row!(SHARES_COLOUR, needs: n::TARGETS, parts: p::TARGETS, chars: cf::CHARS_COLORS, earlier: true),
+    row!(SHARES_COLOUR, needs: n::TARGETS, parts: p::TARGETS, chars: cf::CHARS_COLORS),
     // CR 205.2a: the candidate's card types.
-    row!(SHARES_TYPE, needs: n::TARGETS, parts: p::TARGETS, chars: cf::CHARS_TYPES, earlier: true),
+    row!(SHARES_TYPE, needs: n::TARGETS, parts: p::TARGETS, chars: cf::CHARS_TYPES),
     // CR 301.5, 303.4, 613: shares `needs::COUNTERS`; attachment link and host state.
     row!(HOST, needs: n::COUNTERS, parts: p::CELLS, chars: cf::CHARS_TYPES | cf::CHARS_CONTROLLER, own: f::ATTACH | f::CHARS_BASE | f::CONTROLLER | f::COMBAT | f::PHASING | f::ZONE, ctx: f::CONTROLLER),
     // CR 120.3, 603.10a: bit 54 on the candidate plus per-turn `DAMAGE_PAIR` row.
@@ -448,7 +443,7 @@ pub const ROWS: &[Row] = &[
     // CR 301.5, 303.4, 608.2h, 205.3m: attachment link and host creature types.
     row!(HOST_REF, needs: n::SUBTYPES | n::ATTACHED, parts: p::HOST_REF, chars: cf::CHARS_SUBTYPES, own: f::ATTACH | f::CHARS_BASE | f::PHASING | f::ZONE),
     row!(ATTACHED_TO_EVENT_OBJECT, needs: n::ATTACHED | n::EVENT_PLAYER, parts: p::EVENT_OBJECT, own: f::ATTACH),
-    row!(TARGET_HOST, needs: n::TARGETS, parts: p::TARGETS, own: f::ATTACH, earlier: true),
+    row!(TARGET_HOST, needs: n::TARGETS, parts: p::TARGETS, own: f::ATTACH),
     // CR 105.1, 105.2: the candidate's colours.
     row!(COMMON_COLOUR, parts: p::COMMON_COLOURS, chars: cf::CHARS_COLORS),
     row!(ENCHANTED_PLAYER, needs: n::ATTACHED, parts: p::ATTACHED, own: f::ATTACH),
@@ -458,41 +453,18 @@ pub const ROWS: &[Row] = &[
     // CR 509.1g, 509.1h: combat rows and block pairs.
     row!(BLOCKING_SOURCE, needs: n::DEFENDER, parts: p::COMBAT, own: f::COMBAT, ctx: f::COMBAT),
     // `parts` stays `COMBAT` without `TARGETS`: combat fill reads its target (`gx-core` `combat/mod.rs`).
-    row!(BLOCKING_TARGET, needs: n::DEFENDER | n::TARGETS, parts: p::COMBAT, own: f::COMBAT, earlier: true),
+    row!(BLOCKING_TARGET, needs: n::DEFENDER | n::TARGETS, parts: p::COMBAT, own: f::COMBAT),
     // CR 603.2: combat rows and the event group the stack object holds.
     row!(BLOCKING_EVENT_OBJECT, needs: n::DEFENDER | n::EVENT_PLAYER, parts: p::COMBAT | p::EVENT_OBJECT, own: f::COMBAT, ctx: f::COMBAT | f::STACK),
     // CR 113.7, 113.7a: the characteristics of an ability's source.
     row!(STACK_FACT, needs: n::DEFENDER, parts: p::STACK_FACT, chars: cf::CHARS_TYPES | cf::CHARS_COLORS | cf::CHARS_SUBTYPES, own: f::STACK | f::ZONE),
 ];
 
-const fn find_row(kind: u8) -> Row {
-    let mut rest = ROWS;
-    while let [first, tail @ ..] = rest {
-        if first.kind == kind {
-            return *first;
-        }
-        rest = tail;
-    }
-    Row::NONE
-}
-
-const BY_KIND: [Row; 256] = {
-    let mut table = [Row::NONE; 256];
-    let mut rest = table.as_mut_slice();
-    let mut kind = 0u16;
-    while let Some((slot, tail)) = rest.split_first_mut() {
-        *slot = find_row(kind as u8);
-        rest = tail;
-        kind += 1;
-    }
-    table
-};
-
-/// The row of `kind`; [`Row::NONE`] (parts `UNKNOWN`, nothing else) for a number
-/// that is no kind.
+/// The row of `kind`, at place `kind - 1` (`tests/id_registry.rs` keeps the kinds without a
+/// gap); [`Row::NONE`] (parts `UNKNOWN`, nothing else) for a number that is no kind.
 pub const fn row(kind: u8) -> &'static Row {
-    match BY_KIND.split_at_checked(kind as usize) {
-        Some((_, [r, ..])) => r,
+    match ROWS.split_at_checked((kind as usize).wrapping_sub(1)) {
+        Some((_, [r, ..])) if r.kind == kind => r,
         _ => &Row::NONE,
     }
 }
