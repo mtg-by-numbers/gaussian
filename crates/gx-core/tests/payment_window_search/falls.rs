@@ -2,6 +2,9 @@
 //! says how many activations are still to do. Where it can be paid, some answer listed there
 //! leaves fewer, so whoever follows those answers has paid after at most that many. A player may
 //! always do something pointless too, such as turning {G} into {G}: that number does not fall.
+//! An ability announced before its mana is there (CR 602.2b) asks windows of its own. They end: each
+//! answer there taps or uses up a source or announces another ability, and none is announced twice
+//! before it resolves. So it counts with the windows of the play itself that come after it.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -30,10 +33,11 @@ struct Met {
 fn next(play: &mut Payment, mut spot: Spot) -> Vec<(String, Option<Spot>, bool)> {
     let (stage, mut out) = (play.stage(&mut spot), vec![]);
     let mut open = vec![(spot, None::<String>)];
+    let mut inner = BTreeSet::new();
     while let Some((mut s, by)) = open.pop() {
         for (i, c) in play.list(&mut s).into_iter().enumerate() {
             let a = operand::decode(c);
-            if by.is_none() && matches!(a, Action::Abandon) {
+            if matches!(a, Action::Abandon) {
                 continue;
             }
             let mut to = play.answer(&s, i);
@@ -42,8 +46,13 @@ fn next(play: &mut Payment, mut spot: Spot) -> Vec<(String, Option<Spot>, bool)>
                 out.push((by, None, play.committed(&to)));
             } else if play.stage(&mut to) != stage {
                 out.push((by, None, true));
-            } else if to.asked.topic == Topic::Mana {
+            } else if to.asked.topic == Topic::Mana && play.deep(&mut to) == 0 {
                 out.push((by, Some(to), false));
+            } else if to.asked.topic == Topic::Mana {
+                let here = format!("{by}{:?}{}", play.seen(&to), play.deep(&mut to));
+                if inner.insert(here) {
+                    open.push((to, Some(by)));
+                }
             } else {
                 open.push((to, Some(by)));
             }

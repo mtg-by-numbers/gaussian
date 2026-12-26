@@ -692,6 +692,18 @@ impl Payment {
         })
     }
 
+    /// How many mana abilities are under way inside the payment: one frame each above the play's.
+    pub fn deep(&mut self, at: &mut Spot) -> usize {
+        self.with(at, |cx| {
+            let (mut f, mut n) = (cx.top(), 0usize);
+            while let Some(x) = f {
+                n += usize::from(matches!(x.kind, FrameKind::Cast | FrameKind::Activate));
+                f = cx.frame(x.below);
+            }
+            n.saturating_sub(1)
+        })
+    }
+
     /// At a mana window that can be paid: how many activations the judge's plan still has.
     pub fn number(&mut self, at: &mut Spot) -> Option<u32> {
         self.with(at, |cx| {

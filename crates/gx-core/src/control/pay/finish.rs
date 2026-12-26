@@ -114,8 +114,9 @@ pub(super) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 }
 
 /// Whether mana ability `f`, which the pool pays for, still gets a window for its mana cost, inside the
-/// payment it is activated for: paid for at once it loses that payment as long as its source stays, and an
-/// answer to its own window that comes first saves it (CR 113.7a, 601.2g, 605.3a). `f` then stands there.
+/// payment it is activated for: paid for at once it loses that payment, and an answer to its own window that
+/// comes first saves it, as other mana pays for it or its source is given up (CR 113.7a, 601.2g, 605.3a).
+/// `f` then stands there.
 #[cold]
 #[inline(never)]
 pub(in crate::control) fn waits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -132,8 +133,8 @@ pub(in crate::control) fn waits<J: Journal, L: FullLog + ?Sized, G: GameStore, C
 }
 
 /// Whether frame `f` pays for a mana ability inside another payment. What its pool pays for now may still
-/// need more mana before that, as its source can be given up for some.
-pub(super) fn inside<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// need more mana before that.
+pub(in crate::control) fn inside<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> bool {

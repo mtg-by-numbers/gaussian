@@ -752,7 +752,8 @@ fn the_window_agrees_with_the_new_listing() {
     let (g1, g2, flt) = (w.create(GROVE, a), w.create(GROVE, a), w.create(FILTER, a));
     let mut win = w.cast_window();
     for (want, pick) in [
-        (&[mana(g1, 0), mana(g2, 0)][..], mana(g1, 0)),
+        // CR 602.2b, 605.3a: the filter may be announced before its mana is there.
+        (&[mana(g1, 0), mana(g2, 0), mana(flt, 0)][..], mana(g1, 0)),
         (&[mana(g2, 0), mana(flt, 0)][..], mana(flt, 0)),
         (&[mana(g2, 0)][..], mana(g2, 0)),
     ] {

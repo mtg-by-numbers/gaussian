@@ -545,6 +545,7 @@ impl Walk<'_> {
             && spot.asked.topic != Topic::Mana
             && matches!(self.listed(&mut spot)[..], [(Move::Colour(_), _), ..]);
         let units = !over && self.play.spends(&mut spot, 0).is_some();
+        let deep = self.play.deep(&mut spot);
         let fits = |ask: Ask| match ask {
             Ask::Paid => over,
             _ if over => false,
@@ -568,7 +569,7 @@ impl Walk<'_> {
                     && (seen.tapped ^ s.tapped & !s.gone) & rest == 0;
             }
             // Nothing of a mana ability's cost is paid while its mana is asked for.
-            let source = if let Ask::Unit(p, _) = q { 1 << p } else { 0 };
+            let source = s.waits() | if let Ask::Unit(p, _) = q { 1 << p } else { 0 };
             let now = seen.tapped & source;
             over || seen
                 == Seen {
@@ -584,7 +585,7 @@ impl Walk<'_> {
         };
         let mut open = VecDeque::from([(at, ask, vec![])]);
         while let Some((s, q, steps)) = open.pop_front() {
-            if fits(q) && same(s, q) {
+            if fits(q) && (q != Ask::Window || s.deep() == deep) && same(s, q) {
                 for (s, q, m) in steps {
                     self.taken(s, q, m, &path);
                 }
@@ -662,7 +663,8 @@ impl Walk<'_> {
             for &(m, _) in list.iter().filter(|x| x.0 != Move::Leave) {
                 // Which mana to spend is the player's (CR 118.3a): a pick that ends the payment
                 // is legal, and left out only where the engine is sure of it.
-                let own = matches!(m, Move::Unit(..));
+                // So it is with the mana of an ability under way: to pay for it now.
+                let own = matches!(m, Move::Unit(..)) || at.deep() > 0 && m == Move::Done;
                 if !own && !next(m).is_some_and(|k| self.ends[&k]) {
                     self.find("DEAD", (ask, Some(m)), &node.path, "");
                 }
@@ -685,7 +687,9 @@ impl Walk<'_> {
         for (m, i) in list {
             let spot = self.play.answer(&node.spot, i);
             if m == Move::Leave {
-                assert!(spot.asked.kind == DecisionKind::Priority && !self.play.committed(&spot));
+                // An ability given up is taken back alone: the payment around it goes on.
+                let over = spot.asked.kind == DecisionKind::Priority;
+                assert!(over == (at.deep() == 0) && !self.play.committed(&spot));
                 met.out.insert(id);
             } else if let Some((s, q)) = next(m) {
                 let path = [&node.path[..], &[self.bill.say(m)]].concat();
@@ -797,6 +801,7 @@ fn first(start: &Start, (b, r, g, due): Pips) -> At {
         bound,
         due,
         pips: [b, r, g],
+        under: [0; player::UNDER],
     }
 }
 

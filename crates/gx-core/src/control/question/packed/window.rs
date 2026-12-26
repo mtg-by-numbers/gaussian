@@ -143,8 +143,9 @@ impl Window {
     }
 
     /// Whether the payment around the mana ability of frame `f`, whose cost is not begun yet, can be finished
-    /// if the pool pays for that ability now and its source is never given up; `None` where the search does
-    /// not know. A no is where the source has to go in between (CR 113.7a, 601.2g, 605.3a).
+    /// if the pool pays for that ability now; `None` where the search does not know. A source without `{T}`
+    /// counts as never given up then: it could be used again and again, and be given up in between only the
+    /// next time (CR 113.7a, 601.2g, 605.3a).
     pub fn at_once<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         f: FrameRef,
@@ -152,7 +153,10 @@ impl Window {
         let w = Self::read(cx, f).ok()?;
         let (me, mut b) = (announced(cx, f).ok()?, w.b);
         let (rows, _) = rows_under(cx, &mut b, &me).ok()?;
-        b.keep |= bit(place(&b.seat, me.slot)?) & b.seat.field;
+        let mut mine = b.seat.rows().iter().enumerate();
+        if mine.any(|(k, r)| rows >> k & 1 != 0 && !r.has(flag::TAP)) {
+            b.keep |= bit(place(&b.seat, me.slot)?) & b.seat.field;
+        }
         let first = First { rows, with: 0 };
         match w.ask(cx, &b, Some(first)) {
             Ok(Answer::Yes) => Some(true),

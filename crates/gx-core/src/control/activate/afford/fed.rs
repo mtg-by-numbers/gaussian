@@ -261,8 +261,9 @@ fn sacrifices<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// Whether the `Activate` frame `f` of mana ability `ab` poses a window for its
 /// own mana cost (CR 601.2g, 605.3a) in place of paying it from the pool: the
-/// pool does not pay the cost, and it was begun with priority ([`first`]) or is
-/// [`shaped`], so [`listed`] let it be activated.
+/// pool does not pay the cost, and it was begun with priority ([`first`]) or in the
+/// payment of a cast or an activation, whose window lists it before its mana is there
+/// (CR 602.2b). Where the pool pays, [`crate::control::pay::finish::waits`] says it.
 #[inline]
 pub(in super::super) fn opens<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -274,7 +275,8 @@ pub(in super::super) fn opens<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         return Ok(false);
     }
     let held = |p: FrameRef| p.kind == FrameKind::Priority;
-    if !shaped(ab) && !cx.frame(f.below).is_some_and(held) {
+    let inside = crate::control::pay::finish::inside(cx, f);
+    if !shaped(ab) && !inside && !cx.frame(f.below).is_some_and(held) {
         return Ok(false);
     }
     Ok(!crate::control::pay::pool_pays(cx, f, seat)?)

@@ -50,7 +50,7 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let pays = cost != [0; 8] || (!ab.mana && zero_mana(cx.env.derive.prog, ab));
     let next = if (!ab.mana && windowed(cx, f, seat, pays)?)
         || (ab.mana && super::afford::fed::opens(cx, f, seat, ab)?)
-        || (super::afford::fed::shaped(ab) && crate::control::pay::finish::waits(cx, f, seat)?)
+        || (ab.mana && cost != [0; 8] && crate::control::pay::finish::waits(cx, f, seat)?)
     {
         stage::MANA
     } else {
