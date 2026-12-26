@@ -1,0 +1,54 @@
+# A real creature (Oracle id 781c9391-0322-40ad-8050-07151e2e6fc7) draws a card whenever it becomes
+# tapped and gets a +1/+1 counter whenever it becomes untapped (CR 603.2). Tapped to attack it draws
+# and gets no counter; the next untap step gives the counter and draws nothing.
+scenario a-real-permanent-hears-its-tap-and-its-untap-apart
+cites 603.2
+source cr-rule 603.2
+seats 2
+format duel
+tag trigger status oracle
+def "Card O" oracle 781c9391-0322-40ad-8050-07151e2e6fc7
+
+[setup]
+card p1 battlefield "Card O" as @o
+card p1 library "Card O" as @c1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @o p2
+
+[expect]
+tapped @o
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @c1 hand
+counter @o +1/+1 0
+
+[actions]
+p1 pass-to p2 end
+p2 pass
+p1 pass
+
+[expect]
+untapped @o
+events TriggerPend 2
+decision p1 priority upkeep
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+counter @o +1/+1 1
+count p1 hand 1

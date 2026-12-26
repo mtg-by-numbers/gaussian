@@ -222,7 +222,8 @@ fn is_pure_source_event(e: &TriggerEvent) -> bool {
         | T::Attacks(objects)
         | T::AttacksAlone(objects)
         | T::Blocks(objects)
-        | T::BecomesTapped(objects) => *objects == src,
+        | T::BecomesTapped(objects)
+        | T::BecomesUntapped(objects) => *objects == src,
         _ => false,
     }
 }
@@ -242,7 +243,8 @@ fn same_non_batch_kind(src_ev: &TriggerEvent, other: &TriggerEvent) -> bool {
         | (T::Attacks(_), T::Attacks(_))
         | (T::AttacksAlone(_), T::AttacksAlone(_))
         | (T::Blocks(_), T::Blocks(_))
-        | (T::BecomesTapped(_), T::BecomesTapped(_)) => true,
+        | (T::BecomesTapped(_), T::BecomesTapped(_))
+        | (T::BecomesUntapped(_), T::BecomesUntapped(_)) => true,
         _ => false,
     }
 }
@@ -255,7 +257,8 @@ fn objects_mut(e: &mut TriggerEvent) -> Option<&mut Filter> {
         | T::Attacks(objects)
         | T::AttacksAlone(objects)
         | T::Blocks(objects)
-        | T::BecomesTapped(objects) => Some(objects),
+        | T::BecomesTapped(objects)
+        | T::BecomesUntapped(objects) => Some(objects),
         _ => None,
     }
 }
@@ -304,6 +307,8 @@ fn class(e: &TriggerEvent) -> Class {
         // CR 509.3g: the same declaration point, but a different engine row.
         T::AttacksUnblocked(_) => Class::Other(23),
         T::BecomesTapped(_) => Class::Other(2),
+        // CR 701.26b: becoming untapped is its own occurrence.
+        T::BecomesUntapped(_) => Class::Other(42),
         // CR 106.12a: a tap for mana is a `Tap` too (605.1b), so it is the
         // same engine event as a plain becomes-tapped and never proved
         // disjoint from it.
@@ -394,6 +399,7 @@ fn objects(e: &TriggerEvent) -> Option<&Filter> {
         | T::Blocks(f)
         | T::BlocksAttacker(f)
         | T::BecomesTapped(f)
+        | T::BecomesUntapped(f)
         | T::BecomesBlocked(f)
         | T::BecomesBlockedBy(f)
         | T::AttacksUnblocked(f)

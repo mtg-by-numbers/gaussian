@@ -1,0 +1,68 @@
+# A real artifact (Oracle id a242c9bf-dab6-4996-bb3a-b4356f9ed0c9) is tapped as its own cost, with a
+# card discarded: the target creature cannot be blocked this turn. An effect that untaps it, in the
+# same turn, is heard (CR 603.2), and {2} paid draws a card.
+scenario a-real-artifact-tapped-for-its-ability-hears-its-own-untap
+cites 603.2
+source cr-rule 603.2
+seats 2
+format duel
+tag trigger status oracle
+def "Card N" oracle a242c9bf-dab6-4996-bb3a-b4356f9ed0c9
+def "Shoal" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Tide Hand" oracle 22c044ad-77d7-4c93-953d-e2daa9686ff7
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card N" as @n
+card p1 battlefield "Tide Hand" as @hand
+card p1 battlefield "Ash Bear" as @bear
+card p1 hand "Ash Bear" as @fodder
+card p2 battlefield "Ash Bear" as @wall
+card p1 library "Ash Bear" as @top
+card p1 battlefield "Shoal" as @l0
+card p1 battlefield "Shoal" as @l1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @n target @bear discard @fodder
+p1 pass
+p2 pass
+
+[expect]
+tapped @n
+zone @fodder graveyard
+
+[actions]
+p1 activate @hand target @n
+p1 pass
+p2 pass
+
+[expect]
+untapped @n
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p1 choose yes
+p1 activate @l0
+p1 activate @l1
+
+[expect]
+zone @top hand
+tapped @l0
+tapped @l1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @bear p2
+p1 pass
+p2 pass
+
+[expect]
+not-offered block @wall @bear

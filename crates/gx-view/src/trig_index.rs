@@ -281,6 +281,7 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             On::Attacks => (EventKind::DeclareAttacker, 0),
             On::Blocks => (EventKind::DeclareBlocker, 0),
             On::Tapped => (EventKind::Tap, 0),
+            On::Untapped => (EventKind::Untap, 0),
             // 601.2i: a spell becomes cast at `CastCommitted`, its targets, X and
             // costs set; a rolled-back proposal or a copy (707.10) emits none.
             On::Cast => (EventKind::CastCommitted, 0),

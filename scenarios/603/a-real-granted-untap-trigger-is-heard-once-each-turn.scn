@@ -1,0 +1,67 @@
+# A real Aura (Oracle id f8cebb33-9235-4f63-8171-15af8b8e1436) gives its creature a becomes-untapped
+# trigger that works only once each turn (CR 603.2h): two +1/+1 counters, 2 life and a card. The
+# untap step uses it, a second untap in the same turn makes none, and the first untap of the next
+# turn makes one again. The life and the card are the creature's controller's, p1, though p2
+# controls the Aura.
+scenario a-real-granted-untap-trigger-is-heard-once-each-turn
+cites 603.2h
+source cr-rule 603.2h
+seats 2
+format duel
+tag trigger status oracle
+def "Vine Veil" oracle f8cebb33-9235-4f63-8171-15af8b8e1436
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Tide Hand" oracle 22c044ad-77d7-4c93-953d-e2daa9686ff7
+
+[setup]
+card p1 battlefield "Ash Bear" as @bear tapped
+card p2 battlefield "Vine Veil" as @veil attached @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 end
+priority p2
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+stats @bear 4 4
+life p1 22
+life p2 20
+count p1 hand 1
+
+[actions]
+p1 op TAP @bear
+p1 op UNTAP @bear
+
+[expect]
+untapped @bear
+events TriggerPend 1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 upkeep
+p1 op TAP @bear
+p1 op UNTAP @bear
+
+[expect]
+events TriggerPend 2
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+stats @bear 6 6
+life p1 24

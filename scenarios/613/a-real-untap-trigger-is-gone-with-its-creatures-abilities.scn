@@ -1,0 +1,51 @@
+# A real creature (Oracle id 45d939d1-e9ca-4b4b-a0a9-59b936210a5b) enchanted by a real Aura (Oracle
+# id 44074791-da32-498b-879f-22192b94a9b0) has lost its becomes-untapped trigger (CR 613.1f): it
+# untaps in the untap step beside another copy, and only the other one's trigger gives 2 life. With
+# the Aura gone it is heard again.
+scenario a-real-untap-trigger-is-gone-with-its-creatures-abilities
+cites 613.1f
+source cr-rule 613.1f
+seats 2
+format duel
+tag trigger status oracle
+def "Card A" oracle 45d939d1-e9ca-4b4b-a0a9-59b936210a5b
+def "Dull Veil" oracle 44074791-da32-498b-879f-22192b94a9b0
+def "Tide Hand" oracle 22c044ad-77d7-4c93-953d-e2daa9686ff7
+
+[setup]
+card p1 battlefield "Card A" as @a tapped
+card p1 battlefield "Card A" as @b tapped
+card p2 battlefield "Dull Veil" as @veil attached @a
+card p1 battlefield "Tide Hand" as @hand
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 end
+priority p2
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+untapped @a
+untapped @b
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p2 op DESTROY @veil
+p1 op TAP @a
+p1 activate @hand target @a
+p1 pass
+p2 pass
+
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 24
