@@ -97,6 +97,7 @@ doc comment names its page.
 | | `part` | what each kind of cost part is: one line per kind, which makes its number and its entry ([05](05-cast-resolve.md#cost-parts)) | `table` |
 | | `player_rule` | a face's rules whose subject is a player (CR 402.2, 305.2, 601.3e, 702.11c): the kinds, the per-face rows `Program::player_rules` reads, and the spells a `FLASH_FOR` or `CANT_CAST` row covers | `filter` |
 | | `repl` | the one code table of replacement and prevention entries (CR 614.1, 615.1, 616.1): `class`, `flags`, `qual`, `filter`, `program`, `routine` and their sub-codes, shared by `gx-view` and `gx-compile` | `table` |
+| | `static_cond` | the one table of static ability condition codes (`gate`; CR 611.3a): zone masks, wake bits, build vs layer-walk timing, index packing, negation, and combat tap reads, shared by `gx-compile`, `gx-view` and `gx-core` | `table` |
 | `gx-state` | `store` | store and `derived` layouts, facets, slots, ObjRef, store records and pools | `table` |
 | | `free_scan` | word-at-a-time free-bitmap scan for slot allocation | `table` |
 | | `zone` | zone membership, segments and order (CR 400) | `event` |

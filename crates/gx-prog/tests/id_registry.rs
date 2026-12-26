@@ -20,6 +20,9 @@ fn consts(src: &str, indent: &str, ty: &str, skip: &[&str]) -> Vec<String> {
             break;
         }
         if let Some(rest) = line.strip_prefix(&head) {
+            if rest.starts_with("fn ") {
+                continue;
+            }
             let (name, tail) = rest.split_once(':').unwrap();
             if tail.trim_start().starts_with(ty) && name != "ALL" && !skip.contains(&name) {
                 out.push(name.to_string());
@@ -84,4 +87,35 @@ fn counted_kinds_are_unique_and_listed() {
     let a = src.find("pub mod counted {").unwrap();
     let body = &src[a..a + src[a..].find("\n}\n").unwrap()];
     check("counted", counted::ALL, consts(body, "    ", "u8", &[]));
+}
+
+#[test]
+fn static_cond_codes_are_unique_and_in_gate() {
+    let src = include_str!("../src/static_cond.rs");
+    let names = consts(src, "", "u8", &["NOT", "DYNAMIC"]);
+    let head = src.find("pub const fn gate(").unwrap();
+    let gate_body = &src[head..];
+    let mut vals = Vec::new();
+    for name in &names {
+        let pat = format!("pub const {name}: u8 = ");
+        let start = src.find(&pat).unwrap() + pat.len();
+        let end = src[start..].find(';').unwrap();
+        let val: u8 = src[start..start + end].trim().parse().unwrap();
+        vals.push((val, name.as_str()));
+        assert_ne!(
+            gx_prog::static_cond::gate(val).wake,
+            gx_prog::static_cond::wake::OTHER,
+            "static_cond::{name} ({val}) falls through to gate()'s default arm"
+        );
+        let in_arm = gate_body.lines().any(|l| {
+            let lhs = l.split("=>").next().unwrap_or("");
+            lhs.split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                .any(|tok| tok == name)
+        });
+        assert!(in_arm, "static_cond::{name} has no arm in gate()");
+    }
+    vals.sort_unstable();
+    for w in vals.windows(2) {
+        assert_ne!(w[0].0, w[1].0, "duplicate static_cond code: {w:?}");
+    }
 }

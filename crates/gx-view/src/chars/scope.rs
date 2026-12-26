@@ -483,20 +483,24 @@ impl Walk<'_, '_> {
     }
 
     /// Whether a walk-time static condition recorded in `e.reserve` holds
-    /// against the walk as it stands (CR 611.3a, 613.1b, 613.1d, 702.131c,
-    /// 903.3, 119.1, 103.4). Low byte is the condition code; for
-    /// `CONTROLS_AT_LEAST`, `LIFE_AT_LEAST`, `LIFE_OVER_START` and
-    /// `YARD_AT_LEAST`, the high byte is the static's printed index on the
-    /// source's printed face.
+    /// against the walk as it stands (CR 611.3a, 613.1b, 613.1d), or with a
+    /// slot's trial entry replacing its walk entry where `over` holds one
+    /// (CR 613.8a). Low byte is the condition code; when `gate(code).arg`, the
+    /// high byte is the static's printed index on the source's printed face.
     #[cold]
     #[inline(never)]
-    pub(super) fn cond_holds_plain(&self, e: &CeEntry) -> bool {
+    pub(super) fn cond_holds_plain(&self, e: &CeEntry, over: Option<&[trial::Copy]>) -> bool {
         use crate::ce::part::static_cond;
         let ctl = effect_controller(self.f, self.walk, e);
         match e.reserve as u8 {
             static_cond::CITYS_BLESSING => crate::ce::seat_blessed(self.f, ctl),
             static_cond::MAX_SPEED => crate::ce::seat_max_speed(self.f, ctl),
             static_cond::CONTROLS_AT_LEAST => {
+                if let Some(over) = over {
+                    return self
+                        .controls_over(e, over, trial::ALL)
+                        .is_some_and(|(have, need)| need == 0 || have >= need);
+                }
                 let src = e.src as u16 as usize;
                 let Some(slot) = self.f.slots.get(src) else {
                     return false;
@@ -619,59 +623,6 @@ impl Walk<'_, '_> {
         let ctl = self.entry(host)?.controller();
         let bit = 1u8 << gx_state::event::designation::MONARCH;
         Some(self.f.seats.get(usize::from(ctl))?.designations & bit != 0)
-    }
-
-    /// [`Self::count`] with a slot's trial entry replacing its walk entry
-    /// where `over` holds one (CR 613.8a): the count a layer-4 provider's
-    /// trial application would leave. Kept out of the hot `count`.
-    #[inline(never)]
-    pub(super) fn cond_holds_over_plain(&self, e: &CeEntry, over: &[trial::Copy]) -> bool {
-        use crate::ce::part::static_cond;
-        let ctl = effect_controller(self.f, self.walk, e);
-        match e.reserve as u8 {
-            static_cond::CITYS_BLESSING => crate::ce::seat_blessed(self.f, ctl),
-            static_cond::MAX_SPEED => crate::ce::seat_max_speed(self.f, ctl),
-            static_cond::CONTROLS_AT_LEAST => self
-                .controls_over(e, over, trial::ALL)
-                .is_some_and(|(have, need)| need == 0 || have >= need),
-            static_cond::CONTROLS_COMMANDER => self.controls_commander(ctl),
-            static_cond::HOST_CONTROLLER_MONARCH => self.host_monarch(e) == Some(true),
-            static_cond::HOST_CONTROLLER_NOT_MONARCH => self.host_monarch(e) == Some(false),
-            static_cond::HOST_MATCHES | static_cond::SOURCE_MATCHES => self.host_matches(e, ctl),
-            // CR 102.1, 500.1: the controller is the active player.
-            static_cond::DURING_YOUR_TURN => ctl == self.f.active,
-            static_cond::LIFE_AT_LEAST => {
-                let src = e.src as u16 as usize;
-                let Some(slot) = self.f.slots.get(src) else {
-                    return false;
-                };
-                let (_, n) = crate::ce::cond::entry_arg(self.f, self.prog, slot, e);
-                self.f
-                    .seats
-                    .get(usize::from(ctl))
-                    .is_some_and(|s| s.life >= i32::from(n))
-            }
-            c if crate::ce::cond::is_yard(c) => self.yard_holds(e, ctl),
-            static_cond::DEVOTION_AT_LEAST => self.devotion_holds(e, ctl),
-            static_cond::TURN_HISTORY => self.history_holds(e, ctl),
-            static_cond::OPPONENT_SEAT_COUNTERS => self.opponent_seat_counters_holds(e, ctl),
-            static_cond::LINKED_CREATURE_CARD => {
-                crate::ce::linked::entry_holds(self.f, self.prog, e.src, (e.reserve >> 8) as u8)
-            }
-            static_cond::LIFE_OVER_START => {
-                let src = e.src as u16 as usize;
-                let Some(slot) = self.f.slots.get(src) else {
-                    return false;
-                };
-                let (_, n) = crate::ce::cond::entry_arg(self.f, self.prog, slot, e);
-                self.f
-                    .seats
-                    .get(usize::from(ctl))
-                    .zip(self.f.seat_facts.get(usize::from(ctl)))
-                    .is_some_and(|(s, f)| s.life - i32::from(f.start_life) >= i32::from(n))
-            }
-            _ => true,
-        }
     }
 
     /// A `CONTROLS_AT_LEAST` entry `e`'s count over the trial copies `over`,

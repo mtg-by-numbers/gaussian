@@ -1,0 +1,82 @@
+# Enchantment (Oracle id 7b389f2b-fddc-46fb-85d5-4470565323f3) bars creatures
+# without flying from attacking you while still allowing attacks on a
+# planeswalker you control (CR 508.1a), sets your life total to 5 at each end
+# step (CR 119.5), and deals 5 damage to any target at your upkeep.
+# Helpers: planeswalker (cc2b6e58), 2/2 (14c8f55d), 1/1 flyer (04fbb7aa).
+scenario a-real-enchantment-bars-you-not-walker-and-sets-life
+cites 508.1a
+source cr-rule 119.5
+seats 2
+format duel
+tag life combat trigger oracle
+def "Sky Keep" oracle 7b389f2b-fddc-46fb-85d5-4470565323f3
+def "Blue Mage" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Wing Bird" oracle 04fbb7aa-0dd4-4ac6-837d-822227fb6356
+
+[setup]
+life p1 12
+life p2 20
+card p1 battlefield "Sky Keep" as @keep
+card p1 battlefield "Blue Mage" as @mage counter loyalty 3
+card p2 battlefield "Plain Bear" as @bear
+card p2 battlefield "Wing Bird" as @bird
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+# Own end step: @keep lowers p1's life from 12 -> 5.
+p1 pass-to p1 end
+p1 pass
+p2 pass
+
+[expect]
+life p1 5
+events LoseLife 1
+
+[actions]
+# Advance to p2's attackers: non-flyer barred from p1, allowed on @mage; flyer allowed on p1.
+p1 pass-to p2 begin-combat
+p2 pass
+p1 pass
+
+[expect]
+not-offered attack @bear p1
+offered attack @bear @mage
+offered attack @bird p1
+
+[actions]
+# Non-flyer attacks @mage (3 -> 1), flyer attacks p1 (5 -> 4).
+p2 attack @bear @mage
+p2 attack @bird p1
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+
+[expect]
+counter @mage loyalty 1
+life p1 4
+
+[actions]
+# p2's end step: @keep raises p1 4 -> 5.
+p2 pass-to p2 end
+p2 pass
+p1 pass
+
+[expect]
+life p1 5
+events GainLife 1
+
+[actions]
+# p1's upkeep: @keep deals 5 damage to p2 (20 -> 15).
+p2 pass
+p1 pass
+p1 choose target p2
+p1 pass
+p2 pass
+
+[expect]
+life p2 15

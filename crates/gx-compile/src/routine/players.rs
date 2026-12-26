@@ -42,6 +42,7 @@ use gx_ir::library::Library;
 use gx_ir::players::{ForEach, Seats};
 use gx_ir::value::Value;
 use gx_prog::filter::{prop, seats};
+use gx_prog::op::{Opcode, spec::EventKind as K};
 use gx_prog::spell::cond;
 
 mod attacking;
@@ -120,6 +121,9 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     if let Some(l) = t.lines.get_mut(head) {
         *l = format!("FOR_EACH_SEAT r{s}, #{code}, #{end}");
     }
+    if batch {
+        unflushed(t.lines.get(head..).unwrap_or_default())?;
+    }
     t.release(mark, c);
     Ok(())
 }
@@ -137,8 +141,8 @@ fn trailing_shuffles(x: &ForEach) -> usize {
         .count()
 }
 
-/// The body creates or moves objects, so the seats' actions are one
-/// simultaneous step (CR 101.4).
+/// The body creates or moves objects, or sets life totals, so the seats'
+/// actions are one simultaneous step (CR 101.4, 608.2h).
 fn makes_or_moves(e: &Effect) -> bool {
     matches!(
         e,
@@ -148,7 +152,49 @@ fn makes_or_moves(e: &Effect) -> bool {
             | Effect::PutAttached { .. }
             | Effect::Move(..)
             | Effect::PutOntoBattlefieldWithCounters { .. }
+            | Effect::SetLife(..)
     )
+}
+
+/// Refuses a batch (its lines) with an op that reads what the batch has not
+/// written yet: a draw or mill takes the top of a library (CR 121.2), and a set
+/// life total is a change from the one it reads (CR 119.5), so it is the batch's
+/// one change of life, once for each seat.
+pub(super) fn unflushed(batch: &[String]) -> Result<(), Refusal> {
+    let op = |l: &String| l.split(' ').next().unwrap_or_default().to_owned();
+    if batch.iter().any(|l| matches!(&*op(l), "DRAW" | "MILL")) {
+        return Err("engine:draw or mill in a batch".into());
+    }
+    let Some(at) = batch.iter().position(|l| op(l) == "SET_LIFE") else {
+        return Ok(());
+    };
+    // What an op can do is its own table's to say.
+    let life = K::GainLife.mask() | K::LoseLife.mask();
+    let changes =
+        |l: &&String| Opcode::from_name(&op(l)).is_some_and(|o| o.info().emits & life != 0);
+    // The loops around it: none, or one over the seats it is set for.
+    let (before, rest) = batch.split_at(at);
+    let mut loops: Vec<&String> = Vec::new();
+    for l in before {
+        if l.starts_with("FOR_EACH") {
+            loops.push(l);
+        } else if l.starts_with("NEXT") {
+            loops.pop();
+        }
+    }
+    let seat = rest
+        .first()
+        .and_then(|l| l.split([' ', ',']).nth(1))
+        .unwrap_or_default();
+    let once = match &*loops {
+        [] => true,
+        [one] => one.starts_with(&format!("FOR_EACH_SEAT {seat},")),
+        _ => false,
+    };
+    if !once || batch.iter().filter(changes).count() != 1 {
+        return Err("engine:set life beside another change in a batch".into());
+    }
+    Ok(())
 }
 
 /// `p` with the loop's bound player `k` read from register `r`.
@@ -288,6 +334,7 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
         Effect::Mill(p, n) => Effect::Mill(set(p, k, r), number(n, k, r)),
         Effect::GainLife(p, n) => Effect::GainLife(set(p, k, r), number(n, k, r)),
         Effect::LoseLife(p, n) => Effect::LoseLife(set(p, k, r), number(n, k, r)),
+        Effect::SetLife(p, n) => Effect::SetLife(set(p, k, r), number(n, k, r)),
         Effect::PutPlayerCounters {
             players,
             counter,

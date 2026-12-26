@@ -111,104 +111,12 @@ pub const ACTIVE_SHIFT: u32 = 24;
 /// a ninth class did not fit the byte the first eight filled.
 pub mod dyn_code {
     use super::super::part::{static_cond, zone_bit};
-
-    /// `static_cond::SOURCE_UNTAPPED`: reads slot facet `TAPPED` of its own
-    /// source.
-    pub const SOURCE_UNTAPPED: u16 = 1 << 0;
-    /// `static_cond::CONTROLS_AT_LEAST` and `DEVOTION_AT_LEAST`: read the
-    /// battlefield, types or mana costs, and control.
-    pub const CONTROLS_AT_LEAST: u16 = 1 << 1;
-    /// `static_cond::CONTROLS_COMMANDER`: reads commander control and markers.
-    pub const CONTROLS_COMMANDER: u16 = 1 << 2;
-    /// `static_cond::LIFE_AT_LEAST`: reads seat facet `LIFE`.
-    pub const LIFE_AT_LEAST: u16 = 1 << 3;
-    /// `static_cond::LIFE_OVER_START`: reads seat facet `LIFE` and the seat
-    /// facts byte (`DESIGNATION`, where `START_LIFE` lives).
-    pub const LIFE_OVER_START: u16 = 1 << 4;
-    /// `static_cond::SOURCE_ATTACKING`: reads slot facet `COMBAT` of its own
-    /// source.
-    pub const SOURCE_ATTACKING: u16 = 1 << 5;
-    /// `static_cond::DURING_YOUR_TURN`: reads the active player, compared with
-    /// [`super::ACTIVE_SHIFT`].
-    pub const DURING_YOUR_TURN: u16 = 1 << 6;
-    /// Any unclassified dynamic code (`>= DYNAMIC`): nothing is known of what
-    /// it reads, so it forces a rebuild at every pull.
-    pub const OTHER: u16 = 1 << 7;
-    /// `static_cond::HOST_CONTROLLER_MONARCH` and
-    /// `static_cond::HOST_CONTROLLER_NOT_MONARCH` (CR 726.2): read the
-    /// source's attach link (`ATTACH`), whether the host still resolves
-    /// (`ZONE`), the host's store controller (`CONTROLLER`) and that seat's
-    /// monarch designation (`DESIGNATION`). All four are inputs of `ce`'s
-    /// stamp ([`super::super::SLOT_INPUTS`]), so no pull needs forcing; the
-    /// quiet test reads the seats from [`super::MONARCH_SEATS_SHIFT`]. One bit
-    /// for both codes: they read the same things.
-    pub const HOST_MONARCH: u16 = 1 << 8;
-    /// `static_cond::YARD_AT_LEAST`, `YARD_TYPES_AT_LEAST`, `YARD_SUBTYPE_AT_LEAST` and `HAND_AT_LEAST`:
-    /// read which cards are in which graveyard or hand (slot `ZONE`,
-    /// `INCARNATION`), their printed types (`CHARS_BASE`) and the source's
-    /// controller (`CONTROLLER`). One bit for the three: they read the same
-    /// things.
-    pub const YARD_AT_LEAST: u16 = 1 << 9;
-    /// `static_cond::LINKED_CREATURE_CARD`: reads which cards are in exile
-    /// (slot `ZONE`, `INCARNATION`) and their printed types (`CHARS_BASE`);
-    /// the link rows change in the batch of the move they record.
-    pub const LINKED_CREATURE_CARD: u16 = 1 << 10;
-    /// `static_cond::TURN_HISTORY`: reads the seat's `history` row, which the
-    /// seat facets `TALLY`, `LIFE_TALLY`, `DRAW_TALLY`, `CAST_TALLY` and
-    /// `HISTORY` write.
-    pub const TURN_HISTORY: u16 = 1 << 11;
-    /// `static_cond::HOST_MATCHES`: reads the host's characteristics (slot
-    /// facets `CHARS_BASE`, `CE`, `ZONE`, `PHASING`, `CONTROLLER`) and the
-    /// source's attach link (`ATTACH`), so a pull rebuilds only when one of
-    /// them moved.
-    pub const HOST_CHARS: u16 = 1 << 12;
-    /// `static_cond::MAX_SPEED`: reads the controller's `speed` byte (seat
-    /// facet `DESIGNATION`, CR 702.178a, 702.179e).
-    pub const MAX_SPEED: u16 = 1 << 13;
-    /// `static_cond::OPPONENT_SEAT_COUNTERS`: reads seat counters and seat
-    /// departure status (`SEAT_COUNTERS`, `SEAT_STATUS`, CR 122.1f, 800.4a).
-    pub const OPPONENT_SEAT_COUNTERS: u16 = 1 << 14;
-    /// `static_cond::SOURCE_MATCHES`: reads the source's own counters, tapped
-    /// and combat status (`COUNTERS`, `TAPPED`, `COMBAT` of the source slot
-    /// only, [`crate::ce::own_status_reads`]) and its characteristics and
-    /// attachments (slot inputs of `ce`'s stamp: no pull needs forcing). The
-    /// last free bit: the next class widens [`super::DYN_CODES`] to `u32` (bits 24 to 31 of the header
-    /// word are free) or shares a bit with a class that reads the same things.
-    pub const SOURCE_STATE: u16 = 1 << 15;
-
-    /// The codes decided when `ce` is built (`ce::cond::dynamic_holds`): while
-    /// such a condition is false its source has no entry. Every other code is
-    /// decided in the layer walk and its entries stay (`ce::cond::walk_reserve`).
-    pub const BUILD_TIME: u16 = SOURCE_UNTAPPED | SOURCE_ATTACKING | OTHER;
+    pub use gx_prog::static_cond::wake::*;
 
     /// Bit in [`super::DYN_CODES`] for static condition `code`, or `0` if not dynamic.
     #[inline]
     pub const fn bit(code: u8) -> u16 {
-        match code {
-            static_cond::SOURCE_UNTAPPED => SOURCE_UNTAPPED,
-            static_cond::CONTROLS_AT_LEAST | static_cond::DEVOTION_AT_LEAST => CONTROLS_AT_LEAST,
-            static_cond::CONTROLS_COMMANDER => CONTROLS_COMMANDER,
-            static_cond::LIFE_AT_LEAST => LIFE_AT_LEAST,
-            static_cond::LIFE_OVER_START => LIFE_OVER_START,
-            static_cond::SOURCE_ATTACKING => SOURCE_ATTACKING,
-            static_cond::DURING_YOUR_TURN => DURING_YOUR_TURN,
-            static_cond::HOST_CONTROLLER_MONARCH | static_cond::HOST_CONTROLLER_NOT_MONARCH => {
-                HOST_MONARCH
-            }
-            static_cond::YARD_AT_LEAST
-            | static_cond::YARD_TYPES_AT_LEAST
-            | static_cond::YARD_SUBTYPE_AT_LEAST
-            | static_cond::HAND_AT_LEAST => YARD_AT_LEAST,
-            static_cond::LINKED_CREATURE_CARD => LINKED_CREATURE_CARD,
-            static_cond::TURN_HISTORY => TURN_HISTORY,
-            static_cond::HOST_MATCHES => HOST_CHARS,
-            static_cond::MAX_SPEED => MAX_SPEED,
-            static_cond::OPPONENT_SEAT_COUNTERS => OPPONENT_SEAT_COUNTERS,
-            static_cond::SOURCE_MATCHES => SOURCE_STATE,
-            static_cond::UNLESS_OTHER_POWER | static_cond::START_YOUR_ENGINES => 0,
-            c if c >= static_cond::DYNAMIC => OTHER,
-            _ => 0,
-        }
+        static_cond::gate(code).wake
     }
 
     /// The bits a code that reads cards in `zone` ([`static_cond::zones`]) sets:

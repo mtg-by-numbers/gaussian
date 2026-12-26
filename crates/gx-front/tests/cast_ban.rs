@@ -4,11 +4,13 @@
 
 gx_alloc::install!();
 
-use gx_front::ir::filter::{CardType, Colour, Filter, PlayerRef, PlayerSet, Prop};
+use gx_front::ir::ability::{Ability, Repl};
+use gx_front::ir::arith::{Expr, History};
+use gx_front::ir::filter::{CardType, Colour, Filter, PlayerRef, PlayerSet, Prop, Zone};
+use gx_front::ir::flow::Cond;
 use gx_front::ir::value::{Cmp, Value as Num};
 use gx_front::json::{Value, parse};
 use gx_front::lower::{ability, lanes};
-use gx_ir::ability::{Ability, Repl};
 
 const KIND: &str = "PlayerAction::CastSpell";
 const YOU: &str = r#"{"args":{"kind":"AbilityController"},"kind":"One"}"#;
@@ -74,6 +76,92 @@ fn a_ban_by_type_colour_or_fixed_mana_value_lowers() {
         });
         assert_eq!(ability::ability(&a).expect("lowers"), want);
     }
+}
+
+#[test]
+fn widened_cast_ban_forms_lower() {
+    let outside = json(&format!(
+        r#"{{"args":{{"affected":{{"Players":{OPPONENTS}}},"changes":[{{"args":{{"Prohibit":{{"CastOutside":"Hand"}}}},"kind":"PlayerRule"}}],"kind":"Ordinary"}},"kind":"Static"}}"#
+    ));
+    assert!(lanes::exempt(&outside, "PlayerAction::CastOutside"));
+    assert_eq!(
+        ability::ability(&outside).expect("cast outside lowers"),
+        Ability::Replacement(Repl::CantCast {
+            who: PlayerSet::Opponents(PlayerRef::You),
+            spells: Filter::Not(Box::new(Filter::CastFrom(Zone::Hand))),
+        })
+    );
+
+    let your_turn = json(&format!(
+        r#"{{"args":{{"condition":{{"args":{{"kind":"AbilityController"}},"kind":"PlayerIsActive"}},"otherwise":[],"then":[{}]}},"kind":"Conditional"}}"#,
+        ban(OPPONENTS, r#"{"kind":"Any"}"#, "null")
+    ));
+    assert!(lanes::exempt(&your_turn, KIND));
+    assert_eq!(
+        ability::ability(&your_turn).expect("during your turn lowers"),
+        Ability::Replacement(Repl::When {
+            cond: Box::new(Cond::ActivePlayerIs(PlayerRef::You)),
+            repl: Box::new(Repl::CantCast {
+                who: PlayerSet::Opponents(PlayerRef::You),
+                spells: Filter::Any,
+            }),
+        })
+    );
+
+    let combat = json(&format!(
+        r#"{{"args":{{"condition":{{"args":"Combat","kind":"Window"}},"otherwise":[],"then":[{}]}},"kind":"Conditional"}}"#,
+        ban(r#"{"kind":"All"}"#, r#"{"kind":"Any"}"#, "null")
+    ));
+    assert!(lanes::exempt(&combat, "TurnWindow::Combat"));
+    assert_eq!(
+        ability::ability(&combat).expect("during combat lowers"),
+        Ability::Replacement(Repl::When {
+            cond: Box::new(Cond::DuringCombat),
+            repl: Box::new(Repl::CantCast {
+                who: PlayerSet::All,
+                spells: Filter::Any,
+            }),
+        })
+    );
+
+    let own_turn = json(
+        r#"{"args":{"affected":{"Players":{"kind":"All"}},"changes":[{"args":{"SpellTiming":{"spells":{"kind":"Any"},"timing":"OwnTurnOnly"}},"kind":"PlayerRule"}],"kind":"Ordinary"},"kind":"Static"}"#,
+    );
+    assert!(lanes::exempt(&own_turn, "SpellTiming::OwnTurnOnly"));
+    assert_eq!(
+        ability::ability(&own_turn).expect("own turn only lowers"),
+        Ability::Replacement(Repl::When {
+            cond: Box::new(Cond::Not(Box::new(Cond::ActivePlayerIs(
+                PlayerRef::EventSubject
+            )))),
+            repl: Box::new(Repl::CantCast {
+                who: PlayerSet::All,
+                spells: Filter::Any,
+            }),
+        })
+    );
+
+    let limit = json(
+        r#"{"args":{"affected":{"Players":{"kind":"All"}},"changes":[{"args":{"LimitPerTurn":{"action":{"CastSpell":{"filter":{"kind":"Any"},"from":null}},"amount":{"args":1,"kind":"Constant"}}},"kind":"PlayerRule"}],"kind":"Ordinary"},"kind":"Static"}"#,
+    );
+    assert!(lanes::exempt(&limit, "PlayerRule::LimitPerTurn"));
+    assert_eq!(
+        ability::ability(&limit).expect("limit per turn lowers"),
+        Ability::Replacement(Repl::When {
+            cond: Box::new(Cond::Compare(
+                Num::Expr(Box::new(Expr::TurnHistory(
+                    PlayerSet::One(PlayerRef::EventSubject),
+                    History::SpellsCast
+                ))),
+                Cmp::Ge,
+                Num::Fixed(1),
+            )),
+            repl: Box::new(Repl::CantCast {
+                who: PlayerSet::All,
+                spells: Filter::Any,
+            }),
+        })
+    );
 }
 
 #[test]

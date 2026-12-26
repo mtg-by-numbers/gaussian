@@ -1,13 +1,18 @@
 //! `Repl::CantCast` compiles to a `CANT_CAST` player rule of its face that names the players it
-//! binds (CR 101.2, 601.3), and to nothing anywhere else.
+//! binds (CR 101.2, 601.3), optionally gated via `Program::repl_cond`, and to nothing anywhere else.
 
 gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
+use gx_compile::layout::Row;
 use gx_compile::{player_rule, replace};
 use gx_ir::ability::Repl;
+use gx_ir::arith::{Expr, History};
 use gx_ir::filter::{CardType, Filter, PlayerRef, PlayerSet};
+use gx_ir::flow::Cond;
+use gx_ir::value::{Cmp, Value};
 use gx_prog::player_rule::{MAX_PER_FACE, ban, bans, kind};
+use gx_prog::spell::{cond, tally};
 
 const CREATURE: Filter = Filter::Type(CardType::Creature);
 
@@ -19,11 +24,42 @@ fn each_player_set_a_ban_can_name_has_its_own_number() {
         (PlayerSet::Opponents(PlayerRef::You), ban::OPPONENTS),
         (PlayerSet::All, ban::EACH),
     ] {
-        let mut out = Vec::new();
-        player_rule::ban((who, &CREATURE), &st, &mut out).expect("compiles");
-        assert_eq!((out.len(), out[0].kind, out[0].n), (1, kind::CANT_CAST, n));
-        assert!(bans(&out));
+        let mut row = Row::default();
+        player_rule::ban((who, &CREATURE), None, &st, &mut row).expect("compiles");
+        assert_eq!(
+            (row.player_rules.len(), row.player_rules[0].kind, row.player_rules[0].n),
+            (1, kind::CANT_CAST, n)
+        );
+        assert!(bans(&row.player_rules));
+        assert!(!ban::is_cond(row.player_rules[0].n));
+        assert!(row.repl_conds.is_empty());
     }
+    // Conditional bans store their condition in `repl_conds` and register tally clamps.
+    let caster = PlayerSet::One(PlayerRef::EventSubject);
+    let cast_one = Cond::Compare(
+        Value::Expr(Box::new(Expr::TurnHistory(caster, History::SpellsCast))),
+        Cmp::Ge,
+        Value::Fixed(1),
+    );
+    for (ir, want_kind) in [
+        (Cond::ActivePlayerIs(PlayerRef::You), cond::ACTIVE),
+        (Cond::Not(Box::new(Cond::ActivePlayerIs(PlayerRef::EventSubject))), cond::ACTIVE),
+        (Cond::DuringCombat, cond::DURING_COMBAT),
+        (cast_one.clone(), cond::TURN_HISTORY),
+    ] {
+        let mut row = Row::default();
+        player_rule::ban((PlayerSet::All, &CREATURE), Some(&ir), &st, &mut row).expect("compiles");
+        let n = row.player_rules[0].n;
+        assert!(ban::is_cond(n));
+        assert_eq!(ban::cond_idx(n), 0);
+        assert_eq!(row.repl_conds.len(), 1);
+        assert_eq!(row.repl_conds[0].0.kind, want_kind);
+    }
+    let mut row = Row::default();
+    player_rule::ban((PlayerSet::All, &CREATURE), Some(&cast_one), &st, &mut row).expect("compiles");
+    assert_eq!(row.repl_conds[0].0.tally_id(), Some(tally::CASTS | tally::EVENT_SEAT));
+    assert!(row.tally_clamp().of(usize::from(tally::CASTS)) >= 2);
+    assert_ne!(row.tally_clamp().reads() & (1 << tally::CASTS), 0);
     // Whom each number binds, seat 1 being the controller; 0 is no player set.
     for (who, want) in [
         (ban::YOU, [false, true, false]),
@@ -38,13 +74,13 @@ fn each_player_set_a_ban_can_name_has_its_own_number() {
 #[test]
 fn another_player_set_a_full_face_and_another_site_refuse() {
     let st = Subtypes::default();
-    let mut out = Vec::new();
+    let mut row = Row::default();
     let except = PlayerSet::OpponentsExcept(PlayerRef::You);
-    assert!(player_rule::ban((except, &CREATURE), &st, &mut out).is_err());
+    assert!(player_rule::ban((except, &CREATURE), None, &st, &mut row).is_err());
     for _ in 0..MAX_PER_FACE {
-        player_rule::ban((PlayerSet::All, &CREATURE), &st, &mut out).expect("fits");
+        player_rule::ban((PlayerSet::All, &CREATURE), None, &st, &mut row).expect("fits");
     }
-    assert!(player_rule::ban((PlayerSet::All, &CREATURE), &st, &mut out).is_err());
+    assert!(player_rule::ban((PlayerSet::All, &CREATURE), None, &st, &mut row).is_err());
     let r = Repl::CantCast {
         who: PlayerSet::All,
         spells: CREATURE,

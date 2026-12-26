@@ -1,0 +1,55 @@
+# Zone-count life-setting cards (CR 119.5): an enchantment whose upkeep
+# trigger sets your life total to the number of permanents you control (Oracle
+# id 23ecb4bb-b295-46f5-9fd8-a4c66ce80c23) and a sorcery that sets your life
+# total to the number of cards in your library (Oracle id
+# cc7d99e8-f9dc-47d3-b6c0-e9308d33c3c0). Helper: white basic land (bc71ebf6).
+scenario a-real-zone-count-sets-life-total
+cites 608.2h
+source cr-rule 119.5
+seats 2
+format duel
+tag life trigger oracle
+def "White Reckon" oracle 23ecb4bb-b295-46f5-9fd8-a4c66ce80c23
+def "Scroll Count" oracle cc7d99e8-f9dc-47d3-b6c0-e9308d33c3c0
+def "White Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+life p1 20
+card p1 battlefield "White Reckon" as @reckon
+card p1 battlefield "White Meadow" as @w1
+card p1 battlefield "White Meadow" as @w2
+card p1 battlefield "White Meadow" as @w3
+card p1 battlefield "White Meadow" as @w4
+card p1 battlefield "White Meadow" as @w5
+card p1 battlefield "White Meadow" as @w6
+card p1 battlefield "White Meadow" as @w7
+card p1 battlefield "White Meadow" as @w8
+card p1 hand "Scroll Count" as @scroll
+card p1 library "Filler Card" x 11
+card p2 library "Filler Card" x 5
+turn p1 untap
+
+[actions]
+# Upkeep: p1 controls 9 permanents (@reckon + 8 lands), so life 20 -> 9 (loss of 11).
+# Turn 1 skips p1's draw step, so library stays 11 into main1.
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p1 9
+events LoseLife 1
+events GainLife 0
+count p1 library 11
+
+[actions]
+# Main1: tap 8 lands to cast Scroll Count; life becomes library count 11 (9 -> 11, gain of 2).
+p1 cast @scroll pay @w1 pay @w2 pay @w3 pay @w4 pay @w5 pay @w6 pay @w7 pay @w8
+p1 pass
+p2 pass
+
+[expect]
+life p1 11
+events LoseLife 1
+events GainLife 1
