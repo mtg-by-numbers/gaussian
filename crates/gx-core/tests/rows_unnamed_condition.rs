@@ -1,3 +1,4 @@
+// card-data: none (hand-built cards)
 //! The packed rows of a payment beside a condition that reads a power (CR 611.3a, 613.4c, 602.5b):
 //! what a step does to it is not named by the walk over the board, so such a step stays open.
 //!
@@ -210,12 +211,7 @@ impl World {
     fn with<R>(&mut self, f: impl FnOnce(&mut Cx<'_, '_>) -> R) -> R {
         let (mut src, mut log) = (StoreRng, ());
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        f(&mut Cx::new(
-            &mut *self.g,
-            &mut *self.d,
-            &mut log,
-            &mut env,
-        ))
+        f(&mut Cx::new(&mut *self.g, &mut *self.d, &mut log, &mut env))
     }
 }
 
