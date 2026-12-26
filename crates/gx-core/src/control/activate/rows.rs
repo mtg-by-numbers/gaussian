@@ -16,7 +16,7 @@ use gx_state::zone::{self, status};
 
 use super::super::pay::can_pay_life;
 use super::super::question::steady::by;
-use super::potential::each::different;
+use super::potential::each::{different, one_of_each};
 use super::question::comes::gained;
 use super::question::exact::Gives;
 use super::question::{amount, gains};
@@ -272,15 +272,21 @@ fn adds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     board: &Board,
     (row, more): (&mut Row, &mut bool),
 ) -> Result<Option<Yield>, StepError> {
-    if let Some((key, n)) = different(ab, mana::slot_is_snow(&*cx.d, slot)) {
-        return Ok(Some(Yield {
-            words: [0; 2],
-            key,
-            mask: COLOURS | how::DIFFERENT,
-            n,
-        }));
+    let snow = mana::slot_is_snow(&*cx.d, slot);
+    let of_types = |key, mask, n| Yield {
+        words: [0; 2],
+        key,
+        mask: mask | how::DIFFERENT,
+        n,
+    };
+    if let Some((key, n)) = different(ab, snow) {
+        return Ok(Some(of_types(key, COLOURS, n)));
     }
     let told = match amount(cx, slot, ab)? {
+        // More types than an amount has words for: as many different ones as there are.
+        None if let Some((key, mask)) = one_of_each(ab, snow) => {
+            return Ok(Some(of_types(key, mask, mask.count_ones() as u8)));
+        }
         None => reads::amount(cx, (seat, slot), ab, board)?,
         Some((y, hurts)) => Some((y, hurts, Gives::default())),
     };
