@@ -162,8 +162,47 @@ pub fn seat_static(
     if !crate::replace::game_end(s, &mut face.repl)?
         && !crate::replace::cant::seat_event(s, &mut face.repl)?
     {
+        if untap_others(s) {
+            return untap_rule(s, st, face);
+        }
         row(s, st, &mut face.player_rules)?;
     }
+    Ok(())
+}
+
+/// Compiles the rule of [`untap_others`] into `face`: `n` is 0, or 1 plus the
+/// place in `repl_conds` of the condition on the static's source that it holds under
+/// (CR 611.3a, "as long as there are four or more counters on this").
+fn untap_rule(
+    s: &StaticAbility,
+    st: &Subtypes,
+    face: &mut crate::layout::Row,
+) -> Result<(), Refusal> {
+    use gx_prog::spell::{Cond, cond};
+    let mut rule = one(&s.changes[0], st)?;
+    match &s.cond {
+        None => {}
+        Some(gx_ir::statics::StaticCond::SourceMatches(f)) => {
+            // `holds_view` counts the source's counters (CR 122.1).
+            let filter =
+                crate::filter::compile_with(f, Site::Other, st, crate::filter::fills::STATE)?;
+            let c = Cond {
+                kind: cond::SOURCE,
+                filter,
+                ..Cond::NONE
+            };
+            face.repl_conds.push((c, crate::replace::filter::YOU));
+            rule.n = u8::try_from(face.repl_conds.len())
+                .ok()
+                .filter(|&n| n <= 8)
+                .ok_or("engine:conditional replacement rows")?;
+        }
+        Some(_) => return Err("engine:player rule scope".to_owned()),
+    }
+    if face.player_rules.len() >= MAX_PER_FACE {
+        return Err("engine:player rules".to_owned());
+    }
+    face.player_rules.push(rule);
     Ok(())
 }
 
@@ -266,10 +305,6 @@ pub fn skip_step(
 /// when it is one (every change a player rule), `Ok(false)` when its subject
 /// is an object and it belongs to the layer walk.
 pub fn row(s: &StaticAbility, st: &Subtypes, out: &mut Vec<PlayerRule>) -> Result<bool, Refusal> {
-    if untap_others(s) && s.cond.is_none() {
-        out.push(one(&s.changes[0], st)?);
-        return Ok(true);
-    }
     let IrScope::Players(_) = &s.scope else {
         return Ok(false);
     };

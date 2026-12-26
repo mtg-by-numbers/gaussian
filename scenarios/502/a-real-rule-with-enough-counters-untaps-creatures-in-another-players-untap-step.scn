@@ -1,0 +1,31 @@
+# CR 502.3, 611.3a: a real enchantment (Oracle id cba4ab80-09e8-4868-a082-a9a3bade9571)
+# untaps all creatures its controller controls during each other player's untap step for as long
+# as four or more quest counters are on it. p1's has four, so p1's creature untaps in p2's
+# untap step; p3's has three, so p3's creature stays tapped.
+scenario a-real-rule-with-enough-counters-untaps-creatures-in-another-players-untap-step
+cites 502.3 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag turn untap static oracle multiplayer
+def "Long Errand" oracle cba4ab80-09e8-4868-a082-a9a3bade9571
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Long Errand" counter quest 4
+card p1 battlefield "Ash Bear" as @bear tapped
+card p3 battlefield "Long Errand" counter quest 3
+card p3 battlefield "Ash Bear" as @other tapped
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 end
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+untapped @bear
+tapped @other
