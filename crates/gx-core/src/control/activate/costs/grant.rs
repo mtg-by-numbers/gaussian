@@ -1,15 +1,20 @@
-//! `gx-core::control::activate::costs::grant`: the "activate only once" mark of an
-//! ability an effect granted belongs to the grant, not to the routine (CR 602.5c).
+//! `gx-core::control::activate::costs::grant`: the use-limit mark of an
+//! activated ability an effect granted ("activate only once", "activate only
+//! once each turn", or "activate no more than N times each turn") belongs to
+//! the grant, not to the routine (CR 602.5c, 113.2c).
 //!
 //! The grant is found as the layer-6 walk applies it ([`gx_view::chars::layer6_trace`]
 //! reports each entry with its timestamp, CR 613.7), the ability's place among the
-//! granted ones naming the entry. The mark is an [`ACT_ONCE_GRANT`] row: 13 timestamp
-//! bits, and above them the ability's place among the grants of that timestamp (1 to 7;
-//! more fall back to the routine's mark). `gx-blob::canon` rewrites the timestamp bits
-//! to the entry's rank, so the mark survives an export and import; only a wrap (two
-//! live grants on one permanent 8192 timestamps apart) joins two grants, and a rank is
-//! below 8192. The `Activate` frame keeps the key in its `from` and `face` bytes (a
-//! spell's alone), made when the ability is offered and when it begins.
+//! granted ones naming the entry. The mark value is 13 timestamp bits, and above
+//! them the ability's place among the grants of that timestamp (1 to 7; more fall
+//! back to the routine's mark), stored in `ACT_ONCE_GRANT` (object-lifetime),
+//! `ACT_ONCE_TURN_GRANT` (per-turn), `ACT_COUNT_GRANT` (per-turn fixed count), or
+//! `ACT_TALLY_GRANT_KEY` (per-turn dynamic count). `gx-blob::canon` rewrites the
+//! timestamp bits to the entry's rank, so the mark survives an export and import;
+//! only a wrap (two live grants on one permanent 8192 timestamps apart) joins two
+//! grants, and a rank is below 8192. The `Activate` frame keeps the key in its
+//! `from` and `face` bytes (a spell's alone), made when the ability is offered and
+//! when it begins.
 //!
 //! A mana ability keeps the routine's mark at every reader and the writer: its readers
 //! (mana potential, the list while a cost is paid, `cost_only`, the `lost` walk) have no

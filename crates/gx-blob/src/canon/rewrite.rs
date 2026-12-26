@@ -81,8 +81,22 @@ const ACT_ONCE_GRANT_LINK: u16 = 0x7F73;
 /// a timestamp in the low 13 (CR 113.2c, 602.5c, 613.7).
 const TRIG_ONCE_GRANT_LINK: u16 = 0x7E0E;
 
-/// The timestamp bits of an [`ACT_ONCE_GRANT_LINK`] or [`TRIG_ONCE_GRANT_LINK`]
-/// row's `value`.
+/// `gx_core::marks::link::ACT_ONCE_TURN_GRANT`: the per-turn mark of a granted
+/// "activate only once each turn" ability, `value` a place in its top three
+/// bits and a timestamp in the low 13 (CR 113.2c, 602.5c, 613.7).
+const ACT_ONCE_TURN_GRANT_LINK: u16 = 0x7E0F;
+
+/// `gx_core::marks::link::ACT_COUNT_GRANT` and the last id of its eight-id
+/// block: per-turn marks of a granted fixed "activate no more than N times
+/// each turn" ability (CR 113.2c, 602.5c, 613.7).
+const ACT_COUNT_GRANT_LINKS: (u16, u16) = (0x7E28, 0x7E2F);
+
+/// `gx_core::marks::link::ACT_TALLY_GRANT_KEY` and the last id of its four-id
+/// block: per-turn key rows of a granted count-limited "activate no more than
+/// N times each turn" ability (CR 113.2c, 602.5c, 613.7).
+const ACT_TALLY_GRANT_KEY_LINKS: (u16, u16) = (0x7E18, 0x7E1B);
+
+/// The timestamp bits of a timestamp-valued grant mark's `value`.
 pub(super) const TS_MASK: u16 = 0x1FFF;
 
 /// Whether a link row with id `link` holds a timestamp in `value`'s low 13 bits
@@ -90,7 +104,11 @@ pub(super) const TS_MASK: u16 = 0x1FFF;
 /// `crates/gx-scenario/tests/blob_link_tag.rs`).
 #[inline]
 pub const fn is_ts_valued_link(link: u16) -> bool {
-    link == ACT_ONCE_GRANT_LINK || link == TRIG_ONCE_GRANT_LINK
+    link == ACT_ONCE_GRANT_LINK
+        || link == TRIG_ONCE_GRANT_LINK
+        || link == ACT_ONCE_TURN_GRANT_LINK
+        || (link >= ACT_COUNT_GRANT_LINKS.0 && link <= ACT_COUNT_GRANT_LINKS.1)
+        || (link >= ACT_TALLY_GRANT_KEY_LINKS.0 && link <= ACT_TALLY_GRANT_KEY_LINKS.1)
 }
 
 /// A ts-valued `value` with its timestamp bits replaced by the rank of the

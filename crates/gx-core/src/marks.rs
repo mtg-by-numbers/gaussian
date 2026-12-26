@@ -149,6 +149,13 @@ pub mod link {
     /// of the ability this turn (CR 603.7h), owned by the ability on the stack
     /// and valued with its source's tag (`exec::resolved`). Per-turn, tag-valued.
     pub const RESOLVED: u16 = 0x7E30;
+    /// First of eight ids, one for each use of a granted activated ability this
+    /// turn, "activate no more than N times each turn" (CR 602.5b, 602.5c):
+    /// `ACT_COUNT_GRANT + k` valued with the grant key (`is_ts_valued`, top 3
+    /// bits place 1..=7, low 13 bits effect timestamp, CR 613.7) says use `k`
+    /// of that grant happened. The owner is the source's `ObjRef` (CR 400.7),
+    /// one row for each `(owner, id, value)` (`LINK_BY_VALUE`). Per-turn.
+    pub const ACT_COUNT_GRANT: u16 = 0x7E28;
     /// First of eight ids, one for each use of an activated ability this turn,
     /// "activate no more than N times each turn" (CR 602.5b): `ACT_COUNT + k`
     /// valued with the routine id says use `k` happened. The owner is the
@@ -165,6 +172,14 @@ pub mod link {
     /// turn, rewritten in place each use, so no use count is capped by an id
     /// range. Per-turn.
     pub const ACT_TALLY_N: u16 = 0x7E14;
+    /// First of [`ACT_TALLY_SLOTS`] ids for a granted count-limited activated
+    /// ability (CR 602.5b, 602.5c): `ACT_TALLY_GRANT_KEY + j` valued with the
+    /// grant key (`is_ts_valued`) binds slot `j` to that grant. Per-turn.
+    pub const ACT_TALLY_GRANT_KEY: u16 = 0x7E18;
+    /// First of [`ACT_TALLY_SLOTS`] ids: `ACT_TALLY_GRANT_N + j` holds how many
+    /// times the granted ability of slot `j` ([`ACT_TALLY_GRANT_KEY`]) was
+    /// activated this turn. Per-turn.
+    pub const ACT_TALLY_GRANT_N: u16 = 0x7E1C;
     /// How many count-limited abilities of one object [`ACT_TALLY_KEY`] tells
     /// apart in a turn.
     pub const ACT_TALLY_SLOTS: u16 = 4;
@@ -202,6 +217,12 @@ pub mod link {
     /// Per-turn use of a granted once-each-turn trigger (CR 113.2c, 602.5c):
     /// `value` is `place` (1..=6) in top 3 bits and effect timestamp in low 13 (`is_ts_valued`).
     pub const TRIG_ONCE_GRANT: u16 = 0x7E0E;
+    /// Per-turn use of a granted "activate only once each turn" ability
+    /// (CR 113.2c, 602.5c), one mark for each grant (`LINK_BY_VALUE`): `value`
+    /// is the place among the effect's grants in its top three bits (1 to 7)
+    /// and the effect's timestamp in the low 13 (`is_ts_valued`, CR 613.7).
+    /// Per-turn: freed when the next turn begins.
+    pub const ACT_ONCE_TURN_GRANT: u16 = 0x7E0F;
 
     /// Id on a card in exile its controller may play for a time (CR 601.2, 305.1,
     /// 611.2a), holding the seat, the window and the turn it opened in
@@ -506,6 +527,14 @@ pub mod link {
         (ACT_COUNT + 5, "ACT_COUNT_5"),
         (ACT_COUNT + 6, "ACT_COUNT_6"),
         (ACT_COUNT + 7, "ACT_COUNT_7"),
+        (ACT_COUNT_GRANT, "ACT_COUNT_GRANT_0"),
+        (ACT_COUNT_GRANT + 1, "ACT_COUNT_GRANT_1"),
+        (ACT_COUNT_GRANT + 2, "ACT_COUNT_GRANT_2"),
+        (ACT_COUNT_GRANT + 3, "ACT_COUNT_GRANT_3"),
+        (ACT_COUNT_GRANT + 4, "ACT_COUNT_GRANT_4"),
+        (ACT_COUNT_GRANT + 5, "ACT_COUNT_GRANT_5"),
+        (ACT_COUNT_GRANT + 6, "ACT_COUNT_GRANT_6"),
+        (ACT_COUNT_GRANT + 7, "ACT_COUNT_GRANT_7"),
         (ACT_TALLY_KEY, "ACT_TALLY_KEY_0"),
         (ACT_TALLY_KEY + 1, "ACT_TALLY_KEY_1"),
         (ACT_TALLY_KEY + 2, "ACT_TALLY_KEY_2"),
@@ -514,12 +543,21 @@ pub mod link {
         (ACT_TALLY_N + 1, "ACT_TALLY_N_1"),
         (ACT_TALLY_N + 2, "ACT_TALLY_N_2"),
         (ACT_TALLY_N + 3, "ACT_TALLY_N_3"),
+        (ACT_TALLY_GRANT_KEY, "ACT_TALLY_GRANT_KEY_0"),
+        (ACT_TALLY_GRANT_KEY + 1, "ACT_TALLY_GRANT_KEY_1"),
+        (ACT_TALLY_GRANT_KEY + 2, "ACT_TALLY_GRANT_KEY_2"),
+        (ACT_TALLY_GRANT_KEY + 3, "ACT_TALLY_GRANT_KEY_3"),
+        (ACT_TALLY_GRANT_N, "ACT_TALLY_GRANT_N_0"),
+        (ACT_TALLY_GRANT_N + 1, "ACT_TALLY_GRANT_N_1"),
+        (ACT_TALLY_GRANT_N + 2, "ACT_TALLY_GRANT_N_2"),
+        (ACT_TALLY_GRANT_N + 3, "ACT_TALLY_GRANT_N_3"),
         (ATTACKED_SEATS, "ATTACKED_SEATS"),
         (EXERT_ATTACK, "EXERT_ATTACK"),
         (ENLISTED_BY, "ENLISTED_BY"),
         (DAMAGE_PAIR, "DAMAGE_PAIR"),
         (DAMAGE_SEAT_ANY, "DAMAGE_SEAT_ANY"),
         (TRIG_ONCE_GRANT, "TRIG_ONCE_GRANT"),
+        (ACT_ONCE_TURN_GRANT, "ACT_ONCE_TURN_GRANT"),
         (MODES_GAME, "MODES_GAME"),
         (MODES_TURN, "MODES_TURN"),
         (ATTACKS_TURN, "ATTACKS_TURN"),
