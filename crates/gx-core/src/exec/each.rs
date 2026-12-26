@@ -91,7 +91,7 @@ impl Exec<'_> {
     }
 
     /// The filter a `filter` operand names in the routine's constant pool.
-    fn filter_at(
+    pub(super) fn filter_at(
         routine: &Routine<'_>,
         a: Arg,
         pc: u16,

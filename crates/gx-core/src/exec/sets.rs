@@ -104,6 +104,9 @@ pub mod cast_flag {
     /// "Cast a creature spell", or one of another permanent type: a face that is
     /// an instant or sorcery is not cast (CR 601.3e, 715.3a).
     pub const PERMANENT_FACE: u16 = 2048;
+    /// `c` is a filter in the routine's constants and no cap: only a face that passes it
+    /// is cast ("a spell that shares a card type with it"; CR 601.3e, 709.3a, 715.3a).
+    pub const FACE_FILTER: u16 = 8192;
     /// `ExecError::Cast`'s `face` when `MAY` asks `control::resolve::begin_cast`
     /// to filter `mode`'s mask to legally and affordably playable options
     /// (CR 601.2, 608.2g) and pose `YES`/`NO` only when at least one remains.
