@@ -143,7 +143,7 @@ fn steps<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             cx,
             seat,
             (s.slot, s.ability),
-            &mut |_, _, _| Ok(says.next().copied()),
+            &mut |_, _, ask| Ok(ask.and_then(|_| says.next().copied())),
             None,
         )?;
         if went != Went::Done {
@@ -153,8 +153,13 @@ fn steps<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(Went::Done)
 }
 
-/// Gives the code that answers what the frame asks; `None` leaves it unanswered.
-pub(in crate::control) type Say<'s, 'a, 'e, J, L, G, C> = dyn FnMut(&mut Ctx<'a, 'e, J, L, G, C>, super::FrameRef, Ask) -> Result<Option<u32>, StepError>
+/// Gives the code that answers what the frame asks; `None` leaves it unanswered. An `Activate` frame that
+/// stands before its payment is given without a question first: any code says that `say` has paid.
+pub(in crate::control) type Say<'s, 'a, 'e, J, L, G, C> = dyn FnMut(
+        &mut Ctx<'a, 'e, J, L, G, C>,
+        super::FrameRef,
+        Option<Ask>,
+    ) -> Result<Option<u32>, StepError>
     + 's;
 
 /// What is done while the mana cost of a step is asked for.
@@ -263,11 +268,15 @@ fn run<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if let Some(stops) = barred(cx, top)? {
             return Ok(stops);
         }
+        if (top.kind, top.pc) == (FrameKind::Activate, stage::PAY) && say(cx, top, None)?.is_some()
+        {
+            continue;
+        }
         match super::dispatch(cx, top)? {
             Flow::Continue => {}
             Flow::Over | Flow::Halt(_) => return Ok(Went::Fails),
             Flow::Decide(ask) => {
-                let Some(code) = say(cx, top, ask)? else {
+                let Some(code) = say(cx, top, Some(ask))? else {
                     return Ok(Went::Asks(ask));
                 };
                 if !answer(cx, top, ask, code)? {

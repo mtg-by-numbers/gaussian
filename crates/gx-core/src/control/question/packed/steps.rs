@@ -239,6 +239,7 @@ pub fn finishes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     real::within(cx, |cx| {
         let went = real::ended(cx, f, &mut |cx, top, ask| {
+            let Some(ask) = ask else { return Ok(None) };
             let mut buf = [0u32; LIST];
             let mut sink = Sink::head(&mut buf);
             legal::try_enumerate(cx, top, ask.kind, &mut sink)?;
@@ -681,8 +682,12 @@ impl<'r> Says<'r> {
         &mut self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         top: FrameRef,
-        ask: Asks,
+        ask: Option<Asks>,
     ) -> Result<Option<u32>, StepError> {
+        let Some(ask) = ask else {
+            let paid = activate::pay_with(cx, top, self.log.pays(self.i))?;
+            return Ok(paid.then_some(0));
+        };
         let mut buf = [0u32; LIST];
         let mut sink = Sink::head(&mut buf);
         legal::try_enumerate(cx, top, ask.kind, &mut sink)?;
@@ -766,12 +771,7 @@ pub(super) fn spends<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         let Some(way) = spend::way(cx, f, arg_of(c))? else {
             continue;
         };
-        let mut each = pool.iter().zip(&way).filter(|p| mana::count(*p.0) != 0);
-        let same = each.all(|(&c, &n)| {
-            let mine = pays.clone().filter(|&w| mana::key_of(w) == mana::key_of(c));
-            mine.map(mana::count).sum::<u16>() == n
-        });
-        if same {
+        if spend::takes(&pool, &way, pays.clone()) {
             return Ok(Some(c));
         }
     }

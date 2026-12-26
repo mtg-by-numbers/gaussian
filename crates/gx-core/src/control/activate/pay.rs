@@ -190,6 +190,40 @@ fn asks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(!super::costs::needs_source(ab) || !super::costs::gone(cx, src))
 }
 
+/// Pays the mana cost of the mana ability in frame `f`, at its stage `PAY`, with just the units `units`, which
+/// a step of the payment search names (CR 118.3a, 602.2b): the engine's own pick is not worked out then. False,
+/// with nothing done, where the frame would not list that way ([`spend::named`]).
+pub(in crate::control) fn pay_with<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    units: impl Iterator<Item = u32> + Clone,
+) -> Result<bool, StepError> {
+    let seat = cx.read(f.at as usize + super::SEAT, 1) as u8;
+    let src = ObjRef::from_u32(cx.read(f.at as usize + super::OBJ, 4) as u32);
+    let Some(ab) = super::frame_ability(cx, f).filter(|ab| ab.mana) else {
+        return Ok(false);
+    };
+    cx.pull(ViewId::Chars)?;
+    if ab.tap && !can_tap(cx, src.slot)
+        || super::costs::needs_source(&ab) && super::costs::gone(cx, src)
+    {
+        return Ok(false);
+    }
+    let Some(way) = spend::named(cx, f, units)? else {
+        return Ok(false);
+    };
+    let paid = pay(cx, f, seat, src, &ab, Some(way))?;
+    if paid {
+        cx.set_pc(f.at, after_pay(&ab))?;
+    }
+    Ok(paid)
+}
+
 /// The units the engine's own rule takes for the mana ability in frame `f` inside a payment
 /// ([`super::filter::spare`]); `None` where that rule has no part.
 pub(in crate::control) fn own_way<

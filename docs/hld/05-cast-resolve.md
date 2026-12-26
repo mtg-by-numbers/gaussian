@@ -1669,6 +1669,9 @@ records are compared with.
 - An ability with a random or hidden result (chance, a shuffle, a draw, a look, a reveal) is not
   begun: nobody may look at such a result and take it back (CR 734.1).
 - A trial opens no payment window: mana that a step costs has to be in the pool.
+- The payment search names the units that pay for its step, and they pay at once (`activate::pay_with`;
+  CR 118.3a). What the engine itself would take is worked out only where that way is not in the list:
+  asked at every step, that one question took nearly all the time of a long listing.
 
 `gx-scenario`'s `trials` test runs every scenario with trials made inside every listing
 ([16](16-scenarios.md#real-steps-inside-a-listing)).

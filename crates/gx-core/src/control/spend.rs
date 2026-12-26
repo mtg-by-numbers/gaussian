@@ -278,6 +278,50 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     Ok(())
 }
 
+/// The way that takes just the units `units`, where [`list`] has it, found without the engine's own pick;
+/// `None` too where the frame asks nothing ([`asks`]).
+pub(super) fn named<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    units: impl Iterator<Item = u32> + Clone,
+) -> Result<Option<Way>, StepError> {
+    if takes_itself(cx, f) || unasked() {
+        return Ok(None);
+    }
+    let d = due(cx, f)?;
+    if !d.open() {
+        return Ok(None);
+    }
+    let (mut all, mut at, mut found) = (0u32, 0, None);
+    d.each(&mut |w| {
+        if found.is_none() && takes(&d.cells, w, units.clone()) {
+            (at, found) = (all, Some(*w));
+        }
+        all += 1;
+        true
+    });
+    if found.is_none() || all > JUDGED {
+        return Ok(found);
+    }
+    let dead = dead(cx, f, &d)?;
+    Ok(found.filter(|_| dead >> (at & 31) & 1 == 0))
+}
+
+/// Whether `way` takes just the units `units` from `cells`.
+pub(super) fn takes(
+    cells: &[u32; unit::CELLS],
+    way: &Way,
+    units: impl Iterator<Item = u32> + Clone,
+) -> bool {
+    let mut each = cells.iter().zip(way).filter(|p| unit::count(*p.0) != 0);
+    each.all(|(&c, &n)| {
+        let mine = units
+            .clone()
+            .filter(|&w| unit::key_of(w) == unit::key_of(c));
+        mine.map(unit::count).sum::<u16>() == n
+    })
+}
+
 /// The units option `n` of the question frame `f` poses takes from each cell of the payer's pool.
 pub fn way<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
