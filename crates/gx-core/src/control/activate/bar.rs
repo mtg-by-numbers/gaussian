@@ -33,9 +33,6 @@ pub struct Bar {
     /// payer has beyond it: a mana ability may take that much and no more.
     pub(super) owed: u32,
     spare: u32,
-    /// The frame takes more than mana (convoke, improvise, delve): a potential
-    /// short of the total does not say it cannot be paid (CR 702.51a, 702.66a).
-    pub(crate) beside: bool,
 }
 
 /// The sources an activation's cost legs need, as two slot sets back to back:
@@ -76,7 +73,6 @@ impl Bar {
         lost: None,
         owed: 0,
         spare: 0,
-        beside: false,
     };
 
     /// A bar of a play whose own `{T}` needs `slot`.
@@ -116,7 +112,6 @@ impl Bar {
             lost: None,
             owed: 0,
             spare: 0,
-            beside: false,
         }
     }
 
@@ -156,7 +151,6 @@ impl Bar {
             lost: Some(lost),
             owed: 0,
             spare: 0,
-            beside: false,
         }
     }
 
@@ -173,16 +167,6 @@ impl Bar {
         let lost = self.lost.get_or_insert([0; 2 * SLOT_WORDS]);
         for (i, w) in lost.iter_mut().enumerate() {
             *w |= set.get(i % SLOT_WORDS).copied().unwrap_or(0);
-        }
-        self
-    }
-
-    /// This bar once the `{T}` of the permanent in `slot` is spent, if `tap`:
-    /// another cost can still give the permanent up (CR 601.2g).
-    pub(super) fn tapped(mut self, slot: u16, tap: bool) -> Self {
-        let lost = self.lost.get_or_insert([0; 2 * SLOT_WORDS]);
-        if let Some(w) = lost.get_mut(SLOT_WORDS + usize::from(slot) / 32) {
-            *w |= u32::from(tap) << (slot % 32);
         }
         self
     }
@@ -394,7 +378,6 @@ pub(crate) fn try_frame_bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         reserved: ab.tap.then_some(src),
         outer_reserved: Outer::source(&ab, src),
         lost: super::xcost::at_costs(cx, f, &ab, move |cx, ab| costs::lost(cx, seat, src, ab))?,
-        beside: false,
     };
     let mut bar = bar.inside(&around);
     // CR 601.2g, 601.2h, 702.51a: what the spell around this payment tapped to pay is given up no

@@ -1,6 +1,5 @@
 # Automatic payment, and a cost of {3}. One land makes mana of any colour for a charge counter, and black
-# mana for its tap alone. The cost can be paid without the counter, so none is taken unasked: the player
-# is asked which source to use (CR 601.2g, 605.3a).
+# mana for its tap alone. The cost can be paid without the counter, so none is taken (CR 601.2g, 605.3a).
 scenario a-land-loses-a-counter-for-mana-only-when-its-player-says-so
 cites 601.2g 605.3a
 source cr-rule 601.2g
@@ -28,6 +27,7 @@ priority p1
 p1 cast @c4
 
 [expect]
-decision p1 choose main1
+decision p1 priority
+zone @c4 stack
 counter @c3 charge 3
-untapped @c3
+tapped @c3

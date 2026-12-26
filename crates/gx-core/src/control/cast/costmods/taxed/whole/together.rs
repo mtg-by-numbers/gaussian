@@ -21,7 +21,7 @@ use gx_state::store::ObjRef;
 use super::super::super::super::targets_run;
 use super::super::{Asker, Set};
 use super::announced::Asking;
-use super::{ASKS, Alike, Chosen, KINDS, Met, Search, TRIES, takes};
+use super::{ASKS, Alike, Chosen, KINDS, Lost, Met, Search, TRIES, takes};
 use crate::control::activate::{SLOT_WORDS, bits};
 use crate::control::{Ctx, FrameRef, GameStore, StepError};
 
@@ -105,6 +105,7 @@ pub(in crate::control::cast::costmods::taxed) fn refused<
         from: 0,
         left: TRIES,
         asks: ASKS,
+        lost: Lost::NONE,
     };
     let after = s.later(cx, rest.clone())?;
     let (mut no, mut can) = (Met([None; KINDS]), Met([None; KINDS]));

@@ -119,7 +119,7 @@ impl Window {
             asked: [([0; PLAIN], [0; mana::CELLS], Answer::No); ASKED],
             askeds: 0,
         };
-        fill(cx, seat, w.of, &mut w.b)?;
+        fill(cx, seat, w.of, None, &mut w.b)?;
         w.begun = begun(cx, under.get(..n).unwrap_or(&[]), &mut w.b)?;
         Ok(w)
     }
@@ -338,7 +338,7 @@ pub fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let mut b = Board::NONE;
     let seat = crate::control::pay::payer(cx, f);
-    fill(cx, seat, Of::Window(f), &mut b).ok()?;
+    fill(cx, seat, Of::Window(f), None, &mut b).ok()?;
     (b.seat.rows, b.help, b.plains) = (0, 0, 0);
     let play = b.play();
     let ask = crate::payment::search::Ask {

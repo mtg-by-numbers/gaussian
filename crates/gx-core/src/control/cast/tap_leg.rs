@@ -5,8 +5,8 @@
 //! permanents that conspire, an alternative, a required additional or a flashback
 //! cost, or a spliced card's cost take are tapped at stage `COSTS`, after `PAY`.
 //! Until then the payer may tap them for mana as long as enough stay untapped:
-//! [`barred`] keeps the last ones out of the window, and [`owed`] tells automatic
-//! payment which to spare ([`TapCost`], as for an activation's tap cost).
+//! [`barred`] keeps the last ones out of the window ([`TapCost`], as for an
+//! activation's tap cost).
 //!
 //! Cost: a cast whose face has no tap leg and that has no spliced card pays one
 //! walk of its casting records and one `spliced` fact read per window ([`find`]).
@@ -83,25 +83,6 @@ fn cost_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         ..Ability::default()
     };
     TapCost::of(cx, (seat, slot), &ab)
-}
-
-/// The tap leg automatic payment spares permanents for (CR 601.2g, 601.2h). A
-/// cast with several is asked about the first, the others through [`barred`].
-#[cold]
-#[inline(never)]
-pub(in crate::control) fn owed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    at: Legs,
-) -> Result<Option<TapCost>, StepError> {
-    // Engine point (CR 601.2g, 601.2h): the payer taps what the cost needs.
-    if gx_state::mutant::on("autopay-taps-what-a-spells-tap-cost-needs") {
-        return Ok(None);
-    }
-    match (0..=at.spliced).find_map(|k| leg_at(cx, f, at, k)) {
-        Some(l) => cost_of(cx, f, l),
-        None => Ok(None),
-    }
 }
 
 /// `bar`, and besides it every permanent a tap leg of the cast in frame `f` can no

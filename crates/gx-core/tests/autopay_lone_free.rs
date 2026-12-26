@@ -1,18 +1,9 @@
-//! Automatic payment never poses a mana window whose one entry is a free source
-//! its own rule 1 takes (`autopay::lone`, rule 6; CR 601.2g, 605.3a; #6508).
-//! Board A, the seed 1631 shape: a land of `{T}: add {B}`, a once-each-turn
-//! `pay 1 life: add {C}` and a `{B}, {T}, discard a card: add {B}{B}{B}` pay a
-//! `{3}{B}` spell. The payer floats the life source (rule 3), and the land then
-//! no longer pays alone, so rule 2 takes nothing; the discard is the seat's
-//! choice (rule 5). The window would list the land only: the payer taps it, and
-//! the window lists the discard source only, which the seat answers. Board B:
-//! the land and the discard source pay `{2}{B}`, the first window of the path.
-//! Board A paying `{2}{B}`, and the same with a self-sacrificing `{C}` source for
-//! the life source: the land and the discard source pay without it, so the payer
-//! spends neither life nor the permanent (rule 3, #6520). A life source beside a
-//! source that gives up another permanent the payment needs anyway pays no life
-//! when that source covers the payment without it (#6533), and sacrifices no
-//! source of its own beside it either (#6541).
+//! Which plan automatic payment carries out beside sources that cost more than a tap (CR 601.2g,
+//! 605.3a; #6508, #6520, #6533, #6541, #7454): the one that takes least, all of it at once, or none.
+//! Where only a discard pays, nothing is done and the seat is asked. Where the land and the discard
+//! source pay without a life source or a source that is sacrificed, the payer spends neither. A life
+//! source beside a source that gives up another permanent the payment needs anyway pays no life, and
+//! the payer sacrifices no source of its own beside it either.
 //! Every run is armed: zero allocations.
 
 gx_alloc::install!();
@@ -265,42 +256,35 @@ fn src(seat: u8, k: u32) -> u32 {
     300 + 4 * u32::from(seat) + k
 }
 
-/// Casts the spell under automatic payment on `board`, whose source `land`
-/// is the free land and `witch` the discard source: the first decision the
-/// cast poses is the window listing the discard source alone, with the land
-/// already tapped (never a window of the land alone); the seat answers it,
-/// then the discard, and the spell is cast.
-fn pays_without_asking_for_the_land(cost: [u8; 8], board: &[u16], land: u32, witch: u32) {
+/// Casts the spell under automatic payment on `board`, whose source `land` is the free land and
+/// `witch` the discard source: nothing pays without a card of the hand, so the window is posed with
+/// both, and nothing is tapped before the seat is asked (CR 601.2g, 605.3a; #7454).
+fn asks_before_it_taps(cost: [u8; 8], board: &[u16], land: u32, witch: u32) {
     let mut w = World::new(cost, board);
     let armed = gx_alloc::check::arm();
     let (d, at) = w.cast_offered().expect("the cast is listed");
     let seat = d.seat;
     let win = decision(w.apply(&d, at));
     assert_eq!((win.kind, win.seat), (DecisionKind::Choose, seat));
-    let only = code(class::MANA, operand(src(seat, witch) as u16, 0));
-    assert_eq!((win.count, w.nth(&win, 0)), (1, only), "the window offers the discard source alone");
-    assert!(w.tapped(src(seat, land)), "the payer taps the land itself");
-    let discard = decision(w.apply(&win, 0));
-    assert_eq!((discard.kind, discard.seat), (DecisionKind::Choose, seat));
-    let next = decision(w.apply(&discard, 0));
+    for k in [land, witch] {
+        let want = code(class::MANA, operand(src(seat, k) as u16, 0));
+        let listed = (0..win.count).any(|i| w.nth(&win, i) == want);
+        assert!(listed, "the window offers source {k}");
+        assert!(!w.tapped(src(seat, k)), "source {k} is not tapped yet");
+    }
     assert_eq!(armed.disarm(), 0);
-    assert_eq!((next.kind, next.seat), (DecisionKind::Priority, seat));
-    assert!(w.tapped(src(seat, witch)));
 }
 
-/// Board A (#6508, the seed 1631 shape): the life source floats first, then
-/// the payer taps the land rather than offer it alone.
+/// Board A (#6508, the seed 1631 shape): a life source stands by, and is not used either.
 #[test]
-fn the_payer_taps_a_lone_free_land_after_floating_a_life_source() {
-    let cost = [0, 0, 1, 0, 0, 0, 0, 3];
-    pays_without_asking_for_the_land(cost, &[MIRE, PACT, WITCH], 0, 2);
+fn nothing_is_tapped_before_a_discard_beside_a_life_source() {
+    asks_before_it_taps([0, 0, 1, 0, 0, 0, 0, 3], &[MIRE, PACT, WITCH], 0, 2);
 }
 
-/// Board B: no life source; the first window would offer the land alone.
+/// Board B: no life source.
 #[test]
-fn the_payer_taps_a_lone_free_land_before_a_discard_source() {
-    let cost = [0, 0, 1, 0, 0, 0, 0, 2];
-    pays_without_asking_for_the_land(cost, &[MIRE, WITCH], 0, 1);
+fn nothing_is_tapped_before_a_discard() {
+    asks_before_it_taps([0, 0, 1, 0, 0, 0, 0, 2], &[MIRE, WITCH], 0, 1);
 }
 
 /// Casts the spell under automatic payment, the seat answering each window

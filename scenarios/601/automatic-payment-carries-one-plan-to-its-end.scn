@@ -1,0 +1,40 @@
+# Automatic payment either pays for a spell or leaves everything to the player (CR 601.2g, 605.3a,
+# #7454). Here it pays with one whole plan, and asks nothing in the middle of it. Among the real
+# sources is a land that takes a charge counter from itself for mana of any colour, which no plan does
+# unasked, so its counters stay.
+scenario automatic-payment-carries-one-plan-to-its-end
+cites 601.2g 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana oracle
+def "Stand-in Spell" oracle 0c8ab7bf-7b6a-4a34-b988-9f3f4d84a9ea
+def "Stand-in Lute" oracle 9263287d-f782-4318-9ab8-e2e5f8107f5e
+def "Stand-in Lot" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Third" oracle 1cf51f50-24e4-48d0-95b3-1dad3ffa4bf5
+def "Stand-in Store" oracle 4097fea2-ae34-4b99-ab7e-a276d608b489
+def "Stand-in Fifth" oracle 8df14d53-472c-416e-93c6-6c0b7f9b614e
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Lute" as @lute
+card p1 battlefield "Stand-in Lot" as @lot
+card p1 battlefield "Stand-in Third" as @third
+card p1 battlefield "Stand-in Store" as @store counter charge 2
+card p1 battlefield "Stand-in Fifth" as @fifth
+card p1 hand "Stand-in Spell" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 priority
+zone @spell stack
+counter @store charge 2

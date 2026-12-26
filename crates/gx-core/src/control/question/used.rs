@@ -69,17 +69,6 @@ impl Asked {
         self.used_at(at).filter(|u| !u.feeds)
     }
 
-    /// Whether mana ability `i` of the permanent in `slot` takes all the life its player has (CR 119.4,
-    /// 704.5a), as far as the amount is known.
-    pub(in crate::control) fn takes_all_life(&self, slot: u16, i: u8) -> bool {
-        let u = self.row(slot, i).and_then(|at| self.uses.get(at));
-        let hurts = |u: &Use| Some(u.hurts).filter(|&h| h != u16::MAX).unwrap_or(0);
-        u.is_some_and(|u| {
-            let takes = u32::from(u.life) + u32::from(hurts(u));
-            takes != 0 && takes >= self.q.life
-        })
-    }
-
     /// [`Self::used`] of the ability in place `at`, also where delve alone could take what it puts in
     /// the graveyard ([`Used::feeds`]).
     pub(super) fn used_at(&self, at: usize) -> Option<Used> {

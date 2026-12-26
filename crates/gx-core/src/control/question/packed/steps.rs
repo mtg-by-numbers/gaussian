@@ -12,10 +12,12 @@
 use gx_state::event::{Guard, guard, undo_guard};
 
 use super::log::{Log, Rec};
+use super::loss::{Loss, Terms};
 use super::window::{Under, begun, rows_under};
 use super::*;
+use crate::control::cast::{convoke, delve};
 use crate::control::real::{self, Went};
-use crate::control::{Ask as Asks, activate::unit_pick, spend, stall};
+use crate::control::{Ask as Asks, Flow, activate::unit_pick, spend, stall};
 use crate::legal::{self, Sink, arg_of, class, class_of, code};
 use crate::payment::search::{
     Answer, Ask, LEVELS, Move, Next, Plan, Told, Use as Spends, Why, search_next, search_real,
@@ -26,6 +28,8 @@ use crate::payment::table::{Made, Real};
 const LIST: usize = 64;
 /// The code of slot 0 in a list of objects.
 const FIRST: u32 = 16;
+/// Handler runs of a pick list.
+const PICKS: usize = 256;
 
 /// What came of a question.
 #[derive(Clone, Copy, Debug)]
@@ -34,6 +38,8 @@ pub struct Said {
     pub told: Told,
     /// Real steps that were made for it.
     pub made: u32,
+    /// What the abilities take that were left out ([`Terms::may`]).
+    pub left: Loss,
 }
 
 /// The payment `of` of `seat` answered by the packed search, with the rules code for the steps that the
@@ -43,10 +49,21 @@ pub fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     of: Of,
 ) -> Result<(Said, Option<Way>), Left> {
+    ask_as(cx, seat, of, Terms::ANY)
+}
+
+/// [`ask`] for a plan that keeps to `terms`, at their price if they have one.
+pub fn ask_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    of: Of,
+    terms: Terms,
+) -> Result<(Said, Option<Way>), Left> {
     let mut b = Board::NONE;
-    fill(cx, seat, of, &mut b)?;
+    fill(cx, seat, of, terms.price, &mut b)?;
+    let left = terms.apply(cx, &mut b);
     let said = real::within(cx, |cx| {
-        let mut steps = Steps::new(cx, (seat, of), &b);
+        let mut steps = Steps::new(cx, (seat, of, terms), &b);
         let (play, mut plan) = (b.play(), Plan::EMPTY);
         let ask = Ask {
             seat: &b.seat,
@@ -58,7 +75,7 @@ pub fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let yes = told.answer == crate::payment::search::Answer::Yes;
         let way = if yes { steps.finish(&plan)? } else { None };
         let made = steps.made;
-        Ok((Said { told, made }, way))
+        Ok((Said { told, made, left }, way))
     });
     Ok(said?)
 }
@@ -84,7 +101,7 @@ pub fn ask_next<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(told);
     }
     real::within(cx, |cx| {
-        let mut steps = Steps::new(cx, (seat, of), b);
+        let mut steps = Steps::new(cx, (seat, of, Terms::ANY), b);
         steps.under = under;
         Ok(search_next(&ask, next, Some(&mut steps)).answer)
     })
@@ -101,7 +118,7 @@ pub fn ask_after<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 ) -> Result<Answer, StepError> {
     const OPEN: Answer = Answer::Limit(Why::Open);
     real::within(cx, |cx| {
-        let mut steps = Steps::new(cx, (seat, of), b);
+        let mut steps = Steps::new(cx, (seat, of, Terms::ANY), b);
         let mut to = Board::NONE;
         if !steps.start(Rec::one(slot, ability), &mut to)? {
             return Ok(OPEN);
@@ -163,6 +180,96 @@ impl Way {
     pub fn pays(&self) -> impl Iterator<Item = u32> + Clone + '_ {
         self.log.pays(Log::PLAY)
     }
+
+    /// How many mana abilities it uses.
+    pub fn steps(&self) -> usize {
+        self.log.recs().len()
+    }
+
+    /// The mana abilities it uses, by slot and number, but for the sources of plain mana.
+    pub fn uses(&self) -> impl Iterator<Item = (u16, u8)> + '_ {
+        let recs = self.log.recs().iter().filter(|r| !r.plain);
+        recs.map(|r| (r.slot, r.ability))
+    }
+}
+
+/// Has the objects help to pay in the window of frame `f` that `way` names for it (CR 702.51a, 702.126a),
+/// and exiles the cards that it names for delve (CR 702.66a). False where the rules code refuses it.
+pub fn help<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+    way: &Way,
+) -> Result<bool, StepError> {
+    let some = |s: &[u32; SLOT_WORDS]| s.iter().any(|&w| w != 0);
+    if some(&way.help) {
+        let opened = convoke::answer(cx, f, seat, code(class::CHOOSE, convoke::OPEN));
+        if !picks(cx, f, opened, way.help)? {
+            return Ok(false);
+        }
+    }
+    if some(&way.delve) {
+        let opened = delve::answer(cx, f, seat, code(class::CHOOSE, delve::OPEN));
+        return picks(cx, f, opened, way.delve);
+    }
+    Ok(true)
+}
+
+/// Answers the pick list that `opened` above frame `f` with the objects `set`, as far as it has them.
+fn picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    opened: Result<(), StepError>,
+    mut set: [u32; SLOT_WORDS],
+) -> Result<bool, StepError> {
+    match opened {
+        Err(StepError::OutOfRange) => return Ok(false),
+        r => r?,
+    }
+    for _ in 0..PICKS {
+        let top = cx.top().ok_or(StepError::NoGame)?;
+        if top.at == f.at {
+            return Ok(true);
+        }
+        match crate::control::dispatch(cx, top)? {
+            Flow::Continue => {}
+            Flow::Over | Flow::Halt(_) => return Ok(false),
+            Flow::Decide(ask) => {
+                let mut buf = [0u32; LIST];
+                let mut sink = Sink::head(&mut buf);
+                legal::try_enumerate(cx, top, ask.kind, &mut sink)?;
+                let n = (sink.count() as usize).min(LIST);
+                let list = buf.get(..n).unwrap_or(&[]);
+                let Some(c) = named(&mut set, list).or_else(|| ended(list)) else {
+                    return Ok(false);
+                };
+                if !real::answer(cx, top, ask, c)? {
+                    return Ok(false);
+                }
+            }
+        }
+    }
+    Ok(false)
+}
+
+/// The first entry of `list` that names an object of `set`, which is taken off; the end of the list
+/// once none is left there.
+pub(super) fn named(set: &mut [u32; SLOT_WORDS], list: &[u32]) -> Option<u32> {
+    if set.iter().all(|&w| w == 0) {
+        return ended(list);
+    }
+    let slot = |c: u32| u16::try_from(arg_of(c).checked_sub(FIRST)?).ok();
+    let mine =
+        |c: &&u32| class_of(**c) == class::CHOOSE && slot(**c).is_some_and(|s| hand::has(set, s));
+    let c = *list.iter().find(mine)?;
+    let s = slot(c)?;
+    *set.get_mut(usize::from(s) / 32)? &= !(1 << (s % 32));
+    Some(c)
+}
+
+/// The entry of `list` that ends it.
+fn ended(list: &[u32]) -> Option<u32> {
+    list.iter().find(|&&c| class_of(c) == class::DONE).copied()
 }
 
 /// The real steps of a question.
@@ -170,6 +277,8 @@ struct Steps<'c, 'a, 'e, 'u, J, L: ?Sized, G: GameStore, C> {
     cx: &'c mut Ctx<'a, 'e, J, L, G, C>,
     seat: u8,
     of: Of,
+    /// What the plan leaves alone, and the price it pays.
+    terms: Terms,
     /// The total as it was locked, and the mana it admits.
     total: (Pips, u128),
     /// The way to the board before each open step, and to the one that stands.
@@ -191,11 +300,16 @@ impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     Steps<'c, 'a, 'e, '_, J, L, G, C>
 {
     /// No step made yet of the payment `of` of `seat`, which stands as `b` says.
-    fn new(cx: &'c mut Ctx<'a, 'e, J, L, G, C>, (seat, of): (u8, Of), b: &Board) -> Self {
+    fn new(
+        cx: &'c mut Ctx<'a, 'e, J, L, G, C>,
+        (seat, of, terms): (u8, Of, Terms),
+        b: &Board,
+    ) -> Self {
         Self {
             cx,
             seat,
             of,
+            terms,
             total: (b.total, b.admit),
             way: [Log::start(b); 1 + LEVELS as usize],
             at: 0,
@@ -214,7 +328,8 @@ impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         if log.push(rec).is_none() || self.run(&log)? != Went::Done {
             return Ok(false);
         }
-        if fill(self.cx, self.seat, self.of, to).is_err() || log.seal(to).is_none() {
+        let price = self.terms.price;
+        if fill(self.cx, self.seat, self.of, price, to).is_err() || log.seal(to).is_none() {
             return Ok(false);
         }
         (to.total, to.admit) = self.total;
@@ -300,9 +415,10 @@ impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             Went::Short | Went::Fails => return Ok(Made::Fails),
             Went::Asks(_) | Went::Unseen | Went::Far => return Ok(Made::Unseen),
         }
-        if fill(self.cx, self.seat, self.of, to).is_err() {
+        if fill(self.cx, self.seat, self.of, self.terms.price, to).is_err() {
             return Ok(Made::Unseen);
         }
+        self.terms.apply(self.cx, to);
         (to.total, to.admit) = self.total;
         let Some(at) = self
             .way

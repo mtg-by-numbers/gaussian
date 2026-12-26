@@ -8,8 +8,10 @@
 //! not hold, and plays a plan.
 //!
 //! A play that can be paid in several ways (a cost choice, a hybrid or Phyrexian symbol) is one
-//! question for each ([`Of::Play`]). Nothing in a game asks it yet: a test holds it against real steps
-//! ([`held`]).
+//! question for each ([`Of::Play`]). Automatic payment asks it
+//! ([`auto`](crate::control::pay::auto)); a test holds the answers to plays and to their windows
+//! against real steps ([`held`]). A cost of mana alone has no play ([`Of::Mana`]): the costs to attack
+//! and to block are asked that way in a game, and the scenarios test them.
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "Packed rows".
 
@@ -26,6 +28,7 @@ use steady::by;
 #[cfg(debug_assertions)]
 pub mod held;
 mod log;
+pub mod loss;
 pub mod steps;
 pub mod window;
 
@@ -44,6 +47,24 @@ pub enum Of {
         /// How its symbols are paid, if it has any.
         symbols: Option<u16>,
     },
+    /// A cost of mana alone on the board as it stands, whatever asks for it: an attack or a block that
+    /// is not declared yet (CR 508.1h, 509.1d).
+    Mana {
+        /// The locked total.
+        total: Pips,
+        /// The restricted mana it admits.
+        admit: u128,
+    },
+}
+
+/// What a play costs once a choice still to be announced is in it, in place of the total it has as it
+/// stands (CR 601.2b, 601.2c, 601.2f).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Price {
+    /// The total.
+    pub total: Pips,
+    /// Life owed for symbols, besides what the play already owes (CR 107.4f).
+    pub life: u16,
 }
 
 /// The `nth` way to pay the mana symbols of `code` that leave a choice (CR 107.4e, 107.4f, 601.2b);
@@ -124,6 +145,22 @@ fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     a.spares = true;
     cx.pull(ViewId::Chars)?;
     let (code, way, symbols) = match of {
+        Of::Mana { total, admit } => {
+            a.in_hand = false;
+            (a.q.total, a.q.admit) = (total, admit);
+            return Ok((a, None));
+        }
+        // CR 508.1i, 509.1e: what was chosen is tapped already, and nothing but mana is paid.
+        Of::Window(f)
+            if matches!(
+                f.kind,
+                FrameKind::DeclareAttackers | FrameKind::DeclareBlockers
+            ) =>
+        {
+            let total = super::super::combat::owed(cx, f).1;
+            let admit = super::super::admit::combat_tax(cx);
+            return play(cx, seat, Of::Mana { total, admit });
+        }
         Of::Window(f) => {
             a.in_hand = false;
             a.q.total = cx.read_plan(usize::from(f.at)).saturating_pips();
@@ -167,15 +204,19 @@ fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok((a, card))
 }
 
-/// Reads the payment `of` of `seat` into `b`. With `total` its mana is the one that was locked when it
-/// was first asked, whatever the board says now (CR 601.2f).
+/// Reads the payment `of` of `seat` into `b`; `at`: at that price, not at the one it has now.
 pub fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     of: Of,
+    at: Option<Price>,
     b: &mut Board,
 ) -> Result<(), Left> {
-    let (a, card) = play(cx, seat, of)?;
+    let (mut a, card) = play(cx, seat, of)?;
+    if let Some(at) = at {
+        a.q.total = at.total;
+        a.owes_life(at.life);
+    }
     if a.mixed.is_some() {
         return Err(Left::Mixed);
     }

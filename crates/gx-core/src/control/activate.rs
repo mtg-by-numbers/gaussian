@@ -59,7 +59,6 @@ use gx_view::derive::{Buffer, ViewId};
 
 mod afford;
 mod bar;
-mod chosen;
 mod class;
 mod consts;
 pub(crate) mod cost_only;
@@ -85,7 +84,6 @@ mod sacrifice;
 mod source_cost;
 mod stages;
 mod tap_cost;
-mod tapping;
 mod targets;
 pub(crate) mod unit_pick;
 mod walk;
@@ -95,7 +93,6 @@ pub(in crate::control) use afford::Afford;
 pub(in crate::control) use bar::pays_tapped;
 pub(crate) use bar::try_frame_bar;
 pub use bar::{Bar, barred, frame_bar};
-pub(crate) use chosen::try_first_filter_or_chosen;
 pub use consts::{flag, stage};
 pub use costs::{OBJECT_MARKS, Progress, clear_turn_marks, progress};
 pub(super) use costs::{power, several};
@@ -125,17 +122,11 @@ pub use potential::{
     potential, potential_except, potential_into, potential_into_bar, potential_into_except,
     potential_into_without,
 };
-pub(crate) use sacrifice::auto::instead as judged_instead;
-pub(crate) use sacrifice::judged::{
-    filter as judged_filter, next as judged_next, pays as judged_pays,
-};
+pub(crate) use sacrifice::judged::{next as judged_next, pays as judged_pays};
+pub use sacrifice::list_paying_for;
 pub(crate) use sacrifice::losing::{Eats, Listed, all as all_eats, one as one_eats};
-pub use sacrifice::{first_sacrificing, list_paying_for};
-pub(crate) use sacrifice::{
-    try_first_life, try_first_sacrificing, try_list_paying_for_tap_pay, try_lists,
-};
-pub(crate) use tap_cost::{TapCost, given::step as given_step, needs as needs_source};
-pub(crate) use tapping::try_first_tapping;
+pub(crate) use sacrifice::{try_list_paying_for_tap_pay, try_lists};
+pub(crate) use tap_cost::{TapCost, needs as needs_source};
 pub use unit_pick::{Said, told};
 pub(in crate::control) use walk::any_mana_ability;
 pub(in crate::control) use walk::cost_mana;
@@ -534,20 +525,6 @@ pub fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     open(cx, r)
 }
 
-/// [`begin`] for automatic payment's own activation (05 "Automatic payment"):
-/// a chosen cost leg of a mana ability is paid by the rule's pick, never posed
-/// ([`flag::AUTO`], `chosen`).
-pub fn begin_auto<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    slot: u16,
-    i: u8,
-) -> Result<(), StepError> {
-    let mut r = prepare(cx, seat, slot, i)?;
-    r.auto = r.mana;
-    open(cx, r)
-}
-
 /// [`begin`] of a mana ability that a payment window lists: what pays for it may be made after it is
 /// announced (CR 602.2b, 605.3a).
 pub(super) fn begin_listed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -577,7 +554,16 @@ pub(super) fn begin_bare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
         return Err(StepError::OutOfRange);
     }
     r.parts = false;
+    r.planned = true;
     open(cx, r)
+}
+
+/// Whether frame `f` is a mana ability that is a step of a plan ([`flag::PLANNED`]).
+pub(super) fn planned<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> bool {
+    f.kind == FrameKind::Activate && cx.read(f.at as usize + FLAGS, 1) as u8 & flag::PLANNED != 0
 }
 
 /// An activation [`prepare`] accepted: what [`open`] writes.
@@ -587,10 +573,10 @@ pub struct Ready {
     mana: bool,
     /// A mana ability with cost parts ([`flag::MARKED`]).
     parts: bool,
+    /// A step of a plan ([`flag::PLANNED`]).
+    planned: bool,
     /// A mana ability whose source carries the Snow supertype (CR 205.4g).
     source_snow: bool,
-    /// Begun by automatic payment ([`begin_auto`]).
-    auto: bool,
 }
 
 /// [`begin`]'s checks, writing nothing: every refusal of [`begin`] that is
@@ -649,7 +635,7 @@ fn prepare_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         mana: ab.mana,
         parts: !ab.costs.is_empty() || afford::fed::begins(cx, (seat, slot), &ab)?,
         source_snow,
-        auto: false,
+        planned: false,
     })
 }
 
@@ -662,15 +648,15 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut body = r.body;
     let snow = if r.source_snow { flag::SOURCE_SNOW } else { 0 };
     if r.mana && !r.parts {
-        put(&mut body, FLAGS - H, &[flag::NO_STACK | snow]);
+        let planned = if r.planned { flag::PLANNED } else { 0 };
+        put(&mut body, FLAGS - H, &[flag::NO_STACK | snow | planned]);
         cx.push(FrameKind::Activate, stage::TOTAL, &body)?;
         return Ok(());
     }
     let h = open_mark_logged::<J, L, G>(cx.g, cx.log).map_err(StepError::Stall)?;
     put(&mut body, MARK - H, &h.0.to_le_bytes());
     let (fl, pc) = if r.mana {
-        let auto = if r.auto { flag::AUTO } else { 0 };
-        (flag::NO_STACK | flag::MARKED | snow | auto, stage::TOTAL)
+        (flag::NO_STACK | flag::MARKED | snow, stage::TOTAL)
     } else {
         (0, stage::PROPOSE)
     };
