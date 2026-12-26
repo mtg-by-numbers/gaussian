@@ -1,0 +1,42 @@
+# Layer 6 negated keyword-scope dependency on real cards (CR 122.1b, 613.1f,
+# 613.7c, 613.8a): an enchantment (Oracle id
+# ed01d5d7-8f34-47b3-9ca8-d82c242d38b4) whose static gives creatures without
+# flying reach is already on the battlefield when a spell (Oracle id
+# 04da8c46-9703-47f2-974b-c144464ec380) puts a flying counter on a ground
+# creature. The older static depends on the newer flying counter and waits for
+# it, so the creature has flying and does not keep reach.
+scenario a-real-flying-counter-drops-a-creature-from-a-without-flying-static
+cites 613.8a
+source cr-rule 613.8a
+seats 2
+format duel
+tag layer keyword counters oracle
+def "Stand-in Sphere" oracle ed01d5d7-8f34-47b3-9ca8-d82c242d38b4
+def "Stand-in Flight" oracle 04da8c46-9703-47f2-974b-c144464ec380
+def "Stand-in Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Sphere" as @sphere
+card p1 battlefield "Stand-in Cub" as @cub
+card p1 hand "Stand-in Flight" as @flight
+mana p1 {W}{W}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+has-keyword @cub reach
+not-keyword @cub flying
+
+[actions]
+p1 cast @flight target @cub
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 0
+zone @flight graveyard
+counter @cub flying 1
+has-keyword @cub flying
+not-keyword @cub reach

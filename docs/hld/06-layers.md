@@ -1200,6 +1200,7 @@ has the candidates the hand has (CR 601.2a, 601.2c).
 | `CONTROL_ENTRY` | 8 | some layer-2 `Control` part is live (only layer-2 `Control` parts set this bit; any `Control` part sets `CONTROLS`) | the seed's widening test (runs the entry loop only when set), the quiet test, and the build, which sets `CONTROL_REACHED` only when this bit is set |
 | `CONTROL_REACHED` | 16 | a static control entry's source can be reached by another control entry | the seed: when R is not empty, every layer-2 source joins R; and the quiet test of `ce`, which rebuilds to re-decide the bit when an attachment moves while it is set |
 | `FULL_WALK_ANY` | `1 << 17` | some live entry carries `flag::FULL_WALK` | the seed's widening test: R is the counting sources, their locked sets and the battlefield slots their scopes reach, without scanning the entry list; `seed_walk` gives the rest of the battlefield and graveyard segments their committed entry, so the count reads them without a walk |
+| `head::KEYWORD_SCOPE` (`FLAGS` bit 4) | `16` | some layer-6 entry's scope filter reads a keyword (`delta::keyword_reached`) | `walk_entries` at layer 6 (`dep::needs_counter_order` checks whether R holds a matching keyword counter and routes the run through `dep::order`, CR 122.1b, 613.7c, 613.8a) |
 
 </details>
 
@@ -1337,19 +1338,23 @@ within one store.
   membership), layer 5's colour entries when `COLOUR_REACHED` is set (a
   colour-filtered entry waits for a same-CDA-class colour-writing entry whose
   scratch trial application changes its scope membership, CR 613.8a, 613.1e),
-  layer 6's ability entries when `ABILITY_REACHED` is set (an
-  unstarted static entry waits for a same-CDA-class `RemoveAll` entry that
+  layer 6's ability entries when `ABILITY_REACHED` is set or when
+  `head::KEYWORD_SCOPE` is set and a slot in R holds a matching keyword counter
+  (an unstarted static entry waits for a same-CDA-class `RemoveAll` entry that
   reaches its source and sets `LOST_ALL` on a scratch copy of that source, CR
   613.8a, 613.6; `RemoveKeywords` is never a provider because `Program`
-  carries no static-to-keyword link, and keyword counters still advance
-  through each applied entry's own timestamp, CR 613.7c), and layer 7's
+  carries no static-to-keyword link; keyword counters stay outside the solver's
+  entry and group tables and act as providers through the existing timestamp
+  window, so any number of counters orders without a counter cap or fallback,
+  CR 122.1b, 613.7c, 613.8a), and layer 7's
   sublayers 7a–7d when `PT_REACHED` is set (a P/T-filtered entry waits for a
   same-sublayer, same-CDA-class P/T-writing entry whose scratch trial
   application changes its scope membership, CR 613.8a, 613.4; `+1/+1` and
   `-1/-1` counters still apply after the 7c entry run via `counter_pt`);
   loops fall back to timestamp order (613.8b), and waits are decided again
-  after each application (613.8c); more than 32 entries in a run is a capacity
-  stall, while a trial over more than 32 members runs again in windows of 32
+  after each application (613.8c); more than 256 entries or 64 distinct
+  effects in a run is a capacity stall, while a trial over more than 32
+  members runs again in windows of 32
   slots (`dep::trial::windowed`, #1994: a token army's anthem stalled four-seat
   games), each window's copies tried as one pass would. Layer 1a needs no ordering:
   a copy part reaches only its own object, so its membership never changes.

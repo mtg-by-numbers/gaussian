@@ -43,6 +43,9 @@ pub(super) struct Builder<'b> {
     pub(super) l4_types: u16,
     /// Whether any pushed entry is `Op::GrantStatic` (`head::GRANTS_STATIC`).
     pub(super) grants_static: bool,
+    /// Whether any pushed non-self, non-CDA layer-6 static can read another
+    /// object's keyword (gates `delta::keyword_reached`).
+    pub(super) has_l6_scope: bool,
 }
 
 impl Builder<'_> {

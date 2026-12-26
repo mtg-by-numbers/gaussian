@@ -345,10 +345,11 @@ pub(crate) fn unknown(orders: &[u8]) -> bool {
     u16_at(orders, head::FLAGS) & head::UNKNOWN != 0
 }
 
-/// Whether the last `ce` build saw an `Op::GrantStatic` entry.
+/// The `head::FLAGS` word written by `ce` (`CHANGED`, `WIDE`, `UNKNOWN`,
+/// `GRANTS_STATIC`, `KEYWORD_SCOPE`, and the departed-seats byte).
 #[inline]
-pub(crate) fn grants_static(orders: &[u8]) -> bool {
-    u16_at(orders, head::FLAGS) & head::GRANTS_STATIC != 0
+pub(crate) fn flags(orders: &[u8]) -> u16 {
+    u16_at(orders, head::FLAGS)
 }
 
 /// Whether every entry sourced by slot `si` was added since `chars` last
@@ -564,6 +565,9 @@ fn push_static_parts(
             }
         }
         b.mark(prog, Some(&p), p.layer);
+        if p.layer == layer::L6 && (p.filter.attached || (!p.filter.self_only && !p.cda)) {
+            b.has_l6_scope = true;
+        }
         b.push(CeEntry {
             src,
             ts,
@@ -603,9 +607,13 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     Ok(n)
 }
 
+/// `head::FLAGS` bits written by every `ce` build and preserved by `take_changed`.
+const BUILD_FLAGS: u16 = head::GRANTS_STATIC | head::KEYWORD_SCOPE;
+
 /// Builds the sorted entry list from the store and program into the entry
-/// region from entry `at` on; returns its length.
-fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u32, u16, bool), DeriveError> {
+/// region from entry `at` on; returns its length, `SPECIAL`, `DYN_CODES` and
+/// [`BUILD_FLAGS`].
+fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u32, u16, u16), DeriveError> {
     let effects = 32 * r.work.started.len();
     let out = r
         .parts
@@ -619,6 +627,7 @@ fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u32, u16, boo
         dyn_codes: 0,
         l4_types: 0,
         grants_static: false,
+        has_l6_scope: false,
     };
     let first = add_records(r.facts, r.prog, &mut b)?;
     statics::add(r.facts, r.prog, &mut b, first, effects)?;
@@ -632,9 +641,14 @@ fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u32, u16, boo
     if b.l4_types >= 2 && apart::types_reached(r.facts, r.prog, (b.out, b.n), special) {
         special |= head::special::TYPES_REACHED;
     }
+    let (kw_reached, kw_scope) = if b.has_l6_scope && r.prog.has_part_filters() {
+        delta::keyword_reached(r.prog, b.out, b.n)
+    } else {
+        (false, false)
+    };
     if (special & head::special::REMOVE_ALL != 0
         && delta::ability_reached(r.facts, r.prog, b.out, b.n))
-        || (b.n >= 2 && r.prog.has_part_filters() && delta::keyword_reached(r.prog, b.out, b.n))
+        || kw_reached
     {
         special |= head::special::ABILITY_REACHED;
     }
@@ -664,7 +678,9 @@ fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u32, u16, boo
     if history {
         special |= head::special::DYNAMIC | head::special::FULL_WALK_ANY;
     }
-    Ok((b.n, special, codes, b.grants_static))
+    let build_flags = (u16::from(b.grants_static) * head::GRANTS_STATIC)
+        | (u16::from(kw_scope) * head::KEYWORD_SCOPE);
+    Ok((b.n, special, codes, build_flags))
 }
 
 /// Rebuilds the entries from the store and program (06 "`ce` refresh"),
@@ -685,7 +701,7 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     let old_crown = old_word >> head::MONARCH_SEATS_SHIFT;
     let side = !r.full && old_n.saturating_mul(2) <= r.parts.ce_entries.len() / CeEntry::SIZE;
     // The new list beside the old; when it does not fit there, over it.
-    let ((n, special, dyn_codes, grants_static), side, spilled) =
+    let ((n, special, dyn_codes, ce_head_flags), side, spilled) =
         match side.then(|| build(r, old_n)) {
             Some(Ok(b)) => (b, true, false),
             Some(Err(DeriveError::Capacity(_))) => (build(r, 0)?, false, true),
@@ -713,8 +729,7 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     }
     let sum = sum::record_sum(r.facts, r.prog, special & sum::RISKY != 0);
     let o = &mut *r.parts.ce_orders;
-    let mut flags = (if side { u16_at(o, head::FLAGS) } else { 0 }) & !head::GRANTS_STATIC
-        | (u16::from(grants_static) * head::GRANTS_STATIC);
+    let mut flags = (if side { u16_at(o, head::FLAGS) } else { 0 }) & !BUILD_FLAGS | ce_head_flags;
     flags |= match diff {
         Diff::Same => 0,
         Diff::Narrow => head::CHANGED,
@@ -779,7 +794,7 @@ fn finish_orders(
         || sum != old_sum
         || u32_at(o, head::SPECIAL) != old_special
         || (u32_at(o, head::DYN_CODES) & 0x00FF_FFFF) != (old_word & 0x00FF_FFFF)
-        || (flags & head::GRANTS_STATIC) != (old_flags & head::GRANTS_STATIC);
+        || (flags & BUILD_FLAGS) != (old_flags & BUILD_FLAGS);
     if output_changed {
         derive::bump_ce_out(&mut r.parts.dr);
     }
