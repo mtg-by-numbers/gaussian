@@ -556,6 +556,14 @@ pub(super) fn line_by(x: &PayBy, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
         return r;
     }
     let who = super::player(&x.payer, t)?;
+    // CR 608.2b: a payer register can be dead (an illegal or unchosen target,
+    // or a gone object). Skip the whole payment when it is, leaving the result
+    // register dead so neither branch acts on it.
+    let guard = who.starts_with('r').then(|| {
+        let at = t.pc();
+        t.lines.resize(at + 3, String::new());
+        at
+    });
     // CR 608.2d, 118.12: a payer who is the ability's controller as it
     // resolves picks the one object from a list (`pay_chosen::by_fork`).
     let fork = if x.must {
@@ -589,10 +597,18 @@ pub(super) fn line_by(x: &PayBy, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
         Some(&x.payer),
         |_, _| (),
     )?;
-    match fork {
-        Some(f) => super::pay_chosen::by_join(&x.pay, f, k, c, t),
-        None => Ok(()),
+    if let Some(f) = fork {
+        super::pay_chosen::by_join(&x.pay, f, k, c, t)?;
     }
+    if let Some(at) = guard {
+        let end = t.pc();
+        if let Some(slot) = t.lines.get_mut(at..at + 3) {
+            slot[0] = format!("EQ r{k}, {who}, {who}");
+            slot[1] = format!("JUMP_IF r{k}, #{}", at + 3);
+            slot[2] = format!("JUMP #{end}");
+        }
+    }
+    Ok(())
 }
 
 /// Compiles "you may pay `x` for each `k` counter on this" into `t` (CR
@@ -659,7 +675,7 @@ pub(super) fn entry_pair(
 ) -> Result<u8, Refusal> {
     let j = ops(t).iter().filter(|o| !o.1).count();
     if let [CostPart::OneOf(opts)] = x.cost.parts.as_slice() {
-        return pair_one_of(opts, c, t, bit, j, who).map(|()| 0);
+        return pair_one_of(opts, c, t, bit, j, who);
     }
     if j >= MAX_PER_ROUTINE {
         return Err("compile:pay count".into());
@@ -690,7 +706,7 @@ fn pair_one_of(
     bit: u16,
     j: usize,
     who: Option<&PlayerRef>,
-) -> Result<(), Refusal> {
+) -> Result<u8, Refusal> {
     let [a, b] = opts else {
         return Err("engine:cost part one of arity".into());
     };
@@ -718,7 +734,7 @@ fn pair_one_of(
         "PAY_COST r{k}, #{}, #@F{off_b}",
         PAY_PHASE | payer | 1
     ));
-    Ok(())
+    Ok(k)
 }
 
 /// Whether the cost entry pay-family `line` names is mana alone (no leg but

@@ -352,3 +352,73 @@ fn may_wrapping_must_pay_and_reflexive_emits_optional_pay_without_choose_may() {
     assert_eq!(o_disc[at_disc - 2].op, Opcode::JumpIf, "{o_disc:?}");
     assert_eq!(o_disc[at_disc - 1].op, Opcode::Jump, "{o_disc:?}");
 }
+
+/// CR 608.2b, 118.12: a payment by a player read from a register (a target or
+/// a target's controller) is guarded by `EQ rK, who, who; JUMP_IF rK, #live;
+/// JUMP #end` so a dead payer register skips the payment without asking and
+/// leaves `rK` dead.
+#[test]
+fn register_payer_payment_guards_against_dead_payer_register() {
+    use gx_ir::filter::ObjRef;
+    use gx_ir::pay::PayBy;
+    let by = Effect::PayBy(Box::new(PayBy {
+        payer: PlayerRef::ControllerOf(ObjRef::Target(0)),
+        pay: Pay {
+            cost: Cost { parts: vec![two()] },
+        },
+        must: false,
+    }));
+    let c = compile(&body(vec![by]), &Subtypes::default()).expect("compiles");
+    let o = ops(&c);
+    let get = o
+        .iter()
+        .position(|i| i.op == Opcode::Get)
+        .expect("reads controller");
+    let Arg::Reg(who) = o[get].args[0] else {
+        panic!("{:?}", o[get]);
+    };
+    let ask = o
+        .iter()
+        .position(|i| i.op == Opcode::PayCost)
+        .expect("asks");
+    let Arg::Reg(k) = o[ask].args[0] else {
+        panic!("{:?}", o[ask]);
+    };
+    assert_eq!(o[get + 1].op, Opcode::Eq, "{o:?}");
+    assert_eq!(o[get + 1].args, [Arg::Reg(k), Arg::Reg(who), Arg::Reg(who)]);
+    assert_eq!(o[get + 2].op, Opcode::JumpIf, "{o:?}");
+    assert_eq!(o[get + 2].args[0], Arg::Reg(k));
+    assert_eq!(o[get + 2].args[1], Arg::Imm((get + 4) as u16));
+    assert_eq!(o[get + 3].op, Opcode::Jump, "{o:?}");
+    assert_eq!(o[get + 3].args[0], Arg::Imm((ask + 2) as u16));
+
+    // `OneOf` also patches its actual result register `k` (never `r0`).
+    let one = Effect::PayBy(Box::new(PayBy {
+        payer: PlayerRef::ControllerOf(ObjRef::Target(0)),
+        pay: Pay {
+            cost: Cost {
+                parts: vec![CostPart::OneOf(vec![
+                    Cost { parts: vec![two()] },
+                    Cost {
+                        parts: vec![CostPart::PayLife(gx_ir::value::Value::Fixed(2))],
+                    },
+                ])],
+            },
+        },
+        must: false,
+    }));
+    let c1 = compile(&body(vec![one]), &Subtypes::default()).expect("one-of compiles");
+    let o1 = ops(&c1);
+    let get1 = o1.iter().position(|i| i.op == Opcode::Get).expect("get");
+    let ask1 = o1
+        .iter()
+        .position(|i| i.op == Opcode::PayCost)
+        .expect("ask");
+    let last_pay = o1
+        .iter()
+        .rposition(|i| i.op == Opcode::PayCost)
+        .expect("last pay");
+    assert_eq!(o1[get1 + 1].op, Opcode::Eq, "{o1:?}");
+    assert_eq!(o1[get1 + 1].args[0], o1[ask1].args[0]);
+    assert_eq!(o1[get1 + 3].args[0], Arg::Imm((last_pay + 1) as u16));
+}

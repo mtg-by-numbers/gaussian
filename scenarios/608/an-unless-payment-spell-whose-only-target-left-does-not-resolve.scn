@@ -1,0 +1,55 @@
+# CR 608.2b: a single-target counterspell with an unless payment and a draw
+# (Oracle id 22000392-99e9-4927-a488-1bcb576f6275) does not resolve when its
+# only target leaves the stack first. Nobody is asked to pay, no mana is spent,
+# and no card is drawn.
+scenario an-unless-payment-spell-whose-only-target-left-does-not-resolve
+cites 608.2b
+source cr-rule 608.2b
+seats 4
+format commander
+tag resolve target cost oracle multiplayer
+def "Stand-in Tax" oracle 22000392-99e9-4927-a488-1bcb576f6275
+def "Stand-in Counter" oracle cc187110-1148-4090-bbb8-e205694a39f5
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Tax" as @tax
+card p2 hand "Stand-in Bear" as @spell
+card p4 hand "Stand-in Counter" as @ctr
+mana p1 {2}{U}{U}
+mana p2 {1}{G}{G}
+mana p4 {U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @spell
+p2 pass
+p3 pass
+p4 pass
+p1 cast @tax target @spell
+p1 pass
+p2 pass
+p3 pass
+p4 cast @ctr target @spell
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 priority
+zone @spell graveyard
+zone @tax graveyard
+zone @ctr graveyard
+count p1 hand 0
+pool p1 1
+pool p2 1
