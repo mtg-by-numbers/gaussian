@@ -74,7 +74,9 @@
 //! of the cards sent `TOP`: `NEXT_ON_TOP` (`act::NEXT_ON_TOP`, the card in
 //! `a`), the first position naming the next card drawn, the last position
 //! elided. The decode is the phase-one destinations in ref order and then the
-//! phase-two order.
+//! phase-two order. A look at the top of a library that splits the looked-at
+//! cards between the top and either the bottom or the graveyard (CR 701.20e,
+//! 401.4) uses the same `ARRANGE` sequence.
 //!
 //! `DIVISION` (`kind::DIVISION`, CR 601.2d, CR 510.1c) is one decision per
 //! point of damage: `ASSIGN` (`act::ASSIGN`) with the recipient in `b` (a
@@ -93,7 +95,9 @@
 //! attackers assign at once and fixes no order among them).
 //!
 //! `UNLESS` (`kind::UNLESS`, CR 118.12) is the two-option election: `PAY` (`act::PAY`) or `DECLINE`
-//! (`act::DECLINE`). The payment a `PAY` leads to is the ordinary payment decisions. When it can be
+//! (`act::DECLINE`). An optional non-object payment as a permanent enters whose decline modifies
+//! how it enters (CR 614.1c, 614.12a, 119.4) is also an `UNLESS` (`PAY` / `DECLINE`, purpose `0`).
+//! The payment a `PAY` leads to is the ordinary payment decisions. When it can be
 //! made in either of two ways ("sacrifice a permanent or discard a card"), the way is chosen first:
 //! a `CHOOSE` of `MODE` `0` and `1` in printed order, purpose `0`. A way that cannot be paid is not
 //! listed, so with one left nothing is asked. Where an optional or "unless" resolution effect lets
@@ -104,6 +108,8 @@
 //! payment. Between those two, an optional resolution act ("you may [act]. If/When you do, ...")
 //! with no consequence on declining is `CHOOSE` `YES` / `NO` (CR 608.2d), while `UNLESS` (`PAY` /
 //! `DECLINE`) is reserved for CR 118.12 "unless" elections whose decline has a consequence.
+//! An optional move of the single top card looked at from a library (CR 701.20e, 608.2d) chooses
+//! no object from a set and is `CHOOSE` `YES` / `NO`, purpose `0`.
 //! "You may have this enter as a copy of" (CR 614.1c, 707.2) is such a list. Cards their owner orders on one end of a library
 //! (CR 401.4) are one `PICK` each, the first put first, the last none; a library's top or bottom is `MODE` `0` or `1`. What a creature put onto the battlefield attacking attacks (CR 508.4, 508.7) is one `TARGET` per defender (`b` as in `ATTACK`).
 //! A pick of permanents to untap as an effect resolves ("untap up to two

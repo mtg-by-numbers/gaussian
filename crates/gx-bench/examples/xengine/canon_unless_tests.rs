@@ -53,6 +53,8 @@ pub(super) struct DivBook {
     pub(super) cost_pips: [u8; 8],
     pub(super) legs: Vec<gx_prog::spell::Leg>,
     pub(super) free: bool,
+    /// Card 2 (land) asks to pay 2 life on entry or enter tapped (`ENTER_PRICE_LINK`).
+    enter_price: bool,
 }
 
 /// The effect routines of card 1's enters trigger and its divided ability.
@@ -125,6 +127,7 @@ impl DivBook {
             cost_pips: [0; 8],
             legs: Vec::new(),
             free: false,
+            enter_price: false,
         }
     }
 
@@ -161,6 +164,26 @@ impl DivBook {
 impl Program for DivBook {
     fn face(&self, card: u16, face: u8) -> Face {
         self.base.face(card, face)
+    }
+
+    fn has_entries(&self) -> bool {
+        self.enter_price
+    }
+
+    fn entry(&self, card: u16, face: u8) -> gx_prog::enter::Entry {
+        if self.enter_price && card == 1 && face == 0 {
+            gx_prog::enter::Entry {
+                reveal: gx_prog::spell::Cond {
+                    kind: gx_prog::spell::cond::LIFE,
+                    cmp: gx_prog::filter::cmp::GE,
+                    value: 2,
+                    ..gx_prog::spell::Cond::NONE
+                },
+                ..gx_prog::enter::Entry::NONE
+            }
+        } else {
+            self.base.entry(card, face)
+        }
     }
 
     fn spell(&self, card: u16, face: u8) -> Option<Spell<'_>> {
@@ -624,6 +647,79 @@ fn a_divided_activation_is_posed_as_a_division() {
     let (trace, shares) = divided_run(&book);
     assert_eq!(divisions(&trace).len(), 2, "{trace}");
     assert_eq!(shares[0] + shares[1], 4, "{trace}");
+}
+
+/// CR 614.1c, 614.12a, 119.4: an entering permanent's optional life payment
+/// ("as this enters, you may pay 2 life; if you don't, it enters tapped") is
+/// posed as `kind::UNLESS` (`PAY` / `DECLINE`, purpose 0), not `CHOOSE MODE`.
+#[test]
+fn entering_life_payment_is_posed_as_unless() {
+    use gx_state::event::EmitStore;
+    use gx_state::zone::{self, status};
+    let mut book = DivBook::build(0, false);
+    book.enter_price = true;
+    let mut seen = [false; 2];
+    for seed in 1u64..40 {
+        with_session(&book, |sess, mut o| {
+            sess.seed = seed;
+            sess.pols = (0..4)
+                .map(|s| SeatPolicy::new(CanonKind::Random, seed, s))
+                .collect();
+            let ask = loop {
+                let Outcome::Decision(d) = o else {
+                    panic!("{o:?}")
+                };
+                let mut buf = [0u32; 1024];
+                let n = sess.list_codes(&d, &mut buf);
+                if let Some(i) = buf[..n]
+                    .iter()
+                    .position(|&c| matches!(decode(c), Action::PlayLand { .. }))
+                {
+                    let Outcome::Decision(ask) = sess.apply_native(&d, i as u16).expect("play")
+                    else {
+                        panic!("expected entering life payment");
+                    };
+                    break ask;
+                }
+                o = sess.apply_native(&d, 0).expect("step");
+            };
+            let seat = ask.answerer;
+            assert!(sess.is_unless_ask(&ask));
+            let _ = sess.handle_unless(ask).expect("handle unless");
+            let rec = sess
+                .out
+                .trace
+                .lines()
+                .filter_map(|l| match parse_line(l) {
+                    Ok(Record::Decision(r)) => Some(r),
+                    _ => None,
+                })
+                .next_back()
+                .expect("UNLESS decision written");
+            assert_eq!((rec.kind, rec.purpose), (kind::UNLESS, 0));
+            assert_eq!(
+                options_of(&sess.out.trace, rec.k),
+                [pack(act::PAY, 0, 0, 0, 0), pack(act::DECLINE, 0, 0, 0, 0)]
+            );
+            let r = EmitStore::regions(sess.g);
+            let life = r.seats[usize::from(seat)].life;
+            let bf = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
+            let tapped = r.slots[usize::from(bf[0])].status & status::TAPPED != 0;
+            assert_eq!(
+                (life, tapped),
+                if rec.chosen == 0 {
+                    (38, false)
+                } else {
+                    (40, true)
+                }
+            );
+            seen[usize::from(rec.chosen)] = true;
+        });
+        if seen == [true, true] {
+            break;
+        }
+    }
+    assert_eq!(seen, [true, true], "both PAY and DECLINE tested");
 }
 
 #[path = "canon_pay_shape_tests.rs"]

@@ -128,6 +128,14 @@ fn told_order(have: &[u16], theirs: &Supplied, left: usize) -> Option<(Vec<u16>,
 }
 
 impl<P: Program> CanonSession<'_, P> {
+    /// Every seat's hand slots, in zone order.
+    fn hand_slots(&mut self) -> Vec<Vec<u16>> {
+        let r = EmitStore::regions(self.g);
+        (0..r.n)
+            .map(|s| zone::segment(r.order, r.zones, r.index, zone::hand(s)).to_vec())
+            .collect()
+    }
+
     /// Applies one answer, with the partner's random results where it has them.
     pub(super) fn apply_followed(&mut self, d: &Decision, idx: u16) -> Result<Outcome, StepError> {
         let any = |f: &crate::canon_shuffle_follow::ShuffleFollow| f.any(self.k);
@@ -136,8 +144,9 @@ impl<P: Program> CanonSession<'_, P> {
         }
         let saved = crate::canon_state::Saved::take(self.g, self.d, self.x);
         let (rng, mark) = (self.rng.clone(), self.out.chance.mark());
+        let hands = self.hand_slots();
         let first = self.apply_own(d, idx)?;
-        let Some(draws) = self.out.chance.step_draws(mark) else {
+        let Some(draws) = self.out.chance.step_draws(mark, &hands) else {
             return Ok(first);
         };
         let picks = draws
@@ -201,12 +210,12 @@ impl<P: Program> CanonSession<'_, P> {
         for w in draws {
             match w {
                 StepDraw::Flip { .. } => {}
-                StepDraw::Pick { seat, bound, .. } => {
+                StepDraw::Pick {
+                    seat, bound, hand, ..
+                } => {
                     let theirs = self.out.chance.follow.as_ref()?.discards(*seat, self.k);
-                    let r = EmitStore::regions(self.g);
-                    let seat = usize::from(*seat);
-                    let hand = zone::segment(r.order, r.zones, r.index, zone::hand(seat)).to_vec();
-                    let hand: Vec<u16> = hand.into_iter().filter(|s| !gone.contains(s)).collect();
+                    let hand: Vec<u16> =
+                        hand.iter().copied().filter(|s| !gone.contains(s)).collect();
                     // Only a pick from the whole hand: the cost's filter is not known here.
                     if hand.len() != *bound as usize {
                         return None;

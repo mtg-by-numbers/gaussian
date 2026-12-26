@@ -71,11 +71,11 @@ fn before_picks(order: &[u16], picks: &[u32]) -> Option<Vec<u16>> {
     Some(v)
 }
 
-/// A row that moves cards through a library (CR 401, 701.24a).
+/// A row that moves cards through a library or hand (CR 401, 701.24a).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum LibOp {
-    /// The top card of the seat's library left (a draw).
-    Top(u8),
+    /// The top card of the seat's library left (a draw into hand).
+    Top(u8, u16),
     /// A slot left every library (cast from one, or moved on).
     Out(u16),
     /// A slot moved to `to` at `pos`; a library destination takes it in.
@@ -211,7 +211,7 @@ impl Default for ChanceLog {
 /// Applies one library row to `libs`.
 fn apply_op(libs: &mut [Vec<u16>], op: LibOp) {
     match op {
-        LibOp::Top(seat) => {
+        LibOp::Top(seat, _) => {
             if let Some(l) = libs.get_mut(usize::from(seat))
                 && !l.is_empty()
             {
@@ -454,7 +454,8 @@ impl FullLog for ChanceLog {
                 }));
             }
             Some(EventKind::Draw) if ev.a != 0 => {
-                self.rows.push(Row::Lib(LibOp::Top(ev.seat())));
+                let slot = ObjRef::from_u32(ev.a).slot;
+                self.rows.push(Row::Lib(LibOp::Top(ev.seat(), slot)));
             }
             Some(EventKind::PushSpell) => {
                 let slot = ObjRef::from_u32(ev.a).slot;
