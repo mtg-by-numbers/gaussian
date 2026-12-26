@@ -19,15 +19,16 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
-use super::m1_thisway::{Swap, body_map, with};
+use super::m1_thisway::{Swap, body_map, index, with};
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::instructions;
-use crate::lower::filter::set;
+use crate::lower::filter::set as filter_set;
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::ability::Ability;
 use gx_ir::discard::Discard;
 use gx_ir::effect::Effect;
+use gx_ir::filter::{Filter, ObjSet, Zone};
 
 /// The parser kinds this lane lowers: none globally (`Operation::Reveal` and
 /// `Operation::DiscardObjects` are exempted per ability by [`exempt`]).
@@ -37,18 +38,19 @@ pub const KINDS: &[&str] = &[];
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
     effect: Some(effect),
+    set: Some(set),
     exempt: Some(exempt),
     ..Hooks::NONE
 };
 
 /// The member `m1_thisway` reads for the effect index.
 const EFFECT: &str = "effect";
-/// The marker set on `Transition` nodes resolved to a single-card `Draw`.
+/// The marker set on `Transition` nodes resolved to a fixed-count `Draw`.
 const DRAWN: &str = "drawn";
 
-/// Whether `inst` is a single-card `Draw` (`players: One(_)`, `amount: Constant(1)`)
-/// with `result == r`.
-fn is_single_draw(inst: &Value, r: i64) -> bool {
+/// Whether `inst` is a fixed-count `Draw` (`players: One(_)`, `amount: Constant(n)`
+/// with `n >= 1`) with `result == r`.
+fn is_fixed_draw(inst: &Value, r: i64) -> bool {
     if kind(inst) != Some("Effect") {
         return false;
     }
@@ -63,13 +65,15 @@ fn is_single_draw(inst: &Value, r: i64) -> bool {
     let oa = args(op);
     let players = oa.get("players").unwrap_or(&Value::Null);
     let amount = oa.get("amount").unwrap_or(&Value::Null);
-    kind(players) == Some("One") && kind(amount) == Some("Constant") && args(amount).int() == Some(1)
+    kind(players) == Some("One")
+        && kind(amount) == Some("Constant")
+        && args(amount).int().is_some_and(|n| n >= 1)
 }
 
-/// The effect index of the single-card `Draw` before `j` with `result == r`,
+/// The effect index of the fixed-count `Draw` before `j` with `result == r`,
 /// when it lowers to exactly one effect.
 fn draw_index(ins: &[Value], j: usize, r: i64) -> Result<Option<i64>, Refusal> {
-    let Some(i) = ins[..j].iter().position(|x| is_single_draw(x, r)) else {
+    let Some(i) = ins[..j].iter().position(|x| is_fixed_draw(x, r)) else {
         return Ok(None);
     };
     let before = instructions(&ins[..i])?.len();
@@ -106,18 +110,43 @@ fn ability(a: &Value) -> Answer<Ability> {
     }
 }
 
-/// `Reveal` and `DiscardObjects` on a resolved single-card `Draw` transition.
+/// Whether `v` is `InZone { zone: Hand, objects: Transition(DRAWN) }`.
+fn is_drawn_in_hand(v: &Value) -> bool {
+    if kind(v) != Some("InZone") {
+        return false;
+    }
+    let a = args(v);
+    a.get("zone").and_then(Value::str) == Some("Hand")
+        && a.get("objects")
+            .is_some_and(|t| kind(t) == Some("Transition") && t.get(DRAWN).is_some())
+}
+
+/// `InZone { zone: Hand, objects: Transition(DRAWN) }` lowered to
+/// `ObjSet::MovedWhere(i, Filter::Zone(Zone::Hand))` (CR 121.6c, 400.7, 608.2c).
+fn set(v: &Value) -> Answer<ObjSet> {
+    if !is_drawn_in_hand(v) {
+        return None;
+    }
+    let t = args(v).get("objects").unwrap_or(&Value::Null);
+    crate::fields::read(args(t));
+    Some(index(t).map(|i| ObjSet::MovedWhere(i, Box::new(Filter::Zone(Zone::Hand)))))
+}
+
+/// `Reveal` and `DiscardObjects` on a resolved `Draw` transition (bare or in hand).
 fn effect(k: &str, a: &Value) -> Answer<Effect> {
     if !matches!(k, "Reveal" | "DiscardObjects") {
         return None;
     }
     let objects = a.get("objects").unwrap_or(&Value::Null);
-    if kind(objects) != Some("Transition") || objects.get(DRAWN).is_none() {
+    let bare = kind(objects) == Some("Transition") && objects.get(DRAWN).is_some();
+    if !bare && !(k == "Reveal" && is_drawn_in_hand(objects)) {
         return None;
     }
     Some(match k {
-        "Reveal" => set(objects).map(Effect::Reveal),
-        "DiscardObjects" => set(objects).map(|s| Effect::Discard(Box::new(Discard::Objects(s)))),
+        "Reveal" => filter_set(objects).map(Effect::Reveal),
+        "DiscardObjects" => {
+            filter_set(objects).map(|s| Effect::Discard(Box::new(Discard::Objects(s))))
+        }
         _ => unreachable!(),
     })
 }
@@ -217,10 +246,18 @@ fn map_node(v: &Value, f: &mut dyn FnMut(&Value) -> Swap<Value>) -> Swap<Value> 
     }
 }
 
-/// Marks a `Transition { phase: After, result: r }` (directly or inside
-/// `Matching`) when `r` names an earlier single-card `Draw` in `ins[..j]`.
+/// Marks a `Transition { phase: After, result: r }` (directly, inside
+/// `Matching`, or inside `InZone { zone: Hand }`) when `r` names an earlier
+/// fixed-count `Draw` in `ins[..j]`.
 fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     if kind(n) == Some("Matching") {
+        let t = args(n).get("objects").unwrap_or(&Value::Null);
+        let Some(marked) = mark_transition(ins, j, t)? else {
+            return Ok(None);
+        };
+        return Ok(Some(with(n, "args", with(args(n), "objects", marked))));
+    }
+    if kind(n) == Some("InZone") && args(n).get("zone").and_then(Value::str) == Some("Hand") {
         let t = args(n).get("objects").unwrap_or(&Value::Null);
         let Some(marked) = mark_transition(ins, j, t)? else {
             return Ok(None);
@@ -251,11 +288,12 @@ fn mark_transition(ins: &[Value], j: usize, t: &Value) -> Swap<Value> {
 }
 
 /// Extracts the own top-level instruction slice of a spell, activated or
-/// triggered ability (unwrapping `WithPresentation`).
+/// triggered ability (unwrapping `WithPresentation` and `DungeonRoom`).
 fn own_instructions(a: &Value) -> Option<&[Value]> {
     let x = args(a);
     match kind(a) {
         Some("WithPresentation") => own_instructions(x.get("ability").unwrap_or(&Value::Null)),
+        Some("DungeonRoom") => own_instructions(x.get("body").unwrap_or(&Value::Null)),
         Some("Spell" | "Activated" | "Triggered") => {
             let own = match kind(a) {
                 Some("Spell") => crate::lower::null(x.get("announcement").and_then(|n| n.get("modes"))),
@@ -275,20 +313,28 @@ fn own_instructions(a: &Value) -> Option<&[Value]> {
     }
 }
 
-/// Whether `objects` is `Transition { phase: After, result: r }` naming an
-/// earlier single-card `Draw` in `ins[..j]`.
+/// Whether `objects` is `Transition { phase: After, result: r }` (or
+/// `InZone { zone: Hand }` wrapping one) naming an earlier fixed-count `Draw`
+/// in `ins[..j]`.
 fn is_drawn_transition(ins: &[Value], j: usize, objects: &Value) -> bool {
-    if kind(objects) != Some("Transition") {
+    let t = if kind(objects) == Some("InZone")
+        && args(objects).get("zone").and_then(Value::str) == Some("Hand")
+    {
+        args(objects).get("objects").unwrap_or(&Value::Null)
+    } else {
+        objects
+    };
+    if kind(t) != Some("Transition") {
         return false;
     }
-    let ta = args(objects);
+    let ta = args(t);
     if ta.get("phase").and_then(Value::str) != Some("After") {
         return false;
     }
     let Some(r) = ta.get("result").and_then(Value::int) else {
         return false;
     };
-    ins[..j].iter().any(|x| is_single_draw(x, r))
+    ins[..j].iter().any(|x| is_fixed_draw(x, r))
 }
 
 /// Checks every occurrence of `op_kind` (`"Reveal"` or `"DiscardObjects"`)

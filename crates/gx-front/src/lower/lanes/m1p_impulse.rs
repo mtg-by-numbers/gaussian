@@ -301,12 +301,63 @@ fn pairs(ins: &[Value]) -> Result<Option<Value>, Refusal> {
 /// is whether a pick stood between.
 pub(super) fn permission_after<'a>(ins: &'a [Value], i: usize, top: &Top<'_>) -> Option<(&'a Value, i64, bool)> {
     let next = ins.get(i + 1)?;
-    if permission_of(next).is_some() && reads(next, top.result) {
+    if (permission_of(next).is_some() && reads(next, top.result))
+        || play_cards_of(next, top.result).is_some()
+    {
         return Some((next, top.result, false));
     }
     let res = pick_of(next, top.result)?;
     let after = ins.get(i + 2).filter(|n| permission_of(n).is_some() && reads(n, res))?;
     Some((after, res, true))
+}
+
+/// A bare `PlayCards` permission over the cards of exile `r` ("you may play
+/// them", with no duration, normal cost, lands or spells, CR 406.1, 611.2a).
+fn play_cards_of(inst: &Value, r: i64) -> Option<&Value> {
+    if kind(inst) != Some("Effect") {
+        return None;
+    }
+    let op = args(inst).get("operation")?;
+    if kind(op) != Some("PlayCards") {
+        return None;
+    }
+    let a = args(op);
+    if a.get("action").and_then(Value::str) != Some("Either") {
+        return None;
+    }
+    let actor = a.get("actor")?;
+    if kind(actor) != Some("One") || kind(args(actor)) != Some("AbilityController") {
+        return None;
+    }
+    let (cost, into_exile) = crate::lower::play::plain_terms(a)?;
+    if cost.str() != Some("Normal") || !matches!(into_exile, Value::Bool(false)) {
+        return None;
+    }
+    let count = a.get("count")?;
+    let count_ok = count.str() == Some("AnyNumber")
+        || crate::lower::ability::count_one(count).ok() == Some(1);
+    if !count_ok {
+        return None;
+    }
+    let node = play_cards_node(a.get("cards")?)?;
+    let same = matches!(kind(node), Some("Result" | "Transition"))
+        && args(node).get("result").and_then(Value::int) == Some(r)
+        && args(node).get("phase").and_then(Value::str) == Some("After")
+        && (kind(node) != Some("Result")
+            || args(node).get("index").and_then(Value::int) == Some(0));
+    same.then_some(a)
+}
+
+/// The transition or result node inside a `PlayCards` `cards` field: bare,
+/// `One`, or `InZone { zone: Exile, objects }`.
+fn play_cards_node(cards: &Value) -> Option<&Value> {
+    if kind(cards) == Some("InZone") {
+        let z = args(cards);
+        return (z.get("zone").and_then(Value::str) == Some("Exile"))
+            .then(|| z.get("objects"))
+            .flatten();
+    }
+    Some(cards_node(cards))
 }
 
 /// The result of an instruction that has the controller choose exactly one of
@@ -538,9 +589,16 @@ fn looks(inst: &Value) -> Result<bool, Refusal> {
 
 /// Whether the permission is over every card of the exile's result, not one.
 fn all_of(inst: &Value) -> bool {
-    permission_of(inst)
+    let from_perm = permission_of(inst)
         .and_then(|p| p.get("cards"))
-        .is_some_and(|c| kind(cards_node(c)) == Some("Transition"))
+        .is_some_and(|c| kind(cards_node(c)) == Some("Transition"));
+    let from_play = (kind(inst) == Some("Effect"))
+        .then(|| args(inst).get("operation"))
+        .flatten()
+        .filter(|op| kind(op) == Some("PlayCards"))
+        .and_then(|op| play_cards_node(args(op).get("cards")?))
+        .is_some_and(|n| kind(n) == Some("Transition"));
+    from_perm || from_play
 }
 
 /// Whether the permission's cards are the result `r` of the exile before it.
@@ -641,6 +699,16 @@ fn permission_shape(p: &Value) -> Result<Shape<'_>, Refusal> {
 /// The window the pair's permission names, or the shape refusal for any part
 /// this lane does not lower. `r` is the exile's result (`WhileExiled` names it).
 fn until_of(inst: &Value, r: i64) -> Result<Window, Refusal> {
+    if let Some(a) = play_cards_of(inst, r) {
+        crate::lower::play::read_terms(a);
+        return Ok(Window {
+            until: "held",
+            cast_only: false,
+            any: false,
+            colour: false,
+            condition: None,
+        });
+    }
     let deny = || shape("impulse permission");
     let op = args(inst).get("operation").ok_or_else(deny)?;
     let a = args(op);

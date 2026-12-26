@@ -2,9 +2,32 @@
 
 use gx_front::lower::Lowered;
 use gx_front::lower::index::Index;
+use gx_front::ogram::Release;
 use gx_prog::card::DeckFacts;
 use gx_prog::table::NameId;
 use std::collections::{BTreeMap, BTreeSet};
+
+/// Appends the release's dungeon cards from outside the game when any card in
+/// `cards` ventures into the dungeon (CR 309.2, 701.49a), after `defs` so card
+/// ids `1..=defs.len()` do not shift.
+pub(super) fn append_dungeons(release: &Release, cards: &mut Vec<Lowered>) {
+    if !cards
+        .iter()
+        .any(|l| l.kinds.contains("KeywordAction::Venture"))
+    {
+        return;
+    }
+    if let Ok(ds) = gx_front::lower::dungeon::cards(release) {
+        let have: BTreeSet<&str> = cards.iter().map(|l| l.oracle_id.as_str()).collect();
+        let extra: Vec<Lowered> = ds
+            .cards
+            .iter()
+            .filter(|d| !have.contains(d.oracle_id.as_str()))
+            .cloned()
+            .collect();
+        cards.extend(extra);
+    }
+}
 
 /// Appends the lowered melded back card for any complete meld pair in `cards`
 /// whose combined card is not already listed (CR 701.42a, 713.1), so callers

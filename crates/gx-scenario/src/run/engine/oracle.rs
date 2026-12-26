@@ -539,6 +539,7 @@ pub(super) fn build(
                 Err(e) => return Err(at(i, refused(format!("oracle id {id}: {e:?}")))),
             }
         }
+        facts::append_dungeons(&opened.release, &mut cards);
         facts::append_meld_results(&opened.index, &mut cards);
         use gx_front::ir::ability::{Ability, Repl};
         use gx_front::ir::shield::DamageHow;

@@ -224,7 +224,7 @@ fn kinds(chooser: KindsChooser, up_to: bool) -> Body {
             chooser,
             kinds: vec![Filter::Type(CardType::Artifact), Filter::Type(CardType::Creature)],
             pick: any.clone(),
-            rest: any,
+            rest: Some(any),
             up_to,
             act: ChooseActKind::Sacrifice,
         }))],

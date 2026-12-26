@@ -76,29 +76,19 @@ fn a_dungeon_face_is_a_program_dungeon_with_a_trigger_per_room() {
 const VENTURE_SPELL: &str = "8cd88e87-6585-437a-bcad-b494fffc0544";
 
 #[test]
-fn a_venture_card_compiles_only_beside_a_dungeon_of_the_program() {
-    // Hand-built: a venture with no dungeon in the book refuses by name.
-    let venture = lowered(Card {
-        types: vec![CardType::Sorcery],
-        abilities: vec![Ability::Spell(Body {
-            effects: vec![Effect::Venture(PlayerRef::You)],
-            ..Body::default()
-        })],
-        ..Card::default()
-    });
-    let err = RealBook::of(&[&venture]).err().expect("refused");
-    assert!(err.to_string().contains("engine:venture without a dungeon"), "{err}");
-    // The release's own card: it compiles only if the program holds a dungeon.
-    // No real dungeon lowers yet; the day one does, this check lifts the refusal.
+fn a_venture_card_compiles_beside_the_release_dungeons() {
     let Some(rel) = pinned_cards::release("real_dungeon") else {
         return;
     };
-    let cards = pinned_cards::lower_ids(&rel, &[VENTURE_SPELL]);
+    let ds = gx_front::lower::dungeon::cards(&rel).expect("dungeons read");
+    assert!(ds.left_out.is_empty(), "left out: {:?}", ds.left_out);
+    assert_eq!(ds.cards.len(), 4);
+    let mut cards = pinned_cards::lower_ids(&rel, &[VENTURE_SPELL]);
+    cards.extend(ds.cards.iter().cloned());
     let refs: Vec<&Lowered> = cards.iter().collect();
-    if let Ok(book) = RealBook::of(&refs) {
-        assert!(
-            !book.dungeons().is_empty(),
-            "a venture card compiled while the program has no dungeon"
-        );
-    }
+    let book = RealBook::of(&refs).expect("venture card and all four dungeons compile");
+    let prog_ds = book.dungeons();
+    assert_eq!(prog_ds.len(), 4);
+    assert_eq!(prog_ds.iter().filter(|d| !d.named).count(), 3);
+    assert_eq!(prog_ds.iter().filter(|d| d.named).count(), 1);
 }

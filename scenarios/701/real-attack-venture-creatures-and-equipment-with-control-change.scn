@@ -1,0 +1,180 @@
+# Real attack-trigger venture creatures and equipment (Oracle ids
+# 9ae30bd5-b638-4647-b59d-ffe08e77c182, 6aac0ae4-d9a7-4c40-a39e-229186c84d74,
+# ff8d3532-bf4f-4209-ac01-351ddc9b9423, a1c8b833-8c74-4f95-8a47-1dd41ef99361):
+# flying and reach in combat, deathtouch with first strike during your turn only,
+# pack tactics below and at total power 6, and equipment (+1/+1, equip {3},
+# attack venture whose controller stays the equipment's controller after a change
+# of control of the equipped creature) (CR 701.49a, 702.2b, 702.9b, 702.17b).
+scenario real-attack-venture-creatures-and-equipment-with-control-change
+cites 701.49a 702.2b 702.9b 702.17b
+source cr-rule 701.49a
+seats 2
+format duel
+tag keyword-action combat equipment control oracle
+
+def "Sky Ally" oracle 9ae30bd5-b638-4647-b59d-ffe08e77c182
+def "Bold Knight" oracle 6aac0ae4-d9a7-4c40-a39e-229186c84d74
+def "Pack Ranger" oracle ff8d3532-bf4f-4209-ac01-351ddc9b9423
+def "Torch Gear" oracle a1c8b833-8c74-4f95-8a47-1dd41ef99361
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Heavy Beast" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+def "Take Mind" oracle 5912546a-acc2-448c-b042-64bdac5ec129
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+autopay
+card p2 battlefield "Blue Isle" x 6
+card p1 battlefield "Bold Knight" as @knight2
+card p1 battlefield "Sky Ally" as @ally
+card p1 battlefield "Bold Knight" as @knight
+card p1 battlefield "Pack Ranger" as @ranger
+card p1 battlefield "Torch Gear" as @torch
+card p1 battlefield "Plain Cub" as @cub
+card p2 battlefield "Pack Ranger" as @p2ranger
+card p2 battlefield "Heavy Beast" as @p2beast
+card p2 battlefield "Plain Cub" as @p2cub
+card p2 hand "Take Mind" as @steal
+card p1 library "Plain Cub" as @t1
+card p1 library "Plain Cub" x 11
+card p2 library "Plain Cub" x 12
+mana p1 {10}
+turn p1 main1 number 3
+priority p1
+
+# Equip Torch Gear onto @cub (+1/+1 -> 3/3).
+[actions]
+p1 activate @torch ability 0 target @cub
+p1 pass
+p2 pass
+
+[expect]
+power @cub 3
+toughness @cub 3
+
+# Combat 1: attack with @ally (3/3 flying), @knight (1/1 deathtouch + first strike on your turn), @ranger (2/3 reach + pack tactics; total power 3+1+2+3=9 >= 6!), and @cub (equipped with @torch -> triggers @torch!).
+# 4 attack triggers fire (ally, knight, ranger, torch): order them and resolve all 4 into dungeon 0 rooms 1 -> 2 -> 3 -> 5.
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 attack @ally p2
+p1 attack @knight p2
+p1 attack @ranger p2
+p1 attack @cub p2
+p1 order 0
+p1 order 1
+p1 order 2
+p1 pass
+p2 pass
+p1 choose 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose done
+p1 pass
+p2 pass
+p1 choose 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose done
+p1 choose @t1
+p1 pass
+p2 pass
+
+[expect]
+venture-room p1 5
+decision p2 blockers blockers
+# @p2ranger (reach) CAN block @ally (flying); @p2cub (no reach/flying) CANNOT block @ally!
+offered block @p2ranger @ally
+not-offered block @p2cub @ally
+
+# Block @knight with @p2beast (4/4): @knight has first strike on p1's turn + deathtouch -> kills @p2beast in first strike step and survives!
+[actions]
+p2 block @p2beast @knight
+p2 block done
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @p2beast graveyard
+zone @knight battlefield
+
+# p2's turn: p2 casts Take Mind on @cub (equipped with p1's @torch), then attacks with @p2cub (and on a later turn @cub).
+# Also @knight blocks @p2cub on p2's turn: @knight does NOT have first strike on p2's turn, so both die!
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 cast @steal target @cub
+p2 pass
+p1 pass
+
+[expect]
+controller @cub p2
+controller @torch p1
+
+# Pass to p2 combat: p2 attacks with @p2ranger (power 2 < 6 -> Pack Tactics does NOT trigger!). @knight blocks @p2ranger -> no first strike on p2's turn -> both die!
+[actions]
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 attack @p2ranger p1
+p2 attack done
+p2 pass
+p1 pass
+
+[expect]
+# Pack tactics did NOT trigger (total attacking power 2 < 6): p2 has no dungeon.
+venture-room p2 0
+decision p1 blockers blockers
+
+[actions]
+p1 block @knight2 @p2ranger
+p2 pass
+p1 pass
+
+[expect]
+zone @knight2 graveyard
+zone @p2ranger graveyard
+
+# Pass to p2's next turn so @cub (now controlled by p2, still equipped with p1's @torch) attacks -> p1 (equipment's controller!) ventures, NOT p2!
+[actions]
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack @cub p1
+p2 attack done
+p2 pass
+p1 pass
+p1 choose 0
+p2 pass
+p1 pass
+
+[expect]
+# p1 advanced from room 5 to room 6 because p1 still controls @torch; p2 still has no dungeon!
+venture-room p1 6
+venture-room p2 0

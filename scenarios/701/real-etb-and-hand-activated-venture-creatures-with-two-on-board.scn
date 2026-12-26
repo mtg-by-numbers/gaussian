@@ -1,0 +1,214 @@
+# Real venture creatures (Oracle ids 21a86dcd-03e3-409b-b214-5feed07db584 and
+# c16d5daf-4995-4342-815c-a6b29d594f26): the 3/6 Angel has flying, lifelink,
+# ventures when it or another nontoken creature you control enters (two on the
+# battlefield trigger twice; tokens do not trigger), and can be discarded from
+# hand for {W} to venture and gain 3 life. The 3/3 legend ventures on entry and,
+# when attacking, returns a creature card with mana value 3 or less from your
+# graveyard only if you have completed a dungeon (CR 701.49a, 309.7, 702.9b,
+# 702.15a).
+scenario real-etb-and-hand-activated-venture-creatures-with-two-on-board
+cites 701.49a 309.7 702.9b 702.15a
+source cr-rule 701.49a
+seats 2
+format duel
+tag keyword-action trigger combat oracle
+
+def "Sun Angel" oracle 21a86dcd-03e3-409b-b214-5feed07db584
+def "Clan Cleric" oracle c16d5daf-4995-4342-815c-a6b29d594f26
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Heavy Beast" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+def "Chalk Flat" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Dark Bog" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Green Vale" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+autopay
+card p1 battlefield "Chalk Flat" x 12
+card p1 battlefield "Dark Bog" x 2
+card p1 battlefield "Green Vale" x 2
+card p1 hand "Sun Angel" as @angel1
+card p1 hand "Sun Angel" as @angel2
+card p1 hand "Sun Angel" as @angel3
+card p1 hand "Clan Cleric" as @cleric
+card p1 hand "Plain Cub" as @cub
+card p1 graveyard "Plain Cub" as @dead1
+card p1 graveyard "Heavy Beast" as @dead_big
+card p2 battlefield "Plain Cub" as @p2cub
+card p1 library "Plain Cub" x 12
+card p2 library "Plain Cub" x 12
+turn p1 main1 number 3
+priority p1
+
+# Cast Clan Cleric -> ETB ventures into seven-room dungeon (option 1) room 1 (Scry 1).
+[actions]
+p1 cast @cleric
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose 1
+p1 pass
+p2 pass
+p1 choose done
+
+[expect]
+zone @cleric battlefield
+venture-room p1 1
+
+# Activate Sun Angel from hand ({W}, discard it): ventures -> arrow 0 room 2 (1/1 Goblin token) and gains 3 life!
+[actions]
+p1 activate @angel3 ability 0
+p1 choose @angel3
+p1 pass
+p2 pass
+p1 choose 0
+p1 pass
+p2 pass
+
+[expect]
+zone @angel3 graveyard
+life p1 23
+venture-room p1 2
+count p1 battlefield 18
+
+# Cast Sun Angel 1 -> ETB triggers itself -> arrow 0 room 4 (+1/+1 counter on @cleric).
+[actions]
+p1 cast @angel1
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose 0
+p1 choose @cleric
+p1 pass
+p2 pass
+
+[expect]
+zone @angel1 battlefield
+venture-room p1 4
+power @cleric 4
+
+# Turn 2 combat: attack with @cleric BEFORE completing a dungeon -> reanimate does NOT return @dead1!
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @cleric p2
+p1 attack done
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p2 block done
+p1 pass
+p2 pass
+
+[expect]
+zone @dead1 graveyard
+life p2 16
+dungeons-completed p1 0
+
+# Main 2: cast Sun Angel 2 -> BOTH Sun Angels trigger (two of them at once!):
+# Trigger 1 finishes room 7 (Draw 1 -> completes dungeon!);
+# Trigger 2 ventures into dungeon 1 room 1 (Scry 1)!
+[actions]
+p1 pass-to p1 main2
+p1 cast @angel2
+p1 pass
+p2 pass
+p1 order 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose 1
+p1 pass
+p2 pass
+p1 choose done
+
+[expect]
+zone @angel2 battlefield
+dungeons-completed p1 1
+venture-room p1 1
+
+# Cast Plain Cub (nontoken) -> BOTH Sun Angels trigger -> room 2 (1/1 Goblin token; token does NOT trigger Sun Angels!) then room 4 (+1/+1 counter on @cub).
+[actions]
+p1 cast @cub
+p1 pass
+p2 pass
+p1 order 0
+p1 pass
+p2 pass
+p1 choose 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose 0
+p1 choose @cub
+p1 pass
+p2 pass
+
+[expect]
+venture-room p1 4
+power @cub 3
+# No extra triggers fired from the Goblin token!
+decision p1 priority main2
+
+# Next turn: attack with @angel1 (flying: @p2cub cannot block; lifelink: p1 gains 3!) and @cleric (returns @dead1 from graveyard since dungeon is completed; @dead_big MV 4 is not offered!).
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @angel1 p2
+p1 attack @cleric p2
+p1 attack done
+p1 pass
+p2 pass
+
+[expect]
+offered choose @dead1
+not-offered choose @dead_big
+
+[actions]
+p1 choose @dead1
+# @dead1 entering triggers both Sun Angels!
+p1 order 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose 1
+p1 pass
+p2 pass
+p1 choose done
+p1 pass
+p2 pass
+
+[expect]
+zone @dead1 battlefield
+decision p2 blockers blockers
+not-offered block @p2cub @angel1
+offered block @p2cub @cleric
+
+[actions]
+p2 block done
+p1 pass
+p2 pass
+
+[expect]
+# @angel1 (3/6 lifelink) + @cleric (4/4) = 7 damage to p2 (16 - 7 = 9); p1 gains 3 from lifelink!
+life p2 9
+life p1 26

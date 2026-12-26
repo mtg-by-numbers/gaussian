@@ -92,15 +92,13 @@ fn a_room_that_does_not_lower_leaves_its_dungeon_out() {
     assert!(lower::judge(&schema, &f).is_err());
 }
 
-/// Every Dungeon face of the release is lowered or named as left out.
+/// Every Dungeon face of the release lowers whole (all four dungeons).
 #[test]
 fn each_release_dungeon_is_lowered_or_left_out_by_name() {
     let Some(rel) = release() else { return };
     let ds = dungeon::cards(&rel).expect("the faces read");
-    assert_eq!(ds.cards.len() + ds.left_out.len(), 4);
-    for (name, kinds) in &ds.left_out {
-        assert!(!name.is_empty() && !kinds.is_empty(), "{name}: {kinds:?}");
-    }
+    assert!(ds.left_out.is_empty(), "left out: {:?}", ds.left_out);
+    assert_eq!(ds.cards.len(), 4);
 }
 
 /// The release's flag of a dungeon a free venture never begins (CR 701.49d), on a

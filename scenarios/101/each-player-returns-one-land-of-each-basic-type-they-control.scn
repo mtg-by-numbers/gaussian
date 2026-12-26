@@ -1,0 +1,75 @@
+# Four seats. A real sorcery (Oracle id a7be1624-04cc-4ed5-8b05-63b633893dee):
+# each player chooses a land they control of each basic land type, then those
+# lands are returned to their owners' hands (CR 101.4). A player makes
+# all their choices in turn order starting with the active player; a dual land
+# with two basic land types can be chosen for both, and an unchosen second basic
+# land stays on the battlefield.
+scenario each-player-returns-one-land-of-each-basic-type-they-control
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag multiplayer apnap choose oracle
+
+def "Land Bounce" oracle a7be1624-04cc-4ed5-8b05-63b633893dee
+def "Chalk Flat" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Dual Shore" oracle 02418479-9455-417f-a6a1-004356faff37
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Green Vale" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Land Bounce" as @spell
+card p1 battlefield "Chalk Flat" as @p1p1
+card p1 battlefield "Chalk Flat" as @p1p2
+card p1 battlefield "Red Peak" as @p1m
+card p2 battlefield "Dual Shore" as @p2dual
+card p2 battlefield "Blue Isle" as @p2isle
+card p3 battlefield "Green Vale" as @p3f1
+card p3 battlefield "Green Vale" as @p3f2
+card p1 library "Green Vale" x 10
+card p2 library "Green Vale" x 10
+card p3 library "Green Vale" x 10
+card p4 library "Green Vale" x 10
+mana p1 {2}{U}
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# APNAP order: p1 chooses @p1p1 (Plains) and @p1m (Mountain).
+# Then p2 chooses @p2dual (Plains) and @p2dual again (Island, leaving @p2isle on board!).
+# Then p3 chooses @p3f1 (Forest, leaving @p3f2 on board!). p4 has no lands.
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @p1p1
+p1 choose @p1m
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @p2dual
+p2 choose @p2dual
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose @p3f1
+
+[expect]
+zone @p1p1 hand
+zone @p1m hand
+zone @p1p2 battlefield
+zone @p2dual hand
+zone @p2isle battlefield
+zone @p3f1 hand
+zone @p3f2 battlefield
