@@ -109,6 +109,10 @@ impl Driver<'_> {
         let &[code] = p.choices.as_slice() else {
             return Ok(None);
         };
+        // A sole player to choose is answered above.
+        if super::ordinals::slot_of(p, code).is_none() {
+            return Ok(None);
+        }
         let Some((seat, _)) = self.read()?.decision else {
             return Ok(None);
         };

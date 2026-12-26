@@ -10,7 +10,7 @@ use gx_core::legal::operand::OBJECT_BASE;
 use gx_oracle::vizier::Refusal;
 
 /// The object slot the choice `code` names at `p`; `None` for a player.
-fn slot_of(p: &PendingChoice, code: u32) -> Option<usize> {
+pub(super) fn slot_of(p: &PendingChoice, code: u32) -> Option<usize> {
     let slot = if p.topic == "library" {
         Some(code)
     } else {
