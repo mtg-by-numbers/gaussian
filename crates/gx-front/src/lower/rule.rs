@@ -91,7 +91,7 @@ use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::change::Change;
 use gx_ir::cost::ManaCost;
-use gx_ir::filter::{Filter, PlayerRef, PlayerSet};
+use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
 use gx_ir::rule::Rule;
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
@@ -126,7 +126,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "rule/17";
+pub const VERSION: &str = "rule/18";
 
 /// Whether `v` is the unrestricted filter: `"Any"` or `{"kind": "Any"}`.
 fn any(v: &Value) -> bool {
@@ -167,7 +167,10 @@ pub(in crate::lower) const fn is_blocker_check(r: &Rule) -> bool {
         | Rule::UntapEachOtherStep
         | Rule::FlashSpells(_)
         | Rule::CastFromGraveyard(_)
-        | Rule::NoCombatDamage => false,
+        | Rule::NoCombatDamage
+        | Rule::MustBlock
+        | Rule::MustBlockObject(_)
+        | Rule::MustAttackPlayer(_) => false,
     }
 }
 
@@ -397,6 +400,36 @@ fn require_attack(body: &Value) -> Result<Rule, Refusal> {
             Rule::MustAttackHostController
         });
     }
+    if let Some(("Players", players)) = single(body)
+        && let Ok(PlayerSet::One(p @ (PlayerRef::You | PlayerRef::Target(_)))) =
+            super::filter::player_set(players)
+    {
+        return Ok(if crate::toggle::on("must-attack-as-cant") {
+            Rule::CantAttack
+        } else {
+            Rule::MustAttackPlayer(p)
+        });
+    }
+    Err("RuleChange::RequireCombat".into())
+}
+
+/// Block branch of `RuleChange::RequireCombat` (CR 509.1c): "blocks each
+/// combat / this turn / this combat if able" (`Any`), or "blocks <object>
+/// this turn / this combat if able" (`SameObject` of source, target, or the
+/// triggering event's subject).
+fn require_block(body: &Value) -> Result<Rule, Refusal> {
+    if any(body) {
+        return Ok(Rule::MustBlock);
+    }
+    if tagged(body, "SameObject") {
+        let obj = args(body);
+        if kind(obj) == Some("EventSubject") && obj.obj().is_some_and(|p| p.len() == 1) {
+            return Ok(Rule::MustBlockObject(ObjRef::EventSubject));
+        }
+        if let Ok(r @ (ObjRef::Source | ObjRef::Target(_))) = super::filter::obj_ref(obj) {
+            return Ok(Rule::MustBlockObject(r));
+        }
+    }
     Err("RuleChange::RequireCombat".into())
 }
 
@@ -445,6 +478,7 @@ fn require_combat(v: &Value) -> Result<Rule, Refusal> {
     );
     match single(action) {
         Some(("Attack", body)) if at_least_one => require_attack(body),
+        Some(("Block", body)) if at_least_one => require_block(body),
         Some(("BeBlocked", body)) => require_be_blocked(body, amount, at_least_one),
         _ => Err("RuleChange::RequireCombat".into()),
     }

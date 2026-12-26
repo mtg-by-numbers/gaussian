@@ -86,13 +86,23 @@ fn a_set_recipient_and_the_other_direction_keep_a_named_refusal() {
     let e = compile(set, vec![Change::Rule(Box::new(Rule::BlockedBy(small())))])
         .expect_err("a set refuses");
     assert_eq!(e, "engine:blocked by effect set");
-    let e = compile(
+    let row = compile(
         Recipient::Target(0),
         vec![Change::Rule(Box::new(Rule::CantBlockMatching(
             Filter::SameObject(ObjRef::Source),
         )))],
     )
-    .expect_err("the other direction refuses");
+    .expect("target can't block source compiles");
+    let c = row.effects.spell[0][0]
+        .block
+        .as_deref()
+        .expect("carries check");
+    assert_eq!((c.kind, c.pips[0]), (Kind::CantBeBlockedBy, 1));
+    let e = compile(
+        Recipient::Target(0),
+        vec![Change::Rule(Box::new(Rule::CantBlockMatching(small())))],
+    )
+    .expect_err("filtered cant block refuses");
     assert_eq!(e, "engine:cant block by effect");
 }
 

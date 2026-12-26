@@ -13,7 +13,7 @@
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use crate::cost::ManaCost;
-use crate::filter::Filter;
+use crate::filter::{Filter, ObjRef, PlayerRef};
 use crate::keyword::Keyword;
 
 /// One rule-changing effect.
@@ -114,10 +114,17 @@ pub enum Rule {
     BlockExtra(u8),
     /// Objects assign no combat damage (CR 510.1a).
     NoCombatDamage,
+    // SIGN: #7294 (RequireCombat), appended
+    /// The objects block each combat if able (CR 509.1c).
+    MustBlock,
+    /// The objects block the named attacker if able (CR 509.1c).
+    MustBlockObject(ObjRef),
+    /// The objects attack the named player if able (CR 508.1d).
+    MustAttackPlayer(PlayerRef),
 }
 
-/// Deterministic FNV-1a fold of `f`'s derived [`core::hash::Hash`] into `i32`.
-fn filter_hash(f: &Filter) -> i32 {
+/// Deterministic FNV-1a fold of `x`'s derived [`core::hash::Hash`] into `i32`.
+fn hash_of<T: core::hash::Hash>(x: &T) -> i32 {
     struct Bytes(u64);
     impl core::hash::Hasher for Bytes {
         fn finish(&self) -> u64 {
@@ -130,7 +137,7 @@ fn filter_hash(f: &Filter) -> i32 {
         }
     }
     let mut sink = Bytes(0xcbf2_9ce4_8422_2325);
-    core::hash::Hash::hash(f, &mut sink);
+    core::hash::Hash::hash(x, &mut sink);
     (sink.0 ^ (sink.0 >> 32)) as i32
 }
 
@@ -169,10 +176,10 @@ impl Rule {
             Self::Hexproof => (9, 0),
             Self::MustBeBlockedByAll => (10, 0),
             Self::MustBeBlocked => (11, 0),
-            Self::MustBeBlockedByAllMatching(f) => (12, filter_hash(f)),
+            Self::MustBeBlockedByAllMatching(f) => (12, hash_of(f)),
             Self::MustAttackHostController => (13, 0),
             Self::CantAttackYou { walkers } => (14, i32::from(*walkers)),
-            Self::CantAttackUnless(f) => (15, filter_hash(f)),
+            Self::CantAttackUnless(f) => (15, hash_of(f)),
             Self::Goad => (16, 0),
             Self::IgnoreDefender => (17, 0),
             Self::ToughnessDamage => (18, 0),
@@ -180,8 +187,11 @@ impl Rule {
             Self::MayExert => (20, 0),
             Self::CrewBonus(n) => (21, i32::from(*n)),
             Self::UntapEachOtherStep => (22, 0),
-            Self::FlashSpells(f) => (23, filter_hash(f)),
-            Self::CastFromGraveyard(f) => (24, filter_hash(f)),
+            Self::FlashSpells(f) => (23, hash_of(f)),
+            Self::CastFromGraveyard(f) => (24, hash_of(f)),
+            Self::MustBlock => (25, 0),
+            Self::MustBlockObject(o) => (26, hash_of(o)),
+            Self::MustAttackPlayer(p) => (27, hash_of(p)),
         };
         (4, a, b, None)
     }

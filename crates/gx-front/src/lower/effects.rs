@@ -203,7 +203,18 @@ fn live_designated(affected: &Value) -> bool {
 /// One `ObjectSet` of designated objects, or a non-empty union of them.
 fn designated(objs: &Value) -> bool {
     match kind(objs) {
-        Some("One") => matches!(kind(args(objs)), Some("Source" | "Target")),
+        // A single fixed object determined as the effect resolves (CR 608.2c, 608.2h, 611.2c).
+        Some("One") => matches!(
+            kind(args(objs)),
+            Some(
+                "Source"
+                    | "Target"
+                    | "AttachedTo"
+                    | "AttachedToCurrentOrLastKnown"
+                    | "EventSubject"
+                    | "Result"
+            )
+        ),
         // The objects an earlier instruction made are fixed too (CR 608.2c, 611.2c).
         Some("Targets" | "Created") => args(objs).int().is_some(),
         // A resolved `Transition` names the specific objects an earlier

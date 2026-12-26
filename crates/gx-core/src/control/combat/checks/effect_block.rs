@@ -12,7 +12,8 @@
 //! Cost: nothing without a combat check in the program; with one, a free-mask
 //! test when no effect record is live.
 
-use gx_prog::combat::{Check, Kind};
+use gx_prog::combat::{Check, Kind, Scope};
+use gx_state::event::emit::ce_scope;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::{self, ObjRef};
@@ -68,40 +69,93 @@ impl Active {
         let prog = cx.env.derive.prog;
         let r = cx.g.regions();
         for (k, rec) in r.ce.iter().enumerate() {
-            let free = r
-                .ce_free
+            if r.ce_free
                 .get(k / 32)
-                .is_some_and(|w| w & (1 << (k % 32)) != 0);
-            if free {
+                .is_some_and(|w| w & (1 << (k % 32)) != 0)
+            {
                 continue;
             }
-            let Some(slot) = store::resolve(r.slots, ObjRef::from_u32(rec.scope)) else {
-                continue;
+            let live = rec.scope == ce_scope::NONE;
+            let scoped = if live {
+                None
+            } else {
+                match store::resolve(r.slots, ObjRef::from_u32(rec.scope)) {
+                    Some(slot) => Some(slot),
+                    None => continue,
+                }
             };
             for i in 0..SLOT {
                 let Some(part) = rec.part.checked_add(i) else {
                     break;
                 };
-                let Some(c) = prog.effect_block(rec.routine, part) else {
-                    continue;
-                };
-                let mut sum = Summary::of(c);
-                if gx_state::mutant::on("blocked-by-effect-on-everyone") {
-                    sum.scope = gx_prog::combat::Scope::AllCreatures;
+                if let Some(c) = prog.effect_block(rec.routine, part) {
+                    self.push_effect_part(r.slots, rec, part, c, scoped);
                 }
-                self.push_row(Row {
-                    slot,
-                    attached: u16::MAX,
-                    ctl: rec.controller(),
-                    host_ctl: u8::MAX,
-                    check: sum,
-                    card: rec.routine,
-                    face: EFFECT_FACE,
-                    chk: part,
-                    tapped: false,
-                });
             }
         }
+    }
+
+    fn push_effect_part(
+        &mut self,
+        slots: &[gx_state::store::d01_store_identity_zones::Slot],
+        rec: &gx_state::store::d06_layers::CeRecord,
+        part: u8,
+        c: &Check,
+        scoped: Option<u16>,
+    ) {
+        let Some(slot) = scoped else {
+            if c.kind == Kind::BlockRequire
+                && matches!(
+                    c.scope,
+                    Scope::AllCreatures | Scope::YourCreatures | Scope::OpponentsCreatures
+                )
+                && !super::effect_reqs::req_ignored()
+            {
+                self.push_row(effect_row(u16::MAX, u16::MAX, rec, part, Summary::of(c)));
+            }
+            return;
+        };
+        if matches!(c.kind, Kind::BlockRequire | Kind::LureRequire)
+            && super::effect_reqs::req_ignored()
+        {
+            return;
+        }
+        if c.kind == Kind::LureRequire || (c.kind == Kind::CantBeBlockedBy && c.pips[0] == 1) {
+            let att_raw = if c.kind == Kind::CantBeBlockedBy || c.pips[0] == 0 {
+                rec.src
+            } else {
+                u32::from(rec.regs[0] as u16) | (u32::from(rec.regs[1] as u16) << 16)
+            };
+            if let Some(a_slot) = store::resolve(slots, ObjRef::from_u32(att_raw)) {
+                self.push_row(effect_row(a_slot, slot, rec, part, Summary::of(c)));
+            }
+            return;
+        }
+        let mut sum = Summary::of(c);
+        if gx_state::mutant::on("blocked-by-effect-on-everyone") {
+            sum.scope = Scope::AllCreatures;
+        }
+        self.push_row(effect_row(slot, u16::MAX, rec, part, sum));
+    }
+}
+
+fn effect_row(
+    slot: u16,
+    attached: u16,
+    rec: &gx_state::store::d06_layers::CeRecord,
+    chk: u8,
+    check: Summary,
+) -> Row {
+    Row {
+        slot,
+        attached,
+        ctl: rec.controller(),
+        host_ctl: u8::MAX,
+        check,
+        card: rec.routine,
+        face: EFFECT_FACE,
+        chk,
+        tapped: false,
     }
 }
 

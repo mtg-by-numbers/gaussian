@@ -356,6 +356,19 @@ impl Exec<'_> {
                 {
                     return Ok(reg(p.t)?.map(|y| [0, y, 0]));
                 }
+                // A `BLOCKED_BY` rule part with `from_regs` carries a 32-bit
+                // `ObjRef` in register `REGS - 1`, split across `regs[0..2]`
+                // (CR 509.1c, 611.2c).
+                if p.op == gx_view::ce::part::Op::Rule
+                    && p.p == crate::control::combat::require::BLOCKED_BY
+                {
+                    let r = usize::from(REGS) - 1;
+                    if self.regs.dead & (1 << r) != 0 {
+                        return Ok(None);
+                    }
+                    let v = self.regs.r.get(r).copied().unwrap_or(0);
+                    return Ok(Some([v as u16 as i16, (v >> 16) as u16 as i16, 0]));
+                }
                 return Ok(match (reg(p.p)?, reg(p.t)?) {
                     (Some(x), Some(y)) => Some([x, y, 0]),
                     _ => None,

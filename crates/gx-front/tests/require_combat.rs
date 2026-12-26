@@ -6,7 +6,7 @@ gx_alloc::install!();
 
 use gx_front::fields;
 use gx_front::ir::change::Change;
-use gx_front::ir::filter::{CardType, Filter};
+use gx_front::ir::filter::{CardType, Filter, ObjRef, PlayerRef};
 use gx_front::ir::keyword::Keyword;
 use gx_front::ir::rule::Rule;
 use gx_front::json::{Value, parse};
@@ -87,6 +87,36 @@ fn must_attack_host_controller_lowers_with_zero_unread_fields() {
     );
 }
 
+/// CR 508.1d, 509.1c: "blocks if able", "blocks <object> if able", and
+/// "attacks <player> if able" lower with zero unread fields.
+#[test]
+fn block_and_attack_player_requirements_lower_with_zero_unread_fields() {
+    assert_eq!(
+        lower_armed(r#"{"action":{"Block":{"kind":"Any"}},"amount":{"AtLeast":{"kind":"Constant","args":1}}}"#),
+        Ok(Change::Rule(Box::new(Rule::MustBlock)))
+    );
+    assert_eq!(
+        lower_armed(r#"{"action":{"Block":{"kind":"SameObject","args":{"kind":"Source"}}},"amount":{"AtLeast":{"kind":"Constant","args":1}}}"#),
+        Ok(Change::Rule(Box::new(Rule::MustBlockObject(ObjRef::Source))))
+    );
+    assert_eq!(
+        lower_armed(r#"{"action":{"Block":{"kind":"SameObject","args":{"kind":"Target","args":{"slot":1,"index":0}}}},"amount":{"AtLeast":{"kind":"Constant","args":1}}}"#),
+        Ok(Change::Rule(Box::new(Rule::MustBlockObject(ObjRef::Target(1)))))
+    );
+    assert_eq!(
+        lower_armed(r#"{"action":{"Block":{"kind":"SameObject","args":{"kind":"EventSubject"}}},"amount":{"AtLeast":{"kind":"Constant","args":1}}}"#),
+        Ok(Change::Rule(Box::new(Rule::MustBlockObject(ObjRef::EventSubject))))
+    );
+    assert_eq!(
+        lower_armed(r#"{"action":{"Attack":{"Players":{"kind":"One","args":{"kind":"AbilityController"}}}},"amount":{"AtLeast":{"kind":"Constant","args":1}}}"#),
+        Ok(Change::Rule(Box::new(Rule::MustAttackPlayer(PlayerRef::You))))
+    );
+    assert_eq!(
+        lower_armed(r#"{"action":{"Attack":{"Players":{"kind":"One","args":{"kind":"Target","args":{"slot":1,"index":0}}}}},"amount":{"AtLeast":{"kind":"Constant","args":1}}}"#),
+        Ok(Change::Rule(Box::new(Rule::MustAttackPlayer(PlayerRef::Target(1)))))
+    );
+}
+
 /// Unsupported `RequireCombat` shapes keep their `RuleChange::RequireCombat`
 /// refusal.
 #[test]
@@ -94,10 +124,9 @@ fn unsupported_require_combat_shapes_keep_refusal() {
     for body in [
         r#"{"action":{"BeBlocked":{"kind":"Any"}},"amount":{"AtLeast":{"kind":"Constant","args":2}}}"#,
         r#"{"action":{"BeBlocked":{"kind":"Subtype","args":"Golem"}},"amount":{"AtLeast":{"kind":"Constant","args":1}}}"#,
-        r#"{"action":{"Attack":{"Players":{"kind":"One","args":{"kind":"AbilityController"}}}},"amount":{"AtLeast":{"kind":"Constant","args":1}}}"#,
         r#"{"action":{"Attack":{"Players":{"kind":"One","args":{"kind":"ControllerOf","args":{"kind":"Source"}}}}},"amount":{"AtLeast":{"kind":"Constant","args":1}}}"#,
         r#"{"action":{"Attack":{"Players":{"kind":"One","args":{"kind":"ControllerOf","args":{"kind":"AttachedTo","args":{"kind":"Source"}}}}}},"amount":"Each"}"#,
-        r#"{"action":{"Block":{"kind":"Any"}},"amount":{"AtLeast":{"kind":"Constant","args":1}}}"#,
+        r#"{"action":{"Block":{"kind":"Subtype","args":"Wall"}},"amount":{"AtLeast":{"kind":"Constant","args":1}}}"#,
         r#"{"action":{"BeBlocked":{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},{"kind":"Counters","args":{"comparison":"Greater","kind":{"Named":"MagnetCounter"},"value":{"kind":"Constant","args":0}}}]}},"amount":"Each"}"#,
         r#"{"action":{"BeBlocked":{"kind":"Any"}},"amount":{"AtLeast":{"kind":"Constant","args":1}},"extra":true}"#,
     ] {

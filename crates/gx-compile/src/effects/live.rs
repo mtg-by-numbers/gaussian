@@ -166,9 +166,13 @@ pub(super) fn scope(
         return Ok(parts);
     };
     // CR 611.2c: only a change of the rules reads its objects live.
-    if !x.changes.iter().all(|c| matches!(c, Change::Rule(_)))
-        || parts.iter().any(|p| p.block.is_some())
-    {
+    // `Kind::BlockRequire` is served live via `effect_block` on `ce_scope::NONE`.
+    let bad_block = parts.iter().any(|p| {
+        p.block
+            .as_deref()
+            .is_some_and(|c| c.kind != gx_prog::combat::Kind::BlockRequire)
+    });
+    if !x.changes.iter().all(|c| matches!(c, Change::Rule(_))) || bad_block {
         return Err("engine:live effect changes".to_owned());
     }
     let (rest, seat, exclude) = split_dynamic(set);
@@ -180,6 +184,9 @@ pub(super) fn scope(
         | if exclude.is_some() { LIVE_EXCLUDE } else { 0 };
     for p in &mut parts {
         if dyn_bits != 0 {
+            if p.block.is_some() {
+                return Err("engine:live effect changes".to_owned());
+            }
             let Op::Rule(ref mut b) = p.op else {
                 return Err("engine:live effect changes".to_owned());
             };

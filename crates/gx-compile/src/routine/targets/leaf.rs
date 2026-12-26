@@ -359,6 +359,18 @@ pub(super) fn continuous(ce: &gx_ir::continuous::Continuous, seen: &mut Seen) {
             value(power, seen);
             value(toughness, seen);
         }
+        if let gx_ir::change::Change::Rule(r) = ch {
+            match &**r {
+                gx_ir::rule::Rule::MustBlockObject(o) => {
+                    obj_ref(*o, seen);
+                    if *o == ObjRef::EventSubject {
+                        seen.event_group = true;
+                    }
+                }
+                gx_ir::rule::Rule::MustAttackPlayer(p) => player_ref(*p, seen),
+                _ => {}
+            }
+        }
     }
 }
 

@@ -64,7 +64,7 @@ mod each_obj;
 mod each_object;
 mod emblem;
 mod entering;
-mod evmember;
+pub(crate) mod evmember;
 mod exchange;
 mod fight;
 pub(crate) mod flow;
