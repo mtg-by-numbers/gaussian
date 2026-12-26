@@ -38,7 +38,7 @@ use super::m1p_reveal::obj;
 use super::{Answer, Hooks};
 use crate::fields::consume;
 use crate::json::Value;
-use crate::lower::ability::instructions;
+use crate::lower::results;
 use crate::lower::filter::{filter, number, player_ref, player_set, set as lower_set};
 use crate::lower::library::look;
 use crate::lower::{Refusal, args, kind, null, shape};
@@ -251,13 +251,13 @@ fn rewrite(ins: &[Value], lead: usize) -> Swap<Vec<Value>> {
         }
         // The effects before it, in the copy: an earlier source is one of them. A payment and
         // the branch on it are one effect, the payment's.
-        let Some(before) = instructions(&out[..j]).ok().or_else(|| {
+        let Some(before) = results::start(&out[..j]).ok().or_else(|| {
             let j = j.checked_sub(1).filter(|_| inner)?;
-            instructions(&out[..j]).ok()
+            results::start(&out[..j]).ok()
         }) else {
             return Ok(None);
         };
-        let at = i64::try_from(before.len() + lead).map_err(|_| shape("shown source"))?;
+        let at = i64::try_from(before + lead).map_err(|_| shape("shown source"))?;
         let done = if inner {
             // CR 608.2c: what a branch does has the index of the branch.
             let Some(new) = branch(&out[j], at) else {

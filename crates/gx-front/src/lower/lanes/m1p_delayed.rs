@@ -39,7 +39,7 @@
 use super::m1_thisway::{body_map_with, lowered_copy, with};
 use super::{Answer, Hooks, held_ref};
 use crate::json::Value;
-use crate::lower::ability::instructions;
+use crate::lower::results;
 use crate::lower::{Refusal, args, evsubj, kind, null, shape};
 use gx_ir::ability::{Ability, DelayedTrigger};
 use gx_ir::effect::Effect;
@@ -511,11 +511,7 @@ fn held_created(before: &[Value], inst: &Value, d: &Value, lead: usize) -> Optio
     {
         0
     } else {
-        let n = instructions(before.get(..i)?).ok()?.len();
-        if instructions(before.get(..=i)?).ok()?.len() != n + 1 {
-            return None;
-        }
-        i64::try_from(n).ok()?
+        results::index(before.get(..i)?, before.get(..=i)?).ok()??
     };
     Some(wrap_held(inst, d, body2, n + lead_of(lead), "created"))
 }
@@ -578,8 +574,7 @@ fn put_bf_index(before: &[Value], r: i64) -> Option<i64> {
     .then_some(())?;
     let marked = super::m1_earlier::prefix(before, i).ok()?;
     let upto = marked.as_deref().or(before.get(..=i))?;
-    let n = instructions(before.get(..i)?).ok()?.len();
-    (instructions(upto).ok()?.len() == n + 1).then(|| i64::try_from(n).ok())?
+    results::index(before.get(..i)?, upto).ok()?
 }
 
 /// Rewrites the immediate `CreateDelayedTrigger` `inst` (its arguments `d`) that reads the cards of
@@ -614,8 +609,8 @@ pub(super) fn held_after(ins: &[Value], lead: usize) -> Result<Option<Vec<Value>
             if kind(later) != Some("Effect") || kind(op) != Some("CreateDelayedTrigger") {
                 continue;
             }
-            let n = instructions(&ins[..i])?.len() + lead;
-            let n = i64::try_from(n).map_err(|_| shape("impulse result"))?;
+            let n = i64::try_from(results::start(&ins[..i])? + lead)
+                .map_err(|_| shape("impulse result"))?;
             if let Some(v) = super::m1p_delayed::held_taken(later, args(op), (top.result, n)) {
                 out.get_or_insert_with(|| ins.to_vec())[j] = v;
             }
@@ -653,8 +648,7 @@ fn own_body(inst: &Value, op: &Value) -> Option<Value> {
         return None;
     }
     let x = args(op);
-    let filtered = x.get("event").is_some_and(|e| crate::lower::flow::filtered(e).is_some());
-    if filtered || !null(x.get("intervening_if")) {
+    if crate::lower::ability::trigger_has_lead(x, x.get("event").unwrap_or(&Value::Null)) {
         return None;
     }
     let body = x.get("body")?;
@@ -810,9 +804,6 @@ fn exile_index(ins: &[Value], j: usize, r: i64) -> Result<i64, Refusal> {
     // CR 608.2d: the choice of what is exiled and the exile are one effect.
     let selected = kind(args(op).get("objects").unwrap_or(&Value::Null)) == Some("Selected");
     let first = if selected { i.checked_sub(1).ok_or_else(denied)? } else { i };
-    let n = instructions(before.get(..first).unwrap_or(&[]))?.len();
-    (instructions(before.get(..=i).unwrap_or(&[]))?.len() == n + 1)
-        .then(|| i64::try_from(n).ok())
-        .flatten()
+    results::index(before.get(..first).unwrap_or(&[]), before.get(..=i).unwrap_or(&[]))?
         .ok_or_else(denied)
 }

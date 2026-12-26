@@ -118,8 +118,7 @@ fn moved_before(ins: &[Value], at: usize, cards: &Value) -> Result<usize, Refusa
     if kind(op) != Some("Move") || !to_exile || !same || field(r, "phase").str() != Some("After") {
         return Err(shape("cast result"));
     }
-    instructions(&ins[..at])?
-        .len()
+    crate::lower::results::start(&ins[..at])?
         .checked_sub(1)
         .ok_or_else(|| shape("cast result"))
 }

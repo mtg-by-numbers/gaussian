@@ -535,7 +535,7 @@ pub fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Vec<Effect>, Refu
     let mut then = p.then.to_vec();
     let read = discards(&p.action);
     if !read.is_empty() && then.iter().any(|x| holds(x, "Transition")) {
-        let idx = match instructions(&ins[..at]).map(|e| i64::try_from(e.len())) {
+        let idx = match crate::lower::results::start(&ins[..at]).map(i64::try_from) {
             Ok(Ok(n)) => n,
             Ok(Err(_)) => return Some((2, Err(shape("this way source")))),
             Err(e) => return Some((2, Err(e))),
