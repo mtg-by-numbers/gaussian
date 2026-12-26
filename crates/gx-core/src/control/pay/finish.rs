@@ -113,6 +113,34 @@ pub(super) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     })
 }
 
+/// Whether mana ability `f`, which the pool pays for, still gets a window for its mana cost, inside the
+/// payment it is activated for: paid for at once it loses that payment as long as its source stays, and an
+/// answer to its own window that comes first saves it (CR 113.7a, 601.2g, 605.3a). `f` then stands there.
+#[cold]
+#[inline(never)]
+pub(in crate::control) fn waits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+) -> Result<bool, StepError> {
+    if !inside(cx, f) || Window::at_once(cx, f) != Some(false) {
+        return Ok(false);
+    }
+    cx.set_pc(f.at, activate::stage::MANA)?;
+    let own = cx.frame(f.at).unwrap_or(f);
+    Ok(pays(cx, own, seat)? == Some(true))
+}
+
+/// Whether frame `f` pays for a mana ability inside another payment. What its pool pays for now may still
+/// need more mana before that, as its source can be given up for some.
+pub(super) fn inside<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> bool {
+    let below = cx.frame(f.below).map(|p| p.kind);
+    f.kind == FrameKind::Activate && matches!(below, Some(FrameKind::Cast | FrameKind::Activate))
+}
+
 /// Whether the payment of frame `f` offers the way out; `None` where the older tests say it. They do too where
 /// a mana ability costs mana: while every way to finish spends mana on one, the way out stays listed.
 pub(super) fn stuck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
