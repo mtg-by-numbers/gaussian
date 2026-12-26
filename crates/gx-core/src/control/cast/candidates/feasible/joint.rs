@@ -705,19 +705,18 @@ fn search<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some(t) = specs.get(usize::from(j)) else {
         return Ok(false);
     };
-    let mut skip = 0usize;
-    loop {
-        let found = if skip == 0 && t.filter.needs & needs::TARGETS == 0 {
-            first_candidate(cx, t, me, by_source)?
+    if rest.is_empty() {
+        return Ok(if t.filter.needs & needs::TARGETS == 0 {
+            first_candidate(cx, t, me, by_source)?.is_some()
         } else {
-            nth(cx, t, me, by_source, chosen, skip)?
-        };
-        let Some(c) = found else {
-            return Ok(false);
-        };
-        if rest.is_empty() {
-            return Ok(true);
-        }
+            nth(cx, t, me, by_source, chosen, 0)?.is_some()
+        });
+    }
+    let mut skip = 0usize;
+    // Every `skip` uses `nth`'s ascending-slot order so backtracking never skips
+    // the lowest-slot candidate when `first_candidate` would start elsewhere in
+    // the zone segment (CR 601.2c, 603.3d, 115.3).
+    while let Some(c) = nth(cx, t, me, by_source, chosen, skip)? {
         if let Some(e) = chosen.get_mut(usize::from(j)) {
             *e = choice_of(cx, c);
         }
@@ -726,6 +725,7 @@ fn search<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         skip += 1;
     }
+    Ok(false)
 }
 
 /// The `skip`th legal candidate of `t` (ascending) when the earlier targets are
