@@ -403,3 +403,29 @@ fn a_list_of_numbers_counts_the_objects_as_one_number_does() {
         );
     }
 }
+
+/// {2}{G}, asked when a land enters under its owner's control, returns it from their graveyard.
+const BACK_ON_LAND: &str = "cc965557-f69e-4689-8791-d3618e4ffbfa";
+
+#[test]
+fn a_card_that_changed_zones_is_numbered_after_those_that_stayed() {
+    if no_cards() {
+        return;
+    }
+    let land = format!("card oracle \"{FOREST}\" as $land {{ owner = A; zone = hand; }}\n");
+    let state = format!(
+        "mana A = {{ red: 1, green: 1, colorless: 2 }};\n{}{}{land}\
+         card oracle \"{BACK_ON_LAND}\" as $older {{ owner = A; zone = graveyard; }}\n",
+        bf(BACK_ON_LAND, "newer"),
+        hand(RED_BURN, "burn"),
+    );
+    // The second named is put on the stack last and resolves first.
+    holds(
+        &state,
+        "A cast $burn targeting $newer;\nA play $land;\n\
+         A choose for $newer choice 0 = ordered [1, 2];\n\
+         A pass priority;\nB pass priority;\nA payment auto;\n\
+         A pass priority;\nB pass priority;\nA payment cancel;",
+        &["$newer.zone = A.hand", "$older.zone = A.graveyard"],
+    );
+}
