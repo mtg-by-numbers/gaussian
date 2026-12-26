@@ -2,6 +2,14 @@
 
 use super::Refusal;
 
+/// First name id reserved for names absent from the program's cards (an
+/// unplayed partner card or a token name linked after compilation; CR 201.4,
+/// 111.4): disjoint from card ids (below `0x8000`) and from `0` / `0xFFFF`.
+const EXTRA_NAME_BASE: u16 = 0xC000;
+
+/// Maximum number of extra names (`0xC000..=0xFFFE`).
+const EXTRA_NAME_CAP: u16 = 0x3FFF;
+
 /// The program's subtype ids (CR 205.3): the card data's own vocabulary,
 /// numbered from 1 in the order the program's cards first name them, so
 /// faces and filters compiled with one table agree (02 "Subtypes in faces
@@ -24,8 +32,13 @@ pub struct Subtypes {
     /// trigger has among the face's granted triggers (`layout::compile`).
     face_riders: std::cell::RefCell<Vec<(RiderKey, Option<u8>)>>,
     /// The program's card names with their name ids (CR 201.4): what a
-    /// `Filter::Named` outside a meld set compiles against. Empty: no name resolves.
+    /// `Filter::Named` outside a meld set compiles against. Empty and inactive
+    /// until [`Self::set_card_names`] is called.
     card_names: std::cell::RefCell<std::collections::BTreeMap<String, u16>>,
+    /// Whether [`Self::set_card_names`] gave this table a program's card names.
+    has_card_names: std::cell::Cell<bool>,
+    /// Number of absent/token names allocated in [`EXTRA_NAME_BASE`..].
+    extra_names: std::cell::Cell<u16>,
 }
 
 /// One place of the program's restricted-mana list (`Program::mana_subtypes`,
@@ -278,17 +291,53 @@ impl Subtypes {
     }
 
     /// Gives the table the program's card names: `(name, name id)` pairs; a name
-    /// listed twice keeps its first id (CR 201.4).
+    /// listed twice keeps its first id (CR 201.4). Marks the table active so
+    /// [`Self::resolve_card_name`] also assigns stable ids to absent cards and
+    /// token names linked afterwards.
     pub fn set_card_names<'a>(&self, names: impl IntoIterator<Item = (&'a str, u16)>) {
+        self.has_card_names.set(true);
         let mut m = self.card_names.borrow_mut();
         for (n, id) in names {
             m.entry(n.to_owned()).or_insert(id);
         }
     }
 
-    /// The name id of the card named `name` (CR 201.4), if the program has it.
+    /// The name id of the card named `name` (CR 201.4), if already recorded in
+    /// the table.
     pub fn card_name(&self, name: &str) -> Option<u16> {
         self.card_names.borrow().get(name).copied()
+    }
+
+    /// Resolves `name` to its program name id (CR 201.4, 111.4): returns `None`
+    /// when [`Self::set_card_names`] was never called; otherwise returns the
+    /// recorded id or allocates one fresh non-zero id in
+    /// `EXTRA_NAME_BASE..=0xFFFE` so an absent card matches nothing and a token
+    /// linked afterwards shares the same id.
+    pub fn resolve_card_name(&self, name: &str) -> Option<u16> {
+        if !self.has_card_names.get() {
+            return None;
+        }
+        let mut m = self.card_names.borrow_mut();
+        if let Some(&id) = m.get(name) {
+            return Some(id);
+        }
+        let k = self.extra_names.get();
+        if k >= EXTRA_NAME_CAP {
+            return None;
+        }
+        self.extra_names.set(k + 1);
+        let id = EXTRA_NAME_BASE + k;
+        m.insert(name.to_owned(), id);
+        Some(id)
+    }
+
+    /// Every card and extra name recorded in the table with its name id.
+    pub fn card_names(&self) -> Vec<(String, u16)> {
+        self.card_names
+            .borrow()
+            .iter()
+            .map(|(n, &id)| (n.clone(), id))
+            .collect()
     }
 
     /// The id of subtype `name`, or `0` if no card has named it.

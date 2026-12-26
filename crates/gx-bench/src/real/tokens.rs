@@ -12,6 +12,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
+use gx_compile::filter::Subtypes;
 use gx_compile::layout::Row;
 use gx_compile::tokens::Face;
 use gx_front::ir::tokens::TokenFace;
@@ -71,7 +72,7 @@ struct Table {
 }
 
 impl Table {
-    fn id(&mut self, f: &Face, first: usize) -> Result<u16, String> {
+    fn id(&mut self, f: &Face, first: usize, st: &Subtypes) -> Result<u16, String> {
         // A tapped and an untapped token of one recipe are two faces (CR 614.1d).
         let key = (f.key.clone(), f.tapped, f.emblem);
         if let Some(&id) = self.ids.get(&key) {
@@ -80,8 +81,12 @@ impl Table {
         let id = u16::try_from(first + self.rows.len() + 1).map_err(|e| e.to_string())?;
         self.ids.insert(key, id);
         // An emblem has no name (CR 114.3): name id 0, shared with no token.
+        // A token whose name matches a card or a `Filter::Named` already
+        // resolved in `st` takes that name id (CR 201.2a, 111.4).
         let name = if f.emblem {
             0
+        } else if let Some(known) = st.card_name(&f.name) {
+            u32::from(known)
         } else {
             *self.names.entry(f.name.clone()).or_insert(u32::from(id))
         };
@@ -94,8 +99,8 @@ impl Table {
         Ok(id)
     }
 
-    fn ids(&mut self, faces: &[Face], first: usize) -> Result<Vec<u16>, String> {
-        faces.iter().map(|f| self.id(f, first)).collect()
+    fn ids(&mut self, faces: &[Face], first: usize, st: &Subtypes) -> Result<Vec<u16>, String> {
+        faces.iter().map(|f| self.id(f, first, st)).collect()
     }
 }
 
@@ -115,22 +120,22 @@ pub struct Linked {
 
 /// Links one row's token placeholders, `first` rows being before the tokens;
 /// the token card id of each of its replacement riders.
-fn link_row(r: &mut Row, t: &mut Table, first: usize) -> Result<Vec<u16>, String> {
+fn link_row(r: &mut Row, t: &mut Table, first: usize, st: &Subtypes) -> Result<Vec<u16>, String> {
     if r.tokens.is_empty() {
         return Ok(Vec::new());
     }
     let tokens = core::mem::take(&mut r.tokens);
-    let ids = t.ids(&tokens.spell, first)?;
+    let ids = t.ids(&tokens.spell, first, st)?;
     patch(&mut r.ops, &ids)?;
     for (a, faces) in r.abilities.iter_mut().zip(&tokens.abilities) {
-        let ids = t.ids(faces, first)?;
+        let ids = t.ids(faces, first, st)?;
         patch(&mut a.ops, &ids)?;
     }
     for (tr, faces) in r.triggers.iter_mut().zip(&tokens.triggers) {
-        let ids = t.ids(faces, first)?;
+        let ids = t.ids(faces, first, st)?;
         patch(&mut tr.ops, &ids)?;
     }
-    let riders = t.ids(&tokens.repl, first)?;
+    let riders = t.ids(&tokens.repl, first, st)?;
     r.tokens = tokens;
     Ok(riders)
 }
@@ -141,15 +146,26 @@ fn link_row(r: &mut Row, t: &mut Table, first: usize) -> Result<Vec<u16>, String
 /// `backs`, after the cards' own. The riders come back in final row order: the
 /// cards, the tokens (none), the back faces.
 pub fn link(rows: &mut Vec<Row>, backs: &mut Vec<Row>) -> Result<Linked, String> {
+    link_named(rows, backs, &Subtypes::default())
+}
+
+/// [`link`] with `st`'s recorded card and filter-resolved names so a token
+/// whose name matches a card or a `Filter::Named` takes the same name id
+/// (CR 201.2a, 111.4).
+pub fn link_named(
+    rows: &mut Vec<Row>,
+    backs: &mut Vec<Row>,
+    st: &Subtypes,
+) -> Result<Linked, String> {
     let first = rows.len();
     let mut t = Table::default();
     let mut riders = Vec::with_capacity(first + backs.len());
     for r in rows.iter_mut() {
-        riders.push(link_row(r, &mut t, first)?);
+        riders.push(link_row(r, &mut t, first, st)?);
     }
     let mut back_riders = Vec::with_capacity(backs.len());
     for r in backs.iter_mut() {
-        back_riders.push(link_row(r, &mut t, first)?);
+        back_riders.push(link_row(r, &mut t, first, st)?);
     }
     if back_riders.iter().any(|v| !v.is_empty()) {
         riders.resize(first + t.rows.len(), Vec::new());

@@ -1,0 +1,41 @@
+# A real creature (Oracle id 5bc8e918-7824-4ad7-a5c0-05537ce81641) creates a
+# named creature token with its first activated ability and sacrifices a token
+# bearing that exact name to add {R} with its second ability (CR 201.4, 111.4).
+scenario a-real-named-token-matches-its-name-filter
+cites 201.1 111.4
+source cr-rule 201.1
+seats 2
+format duel
+tag names tokens oracle
+def "Stand-in Patrol" oracle 5bc8e918-7824-4ad7-a5c0-05537ce81641
+
+[setup]
+await @tok "0/1"
+card p1 battlefield "Stand-in Patrol" as @patrol
+mana p1 {1}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @patrol 1
+
+[actions]
+p1 activate @patrol ability 0
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1 creature
+offered activate @patrol 1
+decision p1 priority main1
+
+[actions]
+p1 activate @patrol ability 1
+p1 choose @tok
+
+[expect]
+tokens p1 0 creature
+pool p1 1
+decision p1 priority main1

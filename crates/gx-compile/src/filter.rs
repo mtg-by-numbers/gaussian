@@ -111,10 +111,13 @@ pub(crate) struct Scratch<'a> {
     pub(crate) partner: bool,
 }
 
-/// The literal of a card name outside a meld set (CR 201.4): the `NAME_IS` atom of the id
-/// the program's name table gives, or a refusal when it lacks the name.
+/// The literal of a card or token name outside a meld set (CR 201.4, 111.4):
+/// the `NAME_IS` atom of the id the program's name table gives (allocating a
+/// fresh non-card id when the table is active so absent cards match nothing and
+/// tokens linked afterwards share the id), or a refusal when no name table was
+/// given.
 fn named_lit(table: &Subtypes, name: &str, neg: bool) -> Result<Lit, Refusal> {
-    let id = table.card_name(name).ok_or("engine:name filter")?;
+    let id = table.resolve_card_name(name).ok_or("engine:name filter")?;
     Ok(Lit::Atom(
         atom::NAME_IS,
         if neg { cmp::NE } else { cmp::EQ },

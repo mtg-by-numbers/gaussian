@@ -422,6 +422,7 @@ impl Opened {
             .enumerate()
             .map(|(fi, c)| {
                 let st = gx_compile::filter::Subtypes::default();
+                st.set_card_names([(l.name.as_str(), 1)]);
                 let rows = gx_compile::layout::ability_rows(c, &st).ok()?;
                 let groups = self.keyword_groups(l, fi, c);
                 let bars = if fi == 0 { bars.as_slice() } else { &[] };

@@ -35,3 +35,20 @@ fn a_name_the_table_lacks_refuses() {
     let e = compile(&Filter::Named("Stand In".into()), Site::Routine, &Subtypes::default());
     assert_eq!(e.err().as_deref(), Some("engine:name filter"));
 }
+
+#[test]
+fn an_absent_name_on_an_active_table_gets_one_stable_noncard_id() {
+    let st = Subtypes::default();
+    st.set_card_names([("Stand In", 1)]);
+    let a = compile(&Filter::Named("Absent Partner".into()), Site::Routine, &st).expect("compiles");
+    let b = compile(&Filter::Named("Absent Partner".into()), Site::Routine, &st).expect("compiles");
+    let c = compile(&Filter::Named("Other Token".into()), Site::Routine, &st).expect("compiles");
+    let id_a = atoms(&a)[0].2 as u16;
+    let id_b = atoms(&b)[0].2 as u16;
+    let id_c = atoms(&c)[0].2 as u16;
+    assert!(id_a >= 0xC000 && id_a != 0xFFFF);
+    assert_eq!(id_a, id_b, "repeated lookups share one id");
+    assert_ne!(id_a, id_c, "distinct absent names get distinct ids");
+    assert_eq!(st.card_name("Absent Partner"), Some(id_a));
+    assert_eq!(st.card_name("Other Token"), Some(id_c));
+}
