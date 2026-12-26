@@ -189,14 +189,6 @@ pub(super) fn payable_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     at: u8,
 ) -> bool {
     let ok = payable_without(cx, seat, slot, ab, (None, None), at);
-    // CR 601.2g, 602.2b: life that a mana ability gives first is there when the cost is paid. Whether
-    // it is enough, the search says (`afford::counted_twice`).
-    if !ok && at != 0 && !ab.mana && (ab.cost != [0; 8] || super::flex::any(ab)) {
-        let own = super::life_cost(ab);
-        return own != 0
-            && super::super::question::twice::beyond(cx.g, seat, own)
-            && payable_now(cx, (seat, slot), ab, (None, None), at, true);
-    }
     if !ok && ab.mana {
         // Another mana ability can still put the cards there (CR 601.2g).
         let digs = |l: &Leg| {
@@ -305,21 +297,8 @@ pub(super) fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     seat: u8,
     slot: u16,
     ab: &Ability<'_>,
-    without: (Option<Outer>, Option<u16>),
-    at: u8,
-) -> bool {
-    payable_now(cx, (seat, slot), ab, without, at, false)
-}
-
-/// [`payable_without`]; with `later` life that the seat does not have yet is no obstacle, but an
-/// effect that lets it lose none is.
-fn payable_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (seat, slot): (u8, u16),
-    ab: &Ability<'_>,
     (gone, tapped): (Option<Outer>, Option<u16>),
     at: u8,
-    later: bool,
 ) -> bool {
     if ab.costs.len() > NIBBLE {
         return false;
@@ -341,13 +320,7 @@ fn payable_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // player under a `class::CANT` loss replacement cannot pay a non-zero life
     // cost. A view that cannot be pulled proves no prohibition.
     let life = i32::try_from(owes.life).unwrap_or(i32::MAX);
-    let lost = u32::try_from(life).unwrap_or(0);
-    let can = if later {
-        !super::super::pay::life_loss_prohibited(cx, seat, lost).unwrap_or(true)
-    } else {
-        super::super::pay::can_pay_life(cx, seat, life)
-    };
-    if life > 0 && !can {
+    if life > 0 && !super::super::pay::can_pay_life(cx, seat, life) {
         return false;
     }
     if owes.random && !random::payable(cx, (seat, slot), ab.costs) {
@@ -360,6 +333,54 @@ fn payable_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .all(|l| pick::one_ok(cx, l, who)),
         _ => POOLS.iter().all(|&from| pool_ok(cx, who, ab.costs, from)),
     }
+}
+
+/// Whether `ab` is no mana ability, and its cost has a part of which a mana ability can bring what is wanting:
+/// life or cards of the graveyard. Most abilities that cannot be paid for have none.
+#[inline(always)]
+pub(super) fn comes(ab: &Ability<'_>) -> bool {
+    let comes = |l: &Leg| l.kind == leg::LIFE || super::digs(l);
+    !ab.mana && ab.costs.iter().any(comes)
+}
+
+/// Whether the cost of `ab`, at place `at` of the object in `slot`, could be paid by `seat` later though it
+/// cannot be now: all that is wanting is life, or cards of the graveyard where the cost of a mana ability
+/// puts one there, and mana abilities are used before that is paid (CR 601.2g, 602.2b). Whether they give
+/// enough, the search says (`activate::pays_all`).
+#[cold]
+#[inline(never)]
+pub(super) fn payable_later<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot, at): (u8, u16, u8),
+    ab: &Ability<'_>,
+) -> Result<bool, StepError> {
+    // Mana abilities are used for the mana of a cost.
+    if at == 0 || ab.cost == [0; 8] && !super::flex::any(ab) {
+        return Ok(false);
+    }
+    let own = super::life_cost(ab);
+    let life = own != 0 && super::super::question::twice::beyond(cx.g, seat, own);
+    let cards = ab.costs.iter().any(super::digs) && super::buries(cx, seat)?;
+    if !life && !cards || life && super::super::pay::life_loss_prohibited(cx, seat, own)? {
+        return Ok(false);
+    }
+    let wanting = |l: &Leg| life && l.part().does == Does::Life || cards && super::digs(l);
+    let Some((legs, n)) = parts(ab, |l| !wanting(l)) else {
+        return Ok(false);
+    };
+    let costs = legs.get(..n).unwrap_or(&[]);
+    let ab = Ability { costs, ..*ab };
+    Ok(payable_without(cx, seat, slot, &ab, (None, None), at))
+}
+
+/// The cost parts of `ab` that `keep` keeps, and how many they are; `None` if there is no room for them.
+fn parts(ab: &Ability<'_>, keep: impl Fn(&Leg) -> bool) -> Option<([Leg; NIBBLE], usize)> {
+    let (mut legs, mut n) = ([super::question::NO_LEG; NIBBLE], 0);
+    for l in ab.costs.iter().filter(|l| keep(l)) {
+        *legs.get_mut(n)? = *l;
+        n += 1;
+    }
+    Some((legs, n))
 }
 
 /// Whether the parts of the cost of the activation in frame `f` that come after its mana can be paid as the
@@ -383,23 +404,15 @@ pub(in crate::control) fn rest_payable<
         return false;
     }
     super::xcost::at_costs(cx, f, &ab, move |cx, ab| {
-        let (mut legs, mut n) = ([super::question::NO_LEG; NIBBLE], 0);
-        for l in ab.costs {
-            let p = l.part();
-            if p.unpaid() || matches!(p.does, Does::Loyalty | Does::Life) {
-                continue;
-            }
-            let Some(to) = legs.get_mut(n) else {
-                return false;
-            };
-            (*to, n) = (*l, n + 1);
-        }
-        let ab = Ability {
-            costs: legs.get(..n).unwrap_or(&[]),
-            ..*ab
+        let last =
+            |l: &Leg| !l.part().unpaid() && !matches!(l.part().does, Does::Loyalty | Does::Life);
+        let Some((legs, n)) = parts(ab, last) else {
+            return false;
         };
+        let costs = legs.get(..n).unwrap_or(&[]);
+        let ab = Ability { costs, ..*ab };
         let (_, slot, _, gone, _) = who(cx, f, &ab);
-        payable_now(cx, (seat, slot), &ab, (gone, None), 0, false)
+        payable_without(cx, seat, slot, &ab, (gone, None), 0)
     })
 }
 

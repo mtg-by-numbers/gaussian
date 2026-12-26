@@ -1,0 +1,49 @@
+# The ability costs {2} and a forage, and two cards lie in the graveyard. A creature gives itself up for
+# {C}{C} while the cost is paid: that is the mana, and its card is the third one. So the ability can be
+# activated, though the forage could not be paid as the ability begins (CR 601.2g, 602.2b, 701.61a).
+scenario an-ability-that-forages-is-offered-where-a-creature-given-up-for-its-mana-is-the-third-card
+cites 602.2b 601.2g
+source cr-rule 602.2b
+seats 2
+format duel
+tag activated mana graveyard sacrifice oracle
+def "Card A" oracle 312c7a7b-2084-42b0-9b13-0a6d3e43a73d
+def "Card B" oracle 68ac061a-e4a3-46df-9169-62f6a8481584
+def "Card C" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Card A" as @forager
+card p1 battlefield "Card B" as @giver
+card p1 battlefield "Card C" as @l1
+card p1 battlefield "Card C" as @l2
+card p1 graveyard "Filler Card" as @y1
+card p1 graveyard "Filler Card" as @y2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @forager 0
+
+[actions]
+p1 activate @forager ability 0
+
+[expect]
+decision p1 choose
+offered activate @giver 0
+
+[actions]
+p1 activate @giver ability 0
+p1 choose done
+p1 choose @y1
+p1 choose @y2
+p1 choose @giver
+
+[expect]
+decision p1 priority
+zone @giver exile
+zone @y1 exile
+zone @y2 exile
+untapped @l1
+untapped @l2

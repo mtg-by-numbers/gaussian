@@ -112,8 +112,8 @@ pub use potential::proved::{coupled_ready, each_unit, object_reps, proved_yield}
 pub(crate) use potential::surely::{Helps, surely};
 pub(in crate::control) use potential::{HandFor, held};
 pub(crate) use potential::{
-    Met, SkipSlots, SlotMana, buckets, buries, claimed_pools, counted_yield, drop_takers, falls,
-    fold_end, keeps_unit, life_cost, never_falls, one_unit, pays_again, pays_for_taps,
+    Met, SkipSlots, SlotMana, buckets, buries, claimed_pools, counted_yield, digs, drop_takers,
+    falls, fold_end, keeps_unit, life_cost, never_falls, one_unit, pays_again, pays_for_taps,
     plain_covers, potential_cells_only, slot_mana, tap_exclusive, to_come, try_potential,
     try_potential_into, try_potential_into_bar, try_potential_into_without,
     try_potential_into_without_life, try_potential_met, unmerge_unit, yield_of,
@@ -394,7 +394,10 @@ fn pays_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         _ => costs::payable_at(cx, seat, slot, ab, at),
     };
     if !paid {
-        return Ok(false);
+        // CR 601.2g: what is wanting may be there once the mana is made.
+        return Ok(costs::comes(ab)
+            && costs::payable_later(cx, (seat, slot, at), ab)?
+            && super::question::offered::activation(cx, seat, (slot, at - 1)) == Some(true));
     }
     // CR 602.2b, 118.13: some payment of its hybrid and Phyrexian symbols.
     if flex::any(ab) {
