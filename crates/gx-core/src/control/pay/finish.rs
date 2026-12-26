@@ -118,7 +118,14 @@ fn all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     on: &mut dyn FnMut(u32, bool) -> bool,
 ) -> Result<Option<Told>, StepError> {
     let (mut told, mut read, mut go_on) = (Told::default(), true, true);
-    activate::each_mana(cx, asking.seat, |cx, (slot, i)| {
+    let mut other = None;
+    activate::each_mana(cx, asking.seat, |cx, (slot, i), room| {
+        if !room {
+            if cfg!(debug_assertions) {
+                left_out(cx, (asking.f, asking.seat), &mut other, (slot, i))?;
+            }
+            return Ok(true);
+        }
         let Ok((listed, known)) = asking.lists(cx, Does::Mana(slot, i))? else {
             read = false;
             return Ok(false);
@@ -134,6 +141,27 @@ fn all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     told.fees = asking.w.as_ref().is_some_and(Window::fees);
     Ok(read.then_some(told))
+}
+
+/// Counts mana ability `i` of the permanent in `slot`, for which there is no undo mark, if the window of
+/// frame `f` would list it (`mutant::limit`). It is asked beside the list, which must not change by it.
+#[cold]
+#[inline(never)]
+fn left_out<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (f, seat): (FrameRef, u8),
+    asking: &mut Option<Asking>,
+    (slot, i): (u16, u8),
+) -> Result<(), StepError> {
+    if asking.is_none() {
+        *asking = Some(Asking::of(cx, f, seat)?);
+    }
+    if let Some(a) = asking
+        && let Ok((true, _)) = a.lists(cx, Does::Mana(slot, i))?
+    {
+        activate::left_out();
+    }
+    Ok(())
 }
 
 /// [`each`] of the permanents that help to pay and the cards that do, each an answer of its own; `false`
@@ -255,8 +283,8 @@ pub(super) fn lists<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         let ready = activate::pays_by(cx, seat, (slot, i))?;
         if gx_state::mutant::compares() {
             let mut there = false;
-            activate::each_mana(cx, seat, |_, at| {
-                there |= at == (slot, i);
+            activate::each_mana(cx, seat, |_, at, room| {
+                there |= room && at == (slot, i);
                 Ok(!there)
             })?;
             assert_eq!(ready, there, "one ability of the list, asked for alone");

@@ -102,7 +102,7 @@ pub(super) fn no_trial<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
 
 /// Whether a payment leaves out `ab` of the permanent in `slot` for want of undo marks: none is free for
 /// it, or it takes the last and the pool does not pay its mana cost, so that the abilities that could make
-/// that mana would have none. Counted each time (`mutant::limit`).
+/// that mana would have none. The caller counts it ([`left_out`]) where it would list `ab` otherwise.
 #[inline]
 pub(super) fn no_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -126,12 +126,27 @@ fn last_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !frames_hold(cx, FRAMES_HOLD - 1) {
         return Ok(false);
     }
-    let out = frames_hold(cx, FRAMES_HOLD) || {
-        let admit = crate::control::admit::listing(cx, seat, slot, Some(ab))?;
-        crate::mana::plan(&crate::mana::pool(cx.g, seat), &ab.cost, admit).is_none()
-    };
+    if frames_hold(cx, FRAMES_HOLD) {
+        return Ok(true);
+    }
+    let admit = crate::control::admit::listing(cx, seat, slot, Some(ab))?;
+    Ok(crate::mana::plan(&crate::mana::pool(cx.g, seat), &ab.cost, admit).is_none())
+}
+
+/// Counts one answer that a list leaves out for want of undo marks ([`no_mark`]; `mutant::limit`).
+pub(in crate::control) fn left_out() {
+    limit::hit(Limit::UndoRoom);
+}
+
+/// [`no_mark`] of an ability that is listed otherwise: it is counted.
+pub(super) fn drops<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: (u8, u16),
+    ab: &Ability<'_>,
+) -> Result<bool, StepError> {
+    let out = no_mark(cx, at, ab)?;
     if out {
-        limit::hit(Limit::UndoRoom);
+        left_out();
     }
     Ok(out)
 }

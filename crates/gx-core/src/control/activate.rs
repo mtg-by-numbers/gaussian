@@ -79,6 +79,7 @@ mod potential;
 pub(super) mod question;
 pub(in crate::control) mod question_listed;
 mod room;
+pub(in crate::control) use room::left_out;
 pub mod rows;
 mod sacrifice;
 mod source_cost;

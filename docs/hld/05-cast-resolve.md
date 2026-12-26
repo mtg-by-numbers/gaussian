@@ -1589,7 +1589,7 @@ ability that has no mark, and the last one is kept for an ability that the pool 
 if the pool pays for it. **Not listed:** a second such ability inside the first whose own mana is not there yet; the
 payer makes that mana first. An ability that costs mana and `{T}` alone takes no mark. Past four abilities under
 way the search does not know, and the older tests list only what the pool pays for. The rules know no such
-depth: each ability left out is counted (`mutant::limit`), and the way out stays.
+depth: each ability that the window lists but for the mark is counted (`mutant::limit`), and the way out stays.
 
 **The way out**, "give the payment up" (CR 601.2h, 734.1), is offered where the walk finds too little
 mana, unless the judge finds a way the listed answers can carry out. The mana cost of a mana ability
