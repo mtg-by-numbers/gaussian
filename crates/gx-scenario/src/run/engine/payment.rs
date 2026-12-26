@@ -370,7 +370,8 @@ impl<G: Layout> Game<G> {
                 return Ok(());
             };
             if (dec.kind, dec.topic, dec.answerer) != (DecisionKind::Choose, Topic::Mana, seat) {
-                return Ok(());
+                // A window that closed by itself can still ask which mana is spent (CR 118.3a).
+                return self.spend_as_the_engine(seat).map(|_| ());
             }
             if self.listed(code(class::DONE, 0))? {
                 self.send(seat, code(class::DONE, 0), Kind::Pay)?;
@@ -396,6 +397,7 @@ impl<G: Layout> Game<G> {
             plan = Some(info.1);
             if let Some(c) = auto_step_code(info.4, &legal) {
                 let c = self.order_mana_pick(seat, &info.1, &legal, c, avoid)?;
+                let c = self.spare_later_colours(seat, &info.1, &legal, c, avoid)?;
                 return self.send(seat, c, Kind::Pay);
             }
             if self.try_window_helper(seat, &info, &legal, tried, (avoid, strict))? {

@@ -1,0 +1,673 @@
+# CR 603.3: a spell makes 100 creatures at once, and a permanent of their controller triggers for each of them. With those
+# 100 abilities on the stack another spell makes 70 more creatures, and 70 more abilities go on top. Each of the 170 is
+# about its own creature: 1 life for each of the first 100, which are 1/1, and 2 for each of the 70, which are 2/2.
+scenario a-hundred-seventy-triggers-on-the-stack-are-each-about-their-own-creature
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag trigger token stack oracle
+def "Card Maker" oracle b2347910-d6c6-4681-8316-7ef27056485c
+def "Card More" oracle 089d91cf-ed7a-4859-8967-cad975a5127e
+def "Card Watcher" oracle e66b12ff-45da-46dc-9148-bd8ea9b7fde0
+
+[setup]
+card p1 hand "Card Maker" as @one
+card p1 hand "Card More" as @two
+card p1 battlefield "Card Watcher"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {240}{W}{B}{B}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one x 100
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 100 creature
+decision p1 trigger-order main1
+
+[actions]
+p1 order 99
+p1 order 0
+p1 order 1
+p1 order 2
+p1 order 3
+p1 order 4
+p1 order 5
+p1 order 6
+p1 order 7
+p1 order 8
+p1 order 9
+p1 order 10
+p1 order 11
+p1 order 12
+p1 order 13
+p1 order 14
+p1 order 15
+p1 order 16
+p1 order 17
+p1 order 18
+p1 order 19
+p1 order 20
+p1 order 21
+p1 order 22
+p1 order 23
+p1 order 24
+p1 order 25
+p1 order 26
+p1 order 27
+p1 order 28
+p1 order 29
+p1 order 30
+p1 order 31
+p1 order 32
+p1 order 33
+p1 order 34
+p1 order 35
+p1 order 36
+p1 order 37
+p1 order 38
+p1 order 39
+p1 order 40
+p1 order 41
+p1 order 42
+p1 order 43
+p1 order 44
+p1 order 45
+p1 order 46
+p1 order 47
+p1 order 48
+p1 order 49
+p1 order 50
+p1 order 51
+p1 order 52
+p1 order 53
+p1 order 54
+p1 order 55
+p1 order 56
+p1 order 57
+p1 order 58
+p1 order 59
+p1 order 60
+p1 order 61
+p1 order 62
+p1 order 63
+p1 order 64
+p1 order 65
+p1 order 66
+p1 order 67
+p1 order 68
+p1 order 69
+p1 order 70
+p1 order 71
+p1 order 72
+p1 order 73
+p1 order 74
+p1 order 75
+p1 order 76
+p1 order 77
+p1 order 78
+p1 order 79
+p1 order 80
+p1 order 81
+p1 order 82
+p1 order 83
+p1 order 84
+p1 order 85
+p1 order 86
+p1 order 87
+p1 order 88
+p1 order 89
+p1 order 90
+p1 order 91
+p1 order 92
+p1 order 93
+p1 order 94
+p1 order 95
+p1 order 96
+p1 order 97
+p1 cast @two x 70
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 100
+tokens p1 170 creature
+
+[actions]
+p1 order 69
+p1 order 0
+p1 order 1
+p1 order 2
+p1 order 3
+p1 order 4
+p1 order 5
+p1 order 6
+p1 order 7
+p1 order 8
+p1 order 9
+p1 order 10
+p1 order 11
+p1 order 12
+p1 order 13
+p1 order 14
+p1 order 15
+p1 order 16
+p1 order 17
+p1 order 18
+p1 order 19
+p1 order 20
+p1 order 21
+p1 order 22
+p1 order 23
+p1 order 24
+p1 order 25
+p1 order 26
+p1 order 27
+p1 order 28
+p1 order 29
+p1 order 30
+p1 order 31
+p1 order 32
+p1 order 33
+p1 order 34
+p1 order 35
+p1 order 36
+p1 order 37
+p1 order 38
+p1 order 39
+p1 order 40
+p1 order 41
+p1 order 42
+p1 order 43
+p1 order 44
+p1 order 45
+p1 order 46
+p1 order 47
+p1 order 48
+p1 order 49
+p1 order 50
+p1 order 51
+p1 order 52
+p1 order 53
+p1 order 54
+p1 order 55
+p1 order 56
+p1 order 57
+p1 order 58
+p1 order 59
+p1 order 60
+p1 order 61
+p1 order 62
+p1 order 63
+p1 order 64
+p1 order 65
+p1 order 66
+p1 order 67
+
+[expect]
+stack 170
+life p1 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 60
+life p1 220
+
+[actions]
+p1 pass-to p1 empty
+
+[expect]
+stack 0
+life p1 280

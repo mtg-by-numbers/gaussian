@@ -142,3 +142,19 @@ fn a_line_the_face_does_not_print_is_illegal() {
     );
     refused(&st, "A activate $r ability printed 3;", Code::Illegal, "no such ability");
 }
+
+/// A case that means "illegal" ends at the illegal action; stopping earlier is a
+/// mismatch, never the `illegal` the case may expect.
+#[test]
+fn an_illegal_action_before_more_play_is_not_the_answer_illegal() {
+    if !have_release() {
+        return;
+    }
+    let state = card(FILLER, "one", "hand") + &card(FILLER, "two", "hand");
+    // B casts a card of A's hand: illegal, and the last play of the case.
+    refused(&state, "B cast $one;", Code::Illegal, "illegal");
+    refused(&state, "B cast $one; A pass priority; checkpoint;", Code::Illegal, "illegal");
+    // More play follows: what the case tests was not reached.
+    let kind = "drive:stopped-early: action 1 of 2";
+    refused(&state, "B cast $one; A cast $two;", Code::Unsupported, kind);
+}

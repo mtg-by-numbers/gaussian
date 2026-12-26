@@ -103,7 +103,12 @@ impl Driver<'_> {
     fn players(&self, r: &GameRead, obs: &mut Obs) -> Result<(), Refusal> {
         let n = self.case.labels.len();
         for (i, s) in r.seats.iter().enumerate().take(n) {
-            let mana = mana_units(&s.pool_cells, &self.sticky_mana[i], &self.made[i])?;
+            let mana = mana_units(
+                &s.pool_cells,
+                &self.sticky_mana[i],
+                &self.made[i],
+                &self.eng.mana_made(i),
+            )?;
             let p = slot(obs, i, n);
             p.life = i64::from(s.life);
             p.participation = match (s.left, self.conceded[i]) {
@@ -210,15 +215,6 @@ fn slot(obs: &mut Obs, i: usize, n: usize) -> &mut Player {
     &mut obs.players[i]
 }
 
-/// The observed name: a predefined token's name is its subtype (CR 111.10a),
-/// without the engine's ` Token` suffix.
-fn card_name(n: &str, token: bool) -> String {
-    match n.strip_suffix(" Token") {
-        Some(b) if token && ["Treasure", "Food", "Map", "Powerstone"].contains(&b) => b.into(),
-        _ => n.into(),
-    }
-}
-
 fn object(
     alias: &str,
     o: &ObjectRead,
@@ -252,9 +248,7 @@ fn object(
         || (matches!(z, Zone::Battlefield | Zone::Stack)
             && o.status & gx_state::zone::status::PILE_DOWN == 0);
     let creature = has_chars && o.types & (1 << 3) != 0;
-    let name = face_up
-        .then(|| o.name.as_deref().map(|n| card_name(n, o.token())))
-        .flatten();
+    let name = face_up.then(|| o.name.clone()).flatten();
     let definition = o
         .token()
         .then(|| name.as_ref().map(|n| format!("portable:token:{n}")))
@@ -334,14 +328,14 @@ fn combat_stage(
 }
 
 /// Subtypes of `o`, expanding `ch_flag::ALL_CREATURE_TYPES` (CR 205.3m, 702.73a)
-/// to every creature subtype of the advertised rules release while
+/// to every creature subtype while
 /// preserving non-creature subtypes.
 fn object_subtypes(o: &ObjectRead) -> Vec<String> {
     if !o.all_creature_types {
         return o.subtypes.clone();
     }
     let mut out = o.subtypes.clone();
-    out.extend(super::creature_types(&super::rules()));
+    out.extend(super::creature_types());
     out.sort();
     out.dedup();
     out
@@ -535,8 +529,7 @@ mod tests {
                 .expect("object")
         };
         let labels = vec!["A".into(), "B".into()];
-        let expected_creature_types: usize =
-            crate::vizier::creature_types(&crate::vizier::rules()).len();
+        let expected_creature_types: usize = crate::vizier::creature_types().len();
 
         let bf_ob = object(
             "bf",
@@ -644,13 +637,5 @@ mod tests {
         assert_eq!(counter_name("flying"), "flying");
         assert_eq!(counter_name("-1/-1"), "-1/-1");
         assert_eq!(counter_name("+1/+1"), "+1/+1");
-    }
-
-    #[test]
-    fn predefined_token_names_drop_the_token_suffix() {
-        assert_eq!(card_name("Treasure Token", true), "Treasure");
-        assert_eq!(card_name("Clue Token", true), "Clue Token");
-        assert_eq!(card_name("Treasure Token", false), "Treasure Token");
-        assert_eq!(card_name("Forest", false), "Forest");
     }
 }

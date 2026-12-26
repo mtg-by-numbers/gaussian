@@ -67,6 +67,9 @@ pub struct OracleBook {
     /// each printed ability compiles to (`gx_compile::layout::ability_rows`);
     /// `None` when the face does not compile alone.
     printed: Vec<Vec<Option<Vec<lines::Line>>>>,
+    /// Per def row, the subtypes of the cards that may be revealed for it to
+    /// enter untapped (`lines::shown_to_enter`).
+    shown: Vec<Vec<String>>,
     /// A stub card in the game forbids a move out of a zone (`Program::has_cant_move`): the book holds real cards only.
     stub_cant_move: bool,
     /// A stub card in the game replaces coin flips or die rolls (`Program::has_chance_rows`).
@@ -105,6 +108,14 @@ pub(super) enum PrintedLine {
 }
 
 impl OracleBook {
+    /// The subtypes of the cards that may be revealed as card id `card` enters,
+    /// by its own text (CR 614.12); empty for any other card.
+    pub(super) fn shown_to_enter(&self, card: u16) -> &[String] {
+        (usize::from(card).checked_sub(1))
+            .and_then(|r| self.shown.get(r))
+            .map_or(&[], Vec::as_slice)
+    }
+
     /// The printed ability line `n` (from 0) of `face` of card id `card`
     /// (CR 113.1), as either its compiled activated-ability range or an
     /// offset past the printed lines.
@@ -372,19 +383,28 @@ impl Opened {
         if keywords.len() < 2 {
             return Vec::new();
         }
+        self.face_text(l, fi)
+            .map_or_else(Vec::new, |t| lines::keyword_groups(t, &keywords))
+    }
+
+    /// The rules text of face `fi` of `l`.
+    fn face_text(&self, l: &Lowered, fi: usize) -> Option<&str> {
         let texts = self
             .texts
             .get_or_init(|| self.release.rules_text_shared().ok());
-        let Some(text) = texts.as_ref().and_then(|t| t.get(&l.oracle_id)) else {
-            return Vec::new();
-        };
+        let text = texts.as_ref()?.get(&l.oracle_id)?;
         let parts: Vec<&str> = text.split("\n//\n").collect();
-        let face = if parts.len() == 1 + l.faces.len() {
+        Some(if parts.len() == 1 + l.faces.len() {
             parts[fi]
         } else {
             text
-        };
-        lines::keyword_groups(face, &keywords)
+        })
+    }
+
+    /// What may be revealed for each of `cards` to enter untapped.
+    fn shown(&self, cards: &[Lowered]) -> Vec<Vec<String>> {
+        let of = |l| (self.face_text(l, 0)).map_or_else(Vec::new, lines::shown_to_enter);
+        cards.iter().map(of).collect()
     }
 
     /// The printed lines of each face of `l` (`lines::printed_lines`); `None`
@@ -399,7 +419,15 @@ impl Opened {
                 let rows = gx_compile::layout::ability_rows(c, &st).ok()?;
                 let groups = self.keyword_groups(l, fi, c);
                 let bars = if fi == 0 { bars.as_slice() } else { &[] };
-                Some(lines::printed_lines(c, &rows, &groups, bars))
+                let kept = lines::printed_lines(c, &rows, &groups, bars);
+                // Only an activated ability is asked for by its line.
+                if kept.iter().all(|l| l.rows.is_empty()) {
+                    return Some(kept);
+                }
+                Some(match self.face_text(l, fi) {
+                    Some(t) => lines::by_text(t, kept),
+                    None => kept,
+                })
             })
             .collect()
     }
@@ -562,14 +590,6 @@ pub(super) fn build(
             .enumerate()
             .map(|(i, d)| (d.item.name.clone(), i))
             .collect();
-        let face_has_pt: Vec<Vec<bool>> = cards
-            .iter()
-            .map(|l| {
-                std::iter::once(l.card.pt.is_some())
-                    .chain(l.faces.iter().map(|f| f.pt.is_some()))
-                    .collect()
-            })
-            .collect();
         let subtypes = program_subtypes(&book);
         let printed = cards.iter().map(|l| opened.printed_faces(l)).collect();
         let facts = facts::all(&cards);
@@ -580,16 +600,23 @@ pub(super) fn build(
             printed,
             book,
             names,
-            face_has_pt,
+            face_has_pt: cards.iter().map(faces_with_pt).collect(),
             mutation,
             rows: rows as u16,
             subtypes,
             face_names,
             printed_loyalty,
+            shown: opened.shown(&cards),
             stub_cant_move: false,
             stub_chance: false,
         })
     })
+}
+
+/// Whether each face of `l`, the front first, prints power and toughness.
+fn faces_with_pt(l: &Lowered) -> Vec<bool> {
+    let faces = l.faces.iter().map(|f| f.pt.is_some());
+    std::iter::once(l.card.pt.is_some()).chain(faces).collect()
 }
 
 /// Maps every card face and token `Face::name` id in `book` to its printed

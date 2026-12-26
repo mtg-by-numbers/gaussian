@@ -176,6 +176,12 @@ impl<G: Layout> Game<G> {
             gm.replace_setup();
         }
         gm.log.clear(); // `events` counts from the first action (16)
+        let r = gm.g.regions();
+        let libraries = (0..sc.seats).flat_map(|s| {
+            let cards = zone::segment(r.order, r.zones, r.index, zone::library(usize::from(s)));
+            cards.iter().map(move |&c| (c, s))
+        });
+        gm.log.libraries(libraries.collect());
         Ok(gm)
     }
 

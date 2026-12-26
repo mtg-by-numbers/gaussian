@@ -1,0 +1,48 @@
+# CR 800.4a: a creature of p2 attacks p1, and an ability of p1 that makes its controller lose life is on the stack. p2
+# leaves the game with the creature. The ability resolves and no player who is still there loses life.
+scenario a-trigger-about-a-creature-whose-owner-left-costs-nobody-life
+cites 800.4
+source cr-rule 800.4a
+seats 4
+format commander
+tag leave trigger last-known multiplayer oracle
+def "Card Watcher" oracle e257d8e0-06e9-433d-a750-1962db399388
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card Watcher"
+card p2 battlefield "Card Bear" as @v
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @v p1
+
+[expect]
+stack 1
+
+[actions]
+p2 concede
+
+[expect]
+lost p2
+stack 1
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 0
+life p1 40
+life p3 40
+life p4 40

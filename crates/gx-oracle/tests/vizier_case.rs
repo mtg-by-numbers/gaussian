@@ -297,10 +297,12 @@ fn number_and_word_answers_read() {
             Act::ChooseNumber { by: 0, n: 2 },
             Act::ChooseWord {
                 by: 0,
+                of: "x".into(),
                 word: "red".into()
             },
             Act::ChooseWord {
                 by: 0,
+                of: "x".into(),
                 word: "true".into()
             },
             Act::Choose {

@@ -1,0 +1,71 @@
+# CR 800.4a: a 2/2 creature of p2 enters, and p1 and p3 each have an ability on the stack that may put counters on their
+# creature equal to its power. p1 leaves the game: the ability of p1 leaves with them. The one of p3 is still about that
+# creature, and puts 2 counters on it. The next 2/2 creature of p2 puts 2 more counters on it.
+scenario a-trigger-of-a-player-who-stays-keeps-its-creature-when-another-watcher-leaves
+cites 800.4
+source cr-rule 800.4a
+seats 4
+format commander
+tag leave trigger stack multiplayer oracle
+def "Card Watcher" oracle ae45b04e-c52d-45e1-a752-0b76f64d7c8d
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card Watcher" as @gone
+card p3 battlefield "Card Watcher" as @keep
+card p2 hand "Card Bear" as @v
+card p2 hand "Card Bear" as @w
+mana p2 {2}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @v
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @v battlefield
+stack 2
+
+[actions]
+p1 concede
+
+[expect]
+lost p1
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p3 choose yes
+
+[expect]
+stack 0
+counter @keep +1/+1 2
+
+[actions]
+p2 cast @w
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p3 choose yes
+
+[expect]
+stack 0
+counter @keep +1/+1 4

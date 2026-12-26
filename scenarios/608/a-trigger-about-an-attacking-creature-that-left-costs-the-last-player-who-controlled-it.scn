@@ -1,0 +1,79 @@
+# CR 608.2h: a creature of p2 attacks p1, and an ability of p1 that makes its controller lose life is on the stack. p3
+# takes the creature in response, and it is then returned to the hand of its owner. The ability uses what was last known
+# of the creature: p3 controlled it, so p3 loses the life and p2 does not.
+scenario a-trigger-about-an-attacking-creature-that-left-costs-the-last-player-who-controlled-it
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger control last-known oracle
+def "Card Watcher" oracle e257d8e0-06e9-433d-a750-1962db399388
+def "Card Take" oracle 634d6357-af76-4e25-8c63-81522bc726f5
+def "Card Back" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Card Blue Land" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Card Watcher"
+card p2 battlefield "Card Bear" as @v
+card p3 hand "Card Take" as @take
+card p3 hand "Card Back" as @back
+card p3 battlefield "Card Red Land" as @r1
+card p3 battlefield "Card Red Land" as @r2
+card p3 battlefield "Card Red Land" as @r3
+card p3 battlefield "Card Red Land" as @r4
+card p3 battlefield "Card Red Land" as @r5
+card p3 battlefield "Card Blue Land" as @u1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @v p1
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 activate @r1
+p3 activate @r2
+p3 activate @r3
+p3 activate @r4
+p3 activate @r5
+p3 cast @take target @v
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p2 pass
+p3 activate @u1
+p3 cast @back target @v
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @v hand
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 0
+life p3 39
+life p2 40
+life p1 40

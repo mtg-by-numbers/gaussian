@@ -9,6 +9,48 @@ use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::case::{Act, CastChoice as CC, Payment, Target};
 use gx_view::ce::part::layout as L;
 
+/// The mode number a fixture gives a cast made without paying its mana cost,
+/// by the rule of a permanent (CR 118.9), and the one it gives the ordinary
+/// cast where such a rule offers the other.
+const FOR_NOTHING: u32 = 701_600;
+const FOR_ITS_COST: u32 = 701_591;
+
+/// How the fixture says the cast is paid, where a rule offers a choice of it,
+/// and the modes left for the spell itself.
+fn paid_how(modes: &[u32]) -> (Option<u32>, &[u32]) {
+    match modes {
+        [how @ (FOR_NOTHING | FOR_ITS_COST), rest @ ..] => (Some(*how), rest),
+        _ => (None, modes),
+    }
+}
+
+/// The face and mode of a cast of a one-faced card said to be paid `how`: the
+/// free one must be offered, the ordinary one must not be it.
+fn normal_cast(i: CastInfo, how: Option<u32>) -> Result<(u8, u8), Refusal> {
+    match (how, i.6) {
+        (Some(FOR_NOTHING), Some(free)) => Ok(free),
+        (Some(FOR_NOTHING), None) => Err(Refusal::illegal(
+            "no permission casts the card without paying its mana cost",
+        )),
+        (Some(_), Some(free)) if free == i.4 => Err(Refusal::illegal(
+            "the card cannot be cast for its mana cost",
+        )),
+        _ => Ok(i.4),
+    }
+}
+
+/// The face and mode of a cast said to be paid `how`, `planned` for a card of several faces.
+fn face_cast(i: CastInfo, how: Option<u32>, planned: (u8, u8)) -> Result<(u8, u8), Refusal> {
+    match (i.0 == L::NORMAL, how) {
+        (true, _) => normal_cast(i, how),
+        (false, Some(FOR_NOTHING)) => Err(Refusal::unsupported(
+            "action:face",
+            "a card of several faces cast without paying its mana cost",
+        )),
+        _ => Ok(planned),
+    }
+}
+
 fn plan(i: CastInfo, ms: &[u32]) -> (u8, u8, &[u32], Option<bool>) {
     let (lay, fl, m0) = (i.0, i.1, i.3);
     let (afm, gy, alt) = (fl & 1 != 0, fl & 2 != 0, fl & 4 != 0);
@@ -206,9 +248,10 @@ impl Driver<'_> {
         } else {
             modes
         };
+        let (how, modes) = paid_how(modes);
         let (mut face, mut mode, _, _) = plan(info, modes);
         if info.0 == L::NORMAL {
-            (face, mode) = info.4;
+            (face, mode) = normal_cast(info, how).ok()?;
         }
         Some((h, (face, mode)))
     }
@@ -295,9 +338,9 @@ impl Driver<'_> {
         else {
             return Ok(());
         };
-        let before = self.stack_count()?;
+        self.depth = self.stack_count()?;
         let prep = self.begin_pay(at, *by)?;
-        let res_to = (!*hold).then_some(before);
+        let res_to = (!*hold).then_some(0);
         let Arg::Handle(h) = self.handle(card)? else {
             return Err(Refusal::fault("a handle"));
         };
@@ -307,17 +350,16 @@ impl Driver<'_> {
         } else {
             modes
         };
-        let (mut face, mut mode, sp, alt) = plan(info, modes);
+        let (how, modes) = paid_how(modes);
+        let (face, mode, sp, alt) = plan(info, modes);
         let km = lone_cost_mode(info, modes, alt);
-        if prep.is_none() && info.4 != (2, 12) {
+        if prep.is_none() && info.4 != (2, 12) && how != Some(FOR_NOTHING) {
             self.complete_mana(*by, card, face, sp.len(), *x)?;
             if info.0 == L::NORMAL {
                 info = ok(self.eng.cast_info(*by as u8, &h))?;
             }
         }
-        if info.0 == L::NORMAL {
-            (face, mode) = info.4;
-        }
+        let (face, mode) = face_cast(info, how, (face, mode))?;
         let mut args = cast_args(&h, (face, mode), *prepared);
         let hm = prep.is_some();
         let defer_mana = hm || self.next_pays_or_cancels(at, *by);
@@ -327,10 +369,10 @@ impl Driver<'_> {
         if choices.is_empty() && alt.is_none() && costs.iter().any(|(k, _)| *k == "exile") {
             self.cast_with_exile((at, *by, *x, defer_mana), (&h, args), sp, targets, costs)?;
         } else {
-            // The engine's own automatic payment would sacrifice a source before a
-            // free one it disables (CR 605.3b); the adapter orders the window itself.
-            // Where the pool pays, a lone `payment auto` is for what asks next; else it is for this cast.
-            let manual = !defer_mana || (prep.is_none() && self.auto_follows(at, *by));
+            // The engine pays by itself, unless a later step of the case needs a permanent that
+            // could pay here: then the adapter picks the sources (CR 601.2g). It waits for a lone
+            // `payment auto` too, which is for this cast where the pool does not pay.
+            let manual = self.pays_by_hand(at, *by, prep.is_none(), defer_mana);
             if manual {
                 self.eng.set_autopay(false);
             }
@@ -359,6 +401,15 @@ impl Driver<'_> {
             out?;
         }
         self.finish_cast(at, a, prep, defer_mana, res_to)
+    }
+
+    /// Whether the adapter picks the sources of a cast's payment.
+    fn pays_by_hand(&mut self, at: usize, by: usize, no_prep: bool, defer_mana: bool) -> bool {
+        if defer_mana {
+            no_prep && self.auto_follows(at, by)
+        } else {
+            !self.future_avoid_slots(at, by).is_empty()
+        }
     }
 
     /// What a cast leaves to settle once its payment is made: an incomplete
@@ -430,10 +481,15 @@ impl Driver<'_> {
         by: usize,
         defer_mana: bool,
     ) -> Result<Option<super::payment::Prep>, Refusal> {
+        let lone = prep.is_none() && defer_mana && self.auto_follows(self.at, by);
+        if lone && self.pool_pays(by)? {
+            // The pool pays: the `payment auto` is for what asks next.
+            self.pay_done(by, false)?;
+            return Ok(None);
+        }
         match prep {
             Some(p) => Ok(Some(p)),
             None if defer_mana && self.mana_window_for(by)? => {
-                let lone = self.auto_follows(self.at, by);
                 if lone {
                     self.eng.set_autopay(false);
                 }
@@ -548,7 +604,7 @@ impl Driver<'_> {
                 }
                 CP::Mode if mi < sp.len() => {
                     mi += 1;
-                    self.pick(by, Arg::Int(i64::from(sp[mi - 1]) - 1))?;
+                    self.pick_open_mode(by, sp[mi - 1])?;
                 }
                 CP::Flex => self.pick_flex(at, by)?,
                 CP::X => match xl.take() {

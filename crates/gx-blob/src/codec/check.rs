@@ -8,14 +8,14 @@ use super::{
 use gx_state::journal::MarkBuffer;
 
 /// The bytes of section `name` in a checked blob.
-fn region<'a>(bytes: &'a [u8], sections: &[Section], name: &str) -> &'a [u8] {
+pub(super) fn region<'a>(bytes: &'a [u8], sections: &[Section], name: &str) -> &'a [u8] {
     section_range(bytes, sections, name)
         .and_then(|(s, e)| bytes.get(s..e))
         .unwrap_or(&[])
 }
 
 /// Reads a record from the start of `bytes`.
-fn read<T: Wire>(mut v: T, bytes: &[u8]) -> Result<T, CodecError> {
+pub(super) fn read<T: Wire>(mut v: T, bytes: &[u8]) -> Result<T, CodecError> {
     v.get(&mut Reader::new(bytes))?;
     Ok(v)
 }

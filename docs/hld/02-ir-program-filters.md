@@ -1670,7 +1670,7 @@ in its register, a set op's collect register ([Set registers](#set-registers)).
 
 | Question | Chosen | Alternatives | Why |
 |---|---|---|---|
-| where a trigger's event values wait on the stack | the ability object's first two counter cells, written by `TriggerPut` | keep the pending row until the ability leaves the stack; a new store pool of event records | 0 new bytes, against 3,864 B (the pending area doubled: 40 waiting and 40 on the stack a seat) or 1,920 B (12 B for each of 160 stack objects); an ability object never has counters, and the cells reset with the slot (D20), as `cast_x` already holds the subject's LKI row (08) |
+| where a trigger's event values wait on the stack | the ability object: its event group (08) for the object, the facts word's `REF_SEAT` for the seat, its second counter cell for the amount, all written by `TriggerPut` | keep the pending row until the ability leaves the stack; a new store pool of event records | 0 new bytes, against 3,864 B (the pending area doubled: 40 waiting and 40 on the stack a seat) or 1,920 B (12 B for each of 160 stack objects); an ability object never has counters, and the cells reset with the slot (D20), as `cast_x` already holds the subject's LKI row (08) |
 | how a routine reads them | context slots 4 to 6, filled at each `Resolve` entry | `EVENT_LOAD` indices into a register | an operand reads a context slot with no op; `EVENT_LOAD` stays the `Replace` frame's (07), whose event can still change |
 | a Before read of one object | read-ahead: the compiler places the read before the moving op | an LKI row per moved object, held by the `Resolve` frame | exact (D4's phase 2 copies LKI from the same pre-batch `chars`) and free at run time; a hold costs a row, a reference and a lookup per read |
 | current or last known | `GET` reads the live object, then the LKI rows the resolving object holds | an LKI row for every object a routine names | 608.2h asks for current information first; two compares find a held row |
@@ -1680,9 +1680,10 @@ in its register, a set op's collect register ([Set registers](#set-registers)).
 
 **Event words.** Observe already writes the pending row's `subject` and `amount`;
 it adds the event's seat as seat + 1 in reserve byte 0 (0: none). `TriggerPut`'s
-fold, which already hands the row's LKI rows to the ability object (08), copies the
-subject into `counters[0]` and `amount | (seat + 1) << 16` into `counters[1]`;
-`counters[2]` stays 0, kept for a second event object. The `Resolve` handler fills
+fold, which already hands the row's LKI rows to the ability object (08), puts `amount`
+into `counters[1]` and the seat into the facts word (`REF_SEAT`). The subject is not
+copied: an ability whose routine reads its object holds it as its event group (08,
+"Event group"). `counters[0]` and `counters[2]` stay 0. The `Resolve` handler fills
 the context slots from them at every entry, as it fills `ctx.x` from `cast_x`.
 
 ![Pending row fields carried through the ability object slot into the Resolve entry.](img/02-pending-row-fields.svg)
@@ -1811,14 +1812,14 @@ Recovering it (the review-perf clause), most instructions saved first:
 **Invariants and verify.**
 
 - An ability object's counter cells are zero unless it is a triggered ability object;
-  then cell 0 is 0 or an ObjRef, cell 1's bits 24 to 31 are zero and cell 2 is zero.
+  then cells 0 and 2 are zero and cell 1's bits 16 to 31 are zero.
 - Every LKI row an ability object holds has `old` equal to its event subject or its
   `stack_source`; D17's count check (holders equal references) covers activated holders.
 - `gx-compile` asserts that no op that emits sits between a read-ahead and its moving op.
 - `GET` reads an LKI row only for an operand that does not resolve (608.2h).
-- Fork, undo and the L1 blob carry the event words as slot bytes; canonical order ranks
-  `counters[0]` of a triggered ability object as an object reference, as it does
-  `attached` ([12](12-state-blob.md)).
+- Fork, undo and the L1 blob carry the event words as slot, facts and pool bytes; canonical
+  order rewrites the event group's entries of `store.targets`, as it does every object
+  reference there ([12](12-state-blob.md)).
 
 <details>
 <summary>Full numbers: failure modes, 10 rows</summary>
@@ -1854,7 +1855,7 @@ hold its LKI. `EventOther` and `EventOtherPlayer` (31 names) wait for `counters[
 | `crates/gx-ir/src/value.rs` | `Value::{Event, Property(Prop, ObjRef)}` | IR enum |
 | `crates/gx-ir/src/continuous.rs` | `Continuous.live: bool` (611.2c) | IR field |
 | `docs/hld/layouts/08-pending.toml` | reserve byte 0 becomes `seat`, seat + 1 (0 none); reserve 4 to 3 B | additive reserve byte |
-| `docs/hld/layouts/slot.toml` | notes: on a triggered ability object `counters[0]` the event subject, `counters[1]` amount and seat + 1, `counters[2]` 0; `cast_flags` bits 0 to 12 hold an activated ability's source LKI row too, bit 13 `WANTS_LKI` | field meaning by object kind |
+| `docs/hld/layouts/slot.toml` | notes: on a triggered ability object `counters[1]` the event's amount, `counters[0]` and `counters[2]` 0; `cast_flags` bits 0 to 12 hold an activated ability's source LKI row too, bit 13 `WANTS_LKI` | field meaning by object kind |
 | `docs/hld/layouts/02-routine.toml` | `flags` bits 3 `reads_event`, 4 `reads_source` | additive layout bits |
 | `docs/hld/spec/events.toml` | `TriggerPut` and `CopyStack` also write `COUNTERS` (the event words); `PushAbility` flag 4 `WANTS_LKI`; `ZoneMove`'s `MOVE` set already holds `LKI` and `STACK` for the holder capture | write-sets and a flag bit |
 | `docs/hld/layouts/12-blob-stack.toml` | on a triggered ability, `paid` holds the subject's CIx (low 16 bits), `x` the amount and `reserve` the seat + 1 | field meaning by kind |

@@ -110,6 +110,13 @@ pub mod stack_word {
     //   long, 33 to 512 entries:  bit 10 set, bits 0 to 5 first / 16,
     //                             bits 6 to 9 and 11 to 15 count - 1, low bits first
     //
+    //   lone, one event object:   bits 10 and 13 to 15 set, bits 0 to 9 the entry of the
+    //                             targets pool, bit 11 `GROUP_LKI_BIT`, bit 12 `GROUP_NAMED_BIT`
+    //
+    // The lone form is no run: [`run`] gives none for it. Only the `choice_at` of a triggered
+    // ability has it, in place of a choice run that would hold its group word alone ([`lone`]
+    // writes it, [`lone_of`] alone reads it, and `ability_group` answers for both forms).
+    //
     // No pool has 1,023 entries, so no short word has bit 10 set. A trigger's
     // event group ([`MAX_GROUP`]) and an object's targets ([`MAX_TARGETS`]) take
     // the long form; a choice run holds [`MAX_RUN`] entries at most.
@@ -142,15 +149,66 @@ pub mod stack_word {
         }
         ((first + 1) as u32 | ((count as u32 - 1) << FIRST_BITS)) as u16
     }
-    #[cold]
-    const fn long_run(at: u16) -> (usize, usize) {
-        let n = (at >> 6 & 15) | (at >> FIRST_BITS) << 4;
-        ((at & 63) as usize * LONG_STEP, n as usize + 1)
+    /// The bits every lone word has: a long run with them would have 449 entries or more.
+    const LONE: u16 = LONG | 7 << 13;
+    /// The bits of a lone word that hold its entry of the targets pool.
+    const LONE_ENTRY: u16 = LONG - 1;
+    const LONE_LKI: u16 = 1 << 11;
+    const LONE_NAMED: u16 = 1 << 12;
+    // Every targets pool (S/2 entries) fits the entry bits, at two, four and eight seats, and
+    // no run that can exist reads as a lone word: neither the longest group nor the most targets.
+    const _: () = {
+        use crate::store::{n2, n4, n8};
+        let entries = LONE_ENTRY as usize + 1;
+        assert!(n2::S / 2 <= entries);
+        assert!(n4::S / 2 <= entries);
+        assert!(n8::S / 2 <= entries);
+        assert!(MAX_GROUP <= 448 && MAX_TARGETS <= 448);
+        assert!(at(0, MAX_GROUP) & LONE != LONE && lone(0, false, false) != 0);
+        let mut n = MAX_RUN + 1;
+        while n <= MAX_GROUP {
+            assert!(at(LONE_ENTRY as usize & !(LONG_STEP - 1), n) & LONE != LONE);
+            n += 1;
+        }
+        let mut e = 0;
+        while e < entries {
+            let w = lone(e, e % 2 == 0, e % 3 == 0);
+            assert!(run(w).is_none());
+            assert!(
+                matches!(lone_of(w), Some((x, l, m)) if x == e && l == (e % 2 == 0) && m == (e % 3 == 0))
+            );
+            // A short word never reads as a lone one, nor does no run at all.
+            assert!(lone_of(at(e % 1022, 1 + e % MAX_RUN)).is_none() && lone_of(0).is_none());
+            e += 1;
+        }
+    };
+    /// The `choice_at` of a triggered ability whose event group is entry `entry` of the targets
+    /// pool and nothing else: `lki` as [`super::super::triggers::GROUP_LKI_BIT`], `named` as
+    /// `GROUP_NAMED_BIT`.
+    pub const fn lone(entry: usize, lki: bool, named: bool) -> u16 {
+        let flags = if lki { LONE_LKI } else { 0 } | if named { LONE_NAMED } else { 0 };
+        LONE | flags | entry as u16
     }
-    /// The run a run word names: its first entry and count; none for 0.
+    /// The entry of the targets pool and the two flags of a [`lone`] word, none for a run.
+    pub const fn lone_of(at: u16) -> Option<(usize, bool, bool)> {
+        if at & LONE != LONE {
+            return None;
+        }
+        let (lki, named) = (at & LONE_LKI != 0, at & LONE_NAMED != 0);
+        Some(((at & LONE_ENTRY) as usize, lki, named))
+    }
+    #[cold]
+    const fn long_run(at: u16) -> Option<(usize, usize)> {
+        if at & LONE == LONE {
+            return None;
+        }
+        let n = (at >> 6 & 15) | (at >> FIRST_BITS) << 4;
+        Some(((at & 63) as usize * LONG_STEP, n as usize + 1))
+    }
+    /// The run a run word names: its first entry and count; none for 0 and for a [`lone`] word.
     pub const fn run(at: u16) -> Option<(usize, usize)> {
         if at & LONG != 0 {
-            return Some(long_run(at));
+            return long_run(at);
         }
         let first = (at as u32 & ((1 << FIRST_BITS) - 1)) as usize;
         if first == 0 {

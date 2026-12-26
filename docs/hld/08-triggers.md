@@ -317,13 +317,13 @@ subject passed; a count reads every slot once.
 
 | Step | Subject | Seat | Amount |
 |---|---|---|---|
-| observe writes the pending row | `subject` | reserve byte 0, seat + 1 | `amount` |
-| `TriggerPut` copies them, beside the LKI rows | ability object `counters[0]` | `counters[1]` bits 16 to 23 | `counters[1]` bits 0 to 15 |
-| the `Resolve` entry reads them | `ctx.event_a` | `ctx.event_b` | `ctx.event_n` |
+| observe writes the pending row | `subject`, and the event group when the routine reads the object | reserve byte 0, seat + 1 | `amount` |
+| `TriggerPut` carries them, beside the LKI rows | the event group only (below): the ability object holds no copy of `subject` | the facts word's `REF_SEAT`, seat + 1 | `counters[1]` bits 0 to 15 |
+| the `Resolve` entry reads them | `ex.group`; its first member is `ctx.event_a` when the group is `named` | `ctx.event_b` | `ctx.event_n` |
 
-No byte is added to the pending row or the store. These cells are not
-counters (CR 122.1): an ability holds no counter, so `COUNT_COUNTERS` and
-`MOVE_COUNTERS` read none of them (`gx-core::exec::counters`).
+No byte is added to the pending row or the store. `counters[1]` of an ability is
+no counter (CR 122.1): an ability holds none, so `COUNT_COUNTERS` and
+`MOVE_COUNTERS` do not read it (`gx-core::exec::counters`).
 
 **Event group** (CR 603.2, 603.2c, 603.10a, 608.2h; #597): a "one or more" batch
 trigger (`TriggerEvent::Batch`) carries `this::BATCH` (and `this::GROUP` only
@@ -345,7 +345,7 @@ those of another (CR 508.3b).
 |---|---|---|
 | observe (`trigger::pend`) | `TriggerPend` payload (`pend::GROUP`, optional `pend::GROUP_LKI`) carries the `1..=320` member `ObjRef`s and, when any member departed, pre-batch LKI images | one `Lki` row per distinct departed member (`lki_ref` refcounted, shared across triggers via `lki_row_by_old`) |
 | pending row (`08-pending.toml`) | `group_at: u16` (offset 20..22, packed `stack_word::at(first, count)` into `store.targets`; more than 32 members take the long form of the word, bit 10 set, whose run starts at a multiple of 16); `pflag::GROUP_LKI` marks held LKI | released on `TriggerPut(DROP)` |
-| stack ability (no `slot.toml` change) | `TriggerPut(PUT)` stores a 1-word tagged handle (`GROUP_TAG \| GROUP_LKI_BIT? \| group_at`) in `store.choices` (`Slot.choice_at`), beside a modal ability's mode word. If the source leaves while on the stack, `act::lki` gives the ability a reference on the source's shared `Lki` row (`SourceLki`, `cast_flags` bits 0-12) and the group word stays a one-word run. `CopyStack` deep-copies the `targets` run and increments LKI refcounts. | released on `PopStack` |
+| stack ability (no `slot.toml` change) | `TriggerPut(PUT)` stores a 1-word tagged handle (`GROUP_TAG \| GROUP_LKI_BIT? \| group_at`) in `store.choices` (`Slot.choice_at`), beside a modal ability's mode word. A group of one object with no mode word takes no word there: `choice_at` itself names the entry of `store.targets` and holds the two flags (`stack_word::lone`: bits 10 and 13 to 15 set, bits 0 to 9 the entry, bit 11 `GROUP_LKI_BIT`, bit 12 `GROUP_NAMED_BIT`; #6576), and `stack_word::run` gives no run for it. `ability_tag_run` reads both forms, and so does everything that asks it. If the source leaves while on the stack, `act::lki` gives the ability a reference on the source's shared `Lki` row (`SourceLki`, `cast_flags` bits 0-12) and the group word stays a one-word run. `CopyStack` deep-copies the `targets` run and increments LKI refcounts. | released on `PopStack` |
 | `Resolve` frame (`control::resolve`, `exec::each`) | `ex.group = ability_group(slots, choices, si)` | `Filter::EVENT_GROUP` (`atom::EVENT_GROUP`) iterates `targets[first..first + count]` directly; `GET` on departed members reads held LKI (even after tokens cease and slots are reused) |
 
 No byte is added to `slot.toml` or `Matches` (continuation matches reuse bit 7

@@ -33,8 +33,19 @@ struct Hold {
 /// Resolved holder of an event group targeted by `GroupLki`.
 #[derive(Clone, Copy)]
 enum GroupHolder {
-    Pending { row: usize, p: Pending },
-    Stack { choice_pos: usize, choice_word: u32 },
+    Pending {
+        row: usize,
+        p: Pending,
+    },
+    Stack {
+        choice_pos: usize,
+        choice_word: u32,
+    },
+    /// A stack ability whose `choice_at` names its one entry ([`stack_word::lone`]).
+    Lone {
+        si: usize,
+        word: u32,
+    },
 }
 
 impl<B: MarkOps> Regions<'_, B> {
@@ -69,6 +80,11 @@ impl<B: MarkOps> Regions<'_, B> {
                     .get(si)
                     .filter(|s| s.zone == zone::stack(self.n))
                     .ok_or(bad)?;
+                if let Some(word) = lone_group_word(slot.choice_at) {
+                    let (group_at, _) = decode_group(word).ok_or(bad)?;
+                    let (first, count) = stack_word::run(group_at).ok_or(bad)?;
+                    return Ok((GroupHolder::Lone { si, word }, first, count));
+                }
                 let off = ability_group_word_offset(self.slots, self.choices, si).ok_or(bad)?;
                 let (cfirst, _) = stack_word::run(slot.choice_at).ok_or(bad)?;
                 let choice_pos = cfirst + off;
@@ -151,6 +167,9 @@ impl<B: MarkOps> Regions<'_, B> {
             } if choice_word & GROUP_LKI_BIT == 0 => {
                 self.save_word(pool::CHOICES, choice_pos, batch)
             }
+            GroupHolder::Lone { si, word } if word & GROUP_LKI_BIT == 0 => {
+                self.save_slot(si, slot_at::CHOICE_AT, 2, batch)
+            }
             _ => Ok(()),
         }
     }
@@ -193,6 +212,13 @@ impl<B: MarkOps> Regions<'_, B> {
             } if choice_word & GROUP_LKI_BIT == 0 => {
                 if let Some(w) = self.choices.get_mut(choice_pos) {
                     *w = choice_word | GROUP_LKI_BIT;
+                }
+            }
+            GroupHolder::Lone { si, word } if word & GROUP_LKI_BIT == 0 => {
+                if let Some(sl) = self.slots.get_mut(si)
+                    && let Some(at) = lone_choice_at(word | GROUP_LKI_BIT)
+                {
+                    sl.choice_at = at;
                 }
             }
             _ => {}

@@ -616,12 +616,15 @@ pub(crate) fn write_mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     let mut buf = [0u32; MODE_RUN_MAX];
     let (have, n) = {
         let r = cx.g.regions();
-        let run = r
-            .slots
-            .get(usize::from(o.slot))
-            .and_then(|s| stack_word::run(s.choice_at));
-        match run {
-            None => (false, 0),
+        let at = r.slots.get(usize::from(o.slot)).map_or(0, |s| s.choice_at);
+        let lone = gx_state::event::emit::lone_group_word(at);
+        match stack_word::run(at) {
+            // The word of a lone event object goes in the run with the mode's (#6576).
+            None if let Some(word) = lone => {
+                *buf.first_mut().ok_or(StepError::OutOfRange)? = word;
+                (true, 1)
+            }
+            None => (stack_word::lone_of(at).is_some(), 0),
             Some((first, count)) if count < MODE_RUN_MAX => {
                 let words = r
                     .choices

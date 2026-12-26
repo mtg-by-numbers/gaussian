@@ -150,6 +150,22 @@ pub(in crate::control) fn ahead_chapters<
     Some(prog.final_chapter(card, face))
 }
 
+/// The link of the entry choice open in `f` ([`crate::chosen`]), `None` when no mark waits
+/// (CR 614.1c). Read-only: nothing in the engine calls it.
+#[cold]
+#[inline(never)]
+pub(in crate::control) fn asked_link<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Option<u16> {
+    Some(pending_mark(cx, f)?.1)
+}
+
 /// The colour index the colour choice staged in `f` may not offer ("choose a colour
 /// other than black", CR 105.1, 614.1c): the entering face's
 /// [`gx_prog::enter::Entry::except`] less 1, `None` when the first mark still

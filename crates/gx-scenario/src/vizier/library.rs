@@ -10,6 +10,7 @@ use crate::dsl::{Arg, Verb};
 use crate::run::Refusal as RunRefusal;
 use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::case::{Act, PickList, Target};
+use gx_state::event::EventKind;
 
 /// What a [`Driver`] keeps between the answers of a library ordering.
 #[derive(Debug, Default)]
@@ -153,22 +154,25 @@ impl Driver<'_> {
     #[cold]
     #[inline(never)]
     fn stays_in_library(&mut self, by: usize) -> bool {
-        let Some(Act::Choose { value, .. }) = self.case.actions.get(self.at) else {
+        let value = match self.case.actions.get(self.at) {
+            Some(Act::Choose { value, .. }) => value,
+            Some(Act::ChooseOrdered {
+                picks: PickList::Targets(ts),
+                ..
+            }) if !ts.is_empty() => &ts[0],
+            _ => return false,
+        };
+        let Some(mut probe) = self.replayed() else {
             return false;
         };
-        let Ok(mut probe) = Driver::new(self.case, self.salt) else {
-            return false;
-        };
-        for (i, a) in self.case.actions[..self.at].iter().enumerate() {
-            if probe.act(i, a).is_err() {
-                return false;
-            }
-        }
-        probe.at = self.at;
         let Ok(v) = probe.target(value) else {
             return false;
         };
-        if probe.apply(by, Verb::Choose, vec![v]).is_err() {
+        let shuffles = probe.eng.events(EventKind::Shuffle);
+        if probe.apply(by, Verb::Choose, vec![v]).is_err()
+            // A search shuffles after its pick (CR 701.23a), an order does not.
+            || probe.eng.events(EventKind::Shuffle) != shuffles
+        {
             return false;
         }
         let Ok(read) = probe.read() else {
@@ -249,12 +253,9 @@ impl Driver<'_> {
 }
 
 impl Driver<'_> {
-    /// `choose ordered [...]` at a library ordering loop: the list names the
-    /// cards from the top down, and the engine puts the last one answered
-    /// outermost, so a list for the top of the library is given reversed
-    /// (CR 401.4). A list for the bottom, and a scry's or a surveil's, goes
-    /// as written. The end is told by answering a fresh game as written and
-    /// reading where the cards land.
+    /// `choose ordered [...]` at a library ordering loop. The engine puts the last card
+    /// answered outermost, so a list that begins with the outermost card is given reversed
+    /// (CR 401.4). A scry's or a surveil's list goes as written.
     pub(super) fn choose_ordered_library(
         &mut self,
         by: usize,
@@ -263,86 +264,101 @@ impl Driver<'_> {
         self.graveyard_order_of(picks)?;
         if let PickList::Targets(ts) = picks
             && !self.library.probing
+            && self.order_list_short(by, ts.len())?
+        {
+            return Err(Refusal::illegal("the order leaves out a card"));
+        }
+        if let PickList::Targets(ts) = picks
+            && !self.library.probing
             && ts.len() >= 2
-            && self.order_list_for_top(by, ts)?
+            && self.orders_library(ts.len())?
+            && self.outermost_first(by, ts)?
         {
             let turned = PickList::Targets(ts.iter().rev().cloned().collect());
-            return self.choose_one_order(by, &turned);
+            return self.choose_ordered(by, &turned);
         }
-        self.choose_one_order(by, picks)
+        self.choose_ordered(by, picks)
     }
 
-    /// `choose ordered [...]`, answered card by card: the library's order
-    /// changes once (CR 401.4).
-    fn choose_one_order(&mut self, by: usize, picks: &PickList) -> Result<(), Refusal> {
-        self.eng.one_put(true);
-        let done = self.choose_ordered(by, picks);
-        self.eng.one_put(false);
-        done
-    }
-
-    /// Whether the pending decision is a library ordering loop over exactly
-    /// the cards of `ts` whose cards go to the top of the library.
-    fn order_list_for_top(&mut self, by: usize, ts: &[Target]) -> Result<bool, Refusal> {
+    /// Whether the pending decision orders more cards of a library than the `n` a list names,
+    /// and every one of them stays there (CR 401.4).
+    fn order_list_short(&mut self, by: usize, n: usize) -> Result<bool, Refusal> {
         let Some(p) = self.pending_choice()? else {
             return Ok(false);
         };
-        if p.topic != "library"
-            || p.required != 1
-            || p.done
-            || p.mode
-            || p.choices.len() != ts.len()
-            || self.eng.scry_loop_pending().map_err(|e| match e {
+        Ok(p.topic == "library"
+            && p.required == 1
+            && !p.done
+            && !p.mode
+            && n < p.choices.len()
+            && !self.eng.scry_loop_pending().map_err(|e| match e {
                 RunRefusal::NotImpl(m) => Refusal::unsupported("engine:not-impl", m),
                 RunRefusal::Refused(m) => Refusal::fault(format!("reading the game: {m}")),
             })?
-        {
-            return Ok(false);
-        }
-        Ok(self.lands_on_top(by, ts))
+            && self.stays_in_library(by))
     }
 
-    /// Whether, answered as written, the cards of `ts` end on top of their
-    /// library: a prefix of it. When they are the whole library the end is
-    /// not told, and the top is taken.
+    /// Whether a list of the cards `ts` begins with the outermost one: a list for the top of
+    /// the library names them from the top down, and so does one that puts cards looked at in
+    /// it on the bottom, but one that puts cards of another zone there begins with the bottom
+    /// card.
+    fn outermost_first(&mut self, by: usize, ts: &[Target]) -> Result<bool, Refusal> {
+        let slots = self.object_slots(ts);
+        let looked_at = slots.iter().all(|&s| !self.eng.put_into_library(s));
+        Ok(!looked_at || self.goes_on_top(by, &slots))
+    }
+
+    /// Whether the pending decision is a library ordering loop over exactly `n` cards.
+    fn orders_library(&mut self, n: usize) -> Result<bool, Refusal> {
+        let Some(p) = self.pending_choice()? else {
+            return Ok(false);
+        };
+        Ok(p.topic == "library"
+            && p.required == 1
+            && !p.done
+            && !p.mode
+            && p.choices.len() == n
+            && !self.eng.scry_loop_pending().map_err(|e| match e {
+                RunRefusal::NotImpl(m) => Refusal::unsupported("engine:not-impl", m),
+                RunRefusal::Refused(m) => Refusal::fault(format!("reading the game: {m}")),
+            })?)
+    }
+
+    /// Whether the ordering loop at this action puts the cards of `slots` on the top of their
+    /// library: a fresh game answers it, and they are its first cards. When they are the
+    /// whole library the end is not told, and the top is taken.
     #[cold]
     #[inline(never)]
-    fn lands_on_top(&mut self, by: usize, ts: &[Target]) -> bool {
-        let Ok(mut probe) = Driver::new(self.case, self.salt) else {
+    fn goes_on_top(&mut self, by: usize, slots: &[usize]) -> bool {
+        let Some(mut probe) = self.replayed() else {
             return false;
         };
-        for (i, a) in self.case.actions[..self.at].iter().enumerate() {
-            if probe.act(i, a).is_err() {
+        for &s in slots.iter().take(slots.len().saturating_sub(1)) {
+            let arg = vec![Arg::Int(s as i64)];
+            if probe.apply(by, Verb::Choose, arg).is_err() {
                 return false;
             }
-        }
-        probe.library.probing = true;
-        probe.at = self.at;
-        if probe
-            .choose_ordered(by, &PickList::Targets(ts.to_vec()))
-            .is_err()
-        {
-            return false;
         }
         let Ok(read) = probe.read() else {
             return false;
         };
-        let handles: Vec<String> = ts
-            .iter()
-            .filter_map(|t| match t {
-                Target::Object(a) => probe.handles.get(a.as_str()).cloned(),
-                Target::Player(_) => None,
-            })
-            .collect();
         read.zones.iter().any(|(z, _, os)| {
             *z == crate::dsl::Zone::Library
-                && handles.len() == ts.len()
-                && os.len() >= ts.len()
-                && os
-                    .iter()
-                    .take(ts.len())
-                    .all(|o| handles.iter().any(|h| o.handles.contains(h)))
+                && os.len() >= slots.len()
+                && os.iter().take(slots.len()).all(|o| slots.contains(&o.slot))
         })
+    }
+
+    /// A fresh game driven to this action.
+    fn replayed(&self) -> Option<Self> {
+        let mut probe = Driver::new(self.case, self.salt).ok()?;
+        // The actions of a loop that is being collected have not been sent.
+        for (i, a) in self.case.actions[..self.at].iter().enumerate() {
+            probe.act(i, a).ok()?;
+        }
+        probe.library.probing = true;
+        probe.at = self.at;
+        Some(probe)
     }
 }
 
