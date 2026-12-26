@@ -1685,7 +1685,9 @@ agree in zones, tapped objects, life, energy, mana, and in the rows usable next 
 its limits is `Limit`, never no. `control::question::packed::fill` makes its question from a payment of
 the game: the cost comes from the readers the judge has, the sources from `rows::build` once the card is
 on the stack (CR 601.2a, 601.2g). A play that can be paid in several ways (a cost choice, a hybrid or
-Phyrexian symbol) is one question for each.
+Phyrexian symbol) is one question for each. A cost of mana alone, as to attack or to block
+(CR 508.1h, 509.1d), is a question without a play (`Of::Mana`): combat asks it
+([10](10-combat.md)).
 
 A choice made while a cast is announced is a question of its own (`question::choice`): a target that adds
 to the cost, and how a symbol is paid. The caller works out the total with that choice in it and the life

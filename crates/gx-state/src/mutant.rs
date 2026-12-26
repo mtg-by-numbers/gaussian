@@ -402,7 +402,7 @@ pub mod limit {
 /// ask for one, and has to come out the same. Test-only, live with debug assertions, by thread.
 pub mod trial {
     /// Places of the counts.
-    pub const COUNTS: usize = 12;
+    pub const COUNTS: usize = 13;
 
     #[cfg(debug_assertions)]
     mod live {
@@ -550,6 +550,10 @@ pub mod trial {
 
     /// Trials that asked for something nobody could answer.
     pub const LOST: usize = 10;
+    /// Cards whose way to the stack changes no row, held against the rows there.
+    pub const NEAR: usize = 11;
+    /// Cards whose way there could change one.
+    pub const ASIDE: usize = 12;
 
     /// What a builder of packed rows that is wrong on purpose forgets.
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -574,12 +578,14 @@ pub mod trial {
         HearerLeaves,
         /// That a condition can read what the walk over the board has no name for.
         Unnamed,
+        /// That a card on its way to the stack can change what the rows hang on.
+        Moved,
     }
 
     impl Forgets {
         /// Those that a scenario shows. [`Self::Unnamed`] is shown by a test of `gx-core`: no card
         /// that compiles has such a condition on anything a payment reads.
-        pub const ALL: [Self; 9] = [
+        pub const ALL: [Self; 10] = [
             Self::Givers,
             Self::Life,
             Self::Leaving,
@@ -589,6 +595,7 @@ pub mod trial {
             Self::CountedHistory,
             Self::Heard,
             Self::HearerLeaves,
+            Self::Moved,
         ];
     }
 

@@ -36,7 +36,7 @@ fn trials_inside_every_listing_change_nothing() {
             (plain, tried, seen)
         });
         let mut wrong = Vec::new();
-        let (mut lists, mut counts, mut passed) = (0, [0u64; 12], 0);
+        let (mut lists, mut counts, mut passed) = (0, [0u64; gx_state::mutant::trial::COUNTS], 0);
         let mut made = std::collections::BTreeMap::<String, u64>::new();
         for (plain, tried, seen) in done {
             let path = &plain.0.path;

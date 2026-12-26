@@ -29,7 +29,12 @@ use super::candidates;
 /// listing asks it before it reads a program record and a card with a target
 /// pays one test.
 #[inline(always)]
-pub(super) fn board_reads<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control) fn board_reads<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<bool, StepError> {
     if gx_view::derive::fresh_by_mask(&*cx.d, ViewId::Chars) {
