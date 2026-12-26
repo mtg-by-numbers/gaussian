@@ -105,6 +105,7 @@ fn relist_read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     cx.env.listing_memo.1 = 0;
+    cx.env.judge.again();
     // A priority decision's sink is fresh when it begins (`legal::Sink::all`,
     // `head`, `nth`).
     (sink.n, sink.last, sink.found, sink.disorder) = (0, None, None, 0);
