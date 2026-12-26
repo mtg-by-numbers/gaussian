@@ -16,7 +16,8 @@ use gx_view::trig_index::{filter, flags};
 /// A player event names the seat in its own row (`Draw`, `GainLife`,
 /// `LoseLife`, a step's `StepBegin`, an `Act`); an object event names the
 /// controller the object had at the event (CR 603.10a, 608.2h), which the
-/// caller reads as `obj_ctl` ([`event_controller`]). Only a batch entry (but an attack declaration, whose attacker names it) names
+/// caller reads as `obj_ctl` ([`event_controller`]); "one or more attack a
+/// player" names the player attacked (CR 508.3b). Only a batch entry (but an attack declaration, whose attacker names it) names
 /// no player: it fires once for the whole batch (CR 603.2c), so it writes `0`.
 #[inline]
 pub(super) fn subject_byte(e: &TrigEntry, ev: &Event, x: &Match, obj_ctl: u8) -> u16 {
@@ -28,6 +29,11 @@ pub(super) fn subject_byte(e: &TrigEntry, ev: &Event, x: &Match, obj_ctl: u8) ->
                 || gx_state::mutant::on("batch-attack-names-no-player")))
     {
         return 0;
+    }
+    // CR 508.3b: a per-player attack row's leader names the player attacked
+    // (`attack::member_key`); every other attack row carries 0.
+    if ev.kind == K::DeclareAttacker as u8 && x.amount != 0 {
+        return x.amount;
     }
     // The common row: a `ZoneMove` whose subject no compiled body names (the
     // caller read no controller for it).
