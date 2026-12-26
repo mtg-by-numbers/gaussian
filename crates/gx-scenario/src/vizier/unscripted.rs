@@ -102,6 +102,22 @@ impl Driver<'_> {
         })
     }
 
+    /// Whether the amount `n` at the open question is paid with mana: the pool pays it, or the
+    /// engine asks for its sources.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn costs_mana(&self, by: usize, n: i64) -> bool {
+        self.probe().is_some_and(|mut probe| {
+            let Ok(before) = probe.pool_of(by) else {
+                return false;
+            };
+            probe.pay_apart(by).is_ok()
+                && probe.apply(by, Verb::Choose, vec![Arg::Int(n)]).is_ok()
+                && (matches!(probe.pay_state(), Ok(PaymentPending::Window { .. }))
+                    || probe.pool_of(by).is_ok_and(|p| p != before))
+        })
+    }
+
     fn names_asker(&mut self, t: &Target) -> Result<bool, Refusal> {
         match self.target(t)? {
             Arg::Handle(h) => self.yes_no_accepts(&h),

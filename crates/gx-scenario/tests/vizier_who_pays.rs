@@ -469,3 +469,21 @@ fn an_empty_list_at_a_cost_of_mana_alone_pays_it() {
         &["$asker.zone = A.hand", "$forest.tapped = true"],
     );
 }
+
+#[test]
+fn a_number_at_an_offered_mana_cost_with_x_is_the_x() {
+    if no_cards() {
+        return;
+    }
+    let state = format!(
+        "mana A = {{ red: 1, colorless: 3 }};\n{}{}{}",
+        hand(RED_BURN, "burn"),
+        bf(PAY_X_ON_DEATH, "vigil"),
+        bf(GREEN_CREATURE, "bear")
+    );
+    holds(
+        &state,
+        "A cast $burn targeting $bear;\nA choose for $vigil choice 0 = 2;",
+        &["A.life = 22", "A.mana[0].amount = 1"],
+    );
+}

@@ -364,7 +364,8 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
 - the objects on offer are numbered from 1, the cards of `state` by alias and then what the game
   created, in a list of numbers too; the number after the last ends an optional pick, and any other is illegal (CR 608.2d);
 - colours and printed options are numbered from 1; after each of "one or more" the word `true` leaves
-  the next to the following number and `false` ends the set; an amount is taken as written, and
+  the next to the following number and `false` ends the set; an amount is taken as written, but one to
+  pay counts from 1 for paying nothing, and the X of an offered mana cost is the number itself (CR 107.3); and
   `cancel decision` at an amount to pay pays 0; a colour set still open at the case's end is
   answered only when another answer would leave the same state (CR 105.3, 608.2d, 118.12);
 - where the suite words an answer unlike the engine's question it is translated: the defender of a

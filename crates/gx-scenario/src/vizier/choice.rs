@@ -167,6 +167,10 @@ impl Driver<'_> {
             Numbering::Paid if n == 1 && p.done => {
                 self.apply(by, Verb::Choose, vec![Arg::Word("done".into())])
             }
+            // Every X of an offered mana cost, after "no" and X = 0 (CR 107.3, 118.12).
+            Numbering::Paid if !p.done && self.costs_mana(by, n + 1) => {
+                self.apply(by, Verb::Choose, vec![Arg::Int(n + 1)])
+            }
             Numbering::Paid => self.apply(by, Verb::Choose, vec![Arg::Int(n - 1)]),
         }
     }
