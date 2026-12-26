@@ -397,25 +397,41 @@ fn one_atom(kind: u8) -> Filter {
 
 #[test]
 fn every_atom_kind_matches_pinned_table() {
-    assert_eq!(atom::ALL.len(), PINNED.len(), "atom count");
+    assert_eq!(atom::ROWS.len(), PINNED.len(), "atom count");
+    assert_eq!(atom::row(0), &atom::Row::NONE);
+    assert_eq!(atom::row(u8::MAX), &atom::Row::NONE);
     let mut needs_targets = Vec::new();
     let mut parts_targets = Vec::new();
-    for (&(kind, name), &want) in atom::ALL.iter().zip(PINNED.iter()) {
-        let flt = one_atom(kind);
+    for (r, &want) in atom::ROWS.iter().zip(PINNED.iter()) {
+        assert_eq!(atom::row(r.kind), r, "row lookup for {}", r.name);
+        let flt = one_atom(r.kind);
         let got = (
-            name,
+            r.name,
             flt.needs,
             flt.chars_reads,
             flt.self_reads,
             flt.ctx_reads,
             flt.parts(),
         );
-        assert_eq!(got, want, "atom kind {kind} ({name})");
+        assert_eq!(got, want, "atom kind {} ({})", r.kind, r.name);
+        assert_eq!(
+            r.earlier,
+            flt.needs & n::TARGETS != 0,
+            "earlier flag for {}",
+            r.name
+        );
+        let probe = Atom {
+            kind: r.kind,
+            cmp: cmp::EQ,
+            value: 3,
+            clauses: 0xff,
+        };
+        assert_eq!(probe.earlier(), r.earlier.then_some(3));
         if flt.needs & n::TARGETS != 0 {
-            needs_targets.push(name);
+            needs_targets.push(r.name);
         }
         if flt.parts() & p::TARGETS != 0 {
-            parts_targets.push(name);
+            parts_targets.push(r.name);
         }
     }
     assert_eq!(needs_targets, EARLIER_BY_NEEDS);

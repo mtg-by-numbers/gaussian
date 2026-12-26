@@ -225,6 +225,17 @@ pub struct Atom {
     pub clauses: u8,
 }
 
+impl Atom {
+    /// The earlier target this atom reads (CR 115.3), `None` for a kind that reads none.
+    pub const fn earlier(&self) -> Option<u8> {
+        if atom::row(self.kind).earlier {
+            Some(self.value as u8)
+        } else {
+            None
+        }
+    }
+}
+
 /// One compiled filter (02 `FilterRec`), held inline.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Filter {
@@ -499,67 +510,8 @@ impl Filter {
     pub fn with_reads(mut self) -> Self {
         let (mut chars, mut own, mut ctx) = self.clause_reads();
         for a in self.atoms.iter().take(usize::from(self.atoms_n)) {
-            match a.kind {
-                atom::MANA_VALUE | atom::PRINTED | atom::FAMILY => chars |= cf::CHARS_COPY,
-                // The face's cells are read through the copy value.
-                atom::SUBTYPE | atom::SUBTYPE_IN | atom::CHOSEN_TYPE => {
-                    chars |= cf::CHARS_SUBTYPES | cf::CHARS_COPY;
-                }
-                atom::CHOSEN_COLOUR => chars |= cf::CHARS_COLORS,
-                atom::SOURCE => ctx |= f::ZONE,
-                // CR 603.2: the candidate's reference against the event group's object.
-                atom::EVENT_OBJECT => ctx |= f::STACK,
-                // The new object the source became in its public destination zone.
-                atom::SOURCE_CARD => ctx |= f::ZONE,
-                atom::ATTACHED => ctx |= f::ATTACH,
-                atom::TYPE_ANY => chars |= cf::CHARS_TYPES,
-                // CR 903.3, 903.3a: the slot's commander marker (`cmdr`, a
-                // `DESIGNATION` write) and its token and copy status bits
-                // (`CHARS_BASE`), never a `chars` field.
-                atom::COMMANDER => own |= f::DESIGNATION | f::CHARS_BASE,
-                // CR 508.1b: the seat the combat table's attacker row names,
-                // which declarations and removals write (`COMBAT`).
-                // CR 509.1h, 702.49c: unblocked status reads combat rows too.
-                atom::ATTACKING_SEAT | atom::UNBLOCKED | atom::HAD_TO_ATTACK => own |= f::COMBAT,
-                // CR 508.7a: the declared defender is the facts word's field.
-                atom::ATTACKED_CONTROLLER_THIS_COMBAT => ctx |= f::DESIGNATION,
-                // CR 310.9e: the candidate's controller, and the protector
-                // designation on the source's own slot.
-                atom::PROTECTOR => {
-                    chars |= cf::CHARS_CONTROLLER;
-                    ctx |= f::DESIGNATION;
-                }
-                // CR 510.2: the candidate's controller against the source's
-                // link-pool damage record.
-                atom::DEALT_TO_CONTROLLER => {
-                    chars |= cf::CHARS_CONTROLLER;
-                    ctx |= f::LINK;
-                }
-                // CR 506.2: the candidate's controller against the seat the
-                // source's combat-table row attacks.
-                atom::DEFENDING_PLAYER => {
-                    chars |= cf::CHARS_CONTROLLER;
-                    ctx |= f::COMBAT;
-                }
-                // CR 603.2: the candidate's controller against the subject
-                // seat the trigger's stack object holds.
-                atom::EVENT_PLAYER => {
-                    chars |= cf::CHARS_CONTROLLER;
-                    ctx |= f::STACK;
-                }
-                // CR 115.1c: the candidate's controller against a relative
-                // seat offset (`FilterCx::controller`, `FilterCx::seats`).
-                atom::SEAT_OFFSET => chars |= cf::CHARS_CONTROLLER,
-                // CR 122.1: the slot's counter cells.
-                atom::COUNTERS => own |= f::COUNTERS,
-                atom::EVENT_GROUP => ctx |= f::STACK,
-                // CR 115.3: compares the candidate's reference with the context's.
-                atom::TARGET_REF => {}
-                k => {
-                    let (ch, o, c) = needs::extra_reads(k);
-                    (chars, own, ctx) = (chars | ch, own | o, ctx | c);
-                }
-            }
+            let (ch, o, c) = atom::row(a.kind).reads;
+            (chars, own, ctx) = (chars | ch, own | o, ctx | c);
         }
         self.needs = self.atom_needs();
         self.chars_reads = chars;
