@@ -779,12 +779,15 @@ pub(super) fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 /// The candidates the cost decision of `f` does not list, since no payment is left after them (CR
 /// 601.2g, 118.3): those the packed search surely refuses ([`window::pick`]), and of those it does not
 /// know the ones that the older judge does ([`judged_picks`]). None where that is said of every one:
-/// the question has an answer.
+/// the question has an answer. None inside a step that the search makes, whose plan names the object.
 pub(super) fn dead_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     ab: &Ability<'_>,
 ) -> Result<Option<[u32; super::SLOT_WORDS]>, StepError> {
+    if cx.env.planned {
+        return Ok(None);
+    }
     let Some((l, part)) = chosen_leg(cx, f, ab) else {
         return Ok(None);
     };
