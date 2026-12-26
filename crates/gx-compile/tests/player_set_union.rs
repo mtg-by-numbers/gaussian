@@ -294,7 +294,8 @@ fn any_target_and_each_opponent_refuses() {
 
 /// CR 608.2f: "target player and you" with the target being you deals
 /// damage once: whichever arm comes second skips its op when the two name
-/// the same seat.
+/// the same seat. One jump: a dead register (an illegal target, CR 608.2b)
+/// takes no `JUMP_IF`, so the later arm still acts.
 #[test]
 fn player_target_and_you_skip_each_other() {
     let you = r#"{"kind":"One","args":{"kind":"AbilityController"}}"#;
@@ -309,8 +310,7 @@ fn player_target_and_you_skip_each_other() {
             "BATCH_OPEN\n\
              DEAL_DAMAGE ctx.self, r0, #2\n\
              EQ r1, ctx.controller, r0\n\
-             JUMP_IF_NOT r1, #5\n\
-             JUMP #6\n\
+             JUMP_IF r1, #5\n\
              DEAL_DAMAGE ctx.self, ctx.controller, #2\n\
              BATCH_CLOSE\n\
              RET",
@@ -320,8 +320,7 @@ fn player_target_and_you_skip_each_other() {
             "BATCH_OPEN\n\
              DEAL_DAMAGE ctx.self, ctx.controller, #2\n\
              EQ r1, r0, ctx.controller\n\
-             JUMP_IF_NOT r1, #5\n\
-             JUMP #6\n\
+             JUMP_IF r1, #5\n\
              DEAL_DAMAGE ctx.self, r0, #2\n\
              BATCH_CLOSE\n\
              RET",

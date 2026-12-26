@@ -1,0 +1,47 @@
+# Two seats. p1's creature enters as a copy (Oracle id
+# 42226b87-0746-4ebf-9fd0-108d508462af) of p2's creature with "partner with" (Oracle id
+# f2f8847d-17a8-4c26-8a7a-1bb6c02f2b39). The copy has that ability (CR 707.2), so its
+# trigger finds the card the copied creature names, though the card under the copy
+# names none (CR 702.124j).
+scenario a-copy-of-a-partner-with-creature-searches-for-the-copied-cards-partner
+cites 702.124j
+source cr-rule 702.124j
+seats 2
+format duel
+tag commander trigger library copy oracle
+def "Red Pair" oracle f2f8847d-17a8-4c26-8a7a-1bb6c02f2b39
+def "Black Pair" oracle 0b620775-70a5-4423-8453-e403a5b79554
+def "Shape Thief" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+
+[setup]
+tape shuffle p1 4 3 2 1
+card p2 battlefield "Red Pair" as @pair
+card p1 hand "Shape Thief" as @thief
+card p1 library "Black Pair" as @named
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 5
+mana p1 {3}{U}
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @thief
+p1 pass
+p2 pass
+p1 choose @pair
+p1 choose p1
+p1 pass
+p2 pass
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered choose @named
+
+[actions]
+p1 choose @named
+
+[expect]
+zone @named hand
+zone @thief battlefield
+count p1 library 4

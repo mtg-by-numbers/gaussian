@@ -1,29 +1,54 @@
 //! `gx-compile::effects::play`: "you may play/cast a card of a set" (CR 608.2g, 608.2d, 118.9).
 
 use super::{
-    CAST_ANY, CAST_FREE, CAST_MAY, CAST_ONE, CAST_PERMANENT_FACE, CAST_SPELL_FACE, emit_skips,
-    filter_ref_regs, patch_skips, set_filter,
+    CAST_ANY, CAST_FREE, CAST_INSTANT_FACE, CAST_MAY, CAST_ONE, CAST_PERMANENT_FACE,
+    CAST_SORCERY_FACE, emit_skips, filter_ref_regs, patch_skips, set_filter,
 };
 use crate::filter::Refusal;
 use crate::routine::{Compiled, Text};
-use gx_ir::filter::{CardType, Filter, ObjSet};
+use gx_ir::filter::{CardType, Filter, ObjSet, Prop};
+use gx_ir::value::{Cmp, Value};
 
-/// The kind of face a cast of a card that passes `f` may take, as `CAST`'s flag,
-/// and the test left for the card (CR 601.3e, 715.3a, 709.3a): "an instant or
-/// sorcery spell" is a test of the face being cast, so an adventurer creature
-/// card whose Adventure is an instant passes; "a creature spell" is not cast as
-/// that Adventure. A filter that names no such type leaves every face. Beside
-/// another test the card itself still has to pass, by the face it shows.
-pub(crate) fn spell_kind(f: &Filter) -> (u16, Filter) {
+/// What a cast of "a spell" asks of the face being cast, and what is left to ask of
+/// the card (CR 601.3e, 715.3a, 709.3a).
+pub(crate) struct Asked<'a> {
+    /// The kind of face, as `CAST`'s flags.
+    pub kind: u16,
+    /// The most mana value the spell may have ("a spell with mana value 3 or less").
+    pub cap: Option<&'a Value>,
+    /// The test of the card.
+    pub card: Filter,
+}
+
+/// Splits the test `f` of a spell. "An instant or sorcery spell with mana value 3 or
+/// less" is a test of the face being cast, so an adventurer creature card whose
+/// Adventure is one passes; "a creature spell" is not cast as that Adventure. Beside
+/// a test of another kind the card itself has to pass the type too, by the face it
+/// shows.
+pub(crate) fn spell_asked(f: &Filter) -> Asked<'_> {
     let mut all = Vec::new();
     conjuncts(f, &mut all);
-    if all.iter().any(|x| is_spell(x)) {
-        let alone = all.iter().all(|x| is_spell(x) || **x == Filter::Card);
-        let left = if alone { Filter::Card } else { f.clone() };
-        return (CAST_SPELL_FACE, left);
+    let capped = |x: &&Filter| matches!(x, Filter::Compare(Prop::ManaValue, Cmp::Le, _));
+    let mut cap = None;
+    if all.iter().filter(|x| capped(x)).count() == 1 {
+        let at = all.iter().position(capped);
+        if let Some(Filter::Compare(_, _, v)) = at.map(|i| all.remove(i)) {
+            cap = Some(v);
+        }
     }
-    let lasts = all.iter().any(|x| is_permanent(x));
-    (u16::from(lasts) * CAST_PERMANENT_FACE, f.clone())
+    all.retain(|x| **x != Filter::Card);
+    let mut kind = all.iter().fold(0, |m, x| m | spell_types(x));
+    if kind != 0 && all.iter().all(|x| spell_types(x) != 0) {
+        all.clear();
+    } else if kind == 0 && all.iter().any(|x| is_permanent(x)) {
+        kind = CAST_PERMANENT_FACE;
+    }
+    let card = match all.as_slice() {
+        [] => Filter::Card,
+        [one] => (*one).clone(),
+        _ => Filter::AllOf(all.into_iter().cloned().collect()),
+    };
+    Asked { kind, cap, card }
 }
 
 /// The tests that all have to hold for `f` to hold.
@@ -34,11 +59,16 @@ fn conjuncts<'a>(f: &'a Filter, out: &mut Vec<&'a Filter>) {
     }
 }
 
-/// "Instant or sorcery": both types, for the flag does not tell them apart.
-fn is_spell(f: &Filter) -> bool {
-    let has = |t| matches!(f, Filter::AnyOf(v) if v.contains(&Filter::Type(t)));
-    let two = matches!(f, Filter::AnyOf(v) if v.len() == 2);
-    two && has(CardType::Instant) && has(CardType::Sorcery)
+/// The flags of "instant", "sorcery" or "instant or sorcery"; 0 for any other test.
+fn spell_types(f: &Filter) -> u16 {
+    match f {
+        Filter::Type(CardType::Instant) => CAST_INSTANT_FACE,
+        Filter::Type(CardType::Sorcery) => CAST_SORCERY_FACE,
+        Filter::AnyOf(v) if !v.is_empty() && v.iter().all(|x| spell_types(x) != 0) => {
+            v.iter().fold(0, |m, x| m | spell_types(x))
+        }
+        _ => 0,
+    }
 }
 
 /// A permanent type, or one of several.
@@ -56,9 +86,29 @@ fn is_permanent(f: &Filter) -> bool {
     }
 }
 
+/// The operand of `CAST`'s cap for [`Asked::cap`]: `#65535` for none, a constant, or a
+/// register with the number, never below 0 (CR 107.1b).
+pub(crate) fn face_cap(
+    v: Option<&Value>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
+    match v {
+        None => Ok("#65535".into()),
+        Some(Value::Fixed(n)) if (0..0xffff).contains(n) => Ok(format!("#{n}")),
+        Some(v) => {
+            let a = crate::routine::amount(v, c, t)?;
+            let r = t.reg()?;
+            t.lines.push(format!("ADD r{r}, {a}, #0"));
+            t.lines.push(format!("MAX r{r}, r{r}, #0"));
+            Ok(format!("r{r}"))
+        }
+    }
+}
+
 /// Emits an [`gx_ir::play::PlayCards`] effect (CR 608.2g, 608.2d, 118.9):
 /// fills `s0` from the plain zone set with `FOR_EACH_OBJ` + `SET_ADD s0`, then
-/// emits `CAST s0, #flags, #65535`: `CAST_FREE` when `free`, `CAST_ONE` (one
+/// emits `CAST s0, #flags, cap` (the most mana value, `#65535` for any): `CAST_FREE` when `free`, `CAST_ONE` (one
 /// card, its caster's choice) or, for a count of any number (`u8::MAX`, CR
 /// 107.1c), `CAST_ANY` with its pick list in `s1`, and `CAST_MAY` when `may`
 /// (a `May`'s one step).
@@ -88,11 +138,12 @@ pub(crate) fn play_cards(
     else {
         return Err("engine:play cards set".into());
     };
-    let (kind, filter) = spell_kind(filter);
+    let asked = spell_asked(filter);
+    let cap = face_cap(asked.cap, c, t)?;
     let set = ObjSet::Zone {
         zone: *zone,
         players: *players,
-        filter,
+        filter: asked.card,
     };
     let (fl, excluded) = set_filter(&set).map_err(|_| "engine:play cards set".to_owned())?;
     let f = filter_ref_regs(c, &fl, t)?;
@@ -110,11 +161,11 @@ pub(crate) fn play_cards(
     }
     patch_skips(&mut t.lines, &skips, nx);
     let count = if any { CAST_ANY } else { CAST_ONE };
-    let flags = (u16::from(x.free) * CAST_FREE) | count | (u16::from(may) * CAST_MAY) | kind;
+    let flags = (u16::from(x.free) * CAST_FREE) | count | (u16::from(may) * CAST_MAY) | asked.kind;
     if any {
         // Names `s1` so the routine's `regs` byte counts it (`effects::sets`).
         t.lines.push("SET_OP s1, s1, #0".into());
     }
-    t.lines.push(format!("CAST s0, #{flags}, #65535"));
+    t.lines.push(format!("CAST s0, #{flags}, {cap}"));
     Ok(())
 }

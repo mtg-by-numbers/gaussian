@@ -643,11 +643,9 @@ fn answer_counter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     Ok(())
 }
 
-/// The value the mark of row `row` keeps (CR 702.136b, 702.98a): one mark holds
-/// the answers of every instance of the object, so an answer never undoes
-/// another's. A riot answer of haste is kept once given; an unleash mark is
-/// marked granted ([`crate::chosen::UNLEASH_GRANTED`], row operand 1) only when
-/// no instance of the object's own is among its rows.
+/// The value the mark of row `row` keeps (CR 702.136b): one mark holds the answers of every
+/// instance of the object, so an answer never undoes another's: a riot answer of haste is kept
+/// once given.
 fn kept_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -655,30 +653,21 @@ fn kept_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     link: u16,
     value: u16,
 ) -> u16 {
-    if link != crate::chosen::RIOT_LINK && link != crate::chosen::UNLEASH_LINK {
+    if link != crate::chosen::RIOT_LINK {
         return value;
     }
     let o = Off::at(G::SLOTS);
     let k = cx.read(f.at as usize + o.count(), 2) as usize;
     let this = frame_row(cx, f, &o, row);
-    let granted = this.c() != 0;
     let mut out = value;
     for i in (0..k).filter(|&i| i != row) {
         let ev = frame_row(cx, f, &o, i);
         if ev.a != this.a || crate::act::entering::chosen::link_of(&ev) != Some(link) {
             continue;
         }
-        if link == crate::chosen::RIOT_LINK {
-            if (ev.b >> 16) as u16 == crate::chosen::RIOT_HASTE {
-                out = crate::chosen::RIOT_HASTE;
-            }
-        } else if ev.c() == 0 {
-            // An instance of the object's own among them: the mark bars.
-            return value;
+        if (ev.b >> 16) as u16 == crate::chosen::RIOT_HASTE {
+            out = crate::chosen::RIOT_HASTE;
         }
-    }
-    if link == crate::chosen::UNLEASH_LINK && granted {
-        out |= crate::chosen::UNLEASH_GRANTED;
     }
     out
 }

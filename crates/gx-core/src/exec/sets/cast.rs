@@ -56,7 +56,8 @@ impl Exec<'_> {
             | cast_flag::ANY
             | cast_flag::MADNESS
             | cast_flag::SUSPEND
-            | cast_flag::SPELL_FACE
+            | cast_flag::INSTANT_FACE
+            | cast_flag::SORCERY_FACE
             | cast_flag::PERMANENT_FACE;
         if flags & !allowed != 0 {
             return Err(ExecError::Unsupported(op));
