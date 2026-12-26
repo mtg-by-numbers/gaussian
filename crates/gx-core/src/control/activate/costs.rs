@@ -335,6 +335,14 @@ pub(super) fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     }
 }
 
+/// Whether `ab` is no mana ability, and its cost has a part of which a mana ability can bring what is wanting:
+/// life or cards of the graveyard. Most abilities that cannot be paid for have none.
+#[inline(always)]
+pub(super) fn comes(ab: &Ability<'_>) -> bool {
+    let comes = |l: &Leg| l.kind == leg::LIFE || super::digs(l);
+    !ab.mana && ab.costs.iter().any(comes)
+}
+
 /// Whether the cost of `ab`, at place `at` of the object in `slot`, could be paid by `seat` later though it
 /// cannot be now: all that is wanting is life, or cards of the graveyard where the cost of a mana ability
 /// puts one there, and mana abilities are used before that is paid (CR 601.2g, 602.2b). Whether they give
@@ -347,7 +355,7 @@ pub(super) fn payable_later<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     ab: &Ability<'_>,
 ) -> Result<bool, StepError> {
     // Mana abilities are used for the mana of a cost.
-    if at == 0 || ab.mana || ab.cost == [0; 8] && !super::flex::any(ab) {
+    if at == 0 || ab.cost == [0; 8] && !super::flex::any(ab) {
         return Ok(false);
     }
     let own = super::life_cost(ab);

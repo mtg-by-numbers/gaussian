@@ -395,7 +395,8 @@ fn pays_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     if !paid {
         // CR 601.2g: what is wanting may be there once the mana is made.
-        return Ok(costs::payable_later(cx, (seat, slot, at), ab)?
+        return Ok(costs::comes(ab)
+            && costs::payable_later(cx, (seat, slot, at), ab)?
             && super::question::offered::activation(cx, seat, (slot, at - 1)) == Some(true));
     }
     // CR 602.2b, 118.13: some payment of its hybrid and Phyrexian symbols.
