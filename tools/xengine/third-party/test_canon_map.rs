@@ -3146,14 +3146,17 @@ fn resource_cap_prefers_non_mana_reserve_and_blocks_self_sac_double_use() {
     ];
     let owed3 = Owed { generic: 3, ..Owed::default() };
     assert!(!has_payable_plan_with_resources(&owed3, &[], &srcs2, &[], &sacs2, &SacReserve::default(), &[filter_rr.clone()], 20));
-    // Both mana of one tap of 0x12 count beside that filter land for {1}{R}{R}: a unit is no conflict with its twin.
+    // Both mana of one tap of 0x12 count beside that filter land for {1}{R}{R}: a unit is no conflict with its twin
+    // (0x13 has nothing to tap for its cost and only asks for the capped path).
     let twin = [
         PaySource { source: 0x12, produces: c, opt: true, creature: false },
         PaySource { source: EXTRA_REF, produces: c, opt: true, creature: false },
+        PaySource { source: 0x13, produces: c, opt: true, creature: false },
     ];
+    let idle = TapCost { perm: 0x13, taps_self: false, group: 1, others: Some((Vec::new(), 1, 1)) };
     let own = || TapCost { perm: 0x12, taps_self: true, group: 0, others: None };
     let owed_1rr = Owed { colored: [0, 0, 0, 2, 0], generic: 1, ..Owed::default() };
-    assert!(has_payable_plan_with_resources(&owed_1rr, &[], &twin, &[own(), own()], &[], &SacReserve::default(), &[filter_rr], 20));
+    assert!(has_payable_plan_with_resources(&owed_1rr, &[], &twin, &[own(), own(), idle], &[], &SacReserve::default(), &[filter_rr], 20));
 }
 
 /// Conditional top-card moves (`looks_top_to_take`) and `Z` skip records (`skipped_line`).
