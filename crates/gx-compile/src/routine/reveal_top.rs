@@ -94,11 +94,7 @@ fn mutant(reg: u8, seat: &str, n: u8, t: &mut Text<'_>) -> Result<(), Refusal> {
 /// Compiles `PlayCards`: of the cards a reveal left in a set register ([`cast`]), else the
 /// cast of a zone's cards.
 pub(super) fn play(x: &PlayCards, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    match x.set {
-        ObjSet::Moved(_) | ObjSet::MovedWhere(..) => cast(x, false, c, t),
-        ObjSet::One(ObjRef::Exiled(k)) => cast_exiled(k, x, false, c, t),
-        _ => crate::effects::play_cards(x, false, c, t),
-    }
+    may_cast(x, false, c, t)
 }
 
 /// A `PlayCards` that is the one cast of a "you may cast it" (CR 608.2g): the
@@ -110,10 +106,12 @@ pub(super) fn may_cast(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    match x.set {
-        ObjSet::Moved(_) | ObjSet::MovedWhere(..) => cast(x, ask, c, t),
-        ObjSet::One(ObjRef::Exiled(k)) => cast_exiled(k, x, ask, c, t),
-        _ => crate::effects::play_cards(x, ask, c, t),
+    if let Some(r) = super::results::read(&x.set) {
+        cast(r, x, ask, c, t)
+    } else if let ObjSet::One(ObjRef::Exiled(k)) = x.set {
+        cast_exiled(k, x, ask, c, t)
+    } else {
+        crate::effects::play_cards(x, ask, c, t)
     }
 }
 
@@ -146,20 +144,23 @@ fn cast_exiled(
 }
 
 /// Compiles a `PlayCards` of the cards a reveal left in set register `sN`.
-fn cast(x: &PlayCards, may: bool, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+fn cast(
+    r: super::results::Read<'_>,
+    x: &PlayCards,
+    may: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
     if (!x.free && !may) || x.count != 1 || t.batched || !c.adds.is_empty() {
         return Err("engine:play cards set".into());
     }
-    let (k, cap) = match &x.set {
-        ObjSet::Moved(k) => (*k, None),
-        ObjSet::MovedWhere(k, f) => match &**f {
-            Filter::Compare(Prop::ManaValue, Cmp::Le, v) if x.free && !may => (*k, Some(v)),
-            f if may => return cast_filtered(*k, f, x.free, c, t),
-            _ => return Err("engine:play cards set".into()),
-        },
-        _ => return Err("engine:play cards set".into()),
+    let cap = match r.filter {
+        None => None,
+        Some(Filter::Compare(Prop::ManaValue, Cmp::Le, v)) if x.free && !may => Some(v),
+        Some(f) if may => return cast_filtered(r.k, f, x.free, c, t),
+        Some(_) => return Err("engine:play cards set".into()),
     };
-    let reg = sacrifice::moved_reg(k, t)?;
+    let reg = r.set(t)?;
     let pick = sacrifice::free_set(t, "play cards")?;
     let (cap, flags) = match cap {
         // CR 118.9, 608.2g: one cast of the card, the caster's choice.

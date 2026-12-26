@@ -30,7 +30,6 @@
 use crate::filter::Refusal;
 use crate::routine::Text;
 use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::ObjSet;
 
 /// The delayed record's subject filter: no restriction, any seat's end step
 /// (`gx-view::trig_index::filter`).
@@ -64,9 +63,13 @@ const REFUSED: &str = "compile:return at next end step";
 pub(crate) fn mask(b: &Body) -> u8 {
     b.effects.iter().fold(0, |m, e| match e {
         Effect::ReturnAtNextEndStep {
-            set: ObjSet::Moved(k),
+            set,
             under_owner: true,
-        } => m | 1u8.checked_shl(u32::from(*k)).unwrap_or(0),
+        } => {
+            m | crate::routine::results::read(set)
+                .filter(|r| r.filter.is_none())
+                .map_or(0, |r| r.bit())
+        }
         _ => m,
     })
 }
@@ -154,9 +157,14 @@ pub(crate) fn exile_held(reg: u8, t: &mut Text<'_>) -> Result<(), Refusal> {
 pub(crate) fn returned(e: &Effect, t: &Text<'_>) -> Result<(), Refusal> {
     match e {
         Effect::ReturnAtNextEndStep {
-            set: ObjSet::Moved(k),
+            set,
             under_owner: true,
-        } if t.this_way.returned & 1u8.checked_shl(u32::from(*k)).unwrap_or(0) != 0 => Ok(()),
+        } if crate::routine::results::read(set)
+            .filter(|r| r.filter.is_none())
+            .is_some_and(|r| t.this_way.returned & r.bit() != 0) =>
+        {
+            Ok(())
+        }
         _ => Err(refused()),
     }
 }

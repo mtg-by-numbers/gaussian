@@ -402,12 +402,15 @@ pub(crate) fn scope(s: &IrScope, st: &Subtypes, rules_only: bool) -> Result<Scop
         IrScope::Objects(ObjSet::Created(_)) => return Err(atom("created objects")),
         IrScope::Objects(ObjSet::Affected(_)) => return Err(atom("affected objects")),
         IrScope::Objects(ObjSet::ChosenUpTo(_)) => return Err(atom("chosen objects")),
+        IrScope::Objects(ObjSet::Held) => return Err("engine:held set".into()),
         // CHUNK-m1thisway (seam M1-IR2): objects an effect moved are no scope.
-        IrScope::Objects(ObjSet::Moved(_) | ObjSet::MovedWhere(..) | ObjSet::MovedBefore(..))
-        | IrScope::Objects(ObjSet::Found(_) | ObjSet::RunWord | ObjSet::Entering(_)) => {
+        IrScope::Objects(s) => {
+            debug_assert!(
+                crate::routine::results::any(s).is_some()
+                    || matches!(s, ObjSet::Found(_) | ObjSet::RunWord | ObjSet::Entering(_))
+            );
             return Err(atom("moved objects"));
         }
-        IrScope::Objects(ObjSet::Held) => return Err("engine:held set".into()),
         // A seat subject is not a layer scope: it compiles to a player rule
         // (`crate::player_rule`) or, under this path, refuses.
         IrScope::Players(_) => return Err("engine:player rule scope".to_owned()),

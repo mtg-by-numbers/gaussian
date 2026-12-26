@@ -60,12 +60,13 @@ fn may_cast(steps: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Option<Resu
     if t.batched || wrong || (x.count != 1 && !matches!(x.set, ObjSet::Zone { .. })) {
         return None;
     }
+    if let Some(r) = crate::routine::results::read(&x.set) {
+        return (r.filter.is_some() || !x.free)
+            .then(|| crate::routine::reveal_top::may_cast(x, true, c, t));
+    }
     match x.set {
         ObjSet::Zone { .. } => Some(crate::effects::play_cards(x, true, c, t)),
-        ObjSet::One(ObjRef::Exiled(_)) | ObjSet::MovedWhere(..) => {
-            Some(crate::routine::reveal_top::may_cast(x, true, c, t))
-        }
-        ObjSet::Moved(_) if !x.free => Some(crate::routine::reveal_top::may_cast(x, true, c, t)),
+        ObjSet::One(ObjRef::Exiled(_)) => Some(crate::routine::reveal_top::may_cast(x, true, c, t)),
         _ => None,
     }
 }

@@ -357,6 +357,17 @@ fn player_set(p: &PlayerSet, seen: &mut Seen) {
 }
 
 fn obj_set(s: &ObjSet, seen: &mut Seen) {
+    if let Some(r) = super::results::any(s) {
+        let bit = r.bit();
+        seen.this_way |= bit;
+        if r.before {
+            seen.this_way_lki |= bit;
+        }
+        if let Some(f) = r.filter {
+            filter(f, seen);
+        }
+        return;
+    }
     match s {
         ObjSet::One(o) => obj_ref(*o, seen),
         ObjSet::Zone {
@@ -371,20 +382,10 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
         ObjSet::Held => seen.outer = true,
         ObjSet::Created(_) | ObjSet::Entering(_) | ObjSet::Found(_) | ObjSet::RunWord => {}
         ObjSet::Affected(k) => seen.affected |= 1u8.checked_shl(u32::from(*k)).unwrap_or(0),
-        ObjSet::Moved(k) => seen.this_way |= 1u8.checked_shl(u32::from(*k)).unwrap_or(0),
-        ObjSet::MovedWhere(k, f) => {
-            seen.this_way |= 1u8.checked_shl(u32::from(*k)).unwrap_or(0);
-            filter(f, seen);
-        }
-        ObjSet::MovedBefore(k, f) => {
-            let bit = 1u8.checked_shl(u32::from(*k)).unwrap_or(0);
-            seen.this_way |= bit;
-            seen.this_way_lki |= bit;
-            filter(f, seen);
-        }
         // CR 608.2f: every arm's references are named, in arm order.
         ObjSet::Union(v) => v.iter().for_each(|s| obj_set(s, seen)),
         ObjSet::ChosenUpTo(x) => obj_set(&x.set, seen),
+        _ => {}
     }
 }
 

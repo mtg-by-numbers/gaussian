@@ -347,14 +347,7 @@ fn put_set_battlefield(
         );
     }
     let enter = super::entering::take(t);
-    let moved_filter = match set {
-        ObjSet::MovedWhere(k, f) => Some((*k, &**f)),
-        ObjSet::Moved(k) if super::results::card_at(usize::from(*k), t).is_none() => {
-            Some((*k, &Filter::Any))
-        }
-        _ => None,
-    };
-    if let Some((k, f)) = moved_filter {
+    if let Some((k, f)) = super::results::as_set(set, t) {
         let mark = t.next;
         let who = if under_owner {
             "ctx.controller".to_owned()

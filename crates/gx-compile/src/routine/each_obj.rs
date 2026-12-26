@@ -31,13 +31,10 @@ pub(super) fn each_obj_ops(
     c: &mut Compiled,
     emit: impl Fn(&str, &mut Vec<String>),
 ) -> Result<(), Refusal> {
-    match s {
-        ObjSet::One(ObjRef::SourceBecame) => {
-            each_obj_ops(&follow::source_became(t.became)?, opts, t, c, emit)
-        }
-        ObjSet::One(oref) => one_obj_ops(*oref, (alone, moves, batch_one), t, emit),
-        ObjSet::Moved(k) if sacrifice::drawn_reg(*k, t).is_some() => {
-            let reg = sacrifice::drawn_reg(*k, t).unwrap();
+    if let Some(r) = results::read(s) {
+        if r.filter.is_none()
+            && let Some(reg) = r.card(t)
+        {
             if batch_one && !alone {
                 t.lines.push("BATCH_OPEN".into());
             }
@@ -45,15 +42,18 @@ pub(super) fn each_obj_ops(
             if batch_one && !alone {
                 t.lines.push("BATCH_CLOSE".into());
             }
-            Ok(())
+            return Ok(());
         }
         // CR 608.2c: the objects an earlier instruction picked and kept.
-        ObjSet::Moved(k) if pick::kept(*k) => {
-            mill_this_way::each_moved_ops(*k, &Filter::Any, !alone, c, t, emit)
+        if pick::kept(r.k) {
+            return mill_this_way::each_moved_ops(r.k, r.filter_or_any(), !alone, c, t, emit);
         }
-        ObjSet::MovedWhere(k, f) if pick::kept(*k) => {
-            mill_this_way::each_moved_ops(*k, f, !alone, c, t, emit)
+    }
+    match s {
+        ObjSet::One(ObjRef::SourceBecame) => {
+            each_obj_ops(&follow::source_became(t.became)?, opts, t, c, emit)
         }
+        ObjSet::One(oref) => one_obj_ops(*oref, (alone, moves, batch_one), t, emit),
         ObjSet::Created(_) => created::each_ops(alone, t, emit),
         // CR 608.2c, 611.2c: the group an earlier effect acted on.
         ObjSet::Affected(k) if !alone => affected::each_ops(*k, c, t, emit),

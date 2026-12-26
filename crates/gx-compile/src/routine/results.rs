@@ -11,7 +11,7 @@
 use super::Text;
 use crate::filter::Refusal;
 use gx_ir::effect::{Body, Effect, KEPT};
-use gx_ir::filter::Prop;
+use gx_ir::filter::{Filter, ObjSet, Prop};
 use gx_prog::filter::prop;
 
 /// The refusal for a moved set this compile cannot serve.
@@ -25,7 +25,7 @@ pub(crate) const TAKEN: usize = 64;
 pub(crate) enum Place {
     /// A set register.
     Set(u8),
-    /// One card in a register (a single-card draw, CR 121.6c).
+    /// One card in a register (a single-card draw or search put, CR 121.6c, 400.7).
     Card(u8),
 }
 
@@ -54,7 +54,7 @@ pub(super) struct ThisWay {
     lki_reads: u8,
     /// The index of the top-level effect being compiled.
     pub(super) at: usize,
-    /// Every result left by an earlier effect (sets, single drawn cards, and target moves).
+    /// Every result left by an earlier effect (sets, single cards, and target moves).
     left: Vec<Left>,
     /// Bit `k` set: effect `k` is an exile a later return reads (`until::mask`).
     pub(super) returns: u8,
@@ -254,7 +254,7 @@ pub(crate) fn set_at(k: usize, allow_batched: bool, t: &Text<'_>) -> Result<u8, 
 }
 
 /// How many set registers are recorded at key `k`.
-pub(crate) fn set_count(k: usize, t: &Text<'_>) -> usize {
+fn set_count(k: usize, t: &Text<'_>) -> usize {
     t.this_way
         .left
         .iter()
@@ -284,11 +284,85 @@ pub(crate) fn batched_since(k: usize, t: &Text<'_>) -> bool {
 }
 
 /// The register of the one card at key `k`.
-pub(crate) fn card_at(k: usize, t: &Text<'_>) -> Option<u8> {
+fn card_at(k: usize, t: &Text<'_>) -> Option<u8> {
     t.this_way.left.iter().find_map(|l| match l.place {
         Place::Card(reg) if l.at == k => Some(reg),
         _ => None,
     })
+}
+
+/// What an earlier instruction left for a moved-set form (`Moved`, `MovedWhere`, `MovedBefore`).
+#[derive(Clone, Copy)]
+pub(crate) struct Read<'a> {
+    pub k: u8,
+    pub filter: Option<&'a Filter>,
+    /// Whether the form reads last-known information before the move (`MovedBefore`).
+    pub before: bool,
+}
+
+impl<'a> Read<'a> {
+    /// The filter, or [`Filter::Any`] when the form carries none.
+    pub(crate) fn filter_or_any(&self) -> &'a Filter {
+        self.filter.unwrap_or(&Filter::Any)
+    }
+
+    /// The register of the single card effect `k` left (a draw or search put), when asked.
+    /// Valid on both `Moved` and `MovedWhere`; `None` on `MovedBefore`.
+    pub(crate) fn card(&self, t: &Text<'_>) -> Option<u8> {
+        (!self.before)
+            .then(|| card_at(usize::from(self.k), t))
+            .flatten()
+    }
+
+    /// The set register effect `k` left, when nothing since has changed it.
+    pub(crate) fn set(&self, t: &Text<'_>) -> Result<u8, Refusal> {
+        moved_reg(self.k, t)
+    }
+
+    /// The effect-index bit `1 << k`, or `0` when `k >= 8`.
+    pub(crate) fn bit(&self) -> u8 {
+        1u8.checked_shl(u32::from(self.k)).unwrap_or(0)
+    }
+
+    /// Whether effect `k` recorded any set register.
+    pub(crate) fn has_set(&self, t: &Text<'_>) -> bool {
+        has_set(usize::from(self.k), t)
+    }
+
+    /// How many set registers effect `k` recorded.
+    pub(crate) fn set_count(&self, t: &Text<'_>) -> usize {
+        set_count(usize::from(self.k), t)
+    }
+}
+
+/// Any moved-set form `set` names (`Moved`, `MovedWhere`, `MovedBefore`).
+pub(crate) fn any<'a>(set: &'a ObjSet) -> Option<Read<'a>> {
+    use ObjSet::*;
+    let (k, filter, before) = match set {
+        Moved(k) => (*k, None, false),
+        MovedWhere(k, f) => (*k, Some(&**f), false),
+        MovedBefore(k, f) => (*k, Some(&**f), true),
+        One(_) | Zone { .. } | EventGroup | Created(_) | Union(_) => return None,
+        Found(_) | ChosenUpTo(_) | Held | RunWord | Affected(_) | Entering(_) => return None,
+    };
+    Some(Read { k, filter, before })
+}
+
+/// The live moved-set form `set` names (`Moved`, `MovedWhere`), excluding `MovedBefore`.
+pub(crate) fn read<'a>(set: &'a ObjSet) -> Option<Read<'a>> {
+    any(set).filter(|r| !r.before)
+}
+
+/// `(k, filter)` when `set` names a live moved set rather than a single card.
+pub(crate) fn as_set<'a>(set: &'a ObjSet, t: &Text<'_>) -> Option<(u8, &'a Filter)> {
+    let r = read(set)?;
+    (r.filter.is_some() || r.card(t).is_none()).then(|| (r.k, r.filter_or_any()))
+}
+
+/// Whether `v`'s debug text names a live moved-set form (`Moved`, `MovedWhere`).
+pub(crate) fn mentions(v: &impl std::fmt::Debug) -> bool {
+    let text = format!("{v:?}");
+    ["Moved(", "MovedWhere("].iter().any(|k| text.contains(k))
 }
 
 /// The target of the move at `k`.
@@ -302,11 +376,6 @@ pub(crate) fn target_at(k: usize, t: &Text<'_>) -> Option<u8> {
 /// The facts of effect `k`.
 pub(crate) fn facts(k: u8, t: &Text<'_>) -> u8 {
     t.this_way.facts.get(usize::from(k)).copied().unwrap_or(0)
-}
-
-/// The register holding the card effect `k`'s single-card `Draw` drew, if any.
-pub(super) fn drawn_reg(k: u8, t: &Text<'_>) -> Option<u8> {
-    card_at(usize::from(k), t)
 }
 
 /// Notes that the effect being compiled left its move in the last `MOVE_SET`'s set register.
@@ -329,7 +398,7 @@ pub(super) fn record_this_way_reg(t: &mut Text<'_>, reg: u8) {
 }
 
 /// The set register effect `k` left, when nothing since has changed it.
-pub(crate) fn moved_reg(k: u8, t: &Text<'_>) -> Result<u8, Refusal> {
+pub(super) fn moved_reg(k: u8, t: &Text<'_>) -> Result<u8, Refusal> {
     set_at(usize::from(k), false, t)
 }
 

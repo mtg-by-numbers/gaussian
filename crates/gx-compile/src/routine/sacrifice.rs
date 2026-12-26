@@ -42,10 +42,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-pub(crate) use super::results::moved_reg;
-pub(super) use super::results::{
-    THIS_WAY, capture, drawn_reg, record_this_way, record_this_way_reg,
-};
+pub(super) use super::results::{THIS_WAY, capture, record_this_way, record_this_way_reg};
 use super::{Compiled, Text, each_obj, filter_ref_regs, player};
 use crate::filter::Refusal;
 use gx_ir::effect::{Destination, Effect};

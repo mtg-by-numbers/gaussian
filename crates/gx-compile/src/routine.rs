@@ -74,7 +74,7 @@ mod mana_choices;
 mod meld;
 mod operand;
 pub(crate) mod resolved;
-mod results;
+pub(crate) mod results;
 mod sacrifice_special;
 mod seats;
 mod tokens;
@@ -563,15 +563,6 @@ fn seat_line(e: &Effect, alone: bool, c: &mut Compiled, t: &mut Text<'_>) -> Res
     }
     let n = amount(n, c, t)?;
     each_seat(p, alone, t, |s| format!("{name} {s}, {n}"))
-}
-
-/// The register holding the one card an earlier effect left, for `ObjSet::Moved(k)`:
-/// a drawn card or a found card put by `library::put_read`.
-pub(crate) fn found_reg(s: &ObjSet, t: &Text<'_>) -> Option<u8> {
-    let ObjSet::Moved(k) = s else {
-        return None;
-    };
-    results::card_at(usize::from(*k), t)
 }
 
 /// The intervening "if" a triggered ability's body tests when its event

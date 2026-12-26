@@ -49,10 +49,10 @@ pub(super) fn reveal_line(s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Res
             format!("REVEAL {o}, #{}", super::library::look::reveal_mask())
         });
     }
-    let ObjSet::Moved(k) = s else {
-        return Err("compile:reveal set".into());
-    };
-    let Some(reg) = results::card_at(usize::from(*k), t) else {
+    let Some(reg) = results::read(s)
+        .filter(|r| r.filter.is_none())
+        .and_then(|r| r.card(t))
+    else {
         return Err("compile:reveal set".into());
     };
     t.lines.push(format!(

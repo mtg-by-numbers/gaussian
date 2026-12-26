@@ -43,7 +43,7 @@ pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Option<Result
     }
     let [
         CostPart::Move {
-            set: ObjSet::MovedWhere(k, f),
+            set,
             count: 1,
             to: Destination::Hand,
         },
@@ -51,12 +51,13 @@ pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Option<Result
     else {
         return None;
     };
-    if results::facts(*k, t) & fact::YOURS == 0 {
+    let r = results::read(set).filter(|r| r.filter.is_some())?;
+    if results::facts(r.k, t) & fact::YOURS == 0 {
         return None;
     }
     let pick = ChooseCards {
         player: PlayerRef::You,
-        set: ObjSet::MovedWhere(*k, f.clone()),
+        set: set.clone(),
         n: 1,
         upto: true,
         to: Some(Destination::Hand),

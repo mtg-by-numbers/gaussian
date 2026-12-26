@@ -56,12 +56,13 @@ const REFUSED: &str = "compile:return after";
 /// until: Source }` returns; the return may sit in the same `May` as the
 /// exile ("you may exile it until this leaves", `k` the `May`'s index).
 pub(super) fn mask(b: &Body) -> u8 {
-    let bit = |k: u8| 1u8.checked_shl(u32::from(k)).unwrap_or(0);
     let returns = |e: &Effect, at: Option<usize>| match e {
         Effect::ReturnAfter {
-            objects: ObjSet::Moved(k),
+            objects,
             until: ObjRef::Source,
-        } if at.is_none_or(|i| usize::from(*k) == i) => bit(*k),
+        } => super::results::read(objects)
+            .filter(|r| r.filter.is_none() && at.is_none_or(|i| usize::from(r.k) == i))
+            .map_or(0, |r| r.bit()),
         _ => 0,
     };
     b.effects.iter().enumerate().fold(0, |m, (i, e)| match e {
@@ -365,14 +366,13 @@ pub(super) fn try_exile_batch(
 /// `ReturnAfter { objects, until }`: nothing more when [`exile`] compiled
 /// the move it names; a refusal otherwise.
 pub(super) fn returned(objects: &ObjSet, until: ObjRef, t: &Text<'_>) -> Result<(), Refusal> {
-    match (objects, until) {
-        (ObjSet::Moved(k), ObjRef::Source)
-            if t.this_way.returned & 1u8.checked_shl(u32::from(*k)).unwrap_or(0) != 0 =>
-        {
-            Ok(())
-        }
-        _ => Err(REFUSED.into()),
+    if until == ObjRef::Source
+        && let Some(r) = super::results::read(objects).filter(|r| r.filter.is_none())
+        && t.this_way.returned & r.bit() != 0
+    {
+        return Ok(());
     }
+    Err(REFUSED.into())
 }
 
 /// The exile of several objects in one batch and the one delayed return that

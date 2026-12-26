@@ -596,9 +596,7 @@ fn early_pump(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result<bool
     let early = t.has_this_way_moves()
         && x_pump(x)?.is_some()
         && crate::layout::copy::one(x)?.is_none()
-        && ["Moved(", "MovedWhere("]
-            .iter()
-            .any(|k| format!("{:?}", x.changes).contains(k));
+        && crate::routine::results::mentions(&x.changes);
     if early {
         emit_pump(x, c, t)?;
     }
@@ -626,21 +624,17 @@ fn late_pump(
     emit_pump(x, c, t)
 }
 
-/// The ops of an effect on one object `s`: `ObjSet::One`, or the one card an
+/// The ops of an effect on one object operand `o`: `ObjSet::One`, or the one card an
 /// earlier search found, as the object it became (CR 400.7, 608.2c; a register
 /// `routine::library::put_read` leaves). `(part, dur, doubles)`: the table part,
 /// the duration code and whether a size is doubled.
 fn one_object(
     x: &Continuous,
-    s: &ObjSet,
+    o: &str,
     (part, dur, doubles): (usize, u16, bool),
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let o = match s {
-        ObjSet::One(o) => object_operand(o, t)?,
-        _ => format!("r{}", crate::routine::found_reg(s, t).unwrap_or(0)),
-    };
     // The affected object's register must survive the COPY_VALUE: it
     // is read again by ADD_EFFECT (CR 611.2d).
     if t.next > crate::layout::copy::COPY_REGS.0 && crate::layout::copy::one(x)?.is_some() {
@@ -649,10 +643,38 @@ fn one_object(
     crate::layout::copy::line(x, c, t)?;
     emit_pump(x, c, t)?;
     if doubles {
-        load_size(&o, c, t)?;
+        load_size(o, c, t)?;
     }
     t.lines.push(format!("ADD_EFFECT #{part}, {o}, #{dur}"));
     Ok(())
+}
+
+/// Emits `x` when its recipient is one object (`ObjSet::One`) or an unfiltered moved set.
+fn direct_recipient(
+    x: &Continuous,
+    (part, dur, doubles): (usize, u16, bool),
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Option<Result<(), Refusal>> {
+    let Recipient::Objects(s) = &x.on else {
+        return None;
+    };
+    if let ObjSet::One(o) = s {
+        return Some(
+            object_operand(o, t).and_then(|o| one_object(x, &o, (part, dur, doubles), c, t)),
+        );
+    }
+    let r = crate::routine::results::read(s).filter(|r| r.filter.is_none())?;
+    if let Some(reg) = r.card(t) {
+        return Some(one_object(
+            x,
+            &format!("r{reg}"),
+            (part, dur, doubles),
+            c,
+            t,
+        ));
+    }
+    (!doubles).then(|| live::earlier_set(x, s, (part, dur), c, t))
 }
 
 /// Emits one effect's ops: the set fill (if a set), the dynamic pump
@@ -672,6 +694,9 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
     }
     let doubles = has_double(x);
     let dur = chosen::duration(dur, x);
+    if let Some(done) = direct_recipient(x, (part, dur, doubles), c, t) {
+        return done;
+    }
     match &x.on {
         Recipient::Target(i) => {
             crate::layout::copy::line(x, c, t)?;
@@ -681,13 +706,8 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
             }
             t.lines.push(format!("ADD_EFFECT #{part}, r{i}, #{dur}"));
         }
-        Recipient::Objects(s @ (ObjSet::One(_) | ObjSet::Moved(_)))
-            if matches!(s, ObjSet::One(_)) || crate::routine::found_reg(s, t).is_some() =>
-        {
-            one_object(x, s, (part, dur, doubles), c, t)?;
-        }
         // CR 608.2c, 611.2c: or the group an earlier instruction acted on.
-        Recipient::Objects(s @ (ObjSet::Moved(_) | ObjSet::Affected(_))) if !doubles => {
+        Recipient::Objects(s @ ObjSet::Affected(_)) if !doubles => {
             live::earlier_set(x, s, (part, dur), c, t)?;
         }
         // CR 611.2c, 111.1: the objects the last creation made, already in

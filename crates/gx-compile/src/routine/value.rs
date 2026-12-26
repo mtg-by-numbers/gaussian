@@ -145,21 +145,30 @@ fn count_filter_ref(c: &mut Compiled, f: &Filter, t: &mut Text<'_>) -> Result<St
     }
 }
 
-/// `Count(MovedWhere(k, f))`: how many cards effect `k` moved, or the one it drew, pass `f`.
-fn moved_where(k: u8, f: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+/// `Count` of a moved-set form (`Moved`, `MovedWhere`, `MovedBefore`).
+fn moved_count(
+    r: super::results::Read<'_>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
+    if r.before {
+        return super::mill_this_way::read_before(None, r.k, r.filter_or_any(), c, t);
+    }
+    let Some(f) = r.filter else {
+        return super::results::count_this_way(r.k, t);
+    };
     // A nested body's effects all carry its top-level effect's index
     // (`this_way.at`): a move recorded at `k` is the later one, and a draw at
     // the same index ("draw, then discard") is not read (CR 608.2c).
     // Mutant: the draw is read even when a move is recorded at `k`.
-    let moved =
-        super::results::has_set(usize::from(k), t) && !crate::toggle::on("recruit-reads-the-draw");
-    if let Some(reg) = super::results::card_at(usize::from(k), t).filter(|_| !moved) {
+    let moved = r.has_set(t) && !crate::toggle::on("recruit-reads-the-draw");
+    if let Some(reg) = r.card(t).filter(|_| !moved) {
         let f = filter_ref(c, f, t.st)?;
         let yes = t.reg()?;
         t.lines.push(format!("TEST r{yes}, {f}, r{reg}"));
         return Ok(format!("r{yes}"));
     }
-    super::mill_this_way::count(k, f, c, t)
+    super::mill_this_way::count(r.k, f, c, t)
 }
 
 pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
@@ -175,14 +184,8 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
             Ok("ctx.x".into())
         }
         Value::Count(s) => {
-            if let ObjSet::Moved(k) = **s {
-                return super::results::count_this_way(k, t);
-            }
-            if let ObjSet::MovedBefore(k, f) = &**s {
-                return super::mill_this_way::read_before(None, *k, f, c, t);
-            }
-            if let ObjSet::MovedWhere(k, f) = &**s {
-                return moved_where(*k, f, c, t);
+            if let Some(r) = super::results::any(s) {
+                return moved_count(r, c, t);
             }
             // CR 603.7c: a delayed trigger that holds cards counts the ones it still holds, as the
             // group of its own event.

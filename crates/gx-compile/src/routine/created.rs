@@ -61,16 +61,16 @@ fn is_creation(e: &Effect) -> bool {
         return matches!(
             &**l,
             Library::Put {
-                from: Chosen::Set(
-                    ObjSet::Zone { .. }
-                        | ObjSet::Held
-                        | ObjSet::MovedWhere(..)
-                        | ObjSet::One(ObjRef::Target(_))
-                        | ObjSet::Union(_)
-                ),
+                from: Chosen::Set(s),
                 to: Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTransformed,
                 ..
-            }
+            } if matches!(
+                s,
+                ObjSet::Zone { .. }
+                    | ObjSet::Held
+                    | ObjSet::One(ObjRef::Target(_))
+                    | ObjSet::Union(_)
+            ) || super::results::read(s).is_some_and(|r| r.filter.is_some())
         );
     }
     matches!(

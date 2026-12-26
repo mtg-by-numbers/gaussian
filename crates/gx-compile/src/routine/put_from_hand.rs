@@ -230,6 +230,29 @@ pub(super) fn cards_into(
     }
 }
 
+/// The zone, card filter, and optional milled set register `x.set` names (CR 608.2c).
+fn choose_source<'a>(
+    x: &'a ChooseCards,
+    t: &Text<'_>,
+) -> Result<(Zone, &'a Filter, Option<u8>), Refusal> {
+    if let Some(r) = results::any(&x.set) {
+        let yours = x.player == PlayerRef::You && results::facts(r.k, t) & fact::YOURS != 0;
+        if !r.before && yours {
+            return Ok((Zone::Graveyard, r.filter_or_any(), Some(r.set(t)?)));
+        }
+        return Err(if r.before || r.filter.is_some() {
+            results::THIS_WAY.into()
+        } else {
+            "engine:choose cards set".into()
+        });
+    }
+    match &x.set {
+        ObjSet::Zone { zone, filter, .. } => Ok((*zone, filter, None)),
+        ObjSet::Held => Err("engine:held set".into()),
+        _ => Err("engine:choose cards set".into()),
+    }
+}
+
 fn own_cards(
     x: &ChooseCards,
     gather: Option<u8>,
@@ -264,21 +287,7 @@ fn own_cards(
         return other_hand(x, (x.player, mode), filter, gather, c, t);
     }
     // CR 608.2c: "a creature card from among the cards milled this way".
-    let yours = |k| x.player == PlayerRef::You && results::facts(k, t) & fact::YOURS != 0;
-    let (zone, filter, milled) = match &x.set {
-        ObjSet::Zone { zone, filter, .. } => (*zone, filter, None),
-        ObjSet::MovedWhere(k, f) if yours(*k) => {
-            (Zone::Graveyard, &**f, Some(results::moved_reg(*k, t)?))
-        }
-        ObjSet::Moved(k) if yours(*k) => (
-            Zone::Graveyard,
-            &Filter::Any,
-            Some(results::moved_reg(*k, t)?),
-        ),
-        ObjSet::MovedWhere(..) | ObjSet::MovedBefore(..) => return Err(results::THIS_WAY.into()),
-        ObjSet::Held => return Err("engine:held set".into()),
-        _ => return Err("engine:choose cards set".into()),
-    };
+    let (zone, filter, milled) = choose_source(x, t)?;
     let grave = match zone {
         Zone::Hand => false,
         Zone::Graveyard => true,
