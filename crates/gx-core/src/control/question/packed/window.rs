@@ -12,7 +12,7 @@ use super::log::{self, Units};
 use super::steps::{ask_after, ask_next};
 use super::*;
 use crate::payment::search::{Answer, BEGUN, First, Next};
-use crate::payment::table::{Fee, PLAIN};
+use crate::payment::table::{Fee, Goes, PLAIN};
 use activate::{flag as frame_flag, stage};
 use gx_prog::spell::GENERIC;
 
@@ -37,6 +37,10 @@ pub enum Does {
 pub struct Begun {
     rows: [u64; BEGUN],
     n: usize,
+    /// The last is announced now.
+    fresh: bool,
+    /// Those that nobody uses again.
+    last: u64,
 }
 
 impl Begun {
@@ -45,19 +49,22 @@ impl Begun {
         Next {
             first,
             begun: self.rows.get(..self.n).unwrap_or(&[]),
+            fresh: self.fresh,
+            last: self.last,
         }
     }
 
-    fn push(&mut self, rows: u64) -> Result<(), Left> {
+    fn push(&mut self, (rows, last): (u64, u64)) -> Result<(), Left> {
         *self.rows.get_mut(self.n).ok_or(Left::Room)? = rows;
         self.n += 1;
+        self.last |= last;
         Ok(())
     }
 }
 
 /// A mana ability announced and not paid for yet: its source, its place there, its locked mana cost.
 #[derive(Clone, Copy, Debug, Default)]
-struct Under {
+pub struct Under {
     slot: u16,
     ability: u8,
     fee: Pips,
@@ -110,7 +117,7 @@ impl Window {
             askeds: 0,
         };
         fill(cx, seat, w.of, &mut w.b)?;
-        w.begun = begun(cx, (seat, under.get(..n).unwrap_or(&[])), &mut w.b)?;
+        w.begun = begun(cx, under.get(..n).unwrap_or(&[]), &mut w.b)?;
         Ok(w)
     }
 
@@ -134,6 +141,11 @@ impl Window {
         }
     }
 
+    /// What is under way.
+    fn way_out(&self) -> &[Under] {
+        self.under.get(..self.n).unwrap_or(&[])
+    }
+
     /// The answer from `b` on.
     fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &self,
@@ -145,7 +157,7 @@ impl Window {
             cx,
             (self.seat, self.of),
             b,
-            &self.begun.next(first),
+            (&self.begun.next(first), self.way_out()),
         )?)
     }
 
@@ -161,7 +173,12 @@ impl Window {
             return Ok(Answer::No);
         }
         let mut b = self.b;
-        let rows = rows_of(cx, &mut b, (slot, i))?;
+        let me = Under {
+            slot,
+            ability: i,
+            fee: Pips::default(),
+        };
+        let (rows, last) = rows_under(cx, &mut b, &me)?;
         if rows == 0 {
             return self.plain(cx, slot, i);
         }
@@ -175,9 +192,17 @@ impl Window {
             return self.ask(cx, &b, Some(first));
         }
         // What pays for it may be made after it is announced (CR 602.2b).
-        let mut begun = self.begun;
-        begun.push(rows)?;
-        Ok(ask_next(cx, (self.seat, self.of), &b, &begun.next(None))?)
+        let (mut begun, mut under) = (self.begun, self.under);
+        begun.push((rows, last))?;
+        begun.fresh = true;
+        *under.get_mut(self.n).ok_or(Left::Room)? = me;
+        let under = under.get(..=self.n).unwrap_or(&[]);
+        Ok(ask_next(
+            cx,
+            (self.seat, self.of),
+            &b,
+            (&begun.next(None), under),
+        )?)
     }
 
     /// A source that has no rows: it is only tapped, for units that are in the plain mana.
@@ -200,11 +225,7 @@ impl Window {
         }
         let mut told = self.ask_records(&b);
         if told == Answer::Limit(crate::payment::search::Why::Open) {
-            let (seat, under) = (self.seat, self.under);
-            let all = under.get(..self.n).unwrap_or(&[]);
-            told = ask_after(cx, (seat, self.of), &self.b, (slot, i), |cx, to| {
-                begun(cx, (seat, all), to)
-            })?;
+            told = ask_after(cx, (self.seat, self.of), &self.b, (slot, i), self.way_out())?;
         }
         if let Some(k) = self.asked.get_mut(self.askeds) {
             *k = (now.0, now.1, told);
@@ -378,14 +399,14 @@ fn announced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// What is under way as rows of `b`, each with the mana cost that was locked (CR 601.2f, 602.2b).
-fn begun<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn begun<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (_, under): (u8, &[Under]),
+    under: &[Under],
     b: &mut Board,
 ) -> Result<Begun, Left> {
     let mut out = Begun::default();
     for u in under {
-        let rows = rows_of(cx, b, (u.slot, u.ability))?;
+        let (rows, last) = rows_under(cx, b, u)?;
         if rows == 0 {
             return Err(Left::Room);
         }
@@ -396,9 +417,37 @@ fn begun<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 return Err(Left::Room);
             }
         }
-        out.push(rows)?;
+        out.push((rows, last))?;
     }
     Ok(out)
+}
+
+/// The rows of `b` that ability `u` has, and which of them nobody uses again after this one use, since a
+/// limit is reached with it (CR 602.5b). That limit is on the turn and does not go with the source, so
+/// those rows say nothing of it any more. None where its source has left.
+pub(super) fn rows_under<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    b: &mut Board,
+    u: &Under,
+) -> Result<(u64, u64), Left> {
+    let (rows, mut last) = (rows_of(cx, b, (u.slot, u.ability))?, 0);
+    let ab = activate::ability_of(cx.g, &*cx.d, cx.env.derive.prog, u.slot, u.ability);
+    let on_turn = ab.is_some_and(|ab| {
+        ab.costs
+            .iter()
+            .any(|l| l.part().does == gx_prog::part::Does::Mark)
+    });
+    for k in (0..usize::from(b.seat.rows)).filter(|k| on_turn && rows >> k & 1 != 0) {
+        let Some(r) = b.seat.row.get_mut(k) else {
+            continue;
+        };
+        let left = usize::from(r.cell).checked_sub(1);
+        if left.and_then(|c| b.state.left.get(c)) == Some(&r.uses) && !r.has(flag::ENERGY) {
+            (r.cell, r.uses) = (0, 0);
+            last |= 1 << k;
+        }
+    }
+    Ok((rows, last))
 }
 
 /// The rows of ability `i` of the permanent in `slot`, a bit each. Where it shares one with abilities
@@ -437,7 +486,11 @@ fn rows_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(t) = (0..8u8).filter(|t| types >> t & 1 != 0).nth(nth) else {
             continue;
         };
-        if !r.has(flag::TAP) {
+        // A source that can be used again could make another type then.
+        let left = usize::from(r.cell).checked_sub(1);
+        let left = left.and_then(|c| b.state.left.get(c)).copied();
+        let last = left.is_some_and(|n| r.uses != 0 && u16::from(n) < 2 * u16::from(r.uses));
+        if !r.has(flag::TAP) && r.own() == Goes::Stays && !last {
             return Err(Left::Room);
         }
         let own = Adds {

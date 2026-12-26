@@ -29,6 +29,10 @@ pub struct Next<'a> {
     pub first: Option<First>,
     /// The abilities announced and not yet paid for, the outermost first; each by its rows, a bit each.
     pub begun: &'a [u64],
+    /// The last of them is announced now: the game does not have it under way yet.
+    pub fresh: bool,
+    /// Rows among them that nobody uses again once they are paid for: a limit on their uses is reached.
+    pub last: u64,
 }
 
 /// The step that is taken now: one ability without a mana cost. The tap of a plain source needs none of
@@ -49,6 +53,8 @@ impl<'a> Next<'a> {
     pub const NONE: Self = Self {
         first: None,
         begun: &[],
+        fresh: false,
+        last: 0,
     };
 
     /// Whether any way will do.
@@ -70,7 +76,8 @@ impl<'a> Next<'a> {
 
     /// Whether the way has gone on with an ability that the rules code has under way.
     pub(super) fn under_way(&self, owe: u8) -> bool {
-        usize::from(owe) != self.begun.len() || matches!(self.first, Some(First { rest: true, .. }))
+        usize::from(owe) < self.begun.len() - usize::from(self.fresh)
+            || matches!(self.first, Some(First { rest: true, .. }))
     }
 
     /// Of `rows`, those that a way can use after its first step.
@@ -138,7 +145,7 @@ impl Search<'_, '_> {
     pub(super) fn can_be_next(&self, p: &Pos, i: usize, obj: u8) -> bool {
         match self.next.place(p.owe, i) {
             Some(k) => k + 1 == usize::from(p.owe),
-            None => p.left & bit(obj) == 0,
+            None => p.left & bit(obj) == 0 && self.next.last >> i & 1 == 0,
         }
     }
 

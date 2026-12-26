@@ -99,6 +99,7 @@ fn asked(t: &Table, c: &Case) -> (Option<String>, Option<Slow>, Told) {
     let next = Next {
         first: c.first,
         begun: &c.begun,
+        ..Next::NONE
     };
     let told = search_next(&ask, &next, None);
     let most = number("GX_PAY_MOST", 10_000) as usize;
@@ -182,7 +183,7 @@ fn a_play_is_not_paid_with_an_ability_under_way() {
     };
     let play = t.play();
     let said = |begun: &[u64]| {
-        let next = Next { first: None, begun };
+        let next = Next { begun, ..Next::NONE };
         search_next(&t.ask(&play), &next, None).answer
     };
     assert_eq!((said(&[]), said(&[1])), (Answer::Yes, Answer::No));

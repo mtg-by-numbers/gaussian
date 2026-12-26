@@ -231,13 +231,13 @@ impl Search<'_, '_> {
         (run.positions, run.ways) = (self.positions, self.ways);
         for way in 0.. {
             let mut there = None;
-            let mut came = self.go_on(&way_to, way, (false, &mut there));
+            let mut came = self.go_on(&way_to, way, (false, &mut there), q.owe);
             // The step may have taken plain sources away, or put others in their place: their mana was
             // to be made before it.
             if let (Came::Not, Some(_)) = (&came, &there) {
                 match way_to.floats(self.ask) {
                     Some(all) if all.m != way_to.m => {
-                        came = self.go_on(&all, way, (true, &mut there));
+                        came = self.go_on(&all, way, (true, &mut there), q.owe);
                     }
                     Some(_) => {}
                     None => self.why = self.why.or(Some(Why::Uses)),
@@ -259,8 +259,14 @@ impl Search<'_, '_> {
 
     /// Makes the way `path` to an open step and the step in its `way`-th way, and searches on from
     /// there. `there`: the board that is there then. `again`: that is known of the step without the plain
-    /// mana that `path` makes before it.
-    fn go_on(&mut self, path: &Plan, way: u16, (again, there): (bool, &mut Option<Board>)) -> Came {
+    /// mana that `path` makes before it. `owe`: how many of the abilities under way are so after it.
+    fn go_on(
+        &mut self,
+        path: &Plan,
+        way: u16,
+        (again, there): (bool, &mut Option<Board>),
+        owe: u8,
+    ) -> Came {
         let (Some(run), Some(out)) = (self.run.as_deref_mut(), self.out.as_deref_mut()) else {
             return Came::Stops;
         };
@@ -307,18 +313,21 @@ impl Search<'_, '_> {
             play: &play,
             taps_only: self.ask.taps_only,
         };
-        let mut begun = [0; BEGUN];
-        for (to_set, &set) in begun.iter_mut().zip(self.next.begun) {
+        let (mut begun, mut last, owe) = ([0; BEGUN], 0, usize::from(owe));
+        for (to_set, &set) in begun.iter_mut().zip(self.next.begun).take(owe) {
             let Some(rows) = found((self.ask, &self.path.last), set, &to) else {
                 self.why = self.why.or(Some(Why::Open));
                 run.real.back();
                 return Came::Not;
             };
             *to_set = rows;
+            last |= if set & self.next.last != 0 { rows } else { 0 };
         }
         let next = Next {
             first: None,
-            begun: begun.get(..self.next.begun.len()).unwrap_or(&[]),
+            begun: begun.get(..owe).unwrap_or(&[]),
+            fresh: self.next.fresh && owe == self.next.begun.len(),
+            last,
         };
         match deep(&ask, next, out, run, self.seen) {
             Answer::Yes => {

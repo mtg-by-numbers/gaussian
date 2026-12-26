@@ -12,6 +12,7 @@
 use gx_state::event::{Guard, guard, undo_guard};
 
 use super::log::{Log, Rec};
+use super::window::{Under, begun, rows_under};
 use super::*;
 use crate::control::real::{self, Went};
 use crate::control::{Ask as Asks, activate::unit_pick, spend, stall};
@@ -45,19 +46,7 @@ pub fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut b = Board::NONE;
     fill(cx, seat, of, &mut b)?;
     let said = real::within(cx, |cx| {
-        let mut steps = Steps {
-            cx,
-            seat,
-            of,
-            total: (b.total, b.admit),
-            way: [Log::start(&b); 1 + LEVELS as usize],
-            at: 0,
-            ways: 0,
-            stands: None,
-            there: true,
-            made: 0,
-            last: b,
-        };
+        let mut steps = Steps::new(cx, (seat, of), &b);
         let (play, mut plan) = (b.play(), Plan::EMPTY);
         let ask = Ask {
             seat: &b.seat,
@@ -75,12 +64,13 @@ pub fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Whether the payment `of` of `seat`, which stands as `b` says, can be finished by a way that holds
-/// `next`. The rules code makes steps only where the records alone do not settle it.
+/// `next`. The rules code makes steps only where the records alone do not settle it; `under` are then the
+/// abilities under way, those of `next`.
 pub fn ask_next<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, of): (u8, Of),
     b: &Board,
-    next: &Next,
+    (next, under): (&Next, &[Under]),
 ) -> Result<Answer, StepError> {
     let play = b.play();
     let ask = Ask {
@@ -95,21 +85,19 @@ pub fn ask_next<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     real::within(cx, |cx| {
         let mut steps = Steps::new(cx, (seat, of), b);
+        steps.under = under;
         Ok(search_next(&ask, next, Some(&mut steps)).answer)
     })
 }
 
 /// The same once ability `ability` of the source of plain mana in `slot` is used: the rules code taps it,
-/// and `under` names on the board there is then what is under way.
+/// and `under` is under way.
 pub fn ask_after<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, of): (u8, Of),
     b: &Board,
     (slot, ability): (u16, u8),
-    mut under: impl FnMut(
-        &mut Ctx<'_, '_, J, L, G, C>,
-        &mut Board,
-    ) -> Result<super::window::Begun, Left>,
+    under: &[Under],
 ) -> Result<Answer, StepError> {
     const OPEN: Answer = Answer::Limit(Why::Open);
     real::within(cx, |cx| {
@@ -118,7 +106,8 @@ pub fn ask_after<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         if !steps.start(Rec::one(slot, ability), &mut to)? {
             return Ok(OPEN);
         }
-        let Ok(begun) = under(steps.cx, &mut to) else {
+        steps.under = under;
+        let Ok(begun) = begun(steps.cx, under, &mut to) else {
             return Ok(OPEN);
         };
         steps.last = to;
@@ -177,7 +166,7 @@ impl Way {
 }
 
 /// The real steps of a question.
-struct Steps<'c, 'a, 'e, J, L: ?Sized, G: GameStore, C> {
+struct Steps<'c, 'a, 'e, 'u, J, L: ?Sized, G: GameStore, C> {
     cx: &'c mut Ctx<'a, 'e, J, L, G, C>,
     seat: u8,
     of: Of,
@@ -194,10 +183,12 @@ struct Steps<'c, 'a, 'e, J, L: ?Sized, G: GameStore, C> {
     made: u32,
     /// The board that stands, as the search has it.
     last: Board,
+    /// The mana abilities under way, whose rows each board names alike ([`rows_under`]).
+    under: &'u [Under],
 }
 
 impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
-    Steps<'c, 'a, 'e, J, L, G, C>
+    Steps<'c, 'a, 'e, '_, J, L, G, C>
 {
     /// No step made yet of the payment `of` of `seat`, which stands as `b` says.
     fn new(cx: &'c mut Ctx<'a, 'e, J, L, G, C>, (seat, of): (u8, Of), b: &Board) -> Self {
@@ -213,6 +204,7 @@ impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             there: true,
             made: 0,
             last: *b,
+            under: &[],
         }
     }
 
@@ -320,6 +312,11 @@ impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             return Ok(Made::Unseen);
         };
         *at = log;
+        for u in self.under {
+            if rows_under(self.cx, to, u).is_err() {
+                return Ok(Made::Unseen);
+            }
+        }
         self.at += 1;
         self.there = true;
         self.last = *to;
@@ -328,7 +325,7 @@ impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 }
 
 impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Real
-    for Steps<'_, '_, '_, J, L, G, C>
+    for Steps<'_, '_, '_, '_, J, L, G, C>
 {
     fn make(&mut self, from: &Ask, path: (&[Move], &[Spends]), way: u16, to: &mut Board) -> Made {
         self.next(from, path, way, to).unwrap_or(Made::Unseen)
