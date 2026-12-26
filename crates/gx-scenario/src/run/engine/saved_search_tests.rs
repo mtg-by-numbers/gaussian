@@ -275,3 +275,57 @@ fn hidden_cards_stay_redacted_before_and_between_picks() {
         assert_redacted_hidden(g, &hidden);
     }
 }
+
+/// Three permanents whose triggered abilities fire together on one death, creating
+/// a 3-way `TriggerOrder` decision; placing the middle row leaves a hole in `pending`.
+const WAITING_TRIGGERS: &str = "scenario a-saved-game-with-waiting-triggers
+cites 603.3b
+source cr-rule 603.3b
+seats 4
+format commander
+def \"Card A\" creature 1/1 triggered dies \"GAIN_LIFE ctx.controller, #1; RET\"
+def \"Card B\" creature 1/1 triggered dies \"GAIN_LIFE ctx.controller, #2; RET\"
+def \"Card C\" creature 1/1 triggered dies \"GAIN_LIFE ctx.controller, #4; RET\"
+def \"Card V\" creature 1/1
+def \"Card S\" sorcery cost {0} target creature does \"DESTROY r0; RET\"
+
+[setup]
+card p1 battlefield \"Card A\"
+card p1 battlefield \"Card B\"
+card p1 battlefield \"Card C\"
+card p1 battlefield \"Card V\" as @victim
+card p1 hand \"Card S\" as @spell
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target @victim
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+";
+
+/// A game saved while triggers are waiting (including after placing the middle trigger
+/// so `pending` has a hole), loaded, and played on reaches the exact same state as one
+/// that was not saved.
+#[test]
+fn a_game_saved_with_waiting_triggers_plays_on() {
+    let mut probe = at_question(WAITING_TRIGGERS).expect("synthetic scenario needs no card data");
+    let dec = four(&mut probe).pending().expect("step").expect("question");
+    assert_eq!((dec.kind, dec.count), (ctl::DecisionKind::TriggerOrder, 3));
+    // Answering index 1 puts the middle trigger on the stack, leaving a hole at row 1.
+    four(&mut probe)
+        .control(|g, d, log, env| {
+            ctl::apply::<Full, Counts, n4::Store, ScenarioTape>(g, d, log, env, dec.tag, 1)
+        })
+        .expect("answer middle trigger");
+    let g = four(&mut probe);
+    assert!(!gx_state::zone::bit(&g.g.pending_free, 0), "row 0 waiting");
+    assert!(gx_state::zone::bit(&g.g.pending_free, 1), "row 1 is a hole");
+    assert!(!gx_state::zone::bit(&g.g.pending_free, 2), "row 2 waiting");
+    a_save_changes_nothing(
+        WAITING_TRIGGERS,
+        &[&[0, 0], &[0, 1], &[1, 0], &[1, 1], &[2, 0], &[2, 1]],
+    );
+}

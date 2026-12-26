@@ -9,6 +9,7 @@ use gx_state::event::emit::{
 use gx_state::facts;
 use gx_state::store::ObjRef;
 use gx_state::store::d06_layers::LkiSpill;
+use gx_state::store::d08_triggers::Pending;
 use gx_state::zone::{self, END};
 
 /// Highest CR 607 card-ability link id (`gx_core::marks::link::CARD`,
@@ -230,7 +231,7 @@ pub(super) fn rewrite_pools(p: &Parts<'_>, w: &W<'_>, o: &mut PartsMut<'_>) {
     let inv = &*w.inv;
     rw!(o.lki, inv: old, new_ref, attached);
     rewrite_held_images(p, inv, o.lki_spill);
-    rw!(o.pending, inv: source, subject);
+    canonicalize_pending(p, inv, o.pending, o.pending_free);
     rw!(o.delayed, inv: source, named);
     rw!(o.trig, inv: source);
     rw!(o.shields, inv: source, recipient);
@@ -260,6 +261,52 @@ pub(super) fn rewrite_pools(p: &Parts<'_>, w: &W<'_>, o: &mut PartsMut<'_>) {
         *t = ObjRef::from_u32(re(t.to_u32(), inv));
     }
     rewrite_activated_choices(p.slots, inv, o.choices);
+}
+
+/// Canonical sort key for a pending trigger row after CIx rewrite.
+fn pending_key(p: &Pending) -> (u32, u32, u16, u16, u16, u16, u16, u8, u8, u16, u16) {
+    (
+        p.source,
+        p.subject,
+        p.ability,
+        p.amount,
+        p.batch,
+        p.source_lki,
+        p.subject_lki,
+        p.controller,
+        p.flags,
+        p.group_at,
+        p.reserve,
+    )
+}
+
+/// Rewrites pending triggers' object references to CIx, packs all live rows into
+/// `0..n` in canonical sorted order, zeroes the remaining rows, and sets
+/// `pending_free` to one fixed free-list pattern (rows `0..n` used, `n..len` free).
+fn canonicalize_pending(p: &Parts<'_>, inv: &[u16], out: &mut [Pending], free_out: &mut [u32]) {
+    let mut n = 0usize;
+    for (i, row) in p.pending.0.iter().enumerate() {
+        if !used(p.pending.1, i) {
+            continue;
+        }
+        let mut r = *row;
+        r.source = re(r.source, inv);
+        r.subject = re(r.subject, inv);
+        if let Some(dst) = out.get_mut(n) {
+            *dst = r;
+            n += 1;
+        }
+    }
+    if let Some(live) = out.get_mut(..n) {
+        live.sort_unstable_by_key(pending_key);
+    }
+    if let Some(rest) = out.get_mut(n..) {
+        rest.fill(Pending::ZERO);
+    }
+    free_out.fill(0);
+    for i in n..out.len() {
+        zone::set_bit(free_out, i, true);
+    }
 }
 
 /// Rewrites the targets of every spell an LKI row holds, as it last was on
