@@ -1,6 +1,7 @@
-//! `gx-core::control::cast::costs`: stage `COSTS`, the alternative cost's
-//! non-mana parts (CR 601.2b, 601.2h), a paid kicker's sacrifice (CR 702.33a,
-//! 118.3, `kick_cost`) and a spliced card's leg (`splice_legs`).
+//! `gx-core::control::cast::costs`: stage `COSTS`, the life of symbols announced
+//! as life (CR 107.4f), the alternative cost's non-mana parts (CR 601.2b,
+//! 601.2h), a paid kicker's sacrifice (CR 702.33a, 118.3, `kick_cost`) and a
+//! spliced card's leg (`splice_legs`).
 //!
 //! A [`gx_prog::casting::flag::ALTERNATIVE`] record whose `alt` is a
 //! [`leg::TAP_UNTAPPED`] leg taps `n` untapped permanents its caster controls
@@ -22,7 +23,6 @@ use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::part::{Does, from};
 use gx_prog::spell::{Leg, leg};
 use gx_prog::spell_legs;
-use gx_state::event::Event;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -382,6 +382,11 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     o: ObjRef,
     seat: u8,
 ) -> Result<Flow, StepError> {
+    // CR 107.4f: the symbols announced as life, one payment.
+    let symbols = super::flex::take_owed(cx, f)?;
+    if symbols != 0 {
+        return pay_life(cx, f, o, (seat, symbols));
+    }
     let Some(l) = cost_leg(cx, f, o) else {
         return cx.set_pc(f.at, stage::COMMIT).map(|()| Flow::Continue);
     };
@@ -391,7 +396,8 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         stage::COMMIT
     };
     if l.kind == leg::LIFE {
-        return pay_life(cx, f, o, seat, l.n, next);
+        part_paid(cx, f, o, next)?;
+        return pay_life(cx, f, o, (seat, l.n));
     }
     if l.kind == spell_legs::REVEAL_HAND {
         return super::behold_leg::reveal_hand(cx, f, seat, next);
@@ -399,10 +405,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     let picked = cx.read(f.at as usize + CURSOR, 1) as u16;
     let owes = super::blight_leg::owed(&l);
     if picked >= owes {
-        if super::splice_legs::is_part(cx, f) {
-            return super::splice_legs::advance(cx, f, o);
-        }
-        return cx.set_pc(f.at, next).map(|()| Flow::Continue);
+        return part_paid(cx, f, o, next);
     }
     let l = super::forage_leg::narrow(l, picked);
     if count(cx, o, seat, &l)? < owes - picked {
@@ -415,46 +418,33 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     Ok(ask(seat))
 }
 
-/// Pays a [`leg::LIFE`] cost leg (CR 119.4, 119.8, 601.2h) with
-/// no object choice: `CURSOR` 0 = unpaid, 1 = paid (after a resumed
-/// replacement), 2 = dropped by a replacement (unpayable, abandon).
+/// Pays `n` life for the cast in frame `f` (CR 119.4, 601.2h), which has moved on already, or takes the cast
+/// back where that cannot be done.
 fn pay_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     o: ObjRef,
-    seat: u8,
-    n: u16,
+    (seat, n): (u8, u16),
+) -> Result<Flow, StepError> {
+    if costs::life::pay(cx, f, (seat, n), o)? {
+        Ok(Flow::Continue)
+    } else {
+        abandon(cx, f)
+    }
+}
+
+/// Moves the cast in frame `f` on from a paid part of its cost: to the next part of a card spliced onto it, or
+/// to stage `next`.
+fn part_paid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
     next: u16,
 ) -> Result<Flow, StepError> {
-    match cx.read(f.at as usize + CURSOR, 1) {
-        1 => return cx.set_pc(f.at, next).map(|()| Flow::Continue),
-        2 => return abandon(cx, f),
-        _ => {}
+    if super::splice_legs::is_part(cx, f) {
+        return super::splice_legs::advance(cx, f, o);
     }
-    if !super::super::pay::can_pay_life(cx, seat, i32::from(n)) {
-        return abandon(cx, f);
-    }
-    if n == 0 {
-        return cx.set_pc(f.at, next).map(|()| Flow::Continue);
-    }
-    cx.set(f.at as usize + PENDING, 1, 1)?;
-    let ev = [Event::lose_life(0, seat, u32::from(n), o.to_u32())];
-    let env = &mut *cx.env;
-    let acted = crate::act::act::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, &ev, &[], &[])
-        .map_err(|e| super::super::replace::step_error(e, f))?;
-    match acted {
-        Acted::Done {
-            emitted, result, ..
-        } => {
-            cx.set(f.at as usize + PENDING, 1, 0)?;
-            if emitted > 0 && result & crate::replace::result::SKIPPED == 0 {
-                cx.set_pc(f.at, next).map(|()| Flow::Continue)
-            } else {
-                abandon(cx, f)
-            }
-        }
-        Acted::Suspended { .. } => Ok(Flow::Continue),
-    }
+    cx.set_pc(f.at, next).map(|()| Flow::Continue)
 }
 
 /// Candidates of a tap leg past which no set of them is searched.
@@ -612,15 +602,6 @@ pub(crate) fn resumed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         return Ok(());
     }
     let o = obj(cx, f);
-    if cost_leg(cx, f, o).is_some_and(|l| l.kind == leg::LIFE) {
-        cx.set(f.at as usize + PENDING, 1, 0)?;
-        let ok = matches!(
-            acted,
-            Acted::Done { emitted, result, .. }
-                if emitted > 0 && result & crate::replace::result::SKIPPED == 0
-        );
-        return cx.set(f.at as usize + CURSOR, 1, if ok { 1 } else { 2 });
-    }
     if matches!(acted, Acted::Done { .. }) {
         let slot = cx.read(f.at as usize + PENDING, 1) as usize - 1;
         super::cost_link::write(cx, o, slot)?;
@@ -708,7 +689,7 @@ pub(super) fn after_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let alt = cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ALT != 0;
     let addl = cx.read(f.at as usize + ADDL_AT, 2) as u16;
     let prog = cx.env.derive.prog;
-    let owed = if super::splice_legs::any(cx.g, prog, o) {
+    let owed = if super::flex::owed_life(cx, f) != 0 || super::splice_legs::any(cx.g, prog, o) {
         true
     } else if alt {
         cx.env.has_casting && alt_leg(cx.g, prog, o.slot).is_some_and(|l| !taps_first(&l))

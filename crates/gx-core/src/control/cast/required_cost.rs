@@ -97,8 +97,18 @@ pub(in crate::control) fn additional_leg<G: EmitStore>(
     slot: u16,
     face: u8,
 ) -> Option<Leg> {
+    leg_of(prog, g, (slot, face), false)
+}
+
+/// [`additional_leg`], or with `choice` the leg of a choice of costs, for a cast that pays that way.
+pub(in crate::control) fn leg_of<G: EmitStore>(
+    prog: &dyn Program,
+    g: &mut G,
+    (slot, face): (u16, u8),
+    choice: bool,
+) -> Option<Leg> {
     let (card, _) = card_of(g, slot)?;
-    of_face(prog, card, face, 0)
+    of_face(prog, card, face, if choice { ASKED } else { 0 })
 }
 
 fn card_of<G: EmitStore>(g: &mut G, slot: u16) -> Option<(u16, u8)> {
@@ -302,24 +312,29 @@ fn listed_slow<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     (own, tap, ask): (&mut Option<Spell<'p>>, &mut bool, Option<bool>),
 ) -> Result<bool, StepError> {
     let mut short = false;
-    // Whether the search says that the printed cast is paid, though its leg cannot be yet. For a cast that
-    // has another cost nobody asks.
-    let printed = ask.is_none();
-    let by_cards = |cx: &mut Ctx<'_, '_, J, L, G, C>, l: &Leg| {
-        let asked = printed && refilled(cx, seat, l)?;
-        Ok::<_, StepError>(asked && offered::cast(cx, seat, (slot, face, 0)) == Some(true))
+    // The search is not told the symbols of a printed cost here (CR 107.4e): then it does not say.
+    let symbols = |p: &dyn Program| ask == Some(true) && !p.flex_pips(card, face).is_empty();
+    // Whether the search says that the cast is paid, though its leg cannot be yet.
+    let by_cards = |cx: &mut Ctx<'_, '_, J, L, G, C>, l: &Leg, choice: bool| {
+        if symbols(cx.env.derive.prog) || !refilled(cx, seat, l)? {
+            return Ok::<_, StepError>(false);
+        }
+        let said = match ask {
+            None => offered::cast(cx, seat, (slot, face, 0)),
+            // CR 118.9d: a cast for another cost, or from another zone, pays it too.
+            Some(_) => offered::spell(cx, seat, (slot, card, face), (spell, choice)),
+        };
+        Ok(said == Some(true))
     };
     if refuses(cx, seat, slot, (card, face), &mut short)? {
         let l = of_face(cx.env.derive.prog, card, face, 0);
-        return l.map_or(Ok(false), |l| by_cards(cx, &l));
+        return l.map_or(Ok(false), |l| by_cards(cx, &l, false));
     }
-    // The search is not told the symbols of a printed cost here (CR 107.4e): then it does not say.
-    let symbols = |p: &dyn Program| ask == Some(true) && !p.flex_pips(card, face).is_empty();
     if short
         && !symbols(cx.env.derive.prog)
         && match ask {
             None => spell.cost == [0; 8],
-            Some(_) => offered::spell(cx, seat, (slot, card, face), spell) == Some(false),
+            Some(_) => offered::spell(cx, seat, (slot, card, face), (spell, false)) == Some(false),
         }
     {
         return Ok(false);
@@ -341,7 +356,7 @@ fn listed_slow<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             // the creature sacrificed as mana too.
             *tap |= c.alt.kind == leg::SACRIFICE
                 && !gx_state::mutant::on("cost-choice-sacrifice-unreserved");
-        } else if !by_cards(cx, &c.alt)? {
+        } else if !by_cards(cx, &c.alt, true)? {
             *own = Some(with_mana(spell, &c));
         }
     }

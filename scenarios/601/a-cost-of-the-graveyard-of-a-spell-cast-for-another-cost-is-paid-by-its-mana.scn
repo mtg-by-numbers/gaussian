@@ -1,0 +1,74 @@
+# To cast either of two creature cards its owner has to exile a creature card of their graveyard too, and there is
+# none. A creature that gives itself up for {B}{B} brings one: mana is made before costs are paid (CR 601.2g,
+# 601.2h). A spell exiled the first card and lets its owner cast it for {2} in place of its mana cost; the added
+# cost is still to be paid (CR 118.9d). The second is on top of the library, and a permanent lets its owner cast it
+# from there for its mana cost. Each of the two casts is offered, and goes through.
+scenario a-cost-of-the-graveyard-of-a-spell-cast-for-another-cost-is-paid-by-its-mana
+cites 601.2g
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast cost mana-ability permission
+def "Stitched Mount" oracle 200bbf1d-835d-4d61-a6ab-a0b2abfbed79
+def "Stitched Horror" oracle 03025ec0-75fe-439d-b0c1-9bdb0f0ff336
+def "Mana Giver" oracle f792f40d-1d37-4854-98da-e4020c6a44d4
+def "Lifting Wind" oracle e101b744-9175-4aa5-bf80-d6944359e538
+def "Guide" oracle a1602bd0-f346-43cf-86ec-1dd300a7f2ed
+def "Tide Flat" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+mana p1 {W}{C}{C}
+card p1 battlefield "Stitched Mount" as @mount
+card p1 battlefield "Guide" as @guide
+card p1 battlefield "Mana Giver" as @one
+card p1 battlefield "Mana Giver" as @two
+card p1 battlefield "Tide Flat" as @a
+card p1 battlefield "Tide Flat" as @b
+card p1 hand "Lifting Wind" as @wind
+card p1 library "Filler Card" as @drawn
+card p1 library "Stitched Horror" as @top
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @wind target @mount
+p1 pass
+p2 pass
+
+[expect]
+zone @mount exile
+castable-as @mount airbent
+castable-as @top top-granted
+
+[actions]
+p1 cast @mount face 6 as impulse
+p1 activate @one ability 0
+p1 choose done
+p1 choose @one
+
+[expect]
+zone @one exile
+zone @mount stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+castable-as @top top-granted
+
+[actions]
+p1 cast @top as top-granted
+p1 activate @two ability 0
+p1 activate @a
+p1 activate @b
+p1 choose @two
+
+[expect]
+zone @two exile
+zone @top stack
+pool p1 0
