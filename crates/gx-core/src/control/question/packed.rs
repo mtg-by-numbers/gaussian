@@ -44,6 +44,14 @@ pub enum Of {
         /// How its symbols are paid, if it has any.
         symbols: Option<u16>,
     },
+    /// A cost of mana alone on the board as it stands, whatever asks for it: an attack or a block that
+    /// is not declared yet (CR 508.1h, 509.1d).
+    Mana {
+        /// The locked total.
+        total: Pips,
+        /// The restricted mana it admits.
+        admit: u128,
+    },
 }
 
 /// The `nth` way to pay the mana symbols of `code` that leave a choice (CR 107.4e, 107.4f, 601.2b);
@@ -124,17 +132,21 @@ fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     a.spares = true;
     cx.pull(ViewId::Chars)?;
     let (code, way, symbols) = match of {
-        // The cost to attack or to block is mana alone (CR 508.1h, 509.1d).
+        Of::Mana { total, admit } => {
+            a.in_hand = false;
+            (a.q.total, a.q.admit) = (total, admit);
+            return Ok((a, None));
+        }
+        // CR 508.1i, 509.1e: what was chosen is tapped already, and nothing but mana is paid.
         Of::Window(f)
             if matches!(
                 f.kind,
                 FrameKind::DeclareAttackers | FrameKind::DeclareBlockers
             ) =>
         {
-            a.in_hand = false;
-            a.q.total = super::super::combat::owed(cx, f).1;
-            a.q.admit = super::super::admit::combat_tax(cx);
-            return Ok((a, None));
+            let total = super::super::combat::owed(cx, f).1;
+            let admit = super::super::admit::combat_tax(cx);
+            return play(cx, seat, Of::Mana { total, admit });
         }
         Of::Window(f) => {
             a.in_hand = false;
