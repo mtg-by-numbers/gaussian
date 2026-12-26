@@ -1,0 +1,89 @@
+# Four seats. CR 616.1, 614.5, 702.16e: a creature with protection from red
+# (2038f505-7b03-4c63-bc44-c5139729dd05) and a shield that redirects the next 1
+# damage to an ally (1245b165-e26f-4839-8468-2e95148fc6f6) blocks a red attacker
+# while a damage doubler (3d960d33-623a-4415-ae00-f8cffbc15f5a) is in play. Its
+# controller chooses the order of all three effects: applying the doubler first
+# (2 to 4), then redirecting 1 to the ally (already doubled, so not doubled
+# again under CR 614.5), then preventing the rest with protection leaves the
+# ally with 1 damage instead of 2.
+scenario a-real-protection-orders-doubler-and-redirect-shield
+cites 616.1 614.5 702.16e
+source cr-rule 616.1
+seats 4
+format commander
+tag replace damage protection combat oracle multiplayer
+def "Card A" oracle 1245b165-e26f-4839-8468-2e95148fc6f6
+def "Card B" oracle 2038f505-7b03-4c63-bc44-c5139729dd05
+def "Card C" oracle 3d960d33-623a-4415-ae00-f8cffbc15f5a
+def "Card D" oracle 0e6fe04f-b20d-4df9-a7ac-edebc3bcc9be
+def "Card E" oracle 59edd0e7-37c2-45f9-9f9d-8002be459662
+
+[setup]
+card p1 battlefield "Card A" as @k1
+card p1 battlefield "Card E" as @ally
+card p1 hand "Card B" as @pro
+card p2 battlefield "Card D" as @red
+card p3 battlefield "Card C" as @dbl
+mana p1 {1}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 cast @pro target @k1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 3
+p2 pass
+p3 pass
+p4 pass
+p1 activate @k1 ability 0 target @ally
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @red p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 block @k1 @red
+p1 block done
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+offered amount 0
+offered amount 1
+offered amount 32769
+not-offered amount 32768
+
+[actions]
+p1 choose 0
+
+[expect]
+decision p1 choose
+offered amount 1
+offered amount 32769
+
+[actions]
+p1 choose 1
+
+[expect]
+damage @k1 0
+damage @ally 1
