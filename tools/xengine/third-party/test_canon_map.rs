@@ -3187,3 +3187,20 @@ fn costed_plan_records_color_symbol_on_source_paying_costed_ability() {
     let plains = [PaySource { source: 0x10, produces: w, opt: true, creature: false }];
     assert_eq!(costed_plan(&[green_costed], &plains, &plan), None);
 }
+
+/// Verbose `V` side record for `AssignCombatDamage` logs each division's source, damage, defender-excess flag, and
+/// per-blocker lethal thresholds without affecting the rolling digest.
+#[test]
+fn combat_division_line_formats_divisions_as_side_data() {
+    let def = OptRec { kind: act::ASSIGN, target: seat_ref(1), ..OptRec::default() };
+    let divs = [
+        CombatDivision { source: 0x12, damage: 3, creatures: vec![(0x95, Some(1), 2)], defender: None },
+        CombatDivision { source: 0x15, damage: 2, creatures: vec![(0x95, Some(1), 2)], defender: Some(def) },
+    ];
+    let line = combat_division_line(7, 42, 0, &divs);
+    assert_eq!(line, "V\t7\t42\t0\t18:3:0:149/2 21:2:1:149/2");
+    let mut s = Session::new(PolicyName::Fixed, 7, 1, 2, true);
+    s.side(&line);
+    let bare = Session::new(PolicyName::Fixed, 7, 1, 2, true);
+    assert_eq!(s.finish(0, 1).1, bare.finish(0, 1).1, "side data does not move the digest");
+}

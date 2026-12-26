@@ -850,6 +850,9 @@ impl Canon {
                 .collect();
             divs.push(CombatDivision { source: self.r(Some(d.source)), damage: u32::from(d.damage), creatures, defender });
         }
+        if self.sess.verbose {
+            self.sess.side(&combat_division_line(self.sess.game, self.sess.k, me.0, &divs));
+        }
         let mut shares = Vec::new();
         for (di, got, def_share) in divide_combat_damage(&mut self.sess, me.0, &divs, &at) {
             let d = &divisions[di];

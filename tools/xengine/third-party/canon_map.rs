@@ -3282,6 +3282,18 @@ pub struct CombatDivision {
     pub defender: Option<OptRec>,
 }
 
+/// The `V` side record of an `AssignCombatDamage` request (verbose only; CR 510.1c, 702.19b, 702.22j):
+/// `V\t<game>\t<k>\t<seat>\t<div1> <div2> ...`, where each division is
+/// `<source_ref>:<damage>:<may_def>:<c1>/<lethal1>,<c2>/<lethal2>`.
+pub fn combat_division_line(game: u32, k: u32, seat: u8, divisions: &[CombatDivision]) -> String {
+    let mut parts = Vec::with_capacity(divisions.len());
+    for d in divisions {
+        let cs: Vec<String> = d.creatures.iter().map(|&(r, _, l)| format!("{r}/{l}")).collect();
+        parts.push(format!("{}:{}:{}:{}", d.source, d.damage, u8::from(d.defender.is_some()), cs.join(",")));
+    }
+    format!("V\t{game}\t{k}\t{seat}\t{}", parts.join(" "))
+}
+
 /// Poses combat damage divisions for `seat` (CR 510.1c, 510.1d, 702.19b, 702.22j, 702.22k) as the contract's
 /// `DIVISION`: one `ASSIGN` decision per point, source by source in ascending canonical ref, options the recipient
 /// creatures (`b` = ref, `flags` = owner) in ascending ref with no lethal floor; a trampler's defender is offered
