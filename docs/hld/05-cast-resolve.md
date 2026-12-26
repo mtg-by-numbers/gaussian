@@ -1664,6 +1664,9 @@ ability) and `payment::table::State` (120 bytes, the position). Nothing in a gam
   something reads what is tapped or replaces a tap. A leaving is open while something reads what is
   in the zones, and for an object that gives anything to others (a static ability, a replacement,
   a lasting effect, an attachment) or whose own leaving is replaced (CR 614.1).
+- A condition that reads something this page has no name for, as a power, leaves every step open that
+  the walk asks about, and a tap only where it reads what is tapped. Not so a count of the spells
+  cast this turn: no payment changes it (CR 601.2g, 605.3b).
 - An open step is for the rules code ([Real steps inside a listing](#real-steps-inside-a-listing)).
 
 The abilities are walked once and the board once (`question::steady::felt`), and only for what some

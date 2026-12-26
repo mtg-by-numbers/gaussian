@@ -82,15 +82,17 @@ fn run(a: &[u8], b: &[u8], cap: usize) -> (Result<Report, DiffError>, String) {
     (r, String::from_utf8(out[..n].to_vec()).unwrap())
 }
 
-/// Payload start offset of section `name` (same walk as `diff::payload`).
-fn payload_start(sections: &[Section], name: &str) -> usize {
+/// Frame offset, payload start, and payload length of section `name`.
+fn section_span(blob: &[u8], sections: &[Section], name: &str) -> (usize, usize, usize) {
     let mut at = BlobHeader::SIZE;
     for s in sections {
+        let len = u32::from_le_bytes(blob[at + frame::LEN..at + frame::SIZE].try_into().unwrap())
+            as usize;
         let start = at + frame::SIZE;
         if s.name == name {
-            return start;
+            return (at, start, len);
         }
-        at = start + s.bytes;
+        at = start + len;
     }
     panic!("section `{name}` not found in layout");
 }
@@ -105,10 +107,25 @@ fn reseal(blob: &mut [u8]) {
 }
 
 /// Returns a copy of `base` with byte 0 of section `name` flipped and resealed.
+/// For the sparse `pending` section (empty in `base`, mask only), flips bit 0 of
+/// the free mask (row 0 becomes live) and appends one zero `Pending` row.
 fn flip_section(base: &[u8], name: &str) -> Vec<u8> {
-    let start = payload_start(N4.sections, name);
-    let mut copy = base.to_vec();
-    copy[start] ^= 1;
+    let (frame_at, start, len) = section_span(base, N4.sections, name);
+    let mask_bytes = gx_state::store::mask_words(gx_state::store::n4::PENDING_ROWS) * 4;
+    let mut copy = if name == "pending" && len == mask_bytes {
+        let row_bytes = gx_state::store::d08_triggers::Pending::SIZE;
+        let mut out = base[..frame_at + frame::LEN].to_vec();
+        out.extend_from_slice(&((mask_bytes + row_bytes) as u32).to_le_bytes());
+        out.extend_from_slice(&base[start..start + len]);
+        out[start] ^= 1;
+        out.extend(core::iter::repeat_n(0u8, row_bytes));
+        out.extend_from_slice(&base[start + len..]);
+        out
+    } else {
+        let mut out = base.to_vec();
+        out[start] ^= 1;
+        out
+    };
     reseal(&mut copy);
     copy
 }
@@ -129,7 +146,6 @@ const SECTION_FACETS: &[(&str, &str)] = &[
     ("turn_plan", "TURN_PLAN"),
     ("frames", "CONTROL"),
     ("pending", "PENDING"),
-    ("pending_free", "PENDING"),
     ("delayed", "DELAYED"),
     ("delayed_free", "DELAYED"),
     ("trig_records", "PENDING"),
