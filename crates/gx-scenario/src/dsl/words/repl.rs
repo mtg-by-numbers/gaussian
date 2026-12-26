@@ -232,7 +232,7 @@ fn replacement(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
                     | if first == "dies-exile-instead" {
                         0
                     } else {
-                        gx_prog::repl::reflex::REFLEX
+                        gx_view::repl_index::reflex::REFLEX
                     },
             ),
             affected: filter::OPPONENT_NONTOKEN_CREATURE,

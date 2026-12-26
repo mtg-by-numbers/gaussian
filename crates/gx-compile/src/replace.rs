@@ -23,12 +23,12 @@ use gx_ir::statics::{Scope, StaticAbility};
 
 pub(crate) mod cant;
 mod dies_rider;
-mod drawn;
+pub mod drawn;
 mod from;
-mod less;
-mod put_counters;
+pub mod less;
+pub mod put_counters;
 mod token_rows;
-mod turn;
+pub mod turn;
 
 /// The event kind codes (`gx_state::event::EventKind` ordinals, D5).
 pub mod kind {
@@ -50,7 +50,15 @@ pub mod kind {
     pub const GAME_OVER: u8 = 59;
 }
 
-pub use gx_prog::repl::{class, filter, flags, qual};
+pub use gx_prog::repl::{class, flags, qual};
+
+/// The affected and source filters (`gx_prog::repl::filter` and `gx_prog::repl::program`).
+pub mod filter {
+    pub use gx_prog::repl::filter::*;
+    pub use gx_prog::repl::program::{
+        PLAYER_ANY, PLAYER_BIT, PLAYER_OPPONENT, PLAYER_YOU, PROGRAM, UNION_BASE,
+    };
+}
 
 /// The reads of a filter's [`needs`](gx_prog::filter::needs) the replacement probe
 /// does not fill: the event's group, the protector and the printed face. The
@@ -108,16 +116,18 @@ impl<'a> ProgFilters<'a> {
             return Err("engine:replacement filter reads".into());
         }
         let k = u16::try_from(self.rows.len()).map_err(|_| "engine:replacement filter rows")?;
-        if k >= gx_prog::repl::program::PLAYER_BIT {
+        if k >= filter::PLAYER_BIT {
             return Err("engine:replacement filter rows".into());
         }
         self.rows.push(row);
-        Ok(gx_prog::repl::program::PROGRAM | k)
+        Ok(filter::PROGRAM | k)
     }
 }
 
 /// The entry routines (`gx_prog::repl::routine`) plus the compiler's rider count helpers.
 pub mod routine {
+    pub use gx_prog::repl::permanent::{DAMAGE_TO_CONTROLLER, DAMAGE_TO_HOST, DAMAGE_TO_SOURCE};
+    pub use gx_prog::repl::reflex::REFLEX;
     pub use gx_prog::repl::routine::*;
 
     /// How many of the face's token faces the row of a routine word takes: the faces of a
@@ -358,14 +368,14 @@ fn redirect(
             let wide = crate::toggle::on("redirect-affects-every-recipient");
             (
                 if wide { filter::ANY } else { filter::YOU },
-                gx_prog::repl::permanent::DAMAGE_TO_SOURCE,
+                routine::DAMAGE_TO_SOURCE,
             )
         }
         (RedirectTo::AttachedHost, Some(PlayerSet::One(PlayerRef::You))) if *objects == none => {
-            (filter::YOU, gx_prog::repl::permanent::DAMAGE_TO_HOST)
+            (filter::YOU, routine::DAMAGE_TO_HOST)
         }
         (RedirectTo::Controller, None) if *objects == me => {
-            (filter::SELF, gx_prog::repl::permanent::DAMAGE_TO_CONTROLLER)
+            (filter::SELF, routine::DAMAGE_TO_CONTROLLER)
         }
         _ => return Err("engine:damage redirect recipients".into()),
     };

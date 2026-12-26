@@ -153,7 +153,7 @@ pub mod routine {
     /// mills `n` times that many cards: `OPP_MILL + n`, `n` in `1..=9`.
     pub const OPP_MILL: u16 = 0xFD0;
     /// A [`PREVENT`] of all damage after which the controller creates that many
-    /// of rider token face `i`: `TOKENS + i`, `i` below [`TOKENS_END`].
+    /// of rider token face `i`: `TOKENS + i`, `TOKENS + i < TOKENS_END` (`i < 0x80`).
     pub const TOKENS: u16 = 0xF00;
     /// Exclusive upper bound of the [`TOKENS`] rider range.
     pub const TOKENS_END: u16 = 0xF80;
@@ -169,7 +169,11 @@ pub mod routine {
     /// A [`ZONE_REPL`] argument flag for dredge (CR 702.52a): low byte is N.
     pub const DREDGE: u16 = 0x100;
 
-    /// The exec zone code of exile (`gx-core::exec::zone_code::EXILE`), for [`REDIRECT`].
+    /// The exec zone code of the battlefield (`gx-core::exec::zone_code::BATTLEFIELD`),
+    /// for [`REDIRECT`] (asserted equal in `gx-core::replace::values`).
+    pub const ZONE_BATTLEFIELD: u16 = 2;
+    /// The exec zone code of exile (`gx-core::exec::zone_code::EXILE`), for
+    /// [`REDIRECT`] (asserted equal in `gx-core::replace::values`).
     pub const ZONE_EXILE: u16 = 5;
 
     /// The bits of a [`REPEAT`] argument that make it a token rider: no copy
@@ -206,7 +210,7 @@ pub mod routine {
     }
     /// Whether routine id `id` is a [`REPEAT`] token rider.
     pub const fn is_token_rider(id: u16) -> bool {
-        form(id) == REPEAT && arg(id) & 0x800 != 0
+        form(id) == REPEAT && arg(id) & TOKEN_PLUS != 0
     }
     /// Whether routine id `id` is a [`PREVENT`] that creates rider tokens.
     pub const fn is_token_prevent(id: u16) -> bool {
@@ -304,7 +308,11 @@ pub mod filter {
     /// properties a chosen-source row keeps above it (CR 615.9;
     /// `crate::op::SHIELD_PROPS_SHIFT`). A program code is left whole.
     pub const fn shield_code(f: u16) -> u16 {
-        if f & 0x8000 == 0 { f & 0xFF } else { f }
+        if f & super::program::PROGRAM == 0 {
+            f & 0xFF
+        } else {
+            f
+        }
     }
 
     /// The WUBRG bit a colour source filter names, if `f` is one.
@@ -434,9 +442,6 @@ pub mod drawn {
 
 /// Packing of a counter-placement replacement's routine argument (CR 122.6, 614.1a).
 pub mod put_counters {
-    /// The qualifier id of the rows ([`super::qual::PUT_COUNTERS`]).
-    pub use super::qual::PUT_COUNTERS as QUAL;
-
     /// The number of an `ADD` that takes one away (CR 107.1b).
     pub const MINUS_ONE: u16 = 15;
     /// The number of a `MULTIPLY` that halves, rounded down (CR 107.1a).
@@ -476,8 +481,6 @@ pub mod reflex {
 pub mod permanent {
     use super::routine;
 
-    /// Umbra armor (CR 702.89a), the argument the form has always carried.
-    pub const UMBRA: u16 = 0;
     /// Damage redirected to the entry's source permanent (CR 614.9).
     pub const DAMAGE_TO_SOURCE: u16 = 1;
     /// Damage redirected to the entry's controller (CR 614.9).
@@ -501,37 +504,13 @@ pub mod permanent {
     }
 }
 
-/// Coin-flip and die-roll replacement codes on `EventKind::Chance` (CR 705.3, 706.2a, 706.2b, 706.6).
-pub mod chance {
-    pub use super::qual::{COIN as QUAL_COIN, DIE as QUAL_DIE};
-    use super::routine;
-
-    /// Replacement class for coin/die rerolls.
-    pub const CLASS_REROLL: u8 = 3;
-    /// Flag bit in `Chance` event's `c` when modified.
-    pub const MODIFIED: u32 = 1 << 23;
-    /// Flag bit in `Chance` event's `c` when superseded by a reroll.
-    pub const SUPERSEDED: u32 = 1 << 22;
-    /// `ADD` argument sentinel for a reroll entry.
-    pub const REROLL_ARG: u16 = 0xFFF;
-
-    /// Encodes a die addition/subtraction with an optional generic mana cost (CR 706.2a, 706.2b).
-    pub const fn die_mod(delta: u16, sub: bool, mana_cost: u16) -> u16 {
-        routine::code(
-            routine::ADD,
-            (delta & 0x3F) | if sub { 0x40 } else { 0 } | ((mana_cost & 0x1F) << 7),
-        )
-    }
-}
-
 /// Dredge sub-code helpers on [`routine::ZONE_REPL`] (CR 702.52a).
 pub mod everywhere {
     use super::routine;
-    pub use super::routine::DREDGE;
 
     /// Whether routine id `id` is a dredge `ZONE_REPL` rewrite (CR 702.52a).
     pub const fn is_dredge(id: u16) -> bool {
-        routine::form(id) == routine::ZONE_REPL && routine::arg(id) & DREDGE != 0
+        routine::form(id) == routine::ZONE_REPL && routine::arg(id) & routine::DREDGE != 0
     }
 
     /// The dredge count N carried in a dredge routine id (`DREDGE | N`).
@@ -540,10 +519,8 @@ pub mod everywhere {
     }
 }
 
-/// Rebound qualifier ids and [`routine::MADNESS`] argument (CR 702.88a, 608.2n).
+/// Rebound [`routine::MADNESS`] argument (CR 702.88a, 608.2n).
 pub mod rebound {
-    pub use super::qual::{FROM_GRAVEYARD, FROM_LIBRARY, RESOLVED};
-
     /// The [`super::routine::MADNESS`] argument that makes the entry rebound's.
     pub const ARG: u16 = 1;
 }

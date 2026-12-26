@@ -78,7 +78,7 @@ fn own_row_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Event) -> bo
     }
     // "If you would get one or more {E}" (CR 107.14, 122.1): a seat counter
     // row of the energy id, never an object's counter or another seat counter.
-    if e.qualifier == qual::ENERGY {
+    if e.qualifier == gx_view::repl_index::energy::QUAL {
         return ev.event_kind() == Some(K::AddCounters)
             && ev.a == 0
             // Engine point (CR 122.1): any seat counter is heard, not just energy.
@@ -86,7 +86,7 @@ fn own_row_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Event) -> bo
                 || gx_state::mutant::on("energy-repl-hears-any-seat-counter"))
             && ev.c() >> 8 != 0;
     }
-    if e.qualifier == qual::PUT_COUNTERS {
+    if e.qualifier == gx_view::repl_index::put_counters::QUAL {
         return super::put_counters::qual_ok(g, e, ev);
     }
     let cause = 1u32.checked_shl(ev.cause.into()).unwrap_or(0);

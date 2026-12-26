@@ -4,10 +4,9 @@
 //! prevented (CR 615.1a), and none left is no damage at all (CR 120.8).
 
 use super::{Affected, Rows, affected, amount, result, with_amount};
-use gx_prog::repl::drawn;
-use gx_prog::repl::less::{self, LOSE_THAT_MUCH};
 use gx_state::event::{Event, EventKind as K};
-use gx_view::repl_index::routine;
+use gx_view::repl_index::less::{self, LOSE_THAT_MUCH};
+use gx_view::repl_index::{drawn, routine};
 
 /// Applies routine `id` to row `at` when it is one of these; `None` for any other.
 #[inline]

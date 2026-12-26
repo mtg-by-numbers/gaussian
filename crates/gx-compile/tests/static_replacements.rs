@@ -12,7 +12,6 @@ use gx_ir::ability::{Ability, CounterRider, DamageClass, Repl};
 use gx_ir::card::Card;
 use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Relation};
 use gx_ir::shield::{DamageEdit, DamageHow, FromThen};
-use gx_prog::repl::program;
 
 fn row(abilities: Vec<Ability>) -> Vec<ReplDef> {
     let card = Card {
@@ -142,7 +141,7 @@ fn token_change_of_a_kind_compiles() {
         of(gx_ir::filter::Filter::Any, true),
     ]);
     assert_eq!(defs[0].routine, routine::code(routine::REPEAT, routine::TOKEN_PLUS));
-    assert!(defs[0].affected & program::PROGRAM != 0);
+    assert!(defs[0].affected & filter::PROGRAM != 0);
     let many = routine::TOKEN_PLUS | routine::TOKEN_THAT_MANY | 1;
     assert_eq!(defs[1].routine, routine::code(routine::REPEAT, many));
     assert_eq!(defs[1].affected, filter::YOU);
@@ -232,8 +231,8 @@ fn a_program_filter_takes_the_next_row() {
         Filter::Type(CardType::Creature),
         Filter::Controller(Relation::You),
     ]);
-    assert_eq!(pf.code(&artifact), Ok(program::PROGRAM));
-    assert_eq!(pf.code(&yours), Ok(program::PROGRAM | 1));
+    assert_eq!(pf.code(&artifact), Ok(filter::PROGRAM));
+    assert_eq!(pf.code(&yours), Ok(filter::PROGRAM | 1));
     assert_eq!(rows.len(), 2);
 }
 
@@ -278,9 +277,9 @@ fn a_damage_plus_over_objects_and_players_is_one_row_holding_both() {
     let codes: Vec<_> = rows.iter().map(|d| (d.affected, d.source)).collect();
     // The union code: the player relation's offset from `PLAYER_YOU` in bits 10
     // and 11, bit 9 for a program row, the objects' row number below it.
-    let players = program::PLAYER_OPPONENT - program::PLAYER_YOU;
-    let both = program::UNION_BASE | players << 10 | 1 << 9 | 1;
-    assert_eq!(codes, [(both, program::PROGRAM)]);
+    let players = filter::PLAYER_OPPONENT - filter::PLAYER_YOU;
+    let both = filter::UNION_BASE | players << 10 | 1 << 9 | 1;
+    assert_eq!(codes, [(both, filter::PROGRAM)]);
     assert!(rows.iter().all(|d| d.routine == routine::code(routine::ADD, 1)));
 }
 
@@ -392,7 +391,7 @@ fn damage_edits_and_a_filtered_entering_row_compile() {
     let [e] = tapped.as_slice() else {
         panic!("one row")
     };
-    assert!(e.affected & program::PROGRAM != 0, "a program row: {e:?}");
+    assert!(e.affected & filter::PROGRAM != 0, "a program row: {e:?}");
     // What an entering object has not got yet is refused by name.
     let refused = compile(
         &Card {
@@ -427,7 +426,7 @@ fn prevention_while_it_has_a_counter_names_a_program_row() {
         panic!("one row: {rows:?}")
     };
     assert_eq!(r.routine, routine::code(routine::PREVENT, routine::ALL_REMOVE_THAT_MANY));
-    assert_eq!(r.affected, program::PROGRAM);
+    assert_eq!(r.affected, filter::PROGRAM);
     // A counter test on another object is not a recipient shape.
     let other = Filter::AllOf(vec![Filter::Type(CardType::Creature)]);
     assert!(
@@ -459,7 +458,7 @@ fn prevention_from_your_source_then_each_opponent_mills_is_one_row() {
         panic!("one row: {rows:?}")
     };
     assert_eq!(r.routine, routine::code(routine::PREVENT, 0xFD2));
-    assert_eq!(r.affected, program::PLAYER_OPPONENT);
+    assert_eq!(r.affected, filter::PLAYER_OPPONENT);
     assert_eq!(r.flags, flags::PREVENTION);
     assert_ne!(r.source, filter::ANY);
     assert!(from(mine.clone(), 0).is_err());
@@ -481,10 +480,10 @@ fn a_prevention_during_your_turn_gates_its_recipient_code() {
     let none = Filter::Not(Box::new(Filter::Any));
     let you = Some(PlayerSet::One(PlayerRef::You));
     for (r, want) in [
-        (inner(none, you), program::PLAYER_YOU_ACTIVE),
+        (inner(none, you), gx_compile::replace::turn::PLAYER_YOU_ACTIVE),
         (
             inner(Filter::SameObject(ObjRef::Source), None),
-            program::SELF_ACTIVE,
+            gx_compile::replace::turn::SELF_ACTIVE,
         ),
     ] {
         let rows = compile_repl(Repl::OnYourTurn(Box::new(r))).expect("compiles");
@@ -566,7 +565,7 @@ fn a_gain_of_life_that_becomes_none_or_a_loss_compiles() {
     };
     let loss = routine::code(
         routine::GAIN_INSTEAD,
-        gx_prog::repl::less::LOSE_THAT_MUCH,
+        gx_compile::replace::less::LOSE_THAT_MUCH,
     );
     let none = routine::code(routine::DROP, 0);
     assert_eq!(of(false), (kind::GAIN_LIFE, filter::OPPONENT, none));
@@ -588,7 +587,7 @@ fn damage_that_becomes_less_compiles() {
         .expect("compiles")[0]
             .routine
     };
-    let less = gx_prog::repl::less::LESS;
+    let less = gx_compile::replace::less::LESS;
     assert_eq!(of(DamageHow::Minus(1)), routine::code(routine::ADD, less | 1));
     assert_eq!(of(DamageHow::HalfDown), routine::code(routine::MULTIPLY, less | 2));
 }
@@ -597,8 +596,8 @@ fn damage_that_becomes_less_compiles() {
 /// number of cards the row can't hold refuses by name.
 #[test]
 fn a_draw_that_becomes_something_else_compiles() {
+    use gx_compile::replace::drawn;
     use gx_ir::ability::DrawnInstead;
-    use gx_prog::repl::drawn;
     let of = |instead| {
         let players = PlayerSet::One(PlayerRef::You);
         compile_repl(Repl::DrawInstead { players, instead })

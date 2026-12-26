@@ -11,12 +11,11 @@
 //! refuses by name ([`left_source`]); recipients are live and fill them all.
 
 use crate::filter::Refusal;
+use crate::replace::less::LESS;
 use crate::replace::{ProgFilters, ReplDef, filter, flags, routine};
 use gx_ir::ability::{DamageClass, Repl};
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
 use gx_ir::shield::DamageHow;
-use gx_prog::repl::less::LESS;
-use gx_prog::repl::program;
 
 /// The refusal of a source filter that reads what a departed source no longer holds.
 const LEFT: &str = "engine:damage source reads state of a source that has left";
@@ -219,13 +218,13 @@ fn one_row(rows: &[u16]) -> Option<u16> {
     if crate::toggle::on("repl-recipients-split") {
         return None;
     }
-    let is_prog = object & program::PROGRAM != 0;
-    let k = object & !program::PROGRAM;
-    if k >= 0x200 || object & program::PLAYER_BIT != 0 {
+    let program = object & filter::PROGRAM != 0;
+    let k = object & !filter::PROGRAM;
+    if k >= 0x200 || object & filter::PLAYER_BIT != 0 {
         return None;
     }
-    let player = player.checked_sub(program::PLAYER_YOU).filter(|p| *p < 4)?;
-    Some(program::UNION_BASE | (player << 10) | (u16::from(is_prog) << 9) | k)
+    let player = player.checked_sub(filter::PLAYER_YOU).filter(|p| *p < 4)?;
+    Some(filter::UNION_BASE | (player << 10) | (u16::from(program) << 9) | k)
 }
 
 /// The affected codes of the recipients: one code for both kinds, else the
@@ -251,9 +250,9 @@ fn recipients(
     }
     if let Some(p) = players {
         rows.push(match p {
-            PlayerSet::All => program::PLAYER_ANY,
-            PlayerSet::One(PlayerRef::You) => program::PLAYER_YOU,
-            PlayerSet::Opponents(PlayerRef::You) => program::PLAYER_OPPONENT,
+            PlayerSet::All => filter::PLAYER_ANY,
+            PlayerSet::One(PlayerRef::You) => filter::PLAYER_YOU,
+            PlayerSet::Opponents(PlayerRef::You) => filter::PLAYER_OPPONENT,
             _ => return Err("engine:damage recipients players".into()),
         });
     }

@@ -36,12 +36,7 @@ pub(super) fn def(objects: &Filter, reflexive: bool, out: &[ReplDef]) -> Result<
         flags: 0,
         routine: routine::code(
             routine::EXILE_RIDER,
-            rider
-                | if reflexive {
-                    gx_prog::repl::reflex::REFLEX
-                } else {
-                    0
-                },
+            rider | if reflexive { routine::REFLEX } else { 0 },
         ),
         affected,
         source: filter::ANY,

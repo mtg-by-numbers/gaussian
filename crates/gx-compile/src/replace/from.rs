@@ -9,11 +9,10 @@
 //! takes the next rider index as an exile rider does. The engine runs what
 //! follows right after the prevention (`gx-core::replace::then_from`).
 
-use super::{ReplDef, class, flags, kind, qual, routine};
+use super::{ReplDef, class, filter, flags, kind, qual, routine};
 use crate::filter::Refusal;
 use crate::replace::ProgFilters;
 use gx_ir::ability::{DamageClass, FromThen, Repl};
-use gx_prog::repl::program::PLAYER_OPPONENT;
 use gx_prog::repl::routine::{OPP_MILL, TOKENS, TOKENS_END};
 
 /// Pushes the row of `r`, a [`Repl::PreventDamageFrom`], onto `out`.
@@ -56,7 +55,7 @@ pub(super) fn row(
         class: class::OTHER,
         flags: flags::PREVENTION,
         routine: routine::code(routine::PREVENT, arg),
-        affected: PLAYER_OPPONENT,
+        affected: filter::PLAYER_OPPONENT,
         source,
     });
     Ok(())

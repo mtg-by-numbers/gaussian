@@ -10,7 +10,7 @@ use super::{ProgFilters, ReplDef, filter, qual, row};
 use crate::filter::{Refusal, Subtypes};
 use gx_ir::ability::Repl;
 use gx_ir::flow::Cond as IrCond;
-use gx_prog::repl::program::{COND_BASE, PLAYER_YOU_ACTIVE, SELF_ACTIVE};
+pub use gx_prog::repl::program::{COND_BASE, PLAYER_YOU_ACTIVE, SELF_ACTIVE};
 use gx_prog::spell::{Cond, cond};
 
 impl<'a> ProgFilters<'a> {

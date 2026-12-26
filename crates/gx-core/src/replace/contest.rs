@@ -101,7 +101,7 @@ pub(crate) struct Contest {
 /// damage goes elsewhere or something else happens instead.
 fn changed(e: &ReplEntry, n: u32) -> u32 {
     let arg = routine::arg(e.routine);
-    if let Some(left) = gx_prog::repl::less::left(e.routine, n) {
+    if let Some(left) = repl_index::less::left(e.routine, n) {
         return left;
     }
     match routine::form(e.routine) {

@@ -12,9 +12,6 @@ use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::{self, ZoneClass};
 
-/// Exec zone code for exile (matches `gx_core::exec::zone_code::EXILE`).
-const ZONE_EXILE: u16 = 5;
-
 /// The zone-move classes of unearth's leave-the-battlefield redirect: every
 /// battlefield departure except `LeaveExile`, `Cease`, and `Enter`
 /// (CR 702.84a: "exile it instead of putting it anywhere else").
@@ -33,7 +30,7 @@ pub const fn unearth_def() -> ReplDef {
         qualifier: qual::ANY,
         class: class::OTHER,
         flags: flags::RULES,
-        routine: routine::code(routine::REDIRECT, ZONE_EXILE),
+        routine: routine::code(routine::REDIRECT, routine::ZONE_EXILE),
         affected: filter::SELF,
         source: filter::ANY,
     }

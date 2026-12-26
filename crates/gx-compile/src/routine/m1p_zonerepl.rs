@@ -47,9 +47,6 @@ pub const TO_GRAVEYARD: u16 = 1 << 7;
 /// (`ZoneClass::Die`) or from any other zone (`ZoneClass::ToGraveyard`).
 pub const GRAVEYARD: u16 = 1 << 1 | TO_GRAVEYARD;
 
-/// The exec zone code of the battlefield (`gx_core::exec::zone_code::BATTLEFIELD`).
-const BATTLEFIELD: u16 = 2;
-
 /// Refuses a filter that reads what an object about to enter does not have yet
 /// (a token's status, counters, tapped or combat state, history); the engine
 /// builds only its types, colours, subtypes, controller and owner (CR 614.12).
@@ -308,7 +305,7 @@ pub(crate) fn row(
             qualifier: qual::DISCARDED,
             class: class::OTHER,
             flags: 0,
-            routine: routine::code(routine::REDIRECT, BATTLEFIELD),
+            routine: routine::code(routine::REDIRECT, routine::ZONE_BATTLEFIELD),
             affected: filter::SELF_ANYWHERE,
             source: filter::OPPONENT,
         });

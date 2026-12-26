@@ -6,7 +6,7 @@
 use super::{ReplDef, class, filter, kind, qual, routine};
 use crate::filter::Refusal;
 use gx_ir::filter::{PlayerRef, PlayerSet};
-use gx_prog::repl::less::LOSE_THAT_MUCH;
+pub use gx_prog::repl::less::{LESS, LOSE_THAT_MUCH};
 
 /// The row of a gain of life by `players` that becomes no gain, or a loss of that
 /// much when `lose` is set.

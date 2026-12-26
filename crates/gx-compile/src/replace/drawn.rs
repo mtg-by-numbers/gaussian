@@ -8,10 +8,10 @@ use super::{ReplDef, class, filter, kind, less, qual, routine};
 use crate::filter::Refusal;
 use gx_ir::ability::DrawnInstead;
 use gx_ir::filter::PlayerSet;
-use gx_prog::repl::drawn::{AND_LOSE, WIN};
+pub use gx_prog::repl::drawn::{AND_LOSE, WIN};
 
 /// The most cards one replaced draw may become.
-const MOST: u8 = 7;
+pub const MOST: u8 = 7;
 
 /// The row that replaces each draw of `players` with `instead`.
 pub(super) fn def(players: &PlayerSet, instead: DrawnInstead) -> Result<ReplDef, Refusal> {

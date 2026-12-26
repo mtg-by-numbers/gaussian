@@ -14,10 +14,11 @@
 //! Cost: one zone compare per slot rebuilt, and the program flag test only for a
 //! slot on the stack, while no card has rebound.
 
+pub use super::qual::{FROM_GRAVEYARD, FROM_LIBRARY, RESOLVED};
 use super::{Build, NIL, ReplDef, class, entry_of, filter, flags, routine};
 use crate::ce::part::Program;
 use crate::derive::{DeriveError, Facts};
-pub use gx_prog::repl::rebound::*;
+pub use gx_prog::repl::rebound::ARG;
 use gx_state::event::EventKind;
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;

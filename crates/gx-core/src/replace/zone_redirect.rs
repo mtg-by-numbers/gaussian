@@ -37,8 +37,7 @@ use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::part::Program;
 use gx_view::derive::View;
 use gx_view::repl_index::filter;
-
-pub(super) use gx_prog::repl::routine::{REVEALED_SHUFFLED, SHUFFLED, TAPPED, UNTAPPED};
+pub(super) use gx_view::repl_index::routine::{REVEALED_SHUFFLED, SHUFFLED, TAPPED, UNTAPPED};
 
 /// Whether `ev` passes entry `e`'s affected filter when it is one of this
 /// lane's; `None` leaves every other filter to the shared test.

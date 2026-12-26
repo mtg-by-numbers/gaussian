@@ -20,8 +20,10 @@
 
 use crate::filter::Refusal;
 use crate::layout::{Row, pips};
-use crate::replace::{ReplDef, class, filter, kind, qual, routine};
+use crate::replace::{ReplDef, class, filter, kind, routine};
 use gx_ir::cost::ManaCost;
+pub use gx_prog::repl::qual::DISCARDED;
+pub use gx_prog::repl::routine::MADNESS;
 
 /// The zone-move class bit of a move to a graveyard from a zone other than
 /// the battlefield (`ZoneClass::ToGraveyard`): a discard is one (CR 701.9a).
@@ -49,10 +51,10 @@ pub const fn def() -> ReplDef {
     ReplDef {
         kind: kind::ZONE_MOVE,
         zq: TO_GRAVEYARD,
-        qualifier: qual::DISCARDED,
+        qualifier: DISCARDED,
         class: class::OTHER,
         flags: 0,
-        routine: routine::code(routine::MADNESS, 0),
+        routine: routine::code(MADNESS, 0),
         affected: filter::SELF_ANYWHERE,
         source: filter::ANY,
     }
