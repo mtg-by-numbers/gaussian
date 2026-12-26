@@ -237,14 +237,14 @@ impl World {
 }
 
 /// CR 601.2g, 118.10: `{1}{G}` with a land, a tap-other source and one other
-/// permanent. Automatic payment taps the land first (it is then no candidate of
-/// the tap), then activates the source; its cost decision is posed, never made.
+/// permanent. Both sources have to make mana, so automatic payment taps the other
+/// permanent, or the land for its mana first, and never leaves the cast unpaid.
 #[test]
-fn autopay_taps_the_land_then_poses_the_tap_cost() {
+fn autopay_taps_the_land_and_pays_the_tap_cost_with_the_rest() {
     let (mut w, d) = World::new(&[FOREST, TAPPER, BODY], 0, p(0, 1, 1), true);
     let seat = d.seat;
     let seen = cast(&mut w, &d, |_| 0);
-    assert_eq!(seen, vec![vec![class::CHOOSE]], "one cost decision, no window");
+    assert!(seen.is_empty(), "nothing is asked: {seen:?}");
     assert!(w.tapped(at(seat, 0)) && w.tapped(at(seat, 1)) && w.tapped(at(seat, 2)));
     assert_eq!(w.stack_len(), 1);
 }
@@ -262,15 +262,15 @@ fn autopay_leaves_the_tap_source_when_lands_pay() {
     assert_eq!(w.stack_len(), 1);
 }
 
-/// Two candidates for the tap: the rule poses both and takes neither (owner
-/// question #4440); the answer taps the one the player picks.
+/// Two candidates for the tap: the plan takes one of them and asks nothing (05
+/// "Automatic payment", "The plan of the search").
 #[test]
-fn autopay_leaves_the_choice_of_the_tapped_permanent() {
+fn autopay_taps_one_of_two_permanents() {
     let (mut w, d) = World::new(&[TAPPER, BODY, RELIC_ART], 0, p(0, 0, 1), true);
     let seat = d.seat;
     let seen = cast(&mut w, &d, |cs| cs.len() - 1);
-    assert_eq!(seen, vec![vec![class::CHOOSE, class::CHOOSE]]);
-    assert!(w.tapped(at(seat, 0)) && !w.tapped(at(seat, 1)) && w.tapped(at(seat, 2)));
+    assert!(seen.is_empty(), "{seen:?}");
+    assert!(w.tapped(at(seat, 0)) && w.tapped(at(seat, 1)) != w.tapped(at(seat, 2)));
 }
 
 /// CR 406.2, 601.2g: a graveyard-exile source is spent after the land, and not

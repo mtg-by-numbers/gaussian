@@ -4,14 +4,15 @@
 //! plans it leaves to the player. A variant is a one-line wrong branch in `gx-core` behind
 //! `gx_state::mutant::on("name")`; `CoreEngine` turns the `POINTS` name on for each engine call
 //! (docs/hld/16-scenarios.md, "Engine points"). Compiled in a debug build only.
+#![allow(clippy::enum_variant_names)]
 
 group! {
     EngAutopay;
     /// Automatic payment pays with sources that only tap and asks for all the rest (wrong,
     /// CR 601.2g, 605.3a: the option pays what a plan pays).
     AutopayPlansNothing,
-    /// Automatic payment gives a permanent up although a plan without it pays (wrong, CR 605.3a,
-    /// 601.2g: to activate that ability is the player's choice).
+    /// Automatic payment uses a source that the payment can do without (wrong, CR 605.3a, 601.2g:
+    /// to activate that ability is the player's choice; #7454).
     AutopayTakesNeedlessSource,
     /// Automatic payment also discards a card, takes a counter, or uses a land that then stays
     /// tapped, without asking (wrong, CR 601.2g, 605.3a).
@@ -47,14 +48,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::AutopayTakesNeedlessSource,
         &["605.3a", "601.2g"],
-        &["the-payer-pays-no-life-beside-a-sacrifice-the-payment-needs"],
+        &["automatic-payment-taps-no-source-that-the-payment-does-not-need"],
     ),
     (
         M::AutopayTakesAnything,
         &["601.2g"],
         &[
-            "a-land-loses-a-counter-for-mana-only-when-its-player-says-so",
-            "a-land-stays-tapped-for-the-next-turn-only-when-its-player-says-so",
+            "the-payer-pays-no-life-the-rest-pays-without",
+            "the-payer-sacrifices-nothing-the-rest-pays-without",
         ],
     ),
     (

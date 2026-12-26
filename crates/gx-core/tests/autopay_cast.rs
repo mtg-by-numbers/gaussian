@@ -675,7 +675,7 @@ fn boards_of(ids: &[u16]) -> Vec<Vec<u16>> {
 /// paid by another's surplus yield (the unit the pool spends is its own pick:
 /// the window is posed). An altar makes `{R}` for each permanent given up,
 /// itself last; one that gives up another leaves the last of its kind (CR
-/// 118.10); the rule picks the object (`activate::chosen`), never asks.
+/// 118.10); the plan picks the object, never asks.
 #[test]
 fn what_is_offered_is_paid() {
     offered_is_paid(&boards_of(&[BASIN, STONE, MOSS, ONCE_PRISM, TAP_PRISM, TWIN_LENS]));

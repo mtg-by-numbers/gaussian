@@ -91,6 +91,10 @@ fn plan<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
 ) -> Option<Way> {
     let (mut terms, mut way) = lightest(cx, f, seat)?;
+    // Engine point (wrong): the first plan is as good as any.
+    if gx_state::mutant::on("autopay-takes-needless-source") {
+        return Some(way);
+    }
     let mut tried = [None; loss::NOT];
     for i in 0..loss::NOT {
         let dear = |u: &(u16, u8)| loss::dear(cx, *u) && !tried.contains(&Some(*u));
@@ -129,23 +133,17 @@ fn lightest<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
     seat: u8,
 ) -> Option<(Terms, Way)> {
-    use gx_state::mutant::on;
-    // Engine points (wrong): no plan is asked for; the heaviest kinds go first; it may take all.
-    if on("autopay-plans-nothing") {
+    // Engine points (wrong): no plan is asked for; it may take anything.
+    if gx_state::mutant::on("autopay-plans-nothing") {
         return None;
     }
-    let from = if on("autopay-takes-needless-source") {
-        4
-    } else {
-        0
-    };
-    let more = if on("autopay-takes-anything") {
+    let more = if gx_state::mutant::on("autopay-takes-anything") {
         loss::OTHER
     } else {
         0
     };
     let (mut was, mut left) = (None::<loss::Loss>, loss::ALL);
-    for may in loss::TIERS.into_iter().skip(from).map(|may| may | more) {
+    for may in loss::TIERS.into_iter().map(|may| may | more) {
         // Nothing that was left out may be used now either.
         if was.is_some_and(|was| may & left & !was == 0) {
             continue;
