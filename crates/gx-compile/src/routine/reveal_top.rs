@@ -144,7 +144,7 @@ fn cast_exiled(
 }
 
 /// Compiles a `PlayCards` of the cards a reveal left in set register `sN`.
-fn cast(
+pub(super) fn cast(
     r: super::results::Read<'_>,
     x: &PlayCards,
     may: bool,
@@ -169,7 +169,6 @@ fn cast(
             let ask = if may { CAST_MAY } else { 0 };
             ("#65535".to_owned(), free | CAST_ONE | ask)
         }
-        Some(_) if !x.free => return Err("engine:play cards set".into()),
         Some(v) => {
             let (cap, _) = super::m1p::reveal::cast_cap(Some(v), c, t)?;
             let cap = cap.ok_or_else(|| Refusal::from("engine:play cards set"))?;

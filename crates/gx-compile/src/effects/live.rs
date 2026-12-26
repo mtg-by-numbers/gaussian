@@ -108,25 +108,6 @@ pub(super) fn dur_code(d: gx_ir::continuous::Duration) -> Result<u16, Refusal> {
     })
 }
 
-/// `ADD_EFFECT` scoped to the set register recorded by an earlier effect
-/// (a moved set or `ObjSet::Affected(k)`, CR 608.2c, 611.2c).
-pub(super) fn earlier_set(
-    x: &Continuous,
-    s: &ObjSet,
-    at: (usize, u16),
-    c: &mut crate::routine::Compiled,
-    t: &mut crate::routine::Text<'_>,
-) -> Result<(), Refusal> {
-    let reg = if let Some(r) = crate::routine::results::read(s).filter(|r| r.filter.is_none()) {
-        r.set(t)?
-    } else if let ObjSet::Affected(k) = s {
-        crate::routine::affected::reg(*k, c, t)?
-    } else {
-        return Err("engine:affected set".into());
-    };
-    set_register(x, reg, at, c, t)
-}
-
 /// `ADD_EFFECT` scoped to the members of set register `reg` (CR 611.2c).
 pub(super) fn set_register(
     x: &Continuous,

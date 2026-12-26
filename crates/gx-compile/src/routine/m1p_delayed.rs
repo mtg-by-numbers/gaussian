@@ -65,11 +65,7 @@ pub(crate) fn mask(b: &Body) -> u8 {
         Effect::ReturnAtNextEndStep {
             set,
             under_owner: true,
-        } => {
-            m | crate::routine::results::read(set)
-                .filter(|r| r.filter.is_none())
-                .map_or(0, |r| r.bit())
-        }
+        } => m | crate::routine::results::plain(set).map_or(0, |r| r.bit()),
         _ => m,
     })
 }
@@ -159,8 +155,7 @@ pub(crate) fn returned(e: &Effect, t: &Text<'_>) -> Result<(), Refusal> {
         Effect::ReturnAtNextEndStep {
             set,
             under_owner: true,
-        } if crate::routine::results::read(set)
-            .filter(|r| r.filter.is_none())
+        } if crate::routine::results::plain(set)
             .is_some_and(|r| t.this_way.returned & r.bit() != 0) =>
         {
             Ok(())

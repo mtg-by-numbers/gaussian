@@ -41,9 +41,7 @@ fn looks_at(v: &Value) -> Option<(u8, bool)> {
     match v {
         Value::Count(s) => results::read(s).map(|r| (r.k, false)),
         Value::Expr(e) => match &**e {
-            Expr::Sum(_, s) | Expr::Most(_, s) => results::read(s)
-                .filter(|r| r.filter.is_none())
-                .map(|r| (r.k, true)),
+            Expr::Sum(_, s) | Expr::Most(_, s) => results::plain(s).map(|r| (r.k, true)),
             _ => None,
         },
         _ => None,
@@ -264,7 +262,7 @@ pub(super) fn arrived(tested: Vec<(Value, u8)>, set: u8, t: &mut Text<'_>) -> Re
 /// runs, so only the cards that have not moved on since are counted.
 fn size_read_late(v: &Value) -> bool {
     crate::toggle::on("shown-count-read-late")
-        && matches!(v, Value::Count(s) if results::read(s).is_some_and(|r| r.filter.is_none()))
+        && matches!(v, Value::Count(s) if results::plain(s).is_some())
 }
 
 /// Right after effect `i` of `list`: compiles each read of its moved cards that a later

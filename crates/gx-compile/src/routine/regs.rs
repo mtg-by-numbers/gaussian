@@ -82,8 +82,7 @@ impl Text<'_> {
         let one = matches!(
             set,
             ObjSet::One(ObjRef::Source | ObjRef::SourceBecame | ObjRef::EventDestination)
-        ) || super::results::read(set)
-            .is_some_and(|r| r.filter.is_none() && revealed(r.k));
+        ) || super::results::plain(set).is_some_and(|r| revealed(r.k));
         if !one || !format!("{:?}", self.effects).contains("Returned(") {
             return Ok(None);
         }

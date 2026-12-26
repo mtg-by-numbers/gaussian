@@ -70,8 +70,7 @@ fn event_subject_held(c: &mut Compiled, t: &mut Text<'_>) -> Result<u8, Refusal>
     Ok(reg)
 }
 
-/// The set register holding an unfiltered moved set for a delayed trigger (CR 603.7c, 400.7):
-/// a search put's scalar register (`Read::card`) copied into a fresh set, else `Read::set`.
+/// Set register for a delayed trigger's moved set (CR 603.7c, 400.7).
 fn held_moved(r: super::results::Read<'_>, t: &mut Text<'_>) -> Result<u8, Refusal> {
     if let Some(card) = r.card(t) {
         if t.batched {
@@ -94,12 +93,7 @@ fn held_moved(r: super::results::Read<'_>, t: &mut Text<'_>) -> Result<u8, Refus
 
 /// The register of the set a delayed trigger holds (CR 603.7c), if it holds one.
 fn held_set(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Result<Option<u8>, Refusal> {
-    if let Some(r) = d
-        .hold
-        .as_ref()
-        .and_then(super::results::read)
-        .filter(|r| r.filter.is_none())
-    {
+    if let Some(r) = d.hold.as_ref().and_then(super::results::plain) {
         return Ok(Some(held_moved(r, t)?));
     }
     Ok(match &d.hold {

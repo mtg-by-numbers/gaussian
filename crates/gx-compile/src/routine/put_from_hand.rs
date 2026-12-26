@@ -230,29 +230,6 @@ pub(super) fn cards_into(
     }
 }
 
-/// The zone, card filter, and optional milled set register `x.set` names (CR 608.2c).
-fn choose_source<'a>(
-    x: &'a ChooseCards,
-    t: &Text<'_>,
-) -> Result<(Zone, &'a Filter, Option<u8>), Refusal> {
-    if let Some(r) = results::any(&x.set) {
-        let yours = x.player == PlayerRef::You && results::facts(r.k, t) & fact::YOURS != 0;
-        if !r.before && yours {
-            return Ok((Zone::Graveyard, r.filter_or_any(), Some(r.set(t)?)));
-        }
-        return Err(if r.before || r.filter.is_some() {
-            results::THIS_WAY.into()
-        } else {
-            "engine:choose cards set".into()
-        });
-    }
-    match &x.set {
-        ObjSet::Zone { zone, filter, .. } => Ok((*zone, filter, None)),
-        ObjSet::Held => Err("engine:held set".into()),
-        _ => Err("engine:choose cards set".into()),
-    }
-}
-
 fn own_cards(
     x: &ChooseCards,
     gather: Option<u8>,
@@ -287,7 +264,16 @@ fn own_cards(
         return other_hand(x, (x.player, mode), filter, gather, c, t);
     }
     // CR 608.2c: "a creature card from among the cards milled this way".
-    let (zone, filter, milled) = choose_source(x, t)?;
+    let yours = |r: results::Read<'_>| {
+        !r.before && x.player == PlayerRef::You && results::facts(r.k, t) & fact::YOURS != 0
+    };
+    let (zone, filter, milled) = match (&x.set, results::any(&x.set)) {
+        (ObjSet::Zone { zone, filter, .. }, _) => (*zone, filter, None),
+        (_, Some(r)) if yours(r) => (Zone::Graveyard, r.filter_or_any(), Some(r.set(t)?)),
+        (_, Some(r)) if r.before || r.filter.is_some() => return Err(results::THIS_WAY.into()),
+        (ObjSet::Held, _) => return Err("engine:held set".into()),
+        _ => return Err("engine:choose cards set".into()),
+    };
     let grave = match zone {
         Zone::Hand => false,
         Zone::Graveyard => true,

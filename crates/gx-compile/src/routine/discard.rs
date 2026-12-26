@@ -56,7 +56,7 @@ pub(super) fn line(x: &Discard, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
         Discard::AnyNumber => return super::m1p::choose::discard_any(c, t),
         // CR 701.9a, 121.6c: discard the specific drawn card.
         Discard::Objects(s) => {
-            let Some(r) = super::results::read(s).filter(|r| r.filter.is_none()) else {
+            let Some(r) = super::results::plain(s) else {
                 return picked::matching(s, c, t);
             };
             let Some(reg) = r.card(t) else {

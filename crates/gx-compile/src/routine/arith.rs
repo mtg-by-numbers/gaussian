@@ -49,43 +49,30 @@ use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation
 use gx_ir::value::Value;
 use gx_prog::filter::{prop, seats};
 
-/// `Sum(p, s)` (`sum = true`) or `Most(p, s)` (`sum = false`) over a moved-set form
-/// (`Moved`, `MovedBefore`), when handled directly (`None` falls through to the set fold).
 fn moved_fold(
     sum: bool,
     p: Prop,
     s: &ObjSet,
     c: &mut Compiled,
     t: &mut Text<'_>,
-) -> Option<Result<String, Refusal>> {
-    let r = super::results::any(s)?;
+) -> Result<String, Refusal> {
     let op = if sum { "ADD" } else { "MAX" };
-    if r.before {
-        return Some(super::mill_this_way::read_before(
-            Some((op, p)),
-            r.k,
-            r.filter_or_any(),
-            c,
-            t,
-        ));
-    }
-    if r.filter.is_some() {
-        return None;
-    }
-    if super::pick::folds(r.k, t) {
-        return Some(super::mill_this_way::fold(op, p, r.k, c, t));
-    }
-    if !sum {
-        return None;
-    }
-    // CR 608.2h: "that creature's toughness", read before the sacrifice moved it
-    // (`routine::sacrifice::capture`), or folded over LKI after a destroy (`ThisWay::lki_of`).
-    Some(match super::results::moved_prop(r.k, p, t) {
-        Err(_) if t.this_way.lki_of(r.k) => {
-            super::mill_this_way::read_before(Some(("ADD", p)), r.k, &Filter::Any, c, t)
+    match super::results::any(s) {
+        Some(r) if r.before => {
+            super::mill_this_way::read_before(Some((op, p)), r.k, r.filter_or_any(), c, t)
         }
-        res => res,
-    })
+        Some(r) if r.filter.is_none() && super::pick::folds(r.k, t) => {
+            super::mill_this_way::fold(op, p, r.k, c, t)
+        }
+        Some(r) if sum && r.filter.is_none() => match super::results::moved_prop(r.k, p, t) {
+            Err(_) if t.this_way.lki_of(r.k) => {
+                super::mill_this_way::read_before(Some(("ADD", p)), r.k, &Filter::Any, c, t)
+            }
+            res => res,
+        },
+        _ if sum => super::target_sum::total(p, s, c, t),
+        _ => fold("MAX", p, s, c, t),
+    }
 }
 
 /// The operand that holds the number `x` (an immediate, or a register its
@@ -105,18 +92,8 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::Sum(Prop::ManaValue, ObjSet::Found(0))
         | Expr::Most(Prop::ManaValue, ObjSet::Found(0)) => super::m1p::reveal::found(t),
         // CR 608.2c, 400.7j, 608.2h: total or greatest characteristic of moved cards.
-        Expr::Most(p, s) => {
-            if let Some(res) = moved_fold(false, *p, s, c, t) {
-                return res;
-            }
-            fold("MAX", *p, s, c, t)
-        }
-        Expr::Sum(p, s) => {
-            if let Some(res) = moved_fold(true, *p, s, c, t) {
-                return res;
-            }
-            super::target_sum::total(*p, s, c, t)
-        }
+        Expr::Most(p, s) => moved_fold(false, *p, s, c, t),
+        Expr::Sum(p, s) => moved_fold(true, *p, s, c, t),
         Expr::Least(p, s) => least(*p, s, c, t),
         Expr::Players(p) => players(p, t),
         Expr::Life(p) => life(p, t),

@@ -60,8 +60,8 @@ pub(super) fn mask(b: &Body) -> u8 {
         Effect::ReturnAfter {
             objects,
             until: ObjRef::Source,
-        } => super::results::read(objects)
-            .filter(|r| r.filter.is_none() && at.is_none_or(|i| usize::from(r.k) == i))
+        } => super::results::plain(objects)
+            .filter(|r| at.is_none_or(|i| usize::from(r.k) == i))
             .map_or(0, |r| r.bit()),
         _ => 0,
     };
@@ -367,7 +367,7 @@ pub(super) fn try_exile_batch(
 /// the move it names; a refusal otherwise.
 pub(super) fn returned(objects: &ObjSet, until: ObjRef, t: &Text<'_>) -> Result<(), Refusal> {
     if until == ObjRef::Source
-        && let Some(r) = super::results::read(objects).filter(|r| r.filter.is_none())
+        && let Some(r) = super::results::plain(objects)
         && t.this_way.returned & r.bit() != 0
     {
         return Ok(());

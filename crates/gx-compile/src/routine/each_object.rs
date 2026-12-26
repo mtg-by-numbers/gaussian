@@ -122,7 +122,7 @@ fn line(x: &ForEachObj, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
     }
     let r = t.reg()?;
     let head = flow::hole(t);
-    let skip = match &test {
+    let skip = match test {
         None => None,
         Some(f) => {
             let f = filter_ref(c, f, t.st)?;
@@ -178,18 +178,18 @@ fn pass(
 
 /// The set register that holds the members of `s`, the test a member has to pass, and whether
 /// an earlier step moved them.
-fn members(
-    s: &ObjSet,
+fn members<'a>(
+    s: &'a ObjSet,
     c: &mut Compiled,
     t: &mut Text<'_>,
-) -> Result<(u8, Option<Filter>, bool), Refusal> {
+) -> Result<(u8, Option<&'a Filter>, bool), Refusal> {
     if let Some(r) = results::read(s) {
         if let Some(Filter::AllOf(v)) = r.filter
             && !v.iter().all(|x| matches!(x, Filter::Zone(_) | Filter::Any))
         {
             return Err(results::THIS_WAY.into());
         }
-        return Ok((r.set(t)?, r.filter.cloned(), true));
+        return Ok((r.set(t)?, r.filter, true));
     }
     match s {
         ObjSet::Zone { .. } => {

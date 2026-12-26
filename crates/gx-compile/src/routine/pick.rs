@@ -107,7 +107,8 @@ fn kept_set(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal>
 /// effects of both branches of a condition take the number of the effect that holds them, and a
 /// read by number finds the first, which the branch not taken leaves empty (CR 608.2c).
 fn shared(x: &Pick, t: &Text<'_>) -> bool {
-    let offered = results::read(&x.from).is_some_and(|r| r.set_count(t) > 1);
+    let offered =
+        results::read(&x.from).is_some_and(|r| results::set_count(usize::from(r.k), t) > 1);
     offered || results::has_set(usize::from(x.keep), t)
 }
 

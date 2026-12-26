@@ -145,7 +145,6 @@ fn count_filter_ref(c: &mut Compiled, f: &Filter, t: &mut Text<'_>) -> Result<St
     }
 }
 
-/// `Count` of a moved-set form (`Moved`, `MovedWhere`, `MovedBefore`).
 fn moved_count(
     r: super::results::Read<'_>,
     c: &mut Compiled,
@@ -161,7 +160,8 @@ fn moved_count(
     // (`this_way.at`): a move recorded at `k` is the later one, and a draw at
     // the same index ("draw, then discard") is not read (CR 608.2c).
     // Mutant: the draw is read even when a move is recorded at `k`.
-    let moved = r.has_set(t) && !crate::toggle::on("recruit-reads-the-draw");
+    let moved = super::results::has_set(usize::from(r.k), t)
+        && !crate::toggle::on("recruit-reads-the-draw");
     if let Some(reg) = r.card(t).filter(|_| !moved) {
         let f = filter_ref(c, f, t.st)?;
         let yes = t.reg()?;
