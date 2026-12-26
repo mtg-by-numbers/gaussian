@@ -1610,9 +1610,11 @@ change itself brings; a line needs an open issue.
 1,500 of each deal, about 9,600 different ones, and automatic payment and the window on the first
 500 of each. The packed search ([05](05-cast-resolve.md#packed-rows)) is held against the same
 program there: on the fixed boards, one in eight of the known ones and 150 of each deal, and by hand on
-all (`the_packed_search_on_the_full_deal`). The deals in full (6,000 of each, 36,506 different boards) are four targets of their
-own (`payment_truth_a` to `_d`, tagged `manual`), which only the full run on main names (`MAIN_ONLY`
-in `tools/ci/shard.py`). By hand: `bazelisk test //crates/gx-scenario:payment_truth_a`.
+all (`the_packed_search_on_the_full_deal`). The deals in full (6,000 of each, 36,506 different boards)
+are four targets of their own (`payment_truth_a` to `_d`, tagged `manual`), which only the full run
+on main names (`MAIN_ONLY` in `tools/ci/shard.py`). Boards are dealt to them by their number, and
+within a target to its processes when it has a `shard_count` (`TEST_TOTAL_SHARDS`,
+`TEST_SHARD_INDEX`): each number is played once, and the time limit holds for each process. By hand: `bazelisk test //crates/gx-scenario:payment_truth_a`.
 
 **What it does not see.** Convoke, delve, X, craft, costs paid with cards in hand, hybrid mana,
 restricted mana, reductions and permanents that stop abilities; and, but for the few boards that
