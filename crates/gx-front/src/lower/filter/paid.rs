@@ -5,10 +5,11 @@ use super::paid_object;
 use crate::json::Value;
 use crate::lower::{args, kind};
 
-/// Whether `k` is `CostObjectView::Performed` inside an `Activated` ability `a`
-/// whose every `Performed` cost-object set is the object of a [`paid_object`]
-/// query, "that card" as the payment of a cost part made it (CR 400.7j,
-/// 608.2h), which [`obj_ref`](super::obj_ref) lowers to `ObjRef::Paid`. Any other read of
+/// Whether `k` is `CostObjectView::Performed` inside an `Activated` ability or
+/// `Spell` `a` (through a presentation wrapper) whose every `Performed`
+/// cost-object set is the object of a [`paid_object`] query, "that card" as
+/// the payment of a cost part made it (CR 400.7j, 608.2h), which
+/// [`obj_ref`](super::obj_ref) lowers to `ObjRef::Paid`. Any other read of
 /// what a payment did keeps its refusal.
 pub(crate) fn paid_performed_exempt(a: &Value, k: &str) -> bool {
     fn tally(v: &Value, n: &mut [usize; 2]) {
@@ -28,7 +29,10 @@ pub(crate) fn paid_performed_exempt(a: &Value, k: &str) -> bool {
             _ => {}
         }
     }
-    if k != "CostObjectView::Performed" || kind(a) != Some("Activated") {
+    if kind(a) == Some("WithPresentation") {
+        return paid_performed_exempt(args(a).get("ability").unwrap_or(&Value::Null), k);
+    }
+    if k != "CostObjectView::Performed" || !matches!(kind(a), Some("Activated" | "Spell")) {
         return false;
     }
     let mut n = [0; 2];

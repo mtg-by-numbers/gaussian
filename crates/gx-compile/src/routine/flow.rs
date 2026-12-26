@@ -319,6 +319,7 @@ fn try_may_pick(
         return None;
     }
     let (first, rest) = steps.split_first()?;
+    let mut collected = false;
     let run = match first {
         Effect::Sacrifice {
             players: PlayerSet::One(PlayerRef::You),
@@ -347,9 +348,28 @@ fn try_may_pick(
         // CR 608.2d: one card of the hand to a zone, then more steps: the pick
         // list is the question, and what follows runs only when a card moved.
         Effect::ChooseCards(x) if x.n == 1 && x.player == PlayerRef::You && !rest.is_empty() => {
+            if x.to.is_none()
+                && super::created::any_reads(rest)
+                && !super::sacrifice::names_set(t, 0)
+            {
+                t.lines.push("COLLECT_NEXT s0".into());
+                collected = true;
+            }
             let mut x = x.clone();
             x.upto = true;
             super::line(&Effect::ChooseCards(x), c, t)
+        }
+        // CR 608.2d, 400.6, 508.4: one card put from hand onto the battlefield
+        // (plain, tapped, or tapped and attacking), then steps reading the
+        // permanent that arrived (`Created`).
+        Effect::PutFromHand { upto: 1, .. } | Effect::PutAttacking { .. }
+            if !rest.is_empty()
+                && super::created::any_reads(rest)
+                && !super::sacrifice::names_set(t, 0) =>
+        {
+            t.lines.push("COLLECT_NEXT s0".into());
+            collected = true;
+            super::line(first, c, t)
         }
         Effect::Discard(x)
             if !t.this_way.read()
@@ -370,7 +390,7 @@ fn try_may_pick(
         Effect::Discard(x) => super::discard::may(x, c, t)?,
         _ => return None,
     };
-    Some(run.and_then(|()| may_pick_rest(rest, c, t)))
+    Some(run.and_then(|()| may_pick_rest(rest, collected, c, t)))
 }
 
 /// The optional pick's discard of one card from the caster's hand (CR 701.9a): a hand pick
@@ -390,21 +410,31 @@ fn may_discard_one(c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
 
 /// The steps after an optional pick run only when the pick moved an object (CR 608.2d): a
 /// lone reflexive trigger runs as itself, anything else behind a count of the moved set.
-fn may_pick_rest(rest: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+fn may_pick_rest(
+    rest: &[Effect],
+    collected: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
     if rest.is_empty() {
         return Ok(());
     }
     if matches!(rest, [Effect::Reflexive { after: 0, .. }]) {
         return super::line(&rest[0], c, t);
     }
-    let Some(set) = t.lines.iter().rev().find_map(|l| {
-        l.strip_prefix("MOVE_SET s")?
-            .split(',')
-            .next()?
-            .parse::<u8>()
-            .ok()
-    }) else {
-        return Err("engine:flow".into());
+    let set = if collected {
+        0
+    } else {
+        let Some(set) = t.lines.iter().rev().find_map(|l| {
+            l.strip_prefix("MOVE_SET s")?
+                .split(',')
+                .next()?
+                .parse::<u8>()
+                .ok()
+        }) else {
+            return Err("engine:flow".into());
+        };
+        set
     };
     let mark = t.next;
     let d = t.reg()?;

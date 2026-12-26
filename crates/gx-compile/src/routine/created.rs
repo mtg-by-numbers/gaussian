@@ -31,6 +31,11 @@ const PUT: &str = "put";
 /// The collect line a `CreateTokens` read by its next instruction gets.
 const COLLECT: &str = "COLLECT_NEXT s0";
 
+/// Whether any instruction of `list` reads a `Created` set.
+pub(super) fn any_reads(list: &[Effect]) -> bool {
+    list.iter().any(reads)
+}
+
 /// Whether `e` reads the objects an earlier instruction created.
 fn reads(e: &Effect) -> bool {
     match e {
@@ -236,6 +241,7 @@ pub(crate) fn ready(t: &Text<'_>) -> Result<(), Refusal> {
     let at = t.lines.iter().rposition(|l| l == COLLECT).ok_or(AS_SET)?;
     let touched = t.lines[at + 1..].iter().any(|l| {
         !l.starts_with("FOR_EACH_IN ")
+            && !l.starts_with("COUNT_SET ")
             && (l.starts_with("CHOOSE_OBJ r0,")
                 || l.starts_with("CHOOSE_OBJS ")
                 || l.starts_with("SEARCH ")

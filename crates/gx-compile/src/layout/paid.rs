@@ -377,7 +377,11 @@ pub(super) fn mark_spell(
         return Err("compile:paid object with x".into());
     }
     let pay_kind = rec.alt.kind;
-    if !matches!(pay_kind, leg::SACRIFICE | leg::DISCARD) || rec.alt.n != 1 {
+    if !matches!(
+        pay_kind,
+        leg::SACRIFICE | leg::DISCARD | gx_prog::spell_legs::EXILE_FROM_GRAVEYARD
+    ) || rec.alt.n != 1
+    {
         return Err("compile:paid object leg kind".into());
     }
     let (code, filter) = match cond {
