@@ -202,6 +202,8 @@ fn the_x_of_an_offered_cost_is_the_number_named() {
 
 /// Adds two mana for a hybrid one: both of one colour, one of each, or both of the other.
 const FILTER_LAND: &str = "e9f5feb2-2c1a-46ce-885a-4f378d7d10af";
+/// Its second ability divides 2 damage among one or two targets.
+const DIVIDER: &str = "fffdc2ac-bde4-4e4c-a5bd-0e6c6e49ad91";
 #[test]
 fn a_mode_named_with_a_mana_ability_is_what_it_adds() {
     if no_cards() {
@@ -225,6 +227,24 @@ fn a_mode_named_with_a_mana_ability_is_what_it_adds() {
             &want.iter().map(String::as_str).collect::<Vec<_>>(),
         );
     }
+}
+
+#[test]
+fn the_shares_named_with_an_activation_are_dealt() {
+    if no_cards() {
+        return;
+    }
+    let state = format!(
+        "card oracle \"{DIVIDER}\" as $walker {{ owner = A; controller = A; zone = battlefield; \
+         counters = {{\"loyalty\": 4}}; }}\n{}",
+        bf(BIG_CREATURE, "crab")
+    );
+    holds(
+        &state,
+        "A activate $walker ability printed 2 choosing { target_group 1 = [$crab, B]; \
+         divisions 1 = [1, 1]; };",
+        &["$crab.damage = 1", "B.life = 19"],
+    );
 }
 
 /// Its controller makes two piles of the creature cards in their graveyard; an opponent picks the

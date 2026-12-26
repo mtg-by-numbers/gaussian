@@ -23,6 +23,13 @@ impl Driver<'_> {
         self.later(at).next().is_some_and(|a| cancels(a, by))
     }
 
+    /// Whether `by`'s next action (directives aside) is a choice.
+    pub(super) fn picks_follow(&self, at: usize, by: usize) -> bool {
+        self.later(at).next().is_some_and(|a| {
+            matches!(a, Act::Choose { by: b, .. } | Act::ChooseMany { by: b, .. } | Act::ChooseOrdered { by: b, .. } if *b == by)
+        })
+    }
+
     /// [`Self::begin_pay`] for an activation; a mana ability whose payment the next
     /// line cancels opens one too: its window has to stay open to be given up (CR 605.3a, 602.2b, 734.1).
     pub(super) fn begin_activation_pay(

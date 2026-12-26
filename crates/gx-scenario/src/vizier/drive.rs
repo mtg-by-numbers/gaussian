@@ -490,6 +490,7 @@ impl Driver<'_> {
         if let Some(x) = x {
             args.extend([Arg::Word("x".into()), Arg::Int(i64::from(*x))]);
         }
+        let complete = !targets.is_empty() && modes.is_empty();
         let apart = !modes.is_empty() || !divisions.is_empty();
         let late = self.activation_targets(targets, groups, apart, &mut args)?;
         let block = Held::new(
@@ -509,6 +510,9 @@ impl Driver<'_> {
             } else {
                 Err(Refusal::illegal("incomplete cost payment"))
             };
+        }
+        if complete {
+            self.targets_complete(at, *by)?;
         }
         if mana && prep.is_none() {
             self.mana_floor = (!*hold).then_some(before);
@@ -533,6 +537,17 @@ impl Driver<'_> {
         }
         let (line, mode) = (ability as usize - 1, m as usize - 1);
         self.eng.mana_mode(h, line, mode).unwrap_or(index)
+    }
+
+    /// The targets come with the activation (CR 602.2b, 601.2c): a list that ends early is not
+    /// completed by a guess, unless the case's next line goes on choosing.
+    fn targets_complete(&mut self, at: usize, by: usize) -> Result<(), Refusal> {
+        let asked = matches!(self.read()?.decision, Some((s, _)) if usize::from(s) == by)
+            && (self.pending_choice()?).is_some_and(|p| p.topic == "target" && !p.done);
+        if asked && !self.picks_follow(at, by) {
+            return Err(Refusal::illegal("too few targets"));
+        }
+        Ok(())
     }
 
     /// Settles what an activation left: a mana ability's mana gets its source, another one's
