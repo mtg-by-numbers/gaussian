@@ -1,0 +1,37 @@
+# Automatic payment, and a trigger with which a player may pay {1}{B} to have a dead card (CR 608.2c,
+# 118.12). They have a land for {B} and an artifact that makes {U}{B} for {1} and its tap: exactly the
+# cost, as the land pays for the artifact. They say yes and are asked nothing else (CR 601.2g, 605.3a).
+scenario automatic-payment-of-a-cost-one-may-pay-goes-through-an-artifact-that-costs-mana
+cites 605.3a
+source cr-rule 605.3a
+seats 2
+format duel
+tag cost trigger mana resolve oracle
+def "Stand-in Necromancer" oracle 820052b3-d217-4b30-acc4-fa5af7465e9e
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Marsh" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Tarn Seal" oracle 7d881c57-0bd9-4c57-aa4a-b10808b86143
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Necromancer" as @necro
+card p2 battlefield "Moss Bear" as @bear
+card p1 battlefield "Marsh" as @marsh
+card p1 battlefield "Tarn Seal" as @seal
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @bear
+p1 pass
+p2 pass
+p1 choose yes
+
+[expect]
+decision p1 priority
+zone @bear battlefield
+controller @bear p1
+tapped @marsh
+tapped @seal

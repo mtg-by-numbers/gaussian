@@ -56,6 +56,7 @@ files! {
     autopay_canonical = "autopay_canonical.rs",
     autopay_canonical_flex = "autopay_canonical_flex.rs",
     autopay_cast = "autopay_cast.rs",
+    autopay_cost_parts = "autopay_cost_parts.rs",
     autopay_flex_scope = "autopay_flex_scope.rs",
     autopay_kept_plan = "autopay_kept_plan.rs",
     autopay_lone_free = "autopay_lone_free.rs",

@@ -1,0 +1,35 @@
+# Automatic payment, and a trigger that lets its controller draw unless the caster of a spell pays {1}
+# (CR 118.12a). The one source of mana the caster has left is an artifact that is sacrificed for it. The
+# caster says that they pay, so it is sacrificed, and no card is drawn (CR 601.2g, 605.3a, 608.2c).
+scenario automatic-payment-of-an-unless-cost-sacrifices-the-only-source
+cites 605.3a
+source cr-rule 605.3a
+seats 2
+format duel
+tag cost trigger mana oracle
+def "Study Lamp" oracle 53236dd7-845a-444c-96d5-f41ed7325d8f
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Glass Bloom" oracle 32e5339e-9e4f-46f8-b305-f9d6d3ba8bb5
+
+[setup]
+autopay
+card p1 battlefield "Study Lamp" as @lamp
+card p2 battlefield "Glass Bloom" as @bloom
+card p2 hand "Ash Bear" as @bear
+mana p2 {G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @bear
+p2 pass
+p1 pass
+p2 choose 1
+
+[expect]
+decision p2 priority
+zone @bloom graveyard
+count p1 hand 0
+zone @bear stack

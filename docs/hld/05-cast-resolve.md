@@ -2309,16 +2309,29 @@ The option is chosen at setup (`game::Options`) and written by `GameSetup`
 into bit 2 of 13's seat header `flags`, so replays and blobs carry it; it is
 off by default. Each time the window would open, `control::pay::auto::step` looks at
 the current state and does one of three things: the pool pays, so the payment goes on
-(CR 601.2h); a plan is carried out; or the window is posed. There are two ways to a plan:
+(CR 601.2h); a plan is carried out; or the window is posed. There are three ways to a plan:
 
 1. **Sources that only tap.** Where mechanical sources pay the total, the documented rule below
    says which of them, and activates the lowest-slot one through the same `activate::begin` a
    window answer calls. It is asked only where the rest of the cost can be paid whatever is
-   tapped (`auto::alone`): not where the play's own cost taps, returns or gives up a permanent,
-   which could be one of those sources, and not while that cost takes more life than the payer has
+   tapped (`rest::needs_untapped`): not where a part of the cost taps something but its source, or
+   takes only what is untapped, and not while the cost takes more life than the payer has
    (`auto::short`, CR 119.4). While that is so, a pool that pays the total does not end the payment either.
+   The kind of a part says it ("Cost parts"), so a new kind is told without a word here.
 2. **Everything else** is the payment search's ("Packed rows"). Its plan is carried out to the
    end at once ("The plan of the search", below).
+3. **A cost that the search does not hold**, as one that a resolving ability makes (CR 118.12) or one with
+   a part of a kind that it has no word for, is still paid (`pay::rest`). The mana comes before the other
+   parts and the player picks for those later, so what is made has to leave each of them payable and no
+   more. Where a part needs what is untapped, the documented rule is tried first. Then the search is asked
+   without the parts that it does not hold, or, if it cannot read the rest either, without all those that
+   take other objects (`question::Without`). Its plan is carried out, and the rules code says whether each
+   part can be paid on the board that stands then (`costs::rest_payable`, `cast::costs::payable`). For a
+   mana ability inside another payment, that one has to be payable too: where the search sees no way, the
+   rules code makes the rest of the ability and the search is asked again (`steps::finishes`). Where one
+   can't be paid, or that is not known, all of it is taken back and the window is posed. This is for
+   automatic payment alone: what a window lists for such a cost, the older tests say.
+   `gx-core/tests/autopay_cost_parts.rs` plays every kind of cost part, and a new kind has to be in it.
 
 - **Mechanical source.** A mana ability (605.1a) with a `{T}` cost and no
   other cost, no target, and an effect of `ADD_MANA` ops whose amounts are

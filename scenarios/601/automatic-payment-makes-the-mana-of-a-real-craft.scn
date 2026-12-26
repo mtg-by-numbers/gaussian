@@ -1,0 +1,37 @@
+# Automatic payment, and a craft for {2}{W} and an artifact (CR 702.167a), with two lands for {C} and one
+# for {W}: exactly its mana. What is exiled is picked after the mana is made and takes no mana from it, so
+# the three lands are tapped without a question (CR 601.2g, 601.2h, 602.2b, 605.3a).
+scenario automatic-payment-makes-the-mana-of-a-real-craft
+cites 601.2g
+source cr-rule 601.2g
+seats 2
+format duel
+tag keyword cost activate mana oracle
+def "Hollow Landmark" oracle 2420828e-b886-42d3-81ba-8ee81b6e1eb8
+def "Pyre Blade" oracle dac85722-d741-4584-8b98-8ac220958a38
+def "Waste" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+def "Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+autopay
+card p1 battlefield "Hollow Landmark" as @art
+card p1 battlefield "Pyre Blade" as @blade
+card p1 battlefield "Waste" as @w1
+card p1 battlefield "Waste" as @w2
+card p1 battlefield "Plain" as @w3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @art ability 0
+p1 choose @blade
+
+[expect]
+decision p1 priority
+count p1 stack 1
+tapped @w1
+tapped @w2
+tapped @w3
+zone @blade exile

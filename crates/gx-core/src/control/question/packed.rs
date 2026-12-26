@@ -39,6 +39,8 @@ pub mod window;
 pub enum Of {
     /// The one frame `f` stands in, at its mana window.
     Window(FrameRef),
+    /// The same without some parts of its own cost, for automatic payment (`pay::rest`).
+    Rest(FrameRef, Without),
     /// A play that is not begun, by its action code: its cost paid the `way`-th way, its symbols as
     /// `symbols` says (two bits for each).
     Play {
@@ -178,7 +180,7 @@ fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             return Ok((a, None));
         }
         // CR 508.1i, 509.1e: what was chosen is tapped already, and nothing but mana is paid.
-        Of::Window(f)
+        Of::Window(f) | Of::Rest(f, _)
             if matches!(
                 f.kind,
                 FrameKind::DeclareAttackers | FrameKind::DeclareBlockers
@@ -188,8 +190,11 @@ fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let admit = super::super::admit::combat_tax(cx);
             return play(cx, seat, Of::Mana { total, admit });
         }
-        Of::Window(f) => {
+        Of::Window(f) | Of::Rest(f, _) => {
             a.in_hand = false;
+            if let Of::Rest(_, without) = of {
+                a.without = without;
+            }
             a.q.total = cx.read_plan(usize::from(f.at)).saturating_pips();
             a.q.admit = super::super::admit::admit(cx, f)?;
             a.spent = cast::convoke::spent::owner(cx, f);
