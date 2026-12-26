@@ -266,15 +266,13 @@ fn listed_slow<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if refuses(cx, seat, slot, (card, face), &mut short)? {
         return Ok(false);
     }
-    // The search is not told the symbols of a printed cost here.
-    let symbols =
-        |cx: &Ctx<'_, '_, J, L, G, C>| !cx.env.derive.prog.flex_pips(card, face).is_empty();
+    // The search is not told the symbols of a printed cost here (CR 107.4e): then it does not say.
+    let symbols = |p: &dyn Program| ask == Some(true) && !p.flex_pips(card, face).is_empty();
     if short
+        && !symbols(cx.env.derive.prog)
         && match ask {
             None => spell.cost == [0; 8],
-            Some(printed) => {
-                (printed && symbols(cx)) || !offered::spell(cx, seat, (slot, card, face), spell)
-            }
+            Some(_) => offered::spell(cx, seat, (slot, card, face), spell) == Some(false),
         }
     {
         return Ok(false);

@@ -64,6 +64,9 @@ pub enum Of {
         admit: u128,
         /// The life.
         life: u16,
+        /// Its slot, card and face, and what the board grants it to help to pay with
+        /// (`cast::question::helped`).
+        spell: (u16, u16, u8, u8),
     },
 }
 
@@ -163,10 +166,16 @@ fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             (a.q.total, a.q.admit) = (total, admit);
             return Ok((a, None));
         }
-        Of::Life { total, admit, life } => {
+        Of::Life {
+            total,
+            admit,
+            life,
+            spell,
+        } => {
             a.in_hand = false;
             (a.q.total, a.q.admit) = (total, admit);
             a.owes_life(life);
+            cast::question::helped(cx, seat, spell, &mut a)?;
             return Ok((a, None));
         }
         // CR 508.1i, 509.1e: what was chosen is tapped already, and nothing but mana is paid.
