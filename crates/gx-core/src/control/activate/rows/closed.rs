@@ -18,7 +18,7 @@ use gx_state::event::{Event, EventKind};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::mutant::trial::{self, Forgets};
 use gx_state::rng::ChanceSource;
-use gx_view::derive::{Buffer, ViewId};
+use gx_view::derive::{Buffer, Program, ViewId};
 use gx_view::{ce, chars, repl_index};
 
 use super::super::super::question::steady::{self, by};
@@ -55,6 +55,8 @@ pub(super) struct Board {
     pub(super) life: bool,
     /// Something reads counters.
     pub(super) counters: bool,
+    /// Something reads a hand.
+    pub(super) hand: bool,
     /// What the mana abilities of the seat could change ([`by`]).
     pub(super) does: u8,
     /// Some mana ability puts a counter on another object than its source, or takes one from there.
@@ -94,6 +96,7 @@ pub(super) fn board<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let if_so = |so, bits| if so { bits } else { 0 };
     let moves = by::MOVE | by::HAND | by::LAND;
     let want = by::TAP
+        | by::HAND
         | if_so(leaves, moves)
         | if_so(life, by::LIFE | by::SEAT)
         | if_so(counters, by::COUNTER);
@@ -105,6 +108,7 @@ pub(super) fn board<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         there: felt & moves != 0,
         life: life && (felt & (by::LIFE | by::SEAT) != 0 || watched(cx, EventKind::LoseLife)),
         counters: counters && (felt & by::COUNTER != 0 || scoped(cx, facet::COUNTERS)),
+        hand: felt & by::HAND != 0,
         does: can.does,
         far: can.far,
         gone: can.gone,
@@ -215,14 +219,16 @@ pub(super) fn inert<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     if s.attached != 0 || s.pile != 0 || attached_to(r.slots, at).next().is_some() {
         return false;
     }
-    let gives = |(card, face)| {
-        !prog.statics(card, face).is_empty()
-            || !prog.repl_defs(card, face).is_empty()
-            || !prog.player_rules(card, face).is_empty()
-            || !prog.cost_mods(card, face).is_empty()
-    };
     let face = chars::ability_face(prog, chars::copies(v.ce_orders), s, v.chars, at);
-    !face.is_some_and(gives) && !ce::entries(&v).any(|e| e.src == u32::from(slot))
+    !face.is_some_and(|f| gives(prog, f)) && !ce::entries(&v).any(|e| e.src == u32::from(slot))
+}
+
+/// Whether a face has an ability that does something for others while its object is where it is.
+pub(super) fn gives(prog: &dyn Program, (card, face): (u16, u8)) -> bool {
+    !prog.statics(card, face).is_empty()
+        || !prog.repl_defs(card, face).is_empty()
+        || !prog.player_rules(card, face).is_empty()
+        || !prog.cost_mods(card, face).is_empty()
 }
 
 /// Whether nothing replaces `ev` or says that it can't happen (CR 614.1, 614.17b).

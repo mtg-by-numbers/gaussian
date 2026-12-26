@@ -18,7 +18,7 @@ use crate::legal::operand::{Action, decode};
 use crate::payment::board::Board;
 use crate::payment::step::bit;
 use crate::payment::table::{Goes, Own, Row, Seat, Set, Yield as Adds, Zone, flag, how};
-use activate::rows::{Built, build};
+use activate::rows::{Built, told};
 use gx_prog::part::Does;
 use gx_prog::spell::FlexPip;
 use steady::by;
@@ -179,27 +179,35 @@ pub fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Err(Left::Mixed);
     }
     let Some((slot, face)) = card else {
-        return seat_of(cx, seat, &a, b);
+        return seat_of(cx, seat, (&a, None), b).map(|_| ());
     };
-    // What the seat has is read once the card is on the stack (CR 601.2a, 601.2g).
-    let read = |cx: &mut Ctx<'_, '_, J, L, G, C>| seat_of(cx, seat, &a, b);
+    // What the seat has is read once the card is on the stack (CR 601.2a, 601.2g), where that can make
+    // a difference.
+    if seat_of(cx, seat, (&a, Some(slot)), b)? {
+        gone(b, slot);
+        return Ok(());
+    }
+    let read = |cx: &mut Ctx<'_, '_, J, L, G, C>| seat_of(cx, seat, (&a, None), b);
     cast::on_stack::with(cx, (slot, seat, face), read)?.ok_or(Skip::NoPlay)??;
     gone(b, slot);
     Ok(())
 }
 
-/// Puts what `seat` has and what the play `a` takes into `b`.
+/// Puts what `seat` has and what the play `a` takes into `b`; false where the way of `card` to the
+/// stack could change that ([`told`]).
 fn seat_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    a: &Asked,
+    (a, card): (&Asked, Option<u16>),
     b: &mut Board,
-) -> Result<(), Left> {
+) -> Result<bool, Left> {
     let mut rows = Built::NONE;
-    build(cx, seat, false, &mut rows)?;
+    if !told(cx, (seat, false), card, &mut rows)? {
+        return Ok(false);
+    }
     // A source of plain mana that the play has another use for needs its rows.
-    if wants_plain(cx, a, &rows.t)? {
-        build(cx, seat, true, &mut rows)?;
+    if wants_plain(cx, a, &rows.t)? && !told(cx, (seat, true), card, &mut rows)? {
+        return Ok(false);
     }
     *b = Board {
         seat: rows.t,
@@ -220,7 +228,7 @@ fn seat_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if of & !(by::MOVE | by::LAND) != 0 {
         b.seat.tap_open = all;
     }
-    fees(cx, seat, b)
+    fees(cx, seat, b).map(|()| true)
 }
 
 /// What can change what the open rows do ([`by`]): their conditions, as the power of the creatures one
