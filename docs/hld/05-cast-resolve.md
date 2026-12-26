@@ -1713,6 +1713,9 @@ ability) and `payment::table::State` (120 bytes, the position).
   chosen type. It is open beside a trigger that does anything else, that hears one type of a choice,
   whose mana is another player's, whose source a cost can take, or whose filter reads what a cost
   can change; and, where one hears a sacrifice (CR 605.1b), if the ability gives anything up.
+  A source that its own cost gives up is gone when the ability resolves. The rows that hear it as it
+  last was (CR 113.7a, 608.2h) are pended as it leaves, with its image, and never reach the stack
+  (`trigger::tapped`); a trigger whose own source is given up so hears nothing (CR 603.10).
 - A condition and a counted amount are read once, when the table is built (`rows::reads`). The row
   stays closed only where every thing they read is named there and no step in the table changes it:
   a counted permanent none of which a cost can take, counters that no mana ability moves, what left

@@ -1,0 +1,50 @@
+# Four seats. Two real enchantments (Oracle id
+# 238b270c-152a-48e5-a955-65f5cb80c174) hear a Forest tapped for mana. The first
+# is one itself: a real Aura makes it a creature (Oracle id
+# d13c111a-ebfc-48ac-b734-f203c7c29d21), a real creature makes creatures Forests
+# (Oracle id 162572f2-1757-42e9-bd97-e6bd9a762c0e), and a real Equipment lets it
+# be sacrificed for three mana (Oracle id ca4d3d27-ea3a-44ac-96e9-b52b563129f8).
+# What hears that resolves right after the mana ability, with nothing on the
+# stack (CR 605.4a). By then the first one is not there, so it hears nothing; an
+# opponent's, which is, adds one. Four mana: the list of plays offers a real
+# spell for {2}{G}{G} (Oracle id 30e99293-3212-4e3f-b543-b1c7c416575d) and none
+# for {3}{G}{G}.
+scenario a-real-permanent-given-up-for-its-own-mana-does-not-hear-that-it-was-tapped
+cites 605.4a
+source cr-rule 605.4a
+seats 4
+format commander
+tag mana trigger sacrifice oracle multiplayer
+def "Card A" oracle 238b270c-152a-48e5-a955-65f5cb80c174
+def "Card B" oracle d13c111a-ebfc-48ac-b734-f203c7c29d21
+def "Card C" oracle 162572f2-1757-42e9-bd97-e6bd9a762c0e
+def "Card D" oracle ca4d3d27-ea3a-44ac-96e9-b52b563129f8
+def "Card E" oracle 30e99293-3212-4e3f-b543-b1c7c416575d
+
+[setup]
+card p1 battlefield "Card A" as @bloom
+card p1 battlefield "Card B" attached @bloom
+card p1 battlefield "Card C" tapped
+card p1 battlefield "Card D" attached @bloom
+card p2 battlefield "Card A"
+card p1 hand "Card E" as @four
+card p1 hand "Card C" as @five
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @four
+not-castable @five
+
+[actions]
+p1 activate @bloom
+
+[expect]
+zone @bloom graveyard
+pool p1 4
+pool p2 0
+count p1 stack 0
