@@ -12,19 +12,18 @@ use core::cell::Cell;
 
 use super::*;
 use crate::control::activate::{ability_of, frame_ability, mana_mask, question as source};
-use crate::control::question::{self, Asked, Change, Used};
+use crate::control::question::{self, Used};
 use crate::judge::Answer;
 
 /// The payment once a filter is activated, its cost not yet paid.
 pub(super) struct Judged {
-    all: Asked,
     used: Used,
 }
 
 impl Judged {
     /// The payment of frame `parent` with mana ability `ab` of the permanent in `slot` activated;
     /// `None` where the judge is not asked: outside a mana window, for the cost of a mana ability
-    /// inside another payment, or for an ability the question does not hold ([`Asked::used`]).
+    /// inside another payment, or for an ability the question does not hold ([`question::Asked::used`]).
     pub(super) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         parent: FrameRef,
@@ -62,7 +61,7 @@ impl Judged {
         ) else {
             return Ok(None);
         };
-        Ok(all.used(slot, i).map(|used| Self { all, used }))
+        Ok(all.used(slot, i).map(|used| Self { used }))
     }
 
     /// The activations left to do once the cost took `take` units from each cell of the pool.

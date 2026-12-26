@@ -59,24 +59,88 @@ const fn of_part(p: Part) -> Loss {
     }
 }
 
-/// Takes the rows out of `b` that take more than `may`, and says what those take.
-pub(super) fn leave<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Whether a plan is better without ability `i` of the object in `slot`: it takes something, or costs
+/// mana that other sources make for it.
+pub fn dear<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    b: &mut Board,
-    may: Loss,
+    (slot, i): (u16, u8),
+) -> bool {
+    let ab = activate::ability_of(cx.g, &*cx.d, cx.env.derive.prog, slot, i);
+    ab.is_some_and(|ab| of(&ab) != 0 || ab.cost != [0; 8])
+}
+
+/// What one use of ability `i` of the object in `slot` takes; nothing where it has no such ability.
+pub fn taken<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (slot, i): (u16, u8),
 ) -> Loss {
-    if may == ALL {
-        return 0;
+    let ab = activate::ability_of(cx.g, &*cx.d, cx.env.derive.prog, slot, i);
+    ab.map_or(0, |ab| of(&ab))
+}
+
+/// How many abilities [`Terms`] can name.
+pub const NOT: usize = 8;
+
+/// What a plan has to leave alone.
+#[derive(Clone, Copy, Debug)]
+pub struct Terms {
+    /// The losses it may take.
+    pub may: Loss,
+    /// Whether a permanent stays that has a mana ability which does not give it up.
+    pub sources: bool,
+    /// Abilities that it does without, by slot and number.
+    pub not: [Option<(u16, u8)>; NOT],
+}
+
+impl Terms {
+    /// Any plan.
+    pub const ANY: Self = Self {
+        may: ALL,
+        sources: false,
+        not: [None; NOT],
+    };
+
+    /// Takes what is to be left alone out of `b`, and says what the abilities take that
+    /// [`Self::may`] left out.
+    pub(super) fn apply<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        b: &mut Board,
+    ) -> Loss {
+        if self.may == ALL && self.not.iter().all(Option::is_none) && !self.sources {
+            return 0;
+        }
+        if self.sources {
+            b.keep |= sources(cx, b);
+        }
+        let (slots, mut out) = (b.seat.slots, 0);
+        b.keep_rows(|r| {
+            let slot = slots.get(usize::from(r.obj)).copied().unwrap_or(0);
+            // A row with which an object helps to pay is no ability.
+            let more = match r.ability {
+                u8::MAX => 0,
+                i => taken(cx, (slot, i)) & !self.may,
+            };
+            out |= more;
+            more == 0 && !self.not.contains(&Some((slot, r.ability)))
+        });
+        out
     }
-    let (prog, mut out) = (cx.env.derive.prog, 0);
-    let slots = b.seat.slots;
-    b.keep_rows(|r| {
-        let slot = slots.get(usize::from(r.obj)).copied().unwrap_or(0);
-        // A row with which an object helps to pay is no ability.
-        let ab = activate::ability_of(cx.g, &*cx.d, prog, slot, r.ability);
-        let more = ab.map_or(0, |ab| of(&ab)) & !may;
-        out |= more;
-        more == 0
-    });
-    out
+}
+
+/// The permanents of `b` with a mana ability that does not give them up.
+fn sources<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    b: &Board,
+) -> Set {
+    let prog = cx.env.derive.prog;
+    let mut stays = |slot: u16| {
+        (0..=u8::MAX)
+            .map_while(|i| activate::ability_of(cx.g, &*cx.d, prog, slot, i))
+            .any(|ab| ab.mana && !ab.costs.iter().any(|l| l.part().gives_source()))
+    };
+    let slots = b.seat.slots.iter().zip(0u8..);
+    slots
+        .filter(|&(&slot, x)| b.state.field & bit(x) != 0 && stays(slot))
+        .fold(0, |set, (_, x)| set | bit(x))
 }

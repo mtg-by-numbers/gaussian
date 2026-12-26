@@ -11,7 +11,7 @@
 use super::steps::{Way, help, named, spends};
 use super::*;
 use crate::control::{Ask as Asks, DecisionKind, Flow, pay, real};
-use crate::legal::{self, Sink, class, class_of, code};
+use crate::legal::{self, Sink};
 
 /// Answers of a [`Script`].
 const ANSWERS: usize = 24;

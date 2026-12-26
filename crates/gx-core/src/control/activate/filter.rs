@@ -8,20 +8,16 @@
 //! of the pool. [`spare`] takes those after which the payment around it goes on, the ones that bring
 //! it nearer first.
 
-use gx_prog::spell::{Ability, GENERIC, Pips, SNOW, leg};
-use gx_prog::spell_legs;
+use gx_prog::spell::{Ability, GENERIC, Pips, SNOW};
 use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
-use gx_state::mutant::limit::{self, Limit};
 use gx_state::rng::ChanceSource;
 
-use super::potential::coupled::own_cost_admit;
 use super::{
-    Bar, Ctx, GameStore, SLOT_WORDS, StepError, ability_of, costs, coupled_ready,
-    potential::{chosen_ty, coupled, free, life_cost, merge_all},
-    try_potential_into_without_life, try_ready, walk,
+    Bar, Ctx, GameStore, StepError, costs, coupled_ready,
+    potential::{chosen_ty, coupled, life_cost, merge_all},
+    try_potential_into_without_life,
 };
-use crate::control::cast::autopay::pure_ops_admit;
 use crate::control::{FrameKind, FrameRef};
 use crate::cost::WidePips;
 use crate::judge::Answer;

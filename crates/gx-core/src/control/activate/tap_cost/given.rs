@@ -14,8 +14,8 @@ use super::super::{plain, stage};
 use super::another::{made_of, taps_another};
 use super::*;
 use crate::control::FrameKind;
-use crate::control::question::{self, Asked, Change, Way};
-use crate::judge::{Answer, How, MANY, OBJS, Step, TAKES, Take, Use, Yield};
+use crate::control::question::{self, Asked, Change};
+use crate::judge::{Answer, OBJS, Yield};
 use gx_state::zone::status;
 
 /// `dead`, the candidates the question of frame `f` must not list ([`super::pick::dead`]), as the

@@ -26,8 +26,6 @@ priority p1
 
 [actions]
 p1 activate @given ability 0
-p1 choose @given
-p1 choose @other
 
 [expect]
 zone @given graveyard

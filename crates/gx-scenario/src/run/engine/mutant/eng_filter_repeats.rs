@@ -1,7 +1,7 @@
 // group: EngFilterRepeats + HOMES + SCOPED + POINTS
 //! `gx-scenario::run::engine::mutant::eng_filter_repeats`: the engine point for
 //! automatic payment through a mana ability with neither `{T}` nor a limit (CR
-//! 601.2g, 605.3a; 05 "A source that costs mana, last", #6666). Compiled in a
+//! 601.2g, 605.3a; 05 "A source that costs mana", #6666). Compiled in a
 //! debug build only.
 
 group! {

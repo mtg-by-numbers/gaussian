@@ -5,13 +5,11 @@
 # a real creature that adds {C} for 1 life once each turn (Oracle id
 # 6766c5e4-baa7-4db4-a900-c08fbcd98f5d) and a real creature that adds {B}{B}{B}
 # for {B}, a tap and a discard (Oracle id 85573cba-07ae-4421-a167-a8569f85c0f7).
-# The payer floats the life source; the land alone then pays nothing, and the
-# discard is the seat's choice, so the payer's own steps stop. The window it
-# would pose lists the land only, which the payer takes itself: it never asks a
-# question of one option for a source its first rule takes (CR 601.2g, 605.3a;
-# #6508). The seat is asked for the discard source alone, answers it and the
-# spell is cast. p1 holds seven cards beside the spell, as on the board the
-# offers sweep found (seed 1631).
+# Nothing pays without the discard, which is the seat's choice, so nothing is
+# tapped and no life is paid before p1 is asked (CR 601.2g, 605.3a; #6508,
+# #7454). Once p1 has tapped the land and discarded for the second creature,
+# automatic payment pays the rest with 1 life. p1 holds seven cards beside the
+# spell, as on the board the offers sweep found (seed 1631).
 scenario the-payer-taps-a-lone-free-land-rather-than-offer-it-alone
 cites 605.3a 601.2g
 source cr-rule 605.3a
@@ -45,10 +43,16 @@ castable @rollick
 p1 cast @rollick target @bear
 
 [expect]
-life p1 19
-tapped @land
-pool p1 2
+life p1 20
+untapped @land
 decision p1 choose
+offered activate @land 0
+
+[actions]
+p1 activate @land ability 0
+
+[expect]
+life p1 20
 offered activate @witch 0
 
 [actions]
@@ -58,4 +62,5 @@ p1 activate @witch ability 0 discard @spare
 tapped @witch
 zone @spare graveyard
 zone @rollick stack
+life p1 19
 pool p1 0

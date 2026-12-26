@@ -14,7 +14,8 @@ use gx_state::event::{EmitError, commit_guard, guard, undo_guard};
 use super::plenty::{Own, own};
 use super::*;
 use crate::control::cast::autopay::{autopay_on, plain};
-use crate::control::question::packed::{Of, loss, steps};
+use crate::control::question::packed::loss::{self, Terms};
+use crate::control::question::packed::{Of, steps, steps::Way};
 use crate::control::real::Went;
 use crate::control::stall;
 use crate::cost::WidePips;
@@ -81,32 +82,95 @@ fn alone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
-/// The plan that takes least from the payer ([`loss::TIERS`]); `None` where none of them pays, or the
-/// search does not say.
+/// The plan that takes least from the payer: of the lightest kinds of loss that pay ([`loss::TIERS`]),
+/// and without each ability that it can do without. `None` where nothing pays, or the search does not
+/// say.
 fn plan<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     seat: u8,
-) -> Option<steps::Way> {
+) -> Option<Way> {
+    let (mut terms, mut way) = lightest(cx, f, seat)?;
+    let mut tried = [None; loss::NOT];
+    for i in 0..loss::NOT {
+        let dear = |u: &(u16, u8)| loss::dear(cx, *u) && !tried.contains(&Some(*u));
+        let Some(one) = way.uses().find(dear) else {
+            break;
+        };
+        if let Some(t) = tried.get_mut(i) {
+            *t = Some(one);
+        }
+        let mut less = terms;
+        if let Some(n) = less.not.get_mut(i) {
+            *n = Some(one);
+        }
+        let other = steps::ask_as(cx, seat, Of::Window(f), less);
+        if let Ok((_, Some(other))) = other
+            && weight(cx, &other) < weight(cx, &way)
+        {
+            (terms, way) = (less, other);
+        }
+    }
+    Some(way)
+}
+
+/// How much `way` asks of the payer: the abilities that take something, then all the steps.
+fn weight<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    way: &Way,
+) -> (usize, usize) {
+    let costs = |u: &(u16, u8)| loss::taken(cx, *u) != 0;
+    (way.uses().filter(costs).count(), way.steps())
+}
+
+/// The first plan of the lightest kinds of loss that pay, and the terms it was asked with.
+fn lightest<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+) -> Option<(Terms, Way)> {
     use gx_state::mutant::on;
-    // Engine points (wrong): no plan is asked for; the heaviest kind goes first; it may take all.
+    // Engine points (wrong): no plan is asked for; the heaviest kinds go first; it may take all.
     if on("autopay-plans-nothing") {
         return None;
     }
-    let first = if on("autopay-takes-needless-source") { 4 } else { 0 };
-    let more = if on("autopay-takes-anything") { loss::OTHER } else { 0 };
-    let (mut was, mut left) = (None, loss::ALL);
-    for may in loss::TIERS.into_iter().skip(first).map(|may| may | more) {
+    let from = if on("autopay-takes-needless-source") {
+        4
+    } else {
+        0
+    };
+    let more = if on("autopay-takes-anything") {
+        loss::OTHER
+    } else {
+        0
+    };
+    let (mut was, mut left) = (None::<loss::Loss>, loss::ALL);
+    for may in loss::TIERS.into_iter().skip(from).map(|may| may | more) {
         // Nothing that was left out may be used now either.
         if was.is_some_and(|was| may & left & !was == 0) {
             continue;
         }
-        let (said, way) = steps::ask_but(cx, seat, Of::Window(f), may).ok()?;
-        // Where it is not known the payer decides, who may want to take less.
-        if said.told.answer != Answer::No || said.left == 0 {
-            return way;
+        // Of what can be given up, a source of mana goes last.
+        for sources in [true, false] {
+            if sources && may & loss::OBJECT == 0 {
+                continue;
+            }
+            let terms = Terms {
+                may,
+                sources,
+                ..Terms::ANY
+            };
+            let (said, way) = steps::ask_as(cx, seat, Of::Window(f), terms).ok()?;
+            if let Some(way) = way {
+                return Some((terms, way));
+            }
+            // Where it is not known the payer decides, who may want to take less.
+            if said.told.answer != Answer::No || !sources && said.left == 0 {
+                return None;
+            }
+            left = said.left;
         }
-        (was, left) = (Some(may), said.left);
+        was = Some(may);
     }
     None
 }

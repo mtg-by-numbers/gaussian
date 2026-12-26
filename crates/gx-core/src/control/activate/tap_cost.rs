@@ -24,10 +24,8 @@ use gx_view::derive::ViewId;
 
 use super::super::cast::costs::{GUARD_MAX, TAP_SET_MAX, some_set};
 use super::afford::kept::{SETS_MAX, sets};
-use super::potential::has_pool_leg_source;
 use super::{
     Bar, Ctx, FrameRef, GameStore, SLOT_WORDS, StepError, ability_of, bits, costs, sacrifice,
-    try_controlled,
 };
 use crate::cost::WidePips;
 
@@ -120,5 +118,16 @@ impl TapCost {
         });
         let n = u32::from(l.n);
         Ok(Some(Self { cands, n }))
+    }
+
+    /// Whether the permanent in `slot` can pay the leg.
+    pub(crate) fn takes(&self, slot: u16) -> bool {
+        (self.cands.get(usize::from(slot) / 32)).is_some_and(|w| w >> (slot % 32) & 1 != 0)
+    }
+
+    /// How many of the candidates the mana may tap.
+    pub(crate) fn spare(&self) -> u32 {
+        let have: u32 = self.cands.iter().map(|w| w.count_ones()).sum();
+        have.saturating_sub(self.n)
     }
 }

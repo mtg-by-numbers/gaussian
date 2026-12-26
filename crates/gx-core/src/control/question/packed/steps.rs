@@ -12,7 +12,7 @@
 use gx_state::event::{Guard, guard, undo_guard};
 
 use super::log::{Log, Rec};
-use super::loss::{self, Loss};
+use super::loss::{Loss, Terms};
 use super::*;
 use crate::control::cast::{convoke, delve};
 use crate::control::real::{self, Went};
@@ -35,7 +35,7 @@ pub struct Said {
     pub told: Told,
     /// Real steps that were made for it.
     pub made: u32,
-    /// What the abilities take that were left out ([`ask_but`]).
+    /// What the abilities take that were left out ([`Terms::may`]).
     pub left: Loss,
 }
 
@@ -46,25 +46,25 @@ pub fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     of: Of,
 ) -> Result<(Said, Option<Way>), Left> {
-    ask_but(cx, seat, of, loss::ALL)
+    ask_as(cx, seat, of, Terms::ANY)
 }
 
-/// [`ask`] of the mana abilities alone that take no more than `may` says.
-pub fn ask_but<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// [`ask`] for a plan that keeps to `terms`.
+pub fn ask_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     of: Of,
-    may: Loss,
+    terms: Terms,
 ) -> Result<(Said, Option<Way>), Left> {
     let mut b = Board::NONE;
     fill(cx, seat, of, &mut b)?;
-    let left = loss::leave(cx, &mut b, may);
+    let left = terms.apply(cx, &mut b);
     let said = real::within(cx, |cx| {
         let mut steps = Steps {
             cx,
             seat,
             of,
-            may,
+            terms,
             total: (b.total, b.admit),
             way: [Log::start(&b); 1 + LEVELS as usize],
             at: 0,
@@ -130,6 +130,17 @@ impl Way {
     /// The mana that pays for the play.
     pub fn pays(&self) -> impl Iterator<Item = u32> + Clone + '_ {
         self.log.pays(Log::PLAY)
+    }
+
+    /// How many mana abilities it uses.
+    pub fn steps(&self) -> usize {
+        self.log.recs().len()
+    }
+
+    /// The mana abilities it uses, by slot and number, but for the sources of plain mana.
+    pub fn uses(&self) -> impl Iterator<Item = (u16, u8)> + '_ {
+        let recs = self.log.recs().iter().filter(|r| !r.plain);
+        recs.map(|r| (r.slot, r.ability))
     }
 }
 
@@ -217,8 +228,8 @@ struct Steps<'c, 'a, 'e, J, L: ?Sized, G: GameStore, C> {
     cx: &'c mut Ctx<'a, 'e, J, L, G, C>,
     seat: u8,
     of: Of,
-    /// What a step may take.
-    may: Loss,
+    /// What the plan leaves alone.
+    terms: Terms,
     /// The total as it was locked, and the mana it admits.
     total: (Pips, u128),
     /// The way to the board before each open step, and to the one that stands.
@@ -316,7 +327,7 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Steps<'_, '
         if fill(self.cx, self.seat, self.of, to).is_err() {
             return Ok(Made::Unseen);
         }
-        loss::leave(self.cx, to, self.may);
+        self.terms.apply(self.cx, to);
         (to.total, to.admit) = self.total;
         let Some(at) = self
             .way

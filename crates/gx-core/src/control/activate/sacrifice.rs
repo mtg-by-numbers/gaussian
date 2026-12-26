@@ -34,14 +34,14 @@ use gx_state::rng::ChanceSource;
 
 use super::{
     Afford, Bar, Ctx, FrameRef, GameStore, StepError, ability_of, mana_mask, pay, plain,
-    potential::{chosen_ty, free, life_cost, manatrig, merge_all},
+    potential::{free, manatrig},
     room,
     tap_cost::{TapCost, another, given, pairing},
-    try_potential_into_without_life, try_ready, try_ready_in, walk,
+    try_ready_in, walk,
 };
 use crate::control::question::after::After;
 use crate::legal::Sink;
-use crate::mana::{self, Supply};
+use crate::mana::{self};
 
 mod cache;
 use cache::SacCache;

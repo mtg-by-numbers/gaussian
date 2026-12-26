@@ -24,8 +24,6 @@ use core::cell::Cell;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
-use gx_prog::op::Opcode;
-use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, Leg, leg};
 
 use super::super::{SLOT_WORDS, costs, filter, stage};
@@ -34,7 +32,7 @@ use crate::control::question::listing::Purse;
 use crate::control::question::{self, Asked, Change, Way};
 use crate::control::{Ctx, FrameKind, FrameRef, GameStore, StepError, activate, cast};
 use crate::cost::WidePips;
-use crate::judge::{Answer, MANY, Step, Use, Why, Yield};
+use crate::judge::{Answer, Why, Yield};
 use crate::mana;
 
 /// Whether the judge says that the payment of frame `f` can still be made, by a plan the listed

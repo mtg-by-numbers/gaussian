@@ -10,7 +10,6 @@ use gx_state::rng::ChanceSource;
 use gx_view::chars;
 use gx_view::derive::{Buffer, ViewId};
 
-use super::super::sacrifice::losing::note_all;
 use super::super::{Eats, pay, plain};
 use super::cells::{PlainLookup, lookup_plain};
 use super::{Ctx, GameStore, StepError, walk};

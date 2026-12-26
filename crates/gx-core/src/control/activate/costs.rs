@@ -143,11 +143,6 @@ pub(in crate::control) fn no_payment(k: u8) -> bool {
     part::of(k).unpaid()
 }
 
-/// Whether leg kind `k` is a restriction that is never paid (CR 602.1b, 602.5b).
-pub(super) fn never_paid(k: u8) -> bool {
-    part::of(k).does == Does::Test
-}
-
 /// Whether `ab` carries an "activate only as an instant" restriction
 /// (`leg::INSTANT_ONLY`, CR 602.5e), so it cannot be activated while paying
 /// a cost (CR 605.3a).

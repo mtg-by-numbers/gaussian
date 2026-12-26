@@ -16,7 +16,6 @@ use core::sync::atomic::{AtomicUsize, Ordering};
 use gx_view::ce::part::features::Features;
 
 use gx_core::control::activate::operand;
-use gx_core::control::cast::autopay::{self, Auto};
 use gx_core::control::game::{self, Options, Setup};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
 use gx_core::legal::{class, class_of, code};
