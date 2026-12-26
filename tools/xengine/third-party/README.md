@@ -124,6 +124,10 @@ copies of a land that is not legendary is answered with no decision; partner B s
 so the boards differ from there on. #6130: a creature whose cost is one generic mana under the printed one is offered at the
 printed cost; partner B still asks its own cost when it is cast, so one source fewer is tapped there. `--check` writes each
 card's cost as a `cost` line on stderr, and `parity/card_costs.py` lists every card whose cost is not gaussian's.
+A fault of partner B's rules that nothing works round: an attacker with trample in a band, blocked by one creature to which
+another member of the band already assigns lethal damage, may assign its own to the player (CR 702.19b counts damage assigned
+at the same time; the block of the whole band is CR 702.22h). Partner B poses no division there; gaussian asks it. Seen in game
+g001849820 (seed 6629255272234792284, decision 155, pin 9163f83f): a game that first differs so is partner B's fault.
 `{X}` is offered over the values that
 can be paid (a cost reduction is taken off the total that holds X's value, CR 601.2f) and, where a target's mana value is `X`, have a target. Partner B's own bounds of the announcement hold too (no
 more than the legal targets of an "X target"; the X of a cost no mana symbol shows). A multikicker or squad cost is announced

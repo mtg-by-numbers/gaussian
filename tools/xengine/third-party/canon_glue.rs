@@ -2135,7 +2135,7 @@ impl Canon {
             let taps_self = source_taps_self(game, s, o);
             let sacs_self = ability.is_some_and(|a| a.cost.sacrifices_self());
             let total = keys.iter().filter(|&&k| k == key).count();
-            let others = |want_sac: bool| {
+            let mut others = |want_sac: bool| {
                 ability.zip(o.and_then(|o| o.source)).and_then(|(a, q)| {
                     let pc = permanents_part!(&a.cost).filter(|_| sacrifices_another(game, q, a) == want_sac)?;
                     let mut refs: Vec<u16> = payers(game, me, a, q, None).into_iter().map(|p| self.r(Some(p))).collect();
