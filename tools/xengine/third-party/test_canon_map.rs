@@ -580,14 +580,20 @@ fn order_instances_by_event_object_ref() {
 #[test]
 fn a_block_is_listed_only_if_the_requirements_can_still_be_met() {
     let obeyed = |b: &[(u8, u8)]| u32::from(b.iter().any(|p| p.1 == 10));
-    let reach = |allowed: &[(u8, u8)], chosen: &[(u8, u8)], limits: &[(u8, u32, u32)]| blocks_reach(allowed, chosen, limits, &obeyed, 1, &mut 100);
+    let reach = |allowed: &[(u8, u8)], chosen: &[(u8, u8)], limits: &[(u8, u32, u32)]| blocks_reach(allowed, chosen, limits, &[], &obeyed, 1, &mut 100);
     let one = [(1, 10), (1, 11)];
     assert_eq!([reach(&one, &[], &[]), reach(&one, &[(1, 11)], &[]), reach(&one, &[(1, 10)], &[])], [Some(true), Some(false), Some(true)]);
     let two = [(1, 10), (1, 11), (2, 10), (2, 11)];
     assert_eq!(reach(&two, &[(1, 11)], &[]), Some(true));
     let menace = [(10, 2, u32::MAX)];
     assert_eq!([reach(&two, &[(1, 10)], &menace), reach(&two, &[(1, 11)], &menace)], [Some(true), Some(false)]);
-    assert_eq!(blocks_reach(&two, &[(1, 11)], &[], &obeyed, 1, &mut 0), None);
+    assert_eq!(blocks_reach(&two, &[(1, 11)], &[], &[], &obeyed, 1, &mut 0), None);
+    // A blocker with capacity 2 (CR 509.1b) can block 11 and still satisfy a requirement on 10, but once it blocks
+    // two other attackers it can no longer reach 10.
+    let caps = [(1u8, 2u32)];
+    let three = [(1, 10), (1, 11), (1, 12)];
+    assert_eq!(blocks_reach(&three, &[(1, 11)], &[], &caps, &obeyed, 1, &mut 100), Some(true));
+    assert_eq!(blocks_reach(&three, &[(1, 11), (1, 12)], &[], &caps, &obeyed, 1, &mut 100), Some(false));
 }
 
 /// CR 603.3b, 113.2c: one source's triggers are numbered as printed, a keyword's at its keyword (702.74a, 702.157a).
@@ -904,14 +910,35 @@ fn block_pairs_enforce_menace_minimums() {
     // Two blockers (1, 2) can block both menace attacker 10 and normal attacker 20.
     let allowed = [(1u16, 10u16), (1, 20), (2, 10), (2, 20)];
     // Initially all 4 pairs are legal.
-    assert_eq!(filter_block_pairs(&allowed, &[], &limits), allowed);
+    assert_eq!(filter_block_pairs(&allowed, &[], &limits, &[]), allowed);
     // After blocker 1 blocks normal attacker 20, only blocker 2 remains: menace attacker 10 cannot reach 2.
-    assert_eq!(filter_block_pairs(&allowed, &[(1, 20)], &limits), vec![(2, 20)]);
+    assert_eq!(filter_block_pairs(&allowed, &[(1, 20)], &limits, &[]), vec![(2, 20)]);
     // After blocker 1 blocks menace attacker 10, attacker 10 is owed a second blocker: only (2, 10) is offered.
-    assert_eq!(filter_block_pairs(&allowed, &[(1, 10)], &limits), vec![(2, 10)]);
+    assert_eq!(filter_block_pairs(&allowed, &[(1, 10)], &limits, &[]), vec![(2, 10)]);
     // Once attacker 10 has 2 blockers (with a 3rd blocker free), normal pairs reopen.
     let allowed3 = [(1, 10), (2, 10), (3, 10), (3, 20)];
-    assert_eq!(filter_block_pairs(&allowed3, &[(1, 10), (2, 10)], &limits), vec![(3, 10), (3, 20)]);
+    assert_eq!(filter_block_pairs(&allowed3, &[(1, 10), (2, 10)], &limits, &[]), vec![(3, 10), (3, 20)]);
+}
+
+/// Blocker capacities above 1 (CR 509.1b): a blocker with capacity 2 stays open for a second distinct attacker
+/// and keeps a menace attacker's minimum reachable alongside another blocker; it cannot block the same attacker
+/// twice, cannot block a third attacker, and alone still cannot satisfy menace.
+#[test]
+fn block_pairs_honor_blocker_capacities() {
+    let limits = [(10u16, 2u32, u32::MAX), (20, 1, u32::MAX), (30, 1, u32::MAX)];
+    let caps = [(1u16, 2u32)];
+    let allowed = [(1u16, 10u16), (1, 20), (1, 30), (2, 10), (2, 20), (2, 30)];
+    // After blocker 1 (cap 2) blocks 20, it may still block 10 or 30 (not 20 again), and menace 10 stays reachable.
+    assert_eq!(
+        filter_block_pairs(&allowed, &[(1, 20)], &limits, &caps),
+        vec![(1, 10), (1, 30), (2, 10), (2, 20), (2, 30)]
+    );
+    // Still says no: once blocker 1 blocks 20 and 30 (at capacity 2), blocker 1 is closed and menace 10 is unreachable.
+    assert_eq!(filter_block_pairs(&allowed, &[(1, 20), (1, 30)], &limits, &caps), vec![(2, 20), (2, 30)]);
+    // Still says no: a lone capacity-2 blocker cannot satisfy menace (min 2 distinct blockers) by itself.
+    assert_eq!(filter_block_pairs(&[(1u16, 10u16), (1, 20)], &[], &limits, &caps), vec![(1, 20)]);
+    // Still says no: a capacity-1 blocker (absent from `capacities`) stays closed after one block.
+    assert_eq!(filter_block_pairs(&allowed, &[(2, 20)], &limits, &caps), vec![(1, 20), (1, 30)]);
 }
 
 /// Two-colour mana choices ("add {R} or {G}") map to `MODE(0), MODE(1)` (`Effect::ChooseOne`, CR 608.2d),
@@ -2875,4 +2902,28 @@ fn equal_effects_are_named_by_the_lowest_copy() {
     assert_eq!(first_copy(&[0xa7, 0x9f], 2, true), None, "another player's could be one of the two");
     assert_eq!(first_copy(&[0xa7], 2, false), None, "more effects than copies");
     assert_eq!(first_copy(&[], 1, false), None);
+}
+
+/// CR 701.59a, grain rule 3: a pick is forced to take every candidate only when every single candidate is needed
+/// (omitting any one leaves the pick incomplete). A weighted goal where a later candidate suffices alone is never
+/// forced; a count-based pick of N from N is forced, while N from N+1 or N from N-1 is not.
+#[test]
+fn forced_pick_all_requires_every_candidate_to_be_necessary() {
+    // Weighted goal (e.g. total mana value >= 3) with [MV 1, MV 3]: omitting MV 1 still leaves MV 3 >= 3 -> not forced.
+    let mv_goal = |worths: &[(u16, u32)], least: u32| {
+        let all: Vec<u16> = worths.iter().map(|&(id, _)| id).collect();
+        forced_pick_all(&all, |sub| {
+            let sum: u32 = sub.iter().filter_map(|id| worths.iter().find(|w| w.0 == *id).map(|w| w.1)).sum();
+            Some(sum >= least)
+        })
+    };
+    assert_eq!(mv_goal(&[(1, 1), (2, 3)], 3), None);
+    assert_eq!(mv_goal(&[(1, 2), (2, 7)], 3), None);
+    // Count-based pick: "sacrifice 2" with 2 candidates is forced; with 3 or 1 (still says no) is not.
+    let exact2 = |sub: &[u16]| Some(sub.len() == 2);
+    assert_eq!(forced_pick_all(&[10, 11], exact2), Some(vec![10, 11]));
+    assert_eq!(forced_pick_all(&[10, 11, 12], exact2), None);
+    assert_eq!(forced_pick_all(&[10], exact2), None);
+    // Up-to pick (empty is already complete) is never forced.
+    assert_eq!(forced_pick_all(&[10, 11], |sub| Some(sub.len() <= 2)), None);
 }

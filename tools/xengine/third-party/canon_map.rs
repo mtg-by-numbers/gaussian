@@ -2607,41 +2607,74 @@ pub fn order_occurrences(refs: &[u16], left: &[u32]) -> Vec<u16> {
 
 /// Whether some legal declaration that keeps the blocks `chosen` obeys `most` requirements (CR 509.1c): the open pairs
 /// that obey one more, or give a menace attacker its next blocker, are tried in turn. `None` after `tries` of them.
-pub fn blocks_reach<T: Copy + Eq>(allowed: &[(T, T)], chosen: &[(T, T)], limits: &[(T, u32, u32)], obeyed: &dyn Fn(&[(T, T)]) -> u32, most: u32, tries: &mut u32) -> Option<bool> {
+pub fn blocks_reach<T: Copy + Eq>(
+    allowed: &[(T, T)],
+    chosen: &[(T, T)],
+    limits: &[(T, u32, u32)],
+    capacities: &[(T, u32)],
+    obeyed: &dyn Fn(&[(T, T)]) -> u32,
+    most: u32,
+    tries: &mut u32,
+) -> Option<bool> {
     let least = |a: T| limits.iter().find(|l| l.0 == a).map_or(1, |l| l.1);
     let owed = chosen.iter().any(|c| (chosen.iter().filter(|d| d.1 == c.1).count() as u32) < least(c.1));
     let now = obeyed(chosen);
     if now >= most && !owed {
         return Some(true);
     }
-    for pair in filter_block_pairs(allowed, chosen, limits) {
+    for pair in filter_block_pairs(allowed, chosen, limits, capacities) {
         *tries = tries.checked_sub(1)?;
         let with = [chosen, &[pair]].concat();
-        if (owed || least(pair.1) > 1 || obeyed(&with) > now) && blocks_reach(allowed, &with, limits, obeyed, most, tries)? {
+        if (owed || least(pair.1) > 1 || obeyed(&with) > now) && blocks_reach(allowed, &with, limits, capacities, obeyed, most, tries)? {
             return Some(true);
         }
     }
     Some(false)
 }
 
-/// Open `(blocker, attacker)` pairs for the next incremental `BLOCK` pick (CR 509.1b, 702.111b): drops already-used
-/// blockers, attackers at their maximum, unblocked attackers whose remaining available blockers cannot reach their
-/// minimum (menace), and any attacker other than one already blocked below its minimum (owed menace).
-pub fn filter_block_pairs<T: Copy + Eq>(allowed: &[(T, T)], chosen: &[(T, T)], limits: &[(T, u32, u32)]) -> Vec<(T, T)> {
+/// Open `(blocker, attacker)` pairs for the next incremental `BLOCK` pick (CR 509.1b, 702.111b): drops blockers at
+/// their capacity (default 1 when absent from `capacities`), already-chosen pairs, attackers at their maximum,
+/// unblocked attackers whose remaining available blockers cannot reach their minimum (menace), and any attacker
+/// other than one already blocked below its minimum (owed menace).
+pub fn filter_block_pairs<T: Copy + Eq>(
+    allowed: &[(T, T)],
+    chosen: &[(T, T)],
+    limits: &[(T, u32, u32)],
+    capacities: &[(T, u32)],
+) -> Vec<(T, T)> {
     let lim = |a: T| limits.iter().find(|l| l.0 == a).map_or((1, u32::MAX), |l| (l.1, l.2));
+    let cap = |b: T| capacities.iter().find(|c| c.0 == b).map_or(1, |c| c.1);
+    let used = |b: T| chosen.iter().filter(|c| c.0 == b).count() as u32;
     let on = |a: T| chosen.iter().filter(|c| c.1 == a).count() as u32;
     let owed = chosen.iter().map(|c| c.1).find(|&a| on(a) < lim(a).0);
-    let avail = |a: T| allowed.iter().filter(|&&(b, aa)| aa == a && !chosen.iter().any(|c| c.0 == b)).count() as u32;
+    let avail = |a: T| allowed.iter().filter(|&&(b, aa)| aa == a && used(b) < cap(b) && !chosen.contains(&(b, a))).count() as u32;
     allowed
         .iter()
         .copied()
         .filter(|&(b, a)| {
-            !chosen.iter().any(|c| c.0 == b)
+            used(b) < cap(b)
+                && !chosen.contains(&(b, a))
                 && on(a) < lim(a).1
                 && !owed.is_some_and(|o| o != a)
                 && on(a) + avail(a) >= lim(a).0
         })
         .collect()
+}
+
+/// Every candidate in `all` when a card pick must take all of them (grain rule 3): `complete(all)` holds and
+/// omitting any single candidate leaves the selection incomplete. Returns `None` when any proper subset already
+/// completes the pick (such as a weighted goal where one card suffices alone), or when `all` itself is incomplete.
+pub fn forced_pick_all<T: Copy + Eq>(all: &[T], mut complete: impl FnMut(&[T]) -> Option<bool>) -> Option<Vec<T>> {
+    if !complete(all)? {
+        return None;
+    }
+    for i in 0..all.len() {
+        let without: Vec<T> = all.iter().enumerate().filter(|&(j, _)| j != i).map(|(_, &c)| c).collect();
+        if complete(&without)? {
+            return None;
+        }
+    }
+    Some(all.to_vec())
 }
 
 /// Canonical `MODE` ordinals for a single-colour choice (CR 105.1, 608.2d): a two-colour choice
