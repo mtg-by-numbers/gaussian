@@ -395,7 +395,12 @@ grant chain (kind 1) and adds one walk-made entry per part of `R` to
 `Scratch.walk_made` (`src = g`, `flags = GRANTED | WALK_MADE`, `MULTI` if
 several parts, `ts = max(grant ts, g's slot ts)` per 613.7a, a fresh effect id
 above `ce`'s, and `R`'s condition for `g`). They join layer 6 and later layers
-in `(layer, ts, effect)` order; a later `RemoveAll` drops unstarted ones
+in `(layer, ts, effect)` order—through `chars::dep` alongside `ce`'s entries
+when the layer is ordered by dependency, refilling the open list whenever
+applying a group adds or revokes walk-made entries (613.8c), and probing an
+unapplied `Op::GrantStatic` as a provider through the entries it would grant on
+each object it reaches (up to three grant levels deep; deeper is a capacity
+stall, 613.8a); a later `RemoveAll` drops unstarted ones
 (113.10b), an earlier one does not (113.10c), and an already-started effect
 keeps applying (613.6). Granted walk-made entries are never committed:
 `Op::GrantStatic` carries `FULL_WALK`, so every walk rebuilds them.
@@ -1330,17 +1335,23 @@ within one store.
   scratch trial application changes its scope membership, CR 613.8a, 613.1e),
   layer 6's ability entries when `ABILITY_REACHED` is set or when
   `head::KEYWORD_SCOPE` is set and a slot in R holds a matching keyword counter
-  (an unstarted static entry waits for a same-CDA-class `RemoveAll` entry that
-  reaches its source and sets `LOST_ALL` on a scratch copy of that source, CR
-  613.8a, 613.6; `RemoveKeywords` is never a provider because `Program`
-  carries no static-to-keyword link; keyword counters stay outside the solver's
-  entry and group tables and act as providers through the existing timestamp
-  window, so any number of counters orders without a counter cap or fallback,
-  CR 122.1b, 613.7c, 613.8a), and layer 7's
+  (an unstarted static entry—printed or walk-made from `Op::GrantStatic`—waits
+  for a same-CDA-class `RemoveAll` entry that reaches its source and sets
+  `LOST_ALL` on a scratch copy of that source, CR 613.8a, 613.6; `RemoveKeywords`
+  is never a provider because `Program` carries no static-to-keyword link;
+  keyword counters stay outside the solver's entry and group tables and act as
+  providers through the existing timestamp window, so any number of counters
+  orders without a counter cap or fallback, CR 122.1b, 613.7c, 613.8a; an
+  unapplied `Op::GrantStatic` is asked through the entries it would grant on
+  each object it reaches, up to three grant levels deep, and any granted
+  walk-made entries join the same solver loop in layer 6 and layer 7 as `ce`'s
+  entries do, refilling when applying a group adds or revokes them, CR 113.10,
+  613.8c), and layer 7's
   sublayers 7a–7d when `PT_REACHED` is set (a P/T-filtered entry waits for a
-  same-sublayer, same-CDA-class P/T-writing entry whose scratch trial
-  application changes its scope membership, CR 613.8a, 613.4; `+1/+1` and
-  `-1/-1` counters still apply after the 7c entry run via `counter_pt`);
+  same-sublayer, same-CDA-class P/T-writing entry—including walk-made granted
+  statics—whose scratch trial application changes its scope membership, CR
+  613.8a, 613.4; `+1/+1` and `-1/-1` counters still apply after the 7c entry
+  run via `counter_pt`);
   loops fall back to timestamp order (613.8b), and waits are decided again
   after each application (613.8c); more than 256 entries or 64 distinct
   effects in a run is a capacity stall, while a trial over more than 32

@@ -22,18 +22,23 @@ pub(super) mod trial;
 mod twins;
 mod types;
 
-use super::{ID, Walk};
+use super::{ID, MAX_WORDS, Walk, walk_made};
 use crate::ce;
 use crate::ce::part::{Op, Part, Program, layer};
-use crate::derive::DeriveError;
+use crate::derive::{self, DeriveError};
 use gx_state::store::d06_layers::CeEntry;
 
 pub(crate) use colours::{reads as reads_colours, writes as writes_colours};
+pub(crate) use control::{filters_by_controller, reads_source_any as reads_control_source};
 pub(crate) use keywords::{reads as reads_keywords, writes as writes_keywords};
 pub(crate) use pt::{reads as reads_pt, writes as writes_pt};
 #[cfg(debug_assertions)]
 pub use trial::count as trial_count;
 pub(crate) use types::{reads as reads_types, writes as writes_types};
+
+/// Maximum nesting depth when asking whether an `Op::GrantStatic` provides
+/// for another effect (CR 613.8a): deeper is a counted capacity stall.
+const MAX_GRANT_DEPTH: u8 = 3;
 
 /// Most entries one hot-path layer run orders by dependency, and most scratch
 /// copies one trial holds on the stack.
@@ -47,17 +52,20 @@ pub const MAX_GROUPS: usize = 64;
 /// cold dependency path.
 pub const MAX_ENTRIES: usize = 256;
 
-/// One decoded entry of a layer's dependency run.
+/// One decoded entry of a layer's dependency run. `ce_idx` is the offset into
+/// the run's `ce` slice, or `u16::MAX` for a walk-made or probe entry.
 #[derive(Clone, Copy)]
 pub(super) struct Entry {
     pub(super) ce: CeEntry,
     pub(super) part: Option<Part>,
+    ce_idx: u16,
 }
 
 impl Entry {
     const ZERO: Self = Self {
         ce: CeEntry::ZERO,
         part: None,
+        ce_idx: u16::MAX,
     };
 }
 
@@ -163,9 +171,10 @@ pub(super) fn order(
     while cda_end < to && ce::scope_flags_at(ents, cda_end).1 & ce::flag::CDA != 0 {
         cda_end += 1;
     }
-    layer(w, ents, (from, cda_end), provider, None, mem)?;
+    layer(w, (l, true), ents, (from, cda_end), provider, None, mem)?;
     layer(
         w,
+        (l, false),
         ents,
         (cda_end, to),
         provider,
@@ -223,17 +232,14 @@ fn entry_part(w: &Walk<'_, '_>, ce: &CeEntry) -> Option<Part> {
 }
 
 /// Whether layer 6 enters dependency order solely for keyword counters
-/// (CR 122.1b, 613.7c, 613.8a): true when no `Op::GrantStatic` grants a
-/// layer-6 static (which `walk_made::dep_order` cannot yet order) and some
-/// slot in R carries a keyword counter matching a non-CDA layer-6 scope's
-/// read keywords.
+/// (CR 122.1b, 613.7c, 613.8a): true when some slot in R carries a keyword
+/// counter matching a layer-6 scope's (or granted static's) read keywords.
 #[cold]
 pub(super) fn needs_counter_order(
     w: &mut Walk<'_, '_>,
     ents: &[u8],
     from: usize,
     n_entries: usize,
-    has_grants: bool,
 ) -> bool {
     let mut read_kw = 0u64;
     for i in from..n_entries {
@@ -244,82 +250,127 @@ pub(super) fn needs_counter_order(
         let Some(p) = entry_part(w, &e) else {
             continue;
         };
-        if has_grants && p.op == Op::GrantStatic && grants_l6(w.prog, p.arg as u16) {
-            return false;
-        }
         read_kw |= reads_keywords(w.prog, &e, &p);
+        if p.op == Op::GrantStatic {
+            ce::for_granted_parts(
+                w.prog,
+                p.arg as u16,
+                (layer::L6, layer::L6),
+                0,
+                &mut |ge, gp| {
+                    read_kw |= reads_keywords(w.prog, ge, gp);
+                },
+            );
+        }
     }
     w.next_counter_ts(0, read_kw).is_some()
 }
 
-/// Whether granted-static routine `routine` includes any layer-6 part.
-fn grants_l6(prog: &dyn Program, routine: u16) -> bool {
-    prog.granted_static(routine).is_some_and(|gs| {
-        (0..gs.parts).any(|j| ce::part_of(prog, routine, j).is_some_and(|g| g.layer == layer::L6))
-    })
-}
-
-/// Decodes `ents[from..to]` and their resolved parts into `buf`.
-fn decode(w: &Walk<'_, '_>, ents: &[u8], (from, to): (usize, usize), buf: &mut [Entry]) {
-    for (i, slot) in buf.iter_mut().enumerate().take(to - from) {
-        let ce = ce::entry_from_bytes(ents.get(CeEntry::SIZE * (from + i)..).unwrap_or(&[]));
-        let part = entry_part(w, &ce);
-        *slot = Entry { ce, part };
+/// Merges open `ce` entries in `ents[from..to]` (skipped when set in `ce_done`)
+/// and pending `w.made` entries of `(l, cda)` into `buf` in `ce::key` order.
+fn fill(
+    w: &Walk<'_, '_>,
+    (l, cda): (u8, bool),
+    ents: &[u8],
+    (from, to): (usize, usize),
+    ce_done: &[u32; 8],
+    buf: &mut [Entry],
+) -> Result<usize, DeriveError> {
+    let (mut ci, mut mi, mut out, made) = (from, 0usize, 0usize, w.made.slice());
+    loop {
+        while ci < to && derive::has(ce_done, ci - from) {
+            ci += 1;
+        }
+        while made
+            .get(mi)
+            .is_some_and(|e| e.layer < l || (e.layer == l && (e.flags & ce::flag::CDA != 0) != cda))
+        {
+            mi += 1;
+        }
+        let ce_next =
+            (ci < to).then(|| ce::entry_from_bytes(ents.get(CeEntry::SIZE * ci..).unwrap_or(&[])));
+        let wm_next = made.get(mi).copied().filter(|e| e.layer == l);
+        let (ce, ce_idx) = match (ce_next, wm_next) {
+            (None, None) => return Ok(out),
+            (Some(a), Some(b)) if ce::key(&b) < ce::key(&a) => {
+                mi += 1;
+                (b, u16::MAX)
+            }
+            (Some(a), _) => {
+                ci += 1;
+                (a, (ci - 1 - from) as u16)
+            }
+            (None, Some(b)) => {
+                mi += 1;
+                (b, u16::MAX)
+            }
+        };
+        *buf.get_mut(out).ok_or(DeriveError::Capacity(ID))? = Entry {
+            ce,
+            part: entry_part(w, &ce),
+            ce_idx,
+        };
+        out += 1;
     }
 }
 
-/// Applies `ents[from..to]` in dependency order under `provider` (CR 613.8a,
-/// 613.8b, 613.8c), keeping all parts of one effect in the same layer and CDA
-/// class as a single atomic node. When `kw_from` is `Some`, advances layer-6
-/// keyword counters through the timestamp window as providers (CR 122.1b,
-/// 613.7c, 613.8a).
+/// Applies `ents[from..to]` and any pending walk-made entries of `(l, cda)` in
+/// dependency order under `provider` (CR 613.8a, 613.8b, 613.8c), keeping all
+/// parts of one effect in the same layer and CDA class as a single atomic node.
+/// When `kw_from` is `Some`, advances layer-6 keyword counters through the
+/// timestamp window as providers (CR 122.1b, 613.7c, 613.8a).
 pub(super) fn layer(
     w: &mut Walk<'_, '_>,
+    (l, cda): (u8, bool),
     ents: &[u8],
     (from, to): (usize, usize),
     provider: Provider,
     kw_from: Option<&mut u64>,
     mem: &mut [u32],
 ) -> Result<(), DeriveError> {
-    let n = to - from;
-    if n == 0 {
+    let n_ce = to - from;
+    let n_made = w.made.count_in(l, cda);
+    let total = n_ce + n_made;
+    if total == 0 {
         return Ok(());
     }
-    if n == 1 && kw_from.is_none() {
+    if n_ce == 1 && n_made == 0 && kw_from.is_none() {
         let ce = ce::entry_from_bytes(ents.get(CeEntry::SIZE * from..).unwrap_or(&[]));
         return w.apply_entry(&ce, mem);
     }
-    if n > MAX {
-        return layer_wide(w, ents, (from, to), provider, kw_from, mem);
+    if total > MAX || (l == layer::L6 && w.made.has_grants()) {
+        return layer_wide(w, (l, cda), ents, (from, to), provider, kw_from, mem);
     }
     let mut buf = [Entry::ZERO; MAX];
-    decode(w, ents, (from, to), &mut buf);
-    let entries = buf.get(..n).unwrap_or(&[]);
-    let (groups, ng) = build_groups(entries)?;
-    solve(w, entries, &groups, ng, provider, kw_from, mem)
+    solve(
+        w,
+        (l, cda),
+        (ents, (from, to)),
+        &mut buf,
+        provider,
+        kw_from,
+        mem,
+    )
 }
 
-/// Cold dependency-order path for `MAX < n <= MAX_ENTRIES` entries and up to
-/// [`MAX_GROUPS`] distinct continuous effects.
+/// Cold dependency-order path for wide or grant-bearing runs (`<= MAX_ENTRIES`
+/// entries and up to [`MAX_GROUPS`] distinct continuous effects).
 #[cold]
 #[inline(never)]
 fn layer_wide(
     w: &mut Walk<'_, '_>,
+    lc: (u8, bool),
     ents: &[u8],
-    (from, to): (usize, usize),
+    range: (usize, usize),
     provider: Provider,
     kw_from: Option<&mut u64>,
     mem: &mut [u32],
 ) -> Result<(), DeriveError> {
-    let n = to - from;
-    if n > MAX_ENTRIES {
+    if range.1 - range.0 > MAX_ENTRIES {
         return Err(DeriveError::Capacity(ID));
     }
     let mut buf = [Entry::ZERO; MAX_ENTRIES];
-    decode(w, ents, (from, to), &mut buf);
-    let entries = buf.get(..n).unwrap_or(&[]);
-    let (groups, ng) = build_groups(entries)?;
-    solve(w, entries, &groups, ng, provider, kw_from, mem)
+    solve(w, lc, (ents, range), &mut buf, provider, kw_from, mem)
 }
 
 /// Bitmask of the first `n` group bits (`0..n`).
@@ -478,13 +529,14 @@ impl<'a> Solver<'a> {
         w.next_counter_ts(kf, rem_kw)
     }
 
-    /// Applies every part of group `chosen`, advancing `kw_from` up to the
-    /// group's timestamp when `kw_from` is present (CR 613.7c).
+    /// Applies every part of group `chosen`, retiring its entries from `ce_done`
+    /// or `w.made` and advancing `kw_from` up to its timestamp (CR 613.7c).
     fn apply_chosen(
         &self,
         w: &mut Walk<'_, '_>,
         chosen: usize,
         kw_from: &mut Option<&mut u64>,
+        ce_done: &mut [u32; 8],
         mem: &mut [u32],
     ) -> Result<(), DeriveError> {
         let group = self.group(chosen);
@@ -496,26 +548,58 @@ impl<'a> Solver<'a> {
             *kf = u64::from(first.ce.ts);
         }
         for ep in group {
+            if ep.ce_idx != u16::MAX {
+                derive::put(ce_done, usize::from(ep.ce_idx), true);
+            } else {
+                w.made.remove(&ep.ce);
+            }
+        }
+        for ep in group {
             w.apply_entry(&ep.ce, mem)?;
         }
         Ok(())
     }
 }
 
-/// Orders and applies `entries` in dependency order (CR 613.8a-c): one loop
-/// for 1 to [`MAX_ENTRIES`] entries and up to [`MAX_GROUPS`] distinct effects.
-/// When `kw_from` is `Some`, layer-6 keyword counters stay outside the group
-/// tables and advance through the timestamp window as providers (CR 122.1b,
-/// 613.7c, 613.8a).
+/// Refills and runs [`solve_pass`] until every entry of `(lc, range)` and any
+/// walk-made entries created during the layer have applied (CR 613.8a-c).
 fn solve(
+    w: &mut Walk<'_, '_>,
+    lc: (u8, bool),
+    (ents, range): (&[u8], (usize, usize)),
+    buf: &mut [Entry],
+    provider: Provider,
+    mut kw_from: Option<&mut u64>,
+    mem: &mut [u32],
+) -> Result<(), DeriveError> {
+    let mut ce_done = [0u32; 8];
+    loop {
+        let seen = w.made.changes;
+        let n = fill(w, lc, ents, range, &ce_done, buf)?;
+        if n == 0 {
+            return Ok(());
+        }
+        let entries = buf.get(..n).unwrap_or(&[]);
+        let (groups, ng) = build_groups(entries)?;
+        let st = (&mut kw_from, &mut ce_done, seen);
+        if solve_pass(w, entries, &groups, ng, provider, st, mem)? {
+            return Ok(());
+        }
+    }
+}
+
+/// Orders and applies `entries` in dependency order (CR 613.8a-c): one loop
+/// for 1 to [`MAX_ENTRIES`] entries and up to [`MAX_GROUPS`] distinct effects,
+/// returning `Ok(false)` when `w.made.changes` moved so [`solve`] refills.
+fn solve_pass(
     w: &mut Walk<'_, '_>,
     entries: &[Entry],
     groups: &[(u16, u16); MAX_GROUPS],
     ng: usize,
     provider: Provider,
-    mut kw_from: Option<&mut u64>,
+    (kw_from, ce_done, seen): (&mut Option<&mut u64>, &mut [u32; 8], u16),
     mem: &mut [u32],
-) -> Result<(), DeriveError> {
+) -> Result<bool, DeriveError> {
     let s = Solver::new(w, entries, groups, ng, provider);
     let all = group_mask(ng);
     let mut applied = 0u64;
@@ -534,15 +618,18 @@ fn solve(
             && next_c.is_none_or(|c| s.group(chosen).first().is_none_or(|e| e.ce.ts <= c))
         {
             refmode::round(entries.len() > MAX, chosen != earliest);
-            s.apply_chosen(w, chosen, &mut kw_from, mem)?;
+            s.apply_chosen(w, chosen, kw_from, ce_done, mem)?;
             applied |= 1u64 << chosen;
+            if w.made.changes != seen {
+                return Ok(false);
+            }
         } else if let (Some(c), Some(kf)) = (next_c, kw_from.as_deref_mut()) {
             let hi = u64::from(c) + 1;
             w.keyword_counters(*kf, hi);
             *kf = (*kf).max(hi);
         }
     }
-    Ok(())
+    Ok(w.made.changes == seen)
 }
 
 /// What the entries of one layer run can do to each other at most, a bit per
@@ -568,8 +655,21 @@ impl Gate {
         for (gi, &(lo, hi)) in groups.iter().take(ng).enumerate() {
             for e in entries.get(usize::from(lo)..usize::from(hi)).unwrap_or(&[]) {
                 let Some(p) = &e.part else { continue };
-                g.removes |= u64::from(p.op == Op::RemoveAll) << gi;
-                g.writes |= u64::from(writes_keywords(p) != 0) << gi;
+                let (mut rem, mut wr) = (p.op == Op::RemoveAll, writes_keywords(p) != 0);
+                if p.op == Op::GrantStatic {
+                    ce::for_granted_parts(
+                        prog,
+                        p.arg as u16,
+                        (layer::L6, layer::L6),
+                        0,
+                        &mut |_, gp| {
+                            rem |= gp.op == Op::RemoveAll;
+                            wr |= writes_keywords(gp) != 0;
+                        },
+                    );
+                }
+                g.removes |= u64::from(rem) << gi;
+                g.writes |= u64::from(wr) << gi;
                 g.reads |= u64::from(reads_keywords(prog, &e.ce, p) != 0) << gi;
             }
         }
@@ -585,8 +685,127 @@ impl Gate {
     }
 }
 
-/// Evaluates `provider` for two contiguous effect ranges.
+/// Whether layer-6 `Op::GrantStatic` entry `ey` provides for `xs` through the
+/// entries it would grant on each object it reaches (CR 613.8a), recursing up
+/// to [`MAX_GRANT_DEPTH`] levels deep on nested grants.
+#[cold]
+#[inline(never)]
+fn grant_provides(
+    w: &Walk<'_, '_>,
+    ey: &Entry,
+    xs: &[Entry],
+    provider: Provider,
+    depth: u8,
+) -> Result<bool, DeriveError> {
+    if depth >= MAX_GRANT_DEPTH {
+        return Err(DeriveError::Capacity(ID));
+    }
+    let Some(py) = ey.part.filter(|_| w.live(&ey.ce)) else {
+        return Ok(false);
+    };
+    let fixed = derive::has(w.started, ey.ce.effect as usize)
+        .then(|| w.fixed_set(ey.ce.effect))
+        .flatten();
+    let mut mbuf = [0u32; MAX_WORDS];
+    let mem = mbuf.get_mut(..w.words).ok_or(DeriveError::Mismatch)?;
+    w.members(&ey.ce, &py, fixed, mem);
+    for o in derive::members(mem) {
+        if grant_slot_provides(w, (o, py.arg as u16, ey.ce.ts), xs, provider, depth)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Asks `provider` whether granting `spec` on one slot provides for `xs`.
+fn grant_slot_provides(
+    w: &Walk<'_, '_>,
+    spec: (usize, u16, u32),
+    xs: &[Entry],
+    provider: Provider,
+    depth: u8,
+) -> Result<bool, DeriveError> {
+    let (mut pair, mut nested, mut nm, mut nn) = ([Entry::ZERO; MAX], [Entry::ZERO; MAX], 0, 0);
+    walk_made::grant_entries(
+        w.f,
+        w.prog,
+        spec,
+        false,
+        || Ok(u16::MAX),
+        |ce, p| {
+            if p.layer != layer::L6 {
+                return Ok(());
+            }
+            let e = Entry {
+                ce,
+                part: entry_part(w, &ce),
+                ce_idx: u16::MAX,
+            };
+            let (dst, n) = if e.part.is_some_and(|rp| rp.op == Op::GrantStatic) {
+                (nested.get_mut(nn), &mut nn)
+            } else {
+                (pair.get_mut(nm), &mut nm)
+            };
+            *dst.ok_or(DeriveError::Capacity(ID))? = e;
+            *n += 1;
+            Ok(())
+        },
+    )?;
+    if nm > 0 && !xs.is_empty() {
+        let nx = xs.len();
+        if nm + nx > MAX {
+            return Err(DeriveError::Capacity(ID));
+        }
+        if let Some(dst) = pair.get_mut(nm..nm + nx) {
+            dst.copy_from_slice(xs);
+        }
+        let (ym, xm) = ((1u32 << nm) - 1, ((1u32 << nx) - 1) << nm);
+        if provider(w, pair.get(..nm + nx).unwrap_or(&[]), ym, xm)? {
+            return Ok(true);
+        }
+    }
+    for n_entry in nested.iter().take(nn) {
+        if grant_provides(w, n_entry, xs, provider, depth + 1)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Evaluates `provider` for two contiguous effect ranges, also asking through
+/// any layer-6 `Op::GrantStatic` part in `y`.
 fn pair_provides(
+    w: &Walk<'_, '_>,
+    entries: &[Entry],
+    yr: (u16, u16),
+    xr: (u16, u16),
+    provider: Provider,
+) -> Result<bool, DeriveError> {
+    if pair_direct(w, entries, yr, xr, provider)? {
+        return Ok(true);
+    }
+    let (yl, yh, xl, xh) = (
+        usize::from(yr.0),
+        usize::from(yr.1),
+        usize::from(xr.0),
+        usize::from(xr.1),
+    );
+    if entries.get(yl).is_none_or(|e| e.ce.layer != layer::L6) {
+        return Ok(false);
+    }
+    let xs = entries.get(xl..xh).unwrap_or(&[]);
+    for ey in entries.get(yl..yh).unwrap_or(&[]) {
+        if ey.part.is_some_and(|p| p.op == Op::GrantStatic)
+            && grant_provides(w, ey, xs, provider, 0)?
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Evaluates `provider` directly for two contiguous effect ranges.
+fn pair_direct(
     w: &Walk<'_, '_>,
     entries: &[Entry],
     (ylo, yhi): (u16, u16),

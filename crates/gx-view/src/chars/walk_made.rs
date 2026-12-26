@@ -1,8 +1,8 @@
 //! Walk-made entries for layer-6 granted statics (CR 113.10, 113.10b, 113.10c,
 //! 613.1f, 613.6, 613.7a; design [06-layers.md](../../../../docs/hld/06-layers.md)).
 
-use super::{ID, Walk, dep};
-use crate::ce::part::{GrantedStatic, Op, layer, static_cond, zone_bit};
+use super::{ID, Walk};
+use crate::ce::part::{GrantedStatic, Op, Part, Program, layer, static_cond, zone_bit};
 use crate::ce::{self, flag};
 use crate::derive::{self, DeriveError, Facts};
 use gx_state::event::emit::ce_scope;
@@ -14,15 +14,31 @@ pub(super) struct Buf<'w> {
     pub(super) next_effect: u32,
     pub(super) pos: u8,
     pub(super) len: u8,
+    pub(super) changes: u16,
 }
 
 #[rustfmt::skip]
 impl<'w> Buf<'w> {
-    pub(super) fn new(entries: &'w mut [CeEntry; 64]) -> Self { Self { entries, next_effect: 0, pos: 0, len: 0 } }
+    pub(super) fn new(entries: &'w mut [CeEntry; 64]) -> Self { Self { entries, next_effect: 0, pos: 0, len: 0, changes: 0 } }
+    #[inline] pub(super) fn has_grants(&self) -> bool { self.next_effect != 0 }
     #[inline] pub(super) fn pending(&self) -> bool { self.pos < self.len }
     #[inline] pub(super) fn in_layer(&self, l: u8) -> bool { self.pos < self.len && self.entries.get(usize::from(self.pos)).is_some_and(|e| e.layer == l) }
     #[inline] pub(super) fn needs_merge(&self, l: u8, has_grants: bool) -> bool { has_grants && (l == layer::L6 || self.in_layer(l)) }
     #[inline] pub(super) fn needs_rules(&self, has_rules: bool, has_grants: bool) -> bool { has_rules || (has_grants && self.in_layer(layer::RULES)) }
+    #[inline] pub(super) fn slice(&self) -> &[CeEntry] { self.entries.get(usize::from(self.pos)..usize::from(self.len)).unwrap_or(&[]) }
+    pub(super) fn count_in(&self, l: u8, cda: bool) -> usize {
+        self.slice().iter().filter(|e| e.layer == l && (e.flags & flag::CDA != 0) == cda).count()
+    }
+    pub(super) fn remove(&mut self, target: &CeEntry) {
+        let (pos, len) = (usize::from(self.pos), usize::from(self.len));
+        let Some(off) = self.slice().iter().position(|e| {
+            (e.layer, e.effect, e.part, e.src) == (target.layer, target.effect, target.part, target.src)
+        }) else { return; };
+        let at = pos + off;
+        if at == pos { self.pos += 1; return; }
+        self.entries.copy_within(at + 1..len, at);
+        self.len -= 1;
+    }
     fn insert(&mut self, wm: CeEntry) -> Result<(), DeriveError> {
         let len = usize::from(self.len);
         if len >= self.entries.len() { return Err(DeriveError::Capacity(ID)); }
@@ -35,6 +51,7 @@ impl<'w> Buf<'w> {
         }
         if let Some(d) = self.entries.get_mut(at) { *d = wm; }
         self.len += 1;
+        self.changes = self.changes.wrapping_add(1);
         Ok(())
     }
 }
@@ -46,6 +63,32 @@ fn cond_reserve(f: &Facts<'_>, gs: &GrantedStatic<'_>, (o, s): (usize, &Slot)) -
     if walk != 0 { return Some(walk); }
     if gs.cond >= static_cond::DYNAMIC { return ce::cond::dynamic_holds(f, o, s, gs.cond, gs.cond_arg).then_some(0); }
     static_cond::active(gs.cond, ce::any_monarch(f), true).then_some(0)
+}
+
+/// Builds the entries granting `routine` at `grant_ts` makes on slot `o`:
+/// `walk_made` sets `flag::WALK_MADE` (real entries); false leaves it clear for probe entries.
+#[rustfmt::skip]
+pub(super) fn grant_entries(
+    f: &Facts<'_>, prog: &dyn Program, (o, routine, grant_ts): (usize, u16, u32), walk_made: bool,
+    mut alloc_effect: impl FnMut() -> Result<u16, DeriveError>,
+    mut emit: impl FnMut(CeEntry, Part) -> Result<(), DeriveError>,
+) -> Result<(), DeriveError> {
+    let Some(gs) = prog.granted_static(routine).filter(|g| g.parts > 0) else { return Ok(()); };
+    let Some(slot) = f.slots.get(o) else { return Ok(()); };
+    let Some(reserve) = cond_reserve(f, &gs, (o, slot)) else { return Ok(()); };
+    let flags = flag::GRANTED | if walk_made { flag::WALK_MADE } else { 0 } | if gs.parts > 1 { flag::MULTI } else { 0 };
+    let (src, ts, mut eff) = (ObjRef { slot: o as u16, incarnation: slot.incarnation }.to_u32(), grant_ts.max(slot.timestamp), None);
+    for j in 0..gs.parts {
+        let Some(p) = ce::part_of(prog, routine, j) else { continue };
+        if !layer::built(p.layer) || p.layer < layer::L6 { return Err(DeriveError::NotBuilt(ID)); }
+        let effect = match eff { Some(e) => e, None => *eff.insert(alloc_effect()?) };
+        emit(CeEntry {
+            src, ts, scope: ce_scope::NONE, routine, part: j, layer: p.layer,
+            record: ce::NO_RECORD, filter: 0, order: 0, value: 0, flags,
+            zones: zone_bit::BATTLEFIELD, text_map: 0, cluster: 0, effect, reserve,
+        }, p)?;
+    }
+    Ok(())
 }
 
 #[rustfmt::skip]
@@ -60,37 +103,32 @@ impl Walk<'_, '_> {
 
     #[cold] #[inline(never)]
     fn push_walk_made(&mut self, mem: &[u32], routine: u16, grant_ts: u32) -> Result<(), DeriveError> {
-        let Some(gs) = self.prog.granted_static(routine).filter(|g| g.parts > 0) else { return Ok(()); };
-        let flags = flag::GRANTED | flag::WALK_MADE | if gs.parts > 1 { flag::MULTI } else { 0 };
+        let cap = 32 * self.started.len();
         for o in derive::members(mem) {
-            let Some(slot) = self.f.slots.get(o) else { continue };
-            let Some(reserve) = cond_reserve(self.f, &gs, (o, slot)) else { continue };
-            let (src, ts, mut eff) = (ObjRef { slot: o as u16, incarnation: slot.incarnation }.to_u32(), grant_ts.max(slot.timestamp), None);
-            for j in 0..gs.parts {
-                let Some(p) = ce::part_of(self.prog, routine, j) else { continue };
-                if !layer::built(p.layer) || p.layer < layer::L6 { return Err(DeriveError::NotBuilt(ID)); }
-                let effect = match eff {
-                    Some(e) => e,
-                    None => {
-                        let e = self.made.next_effect as usize;
-                        if e >= 32 * self.started.len() || e > usize::from(u16::MAX) { return Err(DeriveError::Capacity(ID)); }
-                        self.made.next_effect = (e + 1) as u32; *eff.insert(e as u16)
-                    }
-                };
-                self.made.insert(CeEntry {
-                    src, ts, scope: ce_scope::NONE, routine, part: j, layer: p.layer,
-                    record: ce::NO_RECORD, filter: 0, order: 0, value: 0, flags,
-                    zones: zone_bit::BATTLEFIELD, text_map: 0, cluster: 0, effect, reserve,
-                })?;
-            }
+            let (mut next, made) = (self.made.next_effect, &mut self.made);
+            grant_entries(self.f, self.prog, (o, routine, grant_ts), true, || {
+                let e = next as usize;
+                if e >= cap || e > usize::from(u16::MAX) { return Err(DeriveError::Capacity(ID)); }
+                next = (e + 1) as u32; Ok(e as u16)
+            }, |entry, _| made.insert(entry))?;
+            made.next_effect = next;
         }
         Ok(())
     }
     #[cold] #[inline(never)]
     fn revoke_walk_made(&mut self, mem: &[u32]) {
-        for wm in self.made.entries.get_mut(usize::from(self.made.pos)..usize::from(self.made.len)).unwrap_or(&mut []) {
-            if derive::has(mem, wm.src as u16 as usize) && !derive::has(self.started, wm.effect as usize) { wm.flags |= flag::DORMANT; }
+        let (pos, len) = (usize::from(self.made.pos), usize::from(self.made.len));
+        let mut w = pos;
+        for r in pos..len {
+            let Some(&wm) = self.made.entries.get(r) else { break };
+            if derive::has(mem, wm.src as u16 as usize) && !derive::has(self.started, wm.effect as usize) {
+                self.made.changes = self.made.changes.wrapping_add(1);
+                continue;
+            }
+            if w != r && let Some(d) = self.made.entries.get_mut(w) { *d = wm; }
+            w += 1;
         }
+        self.made.len = w as u8;
     }
     #[cold] #[inline(never)]
     fn drain_made(&mut self, l: u8, before: Option<&CeEntry>, kw_from: &mut u64, mem: &mut [u32]) -> Result<(), DeriveError> {
@@ -105,14 +143,6 @@ impl Walk<'_, '_> {
     }
 }
 
-/// Runs `dep::order` on layer `l`; stalls with `NotBuilt(Chars)` if layer `l` holds walk-made entries.
-#[cold] #[inline(never)] #[rustfmt::skip]
-pub(super) fn dep_order(w: &mut Walk<'_, '_>, l: u8, ents: &[u8], range: (usize, usize), kw_from: &mut u64, mem: &mut [u32]) -> Result<usize, DeriveError> {
-    if w.made.in_layer(l) { return Err(DeriveError::NotBuilt(ID)); }
-    let next = dep::order(w, l, ents, range, kw_from, mem)?;
-    if l == layer::L6 && w.made.in_layer(layer::L6) { return Err(DeriveError::NotBuilt(ID)); }
-    Ok(next)
-}
 /// Walks layer `l`, merging `ce` entries and pending walk-made entries by `ce::key`.
 #[cold] #[inline(never)] #[rustfmt::skip]
 pub(super) fn walk_layer(w: &mut Walk<'_, '_>, l: u8, ents: &[u8], (next, n): (&mut usize, usize), kw_from: &mut u64, mem: &mut [u32]) -> Result<(), DeriveError> {

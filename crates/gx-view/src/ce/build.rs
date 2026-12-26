@@ -85,7 +85,7 @@ impl Builder<'_> {
             && p.op == part::Op::GrantStatic
         {
             self.grants_static = true;
-            self.mark_granted_static(prog, p.arg as u16);
+            self.mark_granted_static(prog, p.arg as u16, 0);
         }
     }
 
@@ -101,13 +101,15 @@ impl Builder<'_> {
         }
     }
     #[cold] #[inline(never)] #[rustfmt::skip]
-    fn mark_granted_static(&mut self, prog: &dyn crate::derive::Program, routine: u16) {
+    fn mark_granted_static(&mut self, prog: &dyn crate::derive::Program, routine: u16, depth: u8) {
         use {gx_state::event::facet as fc, head::{dyn_code as dc, special as sp}};
+        if depth >= 3 { return; }
         let Some(gs) = prog.granted_static(routine) else { return };
         if gs.cond != part::static_cond::NONE { self.mark_granted_cond(&gs); }
         for j in 0..gs.parts {
             let Some(gp) = super::part_of(prog, routine, j) else { continue };
-            if gp.op != part::Op::GrantStatic { self.mark(prog, Some(&gp), gp.layer); }
+            if gp.op == part::Op::GrantStatic { self.mark_granted_static(prog, gp.arg as u16, depth + 1); }
+            else { self.mark(prog, Some(&gp), gp.layer); }
             if gp.reads_commander_casts() { self.dyn_codes |= dc::TURN_HISTORY; }
             if gp.op.is_pt_count() && gp.arg & part::COUNT_UNTAPPED != 0 { self.special |= sp::STATUS_SCOPE; }
             let Some(f) = prog.part_filter(routine, j) else { continue };
