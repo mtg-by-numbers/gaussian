@@ -2,7 +2,7 @@
 //! that take plain sources or granted abilities away.
 
 use gx_core::payment::board::Board;
-use gx_core::payment::search::{Answer, Ask, Move, Plan, Use, search_real};
+use gx_core::payment::search::{Answer, Ask, Move, Plan, Use, Why, search_real};
 use gx_core::payment::table::{
     Goes, Made, Plain, Real, Row, Seat, State, Zone, flag,
 };
@@ -318,4 +318,85 @@ fn deep_lost_granted_begun_row_slot_still_on_field() {
     let mut plan = Plan::EMPTY;
     let told = search_real(&ask, &mut plan, &mut LoseGrant);
     assert_ne!(told.answer, Answer::No);
+}
+
+/// Obj 0 (slot 10): "{1}: add {G}{G}", once a turn. Obj 1 (slot 11): `{T}`, sacrifice Obj 0: add {W}, an open
+/// step. The first is begun, its source given up for the {W} that pays it, and gives {G}{G} (CR 113.7a, 602.2b,
+/// 605.3a), once (CR 605.3c). So {G}{G} can be paid and {G}{G}{G} can't. Where the first one also taps
+/// something as a cost, the new table does not keep it and nothing is known.
+#[test]
+fn what_an_open_step_gives_up_was_begun_before() {
+    struct GivesUp;
+    impl Real for GivesUp {
+        fn make(
+            &mut self,
+            from: &Ask,
+            (steps, _): (&[Move], &[Use]),
+            way: u16,
+            to: &mut Board,
+        ) -> Made {
+            if way != 0 {
+                return Made::NoWay;
+            }
+            *to = Board::NONE;
+            to.total = from.play.total;
+            assert!(to.state.add(w_word(W, 1)));
+            to.begun_before(from, steps);
+            Made::Yes
+        }
+        fn back(&mut self) {}
+    }
+    let mut seat = Seat::NONE;
+    seat.objs = 2;
+    seat.slots[0] = 10;
+    seat.slots[1] = 11;
+    seat.field = 0b11;
+    seat.card = 0b11;
+    seat.yields = 1;
+    seat.add[0].words[0] = w_word(G, 2);
+    seat.fees = 1;
+    seat.fee[0].pips[7] = 1;
+    seat.picks = 2;
+    seat.pick = [0; 12];
+    (seat.pick[0], seat.pick[1]) = (0b01, 0b10);
+    seat.cells = 1;
+    seat.turns = 1;
+    seat.rows = 2;
+    seat.row[0] = Row {
+        obj: 0,
+        add: 1,
+        fee: 1,
+        cell: 1,
+        uses: 1,
+        ..Row::default()
+    };
+    seat.row[1] = Row {
+        obj: 1,
+        pick: 1,
+        n: 1,
+        flags: flag::TAP | flag::OPEN | (Goes::Yard as u8) << flag::PICKED,
+        ..Row::default()
+    };
+    let mut state = State {
+        field: 0b11,
+        ..State::default()
+    };
+    state.left[0] = 1;
+    for (green, taps, says) in [
+        (2, false, Answer::Yes),
+        (3, false, Answer::No),
+        (3, true, Answer::Limit(Why::Open)),
+    ] {
+        (seat.row[0].pick, seat.row[0].n) = if taps { (2, 1) } else { (0, 0) };
+        let play = empty_play([0, 0, 0, 0, green, 0, 0, 0]);
+        let ask = Ask {
+            seat: &seat,
+            state: &state,
+            play: &play,
+            taps_only: false,
+        };
+        let mut plan = Plan::EMPTY;
+        let told = search_real(&ask, &mut plan, &mut GivesUp);
+        assert_eq!(told.answer, says, "{green} {taps}");
+    }
 }

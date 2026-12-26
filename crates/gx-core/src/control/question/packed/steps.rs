@@ -523,6 +523,8 @@ impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
                 return Ok(Made::Unseen);
             }
         }
+        // One of those under way too, if its source has left.
+        to.begun_before(from, path.0);
         self.at += 1;
         self.there = true;
         self.last = *to;

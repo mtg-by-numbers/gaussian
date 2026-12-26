@@ -15,7 +15,7 @@ use super::{Answer, Ask, Next, Pos, SEEN, Search, Told, Turn, Why, divide, hard,
 use crate::payment::board::Board;
 use crate::payment::search::plan::{Path, Plan, Use};
 use crate::payment::step::bit;
-use crate::payment::table::{FEES, Made, OWN, Own, PLAIN, Real, Row, Seat, State, flag};
+use crate::payment::table::{FEES, Made, OWN, Own, PLAIN, Real, Row, Seat, Set, State, flag};
 
 /// Real steps of a question.
 pub const REALS: u8 = 32;
@@ -72,7 +72,7 @@ fn guess(ask: &Ask, next: Next, levels: u8) -> Option<Begin> {
 
 /// [`guess`] with at most `open` open steps; what was left out where there is none.
 fn guess_in(ask: &Ask, next: Next, open: u8) -> Result<Begin, Option<Why>> {
-    let (on, _) = ends(ask);
+    let (on, _) = ends(ask, next.gone);
     let mut seen = [0; SEEN];
     let (mut search, pos) = set_up(ask, next, on, (&mut seen, None), None).ok_or(None)?;
     // Whether a pool has room for it all is seen when the way is made.
@@ -119,7 +119,7 @@ pub(super) fn deep(
     run: &mut Run,
     seen: &mut [u64],
 ) -> Answer {
-    let told = if next.none() {
+    let told = if next.none() && next.gone == 0 {
         search(ask, Some(&mut *plan))
     } else {
         alone(ask, next, plan)
@@ -128,7 +128,7 @@ pub(super) fn deep(
         return told.answer;
     }
     run.begin = guess(ask, next, run.levels);
-    let (on, none) = ends(ask);
+    let (on, none) = ends(ask, next.gone);
     run.levels -= 1;
     run.tables += 1;
     let told = hard(ask, next, on, none, (seen, Some(plan)), Some(&mut *run));
@@ -136,22 +136,33 @@ pub(super) fn deep(
     told.answer
 }
 
-/// Whether an ability of `from` that can be begun before the step and be paid for after it
-/// ([`Seat::begun`]) is not the same in `to`: its source may have left, or not have it any more, or it may
-/// be another one now. The search does not know its row there. `s`: the position the step was made in; an
-/// ability that has no use left there is not missed.
-fn lost_row(from: &Ask, s: &State, to: &Board) -> bool {
+/// The objects of `to` that have left, one of `could` each: those of `from` that can have an ability begun
+/// before they left and not yet paid for.
+fn gone((from, could): (&Ask, Set), to: &Board) -> Set {
+    let slot = |x: usize| at(&from.seat.slots, x);
+    let mine = |&y: &usize| bits(could.into()).any(|x| slot(x) == at(&to.seat.slots, y));
+    let left = to.seat.field & !to.state.field;
+    bits(left.into()).filter(mine).fold(0, |s, y| s | 1 << y)
+}
+
+/// Whether an ability of one of `could` that can be begun before the step and be paid for after it
+/// ([`Seat::begun`]) is not the same in `to`: its source may not have it any more, it may be another one
+/// now, or its source has left and the board does not say so ([`gone`]). The search does not know its row
+/// there. `s`: the position the step was made in; an ability that has no use left there is not missed.
+fn lost_row((from, could): (&Ask, Set), s: &State, to: (&Board, Set)) -> bool {
     let left = |r: &Row| {
         let cell = usize::from(r.cell)
             .checked_sub(1)
             .filter(|_| !r.has(flag::ENERGY));
         cell.is_none_or(|i| at(&s.left, i) >= r.uses)
     };
-    let there = |r: &&Row| from.seat.field & from.state.field & bit(r.obj) != 0;
-    let mut rows = from.seat.rows().iter().filter(there);
+    let mut rows = from.seat.rows().iter();
     rows.any(|r| {
-        let mut now = to.seat.rows().iter();
-        from.seat.begun(r) && left(r) && !now.any(|q| like((from, s, r), (to, q)))
+        let mut now = to.0.seat.rows().iter();
+        could & bit(r.obj) != 0
+            && from.seat.begun(r)
+            && left(r)
+            && !now.any(|q| like((from, s, r), (to, q)))
     })
 }
 
@@ -168,8 +179,9 @@ fn new_fee(from: &Ask, to: &Board) -> bool {
 }
 
 /// Whether row `q` of the board `to` is `r` at the position `s` of `from`: the same ability of the same
-/// object, there still, with the same cost to pay, the same to pick from, the same mana and as many uses.
-fn like((from, s, r): (&Ask, &State, &Row), (to, q): (&Board, &Row)) -> bool {
+/// object, there still or one of `gone`, with the same cost to pay, the same to pick from, the same mana
+/// and as many uses.
+fn like((from, s, r): (&Ask, &State, &Row), ((to, gone), q): ((&Board, Set), &Row)) -> bool {
     let (was, now) = (from.seat, &to.seat);
     let same = Row {
         obj: r.obj,
@@ -186,7 +198,7 @@ fn like((from, s, r): (&Ask, &State, &Row), (to, q): (&Board, &Row)) -> bool {
     let picked = |x: usize| bits(picks.into()).any(|y| at(&now.slots, y) == at(&was.slots, x));
     same == *r
         && at(&was.slots, r.obj.into()) == at(&now.slots, q.obj.into())
-        && now.field & to.state.field & bit(q.obj) != 0
+        && now.field & (to.state.field | gone) & bit(q.obj) != 0
         && was.costs(r) == now.costs(q)
         && admits(&from.play.fees, r) == admits(&to.fees, q)
         && was.adds(r) == now.adds(q)
@@ -204,7 +216,7 @@ fn under_way(
     from: (&Ask, &State),
     next: &Next,
     owe: usize,
-    to: &Board,
+    to: (&Board, Set),
 ) -> Option<([u64; BEGUN], u64)> {
     let (mut begun, mut last) = ([0; BEGUN], 0);
     for (rows, &set) in begun.iter_mut().zip(next.begun).take(owe) {
@@ -215,10 +227,10 @@ fn under_way(
 }
 
 /// The rows `set` of `from` at the position `s` as rows of `to`; `None` where one is not the same there.
-fn found((from, s): (&Ask, &State), set: u64, to: &Board) -> Option<u64> {
+fn found((from, s): (&Ask, &State), set: u64, to: (&Board, Set)) -> Option<u64> {
     let mut out = 0;
     for r in bits(set).map(|i| at(&from.seat.row, i)) {
-        let mut now = to.seat.rows().iter();
+        let mut now = to.0.seat.rows().iter();
         out |= 1 << now.position(|q| like((from, s, &r), (to, q)))?;
     }
     Some(out)
@@ -335,15 +347,16 @@ impl Search<'_, '_> {
             return false;
         };
         (run.positions, run.ways) = (self.positions, self.ways);
+        let after = (q.owe, self.end.first & !q.left);
         for way in 0.. {
             let mut there = None;
-            let mut came = self.go_on(&way_to, way, (false, &mut there), q.owe);
+            let mut came = self.go_on(&way_to, way, (false, &mut there), after);
             // The step may have taken plain sources away, or put others in their place: their mana was
             // to be made before it.
             if let (Came::Not, Some(_)) = (&came, &there) {
                 match way_to.floats(self.ask) {
                     Some(all) if all.m != way_to.m => {
-                        came = self.go_on(&all, way, (true, &mut there), q.owe);
+                        came = self.go_on(&all, way, (true, &mut there), after);
                     }
                     Some(_) => {}
                     None => self.why = self.why.or(Some(Why::Uses)),
@@ -365,13 +378,14 @@ impl Search<'_, '_> {
 
     /// Makes the way `path` to an open step and the step in its `way`-th way, and searches on from
     /// there. `there`: the board that is there then. `again`: that is known of the step without the plain
-    /// mana that `path` makes before it. `owe`: how many of the abilities under way are so after it.
+    /// mana that `path` makes before it. `owe`: how many of the abilities under way are so after it;
+    /// `could`: the objects with abilities that can have been begun before it.
     fn go_on(
         &mut self,
         path: &Plan,
         way: u16,
         (again, there): (bool, &mut Option<Board>),
-        owe: u8,
+        (owe, could): (u8, Set),
     ) -> Came {
         let (Some(run), Some(out)) = (self.run.as_deref_mut(), self.out.as_deref_mut()) else {
             return Came::Stops;
@@ -423,7 +437,8 @@ impl Search<'_, '_> {
             taps_only: self.ask.taps_only,
         };
         let (from, owe) = ((self.ask, &self.path.last), usize::from(owe));
-        let Some((begun, last)) = under_way(from, &self.next, owe, &to) else {
+        let gone = gone((self.ask, could), &to);
+        let Some((begun, last)) = under_way(from, &self.next, owe, (&to, gone)) else {
             self.why = self.why.or(Some(Why::Open));
             run.real.back();
             return Came::Not;
@@ -433,13 +448,16 @@ impl Search<'_, '_> {
             begun: begun.get(..owe).unwrap_or(&[]),
             fresh: self.next.fresh && owe == self.next.begun.len(),
             last,
+            gone,
         };
         match deep(&ask, next, out, run, self.seen) {
             Answer::Yes => {
                 self.beyond = true;
                 return Came::Paid;
             }
-            Answer::No if lost_row(self.ask, &self.path.last, &to) || new_fee(self.ask, &to) => {
+            Answer::No
+                if lost_row((self.ask, could), from.1, (&to, gone)) || new_fee(self.ask, &to) =>
+            {
                 self.why = self.why.or(Some(Why::Open))
             }
             Answer::No => {}
