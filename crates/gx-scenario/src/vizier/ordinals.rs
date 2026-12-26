@@ -1,0 +1,69 @@
+//! `gx-scenario::vizier::ordinals`: a number that answers a pick of objects
+//! ([docs/compliance.md](../../../../docs/compliance.md#driving)). The suite
+//! numbers the objects on offer from 1: the cards of `state` by alias, then
+//! what the game created in the order of its slots.
+
+use super::Driver;
+use crate::dsl::Arg;
+use crate::run::engine::PendingChoice;
+use gx_core::legal::operand::OBJECT_BASE;
+use gx_oracle::vizier::Refusal;
+
+/// The object slot the choice `code` names at `p`; `None` for a player.
+fn slot_of(p: &PendingChoice, code: u32) -> Option<usize> {
+    let slot = if p.topic == "library" {
+        Some(code)
+    } else {
+        code.checked_sub(OBJECT_BASE)
+    };
+    slot.and_then(|s| usize::try_from(s).ok())
+}
+
+impl Driver<'_> {
+    /// The `state` alias of the object in `slot`.
+    pub(super) fn state_alias(&mut self, slot: usize) -> Option<String> {
+        let eng = &mut self.eng;
+        self.handles
+            .iter()
+            .filter(|(a, _)| self.case.cards.iter().any(|c| c.alias == **a))
+            .find(|(_, h)| eng.handle_slot(h) == Some(slot))
+            .map(|(a, _)| a.clone())
+    }
+
+    /// The choices of an object pick in the suite's order; `None` when `p`
+    /// is no pick of objects alone.
+    pub(super) fn suite_order(&mut self, p: &PendingChoice) -> Option<Vec<u32>> {
+        if !matches!(p.topic, "permanent" | "hand" | "library") || p.options.is_some() {
+            return None;
+        }
+        let mut rows = Vec::with_capacity(p.choices.len());
+        for &code in &p.choices {
+            let slot = slot_of(p, code)?;
+            let alias = self.state_alias(slot);
+            rows.push((alias.is_none(), alias, slot, code));
+        }
+        rows.sort();
+        Some(rows.into_iter().map(|r| r.3).collect())
+    }
+
+    /// The answer the suite's number `n` gives at a pick of objects, with the
+    /// slot it names: `Ok(None)` when `p` is none. The number after the last
+    /// card ends an optional look at a library (CR 701.22a, 701.25a); any other that names
+    /// no object is illegal.
+    pub(super) fn object_ordinal(
+        &mut self,
+        p: &PendingChoice,
+        n: i64,
+    ) -> Result<Option<(Arg, Option<usize>)>, Refusal> {
+        let Some(order) = self.suite_order(p) else {
+            return Ok(None);
+        };
+        let i = usize::try_from(n).ok().and_then(|n| n.checked_sub(1));
+        if p.topic == "library" && p.done && i == Some(order.len()) {
+            return Ok(Some((Arg::Word("done".into()), None)));
+        }
+        i.and_then(|i| order.get(i))
+            .map(|&code| Some((Arg::Int(i64::from(code)), slot_of(p, code))))
+            .ok_or_else(|| Refusal::illegal(format!("no object {n} of {} on offer", order.len())))
+    }
+}

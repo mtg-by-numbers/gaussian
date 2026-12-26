@@ -106,6 +106,11 @@ impl Driver<'_> {
             }
             return self.apply(by, Verb::Choose, vec![Arg::Int(n)]);
         };
+        if let Some((answer, slot)) = self.object_ordinal(&p, n)? {
+            self.apply(by, Verb::Choose, vec![answer])?;
+            self.note_explicit_slots(slot.as_slice());
+            return Ok(());
+        }
         match numbering(&p) {
             Numbering::OneBased if n < 1 => Err(Refusal::illegal("a number counts from 1")),
             Numbering::OneBased => self.apply(by, Verb::Choose, vec![Arg::Int(n - 1)]),

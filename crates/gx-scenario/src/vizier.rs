@@ -25,6 +25,7 @@ mod library;
 mod meld;
 mod moot;
 mod observe;
+mod ordinals;
 mod pay_pick;
 mod payment;
 mod random_order;
