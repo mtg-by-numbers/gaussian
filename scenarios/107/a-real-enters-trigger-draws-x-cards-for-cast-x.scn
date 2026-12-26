@@ -1,0 +1,37 @@
+# Four seats. A real {X}{U}{U}{U} creature (Oracle id
+# c7530ecd-e22f-41e7-a76b-de32809901c8) triggers on entering the battlefield
+# to draw X cards, where X is the value chosen as its spell was cast
+# (CR 107.3m). Cast with X = 3, p1 draws three cards when the trigger resolves.
+scenario a-real-enters-trigger-draws-x-cards-for-cast-x
+cites 107.3a
+source cr-rule 107.3a
+seats 4
+format commander
+tag trigger draw x oracle multiplayer
+def "Stand-in Archmage" oracle c7530ecd-e22f-41e7-a76b-de32809901c8
+
+[setup]
+card p1 hand "Stand-in Archmage" as @mage
+mana p1 {3}{U}{U}{U}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @mage x 3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @mage battlefield
+count p1 hand 3
+count p1 library 3

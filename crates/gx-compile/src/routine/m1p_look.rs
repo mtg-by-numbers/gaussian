@@ -27,7 +27,6 @@
 //! search`) or after a search of several cards (`engine:look arrange top
 //! order`, the same reason).
 
-use super::super::operand::filter_ref_regs_x;
 use super::super::{Compiled, Text, filter_ref, filter_ref_regs, player};
 use crate::filter::Refusal;
 use crate::routine::library::look::{LOOK, TAKE_MAX, each_in, guard, random_bottom, reveal_mask};
@@ -172,7 +171,7 @@ pub(crate) fn arrange(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result
         Take::Exactly(k) => (u16::from(*k), u16::from(*k).min(LEAST_MAX)),
     };
     if most > 0 {
-        let f = pick_ref(pick, c, t)?;
+        let f = filter_ref_regs(c, pick, t)?;
         if every(take) {
             take_every(&f, r, t)?;
         } else {
@@ -368,7 +367,7 @@ fn may_put(zone: u16, seat: &str, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     if t.this_way.read() {
         return Err("compile:look rest may, read after".into());
     }
-    let f = pick_ref(&Filter::Any, c, t)?;
+    let f = filter_ref_regs(c, &Filter::Any, t)?;
     let k = t.reg()?;
     // Wrong compile (scenario mutant, CR 608.2d): the card must go.
     let least = u16::from(crate::toggle::on("top-card-rest-forced"));
@@ -414,16 +413,6 @@ fn put_with_counters(
     }
     t.found_live = false;
     Ok(from)
-}
-
-/// The filter of the pick. CR 107.3m: a triggered ability keeps its X in
-/// `ctx.x` only, so a compare against X reads a register that holds it.
-fn pick_ref(pick: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
-    if t.trigger {
-        filter_ref_regs_x(c, pick, t)
-    } else {
-        filter_ref_regs(c, pick, t)
-    }
 }
 
 /// Puts the cards of `s1` (the looked-at cards not taken) back at `zone` (top

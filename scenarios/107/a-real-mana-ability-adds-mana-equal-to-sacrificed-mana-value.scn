@@ -1,0 +1,30 @@
+# Four seats. A real creature (Oracle id 10f274f9-9044-447b-81c9-d4906ad9e6be)
+# has a mana ability that taps it and sacrifices another creature to add black
+# mana equal to the sacrificed creature's mana value (CR 106.4, 400.7j,
+# 605.3b). Sacrificing a four-mana creature adds four black mana at once.
+scenario a-real-mana-ability-adds-mana-equal-to-sacrificed-mana-value
+cites 107.1 400.7j
+source cr-rule 107.1
+seats 4
+format commander
+tag mana cost oracle multiplayer
+def "Stand-in Savant" oracle 10f274f9-9044-447b-81c9-d4906ad9e6be
+def "Bronze Sentinel" oracle a382165d-d715-4836-b1ce-9e5d8dc56fb4
+
+[setup]
+card p1 battlefield "Stand-in Savant" as @savant
+card p1 battlefield "Bronze Sentinel" as @sentinel
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @savant ability 0
+p1 choose @sentinel
+
+[expect]
+zone @sentinel graveyard
+pool p1 4

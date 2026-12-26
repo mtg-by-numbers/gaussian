@@ -165,8 +165,18 @@ fn a_choice_for_each_unit_lowers_or_refuses() {
 }
 
 #[test]
-fn a_count_that_is_not_a_constant_refuses() {
+fn a_count_that_is_not_a_constant_lowers_or_refuses() {
+    use gx_ir::value::Value as Num;
     let m = repeat("Once", r#"{"kind":"AnnouncedX"}"#, &amount("Red", 1));
+    assert_eq!(
+        lower(&m, "null"),
+        Ok(Effect::AddManaCounted {
+            mana: Mana::R,
+            per: 1,
+            count: Num::X,
+        })
+    );
+    let m = repeat("Once", r#"{"kind":"LargestSharedGroup"}"#, &amount("Red", 1));
     assert_eq!(lower(&m, "null"), Err("shape:mana repeat amount".into()));
     let m = repeat("Once", &constant(0), &amount("Red", 1));
     assert_eq!(lower(&m, "null"), Err("shape:mana repeat amount".into()));
@@ -758,14 +768,22 @@ fn an_amount_read_from_the_source_or_a_set_lowers() {
     );
 }
 
-/// A property that is no counted read stays refused by name: toughness of the
-/// source. A colour for each unit of a counted read is its own effect.
+/// Any lowered expression (toughness, mana value, etc.) lowers to a counted
+/// mana production; a colour for each unit of a counted read is its own effect.
 #[test]
-fn an_amount_that_is_not_a_board_read_still_refuses() {
+fn any_lowered_amount_produces_counted_mana() {
+    use gx_ir::arith::Expr;
+    use gx_ir::filter::{ObjRef, Prop};
+    use gx_ir::value::Value as Num;
+    let counted = |p: Prop| Effect::AddManaCounted {
+        mana: Mana::C,
+        per: 1,
+        count: Num::Expr(Box::new(Expr::Of(p, ObjRef::Source))),
+    };
     let m = repeat("Once", &property_of_source("Toughness"), &amount("Colorless", 1));
-    assert_eq!(lower(&m, "null"), Err("shape:mana repeat amount".into()));
+    assert_eq!(lower(&m, "null"), Ok(counted(Prop::Toughness)));
     let m = repeat("Once", &property_of_source("ManaValue"), &amount("Colorless", 1));
-    assert_eq!(lower(&m, "null"), Err("shape:mana repeat amount".into()));
+    assert_eq!(lower(&m, "null"), Ok(counted(Prop::ManaValue)));
     let m = repeat("EachUnit", counters_on_source(), &any_colour());
     assert!(matches!(
         lower(&m, "null"),

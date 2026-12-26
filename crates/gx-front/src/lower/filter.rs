@@ -127,6 +127,9 @@ pub fn number(v: &Value) -> Result<Num, Refusal> {
             .map(Num::Fixed)
             .ok_or_else(|| shape("constant")),
         Some("AnnouncedX") => Ok(Num::X),
+        // CR 107.3m: the X the source's spell was cast with (an enters trigger
+        // or entry replacement reads it; `gx-compile` refuses it elsewhere).
+        Some("CastX") if kind(args(v)) == Some("Source") => Ok(Num::X),
         Some("CountObjects") => count_objects(args(v)),
         // In a damage trigger's body only (the dmgtrig family).
         Some("EventAmount") => super::dmgtrig::amount().map_or_else(|| refuse("Expr", v), Ok),
