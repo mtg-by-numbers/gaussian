@@ -128,9 +128,6 @@ impl After {
         };
         match owed(&kept).cmp(&owed(pool)) {
             Ordering::Less => true,
-            // Engine point (wrong): only what the pool covers counts, so a unit is not
-            // turned while the pool still holds one as good.
-            Ordering::Equal if gx_state::mutant::on("filter-uses-left-not-compared") => false,
             Ordering::Equal => Self::uses(then, total, admit) < Self::uses(&self.s, total, admit),
             Ordering::Greater => false,
         }

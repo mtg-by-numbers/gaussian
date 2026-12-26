@@ -1,6 +1,7 @@
 # An ability costs {R}, {T} and another creature given up. The one source of {R} is given up for it and
 # costs {1}, which only another creature given up makes. No creature is left for the cost (CR 118.3,
-# 601.2g, 601.2h, 602.2b), so the ability is not offered (#7490).
+# 601.2g, 601.2h, 602.2b), so the ability is not offered (#7490). An {R} spell, which gives up nothing
+# more, is.
 scenario a-real-sacrifice-cost-beside-two-sources-given-up-for-mana-is-not-offered
 cites 602.2b 118.3 601.2g
 source cr-rule 602.2b
@@ -10,11 +11,13 @@ tag activate mana cost oracle
 def "Card A" oracle b816b3cc-ae4b-4fb7-8b1a-e01ab83459a3
 def "Card B" oracle 6223b1c0-bfe0-490c-b2d4-28537b05f571
 def "Card C" oracle e05c6c80-a91a-45e0-b991-0014fd5a6472
+def "Card D" oracle 031cd561-d9b1-4a0e-bc38-bc09e80563c3
 
 [setup]
 card p1 battlefield "Card A" as @host
 card p1 battlefield "Card B" as @red
 card p1 battlefield "Card C" as @black
+card p1 hand "Card D" as @spell
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 turn p1 main1
@@ -22,3 +25,4 @@ priority p1
 
 [expect]
 not-offered activate @host 0
+castable @spell

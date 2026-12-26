@@ -13,8 +13,8 @@ group! {
     JudgeFreedManaOnlyAfter,
     /// One such permanent is given up and no second one after it (wrong, CR 601.2g, 611.3b).
     JudgeFreedManaByOneAlone,
-    /// The spell is offered, and its payment does not offer the ability that gives the permanent up
-    /// (wrong, CR 601.2g, 605.3a).
+    /// The spell is offered, and its payment offers to give it up, though it can be finished once the
+    /// permanent is given up (wrong, CR 601.2g, 601.2h).
     PayWindowFreedManaUnread,
 }
 
@@ -43,7 +43,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::JudgeFreedManaUnread, &["601.2g"], &[LANDS, CREATURES, TWO, BEFORE]),
     (M::JudgeFreedManaOnlyAfter, &["601.2g"], &[BEFORE]),
     (M::JudgeFreedManaByOneAlone, &["601.2g"], &[TWO]),
-    (M::PayWindowFreedManaUnread, &["601.2g"], &[LANDS, CREATURES, TWO, BEFORE]),
+    (M::PayWindowFreedManaUnread, &["601.2g"], &[LANDS]),
 ];
 
 /// The module each engine point breaks.
