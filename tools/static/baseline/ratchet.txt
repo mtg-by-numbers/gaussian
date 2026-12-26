@@ -165,7 +165,6 @@ fn-length	gx-core	crates/gx-core/src/control/activate/potential/slot.rs	slot_man
 fn-length	gx-core	crates/gx-core/src/control/cast/announce.rs	announce_answer
 fn-length	gx-core	crates/gx-core/src/control/cast/castable.rs	printed
 fn-length	gx-core	crates/gx-core/src/control/cast/costmods.rs	Active::collect
-fn-length	gx-core	crates/gx-core/src/control/loops.rs	slot_walk
 fn-length	gx-core	crates/gx-core/src/control/resolve.rs	run
 fn-length	gx-core	crates/gx-core/src/control/resolve/finish.rs	finish
 fn-length	gx-core	crates/gx-core/src/control/sba.rs	check

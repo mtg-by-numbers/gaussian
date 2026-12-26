@@ -501,8 +501,8 @@ bazel_test() {
 }
 
 # The Bazel patterns of this shard into TARGETS. With --pr the crates the diff since BASE touches
-# and every crate that depends on them (a reverse dependency broken by the diff fails here, not in a
-# merge group), unless the diff touches the gate's own machinery (then the whole list, said out loud).
+# and the crates that depend on them, but not those that only play the engine (scope.py PLAYERS: main's
+# 2-hourly run has them), unless the diff touches the gate's own machinery (then the whole list, said out loud).
 test_targets() {
 	local spec=${SHARD:-1/1} files="" n=0 pat=$PWD/.spike/test-patterns.$$ out
 	if [ "$PR" = 1 ]; then
@@ -517,7 +517,7 @@ test_targets() {
 		if [ "${PR_FULL:-0}" = 1 ]; then
 			out=$(python3 tools/ci/shard.py test "$spec") || return 1
 		else
-			python3 tools/ci/scope.py --since "$BASE" --bazel-tests affected >"$pat" || return 1
+			python3 tools/ci/scope.py --since "$BASE" --bazel-tests checked >"$pat" || return 1
 			out=$(python3 tools/ci/shard.py test "$spec" --only "$pat") || return 1
 			rm -f "$pat"
 		fi

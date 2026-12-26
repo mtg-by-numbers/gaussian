@@ -314,6 +314,40 @@ class ReportMutants(unittest.TestCase):
         with open(self.args_file, encoding="utf-8") as f:
             self.assertNotIn("--in-place", f.read().splitlines())
 
+    def test_shard_index_selects_subsequent_shard_and_passes_changed_crates(self):
+        p = self.run_report(
+            STUB_LIST_COUNT="12",
+            STUB_OUTCOMES_SRC=self.outcomes_of(6),
+            MUTANTS_MAX="6",
+            MUTANTS_SHARD_INDEX="1",
+        )
+        self.assertEqual(p.returncode, 0, p.stdout)
+        self.assertIn("mutants: 12 mutants in the diff; testing 6, spread evenly (shard 1/2)", p.stdout)
+        with open(self.args_file, encoding="utf-8") as f:
+            args = f.read().splitlines()
+        self.assertEqual(args[args.index("--shard") + 1], "1/2")
+        self.assertEqual(args[args.index("-p") + 1], "gx-core")
+        # Out-of-range shard skips cleanly without failing and writes a zero sidecar.
+        p2 = self.run_report(STUB_LIST_COUNT="4", MUTANTS_MAX="6", MUTANTS_SHARD_INDEX="1")
+        self.assertEqual(p2.returncode, 0, p2.stdout)
+        self.assertIn("shard 1/1 has no mutants", p2.stdout)
+        self.assertEqual(self.read_summary(), {"status": "none-tested", "tried": "0", "survived": "0", "expected": "0"})
+
+    def test_merge_combines_shard_summaries(self):
+        s0 = self.write_file("s0.txt", "status=ok\ntried=6\nsurvived=1\nexpected=6\n")
+        s1 = self.write_file("s1.txt", "status=ok\ntried=5\nsurvived=0\nexpected=6\n")
+        s2 = self.write_file("s2.txt", "status=none-tested\ntried=0\nsurvived=0\nexpected=0\n")
+        merged = os.path.join(self.d, "merged.txt")
+        mr = os.path.join(ROOT, "tools", "static", "mutants_report.py")
+        p = subprocess.run(
+            ["python3", "-I", mr, "--merge", s0, s1, s2, "--merge-out", merged],
+            capture_output=True, text=True, check=True,
+        )
+        self.assertIn("merged 3 shard(s): status=ok tried=11 survived=1 expected=12", p.stdout)
+        with open(merged, encoding="utf-8") as f:
+            got = dict(line.split("=", 1) for line in f.read().splitlines())
+        self.assertEqual(got, {"status": "ok", "tried": "11", "survived": "1", "expected": "12"})
+
     def test_two_missed_written_to_tsv_and_grouped_by_file(self):
         outcomes = self.write_file(
             "two_missed.json",
@@ -657,10 +691,17 @@ echo "views: 10 decisions, chars equal a rebuild from zero at each"
 # (ok: writes the three binaries to STUB_BIN; fail: exit 101 with none; hang: sleeps past the deadline).
 STUB_BUILD_CARGO = """#!/usr/bin/env bash
 printf '%s\\n' "$@" >"$STUB_ARGS"
+[ -n "${STUB_ENV:-}" ] && printf 'CARGO_INCREMENTAL=%s\\nRUST_MIN_STACK=%s\\n' "${CARGO_INCREMENTAL:-}" "${RUST_MIN_STACK:-}" >"$STUB_ENV"
 case "$STUB_BUILD" in
 ok) for b in gx-template offers gx-bench; do printf '#!/bin/sh\\n' >"$STUB_BIN/$b"; chmod +x "$STUB_BIN/$b"; done
     echo "    Finished fast profile" ;;
-fail) echo "error: could not compile gx-core" >&2; exit 101 ;;
+fail) echo "error: rustc interrupted by SIGSEGV, printing backtrace" >&2
+      echo "note: rustc unexpectedly overflowed its stack! this is a bug" >&2
+      echo "error: could not compile gx-core" >&2
+      echo "Caused by:" >&2
+      echo "  process failed" >&2
+      echo "warning: build failed, waiting for other jobs to finish..." >&2
+      exit 101 ;;
 hang) exec sleep 30 ;;
 esac
 """
@@ -769,10 +810,138 @@ class ReportCheckers(unittest.TestCase):
         p, _ = self.build("fail")
         self.assertEqual(p.returncode, 1, p.stdout)
         self.assertIn("checkers-build: FAIL: cargo exit 101; no gx-template offers gx-bench in", p.stdout)
+        self.assertIn("rustc interrupted by SIGSEGV", p.stdout)
         self.assertIn("could not compile", p.stdout)
         p, _ = self.build("hang", CHECKERS_BUILD_DEADLINE="1")
         self.assertEqual(p.returncode, 1, p.stdout)
         self.assertIn("checkers-build: FAIL: stopped at the 1s deadline; no gx-template offers gx-bench", p.stdout)
+
+        # Successful build sets CARGO_INCREMENTAL=0 and RUST_MIN_STACK; a later failed build on a kept
+        # target/ directory still fails even though stale binaries remain.
+        env_log = os.path.join(self.d, "build-env.txt")
+        p, _ = self.build("ok", STUB_ENV=env_log)
+        self.assertEqual(p.returncode, 0, p.stdout)
+        with open(env_log, encoding="utf-8") as f:
+            env_kv = dict(line.split("=", 1) for line in f.read().splitlines() if "=" in line)
+        self.assertEqual(env_kv["CARGO_INCREMENTAL"], "0")
+        self.assertGreaterEqual(int(env_kv["RUST_MIN_STACK"]), 16777216)
+        p, _ = self.build("fail")
+        self.assertEqual(p.returncode, 1, p.stdout)
+        self.assertIn("checkers-build: FAIL: cargo exit 101", p.stdout)
+
+
+STUB_COV_CARGO = """#!/usr/bin/env bash
+printf '%s\\n' "$@" >"$STUB_ARGS"
+printf 'CARGO_INCREMENTAL=%s\\n' "${CARGO_INCREMENTAL:-}" >"$STUB_ENV"
+out=""
+prev=""
+for a in "$@"; do
+    if [ "$prev" = "--output-path" ]; then out="$a"; break; fi
+    prev="$a"
+done
+case "${STUB_COV_MODE:-ok}" in
+ok)
+    cat >"$out" <<EOF
+{"data":[{"files":[{"filename":"${STUB_ROOT}/crates/gx-state/src/lib.rs","summary":{"lines":{"covered":80,"count":100}}}],"totals":{"lines":{"covered":80,"count":100,"percent":80.0}}}]}
+EOF
+    exit 0 ;;
+zero)
+    cat >"$out" <<EOF
+{"data":[{"files":[],"totals":{"lines":{"covered":0,"count":0,"percent":0.0}}}]}
+EOF
+    exit 0 ;;
+fail)
+    echo "error: test failed" >&2
+    exit 101 ;;
+hang)
+    exec sleep 30 ;;
+esac
+"""
+
+
+class ReportCoverage(unittest.TestCase):
+    """Rotating crate-shard coverage: names what it measured, covers all workspace crates, fails when nothing ran."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp(prefix="report-cov-", dir=spike())
+        self.addCleanup(shutil.rmtree, self.d, True)
+        cargo_bin = os.path.join(self.d, ".cargo", "bin")
+        os.makedirs(cargo_bin)
+        cargo = os.path.join(cargo_bin, "cargo")
+        with open(cargo, "w", encoding="utf-8") as f:
+            f.write(STUB_COV_CARGO)
+        os.chmod(cargo, 0o755)
+        self.out = os.path.join(self.d, "out")
+        os.makedirs(self.out)
+        self.args_file = os.path.join(self.d, "cov-args.txt")
+        self.env_file = os.path.join(self.d, "cov-env.txt")
+
+    def run_cov(self, **extra):
+        env = dict(
+            os.environ,
+            REPORT_NO_TOOLS="1",
+            REPORT_OUT=self.out,
+            HOME=self.d,
+            GITHUB_ACTIONS="",
+            STUB_ARGS=self.args_file,
+            STUB_ENV=self.env_file,
+            STUB_ROOT=ROOT,
+        )
+        env.update(extra)
+        return subprocess.run(["bash", REPORT, "coverage"], env=env, capture_output=True, text=True, timeout=60)
+
+    def test_shards_cover_every_workspace_crate_exactly_once(self):
+        import re
+        with open(os.path.join(ROOT, "Cargo.toml"), encoding="utf-8") as fh:
+            cargo_toml = fh.read()
+        members = re.findall(r'"crates/(gx-[^"]+)"', cargo_toml)
+        with open(REPORT, encoding="utf-8") as fh:
+            report_src = fh.read()
+        m = re.search(r"COVERAGE_SHARDS=\((.*?)\)", report_src, re.S)
+        self.assertIsNotNone(m, "COVERAGE_SHARDS not found in report.sh")
+        shards = re.findall(r'"([^"]+)"', m.group(1))
+        self.assertGreaterEqual(len(shards), 4)
+        seen = [c for shard in shards for c in shard.split()]
+        self.assertEqual(len(seen), len(set(seen)), f"duplicate crate in COVERAGE_SHARDS: {seen}")
+        self.assertEqual(set(seen), set(members), "COVERAGE_SHARDS must match Cargo.toml workspace members")
+
+    def test_rotation_picks_different_shards_and_never_runs_workspace(self):
+        p0 = self.run_cov(REPORT_HEAD_TIME="0")
+        self.assertEqual(p0.returncode, 0, p0.stdout + p0.stderr)
+        self.assertIn("coverage: shard 0/12 (crates: gx-core)", p0.stdout)
+        self.assertIn("coverage: gx-state", p0.stdout)
+        self.assertIn("coverage: total", p0.stdout)
+        with open(self.args_file, encoding="utf-8") as f:
+            args0 = f.read().splitlines()
+        self.assertNotIn("--workspace", args0)
+        self.assertIn("-p", args0)
+        self.assertEqual(args0[args0.index("-p") + 1], "gx-core")
+        with open(self.env_file, encoding="utf-8") as f:
+            self.assertEqual(f.read().strip(), "CARGO_INCREMENTAL=0")
+
+        # Next 3-hour slot moves to shard 1.
+        p1 = self.run_cov(REPORT_HEAD_TIME="10800")
+        self.assertEqual(p1.returncode, 0, p1.stdout)
+        self.assertIn("coverage: shard 1/12 (crates: gx-scenario)", p1.stdout)
+
+        # Explicit shard override works.
+        p5 = self.run_cov(REPORT_COVERAGE_SHARD="9")
+        self.assertEqual(p5.returncode, 0, p5.stdout)
+        self.assertIn("coverage: shard 9/12 (crates: gx-state gx-prog gx-alloc gx-simd)", p5.stdout)
+
+    def test_timeout_error_or_zero_lines_fails(self):
+        p = self.run_cov(STUB_COV_MODE="hang", COVERAGE_DEADLINE="1", REPORT_COVERAGE_SHARD="9")
+        self.assertEqual(p.returncode, 1, p.stdout)
+        self.assertIn("coverage: FAIL: stopped at the 1s deadline", p.stdout)
+        self.assertIn("report: FAIL", p.stdout)
+
+        p = self.run_cov(STUB_COV_MODE="fail", REPORT_COVERAGE_SHARD="9")
+        self.assertEqual(p.returncode, 1, p.stdout)
+        self.assertIn("coverage: FAIL: cargo llvm-cov exit 101", p.stdout)
+
+        p = self.run_cov(STUB_COV_MODE="zero", REPORT_COVERAGE_SHARD="9")
+        self.assertEqual(p.returncode, 1, p.stdout)
+        self.assertIn("coverage: FAIL: 0 lines measured", p.stdout)
 
 
 if __name__ == "__main__":

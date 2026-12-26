@@ -111,8 +111,9 @@ covered survivor means the branch executed but no `[expect]` fact checked its ef
 Every workflow job carries a 10-minute cap ([23](23-merge-queue.md)), and coverage stays well inside it
 without raising timeouts. Instrumented drivers build once in release mode with LTO disabled and 16
 codegen units into a dedicated `target/coverage/build/` directory so build artefacts do not thrash
-regular cargo builds; `gx-ledger --run-only` and fixed-seed `gx-bench --random-game` runs complete
-in seconds.
+regular cargo builds; the scenario files are dealt out to one `gx-ledger --files` process per job
+(threads in one process share the counters and slow each other down), and each file has to print a pass.
+The fixed-seed `gx-bench --random-game` runs complete in seconds.
 
 Raw `.profraw` files are merged per input and deleted in the same step to keep disk use bounded.
 Measurement runs in the pins workflow rather than on every pull request, while `coverage.py --check`

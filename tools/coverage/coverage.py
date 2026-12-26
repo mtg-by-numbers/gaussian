@@ -26,6 +26,7 @@ import sys
 import time
 import tomllib
 import zlib
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -143,6 +144,7 @@ def load_inputs(path=DEFAULT_INPUTS):
             "binary": str(cfg["binary"]),
             "args": [str(a) for a in cfg.get("args", [])],
             "runs": [[str(x) for x in pair] for pair in cfg["runs"]] if "runs" in cfg else None,
+            "files": str(cfg["files"]) if "files" in cfg else None,
             "skip_marker": str(cfg["skip_marker"]) if "skip_marker" in cfg else None,
         }
     return inputs
@@ -382,18 +384,51 @@ def _raw_profraws(raw_dir, name):
     ]
 
 
+def run_shares(name, cfg, bin_path, env, root):
+    """Run the binary over the files of `cfg`, dealt out to one process for each job.
+
+    Threads of one process count in the same memory, which made four of them slower than one.
+    Every file has to get its own line `<file> TAB pass`.
+    """
+    files = [p.relative_to(root).as_posix() for p in sorted(root.glob(cfg["files"]))]
+    if not files:
+        raise RuntimeError(f"input {name!r}: no file matches {cfg['files']!r}")
+    shares = min(int(job_budget()), len(files))
+    t0 = time.monotonic()
+
+    def run(share):
+        cmd = [str(bin_path), *cfg["args"], *files[share::shares]]
+        return subprocess.run(cmd, cwd=str(root), env=env, capture_output=True, text=True)
+
+    with ThreadPoolExecutor(shares) as pool:
+        done = list(pool.map(run, range(shares)))
+    for p in done:
+        if p.returncode != 0:
+            sys.stderr.write((p.stderr or "")[-2000:])
+            raise RuntimeError(f"input {name!r} failed (exit {p.returncode})")
+    lines = [line.split("\t") for p in done for line in p.stdout.splitlines()]
+    passed = {cols[0] for cols in lines if cols[1:2] == ["pass"]}
+    bad = [f for f in files if f not in passed]
+    if bad:
+        raise RuntimeError(f"input {name!r}: {len(bad)} files did not pass, the first is {bad[0]}")
+    print(f"coverage: step run:{name} {time.monotonic() - t0:.2f}s ({len(files)} files, {shares} processes)")
+
+
 def run_input(name, cfg, release_dir, raw_dir, root=ROOT):
     """Run one corpus input, returning ('ok'|'skipped', binary_path)."""
     bin_path = release_dir / cfg["binary"]
     if not bin_path.is_file():
         raise RuntimeError(f"built binary missing: {bin_path}")
+    env = dict(os.environ)
+    env["LLVM_PROFILE_FILE"] = str(raw_dir / f"{name}-%p-%m.profraw")
+    if cfg.get("files"):
+        run_shares(name, cfg, bin_path, env, root)
+        return ("ok", bin_path)
     invocations = (
         [[str(bin_path), *cfg["args"], *pair] for pair in cfg["runs"]]
         if cfg["runs"] is not None
         else [[str(bin_path), *cfg["args"]]]
     )
-    env = dict(os.environ)
-    env["LLVM_PROFILE_FILE"] = str(raw_dir / f"{name}-%p-%m.profraw")
     marker = cfg.get("skip_marker")
     t0 = time.monotonic()
     skipped_line = None

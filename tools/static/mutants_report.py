@@ -257,15 +257,57 @@ def print_grouped_survivors(survivors):
         print(f"    {loc}{op}")
 
 
+
+def merge_summaries(paths, out_path):
+    """Sum tried, survived and expected across per-shard mutants-summary.txt files."""
+    tried = survived = expected = 0
+    saw_baseline_failed = False
+    used = 0
+    for p in paths:
+        text = read_text(p)
+        if not text:
+            continue
+        used += 1
+        kv = dict(line.split("=", 1) for line in text.splitlines() if "=" in line)
+        st = kv.get("status", "")
+        if st == "baseline-failed":
+            saw_baseline_failed = True
+        try:
+            tried += int(kv.get("tried", "0") or 0)
+            survived += int(kv.get("survived", "0") or 0)
+            expected += int(kv.get("expected", "0") or 0)
+        except ValueError:
+            pass
+    if tried > 0:
+        status = "ok"
+    elif saw_baseline_failed:
+        status = "baseline-failed"
+    else:
+        status = "none-tested"
+    if out_path:
+        os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+        with open(out_path, "w", encoding="utf-8") as fh:
+            fh.write(f"status={status}\ntried={tried}\nsurvived={survived}\nexpected={expected}\n")
+    print(f"mutants: merged {used} shard(s): status={status} tried={tried} survived={survived} expected={expected}")
+    return 0
+
+
 def main(argv):
     ap = argparse.ArgumentParser(description="Summarise cargo-mutants outcomes.")
-    ap.add_argument("--out-dir", required=True, help="report output directory (contains mutants.out/)")
-    ap.add_argument("--shard", required=True, help="shard identifier K/N")
+    ap.add_argument("--out-dir", default="", help="report output directory (contains mutants.out/)")
+    ap.add_argument("--shard", default="", help="shard identifier K/N")
     ap.add_argument("--expected", type=int, default=0, help="expected mutants in shard")
     ap.add_argument("--timed-out", action="store_true", help="cargo-mutants stopped at inner deadline")
     ap.add_argument("--baseline-failed", action="store_true", help="unmutated baseline command failed")
     ap.add_argument("--tsv", default="", help="path to write mutants-survivors.tsv")
+    ap.add_argument("--merge", nargs="*", default=None, help="merge per-shard mutants-summary.txt files")
+    ap.add_argument("--merge-out", default="", help="output path for merged mutants-summary.txt")
     args = ap.parse_args(argv)
+
+    if args.merge is not None:
+        return merge_summaries(args.merge, args.merge_out)
+    if not args.out_dir or not args.shard:
+        ap.error("--out-dir and --shard are required unless --merge is given")
 
     out_dir = args.out_dir
     mutants_out = os.path.join(out_dir, "mutants.out")

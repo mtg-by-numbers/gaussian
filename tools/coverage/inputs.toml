@@ -1,11 +1,13 @@
 # Corpus inputs for tools/coverage/coverage.py.
 # Each table names one input: the workspace package and binary it runs, its
-# command arguments, and an optional fixed list of extra argument pairs.
+# command arguments, and optionally a fixed list of extra argument pairs, or the files it is
+# given: these are dealt out to one process for each job.
 
 [scenarios]
 package = "gx-scenario"
 binary = "gx-ledger"
-args = ["--run-only"]
+args = ["--files"]
+files = "scenarios/**/*.scn"
 
 [games]
 package = "gx-bench"

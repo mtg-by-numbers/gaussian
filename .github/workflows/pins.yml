@@ -79,8 +79,8 @@
 #           pins merge (D-PINS-HOURLY): the first run after the hour does.
 #   The analytics page is measured when Pages publishes (pages.yml `measure`), never committed here:
 #   a committed snapshot chased main through the queue and left the site hours stale (12-01).
-# It runs after each push to main that touches code (census, stream, coverage and the M1 floors; never
-# the bench) and on demand: opsd's dispatch once a day is the bench run. GitHub's schedule is not
+# It runs once a day, when opsd dispatches it, and by hand; never after a push: each merge then cost a run
+# and a pull request of the bot, which no merge waits for. GitHub's schedule is not
 # used for it: the old `41 */2` cron fired about four times a day out of twelve, up to 70 minutes late
 # (#3019), while opsd's backstop dispatch has kept a 2-hour beat. One run of each kind at a time (push,
 # and manual), a newer run waiting rather than cancelling, so a steady stream of merges never starves the bench.
@@ -88,22 +88,7 @@
 name: pins
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "crates/**"
-      - "Cargo.lock"
-      - "tools/cards/**"
-      # what the bench builds besides crates (tools/bench/paths.py EXTRA); the census job
-      # decides whether a change moved a count.
-      - "Cargo.toml"
-      - "rust-toolchain.toml"
-      - ".cargo/**"
-      - "tools/gen/**"
-      - "tools/bench/**"
-      - "tools/coverage/**"
-      - "scenarios/**"
-      - "alloc/**"
+  # Not on a push to main: a run and the bot's pull request cost about 25 runner minutes for each merge.
   # No schedule: opsd dispatches the bench run once a day at 07:00 UTC (gaussian-ops D-BENCH-DAILY-1221).
   workflow_dispatch:
 

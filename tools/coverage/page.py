@@ -32,7 +32,7 @@ TREND_SVG = "coverage-trend.svg"
 CHART_FILES = (BY_CRATE_SVG, TREND_SVG)
 
 INPUT_DESCRIPTIONS = {
-    "scenarios": "`gx-ledger --run-only` over the scenario corpus (`scenarios/**/*.scn`)",
+    "scenarios": "`gx-ledger --files` over the scenario corpus (`scenarios/**/*.scn`), dealt out to one process per job",
     "games": "`gx-bench --random-game` over fixed seeded four-seat games (skips when the face release is absent)",
 }
 

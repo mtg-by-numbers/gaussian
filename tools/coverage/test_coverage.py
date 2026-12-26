@@ -49,7 +49,8 @@ class InputsTests(unittest.TestCase):
         self.assertEqual(list(inputs.keys()), ["scenarios", "games"])
         self.assertEqual(inputs["scenarios"]["package"], "gx-scenario")
         self.assertEqual(inputs["scenarios"]["binary"], "gx-ledger")
-        self.assertEqual(inputs["scenarios"]["args"], ["--run-only"])
+        self.assertEqual(inputs["scenarios"]["args"], ["--files"])
+        self.assertEqual(inputs["scenarios"]["files"], "scenarios/**/*.scn")
         self.assertIsNone(inputs["scenarios"]["runs"])
 
         self.assertEqual(inputs["games"]["package"], "gx-bench")
@@ -262,6 +263,34 @@ class MissingToolsSkipTests(unittest.TestCase):
             self.assertIn("SKIP input games", buf.getvalue())
             self.assertIn("random_game: SKIP", buf.getvalue())
 
+    def test_files_are_dealt_out_and_each_has_to_pass(self):
+        with WorkspaceTempDir("shares") as tmp:
+            (tmp / "scn").mkdir()
+            for i in range(5):
+                (tmp / "scn" / f"{i}.scn").write_text("", encoding="utf-8")
+            (tmp / "bin").write_text("", encoding="utf-8")
+            cfg = {"binary": "bin", "args": ["--files"], "runs": None, "files": "scn/*.scn"}
+            asked = []
+
+            def play(verdict):
+                def run(cmd, **_):
+                    asked.append(cmd[2:])
+                    out = "".join(f"{f}\t{verdict(f)}\t-\t-\n" for f in cmd[2:])
+                    return mock.Mock(returncode=0, stdout=out, stderr="")
+
+                with (
+                    mock.patch.object(cov, "job_budget", return_value="2"),
+                    mock.patch.object(cov.subprocess, "run", side_effect=run),
+                    contextlib.redirect_stdout(io.StringIO()),
+                ):
+                    return cov.run_input("scenarios", cfg, tmp, tmp, root=tmp)[0]
+
+            self.assertEqual(play(lambda f: "pass"), "ok")
+            self.assertEqual(sorted(map(len, asked)), [2, 3])
+            self.assertEqual(sorted(sum(asked, [])), [f"scn/{i}.scn" for i in range(5)])
+            with self.assertRaisesRegex(RuntimeError, "1 files did not pass.*3.scn"):
+                play(lambda f: "fail" if "3" in f else "pass")
+
     def test_measure_rejects_unknown_only_input(self):
         with WorkspaceTempDir("unknown-only") as tmp:
             bin_dir = tmp / "lib" / "rustlib" / "x86_64-unknown-linux-gnu" / "bin"
@@ -290,7 +319,7 @@ class MissingToolsSkipTests(unittest.TestCase):
                 "scenarios": {
                     "package": "gx-scenario",
                     "binary": "gx-ledger",
-                    "args": ["--run-only"],
+                    "args": ["--files"],
                     "runs": None,
                     "skip_marker": None,
                 },
