@@ -29,6 +29,10 @@ pub struct Next<'a> {
     pub first: Option<First>,
     /// The abilities announced and not yet paid for, the outermost first; each by its rows, a bit each.
     pub begun: &'a [u64],
+    /// For each of them the row that has its ability beside those of other types, a bit; 0 for none. Such a
+    /// row is one ability that adds one of several types, or as many abilities, and does not say which: one
+    /// ability is not begun again before it has resolved (CR 605.3c), another can be.
+    pub beside: &'a [u64],
     /// The last of them is announced now: the game does not have it under way yet.
     pub fresh: bool,
     /// Rows among them that nobody uses again once they are paid for: a limit on their uses is reached.
@@ -54,6 +58,7 @@ impl<'a> Next<'a> {
     pub const NONE: Self = Self {
         first: None,
         begun: &[],
+        beside: &[],
         fresh: false,
         last: 0,
         gone: 0,
@@ -74,6 +79,12 @@ impl<'a> Next<'a> {
     pub(super) fn place(&self, owe: u8, i: usize) -> Option<usize> {
         let mine = |b: &u64| b >> i & 1 != 0;
         self.begun.iter().take(owe.into()).position(mine)
+    }
+
+    /// Whether nobody can tell if row `i` may be begun while the first `owe` abilities are under way
+    /// ([`Self::beside`]).
+    pub(super) fn unsure(&self, owe: u8, i: usize) -> bool {
+        self.beside.iter().take(owe.into()).any(|b| b >> i & 1 != 0)
     }
 
     /// Whether the way has gone on with an ability that the rules code has under way.
@@ -97,17 +108,36 @@ pub fn search_next(ask: &Ask, next: &Next, real: Option<&mut dyn Real>) -> Told 
     let Some(real) = real else {
         return match next.none() {
             true => search(ask, None),
-            false => divide::each(ask, |ask| alone(ask, *next, &mut plan)),
+            false => divide::each(ask, |ask| known(next, |next| alone(ask, next, &mut plan))),
         };
     };
     divide::each(ask, |ask| {
-        let mut run = Run::new(&mut *real);
-        let answer = deep(ask, *next, &mut plan, &mut run, &mut [0; SEEN]);
-        Told {
-            answer,
-            positions: run.positions,
-        }
+        let (mut run, mut seen) = (Run::new(&mut *real), [0; SEEN]);
+        known(next, |next| {
+            let answer = deep(ask, next, &mut plan, &mut run, &mut seen);
+            Told {
+                answer,
+                positions: run.positions,
+            }
+        })
     })
+}
+
+/// What `search` says of the ways with `next`: of those that are surely allowed, and where none of them pays
+/// and one of the others does, that it is not known ([`Next::beside`]).
+fn known(next: &Next, mut search: impl FnMut(Next) -> Told) -> Told {
+    let told = search(*next);
+    if told.answer != Answer::No || next.beside.iter().all(|b| *b == 0) {
+        return told;
+    }
+    let mut told = search(Next {
+        beside: &[],
+        ..*next
+    });
+    if told.answer == Answer::Yes {
+        told.answer = Answer::Limit(Why::Open);
+    }
+    told
 }
 
 /// The end of `ask` and what can still come, and what it means when nothing pays. `gone`: [`Next::gone`].
@@ -136,7 +166,12 @@ impl Search<'_, '_> {
     pub(super) fn can_be_next(&self, p: &Pos, i: usize, r: &Row) -> bool {
         match self.next.place(p.owe, i) {
             Some(k) => k + 1 == usize::from(p.owe),
-            None => self.useful(r) && p.left & bit(r.obj) == 0 && self.next.last >> i & 1 == 0,
+            None => {
+                self.useful(r)
+                    && p.left & bit(r.obj) == 0
+                    && self.next.last >> i & 1 == 0
+                    && !self.next.unsure(p.owe, i)
+            }
         }
     }
 

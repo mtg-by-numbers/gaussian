@@ -1696,6 +1696,11 @@ ability) and `payment::table::State` (120 bytes, the position).
 - Abilities of one source, one after the other, that differ only in the type of their mana, in the
   order of the types, share a row. The ability for a type is then the row's own plus the number of
   the row's types below it.
+  In a payment window the ability asked about gets a row for its own type: in place of the shared one if
+  its source is used once, beside it if it can be used again (`window::rows_of`). No row says whether the
+  shared one is one ability with a choice of types or as many abilities. One is not begun again before it
+  has resolved (CR 605.3c), another can be. So where nothing pays but a use of the shared row inside the
+  one beside it, the answer is "not known" (`Next::beside`).
 - A forage is two rows of one ability, one that gives up a permanent and one that exiles cards of the
   graveyard (CR 701.61a; `parts::ways`).
 - What a row cannot hold makes it **open**: a second pick part, a sum, X, a counter put, a
