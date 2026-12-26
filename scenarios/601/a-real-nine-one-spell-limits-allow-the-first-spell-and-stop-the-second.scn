@@ -1,0 +1,36 @@
+# Nine permanents with the same limit: the first spell of the turn may be cast, the
+# second may not, and the game goes on whatever their number is.
+scenario a-real-nine-one-spell-limits-allow-the-first-spell-and-stop-the-second
+cites 601.3 101.2
+source cr-rule 601.3
+seats 2
+format duel
+tag cast prohibition oracle
+def "Limit Rule" oracle 53e88e64-6f82-4154-a66e-6aeb0154b368
+def "Burn Instant" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Land R" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+autopay
+card p1 battlefield "Limit Rule" x 9
+card p1 battlefield "Limit Rule" as @tenth
+card p1 battlefield "Land R" x 4
+card p1 hand "Burn Instant" as @b1
+card p1 hand "Burn Instant" as @b2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+castable @b1
+castable @b2
+
+[actions]
+p1 cast @b1 target p2
+p1 pass
+p2 pass
+
+[expect]
+life p2 18
+not-castable @b2

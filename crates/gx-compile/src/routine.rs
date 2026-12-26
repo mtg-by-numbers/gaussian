@@ -256,10 +256,11 @@ pub(crate) struct Text<'s> {
     /// result into `ctx.x` (`spell_legs::MATCHES`, CR 400.7j, 608.2h): the
     /// filters tested, the first the lowest bit.
     paid_cond: Vec<gx_ir::filter::Filter>,
-    /// True while emitting the arms of a simultaneous union batch (CR 608.2f):
-    /// inner loops omit `BATCH_OPEN`/`BATCH_CLOSE` and single-object arms are
-    /// deduplicated without clobbering target registers.
+    /// True while a `BATCH_OPEN` is open (inner loops omit nested `BATCH_OPEN`/`BATCH_CLOSE`).
     batched: bool,
+    /// True only inside a CR 608.2f union batch (`flow::batch_if`), where each
+    /// seat is acted on at most once via `batch_seats`.
+    dedup_seats: bool,
     /// Single-object arms already emitted in the current simultaneous batch.
     batch_ones: Vec<ObjRef>,
     /// All single-object arms in the current simultaneous batch, excluded from
@@ -538,14 +539,15 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
     Ok(())
 }
 
-/// `DRAW`, `MILL`, `GAIN_LIFE` or `LOSE_LIFE` of `n` for each seat of `p`
-/// (CR 121.1, 701.17a, 119.1); draws and mills always run batched.
+/// `DRAW`, `MILL`, `GAIN_LIFE`, `LOSE_LIFE` or `SET_LIFE` of `n` for each seat
+/// of `p` (CR 121.1, 701.17a, 119.1, 119.5); draws and mills always run batched.
 fn seat_line(e: &Effect, alone: bool, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let (name, p, n, alone) = match e {
         Effect::Draw(p, n) => ("DRAW", p, n, true),
         Effect::Mill(p, n) => ("MILL", p, n, true),
         Effect::GainLife(p, n) => ("GAIN_LIFE", p, n, alone),
         Effect::LoseLife(p, n) => ("LOSE_LIFE", p, n, alone),
+        Effect::SetLife(p, n) => ("SET_LIFE", p, n, alone),
         _ => return Err("compile:not a seat line".into()),
     };
     if let Effect::Draw(p, n) = e
@@ -674,6 +676,7 @@ fn new_text<'s>(
         paid_object: held_once.2,
         paid_cond: targets::paid_cond(b).map_or_else(Vec::new, |(_, fs)| fs),
         batched: false,
+        dedup_seats: false,
         batch_ones: Vec::new(),
         batch_zone_skip: Vec::new(),
         batch_seats: Vec::new(),

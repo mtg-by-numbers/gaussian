@@ -1,0 +1,134 @@
+# Planeswalker (Oracle id 3c037103-5af0-40a8-bbbe-7f3f5958b6e9): -10 sets target
+# player's life total to 1; -3 with an illegal target gives no Treasure (CR 608.2b),
+# while an indestructible target survives and still gives a Treasure (CR 702.12b);
+# +2 creates a 2/2 Pirate token with menace (both tokens' abilities exercised).
+# Helpers: 2/2 (14c8f55d), indestructible artifact creature (f90fe86c), destroy
+# (938b4e2c), 1-mana bolt (4457ed35).
+scenario a-real-planeswalker-traps-and-set-life-one
+cites 702.12b
+source cr-rule 119.5
+seats 2
+format duel
+tag life loyalty activate oracle
+def "Dread Captain" oracle 3c037103-5af0-40a8-bbbe-7f3f5958b6e9
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Automaton" oracle f90fe86c-5cca-483b-93c2-6e856fa01c88
+def "Dark Kill" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+life p1 20
+life p2 20
+await @treasure "0/0"
+await @pirate "2/2"
+card p1 battlefield "Dread Captain" as @pw0 counter loyalty 10
+card p1 hand "Dread Captain" as @pw1
+card p1 hand "Dread Captain" as @pw2
+card p1 hand "Dread Captain" as @pw3
+card p2 battlefield "Plain Bear" as @bear
+card p2 battlefield "Stand-in Automaton" as @myr
+card p1 hand "Dark Kill" as @kill
+card p1 hand "Stand-in Bolt" as @bolt
+mana p1 {13}{B}{B}{B}{B}{B}{G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+# 1. Activate -10 on p2: p2's life becomes 1 (loses 19); @pw0 dies at 0 loyalty.
+p1 activate @pw0 ability 2 target p2
+p1 pass
+p2 pass
+
+[expect]
+zone @pw0 graveyard
+life p2 1
+events LoseLife 1
+
+[actions]
+# 2. Cast @pw1, activate -3 on @bear, kill @bear in response -> fizzles, no Treasure.
+p1 cast @pw1
+p1 pass
+p2 pass
+p1 activate @pw1 ability 1 target @bear
+p1 cast @kill target @bear
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @bear graveyard
+counter @pw1 loyalty 3
+count p1 battlefield 1
+
+[actions]
+# 3. Cast @pw2 (keep @pw2), activate -3 on indestructible @myr -> @myr survives
+# and p1 still gets a Treasure.
+p1 cast @pw2
+p1 pass
+p2 pass
+p1 choose @pw2
+p1 activate @pw2 ability 1 target @myr
+p1 pass
+p2 pass
+
+[expect]
+zone @myr battlefield
+count p1 battlefield 2
+
+[actions]
+# 4. Cast @pw3 (keep @pw3), activate +2 -> loyalty 8 and creates 2/2 Pirate token.
+p1 cast @pw3
+p1 pass
+p2 pass
+p1 choose @pw3
+p1 activate @pw3 ability 0
+p1 pass
+p2 pass
+
+[expect]
+counter @pw3 loyalty 8
+count p1 battlefield 3
+subtype @treasure Treasure
+subtype @pirate Pirate
+power @pirate 2
+toughness @pirate 2
+
+[actions]
+# 5. Exercise Treasure's mana ability ({T}, Sacrifice: add {R}) to cast @bolt on @myr.
+p1 activate @treasure ability 3
+p1 cast @bolt target @myr
+p1 pass
+p2 pass
+
+[expect]
+zone @bolt graveyard
+zone @myr battlefield
+count p1 battlefield 2
+
+[actions]
+# 6. Next p1 combat: @pirate attacks p2; p2's lone @myr cannot block menace.
+p1 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @pirate p2
+p1 pass
+p2 pass
+
+[expect]
+not-offered block @myr @pirate
+decision p1 priority blockers
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 -1
+winner p1

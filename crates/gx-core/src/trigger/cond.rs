@@ -28,7 +28,7 @@ mod arms;
 mod view;
 
 pub(crate) use arms::source_cast_x;
-pub(crate) use view::holds_view;
+pub(crate) use view::{holds_view, holds_view_for};
 mod compare;
 mod damage;
 mod distinct;
@@ -499,6 +499,12 @@ fn event_seat<G: EmitStore + ?Sized>(
     }
 }
 
+/// Whether the turn plan cursor is in the combat phase (CR 506.1).
+pub(super) fn during_combat<G: EmitStore + ?Sized>(g: &mut G) -> bool {
+    (crate::control::step::id::BEGIN_COMBAT..=crate::control::step::id::END_COMBAT)
+        .contains(&g.regions().turn_plan.cursor)
+}
+
 /// Whether [`cond::ACTIVE`] holds (CR 102.1, 603.4): `value` bit 0 is
 /// "is / is not"; bit 1 set compares the event's seat ("that player",
 /// CR 603.2) instead of the controller. Engine point: the test always holds.
@@ -774,17 +780,13 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         // CR 500.1, 603.4: the turn plan's cursor names the step now, which
         // is the step the event occurred in (an event is tested as it occurs).
         cond::STEP => i16::from(g.regions().turn_plan.cursor) == c.value,
+        cond::DURING_COMBAT => during_combat(g),
         // CR 603.4, 726.2: "if you're the monarch", the controller's own
         // designation bit when the event occurs (`prop::MONARCH` reads the
         // same bit on resolution). Engine point: the test always holds.
         cond::MONARCH => monarch_row(g, ctl),
         cond::CITYS_BLESSING => blessed_row(g, ctl),
-        // CR 603.4, 500.4: a this-turn tally when the event occurs, the same
-        // read `GET_TALLY` makes as the ability resolves.
-        cond::TURN_HISTORY => c.tally_id().is_some_and(|id| {
-            gx_prog::spell::tally::assert_read(prog.tally_reads(), id);
-            some_player::turn_history(g, c, ctl, id)
-        }),
+        cond::TURN_HISTORY => some_player::row_holds(g, &v, prog, c, ctl, ev),
         // CR 508.1, 508.4, 603.4: "if you attacked this turn" (value 1) or
         // "if you didn't" (value 0), when the event occurs.
         cond::ATTACKED_THIS_TURN => attacked_this_turn(g, ctl) == (c.value != 0),

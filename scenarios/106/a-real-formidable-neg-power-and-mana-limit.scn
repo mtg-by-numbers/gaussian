@@ -1,0 +1,75 @@
+# Creature with creature-only mana and Formidable life-setting (Oracle id
+# ca405696-8c30-4c01-bf90-11cdf8837942): negative power lowers total power
+# below 8; creature-only mana cannot cast noncreatures (CR 106.6); dropping
+# total power below 8 in response does not stop resolution (CR 119.5, 608.2h).
+# Helpers: 4/4 (3191c6ca-4d25-4ba3-bfe1-4aeab1295573), 2/2 (14c8f55d-d177-4c25-a931-ebeb9e6062a0),
+# shrink (4c2059d5-9a2e-4b89-a617-9125eb0cd570), removal (938b4e2c-88d9-4637-bc00-e228920c9a78).
+scenario a-real-formidable-neg-power-and-mana-limit
+cites 106.6
+source cr-rule 119.5
+seats 2
+format duel
+tag life activate mana oracle
+def "Woodland Elder" oracle ca405696-8c30-4c01-bf90-11cdf8837942
+def "Tall Brute" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Blue Chill" oracle 4c2059d5-9a2e-4b89-a617-9125eb0cd570
+def "Dark Kill" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+life p1 2
+life p2 20
+card p1 battlefield "Woodland Elder" as @e1
+card p1 battlefield "Woodland Elder" as @e2
+card p1 battlefield "Tall Brute" as @b1
+card p1 battlefield "Plain Bear" as @bear
+card p1 hand "Blue Chill" as @chill1
+card p1 hand "Blue Chill" as @chill2
+card p1 hand "Tall Brute" as @b2
+card p2 hand "Dark Kill" as @kill
+mana p1 {11}{G}{G}{G}{G}{U}
+mana p2 {1}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+# Shrink @bear (2/2 -> -3/2): total power = 2 + 2 + 4 + (-3) = 5 < 8.
+p1 cast @chill1 target @bear
+p1 pass
+p2 pass
+
+[expect]
+power @bear -3
+not-offered activate @e2 1
+
+[actions]
+# Tap @e1 for two {U} creature-only mana: cannot cast noncreature @chill2.
+p1 activate @e1 ability 0
+p1 choose 1
+p1 choose 1
+
+[expect]
+not-offered cast @chill2
+
+[actions]
+# Cast @b2 (4/4, using creature-only {U}{U} + {G}{G}): total power = 9 >= 8.
+# Activate @e2 Formidable; p2 kills @b1 in response (power drops to 5 < 8) ->
+# Formidable still resolves: p1 -> 4 creatures (life 4), p2 -> 0 (life 0, loses).
+p1 cast @b2
+p1 pass
+p2 pass
+p1 activate @e2 ability 1
+p1 pass
+p2 cast @kill target @b1
+p2 pass
+p1 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @b1 graveyard
+life p1 4
+life p2 0
+winner p1

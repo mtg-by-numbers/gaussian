@@ -397,14 +397,20 @@ pub(super) fn abilities<'a>(
 
 /// Compiles a replacement or prevention ability onto `row` (CR 614.1, 615.1).
 fn repl_row(r: &gx_ir::ability::Repl, st: &Subtypes, row: &mut Row) -> Result<(), Refusal> {
-    if let gx_ir::ability::Repl::CantCast { who, spells } = r {
-        return crate::player_rule::ban((*who, spells), st, &mut row.player_rules);
+    use gx_ir::ability::Repl;
+    if let Repl::CantCast { who, spells } = r {
+        return crate::player_rule::ban((*who, spells), None, st, row);
     }
-    if let gx_ir::ability::Repl::SkipStep { who, step } = r {
+    if let Repl::When { cond, repl } = r
+        && let Repl::CantCast { who, spells } = &**repl
+    {
+        return crate::player_rule::ban((*who, spells), Some(cond), st, row);
+    }
+    if let Repl::SkipStep { who, step } = r {
         return crate::player_rule::skip_step((*who, *step), None, st, row);
     }
-    if let gx_ir::ability::Repl::When { cond, repl } = r
-        && let gx_ir::ability::Repl::SkipStep { who, step } = &**repl
+    if let Repl::When { cond, repl } = r
+        && let Repl::SkipStep { who, step } = &**repl
     {
         return crate::player_rule::skip_step((*who, *step), Some(cond), st, row);
     }
