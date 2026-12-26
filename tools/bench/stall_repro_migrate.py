@@ -135,6 +135,11 @@ def migrate(old, schema, tag, version):
 PENDING, ROW = 17, 24
 
 
+def mask_bytes(rows):
+    """Bytes of a free mask of `rows` rows: whole pairs of 32-bit words (gx_state::store::mask_words)."""
+    return 8 * ((rows + 63) // 64)
+
+
 def in_use(mask, rows):
     """The rows below `rows` whose bit in the free mask is clear, ascending."""
     return [i for i in range(rows) if not mask[i // 8] >> (i % 8) & 1]
@@ -149,8 +154,9 @@ def sparse(old, schema, version, rows):
     (mask,) = [p for t, _, _, p in old_frames if t == PENDING + 1]
     had = len(table) // ROW
     assert had <= rows, "the table did not shrink"
+    assert len(mask) == mask_bytes(had), "the old mask is as wide as this script says"
     used = in_use(mask, had)
-    free = bytearray(4 * ((rows + 31) // 32))
+    free = bytearray(mask_bytes(rows))
     for i in range(rows):
         if i not in used:
             free[i // 8] |= 1 << (i % 8)
@@ -183,7 +189,7 @@ def check_sparse(name, old, new, schema, version, rows):
             assert nf[t - (t > PENDING)] == (v, p), f"section {t} moved"
     table, mask = old_at[PENDING][1], old_at[PENDING + 1][1]
     v, p = nf[PENDING]
-    wide = 4 * ((rows + 31) // 32)
+    wide = mask_bytes(rows)
     used = in_use(p[:wide], rows)
     assert v == version and used == in_use(mask, len(table) // ROW), "the same rows are in use"
     assert not any(p[i // 8] >> (i % 8) & 1 for i in range(rows, 8 * wide)), "padding bits are zero"
