@@ -30,6 +30,7 @@ use super::table::{OBJS, OWN, PLAIN, Play, ROWS, Row, Seat, Set, State, flag, ho
 
 mod ahead;
 mod deep;
+mod divide;
 mod end;
 mod fit;
 mod like;
@@ -109,7 +110,12 @@ pub struct Told {
 }
 
 /// Whether `ask` can be paid. On a yes, `plan` is how.
-pub fn search(ask: &Ask, plan: Option<&mut Plan>) -> Told {
+pub fn search(ask: &Ask, mut plan: Option<&mut Plan>) -> Told {
+    divide::each(ask, |ask| one_way(ask, plan.as_deref_mut()))
+}
+
+/// [`search`] with every part of its own cost settled.
+fn one_way(ask: &Ask, plan: Option<&mut Plan>) -> Told {
     let told = |answer| Told {
         answer,
         positions: 0,
@@ -693,9 +699,6 @@ impl Search<'_, '_> {
             self.why = self.why.or(Some(Why::Open));
             return false;
         }
-        if t.open && !self.guess {
-            return self.make(q, t);
-        }
         let gain = self.gain_of(t.add);
         let types = match gain.how {
             how::EACH => 0,
@@ -707,12 +710,17 @@ impl Search<'_, '_> {
             if set & !gain.mask != 0 || set.count_ones() != types || self.worse(&gain, set) {
                 continue;
             }
-            gain.add(&mut q.units, set);
             self.path.step(t.depth, t.row, t.picks, set);
             let m = self.path.m;
-            if self.go(q, t.depth + 1) {
+            let paid = if t.open && !self.guess {
+                self.make(q, t, set)
+            } else {
+                gain.add(&mut q.units, set);
+                self.go(q, t.depth + 1)
+            };
+            if paid {
                 q.units = before;
-                self.begins(q, t, m);
+                self.begins(q, t, (m, set));
                 return true;
             }
             q.units = before;

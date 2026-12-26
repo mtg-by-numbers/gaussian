@@ -1,0 +1,23 @@
+# An ability costs {2} and a forage (CR 701.61a). The only source of two mana forages as well, and three
+# cards lie in the graveyard with no Food anywhere: they are exiled for one of the two (CR 118.3, 602.2b).
+scenario an-ability-that-forages-is-not-offered-when-its-mana-forages-with-the-same-cards
+cites 701.61a 118.3
+source cr-rule 701.61a
+seats 2
+format duel
+tag keyword cost activate mana oracle
+def "Snack Forager" oracle 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5
+def "Seed Keeper" oracle 312c7a7b-2084-42b0-9b13-0a6d3e43a73d
+def "Plain Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Snack Forager" as @forager
+card p1 battlefield "Seed Keeper" as @keeper
+card p1 graveyard "Plain Card" x 3
+card p1 library "Plain Card" x 5
+card p2 library "Plain Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @keeper 0

@@ -541,12 +541,15 @@ fn tally_watch_die(
 }
 
 /// Counts the declared attacker `obj`, as it is now (CR 508.1a, 608.2h), for
-/// each watch of the program it passes, for its controller.
+/// each watch of the program it passes, for its controller. A creature that attacks `again` this
+/// turn is one creature its controller attacked with: a watch it passes each time or never
+/// ([`same_each_attack`]) has had it. Any other watch counts it again, for nothing says whether
+/// it passed the first time.
 fn tally_watch_attack<G: EmitStore + Source>(
     g: &mut G,
     d: &G::Derived,
     prog: &dyn gx_view::derive::Program,
-    obj: u32,
+    (obj, again): (u32, bool),
     pre: &mut Pre<'_>,
 ) where
     G::Derived: Buffer,
@@ -559,7 +562,11 @@ fn tally_watch_attack<G: EmitStore + Source>(
     };
     let by = e.controller();
     let slot = g.regions().slots.get(usize::from(si));
+    let watches = prog.history_watches();
     let mut count = |k: usize| {
+        if again && watches.get(k).is_some_and(|w| same_each_attack(&w.filter)) {
+            return;
+        }
         if let Some(c) = pre
             .watch_died
             .get_or_insert(NO_WATCH_DIED)
@@ -587,6 +594,17 @@ fn tally_watch_attack<G: EmitStore + Source>(
         by,
         count,
     );
+}
+
+/// Whether an attacker passes `f` at each of its attacks or at none: `f` asks at most whether it is
+/// a creature, as every attacker is (CR 508.1a), and a token, as an object is or is not for good
+/// (CR 111.1).
+fn same_each_attack(f: &pf::Filter) -> bool {
+    use pf::{patch, sig, status};
+    let fixed = (CREATURE as u128) << sig::TYPES | 1 << (sig::STATUS + status::TOKEN);
+    f.atoms_n == 0
+        && (f.clauses.iter().take(usize::from(f.n)))
+            .all(|c| c.patch == patch::NONE && c.mask & !fixed == 0)
 }
 
 /// Calls `hit(k)` for each watch `k` of `edge` that `e` (the permanent `obj`

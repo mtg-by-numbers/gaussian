@@ -24,6 +24,8 @@ const ABILITIES: usize = 12;
 pub enum End {
     /// Some answers end with the play on the stack.
     Paid,
+    /// The same, and one of them is an answer in the payment window.
+    PaidByHand,
     /// None do: the play is taken back, or only giving it up is left.
     Undone,
     /// The engine refuses an answer that it lists.
@@ -114,6 +116,7 @@ impl Search<'_> {
             match self.from(&format!("{path}{a}\n")) {
                 End::Undone => {}
                 End::TooMany => end = End::TooMany,
+                End::Paid if asked.topic == MANA => return End::PaidByHand,
                 found => return found,
             }
         }

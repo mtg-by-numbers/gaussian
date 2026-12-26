@@ -78,3 +78,9 @@
 7508 no cast 655a2b78 dear life 1 : 0ee14128 196d6ef6 32e5339e f720f80a
 7508 yes cast cc7dcb89 dear life 3 : 315ddc7a af0ad159 af4b67c5 cbef6ad5 cbef6ad5 f720f80a
 7516 no cast a9e33138 life 3 mod b86d3142 : 026f4a4b 23467047 32e5339e c0d20e66
+7586 yes use 2420828e life 20 : 05d24b0c 05d24b0c 1b3d7fce bc71ebf6
+7586 yes use 2420828e life 20 : 05d24b0c 05d24b0c 4caa8e68 bc71ebf6
+7586 yes use 2420828e life 20 : 05d24b0c 32e5339e 4caa8e68 bc71ebf6
+7586 yes use 2420828e life 20 : 05d24b0c 32e5339e 7d881c57 bc71ebf6
+7586 yes use 2420828e life 20 : 05d24b0c 32e5339e bc71ebf6
+7586 no use 2420828e life 20 : 05d24b0c 05d24b0c bc71ebf6

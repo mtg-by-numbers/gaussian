@@ -73,7 +73,8 @@ pub mod kind {
     pub const REDUCE_BOAST_EACH: u8 = 13;
 
     /// The seat's creatures untap during each other player's untap step too
-    /// (CR 502.3, 611.3a).
+    /// (CR 502.3, 611.3a): always when `n` is 0, else only while the condition
+    /// `n - 1` of the face's `Program::repl_cond` holds.
     pub const UNTAP_OTHERS: u8 = 14;
 
     /// The seat may cast spells from its graveyard for the turn (CR 601.3,

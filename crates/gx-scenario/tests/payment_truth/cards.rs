@@ -49,6 +49,8 @@ pub struct Cost {
     pub sac: Option<Kind>,
     /// Tap so many untapped ones.
     pub tap_others: Option<(u8, Kind)>,
+    /// Exile one of these from the battlefield, or such a card from the player's graveyard.
+    pub craft: Option<Kind>,
     /// Exile so many cards from the player's graveyard.
     pub exile: u8,
 }
@@ -62,6 +64,8 @@ pub struct Ability {
     pub life: i8,
     /// The life is gained only beside another mutant.
     pub mate: bool,
+    /// It does something more, which changes nothing here.
+    pub more: bool,
     pub once: bool,
     /// Activated abilities of other kinds printed right before it.
     pub after: usize,
@@ -97,7 +101,7 @@ pub struct Spell {
     pub target: bool,
 }
 
-/// A permanent with an ability whose cost sacrifices something.
+/// A permanent with an ability whose cost takes something besides mana.
 #[derive(Clone, Debug)]
 pub struct Host {
     pub perm: Perm,
@@ -159,6 +163,8 @@ fn cost(s: &str) -> Cost {
             c.mana = letters(m.trim_end_matches('}'));
         } else if let Some(k) = w.strip_prefix("S:") {
             c.sac = Some(kind(k));
+        } else if let Some(k) = w.strip_prefix("C:") {
+            c.craft = Some(kind(k));
         } else if let Some(k) = w.strip_prefix("A:") {
             c.tap_others = Some((num(&k[..1]), kind(&k[1..])));
         } else if let Some(n) = w.strip_prefix('X') {
@@ -199,6 +205,7 @@ fn ability(s: &str) -> Ability {
         made: made(words.next().expect("the mana")),
         life: 0,
         mate: false,
+        more: false,
         once: false,
         after: 0,
         when: When::Always,
@@ -206,6 +213,7 @@ fn ability(s: &str) -> Ability {
     for w in words {
         match w {
             "once" => a.once = true,
+            "more" => a.more = true,
             "after1" => a.after = 1,
             "pow8" => a.when = When::TotalPower(8),
             "big4" => a.when = When::OnePower(4),

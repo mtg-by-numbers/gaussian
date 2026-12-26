@@ -193,6 +193,8 @@ struct Ones {
     open: Vec<One>,
     /// The topic of each decision above the one being walked.
     topics: Vec<Topic>,
+    /// The board and the listed codes of each of them.
+    above: Vec<(String, Vec<u32>)>,
     first: Option<Vec<One>>,
     /// The first capacity stall an answer on any path walked ran into (#6666).
     stall: Option<String>,
@@ -335,7 +337,13 @@ fn walk<A: Arena>(
     let mut order: Vec<u16> = (0..listed.len() as u16)
         .filter(|&i| !abandon(listed[usize::from(i)]))
         .collect();
+    // Back at a board and its list from further up the path: the entry tried first there led round,
+    // so the next one goes first here. None is left out.
+    let here = (work.board(), listed.clone());
+    let round = ones.above.iter().filter(|a| **a == here).count() % order.len().max(1);
+    order.rotate_left(round);
     order.sort_by_key(|&i| class_of(listed[usize::from(i)]) != class::DONE);
+    ones.above.push(here);
     let (mut over, mut err, mut ill) = (false, None, None);
     let one = listed.len() == 1 && !abandon(listed[0]);
     for i in order {
@@ -358,13 +366,17 @@ fn walk<A: Arena>(
         path.pop();
         codes.pop();
         match v {
-            Verdict::Completed => return v,
+            Verdict::Completed => {
+                ones.above.pop();
+                return v;
+            }
             Verdict::Illegal(e) => ill = ill.or(Some(e)),
             Verdict::Error(e) => err = err.or(Some(e)),
             Verdict::OverLimit => over = true,
             Verdict::Failed => {}
         }
     }
+    ones.above.pop();
     if let Some(e) = ill {
         Verdict::Illegal(e)
     } else if let Some(e) = err {

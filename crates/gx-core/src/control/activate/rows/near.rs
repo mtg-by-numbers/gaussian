@@ -18,15 +18,15 @@ use gx_view::derive::Buffer;
 
 use super::super::super::cast::on_stack;
 use super::super::{Ctx, GameStore, StepError};
-use super::{Built, build, closed};
+use super::{Built, Rest, build_under, closed};
 
-/// Builds the rows of `seat` into `b` as [`build`] does, for a play that puts the card in slot `card`
-/// on the stack, or nothing. False where that could change them: they are to be built once the card is
-/// there.
+/// Builds the rows of `seat` into `b` as [`super::build`] does, for a play that puts the card in slot `card`
+/// on the stack, or nothing, and with the ability `rest` under way. False where that could change them:
+/// they are to be built once the card is there.
 pub fn told<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, all): (u8, bool),
-    card: Option<u16>,
+    (card, rest): (Option<u16>, Option<Rest>),
     b: &mut Built,
 ) -> Result<bool, StepError> {
     if let Some(slot) = card
@@ -35,7 +35,7 @@ pub fn told<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     {
         return Ok(false);
     }
-    build(cx, seat, all, b)?;
+    build_under(cx, seat, (all, rest), b)?;
     Ok(card.is_none() || !b.near || trial::forgets(Forgets::Moved))
 }
 

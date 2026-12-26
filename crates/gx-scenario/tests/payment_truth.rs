@@ -7,9 +7,9 @@
 //! the payment bugs so far (`fixed.txt`) and boards dealt from a fixed seed (`deal.rs`).
 //!
 //! Where a play can be paid for, automatic payment is let loose on it too (`auto.rs`): it must not
-//! lose the play. And the first payment window of the play has to list what leads to a finished
-//! payment. `truth.rs` can also leave out every source that costs more than its own tap, for
-//! the game option "taps only".
+//! lose the play, and not ask for mana that a tap makes. And the first payment window of the
+//! play has to list what leads to a finished payment. `truth.rs` can also leave out every source that
+//! costs more than its own tap, for the game option "taps only".
 //!
 //! `known.txt` lists the boards that the engine still gets wrong, each with its open issue. The
 //! check fails when a board outside the list is wrong, and when a listed board comes out right:
@@ -99,6 +99,8 @@ enum Came {
     AutoError,
     /// Automatic payment takes the play back, or gets to where no answer pays for it any more.
     AutoUndone,
+    /// Automatic payment asks for mana that sources make which do nothing but tap for it.
+    AutoAsks,
     /// The payment window lists nothing that leads to a finished payment.
     WindowStuck,
     /// The window leaves out a mana ability that can be used now and leads there.
@@ -117,6 +119,7 @@ impl Came {
             Came::Stopped => "the engine stops",
             Came::AutoError => "automatic payment ends in an error",
             Came::AutoUndone => "automatic payment undoes the play",
+            Came::AutoAsks => "automatic payment asks for mana that a tap makes",
             Came::WindowStuck => "the window lists nothing that pays",
             Came::WindowHides => "the window hides a way to pay",
             Came::WindowDeadEnd => "the window lists a dead end",
@@ -132,6 +135,7 @@ impl Came {
             "stops" => Came::Stopped,
             "auto-error" => Came::AutoError,
             "auto-undone" => Came::AutoUndone,
+            "auto-asks" => Came::AutoAsks,
             "window-stuck" => Came::WindowStuck,
             "window-hides" => Came::WindowHides,
             "window-dead-end" => Came::WindowDeadEnd,
@@ -243,7 +247,12 @@ impl Check {
         }
         let end = || auto::pay(b, &b.scenario(&self.cards, None));
         match std::panic::catch_unwind(std::panic::AssertUnwindSafe(end)) {
-            Ok(auto::End::Paid) => Some(Came::Right),
+            // What only taps for mana is not the player's to choose, unless a pip leaves them a choice.
+            Ok(auto::End::PaidByHand) if truth::one_way(&self.cards, &ask) => {
+                let plain = truth::payable_from(&self.cards, &ask, truth::Sources::Plain)?;
+                Some(if plain { Came::AutoAsks } else { Came::Right })
+            }
+            Ok(auto::End::Paid | auto::End::PaidByHand) => Some(Came::Right),
             Ok(auto::End::Error) => Some(Came::AutoError),
             Ok(auto::End::Undone) => Some(Came::AutoUndone),
             Ok(auto::End::TooMany) => None,

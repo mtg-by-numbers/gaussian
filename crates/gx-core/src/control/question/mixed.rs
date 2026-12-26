@@ -10,6 +10,7 @@
 use gx_prog::spell_legs;
 
 use super::*;
+use crate::payment::table::Split;
 
 /// The two parts of such a cost among the play's own: that at `at` takes permanents, the next one
 /// graveyard cards, and each holds the most it could owe.
@@ -18,6 +19,17 @@ pub(super) struct Mixed {
     at: u8,
     /// One of the two pays it all: not some of each.
     either: bool,
+}
+
+impl Mixed {
+    /// The same for the packed search, whose play has its parts in the same order.
+    pub(super) const fn split(self) -> Split {
+        Split {
+            at: self.at,
+            either: self.either,
+            field: None,
+        }
+    }
 }
 
 /// What a cost of kind `k` that is paid from two zones does to a permanent; `None` for any other.
@@ -31,6 +43,12 @@ pub(in crate::control) fn field(k: u8) -> Option<How> {
         spell_legs::FORAGE => Some(How::Leave),
         _ => None,
     }
+}
+
+/// Whether a cost part of kind `k` takes objects that a mana ability could take or need too (CR 118.3,
+/// 601.2g).
+pub(in crate::control) fn takes(k: u8) -> bool {
+    how(k).is_some() || field(k).is_some()
 }
 
 impl Asked {

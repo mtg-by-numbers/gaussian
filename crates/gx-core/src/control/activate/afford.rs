@@ -183,7 +183,7 @@ pub(super) fn counted_twice<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         matches!(
             l.kind,
             leg::LIFE | leg::FLEX_PIP | leg::REMOVE_COUNTERS_SELF | spell_legs::MANA_COST_OF_SOURCE
-        ) || (looked && question::how(l.kind).is_some())
+        ) || (looked && question::mixed::takes(l.kind))
     };
     ((looked && met.taps_twice()) || ab.costs.iter().any(own))
         && counted_slow(cx, at, ab, (af, met))
@@ -241,7 +241,7 @@ fn idle_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     ab: &Ability<'_>,
     wanted: u32,
 ) -> bool {
-    let mut legs = ab.costs.iter().filter(|l| question::how(l.kind).is_some());
+    let mut legs = ab.costs.iter().filter(|l| question::mixed::takes(l.kind));
     let Some(l) = legs.next() else {
         return false;
     };
@@ -284,7 +284,7 @@ pub(super) fn judged<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     } else {
         ab.cost
     };
-    let takes = ab.costs.iter().any(|l| question::how(l.kind).is_some());
+    let takes = ab.costs.iter().any(|l| question::mixed::takes(l.kind));
     let coupled = pot.coupled.len != 0;
     let worth = (ask::worth(met) && reach::within(cx, (pot, met, 0), &t))
         || (takes || coupled || ab.tap) && {
@@ -455,7 +455,7 @@ pub(super) fn ruled_out_cached<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
                 && !(ask::worth(met) && reach::within(cx, (pot, met, 0), &ab.cost))
                 // As [`judged`] has it, so that no answer depends on which ability filled the cache.
                 && !(feeds(pot, &ab.cost)
-                    && ab.costs.iter().any(|l| question::how(l.kind).is_some()))
+                    && ab.costs.iter().any(|l| question::mixed::takes(l.kind)))
         })
 }
 

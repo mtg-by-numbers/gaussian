@@ -31,6 +31,14 @@ pub const NON_TAG_VALUED: &[u16] = &[
     ACT_COUNT + 5,
     ACT_COUNT + 6,
     ACT_COUNT + 7,
+    ACT_COUNT_GRANT,
+    ACT_COUNT_GRANT + 1,
+    ACT_COUNT_GRANT + 2,
+    ACT_COUNT_GRANT + 3,
+    ACT_COUNT_GRANT + 4,
+    ACT_COUNT_GRANT + 5,
+    ACT_COUNT_GRANT + 6,
+    ACT_COUNT_GRANT + 7,
     ACT_TALLY_KEY,
     ACT_TALLY_KEY + 1,
     ACT_TALLY_KEY + 2,
@@ -39,6 +47,14 @@ pub const NON_TAG_VALUED: &[u16] = &[
     ACT_TALLY_N + 1,
     ACT_TALLY_N + 2,
     ACT_TALLY_N + 3,
+    ACT_TALLY_GRANT_KEY,
+    ACT_TALLY_GRANT_KEY + 1,
+    ACT_TALLY_GRANT_KEY + 2,
+    ACT_TALLY_GRANT_KEY + 3,
+    ACT_TALLY_GRANT_N,
+    ACT_TALLY_GRANT_N + 1,
+    ACT_TALLY_GRANT_N + 2,
+    ACT_TALLY_GRANT_N + 3,
     MANA_WHEN_SPENT,
     ENTRY_COPY,
     DEVOUR,
@@ -55,6 +71,7 @@ pub const NON_TAG_VALUED: &[u16] = &[
     DAMAGE_SEAT,
     DAMAGE_SEAT_ANY,
     TRIG_ONCE_GRANT,
+    ACT_ONCE_TURN_GRANT,
     CAST_THIS_TURN,
     READ_AHEAD,
     EXILE_PERMIT,
@@ -94,7 +111,11 @@ pub const NON_TAG_VALUED: &[u16] = &[
 /// `value` (`gx-blob::canon` mirrors this, pinned by `blob_link_tag`).
 #[inline]
 pub const fn is_ts_valued(id: u16) -> bool {
-    id == ACT_ONCE_GRANT || id == TRIG_ONCE_GRANT
+    id == ACT_ONCE_GRANT
+        || id == TRIG_ONCE_GRANT
+        || id == ACT_ONCE_TURN_GRANT
+        || (id >= ACT_COUNT_GRANT && id < ACT_COUNT_GRANT + gx_prog::spell_legs::MAX_PER_TURN_N)
+        || (id >= ACT_TALLY_GRANT_KEY && id < ACT_TALLY_GRANT_KEY + ACT_TALLY_SLOTS)
 }
 
 /// Whether `id` is a per-turn mark, freed when any turn begins.

@@ -52,6 +52,21 @@ pub(super) fn needs_untapped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     }
 }
 
+/// Whether each part of the cost of frame `f` but its mana can be paid as the game stands (CR 118.3).
+pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+) -> Result<bool, StepError> {
+    match f.kind {
+        FrameKind::Activate => Ok(activate::costs::rest_payable(cx, f, seat)),
+        FrameKind::Cast if cx.env.has_casting => {
+            costs::each_leg(cx, f, |cx, l| costs::payable(cx, f, seat, l))
+        }
+        _ => Ok(true),
+    }
+}
+
 /// Whether frame `f`, whose mana is made, can still be paid for: what is left of its cost, and, if it is a
 /// mana ability inside another payment, that one (CR 601.2g, 605.3a). Where the search sees no way, the rules
 /// code makes the rest of the ability, and takes it back. Not known is no.
@@ -60,10 +75,7 @@ pub(super) fn stands<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     f: FrameRef,
     seat: u8,
 ) -> Result<bool, StepError> {
-    let own = match f.kind {
-        FrameKind::Activate => activate::costs::rest_payable(cx, f, seat),
-        _ => costs::each_leg(cx, f, |cx, l| costs::payable(cx, f, seat, l))?,
-    };
+    let own = payable(cx, f, seat)?;
     if !own || !finish::inside(cx, f) {
         return Ok(own);
     }

@@ -1587,6 +1587,11 @@ begins it with automatic payment on. That may ask, so every answer that the engi
 (`auto.rs`), until one leaves the play on the stack. If none does, automatic payment has lost a
 play that it had to pay for (CR 601.2g, 601.2h). A play that is still hidden is not tried: its
 `auto` board counts from the change that offers it.
+It is wrong too when the player has to make the mana in the payment window although sources pay that
+only tap, and do nothing else than add mana (`auto-asks`, `Sources::Plain`). What stays the player's
+choice is in 05 ("Still asked"): a source that does something more is, and so is a cost with a pip that
+takes 2 life in place of its colour. One card of `cards.txt` with a craft cost stands for the costs that
+the payment search does not hold.
 
 **The payment window.** A third board (`window ...`) begins the play and reads the first window. For
 each mana ability `truth.rs` says whether it can be used now and whether some order still pays
@@ -1622,10 +1627,10 @@ on main names (`MAIN_ONLY` in `tools/ci/shard.py`). Boards are dealt to them by 
 within a target to its processes when it has a `shard_count` (`TEST_TOTAL_SHARDS`,
 `TEST_SHARD_INDEX`): each number is played once, and the time limit holds for each process. By hand: `bazelisk test //crates/gx-scenario:payment_truth_a`.
 
-**What it does not see.** Convoke, delve, X, craft, costs paid with cards in hand, hybrid mana,
+**What it does not see.** Convoke, delve, X, costs paid with cards in hand, hybrid mana,
 restricted mana, reductions and permanents that stop abilities; and, but for the few boards that
 begin with `pay`, `auto` or `window`, what happens after the play is begun. That automatic payment
-taps a source too many, or asks when it need not, is no failure here.
+taps a source too many, or asks where a plan pays that gives something up, is no failure here.
 
 ### Real steps inside a listing
 

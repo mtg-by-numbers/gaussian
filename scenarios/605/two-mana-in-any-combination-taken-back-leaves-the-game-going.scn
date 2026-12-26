@@ -10,7 +10,7 @@ seats 2
 format duel
 tag mana rollback
 def "Stand-in Bard" artifact activated {T} "CHOOSE_VALUE r0, #261, ctx.controller; ADD r1, r0, #288; MUL r2, r1, #256; ADD_MANA ctx.controller, r2; CHOOSE_VALUE r3, #261, ctx.controller; ADD r4, r3, #288; MUL r5, r4, #256; ADD_MANA ctx.controller, r5; RET"
-def "Split Spring" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W} cost pay life half activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+def "Split Spring" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W} cost pay life half activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R} static pump +1/+1 your-creatures
 def "Old Altar" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W} cost pay life half cost sacrifice 1 "artifact"
 def "Spare Relic" artifact
 def "Stand-in Jab" instant cost {R}{U} target player does "LOSE_LIFE r0, #3; RET"

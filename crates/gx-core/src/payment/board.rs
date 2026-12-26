@@ -6,7 +6,9 @@
 use gx_prog::spell::Pips;
 use gx_state::event::mana;
 
-use super::table::{CELLS, FEES, OWN, Own, PLAIN, Plain, Play, ROWS, Row, Seat, Set, State, Zone};
+use super::table::{
+    CELLS, FEES, OWN, Own, PLAIN, Plain, Play, ROWS, Row, Seat, Set, Split, State, Zone,
+};
 use crate::payment::table::Goes;
 
 /// The rows of a seat, its position and a play: [`super::search::Ask`] with nothing borrowed.
@@ -34,12 +36,17 @@ pub struct Board {
     pub own: [Own; OWN],
     /// How many parts of its own cost.
     pub owns: u8,
+    /// [`Play::split`].
+    pub split: Option<Split>,
     /// [`Play::delve`].
     pub delve: Set,
     /// [`Play::help`].
     pub help: u64,
     /// [`Play::keep`].
     pub keep: Set,
+    /// The rows of what is still to be paid for a mana ability under way, a bit each: one of them is used
+    /// next, and once.
+    pub rest: u64,
     /// Whether the way of the play's card to the stack could change what is here (CR 601.2a): the seat
     /// was read with the card there, though it is not there yet.
     pub moved: bool,
@@ -78,16 +85,18 @@ impl Board {
             goes: Goes::Stays,
         }; OWN],
         owns: 0,
+        split: None,
         delve: 0,
         help: 0,
         keep: 0,
+        rest: 0,
         moved: false,
     };
 
     /// Leaves out the rows that `keep` says no to.
     pub fn keep_rows(&mut self, mut keep: impl FnMut(&Row) -> bool) {
-        let (all, help) = (self.seat.row, self.help);
-        (self.seat.row, self.help) = ([Row::default(); ROWS], 0);
+        let (all, help, rest) = (self.seat.row, self.help, self.rest);
+        (self.seat.row, self.help, self.rest) = ([Row::default(); ROWS], 0, 0);
         let rows = all.iter().take(usize::from(self.seat.rows)).enumerate();
         let mut to = self.seat.row.iter_mut().enumerate();
         self.seat.rows = 0;
@@ -97,6 +106,7 @@ impl Board {
             };
             *at = *r;
             self.help |= (help >> i & 1) << n;
+            self.rest |= (rest >> i & 1) << n;
             self.seat.rows += 1;
         }
     }
@@ -111,6 +121,7 @@ impl Board {
             life: self.life,
             energy: self.energy,
             own: self.own.get(..self.owns.into()).unwrap_or(&[]),
+            split: self.split,
             delve: self.delve,
             help: self.help,
             keep: self.keep,

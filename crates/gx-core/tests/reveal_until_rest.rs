@@ -154,6 +154,7 @@ impl Program for Book {
         Face {
             name: u32::from(card) + 1,
             types: if card == FILLER { 0 } else { INSTANT },
+            mana_value: (self.spell_of(card, 0)).map_or(0, |s| s.cost.iter().sum()),
             ..Face::default()
         }
     }

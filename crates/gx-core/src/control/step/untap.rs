@@ -227,7 +227,7 @@ fn also_untaps<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .is_some_and(|e| chars::types(&e) & gx_view::sba_cand::ty::CREATURE != 0);
     Ok(creature
         && !gx_state::mutant::on("untap-others-steps-ignored")
-        && crate::control::player_rules::any(cx, ctl, gx_prog::player_rule::kind::UNTAP_OTHERS)?)
+        && crate::control::player_rules::untaps_others(cx, ctl)?)
 }
 
 /// The untap step's turn-based actions (CR 502.1, 502.2, 502.3, 703.4a to

@@ -11,7 +11,7 @@ gx_alloc::install!();
 mod combat_support;
 use combat_support::*;
 use gx_compile::filter::{Site, Subtypes, compile};
-use gx_compile::layout::types::{CREATURE, LAND};
+use gx_compile::layout::types::{ARTIFACT, CREATURE, LAND};
 use gx_core::act::{self, Acted};
 use gx_ir::filter::{CardType, Filter};
 use gx_prog::spell::tally::{MAX_WATCHES, WATCH_FROM, Watch, edge};
@@ -21,6 +21,8 @@ use gx_view::derive::PullCx;
 
 const BEAR: u16 = 301;
 const FOREST: u16 = 302;
+/// A creature whose other face is an artifact creature.
+const CHANGER: u16 = 303;
 
 fn watch(edge: u8, t: CardType) -> Watch {
     let st = Subtypes::default();
@@ -33,8 +35,14 @@ fn watch(edge: u8, t: CardType) -> Watch {
 struct Prog(Vec<Watch>);
 
 impl Program for Prog {
-    fn face(&self, card: u16, _: u8) -> Face {
+    fn face(&self, card: u16, face: u8) -> Face {
         match card {
+            CHANGER => Face {
+                types: CREATURE | if face == 1 { ARTIFACT } else { 0 },
+                power: 2,
+                toughness: 2,
+                ..Default::default()
+            },
             BEAR => Face { types: CREATURE, power: 2, toughness: 2, ..Default::default() },
             FOREST => Face { types: LAND, ..Default::default() },
             _ => Face::default(),
@@ -164,9 +172,39 @@ fn a_declared_attacker_counts_for_its_controller() {
     assert_eq!((r.tally(1, 0), r.tally(1, 1), r.tally(1, 2)), (1, 0, 0), "its own controller's");
     r.act(&[mark(c, gx_core::marks::link::ATTACKS_TURN - 1)]);
     assert_eq!(r.tally(0, 0), 1, "another mark counts nothing");
-    // A second attack in the same turn (an extra combat) counts again: a tally.
-    r.act(&[mark(a, attacks)]);
-    assert_eq!(r.tally(0, 0), 2);
+}
+
+/// CR 508.1a: "creatures you attacked with" counts creatures. One that attacks in two combats of
+/// a turn (its mark then holds 2) counts once, a second creature adds one. Where the filter asks
+/// for what can change, a creature that passes only the second time still counts, beside one that
+/// has counted already.
+#[test]
+fn a_creature_that_attacks_twice_counts_once() {
+    let mut r = Rig::new(vec![
+        watch(edge::ATTACKED, CardType::Creature),
+        watch(edge::ATTACKED, CardType::Artifact),
+    ]);
+    let bf = zone::battlefield(n4::N);
+    let (a, b) = (r.put(0, CHANGER, 0, bf), r.put(1, CHANGER, 0, bf));
+    let mark = |o: ObjRef, nth: u32| {
+        Event::new(gx_state::event::EventKind::LinkSet, 0)
+            .with_a(o.to_u32())
+            .with_b(u32::from(gx_core::marks::link::ATTACKS_TURN) | nth << 16)
+    };
+    let turn = |o: ObjRef| {
+        Event::new(gx_state::event::EventKind::SetFace, 0).with_a(o.to_u32()).with_c(1)
+    };
+    r.act(&[turn(a)]);
+    r.act(&[mark(a, 1)]);
+    assert_eq!((r.tally(0, 0), r.tally(0, 1)), (1, 1));
+    r.act(&[mark(a, 2)]);
+    assert_eq!(r.tally(0, 0), 1, "the same creature");
+    r.act(&[mark(b, 1)]);
+    let before = r.tally(0, 1);
+    r.act(&[turn(b)]);
+    r.act(&[mark(b, 2)]);
+    assert_eq!(r.tally(0, 0), 2, "two creatures");
+    assert_eq!(r.tally(0, 1), before + 1, "an artifact only as it attacks again");
 }
 
 /// #5512, CR 111.2, 603.6a: a token a `Cause::Create` row puts onto the

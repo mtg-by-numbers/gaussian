@@ -36,6 +36,7 @@ use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_view::derive::ViewId;
 
 use super::super::combat::members;
+use super::super::question::packed::window;
 use super::super::question::{condition, steady};
 use super::super::step::{self, Proposed};
 use super::super::{Ask, Ctx, DecisionKind, Flow, FrameRef, GameStore, StepError};
@@ -217,15 +218,55 @@ pub(super) fn payable_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     ok
 }
 
-/// The mark value of the "only once" ability `ab` at place `at` ([`grant::key`]):
+/// Whether leg kind `k` is a per-grant activation use limit (`ONCE_PER_TURN`,
+/// `ONCE_EVER` or `MAX_PER_TURN`; CR 602.5b, 602.5c).
+#[inline]
+fn is_use_limit(k: u8) -> bool {
+    matches!(
+        k,
+        leg::ONCE_PER_TURN | spell_legs::ONCE_EVER | spell_legs::MAX_PER_TURN
+    )
+}
+
+/// The mark value of a use-limited ability `ab` at place `at` ([`grant::key`]):
 /// 0 unless an effect granted it; a mana ability is 0 too ([`grant`]).
+#[inline]
 pub(super) fn grant_key<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
     ab: &Ability<'_>,
     at: u8,
 ) -> u16 {
-    if at == 0 || ab.mana || !ab.costs.iter().any(|l| l.kind == spell_legs::ONCE_EVER) {
+    if at == 0
+        || ab.mana
+        || gx_view::chars::grants_at(
+            gx_view::derive::Buffer::view(&*cx.d).chars,
+            usize::from(slot),
+        )
+        .1 == 0
+        || !ab.costs.iter().any(|l| is_use_limit(l.kind))
+    {
+        return 0;
+    }
+    grant::key(cx, slot, ab.effect.routine, at)
+}
+
+/// [`grant_key`] when the caller already holds a use-limit leg of `ab`.
+#[inline]
+pub(super) fn limit_grant_key<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    ab: &Ability<'_>,
+    at: u8,
+) -> u16 {
+    if at == 0
+        || ab.mana
+        || gx_view::chars::grants_at(
+            gx_view::derive::Buffer::view(&*cx.d).chars,
+            usize::from(slot),
+        )
+        .1 == 0
+    {
         return 0;
     }
     grant::key(cx, slot, ab.effect.routine, at)
@@ -775,22 +816,54 @@ pub(super) fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     Ok(())
 }
 
-/// The candidates the cost decision of `f` does not list, since no payment is left after
-/// them ([`super::tap_cost::pick`], [`super::sacrifice::judged::dead`]; CR 601.2g, 118.3).
+/// The candidates the cost decision of `f` does not list, since no payment is left after them (CR
+/// 601.2g, 118.3): those the packed search surely refuses ([`window::pick`]), and of those it does not
+/// know the ones that the older judge does ([`judged_picks`]). None where that is said of every one:
+/// the question has an answer. None inside a step that the search makes, whose plan names the object.
 pub(super) fn dead_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     ab: &Ability<'_>,
 ) -> Result<Option<[u32; super::SLOT_WORDS]>, StepError> {
-    match chosen_leg(cx, f, ab) {
-        Some((l, part)) if l.kind == leg::TAP_UNTAPPED => {
-            let done = picked(cx, f, &l, part);
-            let dead = super::tap_cost::pick::dead(cx, f, ab, done)?;
-            super::sacrifice::judged::dead(cx, f, (ab, &l), dead)
-        }
-        Some((l, _)) => super::sacrifice::judged::dead(cx, f, (ab, &l), None),
-        None => Ok(None),
+    if cx.env.planned {
+        return Ok(None);
     }
+    let Some((l, part)) = chosen_leg(cx, f, ab) else {
+        return Ok(None);
+    };
+    let done = picked(cx, f, &l, part);
+    if ab.mana {
+        cx.pull(ViewId::Chars)?;
+        let who = who(cx, f, ab);
+        let cands = pick::fit_set(cx, &l, who);
+        let said = window::pick::dead(cx, f, (part & 15, done), &cands);
+        if let Some((mut dead, open)) = said {
+            if open != [0; super::SLOT_WORDS]
+                && let Some(judged) = judged_picks(cx, f, ab, (&l, done))?
+            {
+                for ((d, o), j) in dead.iter_mut().zip(open).zip(judged) {
+                    *d |= o & j;
+                }
+            }
+            return Ok(Some(dead).filter(|d| *d != [0; super::SLOT_WORDS] && *d != cands));
+        }
+    }
+    judged_picks(cx, f, ab, (&l, done))
+}
+
+/// [`dead_picks`] as the older checks say it ([`super::tap_cost::pick`],
+/// [`super::sacrifice::judged::dead`]).
+fn judged_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    ab: &Ability<'_>,
+    (l, done): (&Leg, u16),
+) -> Result<Option<[u32; super::SLOT_WORDS]>, StepError> {
+    let dead = match l.kind {
+        leg::TAP_UNTAPPED => super::tap_cost::pick::dead(cx, f, ab, done)?,
+        _ => None,
+    };
+    super::sacrifice::judged::dead(cx, f, (ab, l), dead)
 }
 
 /// Whether leg `l`'s decision may be declined (`flag::DECLINE`, `exec::pay`).

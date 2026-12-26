@@ -231,9 +231,10 @@ fn layouts(p: &mut ScenarioProgram, mutation: Mutation) {
         match (m, lay) {
             (M::SplitHalfValue, 1) => r.face.mana_value = face.mana_value,
             (M::SplitWholeCost, 1) => {
-                let whole = r.cost;
+                let (whole, value) = (r.cost, r.face.mana_value);
                 for &h in &r.faces.clone() {
                     p.rows[h].cost = whole;
+                    p.rows[h].face.mana_value = value;
                 }
             }
             (M::FrontCostDropped, 2) => r.face.mana_value = 0,

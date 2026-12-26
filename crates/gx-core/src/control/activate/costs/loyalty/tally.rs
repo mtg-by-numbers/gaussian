@@ -20,7 +20,19 @@ use gx_state::store::ObjRef;
 
 use super::super::super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
 use super::super::{PART, Paid};
-use crate::marks::link::{ACT_TALLY_KEY, ACT_TALLY_N, ACT_TALLY_SLOTS};
+use crate::marks::link::{
+    ACT_TALLY_GRANT_KEY, ACT_TALLY_GRANT_N, ACT_TALLY_KEY, ACT_TALLY_N, ACT_TALLY_SLOTS,
+};
+
+/// Link bases and key value for a printed (`grant == 0`) or granted
+/// (`grant != 0`, CR 602.5c) count-limited ability.
+#[inline]
+const fn ids(routine: u16, grant: u16) -> (u16, u16, u16) {
+    match grant {
+        0 => (ACT_TALLY_KEY, ACT_TALLY_N, routine),
+        g => (ACT_TALLY_GRANT_KEY, ACT_TALLY_GRANT_N, g),
+    }
+}
 
 /// What the source's rows say for one ability.
 struct Tally {
@@ -37,9 +49,9 @@ fn index(link: u16, first: u16) -> Option<u16> {
     link.checked_sub(first).filter(|&j| j < ACT_TALLY_SLOTS)
 }
 
-/// The tally of ability `routine` on the object in `slot`, `None` for an
-/// empty slot.
-fn scan<G: GameStore>(g: &mut G, slot: u16, routine: u16) -> Option<Tally> {
+/// The tally of ability `routine` (or its `grant`, CR 602.5c) on the object in
+/// `slot`, `None` for an empty slot.
+fn scan<G: GameStore>(g: &mut G, slot: u16, routine: u16, grant: u16) -> Option<Tally> {
     let r = g.regions();
     let s = r.slots.get(usize::from(slot))?;
     let owner = ObjRef {
@@ -47,6 +59,7 @@ fn scan<G: GameStore>(g: &mut G, slot: u16, routine: u16) -> Option<Tally> {
         incarnation: s.incarnation,
     }
     .to_u32();
+    let (key_base, n_base, key_val) = ids(routine, grant);
     let mut t = Tally {
         slot: None,
         uses: 0,
@@ -55,13 +68,12 @@ fn scan<G: GameStore>(g: &mut G, slot: u16, routine: u16) -> Option<Tally> {
     let mut counts = [0u16; ACT_TALLY_SLOTS as usize];
     let rows = crate::marks::used_rows(r.links_free, r.links.len()).filter_map(|i| r.links.get(i));
     for rec in rows.filter(|rec| rec.owner == owner) {
-        if let Some(j) = index(rec.link, ACT_TALLY_KEY) {
+        if let Some(j) = index(rec.link, key_base) {
             t.taken |= 1 << j;
-            if rec.value == routine {
+            if rec.value == key_val {
                 t.slot = Some(j);
             }
-        } else if let Some(c) =
-            index(rec.link, ACT_TALLY_N).and_then(|j| counts.get_mut(usize::from(j)))
+        } else if let Some(c) = index(rec.link, n_base).and_then(|j| counts.get_mut(usize::from(j)))
         {
             *c = rec.value;
         }
@@ -73,28 +85,29 @@ fn scan<G: GameStore>(g: &mut G, slot: u16, routine: u16) -> Option<Tally> {
     Some(t)
 }
 
-/// How many times the ability `routine` of `slot`'s object was activated this
-/// turn (CR 602.5b), for a leg whose most is a count.
-pub(in super::super) fn uses<G: GameStore>(g: &mut G, slot: u16, routine: u16) -> u16 {
-    scan(g, slot, routine).map_or(0, |t| t.uses)
+/// How many times the ability `routine` (or its `grant`, CR 602.5c) of `slot`'s
+/// object was activated this turn (CR 602.5b), for a leg whose most is a count.
+pub(in super::super) fn uses<G: GameStore>(g: &mut G, slot: u16, routine: u16, grant: u16) -> u16 {
+    scan(g, slot, routine, grant).map_or(0, |t| t.uses)
 }
 
 /// Pays a count-limited "no more than N times each turn" leg on `src` (CR
-/// 602.5b): the count was read as the ability was begun (`limit_spent`), so
-/// this only records one more use. It fails only when the source already has
+/// 602.5b, 602.5c): the count was read as the ability was begun (`limit_spent`),
+/// so this only records one more use. It fails only when the source already has
 /// [`ACT_TALLY_SLOTS`] other count-limited abilities used this turn, or the
 /// tally is full.
 pub(in super::super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     src: ObjRef,
-    routine: u16,
+    (routine, grant): (u16, u16),
     next: u8,
 ) -> Result<Paid, StepError> {
     // CR 113.7a, 602.2b: as in `pay_once_ever`, a sacrificed source has no
     // mark to write.
     let live = gx_state::store::resolve(cx.g.regions().slots, src).is_some();
-    let write = match live.then(|| scan(cx.g, src.slot, routine)).flatten() {
+    let (key_base, n_base, key_val) = ids(routine, grant);
+    let write = match live.then(|| scan(cx.g, src.slot, routine, grant)).flatten() {
         None => None,
         Some(t) => {
             let free = (0..ACT_TALLY_SLOTS).find(|j| t.taken & (1 << j) == 0);
@@ -108,9 +121,9 @@ pub(in super::super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     if let Some((fresh, j, n)) = write {
         let b = cx.batch()?;
         if fresh {
-            set(cx, b, src, ACT_TALLY_KEY + j, routine)?;
+            set(cx, b, src, key_base + j, key_val)?;
         }
-        set(cx, b, src, ACT_TALLY_N + j, n)?;
+        set(cx, b, src, n_base + j, n)?;
     }
     Ok(Paid::On(Flow::Continue))
 }

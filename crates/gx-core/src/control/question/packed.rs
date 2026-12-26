@@ -20,10 +20,11 @@ use crate::legal::operand::{Action, decode};
 use crate::payment::board::Board;
 use crate::payment::step::bit;
 use crate::payment::table::{Goes, Own, Row, Seat, Set, Yield as Adds, Zone, flag, how};
-use activate::rows::{Built, told};
+use activate::rows::{Built, Rest, told};
 use gx_prog::op::{Instr, Opcode};
 use gx_prog::part::Does;
 use gx_prog::spell::{Ability, FlexPip};
+use gx_view::ce::part::Op;
 use steady::by;
 
 #[cfg(debug_assertions)]
@@ -121,8 +122,6 @@ pub const OTHER: u8 = 2;
 pub enum Left {
     /// The readers do not hold the play.
     Skip(Skip),
-    /// Its own cost can be paid from two zones, some of each.
-    Mixed,
     /// Its own cost removes counters that a mana ability uses too.
     Counters,
     /// Its own cost puts a card into the graveyard, which delve can exile after that (CR 601.2h, 702.66a):
@@ -245,24 +244,32 @@ pub fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     at: Option<Price>,
     b: &mut Board,
 ) -> Result<(), Left> {
+    fill_under(cx, seat, of, (at, None), b)
+}
+
+/// [`fill`] with rows for what is left of the mana ability `rest` too ([`Board::rest`]).
+fn fill_under<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    of: Of,
+    (at, rest): (Option<Price>, Option<Rest>),
+    b: &mut Board,
+) -> Result<(), Left> {
     let (mut a, card) = play(cx, seat, of)?;
     if let Some(at) = at {
         a.q.total = at.total;
         a.owes_life(at.life);
     }
-    if a.mixed.is_some() {
-        return Err(Left::Mixed);
-    }
     let Some((slot, face)) = card else {
-        return seat_of(cx, seat, (&a, None), b).map(|_| ());
+        return seat_of(cx, seat, (&a, None, rest), b).map(|_| ());
     };
     // What the seat has is read once the card is on the stack (CR 601.2a, 601.2g), where that can make
     // a difference.
-    if seat_of(cx, seat, (&a, Some(slot)), b)? {
+    if seat_of(cx, seat, (&a, Some(slot), rest), b)? {
         gone(b, slot);
         return Ok(());
     }
-    let read = |cx: &mut Ctx<'_, '_, J, L, G, C>| seat_of(cx, seat, (&a, None), b);
+    let read = |cx: &mut Ctx<'_, '_, J, L, G, C>| seat_of(cx, seat, (&a, None, rest), b);
     cast::on_stack::with(cx, (slot, seat, face), read)?.ok_or(Skip::NoPlay)??;
     b.moved = true;
     gone(b, slot);
@@ -274,15 +281,15 @@ pub fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 fn seat_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    (a, card): (&Asked, Option<u16>),
+    (a, card, rest): (&Asked, Option<u16>, Option<Rest>),
     b: &mut Board,
 ) -> Result<bool, Left> {
     let mut rows = Built::NONE;
-    if !told(cx, (seat, false), card, &mut rows)? {
+    if !told(cx, (seat, false), (card, rest), &mut rows)? {
         return Ok(false);
     }
     // A source of plain mana that the play has another use for needs its rows.
-    if wants_plain(cx, a, &rows.t)? && !told(cx, (seat, true), card, &mut rows)? {
+    if wants_plain(cx, a, &rows.t)? && !told(cx, (seat, true), (card, rest), &mut rows)? {
         return Ok(false);
     }
     *b = Board {
@@ -292,6 +299,7 @@ fn seat_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         admit: a.q.admit,
         plain: rows.plain,
         plains: rows.plains,
+        rest: rows.rest,
         life: u16::try_from(a.owed).unwrap_or(u16::MAX),
         ..Board::NONE
     };
@@ -401,6 +409,39 @@ fn object<G: GameStore>(g: &mut G, b: &mut Board, slot: u16) -> Result<u8, Left>
     Ok(i)
 }
 
+/// Those of `come` that have the card types `(mask, want)` once they are in the graveyard, front face up
+/// (CR 712.8a) and new there (CR 400.7); `None` where something gives cards there other types, or where
+/// one is made of several cards (CR 731.3).
+fn told_by_types<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    t: &Seat,
+    come: Set,
+    (mask, want): (u16, u16),
+) -> Option<Set> {
+    cx.pull(ViewId::Ce).ok()?;
+    let (r, v, prog) = (cx.g.regions(), cx.d.view(), cx.env.derive.prog);
+    let far = |e: CeEntry| {
+        let made = ce::part_of(prog, e.routine, e.part).is_none_or(|p| p.op == Op::GrantStatic);
+        made || prog
+            .part_filter(e.routine, e.part)
+            .is_some_and(|f| f.reads_zone())
+    };
+    if ce::entries(&v).any(far) {
+        return None;
+    }
+    let mut fits = 0;
+    for i in (0..t.objs).filter(|&i| come & bit(i) != 0) {
+        let s = r.slots.get(usize::from(*t.slots.get(usize::from(i))?))?;
+        if s.pile != 0 {
+            return None;
+        }
+        if prog.face(s.card, 0).types & mask == want {
+            fits |= bit(i);
+        }
+    }
+    Some(fits)
+}
+
 /// Puts what the play takes, keeps and is helped by into `b`.
 fn objects<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -418,20 +459,26 @@ fn objects<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let mine = to.iter().enumerate().take(a.k).filter(on);
         mine.fold(0, |s: Set, (_, &t)| s | bit(t))
     };
-    // What a mana ability puts into the graveyard is there for the play too (CR 601.2g, 601.2h).
+    // What a mana ability puts into the graveyard is there for the play too (CR 601.2g, 601.2h), but for
+    // a part that takes the source of the ability itself.
     let come = b.seat.card & !b.seat.yard;
-    for t in a.own.iter().take(a.m) {
+    for (i, t) in a.own.iter().take(a.m).enumerate() {
         let mut own = part(&b.seat, set(t.from), t);
-        if matches!(own.from, Zone::Yard) {
-            if a.picky {
-                b.seat.go_open |= come;
+        if matches!(own.from, Zone::Yard) && a.itself >> i & 1 == 0 {
+            let fits = if a.picky {
+                a.kind.and_then(|k| told_by_types(cx, &b.seat, come, k))
             } else {
-                own.set |= come;
+                Some(come)
+            };
+            match fits {
+                Some(s) => own.set |= s,
+                None => b.seat.go_open |= come,
             }
         }
         *b.own.get_mut(usize::from(b.owns)).ok_or(Left::Room)? = own;
         b.owns += 1;
     }
+    b.split = a.mixed.map(mixed::Mixed::split);
     if a.q.delves {
         b.delve = set(a.q.delve) | come;
         let mut own = b.own.iter().take(b.owns.into());
@@ -502,26 +549,25 @@ fn help(b: &mut Board, obj: u8, y: &Yield) -> Result<(), Left> {
         ..Adds::default()
     };
     let seat = &mut b.seat;
-    let n = usize::from(seat.yields);
-    let held = seat.add.iter().take(n).position(|&x| x == add);
-    let at = held.unwrap_or(n);
-    *seat.add.get_mut(at).ok_or(Left::Room)? = add;
-    seat.yields = seat.yields.max(at as u8 + 1);
+    let add = seat.yields_at(&add).ok_or(Left::Room)?;
     let rows = usize::from(seat.rows);
     let last = seat.rows().iter().rposition(|r| r.obj == obj);
     let to = last.map_or(rows, |i| i + 1);
-    let rest = seat.row.get_mut(to..=rows).ok_or(Left::Room)?;
-    rest.rotate_right(1);
-    if let Some(r) = rest.first_mut() {
+    let after = seat.row.get_mut(to..=rows).ok_or(Left::Room)?;
+    after.rotate_right(1);
+    if let Some(r) = after.first_mut() {
         *r = Row {
             obj,
             ability: u8::MAX,
-            add: at as u8 + 1,
+            add,
             flags: flag::TAP,
             ..Row::default()
         };
     }
     seat.rows += 1;
+    // The rows after it have moved up.
+    let below = (1 << to) - 1;
+    b.rest = b.rest & below | (b.rest & !below) << 1;
     Ok(())
 }
 

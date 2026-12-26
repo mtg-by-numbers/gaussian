@@ -1,8 +1,8 @@
 # CR 605.3a, 601.2g, 734.1: a land adds {W}{W}{W} for {G}{B} and {T}, activated with an empty pool.
 # Another land makes {G} and a creature makes {B} and gains 1 life, which together pay. A third land
 # makes {G} for the sacrifice of a creature: that creature is sacrificed, so nothing makes {B} any more,
-# and the payment is given up. (What an ability does besides mana is not looked into before the choice, so
-# the creature can be chosen.) The activation is reversed whole: the creature is back, the lands are
+# and the payment is given up. (The creature makes the others larger: what its leaving does is not looked
+# into before the choice, so it can be chosen.) The activation is reversed whole: the creature is back, the lands are
 # untapped and the pool is empty. The second time the other land and the creature's mana pay.
 scenario a-paid-mana-ability-given-up-takes-its-payment-back
 cites 605.3a 601.2g
@@ -12,7 +12,7 @@ format duel
 tag mana rollback
 def "Card A" land activated {G}{B}{T} "ADD_MANA ctx.controller, k0; RET" adds {W}{W}{W}
 def "Card B" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
-def "Card C" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; GAIN_LIFE ctx.controller, #1; RET" adds {B}
+def "Card C" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; GAIN_LIFE ctx.controller, #1; RET" adds {B} static pump +1/+1 your-creatures
 def "Card D" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G} cost sacrifice 1 "creature"
 def "Card E" creature 1/1
 

@@ -188,10 +188,12 @@ is sorted; a store with no edge runs no round, any other runs four. Keys are
 `u64` hashes (the crate's `mix`), not dense `u16` colours: densifying would
 cost a sort per round. Ranks cover objects, effects, keyword counters and
 stickers, start at 1, and `next_ts` follows the last. A link row that holds a
-timestamp (`ACT_ONCE_GRANT`, the mark of a granted "activate only once" ability,
-and `TRIG_ONCE_GRANT`, the per-turn mark of a granted once-each-turn triggered
-ability, CR 113.2c, 602.5c: a place among one effect's grants above, 13 bits of
-timestamp below)
+timestamp (`ACT_ONCE_GRANT`, the mark of a granted "activate only once" ability;
+`ACT_ONCE_TURN_GRANT`, `ACT_COUNT_GRANT`, and `ACT_TALLY_GRANT_KEY`, the
+per-turn marks of granted "activate only once each turn" and "activate no more
+than N times each turn" abilities; and `TRIG_ONCE_GRANT`, the per-turn mark of
+a granted once-each-turn triggered ability, CR 113.2c, 602.5c: a place among
+one effect's grants above, 13 bits of timestamp below)
 has those bits rewritten to the rank of the effect or object that has them and
 left out of the object's key; a row no item has names an ended grant and keeps no
 bits. Slots below the

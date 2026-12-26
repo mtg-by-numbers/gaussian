@@ -229,6 +229,7 @@ files! {
     goad_set = "goad_set.rs",
     granted_leaves_trigger = "granted_leaves_trigger.rs",
     granted_mana_scaling = "granted_mana_scaling.rs",
+    granted_per_turn_limit = "granted_per_turn_limit.rs",
     granted_trigger_attack = "granted_trigger_attack.rs",
     granted_yard_mana_cost = "granted_yard_mana_cost.rs",
     graveyard_mana_legs = "graveyard_mana_legs.rs",

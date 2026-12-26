@@ -21,6 +21,8 @@ use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
+use crate::mana::type_mask;
+
 use super::alts::REST;
 use super::{Ctx, GameStore, has_legged_free, yield_chosen};
 
@@ -111,6 +113,22 @@ pub(in crate::control::activate) fn different(ab: &Ability<'_>, snow: bool) -> O
         Read::Distinct(d) => Some((d.key, d.n)),
         Read::Each(_) => None,
     }
+}
+
+/// The restriction key and the types of the units that `ab` adds, if it is one fixed unit of each of
+/// some types and nothing else.
+pub(in crate::control::activate) fn one_of_each(ab: &Ability<'_>, snow: bool) -> Option<(u16, u8)> {
+    let (mut mask, mut key) = (0u8, None);
+    for &op in ab.effect.ops.iter().filter(|op| !op.is(Opcode::Ret)) {
+        let w = yield_chosen(op, ab.effect.consts, (u16::from(unit::NO_TYPE), snow))?;
+        let (k, ty) = (unit::key_of(w), type_mask(unit::key_of(w)));
+        let alike = *key.get_or_insert(k & REST) == k & REST;
+        if unit::count(w) != 1 || ty == 0 || mask & ty != 0 || !alike {
+            return None;
+        }
+        mask |= ty;
+    }
+    Some((key?, mask))
 }
 
 fn read_of(

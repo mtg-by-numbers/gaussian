@@ -28,7 +28,9 @@ use gx_view::sba_cand::{counter, counters_in};
 
 use super::super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
 use super::{Ability, PART, Paid};
-use crate::marks::link::{ACT_COUNT, ACT_ONCE, ACT_ONCE_GRANT};
+use crate::marks::link::{
+    ACT_COUNT, ACT_COUNT_GRANT, ACT_ONCE, ACT_ONCE_GRANT, ACT_ONCE_TURN_GRANT,
+};
 use gx_prog::spell_legs::{MAX_PER_COUNT, MAX_PER_TURN_N};
 
 mod tally;
@@ -210,12 +212,14 @@ fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let ev = Event::new(K::LinkSet, b)
         .with_a(src.to_u32())
         .with_b(u32::from(link) | (u32::from(value) << 16));
-    // An "only once" mark is one row for each ability (the value is its
-    // routine), so a second ability's use leaves the first one's spent
-    // (CR 602.5b, 702.177).
+    // An "only once" or per-grant mark is one row for each ability/grant (the
+    // value is its routine or grant key), so a second ability's use leaves the
+    // first one's spent (CR 602.5b, 602.5c, 702.177).
     let ev = if link == ACT_ONCE
         || link == ACT_ONCE_GRANT
+        || link == ACT_ONCE_TURN_GRANT
         || (ACT_COUNT..ACT_COUNT + MAX_PER_TURN_N).contains(&link)
+        || (ACT_COUNT_GRANT..ACT_COUNT_GRANT + MAX_PER_TURN_N).contains(&link)
     {
         ev.with_cause(gx_state::event::emit::LINK_BY_VALUE)
     } else {
@@ -261,16 +265,46 @@ pub(super) fn pay_loyalty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     Ok(Paid::On(Flow::Continue))
 }
 
-/// Pays a non-loyalty once-each-turn restriction leg on `src` (CR 602.5b).
+/// Whether `slot` already has a per-turn granted activation mark for `grant`
+/// this turn (CR 602.5b, 602.5c). Keyed by `ObjRef`, never controller; the
+/// turn sweep frees [`ACT_ONCE_TURN_GRANT`] rows when a turn begins.
+fn used_grant<G: GameStore>(g: &mut G, slot: u16, grant: u16) -> bool {
+    let r = g.regions();
+    let Some(s) = r.slots.get(usize::from(slot)) else {
+        return false;
+    };
+    let owner = ObjRef {
+        slot,
+        incarnation: s.incarnation,
+    }
+    .to_u32();
+    crate::marks::used_rows(r.links_free, r.links.len())
+        .filter_map(|i| r.links.get(i))
+        .any(|rec| rec.owner == owner && rec.link == ACT_ONCE_TURN_GRANT && rec.value == grant)
+}
+
+/// Pays a non-loyalty once-each-turn restriction leg on `src` (CR 602.5b,
+/// 602.5c): writes the per-turn mark for the ability key, or for its grant.
 fn pay_once<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     src: ObjRef,
-    key: u16,
+    (key, grant): (u16, u16),
     next: u8,
 ) -> Result<Paid, StepError> {
-    let link = once_link(key);
     let live = gx_state::store::resolve(cx.g.regions().slots, src).is_some();
+    if grant != 0 {
+        // CR 113.7a, 602.2b: as in `pay_once_ever`, a sacrificed source has no mark to write.
+        if live && used_grant(cx.g, src.slot, grant) {
+            return Ok(Paid::Fail);
+        }
+        cx.set(f.at as usize + PART, 1, u64::from(next))?;
+        if live {
+            mark(cx, src, ACT_ONCE_TURN_GRANT, Some(grant))?;
+        }
+        return Ok(Paid::On(Flow::Continue));
+    }
+    let link = once_link(key);
     // CR 113.7a, 602.2b: as in `pay_once_ever`, a sacrificed source has no mark to write.
     if live && used(cx.g, src.slot, link) {
         return Ok(Paid::Fail);
@@ -314,14 +348,21 @@ pub(super) fn spent<G: GameStore>(g: &mut G, slot: u16, routine: u16, grant: u16
 
 /// How many times the ability `routine` of `slot`'s object was activated this
 /// turn, "activate no more than N times each turn" (CR 602.5b): the live
-/// [`ACT_COUNT`] ids `0..=7` with that routine as value. The owner is the
-/// object's `ObjRef`, so a new object (CR 400.7) counts none; the sweep frees
-/// the rows when a turn begins.
+/// [`ACT_COUNT`] ids `0..=7` with that routine as value (for mana-ability
+/// readers, which always keep `grant == 0`).
 pub(in crate::control::activate) fn uses_this_turn<G: GameStore>(
     g: &mut G,
     slot: u16,
     routine: u16,
 ) -> u16 {
+    uses_this_turn_for(g, slot, routine, 0)
+}
+
+/// [`uses_this_turn`] for a printed ability (`grant == 0`, [`ACT_COUNT`]) or
+/// a granted ability (`grant != 0`, [`ACT_COUNT_GRANT`], CR 602.5c). The owner
+/// is the object's `ObjRef`, so a new object (CR 400.7) counts none; the sweep
+/// frees the rows when a turn begins.
+fn uses_this_turn_for<G: GameStore>(g: &mut G, slot: u16, routine: u16, grant: u16) -> u16 {
     let r = g.regions();
     let Some(s) = r.slots.get(usize::from(slot)) else {
         return 0;
@@ -335,48 +376,54 @@ pub(in crate::control::activate) fn uses_this_turn<G: GameStore>(
     if gx_state::mutant::on("max-per-turn-count-ignored") {
         return 0;
     }
+    let (base, val) = match grant {
+        0 => (ACT_COUNT, routine),
+        g => (ACT_COUNT_GRANT, g),
+    };
     crate::marks::used_rows(r.links_free, r.links.len())
         .filter_map(|i| r.links.get(i))
         .filter(|rec| {
             rec.owner == owner
-                && rec.value == routine
-                && (ACT_COUNT..ACT_COUNT + MAX_PER_TURN_N).contains(&rec.link)
+                && rec.value == val
+                && (base..base + MAX_PER_TURN_N).contains(&rec.link)
         })
         .count() as u16
 }
 
 /// Whether the use limit leg `l` (`ONCE_PER_TURN`, `ONCE_EVER` or
 /// `MAX_PER_TURN`) of `ab` at place `at` is spent for the object in `slot`
-/// (CR 602.5b): the ability is not offered.
+/// (CR 602.5b, 602.5c): the ability is not offered.
 pub(super) fn limit_spent<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot): (u8, u16),
     (ab, l, at): (&gx_prog::spell::Ability<'_>, &gx_prog::spell::Leg, u8),
 ) -> bool {
     let routine = ab.effect.routine;
+    let grant = super::limit_grant_key(cx, slot, ab, at);
     match l.kind {
-        gx_prog::spell::leg::ONCE_PER_TURN => used(
-            cx.g,
-            slot,
-            once_link(super::once_per_turn_key(l.n, routine)),
-        ),
+        gx_prog::spell::leg::ONCE_PER_TURN => match grant {
+            0 => used(
+                cx.g,
+                slot,
+                once_link(super::once_per_turn_key(l.n, routine)),
+            ),
+            g => used_grant(cx.g, slot, g),
+        },
         gx_prog::spell_legs::MAX_PER_TURN => {
             // A count-limited ability keeps a tally, uncapped (`tally`).
             let uses = if l.n & MAX_PER_COUNT != 0 {
-                tally::uses(cx.g, slot, routine)
+                tally::uses(cx.g, slot, routine, grant)
             } else {
-                uses_this_turn(cx.g, slot, routine)
+                uses_this_turn_for(cx.g, slot, routine, grant)
             };
             uses >= super::requires::max_uses(cx, seat, slot, l)
         }
-        _ => {
-            let grant = super::grant_key(cx, slot, ab, at);
-            spent(cx.g, slot, super::once_ever_key(l.n, routine), grant)
-        }
+        _ => spent(cx.g, slot, super::once_ever_key(l.n, routine), grant),
     }
 }
 
-/// Pays the use limit leg `l` of `ab` on `src`: writes its mark (CR 602.5b).
+/// Pays the use limit leg `l` of `ab` on `src`: writes its mark (CR 602.5b,
+/// 602.5c).
 pub(super) fn pay_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -385,37 +432,40 @@ pub(super) fn pay_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     next: u8,
 ) -> Result<Paid, StepError> {
     let routine = ab.effect.routine;
+    let grant = cx.read(f.at as usize + super::GRANT_KEY, 2) as u16;
     match l.kind {
         gx_prog::spell::leg::ONCE_PER_TURN => {
-            pay_once(cx, f, src, super::once_per_turn_key(l.n, routine), next)
+            let key = super::once_per_turn_key(l.n, routine);
+            pay_once(cx, f, src, (key, grant), next)
         }
-        gx_prog::spell_legs::MAX_PER_TURN => pay_max_per_turn(cx, f, src, (routine, l.n), next),
+        gx_prog::spell_legs::MAX_PER_TURN => {
+            pay_max_per_turn(cx, f, src, (routine, l.n, grant), next)
+        }
         _ => {
-            let grant = cx.read(f.at as usize + super::GRANT_KEY, 2) as u16;
             let key = super::once_ever_key(l.n, routine);
             pay_once_ever(cx, f, src, (key, grant), next)
         }
     }
 }
 
-/// Pays a "no more than `n` times each turn" leg on `src` (CR 602.5b): fails
-/// when the ability's `n` uses of the turn are spent, else writes use number
-/// `uses` of the turn. A count-limited leg (`MAX_PER_COUNT`) is paid by
-/// `tally::pay`.
+/// Pays a "no more than `n` times each turn" leg on `src` (CR 602.5b, 602.5c):
+/// fails when the ability's (or its grant's) `n` uses of the turn are spent,
+/// else writes use number `uses` of the turn. A count-limited leg
+/// (`MAX_PER_COUNT`) is paid by `tally::pay`.
 fn pay_max_per_turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     src: ObjRef,
-    (routine, n): (u16, u16),
+    (routine, n, grant): (u16, u16, u16),
     next: u8,
 ) -> Result<Paid, StepError> {
     // CR 602.5b: a count was read as the ability was begun.
     if n & MAX_PER_COUNT != 0 {
-        return tally::pay(cx, f, src, routine, next);
+        return tally::pay(cx, f, src, (routine, grant), next);
     }
     let live = gx_state::store::resolve(cx.g.regions().slots, src).is_some();
     let uses = if live {
-        uses_this_turn(cx.g, src.slot, routine)
+        uses_this_turn_for(cx.g, src.slot, routine, grant)
     } else {
         0
     };
@@ -425,7 +475,10 @@ fn pay_max_per_turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
     cx.set(f.at as usize + PART, 1, u64::from(next))?;
     if live {
-        mark(cx, src, ACT_COUNT + uses, Some(routine))?;
+        match grant {
+            0 => mark(cx, src, ACT_COUNT + uses, Some(routine))?,
+            g => mark(cx, src, ACT_COUNT_GRANT + uses, Some(g))?,
+        }
     }
     Ok(Paid::On(Flow::Continue))
 }

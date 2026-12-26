@@ -135,6 +135,31 @@ const ALLOWED: &[(&str, &str, &str)] = &[
     ),
     (
         "gx-blob/src/canon/rewrite.rs",
+        "0x7E0F",
+        "mirror of link::ACT_ONCE_TURN_GRANT (gx-blob cannot import gx-core), pinned by blob_link_tag",
+    ),
+    (
+        "gx-blob/src/canon/rewrite.rs",
+        "0x7E28",
+        "mirror of link::ACT_COUNT_GRANT (gx-blob cannot import gx-core), pinned by blob_link_tag",
+    ),
+    (
+        "gx-blob/src/canon/rewrite.rs",
+        "0x7E2F",
+        "mirror of the last id of link::ACT_COUNT_GRANT's eight, pinned by blob_link_tag",
+    ),
+    (
+        "gx-blob/src/canon/rewrite.rs",
+        "0x7E18",
+        "mirror of link::ACT_TALLY_GRANT_KEY (gx-blob cannot import gx-core), pinned by blob_link_tag",
+    ),
+    (
+        "gx-blob/src/canon/rewrite.rs",
+        "0x7E1B",
+        "mirror of the last id of link::ACT_TALLY_GRANT_KEY's four, pinned by blob_link_tag",
+    ),
+    (
+        "gx-blob/src/canon/rewrite.rs",
         "0x7E0B",
         "mirror of link::DAMAGE_PAIR (gx-blob cannot import gx-core), pinned by blob_link_tag",
     ),

@@ -105,7 +105,7 @@ where
         *pulled = true;
     }
     if watched {
-        super::tally_watch_attack(g, d, pcx.prog, ev.a, pre);
+        super::tally_watch_attack(g, d, pcx.prog, (ev.a, ev.b >> 16 > 1), pre);
     }
     if read {
         tally(g, d, ev.a, pre);

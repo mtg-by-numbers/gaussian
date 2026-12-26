@@ -109,6 +109,10 @@ pub struct Env<'a, C> {
     pub(in crate::control) hand_for: super::activate::HandFor,
     /// The hand cards kept while [`hand_for`](Self::hand_for) is `Kept`.
     pub(in crate::control) hand_kept: Option<super::activate::held::Held>,
+    /// The packed search has the rules code make a step whose picks its plan names
+    /// (`question::packed::steps`): the lists of its costs leave nothing out, so no payment is
+    /// looked for inside the one that is.
+    pub(in crate::control) planned: bool,
     /// `Program::has_restricted_mana`, read once when the environment is
     /// built so a listing test reads a bool, not a dyn call per card.
     pub restricted_mana: bool,
@@ -231,6 +235,7 @@ macro_rules! core_scratch {
                     helpers: u32::MAX,
                     hand_for: $crate::control::activate::HandFor::Frame,
                     hand_kept: None,
+                    planned: false,
                     restricted_mana: prog.has_restricted_mana(),
                     reads_hand_stack: prog.has_hand_stack_reads(),
                     target_totals: prog.has_target_totals(),

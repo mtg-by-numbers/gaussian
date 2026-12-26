@@ -43,9 +43,9 @@ pub(in crate::control) fn step<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     if !autopay_on(cx.g) {
         return Ok(Step::Ask);
     }
-    // Life that the cost still takes and the payer does not have yet: a mana ability gives it (CR 119.4,
-    // 601.2g), and the search says which.
-    let short = short(cx, f, seat);
+    // Life that the cost still takes and the payer does not have yet, or an object that is not where the
+    // cost takes it from: a mana ability brings it (CR 118.3, 119.4, 601.2g), and the search says which.
+    let short = short(cx, f, seat) || !rest::payable(cx, f, seat)?;
     if !short && pays(cx, seat, (total, admit)) {
         return Ok(Step::Pay);
     }
@@ -157,6 +157,8 @@ fn lightest<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     } else {
         0
     };
+    // A plan that takes the last of the payer's life is no plan, so the next lightest is asked for.
+    let lives = can_pay_life(cx, seat, 1) && !spends_last();
     let (mut was, mut left) = (None::<loss::Loss>, loss::ALL);
     for may in loss::TIERS.into_iter().map(|may| may | more) {
         // Nothing that was left out may be used now either.
@@ -171,6 +173,7 @@ fn lightest<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let terms = Terms {
                 may,
                 sources,
+                lives: lives && may & loss::LIFE != 0,
                 ..Terms::ANY
             };
             let (said, way) = steps::ask_as(cx, seat, of, terms)?;
@@ -212,6 +215,11 @@ pub(super) fn carry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     way: &Way,
     part: bool,
 ) -> Result<Step, StepError> {
+    let alive = |cx: &mut Ctx<'_, '_, J, L, G, C>| {
+        let seats = &cx.g.regions().seats;
+        seats.get(usize::from(seat)).is_some_and(|s| s.life > 0)
+    };
+    let before = alive(cx);
     let paid = all_or_nothing(cx, |cx| {
         if steps::make(cx, seat, way)? != Went::Done || !steps::help(cx, f, seat, way)? {
             return Ok(false);
@@ -221,11 +229,8 @@ pub(super) fn carry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             FrameKind::Cast | FrameKind::Activate => cx.read_plan(usize::from(f.at)),
             _ => *of.0,
         };
-        // Mana that takes the last of the payer's life is theirs to choose (CR 119.4, 704.5a). Engine
-        // point (wrong): it is not.
-        let seats = &cx.g.regions().seats;
-        let lives = seats.get(usize::from(seat)).is_some_and(|s| s.life > 0)
-            || gx_state::mutant::on("autopay-spends-the-last-life");
+        // Mana that takes the last of the payer's life is theirs to choose (CR 119.4, 704.5a).
+        let lives = !before || alive(cx) || spends_last();
         let done = lives && !short(cx, f, seat) && pays(cx, seat, (&left, of.1));
         Ok(done && (!part || rest::stands(cx, f, seat)?))
     })?;
@@ -250,4 +255,9 @@ pub(super) fn all_or_nothing<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
         Err(e) if crate::control::is_stall(&e) => Ok(false),
         said => said,
     }
+}
+
+/// Engine point (wrong): automatic payment spends the last of the payer's life too (CR 119.4, 704.5a).
+fn spends_last() -> bool {
+    gx_state::mutant::on("autopay-spends-the-last-life")
 }

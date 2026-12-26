@@ -1,0 +1,27 @@
+# Craft with an artifact costs {2}{R} here (CR 702.167a). The mana takes the artifact token given up for
+# {R}{R} and the creature given up for {B}. A token is no card (CR 108.2b) and the creature card in the
+# graveyard is no artifact, so nothing is left to be the material (CR 118.3).
+scenario a-craft-with-an-artifact-is-not-offered-for-a-creature-card-given-up-for-mana
+cites 702.167a 118.3 108.2b
+source cr-rule 702.167a
+seats 2
+format duel
+tag keyword cost activate mana oracle
+def "Blood Thrull" oracle e05c6c80-a91a-45e0-b991-0014fd5a6472
+def "Petal" oracle 32e5339e-9e4f-46f8-b305-f9d6d3ba8bb5
+def "Red Shaman" oracle 756b4bc9-6f3f-4eae-b6b0-63c94ed8482f
+def "Deep Idol" oracle e7ba349e-b9c1-4373-b79f-755688138b7c
+def "Plain Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Blood Thrull" as @thrull
+card p1 battlefield "Petal" as @petal token
+card p1 battlefield "Red Shaman" as @shaman
+card p1 battlefield "Deep Idol" as @idol
+card p1 library "Plain Card" x 5
+card p2 library "Plain Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @idol 0

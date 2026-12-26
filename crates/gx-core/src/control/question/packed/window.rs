@@ -16,6 +16,8 @@ use crate::payment::table::{Fee, Goes, PLAIN};
 use activate::{flag as frame_flag, stage};
 use gx_prog::spell::GENERIC;
 
+pub mod pick;
+
 /// Plain sources that were asked about, by the position after them.
 const ASKED: usize = 8;
 
@@ -90,6 +92,15 @@ impl Window {
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         f: FrameRef,
     ) -> Result<Self, Left> {
+        Self::read_under(cx, f, None)
+    }
+
+    /// [`Self::read`] with what is left of the ability of frame `f` ([`Board::rest`]).
+    fn read_under<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        f: FrameRef,
+        rest: Option<Rest>,
+    ) -> Result<Self, Left> {
         // A wrong engine is a wrong count or a wrong judge: its scenario needs those.
         #[cfg(debug_assertions)]
         if gx_state::mutant::any() {
@@ -117,8 +128,9 @@ impl Window {
             asked: [([0; PLAIN], [0; mana::CELLS], Answer::No); ASKED],
             askeds: 0,
         };
-        fill(cx, seat, w.of, None, &mut w.b)?;
+        fill_under(cx, seat, w.of, (None, rest), &mut w.b)?;
         w.begun = begun(cx, under.get(..n).unwrap_or(&[]), &mut w.b)?;
+        w.begun.last |= w.b.rest;
         Ok(w)
     }
 
@@ -246,7 +258,7 @@ impl Window {
         if let Some(k) = known.find(|k| (k.0, k.1) == now) {
             return Ok(k.2);
         }
-        let mut told = self.ask_records(&b);
+        let mut told = self.ask_records(&b, None);
         if told == Answer::Limit(crate::payment::search::Why::Open) {
             told = ask_after(cx, (self.seat, self.of), &self.b, (slot, i), self.way_out())?;
         }
@@ -257,8 +269,9 @@ impl Window {
         Ok(told)
     }
 
-    /// The answer from `b` on by the records alone: the game is not where `b` says.
-    fn ask_records(&self, b: &Board) -> Answer {
+    /// The answer from `b` on by the records alone, for the ways that begin with `first`: the game is not
+    /// where `b` says.
+    fn ask_records(&self, b: &Board, first: Option<First>) -> Answer {
         let play = b.play();
         let ask = crate::payment::search::Ask {
             seat: &b.seat,
@@ -266,7 +279,7 @@ impl Window {
             play: &play,
             taps_only: false,
         };
-        crate::payment::search::search_next(&ask, &self.begun.next(None), None).answer
+        crate::payment::search::search_next(&ask, &self.begun.next(first), None).answer
     }
 
     /// Whether some helper can be tapped now for some pip.
@@ -292,7 +305,7 @@ impl Window {
                 b.state.tapped |= bit(r.obj);
                 // One that helped to pay is not given up after that (CR 601.2h).
                 b.keep |= bit(r.obj) & b.seat.field;
-                match self.ask_records(&b) {
+                match self.ask_records(&b, None) {
                     Answer::Yes => return Ok(Answer::Yes),
                     Answer::No => {}
                     limit => told = limit,
@@ -316,7 +329,7 @@ impl Window {
             };
             *n -= 1;
             b.state.yard &= !bit(x);
-            match self.ask_records(&b) {
+            match self.ask_records(&b, None) {
                 Answer::Yes => return Ok(Answer::Yes),
                 Answer::No => {}
                 limit => told = limit,
@@ -345,7 +358,7 @@ impl Window {
             };
             b.plains += 1;
         }
-        Ok(self.ask_records(&b))
+        Ok(self.ask_records(&b, None))
     }
 }
 
@@ -407,7 +420,7 @@ fn announced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let slot = gx_state::store::ObjRef::from_u32(cx.read(at + activate::OBJ, 4) as u32).slot;
     let routine = cx.read(at + activate::ABILITY, 2) as u16;
     cx.pull(ViewId::Chars)?;
-    let mut want = activate::mana_mask(cx, slot)?;
+    let mut want = activate::every_mana_mask(cx, slot)?;
     while want != 0 {
         let ability = want.trailing_zeros() as u8;
         want &= want - 1;
@@ -524,13 +537,9 @@ fn rows_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             mask: 1 << t | y.mask & how::BITS,
             ..y
         };
-        let n = usize::from(b.seat.yields);
-        let held = b.seat.add.iter().take(n).position(|a| *a == own);
-        let at = held.unwrap_or(n);
-        *b.seat.add.get_mut(at).ok_or(Left::Room)? = own;
-        b.seat.yields = b.seat.yields.max(at as u8 + 1);
+        let add = b.seat.yields_at(&own).ok_or(Left::Room)?;
         if let Some(to) = b.seat.row.get_mut(k) {
-            (to.ability, to.add) = (i, at as u8 + 1);
+            (to.ability, to.add) = (i, add);
         }
         rows |= 1 << k;
     }

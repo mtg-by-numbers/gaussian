@@ -279,6 +279,45 @@ pub fn any<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(active(cx, seat, kind)?.next().is_some())
 }
 
+/// Whether `seat` has a rule that untaps its creatures in each other player's untap step (CR 502.3):
+/// one that always holds, or one whose condition holds now (CR 611.3a).
+pub(crate) fn untaps_others<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<bool, StepError> {
+    let kind = player_rule::kind::UNTAP_OTHERS;
+    let (mut always, mut held) = (false, false);
+    for r in active(cx, seat, kind)? {
+        if r.n == 0 { always = true } else { held = true }
+    }
+    if always || !held {
+        return Ok(always);
+    }
+    let prog = cx.env.derive.prog;
+    let mut rows = [(0u16, 0u16, 0u8, 0u8); MAX_ACTIVE];
+    let mut n = 0;
+    let v = cx.d.view();
+    walk(prog, cx.g, &v, seat, |slot, (card, face), list| {
+        for r in list.iter().filter(|r| r.kind == kind) {
+            if let Some(row) = rows.get_mut(n) {
+                *row = (slot, card, face, r.n);
+                n += 1;
+            }
+        }
+    });
+    Ok(rows.iter().take(n).any(|&(slot, card, face, k)| {
+        let src =
+            cx.g.regions()
+                .slots
+                .get(usize::from(slot))
+                .map(|s| u32::from(slot) | u32::from(s.incarnation) << 16);
+        let cond = prog.repl_cond(card, face, u16::from(k).wrapping_sub(1));
+        src.zip(cond).is_some_and(|(src, (c, _))| {
+            crate::trigger::cond::holds_view(cx.g, &v, prog, c, seat, src)
+        })
+    }))
+}
+
 /// Whether seat `to` has hexproof against a spell or ability of seat `by`: an
 /// opponent's spell or ability can't target it (CR 702.11c). Its own can.
 pub fn hexproof<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
