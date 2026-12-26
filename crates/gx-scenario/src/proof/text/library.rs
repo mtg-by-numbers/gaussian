@@ -8,7 +8,6 @@ use crate::proof::cost::cost;
 use crate::template::face::{arr_at, str_at};
 use gx_front::json::Value;
 
-/// The operations on hidden zones, choices and payments.
 pub(super) fn op(k: &str, a: &Value) -> Option<Vec<Op>> {
     let of = |k: &str| sel(a.get(k)?);
     let by = |k: &str| player(a.get(k)?);
@@ -18,22 +17,13 @@ pub(super) fn op(k: &str, a: &Value) -> Option<Vec<Op>> {
             (by("player")? == super::Who::You).then_some(())?;
             Op::See(of("objects")?)
         }
-        "Reveal" => {
-            only(a, &["objects"])?;
-            Op::See(of("objects")?)
-        }
+        "Reveal" => Op::See(sel(only(a, &["objects"])?.get("objects")?)?),
         "ChooseObjects" => choose(a)?,
         "Search" => search(a)?,
         "Shuffle" => shuffle(a)?,
         "ReorderLibrary" => reorder(a)?,
-        "DiscardObjects" => {
-            only(a, &["objects"])?;
-            Op::Drop(of("objects")?)
-        }
-        "BindValue" => {
-            only(a, &["value"])?;
-            Op::Value(num(a.get("value")?)?)
-        }
+        "DiscardObjects" => Op::Drop(sel(only(a, &["objects"])?.get("objects")?)?),
+        "BindValue" => Op::Value(num(only(a, &["value"])?.get("value")?)?),
         "PayCost" => {
             only(a, &["cost", "optional", "player"])?;
             let may = a.get("optional") == Some(&Value::Bool(true));
@@ -45,7 +35,6 @@ pub(super) fn op(k: &str, a: &Value) -> Option<Vec<Op>> {
 
 fn choose(a: &Value) -> Option<Op> {
     only(a, &["constraints", "count", "objects", "player"])?;
-    // "Can move there" holds for every card of a case: nothing forbids a move.
     let free = |c: &Value| variant(c).is_some_and(|(k, _)| k == "CanMoveTo");
     arr_at(a, &["constraints"])?
         .iter()
@@ -106,7 +95,7 @@ pub fn wanted(ops: &[Op]) -> Vec<&Op> {
         match o {
             Op::Choose(..) | Op::Search(..) | Op::See(Sel::Top(..)) | Op::Pay(..) => out.push(o),
             Op::Do(Act::Proliferate(_)) => out.push(o),
-            Op::May(b) | Op::Noted(_, b) | Op::Each(_, _, b) | Op::Later(b) => {
+            Op::May(b) | Op::Noted(_, b) | Op::Each(_, _, b) | Op::Later(b) | Op::UntilEnd(b) => {
                 out.extend(wanted(b))
             }
             Op::If(_, a, b) => out.extend(wanted(a).into_iter().chain(wanted(b))),

@@ -11,11 +11,9 @@ use crate::template::face::Sym;
 use crate::template::pass_round;
 use gx_state::event::mana;
 
-/// The mana types in the engine's order (CR 106.1b).
 const TYPES: &str = "WUBRGC";
 
-/// Lines that add the mana for `cost` where it is needed: a pool is empty again after each step
-/// (CR 106.4).
+/// Adds mana for `cost` mid-combat (CR 106.1b, 106.4).
 pub(in crate::proof) fn adds(c: usize, cost: &[Sym]) -> Option<Vec<String>> {
     let mut n = [0u32; 6];
     for s in cost {
@@ -26,24 +24,22 @@ pub(in crate::proof) fn adds(c: usize, cost: &[Sym]) -> Option<Vec<String>> {
             Sym::Other => return None,
         }
     }
-    let line = |(ty, k): (usize, &u32)| {
-        let word = mana::word(
-            mana::key(0, ty as u8, mana::GENERIC),
-            u8::try_from(*k).ok()?,
-        );
-        Some(format!("p{c} op ADD_MANA p{c} {word}"))
-    };
-    let some = n.iter().enumerate().filter(|(_, k)| **k > 0);
-    some.map(line).collect()
+    n.iter()
+        .enumerate()
+        .filter(|(_, k)| **k > 0)
+        .map(|(ty, k)| {
+            let w = mana::word(
+                mana::key(0, ty as u8, mana::GENERIC),
+                u8::try_from(*k).ok()?,
+            );
+            Some(format!("p{c} op ADD_MANA p{c} {w}"))
+        })
+        .collect()
 }
 
 impl Board {
-    /// Has two creatures of an opponent attack the caster, who blocks one of them, or the caster's
-    /// attack that opponent, who blocks: whichever gives the text what it asks for. The case then
-    /// starts once blockers are declared.
     pub(in crate::proof) fn brawl(&mut self, t: &Text, cost: &Cost, on_field: bool) -> Option<()> {
-        let said = format!("{t:?}");
-        if !["Attacking", "Blocking"].iter().any(|w| said.contains(w)) {
+        if !t.scan().combat {
             return Some(());
         }
         let quiet = self.world.more.prior.is_empty() && self.world.more.active.is_none();

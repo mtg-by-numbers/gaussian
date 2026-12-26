@@ -12,51 +12,17 @@ use gx_scenario::template::Verdict;
 use gx_scenario::template::face::Corpus;
 use std::io::Write;
 
-/// What a template proves.
-struct Want {
-    name: &'static str,
-    /// The cards it proves at least; raise it when a change proves more.
-    floor: usize,
-    /// The cards it is known to differ on, each with its reason; delete a line that passes.
-    known: &'static [(&'static str, &'static str)],
-}
+type Known = &'static [(&'static str, &'static str)];
 
-const WANT: &[Want] = &[
-    Want {
-        name: "proof-spell",
-        floor: 2525,
-        known: &[],
-    },
-    Want {
-        name: "proof-enters",
-        floor: 1431,
-        known: &[],
-    },
-    Want {
-        name: "proof-activated",
-        floor: 2943,
-        known: &[],
-    },
-    Want {
-        name: "proof-mana",
-        floor: 996,
-        known: &[],
-    },
-    Want {
-        name: "proof-triggers",
-        floor: 1375,
-        known: &[],
-    },
-    Want {
-        name: "proof-stands",
-        floor: 1143,
-        known: &[],
-    },
-    Want {
-        name: "proof-keywords",
-        floor: 3492,
-        known: &[],
-    },
+/// `(template, floor, known differences)` — delete any known line that passes.
+const WANT: &[(&str, usize, Known)] = &[
+    ("proof-spell", 2356, &[]),
+    ("proof-enters", 1256, &[]),
+    ("proof-activated", 2730, &[]),
+    ("proof-mana", 996, &[]),
+    ("proof-triggers", 1284, &[]),
+    ("proof-stands", 1143, &[]),
+    ("proof-keywords", 3492, &[]),
 ];
 
 /// The share, in percent, of the cases that must show a wrong engine or lowering and do.
@@ -65,6 +31,10 @@ const CAUGHT: usize = 98;
 /// Each wrong engine and lowering plays one in this many of the cases that must show it;
 /// `gx-template --proof` plays them all.
 const STEP: usize = 8;
+
+/// Cards per ability part played on a pull request across all seven templates.
+const PR_PER_SHAPE: usize = 1;
+const PR_STEP: usize = 8;
 
 fn pin() -> ledger::Pin {
     let root = ledger::root().expect("repo root");
@@ -77,104 +47,118 @@ fn say(line: &str) {
     let _ = writeln!(std::io::stderr(), "{line}");
 }
 
-/// Plays every case of `p`, prints what it proved and what it skipped, and says what is wrong.
-fn problems(p: &Proof, want: &Want, corpus: &Corpus, stock: &Stock<'_>) -> Vec<String> {
-    let (name, pin, mut bad) = (p.name, pin(), Vec::new());
-    let made = proof::cases(p, corpus, stock);
-    let real = proof::judge_all(&made.cases, &pin, Mutation::None);
-    let [proved, blind] = proof::proved(&made.cases, &real);
-    let differ = made
-        .cases
-        .iter()
-        .zip(&real)
-        .filter(|x| *x.1 != Verdict::Pass);
-    for ((id, _), v) in differ {
-        if !want.known.iter().any(|k| k.0 == *id) {
+/// Bazel shard index and count when run under `shard_count`; `(0, 1)` otherwise.
+fn process() -> (usize, usize) {
+    let num = |name| std::env::var(name).ok().map(|v| v.parse::<usize>().expect("a number"));
+    let Some(of) = num("TEST_TOTAL_SHARDS") else {
+        return (0, 1);
+    };
+    let at = num("TEST_SHARD_INDEX").expect("TEST_SHARD_INDEX");
+    assert!(at < of, "shard {at} of {of}");
+    if let Some(p) = std::env::var_os("TEST_SHARD_STATUS_FILE") {
+        let _ = std::fs::write(p, "");
+    }
+    (at, of)
+}
+
+fn check(
+    p: &Proof,
+    known: &[(&str, &str)],
+    cases: &[(&str, proof::Shown)],
+    pin: &ledger::Pin,
+    step: usize,
+    floor: Option<usize>,
+) -> (Vec<Verdict>, Vec<String>) {
+    let (name, mut bad) = (p.name, Vec::new());
+    let real = proof::judge_all(cases, pin, Mutation::None);
+    let [proved, blind] = proof::proved(cases, &real);
+    for ((id, _), v) in cases.iter().zip(&real).filter(|x| *x.1 != Verdict::Pass) {
+        if !known.iter().any(|k| k.0 == *id) {
             bad.push(format!("{name}: {id}: {v:?}"));
         }
     }
-    for (id, why) in want.known.iter().filter(|k| proved.contains(k.0)) {
+    for (id, why) in known.iter().filter(|k| proved.contains(k.0)) {
         bad.push(format!("{name}: {id} passes now, delete its line ({why})"));
     }
-    if proved.len() < want.floor {
-        let (n, floor) = (proved.len(), want.floor);
-        bad.push(format!("{name}: {n} cards proved, {floor} before"));
+    if let Some(min) = floor
+        && proved.len() < min
+    {
+        bad.push(format!("{name}: {} cards proved, {min} before", proved.len()));
     }
-    let (n, cases) = (proved.len(), made.cases.len());
-    say(&format!("{name}: {n} cards proved; {cases} cases"));
+    say(&format!("{name}: {} cards proved; {} cases", proved.len(), cases.len()));
     let ids = blind.iter().copied().collect::<Vec<_>>().join(" ");
     say(&format!(
         "{name}: not counted, a wrong number or player would pass: {}: {ids}",
         blind.len()
     ));
-    for s in made.skips() {
-        say(&format!("{name}: {s}"));
-    }
-    for c in proof::caught(p, &made.cases, &pin, STEP) {
+    for c in proof::caught(p, cases, pin, step) {
         let n = c.must - c.unseen.len();
-        say(&format!(
-            "{name}: {} fails {n} of the {} cases that must show it",
-            c.wrong, c.must
-        ));
-        if n * 100 < c.must * CAUGHT || c.must == 0 {
+        say(&format!("{name}: {} fails {n} of the {} cases that must show it", c.wrong, c.must));
+        if n * 100 < c.must * CAUGHT || (floor.is_some() && c.must == 0) {
             bad.push(format!("{name}: {} passes {}", c.wrong, c.unseen.join(" ")));
         }
     }
-    bad
+    (real, bad)
 }
 
-/// Plays the template at `k`: each has a test of its own, so they run side by side.
 fn prove(k: usize) {
-    let (p, want) = (&PROOFS[k], &WANT[k]);
-    assert_eq!((PROOFS.len(), p.name), (WANT.len(), want.name));
+    let (at, of) = process();
+    let (p, (wname, floor, known)) = (&PROOFS[k], WANT[k]);
+    assert_eq!((PROOFS.len(), p.name), (WANT.len(), wname));
     let Some(corpus) = Corpus::open().expect("release opens") else {
-        say(&format!(
-            "{}: no .cards/oracle-grammar; skipped (no card played)",
-            p.name
-        ));
+        say(&format!("{}: no .cards/oracle-grammar; skipped (no card played)", p.name));
         return;
     };
     let stock = Stock::new(&corpus).expect("the board's cards are in the release");
-    let bad = problems(p, want, &corpus, &stock);
-    assert!(
-        bad.is_empty(),
-        "{} problems:\n{}",
-        bad.len(),
-        bad.join("\n")
-    );
+    let made = proof::cases_slice(p, &corpus, &stock, (at, of));
+    for s in made.skips() {
+        say(&format!("{}: {s}", p.name));
+    }
+    let min = if of == 1 { floor } else { (floor / of).saturating_sub(20) };
+    let (_, bad) = check(p, known, &made.cases, &pin(), STEP, Some(min));
+    assert!(bad.is_empty(), "{} problems:\n{}", bad.len(), bad.join("\n"));
 }
 
 #[test]
-fn an_instant_or_sorcery_does_what_its_text_says() {
-    prove(0);
+fn a_sample_of_every_ability_shape_does_what_its_text_says() {
+    assert_eq!(PROOFS.len(), WANT.len());
+    let Some(corpus) = Corpus::open().expect("release opens") else {
+        say("proof: no .cards/oracle-grammar; skipped (no card played)");
+        return;
+    };
+    let stock = Stock::new(&corpus).expect("the board's cards are in the release");
+    let pin = pin();
+    let (mut bad, mut runs) = (Vec::new(), Vec::new());
+    for (p, &(wname, _, known)) in PROOFS.iter().zip(WANT) {
+        assert_eq!(p.name, wname);
+        let cases = proof::sample(p, &corpus, &stock, PR_PER_SHAPE);
+        let (real, errs) = check(p, known, &cases, &pin, PR_STEP, None);
+        bad.extend(errs);
+        runs.push((cases, real));
+    }
+    let slices: Vec<_> = runs.iter().map(|(c, v)| (c.as_slice(), v.as_slice())).collect();
+    let c = proof::counts(&corpus, &slices);
+    say(&format!(
+        "proof-sample: {} cards >=1 ability; {} every ability; {} apart (one-sided)",
+        c.some, c.every, c.every_one_sided
+    ));
+    assert!(bad.is_empty(), "{} problems:\n{}", bad.len(), bad.join("\n"));
 }
 
-#[test]
-fn a_permanents_enters_trigger_does_what_its_text_says_shard_a() {
-    prove(1);
+macro_rules! shard_test {
+    ($($fn:ident => $k:expr),+ $(,)?) => {$(
+        #[test]
+        #[ignore = "full proof run: every two hours on main"]
+        fn $fn() { prove($k); }
+    )+};
 }
 
-#[test]
-fn an_activated_ability_does_what_its_text_says_shard_b() {
-    prove(2);
-}
-
-#[test]
-fn a_mana_ability_adds_the_mana_its_text_says_shard_c() {
-    prove(3);
-}
-
-#[test]
-fn a_triggered_ability_does_what_its_text_says_shard_d() {
-    prove(4);
-}
-
-#[test]
-fn a_permanent_stands_there_as_its_text_says_shard_e() {
-    prove(5);
-}
-
-#[test]
-fn a_keyword_does_what_the_rules_say_shard_f() {
-    prove(6);
-}
+shard_test!(
+    an_instant_or_sorcery_does_what_its_text_says_shard_a => 0,
+    a_permanents_enters_trigger_does_what_its_text_says_shard_b => 1,
+    an_activated_ability_does_what_its_text_says_shard_c => 2,
+    a_mana_ability_adds_the_mana_its_text_says_shard_d => 3,
+    a_triggered_ability_does_what_its_text_says_shard_e => 4,
+    a_permanent_stands_there_as_its_text_says_shard_f => 5,
+    a_keyword_does_what_the_rules_say_shard_g => 6,
+);

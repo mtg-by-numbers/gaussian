@@ -1,4 +1,4 @@
-//! Words beyond the first forms: other numbers, sets of objects, changes and keyword actions.
+//! Secondary typed-text readers: numbers, object sets, characteristic changes, and keyword actions.
 //!
 //! Design: [16-scenarios.md](../../../../../docs/hld/16-scenarios.md), "Proof templates".
 
@@ -7,15 +7,12 @@ use super::{body, colour, filt, index, num, object, only, player, sel, tag, vari
 use crate::template::face::{arr_at, str_at};
 use gx_front::json::Value;
 
-/// Result numbers at or above this sentinel are unused by any later instruction.
 const UNUSED: i64 = 0x8000_0000;
 
-/// The number of a result.
 pub(super) fn result(v: &Value) -> Option<u32> {
     u32::try_from(v.int()?).ok()
 }
 
-/// What an instruction does, kept under its result number when it has one.
 pub(super) fn noted(ops: Vec<Op>, r: Option<&Value>) -> Option<Vec<Op>> {
     let r = r?.int()?;
     Some(if r >= UNUSED {
@@ -25,28 +22,17 @@ pub(super) fn noted(ops: Vec<Op>, r: Option<&Value>) -> Option<Vec<Op>> {
     })
 }
 
-/// A counter's name as the rules write it: `ChargeCounter` is `charge`.
 pub fn kind(v: &Value) -> Option<String> {
     Some(match variant(v)? {
         ("PowerToughness", x) => match x.arr()? {
             [a, b] => format!("{:+}/{:+}", a.int()?, b.int()?),
             _ => return None,
         },
-        ("Named", n) => {
-            let mut out = String::new();
-            for c in n.str()?.strip_suffix("Counter")?.chars() {
-                if c.is_ascii_uppercase() && !out.is_empty() {
-                    out.push('-');
-                }
-                out.push(c.to_ascii_lowercase());
-            }
-            out
-        }
+        ("Named", n) => crate::proof::board::word(n.str()?.strip_suffix("Counter")?),
         _ => return None,
     })
 }
 
-/// A kind that may be left out: any counter.
 fn some_kind(v: Option<&Value>) -> Option<Option<String>> {
     match v {
         None | Some(Value::Null) => Some(None),
@@ -54,7 +40,6 @@ fn some_kind(v: Option<&Value>) -> Option<Option<String>> {
     }
 }
 
-/// How many objects a choice takes.
 pub(super) fn many(v: &Value) -> Option<Many> {
     let (k, n) = variant(v)?;
     Some(match k {
@@ -66,13 +51,31 @@ pub(super) fn many(v: &Value) -> Option<Many> {
 }
 
 pub(super) fn number(k: &str, a: &Value) -> Option<Num> {
-    if k == "CastX" {
-        return (object(a)? == Sel::This).then_some(Num::X);
-    }
     Some(match k {
-        "CountDistinct" => count_distinct(a)?,
-        "CountManaSymbols" => count_symbols(a)?,
-        "CountCounters" => count_counters(a)?,
+        "CastX" => (object(a)? == Sel::This).then_some(Num::X)?,
+        "CountDistinct" => {
+            only(a, &["objects", "property"])?;
+            let p = str_at(a, &["property"])?;
+            ["CardTypes", "Colors", "BasicLandTypes"]
+                .contains(&p)
+                .then_some(())?;
+            Num::Distinct(p.into(), Box::new(sel(a.get("objects")?)?))
+        }
+        "CountManaSymbols" => {
+            only(a, &["colors", "objects"])?;
+            let cs = arr_at(a, &["colors"])?
+                .iter()
+                .map(colour)
+                .collect::<Option<_>>()?;
+            Num::Symbols(cs, Box::new(sel(a.get("objects")?)?))
+        }
+        "CountCounters" => {
+            only(a, &["information", "kind", "recipients"])?;
+            let ("Objects", o) = tag(a.get("recipients")?)? else {
+                return None;
+            };
+            Num::On(some_kind(a.get("kind"))?, Box::new(sel(o)?))
+        }
         "BoundValue" => Num::Named(index(a)?),
         "PlayerNumber" => {
             only(a, &["number", "player"])?;
@@ -82,33 +85,6 @@ pub(super) fn number(k: &str, a: &Value) -> Option<Num> {
         "EventHistory" => event_history(a)?,
         _ => return None,
     })
-}
-
-fn count_distinct(a: &Value) -> Option<Num> {
-    only(a, &["objects", "property"])?;
-    let p = str_at(a, &["property"])?;
-    ["CardTypes", "Colors", "BasicLandTypes"]
-        .contains(&p)
-        .then_some(())?;
-    Some(Num::Distinct(p.into(), Box::new(sel(a.get("objects")?)?)))
-}
-
-fn count_symbols(a: &Value) -> Option<Num> {
-    only(a, &["colors", "objects"])?;
-    let cs = arr_at(a, &["colors"])?.iter().map(colour);
-    Some(Num::Symbols(
-        cs.collect::<Option<_>>()?,
-        Box::new(sel(a.get("objects")?)?),
-    ))
-}
-
-fn count_counters(a: &Value) -> Option<Num> {
-    only(a, &["information", "kind", "recipients"])?;
-    let kind = some_kind(a.get("kind"))?;
-    match tag(a.get("recipients")?)? {
-        ("Objects", o) => Some(Num::On(kind, Box::new(sel(o)?))),
-        _ => None,
-    }
 }
 
 fn event_history(a: &Value) -> Option<Num> {
@@ -123,14 +99,14 @@ fn event_history(a: &Value) -> Option<Num> {
 }
 
 fn past(v: &Value) -> Option<Past> {
-    let (k, e) = variant(v)?;
-    Some(match k {
-        "ZoneChange" => {
+    Some(match variant(v)? {
+        ("ZoneChange", e) => {
             only(e, &["from", "objects", "to"])?;
             let died = str_at(e, &["from"])? == "Battlefield" && str_at(e, &["to"])? == "Graveyard";
-            died.then_some(Past::Died(Box::new(filt(e.get("objects")?)?)))?
+            died.then_some(())?;
+            Past::Died(Box::new(filt(e.get("objects")?)?))
         }
-        "Player" => {
+        ("Player", e) => {
             only(e, &["event", "players"])?;
             let w = who(e.get("players")?)?;
             (str_at(e, &["event"])? == "GainsLife").then_some(Past::Gained(w))?
@@ -139,23 +115,20 @@ fn past(v: &Value) -> Option<Past> {
     })
 }
 
-/// One object a result or a list names.
 pub(super) fn one(k: &str, a: &Value) -> Option<Sel> {
-    let place = || index(a.get("index")?);
     Some(match k {
         "Result" => {
             only(a, &["index", "phase", "result"])?;
-            Sel::Nth(Box::new(moved(a)?), place()?)
+            Sel::Nth(Box::new(moved(a)?), index(a.get("index")?)?)
         }
         "Query" => {
             only(a, &["index", "objects"])?;
-            Sel::Nth(Box::new(sel(a.get("objects")?)?), place()?)
+            Sel::Nth(Box::new(sel(a.get("objects")?)?), index(a.get("index")?)?)
         }
         _ => return None,
     })
 }
 
-/// The objects a result moved, before or after it.
 fn moved(a: &Value) -> Option<Sel> {
     let when = match str_at(a, &["phase"])? {
         "Before" => Note::Gone,
@@ -165,7 +138,6 @@ fn moved(a: &Value) -> Option<Sel> {
     Some(Sel::Of(when, result(a.get("result")?)?))
 }
 
-/// The sets of objects other than a target word, a zone or one object.
 pub(super) fn set(k: &str, a: &Value) -> Option<Sel> {
     let list = |k: &str| sel(a.get(k)?).map(Box::new);
     Some(match k {
@@ -202,14 +174,15 @@ pub(super) fn set(k: &str, a: &Value) -> Option<Sel> {
 }
 
 pub(super) fn quality(k: &str, a: &Value) -> Option<Filt> {
-    Some(match k {
-        "Counters" => {
-            only(a, &["comparison", "kind", "value"])?;
-            let c = str_at(a, &["comparison"])?.into();
-            Filt::Counters(some_kind(a.get("kind"))?, c, num(a.get("value")?)?)
-        }
-        _ => return None,
-    })
+    if k != "Counters" {
+        return None;
+    }
+    only(a, &["comparison", "kind", "value"])?;
+    Some(Filt::Counters(
+        some_kind(a.get("kind"))?,
+        str_at(a, &["comparison"])?.into(),
+        num(a.get("value")?)?,
+    ))
 }
 
 pub(super) fn condition(k: &str, a: &Value) -> Option<Cond> {
@@ -218,14 +191,14 @@ pub(super) fn condition(k: &str, a: &Value) -> Option<Cond> {
         "ObjectMatches" => {
             only(a, &["filter", "object"])?;
             let (k, x) = tag(a.get("filter")?)?;
-            let source = tag(a.get("object")?)?.0 == "Source";
-            (source && k == "State" && x.str() == Some("Kicked")).then_some(Cond::Kicked)?
+            let ok =
+                tag(a.get("object")?)?.0 == "Source" && k == "State" && x.str() == Some("Kicked");
+            ok.then_some(Cond::Kicked)?
         }
         _ => return None,
     })
 }
 
-/// `For each player`: the body once for each, in turn order (CR 101.4).
 pub(super) fn each_player(a: &Value) -> Option<Op> {
     only(a, &["binding", "body", "players"])?;
     Some(Op::Each(
@@ -235,30 +208,31 @@ pub(super) fn each_player(a: &Value) -> Option<Op> {
     ))
 }
 
-/// A change besides a pump and a keyword.
 pub(super) fn change(s: &Sel, k: &str, x: &Value) -> Option<Op> {
-    let names = |v: &Value| super::words(Some(v));
     let c = match k {
         "SetController" => return Some(Op::Control(s.clone(), player(x)?)),
         "AddCardType" => Change::Type(x.str()?.into()),
         "Subtypes" => match variant(x)? {
-            ("Add", l) => Change::Subtypes(names(l)?, false),
+            ("Add", l) => Change::Subtypes(super::words(Some(l))?, false),
             ("Replace", r) => match variant(r)? {
-                ("Creature", l) => Change::Subtypes(names(l)?, true),
+                ("Creature", l) => Change::Subtypes(super::words(Some(l))?, true),
                 _ => return None,
             },
             _ => return None,
         },
         "Colors" => {
             only(x, &["colors", "mode"])?;
-            // No colour at all: the list is left out.
-            let cs = arr_at(x, &["colors"]).unwrap_or(&[]).iter().map(colour);
+            let cs = arr_at(x, &["colors"])
+                .unwrap_or(&[])
+                .iter()
+                .map(colour)
+                .collect::<Option<_>>()?;
             let add = match str_at(x, &["mode"])? {
                 "Set" => false,
                 "Add" => true,
                 _ => return None,
             };
-            Change::Colours(cs.collect::<Option<_>>()?, add)
+            Change::Colours(cs, add)
         }
         "SetBasePowerToughness" => {
             only(x, &["power", "toughness"])?;
@@ -276,21 +250,22 @@ pub(super) fn change(s: &Sel, k: &str, x: &Value) -> Option<Op> {
     Some(Op::Become(s.clone(), c))
 }
 
-/// Takes counters from objects.
 pub(super) fn removes(a: &Value) -> Option<Vec<Op>> {
     only(a, &["removals"])?;
-    let one = |r: &Value| {
-        only(r, &["amount", "kind", "player", "recipients"])?;
-        (player(r.get("player")?)? == Who::You).then_some(())?;
-        let ("Objects", o) = tag(r.get("recipients")?)? else {
-            return None;
-        };
-        let ("Count", n) = variant(r.get("amount")?)? else {
-            return None;
-        };
-        Some(Op::Take(sel(o)?, some_kind(r.get("kind"))?, many(n)?))
-    };
-    arr_at(a, &["removals"])?.iter().map(one).collect()
+    arr_at(a, &["removals"])?
+        .iter()
+        .map(|r| {
+            only(r, &["amount", "kind", "player", "recipients"])?;
+            (player(r.get("player")?)? == Who::You).then_some(())?;
+            let ("Objects", o) = tag(r.get("recipients")?)? else {
+                return None;
+            };
+            let ("Count", n) = variant(r.get("amount")?)? else {
+                return None;
+            };
+            Some(Op::Take(sel(o)?, some_kind(r.get("kind"))?, many(n)?))
+        })
+        .collect()
 }
 
 fn times_field(x: &Value, k: &str) -> Option<Num> {
@@ -300,11 +275,9 @@ fn times_field(x: &Value, k: &str) -> Option<Num> {
     }
 }
 
-/// A keyword action of the ability's controller, as the rules define it.
 pub(super) fn action(a: &Value) -> Option<Vec<Op>> {
     only(a, &["action", "actor"])?;
-    let actor = who(a.get("actor")?)?;
-    let (k, x) = variant(a.get("action")?)?;
+    let (actor, (k, x)) = (who(a.get("actor")?)?, variant(a.get("action")?)?);
     if k == "BecomeMonarch" {
         return Some(vec![Op::Do(Act::Monarch(actor))]);
     }
@@ -317,13 +290,16 @@ pub(super) fn action(a: &Value) -> Option<Vec<Op>> {
     }
     (actor == Who::You).then_some(())?;
     if k == "GainEnergy" {
-        let n = num(only(x, &["amount"])?.get("amount")?)?;
-        return Some(vec![Op::Give(actor, "energy".into(), n)]);
+        return Some(vec![Op::Give(
+            actor,
+            "energy".into(),
+            num(only(x, &["amount"])?.get("amount")?)?,
+        )]);
     }
-    Some(vec![Op::Do(your_action(k, x)?)])
+    Some(vec![Op::Do(you_act(k, x)?)])
 }
 
-fn your_action(k: &str, x: &Value) -> Option<Act> {
+fn you_act(k: &str, x: &Value) -> Option<Act> {
     Some(match k {
         "Investigate" => {
             Act::Investigate(only(x, &["times"]).and_then(|_| times_field(x, "times"))?)
@@ -348,7 +324,6 @@ fn your_action(k: &str, x: &Value) -> Option<Act> {
     })
 }
 
-/// "It": the set a filter for one object names.
 fn named_obj(v: &Value) -> Option<Option<Sel>> {
     match filt(v)? {
         Filt::Same(s) => Some(Some(*s)),
@@ -357,34 +332,19 @@ fn named_obj(v: &Value) -> Option<Option<Sel>> {
     }
 }
 
-/// A replacement that lasts for the turn: damage that is prevented, or a card exiled where it
-/// would go to a graveyard.
-pub(super) fn replaces(a: &Value) -> Option<Vec<Op>> {
-    only(a, &["body", "duration", "event", "limit"])?;
-    (str_at(a, &["duration"])? == "EndOfTurn").then_some(())?;
-    let [i] = arr_at(a, &["body", "instructions"])? else {
-        return None;
-    };
-    let ("Effect", i) = tag(i)? else { return None };
-    let ("ModifyEvent", m) = tag(only(i, &["operation", "result"])?.get("operation")?)? else {
-        return None;
-    };
-    let change = variant(only(m, &["change"])?.get("change")?)?;
-    let (event, e) = variant(a.get("event")?)?;
-    let limit = variant(a.get("limit")?)?;
-    let op = match (event, change) {
-        ("Damage", ("PreventDamage", all)) => prevent_op(e, all, limit)?,
-        ("ZoneChange", ("SetDestination", to)) => exile_instead_op(e, to, limit)?,
-        _ => return None,
-    };
-    Some(vec![op])
-}
-
 fn prevent_op(e: &Value, all: &Value, limit: (&str, &Value)) -> Option<Op> {
     (all.str()? == "All").then_some(())?;
-    let known = "grouping kind recipients source_kind sources subject";
-    only(e, &known.split(' ').collect::<Vec<_>>())?;
-    // Damage in combat only is not dealt in these cases.
+    only(
+        e,
+        &[
+            "grouping",
+            "kind",
+            "recipients",
+            "source_kind",
+            "sources",
+            "subject",
+        ],
+    )?;
     (str_at(e, &["kind"])? == "Any").then_some(())?;
     let to = match variant(e.get("recipients")?)? {
         ("Target", t) if t.get("index")?.int()? == 0 => super::Aim::Target(index(t.get("slot")?)?),
@@ -400,23 +360,41 @@ fn prevent_op(e: &Value, all: &Value, limit: (&str, &Value)) -> Option<Op> {
     Some(Op::Prevent(to, named_obj(e.get("sources")?)?, n))
 }
 
-fn exile_instead_op(e: &Value, to: &Value, limit: (&str, &Value)) -> Option<Op> {
-    only(e, &["from", "objects", "to"])?;
-    let dies = str_at(e, &["to"])? == "Graveyard" && limit.0 == "UntilExpired";
-    (dies && to.str()? == "Exile").then_some(())?;
-    Some(Op::ExileInstead(named_obj(e.get("objects")?)??))
+pub(super) fn replaces(a: &Value) -> Option<Vec<Op>> {
+    only(a, &["body", "duration", "event", "limit"])?;
+    (str_at(a, &["duration"])? == "EndOfTurn").then_some(())?;
+    let [i] = arr_at(a, &["body", "instructions"])? else {
+        return None;
+    };
+    let ("Effect", i) = tag(i)? else { return None };
+    let ("ModifyEvent", m) = tag(only(i, &["operation", "result"])?.get("operation")?)? else {
+        return None;
+    };
+    let change = variant(only(m, &["change"])?.get("change")?)?;
+    let ((event, e), limit) = (variant(a.get("event")?)?, variant(a.get("limit")?)?);
+    Some(vec![match (event, change) {
+        ("Damage", ("PreventDamage", all)) => prevent_op(e, all, limit)?,
+        ("ZoneChange", ("SetDestination", to)) => {
+            only(e, &["from", "objects", "to"])?;
+            let ok = str_at(e, &["to"])? == "Graveyard"
+                && limit.0 == "UntilExpired"
+                && to.str()? == "Exile";
+            ok.then_some(())?;
+            Op::ExileInstead(named_obj(e.get("objects")?)??)
+        }
+        _ => return None,
+    }])
 }
 
-/// A trigger that waits for the next end step.
 pub(super) fn later(a: &Value) -> Option<Vec<Op>> {
     only(a, &["body", "event", "start"])?;
     let t = only(
         only(a.get("event")?, &["Turn"])?.get("Turn")?,
         &["players", "point"],
     )?;
-    let end = who(t.get("players")?)? == Who::All
+    let ok = who(t.get("players")?)? == Who::All
         && str_at(t, &["point"])? == "EndStepBegins"
         && str_at(a, &["start"])? == "Immediately";
-    end.then_some(())?;
+    ok.then_some(())?;
     Some(vec![Op::Later(body(a.get("body")?)?)])
 }

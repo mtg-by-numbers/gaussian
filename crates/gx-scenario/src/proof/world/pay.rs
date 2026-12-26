@@ -1,21 +1,22 @@
-//! Paying costs: of an activated ability, and those an effect asks for as it is followed.
+//! Activation and effect cost payments (CR 118.12, 601.2h, 602.2b, 608.2d).
 //!
 //! Design: [16-scenarios.md](../../../../../docs/hld/16-scenarios.md), "Proof templates".
 
-use super::{Ask, Pick, World, Zone};
+use super::{Ask, Pick, Prompt, World, Zone};
 use crate::proof::cost::{Cost, Part};
 use crate::proof::text::{Filt, Num, Sel, Who};
 use crate::template::face::Sym;
 
 impl World {
-    /// Pays every part of a cost but its mana (CR 601.2h, 602.2b); `forced`: a choice with one
-    /// way to make it is still asked for. `None`: it cannot be paid, or not in a way known here.
     pub(in crate::proof) fn pay(&mut self, s: usize, cost: &Cost) -> Option<()> {
         self.things[self.this].tapped |= cost.tap;
         self.life[s] -= cost.life;
         self.more.lives.push((s, -cost.life));
-        let this = &mut self.things[self.this];
-        if let Some(c) = this.counters.iter_mut().find(|c| c.0 == "loyalty") {
+        if let Some(c) = self.things[self.this]
+            .counters
+            .iter_mut()
+            .find(|c| c.0 == "loyalty")
+        {
             c.1 += cost.loyalty;
             (c.1 > 0).then_some(())?;
         }
@@ -24,46 +25,40 @@ impl World {
             self.unpicked(this)?;
             self.put(this, Zone::Yard)?;
         }
-        for p in &cost.parts {
-            self.part(s, p)?;
-        }
-        Some(())
+        cost.parts.iter().try_for_each(|p| self.part(s, p))
     }
 
-    /// Thing `i` is no target: an ability whose target the cost took is a rule not written here.
     fn unpicked(&self, i: usize) -> Option<()> {
         (!self.picks.concat().contains(&Pick::Thing(i))).then_some(())
     }
 
-    /// The things in a zone that match and may be used by seat `s`, those that are targets last.
     fn mine(&self, s: usize, z: Zone, f: &Filt) -> Option<Vec<usize>> {
         let mut out = Vec::new();
         for i in 0..self.things.len() {
-            let t = &self.things[i];
-            let whose = if z == Zone::Field { t.ctl } else { t.owner };
-            if t.zone == z && whose == s && self.is(i, f)? {
+            if self.things[i].zone == z && self.things[i].holder() == s && self.is(i, f)? {
                 out.push(i);
             }
         }
         Some(out)
     }
 
-    /// Seat `s` picks `n` of `from` that are no targets, and is always asked.
     fn part_pick(&mut self, s: usize, from: &[usize], n: &Num) -> Option<Vec<usize>> {
         let n = usize::try_from(self.num(n)?).ok()?;
         (n > 0 && from.len() >= n).then_some(())?;
-        let free = |i: &&usize| self.unpicked(**i).is_some();
-        let v: Vec<usize> = from.iter().rev().filter(free).take(n).copied().collect();
+        let v: Vec<usize> = from
+            .iter()
+            .rev()
+            .filter(|i| self.unpicked(**i).is_some())
+            .take(n)
+            .copied()
+            .collect();
         (v.len() == n).then_some(())?;
-        let zone = self.things[from[0]].zone;
-        let near = (0..self.things.len())
-            .filter(|i| self.things[*i].zone == zone && !from.contains(i))
-            .map(|i| self.handle(i));
-        self.asks.push(Ask {
+        let not = self.not_offered(self.things[from[0]].zone, from);
+        self.push_ask(Ask {
             seat: s,
-            offered: from.iter().map(|i| self.handle(*i)).collect(),
-            not: near.collect(),
-            answers: v.iter().map(|i| self.handle(*i)).collect(),
+            offered: self.handles(from),
+            not,
+            answers: self.handles(&v),
         });
         Some(v)
     }
@@ -73,20 +68,22 @@ impl World {
             Part::Discard(n, f) => {
                 (self.hand[s] == 0).then_some(())?;
                 let from = self.mine(s, Zone::Hand, f)?;
-                let v = self.part_pick(s, &from, n)?;
-                v.into_iter().try_for_each(|i| self.put(i, Zone::Yard))
+                self.part_pick(s, &from, n)?
+                    .into_iter()
+                    .try_for_each(|i| self.put(i, Zone::Yard))
             }
             Part::Sacrifice(n, f) => {
                 let from = self.mine(s, Zone::Field, f)?;
-                let v = self.part_pick(s, &from, n)?;
-                v.into_iter().try_for_each(|i| self.put(i, Zone::Yard))
+                self.part_pick(s, &from, n)?
+                    .into_iter()
+                    .try_for_each(|i| self.put(i, Zone::Yard))
             }
             Part::Tap(n, f) => {
                 let f = Filt::All(vec![f.clone(), Filt::Not(Box::new(Filt::Tapped))]);
                 let from = self.mine(s, Zone::Field, &f)?;
-                for i in self.part_pick(s, &from, n)? {
-                    self.things[i].tapped = true;
-                }
+                self.part_pick(s, &from, n)?
+                    .into_iter()
+                    .for_each(|i| self.things[i].tapped = true);
                 Some(())
             }
             Part::Crew(n, f) => self.crew(s, *n, f),
@@ -108,7 +105,7 @@ impl World {
                 self.move_one(self.this, to)
             }
             Part::Move(n, from, to) => {
-                let from = match from {
+                let list = match from {
                     Sel::Field(f) => self.mine(s, Zone::Field, f)?,
                     Sel::Yard(w, f) if self.one_seat(w) == Some(s) => {
                         self.mine(s, Zone::Yard, f)?
@@ -119,64 +116,50 @@ impl World {
                     Sel::Which(..) | Sel::Of(..) => self
                         .sel(from)?
                         .into_iter()
-                        .filter(|i| {
-                            let t = &self.things[*i];
-                            let whose = if t.zone == Zone::Field {
-                                t.ctl
-                            } else {
-                                t.owner
-                            };
-                            whose == s
-                        })
+                        .filter(|&i| self.things[i].holder() == s)
                         .collect(),
                     _ => return None,
                 };
-                let v = self.part_pick(s, &from, n)?;
-                v.into_iter().try_for_each(|i| self.move_one(i, to))
+                self.part_pick(s, &list, n)?
+                    .into_iter()
+                    .try_for_each(|i| self.move_one(i, to))
             }
         }
     }
 
-    /// Taps untapped creatures until their power is enough (CR 702.122a): the first alone when
-    /// it can, else the strongest first.
     fn crew(&mut self, s: usize, n: i64, f: &Filt) -> Option<()> {
         let from = self.mine(s, Zone::Field, f)?;
-        let power = |i: &usize| self.things[*i].size().map_or(0, |z| z.0);
         let mut by = from.clone();
-        by.sort_by_key(|i| std::cmp::Reverse(power(i)));
+        by.sort_by_key(|i| std::cmp::Reverse(self.things[*i].size().map_or(0, |z| z.0)));
         let (mut v, mut sum) = (Vec::new(), 0);
         for i in by {
             if sum >= n {
                 break;
             }
-            sum += power(&i);
+            sum += self.things[i].size().map_or(0, |z| z.0);
             v.push(i);
         }
         (sum >= n).then_some(())?;
-        let mut answers: Vec<String> = v.iter().map(|i| self.handle(*i)).collect();
+        let mut answers = self.handles(&v);
         if v.len() < from.len() {
             answers.push("done".into());
         }
-        let near = |i: &usize| self.things[*i].zone == Zone::Field && !from.contains(i);
-        self.asks.push(Ask {
+        let not = self.not_offered(Zone::Field, &from);
+        self.push_ask(Ask {
             seat: s,
-            offered: from.iter().map(|i| self.handle(*i)).collect(),
-            not: (0..self.things.len())
-                .filter(near)
-                .map(|i| self.handle(i))
-                .collect(),
+            offered: self.handles(&from),
+            not,
             answers,
         });
         v.into_iter().for_each(|i| self.things[i].tapped = true);
         Some(())
     }
 
-    /// A payment an effect asks for (CR 118.12): made when the player can and, where it is
-    /// theirs to choose, wants to.
+    /// Optional or mandatory payment (CR 118.12, 608.2d): accepts either a combined pick-or-done
+    /// prompt or a yes/no followed by the pick.
     pub(super) fn payment(&mut self, w: &Who, cost: &Cost, may: bool) -> Option<()> {
         let s = self.one_seat(w)?;
-        let plain = !cost.tap && cost.loyalty == 0;
-        (plain && self.life[s] > cost.life).then_some(())?;
+        (!cost.tap && cost.loyalty == 0 && self.life[s] > cost.life).then_some(())?;
         let mut after = self.clone();
         let able = after.mana(s, &cost.mana)? && after.pay(s, cost).is_some();
         let paid = able && (!may || self.more.wish);
@@ -185,37 +168,14 @@ impl World {
         }
         let asks = after.asks.split_off(self.asks.len());
         if may && able {
-            // A single-object payment by the ability's controller skips yes/no (CR 608.2d).
-            let first = asks
-                .first()
-                .filter(|a| cost.mana.is_empty() && a.answers.len() == 1 && s == self.you);
-            let said = |answers: Vec<String>| match first {
-                Some(a) => Ask {
-                    offered: [a.offered.clone(), vec!["done".into()]].concat(),
-                    answers,
-                    ..a.clone()
-                },
-                None => Ask {
-                    seat: s,
-                    offered: Vec::new(),
-                    not: Vec::new(),
-                    answers,
-                },
-            };
-            self.asks.push(match (first, paid) {
-                (Some(a), true) => said(a.answers.clone()),
-                (Some(_), false) => said(vec!["done".into()]),
-                (None, yes) => {
-                    // Mana is paid or not by number, anything else by a yes or a no.
-                    let words = [["no", "yes"], ["0", "1"]][usize::from(!cost.mana.is_empty())];
-                    said(vec![words[usize::from(yes)].into()])
-                }
-            });
+            let prompt = may_prompt(s, cost.mana.is_empty(), paid, &asks);
             if paid {
-                let rest = asks.iter().skip(usize::from(first.is_some())).cloned();
-                let begun = self.asks.clone();
+                let mut begun = std::mem::take(&mut self.asks);
+                begun.push(prompt);
                 *self = after;
-                self.asks = begun.into_iter().chain(rest).collect();
+                self.asks = begun;
+            } else {
+                self.asks.push(prompt);
             }
         } else if paid {
             after.asks.extend(asks);
@@ -227,9 +187,10 @@ impl World {
         Some(())
     }
 
-    /// Whether seat `s` has the mana a cost asks for: exactly what the case gave them, used up.
     fn mana(&mut self, s: usize, cost: &[Sym]) -> Option<bool> {
-        let cost: Vec<Sym> = (cost.iter().filter(|y| **y != Sym::Generic(0)))
+        let cost: Vec<Sym> = cost
+            .iter()
+            .filter(|y| **y != Sym::Generic(0))
             .cloned()
             .collect();
         if cost.is_empty() {
@@ -244,7 +205,44 @@ impl World {
     }
 }
 
-/// Whether mana given for `have` pays for `cost`.
+fn may_prompt(s: usize, no_mana: bool, paid: bool, asks: &[Prompt]) -> Prompt {
+    let word = [["no", "yes"], ["0", "1"]][usize::from(!no_mana)][usize::from(paid)];
+    let yn = Ask::say(s, word);
+    let flat: Option<Vec<Ask>> = asks
+        .iter()
+        .map(|p| match p {
+            Prompt::One(a) => Some(a.clone()),
+            Prompt::Either(..) => None,
+        })
+        .collect();
+    if no_mana && let Some([first, rest @ ..]) = flat.as_deref() {
+        let one = Ask {
+            offered: [first.offered.clone(), vec!["done".into()]].concat(),
+            answers: if paid {
+                first.answers.clone()
+            } else {
+                vec!["done".into()]
+            },
+            ..first.clone()
+        };
+        let (two, single) = if paid {
+            (
+                [vec![yn, first.clone()], rest.to_vec()].concat(),
+                [vec![one], rest.to_vec()].concat(),
+            )
+        } else {
+            (vec![yn], vec![one])
+        };
+        return Prompt::Either(two, single);
+    }
+    let two = if paid {
+        [vec![yn], flat.unwrap_or_default()].concat()
+    } else {
+        vec![yn]
+    };
+    Prompt::Either(two.clone(), two)
+}
+
 fn covers(have: &[Sym], cost: &[Sym], x: i64) -> Option<bool> {
     let split = |ys: &[Sym]| {
         let (mut any, mut own) = (0, Vec::new());

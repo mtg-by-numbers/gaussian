@@ -1,5 +1,4 @@
-//! What the model remembers while an ability is followed besides the board: results that later
-//! instructions refer to, names, payments, counters of players and what chance gave.
+//! Resolution memory, player counters, tape entries, and history for [`World`].
 //!
 //! Design: [16-scenarios.md](../../../../../docs/hld/16-scenarios.md), "Proof templates".
 
@@ -8,86 +7,65 @@ use crate::proof::text::{Note, Num, Past, Sel, Who};
 use crate::template::face::Sym;
 use std::collections::BTreeMap;
 
-/// The model's memory of one resolution, and the counters of the players.
+/// One tape line, or two equivalent shuffle-tape lengths (CR 701.24b).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Tape {
+    One(String),
+    Either(String, String),
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct More {
-    /// The objects of each result, each with the number of zone changes it had then.
     pub notes: BTreeMap<(Note, u32), Vec<(usize, u32)>>,
     pub values: BTreeMap<usize, i64>,
-    /// The player each `for each player` is at.
     pub bound: BTreeMap<usize, usize>,
     pub paid: BTreeMap<u32, bool>,
-    /// The counters of each seat, by kind, once a text has touched them.
     pub own: BTreeMap<(usize, String), i64>,
-    /// Cards at the bottom of the caster's library in an order only chance knows.
     pub fog: Vec<usize>,
-    /// The results of chance, as the scenario's tape gives them.
-    pub tape: Vec<String>,
-    /// Whether a player pays when an effect lets them.
+    pub tape: Vec<Tape>,
     pub wish: bool,
-    /// The mana a player has for the payments an effect asks for.
     pub purse: Option<(usize, Vec<Sym>)>,
     pub monarch: Option<usize>,
-    /// The seat that attacks, in a case that starts in the declare blockers step, and the
-    /// creatures in combat, each as the object it was then.
     pub brawl: Option<usize>,
     pub attacking: Vec<(usize, u32)>,
     pub blocking: Vec<(usize, u32)>,
-    /// Whether what is chosen now will only be tapped (`true`) or untapped.
     pub next: Option<bool>,
-    /// Whether the source was kicked.
     pub kicked: bool,
-    /// What the source is attached to.
     pub host: Option<usize>,
-    /// Whose turn it is, once it is no longer the turn the case began in.
     pub active: Option<usize>,
-    /// Life gained or lost this turn, and what left the battlefield: its controller, and whether
-    /// it went to a graveyard.
+    pub(super) in_eot: bool,
+    pub eot: bool,
+    pub non_eot_ce: bool,
     pub(super) lives: Vec<(usize, i64)>,
     pub(super) left: Vec<(usize, usize, bool)>,
-    /// What happens before the card is played, for a text that asks whether it did: the line
-    /// that does it, and how the board was before.
     pub prior: Vec<(String, Before)>,
-    /// What waits for an event of this turn.
     pub shields: Vec<super::after::Shield>,
-    /// The number of the result that is being made.
     pub(super) now: Option<u32>,
-    /// Zone changes since that instruction began, and tokens made.
     pub(super) went: Vec<(usize, u32)>,
     pub(super) made: Vec<(usize, u32)>,
 }
 
-/// How to take back something that happened before the case.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Before {
-    /// The thing was on the battlefield.
     Here(usize),
-    /// The seat had that much more life.
     Life(usize, i64),
-    /// These were untapped: they attacked.
     Upright(Vec<usize>),
 }
 
-/// How strictly a list of objects is taken.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum How {
-    /// Every object must be the one it was (CR 400.7), or the text is not followed here.
     Same,
-    /// Objects that changed zones since are left out.
     Rest,
-    /// Whatever became of them, for what was true of them last (CR 608.2h).
     Last,
 }
 
 impl World {
-    /// Follows `ops` and keeps what they moved, made or chose as result `r`.
     pub(super) fn noted(&mut self, r: u32, ops: &[crate::proof::text::Op]) -> Option<()> {
         let outer = self.more.now.replace(r);
         let (went, made) = (
             std::mem::take(&mut self.more.went),
             std::mem::take(&mut self.more.made),
         );
-        // What an instruction taps or untaps is what it did (CR 608.2c), and has no other number.
         if let [crate::proof::text::Op::Tap(s, on)] = ops {
             let mut v = self.sel(s)?;
             v.retain(|i| self.things[*i].tapped != *on);
@@ -101,29 +79,24 @@ impl World {
         self.run(ops)?;
         let mine = std::mem::replace(&mut self.more.went, went);
         let new = std::mem::replace(&mut self.more.made, made);
-        let before = mine.iter().map(|(i, g)| (*i, g - 1)).collect();
         self.more.went.extend(&mine);
         self.more.made.extend(&new);
         if !mine.is_empty() || !self.more.notes.contains_key(&(Note::Come, r)) {
-            if mine.is_empty()
-                && let Some(chosen) = self.more.notes.get(&(Note::Chosen, r)).cloned()
-            {
-                self.more.notes.insert((Note::Gone, r), chosen.clone());
-                self.more.notes.insert((Note::Come, r), chosen);
-            } else {
-                self.more.notes.insert((Note::Gone, r), before);
-                self.more.notes.insert((Note::Come, r), mine);
-            }
+            let (before, after) = match self.more.notes.get(&(Note::Chosen, r)) {
+                Some(chosen) if mine.is_empty() => (chosen.clone(), chosen.clone()),
+                _ => (mine.iter().map(|(i, g)| (*i, g - 1)).collect(), mine),
+            };
+            self.more.notes.insert((Note::Gone, r), before);
+            self.more.notes.insert((Note::Come, r), after);
         }
         self.more.notes.insert((Note::Made, r), new);
         self.more.now = outer;
         Some(())
     }
 
-    /// Keeps `v` as the objects this instruction chose or saw.
     pub(super) fn note(&mut self, n: Note, v: &[usize]) {
-        let list = v.iter().map(|i| (*i, self.things[*i].turns)).collect();
         if let Some(r) = self.more.now {
+            let list = v.iter().map(|i| (*i, self.things[*i].turns)).collect();
             self.more.notes.insert((n, r), list);
         }
     }
@@ -132,21 +105,39 @@ impl World {
         Some(match s {
             Sel::Of(n, r) => self.noted_list(*n, *r, how)?,
             Sel::Nth(s, k) => self.list(s, how)?.into_iter().skip(*k).take(1).collect(),
-            Sel::Which(s, f) => self.which_list(s, f, how)?,
+            Sel::Which(s, f) => {
+                let mut out = Vec::new();
+                for i in self.list(s, how)? {
+                    if self.is(i, f)? {
+                        out.push(i);
+                    }
+                }
+                out
+            }
             Sel::Less(a, b) => {
                 let not = self.list(b, How::Last)?;
                 let mut v = self.list(a, how)?;
                 v.retain(|i| !not.contains(i));
                 v
             }
-            Sel::Still(s, z) => self.still_list(s, z)?,
-            Sel::Union(all) => {
-                let mut out = Vec::new();
-                for s in all {
-                    out.extend(self.list(s, how)?);
-                }
-                out
+            Sel::Still(s, z) => {
+                let z = match z.as_str() {
+                    "Library" => Zone::Library,
+                    "Hand" => Zone::Hand,
+                    "Graveyard" => Zone::Yard,
+                    "Exile" => Zone::Exile,
+                    "Battlefield" => Zone::Field,
+                    _ => return None,
+                };
+                let mut v = self.list(s, How::Rest)?;
+                v.retain(|i| self.things[*i].zone == z);
+                v
             }
+            Sel::Union(all) => all
+                .iter()
+                .map(|s| self.list(s, how))
+                .collect::<Option<Vec<_>>>()?
+                .concat(),
             Sel::Top(w, n) => {
                 (self.seats(w)? == [self.you]).then_some(())?;
                 let n = usize::try_from(self.num(n)?.max(0)).ok()?;
@@ -160,51 +151,20 @@ impl World {
 
     fn noted_list(&self, n: Note, r: u32, how: How) -> Option<Vec<usize>> {
         let mut out = Vec::new();
-        for (i, g) in self.more.notes.get(&(n, r))? {
+        for &(i, g) in self.more.notes.get(&(n, r))? {
             match how {
-                How::Same if self.things[*i].turns != *g => return None,
-                How::Rest if self.things[*i].turns != *g => {}
-                _ => out.push(*i),
+                How::Same if self.things[i].turns != g => return None,
+                How::Rest if self.things[i].turns != g => {}
+                _ => out.push(i),
             }
         }
         Some(out)
     }
 
-    fn which_list(&self, s: &Sel, f: &crate::proof::text::Filt, how: How) -> Option<Vec<usize>> {
-        let mut out = Vec::new();
-        for i in self.list(s, how)? {
-            if self.is(i, f)? {
-                out.push(i);
-            }
-        }
-        Some(out)
+    pub(super) fn read_sel(&self, s: &Sel, last: bool) -> Option<Vec<usize>> {
+        self.list(s, if last { How::Last } else { How::Same })
     }
 
-    fn still_list(&self, s: &Sel, z: &str) -> Option<Vec<usize>> {
-        let z = match z {
-            "Library" => Zone::Library,
-            "Hand" => Zone::Hand,
-            "Graveyard" => Zone::Yard,
-            "Exile" => Zone::Exile,
-            "Battlefield" => Zone::Field,
-            _ => return None,
-        };
-        let mut v = self.list(s, How::Rest)?;
-        v.retain(|i| self.things[*i].zone == z);
-        Some(v)
-    }
-
-    /// The objects a word of [`Sel`] that is no zone and no target names, as they are now.
-    pub(super) fn named(&self, s: &Sel) -> Option<Vec<usize>> {
-        self.list(s, How::Same)
-    }
-
-    /// The same, wherever they are.
-    pub(super) fn last_known(&self, s: &Sel) -> Option<Vec<usize>> {
-        self.list(s, How::Last)
-    }
-
-    /// The one player of a word.
     pub(super) fn one_seat(&self, w: &Who) -> Option<usize> {
         match self.seats(w)?[..] {
             [s] => Some(s),
@@ -212,22 +172,15 @@ impl World {
         }
     }
 
-    /// The numbers that are neither written nor a count of objects.
     pub(super) fn other_number(&self, n: &Num) -> Option<i64> {
-        let same = |a: &String, b: &str| a == b;
         Some(match n {
             Num::Named(k) => *self.more.values.get(k)?,
             Num::Life(w) => self.life[self.one_seat(w)?],
-            Num::On(k, s) => {
-                let of = |i: usize| -> i64 {
-                    let all = self.things[i].counters.iter();
-                    all.filter(|c| k.as_ref().is_none_or(|k| same(k, &c.0)))
-                        .map(|c| c.1)
-                        .sum()
-                };
-                // Counters are gone with the object: what it last had is not kept here.
-                self.sel(s)?.into_iter().map(of).sum()
-            }
+            Num::On(k, s) => self
+                .sel(s)?
+                .into_iter()
+                .map(|i| self.things[i].count(k.as_deref()))
+                .sum(),
             Num::Past(p, total) => self.past(p, *total)?,
             Num::Distinct(what, s) => self.distinct(what, &self.sel(s)?)?,
             Num::Symbols(colours, s) => {
@@ -252,26 +205,24 @@ impl World {
         match p {
             Past::Gained(w) => {
                 let seats = self.seats(w)?;
-                let mine = self.more.lives.iter().filter(|l| seats.contains(&l.0));
-                let all: Vec<i64> = mine.map(|l| l.1).filter(|n| *n > 0).collect();
+                let it = self
+                    .more
+                    .lives
+                    .iter()
+                    .filter(|l| seats.contains(&l.0) && l.1 > 0);
                 Some(if total {
-                    all.iter().sum()
+                    it.map(|l| l.1).sum()
                 } else {
-                    all.len() as i64
+                    it.count() as i64
                 })
             }
             _ if total => None,
-            Past::Died(f) => {
-                let mut n = 0;
-                for (i, _, dead) in &self.more.left {
-                    n += i64::from(*dead && self.is(*i, f)?);
-                }
-                Some(n)
-            }
+            Past::Died(f) => self.more.left.iter().try_fold(0, |n, &(i, _, dead)| {
+                Some(n + i64::from(dead && self.is(i, f)?))
+            }),
         }
     }
 
-    /// Something that happened before the card is played.
     pub(in crate::proof) fn earlier(&mut self, line: String, was: Before) -> Option<()> {
         match was {
             Before::Here(i) => {
@@ -288,7 +239,6 @@ impl World {
         Some(())
     }
 
-    /// The board as it was before that.
     pub(in crate::proof) fn rewind(&mut self) {
         for (_, was) in std::mem::take(&mut self.more.prior) {
             match was {
@@ -299,19 +249,22 @@ impl World {
         }
     }
 
-    /// How many different types, colours or basic land types objects have.
     fn distinct(&self, what: &str, of: &[usize]) -> Option<i64> {
         let mut seen: Vec<String> = Vec::new();
-        for i in of {
-            let t = &self.things[*i];
+        for &i in of {
+            let c = &self.things[i].card;
             match what {
-                "CardTypes" => seen.extend(t.card.types.iter().cloned()),
-                "Colors" => seen.extend(t.card.colours.iter().map(char::to_string)),
-                "BasicLandTypes" => {
-                    let basic = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
-                    let has = t.card.subtypes.iter();
-                    seen.extend(has.filter(|x| basic.contains(&x.as_str())).cloned());
-                }
+                "CardTypes" => seen.extend(c.types.iter().cloned()),
+                "Colors" => seen.extend(c.colours.iter().map(char::to_string)),
+                "BasicLandTypes" => seen.extend(
+                    c.subtypes
+                        .iter()
+                        .filter(|x| {
+                            ["Plains", "Island", "Swamp", "Mountain", "Forest"]
+                                .contains(&x.as_str())
+                        })
+                        .cloned(),
+                ),
                 _ => return None,
             }
         }

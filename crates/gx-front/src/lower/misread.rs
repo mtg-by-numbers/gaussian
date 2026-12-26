@@ -158,12 +158,11 @@ pub fn fix(f: &FaceRec) -> Option<FaceRec> {
     (walk(at(&mut card, "abilities")?, old) > 0).then(|| FaceRec { card, ..f.clone() })
 }
 
-/// Reads each written amount, power and toughness one too high.
-fn one_higher(v: &mut Value) -> Option<()> {
+/// Reads each written constant under any of `keys` one too high.
+fn bump(v: &mut Value, keys: &[&str]) -> Option<()> {
     let Value::Obj(kv) = v else { return None };
     let mut some = None;
-    for (_, x) in (kv.iter_mut()).filter(|(k, _)| ["amount", "power", "toughness"].contains(&&**k))
-    {
+    for (_, x) in kv.iter_mut().filter(|(k, _)| keys.contains(&k.as_str())) {
         if kind(x) == Some("Constant")
             && let Some(Value::Int(n)) = at(x, "args")
         {
@@ -172,6 +171,16 @@ fn one_higher(v: &mut Value) -> Option<()> {
         }
     }
     some
+}
+
+/// Reads each written amount, power and toughness one too high.
+fn one_higher(v: &mut Value) -> Option<()> {
+    bump(v, &["amount", "power", "toughness"])
+}
+
+/// Reads each written number of objects or times one too high.
+fn more(v: &mut Value) -> Option<()> {
+    bump(v, &["count", "times", "Exactly", "UpTo", "AsManyAsCan"])
 }
 
 /// Reads "your opponents" as every player.
@@ -218,9 +227,10 @@ fn wordless(v: &mut Value) -> Option<()> {
 }
 
 /// The names of the wrong readings of every card, as [`crate::toggle`] knows them.
-pub const WRONG: [&str; 3] = [
+pub const WRONG: [&str; 4] = [
     "amounts-one-higher",
     "opponents-read-as-everyone",
+    "counts-one-higher",
     "keywords-unread",
 ];
 
@@ -230,6 +240,7 @@ pub fn spoiled(name: &str, v: &Value) -> Option<Value> {
     let wrong = match WRONG.iter().position(|w| *w == name)? {
         0 => one_higher,
         1 => everyone,
+        2 => more,
         // The list itself: a keyword an effect gives stays.
         _ => return wordless(&mut v).map(|()| v),
     };

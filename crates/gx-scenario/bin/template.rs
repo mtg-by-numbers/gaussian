@@ -224,6 +224,7 @@ fn run_proofs(proofs: &[&proof::Proof], real: bool, corpus: &Corpus, ctx: &Ctx) 
         eprintln!("gx-template: the release lacks a card of the proof board");
         return;
     };
+    let mut history = Vec::new();
     for p in proofs {
         let made = proof::cases(p, corpus, &stock);
         made.skips()
@@ -233,14 +234,14 @@ fn run_proofs(proofs: &[&proof::Proof], real: bool, corpus: &Corpus, ctx: &Ctx) 
         let ends = proof::judge_all(&cases, &ctx.pin, Mutation::None);
         let [cards, blind] = proof::proved(&cases, &ends);
         let (mut passed, mut findings, mut misfits) = (0, 0, 0);
-        for ((id, case), v) in cases.iter().zip(ends) {
+        for ((id, case), v) in cases.iter().zip(&ends) {
             let (word, why) = match v {
                 Verdict::Pass => {
                     passed += 1;
                     continue;
                 }
-                Verdict::Finding(why) => ("finding", why),
-                Verdict::Misfit(why) | Verdict::Unsupported(why) => ("misfit", why),
+                Verdict::Finding(why) => ("finding", why.as_str()),
+                Verdict::Misfit(why) | Verdict::Unsupported(why) => ("misfit", why.as_str()),
             };
             if word == "finding" {
                 findings += 1;
@@ -262,23 +263,32 @@ fn run_proofs(proofs: &[&proof::Proof], real: bool, corpus: &Corpus, ctx: &Ctx) 
         let ids = |s: &BTreeSet<&str>| s.iter().copied().collect::<Vec<_>>().join(" ");
         eprintln!("{}\tproved: {}", p.name, ids(&cards));
         eprintln!("{}\tblind: {}", p.name, ids(&blind));
-        if real || !report::LIVE {
-            continue;
+        if !real && report::LIVE {
+            for c in proof::caught(p, &cases, &ctx.pin, 1) {
+                let (n, of) = (c.must - c.unseen.len(), c.must);
+                println!(
+                    "{}: {} fails {n} of the {of} that must show it",
+                    p.name, c.wrong
+                );
+                eprintln!(
+                    "{}\tunseen under {}: {}",
+                    p.name,
+                    c.wrong,
+                    c.unseen.join(" ")
+                );
+            }
         }
-        for c in proof::caught(p, &cases, &ctx.pin, 1) {
-            let (n, of) = (c.must - c.unseen.len(), c.must);
-            println!(
-                "{}: {} fails {n} of the {of} that must show it",
-                p.name, c.wrong
-            );
-            eprintln!(
-                "{}\tunseen under {}: {}",
-                p.name,
-                c.wrong,
-                c.unseen.join(" ")
-            );
-        }
+        history.push((cases, ends));
     }
+    let slices: Vec<_> = history
+        .iter()
+        .map(|(c, v)| (c.as_slice(), v.as_slice()))
+        .collect();
+    let total = proof::counts(corpus, &slices);
+    println!(
+        "proof-total: {} cards with >=1 ability proved; {} with every ability proved; {} apart with every ability proved (one-sided if/may/any-of)",
+        total.some, total.every, total.every_one_sided
+    );
 }
 
 /// Runs what reads the release: the named templates, then `--gaps` and `--kills` over every

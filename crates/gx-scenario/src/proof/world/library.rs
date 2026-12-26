@@ -2,7 +2,7 @@
 //!
 //! Design: [16-scenarios.md](../../../../../docs/hld/16-scenarios.md), "Proof templates".
 
-use super::{Ask, World, Zone};
+use super::{Ask, Prompt, Tape, World, Zone};
 use crate::proof::text::{Filt, Many, Note, Op, Sel, Who};
 
 /// Whether what `o` chooses is only tapped, or untapped, by the next instruction: a permanent that
@@ -22,7 +22,8 @@ pub(super) fn turned(o: &Op, then: &[Op]) -> Option<bool> {
     }
 }
 
-/// A choice a player may also leave: it is one question, not two (CR 608.2d).
+/// A choice a player may also leave: the rules allow one question (`up to N`) or two (`yes`, then
+/// `N`) (CR 608.2d).
 pub(super) fn optional(ops: &[Op]) -> Option<Vec<Op>> {
     let (first, rest) = ops.split_first()?;
     let free = |o: &Op| match o {
@@ -39,6 +40,11 @@ pub(super) fn optional(ops: &[Op]) -> Option<Vec<Op>> {
         o => free(o)?,
     };
     Some(std::iter::once(first).chain(rest.iter().cloned()).collect())
+}
+
+fn shuffle_line(s: usize, n: usize) -> String {
+    let order: Vec<String> = (1..=n).rev().map(|k| k.to_string()).collect();
+    format!("tape shuffle p{s} {}", order.join(" "))
 }
 
 impl World {
@@ -73,11 +79,12 @@ impl World {
             }
             Op::Search(w, m, f) => self.search(w, m, f),
             Op::Shuffle(w, out) => {
-                if let Some(s) = out {
-                    self.sel(s)?;
-                }
+                let excl = match out {
+                    Some(s) => self.sel(s)?,
+                    None => Vec::new(),
+                };
                 let order = self.turn_order(w)?;
-                order.into_iter().try_for_each(|s| self.shuffle(s))
+                order.into_iter().try_for_each(|s| self.shuffle(s, &excl))
             }
             Op::Order(s, top, random) => self.order(s, *top, *random),
             Op::Drop(s) => {
@@ -90,8 +97,8 @@ impl World {
         }
     }
 
-    /// Seat `s` chooses `m` of `from`, the last ones; nothing is asked where there is nothing to
-    /// choose.
+    /// Seat `s` chooses `m` of `from`, the last ones (CR 608.2d, 609.3). When required and
+    /// `from.len() <= n`, either prompting or skipping the forced choice is right.
     pub(super) fn choice(&mut self, s: usize, from: &[usize], m: &Many) -> Option<Vec<usize>> {
         let (n, free) = match m {
             Many::Can(n) => (self.num(n)?, false),
@@ -103,29 +110,32 @@ impl World {
             return Some(Vec::new());
         }
         let v: Vec<usize> = from.iter().rev().take(n).copied().collect();
-        let done = "done".to_string();
-        let mut offered: Vec<String> = from.iter().map(|i| self.handle(*i)).collect();
-        // Whatever stands where the choice is made and cannot be chosen.
-        let near = |i: &usize| {
-            let t = &self.things[*i];
-            let there = from.iter().any(|k| self.things[*k].zone == t.zone);
-            there && t.zone != Zone::Stack && !from.contains(i)
-        };
+        let mut offered = self.handles(from);
         let mut not: Vec<String> = (0..self.things.len())
-            .filter(near)
+            .filter(|i| {
+                let t = &self.things[*i];
+                from.iter().any(|k| self.things[*k].zone == t.zone)
+                    && t.zone != Zone::Stack
+                    && !from.contains(i)
+            })
             .map(|i| self.handle(i))
             .collect();
-        if free { &mut offered } else { &mut not }.push(done.clone());
-        let mut answers: Vec<String> = v.iter().map(|i| self.handle(*i)).collect();
+        if free { &mut offered } else { &mut not }.push("done".into());
+        let mut answers = self.handles(&v);
         if *m == Many::Any && from.len() > n {
-            answers.push(done);
+            answers.push("done".into());
         }
-        self.asks.push(Ask {
+        let ask = Ask {
             seat: s,
             offered,
             not,
             answers,
-        });
+        };
+        if !free && from.len() <= n {
+            self.asks.push(Prompt::Either(Vec::new(), vec![ask]));
+        } else {
+            self.push_ask(ask);
+        }
         Some(v)
     }
 
@@ -152,31 +162,40 @@ impl World {
         Some(())
     }
 
-    /// Shuffles a library (CR 701.24a). Chance turns it upside down: the tape says so.
-    fn shuffle(&mut self, s: usize) -> Option<()> {
-        let n = if s == self.you {
-            let fog = std::mem::take(&mut self.more.fog);
-            let known = fog.is_empty();
-            let mut mix = std::mem::take(&mut self.deck);
-            mix.extend(fog);
-            mix.reverse();
-            let n = mix.len();
-            if known {
-                self.deck = mix;
-            } else {
-                self.more.fog = mix;
+    /// Shuffles a library (CR 701.24a, 701.24b). Shuffled cards enter `fog` so no order is
+    /// asserted; excluded cards stay out of `fog`, and either tape length is accepted.
+    fn shuffle(&mut self, s: usize, excl: &[usize]) -> Option<()> {
+        let (n_excl, n_all) = if s == self.you {
+            let mut kept = Vec::new();
+            let mut mix = std::mem::take(&mut self.more.fog);
+            for i in std::mem::take(&mut self.deck) {
+                if excl.contains(&i) {
+                    kept.push(i);
+                } else {
+                    mix.push(i);
+                }
             }
-            n
+            let n_excl = mix.len();
+            let n_all = n_excl + kept.len();
+            self.deck = kept;
+            self.more.fog = mix;
+            (n_excl, n_all)
         } else {
-            let named = |t: &&super::Thing| t.zone == Zone::Library && t.owner == s;
-            let named = self.things.iter().filter(named).count();
-            usize::try_from(self.library[s]).ok()? + named
+            let named: Vec<usize> = (0..self.things.len())
+                .filter(|&i| self.things[i].zone == Zone::Library && self.things[i].owner == s)
+                .collect();
+            let base = usize::try_from(self.library[s]).ok()?;
+            let n_all = base + named.len();
+            let skipped = named.iter().filter(|i| excl.contains(i)).count();
+            (n_all - skipped, n_all)
         };
-        (n > 1).then_some(())?;
-        let order: Vec<String> = (1..=n).rev().map(|k| k.to_string()).collect();
-        self.more
-            .tape
-            .push(format!("tape shuffle p{s} {}", order.join(" ")));
+        (n_excl > 1).then_some(())?;
+        let entry = if n_excl == n_all {
+            Tape::One(shuffle_line(s, n_all))
+        } else {
+            Tape::Either(shuffle_line(s, n_excl), shuffle_line(s, n_all))
+        };
+        self.more.tape.push(entry);
         Some(())
     }
 
@@ -189,22 +208,18 @@ impl World {
         for i in v {
             self.put(*i, Zone::Library)?;
             if self.things[*i].owner == self.you {
-                if v.len() > 1 {
-                    self.more.fog.push(*i);
-                } else {
-                    self.deck.insert(0, *i);
-                }
+                self.more.fog.push(*i);
             }
         }
-        owners.into_iter().try_for_each(|s| self.shuffle(s))
+        owners.into_iter().try_for_each(|s| self.shuffle(s, &[]))
     }
 
     /// Puts cards of the caster's library on its top or bottom, in an order the caster chooses
     /// or chance gives (CR 401.4).
     fn order(&mut self, s: &Sel, top: bool, random: bool) -> Option<()> {
         let v = self.sel(s)?;
-        let held = |i: &usize| self.things[*i].zone == Zone::Library;
-        (v.iter().all(held) && self.more.fog.is_empty()).then_some(())?;
+        let held = |i: &usize| self.things[*i].zone == Zone::Library && !self.more.fog.contains(i);
+        v.iter().all(held).then_some(())?;
         self.note(Note::Gone, &v);
         self.note(Note::Come, &v);
         self.deck.retain(|i| !v.contains(i));
@@ -214,20 +229,23 @@ impl World {
         if random && !first.is_empty() {
             (!top).then_some(())?;
             for k in (2..=v.len()).rev() {
-                self.more.tape.push(format!("tape pick {k} 0"));
+                self.more.tape.push(Tape::One(format!("tape pick {k} 0")));
             }
-            self.more.fog = v;
+            self.more.fog.extend(v);
             return Some(());
         }
         if !first.is_empty() {
-            // Each choice puts one card there: on top of the one before, or under it.
-            let all: Vec<String> = v.iter().map(|i| self.handle(*i)).collect();
-            let near = self.deck.first().map(|i| self.handle(*i));
-            self.asks.push(Ask {
+            let near = self
+                .deck
+                .first()
+                .map(|i| self.handle(*i))
+                .into_iter()
+                .collect();
+            self.push_ask(Ask {
                 seat: self.you,
-                offered: all,
-                not: near.into_iter().collect(),
-                answers: first.iter().map(|i| self.handle(*i)).collect(),
+                offered: self.handles(&v),
+                not: near,
+                answers: self.handles(first),
             });
         }
         if top {
@@ -235,9 +253,12 @@ impl World {
                 self.deck.insert(0, *i);
             }
             self.deck.insert(0, *last);
-        } else {
+        } else if self.more.fog.is_empty() {
             self.deck.extend(first);
             self.deck.push(*last);
+        } else {
+            self.more.fog.extend(first);
+            self.more.fog.push(*last);
         }
         Some(())
     }

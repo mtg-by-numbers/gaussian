@@ -123,6 +123,9 @@ group! {
     /// "Your opponents" is lowered as every player (wrong, CR 102.3); only the proof templates
     /// kill it.
     OpponentsReadAsEveryone,
+    /// Every written number of objects or times is lowered one too high (wrong, CR 608.2c); only
+    /// the proof templates kill it.
+    CountsReadOneHigher,
     /// A card is lowered without its keywords (wrong, CR 702.1); only the proof templates kill it
     /// for every card.
     KeywordsUnread,
@@ -444,6 +447,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CardMisreadKept, "gx-front::lower::misread"),
     (M::AmountsReadOneHigher, "gx-front::lower::misread"),
     (M::OpponentsReadAsEveryone, "gx-front::lower::misread"),
+    (M::CountsReadOneHigher, "gx-front::lower::misread"),
     (M::KeywordsUnread, "gx-front::lower::misread"),
     (M::EnergyGainIsOne, "gx-front::lower::keyword_act"),
     (M::EnergyCostPaysNothing, "gx-compile::layout::parts::legs"),
@@ -498,6 +502,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::CardMisreadKept => "card-misread-kept",
         M::AmountsReadOneHigher => "amounts-one-higher",
         M::OpponentsReadAsEveryone => "opponents-read-as-everyone",
+        M::CountsReadOneHigher => "counts-one-higher",
         M::KeywordsUnread => "keywords-unread",
         M::EnergyGainIsOne => "energy-gain-is-one",
         M::EnergyCostPaysNothing => "energy-cost-pays-nothing",

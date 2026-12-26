@@ -1,12 +1,11 @@
-//! Keyword actions, and changes of characteristics, control and counters.
+//! Keyword actions, continuous-effect characteristic changes, and counter updates.
 //!
 //! Design: [16-scenarios.md](../../../../../docs/hld/16-scenarios.md), "Proof templates".
 
-use super::{Ask, Facts, Pick, Thing, World, Zone};
-use crate::proof::text::{Act, Change, Many, Num, Op, Sel};
+use super::{Ask, Facts, Pick, World, Zone};
+use crate::proof::text::{Act, Change, Many, Num, Op, Sel, Who};
 
 impl World {
-    /// Puts `n` counters on thing `i`.
     pub(super) fn add(&mut self, i: usize, k: &str, n: i64) -> Option<()> {
         let of = &mut self.things[i].counters;
         match of.iter_mut().find(|c| c.0 == k) {
@@ -21,17 +20,21 @@ impl World {
         match o {
             Op::Control(s, w) => {
                 let to = self.one_seat(w)?;
+                self.note_ce();
                 self.each(s, |t| {
-                    t.ctl = to;
+                    if t.ctl != to {
+                        (t.ctl, t.sick) = (to, true);
+                    }
                     Some(())
                 })
             }
-            Op::Become(s, c) => self.become_so(s, c),
-            Op::Take(s, k, m) => {
-                let Many::Can(n) = m else { return None };
+            Op::Become(s, c) => {
+                self.note_ce();
+                self.become_so(s, c)
+            }
+            Op::Take(s, k, Many::Can(n)) => {
                 let n = self.num(n)?;
                 self.each(s, |t| {
-                    // Any kind: a choice when there are two.
                     let one = match k {
                         Some(k) => t.counters.iter_mut().find(|c| c.0 == *k),
                         None if t.counters.len() < 2 => t.counters.first_mut(),
@@ -44,9 +47,8 @@ impl World {
                     Some(())
                 })
             }
-            Op::Give(w, k, n) => {
+            Op::Give(w, k, n) if k == "energy" => {
                 let n = self.num(n)?;
-                (k == "energy").then_some(())?;
                 for s in self.seats(w)? {
                     *self.more.own.entry((s, k.clone())).or_insert(0) += n;
                 }
@@ -57,7 +59,6 @@ impl World {
         }
     }
 
-    /// Layers 4, 5, 6 and 7b on objects already there (CR 613.1d to 613.1f, 613.4b).
     fn become_so(&mut self, s: &Sel, c: &Change) -> Option<()> {
         let size = match c {
             Change::Size(p, t) => (self.num(p)?, self.num(t)?),
@@ -65,15 +66,10 @@ impl World {
         };
         self.each(s, |t| {
             match c {
-                Change::Type(x) => {
-                    if !t.card.types.contains(x) {
-                        t.card.types.push(x.clone());
-                    }
-                }
+                Change::Type(x) if !t.card.types.contains(x) => t.card.types.push(x.clone()),
+                Change::Type(_) => {}
                 Change::Subtypes(names, instead) => {
-                    // Only creature types go: a creature that is something else too has others.
-                    let only = t.card.types.iter().all(|x| x == "Creature");
-                    (!instead || only).then_some(())?;
+                    (!instead || t.card.types.iter().all(|x| x == "Creature")).then_some(())?;
                     if *instead {
                         t.card.subtypes.clear();
                     }
@@ -92,11 +88,12 @@ impl World {
                     t.card.colours.dedup();
                 }
                 Change::Size(..) => t.card.size = Some(size),
-                Change::Without(k) => {
+                Change::Without(k) if t.has(k) => {
                     t.card.keywords.retain(|x| x != k);
                     t.granted.retain(|x| x != k);
                     t.lost.push(k.clone());
                 }
+                Change::Without(_) => {}
             }
             Some(())
         })
@@ -111,7 +108,6 @@ impl World {
 
     fn act(&mut self, a: &Act) -> Option<()> {
         match a {
-            // CR 701.16a.
             Act::Investigate(n) => {
                 for _ in 0..self.num(n)? {
                     let clue = Facts {
@@ -123,15 +119,11 @@ impl World {
                 }
                 Some(())
             }
-            // CR 701.34a: here one permanent or player is chosen, the last one listed.
             Act::Proliferate(n) => (0..self.num(n)?).try_for_each(|_| self.proliferate()),
-            // CR 701.14a: each deals damage equal to its power to the other.
             Act::Fight(a, b) => {
                 let (a, b) = (self.one(a)?, self.one(b)?);
-                let fit = |i: usize| {
-                    let t = &self.things[i];
-                    t.zone == Zone::Field && t.creature()
-                };
+                let fit =
+                    |i: usize| self.things[i].zone == Zone::Field && self.things[i].creature();
                 (a != b && fit(a) && fit(b)).then_some(())?;
                 let (p, q) = (self.things[a].size()?.0, self.things[b].size()?.0);
                 self.hurt(a, &[Pick::Thing(b)], p.max(0))?;
@@ -148,13 +140,13 @@ impl World {
             Act::Explore(s) => self.explore(self.one(s)?),
             Act::Amass(t, n) => {
                 let n = self.num(n)?;
-                let army = |t: &Thing| {
-                    let is = t.card.subtypes.iter().any(|x| x == "Army");
-                    t.zone == Zone::Field && t.creature() && is
-                };
-                let mine = |t: &&Thing| t.ctl == self.you && army(t);
-                // CR 701.47a: with none, a black 0/0 Army creature token first.
-                (self.things.iter().filter(mine).count() == 0).then_some(())?;
+                let has_army = self.things.iter().any(|x| {
+                    x.ctl == self.you
+                        && x.zone == Zone::Field
+                        && x.creature()
+                        && x.card.subtypes.iter().any(|s| s == "Army")
+                });
+                (!has_army).then_some(())?;
                 let made = Facts {
                     types: vec!["Creature".into()],
                     subtypes: vec!["Army".into(), t.clone()],
@@ -165,17 +157,17 @@ impl World {
                 let i = self.new_token(made, self.you);
                 self.add(i, "+1/+1", n)
             }
-            // CR 701.50a: draw, discard, and a counter for each nonland card discarded.
             Act::Connive(s, n) => {
                 let i = self.one(s)?;
                 (self.things[i].ctl == self.you).then_some(())?;
                 let n = Num::Is(self.num(n)?);
-                self.step(&Op::Draw(crate::proof::text::Who::You, n.clone()))?;
+                self.step(&Op::Draw(Who::You, n.clone()))?;
                 let before = self.more.went.len();
-                self.discard(&crate::proof::text::Who::You, &n)?;
-                let gone = self.more.went[before..].iter();
-                let plain = gone.filter(|(k, _)| !self.things[*k].card.is("Land"));
-                let plain = plain.count() as i64;
+                self.discard(&Who::You, &n)?;
+                let plain = self.more.went[before..]
+                    .iter()
+                    .filter(|(k, _)| !self.things[*k].card.is("Land"))
+                    .count() as i64;
                 (self.things[i].zone == Zone::Field).then_some(())?;
                 self.add(i, "+1/+1", plain)
             }
@@ -186,36 +178,29 @@ impl World {
         }
     }
 
-    /// A question with one word for an answer.
     pub(super) fn ask(&mut self, seat: usize, answer: &str) {
-        self.asks.push(Ask {
-            seat,
-            offered: Vec::new(),
-            not: Vec::new(),
-            answers: vec![answer.into()],
-        });
+        self.push_ask(Ask::say(seat, answer));
     }
 
     fn proliferate(&mut self) -> Option<()> {
-        let has = |t: &Thing| t.zone == Zone::Field && !t.counters.is_empty();
         let things: Vec<usize> = (0..self.things.len())
-            .filter(|i| has(&self.things[*i]))
-            .collect();
-        let seats: Vec<usize> = (1..=4)
-            .filter(|s| self.more.own.iter().any(|((q, _), n)| q == s && *n > 0))
+            .filter(|&i| self.things[i].zone == Zone::Field && !self.things[i].counters.is_empty())
             .collect();
         let last = *things.last()?;
-        let mut offered: Vec<String> = things.iter().map(|i| self.handle(*i)).collect();
-        offered.extend(seats.iter().map(|s| format!("p{s}")));
-        let plain = |i: &usize| self.things[*i].zone == Zone::Field && !things.contains(i);
-        let not = (0..self.things.len()).filter(plain).map(|i| self.handle(i));
+        let mut offered = self.handles(&things);
+        offered.extend(
+            (1..=4)
+                .filter(|s| self.more.own.iter().any(|((q, _), n)| q == s && *n > 0))
+                .map(|s| format!("p{s}")),
+        );
+        let not = self.not_offered(Zone::Field, &things);
         let mut answers = vec![self.handle(last)];
         if offered.len() > 1 {
             answers.push("done".into());
         }
-        self.asks.push(Ask {
+        self.push_ask(Ask {
             seat: self.you,
-            not: not.collect(),
+            not,
             offered,
             answers,
         });
@@ -223,8 +208,6 @@ impl World {
         Some(())
     }
 
-    /// CR 701.44a: a land goes to the hand; any other card gives a counter, and here it goes to
-    /// the graveyard.
     fn explore(&mut self, i: usize) -> Option<()> {
         (self.things[i].ctl == self.you && self.things[i].zone == Zone::Field).then_some(())?;
         let top = *self.deck.first()?;

@@ -7,33 +7,23 @@ use crate::proof::text::{sel, tag, variant};
 use crate::template::face::{arr_at, str_at};
 use gx_front::json::Value;
 
-/// One part of a cost (CR 118.1, 602.2b).
+/// One non-mana cost part (CR 118.1, 602.2b, 701.21a, 702.122a).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Part {
-    /// That many cards from the payer's hand.
     Discard(Num, Filt),
-    /// That many permanents the payer controls (CR 701.21a).
     Sacrifice(Num, Filt),
-    /// Taps that many untapped permanents.
     Tap(Num, Filt),
-    /// Taps creatures with at least that much power together (CR 702.122a).
     Crew(i64, Filt),
-    /// Removes that many counters of a kind from the source.
     Take(String, Num),
     Energy(Num),
-    /// Moves the source.
     MoveThis(Place),
-    /// Moves that many of these.
     Move(Num, Sel, Place),
 }
 
-/// The set of objects of a part that takes all of them, with no choice.
 pub(super) fn whole(v: &Value, k: &str) -> Option<Sel> {
-    only(v, &[k])?;
-    sel(v.get(k)?)
+    sel(only(v, &[k])?.get(k)?)
 }
 
-/// The number and the set of a part that chooses its objects.
 fn chosen(v: &Value) -> Option<(Num, Sel)> {
     only(v, &["choose", "objects"])?;
     let ("Exactly", n) = variant(v.get("choose")?)? else {
@@ -42,7 +32,6 @@ fn chosen(v: &Value) -> Option<(Num, Sel)> {
     Some((num(n)?, sel(v.get("objects")?)?))
 }
 
-/// The one selection of a part that has a list of them.
 fn single<'a>(v: &'a Value, list: &str) -> Option<&'a Value> {
     match arr_at(v, &[list])? {
         [one] => Some(one),
@@ -107,15 +96,15 @@ fn move_part(x: &Value) -> Option<Part> {
     Some(Part::Move(n, s, to))
 }
 
-/// Tapping any number of creatures with a total power of at least N.
 fn crew(x: &Value) -> Option<Part> {
     only(x, &["constraints", "part"])?;
     let ("TotalProperty", t) = variant(single(x, "constraints")?)? else {
         return None;
     };
     only(t, &["amount", "comparison", "property"])?;
-    let as_it_is = str_at(t, &["comparison"])? == "GreaterOrEqual";
-    (as_it_is && str_at(t, &["property"])? == "Power").then_some(())?;
+    let ok =
+        str_at(t, &["comparison"])? == "GreaterOrEqual" && str_at(t, &["property"])? == "Power";
+    ok.then_some(())?;
     let Num::Is(n) = num(t.get("amount")?)? else {
         return None;
     };

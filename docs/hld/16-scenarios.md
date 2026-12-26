@@ -1538,9 +1538,10 @@ The expected result comes neither from the engine nor from the front end:
   counters and keywords. At each question it states what is offered and what is not. A text that
   would change nothing on the board is no case.
 
-The front end answers one question only: whether the card compiles. The form of the questions
-(that a sacrifice is asked for with one way to do it, in which order the ways to make mana are
-listed) is the engine's own, so these cases do not judge it.
+The front end answers one question only: whether the card compiles. Where the rules leave the
+prompting or shuffle order open (a forced pick, CR 608.2d, 609.3; one or two questions for an
+optional payment or choice, CR 118.12, 608.2d; a shuffled library, CR 701.24a, 701.24b), the model
+accepts either legal form and asserts `tape-empty` rather than a shuffled order.
 
 | Template | Plays | Wrong engine |
 |---|---|---|
@@ -1555,18 +1556,27 @@ listed) is the engine's own, so these cases do not judge it.
 
 The first two wrong engines finish the object without following its text (an engine point in
 `gx-core::control::resolve`), so a case that passes under one checked only that the card was
-played. Three **wrong lowerings** (`gx-front::lower::misread`) test the other half:
+played. Four **wrong lowerings** (`gx-front::lower::misread`) test the other half:
 `AmountsReadOneHigher` lowers every written number one too high, `OpponentsReadAsEveryone`
-lowers "your opponents" as every player, and `KeywordsUnread` lowers a card without its keywords
-and source-only combat or untap rules. The model follows the same misread text, which says for
-each case whether a stated fact would change; every case where one would must fail. The choices of
-a case are picked so that a wrong number shows where the board allows it (damage goes to an object
-that survives it).
+lowers "your opponents" as every player, `CountsReadOneHigher` lowers every written count or
+repetition one too high, and `KeywordsUnread` lowers a card without its keywords and source-only
+combat or untap rules. The model follows the same misread text, which says for each case whether a
+stated fact would change; every case where one would must fail, and a card whose misread text would
+pass unchanged is blind and not counted.
 
 A case has a second half where the first shows too little: what a regeneration shield, a
 prevention shield or a delayed trigger does is stated after the damage, the destruction or the step
-it waits for. A keyword counts as shown only if the model writes another case for the same card
-without it; ward, hexproof and landwalk also have a case in which they must not matter.
+it waits for, and an "until end of turn" continuous effect advances to the next player's upkeep to
+verify it ends at cleanup (CR 514.2, 502.3). A keyword counts as shown only if the model writes
+another case for the same card without it; ward, hexproof and landwalk also have a case in which
+they must not matter.
+
+`proof::counts` reports three totals across a run: cards with at least one ability proved by
+passing non-blind cases, cards with every printed ability proved, and (apart) cards with every
+ability proved where an `if`, `may` or `any of` ran on one side only. Pull requests run a shape
+sample (`//crates/gx-scenario:proof`, two cards per atomic ability part across all seven templates
+on 1 CPU); the full runs and card floors live in the seven `manual` shards `proof_a`..`proof_g` on
+main's gate.
 
 A card of a template's kind with no case is counted and named with its reason in the test's log
 and by `gx-template --proof [--out DIR]`, which also prints one line per card that differs and
