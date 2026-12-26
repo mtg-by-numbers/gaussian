@@ -71,6 +71,7 @@ use observe::{Seen, collect, controller_of, event_seat};
 mod resolving;
 pub mod siege;
 pub mod suspend;
+pub(crate) mod tapped;
 pub use resolving::{Resolved, resolve, still_holds};
 
 /// The rows and matches an ordinary batch's list holds in place: the

@@ -1,0 +1,46 @@
+# "Whenever you tap a land for {C}" triggers as such a mana ability resolves and
+# makes that mana (CR 106.12a). Each source here is sacrificed for its own one
+# mana, so it is gone by then: a land that makes {C} is heard, a land that makes
+# {G} is not, and an artifact that makes {C} was no land.
+scenario a-land-sacrificed-for-its-own-mana-is-heard-by-the-type-it-made
+cites 106.12a
+source cr-rule 106.12a
+seats 2
+format duel
+tag mana trigger sacrifice
+def "Card A" artifact triggered-tapped-for-mana from "land" "MUL r0, #256, #293; ADD_MANA ctx.controller, r0; RET"
+def "Card B" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C} cost sacrifice this
+def "Card C" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G} cost sacrifice this
+def "Card D" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C} cost sacrifice this
+
+[setup]
+card p1 battlefield "Card A"
+card p1 battlefield "Card B" as @plain
+card p1 battlefield "Card C" as @green
+card p1 battlefield "Card D" as @stone
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @green
+
+[expect]
+zone @green graveyard
+pool p1 1
+
+[actions]
+p1 activate @stone
+
+[expect]
+zone @stone graveyard
+pool p1 2
+
+[actions]
+p1 activate @plain
+
+[expect]
+zone @plain graveyard
+pool p1 4
+count p1 stack 0

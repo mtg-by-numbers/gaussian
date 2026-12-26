@@ -271,24 +271,30 @@ impl Met {
     /// Whether [`Self::contested`] could be anything but 0, without a count.
     #[inline(always)]
     pub(crate) fn wants(&self) -> bool {
-        self.seen.is_some() || self.starved || self.life_short || self.left_out != Left::NONE
+        self.seen.is_some() || self.starved || self.wants_life() || self.left_out != Left::NONE
+    }
+    /// Whether one mana ability could want life that the walk gave another, or life that another gives (CR
+    /// 119.4, 601.2g).
+    #[inline(always)]
+    const fn wants_life(&self) -> bool {
+        self.life_short || self.life_tight
     }
     /// How many objects a leg looked at, one more for a source changed for another, one for life
-    /// that was short and one for sources left out: 0 when the walk gave nothing to one cost that
-    /// another could use (`question::ask`).
+    /// that is or could be short and one for sources left out: 0 when the walk gave nothing to one
+    /// cost that another could use (`question::ask`).
     pub(crate) fn contested(&self) -> u32 {
         let seen = self.seen.as_ref();
         let n = seen.map_or(0, |s| s.iter().map(|w| w.count_ones()).sum());
         n + u32::from(self.starved)
-            + u32::from(self.life_short)
+            + u32::from(self.wants_life())
             + u32::from(self.left_out != Left::NONE)
     }
     /// The sources whose cost legs could add more than was counted and those left out; `None` where
     /// what they could add is not known: too many of them, a "tapped for mana" trigger, or life that
-    /// was short.
+    /// is or could be short.
     pub(crate) fn askers(&self) -> Option<impl Iterator<Item = u16> + '_> {
         let (slots, n) = &self.askers;
-        let known = !self.triggers && !self.life_short && self.left_out != Left::UNKNOWN;
+        let known = !self.triggers && !self.wants_life() && self.left_out != Left::UNKNOWN;
         let slots = slots.get(..usize::from(*n)).filter(|_| known)?;
         Some(slots.iter().copied().chain(self.left_out.slots()))
     }

@@ -151,6 +151,8 @@ where
         && (crate::trigger::room::any(pcx.prog, rows)
             || crate::trigger::door::any(g, pcx.prog, rows));
     let reflex = crate::trigger::repl_reflex::any(rows);
+    // CR 106.12a: the source of a mana ability that leaves for its own mana, where that is heard.
+    let tapped = rare_rows && crate::trigger::tapped::any(g, pcx.prog, rows, rare);
     let taken = rare_rows && crate::trigger::initiative::any_taken(pcx.prog, rows);
     let held = rare_rows
         && (crate::trigger::suspend::any(pcx.prog, rows)
@@ -167,6 +169,7 @@ where
         && !taken
         && !held
         && !reflex
+        && !tapped
         && snaps.is_empty()
         && listen::unheard(&*g, &mut *d, pcx.prog, rows)
     {
@@ -182,6 +185,10 @@ where
     let mut body = |matches: &mut crate::trigger::Matches<'_>| -> Result<(), ActError> {
         let any_attached = crate::trigger::look_back(g, d, pcx, rows, batch, matches)
             .map_err(ActError::Trigger)?;
+        if tapped {
+            crate::trigger::tapped::hear(g, &*d, pcx.prog, rows, matches)
+                .map_err(ActError::Trigger)?;
+        }
         let flags = (combat, inherent_dmg, speed_loss, siege_watch.as_ref());
         let flags = (flags.0, flags.1, flags.2, flags.3, (room, taken));
         let attacked = lki::any_heard(g, &*d, pcx.prog, rows, matches);

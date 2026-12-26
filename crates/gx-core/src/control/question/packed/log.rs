@@ -180,11 +180,15 @@ impl Log {
         let first = self.n;
         for (i, m) in steps.iter().enumerate() {
             let mine = uses.iter().filter(|u| usize::from(u.at) == i);
-            if self.fund(cx, (from, first), mine, false)?.is_none() {
+            if self.fund(cx, (from, first), mine.clone())?.is_none() {
                 return Ok(None);
             }
             let last = i + 1 == steps.len();
             if last && self.floats(cx, (from, first), uses)?.is_none() {
+                return Ok(None);
+            }
+            // Every plain source has its place now, so the next one is the step's.
+            if self.paid(self.n, mine).is_none() {
                 return Ok(None);
             }
             if self.step(from.seat, m, way.filter(|_| last)).is_none() {
@@ -192,7 +196,19 @@ impl Log {
             }
         }
         let rest = uses.iter().filter(|u| usize::from(u.at) == steps.len());
-        self.fund(cx, (from, first), rest, true)
+        if self.fund(cx, (from, first), rest.clone())?.is_none() {
+            return Ok(None);
+        }
+        Ok(self.paid(Self::PLAY, rest))
+    }
+
+    /// Notes what pays for step `at`, or for the play.
+    fn paid<'u>(&mut self, at: u8, uses: impl Iterator<Item = &'u Spends>) -> Option<()> {
+        for u in uses {
+            *self.pay.get_mut(usize::from(self.m))? = (at, u.word);
+            self.m += 1;
+        }
+        Some(())
     }
 
     /// Notes one step.
@@ -244,15 +260,14 @@ impl Log {
         Some(())
     }
 
-    /// Notes what pays for the next step, or for the play, and taps the plain sources for it.
+    /// Taps the plain sources for the next step, or for the play, and settles the types that it uses.
     fn fund<'u, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &mut self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         (from, first): (&Ask, u8),
-        uses: impl Iterator<Item = &'u Spends> + Clone,
-        play: bool,
+        uses: impl Iterator<Item = &'u Spends>,
     ) -> Result<Option<()>, StepError> {
-        for u in uses.clone() {
+        for u in uses {
             let Some(i) = u.from.checked_sub(1) else {
                 continue;
             };
@@ -285,14 +300,6 @@ impl Log {
                     *t += n;
                 }
             }
-        }
-        let at = if play { Self::PLAY } else { self.n };
-        for u in uses {
-            let Some(p) = self.pay.get_mut(usize::from(self.m)) else {
-                return Ok(None);
-            };
-            *p = (at, u.word);
-            self.m += 1;
         }
         Ok(Some(()))
     }

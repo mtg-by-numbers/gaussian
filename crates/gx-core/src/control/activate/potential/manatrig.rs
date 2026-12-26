@@ -146,9 +146,10 @@ fn heard<G: gx_state::event::EmitStore, D: gx_view::derive::Buffer + ?Sized>(
     prog: &dyn gx_view::derive::Program,
     rows: &[ForMana],
     (seat, src): (u8, ObjRef),
-    (tap, self_sac, made): (bool, bool, u16),
+    (tap, (self_sac, leaves), made): (bool, (bool, bool), u16),
     gain: &mut Supply,
 ) {
+    let tapped = (seat, src, leaves);
     for row in rows {
         if row.sac {
             if self_sac && hears_sacrifice(g, d, prog, &row.entry, (seat, src)).is_some() {
@@ -156,12 +157,12 @@ fn heard<G: gx_state::event::EmitStore, D: gx_view::derive::Buffer + ?Sized>(
             }
         } else if row.ty == gx_prog::spell::this::MANA_ANY {
             // CR 106.12a: a row that hears any type adds its routine's own units.
-            if tap && made != 0 && hears(g, d, prog, &row.entry, seat, src, made as u8).is_some() {
+            if tap && made != 0 && hears(g, d, prog, &row.entry, tapped, made as u8).is_some() {
                 any_units(prog, row, gain);
             }
         } else if tap
             && made & (1 << row.ty) != 0
-            && hears(g, d, prog, &row.entry, seat, src, 1 << row.ty).is_some()
+            && hears(g, d, prog, &row.entry, tapped, 1 << row.ty).is_some()
         {
             mana::merge(
                 &mut gain.cells,
@@ -374,7 +375,8 @@ pub(super) fn bonus<
                 break;
             };
             let prog = cx.env.derive.prog;
-            let cause = (ab.tap, self_sac, made);
+            let leaves = crate::control::activate::costs::removes_self(&ab);
+            let cause = (ab.tap, (self_sac, leaves), made);
             let (g, d) = (&mut *cx.g, &*cx.d);
             heard(
                 g,
