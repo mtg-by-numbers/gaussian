@@ -310,6 +310,7 @@ impl Driver<'_> {
         {
             self.snapshot_shields();
         }
+        self.reuse_token_names(a);
         if !directive && !super::sole::answers(a) {
             self.snapshot_offers();
         }
@@ -473,7 +474,6 @@ impl Driver<'_> {
         else {
             return Ok(());
         };
-        self.reuse_token_alias(source);
         self.colour_given_later(at, *by, colour.as_deref())?;
         if self.pay_ask_for(*by)? {
             return self.activate_during_pay_ask(at, a);

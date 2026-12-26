@@ -96,13 +96,21 @@ impl Driver<'_> {
             if !self.handles.contains_key(a) && number_of(a, "created_ability").is_some())
     }
 
-    /// `$created_token_N` once that token is gone: the suite numbers the tokens
-    /// still there again, so the name passes to the N-th of them.
-    pub(super) fn reuse_token_alias(&mut self, alias: &str) {
-        if self.auto_tokens.iter().any(|a| a == alias)
-            && let Some(h) = self.handles.get(alias)
-            && self.eng.handle_slot(h).is_none()
-        {
+    /// `$created_token_N` in `a` once that token is gone: the suite numbers the
+    /// tokens still there again, so the name passes to the N-th of them.
+    pub(super) fn reuse_token_names(&mut self, a: &Act) {
+        let gone = |d: &mut Self, alias: &String| {
+            let handle = d.handles.get(alias).cloned();
+            handle.is_some_and(|h| d.eng.handle_slot(&h).is_none())
+        };
+        let names = self.auto_tokens.clone();
+        let mut dead = names.iter().filter(|n| gone(self, n)).peekable();
+        if dead.peek().is_none() {
+            return;
+        }
+        // An alias is a quoted string wherever an action holds one.
+        let said = format!("{a:?}");
+        if dead.any(|n| said.contains(&format!("{n:?}"))) {
             self.order_tokens_by_slot();
         }
     }
