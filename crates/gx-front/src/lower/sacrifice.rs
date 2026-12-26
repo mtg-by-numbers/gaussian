@@ -6,28 +6,39 @@
 //! | `Sacrifice { players, objects: battlefield Zone, choose: null }` | `Effect::Sacrifice { players, set, one: false }` |
 //! | `Sacrifice { players, objects: battlefield Zone, choose: AsManyAsCan(1) }` | `Effect::Sacrifice { players, set, one: true }` |
 //! | `Sacrifice { players, objects: battlefield Zone, choose: AsManyAsCan(Constant n) }`, `2 <= n <= 127` | `Effect::SacrificeN { players, set, count: n }` |
+//! | `Sacrifice { players: One/All/Opponents(You), objects: battlefield Zone, choose: AsManyAsCan(expr) }` | `Effect::If { cond: All([]), then: [Pick { n: Some(expr), keep: KEPT+63, .. }, Sacrifice { One(by), Moved(KEPT+63), one: false }], otherwise: [] }` (wrapped in `ForEachPlayer` for `All`/`Opponents(You)`, CR 701.21a, 101.4, 608.2d, 609.3) |
 //! | `Sacrifice { players: One(AbilityController), objects: battlefield Zone, choose: AnyNumber }` | `Effect::SacrificeAny { players, set }` (CR 701.21a, 608.2d) |
 //! | `Sacrifice { players: One(AbilityController), objects: One(Source), choose: null }` | `Effect::Sacrifice { players, set: One(Source), one: false }` ("sacrifice this", CR 701.21a) |
 //!
 //! Refused by name: any other object set that is not a shared battlefield
 //! zone set (`shape:sacrifice set`), any `choose` count other than `null` or
-//! `AsManyAsCan(Constant(n))` for `n` in `1..=127` (`shape:sacrifice count`), an "any
+//! `AsManyAsCan` (constant in `1..=127` or a lowered dynamic expression for
+//! `One`, `All`, or `Opponents(You)`; `shape:sacrifice count`), an "any
 //! number" of anyone but the ability's controller (`shape:sacrifice any players`), and
 //! any `players` or filter the shared lowering refuses.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::filter::{player_set, set};
+use super::filter::{number, player_set, set};
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
-use gx_ir::effect::Effect;
+use gx_ir::effect::{Effect, KEPT, Pick};
 use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::flow::Cond;
+use gx_ir::players::{ForEach, Seats};
+use gx_ir::value::Value as Num;
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &["Operation::Sacrifice", "Count::AsManyAsCan"];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "sacrifice/7";
+pub const VERSION: &str = "sacrifice/8";
+
+/// Kept-set id for a dynamically counted sacrifice's picks (above `pick_set`'s `0..64`).
+const SAC_PICK_ID: u8 = KEPT + 63;
+
+/// Binding id for a synthetic `All`/`Opponents` counted-sacrifice loop.
+const SAC_BINDING: u8 = 7;
 
 /// Whether `n` is a count `Effect::SacrificeN` carries: the compile packs it
 /// in the high byte of `CHOOSE_OBJ`'s seat operand, as an `i16` immediate.
@@ -45,6 +56,88 @@ pub fn effect(op_kind: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
     (op_kind == "Sacrifice").then(|| sacrifice(a))
 }
 
+/// A dynamically counted sacrifice by one player `who` (CR 701.21a, 608.2d,
+/// 609.3), wrapped in a single `Effect::If` with an empty conjunction so the
+/// instruction keeps one effect index for `this_way` and `ForEachPlayer`.
+fn single_counted(who: PlayerRef, from: ObjSet, count: Num) -> Effect {
+    Effect::If {
+        cond: Cond::All(vec![]),
+        then: vec![
+            Effect::Pick(Box::new(Pick {
+                by: who,
+                from,
+                n: Some(count),
+                up_to: false,
+                at_random: false,
+                keep: SAC_PICK_ID,
+                rest: None,
+            })),
+            Effect::Sacrifice {
+                players: PlayerSet::One(who),
+                set: ObjSet::Moved(SAC_PICK_ID),
+                one: false,
+            },
+        ],
+        otherwise: vec![],
+    }
+}
+
+/// A dynamically counted sacrifice by `players` (CR 701.21a, 101.4, 609.3).
+fn counted_sacrifice(players: PlayerSet, objects: ObjSet, count: Num) -> Result<Effect, Refusal> {
+    match players {
+        PlayerSet::One(who) => Ok(single_counted(who, objects, count)),
+        PlayerSet::All | PlayerSet::Opponents(PlayerRef::You) => {
+            let seats = if players == PlayerSet::All {
+                Seats::All
+            } else {
+                Seats::Opponents
+            };
+            let body = vec![single_counted(
+                PlayerRef::Bound(SAC_BINDING),
+                objects,
+                count,
+            )];
+            Ok(Effect::ForEachPlayer(Box::new(ForEach {
+                binding: SAC_BINDING,
+                seats,
+                body,
+            })))
+        }
+        _ => Err(shape("sacrifice count")),
+    }
+}
+
+fn is_single_sac(players: PlayerSet, objects: &ObjSet) -> bool {
+    // CR 701.21a: "sacrifice this", "its controller sacrifices it", or
+    // "enchanted permanent's controller sacrifices it".
+    let single_self = *objects == ObjSet::One(ObjRef::Source)
+        && matches!(
+            players,
+            PlayerSet::One(PlayerRef::You | PlayerRef::ControllerOf(ObjRef::Source))
+        );
+    let single_host = matches!(
+        (objects, players),
+        (
+            ObjSet::One(ObjRef::AttachedToSourceLki),
+            PlayerSet::One(PlayerRef::ControllerOf(ObjRef::AttachedToSourceLki)),
+        ) | (
+            ObjSet::One(ObjRef::AttachedToSource),
+            PlayerSet::One(PlayerRef::ControllerOf(ObjRef::AttachedToSource)),
+        )
+    );
+    // CR 603.7c: what a delayed trigger holds, by you or by its own controller.
+    let held = *objects == ObjSet::Held
+        && matches!(
+            players,
+            PlayerSet::One(PlayerRef::You | PlayerRef::ControllerOf(ObjRef::EventSubject))
+        );
+    // CR 701.21a: "then sacrifice it" naming a target the ability's controller
+    // controls.
+    let single_target = matches!(objects, ObjSet::One(ObjRef::Target(_)))
+        && players == PlayerSet::One(PlayerRef::You);
+    single_self || single_host || held || single_target
+}
+
 /// A `Sacrifice` operation (CR 701.21a, 101.4): players sacrifice permanents
 /// of a battlefield set they control.
 fn sacrifice(a: &Value) -> Result<Effect, Refusal> {
@@ -55,34 +148,7 @@ fn sacrifice(a: &Value) -> Result<Effect, Refusal> {
     if objects == ObjSet::EventGroup && super::evsubj::subject_is_source() {
         objects = ObjSet::One(ObjRef::Source);
     }
-    // CR 701.21a: "sacrifice this", "its controller sacrifices it", or
-    // "enchanted permanent's controller sacrifices it".
-    let single_self = objects == ObjSet::One(ObjRef::Source)
-        && matches!(
-            players,
-            PlayerSet::One(PlayerRef::You | PlayerRef::ControllerOf(ObjRef::Source))
-        );
-    let single_host = matches!(
-        (&objects, players),
-        (
-            ObjSet::One(ObjRef::AttachedToSourceLki),
-            PlayerSet::One(PlayerRef::ControllerOf(ObjRef::AttachedToSourceLki)),
-        ) | (
-            ObjSet::One(ObjRef::AttachedToSource),
-            PlayerSet::One(PlayerRef::ControllerOf(ObjRef::AttachedToSource)),
-        )
-    );
-    // CR 603.7c: what a delayed trigger holds, by you or by its own controller.
-    let held = objects == ObjSet::Held
-        && matches!(
-            players,
-            PlayerSet::One(PlayerRef::You | PlayerRef::ControllerOf(ObjRef::EventSubject))
-        );
-    // CR 701.21a: "then sacrifice it" naming a target the ability's controller
-    // controls.
-    let single_target = matches!(objects, ObjSet::One(ObjRef::Target(_)))
-        && players == PlayerSet::One(PlayerRef::You);
-    if (single_self || single_host || held || single_target) && field(a, "choose").is_null() {
+    if is_single_sac(players, &objects) && field(a, "choose").is_null() {
         return Ok(Effect::Sacrifice {
             players,
             set: objects,
@@ -112,10 +178,17 @@ fn sacrifice(a: &Value) -> Result<Effect, Refusal> {
     let n = match a.get("choose") {
         None | Some(Value::Null) => 0,
         Some(c) => match c.obj() {
-            Some([(k, e)])
-                if k == "AsManyAsCan" && kind(e) == Some("Constant") && count_ok(args(e).int()) =>
-            {
-                args(e).int().unwrap_or(0)
+            Some([(k, e)]) if k == "AsManyAsCan" && kind(e) == Some("Constant") => {
+                let n = args(e).int();
+                if count_ok(n) {
+                    n.unwrap_or(0)
+                } else {
+                    return Err(shape("sacrifice count"));
+                }
+            }
+            Some([(k, e)]) if k == "AsManyAsCan" => {
+                let count = number(e)?;
+                return counted_sacrifice(players, objects, count);
             }
             _ => return Err(shape("sacrifice count")),
         },

@@ -105,7 +105,14 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
         TriggerEvent::CountersPut { .. } | TriggerEvent::CountersRemoved { each: false, .. } => {
             AMOUNT
         }
-        TriggerEvent::Batch(x) if matches!(**x, TriggerEvent::ZoneChange { .. }) => MOVED,
+        TriggerEvent::Batch(x)
+            if matches!(
+                **x,
+                TriggerEvent::ZoneChange { .. } | TriggerEvent::Discarded { .. }
+            ) =>
+        {
+            MOVED
+        }
         TriggerEvent::OnceEachTurn(x) => return body(x, f),
         _ => NONE,
     };
