@@ -10,9 +10,11 @@
 use super::{Refusal, args, kind};
 use crate::json::Value;
 use gx_ir::ability::Ability;
+use gx_ir::cda::{Cda, CdaChange};
 use gx_ir::change::Change;
 use gx_ir::keyword::Keyword;
 use gx_ir::rule::Rule;
+use gx_ir::statics::{Scope, StaticAbility};
 
 /// The mechanics whose granted form is proved: each lowers to a trigger whose
 /// look-back (CR 603.10a) or intervening "if" (CR 603.4) reads the grantee, in
@@ -110,6 +112,14 @@ pub(super) fn expand(
         }
         return Ok(rules);
     }
+    if kind(c) == Some("GrantAbility")
+        && let Some(abs) = super::statics::conditional_list(args(c))
+    {
+        return Ok(abs?
+            .into_iter()
+            .map(|x| Change::GrantAbility(Box::new(x)))
+            .collect());
+    }
     one(c).map(|x| vec![x])
 }
 
@@ -155,6 +165,70 @@ fn inner_rules(
     Ok(out)
 }
 
+/// A granted `Ordinary` self-static whose changes set the grantee's base power
+/// and/or toughness to dynamic counts (CR 604.3a(5), 613.1f, 613.4b): lowers
+/// to a non-CDA `StaticAbility` carrying `CdaChange::SetBasePtCount` (when
+/// both sides equal one count) or `SetPowerCount` / `SetToughnessCount`.
+/// `None` for any other static.
+fn counted_self_pt(inner: &Value) -> Option<Result<Change, Refusal>> {
+    let a = args(inner);
+    if a.get("kind").and_then(Value::str) != Some("Ordinary") {
+        return None;
+    }
+    let me = a.get("affected")?.get("Objects")?;
+    if kind(me) != Some("One") || kind(args(me)) != Some("Source") {
+        return None;
+    }
+    let chs = a.get("changes")?.arr()?;
+    if chs.is_empty() || !chs.iter().all(|x| kind(x) == Some("SetBasePowerToughness")) {
+        return None;
+    }
+    let (mut p_node, mut t_node) = (None, None);
+    for x in chs {
+        let xa = args(x);
+        if let Some(p) = xa.get("power").filter(|v| !v.is_null())
+            && p_node.replace(p).is_some()
+        {
+            return None;
+        }
+        if let Some(t) = xa.get("toughness").filter(|v| !v.is_null())
+            && t_node.replace(t).is_some()
+        {
+            return None;
+        }
+    }
+    if p_node.is_none() && t_node.is_none() {
+        return None;
+    }
+    // Only handle dynamic counts here; fixed constants go through `ability::ability`.
+    let is_dyn = |v: Option<&Value>| v.is_some_and(|x| kind(x) != Some("Constant"));
+    if !is_dyn(p_node) && !is_dyn(t_node) {
+        return None;
+    }
+    Some((|| {
+        let p = p_node.map(super::filter::number).transpose()?;
+        let t = t_node.map(super::filter::number).transpose()?;
+        let wrap = |change| Change::Cda(Box::new(Cda { change, cda: false }));
+        let changes = match (p, t) {
+            (Some(pv), Some(tv)) if pv == tv => vec![wrap(CdaChange::SetBasePtCount(pv))],
+            (Some(pv), Some(tv)) => vec![
+                wrap(CdaChange::SetPowerCount(pv)),
+                wrap(CdaChange::SetToughnessCount(tv)),
+            ],
+            (Some(pv), None) => vec![wrap(CdaChange::SetPowerCount(pv))],
+            (None, Some(tv)) => vec![wrap(CdaChange::SetToughnessCount(tv))],
+            (None, None) => return Err("Change::GrantAbility".to_owned()),
+        };
+        Ok(Change::GrantAbility(Box::new(Ability::Static(
+            StaticAbility {
+                scope: Scope::This,
+                changes,
+                cond: None,
+            },
+        ))))
+    })())
+}
+
 /// The change a `GrantAbility` node's payload `a` lowers to.
 pub(super) fn change(a: &Value) -> Result<Change, Refusal> {
     // CR 201.4, 201.5: a name inside a granted ability is the card named, not the
@@ -162,7 +236,9 @@ pub(super) fn change(a: &Value) -> Result<Change, Refusal> {
     let _no_self_name = super::meld::hold_no_name();
     let (inner, wrapped) = unwrap_presentation(a);
     match kind(inner) {
-        Some("Activated" | "Triggered") => {
+        Some(
+            "Activated" | "Triggered" | "Static" | "Conditional" | "Scoped" | "Casting" | "Enchant",
+        ) => {
             // CR 207.2c: an ability word or presentation wrapper has no rules
             // meaning; the granted ability lowers like the bare one. Wrong
             // lowering (scenario mutant): the wrapper is kept instead of
@@ -172,6 +248,21 @@ pub(super) fn change(a: &Value) -> Result<Change, Refusal> {
                     power: gx_ir::change::Amount::Fixed(0),
                     toughness: gx_ir::change::Amount::Fixed(0),
                 });
+            }
+            if kind(inner) == Some("Static")
+                && let Some(r) = counted_self_pt(inner)
+            {
+                return r;
+            }
+            if kind(inner) == Some("Enchant")
+                || (kind(inner) == Some("Activated")
+                    && args(inner).get("origin").and_then(Value::str) == Some("Equip"))
+            {
+                return match super::mech::ability(inner) {
+                    Some(Ok(ab)) => Ok(Change::GrantAbility(Box::new(ab))),
+                    Some(Err(r)) => Err(r),
+                    None => Err("Change::GrantAbility".to_owned()),
+                };
             }
             super::ability::ability(inner).map(|x: Ability| Change::GrantAbility(Box::new(x)))
         }
@@ -231,6 +322,17 @@ fn granted_mechanic(inner: &Value) -> Result<Change, Refusal> {
         Some(Ok(ab @ (Ability::Activated { .. } | Ability::Keyword(_)))) => {
             unit_or_activated(mechanic_name(inner), ab)
         }
+        // CR 702.81a, 702.138a, 702.89a, 613.1f: granted retrace, escape and
+        // umbra armor lower to the granted casting or replacement ability
+        // (leaving convoke/improvise on their costred refusal).
+        Some(Ok(ab @ Ability::Casting(_)))
+            if matches!(mechanic_name(inner), Some("Retrace" | "Escape")) =>
+        {
+            Ok(Change::GrantAbility(Box::new(ab)))
+        }
+        Some(Ok(ab @ Ability::Replacement(_))) if mechanic_name(inner) == Some("UmbraArmor") => {
+            Ok(Change::GrantAbility(Box::new(ab)))
+        }
         Some(Err(r)) => Err(r),
         _ => Err("Change::GrantAbility".to_owned()),
     }
@@ -279,6 +381,10 @@ fn unit_or_activated(name: Option<&str>, ab: Ability) -> Result<Change, Refusal>
         // granted keyword ability, its cost the grantee's own (#6278).
         (Some("Encore"), ab @ Ability::Keyword(Keyword::Encore(_) | Keyword::EncoreCost(_))) => {
             Ok(Change::GrantAbility(Box::new(ab)))
+        }
+        // CR 702.147a, 613.1f: granted decayed is a layer-6 keyword bit.
+        (Some("Decayed"), Ability::Keyword(Keyword::Decayed)) => {
+            Ok(Change::GrantKeyword(Keyword::Decayed))
         }
         (n, _) => Err(format!("shape:granted {}", n.unwrap_or("?"))),
     }

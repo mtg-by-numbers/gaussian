@@ -132,10 +132,50 @@ fn matched(ins: &[Value], i: usize) -> Option<Chain<'_>> {
     Some(Chain { destroyed, zone, changes: at(&at(arrival, "states").arr()?[0], "Changes") })
 }
 
+/// A linked-exile `ChooseObjects` + `Move { Selected -> Battlefield(states: [Changes]) }`
+/// pair (CR 607.2a, 608.2d, 611.2e): strips `states` to reuse `linked_pick::pair`, then
+/// attaches `changes_on` as an entering effect.
+fn linked_changes(ins: &[Value], i: usize) -> Option<(Value, &Value)> {
+    let (Some(_), "ChooseObjects", _) = effect_op(ins.get(i)?)? else {
+        return None;
+    };
+    let mv = ins.get(i + 1)?;
+    let (_, "Move", ma) = effect_op(mv)? else {
+        return None;
+    };
+    let b = at(at(ma, "destination"), "Battlefield");
+    let arrival = at(b, "arrival");
+    let [state] = at(arrival, "states").arr()? else {
+        return None;
+    };
+    let changes = state.get("Changes")?;
+    let plain = with(arrival, "states", Value::Arr(Vec::new()));
+    let dest = with(at(ma, "destination"), "Battlefield", with(b, "arrival", plain));
+    let op = with(at(args(mv), "operation"), "args", with(ma, "destination", dest));
+    let plain_mv = with(mv, "args", with(args(mv), "operation", op));
+    Some((plain_mv, changes))
+}
+
 /// The effects the chain at `ins[i]` lowers to and the instructions it uses.
 pub(crate) fn run(ins: &[Value], i: usize) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
-    let c = matched(ins, i)?;
-    Some((2, lower(ins, i, &c)))
+    if let Some(c) = matched(ins, i) {
+        return Some((2, lower(ins, i, &c)));
+    }
+    let (plain_mv, changes) = linked_changes(ins, i)?;
+    let pair = [ins[i].clone(), plain_mv];
+    let (2, res) = super::linked_pick::pair(&pair, 0)? else {
+        return None;
+    };
+    Some((
+        2,
+        (|| {
+            let eff = res?;
+            let idx = results::start(&ins[..i])?;
+            let mut out = vec![eff];
+            out.extend(changes_on(changes, idx)?);
+            Ok(out)
+        })(),
+    ))
 }
 
 fn lower(ins: &[Value], i: usize, c: &Chain<'_>) -> Result<Vec<Effect>, Refusal> {
@@ -183,17 +223,10 @@ pub(super) fn enters(e: &mut Effect) {
     }
 }
 
-/// [`moved`] for `ins[i]`, with the body index the put will have.
-pub(crate) fn run_moved(ins: &[Value], i: usize) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
-    moved(ins.get(i)?, 0).map(drop)?;
-    let at = results::start(&ins[..i]);
-    Some((1, at.and_then(|at| moved(&ins[i], at).unwrap_or_else(|| Err(shape("arrival"))))))
-}
-
-/// A `Move` of a target onto the battlefield under the ability controller's control whose arrival
-/// has the one state `Changes` (CR 400.7, 608.2c, 613.1): the plain put at body index `idx`, then the
-/// changes as an effect with no end on what arrives (CR 611.2e). `None` for any other instruction.
-pub(crate) fn moved(inst: &Value, idx: usize) -> Option<Result<Vec<Effect>, Refusal>> {
+/// Whether `v` is a `Move` onto the battlefield with `states: [Changes(..)]`
+/// and no qualifiers or arrival-controller override: returns `(ma, b, arrival,
+/// changes)`.
+fn moved_parts(inst: &Value) -> Option<(&Value, &Value, &Value, &Value)> {
     let (_, "Move", ma) = effect_op(inst)? else {
         return None;
     };
@@ -204,21 +237,49 @@ pub(crate) fn moved(inst: &Value, idx: usize) -> Option<Result<Vec<Effect>, Refu
     };
     let changes = state.get("Changes")?;
     let sel = at(ma, "objects");
-    if !matches!(kind(sel), Some("Targets" | "One" | "Union"))
+    let ctrl = at(b, "controller");
+    let ctrl_ok = ctrl.get("Player").is_some() || ctrl.str() == Some("Owner");
+    if !matches!(
+        kind(sel),
+        Some("Targets" | "One" | "Union" | "Zone" | "DelayedHeldSet")
+    )
         || !at(ma, "qualifiers").arr().is_some_and(<[Value]>::is_empty)
-        || kind(at(at(b, "controller"), "Player")) != Some("AbilityController")
+        || !ctrl_ok
         || !null(arrival.get("controller"))
-        || !at(arrival, "counters").arr().is_some_and(<[Value]>::is_empty)
-        || matches!(arrival.get("tapped"), Some(Value::Bool(true)))
     {
         return None;
     }
+    Some((ma, b, arrival, changes))
+}
+
+/// [`moved`] for `ins[i]`, with the body index the put will have.
+pub(crate) fn run_moved(ins: &[Value], i: usize) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
+    moved_parts(ins.get(i)?)?;
+    let at = results::start(&ins[..i]);
+    Some((
+        1,
+        at.and_then(|at| moved(&ins[i], at).unwrap_or_else(|| Err(shape("arrival")))),
+    ))
+}
+
+/// A `Move` of objects onto the battlefield whose arrival has the one state
+/// `Changes` (CR 400.7, 608.2c, 613.1): the plain put at body index `idx` (with
+/// any arrival counters or tapped flag kept on the put), then the changes as an
+/// effect with no end on what arrives (CR 611.2e). `None` for any other
+/// instruction.
+pub(crate) fn moved(inst: &Value, idx: usize) -> Option<Result<Vec<Effect>, Refusal>> {
+    let (ma, b, arrival, changes) = moved_parts(inst)?;
     Some((|| {
         let plain = with(arrival, "states", Value::Arr(Vec::new()));
         let dest = with(at(ma, "destination"), "Battlefield", with(b, "arrival", plain));
         let op = with(at(args(inst), "operation"), "args", with(ma, "destination", dest));
         let mut out = crate::lower::ability::effects(&op)?;
-        if !matches!(out.as_slice(), [Effect::Library(l)] if matches!(**l, Library::Put { .. })) {
+        let is_put = matches!(out.as_slice(), [Effect::Library(l)] if matches!(**l, Library::Put { .. }))
+            || matches!(
+                out.as_slice(),
+                [Effect::PutOntoBattlefieldWithCounters { .. } | Effect::PutWithCounter { .. }]
+            );
+        if !is_put {
             return Err(shape("arrival"));
         }
         out.extend(changes_on(changes, idx)?);
@@ -228,13 +289,20 @@ pub(crate) fn moved(inst: &Value, idx: usize) -> Option<Result<Vec<Effect>, Refu
 
 /// Whether `v` is an instruction [`moved`] takes.
 fn moved_shape(v: &Value) -> bool {
-    moved(v, 0).is_some()
+    moved_parts(v).is_some()
 }
 
 /// Whether some instruction list under `v` starts the chain.
 fn has_chain(v: &Value) -> bool {
     match v {
-        Value::Arr(xs) => (0..xs.len()).any(|i| matched(xs, i).is_some()) || xs.iter().any(has_chain),
+        Value::Arr(xs) => {
+            (0..xs.len()).any(|i| {
+                matched(xs, i).is_some()
+                    || linked_changes(xs, i).is_some_and(|(plain_mv, _)| {
+                        super::linked_pick::pair(&[xs[i].clone(), plain_mv], 0).is_some()
+                    })
+            }) || xs.iter().any(has_chain)
+        }
         Value::Obj(kv) => moved_shape(v) || kv.iter().any(|(_, x)| has_chain(x)),
         _ => false,
     }

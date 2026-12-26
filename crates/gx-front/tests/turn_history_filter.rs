@@ -256,12 +256,13 @@ fn release_entered_and_damaged_this_turn_cards_lower() {
         let dbg = format!("{:?}", lowered.card.abilities);
         assert!(dbg.contains(needle), "{id}: expected {needle} in {dbg}");
     }
-    // A face with another refusal of its own stays refused (`BattlefieldState::Changes`).
-    let refused = "c0ebc1df-51ea-413b-bb88-7666a53ad783";
-    assert!(
-        ix.lower_one(refused).expect("lookup ok").is_none(),
-        "{refused} should stay refused"
-    );
+    // The face whose arrival change previously refused now lowers with `DealtDamageToPlayer`.
+    let unlocked = "c0ebc1df-51ea-413b-bb88-7666a53ad783";
+    let lowered = ix
+        .lower_one(unlocked)
+        .expect("lookup ok")
+        .unwrap_or_else(|| panic!("{unlocked} should lower"));
+    assert!(format!("{:?}", lowered.card.abilities).contains("DealtDamageToPlayer"));
 }
 
 /// CR 508.6, 120.2a, 115.1: positive and negated `AttackedThisTurn` and

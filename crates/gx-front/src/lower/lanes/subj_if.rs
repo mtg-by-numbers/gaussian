@@ -85,19 +85,45 @@ fn compares(f: &Value) -> bool {
     }
 }
 
+/// Whether filter `o` restricts the event's object to `Source` itself:
+/// `SameObject(Source)`, or an `AllOf` containing it.
+fn is_self(o: &Value) -> bool {
+    (kind(o) == Some("SameObject") && kind(args(o)) == Some("Source"))
+        || (kind(o) == Some("AllOf")
+            && args(o).arr().is_some_and(|xs| xs.iter().any(is_self)))
+}
+
+/// Whether `ev` is a single look-back event whose own subject is `Source`
+/// ("when this dies / leaves the battlefield", CR 603.10a).
+fn leaves_self(ev: &Value) -> bool {
+    let Some([(k, a)]) = ev.obj() else {
+        return false;
+    };
+    let is = |m: &str, w: &str| a.get(m).and_then(Value::str) == Some(w);
+    let leaves = match k.as_str() {
+        "Object" => is("event", "LeavesBattlefield"),
+        "ZoneChange" => is("from", "Battlefield"),
+        _ => false,
+    };
+    leaves && a.get("objects").is_some_and(is_self)
+}
+
 /// The triggered ability `x` on `ev` without its intervening "if" about the event's object, as
 /// the ability's members and its event; `None` for any other "if".
 pub fn split(x: &Value, ev: &Value) -> Option<(Value, Value)> {
     let test = x.get("intervening_if")?;
-    let subject = kind(test) == Some("ObjectMatches")
-        && kind(args(test).get("object")?) == Some("EventSubject");
+    let obj = (kind(test) == Some("ObjectMatches"))
+        .then(|| args(test).get("object").and_then(kind))
+        .flatten();
+    let self_leave = obj == Some("Source") && leaves_self(ev);
+    let subject = obj == Some("EventSubject") || self_leave;
     // A counter of any kind has its own test of the object as it left (CR 603.10a).
     if !subject || super::m1_l22::had_counters(args(test)) {
         return None;
     }
     let f = args(test).get("filter")?;
     // How many counters of all kinds an object had is another count: it keeps its refusal.
-    if counts_all_kinds(f) {
+    if counts_all_kinds(f) || (self_leave && compares(f)) {
         return None;
     }
     let (tested, fixed) = joined(ev, f)?;

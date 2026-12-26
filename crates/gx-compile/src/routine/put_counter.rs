@@ -14,7 +14,7 @@
 //! the counter in the move's own batch, so the permanent enters with it
 //! (CR 122.6, 614.1c) and no "a counter is put on it" follows the entry.
 
-use super::{Compiled, Text, amount, counter, each_obj, each_obj_ops, mill_this_way, player};
+use super::{Compiled, Text, amount, counter, each_obj_ops, mill_this_way, player};
 use crate::filter::Refusal;
 use gx_ir::effect::{Counter, Effect};
 use gx_ir::filter::{ObjRef, ObjSet, PlayerRef};
@@ -68,11 +68,15 @@ fn line(set: &ObjSet, counter: Counter, c: &mut Compiled, t: &mut Text<'_>) -> R
     {
         return Err("engine:put with a counter".into());
     }
+    let enter = super::entering::take(t);
     let flags = flag::OWNER | kind;
     c.library = true;
     let alone = t.batched;
-    each_obj(set, alone, true, t, c, |o| {
-        format!("PUT_ONTO_BATTLEFIELD {o}, ctx.controller, #{flags}")
+    each_obj_ops(set, (alone, true, !enter.is_empty()), t, c, |o, lines| {
+        lines.push(format!(
+            "PUT_ONTO_BATTLEFIELD {o}, ctx.controller, #{flags}"
+        ));
+        super::entering::with(&enter, o, lines);
     })
 }
 
@@ -85,6 +89,7 @@ pub(super) fn line_with(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    let enter = super::entering::take(t);
     let id = counter::of(kind)?;
     let enter_id = u16::from(id) | flag::ENTERING;
     let n = amount(count, c, t)?;
@@ -101,6 +106,7 @@ pub(super) fn line_with(
                 "PUT_ONTO_BATTLEFIELD {o}, ctx.controller, #{flags}"
             ));
             lines.push(format!("ADD_COUNTERS {o}, #{enter_id}, {n}"));
+            super::entering::with(&enter, o, lines);
         });
     }
     if controller == OWNER_EACH {
@@ -113,10 +119,12 @@ pub(super) fn line_with(
             lines.push(format!("LOAD r{r}, {o}"));
             lines.push(format!("PUT_ONTO_BATTLEFIELD r{r}, {who}, #{tap}"));
             lines.push(format!("ADD_COUNTERS r{r}, #{enter_id}, {n}"));
+            super::entering::with(&enter, &format!("r{r}"), lines);
         });
     }
     each_obj_ops(set, (alone, true, true), t, c, |o, lines| {
         lines.push(format!("PUT_ONTO_BATTLEFIELD {o}, {who}, #{tap}"));
         lines.push(format!("ADD_COUNTERS {o}, #{enter_id}, {n}"));
+        super::entering::with(&enter, o, lines);
     })
 }

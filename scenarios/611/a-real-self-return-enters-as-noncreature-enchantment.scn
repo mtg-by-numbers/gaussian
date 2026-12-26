@@ -1,0 +1,54 @@
+# CR 611.2e, 603.4, 603.10a, 613.1d: a creature (Oracle id
+# 3577c47e-76d3-4659-b922-31c4b74be3a0) whose dies trigger checks via
+# look-back that it was a creature returns under its owner's control as an
+# enchantment (and not a creature) as it enters. When destroyed a second time
+# while it is no longer a creature, the trigger does not fire and it remains in
+# its owner's graveyard.
+scenario a-real-self-return-enters-as-noncreature-enchantment
+cites 611.2e
+source cr-rule 611.2e
+seats 4
+format commander
+tag battlefield layers entry trigger oracle multiplayer
+def "Stand-in Elk" oracle 3577c47e-76d3-4659-b922-31c4b74be3a0
+def "Stand-in Verdict" oracle 63c1ac21-e3d8-40c2-8c09-3f31c52992ef
+
+[setup]
+card p1 battlefield "Stand-in Elk" as @elk
+card p1 hand "Stand-in Verdict" as @v1
+card p1 hand "Stand-in Verdict" as @v2
+mana p1 {2}{W}{W}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @v1 target @elk
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @elk battlefield
+controller @elk p1
+has-type @elk enchantment
+not-type @elk creature
+
+[actions]
+p1 cast @v2 target @elk
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @elk graveyard
+count p1 stack 0
