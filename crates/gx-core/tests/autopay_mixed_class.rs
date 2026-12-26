@@ -306,7 +306,7 @@ fn fixed_units(s: &gx_core::mana::Supply) -> u32 {
 /// lands in `Supply::multi` as one exact counted bucket of three alternatives
 /// (`sup.units() == 1`, `mana_approx == 0`): it pays `{W}` under class 64 and
 /// `{C}` unrestricted, never over-counting its one tap to pay `{1}{W}`, and
-/// automatic payment's plan for `{W}` taps it with its `{W}` ability.
+/// automatic payment taps it for a `{W}` spell with its `{W}` ability.
 #[test]
 fn a_mixed_class_source_pays_or_can_pay() {
     let mut w = World::new(true, &[MIXED]);
@@ -343,11 +343,7 @@ fn a_mixed_class_source_pays_or_can_pay() {
     );
 
     let got = w.with(|cx| autopay::next_except(cx, 0, &COST_W, Bar::NONE, 1u128 << CLASS_SUB1));
-    assert_eq!(
-        got,
-        Auto::Activate(src(0, 0) as u16, 1),
-        "the plan taps the mixed source with its {{W}} ability"
-    );
+    assert_eq!(got, Auto::Ask, "a source of two classes is left to the search");
 
     let d = w.until_cast();
     let seat = d.seat;

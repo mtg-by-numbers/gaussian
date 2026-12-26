@@ -1,0 +1,27 @@
+# A spell costs {2}{U}{R}. One creature adds {G} for each power of the greatest creature there is, and then two
+# other sources give up creatures, one for {U} or {R} each (CR 601.2g, 118.3): the spell can be cast (#7501).
+scenario a-real-spell-is-castable-with-one-creature-given-up-after-its-power-is-counted
+cites 601.2g 118.3
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana cost oracle
+def "Card A" oracle 1f6bff6c-a2f0-4ed7-8169-acb4d31a7187
+def "Card B" oracle 0ee14128-3bec-4b65-8ee4-619337d4ed45
+def "Card C" oracle 1861e642-21d5-4232-89f3-b5557f2946c1
+def "Card D" oracle 826e6a6f-3b66-4225-87ee-04e345e047b3
+def "Card E" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+
+[setup]
+card p1 hand "Card A" as @spell
+card p1 battlefield "Card B" as @big
+card p1 battlefield "Card C" as @land
+card p1 battlefield "Card D" as @counts
+card p1 battlefield "Card E" as @altar
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell

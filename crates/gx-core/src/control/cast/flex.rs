@@ -631,8 +631,11 @@ pub(super) fn listing_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     mods: (&Pips, &Pips, &Pips),
     command: bool,
 ) -> Option<bool> {
-    listing_pays_granted(cx, seat, id, spell, cells, mods, (command, 0))
+    listing_pays_granted(cx, seat, id, spell, cells, mods, (command, 0)).map(|(ok, _)| ok)
 }
+
+/// [`listing_pays`] with the ways to help that an effect gives the card, and beside it whether, where
+/// it is not paid, more life alone would pay it.
 
 pub(super) fn listing_pays_granted<
     J: Journal,
@@ -647,7 +650,7 @@ pub(super) fn listing_pays_granted<
     cells: &mana::Supply,
     (inc, red, only): (&Pips, &Pips, &Pips),
     (command, grants): (bool, u8),
-) -> Option<bool> {
+) -> Option<(bool, bool)> {
     let prog = cx.env.derive.prog;
     if !cx.env.flex_pips {
         return None;
@@ -696,7 +699,37 @@ pub(super) fn listing_pays_granted<
         any,
     };
     let cap = flex.len().min(MAX_FLEX);
-    Some(pay.search(&base.wide(), flex.get(..cap).unwrap_or(flex), life))
+    let (base, flex) = (base.wide(), flex.get(..cap).unwrap_or(flex));
+    let ok = pay.search(&base, flex, life);
+    // CR 107.4f, 601.2g: life that a mana ability gives first pays for a symbol too.
+    let first = !ok && life < 2 * MAX_FLEX as i32 && pay.search(&base, flex, i32::MAX);
+    Some((ok, first))
+}
+
+/// Whether the search says that the printed cast can be paid for where the count finds no way to pay
+/// its symbols (CR 107.4f, 601.2g): asked where life that a mana ability gives first would do
+/// (`first`), or what one mana ability took could be used for another. `red`: what lowers the cost.
+#[cold]
+#[inline(never)]
+pub(super) fn asked<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut super::Listing<MODS, FLEX>,
+    (seat, slot, face): (u8, u16, u8),
+    (spell, red): (&Spell<'_>, &Pips),
+    first: bool,
+) -> bool {
+    let mut least = spell.cost;
+    for (n, r) in least.iter_mut().zip(red) {
+        *n = n.saturating_sub(*r);
+    }
+    (first || memo.worth(cx, &least)) && memo.asks(cx, (seat, slot, face), None)
 }
 
 /// Whether `cells`, with `gen_only` generic-only units, pays the printed cost
@@ -762,15 +795,16 @@ pub(super) fn listing_plain<
     red: &Pips,
     command: bool,
 ) -> Option<bool> {
-    let ok = listing_pays(
+    let (ok, first) = listing_pays_granted(
         cx,
         seat,
         id,
         spell,
         memo.supply(),
         (&[0; 8], red, &[0; 8]),
-        command,
+        (command, 0),
     )?;
+    let ok = ok || asked(cx, memo, (seat, id.0, id.2), (spell, red), first);
     memo.helped |= ok;
     if !command {
         memo.note_paid(id.1, id.2, ok);

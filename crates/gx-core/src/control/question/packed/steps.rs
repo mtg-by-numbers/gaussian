@@ -61,9 +61,9 @@ pub fn ask_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(Said, Option<Way>), Left> {
     let mut b = Board::NONE;
     fill(cx, seat, of, terms.price, &mut b)?;
-    let left = terms.apply(cx, &mut b);
+    let (left, out) = terms.apply(cx, &mut b);
     let said = real::within(cx, |cx| {
-        let mut steps = Steps::new(cx, (seat, of, terms), &b);
+        let mut steps = Steps::new(cx, (seat, of, terms), (&b, out));
         let (play, mut plan) = (b.play(), Plan::EMPTY);
         let ask = Ask {
             seat: &b.seat,
@@ -101,7 +101,7 @@ pub fn ask_next<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(told);
     }
     real::within(cx, |cx| {
-        let mut steps = Steps::new(cx, (seat, of, Terms::ANY), b);
+        let mut steps = Steps::new(cx, (seat, of, Terms::ANY), (b, [0; SLOT_WORDS]));
         steps.under = under;
         Ok(search_next(&ask, next, Some(&mut steps)).answer)
     })
@@ -118,7 +118,7 @@ pub fn ask_after<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 ) -> Result<Answer, StepError> {
     const OPEN: Answer = Answer::Limit(Why::Open);
     real::within(cx, |cx| {
-        let mut steps = Steps::new(cx, (seat, of, Terms::ANY), b);
+        let mut steps = Steps::new(cx, (seat, of, Terms::ANY), (b, [0; SLOT_WORDS]));
         let mut to = Board::NONE;
         if !steps.start(Rec::one(slot, ability), &mut to)? {
             return Ok(OPEN);
@@ -303,7 +303,7 @@ impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     fn new(
         cx: &'c mut Ctx<'a, 'e, J, L, G, C>,
         (seat, of, terms): (u8, Of, Terms),
-        b: &Board,
+        (b, out): (&Board, [u32; SLOT_WORDS]),
     ) -> Self {
         Self {
             cx,
@@ -311,7 +311,7 @@ impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             of,
             terms,
             total: (b.total, b.admit),
-            way: [Log::start(b); 1 + LEVELS as usize],
+            way: [Log::start(b, out); 1 + LEVELS as usize],
             at: 0,
             ways: 0,
             stands: None,
@@ -418,7 +418,7 @@ impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         if fill(self.cx, self.seat, self.of, self.terms.price, to).is_err() {
             return Ok(Made::Unseen);
         }
-        self.terms.apply(self.cx, to);
+        log.out = self.terms.apply(self.cx, to).1;
         (to.total, to.admit) = self.total;
         let Some(at) = self
             .way

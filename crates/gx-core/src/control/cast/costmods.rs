@@ -824,7 +824,7 @@ pub(super) fn pays_as<
         && !opt.judge
         && opt.face_down.is_none()
         && opt.printed_cost
-        && let Some(ok) = super::flex::listing_pays_granted(
+        && let Some((ok, first)) = super::flex::listing_pays_granted(
             cx,
             seat,
             (slot, card, face),
@@ -834,6 +834,7 @@ pub(super) fn pays_as<
             (opt.command, grants),
         )
     {
+        let ok = ok || super::flex::asked(cx, memo, (seat, slot, face), (spell, &red), first);
         memo.helped |= ok;
         if !skip_memo {
             memo.note_paid(card, face, ok);

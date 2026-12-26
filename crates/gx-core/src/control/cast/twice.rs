@@ -9,6 +9,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 use super::super::activate::Met;
+use super::super::question::offered;
 use super::super::question::twice::{self, Takes};
 use super::super::{Ctx, GameStore, commander};
 use super::{Listing, convoke, costmods, list_help, origin};
@@ -68,6 +69,10 @@ fn refused<
         &[]
     };
     let legs = recs.iter().fold(Takes::default(), |t, c| t.and(&c.alt));
+    // CR 119.4, 601.2g: a cost of more life than there is yet is paid only where the search says so.
+    if twice::beyond(cx.g, seat, legs.life) {
+        return offered::cast(cx, seat, (slot, face, 0)) != Some(true);
+    }
     let mut takes = legs.and_symbols(symbols);
     let helped = recs.iter().any(Casting::tap_pay)
         || (MODS && memo.active.as_ref().is_some_and(|a| a.grants(prog)));
@@ -102,15 +107,44 @@ fn refused<
             return false;
         }
     }
-    // CR 609.4b: the judge does not know of mana spent as though it were another.
+    // CR 609.4b: neither the search nor the judge knows of mana spent as though it were another.
     // Engine points (wrong): it is asked all the same.
-    if (move_matters(cx, memo) && !gx_state::mutant::on("listing-asks-before-the-card-moves"))
-        || (origin::top_permit::spends(cx, seat, card).map_or(true, |how| how.any())
-            && !gx_state::mutant::on("listing-asks-beside-mana-of-any-type"))
+    if origin::top_permit::spends(cx, seat, card).map_or(true, |how| how.any())
+        && !gx_state::mutant::on("listing-asks-beside-mana-of-any-type")
     {
         return false;
     }
+    // CR 601.2f: the search is asked at the printed price, and its no holds where there is no other.
+    if let Some(ok) = offered::cast(cx, seat, (slot, face, 0))
+        && (ok || one_price(cx, memo, (seat, slot, card, face)))
+    {
+        return !ok;
+    }
+    if move_matters(cx, memo) && !gx_state::mutant::on("listing-asks-before-the-card-moves") {
+        return false;
+    }
     at_each_price(cx, memo, (seat, slot, card, face), symbols)
+}
+
+/// Whether the targets of the cast can surely make no other price of it than the printed one (CR
+/// 601.2c, 601.2f).
+fn one_price<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &Listing<MODS, FLEX>,
+    id: (u8, u16, u16, u8),
+) -> bool {
+    let Some(active) = memo.active.as_ref().filter(|_| MODS) else {
+        return true;
+    };
+    let prices = costmods::eased::prices(cx, active, id);
+    prices.is_some_and(|p| p.iter().skip(1).all(Option::is_none))
 }
 
 /// Whether the judge refuses the cast at each price that its targets could make (CR 601.2c, 601.2f).

@@ -1614,8 +1614,8 @@ source's own counters) names its own function in `activate::costs::run`.
 
 `control::real::trial` makes steps of a payment by the rules code itself, on the game itself, lets
 its caller read the board there is then, and takes everything back. A step is a mana ability and the
-answers to what it asks. Nothing in a game calls it yet: it is what will answer a step that packed
-records cannot hold, and what those records are compared with.
+answers to what it asks. It is what answers a step that packed records cannot hold, and what those
+records are compared with.
 
 - It runs the frames it pushes by the handler table and never by `step`, which would return the
   decision that is already pending.
@@ -1636,7 +1636,7 @@ records cannot hold, and what those records are compared with.
 
 `gx_core::payment` holds what a seat's mana abilities cost and add as flat records, and what one
 step does to them: `payment::table::Seat` (824 bytes, one row of 10 bytes for each way to use an
-ability) and `payment::table::State` (120 bytes, the position). Nothing in a game reads them yet.
+ability) and `payment::table::State` (120 bytes, the position).
 `control::activate::rows::build` makes both from the board, and is where the rules are:
 
 - A row is the ability's cost parts by their entries ([Cost parts](#cost-parts)): its `{T}`, life or
@@ -1689,6 +1689,14 @@ Phyrexian symbol) is one question for each. Automatic payment asks it and makes 
 (`control::pay::auto`, "Automatic payment"). A cost of mana alone, as to attack or to block
 (CR 508.1h, 509.1d), is a question without a play (`Of::Mana`): combat asks it
 ([10](10-combat.md)).
+
+`control::question::offered` puts it in the list of plays: whether a cast or an activated ability that
+is not begun is listed for what it costs. The count over the sources answers where nothing could be
+wanted twice. Everywhere else each way to pay is asked: one yes lists the play, a no to all hides it. At
+`Limit`, and for a play that cannot be asked about yet (`packed::Left`: X, a price that depends on the
+target, the cost of a mode), the judge's answer stands. Each question may cost the same, however many the
+list asks, and no answer is kept, so what it says of a play does not depend on the others. A mana ability
+that costs mana is still the judge's question, out of one budget for the listing (#7517).
 
 A choice made while a cast is announced is a question of its own (`question::choice`): a target that adds
 to the cost, and how a symbol is paid. The caller works out the total with that choice in it and the life

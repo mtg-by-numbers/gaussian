@@ -384,8 +384,11 @@ fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     // CR 602.2b, 118.13: some payment of its hybrid and Phyrexian symbols.
     if flex::any(ab) {
-        return Ok(flex::pays(cx, seat, slot, ab, af)?
-            && !afford::counted_twice(cx, (seat, slot, at), ab, af));
+        return Ok(if flex::pays(cx, seat, slot, ab, af)? {
+            !afford::counted_twice(cx, (seat, slot, at), ab, af)
+        } else {
+            at != 0 && afford::judged(cx, (seat, slot, at - 1), ab, af)
+        });
     }
     afford::pays_in(cx, (seat, slot, at), ab, paying, af)
 }

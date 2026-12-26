@@ -40,6 +40,7 @@ pub(super) mod helped;
 mod listed;
 pub mod listing;
 pub(in crate::control) mod mixed;
+pub(super) mod offered;
 pub mod packed;
 pub(super) mod reach;
 pub(super) mod steady;

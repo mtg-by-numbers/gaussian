@@ -245,34 +245,15 @@ fn a_count_of_lands_is_kept_in_a_plan() {
     assert_eq!(got, (Some(0), Some(1), 0));
 }
 
-/// CR 106.4, 605.3b: but a count of tapped permanents grows with each tap, so
-/// beside one the payment is planned again.
+/// CR 106.4, 602.1b, 605.3b: but a count of tapped permanents grows with each tap, and a condition can
+/// come true by one, so the rule for sources that only tap makes no plan beside such a source, and the
+/// search is asked.
 #[test]
-fn a_plan_beside_a_count_of_tapped_lands_is_made_again() {
-    // {3}: no land is tapped, so the count adds nothing and the three others
-    // pay. After one tap it adds one, and its slot is the lowest left.
-    let got = with(&[FLAT, ECHO, FLAT, FLAT], |cx, _| {
-        let a = next(cx, 3);
-        tap(cx, AT);
-        add(cx, 1);
-        (a, next(cx, 3))
-    });
-    assert_eq!(got, (Some(0), Some(1)));
-}
-
-/// CR 602.1b, 605.3b: a condition that a tap makes true gives the payment a
-/// source it did not have, so beside one the payment is planned again.
-#[test]
-fn a_plan_beside_a_condition_on_tapped_lands_is_made_again() {
-    // {3}: the gate is shut, so the three others pay. After one tap it is open
-    // and pays the rest alone.
-    let got = with(&[FLAT, FLAT, FLAT, GATE], |cx, _| {
-        let a = next(cx, 3);
-        tap(cx, AT);
-        add(cx, 1);
-        (a, next(cx, 3))
-    });
-    assert_eq!(got, (Some(0), Some(3)));
+fn no_plan_is_made_beside_what_a_tap_changes() {
+    for cards in [[FLAT, ECHO, FLAT, FLAT], [FLAT, FLAT, FLAT, GATE]] {
+        let got = with(&cards, |cx, _| autopay::next(cx, 0, &generic(3)));
+        assert_eq!(got, Auto::Ask);
+    }
 }
 
 /// CR 605.3b, 603.2: what else moves after a tap may make another plan better,
