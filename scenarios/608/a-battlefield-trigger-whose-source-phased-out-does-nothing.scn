@@ -1,0 +1,41 @@
+# A real creature (Oracle id b6a50858-a013-4703-a9d7-5b69ef9bd9ae): at its
+# controller's upkeep, if it is on the battlefield, each player returns their
+# cards of its name from their graveyard. The test is made again as it
+# resolves (CR 603.4, 608.2a). Phased out in response, the creature is treated
+# as though it does not exist (CR 702.26b): nothing returns. A turn of p1's
+# later it has phased in and the card returns.
+scenario a-battlefield-trigger-whose-source-phased-out-does-nothing
+cites 608.2a
+source cr-rule 608.2a
+seats 2
+format duel
+tag trigger oracle
+def "Tin Porter" oracle b6a50858-a013-4703-a9d7-5b69ef9bd9ae
+
+[setup]
+card p1 battlefield "Tin Porter" as @live
+card p1 graveyard "Tin Porter" as @yard
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 end
+
+[actions]
+p2 pass-to p1 upkeep
+p1 op PHASE_OUT @live
+p1 pass
+p2 pass
+
+[expect]
+phased-out @live
+zone @yard graveyard
+count p1 stack 0
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 upkeep
+p1 pass
+p2 pass
+
+[expect]
+phased-in @live
+zone @yard battlefield

@@ -729,6 +729,16 @@ fn seat_prop(p: &PlayerRef, code: u8, t: &mut Text<'_>) -> Result<String, Refusa
     Ok(format!("r{d}"))
 }
 
+/// Whether `f` asks in which zone an object is ("if it's on the battlefield").
+fn asks_where(f: &Filter) -> bool {
+    match f {
+        Filter::Zone(_) => true,
+        Filter::AnyOf(v) => !v.is_empty() && v.iter().all(asks_where),
+        Filter::AllOf(v) => v.iter().any(asks_where),
+        _ => false,
+    }
+}
+
 /// Compiles `Cond::Is(o, f)` (paid-object `ctx.x`, counter pre-read, or `TEST`, CR 400.7j, 608.2h).
 fn is_cond(o: ObjRef, f: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
     if matches!(o, ObjRef::Paid(_)) && !t.paid_cond.is_empty() {
@@ -738,8 +748,19 @@ fn is_cond(o: ObjRef, f: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<
         return Ok(r);
     }
     super::counter_test::guard(o, f, &t.lines, t.targets.len())?;
+    let here = o == ObjRef::Source && asks_where(f);
     let (f, o, d) = (filter_ref_regs(c, f, t)?, info_obj(o, t)?, t.reg()?);
     t.lines.push(format!("TEST r{d}, {f}, {o}"));
+    if here {
+        // CR 400.7, 603.4: "if it's on the battlefield" asks where the source is, not where it
+        // last was. `TEST` answers for a departed one as it last existed (CR 608.2h);
+        // `BASE_PT` does not: its register is dead, the jump is not taken and the answer is no.
+        let live = t.reg()?;
+        t.lines.push(format!("BASE_PT r{live}, {o}, #1"));
+        t.lines.push(format!("EQ r{live}, r{live}, r{live}"));
+        t.lines.push(format!("JUMP_IF r{live}, #{}", t.pc() + 2));
+        t.lines.push(format!("LOAD r{d}, #0"));
+    }
     Ok(format!("r{d}"))
 }
 

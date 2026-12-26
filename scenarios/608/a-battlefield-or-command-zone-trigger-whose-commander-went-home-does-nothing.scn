@@ -1,0 +1,53 @@
+# A real commander (Oracle id 41e2790d-49f5-4e98-b8d9-04179f47f13a) makes a
+# token for each other Vampire its controller casts, on condition that it is a
+# permanent or in the command zone. Destroyed in response, its owner puts it
+# into the command zone (CR 903.9a). It is a new object there (CR 400.7), not
+# the source of the ability, so the test fails as it resolves (CR 603.4,
+# 608.2a). The next spell triggers it from there, and that ability works.
+scenario a-battlefield-or-command-zone-trigger-whose-commander-went-home-does-nothing
+cites 608.2a
+source cr-rule 608.2a
+seats 2
+format commander
+tag trigger oracle zone
+def "Night Lord" oracle 41e2790d-49f5-4e98-b8d9-04179f47f13a
+def "Pale Child" oracle c650a7bc-e350-44a0-a698-d4a233d66156
+
+[setup]
+commander p1 "Night Lord" as @lord
+card p1 hand "Pale Child" as @child
+card p1 hand "Pale Child" as @second
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {B}{B}{B}{B}
+turn p1 main1
+
+[actions]
+p1 op MOVE @lord battlefield
+p1 cast @child
+p1 op DESTROY @lord
+p1 choose 1
+
+[expect]
+zone @lord command
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 1
+count p1 battlefield 0
+
+[actions]
+p1 pass
+p2 pass
+p1 cast @second
+p1 pass
+p2 pass
+
+[expect]
+zone @child battlefield
+count p1 stack 1
+count p1 battlefield 2

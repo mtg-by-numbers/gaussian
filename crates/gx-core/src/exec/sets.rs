@@ -104,6 +104,9 @@ pub mod cast_flag {
     /// "Cast a creature spell", or one of another permanent type: a face that is
     /// an instant or sorcery is not cast (CR 601.3e, 715.3a).
     pub const PERMANENT_FACE: u16 = 2048;
+    /// `c` is a filter in the routine's constants and no cap: only a face that passes it
+    /// is cast ("a spell that shares a card type with it"; CR 601.3e, 709.3a, 715.3a).
+    pub const FACE_FILTER: u16 = 8192;
     /// `ExecError::Cast`'s `face` when `MAY` asks `control::resolve::begin_cast`
     /// to filter `mode`'s mask to legally and affordably playable options
     /// (CR 601.2, 608.2g) and pose `YES`/`NO` only when at least one remains.
@@ -133,6 +136,13 @@ pub(crate) const fn face_fits(flags: u16, types: u16) -> bool {
     let (i, s) = (cast_flag::INSTANT_FACE, cast_flag::SORCERY_FACE);
     (flags & (i | s) == 0 || (instant && flags & i != 0) || (sorcery && flags & s != 0))
         && !((instant || sorcery) && flags & cast_flag::PERMANENT_FACE != 0)
+}
+
+/// The mana value of `card` cast as `face`: that face's printed one, with each hybrid and
+/// Phyrexian symbol counted and X as 0 (CR 202.3e, 202.3f, 202.3g). A sum of the spell's
+/// `cost` is less: those symbols are not in it (`Program::flex_pips`).
+pub(crate) fn face_value(prog: &dyn gx_view::derive::Program, card: u16, face: u8) -> u32 {
+    u32::from(prog.face(card, face).mana_value)
 }
 
 /// `TAKE_TOP`'s count flag: only the one card at that depth (bit 16; a

@@ -1,0 +1,63 @@
+# An ability that asks for two creatures its controller attacked with this turn counts
+# creatures, not declarations (CR 508.1a, 602.5b): a real land (Oracle id
+# 7b0d7e62-0287-454a-8702-b0bfa7b41245) does not offer its draw to a player whose
+# one creature attacked in both combats of the turn. The second combat (CR 500.8)
+# comes from that creature (Oracle id d4f28a4b-d821-4132-bdec-4c528318f8e2), whose
+# attack trigger is paid for with seven lands.
+scenario one-creature-attacking-in-two-combats-is-one-creature-you-attacked-with
+cites 508.1a
+source cr-rule 508.1a
+seats 2
+format duel
+tag combat attack activate oracle
+def "Stand-in Watchtower" oracle 7b0d7e62-0287-454a-8702-b0bfa7b41245
+def "Stand-in Charger" oracle d4f28a4b-d821-4132-bdec-4c528318f8e2
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Watchtower" as @tower
+card p1 battlefield "Stand-in Plains"
+card p1 battlefield "Stand-in Plains"
+card p1 battlefield "Stand-in Charger" as @charger
+card p1 battlefield "Red Peak" as @m1
+card p1 battlefield "Red Peak" as @m2
+card p1 battlefield "Red Peak" as @m3
+card p1 battlefield "Red Peak" as @m4
+card p1 battlefield "Red Peak" as @m5
+card p1 battlefield "Red Peak" as @m6
+card p1 battlefield "Red Peak" as @m7
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @charger p2
+p1 pass
+p2 pass
+p1 choose yes
+p1 activate @m1
+p1 activate @m2
+p1 activate @m3
+p1 activate @m4
+p1 activate @m5
+p1 activate @m6
+p1 activate @m7
+p1 choose done
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @charger p2
+
+[expect]
+decision p1 priority attackers
+not-offered activate @tower 1

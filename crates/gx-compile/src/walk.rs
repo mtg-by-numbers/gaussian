@@ -7,7 +7,7 @@
 //! adds a variant with nested effects adds one arm here and no recursion
 //! at the scans.
 
-use gx_ir::effect::Effect;
+use gx_ir::effect::{Effect, KeywordAct};
 
 /// Every effect of `effects` and every effect nested in one, depth first
 /// in routine order: an effect, then its nested effects (an `If`'s
@@ -51,6 +51,12 @@ fn push<'a>(effects: &'a [Effect], out: &mut Vec<&'a Effect>) {
             // A for-each-player instruction's body, run once per seat.
             Effect::ForEachPlayer(x) => push(&x.body, out),
             Effect::ForEachObject(x) => push(&x.body, out),
+            // What winning a clash does (CR 701.30d).
+            Effect::KeywordAct(k) => {
+                if let KeywordAct::Clash(win) = &**k {
+                    push(win, out);
+                }
+            }
             // A modal spell's modes (CR 700.2a), in printed order.
             Effect::Modal(m) => {
                 for (_, effects) in &m.modes {

@@ -1,0 +1,45 @@
+# A real creature (Oracle id 41e2790d-49f5-4e98-b8d9-04179f47f13a) makes a
+# token for each other Vampire its controller casts, on condition that it is a
+# permanent or in the command zone. Destroyed in response, it is a new object
+# in a graveyard (CR 400.7); the ability asks again as it resolves (CR 603.4,
+# 608.2a) and makes nothing. The spell itself still resolves.
+scenario a-battlefield-or-command-zone-trigger-whose-source-died-does-nothing
+cites 608.2a
+source cr-rule 608.2a
+seats 2
+format duel
+tag trigger oracle
+def "Night Lord" oracle 41e2790d-49f5-4e98-b8d9-04179f47f13a
+def "Pale Child" oracle c650a7bc-e350-44a0-a698-d4a233d66156
+
+[setup]
+card p1 battlefield "Night Lord" as @lord
+card p1 hand "Pale Child" as @child
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {B}{B}
+turn p1 main1
+
+[actions]
+p1 cast @child
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 op DESTROY @lord
+p1 pass
+p2 pass
+
+[expect]
+zone @lord graveyard
+count p1 stack 1
+count p1 battlefield 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @child battlefield
+count p1 battlefield 1
