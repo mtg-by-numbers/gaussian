@@ -1,0 +1,76 @@
+# One spell whose instructions venture twice. The second venture starts from the room the first
+# one entered, and asks for the arrow there (CR 701.49b). Both rooms' abilities trigger: 1 life
+# for the first room and 3 for the third. A second such spell then goes to the bottom room and
+# begins a new dungeon (CR 701.49c).
+scenario two-ventures-in-one-resolution-each-move-the-marker
+cites 701.49b 701.49c
+source cr-rule 701.49b
+seats 4
+format commander
+tag keyword-action multiplayer
+def "Twin Delve" sorcery cost {0} does "VENTURE ctx.controller, #0; VENTURE ctx.controller, #0; RET"
+def "Stone Vault" dungeon dungeon-rooms "2 3;4;4;" triggered room "GAIN_LIFE ctx.controller, #1; RET" triggered room "GAIN_LIFE ctx.controller, #2; RET" triggered room "GAIN_LIFE ctx.controller, #3; RET" triggered room "GAIN_LIFE ctx.controller, #4; RET"
+
+[setup]
+card p1 hand "Twin Delve" as @one
+card p1 hand "Twin Delve" as @two
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 order 0
+
+[expect]
+venture-room p1 3
+life p1 40
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 44
+
+[actions]
+p1 cast @two
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+venture-room p1 1
+dungeon-cards p1 1
+dungeons-completed p1 1
+
+# The bottom room gives 4 and the first room of the new dungeon 1.
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 49

@@ -49,6 +49,10 @@
 //! mark, so one permission over all and one per card are the same rule (CR
 //! 611.2a, 400.7). With any other instruction in the body the pair is not matched.
 //!
+//! "You may play them" with no window (CR 611.2a: it lasts), which the release writes
+//! as a `PlayCards` of any number of the exiled cards, lands too, at their cost, is the
+//! held form ([`play_them`]): nobody plays a land while an ability resolves (CR 305.1).
+//!
 //! The pair is one effect with no result of its own, so the `ability` hook
 //! rewrites every body (a spell, a trigger or an activated ability's own, a
 //! modal option, a conditional's branch, a granted ability's) holding a pair
@@ -301,12 +305,32 @@ fn pairs(ins: &[Value]) -> Result<Option<Value>, Refusal> {
 /// is whether a pick stood between.
 pub(super) fn permission_after<'a>(ins: &'a [Value], i: usize, top: &Top<'_>) -> Option<(&'a Value, i64, bool)> {
     let next = ins.get(i + 1)?;
-    if permission_of(next).is_some() && reads(next, top.result) {
+    let over = |n: &Value, r| reads(n, r) || play_them(n, r);
+    if over(next, top.result) {
         return Some((next, top.result, false));
     }
     let res = pick_of(next, top.result)?;
-    let after = ins.get(i + 2).filter(|n| permission_of(n).is_some() && reads(n, res))?;
+    let after = ins.get(i + 2).filter(|n| over(n, res))?;
     Some((after, res, true))
+}
+
+/// Whether `inst` is "you may play them", any number of the cards result `r` exiled,
+/// with no window and at their cost (module docs).
+fn play_them(inst: &Value, r: i64) -> bool {
+    let a = args(args(inst).get("operation").filter(|o| kind(o) == Some("PlayCards")).unwrap_or(&Value::Null));
+    let word = |k: &str| a.get(k).and_then(Value::str);
+    let actor = a.get("actor").filter(|p| kind(p) == Some("One")).map(args);
+    let zone = a.get("cards").filter(|c| kind(c) == Some("InZone")).map_or(&Value::Null, args);
+    let cards = zone.get("objects").unwrap_or(&Value::Null);
+    let normal = crate::lower::play::plain_terms(a)
+        .is_some_and(|(cost, exiled)| cost.str() == Some("Normal") && matches!(exiled, Value::Bool(false)));
+    normal
+        && (word("action"), word("count")) == (Some("Either"), Some("AnyNumber"))
+        && actor.and_then(kind) == Some("AbilityController")
+        && zone.get("zone").and_then(Value::str) == Some("Exile")
+        && kind(cards) == Some("Transition")
+        && args(cards).get("phase").and_then(Value::str) == Some("After")
+        && args(cards).get("result").and_then(Value::int) == Some(r)
 }
 
 /// The result of an instruction that has the controller choose exactly one of
@@ -644,6 +668,10 @@ fn until_of(inst: &Value, r: i64) -> Result<Window, Refusal> {
     let deny = || shape("impulse permission");
     let op = args(inst).get("operation").ok_or_else(deny)?;
     let a = args(op);
+    if play_them(inst, r) {
+        crate::lower::play::read_terms(a);
+        return Ok(Window { until: "held", cast_only: false, any: false, colour: false, condition: None });
+    }
     let p = permission_of(inst).ok_or_else(deny)?;
     let ((any, colour), cast_only, condition) = permission_shape(p)?;
     let who = |v: &Value| kind(v) == Some("AbilityController");

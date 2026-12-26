@@ -1,0 +1,125 @@
+# Four seats. Real all-turn chosen-source prevention cards (Oracle ids
+# 71da5acb-78bc-453a-ae28-d22faa5a4e43, 06d62e22-df9c-488e-8d2d-793eaf4cd75c,
+# 37ff5ba6-0763-4c73-85bf-66856e67b8f3, 57188b3d-567c-4dff-8b93-7cc7a47894be):
+# all-turn shields survive control change, end at cleanup, respect unpreventable
+# damage (CR 615.12), and play every secondary ability (ETB energy, mana, and
+# graveyard-to-hand return).
+scenario a-real-chosen-source-shield-lasts-all-turn-and-checks-properties
+cites 609.7
+source cr-rule 609.7
+seats 4
+format commander
+tag replace damage choose oracle multiplayer
+def "Card A" oracle 71da5acb-78bc-453a-ae28-d22faa5a4e43
+def "Card B" oracle 06d62e22-df9c-488e-8d2d-793eaf4cd75c
+def "Card C" oracle 37ff5ba6-0763-4c73-85bf-66856e67b8f3
+def "Card D" oracle 57188b3d-567c-4dff-8b93-7cc7a47894be
+def "Card E" oracle 0e6fe04f-b20d-4df9-a7ac-edebc3bcc9be
+def "Card F" oracle 634d6357-af76-4e25-8c63-81522bc726f5
+def "Card G" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Card H" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Card I" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 hand "Card A" as @all
+card p1 hand "Card B" as @en
+card p1 battlefield "Card C" as @l1
+card p1 battlefield "Card C" as @l2
+card p1 battlefield "Card H" as @w1
+card p1 battlefield "Card H" as @w2
+card p1 battlefield "Card H" as @w3
+card p1 battlefield "Card H" as @w4
+card p1 battlefield "Card I" as @u1
+card p1 battlefield "Card D" as @cleric
+card p2 battlefield "Card E" as @r1
+card p2 battlefield "Card E" as @r2
+card p2 graveyard "Card G" as @gy
+card p3 hand "Card F" as @steal
+mana p1 {6}{W}{W}{U}
+mana p3 {4}{R}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @all
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @r1
+p2 op DEAL_DAMAGE @r1 p1 2
+p1 pass
+p2 pass
+p3 cast @steal target @r1
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 op DEAL_DAMAGE @r1 p3 3
+p2 op DEAL_DAMAGE @r2 p1 2
+
+[expect]
+life p1 38
+life p3 40
+
+[actions]
+p1 cast @en
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @en ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @r2
+p2 op DEAL_DAMAGE @r2 p1 3
+p2 op DEAL_DAMAGE_UNPREVENTABLE @r2 p1 1
+
+[expect]
+life p1 37
+
+[actions]
+p1 activate @cleric ability 0 target @gy target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @r2
+p2 op DEAL_DAMAGE @r2 p3 3
+
+[expect]
+zone @gy hand
+life p3 40
+
+[actions]
+p1 pass-to p2 main1
+p2 op DEAL_DAMAGE @r1 p1 2
+p2 pass
+p3 pass
+p4 pass
+p1 activate @l1 ability 0
+p1 activate @w1 ability 0
+p1 activate @w2 ability 0
+p1 activate @w3 ability 0
+p1 activate @w4 ability 0
+p1 activate @u1 ability 0
+p1 activate @l2 ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @r1
+p2 op DEAL_DAMAGE @r1 p1 2
+
+[expect]
+life p1 35

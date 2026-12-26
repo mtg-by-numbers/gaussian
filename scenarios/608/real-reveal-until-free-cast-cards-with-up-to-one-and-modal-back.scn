@@ -1,0 +1,151 @@
+# Real reveal-until free-cast cards with up-to-one free cast (Oracle ids
+# 3ef7e4c3-f87b-442d-8680-39673ede07e3 and a0e85762-e433-4a23-bbee-69daeebb5898):
+# dies trigger revealing until a nonland card with mana value 3 or less and
+# casting it free (or declining, putting all revealed cards on bottom); front
+# face rummage ({T}, discard -> draw) and reveal-until nonlegendary nonland with
+# mana value 3 or less (skipping a legendary 1-drop!); and back face modal DFC
+# with tapped/untapped pumps and attack trigger untapping all creatures you
+# control then tapping any number of them (CR 608.2g).
+scenario real-reveal-until-free-cast-cards-with-up-to-one-and-modal-back
+cites 608.2g
+source cr-rule 608.2g
+seats 2
+format duel
+tag cast library modal oracle
+
+def "Vault Keeper" oracle 3ef7e4c3-f87b-442d-8680-39673ede07e3
+def "Twin Dean" oracle a0e85762-e433-4a23-bbee-69daeebb5898
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Lead Hound" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Green Vale" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Red Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+def "Chalk Flat" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+autopay
+card p1 battlefield "Red Peak" x 6
+card p1 battlefield "Chalk Flat" x 3
+card p1 battlefield "Vault Keeper" as @keeper1
+card p1 battlefield "Vault Keeper" as @keeper2
+card p1 battlefield "Twin Dean" as @dean
+card p1 battlefield "Plain Cub" as @cub_tap tapped
+card p1 battlefield "Plain Cub" as @cub_untap
+card p1 hand "Twin Dean" as @dean_back
+card p1 hand "Red Bolt" as @bolt1
+card p1 hand "Red Bolt" as @bolt2
+card p1 hand "Green Vale" as @disc
+# Library order (top first):
+# 1) @keeper1 dies: skips @l1 (land), hits @hit1 (Plain Cub, MV 2) -> cast free!
+# 2) @keeper2 dies: hits @hit2 (Plain Cub, MV 2) -> decline!
+# 3) @dean_rummage draws @rummage_draw.
+# 4) @dean_reveal: skips @skip_leg (Lead Hound, legendary MV 1!), hits @hit3 (Plain Cub, nonlegendary MV 2) -> cast free!
+card p1 library "Green Vale" as @l1
+card p1 library "Plain Cub" as @hit1
+card p1 library "Plain Cub" as @hit2
+card p1 library "Green Vale" as @rummage_draw
+card p1 library "Green Vale" as @t2draw
+card p1 library "Lead Hound" as @skip_leg
+card p1 library "Plain Cub" as @hit3
+card p1 library "Green Vale" x 6
+card p2 library "Green Vale" x 10
+mana p1 {10}{W}{R}{R}{R}
+turn p1 main1 number 3
+priority p1
+
+# Kill @keeper1 (source leaves!) -> reveals @l1 and @hit1, casts @hit1 free, puts @l1 on bottom.
+[expect]
+decision p1 priority main1
+
+[actions]
+p1 cast @bolt1 target @keeper1
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose @hit1
+p1 pass
+p2 pass
+
+[expect]
+zone @keeper1 graveyard
+zone @hit1 battlefield
+zone @l1 library
+
+# Kill @keeper2 -> reveals @hit2, declines free cast -> @hit2 goes to bottom of library.
+[actions]
+p1 cast @bolt2 target @keeper2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose done
+
+[expect]
+zone @keeper2 graveyard
+zone @hit2 library
+
+# Activate @dean AB0 ({T}, discard @disc -> draws @rummage_draw).
+[actions]
+p1 activate @dean ability 0
+p1 choose @disc
+p1 pass
+p2 pass
+
+[expect]
+zone @disc graveyard
+zone @rummage_draw hand
+
+# Next turn: @dean untaps; activate @dean AB1 ({4}{R}, {T}: reveal until nonlegendary nonland MV <= 3): skips @skip_leg (legendary!) and casts @hit3 free!
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+p1 activate @dean ability 1
+p1 pass
+p2 pass
+p1 choose @hit3
+p1 pass
+p2 pass
+
+[expect]
+zone @hit3 battlefield
+zone @skip_leg library
+
+# Cast back face of @dean_back (different card name on back face -> no Legend Rule conflict! 1/3: other tapped creatures get +1/+0, other untapped get +0/+1, attack trigger untaps all then taps any number).
+[actions]
+p1 cast @dean_back face 1
+p1 pass
+p2 pass
+
+[expect]
+zone @dean_back battlefield
+# @dean (tapped) gets +1/+0 -> 3/2; @cub_untap (untapped) gets +0/+1 -> 2/3!
+power @dean 3
+toughness @dean 2
+power @cub_untap 2
+toughness @cub_untap 3
+
+# Combat: attack with @cub_untap -> @dean_back triggers: untaps every creature p1 controls (including @dean & @cub_untap), then p1 taps @cub_tap!
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @cub_untap p2
+p1 attack done
+p1 pass
+p2 pass
+p1 choose @cub_tap
+p1 choose done
+
+[expect]
+tapped @cub_tap
+untapped @cub_untap
+untapped @dean
+power @cub_tap 3
+power @cub_untap 2
+toughness @cub_untap 3

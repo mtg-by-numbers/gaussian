@@ -1,0 +1,216 @@
+# Four seats. Real venture cards play every room of the five-room dungeon
+# (Oracle id d2ea2605-0ca0-4782-851d-e706bd0114e4): p1 takes rooms 1 (each
+# player loses 1 life), 2 (each loses 2 unless discarding a card), 3 (each loses
+# 2 unless sacrificing a creature, artifact, or land), and 5 (creates a
+# legendary 4/4 black God Horror token with deathtouch). p2 enters room 4
+# (discards a card and sacrifices a creature, an artifact, and a land
+# simultaneously, keeping an extra creature). p3 enters room 4 with an empty hand,
+# a creature, an artifact creature and lands, and sacrifices one of each kind.
+# (CR 309.4c, 309.6).
+scenario a-real-venture-plays-all-rooms-of-the-five-room-dungeon-in-four-players
+cites 309.4c 309.6
+source cr-rule 309.4c
+seats 4
+format commander
+tag keyword-action multiplayer sacrifice oracle
+
+def "Iron Gate" oracle a53baf90-8d0c-4900-9f24-893ad31628ec
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dull Relic" oracle 004584f8-fd89-4a3e-9782-c117dbe1532b
+def "Green Vale" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+autopay
+card p2 battlefield "Blue Isle" x 10
+card p3 battlefield "Blue Isle" x 10
+card p1 battlefield "Iron Gate" as @gate1
+card p1 hand "Plain Cub" as @p1disc
+card p1 battlefield "Plain Cub" as @p1sac
+card p2 battlefield "Iron Gate" as @gate2
+card p2 hand "Plain Cub" as @p2disc1
+card p2 hand "Plain Cub" as @p2disc2
+card p2 battlefield "Plain Cub" as @p2c1
+card p2 battlefield "Plain Cub" as @p2c2
+card p2 battlefield "Dull Relic" as @p2art
+card p2 battlefield "Green Vale" as @p2land
+card p3 battlefield "Iron Gate" as @gate3
+card p3 battlefield "Plain Cub" as @p3cub
+card p3 battlefield "Green Vale" as @p3land
+card p1 library "Green Vale" x 10
+card p2 library "Green Vale" x 10
+card p3 library "Green Vale" as @p3draw
+card p3 library "Green Vale" x 9
+card p4 library "Green Vale" x 10
+mana p1 {25}{U}{U}{U}{U}
+turn p1 main1 number 3
+priority p1
+
+# p1 room 1: each player loses 1 life.
+[actions]
+p1 activate @gate1 ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+venture-room p1 1
+life p1 39
+life p2 39
+life p3 39
+life p4 39
+
+# p1 room 2 (arrow 0): each loses 2 unless discarding (p1 & p2 discard; p3 & p4 have no cards / decline and lose 2).
+[actions]
+p1 activate @gate1 ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @p1disc
+p2 choose yes
+p2 choose @p2disc1
+
+[expect]
+venture-room p1 2
+zone @p1disc graveyard
+zone @p2disc1 graveyard
+life p1 39
+life p2 39
+life p3 37
+life p4 37
+
+# p1 room 3: each loses 2 unless sacrificing creature/artifact/land (p1 sacrifices @p1sac; p2 & p3 decline; p4 has none).
+[actions]
+p1 activate @gate1 ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @p1sac
+p2 choose no
+p3 choose no
+
+[expect]
+venture-room p1 3
+zone @p1sac graveyard
+life p1 39
+life p2 37
+life p3 35
+life p4 35
+
+# p1 room 5: create legendary 4/4 black God Horror token with deathtouch -> completes dungeon!
+[actions]
+p1 activate @gate1 ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+venture-room p1 0
+dungeons-completed p1 1
+count p1 battlefield 2
+
+# Pass to p2's turn: p2 enters dungeon 2 room 1, then arrow 1 -> room 4 (discard and sacrifice creature, artifact, and land).
+[actions]
+p1 pass-to p2 main1
+p2 activate @gate2 ability 0
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose 2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 activate @gate2 ability 0
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose 1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+# p2 discards @p2disc2, sacrifices creature @p2c1, artifact @p2art, land @p2land; @p2c2 stays!
+p2 choose @p2disc2
+p2 choose @p2c1
+p2 choose @p2art
+p2 choose @p2land
+
+[expect]
+venture-room p2 4
+zone @p2disc2 graveyard
+zone @p2c1 graveyard
+zone @p2art graveyard
+zone @p2land graveyard
+zone @p2c2 battlefield
+
+# Pass to p3's turn: p3 enters dungeon 2 room 1, then arrow 1 -> room 4.
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p3 main1
+p3 play @p3draw
+p3 activate @gate3 ability 0
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 choose 2
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 activate @gate3 ability 0
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 choose 1
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+# Its hand is empty: nothing is discarded (CR 609.3). Its artifact creature is its only
+# artifact, so its other creature has to be the creature: as much as possible is done.
+[expect]
+offered choose @p3cub
+not-offered choose @gate3
+
+[actions]
+p3 choose @p3cub
+p3 choose @gate3
+p3 choose @p3land
+
+[expect]
+venture-room p3 4
+zone @gate3 graveyard
+zone @p3cub graveyard
+zone @p3land graveyard

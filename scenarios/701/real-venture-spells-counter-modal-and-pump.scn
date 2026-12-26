@@ -1,0 +1,134 @@
+# Real instant and sorcery venture spells (Oracle ids
+# 11f55ec5-b9a3-4670-8afb-31d29478fb59, aa7b41ba-08eb-40b8-a8d5-e67dc09c88ba,
+# d3278ddb-c198-450d-946e-8547e5c96dd1): countering both a creature spell and a
+# planeswalker spell while venturing; all three modes of the modal sorcery
+# (destroy artifact, destroy enchantment, create Treasure and venture); and
+# +1/+1 counter with haste until end of turn, Wall block ban, and venture
+# (CR 701.49a).
+scenario real-venture-spells-counter-modal-and-pump
+cites 701.49a
+source cr-rule 701.49a
+seats 2
+format duel
+tag keyword-action spell modal combat oracle
+
+def "Gate Ward" oracle 11f55ec5-b9a3-4670-8afb-31d29478fb59
+def "Idol Choice" oracle aa7b41ba-08eb-40b8-a8d5-e67dc09c88ba
+def "Door Kick" oracle d3278ddb-c198-450d-946e-8547e5c96dd1
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Wild Walker" oracle 04f2c320-dfcc-440a-9e24-3c2083d74e7c
+def "Dull Relic" oracle 004584f8-fd89-4a3e-9782-c117dbe1532b
+def "Quiet Charm" oracle 07ae1fe5-5c3e-4d94-b809-8defd2ef44e3
+def "Wood Wall" oracle aa5e6894-8c97-46f8-a0fd-07c6db51e9a7
+
+[setup]
+card p1 hand "Idol Choice" as @idol1
+card p1 hand "Idol Choice" as @idol2
+card p1 hand "Idol Choice" as @idol3
+card p1 hand "Door Kick" as @kick
+card p1 hand "Plain Cub" as @cub
+card p2 hand "Gate Ward" as @counter1
+card p2 hand "Gate Ward" as @counter2
+card p1 hand "Plain Cub" as @cub_countered
+card p1 hand "Wild Walker" as @pw_countered
+card p2 battlefield "Dull Relic" as @art
+card p2 battlefield "Quiet Charm" as @ench
+card p2 battlefield "Wood Wall" as @wall
+card p1 library "Plain Cub" x 12
+card p2 library "Plain Cub" x 12
+mana p1 {12}{G}{G}{G}{G}{G}{G}{R}
+mana p2 {6}{U}{U}
+turn p1 main1 number 3
+priority p1
+
+# Mode 0: destroy artifact; Mode 1: destroy enchantment; Mode 2: Treasure + venture (dungeon 0 room 1).
+[actions]
+p1 cast @idol1 mode 0 target @art
+p1 pass
+p2 pass
+p1 cast @idol2 mode 1 target @ench
+p1 pass
+p2 pass
+p1 cast @idol3 mode 2
+p1 pass
+p2 pass
+p1 choose 0
+p1 pass
+p2 pass
+
+[expect]
+zone @art graveyard
+zone @ench graveyard
+venture-room p1 1
+count p1 battlefield 1
+
+# Counter a creature spell with Gate Ward (p2 ventures into dungeon 0 room 1) and counter a planeswalker spell (p2 ventures to room 2: Scry 1).
+[actions]
+p1 cast @cub_countered
+p1 pass
+p2 cast @counter1 target @cub_countered
+p2 pass
+p1 pass
+p2 choose 0
+p1 pass
+p2 pass
+
+[expect]
+zone @cub_countered graveyard
+venture-room p2 1
+
+[actions]
+p1 cast @pw_countered
+p1 pass
+p2 cast @counter2 target @pw_countered
+p2 pass
+p1 pass
+p1 pass
+p2 pass
+p2 choose done
+
+[expect]
+zone @pw_countered graveyard
+venture-room p2 2
+
+# Cast @cub (summoning sick!) then Door Kick on @cub: +1/+1 counter (3/3), haste, can't be blocked by Walls, venture (room 2: Scry 1).
+[actions]
+p1 cast @cub
+p1 pass
+p2 pass
+p1 cast @kick target @cub
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose done
+
+[expect]
+power @cub 3
+toughness @cub 3
+venture-room p1 2
+
+# Combat: @cub can attack immediately (haste!) and @wall cannot block it!
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+
+[expect]
+decision p1 attackers attackers
+offered attack @cub p2
+
+[actions]
+p1 attack @cub p2
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority blockers
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 18

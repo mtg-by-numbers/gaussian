@@ -81,6 +81,10 @@ pub enum RedirectTo {
     Controller,
     /// The permanent the replacement's source is attached to (#2726).
     AttachedHost,
+    /// The controller of the damage source (CR 614.9, 113.7a).
+    SourceController,
+    /// Target `i` of the resolving spell or ability (CR 614.9).
+    Target(u8),
 }
 
 /// Which damage a prevention applies to (CR 120.2, 510.2). M1P-0d.
@@ -159,4 +163,6 @@ pub enum NextThen {
     ExileTop,
     /// It is dealt to the source's controller instead (CR 614.9).
     ToItsController,
+    /// All damage that source would deal this turn is prevented (CR 615.1).
+    AllThisTurn,
 }

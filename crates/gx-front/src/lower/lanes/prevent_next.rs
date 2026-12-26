@@ -131,7 +131,8 @@ pub(crate) fn redirected(shield: Effect, dest: Option<RedirectTo>) -> Effect {
 }
 
 /// Where a replacement body that is exactly one redirect of the whole amount
-/// sends the damage: this permanent or the effect's controller (CR 614.9).
+/// sends the damage: this permanent, the effect's controller, or a single
+/// target (CR 614.9).
 pub(crate) fn redirect_dest(body: &Value) -> Option<RedirectTo> {
     let [one] = field(body, "instructions").arr()? else {
         return None;
@@ -139,18 +140,33 @@ pub(crate) fn redirect_dest(body: &Value) -> Option<RedirectTo> {
     let op = field(args(one), "operation");
     let r = field(args(op), "change").get("RedirectDamage")?;
     let to = field(r, "recipients");
-    let who = args(args(to));
     if !keys(r, &["amount", "recipients"])
         || field(r, "amount").str() != Some("All")
         || kind(one) != Some("Effect")
         || kind(op) != Some("ModifyEvent")
-        || kind(args(to)) != Some("One")
     {
         return None;
     }
-    match (kind(to), kind(who)) {
-        (Some("Objects"), Some("Source")) => Some(RedirectTo::Source),
-        (Some("Players"), Some("AbilityController")) => Some(RedirectTo::Controller),
+    match kind(to) {
+        Some("Targets") => args(to)
+            .int()
+            .and_then(|s| u8::try_from(s).ok())
+            .map(RedirectTo::Target),
+        Some("Target") => filter::target_index(args(to)).ok().map(RedirectTo::Target),
+        Some("Objects") if kind(args(to)) == Some("One") => match kind(args(args(to))) {
+            Some("Source") => Some(RedirectTo::Source),
+            Some("Target") => filter::target_index(args(args(args(to))))
+                .ok()
+                .map(RedirectTo::Target),
+            _ => None,
+        },
+        Some("Players") if kind(args(to)) == Some("One") => match kind(args(args(to))) {
+            Some("AbilityController") => Some(RedirectTo::Controller),
+            Some("Target") => filter::target_index(args(args(args(to))))
+                .ok()
+                .map(RedirectTo::Target),
+            _ => None,
+        },
         _ => None,
     }
 }

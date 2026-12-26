@@ -124,6 +124,34 @@ fn parts(r: &Repl) -> Result<Parts<'_>, Refusal> {
     })
 }
 
+fn redirect_parts(r: &Repl) -> Result<Parts<'_>, Refusal> {
+    use gx_ir::shield::RedirectTo as To;
+    use gx_prog::repl::permanent as p;
+    let Repl::RedirectDamage {
+        sources,
+        objects,
+        players,
+        kind,
+        to,
+    } = r
+    else {
+        return Err("engine:m1p dmgrepl not built".into());
+    };
+    let sub = match to {
+        To::Source => p::DAMAGE_TO_SOURCE,
+        To::Controller => p::DAMAGE_TO_CONTROLLER,
+        To::AttachedHost => p::DAMAGE_TO_HOST,
+        To::SourceController => p::DAMAGE_TO_DEALER,
+        To::Target(_) => return Err("engine:static redirect to target".into()),
+    };
+    Ok((
+        sources,
+        Some(objects),
+        players.as_ref(),
+        template(*kind, 0, p::damage_to(sub)),
+    ))
+}
+
 /// Compiles `r` (one of the four damage variants) over program filters.
 pub(crate) fn row(
     r: &Repl,
@@ -142,7 +170,11 @@ pub(crate) fn row(
     {
         return Err(super::dmgrepl::LEFT_SHAPE.into());
     }
-    let (sources, objects, players, def) = parts(r)?;
+    let (sources, objects, players, def) = if matches!(r, Repl::RedirectDamage { .. }) {
+        redirect_parts(r)?
+    } else {
+        parts(r)?
+    };
     let source = source_code(sources, pf)?;
     for affected in recipients(objects, players, pf)? {
         out.push(ReplDef {

@@ -102,14 +102,17 @@ fn unrelated_reveal_keeps_its_refusal() {
     assert!(errs.iter().any(|e| e == "Operation::Reveal"), "{errs:?}");
 }
 
-/// A multi-card draw does not lower to the single-card `DRAWN` shape.
+/// A fixed multi-card draw followed by a reveal lowers to `Draw(One(You), Fixed(2))`
+/// and `Reveal(Moved(0))` (CR 121.2, 121.6c, 701.20a).
 #[test]
-fn multi_card_draw_keeps_its_refusal() {
+fn multi_card_draw_reveal_lowers() {
     let Some(r) = judge(&[DRAW_TWO, &reveal_drawn(0)]) else {
         return;
     };
-    let errs = r.expect_err("multi-card draw reveal is refused");
-    assert!(errs.iter().any(|e| e == "Operation::Reveal"), "{errs:?}");
+    let l = r.expect("multi-card draw reveal lowers");
+    let s = shown(&l);
+    assert!(s.contains("Draw(One(You), Fixed(2))"), "{s}");
+    assert!(s.contains("Reveal(Moved(0))"), "{s}");
 }
 
 /// Both real cards in the pinned release with `{T}: Draw a card and reveal it.

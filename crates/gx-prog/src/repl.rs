@@ -198,6 +198,44 @@ pub mod routine {
     /// The bits of a [`TOKEN_EACH`] argument above the first face's rider index.
     pub const EACH_MORE: u16 = 6;
 
+    /// How a replacement routine acts on `DamageDealt` (CR 614.1, 614.9, 615.1, 616.1):
+    /// one classification shared by dispatch, protection, and shield contests.
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub enum DamageKind {
+        Amount,
+        Shield,
+        ShieldRider,
+        Redirect,
+        PreventRider,
+    }
+
+    /// Classifies routine `id` for `DamageDealt` handling.
+    #[must_use]
+    pub const fn damage_kind(id: u16) -> DamageKind {
+        let a = arg(id);
+        match form(id) {
+            SHIELD => DamageKind::Shield,
+            SHIELD_GAIN => DamageKind::ShieldRider,
+            UMBRA_ARMOR if super::permanent::is_damage_to(id) => DamageKind::Redirect,
+            COUNTER_INSTEAD => DamageKind::PreventRider,
+            PREVENT
+                if matches!(
+                    a,
+                    ALL_REMOVE_COUNTER
+                        | ALL_PUT_COUNTERS
+                        | ALL_REMOVE_THAT_MANY
+                        | ALL_GAIN_LIFE
+                        | ALL_EXILE_TOP
+                ) || (a > ALL_MILL && a <= ALL_MILL + 9)
+                    || (a > OPP_MILL && a < OPP_MILL + 10)
+                    || (a >= TOKENS && a < TOKENS_END) =>
+            {
+                DamageKind::PreventRider
+            }
+            _ => DamageKind::Amount,
+        }
+    }
+
     /// The rider index of the first face of routine id `id` and how many follow
     /// it, when it is a [`TOKEN_EACH`] rider.
     pub const fn each_faces(id: u16) -> Option<(u16, u16)> {
@@ -489,6 +527,8 @@ pub mod permanent {
     pub const DAMAGE_TO_HOST: u16 = 3;
     /// Damage redirected to the controller of the damage source (CR 614.9, 113.7a).
     pub const DAMAGE_TO_DEALER: u16 = 4;
+    /// Damage redirected to the object or seat recorded in `Shield::source` (CR 614.9).
+    pub const DAMAGE_TO_DEST: u16 = 5;
     /// Argument of a `SHIELD_GAIN` that exiles top cards instead of gaining life (CR 615.5).
     pub const EXILE_TOP: u16 = 1;
 
@@ -497,10 +537,10 @@ pub mod permanent {
         routine::code(routine::UMBRA_ARMOR, sub)
     }
 
-    /// Whether routine id `id` is a damage redirect (form 15, sub-code 1 to 4).
+    /// Whether routine id `id` is a damage redirect (form 15, sub-code 1 to 5).
     pub const fn is_damage_to(id: u16) -> bool {
         routine::form(id) == routine::UMBRA_ARMOR
-            && matches!(routine::arg(id), DAMAGE_TO_SOURCE..=DAMAGE_TO_DEALER)
+            && matches!(routine::arg(id), DAMAGE_TO_SOURCE..=DAMAGE_TO_DEST)
     }
 }
 

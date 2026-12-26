@@ -8,19 +8,23 @@
 //! a seat makes all its choices before the next (CR 101.4). `ForEachPlayer`: the
 //! controller picks (`CHOOSE_OBJS`, any controller's permanents), once per seat
 //! offset of the table (`Controller(You)`, then `OpponentSeat(i)`, which matches
-//! nothing past the seats in the game). The rest is `rest::finish`. Refusals:
+//! nothing past the seats in the game). The rest is `rest::finish`. `You` acts on
+//! the picks themselves ([`picks_of_yours`]). Refusals:
 //! `engine:choose kinds in a mana ability`, `... in a batch` (a suspension
 //! would split it, D4), `engine:choose kinds set` and `engine:choose kinds
 //! beside a set register`.
 
 use super as choose_act;
-use super::super::{Compiled, Text, emit_choose_objs_word, filter_ref_regs, player, sacrifice};
+use super::super::{
+    Compiled, Text, emit_choose_hand_word, emit_choose_objs_word, filter_ref_regs, mill_this_way,
+    player, sacrifice,
+};
 use super::rest;
 use crate::filter::Refusal;
 use gx_ir::effect::{ChooseKinds, KindsChooser};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, Relation, Zone};
 use gx_prog::filter::seats;
-use gx_prog::op::choose_objs;
+use gx_prog::op::{choose_hand, choose_objs};
 
 /// Most seats a game has (`gx-encode::view::MAX_SEATS`): the offsets a
 /// controller's pick list per player is unrolled over.
@@ -50,6 +54,9 @@ pub(super) fn line(x: &ChooseKinds, c: &mut Compiled, t: &mut Text<'_>) -> Resul
         return Err("engine:choose kinds set".into());
     };
     let moved = choose_act::moved_to(x.act, c)?;
+    if x.chooser == KindsChooser::You {
+        return picks_of_yours(x, pick, moved, c, t);
+    }
     let mark = t.next;
     let picks = sacrifice::free_set(t, "choose kinds")?;
     // `CHOOSE_OBJS` delivers to `s0`, so the picks of a controller's lists wait in `s1`.
@@ -91,6 +98,7 @@ pub(super) fn line(x: &ChooseKinds, c: &mut Compiled, t: &mut Text<'_>) -> Resul
         match x.chooser {
             KindsChooser::EachControls => each_list(&of_kind(pick, kind, None), &l, c, t)?,
             KindsChooser::ForEachPlayer => controller_lists(pick, kind, &l, c, t)?,
+            KindsChooser::You => {}
         }
         t.next = body;
     }
@@ -175,4 +183,92 @@ fn of_kind(pick: &Filter, kind: &Filter, rel: Option<Relation>) -> Filter {
     let mut all = vec![pick.clone(), kind.clone()];
     all.extend(rel.map(Filter::Controller));
     Filter::AllOf(all)
+}
+
+/// "Sacrifice a creature, an artifact, and a land": one pick for each kind among the
+/// controller's own, each a different permanent, then one move of all the picks.
+///
+/// As much as possible is done (CR 609.3), so a pick may not use up what a later kind
+/// needs. Each kind's candidates are a set. Before a pick the sets of the later kinds are
+/// read: where the kinds of a group have, together, just as many candidates as they are,
+/// those are kept for them, unless this kind has no other candidate.
+fn picks_of_yours(
+    x: &ChooseKinds,
+    pick: &Filter,
+    moved: Option<(u16, u8)>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    // A group of three later kinds would need its own groups tested too.
+    let (Some((zone, cause)), 1..=3, false) = (moved, x.kinds.len(), x.up_to) else {
+        return Err("engine:choose kinds set".into());
+    };
+    let mark = t.next;
+    let mut sets = Vec::new();
+    for kind in &x.kinds {
+        let s = sacrifice::free_set(t, "choose kinds")?;
+        t.lines.push(format!("SET_OP s{s}, s{s}, #0"));
+        let yours = ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter: of_kind(pick, kind, Some(Relation::You)),
+        };
+        mill_this_way::collect_into(&yours, s, c, t)?;
+        c.regs = c.regs.max(t.next);
+        t.next = mark;
+        sets.push(s);
+    }
+    let kept = sacrifice::free_set(t, "choose kinds")?;
+    t.lines.push(format!("SET_OP s{kept}, s{kept}, #0"));
+    let some = sacrifice::free_set(t, "choose kinds")?;
+    let n = t.reg()?;
+    for (i, &own) in sets.iter().enumerate() {
+        let later = &sets[i + 1..];
+        t.lines.push(format!("SET_OP s{kept}, s{kept}, #0"));
+        for group in 1..1usize << later.len() {
+            let of = |j: &usize| group >> j & 1 == 1;
+            let group: Vec<u8> = (0..later.len()).filter(of).map(|j| later[j]).collect();
+            keep_for(&group, kept, some, n, t);
+        }
+        t.lines.push(format!("SET_OP s{some}, s{own}, #1"));
+        t.lines.push(format!("SET_OP s{some}, s{kept}, #3"));
+        t.lines.push(format!("COUNT_SET r{n}, s{some}, #0"));
+        let past = t.pc() + 2;
+        t.lines.push(format!("JUMP_IF_NOT r{n}, #{past}"));
+        t.lines.push(format!("SET_OP s{own}, s{some}, #1"));
+        emit_choose_hand_word(n, "ctx.controller", 1, 1, choose_hand::AMONG, c, t);
+        t.lines.push(format!("CHOOSE_HAND r{own}, #0, r{n}"));
+        for s in later {
+            t.lines.push(format!("SET_OP s{s}, s{own}, #3"));
+        }
+    }
+    for s in &sets[1..] {
+        t.lines.push(format!("SET_OP s{}, s{s}, #2", sets[0]));
+    }
+    c.regs = c.regs.max(t.next);
+    t.next = mark;
+    t.lines
+        .push(format!("MOVE_SET s{}, #{zone}, #{cause}", sets[0]));
+    crate::routine::linked::moved(sets[0], zone, t)
+}
+
+/// Adds the candidates of the kinds of `group` (their set registers) to `kept` when they
+/// are as many as the kinds and each kind has one. `some` and `n` are scratch.
+fn keep_for(group: &[u8], kept: u8, some: u8, n: u8, t: &mut Text<'_>) {
+    let tests = if group.len() > 1 { 2 * group.len() } else { 0 };
+    let end = t.pc() + tests + group.len() + 4;
+    if group.len() > 1 {
+        for s in group {
+            t.lines.push(format!("COUNT_SET r{n}, s{s}, #0"));
+            t.lines.push(format!("JUMP_IF_NOT r{n}, #{end}"));
+        }
+    }
+    for (i, s) in group.iter().enumerate() {
+        let code = if i == 0 { 1 } else { 2 };
+        t.lines.push(format!("SET_OP s{some}, s{s}, #{code}"));
+    }
+    t.lines.push(format!("COUNT_SET r{n}, s{some}, #0"));
+    t.lines.push(format!("EQ r{n}, r{n}, #{}", group.len()));
+    t.lines.push(format!("JUMP_IF_NOT r{n}, #{end}"));
+    t.lines.push(format!("SET_OP s{kept}, s{some}, #2"));
 }

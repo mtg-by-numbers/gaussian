@@ -203,7 +203,11 @@ impl Pool {
                 used.len()
             ));
         }
-        let cards: Vec<&lower::Lowered> = used.iter().filter_map(|&i| self.cards.get(i)).collect();
+        let mut cards: Vec<&lower::Lowered> =
+            used.iter().filter_map(|&i| self.cards.get(i)).collect();
+        let dir = ogram::default_dir().ok_or(ogram::ABSENT)?;
+        let dungeons = lower::dungeon::outside(&cards, &dir)?;
+        cards.extend(dungeons.cards.iter());
         let book = RealBook::of(&cards)?;
         let facts = self.facts(&used);
         let id_of = |oid: &str| -> u16 {

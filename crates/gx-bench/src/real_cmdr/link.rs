@@ -81,12 +81,7 @@ pub struct Pool {
     legal: BTreeMap<String, [u8; 7]>,
     /// The release's directory, to read its dungeon cards on first need.
     dir: std::path::PathBuf,
-    /// The release's dungeon cards (CR 309.1), read once on first need.
-    dungeons: OnceLock<Option<std::sync::Arc<lower::dungeon::Dungeons>>>,
 }
-
-/// The kinds of a card that ventures or takes the initiative (CR 701.49a, 726.2).
-const VENTURES: [&str; 2] = ["KeywordAction::Venture", "KeywordAction::TakeInitiative"];
 
 impl Pool {
     /// Opens the release's lowered-cache index and reads the verdicts and
@@ -109,7 +104,6 @@ impl Pool {
             verdicts,
             legal,
             dir,
-            dungeons: OnceLock::new(),
         })
     }
 
@@ -154,18 +148,6 @@ impl Pool {
         pos.sort_unstable();
         pos.dedup();
         self.fill(pos);
-    }
-
-    /// The release's dungeon cards, from outside the game (CR 701.49a, 701.49d):
-    /// none when the release cannot be read.
-    fn dungeon_cards(&self) -> &[lower::Lowered] {
-        self.dungeons
-            .get_or_init(|| {
-                let rel = ogram::Release::open(&self.dir).ok()?;
-                lower::dungeon::cards(&rel).ok()
-            })
-            .as_ref()
-            .map_or(&[], |d| d.cards.as_slice())
     }
 
     /// The melded card of each complete meld pair in `cards`, once each, in Oracle-id order
@@ -404,15 +386,9 @@ fn assemble(
     }
     pool.fill(chosen.iter().copied());
     let mut cards: Vec<&lower::Lowered> = chosen.iter().filter_map(|&i| pool.lowered(i)).collect();
-    // A game with a card that ventures or takes the initiative holds the
-    // dungeons from outside the game (CR 701.49a, 701.49d, 726.2), after the
-    // lists' cards: their ids stay the same.
-    if cards
-        .iter()
-        .any(|l| VENTURES.iter().any(|k| l.kinds.contains(*k)))
-    {
-        cards.extend(pool.dungeon_cards());
-    }
+    let broken = |e: String| Refused::one(PROGRAM, 1, vec![(PROGRAM.to_owned(), vec![e])]);
+    let dungeons = lower::dungeon::outside(&cards, &pool.dir).map_err(broken)?;
+    cards.extend(dungeons.cards.iter());
     // The card a meld pair of the lists makes, after every other card, so no id moves.
     let melded = pool.meld_results(&cards);
     if !melded.is_empty() && cards.len() + melded.len() > ID_SPACE {
@@ -420,8 +396,7 @@ fn assemble(
         return Err(Refused::one(PAST_ID_SPACE, n, Vec::new()));
     }
     cards.extend(melded);
-    let book = RealBook::of(&cards)
-        .map_err(|e| Refused::one(PROGRAM, 1, vec![(PROGRAM.to_owned(), vec![e])]))?;
+    let book = RealBook::of(&cards).map_err(broken)?;
     let facts = deck_facts(&cards, &book.rows, &pool.legal);
     // A line's card id: its lowered index's place in `chosen`, plus one.
     let id = |line: &str| -> u16 {

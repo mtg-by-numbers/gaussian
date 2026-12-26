@@ -3,6 +3,11 @@
 //! [`FilterCx`](super::FilterCx) (02 "Filter form"). Kept in its own file so
 //! the record and test code in `filter.rs` has room (under 750 lines).
 
+use crate::op::spec::chars_field::{self as cf, FieldMask};
+use crate::op::spec::facet::{self as f, FacetSet};
+
+use super::{needs as n, parts as p};
+
 /// Power (CR 208.1).
 pub const POWER: u8 = 1;
 /// Toughness (CR 208.1).
@@ -307,75 +312,162 @@ pub const SHARED_COLOURS: u32 = 0x1f;
 /// The card type bits of the signature's type field that [`SHARES_TYPE`] counts.
 pub const SHARED_TYPES: u32 = 0xffff;
 
-/// Every atom kind, with its name: the registry `tests/id_registry.rs` checks (no kind twice, every kind listed).
-pub const ALL: &[(u8, &str)] = &[
-    (POWER, "POWER"),
-    (TOUGHNESS, "TOUGHNESS"),
-    (MANA_VALUE, "MANA_VALUE"),
-    (SUBTYPE, "SUBTYPE"),
-    (SOURCE, "SOURCE"),
-    (TYPE_ANY, "TYPE_ANY"),
-    (ATTACHED, "ATTACHED"),
-    (EVENT_GROUP, "EVENT_GROUP"),
-    (COMMANDER, "COMMANDER"),
-    (SOURCE_CARD, "SOURCE_CARD"),
-    (CHOSEN_TYPE, "CHOSEN_TYPE"),
-    (CHOSEN_COLOUR, "CHOSEN_COLOUR"),
-    (COUNTERS, "COUNTERS"),
-    (DEALT_TO_CONTROLLER, "DEALT_TO_CONTROLLER"),
-    (ATTACKING_SEAT, "ATTACKING_SEAT"),
-    (PROTECTOR, "PROTECTOR"),
-    (SUBTYPE_IN, "SUBTYPE_IN"),
-    (TARGET_REF, "TARGET_REF"),
+/// What the engine knows about one atom kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Row {
+    /// The atom kind number (1..=63; 0 for [`Row::NONE`]).
+    pub kind: u8,
+    /// The constant's name, checked by `tests/id_registry.rs`.
+    pub name: &'static str,
+    /// What a tester must fill before it runs the filter: [`needs`](super::needs) bits.
+    pub needs: u16,
+    /// Which part of the context or of the candidate's facts it reads: [`parts`](super::parts) bits.
+    pub parts: u32,
+    /// Read-sets: `(chars_reads, self_reads, ctx_reads)`.
+    pub reads: (FieldMask, FacetSet, FacetSet),
+}
+
+impl Row {
+    /// Row for a number that is no atom kind (`parts::UNKNOWN`, nothing else).
+    pub const NONE: Self = Self {
+        kind: 0,
+        name: "",
+        needs: 0,
+        parts: p::UNKNOWN,
+        reads: (0, 0, 0),
+    };
+}
+
+macro_rules! row {
     (
-        ATTACKED_CONTROLLER_THIS_COMBAT,
-        "ATTACKED_CONTROLLER_THIS_COMBAT",
-    ),
-    (DEFENDING_PLAYER, "DEFENDING_PLAYER"),
-    (EVENT_PLAYER, "EVENT_PLAYER"),
-    (PRINTED, "PRINTED"),
-    (SEAT_OFFSET, "SEAT_OFFSET"),
-    (UNBLOCKED, "UNBLOCKED"),
-    (ENTERED_THIS_TURN, "ENTERED_THIS_TURN"),
-    (WAS_DEALT_DAMAGE_THIS_TURN, "WAS_DEALT_DAMAGE_THIS_TURN"),
-    (ATTACKED_THIS_TURN, "ATTACKED_THIS_TURN"),
-    (DEALT_DAMAGE_THIS_TURN, "DEALT_DAMAGE_THIS_TURN"),
-    (ATTACHED_TO_SOURCE, "ATTACHED_TO_SOURCE"),
-    (ATTACHED_TO_TARGET, "ATTACHED_TO_TARGET"),
-    (WORN, "WORN"),
-    (FAMILY, "FAMILY"),
-    (ATTACKING_SEAT_OR_WALKER, "ATTACKING_SEAT_OR_WALKER"),
-    (SHARES_NAME, "SHARES_NAME"),
-    (OWNER_TARGET_PLAYER, "OWNER_TARGET_PLAYER"),
-    (ATTACHED_ANY, "ATTACHED_ANY"),
-    (MELD_PARTNER, "MELD_PARTNER"),
-    (EVENT_OBJECT, "EVENT_OBJECT"),
-    (CONTROLLER_TARGET_PLAYER, "CONTROLLER_TARGET_PLAYER"),
-    (SOURCE_NAME, "SOURCE_NAME"),
-    (ACTIVATED_THIS_TURN, "ACTIVATED_THIS_TURN"),
-    (HAD_TO_ATTACK, "HAD_TO_ATTACK"),
-    (BLOCKED_BY_SOURCE, "BLOCKED_BY_SOURCE"),
-    (BLOCKED_BY_TARGET, "BLOCKED_BY_TARGET"),
-    (WAS_DEALT_DAMAGE_BY_SOURCE, "WAS_DEALT_DAMAGE_BY_SOURCE"),
-    (CONVOKED_SOURCE, "CONVOKED_SOURCE"),
-    (DEALT_DAMAGE_TO_PLAYER, "DEALT_DAMAGE_TO_PLAYER"),
-    (SHARES_COLOUR, "SHARES_COLOUR"),
-    (SHARES_TYPE, "SHARES_TYPE"),
-    (HOST, "HOST"),
-    (DEALT_DAMAGE_TO_EVENT_OBJECT, "DEALT_DAMAGE_TO_EVENT_OBJECT"),
-    (HOST_REF, "HOST_REF"),
-    (ATTACHED_TO_EVENT_OBJECT, "ATTACHED_TO_EVENT_OBJECT"),
-    (TARGET_HOST, "TARGET_HOST"),
-    (COMMON_COLOUR, "COMMON_COLOUR"),
-    (ENCHANTED_PLAYER, "ENCHANTED_PLAYER"),
-    (NAME_IS, "NAME_IS"),
-    (SADDLED, "SADDLED"),
-    (ARRIVED_THIS_TURN, "ARRIVED_THIS_TURN"),
-    (BLOCKING_SOURCE, "BLOCKING_SOURCE"),
-    (BLOCKING_TARGET, "BLOCKING_TARGET"),
-    (BLOCKING_EVENT_OBJECT, "BLOCKING_EVENT_OBJECT"),
-    (STACK_FACT, "STACK_FACT"),
+        $k:ident
+        $(, needs: $n:expr)?
+        $(, parts: $p:expr)?
+        $(, chars: $ch:expr)?
+        $(, own: $o:expr)?
+        $(, ctx: $c:expr)?
+    ) => {
+        Row {
+            kind: $k,
+            name: stringify!($k),
+            needs: 0 $(| $n)?,
+            parts: 0 $(| $p)?,
+            reads: (0 $(| $ch)?, 0 $(| $o)?, 0 $(| $c)?),
+        }
+    };
+}
+
+/// One row for each atom kind, in kind order: the single table `needs`, `parts`,
+/// `Filter::with_reads`, `Atom::earlier`, and `tests/id_registry.rs` read.
+pub const ROWS: &[Row] = &[
+    row!(POWER, chars: cf::CHARS_PT),
+    row!(TOUGHNESS, chars: cf::CHARS_PT),
+    row!(MANA_VALUE, chars: cf::CHARS_COPY),
+    // The face's cells are read through the copy value.
+    row!(SUBTYPE, needs: n::SUBTYPES, chars: cf::CHARS_SUBTYPES | cf::CHARS_COPY),
+    row!(SOURCE, parts: p::SOURCE, ctx: f::ZONE),
+    row!(TYPE_ANY, chars: cf::CHARS_TYPES),
+    row!(ATTACHED, needs: n::ATTACHED, parts: p::ATTACHED, ctx: f::ATTACH),
+    row!(EVENT_GROUP, needs: n::EVENT_GROUP, parts: p::EVENT_GROUP, ctx: f::STACK),
+    // CR 903.3, 903.3a: commander marker (`DESIGNATION`) and token/copy bits (`CHARS_BASE`).
+    row!(COMMANDER, needs: n::COMMANDER, own: f::DESIGNATION | f::CHARS_BASE),
+    // The new object the source became in its public destination zone.
+    row!(SOURCE_CARD, needs: n::SOURCE_CARD, parts: p::SOURCE_CARD, ctx: f::ZONE),
+    row!(CHOSEN_TYPE, needs: n::SUBTYPES | n::CHOSEN, parts: p::CHOSEN, chars: cf::CHARS_SUBTYPES | cf::CHARS_COPY),
+    row!(CHOSEN_COLOUR, needs: n::CHOSEN, parts: p::CHOSEN, chars: cf::CHARS_COLORS),
+    // CR 122.1: the slot's counter cells.
+    row!(COUNTERS, needs: n::COUNTERS, parts: p::CELLS, own: f::COUNTERS),
+    // CR 510.2: controller against the source's link-pool damage record.
+    row!(DEALT_TO_CONTROLLER, needs: n::MARK, parts: p::DAMAGE, chars: cf::CHARS_CONTROLLER, ctx: f::LINK),
+    // CR 508.1b: the seat the combat table's attacker row names.
+    row!(ATTACKING_SEAT, needs: n::DEFENDER, parts: p::COMBAT, own: f::COMBAT),
+    // CR 310.9e: controller and the protector designation on the source's slot.
+    row!(PROTECTOR, needs: n::PROTECTOR, parts: p::PROTECTOR, chars: cf::CHARS_CONTROLLER, ctx: f::DESIGNATION),
+    row!(SUBTYPE_IN, needs: n::SUBTYPES, chars: cf::CHARS_SUBTYPES | cf::CHARS_COPY),
+    // CR 115.3: compares the candidate's reference with the context's.
+    row!(TARGET_REF, needs: n::TARGETS, parts: p::TARGETS),
+    // CR 508.7a: the declared defender is the facts word's field.
+    row!(ATTACKED_CONTROLLER_THIS_COMBAT, needs: n::DEFENDER, parts: p::COMBAT, ctx: f::DESIGNATION),
+    // CR 506.2: controller against the seat the source's combat-table row attacks.
+    row!(DEFENDING_PLAYER, needs: n::DEFENDING, parts: p::DEFENDING, chars: cf::CHARS_CONTROLLER, ctx: f::COMBAT),
+    // CR 603.2: controller against the subject seat the trigger's stack object holds.
+    row!(EVENT_PLAYER, needs: n::EVENT_PLAYER, parts: p::EVENT_PLAYER, chars: cf::CHARS_CONTROLLER, ctx: f::STACK),
+    row!(PRINTED, needs: n::PRINTED, parts: p::PRINTED, chars: cf::CHARS_COPY),
+    // CR 115.1c: controller against a relative seat offset.
+    row!(SEAT_OFFSET, parts: p::SEATS, chars: cf::CHARS_CONTROLLER),
+    // CR 509.1h, 702.49c: unblocked status reads combat rows.
+    row!(UNBLOCKED, needs: n::DEFENDER, parts: p::COMBAT, own: f::COMBAT),
+    row!(ENTERED_THIS_TURN, needs: n::DEFENDER, own: f::DESIGNATION),
+    row!(WAS_DEALT_DAMAGE_THIS_TURN, needs: n::DEFENDER, own: f::DESIGNATION),
+    row!(ATTACKED_THIS_TURN, needs: n::DEFENDER, own: f::DESIGNATION),
+    row!(DEALT_DAMAGE_THIS_TURN, needs: n::DEFENDER, own: f::DESIGNATION),
+    row!(ATTACHED_TO_SOURCE, needs: n::ATTACHED, parts: p::SOURCE, own: f::ATTACH, ctx: f::ZONE),
+    row!(ATTACHED_TO_TARGET, needs: n::ATTACHED | n::TARGETS, parts: p::TARGETS, own: f::ATTACH),
+    // CR 700.9: shares `needs::COUNTERS`; attachment chain, counter cells, and controllers.
+    row!(WORN, needs: n::COUNTERS, parts: p::CELLS, chars: cf::CHARS_CONTROLLER | cf::CHARS_SUBTYPES, own: f::ATTACH | f::COUNTERS | f::CHARS_BASE | f::CONTROLLER),
+    // CR 702.51a: shares `needs::PRINTED`; reads the face the copy value names.
+    row!(FAMILY, needs: n::PRINTED, parts: p::PRINTED, chars: cf::CHARS_COPY),
+    // CR 506.4c: the combat row's target and its planeswalker's controller.
+    row!(ATTACKING_SEAT_OR_WALKER, needs: n::DEFENDER, parts: p::COMBAT, chars: cf::CHARS_CONTROLLER, own: f::COMBAT),
+    // CR 201.2a: the candidate's name.
+    row!(SHARES_NAME, needs: n::TARGETS, parts: p::TARGETS, chars: cf::CHARS_NAME),
+    // Keeps legacy `CHARS_PT` read-set from the former default arm.
+    row!(OWNER_TARGET_PLAYER, needs: n::TARGETS, parts: p::TARGETS, chars: cf::CHARS_PT),
+    row!(ATTACHED_ANY, needs: n::ATTACHED, own: f::ATTACH),
+    row!(MELD_PARTNER, parts: p::MELD_NAME, chars: cf::CHARS_NAME),
+    // CR 603.2: the candidate's reference against the event group's object.
+    row!(EVENT_OBJECT, needs: n::EVENT_PLAYER, parts: p::EVENT_OBJECT, ctx: f::STACK),
+    // Keeps legacy `CHARS_PT` read-set from the former default arm.
+    row!(CONTROLLER_TARGET_PLAYER, needs: n::TARGETS, parts: p::TARGETS, chars: cf::CHARS_PT),
+    row!(SOURCE_NAME, parts: p::SOURCE_NAME, chars: cf::CHARS_NAME),
+    row!(ACTIVATED_THIS_TURN, needs: n::DEFENDER, own: f::DESIGNATION),
+    row!(HAD_TO_ATTACK, needs: n::DEFENDER, parts: p::COMBAT, own: f::COMBAT),
+    // CR 509.1h, 509.2: combat rows and block pairs.
+    row!(BLOCKED_BY_SOURCE, needs: n::DEFENDER, parts: p::COMBAT, own: f::COMBAT, ctx: f::COMBAT),
+    // `parts` stays `COMBAT` without `TARGETS`: combat fill reads its target (`gx-core` `combat/mod.rs`).
+    row!(BLOCKED_BY_TARGET, needs: n::DEFENDER | n::TARGETS, parts: p::COMBAT, own: f::COMBAT),
+    // CR 120.3, 603.10a: bit 54 on the candidate plus per-turn `DAMAGE_PAIR` row.
+    row!(WAS_DEALT_DAMAGE_BY_SOURCE, needs: n::MARK, parts: p::DAMAGE, own: f::DESIGNATION | f::LINK, ctx: f::LINK),
+    // CR 702.51c: the source's convoke link rows.
+    row!(CONVOKED_SOURCE, needs: n::DEFENDER | n::MARK, parts: p::COMBAT, ctx: f::LINK),
+    // CR 120.3a, 510.2: the candidate's own per-turn seat rows.
+    row!(DEALT_DAMAGE_TO_PLAYER, needs: n::MARK, parts: p::DAMAGE, own: f::LINK, ctx: f::LINK),
+    // CR 105.2: the candidate's colours.
+    row!(SHARES_COLOUR, needs: n::TARGETS, parts: p::TARGETS, chars: cf::CHARS_COLORS),
+    // CR 205.2a: the candidate's card types.
+    row!(SHARES_TYPE, needs: n::TARGETS, parts: p::TARGETS, chars: cf::CHARS_TYPES),
+    // CR 301.5, 303.4, 613: shares `needs::COUNTERS`; attachment link and host state.
+    row!(HOST, needs: n::COUNTERS, parts: p::CELLS, chars: cf::CHARS_TYPES | cf::CHARS_CONTROLLER, own: f::ATTACH | f::CHARS_BASE | f::CONTROLLER | f::COMBAT | f::PHASING | f::ZONE, ctx: f::CONTROLLER),
+    // CR 120.3, 603.10a: bit 54 on the candidate plus per-turn `DAMAGE_PAIR` row.
+    row!(DEALT_DAMAGE_TO_EVENT_OBJECT, needs: n::MARK | n::EVENT_PLAYER, parts: p::DAMAGE, own: f::DESIGNATION | f::LINK, ctx: f::LINK),
+    // CR 301.5, 303.4, 608.2h, 205.3m: attachment link and host creature types.
+    row!(HOST_REF, needs: n::SUBTYPES | n::ATTACHED, parts: p::HOST_REF, chars: cf::CHARS_SUBTYPES, own: f::ATTACH | f::CHARS_BASE | f::PHASING | f::ZONE),
+    row!(ATTACHED_TO_EVENT_OBJECT, needs: n::ATTACHED | n::EVENT_PLAYER, parts: p::EVENT_OBJECT, own: f::ATTACH),
+    row!(TARGET_HOST, needs: n::TARGETS, parts: p::TARGETS, own: f::ATTACH),
+    // CR 105.1, 105.2: the candidate's colours.
+    row!(COMMON_COLOUR, parts: p::COMMON_COLOURS, chars: cf::CHARS_COLORS),
+    row!(ENCHANTED_PLAYER, needs: n::ATTACHED, parts: p::ATTACHED, own: f::ATTACH),
+    row!(NAME_IS, chars: cf::CHARS_NAME),
+    row!(SADDLED, needs: n::DEFENDER, own: f::DESIGNATION),
+    row!(ARRIVED_THIS_TURN, needs: n::DEFENDER, own: f::DESIGNATION),
+    // CR 509.1g, 509.1h: combat rows and block pairs.
+    row!(BLOCKING_SOURCE, needs: n::DEFENDER, parts: p::COMBAT, own: f::COMBAT, ctx: f::COMBAT),
+    // `parts` stays `COMBAT` without `TARGETS`: combat fill reads its target (`gx-core` `combat/mod.rs`).
+    row!(BLOCKING_TARGET, needs: n::DEFENDER | n::TARGETS, parts: p::COMBAT, own: f::COMBAT),
+    // CR 603.2: combat rows and the event group the stack object holds.
+    row!(BLOCKING_EVENT_OBJECT, needs: n::DEFENDER | n::EVENT_PLAYER, parts: p::COMBAT | p::EVENT_OBJECT, own: f::COMBAT, ctx: f::COMBAT | f::STACK),
+    // CR 113.7, 113.7a: the characteristics of an ability's source.
+    row!(STACK_FACT, needs: n::DEFENDER, parts: p::STACK_FACT, chars: cf::CHARS_TYPES | cf::CHARS_COLORS | cf::CHARS_SUBTYPES, own: f::STACK | f::ZONE),
 ];
+
+/// The row of `kind`, at place `kind - 1` (`tests/id_registry.rs` keeps the kinds without a
+/// gap); [`Row::NONE`] (parts `UNKNOWN`, nothing else) for a number that is no kind.
+pub const fn row(kind: u8) -> &'static Row {
+    match ROWS.split_at_checked((kind as usize).wrapping_sub(1)) {
+        Some((_, [r, ..])) if r.kind == kind => r,
+        _ => &Row::NONE,
+    }
+}
 
 /// Bits of [`Candidate::worn`](super::Candidate::worn) for an object on the stack.
 pub mod stack_fact {

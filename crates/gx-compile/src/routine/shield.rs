@@ -21,11 +21,12 @@ use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerSet, Zone};
 use gx_ir::shield::{CreatedShield, NextSource, NextThen, NextTime, RedirectTo};
 use gx_ir::value::Value;
 use gx_prog::op::{
-    SHIELD_ONCE_SOURCE, SHIELD_ONCE_SOURCE_ANY, SHIELD_ONCE_SOURCE_ANY_BACK,
-    SHIELD_ONCE_SOURCE_ANY_EXILE, SHIELD_ONCE_SOURCE_ANY_GAIN, SHIELD_ONCE_SOURCE_ANY_YOU,
-    SHIELD_ONCE_SOURCE_BACK, SHIELD_ONCE_SOURCE_EXILE, SHIELD_ONCE_SOURCE_GAIN,
-    SHIELD_ONCE_SOURCE_YOU, SHIELD_PLAIN, SHIELD_PROP_ARTIFACT, SHIELD_PROP_CHOSEN,
-    SHIELD_PROP_LAND, SHIELD_PROPS_SHIFT, SHIELD_REDIRECT_THIS, SHIELD_REDIRECT_YOU, choose_objs,
+    SHIELD_ALL_SOURCE, SHIELD_ALL_SOURCE_ANY, SHIELD_ONCE_SOURCE, SHIELD_ONCE_SOURCE_ANY,
+    SHIELD_ONCE_SOURCE_ANY_BACK, SHIELD_ONCE_SOURCE_ANY_EXILE, SHIELD_ONCE_SOURCE_ANY_GAIN,
+    SHIELD_ONCE_SOURCE_ANY_YOU, SHIELD_ONCE_SOURCE_BACK, SHIELD_ONCE_SOURCE_EXILE,
+    SHIELD_ONCE_SOURCE_GAIN, SHIELD_ONCE_SOURCE_YOU, SHIELD_PLAIN, SHIELD_PROP_ARTIFACT,
+    SHIELD_PROP_CHOSEN, SHIELD_PROP_LAND, SHIELD_PROPS_SHIFT, SHIELD_REDIRECT_DEST,
+    SHIELD_REDIRECT_THIS, SHIELD_REDIRECT_YOU, choose_objs,
 };
 
 /// `remaining` of a shield that prevents all of an amount (07-shield.toml).
@@ -102,13 +103,27 @@ pub(super) fn prevent_next(
         None => SHIELD_PLAIN,
         Some(RedirectTo::Source) => SHIELD_REDIRECT_THIS,
         Some(RedirectTo::Controller) => SHIELD_REDIRECT_YOU,
+        Some(RedirectTo::Target(i)) => {
+            let reg = t.copy(i);
+            if usize::from(reg) >= usize::from(gx_prog::op::REGS) {
+                return Err("engine:redirect target register".into());
+            }
+            SHIELD_REDIRECT_DEST | (u16::from(reg) << SHIELD_PROPS_SHIFT)
+        }
         Some(RedirectTo::AttachedHost) => return Err("engine:redirect to the host".into()),
+        Some(RedirectTo::SourceController) => return Err("engine:redirect shield form".into()),
     };
     let alone = t.batched;
     let op = |o: &str| format!("SHIELD {o}, {n}, #{form}");
     match to {
         Recipient::Target(i) if alone => seats::target_arm(*i, t, op)?,
         Recipient::Target(i) => one_obj(ObjRef::Target(*i), alone, false, t, op)?,
+        Recipient::Objects(ObjSet::One(ObjRef::EventSubject)) if t.trigger && !alone => {
+            super::evmember::each(c, t, |_, t, m| {
+                t.lines.push(op(m));
+                Ok(())
+            })?;
+        }
         Recipient::Objects(s) => each_obj(s, alone, false, t, c, op)?,
         Recipient::Players(p) => each_seat(p, alone, t, op)?,
         Recipient::Live(_) | Recipient::AttackedBy(_) => {
@@ -176,6 +191,7 @@ pub(super) fn next_time(x: &NextTime, c: &mut Compiled, t: &mut Text<'_>) -> Res
         NextThen::GainLife => (SHIELD_ONCE_SOURCE_GAIN, SHIELD_ONCE_SOURCE_ANY_GAIN),
         NextThen::ExileTop => (SHIELD_ONCE_SOURCE_EXILE, SHIELD_ONCE_SOURCE_ANY_EXILE),
         NextThen::ToItsController => (SHIELD_ONCE_SOURCE_BACK, SHIELD_ONCE_SOURCE_ANY_BACK),
+        NextThen::AllThisTurn => (SHIELD_ALL_SOURCE, SHIELD_ALL_SOURCE_ANY),
     };
     match &x.from {
         NextSource::Chosen(sources) => from_chosen(sources, x.to.as_ref(), forms, c, t),

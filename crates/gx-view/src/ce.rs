@@ -26,6 +26,7 @@ mod builtin;
 pub(crate) mod cond;
 pub(crate) use cond::{cond_at, link_owner, own_status_reads, status_source};
 mod delta;
+pub(crate) use delta::for_granted_parts;
 pub use delta::tap_scoped;
 pub mod ending;
 pub(crate) mod head;
@@ -641,18 +642,22 @@ fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u32, u16, u16
     if b.l4_types >= 2 && apart::types_reached(r.facts, r.prog, (b.out, b.n), special) {
         special |= head::special::TYPES_REACHED;
     }
-    let (kw_reached, kw_scope) = if b.has_l6_scope && r.prog.has_part_filters() {
-        delta::keyword_reached(r.prog, b.out, b.n)
+    let (kw_reached, kw_scope) = if (b.has_l6_scope || b.grants_static) && r.prog.has_part_filters()
+    {
+        delta::keyword_reached(r.prog, b.out, b.n, b.grants_static)
     } else {
         (false, false)
     };
     if (special & head::special::REMOVE_ALL != 0
-        && delta::ability_reached(r.facts, r.prog, b.out, b.n))
+        && (b.grants_static || delta::ability_reached(r.facts, r.prog, b.out, b.n)))
         || kw_reached
     {
         special |= head::special::ABILITY_REACHED;
     }
-    if b.n >= 2 && r.prog.has_part_filters() && delta::pt_reached(r.prog, b.out, b.n) {
+    if (b.n >= 2 || b.grants_static)
+        && r.prog.has_part_filters()
+        && delta::pt_reached(r.prog, b.out, b.n, b.grants_static)
+    {
         special |= head::special::PT_REACHED;
     }
     if b.n >= 2 && r.prog.has_part_filters() && delta::colour_reached(r.prog, b.out, b.n) {

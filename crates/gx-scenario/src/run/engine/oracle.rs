@@ -509,6 +509,14 @@ fn toggled<R>(name: Option<&'static str>, f: impl FnOnce() -> R) -> R {
     gx_front::toggle::with(name, || gx_compile::toggle::with(name, f))
 }
 
+/// The row of each def by its name, and of each dungeon by its Oracle id: it comes from
+/// outside the game (CR 309.2) and has no def.
+fn row_names(defs: &[Lined<crate::dsl::Def>], dungeons: &[Lowered]) -> BTreeMap<String, usize> {
+    let defs = defs.iter().map(|d| &d.item.name);
+    let dungeons = dungeons.iter().map(|l| &l.oracle_id);
+    defs.chain(dungeons).cloned().zip(0..).collect()
+}
+
 /// The real-card table of `defs` (every one an `oracle` def), built under
 /// `mutation`'s wrong compile if it has one. A missing release is `NotImpl`
 /// (it proves nothing) unless `GX_ORACLE_REQUIRE` asks for it; anything else
@@ -539,6 +547,10 @@ pub(super) fn build(
                 Err(e) => return Err(at(i, refused(format!("oracle id {id}: {e:?}")))),
             }
         }
+        let own: Vec<&Lowered> = cards.iter().collect();
+        let dungeons = gx_front::lower::dungeon::outside(&own, opened.release.dir())
+            .map_err(|e| at(0, refused(e)))?;
+        cards.extend(dungeons.cards.iter().cloned());
         facts::append_meld_results(&opened.index, &mut cards);
         use gx_front::ir::ability::{Ability, Repl};
         use gx_front::ir::shield::DamageHow;
@@ -585,11 +597,7 @@ pub(super) fn build(
         let rows = (1..=u16::MAX)
             .take_while(|&c| book.row(c).is_some())
             .count();
-        let names = defs
-            .iter()
-            .enumerate()
-            .map(|(i, d)| (d.item.name.clone(), i))
-            .collect();
+        let names = row_names(defs, &dungeons.cards);
         let subtypes = program_subtypes(&book);
         let printed = cards.iter().map(|l| opened.printed_faces(l)).collect();
         let facts = facts::all(&cards);
