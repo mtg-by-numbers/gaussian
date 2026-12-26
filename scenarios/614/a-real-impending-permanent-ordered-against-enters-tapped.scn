@@ -1,0 +1,89 @@
+# Two seats. p2 controls a real creature (Oracle id
+# 4bba3663-7f3c-4589-88aa-cf0bfe36b171) whose replacement effect makes creatures
+# opponents control enter tapped. p1 casts a real impending enchantment creature
+# (Oracle id 652e87af-7cf0-407f-9fb7-1a630fb8dd47; CR 702.176a) three times:
+# twice for its impending cost, where p1 chooses the order of the two CR 616.1e
+# replacement effects (CR 616.1, 614.12) — impending first makes it enter
+# untapped as a noncreature with five time counters because its static removes
+# creature once the counters are staged, while p2's effect first makes it enter
+# tapped with five time counters — and once for its printed cost, where only
+# p2's effect applies and it enters tapped as a creature with no time counters.
+scenario a-real-impending-permanent-ordered-against-enters-tapped
+cites 614.12 616.1 702.176a
+source cr-rule 614.12
+seats 2
+format duel
+tag replace choose keyword cost alternative static counter oracle
+def "Dread Avatar" oracle 652e87af-7cf0-407f-9fb7-1a630fb8dd47
+def "Stand-in Noble" oracle 4bba3663-7f3c-4589-88aa-cf0bfe36b171
+
+[setup]
+card p2 battlefield "Stand-in Noble" as @noble
+card p1 hand "Dread Avatar" as @imp1
+card p1 hand "Dread Avatar" as @imp2
+card p1 hand "Dread Avatar" as @full
+mana p1 {5}{B}{B}{B}{B}
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+# First cast: impending cost; p1 chooses impending's replacement first, so under
+# CR 614.12 and CR 616.1f it is no longer a creature and enters untapped.
+[actions]
+p1 cast @imp1
+p1 choose yes
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @imp1
+p1 pass
+p2 pass
+
+[expect]
+zone @imp1 battlefield
+untapped @imp1
+counter @imp1 time 5
+not-type @imp1 creature
+
+# Second cast: impending cost; p1 chooses p2's replacement first, so it enters
+# tapped and then gets five time counters.
+[actions]
+p1 cast @imp2
+p1 choose yes
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @noble
+p1 pass
+p2 pass
+
+[expect]
+zone @imp2 battlefield
+tapped @imp2
+counter @imp2 time 5
+not-type @imp2 creature
+
+# Third cast: printed cost; impending's counter replacement does not apply, so
+# only p2's replacement applies without asking and it enters tapped.
+[actions]
+p1 cast @full
+p1 choose no
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @full battlefield
+tapped @full
+counter @full time 0
+has-type @full creature

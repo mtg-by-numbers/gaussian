@@ -202,6 +202,10 @@ fn line_fixed(
     if *set == ObjSet::One(ObjRef::Source) {
         return source(players, t);
     }
+    if let ObjSet::One(ObjRef::Target(i)) = *set {
+        let obj = super::resolve_obj(ObjRef::Target(i), t)?;
+        return fixed_obj(players, &obj, false, t).map(|_| ());
+    }
     if *set == ObjSet::Held && t.held {
         match players {
             PlayerSet::One(PlayerRef::You) => {
@@ -340,9 +344,21 @@ pub(super) fn source_counted(players: &PlayerSet, t: &mut Text<'_>) -> Result<u8
 
 /// [`source`], or [`source_counted`] when `counted`.
 fn source_at(players: &PlayerSet, counted: bool, t: &mut Text<'_>) -> Result<Option<u8>, Refusal> {
+    fixed_obj(players, "ctx.self", counted, t)
+}
+
+/// Sacrifices one resolved object `obj` (the source or a target, CR 701.21a)
+/// while it is live and controlled by the sacrificing seat.
+fn fixed_obj(
+    players: &PlayerSet,
+    obj: &str,
+    counted: bool,
+    t: &mut Text<'_>,
+) -> Result<Option<u8>, Refusal> {
     // "Its controller sacrifices it" (CR 702.74a): the object's own current
     // controller, whoever that is, so the guard tests liveness only.
-    let own = *players == PlayerSet::One(PlayerRef::ControllerOf(ObjRef::Source));
+    let own =
+        obj == "ctx.self" && *players == PlayerSet::One(PlayerRef::ControllerOf(ObjRef::Source));
     if *players != PlayerSet::One(PlayerRef::You) && !own {
         return Err("engine:sacrifice players".into());
     }
@@ -363,7 +379,7 @@ fn source_at(players: &PlayerSet, counted: bool, t: &mut Text<'_>) -> Result<Opt
     };
     let k = t.reg()?;
     t.lines.push(format!(
-        "GET r{k}, ctx.self, #{}",
+        "GET r{k}, {obj}, #{}",
         gx_prog::filter::prop::CONTROLLER
     ));
     let rhs = if own { format!("r{k}") } else { you };
@@ -372,7 +388,7 @@ fn source_at(players: &PlayerSet, counted: bool, t: &mut Text<'_>) -> Result<Opt
     let body = if counted { 2 } else { 1 };
     // Test-only wrong compile (docs/hld/16-scenarios.md, "Oracle faces"):
     // the pass jump skips the move too.
-    let pass = if crate::toggle::on("sacrifice-this-skipped") {
+    let pass = if obj == "ctx.self" && crate::toggle::on("sacrifice-this-skipped") {
         at + 2 + body
     } else {
         at + 2
@@ -380,10 +396,10 @@ fn source_at(players: &PlayerSet, counted: bool, t: &mut Text<'_>) -> Result<Opt
     t.lines.push(format!("JUMP_IF r{k}, #{pass}"));
     t.lines.push(format!("JUMP #{}", at + 2 + body));
     let Some(s) = set else {
-        t.lines.push("MOVE ctx.self, #3, #2".into());
+        t.lines.push(format!("MOVE {obj}, #3, #2"));
         return Ok(None);
     };
-    t.lines.push(format!("SET_ADD s{s}, ctx.self, #0"));
+    t.lines.push(format!("SET_ADD s{s}, {obj}, #0"));
     t.lines.push(format!("MOVE_SET s{s}, #3, #2"));
     let d = t.reg()?;
     t.lines.push(format!("COUNT_SET r{d}, s{s}, #0"));
@@ -396,8 +412,12 @@ fn source_at(players: &PlayerSet, counted: bool, t: &mut Text<'_>) -> Result<Opt
 /// ability's controller chooses, only to the hand, and only among a shared
 /// battlefield set; any other shape refuses by name.
 pub(super) fn choose_move(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    // A choice of cards of a hand or graveyard (`put_from_hand::cards`).
+    // A choice of cards of a hand or graveyard (`put_from_hand::cards`), or an
+    // exile from a hand until the source leaves (`until::exile_hand_cards`).
     if let Effect::ChooseCards(x) = e {
+        if t.this_way.returns() && !t.this_way.ends() {
+            return super::until::exile_hand_cards(x, c, t);
+        }
         return super::put_from_hand::cards(x, c, t);
     }
     choose_move_with(e, false, c, t)

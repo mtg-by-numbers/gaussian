@@ -1,0 +1,75 @@
+# Two seats. A real choose-two modal instant (Oracle id
+# 7564afbb-b29e-4234-a3b2-3354c6f5c90a) whose three modes destroy target
+# artifact, put two +1/+1 counters on target attacking or blocking creature you
+# control, and have target creature you control deal damage equal to its power
+# to any other target and then sacrifice it (CR 701.21a, 700.2). First cast
+# chooses modes 0 and 2 to destroy an artifact and fling a 2/2 for 2; second
+# cast during combat chooses modes 1 and 2 to pump an attacking 2/2 to 4/4 and
+# fling it for 4.
+scenario a-real-modal-instant-destroys-artifact-pumps-attacker-and-flings-creature
+cites 701.21a
+source cr-rule 701.21a
+seats 2
+format duel
+tag modal sacrifice damage oracle
+def "Kick Trio" oracle 7564afbb-b29e-4234-a3b2-3354c6f5c90a
+def "Field Hound" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Black Gem" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Kick Trio" as @m1
+card p1 hand "Kick Trio" as @m2
+card p1 battlefield "Field Hound" as @h1
+card p1 battlefield "Field Hound" as @h2
+card p1 battlefield "Red Peak" as @r1
+card p1 battlefield "Red Peak" as @r2
+card p1 battlefield "Red Peak" as @r3
+card p2 battlefield "Black Gem" as @art
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main2
+priority p1
+
+# First cast in main2: modes 0 (destroy artifact) and 2 (deal power and sacrifice).
+[actions]
+p1 activate @r1
+p1 activate @r2
+p1 activate @r3
+p1 cast @m1
+p1 choose 0
+p1 choose 2
+p1 choose target @art
+p1 choose target @h1
+p1 choose target p2
+p1 pass
+p2 pass
+
+[expect]
+zone @art graveyard
+zone @h1 graveyard
+life p2 18
+
+# Next turn of p1: attack with @h2, then cast @m2 with modes 1 (two +1/+1
+# counters on attacking creature) and 2 (deal its new power 4 and sacrifice).
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @h2 p2
+p1 activate @r1
+p1 activate @r2
+p1 activate @r3
+p1 cast @m2
+p1 choose 1
+p1 choose 2
+p1 choose target @h2
+p1 choose target @h2
+p1 choose target p2
+p1 pass
+p2 pass
+
+[expect]
+zone @h2 graveyard
+life p2 14

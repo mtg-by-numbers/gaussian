@@ -673,6 +673,10 @@ pub mod routine {
     /// object the delayed record names returns under its owner's control,
     /// run by `control::trigger::until` (`until::UNTIL_RETURN_OPS`).
     pub const UNTIL_RETURN: u16 = 0x7F3C;
+    /// The "until" return of a card exiled from a hand (CR 610.3): the exiled
+    /// card returns to its owner's hand, run by `control::trigger::until`
+    /// (`until::UNTIL_RETURN_HAND_OPS`).
+    pub const UNTIL_RETURN_HAND: u16 = 0x7F3F;
     /// Myriad's end-of-combat exile (CR 702.116a, 603.7): the token the delayed
     /// record names is exiled.
     pub const MYRIAD_EXILE: u16 = 0x7F44;
@@ -750,6 +754,7 @@ pub mod routine {
         (UNEARTH_EXILE, UNEARTH_EXILE, "UNEARTH_EXILE"),
         (RAD_MILL, RAD_MILL, "RAD_MILL"),
         (UNTIL_RETURN, UNTIL_RETURN, "UNTIL_RETURN"),
+        (UNTIL_RETURN_HAND, UNTIL_RETURN_HAND, "UNTIL_RETURN_HAND"),
         (MYRIAD_EXILE, MYRIAD_EXILE, "MYRIAD_EXILE"),
         (ENCORE_SAC, ENCORE_SAC, "ENCORE_SAC"),
         (SIEGE_DEFEAT, SIEGE_DEFEAT, "SIEGE_DEFEAT"),

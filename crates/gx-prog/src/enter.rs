@@ -51,6 +51,9 @@ pub mod counted {
     /// The creatures that convoked the entering permanent's spell, times the
     /// factor in `conds[1].value` (CR 702.51c, 614.1c). A permanent not cast reads 0.
     pub const CONVOKED: u8 = 5;
+    /// A this-turn tally of the entering permanent's controller
+    /// (`gx_prog::spell::tally` id in `conds[1].value`, CR 614.1c, 614.12).
+    pub const TALLY: u8 = 6;
     /// Every counted-amount kind, with its name: the registry `tests/id_registry.rs` checks.
     pub const ALL: &[(u8, &str)] = &[
         (COUNT, "COUNT"),
@@ -59,6 +62,7 @@ pub mod counted {
         (KICKS, "KICKS"),
         (OPP_DAMAGE, "OPP_DAMAGE"),
         (CONVOKED, "CONVOKED"),
+        (TALLY, "TALLY"),
     ];
 }
 

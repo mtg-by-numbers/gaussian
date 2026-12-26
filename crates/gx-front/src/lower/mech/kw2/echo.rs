@@ -24,6 +24,7 @@ pub const NAME: &str = "Echo";
 pub fn lowers(m: &str) -> bool {
     m == NAME
         || m == super::evoke::NAME
+        || m == super::impending::NAME
         || m == super::buyback::NAME
         || m == super::squad::NAME
         || m == super::offspring::NAME

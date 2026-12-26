@@ -21,6 +21,7 @@ pub mod dash;
 pub(super) mod echo;
 pub mod evoke;
 pub mod freerunning;
+pub mod impending;
 pub mod kickcopy;
 pub mod offspring;
 pub mod spectacle;

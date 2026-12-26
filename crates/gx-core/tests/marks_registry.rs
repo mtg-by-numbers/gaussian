@@ -237,6 +237,12 @@ const ALLOWED: &[(&str, &str, &str)] = &[
          (gx-scenario tests/until_return_id.rs holds them equal)",
     ),
     (
+        "gx-compile/src/routine/until.rs",
+        "0x7F3F",
+        "mirror of marks::routine::UNTIL_RETURN_HAND: gx-compile is below gx-core \
+         (gx-scenario tests/until_return_id.rs holds them equal)",
+    ),
+    (
         "gx-blob/src/canon/rewrite.rs",
         "0x7E0D",
         "mirror of marks::link::ENLISTED_BY: gx-blob is below gx-core \

@@ -34,6 +34,16 @@ impl Walk<'_, '_> {
             if gx_state::mutant::on("static-source-filter-ignored") {
                 return true;
             }
+            let (mask, _) = crate::ce::cond::entry_arg(self.f, self.prog, slot, e);
+            if mask & crate::ce::part::static_cond::SOURCE_ALT_PAID != 0
+                && self
+                    .f
+                    .slot_facts
+                    .get(src)
+                    .is_none_or(|&w| gx_state::facts::get(w, gx_state::facts::ALT) == 0)
+            {
+                return false;
+            }
             src
         } else {
             let Some(host) = self.f.resolve(slot.attached) else {

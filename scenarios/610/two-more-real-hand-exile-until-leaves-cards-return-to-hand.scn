@@ -1,0 +1,124 @@
+# Four seats. Two more real creatures whose enters trigger has target opponent
+# reveal their hand and exiles a chosen card from it until the creature leaves
+# the battlefield (CR 610.3): one exiles a nonland card (Oracle id
+# 419b5b4f-cac7-44bf-b1e2-655b5a5d37b1), and one with flying exiles a
+# noncreature, nonland card (Oracle id 8aa1bbc9-b047-4d68-93f4-728e40dafc5e).
+# Each exiles only a card passing its filter, and destroying each returns the
+# exiled card directly to its owner's hand.
+scenario two-more-real-hand-exile-until-leaves-cards-return-to-hand
+cites 610.3
+source cr-rule 610.3
+seats 4
+format commander
+tag trigger exile hand until oracle multiplayer
+def "Mite Weaver" oracle 419b5b4f-cac7-44bf-b1e2-655b5a5d37b1
+def "Sky Raider" oracle 8aa1bbc9-b047-4d68-93f4-728e40dafc5e
+def "Field Hound" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Blade Fell" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 hand "Mite Weaver" as @mite
+card p1 hand "Sky Raider" as @raider
+card p2 hand "Field Hound" as @h2
+card p2 hand "Green Wood" as @w2
+card p2 hand "Blade Fell" as @spell
+card p3 hand "Blade Fell" as @k1
+card p3 hand "Blade Fell" as @k2
+mana p1 {2}{B}{B}
+mana p3 {2}{B}{B}{B}{B}
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+# First creature reveals p2's hand and exiles nonland @h2 (skips land @w2).
+[actions]
+p1 cast @mite
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @h2
+offered choose @spell
+not-offered choose @w2
+not-offered choose done
+
+[actions]
+p1 choose @h2
+
+[expect]
+zone @h2 exile
+
+# Second creature has flying, reveals p2's hand, and exiles noncreature nonland
+# @spell (skips land @w2).
+[actions]
+p1 cast @raider
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @raider battlefield
+has-keyword @raider flying
+
+[actions]
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @spell
+not-offered choose @w2
+not-offered choose done
+
+[actions]
+p1 choose @spell
+
+[expect]
+zone @spell exile
+
+# p3 destroys @mite: @h2 returns immediately to p2's hand.
+[actions]
+p1 pass
+p2 pass
+p3 cast @k1 target @mite
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @mite graveyard
+zone @h2 hand
+zone @spell exile
+count p1 stack 0
+
+# p3 destroys @raider: @spell returns immediately to p2's hand.
+[actions]
+p1 pass
+p2 pass
+p3 cast @k2 target @raider
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @raider graveyard
+zone @spell hand
+count p1 stack 0

@@ -1,0 +1,194 @@
+# Four seats. Impending (CR 702.176a) is optional: casting the card for its
+# printed mana cost enters with no time counters and keeps it a creature, while
+# casting two more for their impending cost enters each with five time counters
+# as an enchantment only (not a legal target for creature destruction, legal for
+# enchantment destruction). Destroying one of the impending permanents while its
+# enters trigger is on the stack leaves its trigger to resolve (CR 113.7a) and
+# removes it before the end step; two impending permanents on the battlefield
+# each trigger at their controller's end step to remove one time counter, while
+# the normally cast one does not.
+scenario two-real-impending-permanents-one-cast-normally-and-one-departing
+cites 702.176 702.176a
+source cr-rule 702.176a
+seats 4
+format commander
+tag keyword cost alternative trigger static counter oracle multiplayer
+def "Gloom Avatar" oracle 652e87af-7cf0-407f-9fb7-1a630fb8dd47
+def "Field Hound" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Rite Break" oracle fd591199-9f7a-4147-a150-13279dbb4498
+def "Blade Fell" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 hand "Gloom Avatar" as @norm
+card p1 hand "Gloom Avatar" as @imp1
+card p1 hand "Gloom Avatar" as @imp2
+card p1 hand "Gloom Avatar" as @imp3
+card p2 hand "Rite Break" as @break
+card p2 hand "Blade Fell" as @fell
+mana p1 {9}{B}{B}{B}{B}{B}{B}
+mana p2 {1}{W}{B}{B}
+card p1 library "Field Hound" as @h1
+card p1 library "Filler Card" x 3
+card p1 library "Field Hound" as @h2
+card p1 library "Filler Card" x 3
+card p1 library "Field Hound" as @h3
+card p1 library "Filler Card" x 3
+card p1 library "Field Hound" as @h4
+card p1 library "Filler Card" x 15
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Cast @norm normally (choose no on impending): pays {3}{B}{B}, enters as 5/5 creature with 0 time counters.
+[actions]
+p1 cast @norm
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @norm battlefield
+counter @norm time 0
+has-type @norm creature
+has-type @norm enchantment
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+
+# Cast @imp1 for impending ({1}{B}): enters with 5 time counters, not a creature.
+[actions]
+p1 cast @imp1
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @imp1 battlefield
+counter @imp1 time 5
+not-type @imp1 creature
+has-type @imp1 enchantment
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+
+# Cast @imp2 for impending ({1}{B}); while its enters trigger is on the stack,
+# p2 destroys @imp2 with enchantment removal (creature removal could only hit @norm).
+[actions]
+p1 cast @imp2
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @imp2 battlefield
+counter @imp2 time 5
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 cast @break target @imp2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @imp2 graveyard
+count p1 stack 1
+
+# Even after @imp2 leaves, its enters trigger still resolves and returns @h2.
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @h2
+
+[expect]
+zone @h2 hand
+
+# Cast @imp3 for impending ({1}{B}) so two impending permanents (@imp1 and @imp3)
+# sit beside the normally cast @norm at p1's end step.
+[actions]
+p1 cast @imp3
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+
+[expect]
+zone @imp1 battlefield
+zone @imp3 battlefield
+counter @imp1 time 5
+counter @imp3 time 5
+
+# p2 can destroy @norm with creature removal, confirming @norm is a creature
+# while @imp1 and @imp3 are not.
+[actions]
+p1 pass
+p2 cast @fell target @norm
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @norm graveyard
+zone @imp1 battlefield
+zone @imp3 battlefield
+
+# At p1's end step, both @imp1 and @imp3 trigger; p1 orders them and each loses one time counter.
+[actions]
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @imp1 time 4
+counter @imp3 time 4
+not-type @imp1 creature
+not-type @imp3 creature

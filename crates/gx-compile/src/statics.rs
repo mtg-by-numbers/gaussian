@@ -540,6 +540,12 @@ fn cond_arg(
             let id = crate::routine::counter::seat_of(k)?;
             (cond::OPPONENT_SEAT_COUNTERS, (u16::from(id), n))
         }
+        Some(StaticCond::AltCostPaid(inner)) => {
+            let StaticCond::SourceMatches(_) = &**inner else {
+                return Err("engine:static alt cost paid".to_owned());
+            };
+            (cond::SOURCE_MATCHES, (cond::SOURCE_ALT_PAID, 0))
+        }
     })
 }
 
@@ -591,7 +597,9 @@ fn cond_gate(
             Some(gate::filter(filter, parts, st, "host matches")?)
         }
         Some(StaticCond::SourceMatches(filter)) => Some(gate::source_filter(filter, parts, st)?),
-        Some(StaticCond::Not(inner)) => cond_gate(Some(inner), parts, st)?,
+        Some(StaticCond::Not(inner) | StaticCond::AltCostPaid(inner)) => {
+            cond_gate(Some(inner), parts, st)?
+        }
         _ => None,
     })
 }

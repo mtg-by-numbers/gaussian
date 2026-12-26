@@ -58,6 +58,11 @@ pub(super) fn read<G: EmitStore + ?Sized>(
             let ctl = super::own::counted_ctl(g, si, ev);
             Some(opp_damage(g, ctl))
         }
+        counted::TALLY => {
+            let ctl = super::own::counted_ctl(g, si, ev);
+            let n = crate::exec::tally::read(g, usize::from(ctl), c.value as u16).unwrap_or(0);
+            Some(u16::try_from(n).unwrap_or(u16::MAX))
+        }
         _ => None,
     }
 }

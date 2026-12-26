@@ -27,7 +27,7 @@ use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 pub const KINDS: &[&str] = &["Operation::Sacrifice", "Count::AsManyAsCan"];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "sacrifice/6";
+pub const VERSION: &str = "sacrifice/7";
 
 /// Whether `n` is a count `Effect::SacrificeN` carries: the compile packs it
 /// in the high byte of `CHOOSE_OBJ`'s seat operand, as an `i16` immediate.
@@ -78,7 +78,11 @@ fn sacrifice(a: &Value) -> Result<Effect, Refusal> {
             players,
             PlayerSet::One(PlayerRef::You | PlayerRef::ControllerOf(ObjRef::EventSubject))
         );
-    if (single_self || single_host || held) && field(a, "choose").is_null() {
+    // CR 701.21a: "then sacrifice it" naming a target the ability's controller
+    // controls.
+    let single_target = matches!(objects, ObjSet::One(ObjRef::Target(_)))
+        && players == PlayerSet::One(PlayerRef::You);
+    if (single_self || single_host || held || single_target) && field(a, "choose").is_null() {
         return Ok(Effect::Sacrifice {
             players,
             set: objects,

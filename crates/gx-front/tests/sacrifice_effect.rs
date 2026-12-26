@@ -168,7 +168,20 @@ fn sacrifice_count_past_one_and_non_battlefield_set_refuse() {
         "null",
     );
     assert_eq!(
-        ability::effect(&target).err().as_deref(),
+        ability::effect(&target),
+        Ok(Effect::Sacrifice {
+            players: PlayerSet::One(PlayerRef::You),
+            set: ObjSet::One(ObjRef::Target(0)),
+            one: false,
+        })
+    );
+    let target_all = sac_op(
+        r#"{"kind":"All"}"#,
+        r#"{"kind":"One","args":{"kind":"Target","args":{"index":0,"slot":0}}}"#,
+        "null",
+    );
+    assert_eq!(
+        ability::effect(&target_all).err().as_deref(),
         Some("shape:sacrifice set")
     );
 

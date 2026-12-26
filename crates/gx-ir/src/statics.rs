@@ -165,6 +165,9 @@ pub enum StaticCond {
     /// The controller's devotion to the colours of the mask (WUBRG bits 0 to 4)
     /// is at least the number (CR 700.5, 611.3a).
     DevotionAtLeast(u8, u8),
+    /// Applies only while the source's alternative cost was paid and the inner
+    /// condition holds (CR 118.9, 611.3a, 702.176a).
+    AltCostPaid(Box<StaticCond>),
 }
 
 /// A static ability (CR 604.1): its scope, the changes it makes, and an
