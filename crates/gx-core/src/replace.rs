@@ -347,6 +347,7 @@ pub fn probe<G: EmitStore + Source + ?Sized>(
             && zone_redirect::affected_ok(g, prog, ch, &e, (ev, staged))
                 .unwrap_or_else(|| affected_ok_hot(g, prog, ch, &e, (ev, staged)))
             && source_ok(g, prog, ch, &e, ev)
+            && damage_to::entry_ok(g, ch, kind, &e, ev)
             && tokens::once_for_event(&e, ev, staged, |r| {
                 affected_ok(g, prog, ch, &e, (r, staged))
             })
@@ -549,22 +550,19 @@ pub fn apply_entry<G: EmitStore + Source + ?Sized>(
     let unprev = prevent && shield::unpreventable(rows.ev.get(at)); // CR 615.12
     let prevented = prevent && !unprev;
     let before = noted::before(rows, at, prevented, &e);
-    let bit = match routine::form(e.routine) {
-        routine::SHIELD => use_shield(g, rows, at, &e, amount)?,
-        routine::SHIELD_GAIN => rider::use_for_life(g, rows, at, &e, amount)?,
-        _ if unprev
-            && (counters::is_rider(e.routine)
-                || routine::form(e.routine) == routine::COUNTER_INSTEAD) =>
+    let bit = match routine::damage_kind(e.routine) {
+        routine::DamageKind::Shield => use_shield(g, rows, at, &e, amount)?,
+        routine::DamageKind::ShieldRider => rider::use_for_life(g, rows, at, &e, amount)?,
+        routine::DamageKind::PreventRider
+            if unprev
+                && (counters::is_rider(e.routine)
+                    || routine::form(e.routine) == routine::COUNTER_INSTEAD) =>
         {
             counters::unprevented(rows, at, e.routine)?
         }
         _ if unprev => 0,
-        routine::REGENERATE => regen::apply(g, rows, at, &e)?,
-        routine::UMBRA_ARMOR if repl_index::permanent::is_damage_to(e.routine) => {
+        routine::DamageKind::Redirect => {
             let bit = damage_to::apply(g, ch, rows, at, &e, amount);
-            // CR 614.5: one application per event. The wrong engine forgets
-            // the to-source entry, so it applies once more (and stops: the
-            // to-controller entry is still remembered).
             if gx_state::mutant::on("redirect-applies-twice")
                 && routine::arg(e.routine) == repl_index::permanent::DAMAGE_TO_SOURCE
                 && let Some(a) = rows.applied.get_mut(at)
@@ -573,11 +571,7 @@ pub fn apply_entry<G: EmitStore + Source + ?Sized>(
             }
             bit
         }
-        routine::UMBRA_ARMOR => regen::apply_umbra(g, ch, rows, at, &e)?,
-        routine::ZONE_REPL if repl_index::everywhere::is_dredge(e.routine) => {
-            zone_redirect::apply_dredge(g, rows, at, &e)?
-        }
-        _ => apply_rewrite(g, ch, rows, at, &e)?,
+        _ => apply_other(g, ch, rows, at, &e)?,
     };
     // CR 614.6: a replacement matching destruction itself ("would be destroyed,
     // exile it instead", `qual::DESTROYED`) replaces destruction away, so a
@@ -594,6 +588,23 @@ pub fn apply_entry<G: EmitStore + Source + ?Sized>(
     noted::note(idx, rows, before, (at, i))?;
     rows.result |= if prevented { result::PREVENTED } else { bit };
     Ok(())
+}
+
+fn apply_other<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    ch: &View<'_>,
+    rows: &mut Rows<'_>,
+    at: usize,
+    e: &ReplEntry,
+) -> Result<u8, ReplError> {
+    match routine::form(e.routine) {
+        routine::REGENERATE => regen::apply(g, rows, at, e),
+        routine::UMBRA_ARMOR => regen::apply_umbra(g, ch, rows, at, e),
+        routine::ZONE_REPL if repl_index::everywhere::is_dredge(e.routine) => {
+            zone_redirect::apply_dredge(g, rows, at, e)
+        }
+        _ => apply_rewrite(g, ch, rows, at, e),
+    }
 }
 
 /// Where phase 1 stopped.

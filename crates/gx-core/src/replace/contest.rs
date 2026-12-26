@@ -113,14 +113,20 @@ fn changed(e: &ReplEntry, n: u32) -> u32 {
     }
 }
 
-/// Whether entry `e` is a shield whose use is counted: it prevents (or moves,
-/// CR 614.9) damage until its amount or its one use is gone.
-fn counted(e: &ReplEntry) -> bool {
-    e.shield != NIL
-        && (matches!(
-            routine::form(e.routine),
-            routine::SHIELD | routine::SHIELD_GAIN
-        ) || repl_index::permanent::is_damage_to(e.routine))
+/// Whether entry `e` is a shield whose use is counted on `ev`: a redirect
+/// shield always counts (CR 614.9, 615.12), while a prevention shield counts
+/// only when `ev` can be prevented (CR 615.7).
+fn counted_for(e: &ReplEntry, ev: &Event) -> bool {
+    if e.shield == NIL {
+        return false;
+    }
+    match routine::damage_kind(e.routine) {
+        routine::DamageKind::Redirect => true,
+        routine::DamageKind::Shield | routine::DamageKind::ShieldRider => {
+            !shield::unpreventable(Some(ev))
+        }
+        _ => false,
+    }
 }
 
 /// Runs `f` on each entry of `set`.
@@ -163,11 +169,11 @@ fn least(idx: &ReplIndex<'_>, others: &Bits, n: u32) -> u32 {
     out
 }
 
-/// The counted shields of `set`.
-fn shields_of(idx: &ReplIndex<'_>, set: &Bits) -> Bits {
+/// The counted shields of `set` that act on `ev`.
+fn shields_of(idx: &ReplIndex<'_>, set: &Bits, ev: &Event) -> Bits {
     let mut out = EMPTY;
     each(set, |i| {
-        if counted(&idx.entry(i)) {
+        if counted_for(&idx.entry(i), ev) {
             repl_index::insert(&mut out, i);
         }
     });
@@ -199,7 +205,7 @@ fn moved_by(rs: &[Event], idx: &ReplIndex<'_>, j: usize, shield: u32) -> bool {
         }
         at -= 1;
         let rest = at.checked_sub(1).and_then(|k| rs.get(k));
-        at -= usize::from(rest.is_some_and(|r| preventable(r) && source(r) == from));
+        at -= usize::from(rest.is_some_and(|r| damage_row(r) && source(r) == from));
     }
     false
 }
@@ -209,14 +215,15 @@ fn moves(idx: &ReplIndex<'_>, shield: u32) -> bool {
     let mut found = false;
     each(&idx.live(), |i| {
         let e = idx.entry(i);
-        found |= u32::from(e.shield) == shield && repl_index::permanent::is_damage_to(e.routine);
+        found |= u32::from(e.shield) == shield
+            && routine::damage_kind(e.routine) == routine::DamageKind::Redirect;
     });
     found
 }
 
-/// Whether `ev` is damage a shield can prevent.
-fn preventable(ev: &Event) -> bool {
-    ev.event_kind() == Some(K::DamageDealt) && amount(ev) != 0 && !shield::unpreventable(Some(ev))
+/// Whether `ev` is a non-zero `DamageDealt` row.
+fn damage_row(ev: &Event) -> bool {
+    ev.event_kind() == Some(K::DamageDealt) && amount(ev) != 0
 }
 
 impl Contest {
@@ -231,7 +238,7 @@ impl Contest {
         at: usize,
         cand: &Bits,
     ) -> Option<Self> {
-        let ev = rows.rows().get(at).filter(|ev| preventable(ev))?;
+        let ev = rows.rows().get(at).filter(|ev| damage_row(ev))?;
         let f = reads.g.facts();
         if crate::control::step::none_used(f.shields_free, f.shields.len()) {
             return None;
@@ -258,13 +265,13 @@ impl Contest {
             protected: super::protection::contests(reads.g, reads.prog, ch, rows.rows(), at),
         };
         let rs = rows.rows();
-        (c.open, c.others) = c.shields(reads.g, idx, rs, cand)?;
+        (c.open, c.others) = c.shields(reads.g, idx, rs, cand, ev)?;
         let all = probe(reads.g, reads.prog, idx, ch, ev, &EMPTY, rs);
-        c.all = c.shields(reads.g, idx, rs, &all)?.0;
+        c.all = c.shields(reads.g, idx, rs, &all, ev)?.0;
         if c.all == 0 {
             return None;
         }
-        c.gather(reads, (idx, ch), rows, at, shields_of(idx, &all))?;
+        c.gather(reads, (idx, ch), rows, at, shields_of(idx, &all, ev))?;
         c.promises(reads, idx, ch, rows, at);
         (c.open != 0 || c.owed != 0).then_some(c)
     }
@@ -285,18 +292,18 @@ impl Contest {
             self.n_groups = 0;
             let (mut passed, mut again) = (false, false);
             for (j, r) in rs.iter().enumerate().skip(at + 1) {
-                if !preventable(r) {
+                if !damage_row(r) {
                     continue;
                 }
                 let set = probe(reads.g, reads.prog, idx, ch, r, &rows.applied_of(j), rs);
-                let own = shields_of(idx, &set);
+                let own = shields_of(idx, &set, r);
                 if own.iter().zip(&linked).all(|(o, l)| o & l == 0) {
                     passed |= !repl_index::is_empty(&own);
                     continue;
                 }
                 again |= passed && own.iter().zip(&linked).any(|(o, l)| o & !l != 0);
                 linked.iter_mut().zip(&own).for_each(|(l, o)| *l |= *o);
-                let (mask, others) = self.shields(reads.g, idx, rs, &set)?;
+                let (mask, others) = self.shields(reads.g, idx, rs, &set, r)?;
                 let exposed = self.protected
                     && source(r) != self.source
                     && !super::protection::contests(reads.g, reads.prog, ch, rs, j);
@@ -330,12 +337,16 @@ impl Contest {
         idx: &ReplIndex<'_>,
         staged: &[Event],
         set: &Bits,
+        ev: &Event,
     ) -> Option<(u32, Bits)> {
+        let unprev = shield::unpreventable(Some(ev));
         let (mut mask, mut others, mut fits) = (0u32, EMPTY, true);
         each(set, |i| {
             let e = idx.entry(i);
-            if !counted(&e) {
-                repl_index::insert(&mut others, i);
+            if !counted_for(&e, ev) {
+                if !(unprev && e.flags() & super::flags::PREVENTION != 0) {
+                    repl_index::insert(&mut others, i);
+                }
                 return;
             }
             match self.place(g, i, &e, staged) {
@@ -440,13 +451,14 @@ impl Contest {
         let rs = rows.rows();
         for (j, r) in rs.iter().enumerate() {
             let applied = rows.applied_of(j);
-            if j < at && preventable(r) {
+            if j < at && damage_row(r) {
                 let mut set = probe(reads.g, reads.prog, idx, ch, r, &EMPTY, rs);
                 // Engine point (CR 615.7): wrong, the applied set of the row is asked, which a
                 // `Replace` frame does not keep for a row before the open one.
                 if gx_state::mutant::on("shield-passed-over-forgotten") {
                     set.iter_mut().zip(&applied).for_each(|(s, a)| *s &= *a);
                 }
+                let set = shields_of(idx, &set, r);
                 self.owe(idx, &set, |row| !moved_by(rs, idx, j, row));
             }
             if r.event_kind() == Some(K::ShieldUse)

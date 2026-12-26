@@ -676,9 +676,17 @@ fn a_damage_redirect_compiles() {
     let got = rows(redirect(Filter::Any, me, None, RedirectTo::Controller));
     assert_eq!(got.len(), 1);
     assert_eq!((got[0].affected, got[0].routine), (1, 15 << 12 | 2));
-    let bad = redirect(Filter::Colour(Colour::R), none, you, RedirectTo::Source);
+    let red = rows(redirect(
+        Filter::Colour(Colour::R),
+        none.clone(),
+        you,
+        RedirectTo::Source,
+    ));
+    assert_eq!(red.len(), 1);
+    assert_eq!(red[0].routine, 15 << 12 | 1);
+    let bad = redirect(Filter::Any, none, you, RedirectTo::Target(0));
     assert_eq!(
         face(Ability::Replacement(bad)),
-        want("engine:damage redirect sources")
+        want("engine:static redirect to target")
     );
 }

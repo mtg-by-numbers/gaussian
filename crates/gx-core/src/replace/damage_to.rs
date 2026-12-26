@@ -35,6 +35,69 @@ fn takes_damage<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, obj: u32) -> bo
         .is_some_and(|e| chars::types(&e) & (ty::CREATURE | ty::PLANESWALKER | ty::BATTLE) != 0)
 }
 
+/// The legal destination (object or seat) of damage redirect entry `e` for
+/// `DamageDealt` row `ev`, or `None` when the destination cannot take damage or
+/// has left the game (CR 614.9). Shared by [`entry_ok`] and [`apply`].
+fn dest_of<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    ch: &View<'_>,
+    e: &ReplEntry,
+    ev: &Event,
+) -> Option<u32> {
+    if !seat_in_game(g, ev.b) {
+        return None;
+    }
+    match gx_view::repl_index::routine::arg(e.routine) {
+        permanent::DAMAGE_TO_HOST => {
+            // CR 614.9, 303.4: the permanent the source is attached to, if it still takes damage.
+            let host = slot_of(g, e.source)
+                .and_then(|si| g.regions().slots.get(si).map(|s| s.attached))
+                .filter(|h| *h != gx_state::store::ObjRef::NONE.to_u32())?;
+            takes_damage(g, ch, host).then_some(host)
+        }
+        permanent::DAMAGE_TO_SOURCE => {
+            // CR 614.9: a source that left or stopped being a creature, planeswalker or battle
+            // is not a recipient any more; a shield row names the permanent that made it.
+            let this = shield_row(g, e).map_or(e.source, |s| s.source);
+            (takes_damage(g, ch, this) || gx_state::mutant::on("redirect-to-departed-lost"))
+                .then_some(this)
+        }
+        permanent::DAMAGE_TO_DEALER => dealer(g, ch, ev).map(u32::from),
+        permanent::DAMAGE_TO_DEST => {
+            let to = shield_row(g, e)?.source;
+            let ok = if to >= crate::exec::SEAT_LIMIT {
+                takes_damage(g, ch, to)
+            } else {
+                seat_in_game(g, to)
+            };
+            ok.then_some(to)
+        }
+        _ => {
+            // Engine point (CR 614.9; wrong): "you" is read as the controller of the
+            // recipient the shield protects, the entry's source.
+            let row = shield_row(g, e)
+                .filter(|_| !gx_state::mutant::on("redirect-to-recipients-controller"));
+            let seat = row
+                .map(|s| Some(s.controller()))
+                .unwrap_or_else(|| you_of(g, ch, e))?;
+            seat_in_game(g, u32::from(seat)).then_some(u32::from(seat))
+        }
+    }
+}
+
+/// Whether candidate `e` can apply to `ev` (CR 614.9): non-damage events and
+/// non-redirects always pass immediately; redirects require a legal destination.
+#[inline(always)]
+pub(super) fn entry_ok<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    ch: &View<'_>,
+    kind: K,
+    e: &ReplEntry,
+    ev: &Event,
+) -> bool {
+    kind != K::DamageDealt || !permanent::is_damage_to(e.routine) || dest_of(g, ch, e, ev).is_some()
+}
+
 /// Applies entry `e` to damage row `at`. Returns [`result::MODIFIED`] when the
 /// recipient changed, else `0` (the destination is no longer legal, or the
 /// row is not damage: the entry does nothing, CR 614.9).
@@ -52,49 +115,9 @@ pub(super) fn apply<G: EmitStore + Source + ?Sized>(
     if ev.event_kind() != Some(K::DamageDealt) || gx_state::mutant::on("redirect-dropped") {
         return 0;
     }
-    let sub = gx_view::repl_index::routine::arg(e.routine);
-    let to = if sub == permanent::DAMAGE_TO_HOST {
-        // CR 614.9, 303.4: the permanent the source is attached to, if it still takes damage.
-        let host = slot_of(g, e.source)
-            .and_then(|si| g.regions().slots.get(si).map(|s| s.attached))
-            .filter(|h| *h != gx_state::store::ObjRef::NONE.to_u32());
-        match host {
-            Some(h) if takes_damage(g, ch, h) => h,
-            _ => return 0,
-        }
-    } else if sub == permanent::DAMAGE_TO_SOURCE {
-        // CR 614.9: a source that left, or stopped being a creature,
-        // planeswalker or battle, is not a recipient any more.
-        // A shield row's destination is the permanent that made it (CR 615.1).
-        let this = shield_row(g, e).map_or(e.source, |s| s.source);
-        if !takes_damage(g, ch, this) && !gx_state::mutant::on("redirect-to-departed-lost") {
-            return 0;
-        }
-        this
-    } else if sub == permanent::DAMAGE_TO_DEALER {
-        match dealer(g, ch, &ev) {
-            Some(seat) => u32::from(seat),
-            None => return 0,
-        }
-    } else {
-        // Engine point (CR 614.9; wrong): "you" is read as the controller of the
-        // recipient the shield protects, the entry's source.
-        let row =
-            shield_row(g, e).filter(|_| !gx_state::mutant::on("redirect-to-recipients-controller"));
-        let Some(seat) = row
-            .map(|s| Some(s.controller()))
-            .unwrap_or_else(|| you_of(g, ch, e))
-        else {
-            return 0;
-        };
-        if !seat_in_game(g, u32::from(seat)) {
-            return 0;
-        }
-        u32::from(seat)
-    };
-    if !seat_in_game(g, ev.b) {
+    let Some(to) = dest_of(g, ch, e, &ev) else {
         return 0;
-    }
+    };
     if e.shield == repl_index::NIL {
         if let Some(r) = rows.ev.get_mut(at) {
             *r = ev.with_b(to);

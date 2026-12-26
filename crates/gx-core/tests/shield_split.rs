@@ -710,3 +710,41 @@ fn mandatory_finite_shield_enforces_min_floor_and_rejects_under_spend() {
     let uses: Vec<(u32, u32)> = t.log.of(K::ShieldUse).map(|e| (e.a, e.b)).collect();
     assert_eq!(uses, vec![(b.to_u32(), 300)]);
 }
+
+/// CR 614.9, 615.7, 615.12: unpreventable simultaneous damage still meets a
+/// finite redirect shield, so the affected player chooses how to split it.
+#[test]
+fn finite_redirect_shield_splits_unpreventable_damage() {
+    use gx_state::event::emit::DEALT_UNPREVENTABLE;
+    use gx_view::repl_index::permanent;
+
+    let mut t = Game::new();
+    let (a, b) = (t.bf(0), t.bf(0));
+    t.g.shields[0] = Shield {
+        recipient: 1,
+        source: 0,
+        remaining: 2,
+        rider: permanent::damage_to(permanent::DAMAGE_TO_CONTROLLER),
+        bits_controller: 0,
+        flags: 0,
+        ..Shield::ZERO
+    };
+    t.g.shields_free[0] &= !1;
+    EmitDerived::regions(&mut *t.d).bump(facet::SHIELDS);
+    let d1 = dmg_seat(a, 1, 2).with_flags(DEALT_UNPREVENTABLE);
+    let d2 = dmg_seat(b, 1, 2).with_flags(DEALT_UNPREVENTABLE);
+    assert!(
+        matches!(t.act(&[d1, d2]), Acted::Suspended { .. }),
+        "finite redirect must offer a split choice even on unpreventable damage"
+    );
+    let (listed, disorder) = t.legal_list();
+    assert_eq!(disorder, 0);
+    assert_eq!(
+        listed,
+        vec![
+            code(class::CHOOSE, u32::from(DECLINE)),
+            code(class::CHOOSE, 1 << 16),
+            code(class::CHOOSE, 2 << 16),
+        ]
+    );
+}

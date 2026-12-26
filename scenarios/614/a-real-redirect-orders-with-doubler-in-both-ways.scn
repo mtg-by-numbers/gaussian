@@ -1,0 +1,78 @@
+# Four seats. A real zero-mana next-one redirect (Oracle id
+# 1245b165-e26f-4839-8468-2e95148fc6f6) beside a real damage doubler (Oracle id
+# 3d960d33-623a-4415-ae00-f8cffbc15f5a). The affected creature controller
+# chooses the order (CR 616.1): doubling first leaves 5 on the creature and 1
+# on the new target; redirecting first moves 1 which then doubles to 2 on the
+# new target.
+scenario a-real-redirect-orders-with-doubler-in-both-ways
+cites 614.9
+source cr-rule 614.9
+seats 4
+format commander
+tag replace damage oracle multiplayer
+def "Card A" oracle 1245b165-e26f-4839-8468-2e95148fc6f6
+def "Card B" oracle 59edd0e7-37c2-45f9-9f9d-8002be459662
+def "Card C" oracle 3d960d33-623a-4415-ae00-f8cffbc15f5a
+def "Card D" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Card A" as @k1
+card p1 battlefield "Card A" as @k2
+card p1 battlefield "Card B" as @c1
+card p1 battlefield "Card B" as @c2
+card p3 battlefield "Card C" as @dbl
+card p2 hand "Card D" as @b1
+card p2 hand "Card D" as @b2
+mana p2 {R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @k1 ability 0 target @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @b1 target @k1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+[expect]
+zone @k1 graveyard
+damage @c1 1
+
+[actions]
+p1 activate @k2 ability 0 target @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @b2 target @k2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+zone @k2 graveyard
+damage @c2 2

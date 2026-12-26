@@ -146,16 +146,6 @@ fn out_of_scope_shapes_stay_refused() {
             any_src,
             &[PREVENT],
         ),
-        // RedirectDamage body to a chosen target (#3479 PR 4).
-        total_damage_op(
-            SAME_TARGET,
-            limit_3,
-            "Any",
-            "EndOfTurn",
-            "Any",
-            any_src,
-            &[redirect],
-        ),
         // Extra instruction in body (gain life rider).
         total_damage_op(
             TARGET_REC,
@@ -231,6 +221,25 @@ fn out_of_scope_shapes_stay_refused() {
         let err = ability::effect(op).expect_err("must refuse");
         assert!(err.contains("CreateReplacement"), "{err}");
     }
+    let redir_op = total_damage_op(
+        SAME_TARGET,
+        limit_3,
+        "Any",
+        "EndOfTurn",
+        "Any",
+        any_src,
+        &[redirect],
+    );
+    assert_eq!(
+        ability::effect(&redir_op).expect("target redirect lowers"),
+        Effect::RedirectNext {
+            shield: Box::new(Effect::PreventNext {
+                to: Recipient::Objects(ObjSet::One(ObjRef::Target(0))),
+                amount: Num::Fixed(3),
+            }),
+            dest: gx_ir::shield::RedirectTo::Target(1),
+        }
+    );
 }
 
 /// CR 615.7, 608.2h: an amount of X is read as the effect resolves.

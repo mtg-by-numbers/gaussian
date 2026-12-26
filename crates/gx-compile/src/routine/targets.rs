@@ -672,6 +672,13 @@ fn next_time(x: &gx_ir::shield::NextTime, seen: &mut Seen) {
     }
 }
 
+fn redirect_next(shield: &Effect, dest: gx_ir::shield::RedirectTo, seen: &mut Seen) {
+    effect(shield, seen);
+    if let gx_ir::shield::RedirectTo::Target(i) = dest {
+        recipient(&Recipient::Target(i), seen);
+    }
+}
+
 /// One effect's reads: damage, object moves, counters, life, mana and tokens;
 /// the rest are in `effect_rest`.
 fn effect(e: &Effect, seen: &mut Seen) {
@@ -680,7 +687,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             recipient(to, seen);
             value(amount, seen);
         }
-        Effect::RedirectNext { shield, .. } => effect(shield, seen),
+        Effect::RedirectNext { shield, dest } => redirect_next(shield, *dest, seen),
         Effect::NextTimeFrom(x) => next_time(x, seen),
         Effect::PreventNextFromChosenSource { sources, to } => {
             filter(sources, seen);
