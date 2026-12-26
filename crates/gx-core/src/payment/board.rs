@@ -40,6 +40,9 @@ pub struct Board {
     pub help: u64,
     /// [`Play::keep`].
     pub keep: Set,
+    /// Whether the way of the play's card to the stack could change what is here (CR 601.2a): the seat
+    /// was read with the card there, though it is not there yet.
+    pub moved: bool,
 }
 
 impl Board {
@@ -78,6 +81,7 @@ impl Board {
         delve: 0,
         help: 0,
         keep: 0,
+        moved: false,
     };
 
     /// Leaves out the rows that `keep` says no to.

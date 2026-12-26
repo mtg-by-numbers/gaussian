@@ -110,6 +110,9 @@ pub enum Left {
     Mixed,
     /// Its own cost removes counters that a mana ability uses too.
     Counters,
+    /// Its own cost puts a card into the graveyard, which delve can exile after that (CR 601.2h, 702.66a):
+    /// the search pays both at once.
+    Delved,
     /// A helper that pays no generic pip.
     Helper,
     /// Two mana abilities have one mana cost and admit different mana for it.
@@ -231,6 +234,7 @@ pub fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let read = |cx: &mut Ctx<'_, '_, J, L, G, C>| seat_of(cx, seat, (&a, None), b);
     cast::on_stack::with(cx, (slot, seat, face), read)?.ok_or(Skip::NoPlay)??;
+    b.moved = true;
     gone(b, slot);
     Ok(())
 }
@@ -374,6 +378,10 @@ fn objects<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     if a.q.delves {
         b.delve = set(a.q.delve) | come;
+        let mut own = b.own.iter().take(b.owns.into());
+        if own.any(|p| matches!(p.goes, Goes::Yard) && p.set & come != 0) {
+            return Err(Left::Delved);
+        }
     }
     b.keep = set(a.stays | a.unmarked.0);
     let counts = |r: &Row| r.cell != 0 && set(a.unmarked.0) & bit(r.obj) != 0;

@@ -281,6 +281,9 @@ struct Steps<'c, 'a, 'e, 'u, J, L: ?Sized, G: GameStore, C> {
     terms: Terms,
     /// The total as it was locked, and the mana it admits.
     total: (Pips, u128),
+    /// [`Board::moved`] of the question: a step made where the card is would count that card, as one of
+    /// the hand or of a graveyard, though it is on the stack by then (CR 601.2a, 601.2g). None is made.
+    moved: bool,
     /// The way to the board before each open step, and to the one that stands.
     way: [Log; 1 + LEVELS as usize],
     at: usize,
@@ -311,6 +314,7 @@ impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             of,
             terms,
             total: (b.total, b.admit),
+            moved: b.moved,
             way: [Log::start(b, out); 1 + LEVELS as usize],
             at: 0,
             ways: [0; 1 + LEVELS as usize],
@@ -398,6 +402,9 @@ impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         way: u16,
         to: &mut Board,
     ) -> Result<Made, StepError> {
+        if self.moved {
+            return Ok(Made::Unseen);
+        }
         // Another open step may have been made after it since.
         let ways = self.ways.get_mut(self.at).ok_or(StepError::OutOfRange)?;
         if way == 0 {
@@ -424,10 +431,11 @@ impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         }
         log.out = self.terms.apply(self.cx, to).1;
         (to.total, to.admit) = self.total;
+        // What was made counts the card where it is, once the board after it reads the move.
         let Some(at) = self
             .way
             .get_mut(self.at + 1)
-            .filter(|_| log.seal(to).is_some())
+            .filter(|_| !to.moved && log.seal(to).is_some())
         else {
             return Ok(Made::Unseen);
         };

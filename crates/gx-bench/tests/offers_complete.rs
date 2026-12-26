@@ -1062,8 +1062,8 @@ fn no_listed_answer_leaves_everything_as_it_was_shard_b() {
 /// A graveyard cast short of the cards it exiles (CR 601.2g, 601.2h, 702.138a): `{1}{U}` in all and
 /// three other cards, two of them there. One is exiled for the first mana, and two sources that give
 /// themselves up are the others. No list shows such a cast when it is hidden, one over a full pool
-/// neither: the check begins it all the same. This one is hidden, a known finding: the listing's share
-/// of the judge's work ends before the payment is found. Once it is listed, put another here.
+/// neither: the check begins it all the same. The engine lists this one, and it is hidden in the wrong
+/// engine that does not ask whether such a cast can be paid for (none without debug assertions).
 #[test]
 fn a_hidden_graveyard_cast_short_of_cards_is_reported() {
     const EXILES: &str = "9a39ca64-e1a9-42ef-8efd-6aa3edde3d93";
@@ -1087,7 +1087,12 @@ fn a_hidden_graveyard_cast_short_of_cards_is_reported() {
         EXILES,
         "f2fcef65-4873-4b1f-a257-b8648097c990",
     ];
-    assert_eq!(check([field, vec![], vec![LAND, SPELL, LAND]]), [SPELL]);
+    let board = [field, vec![], vec![LAND, SPELL, LAND]];
+    assert_eq!(check(board.clone()), Vec::<&str>::new());
+    if cfg!(debug_assertions) {
+        let hides = Some("escape-cast-judge-unasked");
+        assert_eq!(gx_state::mutant::with(hides, || check(board)), [SPELL]);
+    }
     // The second creature's trigger waits at the first main phase: no Aura is cast before it has
     // resolved, whatever pays for it (CR 303.1).
     let waits = vec![EXILES, "36af3c2c-49d7-46ea-ab02-c254b332448e"];
