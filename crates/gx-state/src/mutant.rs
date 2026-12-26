@@ -45,6 +45,7 @@ mod live {
     std::thread_local! {
         pub(super) static ON: core::cell::Cell<Option<&'static str>> =
             const { core::cell::Cell::new(None) };
+        pub(super) static COMPARED: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
     }
 }
 
@@ -111,6 +112,41 @@ pub fn with<R>(name: Option<&'static str>, f: impl FnOnce() -> R) -> R {
     #[cfg(not(debug_assertions))]
     {
         let _ = name;
+        f()
+    }
+}
+
+/// Whether the engine compares each count that answers for a search with that search: always `false`
+/// without debug assertions, and with them only inside [`compared`], for it costs many times the play.
+#[inline(always)]
+pub fn compares() -> bool {
+    #[cfg(debug_assertions)]
+    {
+        live::COMPARED.get()
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        false
+    }
+}
+
+/// Runs `f` with [`compares`] on for this thread, restoring the previous value afterwards, also when
+/// `f` panics.
+#[inline(always)]
+pub fn compared<R>(f: impl FnOnce() -> R) -> R {
+    #[cfg(debug_assertions)]
+    {
+        struct Restore(bool);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                live::COMPARED.set(self.0);
+            }
+        }
+        let _restore = Restore(live::COMPARED.replace(true));
+        f()
+    }
+    #[cfg(not(debug_assertions))]
+    {
         f()
     }
 }

@@ -67,6 +67,7 @@
 7528 yes auto cast 655a2b78 dear life 2 : 20347559 e0c3c87b e0c3c87b
 7528 yes window cast 655a2b78 dear life 1 : 56719f6a af0ad159 cbef6ad5
 7532 yes window use a5827d57 life 1 : 0fe16212
+7532 yes window use a5e3ca74 life 2 : 0fe16212 20347559 d33c3fbb
 7533 yes window cast 837182db life 1 : 2cc8c24f 351091cb a94bb381
 7534 yes window cast 837182db dear life 4 : a94bb381 af0ad159
 7536 yes window cast 333555d6 life 5 : 0fe16212 68e1f7e0 756b4bc9 a94bb381

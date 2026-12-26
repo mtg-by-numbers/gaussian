@@ -79,6 +79,8 @@ struct Check {
     pin: Pin,
     /// The wrong boards of open issues: the issue, and what is wrong.
     known: BTreeMap<Board, (String, Came)>,
+    /// Whether the engine compares its counts with the searches they save (`mutant::compared`).
+    compare: bool,
 }
 
 /// What came of one board.
@@ -173,6 +175,7 @@ impl Check {
             cards: Cards::parse(&file("cards.txt")),
             pin: Pin::parse(&ids),
             known,
+            compare: false,
         })
     }
 
@@ -288,7 +291,11 @@ impl Check {
 
     /// Plays the boards; a board with too many orders to try is left out.
     fn play(&self, boards: &[Board]) -> Vec<Got> {
-        let all = run::par_map(boards, run::threads(), |b| (b.clone(), self.one(b)));
+        let one = |b: &Board| match self.compare {
+            true => gx_state::mutant::compared(|| self.one(b)),
+            false => self.one(b),
+        };
+        let all = run::par_map(boards, run::threads(), |b| (b.clone(), one(b)));
         let left_out = all.iter().filter(|g| g.1.is_none()).count();
         println!(
             "{} boards, {left_out} of them with too many orders",
@@ -426,10 +433,12 @@ fn every_card_of_the_table_can_be_played() {
 }
 
 /// `fixed.txt`: the boards of the payment bugs so far. Each has the answer that its issue gives
-/// from the rules, so the program that tries every order is itself checked here.
+/// from the rules, so the program that tries every order is itself checked here. The engine compares
+/// each count of a payment window with the search that it saves, here and in no other test.
 #[test]
 fn the_boards_of_the_payment_bugs() {
-    let Some(c) = Check::new() else { return };
+    let Some(mut c) = Check::new() else { return };
+    c.compare = true;
     let mut boards = Vec::new();
     for l in lines(&file("fixed.txt")) {
         let mut w = l.splitn(3, ' ');
