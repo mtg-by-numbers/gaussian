@@ -6,10 +6,10 @@
 //! | `Move(Zone { Exile, filter: ExiledWith { link } }, d)`, `d` a zone | `LINKED_SET s0, #link`; `MOVE_SET s0, #zone, #0` | 607.2a |
 //! | `Move(One(Target(i)), Exile)` on a face that holds such a reader, or a static with `LinkedCreatureCard(link)` | `EXILE ri`; `LINK ri, #link` | 607.2a |
 //! | `ChooseCards { You, Zone { Exile, filter: ExiledWith { link } or AllOf[f.., ExiledWith { link }] }, n, to }` ([`picked`]) | `LINKED_SET sP, #link`; `CHOOSE_HAND rP, #f, rK` (set mode); the move or the put (`put_from_hand`) | 607.2a, 608.2d |
-//! | a `MOVE_SET sN, #exile` of chosen objects or of a pick list, on such a face ([`moved`]) | after it, `LINK r, #link` for each object of `sN` (`FOR_EACH_IN`) | 607.2a, 607.3 |
+//! | a `MOVE_SET sN, #exile` of chosen objects, a pick list or a single-object optional payment, on such a face ([`moved`], [`moved_paid`]) | after it, `LINK r, #link` for each object of `sN` (`FOR_EACH_IN`) | 607.2a, 607.3 |
 //!
 //! The link id is the one the face's first reader names ([`face`]): every
-//! exile of a target or of chosen objects on that face writes it. The IR does not say
+//! exile of a target, chosen objects or an optional single-object payment on that face writes it. The IR does not say
 //! which ability is the linking one; the front kind that does is left (CR
 //! 607.2a), so the writer is the whole face's. `Filter::ExiledWith` as a test of
 //! one object (a filter atom, a static scope, a target filter) stays refused
@@ -109,7 +109,7 @@ pub(crate) fn remap_static(r: &mut crate::statics::StaticRow) {
 
 /// The link id `n` as the ability being compiled sees it: its paragraph's
 /// when it has one (CR 603.11), else `n`.
-fn mapped(n: u8) -> u8 {
+pub(super) fn mapped(n: u8) -> u8 {
     match PARA.get() {
         0 => n,
         p => p,
@@ -138,35 +138,21 @@ pub(crate) fn face(c: &Card) -> Face {
     }
 }
 
-/// Refuses a face that reads "the exiled card" (CR 607.2a) and exiles a permanent or a card in
-/// hand to pay a cost as an ability resolves: only the exile of a target writes the link
-/// ([`write`]), so the reader would find nothing.
-pub(crate) fn unwritten(c: &Card) -> Result<(), Refusal> {
+/// Refuses a `PAY_COST` payment that exiles beside a reader of "the exiled card"
+/// (CR 607.2a): single-object optional exile payments compile through `pay_chosen`
+/// and link their move ([`moved_paid`]); any payment that falls through to
+/// `PAY_COST` writes no link and stays refused.
+pub(super) fn refuse_paid_exile(parts: &[CostPart]) -> Result<(), Refusal> {
     let exiles = |p: &CostPart| {
         matches!(
             p,
             CostPart::Move {
-                set: ObjSet::Zone {
-                    zone: Zone::Battlefield | Zone::Hand,
-                    ..
-                },
                 to: Destination::Exile,
                 ..
             }
         )
     };
-    let paid = |e: &&Effect| match e {
-        Effect::Pay(x) | Effect::PayMust(x) => x.cost.parts.iter().any(exiles),
-        Effect::PayBy(x) => x.pay.cost.parts.iter().any(exiles),
-        _ => false,
-    };
-    let body = |a: &Ability| match a {
-        Ability::Spell(b)
-        | Ability::Activated { body: b, .. }
-        | Ability::Triggered { body: b, .. } => crate::walk::all(&b.effects).iter().any(paid),
-        _ => false,
-    };
-    if face_link().is_some() && c.abilities.iter().any(body) {
+    if face_link().is_some() && parts.iter().any(exiles) {
         return Err("engine:linked exile of a payment".into());
     }
     Ok(())
@@ -202,6 +188,7 @@ fn card_link<'a>(abilities: impl Iterator<Item = &'a Ability>) -> Option<u8> {
                         from: Chosen::Set(s),
                         ..
                     } => reader(s),
+                    Library::MayPlayLinked { link, .. } => Some(*link),
                     _ => None,
                 },
                 _ => None,
@@ -324,6 +311,16 @@ pub(super) fn moved(set: u8, zone: u16, t: &mut Text<'_>) -> Result<(), Refusal>
     moved_kept(set, zone, t)?;
     t.next = mark;
     Ok(())
+}
+
+/// Links what an optional payment's `MOVE_SET s{set}, #{zone}` just exiled
+/// (CR 607.2a): the same link loop as [`moved`], behind its own test-only
+/// wrong compile (`paid-exile-unlinked`).
+pub(super) fn moved_paid(set: u8, zone: u16, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if crate::toggle::on("paid-exile-unlinked") {
+        return Ok(());
+    }
+    moved(set, zone, t)
 }
 
 /// [`moved`], its register not given back.

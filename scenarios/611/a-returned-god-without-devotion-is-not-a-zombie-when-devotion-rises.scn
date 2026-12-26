@@ -1,0 +1,50 @@
+# CR 611.2e, 608.2c, 614.12: a creature (Oracle id 820052b3-d217-4b30-acc4-fa5af7465e9e) returns
+# an opponent's enchantment creature (Oracle id 4ea488b2-5ba0-4565-b928-570c8e03b926) that died
+# while its controller had enough devotion to make it a creature. Under p1 its devotion is too low,
+# so it enters as a noncreature enchantment and no Zombie effect is made; raising devotion later
+# makes it a creature without making it a Zombie.
+scenario a-returned-god-without-devotion-is-not-a-zombie-when-devotion-rises
+cites 611.2e 614.12
+source cr-rule 611.2e
+seats 2
+format duel
+tag battlefield layers entry devotion oracle
+def "Stand-in Necro" oracle 820052b3-d217-4b30-acc4-fa5af7465e9e
+def "Sun Deity" oracle 4ea488b2-5ba0-4565-b928-570c8e03b926
+def "Pale Steed" oracle 29233aa4-3fa0-4074-ad0f-c8e7101052f3
+
+[setup]
+card p1 battlefield "Stand-in Necro" as @necro
+card p1 hand "Pale Steed" as @w1
+card p1 hand "Pale Steed" as @w2
+card p2 battlefield "Sun Deity" as @god
+card p2 battlefield "Pale Steed" as @s1
+card p2 battlefield "Pale Steed" as @s2
+mana p1 {1}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+has-type @god creature
+
+[actions]
+p2 op SACRIFICE @god
+p1 pass
+p2 pass
+p1 choose yes
+
+[expect]
+zone @god battlefield
+controller @god p1
+not-type @god creature
+not-subtype @god Zombie
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @w1 p1 0
+p1 op PUT_ONTO_BATTLEFIELD @w2 p1 0
+
+[expect]
+has-type @god creature
+not-subtype @god Zombie

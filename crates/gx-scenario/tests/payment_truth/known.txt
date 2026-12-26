@@ -122,6 +122,7 @@
 7049 unpayable cast 655a2b78 dear life 4 mod b86d3142 : 20347559 2cc8c24f 616d6013 c0d20e66
 7049 unpayable cast 655a2b78 dear life 4 seats 4 : 0fe16212 2cc8c24f 8d02b297 d33c3fbb f720f80a
 7049 unpayable cast 655a2b78 dear life 4 seats 4 : 23467047 2cc8c24f 56719f6a b34bb2dc f720f80a
+7049 unpayable cast 655a2b78 dear life 4 seats 4 : 2cc8c24f 8d02b297 9ea58a77 c0d20e66
 7049 unpayable cast 655a2b78 dear life 4 seats 4 : 315ddc7a 9ea58a77 af0ad159 b34bb2dc bdeb440d f720f80a
 7049 unpayable cast 655a2b78 dear life 4 seats 4 : 351091cb 616d6013 9ea58a77 a94bb381 f720f80a
 7049 unpayable cast 655a2b78 dear life 4 seats 4 mod b86d3142 : 128b6751 1b3d7fce 8d02b297 af4b67c5 f720f80a
@@ -212,13 +213,6 @@
 7516 unpayable use 94e8b0a9 life 2 seats 4 : 1861e642 23467047 23467047 9ea58a77
 
 # the engine stops
-7517 stops cast 655a2b78 dear life 1 : 68e1f7e0 9ea58a77 9ea58a77 c0d20e66 f720f80a
-7517 stops cast 655a2b78 dear life 3 : 2cc8c24f 68e1f7e0 9ea58a77 c0d20e66 f720f80a
-7517 stops cast 655a2b78 dear life 4 seats 4 : 2cc8c24f 8d02b297 9ea58a77 c0d20e66
-7517 stops cast 837182db dear life 2 seats 4 : 026f4a4b 68ac061a 756b4bc9 9ea58a77 9ea58a77 c0d20e66
-7517 stops cast cc7dcb89 dear life 1 : 2cc8c24f 2cc8c24f 68e1f7e0 756b4bc9 9ea58a77 c0d20e66
-7517 stops cast cc7dcb89 dear life 1 seats 4 : 2cc8c24f 32e5339e 6a462a69 9ea58a77 c0d20e66
-7517 stops cast cc7dcb89 dear life 2 : 2cc8c24f 351091cb 9ea58a77 c0d20e66
 
 # payable but hidden
 
@@ -231,19 +225,10 @@
 7526 auto-undone auto cast 837182db dear life 2 mod b86d3142 : 68e1f7e0 9ea58a77 f720f80a
 
 # automatic payment: the engine stops
-7517 stops auto cast 655a2b78 life 1 : 2cc8c24f 68ac061a 9ea58a77 c0d20e66
-7517 stops auto cast 655a2b78 life 1 mod b86d3142 : 2cc8c24f 68ac061a 6a462a69 9ea58a77 c0d20e66
-7517 stops auto cast 66442396 life 1 seats 4 : 262a5d83 2cc8c24f 68ac061a 9ea58a77 c0d20e66
-7517 stops auto cast c17b9e5b life 3 mod b86d3142 : 2cc8c24f 351091cb 9ea58a77 c0d20e66
-7517 stops auto cast cc7dcb89 life 1 : 2cc8c24f 351091cb 68ac061a 9ea58a77 c0d20e66
 
 # the payment window: stops
-7517 stops window cast 655a2b78 life 1 mod b86d3142 : 2cc8c24f 68ac061a 6a462a69 9ea58a77 c0d20e66
-7517 stops window cast 66442396 life 1 seats 4 : 262a5d83 2cc8c24f 68ac061a 9ea58a77 c0d20e66
-7517 stops window cast cc7dcb89 life 1 : 2cc8c24f 351091cb 68ac061a 9ea58a77 c0d20e66
 
 # the payment window: stops
-7528 stops window cast 655a2b78 dear life 1 : 56719f6a af0ad159 cbef6ad5
 
 # the payment window: window-dead-end
 7532 window-dead-end window cast 837182db dear life 1 : 0fe16212 2cc8c24f 756b4bc9 af0ad159 cbef6ad5 f720f80a

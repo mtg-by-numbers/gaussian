@@ -43,10 +43,13 @@ pub(in crate::control) fn step<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     if !autopay_on(cx.g) {
         return Ok(Step::Ask);
     }
-    if pays(cx, seat, (total, admit)) {
+    // Life that the cost still takes and the payer does not have yet: a mana ability gives it (CR 119.4,
+    // 601.2g), and the search says which.
+    let short = short(cx, f, seat);
+    if !short && pays(cx, seat, (total, admit)) {
         return Ok(Step::Pay);
     }
-    if alone(cx, f) {
+    if !short && alone(cx, f) {
         // Its own source pays its own {T} (CR 602.2b), and makes no mana for it.
         let reserved = match f.kind {
             FrameKind::Activate => bar(cx, f)?.reserved(),
@@ -67,6 +70,20 @@ fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (total, admit): (&WidePips, u128),
 ) -> bool {
     mana::plan(&mana::pool(cx.g, seat), total, admit).is_some()
+}
+
+/// Whether the payer has less life than the rest of the cost of frame `f` takes.
+fn short<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+) -> bool {
+    let owed = match f.kind {
+        FrameKind::Cast => crate::control::cast::costs::owed_life(cx, f),
+        FrameKind::Activate => activate::owed(cx, f, seat),
+        _ => 0,
+    };
+    !can_pay_life(cx, seat, i32::try_from(owed).unwrap_or(i32::MAX))
 }
 
 /// Whether the rest of the cost of frame `f` can be paid whatever is tapped for mana, but for its own
@@ -184,7 +201,20 @@ fn carried<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(Step::Ask);
     };
     let m = guard::<J, L, G>(cx.g, cx.log).map_err(stall)?;
-    let done = steps::make(cx, seat, &way)? == Went::Done && steps::help(cx, f, seat, &way)?;
+    let made = steps::make(cx, seat, &way)
+        .and_then(|went| Ok(went == Went::Done && steps::help(cx, f, seat, &way)?));
+    let done = match made {
+        Ok(done) => done,
+        Err(e) => {
+            undo_guard::<J, L, G>(cx.g, cx.d, cx.log, m)?;
+            // A plan that there is no room for is the payer's to make, one ability at a time.
+            return if crate::control::is_stall(&e) {
+                Ok(Step::Ask)
+            } else {
+                Err(e)
+            };
+        }
+    };
     // What helped has lowered the total.
     let left = match f.kind {
         FrameKind::Cast | FrameKind::Activate => cx.read_plan(usize::from(f.at)),
@@ -194,7 +224,7 @@ fn carried<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // point (wrong): it is not.
     let lives = (cx.g.regions().seats.get(usize::from(seat))).is_some_and(|s| s.life > 0)
         || gx_state::mutant::on("autopay-spends-the-last-life");
-    if done && lives && pays(cx, seat, (&left, of.1)) {
+    if done && lives && !short(cx, f, seat) && pays(cx, seat, (&left, of.1)) {
         commit_guard::<J, L, G>(cx.g, cx.log, m)
             .map_err(|e| StepError::from(EmitError::Mark(e)))?;
         return Ok(Step::Pay);

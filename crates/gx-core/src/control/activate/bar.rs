@@ -393,6 +393,16 @@ pub(crate) fn try_frame_bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     bar.owing(cx, seat, owed)
 }
 
+/// The life that the activation in frame `f` still pays after its mana ([`owed_life`]).
+pub(in crate::control) fn owed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+) -> u32 {
+    let ab = super::frame_ability(cx, f);
+    ab.map_or(0, |ab| owed_life(cx, f, seat, &ab))
+}
+
 /// The life the cost of `ab` in the `Activate` frame `f` takes: its life legs and its
 /// symbols announced as life (CR 119.4, 107.4f, 602.2b). None is left to take past the
 /// mana stage.

@@ -90,9 +90,9 @@ mod walk;
 mod xcost;
 
 pub(in crate::control) use afford::Afford;
-pub(in crate::control) use bar::pays_tapped;
 pub(crate) use bar::try_frame_bar;
 pub use bar::{Bar, barred, frame_bar};
+pub(in crate::control) use bar::{owed, pays_tapped};
 pub use consts::{flag, stage};
 pub use costs::{OBJECT_MARKS, Progress, clear_turn_marks, progress};
 pub(super) use costs::{power, several};

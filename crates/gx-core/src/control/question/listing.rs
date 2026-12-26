@@ -289,6 +289,14 @@ impl Listing {
         has
     }
 
+    /// The list is made again from its start (CR 601.2a): what the first one asked takes nothing from it,
+    /// so both have the same mana abilities, however far either was read.
+    pub(in crate::control) fn again(&mut self) {
+        if let Some(kept) = self.keeps() {
+            kept.mana = 0;
+        }
+    }
+
     /// Keeps the answer to `q` while the listing lasts.
     pub fn keep(&mut self, q: Asker, yes: bool) {
         let Some(kept) = self.keeps() else { return };

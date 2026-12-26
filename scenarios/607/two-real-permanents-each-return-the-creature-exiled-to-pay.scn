@@ -1,0 +1,80 @@
+# Four seats. Two copies of a real creature (Oracle id d37c4e77-5023-4d13-9cfe-a43f513364bf)
+# each exile another creature its controller controls to pay its entry trigger and return the
+# exiled card when it leaves. Each pair refers only to what its own object exiled (CR 607.1,
+# 607.2a), also when one player controls both: the second leaves first and only its creature
+# returns, then the first leaves and the other returns.
+scenario two-real-permanents-each-return-the-creature-exiled-to-pay
+cites 607.2a
+source cr-rule 607.2a
+seats 4
+format commander
+tag linked exile pay oracle multiplayer
+def "Winged Eater" oracle d37c4e77-5023-4d13-9cfe-a43f513364bf
+def "Field Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Winged Eater" as @first
+card p1 hand "Winged Eater" as @second
+card p1 battlefield "Field Cub" as @one
+card p1 battlefield "Field Cub" as @two
+card p1 battlefield "Field Cub" as @three
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+mana p1 {4}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @first
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @one
+p1 cast @second
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @two
+
+[expect]
+zone @first battlefield
+zone @second battlefield
+zone @one exile
+zone @two exile
+zone @three battlefield
+
+[actions]
+p1 op DESTROY @second
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @two battlefield
+zone @one exile
+
+[actions]
+p1 op DESTROY @first
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @one battlefield
+zone @two battlefield
+zone @three battlefield
+stack 0

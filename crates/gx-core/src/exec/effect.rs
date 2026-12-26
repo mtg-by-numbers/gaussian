@@ -513,7 +513,7 @@ impl Exec<'_> {
         if set == 0 && !live_scope && !suspect && !ring && dur_kind == dur::INDEFINITE {
             self.end_superseded(g, &rec, pc)?;
         }
-        self.stage_record(g, rec, set, pc)?;
+        self.stage_record(g, rec, (set, ctr), pc)?;
         self.drop_arrival_triggers(g, (rid, part, set), pc)
     }
 
@@ -614,7 +614,7 @@ impl Exec<'_> {
         &mut self,
         g: &mut G,
         mut rec: CeRecord,
-        set: usize,
+        (set, ctr): (usize, u8),
         pc: u16,
     ) -> Result<(), ExecError> {
         let (recs, sets) = self.claimed();
@@ -691,7 +691,8 @@ impl Exec<'_> {
             {
                 return Ok(());
             }
-            ev = crate::act::entering::changed::row(ev, (rec.routine, rec.part));
+            let if_creature = rec.dur_kind == dur::INDEFINITE && ctr == 1;
+            ev = crate::act::entering::changed::row(ev, (rec.routine, rec.part), if_creature);
         }
         self.stage(ev, pc)?;
         self.payload += n;
