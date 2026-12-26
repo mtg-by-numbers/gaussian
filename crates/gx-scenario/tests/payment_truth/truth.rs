@@ -54,14 +54,24 @@ pub enum Sources {
     /// Those whose whole cost is to tap their own permanent (the game option "taps only"). What
     /// such an ability does as it resolves, the life it takes too, is no part of its cost.
     TapsOnly,
+    /// Those that only tap, and do nothing as they resolve but add mana: none of them is the player's
+    /// to choose under automatic payment (docs/hld/05-cast-resolve.md, "Still asked").
+    Plain,
 }
 
 impl Sources {
-    fn allow(self, c: &Cost) -> bool {
-        let more = !c.mana.is_empty() || c.life > 0 || c.sac_self || c.exile > 0;
-        let others = c.sac.is_some() || c.tap_others.is_some();
-        self == Sources::All || (c.tap && !more && !others)
+    fn allow(self, a: &Ability) -> bool {
+        match self {
+            Sources::All => true,
+            Sources::TapsOnly => only_taps(&a.cost),
+            Sources::Plain => only_taps(&a.cost) && a.life == 0 && !a.more,
+        }
     }
+}
+
+fn only_taps(c: &Cost) -> bool {
+    let more = !c.mana.is_empty() || c.life > 0 || c.sac_self || c.exile > 0;
+    c.tap && !more && c.sac.is_none() && c.tap_others.is_none()
 }
 
 fn has(set: u16, i: usize) -> bool {
@@ -193,6 +203,18 @@ impl Table<'_> {
             }));
             out = next;
         }
+        if let Some(k) = c.craft {
+            // CR 702.167a: a card there was a permanent here that was given up for mana, or it is none of
+            // the board's fillers.
+            out = self.each(&out, |s, j| {
+                (self.fits(k, me, j) && !has(s.exiled, j)).then(|| At {
+                    on: s.on & !(1 << j),
+                    tapped: s.tapped & !(1 << j),
+                    exiled: s.exiled | 1 << j,
+                    ..*s
+                })
+            });
+        }
         if c.sac_self || c.sac.is_some() {
             out = self.each(&out, |s, j| {
                 let it = if c.sac_self {
@@ -297,6 +319,12 @@ pub fn payable_from(cards: &Cards, b: &Board, from: Sources) -> Option<bool> {
     p.can(vec![p.start])
 }
 
+/// Whether the mana of the board's play can be paid in one way only: a pip that takes 2 life in place of
+/// its colour leaves the player a choice.
+pub fn one_way(cards: &Cards, b: &Board) -> bool {
+    Payment::new(cards, b, Sources::All).ways.len() == 1
+}
+
 /// One entry that a payment window may list: a mana ability, and the colour where it has a choice.
 pub struct Entry {
     /// The permanent: its place in `perms`, or `None` for the one whose ability is paid for.
@@ -351,7 +379,7 @@ pub fn window(cards: &Cards, b: &Board) -> Option<Vec<Entry>> {
             }
         }
         let taps = perm.abilities.iter().all(|a| {
-            Sources::TapsOnly.allow(&Cost {
+            only_taps(&Cost {
                 life: 0,
                 ..a.cost.clone()
             })
@@ -426,7 +454,7 @@ fn new(cards: &'a Cards, b: &Board, from: Sources) -> Payment<'a> {
             }));
         }
     }
-    abilities.retain(|h: &Here| from.allow(&h.a.cost));
+    abilities.retain(|h: &Here| from.allow(&h.a));
     let table = Table {
         gain: life_mod.map_or(1, |m| m.1),
         perms,
