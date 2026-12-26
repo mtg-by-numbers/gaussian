@@ -24,6 +24,11 @@
 //! each such row right after the ability, in pending order (CR 605.4a); a
 //! sacrifice outside a mana ability puts it on the stack (CR 603.3).
 //!
+//! The ability resolves after its source has left where that was its cost. A row then hears the source as
+//! it last was (CR 113.7a, 608.2h): `trigger::tapped` pends the rows that do as it leaves, flagged the
+//! same, [`hears`] reads them here, and they go with the activation. A row whose own source has left hears
+//! nothing (CR 603.10).
+//!
 //! Every row that hears the tap runs, in index order (CR 603.2); the potential
 //! counts the same rows through [`hears`].
 //!
@@ -170,20 +175,39 @@ pub(crate) fn paying_mana_ability<G: EmitStore + ?Sized>(g: &mut G) -> bool {
 /// ability's carry [`super::flag::NO_STACK`], a pay frame's
 /// [`super::flag::COST_ONLY`] too.
 pub(crate) fn top_activate_flags<G: EmitStore + ?Sized>(g: &mut G) -> u8 {
+    top_activate(g).map_or(0, |f| f.get(super::FLAGS).copied().unwrap_or(0))
+}
+
+/// The bytes of the top frame when it is an `Activate` frame.
+fn top_activate<G: EmitStore + ?Sized>(g: &mut G) -> Option<&[u8]> {
     let r = g.regions();
     if r.control.depth == 0 {
-        return 0;
+        return None;
     }
-    let Some(f) = crate::control::frame_at(r.frames, r.control.used, r.control.top) else {
-        return 0;
-    };
+    let f = crate::control::frame_at(r.frames, r.control.used, r.control.top)?;
     if f.kind != crate::control::FrameKind::Activate {
-        return 0;
+        return None;
     }
-    r.frames
-        .get(usize::from(f.at) + super::FLAGS)
-        .copied()
-        .unwrap_or(0)
+    r.frames.get(usize::from(f.at)..)
+}
+
+/// The source of the mana ability on top, and who activated it, when `{T}` is in its cost (CR 106.12).
+pub(crate) fn tapped_source<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+) -> Option<(u8, ObjRef)> {
+    use super::flag::{COST_ONLY, NO_STACK};
+    let f = top_activate(g)?;
+    let &[a, b] = f.get(super::ABILITY..super::ABILITY + 2)? else {
+        return None;
+    };
+    let src = f.get(super::OBJ..super::OBJ + 4)?.try_into().ok()?;
+    let (seat, flags) = (*f.get(super::SEAT)?, *f.get(super::FLAGS)?);
+    let r = u16::from_le_bytes([a, b]);
+    let ab =
+        gx_view::act_sets::basic_ability_by_routine(r).or_else(|| prog.ability_by_routine(r))?;
+    (ab.tap && flags & (NO_STACK | COST_ONLY) == NO_STACK)
+        .then(|| (seat, ObjRef::from_u32(u32::from_le_bytes(src))))
 }
 
 /// Runs the waiting "sacrifice" rows marked [`this::FOR_MANA`] that the
@@ -210,8 +234,8 @@ pub(super) fn sacrificed_for_mana<
     // scan starts at the first row. A row that ran is free, so the scan ends
     // once none is left; a chain that never ends stalls by name.
     let (mut ran, mut from) = (0, 0);
-    while let Some((i, p)) = waiting(cx, from) {
-        ran += 1;
+    while let Some((i, p, on)) = waiting(cx, from) {
+        ran += usize::from(on == On::Sacrifice);
         // Engine point (CR 605.4a): the scan goes on from the row after the last.
         if gx_state::mutant::on("sacrifice-mana-scan-from-last") {
             from = i + 1;
@@ -224,31 +248,37 @@ pub(super) fn sacrificed_for_mana<
             .with_c(i as u32)
             .with_cause(trig_put::DROP);
         emit_control::<J, L, G>(cx.g, cx.d, cx.log, &ev, &[])?;
-        run_row(cx, None, seat, (p.ability, p.controller, p.source), None)?;
+        // One that heard the tap has run, or the ability made no mana that it hears.
+        if on == On::Sacrifice {
+            run_row(cx, None, seat, (p.ability, p.controller, p.source), None)?;
+        }
     }
     Ok(())
 }
 
-/// The first pending row at or after `from` that is a "sacrifice" mana
-/// ability waiting for its activation to end: its index and the row.
+/// The first pending row at or after `from` that waits for a mana ability to end, with its index and what
+/// it hears: a "sacrifice" mana ability, or a "tapped for mana" one whose source is gone.
 fn waiting<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     from: usize,
-) -> Option<(usize, Pending)> {
+) -> Option<(usize, Pending, On)> {
     let prog = cx.env.derive.prog;
-    let r = cx.g.regions();
-    (from..r.pending.len()).find_map(|i| {
-        let p = *r.pending.get(i)?;
-        let free = r
-            .pending_free
-            .get(i / 32)
-            .is_none_or(|w| w & (1 << (i % 32)) != 0);
-        let mana = p.flags & pflag::ONE_SHOT != 0
-            && prog
-                .trigger_by_routine(p.ability)
-                .is_some_and(|t| t.on == On::Sacrifice && t.this & this::FOR_MANA != 0);
-        (!free && mana).then_some((i, p))
+    let n = cx.g.regions().pending.len();
+    (from..n).find_map(|i| {
+        let p = at_once(cx.g, i)?;
+        let t = prog.trigger_by_routine(p.ability)?;
+        let mana = matches!(t.on, On::Sacrifice | On::Tapped) && t.this & this::FOR_MANA != 0;
+        mana.then_some((i, p, t.on))
     })
+}
+
+/// Pending row `i`, when it is one that is run at once and not from the stack.
+fn at_once<G: EmitStore + ?Sized>(g: &mut G, i: usize) -> Option<Pending> {
+    let r = g.regions();
+    let free = |w: &u32| w & (1 << (i % 32)) != 0;
+    let there = !r.pending_free.get(i / 32).is_none_or(free);
+    let p = r.pending.get(i).copied()?;
+    (there && p.flags & pflag::ONE_SHOT != 0).then_some(p)
 }
 
 /// The row's routine, at once and with no stack (CR 605.4a): its controller
@@ -353,7 +383,7 @@ fn hearing<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut n = 0;
     for i in bits(&set) {
         let e = idx.entry(i);
-        let Some(h) = hears(g, d, prog, &e, seat, src, produced) else {
+        let Some(h) = hears(g, d, prog, &e, (seat, src, false), produced) else {
             continue;
         };
         if let Some(slot) = out.get_mut(n) {
@@ -374,18 +404,18 @@ const MAX_RUN: usize = 64;
 /// Whether the `Tap`-bucket entry `e` hears `seat` tapping `src` for the mana types
 /// `produced` (CR 106.12a): `(routine, controller, source)`. The one test the
 /// runtime hook and the mana potential share, so a listing counts exactly the
-/// rows that will run.
+/// rows that will run. `leaves`: `src` is still there and will be gone when the ability resolves, so its
+/// own rows do not hear it (CR 603.10).
 pub(crate) fn hears<G: EmitStore, D: Buffer + ?Sized>(
     g: &mut G,
     d: &D,
     prog: &dyn Program,
     e: &TrigEntry,
-    seat: u8,
-    src: ObjRef,
+    (seat, src, leaves): (u8, ObjRef, bool),
     produced: u8,
 ) -> Option<(u16, u8, u32)> {
     let (ability, entry_source) = (e.ability, e.source);
-    if e.subject_filter & pfilter::PROGRAM == 0 {
+    if e.subject_filter & pfilter::PROGRAM == 0 || leaves && src.to_u32() == entry_source {
         return None;
     }
     let ty = u32::from(e.qualifier);
@@ -492,7 +522,11 @@ fn subject_ok<G: EmitStore, D: Buffer + ?Sized>(
         return true;
     }
     let Some(si) = gx_state::store::resolve(g.regions().slots, src) else {
-        return false;
+        // CR 113.7a, 608.2h: the row was asked as the source left (`trigger::tapped`).
+        let of = (t.effect.routine, entry_source, src.to_u32());
+        return (0..g.regions().pending.len())
+            .filter_map(|i| at_once(g, i))
+            .any(|p| (p.ability, p.source, p.subject) == of);
     };
     let si = usize::from(si);
     let v = d.view();

@@ -33,6 +33,9 @@ pub const SOURCE_PICK: u32 = 1 << 10;
 /// Some permanent skips a step for players (CR 614.10), or the program has
 /// player rules and cannot say which.
 pub const SKIP_STEP: u32 = 1 << 11;
+/// Some card has a triggered mana ability (CR 605.1b): one that hears a tap can hear that of a source
+/// that is gone by then.
+pub const MANA_TRIGGER: u32 = 1 << 12;
 
 /// The bits whose rule reads the rows of a batch.
-pub const ROWS: u32 = DUNGEON | NAMED | SIEGE | MADNESS | SUSPEND | ROOM;
+pub const ROWS: u32 = DUNGEON | NAMED | SIEGE | MADNESS | SUSPEND | ROOM | MANA_TRIGGER;

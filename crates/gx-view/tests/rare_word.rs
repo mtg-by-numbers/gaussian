@@ -11,10 +11,10 @@ use gx_prog::rare;
 use gx_prog::spell::{Ability, Pips, Spell};
 use gx_view::ce::part::{CardMasks, Face, NoProgram, Part, Program, Static};
 
-/// A program with a named dungeon, a Saga and madness, by its methods alone.
-struct Some3(Vec<Dungeon>);
+/// A program with a named dungeon, a Saga, madness and a triggered mana ability, by its methods alone.
+struct Some4(Vec<Dungeon>);
 
-impl Program for Some3 {
+impl Program for Some4 {
     fn face(&self, _: u16, _: u8) -> Face {
         Face::default()
     }
@@ -31,6 +31,9 @@ impl Program for Some3 {
         true
     }
     fn has_madness(&self) -> bool {
+        true
+    }
+    fn has_mana_trigger(&self) -> bool {
         true
     }
 }
@@ -61,10 +64,11 @@ fn a_program_without_rare_parts_says_only_that_it_cannot_tell_state_triggers() {
 #[test]
 fn the_word_has_a_bit_for_each_part_the_methods_report() {
     let named = Dungeon::new(9, &[0b10, 0]).expect("a dungeon").only_by_name();
-    let p = Some3(vec![named]);
-    let want = rare::STATE | rare::DUNGEON | rare::NAMED | rare::SAGA | rare::MADNESS;
+    let p = Some4(vec![named]);
+    let named = rare::DUNGEON | rare::NAMED;
+    let want = rare::STATE | named | rare::SAGA | rare::MADNESS | rare::MANA_TRIGGER;
     assert_eq!(p.rare(), want);
-    let free = Some3(vec![Dungeon::new(9, &[0b10, 0]).expect("a dungeon")]);
+    let free = Some4(vec![Dungeon::new(9, &[0b10, 0]).expect("a dungeon")]);
     assert_eq!(free.rare() & rare::NAMED, 0);
     assert_ne!(free.rare() & rare::DUNGEON, 0);
 }

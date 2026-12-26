@@ -1,0 +1,37 @@
+# Four seats. A real land (Oracle id 1861e642-21d5-4232-89f3-b5557f2946c1) adds
+# two mana for {T} and a creature sacrificed. All lands are creatures (Oracle
+# id 30e99293-3212-4e3f-b543-b1c7c416575d) and Forests (Oracle id
+# 8dd5f5af-d2d8-4356-8617-8381081b930c), and the land is sacrificed to itself.
+# A real enchantment (Oracle id 238b270c-152a-48e5-a955-65f5cb80c174) asks
+# whether a Forest was tapped for mana: the land as it last was says yes
+# (CR 608.2h).
+scenario a-real-land-that-is-itself-the-creature-sacrificed-for-its-mana-is-still-heard
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag mana trigger sacrifice oracle multiplayer
+def "Card A" oracle 1861e642-21d5-4232-89f3-b5557f2946c1
+def "Card B" oracle 238b270c-152a-48e5-a955-65f5cb80c174
+def "Card C" oracle 8dd5f5af-d2d8-4356-8617-8381081b930c
+def "Card D" oracle 30e99293-3212-4e3f-b543-b1c7c416575d
+
+[setup]
+card p1 battlefield "Card A" as @tower
+card p1 battlefield "Card B"
+card p1 battlefield "Card C" tapped
+card p1 battlefield "Card D"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @tower ability 1 sacrifice @tower
+
+[expect]
+zone @tower graveyard
+pool p1 3
+count p1 stack 0

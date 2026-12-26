@@ -1,0 +1,33 @@
+# Four seats. A real land (Oracle id 616d6013-24f4-4999-9bf3-5b0764e52fa6) is
+# sacrificed for its own two mana, and an opponent's real Aura (Oracle id
+# 706ae742-1807-44b7-a4fa-f2e26f61519a) hears the land it enchants tapped for
+# mana. The land is gone when the Aura asks whether it was that land, so the
+# land as it last was on the battlefield answers (CR 608.2h), and it was
+# enchanted. Its controller has three mana.
+scenario a-real-aura-adds-for-the-land-it-was-on-when-that-land-is-sacrificed-for-mana
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag mana trigger sacrifice aura oracle multiplayer
+def "Card A" oracle 616d6013-24f4-4999-9bf3-5b0764e52fa6
+def "Card B" oracle 706ae742-1807-44b7-a4fa-f2e26f61519a
+
+[setup]
+card p1 battlefield "Card A" as @vein
+card p2 battlefield "Card B" attached @vein
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @vein ability 1
+
+[expect]
+zone @vein graveyard
+pool p1 3
+pool p2 0
+count p1 stack 0

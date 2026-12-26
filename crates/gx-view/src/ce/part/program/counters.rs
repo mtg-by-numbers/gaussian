@@ -47,6 +47,7 @@ macro_rules! items {
                 | flag(self.has_player_rules() && ban(), r::CAST_BAN)
                 | flag(self.has_source_pick(), r::SOURCE_PICK)
                 | flag(self.has_player_rules() && skip(), r::SKIP_STEP)
+                | flag(self.has_mana_trigger(), r::MANA_TRIGGER)
         }
         /// Whether some face has a chapter ability (CR 715.2): gates every Saga
         /// path with one flag test. False by default.

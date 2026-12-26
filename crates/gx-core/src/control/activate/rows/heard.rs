@@ -22,6 +22,7 @@ use gx_state::store::ObjRef;
 use gx_view::derive::Program;
 
 use super::super::super::question::steady::{by, of_filter};
+use super::super::costs::removes_self;
 use super::super::mana_trigger::{MAX_FOR_MANA, hears};
 use super::super::potential::manatrig::{ForMana, in_play_rows, unit_word};
 use super::super::potential::{each, yield_of};
@@ -107,13 +108,8 @@ impl Triggers {
         (y, (fixed, chosen)): (Yield, (u8, u8)),
     ) -> Option<Yield> {
         let prog = cx.env.derive.prog;
-        let was = cx.g.regions().slots.get(usize::from(slot))?.incarnation;
-        // An object that its own cost gives up is another one when the tap is heard (CR 400.7).
-        let gone = ab.costs.iter().any(|l| l.part().gives_source());
-        let src = ObjRef {
-            slot,
-            incarnation: was.wrapping_add(u16::from(gone)),
-        };
+        let incarnation = cx.g.regions().slots.get(usize::from(slot))?.incarnation;
+        let tapped = (seat, ObjRef { slot, incarnation }, removes_self(ab));
         let mut sum = y;
         for r in self.rows.iter().take(self.n).filter(|r| !r.sac) {
             let any = r.ty == this::MANA_ANY;
@@ -122,7 +118,7 @@ impl Triggers {
                 continue;
             }
             let (g, d) = (&mut *cx.g, &*cx.d);
-            let Some((_, whose, _)) = hears(g, d, prog, &r.entry, seat, src, of) else {
+            let Some((_, whose, _)) = hears(g, d, prog, &r.entry, tapped, of) else {
                 continue;
             };
             let t = prog.trigger_by_routine(r.entry.ability)?;

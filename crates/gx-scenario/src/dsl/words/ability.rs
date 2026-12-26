@@ -342,12 +342,7 @@ fn triggered_word(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         _ => 0,
     };
     c.i += usize::from(this > 0);
-    let filter = if c.peek_word() == Some("from") {
-        c.i += 1;
-        Some(filter_words(line, &c.string("filter words")?)?)
-    } else {
-        None
-    };
+    let filter = from_filter(c)?;
     // CR 603.2h: "this ability triggers only once each turn".
     let once = c.peek_word() == Some("once-each-turn");
     c.i += usize::from(once);
@@ -368,6 +363,15 @@ fn triggered_word(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     });
     d.last = Owner::Triggered(d.triggered.len() - 1);
     Ok(())
+}
+
+/// `from "FILTER"`, when it is written: what the object that the event is about has to be.
+fn from_filter(c: &mut Cur<'_>) -> Result<Option<FilterWords>, Problem> {
+    if c.peek_word() != Some("from") {
+        return Ok(None);
+    }
+    c.i += 1;
+    filter_words(c.line, &c.string("filter words")?).map(Some)
 }
 
 /// `activated COST "ASM"`: a new activated ability (CR 602.1).

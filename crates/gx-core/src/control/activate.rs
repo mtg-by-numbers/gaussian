@@ -102,7 +102,7 @@ pub use listing::{any_mana, any_mana_bar, list, list_paying, list_paying_bar};
 pub(in crate::control) use listing::{each_mana, pays_by, try_list_with};
 pub(crate) use listing::{try_any_mana_bar, try_list_paying_bar};
 pub(in crate::control) use mana_trigger::unseen as trigger_unseen;
-pub(crate) use mana_trigger::{paying_mana_ability, top_activate_flags};
+pub(crate) use mana_trigger::{hears, paying_mana_ability, tapped_source, top_activate_flags};
 pub(in crate::control) use pay::{own_way, pay_with, refused};
 pub(in crate::control) use plain::Memo as PlainMemo;
 pub use potential::Left;
