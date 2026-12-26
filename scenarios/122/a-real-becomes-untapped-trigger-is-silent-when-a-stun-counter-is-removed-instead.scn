@@ -1,0 +1,62 @@
+# A stun counter removed in place of the untap is no untap (CR 122.1d): a real creature (Oracle id
+# 45d939d1-e9ca-4b4b-a0a9-59b936210a5b) that gains 2 life whenever it becomes untapped, and a real
+# artifact (Oracle id 03efb4f3-b8e2-4441-824f-886dc40712c4) that hears any permanent, stay silent
+# while the counter goes, in the untap step and for an untap effect. Without a counter the next
+# untap is heard by both.
+scenario a-real-becomes-untapped-trigger-is-silent-when-a-stun-counter-is-removed-instead
+cites 122.1d
+source cr-rule 122.1d
+seats 2
+format duel
+tag trigger status oracle
+def "Card A" oracle 45d939d1-e9ca-4b4b-a0a9-59b936210a5b
+def "Card C" oracle 03efb4f3-b8e2-4441-824f-886dc40712c4
+def "Tide Hand" oracle 22c044ad-77d7-4c93-953d-e2daa9686ff7
+
+[setup]
+card p1 battlefield "Card A" as @a tapped counter stun 2
+card p1 battlefield "Card C" as @mill
+card p1 battlefield "Tide Hand" as @hand
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 end
+priority p2
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+tapped @a
+counter @a stun 1
+events TriggerPend 0
+decision p1 priority upkeep
+
+[actions]
+p1 activate @hand target @a
+p1 pass
+p2 pass
+
+[expect]
+tapped @a
+counter @a stun 0
+events TriggerPend 0
+
+[actions]
+p1 op UNTAP @a
+
+[expect]
+untapped @a
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p1 22
+count p1 graveyard 1

@@ -1,0 +1,68 @@
+# A real creature with intimidate (Oracle id 92680de3-6ee2-4b73-b0f5-38383482dcca) becomes untapped:
+# its controller declines {2}{B} and gets nothing, pays at the second untap of the turn and gets one
+# 2/2 token (CR 603.2). Attacked with, it may not be blocked by a creature that is neither an
+# artifact nor shares a colour with it.
+scenario a-real-untap-trigger-declined-makes-no-token
+cites 603.2
+source cr-rule 603.2
+seats 2
+format duel
+tag trigger status oracle
+def "Card L" oracle 92680de3-6ee2-4b73-b0f5-38383482dcca
+def "Bog" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Tide Hand" oracle 22c044ad-77d7-4c93-953d-e2daa9686ff7
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card L" as @z tapped
+card p1 battlefield "Tide Hand" as @hand
+card p2 battlefield "Ash Bear" as @green
+card p2 battlefield "Card L" as @black
+await @tok "2/2"
+card p1 battlefield "Bog" as @l0 tapped
+card p1 battlefield "Bog" as @l1 tapped
+card p1 battlefield "Bog" as @l2 tapped
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 end
+priority p2
+
+[actions]
+p2 pass
+p1 pass
+p1 pass
+p2 pass
+p1 choose no
+
+[expect]
+tokens p1 0
+untapped @l0
+
+[actions]
+p1 op TAP @z
+p1 activate @hand target @z
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose yes
+p1 activate @l0
+p1 activate @l1
+p1 activate @l2
+
+[expect]
+tokens p1 1 creature
+subtype @tok Zombie
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @z p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers
+offered block @black @z
+not-offered block @green @z

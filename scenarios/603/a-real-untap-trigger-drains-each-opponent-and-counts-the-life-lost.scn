@@ -1,0 +1,85 @@
+# Four seats. A real creature (Oracle id 1ea5a8c2-d8c4-4028-b1fe-9951514ea882) becomes untapped
+# twice, in its controller's untap step and by an effect in the same turn: each time each opponent
+# loses 1 life and it gains what was lost, 3 (CR 603.2). A second one that was destroyed with its
+# trigger on the stack still drains; the first one, regenerated for its other ability, is not
+# destroyed.
+scenario a-real-untap-trigger-drains-each-opponent-and-counts-the-life-lost
+cites 603.2
+source cr-rule 603.2
+seats 4
+format commander
+tag trigger status oracle multiplayer
+def "Card G" oracle 1ea5a8c2-d8c4-4028-b1fe-9951514ea882
+def "Tide Hand" oracle 22c044ad-77d7-4c93-953d-e2daa9686ff7
+def "Bog" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Card G" as @g tapped
+card p1 battlefield "Card G" as @g2 tapped
+card p1 battlefield "Tide Hand" as @hand
+card p1 battlefield "Bog" as @s1
+card p1 battlefield "Bog" as @s2
+card p1 battlefield "Bog" as @s3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 op DESTROY @g2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g2 graveyard
+life p1 46
+life p2 38
+life p3 38
+life p4 38
+
+[actions]
+p1 op TAP @g
+p1 activate @hand target @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 49
+life p4 37
+
+[actions]
+p1 activate @g pay @s1 pay @s2 pay @s3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 op DESTROY @g
+
+[expect]
+zone @g battlefield
+tapped @g

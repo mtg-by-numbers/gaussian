@@ -90,6 +90,7 @@ fn carries_group(on: On) -> bool {
         | On::Attacks
         | On::Blocks
         | On::Tapped
+        | On::Untapped
         | On::Cast
         | On::CopiesSpell
         | On::Discard
