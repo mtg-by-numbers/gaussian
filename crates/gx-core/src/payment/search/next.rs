@@ -12,6 +12,8 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "Packed rows".
 
+use gx_state::event::mana;
+
 use super::deep::{Run, deep};
 use super::unit::{at, bits};
 use super::{Ahead, Answer, Ask, End, Pos, SEEN, Search, Told, Why, hard, search, split};
@@ -66,7 +68,7 @@ impl<'a> Next<'a> {
     }
 
     /// The place of row `i` among the first `owe` abilities under way.
-    fn place(&self, owe: u8, i: usize) -> Option<usize> {
+    pub(super) fn place(&self, owe: u8, i: usize) -> Option<usize> {
         let mine = |b: &u64| b >> i & 1 != 0;
         self.begun.iter().take(owe.into()).position(mine)
     }
@@ -82,11 +84,17 @@ impl<'a> Next<'a> {
 #[cold]
 #[inline(never)]
 pub fn search_next(ask: &Ask, next: &Next, real: Option<&mut dyn Real>) -> Told {
+    let limit = |why| Told {
+        answer: Answer::Limit(why),
+        positions: 0,
+    };
     if next.begun.len() > BEGUN {
-        return Told {
-            answer: Answer::Limit(Why::Size),
-            positions: 0,
-        };
+        return limit(Why::Size);
+    }
+    // One use adds units of at most three kinds, and what it adds now has to find room now.
+    let free = ask.state.pool.iter().filter(|&&c| mana::count(c) == 0);
+    if next.first.is_some() && free.count() < 3 {
+        return limit(Why::Pool);
     }
     let mut plan = Plan::EMPTY;
     let Some(real) = real else {

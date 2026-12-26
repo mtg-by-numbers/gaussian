@@ -481,7 +481,8 @@ impl Search<'_, '_> {
         };
         for i in bits(rows & first).chain(bits(rows & !first)) {
             let r = at(&self.seat.row, i);
-            if self.useful(&r)
+            // What is under way is paid for, whatever it adds.
+            if (self.useful(&r) || self.next.place(p.owe, i).is_some())
                 && self.may(&r, &p.s) != May::No
                 && self.can_be_next(p, i, r.obj)
                 && !self.like.later(self.seat, &p.s, r.obj)

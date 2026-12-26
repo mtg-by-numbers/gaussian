@@ -28,6 +28,7 @@ pub fn answer_from(ask: &Ask, from: &[Place], most: usize) -> Option<Slow> {
     let mut t = Try {
         ask,
         given: from.iter().map(|p| p.1.len()).max().unwrap_or(0),
+        one: from.iter().flat_map(|p| p.1.clone()).collect(),
         seen: BTreeSet::new(),
         most,
         open: helps_open(ask),
@@ -132,6 +133,8 @@ struct Try<'a> {
     ask: &'a Ask<'a>,
     /// How many abilities were under way at the start.
     given: usize,
+    /// Their rows.
+    one: Vec<u8>,
     seen: BTreeSet<Vec<u32>>,
     most: usize,
     open: bool,
@@ -295,8 +298,10 @@ impl Try<'_> {
             let of = |r: &Row| (r.obj, r.ability);
             let mut inside = begun.iter().map(|&b| &seat.rows()[usize::from(b)]);
             if inside.any(|b| of(b) == of(r)) {
-                self.limits |= several(seat, r);
-                if !self.loose || !several(seat, r) {
+                // What is under way from the start is one ability, whatever its row may stand for.
+                let vague = several(seat, r) && !self.one.contains(&i);
+                self.limits |= vague;
+                if !self.loose || !vague {
                     continue;
                 }
             }
