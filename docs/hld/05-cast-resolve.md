@@ -1483,9 +1483,11 @@ boards of real cards is counted by `offers --boards --windows --judged`.
 ##### Who asks the judge
 
 **The listing** (`question::ask::{cast, activation}`) asks where its walk over the sources finds too
-little mana for a play and could be wrong: a cost looked at a permanent another could use, or the walk
-left something out (`Met::contested`), and all sources together make enough (`question::reach`). The
-walk gives each permanent to one cost only, in the order it meets them. On a yes the play is listed.
+little mana for a play and could be wrong: a cost looked at a permanent another could use, the mana
+abilities could use up all the life there is, or the walk left something out (`Met::contested`), and all
+sources together make enough (`question::reach`). The walk gives each permanent to one cost only, in the
+order it meets them, and counts no life that a mana ability gives. So it leaves out one that costs more life
+than there is, and notes it: another can give the life first (CR 119.4, 601.2g). On a yes the play is listed.
 An ability that works from a hand or a graveyard (cycling) is asked about like any other, and so is a
 cast from the graveyard with flashback or aftermath (`question::ask::from_yard`, CR 702.34a, 702.127a), by the way to cast that the listing tests (`cast::Way`).
 It is not asked where that no is sure (`mana::lacks`): the whole supply, with the yield of every mana ability that costs
