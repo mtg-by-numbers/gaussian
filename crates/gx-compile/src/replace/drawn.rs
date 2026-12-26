@@ -1,8 +1,6 @@
 //! `gx-compile::replace::drawn`: the row of a draw that becomes no draw, more
-//! draws, more draws with a loss of life, or a win (CR 104.2b, 121.6, 614.11).
-//!
-//! The arguments are those of `gx_view::repl_index::drawn`; `gx-core`'s table test
-//! compares them.
+//! draws, more draws with a loss of life, or a win (CR 104.2b, 121.6, 614.11),
+//! using `gx_prog::repl::drawn`.
 //!
 //! Design: [07-replacement.md](../../../../docs/hld/07-replacement.md).
 
@@ -10,12 +8,8 @@ use super::{ReplDef, class, filter, kind, less, qual, routine};
 use crate::filter::Refusal;
 use gx_ir::ability::DrawnInstead;
 use gx_ir::filter::PlayerSet;
+pub use gx_prog::repl::drawn::{AND_LOSE, WIN};
 
-/// The argument of a `GAIN_INSTEAD` on a draw whose player wins the game.
-pub const WIN: u16 = 0xFFE;
-/// The bit of a `GAIN_INSTEAD` on a draw whose player draws cards and loses life:
-/// the number of cards from bit 4, the life below it.
-pub const AND_LOSE: u16 = 0x800;
 /// The most cards one replaced draw may become.
 pub const MOST: u8 = 7;
 

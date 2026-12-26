@@ -26,6 +26,7 @@ pub mod op;
 pub mod part;
 pub mod player_rule;
 pub mod rare;
+pub mod repl;
 pub mod spell;
 pub mod spell_legs;
 pub mod subtype_kinds;

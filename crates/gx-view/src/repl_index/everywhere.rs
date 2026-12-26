@@ -11,23 +11,11 @@
 //! slot outside the battlefield, and no entry beyond a source that carries the
 //! filter.
 
-use super::{ReplDef, filter, flags, routine};
+use super::{ReplDef, filter, flags};
 use crate::ce::part::Program;
+pub use gx_prog::repl::everywhere::*;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::{self, status};
-
-/// A [`routine::ZONE_REPL`] argument flag for dredge (CR 702.52a): low byte is N.
-pub const DREDGE: u16 = 0x100;
-
-/// Whether routine id `id` is a dredge `ZONE_REPL` rewrite (CR 702.52a).
-pub const fn is_dredge(id: u16) -> bool {
-    routine::form(id) == routine::ZONE_REPL && routine::arg(id) & DREDGE != 0
-}
-
-/// The dredge count N carried in a dredge routine id (`DREDGE | N`).
-pub const fn dredge_n(id: u16) -> usize {
-    (routine::arg(id) & 0xFF) as usize
-}
 
 /// Entry flags for `def` (clears `OPTIONAL` under engine point `dredge-mandatory`).
 pub(super) fn entry_flags(def: &ReplDef) -> u8 {

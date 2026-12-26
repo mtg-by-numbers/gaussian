@@ -40,7 +40,7 @@ pub const fn commander_def() -> ReplDef {
 
 /// Affected filter [`commander_draw_def`] names: the `Draw` whose card (the
 /// row's `a`, named by phase 1) is the source.
-pub const DRAWN_SELF: u16 = 30;
+pub use super::filter::DRAWN_SELF;
 
 /// The bit of [`ReplIndex::zq`](super::ReplIndex::zq) past every zone class
 /// that says some entry is a [`commander_draw_def`]: a `Draw` row need not

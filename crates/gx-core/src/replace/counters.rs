@@ -11,15 +11,9 @@
 
 use super::{Affected, Event, K, ReplError, Rows, affected, amount, result};
 use gx_state::event::EmitStore;
-use gx_view::repl_index::routine;
-
-/// A `PREVENT` of all the damage that also removes one +1/+1 counter (CR 615.5);
-/// never a real amount, those fit a byte. The compile's `routine` has the same.
-const ALL_REMOVE_COUNTER: u16 = 0xFFE;
-/// A `PREVENT` of all the damage that also puts a +1/+1 counter for each damage.
-const ALL_PUT_COUNTERS: u16 = 0xFFD;
-/// A `PREVENT` of all the damage that also removes one +1/+1 counter for each damage.
-const ALL_REMOVE_THAT_MANY: u16 = 0xFF9;
+use gx_view::repl_index::routine::{
+    self, ALL_PUT_COUNTERS, ALL_REMOVE_COUNTER, ALL_REMOVE_THAT_MANY,
+};
 
 /// Applies counter kind `kind`'s "remove a counter instead" to row `at`
 /// (CR 122.1c): the row is replaced by the removal of one counter from the

@@ -4,9 +4,9 @@
 //!
 //! Each compiled `gx_compile::replace::ReplDef` is one
 //! [`gx_view::repl_index::ReplDef`], its event kind mapped from the compile
-//! code onto the catalogue's `EventKind` and every other field copied. The
-//! two tables' codes are separate (`gx-compile` has no `gx-view` edge), so
-//! the `const` asserts below hold them equal.
+//! code onto the catalogue's `EventKind` and every other field copied. Event
+//! kind ordinals and `ZoneClass` bits stay separate (`gx-compile` has no
+//! `gx-state` edge), so the `const` asserts below hold them equal.
 //!
 //! Cost: the lists are built once with the program; a read is two vector
 //! indexes. A card with no definition answers an empty slice.
@@ -18,38 +18,14 @@ use gx_compile::layout::Row;
 use gx_compile::replace as c;
 use gx_state::event::EventKind;
 use gx_state::zone::ZoneClass;
-use gx_view::repl_index::{ReplDef, class, filter, flags, program, qual, routine};
+use gx_view::repl_index::ReplDef;
 
 const _: () = assert!(c::kind::DAMAGE_DEALT == EventKind::DamageDealt as u8);
 const _: () = assert!(c::kind::GAIN_LIFE == EventKind::GainLife as u8);
 const _: () = assert!(c::kind::ZONE_MOVE == EventKind::ZoneMove as u8);
 const _: () = assert!(c::kind::SEAT_LEAVES == EventKind::SeatLeaves as u8);
 const _: () = assert!(c::kind::GAME_OVER == EventKind::GameOver as u8);
-const _: () = assert!(c::filter::OPPONENT_NONTOKEN_CREATURE == filter::OPPONENT_NONTOKEN_CREATURE);
-const _: () = assert!(c::routine::EXILE_RIDER == routine::EXILE_RIDER);
-const _: () = assert!(c::routine::DROP == routine::DROP);
 const _: () = assert!(c::DIE == 1 << ZoneClass::Die as u16);
-const _: () = assert!(c::class::CANT == class::CANT);
-const _: () = assert!(c::class::OTHER == class::OTHER);
-const _: () = assert!(c::flags::PREVENTION == flags::PREVENTION);
-const _: () = assert!(c::qual::ANY == qual::ANY);
-const _: () = assert!(c::qual::LOST == qual::LOST);
-const _: () = assert!(c::qual::COMBAT == qual::COMBAT);
-const _: () = assert!(c::qual::WON == qual::WON);
-const _: () = assert!(c::filter::ANY == filter::ANY);
-const _: () = assert!(c::filter::SELF == filter::SELF);
-const _: () = assert!(c::filter::YOU == filter::YOU);
-const _: () = assert!(c::filter::OPPONENT == filter::OPPONENT);
-const _: () = assert!(c::filter::NON_SUBTYPE_CREATURE == filter::NON_SUBTYPE_CREATURE);
-const _: () = assert!(c::filter::PROGRAM == program::PROGRAM);
-const _: () = assert!(c::filter::PLAYER_BIT == program::PLAYER_BIT);
-const _: () = assert!(c::filter::PLAYER_YOU == program::PLAYER_YOU);
-const _: () = assert!(c::filter::PLAYER_OPPONENT == program::PLAYER_OPPONENT);
-const _: () = assert!(c::filter::PLAYER_ANY == program::PLAYER_ANY);
-const _: () = assert!(c::routine::SHIELD == routine::SHIELD);
-const _: () = assert!(c::routine::PREVENT == routine::PREVENT);
-const _: () = assert!(c::routine::ADD == routine::ADD);
-const _: () = assert!(c::routine::ALL == routine::ALL);
 
 /// The replacement definitions of every card, by card id - 1.
 pub struct Replaces {
