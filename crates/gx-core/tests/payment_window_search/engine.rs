@@ -16,7 +16,9 @@ use gx_prog::spell::{Ability, GENERIC, Leg, Pips, Spell, leg, mana_bit};
 use gx_prog::spell_legs::EXILE_FROM_GRAVEYARD;
 use gx_state::event::{Event, EventKind, emit::set_decision, mana};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
-use gx_state::{journal::NoJournal, rng::Xoshiro256, scratch::n4::Scratch, store::n4};
+use gx_state::event::emit::open_mark;
+use gx_state::journal::{NoJournal, Undo};
+use gx_state::{rng::Xoshiro256, scratch::n4::Scratch, store::n4};
 use gx_view::ce::part::{Face, Part, Program, Static, features::Features, static_cond};
 
 #[path = "battle.rs"]
@@ -591,6 +593,42 @@ impl Payment {
         };
         to.asked = asked;
         Ok(to)
+    }
+
+    /// Undo marks open at `at`.
+    pub fn marks(at: &Spot) -> usize {
+        at.g.mark_buffer.open_marks()
+    }
+
+    /// The codes listed at `at` to a search that has opened an undo mark of its own there.
+    pub fn list_marked(&mut self, at: &Spot) -> Vec<u32> {
+        let mut to = at.clone();
+        open_mark::<Undo, (), St>(&mut *to.g, &()).unwrap();
+        let (mut src, mut log) = (StoreRng, ());
+        let mut env = Env::new(&mut src, &self.book, &mut *self.x);
+        let mut cx: Ctx<'_, '_, Undo, (), St, StoreRng> = Ctx::new(&mut *to.g, &mut *to.d, &mut log, &mut env);
+        let f = cx.frame(at.asked.frame).unwrap();
+        let n = legal::fill(&mut cx, f, at.asked.kind);
+        (0..n).map(|i| legal::nth(&mut cx, f, at.asked.kind, i).unwrap()).collect()
+    }
+
+    /// The question after answer `i` at `at`, given by such a search: its kind and how many answers it has.
+    pub fn answer_marked(&mut self, at: &Spot, i: usize) -> Result<(DecisionKind, u16), String> {
+        let mut to = at.clone();
+        open_mark::<Undo, (), St>(&mut *to.g, &()).unwrap();
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &self.book, &mut *self.x);
+        let (g, d, tag) = (&mut *to.g, &mut *to.d, at.asked.tag);
+        match apply::<Undo, (), St, StoreRng>(g, d, &mut (), &mut env, tag, i as u16) {
+            Ok(Outcome::Decision(asked)) => Ok((asked.kind, asked.count)),
+            o => Err(format!("answer {i} of {:?} is refused: {o:?}", at.asked)),
+        }
+    }
+
+    /// The question after answer `i` at `at`, as [`Self::answer_marked`] says it.
+    pub fn answer_first(&mut self, at: &Spot, i: usize) -> (DecisionKind, u16) {
+        let to = self.answer_one(at, i).unwrap_or_else(|e| panic!("{e}"));
+        (to.asked.kind, to.asked.count)
     }
 
     /// What the judge says of the cast at `at`, which is not begun.

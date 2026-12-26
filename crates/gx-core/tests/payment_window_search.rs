@@ -45,6 +45,8 @@ mod attack;
 mod budget;
 #[path = "payment_window_search/counters.rs"]
 mod counters;
+#[path = "payment_window_search/deep.rs"]
+mod deep;
 #[path = "payment_window_search/drum.rs"]
 mod drum;
 #[path = "payment_window_search/engine.rs"]
