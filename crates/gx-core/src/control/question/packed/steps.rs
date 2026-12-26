@@ -148,6 +148,15 @@ pub fn make<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     run(cx, seat, &way.log).map(|r| r.0)
 }
 
+/// Uses the source of plain mana `at`, a slot and an ability, which asks nothing.
+pub fn tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    at: (u16, u8),
+) -> Result<Went, StepError> {
+    real::one(cx, seat, at, &mut |_, _, _| Ok(None), None)
+}
+
 /// What a plan has for the play itself once its mana abilities are used, by slots.
 #[derive(Clone, Copy)]
 pub struct Way {
@@ -213,6 +222,42 @@ pub fn help<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return picks(cx, f, opened, way.delve);
     }
     Ok(true)
+}
+
+/// Whether the payment around the mana ability in frame `f`, whose mana is in the pool of `seat`, can be
+/// finished after it (CR 601.2g, 605.3a): the rules code makes the rest of the ability, with the first pick
+/// that each list has, and the search is asked about what stands then. False where that is not known.
+#[cold]
+#[inline(never)]
+pub fn finishes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+) -> Result<bool, StepError> {
+    let Some(around) = cx.frame(f.below) else {
+        return Ok(false);
+    };
+    real::within(cx, |cx| {
+        let went = real::ended(cx, f, &mut |cx, top, ask| {
+            let mut buf = [0u32; LIST];
+            let mut sink = Sink::head(&mut buf);
+            legal::try_enumerate(cx, top, ask.kind, &mut sink)?;
+            let n = (sink.count() as usize).min(LIST);
+            let list = buf.get(..n).unwrap_or(&[]);
+            Ok(ended(list).or_else(|| list.first().copied()))
+        })?;
+        if went != Went::Done {
+            return Ok(false);
+        }
+        let mut said = [
+            Of::Window(around),
+            Of::Rest(around, Without::Unknown),
+            Of::Rest(around, Without::Others),
+        ]
+        .into_iter()
+        .filter_map(|of| ask(cx, seat, of).ok());
+        Ok(said.next().is_some_and(|(_, way)| way.is_some()))
+    })
 }
 
 /// Answers the pick list that `opened` above frame `f` with the objects `set`, as far as it has them.

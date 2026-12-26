@@ -130,6 +130,52 @@ pub(in crate::control) fn cost_leg<
     super::splice_legs::current(cx, f, o, main)
 }
 
+/// Whether `is` holds of every part of the cost of the cast in frame `f` that is paid after its mana: its
+/// own, and those of the cards spliced onto it (CR 601.2h, 702.47a).
+pub(in crate::control) fn each_leg<
+    'a,
+    'e,
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'a, 'e, J, L, G, C>,
+    f: FrameRef,
+    mut is: impl FnMut(&mut Ctx<'a, 'e, J, L, G, C>, &Leg) -> Result<bool, StepError>,
+) -> Result<bool, StepError> {
+    let (o, prog) = (obj(cx, f), cx.env.derive.prog);
+    if let Some(l) = cost_leg(cx, f, o)
+        && !is(cx, &l)?
+    {
+        return Ok(false);
+    }
+    for i in 0..super::super::resolve::splice::count(cx.g, o) {
+        if let Some(l) = super::splice_legs::leg_of(cx.g, prog, o, i)
+            && !is(cx, &l)?
+        {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// Whether `seat` can pay the part `l` of the cost of the cast in frame `f` as the board is (CR 118.3).
+pub(in crate::control) fn payable<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+    l: &Leg,
+) -> Result<bool, StepError> {
+    let o = obj(cx, f);
+    super::required_cost::leg_payable(cx, o, seat, l)
+}
+
 /// The life the cast in frame `f` still pays after its mana (CR 119.4, 601.2h): its
 /// symbols announced as life, its own cost part and those of the cards spliced onto it.
 /// 0 for a frame that is no cast at its mana stage.

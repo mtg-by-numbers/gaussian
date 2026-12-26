@@ -184,8 +184,7 @@ pub(in crate::control) fn one<
     let Some(ab) = activate::ability_of(cx.g, &*cx.d, prog, slot, i) else {
         return Ok(Went::Fails);
     };
-    let random = |l: &gx_prog::spell::Leg| l.kind == gx_prog::spell::leg::DISCARD_RANDOM;
-    if unseen(ab.effect.ops) || ab.costs.iter().any(random) {
+    if hides(&ab) {
         return Ok(Went::Unseen);
     }
     let depth = cx.g.regions().control.depth;
@@ -209,6 +208,41 @@ pub(in crate::control) fn one<
     }
     cx.set_pc(f.at, stage::PAY)?;
     run(cx, depth, say)
+}
+
+/// Makes the rest of the mana ability in frame `f`, which is on top and whose mana is in the pool. Only
+/// inside [`within`].
+pub(in crate::control) fn ended<
+    'a,
+    'e,
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'a, 'e, J, L, G, C>,
+    f: super::FrameRef,
+    say: &mut Say<'_, 'a, 'e, J, L, G, C>,
+) -> Result<Went, StepError> {
+    let Some(ab) = activate::frame_ability(cx, f) else {
+        return Ok(Went::Fails);
+    };
+    if hides(&ab) {
+        return Ok(Went::Unseen);
+    }
+    let depth = cx.g.regions().control.depth.saturating_sub(1);
+    // The mark that it has in the game stays for the game (`activate::begin_bare` starts one without).
+    let at = usize::from(f.at) + activate::FLAGS;
+    let flags = cx.read(at, 1) & !u64::from(activate::flag::MARKED);
+    cx.set(at, 1, flags)?;
+    cx.set_pc(f.at, activate::stage::PAY)?;
+    run(cx, depth, say)
+}
+
+/// Whether something of `ab` is random or hidden.
+fn hides(ab: &gx_prog::spell::Ability<'_>) -> bool {
+    let random = |l: &gx_prog::spell::Leg| l.kind == gx_prog::spell::leg::DISCARD_RANDOM;
+    unseen(ab.effect.ops) || ab.costs.iter().any(random)
 }
 
 /// Runs the frames above `depth` until they are gone.
