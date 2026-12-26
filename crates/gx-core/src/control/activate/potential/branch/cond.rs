@@ -138,15 +138,16 @@ fn reg_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // that leaves its total in the accumulator: read it, or step over the
         // whole loop when `r` is not what it writes.
         if op.is(Opcode::Next)
-            && let Some(f) = fold_at(ops, pc)
+            && let Some(l) = Whole::at(ops, pc)
         {
-            if r == f.acc {
-                return fold_value(cx, consts, who, &f);
+            let (head, acc, inner) = l.regs();
+            if r == acc {
+                return l.value(cx, consts, who);
             }
-            if r == f.obj || r == f.val {
+            if inner.contains(&r) {
                 return None;
             }
-            pc = f.head;
+            pc = head;
             continue;
         }
         if is_flow_op(&op) || op.is(Opcode::Ret) || op.is(Opcode::Return) {
@@ -158,6 +159,42 @@ fn reg_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     None
+}
+
+/// A loop that is read whole: it leaves one number and does nothing else.
+enum Whole {
+    /// The greatest or the sum of a property.
+    Fold(Fold),
+    /// How many objects there are but the source.
+    Others(Others),
+}
+
+impl Whole {
+    /// The one whose `NEXT` is at `next`.
+    fn at(ops: &[Op], next: usize) -> Option<Self> {
+        let fold = fold_at(ops, next).map(Self::Fold);
+        fold.or_else(|| others_at(ops, next).map(Self::Others))
+    }
+
+    /// Where it starts, the register it leaves the number in, and those that hold nothing after it.
+    const fn regs(&self) -> (usize, u8, [u8; 2]) {
+        match self {
+            Self::Fold(f) => (f.head, f.acc, [f.obj, f.val]),
+            Self::Others(o) => (o.head, o.acc, [o.obj, o.same]),
+        }
+    }
+
+    fn value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        consts: &[u32],
+        who: Who<'_>,
+    ) -> Option<u32> {
+        match self {
+            Self::Fold(f) => fold_value(cx, consts, who, f),
+            Self::Others(o) => others_value(cx, consts, who, o),
+        }
+    }
 }
 
 /// A pure fold loop as `gx-compile::routine::arith` emits it for `Expr::Most`
@@ -234,6 +271,78 @@ pub(super) fn fold_end(ops: &[Op], head: usize) -> Option<usize> {
     };
     let end = usize::from(end);
     (fold_at(ops, end.checked_sub(1)?)?.head == head).then_some(end)
+}
+
+/// A loop that counts the objects of a filter but the source, as `gx-compile` emits it for "another"
+/// (CR 109.5):
+///
+/// ```text
+/// head-1: LOAD acc, #0
+/// head:   FOR_EACH_OBJ obj, #filter, #end
+///         EQ same, obj, source
+///         JUMP_IF_NOT same, #add
+///         JUMP #next
+/// add:    ADD acc, acc, #1
+/// next:   NEXT #head            ; end = next + 1
+/// ```
+struct Others {
+    head: usize,
+    acc: u8,
+    obj: u8,
+    same: u8,
+    filter: usize,
+}
+
+/// The loop of [`Others`] whose `NEXT` is at `next`, when its ops are exactly that shape.
+fn others_at(ops: &[Op], next: usize) -> Option<Others> {
+    let ins = |pc: usize| Instr::decode(*ops.get(pc)?).ok().map(|i| (i.op, i.args));
+    let head = next.checked_sub(5)?;
+    let to = |pc: usize| Arg::Imm(pc as u16);
+    let (Opcode::ForEachObj, [Arg::Reg(obj), Arg::Imm(k), end]) = ins(head)? else {
+        return None;
+    };
+    let (Opcode::Load, [Arg::Reg(acc), Arg::Imm(0), _]) = ins(head.checked_sub(1)?)? else {
+        return None;
+    };
+    let (Opcode::Eq, [Arg::Reg(same), a, b]) = ins(head + 1)? else {
+        return None;
+    };
+    let regs = acc != obj && acc != same && obj != same;
+    let own = (a, b) == (Arg::Reg(obj), Arg::Ctx(OpCtx::Source));
+    let (skip, over, add, back) = (ins(head + 2)?, ins(head + 3)?, ins(head + 4)?, ins(next)?);
+    let shape = end == to(next + 1)
+        && (skip.0, skip.1[0], skip.1[1]) == (Opcode::JumpIfNot, Arg::Reg(same), to(head + 4))
+        && (over.0, over.1[0]) == (Opcode::Jump, to(next))
+        && add == (Opcode::Add, [Arg::Reg(acc), Arg::Reg(acc), Arg::Imm(1)])
+        && (back.0, back.1[0]) == (Opcode::Next, to(head));
+    (regs && own && shape).then_some(Others {
+        head,
+        acc,
+        obj,
+        same,
+        filter: usize::from(k),
+    })
+}
+
+/// The index just past the loop headed at `head`, when it is one of [`Others`].
+pub(super) fn others_end(ops: &[Op], head: usize) -> Option<usize> {
+    let next = head + 5;
+    others_at(ops, next).map(|_| next + 1)
+}
+
+/// How many objects the loop counts.
+fn others_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    consts: &[u32],
+    (seat, me, gone, tap): Who<'_>,
+    o: &Others,
+) -> Option<u32> {
+    let (me, mut out) = (me?, gone.copied().unwrap_or([0; SLOT_WORDS]));
+    *out.get_mut(usize::from(me) / 32)? |= 1 << (me % 32);
+    let mut n = 0u32;
+    let who = (seat, Some(me), Some(&out), tap);
+    scan(cx, consts, who, o.filter, |_| n = n.saturating_add(1))?;
+    Some(n)
 }
 
 /// What the fold leaves in its accumulator: the greatest (signed, from 0) or

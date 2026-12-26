@@ -546,12 +546,13 @@ impl Search<'_, '_> {
         false
     }
 
-    /// Whether a use of `r` can be good for anything: its mana, or a card that it moves.
+    /// Whether a use of `r` can be good for anything: its mana, life, or a card that it moves.
     fn useful(&self, r: &Row) -> bool {
         let picks = at(&self.seat.pick, usize::from(r.pick).wrapping_sub(1));
         r.has(flag::OPEN)
             || self.open && self.seat.open(r, Set::MAX)
             || self.gain_of(r.add).any_use()
+            || self.like.life && r.takes() < 0
             || self.like.moves(self.seat, r.own(), bit(r.obj))
             || r.n != 0 && self.like.moves(self.seat, r.picked(), picks)
     }

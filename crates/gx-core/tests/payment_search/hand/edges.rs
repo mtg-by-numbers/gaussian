@@ -728,3 +728,63 @@ fn uses_and_positions_limits() {
     assert_eq!(b, Answer::Limit(Why::Positions));
     assert_eq!(w, Answer::Limit(Why::Positions));
 }
+
+/// CR 119.3, 119.4, 601.2g, 605.3b.
+/// Obj 0 has Row 0: {T}: Add {G}, and its player gains 1 life. Obj 1 has Row 1: {T}, Pay 2 life: Add {G}{G}.
+/// (a) Total = {G} and 3 life, only Row 0: with 2 life Yes; with 1, No.
+/// (b) Total = {G}{G}{G}, both rows: with 1 life Row 0 first, then Row 1: Yes; with 0, No.
+/// (c) Total = {G} and 2 life, with 1 life, where Row 0 adds {W}: No; with {G} in the pool: Yes.
+#[test]
+fn a_source_that_gives_life_pays_for_life() {
+    let mut seat = Seat::NONE;
+    seat.key = 1;
+    seat.objs = 2;
+    seat.field = 0b11;
+    seat.yields = 3;
+    seat.add[0].words[0] = w_word(G, 1);
+    seat.add[1].words[0] = w_word(G, 2);
+    seat.add[2].words[0] = w_word(W, 1);
+    seat.row[0] = Row {
+        obj: 0,
+        add: 1,
+        life: 1u8.wrapping_neg(),
+        flags: flag::TAP | flag::HURTS,
+        ..Row::default()
+    };
+    seat.row[1] = Row {
+        obj: 1,
+        add: 2,
+        life: 2,
+        flags: flag::TAP,
+        ..Row::default()
+    };
+    // Rows, what Row 0 adds, life, {G} in the pool, {G} and life of the total.
+    let boards = [
+        ((1, 1, 2, 0), (1, 3), Answer::Yes),
+        ((1, 1, 1, 0), (1, 3), Answer::No),
+        ((2, 1, 1, 0), (3, 0), Answer::Yes),
+        ((2, 1, 0, 0), (3, 0), Answer::No),
+        ((1, 3, 1, 0), (1, 2), Answer::No),
+        ((1, 3, 1, 1), (1, 2), Answer::Yes),
+    ];
+    for ((rows, add, life, pool), (g, owed), want) in boards {
+        seat.rows = rows;
+        seat.row[0].add = add;
+        let mut state = State {
+            field: 0b11,
+            life,
+            ..State::default()
+        };
+        assert!(pool == 0 || state.add(w_word(G, pool)));
+        let mut total = [0; 8];
+        total[usize::from(G)] = g;
+        let play = Play {
+            life: owed,
+            ..empty_play(total)
+        };
+        let (bare, with, plan) = run_case(&seat, &state, &play, false);
+        let board = (rows, add, life, pool, g, owed);
+        assert_eq!((bare, with), (want, want), "{board:?}");
+        assert!(plan.is_none_or(|r| r == Ok(())), "{board:?}");
+    }
+}

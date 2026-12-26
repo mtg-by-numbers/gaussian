@@ -1696,6 +1696,11 @@ ability) and `payment::table::State` (120 bytes, the position).
 - A total of power (CR 208.1, 602.5b) moves by the powers that leave (`rows::total`): one that is short
   stays short, and one that is met without what could leave stays met. Where an effect works a size out
   from the board, or a mana ability moves counters, nothing is told and the row is open.
+- Life that an ability gives its player is part of its row, as life below 0 (CR 119.3, 119.4): a fixed
+  amount, or one counted from the board, for its player alone or for each player. It pays for life that
+  another step or the play itself takes after it. Such a source keeps a row of its own and is no plain
+  mana, so automatic payment sees what it does. A gain that is replaced, prevented, or hangs on the order of
+  what it is changed by makes the row open.
 - A step of a closed row can still be open, by the object it taps or gives up. A tap is open while
   something reads what is tapped or replaces a tap. A leaving is open while something reads what is
   in the zones, and for an object that gives anything to others (a static ability, a replacement,

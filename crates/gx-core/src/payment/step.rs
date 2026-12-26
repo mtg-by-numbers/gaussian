@@ -194,7 +194,7 @@ impl Seat {
         let used =
             when(late != 0 && self.begun(r), late) | when(gives != 0 && self.begins(r), gives);
         s.tapped |= when(r.has(flag::TAP), own);
-        s.life -= i32::from(r.life);
+        s.life = s.life.saturating_sub(r.takes());
         let cell = usize::from(r.cell).checked_sub(1);
         if r.has(flag::ENERGY) {
             s.energy = s.energy.saturating_sub(r.uses.into());

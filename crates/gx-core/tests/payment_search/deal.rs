@@ -404,7 +404,9 @@ impl Table {
         match d.below(8) {
             0 => r.life = 1 + d.below(2),
             1 => {
-                r.life = 1 + d.below(2);
+                // Every other object gives it.
+                let n = 1 + d.below(2);
+                r.life = if obj & 1 == 0 { n } else { n.wrapping_neg() };
                 r.flags |= flag::HURTS;
             }
             2 => {

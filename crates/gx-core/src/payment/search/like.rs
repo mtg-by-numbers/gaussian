@@ -23,6 +23,8 @@ pub(super) struct Like {
     pub hand: Set,
     /// Those that are of use in the graveyard.
     pub yard: Set,
+    /// Whether life pays for anything.
+    pub life: bool,
 }
 
 impl Like {
@@ -35,6 +37,7 @@ impl Like {
             free: 0,
             hand: 0,
             yard: play.delve,
+            life: false,
         };
         for (i, r) in seat.rows().iter().enumerate() {
             if let Some(s) = out.span.get_mut(usize::from(r.obj)) {
@@ -50,7 +53,9 @@ impl Like {
         for p in play.own {
             out.wants(p.from as u8, p.set);
         }
-        out.free = free(seat, play, rows, help);
+        let wanted = Wanted::new(seat, play, rows, help);
+        out.free = free(seat, rows, &wanted);
+        out.life = wanted.life;
         for x in 0..usize::from(seat.objs).min(OBJS) {
             let same = |&y: &usize| {
                 usize::from(at(&out.kin, y)) == y
@@ -238,8 +243,7 @@ impl Wanted {
 }
 
 /// The rows of `rows` that take nothing which anything else can use.
-fn free(seat: &Seat, play: &Play, rows: u64, help: u64) -> u64 {
-    let wanted = Wanted::new(seat, play, rows, help);
+fn free(seat: &Seat, rows: u64, wanted: &Wanted) -> u64 {
     let free = |&i: &usize| {
         let r = at(&seat.row, i);
         let own = bit(r.obj);
@@ -249,7 +253,7 @@ fn free(seat: &Seat, play: &Play, rows: u64, help: u64) -> u64 {
         let once = r.has(flag::TAP) || goes && seat.field & own != 0;
         let wants = r.has(flag::TAP) && wanted.tap & own != 0 || goes && wanted.here & own != 0;
         let alone = cell.is_none_or(|i| at(&wanted.cells, i) == 1) && !r.has(flag::ENERGY);
-        let plain = r.fee | r.pick == 0 && (r.life == 0 || !wanted.life);
+        let plain = r.fee | r.pick == 0 && (r.takes() <= 0 || !wanted.life);
         plain && alone && once && !wants && !seat.open(&r, 0)
     };
     bits(rows).filter(free).fold(0, |s, i| s | 1 << i)

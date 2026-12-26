@@ -72,6 +72,9 @@ pub(super) fn can<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         if is(Opcode::DealDamage) || is(Opcode::LoseLife) {
             can.does |= by::LIFE | by::SEAT;
         }
+        if is(Opcode::GainLife) {
+            can.does |= by::LIFE;
+        }
         if is(Opcode::AddCounters) || is(Opcode::RemoveCounters) {
             can.does |= by::COUNTER | by::LAND;
         }

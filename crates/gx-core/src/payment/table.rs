@@ -94,8 +94,8 @@ pub mod flag {
     /// The row says only whose ability it is and what picks it has: the rules code makes the step.
     /// [`super::Row::add`] is then 0 and says nothing.
     pub const OPEN: u8 = 1 << 1;
-    /// [`super::Row::life`] is taken by the effect and is no cost: it has not to be there (CR 119.4),
-    /// and is lost all the same.
+    /// [`super::Row::life`] is taken or given by the effect and is no cost: it has not to be there
+    /// (CR 119.4), and is lost all the same.
     pub const HURTS: u8 = 1 << 2;
     /// [`super::Row::uses`] is energy ([`super::State::energy`]); [`super::Row::cell`] is 0.
     pub const ENERGY: u8 = 1 << 3;
@@ -126,7 +126,8 @@ pub struct Row {
     pub pick: u8,
     /// How many objects it picks, all different.
     pub n: u8,
-    /// The life it costs, or takes ([`flag::HURTS`]).
+    /// The life it costs; with [`flag::HURTS`] an `i8`: what its effect takes, below 0 what it gives
+    /// ([`Self::takes`]).
     pub life: u8,
     /// The cell that limits it: a place in [`State::left`], counted from 1; 0 for none. Counters of
     /// one kind on one object, or the uses left of an ability with a limit (CR 602.5b). Rows that
@@ -142,6 +143,15 @@ impl Row {
     /// Whether it has the bit `f`.
     pub const fn has(&self, f: u8) -> bool {
         self.flags & f != 0
+    }
+
+    /// The life that one use takes from the payer; below 0 what it gives.
+    pub const fn takes(&self) -> i32 {
+        if self.has(flag::HURTS) {
+            self.life as i8 as i32
+        } else {
+            self.life as i32
+        }
     }
 
     /// Where its cost puts its source.

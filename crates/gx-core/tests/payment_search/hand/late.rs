@@ -2,7 +2,7 @@
 //! that take plain sources or granted abilities away.
 
 use gx_core::payment::board::Board;
-use gx_core::payment::search::{Answer, Ask, Move, Plan, Use, Why, search_real};
+use gx_core::payment::search::{Answer, Ask, Move, Plan, Use, search_real};
 use gx_core::payment::table::{
     Goes, Made, Plain, Real, Row, Seat, State, Zone, flag,
 };
