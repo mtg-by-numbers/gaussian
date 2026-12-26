@@ -96,3 +96,7 @@
 7620 yes window use 2d92a035 life 3 : 420290d9 68ac061a
 7620 no cast cc7dcb89 life 1 : 20347559 695ce90b
 7620 yes cast cc7dcb89 life 2 : 20347559 695ce90b
+7620 yes cast 333555d6 life 2 : 1b3d7fce 44503105 826d4279
+7620 no cast 333555d6 life 2 : 44503105 826d4279
+7620 yes cast 333555d6 life 1 pool B : 1b3d7fce 23f93411 695ce90b
+7620 no cast 333555d6 life 1 pool B : 23f93411 695ce90b

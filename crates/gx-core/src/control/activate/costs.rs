@@ -200,9 +200,14 @@ pub(super) fn payable_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
             let changes = condition(l.kind) && !requires::stays_off(l);
             changes && steady::of_leg(l) != 0
         };
+        // And life it costs can be gained first (CR 119.4, 601.2g).
+        let mut gains = |l: &Leg| {
+            l.kind == leg::LIFE
+                && super::super::question::twice::beyond(cx.g, seat, super::life_cost(ab))
+        };
         // Engine point (wrong): what cannot be activated now never can.
         let never = gx_state::mutant::on("listing-unready-source-is-never-ready");
-        if !never && ab.costs.iter().any(|l| digs(l) || starts(l)) {
+        if !never && ab.costs.iter().any(|l| digs(l) || starts(l) || gains(l)) {
             cx.env.left_out.note(slot);
         }
     }
