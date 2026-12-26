@@ -19,13 +19,13 @@ impl World {
             c.1 += cost.loyalty;
             (c.1 > 0).then_some(())?;
         }
-        for p in &cost.parts {
-            self.part(s, p)?;
-        }
         if cost.sacrifice {
             let this = self.this;
             self.unpicked(this)?;
             self.put(this, Zone::Yard)?;
+        }
+        for p in &cost.parts {
+            self.part(s, p)?;
         }
         Some(())
     }
@@ -76,11 +76,6 @@ impl World {
                 let v = self.part_pick(s, &from, n)?;
                 v.into_iter().try_for_each(|i| self.put(i, Zone::Yard))
             }
-            Part::DiscardHand => {
-                let v = self.mine(s, Zone::Hand, &Filt::Any)?;
-                self.yard[s] += std::mem::take(&mut self.hand[s]);
-                v.into_iter().try_for_each(|i| self.put(i, Zone::Yard))
-            }
             Part::Sacrifice(n, f) => {
                 let from = self.mine(s, Zone::Field, f)?;
                 let v = self.part_pick(s, &from, n)?;
@@ -103,10 +98,6 @@ impl World {
                 of.retain(|c| c.1 > 0);
                 Some(())
             }
-            Part::Put(k, n) => {
-                let n = self.num(n)?;
-                self.add(self.this, k, n)
-            }
             Part::Energy(n) => {
                 let n = self.num(n)?;
                 let have = self.more.own.get_mut(&(s, "energy".into()))?;
@@ -119,8 +110,25 @@ impl World {
             Part::Move(n, from, to) => {
                 let from = match from {
                     Sel::Field(f) => self.mine(s, Zone::Field, f)?,
-                    Sel::Yard(Who::You, f) => self.mine(s, Zone::Yard, f)?,
-                    Sel::Hand(Who::You, f) if self.hand[s] == 0 => self.mine(s, Zone::Hand, f)?,
+                    Sel::Yard(w, f) if self.one_seat(w) == Some(s) => {
+                        self.mine(s, Zone::Yard, f)?
+                    }
+                    Sel::Hand(w, f) if self.one_seat(w) == Some(s) && self.hand[s] == 0 => {
+                        self.mine(s, Zone::Hand, f)?
+                    }
+                    Sel::Which(..) | Sel::Of(..) => self
+                        .sel(from)?
+                        .into_iter()
+                        .filter(|i| {
+                            let t = &self.things[*i];
+                            let whose = if t.zone == Zone::Field {
+                                t.ctl
+                            } else {
+                                t.owner
+                            };
+                            whose == s
+                        })
+                        .collect(),
                     _ => return None,
                 };
                 let v = self.part_pick(s, &from, n)?;
@@ -177,8 +185,10 @@ impl World {
         }
         let asks = after.asks.split_off(self.asks.len());
         if may && able {
-            // A payment that starts with a choice of objects is turned down there.
-            let first = asks.first().filter(|_| cost.mana.is_empty());
+            // A single-object payment by the ability's controller skips yes/no (CR 608.2d).
+            let first = asks
+                .first()
+                .filter(|a| cost.mana.is_empty() && a.answers.len() == 1 && s == self.you);
             let said = |answers: Vec<String>| match first {
                 Some(a) => Ask {
                     offered: [a.offered.clone(), vec!["done".into()]].concat(),
@@ -202,7 +212,7 @@ impl World {
                 }
             });
             if paid {
-                let rest = asks.iter().cloned().skip(usize::from(first.is_some()));
+                let rest = asks.iter().skip(usize::from(first.is_some())).cloned();
                 let begun = self.asks.clone();
                 *self = after;
                 self.asks = begun.into_iter().chain(rest).collect();

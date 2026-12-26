@@ -26,11 +26,10 @@ pub(super) fn tokens(a: &Value) -> Option<Vec<Op>> {
         ];
         only(r, &read)?;
         let mut keywords = Vec::new();
-        let mut more = false;
         for b in arr_at(r, &["abilities"])? {
             match str_at(b, &["kind"])? {
                 "Keyword" => keywords.push(keyword(b.get("args")?)?),
-                "Activated" => more = true,
+                "Activated" => {}
                 _ => return None,
             }
         }
@@ -57,7 +56,6 @@ pub(super) fn tokens(a: &Value) -> Option<Vec<Op>> {
             size,
             keywords,
             tapped,
-            more,
         };
         Some(Op::Tokens(w.clone(), num(t.get("amount")?)?, token))
     });

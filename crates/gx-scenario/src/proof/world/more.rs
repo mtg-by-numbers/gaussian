@@ -41,7 +41,6 @@ pub struct More {
     pub host: Option<usize>,
     /// Whose turn it is, once it is no longer the turn the case began in.
     pub active: Option<usize>,
-    pub monstrous: bool,
     /// Life gained or lost this turn, and what left the battlefield: its controller, and whether
     /// it went to a graveyard.
     pub(super) lives: Vec<(usize, i64)>,
@@ -103,10 +102,19 @@ impl World {
         let mine = std::mem::replace(&mut self.more.went, went);
         let new = std::mem::replace(&mut self.more.made, made);
         let before = mine.iter().map(|(i, g)| (*i, g - 1)).collect();
-        self.more.notes.insert((Note::Gone, r), before);
         self.more.went.extend(&mine);
         self.more.made.extend(&new);
-        self.more.notes.insert((Note::Come, r), mine);
+        if !mine.is_empty() || !self.more.notes.contains_key(&(Note::Come, r)) {
+            if mine.is_empty()
+                && let Some(chosen) = self.more.notes.get(&(Note::Chosen, r)).cloned()
+            {
+                self.more.notes.insert((Note::Gone, r), chosen.clone());
+                self.more.notes.insert((Note::Come, r), chosen);
+            } else {
+                self.more.notes.insert((Note::Gone, r), before);
+                self.more.notes.insert((Note::Come, r), mine);
+            }
+        }
         self.more.notes.insert((Note::Made, r), new);
         self.more.now = outer;
         Some(())
@@ -122,46 +130,16 @@ impl World {
 
     fn list(&self, s: &Sel, how: How) -> Option<Vec<usize>> {
         Some(match s {
-            Sel::Of(n, r) => {
-                let mut out = Vec::new();
-                for (i, g) in self.more.notes.get(&(*n, *r))? {
-                    match how {
-                        How::Same if self.things[*i].turns != *g => return None,
-                        How::Rest if self.things[*i].turns != *g => {}
-                        _ => out.push(*i),
-                    }
-                }
-                out
-            }
+            Sel::Of(n, r) => self.noted_list(*n, *r, how)?,
             Sel::Nth(s, k) => self.list(s, how)?.into_iter().skip(*k).take(1).collect(),
-            Sel::Which(s, f) => {
-                let mut out = Vec::new();
-                for i in self.list(s, how)? {
-                    if self.is(i, f)? {
-                        out.push(i);
-                    }
-                }
-                out
-            }
+            Sel::Which(s, f) => self.which_list(s, f, how)?,
             Sel::Less(a, b) => {
                 let not = self.list(b, How::Last)?;
                 let mut v = self.list(a, how)?;
                 v.retain(|i| !not.contains(i));
                 v
             }
-            Sel::Still(s, z) => {
-                let z = match z.as_str() {
-                    "Library" => Zone::Library,
-                    "Hand" => Zone::Hand,
-                    "Graveyard" => Zone::Yard,
-                    "Exile" => Zone::Exile,
-                    "Battlefield" => Zone::Field,
-                    _ => return None,
-                };
-                let mut v = self.list(s, How::Rest)?;
-                v.retain(|i| self.things[*i].zone == z);
-                v
-            }
+            Sel::Still(s, z) => self.still_list(s, z)?,
             Sel::Union(all) => {
                 let mut out = Vec::new();
                 for s in all {
@@ -178,6 +156,42 @@ impl World {
             s if how == How::Last => self.sel_any(s)?,
             s => self.sel(s)?,
         })
+    }
+
+    fn noted_list(&self, n: Note, r: u32, how: How) -> Option<Vec<usize>> {
+        let mut out = Vec::new();
+        for (i, g) in self.more.notes.get(&(n, r))? {
+            match how {
+                How::Same if self.things[*i].turns != *g => return None,
+                How::Rest if self.things[*i].turns != *g => {}
+                _ => out.push(*i),
+            }
+        }
+        Some(out)
+    }
+
+    fn which_list(&self, s: &Sel, f: &crate::proof::text::Filt, how: How) -> Option<Vec<usize>> {
+        let mut out = Vec::new();
+        for i in self.list(s, how)? {
+            if self.is(i, f)? {
+                out.push(i);
+            }
+        }
+        Some(out)
+    }
+
+    fn still_list(&self, s: &Sel, z: &str) -> Option<Vec<usize>> {
+        let z = match z {
+            "Library" => Zone::Library,
+            "Hand" => Zone::Hand,
+            "Graveyard" => Zone::Yard,
+            "Exile" => Zone::Exile,
+            "Battlefield" => Zone::Field,
+            _ => return None,
+        };
+        let mut v = self.list(s, How::Rest)?;
+        v.retain(|i| self.things[*i].zone == z);
+        Some(v)
     }
 
     /// The objects a word of [`Sel`] that is no zone and no target names, as they are now.
@@ -202,18 +216,8 @@ impl World {
     pub(super) fn other_number(&self, n: &Num) -> Option<i64> {
         let same = |a: &String, b: &str| a == b;
         Some(match n {
-            Num::Players(w) => self.seats(w)?.len() as i64,
             Num::Named(k) => *self.more.values.get(k)?,
             Num::Life(w) => self.life[self.one_seat(w)?],
-            Num::Part(n, by, up) => {
-                let n = self.num(n)?;
-                (n >= 0 && *by > 0).then_some(())?;
-                if *up { (n + by - 1) / by } else { n / by }
-            }
-            Num::Has(k, w) => {
-                let of = |s: usize| self.more.own.get(&(s, k.clone())).copied().unwrap_or(0);
-                self.seats(w)?.into_iter().map(of).sum()
-            }
             Num::On(k, s) => {
                 let of = |i: usize| -> i64 {
                     let all = self.things[i].counters.iter();
@@ -240,40 +244,23 @@ impl World {
                 }
                 n
             }
-            Num::Party(w) => {
-                let s = self.one_seat(w)?;
-                let roles = ["Cleric", "Rogue", "Warrior", "Wizard"];
-                let may = self
-                    .things
-                    .iter()
-                    .filter(|t| t.zone == Zone::Field && t.ctl == s && t.creature())
-                    .map(|t| roles.map(|r| t.card.subtypes.iter().any(|x| x == r)));
-                party(&may.collect::<Vec<_>>(), 0)
-            }
             _ => return None,
         })
     }
 
     fn past(&self, p: &Past, total: bool) -> Option<i64> {
-        let life = |w: &Who, sign: i64| {
-            let seats = self.seats(w)?;
-            let mine = self.more.lives.iter().filter(|l| seats.contains(&l.0));
-            let all: Vec<i64> = mine.map(|l| l.1 * sign).filter(|n| *n > 0).collect();
-            Some(if total {
-                all.iter().sum()
-            } else {
-                all.len() as i64
-            })
-        };
         match p {
-            Past::Gained(w) => life(w, 1),
-            Past::Lost(w) => life(w, -1),
-            _ if total => None,
-            Past::Left(w) => {
+            Past::Gained(w) => {
                 let seats = self.seats(w)?;
-                let mine = self.more.left.iter().filter(|l| seats.contains(&l.1));
-                Some(mine.count() as i64)
+                let mine = self.more.lives.iter().filter(|l| seats.contains(&l.0));
+                let all: Vec<i64> = mine.map(|l| l.1).filter(|n| *n > 0).collect();
+                Some(if total {
+                    all.iter().sum()
+                } else {
+                    all.len() as i64
+                })
             }
+            _ if total => None,
             Past::Died(f) => {
                 let mut n = 0;
                 for (i, _, dead) in &self.more.left {
@@ -312,7 +299,7 @@ impl World {
         }
     }
 
-    /// How many different types, colours, names, powers or basic land types objects have.
+    /// How many different types, colours or basic land types objects have.
     fn distinct(&self, what: &str, of: &[usize]) -> Option<i64> {
         let mut seen: Vec<String> = Vec::new();
         for i in of {
@@ -320,8 +307,6 @@ impl World {
             match what {
                 "CardTypes" => seen.extend(t.card.types.iter().cloned()),
                 "Colors" => seen.extend(t.card.colours.iter().map(char::to_string)),
-                "Names" => seen.push((!t.card.name.is_empty()).then(|| t.card.name.clone())?),
-                "Powers" => seen.push(t.size()?.0.to_string()),
                 "BasicLandTypes" => {
                     let basic = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
                     let has = t.card.subtypes.iter();
@@ -334,18 +319,4 @@ impl World {
         seen.dedup();
         Some(seen.len() as i64)
     }
-}
-
-/// The most of the four party roles that different creatures can fill (CR 700.8a).
-fn party(may: &[[bool; 4]], role: usize) -> i64 {
-    if role == 4 {
-        return 0;
-    }
-    let mut best = party(may, role + 1);
-    for k in (0..may.len()).filter(|k| may[*k][role]) {
-        let mut rest = may.to_vec();
-        rest.remove(k);
-        best = best.max(1 + party(&rest, role + 1));
-    }
-    best
 }

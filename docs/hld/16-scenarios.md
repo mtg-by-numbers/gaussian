@@ -1547,7 +1547,7 @@ listed) is the engine's own, so these cases do not judge it.
 | `proof-spell` | an instant or sorcery with one spell ability, each of its modes in turn; with kicker paid and not, and again from the graveyard with flashback | `ResolvingSpellDoesNothing` |
 | `proof-enters` | a permanent with one ability that triggers as it enters | `ResolvingAbilityDoesNothing` |
 | `proof-activated` | a permanent on the battlefield, each activated ability in turn, its cost paid; and one that works only in the hand or the graveyard | `ResolvingAbilityDoesNothing` |
-| `proof-triggers` | a permanent on the battlefield, each ability in turn that triggers on a step, an attack, combat damage, a death, a permanent that enters, a spell or life gained | `ResolvingAbilityDoesNothing` |
+| `proof-triggers` | a permanent on the battlefield, each ability in turn that triggers on a step, an attack, combat damage, a death, a permanent that enters or a spell | `ResolvingAbilityDoesNothing` |
 | `proof-mana` | a permanent tapped for mana, each way in turn, and what the pool then pays for | `ManaAbilityAtPriorityProducesNothing` |
 
 | `proof-stands` | a permanent that enters tapped or with counters, or whose static abilities change sizes, colours, types or keywords; where a condition decides, once with it and once without | the wrong lowerings below |
@@ -1555,10 +1555,10 @@ listed) is the engine's own, so these cases do not judge it.
 
 The first two wrong engines finish the object without following its text (an engine point in
 `gx-core::control::resolve`), so a case that passes under one checked only that the card was
-played. Four **wrong lowerings** (`gx-front::lower::misread`) test the other half:
-`AmountsReadOneHigher` lowers every written number one too high, and `OpponentsReadAsEveryone`
-lowers "your opponents" as every player, `CountsReadOneHigher` lowers how many objects are chosen,
-looked at or made one too high, and `KeywordsUnread` lowers a card without its keywords. The model follows the same misread text, which says for
+played. Three **wrong lowerings** (`gx-front::lower::misread`) test the other half:
+`AmountsReadOneHigher` lowers every written number one too high, `OpponentsReadAsEveryone`
+lowers "your opponents" as every player, and `KeywordsUnread` lowers a card without its keywords
+and source-only combat or untap rules. The model follows the same misread text, which says for
 each case whether a stated fact would change; every case where one would must fail. The choices of
 a case are picked so that a wrong number shows where the board allows it (damage goes to an object
 that survives it).

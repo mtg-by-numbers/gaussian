@@ -9,11 +9,6 @@ use crate::proof::text::{Act, Filt, Num, Op, Place, Sel, Token, Who};
 impl World {
     /// Follows one instruction. `None`: something this model does not know.
     pub(super) fn step(&mut self, o: &Op) -> Option<()> {
-        let r = self.step_in(o); // WHY
-        if r.is_none() && std::env::var_os("GX_WHY").is_some() { super::super::why(&format!("op {o:?}")); } // WHY
-        r // WHY
-    } // WHY
-    fn step_in(&mut self, o: &Op) -> Option<()> { // WHY
         match o {
             Op::Draw(w, n) => self.top(w, n, Zone::Hand),
             Op::Mill(w, n) => self.top(w, n, Zone::Yard),
@@ -28,7 +23,7 @@ impl World {
                 self.run(&super::library::optional(ops)?)
             }
             // One question with three answers.
-            Op::May(ops) if matches!(ops[..], [Op::Do(Act::TapOrUntap(_))]) => self.run(ops),
+            Op::May(ops) if tap_or_untap(ops) => self.run(ops),
             Op::May(ops) => {
                 self.asks.push(Ask {
                     seat: self.you,
@@ -74,12 +69,16 @@ impl World {
                 there.then(|| self.more.host = Some(v[0]))
             }
             Op::Regenerate(s) => self.regenerate(s),
-            Op::Later(end, ops) => {
-                self.more.shields.push(Shield::Later(*end, ops.clone()));
+            Op::Later(ops) => {
+                self.more.shields.push(Shield::Later(ops.clone()));
                 Some(())
             }
             Op::Return(s) => {
-                let v = self.sel(s)?;
+                let v: Vec<(usize, Zone)> = self
+                    .sel(s)?
+                    .into_iter()
+                    .map(|i| (i, self.things[i].last_zone))
+                    .collect();
                 self.more.shields.push(Shield::Return(v));
                 Some(())
             }
@@ -234,15 +233,10 @@ impl World {
             Place::Exile => self.put(i, Zone::Exile),
             Place::Yard => self.put(i, Zone::Yard),
             Place::Shuffled => None,
-            Place::Top | Place::Bottom | Place::Under(_) => {
+            Place::Top | Place::Bottom => {
                 self.put(i, Zone::Library)?;
                 if self.things[i].owner == self.you {
-                    let at = match p {
-                        Place::Top => 0,
-                        Place::Under(k) => usize::try_from(k - 1).ok()?,
-                        _ => self.deck.len(),
-                    };
-                    (at <= self.deck.len()).then_some(())?;
+                    let at = if *p == Place::Top { 0 } else { self.deck.len() };
                     self.deck.insert(at, i);
                 }
                 Some(())
@@ -255,9 +249,16 @@ impl World {
                 let you = self.you;
                 let t = &mut self.things[i];
                 (t.tapped, t.ctl) = (*tapped, if *own { t.owner } else { you });
-                self.more.monstrous &= i != self.this;
                 Some(())
             }
         }
+    }
+}
+
+fn tap_or_untap(ops: &[Op]) -> bool {
+    match ops {
+        [Op::Do(Act::TapOrUntap(_))] => true,
+        [Op::Noted(_, inner)] => tap_or_untap(inner),
+        _ => false,
     }
 }

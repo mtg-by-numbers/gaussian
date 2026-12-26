@@ -103,6 +103,10 @@ pub struct Thing {
     pub token: bool,
     /// It changed zones while the ability resolved, so it is a new object (CR 400.7).
     pub moved: bool,
+    /// Entered the battlefield this turn (CR 302.6).
+    pub sick: bool,
+    /// The zone it moved from on its last zone change (CR 610.3).
+    pub last_zone: Zone,
     /// How many times it did.
     pub turns: u32,
     /// Its size as it last was on the battlefield (CR 608.2h).
@@ -126,6 +130,8 @@ impl Thing {
             lost: Vec::new(),
             token: false,
             moved: false,
+            sick: false,
+            last_zone: zone,
             turns: 0,
             last: None,
         }
@@ -361,7 +367,6 @@ impl World {
             Filt::Owned(w) | Filt::YardOf(w) => self.seats(w)?.contains(&t.owner),
             Filt::Same(s) => self.sel_any(s)?.contains(&i),
             Filt::Tapped => t.tapped,
-            Filt::Attached => false,
             Filt::Attacking => self.more.attacking.contains(&(i, t.turns)),
             Filt::Blocking => self.more.blocking.contains(&(i, t.turns)),
             Filt::Counters(k, c, n) => {
@@ -448,19 +453,8 @@ impl World {
         let list = |cs: &[Cond]| cs.iter().map(|c| self.so(c)).collect::<Option<Vec<_>>>();
         Some(match c {
             Cond::YourTurn => self.active() == self.you,
-            Cond::TurnOf(w) => self.one_seat(w)? == self.active(),
             Cond::Kicked => self.more.kicked,
             Cond::Paid(r) => *self.more.paid.get(r)?,
-            Cond::Exists(w, k, c) => {
-                let mut one = self.clone();
-                for s in self.seats(w)? {
-                    one.more.bound.insert(*k, s);
-                    if one.so(c)? {
-                        return Some(true);
-                    }
-                }
-                false
-            }
             Cond::Not(c) => !self.so(c)?,
             Cond::All(cs) => list(cs)?.iter().all(|b| *b),
             Cond::Any(cs) => list(cs)?.iter().any(|b| *b),
@@ -569,12 +563,14 @@ impl World {
         };
         // A finality counter sends it to exile instead (CR 122.1h): not read here.
         (!t.counters.iter().any(|c| c.0 == "finality")).then_some(())?;
+        t.last_zone = t.zone;
         if t.zone == Zone::Field {
             t.last = t.size();
             self.more.left.push((i, t.ctl, to == Zone::Yard));
         }
         (t.zone, t.tapped, t.damage, t.pump) = (to, false, 0, (0, 0));
-        (t.moved, t.counters, t.granted) = (true, Vec::new(), Vec::new());
+        (t.moved, t.sick, t.counters, t.granted) =
+            (true, to == Zone::Field, Vec::new(), Vec::new());
         (t.card, t.lost) = (t.print.clone(), Vec::new());
         t.turns += 1;
         self.more.went.push((i, t.turns));
@@ -606,6 +602,14 @@ impl World {
             if h <= 0 || (t.damage >= h && !t.has("Indestructible")) {
                 self.put(i, Zone::Yard)?;
             }
+        }
+        // CR 704.5m: an Aura not attached to a permanent on the battlefield goes to its owner's
+        // graveyard.
+        if let Some(h) = self.more.host
+            && self.things[h].zone != Zone::Field
+            && self.things[self.this].zone == Zone::Field
+        {
+            self.put(self.this, Zone::Yard)?;
         }
         Some(())
     }
@@ -645,7 +649,7 @@ pub fn blank(f: &Filt) -> Option<bool> {
         Filt::Some(fs) => list(fs)?.iter().any(|b| *b),
         Filt::Not(f) => !blank(f)?,
         Filt::Type(_) | Filt::Subtype(_) | Filt::Supertype(_) | Filt::Colour(_) => false,
-        Filt::Keyword(_) | Filt::Token | Filt::Tapped | Filt::Attached => false,
+        Filt::Keyword(_) | Filt::Token | Filt::Tapped => false,
         _ => return None,
     })
 }

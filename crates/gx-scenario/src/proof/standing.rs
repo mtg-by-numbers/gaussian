@@ -96,6 +96,23 @@ fn host(v: &Value) -> Option<Target> {
 
 const KINDS: [&str; 3] = ["Replacement", "Static", "Conditional"];
 
+/// The CR 613 layer rank of a standing instruction (CR 613.1): entry and attachment first, then
+/// layers 2, 4, 5, 6, 7a/7b and 7c.
+fn layer(o: &Op) -> u8 {
+    use super::text::Change;
+    match o {
+        Op::Attach(_) | Op::Tap(..) | Op::Counters(..) => 0,
+        Op::Control(..) => 2,
+        Op::Become(_, Change::Type(_) | Change::Subtypes(..)) => 4,
+        Op::Become(_, Change::Colours(..)) => 5,
+        Op::Grant(..) | Op::Become(_, Change::Without(_)) => 6,
+        Op::Become(_, Change::Size(..)) => 7,
+        Op::Pump(..) => 8,
+        Op::If(_, yes, no) => yes.iter().chain(no).map(layer).min().unwrap_or(9),
+        _ => 9,
+    }
+}
+
 /// The text of all standing abilities of a card but the one at `without`, with each misread as
 /// `wrong` has it.
 fn whole(f: &Face, without: Option<usize>, wrong: Option<&str>) -> Option<Text> {
@@ -112,6 +129,7 @@ fn whole(f: &Face, without: Option<usize>, wrong: Option<&str>) -> Option<Text> 
             t.ops.extend(standing(&a.kind, &read(a))?);
         }
     }
+    t.ops.sort_by_key(layer);
     Some(t)
 }
 

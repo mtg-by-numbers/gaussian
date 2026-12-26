@@ -73,12 +73,11 @@ impl World {
             }
             Op::Search(w, m, f) => self.search(w, m, f),
             Op::Shuffle(w, out) => {
-                let out = match out {
-                    Some(s) => self.sel(s)?,
-                    None => Vec::new(),
-                };
+                if let Some(s) = out {
+                    self.sel(s)?;
+                }
                 let order = self.turn_order(w)?;
-                order.into_iter().try_for_each(|s| self.shuffle(s, &out))
+                order.into_iter().try_for_each(|s| self.shuffle(s))
             }
             Op::Order(s, top, random) => self.order(s, *top, *random),
             Op::Drop(s) => {
@@ -100,9 +99,8 @@ impl World {
             Many::Any => (2, true),
         };
         let n = usize::try_from(n).ok()?;
-        if from.is_empty() || n == 0 || (!free && from.len() <= n) {
-            let all = if n == 0 { Vec::new() } else { from.to_vec() };
-            return Some(all);
+        if from.is_empty() || n == 0 {
+            return Some(Vec::new());
         }
         let v: Vec<usize> = from.iter().rev().take(n).copied().collect();
         let done = "done".to_string();
@@ -155,19 +153,16 @@ impl World {
     }
 
     /// Shuffles a library (CR 701.24a). Chance turns it upside down: the tape says so.
-    fn shuffle(&mut self, s: usize, out: &[usize]) -> Option<()> {
+    fn shuffle(&mut self, s: usize) -> Option<()> {
         let n = if s == self.you {
             let fog = std::mem::take(&mut self.more.fog);
             let known = fog.is_empty();
-            let (stay, mut mix): (Vec<usize>, Vec<usize>) =
-                self.deck.iter().partition(|i| out.contains(i));
+            let mut mix = std::mem::take(&mut self.deck);
             mix.extend(fog);
             mix.reverse();
             let n = mix.len();
-            // What stays out of it is put away by the next instruction.
-            self.deck = stay;
             if known {
-                self.deck.extend(mix);
+                self.deck = mix;
             } else {
                 self.more.fog = mix;
             }
@@ -190,14 +185,18 @@ impl World {
         let mut owners: Vec<usize> = v.iter().map(|i| self.things[*i].owner).collect();
         owners.sort_by_key(|s| (s + 4 - self.you) % 4);
         owners.dedup();
-        (!owners.is_empty()).then_some(())?;
+        (owners.len() == 1).then_some(())?;
         for i in v {
             self.put(*i, Zone::Library)?;
             if self.things[*i].owner == self.you {
-                self.deck.push(*i);
+                if v.len() > 1 {
+                    self.more.fog.push(*i);
+                } else {
+                    self.deck.insert(0, *i);
+                }
             }
         }
-        owners.into_iter().try_for_each(|s| self.shuffle(s, &[]))
+        owners.into_iter().try_for_each(|s| self.shuffle(s))
     }
 
     /// Puts cards of the caster's library on its top or bottom, in an order the caster chooses
@@ -206,6 +205,8 @@ impl World {
         let v = self.sel(s)?;
         let held = |i: &usize| self.things[*i].zone == Zone::Library;
         (v.iter().all(held) && self.more.fog.is_empty()).then_some(())?;
+        self.note(Note::Gone, &v);
+        self.note(Note::Come, &v);
         self.deck.retain(|i| !v.contains(i));
         let Some((last, first)) = v.split_first() else {
             return Some(());

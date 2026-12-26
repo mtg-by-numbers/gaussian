@@ -313,6 +313,8 @@ fn cast_mode<G: Layout>(
             return Err(refused(format!("cast as {how}: a key word, not {k:?}")));
         };
         let (kind, want) = match (w.as_str(), it.next()) {
+            ("mode", Some(Arg::Int(n))) => (Kind::Announce, code(class::CHOOSE, *n as u32)),
+            ("mode", Some(Arg::Word(d))) if d == "done" => (Kind::Announce, code(class::DONE, 0)),
             ("x", Some(Arg::Int(n))) => (Kind::Announce, code(class::CHOOSE, *n as u32)),
             ("target", Some(Arg::Seat(s))) => (Kind::Target, code(class::CHOOSE, u32::from(s.0))),
             ("target", Some(Arg::Handle(t))) => {

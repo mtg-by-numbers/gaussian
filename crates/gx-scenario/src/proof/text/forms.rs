@@ -33,23 +33,15 @@ pub enum Num {
     Over(bool, String, Box<Sel>),
     Times(Vec<Num>),
     Plus(Vec<Num>),
-    /// How many players.
-    Players(Who),
-    /// How many different card types, colours, names, powers or basic land types.
+    /// How many different card types, colours or basic land types.
     Distinct(String, Box<Sel>),
     /// Mana symbols of these colours in mana costs (CR 700.5).
     Symbols(Vec<char>, Box<Sel>),
     /// Counters of a kind, or of any, on objects.
     On(Option<String>, Box<Sel>),
-    /// Counters of a kind a player has.
-    Has(String, Who),
     /// A value read before under that name.
     Named(usize),
-    /// Divided, rounded up (`true`) or down.
-    Part(Box<Num>, i64, bool),
     Life(Who),
-    /// The number of creatures in a party (CR 700.8).
-    Party(Who),
     /// How often it happened this turn, or how much life it was in all.
     Past(Past, bool),
 }
@@ -134,8 +126,6 @@ pub enum Filt {
     YardOf(Who),
     /// Counters of a kind, or of any, compared with a number.
     Counters(Option<String>, String, Num),
-    /// Equipped or enchanted: nothing on the board is.
-    Attached,
 }
 
 /// One thing a resolving ability does.
@@ -202,9 +192,8 @@ pub enum Op {
     Prevent(Aim, Option<Sel>, Option<Num>),
     /// These are exiled if they would go to a graveyard this turn.
     ExileInstead(Sel),
-    /// These instructions are followed as the next end step begins, or as the next turn's upkeep
-    /// does (CR 603.7a, 603.7b).
-    Later(bool, Vec<Op>),
+    /// These instructions are followed as the next end step begins (CR 603.7a, 603.7b).
+    Later(Vec<Op>),
     /// These come back as the source leaves the battlefield (CR 610.3).
     Return(Sel),
 }
@@ -231,11 +220,7 @@ pub enum Act {
     TapOrUntap(Sel),
     Explore(Sel),
     Amass(String, Num),
-    Populate,
     Connive(Sel, Num),
-    Monstrosity(Num),
-    /// Ends the game: the winner, or a loser.
-    Win(Who),
     Monarch(Who),
 }
 
@@ -252,10 +237,6 @@ pub enum Cond {
     Paid(u32),
     /// The source was kicked as it was cast (CR 702.33d).
     Kicked,
-    /// One of these players, bound to that name, is so.
-    Exists(Who, usize, Box<Cond>),
-    /// It is that player's turn.
-    TurnOf(Who),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -267,8 +248,6 @@ pub enum Place {
     Bottom,
     /// Into the library, which is then shuffled.
     Shuffled,
-    /// This many from the top.
-    Under(i64),
     /// Tapped or not, and whether its owner (not the ability's controller) controls it.
     Field(bool, bool),
 }
@@ -293,8 +272,6 @@ pub struct Token {
     pub size: Option<(i64, i64)>,
     pub keywords: Vec<String>,
     pub tapped: bool,
-    /// It has abilities besides its keywords (a way to use it later).
-    pub more: bool,
 }
 
 /// What a target word may choose.
@@ -331,10 +308,7 @@ pub struct Modes {
 pub enum Past {
     /// Permanents like these were put into a graveyard.
     Died(Box<Filt>),
-    /// Permanents one of these players controlled left the battlefield.
-    Left(Who),
     Gained(Who),
-    Lost(Who),
 }
 
 /// What an ability asks for and does.

@@ -33,7 +33,8 @@ impl Script {
     pub(super) fn card(&mut self, seat: usize, zone: &str, h: &str, f: &Face, flags: &str) {
         self.ids.insert(h.into(), f.oracle_id.clone());
         let line = format!("card p{seat} {zone} \"@{h}\" as @{h} {flags}");
-        self.setup.insert(0, line.trim_end().into());
+        let at = self.setup.len().saturating_sub(5);
+        self.setup.insert(at, line.trim_end().into());
     }
 
     pub(super) fn mana(&mut self, seat: usize, cost: &[Sym]) -> Option<()> {
@@ -74,7 +75,13 @@ impl Script {
         ));
     }
 
-    pub(super) fn shown(mut self, f: &Face, label: &str, how: Opener) -> Option<Shown> {
+    pub(super) fn shown(
+        mut self,
+        f: &Face,
+        label: &str,
+        how: Opener,
+        tells: bool,
+    ) -> Option<Shown> {
         let (true, facts) = self.parts.pop()? else {
             return None;
         };
@@ -97,7 +104,7 @@ impl Script {
         )?;
         Some(Shown {
             case,
-            tells: [false, false, false, true],
+            tells: [false, false, tells],
             blind: false,
             need: Default::default(),
         })
@@ -114,13 +121,12 @@ pub(super) fn ready(q: &Quest<'_>, ks: &[Kw], sick: bool) -> Option<Script> {
     creature(q)?;
     let (c, o) = (q.c, q.o);
     let mut s = Script::new(c, "begin-combat");
-    s.card(c, "battlefield", "s", q.f, if sick { "sick" } else { "" });
     s.card(c, "battlefield", "mc", q.stock.role("mc")?, "");
+    s.card(c, "battlefield", "s", q.f, if sick { "sick" } else { "" });
     s.act(pass_round(c));
     s.say(format!("decision p{c} attackers"));
     s.offer(true, format!("attack @mc p{o}"));
-    let still = has(ks, "Defender") || has(ks, "CantAttack");
-    let may = !still && (!sick || has(ks, "Haste"));
+    let may = !has(ks, "Defender") && (!sick || has(ks, "Haste"));
     s.offer(may, format!("attack @s p{o}"));
     // One that must attack if able cannot be left out (CR 508.1d).
     let must = may && has(ks, "MustAttack");
@@ -139,6 +145,7 @@ pub(super) fn aim(q: &Quest<'_>, ks: &[Kw], own: bool) -> Option<Script> {
     s.card(by, "hand", "k", kill, "");
     s.mana(by, &kill.cost)?;
     s.act(format!("p{by} cast @k"));
+    s.say(format!("decision p{by} choose"));
     s.offer(true, "target @mc".into());
     let may = !has(ks, "Shroud") && (own || !has(ks, "Hexproof")) && !q.shielded(ks, kill)?;
     s.offer(may, "target @s".into());

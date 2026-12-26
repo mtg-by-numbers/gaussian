@@ -24,37 +24,37 @@ struct Want {
 const WANT: &[Want] = &[
     Want {
         name: "proof-spell",
-        floor: 1732,
+        floor: 2525,
         known: &[],
     },
     Want {
         name: "proof-enters",
-        floor: 932,
+        floor: 1431,
         known: &[],
     },
     Want {
         name: "proof-activated",
-        floor: 1298,
+        floor: 2943,
         known: &[],
     },
     Want {
         name: "proof-mana",
-        floor: 987,
+        floor: 996,
         known: &[],
     },
     Want {
         name: "proof-triggers",
-        floor: 1099,
+        floor: 1375,
         known: &[],
     },
     Want {
         name: "proof-stands",
-        floor: 1,
+        floor: 1143,
         known: &[],
     },
     Want {
         name: "proof-keywords",
-        floor: 1,
+        floor: 3492,
         known: &[],
     },
 ];

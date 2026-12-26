@@ -37,81 +37,128 @@ pub fn activated(stock: &Stock<'_>, i: usize, f: &Face) -> Made {
         .filter(|a| !idle(a))
         .flat_map(|a| beside(a, false).unwrap_or_default())
         .collect();
-    // Each way to make mana is listed as an ability of its own.
+    // Activated abilities (on the battlefield or in another zone) are numbered in printed order;
+    // each way to make mana is listed as an ability of its own.
     let mut n = 0;
-    for a in f.abilities.iter().filter(|a| a.kind == "Activated") {
-        let made = cost::makes(&a.value);
-        let ways = made.as_ref().map_or(1, Vec::len);
-        let read = || {
-            let v = text::only(
-                &a.value,
-                &["announcement", "body", "cost", "limits", "origin"],
-            )?;
-            matches!(str_at(v, &["origin"]), Some("Ordinary" | "Crew")).then_some(())?;
-            let known = ["sorcery", "once_each_turn", "once", "condition"];
-            text::only(v.get("limits")?, &known)?;
-            Some((v, cost::cost(v.get("cost")?)?))
-        };
-        if made.is_none() {
-            let case = match (skip, read()) {
-                (Some(why), _) => Err(why),
-                (None, None) => Err(UNREAD),
-                (None, Some((v, cost))) => every_beside(
-                    stock,
-                    i,
-                    f,
-                    Opener::Activated(n),
-                    (&cost, &changed, None),
-                    v,
-                ),
-            };
-            out.add(case);
-        }
-        if made.is_none() && cost::adds(&a.value) {
+    for a in &f.abilities {
+        if a.kind == "Activated" {
+            let made = cost::makes(&a.value);
+            let ways = made.as_ref().map_or(1, Vec::len);
+            if made.is_none() {
+                let case = match (skip, read_activated(&a.value)) {
+                    (Some(why), _) => Err(why),
+                    (None, None) => Err(UNREAD),
+                    (None, Some((v, cost))) => every_beside(
+                        stock,
+                        i,
+                        f,
+                        Opener::Activated(n),
+                        (&cost, &changed, None),
+                        v,
+                    ),
+                };
+                out.add(case);
+            }
+            if made.is_none() && cost::adds(&a.value) {
+                break;
+            }
+            n += ways;
+        } else if let Some((hand, v)) = elsewhere_any(a) {
+            if cost::adds(v) {
+                break;
+            }
+            out.add(elsewhere_case(stock, i, f, a, (hand, n), v));
+            n += 1;
+        } else if adds_ability_slot(a) {
             break;
         }
-        n += ways;
-    }
-    for hand in [true, false] {
-        let one: Vec<&Value> = f
-            .abilities
-            .iter()
-            .filter_map(|a| elsewhere(a, hand))
-            .collect();
-        if one.is_empty() {
-            continue;
-        }
-        let quiet = f.abilities.iter().all(|a| {
-            // On the battlefield only, but for a trigger that hears what the ability does.
-            a.kind != "Triggered" || settled(a)
-        });
-        let read = || {
-            let [v] = one[..] else {
-                return Err("two abilities that work elsewhere");
-            };
-            quiet.then_some(()).ok_or(BESIDE)?;
-            let known = ["announcement", "body", "cost", "limits", "origin"];
-            let v = text::only(v, &known).ok_or(UNREAD)?;
-            let known = ["sorcery", "once_each_turn", "once", "condition"];
-            let limits = v.get("limits").and_then(|l| text::only(l, &known));
-            limits.ok_or(UNREAD)?;
-            let cost = v.get("cost").and_then(cost::cost).ok_or(UNREAD)?;
-            every_beside(stock, i, f, Opener::Elsewhere(hand), (&cost, &[], None), v)
-        };
-        out.add(read());
     }
     out
 }
 
-/// An activated ability that works only in its owner's hand, or only in their graveyard.
-fn elsewhere(a: &Ab, hand: bool) -> Option<&Value> {
+fn read_activated(a: &Value) -> Option<(&Value, Cost)> {
+    let v = text::only(a, &["announcement", "body", "cost", "limits", "origin"])?;
+    matches!(str_at(v, &["origin"]), Some("Ordinary" | "Crew")).then_some(())?;
+    let known = ["sorcery", "once_each_turn", "once", "condition"];
+    text::only(v.get("limits")?, &known)?;
+    Some((v, cost::cost(v.get("cost")?)?))
+}
+
+fn elsewhere_case(
+    stock: &Stock<'_>,
+    i: usize,
+    f: &Face,
+    this: &Ab,
+    (hand, n): (bool, usize),
+    v: &Value,
+) -> Result<Vec<Shown>, &'static str> {
+    let quiet = f.abilities.iter().all(|b| {
+        if std::ptr::eq(b, this) {
+            return true;
+        }
+        match b.kind.as_str() {
+            // A cycling trigger in hand or an enters trigger on graveyard return could fire.
+            "Triggered" => (hand || !b.value.get("event").is_some_and(own_entry)) && settled(b),
+            "Scoped" => {
+                let inner = b.value.get("ability").and_then(|x| str_at(x, &["kind"]));
+                inner != Some("Triggered") && idle(b)
+            }
+            "Static" | "Conditional" | "Replacement" if !hand => beside(b, false).is_some(),
+            _ => true,
+        }
+    });
+    quiet.then_some(()).ok_or(BESIDE)?;
+    let known = ["announcement", "body", "cost", "limits", "origin"];
+    let v = text::only(v, &known).ok_or(UNREAD)?;
+    let known = ["sorcery", "once_each_turn", "once", "condition"];
+    v.get("limits")
+        .and_then(|l| text::only(l, &known))
+        .ok_or(UNREAD)?;
+    let cost = v.get("cost").and_then(cost::cost).ok_or(UNREAD)?;
+    every_beside(
+        stock,
+        i,
+        f,
+        Opener::Elsewhere(hand, n),
+        (&cost, &[], None),
+        v,
+    )
+}
+
+/// An activated ability that works only in its owner's hand (`true`), or only in their graveyard.
+fn elsewhere_any(a: &Ab) -> Option<(bool, &Value)> {
     let [z] = at(&a.value, &["zones"])?.arr()? else {
         return None;
     };
-    let zone = if hand { "Hand" } else { "Graveyard" };
+    let hand = match z.str()? {
+        "Hand" => true,
+        "Graveyard" => false,
+        _ => return None,
+    };
     let ability = a.value.get("ability")?;
-    let mine = a.kind == "Scoped" && z.str() == Some(zone);
-    (mine && str_at(ability, &["kind"]) == Some("Activated")).then(|| ability.get("args"))?
+    (a.kind == "Scoped" && str_at(ability, &["kind"]) == Some("Activated"))
+        .then(|| ability.get("args"))?
+        .map(|v| (hand, v))
+}
+
+/// Whether a mechanic appends rows to the face's activated-ability table.
+fn adds_ability_slot(a: &Ab) -> bool {
+    a.kind == "Mechanic"
+        && matches!(
+            str_at(&a.value, &["mechanic"]),
+            Some(
+                "Equip"
+                    | "Fortify"
+                    | "Unearth"
+                    | "Encore"
+                    | "Embalm"
+                    | "Eternalize"
+                    | "Scavenge"
+                    | "Transmute"
+                    | "Reinforce"
+                    | "Ninjutsu"
+            )
+        )
 }
 
 /// A permanent with abilities that tap it for mana: each way of each is activated in a case of
@@ -125,7 +172,15 @@ pub fn mana_maker(stock: &Stock<'_>, i: usize, f: &Face) -> Made {
         (!f.abilities.iter().all(settled)).then_some(BESIDE)
     };
     let mut n = 0;
-    for a in f.abilities.iter().filter(|a| a.kind == "Activated") {
+    for a in &f.abilities {
+        if a.kind != "Activated" {
+            if elsewhere_any(a).is_some() {
+                n += 1;
+            } else if adds_ability_slot(a) {
+                break;
+            }
+            continue;
+        }
         let made = cost::makes(&a.value);
         let read = || {
             let v = text::only(
@@ -198,7 +253,7 @@ fn tapped_for(
     }
     let case = bind(f, Opener::Mana, &format!("a{n}"), &b, setup, body)?;
     // One mana more is seen in the pool.
-    let tells = [true, false, false, false];
+    let tells = [true, false, false];
     Some(Shown {
         case,
         tells,

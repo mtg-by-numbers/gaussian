@@ -52,25 +52,20 @@ impl Board {
         Some(())
     }
 
-    /// Makes happen what the text asks about: that a creature died, or that life was gained or
-    /// lost, this turn.
+    /// Makes happen what the text asks about: that a creature died, or that life was gained,
+    /// this turn.
     fn precede(&mut self, stock: &Stock<'_>, t: &Text) -> Option<()> {
         let said = format!("{:?}{:?}", t.when, t.ops);
         let c = self.c;
-        if ["Past(Died", "Past(Left"].iter().any(|w| said.contains(w)) {
+        if said.contains("Past(Died") {
             let i = self.place(stock.role("mc")?, c, Zone::Field);
             let line = format!("p{c} op DESTROY @{}", self.world.things[i].tag);
             self.world.earlier(line, Before::Here(i))?;
+            self.gone.push(i);
         }
         if said.contains("Past(Gained") {
             let line = format!("p{c} op GAIN_LIFE p{c} 3");
             self.world.earlier(line, Before::Life(c, -3))?;
-        }
-        if said.contains("Past(Lost") {
-            for s in (1..=4).filter(|s| *s != c) {
-                let line = format!("p{c} op LOSE_LIFE p{s} {s}");
-                self.world.earlier(line, Before::Life(s, s as i64))?;
-            }
         }
         Some(())
     }
@@ -229,14 +224,21 @@ impl Board {
         };
         let mut have = count(self)?;
         while have < want {
-            let spells = s.standing.iter().filter(|x| x.0 == "gi").map(|x| &x.3);
-            let spells = spells.filter(|_| zone != Zone::Field);
-            let all = spells.chain(s.more.iter().map(|m| m.0));
-            let found = all.into_iter().find_map(|c| {
+            let spells = s
+                .standing
+                .iter()
+                .filter(|x| x.0 == "gi" && zone != Zone::Field)
+                .map(|x| (&x.3, None));
+            let more = s.more.iter().map(|m| (m.0, Some(&m.1)));
+            let found = spells.chain(more).find_map(|(c, usable)| {
                 // An untapped land of the caster's would ask how to pay.
                 let i = self.place(c, seat, zone);
                 self.world.things[i].tapped = zone == Zone::Field && c.is("Land");
-                let ok = fits(self, i) == Some(true) && s.corpus.supported(&c.oracle_id);
+                let ok = fits(self, i) == Some(true)
+                    && match usable {
+                        Some(u) => *u.get_or_init(|| s.corpus.supported(&c.oracle_id)),
+                        None => s.corpus.supported(&c.oracle_id),
+                    };
                 if !ok {
                     let gone = self.world.things.pop()?;
                     self.ids.remove(&gone.tag);

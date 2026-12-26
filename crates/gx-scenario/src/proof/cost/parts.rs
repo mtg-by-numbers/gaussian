@@ -12,7 +12,6 @@ use gx_front::json::Value;
 pub enum Part {
     /// That many cards from the payer's hand.
     Discard(Num, Filt),
-    DiscardHand,
     /// That many permanents the payer controls (CR 701.21a).
     Sacrifice(Num, Filt),
     /// Taps that many untapped permanents.
@@ -21,8 +20,6 @@ pub enum Part {
     Crew(i64, Filt),
     /// Removes that many counters of a kind from the source.
     Take(String, Num),
-    /// Puts that many counters of a kind on the source.
-    Put(String, Num),
     Energy(Num),
     /// Moves the source.
     MoveThis(Place),
@@ -63,7 +60,6 @@ pub(super) fn part(k: &str, x: &Value) -> Option<Part> {
             only(x, &["count", "filter"])?;
             Part::Discard(num(x.get("count")?)?, filt(x.get("filter")?)?)
         }
-        "DiscardHand" => Part::DiscardHand,
         "Energy" => Part::Energy(num(x)?),
         "Sacrifice" => {
             let (n, s) = chosen(x)?;
@@ -76,44 +72,39 @@ pub(super) fn part(k: &str, x: &Value) -> Option<Part> {
             Part::Tap(n, field(s)?)
         }
         "Constrained" => crew(x)?,
-        "RemoveCounters" => {
-            only(x, &["removals"])?;
-            let r = only(
-                single(x, "removals")?,
-                &["amount", "kind", "player", "recipients"],
-            )?;
-            let ("Count", n) = variant(r.get("amount")?)? else {
-                return None;
-            };
-            let ("Exactly", n) = variant(n)? else {
-                return None;
-            };
-            let ("Objects", o) = tag(r.get("recipients")?)? else {
-                return None;
-            };
-            (sel(o)? == Sel::This).then_some(())?;
-            Part::Take(counter_kind(r.get("kind")?)?, num(n)?)
-        }
-        "PutCounters" => {
-            let [p] = x.arr()? else { return None };
-            only(p, &["amount", "kind", "recipients"])?;
-            let ("Objects", o) = tag(p.get("recipients")?)? else {
-                return None;
-            };
-            (sel(o)? == Sel::This).then_some(())?;
-            Part::Put(counter_kind(p.get("kind")?)?, num(p.get("amount")?)?)
-        }
-        "Move" => {
-            only(x, &["destination", "selections"])?;
-            let (to, one) = (place(x.get("destination")?)?, single(x, "selections")?);
-            if whole(one, "objects") == Some(Sel::This) {
-                return Some(Part::MoveThis(to));
-            }
-            let (n, s) = chosen(one)?;
-            Part::Move(n, s, to)
-        }
+        "RemoveCounters" => remove_counters(x)?,
+        "Move" => move_part(x)?,
         _ => return None,
     })
+}
+
+fn remove_counters(x: &Value) -> Option<Part> {
+    only(x, &["removals"])?;
+    let r = only(
+        single(x, "removals")?,
+        &["amount", "kind", "player", "recipients"],
+    )?;
+    let ("Count", n) = variant(r.get("amount")?)? else {
+        return None;
+    };
+    let ("Exactly", n) = variant(n)? else {
+        return None;
+    };
+    let ("Objects", o) = tag(r.get("recipients")?)? else {
+        return None;
+    };
+    (sel(o)? == Sel::This).then_some(())?;
+    Some(Part::Take(counter_kind(r.get("kind")?)?, num(n)?))
+}
+
+fn move_part(x: &Value) -> Option<Part> {
+    only(x, &["destination", "selections"])?;
+    let (to, one) = (place(x.get("destination")?)?, single(x, "selections")?);
+    if whole(one, "objects") == Some(Sel::This) {
+        return Some(Part::MoveThis(to));
+    }
+    let (n, s) = chosen(one)?;
+    Some(Part::Move(n, s, to))
 }
 
 /// Tapping any number of creatures with a total power of at least N.

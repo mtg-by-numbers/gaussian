@@ -33,7 +33,7 @@ struct Kw {
 }
 
 /// The keywords without a parameter whose rules are written here.
-const PLAIN: &str = "Flying Reach Fear Intimidate Shadow Horsemanship Skulk Menace Vigilance Haste \
+const PLAIN: &str = "Flying Reach Fear Intimidate Shadow Horsemanship Menace Vigilance Haste \
     Defender Trample Lifelink Deathtouch FirstStrike DoubleStrike Infect Wither Flanking \
     Indestructible Hexproof Shroud Flash Prowess";
 
@@ -78,7 +78,6 @@ impl Kw {
                     of: vec![filter(f)?],
                     ..Kw::new("CantBeBlocked")
                 },
-                ("Attack", f) if f.str() == Some("Any") => Kw::new("CantAttack"),
                 _ => return None,
             },
             ("RequireCombat", c) => {
@@ -86,13 +85,6 @@ impl Kw {
                 let any = c.get("action")?.get("Attack")?.str() == Some("Any");
                 let one = num(c.get("amount")?.get("AtLeast")?)? == Num::Is(1);
                 (any && one).then(|| Kw::new("MustAttack"))?
-            }
-            ("CombatGroup", c) => {
-                only(c, &["amount", "comparison", "participants", "role"])?;
-                let is = |k: &str, w: &str| str_at(c, &[k]) == Some(w);
-                let role = is("role", "BlockedAttacker") && is("comparison", "LessOrEqual");
-                let any = is("participants", "Any") && num(c.get("amount")?)? == Num::Is(1);
-                (role && any).then(|| Kw::new("OneBlocker"))?
             }
             ("UntapStep", u) => {
                 only(u, &["behavior", "players"])?;
@@ -211,7 +203,7 @@ impl Scene {
             "Haste" => vec![Scene::Ready(true)],
             "CantBlock" => vec![Scene::Guard],
             "StaysTapped" => vec![Scene::Untap],
-            "Defender" | "CantAttack" | "MustAttack" => vec![Scene::Ready(false)],
+            "Defender" | "MustAttack" => vec![Scene::Ready(false)],
             "Lifelink" | "Infect" => {
                 let first = [Scene::Through];
                 first.into_iter().chain(clash(false)).collect()
@@ -245,7 +237,7 @@ impl Scene {
 
     /// What happens in it that another ability of the card may watch.
     fn events(self) -> &'static [Event] {
-        use Event::{Attacks, Cast, Dies, Hits, Life, OtherDies, Taps};
+        use Event::{Attacks, Cast, Dies, Hits, OtherDies, Taps};
         match self {
             Scene::Attack(_) => &[Attacks, Taps],
             Scene::Through => &[Attacks, Taps, Hits],
@@ -254,7 +246,7 @@ impl Scene {
             Scene::Aim(_) => &[Cast],
             Scene::Ward(_) => &[Cast, Dies],
             Scene::Destroy => &[Dies],
-            Scene::Spell => &[Cast, Life],
+            Scene::Spell => &[Cast],
             Scene::Untap => &[Event::End, Event::Upkeep],
             Scene::Guard | Scene::Ready(_) | Scene::Surprise => &[],
         }
@@ -334,10 +326,13 @@ fn grown(f: &Face) -> Option<(i64, i64)> {
     Some(sum)
 }
 
-/// Whether a static ability only changes sizes.
+/// Whether a static ability only grows sizes (a negative toughness pump could kill blockers).
 fn sizes_only(a: &Ab) -> bool {
     let ops = standing::standing(&a.kind, &a.value);
-    ops.is_some_and(|ops| ops.iter().all(|o| matches!(o, Op::Pump(..))))
+    ops.is_some_and(|ops| {
+        ops.iter()
+            .all(|o| matches!(o, Op::Pump(_, _, Num::Is(t)) if *t >= 0))
+    })
 }
 
 /// Every keyword of a card, each on a board that shows it.
@@ -411,7 +406,12 @@ fn made(
         if !done.contains(&s) {
             done.push(s);
             let script = s.play(&q, &q.all).ok_or(SAME)?;
-            out.push(script.shown(f, &s.label(), Opener::Keyword).ok_or(SAME)?);
+            let tells = s.play(&q, &[]).as_ref() != Some(&script);
+            out.push(
+                script
+                    .shown(f, &s.label(), Opener::Keyword, tells)
+                    .ok_or(SAME)?,
+            );
         }
     }
     Ok(out)

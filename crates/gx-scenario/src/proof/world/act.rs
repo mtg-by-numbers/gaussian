@@ -46,9 +46,7 @@ impl World {
             }
             Op::Give(w, k, n) => {
                 let n = self.num(n)?;
-                ["energy", "poison", "rad"]
-                    .contains(&k.as_str())
-                    .then_some(())?;
+                (k == "energy").then_some(())?;
                 for s in self.seats(w)? {
                     *self.more.own.entry((s, k.clone())).or_insert(0) += n;
                 }
@@ -181,18 +179,10 @@ impl World {
                 (self.things[i].zone == Zone::Field).then_some(())?;
                 self.add(i, "+1/+1", plain)
             }
-            // CR 701.37a.
-            Act::Monstrosity(n) => {
-                (!self.more.monstrous).then_some(())?;
-                self.more.monstrous = true;
-                let n = self.num(n)?;
-                self.add(self.this, "+1/+1", n)
-            }
             Act::Monarch(w) => {
                 self.more.monarch = Some(self.one_seat(w)?);
                 Some(())
             }
-            Act::Populate | Act::Win(_) => None,
         }
     }
 

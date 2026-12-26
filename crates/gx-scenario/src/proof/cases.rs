@@ -30,8 +30,9 @@ pub(super) enum Opener {
     Trigger(Event),
     /// A spell cast from its owner's graveyard for its flashback cost.
     Flashback,
-    /// The activation of an ability that works in the hand (`true`) or in the graveyard.
-    Elsewhere(bool),
+    /// The activation of an ability that works in the hand (`true`) or in the graveyard, at this
+    /// place in the card's activated abilities.
+    Elsewhere(bool, usize),
     /// A permanent is played and stands there.
     Stands,
     /// Nothing: a keyword is shown by what its card may do.
@@ -186,7 +187,7 @@ fn opening(p: &Play<'_>, c: usize, x: bool, land: bool) -> String {
         Opener::Stands if land => format!("[actions]\np{c} play @s"),
         Opener::Stands => format!("[actions]\np{c} cast @s"),
         Opener::Flashback => format!("[actions]\np{c} cast @s as flashback"),
-        Opener::Elsewhere(_) => format!("[actions]\np{c} activate @s"),
+        Opener::Elsewhere(_, n) => format!("[actions]\np{c} activate @s ability {n}"),
         Opener::Mana | Opener::Trigger(_) | Opener::Keyword => String::new(),
         Opener::Activated(n) => format!("[actions]\np{c} activate @s ability {n}"),
     };
@@ -245,12 +246,12 @@ fn before_it(b: &Board, f: &Face, how: Opener, mut costs: Vec<Sym>) -> Option<St
     start.world.rewind();
     if !matches!(how, Opener::Activated(_)) {
         start.world.things[0].zone = match how {
-            Opener::Flashback | Opener::Elsewhere(false) => Zone::Yard,
+            Opener::Flashback | Opener::Elsewhere(false, _) => Zone::Yard,
             _ => Zone::Hand,
         };
     }
     if !b.first.is_empty() {
-        let quick = f.is("Instant") || matches!(how, Opener::Activated(_) | Opener::Elsewhere(_));
+        let quick = f.is("Instant") || matches!(how, Opener::Activated(_) | Opener::Elsewhere(..));
         quick.then_some(())?;
         costs.extend(b.first.iter().cloned());
     }
@@ -295,30 +296,40 @@ fn actions(b: &Board, p: &Play<'_>, x: bool, choices: &str) -> Option<String> {
     Some(body)
 }
 
-/// The case of `f` played by `p`.
-pub(super) fn case(stock: &Stock<'_>, i: usize, f: &Face, p: &Play<'_>) -> Option<Shown> {
+/// Places the source on the board for `how` before targets are chosen.
+fn place_source(b: &mut Board, f: &Face, how: Opener, has_targets: bool) {
+    // An Aura chooses its host while it is a spell (CR 303.4a).
+    let spell =
+        matches!(how, Opener::Spell | Opener::Flashback) || how == Opener::Stands && has_targets;
+    if !matches!(how, Opener::Elsewhere(..)) {
+        b.world.things[0].zone = if spell { Zone::Stack } else { Zone::Field };
+        if matches!(how, Opener::Enters | Opener::Stands) && !spell {
+            b.world.things[0].sick = true;
+        }
+    }
+    if f.is("Planeswalker") {
+        b.world.things[0].counters = vec![("loyalty".into(), LOYALTY)];
+    }
+}
+
+/// Prepares the board up to target selection and mana funding for `p`.
+fn prepare(stock: &Stock<'_>, i: usize, f: &Face, p: &Play<'_>) -> Option<(Board, Vec<Sym>, bool)> {
     let mut b = board(stock, i, f);
-    let (c, how, t) = (b.c, p.how, p.text);
+    let (how, t) = (p.how, p.text);
     let mut costs = p.cost.mana.clone();
     let x = costs.contains(&Sym::X);
     if x {
         b.world.x = X;
     }
     costs.retain(|s| *s != Sym::Generic(0));
-    // The board as it is when the ability asks for its targets.
-    if let Opener::Elsewhere(hand) = how {
+    if let Opener::Elsewhere(hand, _) = how {
         b.world.things[0].zone = if hand { Zone::Hand } else { Zone::Yard };
     }
-    super::why_take(); // WHY
-    let dressed = b.dress(stock, t, &p.cost); // WHY
-    if dressed.is_none() { super::why(&format!("dress {:?} {:?}", t, p.cost)); } // WHY
-    dressed?;
+    b.dress(stock, t, &p.cost)?;
     let quick = f.is("Instant") && matches!(how, Opener::Spell | Opener::Flashback)
-        || matches!(how, Opener::Activated(_) | Opener::Elsewhere(_));
+        || matches!(how, Opener::Activated(_) | Opener::Elsewhere(..));
     if quick {
-        let fought = b.brawl(t, &p.cost); // WHY
-        if fought.is_none() { super::why("brawl"); } // WHY
-        fought?;
+        b.brawl(t, &p.cost, matches!(how, Opener::Activated(_)))?;
         if b.world.more.brawl.is_some() {
             costs.clear();
         }
@@ -328,42 +339,94 @@ pub(super) fn case(stock: &Stock<'_>, i: usize, f: &Face, p: &Play<'_>) -> Optio
     for n in &p.needs {
         b.hold(stock, n, p.wish)?;
     }
-    // An Aura chooses its host while it is a spell (CR 303.4a).
-    let spell = matches!(how, Opener::Spell | Opener::Flashback)
-        || how == Opener::Stands && !t.targets.is_empty();
-    if !matches!(how, Opener::Elsewhere(_)) {
-        b.world.things[0].zone = if spell { Zone::Stack } else { Zone::Field };
+    place_source(&mut b, f, how, !t.targets.is_empty());
+    Some((b, costs, x))
+}
+
+fn fund_brawl_purse(b: &mut Board) -> Option<()> {
+    if b.world.more.brawl.is_some()
+        && let Some((s, have)) = b.world.more.purse.clone()
+    {
+        let lines = super::board::brawl::adds(s, &have)?;
+        if !lines.is_empty()
+            && let Some((prior, _)) = b.world.more.prior.last_mut()
+        {
+            prior.push('\n');
+            prior.push_str(&lines.join("\n"));
+        }
     }
-    if f.is("Planeswalker") {
-        b.world.things[0].counters = vec![("loyalty".into(), LOYALTY)];
+    Some(())
+}
+
+fn pay_and_stand(b: &mut Board, p: &Play<'_>) -> Option<()> {
+    let holds = p.text.when.as_ref().map_or(Some(true), |w| b.world.so(w));
+    (holds == Some(true)).then_some(())?;
+    b.world.pay(b.c, &p.cost)?;
+    if p.how == Opener::Stands {
+        b.world.things[0].zone = Zone::Field;
+        b.world.things[0].sick = true;
+        // A permanent spell with a condition shows both answers.
+        let so = |n: &Cond| b.world.so(n) == Some(p.wish);
+        p.needs.iter().all(so).then_some(())?;
     }
+    Some(())
+}
+
+fn finish_zone(b: &mut Board, f: &Face, how: Opener, triggered: bool) -> Option<()> {
+    match how {
+        Opener::Spell => b.world.things[0].zone = Zone::Yard,
+        // CR 702.34a.
+        Opener::Flashback => b.world.things[0].zone = Zone::Exile,
+        Opener::Elsewhere(..) => {}
+        _ => {
+            // Another ability of the card may watch it leave: only a source that stays is read.
+            let stays = b.world.things[0].zone == Zone::Field || f.abilities.len() == 1;
+            (stays || triggered).then_some(())?;
+        }
+    }
+    Some(())
+}
+
+fn case_label(p: &Play<'_>) -> String {
+    let mut label: Vec<String> = p.form.0.iter().map(ToString::to_string).collect();
+    match p.how {
+        Opener::Activated(n) => label.insert(0, format!("a{n}")),
+        Opener::Flashback => label.push("flashback".into()),
+        Opener::Elsewhere(hand, n) => {
+            label.push(format!("{}-{n}", if hand { "hand" } else { "graveyard" }));
+        }
+        _ => {}
+    }
+    if p.kick == Some(true) {
+        label.push("kicked".into());
+    }
+    if !p.needs.is_empty() && !p.wish {
+        label.push("otherwise".into());
+    }
+    if pays(p.text) && !p.wish {
+        label.push("unpaid".into());
+    }
+    label.join("-")
+}
+
+/// The case of `f` played by `p`.
+pub(super) fn case(stock: &Stock<'_>, i: usize, f: &Face, p: &Play<'_>) -> Option<Shown> {
+    let (mut b, costs, x) = prepare(stock, i, f, p)?;
+    let (c, how, t) = (b.c, p.how, p.text);
     let happened = match how {
         Opener::Trigger(e) => Some(trigger::happen(&mut b, stock, f, e)?),
         _ => None,
     };
-    let picked = choose(&mut b, stock, i, &t.targets); // WHY
-    if picked.is_none() { super::why(&format!("targets {:?}", t.targets)); } // WHY
-    let mut choices = picked?;
-    let funded = b.fund(t); if funded.is_none() { super::why("fund"); } // WHY
-    funded?;
+    let mut choices = choose(&mut b, stock, i, &t.targets)?;
+    b.fund(t)?;
+    fund_brawl_purse(&mut b)?;
     let setup = match &happened {
         // What came before the event is not written there.
         Some(h) => b.world.more.prior.is_empty().then(|| h.setup(&b))??,
         None => before_it(&b, f, how, costs)?,
     };
     // It can be activated, or it triggers, only then (CR 602.5b, 603.4).
-    let holds = t.when.as_ref().map_or(Some(true), |w| b.world.so(w));
-    if holds != Some(true) { super::why(&format!("holds {:?}", t.when)); } // WHY
-    (holds == Some(true)).then_some(())?;
-    let paid = b.world.pay(c, &p.cost); // WHY
-    if paid.is_none() { super::why(&format!("pay {:?}", p.cost)); } // WHY
-    paid?;
-    if how == Opener::Stands {
-        b.world.things[0].zone = Zone::Field;
-        // A permanent spell with a condition shows both answers.
-        let so = |n: &Cond| b.world.so(n) == Some(p.wish);
-        p.needs.iter().all(so).then_some(())?;
-    }
+    pay_and_stand(&mut b, p)?;
     // The choices a cost asks for come after the targets (CR 601.2h, 602.2b).
     choices.push_str(&asked(&std::mem::take(&mut b.world.asks)));
     b.world.run(&p.beside)?;
@@ -376,18 +439,8 @@ pub(super) fn case(stock: &Stock<'_>, i: usize, f: &Face, p: &Play<'_>) -> Optio
     // A text that changes nothing here and leaves nothing behind proves nothing: no case.
     let waits = !b.world.more.shields.is_empty();
     let either = !p.needs.is_empty() || p.kick.is_some();
-    if facts(&b.world, c) == before { super::why("same facts"); } // WHY
     (waits || either || facts(&b.world, c) != before).then_some(())?;
-    if how == Opener::Spell {
-        b.world.things[0].zone = Zone::Yard;
-    } else if how == Opener::Flashback {
-        // CR 702.34a.
-        b.world.things[0].zone = Zone::Exile;
-    } else if !matches!(how, Opener::Elsewhere(_)) {
-        // Another ability of the card may watch it leave: only a source that stays is read.
-        let stays = b.world.things[0].zone == Zone::Field || f.abilities.len() == 1;
-        (stays || happened.is_some()).then_some(())?;
-    }
+    finish_zone(&mut b, f, how, happened.is_some())?;
     let mut body = match &happened {
         Some(h) => h.actions(&b, &choices),
         None => actions(&b, p, x, &choices)?,
@@ -401,28 +454,9 @@ pub(super) fn case(stock: &Stock<'_>, i: usize, f: &Face, p: &Play<'_>) -> Optio
             then.join("\n")
         ));
     }
-    let mut label: Vec<String> = p.form.0.iter().map(ToString::to_string).collect();
-    if let Opener::Activated(n) = how {
-        label.insert(0, format!("a{n}"));
-    }
-    if how == Opener::Flashback {
-        label.push("flashback".into());
-    }
-    if let Opener::Elsewhere(hand) = how {
-        label.push(if hand { "hand" } else { "graveyard" }.into());
-    }
-    if p.kick == Some(true) {
-        label.push("kicked".into());
-    }
-    if !p.needs.is_empty() && !p.wish {
-        label.push("otherwise".into());
-    }
-    if pays(t) && !p.wish {
-        label.push("unpaid".into());
-    }
     let tape = b.world.more.tape.clone();
     let setup = [vec![setup], awaits(&b.world)?, tape].concat().join("\n");
-    let case = bind(f, how, &label.join("-"), &b, setup, body)?;
+    let case = bind(f, how, &case_label(p), &b, setup, body)?;
     let need = p.wrong.each_ref().map(Option::is_some);
     let blind = need.iter().zip(tells).any(|(n, t)| *n && !t);
     Some(Shown {
@@ -438,7 +472,7 @@ impl Opener {
     fn names(self) -> (&'static str, &'static str) {
         match self {
             Opener::Flashback => ("proof-spell", "702.34a 608.2c 601.2c"),
-            Opener::Elsewhere(_) => ("proof-activated", "602.2a 602.2b 113.6 608.2c"),
+            Opener::Elsewhere(..) => ("proof-activated", "602.2a 602.2b 113.6 608.2c"),
             Opener::Spell => ("proof-spell", "608.2c 601.2c 608.2n"),
             Opener::Enters => ("proof-enters", "603.6a 603.3d 608.2c 608.3a"),
             Opener::Activated(_) => ("proof-activated", "602.2a 602.2b 608.2c"),
@@ -564,8 +598,9 @@ const TRIES: usize = 8;
 fn best(stock: &Stock<'_>, i: usize, f: &Face, p: &Play<'_>) -> Option<Shown> {
     let want = p.wrong.iter().flatten().count();
     let told = |s: &Shown| s.tells.iter().filter(|b| **b).count();
+    let tries = if p.text.targets.is_empty() { 1 } else { TRIES };
     let mut best: Option<Shown> = None;
-    for turn in 0..TRIES {
+    for turn in 0..tries {
         if best.as_ref().is_some_and(|b| told(b) == want) {
             break;
         }
@@ -646,9 +681,7 @@ pub(super) fn every_beside(
         Some(shown)
     });
     // Every mode or none: a card is not proved by the modes that can be read.
-    let id = f.oracle_id.clone(); // WHY
     let made: Option<Vec<Vec<Shown>>> = made.collect();
-    if made.is_none() && std::env::var_os("GX_WHY").is_some() { eprintln!("WHY\t{}\t{id}\t{}", how.names().0, super::why_take().replace('\n', " ")); } // WHY
     Ok(made.ok_or(BLANK)?.into_iter().flatten().collect())
 }
 

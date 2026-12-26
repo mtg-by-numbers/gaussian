@@ -218,25 +218,33 @@ pub fn filt(v: &Value) -> Option<Filt> {
         "Attacking" if matches!(a, Value::Null) => Filt::Attacking,
         "Blocking" if matches!(a, Value::Null) => Filt::Blocking,
         "Token" => Filt::Token,
-        "Property" => {
-            only(a, &["property", "test"])?;
-            let ("Compare", t) = tag(a.get("test")?)? else {
-                return None;
-            };
-            only(t, &["comparison", "value"])?;
-            let c = str_at(t, &["comparison"])?.to_string();
-            Filt::Measure(measure(a.get("property")?)?, c, num(t.get("value")?)?)
-        }
-        "InZone" => {
-            let ("Players", x) = variant(a)? else {
-                return None;
-            };
-            only(x, &["players", "zone"])?;
-            (str_at(x, &["zone"])? == "Graveyard").then_some(())?;
-            Filt::YardOf(who(x.get("players")?)?)
-        }
+        "Property" => filt_property(a)?,
+        "InZone" => filt_in_zone(a)?,
         _ => return words::quality(k, a),
     })
+}
+
+fn filt_property(a: &Value) -> Option<Filt> {
+    only(a, &["property", "test"])?;
+    let ("Compare", t) = tag(a.get("test")?)? else {
+        return None;
+    };
+    only(t, &["comparison", "value"])?;
+    let c = str_at(t, &["comparison"])?.to_string();
+    Some(Filt::Measure(
+        measure(a.get("property")?)?,
+        c,
+        num(t.get("value")?)?,
+    ))
+}
+
+fn filt_in_zone(a: &Value) -> Option<Filt> {
+    let ("Players", x) = variant(a)? else {
+        return None;
+    };
+    only(x, &["players", "zone"])?;
+    (str_at(x, &["zone"])? == "Graveyard").then_some(())?;
+    Some(Filt::YardOf(who(x.get("players")?)?))
 }
 
 /// A keyword with no number or quality of its own.
@@ -410,6 +418,9 @@ pub fn cond(v: &Value) -> Option<Cond> {
         "AnyOf" => Cond::Any(list(a)?),
         "PlayerIsActive" if player(a)? == Who::You => Cond::YourTurn,
         "ObjectMatches" => {
+            if let Some(c) = words::condition(k, a) {
+                return Some(c);
+            }
             only(a, &["filter", "object"])?;
             Cond::Is(object(a.get("object")?)?, filt(a.get("filter")?)?)
         }
@@ -480,15 +491,7 @@ fn op(v: &Value) -> Option<Vec<Op>> {
     let (k, a) = tag(v)?;
     let one = |o: Op| Some(vec![o]);
     match k {
-        "Draw" | "GainLife" | "LoseLife" | "Mill" => {
-            let (w, n) = counted(a)?;
-            one(match k {
-                "Draw" => Op::Draw(w, n),
-                "GainLife" => Op::Gain(w, n),
-                "LoseLife" => Op::Lose(w, n),
-                _ => Op::Mill(w, n),
-            })
-        }
+        "Draw" | "GainLife" | "LoseLife" | "Mill" => player_op(k, a),
         "Discard" => {
             only(a, &["players", "amount"])?;
             one(Op::Discard(who(a.get("players")?)?, num(a.get("amount")?)?))
@@ -500,11 +503,7 @@ fn op(v: &Value) -> Option<Vec<Op>> {
         }
         "Sacrifice" => sacrifice(a),
         "DealDamage" => deals(a),
-        "Counter" => {
-            only(a, &["destination", "objects"])?;
-            only(a.get("destination")?, &["OwnersGraveyard"])?;
-            one(Op::Counter(sel(a.get("objects")?)?))
-        }
+        "Counter" => counter_op(a),
         "Destroy" => {
             only(a, &["objects", "regeneration"])?;
             one(Op::Destroy(sel(a.get("objects")?)?))
@@ -529,15 +528,33 @@ fn op(v: &Value) -> Option<Vec<Op>> {
         }
         "CreateReplacement" => words::replaces(a),
         "CreateDelayedTrigger" => words::later(a),
-        "ReturnAfter" => {
-            only(a, &["duration", "objects"])?;
-            let while_here = at(a, &["duration", "WhileOnBattlefield"])?;
-            (object(while_here)? == Sel::This).then_some(())?;
-            one(Op::Return(sel(a.get("objects")?)?))
-        }
+        "ReturnAfter" => return_after(a),
         "Keyword" => words::action(a),
         _ => library::op(k, a),
     }
+}
+
+fn player_op(k: &str, a: &Value) -> Option<Vec<Op>> {
+    let (w, n) = counted(a)?;
+    Some(vec![match k {
+        "Draw" => Op::Draw(w, n),
+        "GainLife" => Op::Gain(w, n),
+        "LoseLife" => Op::Lose(w, n),
+        _ => Op::Mill(w, n),
+    }])
+}
+
+fn counter_op(a: &Value) -> Option<Vec<Op>> {
+    only(a, &["destination", "objects"])?;
+    only(a.get("destination")?, &["OwnersGraveyard"])?;
+    Some(vec![Op::Counter(sel(a.get("objects")?)?)])
+}
+
+fn return_after(a: &Value) -> Option<Vec<Op>> {
+    only(a, &["duration", "objects"])?;
+    let while_here = at(a, &["duration", "WhileOnBattlefield"])?;
+    (object(while_here)? == Sel::This).then_some(())?;
+    Some(vec![Op::Return(sel(a.get("objects")?)?)])
 }
 
 fn sacrifice(a: &Value) -> Option<Vec<Op>> {
@@ -570,10 +587,6 @@ pub(super) fn place(v: &Value) -> Option<Place> {
         "Library" => {
             only(a, &["arrival", "order", "position"])?;
             bare(a.get("arrival")?)?;
-            if let Some(("FromTop", n)) = a.get("position").and_then(variant) {
-                let Num::Is(n) = num(n)? else { return None };
-                return (n > 0).then_some(Place::Under(n));
-            }
             match str_at(a, &["position"])? {
                 "Top" => Some(Place::Top),
                 "Bottom" => Some(Place::Bottom),
@@ -633,9 +646,8 @@ pub(super) fn changes(a: &Value) -> Option<Vec<Op>> {
 fn counters(p: &Value) -> Option<Op> {
     only(p, &["amount", "kind", "recipients"])?;
     let (kind, n) = (words::kind(p.get("kind")?)?, num(p.get("amount")?)?);
-    Some(match tag(p.get("recipients")?)? {
-        ("Objects", o) => Op::Counters(sel(o)?, kind, n),
-        ("Players", w) => Op::Give(who(w)?, kind, n),
-        _ => return None,
-    })
+    match tag(p.get("recipients")?)? {
+        ("Objects", o) => Some(Op::Counters(sel(o)?, kind, n)),
+        _ => None,
+    }
 }

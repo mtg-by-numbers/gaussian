@@ -10,7 +10,6 @@ use crate::template::pass_round;
 /// Whether `b` may block the card with the keywords `ks`, defended by a player who does or does
 /// not control a land it walks on (CR 509.1b).
 fn may_block(q: &Quest<'_>, ks: &[Kw], b: &Face, land: bool) -> Option<bool> {
-    let power = |f: &Face| f.size.map(|s| s.0);
     let mut may = has(ks, "Shadow") == b.has_keyword("Shadow") && !q.shielded(ks, b)?;
     for k in ks {
         may &= match k.name.as_str() {
@@ -22,8 +21,6 @@ fn may_block(q: &Quest<'_>, ks: &[Kw], b: &Face, land: bool) -> Option<bool> {
             "Intimidate" => b.is("Artifact") || b.colours.iter().any(|c| q.f.colours.contains(c)),
             // 702.31b.
             "Horsemanship" => b.has_keyword("Horsemanship"),
-            // 702.118b.
-            "Skulk" => power(b)? <= q.size?.0,
             // 509.1b.
             "CantBeBlocked" => !q.is(b, k.of.first()?)?,
             // 702.14c.
@@ -36,8 +33,7 @@ fn may_block(q: &Quest<'_>, ks: &[Kw], b: &Face, land: bool) -> Option<bool> {
 
 fn attacker(q: &Quest<'_>) -> Option<(i64, i64)> {
     let (p, t) = q.size?;
-    let still = has(&q.all, "Defender") || has(&q.all, "CantAttack");
-    (q.f.is("Creature") && t > 0 && !still).then_some((p, t))
+    (q.f.is("Creature") && t > 0 && !has(&q.all, "Defender")).then_some((p, t))
 }
 
 /// The creatures the opponent may block with: the standing ones, and one of each quality the card
@@ -95,16 +91,11 @@ pub(super) fn attack(q: &Quest<'_>, ks: &[Kw], land: bool) -> Option<Script> {
             may.push(n);
         }
     }
-    if has(&q.all, "OneBlocker") {
-        (may.len() > 1 && !has(&q.all, "Menace")).then_some(())?;
-        s.act(format!("p{o} block @g{} @s", may[0]));
-        s.offer(!has(ks, "OneBlocker"), format!("block @g{} @s", may[1]));
-        s.offer(true, format!("block @g{} @mc", may[1]));
-    }
     if has(&q.all, "Menace") {
         // One blocker is not enough (CR 702.111b).
         (may.len() > 1).then_some(())?;
         s.act(format!("p{o} block @g{} @s", may[0]));
+        s.say(format!("decision p{o} blockers"));
         let word = if has(ks, "Menace") {
             "not-offered"
         } else {

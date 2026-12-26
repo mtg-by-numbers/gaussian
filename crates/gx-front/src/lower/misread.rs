@@ -182,25 +182,27 @@ fn everyone(v: &mut Value) -> Option<()> {
     Some(())
 }
 
-/// Reads each written number of objects or times one too high.
-fn more(v: &mut Value) -> Option<()> {
-    let Value::Obj(kv) = v else { return None };
-    let counts = ["count", "times", "Exactly", "UpTo", "AsManyAsCan"];
-    let mut some = None;
-    for (_, x) in kv.iter_mut().filter(|(k, _)| counts.contains(&&**k)) {
-        if kind(x) == Some("Constant")
-            && let Some(Value::Int(n)) = at(x, "args")
-        {
-            *n += 1;
-            some = Some(());
-        }
-    }
-    some
-}
-
-/// Leaves the keywords out of a list of abilities.
+/// Leaves the keywords and source-only combat/untap rules out of a list of abilities.
 fn wordless(v: &mut Value) -> Option<()> {
     let Value::Arr(all) = v else { return None };
+    let own_rule = |a: &Value| {
+        if kind(a) != Some("Static") {
+            return false;
+        }
+        let Some(args) = a.get("args") else {
+            return false;
+        };
+        let Some(obj) = args.get("affected").and_then(|x| x.get("Objects")) else {
+            return false;
+        };
+        let is_source =
+            kind(obj) == Some("One") && obj.get("args").and_then(kind) == Some("Source");
+        let rules = args
+            .get("changes")
+            .and_then(Value::arr)
+            .is_some_and(|cs| !cs.is_empty() && cs.iter().all(|c| kind(c) == Some("Rule")));
+        is_source && rules
+    };
     let keyword = |mut a: &Value| {
         while kind(a) == Some("WithPresentation") {
             let Some(inner) = a.get("args").and_then(|x| x.get("ability")) else {
@@ -208,7 +210,7 @@ fn wordless(v: &mut Value) -> Option<()> {
             };
             a = inner;
         }
-        kind(a) == Some("Keyword")
+        kind(a) == Some("Keyword") || own_rule(a)
     };
     let n = all.len();
     all.retain(|a| !keyword(a));
@@ -216,10 +218,9 @@ fn wordless(v: &mut Value) -> Option<()> {
 }
 
 /// The names of the wrong readings of every card, as [`crate::toggle`] knows them.
-pub const WRONG: [&str; 4] = [
+pub const WRONG: [&str; 3] = [
     "amounts-one-higher",
     "opponents-read-as-everyone",
-    "counts-one-higher",
     "keywords-unread",
 ];
 
@@ -229,7 +230,6 @@ pub fn spoiled(name: &str, v: &Value) -> Option<Value> {
     let wrong = match WRONG.iter().position(|w| *w == name)? {
         0 => one_higher,
         1 => everyone,
-        2 => more,
         // The list itself: a keyword an effect gives stays.
         _ => return wordless(&mut v).map(|()| v),
     };

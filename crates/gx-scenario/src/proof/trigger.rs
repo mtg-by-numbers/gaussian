@@ -39,8 +39,6 @@ pub(super) enum Event {
     Enters,
     /// The controller casts a spell the ability asks for; it is still on the stack in the end.
     Cast,
-    /// The controller gains life from an instant.
-    Life,
 }
 
 impl Event {
@@ -110,7 +108,6 @@ pub(super) fn happen(b: &mut Board, stock: &Stock<'_>, f: &Face, e: Event) -> Op
     let s = expand::seats(c - 1).1;
     let hand = match e {
         Event::Dies | Event::OtherDies => Some(("k", &stock.kill)),
-        Event::Life => Some(("n", &stock.balm.0)),
         Event::Enters | Event::Cast => Some(("n", asked_for(b, stock, e, f)?)),
         _ => None,
     };
@@ -127,7 +124,7 @@ pub(super) fn happen(b: &mut Board, stock: &Stock<'_>, f: &Face, e: Event) -> Op
     }
     let before = b.world.clone();
     let costs = hand.map_or_else(Vec::new, |(_, f)| f.cost.clone());
-    let actions = follow(&mut b.world, e, (c, s), stock.balm.1)?;
+    let actions = follow(&mut b.world, e, (c, s))?;
     b.world.settle()?;
     let yard = |k: &usize| b.world.things[*k].moved && b.world.things[*k].zone == Zone::Yard;
     b.gone = (0..b.world.things.len()).filter(yard).collect();
@@ -173,7 +170,7 @@ fn asked_for<'a>(b: &mut Board, stock: &'a Stock<'_>, e: Event, f: &Face) -> Opt
 }
 
 /// The event on the model, and the actions that bring it about.
-fn follow(w: &mut World, e: Event, (c, s): (usize, usize), gain: i64) -> Option<String> {
+fn follow(w: &mut World, e: Event, (c, s): (usize, usize)) -> Option<String> {
     let last = w.things.len() - 1;
     let attack = format!("{}\np{c} attack @s p{s}\np{c} attack done", pass_round(c));
     Some(match e {
@@ -233,11 +230,6 @@ fn follow(w: &mut World, e: Event, (c, s): (usize, usize), gain: i64) -> Option<
                 format!("p{c} cast @n\n{}", pass_round(c))
             }
         }
-        Event::Life => {
-            w.life[c] += gain;
-            w.put(last, Zone::Yard)?;
-            format!("p{c} cast @n\n{}", pass_round(c))
-        }
         Event::Cast => {
             w.things[last].zone = Zone::Stack;
             format!("p{c} cast @n")
@@ -248,67 +240,80 @@ fn follow(w: &mut World, e: Event, (c, s): (usize, usize), gain: i64) -> Option<
 /// Which event of the template makes an ability trigger, and what it asks of the object; `None`
 /// for one it does not know.
 fn event(v: &Value) -> Option<(Event, Option<Filt>)> {
-    let this = Filt::Same(Box::new(Sel::This));
     if let Some(any) = v.get("AnyOf") {
         // One of them happens: the first that is no entering of the source.
         return any.arr()?.iter().filter(|e| !own_entry(e)).find_map(event);
     }
     if let Some(t) = v.get("Turn") {
-        let t = text::only(t, &["players", "point"])?;
-        let w = text::who(t.get("players")?)?;
-        matches!(w, Who::You | Who::All).then_some(())?;
-        let e = match str_at(t, &["point"])? {
-            "UpkeepBegins" => Event::Upkeep,
-            "CombatBegins" => Event::Combat,
-            "EndStepBegins" => Event::End,
-            _ => return None,
-        };
-        return Some((e, None));
+        return turn_event(t);
     }
     if let Some(o) = v.get("Object") {
-        let o = text::only(o, &["event", "objects"])?;
-        (text::filt(o.get("objects")?)? == this).then_some(())?;
-        return match str_at(o, &["event"])? {
-            "Attacks" => Some((Event::Attacks, None)),
-            "BecomesTapped" => Some((Event::Taps, None)),
-            "LeavesBattlefield" => Some((Event::Dies, None)),
-            _ => None,
-        };
+        return object_event(o);
     }
     if let Some(d) = v.get("Damage") {
-        let known = "grouping kind recipients source_kind sources subject";
-        let d = text::only(d, &known.split(' ').collect::<Vec<_>>())?;
-        let r = text::only(d.get("recipients")?, &["Players"])?;
-        let own = text::filt(d.get("sources")?)? == this
-            && text::who(r.get("Players")?)? == Who::All
-            && str_at(d, &["kind"])? == "Combat"
-            && str_at(d, &["subject"])? == "Source";
-        return own.then_some((Event::Hits, None));
+        return damage_event(d);
     }
     if let Some(z) = v.get("ZoneChange") {
-        let z = text::only(z, &["from", "objects", "to"])?;
-        let dies = str_at(z, &["from"])? == "Battlefield" && str_at(z, &["to"])? == "Graveyard";
-        dies.then_some(())?;
-        return match text::filt(z.get("objects")?)? {
-            f if f == this => Some((Event::Dies, None)),
-            f if creatures(&f) => Some((Event::OtherDies, None)),
-            _ => None,
-        };
+        return zone_event(z);
     }
     if let Some(s) = v.get("Spell") {
         let s = text::only(s, &["event", "players", "spells"])?;
         let you = str_at(s, &["event"])? == "Cast" && text::who(s.get("players")?)? == Who::You;
-        you.then_some(())?;
-        return Some((Event::Cast, Some(text::filt(s.get("spells")?)?)));
+        return you
+            .then_some(())
+            .and_then(|()| Some((Event::Cast, Some(text::filt(s.get("spells")?)?))));
     }
     let p = text::only(v.get("Player")?, &["event", "objects", "players"])?;
     let w = text::who(p.get("players")?)?;
-    match str_at(p, &["event"])? {
-        "EntersUnderControl" if w == Who::All => {
-            Some((Event::Enters, Some(text::filt(p.get("objects")?)?)))
-        }
-        "GainsLife" if w == Who::You && p.get("objects").is_none() => Some((Event::Life, None)),
-        "Attacks" if w == Who::You && p.get("objects").is_none() => Some((Event::Attacks, None)),
+    (str_at(p, &["event"])? == "EntersUnderControl" && w == Who::All)
+        .then_some(())
+        .and_then(|()| Some((Event::Enters, Some(text::filt(p.get("objects")?)?))))
+}
+
+fn turn_event(t: &Value) -> Option<(Event, Option<Filt>)> {
+    let t = text::only(t, &["players", "point"])?;
+    matches!(text::who(t.get("players")?)?, Who::You | Who::All).then_some(())?;
+    let e = match str_at(t, &["point"])? {
+        "UpkeepBegins" => Event::Upkeep,
+        "CombatBegins" => Event::Combat,
+        "EndStepBegins" => Event::End,
+        _ => return None,
+    };
+    Some((e, None))
+}
+
+fn object_event(o: &Value) -> Option<(Event, Option<Filt>)> {
+    let this = Filt::Same(Box::new(Sel::This));
+    let o = text::only(o, &["event", "objects"])?;
+    (text::filt(o.get("objects")?)? == this).then_some(())?;
+    match str_at(o, &["event"])? {
+        "Attacks" => Some((Event::Attacks, None)),
+        "BecomesTapped" => Some((Event::Taps, None)),
+        "LeavesBattlefield" => Some((Event::Dies, None)),
+        _ => None,
+    }
+}
+
+fn damage_event(d: &Value) -> Option<(Event, Option<Filt>)> {
+    let this = Filt::Same(Box::new(Sel::This));
+    let known = "grouping kind recipients source_kind sources subject";
+    let d = text::only(d, &known.split(' ').collect::<Vec<_>>())?;
+    let r = text::only(d.get("recipients")?, &["Players"])?;
+    let own = text::filt(d.get("sources")?)? == this
+        && text::who(r.get("Players")?)? == Who::All
+        && str_at(d, &["kind"])? == "Combat"
+        && str_at(d, &["subject"])? == "Source";
+    own.then_some((Event::Hits, None))
+}
+
+fn zone_event(z: &Value) -> Option<(Event, Option<Filt>)> {
+    let this = Filt::Same(Box::new(Sel::This));
+    let z = text::only(z, &["from", "objects", "to"])?;
+    let dies = str_at(z, &["from"])? == "Battlefield" && str_at(z, &["to"])? == "Graveyard";
+    dies.then_some(())?;
+    match text::filt(z.get("objects")?)? {
+        f if f == this => Some((Event::Dies, None)),
+        f if creatures(&f) => Some((Event::OtherDies, None)),
         _ => None,
     }
 }
@@ -356,10 +361,10 @@ fn silent(e: Event, text: &Value, other: &Value) -> bool {
                     !matches!(e, Event::Dies | Event::OtherDies)
                         && !says(text, &ends.split(' ').collect::<Vec<_>>())
                 }
-                Event::Enters | Event::Cast | Event::Life => {
+                Event::Enters | Event::Cast => {
                     let cast = matches!(
                         e,
-                        Event::Dies | Event::OtherDies | Event::Enters | Event::Cast | Event::Life
+                        Event::Dies | Event::OtherDies | Event::Enters | Event::Cast
                     );
                     let own = "CreateTokens Move GainLife Lifelink";
                     !cast && e != Event::Hits && !says(text, &own.split(' ').collect::<Vec<_>>())

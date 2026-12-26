@@ -2,7 +2,7 @@
 //!
 //! Design: [16-scenarios.md](../../../../docs/hld/16-scenarios.md), "Proof templates".
 
-mod brawl;
+pub(in crate::proof) mod brawl;
 mod supply;
 
 use super::text::{self, Filt, Kind, Op, Sel, Target};
@@ -181,19 +181,7 @@ impl<'a> Stock<'a> {
             Some((c, f?.clone()))
         });
         let probes = probes.collect::<Option<Vec<(char, Face)>>>()?;
-        let mut guards: Vec<Face> = probes.iter().map(|p| p.1.clone()).collect();
-        guards
-            .push((corpus.first(|f| f.is("Artifact") && f.is("Creature") && f.vanilla()))?.clone());
-        for k in ["Flying", "Reach", "Shadow", "Horsemanship"] {
-            let only = |f: &Face| f.types == ["Creature"] && f.keywords == [k];
-            let sized = |f: &Face| f.size.is_some_and(|(_, t)| t > 0);
-            guards.push(
-                corpus
-                    .first(|f| only(f) && f.only_keywords() && sized(f))?
-                    .clone(),
-            );
-        }
-        guards.push(big.clone());
+        let guards = stock_guards(corpus, &probes, big)?;
         let more = (corpus.faces.iter())
             .filter(|f| still(f) && !f.is("Instant") && !f.is("Sorcery") && !f.is("Battle"))
             .filter(|f| !f.is("Creature") || f.size.is_some_and(|(_, t)| t > 0))
@@ -232,6 +220,14 @@ impl<'a> Stock<'a> {
     }
 
     pub(super) fn usable(&self, f: &Face) -> bool {
+        if let Ok(k) = self
+            .more
+            .binary_search_by(|(m, _)| m.oracle_id.cmp(&f.oracle_id))
+        {
+            return *self.more[k]
+                .1
+                .get_or_init(|| self.corpus.supported(&f.oracle_id));
+        }
         self.corpus.supported(&f.oracle_id)
     }
 }
@@ -402,18 +398,50 @@ fn word(s: &str) -> String {
 /// Whether a subtype is written the same way here as in the rules' own list: a name of one word
 /// (`Elf`), not one with a hyphen or an inner capital letter.
 pub(super) fn simple(x: &str) -> bool {
-    x != "Urzas"
+    !["Urzas", "Shiar", "Ctan"].contains(&x)
         && x.chars().all(char::is_alphanumeric)
         && !x.chars().skip(1).any(|c| c.is_ascii_uppercase())
+}
+
+/// The blockers kept in [`Stock`] for combat keyword scenes.
+fn stock_guards(corpus: &Corpus, probes: &[(char, Face)], big: &Face) -> Option<Vec<Face>> {
+    let mut guards: Vec<Face> = probes.iter().map(|p| p.1.clone()).collect();
+    guards.push(
+        corpus
+            .first(|f| f.is("Artifact") && f.is("Creature") && f.vanilla())?
+            .clone(),
+    );
+    for k in ["Flying", "Reach", "Shadow", "Horsemanship"] {
+        let only = |f: &Face| f.types == ["Creature"] && f.keywords == [k];
+        let sized = |f: &Face| f.size.is_some_and(|(_, t)| t > 0);
+        guards.push(
+            corpus
+                .first(|f| only(f) && f.only_keywords() && sized(f))?
+                .clone(),
+        );
+    }
+    guards.push(big.clone());
+    Some(guards)
 }
 
 /// The expected facts: every seat's life and cards, and every named thing.
 pub(super) fn facts(w: &World, c: usize) -> String {
     let mut out = vec![format!(
         "decision p{} priority {}",
-        w.more.active.filter(|_| w.more.brawl.is_none()).unwrap_or(c),
+        w.more
+            .active
+            .filter(|_| w.more.brawl.is_none() || !w.asks.is_empty())
+            .unwrap_or(c),
         w.step
     )];
+    seat_facts(w, &mut out);
+    for t in (w.things.iter()).filter(|t| t.zone != Zone::Library && t.zone != Zone::Gone) {
+        thing_facts(t, &mut out);
+    }
+    out.join("\n")
+}
+
+fn seat_facts(w: &World, out: &mut Vec<String>) {
     let at = |s: usize, z: Zone| {
         w.things
             .iter()
@@ -449,56 +477,53 @@ pub(super) fn facts(w: &World, c: usize) -> String {
             w.things[w.this].tag, w.things[h].tag
         ));
     }
-    if w.more.monstrous {
-        out.push("monstrous @s".into());
-    }
     let deck: Vec<String> = (w.deck.iter())
         .map(|i| format!("@{}", w.things[*i].tag))
         .collect();
     if !deck.is_empty() {
         out.push(format!("library p{} {}", w.you, deck.join(" ")));
     }
-    for t in (w.things.iter()).filter(|t| t.zone != Zone::Library && t.zone != Zone::Gone) {
-        let h = format!("@{}", t.tag);
-        if t.zone != Zone::Field {
-            let z = match t.zone {
-                Zone::Hand => "hand",
-                Zone::Yard => "graveyard",
-                Zone::Exile => "exile",
-                _ => "stack",
-            };
-            out.push(format!("zone {h} {z}"));
-            continue;
-        }
-        out.push(format!("zone {h} battlefield"));
-        out.push(format!("controller {h} p{}", t.ctl));
-        out.push(format!(
-            "{} {h}",
-            if t.tapped { "tapped" } else { "untapped" }
-        ));
-        if t.creature()
-            && let Some((p, q)) = t.size()
-        {
-            out.push(format!("stats {h} {p} {q}\ndamage {h} {}", t.damage));
-        }
-        out.extend(
-            t.counters
-                .iter()
-                .map(|(k, n)| format!("counter {h} {k} {n}")),
-        );
-        out.extend(
-            t.granted
-                .iter()
-                .filter(|k| !t.card.keywords.contains(*k))
-                .map(|k| format!("has-keyword {h} {}", word(k))),
-        );
-        let lost = |k: &String| format!("not-keyword {h} {}", word(k));
-        out.extend(t.lost.iter().filter(|k| !t.has(k)).map(lost));
-        if t.token || t.tag == "s" || t.card != t.print {
-            out.extend(printed(t, &h));
-        }
+}
+
+fn thing_facts(t: &Thing, out: &mut Vec<String>) {
+    let h = format!("@{}", t.tag);
+    if t.zone != Zone::Field {
+        let z = match t.zone {
+            Zone::Hand => "hand",
+            Zone::Yard => "graveyard",
+            Zone::Exile => "exile",
+            _ => "stack",
+        };
+        out.push(format!("zone {h} {z}"));
+        return;
     }
-    out.join("\n")
+    out.push(format!("zone {h} battlefield"));
+    out.push(format!("controller {h} p{}", t.ctl));
+    out.push(format!(
+        "{} {h}",
+        if t.tapped { "tapped" } else { "untapped" }
+    ));
+    if t.creature()
+        && let Some((p, q)) = t.size()
+    {
+        out.push(format!("stats {h} {p} {q}\ndamage {h} {}", t.damage));
+    }
+    out.extend(
+        t.counters
+            .iter()
+            .map(|(k, n)| format!("counter {h} {k} {n}")),
+    );
+    out.extend(
+        t.granted
+            .iter()
+            .filter(|k| !t.card.keywords.contains(*k))
+            .map(|k| format!("has-keyword {h} {}", word(k))),
+    );
+    let lost = |k: &String| format!("not-keyword {h} {}", word(k));
+    out.extend(t.lost.iter().filter(|k| !t.has(k)).map(lost));
+    if t.token || t.tag == "s" || t.card != t.print {
+        out.extend(printed(t, &h));
+    }
 }
 
 /// The characteristics of a token, or of the card itself.
@@ -570,7 +595,9 @@ pub(super) fn setup(b: &Board, cost: &[Sym]) -> Option<String> {
         out.push(format!("{k} p{s} {n}"));
     }
     let mut cost = cost.to_vec();
-    if let Some((s, more)) = &b.world.more.purse {
+    if b.world.more.brawl.is_none()
+        && let Some((s, more)) = &b.world.more.purse
+    {
         if *s == b.c {
             cost.extend(more.iter().cloned());
         } else {

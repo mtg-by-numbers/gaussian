@@ -3,12 +3,12 @@
 //! Design: [16-scenarios.md](../../../../../docs/hld/16-scenarios.md), "Proof templates".
 
 use super::{Act, Change, Cond, Filt, Many, Note, Num, Op, Past, Sel, Who};
-use super::{body, colour, cond, filt, index, num, object, only, player, sel, tag, variant, who};
+use super::{body, colour, filt, index, num, object, only, player, sel, tag, variant, who};
 use crate::template::face::{arr_at, str_at};
 use gx_front::json::Value;
 
-/// The result number an instruction has when nothing refers to it.
-const NONE: i64 = u32::MAX as i64;
+/// Result numbers at or above this sentinel are unused by any later instruction.
+const UNUSED: i64 = 0x8000_0000;
 
 /// The number of a result.
 pub(super) fn result(v: &Value) -> Option<u32> {
@@ -18,7 +18,7 @@ pub(super) fn result(v: &Value) -> Option<u32> {
 /// What an instruction does, kept under its result number when it has one.
 pub(super) fn noted(ops: Vec<Op>, r: Option<&Value>) -> Option<Vec<Op>> {
     let r = r?.int()?;
-    Some(if r == NONE {
+    Some(if r >= UNUSED {
         ops
     } else {
         vec![Op::Noted(u32::try_from(r).ok()?, ops)]
@@ -69,61 +69,57 @@ pub(super) fn number(k: &str, a: &Value) -> Option<Num> {
     if k == "CastX" {
         return (object(a)? == Sel::This).then_some(Num::X);
     }
-    let boxed = |k: &str| sel(a.get(k)?).map(Box::new);
     Some(match k {
-        "CountPlayers" => Num::Players(who(a)?),
-        "CountDistinct" => {
-            only(a, &["objects", "property"])?;
-            let p = str_at(a, &["property"])?;
-            let known = ["CardTypes", "Colors", "Names", "Powers", "BasicLandTypes"];
-            known.contains(&p).then_some(())?;
-            Num::Distinct(p.into(), boxed("objects")?)
-        }
-        "CountManaSymbols" => {
-            only(a, &["colors", "objects"])?;
-            let cs = arr_at(a, &["colors"])?.iter().map(colour);
-            Num::Symbols(cs.collect::<Option<_>>()?, boxed("objects")?)
-        }
-        "CountCounters" => {
-            only(a, &["information", "kind", "recipients"])?;
-            let kind = some_kind(a.get("kind"))?;
-            match tag(a.get("recipients")?)? {
-                ("Objects", o) => Num::On(kind, Box::new(sel(o)?)),
-                ("Players", p) => Num::Has(kind?, who(p)?),
-                _ => return None,
-            }
-        }
+        "CountDistinct" => count_distinct(a)?,
+        "CountManaSymbols" => count_symbols(a)?,
+        "CountCounters" => count_counters(a)?,
         "BoundValue" => Num::Named(index(a)?),
-        "Divide" => {
-            only(a, &["denominator", "numerator", "rounding"])?;
-            let Num::Is(by) = num(a.get("denominator")?)? else {
-                return None;
-            };
-            let up = match str_at(a, &["rounding"])? {
-                "Up" => true,
-                "Down" => false,
-                _ => return None,
-            };
-            Num::Part(Box::new(num(a.get("numerator")?)?), by, up)
-        }
         "PlayerNumber" => {
             only(a, &["number", "player"])?;
             (str_at(a, &["number"])? == "Life").then_some(())?;
             Num::Life(player(a.get("player")?)?)
         }
-        "EventHistory" => {
-            only(a, &["event", "measure", "window"])?;
-            (str_at(a, &["window"])? == "ThisTurn").then_some(())?;
-            let total = match str_at(a, &["measure"])? {
-                "Occurrences" => false,
-                "TotalAmount" => true,
-                _ => return None,
-            };
-            Num::Past(past(a.get("event")?)?, total)
-        }
-        "PartySize" => Num::Party(player(a)?),
+        "EventHistory" => event_history(a)?,
         _ => return None,
     })
+}
+
+fn count_distinct(a: &Value) -> Option<Num> {
+    only(a, &["objects", "property"])?;
+    let p = str_at(a, &["property"])?;
+    ["CardTypes", "Colors", "BasicLandTypes"]
+        .contains(&p)
+        .then_some(())?;
+    Some(Num::Distinct(p.into(), Box::new(sel(a.get("objects")?)?)))
+}
+
+fn count_symbols(a: &Value) -> Option<Num> {
+    only(a, &["colors", "objects"])?;
+    let cs = arr_at(a, &["colors"])?.iter().map(colour);
+    Some(Num::Symbols(
+        cs.collect::<Option<_>>()?,
+        Box::new(sel(a.get("objects")?)?),
+    ))
+}
+
+fn count_counters(a: &Value) -> Option<Num> {
+    only(a, &["information", "kind", "recipients"])?;
+    let kind = some_kind(a.get("kind"))?;
+    match tag(a.get("recipients")?)? {
+        ("Objects", o) => Some(Num::On(kind, Box::new(sel(o)?))),
+        _ => None,
+    }
+}
+
+fn event_history(a: &Value) -> Option<Num> {
+    only(a, &["event", "measure", "window"])?;
+    (str_at(a, &["window"])? == "ThisTurn").then_some(())?;
+    let total = match str_at(a, &["measure"])? {
+        "Occurrences" => false,
+        "TotalAmount" => true,
+        _ => return None,
+    };
+    Some(Num::Past(past(a.get("event")?)?, total))
 }
 
 fn past(v: &Value) -> Option<Past> {
@@ -134,22 +130,10 @@ fn past(v: &Value) -> Option<Past> {
             let died = str_at(e, &["from"])? == "Battlefield" && str_at(e, &["to"])? == "Graveyard";
             died.then_some(Past::Died(Box::new(filt(e.get("objects")?)?)))?
         }
-        "Object" => {
-            only(e, &["event", "objects"])?;
-            (str_at(e, &["event"])? == "LeavesBattlefield").then_some(())?;
-            match filt(e.get("objects")?)? {
-                Filt::Controlled(w) => Past::Left(w),
-                _ => return None,
-            }
-        }
         "Player" => {
             only(e, &["event", "players"])?;
             let w = who(e.get("players")?)?;
-            match str_at(e, &["event"])? {
-                "GainsLife" => Past::Gained(w),
-                "LosesLife" => Past::Lost(w),
-                _ => return None,
-            }
+            (str_at(e, &["event"])? == "GainsLife").then_some(Past::Gained(w))?
         }
         _ => return None,
     })
@@ -224,7 +208,6 @@ pub(super) fn quality(k: &str, a: &Value) -> Option<Filt> {
             let c = str_at(a, &["comparison"])?.into();
             Filt::Counters(some_kind(a.get("kind"))?, c, num(a.get("value")?)?)
         }
-        "State" if ["Equipped", "Enchanted"].iter().any(|w| a.str() == Some(w)) => Filt::Attached,
         _ => return None,
     })
 }
@@ -237,12 +220,6 @@ pub(super) fn condition(k: &str, a: &Value) -> Option<Cond> {
             let (k, x) = tag(a.get("filter")?)?;
             let source = tag(a.get("object")?)?.0 == "Source";
             (source && k == "State" && x.str() == Some("Kicked")).then_some(Cond::Kicked)?
-        }
-        "PlayerIsActive" => Cond::TurnOf(player(a)?),
-        "ExistsPlayer" => {
-            only(a, &["binding", "condition", "players"])?;
-            let c = Box::new(cond(a.get("condition")?)?);
-            Cond::Exists(who(a.get("players")?)?, index(a.get("binding")?)?, c)
         }
         _ => return None,
     })
@@ -316,47 +293,68 @@ pub(super) fn removes(a: &Value) -> Option<Vec<Op>> {
     arr_at(a, &["removals"])?.iter().map(one).collect()
 }
 
+fn times_field(x: &Value, k: &str) -> Option<Num> {
+    match x.get(k) {
+        None | Some(Value::Null) => Some(Num::Is(1)),
+        Some(n) => num(n),
+    }
+}
+
 /// A keyword action of the ability's controller, as the rules define it.
 pub(super) fn action(a: &Value) -> Option<Vec<Op>> {
     only(a, &["action", "actor"])?;
     let actor = who(a.get("actor")?)?;
     let (k, x) = variant(a.get("action")?)?;
-    let times = |k: &str| match x.get(k) {
-        None | Some(Value::Null) => Some(Num::Is(1)),
-        Some(n) => num(n),
-    };
-    let act = match k {
-        "WinGame" => Act::Win(actor),
-        "BecomeMonarch" => Act::Monarch(actor),
-        // The actor of a connive is the controller of the creature: read with the object.
-        "Connive" => {
-            only(x, &["amount", "object"])?;
-            Act::Connive(object(x.get("object")?)?, times("amount")?)
+    if k == "BecomeMonarch" {
+        return Some(vec![Op::Do(Act::Monarch(actor))]);
+    }
+    if k == "Connive" {
+        only(x, &["amount", "object"])?;
+        return Some(vec![Op::Do(Act::Connive(
+            object(x.get("object")?)?,
+            times_field(x, "amount")?,
+        ))]);
+    }
+    (actor == Who::You).then_some(())?;
+    if k == "GainEnergy" {
+        let n = num(only(x, &["amount"])?.get("amount")?)?;
+        return Some(vec![Op::Give(actor, "energy".into(), n)]);
+    }
+    Some(vec![Op::Do(your_action(k, x)?)])
+}
+
+fn your_action(k: &str, x: &Value) -> Option<Act> {
+    Some(match k {
+        "Investigate" => {
+            Act::Investigate(only(x, &["times"]).and_then(|_| times_field(x, "times"))?)
         }
-        _ if actor != Who::You => return None,
-        // "You get {E}" (CR 107.14).
-        "GainEnergy" => {
-            let n = num(only(x, &["amount"])?.get("amount")?)?;
-            return Some(vec![Op::Give(actor, "energy".into(), n)]);
+        "Proliferate" => {
+            Act::Proliferate(only(x, &["times"]).and_then(|_| times_field(x, "times"))?)
         }
-        "Investigate" => Act::Investigate(only(x, &["times"]).and_then(|_| times("times"))?),
-        "Proliferate" => Act::Proliferate(only(x, &["times"]).and_then(|_| times("times"))?),
         "Fight" => {
             only(x, &["first", "second"])?;
             Act::Fight(object(x.get("first")?)?, object(x.get("second")?)?)
         }
         "TapOrUntap" => Act::TapOrUntap(object(only(x, &["object"])?.get("object")?)?),
         "Explore" => Act::Explore(object(only(x, &["object"])?.get("object")?)?),
-        "Populate" => only(x, &[]).map(|_| Act::Populate)?,
-        "Monstrosity" => Act::Monstrosity(num(only(x, &["amount"])?.get("amount")?)?),
         "Amass" => {
             only(x, &["amount", "creature_type"])?;
-            let t = str_at(x, &["creature_type"])?;
-            Act::Amass(t.into(), num(x.get("amount")?)?)
+            Act::Amass(
+                str_at(x, &["creature_type"])?.into(),
+                num(x.get("amount")?)?,
+            )
         }
         _ => return None,
-    };
-    Some(vec![Op::Do(act)])
+    })
+}
+
+/// "It": the set a filter for one object names.
+fn named_obj(v: &Value) -> Option<Option<Sel>> {
+    match filt(v)? {
+        Filt::Same(s) => Some(Some(*s)),
+        Filt::Any => Some(None),
+        _ => None,
+    }
 }
 
 /// A replacement that lasts for the turn: damage that is prevented, or a card exiled where it
@@ -374,57 +372,51 @@ pub(super) fn replaces(a: &Value) -> Option<Vec<Op>> {
     let change = variant(only(m, &["change"])?.get("change")?)?;
     let (event, e) = variant(a.get("event")?)?;
     let limit = variant(a.get("limit")?)?;
-    // "It": the set a filter for one object names.
-    let named = |v: &Value| match filt(v)? {
-        Filt::Same(s) => Some(Some(*s)),
-        Filt::Any => Some(None),
-        _ => None,
-    };
     let op = match (event, change) {
-        ("Damage", ("PreventDamage", all)) => {
-            (all.str()? == "All").then_some(())?;
-            let known = "grouping kind recipients source_kind sources subject";
-            only(e, &known.split(' ').collect::<Vec<_>>())?;
-            // Damage in combat only is not dealt in these cases.
-            (str_at(e, &["kind"])? == "Any").then_some(())?;
-            let to = match variant(e.get("recipients")?)? {
-                ("Target", t) if t.get("index")?.int()? == 0 => {
-                    super::Aim::Target(index(t.get("slot")?)?)
-                }
-                ("Players", w) => super::Aim::Players(who(w)?),
-                ("Objects", o) => super::Aim::Objects(named(o)??),
-                _ => return None,
-            };
-            let n = match limit {
-                ("TotalDamage", n) => Some(num(n)?),
-                ("UntilExpired", _) => None,
-                _ => return None,
-            };
-            Op::Prevent(to, named(e.get("sources")?)?, n)
-        }
-        ("ZoneChange", ("SetDestination", to)) => {
-            only(e, &["from", "objects", "to"])?;
-            let dies = str_at(e, &["to"])? == "Graveyard" && limit.0 == "UntilExpired";
-            (dies && to.str()? == "Exile").then_some(())?;
-            Op::ExileInstead(named(e.get("objects")?)??)
-        }
+        ("Damage", ("PreventDamage", all)) => prevent_op(e, all, limit)?,
+        ("ZoneChange", ("SetDestination", to)) => exile_instead_op(e, to, limit)?,
         _ => return None,
     };
     Some(vec![op])
 }
 
-/// A trigger that waits for a step.
+fn prevent_op(e: &Value, all: &Value, limit: (&str, &Value)) -> Option<Op> {
+    (all.str()? == "All").then_some(())?;
+    let known = "grouping kind recipients source_kind sources subject";
+    only(e, &known.split(' ').collect::<Vec<_>>())?;
+    // Damage in combat only is not dealt in these cases.
+    (str_at(e, &["kind"])? == "Any").then_some(())?;
+    let to = match variant(e.get("recipients")?)? {
+        ("Target", t) if t.get("index")?.int()? == 0 => super::Aim::Target(index(t.get("slot")?)?),
+        ("Players", w) => super::Aim::Players(who(w)?),
+        ("Objects", o) => super::Aim::Objects(named_obj(o)??),
+        _ => return None,
+    };
+    let n = match limit {
+        ("TotalDamage", n) => Some(num(n)?),
+        ("UntilExpired", _) => None,
+        _ => return None,
+    };
+    Some(Op::Prevent(to, named_obj(e.get("sources")?)?, n))
+}
+
+fn exile_instead_op(e: &Value, to: &Value, limit: (&str, &Value)) -> Option<Op> {
+    only(e, &["from", "objects", "to"])?;
+    let dies = str_at(e, &["to"])? == "Graveyard" && limit.0 == "UntilExpired";
+    (dies && to.str()? == "Exile").then_some(())?;
+    Some(Op::ExileInstead(named_obj(e.get("objects")?)??))
+}
+
+/// A trigger that waits for the next end step.
 pub(super) fn later(a: &Value) -> Option<Vec<Op>> {
     only(a, &["body", "event", "start"])?;
     let t = only(
         only(a.get("event")?, &["Turn"])?.get("Turn")?,
         &["players", "point"],
     )?;
-    (who(t.get("players")?)? == Who::All).then_some(())?;
-    let end = match (str_at(t, &["point"])?, str_at(a, &["start"])?) {
-        ("EndStepBegins", "Immediately") => true,
-        ("UpkeepBegins", "NextTurn") => false,
-        _ => return None,
-    };
-    Some(vec![Op::Later(end, body(a.get("body")?)?)])
+    let end = who(t.get("players")?)? == Who::All
+        && str_at(t, &["point"])? == "EndStepBegins"
+        && str_at(a, &["start"])? == "Immediately";
+    end.then_some(())?;
+    Some(vec![Op::Later(body(a.get("body")?)?)])
 }

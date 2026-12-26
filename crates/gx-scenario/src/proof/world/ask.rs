@@ -43,21 +43,22 @@ impl World {
                 .collect();
             // Drawn blank cards have no handle: a choice among them cannot be written.
             let all = hand.len() as i64 + self.hand[s];
-            if all <= n {
+            let noted = self.more.now.is_some();
+            if all <= n && !noted {
                 self.yard[s] += self.hand[s];
                 self.hand[s] = 0;
                 gone.extend(hand);
                 continue;
             }
-            (hand.len() as i64 >= n).then_some(())?;
+            (hand.len() as i64 >= n && (!noted || self.hand[s] == 0)).then_some(())?;
             let mut v = self.pick(
                 s,
                 &hand,
                 n.min(hand.len() as i64),
                 |t| t.zone == Zone::Hand,
-                false,
+                noted,
             )?;
-            if hand.len() as i64 == n && n > 0 {
+            if !noted && hand.len() as i64 == n && n > 0 {
                 // Every named card, but blank ones could go too: still a choice.
                 let name = |i: &usize| format!("@{}", self.things[*i].tag);
                 let names: Vec<String> = hand.iter().map(name).collect();
