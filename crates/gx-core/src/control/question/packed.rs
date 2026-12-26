@@ -8,8 +8,8 @@
 //! not hold, and plays a plan.
 //!
 //! A play that can be paid in several ways (a cost choice, a hybrid or Phyrexian symbol) is one
-//! question for each ([`Of::Play`]). Nothing in a game asks it yet: a test holds it against real steps
-//! ([`held`]).
+//! question for each ([`Of::Play`]). A cost of mana alone has no play ([`Of::Mana`]): the costs to attack
+//! and to block are asked that way. A test holds the answers against real steps ([`held`]).
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "Packed rows".
 

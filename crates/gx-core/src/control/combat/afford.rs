@@ -2,8 +2,9 @@
 //! 508.1f, 508.1h to 508.1j), and a block's (CR 509.1d to 509.1f).
 //!
 //! The cost is one total for all attackers together, and it is paid once they are tapped. So
-//! [`Offers`] asks about the attackers declared so far and one more. The payment judge
-//! ([`crate::judge`]) answers: a yes offers the attack, a no leaves it out. When it does not know,
+//! [`Offers`] asks about the attackers declared so far and one more. The packed search answers
+//! ([`payable`]): a yes offers the attack, a no leaves it out. Where it has no answer the payment
+//! judge ([`crate::judge`]) is asked. When it does not know either,
 //! the supply test says (`activate::pays_tapped`), but where the payment
 //! needs life that a mana ability gives (`question::gain`); as it does when a replacement effect
 //! watches taps (CR 614.1): the attackers may then stay untapped. On a board where something reads
@@ -31,14 +32,16 @@ use crate::control::{Ctx, GameStore, StepError, activate, admit};
 use crate::judge::{Answer, Why, Yield};
 use crate::mana;
 
+mod asked;
 mod first;
 mod heeds;
 mod offers;
 mod tapped;
 mod unpaid;
+pub(super) use asked::payable;
 pub(in crate::control) use heeds::own_size;
 pub(super) use offers::{Offers, finish, offer};
-use tapped::Taps;
+pub(super) use tapped::Taps;
 pub(in crate::control) use tapped::{counted, turns_off};
 use unpaid::on_payment;
 
@@ -203,6 +206,12 @@ pub(super) fn can_afford_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         return Ok(can);
     }
     let none = [0; activate::SLOT_WORDS];
+    // Nothing taps for a block.
+    let asked = |cx: &mut Ctx<'_, '_, J, L, G, C>| payable(cx, seat, (Taps::Unread, &none), &need);
+    if let Some(can) = on_payment(cx, asked)? {
+        blocks.kept.keep(u16::MAX, &need, can);
+        return Ok(can);
+    }
     let says = |a: &Option<Asked>| known(answer(a.as_ref()?, [&none; 2], &need));
     let said = match &blocks.asked {
         Some(a) => says(a),
@@ -276,6 +285,10 @@ fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             *payer.how.insert(tapped::how(cx, seat, most)?)
         }
     };
+    if let Some(can) = payable(cx, seat, (how, &taps), need)? {
+        payer.kept.keep(ask.slot, need, can);
+        return Ok(can);
+    }
     let mut key = taps;
     key.iter_mut().zip(seen).for_each(|(k, s)| *k &= s);
     // Engine point (wrong): only the supply is counted.

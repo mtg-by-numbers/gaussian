@@ -29,7 +29,7 @@ use crate::control::{Ctx, GameStore, StepError, activate};
 
 /// What the taps of the attackers mean for the board their cost is paid on.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Taps {
+pub(in crate::control::combat) enum Taps {
     /// Nothing on it reads what is tapped: the set of the attackers says enough.
     Unread,
     /// Something does: the question is asked with them tapped ([`once`]).
