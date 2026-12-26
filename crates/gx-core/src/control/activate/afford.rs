@@ -188,7 +188,7 @@ pub(super) fn counted_twice<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
             leg::LIFE | leg::FLEX_PIP | leg::REMOVE_COUNTERS_SELF | spell_legs::MANA_COST_OF_SOURCE
         ) || (looked && question::mixed::takes(l.kind))
     };
-    ((looked && met.taps_twice()) || ab.costs.iter().any(own))
+    (met.life_tight || (looked && met.taps_twice()) || ab.costs.iter().any(own))
         && counted_slow(cx, at, ab, (af, met))
 }
 
@@ -208,6 +208,7 @@ fn counted_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .iter()
         .fold(twice::Takes::default(), twice::Takes::and);
     if takes.life == 0
+        && !met.life_tight
         && !super::flex::any(ab)
         && met
             .helped()

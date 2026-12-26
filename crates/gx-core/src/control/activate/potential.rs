@@ -53,6 +53,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 use super::{Ctx, GameStore, StepError, ability_of, each, mana_mask, try_ready, walk};
+use crate::control::question::twice;
 use crate::mana::{self, Supply};
 
 /// Classification of one op for mana-potential scans (single opcode check;
@@ -714,7 +715,8 @@ pub(crate) fn try_potential_into_without_life<
     // CR 106.12a: each untapped source of a type a "tapped for mana" trigger of
     // `seat` hears adds that row's mana again; one test without such a card.
     let triggers = manatrig::bonus(cx, seat, skip, (lost, outer), (extra.life, extra.energy), s)?;
-    Met::note(met, &budget, triggers);
+    let tight = budget.life.touched && met.is_some() && twice::life_short(cx, seat, 0);
+    Met::note(met, &budget, (triggers, tight));
     Ok(())
 }
 

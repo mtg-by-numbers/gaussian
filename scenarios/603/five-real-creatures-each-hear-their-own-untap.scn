@@ -1,0 +1,71 @@
+# Five real creatures untap in one untap step and each hears only itself (CR 603.2): +2/+0 (Oracle
+# id 3e6dad31-6192-4675-81df-09689906c12b), a +1/+1 counter (Oracle id
+# 41b2876f-0217-4552-9fad-f12f1824d06f), 2 life (Oracle id 45d939d1-e9ca-4b4b-a0a9-59b936210a5b), a
+# card (Oracle id 54634ef2-cb7a-4203-8e48-2733f8c3911b), and the top card put into the hand for life
+# equal to its mana value (Oracle id 910036e7-ae27-4adb-a314-d9760bce1eb0). A sixth stays untapped
+# and is not heard.
+scenario five-real-creatures-each-hear-their-own-untap
+cites 603.2
+source cr-rule 603.2
+seats 2
+format duel
+tag trigger status oracle
+def "Card D" oracle 3e6dad31-6192-4675-81df-09689906c12b
+def "Card E" oracle 41b2876f-0217-4552-9fad-f12f1824d06f
+def "Card A" oracle 45d939d1-e9ca-4b4b-a0a9-59b936210a5b
+def "Card B" oracle 54634ef2-cb7a-4203-8e48-2733f8c3911b
+def "Card F" oracle 910036e7-ae27-4adb-a314-d9760bce1eb0
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card D" as @d tapped
+card p1 battlefield "Card E" as @e tapped
+card p1 battlefield "Card E" as @idle
+card p1 battlefield "Card A" as @a tapped
+card p1 battlefield "Card B" as @b tapped
+card p1 battlefield "Card F" as @f tapped
+card p1 library "Ash Bear" as @top
+card p1 library "Ash Bear" as @second
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 end
+priority p2
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+events TriggerPend 5
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 order 1
+p1 order 2
+p1 order 3
+
+[expect]
+count p1 stack 5
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+stats @d 4 3
+stats @e 4 4
+counter @e +1/+1 1
+counter @idle +1/+1 0
+zone @top hand
+zone @second hand
+life p1 20
+events Reveal 1

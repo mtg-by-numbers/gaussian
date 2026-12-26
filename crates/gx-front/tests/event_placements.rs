@@ -176,6 +176,7 @@ fn the_events_that_name_one_object() {
         E::Attacks(Filter::Any),
         E::Blocks(Filter::Any),
         E::BecomesTapped(Filter::Any),
+        E::BecomesUntapped(Filter::Any),
         E::Leaves(Filter::Any),
         E::Cast { players: PlayerSet::All, spells: Filter::Any },
         E::OnceEachTurn(Box::new(E::Attacks(Filter::Any))),

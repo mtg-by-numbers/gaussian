@@ -1,0 +1,45 @@
+# A real creature (Oracle id 1a8d7714-a566-4195-8605-550929584c61) untaps itself as a cost. A real
+# creature (Oracle id f2d1e991-e13a-43c7-85aa-d53dd14822e6) hears it while the ability is activated,
+# so its trigger goes on the stack above that ability and resolves first (CR 603.2, 602.2b).
+scenario a-real-untap-paid-as-a-cost-is-heard-above-the-ability
+cites 603.2 602.2b
+source cr-rule 603.2
+seats 2
+format duel
+tag trigger status oracle
+def "Card V" oracle f2d1e991-e13a-43c7-85aa-d53dd14822e6
+def "Kith" oracle 1a8d7714-a566-4195-8605-550929584c61
+def "Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Card V" as @v
+card p1 battlefield "Kith" as @kith tapped
+card p1 battlefield "Field" as @l0
+card p1 battlefield "Field" as @l1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @kith pay @l0 pay @l1
+
+[expect]
+untapped @kith
+events TriggerPend 1
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+stats @v 2 2
+tokens p1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1 creature

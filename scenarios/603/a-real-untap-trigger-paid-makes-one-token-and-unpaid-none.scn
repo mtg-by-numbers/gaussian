@@ -1,0 +1,53 @@
+# A real creature (Oracle id 2fb54c18-f69b-4712-af36-14d8a6d4df2b) that becomes untapped may have
+# its controller pay {2}{G} for a 3/3 token (CR 603.2). Two of them untap with the lands in one
+# untap step; only three lands are there, so the first trigger is paid and the second one cannot be:
+# one token comes.
+scenario a-real-untap-trigger-paid-makes-one-token-and-unpaid-none
+cites 603.2 118.12
+source cr-rule 603.2
+seats 2
+format duel
+tag trigger status oracle
+def "Card I" oracle 2fb54c18-f69b-4712-af36-14d8a6d4df2b
+def "Glade" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card I" as @i1 tapped
+card p1 battlefield "Card I" as @i2 tapped
+await @tok "3/3"
+card p1 battlefield "Glade" as @l0 tapped
+card p1 battlefield "Glade" as @l1 tapped
+card p1 battlefield "Glade" as @l2 tapped
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 end
+priority p2
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p1 choose yes
+p1 activate @l0
+p1 activate @l1
+p1 activate @l2
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority upkeep
+tokens p1 1 creature
+stats @tok 3 3
+has-type @tok enchantment
+subtype @tok Centaur
+tapped @l0
+tapped @l1
+tapped @l2

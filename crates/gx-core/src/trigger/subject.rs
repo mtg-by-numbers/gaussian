@@ -93,6 +93,7 @@ fn names_object(ev: &Event) -> bool {
         Some(
             K::ZoneMove
                 | K::Tap
+                | K::Untap
                 | K::DeclareAttacker
                 | K::DeclareBlocker
                 | K::PushSpell

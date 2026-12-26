@@ -1,0 +1,59 @@
+# A real creature with haste (Oracle id 3ad9d55d-02f7-412e-8756-6a026f8e68d7) attacks on the turn it
+# comes and is tapped by that. An effect untaps it in the same combat, which it hears as it hears an
+# untap step (CR 603.2); {2}{R} is paid and the 3/1 token has haste but is not in this combat.
+scenario a-real-attacker-untapped-in-combat-hears-it-and-pays-for-a-token
+cites 603.2
+source cr-rule 603.2
+seats 2
+format duel
+tag trigger status oracle
+def "Card J" oracle 3ad9d55d-02f7-412e-8756-6a026f8e68d7
+def "Crag" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Tide Hand" oracle 22c044ad-77d7-4c93-953d-e2daa9686ff7
+
+[setup]
+card p1 battlefield "Card J" as @j sick
+card p1 battlefield "Tide Hand" as @hand
+await @tok "3/1"
+card p1 battlefield "Crag" as @l0
+card p1 battlefield "Crag" as @l1
+card p1 battlefield "Crag" as @l2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @j p2
+p1 attack done
+
+[expect]
+tapped @j
+events TriggerPend 0
+
+[actions]
+p1 activate @hand target @j
+p1 pass
+p2 pass
+
+[expect]
+untapped @j
+attacking @j
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p1 choose yes
+p1 activate @l0
+p1 activate @l1
+p1 activate @l2
+
+[expect]
+stats @tok 3 1
+has-keyword @tok haste
+has-type @tok enchantment
+out-of-combat @tok

@@ -1,0 +1,56 @@
+# A real creature (Oracle id 1ebafd78-269a-4974-88d2-e75b44b744c2) becomes untapped and may exile a
+# target creature; if it does, it makes an artifact token that is sacrificed for one mana of any
+# colour (CR 603.2). Declined, nothing is exiled and no token comes; accepted at the next untap, the
+# target goes, the token comes, and it pays one mana and is gone.
+scenario a-real-untap-trigger-exiles-the-target-it-may-and-only-then-makes-a-token
+cites 603.2
+source cr-rule 603.2
+seats 2
+format duel
+tag trigger status oracle
+def "Card H" oracle 1ebafd78-269a-4974-88d2-e75b44b744c2
+def "Tide Hand" oracle 22c044ad-77d7-4c93-953d-e2daa9686ff7
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card H" as @h tapped
+card p1 battlefield "Tide Hand" as @hand
+card p2 battlefield "Ash Bear" as @bear
+await @gold "0/0"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 end
+priority p2
+
+[actions]
+p2 pass
+p1 pass
+p1 choose @bear
+p1 pass
+p2 pass
+p1 choose no
+
+[expect]
+zone @bear battlefield
+tokens p1 0
+
+[actions]
+p1 op TAP @h
+p1 activate @hand target @h
+p1 pass
+p2 pass
+p1 choose @bear
+p1 pass
+p2 pass
+p1 choose yes
+
+[expect]
+zone @bear exile
+tokens p1 1 artifact
+
+[actions]
+p1 activate @gold
+
+[expect]
+pool p1 1
+tokens p1 0

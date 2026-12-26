@@ -1,0 +1,107 @@
+# Four seats. In p1's untap step two copies of a real creature (Oracle id
+# 45d939d1-e9ca-4b4b-a0a9-59b936210a5b), a real creature (Oracle id
+# 54634ef2-cb7a-4203-8e48-2733f8c3911b) and a plain one untap together. Nothing goes on the stack
+# before the upkeep; then p1 orders its three triggers, and p2, who has a real artifact (Oracle id
+# 03efb4f3-b8e2-4441-824f-886dc40712c4) that hears any permanent, puts four above them (CR 502.4,
+# 603.3b). p2's own tapped creature stays tapped, so it is not heard.
+scenario a-real-untap-step-trigger-of-each-player-waits-for-the-upkeep
+cites 502.4 603.3b
+source cr-rule 502.4
+seats 4
+format commander
+tag trigger status oracle multiplayer
+def "Card A" oracle 45d939d1-e9ca-4b4b-a0a9-59b936210a5b
+def "Card B" oracle 54634ef2-cb7a-4203-8e48-2733f8c3911b
+def "Card C" oracle 03efb4f3-b8e2-4441-824f-886dc40712c4
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @a1 tapped
+card p1 battlefield "Card A" as @a2 tapped
+card p1 battlefield "Card B" as @b tapped
+card p1 battlefield "Ash Bear" as @bear tapped
+card p2 battlefield "Card C" as @mill
+card p2 battlefield "Card A" as @theirs tapped
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+untapped @a1
+untapped @a2
+untapped @b
+untapped @bear
+tapped @theirs
+events Untap 4
+events TriggerPend 7
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 order 2
+
+[expect]
+decision p2 trigger-order
+
+[actions]
+p2 order 1
+p2 order 3
+p2 order 5
+
+[expect]
+decision p1 priority upkeep
+count p1 stack 3
+count p2 stack 4
+
+# p2's four resolve first: the controller of each untapped permanent mills.
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 graveyard 4
+count p2 graveyard 0
+life p1 40
+count p1 hand 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 44
+count p1 hand 1
+decision p1 priority upkeep

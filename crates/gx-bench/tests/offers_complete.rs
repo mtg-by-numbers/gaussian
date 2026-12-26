@@ -326,11 +326,7 @@ const KNOWN: &[(u64, &str, &str, u32)] = &[];
 /// gives up an exact answer, so on a board this small it is a fault until shown otherwise.
 #[rustfmt::skip]
 const LIMITS: &[(&str, u64, Limit, u32)] = &[
-    ("herd", 3, Limit::Walks, 6653),
-    ("herd", 4, Limit::Walks, 6653),
     ("herd", 7, Limit::Walks, 6653),
-    ("herd", 57, Limit::Starved, 6653),
-    ("herd", 57, Limit::Walks, 6653),
 ];
 
 /// Fails when a board of `seeds` in `set` or a copy played on from it met a question with no answer

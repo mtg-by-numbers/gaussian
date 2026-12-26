@@ -499,4 +499,7 @@ pub enum TriggerEvent {
         /// Who puts them, any when `None`.
         by: Option<PlayerSet>,
     },
+    // SIGN: gx-d99c (D-LABEL, appended)
+    /// A permanent becomes untapped (CR 701.26b).
+    BecomesUntapped(Filter),
 }
