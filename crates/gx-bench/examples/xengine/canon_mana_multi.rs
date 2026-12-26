@@ -250,7 +250,7 @@ impl SlotYield {
     /// and taps or sacrifices `taps` permanents each time.
     pub(super) fn uses(&mut self, abil: u8, n: u8, taps: u8) {
         self.uses = if self.n == 1 { n } else { self.uses.min(n) };
-        if let Some(a) = self.alts[..self.n].iter_mut().find(|a| a.abil == abil) {
+        for a in self.alts[..self.n].iter_mut().filter(|a| a.abil == abil) {
             a.taps = taps;
         }
     }

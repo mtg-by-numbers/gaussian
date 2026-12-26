@@ -33,9 +33,11 @@ impl<P: Program> CanonSession<'_, P> {
                 let admit = self.widest(d.seat, admit, true);
                 self.slot_ability(slot, ability).map(|ab| {
                     let cost: u32 = ab.cost.iter().map(|&n| u32::from(n)).sum();
-                    // A branched ability: the one unit the plan counts on.
                     let y = self.linear_yield(d.seat, slot, &ab, admit);
-                    let made = y.map_or(1, |y| u32::from(y.total));
+                    let made = y.map(|y| u32::from(y.total)).unwrap_or_else(|| {
+                        self.proved(d.seat, slot, &ab)
+                            .map_or(1, |(_, n)| u32::from(n))
+                    });
                     (before + made).saturating_sub(cost)
                 })
             }
@@ -48,17 +50,39 @@ impl<P: Program> CanonSession<'_, P> {
     /// The next step of the plan for payment `d`, planned again where it must be.
     pub(super) fn next_step(&mut self, d: &Decision, codes: &[u32]) -> Option<u16> {
         self.plan_again(d, codes);
-        if let Some(idx) = self.next_planned_mana(codes) {
+        if let Some(idx) = self.next_planned_mana(d.seat, codes) {
             return Some(idx);
         }
         // An object a planned ability's cost took may itself have been
         // planned: what is left to pay is planned again.
         self.compute_mana_plan(d, codes).ok()?;
-        self.next_planned_mana(codes)
+        self.next_planned_mana(d.seat, codes)
+    }
+
+    /// Whether activating `slot`'s `ability` must sacrifice another unused planned source.
+    fn defers_for_victim(&mut self, seat: u8, slot: u16, ability: u8, pi: usize) -> bool {
+        let Some(ab) = self.slot_ability(slot, ability) else {
+            return false;
+        };
+        let len = usize::from(self.mana_plan.len);
+        let mut waiting = [0u16; gx_core::control::cast::autopay::plan::MAX_CANDS];
+        let mut n = 0;
+        for pj in 0..len {
+            if pj != pi && self.mana_plan.used & (1u32 << pj) == 0 {
+                waiting[n] = self.mana_plan.refs[pj];
+                n += 1;
+            }
+        }
+        self.must_sacrifice_waiting(seat, slot, &ab, &waiting[..n])
     }
 
     /// The entry of `codes` that takes the next step of the stored plan.
-    fn next_planned_mana(&mut self, codes: &[u32]) -> Option<u16> {
+    fn next_planned_mana(&mut self, seat: u8, codes: &[u32]) -> Option<u16> {
+        self.find_planned_step(seat, codes, true)
+            .or_else(|| self.find_planned_step(seat, codes, false))
+    }
+
+    fn find_planned_step(&mut self, seat: u8, codes: &[u32], defer: bool) -> Option<u16> {
         let len = usize::from(self.mana_plan.len);
         for pi in 0..len {
             if self.mana_plan.used & (1u32 << pi) != 0 {
@@ -69,14 +93,19 @@ impl<P: Program> CanonSession<'_, P> {
             if let Some(ci) = altpay::open_code(want_ab, codes) {
                 return Some(ci);
             }
-            for (ci, &c) in codes.iter().enumerate() {
+            let found = codes.iter().enumerate().find_map(|(ci, &c)| {
                 let Action::Mana { slot, ability } = decode(c) else {
-                    continue;
+                    return None;
                 };
-                if ability == want_ab && self.refs.ref_of(self.g, slot) == Some(want_ref) {
-                    self.mana_plan.used |= 1u32 << pi;
-                    return Some(ci as u16);
+                (ability == want_ab && self.refs.ref_of(self.g, slot) == Some(want_ref))
+                    .then_some((ci, slot, ability))
+            });
+            if let Some((ci, slot, ability)) = found {
+                if defer && self.defers_for_victim(seat, slot, ability, pi) {
+                    continue;
                 }
+                self.mana_plan.used |= 1u32 << pi;
+                return Some(ci as u16);
             }
         }
         None

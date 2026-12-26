@@ -150,49 +150,30 @@ impl<P: Program> CanonSession<'_, P> {
         let mut out = LinearYield::EMPTY;
         let mut chosen_cache: Option<Option<u8>> = None;
         let mut rank_cache: Option<u8> = None;
-        for (pc, &op) in ops.iter().enumerate() {
+        let mut pc = 0;
+        while let Some(&op) = ops.get(pc) {
             if op.is(Opcode::Ret) || op.is(Opcode::Return) {
                 break;
+            }
+            if let Some(end) = fold_end(ops, pc) {
+                pc = end;
+                continue;
             }
             if is_flow(op) {
                 return None;
             }
-            let raw = if let Some(w) = yield_of(op, consts) {
-                if unit::ty(unit::key_of(w)) == unit::CHOSEN {
-                    let colour = *chosen_cache
-                        .get_or_insert_with(|| chosen_colour(self.g, usize::from(slot)));
-                    let Some(rw) = mana::resolved(w, colour) else {
-                        continue;
-                    };
-                    rw
-                } else {
-                    w
-                }
-            } else if op.is(Opcode::AddMana) {
-                let mut cx = EvalCx {
-                    g: self.g,
-                    d: self.d,
-                    book: self.book,
-                    ops,
-                    consts,
-                    seat,
-                    me: slot,
-                };
-                counted_word(&mut cx, pc)?
-            } else {
+            let Some(raw) = self.read_op_word(
+                (seat, slot, pc),
+                (ops, consts),
+                (&mut chosen_cache, &mut rank_cache),
+            )?
+            else {
+                pc += 1;
                 continue;
-            };
-            let raw = if unit::of_type(unit::attr(unit::key_of(raw))) {
-                let rank = *rank_cache.get_or_insert_with(|| self.chosen_rank(slot));
-                let Some(rw) = mana::typed::resolved(raw, rank) else {
-                    continue;
-                };
-                rw
-            } else {
-                raw
             };
             let k = unit::key_of(raw);
             if (raw >> 16) & 0xff == 0 {
+                pc += 1;
                 continue;
             }
             if usize::from(unit::ty(k)) >= unit::TYPES {
@@ -201,8 +182,48 @@ impl<P: Program> CanonSession<'_, P> {
             if mana::admits(admit, k) {
                 out.push(raw | snow)?;
             }
+            pc += 1;
         }
         Some(out)
+    }
+
+    fn read_op_word(
+        &mut self,
+        (seat, slot, pc): (u8, u16, usize),
+        (ops, consts): (&[Op], &[u32]),
+        (chosen_cache, rank_cache): (&mut Option<Option<u8>>, &mut Option<u8>),
+    ) -> Option<Option<u32>> {
+        let op = *ops.get(pc)?;
+        let raw = if let Some(w) = yield_of(op, consts) {
+            if unit::ty(unit::key_of(w)) == unit::CHOSEN {
+                let colour =
+                    *chosen_cache.get_or_insert_with(|| chosen_colour(self.g, usize::from(slot)));
+                let Some(rw) = mana::resolved(w, colour) else {
+                    return Some(None);
+                };
+                rw
+            } else {
+                w
+            }
+        } else if op.is(Opcode::AddMana) {
+            let mut cx = EvalCx {
+                g: self.g,
+                d: self.d,
+                book: self.book,
+                ops,
+                consts,
+                seat,
+                me: slot,
+            };
+            counted_word(&mut cx, pc)?
+        } else {
+            return Some(None);
+        };
+        if !unit::of_type(unit::attr(unit::key_of(raw))) {
+            return Some(Some(raw));
+        }
+        let rank = *rank_cache.get_or_insert_with(|| self.chosen_rank(slot));
+        Some(mana::typed::resolved(raw, rank))
     }
 }
 
@@ -236,6 +257,18 @@ fn reg_value<P: Program>(cx: &mut EvalCx<'_, P>, r: u8, at: usize, depth: u8) ->
     for _ in 0..WALK {
         pc = pc.checked_sub(1)?;
         let op = *cx.ops.get(pc)?;
+        if op.is(Opcode::Next)
+            && let Some(f) = fold_at(cx.ops, pc)
+        {
+            if r == f.acc {
+                return fold_value(cx, &f);
+            }
+            if r == f.obj || r == f.val {
+                return None;
+            }
+            pc = f.head;
+            continue;
+        }
         if is_flow(op) || op.is(Opcode::Ret) || op.is(Opcode::Return) {
             return None;
         }
@@ -268,6 +301,13 @@ fn op_value<P: Program>(cx: &mut EvalCx<'_, P>, ins: Instr, at: usize, depth: u8
         // potential reads them.
         CountCounters => match (ins.args[1], ins.args[2]) {
             (Arg::Ctx(OpCtx::Source), Arg::Imm(k)) => counters_on_source(cx, u8::try_from(k).ok()?),
+            _ => None,
+        },
+        Get => match (ins.args[1], ins.args[2]) {
+            (Arg::Ctx(OpCtx::Source), Arg::Imm(k)) if k == u16::from(pf::prop::POWER) => {
+                let e = chars::get(&cx.d.view(), usize::from(cx.me))?;
+                Some(chars::size_of(&e, false) as i32 as u32)
+            }
             _ => None,
         },
         Add | Sub | Mul | Min | Max | Eq | Ne | Lt | Le => {
@@ -341,4 +381,108 @@ fn reads_context(f: &pf::Filter) -> bool {
             .iter()
             .take(usize::from(f.atoms_n))
             .any(|a| a.kind == pf::atom::SOURCE)
+}
+
+struct Fold {
+    head: usize,
+    acc: u8,
+    obj: u8,
+    val: u8,
+    filter: usize,
+    prop: u8,
+    max: bool,
+}
+
+fn fold_at(ops: &[Op], next: usize) -> Option<Fold> {
+    let n = Instr::decode(*ops.get(next)?).ok()?;
+    let (Opcode::Next, Some(&Arg::Imm(head))) = (n.op, n.args.first()) else {
+        return None;
+    };
+    let head = usize::from(head);
+    let ins = |pc: usize| Instr::decode(*ops.get(pc)?).ok();
+    let h = ins(head)?;
+    let (Opcode::ForEachObj, [Arg::Reg(obj), Arg::Imm(k), Arg::Imm(end)]) = (h.op, h.args) else {
+        return None;
+    };
+    if usize::from(end) != next + 1 || head + 3 != next {
+        return None;
+    }
+    let l = ins(head.checked_sub(1)?)?;
+    let (Opcode::Load, [Arg::Reg(acc), Arg::Imm(0), _]) = (l.op, l.args) else {
+        return None;
+    };
+    let g = ins(head + 1)?;
+    let (Opcode::Get, [Arg::Reg(val), Arg::Reg(o), Arg::Imm(p)]) = (g.op, g.args) else {
+        return None;
+    };
+    let prop = u8::try_from(p).ok()?;
+    let known = [pf::prop::POWER, pf::prop::TOUGHNESS, pf::prop::MANA_VALUE];
+    if o != obj || !known.contains(&prop) {
+        return None;
+    }
+    let a = ins(head + 2)?;
+    let max = match a.op {
+        Opcode::Max => true,
+        Opcode::Add => false,
+        _ => return None,
+    };
+    if a.args != [Arg::Reg(acc), Arg::Reg(acc), Arg::Reg(val)] {
+        return None;
+    }
+    Some(Fold {
+        head,
+        acc,
+        obj,
+        val,
+        filter: usize::from(k),
+        prop,
+        max,
+    })
+}
+
+fn fold_end(ops: &[Op], head: usize) -> Option<usize> {
+    let f = fold_at(ops, head.checked_add(3)?)?;
+    (f.head == head).then_some(head + 4)
+}
+
+fn fold_value<P: Program>(cx: &mut EvalCx<'_, P>, fold: &Fold) -> Option<u32> {
+    let f = pf::Filter::decode(cx.consts.get(fold.filter..)?)?;
+    if reads_context(&f) {
+        return None;
+    }
+    let v = cx.d.view();
+    let cx_f = FilterCx {
+        controller: cx.seat,
+        ..FilterCx::default()
+    };
+    let r = EmitStore::regions(cx.g);
+    let free = zone::NONE;
+    let mut acc = 0u32;
+    for (si, s) in r.slots.iter().enumerate() {
+        if s.zone == free || s.status & status::PHASED_OUT != 0 {
+            continue;
+        }
+        let Some(e) = chars::get(&v, si) else {
+            continue;
+        };
+        let o = ObjRef {
+            slot: si as u16,
+            incarnation: s.incarnation,
+        }
+        .to_u32();
+        if !pf::test(&f, &chars::candidate(cx.book, &e, o, &f, Some(s)), &cx_f) {
+            continue;
+        }
+        let val = match fold.prop {
+            pf::prop::POWER => chars::size_of(&e, false) as i32 as u32,
+            pf::prop::TOUGHNESS => chars::size_of(&e, true) as i32 as u32,
+            _ => u32::from(e.mana_value),
+        };
+        acc = if fold.max {
+            (acc as i32).max(val as i32) as u32
+        } else {
+            acc.wrapping_add(val)
+        };
+    }
+    Some(acc)
 }
