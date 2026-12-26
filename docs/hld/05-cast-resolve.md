@@ -116,7 +116,7 @@ the mana part (601.2h).
 | Irreversible mana abilities | Rollback undoes to the mark, then re-emits the kept span: mana abilities that moved a card to or out of a library (not to the stack; since the 2026-11-06 pin only through another object's replacement effect, because 605.1a makes an ability whose own cost or effect does so a stack ability), shuffled or revealed a library, and every earlier mana ability of the cast when a kept one paid a mana cost | Undo everything; forbid such abilities mid-cast | CR 734.1 forbids reversing exactly those; keeping a reversible mana ability is always allowed, which makes the earlier-ability closure legal without tracking which unit paid what |
 | Cost total | One `cost` routine computes base, additional, increases, reductions (118.7), locked at 601.2f into the cost plan | Recompute during payment | CR 601.2f locks it; CR 601.8 and 602.4 then hold for free |
 | Automatic payment | A game option chosen at setup and kept in the store; one deterministic canonical rule over mechanical sources (fewest creatures, fewest sources, lowest ascending slots, with bounded greedy fallback), activated through the window's own path in slot order; the window is posed whenever the rule does not pay | Always pay automatically; a policy outside the engine answering the window | Search and simulation want explicit payment where it matters and none where it does not; going through `activate::begin` keeps the events of the explicit path, and the fallback keeps every non-mechanical choice the seat's. CR 601.2g, 601.2h, 605.3a |
-| Mana abilities | `Activate` frame with the `no_stack` flag; resolves inside the frame; resets the pass counter when activated with priority ([D17](00-decisions.md)); one with a cost part past mana and `{T}` (life, a sacrifice, a discard) also carries `marked` and pays under an undo mark, closed once its effect runs, so a part that fails after `{T}` or another part rolls the whole activation back (734.1) | Put on the stack and resolve at once | CR 605.3b, 117.4; no priority, no `Resolve` frame |
+| Mana abilities | `Activate` frame with the `no_stack` flag; resolves inside the frame; resets the pass counter when activated with priority ([D17](00-decisions.md)); one with a cost part past mana and `{T}` (life, a sacrifice, a discard) also carries `marked` and pays under an undo mark ("How deep"), closed once its effect runs, so a part that fails after `{T}` or another part rolls the whole activation back (734.1) | Put on the stack and resolve at once | CR 605.3b, 117.4; no priority, no `Resolve` frame |
 | Linked abilities | Linked-ability records keyed by (ObjRef, link instance id), written by `LinkSet` and `LinkClear` | One chosen value per object (gorge) | gorge's 607 partial and deviates rows all come from per-object storage. CR 607.1, 607.5 |
 
 </details>
@@ -1593,13 +1593,13 @@ resolved (CR 605.3c).
 **How deep.** The undo buffer holds four marks. The spell or ability that is paid for takes one, and so does each
 mana ability whose cost has a part besides mana and `{T}` (a sacrifice, life), until it has resolved. The frames
 under way hold three together. The fourth is free for a caller: a search opens its own on a posed list and
-answers by number, so the list counts the marks of the frames, not those that are open. The window lists no
-ability that has no mark, and the last one is kept for an ability that the pool pays for now
-(`activate::room::no_mark`). So one such ability can be announced before its mana is there, and a second inside it
-if the pool pays for it. **Not listed:** a second such ability inside the first whose own mana is not there yet; the
-payer makes that mana first. An ability that costs mana and `{T}` alone takes no mark. Past four abilities under
-way the search does not know, and the older tests list only what the pool pays for. The rules know no such
-depth: each ability that the window lists but for the mark is counted (`mutant::limit`), and the way out stays.
+answers by number, so the list counts the marks of the frames, not those that are open. The third is for the ability
+that is being paid for. One announced where only that is left waits for its mana without a mark and takes it as the
+first part of its cost is paid (`activate::room::late`, `room::mark`), for until then it has written nothing. So
+abilities can be announced inside each other as deep as the board allows (CR 602.2b, 605.3a). Given up before that,
+such an ability leaves the mana made for it in the pool, which CR 734.1 allows; one that has its mark takes it back. An
+ability that costs mana and `{T}` alone takes no mark. Past four abilities under way the search does not know, and the
+older tests list only what the pool pays for.
 
 **The way out**, "give the payment up" (CR 601.2h, 734.1), is offered where the walk finds too little
 mana, unless the judge finds a way the listed answers can carry out. The mana cost of a mana ability

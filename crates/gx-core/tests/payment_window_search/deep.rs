@@ -1,6 +1,6 @@
-//! Mana abilities announced inside each other (CR 602.2b, 605.3a) until the undo marks run out: what a
-//! window lists there can be answered, and a search with an undo mark of its own on the same position
-//! is shown the same list (`activate::room`).
+//! Mana abilities announced inside each other (CR 602.2b, 605.3a), more than there are undo marks: a window
+//! lists all that pays there, what it lists can be answered, and a search with an undo mark of its own on
+//! the same position is shown the same list (`activate::room`).
 
 use std::collections::BTreeSet;
 
@@ -12,20 +12,19 @@ use super::{Mode, STARTS, at, rows, walk};
 /// Positions looked at of each board: enough to stand inside two abilities on each of them.
 const MOST: usize = 1_500;
 
-/// The sources, the cost to pay, and how many answers are hidden.
-type Case = (&'static [&'static str], (u8, u8, u8, u8), usize);
+/// The sources and the cost to pay.
+type Case = (&'static [&'static str], (u8, u8, u8, u8));
 
 /// Boards of sources that cost mana and have another part of a cost besides `{T}`, so that each takes a
-/// mark, and of sources that make that mana. The number: answers that are hidden there, each a second such
-/// ability inside the first before its own mana is there. No other answer is wrong.
+/// mark, and of sources that make that mana.
 const BOARDS: [Case; 2] = [
-    (&["TITHE", "LEVY", "TITHE", "LENS", "LENS", "HUSK"], (1, 1, 1, 0), 4),
-    (&["LEVY", "LEVY", "KEY", "LENS", "LENS", "HUSK", "MOSS"], (1, 1, 1, 0), 14),
+    (&["TITHE", "LEVY", "TITHE", "LENS", "LENS", "HUSK"], (1, 1, 1, 0)),
+    (&["LEVY", "LEVY", "KEY", "LENS", "LENS", "HUSK", "MOSS"], (1, 1, 1, 0)),
 ];
 
 #[test]
 fn a_window_with_no_mark_left_lists_what_can_be_answered() {
-    for (names, cost, _) in BOARDS {
+    for (names, cost) in BOARDS {
         let cards: Vec<usize> = names.iter().map(|n| at(n)).collect();
         let (mut play, mut spot) = Payment::new(&cards, cost, Mode::Plain, &STARTS[0]);
         let casts = |&c: &u32| matches!(operand::decode(c), Action::Cast { .. });
@@ -60,13 +59,12 @@ fn a_window_with_no_mark_left_lists_what_can_be_answered() {
     }
 }
 
+/// Also a second such ability inside the first before its own mana is there: it takes no mark while it waits.
 #[test]
-fn only_a_second_ability_before_its_mana_is_hidden() {
-    for (names, cost, most) in BOARDS {
+fn abilities_inside_each_other_are_listed_before_their_mana() {
+    for (names, cost) in BOARDS {
         let cards: Vec<usize> = names.iter().map(|n| at(n)).collect();
         let found = walk(&cards, &STARTS[0], Mode::Plain, cost).found;
-        let rows = rows(&found);
-        let hidden = |k: &String| matches!(k.as_str(), "HIDDEN source" | "HIDDEN tapping-source");
-        assert!(rows.keys().all(hidden) && found.len() <= most, "{names:?}: {rows:#?}");
+        assert!(found.is_empty(), "{names:?}: {:#?}", rows(&found));
     }
 }

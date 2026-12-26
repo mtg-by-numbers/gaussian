@@ -656,15 +656,16 @@ fn prepare_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     })
 }
 
-/// [`begin`]'s writes: the frame (a mana ability's with no mark), else the
-/// undo mark, then the frame. Its only refusals are capacity ones.
+/// [`begin`]'s writes: the frame (a mana ability's with no mark, or with one that
+/// it takes later, [`room::late`]), else the undo mark, then the frame. Its only
+/// refusals are capacity ones.
 pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     r: Ready,
 ) -> Result<(), StepError> {
     let mut body = r.body;
     let snow = if r.source_snow { flag::SOURCE_SNOW } else { 0 };
-    if r.mana && !r.parts {
+    if r.mana && (!r.parts || room::late(cx)) {
         let planned = if r.planned { flag::PLANNED } else { 0 };
         put(&mut body, FLAGS - H, &[flag::NO_STACK | snow | planned]);
         cx.push(FrameKind::Activate, stage::TOTAL, &body)?;
@@ -732,6 +733,10 @@ fn abandon<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let h = MarkHandle(cx.read(f.at as usize + MARK, 4) as u32);
     crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
+    // A mark taken after the announcement ([`room::mark`]) leaves the frame.
+    if no_stack && cx.top().is_some_and(|t| t.at == f.at) {
+        cx.pop()?;
+    }
     Ok(Flow::Continue)
 }
 
