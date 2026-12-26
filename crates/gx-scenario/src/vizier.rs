@@ -40,6 +40,7 @@ mod triggers;
 mod turns;
 mod types;
 mod units;
+mod unscripted;
 
 pub use types::creature_types;
 

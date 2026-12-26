@@ -260,6 +260,12 @@ impl Driver<'_> {
             }
             return Ok(());
         }
+        self.settle_on(at, b)
+    }
+
+    /// Settles the stack down to `b` objects where the case's next action
+    /// cannot be made at the present priority decision.
+    pub(super) fn settle_on(&mut self, at: usize, b: usize) -> Result<(), Refusal> {
         if self.should_settle_before_next(at, false) {
             self.resolve(Some(at), b)?;
             if b > 0
@@ -326,6 +332,7 @@ impl Driver<'_> {
         self.at = at;
         let resume = self.prepare_act(a)?;
         self.name_copies(a)?;
+        self.pay_before_answer(at, a)?;
         let held = self.holds_choice_payment(at, a);
         let res = match a {
             _ if self.answer_form(a)? => Ok(()),
@@ -392,7 +399,8 @@ impl Driver<'_> {
         }
         res.and_then(|()| self.answer_copies())
             .and_then(|()| self.settle_choose_mana(at, a))
-            .and_then(|()| self.resume_settling(at, a, resume))?;
+            .and_then(|()| self.resume_settling(at, a, resume))
+            .and_then(|()| self.pay_unscripted(at))?;
         self.bind_unnamed_tokens();
         Ok(())
     }

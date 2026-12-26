@@ -621,7 +621,12 @@ impl Driver<'_> {
     }
 
     /// Says yes to a payment asked of `by` (CR 118.12) and makes it.
-    fn accept_ask(&mut self, at: usize, by: usize, named: (&Pool, &Pool)) -> Result<(), Refusal> {
+    pub(super) fn accept_ask(
+        &mut self,
+        at: usize,
+        by: usize,
+        named: (&Pool, &Pool),
+    ) -> Result<(), Refusal> {
         self.apply(by, Verb::Choose, vec![Arg::Word("yes".into())])?;
         self.pick_pay_half(by)?;
         // A cost the engine's rule leaves to the player (a counter to remove).

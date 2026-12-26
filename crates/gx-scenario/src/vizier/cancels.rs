@@ -12,7 +12,7 @@ use gx_prog::spell::GENERIC;
 
 impl Driver<'_> {
     /// The case's actions after `at`, directives aside.
-    fn later(&self, at: usize) -> impl Iterator<Item = &Act> {
+    pub(super) fn later(&self, at: usize) -> impl Iterator<Item = &Act> {
         let rest = self.case.actions.get(at + 1..).unwrap_or(&[]);
         rest.iter()
             .filter(|a| !matches!(a, Act::Checkpoint | Act::AssertReplay))
