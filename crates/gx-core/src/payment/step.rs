@@ -9,7 +9,7 @@
 
 use gx_state::event::mana;
 
-use super::table::{Goes, Row, Seat, Set, State, Zone, flag};
+use super::table::{Goes, Row, Seat, Set, State, Yield, Zone, flag, how};
 
 /// The bit of object `obj`.
 pub const fn bit(obj: u8) -> Set {
@@ -96,8 +96,9 @@ impl Seat {
     /// only a cost that needs the source itself is not paid without it. `first`: the battlefield when
     /// the payment began, for what was not there then was not begun either (CR 113.6).
     ///
-    /// Such an ability is used once more, for it is not begun again before it has resolved (CR 605.3c):
-    /// [`Self::make`] marks its source in [`State::tapped`]. For a second one the order in which the two
+    /// Such an ability is used once more, for it is not begun again before it has resolved (CR 605.3c),
+    /// and not at all if a use of it, by whichever row, took its source away: [`Self::make`] marks its
+    /// source in [`State::tapped`]. For a second one the order in which the two
     /// were begun matters, which no record has; nor does one say whether a limit is on the turn or a
     /// counter on the source, which left with it (CR 122.2), or whether a row out of the records has a
     /// mana cost at all.
@@ -118,8 +119,9 @@ impl Seat {
             return May::No;
         }
         let used = s.tapped & first & !s.field;
-        let mine = self.rows().iter().filter(|o| o.obj == r.obj);
-        if used == own && mine.filter(|o| self.begun(o)).count() < 2 {
+        let mut mine = self.rows().iter().filter(|o| o.obj == r.obj);
+        let one = |o: &Row| o.ability == r.ability && self.abilities(o) == 1;
+        if used & own != 0 && mine.all(|o| !self.begun(o) || one(o)) {
             return May::No;
         }
         let told = (r.cell == 0 || r.has(flag::ENERGY)) && r.fee != 0;
@@ -136,6 +138,21 @@ impl Seat {
             && (r.fee != 0 || r.has(flag::OPEN))
             && !r.has(flag::TAP)
             && matches!(r.own(), Goes::Stays)
+    }
+
+    /// How many abilities `r` may stand for: one for each of its types; an open one does not say.
+    pub(super) fn abilities(&self, r: &Row) -> u32 {
+        let types = |y: &Yield| (y.mask & !how::BITS).count_ones().max(1);
+        match r.has(flag::OPEN) {
+            true => u32::MAX,
+            false => self.adds(r).map_or(1, types),
+        }
+    }
+
+    /// Whether the ability of `r` can be begun so by one of its rows.
+    fn begins(&self, r: &Row) -> bool {
+        let mut mine = self.rows().iter().filter(|o| o.obj == r.obj);
+        mine.any(|o| o.ability == r.ability && self.begun(o))
     }
 
     /// Whether there is all that `r` needs besides its source and its mana cost.
@@ -165,8 +182,13 @@ impl Seat {
     /// [`Self::can_pick`], and that is not [`Self::open`].
     pub fn make(&self, r: &Row, picks: Set, s: &mut State) {
         let own = bit(r.obj);
-        // One whose source had left, or leaves for its own cost, is not begun again before that.
-        let last = self.field & own & (!s.field | when(!matches!(r.picked(), Goes::Stays), picks));
+        // One whose source had left is not begun again before that, nor is one that takes it away itself.
+        let late = self.field & own & !s.field;
+        let gives = when(!matches!(r.own(), Goes::Stays), own)
+            | when(!matches!(r.picked(), Goes::Stays), picks & own);
+        let gives = self.field & s.field & gives;
+        let used =
+            when(late != 0 && self.begun(r), late) | when(gives != 0 && self.begins(r), gives);
         s.tapped |= when(r.has(flag::TAP), own);
         s.life -= i32::from(r.life);
         let cell = usize::from(r.cell).checked_sub(1);
@@ -182,7 +204,7 @@ impl Seat {
             Goes::Stays => s.tapped |= picks,
             to => self.goes(to, picks, s),
         }
-        s.tapped |= when(self.begun(r), last);
+        s.tapped |= used;
     }
 
     /// Moves `set`: a card the payer owns is then where `to` says, any other object in no zone.

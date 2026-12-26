@@ -141,8 +141,8 @@ impl Plan {
         true
     }
 
-    /// This way to an open step with all plain mana that it leaves made before it; `None` when there is
-    /// none, or no room for it.
+    /// This way to an open step with all plain mana that it leaves made before it, the same way if there
+    /// is none; `None` when there is no room for it.
     pub(super) fn floats(&self, ask: &Ask) -> Option<Self> {
         let mut out = *self;
         for (i, p) in ask.play.plain.iter().enumerate() {
@@ -154,7 +154,7 @@ impl Plan {
                 return None;
             }
         }
-        (out.m != self.m).then_some(out)
+        Some(out)
     }
 
     /// Adds `n` units; `false` when there is no room.

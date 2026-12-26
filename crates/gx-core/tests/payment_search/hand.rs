@@ -9,6 +9,8 @@ use gx_state::event::mana;
 
 use super::replay;
 
+#[path = "hand/again.rs"]
+mod again;
 #[path = "hand/edges.rs"]
 mod edges;
 #[path = "hand/full.rs"]
