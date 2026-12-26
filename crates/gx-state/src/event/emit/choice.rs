@@ -3,7 +3,9 @@
 //! divided shares, and its announced X.
 //!
 //! A choice run is named by the slot's `choice_at` in the targets codec
-//! ([`stack_word::at`], [`stack_word::run`]): first entry + 1, count - 1.
+//! ([`stack_word::at`], [`stack_word::run`]): first entry + 1, count - 1. A
+//! triggered ability whose only word would be that of a one-entry event group
+//! has no run: its `choice_at` is a [`stack_word::lone`] word (#6576).
 //! Word 0 of a run is the mode word (601.2b); shares are u16, two to a
 //! word, after it (word 1 + i / 2, the low half for even i). X is not in the
 //! pool: pool 2 writes the slot's `cast_x`.
@@ -70,14 +72,15 @@ impl<B: MarkOps> Regions<'_, B> {
         if pool != CHOICES {
             return Err(EmitError::BadOperand(k));
         }
-        let at = self
-            .slots
-            .get(si)
-            .and_then(|sl| stack_word::run(sl.choice_at));
+        let choice_at = self.slots.get(si).map_or(0, |sl| sl.choice_at);
+        let at = stack_word::run(choice_at);
+        let lone = stack_word::lone_of(choice_at).is_some();
+        // A lone event object is released first, as a run of another length is: a word
+        // written over it would lose it.
+        if release && at.is_none() && !lone || !release && lone {
+            return Err(EmitError::BadOperand(k));
+        }
         if release {
-            if at.is_none() {
-                return Err(EmitError::BadOperand(k));
-            }
             let plan = self.choice_release_save(si, ev.batch)?;
             self.choice_release_put(si, plan);
             return Ok(());
@@ -120,6 +123,11 @@ impl<B: MarkOps> Regions<'_, B> {
         ev: u16,
     ) -> Result<Option<(usize, usize)>, EmitError> {
         let at = self.slots.get(si).map_or(0, |sl| sl.choice_at);
+        if stack_word::lone_of(at).is_some() {
+            // No choice word to free: the plan of no entry clears `choice_at`.
+            self.save_slot(si, slot_at::CHOICE_AT, 2, ev)?;
+            return Ok(Some((0, 0)));
+        }
         let Some((first, count)) = stack_word::run(at) else {
             return Ok(None);
         };

@@ -21,6 +21,7 @@ use gx_state::journal::MarkBuffer;
 
 mod check;
 pub(crate) use check::{check_store, mark_parts, put_marks};
+mod lone;
 
 /// Why a blob could not be written or read.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -130,6 +131,12 @@ pub enum Invalid {
     Level,
     /// A card table is announced; this build carries none yet.
     CardTable,
+    /// Slot `slot` says its event object is an entry of the targets pool that is out of
+    /// range, free, held by something else too, or not of a triggered ability (#6576).
+    LoneGroup {
+        /// The slot.
+        slot: usize,
+    },
     /// The mark section is malformed.
     Marks(gx_state::journal::WireError),
 }
@@ -608,6 +615,7 @@ macro_rules! codec {
                 let s = &schema::$m::SECTIONS;
                 let c = check_blob(bytes, s, Self::SCHEMA, Self::SEATS)?;
                 check_store(bytes, s, &c, &gx_state::store::$m::Store::EMPTY.slots)?;
+                lone::check(bytes, s, gx_state::store::$m::N)?;
                 let marks = match c.mark {
                     Some(at) => {
                         let (used, marks) = mark_parts(bytes, at)?;
@@ -625,6 +633,12 @@ macro_rules! codec {
                     self.mark_buffer
                         .load(used, &marks)
                         .map_err(|e| CodecError::Invalid(Invalid::Marks(e)))?;
+                } else {
+                    gx_state::event::emit::shorten_lone_groups(
+                        &mut self.slots,
+                        &mut self.choices,
+                        &mut self.choices_free,
+                    );
                 }
                 Ok(())
             }

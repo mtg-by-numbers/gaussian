@@ -512,6 +512,11 @@ fn slot_walk<const REDACT: bool, B: MarkOps>(
             .take(c)
             .for_each(|&w| h.w(u64::from(w)));
     }
+    // A lone event object counts as the choice word it stands for: a game saved by an older
+    // program holds that word (#6576).
+    if let Some(w) = gx_state::event::emit::lone_group_word(s.choice_at) {
+        h.w(u64::from(w));
+    }
 }
 
 /// Shields, links, delayed and trigger records.

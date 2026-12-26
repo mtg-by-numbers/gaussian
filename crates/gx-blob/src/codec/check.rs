@@ -8,7 +8,7 @@ use crate::schema::d12_state_blob::BlobHeader;
 use gx_state::journal::MarkBuffer;
 
 /// The bytes of section `name` in a checked blob.
-fn region<'a>(bytes: &'a [u8], sections: &[Section], name: &str) -> &'a [u8] {
+pub(super) fn region<'a>(bytes: &'a [u8], sections: &[Section], name: &str) -> &'a [u8] {
     let mut at = BlobHeader::SIZE;
     for s in sections {
         at += crate::schema::frame::SIZE;
@@ -21,7 +21,7 @@ fn region<'a>(bytes: &'a [u8], sections: &[Section], name: &str) -> &'a [u8] {
 }
 
 /// Reads a record from the start of `bytes`.
-fn read<T: Wire>(mut v: T, bytes: &[u8]) -> Result<T, CodecError> {
+pub(super) fn read<T: Wire>(mut v: T, bytes: &[u8]) -> Result<T, CodecError> {
     v.get(&mut Reader::new(bytes))?;
     Ok(v)
 }

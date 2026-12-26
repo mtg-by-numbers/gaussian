@@ -3,7 +3,7 @@
 
 use super::{Parts, W};
 use crate::schema::mix;
-use gx_state::event::emit::stack_word;
+use gx_state::event::emit::{older_lone_group, stack_word};
 use gx_state::facts as fw;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::{self, END};
@@ -51,6 +51,8 @@ fn spilled(p: &Parts<'_>, s: &Slot) -> u64 {
 /// timestamp are left out: refinement and ranks carry them.
 pub(super) fn key0(p: &Parts<'_>, s: &Slot, facts: u64, pos: u16) -> u64 {
     let run = stack_word::run(s.targets_at).map_or(0, |(_, n)| n as u64);
+    // A lone event object in the form an older program wrote counts as this one's (#6576).
+    let choice_at = older_lone_group(s, p.choices).map_or(s.choice_at, |(at, _)| at);
     let w = [
         u64::from(s.incarnation)
             | u64::from(s.card) << 16
@@ -64,7 +66,7 @@ pub(super) fn key0(p: &Parts<'_>, s: &Slot, facts: u64, pos: u16) -> u64 {
             | u64::from(s.cast_flags) << 48,
         u64::from(s.counters_0) | u64::from(s.counters_1) << 32,
         u64::from(s.counters_2) | u64::from(s.stack_ability) << 32 | run << 48,
-        u64::from(s.choice_at)
+        u64::from(choice_at)
             | u64::from(s.pile) << 16
             | u64::from(s.cast_as) << 32
             | u64::from(s.down) << 40

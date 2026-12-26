@@ -9,7 +9,9 @@
 //! handle moves into a `choices` pool run tagged with [`GROUP_TAG`], beside a
 //! modal ability's [`MODE_TAG`] words (CR 603.3c, 700.2a): a tagged run is one
 //! or two words, never more (`act::lki` keeps a departed source in its own
-//! `Lki` row, D17). `TriggerPut(DROP)` and `PopStack` free the `targets`
+//! `Lki` row, D17). An ability with a group of one entry and no mode word takes
+//! no run: its `choice_at` names the entry ([`stack_word::lone`]; #6576), so 160
+//! such abilities do not fill the pool. [`ability_group`] answers for both. `TriggerPut(DROP)` and `PopStack` free the `targets`
 //! pool run and release the aggregated LKI references; `CopyStack` clones the
 //! run and takes its own LKI references.
 
@@ -41,31 +43,94 @@ pub const GROUP_NAMED_BIT: u32 = 1 << 17;
 /// CR 603.3c).
 pub const MAX_TAG_WORDS: usize = 2;
 
+/// The group word a [`stack_word::lone`] `choice_at` stands for: what a run of one word would
+/// hold. None for any other `choice_at`. The only decoder of that form.
+pub fn lone_group_word(choice_at: u16) -> Option<u32> {
+    let (entry, lki, named) = stack_word::lone_of(choice_at)?;
+    let named = if named { GROUP_NAMED_BIT } else { 0 };
+    Some(encode_group(stack_word::at(entry, 1), lki) | named)
+}
+
+/// The `choice_at` that stands for a run of the group word `word` alone, for a group of one
+/// entry; none for a longer group, whose word needs its run.
+pub fn lone_choice_at(word: u32) -> Option<u16> {
+    let (group_at, lki) = decode_group(word)?;
+    match stack_word::run(group_at)? {
+        (entry, 1) => Some(stack_word::lone(entry, lki, word & GROUP_NAMED_BIT != 0)),
+        _ => None,
+    }
+}
+
+/// The `choice_at` this program gives the ability `s`, and the choice word that frees: for a triggered
+/// ability whose choice run holds the word of a one-entry group alone, as an older program wrote it
+/// (#6576). None for every other object.
+pub fn older_lone_group(s: &Slot, choices: &[u32]) -> Option<(u16, usize)> {
+    if s.stack_source == 0 || s.cast_flags & crate::event::push_ability::ACTIVATED != 0 {
+        return None;
+    }
+    let (first, 1) = stack_word::run(s.choice_at)? else {
+        return None;
+    };
+    Some((lone_choice_at(*choices.get(first)?)?, first))
+}
+
+/// Gives every [`older_lone_group`] its [`stack_word::lone`] form and frees its word: a game saved by
+/// an older program is then the state this one plays to, in the canonical order and in the search's
+/// hash too. Not for a store with an open undo mark, whose records name the words as they were; both
+/// forms are read.
+pub fn shorten_lone_groups(slots: &mut [Slot], choices: &mut [u32], choices_free: &mut [u32]) {
+    for s in slots.iter_mut() {
+        let Some((at, first)) = older_lone_group(s, choices) else {
+            continue;
+        };
+        if let Some(w) = choices.get_mut(first) {
+            *w = 0;
+        }
+        if let Some(f) = choices_free.get_mut(first / 32) {
+            *f |= 1 << (first % 32);
+        }
+        s.choice_at = at;
+    }
+}
+
 /// The tag words of stack ability `si`'s `choices` run: a run of
 /// [`MAX_TAG_WORDS`] words at most, holding its [`MODE_TAG`] word, its
-/// event-group word ([`GROUP_TAG`]) or both (CR 603.3c, 700.2a). `None` for a
+/// event-group word ([`GROUP_TAG`]) or both (CR 603.3c, 700.2a), the first `n`
+/// of the array; for a [`stack_word::lone`] `choice_at` the word it stands for. `None` for a
 /// stack object that is not an ability, has no run, or holds a run of
 /// another shape. An activated ability's modal pick is a [`MODE_TAG`] word of
 /// its run too (CR 602.2b, 700.2a); no other word of an activated run carries
 /// a tag byte, so the tag search finds only that.
-fn tag_run<'a>(slots: &[Slot], choices: &'a [u32], si: usize) -> Option<(usize, &'a [u32])> {
+pub fn ability_tag_run(
+    slots: &[Slot],
+    choices: &[u32],
+    si: usize,
+) -> Option<([u32; MAX_TAG_WORDS], usize)> {
     let s = slots.get(si)?;
     if s.stack_source == 0 || s.choice_at == 0 {
         return None;
     }
-    let (first, count) = stack_word::run(s.choice_at)?;
-    if count > MAX_TAG_WORDS {
-        return None;
+    let mut w = [0; MAX_TAG_WORDS];
+    // Engine point (CR 603.2, 608.2c; wrong): the word is read as a run alone, so the ability
+    // has lost the object of its event.
+    let unread = crate::mutant::on("lone-event-object-unread");
+    if let Some(word) = lone_group_word(s.choice_at).filter(|_| !unread) {
+        *w.first_mut()? = word;
+        return Some((w, 1));
     }
-    Some((0, choices.get(first..first + count)?))
+    let (first, count) = stack_word::run(s.choice_at)?;
+    w.get_mut(..count)?
+        .copy_from_slice(choices.get(first..first + count)?);
+    Some((w, count))
 }
 
 /// The word tagged `tag` ([`GROUP_TAG`], [`MODE_TAG`]) held by stack ability
 /// `si`'s `choices` run, if any; the tags are found by their high byte, so the
 /// order they were written in does not matter.
 pub fn ability_tag_word(slots: &[Slot], choices: &[u32], si: usize, tag: u32) -> Option<u32> {
-    let (_, tags) = tag_run(slots, choices, si)?;
-    tags.iter().find(|&&w| w & GROUP_TAG_MASK == tag).copied()
+    let (w, n) = ability_tag_run(slots, choices, si)?;
+    let mut tags = w.into_iter().take(n);
+    tags.find(|&w| w & GROUP_TAG_MASK == tag)
 }
 
 /// Encodes `(group_at, has_lki)` as a tagged `choices` pool word.
@@ -87,18 +152,20 @@ pub const fn decode_group(word: u32) -> Option<(u16, bool)> {
 
 /// Word offset within a triggered ability's `choices` run that holds its
 /// event-group word (0 for a 1-word group-only run, after a mode word for a
-/// 2-word run), if any.
+/// 2-word run), if any; none when a [`stack_word::lone`] `choice_at` stands for it.
 pub fn ability_group_word_offset(slots: &[Slot], choices: &[u32], si: usize) -> Option<usize> {
-    let (off, tags) = tag_run(slots, choices, si)?;
-    tags.iter()
-        .position(|&w| decode_group(w).is_some())
-        .map(|i| off + i)
+    if stack_word::lone_of(slots.get(si)?.choice_at).is_some() {
+        return None;
+    }
+    let (w, n) = ability_tag_run(slots, choices, si)?;
+    let mut tags = w.into_iter().take(n);
+    tags.position(|w| decode_group(w).is_some())
 }
 
 /// Event-group `(group_at, has_lki)` held by stack ability `si`, if any.
 pub fn ability_group(slots: &[Slot], choices: &[u32], si: usize) -> Option<(u16, bool)> {
-    let (_, tags) = tag_run(slots, choices, si)?;
-    tags.iter().find_map(|&w| decode_group(w))
+    let (w, n) = ability_tag_run(slots, choices, si)?;
+    w.into_iter().take(n).find_map(decode_group)
 }
 
 /// Whether stack ability `si`'s event-group word carries [`GROUP_NAMED_BIT`]
@@ -233,7 +300,7 @@ pub(in crate::event::emit) type GroupRelease = Option<(usize, usize)>;
 
 /// Planned `TriggerPut` group transfer or drop.
 pub(in crate::event::emit) struct PutGroupPlan {
-    choice_at: Option<usize>,
+    choice_at: Option<u16>,
     group_word: u32,
     free_run: GroupRelease,
     lki_drops: LkiDeltas,
@@ -614,13 +681,20 @@ impl<B: MarkOps> Regions<'_, B> {
             if self.slots.get(si).is_none_or(|s| s.choice_at != 0) {
                 return Err(EmitError::BadOperand(K::TriggerPut));
             }
-            let at = self.choice_find_run(1)?;
-            self.choice_save_free(at, at + 1, ev)?;
-            self.save_word(pool::CHOICES, at, ev)?;
+            let group_word = encode_group(p.group_at, has_lki) | named_bit;
+            let choice_at = match lone_choice_at(group_word) {
+                Some(at) => at,
+                None => {
+                    let at = self.choice_find_run(1)?;
+                    self.choice_save_free(at, at + 1, ev)?;
+                    self.save_word(pool::CHOICES, at, ev)?;
+                    stack_word::at(at, 1)
+                }
+            };
             self.save_slot(si, slot_at::CHOICE_AT, 2, ev)?;
             return Ok(PutGroupPlan {
-                choice_at: Some(at),
-                group_word: encode_group(p.group_at, has_lki) | named_bit,
+                choice_at: Some(choice_at),
+                group_word,
                 free_run: None,
                 lki_drops: LkiDeltas::EMPTY,
             });
@@ -646,12 +720,14 @@ impl<B: MarkOps> Regions<'_, B> {
     #[inline(never)]
     pub(super) fn trigger_put_group_put(&mut self, held: Option<usize>, plan: PutGroupPlan) {
         if let (Some(si), Some(at)) = (held, plan.choice_at) {
-            self.choice_put_free(at, false);
-            if let Some(w) = self.choices.get_mut(at) {
-                *w = plan.group_word;
+            if let Some((first, _)) = stack_word::run(at) {
+                self.choice_put_free(first, false);
+                if let Some(w) = self.choices.get_mut(first) {
+                    *w = plan.group_word;
+                }
             }
             if let Some(sl) = self.slots.get_mut(si) {
-                sl.choice_at = stack_word::at(at, 1);
+                sl.choice_at = at;
             }
         } else {
             self.group_run_free_put(plan.free_run);

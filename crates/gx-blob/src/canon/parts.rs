@@ -165,6 +165,11 @@ macro_rules! canon_layout {
                     n_items: 0,
                 };
                 let rounds = run(&parts(src), &mut w, &mut parts_mut(out))?;
+                gx_state::event::emit::shorten_lone_groups(
+                    &mut out.slots,
+                    &mut out.choices,
+                    &mut out.choices_free,
+                );
                 let (n_edges, n_items) = (w.n_edges, w.n_items);
                 work.rounds = rounds;
                 work.n_edges = n_edges;

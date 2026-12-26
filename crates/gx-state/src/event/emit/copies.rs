@@ -75,6 +75,9 @@ impl<B: MarkOps> Regions<'_, B> {
         let group = src.and_then(|x| triggers::ability_group(self.slots, self.choices, x));
         let group_off =
             src.and_then(|x| triggers::ability_group_word_offset(self.slots, self.choices, x));
+        let lone = src
+            .and_then(|x| self.slots.get(x))
+            .and_then(|sl| triggers::lone_group_word(sl.choice_at));
         let lki = match src {
             Some(x) => self.copy_lki_deltas(x, group)?,
             None => triggers::LkiDeltas::EMPTY,
@@ -140,6 +143,14 @@ impl<B: MarkOps> Regions<'_, B> {
             {
                 let named = *w & triggers::GROUP_NAMED_BIT;
                 *w = triggers::encode_group(stack_word::at(at, n), has_lki) | named;
+            }
+            // A lone event object's word is the copy's `choice_at` itself (#6576).
+            if let Some(word) = lone
+                && let Some(sl) = self.slots.get_mut(si)
+            {
+                let named = word & triggers::GROUP_NAMED_BIT;
+                let word = triggers::encode_group(stack_word::at(at, n), has_lki) | named;
+                sl.choice_at = triggers::lone_choice_at(word).unwrap_or(0);
             }
         }
         self.copy_lki_put(&lki, o.base);
