@@ -34,10 +34,11 @@ fn rule_codes_and_layer_bits() {
         Rule::MustBeBlockedByAllMatching(reach),
         Rule::MustAttackHostController,
     );
-    assert_eq!(r_must.code(), (11, 0));
-    assert_eq!(r_fly.code().0, 12);
-    assert_ne!(r_fly.code(), r_reach.code());
-    assert_eq!(r_host.code(), (13, 0));
+    let key = |r: &Rule| gx_ir::statics::key(&Change::Rule(Box::new(r.clone())));
+    assert_eq!(key(&r_must), (4, 11, 0, None));
+    assert_eq!(key(&r_fly).1, 12);
+    assert_ne!(key(&r_fly), key(&r_reach));
+    assert_eq!(key(&r_host), (4, 13, 0, None));
     for r in [&r_must, &r_fly, &r_host] {
         assert_eq!((rule::bits(r), rule::op(r)), (None, None));
     }

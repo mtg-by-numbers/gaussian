@@ -86,16 +86,17 @@ pub(in crate::control) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, 
 }
 
 /// The cast of `spell`, face `face` of the card in `slot`, whose cost is that of the way it is cast, with
-/// the additional cost the card always has (CR 118.8, 118.9d), at the price `price` that targets make.
-/// Says what the board grants it to help to pay with ([`help`]).
+/// the additional cost that is paid beside it (CR 118.8, 118.9d; `choice` as [`required_cost::leg_of`] has
+/// it), at the price `price` that targets make. Says what the board grants it to help to pay with
+/// ([`beside`]).
 pub(in crate::control) fn spell<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (slot, card, face): (u16, u16, u8),
-    (spell, price): (&Spell<'_>, Price),
+    (spell, price, choice): (&Spell<'_>, Price, bool),
     a: &mut Asked,
 ) -> Result<u8, Skip> {
-    let own = required_cost::additional_leg(cx.env.derive.prog, cx.g, slot, face);
+    let own = required_cost::leg_of(cx.env.derive.prog, cx.g, (slot, face), choice);
     let id = (slot, card, face);
     priced(cx, seat, id, (spell, 0, Some(price)), (own, false), a)
 }
@@ -113,9 +114,24 @@ pub(in crate::control) fn prices<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     Ok(all.map(|p| (p.into_iter().flatten(), mods.by_targets().0)))
 }
 
+/// What the spell in `slot`, now on the stack, takes and has beside mana: its additional cost, and the
+/// permanents that help to pay (CR 601.2h, 702.51a, 702.126a); `grants` and `choice` as [`spell`] has them.
+pub(in crate::control) fn beside<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (id, choice): ((u16, u16, u8, u8), bool),
+    a: &mut Asked,
+) -> Result<(), Skip> {
+    if let Some(l) = required_cost::leg_of(cx.env.derive.prog, cx.g, (id.0, id.2), choice) {
+        let o = at(cx.g, id.0);
+        super::own(cx, seat, o, &l, a)?;
+    }
+    helped(cx, seat, id, a)
+}
+
 /// Adds the permanents that help to pay for the spell in `slot` (CR 702.51a,
 /// 702.126a): `grants` as [`spell`] says.
-pub(in crate::control) fn helped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn helped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (slot, card, face, grants): (u16, u16, u8, u8),

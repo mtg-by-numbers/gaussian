@@ -1,0 +1,29 @@
+# To pay life is to lose it (CR 118.3b). A sorcery costs {4} and has flashback for {C} and 2 life. An
+# artifact replaces each loss of life of the caster with nothing. A cost that a replacement effect changes is
+# paid all the same (CR 118.11): the spell is cast, and no life is lost.
+scenario life-paid-as-a-part-of-a-spell-is-paid-though-it-is-replaced-by-nothing
+cites 118.11
+source cr-rule 118.11
+seats 2
+format duel
+tag cast cost life replace
+def "Cork" artifact replacement lose-life drop 0 affected=controller
+def "Slow Rite" sorcery cost {4} alt-cost "{C}" alt-life 2 does "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+mana p1 {C}
+card p1 battlefield "Cork" as @cork
+card p1 graveyard "Slow Rite" as @rite
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite as flashback
+
+[expect]
+decision p1 priority
+zone @rite stack
+life p1 20
+pool p1 0

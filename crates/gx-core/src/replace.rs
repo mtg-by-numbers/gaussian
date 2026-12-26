@@ -64,7 +64,7 @@ use qual::qual_ok;
 pub use shield::add_event;
 pub(crate) use shield::{offered, shield_answer_ok, zero_damage_stays};
 use shield::{shield_serves, use_shield};
-use values::{HALF_UP, amount, half_left, redirect_zone, with_amount};
+use values::{amount, amount_after, redirect_zone, with_amount};
 
 /// Staged rows a batch may hold in phase 1 (07 "Failure modes"): more than the undo record takes at four
 /// seats, 288 tokens with a counter each (#6576). The control stack bounds a batch at a choice.
@@ -394,50 +394,6 @@ pub fn narrow(idx: &ReplIndex<'_>, cand: &Bits) -> (Bits, bool) {
     (out, best == class::CANT)
 }
 
-/// What a prevention of the fixed amount `arg` leaves of `amount` (CR 615.1).
-/// Engine point: the last point is never prevented.
-fn fixed_left(amount: u32, arg: u32) -> u32 {
-    let left = amount.saturating_sub(arg);
-    if gx_state::mutant::on("prevent-keeps-one") {
-        left.max(1)
-    } else {
-        left
-    }
-}
-
-/// `amount` plus `arg` (CR 614.1). Engine point: "plus N" adds one.
-fn added(amount: u32, arg: u32) -> u32 {
-    amount.saturating_add(if gx_state::mutant::on("plus-adds-one") {
-        1
-    } else {
-        arg
-    })
-}
-
-/// The "plus N" of an `ADD` routine on `ev` (CR 119.10).
-fn add_arg(ev: &Event, arg: u16) -> u32 {
-    // Engine point (CR 119.10): wrong, a would-gain replacement applies twice
-    // to one gain.
-    if gx_state::mutant::on("gain-replacement-twice") && ev.event_kind() == Some(K::GainLife) {
-        return 2 * u32::from(arg);
-    }
-    u32::from(arg)
-}
-
-/// What a [`routine::PREVENT`] row of argument `arg` leaves of `n` damage
-/// (CR 615.1a, 615.10).
-fn unprevented(n: u32, arg: u16) -> u32 {
-    // Engine point (CR 615.10): a fixed amount prevents the whole event.
-    if arg == routine::ALL || gx_state::mutant::on("prevent-amount-whole") {
-        0
-    } else if arg == HALF_UP {
-        // "Prevent half that damage, rounded up": the rest is rounded down.
-        half_left(n)
-    } else {
-        fixed_left(n, u32::from(arg))
-    }
-}
-
 /// Runs `e`'s rewrite routine, consuming a `ONCE` drop shield row when one
 /// replaces the event (CR 614.10).
 fn apply_rewrite<G: EmitStore + Source + ?Sized>(
@@ -520,29 +476,26 @@ pub fn rewrite<G: EmitStore + ?Sized>(
         // The rider is staged once the entry is applied (`rider::after`).
         routine::PREVENT if then_from::is_from(id) => result::PREVENTED,
         routine::PREVENT => {
-            let left = unprevented(amount(&ev), arg);
-            if left == 0 {
-                rows.remove(at);
-            } else {
-                set(rows, with_amount(&ev, left));
+            match ev
+                .event_kind()
+                .and_then(|k| amount_after(k, id, amount(&ev)))
+            {
+                Some(0) => rows.remove(at),
+                Some(n) => set(rows, with_amount(&ev, n)),
+                None => {}
             }
             result::PREVENTED
         }
         routine::MULTIPLY | routine::ADD if ev.event_kind() == Some(K::AddCounters) => {
             put_counters::apply(rows, at, id)
         }
-        routine::MULTIPLY => {
-            set(
-                rows,
-                with_amount(&ev, damage_amount::scaled(amount(&ev), arg as u32)),
-            );
-            result::MODIFIED
-        }
-        routine::ADD => {
-            set(
-                rows,
-                with_amount(&ev, added(amount(&ev), add_arg(&ev, arg))),
-            );
+        routine::MULTIPLY | routine::ADD => {
+            if let Some(n) = ev
+                .event_kind()
+                .and_then(|k| amount_after(k, id, amount(&ev)))
+            {
+                set(rows, with_amount(&ev, n));
+            }
             result::MODIFIED
         }
         routine::REDIRECT => redirect_row(g, rows, at, &ev, arg, false),

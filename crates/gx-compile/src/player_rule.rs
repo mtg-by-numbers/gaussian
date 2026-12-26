@@ -32,15 +32,6 @@ use gx_ir::statics::{Scope as IrScope, StaticAbility};
 use gx_prog::player_rule::MAX_PER_FACE;
 use gx_prog::player_rule::{PlayerRule, kind};
 
-/// Whether `x` is a rule of a seat rather than of the battlefield (CR 402.2,
-/// 305.2, 702.11c).
-pub const fn is_seat_rule(x: &Rule) -> bool {
-    matches!(
-        x,
-        Rule::NoMaxHandSize | Rule::ExtraLands(_) | Rule::Hexproof | Rule::UntapEachOtherStep
-    )
-}
-
 /// Whether the static's subject is its controller ("you"), the one subject a
 /// player rule serves: the reader walks the permanents a seat controls.
 fn seat_scope(sc: &IrScope) -> bool {

@@ -27,7 +27,7 @@
 //!   controller of the source's host (`m1_z4`'s static condition), is not
 //!   this shape.
 
-use super::super::filter::{comparison, number, set};
+use super::super::filter::{comparison, number, relation_of, set};
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::{Refusal, args, empty, kind, null, shape};
@@ -86,10 +86,11 @@ fn counted(s: &ObjSet) -> Result<Filter, Refusal> {
         return Err(shape("measure set"));
     };
     let mut all = vec![Filter::Zone(*zone), filter.clone()];
-    match players {
-        None => {}
-        Some(PlayerSet::One(PlayerRef::You)) => all.push(Filter::Owner(Relation::You)),
-        Some(_) => return Err(shape("measure players")),
+    if let Some(p) = players {
+        match relation_of(*p) {
+            Some(r @ Relation::You) => all.push(Filter::Owner(r)),
+            _ => return Err(shape("measure players")),
+        }
     }
     Ok(Filter::AllOf(all))
 }

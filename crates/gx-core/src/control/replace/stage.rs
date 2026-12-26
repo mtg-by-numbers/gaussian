@@ -15,9 +15,13 @@
 
 use gx_state::event::emit::{PATCH_WORDS, RECORD_WORDS, SHIELD_WORDS, ce_scope, record_from_words};
 use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::store::ObjRef;
+use gx_state::store::d01_store_identity_zones::Slot;
+use gx_state::store::d06_layers::CeRecord;
 use gx_state::zone;
 
 use super::{MAX_PAY, StepError, put, stall};
+use crate::act::entering::{changed, made_ref_in};
 use crate::replace::Rows;
 
 /// The `c` of a `Shuffle` row whose order was not staged (a `Rng` shuffle
@@ -108,6 +112,34 @@ const PAYLOAD_LO: u128 = (1 << K::Shuffle as u8)
     | (1 << K::ShieldAdd as u8)
     | (1 << K::LibraryRandomBottom as u8);
 
+fn entering_tpl(slots: &[Slot], mv: &Event, w: &[u16]) -> Option<CeRecord> {
+    let rec = record_from_words(w)?;
+    (rec.scope == made_ref_in(slots, mv, usize::from(ObjRef::from_u32(mv.a).slot)))
+        .then_some(CeRecord { scope: 0, ..rec })
+}
+
+#[cold]
+fn shared_with(slots: &[Slot], rows: &[Event], pay: &[u16], i: usize, w: &[u16]) -> Option<usize> {
+    let head = rows.get(..i)?;
+    let mv = head.iter().rev().find(|r| r.kind == K::ZoneMove as u8)?;
+    let tpl = entering_tpl(slots, mv, w)?;
+    let mut last_mv = None;
+    for (j, prev) in head.iter().enumerate() {
+        if prev.kind == K::ZoneMove as u8 {
+            last_mv = Some(prev);
+        } else if prev.kind == K::CeAdd as u8 && changed::is(prev) {
+            let a = prev.a as usize;
+            let pw = a.checked_add(RECORD_WORDS).and_then(|e| pay.get(a..e));
+            if let Some((pmv, pw)) = last_mv.zip(pw)
+                && entering_tpl(slots, pmv, pw) == Some(tpl)
+            {
+                return Some(j);
+            }
+        }
+    }
+    None
+}
+
 /// Writes every row into `body` at `rows_at`, each row's payload words (see
 /// [`row_payload`]) copied from `payload` to `pay_at` and the row's operand
 /// (`c` of a `Shuffle`/`LibraryOrder`, `a` of a `ShieldAdd`/`CeAdd`) rebased
@@ -142,9 +174,20 @@ pub(super) fn put_rows<G: EmitStore>(
             }
             Some(K::ShieldAdd) | Some(K::CeAdd) | Some(K::PatchAdd) => {
                 let words = row_payload(g, &ev, payload)?.ok_or(StepError::Derive)?;
-                put_pay(body, pay_at, p, words)?;
-                ev = ev.with_a(p as u32);
-                p += words.len();
+                let shared = (ev.kind == K::CeAdd as u8 && changed::is(&ev))
+                    .then(|| shared_with(g.regions().slots, rows.rows(), payload, i, words))
+                    .flatten();
+                if let Some(j) = shared {
+                    let s = body
+                        .get(rows_at + 16 * j..rows_at + 16 * j + 16)
+                        .and_then(|b| b.try_into().ok())
+                        .ok_or(StepError::Derive)?;
+                    ev = ev.with_a(Event::from_bytes(s).a);
+                } else {
+                    put_pay(body, pay_at, p, words)?;
+                    ev = ev.with_a(p as u32);
+                    p += words.len();
+                }
             }
             Some(K::LibraryOrder | K::LibraryRandomBottom) => {
                 let words = row_payload(g, &ev, payload)?.ok_or(StepError::Derive)?;

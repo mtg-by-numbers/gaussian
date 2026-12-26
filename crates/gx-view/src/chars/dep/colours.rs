@@ -9,14 +9,14 @@
 //!
 //! Design: [06-layers.md](../../../../../docs/hld/06-layers.md) ("Dependency order").
 
-use super::{Entry, trial};
+use super::{Entry, pt, trial};
 use crate::ce::part::{Op, Part, Program, layer};
 use crate::ce::{self, NO_RECORD};
 use crate::chars::{Walk, colours};
 use crate::derive::{self, DeriveError};
 use gx_state::event::chars_field::{self as cf, FieldMask};
 use gx_state::event::emit::ce_scope;
-use gx_state::store::d06_layers::{CeEntry, ChEntry};
+use gx_state::store::d06_layers::CeEntry;
 
 /// Layer-5 characteristics fields written by `op`.
 pub(crate) const fn writes(op: Op) -> FieldMask {
@@ -70,35 +70,6 @@ fn group_rw(w: &Walk<'_, '_>, buf: &[Entry], y_mask: u32, x_mask: u32) -> (Field
     (yw, xr)
 }
 
-/// Whether any live part in `x_mask` changes membership on slot `si` between
-/// `before` and `after`.
-fn membership_changed(
-    w: &Walk<'_, '_>,
-    buf: &[Entry],
-    x_mask: u32,
-    before: &ChEntry,
-    after: &ChEntry,
-    si: usize,
-) -> bool {
-    let mut xm = x_mask;
-    while xm != 0 {
-        let xi = xm.trailing_zeros() as usize;
-        xm &= xm - 1;
-        if let Some(ex) = buf.get(xi)
-            && ex.part.is_some()
-            && w.live(&ex.ce)
-        {
-            if trial::member_in(w, ex, before, si) != trial::member_in(w, ex, after, si) {
-                return true;
-            }
-            if ex.ce.flags & ce::flag::MULTI != 0 {
-                return false;
-            }
-        }
-    }
-    false
-}
-
 /// Whether layer-5 effect group `y_mask` is a provider of layer-5 effect group
 /// `x_mask` (CR 613.8a, 613.1e): both layer 5, the same CDA class, distinct
 /// effects, both live, `x` not already fixed in an earlier layer, `y` writes
@@ -139,7 +110,7 @@ pub(super) fn provides(
         let si = usize::from(c.slot);
         w.walk.get(si).is_some_and(|before| {
             colours(&c.entry) != colours(before)
-                && membership_changed(w, buf, x_mask, before, &c.entry, si)
+                && pt::membership_changed(w, buf, x_mask, before, &c.entry, si)
         })
     })
 }

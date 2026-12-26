@@ -49,7 +49,7 @@ fn wrong(t: &Table, truth: Option<Slow>) -> Option<String> {
     }
     match (truth, told.answer) {
         // A plan that can be played is a yes, whatever the slow search could settle.
-        (Some(Slow::Paid) | None, Answer::Yes) => match replay::replay(&ask, &plan) {
+        (Some(Slow::Paid) | None, Answer::Yes) => match replay::replay(&ask, ask.state.field, &plan) {
             Err(e) => Some(format!(
                 "the plan fails: {e}\n{:?}\n{:x?}",
                 plan.steps(),
@@ -78,7 +78,7 @@ fn idle(t: &Table) -> bool {
     let play = t.play();
     let (ask, mut plan) = (t.ask(&play), Plan::EMPTY);
     let paid = search(&ask, Some(&mut plan)).answer == Answer::Yes;
-    let less = |k| replay::replay(&ask, &replay::without(&plan, k)).is_ok();
+    let less = |k| replay::replay(&ask, ask.state.field, &replay::without(&plan, k)).is_ok();
     paid && (0..plan.n).any(less)
 }
 

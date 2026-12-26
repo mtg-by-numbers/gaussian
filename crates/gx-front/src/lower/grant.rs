@@ -12,6 +12,7 @@ use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::change::Change;
 use gx_ir::keyword::Keyword;
+use gx_ir::rule::Rule;
 
 /// The mechanics whose granted form is proved: each lowers to a trigger whose
 /// look-back (CR 603.10a) or intervening "if" (CR 603.4) reads the grantee, in
@@ -95,7 +96,10 @@ pub(super) fn expand(
         // A rule bit stays the grant itself, an ability that a later "loses
         // all abilities" removes (CR 613.1f, 613.7): `gx-compile` puts it in
         // layer 6. Any other rule (a combat check) holds as the granter's own.
-        if rules.iter().all(|r| matches!(r, Change::Rule(_))) {
+        if rules
+            .iter()
+            .all(|r| matches!(r, Change::Rule(x) if !super::rule::is_blocker_check(x)))
+        {
             return Ok(vec![Change::GrantAbility(Box::new(Ability::Static(
                 gx_ir::statics::StaticAbility {
                     scope: gx_ir::statics::Scope::This,
@@ -132,15 +136,7 @@ fn self_rules(st: &Value) -> Option<&[Value]> {
 /// as long as the grant does, so it is the same rule the granting static or
 /// effect gives its objects directly (CR 613.1f; no layer runs after 6 for it).
 fn is_unlayered(c: &Change) -> bool {
-    matches!(
-        c,
-        Change::Rule(_)
-            | Change::MaxBlockers(_)
-            | Change::MinBlockers(_)
-            | Change::BlockExtra(_)
-            | Change::BlockedBy(_)
-            | Change::CantBlock(_)
-    )
+    matches!(c, Change::Rule(r) if !matches!(**r, Rule::NoCombatDamage))
 }
 
 /// The rules of a granted static as changes of the granting static or effect.

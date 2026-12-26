@@ -3,12 +3,6 @@
 //! lowering in this one file (a new `src` file needs a row in the shared
 //! `cache::LOWER_SOURCES`); no shared lowering file changes.
 //!
-//! `PlayerRef::DefendingPlayerOf` of the ability's own source, as the
-//! relation of a filter (a creature the defending player controls: a target
-//! filter `ControlledBy(One(DefendingPlayerOf(Source)))`) lowers to
-//! [`Relation::DefendingPlayerOfSource`] (CR 506.2, 508.1b). Any other
-//! object of `DefendingPlayerOf` keeps its refusal.
-//!
 //! `Keyword { action: AdditionalPhase { phases: Combat }, actor:
 //! One(AbilityController) }` (an additional combat phase after this phase)
 //! lowers to [`Effect::AddCombatAfterThis`] (CR 500.8, 506.1).
@@ -42,7 +36,6 @@ use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Relation};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
 pub const KINDS: &[&str] = &[
-    "PlayerRef::DefendingPlayerOf",
     "KeywordAction::AdditionalPhase",
     "KeywordAction::BecomeBlocked",
     "ObjectRef::BlockPair",
@@ -55,7 +48,6 @@ pub const KINDS: &[&str] = &[
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
 pub const HOOKS: Hooks = Hooks {
-    relation: Some(relation),
     obj_ref: Some(obj_ref),
     effect: Some(effect),
     trigger_event: Some(trigger_event),
@@ -370,19 +362,6 @@ fn one_or_more_attack(a: &Value, min: u8) -> Result<TriggerEvent, Refusal> {
         attackers: filter(at(a, "attackers"))?,
         min,
     })
-}
-
-/// `One(DefendingPlayerOf(Source))` as a relation to the source's defending
-/// player; `None` for every other player set.
-fn relation(v: &Value) -> Answer<Relation> {
-    if kind(v) != Some("One") {
-        return None;
-    }
-    let p = args(v);
-    if kind(p) != Some("DefendingPlayerOf") || kind(args(p)) != Some("Source") {
-        return None;
-    }
-    Some(Ok(Relation::DefendingPlayerOfSource))
 }
 
 /// "After this phase, there is an additional combat phase" (CR 500.8): the

@@ -642,7 +642,7 @@ pub(super) fn walk_layers<'a>(
             trace::note_base(r.work.walk, target, out);
         }
         let set = r.work.sets.get(..r_words).unwrap_or(&[]);
-        keyword_counters_pass(r.facts, r.work.walk, set, 0, u32::MAX);
+        keyword_counters_pass(r.facts, r.work.walk, set, 0, u64::from(u32::MAX) + 1);
         counter_pt_pass(r.facts, r.work.walk, set);
         return Ok(());
     }
@@ -739,24 +739,31 @@ fn walk_entries(
     // (613.7); that pass stops at the first entry of a later layer.
     let mut next = copy_pass(w, ce_entries, n_entries, mem)?;
     let special = ce::special(ce_orders);
-    let has_grants = walk_made::prep(w, ce_orders, ce_entries, n_entries);
+    let head_flags = ce::flags(ce_orders);
+    let has_grants = walk_made::prep(w, head_flags, ce_entries, n_entries);
     let dep_mask = special & dep::MASK;
     let dep_layers = if dep_mask == 0 {
         0
     } else {
         dep::layers(dep_mask)
-    };
+    } | (u16::from(head_flags & ce::head::KEYWORD_SCOPE != 0) << layer::L6);
     for l in layer::WALK {
         // Keyword counters are layer-6 effects at their own timestamps (CR
         // 613.1f, 613.7c): those older than an entry apply before it.
-        let mut kw_from = 0u32;
+        let mut kw_from = 0u64;
         // Characteristic-defining abilities of layers 4, 5 and 7a go first
         // within their layer (CR 613.3).
         if matches!(l, layer::L4 | layer::L5 | layer::L7A) {
             cda::apply(w, l);
         }
-        // CR 613.8a: layer dependency order when `ce`'s header flags a pair.
-        if dep_layers != 0 && dep_layers & (1u16 << l) != 0 {
+        // CR 613.8a: layer dependency order when `ce` flags a pair, or at layer
+        // 6 when a counter on R gives a keyword a scope reads (`dep::needs_counter_order`).
+        if dep_layers != 0
+            && dep_layers & (1u16 << l) != 0
+            && (l != layer::L6
+                || dep_mask & ce::head::special::ABILITY_REACHED != 0
+                || dep::needs_counter_order(w, ce_entries, next, n_entries, has_grants))
+        {
             next = walk_made::dep_order(w, l, ce_entries, (next, n_entries), &mut kw_from, mem)?;
         } else if w.made.needs_merge(l, has_grants) {
             walk_made::walk_layer(w, l, ce_entries, (&mut next, n_entries), &mut kw_from, mem)?;
@@ -768,13 +775,13 @@ fn walk_entries(
             // CDAs apply first whatever their timestamps (CR 613.3), so
             // only a non-CDA entry moves the counters' window (F14).
             if l == layer::L6 && e.flags & ce::flag::CDA == 0 {
-                w.keyword_counters(kw_from, e.ts);
-                kw_from = kw_from.max(e.ts);
+                w.keyword_counters(kw_from, u64::from(e.ts));
+                kw_from = kw_from.max(u64::from(e.ts));
             }
             w.apply_entry(&e, mem)?;
         }
         if l == layer::L6 {
-            w.keyword_counters(kw_from, u32::MAX);
+            w.keyword_counters(kw_from, u64::from(u32::MAX) + 1);
         }
         w.note_base_after(l);
         if l == layer::L7C {

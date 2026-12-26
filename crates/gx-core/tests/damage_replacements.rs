@@ -48,29 +48,6 @@ const RED_CREATURE: u16 = 14;
 const DRAW_TWO: u16 = 15;
 const CANT_DRAW: u16 = 16;
 
-/// The compiled code tables agree with the view's, for the codes this lane
-/// adds (the bench's own equality asserts are protected).
-const _: () = {
-    assert!(c::filter::CREATURE_YOU == repl_index::filter::CREATURE_YOU);
-    assert!(c::filter::OTHER_CREATURE_YOU == repl_index::filter::OTHER_CREATURE_YOU);
-    assert!(c::filter::CREATURE == repl_index::filter::CREATURE);
-    assert!(c::filter::RED_SPELL_YOU == repl_index::filter::RED_SPELL_YOU);
-    assert!(c::filter::RED_PLANESWALKER_YOU == repl_index::filter::RED_PLANESWALKER_YOU);
-    assert!(c::qual::NONCOMBAT == repl_index::qual::NONCOMBAT);
-    assert!(c::routine::MULTIPLY == repl_index::routine::MULTIPLY);
-    assert!(c::routine::ADD == repl_index::routine::ADD);
-    assert!(c::routine::PREVENT == repl_index::routine::PREVENT);
-    assert!(c::qual::PUT_COUNTERS == repl_index::put_counters::QUAL);
-    assert!(c::put_counters::WORD == repl_index::put_counters::MINUS_ONE);
-    assert!(c::put_counters::WORD == repl_index::put_counters::HALF);
-    assert!(c::put_counters::MAX as u16 == repl_index::put_counters::MAX);
-    assert!(c::less::LESS == repl_index::less::LESS);
-    assert!(c::routine::GAIN_INSTEAD == repl_index::routine::GAIN_INSTEAD);
-    assert!(c::less::LOSE_THAT_MUCH == repl_index::less::LOSE_THAT_MUCH);
-    assert!(c::drawn::WIN == repl_index::drawn::WIN);
-    assert!(c::drawn::AND_LOSE == repl_index::drawn::AND_LOSE);
-};
-
 /// The rows a static `Repl` compiles to, as the view reads them.
 fn defs_of(r: Repl) -> Vec<ReplDef> {
     let card = Card {

@@ -30,7 +30,7 @@ use crate::json::Value;
 use crate::lower::lanes::Answer;
 use crate::lower::{Refusal, args, filter, kind, shape};
 use gx_ir::effect::Effect;
-use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::filter::{Filter, Relation, Zone};
 use gx_ir::shield::CreatedShield;
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
@@ -217,17 +217,12 @@ fn defender(v: &Value) -> Answer<Filter> {
 /// is that seat or a planeswalker its controller has (CR 506.4c). Every other
 /// defender set refuses.
 fn attacking(players: &Value, walkers: bool) -> Result<Filter, Refusal> {
-    match filter::player_set(players)? {
-        PlayerSet::One(PlayerRef::You) if walkers => {
-            Ok(Filter::AttackingPlayerOrWalker(Relation::You))
-        }
-        PlayerSet::One(PlayerRef::You) => Ok(Filter::AttackingPlayer(Relation::You)),
-        // "One of your opponents": a seat other than the controller's, and
-        // with the wider key a planeswalker such a seat controls (CR 506.4c).
-        PlayerSet::Opponents(PlayerRef::You) if walkers => {
-            Ok(Filter::AttackingPlayerOrWalker(Relation::Opponent))
-        }
-        PlayerSet::Opponents(PlayerRef::You) => Ok(Filter::AttackingPlayer(Relation::Opponent)),
+    match filter::relation_of(filter::player_set(players)?) {
+        Some(r @ (Relation::You | Relation::Opponent)) => Ok(if walkers {
+            Filter::AttackingPlayerOrWalker(r)
+        } else {
+            Filter::AttackingPlayer(r)
+        }),
         _ => Err(shape("attacking defender")),
     }
 }

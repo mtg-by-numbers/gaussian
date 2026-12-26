@@ -15,8 +15,7 @@
 
 use super::lanes::m1_thisway::{EFFECT, EXILERS, Swap, exiles, map_node, mover, with};
 use crate::json::Value;
-use crate::lower::ability::instructions;
-use crate::lower::{args, kind, shape};
+use crate::lower::{args, kind, results, shape};
 
 /// `n` when it is `InZone { zone: Exile, objects: Transition { phase: After, result: r } }`
 /// naming an earlier `Move` to exile in `src[..limit]`, marked with `idx` (or
@@ -114,8 +113,7 @@ pub(in crate::lower) fn exiled_in_optional(
         let idx = match *base {
             Some(i) => i,
             None => *base.insert(
-                i64::try_from(instructions(&ins[..j])?.len())
-                    .map_err(|_| shape("this way source"))?,
+                i64::try_from(results::start(&ins[..j])?).map_err(|_| shape("this way source"))?,
             ),
         };
         read(n, idx)

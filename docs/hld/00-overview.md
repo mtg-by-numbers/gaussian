@@ -59,6 +59,7 @@ doc comment names its page.
 | `gx-front` | `ogram` | Oracle text to IR through [**`oracle-grammar`**](https://github.com/vishvananda/oracle-grammar) | `front` |
 | | `readings` | the selection file and the refusal list | `front` |
 | | `fields` | every present field of a lowered face read or listed with a reason | `front` |
+| | `lower::results` | effect index of an earlier body instruction when a body lowers (CR 608.2c) | `front` |
 | `gx-ir` | `card`, `ability`, `again`, `effect`, `filter`, `cost`, `keyword`, `value`, `statics`, `arith`, `casting`, `cda`, `change`, `continuous`, `costred`, `discard`, `dmgtrig`, `each`, `enter`, `flow`, `library`, `mana`, `modal`, `pay`, `play`, `players`, `rule`, `scoped`, `shield`, `tokens`, `version` | the typed IR | `front` |
 | `gx-compile` | `filter` | filter to signature clauses + residual; read-sets | `compile` |
 | | `routine` | effects, costs, conditions to routines | `compile` |
@@ -95,6 +96,8 @@ doc comment names its page.
 | | `format` | format rows (one per format; Free-for-All and two-player are columns), the legality word, deck checks (a known card, commander count, fit and pairing, deck and sideboard size, copies, legality and bans, colour identity; CR 100.2a, 903.3 to 903.5, 903.12) | `table`, `check` |
 | | `part` | what each kind of cost part is: one line per kind, which makes its number and its entry ([05](05-cast-resolve.md#cost-parts)) | `table` |
 | | `player_rule` | a face's rules whose subject is a player (CR 402.2, 305.2, 601.3e, 702.11c): the kinds, the per-face rows `Program::player_rules` reads, and the spells a `FLASH_FOR` or `CANT_CAST` row covers | `filter` |
+| | `repl` | the one code table of replacement and prevention entries (CR 614.1, 615.1, 616.1): `class`, `flags`, `qual`, `filter`, `program`, `routine` and their sub-codes, shared by `gx-view` and `gx-compile` | `table` |
+| | `static_cond` | the one table of static ability condition codes (`gate`; CR 611.3a): zone masks, wake bits, build vs layer-walk timing, index packing, negation, and combat tap reads, shared by `gx-compile`, `gx-view` and `gx-core` | `table` |
 | `gx-state` | `store` | store and `derived` layouts, facets, slots, ObjRef, store records and pools | `table` |
 | | `free_scan` | word-at-a-time free-bitmap scan for slot allocation | `table` |
 | | `zone` | zone membership, segments and order (CR 400) | `event` |

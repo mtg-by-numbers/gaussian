@@ -18,6 +18,7 @@ use gx_front::ir::change::Change;
 use gx_ir::arith::Expr;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Prop, Zone};
 use gx_ir::keyword::Keyword;
+use gx_ir::rule::Rule;
 use gx_ir::statics::{Scope as IrScope, StaticAbility, StaticCond};
 use gx_ir::value::{Cmp, Value};
 use gx_prog::combat::{Check, Kind, Scope};
@@ -26,7 +27,7 @@ use gx_prog::filter::{atom, cmp};
 fn row(scope: IrScope, what: Filter, cond: Option<StaticCond>) -> Result<Vec<Check>, String> {
     let s = StaticAbility {
         scope,
-        changes: vec![Change::CantBlock(Box::new(what))],
+        changes: vec![Change::Rule(Box::new(Rule::CantBlockMatching(what)))],
         cond,
     };
     let mut combat = Vec::new();

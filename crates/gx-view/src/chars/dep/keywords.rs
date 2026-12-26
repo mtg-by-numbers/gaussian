@@ -124,3 +124,55 @@ pub(super) fn provides(
         })
     })
 }
+
+/// Whether layer-6 effect group `group` waits on an unapplied keyword counter
+/// (stamp `>= from`) on some object in R (CR 122.1b, 613.7c, 613.8a): `group`
+/// is not already fixed in an earlier layer (CR 613.6), some live part's scope
+/// reads that counter's keyword, and adding that keyword to the object changes
+/// `group`'s scope answer for it.
+pub(super) fn waits_on_counter(w: &Walk<'_, '_>, group: &[Entry], from: u64) -> bool {
+    let Some(x0) = group.first() else {
+        return false;
+    };
+    if x0.ce.layer != layer::L6 {
+        return false;
+    }
+    if derive::has(w.started, x0.ce.effect as usize) && w.fixed_set(x0.ce.effect).is_some() {
+        return false;
+    }
+    let mut read_kw = 0u64;
+    for ex in group {
+        if let Some(px) = ex.part
+            && w.live(&ex.ce)
+        {
+            read_kw |= reads(w.prog, &ex.ce, &px);
+        }
+    }
+    if read_kw == 0 {
+        return false;
+    }
+    let x_mask = u32::MAX
+        .checked_shr((super::MAX.saturating_sub(group.len())) as u32)
+        .unwrap_or(0);
+    let pool = w.f.counter_spill;
+    for si in derive::members(w.sets.get(..w.words).unwrap_or(&[])) {
+        let (Some(slot), Some(before)) = (w.f.slots.get(si), w.walk.get(si)) else {
+            continue;
+        };
+        let before_kw = chars::keywords(before);
+        let mut any = false;
+        let mut waited = false;
+        crate::chars::keyword::slot_counters(pool, slot.spill, &mut any, |stamp, bit| {
+            if !waited && u64::from(stamp) >= from && bit & read_kw != 0 && before_kw & bit == 0 {
+                let after = chars::with_keywords(before, before_kw | bit);
+                if pt::membership_changed(w, group, x_mask, before, &after, si) {
+                    waited = true;
+                }
+            }
+        });
+        if waited {
+            return true;
+        }
+    }
+    false
+}

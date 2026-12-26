@@ -8,7 +8,7 @@ use gx_prog::enter::Entry;
 use gx_prog::spell::On;
 use gx_view::ce::part::features::static_reads_hand_or_stack as reads;
 use gx_view::ce::part::layer;
-use gx_view::ce::part::static_cond::{DYNAMIC, TEN_PERMANENTS, UNLESS_OTHER_POWER};
+use gx_view::ce::part::static_cond::{TEN_PERMANENTS, UNLESS_OTHER_POWER, gate};
 
 /// The facts of the rows' lane-filled fields: with none set the engine
 /// reads nothing (`ScenarioProgram::has_*`).
@@ -128,11 +128,7 @@ impl ScenarioProgram {
             class_levels: any(|r| r.layout == gx_view::ce::part::layout::CLASS),
             static_conds: any(|r| r.static_conds.iter().any(|&c| c != 0)),
             unless_rules: any(|r| r.static_conds.contains(&UNLESS_OTHER_POWER)),
-            dynamic_static_conds: any(|r| {
-                r.static_conds
-                    .iter()
-                    .any(|&c| c >= DYNAMIC && c != UNLESS_OTHER_POWER)
-            }),
+            dynamic_static_conds: any(|r| r.static_conds.iter().any(|&c| gate(c).wake != 0)),
             ascend: any(|r| r.static_conds.contains(&TEN_PERMANENTS)),
             hand_stack: false,
             hand_abilities: any(|r| r.hand_abilities != 0),

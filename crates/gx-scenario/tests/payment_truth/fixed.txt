@@ -90,3 +90,5 @@
 7586 yes use 2420828e life 20 : 05d24b0c 32e5339e 7d881c57 bc71ebf6
 7586 yes use 2420828e life 20 : 05d24b0c 32e5339e bc71ebf6
 7586 no use 2420828e life 20 : 05d24b0c 05d24b0c bc71ebf6
+7049 no cast 655a2b78 dear life 4 : 8d02b297 9ea58a77 c0d20e66
+7049 no cast 655a2b78 dear life 5 : 4d18bcba c0d20e66 feb4fcec

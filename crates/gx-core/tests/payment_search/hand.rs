@@ -59,7 +59,7 @@ fn run_case(
     let mut plan = Plan::EMPTY;
     let with_plan = search(&ask, Some(&mut plan)).answer;
     let bare = search(&ask, None).answer;
-    let rep = (with_plan == Answer::Yes).then(|| replay::replay(&ask, &plan));
+    let rep = (with_plan == Answer::Yes).then(|| replay::replay(&ask, ask.state.field, &plan));
     (bare, with_plan, rep)
 }
 

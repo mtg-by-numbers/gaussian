@@ -1,41 +1,35 @@
-//! `gx-compile::effects::block`: the part of a "can't be blocked by" effect
-//! (CR 509.1b, 611.2a) or of "can block an additional creature this turn" (CR
-//! 509.1a), or of "assigns no combat damage this turn" (CR 510.1a): a marked
-//! rules part of one locked object, its combat check riding
-//! beside it (`crate::combat::blocked_by_effect`, `block_extra_effect`,
-//! `Program::effect_block`).
+//! `gx-compile::effects::block`: what a continuous effect makes of a [`Rule`]
+//! (CR 611.2a, 509.1a-b, 510.1a): an [`Op::Rule`] part, a marked rules part
+//! carrying a [`crate::combat`] check on one locked object, or a refusal.
 
 use super::{EffectPart, Rows, SLOT, Table};
 use crate::filter::{Refusal, Subtypes};
 use crate::statics::Op;
-use gx_ir::change::Change;
 use gx_ir::continuous::Continuous;
 use gx_ir::effect::Recipient;
 use gx_ir::filter::ObjSet;
-use gx_prog::combat::{Check, Kind};
+use gx_ir::rule::Rule;
 
-/// The part of effect `x` for its change `c`: only a target or one
-/// named object (fixed as the effect begins, CR 611.2c) has a record that
-/// names it. "Can't block [an attacker]" has no record that names its
-/// attacker, and the blocker counts have no reader.
-pub(super) fn part(x: &Continuous, c: &Change, st: &Subtypes) -> Result<EffectPart, Refusal> {
+/// The part of effect `x` for its rule `r` (CR 611.2c).
+pub(super) fn rule_part(x: &Continuous, r: &Rule, st: &Subtypes) -> Result<EffectPart, Refusal> {
+    if let Some(op) = crate::rule::effect_op(r) {
+        return Ok(EffectPart::new(op, false));
+    }
     let one = matches!(
         x.on,
         Recipient::Target(_) | Recipient::Objects(ObjSet::One(_))
     );
-    let check = match c {
-        Change::BlockedBy(_) if !one => return Err("engine:blocked by effect set".to_owned()),
-        Change::BlockExtra(_) if !one => return Err("engine:block extra effect set".to_owned()),
-        Change::BlockedBy(by) => crate::combat::blocked_by_effect(by, st)?,
-        Change::BlockExtra(n) => crate::combat::block_extra_effect(*n),
-        Change::NoCombatDamage if !one => return Err("engine:no combat damage set".to_owned()),
-        Change::NoCombatDamage => Check {
-            kind: Kind::NoCombatDamage,
-            ..Check::default()
-        },
-        Change::MaxBlockers(_) => return Err("engine:max blockers not built".to_owned()),
-        Change::MinBlockers(_) => return Err("engine:min blockers not built".to_owned()),
-        _ => return Err("engine:cant block by effect".to_owned()),
+    let check = match r {
+        Rule::BlockedBy(_) if !one => return Err("engine:blocked by effect set".to_owned()),
+        Rule::BlockExtra(_) if !one => return Err("engine:block extra effect set".to_owned()),
+        Rule::NoCombatDamage if !one => return Err("engine:no combat damage set".to_owned()),
+        Rule::BlockedBy(by) => crate::combat::blocked_by_effect(by, st)?,
+        Rule::BlockExtra(n) => crate::combat::block_extra_effect(*n),
+        Rule::NoCombatDamage => crate::combat::no_combat_damage(),
+        Rule::MaxBlockers(_) => return Err("engine:max blockers not built".to_owned()),
+        Rule::MinBlockers(_) => return Err("engine:min blockers not built".to_owned()),
+        Rule::CantBlockMatching(_) => return Err("engine:cant block by effect".to_owned()),
+        _ => return Err(crate::rule::refusal(r, "effect")),
     };
     let mut p = EffectPart::new(Op::Rule(0), false);
     p.block = Some(Box::new(check));

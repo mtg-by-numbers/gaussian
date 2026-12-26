@@ -16,10 +16,6 @@ use crate::filter::Refusal;
 use crate::layout::Row;
 use crate::replace::{ReplDef, class, filter, flags, kind, routine};
 
-/// Affected filter of a static granting dredge to land cards in its controller's
-/// graveyard (CR 702.52a, 113.10); mirrors `gx_view::repl_index::filter`.
-const GRANT_GRAVEYARD_LAND: u16 = 29;
-
 /// Compiles `Keyword::Dredge(n)` into `row` (CR 702.52a).
 pub(crate) fn keyword(n: u8, row: &mut Row) -> Result<(), Refusal> {
     if row
@@ -93,7 +89,7 @@ pub(crate) fn grant(
         }
         if !crate::toggle::on("granted-dredge-not-compiled") {
             row.repl.push(ReplDef {
-                affected: GRANT_GRAVEYARD_LAND,
+                affected: filter::GRANT_GRAVEYARD_LAND,
                 ..def(n)
             });
         }

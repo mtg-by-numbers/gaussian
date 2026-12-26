@@ -32,7 +32,7 @@ fn the_exact_shapes_lower() {
     );
     assert_eq!(
         lowered(r#"{"CombatDamage":"NoAssignment"}"#),
-        Ok(Change::NoCombatDamage)
+        Ok(Change::Rule(Box::new(Rule::NoCombatDamage)))
     );
 }
 

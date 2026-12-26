@@ -104,18 +104,7 @@ pub(crate) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal>
                 }
                 // CR 603.2, 608.2h: read current controller/owner when live, or
                 // LKI from the 1-member event group if the subject departed.
-                ObjRef::EventSubject if t.trigger => {
-                    let (m, dst) = (t.reg()?, t.reg()?);
-                    let head = t.pc();
-                    t.lines.push(String::new());
-                    t.lines.push(format!("GET r{dst}, r{m}, #{k}"));
-                    t.lines.push(format!("NEXT #{head}"));
-                    let end = t.pc();
-                    if let Some(l) = t.lines.get_mut(head) {
-                        *l = format!("FOR_EACH_OBJ r{m}, #@EG, #{end}");
-                    }
-                    return Ok(format!("r{dst}"));
-                }
+                ObjRef::EventSubject if t.trigger => return event_subject_seat(k, t),
                 ObjRef::Bound(b) => return super::each_object::whose(b, k, t),
                 other => (resolve_obj(other, t)?, t.reg()?),
             };
@@ -145,21 +134,30 @@ fn count_filter_ref(c: &mut Compiled, f: &Filter, t: &mut Text<'_>) -> Result<St
     }
 }
 
-/// `Count(MovedWhere(k, f))`: how many cards effect `k` moved, or the one it drew, pass `f`.
-fn moved_where(k: u8, f: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+fn moved_count(
+    r: super::results::Read<'_>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
+    if r.before {
+        return super::mill_this_way::read_before(None, r.k, r.filter_or_any(), c, t);
+    }
+    let Some(f) = r.filter else {
+        return super::results::count_this_way(r.k, t);
+    };
     // A nested body's effects all carry its top-level effect's index
     // (`this_way.at`): a move recorded at `k` is the later one, and a draw at
     // the same index ("draw, then discard") is not read (CR 608.2c).
     // Mutant: the draw is read even when a move is recorded at `k`.
-    let moved = t.this_way.moves.iter().any(|m| m.0 == usize::from(k))
+    let moved = super::results::has_set(usize::from(r.k), t)
         && !crate::toggle::on("recruit-reads-the-draw");
-    if let Some(reg) = sacrifice::drawn_reg(k, t).filter(|_| !moved) {
+    if let Some(reg) = r.card(t).filter(|_| !moved) {
         let f = filter_ref(c, f, t.st)?;
         let yes = t.reg()?;
         t.lines.push(format!("TEST r{yes}, {f}, r{reg}"));
         return Ok(format!("r{yes}"));
     }
-    super::mill_this_way::count(k, f, c, t)
+    super::mill_this_way::count(r.k, f, c, t)
 }
 
 pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
@@ -175,14 +173,8 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
             Ok("ctx.x".into())
         }
         Value::Count(s) => {
-            if let ObjSet::Moved(k) = **s {
-                return sacrifice::count_this_way(k, t);
-            }
-            if let ObjSet::MovedBefore(k, f) = &**s {
-                return super::mill_this_way::read_before(None, *k, f, c, t);
-            }
-            if let ObjSet::MovedWhere(k, f) = &**s {
-                return moved_where(*k, f, c, t);
+            if let Some(r) = super::results::any(s) {
+                return moved_count(r, c, t);
             }
             // CR 603.7c: a delayed trigger that holds cards counts the ones it still holds, as the
             // group of its own event.
@@ -279,28 +271,42 @@ fn defending(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
         ObjRef::EventSubject if t.trigger => true,
         _ => return Err("engine:defending player of object".into()),
     };
-    let r = t.reg()?;
     // Wrong compile (scenario mutant): the seat after the controller.
     if crate::toggle::on("defending-player-is-next-opponent") {
+        let r = t.reg()?;
         t.lines.push(format!("ADD r{r}, ctx.controller, #1"));
         return Ok(format!("r{r}"));
     }
     if !event {
+        let r = t.reg()?;
         t.lines
             .push(format!("GET r{r}, ctx.self, #{}", prop::DEFENDING));
         return Ok(format!("r{r}"));
     }
+    event_subject_seat(prop::DEFENDING, t)
+}
+
+/// Reads seat property `k` of the trigger's event-group subject (CR 603.2,
+/// 608.2h). Marks the destination register dead first (`LOAD r, #0`;
+/// `GET r, r, #CONTROLLER`) so an empty event group (such as a phased-out
+/// object, CR 702.26b) leaves it dead rather than at seat 0.
+fn event_subject_seat(k: u8, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let dst = t.reg()?;
+    let mark = t.next;
     let m = t.reg()?;
+    t.lines.push(format!("LOAD r{dst}, #0"));
+    t.lines
+        .push(format!("GET r{dst}, r{dst}, #{}", prop::CONTROLLER));
     let head = t.pc();
     t.lines.push(String::new());
-    t.lines
-        .push(format!("GET r{r}, r{m}, #{}", prop::DEFENDING));
+    t.lines.push(format!("GET r{dst}, r{m}, #{k}"));
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
     if let Some(l) = t.lines.get_mut(head) {
         *l = format!("FOR_EACH_OBJ r{m}, #@EG, #{end}");
     }
-    Ok(format!("r{r}"))
+    t.next = mark;
+    Ok(format!("r{dst}"))
 }
 
 /// The ops that put an ability's read target count (`Body::read`, CR 603.3d,

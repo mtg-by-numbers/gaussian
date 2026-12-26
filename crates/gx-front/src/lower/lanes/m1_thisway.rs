@@ -40,7 +40,7 @@
 use super::entered_ref::moved;
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::ability::{ability as lower_ability, instructions};
+use crate::lower::ability::ability as lower_ability;
 use crate::lower::exile_read;
 use crate::lower::{Refusal, args, kind, null, shape};
 use gx_ir::ability::Ability;
@@ -140,9 +140,8 @@ pub(in crate::lower) fn lowered_trigger_copy(
 /// `anyof::abilities`) whose own body names an earlier instruction's result.
 fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
     if !refers(x)
-        || !null(x.get("intervening_if"))
         || !null(x.get("announcement").and_then(|n| n.get("modes")))
-        || crate::lower::flow::filtered(ev).is_some()
+        || crate::lower::ability::trigger_has_lead(x, ev)
     {
         return None;
     }
@@ -353,9 +352,7 @@ pub(in crate::lower) fn body_map_with(a: &Value, f: Rewrite) -> Swap<Value> {
                 Some("Spell") => (null(x.get("announcement").and_then(|n| n.get("modes"))), 0),
                 Some("Triggered") => {
                     let ev = x.get("event").unwrap_or(&Value::Null);
-                    let cond = !null(x.get("intervening_if"))
-                        || crate::lower::flow::filtered(ev).is_some();
-                    (true, usize::from(cond))
+                    (true, usize::from(crate::lower::ability::trigger_has_lead(x, ev)))
                 }
                 _ => (true, 0),
             };
@@ -820,12 +817,7 @@ pub(in crate::lower) fn mover<'a>(
     }
     // CR 608.2d: a discard of picked cards lowers together with its pick.
     let from = i - usize::from(kinds.contains(&PICKED) && super::m1_t12::chose(ins, i));
-    let before = instructions(&ins[..from])?.len();
-    if instructions(&ins[..=i])?.len() != before + 1 {
-        return Ok(None);
-    }
-    let idx = i64::try_from(before).map_err(|_| shape("this way source"))?;
-    Ok(Some((idx, args(op))))
+    Ok(crate::lower::results::index(&ins[..from], &ins[..=i])?.map(|idx| (idx, args(op))))
 }
 
 /// Whether the moving operation's own object filter implies `g`: every atom of

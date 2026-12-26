@@ -23,11 +23,11 @@ use super::look::{
 };
 use super::{field, plain};
 use crate::json::Value;
-use crate::lower::ability::instructions;
 use crate::lower::filter::number;
 use crate::lower::lanes::entered_ref::TAKEN;
 use crate::lower::lanes::m1_thisway::{EFFECT, Swap, with};
 use crate::lower::lanes::m1p_look::top_take_of;
+use crate::lower::results;
 use crate::lower::{args, empty, kind, shape};
 use gx_ir::effect::Destination;
 use gx_ir::library::Dest;
@@ -583,9 +583,8 @@ pub(in crate::lower) fn rest_mark(ins: &[Value], j: usize, n: &Value) -> Swap<Va
     }) else {
         return Ok(None);
     };
-    let before = instructions(&ins[..start])?.len();
-    let idx = i64::try_from(before).map_err(|_| shape("this way source"))?;
-    Ok(Some(with(n, EFFECT, Value::Int(idx))))
+    let k = i64::try_from(results::start(&ins[..start])?).map_err(|_| shape("this way source"))?;
+    Ok(Some(with(n, EFFECT, Value::Int(k))))
 }
 
 /// Whether `n` is `Matching { filter, objects }` where `objects` is one
@@ -648,10 +647,9 @@ pub(in crate::lower) fn taken_mark(ins: &[Value], j: usize, n: &Value) -> Swap<V
     }) else {
         return Ok(None);
     };
-    let before = instructions(&ins[..start])?.len();
-    let idx = i64::try_from(before).map_err(|_| shape("this way source"))?;
+    let k = i64::try_from(results::start(&ins[..start])?).map_err(|_| shape("this way source"))?;
     if bare {
-        let t = with(&with(t, EFFECT, Value::Int(idx)), TAKEN, Value::Bool(true));
+        let t = with(&with(t, EFFECT, Value::Int(k)), TAKEN, Value::Bool(true));
         return Ok(Some(if kind(n) == Some("Union") {
             with(n, "args", Value::Arr(vec![t]))
         } else {
@@ -661,6 +659,6 @@ pub(in crate::lower) fn taken_mark(ins: &[Value], j: usize, n: &Value) -> Swap<V
     Ok(Some(with(
         n,
         "args",
-        with(args(n), "objects", with(t, EFFECT, Value::Int(idx))),
+        with(args(n), "objects", with(t, EFFECT, Value::Int(k))),
     )))
 }

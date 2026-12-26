@@ -27,7 +27,7 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::targets::{self, Seen};
-use super::{Compiled, Text, amount, filter_ref};
+use super::{Compiled, Text, amount, filter_ref, results};
 use crate::filter::Refusal;
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Effect, TargetBase, TargetKind};
@@ -39,12 +39,9 @@ use gx_ir::value::Value;
 /// each of them rather than how many pass a test.
 fn looks_at(v: &Value) -> Option<(u8, bool)> {
     match v {
-        Value::Count(s) => match &**s {
-            ObjSet::Moved(k) | ObjSet::MovedWhere(k, _) => Some((*k, false)),
-            _ => None,
-        },
+        Value::Count(s) => results::read(s).map(|r| (r.k, false)),
         Value::Expr(e) => match &**e {
-            Expr::Sum(_, ObjSet::Moved(k)) | Expr::Most(_, ObjSet::Moved(k)) => Some((*k, true)),
+            Expr::Sum(_, s) | Expr::Most(_, s) => results::plain(s).map(|r| (r.k, true)),
             _ => None,
         },
         _ => None,
@@ -167,13 +164,12 @@ fn permanent_test(v: &Value, k: usize) -> Option<Filter> {
     let Value::Count(s) = v else {
         return None;
     };
-    let ObjSet::MovedWhere(i, f) = &**s else {
-        return None;
-    };
+    let r = results::read(s)?;
+    let f = r.filter?;
     let mut tests = Vec::new();
     flatten(f, &mut tests);
     tests.retain(|x| !matches!(x, Filter::Zone(_)));
-    if usize::from(*i) != k || tests.is_empty() || tests.contains(&Filter::Card) {
+    if usize::from(r.k) != k || tests.is_empty() || tests.contains(&Filter::Card) {
         return None;
     }
     Some(Filter::AllOf(tests))
@@ -266,7 +262,7 @@ pub(super) fn arrived(tested: Vec<(Value, u8)>, set: u8, t: &mut Text<'_>) -> Re
 /// runs, so only the cards that have not moved on since are counted.
 fn size_read_late(v: &Value) -> bool {
     crate::toggle::on("shown-count-read-late")
-        && matches!(v, Value::Count(s) if matches!(**s, ObjSet::Moved(_)))
+        && matches!(v, Value::Count(s) if results::plain(s).is_some())
 }
 
 /// Right after effect `i` of `list`: compiles each read of its moved cards that a later
@@ -310,7 +306,7 @@ pub(super) fn keep(
             continue;
         }
         // A property of a permanent is read as it last existed (`sacrifice::capture`).
-        if usize::from(k) != i || (property && !t.this_way.is_milled(k)) {
+        if usize::from(k) != i || (property && results::facts(k, t) & results::fact::MILLED == 0) {
             continue;
         }
         let r = amount(&v, c, t)?;

@@ -188,7 +188,11 @@ pub(crate) fn arrange(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result
         put_picks(x, (to, tapped, &seat, r), c, t)?;
         // CR 608.2c: a later "this way" test of the cards taken reads `s0`.
         if matches!(to, Dest::Zone(Destination::Hand)) {
-            crate::routine::mill_this_way::record_taken(t, 0);
+            crate::routine::results::leave(
+                t,
+                crate::routine::results::TAKEN + t.this_way.at,
+                crate::routine::results::Place::Set(0),
+            );
         }
     }
     leave_rest(rest, *n == Value::Fixed(1), &seat, c, t)
@@ -337,7 +341,7 @@ fn leave_rest(
             // CR 608.2c, 614.6: a later count of "the cards put into the
             // graveyard this way" reads the set that is left: a card a
             // replacement sent elsewhere is no member.
-            crate::routine::sacrifice::record_this_way(t);
+            crate::routine::results::record_this_way(t);
         }
         // The one card not taken has not moved.
         Rest::Top if one => {}

@@ -93,12 +93,12 @@ impl Walk<'_, '_> {
         }
     }
     #[cold] #[inline(never)]
-    fn drain_made(&mut self, l: u8, before: Option<&CeEntry>, kw_from: &mut u32, mem: &mut [u32]) -> Result<(), DeriveError> {
+    fn drain_made(&mut self, l: u8, before: Option<&CeEntry>, kw_from: &mut u64, mem: &mut [u32]) -> Result<(), DeriveError> {
         let limit = before.map(ce::key);
         while let Some(&wm) = (self.made.pos < self.made.len).then(|| self.made.entries.get(usize::from(self.made.pos))).flatten() {
             if wm.layer != l || limit.is_some_and(|k| ce::key(&wm) >= k) { break; }
             self.made.pos += 1;
-            if l == layer::L6 && wm.flags & flag::CDA == 0 { self.keyword_counters(*kw_from, wm.ts); *kw_from = (*kw_from).max(wm.ts); }
+            if l == layer::L6 && wm.flags & flag::CDA == 0 { self.keyword_counters(*kw_from, u64::from(wm.ts)); *kw_from = (*kw_from).max(u64::from(wm.ts)); }
             self.apply_entry(&wm, mem)?;
         }
         Ok(())
@@ -107,7 +107,7 @@ impl Walk<'_, '_> {
 
 /// Runs `dep::order` on layer `l`; stalls with `NotBuilt(Chars)` if layer `l` holds walk-made entries.
 #[cold] #[inline(never)] #[rustfmt::skip]
-pub(super) fn dep_order(w: &mut Walk<'_, '_>, l: u8, ents: &[u8], range: (usize, usize), kw_from: &mut u32, mem: &mut [u32]) -> Result<usize, DeriveError> {
+pub(super) fn dep_order(w: &mut Walk<'_, '_>, l: u8, ents: &[u8], range: (usize, usize), kw_from: &mut u64, mem: &mut [u32]) -> Result<usize, DeriveError> {
     if w.made.in_layer(l) { return Err(DeriveError::NotBuilt(ID)); }
     let next = dep::order(w, l, ents, range, kw_from, mem)?;
     if l == layer::L6 && w.made.in_layer(layer::L6) { return Err(DeriveError::NotBuilt(ID)); }
@@ -115,21 +115,21 @@ pub(super) fn dep_order(w: &mut Walk<'_, '_>, l: u8, ents: &[u8], range: (usize,
 }
 /// Walks layer `l`, merging `ce` entries and pending walk-made entries by `ce::key`.
 #[cold] #[inline(never)] #[rustfmt::skip]
-pub(super) fn walk_layer(w: &mut Walk<'_, '_>, l: u8, ents: &[u8], (next, n): (&mut usize, usize), kw_from: &mut u32, mem: &mut [u32]) -> Result<(), DeriveError> {
+pub(super) fn walk_layer(w: &mut Walk<'_, '_>, l: u8, ents: &[u8], (next, n): (&mut usize, usize), kw_from: &mut u64, mem: &mut [u32]) -> Result<(), DeriveError> {
     while *next < n && ce::layer_at(ents, *next) <= l {
         let e = ce::entry_from_bytes(ents.get(CeEntry::SIZE * *next..).unwrap_or(&[]));
         *next += 1;
         if w.made.in_layer(l) { w.drain_made(l, Some(&e), kw_from, mem)?; }
-        if l == layer::L6 && e.flags & flag::CDA == 0 { w.keyword_counters(*kw_from, e.ts); *kw_from = (*kw_from).max(e.ts); }
+        if l == layer::L6 && e.flags & flag::CDA == 0 { w.keyword_counters(*kw_from, u64::from(e.ts)); *kw_from = (*kw_from).max(u64::from(e.ts)); }
         w.apply_entry(&e, mem)?;
     }
     if w.made.in_layer(l) { w.drain_made(l, None, kw_from, mem)?; }
     Ok(())
 }
-/// Prepares `next_effect` when `GRANTS_STATIC` is set; returns that flag.
+/// Prepares `next_effect` when `GRANTS_STATIC` is set in `head_flags`; returns that bit.
 #[inline] #[rustfmt::skip]
-pub(super) fn prep(w: &mut Walk<'_, '_>, orders: &[u8], ents: &[u8], n: usize) -> bool {
-    let has = ce::grants_static(orders);
+pub(super) fn prep(w: &mut Walk<'_, '_>, head_flags: u16, ents: &[u8], n: usize) -> bool {
+    let has = head_flags & ce::head::GRANTS_STATIC != 0;
     if has { init_next_effect(w, ents, n); }
     has
 }

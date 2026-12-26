@@ -47,36 +47,6 @@ pub const TO_GRAVEYARD: u16 = 1 << 7;
 /// (`ZoneClass::Die`) or from any other zone (`ZoneClass::ToGraveyard`).
 pub const GRAVEYARD: u16 = 1 << 1 | TO_GRAVEYARD;
 
-/// The qualifier rows of a move from a graveyard and from a library
-/// (`gx_view::repl_index::rebound::FROM_GRAVEYARD`, `FROM_LIBRARY`).
-const FROM_GRAVEYARD: u8 = 13;
-const FROM_LIBRARY: u8 = 14;
-
-/// [`routine::ZONE_REPL`]'s argument: the entering object enters tapped.
-pub const TAPPED: u16 = 2;
-
-/// [`routine::ZONE_REPL`]'s argument: the entering object enters untapped,
-/// whatever tapped it (CR 614.1c, 614.12).
-pub const UNTAPPED: u16 = 3;
-
-/// [`routine::ZONE_REPL`]'s argument: the move goes to its owner's library and
-/// that library is shuffled (CR 401.3, 701.24).
-pub const SHUFFLED: u16 = 0;
-
-/// [`routine::ZONE_REPL`]'s argument: as [`SHUFFLED`], the object revealed
-/// first (CR 701.20a).
-pub const REVEALED_SHUFFLED: u16 = 1;
-
-/// The exec zone code of exile (`gx_core::exec::zone_code::EXILE`), the
-/// argument of `REDIRECT`.
-const EXILE: u16 = 5;
-
-/// The exec zone code of the battlefield (`gx_core::exec::zone_code::BATTLEFIELD`).
-const BATTLEFIELD: u16 = 2;
-
-/// The qualifier row of a discard only (`gx_view::repl_index::qual::DISCARDED`).
-const DISCARDED: u8 = 8;
-
 /// Refuses a filter that reads what an object about to enter does not have yet
 /// (a token's status, counters, tapped or combat state, history); the engine
 /// builds only its types, colours, subtypes, controller and owner (CR 614.12).
@@ -176,7 +146,7 @@ fn dies_instead(
     };
     Ok((
         crate::replace::DIE,
-        routine::code(routine::REDIRECT, EXILE),
+        routine::code(routine::REDIRECT, routine::ZONE_EXILE),
         affected,
     ))
 }
@@ -186,12 +156,12 @@ fn def(r: &Repl, pf: &mut ProgFilters<'_>) -> Result<ReplDef, Refusal> {
     let (zq, routine, affected) = match r {
         Repl::EntersTapped(f) if opponent_creature(f) => (
             ENTER,
-            routine::code(routine::ZONE_REPL, TAPPED),
+            routine::code(routine::ZONE_REPL, routine::TAPPED),
             filter::ENTERING_OPPONENT_CREATURE,
         ),
         Repl::EntersTapped(Filter::Any) => (
             ENTER,
-            routine::code(routine::ZONE_REPL, TAPPED),
+            routine::code(routine::ZONE_REPL, routine::TAPPED),
             filter::ANY,
         ),
         // Any other filter is a row of the card's filters, tested on the object
@@ -200,7 +170,7 @@ fn def(r: &Repl, pf: &mut ProgFilters<'_>) -> Result<ReplDef, Refusal> {
             entering_reads(f)?;
             (
                 ENTER,
-                routine::code(routine::ZONE_REPL, TAPPED),
+                routine::code(routine::ZONE_REPL, routine::TAPPED),
                 pf.code(f)?,
             )
         }
@@ -210,7 +180,7 @@ fn def(r: &Repl, pf: &mut ProgFilters<'_>) -> Result<ReplDef, Refusal> {
             entering_reads(f)?;
             (
                 ENTER,
-                routine::code(routine::ZONE_REPL, UNTAPPED),
+                routine::code(routine::ZONE_REPL, routine::UNTAPPED),
                 pf.code(f)?,
             )
         }
@@ -227,14 +197,22 @@ fn def(r: &Repl, pf: &mut ProgFilters<'_>) -> Result<ReplDef, Refusal> {
             if *to != Destination::Exile {
                 return Err("engine:zonerepl graveyard destination".into());
             }
-            (zq, routine::code(routine::REDIRECT, EXILE), affected)
+            (
+                zq,
+                routine::code(routine::REDIRECT, routine::ZONE_EXILE),
+                affected,
+            )
         }
         Repl::DiesInstead { objects, to } => dies_instead(objects, to, pf)?,
         Repl::SelfToLibraryShuffled { reveal } => (
             GRAVEYARD,
             routine::code(
                 routine::ZONE_REPL,
-                if *reveal { REVEALED_SHUFFLED } else { SHUFFLED },
+                if *reveal {
+                    routine::REVEALED_SHUFFLED
+                } else {
+                    routine::SHUFFLED
+                },
             ),
             filter::SELF_ANYWHERE,
         ),
@@ -252,13 +230,6 @@ fn def(r: &Repl, pf: &mut ProgFilters<'_>) -> Result<ReplDef, Refusal> {
     })
 }
 
-/// The routine form that regenerates the affected object instead
-/// (`gx_view::repl_index::routine::REGENERATE`, CR 701.19a).
-const REGENERATE: u8 = 9;
-
-/// The qualifier row of a destruction only (`gx_view::repl_index::qual::DESTROYED`).
-const DESTROYED: u8 = 1;
-
 /// [`Repl::RegenerateSelf`]: each destruction of the source itself
 /// (`ZoneClass::Die`, qualifier destroyed) is replaced by its regeneration,
 /// with no shield row to use up (CR 701.19b, 614.8).
@@ -266,10 +237,10 @@ const fn regenerate_self() -> ReplDef {
     ReplDef {
         kind: kind::ZONE_MOVE,
         zq: crate::replace::DIE,
-        qualifier: DESTROYED,
+        qualifier: qual::DESTROYED,
         class: class::OTHER,
         flags: 0,
-        routine: routine::code(REGENERATE, 0),
+        routine: routine::code(routine::REGENERATE, 0),
         affected: filter::SELF,
         source: filter::ANY,
     }
@@ -284,8 +255,8 @@ fn cant_enter(
 ) -> Result<ReplDef, Refusal> {
     let qualifier = match from {
         None => qual::ANY,
-        Some(Zone::Graveyard) => FROM_GRAVEYARD,
-        Some(Zone::Library) => FROM_LIBRARY,
+        Some(Zone::Graveyard) => qual::FROM_GRAVEYARD,
+        Some(Zone::Library) => qual::FROM_LIBRARY,
         Some(_) => return Err("engine:zonerepl cant-enter zone".into()),
     };
     let affected = if *cards == Filter::Any {
@@ -331,10 +302,10 @@ pub(crate) fn row(
         out.push(ReplDef {
             kind: kind::ZONE_MOVE,
             zq: TO_GRAVEYARD,
-            qualifier: DISCARDED,
+            qualifier: qual::DISCARDED,
             class: class::OTHER,
             flags: 0,
-            routine: routine::code(routine::REDIRECT, BATTLEFIELD),
+            routine: routine::code(routine::REDIRECT, routine::ZONE_BATTLEFIELD),
             affected: filter::SELF_ANYWHERE,
             source: filter::OPPONENT,
         });
@@ -353,8 +324,8 @@ mod tests {
         let st = crate::filter::Subtypes::default();
         for (from, q) in [
             (None, qual::ANY),
-            (Some(Zone::Graveyard), FROM_GRAVEYARD),
-            (Some(Zone::Library), FROM_LIBRARY),
+            (Some(Zone::Graveyard), qual::FROM_GRAVEYARD),
+            (Some(Zone::Library), qual::FROM_LIBRARY),
         ] {
             let (mut out, mut rows) = (Vec::new(), Vec::new());
             let mut pf = ProgFilters::new(&st, &mut rows);
@@ -398,7 +369,10 @@ mod tests {
             (d.kind, d.zq, d.affected, d.source),
             (kind::ZONE_MOVE, ENTER, filter::ANY, filter::ANY)
         );
-        assert_eq!(d.routine, routine::code(routine::ZONE_REPL, TAPPED));
+        assert_eq!(
+            d.routine,
+            routine::code(routine::ZONE_REPL, routine::TAPPED)
+        );
     }
 
     #[test]
@@ -414,8 +388,14 @@ mod tests {
         let [d] = out.as_slice() else {
             panic!("one row")
         };
-        assert_eq!(d.routine, routine::code(routine::ZONE_REPL, UNTAPPED));
-        assert_ne!(d.routine, routine::code(routine::ZONE_REPL, TAPPED));
+        assert_eq!(
+            d.routine,
+            routine::code(routine::ZONE_REPL, routine::UNTAPPED)
+        );
+        assert_ne!(
+            d.routine,
+            routine::code(routine::ZONE_REPL, routine::TAPPED)
+        );
         // A row of the card's filters (bit 15 of the code), never a fixed relation.
         assert_ne!(d.affected & 0x8000, 0);
     }

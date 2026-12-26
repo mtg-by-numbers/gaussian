@@ -1,7 +1,9 @@
 //! Steps that the records do not hold, made by somebody who knows them: the table without its marks.
 
 use gx_core::payment::board::Board;
-use gx_core::payment::search::{Answer, Ask, Move, Plan, Told, Use, search_real};
+use gx_core::payment::search::{
+    Answer, Ask, Move, Next, Plan, Told, Use, search_next, search_real,
+};
 use gx_core::payment::table::{Made, Plain, Real, State, flag, how};
 use gx_state::event::mana;
 
@@ -48,25 +50,26 @@ fn marked(t: &Table, m: Marks) -> Table {
     t
 }
 
-/// The table and its marks after each open step that still stands.
+/// The table and its marks after each open step that still stands, and the objects that were on the
+/// battlefield when the payment began: the table keeps those that have left.
 struct Rules {
-    at: Vec<(Table, Marks)>,
+    at: Vec<(Table, Marks, u32)>,
     made: u32,
 }
 
 impl Rules {
     /// Makes `path` on the last table.
     fn path(&self, (steps, uses): (&[Move], &[Use]), way: u16) -> Result<Option<Table>, String> {
-        let (t, _) = &self.at[self.at.len() - 1];
+        let (t, _, first) = &self.at[self.at.len() - 1];
         let mut plan = Plan::EMPTY;
         plan.uses[..uses.len()].copy_from_slice(uses);
         plan.m = uses.len() as u8;
         let (play, mut s, mut to) = (t.play(), t.state, t.clone());
-        let (ask, mut lates) = (t.ask(&play), 0);
+        let (ask, mut lates) = (t.ask(&play), replay::used(*first, &s));
         for (i, m) in steps.iter().enumerate() {
             let r = &t.seat.row[usize::from(m.row)];
             replay::units(&ask, &plan, i, &mut s)?;
-            let can = t.seat.can(r, &s) || replay::late(&ask, r, &s, &steps[..i], &mut lates);
+            let can = t.seat.can(r, &s) || replay::late((&ask, *first), r, &s, &steps[..i], &mut lates);
             if !can || m.picks & !t.seat.can_pick(r, &s) != 0 {
                 return Err(format!("step {i} can't be made"));
             }
@@ -113,7 +116,7 @@ impl Real for Rules {
         if t.plain.len() > to.plain.len() {
             return Made::Unseen;
         }
-        let m = self.at[self.at.len() - 1].1;
+        let (_, m, first) = self.at[self.at.len() - 1];
         let set = |x: u32| x.reverse_bits() >> (32 - u32::from(t.seat.objs));
         let m = Marks {
             tap: set(m.tap),
@@ -122,7 +125,7 @@ impl Real for Rules {
         };
         let t = t.turned();
         *to = marked(&t, m).board();
-        self.at.push((t, m));
+        self.at.push((t, m, set(first)));
         Made::Yes
     }
 
@@ -142,18 +145,18 @@ pub struct Said {
 /// The answer for `t` with `m` left out of its records.
 pub fn ask(t: &Table, m: Marks) -> Said {
     let mut rules = Rules {
-        at: vec![(t.clone(), m)],
+        at: vec![(t.clone(), m, t.state.field)],
         made: 0,
     };
     let (seen, mut plan) = (marked(t, m), Plan::EMPTY);
     let play = seen.play();
     let told = search_real(&seen.ask(&play), &mut plan, &mut rules);
     let stands = rules.at.len() - 1;
-    let last = &rules.at[stands].0;
+    let (last, _, first) = &rules.at[stands];
     let play = last.play();
     let paid = told.answer == Answer::Yes;
     let fails = paid
-        .then(|| replay::replay(&last.ask(&play), &plan).err())
+        .then(|| replay::replay(&last.ask(&play), *first, &plan).err())
         .flatten();
     Said {
         told,
@@ -161,6 +164,23 @@ pub fn ask(t: &Table, m: Marks) -> Said {
         stands,
         fails,
     }
+}
+
+/// The answer for `t` with `m` left out of its records and the abilities `begun` under way, the last of them
+/// announced now if `fresh`; and how many real steps were made.
+pub fn ask_next(t: &Table, m: Marks, begun: &[u64], fresh: bool) -> (Told, u32) {
+    let mut rules = Rules {
+        at: vec![(t.clone(), m, t.state.field)],
+        made: 0,
+    };
+    let seen = marked(t, m);
+    let next = Next {
+        begun,
+        fresh,
+        ..Next::NONE
+    };
+    let told = search_next(&seen.ask(&seen.play()), &next, Some(&mut rules));
+    (told, rules.made)
 }
 
 /// What is wrong with it in the light of `truth`, if anything.

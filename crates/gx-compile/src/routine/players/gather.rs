@@ -48,11 +48,7 @@ fn last_set(t: &Text<'_>) -> Result<u8, Refusal> {
 fn discarded(reg: u8, t: &mut Text<'_>) {
     t.lines
         .push(format!("MOVE_SET s{reg}, #{GRAVEYARD}, #{DISCARD}"));
-    sacrifice::record_this_way(t);
-    if t.this_way.read() {
-        t.this_way.note_milled();
-        t.this_way.note_discarded();
-    }
+    super::super::results::record_discard(t, false);
 }
 
 /// Each player of `who` discards their hand, all at once (CR 101.4, 701.9a).

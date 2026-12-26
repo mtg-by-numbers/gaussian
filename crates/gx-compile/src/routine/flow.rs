@@ -582,13 +582,10 @@ fn drawn_not_test(x: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<Option<St
     else {
         return Ok(None);
     };
-    let gx_ir::filter::ObjSet::MovedWhere(k, f) = &**s else {
+    let Some((f, reg)) = super::results::read(s).and_then(|r| Some((r.filter?, r.card(t)?))) else {
         return Ok(None);
     };
-    let Some(reg) = super::sacrifice::drawn_reg(*k, t) else {
-        return Ok(None);
-    };
-    let nf = Filter::Not(f.clone());
+    let nf = Filter::Not(Box::new(f.clone()));
     let f = filter_ref_regs(c, &nf, t)?;
     let d = t.reg()?;
     t.lines.push(format!("TEST r{d}, {f}, r{reg}"));

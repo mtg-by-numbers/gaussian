@@ -720,32 +720,21 @@ colours are no part of its identity is refused (`shape:cda colour identity`): th
 
 #### Static conditions (CR 611.3a, 604.1)
 
-A static ability may apply only while a condition holds. `ce` tests it once per
-build, from the entry's `static_cond` code (`gx-view::ce::part::static_cond`), and a
-false condition drops the entry from the build (walk-time conditions aside):
-
-<details>
-<summary>Full numbers: static condition codes, 9 rows</summary>
-
-| Code | Applies while | Read from |
-|---|---|---|
-| `NONE` | always | nothing |
-| `MONARCH` | some player is the monarch (CR 726.5) | the game's designation |
-| `TEN_PERMANENTS` | never as a layer entry: it marks ascend (CR 702.131b), checked by `control::ascend` | none |
-| `CITYS_BLESSING` | the static's controller holds the city's blessing (CR 702.131c); `ce` keeps the entry and `chars` tests it against the layer-2 controller (CR 613.1b) | the seat's designation |
-| `SOURCE_UNTAPPED` | the source is untapped (CR 110.5) | the source's `TAPPED` bit |
-| `SOURCE_ATTACKING` | the source is an attacking creature (CR 506.4) | the source's attacking bit |
-| `HOST_CONTROLLER_MONARCH` | the controller of the object the source is attached to is the monarch (CR 726.2); never with no host | the source's attach link, the host's store controller, that seat's designation |
-| `HOST_CONTROLLER_NOT_MONARCH` | that controller is not the monarch, which holds while nobody is (CR 726.3); never with no host | the same |
-| `CONTROLS_AT_LEAST` | the controller controls at least `n` phased-in permanents whose types after layer 4 meet a mask (`Program::static_cond_arg`); `ce` keeps the entry with `FULL_WALK` and `chars::Walk::live` tests it against walked types and layer-2 control (CR 613.1b, 613.1d) | the battlefield walk in `chars::Walk::count` |
-
-</details>
+A static ability may apply only while a condition holds. The single table of
+condition codes and their properties is `gx-prog::static_cond::gate` (one row per
+code: zone mask, `DYN_CODES` wake bit, whether decided at the `ce` build, in the
+layer walk, or by another rule, index packing in `CeEntry.reserve`, negation, and
+combat tap reads; re-exported through `gx-view::ce::part::static_cond` and
+`gx-compile::statics::cond`). Build-time conditions (`When::Build`) drop false
+entries at the `ce` build; walk-time conditions (`When::Walk`) keep their entries
+and are tested in `chars::Walk::cond_holds_plain`; `When::Elsewhere` codes never
+produce `ce` entries.
 
 **Negation (CR 611.3a, 508.1c, 509.1b).** "Can't attack unless you control ..." is a restriction under the negation of a
 gate (`StaticCond::Not`, one level). It is no code of its own: the gate keeps its code, its
 reader, its argument and its `dyn_code` bit, and the top bit of the argument's count byte
-(`static_cond::NOT`) turns the answer round in `chars::Walk::turned`, for the count, life,
-graveyard, tally and source gates the walk decides. A gate whose source slot is gone holds
+(`static_cond::NOT`) turns the answer round in `chars::Walk::turned` whenever
+`gx-prog::static_cond::gate(code).negatable` holds. A gate whose source slot is gone holds
 neither way. The count byte then holds at most 127. A negated union of conditions, or a
 negated test of another player's board, is not lowered.
 
@@ -916,7 +905,8 @@ battlefield and, for a few, more: the length of a hand, the graveyards, the card
 exiled with a source (a commander, in every zone), never an ability or a spell on
 the stack. `unread::zones` takes the zones the board's own entries and recorded
 conditions read; the battlefield and exile always count as read. A condition code
-names its zones in `static_cond::zones`; one with no arm there reads every zone. Codes
+names its zone mask in `gx-prog::static_cond::gate` (read through
+`static_cond::zones`); an unlisted code reads every zone. Codes
 that share a `dyn_code` bit read the zones of all of them, but for the hand and the
 graveyard gates, which the entries tell apart. A dirty slot
 whose committed entry and whose store slot are each in none of them, or free,
@@ -1200,6 +1190,7 @@ has the candidates the hand has (CR 601.2a, 601.2c).
 | `CONTROL_ENTRY` | 8 | some layer-2 `Control` part is live (only layer-2 `Control` parts set this bit; any `Control` part sets `CONTROLS`) | the seed's widening test (runs the entry loop only when set), the quiet test, and the build, which sets `CONTROL_REACHED` only when this bit is set |
 | `CONTROL_REACHED` | 16 | a static control entry's source can be reached by another control entry | the seed: when R is not empty, every layer-2 source joins R; and the quiet test of `ce`, which rebuilds to re-decide the bit when an attachment moves while it is set |
 | `FULL_WALK_ANY` | `1 << 17` | some live entry carries `flag::FULL_WALK` | the seed's widening test: R is the counting sources, their locked sets and the battlefield slots their scopes reach, without scanning the entry list; `seed_walk` gives the rest of the battlefield and graveyard segments their committed entry, so the count reads them without a walk |
+| `head::KEYWORD_SCOPE` (`FLAGS` bit 4) | `16` | some layer-6 entry's scope filter reads a keyword (`delta::keyword_reached`) | `walk_entries` at layer 6 (`dep::needs_counter_order` checks whether R holds a matching keyword counter and routes the run through `dep::order`, CR 122.1b, 613.7c, 613.8a) |
 
 </details>
 
@@ -1337,19 +1328,23 @@ within one store.
   membership), layer 5's colour entries when `COLOUR_REACHED` is set (a
   colour-filtered entry waits for a same-CDA-class colour-writing entry whose
   scratch trial application changes its scope membership, CR 613.8a, 613.1e),
-  layer 6's ability entries when `ABILITY_REACHED` is set (an
-  unstarted static entry waits for a same-CDA-class `RemoveAll` entry that
+  layer 6's ability entries when `ABILITY_REACHED` is set or when
+  `head::KEYWORD_SCOPE` is set and a slot in R holds a matching keyword counter
+  (an unstarted static entry waits for a same-CDA-class `RemoveAll` entry that
   reaches its source and sets `LOST_ALL` on a scratch copy of that source, CR
   613.8a, 613.6; `RemoveKeywords` is never a provider because `Program`
-  carries no static-to-keyword link, and keyword counters still advance
-  through each applied entry's own timestamp, CR 613.7c), and layer 7's
+  carries no static-to-keyword link; keyword counters stay outside the solver's
+  entry and group tables and act as providers through the existing timestamp
+  window, so any number of counters orders without a counter cap or fallback,
+  CR 122.1b, 613.7c, 613.8a), and layer 7's
   sublayers 7a–7d when `PT_REACHED` is set (a P/T-filtered entry waits for a
   same-sublayer, same-CDA-class P/T-writing entry whose scratch trial
   application changes its scope membership, CR 613.8a, 613.4; `+1/+1` and
   `-1/-1` counters still apply after the 7c entry run via `counter_pt`);
   loops fall back to timestamp order (613.8b), and waits are decided again
-  after each application (613.8c); more than 32 entries in a run is a capacity
-  stall, while a trial over more than 32 members runs again in windows of 32
+  after each application (613.8c); more than 256 entries or 64 distinct
+  effects in a run is a capacity stall, while a trial over more than 32
+  members runs again in windows of 32
   slots (`dep::trial::windowed`, #1994: a token army's anthem stalled four-seat
   games), each window's copies tried as one pass would. Layer 1a needs no ordering:
   a copy part reaches only its own object, so its membership never changes.

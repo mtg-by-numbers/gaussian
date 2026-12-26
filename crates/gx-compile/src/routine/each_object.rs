@@ -15,7 +15,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Compiled, Text, filter_ref, flow, mill_this_way, sacrifice};
+use super::{Compiled, Text, filter_ref, flow, mill_this_way, results, sacrifice};
 use crate::filter::Refusal;
 use gx_ir::each::ForEachObj;
 use gx_ir::effect::Effect;
@@ -122,7 +122,7 @@ fn line(x: &ForEachObj, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
     }
     let r = t.reg()?;
     let head = flow::hole(t);
-    let skip = match &test {
+    let skip = match test {
         None => None,
         Some(f) => {
             let f = filter_ref(c, f, t.st)?;
@@ -178,22 +178,20 @@ fn pass(
 
 /// The set register that holds the members of `s`, the test a member has to pass, and whether
 /// an earlier step moved them.
-fn members(
-    s: &ObjSet,
+fn members<'a>(
+    s: &'a ObjSet,
     c: &mut Compiled,
     t: &mut Text<'_>,
-) -> Result<(u8, Option<Filter>, bool), Refusal> {
-    match s {
-        ObjSet::Moved(k) => Ok((sacrifice::moved_reg(*k, t)?, None, true)),
-        ObjSet::MovedWhere(k, f) => {
-            let mut zones = vec![f];
-            while let Some(Filter::AllOf(v)) = zones.pop().map(|f| &**f) {
-                if !v.iter().all(|x| matches!(x, Filter::Zone(_) | Filter::Any)) {
-                    return Err(sacrifice::THIS_WAY.into());
-                }
-            }
-            Ok((sacrifice::moved_reg(*k, t)?, Some((**f).clone()), true))
+) -> Result<(u8, Option<&'a Filter>, bool), Refusal> {
+    if let Some(r) = results::read(s) {
+        if let Some(Filter::AllOf(v)) = r.filter
+            && !v.iter().all(|x| matches!(x, Filter::Zone(_) | Filter::Any))
+        {
+            return Err(results::THIS_WAY.into());
         }
+        return Ok((r.set(t)?, r.filter, true));
+    }
+    match s {
         ObjSet::Zone { .. } => {
             let reg = sacrifice::free_set(t, "each object")?;
             t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));

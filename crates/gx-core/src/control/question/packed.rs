@@ -59,16 +59,16 @@ pub enum Of {
         /// The restricted mana it admits.
         admit: u128,
     },
-    /// The same and life besides, for a spell that is on the stack (CR 118.8, 119.4, 601.2a).
-    Life {
+    /// The same and what the spell's own cost asks for besides, once it is on the stack (CR 118.8, 601.2a).
+    Spell {
         /// The locked total.
         total: Pips,
         /// The restricted mana it admits.
         admit: u128,
-        /// The life.
-        life: u16,
+        /// Whether a choice of costs is paid the way that is no mana (`cast::required_cost::leg_of`).
+        choice: bool,
         /// Its slot, card and face, and what the board grants it to help to pay with
-        /// (`cast::question::helped`).
+        /// (`cast::question::beside`).
         spell: (u16, u16, u8, u8),
     },
 }
@@ -167,16 +167,15 @@ fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             (a.q.total, a.q.admit) = (total, admit);
             return Ok((a, None));
         }
-        Of::Life {
+        Of::Spell {
             total,
             admit,
-            life,
+            choice,
             spell,
         } => {
             a.in_hand = false;
             (a.q.total, a.q.admit) = (total, admit);
-            a.owes_life(life);
-            cast::question::helped(cx, seat, spell, &mut a)?;
+            cast::question::beside(cx, seat, (spell, choice), &mut a)?;
             return Ok((a, None));
         }
         // CR 508.1i, 509.1e: what was chosen is tapped already, and nothing but mana is paid.

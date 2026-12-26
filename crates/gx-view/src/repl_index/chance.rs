@@ -1,11 +1,10 @@
 //! Coin-flip and die-roll replacement codes on `EventKind::Chance` (CR 705.3, 706.2a, 706.2b, 706.6).
 
+pub use super::qual::{COIN as QUAL_COIN, DIE as QUAL_DIE};
 use super::routine;
 use gx_state::event::{Event, EventKind as K, Purpose};
 use gx_state::store::d07_replacement::ReplEntry;
 
-pub const QUAL_COIN: u8 = 11;
-pub const QUAL_DIE: u8 = 10;
 pub const CLASS_REROLL: u8 = 3;
 pub const MODIFIED: u32 = 1 << 23;
 pub const SUPERSEDED: u32 = 1 << 22;

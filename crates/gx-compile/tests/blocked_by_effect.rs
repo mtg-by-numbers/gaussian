@@ -14,6 +14,7 @@ use gx_ir::change::Change;
 use gx_ir::continuous::{Continuous, Duration};
 use gx_ir::effect::{Body, Effect, Players, Recipient, Target, TargetKind};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, Prop, Zone};
+use gx_ir::rule::Rule;
 use gx_ir::value::{Cmp, Value};
 use gx_prog::combat::Kind;
 use gx_prog::filter::{atom, cmp};
@@ -50,7 +51,7 @@ fn compile(on: Recipient, changes: Vec<Change>) -> Result<Row, String> {
 fn a_blocked_by_effect_compiles_to_a_marked_part_with_its_check() {
     let row = compile(
         Recipient::Target(0),
-        vec![Change::BlockedBy(Box::new(small()))],
+        vec![Change::Rule(Box::new(Rule::BlockedBy(small())))],
     )
     .expect("a blocked-by effect compiles");
     let part = &row.effects.spell[0][0];
@@ -67,8 +68,11 @@ fn an_except_by_effect_is_one_negated_filter() {
         Filter::Type(CardType::Artifact),
         Filter::Subtype("Wall".into()),
     ])));
-    let row = compile(Recipient::Target(0), vec![Change::BlockedBy(Box::new(not))])
-        .expect("an except-by effect compiles");
+    let row = compile(
+        Recipient::Target(0),
+        vec![Change::Rule(Box::new(Rule::BlockedBy(not)))],
+    )
+    .expect("an except-by effect compiles");
     assert!(row.effects.spell[0][0].block.is_some());
 }
 
@@ -79,11 +83,14 @@ fn a_set_recipient_and_the_other_direction_keep_a_named_refusal() {
         players: None,
         filter: Filter::Type(CardType::Creature),
     });
-    let e = compile(set, vec![Change::BlockedBy(Box::new(small()))]).expect_err("a set refuses");
+    let e = compile(set, vec![Change::Rule(Box::new(Rule::BlockedBy(small())))])
+        .expect_err("a set refuses");
     assert_eq!(e, "engine:blocked by effect set");
     let e = compile(
         Recipient::Target(0),
-        vec![Change::CantBlock(Box::new(Filter::SameObject(ObjRef::Source)))],
+        vec![Change::Rule(Box::new(Rule::CantBlockMatching(
+            Filter::SameObject(ObjRef::Source),
+        )))],
     )
     .expect_err("the other direction refuses");
     assert_eq!(e, "engine:cant block by effect");
@@ -93,7 +100,8 @@ fn a_set_recipient_and_the_other_direction_keep_a_named_refusal() {
 #[test]
 fn an_effect_on_its_source_carries_the_same_check() {
     let on = Recipient::Objects(ObjSet::One(ObjRef::Source));
-    let row = compile(on, vec![Change::BlockedBy(Box::new(small()))]).expect("one object compiles");
+    let row = compile(on, vec![Change::Rule(Box::new(Rule::BlockedBy(small())))])
+        .expect("one object compiles");
     assert!(row.effects.spell[0][0].block.is_some());
 }
 
@@ -101,7 +109,11 @@ fn an_effect_on_its_source_carries_the_same_check() {
 /// the effect names; a set refuses by name.
 #[test]
 fn a_block_count_effect_is_a_check_on_one_object() {
-    let row = compile(Recipient::Target(0), vec![Change::BlockExtra(2)]).expect("compiles");
+    let row = compile(
+        Recipient::Target(0),
+        vec![Change::Rule(Box::new(Rule::BlockExtra(2)))],
+    )
+    .expect("compiles");
     let c = row.effects.spell[0][0]
         .block
         .as_deref()
@@ -112,6 +124,7 @@ fn a_block_count_effect_is_a_check_on_one_object() {
         players: None,
         filter: Filter::Type(CardType::Creature),
     });
-    let e = compile(set, vec![Change::BlockExtra(1)]).expect_err("a set refuses");
+    let e =
+        compile(set, vec![Change::Rule(Box::new(Rule::BlockExtra(1)))]).expect_err("a set refuses");
     assert_eq!(e, "engine:block extra effect set");
 }

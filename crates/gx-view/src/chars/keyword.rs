@@ -154,6 +154,34 @@ fn protection_points(p: u8) -> u8 {
     }
 }
 
+/// Visits each live keyword counter in the spill chain starting at `spill` as
+/// `(stamp, keyword_bit)`; sets `*any = true` when the chain holds any keyword
+/// counter (CR 122.1b).
+#[inline(always)]
+pub(super) fn slot_counters(
+    pool: &[gx_state::store::d01_store_identity_zones::CounterCell],
+    spill: u16,
+    any: &mut bool,
+    mut visit: impl FnMut(u32, u64),
+) {
+    use gx_state::event::counter::{KEYWORD_FROM, KEYWORD_TO, is_keyword};
+    // CR 122.1b: every keyword bit's counter id lies below the next range.
+    const _: () = assert!(super::kw::NAMES.len() <= (KEYWORD_TO - KEYWORD_FROM) as usize);
+    let mut cell = usize::from(spill);
+    for _ in 0..pool.len() {
+        let Some(c) = pool.get(cell) else { break };
+        let id = (c.cell & 0xff) as u8;
+        if c.cell >> 8 != 0 && is_keyword(id) {
+            *any = true;
+            visit(
+                c.stamp,
+                1u64.checked_shl(u32::from(id - KEYWORD_FROM)).unwrap_or(0),
+            );
+        }
+        cell = usize::from(c.next);
+    }
+}
+
 /// Layer 6's keyword counters (CR 122.1b, 613.1f) stamped in `lo..hi`:
 /// counter id `KEYWORD_FROM + k` grants keyword bit `k` to every member
 /// of `set` (bounded by `high().div_ceil(32)`) that has one. Keyword counters
@@ -163,12 +191,9 @@ pub(super) fn keyword_counters_pass(
     f: &Facts<'_>,
     walk: &mut [ChEntry],
     set: &[u32],
-    lo: u32,
-    hi: u32,
+    lo: u64,
+    hi: u64,
 ) -> bool {
-    use gx_state::event::counter::{KEYWORD_FROM, KEYWORD_TO, is_keyword};
-    // CR 122.1b: every keyword bit's counter id lies below the next range.
-    const _: () = assert!(super::kw::NAMES.len() <= (KEYWORD_TO - KEYWORD_FROM) as usize);
     let mut any = false;
     let pool = f.counter_spill;
     #[cfg(debug_assertions)]
@@ -178,20 +203,11 @@ pub(super) fn keyword_counters_pass(
             continue;
         };
         let mut add = 0u64;
-        let mut cell = usize::from(s.spill);
-        for _ in 0..pool.len() {
-            let Some(c) = pool.get(cell) else { break };
-            let id = (c.cell & 0xff) as u8;
-            // `hi == u32::MAX` is the last window: it holds `u32::MAX` too (F14).
-            let within = (lo..hi).contains(&c.stamp) || (hi == u32::MAX && c.stamp == hi);
-            if c.cell >> 8 != 0 && is_keyword(id) {
-                any = true;
-                if within {
-                    add |= 1u64.checked_shl(u32::from(id - KEYWORD_FROM)).unwrap_or(0);
-                }
+        slot_counters(pool, s.spill, &mut any, |stamp, bit| {
+            if (lo..hi).contains(&u64::from(stamp)) {
+                add |= bit;
             }
-            cell = usize::from(c.next);
-        }
+        });
         if add != 0 {
             let mut sg = sig_of(x);
             let kw = field(sg, sig::KEYWORDS, 48);
@@ -206,11 +222,35 @@ impl Walk<'_, '_> {
     /// [`keyword_counters_pass`] over R. A walk changes neither R nor a
     /// counter, so once a pass found no member with a keyword counter, the
     /// windows of the later layer-6 entries hold nothing either.
-    pub(super) fn keyword_counters(&mut self, lo: u32, hi: u32) {
+    pub(super) fn keyword_counters(&mut self, lo: u64, hi: u64) {
         if !self.keyword_cells {
             return;
         }
         let set = self.sets.get(..self.words).unwrap_or(&[]);
         self.keyword_cells = keyword_counters_pass(self.f, self.walk, set, lo, hi);
+    }
+
+    /// Least timestamp `>= from` of a live keyword counter on R whose keyword
+    /// bit meets `mask` (CR 122.1b, 613.7c, 613.8a). Clears `self.keyword_cells`
+    /// when a full scan of R finds no keyword counter of any kind.
+    pub(super) fn next_counter_ts(&mut self, from: u64, mask: u64) -> Option<u32> {
+        if !self.keyword_cells || mask == 0 {
+            return None;
+        }
+        let pool = self.f.counter_spill;
+        let mut any = false;
+        let mut best: Option<u32> = None;
+        for si in derive::members(self.sets.get(..self.words).unwrap_or(&[])) {
+            let Some(s) = self.f.slots.get(si) else {
+                continue;
+            };
+            slot_counters(pool, s.spill, &mut any, |stamp, bit| {
+                if u64::from(stamp) >= from && bit & mask != 0 {
+                    best = Some(best.map_or(stamp, |cur| cur.min(stamp)));
+                }
+            });
+        }
+        self.keyword_cells = any;
+        best
     }
 }

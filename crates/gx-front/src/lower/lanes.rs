@@ -21,7 +21,7 @@ use crate::json::Value;
 use gx_ir::ability::{Ability, Limits, TriggerEvent};
 use gx_ir::cost::CostPart;
 use gx_ir::effect::{Effect, Target};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, Relation};
+use gx_ir::filter::{Filter, ObjRef, ObjSet};
 use gx_ir::value::Value as Num;
 
 /// A lane's answer at one hook point: `None` keeps today's lowering.
@@ -47,8 +47,6 @@ pub struct Hooks {
     pub trigger_event: Option<fn(&Value) -> Answer<TriggerEvent>>,
     /// An `ObjectFilter` (`filter::filter`).
     pub filter: Option<fn(&Value) -> Answer<Filter>>,
-    /// A player set as a relation to the controller (`filter::relation`).
-    pub relation: Option<fn(&Value) -> Answer<Relation>>,
     /// A number expression (`filter::number`).
     pub number: Option<fn(&Value) -> Answer<Num>>,
     /// An `ObjectRef` (`filter::obj_ref`).
@@ -71,7 +69,6 @@ impl Hooks {
         triggered: None,
         trigger_event: None,
         filter: None,
-        relation: None,
         number: None,
         obj_ref: None,
         set: None,
@@ -151,11 +148,6 @@ pub fn trigger_event(v: &Value) -> Answer<TriggerEvent> {
 /// [`Hooks::filter`] of the first lane that answers.
 pub fn filter(v: &Value) -> Answer<Filter> {
     first(|h| h.filter.and_then(|f| f(v)))
-}
-
-/// [`Hooks::relation`] of the first lane that answers.
-pub fn relation(v: &Value) -> Answer<Relation> {
-    first(|h| h.relation.and_then(|f| f(v)))
 }
 
 /// [`Hooks::number`] of the first lane that answers.

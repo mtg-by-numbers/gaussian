@@ -145,7 +145,6 @@ fn-length	gx-bench	crates/gx-bench/src/bin/gx-bench.rs	main
 fn-length	gx-bench	crates/gx-bench/src/real.rs	RealBook::of
 fn-length	gx-bench	crates/gx-bench/src/real/poc.rs	poc_shape
 fn-length	gx-client	crates/gx-client/src/bin/gx-play.rs	run
-fn-length	gx-compile	crates/gx-compile/src/effects.rs	parts
 fn-length	gx-compile	crates/gx-compile/src/enter.rs	row
 fn-length	gx-compile	crates/gx-compile/src/filter.rs	literal
 fn-length	gx-compile	crates/gx-compile/src/layout/abilities.rs	abilities

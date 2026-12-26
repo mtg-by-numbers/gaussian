@@ -201,6 +201,7 @@ pub const LOWERED: &[&str] = &[
     "PlayerRef::OwnerOf",
     "PlayerRef::GiftedPlayer",
     "PlayerRef::ActivePlayer",
+    "PlayerRef::DefendingPlayerOf",
     "PlayerSet::One",
     "PlayerSet::All",
     "PlayerSet::OpponentsOf",

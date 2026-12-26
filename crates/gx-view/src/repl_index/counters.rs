@@ -21,9 +21,6 @@ use gx_state::zone::{self, ZoneClass};
 
 use crate::sba_cand::counter;
 
-/// Exec zone code for exile (matches `gx-core::exec::zone_code::EXILE`).
-const ZONE_EXILE: u16 = 5;
-
 /// The CR 122.1c damage entry of one permanent with a shield counter:
 /// prevention of the damage dealt to it, and [`routine::COUNTER_INSTEAD`]
 /// removes one shield counter (the whole damage is prevented).
@@ -65,7 +62,7 @@ pub const fn finality_def() -> ReplDef {
         qualifier: qual::ANY,
         class: class::OTHER,
         flags: flags::RULES,
-        routine: routine::code(routine::REDIRECT, ZONE_EXILE),
+        routine: routine::code(routine::REDIRECT, routine::ZONE_EXILE),
         affected: filter::SELF,
         source: filter::ANY,
     }

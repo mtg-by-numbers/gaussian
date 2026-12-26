@@ -1,7 +1,8 @@
 //! Layer dependency order (CR 613.8a, 613.8b, 613.8c).
 //!
-//! Decodes a layer's run of entries into a stack array (at most [`MAX`]: more
-//! is a capacity stall), asks the layer's provider predicate which unapplied
+//! Decodes a layer's run of entries into a stack array ([`MAX`] on the hot
+//! path, [`MAX_ENTRIES`] and [`MAX_GROUPS`] on the cold wide path: more is a
+//! capacity stall), asks the layer's provider predicate which unapplied
 //! entries each entry waits for (613.8a), and applies the earliest ready entry
 //! — either one with no unapplied provider or one on a sink dependency loop,
 //! whose own waits are ignored (613.8b). After each application the waits are
@@ -51,6 +52,13 @@ pub const MAX_ENTRIES: usize = 256;
 pub(super) struct Entry {
     pub(super) ce: CeEntry,
     pub(super) part: Option<Part>,
+}
+
+impl Entry {
+    const ZERO: Self = Self {
+        ce: CeEntry::ZERO,
+        part: None,
+    };
 }
 
 /// Provider predicate: whether unapplied effect group `y_mask` must apply
@@ -134,7 +142,7 @@ pub(super) fn order(
     l: u8,
     ents: &[u8],
     (from, n_entries): (usize, usize),
-    kw_from: &mut u32,
+    kw_from: &mut u64,
     mem: &mut [u32],
 ) -> Result<usize, DeriveError> {
     let mut to = from;
@@ -167,251 +175,10 @@ pub(super) fn order(
     Ok(to)
 }
 
-/// Groups entry indices `0..n` by `(effect, layer, flags & CDA)` into atomic
-/// effect bitmasks ordered by each group's earliest entry index (CR 613.7, 613.8a).
-fn build_groups(buf: &[Entry; MAX], n: usize) -> ([u32; MAX], usize) {
-    let mut groups = [0u32; MAX];
-    let mut keys = [(0u16, 0u8, 0u8); MAX];
-    let mut ng = 0;
-    for (i, e) in buf.iter().enumerate().take(n) {
-        let key = (e.ce.effect, e.ce.layer, e.ce.flags & ce::flag::CDA);
-        let g = keys
-            .iter()
-            .take(ng)
-            .position(|&k| k == key)
-            .unwrap_or_else(|| {
-                let idx = ng;
-                if let Some(slot) = keys.get_mut(idx) {
-                    *slot = key;
-                }
-                ng += 1;
-                idx
-            });
-        if let Some(mask) = groups.get_mut(g) {
-            *mask |= 1u32 << i;
-        }
-    }
-    (groups, ng)
-}
-
-/// Applies every part of one effect group `mask` in ascending part order,
-/// updating `kw_from` once for the group's timestamp on layer 6 (CR 613.7c).
-fn apply_group(
-    w: &mut Walk<'_, '_>,
-    buf: &[Entry; MAX],
-    mut mask: u32,
-    kw_from: &mut Option<&mut u32>,
-    mem: &mut [u32],
-) -> Result<(), DeriveError> {
-    if let Some(kf) = kw_from.as_deref_mut()
-        && mask != 0
-        && let Some(first) = buf.get(mask.trailing_zeros() as usize)
-    {
-        w.keyword_counters(*kf, first.ce.ts);
-        *kf = (*kf).max(first.ce.ts);
-    }
-    while mask != 0 {
-        let i = mask.trailing_zeros() as usize;
-        mask &= mask - 1;
-        if let Some(ep) = buf.get(i) {
-            w.apply_entry(&ep.ce, mem)?;
-        }
-    }
-    Ok(())
-}
-
-/// Engine point (CR 613.8c): decide waits once before the first application.
-#[inline]
-fn waits_once() -> bool {
-    gx_state::mutant::on("dependency-waits-once")
-}
-
-/// Applies a single entry directly without allocating a stack buffer.
-fn apply_one(
-    w: &mut Walk<'_, '_>,
-    ents: &[u8],
-    from: usize,
-    kw_from: Option<&mut u32>,
-    mem: &mut [u32],
-) -> Result<(), DeriveError> {
-    let ce = ce::entry_from_bytes(ents.get(CeEntry::SIZE * from..).unwrap_or(&[]));
-    if let Some(kf) = kw_from {
-        w.keyword_counters(*kf, ce.ts);
-        *kf = (*kf).max(ce.ts);
-    }
-    w.apply_entry(&ce, mem)
-}
-
-/// Decodes `ce`'s part and resolves any linked or chosen-mark operand from
-/// `ce.src`'s live links (CR 607.2a, 607.2d), matching `Walk::apply_entry`.
-fn entry_part(w: &Walk<'_, '_>, ce: &CeEntry) -> Option<Part> {
-    ce::part_of(w.prog, ce.routine, ce.part)
-        .and_then(|p| ce::linked::part_of(w.f, w.prog, ce.src, &p))
-        .and_then(|p| super::chosen::part_of(w.f, ce.src, &p))
-}
-
-/// Applies `ents[from..to]` in dependency order under `provider` (CR 613.8a,
-/// 613.8b, 613.8c), keeping all parts of one effect in the same layer and CDA
-/// class as a single atomic node. When `kw_from` is `Some`, advances layer-6
-/// keyword counters up to each applied group's timestamp (CR 613.7c).
-pub(super) fn layer(
-    w: &mut Walk<'_, '_>,
-    ents: &[u8],
-    (from, to): (usize, usize),
-    provider: Provider,
-    mut kw_from: Option<&mut u32>,
-    mem: &mut [u32],
-) -> Result<(), DeriveError> {
-    let n = to - from;
-    if n == 0 {
-        return Ok(());
-    }
-    if n == 1 {
-        return apply_one(w, ents, from, kw_from, mem);
-    }
-    if n > MAX {
-        return layer_wide(w, ents, (from, to), provider, kw_from, mem);
-    }
-    let mut buf = [Entry {
-        ce: CeEntry::ZERO,
-        part: None,
-    }; MAX];
-    for (i, slot) in buf.iter_mut().enumerate().take(n) {
-        let ce = ce::entry_from_bytes(ents.get(CeEntry::SIZE * (from + i)..).unwrap_or(&[]));
-        let part = entry_part(w, &ce);
-        *slot = Entry { ce, part };
-    }
-    let (groups, ng) = build_groups(&buf, n);
-    let entries = buf.get(..n).unwrap_or(&[]);
-    let all = if ng == MAX {
-        u32::MAX
-    } else {
-        (1u32 << ng) - 1
-    };
-    let gate = Gate::of(w.prog, entries);
-    let tw = twins::of(w, ng, |g| {
-        twins::picked(entries, groups.get(g).copied().unwrap_or(0))
-    });
-    let mut applied = 0u32;
-    let mut first: Option<[u32; MAX]> = None;
-    while applied != all {
-        // The earliest open group is the pick when it waits for nothing,
-        // whatever the later ones wait for (CR 613.7, 613.8a): their pairs are
-        // tried only when it waits.
-        let earliest = (!applied).trailing_zeros() as usize;
-        let mut waits = [0u32; MAX];
-        fill_waits(
-            w,
-            entries,
-            &groups,
-            (ng, applied),
-            (provider, &gate, &tw),
-            (earliest, &mut waits),
-        )?;
-        if refmode::on() || waits_once() || waits.get(earliest).is_some_and(|&m| m != 0) {
-            for gx in (earliest + 1)..ng {
-                if twins::leads(&tw, gx, earliest, u64::from(applied)) {
-                    fill_waits(
-                        w,
-                        entries,
-                        &groups,
-                        (ng, applied),
-                        (provider, &gate, &tw),
-                        (gx, &mut waits),
-                    )?;
-                }
-            }
-        }
-        if waits_once() {
-            waits = *first.get_or_insert(waits);
-        }
-        let chosen = pick(&waits, applied, ng);
-        refmode::round(false, chosen != earliest);
-        let mask = groups.get(chosen).copied().unwrap_or(0);
-        apply_group(w, &buf, mask, &mut kw_from, mem)?;
-        applied |= 1 << chosen;
-    }
-    Ok(())
-}
-
-/// What the entries of one layer run can do to each other at most, a bit per
-/// entry, read once from their parts and scopes. Layer 6 alone: the other
-/// layers' runs are short, and their gate lets every pair through.
-struct Gate {
-    /// Takes abilities away, so it can end the effect another entry comes from.
-    removes: u32,
-    /// Gives or takes a keyword.
-    writes: u32,
-    /// Applies to objects by their keywords.
-    reads: u32,
-}
-
-impl Gate {
-    fn of(prog: &dyn Program, entries: &[Entry]) -> Self {
-        let mut g = Self {
-            removes: 0,
-            writes: 0,
-            reads: 0,
-        };
-        if entries.first().is_none_or(|e| e.ce.layer != layer::L6) {
-            g.removes = u32::MAX;
-            return g;
-        }
-        for (i, e) in entries.iter().enumerate() {
-            let Some(p) = &e.part else { continue };
-            g.removes |= u32::from(p.op == Op::RemoveAll) << i;
-            g.writes |= u32::from(writes_keywords(p) != 0) << i;
-            g.reads |= u32::from(reads_keywords(prog, &e.ce, p) != 0) << i;
-        }
-        g
-    }
-
-    /// Whether group `y_mask` can be a provider of group `x_mask` at all (CR
-    /// 613.8a). No is exact: [`abilities::provides`] needs a `RemoveAll` in
-    /// `y`, and [`keywords::provides`] a keyword that `y` writes and `x`
-    /// reads. Both facts are the parts' own, so no application changes them.
-    fn may(&self, y_mask: u32, x_mask: u32) -> bool {
-        y_mask & self.removes != 0 || (y_mask & self.writes != 0 && x_mask & self.reads != 0)
-    }
-}
-
-/// Decides which unapplied groups group `gx` waits for, for the hot `u32`
-/// layer pass: row `gx` of `waits`, and the same row for its open twins. One
-/// test serves each open twin set of the providers.
-fn fill_waits(
-    w: &Walk<'_, '_>,
-    entries: &[Entry],
-    groups: &[u32; MAX],
-    (ng, applied): (usize, u32),
-    (provider, gate, tw): (Provider, &Gate, &[u64; MAX_GROUPS]),
-    (gx, waits): (usize, &mut [u32; MAX]),
-) -> Result<(), DeriveError> {
-    let x_mask = groups.get(gx).copied().unwrap_or(0);
-    let applied = u64::from(applied);
-    let mut todo = twins::candidates(ng, applied, gx);
-    let mut row = 0u64;
-    while todo != 0 {
-        let (gy, same) = twins::take(tw, &mut todo);
-        if let Some(&y_mask) = groups.get(gy)
-            && gate.may(y_mask, x_mask)
-            && provider(w, entries, y_mask, x_mask)?
-        {
-            row |= same;
-        }
-    }
-    twins::spread(tw, (gx, applied), row, |g, m| {
-        if let Some(wx) = waits.get_mut(g) {
-            *wx = m as u32;
-        }
-    });
-    Ok(())
-}
-
-/// Groups contiguous entry runs in `entries` into `(start, end)` ranges for
-/// the cold wide dependency path (`MAX < n <= MAX_ENTRIES`, at most
-/// [`MAX_GROUPS`] distinct continuous effects).
-#[cold]
-fn build_groups_wide(entries: &[Entry]) -> Result<([(u16, u16); MAX_GROUPS], usize), DeriveError> {
+/// Groups contiguous entry runs in `entries` by `(effect, layer, flags & CDA)`
+/// into `(start, end)` ranges ordered by each group's earliest entry index
+/// (CR 613.7, 613.8a): at most [`MAX_GROUPS`] distinct continuous effects.
+fn build_groups(entries: &[Entry]) -> Result<([(u16, u16); MAX_GROUPS], usize), DeriveError> {
     let mut groups = [(0u16, 0u16); MAX_GROUPS];
     let mut ng = 0usize;
     let mut last_key: Option<(u16, u8, u8)> = None;
@@ -423,6 +190,14 @@ fn build_groups_wide(entries: &[Entry]) -> Result<([(u16, u16); MAX_GROUPS], usi
             prev.1 = (i + 1) as u16;
             continue;
         }
+        debug_assert!(
+            !groups.iter().take(ng).any(|&(lo, _)| {
+                entries
+                    .get(usize::from(lo))
+                    .is_some_and(|g| (g.ce.effect, g.ce.layer, g.ce.flags & ce::flag::CDA) == key)
+            }),
+            "non-contiguous effect group in layer run: {key:?}"
+        );
         let Some(slot) = groups.get_mut(ng) else {
             return Err(DeriveError::Capacity(ID));
         };
@@ -433,8 +208,384 @@ fn build_groups_wide(entries: &[Entry]) -> Result<([(u16, u16); MAX_GROUPS], usi
     Ok((groups, ng))
 }
 
-/// Evaluates `provider` for two contiguous effect ranges on the cold path.
+/// Engine point (CR 613.8c): decide waits once before the first application.
+#[inline]
+fn waits_once() -> bool {
+    gx_state::mutant::on("dependency-waits-once")
+}
+
+/// Decodes `ce`'s part and resolves any linked or chosen-mark operand from
+/// `ce.src`'s live links (CR 607.2a, 607.2d), matching `Walk::apply_entry`.
+fn entry_part(w: &Walk<'_, '_>, ce: &CeEntry) -> Option<Part> {
+    ce::part_of(w.prog, ce.routine, ce.part)
+        .and_then(|p| ce::linked::part_of(w.f, w.prog, ce.src, &p))
+        .and_then(|p| super::chosen::part_of(w.f, ce.src, &p))
+}
+
+/// Whether layer 6 enters dependency order solely for keyword counters
+/// (CR 122.1b, 613.7c, 613.8a): true when no `Op::GrantStatic` grants a
+/// layer-6 static (which `walk_made::dep_order` cannot yet order) and some
+/// slot in R carries a keyword counter matching a non-CDA layer-6 scope's
+/// read keywords.
 #[cold]
+pub(super) fn needs_counter_order(
+    w: &mut Walk<'_, '_>,
+    ents: &[u8],
+    from: usize,
+    n_entries: usize,
+    has_grants: bool,
+) -> bool {
+    let mut read_kw = 0u64;
+    for i in from..n_entries {
+        if ce::layer_at(ents, i) > layer::L6 {
+            break;
+        }
+        let e = ce::entry_from_bytes(ents.get(CeEntry::SIZE * i..).unwrap_or(&[]));
+        let Some(p) = entry_part(w, &e) else {
+            continue;
+        };
+        if has_grants && p.op == Op::GrantStatic && grants_l6(w.prog, p.arg as u16) {
+            return false;
+        }
+        read_kw |= reads_keywords(w.prog, &e, &p);
+    }
+    w.next_counter_ts(0, read_kw).is_some()
+}
+
+/// Whether granted-static routine `routine` includes any layer-6 part.
+fn grants_l6(prog: &dyn Program, routine: u16) -> bool {
+    prog.granted_static(routine).is_some_and(|gs| {
+        (0..gs.parts).any(|j| ce::part_of(prog, routine, j).is_some_and(|g| g.layer == layer::L6))
+    })
+}
+
+/// Decodes `ents[from..to]` and their resolved parts into `buf`.
+fn decode(w: &Walk<'_, '_>, ents: &[u8], (from, to): (usize, usize), buf: &mut [Entry]) {
+    for (i, slot) in buf.iter_mut().enumerate().take(to - from) {
+        let ce = ce::entry_from_bytes(ents.get(CeEntry::SIZE * (from + i)..).unwrap_or(&[]));
+        let part = entry_part(w, &ce);
+        *slot = Entry { ce, part };
+    }
+}
+
+/// Applies `ents[from..to]` in dependency order under `provider` (CR 613.8a,
+/// 613.8b, 613.8c), keeping all parts of one effect in the same layer and CDA
+/// class as a single atomic node. When `kw_from` is `Some`, advances layer-6
+/// keyword counters through the timestamp window as providers (CR 122.1b,
+/// 613.7c, 613.8a).
+pub(super) fn layer(
+    w: &mut Walk<'_, '_>,
+    ents: &[u8],
+    (from, to): (usize, usize),
+    provider: Provider,
+    kw_from: Option<&mut u64>,
+    mem: &mut [u32],
+) -> Result<(), DeriveError> {
+    let n = to - from;
+    if n == 0 {
+        return Ok(());
+    }
+    if n == 1 && kw_from.is_none() {
+        let ce = ce::entry_from_bytes(ents.get(CeEntry::SIZE * from..).unwrap_or(&[]));
+        return w.apply_entry(&ce, mem);
+    }
+    if n > MAX {
+        return layer_wide(w, ents, (from, to), provider, kw_from, mem);
+    }
+    let mut buf = [Entry::ZERO; MAX];
+    decode(w, ents, (from, to), &mut buf);
+    let entries = buf.get(..n).unwrap_or(&[]);
+    let (groups, ng) = build_groups(entries)?;
+    solve(w, entries, &groups, ng, provider, kw_from, mem)
+}
+
+/// Cold dependency-order path for `MAX < n <= MAX_ENTRIES` entries and up to
+/// [`MAX_GROUPS`] distinct continuous effects.
+#[cold]
+#[inline(never)]
+fn layer_wide(
+    w: &mut Walk<'_, '_>,
+    ents: &[u8],
+    (from, to): (usize, usize),
+    provider: Provider,
+    kw_from: Option<&mut u64>,
+    mem: &mut [u32],
+) -> Result<(), DeriveError> {
+    let n = to - from;
+    if n > MAX_ENTRIES {
+        return Err(DeriveError::Capacity(ID));
+    }
+    let mut buf = [Entry::ZERO; MAX_ENTRIES];
+    decode(w, ents, (from, to), &mut buf);
+    let entries = buf.get(..n).unwrap_or(&[]);
+    let (groups, ng) = build_groups(entries)?;
+    solve(w, entries, &groups, ng, provider, kw_from, mem)
+}
+
+/// Bitmask of the first `n` group bits (`0..n`).
+#[inline]
+const fn group_mask(n: usize) -> u64 {
+    if n >= MAX_GROUPS {
+        u64::MAX
+    } else {
+        (1u64 << n) - 1
+    }
+}
+
+/// Per-run immutable context for [`solve`]: decoded entries, atomic effect
+/// groups, layer provider, quick filter gate and twin masks.
+struct Solver<'a> {
+    entries: &'a [Entry],
+    groups: &'a [(u16, u16); MAX_GROUPS],
+    ng: usize,
+    provider: Provider,
+    gate: Gate,
+    tw: [u64; MAX_GROUPS],
+}
+
+impl<'a> Solver<'a> {
+    /// Builds the gate and twin masks for one dependency run.
+    fn new(
+        w: &Walk<'_, '_>,
+        entries: &'a [Entry],
+        groups: &'a [(u16, u16); MAX_GROUPS],
+        ng: usize,
+        provider: Provider,
+    ) -> Self {
+        let gate = Gate::of(w.prog, entries, groups, ng);
+        let tw = twins::of(w, ng, |g| {
+            let (lo, hi) = groups.get(g).copied().unwrap_or((0, 0));
+            entries
+                .get(usize::from(lo)..usize::from(hi))
+                .unwrap_or(&[])
+                .iter()
+        });
+        Self {
+            entries,
+            groups,
+            ng,
+            provider,
+            gate,
+            tw,
+        }
+    }
+
+    /// The decoded entries belonging to group `g`.
+    fn group(&self, g: usize) -> &'a [Entry] {
+        let (lo, hi) = self.groups.get(g).copied().unwrap_or((0, 0));
+        self.entries
+            .get(usize::from(lo)..usize::from(hi))
+            .unwrap_or(&[])
+    }
+
+    /// Keyword bits read by any live part of an unapplied group in `open`.
+    fn remaining_read_kw(&self, w: &Walk<'_, '_>, open: u64) -> u64 {
+        let mut mask = 0u64;
+        let mut bits = self.gate.reads & open;
+        while bits != 0 {
+            let g = bits.trailing_zeros() as usize;
+            bits &= bits - 1;
+            for e in self.group(g) {
+                if let Some(p) = &e.part
+                    && w.live(&e.ce)
+                {
+                    mask |= reads_keywords(w.prog, &e.ce, p);
+                }
+            }
+        }
+        mask
+    }
+
+    /// Whether group `g` waits on an unapplied keyword counter (stamp `>= from`).
+    fn group_waits_counter(&self, w: &Walk<'_, '_>, g: usize, from: u64) -> bool {
+        self.gate.reads & (1u64 << g) != 0 && keywords::waits_on_counter(w, self.group(g), from)
+    }
+
+    /// Decides which unapplied groups group `gx` waits for over `0..self.ng`:
+    /// row `gx` of `waits`, and the same row for its open twins. One test
+    /// serves each open twin set of the providers.
+    fn fill_waits(
+        &self,
+        w: &Walk<'_, '_>,
+        applied: u64,
+        gx: usize,
+        waits: &mut [u64; MAX_GROUPS],
+    ) -> Result<(), DeriveError> {
+        let xr = self.groups.get(gx).copied().unwrap_or((0, 0));
+        let mut todo = twins::candidates(self.ng, applied, gx);
+        let mut row = 0u64;
+        while todo != 0 {
+            let (gy, same) = twins::take(&self.tw, &mut todo);
+            if let Some(&yr) = self.groups.get(gy)
+                && self.gate.may(gy, gx)
+                && pair_provides(w, self.entries, yr, xr, self.provider)?
+            {
+                row |= same;
+            }
+        }
+        twins::spread(&self.tw, (gx, applied), row, |g, m| {
+            if let Some(wx) = waits.get_mut(g) {
+                *wx = m;
+            }
+        });
+        Ok(())
+    }
+    /// Computes static and counter wait masks for one round of [`solve`]:
+    /// checks `earliest` first and fills the remaining open groups only when
+    /// `earliest` waits (or reference/mutant mode requires all rows).
+    fn round_waits(
+        &self,
+        w: &Walk<'_, '_>,
+        applied: u64,
+        earliest: usize,
+        kw_cursor: Option<u64>,
+        has_counter: bool,
+    ) -> Result<([u64; MAX_GROUPS], u64), DeriveError> {
+        let mut waits = [0u64; MAX_GROUPS];
+        self.fill_waits(w, applied, earliest, &mut waits)?;
+        let counter_from = kw_cursor.filter(|_| has_counter);
+        let mut c_waits = 0u64;
+        if let Some(kf) = counter_from
+            && self.group_waits_counter(w, earliest, kf)
+        {
+            c_waits |= 1u64 << earliest;
+        }
+        let earliest_waits = waits.get(earliest).is_some_and(|&m| m != 0) || c_waits != 0;
+        if refmode::on() || waits_once() || earliest_waits {
+            for gx in (earliest + 1)..self.ng {
+                if twins::leads(&self.tw, gx, earliest, applied) {
+                    self.fill_waits(w, applied, gx, &mut waits)?;
+                }
+                if let Some(kf) = counter_from
+                    && applied & (1u64 << gx) == 0
+                    && self.group_waits_counter(w, gx, kf)
+                {
+                    c_waits |= 1u64 << gx;
+                }
+            }
+        }
+        Ok((waits, c_waits))
+    }
+
+    /// Least unapplied keyword counter timestamp on R whose keyword some live
+    /// unapplied group in `open` reads.
+    fn next_counter(&self, w: &mut Walk<'_, '_>, open: u64, kw_cursor: Option<u64>) -> Option<u32> {
+        let kf = kw_cursor?;
+        if self.gate.reads & open == 0 {
+            return None;
+        }
+        let rem_kw = self.remaining_read_kw(w, open);
+        w.next_counter_ts(kf, rem_kw)
+    }
+
+    /// Applies every part of group `chosen`, advancing `kw_from` up to the
+    /// group's timestamp when `kw_from` is present (CR 613.7c).
+    fn apply_chosen(
+        &self,
+        w: &mut Walk<'_, '_>,
+        chosen: usize,
+        kw_from: &mut Option<&mut u64>,
+        mem: &mut [u32],
+    ) -> Result<(), DeriveError> {
+        let group = self.group(chosen);
+        if let Some(kf) = kw_from.as_deref_mut()
+            && let Some(first) = group.first()
+            && u64::from(first.ce.ts) > *kf
+        {
+            w.keyword_counters(*kf, u64::from(first.ce.ts));
+            *kf = u64::from(first.ce.ts);
+        }
+        for ep in group {
+            w.apply_entry(&ep.ce, mem)?;
+        }
+        Ok(())
+    }
+}
+
+/// Orders and applies `entries` in dependency order (CR 613.8a-c): one loop
+/// for 1 to [`MAX_ENTRIES`] entries and up to [`MAX_GROUPS`] distinct effects.
+/// When `kw_from` is `Some`, layer-6 keyword counters stay outside the group
+/// tables and advance through the timestamp window as providers (CR 122.1b,
+/// 613.7c, 613.8a).
+fn solve(
+    w: &mut Walk<'_, '_>,
+    entries: &[Entry],
+    groups: &[(u16, u16); MAX_GROUPS],
+    ng: usize,
+    provider: Provider,
+    mut kw_from: Option<&mut u64>,
+    mem: &mut [u32],
+) -> Result<(), DeriveError> {
+    let s = Solver::new(w, entries, groups, ng, provider);
+    let all = group_mask(ng);
+    let mut applied = 0u64;
+    let mut first: Option<[u64; MAX_GROUPS]> = None;
+    while applied != all {
+        let open = all & !applied;
+        let earliest = open.trailing_zeros() as usize;
+        let kf = kw_from.as_deref().copied();
+        let next_c = s.next_counter(w, open, kf);
+        let (mut waits, c_waits) = s.round_waits(w, applied, earliest, kf, next_c.is_some())?;
+        if waits_once() {
+            waits = *first.get_or_insert(waits);
+        }
+        let picked = pick(&waits, c_waits, applied, ng);
+        if let Some(chosen) = picked
+            && next_c.is_none_or(|c| s.group(chosen).first().is_none_or(|e| e.ce.ts <= c))
+        {
+            refmode::round(entries.len() > MAX, chosen != earliest);
+            s.apply_chosen(w, chosen, &mut kw_from, mem)?;
+            applied |= 1u64 << chosen;
+        } else if let (Some(c), Some(kf)) = (next_c, kw_from.as_deref_mut()) {
+            let hi = u64::from(c) + 1;
+            w.keyword_counters(*kf, hi);
+            *kf = (*kf).max(hi);
+        }
+    }
+    Ok(())
+}
+
+/// What the entries of one layer run can do to each other at most, a bit per
+/// group, read once from their parts and scopes. Layer 6 alone: the other
+/// layers' runs are short, and their gate lets every pair through.
+struct Gate {
+    removes: u64,
+    writes: u64,
+    reads: u64,
+}
+
+impl Gate {
+    fn of(prog: &dyn Program, entries: &[Entry], groups: &[(u16, u16)], ng: usize) -> Self {
+        let mut g = Self {
+            removes: 0,
+            writes: 0,
+            reads: 0,
+        };
+        if entries.first().is_none_or(|e| e.ce.layer != layer::L6) {
+            g.removes = u64::MAX;
+            return g;
+        }
+        for (gi, &(lo, hi)) in groups.iter().take(ng).enumerate() {
+            for e in entries.get(usize::from(lo)..usize::from(hi)).unwrap_or(&[]) {
+                let Some(p) = &e.part else { continue };
+                g.removes |= u64::from(p.op == Op::RemoveAll) << gi;
+                g.writes |= u64::from(writes_keywords(p) != 0) << gi;
+                g.reads |= u64::from(reads_keywords(prog, &e.ce, p) != 0) << gi;
+            }
+        }
+        g
+    }
+
+    /// Whether group `gy` can possibly provide group `gx`: `gy` removes
+    /// abilities, or `gy` writes keywords and `gx` reads them.
+    fn may(&self, gy: usize, gx: usize) -> bool {
+        let yb = 1u64 << gy;
+        let xb = 1u64 << gx;
+        self.removes & yb != 0 || (self.writes & yb != 0 && self.reads & xb != 0)
+    }
+}
+
+/// Evaluates `provider` for two contiguous effect ranges.
 fn pair_provides(
     w: &Walk<'_, '_>,
     entries: &[Entry],
@@ -463,10 +614,7 @@ fn pair_provides(
     if ny + nx > MAX {
         return Err(DeriveError::Capacity(ID));
     }
-    let mut pair = [Entry {
-        ce: CeEntry::ZERO,
-        part: None,
-    }; MAX];
+    let mut pair = [Entry::ZERO; MAX];
     if let (Some(dst), Some(src)) = (pair.get_mut(..ny), entries.get(yl..yh)) {
         dst.copy_from_slice(src);
     }
@@ -486,194 +634,9 @@ fn pair_provides(
     provider(w, pair.get(..ny + nx).unwrap_or(&[]), ym, xm)
 }
 
-/// Cold `u64` transitive closure for [`pick_wide`].
-#[cold]
-fn closure_wide(waits: &[u64; MAX_GROUPS], open: u64, n: usize) -> [u64; MAX_GROUPS] {
-    let mut reach = [0u64; MAX_GROUPS];
-    for i in 0..n {
-        if open & (1u64 << i) != 0
-            && let (Some(&w), Some(r)) = (waits.get(i), reach.get_mut(i))
-        {
-            *r = w & open;
-        }
-    }
-    for _ in 0..n {
-        let mut grew = false;
-        for i in 0..n {
-            let mut r = reach.get(i).copied().unwrap_or(0);
-            let mut bits = r;
-            while bits != 0 {
-                let j = bits.trailing_zeros() as usize;
-                bits &= bits - 1;
-                r |= reach.get(j).copied().unwrap_or(0);
-            }
-            if let Some(slot) = reach.get_mut(i)
-                && r != *slot
-            {
-                *slot = r;
-                grew = true;
-            }
-        }
-        if !grew {
-            break;
-        }
-    }
-    reach
-}
-
-/// Whether `i` is in a sink SCC of `reach` (cold `u64` path).
-#[cold]
-fn in_sink_scc_wide(reach: &[u64; MAX_GROUPS], i: usize) -> bool {
-    let r = reach.get(i).copied().unwrap_or(0);
-    let bit = 1u64 << i;
-    if r & bit == 0 {
-        return false;
-    }
-    let mut bits = r;
-    while bits != 0 {
-        let j = bits.trailing_zeros() as usize;
-        bits &= bits - 1;
-        if reach.get(j).copied().unwrap_or(0) & bit == 0 {
-            return false;
-        }
-    }
-    true
-}
-
-/// Cold `u64` equivalent of [`pick`] for [`layer_wide`].
-#[cold]
-fn pick_wide(waits: &[u64; MAX_GROUPS], applied: u64, n: usize) -> usize {
-    let all = if n >= MAX_GROUPS {
-        u64::MAX
-    } else {
-        (1u64 << n) - 1
-    };
-    let open = all & !applied;
-    if open == 0 {
-        return 0;
-    }
-    let get = |v: &[u64; MAX_GROUPS], i: usize| v.get(i).copied().unwrap_or(0);
-    if !(0..n).any(|i| open & (1u64 << i) != 0 && get(waits, i) & open != 0) {
-        return open.trailing_zeros() as usize;
-    }
-    let reach = closure_wide(waits, open, n);
-    (0..n)
-        .find(|&i| {
-            open & (1u64 << i) != 0 && (get(waits, i) & open == 0 || in_sink_scc_wide(&reach, i))
-        })
-        .unwrap_or_else(|| open.trailing_zeros() as usize)
-}
-
-/// Fills the row of group `gx` over `0..ng` (and that of its open twins) for
-/// the cold wide `u64` layer pass; one test serves each open twin set.
-#[cold]
-fn fill_waits_wide(
-    w: &Walk<'_, '_>,
-    entries: &[Entry],
-    groups: &[(u16, u16); MAX_GROUPS],
-    (ng, applied): (usize, u64),
-    (provider, tw): (Provider, &[u64; MAX_GROUPS]),
-    (gx, waits): (usize, &mut [u64; MAX_GROUPS]),
-) -> Result<(), DeriveError> {
-    let xr = groups.get(gx).copied().unwrap_or((0, 0));
-    let mut todo = twins::candidates(ng, applied, gx);
-    let mut row = 0u64;
-    while todo != 0 {
-        let (gy, same) = twins::take(tw, &mut todo);
-        if let Some(&yr) = groups.get(gy)
-            && pair_provides(w, entries, yr, xr, provider)?
-        {
-            row |= same;
-        }
-    }
-    twins::spread(tw, (gx, applied), row, |g, m| {
-        if let Some(wx) = waits.get_mut(g) {
-            *wx = m;
-        }
-    });
-    Ok(())
-}
-
-/// Cold dependency-order path for `MAX < n <= MAX_ENTRIES` entries and up to
-/// [`MAX_GROUPS`] distinct continuous effects.
-#[cold]
-#[inline(never)]
-fn layer_wide(
-    w: &mut Walk<'_, '_>,
-    ents: &[u8],
-    (from, to): (usize, usize),
-    provider: Provider,
-    mut kw_from: Option<&mut u32>,
-    mem: &mut [u32],
-) -> Result<(), DeriveError> {
-    let n = to - from;
-    if n > MAX_ENTRIES {
-        return Err(DeriveError::Capacity(ID));
-    }
-    let mut buf = [Entry {
-        ce: CeEntry::ZERO,
-        part: None,
-    }; MAX_ENTRIES];
-    for (i, slot) in buf.iter_mut().enumerate().take(n) {
-        let ce = ce::entry_from_bytes(ents.get(CeEntry::SIZE * (from + i)..).unwrap_or(&[]));
-        let part = entry_part(w, &ce);
-        *slot = Entry { ce, part };
-    }
-    let entries = buf.get(..n).unwrap_or(&[]);
-    let (groups, ng) = build_groups_wide(entries)?;
-    let all = if ng == MAX_GROUPS {
-        u64::MAX
-    } else {
-        (1u64 << ng) - 1
-    };
-    let tw = twins::of(w, ng, |g| {
-        let (lo, hi) = groups.get(g).copied().unwrap_or((0, 0));
-        entries
-            .get(usize::from(lo)..usize::from(hi))
-            .unwrap_or(&[])
-            .iter()
-    });
-    let mut applied = 0u64;
-    let mut first: Option<[u64; MAX_GROUPS]> = None;
-    while applied != all {
-        // As in [`layer`]: the earliest open group is the pick when it waits
-        // for nothing, whatever the later ones wait for (CR 613.7, 613.8a).
-        let earliest = (!applied).trailing_zeros() as usize;
-        let mut waits = [0u64; MAX_GROUPS];
-        let args = (ng, applied);
-        let by = (provider, &tw);
-        fill_waits_wide(w, entries, &groups, args, by, (earliest, &mut waits))?;
-        if refmode::on() || waits_once() || waits.get(earliest).is_some_and(|&m| m != 0) {
-            for gx in (earliest + 1)..ng {
-                if twins::leads(&tw, gx, earliest, applied) {
-                    fill_waits_wide(w, entries, &groups, args, by, (gx, &mut waits))?;
-                }
-            }
-        }
-        if waits_once() {
-            waits = *first.get_or_insert(waits);
-        }
-        let chosen = pick_wide(&waits, applied, ng);
-        refmode::round(true, chosen != earliest);
-        let (lo, hi) = groups.get(chosen).copied().unwrap_or((0, 0));
-        let group = entries.get(usize::from(lo)..usize::from(hi)).unwrap_or(&[]);
-        if let Some(kf) = kw_from.as_deref_mut()
-            && let Some(first_e) = group.first()
-        {
-            w.keyword_counters(*kf, first_e.ce.ts);
-            *kf = (*kf).max(first_e.ce.ts);
-        }
-        for ep in group {
-            w.apply_entry(&ep.ce, mem)?;
-        }
-        applied |= 1u64 << chosen;
-    }
-    Ok(())
-}
-
 /// Closes `waits` transitively over the unapplied entries in `open`.
-fn closure(waits: &[u32; MAX], open: u32, n: usize) -> [u32; MAX] {
-    let mut reach = [0u32; MAX];
+fn closure(waits: &[u64; MAX_GROUPS], open: u64, n: usize) -> [u64; MAX_GROUPS] {
+    let mut reach = [0u64; MAX_GROUPS];
     for i in 0..n {
         if open & (1 << i) != 0
             && let (Some(&w), Some(r)) = (waits.get(i), reach.get_mut(i))
@@ -689,7 +652,7 @@ fn closure(waits: &[u32; MAX], open: u32, n: usize) -> [u32; MAX] {
     reach
 }
 
-fn grow_closure(reach: &mut [u32; MAX], n: usize) -> bool {
+fn grow_closure(reach: &mut [u64; MAX_GROUPS], n: usize) -> bool {
     let mut grew = false;
     for i in 0..n {
         let mut r = reach.get(i).copied().unwrap_or(0);
@@ -711,9 +674,9 @@ fn grow_closure(reach: &mut [u32; MAX], n: usize) -> bool {
 
 /// Whether `i` belongs to a sink SCC of the waits graph (a dependency loop
 /// whose members depend on no open entry outside the loop).
-fn in_sink_scc(reach: &[u32; MAX], i: usize) -> bool {
+fn in_sink_scc(reach: &[u64; MAX_GROUPS], i: usize) -> bool {
     let r = reach.get(i).copied().unwrap_or(0);
-    let bit = 1u32 << i;
+    let bit = 1u64 << i;
     if r & bit == 0 {
         return false;
     }
@@ -728,31 +691,38 @@ fn in_sink_scc(reach: &[u32; MAX], i: usize) -> bool {
     true
 }
 
-/// The earliest ready unapplied entry: either independent (`waits[i] & open == 0`)
-/// or a member of a sink dependency loop (CR 613.8a, 613.8b, 613.7).
-fn pick(waits: &[u32; MAX], applied: u32, n: usize) -> usize {
-    let all = if n >= MAX { u32::MAX } else { (1u32 << n) - 1 };
-    let open = all & !applied;
+/// The earliest ready unapplied entry: either independent (`waits[i] & open == 0`
+/// and no unapplied keyword counter wait) or a member of a sink dependency loop
+/// whose members wait on no unapplied counter (CR 613.8a, 613.8b, 613.7).
+fn pick(waits: &[u64; MAX_GROUPS], counter_waits: u64, applied: u64, n: usize) -> Option<usize> {
+    let open = group_mask(n) & !applied;
     if open == 0 {
-        return 0;
+        return None;
     }
-    let get = |v: &[u32; MAX], i: usize| v.get(i).copied().unwrap_or(0);
-    if !(0..n).any(|i| open & (1 << i) != 0 && get(waits, i) & open != 0) {
-        return open.trailing_zeros() as usize;
+    let get = |v: &[u64; MAX_GROUPS], i: usize| v.get(i).copied().unwrap_or(0);
+    if counter_waits & open == 0
+        && !(0..n).any(|i| open & (1 << i) != 0 && get(waits, i) & open != 0)
+    {
+        return Some(open.trailing_zeros() as usize);
     }
     let reach = closure(waits, open, n);
-    let free = |i: usize| open & (1 << i) != 0 && get(waits, i) & open == 0;
-    let ready = |i: usize| free(i) || (open & (1 << i) != 0 && in_sink_scc(&reach, i));
+    let free = |i: usize| {
+        open & (1 << i) != 0 && get(waits, i) & open == 0 && counter_waits & (1 << i) == 0
+    };
+    let ready = |i: usize| {
+        free(i)
+            || (open & (1 << i) != 0
+                && in_sink_scc(&reach, i)
+                && get(&reach, i) & counter_waits == 0)
+    };
     // Engine point (CR 613.8b): with no free entry, a loop applies newest first.
     if gx_state::mutant::on("loop-newest-first")
         && !(0..n).any(free)
         && let Some(i) = (0..n).rev().find(|&i| ready(i))
     {
-        return i;
+        return Some(i);
     }
-    (0..n)
-        .find(|&i| ready(i))
-        .unwrap_or_else(|| open.trailing_zeros() as usize)
+    (0..n).find(|&i| ready(i))
 }
 
 #[cfg(test)]

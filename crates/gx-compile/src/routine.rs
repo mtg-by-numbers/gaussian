@@ -74,6 +74,7 @@ mod mana_choices;
 mod meld;
 mod operand;
 pub(crate) mod resolved;
+pub(crate) mod results;
 mod sacrifice_special;
 mod seats;
 mod tokens;
@@ -289,8 +290,8 @@ pub(crate) struct Text<'s> {
     /// The two scratch registers of a single-object arm in a union batch
     /// (its compare and its target copy), taken on first use.
     pub(super) arm_regs: [Option<u8>; 2],
-    /// The moves a later "this way" count reads (`routine::sacrifice`).
-    this_way: sacrifice::ThisWay,
+    /// The moves a later "this way" count reads (`routine::results`).
+    this_way: results::ThisWay,
     /// The groups earlier effects acted on that a later one reads ([`affected`]).
     affected: affected::Kept,
     /// The part and creature guard of each effect the put compiled next puts on what it makes ([`entering`]).
@@ -564,15 +565,6 @@ fn seat_line(e: &Effect, alone: bool, c: &mut Compiled, t: &mut Text<'_>) -> Res
     each_seat(p, alone, t, |s| format!("{name} {s}, {n}"))
 }
 
-/// The register holding the one card an earlier effect left, for `ObjSet::Moved(k)`:
-/// a drawn card or a found card put by `library::put_read`.
-pub(crate) fn found_reg(s: &ObjSet, t: &Text<'_>) -> Option<u8> {
-    let ObjSet::Moved(k) = s else {
-        return None;
-    };
-    sacrifice::drawn_reg(*k, t)
-}
-
 /// The intervening "if" a triggered ability's body tests when its event
 /// occurs (CR 603.4), for its trigger row (`layout::trigger_row`): the flow
 /// family's (`routine/flow.rs` `cond`), [`gx_prog::spell::Cond::NONE`] until it builds one.
@@ -692,7 +684,7 @@ fn new_text<'s>(
         pre_counts: Default::default(),
         token_dest: None,
         arm_regs: [None; 2],
-        this_way: sacrifice::ThisWay::new(b),
+        this_way: results::ThisWay::new(b),
         affected: Vec::new(),
         entering: Vec::new(),
         performed: arith::Performed::new(b),

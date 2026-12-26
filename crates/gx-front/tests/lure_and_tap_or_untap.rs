@@ -30,7 +30,10 @@ fn be_blocked_by_each_creature_lowers_to_must_be_blocked_by_all() {
         creature,
         Ok(Change::Rule(Box::new(Rule::MustBeBlockedByAll)))
     );
-    assert_eq!(Rule::MustBeBlockedByAll.code(), (10, 0));
+    assert_eq!(
+        gx_front::ir::statics::key(&Change::Rule(Box::new(Rule::MustBeBlockedByAll))),
+        (4, 10, 0, None)
+    );
 
     let any = require_combat(r#"{"action":{"BeBlocked":{"kind":"Any"}},"amount":"Each"}"#);
     assert_eq!(any, Ok(Change::Rule(Box::new(Rule::MustBeBlockedByAll))));

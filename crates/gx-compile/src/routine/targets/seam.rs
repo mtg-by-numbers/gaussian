@@ -189,13 +189,8 @@ fn planned(e: &Effect, seen: &mut Seen) {
             obj_set(&x.set, seen);
         }
         Effect::ChooseKinds(x) => {
-            if let gx_ir::effect::KindsChooser::Controls(p) = x.chooser {
-                player_ref(p, seen);
-            }
             obj_set(&x.pick, seen);
-            if let Some(rest) = &x.rest {
-                obj_set(rest, seen);
-            }
+            obj_set(&x.rest, seen);
         }
         Effect::ChooseEach(x) => obj_set(&x.set, seen),
         Effect::Pick(x) => pick(x, seen),

@@ -18,6 +18,7 @@ use gx_front::ir::change::Change;
 use gx_front::lower;
 use gx_front::ogram::FaceRec;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
+use gx_ir::rule::Rule;
 use gx_ir::statics::{Scope as IrScope, StaticAbility, StaticCond};
 use gx_prog::combat::{Check, Kind, Scope};
 use gx_prog::filter::{atom, cmp};
@@ -166,7 +167,9 @@ fn a_set_naming_another_object_refuses() {
             players: None,
             filter: others,
         }),
-        changes: vec![Change::BlockedBy(Box::new(Filter::Subtype("Wall".into())))],
+        changes: vec![Change::Rule(Box::new(Rule::BlockedBy(Filter::Subtype(
+            "Wall".into(),
+        ))))],
         cond: None,
     };
     let r = gx_compile::statics::row(&s, &Subtypes::default(), &mut Vec::new());
@@ -177,7 +180,9 @@ fn a_set_naming_another_object_refuses() {
 fn a_condition_on_the_static_refuses() {
     let s = StaticAbility {
         scope: IrScope::This,
-        changes: vec![Change::BlockedBy(Box::new(Filter::Subtype("Wall".into())))],
+        changes: vec![Change::Rule(Box::new(Rule::BlockedBy(Filter::Subtype(
+            "Wall".into(),
+        ))))],
         cond: Some(StaticCond::Monarch),
     };
     let r = gx_compile::statics::row(&s, &Subtypes::default(), &mut Vec::new());

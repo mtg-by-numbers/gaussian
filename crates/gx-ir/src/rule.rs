@@ -14,6 +14,7 @@
 
 use crate::cost::ManaCost;
 use crate::filter::Filter;
+use crate::keyword::Keyword;
 
 /// One rule-changing effect.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -101,64 +102,21 @@ pub enum Rule {
     /// The seat may cast spells that pass the filter from its graveyard
     /// (CR 601.3, 611.2a): given for the turn by `Effect::TurnRule`.
     CastFromGraveyard(Filter),
+    /// Objects can't be blocked by objects passing the filter (CR 509.1b).
+    BlockedBy(Filter),
+    /// Objects can't be blocked by more than `n` creatures (CR 509.1b).
+    MaxBlockers(u8),
+    /// Objects can't block objects passing the filter (CR 509.1b), mirror of [`Rule::BlockedBy`].
+    CantBlockMatching(Filter),
+    /// Objects can't be blocked except by `n` or more creatures (CR 509.1b, 702.111a; `n >= 2`).
+    MinBlockers(u8),
+    /// Creatures can block `n` additional creatures (CR 509.1a; `u8::MAX` is any number).
+    BlockExtra(u8),
+    /// Objects assign no combat damage (CR 510.1a).
+    NoCombatDamage,
 }
 
-impl Rule {
-    /// A small number that orders the variants (`crate::statics::key`): the
-    /// variant in the low nibble (3 and 4 for the two taxes, 5 for
-    /// [`Self::MustAttack`], 6 for [`Self::CantUntap`], 7 to 9 for the three
-    /// player rules, 10 for [`Self::MustBeBlockedByAll`], 11 for
-    /// [`Self::MustBeBlocked`], 12 for [`Self::MustBeBlockedByAllMatching`],
-    /// 13 for [`Self::MustAttackHostController`], 14 and 15 for
-    /// [`Self::CantAttackYou`] and [`Self::CantAttackUnless`], 16 for [`Self::Goad`], 17 and 18 for [`Self::IgnoreDefender`] and [`Self::ToughnessDamage`], 19 for [`Self::CantActivate`]: 16 is the one
-    /// number whose low nibble is 0, so no tax's word can equal it), and for a payload the whole
-    /// value above it (or in the second word), so two rules with different
-    /// payloads differ.
-    ///
-    /// The payload is the 64 bits of the two words: bits 0 to 3 the variant
-    /// (3 and 4, so the low byte reads as one of them), bit 7 `walkers`, bits
-    /// 8 to 16 the generic amount and bits 16 to 64 the six coloured pip
-    /// counts (CR 107.4a). Every field is exact; `x` and the hybrid side-list
-    /// hold no bits, so two taxes differing only in one of them order alike
-    /// (the compile refuses both, `engine:combat tax cost`).
-    pub fn code(&self) -> (i32, i32) {
-        let (variant, cost, walkers) = match self {
-            Self::CantAttack => return (0, 0),
-            Self::CantBlock => return (1, 0),
-            Self::CantBeBlocked => return (2, 0),
-            Self::CantUntap => return (6, 0),
-            Self::NoMaxHandSize => return (7, 0),
-            Self::ExtraLands(n) => return (8, i32::from(*n)),
-            Self::Hexproof => return (9, 0),
-            Self::MustBeBlockedByAll => return (10, 0),
-            Self::MustBeBlocked => return (11, 0),
-            Self::MustBeBlockedByAllMatching(f) => return (12, filter_hash(f)),
-            Self::MustAttackHostController => return (13, 0),
-            Self::CantAttackYou { walkers } => return (14, i32::from(*walkers)),
-            Self::CantAttackUnless(f) => return (15, filter_hash(f)),
-            Self::Goad => return (16, 0),
-            Self::IgnoreDefender => return (17, 0),
-            Self::ToughnessDamage => return (18, 0),
-            Self::CantActivate => return (19, 0),
-            Self::MayExert => return (20, 0),
-            Self::CrewBonus(n) => return (21, i32::from(*n)),
-            Self::UntapEachOtherStep => return (22, 0),
-            Self::FlashSpells(f) => return (23, filter_hash(f)),
-            Self::CastFromGraveyard(f) => return (24, filter_hash(f)),
-            Self::AttackTax { cost, walkers } => (3u64, *cost, *walkers),
-            Self::BlockTax(cost) => (4u64, *cost, false),
-            Self::MustAttack => return (5, 0),
-        };
-        let mut v = variant | ((walkers as u64) << 7) | (u64::from(cost.generic) << 8);
-        for (i, &p) in cost.pips.iter().enumerate() {
-            v |= u64::from(p) << (16 + 8 * i);
-        }
-        (v as i32, (v >> 32) as i32)
-    }
-}
-
-/// Deterministic FNV-1a fold of `f`'s derived [`core::hash::Hash`] into `i32`,
-/// consistent with its equality (same fold as `crate::cda::Cda::code`).
+/// Deterministic FNV-1a fold of `f`'s derived [`core::hash::Hash`] into `i32`.
 fn filter_hash(f: &Filter) -> i32 {
     struct Bytes(u64);
     impl core::hash::Hasher for Bytes {
@@ -174,4 +132,57 @@ fn filter_hash(f: &Filter) -> i32 {
     let mut sink = Bytes(0xcbf2_9ce4_8422_2325);
     core::hash::Hash::hash(f, &mut sink);
     (sink.0 ^ (sink.0 >> 32)) as i32
+}
+
+fn tax_key(
+    variant: u64,
+    cost: crate::cost::ManaCost,
+    walkers: bool,
+) -> (u8, i32, i32, Option<Keyword>) {
+    let mut v = variant | ((walkers as u64) << 7) | (u64::from(cost.generic) << 8);
+    for (i, &p) in cost.pips.iter().enumerate() {
+        v |= u64::from(p) << (16 + 8 * i);
+    }
+    (4, v as i32, (v >> 32) as i32, None)
+}
+
+impl Rule {
+    /// The rule's part of the order of changes (`crate::statics::key`).
+    pub(crate) fn key(&self) -> (u8, i32, i32, Option<Keyword>) {
+        let (a, b) = match self {
+            // Keep the six combat rules' pre-consolidation keys so static order and digests stay unchanged.
+            Self::BlockedBy(_) => return (7, 0, 0, None),
+            Self::MaxBlockers(n) => return (10, i32::from(*n), 0, None),
+            Self::CantBlockMatching(_) => return (20, 0, 0, None),
+            Self::MinBlockers(n) => return (27, i32::from(*n), 0, None),
+            Self::BlockExtra(n) => return (29, i32::from(*n), 0, None),
+            Self::NoCombatDamage => return (30, 0, 0, None),
+            Self::AttackTax { cost, walkers } => return tax_key(3, *cost, *walkers),
+            Self::BlockTax(cost) => return tax_key(4, *cost, false),
+            Self::CantAttack => (0, 0),
+            Self::CantBlock => (1, 0),
+            Self::CantBeBlocked => (2, 0),
+            Self::MustAttack => (5, 0),
+            Self::CantUntap => (6, 0),
+            Self::NoMaxHandSize => (7, 0),
+            Self::ExtraLands(n) => (8, i32::from(*n)),
+            Self::Hexproof => (9, 0),
+            Self::MustBeBlockedByAll => (10, 0),
+            Self::MustBeBlocked => (11, 0),
+            Self::MustBeBlockedByAllMatching(f) => (12, filter_hash(f)),
+            Self::MustAttackHostController => (13, 0),
+            Self::CantAttackYou { walkers } => (14, i32::from(*walkers)),
+            Self::CantAttackUnless(f) => (15, filter_hash(f)),
+            Self::Goad => (16, 0),
+            Self::IgnoreDefender => (17, 0),
+            Self::ToughnessDamage => (18, 0),
+            Self::CantActivate => (19, 0),
+            Self::MayExert => (20, 0),
+            Self::CrewBonus(n) => (21, i32::from(*n)),
+            Self::UntapEachOtherStep => (22, 0),
+            Self::FlashSpells(f) => (23, filter_hash(f)),
+            Self::CastFromGraveyard(f) => (24, filter_hash(f)),
+        };
+        (4, a, b, None)
+    }
 }

@@ -68,7 +68,7 @@ fn it_tries_every_way_to_divide_a_cost() {
             let way = plan.own[0].count_ones() as u8;
             let way = ways.iter().find(|w| w.0 == way).expect("one of the ways");
             let t = table(way);
-            let end = replay::replay(&t.ask(&t.play()), &plan);
+            let end = replay::replay(&t.ask(&t.play()), t.state.field, &plan);
             assert_eq!(end, Ok(()), "{seed}: {way:?}\n{t}");
         }
         seen[match told {

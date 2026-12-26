@@ -11,37 +11,34 @@ use gx_state::store::ObjRef;
 use super::super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
 use super::{PART, Paid, SEAT, emit};
 
-/// Pays `n` life (CR 119.4): a `LoseLife` row, or nothing for 0, which is
-/// payable at any life total even a negative one (CR 119.4b). A payment whose
-/// loss a `class::CANT` replacement drops is no payment (CR 119.8, 118.12):
-/// the leg fails, so the activation rolls back rather than marking it paid.
-pub(super) fn pay_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Pays `n` life for a cost in frame `f`, of a spell or of an ability (CR 118.3b, 119.4): the loss is proposed
+/// through `act`, so that replacement effects change it and triggers see it. `src` is the spell, or the source
+/// of the ability. False where it cannot be paid: too little life, or an effect that says that none is lost
+/// (CR 119.8, 118.12); the caller takes the play back.
+///
+/// The caller moves its frame on first: where a replacement asks something (CR 616.1), the payment is made as
+/// that `Replace` frame ends, and the caller's own goes on from there.
+pub(in crate::control) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
+    (seat, n): (u8, u16),
     src: ObjRef,
-    seat: u8,
-    n: u16,
-    nx: u8,
-) -> Result<Paid, StepError> {
-    let at = f.at as usize;
-    // Paying 0 is always possible; `can_pay_life` says so (CR 119.4b).
+) -> Result<bool, StepError> {
+    // Paying 0 is always possible, at any life total (CR 119.4b).
     if !super::super::super::pay::can_pay_life(cx, seat, i32::from(n)) {
-        return Ok(Paid::Fail);
+        return Ok(false);
     }
-    cx.set(at + PART, 1, u64::from(nx))?;
-    // Engine point (CR 118.3b): wrong, the life is never subtracted. Engine
-    // point (CR 119.4b): wrong, a payment of 0 life is a loss of 0.
-    if (n > 0 || gx_state::mutant::on("zero-life-payment-is-a-loss"))
-        && !gx_state::mutant::on("life-payment-skipped")
-    {
-        // A replacement that drops the whole row (or skips it) lost no life, so
-        // the leg it pays did not happen either (CR 119.8, 614.17c).
-        let ev = Event::lose_life(0, seat, u32::from(n), src.to_u32());
-        if !emit(cx, f, &ev)? {
-            return Ok(Paid::Fail);
-        }
+    // Engine point (CR 119.4b): wrong, a payment of 0 life is a loss of 0. Engine point (CR 118.3b):
+    // wrong, the life is never subtracted.
+    let none = n == 0 && !gx_state::mutant::on("zero-life-payment-is-a-loss");
+    if none || gx_state::mutant::on("life-payment-skipped") {
+        return Ok(true);
     }
-    Ok(Paid::On(Flow::Continue))
+    emit(
+        cx,
+        f,
+        &Event::lose_life(0, seat, u32::from(n), src.to_u32()),
+    )
 }
 
 /// The units a [`spell_legs::LIFE_VALUE`] leg pays in the cost-only frame `f`:
@@ -76,9 +73,31 @@ pub(super) fn listed<G: GameStore>(g: &mut G, seat: u8, l: &Leg) -> Option<u32> 
     }
 }
 
+/// Pays the life part `l` of `ab`, at place `i`, in the activation `f` of `src`, and goes on to part `nx`.
+pub(super) fn part<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (ab, l): (&Ability<'_>, &Leg),
+    i: usize,
+    (src, nx): (ObjRef, u8),
+) -> Result<Paid, StepError> {
+    let at = usize::from(f.at);
+    let seat = cx.read(at + SEAT, 1) as u8;
+    let Some(n) = owed(cx, f, (ab, l), i) else {
+        return Ok(Paid::Fail);
+    };
+    cx.set(at + PART, 1, u64::from(nx))?;
+    let paid = pay(cx, f, (seat, n), src)?;
+    Ok(if paid {
+        Paid::On(Flow::Continue)
+    } else {
+        Paid::Fail
+    })
+}
+
 /// The life that part `l` of `ab`, at place `i`, takes in the activation `f`; `None` where it cannot
 /// be paid (CR 119.4, 903.4f), as an amount past what a part holds.
-pub(super) fn owed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn owed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     (ab, l): (&Ability<'_>, &Leg),

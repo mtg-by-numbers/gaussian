@@ -33,6 +33,10 @@ pub struct Next<'a> {
     pub fresh: bool,
     /// Rows among them that nobody uses again once they are paid for: a limit on their uses is reached.
     pub last: u64,
+    /// The objects that left on the way here, while an ability of theirs could be begun and not yet paid
+    /// for: such a one still can be ([`Seat::may`]). They are in [`Seat::field`] and not in
+    /// [`State::field`](crate::payment::table::State::field).
+    pub gone: Set,
 }
 
 /// The step that is taken now: one ability, its mana cost paid from the pool as it is. The tap of a plain
@@ -52,6 +56,7 @@ impl<'a> Next<'a> {
         begun: &[],
         fresh: false,
         last: 0,
+        gone: 0,
     };
 
     /// Whether any way will do.
@@ -105,10 +110,10 @@ pub fn search_next(ask: &Ask, next: &Next, real: Option<&mut dyn Real>) -> Told 
     })
 }
 
-/// The end of `ask` and what can still come, and what it means when nothing pays.
-pub(super) fn ends<'a>(ask: &'a Ask<'a>) -> ((End<'a>, Ahead), Answer) {
+/// The end of `ask` and what can still come, and what it means when nothing pays. `gone`: [`Next::gone`].
+pub(super) fn ends<'a>(ask: &'a Ask<'a>, gone: Set) -> ((End<'a>, Ahead), Answer) {
     let (rows, help, none) = split(ask);
-    let end = End::new(ask, help);
+    let end = End::new(ask, help, gone);
     ((end, Ahead::new(&end, rows)), none)
 }
 
@@ -120,7 +125,7 @@ pub(super) fn alone(ask: &Ask, next: Next, plan: &mut Plan) -> Told {
             positions: 0,
         };
     }
-    let (on, none) = ends(ask);
+    let (on, none) = ends(ask, next.gone);
     hard(ask, next, on, none, (&mut [0; SEEN], Some(plan)), None)
 }
 

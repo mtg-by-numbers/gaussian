@@ -61,16 +61,16 @@ fn is_creation(e: &Effect) -> bool {
         return matches!(
             &**l,
             Library::Put {
-                from: Chosen::Set(
-                    ObjSet::Zone { .. }
-                        | ObjSet::Held
-                        | ObjSet::MovedWhere(..)
-                        | ObjSet::One(ObjRef::Target(_))
-                        | ObjSet::Union(_)
-                ),
+                from: Chosen::Set(s),
                 to: Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTransformed,
                 ..
-            }
+            } if matches!(
+                s,
+                ObjSet::Zone { .. }
+                    | ObjSet::Held
+                    | ObjSet::One(ObjRef::Target(_))
+                    | ObjSet::Union(_)
+            ) || super::results::read(s).is_some_and(|r| r.filter.is_some())
         );
     }
     matches!(
@@ -161,7 +161,7 @@ pub(super) fn branch_lines(
         effects: list.to_vec(),
         ..gx_ir::effect::Body::default()
     };
-    let outer = core::mem::replace(&mut t.this_way, super::sacrifice::ThisWay::new(&body));
+    let outer = core::mem::replace(&mut t.this_way, super::results::ThisWay::new(&body));
     let done = mode_lines(list, c, t);
     t.this_way = outer;
     done

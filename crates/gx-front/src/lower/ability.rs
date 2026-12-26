@@ -537,11 +537,28 @@ pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
     })
 }
 
+/// Whether trigger `x` on `ev` puts a leading effect before its body (CR 603.2, 603.4);
+/// any event form those steps would refuse (`Some(Err)`) also reports `true`.
+pub(in crate::lower) fn trigger_has_lead(x: &Value, ev: &Value) -> bool {
+    let mut hit = false;
+    crate::fields::attempt(|| {
+        let dmg = field(field(ev, "Damage"), "recipients").get("Players");
+        hit = !null(x.get("intervening_if"))
+            || ev.get("Filtered").is_some()
+            || super::flow::has_cast_lead(ev)
+            || dmg.is_some_and(|m| kind(m) == Some("Matching"))
+            || super::atkdef::defender_cond(ev).is_some()
+            || super::lossactive::first_loss(ev).is_some();
+        None::<()>
+    });
+    hit
+}
+
 /// [`triggered`] of `x` once a tapped-for-mana trigger's "its controller" is
 /// read as the tapper.
-fn triggered_as(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
+fn triggered_as(x: &Value, orig_ev: &Value) -> Result<Ability, Refusal> {
     // An M1 lane's triggered ability (SEAM-M1), else today's order.
-    if let Some(r) = super::lanes::triggered(x, ev) {
+    if let Some(r) = super::lanes::triggered(x, orig_ev) {
         return r;
     }
     let lead = match x.get("intervening_if").filter(|c| !c.is_null()) {
@@ -557,8 +574,8 @@ fn triggered_as(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
     }
     // A trigger event with a condition (CR 603.2): the flow family's
     // leading effect, tested only when the event occurs.
-    let (ev, lead) = match super::flow::filtered(ev) {
-        None => (ev, lead),
+    let (ev, lead) = match super::flow::filtered(orig_ev) {
+        None => (orig_ev, lead),
         Some(_) if lead.is_some() => return Err(shape("filtered event with an intervening if")),
         Some(r) => {
             let (inner, e) = r?;
@@ -596,6 +613,7 @@ fn triggered_as(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
         _ => None,
     });
     let mut b = triggered_body(x, ev, &event)?;
+    debug_assert_eq!(lead.is_some(), trigger_has_lead(x, orig_ev));
     if let Some(e) = lead {
         b.effects.insert(0, e);
     }
@@ -800,5 +818,40 @@ pub(super) fn destroy(a: &Value) -> Result<fn(ObjSet) -> Effect, Refusal> {
         None | Some(Value::Bool(true)) => Ok(Effect::Destroy),
         Some(Value::Bool(false)) => Ok(Effect::DestroyNoRegen),
         Some(_) => Err(shape("destroy regeneration")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gx_ir::{filter::PlayerRef, value::Value as Num};
+
+    #[test]
+    fn cast_from_graveyard_trigger_shifts_earlier_result_index() {
+        let raw = concat!(
+            r#"{"kind":"Triggered","args":{"announcement":{"modes":null,"targets":[]},"#,
+            r#""event":{"Spell":{"event":"Cast","players":{"kind":"One","args":{"kind":"AbilityController"}},"#,
+            r#""spells":{"kind":"Cast","args":{"by":null,"from":{"Players":{"players":{"kind":"One","args":"#,
+            r#"{"kind":"CasterOf","args":{"kind":"Candidate"}}},"zone":"Graveyard"}}}}}},"#,
+            r#""intervening_if":null,"limits":{"per_turn":null,"total":null},"body":{"instructions":["#,
+            r#"{"kind":"Effect","args":{"result":0,"operation":{"kind":"Sacrifice","args":{"choose":"#,
+            r#"{"AsManyAsCan":{"kind":"Constant","args":1}},"objects":{"kind":"Zone","args":{"filter":"#,
+            r#"{"kind":"CardType","args":"Creature"},"kind":"Permanent","scope":{"Shared":"Battlefield"}}},"#,
+            r#""players":{"kind":"One","args":{"kind":"AbilityController"}}}}}},"#,
+            r#"{"kind":"Effect","args":{"result":4294967295,"operation":{"kind":"Draw","args":{"amount":"#,
+            r#"{"kind":"CountObjects","args":{"kind":"Transition","args":{"phase":"Before","result":0}}},"#,
+            r#""players":{"kind":"One","args":{"kind":"AbilityController"}}}}}}]}}}"#,
+        );
+        let v = crate::json::parse(raw.as_bytes()).expect("json parses");
+        let Ability::Triggered { body, .. } = ability(&v).expect("trigger lowers") else {
+            panic!("expected triggered ability");
+        };
+        let want = Effect::Draw(
+            PlayerSet::One(PlayerRef::You),
+            Num::Count(Box::new(ObjSet::Moved(1))),
+        );
+        assert!(matches!(body.effects[0], Effect::Intervening(_)));
+        assert!(matches!(body.effects[1], Effect::Sacrifice { .. }));
+        assert_eq!(body.effects[2], want);
     }
 }

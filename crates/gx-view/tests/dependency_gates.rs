@@ -12,7 +12,7 @@ gx_alloc::install!();
 
 use gx_compile::layout::types::{ARTIFACT, CREATURE, ENCHANTMENT, LAND};
 use gx_prog::filter::{self as pf, Atom, Clause, atom, cmp, sig};
-use gx_state::event::{Event, EventKind as K, emit};
+use gx_state::event::{Event, EventKind as K, SEAT_NONE, counter, emit};
 use gx_state::journal::NoJournal;
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
@@ -59,7 +59,8 @@ const C_GRANT: u16 = 11; // L6: other creatures gain flying
 const C_BANNER: u16 = 12; // L7c: creatures with power 3 or more get +0/+1
 const C_CHANT: u16 = 13; // L7c: creatures get +2/+0
 const C_ANTHEM: u16 = 14; // L7c: creatures get +1/+1 (no reads)
-const CARDS: u16 = 14;
+const C_SHIELD: u16 = 15; // L6: other creatures with flying have indestructible (reads flying)
+const CARDS: u16 = 15;
 
 const fn one(routine: u16) -> [Static; 1] {
     [Static {
@@ -68,7 +69,7 @@ const fn one(routine: u16) -> [Static; 1] {
         zones: 0,
     }]
 }
-const STATICS: [[Static; 1]; 11] = [
+const STATICS: [[Static; 1]; 12] = [
     one(C_AURA),
     one(C_THIEF),
     one(C_SPINE),
@@ -80,6 +81,7 @@ const STATICS: [[Static; 1]; 11] = [
     one(C_BANNER),
     one(C_CHANT),
     one(C_ANTHEM),
+    one(C_SHIELD),
 ];
 
 const fn scope(types_any: u16, other: bool) -> Filter {
@@ -108,6 +110,7 @@ const fn part(lay: u8, op: Op, arg: u64, p: i16, t: i16, filter: Filter) -> Part
 
 struct Prog {
     white: pf::Filter,
+    flying: pf::Filter,
     power3: pf::Filter,
 }
 
@@ -121,6 +124,14 @@ impl Prog {
             patch: pf::patch::NONE,
         };
         white.n = 1;
+        let mut flying = pf::Filter::ANY;
+        let fbit = 1u128 << (sig::KEYWORDS + kw::FLYING.trailing_zeros());
+        flying.clauses[0] = Clause {
+            mask: fbit,
+            want: fbit,
+            patch: pf::patch::NONE,
+        };
+        flying.n = 1;
         let mut power3 = pf::Filter::ANY;
         power3.atoms[0] = Atom {
             kind: atom::POWER,
@@ -131,6 +142,7 @@ impl Prog {
         power3.atoms_n = 1;
         Self {
             white: white.with_reads(),
+            flying: flying.with_reads(),
             power3: power3.with_reads(),
         }
     }
@@ -165,7 +177,7 @@ impl Program for Prog {
 
     fn statics(&self, card: u16, face: u8) -> &[Static] {
         match card {
-            C_AURA..=C_ANTHEM if face == 0 => &STATICS[usize::from(card - C_AURA)],
+            C_AURA..=C_SHIELD if face == 0 => &STATICS[usize::from(card - C_AURA)],
             _ => &[],
         }
     }
@@ -203,6 +215,14 @@ impl Program for Prog {
             C_BANNER => part(layer::L7C, Op::ModPt, 0, 0, 1, scope(CREATURE, false)),
             C_CHANT => part(layer::L7C, Op::ModPt, 0, 2, 0, scope(CREATURE, false)),
             C_ANTHEM => part(layer::L7C, Op::ModPt, 0, 1, 1, scope(CREATURE, false)),
+            C_SHIELD => part(
+                layer::L6,
+                Op::AddKeywords,
+                kw::INDESTRUCTIBLE,
+                0,
+                0,
+                scope(CREATURE, true),
+            ),
             _ => return None,
         })
     }
@@ -214,6 +234,7 @@ impl Program for Prog {
     fn part_filter(&self, routine: u16, part: u8) -> Option<&pf::Filter> {
         match (routine, part) {
             (C_TINT, 0) => Some(&self.white),
+            (C_SHIELD, 0) => Some(&self.flying),
             (C_BANNER, 0) => Some(&self.power3),
             _ => None,
         }
@@ -237,13 +258,16 @@ fn em(g: &mut St, d: &mut Dv, ev: Event) {
     emit::<NoJournal, (), St>(g, d, &mut (), &ev, &[]).expect("emit");
 }
 
-/// A board: the cards on battlefield slots `0..n`, owners, and the aura hosts.
+/// A board: the cards on battlefield slots `0..n`, owners, aura hosts, and
+/// optional flying counters placed after entry (CR 122.1b, 613.7c, 613.8a).
 struct Board {
     cards: Vec<u16>,
     seats: Vec<u8>,
     host: Vec<Option<usize>>,
     /// Entering after the auras are attached (an attach re-stamps, CR 613.7e).
     late: Vec<bool>,
+    /// Slots receiving a flying counter after every permanent entered.
+    fly_counter: Vec<bool>,
 }
 
 impl Board {
@@ -272,11 +296,15 @@ impl Board {
         let late = (0..n)
             .map(|i| cards[i] == C_THIEF && rng.next_u64().is_multiple_of(2))
             .collect();
+        let fly_counter = (0..n)
+            .map(|i| !plain_only && creatures.contains(&i) && rng.next_u64().is_multiple_of(5))
+            .collect();
         Self {
             cards,
             seats,
             host,
             late,
+            fly_counter,
         }
     }
 
@@ -302,6 +330,16 @@ impl Board {
         }
         for i in (0..self.cards.len()).filter(|&i| self.late[i]) {
             objs[i] = enter(g, d, i);
+        }
+        let fly_id = counter::KEYWORD_FROM + kw::FLYING.trailing_zeros() as u8;
+        for (i, &has) in self.fly_counter.iter().enumerate() {
+            if has {
+                let ev = Event::new(K::AddCounters, 0)
+                    .with_seat(SEAT_NONE)
+                    .with_a(objs[i])
+                    .with_c(u32::from(fly_id) | (1 << 8));
+                em(g, d, ev);
+            }
         }
     }
 }

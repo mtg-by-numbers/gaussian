@@ -35,21 +35,27 @@ use crate::canon_state::{CountingRng, ProjBuffers, RefTable, SeatDeck, TraceOut,
 use crate::canon_view::{FactsTable, ViewBuffers};
 use crate::self_check::{StandInBook, standin_decks};
 
-/// Invented instants: scry 2, scry 3, scry 0 and surveil 2.
+/// Invented instants: scry 2, scry 3, scry 0, surveil 2, top-vs-graveyard look,
+/// top-vs-bottom look, single-top-card optional move, and 3-card look to hand.
 const SCRY2: u16 = 421;
 const SCRY3: u16 = 422;
 const SCRY0: u16 = 423;
 const SURVEIL2: u16 = 424;
+const LOOK_TOP_GY: u16 = 425;
+const LOOK_TOP_BOT: u16 = 426;
+const LOOK_SINGLE_MAY: u16 = 427;
+const LOOK_THREE_HAND: u16 = 428;
 const ROUTINE: u16 = 21;
 
 /// Decisions a drive answers before it gives up.
 const MAX_DRIVE: usize = 400;
 
-/// The stand-in book plus four instants whose only effect is the scry or
-/// surveil, castable for no mana.
+/// The stand-in book plus instants whose only effect is a scry, surveil, or
+/// library look, castable for no mana.
 pub(super) struct ScryBook {
     inner: StandInBook,
-    ops: [Vec<Op>; 4],
+    ops: [Vec<Op>; 8],
+    consts: Vec<u32>,
 }
 
 fn routine(text: &str) -> Vec<Op> {
@@ -66,6 +72,17 @@ impl ScryBook {
                 "SCRY ctx.controller, #{n}, ctx.controller\nSET_OP s0, s0, #0\nRET"
             ))
         };
+        let look_top = |rest_zone: u16| {
+            routine(&format!(
+                "TAKE_TOP s1, ctx.controller, #3\n\
+                 LOAD r0, #32769\n\
+                 SEARCH r0, #0, ctx.controller\n\
+                 SET_OP s1, s0, #3\n\
+                 MOVE_SET s0, #0, #0\n\
+                 MOVE_SET s1, #{rest_zone}, #0\n\
+                 RET"
+            ))
+        };
         Self {
             inner: StandInBook::new(),
             ops: [
@@ -73,7 +90,31 @@ impl ScryBook {
                 scry(3),
                 scry(0),
                 routine("SURVEIL ctx.controller, #2\nSET_OP s0, s0, #0\nRET"),
+                look_top(3),
+                look_top(1024),
+                routine(
+                    "TAKE_TOP s1, ctx.controller, #1\n\
+                     LOAD r0, #32769\n\
+                     SEARCH r0, #0, ctx.controller\n\
+                     SET_OP s1, s0, #3\n\
+                     MOVE_SET s0, #1, #0\n\
+                     LOAD r0, #32769\n\
+                     SEARCH r0, #0, ctx.controller\n\
+                     MOVE_SET s0, #3, #0\n\
+                     RET",
+                ),
+                routine(
+                    "TAKE_TOP s1, ctx.controller, #3\n\
+                     LOAD r0, #32769\n\
+                     SEARCH r0, #0, ctx.controller\n\
+                     SET_OP s1, s0, #3\n\
+                     MOVE_SET s0, #1, #0\n\
+                     MOVE_SET s1, #1024, #0\n\
+                     RET",
+                ),
             ],
+            // Filter::ANY encoded as a zero-atom filter constant at offset 0.
+            consts: vec![0],
         }
     }
 
@@ -82,7 +123,8 @@ impl ScryBook {
         Some(Spell {
             timing: Timing::Instant,
             ops,
-            regs: 1 | 1 << 2 | 1 << 4,
+            consts: &self.consts,
+            regs: 1 | 2 << 4,
             routine: ROUTINE + (card - SCRY2),
             ..Spell::EMPTY
         })
@@ -106,7 +148,7 @@ impl Program for ScryBook {
     }
     fn spell_by_routine(&self, r: u16) -> Option<Spell<'_>> {
         match r.checked_sub(ROUTINE) {
-            Some(i) if i < 4 => self.effect(SCRY2 + i),
+            Some(i) if i < 8 => self.effect(SCRY2 + i),
             _ => self.inner.spell_by_routine(r),
         }
     }
@@ -597,4 +639,120 @@ fn a_forced_destination_is_elided() {
     );
     assert_eq!(destinations(0, 0, 1, 2), (false, true), "minimum needs it");
     assert_eq!(destinations(0, 1, 1, 2), (true, true));
+}
+
+fn opts_of(sess: &CanonSession<'_, ScryBook>, k: u32) -> Vec<u64> {
+    let prefix = format!("O\t0\t{k}\t");
+    sess.out
+        .trace
+        .lines()
+        .find_map(|l| l.strip_prefix(&prefix))
+        .expect("O record")
+        .split(',')
+        .map(|s| u64::from_str_radix(s, 16).expect("hex"))
+        .collect()
+}
+
+/// CR 701.20e, 401.4: top-3 look with up to 1 on top and rest to graveyard/bottom -> `ARRANGE`.
+#[test]
+fn look_top_against_graveyard_or_bottom_is_posed_as_arrange() {
+    for (card, leave) in [(LOOK_TOP_GY, act::GRAVEYARD), (LOOK_TOP_BOT, act::BOTTOM)] {
+        let mut saw = [false; 2];
+        for seed in 1u64..40 {
+            with_session(CanonKind::Random, seed, |sess, o| {
+                sess.out.verbose = true;
+                let Outcome::Decision(d0) = o else {
+                    panic!("{o:?}")
+                };
+                let (slot, d) = deal_to_hand(sess, card, &d0);
+                let seat = d.seat;
+                let lib3 = library(sess, seat);
+                let before = refs_of(sess, &lib3[..3]);
+                let cast_o = cast(sess, &d, slot);
+                let Outcome::Decision(ld) = drive(sess, cast_o) else {
+                    panic!("no library")
+                };
+                let _ = sess.handle_library(ld).expect("handle_library");
+                let ds = posed(sess);
+                assert!(!ds.is_empty() && ds.len() <= 3, "{ds:?}");
+                let mut picked_top = None;
+                for rec in &ds {
+                    assert_eq!((rec.kind, rec.purpose, rec.n), (kind::ARRANGE, 0, 2));
+                    let o = opts_of(sess, rec.k);
+                    assert_eq!([unpack(o[0]).act, unpack(o[1]).act], [act::TOP, leave]);
+                    if unpack(rec.action).act == act::TOP {
+                        picked_top = Some(unpack(rec.action).a);
+                    }
+                }
+                let top_slot = library(sess, seat)[0];
+                let top_after = sess.refs.ref_of(sess.g, top_slot);
+                if let Some(top_ref) = picked_top {
+                    assert_eq!(top_after, Some(top_ref));
+                    saw[0] = true;
+                } else {
+                    assert_eq!(ds.len(), 3);
+                    assert!(leave != act::GRAVEYARD || !before.contains(&top_after.unwrap()));
+                    saw[1] = true;
+                }
+            });
+            if saw == [true, true] {
+                break;
+            }
+        }
+        assert_eq!(saw, [true, true], "card {card}");
+    }
+}
+
+/// CR 701.20e, 608.2d: single top-card look optional move -> `YES`/`NO`; 3-card look -> `PICK`/`DONE`.
+#[test]
+fn single_top_card_look_optional_move_is_posed_as_yes_no() {
+    let mut saw = [false; 2];
+    for seed in 1u64..40 {
+        with_session(CanonKind::Random, seed, |sess, o| {
+            sess.out.verbose = true;
+            let Outcome::Decision(d0) = o else {
+                panic!("{o:?}")
+            };
+            let (slot, d) = deal_to_hand(sess, LOOK_SINGLE_MAY, &d0);
+            let cast_o = cast(sess, &d, slot);
+            let mut cur = drive(sess, cast_o);
+            while let Outcome::Decision(ld) = cur
+                && ld.kind == DecisionKind::Choose
+                && ld.topic == Topic::Library
+            {
+                cur = sess.handle_library(ld).expect("handle_library");
+            }
+            let ds = posed(sess);
+            assert!(!ds.is_empty() && ds.len() <= 2, "{ds:?}");
+            for rec in &ds {
+                assert_eq!((rec.kind, rec.purpose, rec.n), (kind::CHOOSE, 0, 2));
+                let o = opts_of(sess, rec.k);
+                assert_eq!([unpack(o[0]).act, unpack(o[1]).act], [act::YES, act::NO]);
+            }
+            let yes = unpack(ds[0].action).act == act::YES;
+            assert_eq!(ds.len(), if yes { 1 } else { 2 });
+            saw[usize::from(!yes)] = true;
+        });
+        if saw == [true, true] {
+            break;
+        }
+    }
+    assert_eq!(saw, [true, true]);
+    with_session(CanonKind::Fixed, 7, |sess, o| {
+        sess.out.verbose = true;
+        let Outcome::Decision(d0) = o else {
+            panic!("{o:?}")
+        };
+        let (slot, d) = deal_to_hand(sess, LOOK_THREE_HAND, &d0);
+        let cast_o = cast(sess, &d, slot);
+        let Outcome::Decision(ld) = drive(sess, cast_o) else {
+            panic!("no library")
+        };
+        let _ = sess.handle_library(ld).expect("handle_library");
+        let o = opts_of(sess, posed(sess)[0].k);
+        assert_eq!(
+            (o.len(), unpack(o[0]).act, unpack(o[3]).act),
+            (4, act::PICK, act::DONE)
+        );
+    });
 }

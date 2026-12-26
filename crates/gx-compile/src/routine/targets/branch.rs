@@ -5,7 +5,6 @@
 use super::{Seen, cond, effects, obj_set};
 use gx_ir::each::ForEachObj;
 use gx_ir::effect::Effect;
-use gx_ir::filter::ObjSet;
 use gx_ir::flow::Cond;
 
 /// A conditional's two bodies (CR 608.2c): a return in one branch does not
@@ -65,8 +64,8 @@ pub(super) fn for_each_player(body: &[Effect], seen: &mut Seen) {
 /// what effect `k` moved, that move keeps each member's last-known image (CR 608.2h).
 pub(super) fn for_each_object(x: &ForEachObj, seen: &mut Seen) {
     obj_set(&x.set, seen);
-    if let ObjSet::Moved(k) | ObjSet::MovedWhere(k, _) = x.set {
-        seen.this_way_lki |= 1u8.checked_shl(u32::from(k)).unwrap_or(0);
+    if let Some(r) = crate::routine::results::read(&x.set) {
+        seen.this_way_lki |= r.bit();
     }
     for_each_player(&x.body, seen);
 }

@@ -23,12 +23,11 @@
 use super::Hooks;
 use super::m1_thisway::{EFFECT, Swap, with};
 use crate::json::Value;
-use crate::lower::ability::instructions;
 use crate::lower::effects::{
     until_source_leaves, while_counter, while_source, while_source_tapped,
     while_you_control_source,
 };
-use crate::lower::{args, kind, shape};
+use crate::lower::{args, kind, results};
 
 /// The parser kinds this lane lowers: none of its own (the kind is shared).
 pub const KINDS: &[&str] = &[];
@@ -97,12 +96,7 @@ pub(super) fn tapped_ref(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     if !effect && !untapped_only(o.get("objects").unwrap_or(&Value::Null)) {
         return Ok(None);
     }
-    let before = instructions(&ins[..i])?.len();
-    if instructions(&ins[..=i])?.len() != before + 1 {
-        return Ok(None);
-    }
-    let idx = i64::try_from(before).map_err(|_| shape("this way source"))?;
-    Ok(Some(with(n, EFFECT, Value::Int(idx))))
+    Ok(results::index(&ins[..i], &ins[..=i])?.map(|idx| with(n, EFFECT, Value::Int(idx))))
 }
 
 /// Whether the zone set `objects` holds only untapped permanents (`Not(Tapped)`

@@ -73,16 +73,11 @@ pub(super) fn line(
     if let ObjSet::ChosenUpTo(x) = s {
         return super::chosen::move_to(x, d, c, t);
     }
-    if t.this_way.read() && matches!(s, ObjSet::Moved(_) | ObjSet::MovedWhere(..)) {
+    if t.this_way.read() && super::results::read(s).is_some() {
         return super::sacrifice::move_this_way(s, d, c, t);
     }
-    if let ObjSet::MovedWhere(k, f) = s {
-        return super::mill_this_way::move_matching(*k, f, d, c, t);
-    }
-    if let ObjSet::Moved(k) = s
-        && super::sacrifice::drawn_reg(*k, t).is_none()
-    {
-        return super::mill_this_way::move_matching(*k, &Filter::Any, d, c, t);
+    if let Some((k, f)) = super::results::as_set(s, t) {
+        return super::mill_this_way::move_matching(k, f, d, c, t);
     }
     if let Some(done) = super::linked::line(s, d, alone, c, t) {
         return done;

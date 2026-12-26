@@ -5,7 +5,9 @@ gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::routine::{assemble_text, compile};
-use gx_ir::effect::{Body, Destination, Effect, KEPT, Pick, Players, Target, TargetKind};
+use gx_ir::change::Change;
+use gx_ir::continuous::{Continuous, Duration};
+use gx_ir::effect::{Body, Destination, Effect, KEPT, Pick, Players, Recipient, Target, TargetKind};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Zone};
 use gx_ir::players::{ForEach, Seats};
 use gx_ir::value::Value;
@@ -86,6 +88,27 @@ fn a_pick_in_a_loop_over_players_is_refused() {
     b.effects = vec![Effect::ForEachPlayer(Box::new(each))];
     let got = compile(&b, &Subtypes::default());
     assert_eq!(got.expect_err("in a loop"), "engine:each player picks");
+}
+
+/// CR 608.2c: a pump of a whole set by the number picked reads the picks before the fill of
+/// that set takes their register.
+#[test]
+fn a_pump_by_the_number_picked_is_read_before_the_set_is_filled() {
+    let picked = Value::Count(Box::new(ObjSet::Moved(KEPT)));
+    let mut b = body(2, false, None);
+    b.effects.push(Effect::Continuous(Continuous {
+        duration: Duration::EndOfTurn,
+        changes: vec![Change::PumpExpr {
+            power: picked.clone(),
+            toughness: picked,
+        }],
+        on: Recipient::Objects(ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter: Filter::Permanent,
+        }),
+    }));
+    compile(&b, &Subtypes::default()).expect("the picks are still there");
 }
 
 /// CR 608.2c: two picks kept under one number, as two branches of a condition would keep them:

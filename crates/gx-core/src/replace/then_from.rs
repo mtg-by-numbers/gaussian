@@ -19,12 +19,7 @@ use gx_state::event::emit::CREATE_TOKEN;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::ce::part::Program;
 use gx_view::derive::{Source, View};
-use gx_view::repl_index::routine;
-
-/// `from::OPP_MILL`, `TOKENS` and `TOKENS_END` of the compile.
-const OPP_MILL: u16 = 0xFD0;
-const TOKENS: u16 = 0xF00;
-const TOKENS_END: u16 = 0xF80;
+use gx_view::repl_index::routine::{self, OPP_MILL, TOKENS, TOKENS_END};
 
 /// Whether `id` is a prevention of all the damage with one of these riders.
 pub(super) const fn is_from(id: u16) -> bool {

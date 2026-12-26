@@ -16,6 +16,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
+use super::results::{self, fact};
 use super::{
     Compiled, Text, emit_choose_objs_word, filter_ref_regs, player, put_from_hand, sacrifice,
 };
@@ -42,7 +43,7 @@ pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Option<Result
     }
     let [
         CostPart::Move {
-            set: ObjSet::MovedWhere(k, f),
+            set,
             count: 1,
             to: Destination::Hand,
         },
@@ -50,12 +51,13 @@ pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Option<Result
     else {
         return None;
     };
-    if !t.this_way.yours(*k) {
+    let r = results::read(set).filter(|r| r.filter.is_some())?;
+    if results::facts(r.k, t) & fact::YOURS == 0 {
         return None;
     }
     let pick = ChooseCards {
         player: PlayerRef::You,
-        set: ObjSet::MovedWhere(*k, f.clone()),
+        set: set.clone(),
         n: 1,
         upto: true,
         to: Some(Destination::Hand),
@@ -113,7 +115,7 @@ pub(super) fn by_join(
     };
     // Another payer's own path leaves no set of what they gave up.
     if t.this_way.read() {
-        return Err(sacrifice::THIS_WAY.into());
+        return Err(results::THIS_WAY.into());
     }
     let skip = t.pc();
     t.lines.push(String::new());
@@ -334,15 +336,15 @@ fn move_one(
     // Scenario mutant: the read after the move, of a permanent no longer there.
     let late = crate::toggle::on("paid-object-read-after-move");
     if !late {
-        sacrifice::capture(set, false, t)?;
+        results::capture(set, false, t)?;
     }
     t.lines.push(format!(
         "MOVE_SET s{set}, #{zone}, #{}",
         u16::from(cause) | t.this_way.lki_flag()
     ));
-    sacrifice::record_this_way(t);
+    results::record_this_way(t);
     if late {
-        sacrifice::capture(set, false, t)?;
+        results::capture(set, false, t)?;
     }
     t.lines.push(format!("COUNT_SET r{paid}, s{set}, #0"));
     super::linked::moved_paid(set, zone, t)?;

@@ -29,7 +29,8 @@ pub(super) struct End<'a> {
 }
 
 impl<'a> End<'a> {
-    pub fn new(ask: &Ask<'a>, help: u64) -> Self {
+    /// `gone`: what was there when it began and has left since.
+    pub fn new(ask: &Ask<'a>, help: u64, gone: Set) -> Self {
         let (seat, play) = (ask.seat, ask.play);
         let mut want = wants(&play.total);
         for (w, p) in want.iter_mut().skip(8).zip(play.own) {
@@ -39,7 +40,7 @@ impl<'a> End<'a> {
         }
         Self {
             seat,
-            first: ask.state.field,
+            first: ask.state.field | gone,
             play,
             help,
             want,

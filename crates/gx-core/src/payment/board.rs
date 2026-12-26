@@ -6,10 +6,12 @@
 use gx_prog::spell::Pips;
 use gx_state::event::mana;
 
+use super::search::{Ask, Move};
+use super::step::bit;
 use super::table::{
-    CELLS, FEES, OWN, Own, PLAIN, Plain, Play, ROWS, Row, Seat, Set, Split, State, Zone,
+    CELLS, FEES, Fee, Goes, OBJS, OWN, Own, PLAIN, Plain, Play, ROWS, Row, Seat, Set, Split, State,
+    Zone, flag,
 };
-use crate::payment::table::Goes;
 
 /// The rows of a seat, its position and a play: [`super::search::Ask`] with nothing borrowed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -109,6 +111,85 @@ impl Board {
             self.rest |= (rest >> i & 1) << n;
             self.seat.rows += 1;
         }
+    }
+
+    /// Adds what can have been begun before its source left on the way `steps` from `from` to this board, and
+    /// be paid for now ([`Seat::may`]): the source is in [`Seat::field`] and not in [`State::field`]. Nothing
+    /// where one of them does not fit, or is not told: whether one was used says something of the others.
+    pub fn begun_before(&mut self, from: &Ask, steps: &[Move]) {
+        let mut s = *from.state;
+        for m in steps {
+            if let Some(r) = from.seat.row.get(usize::from(m.row)) {
+                from.seat.make(r, m.picks, &mut s);
+            }
+        }
+        let mut to = *self;
+        if to.adds_begun(from, &s).is_some() {
+            *self = to;
+        }
+    }
+
+    /// [`Self::begun_before`] with `s`, what the way comes to in the records of `from`; `None` where not all
+    /// is added.
+    fn adds_begun(&mut self, from: &Ask, s: &State) -> Option<()> {
+        // The new places, counted from 1.
+        let (mut objs, mut cells) = ([0u8; OBJS], [0u8; CELLS]);
+        let left = from.seat.field & !s.field;
+        let begun = |r: &&Row| left & bit(r.obj) != 0 && from.seat.begun(r);
+        for r in from.seat.rows().iter().filter(begun) {
+            if r.pick != 0 || r.has(flag::OPEN) {
+                return None;
+            }
+            let obj = objs.get_mut(usize::from(r.obj))?;
+            if *obj == 0 {
+                let new = self.seat.objs;
+                *self.seat.slots.get_mut(usize::from(new))? =
+                    *from.seat.slots.get(usize::from(r.obj))?;
+                self.seat.objs += 1;
+                self.seat.field |= bit(new);
+                self.state.tapped |= Set::from(s.tapped & bit(r.obj) != 0) << new;
+                *obj = new + 1;
+            }
+            let mut cell = 0;
+            if let Some(c) = usize::from(r.cell).checked_sub(1) {
+                let to = cells.get_mut(c)?;
+                if *to == 0 {
+                    let new = self.seat.cells;
+                    *self.state.left.get_mut(usize::from(new))? = *s.left.get(c)?;
+                    self.seat.turns |= 1 << new;
+                    self.seat.cells += 1;
+                    *to = new + 1;
+                }
+                cell = *to;
+            }
+            let add = match from.seat.adds(r) {
+                Some(y) => self.seat.yields_at(y)?,
+                None => 0,
+            };
+            let admits = from.play.fees.get(usize::from(r.fee).checked_sub(1)?)?;
+            let fee = self.fee_at(from.seat.costs(r)?, *admits)?;
+            *self.seat.row.get_mut(usize::from(self.seat.rows))? = Row {
+                obj: *obj - 1,
+                add,
+                fee,
+                cell,
+                ..*r
+            };
+            self.seat.rows += 1;
+        }
+        Some(())
+    }
+
+    /// The place of `fee` that `admits` this restricted mana ([`Row::fee`]), a new one if no row costs it
+    /// yet; `None` where there is no room.
+    fn fee_at(&mut self, fee: &Fee, admits: u128) -> Option<u8> {
+        let n = usize::from(self.seat.fees);
+        let mut held = self.seat.fee.iter().zip(&self.fees).take(n);
+        let at = held.position(|f| f == (fee, &admits)).unwrap_or(n);
+        *self.seat.fee.get_mut(at)? = *fee;
+        *self.fees.get_mut(at)? = admits;
+        self.seat.fees = self.seat.fees.max(at as u8 + 1);
+        Some(at as u8 + 1)
     }
 
     /// The play.

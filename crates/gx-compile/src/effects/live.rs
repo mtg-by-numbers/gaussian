@@ -108,23 +108,6 @@ pub(super) fn dur_code(d: gx_ir::continuous::Duration) -> Result<u16, Refusal> {
     })
 }
 
-/// `ADD_EFFECT` scoped to the set register recorded by an earlier effect
-/// (`ObjSet::Moved(k)`, CR 608.2c, 611.2c).
-pub(super) fn earlier_set(
-    x: &Continuous,
-    s: &ObjSet,
-    at: (usize, u16),
-    c: &mut crate::routine::Compiled,
-    t: &mut crate::routine::Text<'_>,
-) -> Result<(), Refusal> {
-    let reg = match s {
-        ObjSet::Affected(k) => crate::routine::affected::reg(*k, c, t)?,
-        ObjSet::Moved(k) => crate::routine::sacrifice::moved_reg(*k, t)?,
-        _ => return Err("engine:affected set".into()),
-    };
-    set_register(x, reg, at, c, t)
-}
-
 /// `ADD_EFFECT` scoped to the members of set register `reg` (CR 611.2c).
 pub(super) fn set_register(
     x: &Continuous,
@@ -183,7 +166,9 @@ pub(super) fn scope(
         return Ok(parts);
     };
     // CR 611.2c: only a change of the rules reads its objects live.
-    if !x.changes.iter().all(|c| matches!(c, Change::Rule(_))) {
+    if !x.changes.iter().all(|c| matches!(c, Change::Rule(_)))
+        || parts.iter().any(|p| p.block.is_some())
+    {
         return Err("engine:live effect changes".to_owned());
     }
     let (rest, seat, exclude) = split_dynamic(set);

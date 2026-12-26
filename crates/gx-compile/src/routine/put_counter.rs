@@ -17,7 +17,7 @@
 use super::{Compiled, Text, amount, counter, each_obj, each_obj_ops, mill_this_way, player};
 use crate::filter::Refusal;
 use gx_ir::effect::{Counter, Effect};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef};
+use gx_ir::filter::{ObjRef, ObjSet, PlayerRef};
 use gx_ir::value::Value;
 
 /// `PUT_ONTO_BATTLEFIELD`'s flag bits this lowering sets (`gx-core::exec::library::put_flag`).
@@ -92,7 +92,7 @@ pub(super) fn line_with(
     c.library = true;
     // Each member of a moved set returns under its own owner (CR 110.2a, 400.7j).
     if controller == OWNER_EACH
-        && let Some((k, f)) = moved_filter(set, t)
+        && let Some((k, f)) = super::results::as_set(set, t)
     {
         let flags = tap | flag::OWNER;
         let wrap = !t.batched;
@@ -119,15 +119,4 @@ pub(super) fn line_with(
         lines.push(format!("PUT_ONTO_BATTLEFIELD {o}, {who}, #{tap}"));
         lines.push(format!("ADD_COUNTERS {o}, #{enter_id}, {n}"));
     })
-}
-
-/// A moved set read from effect `k`'s recorded register, with its filter.
-fn moved_filter<'a>(set: &'a ObjSet, t: &Text<'_>) -> Option<(u8, &'a Filter)> {
-    match set {
-        ObjSet::MovedWhere(k, f) => Some((*k, &**f)),
-        ObjSet::Moved(k) if super::sacrifice::drawn_reg(*k, t).is_none() => {
-            Some((*k, &Filter::Any))
-        }
-        _ => None,
-    }
 }

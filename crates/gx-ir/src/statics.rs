@@ -195,23 +195,16 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
         Change::Pump { power, toughness } => (0, n(*power), n(*toughness), None),
         Change::GrantKeyword(k) => (1, 0, 0, Some(k.clone())),
         Change::Control => (2, 0, 0, None),
-        // The `cda` family orders by `Cda::code`; the `rule` family by `Rule::code`.
+        // The `cda` family orders by `Cda::code`; the `rule` family by `Rule::key`.
         Change::Cda(x) => {
             let (a, b) = x.code();
             (3, a, b, None)
         }
-        Change::Rule(x) => {
-            let (a, b) = x.code();
-            (4, a, b, None)
-        }
+        Change::Rule(x) => x.key(),
         Change::PumpExpr { .. } => (5, 0, 0, None),
         Change::Double => (6, 0, 0, None),
-        // The boxed filter holds no bits in the key (as `PumpExpr`'s values do
-        // not): it has no number or keyword that orders it.
-        Change::BlockedBy(_) => (7, 0, 0, None),
         Change::FlashFor(_) => (8, 0, 0, None),
         Change::ProhibitGameEnd { win } => (9, i32::from(*win), 0, None),
-        Change::MaxBlockers(n) => (10, i32::from(*n), 0, None),
         // The object reference holds no bits in the key, as the filters above.
         Change::CopyOf(_) => (11, 0, 0, None),
         // The granted ability holds no bits in the key, as the filters above.
@@ -234,8 +227,6 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
         Change::PlayFromGraveyardPerType => (17, 0, 0, None),
         Change::RetainMana(c) => (18, *c as i32, 0, None),
         Change::NoLifeGain => (19, 0, 0, None),
-        // The blocked filter holds no bits in the key, as `BlockedBy`'s.
-        Change::CantBlock(_) => (20, 0, 0, None),
         Change::PlayFromTopGrant {
             look,
             any_mana_type,
@@ -273,10 +264,7 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
         Change::BoastCostLess { generic, each } => {
             (26, i32::from(*generic), i32::from(each.is_some()), None)
         }
-        Change::MinBlockers(n) => (27, i32::from(*n), 0, None),
         Change::NoDraws => (28, 0, 0, None),
-        Change::BlockExtra(n) => (29, i32::from(*n), 0, None),
-        Change::NoCombatDamage => (30, 0, 0, None),
     }
 }
 

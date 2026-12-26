@@ -25,14 +25,11 @@ use gx_state::zone::{self, Cause, Pos, ZoneClass, pack_dest, status};
 use gx_view::ce::part::{Face, Part, Program, Static};
 use gx_view::chars::kw;
 use gx_view::derive::PullCx;
-use gx_view::repl_index::{ReplDef, filter, qual, routine};
+use gx_view::repl_index::ReplDef;
 
 type St = n4::Store;
 type Dv = n4::Derived;
 
-const _: () = assert!(c::routine::UMBRA_ARMOR == routine::UMBRA_ARMOR);
-const _: () = assert!(c::qual::DESTROYED == qual::DESTROYED);
-const _: () = assert!(c::filter::HOST == filter::HOST);
 const _: () = assert!(c::DIE == 1 << ZoneClass::Die as u16);
 const _: () = assert!(c::ENTER == 1 << ZoneClass::Enter as u16);
 

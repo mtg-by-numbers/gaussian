@@ -10,7 +10,7 @@ use gx_front::lower::lanes::ALL;
 /// The lanes in the order they were asked when the registry was hand-kept (frozen once).
 const TODAY: &str = "\
     m1_l17 m1_l19 m1_l21 m1_l22 m1_l25 m1_r7 m1_s1 m1_s4 m1_s5 m1_s7 m1_s10 m1_s11 m1_t2 \
-    m1_t3 m1_t4 m1_t5 m1_t7 m1_t8 m1_t10 m1_t12 m1_t13 m1_t14b m1_t15 m1_t16 m1_counters \
+    m1_t3 m1_t4 m1_t5 m1_t7 m1_t8 m1_t10 m1_t12 m1_t13 m1_t14b m1_t15 m1_counters \
     m1_state m1_thisway m1_z4 m1_z6 m1_z8 m1_movetarget m1_z9 m1_z10 m1_z12 m1_z13 m1_z14 \
     core_link core_word core_copy core_trig core_value m1p_impulse m1p_look m1p_reveal \
     m1p_permit m1p_raid m1p_history sb_draws m1p_copytok m1p_created m1p_dmgrepl \

@@ -12,7 +12,7 @@ use gx_state::zone::{self, status};
 
 mod listed;
 mod modes;
-pub(in crate::control) use listed::{helped, listed, prices, spell};
+pub(in crate::control) use listed::{beside, listed, prices, spell};
 pub(in crate::control) use modes::{alternative, named, other};
 
 use super::super::question::{Asked, Skip, Without, how, keyed, measures, mixed, passive};

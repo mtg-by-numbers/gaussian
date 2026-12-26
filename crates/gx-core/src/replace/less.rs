@@ -26,15 +26,7 @@ pub(super) fn apply(rows: &mut Rows<'_>, at: usize, ev: &Event, id: u16) -> Opti
 #[inline(never)]
 fn changed(rows: &mut Rows<'_>, at: usize, ev: &Event, id: u16) -> Option<u8> {
     let to = match ev.event_kind()? {
-        K::DamageDealt => {
-            // Engine point (CR 614.1a): the reduction is not applied.
-            let n = if gx_state::mutant::on("damage-not-lessened") {
-                amount(ev)
-            } else {
-                less::left(id, amount(ev))?
-            };
-            with_amount(ev, n)
-        }
+        K::DamageDealt => with_amount(ev, super::amount_after(K::DamageDealt, id, amount(ev))?),
         K::Draw => return super::drawn::apply(rows, at, ev, routine::arg(id)),
         K::GainLife if routine::arg(id) == LOSE_THAT_MUCH => {
             let Affected::Seat(seat) = affected(ev) else {

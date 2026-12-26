@@ -1,0 +1,167 @@
+//! Table test for every [`Rule`] variant across effects (one object, locked/live set)
+//! and permanent statics (`rule::part`, `statics::row`, alone, tax), plus `block-extra-effect-dropped`.
+
+gx_alloc::install!();
+
+use gx_compile::filter::Subtypes;
+use gx_compile::rule::{self as rmod, *};
+use gx_compile::statics::{Op, Scope};
+use gx_ir::continuous::{Continuous, Duration};
+use gx_ir::effect::{Body, Effect, Recipient};
+use gx_ir::filter::{CardType, Filter, ObjSet, Zone};
+use gx_ir::statics::{Scope as IrScope, StaticAbility, StaticCond};
+use gx_ir::{ability::Ability, card::Card, change::Change, cost::ManaCost, rule::Rule};
+
+fn eff(r: &Rule, on: Recipient) -> String {
+    let c = Continuous {
+        duration: Duration::EndOfTurn,
+        changes: vec![Change::Rule(Box::new(r.clone()))],
+        on,
+    };
+    let mut b = Body::default();
+    b.effects.push(Effect::Continuous(c));
+    let mut card = Card::default();
+    card.abilities.push(Ability::Spell(b));
+    match gx_compile::effects::rows(&card, &Subtypes::default()) {
+        Ok(rows) => match &rows.spell[0][0].block {
+            Some(c) => format!("{:?}/{}", c.kind, c.pips[0]),
+            None => format!("{:?}", rows.spell[0][0].op),
+        },
+        Err(m) => m,
+    }
+}
+
+fn st(r: &Rule, scope: IrScope, cond: Option<StaticCond>) -> String {
+    let s = StaticAbility {
+        scope,
+        changes: vec![Change::Rule(Box::new(r.clone()))],
+        cond,
+    };
+    let mut cb = Vec::new();
+    match gx_compile::statics::row(&s, &Subtypes::default(), &mut cb) {
+        Ok(row) => match (row.parts.as_slice(), cb.as_slice()) {
+            ([p], [c]) if p.op == Op::Rule(MUST_ATTACK) => format!("goad:{:?}", c.kind),
+            ([p], []) => format!("{:?}", p.op),
+            ([], [c]) => format!("{:?}/{}", c.kind, c.pips[0]),
+            other => panic!("{other:?}"),
+        },
+        Err(m) => m,
+    }
+}
+
+type Row = (Rule, String, String, Option<String>, String);
+fn plain(r: Rule, b: u16) -> Row {
+    let o = format!("Rule({b})");
+    (r, o.clone(), o.clone(), Some(o.clone()), o)
+}
+fn rr(r: Rule, w: &str, s: &str) -> Row {
+    let ef = format!("engine:{w} effect");
+    (
+        r,
+        ef.clone(),
+        ef,
+        Some(format!("engine:{w} part")),
+        s.into(),
+    )
+}
+fn eo(r: Rule, b: u16, p: &str, s: &str) -> Row {
+    let o = format!("Rule({b})");
+    (r, o.clone(), o, Some(format!("engine:{p} part")), s.into())
+}
+fn br(r: Rule, m: &str, s: &str) -> Row {
+    let e = format!("engine:{m}");
+    (r, e.clone(), e, None, s.into())
+}
+fn bs(r: Rule, k: &str, m: &str) -> Row {
+    (r, k.into(), format!("engine:{m} set"), None, k.into())
+}
+
+#[test]
+fn every_rule_variant_matches_effect_and_static_outcomes() {
+    use Rule::*;
+    let c = Filter::Type(CardType::Creature);
+    let l = Filter::Type(CardType::Land);
+    let (you, z) = (CantAttackYou { walkers: false }, ManaCost::default());
+    let set = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: c.clone(),
+    };
+    let tax = AttackTax {
+        cost: z,
+        walkers: false,
+    };
+    let (mb, mah) = (MustBeBlocked, MustAttackHostController);
+    let mbm = MustBeBlockedByAllMatching(c.clone());
+    let (bb, cb) = (BlockedBy(c.clone()), CantBlockMatching(c.clone()));
+    let (pr, tx) = ("engine:player rule scope", "engine:combat tax scope");
+    let tp = "engine:combat tax part";
+    let mut ncd = bs(NoCombatDamage, "NoCombatDamage/0", "no combat damage");
+    ncd.4 = pr.into();
+    let table: [Row; 31] = [
+        plain(CantAttack, CANT_ATTACK),
+        plain(CantBlock, CANT_BLOCK),
+        plain(CantBeBlocked, CANT_BE_BLOCKED),
+        rr(tax.clone(), "combat tax", tx),
+        rr(BlockTax(z), "combat tax", tx),
+        plain(MustAttack, MUST_ATTACK),
+        plain(CantUntap, CANT_UNTAP),
+        rr(NoMaxHandSize, "player rule", pr),
+        rr(ExtraLands(1), "player rule", pr),
+        rr(Hexproof, "player rule", pr),
+        eo(MustBeBlockedByAll, BLOCKED_BY_ALL, "lure", "LureRequire/0"),
+        eo(mb, BE_BLOCKED, "combat req", "BeBlockedRequire/0"),
+        rr(mbm, "lure", "LureRequire/0"),
+        rr(mah, "combat req", "AttackHostController/0"),
+        rr(you, "attack where", "CantAttackYou/0"),
+        rr(CantAttackUnless(l), "attack where", "CantAttackUnless/0"),
+        eo(Goad, GOAD, "goad", "goad:GoadedBySource"),
+        plain(IgnoreDefender, IGNORE_DEFENDER),
+        plain(ToughnessDamage, TOUGHNESS_DAMAGE),
+        plain(CantActivate, CANT_ACTIVATE),
+        rr(MayExert, "combat req", "MayExert/0"),
+        plain(CrewBonus(2), CREW_BONUS),
+        rr(UntapEachOtherStep, "player rule", pr),
+        rr(FlashSpells(Filter::Any), "combat tax", tp),
+        rr(CastFromGraveyard(Filter::Any), "combat tax", tp),
+        bs(bb, "CantBeBlockedBy/0", "blocked by effect"),
+        br(MaxBlockers(1), "max blockers not built", "MaxBlockers/1"),
+        br(cb, "cant block by effect", "CantBeBlockedBy/0"),
+        br(MinBlockers(2), "min blockers not built", "MinBlockers/2"),
+        bs(BlockExtra(1), "BlockExtra/1", "block extra effect"),
+        ncd,
+    ];
+    let (one, locked) = (Recipient::Target(0), Recipient::Objects(set.clone()));
+    let live = Recipient::Live(set.clone());
+    let mut seen = Vec::new();
+    for (r, e1, es, rp, sr) in &table {
+        let d = core::mem::discriminant(r);
+        assert!(!seen.contains(&d), "dup {r:?}");
+        seen.push(d);
+        match r {
+            CantAttack | CantBlock | CantBeBlocked | MustAttack | CantUntap | Goad | MayExert => {}
+            IgnoreDefender | ToughnessDamage | CantActivate | CrewBonus(_) | Hexproof => {}
+            NoMaxHandSize | ExtraLands(_) | UntapEachOtherStep | FlashSpells(_) => {}
+            CastFromGraveyard(_) | AttackTax { .. } | BlockTax(_) | MustBeBlockedByAll => {}
+            MustBeBlocked | MustBeBlockedByAllMatching(_) | MustAttackHostController => {}
+            CantAttackYou { .. } | CantAttackUnless(_) | BlockedBy(_) | MaxBlockers(_) => {}
+            CantBlockMatching(_) | MinBlockers(_) | BlockExtra(_) | NoCombatDamage => {}
+        }
+        assert_eq!(eff(r, one.clone()), *e1, "eff_one {r:?}");
+        assert_eq!(eff(r, locked.clone()), *es, "eff_set {r:?}");
+        if let Some(w) = rp {
+            let p = rmod::part(r, &Scope::default()).map_or_else(|m| m, |p| format!("{:?}", p.op));
+            assert_eq!(p, *w, "part {r:?}");
+        }
+        assert_eq!(st(r, IrScope::This, None), *sr, "static {r:?}");
+    }
+    let (be, al) = (BlockExtra(2), Some(StaticCond::SourceAttackingAlone));
+    assert_eq!(st(&CantBeBlocked, IrScope::This, al), "CantBeBlockedBy/0");
+    assert_eq!(st(&tax, IrScope::Objects(set), None), "AttackCost/0");
+    assert_eq!(eff(&CantAttack, live), "Rule(1)");
+    let pair = || (eff(&be, one.clone()), st(&be, IrScope::This, None));
+    assert_eq!(pair(), ("BlockExtra/2".into(), "BlockExtra/2".into()));
+    gx_compile::toggle::with(Some("block-extra-effect-dropped"), || {
+        assert_eq!(pair(), ("BlockExtra/0".into(), "BlockExtra/2".into()));
+    });
+}

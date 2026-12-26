@@ -17,11 +17,22 @@
 
 use std::mem::offset_of;
 
-use gx_core::control::{Decision, DecisionKind, Outcome, StepError, Topic, choose, frame_at};
+use gx_core::chosen::{
+    AMPLIFY_LINK, CHOSEN_COLOUR_LINK, CHOSEN_SIZE_LINK, CHOSEN_TYPE_LINK, CHOSEN_WORD_LINK,
+    DEVOUR_LINK, ENTER_PRICE_DECLINE, ENTER_PRICE_LINK, ENTRY_COPY_LINK, MARK_PENDING, REVEAL_LINK,
+    RIOT_LINK, TRIBUTE_ASKING, TRIBUTE_LINK, UNLEASH_LINK,
+};
+use gx_core::control::{
+    Decision, DecisionKind, FrameKind, FrameRef, Outcome, StepError, Topic, choose, frame_at,
+    replace,
+};
 use gx_core::legal::operand::{Action, decode};
+use gx_core::marks::link::READ_AHEAD;
+use gx_core::replace::MAX_ROWS;
 use gx_oracle::canon::{act, kind, pack, unpack};
 use gx_oracle::trace::ExceptionClass;
-use gx_state::event::EmitStore;
+use gx_state::event::{EmitStore, Event, EventKind};
+use gx_state::store::ObjRef;
 use gx_state::store::d04_control_stack::FrameChoose;
 use gx_view::ce::part::Program;
 
@@ -41,10 +52,86 @@ fn payment(frames: &[u8], used: u16, at: u16) -> Option<([u8; 3], u16)> {
     Some(([dest[0], dest[1], reg], frame_at(frames, used, below)?.pc))
 }
 
+/// Pending entry-mark link on `Replace` frame `rf` (`control::replace::entry::pending_mark`).
+fn pending_enter_link(rf: FrameRef, rows: &[Event], cursor: usize) -> Option<u16> {
+    let mark = |ev: &Event| -> Option<u16> {
+        let l = (ev.kind == EventKind::LinkSet as u8).then_some(ev.b as u16)?;
+        let v = (ev.b >> 16) as u16;
+        let p = v == MARK_PENDING || (l == TRIBUTE_LINK && v & 0xFF00 == TRIBUTE_ASKING);
+        let ok = [
+            CHOSEN_TYPE_LINK,
+            CHOSEN_COLOUR_LINK,
+            CHOSEN_WORD_LINK,
+            CHOSEN_SIZE_LINK,
+            READ_AHEAD,
+            RIOT_LINK,
+            REVEAL_LINK,
+            ENTER_PRICE_LINK,
+            UNLEASH_LINK,
+            DEVOUR_LINK,
+            AMPLIFY_LINK,
+            TRIBUTE_LINK,
+            ENTRY_COPY_LINK,
+        ]
+        .contains(&l);
+        (p && ok).then_some(l)
+    };
+    if rf.pc == replace::CHOOSE {
+        let mv = rows
+            .get(cursor)
+            .filter(|e| e.kind == EventKind::ZoneMove as u8)?;
+        let slot = ObjRef::from_u32(mv.a).slot;
+        let out = [DEVOUR_LINK, AMPLIFY_LINK, TRIBUTE_LINK, ENTRY_COPY_LINK];
+        return rows.get(cursor + 1..)?.iter().find_map(|ev| {
+            (ObjRef::from_u32(ev.a).slot == slot)
+                .then(|| mark(ev))
+                .flatten()
+                .filter(|l| !out.contains(l))
+        });
+    }
+    let ahead = rf.pc == replace::AHEAD;
+    let early = [
+        READ_AHEAD,
+        ENTRY_COPY_LINK,
+        ENTER_PRICE_LINK,
+        UNLEASH_LINK,
+        DEVOUR_LINK,
+        AMPLIFY_LINK,
+        TRIBUTE_LINK,
+        RIOT_LINK,
+    ];
+    rows.iter()
+        .find_map(|ev| mark(ev).filter(|l| !ahead || early.contains(l)))
+}
+
 impl<P: Program> CanonSession<'_, P> {
+    /// Whether `d` is an entering optional life payment (`ENTER_PRICE_LINK`,
+    /// CR 614.1c, 614.12a, 119.4).
+    fn is_enter_price_ask(&mut self, d: &Decision) -> bool {
+        let rf = {
+            let r = EmitStore::regions(self.g);
+            let f =
+                frame_at(r.frames, r.control.used, d.frame).filter(|f| f.kind == FrameKind::Choose);
+            let at = f.map(|f| usize::from(f.at));
+            let word = at
+                .and_then(|a| r.frames.get(a + offset_of!(FrameChoose, ckind)))
+                .is_some_and(|&c| c & 0x0f == choose::kind::WORD);
+            at.filter(|_| word)
+                .and_then(|a| r.frames.get(a + offset_of!(FrameChoose, dest)..)?.get(..2))
+                .and_then(|b| frame_at(r.frames, r.control.used, u16::from_le_bytes([b[0], b[1]])))
+                .filter(|rf| rf.kind == FrameKind::Replace)
+        };
+        let Some(rf) = rf else { return false };
+        let mut rows = vec![Event::ZERO; MAX_ROWS];
+        replace::batch_rows(self.g, rf, &mut rows).is_some_and(|(cur, k)| {
+            pending_enter_link(rf, &rows[..k], cur) == Some(ENTER_PRICE_LINK)
+        })
+    }
+
     /// Whether `d` is the election of an "unless you pay" payment (CR 118.12):
-    /// either a `PAY` ask carrying `choose::UNLESS`, or a fixed-object "unless"
-    /// sacrifice (`choose::fixed_pay == Some(true)`).
+    /// a `PAY` ask carrying `choose::UNLESS`, a fixed-object "unless" sacrifice
+    /// (`choose::fixed_pay == Some(true)`), or an entering optional life payment
+    /// (`ENTER_PRICE_LINK`, CR 614.1c, 614.12a, 119.4).
     pub(super) fn is_unless_ask(&mut self, d: &Decision) -> bool {
         if d.kind != DecisionKind::Choose {
             return false;
@@ -55,6 +142,7 @@ impl<P: Program> CanonSession<'_, P> {
             Topic::Permanent => {
                 choose::fixed_pay(r.frames, r.control.used, r.slots.len(), d.frame) == Some(true)
             }
+            Topic::Plain => self.is_enter_price_ask(d),
             _ => false,
         }
     }
@@ -151,7 +239,7 @@ impl<P: Program> CanonSession<'_, P> {
     }
 
     /// Poses the election as `UNLESS` (`PAY` / `DECLINE`, purpose 0) and applies
-    /// the pick as the engine's yes (1) or no (0).
+    /// the pick as the engine's yes or no.
     pub(super) fn handle_unless(&mut self, d: Decision) -> Result<Outcome, StepError> {
         if d.topic == Topic::Permanent {
             let mut buf = [0u32; 1024];
@@ -167,14 +255,19 @@ impl<P: Program> CanonSession<'_, P> {
             };
             return self.apply_native(&d, ch.native_idx);
         }
+        let (pay_n, dec_n) = if d.topic == Topic::Plain {
+            (0, u32::from(ENTER_PRICE_DECLINE))
+        } else {
+            (1, 0)
+        };
         let mut buf = [0u32; 1024];
         let n = self.list_codes(&d, &mut buf);
         self.cands.clear();
         for (i, &c) in buf[..n].iter().enumerate() {
             let code = match decode(c) {
                 Action::Mana { .. } => continue,
-                Action::Choose { n: 0 } => pack(act::DECLINE, 0, 0, 0, 0),
-                Action::Choose { n: 1 } => pack(act::PAY, 0, 0, 0, 0),
+                Action::Choose { n } if n == dec_n => pack(act::DECLINE, 0, 0, 0, 0),
+                Action::Choose { n } if n == pay_n => pack(act::PAY, 0, 0, 0, 0),
                 _ => {
                     self.stop_with(ExceptionClass::Unencodable, "unexpected unless code");
                     return Ok(Outcome::Decision(d));
@@ -192,8 +285,8 @@ impl<P: Program> CanonSession<'_, P> {
                 .find(|c| decode(c.native_code) == Action::Choose { n: pay })
                 .map(|c| c.native_idx)
         };
-        let (yes, no) = (native(1, &self.cands), native(0, &self.cands));
-        let other = no.is_some_and(|no| self.no_asks_other_way(&d, no));
+        let (yes, no) = (native(pay_n, &self.cands), native(dec_n, &self.cands));
+        let other = d.topic == Topic::YesNo && no.is_some_and(|no| self.no_asks_other_way(&d, no));
         let Some(ch) = self.pose_canon(d.answerer, kind::UNLESS, 0) else {
             return Ok(Outcome::Decision(d));
         };

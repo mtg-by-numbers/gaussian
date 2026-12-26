@@ -203,9 +203,10 @@ impl Seat {
         {
             *c = c.saturating_sub(r.uses);
         }
-        self.goes(r.own(), bit(r.obj), s);
+        self.goes(r.own(), own, s);
         match r.picked() {
-            Goes::Stays => s.tapped |= picks,
+            // One that is tapped and gives itself up too is gone, and that says nothing of its abilities.
+            Goes::Stays => s.tapped |= picks & !gives,
             to => self.goes(to, picks, s),
         }
         s.tapped |= used;

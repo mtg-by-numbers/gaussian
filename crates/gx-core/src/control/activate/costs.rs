@@ -59,7 +59,7 @@ pub(super) use grant::KEY as GRANT_KEY;
 mod identity_life;
 mod kw;
 pub(super) use kw::takes;
-pub(super) mod life;
+pub(in crate::control) mod life;
 
 /// The life a `LIFE_IDENTITY` leg pays (CR 903.4), for the Phyrexian search.
 pub(super) use identity_life::of as identity_amount;
@@ -83,7 +83,6 @@ pub(super) mod tap;
 mod untap;
 mod yard;
 pub(in crate::control) use event::{cant_give, gives_watched};
-use life::pay_life;
 pub(super) use lost::{kept_leg, lost, lost_with};
 pub use loyalty::{OBJECT_MARKS, clear_turn_marks};
 pub(super) use loyalty::{cant as cant_loyalty, counters as loyalty_counters};
@@ -601,10 +600,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         // change of the total and X are not parts either (CR 601.2f, 118.7).
         Does::Nothing | Does::Test => pass(cx, at, nx),
         Does::Mana if l.kind == leg::X_MANA => pass(cx, at, nx),
-        Does::Mana | Does::Life => match life::owed(cx, f, (ab, l), usize::from(i)) {
-            Some(n) => pay_life(cx, f, src, seat, n, nx),
-            None => Ok(Paid::Fail),
-        },
+        Does::Mana | Does::Life => life::part(cx, f, (ab, l), usize::from(i), (src, nx)),
         // CR 107.14, 118.3: energy counters leave the payer.
         Does::Energy => energy::pay(cx, f, seat, l.n, nx),
         Does::Mark => loyalty::pay_mark(cx, f, src, (ab, l), nx),

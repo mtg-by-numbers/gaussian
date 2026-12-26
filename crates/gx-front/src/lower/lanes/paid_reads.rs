@@ -25,7 +25,7 @@ use super::m1_thisway::{EFFECT, Swap, body_map_with, lowered_copy, modal_map, wi
 use super::pay_by_doing::field;
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::ability::instructions;
+use crate::lower::results;
 use crate::lower::thisway_lki::BEFORE;
 use crate::lower::{args, kind};
 use gx_ir::ability::Ability;
@@ -116,7 +116,7 @@ fn rewrite(ins: &[Value], lead: usize) -> Swap<Vec<Value>> {
                 Took { r, idx: None }
             }
             None => {
-                let before = instructions(&out[..i])?.len() + lead;
+                let before = results::start(&out[..i])? + lead;
                 Took {
                     r,
                     idx: i64::try_from(before).ok(),

@@ -83,11 +83,6 @@ pub(super) fn line(
     }
     t.lines
         .push(format!("MOVE_SET s{reg}, #{GRAVEYARD}, #{cause}"));
-    sacrifice::record_this_way(t);
-    t.this_way.note_milled();
-    t.this_way.note_discarded();
-    if *who == gx_ir::filter::PlayerRef::You {
-        t.this_way.note_yours();
-    }
+    super::results::record_discard(t, *who == gx_ir::filter::PlayerRef::You);
     Ok(())
 }

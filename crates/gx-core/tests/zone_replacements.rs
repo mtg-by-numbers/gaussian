@@ -35,17 +35,7 @@ use gx_view::repl_index::{ReplDef, filter, routine};
 type St = n4::Store;
 type Dv = n4::Derived;
 
-// The codes this lane adds, equal in both tables (gx-bench's own asserts hold
-// the older codes).
-const _: () = assert!(c::filter::ENTERING_OPPONENT_CREATURE == filter::ENTERING_OPPONENT_CREATURE);
-const _: () = assert!(c::filter::SPELL_CARD == filter::SPELL_CARD);
-const _: () = assert!(c::filter::SELF_ANYWHERE == filter::SELF_ANYWHERE);
-const _: () = assert!(c::routine::ZONE_REPL == routine::ZONE_REPL);
-const _: () = assert!(c::routine::REDIRECT == routine::REDIRECT);
-// Madness's codes (CR 702.35a; `gx_compile::cycling::madness`).
-const _: () = assert!(gx_compile::cycling::madness::MADNESS == routine::MADNESS);
-const _: () =
-    assert!(gx_compile::cycling::madness::DISCARDED == gx_view::repl_index::qual::DISCARDED);
+// Madness's zone-class bit (`gx-compile` has no `gx-state` edge).
 const _: () = assert!(
     gx_compile::cycling::madness::TO_GRAVEYARD
         == 1 << gx_state::zone::ZoneClass::ToGraveyard as u16

@@ -15,17 +15,16 @@ use gx_state::event::EmitStore;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::View;
-use gx_view::repl_index::{EMPTY, routine};
-
-/// `routine::ALL_GAIN_LIFE`, `ALL_EXILE_TOP` and `ALL_MILL`, as the compile has them.
-const GAIN_LIFE: u16 = 0xFFB;
-const EXILE_TOP: u16 = 0xFFA;
-const MILL: u16 = 0xFE0;
+use gx_view::repl_index::{
+    EMPTY,
+    routine::{self, ALL_EXILE_TOP as EXILE_TOP, ALL_GAIN_LIFE as GAIN_LIFE, ALL_MILL as MILL},
+};
 
 /// Whether `id` is a prevention of all the damage with one of these riders.
 pub(super) const fn is_then(id: u16) -> bool {
+    let a = routine::arg(id);
     routine::form(id) == routine::PREVENT
-        && matches!(routine::arg(id), GAIN_LIFE | EXILE_TOP | 0xFE1..=0xFE9)
+        && (a == GAIN_LIFE || a == EXILE_TOP || (a > MILL && a <= MILL + 9))
 }
 
 /// Applies the rider of `arg` to damage row `at`: the damage is gone and the

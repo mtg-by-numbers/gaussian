@@ -362,6 +362,7 @@ files! {
     ring_tempts_routine = "ring_tempts_routine.rs",
     routine_filter_operand = "routine_filter_operand.rs",
     routine_pay_legs = "routine_pay_legs.rs",
+    rule_table = "rule_table.rs",
     rule_untap = "rule_untap.rs",
     run_word_divided = "run_word_divided.rs",
     run_word_effects = "run_word_effects.rs",

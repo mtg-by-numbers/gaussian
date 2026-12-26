@@ -22,8 +22,8 @@
 
 use super::matching::{Flow, GROUPS, SHIELDS, nth};
 use super::{
-    Bits, EMPTY, Event, K, NIL, Reads, ReplEntry, ReplIndex, Rows, SHIELD_ALL, View, added, amount,
-    counters, damage_amount, fixed_left, half_left, probe, repl_index, routine, shield, source,
+    Bits, EMPTY, Event, K, NIL, Reads, ReplEntry, ReplIndex, Rows, SHIELD_ALL, View, amount,
+    amount_after, probe, repl_index, routine, shield, source,
 };
 use gx_state::event::EmitStore;
 use gx_view::derive::Source;
@@ -100,26 +100,15 @@ pub(crate) struct Contest {
 /// What an effect other than a shield makes of `n` damage; 0 also when the
 /// damage goes elsewhere or something else happens instead.
 fn changed(e: &ReplEntry, n: u32) -> u32 {
-    let arg = routine::arg(e.routine);
-    if let Some(left) = repl_index::less::left(e.routine, n) {
+    if let Some(left) = amount_after(K::DamageDealt, e.routine, n) {
         return left;
     }
     match routine::form(e.routine) {
-        routine::PREVENT
-            if arg == routine::ALL
-                || counters::is_rider(e.routine)
-                || super::then::is_then(e.routine)
-                || super::then_from::is_from(e.routine) =>
-        {
-            0
-        }
-        routine::PREVENT if arg == super::HALF_UP => half_left(n),
-        routine::PREVENT => fixed_left(n, u32::from(arg)),
-        routine::MULTIPLY => damage_amount::scaled(n, u32::from(arg)),
-        routine::ADD => added(n, u32::from(arg)),
-        routine::DROP | routine::COUNTER_INSTEAD | routine::GAIN_INSTEAD | routine::UMBRA_ARMOR => {
-            0
-        }
+        routine::DROP
+        | routine::PREVENT
+        | routine::COUNTER_INSTEAD
+        | routine::GAIN_INSTEAD
+        | routine::UMBRA_ARMOR => 0,
         _ => n,
     }
 }
@@ -165,7 +154,7 @@ fn least(idx: &ReplIndex<'_>, others: &Bits, n: u32) -> u32 {
             let e = idx.entry(i);
             let form = routine::form(e.routine);
             let half = form == routine::MULTIPLY
-                || (form == routine::PREVENT && routine::arg(e.routine) == super::HALF_UP);
+                || (form == routine::PREVENT && routine::arg(e.routine) == routine::HALF_UP);
             if half == halves {
                 out = out.min(changed(&e, out));
             }

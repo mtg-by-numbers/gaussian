@@ -55,12 +55,7 @@ pub(super) fn hand(who: PlayerRef, filter: Filter) -> ObjSet {
 /// The move that discards set register `reg`, noted for a later read.
 pub(super) fn discard(reg: u8, who: PlayerRef, t: &mut Text<'_>) {
     t.lines.push(format!("MOVE_SET s{reg}, {DISCARDED}"));
-    sacrifice::record_this_way(t);
-    t.this_way.note_milled();
-    t.this_way.note_discarded();
-    if who == PlayerRef::You {
-        t.this_way.note_yours();
-    }
+    super::super::results::record_discard(t, who == PlayerRef::You);
 }
 
 /// Compiles `Discard::Picked` into `t` (module docs).

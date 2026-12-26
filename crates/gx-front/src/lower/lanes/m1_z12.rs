@@ -41,11 +41,11 @@
 //! (`EventHistory`, `Occurrences`, `ThisTurn`) is the damage-history lane's
 //! ([`super::m1_s7`]).
 
-use super::super::filter::{and, set as lower_set};
+use super::super::filter::{and, player_set, relation_of, set as lower_set};
 use super::super::{args, kind, shape};
 use super::{Answer, Hooks};
 use crate::json::Value;
-use gx_ir::filter::{Filter, ObjRef, ObjSet, Relation};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerSet, Relation};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`): none; the
 /// three it needs are [`exempt`]ed inside the one shape.
@@ -270,19 +270,22 @@ fn player_damage(
     }
     let p = at(rec, "Players");
     let to = |players| Filter::DealtDamageToPlayer { players, combat };
-    let me = || keys(args(p), &["kind"]) && kind(args(p)) == Some("AbilityController");
-    let f = match kind(p) {
-        Some("One") if keys(p, &["kind", "args"]) && me() => to(Relation::You),
-        Some("OpponentsOf") if keys(p, &["kind", "args"]) && me() => {
+    let exact = match kind(p) {
+        Some("All") => keys(p, &["kind"]),
+        Some("One" | "OpponentsOf") => keys(p, &["kind", "args"]) && keys(args(p), &["kind"]),
+        _ => false,
+    };
+    let f = match exact.then(|| player_set(p).ok()).flatten() {
+        Some(PlayerSet::All) => Filter::AnyOf(vec![to(Relation::You), to(Relation::Opponent)]),
+        Some(ps) => match relation_of(ps) {
             // Engine point (CR 102.2): wrong, "an opponent" reads the controller's own seat.
-            if crate::toggle::on("player-damage-opponent-as-you") {
-                to(Relation::You)
-            } else {
+            Some(Relation::Opponent) if !crate::toggle::on("player-damage-opponent-as-you") => {
                 to(Relation::Opponent)
             }
-        }
-        Some("All") if keys(p, &["kind"]) => Filter::AnyOf(vec![to(Relation::You), to(Relation::Opponent)]),
-        _ => return Err(shape("history event")),
+            Some(Relation::You | Relation::Opponent) => to(Relation::You),
+            _ => return Err(shape("history event")),
+        },
+        None => return Err(shape("history event")),
     };
     // Engine point (CR 510.2): wrong, a combat-only read counts every damage.
     let f = match (f, crate::toggle::on("player-damage-combat-dropped")) {

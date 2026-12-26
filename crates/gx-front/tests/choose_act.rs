@@ -387,7 +387,7 @@ fn each_player_picks_one_of_each_kind_and_sacrifices_the_rest() {
     ]);
     assert_eq!(x.chooser, KindsChooser::EachControls);
     assert_eq!(x.kinds, vec![Filter::Type(CardType::Artifact), Filter::Type(CardType::Creature)]);
-    assert_eq!(x.rest.as_ref(), Some(&x.pick));
+    assert_eq!(x.pick, x.rest);
     assert!(!x.up_to);
     assert_eq!(x.act, ChooseActKind::Sacrifice);
 }
@@ -404,7 +404,7 @@ fn the_controller_picks_for_each_player_and_the_rest_is_named() {
         sacrifice(&named),
     ]);
     assert_eq!(x.chooser, KindsChooser::ForEachPlayer);
-    assert_eq!(x.rest, Some(creatures()));
+    assert_eq!(x.rest, creatures());
     assert_eq!(x.pick, ObjSet::Zone { zone: Zone::Battlefield, players: None, filter: Filter::Permanent });
 }
 

@@ -9,7 +9,7 @@ use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::{self, status};
 
 /// Affected filter code for a static granting dredge to graveyard land cards (CR 702.52a).
-pub const GRANT_GRAVEYARD_LAND: u16 = 29;
+pub use super::filter::GRANT_GRAVEYARD_LAND;
 const TYPE_LAND: u16 = 1 << 8;
 
 #[inline]

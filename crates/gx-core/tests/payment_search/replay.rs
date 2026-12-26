@@ -115,18 +115,24 @@ fn add(ask: &Ask, r: &Row, m: &Move, s: &mut State) -> Result<(), String> {
     Ok(())
 }
 
-/// Whether `r`, whose source has left since the position of `ask`, can have been begun before that and
+/// Whether `r`, whose source has left and was one of `first`, can have been begun before that and
 /// be paid for now (CR 113.7a, 602.2b, 605.3a). With two such steps, `before` of them already, one had
 /// to be inside the other: no plan has that. Nor was it begun again if a use of it, by whichever row,
 /// took its source, in the `steps` before (CR 605.3c).
-pub fn late(ask: &Ask, r: &Row, s: &State, steps: &[Move], before: &mut u32) -> bool {
+pub fn late(
+    (ask, first): (&Ask, Set),
+    r: &Row,
+    s: &State,
+    steps: &[Move],
+    before: &mut u32,
+) -> bool {
     *before += 1;
     let took = |m: &Move| {
         let q = &ask.seat.rows()[usize::from(m.row)];
         let picked = q.picked() != Goes::Stays && m.picks >> r.obj & 1 != 0;
         (q.obj, q.ability) == (r.obj, r.ability) && (picked || q.own() != Goes::Stays)
     };
-    ask.state.field >> r.obj & 1 != 0
+    first >> r.obj & 1 != 0
         && s.field >> r.obj & 1 == 0
         && alone(ask.seat, r)
         && r.flags & flag::OPEN == 0
@@ -135,10 +141,16 @@ pub fn late(ask: &Ask, r: &Row, s: &State, steps: &[Move], before: &mut u32) -> 
         && !steps.iter().any(took)
 }
 
-/// Plays `plan` from the position of `ask` to the end.
-pub fn replay(ask: &Ask, plan: &Plan) -> Result<(), String> {
+/// How many abilities of objects that had left were used on the way to `s`, or took their source away: with
+/// one of them no other can be paid for so.
+pub fn used(first: Set, s: &State) -> u32 {
+    (first & !s.field & s.tapped).count_ones()
+}
+
+/// Plays `plan` from the position of `ask` to the end; `first`: the battlefield when the payment began.
+pub fn replay(ask: &Ask, first: Set, plan: &Plan) -> Result<(), String> {
     let (seat, play, mut s) = (ask.seat, ask.play, *ask.state);
-    let mut lates = 0;
+    let mut lates = used(first, &s);
     for (i, m) in plan.steps().iter().enumerate() {
         let r = seat.rows().get(usize::from(m.row)).ok_or("no such row")?;
         let help = seat
@@ -164,7 +176,7 @@ pub fn replay(ask: &Ask, plan: &Plan) -> Result<(), String> {
             paired(paid.len(), wants.len(), &pays),
             "step {i}: the fee is not paid by {paid:x?}"
         );
-        let can = seat.can(r, &s) || late(ask, r, &s, &plan.steps()[..i], &mut lates);
+        let can = seat.can(r, &s) || late((ask, first), r, &s, &plan.steps()[..i], &mut lates);
         must!(can, "step {i} can't be used");
         let picks = m.picks & !seat.can_pick(r, &s) == 0 && m.picks.count_ones() == r.n.into();
         must!(picks, "step {i} picks what it can't");
