@@ -129,14 +129,7 @@ fn x_ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (seat, slot, src): (u8, u16, u32),
     ab: &Ability<'_>,
 ) -> bool {
-    let spell = Spell {
-        x: u8::from(super::xcost::announces(ab)),
-        ..ab.effect
-    };
-    if !x::reads(cx.env.derive.prog, &spell) {
-        return true;
-    }
-    let Ok(Some(least)) = x::first(cx, &spell, (u16::MAX, seat, src), (false, false)) else {
+    let Ok(Some(least)) = least_of(cx, (seat, src), ab) else {
         return false;
     };
     // CR 606.6, 107.3k: a `-X` loyalty cost allows X up to the counters.
@@ -148,6 +141,37 @@ fn x_ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let mut af = super::afford::Afford::new();
     super::xcost::pays_at(cx, (seat, slot), ab, least, &mut af).unwrap_or(false)
+}
+
+/// The least X that leaves every target of `ab` that reads X a candidate (CR 107.3a, 601.2c), 0 where none
+/// does; `None` where no X does.
+fn least_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, src): (u8, u32),
+    ab: &Ability<'_>,
+) -> Result<Option<u8>, StepError> {
+    let spell = Spell {
+        x: u8::from(super::xcost::announces(ab)),
+        ..ab.effect
+    };
+    if !x::reads(cx.env.derive.prog, &spell) {
+        return Ok(Some(0));
+    }
+    x::first(cx, &spell, (u16::MAX, seat, src), (false, false))
+}
+
+/// [`least_of`] ability `ab` of the object in `slot`, which is not begun.
+pub(super) fn least_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    ab: &Ability<'_>,
+) -> Result<Option<u8>, StepError> {
+    let s = cx.g.regions().slots.get(usize::from(slot));
+    let src = s.map_or(0, |s| {
+        let incarnation = s.incarnation;
+        ObjRef { slot, incarnation }.to_u32()
+    });
+    least_of(cx, (seat, src), ab)
 }
 
 /// The frame's ability stack object.

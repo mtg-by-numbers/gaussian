@@ -85,6 +85,14 @@ impl Afford {
                 .is_some_and(|(pot, met)| !ask::worth(met) && pot.coupled.len == 0)
     }
 
+    /// Whether what was counted last for `ab` is sure: the pool paid, or the walk met sources alone that are
+    /// only tapped, and the cost takes nothing that a mana ability could want too.
+    pub(super) fn sure(&self, ab: &Ability<'_>) -> bool {
+        let plain = |(_, met): &(Supply, Met)| met.is_plain();
+        let takes = |l: &Leg| l.kind == leg::LIFE || question::mixed::takes(l.kind);
+        self.pot.as_ref().is_none_or(plain) && !ab.costs.iter().any(takes)
+    }
+
     /// Moves a cached `(pot, met, exact)` out for reuse by another listing on the same board.
     #[inline]
     pub(in crate::control) fn take_pot(&mut self) -> Option<(Supply, Met, bool)> {
@@ -169,11 +177,6 @@ pub(super) fn counted_twice<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     ab: &Ability<'_>,
     af: &Afford,
 ) -> bool {
-    // CR 119.4, 601.2g: a cost of more life than there is yet is paid only where the search says so.
-    if twice::beyond(cx.g, at.0, super::life_cost(ab)) {
-        let i = at.2.saturating_sub(1);
-        return offered::activation(cx, at.0, (at.1, i)) != Some(true);
-    }
     // The pool alone paid where no potential was walked.
     let Some((_, met)) = &af.pot else {
         return false;

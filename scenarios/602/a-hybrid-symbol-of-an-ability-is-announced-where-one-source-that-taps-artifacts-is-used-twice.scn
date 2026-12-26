@@ -1,0 +1,57 @@
+# {2}{B/G}{B/G}{B/G}, {T} and a land card from the hand are due. A creature taps an artifact for {G}, as often as
+# there is one, and there are two; the lands add {B}, {R} and {R}. So one symbol is paid with {B} and two with
+# {G}, and the ability is not taken back as it is announced (CR 602.2b, 601.2g, 107.4e).
+scenario a-hybrid-symbol-of-an-ability-is-announced-where-one-source-that-taps-artifacts-is-used-twice
+cites 602.2b 601.2g 107.4e
+source cr-rule 602.2b
+seats 2
+format duel
+tag activated mana hybrid oracle
+def "Card A" oracle 81ff5764-72ce-4b9a-a14f-07413700d935
+def "Card B" oracle 24aaadda-ef1c-44eb-9b01-4847bf454cd5
+def "Card C" oracle 931d3dcb-4bbb-4f1a-95e2-7e315faf4158
+def "Card D" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Card E" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Card A" as @druid
+card p1 battlefield "Card B" as @elf
+card p1 battlefield "Card C" as @a1
+card p1 battlefield "Card C" as @a2
+card p1 battlefield "Card D" as @swamp
+card p1 battlefield "Card E" as @r1
+card p1 battlefield "Card E" as @r2
+card p1 hand "Card D" as @land
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @druid 0
+
+[actions]
+p1 activate @druid ability 0
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+p1 choose 1
+p1 choose 1
+p1 activate @elf ability 0
+p1 choose @a1
+p1 activate @elf ability 0
+p1 choose @a2
+p1 activate @swamp ability 0
+p1 activate @r1 ability 0
+p1 activate @r2 ability 0
+p1 choose @land
+
+[expect]
+decision p1 priority
+zone @land graveyard
+tapped @druid
+tapped @a1
+tapped @a2

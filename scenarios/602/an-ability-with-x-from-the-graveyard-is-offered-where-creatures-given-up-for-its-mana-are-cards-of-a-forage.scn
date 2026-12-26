@@ -1,0 +1,65 @@
+# {X}{B}{B} and the exile of the card itself from the graveyard are due. Black mana comes only from a creature that
+# taps and forages for two mana of any colors, and one more card lies there. Two creatures give themselves up for
+# {C}{C} each, and are the other two cards of the forage. X is announced first, and up to 4 can be paid (CR 107.3a,
+# 601.2b, 601.2g, 602.2b).
+scenario an-ability-with-x-from-the-graveyard-is-offered-where-creatures-given-up-for-its-mana-are-cards-of-a-forage
+cites 602.2b 601.2g 107.3a
+source cr-rule 602.2b
+seats 2
+format duel
+tag activated mana graveyard sacrifice oracle
+def "Card A" oracle 9fee2572-8864-475c-bade-a64e36ef69c4
+def "Card B" oracle 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5
+def "Card C" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+def "Card D" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 graveyard "Card A" as @demon
+card p1 graveyard "Card D" as @y1
+card p1 battlefield "Card B" as @forager
+card p1 battlefield "Card C" as @altar
+card p1 battlefield "Card D" as @one
+card p1 battlefield "Card D" as @two
+card p2 battlefield "Card D" as @bear
+card p1 library "Card D" x 5
+card p2 library "Card D" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @demon 0
+
+[actions]
+p1 activate @demon ability 0 x 4
+p1 choose @forager
+p1 choose @one
+p1 choose @two
+p1 choose @bear
+p1 activate @altar ability 0
+p1 choose @one
+p1 activate @altar ability 0
+p1 choose @two
+p1 activate @forager ability 1
+p1 choose @y1
+p1 choose @one
+p1 choose @two
+p1 choose 2
+p1 choose 2
+p1 choose done
+
+[expect]
+decision p1 priority
+pool p1 0
+zone @demon exile
+zone @one exile
+zone @two exile
+zone @y1 exile
+tapped @forager
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+counter @bear decayed 1
+decision p1 priority
