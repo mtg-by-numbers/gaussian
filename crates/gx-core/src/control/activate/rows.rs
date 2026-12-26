@@ -33,6 +33,7 @@ pub mod held;
 mod near;
 mod parts;
 mod reads;
+pub(in crate::control) mod total;
 use closed::{Board, Can, Found};
 pub use near::told;
 

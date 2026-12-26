@@ -1693,11 +1693,14 @@ ability) and `payment::table::State` (120 bytes, the position).
   a counted permanent none of which a cost can take, counters that no mana ability moves, what left
   this turn while nothing can leave, the lands a "could produce" reads (CR 106.7). What is tapped,
   life, the hand, sizes and all that is not named make the row open.
+- A total of power (CR 208.1, 602.5b) moves by the powers that leave (`rows::total`): one that is short
+  stays short, and one that is met without what could leave stays met. Where an effect works a size out
+  from the board, or a mana ability moves counters, nothing is told and the row is open.
 - A step of a closed row can still be open, by the object it taps or gives up. A tap is open while
   something reads what is tapped or replaces a tap. A leaving is open while something reads what is
   in the zones, and for an object that gives anything to others (a static ability, a replacement,
   a lasting effect, an attachment) or whose own leaving is replaced (CR 614.1).
-- A condition that reads something this page has no name for, as a power, leaves every step open that
+- A condition that reads something this page has no name for leaves every step open that
   the walk asks about, and a tap only where it reads what is tapped. Not so a count of the spells
   cast this turn: no payment changes it (CR 601.2g, 605.3b).
 - An open step is for the rules code ([Real steps inside a listing](#real-steps-inside-a-listing)).

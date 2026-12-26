@@ -25,6 +25,7 @@ use super::super::costs::{self, pick};
 use super::super::question::exact;
 use super::super::{Ctx, GameStore, SLOT_WORDS, StepError};
 use super::closed::Board;
+use super::total;
 use crate::judge;
 
 /// Whether a step of this payment could change condition `l` of the object in `slot`, which holds now
@@ -35,6 +36,9 @@ pub(super) fn condition<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     (l, now): (&Leg, bool),
     b: &Board,
 ) -> Result<bool, StepError> {
+    if l.kind == spell_legs::REQUIRES_POWER_SUM {
+        return Ok(total::changes(cx, at, (l, now), b));
+    }
     let mut of = of_own_leg(cx, at, l)?;
     // That looks at counters each source moves on itself alone.
     if b.far {
