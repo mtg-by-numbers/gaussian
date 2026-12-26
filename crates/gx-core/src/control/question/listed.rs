@@ -159,18 +159,9 @@ pub(in crate::control) fn pays_mana<
     if gx_state::mutant::on("paid-mana-ability-judge-unasked") {
         return false;
     }
-    // Asked with nothing that this listing kept or spent: what it says of one ability must not depend on
-    // those asked about before it, or one position has two lists.
-    let alone = |cx: &mut Ctx<'_, '_, J, L, G, C>| Ok(mana_alone(cx, (seat, slot), ab));
-    crate::control::real::within(cx, alone).unwrap_or(false)
-}
-
-/// [`pays_mana`] of one ability, with all that one question may cost.
-fn mana_alone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (seat, slot): (u8, u16),
-    ab: &Ability<'_>,
-) -> bool {
+    if !cx.env.judge.asks_mana(1) {
+        return false;
+    }
     let a = over(cx, seat, Some((slot, ab)), |cx, a| {
         activate::question_listed::of(cx, (seat, slot), ab, a)
     });

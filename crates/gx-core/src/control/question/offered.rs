@@ -8,7 +8,7 @@
 //! the caller had before stands.
 //!
 //! Each question has all that one question may cost, however many the list asks, and nothing is kept
-//! between two of them: one position has one list, whichever play is asked about first.
+//! between two of them: what it says of a play does not depend on which is asked about first.
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "Packed rows".
 

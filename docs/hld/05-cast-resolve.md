@@ -1695,7 +1695,8 @@ is not begun is listed for what it costs. The count over the sources answers whe
 wanted twice. Everywhere else each way to pay is asked: one yes lists the play, a no to all hides it. At
 `Limit`, and for a play that cannot be asked about yet (`packed::Left`: X, a price that depends on the
 target, the cost of a mode), the judge's answer stands. Each question may cost the same, however many the
-list asks, and no answer is kept: one position has one list.
+list asks, and no answer is kept, so what it says of a play does not depend on the others. A mana ability
+that costs mana is still the judge's question, out of one budget for the listing (#7517).
 
 A choice made while a cast is announced is a question of its own (`question::choice`): a target that adds
 to the cost, and how a symbol is paid. The caller works out the total with that choice in it and the life
