@@ -204,6 +204,27 @@ fn the_x_of_an_offered_cost_is_the_number_named() {
 const FILTER_LAND: &str = "e9f5feb2-2c1a-46ce-885a-4f378d7d10af";
 /// Its second ability divides 2 damage among one or two targets.
 const DIVIDER: &str = "fffdc2ac-bde4-4e4c-a5bd-0e6c6e49ad91";
+
+#[test]
+fn an_offered_cost_left_unanswered_is_paid_and_a_no_declines_it() {
+    if no_cards() {
+        return;
+    }
+    let state = format!(
+        "mana A = {{ red: 1 }};\n{}{}{}{}",
+        hand(RED_BURN, "burn"),
+        bf(PAY_ON_DEATH, "asker"),
+        bf(GREEN_CREATURE, "bear"),
+        bf(FOREST, "forest")
+    );
+    let paid = ["$asker.zone = A.hand", "$forest.tapped = true"];
+    holds(&state, "A cast $burn targeting $bear;", &paid);
+    let kept = ["$asker.zone = battlefield", "$forest.tapped = false"];
+    let cast = "A cast $burn targeting $bear;\n";
+    holds(&state, &format!("{cast}A payment cancel;"), &kept);
+    holds(&state, &format!("{cast}A choose for $asker choice 0 = false;"), &kept);
+}
+
 #[test]
 fn a_mode_named_with_a_mana_ability_is_what_it_adds() {
     if no_cards() {
@@ -279,5 +300,34 @@ fn the_first_of_two_piles_is_the_one_that_was_named() {
             &zones.each_ref().map(String::as_str),
         );
     }
+}
+
+/// A creature that dies under an opponent is exiled instead, and its controller may make a token.
+const EXILE_AND_TOKEN: &str = "0523e271-5e0b-4e4b-9eac-86f915d18952";
+/// Every card that would go to a graveyard is exiled instead.
+const EXILE_ALL: &str = "087f9ad7-e74f-40e2-8102-1ed2925d0418";
+
+#[test]
+fn true_for_the_source_of_a_replacement_effect_applies_that_one() {
+    if no_cards() {
+        return;
+    }
+    // CR 616.1: the creature's controller chooses which of the two applies.
+    let state = format!(
+        "mana A = {{ red: 1 }};\n{}{}{}card oracle \"{GREEN_CREATURE}\" as $bear {{ owner = B; \
+         controller = B; zone = battlefield; }}\n",
+        hand(RED_BURN, "burn"),
+        bf(EXILE_AND_TOKEN, "maker"),
+        bf(EXILE_ALL, "all")
+    );
+    let choose = |of: &str| {
+        format!("A cast $burn targeting $bear;\nB choose for ${of} choice 0 = true;")
+    };
+    holds(&state, &choose("all"), &["$bear.zone = exile", "stack.objects = []"]);
+    holds(
+        &state,
+        &choose("maker"),
+        &["$bear.zone = exile", "stack.objects = [$stack_ability_1]"],
+    );
 }
 

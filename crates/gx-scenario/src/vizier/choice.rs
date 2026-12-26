@@ -226,33 +226,99 @@ impl Driver<'_> {
     }
 
     /// `choose for $x choice 0 = <word>`.
-    pub(super) fn choose_word(&mut self, at: usize, by: usize, word: &str) -> Result<(), Refusal> {
-        if let Some(p) = self.pending_choice()? {
-            if let Some(done) = self.word_leaves_or_ends(by, word, &p) {
-                return done.map_or(Ok(()), |a| self.apply(by, Verb::Choose, vec![a]));
-            }
-            if self.three_way_word(at, by, word, &p)? {
-                return Ok(());
-            }
-            if let Some(i) = option_answer(&p, word) {
-                return self.apply(by, Verb::Choose, vec![Arg::Int(i)]);
-            }
-            if let Some(c) = replacement_answer(&p, word) {
-                return self.apply(by, Verb::Choose, vec![Arg::Int(i64::from(c))]);
-            }
+    pub(super) fn choose_word(
+        &mut self,
+        at: usize,
+        by: usize,
+        (of, word): (&str, &str),
+    ) -> Result<(), Refusal> {
+        if self.replacement_of(by, of, word)? {
+            return Ok(());
         }
-        if word.eq_ignore_ascii_case("false") && self.pay_ask_for(by)? && !self.next_chooses(by) {
-            // No to a payment is no to each way of making it (CR 118.12a).
-            return self.decline_every_leg(by);
-        }
-        if word.eq_ignore_ascii_case("true") && self.later_leg(at, by)? {
-            self.apply(by, Verb::Choose, vec![Arg::Word("no".into())])?;
+        if let Some(p) = self.pending_choice()?
+            && self.answer_word(at, by, word, &p)?
+        {
+            return Ok(());
         }
         self.apply(by, Verb::Choose, vec![word_arg(word)])
     }
 
+    /// `true` for the source of one of the replacement effects on offer applies that one (CR 616.1).
+    fn replacement_of(&mut self, by: usize, of: &str, word: &str) -> Result<bool, Refusal> {
+        let several = |p: PendingChoice| p.topic == "replacement" && p.choices.len() > 1;
+        if !word.eq_ignore_ascii_case("true") || !self.pending_choice()?.is_some_and(several) {
+            return Ok(false);
+        }
+        let Some(h) = self.handles.get(of).cloned() else {
+            return Ok(false);
+        };
+        if !matches!(self.eng.offers_replacement_of(&h), Some(Ok(true))) {
+            return Ok(false);
+        }
+        self.say(by, Arg::Handle(h))
+    }
+
+    /// Answers `p` with `word` where the engine does not take the word as it is; `false` when it does.
+    fn answer_word(
+        &mut self,
+        at: usize,
+        by: usize,
+        word: &str,
+        p: &PendingChoice,
+    ) -> Result<bool, Refusal> {
+        let (yes, no) = (
+            word.eq_ignore_ascii_case("true"),
+            word.eq_ignore_ascii_case("false"),
+        );
+        // One card on the list and no next answer that names a pick: "yes" is that card (the
+        // looked-at card of "you may put it into your hand").
+        if let (true, true, &[only]) = (yes, p.done && is_pick_list(p), p.choices.as_slice())
+            && !self.next_picks(at, by)
+        {
+            return self.say(by, Arg::Int(i64::from(only)));
+        }
+        if let Some(done) = self.word_leaves_or_ends(by, word, p) {
+            return done.map_or(Ok(true), |a| self.say(by, a));
+        }
+        if self.three_way_word(at, by, word, p)? {
+            return Ok(true);
+        }
+        if let Some(i) = option_answer(p, word) {
+            return self.say(by, Arg::Int(i));
+        }
+        if let Some(c) = replacement_answer(p, word) {
+            return self.say(by, Arg::Int(i64::from(c)));
+        }
+        if no && self.pay_ask_for(by)? && !self.next_chooses(by) {
+            // No to a payment is no to each way of making it (CR 118.12a).
+            self.decline_every_leg(by)?;
+            return Ok(true);
+        }
+        if yes && self.later_leg(at, by)? {
+            self.apply(by, Verb::Choose, vec![Arg::Word("no".into())])?;
+        }
+        Ok(false)
+    }
+
+    /// Answers with `a`: a word that needed translating is answered.
+    fn say(&mut self, by: usize, a: Arg) -> Result<bool, Refusal> {
+        self.apply(by, Verb::Choose, vec![a]).map(|()| true)
+    }
+
+    /// Whether the case's next action is a choice of `by` that names or numbers objects.
+    fn next_picks(&self, at: usize, by: usize) -> bool {
+        let later = self.case.actions.get(at + 1..).unwrap_or(&[]);
+        let mut played = later.iter();
+        matches!(
+            played.find(|a| !matches!(a, Act::Checkpoint | Act::AssertReplay)),
+            Some(Act::Choose { by: b, .. } | Act::ChooseMany { by: b, .. }
+                | Act::ChooseOrdered { by: b, .. } | Act::ChooseNumber { by: b, .. })
+                if *b == by
+        )
+    }
+
     /// Whether the fixture names `handle`, the decision's own source, at a
-    /// pick list that offers `DONE`: the sentinel of "put none" (a surveil
+    /// library pick list that offers `DONE` (another list takes only what it offers): the sentinel of "put none" (a surveil
     /// keeping every card, CR 701.25a) answers `DONE`.
     pub(super) fn unlisted_for_done(&mut self, handle: &str) -> Result<bool, Refusal> {
         let Some(p) = self.pending_choice()? else {
@@ -261,7 +327,7 @@ impl Driver<'_> {
         // A source that is itself on the list (rebound, CR 702.88a) is a pick.
         let slot = self.eng.handle_slot(handle);
         let listed = p.choices.iter().any(|&c| slot == Some(c as usize));
-        if listed || !(p.done && is_pick_list(&p)) {
+        if listed || p.topic != "library" || !(p.done && is_pick_list(&p)) {
             return Ok(false);
         }
         match self.eng.is_decision_source(handle) {

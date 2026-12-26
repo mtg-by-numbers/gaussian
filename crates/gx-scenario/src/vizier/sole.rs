@@ -145,7 +145,7 @@ impl Driver<'_> {
 
     /// Whether the case's last action was a yes of `seat`'s.
     fn said_yes(&self, seat: u8) -> bool {
-        matches!(self.before(), Some(Act::ChooseWord { by, word })
+        matches!(self.before(), Some(Act::ChooseWord { by, word, .. })
             if *by == usize::from(seat) && word.eq_ignore_ascii_case("true"))
     }
 

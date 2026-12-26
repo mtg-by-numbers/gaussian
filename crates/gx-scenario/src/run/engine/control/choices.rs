@@ -230,7 +230,11 @@ impl<G: Layout> Game<G> {
 
     /// The `CHOOSE` code for the candidate of a pending `Replace` frame whose
     /// source is `slot` (CR 616.1).
-    fn replacement_code(&mut self, dec: &ctl::Decision, slot: usize) -> Result<u32, Refusal> {
+    pub(in crate::run::engine) fn replacement_code(
+        &mut self,
+        dec: &ctl::Decision,
+        slot: usize,
+    ) -> Result<u32, Refusal> {
         let entry = self.control(|g, d, log, env| {
             let mut cx = Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
             let posing = cx.frame(dec.frame).ok_or(StepError::BadFrame(dec.frame))?;

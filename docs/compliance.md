@@ -364,7 +364,7 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   the first for a card from outside the game, which is never on offer (CR 701.48a); `false` takes the
   first pile (CR 700.3); naming the card looked at says yes to acting on it (CR 608.2d);
 - an attack names one defender for each attacker (`[$a -> $walker, $b] at B`; an attacker without `->` attacks the `at` target); the defending players are each attacked player once, a planeswalker's controller standing for it (CR 508.1b, 508.5);
-- `choose ... = ordered [2, 1]` for a player's waiting triggers numbers them by their source, the
+- `choose ... = ordered [2, 1]` for a player's waiting triggers numbers them by their source: the creatures of the blocks just declared as they were declared, then the
   cards of `state` by alias and then what the game created (abilities of one source in the engine's order), the last of the list resolving first (CR 603.3b);
 - the partner's alias names the melded permanent (CR 701.42a) and stays with the first card once they
   separate, the other card taking the next `$materialized_component_N` (CR 713.8); a `choose` that names
@@ -373,6 +373,11 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   however many decisions the engine asks, and may name every card on offer (CR 401.4); single answers name
   the cards from the outer end inwards, the one left over innermost, and so does a list, but for cards from
   another zone put on the bottom, which it names from the bottom card up;
+- `true` at an optional pick with one card on offer takes that card, unless the case goes on to name or number a
+  pick (CR 608.2d); an activation that names fewer targets than it needs is illegal unless the case goes on to
+  choose them (CR 602.2b, 601.2c);
+- `true` for the source of one of several replacement effects applies that one (CR 616.1); of two piles the
+  first is the one whose objects the case named (CR 700.3);
 - a mode named with a mana ability is the colour it asks for as it resolves, the same for each mana of
   "any combination" (CR 605.3b); `choice N = color C` is read when the case's next number says that colour;
 - `$created_copy_N` is the N-th copy of a spell on the stack (CR 707.10), `$created_ability_N` as an answer

@@ -368,11 +368,11 @@ impl Driver<'_> {
             Act::ChooseMany { by, picks } => self.library_choose_many(at, *by, picks),
             Act::ChooseOrdered { by, picks } => self.choose_ordered_library(*by, picks),
             Act::ChooseNumber { by, n } => self.choose_number(*by, *n),
-            Act::ChooseWord { by, word } => self.choose_word(at, *by, word),
+            Act::ChooseWord { by, of, word } => self.choose_word(at, *by, (of, word)),
             Act::ChooseDivision { by, shares } => self.choose_division(*by, shares),
-            Act::ChooseWords { by, words } => {
-                words.iter().try_for_each(|w| self.choose_word(at, *by, w))
-            }
+            Act::ChooseWords { by, words } => words
+                .iter()
+                .try_for_each(|w| self.choose_word(at, *by, ("", w))),
             Act::Payment { by, kind } => self.payment_made(at, *by, kind),
             Act::Cancel(by) => self.cancel_or_decline(*by),
             Act::Cast { .. } => self.cast(at, a),

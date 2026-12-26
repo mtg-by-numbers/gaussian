@@ -185,6 +185,8 @@ pub enum Act {
     /// A word answer: a colour, a type, an option's name, or `true` / `false`.
     ChooseWord {
         by: usize,
+        /// The object the choice is `for`: the source that asks, or whose replacement effect is meant.
+        of: String,
         word: String,
     },
     /// `P payment ...`: one step inside an open payment (CR 118.12, 601.2g-h).
