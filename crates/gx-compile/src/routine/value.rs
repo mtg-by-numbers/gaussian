@@ -104,18 +104,7 @@ pub(crate) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal>
                 }
                 // CR 603.2, 608.2h: read current controller/owner when live, or
                 // LKI from the 1-member event group if the subject departed.
-                ObjRef::EventSubject if t.trigger => {
-                    let (m, dst) = (t.reg()?, t.reg()?);
-                    let head = t.pc();
-                    t.lines.push(String::new());
-                    t.lines.push(format!("GET r{dst}, r{m}, #{k}"));
-                    t.lines.push(format!("NEXT #{head}"));
-                    let end = t.pc();
-                    if let Some(l) = t.lines.get_mut(head) {
-                        *l = format!("FOR_EACH_OBJ r{m}, #@EG, #{end}");
-                    }
-                    return Ok(format!("r{dst}"));
-                }
+                ObjRef::EventSubject if t.trigger => return event_subject_seat(k, t),
                 ObjRef::Bound(b) => return super::each_object::whose(b, k, t),
                 other => (resolve_obj(other, t)?, t.reg()?),
             };
@@ -282,28 +271,42 @@ fn defending(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
         ObjRef::EventSubject if t.trigger => true,
         _ => return Err("engine:defending player of object".into()),
     };
-    let r = t.reg()?;
     // Wrong compile (scenario mutant): the seat after the controller.
     if crate::toggle::on("defending-player-is-next-opponent") {
+        let r = t.reg()?;
         t.lines.push(format!("ADD r{r}, ctx.controller, #1"));
         return Ok(format!("r{r}"));
     }
     if !event {
+        let r = t.reg()?;
         t.lines
             .push(format!("GET r{r}, ctx.self, #{}", prop::DEFENDING));
         return Ok(format!("r{r}"));
     }
+    event_subject_seat(prop::DEFENDING, t)
+}
+
+/// Reads seat property `k` of the trigger's event-group subject (CR 603.2,
+/// 608.2h). Marks the destination register dead first (`LOAD r, #0`;
+/// `GET r, r, #CONTROLLER`) so an empty event group (such as a phased-out
+/// object, CR 702.26b) leaves it dead rather than at seat 0.
+fn event_subject_seat(k: u8, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let dst = t.reg()?;
+    let mark = t.next;
     let m = t.reg()?;
+    t.lines.push(format!("LOAD r{dst}, #0"));
+    t.lines
+        .push(format!("GET r{dst}, r{dst}, #{}", prop::CONTROLLER));
     let head = t.pc();
     t.lines.push(String::new());
-    t.lines
-        .push(format!("GET r{r}, r{m}, #{}", prop::DEFENDING));
+    t.lines.push(format!("GET r{dst}, r{m}, #{k}"));
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
     if let Some(l) = t.lines.get_mut(head) {
         *l = format!("FOR_EACH_OBJ r{m}, #@EG, #{end}");
     }
-    Ok(format!("r{r}"))
+    t.next = mark;
+    Ok(format!("r{dst}"))
 }
 
 /// The ops that put an ability's read target count (`Body::read`, CR 603.3d,

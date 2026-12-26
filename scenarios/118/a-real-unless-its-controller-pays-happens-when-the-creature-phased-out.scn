@@ -1,0 +1,65 @@
+# A real creature (Oracle id de56a8d9-faeb-4e73-bdc1-cc81a6b6d05c) deals combat damage to a 3/3 blocker; the blocker
+# phases out before the trigger resolves. Nobody pays {2} (seat 0 has open mana and
+# is not asked), and that creature's controller (p2) must still gain 2 life (CR 118.12a, 702.26b).
+scenario a-real-unless-its-controller-pays-happens-when-the-creature-phased-out
+cites 118.12a
+source cr-rule 118.12a
+seats 4
+format commander
+tag combat trigger status oracle multiplayer
+def "Mercy Duelist" oracle de56a8d9-faeb-4e73-bdc1-cc81a6b6d05c
+def "Tall Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Side Door" oracle 82506e51-3fe1-446f-83c9-69e67583cefc
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+life p1 20
+life p2 20
+life p3 20
+life p4 20
+card p1 battlefield "Blue Isle" as @u0a
+card p1 battlefield "Blue Isle" as @u0b
+card p2 battlefield "Mercy Duelist" as @charmer
+card p3 battlefield "Tall Giant" as @giant
+card p3 battlefield "Blue Isle" as @u1
+card p3 hand "Side Door" as @slip
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @charmer p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p3 block @giant @charmer
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 cast @slip target @giant pay @u1
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+phased-out @giant
+life p1 20
+life p2 22
+life p3 20
+life p4 20
+events GainLife 1

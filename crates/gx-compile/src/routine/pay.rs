@@ -558,11 +558,19 @@ pub(super) fn line_by(x: &PayBy, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     let who = super::player(&x.payer, t)?;
     // CR 608.2b: a payer register can be dead (an illegal or unchosen target,
     // or a gone object). Skip the whole payment when it is, leaving the result
-    // register dead so neither branch acts on it.
+    // register dead so neither branch acts on it. The event's object is no
+    // target: with no such player nobody pays, and the result is 0 (CR 118.12a).
+    let unpaid = matches!(
+        x.payer,
+        PlayerRef::ControllerOf(ObjRef::EventSubject)
+            | PlayerRef::OwnerOf(ObjRef::EventSubject)
+            | PlayerRef::DefendingPlayerOf(ObjRef::EventSubject)
+    );
     let guard = who.starts_with('r').then(|| {
         let at = t.pc();
-        t.lines.resize(at + 3, String::new());
-        at
+        let body = at + 3 + usize::from(unpaid);
+        t.lines.resize(body, String::new());
+        (at, body)
     });
     // CR 608.2d, 118.12: a payer who is the ability's controller as it
     // resolves picks the one object from a list (`pay_chosen::by_fork`).
@@ -600,12 +608,15 @@ pub(super) fn line_by(x: &PayBy, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     if let Some(f) = fork {
         super::pay_chosen::by_join(&x.pay, f, k, c, t)?;
     }
-    if let Some(at) = guard {
+    if let Some((at, body)) = guard {
         let end = t.pc();
-        if let Some(slot) = t.lines.get_mut(at..at + 3) {
+        if let Some(slot) = t.lines.get_mut(at..body) {
             slot[0] = format!("EQ r{k}, {who}, {who}");
-            slot[1] = format!("JUMP_IF r{k}, #{}", at + 3);
-            slot[2] = format!("JUMP #{end}");
+            slot[1] = format!("JUMP_IF r{k}, #{body}");
+            if unpaid {
+                slot[2] = format!("LOAD r{k}, #0");
+            }
+            slot[body - at - 1] = format!("JUMP #{end}");
         }
     }
     Ok(())
