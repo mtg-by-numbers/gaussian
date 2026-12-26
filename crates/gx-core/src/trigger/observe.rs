@@ -405,12 +405,8 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                         }
                         amount = u16::try_from(n).unwrap_or(u16::MAX);
                     }
-                    let (times, mut amount) = last_removed::occurrences(prog, &e, ev, amount);
-                    // CR 508.3b, 603.2: "that player" of a per-player attack row
-                    // is the player attacked, which the leader names.
-                    if ev.kind == K::DeclareAttacker as u8 && e.flags & flags::BATCH != 0 {
-                        amount = super::attack::member_key(prog, &e, ev);
-                    }
+                    let (times, amount) = last_removed::occurrences(prog, &e, ev, amount);
+                    let amount = super::attack::leader_amount(prog, &e, ev, amount);
                     let m = Match {
                         entry: i as u16,
                         row: ri as u16,
