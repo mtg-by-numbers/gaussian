@@ -231,7 +231,7 @@ fn blocking_target_spell_is_castable_during_declare_blockers() {
             &[]
         }
         fn spell(&self, c: u16, _: u8) -> Option<Spell<'_>> {
-            (c == 12).then(|| Spell {
+            (c == 12).then_some(Spell {
                 routine: 2,
                 ops: &self.0,
                 targets: &self.1,

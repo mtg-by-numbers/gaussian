@@ -57,18 +57,8 @@ pub(crate) fn all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     me: u16,
     by_source: (u8, u32),
 ) -> Result<bool, StepError> {
-    for (k, t) in specs.iter().enumerate() {
-        let found = if t.filter.needs & needs::TARGETS != 0 {
-            feasible(
-                cx,
-                specs,
-                k,
-                (me, by_source),
-                (0, &mut [0; MAX_TARGET_REFS]),
-            )?
-        } else {
-            first_candidate(cx, t, me, by_source)?.is_some()
-        };
+    for k in 0..specs.len() {
+        let found = has_candidate(cx, specs, k, (me, by_source))?;
         // CR 601.2c: an "up to" target may be left unchosen.
         if !found && !upto::optional(cx.env.derive.prog.up_to_targets(routine), k) {
             return Ok(false);
@@ -99,14 +89,23 @@ pub(crate) fn inactive_mask(specs: &[Target], skip_gift: bool, kicked: bool, mut
     m
 }
 
-/// Whether spec `k` of `specs` has a legal assignment of earlier specs it reads.
-pub(crate) fn feasible_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Whether spec `k` has a legal candidate for some choice of the earlier targets
+/// it reads (CR 601.2c, 115.3).
+#[inline]
+pub(crate) fn has_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     specs: &[Target],
     k: usize,
     me_by: (u16, (u8, u32)),
 ) -> Result<bool, StepError> {
-    feasible(cx, specs, k, me_by, (0, &mut [0; MAX_TARGET_REFS]))
+    let Some(t) = specs.get(k) else {
+        return Ok(false);
+    };
+    if t.filter.needs & needs::TARGETS != 0 {
+        feasible(cx, specs, k, me_by, (0, &mut [0; MAX_TARGET_REFS]))
+    } else {
+        Ok(first_candidate(cx, t, me_by.0, me_by.1)?.is_some())
+    }
 }
 
 /// Whether every required continuation word in `specs[range]` (CR 115.3, 601.2c)
