@@ -100,6 +100,7 @@ fn play_linked(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Re
     } else {
         None
     };
+    let link = super::linked::mapped(link);
     let o = t.reg()?;
     let yes = t.reg()?;
     t.lines.push(format!("LINKED_SET s0, #{link}"));

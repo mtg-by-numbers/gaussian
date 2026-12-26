@@ -337,6 +337,7 @@ fn entry(
     payer: Option<&PlayerRef>,
     scaled: bool,
 ) -> Result<Vec<u32>, Refusal> {
+    super::linked::refuse_paid_exile(&x.cost.parts)?;
     let mut p: Pips = [0; 8];
     let mut legs = Vec::new();
     for part in &x.cost.parts {

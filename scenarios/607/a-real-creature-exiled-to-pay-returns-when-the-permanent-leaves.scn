@@ -1,0 +1,69 @@
+# Four seats. A real creature (Oracle id d37c4e77-5023-4d13-9cfe-a43f513364bf) with flying and
+# a linked pair of abilities (CR 607.1, 607.2a): on entry its controller sacrifices it unless
+# they exile another creature they control, and on leaving the exiled card returns under its
+# owner's control. The exiled creature is owned by another player, so it returns under that
+# player's control (CR 110.2a). A card already in exile stays there.
+scenario a-real-creature-exiled-to-pay-returns-when-the-permanent-leaves
+cites 607.2a
+source cr-rule 607.2a
+seats 4
+format commander
+tag linked exile pay oracle multiplayer
+def "Winged Eater" oracle d37c4e77-5023-4d13-9cfe-a43f513364bf
+def "Field Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Winged Eater" as @drake
+card p1 battlefield "Field Cub" as @kept
+card p3 battlefield "Field Cub" as @lent controller p1
+card p2 battlefield "Field Cub" as @theirs
+card p1 exile "Field Cub" as @before
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+mana p1 {2}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @drake
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @drake battlefield
+has-keyword @drake flying
+decision p1 choose
+offered choose @kept
+offered choose @lent
+not-offered choose @drake
+not-offered choose @theirs
+
+[actions]
+p1 choose @lent
+
+[expect]
+zone @drake battlefield
+zone @lent exile
+zone @kept battlefield
+
+[actions]
+p1 op DESTROY @drake
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @drake graveyard
+zone @lent battlefield
+controller @lent p3
+zone @before exile
+stack 0

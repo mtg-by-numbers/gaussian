@@ -344,7 +344,10 @@ fn leave_rest(
         // CR 401.4: the looker orders the cards put back.
         Rest::Top => order_rest(LIBRARY_TOP, seat, c, t)?,
         Rest::BottomChosen => order_rest(LIBRARY_BOTTOM, seat, c, t)?,
-        Rest::Exile => t.lines.push(format!("MOVE_SET s1, #{EXILE}, #0")),
+        Rest::Exile => {
+            t.lines.push(format!("MOVE_SET s1, #{EXILE}, #0"));
+            crate::routine::linked::moved(1, EXILE, t)?;
+        }
         Rest::Hand => t.lines.push(format!("MOVE_SET s1, #{HAND}, #0")),
         // CR 401.4: the cards not taken have not moved.
         Rest::Stay => {}

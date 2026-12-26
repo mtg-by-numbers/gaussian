@@ -19,7 +19,8 @@ use gx_ir::cost::{Cost, CostPart};
 use gx_ir::effect::{
     Body, ChooseAct, ChooseActKind, Destination, Effect, Players, Target, TargetKind,
 };
-use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, Zone};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::pay::Pay;
 use gx_ir::statics::{Scope, StaticAbility, StaticCond};
 
 fn activated(effect: Effect, targets: Vec<Target>) -> Ability {
@@ -130,6 +131,41 @@ fn two_paragraphs_keep_two_links_of_chosen_objects() {
         assert_eq!(
             ops(&row, i + 1),
             text(&format!("LINKED_SET s0, #{link}\nMOVE_SET s0, #1, #0\nRET"))
+        );
+    }
+}
+
+/// CR 607.2a, 607.2h: an optional single-object exile payment writes its own
+/// paragraph's link too, keeping two paragraphs apart.
+#[test]
+fn two_paragraphs_keep_two_links_of_paid_objects() {
+    let paid = || {
+        let set = ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: Some(PlayerSet::One(PlayerRef::You)),
+            filter: Filter::Type(CardType::Creature),
+        };
+        let pay = Pay {
+            cost: Cost {
+                parts: vec![CostPart::Move {
+                    set,
+                    count: 1,
+                    to: Destination::Exile,
+                }],
+            },
+        };
+        activated(Effect::Pay(Box::new(pay)), Vec::new())
+    };
+    let abilities = vec![paid(), return_linked(), paid(), return_linked()];
+    let row = face(abilities, vec![1, 1, 2, 2]).expect("compiles");
+    for (i, link) in [(0, 1), (2, 2)] {
+        let link_op = assemble_text(&format!("LINK r1, #{link}")).unwrap()[0];
+        assert!(row.abilities[i].ops.contains(&link_op));
+        assert_eq!(
+            ops(&row, i + 1),
+            text(&format!("LINKED_SET s0, #{link}
+MOVE_SET s0, #1, #0
+RET"))
         );
     }
 }

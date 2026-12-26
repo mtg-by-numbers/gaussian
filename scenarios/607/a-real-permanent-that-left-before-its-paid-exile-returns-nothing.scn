@@ -1,0 +1,68 @@
+# Two seats. A real creature (Oracle id d37c4e77-5023-4d13-9cfe-a43f513364bf) is destroyed
+# while its entry trigger is on the stack. Its departure trigger goes on top and resolves
+# first: nothing was exiled yet, so nothing returns (CR 607.2a, 608.2c). The entry trigger
+# then resolves (CR 113.7a) and its controller exiles a creature, which stays in exile.
+scenario a-real-permanent-that-left-before-its-paid-exile-returns-nothing
+cites 607.2a
+source cr-rule 607.2a
+seats 2
+format duel
+tag linked exile pay oracle
+def "Winged Eater" oracle d37c4e77-5023-4d13-9cfe-a43f513364bf
+def "Kill Spell" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Field Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Winged Eater" as @drake
+card p1 battlefield "Field Cub" as @one
+card p1 battlefield "Field Cub" as @two
+card p2 hand "Kill Spell" as @kill
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+mana p1 {2}{U}
+mana p2 {1}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @drake
+p1 pass
+p2 pass
+
+[expect]
+zone @drake battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 cast @kill target @drake
+p2 pass
+p1 pass
+
+[expect]
+zone @drake graveyard
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+stack 1
+zone @one battlefield
+zone @two battlefield
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @one
+
+[expect]
+stack 0
+zone @one exile
+zone @two battlefield
