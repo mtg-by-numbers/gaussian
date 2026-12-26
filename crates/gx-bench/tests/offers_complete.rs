@@ -311,24 +311,15 @@ const SHAPES: &[u64] = &[
 
 /// Every disagreement the boards of seeds `1..=BOARDS` and [`SHAPES`] show on main, with its
 /// issue: (seed, kind, the action's card by Oracle id, issue). The fix of an issue deletes its
-/// lines. Those of #6746 are what the fix of #6735 left: sources that give objects up, where automatic
-/// payment takes the wrong one first (CR 601.2g) and the play is undone. Seed 24 was never listed: two
-/// permanents sacrificed for mana are then exiled for more. The check finds it only since the mana
-/// window lists the answers that finish that payment.
+/// lines. None is left.
 #[rustfmt::skip]
-const KNOWN: &[(u64, &str, &str, u32)] = &[
-    (5263, "UNDONE", "9c44e556-4c7a-48bf-a108-c584f69c2cfa", 6746),
-    (6640, "UNDONE", "1ea4f882-6872-4d9e-9532-5ba2bf848d00", 6746),
-    (6640, "UNDONE", "0068f8c1-d1a2-4f7b-b39f-963acb2c023b", 6746),
-];
+const KNOWN: &[(u64, &str, &str, u32)] = &[];
 
 /// Every limit of the payment code (`gx_state::mutant::limit`) that the boards of this file reach
 /// on main, with the issue that owns it: (card set, seed, limit, issue). At a limit the engine
 /// gives up an exact answer, so on a board this small it is a fault until shown otherwise.
 #[rustfmt::skip]
 const LIMITS: &[(&str, u64, Limit, u32)] = &[
-    ("corpus", 17, Limit::Floats, 6653),
-    ("corpus", 41, Limit::Floats, 6653),
     ("herd", 3, Limit::Walks, 6653),
     ("herd", 4, Limit::Walks, 6653),
     ("herd", 7, Limit::Walks, 6653),
