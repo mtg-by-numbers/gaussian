@@ -10,7 +10,8 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::mutant::trial::{self, Forgets};
 use gx_state::rng::ChanceSource;
 use gx_state::zone;
-use gx_view::ce::part::static_cond as cond;
+use gx_view::ce::part::{Op, Part, Static, static_cond as cond};
+use gx_view::chars::ch_flag;
 use gx_view::derive::{Buffer, Program};
 use gx_view::{ce, chars, repl_index};
 
@@ -40,7 +41,7 @@ pub(in crate::control) fn felt<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         };
         for (i, st) in (0u8..).zip(prog.statics(id.0, id.1)) {
             let of = of_static(prog, id, i, s.controller() != seat);
-            let could = (of | unnamed(prog, id, i, of)) & want & !found;
+            let could = (of | unnamed(prog, id, (i, st), of)) & want & !found;
             if could != 0 && !untap_step(prog, st) {
                 found |= could;
             }
@@ -61,8 +62,8 @@ pub(in crate::control) fn felt<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
 /// What could change a condition of which `of` says that something not named there can: every sort of
 /// change, but a tap only where the condition reads what is tapped, or nothing says what it reads. A
 /// size or a name hangs on a tap through another condition alone, which the walk finds by itself.
-fn unnamed(prog: &dyn Program, (card, face): (u16, u8), i: u8, of: u8) -> u8 {
-    if of & by::OTHER == 0 || trial::forgets(Forgets::Unnamed) {
+fn unnamed(prog: &dyn Program, (card, face): (u16, u8), (i, st): (u8, &Static), of: u8) -> u8 {
+    if of & by::OTHER == 0 || trial::forgets(Forgets::Unnamed) || fights(prog, st) {
         return 0;
     }
     if prog.static_cond(card, face, i) == cond::TURN_HISTORY {
@@ -78,6 +79,15 @@ fn unnamed(prog: &dyn Program, (card, face): (u16, u8), i: u8, of: u8) -> u8 {
     } else {
         !by::TAP
     }
+}
+
+/// Whether static ability `s` says only how its objects attack and block: no cost and no mana ability
+/// reads that (CR 506.1, 605.1a).
+fn fights(prog: &dyn Program, s: &Static) -> bool {
+    let spare = u64::from(ch_flag::spare::IGNORE_DEFENDER) << ch_flag::RULE_SPARE_SHIFT;
+    let rules = u64::from(ch_flag::RULE_BITS >> 4) | spare;
+    let is = |p: Part| p.op == Op::Rule && p.arg & !rules == 0;
+    s.parts != 0 && (0..s.parts).all(|k| prog.part(s.routine, k).is_some_and(is))
 }
 
 /// The counts of this turn that no payment changes.

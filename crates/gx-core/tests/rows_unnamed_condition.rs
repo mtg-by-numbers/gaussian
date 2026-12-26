@@ -8,7 +8,7 @@
 gx_alloc::install!();
 
 use gx_compile::layout::types::{ARTIFACT, CREATURE, ENCHANTMENT};
-use gx_compile::rule::CANT_ACTIVATE;
+use gx_compile::rule::{CANT_ACTIVATE, CANT_ATTACK};
 use gx_core::control::activate::rows::{Built, build};
 use gx_core::control::monitor::LIVE;
 use gx_core::control::real::{Step, Went, trial};
@@ -43,10 +43,12 @@ struct Book {
     red: [u32; 1],
     green: [u32; 1],
     strong: Gate,
+    /// What the banner's effect says of artifacts.
+    rule: u16,
 }
 
 impl Book {
-    fn new() -> Self {
+    fn new(rule: u16) -> Self {
         let (mut grow, mut add) = ([Op::ZERO; 3], [Op::ZERO; 2]);
         let last = "ADD_MANA ctx.controller, k0\nRET";
         let first = "ADD_COUNTERS ctx.self, #1, #1";
@@ -67,6 +69,7 @@ impl Book {
             red: one(3),
             green: one(4),
             strong: strong.with_reads(),
+            rule,
         }
     }
 }
@@ -94,7 +97,7 @@ impl Program for Book {
             ext: 0,
             layer: layer::RULES,
             op: CeOp::Rule,
-            arg: CANT_ACTIVATE.into(),
+            arg: self.rule.into(),
             p: 0,
             t: 0,
             from_regs: false,
@@ -177,12 +180,12 @@ type Cx<'a, 'e> = Ctx<'a, 'e, Undo, (), St, StoreRng>;
 
 impl World {
     /// Seat 0 in its main phase with the three permanents, and the slots of the two sources.
-    fn new() -> (Self, u16, u16) {
+    fn new(rule: u16) -> (Self, u16, u16) {
         let mut w = Self {
             g: Box::new(St::EMPTY),
             d: Box::new(Dv::ZERO),
             x: Box::new(Scratch::ZERO),
-            book: Book::new(),
+            book: Book::new(rule),
         };
         w.g.set_rng(&Xoshiro256::from_seed(7));
         w.g.turn_plan.cursor = step::id::MAIN1;
@@ -225,12 +228,15 @@ fn row(cx: &mut Cx<'_, '_>, slot: u16) -> Option<u8> {
     rows.find(|r| of(r.obj) == slot).map(|r| r.flags)
 }
 
+fn open(flags: Option<u8>) -> Option<bool> {
+    flags.map(|f| f & flag::OPEN != 0)
+}
+
 /// The creature's counter gives it power 3, so the artifact's ability can't be activated after that
 /// step alone: no packed row holds that, and the step is open.
 #[test]
 fn a_step_that_a_power_condition_feels_is_open() {
-    let (mut w, ember, relic) = World::new();
-    let open = |f: Option<u8>| f.map(|f| f & flag::OPEN != 0);
+    let (mut w, ember, relic) = World::new(CANT_ACTIVATE);
     // What the rules code does.
     let path = [Step {
         slot: ember,
@@ -254,4 +260,12 @@ fn a_step_that_a_power_condition_feels_is_open() {
         forget(None);
         assert_eq!(wrong, Some(false));
     }
+}
+
+/// Whether something can attack is nothing that a payment reads, so such a condition opens no step.
+#[test]
+fn a_power_condition_on_attacking_leaves_the_step_closed() {
+    let (mut w, ember, relic) = World::new(CANT_ATTACK);
+    let rows = w.with(|cx| [row(cx, ember), row(cx, relic)]);
+    assert_eq!(rows.map(open), [Some(false); 2]);
 }
