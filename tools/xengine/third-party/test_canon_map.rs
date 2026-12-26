@@ -3145,10 +3145,18 @@ fn resource_cap_prefers_non_mana_reserve_and_blocks_self_sac_double_use() {
         TapCost { perm: 0x11, taps_self: false, group: 1, others: Some((vec![0x10], 1, 1)) },
     ];
     let owed3 = Owed { generic: 3, ..Owed::default() };
-    assert!(!has_payable_plan_with_resources(&owed3, &[], &srcs2, &[], &sacs2, &SacReserve::default(), &[filter_rr], 20));
+    assert!(!has_payable_plan_with_resources(&owed3, &[], &srcs2, &[], &sacs2, &SacReserve::default(), &[filter_rr.clone()], 20));
+    // Both mana of one tap of 0x12 count beside that filter land for {1}{R}{R}: a unit is no conflict with its twin.
+    let twin = [
+        PaySource { source: 0x12, produces: c, opt: true, creature: false },
+        PaySource { source: EXTRA_REF, produces: c, opt: true, creature: false },
+    ];
+    let own = || TapCost { perm: 0x12, taps_self: true, group: 0, others: None };
+    let owed_1rr = Owed { colored: [0, 0, 0, 2, 0], generic: 1, ..Owed::default() };
+    assert!(has_payable_plan_with_resources(&owed_1rr, &[], &twin, &[own(), own()], &[], &SacReserve::default(), &[filter_rr], 20));
 }
 
-/// Conditional top-card moves (`looks_top_to_take`) and `K` skip records (`skipped_line`).
+/// Conditional top-card moves (`looks_top_to_take`) and `Z` skip records (`skipped_line`).
 #[test]
 fn looks_top_to_take_and_skipped_line() {
     for (text, want) in [
@@ -3162,9 +3170,9 @@ fn looks_top_to_take_and_skipped_line() {
         assert_eq!(looks_top_to_take(text), want, "{text}");
     }
     let line = skipped_line(3, 19, 1, 0x97, "top-take");
-    assert_eq!(line, "K\t3\t19\t1\t151\ttop-take");
+    assert_eq!(line, "Z\t3\t19\t1\t151\ttop-take");
     let mut s = Session::new(PolicyName::Fixed, 3, 1, 2, true);
     s.side(&line);
     let bare = Session::new(PolicyName::Fixed, 3, 1, 2, true);
-    assert_eq!(s.finish(0, 1).1, bare.finish(0, 1).1, "K record does not move the digest");
+    assert_eq!(s.finish(0, 1).1, bare.finish(0, 1).1, "Z record does not move the digest");
 }

@@ -179,10 +179,10 @@ pub fn left_out_line(game: u32, k: u32, turn: u16, seat: u8, rec: &OptRec, found
     format!("N\t{game}\t{k}\t{turn}\t{seat}\t{}\t{}\t{}\t{}\t{}", rec.kind, rec.source, rec.ability, u8::from(rec.kicked), u8::from(found))
 }
 
-/// Side record (`K`) for a prompt or option the adapter elides or drops without posing a canonical decision:
-/// `K\t<game>\t<k>\t<seat>\t<source>\t<reason>`. Never enters the rolling digest.
+/// Side record (`Z`) for a prompt or option the adapter elides or drops without posing a canonical decision:
+/// `Z\t<game>\t<k>\t<seat>\t<source>\t<reason>`. Never enters the rolling digest.
 pub fn skipped_line(game: u32, k: u32, seat: u8, source: u16, reason: &str) -> String {
-    format!("K\t{game}\t{k}\t{seat}\t{source}\t{reason}")
+    format!("Z\t{game}\t{k}\t{seat}\t{source}\t{reason}")
 }
 
 /// A card partner B's own data reads otherwise than gaussian's, whose game the glue works round: that card only, and only
@@ -2007,15 +2007,12 @@ fn cap_resource_sources(sources: &[PaySource], taps: &[TapCost], sacs: &[TapCost
                 }
             }
         }
-        for (i, t) in res.iter().enumerate() {
-            if t.others.is_none() && t.taps_self && t.perm != POOL_REF {
-                if busy.contains(&t.perm) {
-                    keep[i] = false;
-                } else {
-                    busy.push(t.perm);
-                }
-            }
+        // Only a reserved permanent loses its sources: its second unit or ability is no conflict with its first.
+        let own = |t: &TapCost| t.others.is_none() && t.taps_self && t.perm != POOL_REF;
+        for (i, t) in res.iter().enumerate().filter(|(_, t)| own(t)) {
+            keep[i] = !busy.contains(&t.perm);
         }
+        busy.extend(res.iter().filter(|t| own(t)).map(|t| t.perm));
         let mut seen: Vec<(u16, usize)> = Vec::new();
         for t in res {
             let Some((refs, count, each)) = &t.others else { continue };

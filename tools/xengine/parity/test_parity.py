@@ -915,6 +915,8 @@ class FollowAndPayFixtures(unittest.TestCase):
         trace = parity.parse_trace("a.tsv", self.HEAD + body + "J\t0\t3\t6129\t1\t160\n" * 2)
         game, plain = trace["games"][0], parity.parse_trace("a.tsv", self.HEAD + body)["games"][0]
         self.assertEqual(game["J"], [("J", 0, 3, 6129, 1, 160)] * 2)
+        skipped = parity.parse_trace("a.tsv", self.HEAD + body + "Z\t0\t3\t1\t160\ttop-take\n")
+        self.assertEqual(skipped["games"][0]["Z"], [("Z", 0, 3, 1, 160, "top-take")])
         self.assertEqual(game["stream"], plain["stream"])
         self.assertNotIn("worked_round", parity.compare_game(plain, plain))
         res = parity.compare_game(plain, game)

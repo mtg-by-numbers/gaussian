@@ -356,6 +356,11 @@ def _worked_round(f):
             _int(f[4], 0, 65535))
 
 
+def _skipped(f):
+    # A question or option the adapter left out: game, k, seat, source ref, reason.
+    return ("Z", _int(f[0], 0, 2**32 - 1), _int(f[1], 0, 2**32 - 1), _int(f[2], 0, 255), _int(f[3], 0, 65535), f[4])
+
+
 # tag -> (field counts after the tag, constructor). A tag whose count is a one
 # element tuple has exactly that many; a longer tuple allows the record's
 # optional trailing fields (`M`'s `offer`).
@@ -365,7 +370,7 @@ RECORDS = {"D": (9, _decision), "S": (3, _sync), "E": (6, _end), "X": (4, _excep
            "M": ((8, 9), _pay), "R": ((5, 6, 7), _shuffle),
            "Y": (tuple(range(3, 11)), _pools), "L": (tuple(range(3, 11)), _zones),
            "G": (5, _given), "N": (9, _left_out), "T": (7, _taken_back),
-           "J": (5, _worked_round)}
+           "J": (5, _worked_round), "Z": (5, _skipped)}
 
 
 def parse_line(line):
@@ -422,7 +427,7 @@ def parse_trace(path, text=None):
             raise ParseError(f"{path}:{no}: {e}") from None
         game = games.setdefault(rec[1], {
             "stream": [], "O": {}, "P": {}, "U": {}, "O_at": {}, "P_at": {}, "U_at": {},
-            "M": {}, "Y": {}, "L": {}, "R": [], "G": [], "N": [], "T": [], "J": [], "C": {}, "F": {}, "C_at": {}, "F_at": {}, "C_seq": [], "F_seq": [],
+            "M": {}, "Y": {}, "L": {}, "R": [], "G": [], "N": [], "T": [], "J": [], "Z": [], "C": {}, "F": {}, "C_at": {}, "F_at": {}, "C_seq": [], "F_seq": [],
         })
         if rec[0] == "M":
             # Side data like O, P and U: the payment a leader made, never part of the pair stream.
@@ -436,7 +441,7 @@ def parse_trace(path, text=None):
             # Side data: the seats' hands and libraries at the sync point of k, read only to name what differs.
             game["L"][rec[2]] = rec[3]
             continue
-        if rec[0] in ("R", "G", "N", "T", "J"):
+        if rec[0] in ("R", "G", "N", "T", "J", "Z"):
             # Side data too: a shuffle the leader made after the deal, an object a payment gave up, a play left out
             # of an option list, a play taken back, or a fault worked round, in order.
             game[rec[0]].append(rec)

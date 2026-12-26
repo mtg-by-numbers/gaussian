@@ -2509,7 +2509,7 @@ impl Canon {
     }
 
     /// Records and counts every prompt or option the adapter elides or drops without posing a decision:
-    /// writes one `K` side record with `reason` and increments `self.sess.elided`.
+    /// writes one `Z` side record with `reason` and increments `self.sess.elided`.
     pub(crate) fn note_skipped(&mut self, seat: u8, source: Option<ObjectId>, reason: &str) {
         let r = source.and_then(|s| self.refs.get(s)).unwrap_or(REF_NONE);
         self.sess.elided += 1;
