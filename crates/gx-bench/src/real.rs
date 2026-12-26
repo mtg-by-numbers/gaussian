@@ -225,6 +225,9 @@ impl Program for RealBook {
     fn ability(&self, card: u16, f: u8, i: u8) -> Option<Ability<'_>> {
         self.ability_printed(self.dfc.row_of(card, f), i)
     }
+    fn printed_ability_masks(&self, card: u16, f: u8) -> Option<([u8; 3], u8)> {
+        Some(self.flat.printed_ability_masks(self.dfc.row_of(card, f)))
+    }
     fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>> {
         let (card, i) = trig::printed_ability(routine)?;
         self.ability_row(card, i)

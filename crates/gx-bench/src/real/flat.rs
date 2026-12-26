@@ -103,6 +103,9 @@ struct FlatTrigger {
 /// flex-pip presence, and per-card feature bitsets.
 pub(super) struct FlatBook {
     ab_rows: Vec<RowSpan>,
+    /// Precomputed `([nonmana, mana, tap], own_count)` masks for printed
+    /// abilities `0..8` of each card row.
+    ab_masks: Vec<([u8; 3], u8)>,
     abilities: Vec<FlatAbility>,
     spells: Vec<FlatSpell>,
     tr_rows: Vec<RowSpan>,
@@ -177,6 +180,25 @@ impl FlatBook {
             .len()
             .saturating_sub(usize::from(r.granted_abilities)) as u16;
         self.ab_rows.push(RowSpan { off, own, total });
+        let mut masks = [0u8; 3];
+        let own_clamped = own.min(8) as u8;
+        for (ai, a) in r
+            .abilities
+            .iter()
+            .take(usize::from(own_clamped))
+            .enumerate()
+        {
+            let bit = 1u8 << ai;
+            if a.mana {
+                masks[1] |= bit;
+            } else {
+                masks[0] |= bit;
+            }
+            if a.tap {
+                masks[2] |= bit;
+            }
+        }
+        self.ab_masks.push((masks, own_clamped));
         for (ai, a) in r.abilities.iter().enumerate() {
             let (ops_off, ops_len) = push_slice(&mut self.ops, &a.ops);
             let (consts_off, consts_len) = push_consts(&mut self.consts, &a.adds, &a.words);
@@ -330,6 +352,7 @@ impl FlatBook {
         let (row_words, mask_words) = (n.div_ceil(64), (n + 1).div_ceil(64));
         let mut book = Self {
             ab_rows: Vec::with_capacity(n),
+            ab_masks: Vec::with_capacity(n),
             abilities: Vec::new(),
             spells: Vec::with_capacity(n),
             tr_rows: Vec::with_capacity(n),
@@ -443,6 +466,15 @@ impl FlatBook {
         let span = *self.ab_rows.get(usize::from(card).checked_sub(1)?)?;
         (u16::from(i) < span.own)
             .then(|| self.build_ability(card, span.off as usize + usize::from(i), i))?
+    }
+
+    #[inline]
+    pub(super) fn printed_ability_masks(&self, card: u16) -> ([u8; 3], u8) {
+        usize::from(card)
+            .checked_sub(1)
+            .and_then(|i| self.ab_masks.get(i))
+            .copied()
+            .unwrap_or(([0; 3], 0))
     }
 
     #[inline]
