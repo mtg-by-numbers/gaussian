@@ -400,3 +400,46 @@ fn what_an_open_step_gives_up_was_begun_before() {
         assert_eq!(told.answer, says, "{green} {taps}");
     }
 }
+
+/// Obj 0 has two abilities: "Tap an untapped permanent you control, sacrifice this: add {W}", which can tap
+/// Obj 0 itself, and "{W}: add {G}{G}". The second is begun, the first pays for it, and it gives {G}{G} (CR
+/// 113.7a, 602.2b, 605.3a): that Obj 0 was tapped before it left says nothing of its other ability.
+#[test]
+fn a_source_tapped_and_given_up_had_its_other_ability_begun() {
+    let mut seat = Seat::NONE;
+    seat.objs = 1;
+    seat.field = 0b1;
+    seat.card = 0b1;
+    seat.yields = 2;
+    seat.add[0].words[0] = w_word(W, 1);
+    seat.add[1].words[0] = w_word(G, 2);
+    seat.fees = 1;
+    seat.fee[0].pips[usize::from(W)] = 1;
+    seat.picks = 1;
+    seat.pick[0] = 0b1;
+    seat.rows = 2;
+    seat.row[0] = Row {
+        obj: 0,
+        add: 1,
+        pick: 1,
+        n: 1,
+        flags: (Goes::Yard as u8) << flag::OWN,
+        ..Row::default()
+    };
+    seat.row[1] = Row {
+        obj: 0,
+        ability: 1,
+        add: 2,
+        fee: 1,
+        ..Row::default()
+    };
+    let state = State {
+        field: 0b1,
+        ..State::default()
+    };
+    for (green, says) in [(2, Answer::Yes), (3, Answer::No)] {
+        let play = empty_play([0, 0, 0, 0, green, 0, 0, 0]);
+        let (b, w, _) = run_case(&seat, &state, &play, false);
+        assert_eq!((b, w), (says, says), "{green}");
+    }
+}
