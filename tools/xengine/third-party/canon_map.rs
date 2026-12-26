@@ -3379,6 +3379,23 @@ pub fn guards_another(kind: &str, me: u8) -> bool {
     kind.contains("to: Object(") || kind.contains("to: Player(") && !kind.contains(&format!("to: Player(PlayerId({me}))"))
 }
 
+/// Whether `text` has a conditional top-card take ("look at / reveal the top card of your library.
+/// If it's ..., you may ... into your hand / onto the battlefield"; CR 608.2c-d, 701.20e):
+/// `Some(has_followup_may)` where `true` means a second "you may" follows in the same ability.
+pub fn looks_top_to_take(text: &str) -> Option<bool> {
+    text.lines().find_map(|l| {
+        let l = l.to_ascii_lowercase();
+        let (_, rest) = l.split_once("look at the top card of your library").or_else(|| l.split_once("reveal the top card of your library"))?;
+        let (_, cond) = rest.split_once("if it's ")?;
+        let (head, may) = cond.split_once("you may ")?;
+        if head.contains('.') {
+            return None;
+        }
+        let first = may.split_once('.').map_or(may, |(s, _)| s);
+        (first.contains("into your hand") || first.contains("onto the battlefield")).then(|| may.contains("you may "))
+    })
+}
+
 /// What a permanent's own text says about how it enters (CR 614.1c, 614.1d), where that is all it says about it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OwnEntry {
@@ -3386,6 +3403,8 @@ pub enum OwnEntry {
     XCounters,
     /// "Enters tapped unless" and a condition that asks nothing.
     TappedUnless,
+    /// "Enters with <n> <kind> counter(s) on it if <cond>" (0=+1/+1, 1=-1/-1, 2=loyalty, 3=charge).
+    CountersIf(u8),
 }
 
 /// The [`OwnEntry`] of `text`; `None` for any other text, or one with a second clause about entering.
@@ -3395,13 +3414,45 @@ pub fn own_entry(text: &str) -> Option<OwnEntry> {
         l.contains(" enters with ") || l.contains(" enters tapped") || l.contains(" enters as ") || l.contains("enter as ") || l.starts_with("as ") && l.contains(" enters")
     });
     let Some((line, None)) = about.next().map(|l| (l, about.next())) else { return None };
+    let asks = ["you may", "you pay", "you reveal", "you discard", "you sacrifice", "you exile", "you return"];
     if let Some((_, rest)) = line.split_once(" enters with x ") {
         let end = [" counters on it.", " counters on him.", " counters on her."].iter().find_map(|e| rest.strip_suffix(e))?;
         return (!end.contains(['.', ',', '('])).then_some(OwnEntry::XCounters);
     }
+    if let Some((_, rest)) = line.split_once(" enters with ") {
+        let (before, cond) = rest.split_once(" counter on it if ").or_else(|| rest.split_once(" counters on it if "))?;
+        if !cond.ends_with('.') || asks.iter().any(|a| cond.contains(a)) {
+            return None;
+        }
+        let kind = ["+1/+1", "-1/-1", "loyalty", "charge"].iter().position(|k| before.ends_with(k))?;
+        return Some(OwnEntry::CountersIf(kind as u8));
+    }
     let (_, unless) = line.split_once(" enters tapped unless ")?;
-    let asks = ["you may", "you pay", "you reveal", "you discard", "you sacrifice", "you exile", "you return"];
     (unless.ends_with('.') && !asks.iter().any(|a| unless.contains(a))).then_some(OwnEntry::TappedUnless)
+}
+
+/// Whether an `OwnEntry::TappedUnless` condition is met from the controller's other battlefield permanents
+/// (CR 614.1c, 616.1), for when another tapper also taps the permanent on a probe copy.
+pub fn tapped_unless_met(text: &str, other_lands: usize, has_subtype: impl Fn(&str) -> bool) -> bool {
+    let text = text.to_ascii_lowercase();
+    let Some(unless) = text.lines().find_map(|l| l.split_once(" enters tapped unless ").and_then(|(_, u)| u.strip_suffix('.'))) else {
+        return false;
+    };
+    match unless {
+        "you control two or fewer other lands" => other_lands <= 2,
+        "you control two or more other lands" => other_lands >= 2,
+        _ => unless.strip_prefix("you control ").is_some_and(|rest| {
+            fn word(p: &str) -> Option<&str> {
+                p.strip_prefix("a ").or_else(|| p.strip_prefix("an ")).filter(|w| !w.is_empty() && w.bytes().all(|b| b.is_ascii_alphabetic()))
+            }
+            rest.split(" or ").all(|p| word(p).is_some())
+                && rest.split(" or ").filter_map(word).any(|w| {
+                    let mut b = w.as_bytes().to_vec();
+                    b[0] = b[0].to_ascii_uppercase();
+                    std::str::from_utf8(&b).is_ok_and(&has_subtype)
+                })
+        }),
+    }
 }
 
 /// Follow-up `May` / `ChooseReplacement` answers owed to partner B after a `REPLACE` decision with

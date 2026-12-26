@@ -3204,3 +3204,54 @@ fn combat_division_line_formats_divisions_as_side_data() {
     let bare = Session::new(PolicyName::Fixed, 7, 1, 2, true);
     assert_eq!(s.finish(0, 1).1, bare.finish(0, 1).1, "side data does not move the digest");
 }
+
+/// Conditional top-card look/reveal moves (`looks_top_to_take`, CR 608.2c-d, 701.20e): identifies the
+/// conditional "if it's ..., you may ... into your hand / onto the battlefield" form and whether a second
+/// "you may" follows; unconditional look-and-move or reveal-only stays `None` (must still be asked).
+#[test]
+fn looks_top_to_take_classifies_conditional_top_moves() {
+    for (text, want) in [
+        ("{3}, {T}: Look at the top card of your library. If it's a Mount card, you may reveal it and put it into your hand. If you don't put it into your hand, you may put it on the bottom of your library.", Some(true)),
+        ("Whenever this creature becomes tapped, look at the top card of your library. If it's a land card, you may reveal it and put it into your hand. If you don't put the card into your hand, you may put it into your graveyard.", Some(true)),
+        ("Whenever this creature or another Elemental you control enters, look at the top card of your library. If it's a land card, you may put it onto the battlefield tapped. If you don't put the card onto the battlefield, put it into your hand.", Some(false)),
+        ("Whenever this Vehicle attacks, look at the top card of your library. If it's a land card, you may put it onto the battlefield tapped.", Some(false)),
+        ("When this enters, reveal the top card of your library. If it's a Goblin card, you may put it into your hand.", Some(false)),
+        ("Look at the top card of your library. You may put it on the bottom of your library.", None),
+        ("Look at the top card of your library. You may put that card into your graveyard.", None),
+        ("Look at the top card of your library. If it's a land card, you may reveal it.", None),
+        ("Whenever this attacks, you may draw a card.", None),
+    ] {
+        assert_eq!(looks_top_to_take(text), want, "{text}");
+    }
+}
+
+/// Conditional own-entry counters (`OwnEntry::CountersIf`) and `"enters tapped unless"` conditions
+/// evaluated beside another tapper (`tapped_unless_met`, CR 614.1c, 616.1): unmet or unknown conditions stay askable.
+#[test]
+fn own_entry_conditional_counters_and_tapped_unless_met() {
+    use OwnEntry::*;
+    for (text, want) in [
+        ("Flying\nThis creature enters with a +1/+1 counter on it if a creature died this turn.\nPlot {1}{B}", Some(CountersIf(0))),
+        ("This creature enters with two -1/-1 counters on it if you cast it from your hand.", Some(CountersIf(1))),
+        ("This enters with a loyalty counter on it if an opponent lost life this turn.", Some(CountersIf(2))),
+        ("This artifact enters with a charge counter on it if you control an artifact.", Some(CountersIf(3))),
+        ("This creature enters with a +1/+1 counter on it.", None),
+        ("This creature enters with a +1/+1 counter on it if you pay {2}.", None),
+        ("This creature enters with a shield counter on it if a creature died this turn.", None),
+    ] {
+        assert_eq!(own_entry(text), want, "{text}");
+    }
+    let mtn = "This land enters tapped unless you control a Mountain.\n{T}: Add {R}.";
+    assert!(tapped_unless_met(mtn, 1, |s| s == "Mountain"));
+    assert!(!tapped_unless_met(mtn, 1, |s| s == "Plains" || s == "Mount"));
+    let check = "This land enters tapped unless you control a Plains or an Island.";
+    assert!(tapped_unless_met(check, 1, |s| s == "Island"));
+    assert!(!tapped_unless_met(check, 1, |s| s == "Swamp"));
+    let fast = "This land enters tapped unless you control two or fewer other lands.";
+    assert!(tapped_unless_met(fast, 2, |_| false));
+    assert!(!tapped_unless_met(fast, 3, |_| false));
+    let slow = "This land enters tapped unless you control two or more other lands.";
+    assert!(tapped_unless_met(slow, 2, |_| false));
+    assert!(!tapped_unless_met(slow, 1, |_| false));
+    assert!(!tapped_unless_met("This land enters tapped unless an opponent has 13 or less life.", 0, |_| true));
+}

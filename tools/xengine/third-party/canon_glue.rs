@@ -929,19 +929,30 @@ fn yes_empties_graveyard(game: &Game, me: PlayerId, request: &Request) -> bool {
     copy.answer(request.id, request.player, Answer::Yes).is_err() || any_left(&cards(game), &cards(&copy))
 }
 
-/// The land on top of `me`'s library that a "look at the top card of your library. If it's a land card, you may put it
-/// onto the battlefield" of `source` would move (CR 701.20a, 608.2d): `None` for another card text, an empty library or a
-/// top card that is no land (gaussian poses nothing for it, and the answer stays partner B's ordinary one).
-fn looked_land(game: &Game, me: PlayerId, source: ObjectId) -> Option<ObjectId> {
-    let top = game.state.library_cards(me).next()?;
-    (looks_to_battlefield(game, source) && game.chars(top).types.has(CardType::Land)).then_some(top)
-}
-
-/// Whether `source`'s text is "look at the top card of your library. If it's a land card, you may put it onto the
-/// battlefield" (CR 701.20a, 608.2d).
-fn looks_to_battlefield(game: &Game, source: ObjectId) -> bool {
-    let text = game.cards.get(game.state.obj(source).card).text.to_ascii_lowercase();
-    text.contains("look at the top card of your library") && text.contains("onto the battlefield")
+/// Whether answering `request` with yes and no leaves the same board, library order, and next request kind
+/// for a conditional top-card take (`looks_top_to_take` or `RevealChosenTypeToHand`; CR 608.2c-d, 701.20e):
+/// when the top card does not match, yes changes nothing and gaussian asks nothing.
+fn no_op_top_take(game: &Game, me: PlayerId, request: &Request, source: ObjectId, verb: Option<&str>) -> bool {
+    let followup = match verb {
+        Some("RevealChosenTypeToHand") => false,
+        _ => match looks_top_to_take(game.cards.get(game.state.obj(source).card).text) {
+            Some(f) => f,
+            None => return false,
+        },
+    };
+    let (mut yes, mut no) = (game.clone(), game.clone());
+    if yes.answer(request.id, me, Answer::Yes).is_err() || no.answer(request.id, me, Answer::No).is_err() {
+        return false;
+    }
+    if followup
+        && game.state.library_cards(me).next().is_some()
+        && !matches!(no.pending(), Some(r) if r.player == me && matches!(&r.kind, RequestKind::May { source: s, .. } if *s == source))
+    {
+        return false;
+    }
+    !crate::canon_choose::state_mutated(&yes, &no)
+        && yes.state.library_cards(me).eq(no.state.library_cards(me))
+        && yes.pending().map(|r| std::mem::discriminant(&r.kind)) == no.pending().map(|r| std::mem::discriminant(&r.kind))
 }
 
 /// The card an "exile the top card ... you may cast it" of `source` exiled (CR 701.13, 601.2): the newest object in either
@@ -958,13 +969,6 @@ fn exiled_to_cast(game: &Game, me: PlayerId, source: ObjectId) -> Option<ObjectI
 /// Whether `card` is in an exile zone (a permanent or a spell is not: its `may` is about something else).
 fn in_exile(game: &Game, card: ObjectId) -> bool {
     game.state.zone(Zone::exile(game.state.obj(card).owner)).contains(&card)
-}
-
-/// Whether answering `request` with yes puts a card into `me`'s hand, on a copy of the game.
-fn yes_fills_hand(game: &Game, me: PlayerId, request: &Request) -> bool {
-    let hand = |g: &Game| g.state.zone(Zone::hand(me)).len();
-    let mut copy = game.clone();
-    copy.answer(request.id, me, Answer::Yes).is_ok() && hand(&copy) > hand(game)
 }
 
 /// Whether cast `o`, whose target's mana value is its `{X}`, has a target with `X` announced as `x` (CR 601.2b, 601.2c):
@@ -1153,6 +1157,7 @@ fn steps_on_offer(game: &Game, options: &[ActionOption]) -> Vec<(PayStep, Answer
             },
             (ActionKind::TapToPay, Some(s)) => (2, tap_pays(game, s)),
             (ActionKind::ExileToPay, _) => (3, 0),
+            (ActionKind::ConfirmCasting, _) => (4, 0),
             _ => continue,
         };
         let text = o.source.map_or("", |s| game.cards.get(game.state.obj(s).card).text);
@@ -1221,6 +1226,11 @@ fn pays(game: &Game, fixed: &mut Policy, me: PlayerId, mut open: Vec<(Game, bool
                 let Some(o) = find(options, ActionKind::IncreaseX) else { continue };
                 next.push(Answer::Act(Action::of(o)));
             }
+            RequestKind::PayCosts { announcing: true, options, least, most, .. }
+                if o.is_none() && request.player == me && find(options, ActionKind::ConfirmCasting).is_none() =>
+            {
+                next.extend((*least..=(*most).min(MAX_X)).rev().map(Answer::Announce));
+            }
             RequestKind::PayCosts { announcing: false, remaining, options, .. } if request.player == me => {
                 if kick {
                     continue;
@@ -1240,7 +1250,7 @@ fn pays(game: &Game, fixed: &mut Policy, me: PlayerId, mut open: Vec<(Game, bool
                 steps.sort_by_key(|s| std::cmp::Reverse(s.0.0));
                 next.extend(steps.into_iter().map(|s| s.1));
             }
-            RequestKind::ChooseModes { additional_cost: true, eligible, count: 1, .. } if o.is_none() && request.player == me => {
+            RequestKind::ChooseModes { eligible, count: 1, .. } if o.is_none() && request.player == me => {
                 next.extend(eligible.iter().map(|&m| Answer::Modes(vec![m])));
             }
             _ => next.push(crate::decide(&copy, fixed, request, &mut GameStats::default())),
@@ -4324,9 +4334,14 @@ impl Canon {
             RequestKind::May { purpose: Purpose::Ask(q), .. } if is_endure(q.verb, q.ask) => {
                 if decide_endure(&mut self.sess, me.0, &at(game)) { Answer::Yes } else { Answer::No }
             }
-            // "You may reveal it" of a card looked at, where it is not one that may be: partner B asks either way, gaussian
-            // only when there is something to reveal (CR 608.2d).
-            RequestKind::May { purpose: Purpose::Ask(q), .. } if q.verb == "RevealChosenTypeToHand" && !yes_fills_hand(game, me, request) => Answer::No,
+            // Conditional top-card take ("look at / reveal the top card... if it's ..., you may ..."):
+            // when the top card does not match, yes changes nothing and gaussian asks nothing (CR 608.2c-d, 701.20e).
+            RequestKind::May { purpose, source }
+                if !matches!(purpose, Purpose::Cast | Purpose::CastFree | Purpose::CastFoundOrHand | Purpose::CastForMadness)
+                    && no_op_top_take(game, me, request, *source, match purpose { Purpose::Ask(q) => Some(q.verb), _ => None }) =>
+            {
+                Answer::No
+            }
             // A land that may reveal a card of its types as it enters (CR 614.1c): gaussian's entry choice,
             // `MODE` 0 reveal, 1 enter tapped, asked only when the hand holds such a card.
             RequestKind::May { purpose: Purpose::Optional, source, .. }
@@ -4357,21 +4372,13 @@ impl Canon {
                     Answer::No
                 }
             }
-            // A free cast whose additional cost can't be paid is none: partner B asks either way (CR 601.2h, 608.2d).
-            RequestKind::May { purpose: Purpose::CastFree | Purpose::CastFoundOrHand, source }
+            // A cast offered while resolving that cannot be paid or completed is none (CR 601.2h, 608.2d).
+            RequestKind::May { purpose: Purpose::CastFree | Purpose::CastFoundOrHand | Purpose::Cast, source }
                 if !free_cast_pays(game, p, request, *source, &mut self.tried) =>
             {
                 self.sess.elided += 1;
                 Answer::No
             }
-            // "Look at the top card of your library. If it's a land card, you may put it onto the battlefield" (CR 701.20a,
-            // 608.2d): the subject is the land on top, so gaussian's pick list of it and `DONE`, not `YES` / `NO`.
-            RequestKind::May { purpose: Purpose::Optional, source } if let Some(land) = looked_land(game, me, *source) => {
-                self.may_object(game, me, land)
-            }
-            // The same text with no land on top (or an empty library): the condition is false, so there is nothing to
-            // choose (CR 608.2c, 701.20a); partner B asks the "may" before it reads the condition, gaussian does not ask.
-            RequestKind::May { purpose: Purpose::Optional, source } if looks_to_battlefield(game, *source) => Answer::No,
             // "Exile the top card ... you may cast it" (CR 601.2, 608.2d): partner B asks with the exiled card itself as the
             // source, the one object the cast would move, so gaussian's pick list of it and `DONE`. Glue not compiled by the seat.
             RequestKind::May { purpose: Purpose::CastFree, source }
