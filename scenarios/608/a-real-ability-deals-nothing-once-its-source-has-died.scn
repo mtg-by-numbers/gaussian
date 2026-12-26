@@ -1,0 +1,51 @@
+# A real creature (Oracle id 9216c2e5-4cfe-4945-b45f-20a1e0d308a0) has an
+# ability that makes it and an attacking creature hurt each other, provided it
+# is still in play itself. The ability waits on the stack until both seats have
+# passed (CR 608.1). Destroyed before that, its source is on the battlefield no
+# longer (CR 400.7), so its instruction does nothing (CR 608.2c).
+scenario a-real-ability-deals-nothing-once-its-source-has-died
+cites 608.1
+source cr-rule 608.1
+seats 2
+format duel
+tag activate condition oracle
+def "Wood Giant" oracle 9216c2e5-4cfe-4945-b45f-20a1e0d308a0
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p2 battlefield "Wood Giant" as @giant
+card p1 battlefield "Ash Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p2 battlefield "Stand-in Forest" as @f1
+card p2 battlefield "Stand-in Forest" as @f2
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @bear p2
+p1 pass
+p2 activate @f1
+p2 activate @f2
+p2 activate @giant ability 0 target @bear
+
+[expect]
+count p2 stack 1
+
+[actions]
+p2 op DESTROY @giant
+p2 pass
+
+[expect]
+count p2 stack 1
+
+[actions]
+p1 pass
+
+[expect]
+zone @giant graveyard
+count p2 stack 0
+zone @bear battlefield
+damage @bear 0

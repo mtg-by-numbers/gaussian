@@ -1,0 +1,33 @@
+# The same real creature (Oracle id b6a50858-a013-4703-a9d7-5b69ef9bd9ae)
+# destroyed in response to its upkeep ability: the ability asks again whether
+# it is on the battlefield (CR 603.4, 608.2a); the card in the graveyard is a
+# new object (CR 400.7), so nothing returns, the creature itself included.
+scenario a-battlefield-trigger-whose-source-died-does-not-return-it
+cites 608.2a
+source cr-rule 608.2a
+seats 2
+format duel
+tag trigger oracle
+def "Tin Porter" oracle b6a50858-a013-4703-a9d7-5b69ef9bd9ae
+
+[setup]
+card p1 battlefield "Tin Porter" as @live
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 end
+
+[actions]
+p2 pass-to p1 upkeep
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 op DESTROY @live
+p1 pass
+p2 pass
+
+[expect]
+zone @live graveyard
+count p1 stack 0
+decision p1 priority

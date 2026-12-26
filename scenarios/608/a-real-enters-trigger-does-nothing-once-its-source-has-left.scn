@@ -1,0 +1,47 @@
+# A real creature (Oracle id e79e67db-3f2e-4002-9e6c-8f06ca9d8af4) says: when it
+# enters, if it is on the battlefield, it and a creature an opponent controls
+# deal damage to each other. The condition is tested again as the ability
+# resolves (CR 608.2a). It went back to its owner's hand in response, so it is on
+# the battlefield no longer (CR 400.7), whatever it last was there, and the other
+# creature is dealt nothing.
+scenario a-real-enters-trigger-does-nothing-once-its-source-has-left
+cites 608.2a
+source cr-rule 608.2a
+seats 2
+format duel
+tag trigger condition oracle
+def "Frost Ape" oracle e79e67db-3f2e-4002-9e6c-8f06ca9d8af4
+def "Tide Return" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Frost Ape" as @ape
+card p2 hand "Tide Return" as @return
+card p2 battlefield "Ash Bear" as @bear
+mana p1 {2}{R}{R}
+mana p2 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ape
+p1 pass
+p2 pass
+p1 choose target @bear
+p1 pass
+p2 cast @return target @ape
+p2 pass
+p1 pass
+
+[expect]
+zone @ape hand
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @bear battlefield
+damage @bear 0

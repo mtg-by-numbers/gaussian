@@ -1,0 +1,59 @@
+# A real creature card (Oracle id 9be31785-2975-424f-aada-25ee2a0bf6d8) whose
+# upkeep ability works in its owner's graveyard, "if this card is in your
+# graveyard": that is asked again as it resolves (CR 603.4, 608.2a). p1's is
+# exiled in response; it is a new object (CR 400.7) in another zone, so no
+# discard is offered. p2's stays, so p2 may discard and returns it.
+scenario a-graveyard-trigger-whose-card-left-in-response-does-nothing
+cites 608.2a
+source cr-rule 608.2a
+seats 2
+format duel
+tag trigger oracle
+def "Mire Bug" oracle 9be31785-2975-424f-aada-25ee2a0bf6d8
+def "Yard Sweeper" oracle 1573f7f9-672c-421a-b1ac-3d0d8aea59ca
+
+[setup]
+card p1 graveyard "Mire Bug" as @bug
+card p2 graveyard "Mire Bug" as @other
+card p1 battlefield "Yard Sweeper" as @sweeper
+card p1 hand "Filler Card" as @kept
+card p2 hand "Filler Card" as @paid
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 end
+
+[actions]
+p2 pass-to p1 upkeep
+p1 activate @sweeper target p1
+p1 pass
+p2 pass
+
+[expect]
+zone @bug exile
+count p1 stack 1
+decision p1 priority
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 0
+zone @kept hand
+zone @bug exile
+decision p1 priority
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @paid
+
+[expect]
+zone @other hand
+zone @paid graveyard
