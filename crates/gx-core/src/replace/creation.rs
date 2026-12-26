@@ -12,7 +12,7 @@
 use super::phase1::{answer_row, apply_one, unasked};
 use super::{
     Bits, Chosen, DECLINE, EMPTY, Phase1, Reads, ReplError, Rows, decider_in, each_token, narrow,
-    probe, rider,
+    probe,
 };
 use crate::act::entering::late;
 use crate::act::shuffle::ShuffleSource;
@@ -208,14 +208,10 @@ fn take<G: EmitStore + Source + ?Sized>(
         if !repl_index::has(&met, i) {
             continue;
         }
-        let done = if let Some(c) = answer {
-            answer_row(reads, idx, ch, rows, (r, &met, c), shuf)?
+        if let Some(c) = answer {
+            answer_row(reads, idx, ch, rows, (r, &met, c), shuf)?;
         } else {
-            apply_one(reads.g, (idx, ch), rows, (r, i, 0), shuf)?;
-            Some(i)
-        };
-        if done.is_some() {
-            rider::after(reads.g, reads.prog, ch, (idx, rows), r, &idx.entry(i))?;
+            apply_one(reads.g, reads.prog, (idx, ch), rows, (r, i, 0), shuf)?;
         }
         if one {
             return Ok(());

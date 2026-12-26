@@ -16,6 +16,7 @@ use crate::act::entering::late::{self, Late};
 use crate::act::shuffle::ShuffleSource;
 use gx_state::event::emit::patch::patch_from_row;
 use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_view::ce::part::Program;
 use gx_view::derive::{Buffer, Source, View};
 use gx_view::repl_index::{self, Bits, ReplIndex, flags};
 
@@ -128,19 +129,11 @@ fn phase1_pass<G: EmitStore + Source + ?Sized>(
         let (ap, rs) = (rows.applied_of(cursor), drawn::staged(rows, cursor, &ev));
         let cand = probe(g, pcx.prog, &idx, &ch, &ev, &ap, rs);
         if let Some(c) = chosen.take() {
-            if let Some(i) = answer_row(
-                &mut Reads {
-                    g: &mut *g,
-                    prog: pcx.prog,
-                },
-                &idx,
-                &ch,
-                rows,
-                (cursor, &cand, c),
-                shuf,
-            )? {
-                rider::after(g, pcx.prog, &ch, (&idx, rows), cursor, &idx.entry(i))?;
-            }
+            let r = &mut Reads {
+                g: &mut *g,
+                prog: pcx.prog,
+            };
+            answer_row(r, &idx, &ch, rows, (cursor, &cand, c), shuf)?;
             continue;
         }
         let cand = alike::still(&idx, &ev, cand);
@@ -161,8 +154,7 @@ fn phase1_pass<G: EmitStore + Source + ?Sized>(
         };
         let ic = (&idx, &ch);
         if let Some((i, amount)) = lone(reads, ic, rows, cursor, (first, &e, &sub, n), cant) {
-            apply_one(g, (&idx, &ch), rows, (cursor, i, amount), shuf)?;
-            rider::after(g, pcx.prog, &ch, (&idx, rows), cursor, &idx.entry(i))?;
+            apply_one(g, pcx.prog, (&idx, &ch), rows, (cursor, i, amount), shuf)?;
             continue;
         }
         // A lone entry its affected object's owner decides (903.9b) asks
@@ -321,7 +313,7 @@ fn protected<G: EmitStore + Source + ?Sized>(
     if repl_index::is_empty(&cand) {
         if let Some(i) = protection::unasked(g, idx, &all) {
             *chosen = None;
-            apply_one(g, (idx, ch), rows, (cursor, i, 0), shuf)?;
+            apply_one(g, pcx.prog, (idx, ch), rows, (cursor, i, 0), shuf)?;
             return Ok(Prot::Done);
         }
         noted::protection(rows, cursor, pcx.prog)?;
@@ -348,9 +340,7 @@ fn protected<G: EmitStore + Source + ?Sized>(
         g: &mut *g,
         prog: pcx.prog,
     };
-    if let Some(i) = answer_row(r, idx, ch, rows, (cursor, &cand, c), shuf)? {
-        rider::after(g, pcx.prog, ch, (idx, rows), cursor, &idx.entry(i))?;
-    }
+    answer_row(r, idx, ch, rows, (cursor, &cand, c), shuf)?;
     Ok(Prot::Done)
 }
 
@@ -475,9 +465,7 @@ fn answer_own<G: EmitStore + Source + ?Sized>(
             .ok_or(ReplError::NotCandidate(c.entry));
     }
     let n0 = rows.n;
-    if let Some(i) = answer_row(reads, idx, ch, rows, (cursor, cand, c), shuf)? {
-        rider::after(reads.g, reads.prog, ch, (idx, rows), cursor, &idx.entry(i))?;
-    }
+    answer_row(reads, idx, ch, rows, (cursor, cand, c), shuf)?;
     if rows.n < n0 {
         rows.result &= !result::OWN_APPLIED;
     }
@@ -505,8 +493,14 @@ fn decide_own<G: EmitStore + Source + ?Sized>(
     };
     if let Some((i, amount)) = lone {
         let n0 = rows.n;
-        apply_one(reads.g, (idx, ch), rows, (cursor, i, amount), shuf)?;
-        rider::after(reads.g, reads.prog, ch, (idx, rows), cursor, &idx.entry(i))?;
+        apply_one(
+            reads.g,
+            reads.prog,
+            (idx, ch),
+            rows,
+            (cursor, i, amount),
+            shuf,
+        )?;
         if rows.n < n0 {
             rows.result &= !result::OWN_APPLIED;
         }
@@ -562,7 +556,7 @@ pub(super) fn answer_row<G: EmitStore + Source + ?Sized>(
     rows: &mut Rows<'_>,
     (at, cand, c): (usize, &Bits, Chosen),
     shuf: Option<&dyn ShuffleSource>,
-) -> Result<Option<usize>, ReplError> {
+) -> Result<(), ReplError> {
     let (sub, _) = narrow(idx, cand);
     let i = usize::from(c.entry & !DECLINE);
     if !repl_index::has(&sub, i) || !shield_answer_ok(reads, idx, ch, rows, (at, &sub), i, c) {
@@ -580,25 +574,35 @@ pub(super) fn answer_row<G: EmitStore + Source + ?Sized>(
         if gx_state::mutant::on("token-may-declined-applies")
             && repl_index::routine::is_token_rider(idx.entry(i).routine)
         {
-            return Ok(Some(i));
+            return rider::after(reads.g, reads.prog, ch, (idx, rows), at, &idx.entry(i));
         }
-        return Ok(None);
+        return Ok(());
     }
-    apply_one(reads.g, (idx, ch), rows, (at, i, c.amount), shuf)?;
-    Ok(Some(i))
+    apply_one(
+        reads.g,
+        reads.prog,
+        (idx, ch),
+        rows,
+        (at, i, c.amount),
+        shuf,
+    )
 }
 
-/// [`apply_entry`], or its chance twin for a coin or die roll when `shuf` is given (CR 705.3, 706.2).
+/// [`apply_entry`], or its chance twin for a coin or die roll when `shuf` is given (CR 705.3,
+/// 706.2), and its follow-up ([`rider::after`]).
 #[inline(always)]
 pub(super) fn apply_one<G: EmitStore + Source + ?Sized>(
     g: &mut G,
+    prog: &dyn Program,
     (idx, ch): (&ReplIndex<'_>, &View<'_>),
     rows: &mut Rows<'_>,
     (at, i, amount): (usize, usize, u8),
     shuf: Option<&dyn ShuffleSource>,
 ) -> Result<(), ReplError> {
     if shuf.is_some() && rows.ev.get(at).is_some_and(|e| e.kind == K::Chance as u8) {
-        return super::chance::apply_entry(g, idx, rows, (at, i), shuf);
+        super::chance::apply_entry(g, idx, rows, (at, i), shuf)?;
+    } else {
+        apply_entry(g, idx, ch, rows, at, i, amount)?;
     }
-    apply_entry(g, idx, ch, rows, at, i, amount)
+    rider::after(g, prog, ch, (idx, rows), at, &idx.entry(i))
 }
