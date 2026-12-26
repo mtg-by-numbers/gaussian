@@ -17,9 +17,9 @@ use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op as Instr;
 use gx_prog::spell::{On, Spell, Trigger, seat, this};
 use gx_state::event::emit::{
-    CREATE_TOKEN, GROUP_LKI_BIT, ability_group, ability_group_word_offset, pflag,
+    CREATE_TOKEN, GROUP_LKI_BIT, ability_group, lone_group_word, pflag,
 };
-use gx_state::event::{EmitStore, Event, open_mark, rollback, stack_word};
+use gx_state::event::{EmitStore, Event, open_mark, rollback};
 use gx_state::journal::{Full, FullLog, Journal, NoJournal, Undo};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
@@ -462,7 +462,7 @@ fn stack_forward_group_mixed_live_and_departed_members() {
 /// CR 608.2h, 113.7a: permanent `A` triggers on itself entering (`stack_source == A`
 /// AND `EventGroup == [A]`); destroying `A` while the trigger is on the stack
 /// gives the ability an `Lki` row of its own (`cast_flags & LKI_MASK`) while
-/// `emit_group_snaps` sets `GROUP_LKI_BIT` on the run's one group word, and
+/// `emit_group_snaps` sets `GROUP_LKI_BIT` in its `choice_at`, and
 /// `PopStack` frees every row cleanly.
 #[test]
 fn same_batch_source_and_group_member_departure_sets_the_row_and_group_lki_bit() {
@@ -489,10 +489,8 @@ fn same_batch_source_and_group_member_departure_sets_the_row_and_group_lki_bit()
     assert_eq!(w.stack_len(), 1);
 
     let trig_slot = usize::from(w.stack_top());
-    assert_eq!(
-        ability_group_word_offset(&w.g.slots, &w.g.choices, trig_slot),
-        Some(0)
-    );
+    // A group of one takes no choice word: `choice_at` names its entry (#6576).
+    assert!(lone_group_word(w.g.slots[trig_slot].choice_at).is_some());
     assert!(
         !ability_group(&w.g.slots, &w.g.choices, trig_slot)
             .unwrap()
@@ -507,24 +505,46 @@ fn same_batch_source_and_group_member_departure_sets_the_row_and_group_lki_bit()
 
     let row = ability_lki_row(&w, trig_slot).expect("the ability holds the source's row");
     assert_eq!(w.g.lki[row].old, self_bf.to_u32());
-    assert_eq!(
-        ability_group_word_offset(&w.g.slots, &w.g.choices, trig_slot),
-        Some(0),
-        "the group word stays the run's only word"
-    );
-    let (cfirst, count) = stack_word::run(w.g.slots[trig_slot].choice_at).unwrap();
-    assert_eq!(count, 1, "no source image in choices");
-    assert_ne!(
-        w.g.choices[cfirst] & GROUP_LKI_BIT,
-        0,
-        "GroupLki set GROUP_LKI_BIT on the group word"
-    );
+    let word = lone_group_word(w.g.slots[trig_slot].choice_at).expect("still a lone object");
+    assert_ne!(word & GROUP_LKI_BIT, 0, "GroupLki set GROUP_LKI_BIT");
 
     let _ = w.drain_stack(dec);
     assert_eq!(armed.disarm(), 0);
     // self LKI power 4 * 100 + group LKI power 4 = 404 life gained.
     assert_eq!(w.g.seats[usize::from(s0)].life, 20 + 404);
     assert_eq!(w.pools_empty(), (true, true, true));
+}
+
+/// A game saved by an older program holds the word of a lone event object in a choice run; with a
+/// mark open it stays there. The loop check and the search see one position in both forms (#6576).
+#[test]
+fn a_lone_object_and_its_older_word_have_one_fingerprint() {
+    use gx_core::control::loops;
+    use gx_prog::spell::tally;
+    let book = Book::new();
+    let bf = zone::battlefield(n4::N);
+    let mut w = World::<NoJournal, ()>::new(3, &book, ());
+    let (s0, _) = w.main1();
+    let card = w.spawn(
+        s0,
+        WATCH_SELF_ENTER,
+        zone::graveyard(usize::from(s0)),
+        false,
+    );
+    let to = pack_dest(bf, Pos::Bottom);
+    let enter = Event::zone_move(0, card.to_u32(), to, Cause::Effect);
+    w.act_evs(&[enter]).expect("self enter");
+    let _ = w.put_pending_on_stack();
+    let si = usize::from(w.stack_top());
+    let word = lone_group_word(w.g.slots[si].choice_at).unwrap();
+    let see = |g: &mut St| loops::fingerprint(g, &tally::Clamp::MASKED);
+    let now = see(&mut w.g);
+    w.g.choices[5] = word;
+    zone::set_bit(&mut w.g.choices_free, 5, false);
+    w.g.slots[si].choice_at = gx_state::event::stack_word::at(5, 1);
+    assert_eq!(see(&mut w.g), now);
+    w.g.choices[5] = word + 1;
+    assert_ne!(see(&mut w.g), now, "another entry is another position");
 }
 
 /// Negative CR 400.7e guard: a forward `On::Enter` batch trigger whose body

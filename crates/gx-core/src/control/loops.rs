@@ -526,6 +526,10 @@ fn slot_walk<const REDACT: bool, B: MarkOps>(
             .take(c)
             .for_each(|&w| h.w(u64::from(w)));
     }
+    // A lone event object is hashed as the group word it stands for (#6576).
+    if let Some(w) = gx_state::event::emit::lone_group_word(s.choice_at) {
+        h.w(u64::from(w));
+    }
 }
 
 /// Shields, links, delayed and trigger records.
@@ -783,6 +787,9 @@ mod fastpath_tests {
                 .skip(f)
                 .take(c)
                 .for_each(|&w| h.w(u64::from(w)));
+        }
+        if let Some(w) = gx_state::event::emit::lone_group_word(s.choice_at) {
+            h.w(u64::from(w));
         }
         h.0
     }

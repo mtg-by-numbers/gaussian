@@ -14,6 +14,9 @@ group! {
     /// Of the triggers that wait on the stack only the first keeps what a member that leaves last
     /// looked like (wrong, CR 603.2c, 608.2h).
     LeavingMemberToldToOneTrigger,
+    /// An ability about one object, which its `choice_at` names in place of a run, has lost that
+    /// object (wrong, CR 608.2h, 700.2b, 707.10, 800.4a).
+    LoneEventObjectUnread,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -24,6 +27,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::LeavingMemberToldToOneTrigger,
         "leaving-member-told-to-one-trigger",
     ),
+    (M::LoneEventObjectUnread, "lone-event-object-unread"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -53,6 +57,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "two-watchers-of-thirty-three-creatures-that-leave-while-both-wait-are-each-about-all-of-them",
         ],
     ),
+    (
+        M::LoneEventObjectUnread,
+        &["400.7", "603.3", "608.2h", "700.2b", "707.10", "800.4"],
+        &[
+            "a-copy-of-a-trigger-is-about-the-same-entering-creature",
+            "a-hundred-seventy-triggers-on-the-stack-are-each-about-their-own-creature",
+            "a-modal-trigger-about-an-entering-land-untaps-that-land",
+            "a-trigger-about-an-attacking-creature-costs-the-player-who-took-it",
+            "a-trigger-about-an-attacking-creature-that-left-costs-the-last-player-who-controlled-it",
+            "a-trigger-about-an-entering-creature-does-not-follow-it-out-and-back",
+            "a-trigger-of-a-player-who-stays-keeps-its-creature-when-another-watcher-leaves",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -60,4 +77,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::GroupKeepsThirtyTwo, "gx-core::trigger::group"),
     (M::LongRunStartsAnywhere, "gx-state::event::emit::cast"),
     (M::LeavingMemberToldToOneTrigger, "gx-core::act::lki"),
+    (
+        M::LoneEventObjectUnread,
+        "gx-state::event::emit::triggers::group",
+    ),
 ];

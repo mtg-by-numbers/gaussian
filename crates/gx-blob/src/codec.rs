@@ -20,6 +20,7 @@ use crate::schema::{self, CR_EDITION, LEVEL_L0, LEVEL_L1, MAGIC, Section, Wire};
 use gx_state::journal::MarkBuffer;
 
 mod check;
+mod lone;
 mod pending;
 pub(crate) use check::{check_store, mark_parts, put_marks};
 pub use pending::{SparsePending, SparsePendingMut};
@@ -133,6 +134,13 @@ pub enum Invalid {
     Level,
     /// A card table is announced; this build carries none yet.
     CardTable,
+    /// Slot `slot` says its event object is an entry of the targets pool that is out of
+    /// range, free, held by something else too, not of a triggered ability, or kept in a
+    /// one-word choices run instead of `choice_at` (#6576).
+    LoneGroup {
+        /// The slot.
+        slot: usize,
+    },
     /// The mark section is malformed.
     Marks(gx_state::journal::WireError),
     /// The pending section's free mask has a non-zero padding bit past the last row.
@@ -630,6 +638,7 @@ macro_rules! codec {
                 let s = &schema::$m::SECTIONS;
                 let c = check_blob(bytes, s, Self::SCHEMA, Self::SEATS)?;
                 check_store(bytes, s, &c, &gx_state::store::$m::Store::EMPTY.slots)?;
+                lone::check(bytes, s, gx_state::store::$m::N)?;
                 let marks = match c.mark {
                     Some(at) => {
                         let (used, marks) = mark_parts(bytes, at)?;

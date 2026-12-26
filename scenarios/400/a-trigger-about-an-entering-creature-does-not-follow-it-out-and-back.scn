@@ -1,0 +1,55 @@
+# CR 400.7: a creature enters, and an ability that puts a counter on it is on the stack. The creature is exiled and
+# returned in response: it is a new object, and its entering triggers again. The second ability puts a counter on it, the
+# first one does not: 1 counter, not 2.
+scenario a-trigger-about-an-entering-creature-does-not-follow-it-out-and-back
+cites 400.7
+source cr-rule 400.7
+seats 2
+format duel
+tag trigger zone counter oracle
+def "Card Watcher" oracle 1e0cdff3-3ec5-41fc-8053-f072bae156b3
+def "Card Blink" oracle 6879f5ce-7a1b-4606-bad1-885779b0d456
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card Watcher"
+card p1 hand "Card Bear" as @v
+card p1 hand "Card Blink" as @blink
+mana p1 {1}{G}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @v
+p1 pass
+p2 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 cast @blink target @v
+p1 pass
+p2 pass
+
+[expect]
+zone @v battlefield
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+stack 1
+counter @v +1/+1 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+stack 0
+counter @v +1/+1 1

@@ -75,6 +75,9 @@ impl<B: MarkOps> Regions<'_, B> {
         let group = src.and_then(|x| triggers::ability_group(self.slots, self.choices, x));
         let group_off =
             src.and_then(|x| triggers::ability_group_word_offset(self.slots, self.choices, x));
+        let lone = src
+            .and_then(|x| self.slots.get(x))
+            .and_then(|sl| triggers::lone_group_word(sl.choice_at));
         let lki = match src {
             Some(x) => self.copy_lki_deltas(x, group)?,
             None => triggers::LkiDeltas::EMPTY,
@@ -127,20 +130,8 @@ impl<B: MarkOps> Regions<'_, B> {
         self.copy_lki_save(&lki, o.base, ev.batch)?;
         let r = self.apply_plan(&plan)?;
         self.copy_runs(si, targets, choices, o.image.as_ref());
-        if let Some((from, at, n, has_lki)) = group_run {
-            for i in 0..n {
-                let v = self.targets.get(from + i).copied().unwrap_or(ObjRef::NONE);
-                if let Some(t) = self.targets.get_mut(at + i) {
-                    *t = v;
-                }
-                self.put_free(at + i, false);
-            }
-            if let (Some((_, ch_at, _)), Some(off)) = (choices, group_off)
-                && let Some(w) = self.choices.get_mut(ch_at + off)
-            {
-                let named = *w & triggers::GROUP_NAMED_BIT;
-                *w = triggers::encode_group(stack_word::at(at, n), has_lki) | named;
-            }
+        if let Some(run) = group_run {
+            self.copy_group_run(si, run, choices.map(|(_, at, _)| at), group_off, lone);
         }
         self.copy_lki_put(&lki, o.base);
         self.facts_copy_put(si, facts);
@@ -153,6 +144,39 @@ impl<B: MarkOps> Regions<'_, B> {
                 ..Touched::default()
             },
         ))
+    }
+
+    /// Copies the event group's `targets` entries into `at..at + n` and updates the copy's
+    /// group word in `choices` or directly in `choice_at` for a lone event object (#6576).
+    fn copy_group_run(
+        &mut self,
+        si: usize,
+        (from, at, n, has_lki): (usize, usize, usize, bool),
+        choices_at: Option<usize>,
+        group_off: Option<usize>,
+        lone: Option<u32>,
+    ) {
+        for i in 0..n {
+            let v = self.targets.get(from + i).copied().unwrap_or(ObjRef::NONE);
+            if let Some(t) = self.targets.get_mut(at + i) {
+                *t = v;
+            }
+            self.put_free(at + i, false);
+        }
+        if let (Some(ch_at), Some(off)) = (choices_at, group_off)
+            && let Some(w) = self.choices.get_mut(ch_at + off)
+        {
+            let named = *w & triggers::GROUP_NAMED_BIT;
+            *w = triggers::encode_group(stack_word::at(at, n), has_lki) | named;
+        }
+        // A lone event object's word is the copy's `choice_at` itself (#6576).
+        if let Some(word) = lone
+            && let Some(sl) = self.slots.get_mut(si)
+        {
+            let named = word & triggers::GROUP_NAMED_BIT;
+            let word = triggers::encode_group(stack_word::at(at, n), has_lki) | named;
+            sl.choice_at = triggers::lone_choice_at(word).unwrap_or(0);
+        }
     }
 
     /// Sets the fields slot `si` takes from `o` as a copy controlled by `ctl`

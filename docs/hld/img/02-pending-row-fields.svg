@@ -17,17 +17,19 @@
 <path d="M36 150A79 6 0 0 1 194 150V180A79 6 0 0 1 36 180z" class="key"/><path d="M36 150A79 6 0 0 0 194 150" class="lk0"/>
 <text x="115" y="169" text-anchor="middle" class="b">seat, reserve byte</text>
 <path d="M36 210A79 6 0 0 1 194 210V240A79 6 0 0 1 36 240z" class="dat"/><path d="M36 210A79 6 0 0 0 194 210" class="ln0"/>
-<text x="115" y="229" text-anchor="middle" class="b">subject</text>
+<text x="115" y="229" text-anchor="middle" class="b">group_at</text>
 <path d="M288 42A79 6 0 0 1 446 42V76A79 6 0 0 1 288 76z" class="dat"/><path d="M288 42A79 6 0 0 0 446 42" class="ln0"/>
 <text x="367" y="63" text-anchor="middle" class="b">cast_x, cast_flags</text>
-<path d="M288 102A79 6 0 0 1 446 102V180A79 6 0 0 1 288 180z" class="dat"/><path d="M288 102A79 6 0 0 0 446 102" class="ln0"/>
-<text x="367" y="138" text-anchor="middle" class="b">counters[1]</text><text x="367" y="155" text-anchor="middle" class="mu">amount | (seat+1)&lt;&lt;16</text>
+<path d="M288 102A79 6 0 0 1 446 102V132A79 6 0 0 1 288 132z" class="dat"/><path d="M288 102A79 6 0 0 0 446 102" class="ln0"/>
+<text x="367" y="121" text-anchor="middle" class="b">counters[1]</text>
+<path d="M288 150A79 6 0 0 1 446 150V180A79 6 0 0 1 288 180z" class="key"/><path d="M288 150A79 6 0 0 0 446 150" class="lk0"/>
+<text x="367" y="169" text-anchor="middle" class="b">facts, REF_SEAT</text>
 <path d="M288 210A79 6 0 0 1 446 210V240A79 6 0 0 1 288 240z" class="dat"/><path d="M288 210A79 6 0 0 0 446 210" class="ln0"/>
-<text x="367" y="229" text-anchor="middle" class="b">counters[0]</text>
+<text x="367" y="229" text-anchor="middle" class="b">choice_at</text>
 <rect x="544" y="39" width="156" height="40" rx="6" class="c3n"/><text x="622" y="63" text-anchor="middle" class="b">held LKI rows</text>
 <rect x="544" y="97" width="156" height="40" rx="6" class="c3n"/><text x="622" y="121" text-anchor="middle" class="b">ctx.event_n</text>
 <rect x="544" y="145" width="156" height="40" rx="6" class="c3n"/><text x="622" y="169" text-anchor="middle" class="b">ctx.event_b</text>
-<rect x="544" y="205" width="156" height="40" rx="6" class="c3n"/><text x="622" y="229" text-anchor="middle" class="b">ctx.event_a</text>
+<rect x="544" y="205" width="156" height="40" rx="6" class="c3n"/><text x="622" y="229" text-anchor="middle" class="b">ex.group</text>
 <path d="M194 59H288" class="ln" marker-end="url(#d2pf-a)"/><path d="M446 59H544" class="ln" marker-end="url(#d2pf-a)"/>
 <path d="M194 117H288" class="ln" marker-end="url(#d2pf-a)"/><path d="M446 117H544" class="ln" marker-end="url(#d2pf-a)"/>
 <path d="M194 165H288" class="ln" marker-end="url(#d2pf-a)"/><path d="M446 165H544" class="ln" marker-end="url(#d2pf-a)"/>
