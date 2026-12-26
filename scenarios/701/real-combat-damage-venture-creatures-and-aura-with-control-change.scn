@@ -5,10 +5,10 @@
 # unblockable when attacking alone, legendary-only blocking, one-or-more trigger
 # firing once per batch (and twice with two on board), and an aura granting
 # flying and combat-damage venture whose granted ability belongs to the
-# enchanted creature's new controller after a change of control (CR 701.49a,
-# 702.2b, 509.1b).
+# enchanted creature's new controller after a change of control
+# (CR 701.49a).
 scenario real-combat-damage-venture-creatures-and-aura-with-control-change
-cites 701.49a 702.2b 509.1b
+cites 701.49a
 source cr-rule 701.49a
 seats 2
 format duel

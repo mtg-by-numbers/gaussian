@@ -64,8 +64,8 @@ fn picked_lists_cache_matches_load_and_links_lazily() {
     let linked = link::link(&pool, &lists).unwrap_or_else(|r| panic!("{:?}", r.by_reason));
     assert_eq!(
         pool.lowered_count(),
-        linked.book.len(),
-        "link lowers only the chosen cards"
+        linked.book.len() - gx_view::derive::Program::dungeons(&linked.book).len(),
+        "link lowers only the chosen cards, no dungeon from outside the game"
     );
     assert_eq!(
         linked.book.len(),

@@ -1,0 +1,80 @@
+# "You may cast a spell with mana value X or less from among cards revealed this way": X is the
+# mana value of the spell cast from the hand, the card may be left, and the rest go to the bottom
+# (CR 608.2g). The spell cast for free is not cast from the hand and triggers nothing.
+# Real Oracle cards:
+# - Stand-in Choir (10d482fd-e034-4187-b148-51fe15885360): whenever you cast a spell from your hand, reveal that many
+#   cards and maybe cast one for free.
+scenario a-real-spell-from-hand-reveals-its-mana-value-in-cards-and-casts-one
+cites 608.2g
+source cr-rule 608.2g
+seats 2
+format duel
+tag cast library trigger oracle
+def "Stand-in Choir" oracle 10d482fd-e034-4187-b148-51fe15885360
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Heavy Beast" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+def "Lead Hound" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Green Vale" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Choir" as @choir
+card p1 hand "Plain Cub" as @one
+card p1 hand "Plain Cub" as @two
+card p1 library "Heavy Beast" as @big
+card p1 library "Lead Hound" as @small
+card p1 library "Green Vale" as @under
+card p1 library "Plain Cub" as @left
+card p1 library "Green Vale" x 6
+card p2 library "Green Vale" x 6
+tape pick 2 1
+mana p1 {4}{G}{G}{G}{G}
+turn p1 main1
+priority p1
+
+# X is 2: the top two are revealed, and the one that costs too much is not offered.
+[actions]
+p1 cast @one
+p1 pass
+p2 pass
+
+[expect]
+offered choose @small
+not-offered choose @big
+events Reveal 2
+
+[actions]
+p1 choose @small
+
+[expect]
+zone @small stack
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @small battlefield
+zone @one battlefield
+zone @big library
+
+# The next two are a land and a card that may be cast, which is left.
+[actions]
+p1 cast @two
+p1 pass
+p2 pass
+
+[expect]
+offered choose @left
+not-offered choose @under
+
+[actions]
+p1 choose done
+
+[expect]
+zone @left library
+zone @under library
+stack 1

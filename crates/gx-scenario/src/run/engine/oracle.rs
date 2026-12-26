@@ -539,7 +539,9 @@ pub(super) fn build(
                 Err(e) => return Err(at(i, refused(format!("oracle id {id}: {e:?}")))),
             }
         }
-        facts::append_dungeons(&opened.release, &mut cards);
+        let own: Vec<&Lowered> = cards.iter().collect();
+        let dungeons = gx_front::lower::dungeon::outside(&own, opened.release.dir());
+        cards.extend(dungeons.cards.iter().cloned());
         facts::append_meld_results(&opened.index, &mut cards);
         use gx_front::ir::ability::{Ability, Repl};
         use gx_front::ir::shield::DamageHow;
@@ -590,6 +592,12 @@ pub(super) fn build(
             .iter()
             .enumerate()
             .map(|(i, d)| (d.item.name.clone(), i))
+            // A dungeon from outside the game has no def: its Oracle id names it (`await`).
+            .chain(
+                (defs.len()..)
+                    .zip(&dungeons.cards)
+                    .map(|(i, l)| (l.oracle_id.clone(), i)),
+            )
             .collect();
         let subtypes = program_subtypes(&book);
         let printed = cards.iter().map(|l| opened.printed_faces(l)).collect();

@@ -4,12 +4,12 @@
 # 2 unless sacrificing a creature, artifact, or land), and 5 (creates a
 # legendary 4/4 black God Horror token with deathtouch). p2 enters room 4
 # (discards a card and sacrifices a creature, an artifact, and a land
-# simultaneously, keeping an extra creature). p3 enters room 4 with an empty hand
-# and an artifact creature plus a land, sacrificing both (CR 309.4, 309.6,
-# 309.7, 608.2d, 701.21a).
+# simultaneously, keeping an extra creature). p3 enters room 4 with an empty hand,
+# a creature, an artifact creature and lands, and sacrifices one of each kind.
+# (CR 309.4c, 609.3).
 scenario a-real-venture-plays-all-rooms-of-the-five-room-dungeon-in-four-players
-cites 309.4 309.6 309.7 608.2d 701.21a
-source cr-rule 608.2d
+cites 309.4c 609.3
+source cr-rule 309.4c
 seats 4
 format commander
 tag keyword-action multiplayer sacrifice oracle
@@ -17,7 +17,6 @@ tag keyword-action multiplayer sacrifice oracle
 def "Iron Gate" oracle a53baf90-8d0c-4900-9f24-893ad31628ec
 def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
 def "Dull Relic" oracle 004584f8-fd89-4a3e-9782-c117dbe1532b
-def "Tin Bot" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
 def "Green Vale" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
 def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
 
@@ -36,7 +35,7 @@ card p2 battlefield "Plain Cub" as @p2c2
 card p2 battlefield "Dull Relic" as @p2art
 card p2 battlefield "Green Vale" as @p2land
 card p3 battlefield "Iron Gate" as @gate3
-card p3 battlefield "Tin Bot" as @p3bot
+card p3 battlefield "Plain Cub" as @p3cub
 card p3 battlefield "Green Vale" as @p3land
 card p1 library "Green Vale" x 10
 card p2 library "Green Vale" x 10
@@ -169,7 +168,7 @@ zone @p2art graveyard
 zone @p2land graveyard
 zone @p2c2 battlefield
 
-# Pass to p3's turn: p3 enters dungeon 2 room 1, then arrow 1 -> room 4 with an artifact creature (@p3bot) and land (@p3land).
+# Pass to p3's turn: p3 enters dungeon 2 room 1, then arrow 1 -> room 4.
 [actions]
 p2 pass-to p2 begin-combat
 p2 pass
@@ -199,13 +198,19 @@ p3 pass
 p4 pass
 p1 pass
 p2 pass
-# p3 has 1 card drawn on turn (discarded automatically), @gate3 & @p3bot for creature & artifact -> choose @p3bot for both, then @p3land!
-p3 choose @p3bot
-p3 choose @p3bot
+# Its hand is empty: nothing is discarded (CR 609.3). Its artifact creature is its only
+# artifact, so its other creature has to be the creature: as much as possible is done.
+[expect]
+offered choose @p3cub
+not-offered choose @gate3
+
+[actions]
+p3 choose @p3cub
+p3 choose @gate3
 p3 choose @p3land
 
 [expect]
 venture-room p3 4
-zone @p3bot graveyard
+zone @gate3 graveyard
+zone @p3cub graveyard
 zone @p3land graveyard
-zone @gate3 battlefield

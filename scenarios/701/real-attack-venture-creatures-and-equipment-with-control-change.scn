@@ -4,9 +4,10 @@
 # flying and reach in combat, deathtouch with first strike during your turn only,
 # pack tactics below and at total power 6, and equipment (+1/+1, equip {3},
 # attack venture whose controller stays the equipment's controller after a change
-# of control of the equipped creature) (CR 701.49a, 702.2b, 702.9b, 702.17b).
+# of control of the equipped creature)
+# (CR 701.49a).
 scenario real-attack-venture-creatures-and-equipment-with-control-change
-cites 701.49a 702.2b 702.9b 702.17b
+cites 701.49a
 source cr-rule 701.49a
 seats 2
 format duel

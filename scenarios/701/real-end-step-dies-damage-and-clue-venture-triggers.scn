@@ -4,10 +4,10 @@
 # e7504407-bb72-4baf-be4a-8152e4198e2b): intervening-if end step triggers both
 # false and true, dies trigger on source leaving, trample and damage-dealt
 # venture on both surviving and lethal damage (source leaving), and attack
-# investigate creating a Clue whose sacrifice draws and ventures (CR 701.49a,
-# 603.4, 701.16a).
+# investigate creating a Clue whose sacrifice draws and ventures
+# (CR 701.49a, 603.4).
 scenario real-end-step-dies-damage-and-clue-venture-triggers
-cites 701.49a 603.4 701.16a
+cites 701.49a 603.4
 source cr-rule 701.49a
 seats 2
 format duel

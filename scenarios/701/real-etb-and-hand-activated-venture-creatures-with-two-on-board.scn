@@ -4,10 +4,10 @@
 # battlefield trigger twice; tokens do not trigger), and can be discarded from
 # hand for {W} to venture and gain 3 life. The 3/3 legend ventures on entry and,
 # when attacking, returns a creature card with mana value 3 or less from your
-# graveyard only if you have completed a dungeon (CR 701.49a, 309.7, 702.9b,
-# 702.15a).
+# graveyard only if you have completed a dungeon
+# (CR 701.49a, 309.7).
 scenario real-etb-and-hand-activated-venture-creatures-with-two-on-board
-cites 701.49a 309.7 702.9b 702.15a
+cites 701.49a 309.7
 source cr-rule 701.49a
 seats 2
 format duel

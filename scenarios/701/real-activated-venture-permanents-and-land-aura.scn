@@ -5,9 +5,10 @@
 # with all three abilities (Wall can't block, target creature doesn't untap next
 # untap step, and sorcery venture); land entering tapped, tapping for {C}, and
 # tapping a legendary creature to venture; and land Aura venturing on entry and
-# granting "{T}: Add {G}{G}" (CR 701.49a, 509.1b).
+# granting "{T}: Add {G}{G}"
+# (CR 701.49a).
 scenario real-activated-venture-permanents-and-land-aura
-cites 701.49a 509.1b
+cites 701.49a
 source cr-rule 701.49a
 seats 2
 format duel

@@ -14,7 +14,7 @@ use super::{Lowered, judge};
 use crate::census::Schema;
 use crate::json::Value;
 use crate::ogram::{Error, Release};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 /// The release's dungeon cards.
@@ -36,15 +36,32 @@ pub(super) fn is_dungeon(card: &Value) -> bool {
 
 static MEMO: Mutex<Vec<(PathBuf, Arc<Dungeons>)>> = Mutex::new(Vec::new());
 
+/// The kinds of a card that ventures or takes the initiative (CR 701.49a, 726.2).
+const VENTURES: [&str; 2] = ["KeywordAction::Venture", "KeywordAction::TakeInitiative"];
+
+/// The dungeons a game of `cards` holds from outside the game (CR 309.2, 701.49a, 701.49d):
+/// those of the release in `dir` when one of `cards` ventures, else none. A program lists them
+/// after its own cards, whose ids stay the same.
+pub fn outside(cards: &[&Lowered], dir: &Path) -> Arc<Dungeons> {
+    let ventures = |l: &&Lowered| VENTURES.iter().any(|k| l.kinds.contains(*k));
+    if !cards.iter().any(ventures) {
+        return Arc::default();
+    }
+    // A statement of its own: `cards` takes the same lock.
+    let seen = known(&MEMO.lock().unwrap_or_else(|e| e.into_inner()), dir);
+    seen.or_else(|| self::cards(&Release::open(dir).ok()?).ok())
+        .unwrap_or_default()
+}
+
+fn known(memo: &[(PathBuf, Arc<Dungeons>)], dir: &Path) -> Option<Arc<Dungeons>> {
+    let found = memo.iter().find(|(d, _)| d == dir)?;
+    Some(Arc::clone(&found.1))
+}
+
 /// The dungeon cards of `rel`, judged once per process.
 pub fn cards(rel: &Release) -> Result<Arc<Dungeons>, Error> {
-    let find = |m: &Vec<(PathBuf, Arc<Dungeons>)>| {
-        m.iter()
-            .find(|(d, _)| d == rel.dir())
-            .map(|(_, v)| Arc::clone(v))
-    };
     let mut memo = MEMO.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(v) = find(&memo) {
+    if let Some(v) = known(&memo, rel.dir()) {
         return Ok(v);
     }
     let schema = Schema::new(&rel.schema).ok_or(Error::Pin("schema types"))?;

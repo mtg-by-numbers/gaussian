@@ -4,9 +4,9 @@
 # planeswalker spell while venturing; all three modes of the modal sorcery
 # (destroy artifact, destroy enchantment, create Treasure and venture); and
 # +1/+1 counter with haste until end of turn, Wall block ban, and venture
-# (CR 701.49a, 700.2a, 701.5a, 509.1b).
+# (CR 701.49a).
 scenario real-venture-spells-counter-modal-and-pump
-cites 701.49a 700.2a 701.5a 509.1b
+cites 701.49a
 source cr-rule 701.49a
 seats 2
 format duel

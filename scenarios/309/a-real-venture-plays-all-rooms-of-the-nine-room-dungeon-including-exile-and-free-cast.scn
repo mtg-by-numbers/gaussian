@@ -5,10 +5,10 @@
 # the dungeon completes), 8, and 9 (draws three, reveals them, casts one free);
 # p2 takes rooms 1, 2, 4 (target creature can't attack until p2's next turn),
 # 5, 7 (two 1/1 black Skeleton tokens), 8, and 9 (declines the free cast)
-# (CR 309.4, 309.6, 309.7, 608.2g).
+# (CR 309.4c, 608.2g).
 scenario a-real-venture-plays-all-rooms-of-the-nine-room-dungeon-including-exile-and-free-cast
-cites 309.4 309.6 309.7 608.2g
-source cr-rule 608.2g
+cites 309.4c 608.2g
+source cr-rule 309.4c
 seats 2
 format duel
 tag keyword-action exile cast oracle

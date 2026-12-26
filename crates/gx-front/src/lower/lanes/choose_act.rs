@@ -608,17 +608,18 @@ fn all_paired(v: &Value) -> bool {
     v.obj().is_none_or(|kv| kv.iter().all(|(_, x)| all_paired(x)))
 }
 
-/// Each player keeps one of each kind and sacrifices the rest (module docs).
+/// One permanent of each kind is picked: each player sacrifices the rest, or the
+/// controller sacrifices the picks (module docs).
 struct Kinds<'a> {
-    /// The loop's own player chooses (`true`), or the controller does.
-    each_controls: bool,
+    chooser: KindsChooser,
     kinds: &'a [Value],
     up_to: bool,
     objects: &'a Value,
     /// The sacrificed set: `None` for the unpicked candidates themselves.
     named: Option<&'a Value>,
     res: i64,
-    binding: i64,
+    /// The loop's binding; `None` for a choice of the controller alone.
+    binding: Option<i64>,
 }
 
 fn bound_control(binding: i64) -> impl Fn(&Value) -> bool {
@@ -632,19 +633,20 @@ fn bound_control(binding: i64) -> impl Fn(&Value) -> bool {
 
 fn matched_kinds(ins: &[Value], at: usize) -> Option<Kinds<'_>> {
     let first = ins.get(at)?;
-    if kind(first) != Some("ForEachPlayer") {
-        return None;
-    }
-    let a = args(first);
-    let body = field(field(a, "body"), "instructions").arr()?;
-    let ok = kind(field(a, "players")) == Some("All")
-        && field(a, "starting_with").is_null()
-        && !matches!(a.get("in_chosen_direction"), Some(Value::Bool(true)))
-        && body.len() == 1;
-    let (res, "ChooseObjects", ca) = effect_op(body.first().filter(|_| ok)?)? else {
+    let (choose, binding) = if kind(first) == Some("ForEachPlayer") {
+        let a = args(first);
+        let body = field(field(a, "body"), "instructions").arr()?;
+        let ok = kind(field(a, "players")) == Some("All")
+            && field(a, "starting_with").is_null()
+            && !matches!(a.get("in_chosen_direction"), Some(Value::Bool(true)))
+            && body.len() == 1;
+        (body.first().filter(|_| ok)?, Some(a.get("binding").and_then(Value::int)?))
+    } else {
+        (first, None)
+    };
+    let (res, "ChooseObjects", ca) = effect_op(choose)? else {
         return None;
     };
-    let binding = a.get("binding").and_then(Value::int)?;
     let [cons] = field(ca, "constraints").arr()? else {
         return None;
     };
@@ -656,21 +658,29 @@ fn matched_kinds(ins: &[Value], at: usize) -> Option<Kinds<'_>> {
     let (_, "Sacrifice", sac) = effect_op(ins.get(at + 1)?)? else {
         return None;
     };
-    let sac_ok = field(sac, "choose").is_null() && kind(field(sac, "players")) == Some("All");
-    let objects = field(ca, "objects");
-    let target = field(sac, "objects");
+    let (objects, target) = (field(ca, "objects"), field(sac, "objects"));
+    let whole = field(sac, "choose").is_null() && battlefield(objects) && usize::from(n) == kinds.len();
+    let Some(loops) = binding else {
+        // "Sacrifice a creature, an artifact, and a land": the picks themselves go.
+        let you = |v: &Value| kind(v) == Some("AbilityController");
+        let players = field(sac, "players");
+        let picks = kind(target) == Some("Selected") && args(target).int() == Some(res);
+        let mine = you(field(ca, "player")) && kind(players) == Some("One") && you(args(players));
+        return (whole && picks && mine && !up_to)
+            .then_some(Kinds { chooser: KindsChooser::You, kinds, up_to, objects, named: None, res, binding });
+    };
     let named = if kind(target) == Some("Unselected") && args(target).int() == Some(res) {
         None
     } else {
         Some(target)
     };
-    let each_controls = match kind(field(ca, "player")) {
-        Some("Bound") => args(field(ca, "player")).int() == Some(binding),
-        Some("AbilityController") => false,
+    let chooser = match kind(field(ca, "player")) {
+        Some("Bound") if args(field(ca, "player")).int() == Some(loops) => KindsChooser::EachControls,
+        Some("Bound" | "AbilityController") => KindsChooser::ForEachPlayer,
         _ => return None,
     };
-    (sac_ok && battlefield(objects) && named.is_none_or(battlefield) && usize::from(n) == kinds.len())
-        .then_some(Kinds { each_controls, kinds, up_to, objects, named, res, binding })
+    (whole && kind(field(sac, "players")) == Some("All") && named.is_none_or(battlefield))
+        .then_some(Kinds { chooser, kinds, up_to, objects, named, res, binding })
 }
 
 fn lower_kinds(k: &Kinds<'_>, tail: &[Value]) -> Result<Effect, Refusal> {
@@ -678,7 +688,14 @@ fn lower_kinds(k: &Kinds<'_>, tail: &[Value]) -> Result<Effect, Refusal> {
         return Err(shape("choose kinds result read"));
     }
     let refused = || shape("choose another player's permanents");
-    let pick = strip(k.objects, bound_control(k.binding)).ok_or_else(refused)?;
+    let pick = match k.binding {
+        Some(b) => strip(k.objects, bound_control(b)),
+        None => {
+            let you = Value::Obj(vec![("kind".into(), Value::Str("AbilityController".into()))]);
+            without_control(k.objects, &you)
+        }
+    };
+    let pick = pick.ok_or_else(refused)?;
     if has_control(&pick) {
         return Err(refused());
     }
@@ -694,7 +711,7 @@ fn lower_kinds(k: &Kinds<'_>, tail: &[Value]) -> Result<Effect, Refusal> {
         }
     }
     Ok(Effect::ChooseKinds(Box::new(ChooseKinds {
-        chooser: if k.each_controls { KindsChooser::EachControls } else { KindsChooser::ForEachPlayer },
+        chooser: k.chooser,
         kinds,
         pick,
         rest,

@@ -3,13 +3,13 @@
 # revealed nor offered for the free cast of the nine-room dungeon's bottom room
 # (CR 121.2, 121.6c, 614.11a, 614.11b).
 # p1 enters room 9 with a Dredge 5 card in graveyard, replaces draw 1 with
-# dredge, declines dredge on draws 2 and 3, and casts the unreplaced spell free
-# (only the 2 unreplaced draws are revealed). p2 enters room 9 with a draw-two
+# dredge, and casts the spell of draw 2 free (only the 2 cards drawn are revealed). p2 enters room 9 with a draw-two
 # replacement on the battlefield so every draw is replaced: 6 cards are drawn,
 # 0 are revealed, and no free cast is offered.
+# (CR 121.6c, 614.11a).
 scenario a-real-multi-draw-room-applies-a-draw-replacement-to-each-draw
-cites 121.6c 614.11a 614.11b
-source cr-rule 614.11a
+cites 121.6c 614.11a
+source cr-rule 121.6c
 seats 2
 format duel
 tag draw replace keyword-action oracle

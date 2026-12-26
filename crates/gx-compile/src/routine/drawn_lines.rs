@@ -76,7 +76,8 @@ pub(super) fn reveal_line(s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Res
         t.lines.push(show(&format!("r{reg}")));
         return Ok(());
     }
-    let Some((k, f)) = results::as_set(s, t) else {
+    let left = results::as_set(s, t).filter(|(k, _)| results::has_set(usize::from(*k), t));
+    let Some((k, f)) = left else {
         return Err("compile:reveal set".into());
     };
     mill_this_way::each_moved(k, f, false, c, t, |o| show(o))

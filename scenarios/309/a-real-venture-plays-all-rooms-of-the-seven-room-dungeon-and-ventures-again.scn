@@ -4,10 +4,11 @@
 # (Oracle id 5c446a7f-0301-4343-b0df-146cf2db605b): p1 completes one path (rooms
 # 1, 2, 4, 7), ventures again after completion along a second path (rooms 1, 3,
 # 6, 7), and p2 walks rooms 1, 3, 5, 7 so each of the three opponents loses 1
-# life on room 5 (CR 309.4, 309.6, 309.7, 701.49a, 701.49b, 701.49c).
+# life on room 5
+# (CR 309.4c, 309.5b).
 scenario a-real-venture-plays-all-rooms-of-the-seven-room-dungeon-and-ventures-again
-cites 309.4 309.6 309.7 701.49a 701.49b 701.49c
-source cr-rule 701.49a
+cites 309.4c 309.5b
+source cr-rule 309.4c
 seats 4
 format commander
 tag keyword-action multiplayer oracle

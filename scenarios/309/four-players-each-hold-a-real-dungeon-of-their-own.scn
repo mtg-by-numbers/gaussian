@@ -1,0 +1,114 @@
+# Four players each venture with a real card, each into a dungeon they choose; two of them
+# choose the same one. Every dungeon card is in its own player's command zone, and a marker that
+# moves on moves in that player's dungeon alone (CR 309.3).
+# Real Oracle cards:
+# - Stand-in Gate (a53baf90-8d0c-4900-9f24-893ad31628ec): {4}{U}: venture into the dungeon, as a sorcery.
+scenario four-players-each-hold-a-real-dungeon-of-their-own
+cites 309.3
+source cr-rule 309.3
+seats 4
+format commander
+tag keyword-action multiplayer oracle
+def "Stand-in Gate" oracle a53baf90-8d0c-4900-9f24-893ad31628ec
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Gate" as @gate1
+card p2 battlefield "Stand-in Gate" as @gate2
+card p3 battlefield "Stand-in Gate" as @gate3
+card p4 battlefield "Stand-in Gate" as @gate4
+card p1 battlefield "Blue Isle" x 10
+card p2 battlefield "Blue Isle" x 5
+card p3 battlefield "Blue Isle" x 5
+card p4 battlefield "Blue Isle" x 5
+card p1 library "Blue Isle" x 9
+card p2 library "Blue Isle" x 9
+card p3 library "Blue Isle" x 9
+card p4 library "Blue Isle" x 9
+turn p1 main1 number 5
+priority p1
+
+# The dungeon of nine rooms: its first room gains 1 life.
+[actions]
+p1 activate @gate1 ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 main1
+
+# The dungeon of five rooms: each player loses 1 life.
+[actions]
+p2 activate @gate2 ability 0
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose 2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass-to p3 main1
+
+# The dungeon of nine rooms again.
+[actions]
+p3 activate @gate3 ability 0
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 choose 0
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass-to p4 main1
+
+# The dungeon of seven rooms: scry 1.
+[actions]
+p4 activate @gate4 ability 0
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 choose 1
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 choose done
+
+[expect]
+dungeon-cards p1 1
+dungeon-cards p2 1
+dungeon-cards p3 1
+dungeon-cards p4 1
+venture-room p1 1
+venture-room p2 1
+venture-room p3 1
+venture-room p4 1
+life p1 40
+life p2 39
+life p3 40
+life p4 39
+
+[actions]
+p4 pass-to p1 main1
+p1 activate @gate1 ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+venture-room p1 2
+venture-room p2 1
+venture-room p3 1
+venture-room p4 1
