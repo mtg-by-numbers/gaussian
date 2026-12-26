@@ -1580,13 +1580,15 @@ does not need any more (CR 113.7a; `pay::finish::waits`). An ability under way i
 resolved (CR 605.3c).
 
 **How deep.** The undo buffer holds four marks. The spell or ability that is paid for takes one, and so does each
-mana ability whose cost has a part besides mana and `{T}` (a sacrifice, life), until it has resolved. The window
-lists no ability that has no mark, and the last one is kept for an ability that the pool pays for now
-(`activate::room::no_mark`). So two such abilities can be announced inside each other before their mana is there, and
-a third if the pool pays for it. An ability that costs mana and `{T}` alone takes no mark. Past four abilities under
+mana ability whose cost has a part besides mana and `{T}` (a sacrifice, life), until it has resolved. The frames
+under way hold three together. The fourth is free for a caller: a search opens its own on a posed list and
+answers by number, so the list counts the marks of the frames, not those that are open. The window lists no
+ability that has no mark, and the last one is kept for an ability that the pool pays for now
+(`activate::room::no_mark`). So one such ability can be announced before its mana is there, and a second inside it
+if the pool pays for it. **Not listed:** a second such ability inside the first whose own mana is not there yet; the
+payer makes that mana first. An ability that costs mana and `{T}` alone takes no mark. Past four abilities under
 way the search does not know, and the older tests list only what the pool pays for. The rules know no such
-depth: what a payment would need beyond it is not listed, each such case is counted (`mutant::limit`), and
-the way out stays.
+depth: each ability left out is counted (`mutant::limit`), and the way out stays.
 
 **The way out**, "give the payment up" (CR 601.2h, 734.1), is offered where the walk finds too little
 mana, unless the judge finds a way the listed answers can carry out. The mana cost of a mana ability
