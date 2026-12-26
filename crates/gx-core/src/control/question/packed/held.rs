@@ -114,7 +114,7 @@ pub fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         Of::Window(_) | Of::Rest(..) => depth - 1,
         Of::Play { code, .. } if starts(cx, seat, code)? => depth,
         // A cost with no play to it: nothing is begun.
-        Of::Play { .. } | Of::Mana { .. } | Of::Life { .. } => {
+        Of::Play { .. } | Of::Mana { .. } | Of::Spell { .. } => {
             return Ok(End::Unlisted("the play"));
         }
     };
