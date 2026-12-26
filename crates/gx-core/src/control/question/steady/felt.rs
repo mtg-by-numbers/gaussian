@@ -26,13 +26,15 @@ pub(in crate::control) fn felt<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     want: u8,
 ) -> u8 {
     let (v, prog) = (cx.d.view(), cx.env.derive.prog);
-    if ce::status_scoped(&v) && ce::tap_scoped(&v, prog) {
+    // Such an effect is on what is tapped, and could be on anything then: but it reads no hand.
+    let scoped = ce::status_scoped(&v) && ce::tap_scoped(&v, prog);
+    let mut found = if scoped { want & !by::HAND } else { 0 };
+    if found == want {
         return want;
     }
     let copies = chars::copies(v.ce_orders);
     let r = cx.g.regions();
     let field = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
-    let mut found = 0;
     for &si in field {
         let at = usize::from(si);
         let Some(s) = r.slots.get(at) else { continue };
@@ -47,10 +49,14 @@ pub(in crate::control) fn felt<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
             }
         }
         let row = |f| repl_index::program::cond_row(f).is_some();
-        let cant = repl_index::class::CANT;
-        let mut defs = prog.repl_defs(id.0, id.1).iter();
-        if defs.any(|d| d.class == cant && row(d.affected)) {
-            found = want;
+        for d in prog
+            .repl_defs(id.0, id.1)
+            .iter()
+            .filter(|d| row(d.affected))
+        {
+            // What is replaced is asked of each event, but where a hand is read as the board stands.
+            let cant = d.class == repl_index::class::CANT;
+            found |= if cant { want } else { want & by::HAND };
         }
         if found == want {
             break;
