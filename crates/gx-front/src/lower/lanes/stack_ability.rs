@@ -20,7 +20,7 @@
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::{Refusal, args, filter, kind, shape};
-use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Relation, StackAbility};
+use gx_ir::filter::{Filter, PlayerSet, Relation, StackAbility};
 
 /// The parser kinds this lane lowers.
 pub const KINDS: &[&str] = &[
@@ -66,9 +66,12 @@ fn targets_any(v: &Value) -> Result<Filter, Refusal> {
         }
         Some("Players") => match filter::player_set(args(v))? {
             PlayerSet::All => Ok(Filter::HasTargetPlayer(None)),
-            PlayerSet::One(PlayerRef::You) => Ok(Filter::HasTargetPlayer(Some(Relation::You))),
-            PlayerSet::Opponents(PlayerRef::You) => Ok(Filter::HasTargetPlayer(Some(Relation::Opponent))),
-            _ => Err(shape("spell targets players")),
+            p => match filter::relation_of(p) {
+                Some(r @ (Relation::You | Relation::Opponent)) => {
+                    Ok(Filter::HasTargetPlayer(Some(r)))
+                }
+                _ => Err(shape("spell targets players")),
+            },
         },
         _ => Err(shape("spell targets")),
     }

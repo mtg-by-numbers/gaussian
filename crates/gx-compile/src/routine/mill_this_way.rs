@@ -369,6 +369,9 @@ pub(super) fn collect_into(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    if let Some((k, f)) = results::as_set(s, t) {
+        return each_moved(k, f, false, c, t, |o| format!("SET_ADD s{reg}, {o}, #0"));
+    }
     match s {
         ObjSet::One(oref) => super::one_obj(*oref, false, false, t, |o| {
             format!("SET_ADD s{reg}, {o}, #0")
@@ -378,14 +381,6 @@ pub(super) fn collect_into(
                 collect_into(arm, reg, c, t)?;
             }
             Ok(())
-        }
-        ObjSet::MovedWhere(k, f) => {
-            each_moved(*k, f, false, c, t, |o| format!("SET_ADD s{reg}, {o}, #0"))
-        }
-        ObjSet::Moved(k) if results::card_at(usize::from(*k), t).is_none() => {
-            each_moved(*k, &Filter::Any, false, c, t, |o| {
-                format!("SET_ADD s{reg}, {o}, #0")
-            })
         }
         other => {
             if let Some(refs) = super::members::named(other) {

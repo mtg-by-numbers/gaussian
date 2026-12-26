@@ -49,6 +49,32 @@ use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation
 use gx_ir::value::Value;
 use gx_prog::filter::{prop, seats};
 
+fn moved_fold(
+    sum: bool,
+    p: Prop,
+    s: &ObjSet,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
+    let op = if sum { "ADD" } else { "MAX" };
+    match super::results::any(s) {
+        Some(r) if r.before => {
+            super::mill_this_way::read_before(Some((op, p)), r.k, r.filter_or_any(), c, t)
+        }
+        Some(r) if r.filter.is_none() && super::pick::folds(r.k, t) => {
+            super::mill_this_way::fold(op, p, r.k, c, t)
+        }
+        Some(r) if sum && r.filter.is_none() => match super::results::moved_prop(r.k, p, t) {
+            Err(_) if t.this_way.lki_of(r.k) => {
+                super::mill_this_way::read_before(Some(("ADD", p)), r.k, &Filter::Any, c, t)
+            }
+            res => res,
+        },
+        _ if sum => super::target_sum::total(p, s, c, t),
+        _ => fold("MAX", p, s, c, t),
+    }
+}
+
 /// The operand that holds the number `x` (an immediate, or a register its
 /// ops in `t` compute, as `routine::amount` does for a count).
 pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
@@ -65,31 +91,9 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         // the discover found it (`routine::m1p::reveal`).
         Expr::Sum(Prop::ManaValue, ObjSet::Found(0))
         | Expr::Most(Prop::ManaValue, ObjSet::Found(0)) => super::m1p::reveal::found(t),
-        // CR 608.2c, 400.7j: total or greatest characteristic of cards milled this way.
-        Expr::Sum(p, ObjSet::Moved(k)) if super::pick::folds(*k, t) => {
-            super::mill_this_way::fold("ADD", *p, *k, c, t)
-        }
-        Expr::Most(p, ObjSet::Moved(k)) if super::pick::folds(*k, t) => {
-            super::mill_this_way::fold("MAX", *p, *k, c, t)
-        }
-        // CR 608.2h: "that creature's toughness", read before the sacrifice
-        // moved it (`routine::sacrifice::capture`).
-        // CR 608.2h, 701.8a: a destroy's read is folded after the move over the
-        // members it destroyed, each as it last existed (`ThisWay::lki_of`).
-        Expr::Sum(p, ObjSet::Moved(k)) => match super::results::moved_prop(*k, *p, t) {
-            Err(_) if t.this_way.lki_of(*k) => {
-                super::mill_this_way::read_before(Some(("ADD", *p)), *k, &Filter::Any, c, t)
-            }
-            r => r,
-        },
-        Expr::Sum(p, ObjSet::MovedBefore(k, f)) => {
-            super::mill_this_way::read_before(Some(("ADD", *p)), *k, f, c, t)
-        }
-        Expr::Most(p, ObjSet::MovedBefore(k, f)) => {
-            super::mill_this_way::read_before(Some(("MAX", *p)), *k, f, c, t)
-        }
-        Expr::Most(p, s) => fold("MAX", *p, s, c, t),
-        Expr::Sum(p, s) => super::target_sum::total(*p, s, c, t),
+        // CR 608.2c, 400.7j, 608.2h: total or greatest characteristic of moved cards.
+        Expr::Most(p, s) => moved_fold(false, *p, s, c, t),
+        Expr::Sum(p, s) => moved_fold(true, *p, s, c, t),
         Expr::Least(p, s) => least(*p, s, c, t),
         Expr::Players(p) => players(p, t),
         Expr::Life(p) => life(p, t),

@@ -594,11 +594,12 @@ fn double_each(
 /// the fill. Whether it was.
 fn early_pump(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result<bool, Refusal> {
     let early = t.has_this_way_moves()
-        && x_pump(x)?.is_some()
         && crate::layout::copy::one(x)?.is_none()
-        && ["Moved(", "MovedWhere("]
-            .iter()
-            .any(|k| format!("{:?}", x.changes).contains(k));
+        && matches!(
+            x_pump(x)?,
+            Some(DynPump::Expr(a, b) | DynPump::Set(a, b))
+                if [a, b].into_iter().any(crate::routine::targets::reads_moved)
+        );
     if early {
         emit_pump(x, c, t)?;
     }
@@ -626,21 +627,14 @@ fn late_pump(
     emit_pump(x, c, t)
 }
 
-/// The ops of an effect on one object `s`: `ObjSet::One`, or the one card an
-/// earlier search found, as the object it became (CR 400.7, 608.2c; a register
-/// `routine::library::put_read` leaves). `(part, dur, doubles)`: the table part,
-/// the duration code and whether a size is doubled.
+/// Emits `x` on one resolved object operand `o`.
 fn one_object(
     x: &Continuous,
-    s: &ObjSet,
+    o: &str,
     (part, dur, doubles): (usize, u16, bool),
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let o = match s {
-        ObjSet::One(o) => object_operand(o, t)?,
-        _ => format!("r{}", crate::routine::found_reg(s, t).unwrap_or(0)),
-    };
     // The affected object's register must survive the COPY_VALUE: it
     // is read again by ADD_EFFECT (CR 611.2d).
     if t.next > crate::layout::copy::COPY_REGS.0 && crate::layout::copy::one(x)?.is_some() {
@@ -649,10 +643,24 @@ fn one_object(
     crate::layout::copy::line(x, c, t)?;
     emit_pump(x, c, t)?;
     if doubles {
-        load_size(&o, c, t)?;
+        load_size(o, c, t)?;
     }
     t.lines.push(format!("ADD_EFFECT #{part}, {o}, #{dur}"));
     Ok(())
+}
+
+fn moved_recipient(
+    x: &Continuous,
+    r: crate::routine::results::Read<'_>,
+    at @ (part, dur, doubles): (usize, u16, bool),
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    match r.card(t) {
+        Some(reg) => one_object(x, &format!("r{reg}"), at, c, t),
+        None if !doubles => live::set_register(x, r.set(t)?, (part, dur), c, t),
+        None => Err(crate::routine::results::THIS_WAY.into()),
+    }
 }
 
 /// Emits one effect's ops: the set fill (if a set), the dynamic pump
@@ -672,6 +680,11 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
     }
     let doubles = has_double(x);
     let dur = chosen::duration(dur, x);
+    if let Recipient::Objects(s) = &x.on
+        && let Some(r) = crate::routine::results::plain(s)
+    {
+        return moved_recipient(x, r, (part, dur, doubles), c, t);
+    }
     match &x.on {
         Recipient::Target(i) => {
             crate::layout::copy::line(x, c, t)?;
@@ -681,25 +694,19 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
             }
             t.lines.push(format!("ADD_EFFECT #{part}, r{i}, #{dur}"));
         }
-        Recipient::Objects(s @ (ObjSet::One(_) | ObjSet::Moved(_)))
-            if matches!(s, ObjSet::One(_)) || crate::routine::found_reg(s, t).is_some() =>
-        {
-            one_object(x, s, (part, dur, doubles), c, t)?;
+        Recipient::Objects(ObjSet::One(o)) => {
+            one_object(x, &object_operand(o, t)?, (part, dur, doubles), c, t)?;
         }
         // CR 608.2c, 611.2c: or the group an earlier instruction acted on.
-        Recipient::Objects(s @ (ObjSet::Moved(_) | ObjSet::Affected(_))) if !doubles => {
-            live::earlier_set(x, s, (part, dur), c, t)?;
+        Recipient::Objects(ObjSet::Affected(k)) if !doubles => {
+            let reg = crate::routine::affected::reg(*k, c, t)?;
+            live::set_register(x, reg, (part, dur), c, t)?;
         }
-        // CR 611.2c, 111.1: the objects the last creation made, already in
-        // `s0` (`routine::created`).
+        // CR 611.2c, 111.1: the objects the last creation made, already in `s0`.
         Recipient::Objects(ObjSet::Created(_)) => {
-            if !crate::routine::created::gate(doubles, t)? {
-                return Ok(());
+            if crate::routine::created::gate(doubles, t)? {
+                live::set_register(x, 0, (part, dur), c, t)?;
             }
-            crate::layout::copy::line(x, c, t)?;
-            emit_pump(x, c, t)?;
-            let a = part as u16 | SET_SCOPE;
-            t.lines.push(format!("ADD_EFFECT #{a}, ctx.self, #{dur}"));
         }
         Recipient::Objects(s) => {
             let mark = t.next;

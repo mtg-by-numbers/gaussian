@@ -138,15 +138,12 @@ pub(super) fn play(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let (k, f) = match set {
-        ObjSet::Moved(k) => (*k, Filter::Any),
-        ObjSet::MovedWhere(k, f) => (*k, (**f).clone()),
-        _ => return Err(super::sacrifice::THIS_WAY.into()),
+    let Some(r) = super::results::read(set)
+        .filter(|r| super::results::facts(r.k, t) & super::results::fact::MILLED != 0)
+    else {
+        return Err(super::results::THIS_WAY.into());
     };
-    if super::results::facts(k, t) & super::results::fact::MILLED == 0 {
-        return Err(super::sacrifice::THIS_WAY.into());
-    }
-    super::mill_this_way::each_moved(k, &f, false, c, t, |o| {
+    super::mill_this_way::each_moved(r.k, r.filter_or_any(), false, c, t, |o| {
         format!("MAY_PLAY {o}, #{}", u8::from(cast_only))
     })
 }

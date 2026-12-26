@@ -264,19 +264,14 @@ fn own_cards(
         return other_hand(x, (x.player, mode), filter, gather, c, t);
     }
     // CR 608.2c: "a creature card from among the cards milled this way".
-    let yours = |k| x.player == PlayerRef::You && results::facts(k, t) & fact::YOURS != 0;
-    let (zone, filter, milled) = match &x.set {
-        ObjSet::Zone { zone, filter, .. } => (*zone, filter, None),
-        ObjSet::MovedWhere(k, f) if yours(*k) => {
-            (Zone::Graveyard, &**f, Some(results::moved_reg(*k, t)?))
-        }
-        ObjSet::Moved(k) if yours(*k) => (
-            Zone::Graveyard,
-            &Filter::Any,
-            Some(results::moved_reg(*k, t)?),
-        ),
-        ObjSet::MovedWhere(..) | ObjSet::MovedBefore(..) => return Err(results::THIS_WAY.into()),
-        ObjSet::Held => return Err("engine:held set".into()),
+    let yours = |r: results::Read<'_>| {
+        !r.before && x.player == PlayerRef::You && results::facts(r.k, t) & fact::YOURS != 0
+    };
+    let (zone, filter, milled) = match (&x.set, results::any(&x.set)) {
+        (ObjSet::Zone { zone, filter, .. }, _) => (*zone, filter, None),
+        (_, Some(r)) if yours(r) => (Zone::Graveyard, r.filter_or_any(), Some(r.set(t)?)),
+        (_, Some(r)) if r.before || r.filter.is_some() => return Err(results::THIS_WAY.into()),
+        (ObjSet::Held, _) => return Err("engine:held set".into()),
         _ => return Err("engine:choose cards set".into()),
     };
     let grave = match zone {

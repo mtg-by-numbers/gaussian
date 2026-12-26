@@ -73,16 +73,16 @@ impl Text<'_> {
     ) -> Result<Option<u8>, Refusal> {
         use gx_ir::filter::{ObjRef, ObjSet};
         // CR 701.20a: the one card a reveal of the top card showed (effect `k`).
-        let revealed = |k: &u8| {
+        let revealed = |k: u8| {
             matches!(
-                self.effects.get(usize::from(*k)),
+                self.effects.get(usize::from(k)),
                 Some(Effect::Library(l)) if matches!(**l, Library::RevealTop { n: 1, .. })
             )
         };
         let one = matches!(
             set,
             ObjSet::One(ObjRef::Source | ObjRef::SourceBecame | ObjRef::EventDestination)
-        ) || matches!(set, ObjSet::Moved(k) if revealed(k));
+        ) || super::results::plain(set).is_some_and(|r| revealed(r.k));
         if !one || !format!("{:?}", self.effects).contains("Returned(") {
             return Ok(None);
         }
