@@ -1576,7 +1576,7 @@ payment judge, not its count of mana, not its reading of the cards.
 | File in `tests/payment_truth/` | What it holds |
 |---|---|
 | `cards.txt` | what each card costs and makes, read by hand from the printed card, by Oracle id |
-| `fixed.txt` | the smallest boards of the payment bugs so far, each with the answer that the rules give; on these the engine also compares each count of a payment window with the search that it saves, and stops where they differ |
+| `fixed.txt` | the smallest boards of the payment bugs so far, each with the answer that the rules give, and with `alone` where automatic payment has to pay without a question in the payment window; on these the engine also compares each count of a payment window with the search that it saves, and stops where they differ |
 | `known.txt` | the boards that the engine gets wrong today, each with its open issue and what is wrong |
 
 The other boards are dealt from a fixed seed (`deal.rs`): board `i` of a deal has its own seed, so

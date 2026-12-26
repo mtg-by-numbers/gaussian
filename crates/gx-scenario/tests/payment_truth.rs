@@ -448,17 +448,23 @@ fn every_card_of_the_table_can_be_played() {
 fn the_boards_of_the_payment_bugs() {
     let Some(mut c) = Check::new() else { return };
     c.compare = true;
-    let mut boards = Vec::new();
+    let (mut boards, mut alone) = (Vec::new(), Vec::new());
     for l in lines(&file("fixed.txt")) {
         let mut w = l.splitn(3, ' ');
-        let (issue, says) = (w.next().expect("ISSUE"), w.next().expect("yes or no"));
+        let (issue, says) = (w.next().expect("ISSUE"), w.next().expect("yes, no or alone"));
         let b = Board::parse(w.next().expect("a board"));
         let t = truth::payable(&c.cards, &b.how(How::Offered));
-        assert_eq!(t, Some(says == "yes"), "payable, says {issue}: {b}");
+        assert_eq!(t, Some(says != "no"), "payable, says {issue}: {b}");
+        if says == "alone" {
+            alone.push(b.clone());
+        }
         boards.push(b);
     }
     boards.extend(c.begun(&boards));
     c.hold(&c.play(&boards));
+    let asks = |b: &Board| !matches!(auto::pay(b, &b.scenario(&c.cards, None)), auto::End::Paid);
+    let asks: Vec<String> = alone.iter().filter(|b| asks(b)).map(Board::to_string).collect();
+    assert!(asks.is_empty(), "automatic payment asks for mana:\n{}", asks.join("\n"));
 }
 
 #[test]

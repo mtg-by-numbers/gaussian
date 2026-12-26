@@ -19,7 +19,7 @@ use crate::control::question::packed::{Left, Of, steps, steps::Way};
 use crate::control::real::Went;
 use crate::control::stall;
 use crate::cost::WidePips;
-use crate::payment::search::Answer;
+use crate::payment::search::{Answer, Why};
 
 /// What automatic payment does at an opening of the window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -180,8 +180,10 @@ fn lightest<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if let Some(way) = way {
                 return Ok(Some((terms, way)));
             }
-            // Where it is not known the payer decides, who may want to take less.
-            if said.told.answer != Answer::No || !sources && said.left == 0 {
+            // Where the real steps run out, no lighter plan was found: a heavier one still pays, and
+            // [`plan`] leaves out what it can do without. At any other limit the payer decides.
+            let none = matches!(said.told.answer, Answer::No | Answer::Limit(Why::Open));
+            if !none || !sources && said.left == 0 {
                 return Ok(None);
             }
             left = said.left;
