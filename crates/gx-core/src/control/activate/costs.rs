@@ -321,6 +321,47 @@ fn payable_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
+/// Whether the parts of the cost of the activation in frame `f` that come after its mana can be paid as the
+/// board is. Its conditions and limits were asked as it began (CR 602.2b, 602.5b), and its life is told
+/// apart (`pay::auto`).
+pub(in crate::control) fn rest_payable<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+) -> bool {
+    let Some(ab) = super::frame_ability(cx, f) else {
+        return true;
+    };
+    let src = ObjRef::from_u32(cx.read(f.at as usize + OBJ, 4) as u32);
+    if needs_source(&ab) && gone(cx, src) {
+        return false;
+    }
+    super::xcost::at_costs(cx, f, &ab, move |cx, ab| {
+        let (mut legs, mut n) = ([super::question::NO_LEG; NIBBLE], 0);
+        for l in ab.costs {
+            let p = l.part();
+            if p.unpaid() || matches!(p.does, Does::Loyalty | Does::Life) {
+                continue;
+            }
+            let Some(to) = legs.get_mut(n) else {
+                return false;
+            };
+            (*to, n) = (*l, n + 1);
+        }
+        let ab = Ability {
+            costs: legs.get(..n).unwrap_or(&[]),
+            ..*ab
+        };
+        let (_, slot, _, gone, _) = who(cx, f, &ab);
+        payable_now(cx, (seat, slot), &ab, (gone, None), 0, false)
+    })
+}
+
 /// The zones that several parts of one cost take from together ([`pool_ok`]).
 const POOLS: [u8; 5] = [
     from::FIELD,

@@ -325,7 +325,7 @@ fn slot_obj<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// Whether `seat` can pay required additional cost leg `l` for spell `o`
 /// (CR 601.2b, 118.3, 119.4): life total (and no life-loss prohibition) for
 /// [`leg::LIFE`], else at least `l.n` legal candidates.
-fn leg_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn leg_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: ObjRef,
     seat: u8,
