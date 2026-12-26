@@ -6,7 +6,7 @@
 # that is tapped and sacrificed for one mana of any colour. The total power is 7. Once Card F is given
 # up for white it is 8, and Card C pays the rest.
 scenario a-real-spell-is-castable-when-what-is-given-up-for-mana-turns-another-source-on
-cites 601.2g 602.5b
+cites 601.2g
 source cr-rule 601.2g
 seats 2
 format duel

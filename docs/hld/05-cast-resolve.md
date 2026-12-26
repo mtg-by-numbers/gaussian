@@ -1761,6 +1761,10 @@ nothing is asked. Where the search ends at a limit or cannot hold the play, the 
 - **Open steps.** The search first looks for a way without one. Then it has the rules code make an open
   step after the closed ones before it (`packed::steps`), and asks again on the board that is there
   then: at most 32 real steps a question, 4 open ones along a way, else `Limit(Open)`.
+- **Which open step comes first** (`deep::guess`). The search looks for a way with every open step taken as
+  if the records held it, but for the rows that do not say their mana. The first open step on that way
+  is made first. That is an order and no answer: what the rules code makes of the step decides, and every
+  other way is searched after it.
 - **What an open row reads.** While an open row has a condition that moves, or an amount that is not
   told, every step that can change it is open too (`packed::read`), so none is made ahead of it.
 - **An ability whose source leaves.** An ability with a mana cost, no `{T}` and a source that stays can be
