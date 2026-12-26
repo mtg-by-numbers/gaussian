@@ -251,6 +251,19 @@ fn a_mode_named_with_a_mana_ability_is_what_it_adds() {
 }
 
 #[test]
+fn mana_made_last_in_a_combat_step_is_still_there() {
+    if no_cards() {
+        return;
+    }
+    let state = format!("{}{}", bf(GREEN_CREATURE, "bear"), bf(FOREST, "forest"));
+    holds(
+        &state,
+        "A attack [$bear] at B hold;\nA activate $forest ability printed 1;",
+        &["A.mana[0].kind = green", "A.mana[0].amount = 1"],
+    );
+}
+
+#[test]
 fn the_shares_named_with_an_activation_are_dealt() {
     if no_cards() {
         return;

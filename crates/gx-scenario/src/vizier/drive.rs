@@ -328,6 +328,26 @@ impl Driver<'_> {
         self.apply(by, Verb::Play, args)
     }
 
+    /// The case's own pass.
+    fn pass(&mut self, p: usize) -> Result<(), Refusal> {
+        let before = self.pass_snapshot()?;
+        let forced = self.forced_before_pass()?;
+        // The case ends the step itself: its mana empties (CR 500.5).
+        let (step, kept) = (self.eng.turn_step(), self.sticky_mana.clone());
+        self.sticky_mana.fill([0; 6]);
+        self.apply(p, Verb::Pass, Vec::new())
+            .map_err(|e| self.classify_pass_skew(p, e))?;
+        self.keep_forced(forced)?;
+        if self.eng.turn_step() == step {
+            self.sticky_mana = kept;
+            self.sync_sticky_mana(step)?;
+        }
+        if self.pass_started_resolution(before)? {
+            self.auto_declined = true;
+        }
+        Ok(())
+    }
+
     pub(super) fn act(&mut self, at: usize, a: &Act) -> Result<(), Refusal> {
         self.at = at;
         let resume = self.prepare_act(a)?;
@@ -336,17 +356,7 @@ impl Driver<'_> {
         let held = self.holds_choice_payment(at, a);
         let res = match a {
             _ if self.answer_form(a)? => Ok(()),
-            Act::Pass(p) => {
-                let before = self.pass_snapshot()?;
-                let forced = self.forced_before_pass()?;
-                self.apply(*p, Verb::Pass, Vec::new())
-                    .map_err(|e| self.classify_pass_skew(*p, e))?;
-                self.keep_forced(forced)?;
-                if self.pass_started_resolution(before)? {
-                    self.auto_declined = true;
-                }
-                Ok(())
-            }
+            Act::Pass(p) => self.pass(*p),
             Act::Checkpoint => return self.checkpoint(),
             // A replay skips the assertions inside it ([`Self::assert_replay`]).
             Act::AssertReplay => return Ok(()),

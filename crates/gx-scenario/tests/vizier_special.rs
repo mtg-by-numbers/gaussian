@@ -15,6 +15,7 @@ const MEGAMORPH: &str = "aa7a9689-e79a-4562-a621-eadc45966ce8";
 const DISGUISE: &str = "e121f9cb-ed25-4be1-9822-b68cce2f2623";
 /// Creature with suspend 5—{G} (from scenarios/702/).
 const SUSPEND: &str = "1732cd31-1393-426f-a2fe-9b6b3f27136b";
+const ISLAND: &str = "b2c6aa39-2d2a-459c-a555-fb48ba993373";
 /// Creature with flying (line 1) and foretell {1}{U} (line 2) (from scenarios/702/).
 const FORETELL: &str = "ee05fc58-1356-4b2f-b9ce-bda8cc716aee";
 /// Creature with flying (line 1) and plot {3}{U} (line 2) (from scenarios/702/).
@@ -155,8 +156,14 @@ fn foretell_exiles_and_casts_on_a_later_turn_by_printed_line() {
         "A activate $f ability printed 2;",
         &["$f.zone = exile", "stack.objects = []"],
     );
+    // Two lands pay on the later turn: the mana of the state is gone by then (CR 500.5).
+    let later = format!(
+        "{st}{}{}",
+        card(ISLAND, "l1", "A", "battlefield"),
+        card(ISLAND, "l2", "A", "battlefield"),
+    );
     ok(
-        &st,
+        &later,
         &format!("A activate $f ability printed 2;\n{PASS_TO_NEXT_MAIN}A cast $f;"),
         &["$f.zone = battlefield", "A.spells_cast = 1"],
     );

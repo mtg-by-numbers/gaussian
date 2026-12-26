@@ -379,6 +379,7 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
 - when several players discard to one effect, a player's cards are asked in turn order (CR 101.4);
 - `true` for the source of one of several replacement effects applies that one (CR 616.1); of two piles the
   first is the one whose objects the case named (CR 700.3);
+- a pass the case writes that ends a step empties the mana the step holds, `mana` of `state` included (CR 500.5);
 - a mode named with a mana ability is the colour it asks for as it resolves, the same for each mana of
   "any combination" (CR 605.3b); `choice N = color C` is read when the case's next number says that colour;
 - `$created_copy_N` is the N-th copy of a spell on the stack (CR 707.10), `$created_ability_N` as an answer

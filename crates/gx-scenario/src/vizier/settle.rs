@@ -39,6 +39,8 @@ impl Driver<'_> {
             && let Some(floor) = self.mana_floor.take()
         {
             self.resolve(None, floor)?;
+            // The mana it made is what the case looks at: the step stays (CR 500.5).
+            return Ok(());
         }
         let at = step_index(self.read()?.step);
         if (step_index("attackers")..=step_index("end-combat")).contains(&at) {
