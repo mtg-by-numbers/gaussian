@@ -46,6 +46,11 @@ pub const MAX_TAG_WORDS: usize = 2;
 /// The group word a [`stack_word::lone`] `choice_at` stands for: what a run of one word would
 /// hold. None for any other `choice_at`. The only decoder of that form.
 pub fn lone_group_word(choice_at: u16) -> Option<u32> {
+    // Engine point (CR 603.2, 608.2c; wrong): the word is read as a run alone, so the ability
+    // has lost the object of its event.
+    if crate::mutant::on("lone-event-object-unread") {
+        return None;
+    }
     let (entry, lki, named) = stack_word::lone_of(choice_at)?;
     let named = if named { GROUP_NAMED_BIT } else { 0 };
     Some(encode_group(stack_word::at(entry, 1), lki) | named)
@@ -58,38 +63,6 @@ pub fn lone_choice_at(word: u32) -> Option<u16> {
     match stack_word::run(group_at)? {
         (entry, 1) => Some(stack_word::lone(entry, lki, word & GROUP_NAMED_BIT != 0)),
         _ => None,
-    }
-}
-
-/// The `choice_at` this program gives the ability `s`, and the choice word that frees: for a triggered
-/// ability whose choice run holds the word of a one-entry group alone, as an older program wrote it
-/// (#6576). None for every other object.
-pub fn older_lone_group(s: &Slot, choices: &[u32]) -> Option<(u16, usize)> {
-    if s.stack_source == 0 || s.cast_flags & crate::event::push_ability::ACTIVATED != 0 {
-        return None;
-    }
-    let (first, 1) = stack_word::run(s.choice_at)? else {
-        return None;
-    };
-    Some((lone_choice_at(*choices.get(first)?)?, first))
-}
-
-/// Gives every [`older_lone_group`] its [`stack_word::lone`] form and frees its word: a game saved by
-/// an older program is then the state this one plays to, in the canonical order and in the search's
-/// hash too. Not for a store with an open undo mark, whose records name the words as they were; both
-/// forms are read.
-pub fn shorten_lone_groups(slots: &mut [Slot], choices: &mut [u32], choices_free: &mut [u32]) {
-    for s in slots.iter_mut() {
-        let Some((at, first)) = older_lone_group(s, choices) else {
-            continue;
-        };
-        if let Some(w) = choices.get_mut(first) {
-            *w = 0;
-        }
-        if let Some(f) = choices_free.get_mut(first / 32) {
-            *f |= 1 << (first % 32);
-        }
-        s.choice_at = at;
     }
 }
 
@@ -111,10 +84,7 @@ pub fn ability_tag_run(
         return None;
     }
     let mut w = [0; MAX_TAG_WORDS];
-    // Engine point (CR 603.2, 608.2c; wrong): the word is read as a run alone, so the ability
-    // has lost the object of its event.
-    let unread = crate::mutant::on("lone-event-object-unread");
-    if let Some(word) = lone_group_word(s.choice_at).filter(|_| !unread) {
+    if let Some(word) = lone_group_word(s.choice_at) {
         *w.first_mut()? = word;
         return Some((w, 1));
     }

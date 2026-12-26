@@ -1,7 +1,7 @@
 //! An event group of one object, which its triggered ability names in `choice_at` itself instead of
 //! through a word of the `choices` pool (08 "Event group", 12 "Invariants and verify"; #6576; CR
-//! 603.2c, 608.2h, 707.10): every event that writes it and its undo, the form an older program wrote,
-//! the conversion of that form as a game is loaded, and the damaged blobs that are refused.
+//! 603.2c, 608.2h, 707.10): every event that writes it and its undo, and the damaged blobs that are
+//! refused.
 
 gx_alloc::install!();
 
@@ -72,9 +72,16 @@ impl Game {
             .unwrap();
     }
 
+    fn free_slot(&self) -> u32 {
+        (0..self.g.slots.len())
+            .find(|&i| zone::bit(&self.g.free, i))
+            .unwrap() as u32
+    }
+
     /// The waiting row 0 goes on the stack.
     fn put(&mut self, source: ObjRef) -> ObjRef {
-        let push = self.ev(K::PushAbility).with_seat(0).with_a(10);
+        let slot = self.free_slot();
+        let push = self.ev(K::PushAbility).with_seat(0).with_a(slot);
         let ab = self
             .emit(push.with_b(source.to_u32()).with_c(1), &[])
             .unwrap();
@@ -105,7 +112,8 @@ impl Game {
     }
 
     fn copy(&mut self, ab: ObjRef) -> ObjRef {
-        let ev = self.ev(K::CopyStack).with_seat(0).with_a(11);
+        let slot = self.free_slot();
+        let ev = self.ev(K::CopyStack).with_seat(0).with_a(slot);
         self.emit(ev.with_b(ab.to_u32()), &[]).unwrap()
     }
 
@@ -136,19 +144,6 @@ impl Game {
             (0..g.choices.len()).all(|i| zone::bit(&g.choices_free, i)),
             (0..g.lki.len()).all(|i| zone::bit(&g.lki_free, i)),
         ]
-    }
-
-    /// Rewrites `ab` as an older program had it: a run of one choice word. Free words of that
-    /// pool hold 0 in a game that was never played, as here.
-    fn older(&mut self, ab: ObjRef) {
-        let si = usize::from(ab.slot);
-        let word = lone_group_word(self.g.slots[si].choice_at).unwrap();
-        let at = (0..self.g.choices.len())
-            .find(|&i| zone::bit(&self.g.choices_free, i))
-            .unwrap();
-        self.g.choices[at] = word;
-        zone::set_bit(&mut self.g.choices_free, at, false);
-        self.g.slots[si].choice_at = stack_word::at(at, 1);
     }
 
     fn blob(&self) -> Vec<u8> {
@@ -206,18 +201,18 @@ fn each_event_that_writes_a_lone_object_undoes_to_the_same_bytes() {
     let (mut w, [a, b, _, src]) = game();
     w.wait(src, &[a]);
     let mut marks = Vec::new();
-    let mut open = |w: &mut Game| {
+    let open = |w: &mut Game, marks: &mut Vec<_>| {
         let before = *w.g;
         marks.push((
             open_mark::<Undo, (), Store>(&mut w.g, &()).unwrap(),
             Box::new(before),
         ));
     };
-    open(&mut w);
+    open(&mut w, &mut marks);
     let ab = w.put(src);
     assert_eq!(w.object(ab), (a, false));
     assert!(w.pools_free()[1], "no choice word");
-    open(&mut w);
+    open(&mut w, &mut marks);
     let first = w.copy(ab);
     assert_eq!(w.object(first), (a, false));
     assert_ne!(
@@ -225,7 +220,7 @@ fn each_event_that_writes_a_lone_object_undoes_to_the_same_bytes() {
         w.choice_at(ab),
         "the copy has its own entry"
     );
-    open(&mut w);
+    open(&mut w, &mut marks);
     w.leave(ab, a);
     let row = ObjRef {
         slot: 0,
@@ -233,11 +228,19 @@ fn each_event_that_writes_a_lone_object_undoes_to_the_same_bytes() {
     };
     assert_eq!(w.object(ab), (row, true));
     assert_eq!(w.object(first), (a, false));
-    open(&mut w);
+    open(&mut w, &mut marks);
     let second = w.copy(ab);
     assert_eq!(w.object(second), (row, true));
     assert_eq!(w.g.lki[0].refs, 2);
-    open(&mut w);
+    // `MAX_MARKS` is 4: roll back the fourth mark to verify `copy` with LKI, then re-apply it
+    // before opening the mark for `pop`.
+    let (m, before) = marks.pop().unwrap();
+    rollback::<Undo, (), Store>(&mut w.g, &mut w.d, &mut (), m, &mut [], &[]).unwrap();
+    assert!(*w.g == *before, "undo copy with lki");
+    let second = w.copy(ab);
+    assert_eq!(w.object(second), (row, true));
+    assert_eq!(w.g.lki[0].refs, 2);
+    open(&mut w, &mut marks);
     for x in [ab, first, second] {
         w.pop(x);
         assert_eq!(w.choice_at(x), 0);
@@ -271,88 +274,6 @@ fn a_choice_word_is_not_written_over_a_lone_object() {
     assert_eq!(stack_word::run(w.choice_at(ab)), Some((0, 1)));
 }
 
-/// The form an older program wrote is read, left, copied and popped as before.
-#[test]
-fn the_older_form_still_plays() {
-    let (mut w, [a, _, _, src]) = game();
-    let ab = w.ability(src, &[a]);
-    w.older(ab);
-    assert_eq!(w.object(ab), (a, false));
-    let c = w.copy(ab);
-    w.leave(ab, a);
-    let d = w.copy(ab);
-    assert_eq!((w.object(ab), w.object(c)), (w.object(d), (a, false)));
-    for x in [ab, c, d] {
-        w.pop(x);
-    }
-    assert_eq!(w.pools_free(), [true; 3]);
-}
-
-/// The same game, saved by an older program and by this one, is the same state once loaded. An
-/// ability that has a mode word too, or a group of two, keeps its run.
-#[test]
-fn an_older_game_loads_as_the_state_this_program_plays_to() {
-    let (mut w, [a, b, c, src]) = game();
-    let abs = [
-        w.ability(src, &[a]),
-        w.ability(src, &[b]),
-        w.ability(src, &[a, c]),
-    ];
-    w.leave(abs[1], b);
-    let now = w.blob();
-    let new = load(&now).unwrap();
-    assert!(*new.g == *w.g);
-    let run = w.choice_at(abs[2]);
-    w.older(abs[0]);
-    w.older(abs[1]);
-    assert_ne!(w.blob(), now);
-    let old = load(&w.blob()).unwrap();
-    assert!(*old.g == *new.g, "one state");
-    assert_eq!(old.choice_at(abs[2]), run);
-}
-
-/// The canonical form of a game that still holds the older form (one that was loaded with a mark
-/// open, since closed) is that of the same game in this program's form.
-#[test]
-fn both_forms_have_one_canonical_blob() {
-    let (mut w, [a, b, _, src]) = game();
-    let abs = [w.ability(src, &[a]), w.ability(src, &[b])];
-    let canon = |g: &Store| {
-        let mut work = Box::new(gx_blob::canon::n4::Work::ZERO);
-        let mut out = Box::new(Store::EMPTY);
-        let mut b = vec![0u8; Store::MAX_BYTES];
-        let c = gx_blob::canon::n4::canon(g, &mut work, &mut out).unwrap();
-        let n = c.encode(&mut b).unwrap();
-        b.truncate(n);
-        b
-    };
-    let now = canon(&w.g);
-    w.older(abs[0]);
-    w.older(abs[1]);
-    assert!(canon(&w.g) == now);
-}
-
-/// With a mark open the older form stays, since the undo records name its word: the game rolls back
-/// to the state before the mark, and loads as the lone form once no mark is open.
-#[test]
-fn an_older_game_with_an_open_mark_rolls_back() {
-    let (mut w, [a, _, _, src]) = game();
-    let ab = w.ability(src, &[a]);
-    w.older(ab);
-    let before = Box::new(*w.g);
-    let m = open_mark::<Undo, (), Store>(&mut w.g, &()).unwrap();
-    w.leave(ab, a);
-    w.pop(ab);
-    let popped = w.blob();
-    let mut r = load(&popped).unwrap();
-    assert!(*r.g == *w.g);
-    rollback::<Undo, (), Store>(&mut r.g, &mut r.d, &mut (), m, &mut [], &[]).unwrap();
-    assert!(*r.g == *before);
-    let l = load(&r.blob()).unwrap();
-    assert_eq!(l.object(ab), (a, false));
-    assert!(lone_group_word(l.choice_at(ab)).is_some());
-}
-
 /// Every way a lone word can be wrong is refused before a byte is written.
 #[test]
 fn a_lone_object_that_is_not_its_own_is_refused() {
@@ -383,7 +304,8 @@ fn a_lone_object_that_is_not_its_own_is_refused() {
         .find(|&i| zone::bit(&w.g.targets_free, i))
         .unwrap();
     let past = w.g.targets.len();
-    let cases: [(&str, usize, &dyn Fn(&mut Store)); 12] = [
+    type Case<'a> = (&'static str, usize, &'a dyn Fn(&mut Store));
+    let cases: [Case<'_>; 13] = [
         ("past the pool", si, &|g| {
             g.slots[si].choice_at = lone(past);
         }),
@@ -422,6 +344,15 @@ fn a_lone_object_that_is_not_its_own_is_refused() {
         }),
         ("an object with no source", si, &|g| {
             g.slots[si].stack_source = 0;
+        }),
+        ("the older one-word choices run form", si, &|g| {
+            let word = lone_group_word(g.slots[si].choice_at).unwrap();
+            let at = (0..g.choices.len())
+                .find(|&i| zone::bit(&g.choices_free, i))
+                .unwrap();
+            g.choices[at] = word;
+            zone::set_bit(&mut g.choices_free, at, false);
+            g.slots[si].choice_at = stack_word::at(at, 1);
         }),
     ];
     for (what, slot, edit) in cases {

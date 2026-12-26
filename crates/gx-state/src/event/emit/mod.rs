@@ -115,8 +115,8 @@ pub use triggers::{
     encode_group, group_lki_cause, lki_from_bytes, lki_row_attached, lki_row_attacked,
     lki_row_attacked_retarget, lki_row_blocking, lki_row_counter, lki_row_facts,
     lki_row_objects_retarget, lki_row_spell, lki_row_spell_retarget, lki_to_bytes, lone_choice_at,
-    lone_group_word, lowest_free, older_lone_group, pend, pending_from_bytes, pending_lki,
-    pending_to_bytes, pflag, put as trig_put, shorten_lone_groups, source_lki_cause,
+    lone_group_word, lowest_free, pend, pending_from_bytes, pending_lki, pending_to_bytes, pflag,
+    put as trig_put, source_lki_cause,
 };
 
 /// Action ids carried in `EventKind::Act`'s `cause` byte (03 catalogue).

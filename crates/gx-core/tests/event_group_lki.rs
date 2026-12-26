@@ -519,7 +519,8 @@ fn same_batch_source_and_group_member_departure_sets_the_row_and_group_lki_bit()
 /// mark open it stays there. The loop check and the search see one position in both forms (#6576).
 #[test]
 fn a_lone_object_and_its_older_word_have_one_fingerprint() {
-    use gx_core::control::{loops, tally};
+    use gx_core::control::loops;
+    use gx_prog::spell::tally;
     let book = Book::new();
     let bf = zone::battlefield(n4::N);
     let mut w = World::<NoJournal, ()>::new(3, &book, ());

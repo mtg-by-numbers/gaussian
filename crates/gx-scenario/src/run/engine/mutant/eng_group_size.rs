@@ -59,14 +59,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::LoneEventObjectUnread,
-        &["400.7", "603.3", "608.2h", "700.2b", "707.10", "800.4a"],
+        &["400.7", "603.3", "608.2h", "700.2b", "707.10", "800.4"],
         &[
             "a-copy-of-a-trigger-is-about-the-same-entering-creature",
             "a-hundred-seventy-triggers-on-the-stack-are-each-about-their-own-creature",
             "a-modal-trigger-about-an-entering-land-untaps-that-land",
-            "a-trigger-about-an-entering-creature-costs-the-player-who-took-it",
+            "a-trigger-about-an-attacking-creature-costs-the-player-who-took-it",
+            "a-trigger-about-an-attacking-creature-that-left-costs-the-last-player-who-controlled-it",
             "a-trigger-about-an-entering-creature-does-not-follow-it-out-and-back",
-            "a-trigger-about-an-entering-creature-that-left-costs-the-last-player-who-controlled-it",
             "a-trigger-of-a-player-who-stays-keeps-its-creature-when-another-watcher-leaves",
         ],
     ),

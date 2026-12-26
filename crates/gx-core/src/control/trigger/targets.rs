@@ -624,7 +624,7 @@ pub(crate) fn write_mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
                 *buf.first_mut().ok_or(StepError::OutOfRange)? = word;
                 (true, 1)
             }
-            None => (false, 0),
+            None => (stack_word::lone_of(at).is_some(), 0),
             Some((first, count)) if count < MODE_RUN_MAX => {
                 let words = r
                     .choices

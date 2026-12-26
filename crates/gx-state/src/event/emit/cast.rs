@@ -160,7 +160,9 @@ pub mod stack_word {
     const _: () = {
         use crate::store::{n2, n4, n8};
         let entries = LONE_ENTRY as usize + 1;
-        assert!(n2::S / 2 <= entries && n4::S / 2 <= entries && n8::S / 2 <= entries);
+        assert!(n2::S / 2 <= entries);
+        assert!(n4::S / 2 <= entries);
+        assert!(n8::S / 2 <= entries);
         assert!(MAX_GROUP <= 448 && MAX_TARGETS <= 448);
         assert!(at(0, MAX_GROUP) & LONE != LONE && lone(0, false, false) != 0);
         let mut n = MAX_RUN + 1;

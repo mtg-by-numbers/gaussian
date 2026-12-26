@@ -135,7 +135,8 @@ pub enum Invalid {
     /// A card table is announced; this build carries none yet.
     CardTable,
     /// Slot `slot` says its event object is an entry of the targets pool that is out of
-    /// range, free, held by something else too, or not of a triggered ability (#6576).
+    /// range, free, held by something else too, not of a triggered ability, or kept in a
+    /// one-word choices run instead of `choice_at` (#6576).
     LoneGroup {
         /// The slot.
         slot: usize,
@@ -655,12 +656,6 @@ macro_rules! codec {
                     self.mark_buffer
                         .load(used, &marks)
                         .map_err(|e| CodecError::Invalid(Invalid::Marks(e)))?;
-                } else {
-                    gx_state::event::emit::shorten_lone_groups(
-                        &mut self.slots,
-                        &mut self.choices,
-                        &mut self.choices_free,
-                    );
                 }
                 Ok(())
             }

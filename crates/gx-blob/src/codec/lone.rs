@@ -3,7 +3,7 @@
 
 use super::check::{read, region};
 use super::{CodecError, Invalid, Section};
-use gx_state::event::emit::{NO_LKI, ability_tag_run, decode_group, stack_word};
+use gx_state::event::emit::{NO_LKI, ability_tag_run, decode_group, lone_choice_at, stack_word};
 use gx_state::event::push_ability::ACTIVATED;
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
@@ -36,22 +36,14 @@ fn hold(held: &mut [u8; ENTRIES], at: u16) {
     }
 }
 
-/// Every lone word is of a triggered ability on the stack and names an entry of the targets pool
-/// in use, that nothing else holds: no other ability's group, no object's targets, no trigger that
-/// waits. The entry is a last-known-information row in use exactly when the word says so.
-///
-/// Cost: one read of `choice_at` per slot; the holders are counted only when one is lone.
-pub(super) fn check(bytes: &[u8], sections: &[Section], seats: usize) -> Result<(), CodecError> {
+/// Counts holders of every targets-pool entry across all slots and live pending rows.
+fn count_holders(
+    bytes: &[u8],
+    sections: &[Section],
+    slots: &[[u8; Slot::SIZE]],
+    seats: usize,
+) -> Result<[u8; ENTRIES], CodecError> {
     let part = |name| region(bytes, sections, name);
-    let slots = part("slots").as_chunks::<{ Slot::SIZE }>().0;
-    let at = core::mem::offset_of!(Slot, choice_at);
-    let lone = |b: &[u8; Slot::SIZE]| {
-        let w = u16::from_le_bytes([*b.get(at)?, *b.get(at + 1)?]);
-        stack_word::lone_of(w)
-    };
-    if !slots.iter().any(|b| lone(b).is_some()) {
-        return Ok(());
-    }
     let mut choices = [0u32; WORDS];
     for (dst, b) in choices.iter_mut().zip(part("choices").as_chunks::<4>().0) {
         *dst = u32::from_le_bytes(*b);
@@ -76,6 +68,42 @@ pub(super) fn check(bytes: &[u8], sections: &[Section], seats: usize) -> Result<
     for b in rows {
         hold(&mut held, read(Pending::ZERO, b)?.group_at);
     }
+    Ok(held)
+}
+
+/// Every lone word is of a triggered ability on the stack and names an entry of the targets pool
+/// in use, that nothing else holds: no other ability's group, no object's targets, no trigger that
+/// waits. The entry is a last-known-information row in use exactly when the word says so. A
+/// triggered ability about one object alone must use this form, never a one-word `choices` run.
+///
+/// Cost: one read of `choice_at` per slot; the holders are counted only when one is lone.
+pub(super) fn check(bytes: &[u8], sections: &[Section], seats: usize) -> Result<(), CodecError> {
+    let part = |name| region(bytes, sections, name);
+    let slots = part("slots").as_chunks::<{ Slot::SIZE }>().0;
+    let at = core::mem::offset_of!(Slot, choice_at);
+    let choice = |b: &[u8; Slot::SIZE]| Some(u16::from_le_bytes([*b.get(at)?, *b.get(at + 1)?]));
+    let lone = |b: &[u8; Slot::SIZE]| stack_word::lone_of(choice(b)?);
+    let choices_bytes = part("choices");
+    let mut any_lone = false;
+    for (k, b) in slots.iter().enumerate() {
+        let Some(w) = choice(b) else {
+            continue;
+        };
+        if stack_word::lone_of(w).is_some() {
+            any_lone = true;
+        } else if let Some((first, 1)) = stack_word::run(w)
+            && word(choices_bytes, first).is_some_and(|cw| lone_choice_at(cw).is_some())
+        {
+            let s = read(Slot::ZERO, b)?;
+            if s.stack_source != 0 && s.cast_flags & ACTIVATED == 0 {
+                return Err(CodecError::Invalid(Invalid::LoneGroup { slot: k }));
+            }
+        }
+    }
+    if !any_lone {
+        return Ok(());
+    }
+    let held = count_holders(bytes, sections, slots, seats)?;
     for (k, b) in slots.iter().enumerate() {
         let Some((entry, lki, _)) = lone(b) else {
             continue;
