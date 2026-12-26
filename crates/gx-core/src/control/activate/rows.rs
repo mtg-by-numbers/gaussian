@@ -30,9 +30,11 @@ mod closed;
 mod heard;
 #[cfg(debug_assertions)]
 pub mod held;
+mod near;
 mod parts;
 mod reads;
 use closed::{Board, Can, Found};
+pub use near::told;
 
 /// Ways to use one object that are looked at together.
 const WAYS: usize = 16;
@@ -54,6 +56,8 @@ pub struct Built {
     picky: u16,
     /// The objects that some cost puts into their owner's hand.
     to_hand: Set,
+    /// A card that goes from a hand on the stack could change something in it ([`told`]).
+    near: bool,
 }
 
 /// One way to use an ability, before it has a place in the table.
@@ -98,6 +102,7 @@ pub fn build<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return position(cx, b);
     }
     let board = closed::board(cx, seat, &can)?;
+    b.near = board.hand;
     let (mut now, mut ways) = (None, Ways::NONE);
     let put = |b: &mut Built, slot: Option<u16>, ways: &mut Ways| {
         let Some(slot) = slot else { return };
@@ -323,6 +328,7 @@ impl Built {
         limits: [(0, 0); CELLS],
         picky: 0,
         to_hand: 0,
+        near: false,
     };
 
     /// The number of the object in `slot`, a new one if it has none.
@@ -486,6 +492,8 @@ fn position<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let life = r.seats.get(p).map_or(0, |s| s.life);
     (b.s.field, b.s.hand, b.s.yard) = (b.t.field, b.t.hand, b.t.yard);
+    let all = ((1u64 << b.t.objs) - 1) as Set;
+    b.near |= all & !(b.t.field | b.t.yard) != 0;
     b.s.energy = u16::try_from(costs::energy(cx, seat)).unwrap_or(u16::MAX);
     b.s.pool = mana::pool(cx.g, seat);
     // CR 119.4, 119.8: a seat that cannot lose life pays none.

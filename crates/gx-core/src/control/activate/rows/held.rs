@@ -13,11 +13,13 @@ use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::mutant::trial::{self as switch, Apart, held as count};
 use gx_state::rng::ChanceSource;
+use gx_state::zone;
 
 use super::super::super::FrameKind;
+use super::super::super::cast::on_stack;
 use super::super::super::real::{Step, Went, trial};
 use super::super::{Ctx, GameStore, StepError};
-use super::{Built, build};
+use super::{Built, build, told};
 use crate::legal::{self, Sink};
 use crate::mana;
 use crate::payment::step::bit;
@@ -84,7 +86,10 @@ pub fn rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(), StepError> {
     let was = switch::arm(false);
     let mut b = Built::NONE;
-    let r = build(cx, seat, true, &mut b).and_then(|()| each(cx, (seat, inside), turn, &b));
+    let mut r = build(cx, seat, true, &mut b).and_then(|()| each(cx, (seat, inside), turn, &b));
+    if !inside {
+        r = r.and_then(|()| moved(cx, seat));
+    }
     switch::arm(was);
     r
 }
@@ -118,6 +123,49 @@ fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                     count(switch::PAIRS);
                 }
             }
+        }
+    }
+    Ok(())
+}
+
+/// Holds the rows that [`told`] reads where a card is against those there are once it is on the stack
+/// (CR 601.2a, 601.2g), for each spell in the hand of `seat` or in the command zone.
+fn moved<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<(), StepError> {
+    let (r, prog) = (cx.g.regions(), cx.env.derive.prog);
+    let (mut cards, mut n) = ([0u16; LIST], 0);
+    for z in [zone::hand(seat.into()), zone::command(r.n)] {
+        for &slot in zone::segment(r.order, r.zones, r.index, z) {
+            let s = r.slots.get(usize::from(slot));
+            let spell = s.is_some_and(|s| s.owner() == seat && prog.spell(s.card, 0).is_some());
+            if let Some(to) = cards.get_mut(n).filter(|_| spell) {
+                (*to, n) = (slot, n + 1);
+            }
+        }
+    }
+    for &slot in cards.iter().take(n) {
+        let (mut here, mut there) = (Built::NONE, Built::NONE);
+        if !told(cx, (seat, false), Some(slot), &mut here)? {
+            count(switch::ASIDE);
+            continue;
+        }
+        let read = |cx: &mut Ctx<'_, '_, J, L, G, C>| build(cx, seat, false, &mut there);
+        let Some(done) = on_stack::with(cx, (slot, seat, 0), read)? else {
+            continue;
+        };
+        done?;
+        count(switch::NEAR);
+        let of = |b: &Built| (b.t, b.s, b.plain, b.plains);
+        if of(&here) != of(&there) {
+            switch::apart(Apart {
+                what: "other rows once the card is on the stack",
+                step: (slot, 0),
+                before: None,
+                a: here.t.rows.into(),
+                b: there.t.rows.into(),
+            });
         }
     }
     Ok(())
