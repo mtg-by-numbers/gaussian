@@ -310,6 +310,9 @@ impl Driver<'_> {
         {
             self.snapshot_shields();
         }
+        if !directive && !super::sole::answers(a) {
+            self.snapshot_offers();
+        }
         self.answer_unscripted_before(a)?;
         self.answer_sole(a)?;
         Ok(resume)

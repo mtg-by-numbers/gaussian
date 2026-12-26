@@ -24,7 +24,43 @@ pub(super) fn loyalty(o: &ObjectRead) -> u32 {
 /// The planeswalker bit of `ObjectRead::types` (CR 300.1).
 const PLANESWALKER: u16 = 1 << 11;
 
+/// The offers a case may still decline though the engine made none.
+#[derive(Default)]
+pub(super) struct Offers {
+    /// Spells and abilities that had resolved before the last action that is no
+    /// answer.
+    resolved: u32,
+    declined: u32,
+}
+
 impl Driver<'_> {
+    pub(super) fn snapshot_offers(&mut self) {
+        self.auto_choice.offers = Offers {
+            resolved: self.resolved(),
+            declined: 0,
+        };
+    }
+
+    fn resolved(&self) -> u32 {
+        self.eng.auto_choice_log().map_or(0, |(_, r)| r)
+    }
+
+    /// Whether `word` is a `false` to a "you may" there was nothing to take for:
+    /// the engine asks nothing (CR 608.2d), and taking nothing is what happened.
+    /// Once for each spell or ability that resolved; `true` stays refused, since the
+    /// case then says something could be taken.
+    pub(super) fn declines_no_offer(&mut self, word: &str) -> Result<bool, Refusal> {
+        let resolved = self.resolved();
+        let offers = &mut self.auto_choice.offers;
+        if !word.eq_ignore_ascii_case("false")
+            || offers.declined >= resolved.saturating_sub(offers.resolved)
+        {
+            return Ok(false);
+        }
+        offers.declined += 1;
+        self.at_priority()
+    }
+
     /// The token an instruction made or added loyalty to, named by the case where
     /// the engine asks nothing: the one something became attached to as it was
     /// created (CR 701.3a), or the only planeswalker token of `by`'s, with more

@@ -340,6 +340,8 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   engine asks in: modes, colours, target groups, shares, costs (CR 602.2b, 601.2b-h); a named cost object
   the engine never asks for is illegal unless it is the source itself; a mode number of "in any
   combination of colours" is one combination (CR 605.3b);
+- `false` where nothing is asked declines a "you may" there was nothing to take for, once for each spell or
+  ability that resolved since the last action that is no answer; `true` there is illegal (CR 608.2d);
 - the token something was attached to as it was created, and the one planeswalker token that got loyalty,
   may be named where nothing is asked, once for each (CR 701.3a, 608.2d);
 - "you may reveal a card" as a land enters: 1 shows none and 2 shows the card; with no card to show nothing

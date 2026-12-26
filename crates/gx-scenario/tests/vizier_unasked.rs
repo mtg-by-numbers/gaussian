@@ -115,3 +115,26 @@ fn the_only_token_an_instruction_acts_on_may_be_named() {
         }
     }
 }
+
+/// A creature that is sacrificed as it enters unless a noncreature card is discarded.
+const HUNGRY: &str = "f7971f22-2689-4c6f-9fea-1afc4f5afed3";
+
+/// CR 608.2d, 118.12: with nothing to discard the engine offers no choice. The
+/// case's `false` is what happened, once; its `true` is not possible.
+#[test]
+fn an_offer_with_nothing_to_take_may_be_declined() {
+    if !have_release() {
+        return;
+    }
+    let state = "mana A = { black: 1, colorless: 1 };\n".to_owned()
+        + &card("subject", HUNGRY, "A", "hand")
+        + &card("bear", BEAR, "A", "hand");
+    let cast = "A cast $subject;";
+    let no = "A choose for $subject choice 0 = false;";
+    legal(&state, &format!("{cast}\n{no}"), &["$subject.zone = A.graveyard"]);
+    let yes = "A choose for $subject choice 0 = true;";
+    for wrong in [format!("{cast}\n{yes}"), format!("{cast}\n{no}\n{no}\n{no}"), no.to_owned()] {
+        let (code, out) = run(&state, &wrong);
+        assert_ne!(code, Code::Legal, "{wrong}\n{out}");
+    }
+}

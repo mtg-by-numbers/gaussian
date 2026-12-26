@@ -240,6 +240,9 @@ impl Driver<'_> {
         {
             return Ok(());
         }
+        if self.declines_no_offer(word)? {
+            return Ok(());
+        }
         self.apply(by, Verb::Choose, vec![word_arg(word)])
     }
 
@@ -402,6 +405,7 @@ pub(super) struct AutoChoiceSnap {
     apnap_consumed: u8,
     /// The regeneration shields before the last action that is not an answer.
     pub(super) shields: super::answers::ShieldSnap,
+    pub(super) offers: super::unasked::Offers,
 }
 
 impl AutoChoiceSnap {
@@ -440,6 +444,7 @@ impl Driver<'_> {
             empty_consumed: 0,
             apnap_consumed: 0,
             shields: std::mem::take(&mut self.auto_choice.shields),
+            offers: std::mem::take(&mut self.auto_choice.offers),
         };
         Ok(())
     }
