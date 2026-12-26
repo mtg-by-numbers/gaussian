@@ -333,8 +333,9 @@ struct Search<'a, 'r> {
     tight: Option<Pos>,
     /// Whether every step of the way stays in the plan: one that gives nothing can make room.
     whole: bool,
-    /// Open steps are taken as if the records held them, to find the one to begin with ([`deep`]).
-    guess: bool,
+    /// Open steps are taken as if the records held them, to find the one to begin with ([`deep`]): so many
+    /// more of them.
+    guess: Option<u8>,
     /// The first of them on the way found so.
     begin: Option<deep::Begin>,
     /// That step, once the rules code has made it.
@@ -476,7 +477,7 @@ fn set_up<'a, 'r>(
         path: plan::Path::EMPTY,
         tight,
         whole: false,
-        guess: false,
+        guess: None,
         begin: None,
         tried: 0,
     };
@@ -587,7 +588,7 @@ impl Search<'_, '_> {
     /// Whether a use of `r` can be good for anything: its mana, life, or a card that it moves.
     fn useful(&self, r: &Row) -> bool {
         let picks = at(&self.seat.pick, usize::from(r.pick).wrapping_sub(1));
-        r.has(flag::OPEN) && !self.guess
+        r.has(flag::OPEN) && self.guess.is_none()
             || self.open && self.seat.open(r, Set::MAX)
             || self.gain_of(r.add).any_use()
             || self.like.life && r.takes() < 0
@@ -723,11 +724,20 @@ impl Search<'_, '_> {
             }
             self.path.step(t.depth, t.row, t.picks, set);
             let m = self.path.m;
-            let paid = if t.open && !self.guess {
-                self.make(q, t, set)
-            } else {
-                gain.add(&mut q.units, set);
-                self.go(q, t.depth + 1)
+            let paid = match self.guess {
+                None if t.open => self.make(q, t, set),
+                // No table is left for it.
+                Some(0) if t.open => {
+                    self.why = self.why.or(Some(Why::Open));
+                    false
+                }
+                guess => {
+                    self.guess = guess.map(|n| n - u8::from(t.open));
+                    gain.add(&mut q.units, set);
+                    let paid = self.go(q, t.depth + 1);
+                    self.guess = guess;
+                    paid
+                }
             };
             if paid {
                 q.units = before;

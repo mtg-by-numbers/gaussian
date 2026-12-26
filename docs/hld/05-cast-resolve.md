@@ -1779,7 +1779,8 @@ nothing is asked. Where the search ends at a limit or cannot hold the play, the 
   the table, so a no on a board with a new fee is `Limit(Open)`.
 - **Which open step comes first** (`deep::guess`). The search looks for a way with every open step taken as
   if the records held it, but for the rows that do not say their mana. The first open step on that way
-  is made first, with the type that its mana has there. That is an order and no answer: what the rules code
+  is made first, with the type that its mana has there. A way with more open steps than may still be made
+  one after the other counts only where there is no other. That is an order and no answer: what the rules code
   makes of the step decides, and every other way is searched after it, the same step with another type too.
   Of these a row that does not say its mana comes first, then the other open rows: where only that mana pays,
   each step made before it is wasted.
