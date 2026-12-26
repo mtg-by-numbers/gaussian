@@ -170,6 +170,11 @@ fn same<G: Layout>(g: &mut Game<G>, dec: &ctl::Decision) -> Result<(), String> {
 /// Each listed mana ability made as a trial makes it and by the player's own answers, each on a copy
 /// that then goes on to its next decision: both have to be the same game with the same list there.
 /// The abilities of a priority list alone: in a payment the window answers next.
+///
+/// With automatic payment a trial asks one thing more than the game: which mana pays for the ability. A
+/// plan answers that for a step of its own ([`ctl::activate`]'s `PLANNED`), and the game takes its own way
+/// without a question; both are ways of the payer (CR 118.3a, 602.2b). So the trial is answered with the
+/// game's own way there, the player's answers leave that one out, and the two ends are compared.
 fn alike<G: Layout>(g: &mut Game<G>, dec: &ctl::Decision, codes: &[u32]) -> Vec<String> {
     let mut wrong = Vec::new();
     if dec.kind != ctl::DecisionKind::Priority {
@@ -184,20 +189,22 @@ fn alike<G: Layout>(g: &mut Game<G>, dec: &ctl::Decision, codes: &[u32]) -> Vec<
         let Ok(says) = says else { continue };
         let tried = goes_on(g, |c| {
             let at = (dec.seat, dec.frame);
-            match real::probe::made(c, at, code, &says) {
+            let all: Vec<u32> = says.iter().map(|s| s.code).collect();
+            match real::probe::made(c, at, code, &all) {
                 Ok(real::Went::Done) => {}
                 other => return Err(format!("{other:?}")),
             }
             let next = ctl::step::<Full, Counts, G, ScenarioTape>(c.g, c.d, c.log, c.env);
             next.map_err(|e| format!("{e:?}"))
         });
-        let made = goes_on(g, |c| by_answers(c, dec, i, &says));
+        let asked: Vec<u32> = says.iter().filter(|s| s.asked).map(|s| s.code).collect();
+        let made = goes_on(g, |c| by_answers(c, dec, i, &asked));
         if made != tried {
             let what = match (tried, made) {
                 (Ok(a), Ok(b)) => a.apart(&b),
                 (a, b) => format!("{:?} against {:?}", a.err(), b.err()),
             };
-            wrong.push(format!("{code:#x} answered {says:x?}: {what}"));
+            wrong.push(format!("{code:#x} answered {asked:x?}: {what}"));
         }
     }
     wrong
@@ -287,27 +294,40 @@ impl Board {
     }
 }
 
+/// An answer of a trial.
+#[derive(Clone, Copy)]
+struct Said {
+    code: u32,
+    /// Whether the game asks the player too.
+    asked: bool,
+}
+
 /// The answers with which a trial makes the ability of `code`; what became of it where it does not.
-fn by_trial<G: Layout>(g: &mut Game<G>, seat: u8, code: u32) -> Result<Vec<u32>, String> {
+fn by_trial<G: Layout>(g: &mut Game<G>, seat: u8, code: u32) -> Result<Vec<Said>, String> {
     let (slot, ability) = gx_core::control::activate::split(legal::arg_of(code));
-    let mut says = Vec::new();
+    let mut says = Vec::<Said>::new();
     loop {
+        let codes: Vec<u32> = says.iter().map(|s| s.code).collect();
         let mut env = Env::new(&mut g.tape, &g.prog, &mut *g.walk);
         let mut cx =
             Ctx::<Full, Counts, G, ScenarioTape>::new(&mut g.g, &mut g.d, &mut g.log, &mut env);
         let step = real::Step {
             slot,
             ability,
-            says: &says,
+            says: &codes,
         };
-        let pick = says.len();
         let r = real::trial(&mut cx, seat, &[step], |cx, went| {
             real::probe::look(cx, seat);
-            (went, real::probe::next(cx, went, pick))
+            let spends = cx.top().is_some_and(|f| ctl::spend::poses(f.kind, f.pc));
+            let asked = !(spends && ctl::cast::autopay::autopay_on(cx.g));
+            // The first way to pay in the list is the game's own ([`ctl::spend`]).
+            let pick = if asked { codes.len() } else { 0 };
+            let code = real::probe::next(cx, went, pick);
+            (went, code.map(|code| Said { code, asked }))
         });
         match r {
             Ok((real::Went::Done, _)) => return Ok(says),
-            Ok((_, Some(code))) if says.len() < 8 => says.push(code),
+            Ok((_, Some(said))) if says.len() < 8 => says.push(said),
             Ok((went, _)) => return Err(format!("{went:?}")),
             Err(e) => return Err(format!("{e:?}")),
         }
