@@ -2,7 +2,8 @@
 //! later step reads, and of revealing it, moved unchanged out of `routine.rs` for
 //! its line cap.
 
-use super::{Compiled, Refusal, Text, player, sacrifice};
+use super::results::{self, Place};
+use super::{Compiled, Refusal, Text, player};
 use gx_ir::filter::ObjSet;
 use gx_ir::value::Value;
 
@@ -15,10 +16,10 @@ pub(super) fn drawn_line(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     let gx_ir::filter::PlayerSet::One(who) = p else {
-        return Err(sacrifice::THIS_WAY.into());
+        return Err(results::THIS_WAY.into());
     };
     if *n != Value::Fixed(1) || t.batched {
-        return Err(sacrifice::THIS_WAY.into());
+        return Err(results::THIS_WAY.into());
     }
     c.library = true;
     let seat = player(who, t)?;
@@ -31,7 +32,7 @@ pub(super) fn drawn_line(
     } else {
         t.lines.push(format!("DRAWN r{reg}"));
     }
-    sacrifice::record_drawn(t, reg);
+    results::leave(t, t.this_way.at, Place::Card(reg));
     Ok(())
 }
 
@@ -51,7 +52,7 @@ pub(super) fn reveal_line(s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Res
     let ObjSet::Moved(k) = s else {
         return Err("compile:reveal set".into());
     };
-    let Some(reg) = sacrifice::drawn_reg(*k, t) else {
+    let Some(reg) = results::card_at(usize::from(*k), t) else {
         return Err("compile:reveal set".into());
     };
     t.lines.push(format!(

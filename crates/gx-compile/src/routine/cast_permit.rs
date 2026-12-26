@@ -143,7 +143,7 @@ pub(super) fn play(
         ObjSet::MovedWhere(k, f) => (*k, (**f).clone()),
         _ => return Err(super::sacrifice::THIS_WAY.into()),
     };
-    if !t.this_way.is_milled(k) {
+    if super::results::facts(k, t) & super::results::fact::MILLED == 0 {
         return Err(super::sacrifice::THIS_WAY.into());
     }
     super::mill_this_way::each_moved(k, &f, false, c, t, |o| {

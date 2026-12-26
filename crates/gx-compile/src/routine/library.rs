@@ -349,7 +349,7 @@ fn put_set_battlefield(
     let enter = super::entering::take(t);
     let moved_filter = match set {
         ObjSet::MovedWhere(k, f) => Some((*k, &**f)),
-        ObjSet::Moved(k) if super::sacrifice::drawn_reg(*k, t).is_none() => {
+        ObjSet::Moved(k) if super::results::card_at(usize::from(*k), t).is_none() => {
             Some((*k, &Filter::Any))
         }
         _ => None,
@@ -363,7 +363,7 @@ fn put_set_battlefield(
         };
         // CR 400.7, 400.7j: the one target an earlier move of this routine
         // took names the object it is now, as the put leaves it.
-        let follow = super::mill_this_way::target_of(k, t)
+        let follow = super::results::target_at(usize::from(k), t)
             .filter(|_| !crate::toggle::on("put-return-leaves-target-register"));
         let pin = t.pin_returned(set)?; // CR 400.7, 608.2c: a reveal's put is read later
         super::mill_this_way::each_moved_ops(k, f, !t.batched, c, t, |o, lines| {
@@ -544,8 +544,8 @@ fn exile_top(
         let next = t.pc() + 1;
         t.lines.push(format!("FOR_EACH_IN r{r}, s{reg}, #{next}"));
     }
-    super::sacrifice::record_this_way_reg(t, reg);
-    super::sacrifice::capture(reg, true, t)?;
+    super::results::leave(t, t.this_way.at, super::results::Place::Set(reg));
+    super::results::capture(reg, true, t)?;
     super::linked::moved(reg, EXILE_IN_ORDER, t)
 }
 
@@ -687,7 +687,7 @@ fn put_read(
     if crate::toggle::on("found-read-is-empty") {
         t.lines.push(format!("LOAD r{reg}, #0"));
     }
-    super::sacrifice::record_drawn(t, reg);
+    super::results::leave(t, t.this_way.at, super::results::Place::Card(reg));
     c.regs = c.regs.max(t.next);
     Ok(())
 }

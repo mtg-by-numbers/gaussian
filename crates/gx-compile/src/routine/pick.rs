@@ -17,6 +17,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md).
 
+use super::results::{self, Place, fact};
 use super::{
     Compiled, Text, discard, emit_choose_hand_word, mill_this_way, pick_together, player, sacrifice,
 };
@@ -38,7 +39,7 @@ pub(super) fn kept(k: u8) -> bool {
 
 /// Whether a total over `Moved(k)` is a loop over its register: cards milled this way, or picks.
 pub(super) fn folds(k: u8, t: &Text<'_>) -> bool {
-    kept(k) || t.this_way.is_milled(k)
+    kept(k) || results::facts(k, t) & fact::MILLED != 0
 }
 
 /// Compiles a pick into `t`: `Effect::Pick` (module docs), or the cards several players choose
@@ -95,10 +96,9 @@ fn kept_set(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal>
     if let Some((_, r)) = rest {
         left_over(r, set, t);
     }
-    let end = t.lines.len();
-    t.this_way.moves.push((usize::from(x.keep), set, end));
+    results::leave(t, usize::from(x.keep), Place::Set(set));
     if let Some((id, r)) = rest {
-        t.this_way.moves.push((usize::from(id), r, end));
+        results::leave(t, usize::from(id), Place::Set(r));
     }
     Ok(())
 }
@@ -107,18 +107,11 @@ fn kept_set(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal>
 /// effects of both branches of a condition take the number of the effect that holds them, and a
 /// read by number finds the first, which the branch not taken leaves empty (CR 608.2c).
 fn shared(x: &Pick, t: &Text<'_>) -> bool {
-    let recorded = |k: u8| {
-        t.this_way
-            .moves
-            .iter()
-            .filter(|m| m.0 == usize::from(k))
-            .count()
-    };
     let offered = match &x.from {
-        ObjSet::Moved(k) | ObjSet::MovedWhere(k, _) => recorded(*k) > 1,
+        ObjSet::Moved(k) | ObjSet::MovedWhere(k, _) => results::set_count(usize::from(*k), t) > 1,
         _ => false,
     };
-    offered || recorded(x.keep) > 0
+    offered || results::has_set(usize::from(x.keep), t)
 }
 
 /// Takes the picks `set` out of the offered objects in `r`.

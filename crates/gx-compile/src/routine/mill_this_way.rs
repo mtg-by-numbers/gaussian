@@ -19,6 +19,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
+use super::results::{self, Place, fact};
 use super::{Compiled, Text, amount, dest, filter_ref, filter_ref_regs, player, sacrifice};
 use crate::filter::Refusal;
 use gx_ir::effect::Destination;
@@ -52,7 +53,7 @@ pub(super) fn emit(
     t: &mut Text<'_>,
 ) -> Result<u8, Refusal> {
     if t.batched {
-        return Err(sacrifice::THIS_WAY.into());
+        return Err(results::THIS_WAY.into());
     }
     match p {
         PlayerSet::One(who) => {
@@ -63,11 +64,14 @@ pub(super) fn emit(
             t.lines.push(format!("TAKE_TOP s{reg}, {seat}, {n}"));
             t.lines
                 .push(format!("MOVE_SET s{reg}, #{GRAVEYARD_IN_ORDER}, #{MILL}"));
-            sacrifice::record_this_way(t);
-            t.this_way.note_milled();
-            if *who == PlayerRef::You {
-                t.this_way.note_yours();
-            }
+            results::record_this_way(t);
+            let bits = fact::MILLED
+                | if *who == PlayerRef::You {
+                    fact::YOURS
+                } else {
+                    0
+                };
+            results::note(t, bits);
             Ok(reg)
         }
         PlayerSet::All | PlayerSet::Opponents(PlayerRef::You) => {
@@ -93,71 +97,41 @@ pub(super) fn emit(
             if let Some(l) = t.lines.get_mut(head) {
                 *l = format!("FOR_EACH_SEAT r{seat}, #{scope}, #{end}");
             }
-            sacrifice::record_this_way_reg(t, reg);
-            t.this_way.note_milled();
+            results::leave(t, t.this_way.at, Place::Set(reg));
+            results::note(t, fact::MILLED);
             Ok(reg)
         }
-        _ => Err(sacrifice::THIS_WAY.into()),
+        _ => Err(results::THIS_WAY.into()),
     }
 }
 
-impl super::sacrifice::ThisWay {
-    /// Notes that the effect being compiled is a discard into a set register
-    /// (after `note_milled`): a card a replacement sent to another zone was
-    /// still discarded (CR 701.9c), so its reads do not test the graveyard.
-    pub(super) fn note_discarded(&mut self) {
-        if self.at < 8 {
-            self.milled |= 0x100 << self.at;
-        }
-    }
-
-    /// Where a read of effect `k`'s set finds its cards: a milled card in the
-    /// public zone it went to from the library (CR 701.17c), and not one an
-    /// instruction since put into a hand. `None` tests no zone: a discard's
-    /// card a replacement sent elsewhere was still discarded (CR 701.9c).
-    fn found_in(&self, k: u8) -> Option<Filter> {
-        let on = crate::toggle::on;
-        let grave = Filter::Zone(Zone::Graveyard);
-        if !self.is_milled(k) {
-            None
-        } else if self.is_discarded(k) {
-            on("discard-this-way-reads-graveyard").then_some(grave)
-        } else if on("milled-found-in-graveyard-only") {
-            // Test-only wrong compile (CR 701.17c).
-            Some(grave)
-        } else {
-            Some(Filter::AnyOf(vec![grave, Filter::Zone(Zone::Exile)]))
-        }
-    }
-
-    /// `f` over the cards of effect `k`'s set where a read finds them
-    /// ([`Self::found_in`]). An `f` that names the graveyard ("put into a
-    /// graveyard this way", CR 614.6) says it already.
-    fn found(&self, k: u8, f: &Filter) -> Option<Filter> {
-        let named =
-            matches!(f, Filter::AllOf(v) if v.first() == Some(&Filter::Zone(Zone::Graveyard)));
-        let zone = self.found_in(k).filter(|_| !named)?;
-        Some(Filter::AllOf(vec![zone, f.clone()]))
-    }
-
-    /// Whether effect `k`'s set holds discarded cards, which a replacement may
-    /// have put into a library.
-    pub(super) fn is_discarded(&self, k: u8) -> bool {
-        k < 8 && self.milled & (0x100 << k) != 0
+/// Where a read of effect `k`'s set finds its cards: a milled card in the
+/// public zone it went to from the library (CR 701.17c), and not one an
+/// instruction since put into a hand. `None` tests no zone: a discard's
+/// card a replacement sent elsewhere was still discarded (CR 701.9c).
+fn found_in(k: u8, t: &Text<'_>) -> Option<Filter> {
+    let on = crate::toggle::on;
+    let grave = Filter::Zone(Zone::Graveyard);
+    let f = results::facts(k, t);
+    if f & fact::MILLED == 0 {
+        None
+    } else if f & fact::DISCARDED != 0 {
+        on("discard-this-way-reads-graveyard").then_some(grave)
+    } else if on("milled-found-in-graveyard-only") {
+        // Test-only wrong compile (CR 701.17c).
+        Some(grave)
+    } else {
+        Some(Filter::AnyOf(vec![grave, Filter::Zone(Zone::Exile)]))
     }
 }
 
-/// The offset of a look's take among the recorded moves: effect `k`'s take is
-/// recorded at `TAKEN + k`, its rest at `k`.
-const TAKEN: usize = 64;
-
-/// Notes that the look being compiled put the cards it took in set register
-/// `reg`, when a later `MovedWhere` of it reads them (CR 608.2c, 701.20a).
-pub(super) fn record_taken(t: &mut Text<'_>, reg: u8) {
-    if t.this_way.read() {
-        let at = (TAKEN + t.this_way.at, reg, t.lines.len());
-        t.this_way.moves.push(at);
-    }
+/// `f` over the cards of effect `k`'s set where a read finds them
+/// ([`found_in`]). An `f` that names the graveyard ("put into a
+/// graveyard this way", CR 614.6) says it already.
+fn found(k: u8, f: &Filter, t: &Text<'_>) -> Option<Filter> {
+    let named = matches!(f, Filter::AllOf(v) if v.first() == Some(&Filter::Zone(Zone::Graveyard)));
+    let zone = found_in(k, t).filter(|_| !named)?;
+    Some(Filter::AllOf(vec![zone, f.clone()]))
 }
 
 /// `f` without its test "owned by the loop's player", and that player's seat register: a
@@ -186,19 +160,14 @@ pub(super) fn count(
     // A look that took cards: `MovedWhere` is the cards it took (CR 701.20a),
     // recorded at `TAKEN + k`. Test-only wrong compile (CR 608.2c): the count
     // reads the rest of the look.
-    let took = t
-        .this_way
-        .moves
-        .iter()
-        .any(|m| m.0 == TAKEN + usize::from(k));
+    let took = results::has_set(results::TAKEN + usize::from(k), t);
     let reg = if took && !crate::toggle::on("look-taken-reads-rest") {
-        sacrifice::moved_reg(k + TAKEN as u8, t)?
+        results::moved_reg(k + results::TAKEN as u8, t)?
     } else {
         // A batch opened since the move holds none of it back: the set is final
         // (`create that many tokens` for each player, CR 101.4).
-        let since = t.this_way.moves.iter().find(|m| m.0 == usize::from(k));
-        let closed = since.is_some_and(|m| t.lines[m.2..].iter().any(|l| l == "BATCH_OPEN"));
-        sacrifice::moved_reg_in(k, closed, t)?
+        let closed = results::batched_since(usize::from(k), t);
+        results::set_at(usize::from(k), closed, t)?
     };
     // Test-only wrong compile: the card test is dropped, every milled card counts.
     let f = if crate::toggle::on("milled-count-ignores-filter") {
@@ -210,7 +179,7 @@ pub(super) fn count(
     // `Move` (`sacrifice::move_this_way`) holds only what arrived, wherever
     // that is (CR 614.1a).
     let (seat, f) = &of_loops_player(f, t);
-    let both = t.this_way.found(k, f).unwrap_or_else(|| f.clone());
+    let both = found(k, f, t).unwrap_or_else(|| f.clone());
     let f = filter_ref(c, &both, t.st)?;
     let (acc, o, yes) = (t.reg()?, t.reg()?, t.reg()?);
     t.lines.push(format!("LOAD r{acc}, #0"));
@@ -255,8 +224,7 @@ pub(super) fn note_target_move(
     if !t.this_way.read() {
         return Ok(());
     }
-    let at = t.this_way.at;
-    t.this_way.of_target.push((at, *i));
+    results::leave_target(t, *i);
     // Test-only wrong compile (CR 603.7c): the target's register names the
     // card in exile at once, so a delayed ability that holds it acts on a
     // card nothing returned.
@@ -275,15 +243,6 @@ pub(super) fn note_target_move(
     Ok(())
 }
 
-/// The target the one-target move at effect `k` took, if one was noted.
-pub(super) fn target_of(k: u8, t: &Text<'_>) -> Option<u8> {
-    t.this_way
-        .of_target
-        .iter()
-        .find(|m| m.0 == usize::from(k))
-        .map(|m| m.1)
-}
-
 /// `Move(Moved(k) | MovedWhere(k, f), d)`: moves every card in effect `k`'s
 /// recorded set that passes `f` (and is still where it was milled to when effect
 /// `k` was a mill) to `d` (CR 400.7, 608.2c, 701.17c).
@@ -298,7 +257,7 @@ pub(super) fn move_matching(
         // CR 401.4, 400.7, 608.2c: collect the remaining cards and move them
         // to the bottom of their owner's library in a random order (position 4).
         if t.batched {
-            return Err(sacrifice::THIS_WAY.into());
+            return Err(results::THIS_WAY.into());
         }
         let tmp = sacrifice::free_set(t, "move matching")?;
         t.lines.push(format!("SET_OP s{tmp}, s{tmp}, #0"));
@@ -314,7 +273,7 @@ pub(super) fn move_matching(
 }
 
 /// Iterates every member of effect `k`'s recorded set register that passes `f`
-/// (and is where a mill's cards are found, [`ThisWay::found`](sacrifice::ThisWay),
+/// (and is where a mill's cards are found, [`found`],
 /// CR 701.17c; a discard's set is read wherever its cards are, CR 701.9c) and emits `op` on each member. When `wrap`
 /// is true, wraps the loop in `BATCH_OPEN` / `BATCH_CLOSE` (CR 400.6, 608.2f).
 pub(super) fn each_moved(
@@ -337,8 +296,9 @@ pub(super) fn each_moved_ops(
     t: &mut Text<'_>,
     op: impl Fn(&str, &mut Vec<String>),
 ) -> Result<(), Refusal> {
-    let reg = sacrifice::moved_reg(k, t)?;
-    let milled = t.this_way.is_milled(k);
+    let reg = results::moved_reg(k, t)?;
+    let f_bits = results::facts(k, t);
+    let milled = f_bits & fact::MILLED != 0;
     // Test-only wrong compile: drop the filter and move every milled card.
     let f = if milled && crate::toggle::on("milled-move-ignores-filter") {
         &Filter::Any
@@ -348,8 +308,8 @@ pub(super) fn each_moved_ops(
     // CR 400.7j: a later part of a discard finds a card only in a public
     // zone, so a discarded card a replacement put into a library is not moved
     // on (it was still discarded, CR 701.9c, and is counted and tested).
-    let hidden = t.this_way.is_discarded(k);
-    let effective = if let Some(found) = t.this_way.found(k, f) {
+    let hidden = f_bits & fact::DISCARDED != 0;
+    let effective = if let Some(found) = found(k, f, t) {
         Some(found)
     } else if hidden {
         Some(Filter::AllOf(vec![
@@ -422,7 +382,7 @@ pub(super) fn collect_into(
         ObjSet::MovedWhere(k, f) => {
             each_moved(*k, f, false, c, t, |o| format!("SET_ADD s{reg}, {o}, #0"))
         }
-        ObjSet::Moved(k) if sacrifice::drawn_reg(*k, t).is_none() => {
+        ObjSet::Moved(k) if results::card_at(usize::from(*k), t).is_none() => {
             each_moved(*k, &Filter::Any, false, c, t, |o| {
                 format!("SET_ADD s{reg}, {o}, #0")
             })
@@ -453,14 +413,14 @@ pub(super) fn fold(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
-    let reg = sacrifice::moved_reg(k, t)?;
+    let reg = results::moved_reg(k, t)?;
     let code = match p {
         Prop::Power => prop::POWER,
         Prop::Toughness => prop::TOUGHNESS,
         Prop::ManaValue => prop::MANA_VALUE,
         Prop::ColorCount => prop::COLOR_COUNT,
     };
-    let found = t.this_way.found_in(k).unwrap_or(Filter::Any);
+    let found = found_in(k, t).unwrap_or(Filter::Any);
     let found = filter_ref(c, &found, t.st)?;
     let (acc, o, yes, val) = (t.reg()?, t.reg()?, t.reg()?, t.reg()?);
     t.lines.push(format!("LOAD r{acc}, #0"));
@@ -504,7 +464,7 @@ pub(super) fn destroy_this_way(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     if t.batched {
-        return Err(sacrifice::THIS_WAY.into());
+        return Err(results::THIS_WAY.into());
     }
     let reg = sacrifice::free_set(t, "destroy")?;
     t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
@@ -514,13 +474,13 @@ pub(super) fn destroy_this_way(
     t.next = mark;
     let cause = 1u16 | t.this_way.lki_flag() | if no_regen { 0x200 } else { 0 };
     if crate::toggle::on("destroyed-sum-before-move") {
-        sacrifice::capture(reg, true, t)?;
+        results::capture(reg, true, t)?;
     }
     let tested = super::look_back::before(s, c, t)?;
     t.lines.push(format!("MOVE_SET s{reg}, #3, #{cause}"));
-    sacrifice::record_this_way(t);
+    results::record_this_way(t);
     super::look_back::arrived(tested, reg, t)?;
-    t.this_way.note_yours();
+    results::note(t, fact::YOURS);
     Ok(())
 }
 
@@ -557,11 +517,11 @@ pub(super) fn read_before(
         Filter::Any if fold.is_some() => &[],
         one => core::slice::from_ref(one),
     };
-    let reg = sacrifice::moved_reg_in(k, true, t)?;
+    let reg = results::set_at(usize::from(k), true, t)?;
     let lki = |p: u8| lki_code(p, reg);
     let tests = before_tests(atoms, reg)?;
     if tests.is_empty() && fold.is_none() {
-        return Err(sacrifice::THIS_WAY.into());
+        return Err(results::THIS_WAY.into());
     }
     let acc = t.reg()?;
     let mark = t.next;
@@ -649,9 +609,9 @@ fn before_tests(atoms: &[Filter], reg: u8) -> Result<Vec<BeforeTest>, Refusal> {
             Filter::Not(x) => match &**x {
                 Filter::Type(ty) => Ok((lki(type_code(*ty)?), "#0".into())),
                 Filter::Token => Err(a.clone()),
-                _ => return Err(sacrifice::THIS_WAY.into()),
+                _ => return Err(results::THIS_WAY.into()),
             },
-            _ => return Err(sacrifice::THIS_WAY.into()),
+            _ => return Err(results::THIS_WAY.into()),
         });
     }
     Ok(tests)
@@ -663,5 +623,5 @@ fn type_code(ty: gx_ir::filter::CardType) -> Result<u8, Refusal> {
         .ok()
         .filter(|b| *b < 16)
         .map(|b| prop::LKI_TYPE + b)
-        .ok_or_else(|| sacrifice::THIS_WAY.into())
+        .ok_or_else(|| results::THIS_WAY.into())
 }
