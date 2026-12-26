@@ -257,6 +257,12 @@ impl<G: Layout> Game<G> {
             // A seat candidate of a mixed or seat choice (701.34a, 310.12a).
             [Arg::Word(w), Arg::Seat(s)] if w == "choose" => code(class::CHOOSE, u32::from(s.0)),
             [Arg::Seat(s)] => code(class::CHOOSE, u32::from(s.0)),
+            // An option of the question which mana is spent, by its number (CR 118.3a).
+            [Arg::Word(w)]
+                if w.parse::<u32>().is_ok() && self.spend_asked().is_ok_and(|asked| asked) =>
+            {
+                code(class::CHOOSE, w.parse().ok()?)
+            }
             // Finishing an object choice, a yes/no choice, or abandoning payment.
             [Arg::Word(w)] if w == "done" => code(class::DONE, 0),
             [Arg::Word(w)] if w == "yes" => code(class::CHOOSE, 1),

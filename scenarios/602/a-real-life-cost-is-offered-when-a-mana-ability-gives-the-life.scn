@@ -1,5 +1,6 @@
 # An ability costs {2} and 2 life, and its controller has 1 life and {C}. An artifact taps for {C} and gives 1
-# life, before the cost is paid (CR 119.4, 601.2g, 602.2b), so the ability is offered (#7467).
+# life, before the cost is paid (CR 119.4, 601.2g, 602.2b), so the ability is offered (#7467). Its
+# controller then has 2 life, pays both, and loses with none (CR 704.5a).
 scenario a-real-life-cost-is-offered-when-a-mana-ability-gives-the-life
 cites 602.2b 119.4 601.2g
 source cr-rule 602.2b
@@ -21,3 +22,10 @@ priority p1
 
 [expect]
 offered activate @host 0
+
+[actions]
+p1 activate @host ability 0
+p1 activate @gives ability 0
+
+[expect]
+lost p1
