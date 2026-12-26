@@ -169,6 +169,7 @@ type ShapeKey<'a> = (&'a str, &'a str);
 
 fn walk_shapes<'a>(v: &'a Value, visit: &mut impl FnMut(ShapeKey<'a>) -> bool) -> bool {
     const TAGS: &str = "kind event point duration behavior color destination";
+    const LIMS: &str = "once_each_turn sorcery once";
     match v {
         Value::Obj(kv) => {
             (kv.len() == 1
@@ -176,6 +177,9 @@ fn walk_shapes<'a>(v: &'a Value, visit: &mut impl FnMut(ShapeKey<'a>) -> bool) -
                 && visit(("", &kv[0].0)))
                 || kv.iter().any(|(k, x)| {
                     TAGS.split(' ').any(|t| t == k) && x.str().is_some_and(|s| visit((k, s)))
+                        || LIMS.split(' ').any(|t| t == k)
+                            && *x == Value::Bool(true)
+                            && visit(("limit", k))
                         || walk_shapes(x, visit)
                 })
         }

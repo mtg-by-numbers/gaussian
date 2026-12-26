@@ -2,6 +2,8 @@
 //!
 //! Design: [16-scenarios.md](../../../../docs/hld/16-scenarios.md), "Proof templates".
 
+mod post;
+
 use super::board::{Board, LOYALTY, Stock, X, board, facts, setup, simple};
 use super::cost::Cost;
 use super::shape::UNREAD;
@@ -80,6 +82,9 @@ fn choose(b: &mut Board, stock: &Stock<'_>, i: usize, words: &[Target]) -> Optio
                 Pick::Thing(k) => format!("@{}", b.world.things[*k].tag),
             };
             out.push_str(&format!("\np{c} choose target {who}"));
+        }
+        if (n as i64) < t.max {
+            out.push_str(&format!("\np{c} choose done"));
         }
         b.world.picks.push(picks);
     }
@@ -172,12 +177,19 @@ fn opening(p: &Play<'_>, c: usize, x: bool, land: bool) -> String {
         }
         _ => String::new(),
     };
-    if p.how != Opener::Enters {
+    if matches!(p.how, Opener::Spell | Opener::Flashback) {
         for m in p.form.0 {
             out.push_str(&format!(" mode {m}"));
         }
         if p.form.1 {
             out.push_str(" mode done");
+        }
+    } else if matches!(p.how, Opener::Activated(_) | Opener::Elsewhere(..)) {
+        for m in p.form.0 {
+            out.push_str(&format!("\np{c} choose {m}"));
+        }
+        if p.form.1 {
+            out.push_str(&format!("\np{c} choose done"));
         }
     }
     if x {
@@ -378,17 +390,6 @@ fn expand_prompts(prompts: &[Prompt]) -> Option<Vec<Vec<Ask>>> {
     })
 }
 
-fn turn_quiet(f: &Face) -> bool {
-    f.abilities.iter().all(|a| match a.kind.as_str() {
-        "Triggered" => a
-            .value
-            .get("event")
-            .is_none_or(|e| !text::has_word(e, true, "Turn")),
-        "Static" => !text::has_word(&a.value, true, "UntapStep RequireCombat"),
-        _ => true,
-    })
-}
-
 fn build_variants(
     f: &Face,
     p: &Play<'_>,
@@ -410,7 +411,7 @@ fn build_variants(
     let mut cases = Vec::new();
     for asks in ask_paths {
         let mut body = match happened {
-            Some(h) => h.actions(b, choices, asks),
+            Some(h) => h.actions(b, p.form, choices, asks),
             None => actions(b, p, x, choices, asks)?,
         };
         body.push_str(tail);
@@ -432,108 +433,6 @@ fn build_variants(
     }
     let mut it = cases.into_iter();
     Some((it.next()?, it.collect()))
-}
-
-fn push_step(tail: &mut String, exp: &str, acts: &[String]) {
-    tail.push_str(&format!(
-        "\n\n[expect]\n{exp}\n\n[actions]\n{}",
-        acts.join("\n")
-    ));
-}
-
-fn check_once(b: &mut Board, p: &Play<'_>, tail: &mut String) -> Option<String> {
-    let (n, origin) = match p.how {
-        Opener::Activated(n) => (n, Zone::Field),
-        Opener::Elsewhere(h, n) => (n, if h { Zone::Hand } else { Zone::Yard }),
-        _ => return None,
-    };
-    let (c, w0) = (b.c, &b.world);
-    let once = |w: &&str| matches!(*w, "once_each_turn" | "once");
-    let ok = w0.more.unclaimed.iter().any(once)
-        && w0.step == "main1"
-        && w0.more.brawl.is_none()
-        && w0.more.active.is_none()
-        && w0.things[0].zone == origin
-        && (!p.cost.tap || !w0.things[0].tapped)
-        && p.cost.life < w0.life[c];
-    let mut w = ok.then(|| w0.clone())?;
-    w.picks.clear();
-    let legal = |t: &Target| w.legal(t).is_some_and(|l| l.len() as i64 >= t.min.max(1));
-    let can = p.text.when.as_ref().map_or(Some(true), |q| w.so(q)) == Some(true)
-        && p.text.targets.iter().all(legal)
-        && w.pay(c, &p.cost).is_some();
-    let adds = can.then(|| super::board::brawl::adds(c, &p.cost.mana))??;
-    if !adds.is_empty() {
-        push_step(tail, &facts(w0, c), &adds);
-    }
-    b.world.more.unclaimed.retain(|w| !once(w));
-    Some(format!("not-offered activate @s {n}"))
-}
-
-fn check_sorcery(b: &mut Board, f: &Face, p: &Play<'_>, setup: &str) -> Option<Case> {
-    let (Opener::Activated(n) | Opener::Elsewhere(_, n)) = p.how else {
-        return None;
-    };
-    let m = &b.world.more;
-    let ok = m.unclaimed.contains(&"sorcery")
-        && m.brawl.is_none()
-        && m.prior.is_empty()
-        && b.first.is_empty();
-    let c = ok.then_some(b.c)?;
-    let case = written(
-        f,
-        p.how,
-        &format!("{}-sorcery", case_label(p)),
-        &b.ids,
-        (
-            setup.into(),
-            format!("turn p{c} begin-combat\npriority p{c}"),
-        ),
-        String::new(),
-        format!("decision p{c} priority begin-combat\nnot-offered activate @s {n}"),
-    )?;
-    b.world.more.unclaimed.retain(|w| *w != "sorcery");
-    Some(case)
-}
-
-fn check_nots(b: &mut Board, ready: &World, t: &Text) {
-    for (zone, cf) in t.scan().nots {
-        let hit = (0..ready.things.len()).any(|k| {
-            !b.gone.contains(&k)
-                && ready.things[k].zone == zone
-                && !(zone == Zone::Stack && k == ready.this)
-                && ready.is(k, &cf) == Some(true)
-        });
-        if !hit {
-            b.world.unclaim("filter-not");
-        }
-    }
-}
-
-fn post_steps(
-    b: &mut Board,
-    f: &Face,
-    p: &Play<'_>,
-    waits: bool,
-) -> Option<(String, Option<String>)> {
-    let mut tail = String::new();
-    if waits {
-        let (first, then) = (facts(&b.world, b.c), b.world.afterwards()?);
-        push_step(&mut tail, &first, &then);
-    }
-    let mut extra_fact = check_once(b, p, &mut tail);
-    if turn_quiet(f) {
-        let mut next = b.world.clone();
-        if let Some(lines) = next.cleanup_eot() {
-            let mut mid = facts(&b.world, b.c);
-            if let Some(ef) = extra_fact.take() {
-                mid.push_str(&format!("\n{ef}"));
-            }
-            push_step(&mut tail, &mid, &lines);
-            b.world = next;
-        }
-    }
-    Some((tail, extra_fact))
 }
 
 fn brawl_purse(b: &mut Board) -> Option<()> {
@@ -568,7 +467,7 @@ pub(super) fn case(stock: &Stock<'_>, i: usize, f: &Face, p: &Play<'_>) -> Optio
         (_, Some(a)) => format!("turn p{a} begin-combat\npriority p{a}"),
         _ => format!("turn p{c} main1\npriority p{c}"),
     };
-    let extra = check_sorcery(&mut b, f, p, &setup);
+    let extra = post::check_sorcery(&mut b, f, p, &setup);
     pay_and_stand(&mut b, p)?;
     let [cost_asks] = &expand_prompts(&std::mem::take(&mut b.world.asks))?[..] else {
         return None;
@@ -576,7 +475,7 @@ pub(super) fn case(stock: &Stock<'_>, i: usize, f: &Face, p: &Play<'_>) -> Optio
     choices.push_str(&asked(cost_asks));
     b.world.run(&p.beside)?;
     let (before, ready) = (facts(&b.world, c), b.world.clone());
-    check_nots(&mut b, &ready, t);
+    post::check_nots(&mut b, &ready, t);
     b.world.run(&t.ops)?;
     b.world.settle()?;
     let tells = p
@@ -596,7 +495,7 @@ pub(super) fn case(stock: &Stock<'_>, i: usize, f: &Face, p: &Play<'_>) -> Optio
         }
     }
     let ask_paths = expand_prompts(&b.world.asks)?;
-    let (tail, extra_fact) = post_steps(&mut b, f, p, waits)?;
+    let (tail, extra_fact) = post::post_steps(&mut b, f, p, waits)?;
     let (case, also) = build_variants(
         f,
         p,
@@ -738,11 +637,7 @@ pub(super) fn every_beside(
     (bits, one_sided): (u64, bool),
     v: &Value,
 ) -> Result<Vec<Shown>, &'static str> {
-    let read = texts(v).filter(|r| {
-        matches!(how, Opener::Spell | Opener::Flashback | Opener::Enters)
-            || r.0.iter().all(|x| x.0.is_empty())
-    });
-    let (all, more) = read.ok_or(UNREAD)?;
+    let (all, more) = texts(v).ok_or(UNREAD)?;
     let wrong = misread::WRONG.map(|name| texts(&misread::spoiled(name, v)?));
     let nothing = Text::default();
     let made: Option<Vec<Vec<Shown>>> = all
