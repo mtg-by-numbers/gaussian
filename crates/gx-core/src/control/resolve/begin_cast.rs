@@ -185,6 +185,10 @@ pub(crate) fn any_playable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
             let Some(sp) = prog.spell(s.card, face) else {
                 continue;
             };
+            // CR 601.3e, 715.3a: the type asked for is that of the face being cast.
+            if !crate::exec::face_fits(flags, prog.face(s.card, face).types) {
+                continue;
+            }
             let mv: u32 = sp.cost.iter().map(|&p| u32::from(p)).sum();
             if cap == 0xFFFF || mv <= cap {
                 m |= 1 << i;

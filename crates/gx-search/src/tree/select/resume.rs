@@ -172,16 +172,12 @@ impl<P: Clone + gx_policy::Policy> Snaps<P> {
                 });
             }
         }
-        if self.bufs.len() < want {
+        // Reserve pointer slots up front; materialize each `SnapBuf` (~230 KiB)
+        // lazily on first save so shallow searches avoid cold page faults and
+        // L3 pressure while staying zero-alloc on repeat runs.
+        if self.bufs.capacity() < want {
             gx_alloc::alloc_scope!(search.fork);
             self.bufs.reserve_exact(want - self.bufs.len());
-            while self.bufs.len() < want {
-                self.bufs.push(SnapBuf {
-                    g: Box::new(St::EMPTY),
-                    d: Box::new(Dv::ZERO),
-                    codes: Box::new([0u32; CODES]),
-                });
-            }
         }
         let need = index_len(cap);
         if self.index.len() < need {
@@ -267,6 +263,16 @@ impl<P: Clone + gx_policy::Policy> Snaps<P> {
             v
         };
         let idx = usize::from(i);
+        if idx >= self.bufs.len() {
+            gx_alloc::alloc_scope!(search.fork);
+            while self.bufs.len() <= idx {
+                self.bufs.push(SnapBuf {
+                    g: Box::new(St::EMPTY),
+                    d: Box::new(Dv::ZERO),
+                    codes: Box::new([0u32; CODES]),
+                });
+            }
+        }
         let s = &mut self.slots[idx];
         let b = &mut self.bufs[idx];
         (s.world, s.parent, s.edge) = key;

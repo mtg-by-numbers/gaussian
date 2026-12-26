@@ -1,0 +1,39 @@
+# A milled {3}{B}{R} spell with an additional cost of 3 life, at 2 life, with three mana in the pool. An
+# artifact adds {C} and gives its player 1 life; another gives nonartifact spells improvise and is tapped
+# itself for the last {1} (CR 702.126a). So there are 3 life when the cost is paid, and the spell can be
+# cast (CR 601.2g, 119.4).
+scenario a-real-spell-with-a-life-cost-is-paid-with-a-life-source-and-an-artifact-that-helps
+cites 601.2g
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast cost life oracle
+def "Card A" oracle a9e33138-e1c0-4b69-b868-1ce8493c073d
+def "Card B" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+def "Card C" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card D" oracle 2c654772-c786-4966-a46e-9556bbf31d7c
+def "Card E" oracle 1b3d7fce-e9fe-4176-9d9a-472415826cdd
+def "Card F" oracle 78b2b68d-6e27-49f3-8373-6e19faf6f679
+
+[setup]
+life p1 2
+mana p1 {1}{B}{R}
+card p1 battlefield "Card E" as @source
+card p1 battlefield "Card F" as @other
+card p1 battlefield "Card D" as @mill
+card p1 library "Card A" as @spell
+card p2 battlefield "Card B" as @creature
+card p2 battlefield "Card C" as @land
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @mill
+p1 pass
+p2 pass
+
+[expect]
+zone @spell graveyard
+castable-impulse @spell

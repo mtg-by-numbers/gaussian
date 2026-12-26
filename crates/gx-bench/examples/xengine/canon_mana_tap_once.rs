@@ -14,6 +14,7 @@
 
 use gx_core::control::cast::autopay::plan::{self, Cand as PlanCand, MAX_CANDS};
 use gx_prog::spell::{Ability, leg};
+use gx_prog::spell_legs;
 use gx_state::event::mana as unit;
 
 use super::multi::{MAX_ALTS, Multi, Rank};
@@ -48,6 +49,10 @@ impl TapSet {
         }
     }
 
+    pub(super) fn as_slice(&self) -> &[u16] {
+        &self.refs[..self.n]
+    }
+
     fn has(&self, r: u32) -> bool {
         self.refs[..self.n].iter().any(|&x| u32::from(x) == r)
     }
@@ -58,12 +63,16 @@ impl TapSet {
 pub(super) struct Taken {
     pub(super) set: TapSet,
     pub(super) gives: bool,
+    pub(super) forage_yard: u16,
+    pub(super) forage_n: u8,
 }
 
 impl Taken {
     pub(super) const EMPTY: Self = Self {
         set: TapSet::EMPTY,
         gives: false,
+        forage_yard: 0,
+        forage_n: 0,
     };
 }
 
@@ -81,10 +90,20 @@ pub(super) struct Tapper {
 
 /// How many permanents one activation of `ab` taps or sacrifices as its cost.
 pub(super) fn taken_by(ab: &Ability<'_>) -> u8 {
-    let takes = |k| matches!(k, leg::TAP_UNTAPPED | leg::SACRIFICE | leg::SACRIFICE_OTHER);
+    let takes = |k| {
+        matches!(
+            k,
+            leg::TAP_UNTAPPED | leg::SACRIFICE | leg::SACRIFICE_OTHER | spell_legs::FORAGE
+        )
+    };
     let legs = ab.costs.iter().filter(|l| takes(l.kind));
     legs.fold(0u8, |n, l| {
-        n.saturating_add(u8::try_from(l.n.max(1)).unwrap_or(u8::MAX))
+        let count = if l.kind == spell_legs::FORAGE {
+            1
+        } else {
+            u8::try_from(l.n.max(1)).unwrap_or(u8::MAX)
+        };
+        n.saturating_add(count)
     })
 }
 
@@ -146,6 +165,7 @@ impl TapOnce<'_> {
             }
         }
         let mut given = TapSet::EMPTY;
+        let mut yard_used = 0u16;
         let mut tappers = 0u32;
         let mut short = false;
         for (t, &need) in self.multi.tappers.iter().flatten().zip(&self.need) {
@@ -153,15 +173,8 @@ impl TapOnce<'_> {
                 continue;
             }
             tappers |= 1 << t.at;
-            let mut left = need;
-            let gone = if t.taken.gives { &mut given } else { &mut gone };
-            for &r in &t.taken.set.refs[..t.taken.set.n] {
-                if left > 0 && !gone.has(u32::from(r)) {
-                    gone.push(r);
-                    left -= 1;
-                }
-            }
-            short |= left > 0;
+            let pool = if t.taken.gives { &mut given } else { &mut gone };
+            short |= take_needed(&t.taken, need, pool, &mut yard_used);
         }
         if !short {
             return 0;
@@ -177,4 +190,23 @@ impl TapOnce<'_> {
             .filter(wanted)
             .fold(tappers, |m, i| m | 1 << i)
     }
+}
+
+/// Consumes `need` uses from `taken` out of `gone` (and the shared graveyard for
+/// forage); returns `true` when fewer than `need` uses remain.
+fn take_needed(taken: &Taken, mut left: u8, gone: &mut TapSet, yard_used: &mut u16) -> bool {
+    for &r in &taken.set.refs[..taken.set.n] {
+        if left > 0 && !gone.has(u32::from(r)) {
+            gone.push(r);
+            left -= 1;
+        }
+    }
+    if taken.forage_n > 0 {
+        let per = u16::from(taken.forage_n);
+        while left > 0 && yard_used.saturating_add(per) <= taken.forage_yard {
+            *yard_used += per;
+            left -= 1;
+        }
+    }
+    left > 0
 }

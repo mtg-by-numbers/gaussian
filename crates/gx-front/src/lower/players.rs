@@ -55,7 +55,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "players/10";
+pub const VERSION: &str = "players/11";
 
 /// The effect a body instruction `i` of kind `ForEachPlayer` lowers to, or `None` for today's `Instruction::<kind>` refusal (`super::flow::instruction`).
 pub fn instruction(i: &Value) -> Option<Result<Effect, Refusal>> {
@@ -69,6 +69,13 @@ pub fn player(p: &Value) -> Option<Result<PlayerRef, Refusal>> {
     match kind(p) {
         Some("Bound") => Some(binding(args(p)).map(PlayerRef::Bound)),
         Some("Affected") => Some(Err(shape("affected player"))),
+        // CR 508.3e, 508.1: "that attacking player" of "whenever a player attacks
+        // enchanted player" is the active player.
+        Some("EventSubject")
+            if super::evsubj::enchanted_attacked() && super::evsubj::attacker_named() =>
+        {
+            Some(Ok(PlayerRef::ActivePlayer))
+        }
         // CR 508.3b, 303.4: "that player" of "whenever enchanted player is attacked"
         // is the attacked player, the one the source is attached to.
         Some("EventSubject") if super::evsubj::enchanted_attacked() => {

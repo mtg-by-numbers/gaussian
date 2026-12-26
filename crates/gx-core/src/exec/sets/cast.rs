@@ -55,7 +55,9 @@ impl Exec<'_> {
             | cast_flag::ONE
             | cast_flag::ANY
             | cast_flag::MADNESS
-            | cast_flag::SUSPEND;
+            | cast_flag::SUSPEND
+            | cast_flag::SPELL_FACE
+            | cast_flag::PERMANENT_FACE;
         if flags & !allowed != 0 {
             return Err(ExecError::Unsupported(op));
         }
@@ -67,6 +69,7 @@ impl Exec<'_> {
         let opts = Cast {
             cap,
             transformed: flags & cast_flag::TRANSFORMED != 0,
+            flags,
         };
         if flags & cast_flag::ANY != 0 {
             let any = One {
@@ -491,6 +494,10 @@ impl Exec<'_> {
         // without a controlled phased-in legendary creature or planeswalker,
         // so do not pose the "may" choice or emit ExecError::Cast.
         let printed = prog.face(card, face);
+        // CR 601.3e, 715.3a: the type asked for is that of the face being cast.
+        if !super::face_fits(opts.flags, printed.types) {
+            return Ok(false);
+        }
         if crate::control::cast::legend::is_legendary_spell(printed.types, printed.supertypes)
             && !self.controls_legend(g, d, pc, op)?
         {
@@ -532,6 +539,8 @@ struct Cast {
     cap: u32,
     /// The op's `TRANSFORMED` flag: face 1 is the one cast.
     transformed: bool,
+    /// The op's flags, for the kind of face it casts ([`super::face_fits`]).
+    flags: u16,
 }
 
 /// Face index a `CAST` candidate uses, or `None` when a transformed cast is

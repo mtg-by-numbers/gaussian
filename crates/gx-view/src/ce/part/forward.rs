@@ -123,6 +123,9 @@ macro_rules! forward_program {
         fn ability(&$s, card: u16, face: u8, i: u8) -> Option<gx_prog::spell::Ability<'_>> {
             $inner.ability(card, face, i)
         }
+        fn printed_ability_masks(&$s, card: u16, face: u8) -> Option<([u8; 3], u8)> {
+            $inner.printed_ability_masks(card, face)
+        }
         fn ability_by_routine(&$s, routine: u16) -> Option<gx_prog::spell::Ability<'_>> {
             $inner.ability_by_routine(routine)
         }

@@ -31,9 +31,17 @@ use super::{PATH_CAP, RootPoint, Searcher, Sim, Trail, Transposed};
 struct Point<'c> {
     codes: &'c mut [u32; CODES],
     n: usize,
-    cands: Cands,
+    cands: &'c mut Cands,
     /// The alternative plans computed at this point, in edge order.
-    plans: Plans,
+    plans: &'c mut Plans,
+}
+
+/// Reusable scratch buffers borrowed from [`Searcher`] for one simulation.
+struct SimBufs<'c> {
+    codes: &'c mut [u32; CODES],
+    trail: &'c mut Trail,
+    cands: &'c mut Cands,
+    plans: &'c mut Plans,
 }
 
 #[inline]
@@ -75,8 +83,31 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             .sim_codes
             .take()
             .unwrap_or_else(|| Box::new([0u32; CODES]));
-        let ok = self.simulate_with(root, (r0, resumes), rp, sim, out, &mut codes);
+        let mut trail = self
+            .sim_trail
+            .take()
+            .unwrap_or_else(|| Box::new(Trail::EMPTY));
+        let mut cands = self
+            .sim_cands
+            .take()
+            .unwrap_or_else(|| Box::new(Cands::default()));
+        let mut plans = self
+            .sim_plans
+            .take()
+            .unwrap_or_else(|| Box::new(Plans::default()));
+        trail.n = 0;
+        (plans.n, plans.merged) = (0, 0);
+        let bufs = SimBufs {
+            codes: &mut codes,
+            trail: &mut trail,
+            cands: &mut cands,
+            plans: &mut plans,
+        };
+        let ok = self.simulate_with(root, (r0, resumes), rp, sim, out, bufs);
         self.sim_codes = Some(codes);
+        self.sim_trail = Some(trail);
+        self.sim_cands = Some(cands);
+        self.sim_plans = Some(plans);
         ok
     }
 
@@ -91,7 +122,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         borrowed: bool,
     ) -> (&'b Cands, &'b Plans) {
         if !borrowed {
-            (&pt.cands, &pt.plans)
+            (pt.cands, pt.plans)
         } else if use_root {
             (&rp.cands, &rp.plans)
         } else {
@@ -135,16 +166,16 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         rp: &RootPoint,
         sim: &mut Sim,
         out: &mut Outcome,
-        codes: &mut [u32; CODES],
+        bufs: SimBufs<'_>,
     ) -> bool {
         let mut pt = Point {
-            codes,
+            codes: bufs.codes,
             n: 0,
-            cands: Cands::default(),
-            plans: Plans::default(),
+            cands: bufs.cands,
+            plans: bufs.plans,
         };
+        let trail = bufs.trail;
         let (mut node, mut dec) = (r0, root.dec);
-        let mut trail = Trail::EMPTY;
         let mut cur = if sim.resume { ROOT } else { NO_SNAP };
         let mut live = !resumes;
         let mut borrowed = true;
@@ -169,7 +200,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             };
             let plan = chosen_plan(plans, cand, key);
             if !live {
-                match self.step_from_snap(root, (node, e, cur), &mut trail, &mut pt, sim, out) {
+                match self.step_from_snap(root, (node, e, cur), trail, &mut pt, sim, out) {
                     Some(Some((c, d, s))) => {
                         (node, dec, cur) = (c, d, s);
                         continue;
@@ -202,8 +233,8 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             {
                 cur = self.save_point((cur, e), d, &pt, sim, out);
             }
-            let here = (&pt.codes[..pt.n], &pt.cands);
-            match self.descend((node, e), at, here, &mut trail, sim, out) {
+            let here = (&pt.codes[..pt.n], &*pt.cands);
+            match self.descend((node, e), at, here, trail, sim, out) {
                 Next::Descend(c, d) => (node, dec) = (c, d),
                 Next::Ended => return true,
                 Next::Stalled => return false,
@@ -279,7 +310,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             (w, parent, e),
             &self.world,
             &self.pols,
-            (d, &pt.codes[..pt.n], &pt.cands, &pt.plans),
+            (d, &pt.codes[..pt.n], pt.cands, pt.plans),
             (sim.ord, sim.spent),
             |e| self.tree.edge(e).n,
         ) {
@@ -425,10 +456,8 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                 pt.codes,
             );
             let reads = self.eval.evals();
-            let (cands, plans, base) = self.point(&d, &pt.codes[..pt.n], sim);
+            let base = self.point_into(&d, &pt.codes[..pt.n], sim, pt.cands, pt.plans);
             out.net_reads += (self.eval.evals() - reads) as u32;
-            pt.cands = cands;
-            pt.plans = plans;
             out.raw_keyed += u32::from(pt.cands.raw);
             out.cut += u32::from(pt.cands.cut);
             match pt.cands.n {
@@ -475,15 +504,49 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
     /// an effect already in force are dropped ([`super::super::in_force`]):
     /// the point is a function of the world's state, so every visit to a node
     /// drops the same ones and no edge a visit made is orphaned.
-    fn point(&mut self, dec: &Decision, codes: &[u32], sim: &Sim) -> (Cands, Plans, u16) {
-        let mut r = self.point_all(dec, codes, sim);
+    fn point_into(
+        &mut self,
+        dec: &Decision,
+        codes: &[u32],
+        sim: &Sim,
+        out_cands: &mut Cands,
+        out_plans: &mut Plans,
+    ) -> u16 {
+        let base = self.point_all_into(dec, codes, sim, out_cands, out_plans);
         if sim.cfg.drop_in_force && !declaration(dec) {
-            super::super::in_force::drop_in_force(&self.world.g, self.program, codes, &mut r.0);
+            super::super::in_force::drop_in_force(&self.world.g, self.program, codes, out_cands);
         }
-        r
+        base
     }
 
-    fn point_all(&mut self, dec: &Decision, codes: &[u32], sim: &Sim) -> (Cands, Plans, u16) {
+    fn sole_point_into(
+        &mut self,
+        ask: &Ask<'_>,
+        sim: &Sim,
+        out_cands: &mut Cands,
+        out_plans: &mut Plans,
+    ) {
+        let s = usize::from(ask.dec.answerer);
+        let World { g, d, x, .. } = &mut self.world;
+        let order = sim.cfg.cand_order;
+        let ranked = rank::pull(order, ask.dec, g, d, self.program, x);
+        if !ranked && self.pols[s].info().needs_chars {
+            let _ = gx_view::chars::pull(&**g, &mut **d, &self.program, &mut **x);
+        }
+        let r = ranked.then(|| Ranker::new(order, ask.dec, d)).flatten();
+        let c = candidates_in(g, ask, r.as_ref());
+        out_cands.copy_live_from(&c);
+        (out_plans.n, out_plans.merged) = (0, 0);
+    }
+
+    fn point_all_into(
+        &mut self,
+        dec: &Decision,
+        codes: &[u32],
+        sim: &Sim,
+        out_cands: &mut Cands,
+        out_plans: &mut Plans,
+    ) -> u16 {
         let (searching, cap, state) =
             (sim.searching, sim.cap_for(dec.answerer), sim.cfg.edge_state);
         let s = usize::from(dec.answerer);
@@ -491,12 +554,6 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             && sim.cfg.payment_plans <= 1
             && let Some(one) = sole(codes)
         {
-            let World { g, d, x, .. } = &mut self.world;
-            let order = sim.cfg.cand_order;
-            let ranked = rank::pull(order, dec, g, d, self.program, x);
-            if !ranked && self.pols[s].info().needs_chars {
-                let _ = gx_view::chars::pull(&**g, &mut **d, &self.program, &mut **x);
-            }
             let ask = Ask {
                 dec,
                 searching,
@@ -505,8 +562,8 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                 cap,
                 edge_state: state,
             };
-            let r = ranked.then(|| Ranker::new(order, dec, d)).flatten();
-            return (candidates_in(g, &ask, r.as_ref()), Plans::default(), one);
+            self.sole_point_into(&ask, sim, out_cands, out_plans);
+            return one;
         }
         self.probe.fork_from(&self.pols[s]);
         let pcx = self.pcx(dec.answerer, sim.seed, sim.ord);
@@ -519,11 +576,10 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             &pcx,
         );
         if declaration(dec) {
-            return (
-                self.decl_cands(dec, codes, (searching, base), (cap, &sim.cfg)),
-                Plans::default(),
-                base,
-            );
+            let c = self.decl_cands(dec, codes, (searching, base), (cap, &sim.cfg));
+            out_cands.copy_live_from(&c);
+            (out_plans.n, out_plans.merged) = (0, 0);
+            return base;
         }
         let ask = Ask {
             dec,
@@ -533,8 +589,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             cap,
             edge_state: state,
         };
-        let max = sim.cfg.payment_plans;
-        let order = sim.cfg.cand_order;
+        let (max, order) = (sim.cfg.payment_plans, sim.cfg.cand_order);
         let heads = dec.answerer == searching
             && self.eval.reads_net()
             && sim.cfg.leaf == Leaf::Mix
@@ -550,18 +605,21 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         let net = read.map(|(l, _)| Ranker::scored(l));
         let World { g, d, x, .. } = &mut self.world;
         let mut buf = Buf { g, d, x };
-        let (mut c, p) = if max > 1 {
-            pay::planned(&mut buf, self.program, &ask, &sim.cfg, net.as_ref())
+        let mut c = if max > 1 {
+            let (c, p) = pay::planned(&mut buf, self.program, &ask, &sim.cfg, net.as_ref());
+            *out_plans = p;
+            c
         } else {
+            (out_plans.n, out_plans.merged) = (0, 0);
             let ranked = rank::pull(order, dec, &*buf.g, &mut *buf.d, self.program, &mut *buf.x);
             let own = ranked.then(|| Ranker::new(order, dec, &*buf.d)).flatten();
-            let c = candidates_in(&*buf.g, &ask, net.as_ref().or(own.as_ref()));
-            (c, Plans::default())
+            candidates_in(&*buf.g, &ask, net.as_ref().or(own.as_ref()))
         };
         if let Some((l, h)) = read {
             c.held = Held::of(c.as_slice(), l, h);
         }
-        (c, p, base)
+        out_cands.copy_live_from(&c);
+        base
     }
 
     /// Applies `c` at `dec`: one code, a declaration's macro, or a cast's

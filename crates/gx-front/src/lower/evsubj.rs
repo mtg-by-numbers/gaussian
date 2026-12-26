@@ -47,6 +47,9 @@ std::thread_local! {
     /// Whether the body belongs to a "whenever enchanted player is attacked"
     /// trigger, whose event player is the enchanted player (CR 508.3b, 303.4).
     static ENCHANTED_ATTACKED: Cell<bool> = const { Cell::new(false) };
+    /// Whether the event of the trigger being lowered is a player's attack on a
+    /// player, whose event player is the attacker (CR 508.3e; [`naming_attacker`]).
+    static ATTACKER_NAMED: Cell<bool> = const { Cell::new(false) };
     /// Whether the trigger being lowered is a delayed one that holds one object
     /// its body names ([`holding`]).
     static HOLDS_ONE: Cell<bool> = const { Cell::new(false) };
@@ -289,6 +292,30 @@ fn enchanted_scope<T>(ev: &TriggerEvent, f: impl FnOnce() -> T) -> T {
 /// attacked": "that player" is the player the source is attached to.
 pub fn enchanted_attacked() -> bool {
     ENCHANTED_ATTACKED.with(Cell::get)
+}
+
+/// Runs `f`, the lowering of the body of a trigger on the `EventSpec` `ev`, with
+/// the attacking player as its event's player when `ev` is "whenever a player
+/// attacks [a player]" (CR 508.3e): a batch of one attacked player whose attack
+/// names who attacks (`by`). One that names nobody ("whenever [a player] is
+/// attacked", CR 508.3b) has the attacked player as its event's player.
+pub fn naming_attacker<T>(ev: &Value, f: impl FnOnce() -> T) -> T {
+    let by = |b: &Value| {
+        b.get("per").and_then(Value::str) == Some("Defender")
+            && b.get("event")
+                .and_then(|e| e.get("Attack")?.get("by"))
+                .is_some_and(|x| !x.is_null())
+    };
+    let before = ATTACKER_NAMED.with(|c| c.replace(ev.get("Batch").is_some_and(by)));
+    let out = f();
+    ATTACKER_NAMED.with(|c| c.set(before));
+    out
+}
+
+/// Whether "that player" of the body being lowered is the attacking player
+/// ([`naming_attacker`]).
+pub fn attacker_named() -> bool {
+    ATTACKER_NAMED.with(Cell::get)
 }
 
 /// The block pair of the body being lowered: `(a "blocks" row, its creature

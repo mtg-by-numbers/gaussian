@@ -1745,6 +1745,12 @@ target, the cost of a mode), the judge's answer stands. Each question may cost t
 list asks, and no answer is kept, so what it says of a play does not depend on the others. A mana ability
 that costs mana is still the judge's question, out of one budget for the listing (#7517).
 
+A spell whose own cost takes more life than there is can still be cast if a mana ability gives enough life
+first, and only a total with mana in it lets one be used (CR 119.4, 601.2g). So a cast for no mana is
+refused at once, as one that a resolving spell allows for free. Every other way to cast that is not from the
+hand at the printed cost asks `offered::spell` with the card on the stack (`Of::Life`): the cost of that way,
+once for each price that targets make of it, with all that helps to pay. A sure no takes it off the list.
+
 A choice made while a cast is announced is a question of its own (`question::choice`): a target that adds
 to the cost, and how a symbol is paid. The caller works out the total with that choice in it and the life
 its symbols owe; the search says whether that can be paid, with the symbols still to be announced paid some
@@ -2541,13 +2547,19 @@ frame above the `Resolve` frame ([04](04-control-stack.md#algorithms)). That
 frame runs stages 0 to 8 as usual with its own undo mark, skips the 601.3 timing
 test, and on `CastCommitted` returns to the `Resolve` frame with no priority.
 
+<details>
+<summary>Full numbers: flags of the CAST op, 6 rows</summary>
+
 | `CAST` flag | Meaning | CR |
 |---|---|---|
 | free | the alternative cost "without paying its mana cost": the cost plan's base is zero; additional costs still apply | 118.9, 118.6a, 601.2f |
 | may | the caster may decline: `Choose` offers `DONE` | 608.2g |
 | copy | cast a copy of the card, not the card | 707.12 |
 | any number | one pick list with `DONE` (any number may be none), posed again after each cast over the candidates left, so the caster picks the order: set register `a` keeps the candidates not yet cast and `a + 1` is the list the pick replaces (`cast_flag::ANY`) | 608.2g, 608.2d, 107.1c |
+| instant or sorcery face, permanent face | "cast an instant or sorcery spell" and "cast a creature spell" test the face being cast, not the card: an adventurer creature card is offered as its instant Adventure by the first and never by the second (`cast_flag::SPELL_FACE`, `PERMANENT_FACE`) | 601.3e, 715.3a, 709.3a |
 | mana value cap (operand c) | the resulting spell's mana value is checked at stage 4; above it, rollback | 702.85a, 701.57a |
+
+</details>
 
 The `Resolve` frame guards that contract: it counts the cast requests it meets in
 one transition (`Ctx::cast_repeats`, keyed by op index and card) and refuses

@@ -18,8 +18,8 @@ use crate::sim::world::{Held, World};
 use crate::sim::{CODES, SEATS};
 use crate::tree::node::Tree;
 
-use super::Searcher;
 use super::resume::{SnapBuf, Snaps};
+use super::{Cands, Plans, Searcher, Trail};
 
 /// Cap on recycled `World` and `SeatRoot` instances kept per worker thread.
 const MAX_RECYCLED: usize = 8;
@@ -87,6 +87,9 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             eval: Evaluator::default(),
             sim_codes: Some(Box::new([0u32; CODES])),
             play_codes: Some(Box::new([0u32; CODES])),
+            sim_trail: Some(Box::new(Trail::EMPTY)),
+            sim_cands: Some(Box::new(Cands::default())),
+            sim_plans: Some(Box::new(Plans::default())),
             program,
             repeat: [TurnHistory::NEW; SEATS],
             guard: false,

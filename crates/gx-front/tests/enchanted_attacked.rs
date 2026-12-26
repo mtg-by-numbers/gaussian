@@ -2,7 +2,8 @@
 //! `Batch { per: Defender, event: Attack { defenders: Players(One(EnchantedBy(
 //! Source))) } }` lowers to `TriggerEvent::AttacksEnchantedPlayer`, and "that
 //! player" and "each opponent attacking that player" of its body read the
-//! enchanted player (`PlayerRef::EnchantedBy`, `Cond::AttacksEnchanted`). The
+//! enchanted player (`PlayerRef::EnchantedBy`, `Cond::AttacksEnchanted`). An event
+//! that names who attacks (`by`) has the attacker as its player (CR 508.3e). The
 //! samples are written by hand in the parser's shape: no card text.
 
 gx_alloc::install!();
@@ -73,10 +74,21 @@ fn an_attack_on_the_enchanted_player_lowers() {
     assert_eq!(lowered(&ev, &draw(THAT)).map(|x| x.0), Ok(want));
 }
 
-/// "That player" of the body is the enchanted player, not the attacker's.
+/// "Whenever a player attacks enchanted player, that attacking player" (CR 508.3e):
+/// the event names who attacks, so its player is the attacker, the active player.
+#[test]
+fn that_player_of_an_attack_by_a_player_is_the_attacker() {
+    let ev = batch(CREATURE, ALL, ENCHANTED);
+    let (_, body) = lowered(&ev, &draw(THAT)).expect("lowers");
+    let want = PlayerSet::One(PlayerRef::ActivePlayer);
+    assert!(matches!(&body[..], [Effect::Draw(p, _)] if *p == want), "{body:?}");
+}
+
+/// "Whenever enchanted player is attacked, that player" (CR 508.3b): the event names
+/// no attacker, so "that player" of the body is the enchanted player.
 #[test]
 fn that_player_of_the_body_is_the_enchanted_player() {
-    let ev = batch(CREATURE, ALL, ENCHANTED);
+    let ev = batch(CREATURE, "null", ENCHANTED);
     let (_, body) = lowered(&ev, &draw(THAT)).expect("lowers");
     let want = PlayerSet::One(PlayerRef::EnchantedBy(ObjRef::Source));
     assert!(matches!(&body[..], [Effect::Draw(p, _)] if *p == want), "{body:?}");

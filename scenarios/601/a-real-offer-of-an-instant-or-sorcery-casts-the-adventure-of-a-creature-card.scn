@@ -1,0 +1,48 @@
+# A real creature (Oracle id b575449b-591d-4357-92b7-55137fc7966a) that offers its
+# controller one instant or sorcery in hand asks about the spell, not the card (CR 601.3e): a
+# creature card whose Adventure is an instant (Oracle id
+# 1080c5b5-6651-4c6a-93e6-099fbe389e26) is offered, and only as that Adventure (CR
+# 715.3a); a plain creature card (Oracle id 14c8f55d-d177-4c25-a931-ebeb9e6062a0) is not.
+# The Adventure destroys p2's creature and the card goes on an adventure in exile.
+scenario a-real-offer-of-an-instant-or-sorcery-casts-the-adventure-of-a-creature-card
+cites 601.3e 715.3a 608.2g
+source cr-rule 601.3e
+seats 2
+format duel
+tag faces cast resolution oracle
+def "Adept" oracle b575449b-591d-4357-92b7-55137fc7966a
+def "Rider" oracle 1080c5b5-6651-4c6a-93e6-099fbe389e26
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Adept" as @adept
+card p1 hand "Rider" as @rider
+card p1 hand "Plain Bear" as @bear
+card p2 battlefield "Plain Bear" as @victim
+mana p1 {2}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 activate @adept
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @rider
+not-offered choose @bear
+
+[actions]
+p1 choose @rider
+p1 choose target @victim
+p1 pass
+p2 pass
+
+[expect]
+zone @victim graveyard
+zone @rider exile
+life p1 18
+decision p1 priority main1

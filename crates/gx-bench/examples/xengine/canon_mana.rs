@@ -492,11 +492,11 @@ impl<P: Program> CanonSession<'_, P> {
         Some(())
     }
 
-    /// What `ab` of `slot`, entry `idx` of the window, adds for this plan: its one unit, if it names one, and the
+    /// What `ab` of `slot`, action `code` of the window, adds for this plan: its one unit, if it names one, and the
     /// yield. `None` when nothing it adds may pay.
     fn adds_now(
         &mut self,
-        (idx, slot, ab): (usize, u16, &Ability<'_>),
+        (code, slot, ab): (u32, u16, &Ability<'_>),
         (seat, sacrifice, admit): (u8, bool, u128),
     ) -> Option<(Option<u16>, Option<LinearYield>)> {
         if let Some(k) = self.chosen_unit(slot, ab, sacrifice) {
@@ -504,23 +504,54 @@ impl<P: Program> CanonSession<'_, P> {
                 .then(|| (Some(k), Some(LinearYield::single(k, 1))));
         }
         // No one unit both arms add ("add {G}{G}; if ..., six {G} instead"): what it adds now.
-        let flow = ab.effect.ops.iter().any(|&op| is_flow(op));
-        if !flow || branch_unit_only(ab).is_none() {
-            let read = (!flow).then(|| self.read_yield(seat, slot, ab, admit));
-            let read = read.flatten().or_else(|| self.tried_yield(idx, ab, admit));
+        let branch = branch_unit_only(ab);
+        if branch.is_none() {
+            let read = self
+                .read_yield(seat, slot, ab, admit)
+                .or_else(|| self.tried_yield(code, ab, admit));
             return read
                 .filter(|y| y.len > 0)
                 .map(|ly| (ly.single_unit(), Some(ly)));
         }
-        let k = branch_unit_only(ab)
+        let k = branch
             .and_then(|k| self.resolve_type_key(slot, k))
             .map(|k| k | self.snow_bit(slot))
             .filter(|&k| gx_core::mana::admits(admit, k))?;
         let y = self
             .proved(seat, slot, ab)
-            .filter(|&(pk, _)| gx_core::mana::admits(admit, pk))
-            .map(|(pk, amt)| LinearYield::single(pk, amt));
+            .filter(|&(pk, amt)| amt >= 2 && gx_core::mana::admits(admit, pk))
+            .map(|(pk, amt)| LinearYield::single(pk, amt))
+            .or_else(|| self.tried_yield(code, ab, admit))
+            .or_else(|| Some(LinearYield::single(k, 1)));
         Some((Some(k), y))
+    }
+
+    fn note_window_ability(
+        &mut self,
+        (c, slot, ability, ab): (u32, u16, u8, &Ability<'_>),
+        (seat, sacrifice, admit, pips): (u8, bool, u128, &[u8; 8]),
+        (cur, cy): (&mut Option<SlotMech>, &mut SlotYield),
+    ) -> bool {
+        if let Some(e) = self.each_unit(slot, ab, admit) {
+            cur.get_or_insert_with(|| SlotMech::new(slot))
+                .note(ability, None);
+            cy.tap |= ab.tap;
+            each::ways(e, pips, |y| cy.note(ability, Some(y)));
+            return true;
+        }
+        let Some((unit_key, y)) = self.adds_now((c, slot, ab), (seat, sacrifice, admit)) else {
+            return false;
+        };
+        let (own, y) = (y, self.with_extra(c, y, admit));
+        let unit_key = match (own, y) {
+            (Some(a), Some(b)) if b.total > a.total => None,
+            _ => unit_key,
+        };
+        cur.get_or_insert_with(|| SlotMech::new(slot))
+            .note(ability, unit_key);
+        cy.note(ability, y);
+        cy.tap |= ab.tap;
+        true
     }
 
     fn collect_window_cands(
@@ -540,7 +571,7 @@ impl<P: Program> CanonSession<'_, P> {
         let (mut n, mut cy) = (0usize, SlotYield::new());
         let mut slot_life = 0u32;
         let spare = self.spare_sources(codes, pips);
-        for (idx, &c) in codes.iter().enumerate() {
+        for &c in codes {
             let Action::Mana { slot, ability } = decode(c) else {
                 continue;
             };
@@ -573,27 +604,14 @@ impl<P: Program> CanonSession<'_, P> {
             if !budget.fits(self, seat, life) {
                 continue;
             }
-            if let Some(e) = self.each_unit(slot, &ab, admit) {
-                let cm = cur.get_or_insert_with(|| SlotMech::new(slot));
-                cm.note(ability, None);
-                cy.tap |= ab.tap;
-                each::ways(e, pips, |y| cy.note(ability, Some(y)));
-                slot_life = slot_life.max(life);
+            let noted = self.note_window_ability(
+                (c, slot, ability, &ab),
+                (seat, sacrifice, admit, pips),
+                (&mut cur, &mut cy),
+            );
+            if !noted {
                 continue;
             }
-            let Some((unit_key, y)) = self.adds_now((idx, slot, &ab), (seat, sacrifice, admit))
-            else {
-                continue;
-            };
-            let (own, y) = (y, self.with_extra(idx, y, admit));
-            let unit_key = match (own, y) {
-                (Some(a), Some(b)) if b.total > a.total => None,
-                _ => unit_key,
-            };
-            let cm = cur.get_or_insert_with(|| SlotMech::new(slot));
-            cm.note(ability, unit_key);
-            cy.note(ability, y);
-            cy.tap |= ab.tap;
             if objects {
                 let reps = self.object_reps(seat, slot, &ab, &mut cy.taken);
                 cy.uses(ability, reps, tap_once::taken_by(&ab));
