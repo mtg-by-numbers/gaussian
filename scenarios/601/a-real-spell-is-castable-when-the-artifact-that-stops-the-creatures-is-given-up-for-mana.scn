@@ -4,6 +4,7 @@
 # (Oracle id 2167ac25-d042-4b48-b770-8b94acc1a965) can be paid: the first is given up in the
 # payment, its effect ends at once, and a real creature (Oracle id
 # d3a0b660-358c-41bd-9cd2-41fbf3491b1a) adds {U} (CR 601.2g, 602.5, 605.3a, 611.3b).
+# Automatic payment does all of it.
 scenario a-real-spell-is-castable-when-the-artifact-that-stops-the-creatures-is-given-up-for-mana
 cites 601.2g
 source cr-rule 601.2g
@@ -36,13 +37,7 @@ castable @h0
 p1 cast @h0 target @foe
 
 [expect]
-offered activate @forge 0
-not-offered choose abandon
-
-[actions]
-p1 activate @forge sacrifice @stopper
-
-[expect]
+zone @stopper graveyard
 decision p1 priority
 zone @h0 stack
 pool p1 2

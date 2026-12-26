@@ -1,6 +1,6 @@
 # The two choices of a mana ability made in the mana window of a spell that
 # costs {R}{U}, with the wrong colours: white and white. The other source is
-# then tapped for its white as well, nothing in the pool or left to tap can
+# then given up for a third white, nothing in the pool or left to tap can
 # pay the {R}, so the cast is taken back and the game goes on at the
 # seat's priority, with the pool and both sources as they were (CR 601.6).
 scenario two-mana-in-any-combination-taken-back-leaves-the-game-going
@@ -11,11 +11,15 @@ format duel
 tag mana rollback
 def "Stand-in Bard" artifact activated {T} "CHOOSE_VALUE r0, #261, ctx.controller; ADD r1, r0, #288; MUL r2, r1, #256; ADD_MANA ctx.controller, r2; CHOOSE_VALUE r3, #261, ctx.controller; ADD r4, r3, #288; MUL r5, r4, #256; ADD_MANA ctx.controller, r5; RET"
 def "Split Spring" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W} cost pay life half activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+def "Old Altar" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W} cost pay life half cost sacrifice 1 "artifact"
+def "Spare Relic" artifact
 def "Stand-in Jab" instant cost {R}{U} target player does "LOSE_LIFE r0, #3; RET"
 
 [setup]
 card p1 battlefield "Stand-in Bard" as @bard
 card p1 battlefield "Split Spring" as @spring
+card p1 battlefield "Old Altar" as @altar
+card p1 battlefield "Spare Relic"
 card p1 hand "Stand-in Jab" as @jab
 mana p1 {U}
 card p1 library "Filler Card" x 5
@@ -38,11 +42,13 @@ pool p1 3
 decision p1 choose
 
 [actions]
-p1 activate @spring ability 0
+p1 activate @altar ability 0
+p1 choose @spring
 
 [expect]
 zone @jab hand
-untapped @spring
+zone @spring battlefield
+untapped @altar
 untapped @bard
 count p1 stack 0
 life p1 20

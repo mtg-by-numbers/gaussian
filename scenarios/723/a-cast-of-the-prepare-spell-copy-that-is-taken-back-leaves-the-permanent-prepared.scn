@@ -10,10 +10,14 @@ tag designation cast rollback
 def "Dusk Lanternkeep" creature 2/2 cost {1}{W} back "Lanternkeep Jab" layout prepare
 def "Lanternkeep Jab" instant cost {R} target player does "LOSE_LIFE r0, #2; RET"
 def "Split Spring" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W} cost pay life half activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+def "Old Altar" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W} cost pay life half cost sacrifice 1 "artifact"
+def "Spare Relic" artifact
 
 [setup]
 card p1 battlefield "Dusk Lanternkeep" as @warden
 card p1 battlefield "Split Spring" as @spring
+card p1 battlefield "Old Altar" as @altar
+card p1 battlefield "Spare Relic"
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 card p3 library "Filler Card" x 5
@@ -24,7 +28,8 @@ priority p1
 [actions]
 p1 op DESIGNATE @warden prepared 0
 p1 cast @warden as prepared target p2
-p1 activate @spring ability 0
+p1 activate @altar ability 0
+p1 choose @spring
 
 [expect]
 prepared @warden
@@ -35,6 +40,7 @@ castable-as @warden prepared
 [actions]
 p1 cast @warden as prepared target p2
 p1 activate @spring ability 1
+p1 choose done
 p1 pass
 p2 pass
 p3 pass

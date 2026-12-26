@@ -55,7 +55,10 @@ use super::super::super::activate::{
     Afford, HandFor, Met, PlainMemo, SLOT_WORDS, SkipSlots, bits, held, pays_again,
     potential_cells_only, try_potential_into_without_life,
 };
-use super::super::super::{Ctx, GameStore, StepError, commander, question::ask};
+use super::super::super::{
+    Ctx, GameStore, StepError, commander,
+    question::{ask, offered},
+};
 use super::super::{Listing, SlotWalk, Way, castable_card, faces, on_stack, operand};
 use super::Shared;
 use crate::legal::{Held, Sink, class, code};
@@ -102,6 +105,7 @@ fn relist_read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     cx.env.listing_memo.1 = 0;
+    cx.env.judge.again();
     // A priority decision's sink is fresh when it begins (`legal::Sink::all`,
     // `head`, `nth`).
     (sink.n, sink.last, sink.found, sink.disorder) = (0, None, None, 0);
@@ -698,6 +702,16 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         let Some(board) = self.reads(cx, (seat, slot)) else {
             return false;
         };
+        // The search is asked at the printed price, and with no X.
+        let said = match self.way {
+            _ if at.is_some() => None,
+            None => offered::cast(cx, seat, (slot, face, 0)),
+            Some(Way::Yard(f, mode)) => offered::cast(cx, seat, (slot, f, mode)),
+            Some(Way::Alternative) => offered::alternative(cx, seat, (slot, face)),
+        };
+        if let Some(said) = said {
+            return said;
+        }
         // An alternative cost is read with the card where it is.
         match self.way {
             None => ask::cast(cx, seat, (slot, face), at, board),
@@ -725,7 +739,8 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         let Some(Way::Yard(face, mode)) = self.way else {
             return false;
         };
-        ask::yard_lost(cx, seat, (slot, face, mode))
+        let said = offered::cast(cx, seat, (slot, face, mode));
+        said.map_or_else(|| ask::yard_lost(cx, seat, (slot, face, mode)), |ok| !ok)
     }
 
     /// Puts a walk of `seat`'s potential with the card in `slot` (in a hand,

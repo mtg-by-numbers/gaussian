@@ -193,12 +193,21 @@ fn unasked() -> bool {
     gx_state::mutant::on("mana-spent-not-asked")
 }
 
+/// Whether the engine picks the mana for frame `f`: automatic payment does, but for a step of a plan
+/// ([`super::activate::flag::PLANNED`]).
+fn takes_itself<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> bool {
+    autopay::autopay_on(cx.g) && !super::activate::planned(cx, f)
+}
+
 /// Whether frame `f`, at stage `PAY`, asks which mana pays.
 pub(super) fn asks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Result<bool, StepError> {
-    if autopay::autopay_on(cx.g) {
+    if takes_itself(cx, f) {
         return Ok(false);
     }
     let seat = payer(cx, f);
@@ -221,7 +230,7 @@ pub(super) fn forced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Result<Option<Way>, StepError> {
-    if autopay::autopay_on(cx.g) || unasked() {
+    if takes_itself(cx, f) || unasked() {
         return Ok(None);
     }
     let d = due(cx, f)?;

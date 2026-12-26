@@ -79,6 +79,8 @@ struct Check {
     pin: Pin,
     /// The wrong boards of open issues: the issue, and what is wrong.
     known: BTreeMap<Board, (String, Came)>,
+    /// Whether the engine compares its counts with the searches they save (`mutant::compared`).
+    compare: bool,
 }
 
 /// What came of one board.
@@ -173,6 +175,7 @@ impl Check {
             cards: Cards::parse(&file("cards.txt")),
             pin: Pin::parse(&ids),
             known,
+            compare: false,
         })
     }
 
@@ -288,7 +291,11 @@ impl Check {
 
     /// Plays the boards; a board with too many orders to try is left out.
     fn play(&self, boards: &[Board]) -> Vec<Got> {
-        let all = run::par_map(boards, run::threads(), |b| (b.clone(), self.one(b)));
+        let one = |b: &Board| match self.compare {
+            true => gx_state::mutant::compared(|| self.one(b)),
+            false => self.one(b),
+        };
+        let all = run::par_map(boards, run::threads(), |b| (b.clone(), one(b)));
         let left_out = all.iter().filter(|g| g.1.is_none()).count();
         println!(
             "{} boards, {left_out} of them with too many orders",
@@ -426,10 +433,12 @@ fn every_card_of_the_table_can_be_played() {
 }
 
 /// `fixed.txt`: the boards of the payment bugs so far. Each has the answer that its issue gives
-/// from the rules, so the program that tries every order is itself checked here.
+/// from the rules, so the program that tries every order is itself checked here. The engine compares
+/// each count of a payment window with the search that it saves, here and in no other test.
 #[test]
 fn the_boards_of_the_payment_bugs() {
-    let Some(c) = Check::new() else { return };
+    let Some(mut c) = Check::new() else { return };
+    c.compare = true;
     let mut boards = Vec::new();
     for l in lines(&file("fixed.txt")) {
         let mut w = l.splitn(3, ' ');
@@ -464,9 +473,52 @@ fn the_first_dealt_boards_are_begun() {
     c.hold(&c.play(&c.begun(&c.dealt(|_| true, FIRST_BEGUN))));
 }
 
-fn shard(n: u32) {
+/// Whether part `n` of the full deal plays the boards with number `i`, where the part itself runs as
+/// `of` processes and this is number `at` of them.
+fn plays(i: u32, n: u32, (at, of): (u32, u32)) -> bool {
+    i % SHARDS == n && i / SHARDS % of == at
+}
+
+/// Which process of how many this is, from the variables Bazel sets for a target with a `shard_count`;
+/// without them, the only one. Bazel wants the file touched: that says the test takes its share.
+fn process() -> (u32, u32) {
+    let number = |name| {
+        let v = std::env::var(name).ok()?;
+        Some(v.parse::<u32>().expect("a number"))
+    };
+    let Some(of) = number("TEST_TOTAL_SHARDS") else {
+        return (0, 1);
+    };
+    let at = number("TEST_SHARD_INDEX").expect("the number of this process");
+    assert!(at < of, "process {at} of {of}");
+    if let Some(p) = std::env::var_os("TEST_SHARD_STATUS_FILE") {
+        std::fs::write(p, "").expect("the file that says so");
+    }
+    (at, of)
+}
+
+/// However many processes a part runs as, each number is played by one of them, and together they
+/// play the whole deal.
+#[test]
+fn the_parts_together_play_each_number_once() {
+    for of in 1..=5 {
+        let all = || (0..SHARDS).flat_map(move |n| (0..of).map(move |at| (n, (at, of))));
+        for i in 0..FULL {
+            let who = all().filter(|&(n, p)| plays(i, n, p)).count();
+            assert_eq!(who, 1, "number {i}, {of} processes a part");
+        }
+    }
     let Some(c) = Check::new() else { return };
-    let mut boards = c.dealt(|i| i % SHARDS == n, FULL);
+    let whole: BTreeSet<Board> = c.dealt(|_| true, FULL).into_iter().collect();
+    let parts = (0..SHARDS).flat_map(|n| (0..3).map(move |at| (n, (at, 3))));
+    let parts = parts.flat_map(|(n, p)| c.dealt(|i| plays(i, n, p), FULL));
+    assert_eq!(parts.collect::<BTreeSet<Board>>(), whole);
+}
+
+fn shard(n: u32) {
+    let me = process();
+    let Some(c) = Check::new() else { return };
+    let mut boards = c.dealt(|i| plays(i, n, me), FULL);
     boards.extend(c.begun(&boards));
     c.hold(&c.play(&boards));
 }

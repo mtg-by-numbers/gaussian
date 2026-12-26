@@ -1,0 +1,24 @@
+# A spell costs one Phyrexian symbol, and its caster has 1 life, so mana has to pay it (CR 107.4f, 119.4). A
+# land adds the colour only as it is given up (CR 601.2g): the spell can be cast (#7508).
+scenario a-real-spell-is-castable-with-a-land-given-up-for-a-symbol-life-cannot-pay
+cites 601.2g 107.4f
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana cost oracle
+def "Card A" oracle c17b9e5b-58b6-4ccf-8283-945ba77429e7
+def "Card B" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+def "Card C" oracle e0c3c87b-83e3-4cff-b05f-78a192e2bba4
+
+[setup]
+life p1 1
+card p1 hand "Card A" as @spell
+card p2 battlefield "Card B" as @easy
+card p1 battlefield "Card C" as @land
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell

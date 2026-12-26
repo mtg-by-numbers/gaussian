@@ -611,7 +611,10 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         stage::MANA => pay::open(cx, f, seat),
         stage::PAY => {
             // CR 118.3a, 601.2h: the caster says which mana is spent.
-            if super::spend::asks(cx, f)? && flex::can_pay_owed(cx, f, seat) {
+            if super::spend::asks(cx, f)?
+                && flex::can_pay_owed(cx, f, seat)
+                && super::question::packed::window::payable(cx, f) != Some(false)
+            {
                 return Ok(ask(seat));
             }
             let t = cx.read_plan(at);

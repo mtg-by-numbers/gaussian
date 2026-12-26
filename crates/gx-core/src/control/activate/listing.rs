@@ -293,6 +293,7 @@ fn list_ability<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             && !bar.bars(slot, &ab)
             && !(paying && room::short(cx.g) && room::withholds(&ab))
             && try_ready_in(cx, seat, slot, &ab, paying, af, i.saturating_add(1))?
+            && !(paying && room::drops(cx, (seat, slot), &ab)?)
             && !sink.push(code(cls, operand(slot, i)))
         {
             return Ok(Some(false));
@@ -308,6 +309,68 @@ fn list_ability<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             || !pay::can_tap_status(cx, slot, st)
             || sink.push(code(cls, operand(slot, i))),
     ))
+}
+
+/// Gives `on` each mana ability that `seat` may activate while paying (CR 601.2g, 602.2b, 605.3a), by slot
+/// and index in the order of the list, until it says stop, whatever its mana cost is; and whether there is
+/// an undo mark for it. One that has none is no answer.
+pub(in crate::control) fn each_mana<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    mut on: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, (u16, u8), bool) -> Result<bool, StepError>,
+) -> Result<(), StepError> {
+    walk(cx, seat, true, true, |cx, slot, mut want| {
+        while want != 0 {
+            let i = want.trailing_zeros() as u8;
+            want &= want - 1;
+            if let Some(room) = ready_to_pay(cx, seat, (slot, i))?
+                && !on(cx, (slot, i), room)?
+            {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    })
+}
+
+/// Whether [`each_mana`] gives ability `i` of the permanent in `slot` as an answer.
+pub(in crate::control) fn pays_by<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, i): (u16, u8),
+) -> Result<bool, StepError> {
+    let want = super::walk::wanted(cx, seat, true, slot)?;
+    let walked = want.checked_shr(i.into()).unwrap_or(0) & 1 != 0;
+    Ok(walked && ready_to_pay(cx, seat, (slot, i))? == Some(true))
+}
+
+/// Whether `seat` may activate ability `i` of the permanent in `slot`, which the walk gives, while paying,
+/// if its mana cost is left out (CR 602.2b); then whether it has an undo mark ([`room::no_mark`]).
+#[inline]
+fn ready_to_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, i): (u16, u8),
+) -> Result<Option<bool>, StepError> {
+    let Some(ab) = super::ability_of(cx.g, &*cx.d, cx.env.derive.prog, slot, i) else {
+        return Ok(None);
+    };
+    let bare = gx_prog::spell::Ability { cost: [0; 8], ..ab };
+    let held = room::short(cx.g) && room::withholds(&ab);
+    if !ab.mana || held || !super::try_ready(cx, seat, slot, &bare, true)? {
+        return Ok(None);
+    }
+    Ok(Some(!room::no_mark(cx, (seat, slot), &ab)?))
 }
 
 /// Appends the mana abilities `seat` may activate while paying (CR 601.2g,

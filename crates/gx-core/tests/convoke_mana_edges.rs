@@ -8,8 +8,7 @@
 //!    `convoke_replaced_tap.rs` proves the optional and suspended forms).
 //! 3. `SacCache::keeps_payable` includes tap-pay permanents (other than the
 //!    sacrificed slot) during a convoke mana window.
-//! 4. `sacrifice::first_sacrificing` uses `sacrifices_self` (not non-empty
-//!    `costs`) and `autopay::mechanical` admits deterministic
+//! 4. `autopay::mechanical` admits deterministic
 //!    `leg::REQUIRES_CONTROL`-only mana abilities.
 //! 5. `potential` and `SlotPot::build` fall back to `source` / `add_source`
 //!    when `want != 0` even with `features().flex_mana == false`.
@@ -603,9 +602,7 @@ fn item3_sac_mana_allowed_during_convoke_window() {
     assert_eq!(w.step_dec().kind, DecisionKind::Priority);
 }
 
-/// #1397 item 5: `first_sacrificing` does not misclassify non-sacrifice extra
-/// costs (`LIFE` or `REQUIRES_CONTROL`), and `autopay::mechanical` uses a
-/// satisfied `REQUIRES_CONTROL`-only mana ability.
+/// #1397 item 5: `autopay::mechanical` uses a satisfied `REQUIRES_CONTROL`-only mana ability.
 #[test]
 fn item4_non_sac_cost_and_requires_control_autopay() {
     let mut w = World::new(true);
@@ -615,12 +612,6 @@ fn item4_non_sac_cost_and_requires_control_autopay() {
     let _ = w.enter_main1();
 
     let cost_g: Pips = [0, 0, 0, 0, 1, 0, 0, 0];
-    let sac = w.with_cx(|cx| activate::first_sacrificing(cx, 0, Bar::NONE, &cost_g, 0));
-    assert_eq!(
-        sac, None,
-        "first_sacrificing must ignore pay-life and REQUIRES_CONTROL"
-    );
-
     let cond_ab = w.book.ability(COND_SHARD, 0, 0).unwrap();
     assert_ne!(
         autopay::mechanical(&cond_ab),

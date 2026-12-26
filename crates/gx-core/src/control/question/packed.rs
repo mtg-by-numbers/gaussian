@@ -8,8 +8,10 @@
 //! not hold, and plays a plan.
 //!
 //! A play that can be paid in several ways (a cost choice, a hybrid or Phyrexian symbol) is one
-//! question for each ([`Of::Play`]). Nothing in a game asks it yet: a test holds it against real steps
-//! ([`held`]).
+//! question for each ([`Of::Play`]). Automatic payment asks it
+//! ([`auto`](crate::control::pay::auto)); a test holds the answers to plays and to their windows
+//! against real steps ([`held`]). A cost of mana alone has no play ([`Of::Mana`]): the costs to attack
+//! and to block are asked that way in a game, and the scenarios test them.
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "Packed rows".
 
@@ -19,14 +21,17 @@ use crate::payment::board::Board;
 use crate::payment::step::bit;
 use crate::payment::table::{Goes, Own, Row, Seat, Set, Yield as Adds, Zone, flag, how};
 use activate::rows::{Built, told};
+use gx_prog::op::{Instr, Opcode};
 use gx_prog::part::Does;
-use gx_prog::spell::FlexPip;
+use gx_prog::spell::{Ability, FlexPip};
 use steady::by;
 
 #[cfg(debug_assertions)]
 pub mod held;
 mod log;
+pub mod loss;
 pub mod steps;
+pub mod window;
 
 /// The payment that is asked about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,6 +48,24 @@ pub enum Of {
         /// How its symbols are paid, if it has any.
         symbols: Option<u16>,
     },
+    /// A cost of mana alone on the board as it stands, whatever asks for it: an attack or a block that
+    /// is not declared yet (CR 508.1h, 509.1d).
+    Mana {
+        /// The locked total.
+        total: Pips,
+        /// The restricted mana it admits.
+        admit: u128,
+    },
+}
+
+/// What a play costs once a choice still to be announced is in it, in place of the total it has as it
+/// stands (CR 601.2b, 601.2c, 601.2f).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Price {
+    /// The total.
+    pub total: Pips,
+    /// Life owed for symbols, besides what the play already owes (CR 107.4f).
+    pub life: u16,
 }
 
 /// The `nth` way to pay the mana symbols of `code` that leave a choice (CR 107.4e, 107.4f, 601.2b);
@@ -88,9 +111,12 @@ pub enum Left {
     Mixed,
     /// Its own cost removes counters that a mana ability uses too.
     Counters,
+    /// Its own cost puts a card into the graveyard, which delve can exile after that (CR 601.2h, 702.66a):
+    /// the search pays both at once.
+    Delved,
     /// A helper that pays no generic pip.
     Helper,
-    /// Two mana abilities have one mana cost and admit different mana for it.
+    /// Mana abilities of one mana cost admit different mana for it, more kinds than a [`Board`] has fees.
     Admits,
     /// More than a [`Board`] holds.
     Room,
@@ -123,6 +149,22 @@ fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     a.spares = true;
     cx.pull(ViewId::Chars)?;
     let (code, way, symbols) = match of {
+        Of::Mana { total, admit } => {
+            a.in_hand = false;
+            (a.q.total, a.q.admit) = (total, admit);
+            return Ok((a, None));
+        }
+        // CR 508.1i, 509.1e: what was chosen is tapped already, and nothing but mana is paid.
+        Of::Window(f)
+            if matches!(
+                f.kind,
+                FrameKind::DeclareAttackers | FrameKind::DeclareBlockers
+            ) =>
+        {
+            let total = super::super::combat::owed(cx, f).1;
+            let admit = super::super::admit::combat_tax(cx);
+            return play(cx, seat, Of::Mana { total, admit });
+        }
         Of::Window(f) => {
             a.in_hand = false;
             a.q.total = cx.read_plan(usize::from(f.at)).saturating_pips();
@@ -166,15 +208,19 @@ fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok((a, card))
 }
 
-/// Reads the payment `of` of `seat` into `b`. With `total` its mana is the one that was locked when it
-/// was first asked, whatever the board says now (CR 601.2f).
+/// Reads the payment `of` of `seat` into `b`; `at`: at that price, not at the one it has now.
 pub fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     of: Of,
+    at: Option<Price>,
     b: &mut Board,
 ) -> Result<(), Left> {
-    let (a, card) = play(cx, seat, of)?;
+    let (mut a, card) = play(cx, seat, of)?;
+    if let Some(at) = at {
+        a.q.total = at.total;
+        a.owes_life(at.life);
+    }
     if a.mixed.is_some() {
         return Err(Left::Mixed);
     }
@@ -189,6 +235,7 @@ pub fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let read = |cx: &mut Ctx<'_, '_, J, L, G, C>| seat_of(cx, seat, (&a, None), b);
     cast::on_stack::with(cx, (slot, seat, face), read)?.ok_or(Skip::NoPlay)??;
+    b.moved = true;
     gone(b, slot);
     Ok(())
 }
@@ -241,10 +288,12 @@ fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut of = 0;
     for r in t.rows().iter().filter(|r| r.has(flag::OPEN)) {
         let slot = t.slots.get(usize::from(r.obj)).copied().unwrap_or(0);
-        if activate::question::adds(cx, (t.seat, slot), r.ability, false)?.is_none() {
+        let ab = activate::ability_of(cx.g, &*cx.d, cx.env.derive.prog, slot, r.ability);
+        let told = ab.is_some_and(|ab| fixed(&ab))
+            || activate::question::adds(cx, (t.seat, slot), r.ability, false)?.is_some();
+        if !told {
             of |= by::MOVE;
         }
-        let ab = activate::ability_of(cx.g, &*cx.d, cx.env.derive.prog, slot, r.ability);
         for l in ab.map_or(&[][..], |ab| ab.costs) {
             if l.part().does == Does::Test {
                 of |= steady::of_own_leg(cx, (t.seat, slot), l)?;
@@ -252,6 +301,25 @@ fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     Ok(of)
+}
+
+/// Whether `ab` does the same whatever is on the table: mana, life and damage in numbers of its own, for
+/// one player or each of some. None of these counts anything into a register.
+fn fixed(ab: &Ability<'_>) -> bool {
+    ab.effect.ops.iter().all(|&op| {
+        Instr::decode(op).is_ok_and(|i| {
+            matches!(
+                i.op,
+                Opcode::AddMana
+                    | Opcode::GainLife
+                    | Opcode::LoseLife
+                    | Opcode::DealDamage
+                    | Opcode::ForEachSeat
+                    | Opcode::Next
+                    | Opcode::Ret
+            )
+        })
+    })
 }
 
 /// Whether the play uses an object that `t` does not hold though it has mana abilities.
@@ -332,6 +400,10 @@ fn objects<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     if a.q.delves {
         b.delve = set(a.q.delve) | come;
+        let mut own = b.own.iter().take(b.owns.into());
+        if own.any(|p| matches!(p.goes, Goes::Yard) && p.set & come != 0) {
+            return Err(Left::Delved);
+        }
     }
     b.keep = set(a.stays | a.unmarked.0);
     let counts = |r: &Row| r.cell != 0 && set(a.unmarked.0) & bit(r.obj) != 0;
@@ -419,25 +491,48 @@ fn help(b: &mut Board, obj: u8, y: &Yield) -> Result<(), Left> {
     Ok(())
 }
 
-/// What restricted mana each mana cost of a row admits (CR 106.6).
+/// What restricted mana each mana cost of a row admits (CR 106.6). Rows of one mana cost that admit
+/// different mana, as the abilities of a land and of an artifact, get a fee each.
 fn fees<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     b: &mut Board,
 ) -> Result<(), Left> {
     let mut told = 0u8;
-    for r in b.seat.rows().iter().filter(|r| r.fee != 0) {
+    for k in 0..usize::from(b.seat.rows) {
+        let r = b.seat.row.get(k).copied().unwrap_or_default();
+        if r.fee == 0 {
+            continue;
+        }
         let slot = b.seat.slots.get(usize::from(r.obj)).copied().unwrap_or(0);
         let ab = activate::ability_of(cx.g, &*cx.d, cx.env.derive.prog, slot, r.ability);
         let admit = super::super::admit::listing(cx, seat, slot, ab.as_ref())?;
-        let i = usize::from(r.fee) - 1;
-        let fee = b.fees.get_mut(i).ok_or(Left::Room)?;
-        if told >> i & 1 != 0 && *fee != admit {
-            return Err(Left::Admits);
+        let mut i = usize::from(r.fee) - 1;
+        if told >> i & 1 != 0 && b.fees.get(i) != Some(&admit) {
+            i = fee_of(b, told, (i, admit))?;
+            if let Some(r) = b.seat.row.get_mut(k) {
+                r.fee = i as u8 + 1;
+            }
         }
-        (*fee, told) = (admit, told | 1 << i);
+        *b.fees.get_mut(i).ok_or(Left::Room)? = admit;
+        told |= 1 << i;
     }
     Ok(())
+}
+
+/// The place of the fee with the pips of fee `i` that admits `admit`, a new one where none of those `told`
+/// so far is it.
+fn fee_of(b: &mut Board, told: u8, (i, admit): (usize, u128)) -> Result<usize, Left> {
+    let (n, fee) = (usize::from(b.seat.fees), b.seat.fee.get(i).copied());
+    let is = |j: &usize| {
+        told >> j & 1 != 0 && b.seat.fee.get(*j).copied() == fee && b.fees.get(*j) == Some(&admit)
+    };
+    if let Some(j) = (0..n).find(is) {
+        return Ok(j);
+    }
+    *b.seat.fee.get_mut(n).ok_or(Left::Admits)? = fee.ok_or(Left::Room)?;
+    b.seat.fees += 1;
+    Ok(n)
 }
 
 /// The card in `slot` is on the stack while its cost is paid (CR 601.2a): it is in no zone of the

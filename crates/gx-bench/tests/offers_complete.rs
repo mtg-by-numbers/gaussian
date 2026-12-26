@@ -306,42 +306,44 @@ const BOARDS: u64 = 48;
 /// taps a creature counted for its own graveyard-exiling mana, and 9048, a mana ability tapping two
 /// creatures, one of them counted for its own mana (#6529).
 const SHAPES: &[u64] = &[
-    3837, 1768, 6020, 7479, 5263, 8136, 9636, 2700, 5283, 5578, 6640, 8825, 3269, 9048, 789,
+    3837, 1768, 6020, 7479, 5263, 8136, 9636, 2700, 5283, 5578, 8825, 3269, 9048, 789, 6640,
 ];
+
+/// Where each part of these boards begins, by its place in `1..=BOARDS` and then [`SHAPES`], and the end:
+/// a test for each part, as all in one take the whole time limit. Seeds 24 and 6640 take as long as a part.
+const PARTS: [usize; 6] = [0, 23, 24, 48, 62, 63];
+
+const _: () = assert!(PARTS[5] == BOARDS as usize + SHAPES.len());
 
 /// Every disagreement the boards of seeds `1..=BOARDS` and [`SHAPES`] show on main, with its
 /// issue: (seed, kind, the action's card by Oracle id, issue). The fix of an issue deletes its
-/// lines. Those of #6746 are what the fix of #6735 left: sources that give objects up, where automatic
-/// payment takes the wrong one first (CR 601.2g) and the play is undone. Seed 24 was never listed: two
-/// permanents sacrificed for mana are then exiled for more. The check finds it only since the mana
-/// window lists the answers that finish that payment.
+/// lines. None is left.
 #[rustfmt::skip]
-const KNOWN: &[(u64, &str, &str, u32)] = &[
-    (5263, "UNDONE", "9c44e556-4c7a-48bf-a108-c584f69c2cfa", 6746),
-    (6640, "UNDONE", "1ea4f882-6872-4d9e-9532-5ba2bf848d00", 6746),
-    (6640, "UNDONE", "0068f8c1-d1a2-4f7b-b39f-963acb2c023b", 6746),
-];
+const KNOWN: &[(u64, &str, &str, u32)] = &[];
 
 /// Every limit of the payment code (`gx_state::mutant::limit`) that the boards of this file reach
 /// on main, with the issue that owns it: (card set, seed, limit, issue). At a limit the engine
 /// gives up an exact answer, so on a board this small it is a fault until shown otherwise.
 #[rustfmt::skip]
 const LIMITS: &[(&str, u64, Limit, u32)] = &[
-    ("corpus", 17, Limit::Floats, 6653),
-    ("corpus", 41, Limit::Floats, 6653),
     ("herd", 3, Limit::Walks, 6653),
     ("herd", 4, Limit::Walks, 6653),
     ("herd", 7, Limit::Walks, 6653),
     ("herd", 57, Limit::Starved, 6653),
     ("herd", 57, Limit::Walks, 6653),
+    // Left out: an ability with a cost past mana and {T}, announced inside another such one before its own
+    // mana is there; making that mana first and then announcing it is listed, and pays.
+    ("corpus", 27, Limit::UndoRoom, 7526),
+    ("corpus", 41, Limit::UndoRoom, 7526),
+    ("corpus", 5283, Limit::UndoRoom, 7526),
 ];
 
-/// Fails when a board of `set` or a copy played on from it met a question with no answer
+/// Fails when a board of `seeds` in `set` or a copy played on from it met a question with no answer
 /// (clauses 1 and 3 of `R-OFF-4`: posed, or ended by the engine's net; CR 601.2, 734.1), and
 /// when it reaches a limit that is not in [`LIMITS`] or no longer reaches one that is: that list
 /// only shrinks. What the tool itself begins without a listing (`forced`) may have no answer. A
 /// release build notes neither.
-fn check_limits(set: &str, b: &Boards) {
+fn check_limits(set: &str, seeds: &[u64], b: &Boards) {
     if !cfg!(debug_assertions) {
         return;
     }
@@ -349,7 +351,7 @@ fn check_limits(set: &str, b: &Boards) {
     let empty: Vec<_> = b.monitors.found.iter().filter(|(k, _)| empty(k) && !k.ends_with(" forced")).collect();
     let empty: Vec<_> = empty.iter().map(|(k, s)| (k, s.seed, s.detail)).collect();
     assert!(empty.is_empty(), "{set}: a question with no answer (clause, seed, frame): {empty:?}");
-    let known: Vec<(u64, Limit)> = LIMITS.iter().filter(|k| k.0 == set).map(|k| (k.1, k.2)).collect();
+    let known: Vec<(u64, Limit)> = LIMITS.iter().filter(|k| k.0 == set && seeds.contains(&k.1)).map(|k| (k.1, k.2)).collect();
     let new: Vec<_> = b.limits.iter().filter(|l| !known.contains(l)).collect();
     let gone: Vec<_> = known.iter().filter(|k| !b.limits.contains(k)).collect();
     assert!(
@@ -362,8 +364,7 @@ fn check_limits(set: &str, b: &Boards) {
 /// on each seeded board every listed cast and activation completes, and every one the seat can
 /// pay for in one action is listed (`offers --boards`). A finding not in [`KNOWN`] fails, and so
 /// does a known one that is gone, so the list only shrinks. Skips, saying so, without the release.
-#[test]
-fn the_seeded_boards_list_what_they_can_pay_shard_a() {
+fn the_seeded_boards_list_what_they_can_pay(part: usize) {
     let pool = match gx_bench::real_cmdr::link::Pool::load() {
         Ok(p) => p,
         Err(gx_bench::real::Missing::Absent) => {
@@ -372,8 +373,9 @@ fn the_seeded_boards_list_what_they_can_pay_shard_a() {
         Err(e) => panic!("{e:?}"),
     };
     let mut b = Boards::default();
-    let seeds = (1..=BOARDS).chain(SHAPES.iter().copied());
-    boards::run(&pool, &offers::corpus::CORPUS, seeds, 300, &mut b);
+    let all: Vec<u64> = (1..=BOARDS).chain(SHAPES.iter().copied()).collect();
+    let seeds = &all[PARTS[part]..PARTS[part + 1]];
+    boards::run(&pool, &offers::corpus::CORPUS, seeds.iter().copied(), 300, &mut b);
     // `ONEOPT` (#6499) is counted by decision kind in the sweep, never a gate: its findings are
     // the open work of the engine's own questions.
     let got: Vec<(u64, &str, &str)> = b
@@ -382,14 +384,14 @@ fn the_seeded_boards_list_what_they_can_pay_shard_a() {
         .filter(|(_, f)| f.kind != "ONEOPT")
         .map(|(s, f)| (*s, f.kind, f.card))
         .collect();
-    let known: Vec<(u64, &str, &str)> = KNOWN.iter().map(|&(s, k, c, _)| (s, k, c)).collect();
+    let known: Vec<_> = KNOWN.iter().filter(|k| seeds.contains(&k.0)).map(|k| (k.0, k.1, k.2)).collect();
     let new: Vec<_> = got.iter().filter(|f| !known.contains(f)).collect();
-    let gone: Vec<_> = KNOWN.iter().filter(|k| !got.contains(&(k.0, k.1, k.2))).collect();
+    let gone: Vec<_> = known.iter().filter(|k| !got.contains(k)).collect();
     eprintln!(
         "offers_complete boards: played={} skipped={} listed={} unlisted={} activations={} findings={}",
         b.played, b.skipped, b.listed, b.unlisted, b.activations, got.len()
     );
-    assert!(b.played >= BOARDS * 9 / 10, "{} of {BOARDS} boards played", b.played);
+    assert!(b.played * 10 >= seeds.len() as u64 * 9, "{} of {} boards played", b.played, seeds.len());
     // A payment the window accepts in an order the rules forbid is a rules bug, never a known
     // finding (#6397).
     let illegal: Vec<_> = b.found.iter().filter(|(_, f)| f.kind == "ILLEGAL").collect();
@@ -399,7 +401,32 @@ fn the_seeded_boards_list_what_they_can_pay_shard_a() {
         "new findings (replay: offers --boards --first SEED --seeds 1 --min --trace): {new:?}; \
          gone, delete from KNOWN: {gone:?}"
     );
-    check_limits("corpus", &b);
+    check_limits("corpus", seeds, &b);
+}
+
+#[test]
+fn the_first_seeded_boards_list_what_they_can_pay_shard_a() {
+    the_seeded_boards_list_what_they_can_pay(0);
+}
+
+#[test]
+fn the_board_of_seed_24_lists_what_it_can_pay_shard_c() {
+    the_seeded_boards_list_what_they_can_pay(1);
+}
+
+#[test]
+fn the_other_seeded_boards_list_what_they_can_pay_shard_d() {
+    the_seeded_boards_list_what_they_can_pay(2);
+}
+
+#[test]
+fn the_named_shapes_list_what_they_can_pay_shard_e() {
+    the_seeded_boards_list_what_they_can_pay(3);
+}
+
+#[test]
+fn the_board_of_seed_6640_lists_what_it_can_pay_shard_f() {
+    the_seeded_boards_list_what_they_can_pay(4);
 }
 
 /// The board of `seed` (#6571), whose payable cast or activation is listed only because the payment
@@ -419,7 +446,7 @@ fn lists_what_it_can_pay(seed: u64) {
     assert_eq!(b.played, 1);
     let found: Vec<_> = b.found.iter().filter(|(_, f)| f.kind != "ONEOPT").collect();
     assert!(found.is_empty(), "replay: offers --boards --first {seed} --seeds 1 --min: {found:?}");
-    check_limits("corpus-unlisted", &b);
+    check_limits("corpus-unlisted", &[seed], &b);
 }
 
 #[test]
@@ -457,7 +484,7 @@ fn automatic_payment_leaves_what_a_tap_cost_needs() {
     assert!(b.played >= TAP_SEEDS.len() as u64 * 3 / 4, "{} boards played", b.played);
     let found: Vec<_> = b.found.iter().filter(|(_, f)| f.kind != "ONEOPT").collect();
     assert!(found.is_empty(), "replay: offers --boards --taps --first SEED --seeds 1 --trace: {found:?}");
-    check_limits("taps", &b);
+    check_limits("taps", TAP_SEEDS, &b);
 }
 
 /// Boards of many creatures whose costs tap each other (`offers --boards --herd`): the first eight,
@@ -477,7 +504,7 @@ fn a_herd_reaches_only_the_known_limits() {
     let mut b = Boards::default();
     boards::run(&pool, &offers::herd::HERD, HERD_SEEDS.iter().copied(), 300, &mut b);
     assert!(b.played >= HERD_SEEDS.len() as u64 * 3 / 4, "{} boards played", b.played);
-    check_limits("herd", &b);
+    check_limits("herd", HERD_SEEDS, &b);
 }
 
 /// Boards of the hand-cost card set (`offers --boards --hands`, #6751, #6755): on the first three
@@ -501,7 +528,7 @@ fn a_source_paid_with_a_hand_card_leaves_no_dead_end() {
     assert!(b.played >= HAND_SEEDS.len() as u64 * 3 / 4, "{} boards played", b.played);
     let found: Vec<_> = b.found.iter().filter(|(_, f)| f.kind != "ONEOPT").collect();
     assert!(found.is_empty(), "replay: offers --boards --hands --first SEED --seeds 1 --trace: {found:?}");
-    check_limits("hands", &b);
+    check_limits("hands", HAND_SEEDS, &b);
 }
 
 /// Boards of the tap-cost card set whose cast windows listed colours no continuation pays with, for
@@ -1071,10 +1098,9 @@ fn no_listed_answer_leaves_everything_as_it_was_shard_b() {
 /// A graveyard cast short of the cards it exiles (CR 601.2g, 601.2h, 702.138a): `{1}{U}` in all and
 /// three other cards, two of them there. One is exiled for the first mana, and two sources that give
 /// themselves up are the others. No list shows such a cast when it is hidden, one over a full pool
-/// neither: the check begins it all the same. This one is hidden, a known finding: the listing's share
-/// of the judge's work ends before the payment is found. Once it is listed, put another here.
+/// neither: the check begins it all the same. The engine lists this one, so nothing is found.
 #[test]
-fn a_hidden_graveyard_cast_short_of_cards_is_reported() {
+fn a_graveyard_cast_short_of_cards_is_listed() {
     const EXILES: &str = "9a39ca64-e1a9-42ef-8efd-6aa3edde3d93";
     const LAND: &str = "29c7f059-2eeb-40f9-8f50-03eba2d0d5e0";
     const SPELL: &str = "5e1b400f-ec5c-4703-bf30-65bb16bd3ca6";
@@ -1088,7 +1114,8 @@ fn a_hidden_graveyard_cast_short_of_cards_is_reported() {
     let check = |zones: [Vec<_>; 3]| {
         let mut b = Boards::default();
         let found = boards::check(&pool, &zones, 20, 3000, &mut b).expect("a board");
-        found.iter().filter(|f| f.kind == "UNDER").map(|f| f.card).collect::<Vec<_>>()
+        let hidden: Vec<_> = found.iter().filter(|f| f.kind == "UNDER").map(|f| f.card).collect();
+        (hidden, b.plays.into_values().flatten().any(|play| play.starts_with(SPELL)))
     };
     let field = vec![
         "a3acc388-4015-42e4-88ff-b35a91134d12",
@@ -1096,10 +1123,10 @@ fn a_hidden_graveyard_cast_short_of_cards_is_reported() {
         EXILES,
         "f2fcef65-4873-4b1f-a257-b8648097c990",
     ];
-    assert_eq!(check([field, vec![], vec![LAND, SPELL, LAND]]), [SPELL]);
+    assert_eq!(check([field, vec![], vec![LAND, SPELL, LAND]]), (vec![], true));
     // The second creature's trigger waits at the first main phase: no Aura is cast before it has
     // resolved, whatever pays for it (CR 303.1).
     let waits = vec![EXILES, "36af3c2c-49d7-46ea-ab02-c254b332448e"];
     let aura = "0a7d6489-b239-4ce8-aea3-7b5d0e436f70";
-    assert_eq!(check([waits, vec![], vec![aura, LAND, LAND, LAND]]), Vec::<&str>::new());
+    assert_eq!(check([waits, vec![], vec![aura, LAND, LAND, LAND]]).0, Vec::<&str>::new());
 }

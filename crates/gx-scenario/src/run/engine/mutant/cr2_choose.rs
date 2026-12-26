@@ -245,7 +245,7 @@ mod tests {
             "IllegalActionKeepsCard",
             "734/an-illegal-cast-is-reversed-and-its-payments-undone.scn",
         );
-        assert_eq!(line, 28, "{msg}");
+        assert_eq!(line, 34, "{msg}");
         assert_eq!(msg, "expected Zone(\"jab\", Hand), engine has zone Some(Stack)");
     }
 

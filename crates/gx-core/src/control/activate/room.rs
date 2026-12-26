@@ -5,12 +5,17 @@
 //! payment, and each time writes records under the cast's undo mark. No rule ends that, so
 //! the buffer would. While less than [`REST`] bytes are free, a payment lists every other
 //! source and leaves these out: the payer can still pay, or take the cast back.
+//!
+//! The buffer holds [`MAX_MARKS`] undo marks, and a mana ability with parts of a cost besides mana
+//! takes one until it has resolved. Announced one inside another (CR 602.2b, 605.3a) they could use up
+//! all of them: [`no_mark`] leaves out what has none.
 
-use super::super::GameStore;
+use super::super::{Ctx, FrameKind, GameStore, StepError};
 use gx_prog::spell::{Ability, leg};
 use gx_prog::spell_legs;
-use gx_state::journal::MarkOps;
+use gx_state::journal::{FullLog, Journal, MAX_MARKS, MarkOps};
 use gx_state::mutant::limit::{self, Limit};
+use gx_state::rng::ChanceSource;
 
 /// Record bytes kept free for the rest of a payment. Measured: the largest whole cast or
 /// activation, from its undo mark to its commit, wrote under 5,632 bytes on the seeded
@@ -57,4 +62,91 @@ pub(super) fn withholds(ab: &Ability<'_>) -> bool {
         limit::hit(Limit::UndoRoom);
     }
     out
+}
+
+/// Undo marks that the frames under way may hold together: one of the buffer's is left for the caller, a
+/// search that opens its own on a list it was given and answers it by number, or a trial of a play not
+/// begun yet (`control::real`). Without it such an answer would stop, or meet a shorter list.
+const FRAMES_HOLD: usize = MAX_MARKS - 1;
+
+/// Whether the frames under way hold `n` undo marks or more: a spell, an ability on the stack and a
+/// declaration of attackers or blockers one each, and a mana ability with parts of a cost besides mana.
+/// Marks of a caller are not counted, so a state has one answer, whoever asks.
+fn frames_hold<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    n: usize,
+) -> bool {
+    // No frame holds a mark that is not open.
+    if cx.g.regions().mb.open_marks() < n {
+        return false;
+    }
+    let (mut held, mut at) = (0, cx.top());
+    while let Some(f) = at {
+        held += usize::from(match f.kind {
+            FrameKind::Cast | FrameKind::DeclareAttackers | FrameKind::DeclareBlockers => true,
+            FrameKind::Activate => super::marked(cx, f),
+            _ => false,
+        });
+        at = cx.frame(f.below);
+    }
+    held >= n
+}
+
+/// Whether a test that puts cards where they would go, under an undo mark of its own, has none
+/// (`question::fall`): its answer is then not known.
+pub(super) fn no_trial<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> bool {
+    frames_hold(cx, FRAMES_HOLD)
+}
+
+/// Whether a payment leaves out `ab` of the permanent in `slot` for want of undo marks: none is free for
+/// it, or it takes the last and the pool does not pay its mana cost, so that the abilities that could make
+/// that mana would have none. The caller counts it ([`left_out`]) where it would list `ab` otherwise.
+#[inline]
+pub(super) fn no_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    ab: &Ability<'_>,
+) -> Result<bool, StepError> {
+    if ab.costs.is_empty() || !ab.mana || cx.g.regions().mb.open_marks() + 1 < FRAMES_HOLD {
+        return Ok(false);
+    }
+    last_mark(cx, (seat, slot), ab)
+}
+
+/// [`no_mark`] where one mark may be left, or none.
+#[cold]
+#[inline(never)]
+fn last_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    ab: &Ability<'_>,
+) -> Result<bool, StepError> {
+    if !frames_hold(cx, FRAMES_HOLD - 1) {
+        return Ok(false);
+    }
+    if frames_hold(cx, FRAMES_HOLD) {
+        return Ok(true);
+    }
+    let admit = crate::control::admit::listing(cx, seat, slot, Some(ab))?;
+    Ok(crate::mana::plan(&crate::mana::pool(cx.g, seat), &ab.cost, admit).is_none())
+}
+
+/// Counts one answer that a list leaves out for want of undo marks ([`no_mark`]; `mutant::limit`).
+pub(in crate::control) fn left_out() {
+    limit::hit(Limit::UndoRoom);
+}
+
+/// [`no_mark`] of an ability that is listed otherwise: it is counted.
+pub(super) fn drops<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: (u8, u16),
+    ab: &Ability<'_>,
+) -> Result<bool, StepError> {
+    let out = no_mark(cx, at, ab)?;
+    if out {
+        left_out();
+    }
+    Ok(out)
 }

@@ -1,0 +1,37 @@
+# A spell (Card A) costs {4} and a symbol that is paid with {R} or with 2 life (CR 107.4f, 601.2b).
+# Its caster has 2 life and three sources: Card B adds {C}{C} and deals its controller 2 damage, Card C adds
+# one mana, Card D two when it is given up, {R} among them. The five mana pay {4}{R}, and take the life to 0,
+# which is looked at only once the spell is cast (CR 704.3). With the symbol paid in life the other four
+# mana take the life that it needs (CR 119.4, 601.2h), so that way is not offered.
+scenario a-real-symbol-is-paid-with-its-colour-when-the-mana-takes-the-last-life
+cites 107.4f
+source cr-rule 107.4f
+seats 2
+format duel
+tag cast cost mana life oracle
+def "Card A" oracle 76558381-c4ae-4bc3-8c7b-fa0b717f0282
+def "Card B" oracle 23467047-6dba-4498-b783-1ebc4f74b8c2
+def "Card C" oracle a94bb381-74e2-488f-896d-a017a2b568ab
+def "Card D" oracle af0ad159-8264-4526-9a95-eddd32c0a13f
+
+[setup]
+life p1 2
+card p1 hand "Card A" as @a
+card p1 battlefield "Card B" as @b
+card p1 battlefield "Card C" as @c
+card p1 battlefield "Card D" as @d
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @a
+
+[actions]
+p1 cast @a
+
+[expect]
+decision p1 choose
+offered mode 0
+not-offered mode 1

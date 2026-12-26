@@ -24,7 +24,7 @@ use super::{
     Ctx, GameStore, Left, Met, StepError, costs, held, try_potential_into_without_life,
     try_potential_met,
 };
-use crate::control::question::{self, ask, reach, twice};
+use crate::control::question::{self, ask, offered, reach, twice};
 use crate::legal::{class, code};
 use crate::mana::{self, Supply};
 use gx_state::zone::{self, status};
@@ -81,7 +81,8 @@ impl Afford {
     #[inline]
     fn settled(&self) -> bool {
         self.told == Some(mana::Told::Lacks)
-            && self.pot.as_ref().is_some_and(|(_, met)| !ask::worth(met))
+            && (self.pot.as_ref())
+                .is_some_and(|(pot, met)| !ask::worth(met) && pot.coupled.len == 0)
     }
 
     /// Moves a cached `(pot, met, exact)` out for reuse by another listing on the same board.
@@ -168,6 +169,11 @@ pub(super) fn counted_twice<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     ab: &Ability<'_>,
     af: &Afford,
 ) -> bool {
+    // CR 119.4, 601.2g: a cost of more life than there is yet is paid only where the search says so.
+    if twice::beyond(cx.g, at.0, super::life_cost(ab)) {
+        let i = at.2.saturating_sub(1);
+        return offered::activation(cx, at.0, (at.1, i)) != Some(true);
+    }
     // The pool alone paid where no potential was walked.
     let Some((_, met)) = &af.pot else {
         return false;
@@ -179,7 +185,8 @@ pub(super) fn counted_twice<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
             leg::LIFE | leg::FLEX_PIP | leg::REMOVE_COUNTERS_SELF | spell_legs::MANA_COST_OF_SOURCE
         ) || (looked && question::how(l.kind).is_some())
     };
-    ((looked && met.taps_twice()) || ab.costs.iter().any(own)) && counted_slow(cx, at, ab, met)
+    ((looked && met.taps_twice()) || ab.costs.iter().any(own))
+        && counted_slow(cx, at, ab, (af, met))
 }
 
 #[cold]
@@ -188,7 +195,7 @@ fn counted_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot, at): (u8, u16, u8),
     ab: &Ability<'_>,
-    met: &Met,
+    (af, met): (&Afford, &Met),
 ) -> bool {
     let Some(i) = at.checked_sub(1).filter(|_| !ab.mana) else {
         return false;
@@ -209,16 +216,21 @@ fn counted_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let symbols = symbols.get(..n).unwrap_or(&[]);
     // Counters that a mana ability of the same source could remove too.
     let marks = ab.costs.iter().any(|l| l.kind == leg::REMOVE_COUNTERS_SELF) && beside(cx, slot);
-    let shared = marks || takes.and_symbols(symbols).shared(cx, seat, Some(met));
+    // What its own cost takes could also make the mana that a mana ability costs (CR 118.3, 601.2g).
+    let feeds = takes.n != 0 && af.pot.as_ref().is_some_and(|(pot, _)| pot.coupled.len != 0);
+    let shared = marks || feeds || takes.and_symbols(symbols).shared(cx, seat, Some(met));
     if (ab.cost == [0; 8] && n == 0) || !shared {
         return false;
     }
     let own = takes.n + u32::from(ab.tap);
     !(n == 0 && !marks && twice::Sure::of(cx, seat, (None, false)).pay(&ab.cost, own))
-        && twice::purse(cx, seat).is_some_and(|mut purse| {
-            let play = code(class::ACTIVATE, super::operand(slot, i));
-            twice::refuses(cx, seat, play, symbols, None, &mut purse)
-        })
+        && match offered::activation(cx, seat, (slot, i)) {
+            Some(ok) => !ok,
+            None => twice::purse(cx, seat).is_some_and(|mut purse| {
+                let play = code(class::ACTIVATE, super::operand(slot, i));
+                twice::refuses(cx, seat, play, symbols, None, &mut purse)
+            }),
+        }
 }
 
 /// Whether all that the cost of `ab` of `slot` takes is permanents to tap, with enough that make no
@@ -256,7 +268,7 @@ fn idle_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// for where this listing's walk does not (CR 602.2b, 601.2g; `question::ask`): asked when some
 /// cost could need twice what the walk gave once.
 #[inline]
-fn judged<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn judged<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot, i): (u8, u16, u8),
     ab: &Ability<'_>,
@@ -284,10 +296,32 @@ fn judged<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             });
             // An own cost that takes nothing needs the judge only where the walk's search ended early,
             // or where the walk leaves out a source that its `{T}` taps and that pays all the same.
-            told != mana::Told::Lacks
-                && (takes || coupled && told == mana::Told::Open || ab.tap && beside(cx, slot))
+            // One that takes something needs it too where the count lacks mana, but a source that costs
+            // mana could make enough: the count gives up nothing for that which both could use.
+            told == mana::Told::Lacks && takes && feeds(pot, &t)
+                || told != mana::Told::Lacks
+                    && (takes || coupled && told == mana::Told::Open || ab.tap && beside(cx, slot))
         };
-    worth && ask::activation(cx, seat, (slot, i))
+    worth
+        && offered::activation(cx, seat, (slot, i))
+            .unwrap_or_else(|| ask::activation(cx, seat, (slot, i)))
+}
+
+/// Whether `pot` has sources that cost mana, and all they add and what else it holds are as many units
+/// as `total`.
+fn feeds(pot: &Supply, total: &gx_prog::spell::Pips) -> bool {
+    let c = &pot.coupled;
+    if c.len == 0 {
+        return false;
+    }
+    let each = c.words.iter().zip(&c.count).take(usize::from(c.len));
+    let more = each.map(|(w, &n)| {
+        let units = w
+            .iter()
+            .map(|&w| u32::from(gx_state::event::mana::count(w)));
+        units.sum::<u32>() * u32::from(n)
+    });
+    pot.units() + more.sum::<u32>() >= total.iter().map(|&n| u32::from(n)).sum()
 }
 
 /// Whether the permanent in `slot` has a mana ability that neither taps it nor gives it up: the walk
@@ -419,6 +453,9 @@ pub(super) fn ruled_out_cached<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
             !met.taps_again()
                 && mana::lacks(pot, &ab.cost, 0)
                 && !(ask::worth(met) && reach::within(cx, (pot, met, 0), &ab.cost))
+                // As [`judged`] has it, so that no answer depends on which ability filled the cache.
+                && !(feeds(pot, &ab.cost)
+                    && ab.costs.iter().any(|l| question::how(l.kind).is_some()))
         })
 }
 

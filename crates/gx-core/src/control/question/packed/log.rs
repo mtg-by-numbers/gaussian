@@ -42,6 +42,15 @@ pub(super) struct Rec {
 }
 
 impl Rec {
+    /// One use of an ability that asks nothing.
+    pub fn one(slot: u16, ability: u8) -> Self {
+        Self {
+            slot,
+            ability,
+            ..Self::default()
+        }
+    }
+
     /// Whether the object in `slot` leaves for it.
     fn takes(&self, slot: u16) -> bool {
         let picks = self.picks.iter().take(self.n.into());
@@ -70,6 +79,8 @@ pub(super) struct Log {
     m: u8,
     rest: [Rest; PLAIN],
     rests: u8,
+    /// The objects whose abilities were left out of the table in force ([`loss::Terms`]).
+    pub out: [u32; SLOT_WORDS],
     /// The kinds of plain mana of the table in force that are sources; those after them are
     /// [`Self::rest`].
     base: u8,
@@ -122,6 +133,7 @@ impl Log {
             plain: false,
         }; PLAIN],
         rests: 0,
+        out: [0; SLOT_WORDS],
         base: u8::MAX,
     };
 
@@ -213,7 +225,7 @@ impl Log {
         self.push(rec)
     }
 
-    fn push(&mut self, rec: Rec) -> Option<()> {
+    pub fn push(&mut self, rec: Rec) -> Option<()> {
         *self.rec.get_mut(usize::from(self.n))? = rec;
         self.n += 1;
         Some(())
@@ -343,7 +355,8 @@ impl Log {
             let up = status & (status::TAPPED | status::PHASED_OUT) == 0;
             // One without rows is only in the table for the play.
             let mine = |x| t.rows().iter().any(|r| r.obj == x);
-            if !up || place(t, slot).is_some_and(mine) || used(self, slot) {
+            let tabled = place(t, slot).is_some_and(mine) || hand::has(&self.out, slot);
+            if !up || tabled || used(self, slot) {
                 return Ok(true);
             }
             let units = if heard {
@@ -403,8 +416,9 @@ impl Log {
     }
 
     /// The first question's plain mana: all of it has sources.
-    pub fn start(b: &Board) -> Self {
+    pub fn start(b: &Board, out: [u32; SLOT_WORDS]) -> Self {
         Self {
+            out,
             base: b.plains,
             ..Self::NONE
         }
@@ -412,11 +426,11 @@ impl Log {
 }
 
 /// Units of mana: their key without its type, the types each can have, how many.
-type Units = (u16, u8, u8);
+pub(super) type Units = (u16, u8, u8);
 
 /// Puts what one more ability of a source adds beside `out`, what those before it do: they differ in
 /// their type alone.
-fn put(out: &mut [Units; 3], (words, key, mask, n): ([u32; 2], u16, u8, u8)) {
+pub(super) fn put(out: &mut [Units; 3], (words, key, mask, n): ([u32; 2], u16, u8, u8)) {
     let word = |w: u32| {
         let k = mana::key_of(w);
         let bare = mana::key(mana::class(k), 0, mana::attr(k));
@@ -448,7 +462,7 @@ fn all_of(b: &Built, slot: u16) -> [Units; 3] {
 }
 
 /// What the source of plain mana in `slot` adds when it is tapped, where no trigger adds to it.
-fn plain<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn plain<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,

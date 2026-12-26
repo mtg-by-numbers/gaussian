@@ -2,7 +2,7 @@
 //! filter is activated during a payment, and whether that pays (CR 601.2g, 605.3a).
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md),
-//! "A source that costs mana, last".
+//! "A source that costs mana".
 
 use core::cmp::Ordering;
 
@@ -13,7 +13,7 @@ use crate::control::cast::convoke;
 /// its cost is taken from the pool: the same whichever units pay it, so one
 /// walk of the board answers every way to pay the cost.
 pub(super) struct After {
-    /// The pool with the floated sources' mana, and every source left.
+    /// The pool and every source left.
     s: Supply,
     /// What the filter adds.
     added: [u32; unit::CELLS],
@@ -25,13 +25,11 @@ pub(super) struct After {
 }
 
 impl After {
-    /// With the plain sources in `floated` floated and the filter `ab` of `slot`
-    /// activated.
+    /// With the filter `ab` of `slot` activated.
     pub(super) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         p: &Probe<'_>,
         (slot, ab, cap): (u16, &Ability<'_>, u8),
-        floated: &[At],
     ) -> Result<Self, StepError> {
         let mut to = Self {
             s: Supply::of([0; unit::CELLS]),
@@ -40,7 +38,7 @@ impl After {
             help: 0,
         };
         let without = (
-            skipped(p, (slot, cap), floated),
+            skipped(p, slot, cap),
             p.bar.lost.as_ref(),
             p.bar.outer_reserved(),
         );
@@ -51,13 +49,6 @@ impl After {
             p.bar.spends(life_cost(ab)),
             (&mut to.s, None, None),
         )?;
-        let prog = cx.env.derive.prog;
-        for &(fs, fi) in floated {
-            if let Some(xab) = ability_of(cx.g, &*cx.d, prog, fs, fi) {
-                let src = (chosen_ty(cx, fs), mana::slot_is_snow(&*cx.d, fs));
-                merge_all(cx, &mut to.s.cells, &xab, p.seat, Some(fs), src);
-            }
-        }
         let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
         merge_all(cx, &mut to.added, ab, p.seat, Some(slot), src);
         // What helps to pay beside mana (CR 702.51a, 702.66a, 702.126a): not the filter
@@ -105,7 +96,6 @@ impl After {
     /// or limit stops, which would otherwise turn one unit into its like, or two
     /// filters a unit back and forth, until the undo mark is full (CR 601.2g,
     /// 605.3a: a payment ends).
-    /// No float lowers what the pool covers, so the steps of one payment are few.
     fn nearer(
         &self,
         (total, admit): (&WidePips, u128),
@@ -138,9 +128,6 @@ impl After {
         };
         match owed(&kept).cmp(&owed(pool)) {
             Ordering::Less => true,
-            // Engine point (wrong): only what the pool covers counts, so a unit is not
-            // turned while the pool still holds one as good.
-            Ordering::Equal if gx_state::mutant::on("filter-uses-left-not-compared") => false,
             Ordering::Equal => Self::uses(then, total, admit) < Self::uses(&self.s, total, admit),
             Ordering::Greater => false,
         }

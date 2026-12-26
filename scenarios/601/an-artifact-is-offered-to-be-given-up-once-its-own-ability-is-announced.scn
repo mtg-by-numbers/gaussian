@@ -1,7 +1,9 @@
 # {B}{G}{G} is due, and a creature to tap (CR 602.2b). One artifact turns {1} into {G}. The land gives an
-# artifact up for {B}{B}; the creature adds {B}, and the player has {R}. No order of these pays both
-# {G} and the {B}, so no answer is worse than another, and each stays a way to go on (CR 601.2g).
-scenario an-artifact-is-offered-to-be-given-up-when-no-answer-finishes-the-payment
+# artifact up for {B}{B}; the creature adds {B}, but has to be tapped for the cost; the player has {R}. The
+# land first would leave no way to make {G}, so it is not offered. The artifact's ability makes a {G} from the
+# {R} and is announced once more; now the land gives the artifact up for {B}{B}, one of which pays that {1}. The
+# ability does not need its source any more (CR 113.7a, 601.2g, 605.3a), and all is paid.
+scenario an-artifact-is-offered-to-be-given-up-once-its-own-ability-is-announced
 cites 601.2g
 source cr-rule 601.2g
 seats 2
@@ -30,4 +32,27 @@ p1 activate @relic ability 0
 
 [expect]
 decision p1 choose
+offered activate @sieve 0
+not-offered activate @cairn 0
+
+[actions]
+p1 activate @sieve ability 0
+p1 activate @sieve ability 0
+
+[expect]
+decision p1 choose
 offered activate @cairn 0
+
+[actions]
+p1 activate @cairn ability 0
+p1 choose @sieve
+p1 choose done
+p1 choose @elder
+
+[expect]
+decision p1 priority
+count p1 stack 1
+zone @sieve graveyard
+tapped @cairn
+tapped @elder
+pool p1 0

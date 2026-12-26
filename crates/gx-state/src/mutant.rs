@@ -45,6 +45,7 @@ mod live {
     std::thread_local! {
         pub(super) static ON: core::cell::Cell<Option<&'static str>> =
             const { core::cell::Cell::new(None) };
+        pub(super) static COMPARED: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
     }
 }
 
@@ -78,6 +79,21 @@ pub fn one_of(names: &[&'static str]) -> bool {
     }
 }
 
+/// Whether an engine point is on for this thread whose name begins with `group`: [`one_of`] for all
+/// the points of one part of the code.
+#[inline(always)]
+pub fn in_group(group: &str) -> bool {
+    #[cfg(debug_assertions)]
+    {
+        live::ON.get().is_some_and(|on| on.starts_with(group))
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        let _ = group;
+        false
+    }
+}
+
 /// Runs `f` with engine point `name` on (`None`: none), restoring the
 /// previous value afterwards, also when `f` panics (a drop guard).
 #[inline(always)]
@@ -96,6 +112,41 @@ pub fn with<R>(name: Option<&'static str>, f: impl FnOnce() -> R) -> R {
     #[cfg(not(debug_assertions))]
     {
         let _ = name;
+        f()
+    }
+}
+
+/// Whether the engine compares each count that answers for a search with that search: always `false`
+/// without debug assertions, and with them only inside [`compared`], for it costs many times the play.
+#[inline(always)]
+pub fn compares() -> bool {
+    #[cfg(debug_assertions)]
+    {
+        live::COMPARED.get()
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        false
+    }
+}
+
+/// Runs `f` with [`compares`] on for this thread, restoring the previous value afterwards, also when
+/// `f` panics.
+#[inline(always)]
+pub fn compared<R>(f: impl FnOnce() -> R) -> R {
+    #[cfg(debug_assertions)]
+    {
+        struct Restore(bool);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                live::COMPARED.set(self.0);
+            }
+        }
+        let _restore = Restore(live::COMPARED.replace(true));
+        f()
+    }
+    #[cfg(not(debug_assertions))]
+    {
         f()
     }
 }
@@ -396,6 +447,7 @@ pub mod trial {
         use core::cell::Cell;
         std::thread_local! {
             pub(super) static ON: Cell<bool> = const { Cell::new(false) };
+            pub(super) static PLACE: Cell<u32> = const { Cell::new(0) };
             pub(super) static SEEN: Cell<[u64; COUNTS]> = const { Cell::new([0; COUNTS]) };
             pub(super) static WRONG: Cell<Option<super::Wrong>> = const { Cell::new(None) };
             pub(super) static HELD: Cell<[u64; COUNTS]> = const { Cell::new([0; COUNTS]) };
@@ -450,6 +502,28 @@ pub mod trial {
         {
             false
         }
+    }
+
+    /// Whether trials are made at the place a listing has come to: at its first eight and then at each
+    /// whose number is a power of two. A listing that asks about one payment after another comes to
+    /// thousands, and one board is looked at at all of them.
+    pub fn here() -> bool {
+        #[cfg(debug_assertions)]
+        {
+            let n = live::PLACE.get() + 1;
+            live::PLACE.set(n);
+            n <= 8 || n.is_power_of_two()
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            false
+        }
+    }
+
+    /// Begins to count the places of [`here`] anew: another listing.
+    pub fn listing() {
+        #[cfg(debug_assertions)]
+        live::PLACE.set(0);
     }
 
     /// Turns it on or off and says what it was.

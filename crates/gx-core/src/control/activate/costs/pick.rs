@@ -263,7 +263,10 @@ fn in_place<M>(r: &Regions<'_, M>, who: Who, fcx: &FitCtx, si: usize) -> bool {
     } else {
         status::PHASED_OUT
     };
-    s.status & barred == 0 && yard::takes_from(fcx.p, s.zone, who.0, fcx.n)
+    // CR 108.2b, 111.7: a token given up is no card in the graveyard, though it is there until the next
+    // check of state-based actions.
+    let card = s.zone == zone::battlefield(fcx.n) || s.status & status::TOKEN == 0;
+    card && s.status & barred == 0 && yard::takes_from(fcx.p, s.zone, who.0, fcx.n)
 }
 
 /// Whether the object in `si`, [`in_place`], is the payer's where the leg asks

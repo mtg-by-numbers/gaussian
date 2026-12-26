@@ -143,11 +143,6 @@ pub(in crate::control) fn no_payment(k: u8) -> bool {
     part::of(k).unpaid()
 }
 
-/// Whether leg kind `k` is a restriction that is never paid (CR 602.1b, 602.5b).
-pub(super) fn never_paid(k: u8) -> bool {
-    part::of(k).does == Does::Test
-}
-
 /// Whether `ab` carries an "activate only as an instant" restriction
 /// (`leg::INSTANT_ONLY`, CR 602.5e), so it cannot be activated while paying
 /// a cost (CR 605.3a).
@@ -192,6 +187,14 @@ pub(super) fn payable_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     at: u8,
 ) -> bool {
     let ok = payable_without(cx, seat, slot, ab, (None, None), at);
+    // CR 601.2g, 602.2b: life that a mana ability gives first is there when the cost is paid. Whether
+    // it is enough, the search says (`afford::counted_twice`).
+    if !ok && at != 0 && !ab.mana && (ab.cost != [0; 8] || super::flex::any(ab)) {
+        let own = super::life_cost(ab);
+        return own != 0
+            && super::super::question::twice::beyond(cx.g, seat, own)
+            && payable_now(cx, (seat, slot), ab, (None, None), at, true);
+    }
     if !ok && ab.mana {
         // Another mana ability can still put the cards there (CR 601.2g).
         let digs = |l: &Leg| {
@@ -254,8 +257,21 @@ pub(super) fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     seat: u8,
     slot: u16,
     ab: &Ability<'_>,
+    without: (Option<Outer>, Option<u16>),
+    at: u8,
+) -> bool {
+    payable_now(cx, (seat, slot), ab, without, at, false)
+}
+
+/// [`payable_without`]; with `later` life that the seat does not have yet is no obstacle, but an
+/// effect that lets it lose none is.
+fn payable_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    ab: &Ability<'_>,
     (gone, tapped): (Option<Outer>, Option<u16>),
     at: u8,
+    later: bool,
 ) -> bool {
     if ab.costs.len() > NIBBLE {
         return false;
@@ -277,7 +293,13 @@ pub(super) fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     // player under a `class::CANT` loss replacement cannot pay a non-zero life
     // cost. A view that cannot be pulled proves no prohibition.
     let life = i32::try_from(owes.life).unwrap_or(i32::MAX);
-    if life > 0 && !super::super::pay::can_pay_life(cx, seat, life) {
+    let lost = u32::try_from(life).unwrap_or(0);
+    let can = if later {
+        !super::super::pay::life_loss_prohibited(cx, seat, lost).unwrap_or(true)
+    } else {
+        super::super::pay::can_pay_life(cx, seat, life)
+    };
+    if life > 0 && !can {
         return false;
     }
     if owes.random && !random::payable(cx, (seat, slot), ab.costs) {
@@ -580,9 +602,6 @@ fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     });
     if have < need {
         return Ok(Paid::Fail);
-    }
-    if ab.mana && super::chosen::auto_pay(cx, f, ab, l, w)? {
-        return Ok(Paid::On(Flow::Continue));
     }
     // CR 603.2c, 603.10a: the objects of one part are picked first and move together.
     if k == 0 && several::open(cx, f, (ab, l), w)? {

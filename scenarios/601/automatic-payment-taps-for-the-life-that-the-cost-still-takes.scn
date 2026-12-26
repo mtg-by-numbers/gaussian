@@ -1,0 +1,42 @@
+# Under automatic payment p1, at 1 life and with {B} in the pool, activates an ability that costs {2} and 2
+# life. The field's {C} would pay the mana, but the life would be missing (CR 119.4, 601.2h, 602.2b): the
+# prism has to be used, which adds {G} and gives 2 life first (CR 601.2g). The payment is not begun with
+# the field, and the player is asked, for giving life is no plain tap.
+scenario automatic-payment-taps-for-the-life-that-the-cost-still-takes
+cites 601.2g 601.2h 602.2b 119.4
+source cr-rule 601.2g
+seats 2
+format duel
+tag activate mana life
+def "Sun Prism" artifact activated {T} "ADD_MANA ctx.controller, k0; GAIN_LIFE ctx.controller, #2; RET" adds {G}
+def "Grey Field" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C}
+def "Host" artifact activated {2} "DRAW ctx.controller, #1; RET" cost pay life 2
+
+[setup]
+autopay
+life p1 1
+mana p1 {B}
+card p1 battlefield "Sun Prism" as @prism
+card p1 battlefield "Grey Field" as @field
+card p1 battlefield "Host" as @host
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @host 0
+
+[actions]
+p1 activate @host ability 0
+
+[expect]
+decision p1 choose
+untapped @field
+
+[actions]
+p1 activate @prism ability 0
+
+[expect]
+decision p1 priority
+life p1 1

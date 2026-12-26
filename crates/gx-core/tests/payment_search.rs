@@ -16,6 +16,8 @@ use gx_core::payment::search::{Answer, Plan, Why, search};
 mod deal;
 #[path = "payment_search/hand.rs"]
 mod hand;
+#[path = "payment_search/next.rs"]
+mod next;
 #[path = "payment_search/open.rs"]
 mod open;
 #[path = "payment_search/replay.rs"]

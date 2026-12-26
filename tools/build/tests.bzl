@@ -185,7 +185,8 @@ def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = 
             linked against another build of the crate (gx-alloc's jemalloc build), in one
             target `tests_<suffix>`.
         manual: [<test name>, ...] sharded files whose shards no pattern (`//...`) runs: they are
-            tagged `manual` and run their `#[ignore]` functions. The full run on main names them
+            tagged `manual` and run their `#[ignore]` functions. Each runs as three
+            processes, so such a test has to read Bazel's `TEST_TOTAL_SHARDS`. The full run on main names them
             (`tools/ci/shard.py`, `MAIN_ONLY`), a pull request never does.
         oracle: the `ORACLE` struct from `//tools/build:card_data.bzl`; required
             when `card_data` or `census_data` is non-empty, since only that load
@@ -270,6 +271,8 @@ def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = 
                 args = ["_shard_" + letter] + (["--include-ignored"] if name in manual else []),
                 tags = tags + (["cpu:" + str(cpus)] if cpus else []) + (["manual"] if name in manual else []),
                 env = {"RUST_TEST_THREADS": str(cpus)} if cpus else {},
+                # Each process of a long shard has the time limit to itself.
+                shard_count = 3 if name in manual else None,
             )
         cpus = shard_cpus.get(name, 0)
         if cpus:

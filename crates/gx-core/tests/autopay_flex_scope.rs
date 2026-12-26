@@ -212,10 +212,10 @@ impl World {
 
 /// CR 601.2g, 605.3a: when `Program::features().flex_mana` is true (the program
 /// contains a flexible card) but the seat under test controls only a
-/// two-ability non-unit source whose second ability pays `{G}`, `flex_step`
-/// must not return `Auto::Ask`; the greedy rule runs and activates ability 1.
+/// two-ability non-unit source whose second ability pays `{G}`, the rule for sources
+/// that only tap has no plan and leaves it to the search, as without such a card.
 #[test]
-fn seat_without_flex_sources_uses_greedy_when_program_has_flex_mana() {
+fn seat_without_flex_sources_leaves_a_non_unit_source_to_the_search() {
     let mut with_flex = World::new(COST_G, true, &[MULTI_RR_G]);
     let mut no_flex = World::new(COST_G, false, &[MULTI_RR_G]);
     assert!(with_flex.book.features().flex_mana);
@@ -223,32 +223,22 @@ fn seat_without_flex_sources_uses_greedy_when_program_has_flex_mana() {
     let got = with_flex.with(|cx| autopay::next(cx, 0, &COST_G));
     let expected = no_flex.with(|cx| autopay::next(cx, 0, &COST_G));
     let allocs = armed.disarm();
-    assert_eq!(got, Auto::Activate(src(0, 0) as u16, 1));
-    assert_eq!(got, expected, "agrees with the greedy rule");
+    assert_eq!((got, expected), (Auto::Ask, Auto::Ask));
     assert_eq!(allocs, 0);
 }
 
 /// CR 601.2g, 601.2h, 605.3a: when the seat controls both a flexible source
-/// and an untried non-unit multi-ability source and `plan_flex` fails,
-/// `flex_step` falls back to the greedy rule instead of returning `Auto::Ask`.
+/// and a non-unit multi-ability source and `plan_flex` fails, the rule leaves the
+/// payment to the search.
 #[test]
-fn seat_with_flex_and_untried_non_unit_source_falls_back_to_greedy() {
+fn seat_with_flex_and_a_non_unit_source_leaves_it_to_the_search() {
     let mut w_g = World::new(COST_G, true, &[FLEX_WU, MULTI_RR_G]);
     let mut w_wg = World::new(COST_WG, true, &[FLEX_WU, MULTI_RR_G]);
     let armed = gx_alloc::check::arm();
     let got_g = w_g.with(|cx| autopay::next(cx, 0, &COST_G));
     let got_wg = w_wg.with(|cx| autopay::next(cx, 0, &COST_WG));
     let allocs = armed.disarm();
-    assert_eq!(
-        got_g,
-        Auto::Activate(src(0, 1) as u16, 1),
-        "activates the non-unit source's second ability for {{G}}"
-    );
-    assert_eq!(
-        got_wg,
-        Auto::Activate(src(0, 0) as u16, 0),
-        "pairs the flexible source with the non-unit source for {{W}}{{G}}"
-    );
+    assert_eq!((got_g, got_wg), (Auto::Ask, Auto::Ask));
     assert_eq!(allocs, 0);
 }
 

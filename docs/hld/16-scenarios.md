@@ -1576,7 +1576,7 @@ payment judge, not its count of mana, not its reading of the cards.
 | File in `tests/payment_truth/` | What it holds |
 |---|---|
 | `cards.txt` | what each card costs and makes, read by hand from the printed card, by Oracle id |
-| `fixed.txt` | the smallest boards of the payment bugs so far, each with the answer that the rules give |
+| `fixed.txt` | the smallest boards of the payment bugs so far, each with the answer that the rules give; on these the engine also compares each count of a payment window with the search that it saves, and stops where they differ |
 | `known.txt` | the boards that the engine gets wrong today, each with its open issue and what is wrong |
 
 The other boards are dealt from a fixed seed (`deal.rs`): board `i` of a deal has its own seed, so
@@ -1610,9 +1610,11 @@ change itself brings; a line needs an open issue.
 1,500 of each deal, about 9,600 different ones, and automatic payment and the window on the first
 500 of each. The packed search ([05](05-cast-resolve.md#packed-rows)) is held against the same
 program there: on the fixed boards, one in eight of the known ones and 150 of each deal, and by hand on
-all (`the_packed_search_on_the_full_deal`). The deals in full (6,000 of each, 36,506 different boards) are four targets of their
-own (`payment_truth_a` to `_d`, tagged `manual`), which only the full run on main names (`MAIN_ONLY`
-in `tools/ci/shard.py`). By hand: `bazelisk test //crates/gx-scenario:payment_truth_a`.
+all (`the_packed_search_on_the_full_deal`). The deals in full (6,000 of each, 36,506 different boards)
+are four targets of their own (`payment_truth_a` to `_d`, tagged `manual`), which only the full run
+on main names (`MAIN_ONLY` in `tools/ci/shard.py`). Boards are dealt to them by their number, and
+within a target to its processes when it has a `shard_count` (`TEST_TOTAL_SHARDS`,
+`TEST_SHARD_INDEX`): each number is played once, and the time limit holds for each process. By hand: `bazelisk test //crates/gx-scenario:payment_truth_a`.
 
 **What it does not see.** Convoke, delve, X, craft, costs paid with cards in hand, hybrid mana,
 restricted mana, reductions and permanents that stop abilities; and, but for the few boards that
@@ -1622,13 +1624,14 @@ taps a source too many, or asks when it need not, is no failure here.
 ### Real steps inside a listing
 
 `crates/gx-scenario/tests/trials.rs` runs every scenario of the corpus once more and, at each
-decision, does two things that must change nothing (`run::trials`):
+decision, does two things that must change nothing (`run::trials`). Three targets play a third of the
+corpus each:
 
 | Check | What must hold |
 |---|---|
-| Real steps ([05](05-cast-resolve.md#real-steps-inside-a-listing)) are made and taken back at several places inside every listing, for each seat's mana abilities | the list, the state hash and every generation but the undone facets' are those of a run without them |
+| Real steps ([05](05-cast-resolve.md#real-steps-inside-a-listing)) are made and taken back at places inside every listing (the first eight, then each whose number is a power of two), for each seat's mana abilities | the list, the state hash and every generation but the undone facets' are those of a run without them |
 | The same decision is listed from the `derived` the game has, from one whose keys are cleared, and from one of zeros | the three lists are equal |
-| A listed mana ability is made as a trial and by the player's own answers | the two boards are equal |
+| A listed mana ability is made as a trial and by the player's own answers (with automatic payment a trial also asks which mana pays for it, and is given the game's own way) | the two boards are equal |
 | Each closed packed row ([05](05-cast-resolve.md#packed-rows)) of the seat that decides is made as a trial, alone and after one other (`crates/gx-scenario/tests/packed.rs`) | the board is the one the records say, and so are the rows usable next and their picks |
 | The packed search ([05](05-cast-resolve.md#packed-rows)) is asked about every payment the listing asks about, and about the one that is open (`crates/gx-scenario/tests/asked.rs`) | a plan ends with the play paid; after a no, no answer that is tried does |
 

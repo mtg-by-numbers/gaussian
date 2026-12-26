@@ -12,17 +12,24 @@
 use gx_state::event::{Guard, guard, undo_guard};
 
 use super::log::{Log, Rec};
+use super::loss::{Loss, Terms};
+use super::window::{Under, begun, rows_under};
 use super::*;
+use crate::control::cast::{convoke, delve};
 use crate::control::real::{self, Went};
-use crate::control::{Ask as Asks, activate::unit_pick, spend, stall};
+use crate::control::{Ask as Asks, Flow, activate::unit_pick, spend, stall};
 use crate::legal::{self, Sink, arg_of, class, class_of, code};
-use crate::payment::search::{Ask, LEVELS, Move, Plan, Told, Use as Spends, search_real};
+use crate::payment::search::{
+    Answer, Ask, LEVELS, Move, Next, Plan, Told, Use as Spends, Why, search_next, search_real,
+};
 use crate::payment::table::{Made, Real};
 
 /// Entries of a list that are read.
 const LIST: usize = 64;
 /// The code of slot 0 in a list of objects.
 const FIRST: u32 = 16;
+/// Handler runs of a pick list.
+const PICKS: usize = 256;
 
 /// What came of a question.
 #[derive(Clone, Copy, Debug)]
@@ -31,6 +38,8 @@ pub struct Said {
     pub told: Told,
     /// Real steps that were made for it.
     pub made: u32,
+    /// What the abilities take that were left out ([`Terms::may`]).
+    pub left: Loss,
 }
 
 /// The payment `of` of `seat` answered by the packed search, with the rules code for the steps that the
@@ -40,22 +49,21 @@ pub fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     of: Of,
 ) -> Result<(Said, Option<Way>), Left> {
+    ask_as(cx, seat, of, Terms::ANY)
+}
+
+/// [`ask`] for a plan that keeps to `terms`, at their price if they have one.
+pub fn ask_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    of: Of,
+    terms: Terms,
+) -> Result<(Said, Option<Way>), Left> {
     let mut b = Board::NONE;
-    fill(cx, seat, of, &mut b)?;
+    fill(cx, seat, of, terms.price, &mut b)?;
+    let (left, out) = terms.apply(cx, &mut b);
     let said = real::within(cx, |cx| {
-        let mut steps = Steps {
-            cx,
-            seat,
-            of,
-            total: (b.total, b.admit),
-            way: [Log::start(&b); 1 + LEVELS as usize],
-            at: 0,
-            ways: 0,
-            stands: None,
-            there: true,
-            made: 0,
-            last: b,
-        };
+        let mut steps = Steps::new(cx, (seat, of, terms), (&b, out));
         let (play, mut plan) = (b.play(), Plan::EMPTY);
         let ask = Ask {
             seat: &b.seat,
@@ -67,9 +75,68 @@ pub fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let yes = told.answer == crate::payment::search::Answer::Yes;
         let way = if yes { steps.finish(&plan)? } else { None };
         let made = steps.made;
-        Ok((Said { told, made }, way))
+        Ok((Said { told, made, left }, way))
     });
     Ok(said?)
+}
+
+/// Whether the payment `of` of `seat`, which stands as `b` says, can be finished by a way that holds
+/// `next`. The rules code makes steps only where the records alone do not settle it; `under` are then the
+/// abilities under way, those of `next`.
+pub fn ask_next<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, of): (u8, Of),
+    b: &Board,
+    (next, under): (&Next, &[Under]),
+) -> Result<Answer, StepError> {
+    let play = b.play();
+    let ask = Ask {
+        seat: &b.seat,
+        state: &b.state,
+        play: &play,
+        taps_only: false,
+    };
+    let told = search_next(&ask, next, None).answer;
+    if told != Answer::Limit(Why::Open) {
+        return Ok(told);
+    }
+    real::within(cx, |cx| {
+        let mut steps = Steps::new(cx, (seat, of, Terms::ANY), (b, [0; SLOT_WORDS]));
+        steps.under = under;
+        Ok(search_next(&ask, next, Some(&mut steps)).answer)
+    })
+}
+
+/// The same once ability `ability` of the source of plain mana in `slot` is used: the rules code taps it,
+/// and `under` is under way.
+pub fn ask_after<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, of): (u8, Of),
+    b: &Board,
+    (slot, ability): (u16, u8),
+    under: &[Under],
+) -> Result<Answer, StepError> {
+    const OPEN: Answer = Answer::Limit(Why::Open);
+    real::within(cx, |cx| {
+        let mut steps = Steps::new(cx, (seat, of, Terms::ANY), (b, [0; SLOT_WORDS]));
+        let mut to = Board::NONE;
+        if !steps.start(Rec::one(slot, ability), &mut to)? {
+            return Ok(OPEN);
+        }
+        steps.under = under;
+        let Ok(begun) = begun(steps.cx, under, &mut to) else {
+            return Ok(OPEN);
+        };
+        steps.last = to;
+        let play = to.play();
+        let ask = Ask {
+            seat: &to.seat,
+            state: &to.state,
+            play: &play,
+            taps_only: false,
+        };
+        Ok(search_next(&ask, &begun.next(None), Some(&mut steps)).answer)
+    })
 }
 
 /// Makes the mana abilities of `way` in the game that it was found in, or a copy of it.
@@ -113,29 +180,167 @@ impl Way {
     pub fn pays(&self) -> impl Iterator<Item = u32> + Clone + '_ {
         self.log.pays(Log::PLAY)
     }
+
+    /// How many mana abilities it uses.
+    pub fn steps(&self) -> usize {
+        self.log.recs().len()
+    }
+
+    /// The mana abilities it uses, by slot and number, but for the sources of plain mana.
+    pub fn uses(&self) -> impl Iterator<Item = (u16, u8)> + '_ {
+        let recs = self.log.recs().iter().filter(|r| !r.plain);
+        recs.map(|r| (r.slot, r.ability))
+    }
+}
+
+/// Has the objects help to pay in the window of frame `f` that `way` names for it (CR 702.51a, 702.126a),
+/// and exiles the cards that it names for delve (CR 702.66a). False where the rules code refuses it.
+pub fn help<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+    way: &Way,
+) -> Result<bool, StepError> {
+    let some = |s: &[u32; SLOT_WORDS]| s.iter().any(|&w| w != 0);
+    if some(&way.help) {
+        let opened = convoke::answer(cx, f, seat, code(class::CHOOSE, convoke::OPEN));
+        if !picks(cx, f, opened, way.help)? {
+            return Ok(false);
+        }
+    }
+    if some(&way.delve) {
+        let opened = delve::answer(cx, f, seat, code(class::CHOOSE, delve::OPEN));
+        return picks(cx, f, opened, way.delve);
+    }
+    Ok(true)
+}
+
+/// Answers the pick list that `opened` above frame `f` with the objects `set`, as far as it has them.
+fn picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    opened: Result<(), StepError>,
+    mut set: [u32; SLOT_WORDS],
+) -> Result<bool, StepError> {
+    match opened {
+        Err(StepError::OutOfRange) => return Ok(false),
+        r => r?,
+    }
+    for _ in 0..PICKS {
+        let top = cx.top().ok_or(StepError::NoGame)?;
+        if top.at == f.at {
+            return Ok(true);
+        }
+        match crate::control::dispatch(cx, top)? {
+            Flow::Continue => {}
+            Flow::Over | Flow::Halt(_) => return Ok(false),
+            Flow::Decide(ask) => {
+                let mut buf = [0u32; LIST];
+                let mut sink = Sink::head(&mut buf);
+                legal::try_enumerate(cx, top, ask.kind, &mut sink)?;
+                let n = (sink.count() as usize).min(LIST);
+                let list = buf.get(..n).unwrap_or(&[]);
+                let Some(c) = named(&mut set, list).or_else(|| ended(list)) else {
+                    return Ok(false);
+                };
+                if !real::answer(cx, top, ask, c)? {
+                    return Ok(false);
+                }
+            }
+        }
+    }
+    Ok(false)
+}
+
+/// The first entry of `list` that names an object of `set`, which is taken off; the end of the list
+/// once none is left there.
+pub(super) fn named(set: &mut [u32; SLOT_WORDS], list: &[u32]) -> Option<u32> {
+    if set.iter().all(|&w| w == 0) {
+        return ended(list);
+    }
+    let slot = |c: u32| u16::try_from(arg_of(c).checked_sub(FIRST)?).ok();
+    let mine =
+        |c: &&u32| class_of(**c) == class::CHOOSE && slot(**c).is_some_and(|s| hand::has(set, s));
+    let c = *list.iter().find(mine)?;
+    let s = slot(c)?;
+    *set.get_mut(usize::from(s) / 32)? &= !(1 << (s % 32));
+    Some(c)
+}
+
+/// The entry of `list` that ends it.
+fn ended(list: &[u32]) -> Option<u32> {
+    list.iter().find(|&&c| class_of(c) == class::DONE).copied()
 }
 
 /// The real steps of a question.
-struct Steps<'c, 'a, 'e, J, L: ?Sized, G: GameStore, C> {
+struct Steps<'c, 'a, 'e, 'u, J, L: ?Sized, G: GameStore, C> {
     cx: &'c mut Ctx<'a, 'e, J, L, G, C>,
     seat: u8,
     of: Of,
+    /// What the plan leaves alone, and the price it pays.
+    terms: Terms,
     /// The total as it was locked, and the mana it admits.
     total: (Pips, u128),
+    /// [`Board::moved`] of the question: a step made where the card is would count that card, as one of
+    /// the hand or of a graveyard, though it is on the stack by then (CR 601.2a, 601.2g). None is made.
+    moved: bool,
     /// The way to the board before each open step, and to the one that stands.
     way: [Log; 1 + LEVELS as usize],
     at: usize,
-    /// How many ways the open step has that was made last, as far as they are known.
-    ways: u32,
+    /// How many ways each open step has, as far as they are known: that of the way `at` at `at`.
+    ways: [u32; 1 + LEVELS as usize],
     stands: Option<Guard>,
     /// Whether the game is at the end of the way `at`, and not where a later try left it.
     there: bool,
     made: u32,
     /// The board that stands, as the search has it.
     last: Board,
+    /// The mana abilities under way, whose rows each board names alike ([`rows_under`]).
+    under: &'u [Under],
 }
 
-impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Steps<'_, '_, '_, J, L, G, C> {
+impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
+    Steps<'c, 'a, 'e, '_, J, L, G, C>
+{
+    /// No step made yet of the payment `of` of `seat`, which stands as `b` says.
+    fn new(
+        cx: &'c mut Ctx<'a, 'e, J, L, G, C>,
+        (seat, of, terms): (u8, Of, Terms),
+        (b, out): (&Board, [u32; SLOT_WORDS]),
+    ) -> Self {
+        Self {
+            cx,
+            seat,
+            of,
+            terms,
+            total: (b.total, b.admit),
+            moved: b.moved,
+            way: [Log::start(b, out); 1 + LEVELS as usize],
+            at: 0,
+            ways: [0; 1 + LEVELS as usize],
+            stands: None,
+            there: true,
+            made: 0,
+            last: *b,
+            under: &[],
+        }
+    }
+
+    /// Makes `rec` before anything else and reads the board there is then; `false` where that fails.
+    fn start(&mut self, rec: Rec, to: &mut Board) -> Result<bool, StepError> {
+        let mut log = Log::NONE;
+        if log.push(rec).is_none() || self.run(&log)? != Went::Done {
+            return Ok(false);
+        }
+        let price = self.terms.price;
+        if fill(self.cx, self.seat, self.of, price, to).is_err() || log.seal(to).is_none() {
+            return Ok(false);
+        }
+        (to.total, to.admit) = self.total;
+        self.way = [log; 1 + LEVELS as usize];
+        Ok(true)
+    }
+
     /// Takes back what stands.
     fn undo(&mut self) -> Result<(), StepError> {
         match self.stands.take() {
@@ -150,7 +355,9 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Steps<'_, '
         self.stands = Some(guard::<J, L, G>(self.cx.g, self.cx.log).map_err(stall)?);
         self.made += log.recs().len() as u32;
         let (went, ways) = run(self.cx, self.seat, log)?;
-        self.ways = self.ways.max(ways);
+        if let Some(known) = self.ways.get_mut(self.at) {
+            *known = ways.max(*known);
+        }
         Ok(went)
     }
 
@@ -195,9 +402,14 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Steps<'_, '
         way: u16,
         to: &mut Board,
     ) -> Result<Made, StepError> {
+        if self.moved {
+            return Ok(Made::Unseen);
+        }
+        // Another open step may have been made after it since.
+        let ways = self.ways.get_mut(self.at).ok_or(StepError::OutOfRange)?;
         if way == 0 {
-            self.ways = 1;
-        } else if u32::from(way) >= self.ways {
+            *ways = 1;
+        } else if u32::from(way) >= *ways {
             return Ok(Made::NoWay);
         }
         let mut log = self.way.get(self.at).copied().unwrap_or(Log::NONE);
@@ -211,21 +423,29 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Steps<'_, '
         }
         match self.run(&log)? {
             Went::Done => {}
-            Went::Short | Went::Fails => return Ok(Made::Fails),
-            Went::Asks(_) | Went::Unseen | Went::Far => return Ok(Made::Unseen),
+            Went::Fails => return Ok(Made::Fails),
+            // Short: its cost needs a window of its own, which a step does not open.
+            Went::Short | Went::Asks(_) | Went::Unseen | Went::Far => return Ok(Made::Unseen),
         }
-        if fill(self.cx, self.seat, self.of, to).is_err() {
+        if fill(self.cx, self.seat, self.of, self.terms.price, to).is_err() {
             return Ok(Made::Unseen);
         }
+        log.out = self.terms.apply(self.cx, to).1;
         (to.total, to.admit) = self.total;
+        // What was made counts the card where it is, once the board after it reads the move.
         let Some(at) = self
             .way
             .get_mut(self.at + 1)
-            .filter(|_| log.seal(to).is_some())
+            .filter(|_| !to.moved && log.seal(to).is_some())
         else {
             return Ok(Made::Unseen);
         };
         *at = log;
+        for u in self.under {
+            if rows_under(self.cx, to, u).is_err() {
+                return Ok(Made::Unseen);
+            }
+        }
         self.at += 1;
         self.there = true;
         self.last = *to;
@@ -234,7 +454,7 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Steps<'_, '
 }
 
 impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Real
-    for Steps<'_, '_, '_, J, L, G, C>
+    for Steps<'_, '_, '_, '_, J, L, G, C>
 {
     fn make(&mut self, from: &Ask, path: (&[Move], &[Spends]), way: u16, to: &mut Board) -> Made {
         self.next(from, path, way, to).unwrap_or(Made::Unseen)

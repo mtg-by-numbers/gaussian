@@ -30,12 +30,10 @@ fn-complexity	gx-core	crates/gx-core/src/act/lki.rs	with_snapshots
 fn-complexity	gx-core	crates/gx-core/src/act/tally.rs	scan
 fn-complexity	gx-core	crates/gx-core/src/act/tally.rs	write
 fn-complexity	gx-core	crates/gx-core/src/control/activate.rs	run
-fn-complexity	gx-core	crates/gx-core/src/control/activate/costs.rs	payable_without
 fn-complexity	gx-core	crates/gx-core/src/control/activate/costs/loyalty.rs	clear_turn_marks_slow
 fn-complexity	gx-core	crates/gx-core/src/control/activate/potential/slot.rs	slot_mana
 fn-complexity	gx-core	crates/gx-core/src/control/activate/potential/slot.rs	source_tracked_with_want
 fn-complexity	gx-core	crates/gx-core/src/control/activate/sacrifice.rs	Lister::source
-fn-complexity	gx-core	crates/gx-core/src/control/activate/sacrifice.rs	try_first_extra
 fn-complexity	gx-core	crates/gx-core/src/control/cast.rs	run
 fn-complexity	gx-core	crates/gx-core/src/control/cast/affinity.rs	count
 fn-complexity	gx-core	crates/gx-core/src/control/cast/announce.rs	announce_answer
@@ -59,8 +57,6 @@ fn-complexity	gx-core	crates/gx-core/src/mana/multi.rs	choice_pays
 fn-complexity	gx-core	crates/gx-core/src/mana/multi.rs	within_bounds
 fn-complexity	gx-core	crates/gx-core/src/mana/rider.rs	record_spent_slow
 fn-complexity	gx-core	crates/gx-core/src/replace/apnap.rs	apnap_order
-fn-complexity	gx-core	crates/gx-core/src/replace/numbering.rs	numbering_ok
-fn-complexity	gx-core	crates/gx-core/src/target.rs	legal_bits
 fn-complexity	gx-core	crates/gx-core/src/trigger/dmgtrig.rs	matches
 fn-complexity	gx-core	crates/gx-core/src/trigger/group.rs	emit_grouped
 fn-complexity	gx-core	crates/gx-core/src/trigger/inherent.rs	combat_damage
@@ -75,7 +71,6 @@ fn-complexity	gx-encode	crates/gx-encode/src/rows/v3/view.rs	write_live_options
 fn-complexity	gx-front	crates/gx-front/src/census.rs	Schema::named
 fn-complexity	gx-front	crates/gx-front/src/inflate.rs	deflate
 fn-complexity	gx-front	crates/gx-front/src/lower.rs	judge_as
-fn-complexity	gx-front	crates/gx-front/src/lower/ability.rs	target
 fn-complexity	gx-front	crates/gx-front/src/lower/ability/costs.rs	mana_cost
 fn-complexity	gx-front	crates/gx-front/src/lower/ability/unions.rs	expand
 fn-complexity	gx-front	crates/gx-front/src/lower/dedup.rs	push_ability
@@ -166,7 +161,6 @@ fn-length	gx-compile	crates/gx-compile/src/routine/pay.rs	leg
 fn-length	gx-compile	crates/gx-compile/src/routine/value.rs	amount
 fn-length	gx-compile	crates/gx-compile/src/statics.rs	row_with
 fn-length	gx-core	crates/gx-core/src/act/lki.rs	with_snapshots
-fn-length	gx-core	crates/gx-core/src/control/activate/costs.rs	payable_without
 fn-length	gx-core	crates/gx-core/src/control/activate/potential/slot.rs	slot_mana
 fn-length	gx-core	crates/gx-core/src/control/cast/announce.rs	announce_answer
 fn-length	gx-core	crates/gx-core/src/control/cast/castable.rs	printed

@@ -1,8 +1,8 @@
-# {B} is due and the land has made it (CR 601.2g). The artifact turns {1} into {G}, and {B} in the
-# pool is all there is to pay it with: the spell can then not be paid, so the artifact is not offered.
-# Before, with another {C} to come, it is (CR 605.3a).
-scenario the-only-mana-that-pays-is-not-offered-to-an-ability-that-costs-mana
-cites 601.2g 118.3
+# {1}{B} is due and a land has made the {B} (CR 601.2g). The artifact turns {1} into {G}. It is offered:
+# the other land can still be tapped for {C} while the artifact's {1} is paid (CR 602.2b, 605.3a). Then
+# the {C} pays it and not the {B}, which the spell needs: that is no choice.
+scenario an-ability-that-costs-mana-is-offered-while-another-source-can-still-pay-it
+cites 601.2g 602.2b
 source cr-rule 601.2g
 seats 2
 format duel
@@ -29,4 +29,21 @@ p1 activate @dark ability 0
 [expect]
 decision p1 choose
 offered activate @pale 0
-not-offered activate @sieve 0
+offered activate @sieve 0
+
+[actions]
+p1 activate @sieve ability 0 hold-mana
+
+[expect]
+decision p1 choose
+pool p1 1
+offered activate @pale 0
+
+[actions]
+p1 activate @pale ability 0
+p1 choose done
+
+[expect]
+decision p1 priority main1
+zone @rite stack
+pool p1 0

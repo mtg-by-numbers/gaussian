@@ -343,7 +343,16 @@ fn refuses<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     let o = slot_obj(cx, slot);
-    Ok(!leg_payable(cx, o, seat, &l)?)
+    if leg_payable(cx, o, seat, &l)? {
+        return Ok(false);
+    }
+    // CR 601.2g, 119.4: life that a mana ability gives first is there when the cost is paid. Whether it
+    // is enough, the search says (`twice::counted`).
+    let mana = cx.env.derive.prog.spell(card, face);
+    let later = l.kind == leg::LIFE
+        && mana.is_some_and(|s| s.cost != [0; 8])
+        && !super::super::pay::life_loss_prohibited(cx, seat, l.n.into())?;
+    Ok(!later)
 }
 
 /// `castable::printed`'s `pay_first` branch: tail-calls `list_help::pay_first`

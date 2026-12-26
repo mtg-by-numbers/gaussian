@@ -114,13 +114,6 @@ fn cases() -> Vec<Case> {
     out
 }
 
-/// The cases answered wrongly today, in every order: the pending cost needs the only creature, and the
-/// mana ability that returns it to its owner's hand is listed, since the judge does not answer for an
-/// ability with that cost. Rows are only deleted.
-fn known(c: &Case) -> bool {
-    MAKERS[c.maker].2 == Return && c.objects == 1 && matches!(c.pending, Needs(_) | Spell)
-}
-
 /// Every order of `0..n`.
 fn orders(n: usize) -> Vec<Vec<usize>> {
     let put = |o: Vec<usize>, k| (0..=o.len()).map(move |i| [&o[..i], &[k], &o[i..]].concat());
@@ -204,20 +197,15 @@ fn wrong(name: &str) -> Mutation {
 
 #[test]
 fn a_mana_ability_is_listed_where_its_object_can_be_spared() {
-    let (pin, mut asked, mut known_wrong) = (pin(), 0, 0);
+    let (pin, mut asked) = (pin(), 0);
     for c in cases() {
-        known_wrong += usize::from(known(&c));
         for text in texts(&c) {
             asked += 1;
             let got = play(&pin, &text, &mut CoreEngine::new());
-            if known(&c) {
-                assert_eq!(got.1, Some(Failure::Expectation), "right now, delete it from `known`:\n{text}");
-                continue;
-            }
             assert_eq!(got.0, Outcome::Pass, "{text}");
         }
     }
-    assert_eq!((cases().len(), known_wrong, asked), (163, 5, 5556));
+    assert_eq!((cases().len(), asked), (163, 5556));
 }
 
 /// Each way the object is spoken for fails on an engine that does not look at it: the source paid
