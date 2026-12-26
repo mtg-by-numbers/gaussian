@@ -288,7 +288,8 @@ impl CoreEngine {
     }
 
     /// The mana ability of printed line `line` (from 0) of `handle` that adds the line's mode
-    /// `mode` (from 0), when the line's modes compiled to one mana ability each.
+    /// `mode` (from 0), when the line's modes compiled to one mana ability each; of the ones for
+    /// each way to pay a hybrid symbol, one that can be activated now (CR 107.4e).
     pub fn mana_mode(&mut self, handle: &str, line: usize, mode: usize) -> Option<u8> {
         let at = match &mut self.game {
             Some(Either::N2(g)) => g.mana_mode(handle, line, mode),
@@ -485,15 +486,16 @@ impl<G: Layout> Game<G> {
 
     fn mana_mode(&mut self, handle: &str, line: usize, mode: usize) -> Option<u8> {
         let slot = self.live_slot(handle)?;
-        let (card, face) = self.ability_face(slot)?;
-        let super::Prog::Real(book) = &self.prog else {
-            return None;
-        };
-        let super::oracle::PrintedLine::Line(rows) = book.printed_line(card, face, line)? else {
-            return None;
-        };
-        let at = rows.start + mode;
-        rows.contains(&at).then(|| u8::try_from(at).ok())?
+        let cf = self.ability_face(slot)?;
+        let ways = super::oracle::printed::mana_choice(&self.prog, cf, line, mode);
+        for &i in &ways {
+            let o = ctl::activate::operand(u16::try_from(slot).ok()?, i);
+            let code = gx_core::legal::code(gx_core::legal::class::MANA, o);
+            if self.listed(code).ok()? {
+                return Some(i);
+            }
+        }
+        ways.first().copied()
     }
 
     /// What the entry choice `dec` of two answers asks (CR 614.1c).

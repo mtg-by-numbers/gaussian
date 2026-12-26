@@ -362,6 +362,47 @@ pub(in crate::run::engine) fn select_printed(
     }
 }
 
+/// The abilities that are choice `choice` (from 0) of a printed mana ability
+/// with several outputs, one ability each in printed order (`{W}{W}, {W}{U},
+/// or {U}{U}`; CR 106.1, 605.1a). A hybrid symbol in the cost repeats the
+/// outputs once for each colour that pays it (CR 107.4e), so there can be one for
+/// each payment. Empty when line `n` is not such a line or has no such choice.
+pub(in crate::run::engine) fn mana_choice(
+    prog: &super::super::Prog,
+    (card, face): (u16, u8),
+    n: usize,
+    choice: usize,
+) -> Vec<u8> {
+    use super::PrintedLine;
+    use gx_view::ce::part::Program;
+    let super::super::Prog::Real(book) = prog else {
+        return Vec::new();
+    };
+    let Some(PrintedLine::Line(r)) = book.printed_line(card, face, n) else {
+        return Vec::new();
+    };
+    let line: Vec<(u8, Ability<'_>)> = r
+        .filter_map(|i| u8::try_from(i).ok())
+        .filter_map(|k| Some((k, prog.ability(card, face, k)?)))
+        .collect();
+    if line.iter().any(|(_, ab)| !ab.mana || is_none_twin(ab)) {
+        return Vec::new();
+    }
+    // The outputs of one payment: the first abilities with one cost.
+    let outputs = line
+        .iter()
+        .take_while(|(_, ab)| ab.cost == line[0].1.cost)
+        .count();
+    if line.len() < 2 || choice >= outputs || !line.len().is_multiple_of(outputs) {
+        return Vec::new();
+    }
+    line.iter()
+        .skip(choice)
+        .step_by(outputs)
+        .map(|(k, _)| *k)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::{ability_produces, granted_groups, pick_in_group};
