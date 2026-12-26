@@ -259,14 +259,34 @@ fn pairs(ins: &[Value]) -> Result<Option<Value>, Refusal> {
     let mut changed = false;
     let mut i = 0;
     while i < ins.len() {
-        let found = match played(&ins[i..])? {
-            Some(held) => Some((held, i + 2)),
-            None => timed(ins, i)?,
-        };
-        if let Some((one, next)) = found {
-            out.push(one);
+        if let Some(top) = top_of(&ins[i])
+            && let Some((next, r, chose)) = permission_after(ins, i, &top)
+        {
+            let window = until_of(next, r)?;
+            if top.face_down != looks(next)? {
+                return Err(shape("impulse face down"));
+            }
+            let wrapped = kind(&ins[i]) != Some("Effect");
+            if kind(&ins[i]) == Some("ForEachPlayer") && !all_of(next) {
+                return Err(shape("impulse permission"));
+            }
+            // CR 406.1, 608.2d: a pick is one card of the own library, timed.
+            if chose && (wrapped || top.face_down || window.until == "held") {
+                return Err(shape("impulse choose one"));
+            }
+            // CR 608.2c: a later reader of the result has no register here, nor
+            // of the permission's own (an id under `0x8000_0000` is one something reads).
+            let used = i + 2 + usize::from(chose);
+            let own = args(next).get("result").and_then(Value::uint);
+            if own.is_some_and(|n| n < 0x8000_0000)
+                || ins[used..].iter().any(|x| mentions(x, r) || mentions(x, top.result))
+            {
+                return Err(shape("impulse result"));
+            }
+            let one = instruction(&top, &window, chose);
+            out.push(if wrapped { with_body(&ins[i], one) } else { one });
             changed = true;
-            i = next;
+            i = used;
             continue;
         }
         out.push(
@@ -279,67 +299,19 @@ fn pairs(ins: &[Value]) -> Result<Option<Value>, Refusal> {
     Ok(changed.then_some(Value::Arr(out)))
 }
 
-/// The exile at `i` and the permission after it as one instruction, and the index past both.
-fn timed(ins: &[Value], i: usize) -> Result<Option<(Value, usize)>, Refusal> {
-    let Some(top) = top_of(&ins[i]) else {
-        return Ok(None);
-    };
-    let Some((next, r, chose)) = permission_after(ins, i, &top) else {
-        return Ok(None);
-    };
-    let window = until_of(next, r)?;
-    if top.face_down != looks(next)? {
-        return Err(shape("impulse face down"));
-    }
-    let wrapped = kind(&ins[i]) != Some("Effect");
-    if kind(&ins[i]) == Some("ForEachPlayer") && !all_of(next) {
-        return Err(shape("impulse permission"));
-    }
-    // CR 406.1, 608.2d: a pick is one card of the own library, timed.
-    if chose && (wrapped || top.face_down || window.until == "held") {
-        return Err(shape("impulse choose one"));
-    }
-    // CR 608.2c: a later reader of the result has no register here, nor
-    // of the permission's own (an id under `0x8000_0000` is one something reads).
-    let used = i + 2 + usize::from(chose);
-    let own = args(next).get("result").and_then(Value::uint);
-    if own.is_some_and(|n| n < 0x8000_0000)
-        || ins[used..].iter().any(|x| mentions(x, r) || mentions(x, top.result))
-    {
-        return Err(shape("impulse result"));
-    }
-    let one = instruction(&top, &window, chose);
-    Ok(Some((if wrapped { with_body(&ins[i], one) } else { one }, used)))
-}
-
 /// The permission after the exile at `i` and the result it reads: the next
 /// instruction, or the one after a pick of one of the exiled cards by the
 /// controller (CR 608.2d), whose result the permission then names. The flag
 /// is whether a pick stood between.
 pub(super) fn permission_after<'a>(ins: &'a [Value], i: usize, top: &Top<'_>) -> Option<(&'a Value, i64, bool)> {
     let next = ins.get(i + 1)?;
-    if permission_of(next).is_some() && reads(next, top.result) {
+    let over = |n: &Value, r| reads(n, r) || play_them(n, r);
+    if over(next, top.result) {
         return Some((next, top.result, false));
     }
     let res = pick_of(next, top.result)?;
-    let after = ins.get(i + 2).filter(|n| permission_of(n).is_some() && reads(n, res))?;
+    let after = ins.get(i + 2).filter(|n| over(n, res))?;
     Some((after, res, true))
-}
-
-/// The held permission of an exile followed by "you may play them" ([`play_them`]).
-fn played(ins: &[Value]) -> Result<Option<Value>, Refusal> {
-    let [first, next, rest @ ..] = ins else {
-        return Ok(None);
-    };
-    let Some(top) = exile(first).filter(|t| !t.face_down && play_them(next, t.result)) else {
-        return Ok(None);
-    };
-    if rest.iter().any(|x| mentions(x, top.result)) {
-        return Err(shape("impulse result"));
-    }
-    let window =
-        Window { until: "held", cast_only: false, any: false, colour: false, condition: None };
-    Ok(Some(instruction(&top, &window, false)))
 }
 
 /// Whether `inst` is "you may play them", any number of the cards result `r` exiled,
@@ -352,17 +324,13 @@ fn play_them(inst: &Value, r: i64) -> bool {
     let cards = zone.get("objects").unwrap_or(&Value::Null);
     let normal = crate::lower::play::plain_terms(a)
         .is_some_and(|(cost, exiled)| cost.str() == Some("Normal") && matches!(exiled, Value::Bool(false)));
-    let taken = normal
+    normal
         && (word("action"), word("count")) == (Some("Either"), Some("AnyNumber"))
         && actor.and_then(kind) == Some("AbilityController")
         && zone.get("zone").and_then(Value::str) == Some("Exile")
         && kind(cards) == Some("Transition")
         && args(cards).get("phase").and_then(Value::str) == Some("After")
-        && args(cards).get("result").and_then(Value::int) == Some(r);
-    if taken {
-        crate::lower::play::read_terms(a);
-    }
-    taken
+        && args(cards).get("result").and_then(Value::int) == Some(r)
 }
 
 /// The result of an instruction that has the controller choose exactly one of
@@ -700,6 +668,10 @@ fn until_of(inst: &Value, r: i64) -> Result<Window, Refusal> {
     let deny = || shape("impulse permission");
     let op = args(inst).get("operation").ok_or_else(deny)?;
     let a = args(op);
+    if play_them(inst, r) {
+        crate::lower::play::read_terms(a);
+        return Ok(Window { until: "held", cast_only: false, any: false, colour: false, condition: None });
+    }
     let p = permission_of(inst).ok_or_else(deny)?;
     let ((any, colour), cast_only, condition) = permission_shape(p)?;
     let who = |v: &Value| kind(v) == Some("AbilityController");

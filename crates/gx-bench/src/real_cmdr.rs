@@ -440,7 +440,7 @@ fn assemble(
     let id = |i: usize| -> u16 { used.binary_search(&i).map_or(0, |k| k as u16 + 1) };
     let mut cards: Vec<&lower::Lowered> = used.iter().map(|&i| pool[i].l).collect();
     let dir = ogram::default_dir().ok_or(Missing::Absent)?;
-    let dungeons = lower::dungeon::outside(&cards, &dir);
+    let dungeons = lower::dungeon::outside(&cards, &dir).map_err(Missing::Broken)?;
     cards.extend(dungeons.cards.iter());
     let book = RealBook::of(&cards).map_err(Missing::Broken)?;
     let facts = deck_facts(&cards, &book.rows, legal);

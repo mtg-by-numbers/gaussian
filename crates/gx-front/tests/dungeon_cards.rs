@@ -166,3 +166,20 @@ fn the_initiatives_dungeon_lowers_with_its_last_room() {
     );
     assert!(matches!(&**shuffle, Library::Shuffle(_)));
 }
+
+/// CR 701.49a: a game whose cards venture holds the release's dungeons or does not start; a
+/// game with no such card never reads the release.
+#[test]
+fn a_venture_without_a_readable_release_is_an_error() {
+    let Some(rel) = release() else { return };
+    let schema = Schema::new(&rel.schema).expect("schema");
+    let nowhere = std::path::Path::new("no/such/release");
+    for word in ["Venture", "TakeInitiative"] {
+        let op = VENTURE.replace("\"Venture\"", &format!("\"{word}\""));
+        let l = lower::judge(&schema, &face(&[room("Only", &[], &op)])).expect("lowers");
+        let e = dungeon::outside(&[&l], nowhere).expect_err(word);
+        assert!(e.starts_with("dungeons: Io"), "{e}");
+        assert_eq!(dungeon::outside(&[&l], rel.dir()).expect("reads").cards.len(), 4);
+    }
+    assert!(dungeon::outside(&[], nowhere).expect("not read").cards.is_empty());
+}

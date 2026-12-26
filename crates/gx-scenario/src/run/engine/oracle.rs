@@ -548,7 +548,8 @@ pub(super) fn build(
             }
         }
         let own: Vec<&Lowered> = cards.iter().collect();
-        let dungeons = gx_front::lower::dungeon::outside(&own, opened.release.dir());
+        let dungeons = gx_front::lower::dungeon::outside(&own, opened.release.dir())
+            .map_err(|e| at(0, refused(e)))?;
         cards.extend(dungeons.cards.iter().cloned());
         facts::append_meld_results(&opened.index, &mut cards);
         use gx_front::ir::ability::{Ability, Repl};

@@ -148,3 +148,41 @@ count p1 hand 2
         "a clean run's views equal a rebuild"
     );
 }
+
+/// CR 613.1f: a permanent whose only static lists no entry (Oracle id
+/// f0e4dda1-2ffb-4353-a292-dcbc966967b4) leaves, and the static listed after it keeps its
+/// number: the kept views equal a rebuild. Real cards: skipped where the release is absent.
+#[test]
+fn a_static_that_lists_nothing_takes_no_number() {
+    let text = "\
+scenario a-source-that-lists-nothing-goes
+cites 613.1f
+source cr-rule 613.1f
+seats 2
+format duel
+def \"Stand-in Arch\" oracle f0e4dda1-2ffb-4353-a292-dcbc966967b4
+def \"Stand-in Bluff\" oracle 6aac0ae4-d9a7-4c40-a39e-229186c84d74
+
+[setup]
+card p1 battlefield \"Stand-in Arch\" as @lone
+card p1 battlefield \"Stand-in Bluff\" as @k
+turn p1 main1 number 5
+priority p1
+
+[expect]
+has-keyword @k first-strike
+
+[actions]
+p1 op DESTROY @lone
+
+[expect]
+has-keyword @k first-strike
+";
+    let sc = gx_scenario::dsl::parse(text).expect("parses");
+    let mut engine = CoreEngine::new();
+    match run::run(&sc, &Pin::parse("613.1f\n"), &mut engine) {
+        Outcome::NotImpl(why) => return println!("SKIP: {why:?}"),
+        out => assert_eq!(out, Outcome::Pass),
+    }
+    assert_eq!(engine.views_off_rebuild(), Some(Ok(())));
+}

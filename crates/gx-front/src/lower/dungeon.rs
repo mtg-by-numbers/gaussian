@@ -41,16 +41,27 @@ const VENTURES: [&str; 2] = ["KeywordAction::Venture", "KeywordAction::TakeIniti
 
 /// The dungeons a game of `cards` holds from outside the game (CR 309.2, 701.49a, 701.49d):
 /// those of the release in `dir` when one of `cards` ventures, else none. A program lists them
-/// after its own cards, whose ids stay the same.
-pub fn outside(cards: &[&Lowered], dir: &Path) -> Arc<Dungeons> {
+/// after its own cards, whose ids stay the same. An error when the release does not read or one
+/// of its dungeons is left out: a venture would offer too few, or do nothing.
+pub fn outside(cards: &[&Lowered], dir: &Path) -> Result<Arc<Dungeons>, String> {
     let ventures = |l: &&Lowered| VENTURES.iter().any(|k| l.kinds.contains(*k));
     if !cards.iter().any(ventures) {
-        return Arc::default();
+        return Ok(Arc::default());
     }
     // A statement of its own: `cards` takes the same lock.
     let seen = known(&MEMO.lock().unwrap_or_else(|e| e.into_inner()), dir);
-    seen.or_else(|| self::cards(&Release::open(dir).ok()?).ok())
-        .unwrap_or_default()
+    let read = || Release::open(dir).and_then(|rel| self::cards(&rel));
+    let all = seen
+        .map_or_else(read, Ok)
+        .map_err(|e| format!("dungeons: {e:?}"))?;
+    if all.cards.is_empty() || !all.left_out.is_empty() {
+        return Err(format!(
+            "dungeons: {} read, left out {:?}",
+            all.cards.len(),
+            all.left_out
+        ));
+    }
+    Ok(all)
 }
 
 fn known(memo: &[(PathBuf, Arc<Dungeons>)], dir: &Path) -> Option<Arc<Dungeons>> {
@@ -70,7 +81,8 @@ pub fn cards(rel: &Release) -> Result<Arc<Dungeons>, Error> {
         if f.status != "unique" || !is_dungeon(&f.card) {
             return;
         }
-        match judge(&schema, f) {
+        // Kept for the whole process: never with a test's wrong lowering.
+        match crate::toggle::with(None, || judge(&schema, f)) {
             Ok(l) => out.cards.push(l),
             Err(kinds) => out.left_out.push((f.name.clone(), kinds)),
         }

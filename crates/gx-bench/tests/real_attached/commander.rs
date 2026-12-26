@@ -292,7 +292,7 @@ fn build_aura_decks<'a>(pool: &'a [PoolCard<'a>]) -> AuraDecks<'a> {
 fn play_aura_seed(ad: &AuraDecks<'_>, seed: u64) -> (u32, u32, usize, usize) {
     // Two of the cards venture: the dungeons follow the decks' cards (CR 309.2).
     let dir = ogram::default_dir().expect("the release");
-    let dungeons = lower::dungeon::outside(&ad.cards, &dir);
+    let dungeons = lower::dungeon::outside(&ad.cards, &dir).expect("the dungeons read");
     let mut cards = ad.cards.clone();
     cards.extend(dungeons.cards.iter());
     let book = RealBook::of(&cards).expect("the cards compile");

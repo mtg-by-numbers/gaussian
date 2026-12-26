@@ -386,7 +386,8 @@ fn assemble(
     }
     pool.fill(chosen.iter().copied());
     let mut cards: Vec<&lower::Lowered> = chosen.iter().filter_map(|&i| pool.lowered(i)).collect();
-    let dungeons = lower::dungeon::outside(&cards, &pool.dir);
+    let broken = |e: String| Refused::one(PROGRAM, 1, vec![(PROGRAM.to_owned(), vec![e])]);
+    let dungeons = lower::dungeon::outside(&cards, &pool.dir).map_err(broken)?;
     cards.extend(dungeons.cards.iter());
     // The card a meld pair of the lists makes, after every other card, so no id moves.
     let melded = pool.meld_results(&cards);
@@ -395,8 +396,7 @@ fn assemble(
         return Err(Refused::one(PAST_ID_SPACE, n, Vec::new()));
     }
     cards.extend(melded);
-    let book = RealBook::of(&cards)
-        .map_err(|e| Refused::one(PROGRAM, 1, vec![(PROGRAM.to_owned(), vec![e])]))?;
+    let book = RealBook::of(&cards).map_err(broken)?;
     let facts = deck_facts(&cards, &book.rows, &pool.legal);
     // A line's card id: its lowered index's place in `chosen`, plus one.
     let id = |line: &str| -> u16 {
