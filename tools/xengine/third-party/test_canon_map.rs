@@ -580,14 +580,20 @@ fn order_instances_by_event_object_ref() {
 #[test]
 fn a_block_is_listed_only_if_the_requirements_can_still_be_met() {
     let obeyed = |b: &[(u8, u8)]| u32::from(b.iter().any(|p| p.1 == 10));
-    let reach = |allowed: &[(u8, u8)], chosen: &[(u8, u8)], limits: &[(u8, u32, u32)]| blocks_reach(allowed, chosen, limits, &obeyed, 1, &mut 100);
+    let reach = |allowed: &[(u8, u8)], chosen: &[(u8, u8)], limits: &[(u8, u32, u32)]| blocks_reach(allowed, chosen, limits, &[], &obeyed, 1, &mut 100);
     let one = [(1, 10), (1, 11)];
     assert_eq!([reach(&one, &[], &[]), reach(&one, &[(1, 11)], &[]), reach(&one, &[(1, 10)], &[])], [Some(true), Some(false), Some(true)]);
     let two = [(1, 10), (1, 11), (2, 10), (2, 11)];
     assert_eq!(reach(&two, &[(1, 11)], &[]), Some(true));
     let menace = [(10, 2, u32::MAX)];
     assert_eq!([reach(&two, &[(1, 10)], &menace), reach(&two, &[(1, 11)], &menace)], [Some(true), Some(false)]);
-    assert_eq!(blocks_reach(&two, &[(1, 11)], &[], &obeyed, 1, &mut 0), None);
+    assert_eq!(blocks_reach(&two, &[(1, 11)], &[], &[], &obeyed, 1, &mut 0), None);
+    // A blocker with capacity 2 (CR 509.1b) can block 11 and still satisfy a requirement on 10, but once it blocks
+    // two other attackers it can no longer reach 10.
+    let caps = [(1u8, 2u32)];
+    let three = [(1, 10), (1, 11), (1, 12)];
+    assert_eq!(blocks_reach(&three, &[(1, 11)], &[], &caps, &obeyed, 1, &mut 100), Some(true));
+    assert_eq!(blocks_reach(&three, &[(1, 11), (1, 12)], &[], &caps, &obeyed, 1, &mut 100), Some(false));
 }
 
 /// CR 603.3b, 113.2c: one source's triggers are numbered as printed, a keyword's at its keyword (702.74a, 702.157a).
@@ -904,14 +910,35 @@ fn block_pairs_enforce_menace_minimums() {
     // Two blockers (1, 2) can block both menace attacker 10 and normal attacker 20.
     let allowed = [(1u16, 10u16), (1, 20), (2, 10), (2, 20)];
     // Initially all 4 pairs are legal.
-    assert_eq!(filter_block_pairs(&allowed, &[], &limits), allowed);
+    assert_eq!(filter_block_pairs(&allowed, &[], &limits, &[]), allowed);
     // After blocker 1 blocks normal attacker 20, only blocker 2 remains: menace attacker 10 cannot reach 2.
-    assert_eq!(filter_block_pairs(&allowed, &[(1, 20)], &limits), vec![(2, 20)]);
+    assert_eq!(filter_block_pairs(&allowed, &[(1, 20)], &limits, &[]), vec![(2, 20)]);
     // After blocker 1 blocks menace attacker 10, attacker 10 is owed a second blocker: only (2, 10) is offered.
-    assert_eq!(filter_block_pairs(&allowed, &[(1, 10)], &limits), vec![(2, 10)]);
+    assert_eq!(filter_block_pairs(&allowed, &[(1, 10)], &limits, &[]), vec![(2, 10)]);
     // Once attacker 10 has 2 blockers (with a 3rd blocker free), normal pairs reopen.
     let allowed3 = [(1, 10), (2, 10), (3, 10), (3, 20)];
-    assert_eq!(filter_block_pairs(&allowed3, &[(1, 10), (2, 10)], &limits), vec![(3, 10), (3, 20)]);
+    assert_eq!(filter_block_pairs(&allowed3, &[(1, 10), (2, 10)], &limits, &[]), vec![(3, 10), (3, 20)]);
+}
+
+/// Blocker capacities above 1 (CR 509.1b): a blocker with capacity 2 stays open for a second distinct attacker
+/// and keeps a menace attacker's minimum reachable alongside another blocker; it cannot block the same attacker
+/// twice, cannot block a third attacker, and alone still cannot satisfy menace.
+#[test]
+fn block_pairs_honor_blocker_capacities() {
+    let limits = [(10u16, 2u32, u32::MAX), (20, 1, u32::MAX), (30, 1, u32::MAX)];
+    let caps = [(1u16, 2u32)];
+    let allowed = [(1u16, 10u16), (1, 20), (1, 30), (2, 10), (2, 20), (2, 30)];
+    // After blocker 1 (cap 2) blocks 20, it may still block 10 or 30 (not 20 again), and menace 10 stays reachable.
+    assert_eq!(
+        filter_block_pairs(&allowed, &[(1, 20)], &limits, &caps),
+        vec![(1, 10), (1, 30), (2, 10), (2, 20), (2, 30)]
+    );
+    // Still says no: once blocker 1 blocks 20 and 30 (at capacity 2), blocker 1 is closed and menace 10 is unreachable.
+    assert_eq!(filter_block_pairs(&allowed, &[(1, 20), (1, 30)], &limits, &caps), vec![(2, 20), (2, 30)]);
+    // Still says no: a lone capacity-2 blocker cannot satisfy menace (min 2 distinct blockers) by itself.
+    assert_eq!(filter_block_pairs(&[(1u16, 10u16), (1, 20)], &[], &limits, &caps), vec![(1, 20)]);
+    // Still says no: a capacity-1 blocker (absent from `capacities`) stays closed after one block.
+    assert_eq!(filter_block_pairs(&allowed, &[(2, 20)], &limits, &caps), vec![(1, 20), (1, 30)]);
 }
 
 /// Two-colour mana choices ("add {R} or {G}") map to `MODE(0), MODE(1)` (`Effect::ChooseOne`, CR 608.2d),
@@ -1348,7 +1375,7 @@ fn two_phase_payment(owed: Owed, lands: &[PaySource], later: &[PaySource]) -> Ve
             }
             PayDecision::Act(i, sym) => {
                 pay(&mut whole, &srcs[i], sym);
-                if i < pool.len() { drop(pool.remove(i)) } else { used.push(srcs[i].source) }
+                if i < pool.len() { let _ = pool.remove(i); } else { used.push(srcs[i].source) }
             }
             PayDecision::Confirm => mana_done = true,
             PayDecision::Short => panic!("cast given up in {phase:?} after {used:?}"),
@@ -1552,10 +1579,20 @@ fn a_dual_tapped_beside_a_filter_makes_one_mana() {
     assert_eq!(taps.len(), 5);
 }
 
-/// A spell whose additional cost is "pay X life" announces an X (CR 601.2b, 107.3a); other costs and texts do not.
+/// A spell whose required additional cost names an `X` ("pay X life", "sacrifice X creatures", "discard X cards",
+/// "exile X cards", "pay {X}"; CR 601.2b, 107.3a) announces an X; words merely containing the letter 'x' ("exile"),
+/// later sentences, and activated abilities do not.
 #[test]
 fn an_additional_cost_that_pays_x_life_is_known() {
     assert!(additional_cost_pays_x("As an additional cost to cast this spell, pay X life.\nDraw X cards."));
+    assert!(additional_cost_pays_x("As an additional cost to cast this spell, sacrifice X creatures.\nEach opponent loses X life."));
+    assert!(additional_cost_pays_x("As an additional cost to cast this spell, discard X cards."));
+    assert!(additional_cost_pays_x("As an additional cost to cast this spell, exile X cards from your graveyard."));
+    assert!(additional_cost_pays_x("As an additional cost to cast this spell, tap X untapped artifacts you control."));
+    // Still says no: mana `{X}`, 'x' inside a word ("exile"), X in a later sentence, fixed count, or activated ability.
+    assert!(!additional_cost_pays_x("As an additional cost to cast this spell, pay {X}."));
+    assert!(!additional_cost_pays_x("As an additional cost to cast this spell, exile a card from your graveyard."));
+    assert!(!additional_cost_pays_x("As an additional cost to cast this spell, sacrifice a creature.\nDraw X cards."));
     assert!(!additional_cost_pays_x("As an additional cost to cast this spell, pay 3 life.\nDraw a card."));
     assert!(!additional_cost_pays_x("Pay X life: draw a card."));
 }
@@ -2032,7 +2069,7 @@ fn tap_n_creatures_ability_counts_once_per_set() {
     };
     let check = |pairs: &[(PaySource, TapCost)], owed: &Owed, filters: &[CostedSource]| {
         let (srcs, taps): (Vec<_>, Vec<_>) = pairs.iter().cloned().unzip();
-        has_payable_plan_tapping(owed, &[], &srcs, &taps, filters, 20)
+        has_payable_plan_with_resources(owed, &[], &srcs, &taps, &[], &SacReserve::default(), filters, 20)
     };
     // 3 green lands + 2 creatures each with "Tap two untapped creatures: Add one mana of any color" -> 4 mana,
     // so {X}{G}{G} pays X = 0..=2 and never X = 3.
@@ -2542,8 +2579,15 @@ fn standing_x_values_caps_and_elides_at_announcement() {
     });
     assert_eq!(probed, [1, 2, 3, 4]);
     assert_eq!(bounded, Some(vec![1, 2, 4]));
-    // None stand (e.g. X >= 1 required with zero targets): `None`.
+    // None stand (e.g. X >= 1 required with zero targets, or X-MV discard with no matching card in hand): `None`.
     assert_eq!(standing_x_values(&[0, 1, 2], 1, u32::MAX, |_| false), None);
+    // Still says no: spell of MV 1 on stack, hand holds only MVs [0, 2, 5] -> no X stands (option dropped).
+    let hand_mvs = [0u32, 2, 5];
+    let stack_mv = 1u32;
+    assert_eq!(standing_x_values(&[0, 1, 2, 5], 0, 5, |x| x == stack_mv && hand_mvs.contains(&x)), None);
+    // With an MV 1 card in hand, X = 1 stands and is the sole value.
+    let hand_with_1 = [0u32, 1, 5];
+    assert_eq!(standing_x_values(&[0, 1, 2, 5], 0, 5, |x| x == stack_mv && hand_with_1.contains(&x)), Some(vec![1]));
 }
 
 /// CR 115.3, 601.2c: `target_excludes_earlier` identifies later "other target" / "another target" / "third target"
@@ -2875,4 +2919,263 @@ fn equal_effects_are_named_by_the_lowest_copy() {
     assert_eq!(first_copy(&[0xa7, 0x9f], 2, true), None, "another player's could be one of the two");
     assert_eq!(first_copy(&[0xa7], 2, false), None, "more effects than copies");
     assert_eq!(first_copy(&[], 1, false), None);
+}
+
+/// CR 701.59a, grain rule 3: a pick is forced to take every candidate only when every single candidate is needed
+/// (omitting any one leaves the pick incomplete). A weighted goal where a later candidate suffices alone is never
+/// forced; a count-based pick of N from N is forced, while N from N+1 or N from N-1 is not.
+#[test]
+fn forced_pick_all_requires_every_candidate_to_be_necessary() {
+    // Weighted goal (e.g. total mana value >= 3) with [MV 1, MV 3]: omitting MV 1 still leaves MV 3 >= 3 -> not forced.
+    let mv_goal = |worths: &[(u16, u32)], least: u32| {
+        let all: Vec<u16> = worths.iter().map(|&(id, _)| id).collect();
+        forced_pick_all(&all, |sub| {
+            let sum: u32 = sub.iter().filter_map(|id| worths.iter().find(|w| w.0 == *id).map(|w| w.1)).sum();
+            Some(sum >= least)
+        })
+    };
+    assert_eq!(mv_goal(&[(1, 1), (2, 3)], 3), None);
+    assert_eq!(mv_goal(&[(1, 2), (2, 7)], 3), None);
+    // Count-based pick: "sacrifice 2" with 2 candidates is forced; with 3 or 1 (still says no) is not.
+    let exact2 = |sub: &[u16]| Some(sub.len() == 2);
+    assert_eq!(forced_pick_all(&[10, 11], exact2), Some(vec![10, 11]));
+    assert_eq!(forced_pick_all(&[10, 11, 12], exact2), None);
+    assert_eq!(forced_pick_all(&[10], exact2), None);
+    // Up-to pick (empty is already complete) is never forced.
+    assert_eq!(forced_pick_all(&[10, 11], |sub| Some(sub.len() <= 2)), None);
+}
+
+/// CR 602.2b, 601.2g-h: an activation whose cost includes `{T}` of its own permanent cannot use a `{T}` mana ability
+/// of that same permanent, but CAN use a mana ability of that permanent that does not tap it (e.g. removing counters).
+#[test]
+fn own_tap_keeps_tapless_mana_abilities_and_drops_tapping_ones() {
+    let one = Owed { generic: 1, ..Owed::default() };
+    let two = Owed { generic: 2, ..Owed::default() };
+    let check = |owed: &Owed, srcs: &[PaySource], taps_self: &[bool], tapped: Option<u16>| {
+        let keep = sources_without_own_tap(srcs, taps_self, tapped);
+        let kept: Vec<PaySource> = srcs.iter().zip(keep).filter(|(_, k)| *k).map(|(&s, _)| s).collect();
+        has_payable_plan(owed, &[], &kept, &[], 20)
+    };
+    // Permanent 0x12 has a non-`{T}` mana ability adding `{C}{C}` (2 units) and `{1}, {T}`: self-funds `{1}` and `{2}`.
+    let counter_mana = [
+        PaySource { source: 0x12, produces: COLORLESS, opt: true, creature: true },
+        PaySource { source: EXTRA_REF + 1, produces: COLORLESS, opt: true, creature: true },
+    ];
+    assert!(check(&one, &counter_mana, &[false, false], Some(0x12)));
+    assert!(check(&two, &counter_mana, &[false, false], Some(0x12)));
+    // Still says no: permanent 0x12 has `{T}: Add {G}` (or `{T}: Add {G}{G}`) and `{1}, {T}`: cannot self-fund.
+    let tap_mana = [PaySource { source: 0x12, produces: color_bit(4), opt: true, creature: true }];
+    assert!(!check(&one, &tap_mana, &[true], Some(0x12)));
+    let tap_double = [
+        PaySource { source: 0x12, produces: color_bit(4), opt: true, creature: true },
+        PaySource { source: EXTRA_REF + 1, produces: color_bit(4), opt: true, creature: true },
+    ];
+    assert!(!check(&one, &tap_double, &[true, true], Some(0x12)));
+    // Mixed permanent: `{T}: Add {G}` (dropped) + tapless `{C}` (kept) -> pays `{1}`, cannot pay `{2}`.
+    let mixed = [
+        PaySource { source: 0x12, produces: color_bit(4), opt: true, creature: true },
+        PaySource { source: 0x12, produces: COLORLESS, opt: true, creature: true },
+    ];
+    assert!(check(&one, &mixed, &[true, false], Some(0x12)));
+    assert!(!check(&two, &mixed, &[true, false], Some(0x12)));
+}
+
+/// CR 601.2g-h, 602.2b, 701.21a: each permanent can be sacrificed at most once across all mana sources (tapped or
+/// tapless) and the cost being paid itself (`SacReserve`).
+#[test]
+fn shared_sacrifices_count_once_across_sources_and_cost() {
+    let any = 0b1_1111;
+    let b = color_bit(2);
+    let r = color_bit(3);
+    let plain = |perm, produces| (PaySource { source: perm, produces, opt: true, creature: false }, TapCost::default());
+    let self_sac = |perm, produces| {
+        (
+            PaySource { source: perm, produces, opt: true, creature: false },
+            TapCost { perm, taps_self: true, group: 0, others: None },
+        )
+    };
+    let altar = |perm, source, group, refs: &[u16]| {
+        (
+            PaySource { source, produces: any, opt: true, creature: false },
+            TapCost { perm, taps_self: false, group, others: Some((refs.to_vec(), 1, 1)) },
+        )
+    };
+    let check = |pairs: &[(PaySource, TapCost)], owed: &Owed, reserve: &SacReserve| {
+        let (srcs, sacs): (Vec<_>, Vec<_>) = pairs.iter().cloned().unzip();
+        let taps = vec![TapCost::default(); srcs.len()];
+        has_payable_plan_with_resources(owed, &[], &srcs, &taps, &sacs, reserve, &[], 20)
+    };
+    let cost2 = Owed { generic: 2, ..Owed::default() };
+    let cost3bb = Owed { colored: [0, 0, 2, 0, 0], generic: 3, ..Owed::default() };
+    let cost4bb = Owed { colored: [0, 0, 2, 0, 0], generic: 4, ..Owed::default() };
+
+    // Still says no: `{2}, {T}, Sacrifice another artifact` with 2 self-sacrificing artifacts and 0 lands -> only 1 mana left.
+    let two_treasures = [self_sac(0x4000, any), self_sac(0x4001, any)];
+    let need_one_art = SacReserve { self_ref: None, others: vec![(vec![0x4000, 0x4001], 1)] };
+    assert!(!check(&two_treasures, &cost2, &need_one_art));
+    // With 1 land added (even with a higher ref than both treasures), pays `{2}` while keeping 1 treasure to sacrifice.
+    let with_land = [self_sac(0x10, any), self_sac(0x11, any), plain(0x20, r)];
+    let need_one_low = SacReserve { self_ref: None, others: vec![(vec![0x10, 0x11], 1)] };
+    assert!(check(&with_land, &cost2, &need_one_low));
+
+    // Still says no: two tapless sacrifice-a-creature altars sharing 1 creature + 3 lands -> 4 mana, cannot pay `{3}{B}{B}`.
+    let one_creature_board = [
+        plain(0x10, b),
+        plain(0x11, b),
+        plain(0x12, b),
+        altar(0x20, 0x20, 1, &[0x30]),
+        altar(0x21, 0x21, 2, &[0x30]),
+    ];
+    assert!(!check(&one_creature_board, &cost3bb, &SacReserve::default()));
+    assert!(check(&one_creature_board, &Owed { colored: [0, 0, 2, 0, 0], generic: 2, ..Owed::default() }, &SacReserve::default()));
+
+    // With 2 creatures across two altars + 3 lands -> 5 mana pays `{3}{B}{B}`, still says no to `{4}{B}{B}`.
+    let two_creature_board = [
+        plain(0x10, b),
+        plain(0x11, b),
+        plain(0x12, b),
+        altar(0x20, 0x20, 1, &[0x30, 0x31]),
+        altar(0x20, EXTRA_REF + 1, 1, &[0x30, 0x31]),
+        altar(0x21, 0x21, 2, &[0x30, 0x31]),
+        altar(0x21, EXTRA_REF + 2, 2, &[0x30, 0x31]),
+    ];
+    assert!(check(&two_creature_board, &cost3bb, &SacReserve::default()));
+    assert!(!check(&two_creature_board, &cost4bb, &SacReserve::default()));
+
+    // Overlapping pools `[0x30, 0x31]` and `[0x30]` (e.g. creature vs artifact creature): exact bipartite match pays `{2}`.
+    let overlap = [altar(0x20, 0x20, 1, &[0x30, 0x31]), altar(0x21, 0x21, 2, &[0x30])];
+    assert!(check(&overlap, &cost2, &SacReserve::default()));
+    // Still says no: cost itself sacrifices own permanent `0x30`, which is the altar's only creature.
+    let self_only = [plain(0x10, b), altar(0x20, 0x20, 1, &[0x30])];
+    assert!(!check(&self_only, &cost2, &SacReserve { self_ref: Some(0x30), others: Vec::new() }));
+    // Still says no: cost itself sacrifices a creature (`0x30`), leaving none for the altar.
+    assert!(!check(&self_only, &cost2, &SacReserve { self_ref: None, others: vec![(vec![0x30], 1)] }));
+}
+
+/// CR 702.51a, 702.66a, 702.126a, 613.1f: static grants apply only to matching qualifiers; commas are AND, and
+/// trailing conditions, unrecognized qualifiers, zone limits, and activated abilities never grant.
+#[test]
+fn granted_pay_with_matches_qualifiers_and_rejects_non_matches() {
+    use canon::view_types as v;
+    assert_eq!(granted_pay_with("Noncreature spells you cast have improvise. (Reminder.)", v::INSTANT, color_bit(1)), (false, true, false));
+    assert_eq!(granted_pay_with("Noncreature spells you cast have improvise.", v::CREATURE, color_bit(1)), (false, false, false));
+    assert_eq!(granted_pay_with("Spells you cast have convoke.", v::CREATURE, color_bit(4)), (true, false, false));
+    assert_eq!(granted_pay_with("Instant and sorcery spells you cast have delve.", v::SORCERY, color_bit(2)), (false, false, true));
+    assert_eq!(granted_pay_with("Red spells you cast have convoke.", v::INSTANT, color_bit(3)), (true, false, false));
+    assert_eq!(granted_pay_with("Red spells you cast have convoke.", v::INSTANT, color_bit(1)), (false, false, false));
+    // Commas conjoin qualifiers (AND), and trailing conditions are rejected.
+    let both = "Noncreature, nonartifact spells you cast have improvise.";
+    assert_eq!(granted_pay_with(both, v::INSTANT, color_bit(1)), (false, true, false));
+    assert_eq!(granted_pay_with(both, v::ARTIFACT, 0), (false, false, false));
+    assert_eq!(granted_pay_with(both, v::CREATURE, color_bit(1)), (false, false, false));
+    assert_eq!(granted_pay_with("Noncreature spells you cast have improvise as long as you control an artifact.", v::INSTANT, color_bit(1)), (false, false, false));
+    assert_eq!(granted_pay_with("Goblin spells you cast have convoke.", v::CREATURE, color_bit(3)), (false, false, false));
+    assert_eq!(granted_pay_with("Spells you cast from exile have convoke.", v::INSTANT, color_bit(1)), (false, false, false));
+    assert_eq!(granted_pay_with("{T}: Noncreature spells you cast this turn have improvise.", v::INSTANT, color_bit(1)), (false, false, false));
+}
+
+/// CR 605.1a, 106.1b, 601.2g: `costed_plan` records the color symbol on a plain source paying a costed ability,
+/// and rejects a single multi-mana any-one-color source asked to produce two different colors.
+#[test]
+fn costed_plan_records_color_symbol_and_rejects_conflicting_colors() {
+    let any = 0b1_1111;
+    let g = color_bit(4);
+    let w = color_bit(0);
+    let owed3 = Owed { generic: 3, ..Owed::default() };
+    let green_costed = CostedSource {
+        source: 0x1a,
+        creature: false,
+        cost: Owed { colored: [0, 0, 0, 0, 1], ..Owed::default() },
+        yields: vec![g, g, g],
+        taps: true,
+        cap: 1,
+    };
+    let plan = |s: &[PaySource]| plan_payment(&owed3, s);
+    let treasure = [PaySource { source: 0x4001, produces: any, opt: true, creature: false }];
+    let taps = costed_plan(&[green_costed.clone()], &treasure, &plan).expect("treasure + green costed pays {3}");
+    assert_eq!(taps, vec![ManaTap { source: 0x4001, sym: Some(4), costed: false }, ManaTap { source: 0x1a, sym: None, costed: true }]);
+    let plains = [PaySource { source: 0x10, produces: w, opt: true, creature: false }];
+    assert_eq!(costed_plan(&[green_costed], &plains, &plan), None);
+    // Doubled any-one-color source cannot pay `{G}` for a costed land AND `{W}` for the remaining spell cost.
+    let filter_gg = CostedSource {
+        source: 0x1b,
+        creature: false,
+        cost: Owed { colored: [0, 0, 0, 0, 1], ..Owed::default() },
+        yields: vec![g, g],
+        taps: true,
+        cap: 1,
+    };
+    let doubled = [
+        PaySource { source: 0x4001, produces: any, opt: true, creature: false },
+        PaySource { source: EXTRA_REF, produces: any, opt: true, creature: false },
+    ];
+    let owed_2w = Owed { colored: [1, 0, 0, 0, 0], generic: 2, ..Owed::default() };
+    assert_eq!(costed_plan(&[filter_gg], &doubled, &|s| plan_payment(&owed_2w, s)), None);
+}
+
+/// CR 601.2g-h, 701.21a: `cap_resource_sources` prefers reserving non-mana permanents ahead of mana sources,
+/// and counts standalone self-sacrificing sources before capping sacrifice-another groups.
+#[test]
+fn resource_cap_prefers_non_mana_reserve_and_blocks_self_sac_double_use() {
+    let any = 0b1_1111;
+    let r = color_bit(3);
+    let c = COLORLESS;
+    let filter_rr = CostedSource {
+        source: 0x1f,
+        creature: false,
+        cost: Owed { generic: 1, ..Owed::default() },
+        yields: vec![r, r],
+        taps: true,
+        cap: 1,
+    };
+    // Treasure 0x10 + non-mana artifact 0x11 + filter land for {2} with "Sacrifice another artifact":
+    // 0x11 satisfies the reserve so 0x10 stays free to fund the filter land.
+    let srcs = [PaySource { source: 0x10, produces: any, opt: true, creature: false }];
+    let sacs = [TapCost { perm: 0x10, taps_self: true, group: 0, others: None }];
+    let res = SacReserve { self_ref: None, others: vec![(vec![0x10, 0x11], 1)] };
+    let owed2 = Owed { generic: 2, ..Owed::default() };
+    assert!(has_payable_plan_with_resources(&owed2, &[], &srcs, &[], &sacs, &res, &[filter_rr.clone()], 20));
+    // Self-sacrificing creature 0x10 + "Sac a creature: Add any" 0x11 + filter land cannot pay {3}.
+    let srcs2 = [
+        PaySource { source: 0x10, produces: c, opt: true, creature: true },
+        PaySource { source: 0x11, produces: any, opt: true, creature: false },
+    ];
+    let sacs2 = [
+        TapCost { perm: 0x10, taps_self: true, group: 0, others: None },
+        TapCost { perm: 0x11, taps_self: false, group: 1, others: Some((vec![0x10], 1, 1)) },
+    ];
+    let owed3 = Owed { generic: 3, ..Owed::default() };
+    assert!(!has_payable_plan_with_resources(&owed3, &[], &srcs2, &[], &sacs2, &SacReserve::default(), &[filter_rr.clone()], 20));
+    // Both mana of one tap of 0x12 count beside that filter land for {1}{R}{R}: a unit is no conflict with its twin
+    // (0x13 has nothing to tap for its cost and only asks for the capped path).
+    let twin = [
+        PaySource { source: 0x12, produces: c, opt: true, creature: false },
+        PaySource { source: EXTRA_REF, produces: c, opt: true, creature: false },
+        PaySource { source: 0x13, produces: c, opt: true, creature: false },
+    ];
+    let idle = TapCost { perm: 0x13, taps_self: false, group: 1, others: Some((Vec::new(), 1, 1)) };
+    let own = || TapCost { perm: 0x12, taps_self: true, group: 0, others: None };
+    let owed_1rr = Owed { colored: [0, 0, 0, 2, 0], generic: 1, ..Owed::default() };
+    assert!(has_payable_plan_with_resources(&owed_1rr, &[], &twin, &[own(), own(), idle], &[], &SacReserve::default(), &[filter_rr], 20));
+}
+
+/// Conditional top-card moves (`looks_top_to_take`) and `Z` skip records (`skipped_line`).
+#[test]
+fn looks_top_to_take_and_skipped_line() {
+    for (text, want) in [
+        ("Look at the top card of your library. If it's a Mount card, you may put it into your hand. If you don't, you may put it on the bottom.", Some(true)),
+        ("Look at the top card of your library. If it's a land card, you may put it onto the battlefield tapped. If you don't, put it into your hand.", Some(false)),
+        ("Reveal the top card of your library. If it's a Goblin card, you may put it into your hand.", Some(false)),
+        ("Look at the top card of your library. If it's a land card, you may reveal it and you may put it into your hand.", Some(false)),
+        ("Look at the top card of your library. You may put it on the bottom.", None),
+        ("Look at the top card of your library. If it's a land card, you may reveal it.", None),
+    ] {
+        assert_eq!(looks_top_to_take(text), want, "{text}");
+    }
+    let line = skipped_line(3, 19, 1, 0x97, "top-take");
+    assert_eq!(line, "Z\t3\t19\t1\t151\ttop-take");
+    let mut s = Session::new(PolicyName::Fixed, 3, 1, 2, true);
+    s.side(&line);
+    let bare = Session::new(PolicyName::Fixed, 3, 1, 2, true);
+    assert_eq!(s.finish(0, 1).1, bare.finish(0, 1).1, "Z record does not move the digest");
 }
