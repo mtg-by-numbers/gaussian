@@ -61,6 +61,8 @@ mod exit;
 mod known;
 #[path = "payment_window_search/life.rs"]
 mod life;
+#[path = "payment_window_search/limits.rs"]
+mod limits;
 #[path = "payment_window_search/plan.rs"]
 mod plan;
 #[path = "payment_window_search/after.rs"]
@@ -94,6 +96,10 @@ enum Cost {
     Big,
     /// Remove this many counters from this.
     Counters(u8),
+    /// `{Q}`: this is tapped and becomes untapped (CR 107.6, 118.3). The mana it costs is of this type, if any.
+    Untap(Option<u8>),
+    /// Nothing, but it is activated at most twice each turn (CR 602.5b).
+    Twice,
 }
 
 /// The mana an ability adds.
@@ -107,6 +113,8 @@ enum Made {
     Bound(Pool),
     /// This many, each black, red or green as the player picks.
     Any(u8),
+    /// It is no mana ability.
+    None,
 }
 
 /// A mana ability: whether it has `{T}`, its generic mana, its other cost, and what it adds.
@@ -115,6 +123,16 @@ struct Act {
     pay: u8,
     cost: Cost,
     made: Made,
+}
+impl Act {
+    /// The one type its mana cost takes, if it is not generic.
+    fn only(&self) -> Option<u8> {
+        if let Cost::Untap(k) = self.cost { k } else { None }
+    }
+    /// Whether mana of type `k` pays its mana cost.
+    fn takes(&self, k: usize) -> bool {
+        self.only().is_none_or(|o| usize::from(o) == k)
+    }
 }
 const fn act(tap: bool, cost: Cost, made: Pool) -> Act {
     Act {
@@ -158,7 +176,7 @@ const CC: Pool = [0, 0, 0, 2];
 
 /// The invented cards: those of `payable_search`, then sources that tap one or two others, of
 /// several colours, of restricted mana, and that cost mana.
-static CARDS: [Card; DRAWN + 25] = [
+static CARDS: [Card; DRAWN + 37] = [
     card("PLINTH", ty::ARTIFACT, &[act(false, CREATURE, CC)]),
     card("CENSER", ty::ARTIFACT, &[act(false, CREATURE, B)]),
     card("MOSS", ty::CREATURE, &[act(true, Cost::None, G)]),
@@ -304,7 +322,39 @@ static CARDS: [Card; DRAWN + 25] = [
     card("M_SAC", ty::CREATURE, &[act(false, Cost::Itself, CC)]),
     // The other source of [`Mode::Drum`].
     card("DRUM", ty::CREATURE, &[]),
+    // Two mana abilities of one cost, which can be used again: in the order of the types, against it, and
+    // the same one twice.
+    card("SCRIBE", ty::CREATURE, &[again(B), again(R)]),
+    card("MONK", ty::CREATURE, &[again(R), again(B)]),
+    card("CLERK", ty::CREATURE, &[again(B), again(B)]),
+    // One for each of two types, without a mana cost, alone and with one more ability; and that one alone,
+    // at the same place.
+    card("SHRINE", ty::LAND, &[act(false, CREATURE, B), act(false, CREATURE, R)]),
+    card(
+        "TEMPLE",
+        ty::LAND,
+        &[act(false, CREATURE, B), act(false, CREATURE, R), act(true, Cost::Exile, RR)],
+    ),
+    card("GROTTO", ty::LAND, &[IDLE, IDLE, act(true, Cost::Exile, RR)]),
+    // The sources of [`limits`]: "{1}, remove a counter from this: Add {B} or {R}", "{1}: Add {B} or {R}",
+    // "{1}: Add {B}. Activate only twice each turn", and those that untap to pay.
+    card("CINDER", ty::ARTIFACT, &[spent(Cost::Counters(1), B), spent(Cost::Counters(1), R)]),
+    card("URN", ty::ARTIFACT, &[again(B), again(R)]),
+    card("COAL", ty::ARTIFACT, &[spent(Cost::Twice, B)]),
+    card("WELL", ty::ARTIFACT, &[spent(Cost::Untap(Some(0)), BB)]),
+    card("WINCH", ty::ARTIFACT, &[spent(Cost::Untap(None), CC)]),
+    card("CRANK", ty::ARTIFACT, &[act(false, Cost::Untap(None), C)]),
 ];
+/// "{1}, `cost`: Add `made`."
+const fn spent(cost: Cost, made: Pool) -> Act {
+    Act { tap: false, pay: 1, cost, made: Made::Of(made) }
+}
+/// No mana ability, and nothing pays for it: no source of [`counters`] has it.
+const IDLE: Act = Act { tap: false, pay: 0, cost: Cost::Counters(1), made: Made::None };
+/// "{1}: Add `made`."
+const fn again(made: Pool) -> Act {
+    Act { tap: false, pay: 1, cost: Cost::None, made: Made::Of(made) }
+}
 /// "{1}, {T}, `cost`: Add `made`."
 const fn paid(cost: Cost, made: Made) -> Act {
     Act {
@@ -382,7 +432,7 @@ struct Start {
     yard: u8,
     free: Pool,
     bound: Pool,
-    /// The counters on each source of [`counters`].
+    /// The counters on each source of [`counters`], or the uses left of the one of [`limits`] that has a limit.
     marks: u8,
 }
 static STARTS: [Start; 3] = [
@@ -606,8 +656,10 @@ impl Walk<'_> {
                 }
             }
         }
-        // After an answer that cannot pay, the engine may refuse a pick the player still has.
-        if !over && self.bill.mode.ability() && self.bill.mode != Mode::Relic {
+        // After an answer that cannot pay, the engine may refuse a pick the player still has, or take back
+        // what can no more be paid for.
+        let refused = self.bill.mode.ability() && self.bill.mode != Mode::Relic;
+        if !over && (refused || !self.ends[&(at, ask)]) {
             self.find("LOST", (ask, None), &path, "");
             return None;
         }
@@ -696,7 +748,8 @@ impl Walk<'_> {
             if m == Move::Leave {
                 // An ability given up is taken back alone: the payment around it goes on.
                 let over = spot.asked.kind == DecisionKind::Priority;
-                assert!(over == (at.deep() == 0) && !self.play.committed(&spot));
+                // A spell stays on the stack then (CR 601.2a).
+                assert!(over == (at.deep() == 0) && !(over && self.play.committed(&spot)));
                 met.out.insert(id);
             } else if let Some((s, q)) = next(m) {
                 let path = [&node.path[..], &[self.bill.say(m)]].concat();
@@ -731,7 +784,7 @@ fn walk_as<'a>(bill: Bill<'a>, start: &'a Start, cost: Pips) -> Walk<'a> {
 
 fn walk_on<'a>(bill: Bill<'a>, start: &'a Start, cost: Pips) -> Walk<'a> {
     let (cards, mode) = (bill.cards, bill.mode);
-    let at = first(start, cost);
+    let at = At { tapped: limits::tapped(cards), ..first(start, cost) };
     let names: Vec<_> = cards.iter().map(|&c| CARDS[c].name).collect();
     let board = format!("{mode:?} {}{}", names.join(" "), start.name);
     let (mut play, mut spot) = Payment::new(cards, cost, mode, start);
@@ -829,7 +882,7 @@ fn costs(cards: &[usize], start: &Start, mode: Mode) -> Vec<Pips> {
         fixed: false,
     };
     let all: BTreeSet<Pool> = bill
-        .finishes(first(start, (0, 0, 0, 0)))
+        .finishes(At { tapped: limits::tapped(cards), ..first(start, (0, 0, 0, 0)) })
         .keys()
         .map(|&(at, _)| {
             std::array::from_fn(|k| at.free[k] + if mode.ability() { at.bound[k] } else { 0 })
@@ -1012,6 +1065,29 @@ fn an_ability_with_a_cost_of_its_own_can_be_finished_when_it_is_listed() {
     found.extend(costed());
     found.retain(|f| WAYS.contains(&f.kind));
     hold(&found, known::OWN);
+}
+/// CR 605.3c forbids only the same ability before it has resolved: one of a source can be begun and pay while
+/// another that costs the same is under way (CR 601.2g, 602.2b). Of two in the order of their types the engine
+/// does not know that they are two: each is listed, and one inside the other as the older tests say.
+#[test]
+fn two_abilities_of_one_source_are_under_way_together() {
+    let mut found = vec![];
+    for (source, cost) in [("SCRIBE", (1, 1, 0, 0)), ("MONK", (1, 1, 0, 0)), ("CLERK", (2, 0, 0, 0))] {
+        for cards in [[source, "LENS", "LENS"], ["LENS", "LENS", source]] {
+            let mut now = walk(&cards.map(at), &STARTS[0], Mode::Plain, cost).found;
+            now.retain(|f| source != "SCRIBE" || f.kind != "HIDDEN" || f.path.is_empty());
+            found.extend(now);
+        }
+    }
+    hold(&found, &[]);
+}
+/// CR 601.2g: a source that can be used again for another type is no reason to leave out a later source of
+/// the board that has an ability more.
+#[test]
+fn a_source_used_again_hides_no_other() {
+    let cards = ["SHRINE", "GROTTO", "TEMPLE", "HUSK"].map(at);
+    let found = walk(&cards, &STARTS[1], Mode::Plain, (1, 5, 0, 0)).found;
+    hold(&found, &[]);
 }
 /// CR 601.2g, 106.1b: a source that turns one mana into one of any colour is listed for a colour the
 /// payment can still be finished with, and every answer is held to that.
@@ -1224,8 +1300,9 @@ fn mana_made_in_another_order_is_another_position() {
 }
 
 /// The larger search, which holds nothing: prints each finding, the smallest board first. Set
-/// `GX_WINDOW_N`, `GX_WINDOW_SEED` and `GX_WINDOW_CARDS` (cards on a board), and `GX_WINDOW_OWN`
-/// for abilities with a cost of their own.
+/// `GX_WINDOW_N`, `GX_WINDOW_SEED` and `GX_WINDOW_CARDS` (cards on a board), `GX_WINDOW_WITH` for cards
+/// one of which each board has besides, and `GX_WINDOW_OWN` for abilities with a cost of their own; or
+/// `GX_WINDOW_LIMITS` for the boards of [`limits`].
 #[test]
 #[ignore = "minutes"]
 fn a_larger_search() {
@@ -1235,13 +1312,18 @@ fn a_larger_search() {
             .and_then(|v| v.parse().ok())
             .unwrap_or(no)
     };
-    let any: Vec<&[&str]> = vec![&[]; var("GX_WINDOW_CARDS", 3) as usize];
-    let (mut found, asked) = search(
-        var("GX_WINDOW_N", 5000) as usize,
-        var("GX_WINDOW_SEED", 9),
-        &any,
-        std::env::var_os("GX_WINDOW_OWN").is_some(),
-    );
+    let with = std::env::var("GX_WINDOW_WITH").unwrap_or_default();
+    let with: Vec<&str> = with.split_whitespace().collect();
+    let mut any: Vec<&[&str]> = vec![&[]; var("GX_WINDOW_CARDS", 3) as usize];
+    if !with.is_empty() {
+        any.push(&with);
+    }
+    let (n, seed) = (var("GX_WINDOW_N", 5000) as usize, var("GX_WINDOW_SEED", 9));
+    let (mut found, asked) = if std::env::var_os("GX_WINDOW_LIMITS").is_some() {
+        limits::dealt(n, seed)
+    } else {
+        search(n, seed, &any, std::env::var_os("GX_WINDOW_OWN").is_some())
+    };
     found.sort_by_key(|f| (f.kind, f.question, f.board.len() + f.path.len()));
     for f in &found {
         println!(

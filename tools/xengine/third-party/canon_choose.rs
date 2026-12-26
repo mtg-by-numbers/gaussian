@@ -47,11 +47,17 @@ impl Canon {
         // "Untap up to two lands": only a tapped permanent can be untapped (CR 701.26b, 608.2d).
         let untaps = matches!(&request.kind, RequestKind::ChooseCards { purpose, .. } if format!("{purpose:?}") == "Untap");
         // A pick that must take every candidate has one outcome: no decision (grain rule 3): "each player sacrifices N"
-        // with N on the battlefield, a cost that taps or sacrifices the only two.
+        // with N on the battlefield, a cost that taps or sacrifices the only two. Any choice with a numeric goal
+        // (power, mana value, mana symbols, etc.) is excluded: cards have distinct weights and gaussian poses it.
         if !matches!(request.kind, RequestKind::DiscardToHandSize { .. } | RequestKind::TapToReduce { .. })
-            && power_goal(request).is_none()
+            && !has_goal(request)
             && let Some(all) = forced_pick(game, request)
         {
+            let src = match &request.kind {
+                RequestKind::ChooseCards { source, .. } => Some(*source),
+                _ => None,
+            };
+            self.note_skipped(me.0, src, "forced-pick");
             // All of them, but their owner orders what goes on a library (CR 401.4).
             return Some(Answer::Cards(self.put_order(game, me, &why, all)));
         }
@@ -368,6 +374,7 @@ impl Canon {
                 && (sources[i] == sources[j] && equal_effects(game, sources[i], subject, me) || named[i] == named[j] && plain_effect(game, sources[i], &hints[i]))
         });
         if let Some(idle) = self.idle_own_entry(game, me, sources, subject) {
+            self.note_skipped(me.0, subject, "idle-entry");
             kept.retain(|&i| i != idle);
         }
         if kept.len() == 1 && sources.len() > 1 && !optional[kept[0]] {
@@ -1032,23 +1039,32 @@ pub(crate) fn state_mutated(before: &Game, after: &Game) -> bool {
     false
 }
 
-/// Every card `request` allows, when the pick must take them all: each step can add every one not yet taken and the
-/// selection is complete only once all are taken. Cards it lists and never allows (the rest of a graveyard) are none.
+/// Every card `request` allows, when the pick must take them all (matching gaussian's `canon_may.rs` `forced_pick`):
+/// hand or battlefield cards only, `all` completes the selection with nothing further addable, and omitting any single
+/// card leaves it incomplete (`canon_map::forced_pick_all`).
 fn forced_pick(game: &Game, request: &Request) -> Option<Vec<ObjectId>> {
-    let mut chosen: Vec<ObjectId> = Vec::new();
-    let mut all: Option<Vec<ObjectId>> = None;
-    loop {
-        let (cards, v) = selection_verdict(game, request, &chosen)?;
-        let open: Vec<ObjectId> = cards.iter().enumerate().filter(|&(i, c)| v.addable.get(i) && !chosen.contains(c)).map(|(_, &c)| c).collect();
-        let all = all.get_or_insert_with(|| open.clone());
-        if chosen.len() == all.len() {
-            return (v.complete && open.is_empty()).then_some(chosen);
-        }
-        if v.complete || open.len() + chosen.len() != all.len() {
-            return None;
-        }
-        chosen.push(open[0]);
+    let (cards, v0) = selection_verdict(game, request, &[])?;
+    let open: Vec<ObjectId> = cards.iter().enumerate().filter(|&(i, _)| v0.addable.get(i)).map(|(_, &c)| c).collect();
+    if open.is_empty() {
+        return v0.complete.then_some(Vec::new());
     }
+    if v0.complete
+        || !open.iter().all(|&c| {
+            let o = game.state.obj(c);
+            o.zone == Zone::BATTLEFIELD || o.zone == Zone::hand(o.owner)
+        })
+    {
+        return None;
+    }
+    let all = forced_pick_all(&open, |sub| selection_verdict(game, request, sub).map(|(_, v)| v.complete))?;
+    let (cards, v) = selection_verdict(game, request, &all)?;
+    let more = cards.iter().enumerate().any(|(i, c)| v.addable.get(i) && !all.contains(c));
+    (v.complete && !more).then_some(all)
+}
+
+/// Whether `request` is a card choice with any numeric goal (`rule.goal.is_some()`).
+fn has_goal(request: &Request) -> bool {
+    matches!(&request.kind, RequestKind::ChooseCards { rule, .. } if rule.goal.is_some())
 }
 
 /// The answer to the legend rule (CR 704.5j) where partner B asks it only because its data reads a land as legendary
