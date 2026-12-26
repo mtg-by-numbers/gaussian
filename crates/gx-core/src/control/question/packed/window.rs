@@ -450,6 +450,10 @@ pub(super) fn rows_under<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     u: &Under,
 ) -> Result<(u64, u64), Left> {
     let (rows, mut last) = (rows_of(cx, b, (u.slot, u.ability))?, 0);
+    let mut mine = b.seat.rows().iter().enumerate();
+    if !mine.any(|(k, r)| rows >> k & 1 != 0 && r.cell != 0) {
+        return Ok((rows, last));
+    }
     let ab = activate::ability_of(cx.g, &*cx.d, cx.env.derive.prog, u.slot, u.ability);
     let on_turn = ab.is_some_and(|ab| {
         ab.costs
