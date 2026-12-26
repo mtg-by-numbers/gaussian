@@ -18,7 +18,7 @@ use gx_view::ce::part::{
     static_cond,
 };
 use gx_view::chars::{self, ch_flag, kw};
-use gx_view::derive::{Buffer, DeriveError, ViewId};
+use gx_view::derive::{self, Buffer, DeriveError, ViewId};
 
 mod id {
     pub const C_PLAIN: u16 = 1; // 2/2 creature
@@ -46,6 +46,15 @@ mod id {
     pub const C_NEST4_FLY: u16 = 23; // aura: 4-deep grant to L6 flying
     pub const C_NEST4_PUMP: u16 = 24; // aura: 4-deep grant to L7c +2/+2
     pub const C_GIVE_FLY: u16 = 25; // enchantment: creatures have flying
+    pub const C_AURA_GRANT_SIZE_READ: u16 = 26; // aura: enchanted permanent has L7c "creatures with power >= 3 get +0/+1"
+    pub const C_PUMP_2_0: u16 = 27; // enchantment: L7c creatures get +2/+0
+    pub const C_SELF_HUSH_GRANTER: u16 = 28; // creature with 2 statics (same ts): L6 other creatures flying + L6 grant self RemoveAll
+    pub const C_CR_GRANT_HUSH: u16 = 29; // creature: other creatures you control have "other creatures lose all abilities"
+    pub const C_AURA_GRANT_YOUR_FLY: u16 = 30; // aura: enchanted permanent has "other creatures you control have flying"
+    pub const C_STEAL_ENCH_S0: u16 = 31; // enchantment: L2 seat 0 controls enchantments
+    pub const C_GLOBAL_GRANT_HUSH: u16 = 32; // enchantment: all creatures have "other creatures lose all abilities"
+    pub const C_DUAL_STATIC: u16 = 33; // creature with 2 statics (same ts): shield (reads flying) + grant other yours flying
+    pub const C_VIGIL_ENCH: u16 = 34; // enchantment: L6 creatures have vigilance (for wide >32 L6 runs)
 
     pub const REC_GRANT_FLY: u16 = 60;
     pub const REC_COPY: u16 = 61;
@@ -67,22 +76,53 @@ mod id {
     pub const R_NEST_P1: u16 = 114;
     pub const R_NEST_P2: u16 = 115;
     pub const R_NEST_P3: u16 = 116;
+    pub const R_GRANTED_SIZE_READ: u16 = 117;
+    pub const R_SELF_HUSH: u16 = 118;
+    pub const R_OTHER_YOUR_FLY: u16 = 119;
+    pub const R_SELF_HUSH_STATIC0: u16 = 120;
+    pub const R_SELF_HUSH_STATIC1: u16 = 121;
+    pub const R_DUAL_STATIC0: u16 = 122;
+    pub const R_DUAL_STATIC1: u16 = 123;
 }
 use id::*;
 
-const ST: [[Static; 1]; 26] = {
+const ST: [[Static; 1]; 35] = {
     let mut a = [[Static {
         routine: 0,
         parts: 1,
         zones: 0,
-    }]; 26];
+    }]; 35];
     let mut i = 0;
-    while i < 26 {
+    while i < 35 {
         a[i][0].routine = i as u16;
         i += 1;
     }
     a
 };
+const ST_SELF_HUSH_GRANTER: [Static; 2] = [
+    Static {
+        routine: R_SELF_HUSH_STATIC0,
+        parts: 1,
+        zones: 0,
+    },
+    Static {
+        routine: R_SELF_HUSH_STATIC1,
+        parts: 1,
+        zones: 0,
+    },
+];
+const ST_DUAL_STATIC: [Static; 2] = [
+    Static {
+        routine: R_DUAL_STATIC0,
+        parts: 1,
+        zones: 0,
+    },
+    Static {
+        routine: R_DUAL_STATIC1,
+        parts: 1,
+        zones: 0,
+    },
+];
 
 const fn kw_filter(k: u64) -> ProgFilter {
     let mut f = ProgFilter::ANY;
@@ -160,7 +200,7 @@ impl Program for Prog {
     fn face(&self, c: u16, _: u8) -> Face {
         let name = u32::from(c);
         match c {
-            C_PLAIN | C_GRANTER_CR => Face {
+            C_PLAIN | C_GRANTER_CR | C_SELF_HUSH_GRANTER | C_CR_GRANT_HUSH | C_DUAL_STATIC => Face {
                 types: CREATURE,
                 power: 2,
                 toughness: 2,
@@ -192,7 +232,9 @@ impl Program for Prog {
             | C_AURA_TURN_FLY
             | C_AURA_EQ_FLY
             | C_NEST4_FLY
-            | C_NEST4_PUMP => Face {
+            | C_NEST4_PUMP
+            | C_AURA_GRANT_SIZE_READ
+            | C_AURA_GRANT_YOUR_FLY => Face {
                 types: ENCHANTMENT,
                 attach: attach::AURA,
                 enchant: CREATURE | ARTIFACT,
@@ -218,10 +260,14 @@ impl Program for Prog {
     }
 
     fn statics(&self, c: u16, face: u8) -> &[Static] {
-        if face == 0 && (C_SHIELD_ENCH..=C_GIVE_FLY).contains(&c) {
-            &ST[c as usize]
-        } else {
-            &[]
+        if face != 0 {
+            return &[];
+        }
+        match c {
+            C_SELF_HUSH_GRANTER => &ST_SELF_HUSH_GRANTER,
+            C_DUAL_STATIC => &ST_DUAL_STATIC,
+            C_SHIELD_ENCH..=C_VIGIL_ENCH => &ST[c as usize],
+            _ => &[],
         }
     }
 
@@ -242,7 +288,10 @@ impl Program for Prog {
             | R_SELF_PUMP
             | R_NEST_P1
             | R_NEST_P2
-            | R_NEST_P3 => GrantedStatic::new(1, static_cond::NONE),
+            | R_NEST_P3
+            | R_GRANTED_SIZE_READ
+            | R_SELF_HUSH
+            | R_OTHER_YOUR_FLY => GrantedStatic::new(1, static_cond::NONE),
             R_TURN_FLY => GrantedStatic::new(1, static_cond::DURING_YOUR_TURN),
             _ => return None,
         })
@@ -276,6 +325,20 @@ impl Program for Prog {
             C_NEST4_FLY => gs(R_NEST_F3, Filter::ATTACHED),
             C_NEST4_PUMP => gs(R_NEST_P3, Filter::ATTACHED),
             C_GIVE_FLY => mk(layer::L6, Op::AddKeywords, kw::FLYING, 0, 0, ALL_CR),
+            C_AURA_GRANT_SIZE_READ => gs(R_GRANTED_SIZE_READ, Filter::ATTACHED),
+            C_PUMP_2_0 => mk(layer::L7C, Op::ModPt, 0, 2, 0, ALL_CR),
+            C_CR_GRANT_HUSH => gs(R_OTHER_HUSH, OTHER_YOUR_CR),
+            C_AURA_GRANT_YOUR_FLY => gs(R_OTHER_YOUR_FLY, Filter::ATTACHED),
+            C_STEAL_ENCH_S0 => mk(layer::L2, Op::Control, 0, 0, 0, ALL_ENCH),
+            C_GLOBAL_GRANT_HUSH => gs(R_OTHER_HUSH, ALL_CR),
+            C_VIGIL_ENCH => mk(layer::L6, Op::AddKeywords, kw::VIGILANCE, 0, 0, ALL_CR),
+            R_SELF_HUSH_STATIC0 => mk(layer::L6, Op::AddKeywords, kw::FLYING, 0, 0, OTHER_CR),
+            R_SELF_HUSH_STATIC1 => gs(R_SELF_HUSH, Filter::SELF),
+            R_DUAL_STATIC0 => mk(layer::L6, Op::AddKeywords, kw::INDESTRUCTIBLE, 0, 0, OTHER_YOUR_CR),
+            R_DUAL_STATIC1 => gs(R_SELF_FLY, OTHER_YOUR_CR),
+            R_GRANTED_SIZE_READ => mk(layer::L7C, Op::ModPt, 0, 0, 1, ALL_CR),
+            R_SELF_HUSH => mk(layer::L6, Op::RemoveAll, 0, 0, 0, Filter::SELF),
+            R_OTHER_YOUR_FLY => mk(layer::L6, Op::AddKeywords, kw::FLYING, 0, 0, OTHER_YOUR_CR),
             REC_GRANT_FLY => gs(R_SELF_FLY, Filter::SELF),
             REC_COPY => mk(layer::L1A, Op::Copy, 0, 0, 0, Filter::SELF),
             R_SELF_FLY => mk(layer::L6, Op::AddKeywords, kw::FLYING, 0, 0, Filter::SELF),
@@ -308,9 +371,10 @@ impl Program for Prog {
             | C_PRINTED_FLY_LOSE_TRAMPLE
             | R_FLY_LOSE_TRAMPLE
             | R_GRANTED_SHIELD
-            | C_GRANT_BY_FLY => Some(&FLY_F),
+            | C_GRANT_BY_FLY
+            | R_DUAL_STATIC0 => Some(&FLY_F),
             C_PRINTED_TRAMPLE_LOSE_FLY | R_TRAMPLE_LOSE_FLY => Some(&TRAMPLE_F),
-            C_SIZE_READ => Some(&POW3_F),
+            C_SIZE_READ | R_GRANTED_SIZE_READ => Some(&POW3_F),
             _ => None,
         }
     }
@@ -440,17 +504,39 @@ impl World {
     }
 
     fn sync_eq_rebuild(&mut self) {
-        self.pull().expect("incremental pull");
+        for v in [ViewId::TrigIndex, ViewId::ReplIndex, ViewId::SbaCand] {
+            derive::pull(&*self.g, &mut *self.d, &Prog, &mut *self.w, v).expect("incremental pull");
+        }
         let mut fresh = Box::new(Dv::ZERO);
         let mut sw = Box::new(Scratch::ZERO);
-        chars::pull(&*self.g, &mut *fresh, &Prog, &mut *sw).expect("rebuild pull");
+        for v in [ViewId::TrigIndex, ViewId::ReplIndex, ViewId::SbaCand] {
+            derive::pull(&*self.g, &mut *fresh, &Prog, &mut *sw, v).expect("rebuild pull");
+        }
         for si in 0..S {
             let mut inc = chars::get(&self.d.view(), si).unwrap_or(ChEntry::ZERO);
             let mut reb = chars::get(&fresh.view(), si).unwrap_or(ChEntry::ZERO);
             (inc.r#gen, inc.changed, reb.r#gen, reb.changed) = (0, 0, 0, 0);
             assert_eq!(inc, reb, "incremental != rebuild at slot {si}");
         }
+        assert_eq!(self.d.ce_entries, fresh.ce_entries, "ce_entries incremental != rebuild");
         assert_eq!(self.d.chars_spill, fresh.chars_spill, "chars_spill incremental != rebuild");
+        assert_eq!(self.d.sba_cand, fresh.sba_cand, "sba_cand incremental != rebuild");
+        assert_eq!(self.d.trig_index, fresh.trig_index, "trig_index incremental != rebuild");
+        assert_eq!(self.d.repl_index, fresh.repl_index, "repl_index incremental != rebuild");
+        #[cfg(debug_assertions)]
+        {
+            let mut rfresh = Box::new(Dv::ZERO);
+            let mut rsw = Box::new(Scratch::ZERO);
+            chars::refmode::ON.store(true, core::sync::atomic::Ordering::Relaxed);
+            chars::pull(&*self.g, &mut *rfresh, &Prog, &mut *rsw).expect("refmode pull");
+            chars::refmode::ON.store(false, core::sync::atomic::Ordering::Relaxed);
+            for si in 0..S {
+                let mut inc = chars::get(&self.d.view(), si).unwrap_or(ChEntry::ZERO);
+                let mut rfe = chars::get(&rfresh.view(), si).unwrap_or(ChEntry::ZERO);
+                (inc.r#gen, inc.changed, rfe.r#gen, rfe.changed) = (0, 0, 0, 0);
+                assert_eq!(inc, rfe, "normal != refmode at slot {si}");
+            }
+        }
     }
 
     fn with_undo(&mut self, mutate: impl FnOnce(&mut Self), check_mutated: impl FnOnce(&mut Self)) {
@@ -590,12 +676,16 @@ fn p2b_granted_loop_must_not_be_preempted_by_middle_independent() {
     );
 }
 
-/// 2c. CR 613.8b sink-loop preemption with ONLY RemoveAll (no keyword filters):
-/// H1 (granted "other creatures lose all abilities", ts=early) and H2 (granted
-/// "other creatures lose all abilities", ts=late) form a sink dependency loop,
-/// with independent Mid ("all creatures have flying", ts=mid) in between.
-/// CR 613.8b applies H1's RemoveAll BEFORE Mid (stripping H2), then Mid gives
-/// flying to both H1 and H2 (exact twin of dep_loop_preemption.rs).
+/// 2c. CR 613.8b + CR 113.10c: H1 (granted "other creatures lose all abilities"
+/// by Aura a1, ts=early), Mid ("all creatures have flying", ts=mid), and H2
+/// (granted "other creatures lose all abilities" by Aura a2, ts=late).
+/// Step by step from CR 613.7, 613.8a-c, 113.10c:
+/// 1. a1(early) grants R1(early) to h1.
+/// 2. R1(early) applies BEFORE Mid(mid) -> h2 loses existing abilities.
+/// 3. Mid(mid) applies -> h1 and h2 gain flying (h2 keeps flying).
+/// 4. a2(late) is an Enchantment Aura untouched by R1; by CR 113.10c its newer
+///    grant of R2(late) to h2 prevails over R1(early), and R2(late) then strips
+///    h1 (including Mid's flying on h1).
 #[test]
 fn p2c_granted_remove_all_loop_must_not_be_preempted_by_middle_independent() {
     let mut w = World::new();
@@ -606,12 +696,27 @@ fn p2c_granted_remove_all_loop_must_not_be_preempted_by_middle_independent() {
     let _mid = w.spawn(C_GIVE_FLY, 0); // independent middle ts
     let a2 = w.spawn(C_AURA_GRANT_HUSH, 0);
     w.attach(a2, h2); // R2 on h2 at late ts
-    w.sync_eq_rebuild();
-    assert!(!w.lost_all(h1), "h1 keeps its abilities");
-    assert!(w.lost_all(h2), "h2 loses its abilities to R1");
+    w.with_undo(
+        |w| w.destroy::<Undo>(a2, 0),
+        |w| {
+            assert!(!w.lost_all(h1));
+            assert!(w.kw(h1, kw::FLYING));
+            assert!(w.lost_all(h2));
+            assert!(w.kw(h2, kw::FLYING));
+        },
+    );
+    assert!(w.lost_all(h2), "R1(early) strips h2");
     assert!(
         w.kw(h2, kw::FLYING),
-        "CR 613.8b: R1 (ts early) must apply before Mid (ts mid) so Mid's flying stays on h2"
+        "CR 613.8b: R1(early) applies before Mid(mid) so Mid's flying stays on h2"
+    );
+    assert!(
+        w.lost_all(h1),
+        "CR 113.10c: unaffected Aura a2(late) grants R2(late) after R1(early), stripping h1"
+    );
+    assert!(
+        !w.kw(h1, kw::FLYING),
+        "CR 113.10c / 613.7: R2(late) applies after Mid(mid) and strips flying from h1"
     );
 }
 
@@ -935,4 +1040,335 @@ fn p9c_four_deep_l7c_misses_pt_reached_and_gives_wrong_pt() {
         }
         Err(other) => panic!("unexpected error: {other:?}"),
     }
+}
+
+/// Probe 10: Dependency between a granted static and a printed static in BOTH
+/// timestamp orders, across both Layer 6 and Layer 7c (CR 613.8a, 613.4c, 613.7).
+#[test]
+fn p10_granted_vs_printed_both_orders_l6_and_l7c() {
+    // 10a: L6 granted keyword reader + printed keyword giver + printed remover, both orders.
+    for granted_older in [true, false] {
+        let mut w = World::new();
+        let host = w.spawn(C_PLAIN, 0);
+        let target = w.spawn(C_PLAIN, 0);
+        let aura = if granted_older {
+            let a = w.spawn(C_AURA_GRANT_SHIELD, 0);
+            w.attach(a, host);
+            let _lose = w.spawn(C_LOSE_INDESTRUCTIBLE, 1);
+            let _fly = w.spawn(C_GIVE_FLY, 0);
+            a
+        } else {
+            let _fly = w.spawn(C_GIVE_FLY, 0);
+            let a = w.spawn(C_AURA_GRANT_SHIELD, 0);
+            w.attach(a, host);
+            let _lose = w.spawn(C_LOSE_INDESTRUCTIBLE, 1);
+            a
+        };
+        w.with_undo(
+            |w| w.destroy::<Undo>(aura, 0),
+            |w| {
+                assert!(w.kw(target, kw::FLYING));
+                assert!(!w.kw(target, kw::INDESTRUCTIBLE));
+            },
+        );
+        assert!(w.kw(target, kw::FLYING));
+        assert_eq!(
+            w.kw(target, kw::INDESTRUCTIBLE),
+            granted_older,
+            "granted_older={granted_older}: CR 613.8a waits past middle remover only when older than giver"
+        );
+    }
+
+    // 10b: L7c granted power>=3 reader vs printed +2/+0 pump, both timestamp orders.
+    for granted_older in [true, false] {
+        let mut w = World::new();
+        let host = w.spawn(C_PLAIN, 0);
+        let target = w.spawn(C_PLAIN, 0);
+        let pump = if granted_older {
+            let a = w.spawn(C_AURA_GRANT_SIZE_READ, 0);
+            w.attach(a, host);
+            w.spawn(C_PUMP_2_0, 0)
+        } else {
+            let p = w.spawn(C_PUMP_2_0, 0);
+            let a = w.spawn(C_AURA_GRANT_SIZE_READ, 0);
+            w.attach(a, host);
+            p
+        };
+        w.with_undo(
+            |w| w.destroy::<Undo>(pump, 0),
+            |w| assert_eq!(w.pt(target), (2, 2)),
+        );
+        assert_eq!(
+            w.pt(target),
+            (4, 3),
+            "granted_older={granted_older}: CR 613.8a L7c granted reader waits for printed pump"
+        );
+    }
+}
+
+/// Probe 11: A grant that takes away the ability that grants (CR 613.8a, 113.10b, 604.2).
+#[test]
+fn p11_grant_that_takes_away_granting_ability() {
+    // 11a: Creature with two statics (flying lord + self-grant RemoveAll):
+    // self-grant RemoveAll strips the creature before its flying lord applies.
+    let mut w = World::new();
+    let ally = w.spawn(C_PLAIN, 0);
+    let self_hush = w.spawn(C_SELF_HUSH_GRANTER, 0);
+    w.with_undo(
+        |w| w.destroy::<Undo>(self_hush, 0),
+        |w| assert!(!w.kw(ally, kw::FLYING)),
+    );
+    assert!(w.lost_all(self_hush));
+    assert!(
+        !w.kw(ally, kw::FLYING),
+        "CR 613.8a: granted self-RemoveAll strips source before sibling flying static applies"
+    );
+
+    // 11b: Creature g2 grants host h2 "other creatures lose all abilities", taking
+    // away both g1's older flying-granting ability and g2's own granting ability.
+    let mut w2 = World::new();
+    let ally2 = w2.spawn(C_PLAIN, 0);
+    let g1 = w2.spawn(C_GRANTER_CR, 0);
+    let h2 = w2.spawn(C_PLAIN, 1);
+    let g2 = w2.spawn(C_CR_GRANT_HUSH, 1);
+    w2.with_undo(
+        |w| w.destroy::<Undo>(g2, 1),
+        |w| {
+            assert!(!w.lost_all(g1));
+            assert!(w.kw(ally2, kw::FLYING));
+        },
+    );
+    assert!(!w2.lost_all(h2));
+    assert!(w2.lost_all(g1));
+    assert!(w2.lost_all(g2));
+    assert!(
+        !w2.kw(ally2, kw::FLYING),
+        "CR 613.8a: g1 waits for g2's granted RemoveAll which strips g1 before it grants"
+    );
+}
+
+/// Probe 12: Control changes flipping the host of a granted "other creatures you
+/// control" static and re-routing an older keyword-reading shield via L2 dependency
+/// (CR 613.1b, 613.8a, 611.3a).
+#[test]
+fn p12_control_changes_reroute_granted_static_and_dependent_shield() {
+    let mut w = World::new();
+    let host = w.spawn(C_PLAIN, 0);
+    let ally0 = w.spawn(C_PLAIN, 0);
+    let ally1 = w.spawn(C_PLAIN, 1);
+    let _s0 = w.spawn(C_SHIELD_ENCH, 0);
+    let _s1 = w.spawn(C_SHIELD_ENCH, 1);
+    let aura = w.spawn(C_AURA_GRANT_YOUR_FLY, 0);
+    w.attach(aura, host);
+    w.sync_eq_rebuild();
+    assert!(w.kw(ally0, kw::FLYING | kw::INDESTRUCTIBLE));
+    assert!(!w.kw(ally1, kw::FLYING));
+
+    // Seat 1 steals host -> granted static now reaches seat 1's ally1, and older s1 waits.
+    let steal1 = w.spawn(C_STEAL_AURA, 1);
+    w.attach(steal1, host);
+    w.with_undo(
+        |w| w.destroy::<Undo>(steal1, 1),
+        |w| {
+            assert!(w.kw(ally0, kw::FLYING | kw::INDESTRUCTIBLE));
+            assert!(!w.kw(ally1, kw::FLYING));
+        },
+    );
+    assert!(!w.kw(ally0, kw::FLYING));
+    assert!(w.kw(ally1, kw::FLYING | kw::INDESTRUCTIBLE));
+
+    // Seat 0 steals steal1 in L2 -> L2 dependency flips host back to seat 0.
+    let steal_back = w.spawn(C_STEAL_ENCH_S0, 0);
+    w.with_undo(
+        |w| w.destroy::<Undo>(steal_back, 0),
+        |w| {
+            assert!(!w.kw(ally0, kw::FLYING));
+            assert!(w.kw(ally1, kw::FLYING | kw::INDESTRUCTIBLE));
+        },
+    );
+    assert!(w.kw(ally0, kw::FLYING | kw::INDESTRUCTIBLE));
+    assert!(!w.kw(ally1, kw::FLYING));
+}
+
+/// Probe 13: Two equal timestamps — (a) global granter stamping two hosts at the
+/// exact same grant timestamp in a mutual RemoveAll loop; (b) two statics on one
+/// permanent sharing one timestamp where static 0 depends on static 1's grant
+/// (CR 613.7a, 613.8a, 613.8b).
+#[test]
+fn p13_equal_timestamps_on_granted_statics() {
+    // 13a: Global granter grants both h1 and h2 R_OTHER_HUSH at identical ts = grant_ts.
+    let mut w = World::new();
+    let h1 = w.spawn(C_PLAIN, 0);
+    let h2 = w.spawn(C_PLAIN, 1);
+    let global = w.spawn(C_GLOBAL_GRANT_HUSH, 0);
+    w.with_undo(
+        |w| w.destroy::<Undo>(global, 0),
+        |w| {
+            assert!(!w.lost_all(h1));
+            assert!(!w.lost_all(h2));
+        },
+    );
+    // Deterministic loop tie-break: h1 (slot 0, lower effect id) strips h2.
+    assert!(!w.lost_all(h1));
+    assert!(w.lost_all(h2));
+
+    // 13b: Single permanent with static 0 (flying -> indestructible) and static 1
+    // (grant other yours flying) at identical slot.timestamp: static 0 waits for static 1.
+    let mut w2 = World::new();
+    let ally = w2.spawn(C_PLAIN, 0);
+    let dual = w2.spawn(C_DUAL_STATIC, 0);
+    w2.with_undo(
+        |w| w.destroy::<Undo>(dual, 0),
+        |w| {
+            assert!(!w.kw(ally, kw::FLYING));
+            assert!(!w.kw(ally, kw::INDESTRUCTIBLE));
+        },
+    );
+    assert!(w2.kw(ally, kw::FLYING | kw::INDESTRUCTIBLE));
+}
+
+/// Probe 14: Four players with mutual granted loop, middle independent effect,
+/// Layer-2 control change, newer flying counter, and seat departure
+/// (CR 109.5, 613.1b, 613.8a, 613.8b, 800.4a).
+#[test]
+fn p14_four_players_mutual_loop_control_counter_and_departure() {
+    let mut w = World::new();
+    let target = w.spawn(C_FLY_TRAMPLE, 0);
+    let h1 = w.spawn(C_PLAIN, 1);
+    let h3 = w.spawn(C_PLAIN, 3);
+    let cr3 = w.spawn(C_PLAIN, 3);
+    let a0 = w.spawn(C_AURA_FLY_LOSE_TRAMPLE, 0);
+    w.attach(a0, h1); // S1 early
+    let _mid = w.spawn(C_GIVE_TRAMPLE, 1); // middle independent
+    let a2 = w.spawn(C_AURA_TRAMPLE_LOSE_FLY, 2);
+    w.attach(a2, h3); // S2 late
+    let steal2 = w.spawn(C_STEAL_AURA, 2);
+    w.attach(steal2, target);
+    let a3 = w.spawn(C_AURA_GRANT_SHIELD, 3);
+    w.attach(a3, h3);
+    w.sync_eq_rebuild();
+
+    // Without cr3's flying counter, mutual granted loop {S1, S2} around Mid is a sink SCC
+    // earlier than Mid -> S1(early) -> Mid(mid) -> S2(late) leaves target (flying=false, trample=true).
+    assert_eq!((w.kw(target, kw::FLYING), w.kw(target, kw::TRAMPLE)), (false, true));
+    assert!(!w.kw(cr3, kw::FLYING));
+
+    // Adding a newer flying counter on cr3 (CR 122.1b, 613.7c, 613.8a-b): S1 ("creatures with
+    // flying lose trample") now depends on cr3's counter, so {S1, S2} is no longer a sink SCC!
+    // Mid(mid) now applies BEFORE the counter and BEFORE {S1, S2}, flipping target to (true, false),
+    // while cr3 gets flying + indestructible from a3's granted shield. Undo restores (false, true).
+    w.with_undo(
+        |w| w.add_kw_counter::<Undo>(cr3, kw::FLYING),
+        |w| {
+            assert_eq!((w.kw(target, kw::FLYING), w.kw(target, kw::TRAMPLE)), (true, false));
+            assert!(w.kw(cr3, kw::FLYING | kw::INDESTRUCTIBLE));
+        },
+    );
+    assert_eq!((w.kw(target, kw::FLYING), w.kw(target, kw::TRAMPLE)), (false, true));
+
+    // Seat 2 leaves (CR 800.4a): steal2 ends (target returns to seat 0) while a2 stays on h3
+    // in this view-level test (SeatLeaves only sets Facts.left, leaving a2 live); views match rebuild.
+    w.with_undo(
+        |w| w.em_j::<Undo>(Event::new(K::SeatLeaves, 0).with_b(1u32 << 2), &[]),
+        |w| {
+            assert_eq!(chars::get(&w.d.view(), target).unwrap().controller(), 0);
+            assert_eq!((w.kw(target, kw::FLYING), w.kw(target, kw::TRAMPLE)), (false, true));
+        },
+    );
+    assert_eq!(chars::get(&w.d.view(), target).unwrap().controller(), 2);
+}
+
+/// Probe 15: Creature-granter RemoveAll loop around middle flying (CR 613.8b):
+/// unlike p2c (where Aura a2 is untouched by R1), here g1 and g2 are creatures
+/// granting R_OTHER_HUSH to their allies h1 and h2. {g1, g2} is a sink loop
+/// earlier than Mid -> g1 grants R1 -> R1 strips g2 and h2 before Mid -> g2
+/// never grants R2 -> Mid gives flying to every creature and h1 keeps abilities.
+#[test]
+fn p15_creature_granter_remove_all_loop_preemption() {
+    let mut w = World::new();
+    let h1 = w.spawn(C_PLAIN, 0);
+    let h2 = w.spawn(C_PLAIN, 1);
+    let g1 = w.spawn(C_CR_GRANT_HUSH, 0); // early: grants h1 R_OTHER_HUSH
+    let _mid = w.spawn(C_GIVE_FLY, 0); // middle: all creatures have flying
+    let g2 = w.spawn(C_CR_GRANT_HUSH, 1); // late: grants h2 R_OTHER_HUSH
+    w.with_undo(
+        |w| w.destroy::<Undo>(g1, 0),
+        |w| {
+            // Without g1, Mid(mid) gives flying first, then g2(late)'s R2 strips h1 (losing flying).
+            assert!(!w.lost_all(h2));
+            assert!(w.lost_all(h1));
+            assert!(!w.kw(h1, kw::FLYING));
+            assert!(w.kw(h2, kw::FLYING));
+        },
+    );
+    assert!(!w.lost_all(h1), "h1 keeps abilities because R1 stripped g2 before g2 could grant R2");
+    assert!(w.lost_all(h2), "R1 strips h2");
+    assert!(w.lost_all(g2), "R1 strips creature-granter g2");
+    assert!(w.kw(h1, kw::FLYING));
+    assert!(w.kw(h2, kw::FLYING), "CR 613.8b: R1(early) applies before Mid(mid)");
+}
+
+/// Probe 16: Wide (> 32 entries) Layer-6 dependency run with granted statics
+/// exercising layer_wide, fill_merged, and multi-word ce_done retirement
+/// (CR 613.8a, 613.8c).
+#[test]
+fn p16_wide_layer6_dependency_run_with_granted_static() {
+    let mut w = World::new();
+    let target = w.spawn(C_PLAIN, 0);
+    let eq = w.spawn(C_EQUIP, 0);
+    w.attach(eq, target);
+    let _shield = w.spawn(C_SHIELD_ENCH, 0);
+    for _ in 0..34 {
+        w.spawn(C_VIGIL_ENCH, 0);
+    }
+    let aura = w.spawn(C_AURA_EQ_FLY, 0);
+    w.attach(aura, eq);
+    w.with_undo(
+        |w| w.destroy::<Undo>(aura, 0),
+        |w| {
+            assert!(w.kw(target, kw::VIGILANCE));
+            assert!(!w.kw(target, kw::FLYING));
+            assert!(!w.kw(target, kw::INDESTRUCTIBLE));
+        },
+    );
+    assert!(w.kw(target, kw::VIGILANCE | kw::FLYING | kw::INDESTRUCTIBLE));
+}
+
+/// Probe 17: Equipment carrying a granted-flying Aura re-attaches from cr1 to
+/// cr2 (which carries an older granted lose-flying Aura), re-stamping the
+/// Equipment per CR 613.7e / 613.7a so flying now wins over lose-flying and
+/// an older shield waits; incremental indexes equal rebuild after attach and undo.
+#[test]
+fn p17_equipment_reattach_restamps_granted_static_over_older_lose_flying() {
+    let mut w = World::new();
+    let cr1 = w.spawn(C_PLAIN, 0);
+    let cr2 = w.spawn(C_PLAIN, 0);
+    let eq = w.spawn(C_EQUIP, 0);
+    w.attach(eq, cr1);
+    let _shield = w.spawn(C_SHIELD_ENCH, 0);
+    let aura_fly = w.spawn(C_AURA_EQ_FLY, 0);
+    w.attach(aura_fly, eq); // ts(aura_fly)
+    let lose_fly = w.spawn(C_AURA_GRANT_LOSE_FLY, 1);
+    w.attach(lose_fly, cr2); // ts(lose_fly) > ts(aura_fly)
+    w.sync_eq_rebuild();
+    assert!(w.kw(cr1, kw::FLYING | kw::INDESTRUCTIBLE));
+    assert!(!w.kw(cr2, kw::FLYING));
+
+    // Re-attach eq -> cr2: CR 613.7e gives eq a new timestamp > ts(lose_fly),
+    // and CR 613.7a gives eq's granted static max(ts(aura_fly), ts(eq)) = ts(eq).
+    w.with_undo(
+        |w| {
+            let ev = Event::new(K::Attach, 0)
+                .with_a(w.obj(eq))
+                .with_b(w.obj(cr2));
+            w.em_j::<Undo>(ev, &[]);
+        },
+        |w| {
+            assert!(!w.kw(cr1, kw::FLYING));
+            assert!(!w.kw(cr1, kw::INDESTRUCTIBLE));
+            assert!(w.kw(cr2, kw::FLYING | kw::INDESTRUCTIBLE));
+        },
+    );
+    assert!(w.kw(cr1, kw::FLYING | kw::INDESTRUCTIBLE));
+    assert!(!w.kw(cr2, kw::FLYING));
 }
