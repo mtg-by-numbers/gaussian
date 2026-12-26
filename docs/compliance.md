@@ -329,7 +329,8 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   `yes` and `no` leave the same state is answered (CR 608.2d); the case may name the sole opponent
   asked for tribute (CR 702.104a), an empty list at a copy's new target keeps the one it has
   (CR 707.10c), `payment auto` after a `begin_cast` already paid does nothing, and a payment by
-  hand takes a remaining cost leg that has one possible object (CR 601.2h);
+  hand takes a remaining cost leg that has one possible object (CR 601.2h), and so does a yes that ends the
+  case (CR 118.12);
 - a payment an action opens (CR 118.12) that the next action answers with no payment line, cancel or
   choice is made, as `payment auto` makes it; a choice that names an object makes a payment of
   mana first, since it answers what follows the payment (CR 603.12); so does one that names the
@@ -340,6 +341,12 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   engine asks in: modes, colours, target groups, shares, costs (CR 602.2b, 601.2b-h); a named cost object
   the engine never asks for is illegal unless it is the source itself; a mode number of "in any
   combination of colours" is one combination (CR 605.3b);
+- a boolean of the player who flipped a coin calls it, once for each coin (CR 705.2); the flip is random, so a
+  case whose result hangs on it is `rng:sha256-case-id`;
+- `false` where nothing is asked declines a "you may" there was nothing to take for, once for each spell or
+  ability that resolved since the last action that is no answer; `true` there is illegal (CR 608.2d);
+- the token something was attached to as it was created, and the one planeswalker token that got loyalty,
+  may be named where nothing is asked, once for each (CR 701.3a, 608.2d);
 - "you may reveal a card" as a land enters: 1 shows none and 2 shows the card; with no card to show nothing
   is asked, and 1 is then right if the hand holds no such card and the land entered tapped (CR 614.12);
 - a mandatory pick with one candidate, and the one candidate after a `true` of the same player, is
@@ -355,9 +362,10 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
 - an order of several triggers is held while each asks its targets, and the next is put after them
   (CR 603.3b, 603.3d);
 - the objects on offer are numbered from 1, the cards of `state` by alias and then what the game
-  created; the number after the last ends an optional pick, and any other is illegal (CR 608.2d);
+  created, in a list of numbers too; the number after the last ends an optional pick, and any other is illegal (CR 608.2d);
 - colours and printed options are numbered from 1; after each of "one or more" the word `true` leaves
-  the next to the following number and `false` ends the set; an amount is taken as written, and
+  the next to the following number and `false` ends the set; an amount is taken as written, but one to
+  pay counts from 1 for paying nothing, and the X of an offered mana cost is the number itself (CR 107.3); and
   `cancel decision` at an amount to pay pays 0; a colour set still open at the case's end is
   answered only when another answer would leave the same state (CR 105.3, 608.2d, 118.12);
 - where the suite words an answer unlike the engine's question it is translated: the defender of a
@@ -367,14 +375,15 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   first pile (CR 700.3); naming the card looked at says yes to acting on it (CR 608.2d);
 - an attack names one defender for each attacker (`[$a -> $walker, $b] at B`; an attacker without `->` attacks the `at` target); the defending players are each attacked player once, a planeswalker's controller standing for it (CR 508.1b, 508.5);
 - `choose ... = ordered [2, 1]` for a player's waiting triggers numbers them by their source: the creatures of the blocks just declared as they were declared, then the
-  cards of `state` by alias and then what the game created (abilities of one source in the engine's order), the last of the list resolving first (CR 603.3b);
+  cards of `state` by alias, those that have changed zones since after the others (CR 400.7), and then what the game created (abilities of one source in the engine's order), the last of the list resolving first (CR 603.3b);
 - the partner's alias names the melded permanent (CR 701.42a) and stays with the first card once they
   separate, the other card taking the next `$materialized_component_N` (CR 713.8); a `choose` that names
   the meld already made is accepted;
 - a list that puts cards on the top or the bottom of a library is one order and one identity epoch
   however many decisions the engine asks, and may name every card on offer (CR 401.4); single answers name
   the cards from the outer end inwards, the one left over innermost, and so does a list, but for cards from
-  another zone put on the bottom, which it names from the bottom card up;
+  another zone put on the bottom, which it names from the bottom card up; a look that exiles cards is no scry (CR 701.22a): what goes back is
+  named from the outer end too;
 - `true` at an optional pick with one card on offer takes that card, unless the case goes on to name or number a
   pick (CR 608.2d); an activation that names fewer targets than it needs is illegal unless the case goes on to
   choose them (CR 602.2b, 601.2c);

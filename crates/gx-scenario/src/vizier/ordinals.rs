@@ -61,6 +61,24 @@ impl Driver<'_> {
         Some(rows.into_iter().map(|r| r.3).collect())
     }
 
+    /// The engine's places, from 1, of the objects a list of numbers names at the open pick:
+    /// the list counts them in the same order as a single number does.
+    pub(super) fn offered_ordinals(&mut self, given: &[u32]) -> Result<Vec<u32>, Refusal> {
+        let Some(p) = self.pending_choice()? else {
+            return Ok(given.to_vec());
+        };
+        let Some(order) = self.suite_order(&p) else {
+            return Ok(given.to_vec());
+        };
+        let place = |n: u32| {
+            let code = order.get(n.checked_sub(1)? as usize)?;
+            let at = p.choices.iter().position(|c| c == code)?;
+            u32::try_from(at + 1).ok()
+        };
+        // A number past the list stays as it is, for the pick to refuse.
+        Ok(given.iter().map(|&n| place(n).unwrap_or(n)).collect())
+    }
+
     /// The answer the suite's number `n` gives at a pick of objects, with the
     /// slot it names: `Ok(None)` when `p` is none. The number after the last
     /// card ends an optional look at a library (CR 701.22a, 701.25a); any other that names

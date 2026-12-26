@@ -310,3 +310,29 @@ fn a_token_that_took_a_freed_slot_is_named_by_its_arena_order_mid_case() {
         ],
     );
 }
+
+/// Instant that creates two 1/1 creature tokens.
+const TWO_TOKENS: &str = "5b2364d7-a811-4595-a1b4-224c70555ffa";
+
+/// The suite numbers the tokens still there: once the first is gone its name is the
+/// next one's, for a target as for the source of an ability. With none left the name
+/// is nobody's.
+#[test]
+fn the_name_of_a_token_that_is_gone_passes_to_the_next() {
+    if !have_release() {
+        return;
+    }
+    let mut st = "mana A = { white: 1, red: 3, colorless: 1 };\n".to_owned();
+    st += &card(TWO_TOKENS, "two", "A", "hand", "");
+    for jab in ["j1", "j2", "j3"] {
+        st += &card(JAB, jab, "A", "hand", "");
+    }
+    let one = "A cast $two; A cast $j1 targeting $created_token_1;";
+    let both = format!("{one} A cast $j2 targeting $created_token_1;");
+    let out = ok(&st, one, &["$j1.zone = A.graveyard"]);
+    assert!(out.contains("$created_token_1.power"), "{out}");
+    let out = ok(&st, &both, &["$j2.zone = A.graveyard"]);
+    assert!(!out.contains("$created_token_1."), "{out}");
+    let (code, out) = once(&st, &format!("{both} A cast $j3 targeting $created_token_1;"));
+    assert_ne!(code, Code::Legal, "{out}");
+}

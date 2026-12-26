@@ -9,7 +9,7 @@ use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::case::{Act, PickList, Target};
 
 /// Whether `a` answers a question of the engine's.
-fn answers(a: &Act) -> bool {
+pub(super) fn answers(a: &Act) -> bool {
     matches!(
         a,
         Act::Choose { .. }
