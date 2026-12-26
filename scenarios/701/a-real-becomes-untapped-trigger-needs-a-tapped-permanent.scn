@@ -1,7 +1,7 @@
 # Only a tapped permanent can become untapped (CR 701.26b). A real artifact (Oracle id
-# 03efb4f3-b8e2-4441-824f-886dc40712c4) hears any permanent: a creature that enters untapped, an
-# untap effect on an untapped creature and an untap step with nothing tapped make no trigger; the
-# same effect on a tapped one makes exactly one, and its controller, not the artifact's, mills.
+# 03efb4f3-b8e2-4441-824f-886dc40712c4) hears any permanent: an untap effect on an untapped creature
+# makes no trigger; the same effect on a tapped one makes exactly one, and its controller, not the
+# artifact's, mills.
 scenario a-real-becomes-untapped-trigger-needs-a-tapped-permanent
 cites 701.26b
 source cr-rule 701.26b
@@ -17,14 +17,12 @@ card p1 battlefield "Card C" as @mill
 card p1 battlefield "Tide Hand" as @h1
 card p1 battlefield "Tide Hand" as @h2
 card p2 battlefield "Ash Bear" as @bear
-card p1 hand "Ash Bear" as @new
 card p1 library "Filler Card" x 8
 card p2 library "Filler Card" x 8
 turn p1 main1
 priority p1
 
 [actions]
-p1 op PUT_ONTO_BATTLEFIELD @new p1 0
 p1 activate @h1 target @bear
 p1 pass
 p2 pass

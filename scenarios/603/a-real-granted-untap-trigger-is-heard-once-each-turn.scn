@@ -11,7 +11,6 @@ format duel
 tag trigger status oracle
 def "Vine Veil" oracle f8cebb33-9235-4f63-8171-15af8b8e1436
 def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
-def "Tide Hand" oracle 22c044ad-77d7-4c93-953d-e2daa9686ff7
 
 [setup]
 card p1 battlefield "Ash Bear" as @bear tapped
