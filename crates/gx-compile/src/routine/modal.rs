@@ -18,7 +18,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../docs/hld/05-cast-resolve.md) "Modes and their targets"; module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Compiled, Text, sacrifice::ThisWay};
+use super::{Compiled, Text, results::ThisWay};
 use crate::filter::Refusal;
 use gx_ir::effect::Body;
 use gx_ir::modal::{MAX_MODES, Modal};

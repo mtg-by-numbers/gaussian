@@ -76,7 +76,7 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         // moved it (`routine::sacrifice::capture`).
         // CR 608.2h, 701.8a: a destroy's read is folded after the move over the
         // members it destroyed, each as it last existed (`ThisWay::lki_of`).
-        Expr::Sum(p, ObjSet::Moved(k)) => match super::sacrifice::moved_prop(*k, *p, t) {
+        Expr::Sum(p, ObjSet::Moved(k)) => match super::results::moved_prop(*k, *p, t) {
             Err(_) if t.this_way.lki_of(*k) => {
                 super::mill_this_way::read_before(Some(("ADD", *p)), *k, &Filter::Any, c, t)
             }

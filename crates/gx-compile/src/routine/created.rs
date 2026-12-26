@@ -161,7 +161,7 @@ pub(super) fn branch_lines(
         effects: list.to_vec(),
         ..gx_ir::effect::Body::default()
     };
-    let outer = core::mem::replace(&mut t.this_way, super::sacrifice::ThisWay::new(&body));
+    let outer = core::mem::replace(&mut t.this_way, super::results::ThisWay::new(&body));
     let done = mode_lines(list, c, t);
     t.this_way = outer;
     done

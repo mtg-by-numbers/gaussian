@@ -40,6 +40,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
+use super::results::{self, fact};
 use super::{
     Compiled, Text, emit_choose_hand_word, filter_ref, filter_ref_regs, player, resolve_obj,
     sacrifice,
@@ -184,25 +185,20 @@ pub(super) fn order_moved(
     if !in_s0 || sacrifice::names_set(t, 1) || crate::toggle::on("library-set-no-order") {
         return Ok(());
     }
-    let at = t.this_way.at;
-    let read = t.this_way.moves.iter().position(|m| m.0 == at && m.1 == 0);
-    let keep = match read {
-        Some(_) => match (2..sacrifice::MAX_SET).find(|&i| !sacrifice::names_set(t, i)) {
-            Some(k) => Some(k),
-            None => return Ok(()),
-        },
-        None => None,
-    };
-    if let Some(k) = keep {
+    let keep = if results::has_set_in(t, 0) {
+        let Some(k) = (2..sacrifice::MAX_SET).find(|&i| !sacrifice::names_set(t, i)) else {
+            return Ok(());
+        };
         t.lines.push(format!("SET_OP s{k}, s0, #1"));
-    }
+        Some(k)
+    } else {
+        None
+    };
     let seat = player(owner, t)?;
     let r = t.reg()?;
     order_kept(zone, (0, keep), &seat, r, c, t)?;
-    if let (Some(i), Some(k)) = (read, keep)
-        && let Some(m) = t.this_way.moves.get_mut(i)
-    {
-        *m = (at, k, t.lines.len());
+    if let Some(k) = keep {
+        results::moved_to(t, 0, k);
     }
     Ok(())
 }
@@ -268,17 +264,18 @@ fn own_cards(
         return other_hand(x, (x.player, mode), filter, gather, c, t);
     }
     // CR 608.2c: "a creature card from among the cards milled this way".
+    let yours = |k| x.player == PlayerRef::You && results::facts(k, t) & fact::YOURS != 0;
     let (zone, filter, milled) = match &x.set {
         ObjSet::Zone { zone, filter, .. } => (*zone, filter, None),
-        ObjSet::MovedWhere(k, f) if x.player == PlayerRef::You && t.this_way.yours(*k) => {
-            (Zone::Graveyard, &**f, Some(sacrifice::moved_reg(*k, t)?))
+        ObjSet::MovedWhere(k, f) if yours(*k) => {
+            (Zone::Graveyard, &**f, Some(results::moved_reg(*k, t)?))
         }
-        ObjSet::Moved(k) if x.player == PlayerRef::You && t.this_way.yours(*k) => (
+        ObjSet::Moved(k) if yours(*k) => (
             Zone::Graveyard,
             &Filter::Any,
-            Some(sacrifice::moved_reg(*k, t)?),
+            Some(results::moved_reg(*k, t)?),
         ),
-        ObjSet::MovedWhere(..) | ObjSet::MovedBefore(..) => return Err(sacrifice::THIS_WAY.into()),
+        ObjSet::MovedWhere(..) | ObjSet::MovedBefore(..) => return Err(results::THIS_WAY.into()),
         ObjSet::Held => return Err("engine:held set".into()),
         _ => return Err("engine:choose cards set".into()),
     };

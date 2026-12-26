@@ -27,7 +27,7 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::targets::{self, Seen};
-use super::{Compiled, Text, amount, filter_ref};
+use super::{Compiled, Text, amount, filter_ref, results};
 use crate::filter::Refusal;
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Effect, TargetBase, TargetKind};
@@ -310,7 +310,7 @@ pub(super) fn keep(
             continue;
         }
         // A property of a permanent is read as it last existed (`sacrifice::capture`).
-        if usize::from(k) != i || (property && !t.this_way.is_milled(k)) {
+        if usize::from(k) != i || (property && results::facts(k, t) & results::fact::MILLED == 0) {
             continue;
         }
         let r = amount(&v, c, t)?;
