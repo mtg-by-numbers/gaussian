@@ -75,8 +75,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::EnchantedReadIsController,
-        &["508.1b"],
-        &["a-curses-that-player-is-the-enchanted-player"],
+        &["608.2h"],
+        &["a-real-aura-on-a-player-still-creates-tokens-after-leaving"],
     ),
     (
         M::StaticHostUnread,

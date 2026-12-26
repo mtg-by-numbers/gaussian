@@ -189,6 +189,12 @@ impl Program for OracleBook {
             .map(|a| self.mutate_ability(a))
     }
 
+    fn printed_ability_masks(&self, card: u16, face: u8) -> Option<([u8; 3], u8)> {
+        (self.mutation == Mutation::None)
+            .then(|| self.book.printed_ability_masks(card, face))
+            .flatten()
+    }
+
     fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>> {
         self.book
             .ability_by_routine(routine)

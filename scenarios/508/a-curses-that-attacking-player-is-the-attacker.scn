@@ -1,10 +1,10 @@
 # A real Aura that enchants a player (Oracle id dc66dbed-f979-4ad1-b5f9-08538886167f)
-# asks the enchanted player, not its controller, "that player" of a creature
-# attacking them (CR 508.1b, 303.4, 701.3a, 508.3b, 603.2): p1 enchants p3, p2 attacks p3,
-# and p3 chooses to create a tapped Zombie for p3.
-scenario a-curses-that-player-is-the-enchanted-player
-cites 508.1b
-source cr-rule 508.1b
+# asks "that attacking player", the player who attacks the enchanted player, and
+# neither its controller nor the enchanted player (CR 508.3e, 303.4, 603.2): p1
+# enchants p3, p2 attacks p3, and p2 chooses to create a tapped Zombie of their own.
+scenario a-curses-that-attacking-player-is-the-attacker
+cites 508.3e
+source cr-rule 508.3e
 seats 4
 format commander
 tag combat attack trigger attach oracle multiplayer
@@ -47,11 +47,12 @@ p4 pass
 p1 pass
 
 [expect]
-decision p3 choose
+decision p2 choose
 
 [actions]
-p3 choose yes
+p2 choose yes
 
 [expect]
-count p3 battlefield 1
+count p2 battlefield 2
+count p3 battlefield 0
 count p1 battlefield 1

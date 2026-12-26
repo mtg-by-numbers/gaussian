@@ -41,7 +41,7 @@ mod merge;
 mod play;
 mod suspect;
 use grant::{grant_part, granted_keyword, with_more};
-pub(crate) use play::play_cards;
+pub(crate) use play::{play_cards, spell_kind};
 mod live;
 use dynamic::{DynPump, has_double, load_size, operand, x_pump};
 
@@ -104,6 +104,10 @@ pub const CAST_MAY: u16 = 2;
 pub const CAST_ONE: u16 = 64;
 /// `CAST`'s `b` bit: any number, one pick list per cast (`gx_core::exec::cast_flag::ANY`; CR 107.1c).
 pub const CAST_ANY: u16 = 8;
+/// `CAST`'s `b` bit: only a face that is an instant or sorcery (`gx_core::exec::cast_flag::SPELL_FACE`; CR 601.3e).
+pub const CAST_SPELL_FACE: u16 = 1024;
+/// `CAST`'s `b` bit: no face that is an instant or sorcery (`gx_core::exec::cast_flag::PERMANENT_FACE`; CR 601.3e).
+pub const CAST_PERMANENT_FACE: u16 = 2048;
 
 /// The registers an X pump's two numbers are loaded into just before its
 /// `ADD_EFFECT`, which copies them into the record (CR 611.2d): the last
