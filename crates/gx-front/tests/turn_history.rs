@@ -222,7 +222,7 @@ fn a_life_loss_other_than_at_least_one_refuses() {
             r#""args":2,"kind":"Constant""#,
         ),
         (r#""ThisTurn""#, r#""ThisCombat""#),
-        (r#""LosesLife""#, r#""GainsLife""#),
+        (r#""LosesLife""#, r#""Discards""#),
         (r#""args":0,"kind":"Bound"}"#, r#""args":1,"kind":"Bound"}"#),
     ] {
         assert!(base.contains(from), "{from}");
@@ -231,6 +231,10 @@ fn a_life_loss_other_than_at_least_one_refuses() {
             "{to} must refuse"
         );
     }
+    assert_eq!(
+        lower(&base.replacen(r#""LosesLife""#, r#""GainsLife""#, 1)),
+        Ok(Cond::OpponentHistory(History::LifeGained, Cmp::Ge, Num::Fixed(1)))
+    );
 }
 
 /// CR 700.4, 110.1: the zone-change history counts lower only for a creature
@@ -255,7 +259,7 @@ fn a_zone_change_history_lowers_only_its_two_shapes() {
         (died, r#""Occurrences""#, r#""TotalAmount""#),
         (died, r#""ThisTurn""#, r#""ThisCombat""#),
         (entered, r#""from":null"#, r#""from":"Graveyard""#),
-        (entered, r#""AbilityController""#, r#""EventSubject""#),
+        (entered, r#""AbilityController""#, r#""TargetPlayer""#),
     ] {
         assert!(base.contains(from), "{from}");
         assert!(
@@ -281,7 +285,7 @@ fn a_death_under_your_control_lowers_to_the_controllers_tally() {
     );
     assert_eq!(lower(base), Ok(Num::Expr(Box::new(want))));
     for (from, to) in [
-        (r#""AbilityController""#, r#""EventSubject""#),
+        (r#""AbilityController""#, r#""TargetPlayer""#),
         (r#""ControlledBy""#, r#""OwnedBy""#),
         (r#""Graveyard""#, r#""Exile""#),
     ] {
@@ -306,7 +310,7 @@ fn a_creature_entering_under_your_control_lowers_to_the_controllers_tally() {
     let want = Expr::TurnHistory(PlayerSet::One(PlayerRef::You), History::CreatureEntered);
     assert_eq!(lower(base), Ok(Num::Expr(Box::new(want))));
     for (from, to) in [
-        (r#""AbilityController""#, r#""EventSubject""#),
+        (r#""AbilityController""#, r#""TargetPlayer""#),
         (r#""from":null"#, r#""from":"Graveyard""#),
         (r#""Battlefield""#, r#""Graveyard""#),
     ] {
@@ -683,5 +687,52 @@ fn the_real_faces_read_left_graveyard_this_turn() {
         let Some(r) = real(id) else { return };
         let l = r.unwrap_or_else(|why| panic!("{id}: {why:?}"));
         assert!(format!("{:?}", l.card.abilities).contains("LeftGraveyard"), "{id}");
+    }
+}
+
+/// CR 121.2, 119.9, 601.2f, 601.2i, 700.4: expanded turn-history shapes
+/// (opponent draws/life-gain/creature-entry, zero-occurrence life loss,
+/// any-permanent departure, "another spell" in Casting/Spell/Triggered, and
+/// "another died/entered" on battlefield triggers) lower cleanly.
+#[test]
+fn expanded_turn_history_shapes_lower() {
+    let lower_cond = |s: &str| lower::flow::condition(&json::parse(s.as_bytes()).expect("parses"));
+    let lower_num = |s: &str| lower::filter::number(&json::parse(s.as_bytes()).expect("parses"));
+    // Zero occurrences of life loss -> LifeLost == 0 (CR 119.10).
+    let no_loss = r#"{"kind":"Compare","args":{"left":{"kind":"EventHistory","args":{"event":{"Player":{"event":"LosesLife","objects":null,"players":{"kind":"One","args":{"kind":"AbilityController"}}}},"measure":"Occurrences","window":"ThisTurn"}},"test":{"kind":"Compare","args":{"comparison":"Equal","value":{"kind":"Constant","args":0}}}}}"#;
+    assert_eq!(
+        lower_cond(no_loss),
+        Ok(Cond::Compare(
+            Num::Expr(Box::new(Expr::TurnHistory(
+                PlayerSet::One(PlayerRef::You),
+                History::LifeLost
+            ))),
+            Cmp::Eq,
+            Num::Fixed(0),
+        ))
+    );
+    // Any permanent left the battlefield this turn -> TurnHistory(All, LeftBattlefield).
+    let any_left = r#"{"kind":"EventHistory","args":{"event":{"Object":{"event":"LeavesBattlefield","objects":{"kind":"Any"}}},"measure":"Occurrences","window":"ThisTurn"}}"#;
+    assert_eq!(
+        lower_num(any_left),
+        Ok(Num::Expr(Box::new(Expr::TurnHistory(
+            PlayerSet::All,
+            History::LeftBattlefield
+        ))))
+    );
+    // Opponent drew >= 3 cards this turn -> OpponentHistory(Draws, Ge, 3).
+    let opp_draws = r#"{"kind":"ExistsPlayer","args":{"binding":0,"players":{"kind":"OpponentsOf","args":{"kind":"AbilityController"}},"condition":{"kind":"Compare","args":{"left":{"kind":"EventHistory","args":{"event":{"Player":{"event":"Draws","objects":null,"players":{"kind":"One","args":{"kind":"Bound","args":0}}}},"measure":"Occurrences","window":"ThisTurn"}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":3}}}}}}}"#;
+    assert_eq!(
+        lower_cond(opp_draws),
+        Ok(Cond::OpponentHistory(History::Draws, Cmp::Ge, Num::Fixed(3)))
+    );
+    // Real faces unlocked across spell/zone/life/event history.
+    for id in [
+        "3f6101a5", "4ac8c118", "763882f9", "9355db6e", "c47caa45", "d3ce7c83", "cfc7cef7",
+        "259efd92", "25f5cca6", "c8fedb0e", "1bd26692", "3771c0d7", "41353001", "f86b9a01",
+        "90076bf5", "4e215ede", "25a63171", "1abcdddd",
+    ] {
+        let Some(r) = real(id) else { return };
+        r.unwrap_or_else(|why| panic!("{id}: {why:?}"));
     }
 }

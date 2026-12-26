@@ -564,3 +564,35 @@ fn left_graveyard_history_compiles_with_gated_read_bit() {
     assert_eq!(compiled.casting.records[0].subtype, tally::LEFT_GRAVEYARD);
     assert_ne!(compiled.tally_clamp().reads() & (1 << tally::LEFT_GRAVEYARD), 0);
 }
+
+/// CR 603.4, 500.4: `WatchedBy` and `TurnHistory` for `PlayerRef::EventSubject`
+/// compile to `GET_TALLY` of `ctx.event_player` and `EVENT_SEAT` on trigger rows.
+#[test]
+fn event_subject_watched_and_turn_history_compile_with_event_seat() {
+    use gx_compile::layout::trigger_row;
+    use gx_ir::ability::TriggerEvent as E;
+    let st = Subtypes::default();
+    let watched = Expr::WatchedBy {
+        who: PlayerSet::One(PlayerRef::EventSubject),
+        edge: WatchEdge::Entered,
+        filter: Box::new(Filter::Type(gx_ir::filter::CardType::Land)),
+    };
+    let cond = Cond::Compare(Value::Expr(Box::new(watched)), Cmp::Ge, Value::Fixed(2));
+    let ev = E::ZoneChange {
+        from: None,
+        to: gx_ir::filter::Zone::Battlefield,
+        objects: Filter::Type(gx_ir::filter::CardType::Land),
+    };
+    let row = trigger_row(&ev, &intervening(cond), &st).expect("event-subject watch trigger compiles");
+    assert_eq!(row.watches.len(), 1);
+    assert_eq!(
+        row.cond,
+        spell::turn_history(tally::watch_local(0) | tally::EVENT_SEAT, gxcmp::GE, 2)
+    );
+    let lost = Expr::TurnHistory(PlayerSet::One(PlayerRef::EventSubject), History::LifeLost);
+    let lost_cond = Cond::Compare(Value::Expr(Box::new(lost)), Cmp::Ge, Value::Fixed(1));
+    assert_eq!(
+        trigger_cond(&intervening(lost_cond), &st).expect("life-lost trigger row"),
+        spell::turn_history(tally::LIFE_LOST | tally::EVENT_SEAT, gxcmp::GE, 1)
+    );
+}

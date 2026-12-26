@@ -176,6 +176,13 @@ pub(in crate::routine) fn watched_by(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
+    if let PlayerSet::One(r @ PlayerRef::EventSubject) = who {
+        let id = watch(edge, f, c, t)?;
+        let seat = super::super::player(r, t)?;
+        let d = t.reg()?;
+        t.lines.push(format!("GET_TALLY r{d}, {seat}, #{id}"));
+        return Ok(format!("r{d}"));
+    }
     if !matches!(who, PlayerSet::All | PlayerSet::Opponents(PlayerRef::You)) {
         return Err("engine:watched filter over those players".into());
     }
@@ -252,7 +259,7 @@ pub(in crate::routine) fn opponents_attacked(
 /// creature died this turn", "if an opponent lost life this turn". Any other
 /// condition refuses.
 pub(in crate::routine) fn row(k: &Cond) -> Result<spell::Cond, Refusal> {
-    row_for(k, false)
+    row_for(k, true)
 }
 
 /// As [`row`], admitting `PlayerRef::EventSubject` tallies (`tally::EVENT_SEAT`)
@@ -295,6 +302,7 @@ pub(crate) fn row_for(k: &Cond, allow_actor: bool) -> Result<spell::Cond, Refusa
     if let Expr::WatchedBy { who, .. } = &**e {
         let (flag, once) = match who {
             PlayerSet::All => (tally::EVERY_SEAT, true),
+            PlayerSet::One(PlayerRef::EventSubject) if allow_actor => (tally::EVENT_SEAT, true),
             PlayerSet::Opponents(PlayerRef::You) => (
                 tally::ANY_OPPONENT,
                 matches!((op, n), (Cmp::Ge, 1) | (Cmp::Gt, 0)),
@@ -344,7 +352,9 @@ pub(in crate::routine) fn compares(l: &Value, r: &Value, c: &mut Compiled, t: &T
     let direct = |v: &Value, c: &mut Compiled| match v {
         Value::Expr(e) => match &**e {
             Expr::TurnHistory(p, h) => Some(read(p, *h).map(|(id, _)| id).ok()),
-            Expr::Watched { edge, filter } => Some(watch(*edge, filter, c, t).ok()),
+            Expr::Watched { edge, filter } | Expr::WatchedBy { edge, filter, .. } => {
+                Some(watch(*edge, filter, c, t).ok())
+            }
             _ => None,
         },
         _ => None,

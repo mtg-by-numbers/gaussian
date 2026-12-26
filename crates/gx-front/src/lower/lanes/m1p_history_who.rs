@@ -31,6 +31,10 @@ fn control(v: &Value, who: &str) -> bool {
         && kind(args(args(v))) == Some("AbilityController")
 }
 
+fn control_event_subject(v: &Value) -> bool {
+    kind(v) == Some("ControlledBy") && kind(args(v)) == Some("One") && kind(args(args(v))) == Some("EventSubject")
+}
+
 /// `v` is `OwnedBy(All)`.
 fn owned_by_any(v: &Value) -> bool {
     kind(v) == Some("OwnedBy") && kind(args(v)) == Some("All")
@@ -74,31 +78,41 @@ pub(super) fn watched_by(edge: WatchEdge, o: &Value) -> Result<Expr, Refusal> {
     };
     let who = |w| parts.iter().filter(|p| control(p, w)).count();
     let (you, opp) = (who("One"), who("OpponentsOf"));
+    let ev = parts.iter().filter(|p| control_event_subject(p)).count();
     let any_owner = parts.iter().any(owned_by_any);
-    // Only an entry or a death is read of opponents or with an owner clause;
+    // Only an entry or a death is read of opponents, event subjects, or with an owner clause;
     // attacks read the controller's own or every player's declared attackers.
-    if you + opp > 1
+    if you + opp + ev > 1
         || parts.iter().filter(|p| kind(p) == Some("AnyOf")).count() > 1
-        || (edge == WatchEdge::Attacked && (opp != 0 || any_owner))
+        || (edge == WatchEdge::Attacked && (opp != 0 || ev != 0 || any_owner))
     {
         return Err(refuse());
     }
     let rest: Vec<&Value> = parts
         .iter()
-        .filter(|p| !control(p, "One") && !control(p, "OpponentsOf") && !owned_by_any(p))
+        .filter(|p| !control(p, "One") && !control(p, "OpponentsOf") && !control_event_subject(p) && !owned_by_any(p))
         .collect();
-    if rest.is_empty() || !rest.iter().all(|p| watch_part(p)) {
+    if (rest.is_empty() && !any_owner) || !rest.iter().all(|p| watch_part(p)) {
         return Err(refuse());
     }
     let mut fs = Vec::with_capacity(rest.len());
     for p in rest {
         fs.push(crate::lower::filter::filter(p)?);
     }
-    let filter = Box::new(if fs.len() == 1 { fs.remove(0) } else { Filter::AllOf(fs) });
-    Ok(match (you, opp) {
-        (1, _) => Expr::Watched { edge, filter },
-        (_, 1) => Expr::WatchedBy {
+    let filter = Box::new(match fs.len() {
+        0 => Filter::Any,
+        1 => fs.remove(0),
+        _ => Filter::AllOf(fs),
+    });
+    Ok(match (you, opp, ev) {
+        (1, _, _) => Expr::Watched { edge, filter },
+        (_, 1, _) => Expr::WatchedBy {
             who: PlayerSet::Opponents(PlayerRef::You),
+            edge,
+            filter,
+        },
+        (_, _, 1) => Expr::WatchedBy {
+            who: PlayerSet::One(PlayerRef::EventSubject),
             edge,
             filter,
         },
@@ -112,9 +126,9 @@ pub(super) fn watched_by(edge: WatchEdge, o: &Value) -> Result<Expr, Refusal> {
 
 /// `v` is the controller or one chosen target: the players whose this-turn
 /// tally an amount reads. Any other reference keeps its refusal.
-fn tally_player(v: &Value) -> Result<PlayerRef, Refusal> {
+pub(super) fn tally_player(v: &Value) -> Result<PlayerRef, Refusal> {
     match crate::lower::filter::player_ref(v)? {
-        r @ (PlayerRef::You | PlayerRef::Target(_)) => Ok(r),
+        r @ (PlayerRef::You | PlayerRef::Target(_) | PlayerRef::EventSubject | PlayerRef::Bound(_)) => Ok(r),
         _ => Err(shape("history players")),
     }
 }

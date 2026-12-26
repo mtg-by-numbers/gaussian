@@ -27,12 +27,13 @@
 //!   controller of the source's host (`m1_z4`'s static condition), is not
 //!   this shape.
 
-use super::super::filter::{comparison, number, relation_of, set};
+use super::super::filter::{comparison, number, player_ref, relation_of, set};
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::{Refusal, args, empty, kind, null, shape};
-use gx_ir::ability::{ActCond, Limits};
+use gx_ir::ability::{Ability, ActCond, Limits, Step};
 use gx_ir::arith::{Expr, History};
+use gx_ir::effect::Counter;
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::flow::{Cond, Measure};
 use gx_ir::value::{Cmp, Value as Num};
@@ -48,6 +49,7 @@ pub const KINDS: &[&str] = &[
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
 pub const HOOKS: Hooks = Hooks {
+    ability: Some(ability),
     limits: Some(limits),
     number: Some(opponents_with_more),
     exempt: Some(exempt),
@@ -88,6 +90,9 @@ fn counted(s: &ObjSet) -> Result<Filter, Refusal> {
     let mut all = vec![Filter::Zone(*zone), filter.clone()];
     if let Some(p) = players {
         match relation_of(*p) {
+            Some(r @ Relation::You) if *zone == Zone::Battlefield => {
+                all.insert(1, Filter::Controller(r))
+            }
             Some(r @ Relation::You) => all.push(Filter::Owner(r)),
             _ => return Err(shape("measure players")),
         }
@@ -221,14 +226,23 @@ fn opponent_form(bound: &Value, cond: &Value) -> Result<Cond, Refusal> {
     if kind(cond) == Some("PlayerIsActive") {
         return super::m1p_history::opponent_active(bound, cond);
     }
-    // CR 122.1f, 102.2: "an opponent has N or more poison counters" (corrupted).
+    // CR 122.1f, 102.2: "an opponent has N or more poison counters" (corrupted)
+    // or "an opponent is poisoned".
     if kind(cond) == Some("Compare") && kind(field(args(cond), "left")) == Some("CountCounters") {
         return opponent_counters(bound, cond);
+    }
+    if bound_poisoned(bound, cond) {
+        return Ok(Cond::OpponentCounters(Counter::Poison, Cmp::Ge, Num::Fixed(1)));
     }
     if let Some(c) = opponent_count(bound, cond)? {
         return Ok(c);
     }
     measure(bound, cond).map(Cond::OpponentHasMore)
+}
+
+fn bound_poisoned(bound: &Value, cond: &Value) -> bool {
+    let p = field(args(cond), "player");
+    bound.int().is_some_and(|b| kind(cond) == Some("PlayerState") && field(args(cond), "state").str() == Some("Poisoned") && kind(p) == Some("Bound") && args(p).int() == Some(b))
 }
 
 /// A count of a bound player's objects compared with a constant that does not
@@ -276,7 +290,7 @@ pub(crate) fn bound_player_count(
         (Zone::Hand, Some(_)) if !matches!(filter, Filter::Any | Filter::Card) => {
             return Err(shape("exists player hand filter"));
         }
-        (Zone::Hand | Zone::Graveyard, Some(_)) => {}
+        (Zone::Hand | Zone::Graveyard | Zone::Battlefield, Some(_)) => {}
         (Zone::Battlefield, None) if controlled(filter) => {}
         _ => return Err(shape("exists player zone")),
     }
@@ -311,6 +325,9 @@ pub(crate) fn opponent_counters_exists(c: &Value) -> Option<Result<Cond, Refusal
         return None;
     }
     let cond = field(a, "condition");
+    if bound_poisoned(field(a, "binding"), cond) {
+        return Some(Ok(Cond::OpponentCounters(Counter::Poison, Cmp::Ge, Num::Fixed(1))));
+    }
     if kind(cond) != Some("Compare") || kind(field(args(cond), "left")) != Some("CountCounters") {
         return None;
     }
@@ -481,6 +498,23 @@ fn exempt(a: &Value, k: &str) -> bool {
             && has_crime_test(a))
         || (matches!(k, "Condition::PlayerState" | "PlayerState::Descended")
             && has_descended_test(a))
+        || exempt_extra(a, k)
+}
+
+fn has_state_test(v: &Value, state: &str) -> bool {
+    (kind(v) == Some("PlayerState") && field(args(v), "state").str() == Some(state) && player_ref(field(args(v), "player")).is_ok())
+        || match v {
+            Value::Arr(a) => a.iter().any(|x| has_state_test(x, state)),
+            Value::Obj(m) => m.iter().any(|(_, x)| has_state_test(x, state)),
+            _ => false,
+        }
+}
+
+fn exempt_extra(a: &Value, k: &str) -> bool {
+    const STATES: [&str; 8] = ["Poisoned", "InTheirMainPhase", "MaxSpeed", "CitysBlessing", "CommittedCrime", "Descended", "CompletedDungeon", "FullParty"];
+    if k == "Condition::PlayerState" { return STATES.iter().any(|s| has_state_test(a, s)); }
+    if let Some(s) = k.strip_prefix("PlayerState::") { return STATES.contains(&s) && has_state_test(a, s); }
+    matches!(k, "PlayerSet::Matching" | "PlayerSet::Intersection") && rewrite_body_matching(a).is_some()
 }
 
 /// A condition `c` of kind `PlayerState`: "you're the monarch" lowers to
@@ -531,9 +565,25 @@ pub fn player_state(c: &Value) -> Option<Result<Cond, Refusal>> {
                 Num::Fixed(4),
             ))
         } else {
-            Err(shape("player state"))
+            player_state_other(a)
         }
     })
+}
+
+fn player_state_other(a: &Value) -> Result<Cond, Refusal> {
+    let p = player_ref(field(a, "player")).map_err(|_| shape("player state"))?;
+    let hist = |h| Cond::Compare(Num::Expr(Box::new(Expr::TurnHistory(PlayerSet::One(p), h))), Cmp::Ge, Num::Fixed(1));
+    match field(a, "state").str() {
+        Some("CitysBlessing") => Ok(Cond::CitysBlessing(p)),
+        Some("MaxSpeed") => Ok(Cond::MaxSpeed(p)),
+        Some("CommittedCrime") => Ok(hist(History::Crimes)),
+        Some("Descended") => Ok(hist(History::Descended)),
+        Some("CompletedDungeon") => Ok(Cond::Compare(Num::Expr(Box::new(Expr::DungeonsCompleted(p))), Cmp::Ge, Num::Fixed(1))),
+        Some("FullParty") => Ok(Cond::Compare(Num::Expr(Box::new(Expr::PartySize(p))), Cmp::Ge, Num::Fixed(4))),
+        Some("Poisoned") => Ok(Cond::Compare(Num::Expr(Box::new(Expr::PlayerCounters(Counter::Poison, PlayerSet::One(p)))), Cmp::Ge, Num::Fixed(1))),
+        Some("InTheirMainPhase") => Ok(Cond::All(vec![Cond::ActivePlayerIs(p), Cond::Any(vec![Cond::DuringStep(Step::PrecombatMain), Cond::DuringStep(Step::PostcombatMain)])])),
+        _ => Err(shape("player state")),
+    }
 }
 
 /// A "controls" `a` of an `Extreme` filter (CR 603.4, 202.3), or `None` for
@@ -586,10 +636,153 @@ fn opponents_with_more(v: &Value) -> Answer<Num> {
         return None;
     }
     let a = args(m);
-    Some(
-        measure(field(a, "binding"), field(a, "condition"))
-            .map(|m| Num::Expr(Box::new(Expr::OpponentsWithMore(m)))),
-    )
+    let (b, cond) = (field(a, "binding"), field(a, "condition"));
+    Some(match measure(b, cond) {
+        Ok(m) => Ok(Num::Expr(Box::new(Expr::OpponentsWithMore(m)))),
+        Err(_) => measure_by(b, cond, Cmp::Lt)
+            .map(|m| Num::Expr(Box::new(Expr::OpponentsWithFewer(m))))
+            .or_else(|_| measure(b, cond).map(|m| Num::Expr(Box::new(Expr::OpponentsWithMore(m))))),
+    })
+}
+
+use super::player_took::{bind_val, has_kind, if_stmt, map_json, node as mk_node, obj as mk_obj, set_field};
+
+fn ability(a: &Value) -> Answer<Ability> {
+    let (copy, casting) = match rewrite_casting_exists(a) { Some(c) => (c, true), None => (rewrite_body_matching(a)?, false) };
+    let since = crate::fields::mark();
+    let res = crate::lower::ability::ability(&copy);
+    if res.is_ok() {
+        crate::fields::read_rewritten(since, a, &copy);
+        if casting && let Some(if_n) = args(unwrap_pres(a)).get("If") {
+            crate::fields::consume(field(if_n, "condition"), "CR 601.2f: ExistsPlayer controls-1 rewritten to battlefield count");
+        } else if !casting { credit_body_rewritten(since, a, &copy); }
+    }
+    Some(res)
+}
+
+fn unwrap_pres(mut v: &Value) -> &Value {
+    while kind(v) == Some("WithPresentation") { v = field(args(v), "ability"); }
+    v
+}
+
+fn credit_body_rewritten(since: crate::fields::Mark, orig: &Value, copy: &Value) {
+    let ins = |x| field(field(args(unwrap_pres(x)), "body"), "instructions").arr().unwrap_or(&[]);
+    let (o_ins, c_ins, mut ci) = (ins(orig), ins(copy), 0usize);
+    for oi in o_ins {
+        let Some(cn) = c_ins.get(ci) else { break };
+        if kind(oi) == Some("Effect") && kind(cn) == Some("ForEachPlayer") {
+            crate::fields::consume(oi, "CR 608.2c: Matching effect rewritten to ForEachPlayer");
+        } else if has_kind(oi, "CountPlayers") && kind(field(args(cn), "operation")) == Some("BindValue") {
+            while ci < c_ins.len() && (kind(&c_ins[ci]) == Some("ForEachPlayer") || kind(field(args(&c_ins[ci]), "operation")) == Some("BindValue")) { ci += 1; }
+            if let Some(r) = c_ins.get(ci) { crate::fields::read_rewritten(since, oi, r); }
+            crate::fields::consume(oi, "CR 608.2c: CountPlayers rewritten to ForEachPlayer counter");
+        } else { crate::fields::read_rewritten(since, oi, cn); }
+        ci += 1;
+    }
+}
+
+fn shared_bf(f: &Value, ctl: Value) -> Option<Value> {
+    let combined = match kind(f) {
+        Some("Any") => ctl,
+        Some("AllOf") => { let mut xs = args(f).arr()?.to_vec(); xs.push(ctl); mk_node("AllOf", Value::Arr(xs)) }
+        _ => mk_node("AllOf", Value::Arr(vec![f.clone(), ctl])),
+    };
+    let scope = mk_obj(&[("Shared", Value::Str("Battlefield".into()))]);
+    Some(mk_node("Zone", mk_obj(&[("filter", combined), ("kind", Value::Str("Permanent".into())), ("scope", scope)])))
+}
+
+fn bound_bf_filter(z: &Value, b: i64) -> Option<(&Value, &Value)> {
+    let za = (kind(z) == Some("Zone")).then(|| args(z))?;
+    let ps = (field(za, "kind").str() == Some("Permanent")).then(|| field(za, "scope").get("Players"))??;
+    let one = (field(ps, "zone").str() == Some("Battlefield")).then(|| field(ps, "players"))?;
+    (kind(one) == Some("One") && kind(args(one)) == Some("Bound") && args(args(one)).int() == Some(b))
+        .then(|| (field(za, "filter"), one))
+}
+
+fn zone_players_to_ctl(v: &Value, b: i64) -> Value {
+    map_json(v, &mut |x| {
+        let (f, one) = bound_bf_filter(x, b)?;
+        shared_bf(f, mk_node("ControlledBy", one.clone()))
+    })
+}
+
+fn opp_controls_one_to_count(c: &Value) -> Option<Value> {
+    let a = (kind(c) == Some("ExistsPlayer") && opponents(field(args(c), "players"))).then(|| args(c))?;
+    let (b, cond) = (field(a, "binding").int()?, field(a, "condition"));
+    let (left, t) = (field(args(cond), "left"), field(args(cond), "test"));
+    let val = field(args(t), "value");
+    if kind(cond) != Some("Compare") || kind(left) != Some("CountObjects") || kind(t) != Some("Compare")
+        || field(args(t), "comparison").str() != Some("GreaterOrEqual")
+        || kind(val) != Some("Constant") || args(val).int() != Some(1)
+    { return None; }
+    let (f, _) = bound_bf_filter(args(left), b)?;
+    if unbound(f, b) != *f { return None; }
+    let ctl = mk_node("ControlledBy", mk_node("OpponentsOf", mk_obj(&[("kind", Value::Str("AbilityController".into()))])));
+    Some(mk_node("Compare", mk_obj(&[("left", mk_node("CountObjects", shared_bf(f, ctl)?)), ("test", t.clone())])))
+}
+
+fn rewrite_casting_exists(a: &Value) -> Option<Value> {
+    if kind(a) == Some("WithPresentation") {
+        let inner = rewrite_casting_exists(field(args(a), "ability"))?;
+        return Some(mk_node("WithPresentation", set_field(args(a), "ability", inner)?));
+    }
+    let if_node = (kind(a) == Some("Casting")).then(|| args(a).get("If"))??;
+    let new_c = opp_controls_one_to_count(field(if_node, "condition"))?;
+    Some(mk_node("Casting", set_field(args(a), "If", set_field(if_node, "condition", new_c)?)?))
+}
+
+fn skip_cond(c: &Value) -> bool {
+    has_kind(c, "PlayerTook") || has_kind(c, "MovedBy") || has_kind(c, "Transition")
+}
+
+fn for_each(b: i64, opp: bool, body: Vec<Value>) -> Value {
+    let ps = if opp { mk_node("OpponentsOf", mk_obj(&[("kind", Value::Str("AbilityController".into()))])) } else { mk_obj(&[("kind", Value::Str("All".into()))]) };
+    mk_node("ForEachPlayer", mk_obj(&[("binding", Value::Int(b)), ("players", ps), ("starting_with", Value::Null), ("in_chosen_direction", Value::Bool(false)), ("body", mk_obj(&[("instructions", Value::Arr(body))]))]))
+}
+
+fn rewrite_matching_inst(inst: &Value) -> Option<Value> {
+    let (ea, op) = ((kind(inst) == Some("Effect")).then(|| args(inst))?, field(args(inst), "operation"));
+    let (ok, oa) = (kind(op)?, args(op));
+    let ps = match ok { "Draw" | "GainLife" | "LoseLife" | "Mill" | "CreateTokens" => field(oa, "players"), "DealDamage" if kind(field(oa, "recipients")) == Some("Players") => args(field(oa, "recipients")), _ => return None };
+    let ma = (kind(ps) == Some("Matching")).then(|| args(ps))?;
+    let (b, cond) = (field(ma, "binding").int()?, field(ma, "condition"));
+    if skip_cond(cond) { return None; }
+    let one = mk_node("One", mk_node("Bound", Value::Int(b)));
+    let new_oa = if ok == "DealDamage" { set_field(oa, "recipients", mk_node("Players", one))? } else { set_field(oa, "players", one)? };
+    Some(for_each(b, false, vec![if_stmt(zone_players_to_ctl(cond, b), vec![mk_node("Effect", set_field(ea, "operation", mk_node(ok, new_oa))?)], vec![])]))
+}
+
+fn count_matching(v: &Value) -> Option<(bool, i64, &Value)> {
+    if kind(v) != Some("CountPlayers") || matches!(opponents_with_more(v), Some(Ok(_))) { return None; }
+    let ps = args(v);
+    let (opp, m) = if kind(ps) == Some("Matching") { (false, args(ps)) } else if let (true, Some([o, mm])) = (kind(ps) == Some("Intersection"), args(ps).arr()) && opponents(o) && kind(mm) == Some("Matching") { (true, args(mm)) } else { return None };
+    let (b, c) = (field(m, "binding").int()?, field(m, "condition"));
+    (!skip_cond(c)).then_some((opp, b, c))
+}
+
+fn rewrite_count_inst(inst: &Value, next_id: &mut i64) -> Option<Vec<Value>> {
+    let mut prefix = Vec::new();
+    let replaced = map_json(inst, &mut |v| {
+        let ((opp, b, c), id) = (count_matching(v)?, *next_id);
+        *next_id += 1;
+        let inc = bind_val(id, mk_node("Add", Value::Arr(vec![mk_node("BoundValue", Value::Int(id)), mk_node("Constant", Value::Int(1))])));
+        prefix.extend([bind_val(id, mk_node("Constant", Value::Int(0))), for_each(b, opp, vec![if_stmt(zone_players_to_ctl(c, b), vec![inc], vec![])])]);
+        Some(mk_node("BoundValue", Value::Int(id)))
+    });
+    (!prefix.is_empty()).then(|| { prefix.push(replaced); prefix })
+}
+
+fn rewrite_body_matching(a: &Value) -> Option<Value> {
+    if kind(a) == Some("WithPresentation") { return Some(mk_node("WithPresentation", set_field(args(a), "ability", rewrite_body_matching(field(args(a), "ability"))?)?)); }
+    let (k, body) = (kind(a).filter(|k| matches!(*k, "Spell" | "Activated" | "Triggered"))?, field(args(a), "body"));
+    let (ins, allow_bind) = (field(body, "instructions").arr()?, !has_kind(body, "BindValue"));
+    let (mut next_id, mut changed, mut out) = (0i64, false, Vec::with_capacity(ins.len()));
+    for inst in ins {
+        if let Some(r) = rewrite_matching_inst(inst) { changed = true; out.push(r); }
+        else if allow_bind && has_kind(inst, "CountPlayers") && let Some(xs) = rewrite_count_inst(inst, &mut next_id) { changed = true; out.extend(xs); }
+        else { out.push(inst.clone()); }
+    }
+    changed.then(|| mk_node(k, set_field(args(a), "body", mk_obj(&[("instructions", Value::Arr(out))])).unwrap()))
 }
 
 /// An activated ability's limits when the condition is "your life total is at

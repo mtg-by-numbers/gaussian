@@ -56,7 +56,8 @@ use crate::json::Value;
 use crate::lower::filter::{comparison, number, player_ref};
 use crate::lower::{Refusal, args, kind, shape};
 pub(super) use super::m1p_history_who::watched;
-use super::m1p_history_who::watched_by;
+use super::m1p_history_who::{tally_player, watched_by};
+use gx_ir::ability::Ability;
 use gx_ir::arith::{Expr, History, WatchEdge};
 use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::flow::Cond;
@@ -69,6 +70,7 @@ pub const KINDS: &[&str] = &["HistoryMeasure::TotalAmount", "Condition::PlayerIs
 /// pack-tactics census exemption; `m1_l17::condition` calls
 /// [`opponent_history`], `flow::condition` calls [`player_did`].
 pub const HOOKS: Hooks = Hooks {
+    ability: Some(ability),
     number: Some(history),
     exempt: Some(exempt),
     ..Hooks::NONE
@@ -130,10 +132,16 @@ pub fn opponent_history(binding: &Value, cond: &Value) -> Result<Cond, Refusal> 
         if let Some(s) = at(h, "event").get("Spell") {
             return opponent_spell_cast(h, s, t, b);
         }
-        if let Some(p) = at(h, "event").get("Player")
-            && at(p, "event").str() == Some("Sacrifices")
-        {
-            return opponent_sacrifices(h, p, t, b);
+        if let Some(z) = at(h, "event").get("ZoneChange") {
+            return opponent_zone_change(h, z, t, b);
+        }
+        if let Some(p) = at(h, "event").get("Player") {
+            match at(p, "event").str() {
+                Some("Sacrifices") => return opponent_sacrifices(h, p, t, b),
+                Some("Draws") => return opp_occ(h, p, t, b, History::Draws, false),
+                Some("GainsLife") => return opp_occ(h, p, t, b, History::LifeGained, true),
+                _ => {}
+            }
         }
         // CR 120.1, 120.8: "an opponent was dealt damage this turn"; damage is
         // never dealt in 0, so one occurrence is a total of at least 1.
@@ -146,26 +154,39 @@ pub fn opponent_history(binding: &Value, cond: &Value) -> Result<Cond, Refusal> 
     }
     is(h, "measure", "TotalAmount", "history measure")?;
     is(h, "window", "ThisTurn", "history window")?;
-    // CR 119.3: the points of life the bound player lost, one tally with
-    // damage and life paid (CR 119.4, 120.3a).
+    // CR 119.3, 119.9: points of life lost or gained by the bound player.
     if at(h, "event").get("Player").is_some() {
-        lost_points(h, b)?;
-        return opponent_cmp(History::LifeLost, t);
+        return opponent_cmp(life_points(h, b)?, t);
     }
     damage(at(h, "event"), b)?;
     opponent_cmp(History::DamageTaken, t)
 }
 
-/// The event of `h` is a loss of life of the bound player `b`, with no object
-/// filter (CR 119.3); any other event or player refuses by shape.
-fn lost_points(h: &Value, b: i64) -> Result<(), Refusal> {
-    let p = at(h, "event")
-        .get("Player")
-        .ok_or_else(|| shape("history event"))?;
-    is(p, "event", "LosesLife", "history event")?;
-    (bound_player(at(p, "players"), b) && at(p, "objects").is_null())
-        .then_some(())
-        .ok_or_else(|| shape("history recipient"))
+fn life_points(h: &Value, b: i64) -> Result<History, Refusal> {
+    let p = at(h, "event").get("Player").ok_or_else(|| shape("history event"))?;
+    let hist = match at(p, "event").str() { Some("LosesLife") => History::LifeLost, Some("GainsLife") => History::LifeGained, _ => return Err(shape("history event")) };
+    (bound_player(at(p, "players"), b) && at(p, "objects").is_null()).then_some(hist).ok_or_else(|| shape("history recipient"))
+}
+
+fn opp_occ(h: &Value, p: &Value, t: &Value, b: i64, hist: History, once: bool) -> Result<Cond, Refusal> {
+    is(h, "window", "ThisTurn", "history window")?;
+    if !bound_player(at(p, "players"), b) || !at(p, "objects").is_null() { return Err(shape("history recipient")); }
+    if once { at_least_once(hist, t) } else { opponent_cmp(hist, t) }
+}
+
+fn opponent_zone_change(h: &Value, z: &Value, t: &Value, b: i64) -> Result<Cond, Refusal> {
+    is(h, "window", "ThisTurn", "history window")?;
+    let (from, to, o) = (at(z, "from").str(), at(z, "to").str(), at(z, "objects"));
+    let parts = (kind(o) == Some("AllOf")).then(|| args(o).arr()).flatten().unwrap_or(&[]);
+    let ctl = |v: &Value| kind(v) == Some("ControlledBy") && bound_player(args(v), b);
+    let pair = |pred: fn(&Value) -> bool| matches!(parts, [x, y] if (pred(x) && ctl(y)) || (ctl(x) && pred(y)));
+    let hist = match (from, to) {
+        (None, Some("Battlefield")) if at(z, "from").is_null() && pair(|v| card_type(v, "Creature")) => History::CreatureEntered,
+        (None, Some("Battlefield")) if at(z, "from").is_null() && pair(|v| kind(v) == Some("Not") && card_type(args(v), "Land")) => History::NonlandEntered,
+        (Some("Battlefield"), Some("Graveyard")) if pair(|v| card_type(v, "Creature")) => History::CreatureDiedControlled,
+        _ => return Err(shape("history event")),
+    };
+    opponent_cmp(hist, t)
 }
 
 /// Compares opponent tally `hist` against the constant in `Compare` test `t`.
@@ -273,6 +294,16 @@ fn history(v: &Value) -> Answer<Num> {
         }
         return None;
     }
+    if let Some(o) = at(h, "event").get("Object")
+        && at(o, "event").str() == Some("LeavesBattlefield")
+        && kind(at(o, "objects")) == Some("Any")
+    {
+        return Some(
+            is(h, "measure", "Occurrences", "history measure")
+                .and_then(|()| is(h, "window", "ThisTurn", "history window"))
+                .map(|()| Num::Expr(Box::new(Expr::TurnHistory(PlayerSet::All, History::LeftBattlefield)))),
+        );
+    }
     if let Some(res) = super::m1p_yard_history::left_graveyard(h) {
         return Some(res.map(|e| Num::Expr(Box::new(e))));
     }
@@ -304,11 +335,9 @@ fn turn_life(h: History) -> Num {
     Num::Expr(Box::new(Expr::TurnHistory(you, h)))
 }
 
-/// "If you gained life this turn" / "if you lost life this turn": a count of
-/// the controller's own gain or loss events this turn, at least one, compared
-/// by `t` (CR 119.3, 119.9, 119.10). No gain or loss is of 0 life, so at least
-/// one event is a this-turn tally of at least 1 point. `None` when `left` is
-/// no such count; any other window or comparison refuses by shape.
+/// "If [player] gained/lost life this turn" or "if [player] didn't lose/gain
+/// life this turn" (CR 119.3, 119.9, 119.10). No gain or loss is of 0 life, so
+/// at least one event is a tally of at least 1, and zero events is a tally of 0.
 pub fn occurred(left: &Value, t: &Value) -> Answer<Cond> {
     if let Some(r) = super::last_turn_casts::none_cast(left, t) {
         return Some(r);
@@ -320,12 +349,37 @@ pub fn occurred(left: &Value, t: &Value) -> Answer<Cond> {
     if at(h, "measure").str() != Some("Occurrences") {
         return None;
     }
-    let life = own_life(at(h, "event").get("Player")?)?;
+    let lhs = if let Some(p) = at(h, "event").get("Player") {
+        if let Some(life) = own_life(p) {
+            turn_life(life)
+        } else {
+            if !at(p, "objects").is_null() || kind(at(p, "players")) != Some("One") {
+                return None;
+            }
+            let life = match at(p, "event").str()? {
+                "GainsLife" => History::LifeGained,
+                "LosesLife" => History::LifeLost,
+                _ => return None,
+            };
+            let r = tally_player(args(at(p, "players"))).ok()?;
+            Num::Expr(Box::new(Expr::TurnHistory(PlayerSet::One(r), life)))
+        }
+    } else {
+        // CR 120.8: damage is never dealt in 0, so >= 1 occurrence is total >= 1.
+        let d = at(h, "event").get("Damage")?;
+        if [("grouping", "SourceRecipient"), ("kind", "Any"), ("source_kind", "Any"), ("subject", "Recipient")]
+            .iter().any(|(k, v)| at(d, k).str() != Some(v)) || kind(at(d, "sources")) != Some("Any") { return None; }
+        let who = at(d, "recipients").get("Players").filter(|w| kind(w) == Some("One"))?;
+        Num::Expr(Box::new(Expr::TurnHistory(PlayerSet::One(tally_player(args(who)).ok()?), History::DamageTaken)))
+    };
     let cond = is(h, "window", "ThisTurn", "history window").and_then(|()| {
         let op = comparison(at(args(t), "comparison"))?;
         match (op, number(at(args(t), "value"))?) {
             (Cmp::Ge, Num::Fixed(1)) | (Cmp::Gt, Num::Fixed(0)) => {
-                Ok(Cond::Compare(turn_life(life), Cmp::Ge, Num::Fixed(1)))
+                Ok(Cond::Compare(lhs, Cmp::Ge, Num::Fixed(1)))
+            }
+            (Cmp::Eq, Num::Fixed(0)) | (Cmp::Le, Num::Fixed(0)) | (Cmp::Lt, Num::Fixed(1)) => {
+                Ok(Cond::Compare(lhs, Cmp::Eq, Num::Fixed(0)))
             }
             _ => Err(shape("history count")),
         }
@@ -724,4 +778,149 @@ fn exempt(a: &Value, k: &str) -> bool {
     let mut n = [0; 3];
     tally_player_did(a, &mut n);
     n[0] > 0 && n[0] == n[1] && (k != "ObjectWindow::ThisCombat" || n[2] == n[1])
+}
+
+use super::player_took::{bind_val, has_kind, if_stmt, map_json, node as mk_node, obj as mk_obj, set_field};
+
+fn ability(a: &Value) -> Answer<Ability> {
+    let copy = rewrite_ability(a)?;
+    let since = crate::fields::mark();
+    let res = crate::lower::ability::ability(&copy);
+    if res.is_ok() {
+        crate::fields::read_rewritten(since, a, &copy);
+        let (mut oa, mut ca) = (a, &copy);
+        while matches!(kind(oa), Some("WithPresentation" | "Scoped")) { oa = at(args(oa), "ability"); ca = at(args(ca), "ability"); }
+        if kind(oa) == Some("Spell") && let (Some(oi), Some(ci)) = (at(at(args(oa), "body"), "instructions").arr(), at(at(args(ca), "body"), "instructions").arr()) && ci.len() == oi.len() + 1 {
+            for (o, c) in oi.iter().zip(ci.iter().skip(1)) {
+                crate::fields::read_rewritten(since, o, c);
+                if has_kind(o, "EventHistory") { crate::fields::consume(o, "CR 601.2i: other-object EventHistory rewritten via BindValue"); }
+            }
+        }
+    }
+    Some(res)
+}
+
+fn is_not_same(v: &Value, obj_kind: &str) -> bool {
+    kind(v) == Some("Not") && kind(args(v)) == Some("SameObject") && kind(args(args(v))) == Some(obj_kind)
+}
+
+fn strip_other_spell(h: &Value, obj_kind: &str) -> Option<Value> {
+    if at(h, "measure").str() != Some("Occurrences") || at(h, "window").str() != Some("ThisTurn") {
+        return None;
+    }
+    let s = at(h, "event").get("Spell").filter(|s| at(s, "event").str() == Some("Cast"))?;
+    let (players, spells) = (at(s, "players"), at(s, "spells"));
+    let any = mk_obj(&[("kind", Value::Str("Any".into()))]);
+    let (new_p, new_s) = if is_not_same(spells, obj_kind) {
+        (players.clone(), any)
+    } else if kind(spells) == Some("AllOf") {
+        let items = args(spells).arr()?;
+        if !items.iter().any(|x| is_not_same(x, obj_kind)) { return None; }
+        let mut rest: Vec<Value> = items.iter().filter(|x| !is_not_same(x, obj_kind)).cloned().collect();
+        if kind(players) == Some("All")
+            && let [one] = rest.as_slice()
+            && kind(one) == Some("Cast") && at(args(one), "from").is_null()
+            && kind(at(args(one), "by")) == Some("One")
+            && kind(args(at(args(one), "by"))) == Some("AbilityController")
+        {
+            (at(args(one), "by").clone(), any)
+        } else {
+            let sp = match rest.len() { 0 => any, 1 => rest.remove(0), _ => mk_node("AllOf", Value::Arr(rest)) };
+            (players.clone(), sp)
+        }
+    } else { return None };
+    spell_history(&new_s).ok()?;
+    let ns = set_field(&set_field(s, "players", new_p)?, "spells", new_s)?;
+    Some(mk_node("EventHistory", set_field(h, "event", set_field(at(h, "event"), "Spell", ns)?)?))
+}
+
+fn bump_compare(cond: &Value, new_left: Value) -> Option<Value> {
+    let ta = (kind(at(args(cond), "test")) == Some("Compare")).then(|| args(at(args(cond), "test")))?;
+    if !matches!(at(ta, "comparison").str(), Some("GreaterOrEqual" | "Greater")) { return None; }
+    let val = at(ta, "value");
+    let n = (kind(val) == Some("Constant")).then(|| args(val).int()?.checked_add(1))??;
+    let nt = mk_node("Compare", set_field(ta, "value", mk_node("Constant", Value::Int(n)))?);
+    Some(mk_node("Compare", set_field(&set_field(args(cond), "left", new_left)?, "test", nt)?))
+}
+
+fn rewrite_ability(a: &Value) -> Option<Value> {
+    if let Some(w @ ("WithPresentation" | "Scoped")) = kind(a) {
+        let inner = rewrite_ability(at(args(a), "ability"))?;
+        return Some(mk_node(w, set_field(args(a), "ability", inner)?));
+    }
+    match kind(a) {
+        Some("Casting") => {
+            let if_node = args(a).get("If")?;
+            let mut changed = false;
+            let nc = map_json(at(if_node, "condition"), &mut |v| {
+                (kind(v) == Some("EventHistory")).then(|| strip_other_spell(args(v), "Source")).flatten().inspect(|_| changed = true)
+            });
+            changed.then(|| mk_node("Casting", set_field(args(a), "If", set_field(if_node, "condition", nc).unwrap()).unwrap()))
+        }
+        Some("Spell") => rewrite_spell_body(a),
+        Some("Triggered") => rewrite_triggered(a),
+        _ => None,
+    }
+}
+
+fn rewrite_spell_body(a: &Value) -> Option<Value> {
+    let body = at(args(a), "body");
+    let ins = at(body, "instructions").arr()?;
+    if has_kind(body, "BindValue") || has_kind(body, "PlayCards") || has_kind(body, "CastSpell") {
+        return None;
+    }
+    let (mut found, mut conflict) = (None, false);
+    let rep = map_json(&Value::Arr(ins.to_vec()), &mut |v| {
+        let r = (kind(v) == Some("EventHistory")).then(|| strip_other_spell(args(v), "Source"))??;
+        if found.as_ref().is_some_and(|p| *p != r) { conflict = true; } else { found = Some(r); }
+        Some(mk_node("BoundValue", Value::Int(0)))
+    });
+    let tally = (!conflict).then_some(found)??;
+    let sub = mk_node("Subtract", Value::Arr(vec![tally.clone(), mk_node("Constant", Value::Int(1))]));
+    let cast = mk_node("ObjectMatches", mk_obj(&[("object", mk_obj(&[("kind", Value::Str("Source".into()))])), ("filter", mk_node("Cast", mk_obj(&[("by", Value::Null), ("from", Value::Null)])))]));
+    let mut out = vec![if_stmt(cast, vec![bind_val(0, sub)], vec![bind_val(0, tally)])];
+    out.extend(rep.arr()?.iter().cloned());
+    Some(mk_node("Spell", set_field(args(a), "body", mk_obj(&[("instructions", Value::Arr(out))]))?))
+}
+
+fn rewrite_triggered(a: &Value) -> Option<Value> {
+    rewrite_trig_cast(args(a)).or_else(|| rewrite_trig_enter(args(a))).or_else(|| rewrite_trig_died(a))
+}
+
+fn rewrite_trig_enter(ta: &Value) -> Option<Value> {
+    let (cond, pe) = (at(ta, "intervening_if"), at(ta, "event").get("Player")?);
+    if at(pe, "event").str() != Some("EntersUnderControl") || kind(cond) != Some("Compare") || kind(at(args(cond), "left")) != Some("EventHistory") { return None; }
+    let h = args(at(args(cond), "left"));
+    let z = at(h, "event").get("ZoneChange")?;
+    if at(h, "measure").str() != Some("Occurrences") || at(h, "window").str() != Some("ThisTurn") || !at(z, "from").is_null() || at(z, "to").str() != Some("Battlefield") || kind(at(z, "objects")) != Some("AllOf") { return None; }
+    let items = args(at(z, "objects")).arr()?;
+    if !items.iter().any(|x| is_not_same(x, "EventSubject")) { return None; }
+    let rest = items.iter().filter(|x| !is_not_same(x, "EventSubject")).cloned().collect();
+    let nh = mk_node("EventHistory", set_field(h, "event", set_field(at(h, "event"), "ZoneChange", set_field(z, "objects", mk_node("AllOf", Value::Arr(rest)))?)?)?);
+    Some(mk_node("Triggered", set_field(ta, "intervening_if", bump_compare(cond, nh)?)?))
+}
+
+fn rewrite_trig_cast(ta: &Value) -> Option<Value> {
+    let (cond, se) = (at(ta, "intervening_if"), at(ta, "event").get("Spell")?);
+    if kind(cond) != Some("Compare") || kind(at(args(cond), "left")) != Some("EventHistory")
+        || at(se, "event").str() != Some("Cast") || kind(at(se, "spells")) != Some("SameObject") || kind(args(at(se, "spells"))) != Some("Source")
+    { return None; }
+    let nc = bump_compare(cond, strip_other_spell(args(at(args(cond), "left")), "EventSubject")?)?;
+    Some(mk_node("Triggered", set_field(ta, "intervening_if", nc)?))
+}
+
+fn rewrite_trig_died(a: &Value) -> Option<Value> {
+    let mut changed = false;
+    let out = map_json(a, &mut |v| {
+        let h = (kind(v) == Some("EventHistory")).then(|| args(v))?;
+        let z = at(h, "event").get("ZoneChange")?;
+        if at(h, "measure").str() != Some("Occurrences") || at(h, "window").str() != Some("ThisTurn") || at(z, "from").str() != Some("Battlefield") || at(z, "to").str() != Some("Graveyard") || kind(at(z, "objects")) != Some("AllOf") { return None; }
+        let items = args(at(z, "objects")).arr()?;
+        if !items.iter().any(|x| is_not_same(x, "Source")) { return None; }
+        let mut rest: Vec<Value> = items.iter().filter(|x| !is_not_same(x, "Source")).cloned().collect();
+        let obj = if rest.len() == 1 { rest.remove(0) } else { mk_node("AllOf", Value::Arr(rest)) };
+        changed = true;
+        Some(mk_node("EventHistory", set_field(h, "event", set_field(at(h, "event"), "ZoneChange", set_field(z, "objects", obj)?)?)?))
+    });
+    changed.then_some(out)
 }

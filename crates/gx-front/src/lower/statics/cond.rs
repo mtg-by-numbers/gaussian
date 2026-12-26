@@ -394,7 +394,7 @@ fn counted_control(v: &Value, n: u8) -> Result<StaticCond, Refusal> {
             {
                 controlled = true;
             }
-            _ => return Err(refuse()),
+            _ => return counted_where(f, n),
         }
     }
     match (node, controlled) {
@@ -403,6 +403,32 @@ fn counted_control(v: &Value, n: u8) -> Result<StaticCond, Refusal> {
             .map_err(|_| refuse()),
         _ => Err(refuse()),
     }
+}
+
+/// Delegates non-bare-type battlefield counts ("you control") to `gate::controls_where`.
+fn counted_where(f: &Value, n: u8) -> Result<StaticCond, Refusal> {
+    let yours = |x: &Value| {
+        kind(x) == Some("ControlledBy")
+            && kind(args(args(x))) == Some("AbilityController")
+            && kind(args(x)) == Some("One")
+    };
+    let items = args(f).arr().unwrap_or(&[]);
+    let ctl = items.iter().filter(|x| kind(x) == Some("ControlledBy"));
+    if ctl.clone().count() != 1 || !ctl.clone().all(yours) {
+        return Err(shape("static count"));
+    }
+    let mut rest: Vec<Value> = items.iter().filter(|x| !yours(x)).cloned().collect();
+    if rest.is_empty() {
+        return Err(shape("static count"));
+    }
+    let inner = match rest.len() {
+        1 => rest.remove(0),
+        _ => Value::Obj(vec![
+            ("kind".into(), Value::Str("AllOf".into())),
+            ("args".into(), Value::Arr(rest)),
+        ]),
+    };
+    gate::controls_where(&inner, n)
 }
 
 /// Whether `a` is `PlayerNumber` `Life` for the ability's controller
