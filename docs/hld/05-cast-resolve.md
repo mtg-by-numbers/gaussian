@@ -2421,7 +2421,8 @@ the current state and does one of three things: the pool pays, so the payment go
   permanents are tapped; life is paid or lost; a permanent or a card of the graveyard is given up;
   anything else. The search is asked with the lightest set first (`loss::TIERS`): nothing but the
   sources' own taps and mana; then other permanents tapped; then life; then a permanent in place of
-  life; then both. The first plan found is the one carried out. A set is left out when no ability
+  life; then both. The first plan found is the one carried out. A plan that would take the last of the
+  payer's life is none (`Terms::lives`), so the next set is asked for. A set is left out when no ability
   that was left out before fits it.
 - **Still asked.** The window is posed where no plan in those sets pays, or the search does not say
   (a limit, or a play that its records do not hold). So these stay the player's choice: an ability
