@@ -435,9 +435,14 @@ requirements (`BlockRequire`, `BeBlockedRequire`, `LureRequire` through
 one total for all chosen creatures can be paid once they are tapped (508.1f,
 508.1h): such a creature gives no `{T}` mana and no other cost taps it, but its
 mana abilities with no `{T}` count, and so does a mana ability that sacrifices
-it (508.1i, 508.1k). The payment judge answers that (`combat::afford`): yes
-offers the attack, no leaves it out. The board it reads is the one the cost is paid
-on. When something on it reads whether one of these creatures is tapped (a condition,
+it (508.1i, 508.1k). The packed payment search answers that, in one place
+(`combat::afford::asked`, [05](05-cast-resolve.md#packed-rows)): yes offers the attack, no
+leaves it out. It is asked with the chosen creatures and the next one tapped, by their `Tap`
+events under an undo mark; what plain sources surely pay is seen before that, without a
+search. The window's way out (734.1) and the blocks ask the same function. Where the search
+stops at a limit or does not hold the board, and where a replacement effect watches taps
+(614.1), the payment judge and the count still answer, as the rest of this section says.
+The board the judge reads is the one the cost is paid on. When something on it reads whether one of these creatures is tapped (a condition,
 a filter, a prohibition), that creature is tapped for the question: its `Tap` event
 goes through `emit` under an undo mark, which is rolled back before the list goes on
 (`afford::tapped`), so nothing that counts events, no log and no random draw sees it.
@@ -448,7 +453,7 @@ reads nothing when no payment asks for what it gives, toughness or flying say
 (`afford::heeds`). A size that counts untapped permanents reads the taps of those that
 the count can include, by controller and card type, and none when only its own source
 has that size and the taps leave it on the same side of every number that is asked for.
-When the answer is not known, when no mark is free, and when a
+When the judge does not know either, when no mark is free, and when a
 replacement effect watches taps (614.1), the mana there could be is counted
 instead (`activate::bar::pays_tapped`): with the chosen creatures, then without
 them, since an ability of theirs that taps others need not be used (605.3a).
