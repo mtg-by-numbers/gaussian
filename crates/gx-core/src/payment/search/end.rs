@@ -9,6 +9,7 @@
 
 use gx_prog::spell::GENERIC;
 
+use super::Ask;
 use super::fit::{Parts, There, WANTS, Want, wants};
 use super::unit::{at, bits};
 use crate::payment::step::bit;
@@ -18,6 +19,8 @@ use crate::payment::table::{Goes, OWN, Play, Row, Seat, Set, State, Zone, how};
 #[derive(Clone, Copy, Debug)]
 pub(super) struct End<'a> {
     pub seat: &'a Seat,
+    /// The battlefield when the payment began.
+    pub first: Set,
     pub play: &'a Play<'a>,
     /// The rows that help with it, a bit each.
     pub help: u64,
@@ -26,7 +29,8 @@ pub(super) struct End<'a> {
 }
 
 impl<'a> End<'a> {
-    pub fn new(seat: &'a Seat, play: &'a Play<'a>, help: u64) -> Self {
+    pub fn new(ask: &Ask<'a>, help: u64) -> Self {
+        let (seat, play) = (ask.seat, ask.play);
         let mut want = wants(&play.total);
         for (w, p) in want.iter_mut().skip(8).zip(play.own) {
             if matches!(p.goes, Goes::Stays) {
@@ -35,6 +39,7 @@ impl<'a> End<'a> {
         }
         Self {
             seat,
+            first: ask.state.field,
             play,
             help,
             want,
@@ -123,10 +128,11 @@ impl<'a> End<'a> {
         there.covers(&self.want, u16::MAX, |_| 0)
     }
 
-    /// Whether the life and the energy of its own cost are there (CR 119.4).
+    /// Whether the life and the energy of its own cost are there (CR 119.4), and what it keeps.
     pub fn owed(&self, s: &State) -> bool {
         let life = i32::from(self.play.life);
-        (life == 0 || s.life >= life) && s.energy >= self.play.energy
+        let kept = self.play.keep & !s.field == 0;
+        (life == 0 || s.life >= life) && s.energy >= self.play.energy && kept
     }
 }
 

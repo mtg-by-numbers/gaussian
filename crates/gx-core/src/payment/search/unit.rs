@@ -13,7 +13,7 @@ use gx_prog::spell::{GENERIC, Pips, SNOW};
 use gx_state::event::mana;
 
 use crate::mana::admits;
-use crate::payment::table::{FEES, Play, Seat, Yield, how};
+use crate::payment::table::{FEES, PLAIN, Play, Seat, Yield, how};
 
 /// Groups of pips of a bill.
 pub(super) const GROUPS: usize = 9;
@@ -21,8 +21,8 @@ pub(super) const GROUPS: usize = 9;
 pub(super) const EITHER: usize = 8;
 /// Bills: the play's total, then the fees by their place in a [`crate::payment::table::Row`].
 pub(super) const BILLS: usize = 1 + FEES;
-/// Different reaches of a question.
-pub(super) const KINDS: usize = 32;
+/// Different reaches of a question: at least those of a full pool and all plain sources.
+pub(super) const KINDS: usize = mana::CELLS + PLAIN;
 /// No kind: the unit pays nothing here.
 pub(super) const NONE: u8 = u8::MAX;
 /// The bits of the play's total in a reach.

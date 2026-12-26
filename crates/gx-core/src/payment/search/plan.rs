@@ -10,7 +10,8 @@ use gx_state::event::mana;
 use super::fit::There;
 use super::unit::{Bill, KINDS, TOTAL, at, bits, group, mask_of};
 use super::{Ask, Pos, Search};
-use crate::payment::table::{OWN, PLAIN, Set, State, Step, Yield, how};
+use crate::payment::step::May;
+use crate::payment::table::{OWN, PLAIN, Set, State, Yield, how};
 
 /// Steps of a plan.
 pub const STEPS: usize = 32;
@@ -27,23 +28,6 @@ pub struct Move {
     /// How many of the units whose type is chosen have each type. Where these are fewer than the
     /// yield has, any type does for the rest.
     pub types: [u8; mana::TYPES],
-}
-
-impl Move {
-    /// It as a [`Step`] with the yield `y`; `None` when its units have more types than one holds.
-    pub fn step(&self, y: Option<&Yield>) -> Option<Step> {
-        let mut out = Step {
-            row: self.row,
-            picks: self.picks,
-            chosen: [0; 2],
-        };
-        let mut words = out.chosen.iter_mut();
-        let types = self.types.iter().enumerate();
-        for (t, &n) in types.filter(|t| *t.1 != 0) {
-            *words.next()? = mana::word(y?.key | (t as u16) << 8, n);
-        }
-        Some(out)
-    }
 }
 
 /// Units of mana that pay for something.
@@ -77,6 +61,12 @@ pub struct Plan {
     pub delve: Set,
 }
 
+impl Use {
+    /// [`Self::at`] of units that pay for nothing yet: their sources are tapped just before the last
+    /// step, which could take them away, and the units stay in the pool ([`super::search_real`]).
+    pub const FLOAT: u8 = u8::MAX;
+}
+
 impl Plan {
     /// No plan.
     pub const EMPTY: Self = Self {
@@ -107,6 +97,66 @@ impl Plan {
         self.uses.get(..usize::from(self.m)).unwrap_or(&[])
     }
 
+    /// Whether the pool holds all mana that is there at once when `ask` is paid so.
+    pub(super) fn fits(&self, ask: &Ask) -> bool {
+        let mut s = State {
+            pool: ask.state.pool,
+            ..State::default()
+        };
+        for i in 0..=self.n {
+            let uses = || self.uses().iter().filter(|u| u.at == i);
+            if uses().any(|u| u.from != 0 && !s.add(u.word)) {
+                return false;
+            }
+            for u in uses() {
+                let mine = |c: &&mut u32| {
+                    mana::count(**c) != 0 && mana::key_of(**c) == mana::key_of(u.word)
+                };
+                if let Some(c) = s.pool.iter_mut().find(mine) {
+                    let left = mana::count(*c).saturating_sub(mana::count(u.word));
+                    *c = if left == 0 {
+                        0
+                    } else {
+                        u32::from(mana::key_of(u.word)) | u32::from(left) << 16
+                    };
+                }
+            }
+            let Some(m) = self.steps().get(usize::from(i)) else {
+                return true;
+            };
+            let row = at(&ask.seat.row, m.row.into());
+            let Some(y) = ask.seat.adds(&row) else {
+                continue;
+            };
+            let any = y.n.saturating_sub(m.types.iter().sum());
+            let low = (y.mask & !how::BITS).trailing_zeros() as usize;
+            let types = m.types.iter().enumerate();
+            let mut units = types.chain((any != 0).then_some((low, &any)));
+            if !y.words.iter().all(|&w| s.add(w))
+                || !units.all(|(t, &n)| s.add(mana::word(typed(y.key, t), n)))
+            {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// This way to an open step with all plain mana that it leaves made before it; `None` when there is
+    /// none, or no room for it.
+    pub(super) fn floats(&self, ask: &Ask) -> Option<Self> {
+        let mut out = *self;
+        for (i, p) in ask.play.plain.iter().enumerate() {
+            let used = self.uses().iter().filter(|u| usize::from(u.from) == i + 1);
+            let used: u16 = used.map(|u| mana::count(u.word)).sum();
+            let left = u16::from(p.n.saturating_sub(at(&ask.state.spent, i))).saturating_sub(used);
+            let key = typed(p.key, p.mask.trailing_zeros() as usize);
+            if !out.pays(Use::FLOAT, i as u8 + 1, key, left) {
+                return None;
+            }
+        }
+        (out.m != self.m).then_some(out)
+    }
+
     /// Adds `n` units; `false` when there is no room.
     fn pays(&mut self, at: u8, from: u8, key: u16, mut n: u16) -> bool {
         while n != 0 {
@@ -135,17 +185,18 @@ struct Paid {
     n: u16,
 }
 
-/// The way to a paid position, written back to front as the search returns from it.
+/// The way to the position that is searched. A step and what pays its fee are written before the
+/// search goes on from there, so the way stands when it ends paid.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Path {
-    last: State,
+    pub last: State,
     units: [u16; KINDS],
     n: u8,
     /// Row, picks, and the types chosen (a bit each).
     step: [(u8, Set, u8); STEPS],
     paid: [Paid; USES],
-    /// One more than `paid` holds: it did not fit.
-    m: usize,
+    /// More than `paid` holds: it did not fit.
+    pub m: usize,
 }
 
 impl Path {
@@ -173,17 +224,16 @@ impl Path {
         m: 0,
     };
 
-    /// The paid position, `depth` steps on.
+    /// The position it ends at, `depth` steps on.
     pub fn finish(&mut self, last: State, units: [u16; KINDS], depth: u8) {
         (self.last, self.units, self.n) = (last, units, depth);
     }
 
-    /// Step `depth`. Always `true`.
-    pub fn step(&mut self, depth: u8, row: u8, picks: Set, types: u8) -> bool {
+    /// Step `depth`.
+    pub fn step(&mut self, depth: u8, row: u8, picks: Set, types: u8) {
         if let Some(s) = self.step.get_mut(usize::from(depth)) {
             *s = (row, picks, types);
         }
-        true
     }
 
     /// It without step `k`.
@@ -201,8 +251,8 @@ impl Path {
         out
     }
 
-    /// `n` units of `kind` pay pips of `group` of the fee of step `depth`. Always `true`.
-    pub fn paid(&mut self, depth: u8, group: usize, kind: usize, n: u16) -> bool {
+    /// `n` units of `kind` pay pips of `group` of the fee of step `depth`.
+    pub fn paid(&mut self, depth: u8, group: usize, kind: usize, n: u16) {
         if let Some(p) = self.paid.get_mut(self.m) {
             *p = Paid {
                 depth,
@@ -211,8 +261,7 @@ impl Path {
                 n,
             };
         }
-        self.m = USES.min(self.m) + 1;
-        true
+        self.m += 1;
     }
 }
 
@@ -227,21 +276,20 @@ struct Got {
 }
 
 /// The mana that is there at some point of a plan.
-struct Left {
+pub(super) struct Left {
     pool: [u16; mana::CELLS],
     plain: [u8; PLAIN],
     got: [Got; STEPS],
 }
 
-impl Search<'_> {
+impl Search<'_, '_> {
     /// Writes the plan of the way found from `start`; `false` when it does not fit.
     pub(super) fn plan(&mut self, ask: &Ask, start: &Pos, out: &mut Plan) -> bool {
-        *out = Plan::EMPTY;
         if self.path.m > USES {
             return false;
         }
         // The search uses some rows before it knows whether it needs them.
-        let mut k = self.path.n;
+        let mut k = if self.whole { 0 } else { self.path.n };
         while let Some(i) = k.checked_sub(1) {
             k = match self.walk(start, &self.path.without(i)) {
                 Some(less) => {
@@ -251,15 +299,11 @@ impl Search<'_> {
                 None => i,
             };
         }
+        let Some(mut left) = self.steps(ask, out) else {
+            return false;
+        };
         let path = &self.path;
-        out.n = path.n;
-        let mut left = self.left(ask, out);
         let mut fits = true;
-        for p in path.paid.iter().take(path.m).rev() {
-            let row = at(&self.seat.row, at(&path.step, p.depth.into()).0.into());
-            let bill = self.bills.get(row.fee.into());
-            fits &= self.draw(ask, out, &mut left, (&bill, *p));
-        }
         // What the search counted at the end, each thing by itself.
         let (end, s) = (&self.end, &path.last);
         let mut there = There::EMPTY;
@@ -303,6 +347,23 @@ impl Search<'_> {
         fits
     }
 
+    /// Writes the steps of the way and what pays their fees; then the mana that is left, or `None`
+    /// when it does not fit.
+    pub(super) fn steps(&self, ask: &Ask, out: &mut Plan) -> Option<Left> {
+        let path = &self.path;
+        *out = Plan::EMPTY;
+        out.n = path.n;
+        let mut left = self.left(ask, out);
+        for p in path.paid.get(..path.m)? {
+            let row = at(&self.seat.row, at(&path.step, p.depth.into()).0.into());
+            let bill = self.bills.get(row.fee.into());
+            if !self.draw(ask, out, &mut left, (&bill, *p)) {
+                return None;
+            }
+        }
+        Some(left)
+    }
+
     /// `path` from `start`, if every step can be taken and the end is paid. A unit that is not there
     /// is replaced by the first other one that pays the same pip.
     fn walk(&self, start: &Pos, path: &Path) -> Option<Path> {
@@ -310,7 +371,7 @@ impl Search<'_> {
         out.m = 0;
         for (d, &(row, picks, set)) in path.step.iter().enumerate().take(path.n.into()) {
             let r = at(&self.seat.row, row.into());
-            if !self.seat.can(&r, &p.s) || picks & !self.seat.can_pick(&r, &p.s) != 0 {
+            if self.may(&r, &p.s) != May::Yes || picks & !self.seat.can_pick(&r, &p.s) != 0 {
                 return None;
             }
             let fee = path.paid.iter().take(path.m);
@@ -333,10 +394,8 @@ impl Search<'_> {
             self.like.trim(&mut p.s);
             self.gain_of(r.add).add(&mut p.units, set);
         }
-        // The last step stands first, as the search writes it.
-        out.paid.get_mut(..out.m)?.reverse();
         out.finish(p.s, p.units, path.n);
-        self.end.paid(&p.s, self.there(&p).0).then_some(out)
+        (out.m <= USES && self.end.paid(&p.s, self.there(&p).0)).then_some(out)
     }
 
     /// The row with which object `x` helps to pay a pip of group `g` in `s`, as a bit.
@@ -365,6 +424,7 @@ impl Search<'_> {
                 continue;
             };
             got.words = y.words.map(|w| mana::count(w).min(255) as u8);
+            let set = all_types(y, set);
             if set == 0 {
                 got.any = y.n;
                 continue;
@@ -442,6 +502,20 @@ impl Search<'_> {
             }
         }
     }
+}
+
+/// The types that the units of `y` get, of which the search chose `set`: where they are chosen together
+/// and are of no use here, the lowest will do.
+fn all_types(y: &Yield, set: u8) -> u8 {
+    let n = match y.mask & how::BITS {
+        _ if y.n < 2 => return set,
+        how::SAME => 1,
+        how::DIFFERENT => u32::from(y.n),
+        _ => return set,
+    };
+    let more = bits((y.mask & !how::BITS & !set).into());
+    let more = more.take(n.saturating_sub(set.count_ones()) as usize);
+    more.fold(set, |s, t| s | 1 << t)
 }
 
 /// `key` with the type `t`.

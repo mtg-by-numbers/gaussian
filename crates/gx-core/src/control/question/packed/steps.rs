@@ -1,0 +1,481 @@
+//! `gx-core::control::question::packed::steps`: the rules code behind the packed search ([`Real`];
+//! CR 601.2g, 605.3a).
+//!
+//! [`Steps`] keeps the way from the start of the question by what its steps are in the game
+//! ([`super::log`]) and makes it anew each time, on the game itself, inside one savepoint
+//! ([`real::within`]): so a type that a later step needs is chosen when its unit is made. After it the
+//! board is read again, rows and all.
+//!
+//! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "Packed rows" and
+//! "Real steps inside a listing".
+
+use gx_state::event::{Guard, guard, undo_guard};
+
+use super::log::{Log, Rec};
+use super::*;
+use crate::control::real::{self, Went};
+use crate::control::{Ask as Asks, activate::unit_pick, spend, stall};
+use crate::legal::{self, Sink, arg_of, class, class_of, code};
+use crate::payment::search::{Ask, LEVELS, Move, Plan, Told, Use as Spends, search_real};
+use crate::payment::table::{Made, Real};
+
+/// Entries of a list that are read.
+const LIST: usize = 64;
+/// The code of slot 0 in a list of objects.
+const FIRST: u32 = 16;
+
+/// What came of a question.
+#[derive(Clone, Copy, Debug)]
+pub struct Said {
+    /// The answer.
+    pub told: Told,
+    /// Real steps that were made for it.
+    pub made: u32,
+}
+
+/// The payment `of` of `seat` answered by the packed search, with the rules code for the steps that the
+/// records do not hold; on a yes with the way. Leaves the game as it is.
+pub fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    of: Of,
+) -> Result<(Said, Option<Way>), Left> {
+    let mut b = Board::NONE;
+    fill(cx, seat, of, &mut b)?;
+    let said = real::within(cx, |cx| {
+        let mut steps = Steps {
+            cx,
+            seat,
+            of,
+            total: (b.total, b.admit),
+            way: [Log::start(&b); 1 + LEVELS as usize],
+            at: 0,
+            ways: 0,
+            stands: None,
+            there: true,
+            made: 0,
+            last: b,
+        };
+        let (play, mut plan) = (b.play(), Plan::EMPTY);
+        let ask = Ask {
+            seat: &b.seat,
+            state: &b.state,
+            play: &play,
+            taps_only: false,
+        };
+        let told = search_real(&ask, &mut plan, &mut steps);
+        let yes = told.answer == crate::payment::search::Answer::Yes;
+        let way = if yes { steps.finish(&plan)? } else { None };
+        let made = steps.made;
+        Ok((Said { told, made }, way))
+    });
+    Ok(said?)
+}
+
+/// Makes the mana abilities of `way` in the game that it was found in, or a copy of it.
+pub fn make<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    way: &Way,
+) -> Result<Went, StepError> {
+    run(cx, seat, &way.log).map(|r| r.0)
+}
+
+/// What a plan has for the play itself once its mana abilities are used, by slots.
+#[derive(Clone, Copy)]
+pub struct Way {
+    /// The permanents that help to pay.
+    pub help: [u32; SLOT_WORDS],
+    /// The cards that pay generic pips.
+    pub delve: [u32; SLOT_WORDS],
+    /// What its own parts take.
+    pub own: [u32; SLOT_WORDS],
+    log: Log,
+}
+
+impl core::fmt::Debug for Way {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        for (name, set) in [
+            ("help", self.help),
+            ("delve", self.delve),
+            ("own", self.own),
+        ] {
+            for slot in (0..32 * SLOT_WORDS as u16).filter(|&s| hand::has(&set, s)) {
+                write!(f, "{name} {slot} ")?;
+            }
+        }
+        self.log.fmt(f)
+    }
+}
+
+impl Way {
+    /// The mana that pays for the play.
+    pub fn pays(&self) -> impl Iterator<Item = u32> + Clone + '_ {
+        self.log.pays(Log::PLAY)
+    }
+}
+
+/// The real steps of a question.
+struct Steps<'c, 'a, 'e, J, L: ?Sized, G: GameStore, C> {
+    cx: &'c mut Ctx<'a, 'e, J, L, G, C>,
+    seat: u8,
+    of: Of,
+    /// The total as it was locked, and the mana it admits.
+    total: (Pips, u128),
+    /// The way to the board before each open step, and to the one that stands.
+    way: [Log; 1 + LEVELS as usize],
+    at: usize,
+    /// How many ways the open step has that was made last, as far as they are known.
+    ways: u32,
+    stands: Option<Guard>,
+    /// Whether the game is at the end of the way `at`, and not where a later try left it.
+    there: bool,
+    made: u32,
+    /// The board that stands, as the search has it.
+    last: Board,
+}
+
+impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Steps<'_, '_, '_, J, L, G, C> {
+    /// Takes back what stands.
+    fn undo(&mut self) -> Result<(), StepError> {
+        match self.stands.take() {
+            Some(m) => Ok(undo_guard::<J, L, G>(self.cx.g, self.cx.d, self.cx.log, m)?),
+            None => Ok(()),
+        }
+    }
+
+    /// Makes the way `log` from the start of the question.
+    fn run(&mut self, log: &Log) -> Result<Went, StepError> {
+        self.undo()?;
+        self.stands = Some(guard::<J, L, G>(self.cx.g, self.cx.log).map_err(stall)?);
+        self.made += log.recs().len() as u32;
+        let (went, ways) = run(self.cx, self.seat, log)?;
+        self.ways = self.ways.max(ways);
+        Ok(went)
+    }
+
+    /// The whole way, with the steps of `plan`, which goes on from the board that stands; `None` if a
+    /// source of plain mana is not found.
+    fn finish(&mut self, plan: &Plan) -> Result<Option<Way>, StepError> {
+        let b = self.last;
+        let slots = |set: Set| {
+            let mut out = [0u32; SLOT_WORDS];
+            for (i, &slot) in b.seat.slots.iter().enumerate() {
+                if set >> i & 1 != 0 {
+                    hand::mark(&mut out, slot);
+                }
+            }
+            out
+        };
+        let row = |i: usize| b.seat.row.get(i).map_or(0, |r| bit(r.obj));
+        let help = (0..64usize).filter(|&i| plan.help >> i & 1 != 0);
+        let mut way = Way {
+            help: slots(help.fold(0, |m, i| m | row(i))),
+            delve: slots(plan.delve),
+            own: slots(plan.own.iter().fold(0, |m, s| m | s)),
+            log: self.way.get(self.at).copied().unwrap_or(Log::NONE),
+        };
+        let play = b.play();
+        let from = Ask {
+            seat: &b.seat,
+            state: &b.state,
+            play: &play,
+            taps_only: false,
+        };
+        let path = (plan.steps(), plan.uses());
+        let found = way.log.add(self.cx, &from, path, None)?;
+        Ok(found.map(|()| way))
+    }
+
+    /// [`Real::make`], which has no word for an engine out of room.
+    fn next(
+        &mut self,
+        from: &Ask,
+        path: (&[Move], &[Spends]),
+        way: u16,
+        to: &mut Board,
+    ) -> Result<Made, StepError> {
+        if way == 0 {
+            self.ways = 1;
+        } else if u32::from(way) >= self.ways {
+            return Ok(Made::NoWay);
+        }
+        let mut log = self.way.get(self.at).copied().unwrap_or(Log::NONE);
+        // The sources of plain mana are looked for on the board of `from`.
+        if !self.there && path.1.iter().any(|u| u.from != 0) {
+            self.run(&log)?;
+        }
+        self.there = false;
+        if log.add(self.cx, from, path, Some(way))?.is_none() {
+            return Ok(Made::Unseen);
+        }
+        match self.run(&log)? {
+            Went::Done => {}
+            Went::Short | Went::Fails => return Ok(Made::Fails),
+            Went::Asks(_) | Went::Unseen | Went::Far => return Ok(Made::Unseen),
+        }
+        if fill(self.cx, self.seat, self.of, to).is_err() {
+            return Ok(Made::Unseen);
+        }
+        (to.total, to.admit) = self.total;
+        let Some(at) = self
+            .way
+            .get_mut(self.at + 1)
+            .filter(|_| log.seal(to).is_some())
+        else {
+            return Ok(Made::Unseen);
+        };
+        *at = log;
+        self.at += 1;
+        self.there = true;
+        self.last = *to;
+        Ok(Made::Yes)
+    }
+}
+
+impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Real
+    for Steps<'_, '_, '_, J, L, G, C>
+{
+    fn make(&mut self, from: &Ask, path: (&[Move], &[Spends]), way: u16, to: &mut Board) -> Made {
+        self.next(from, path, way, to).unwrap_or(Made::Unseen)
+    }
+
+    fn back(&mut self) {
+        self.at = self.at.saturating_sub(1);
+        self.there = false;
+    }
+}
+
+/// Makes the steps of `log`: what became of them, and how many ways the one has that answers by number.
+fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    log: &Log,
+) -> Result<(Went, u32), StepError> {
+    let mut ways = 0;
+    let went = part(cx, (seat, log), (0, log.recs().len()), &mut ways)?;
+    Ok((went, ways))
+}
+
+/// Makes the steps from `from` up to `to`. One whose source an earlier step gives up is begun before
+/// that, and the steps up to it are made while its mana cost is asked for (CR 113.7a, 602.2b, 605.3a).
+fn part<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'a, 'e, J, L, G, C>,
+    (seat, log): (u8, &Log),
+    (mut from, to): (usize, usize),
+    ways: &mut u32,
+) -> Result<Went, StepError> {
+    while from < to {
+        let i = log.outer(from, to);
+        let Some(rec) = log.recs().get(i) else {
+            return Ok(Went::Fails);
+        };
+        let Some(ability) = ability(cx, seat, rec)? else {
+            return Ok(Went::Fails);
+        };
+        let mut says = Says::new(rec, log, i as u8);
+        let at = (rec.slot, ability);
+        let mut before = |cx: &mut Ctx<'a, 'e, J, L, G, C>| part(cx, (seat, log), (from, i), ways);
+        let inside: Option<&mut real::Inside<'_, 'a, 'e, J, L, G, C>> =
+            if i == from { None } else { Some(&mut before) };
+        let went = real::one(
+            cx,
+            seat,
+            at,
+            &mut |cx, top, ask| says.say(cx, top, ask),
+            inside,
+        )?;
+        if rec.way.is_some() {
+            *ways = says.ways;
+        }
+        if went != Went::Done || says.way != 0 {
+            return Ok(if went == Went::Done {
+                Went::Fails
+            } else {
+                went
+            });
+        }
+        from = i + 1;
+    }
+    Ok(Went::Done)
+}
+
+/// The ability of the source of `rec` that adds the type it wants: abilities that differ in the type
+/// alone are one row, and one source of plain mana.
+fn ability<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    rec: &Rec,
+) -> Result<Option<u8>, StepError> {
+    let ty = rec.types.iter().position(|&n| n != 0);
+    let ty = 1u8 << ty.unwrap_or(rec.mask.trailing_zeros() as usize & 7);
+    let types = |y: Yield| match y.words {
+        _ if y.n != 0 => y.mask,
+        [a, b] => [a, b]
+            .iter()
+            .filter(|w| **w != 0)
+            .fold(0, |m, &w| m | crate::mana::type_mask(mana::key_of(w))),
+    };
+    if rec.plain {
+        cx.pull(ViewId::Chars)?;
+        let mut want = activate::mana_mask(cx, rec.slot)?;
+        let mut other = None;
+        while want != 0 {
+            let i = want.trailing_zeros() as u8;
+            want &= want - 1;
+            let ab = activate::ability_of(cx.g, &*cx.d, cx.env.derive.prog, rec.slot, i);
+            let Some(ab) = ab else { continue };
+            let ready = activate::try_ready(cx, seat, rec.slot, &ab, true)?;
+            let y = activate::question::adds(cx, (seat, rec.slot), i, true)?;
+            if ready && y.is_some_and(|y| types(y) & ty != 0) {
+                return Ok(Some(i));
+            }
+            other = other.or(ready.then_some(i));
+        }
+        // The type may be that of what a trigger adds to it (CR 106.12a).
+        return Ok(other);
+    }
+    if rec.mask.count_ones() < 2 {
+        return Ok(Some(rec.ability));
+    }
+    let before = (rec.mask & (ty - 1)).count_ones() as u8;
+    let mut adds = |i| activate::question::adds(cx, (seat, rec.slot), i, true);
+    let one = adds(rec.ability)?
+        .map(types)
+        .is_some_and(u8::is_power_of_two);
+    // Else the choice is a trigger's (CR 106.12a), and the row is one ability.
+    let each = one && adds(rec.ability + before)?.map(types) == Some(ty);
+    Ok(Some(rec.ability + if each { before } else { 0 }))
+}
+
+/// How one step answers what it asks.
+struct Says<'r> {
+    rec: &'r Rec,
+    log: &'r Log,
+    i: u8,
+    /// The picks and the types it has not named yet.
+    picks: [u16; 8],
+    types: [u8; mana::TYPES],
+    /// What is left of the number of its way, and how many ways there are along it.
+    way: u32,
+    ways: u32,
+}
+
+impl<'r> Says<'r> {
+    fn new(rec: &'r Rec, log: &'r Log, i: u8) -> Self {
+        let mut picks = [u16::MAX; 8];
+        for (to, &p) in picks.iter_mut().zip(&rec.picks).take(rec.n.into()) {
+            *to = p;
+        }
+        Self {
+            rec,
+            log,
+            i,
+            picks,
+            types: rec.types,
+            way: rec.way.unwrap_or(0).into(),
+            ways: 1,
+        }
+    }
+
+    /// The code that answers what frame `top` asks.
+    fn say<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        top: FrameRef,
+        ask: Asks,
+    ) -> Result<Option<u32>, StepError> {
+        let mut buf = [0u32; LIST];
+        let mut sink = Sink::head(&mut buf);
+        legal::try_enumerate(cx, top, ask.kind, &mut sink)?;
+        let n = (sink.count() as usize).min(LIST);
+        let list = buf.get(..n).unwrap_or(&[]);
+        let below = (top.kind == FrameKind::Choose).then(|| cx.frame(top.below));
+        let of = below.unwrap_or(Some(top));
+        let of = of.filter(|f| f.kind == FrameKind::Activate);
+        if of.is_some_and(|f| f.pc == activate::stage::COSTS) {
+            // Several objects of one part are asked for by a frame of their own.
+            for p in &mut self.picks {
+                let c = code(class::CHOOSE, u32::from(*p) + FIRST);
+                if *p != u16::MAX && list.contains(&c) {
+                    *p = u16::MAX;
+                    return Ok(Some(c));
+                }
+            }
+            if self.picks.iter().all(|&p| p == u16::MAX)
+                && let Some(&done) = list.iter().find(|&&c| class_of(c) == class::DONE)
+            {
+                return Ok(Some(done));
+            }
+        } else if top.pc == activate::stage::PAY && top.kind == FrameKind::Activate {
+            return spends(cx, top, list, self.log.pays(self.i));
+        } else if self.rec.way.is_none() && of.is_some_and(|f| f.pc == activate::stage::FOR_MANA) {
+            // A trigger that hears the tap asks for the type of its mana (CR 605.4a).
+            let mut words = [0; mana::TYPES];
+            let types = (0..mana::TYPES as u8).filter(|t| self.rec.mask >> t & 1 != 0);
+            for (w, t) in words.iter_mut().zip(types) {
+                *w = mana::word(mana::key(0, t, 0), 1);
+            }
+            let n = self.rec.mask.count_ones() as usize;
+            let same = n == list.len();
+            return Ok(same
+                .then(|| self.colour(words.get(..n).unwrap_or(&[]), list))
+                .flatten());
+        } else if let Some(f) = of
+            && (self.rec.way.is_none() || self.rec.mask.count_ones() > 1)
+            && let Some((_, words, n)) = unit_pick::words(cx, f)
+        {
+            return Ok(self.colour(words.get(..n).unwrap_or(&[]), list));
+        }
+        if self.rec.way.is_none() {
+            return Ok(None);
+        }
+        let Some(k) = self.way.checked_rem(list.len() as u32) else {
+            return Ok(None);
+        };
+        self.way /= list.len() as u32;
+        self.ways = self.ways.saturating_mul(list.len() as u32);
+        Ok(list.get(k as usize).copied())
+    }
+
+    /// The option of a unit whose type is still to be named; of any type if none is.
+    fn colour(&mut self, words: &[u32], list: &[u32]) -> Option<u32> {
+        let ty = |w: &u32| usize::from(mana::ty(mana::key_of(*w)));
+        let left = |w: &u32| self.types.get(ty(w)).is_some_and(|&n| n != 0);
+        let i = words.iter().position(left);
+        if let Some(t) = i
+            .and_then(|i| words.get(i))
+            .and_then(|w| self.types.get_mut(ty(w)))
+        {
+            *t -= 1;
+        }
+        let lowest = || (0..words.len()).min_by_key(|&i| words.get(i).map_or(0, ty));
+        let c = code(class::CHOOSE, i.or_else(lowest)? as u32);
+        list.contains(&c).then_some(c)
+    }
+}
+
+/// The option of frame `f` that spends just the units `pays` (CR 118.3a, 601.2h).
+pub(super) fn spends<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    list: &[u32],
+    pays: impl Iterator<Item = u32> + Clone,
+) -> Result<Option<u32>, StepError> {
+    let seat = super::super::super::pay::payer(cx, f);
+    let pool = crate::mana::pool(cx.g, seat);
+    for &c in list.iter().filter(|&&c| class_of(c) == class::CHOOSE) {
+        let Some(way) = spend::way(cx, f, arg_of(c))? else {
+            continue;
+        };
+        let mut each = pool.iter().zip(&way).filter(|p| mana::count(*p.0) != 0);
+        let same = each.all(|(&c, &n)| {
+            let mine = pays.clone().filter(|&w| mana::key_of(w) == mana::key_of(c));
+            mine.map(mana::count).sum::<u16>() == n
+        });
+        if same {
+            return Ok(Some(c));
+        }
+    }
+    Ok(None)
+}

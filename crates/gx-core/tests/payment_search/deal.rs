@@ -2,6 +2,8 @@
 
 use std::fmt;
 
+use gx_core::mana::typed;
+use gx_core::payment::board::Board;
 use gx_core::payment::search::Ask;
 use gx_core::payment::table::{
     FEES, Fee, Goes, Own, Plain, Play, Row, Seat, State, Yield, Zone, flag, how,
@@ -14,29 +16,41 @@ use super::slow;
 /// A question that owns its parts.
 #[derive(Clone)]
 pub struct Table {
-    seat: Seat,
-    state: State,
+    pub seat: Seat,
+    pub state: State,
     total: Pips,
     admit: u128,
     fees: [u128; FEES],
-    plain: Vec<Plain>,
+    pub plain: Vec<Plain>,
     life: u16,
     energy: u16,
     own: Vec<Own>,
     delve: u32,
+    help: u64,
+    keep: u32,
     taps_only: bool,
 }
 
 /// Numbers from a seed (splitmix64).
-pub struct Deck(u64);
+pub struct Deck {
+    n: u64,
+    /// The types of a table: more would rarely meet.
+    types: [u8; 3],
+    /// It deals what is rare in a game too ([`Table::rare`]).
+    rare: bool,
+}
 
 impl Deck {
     pub fn new(seed: u64) -> Self {
-        Self(seed.wrapping_mul(0x2545_f491_4f6c_dd1d) ^ 0x5eed)
+        Self {
+            n: seed.wrapping_mul(0x2545_f491_4f6c_dd1d) ^ 0x5eed,
+            types: [0, 4, 5],
+            rare: false,
+        }
     }
     fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let z = (self.0 ^ self.0 >> 30).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        self.n = self.n.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let z = (self.n ^ self.n >> 30).wrapping_mul(0xbf58_476d_1ce4_e5b9);
         let z = (z ^ z >> 27).wrapping_mul(0x94d0_49bb_1331_11eb);
         z ^ z >> 31
     }
@@ -52,9 +66,13 @@ impl Deck {
     fn some(&mut self, n: u8) -> u32 {
         self.next() as u32 & ((1 << n) - 1)
     }
-    /// One of three types: more would rarely meet.
+    /// True `n` times in 100 where rare things are dealt.
+    fn rarely(&mut self, n: u64) -> bool {
+        self.rare && self.often(n)
+    }
+    /// One of the three types.
     fn ty(&mut self) -> u8 {
-        [0, 4, 5][usize::from(self.below(3))]
+        self.types[usize::from(self.below(3))]
     }
     fn types(&mut self) -> u8 {
         1 << self.ty() | 1 << self.ty()
@@ -64,10 +82,21 @@ impl Deck {
         let class = if self.often(10) { 1 + self.below(2) } else { 0 };
         let snow = if self.often(15) { mana::SNOW } else { 0 };
         let generic = if self.often(95) { mana::GENERIC } else { 0 };
+        if self.rarely(10) {
+            // Classes further up, one that rides on a unit, and one of a creature type.
+            let rank = [mana::OF_TYPE, mana::OF_TYPE_ABILITY][usize::from(self.below(2))];
+            let (class, of) = [(3, 0), (77, 0), (128, 0), (7, rank)][usize::from(self.below(4))];
+            return mana::key(class, 0, snow | generic | of);
+        }
         mana::key(class, 0, snow | generic)
     }
     fn admit(&mut self) -> u128 {
-        if self.often(40) {
+        if self.rarely(15) {
+            let ability = self.often(50);
+            typed::bits([7 + self.below(2)], false, ability).expect("one rank")
+        } else if self.rarely(15) {
+            1 << 3 | 1 << 77
+        } else if self.often(40) {
             u128::from(self.below(4)) << 1
         } else {
             0
@@ -89,7 +118,67 @@ impl Table {
             energy: self.energy,
             own: &self.own,
             delve: self.delve,
+            help: self.help,
+            keep: self.keep,
         }
+    }
+
+    /// Whether little room is left in the pool.
+    pub fn crowded(&self) -> bool {
+        self.state.pool.iter().filter(|&&c| c != 0).count() >= mana::CELLS - 4
+    }
+
+    /// It as a board.
+    pub fn board(&self) -> Board {
+        let mut b = Board {
+            seat: self.seat,
+            state: self.state,
+            total: self.total,
+            admit: self.admit,
+            fees: self.fees,
+            plains: self.plain.len() as u8,
+            life: self.life,
+            energy: self.energy,
+            owns: self.own.len() as u8,
+            delve: self.delve,
+            help: self.help,
+            keep: self.keep,
+            ..Board::NONE
+        };
+        b.plain[..self.plain.len()].copy_from_slice(&self.plain);
+        b.own[..self.own.len()].copy_from_slice(&self.own);
+        b
+    }
+
+    /// The same table with its objects numbered the other way round.
+    pub fn turned(&self) -> Self {
+        let n = u32::from(self.seat.objs);
+        let set = |x: u32| x.reverse_bits() >> (32 - n);
+        let mut t = self.clone();
+        let (a, s) = (&mut t.seat, &mut t.state);
+        for x in [
+            &mut a.field,
+            &mut a.hand,
+            &mut a.yard,
+            &mut a.card,
+            &mut a.tap_open,
+            &mut a.go_open,
+            &mut s.tapped,
+            &mut s.field,
+            &mut s.hand,
+            &mut s.yard,
+            &mut t.delve,
+            &mut t.keep,
+        ] {
+            *x = set(*x);
+        }
+        a.pick.iter_mut().for_each(|p| *p = set(*p));
+        t.own.iter_mut().for_each(|p| p.set = set(p.set));
+        let rows = usize::from(a.rows);
+        a.row[..rows]
+            .iter_mut()
+            .for_each(|r| r.obj = n as u8 - 1 - r.obj);
+        t
     }
 
     pub fn ask<'a>(&'a self, play: &'a Play<'a>) -> Ask<'a> {
@@ -103,7 +192,21 @@ impl Table {
 
     /// Table `seed`, of at most `objs` objects.
     pub fn deal(seed: u64, objs: u8) -> Self {
-        let d = &mut Deck::new(seed);
+        Self::of(&mut Deck::new(seed), objs)
+    }
+
+    /// Table `seed` with what [`Self::deal`] never has: all five colours, every class of mana, a pool
+    /// that is nearly full, cells with no end, open rows and helpers, two parts from the graveyard
+    /// beside the cards that pay generic pips, three rows and more on an object, and rows with a life
+    /// cost and a limit.
+    pub fn rare(seed: u64, objs: u8) -> Self {
+        let mut d = Deck::new(!seed);
+        d.rare = true;
+        d.types = [0, 1, 2].map(|_| d.below(6));
+        Self::of(&mut d, objs)
+    }
+
+    fn of(d: &mut Deck, objs: u8) -> Self {
         let mut t = Self {
             seat: Seat::NONE,
             state: State::default(),
@@ -115,13 +218,35 @@ impl Table {
             energy: 0,
             own: Vec::new(),
             delve: 0,
+            help: if d.often(90) { !0 } else { !1 },
+            keep: 0,
             taps_only: d.often(15),
         };
         t.shared(d, objs);
-        t.objects(d);
+        let dig = d.rarely(12);
+        t.objects(d, dig);
         t.position(d);
         t.price(d);
+        if dig {
+            t.dig(d);
+        }
         t
+    }
+
+    /// Cards in the graveyard that pay generic pips, and two parts that take from there too.
+    fn dig(&mut self, d: &mut Deck) {
+        let (all, seat) = ((1 << self.seat.objs) - 1, &self.seat);
+        self.delve = seat.yard & seat.card & (d.some(seat.objs) | d.some(seat.objs));
+        self.own = [0; 2]
+            .map(|_| Own {
+                set: all & (d.some(seat.objs) | d.some(seat.objs)),
+                from: Zone::Yard,
+                n: 1 + d.below(3) / 2,
+                goes: Goes::Away,
+            })
+            .into();
+        self.total = [0; 8];
+        self.total[7] = 1 + d.below(3);
     }
 
     /// What rows pick, add and cost.
@@ -174,11 +299,11 @@ impl Table {
         }
     }
 
-    /// The objects and their rows.
-    fn objects(&mut self, d: &mut Deck) {
+    /// The objects and their rows; `dig`: most of them cards in the graveyard.
+    fn objects(&mut self, d: &mut Deck, dig: bool) {
         let n = self.seat.objs;
         for x in 0..n {
-            let zone = d.below(8);
+            let zone = if dig && d.often(60) { 1 } else { d.below(8) };
             let set = match zone {
                 0 => &mut self.seat.hand,
                 1 => &mut self.seat.yard,
@@ -192,7 +317,8 @@ impl Table {
                 self.twin(x - 1, x, d.often(15));
                 continue;
             }
-            for ability in 0..[0, 1, 1, 1, 2, 2][usize::from(d.below(6))] {
+            let rows = [0, 1, 1, 1, 2, 2][usize::from(d.below(6))];
+            for ability in 0..rows + if d.rarely(10) { 2 } else { 0 } {
                 let r = self.row(x, ability, d);
                 self.push(r);
             }
@@ -206,8 +332,10 @@ impl Table {
     }
 
     fn push(&mut self, r: Row) {
-        self.seat.row[usize::from(self.seat.rows)] = r;
-        self.seat.rows += 1;
+        if let Some(place) = self.seat.row.get_mut(usize::from(self.seat.rows)) {
+            *place = r;
+            self.seat.rows += 1;
+        }
     }
 
     fn cell(&mut self, left: u8) -> u8 {
@@ -233,7 +361,13 @@ impl Table {
         if help == Some(how::HELP) {
             r.add = if field { r.add } else { 0 };
             r.flags = flag::TAP;
+            if d.rarely(10) {
+                r.flags |= flag::OPEN;
+            }
             return r;
+        }
+        if d.rarely(4) {
+            (r.add, r.flags) = (0, r.flags | flag::OPEN);
         }
         if field && d.often(65) {
             r.flags |= flag::TAP;
@@ -288,6 +422,18 @@ impl Table {
                 r.flags |= flag::ENERGY;
             }
             _ => {}
+        }
+        if r.life != 0 && d.rarely(30) {
+            r.uses = 1 + d.below(2);
+            r.cell = self.cell(d.below(4));
+        }
+        // The most that a cell holds is no limit.
+        if r.cell != 0 && d.rarely(30) {
+            self.state.left[usize::from(r.cell) - 1] = u8::MAX;
+            r.uses = [1, 200][usize::from(d.below(2))];
+            if field && d.often(80) {
+                r.flags |= flag::TAP;
+            }
         }
         // Something has to end, or the mana has none.
         let life = r.life != 0 && !r.has(flag::HURTS);
@@ -373,6 +519,15 @@ impl Table {
             let w = mana::word(d.key() | u16::from(d.ty()) << 8, 1);
             assert!(s.add(w));
         }
+        if d.rarely(12) {
+            // Little of it is of any use here.
+            for i in 0..8 + d.below(5) {
+                let w = mana::word(mana::key(20 + i, i % 6, mana::GENERIC), 1);
+                if !s.add(w) {
+                    break;
+                }
+            }
+        }
         for _ in 0..d.below(4) {
             self.plain.push(Plain {
                 key: d.key(),
@@ -414,6 +569,9 @@ impl Table {
         if d.often(15) {
             self.delve = self.seat.card & (d.some(self.seat.objs) | d.some(self.seat.objs));
         }
+        if d.often(10) {
+            self.keep = self.seat.field & 1 << d.below(self.seat.objs.into());
+        }
     }
 
     /// Uses rows at will and then asks for exactly what is there: it can be paid. `None` where a
@@ -449,6 +607,7 @@ impl Table {
         }
         self.life = u16::try_from(s.life).unwrap_or(0) * u16::from(self.life != 0);
         self.energy = s.energy;
+        self.keep &= self.seat.same(&s);
         // Its own parts take what is left.
         let (mut taps, mut gone) = (0, 0);
         self.own.retain_mut(|p| {
@@ -489,6 +648,8 @@ impl Table {
             with(&|t| {
                 t.seat.row.copy_within(i + 1.., i);
                 t.seat.rows -= 1;
+                let low = (1 << i) - 1;
+                t.help = t.help & low | t.help >> 1 & !low;
             });
             for f in 0..5 {
                 with(&|t| {
@@ -518,6 +679,7 @@ impl Table {
         }
         with(&|t| (t.life, t.energy) = (0, 0));
         with(&|t| t.delve = 0);
+        with(&|t| t.keep = 0);
         with(&|t| (t.seat.tap_open, t.seat.go_open) = (0, 0));
         with(&|t| t.state.tapped = 0);
         with(&|t| (t.admit, t.fees) = (0, [0; FEES]));
@@ -548,8 +710,9 @@ impl fmt::Display for Table {
                 .map(|i| (s.pick[i], s.from[i], r.n, r.picked()));
             writeln!(
                 f,
-                "object {} tap {} own {:?} life {} hurts {} energy {} uses {} cell {}\n    fee {fee:x?}\n    picks {pick:?}\n    adds {:x?}",
+                "object {} open {} tap {} own {:?} life {} hurts {} energy {} uses {} cell {}\n    fee {fee:x?}\n    picks {pick:?}\n    adds {:x?}",
                 r.obj,
+                r.has(flag::OPEN),
                 r.has(flag::TAP),
                 r.own(),
                 r.life,
@@ -568,7 +731,7 @@ impl fmt::Display for Table {
         writeln!(f, "{:x?}", self.state)?;
         writeln!(
             f,
-            "total {:?} admit {:x} fees {:x?} plain {:x?} life {} energy {} own {:?} delve {:b} taps only {}",
+            "total {:?} admit {:x} fees {:x?} plain {:x?} life {} energy {} own {:?} delve {:b} help {:x} keep {:b} taps only {}",
             self.total,
             self.admit,
             self.fees,
@@ -577,6 +740,8 @@ impl fmt::Display for Table {
             self.energy,
             self.own,
             self.delve,
+            self.help,
+            self.keep,
             self.taps_only
         )
     }

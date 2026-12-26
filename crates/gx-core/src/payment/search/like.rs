@@ -100,8 +100,11 @@ impl Like {
         let (a, b) = (1 << x, 1 << y);
         let both = |set: Set| (set & a != 0) == (set & b != 0);
         let swapped = |set: Set| if both(set) { set } else { set ^ (a | b) };
-        let sets = [seat.field, seat.hand, seat.yard, seat.card, play.delve];
-        let open = both(seat.tap_open) && both(seat.go_open);
+        let sets = [
+            seat.field, seat.hand, seat.yard, seat.card, play.delve, play.keep,
+        ];
+        // Nobody knows whether two open steps come to the same.
+        let open = (seat.tap_open | seat.go_open) & (a | b) == 0;
         let (mine, other) = (self.rows(seat, x), self.rows(seat, y));
         if !open
             || mine.len() != other.len()
@@ -137,7 +140,7 @@ impl Like {
                 pick: r.pick,
                 ..*o
             };
-            cells && picks && same == *r && (r.pick == 0) == (o.pick == 0)
+            cells && picks && same == *r && (r.pick == 0) == (o.pick == 0) && !r.has(flag::OPEN)
         })
     }
 
@@ -183,7 +186,7 @@ struct Wanted {
 impl Wanted {
     fn new(seat: &Seat, play: &Play, rows: u64, help: u64) -> Self {
         let mut out = Self {
-            here: play.delve,
+            here: play.delve | play.keep,
             life: play.life != 0,
             ..Self::default()
         };

@@ -1608,7 +1608,9 @@ change itself brings; a line needs an open issue.
 
 **When it runs.** On a pull request that touches the engine: the fixed boards, all known ones and
 1,500 of each deal, about 9,600 different ones, and automatic payment and the window on the first
-500 of each. The deals in full (6,000 of each, 36,506 different boards) are four targets of their
+500 of each. The packed search ([05](05-cast-resolve.md#packed-rows)) is held against the same
+program there: on the fixed boards, one in eight of the known ones and 150 of each deal, and by hand on
+all (`the_packed_search_on_the_full_deal`). The deals in full (6,000 of each, 36,506 different boards) are four targets of their
 own (`payment_truth_a` to `_d`, tagged `manual`), which only the full run on main names (`MAIN_ONLY`
 in `tools/ci/shard.py`). By hand: `bazelisk test //crates/gx-scenario:payment_truth_a`.
 
@@ -1628,6 +1630,7 @@ decision, does two things that must change nothing (`run::trials`):
 | The same decision is listed from the `derived` the game has, from one whose keys are cleared, and from one of zeros | the three lists are equal |
 | A listed mana ability is made as a trial and by the player's own answers | the two boards are equal |
 | Each closed packed row ([05](05-cast-resolve.md#packed-rows)) of the seat that decides is made as a trial, alone and after one other (`crates/gx-scenario/tests/packed.rs`) | the board is the one the records say, and so are the rows usable next and their picks |
+| The packed search ([05](05-cast-resolve.md#packed-rows)) is asked about every payment the listing asks about, and about the one that is open (`crates/gx-scenario/tests/asked.rs`) | a plan ends with the play paid; after a no, no answer that is tried does |
 
 Three engines that are wrong on purpose show that it can fail: one that keeps the undone `CONTROL`
 generation, one that puts every generation back, one that puts nothing aside. The check is on in

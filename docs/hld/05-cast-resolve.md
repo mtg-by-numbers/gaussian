@@ -1678,6 +1678,33 @@ scenario each closed step is made both ways, alone and after one other, and the 
 agree in zones, tapped objects, life, energy, mana, and in the rows usable next with their picks
 ([16](16-scenarios.md#real-steps-inside-a-listing)).
 
+`payment::search` says whether a play can be paid from the rows, and with which steps; a stop at one of
+its limits is `Limit`, never no. `control::question::packed::fill` makes its question from a payment of
+the game: the cost comes from the readers the judge has, the sources from `rows::build` once the card is
+on the stack (CR 601.2a, 601.2g). A play that can be paid in several ways (a cost choice, a hybrid or
+Phyrexian symbol) is one question for each. Nothing in a game asks it yet.
+
+- **Open steps.** The search first looks for a way without one. Then it has the rules code make an open
+  step after the closed ones before it (`packed::steps`), and asks again on the board that is there
+  then: at most 32 real steps a question, 4 open ones along a way, else `Limit(Open)`.
+- **What an open row reads.** While an open row has a condition that moves, or an amount that is not
+  told, every step that can change it is open too (`packed::read`), so none is made ahead of it.
+- **An ability whose source leaves.** An ability with a mana cost, no `{T}` and a source that stays can be
+  announced, its source given up for the mana that pays it, and paid then (CR 113.7a, 602.2b, 605.3a),
+  once (605.3c). The records can't always tell: with a second such ability, or a limit that may be a
+  counter on the source, a way that needs it is `Limit(Open)`.
+- **Plain mana that a step takes away.** Where an open step leads to no, it is made once more with all
+  plain mana made before it. The same mana on both boards means that nothing was lost. Else a way that
+  makes only a part of it before is left out, so the answer is no more than `Limit(Open)`.
+- **A full pool.** The pool holds 12 kinds of mana. Where a way does not fit, the answer is
+  `Limit(Pool)` unless another way does.
+
+`gx-scenario`'s `asked` test asks it at every decision of every scenario about each play that is listed
+or that the judge is asked about, and about the payment that is open. The plan of a yes is played by the
+rules code and has to end paid; where there is a no, every answer is tried, and none may. `payment_truth`
+holds it against the program that tries every order. Neither compares it with the judge: where they
+differ, the real steps decide.
+
 #### Activation cost parts
 
 An activated ability's cost parts

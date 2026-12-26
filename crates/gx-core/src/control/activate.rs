@@ -108,6 +108,7 @@ pub(crate) use mana_trigger::{paying_mana_ability, top_activate_flags};
 pub(in crate::control) use pay::{own_way, refused};
 pub(in crate::control) use plain::Memo as PlainMemo;
 pub use potential::Left;
+pub(in crate::control) use potential::manatrig::in_play as heard_for_mana;
 pub use potential::plain_ability_word;
 pub use potential::proved::{coupled_ready, each_unit, object_reps, proved_yield};
 pub(crate) use potential::surely::{Helps, surely, two_stay};
@@ -548,14 +549,15 @@ pub fn begin_auto<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 }
 
 /// [`begin`] of a mana ability for a real step of a trial ([`super::real`]): with no undo mark of its
-/// own, since the trial's savepoint takes everything back.
+/// own, since the trial's savepoint takes everything back. Without `funded` nobody asks whether its
+/// mana cost can be paid: the caller knows with which steps.
 pub(super) fn begin_bare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    slot: u16,
-    i: u8,
+    (slot, i): (u16, u8),
+    funded: bool,
 ) -> Result<(), StepError> {
-    let mut r = prepare(cx, seat, slot, i)?;
+    let mut r = prepare_as(cx, seat, (slot, i), funded)?;
     if !r.mana {
         return Err(StepError::OutOfRange);
     }
@@ -584,6 +586,16 @@ pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     slot: u16,
     i: u8,
 ) -> Result<Ready, StepError> {
+    prepare_as(cx, seat, (slot, i), true)
+}
+
+/// [`prepare`]; with `funded` false whether its cost can be paid is not asked.
+fn prepare_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, i): (u16, u8),
+    funded: bool,
+) -> Result<Ready, StepError> {
     let prog = cx.env.derive.prog;
     cx.pull(ViewId::Chars)?;
     if !others::may_activate(cx, seat, (slot, i))? {
@@ -591,7 +603,13 @@ pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let ab = ability_of(cx.g, &*cx.d, prog, slot, i).ok_or(StepError::OutOfRange)?;
     let at = i.saturating_add(1);
-    if !try_ready_in(cx, seat, slot, &ab, false, &mut Afford::new(), at)? {
+    let bare = Ability {
+        cost: [0; 8],
+        costs: &[],
+        ..ab
+    };
+    let asked = if funded { &ab } else { &bare };
+    if !try_ready_in(cx, seat, slot, asked, false, &mut Afford::new(), at)? {
         return Err(StepError::OutOfRange);
     }
     let grant = costs::grant_key(cx, slot, &ab, at);

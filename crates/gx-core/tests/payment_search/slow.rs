@@ -1,9 +1,12 @@
-//! The slow search: every order of every step, with every choice.
+//! The slow search: every order of every step, with every choice. An ability with a mana cost is also
+//! begun and paid for later, with other steps between (CR 602.2b, 605.3a): that is played here as the
+//! rules have it, one inside the other, and not read from the table's own words for it.
 
 use std::collections::BTreeSet;
 
+use gx_core::mana::admits as mana_admits;
 use gx_core::payment::search::Ask;
-use gx_core::payment::table::{Fee, Goes, Row, Set, State, how};
+use gx_core::payment::table::{Fee, Goes, Row, Seat, Set, State, Zone, flag, how};
 use gx_state::event::mana;
 
 /// What trying everything shows.
@@ -21,10 +24,18 @@ pub fn answer(ask: &Ask, most: usize) -> Option<Slow> {
         ask,
         seen: BTreeSet::new(),
         most,
-        open: false,
+        open: helps_open(ask),
         lost: false,
+        on_turn: false,
+        limits: false,
     };
-    let paid = t.from(*ask.state);
+    let mut paid = t.from(*ask.state);
+    if !paid && t.limits && !t.lost {
+        // Nobody can say whether these limits are counters that left with their source, or on the turn.
+        (t.on_turn, t.seen) = (true, BTreeSet::new());
+        t.open |= t.from(*ask.state);
+        paid = false;
+    }
     if t.lost {
         return None;
     }
@@ -35,10 +46,53 @@ pub fn answer(ask: &Ask, most: usize) -> Option<Slow> {
     })
 }
 
+/// Whether the ability of `r` can be on its own while its mana cost is paid: nothing else of its cost
+/// needs the source. An open row may have a mana cost that it doesn't say.
+pub fn alone(seat: &Seat, r: &Row) -> bool {
+    seat.field >> r.obj & 1 != 0
+        && r.flags & flag::TAP == 0
+        && r.own() == Goes::Stays
+        && (r.fee != 0 || r.flags & flag::OPEN != 0)
+}
+
+/// Whether `r` counts on something that may be a counter on its source.
+pub fn counts(r: &Row) -> bool {
+    r.cell != 0 && r.flags & flag::ENERGY == 0
+}
+
+/// Whether there is what `r` costs besides mana, its source and what it takes from it.
+pub fn affords(seat: &Seat, r: &Row, s: &State) -> bool {
+    let life = r.flags & flag::HURTS != 0 || r.life == 0 || s.life >= r.life.into();
+    let energy = r.flags & flag::ENERGY == 0 || s.energy >= r.uses.into();
+    let left = !counts(r) || s.left[usize::from(r.cell) - 1] >= r.uses;
+    life && energy && left && seat.can_pick(r, s).count_ones() >= r.n.into()
+}
+
+/// Whether some step can take the source of `r` away.
+fn goes(seat: &Seat, r: &Row) -> bool {
+    seat.rows().iter().any(|q| {
+        let i = usize::from(q.pick).wrapping_sub(1);
+        let picks = q.n != 0
+            && q.picked() != Goes::Stays
+            && seat.from[i] == Zone::Field as u8
+            && seat.pick[i] >> r.obj & 1 != 0;
+        picks || q.obj == r.obj && q.own() != Goes::Stays
+    })
+}
+
+/// Whether an object could help whose tap does more than the records say.
+fn helps_open(ask: &Ask) -> bool {
+    let rows = ask.seat.rows().iter().enumerate();
+    let mut help = rows.filter(|r| ask.play.help >> r.0 & 1 != 0);
+    help.any(|(_, r)| {
+        let y = ask.seat.adds(r).copied().unwrap_or_default();
+        y.mask & how::BITS == how::HELP && ask.seat.can(r, ask.state) && ask.seat.open(r, 0)
+    })
+}
+
 /// Whether a unit of `key` pays a pip of place `g` (types, snow, generic) where `admit` is let in.
 pub fn unit_pays(key: u16, g: usize, admit: u128) -> bool {
-    let class = mana::class(key);
-    (class == 0 || admit >> class & 1 != 0)
+    mana_admits(admit, key)
         && match g {
             6 => mana::attr(key) & mana::SNOW != 0,
             7 => mana::attr(key) & mana::GENERIC != 0,
@@ -67,7 +121,14 @@ struct Try<'a> {
     most: usize,
     open: bool,
     lost: bool,
+    /// Whether what a row counts on is a limit on the turn, and stays when the source leaves.
+    on_turn: bool,
+    /// Whether that made a difference.
+    limits: bool,
 }
+
+/// A position and the abilities that are begun and not paid for yet, the last one inside the others.
+type Place = (State, Vec<u8>);
 
 /// `s` without one unit of pool cell `i`.
 fn less(mut s: State, i: usize) -> State {
@@ -86,20 +147,30 @@ pub fn taps(ask: &Ask, s: &State, i: usize, out: &mut Vec<State>) {
     for t in (0..6).filter(|t| s.spent[i] < p.n && p.mask >> t & 1 != 0) {
         let mut q = *s;
         q.spent[i] += 1;
-        assert!(q.add(mana::word(p.key | t << 8, 1)));
-        out.push(q);
+        // What the pool does not hold can't be made.
+        if q.add(mana::word(p.key | t << 8, 1)) {
+            out.push(q);
+        }
     }
 }
 
 /// `s` after `r`, in every way; whether one of them is out of the records.
 pub fn uses(ask: &Ask, s: &State, r: &Row, out: &mut Vec<State>) -> bool {
+    !helps(ask.seat, r)
+        && (!ask.taps_only || r.only_taps())
+        && ask.seat.can(r, s)
+        && spend(ask, s, r, out)
+}
+
+/// Whether `r` is no mana ability but a way to help.
+fn helps(seat: &Seat, r: &Row) -> bool {
+    seat.adds(r)
+        .is_some_and(|y| y.mask & how::BITS == how::HELP)
+}
+
+/// [`uses`] of a row that can be used.
+fn spend(ask: &Ask, s: &State, r: &Row, out: &mut Vec<State>) -> bool {
     let (seat, mut open) = (ask.seat, false);
-    let help = seat
-        .adds(r)
-        .is_some_and(|y| y.mask & how::BITS == how::HELP);
-    if help || ask.taps_only && !r.only_taps() || !seat.can(r, s) {
-        return false;
-    }
     let mut paid = Vec::new();
     match seat.costs(r) {
         Some(f) => fee(
@@ -126,11 +197,13 @@ pub fn uses(ask: &Ask, s: &State, r: &Row, out: &mut Vec<State>) -> bool {
 }
 
 /// `s` with the mana of `r`, for every choice of types.
-fn adds(ask: &Ask, mut s: State, r: &Row) -> Vec<State> {
+pub fn adds(ask: &Ask, mut s: State, r: &Row) -> Vec<State> {
     let Some(y) = ask.seat.adds(r) else {
         return vec![s];
     };
-    assert!(s.add(y.words[0]) && s.add(y.words[1]));
+    if !s.add(y.words[0]) || !s.add(y.words[1]) {
+        return Vec::new();
+    }
     let types: Vec<u16> = (0..6).filter(|t| y.mask >> t & 1 != 0).collect();
     let mut out = vec![(s, 0u8)];
     for i in 0..y.n {
@@ -143,8 +216,7 @@ fn adds(ask: &Ask, mut s: State, r: &Row) -> Vec<State> {
                     _ => true,
                 };
                 let mut q = s;
-                if fits {
-                    assert!(q.add(mana::word(y.key | t << 8, 1)));
+                if fits && q.add(mana::word(y.key | t << 8, 1)) {
                     next.push((q, had | 1 << t));
                 }
             }
@@ -157,8 +229,8 @@ fn adds(ask: &Ask, mut s: State, r: &Row) -> Vec<State> {
 impl Try<'_> {
     /// Whether some position that `s` leads to is paid.
     fn from(&mut self, s: State) -> bool {
-        let mut todo = vec![s];
-        while let Some(s) = todo.pop() {
+        let mut todo: Vec<Place> = vec![(s, Vec::new())];
+        while let Some((s, begun)) = todo.pop() {
             let sets = [
                 s.tapped,
                 s.field,
@@ -178,6 +250,7 @@ impl Try<'_> {
             let mut pool = s.pool;
             pool.sort_unstable();
             key.extend(pool);
+            key.extend(begun.iter().map(|&i| u32::from(i)));
             if !self.seen.insert(key) {
                 continue;
             }
@@ -185,28 +258,53 @@ impl Try<'_> {
                 self.lost = true;
                 return false;
             }
-            if self.end(&s) {
+            // One that is begun is paid for, or it is taken back with all since then.
+            if begun.is_empty() && self.end(&s) {
                 return true;
             }
-            self.steps(&s, &mut todo);
+            self.steps(&(s, begun), &mut todo);
         }
         false
     }
 
     /// Every position one step from `s`.
-    fn steps(&mut self, s: &State, out: &mut Vec<State>) {
-        for i in 0..self.ask.play.plain.len() {
-            taps(self.ask, s, i, out);
+    fn steps(&mut self, (s, begun): &Place, out: &mut Vec<Place>) {
+        let (ask, seat) = (self.ask, self.ask.seat);
+        let mut next = Vec::new();
+        for i in 0..ask.play.plain.len() {
+            taps(ask, s, i, &mut next);
         }
-        for r in self.ask.seat.rows() {
-            self.open |= uses(self.ask, s, r, out);
+        // An ability is not begun again before it has resolved (CR 605.3c).
+        let rows = (0u8..).zip(seat.rows());
+        for (i, r) in rows.filter(|r| !begun.contains(&r.0)) {
+            self.open |= uses(ask, s, r, &mut next);
+            let there = s.field >> r.obj & 1 != 0;
+            if there && alone(seat, r) && goes(seat, r) && !ask.taps_only && !helps(seat, r) {
+                out.push((*s, [&begun[..], &[i]].concat()));
+            }
         }
+        out.extend(next.drain(..).map(|q| (q, begun.clone())));
+        // With its source there it could as well be begun only now.
+        let Some((&i, rest)) = begun.split_last() else {
+            return;
+        };
+        let r = &seat.rows()[usize::from(i)];
+        if s.field >> r.obj & 1 != 0 || !affords(seat, r, s) {
+            return;
+        }
+        if counts(r) && !self.on_turn {
+            self.limits = true;
+            return;
+        }
+        self.open |= spend(ask, s, r, &mut next);
+        out.extend(next.into_iter().map(|q| (q, rest.to_vec())));
     }
 
     /// Whether the play is paid from the pool of `s`, with every choice of what its parts take.
     fn end(&self, s: &State) -> bool {
         let play = self.ask.play;
-        if play.life != 0 && s.life < play.life.into() || s.energy < play.energy {
+        let gone = play.keep & !s.field != 0;
+        if gone || play.life != 0 && s.life < play.life.into() || s.energy < play.energy {
             return false;
         }
         self.parts(s, 0, 0, 0)
@@ -216,10 +314,12 @@ impl Try<'_> {
         let play = self.ask.play;
         let Some(p) = play.own.get(i) else {
             let mut helpers: Vec<(Set, u8)> = Vec::new();
-            for r in self.ask.seat.rows() {
+            let rows = self.ask.seat.rows().iter().enumerate();
+            for (_, r) in rows.filter(|r| play.help >> r.0 & 1 != 0) {
                 let y = self.ask.seat.adds(r).copied().unwrap_or_default();
                 let own = 1 << r.obj;
-                if y.mask & how::BITS == how::HELP && self.ask.seat.can(r, s) && taps & own == 0 {
+                let helps = y.mask & how::BITS == how::HELP && !self.ask.seat.open(r, 0);
+                if helps && self.ask.seat.can(r, s) && taps & own == 0 {
                     helpers.push((own, y.mask & 63));
                 }
             }
