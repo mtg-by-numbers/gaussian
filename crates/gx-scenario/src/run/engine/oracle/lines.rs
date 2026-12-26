@@ -200,6 +200,64 @@ pub(super) fn printed_lines(
     out
 }
 
+/// `lines` numbered by the face's text where the text prints more lines than the
+/// lowered card kept: two printed lines may lower to one ability (two statics of
+/// the same objects), a deck rule prints a line, and a line that gives several
+/// quoted abilities counts once for each (CR 113.1). The activated abilities keep
+/// their order; without exactly as many activated lines in the text, or with a
+/// special action to place, `lines` stands.
+pub(super) fn by_text(text: &str, lines: Vec<Line>) -> Vec<Line> {
+    let mut printed: Vec<bool> = Vec::new();
+    for l in text.lines() {
+        let (plain, quoted) = unquoted(l);
+        let plain = plain.trim();
+        // A mode's bullet and a prototype inset (CR 719.2) take no number.
+        let inset = plain.starts_with('\u{2022}') || plain.starts_with("Prototype ");
+        if (plain.is_empty() && quoted == 0) || inset {
+            continue;
+        }
+        printed.extend(core::iter::repeat_n(false, quoted.saturating_sub(1)));
+        printed.push(plain.contains(':') || ACTIVATED_WORDS.iter().any(|w| plain.starts_with(w)));
+    }
+    let mut rows = lines.iter().map(|l| &l.rows).filter(|r| !r.is_empty());
+    let activated = printed.iter().filter(|a| **a).count();
+    if printed.len() <= lines.len()
+        || activated != rows.clone().count()
+        || lines.iter().any(|l| l.special.is_some())
+    {
+        return lines;
+    }
+    let row = |a: bool| if a { rows.next().cloned() } else { None };
+    (printed.into_iter().map(row))
+        .map(|r| Line {
+            rows: r.unwrap_or(0..0),
+            special: None,
+        })
+        .collect()
+}
+
+/// Keywords that are activated abilities and print no colon (CR 702.6a, 702.67a, 702.151a).
+const ACTIVATED_WORDS: &[&str] = &["Equip ", "Equip\u{2014}", "Fortify ", "Reconfigure "];
+
+/// `line` without its quoted abilities and its reminder text, and how many
+/// quoted abilities it has.
+fn unquoted(line: &str) -> (String, usize) {
+    let (mut out, mut depth, mut quoted, mut count) = (String::new(), 0u32, false, 0);
+    for ch in line.chars() {
+        match ch {
+            '(' if !quoted => depth += 1,
+            ')' if !quoted => depth = depth.saturating_sub(1),
+            '"' if depth == 0 => {
+                count += usize::from(!quoted);
+                quoted = !quoted;
+            }
+            _ if depth == 0 && !quoted => out.push(ch),
+            _ => {}
+        }
+    }
+    (out, count)
+}
+
 /// The `lines` printed lines that ability `a` (compiled to rows `r`) fills.
 /// Reconfigure is two abilities, attach then unattach (CR 702.151a): the text
 /// names them as consecutive printed abilities, one row each.

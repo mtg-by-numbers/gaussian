@@ -427,7 +427,9 @@ A refused scenario action is an illegal case (code 1); a statement the engine ha
 
 An `activate ... ability printed N` counts the printed ability lines of the face the engine reads
 from 1, statics and triggers included, a run of keywords with no activation as one line (CR 113.1),
-and names the activated ability on that line (`gx_compile::layout::ability_rows`). When printed
+and names the activated ability on that line (`gx_compile::layout::ability_rows`). The lines are the
+text's own where it prints more of them than the lowered card has abilities (two statics that lower
+to one, a deck rule), and a line that gives several quoted abilities counts once for each. When printed
 line `N` is a keyword special action — morph, megamorph or disguise (cast face down for `{3}` from
 hand, or `play ... up` on a face-down permanent, CR 116.2b, 702.37, 702.168), suspend (CR 116.2f,
 702.62a), foretell (CR 116.2h, 702.143a) or plot (CR 116.2k, 702.170a) — the driver dispatches

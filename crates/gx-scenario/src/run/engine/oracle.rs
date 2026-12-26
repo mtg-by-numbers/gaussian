@@ -372,19 +372,22 @@ impl Opened {
         if keywords.len() < 2 {
             return Vec::new();
         }
+        self.face_text(l, fi)
+            .map_or_else(Vec::new, |t| lines::keyword_groups(t, &keywords))
+    }
+
+    /// The rules text of face `fi` of `l`.
+    fn face_text(&self, l: &Lowered, fi: usize) -> Option<&str> {
         let texts = self
             .texts
             .get_or_init(|| self.release.rules_text_shared().ok());
-        let Some(text) = texts.as_ref().and_then(|t| t.get(&l.oracle_id)) else {
-            return Vec::new();
-        };
+        let text = texts.as_ref()?.get(&l.oracle_id)?;
         let parts: Vec<&str> = text.split("\n//\n").collect();
-        let face = if parts.len() == 1 + l.faces.len() {
+        Some(if parts.len() == 1 + l.faces.len() {
             parts[fi]
         } else {
             text
-        };
-        lines::keyword_groups(face, &keywords)
+        })
     }
 
     /// The printed lines of each face of `l` (`lines::printed_lines`); `None`
@@ -399,7 +402,15 @@ impl Opened {
                 let rows = gx_compile::layout::ability_rows(c, &st).ok()?;
                 let groups = self.keyword_groups(l, fi, c);
                 let bars = if fi == 0 { bars.as_slice() } else { &[] };
-                Some(lines::printed_lines(c, &rows, &groups, bars))
+                let kept = lines::printed_lines(c, &rows, &groups, bars);
+                // Only an activated ability is asked for by its line.
+                if kept.iter().all(|l| l.rows.is_empty()) {
+                    return Some(kept);
+                }
+                Some(match self.face_text(l, fi) {
+                    Some(t) => lines::by_text(t, kept),
+                    None => kept,
+                })
             })
             .collect()
     }
