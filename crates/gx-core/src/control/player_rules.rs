@@ -1,9 +1,9 @@
 //! `gx-core::control::player_rules`: the player rules of a seat that are
-//! active on the battlefield (CR 402.2, 305.2, 601.3e, 702.11c).
+//! active on the battlefield, or on an emblem (CR 402.2, 305.2, 601.3e, 702.11c, 114.4).
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md) ("Player rules").
 //!
-//! [`active`] walks the battlefield once when `Program::has_player_rules()` is
+//! [`active`] walks the battlefield and the command zone's emblems once when `Program::has_player_rules()` is
 //! true (one program flag when false), keeping phased-in permanents the seat
 //! controls that have not lost all abilities (CR 613.1f, 702.26b), read
 //! through `chars::ability_face` and the layer-2 controller. It yields the
@@ -114,10 +114,10 @@ pub(crate) fn collect<'a, G: EmitStore + ?Sized>(
     out
 }
 
-/// Calls `each` for every permanent whose player rules `seat` has now, in
-/// battlefield order, with its slot, the card and face whose rules count and their list
-/// (never empty): phased in, the seat the layer-2 controller, its abilities
-/// not all lost (CR 613.1f, 702.26b).
+/// Calls `each` for every permanent and then every emblem (CR 114.4) whose player
+/// rules `seat` has now, in zone order, with its slot, the card and face whose
+/// rules count and their list (never empty): phased in, the seat the layer-2
+/// controller, its abilities not all lost (CR 613.1f, 702.26b).
 pub(in crate::control) fn walk<G: EmitStore + ?Sized>(
     prog: &dyn Program,
     g: &mut G,
@@ -126,20 +126,23 @@ pub(in crate::control) fn walk<G: EmitStore + ?Sized>(
     mut each: impl FnMut(u16, (u16, u8), &[PlayerRule]),
 ) {
     let r = g.regions();
-    let seg = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
-    if seg.is_empty() {
+    let field = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
+    let command = zone::segment(r.order, r.zones, r.index, zone::command(r.n));
+    if field.is_empty() && command.is_empty() {
         return;
     }
     let copies = chars::copies(v.ce_orders);
     let mask = (!copies)
         .then(|| prog.card_masks().map(|m| m.player_rules))
         .flatten();
-    for &si in seg {
+    for &si in field.iter().chain(command) {
         let Some(s) = r.slots.get(usize::from(si)) else {
             break;
         };
+        // An emblem's abilities work in the command zone; a commander's there do not.
         if s.status & status::PHASED_OUT != 0
             || mask.is_some_and(|b| !gx_view::ce::part::CardMasks::has(b, s.card))
+            || !(s.zone == zone::battlefield(r.n) || gx_view::emblem::is_emblem(s, prog, r.n))
         {
             continue;
         }
