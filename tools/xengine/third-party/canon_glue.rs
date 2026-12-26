@@ -849,7 +849,12 @@ fn priority_accepted(game: &Game, me: PlayerId, o: &ActionOption, kicked: bool) 
             },
             RequestKind::ChooseModes { modes, .. } if !modes.is_empty() && modes.iter().all(|m| matches!(m, Label::PayLife(_) | Label::PayGeneric(_))) => return true,
             RequestKind::ChooseModes { additional_cost: true, source, eligible, .. } if mana_or_another_cost(copy.cards.get(copy.state.obj(*source).card).text) => {
-                return !eligible.is_empty();
+                let choices = copy.cards.get(copy.state.obj(*source).card).additional_choice;
+                if choices.is_empty() {
+                    return !eligible.is_empty();
+                }
+                let can = payable_choices(&copy, me, *source);
+                return eligible.iter().any(|m| can.iter().any(|c| c.0 == *m));
             }
             RequestKind::ChooseModes { additional_cost: true, source, eligible, .. }
                 if kick && eligible.len() == 2 && copy.cards.get(copy.state.obj(*source).card).optional_cost.is_some() =>
@@ -1005,8 +1010,9 @@ fn x_has_target(game: &Game, me: PlayerId, o: &ActionOption, x: u32) -> bool {
 
 /// Whether announcing `x` to the pending `PayCosts { announcing: true }` request stands in partner B
 /// (CR 601.2b-c, 602.2b, 107.3): partner B accepts `x`, does not roll the cast or activation back to
-/// priority, and every required `ChooseTarget` that follows has at least its required number of candidates.
-fn x_announcement_stands(game: &Game, me: PlayerId, x: u32) -> bool {
+/// priority (`base_stack` is the stack length before the play began), and every required `ChooseTarget`
+/// and `ChooseCards` (e.g. discarding a card with mana value X or sacrificing X creatures) completes.
+fn x_announcement_stands(game: &Game, me: PlayerId, x: u32, base_stack: usize) -> bool {
     let mut copy = game.clone();
     let mut a = Answer::Announce(x);
     for _ in 0..8 {
@@ -1014,22 +1020,49 @@ fn x_announcement_stands(game: &Game, me: PlayerId, x: u32) -> bool {
         if copy.answer(id, me, a).is_err() {
             return false;
         }
-        if copy.state.stack.len() > game.state.stack.len() {
+        let Some(req) = copy.pending() else { return copy.state.stack.len() > base_stack };
+        if matches!(req.kind, RequestKind::Priority { .. }) {
+            return copy.state.stack.len() > base_stack;
+        }
+        if req.player != me {
             return true;
         }
-        a = match copy.pending().map(|r| (r.player, &r.kind)) {
-            Some((_, RequestKind::Priority { .. })) | None => return false,
-            Some((p, RequestKind::ChooseTarget { candidates, least, optional, together, .. })) if p == me && together.is_none() => {
+        a = match &req.kind {
+            RequestKind::PayCosts { announcing: false, .. } => return true,
+            RequestKind::ChooseTarget { candidates, least, optional, together, .. } if together.is_none() => {
                 let need = if *optional { 0 } else { *least as usize };
                 if candidates.len() < need {
                     return false;
                 }
                 Answer::Targets(candidates.iter().copied().take(need).collect())
             }
+            RequestKind::ChooseCards { rule, .. } => {
+                let mut chosen: Vec<ObjectId> = Vec::new();
+                loop {
+                    let Some((cards, v)) = selection_verdict(&copy, req, &chosen) else { return true };
+                    if v.complete {
+                        break Answer::Cards(chosen);
+                    }
+                    match cards.iter().enumerate().find(|&(i, c)| v.addable.get(i) && !chosen.contains(c)) {
+                        Some((_, &c)) => chosen.push(c),
+                        None => return rule.goal.is_some() && !chosen.is_empty(),
+                    }
+                }
+            }
             _ => return true,
         };
     }
     true
+}
+
+/// Result of probing which `X` values stand for a priority play (`Canon::payable_x`).
+enum XProbe {
+    /// Play has no `X` to probe here (no `X`, or another choice precedes the announcement).
+    NoX,
+    /// Play announces `X`, and no value of `X` stands (must be dropped at priority).
+    NoneStand,
+    /// Standing values of `X` and whether they were already checked against partner B's announcement request.
+    Values(Vec<u32>, bool),
 }
 
 /// A payment under way that needs a costed source (`canon_map::costed_plan`).
@@ -1222,31 +1255,65 @@ fn pays(game: &Game, fixed: &mut Policy, me: PlayerId, mut open: Vec<(Game, bool
     Some(false)
 }
 
-/// A cast's mana cost with the cheapest of its additional costs of a choice ("behold a Goblin or pay {2}", CR 601.2b,
-/// 601.2f) that can be paid: a behold needs that many permanents the caster controls or cards in their hand, the spell
-/// itself aside, since it is on the stack by then (CR 701.4a, 601.2a). `None` where no choice can be paid.
+/// A cast's mana cost with the cheapest of its additional costs of a choice ("behold a Goblin or pay {2}",
+/// "sacrifice a legendary creature or pay {2}"; CR 601.2b, 601.2f, 118.8) whose non-mana parts can be paid.
+/// `None` where no choice can be paid.
 fn with_choice(game: &Game, me: PlayerId, o: &ActionOption, cost: ManaCost) -> Option<ManaCost> {
     let (ActionKind::CastSpell, Some(s)) = (o.kind, o.source) else { return Some(cost) };
-    if game.cards.get(game.state.obj(s).card).additional_choice.is_empty() {
+    let choices = game.cards.get(game.state.obj(s).card).additional_choice;
+    if choices.is_empty() {
         return Some(cost);
     }
-    let pick = payable_choices(game, me, s).into_iter().map(|(_, mana)| mana).min_by_key(total_of)?;
-    Some(cost.plus(&pick))
+    let summary: Vec<(bool, u32)> = choices.iter().map(|c| (non_mana_cost_payable(game, me, s, &c.cost), total_of(&c.cost.mana))).collect();
+    let pick = cheapest_payable_choice(&summary)?;
+    Some(cost.plus(&choices[pick].cost.mana))
+}
+
+/// Whether `me` can pay every non-mana part of cost `c` for spell `s` (CR 601.2b, 601.2h, 118.3, 119.4):
+/// beholding, sacrificing or tapping controlled permanents, paying life, paying energy, or exiling from the graveyard.
+fn non_mana_cost_payable(game: &Game, me: PlayerId, s: ObjectId, c: &Cost) -> bool {
+    let asker = Asker::spell(s, me);
+    let q: &dyn Query = game;
+    let mine = |p: &&ObjectId| game.state.obj(**p).controller == me;
+    if let Some(part) = c.beholds() {
+        let hand = game.state.zone(Zone::hand(me)).iter().filter(|&&h| h != s && part_admits!(q, &asker, &part, h)).count();
+        let field = game.state.zone(Zone::BATTLEFIELD).iter().filter(mine).filter(|&&p| part_admits!(q, &asker, &part, p)).count();
+        if hand + field < part_count!(&part) as usize {
+            return false;
+        }
+    }
+    if let Some(pc) = permanents_part!(c) {
+        let sacrificed = pc.rule.does.sacrifices();
+        let n = game
+            .state
+            .zone(Zone::BATTLEFIELD)
+            .iter()
+            .filter(mine)
+            .filter(|&&p| (sacrificed || !game.state.obj(p).tapped) && part_admits!(q, &asker, &pc, p))
+            .count();
+        if n < part_count!(&pc).max(1) as usize {
+            return false;
+        }
+    }
+    if c.life() != 0 && (c.life() as i64) > i64::from(game.state.player(me).life) {
+        return false;
+    }
+    if c.energy() != 0 && (c.energy() as u32) > game.state.player(me).energy() {
+        return false;
+    }
+    if c.parts.exiled_from_graveyard() != 0 {
+        let n = game.state.zone(Zone::graveyard(me)).iter().filter(|&&g| g != s).count();
+        if n < c.parts.exiled_from_graveyard() as usize {
+            return false;
+        }
+    }
+    true
 }
 
 /// The additional costs of a choice of spell `s` that can be paid ([`with_choice`]), by their place, with their mana.
 fn payable_choices(game: &Game, me: PlayerId, s: ObjectId) -> Vec<(u8, ManaCost)> {
     let choices = game.cards.get(game.state.obj(s).card).additional_choice;
-    let asker = Asker::spell(s, me);
-    let q: &dyn Query = game;
-    let mine = |p: &&ObjectId| game.state.obj(**p).controller == me;
-    let can = |c: &Cost| {
-        c.beholds().is_none_or(|part| {
-            let hand = game.state.zone(Zone::hand(me)).iter().filter(|&&h| h != s && part_admits!(q, &asker, &part, h)).count();
-            hand + game.state.zone(Zone::BATTLEFIELD).iter().filter(mine).filter(|&&p| part_admits!(q, &asker, &part, p)).count() >= part_count!(&part) as usize
-        })
-    };
-    (0u8..).zip(choices).filter(|(_, c)| can(&c.cost)).map(|(i, c)| (i, c.cost.mana)).collect()
+    (0u8..).zip(choices).filter(|(_, c)| non_mana_cost_payable(game, me, s, &c.cost)).map(|(i, c)| (i, c.cost.mana)).collect()
 }
 
 /// Whether play `o` may announce an X (CR 107.3a, 601.2b, 602.2b): `{X}` in its mana cost, or an ability's "-X" loyalty
@@ -1295,22 +1362,8 @@ fn kicker_cost(game: &Game, me: PlayerId, o: &ActionOption) -> Option<ManaCost> 
 /// it controls pass the cost's filter (CR 702.33a, 118.3), as gaussian lists the kicked cast (`canon_kick.rs`).
 /// Any other non-mana part is not followed.
 fn sacrifice_payable(game: &Game, me: PlayerId, s: ObjectId, c: &Cost) -> bool {
-    // One part, the permanents (partner B's cost of one part; {T} and the source's own sacrifice or discard are parts too).
-    let Some(pc) = permanents_part!(c).filter(|_| c.parts.iter().count() == 1) else {
-        return false;
-    };
-    if !pc.rule.does.sacrifices() {
-        return false;
-    }
-    let asker = Asker::spell(s, me);
-    let q: &dyn Query = game;
-    let n = game
-        .state
-        .zone(Zone::BATTLEFIELD)
-        .iter()
-        .filter(|&&p| game.state.obj(p).controller == me && part_admits!(q, &asker, &pc, p))
-        .count();
-    n >= part_count!(&pc).max(1) as usize
+    permanents_part!(c).is_some_and(|pc| c.parts.iter().count() == 1 && pc.rule.does.sacrifices())
+        && non_mana_cost_payable(game, me, s, c)
 }
 
 /// A cast's `x`: the engine's way number, except that a printed way cast from a zone other than the hand
@@ -1402,6 +1455,8 @@ pub struct Canon {
     x_values: Option<Vec<u32>>,
     /// Whether `x_values` was already filtered against partner B's announcement request at priority.
     x_checked: bool,
+    /// Stack length right before the current priority play began (for `x_announcement_stands` rollback detection).
+    base_stack: usize,
     /// That announcement is how often a multikicker or squad cost is paid.
     counts_kicks: bool,
     /// The source of the unless-pays whose `PAY` was chosen: its re-asks are payment steps, not decisions.
@@ -1500,7 +1555,7 @@ impl Canon {
         }
         let mut sess = Session::new(policy, deal.game, deal.seed, deal.seats.len() as u8, verbose);
         sess.trace_chars = std::env::var_os("XENGINE_TRACE_CHARS").is_some_and(|v| v == "1");
-        Canon { sess, refs, command_zone: Vec::new(), rules_sources: Vec::new(), scanned: 0, used: Vec::new(), used_for: None, held: Vec::new(), second_way: None, play: None, payment: None, payments: (0, 0), x_values: None, x_checked: false, counts_kicks: false, unless_paying: None, kick_pending: false, count_taps: false, revealing: None, own_tap: None, own_sac: None, sac_reserve: SacReserve::default(), x_announced: None, cast_x: HashMap::new(), flex_ways: Vec::new(), pending_pick: None, pending_replace: None, put_top: Vec::new(), energy_owed: None, shield_order: None, taking: None, costed_run: None, costed_last: None, wanted: None, units_for: None, early: std::collections::VecDeque::new(), sacrificing: None, both_ways: false, payment_begun: false, cast_targets: None, mode_sets: None, tried: 0, yields: HashMap::new(), copied: Vec::new(), raise_x: 0 }
+        Canon { sess, refs, command_zone: Vec::new(), rules_sources: Vec::new(), scanned: 0, used: Vec::new(), used_for: None, held: Vec::new(), second_way: None, play: None, payment: None, payments: (0, 0), x_values: None, x_checked: false, base_stack: 0, counts_kicks: false, unless_paying: None, kick_pending: false, count_taps: false, revealing: None, own_tap: None, own_sac: None, sac_reserve: SacReserve::default(), x_announced: None, cast_x: HashMap::new(), flex_ways: Vec::new(), pending_pick: None, pending_replace: None, put_top: Vec::new(), energy_owed: None, shield_order: None, taking: None, costed_run: None, costed_last: None, wanted: None, units_for: None, early: std::collections::VecDeque::new(), sacrificing: None, both_ways: false, payment_begun: false, cast_targets: None, mode_sets: None, tried: 0, yields: HashMap::new(), copied: Vec::new(), raise_x: 0 }
     }
 
     /// A link to an object the engine has since taken back (an object made only to be asked about is popped
@@ -2501,66 +2556,77 @@ impl Canon {
     }
 
     /// The values of `X` the pool and the mana abilities on offer can pay for the option's cost, only those with a
-    /// target where the target's mana value is `X`; `None` when the cost has no `{X}` or is outside the rule.
-    fn payable_x(&mut self, game: &Game, me: PlayerId, options: &[ActionOption], o: &ActionOption) -> Option<Vec<u32>> {
+    /// target where the target's mana value is `X` and that stand in partner B; returns [`XProbe::NoneStand`] when
+    /// the play announces `X` and no value stands, or [`XProbe::NoX`] when no `X` is probed here.
+    fn payable_x(&mut self, game: &Game, me: PlayerId, options: &[ActionOption], o: &ActionOption) -> XProbe {
         // A play with no X to announce needs no copy of the game: the copies a long game's free abilities asked for
         // here took longer than the game's time limit (a {0} ability activated some 180 times).
         if !announces_x(game, o) {
-            return None;
+            return XProbe::NoX;
         }
         // The bounds of the announcement partner B asks for, on a copy of the game: no more than the legal targets of an
         // "X target" (CR 601.2c), and the X of a cost no mana symbol shows ("tap X untapped artifacts", CR 601.2b).
+        let base_stack = game.state.stack.len();
         let mut copy = game.clone();
-        let asked = copy.pending().map(|r| r.id)?;
+        let Some(asked) = copy.pending().map(|r| r.id) else { return XProbe::NoX };
         let begun = copy.answer(asked, me, Answer::Act(first_filled(o))).is_ok();
         let range = match copy.pending().map(|r| &r.kind) {
             // Partner B takes back a spell announced with more targets than there are.
             Some(RequestKind::PayCosts { announcing: true, least, most, .. }) if begun => Some((*least, (*most).min(MAX_X))),
             _ => None,
         };
+        let rolled_back = !begun || matches!(copy.pending().map(|r| &r.kind), Some(RequestKind::Priority { .. }) | None) && copy.state.stack.len() <= base_stack;
         if o.kind == ActionKind::ActivateAbility && cost_of(game, o).is_some_and(|c| c.x == 0) {
-            let (lo, hi) = range?;
+            let Some((lo, hi)) = range else { return if rolled_back { XProbe::NoneStand } else { XProbe::NoX } };
             let all: Vec<u32> = (lo..=hi).collect();
-            let b = standing_x_values(&all, lo, hi, |x| x_announcement_stands(&copy, me, x))?;
-            self.x_checked = true;
+            let Some(b) = standing_x_values(&all, lo, hi, |x| x_announcement_stands(&copy, me, x, base_stack)) else { return XProbe::NoneStand };
             let mana = self.mana_taps_of_x(game, me, options, o);
             let most = b.last().map_or(0, |&x| x.saturating_sub(mana));
             let kept: Vec<u32> = b.into_iter().filter(|&x| x <= most).collect();
-            return (!kept.is_empty()).then_some(kept);
+            return if kept.is_empty() { XProbe::NoneStand } else { XProbe::Values(kept, true) };
         }
         // The X only the additional cost names has the bounds partner B asks for alone: no mana to pay for it.
         if o.kind == ActionKind::CastSpell && cost_of(game, o).is_none_or(|c| c.x == 0) {
-            let (lo, hi) = range?;
+            let Some((lo, hi)) = range else { return if rolled_back { XProbe::NoneStand } else { XProbe::NoX } };
             let all: Vec<u32> = (lo..=hi).collect();
-            let kept = standing_x_values(&all, lo, hi, |x| x_announcement_stands(&copy, me, x))?;
-            self.x_checked = true;
-            return Some(kept);
+            return match standing_x_values(&all, lo, hi, |x| x_announcement_stands(&copy, me, x, base_stack)) {
+                Some(kept) => XProbe::Values(kept, true),
+                None => XProbe::NoneStand,
+            };
         }
-        cost_of(game, o).filter(|c| c.x > 0)?;
+        if cost_of(game, o).filter(|c| c.x > 0).is_none() {
+            return XProbe::NoX;
+        }
         let have = game.state.players.get(usize::from(me.0)).map_or(0, |pl| i64::from(pl.life));
         let tied = o.kind == ActionKind::CastSpell && o.source.is_some_and(|s| x_is_a_targets(game.cards.get(game.state.obj(s).card).text));
         let mut xs = Vec::new();
         for x in 0..=MAX_X {
             // The total cost holds X's value before a reduction is taken off it (CR 601.2f, 107.3): a reduction
             // larger than the generic part the card prints pays for X too.
-            let cost = cost_of(game, o).map(|mut c| {
+            let Some(cost) = cost_of(game, o).map(|mut c| {
                 c.generic += u32::from(c.x) * x;
                 c.x = 0;
                 changed_cost(game, me, o, c)
-            })?;
-            if !self.can_pay(game, me, options, o, &[&cost], 0, have)? {
+            }) else {
+                return XProbe::NoX;
+            };
+            let Some(ok) = self.can_pay(game, me, options, o, &[&cost], 0, have) else { return XProbe::NoX };
+            if !ok {
                 break;
             }
             xs.push(x);
         }
-        if let Some((lo, hi)) = range {
-            xs = standing_x_values(&xs, lo, hi, |x| x_announcement_stands(&copy, me, x))?;
-            self.x_checked = true;
-        }
+        let checked = if let Some((lo, hi)) = range {
+            let Some(kept) = standing_x_values(&xs, lo, hi, |x| x_announcement_stands(&copy, me, x, base_stack)) else { return XProbe::NoneStand };
+            xs = kept;
+            true
+        } else {
+            false
+        };
         if tied {
             xs.retain(|&x| x_has_target(game, me, o, x));
         }
-        (!xs.is_empty()).then_some(xs)
+        if xs.is_empty() { XProbe::NoneStand } else { XProbe::Values(xs, checked) }
     }
 
     /// How many of the permanents that "tap X untapped [permanents]" could take the mana of ability `o`'s cost has to come
@@ -2630,7 +2696,7 @@ impl Canon {
             && !self.x_checked
             && let Some(RequestKind::PayCosts { announcing: true, least, most, .. }) = game.pending().map(|r| &r.kind)
         {
-            xs = standing_x_values(&xs, *least, *most, |x| x_announcement_stands(game, me, x))?;
+            xs = standing_x_values(&xs, *least, *most, |x| x_announcement_stands(game, me, x, self.base_stack))?;
         }
         // A cost paid any number of times that can be paid once alone is a yes or no, as gaussian asks it.
         if self.counts_kicks && xs == [0, 1] {
@@ -2823,6 +2889,7 @@ impl Canon {
         let at = at(game);
         let mut recs = vec![OptRec::new(act::PASS)];
         let mut from: Vec<Option<&ActionOption>> = vec![None];
+        let mut from_x: Vec<Option<(Vec<u32>, bool)>> = vec![None];
         for o in options {
             let (k, ability) = match o.kind {
                 ActionKind::PlayLand => (act::PLAY_LAND, 0),
@@ -2939,6 +3006,14 @@ impl Canon {
                 continue;
             }
             // Probe CAST/ACTIVATE on a copy: drop one partner B refuses or rolls back to priority (CR 601.2c, 602.2b, 118.3).
+            let x_probe = if matches!(k, act::CAST | act::ACTIVATE) && announces_x(game, o) { self.payable_x(game, me, options, o) } else { XProbe::NoX };
+            if matches!(x_probe, XProbe::NoneStand) {
+                continue;
+            }
+            let cached_x = match x_probe {
+                XProbe::Values(xs, checked) => Some((xs, checked)),
+                _ => None,
+            };
             let plain_ok = !matches!(k, act::CAST | act::ACTIVATE) || priority_accepted(game, me, o, false);
             // The kicked cast is its own option where the kicker can be paid too (`canon.rs`, flags bit 4).
             // Listed for a cast from a hand only, as gaussian lists it (`canon_kick.rs`).
@@ -2963,10 +3038,12 @@ impl Canon {
             if plain_ok && !(elsewhere && recs.contains(&rec)) {
                 recs.push(rec);
                 from.push(Some(o));
+                from_x.push(cached_x.clone());
             }
             if kicked_ok {
                 recs.push(OptRec { kind: k, source, ability, owner, kicked: true, ..OptRec::default() });
                 from.push(Some(o));
+                from_x.push(cached_x);
             }
         }
         // A priority decision posed is a sync point, as gaussian's (`canon_adapter.rs` `emit_sync`).
@@ -2975,6 +3052,7 @@ impl Canon {
         }
         let i = self.sess.decide(me.0, kind::PRIORITY, purpose(act::PASS, 0), &recs, &at).unwrap_or(0);
         let Some(o) = from[i] else { return Answer::Pass };
+        self.base_stack = game.state.stack.len();
         self.kick_pending = recs[i].kicked;
         self.own_tap = taps_itself(game, o).then(|| self.r(o.source));
         self.sac_reserve = self.sac_reserve_of(game, me, o);
@@ -3001,7 +3079,10 @@ impl Canon {
             self.play = Some((play, s, Box::new(game.clone())));
         }
         self.mode_sets = self.payable_modes(game, me, options, o);
-        self.x_values = if matches!(recs[i].kind, act::CAST | act::ACTIVATE) { self.payable_x(game, me, options, o) } else { None };
+        (self.x_values, self.x_checked) = match from_x[i].take() {
+            Some((xs, checked)) => (Some(xs), checked),
+            None => (None, false),
+        };
         let kicks = if self.x_values.is_none() { self.payable_kicks(game, me, options, o) } else { None };
         self.counts_kicks = kicks.is_some();
         self.x_values = self.x_values.take().or(kicks);

@@ -1579,10 +1579,20 @@ fn a_dual_tapped_beside_a_filter_makes_one_mana() {
     assert_eq!(taps.len(), 5);
 }
 
-/// A spell whose additional cost is "pay X life" announces an X (CR 601.2b, 107.3a); other costs and texts do not.
+/// A spell whose required additional cost names an `X` ("pay X life", "sacrifice X creatures", "discard X cards",
+/// "exile X cards", "pay {X}"; CR 601.2b, 107.3a) announces an X; words merely containing the letter 'x' ("exile"),
+/// later sentences, and activated abilities do not.
 #[test]
 fn an_additional_cost_that_pays_x_life_is_known() {
     assert!(additional_cost_pays_x("As an additional cost to cast this spell, pay X life.\nDraw X cards."));
+    assert!(additional_cost_pays_x("As an additional cost to cast this spell, sacrifice X creatures.\nEach opponent loses X life."));
+    assert!(additional_cost_pays_x("As an additional cost to cast this spell, discard X cards."));
+    assert!(additional_cost_pays_x("As an additional cost to cast this spell, exile X cards from your graveyard."));
+    assert!(additional_cost_pays_x("As an additional cost to cast this spell, tap X untapped artifacts you control."));
+    assert!(additional_cost_pays_x("As an additional cost to cast this spell, pay {X}."));
+    // Still says no: 'x' inside another word ("exile"), X only in a later sentence, fixed count, or activated ability.
+    assert!(!additional_cost_pays_x("As an additional cost to cast this spell, exile a card from your graveyard."));
+    assert!(!additional_cost_pays_x("As an additional cost to cast this spell, sacrifice a creature.\nDraw X cards."));
     assert!(!additional_cost_pays_x("As an additional cost to cast this spell, pay 3 life.\nDraw a card."));
     assert!(!additional_cost_pays_x("Pay X life: draw a card."));
 }
@@ -2569,8 +2579,15 @@ fn standing_x_values_caps_and_elides_at_announcement() {
     });
     assert_eq!(probed, [1, 2, 3, 4]);
     assert_eq!(bounded, Some(vec![1, 2, 4]));
-    // None stand (e.g. X >= 1 required with zero targets): `None`.
+    // None stand (e.g. X >= 1 required with zero targets, or X-MV discard with no matching card in hand): `None`.
     assert_eq!(standing_x_values(&[0, 1, 2], 1, u32::MAX, |_| false), None);
+    // Still says no: spell of MV 1 on stack, hand holds only MVs [0, 2, 5] -> no X stands (option dropped).
+    let hand_mvs = [0u32, 2, 5];
+    let stack_mv = 1u32;
+    assert_eq!(standing_x_values(&[0, 1, 2, 5], 0, 5, |x| x == stack_mv && hand_mvs.contains(&x)), None);
+    // With an MV 1 card in hand, X = 1 stands and is the sole value.
+    let hand_with_1 = [0u32, 1, 5];
+    assert_eq!(standing_x_values(&[0, 1, 2, 5], 0, 5, |x| x == stack_mv && hand_with_1.contains(&x)), Some(vec![1]));
 }
 
 /// CR 115.3, 601.2c: `target_excludes_earlier` identifies later "other target" / "another target" / "third target"
@@ -3033,4 +3050,32 @@ fn shared_sacrifices_count_once_across_sources_and_cost() {
     assert!(!check(&self_only, &cost2, &SacReserve { self_ref: Some(0x30), others: Vec::new() }));
     // Still says no: cost itself sacrifices a creature (`0x30`), leaving none for the altar.
     assert!(!check(&self_only, &cost2, &SacReserve { self_ref: None, others: vec![(vec![0x30], 1)] }));
+}
+
+/// CR 601.2b, 601.2f, 118.8: an additional-cost choice ("sacrifice a legendary creature or pay {2}") takes the
+/// cheapest payable alternative; when the non-mana alternative cannot be paid, the mana alternative's cost applies.
+#[test]
+fn cheapest_payable_choice_skips_unpayable_non_mana_alternatives() {
+    let u = color_bit(1);
+    let two_lands = [
+        PaySource { source: 0x10, produces: u, opt: true, creature: false },
+        PaySource { source: 0x11, produces: u, opt: true, creature: false },
+    ];
+    let three_lands = [
+        two_lands[0],
+        two_lands[1],
+        PaySource { source: 0x12, produces: u, opt: true, creature: false },
+    ];
+    // Choice 0: sacrifice a legendary creature ({0} extra mana), Choice 1: pay {2}.
+    // Without a legendary creature -> choice 1 ({2}) selected -> total {2}{U}: still says no with 2 lands, yes with 3.
+    let extra = [(false, 0u32), (true, 2u32)];
+    let picked = cheapest_payable_choice(&extra);
+    assert_eq!(picked, Some(1));
+    let owed_2u = Owed { colored: [0, 1, 0, 0, 0], generic: extra[picked.unwrap()].1, ..Owed::default() };
+    assert!(!has_payable_plan(&owed_2u, &[], &two_lands, &[], 20));
+    assert!(has_payable_plan(&owed_2u, &[], &three_lands, &[], 20));
+    // With a legendary creature -> choice 0 ({0}) selected -> total {U}: pays with 2 lands.
+    assert_eq!(cheapest_payable_choice(&[(true, 0), (true, 2)]), Some(0));
+    // Still says no: when no alternative can be paid -> None.
+    assert_eq!(cheapest_payable_choice(&[(false, 0), (false, 2)]), None);
 }

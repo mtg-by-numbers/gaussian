@@ -1423,11 +1423,35 @@ pub fn decide_payment_x(sess: &mut Session, seat: u8, payable: impl FnMut(&u32) 
     sess.decide(seat, kind::CHOOSE, 0, &recs, at).map_or(0, |i| u32::from(recs[i].mode))
 }
 
-/// Whether a spell's required additional cost pays an `X` no mana symbol shows ("As an additional cost to cast this
-/// spell, pay X life"): the X is announced with the cast (CR 601.2b, 107.3a, 118.3).
+/// Whether a spell's required additional cost names an `X` ("pay X life", "sacrifice X creatures", "discard X cards",
+/// "exile X cards", "tap X untapped ...", "pay {X}"; CR 601.2b, 107.3a, 118.3): the X is announced with the cast.
 pub fn additional_cost_pays_x(text: &str) -> bool {
-    let lo = text.to_ascii_lowercase();
-    lo.split_once("as an additional cost to cast this spell, ").is_some_and(|(_, rest)| rest.split(['.', '\n']).next().is_some_and(|c| c.starts_with("pay x life")))
+    let mut plain = String::with_capacity(text.len());
+    let mut depth = 0u32;
+    for ch in text.chars() {
+        match ch {
+            '(' => depth += 1,
+            ')' => depth = depth.saturating_sub(1),
+            _ if depth == 0 => plain.push(ch.to_ascii_lowercase()),
+            _ => {}
+        }
+    }
+    let needle = "as an additional cost to cast this spell, ";
+    let mut rest = plain.as_str();
+    while let Some((_, after)) = rest.split_once(needle) {
+        let clause = after.split(['.', '\n']).next().unwrap_or("");
+        if clause.split(|c: char| !c.is_ascii_alphanumeric()).any(|w| w == "x") {
+            return true;
+        }
+        rest = after;
+    }
+    false
+}
+
+/// Index of the cheapest payable additional-cost alternative (`(non_mana_payable, total_mana)`; CR 601.2b, 601.2f,
+/// 118.8), breaking ties by lowest index; `None` when no alternative's non-mana cost can be paid.
+pub fn cheapest_payable_choice(choices: &[(bool, u32)]) -> Option<usize> {
+    choices.iter().enumerate().filter(|(_, (ok, _))| *ok).min_by_key(|&(i, &(_, mana))| (mana, i)).map(|(i, _)| i)
 }
 
 /// Whether a card's required additional cost is mana or something else ("pay {4} or sacrifice a creature", in either
