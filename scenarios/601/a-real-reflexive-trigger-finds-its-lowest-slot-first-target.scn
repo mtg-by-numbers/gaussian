@@ -1,0 +1,75 @@
+# Four seats. p1 controls a real non-creature permanent with changeling
+# (Oracle id 126c75c0-414b-4e55-8747-2b5566ce716f) at the lowest slot and a
+# real Dinosaur creature (Oracle id f976a244-1240-4430-9182-bb8d6d932ea0) at a
+# higher slot. A real instant (Oracle id 5c63a244-75d7-4372-baf4-7a3526f240c8)
+# exiles and returns the Dinosaur creature to the top of the battlefield zone
+# segment, triggering its enters ability: p1 may pay {2} to create a reflexive
+# trigger targeting a Dinosaur p1 controls and another creature (CR 601.2c,
+# 603.3d, 115.3). With no other creature on the battlefield, the only legal
+# pair is the lowest-slot non-creature Dinosaur first and the Dinosaur creature
+# second, so the reflexive trigger must go on the stack and offer only that
+# pair even though the Dinosaur creature sits ahead of it in the zone segment.
+scenario a-real-reflexive-trigger-finds-its-lowest-slot-first-target
+cites 601.2c 603.3d
+source cr-rule 601.2c
+seats 4
+format commander
+tag trigger target oracle multiplayer
+def "Card A" oracle 126c75c0-414b-4e55-8747-2b5566ce716f
+def "Card B" oracle f976a244-1240-4430-9182-bb8d6d932ea0
+def "Card C" oracle 5c63a244-75d7-4372-baf4-7a3526f240c8
+
+[setup]
+card p1 battlefield "Card A" as @changeling
+card p1 battlefield "Card B" as @dino
+card p1 hand "Card C" as @flicker
+mana p1 {3}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @flicker target @dino
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @dino battlefield
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered target @changeling
+not-offered target @dino
+
+[actions]
+p1 choose target @changeling
+
+[expect]
+decision p1 choose
+offered target @dino
+not-offered target @changeling
+
+[actions]
+p1 choose target @dino
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @changeling battlefield
+zone @dino battlefield
+count p1 stack 0

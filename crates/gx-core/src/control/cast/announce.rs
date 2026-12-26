@@ -279,17 +279,15 @@ fn dead_end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // CR 601.2c: a spec that reads an earlier target ("another target ...") has
     // a candidate only for some choice of the targets it reads, which
     // `first_candidate` does not search; the cast's own listing asks the same.
-    if t.filter.needs & gx_prog::filter::needs::TARGETS != 0
-        && !gx_state::mutant::on("kick-dead-end-reads-no-targets")
-    {
-        return Ok(!candidates::feasible::joint::feasible_at(
-            cx,
-            specs,
-            k,
-            (slot, (seat, 0)),
-        )?);
+    if gx_state::mutant::on("kick-dead-end-reads-no-targets") {
+        return Ok(candidates::first_candidate(cx, t, slot, (seat, 0))?.is_none());
     }
-    Ok(candidates::first_candidate(cx, t, slot, (seat, 0))?.is_none())
+    Ok(!candidates::feasible::joint::has_candidate(
+        cx,
+        specs,
+        k,
+        (slot, (seat, 0)),
+    )?)
 }
 
 /// Stage 1 and stage 3's lists: a mode index, a value of X (0 to

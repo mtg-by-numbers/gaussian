@@ -218,11 +218,11 @@ fn set(v: &Value) -> Answer<ObjSet> {
         Some("InZone") if super::entered_ref::marked_in_zone(v) => {
             Some(moved(args(v).get("objects").unwrap_or(&Value::Null)))
         }
-        // CR 400.7, 406.1, 608.2c: exiled cards still in exile.
-        Some("InZone") if exiled_marked(v) => {
+        // CR 400.7, 406.1, 121.6c, 608.2c: exiled cards still in exile, drawn cards still in hand.
+        Some("InZone") => still_in(v).map(|z| {
             let t = args(v).get("objects").unwrap_or(&Value::Null);
-            Some(index(t).map(|i| ObjSet::MovedWhere(i, Box::new(Filter::Zone(Zone::Exile)))))
-        }
+            index(t).map(|i| ObjSet::MovedWhere(i, Box::new(Filter::Zone(z))))
+        }),
         _ => None,
     }
 }
@@ -309,16 +309,18 @@ fn milled(v: &Value) -> Result<ObjSet, Refusal> {
     Ok(ObjSet::MovedWhere(index(t)?, Box::new(f)))
 }
 
-/// Whether `v` is an `InZone { zone: Exile, objects: Transition }` already
-/// marked with its exile's effect index.
-fn exiled_marked(v: &Value) -> bool {
+/// The zone of an `InZone { zone: Exile or Hand, objects: Transition }` already
+/// marked with its exile's or draw's effect index.
+fn still_in(v: &Value) -> Option<Zone> {
     let a = args(v);
-    a.get("zone").and_then(Value::str) == Some("Exile")
-        && a.get("objects").is_some_and(|t| {
-            kind(t) == Some("Transition")
-                && t.get(EFFECT).is_some()
-                && args(t).get("phase").and_then(Value::str) == Some("After")
-        })
+    let zone = match a.get("zone").and_then(Value::str) {
+        Some("Exile") => Zone::Exile,
+        Some("Hand") => Zone::Hand,
+        _ => return None,
+    };
+    let t = a.get("objects").filter(|t| kind(t) == Some("Transition"))?;
+    (t.get(EFFECT).is_some() && args(t).get("phase").and_then(Value::str) == Some("After"))
+        .then_some(zone)
 }
 
 /// Whether `v` holds an unresolved `Transition` node anywhere.

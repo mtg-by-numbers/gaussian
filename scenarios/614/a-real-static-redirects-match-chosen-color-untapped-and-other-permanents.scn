@@ -1,0 +1,71 @@
+# Four seats. Real static damage redirects (Oracle ids
+# 1fa272bf-8759-4750-b40b-8e2f6972d570, 7ca54a23-f8eb-4982-b4ee-7392e2f2a1b3,
+# f38fe1e9-8997-4b63-9109-7513034bac88): chosen-color spell redirect to its
+# controller (leaving creature damage unredirected), untapped-only artifact
+# redirect, and redirect of damage to you and your other permanents.
+scenario a-real-static-redirects-match-chosen-color-untapped-and-other-permanents
+cites 614.9
+source cr-rule 614.9
+seats 4
+format commander
+tag replace damage oracle multiplayer
+def "Card A" oracle 1fa272bf-8759-4750-b40b-8e2f6972d570
+def "Card B" oracle 7ca54a23-f8eb-4982-b4ee-7392e2f2a1b3
+def "Card C" oracle f38fe1e9-8997-4b63-9109-7513034bac88
+def "Card D" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Card E" oracle 0e6fe04f-b20d-4df9-a7ac-edebc3bcc9be
+def "Card F" oracle 7d592d5b-95cf-4416-9ade-1c23a8ba01d1
+def "Card G" oracle 59edd0e7-37c2-45f9-9f9d-8002be459662
+def "Card H" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 hand "Card A" as @refl
+card p1 battlefield "Card B" as @guard
+card p3 battlefield "Card C" as @sink
+card p3 battlefield "Card G" as @c3
+card p2 hand "Card D" as @bolt
+card p2 battlefield "Card E" as @red
+card p4 battlefield "Card F" as @art
+card p4 battlefield "Card H" as @bear
+mana p1 {2}{W}{W}
+mana p2 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @refl
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose R
+p1 pass
+p2 cast @bolt target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 op DEAL_DAMAGE @red p1 1
+p4 op DEAL_DAMAGE @art p1 1
+
+[expect]
+life p1 39
+life p2 37
+damage @guard 1
+
+[actions]
+p1 op TAP @guard
+p4 op DEAL_DAMAGE @art p1 1
+p4 op DEAL_DAMAGE @bear p3 2
+p4 op DEAL_DAMAGE @bear @c3 2
+
+[expect]
+life p1 38
+damage @guard 1
+life p3 40
+damage @c3 0
+damage @sink 4

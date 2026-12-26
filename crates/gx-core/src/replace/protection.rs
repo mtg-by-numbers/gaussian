@@ -106,18 +106,23 @@ pub(super) fn prevents<G: EmitStore + ?Sized>(
 /// and nothing else. A "damage is prevented" trigger (CR 615.13) hears one prevention of the same
 /// damage in either order.
 pub(crate) fn matters<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry) -> bool {
+    use repl_index::routine::{self, DamageKind};
     if e.shield != repl_index::NIL {
         return !endless(g, e);
     }
-    let id = e.routine;
     // Engine point (CR 616.1, 702.16e): only a shield is ordered against protection.
-    !gx_state::mutant::on("protection-orders-shields-only")
-        && (super::counters::is_rider(id)
-            || super::then::is_then(id)
-            || super::then_from::is_from(id)
-            // Engine point (CR 616.1, 122.1c): a shield counter is never ordered.
-            || (repl_index::routine::form(id) == repl_index::routine::COUNTER_INSTEAD
-                && !gx_state::mutant::on("protection-passes-over-shield-counter")))
+    if gx_state::mutant::on("protection-orders-shields-only") {
+        return false;
+    }
+    match routine::damage_kind(e.routine) {
+        DamageKind::Redirect => true,
+        // Engine point (CR 616.1, 122.1c): a shield counter is never ordered.
+        DamageKind::PreventRider => {
+            !(routine::form(e.routine) == routine::COUNTER_INSTEAD
+                && gx_state::mutant::on("protection-passes-over-shield-counter"))
+        }
+        DamageKind::Amount | DamageKind::Shield | DamageKind::ShieldRider => false,
+    }
 }
 
 /// Whether `e` is a plain shield that a use leaves as it was: "prevent all damage", and not "the next
@@ -125,7 +130,7 @@ pub(crate) fn matters<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry) -> bool {
 fn endless<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry) -> bool {
     // Engine point (CR 616.1, 702.16e): wrong, every shield is ordered against protection.
     !gx_state::mutant::on("protection-orders-endless-shields")
-        && repl_index::routine::form(e.routine) == repl_index::routine::SHIELD
+        && repl_index::routine::damage_kind(e.routine) == repl_index::routine::DamageKind::Shield
         && (g.regions().shields.get(usize::from(e.shield)))
             .is_some_and(|s| s.remaining == super::SHIELD_ALL && s.flags & shield_flag::ONCE == 0)
 }

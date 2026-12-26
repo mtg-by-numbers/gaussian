@@ -525,7 +525,10 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
             players,
             kind: dk,
             to,
-        } => redirect(sources, objects, players.as_ref(), *dk, *to)?,
+        } => match redirect(sources, objects, players.as_ref(), *dk, *to) {
+            Ok(d) => d,
+            Err(_) => return crate::routine::m1p::dmgrepl_any::row(r, out, pf),
+        },
         Repl::DiesExileInstead { objects, .. } => dies_rider::def(objects, false, out)?,
         Repl::DiesExileInsteadReflexive { objects, .. } => dies_rider::def(objects, true, out)?,
         Repl::PreventDamageCounters {

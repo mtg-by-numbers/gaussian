@@ -3,9 +3,10 @@
 //! reach), and whether anything else moved (06 "Incremental behaviour").
 
 use super::{CeEntry, NO_RECORD, entry_from_bytes, flag, head, layer, u32_at};
-use crate::ce::part::{Op, Part, Program, Rel, static_cond};
+use crate::ce::part::{Op, Part, Program, static_cond};
+use crate::chars as ch;
 use crate::derive::{self, Facts, Refresh};
-use gx_prog::filter::{Filter as ProgFilter, patch, sig as pf_sig};
+use gx_prog::filter::Filter as ProgFilter;
 use gx_state::event::emit::ce_scope;
 
 /// Bytes of the delta set at the largest layout (S/8 at eight seats).
@@ -337,45 +338,44 @@ pub(super) fn reaches(f: &Facts<'_>, prog: &dyn Program, y: &CeEntry, x: usize) 
     !(p.filter.other && src == x)
 }
 
-/// Mirrors `chars::dep::control::pf_reads_you` for `control_reached`.
-fn pf_reads_you(pf: Option<&ProgFilter>) -> bool {
-    pf.is_some_and(|f| {
-        f.clauses.iter().take(usize::from(f.n)).any(|c| {
-            matches!(
-                c.patch,
-                patch::CTRL_EQ | patch::CTRL_NE | patch::OWNER_EQ | patch::OWNER_NE
-            )
-        })
-    })
-}
-
-/// Mirrors `chars::dep::control::pf_reads_cand_ctl` for `control_reached`.
-fn pf_reads_cand_ctl(pf: Option<&ProgFilter>) -> bool {
-    pf.is_some_and(|f| {
-        f.clauses.iter().take(usize::from(f.n)).any(|c| {
-            matches!(c.patch, patch::CTRL_EQ | patch::CTRL_NE)
-                || (c.mask >> pf_sig::CTL) & 0xff != 0
-        })
-    })
-}
-
-/// Mirrors `chars::dep::control::reads_source_controller` for `control_reached`.
-fn reads_source_controller(e: &CeEntry, p: &Part, pf: Option<&ProgFilter>) -> bool {
-    e.record == NO_RECORD
-        && (p.arg == Part::EFFECT_CONTROLLER
-            || p.filter.ctl != Rel::Any
-            || e.reserve != 0
-            || pf_reads_you(pf))
-}
-
-/// Mirrors `chars::dep::control::filters_by_controller` for `control_reached`.
-fn filters_by_controller(e: &CeEntry, p: &Part, pf: Option<&ProgFilter>) -> bool {
-    e.scope == ce_scope::NONE && (p.filter.ctl != Rel::Any || pf_reads_cand_ctl(pf))
-}
-
 /// The widest layer-2 entry range [`control_reached`] decodes in one pass;
 /// a bigger range keeps its pairwise decode.
 const CONTROL_MAX: usize = 32;
+
+/// Contiguous index range in sorted `ents[..n]` whose layer lies in `lo..=hi`.
+fn layer_range(ents: &[u8], n: usize, lo: u8, hi: u8) -> core::ops::Range<usize> {
+    let s = (0..n)
+        .take_while(|&i| super::layer_at(ents, i) < lo)
+        .count();
+    s..s + (s..n)
+        .take_while(|&i| super::layer_at(ents, i) <= hi)
+        .count()
+}
+
+/// Whether layer-2 control entry `ex` waits on any control entry in `others`
+/// (CR 613.8a, 611.3a). Case C (`CONTROLS_AT_LEAST`) implies `reads_src`
+/// (`reads_source_controller` reads any reserve) and moves with any same-CDA
+/// control entry regardless of scope.
+fn control_waits_any(
+    f: &Facts<'_>,
+    prog: &dyn Program,
+    (ex, px, pf_x): (&CeEntry, &Part, Option<&ProgFilter>),
+    mut others: impl Iterator<Item = CeEntry>,
+) -> bool {
+    let reads_src = ch::dep_reads_control_source(ex, px, pf_x);
+    let filters_ctl = ch::dep_filters_by_controller(ex, px, pf_x);
+    if !reads_src && !filters_ctl {
+        return false;
+    }
+    let gated = ex.record == NO_RECORD && ex.reserve as u8 == static_cond::CONTROLS_AT_LEAST;
+    let src = ex.src as u16 as usize;
+    others.any(|ey| {
+        ey.effect != ex.effect
+            && (filters_ctl
+                || (gated && (ey.flags & flag::CDA) == (ex.flags & flag::CDA))
+                || reaches(f, prog, &ey, src))
+    })
+}
 
 /// Whether layer-2 control entries may have a CR 613.8a dependency among the
 /// `n` sorted entries in `ents` (06 "Layer 2's you", #353): either a static
@@ -388,13 +388,8 @@ const CONTROL_MAX: usize = 32;
 #[cold]
 #[inline(never)]
 pub(super) fn control_reached(f: &Facts<'_>, prog: &dyn Program, ents: &[u8], n: usize) -> bool {
-    let start = (0..n)
-        .take_while(|&i| super::layer_at(ents, i) < layer::L2)
-        .count();
-    let end = start
-        + (start..n)
-            .take_while(|&i| super::layer_at(ents, i) == layer::L2)
-            .count();
+    let r = layer_range(ents, n, layer::L2, layer::L2);
+    let (start, end) = (r.start, r.end);
     if end - start < 2 {
         return false;
     }
@@ -425,38 +420,16 @@ pub(super) fn control_reached(f: &Facts<'_>, prog: &dyn Program, ents: &[u8], n:
         }
         k += 1;
     }
-    for (i, item) in got.iter().take(k).enumerate() {
-        let Some((ex, px, pf_x)) = *item else {
-            continue;
-        };
-        let reads_src = reads_source_controller(&ex, &px, pf_x);
-        let filters_ctl = filters_by_controller(&ex, &px, pf_x);
-        // Case C (CR 611.3a): the gate's count moves with any control change,
-        // whatever the control effect's scope, so one condition check stands in
-        // for the reach and candidate-controller tests. It implies `reads_src`
-        // (`reads_source_controller` reads any reserve).
-        let gated = ex.record == NO_RECORD && ex.reserve as u8 == static_cond::CONTROLS_AT_LEAST;
-        if !reads_src && !filters_ctl {
-            continue;
-        }
-        let src = ex.src as u16 as usize;
-        for (j, other) in got.iter().take(k).enumerate() {
-            if j == i {
-                continue;
-            }
-            let Some((ey, _, _)) = *other else {
-                continue;
-            };
-            if ey.effect != ex.effect
-                && (filters_ctl
-                    || (gated && (ey.flags & flag::CDA) == (ex.flags & flag::CDA))
-                    || reaches(f, prog, &ey, src))
-            {
-                return true;
-            }
-        }
-    }
-    false
+    got.iter().take(k).enumerate().any(|(i, item)| {
+        item.is_some_and(|(ex, px, pf_x)| {
+            let others = got
+                .iter()
+                .take(k)
+                .enumerate()
+                .filter_map(|(j, o)| (j != i).then_some((*o)?.0));
+            control_waits_any(f, prog, (&ex, &px, pf_x), others)
+        })
+    })
 }
 
 /// [`control_reached`] for a layer-2 range wider than [`CONTROL_MAX`]: the
@@ -476,39 +449,16 @@ fn control_reached_pairwise(
         let p = super::part_of(prog, e.routine, e.part)?;
         (p.op == Op::Control).then_some((e, p))
     };
-    for i in start..end {
+    (start..end).any(|i| {
         let Some((ex, px)) = control(i) else {
-            continue;
+            return false;
         };
         let pf_x = (pfs && ex.record == NO_RECORD)
             .then(|| prog.part_filter(ex.routine, ex.part))
             .flatten();
-        let reads_src = reads_source_controller(&ex, &px, pf_x);
-        let filters_ctl = filters_by_controller(&ex, &px, pf_x);
-        // Case C (CR 611.3a): the gate's count moves with any control change,
-        // whatever the control effect's scope, so one condition check stands in
-        // for the reach and candidate-controller tests. It implies `reads_src`
-        // (`reads_source_controller` reads any reserve).
-        let gated = ex.record == NO_RECORD && ex.reserve as u8 == static_cond::CONTROLS_AT_LEAST;
-        if !reads_src && !filters_ctl {
-            continue;
-        }
-        let src = ex.src as u16 as usize;
-        for j in start..end {
-            if j == i {
-                continue;
-            }
-            if let Some((ey, _)) = control(j)
-                && ey.effect != ex.effect
-                && (filters_ctl
-                    || (gated && (ey.flags & flag::CDA) == (ex.flags & flag::CDA))
-                    || reaches(f, prog, &ey, src))
-            {
-                return true;
-            }
-        }
-    }
-    false
+        let others = (start..end).filter_map(|j| (j != i).then(|| control(j).map(|c| c.0))?);
+        control_waits_any(f, prog, (&ex, &px, pf_x), others)
+    })
 }
 
 /// Whether some layer-6 `RemoveAll` entry's scope can reach the source of
@@ -516,13 +466,8 @@ fn control_reached_pairwise(
 /// gates `head::special::ABILITY_REACHED` so games with no such pair stay on
 /// the plain timestamp loop.
 pub(super) fn ability_reached(f: &Facts<'_>, prog: &dyn Program, ents: &[u8], n: usize) -> bool {
-    let start = (0..n)
-        .take_while(|&i| super::layer_at(ents, i) < layer::L6)
-        .count();
-    let end = start
-        + (start..n)
-            .take_while(|&i| super::layer_at(ents, i) == layer::L6)
-            .count();
+    let r = layer_range(ents, n, layer::L6, layer::L6);
+    let (start, end) = (r.start, r.end);
     let decode = |i: usize| {
         let e = entry_from_bytes(entry_at_bytes(ents, i));
         let p = super::part_of(prog, e.routine, e.part)?;
@@ -553,149 +498,122 @@ pub(super) fn ability_reached(f: &Facts<'_>, prog: &dyn Program, ents: &[u8], n:
     false
 }
 
-/// Whether some layer-7 entry's filter reads power or toughness and another
-/// entry of the same sublayer (`L7A..=L7D`) and CDA class writes them (CR
-/// 613.8a, 613.4): gates `head::special::PT_REACHED` so games with no such
-/// pair stay on the plain timestamp loop. Two parts of one effect are no pair:
-/// a multi-part effect fixes its member set once (CR 613.6), so its parts
-/// never depend on each other.
-#[cold]
-#[inline(never)]
-pub(super) fn pt_reached(prog: &dyn Program, ents: &[u8], n: usize) -> bool {
-    let start = (0..n)
-        .take_while(|&i| super::layer_at(ents, i) < layer::L7A)
-        .count();
-    let end = start
-        + (start..n)
-            .take_while(|&i| super::layer_at(ents, i) <= layer::L7D)
-            .count();
-    if end - start < 2 {
+/// Visits each part of granted static `routine` in `lo..=hi` (depth 1).
+pub(crate) fn for_granted_parts(
+    prog: &dyn Program,
+    routine: u16,
+    (lo, hi): (u8, u8),
+    mut f: impl FnMut(&CeEntry, &Part) -> bool,
+) -> bool {
+    let Some(gs) = prog.granted_static(routine) else {
         return false;
-    }
-    let decode = |i: usize| {
-        let e = entry_from_bytes(entry_at_bytes(ents, i));
-        let p = super::part_of(prog, e.routine, e.part)?;
-        Some((e, p))
     };
-    for i in start..end {
-        let Some((ex, px)) = decode(i) else {
-            continue;
+    (0..gs.parts).any(|j| {
+        let Some(gp) = super::part_of(prog, routine, j).filter(|p| (lo..=hi).contains(&p.layer))
+        else {
+            return false;
         };
-        let r = crate::chars::dep_reads_pt(prog, &ex, &px);
-        if r == 0 {
-            continue;
-        }
-        for j in start..end {
-            if j == i || super::layer_at(ents, j) != ex.layer {
-                continue;
-            }
-            if let Some((ey, py)) = decode(j)
-                && ey.effect != ex.effect
-                && (ex.flags & flag::CDA) == (ey.flags & flag::CDA)
-                && crate::chars::dep_writes_pt(py.op) & r != 0
-            {
-                return true;
-            }
-        }
-    }
-    false
+        let mut ce = CeEntry::ZERO;
+        (ce.scope, ce.routine, ce.part, ce.layer) = (ce_scope::NONE, routine, j, gp.layer);
+        (ce.record, ce.effect) = (NO_RECORD, u16::MAX);
+        ce.flags = flag::GRANTED | if gp.cda { flag::CDA } else { 0 };
+        f(&ce, &gp)
+    })
 }
 
-/// Whether some layer-6 entry's scope filter reads a keyword that another layer-6
-/// entry of a different effect and the same CDA class gives or takes
-/// (CR 613.8a), and whether any layer-6 entry's scope filter reads a keyword at
-/// all (`head::KEYWORD_SCOPE`, for keyword counters, CR 122.1b, 613.7c). Two
-/// parts of one effect are no pair (CR 613.6).
-#[cold]
-#[inline(never)]
-pub(super) fn keyword_reached(prog: &dyn Program, ents: &[u8], n: usize) -> (bool, bool) {
-    let start = (0..n)
-        .take_while(|&i| super::layer_at(ents, i) < layer::L6)
-        .count();
-    let end = start
-        + (start..n)
-            .take_while(|&i| super::layer_at(ents, i) == layer::L6)
-            .count();
-    if start == end {
+/// Visits `ents[range]` and, when `l6` is `Some`, granted static parts in `layers`, stopping on `true`.
+fn visit_range(
+    prog: &dyn Program,
+    ents: &[u8],
+    range: core::ops::Range<usize>,
+    l6: Option<(core::ops::Range<usize>, (u8, u8))>,
+    mut f: impl FnMut(&CeEntry, &Part) -> bool,
+) -> bool {
+    let hit = range.into_iter().any(|i| {
+        let e = entry_from_bytes(entry_at_bytes(ents, i));
+        super::part_of(prog, e.routine, e.part).is_some_and(|p| f(&e, &p))
+    });
+    hit || l6.is_some_and(|(l6r, layers)| {
+        l6r.into_iter().any(|i| {
+            let e = entry_from_bytes(entry_at_bytes(ents, i));
+            super::part_of(prog, e.routine, e.part).is_some_and(|p| {
+                p.op == Op::GrantStatic && for_granted_parts(prog, p.arg as u16, layers, &mut f)
+            })
+        })
+    })
+}
+
+/// Whether `layers` has a reader and a same-layer, same-CDA-class, different-effect
+/// writer, plus whether any entry read. Early-exits on `< 2` entries without grants.
+fn layer_pair(
+    prog: &dyn Program,
+    (ents, n, grants): (&[u8], usize, bool),
+    layers: (u8, u8),
+    reads: fn(&dyn Program, &CeEntry, &Part) -> u64,
+    writes: fn(&Part) -> u64,
+) -> (bool, bool) {
+    let r = layer_range(ents, n, layers.0, layers.1);
+    if !grants && (r.is_empty() || (layers.0 != layer::L6 && r.len() < 2)) {
         return (false, false);
     }
-    let decode = |i: usize| {
-        let e = entry_from_bytes(entry_at_bytes(ents, i));
-        let p = super::part_of(prog, e.routine, e.part)?;
-        Some((e, p))
-    };
-    let mut scope = false;
-    for i in start..end {
-        let Some((ex, px)) = decode(i) else {
-            continue;
+    let l6 = grants.then(|| {
+        let l6r = if layers.0 == layer::L6 {
+            r.clone()
+        } else {
+            layer_range(ents, n, layer::L6, layer::L6)
         };
-        let read = crate::chars::dep_reads_keywords(prog, &ex, &px);
-        if read == 0 {
-            continue;
+        (l6r, layers)
+    });
+    let mut any = false;
+    let hit = visit_range(prog, ents, r.clone(), l6.clone(), |ex, px| {
+        let rd = reads(prog, ex, px);
+        if rd == 0 {
+            return false;
         }
-        scope = true;
-        if end - start < 2 {
-            return (false, true);
+        any = true;
+        if !grants && r.len() < 2 {
+            return false;
         }
-        for j in start..end {
-            if j != i
-                && let Some((ey, py)) = decode(j)
-                && ey.effect != ex.effect
+        let inner = l6.as_ref().map(|(l, _)| (l.clone(), (ex.layer, ex.layer)));
+        visit_range(prog, ents, r.clone(), inner, |ey, py| {
+            ey.layer == ex.layer
+                && (ey.effect != ex.effect || ex.effect == u16::MAX)
                 && (ex.flags & flag::CDA) == (ey.flags & flag::CDA)
-                && crate::chars::dep_writes_keywords(&py) & read != 0
-            {
-                return (true, true);
-            }
-        }
-    }
-    (false, scope)
+                && writes(py) & rd != 0
+        })
+    });
+    (hit, any)
 }
 
-/// Whether some layer-5 entry's scope filter reads colours and another layer-5
-/// entry of the same CDA class writes them (CR 613.8a, 613.1e): gates
-/// `head::special::COLOUR_REACHED` so games with no such pair stay on the
-/// plain timestamp loop. Two parts of one effect are no pair: a multi-part
-/// effect fixes its member set once (CR 613.6).
+/// Gates `head::special::PT_REACHED` (CR 613.8a, 613.4).
+#[cold]
+#[inline(never)]
+pub(super) fn pt_reached(prog: &dyn Program, ents: &[u8], n: usize, grants: bool) -> bool {
+    let r = |p: &dyn Program, e: &CeEntry, pt: &Part| u64::from(ch::dep_reads_pt(p, e, pt));
+    let w = |pt: &Part| u64::from(ch::dep_writes_pt(pt.op));
+    layer_pair(prog, (ents, n, grants), (layer::L7A, layer::L7D), r, w).0
+}
+
+/// Gates `head::special::ABILITY_REACHED` (keywords) and `head::KEYWORD_SCOPE` (CR 613.8a, 122.1b).
+#[cold]
+#[inline(never)]
+pub(super) fn keyword_reached(
+    prog: &dyn Program,
+    ents: &[u8],
+    n: usize,
+    grants: bool,
+) -> (bool, bool) {
+    let (r, w) = (ch::dep_reads_keywords, ch::dep_writes_keywords);
+    layer_pair(prog, (ents, n, grants), (layer::L6, layer::L6), r, w)
+}
+
+/// Gates `head::special::COLOUR_REACHED` (CR 613.8a, 613.1e).
 #[cold]
 #[inline(never)]
 pub(super) fn colour_reached(prog: &dyn Program, ents: &[u8], n: usize) -> bool {
-    let start = (0..n)
-        .take_while(|&i| super::layer_at(ents, i) < layer::L5)
-        .count();
-    let end = start
-        + (start..n)
-            .take_while(|&i| super::layer_at(ents, i) == layer::L5)
-            .count();
-    if end - start < 2 {
-        return false;
-    }
-    let decode = |i: usize| {
-        let e = entry_from_bytes(entry_at_bytes(ents, i));
-        let p = super::part_of(prog, e.routine, e.part)?;
-        Some((e, p))
-    };
-    for i in start..end {
-        let Some((ex, px)) = decode(i) else {
-            continue;
-        };
-        let r = crate::chars::dep_reads_colours(prog, &ex, &px);
-        if r == 0 {
-            continue;
-        }
-        for j in start..end {
-            if j == i {
-                continue;
-            }
-            if let Some((ey, py)) = decode(j)
-                && ey.effect != ex.effect
-                && (ex.flags & flag::CDA) == (ey.flags & flag::CDA)
-                && crate::chars::dep_writes_colours(py.op) & r != 0
-            {
-                return true;
-            }
-        }
-    }
-    false
+    let r = |p: &dyn Program, e: &CeEntry, pt: &Part| u64::from(ch::dep_reads_colours(p, e, pt));
+    let w = |pt: &Part| u64::from(ch::dep_writes_colours(pt.op));
+    layer_pair(prog, (ents, n, false), (layer::L5, layer::L5), r, w).0
 }
 
 /// Whether some static entry's program filter reads a status-only facet of

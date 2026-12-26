@@ -174,9 +174,7 @@ fn could_pass(t: &Target, f: &Filter) -> bool {
 fn names(f: &Filter, k: usize) -> bool {
     let mut atoms = f.atoms.iter().take(usize::from(f.atoms_n));
     (any_place() && f.needs & needs::TARGETS != 0)
-        || atoms.any(|a| {
-            needs::of_atom(a.kind) & needs::TARGETS != 0 && usize::from(a.value as u8) == k
-        })
+        || atoms.any(|a| a.earlier().is_some_and(|e| usize::from(e) == k))
 }
 
 /// The targets chosen so far: as a filter reads them, all of them, and what they change.

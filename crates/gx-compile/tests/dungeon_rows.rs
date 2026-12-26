@@ -115,7 +115,7 @@ fn a_graph_that_is_not_one_refuses_by_name() {
 }
 
 #[test]
-fn a_venture_outside_a_dungeon_refuses_by_name() {
+fn a_venture_outside_a_dungeon_compiles() {
     let c = Card {
         types: vec![CardType::Sorcery],
         abilities: vec![Ability::Spell(Body {
@@ -124,8 +124,11 @@ fn a_venture_outside_a_dungeon_refuses_by_name() {
         })],
         ..Card::default()
     };
-    assert_eq!(
-        compile(&c, &Subtypes::default()).err(),
-        Some("engine:venture without a dungeon".into())
+    let row = compile(&c, &Subtypes::default()).expect("venture compiles");
+    assert!(row.dungeon.is_empty());
+    assert!(
+        row.ops
+            .iter()
+            .any(|&o| Instr::decode(o).is_ok_and(|i| i.op == Opcode::Venture))
     );
 }

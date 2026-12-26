@@ -217,25 +217,31 @@ fn next_time(
     let ev = field(ra, "event");
     let dmg = field(ev, "Damage");
     let body = field(ra, "body");
+    let all_turn = field(ra, "limit").str() == Some("UntilExpired");
     let ok = keys(ra, CREATE_KEYS)
         && field(ra, "duration").str() == Some("EndOfTurn")
-        && field(ra, "limit").str() == Some("NextOccurrence")
+        && (field(ra, "limit").str() == Some("NextOccurrence") || all_turn)
         && keys(ev, &["Damage"])
         && keys(dmg, DAMAGE_KEYS)
         && field(dmg, "grouping").str() == Some("SourceRecipient")
         && field(dmg, "kind").str() == Some("Any")
         && source(field(dmg, "source_kind").str())
         && field(dmg, "subject").str() == Some("Recipient");
-    let then = match followed(body) {
-        Some(then) => then,
-        None if prevents_all_only(body) => NextThen::Prevented,
-        None => return None,
+    let then = if all_turn {
+        prevents_all_only(body).then_some(NextThen::AllThisTurn)?
+    } else {
+        match followed(body) {
+            Some(then) => then,
+            None if prevents_all_only(body) => NextThen::Prevented,
+            None => return None,
+        }
     };
     ok.then_some((dmg, then))
 }
 
 /// "The next time target creature (this creature) would deal damage this turn,
-/// prevent that damage" and what follows (CR 609.7, 615.5, 615.8).
+/// prevent that damage" and what follows, or "prevent all damage target creature
+/// would deal to this creature this turn" (CR 609.7, 615.5, 615.8).
 fn named(ra: &Value) -> Option<Result<Effect, Refusal>> {
     let (dmg, then) = next_time(ra, |k| matches!(k, Some("Any" | "Permanent")))?;
     let sources = field(dmg, "sources");
@@ -247,6 +253,10 @@ fn named(ra: &Value) -> Option<Result<Effect, Refusal>> {
         _ => return None,
     };
     let to = recipient(field(dmg, "recipients"))?;
+    // Leave unfiltered `UntilExpired` ("all damage target creature would deal") to `m1p_created`.
+    if then == NextThen::AllThisTurn && matches!(to, Ok(None)) {
+        return None;
+    }
     Some(to.map(|to| Effect::NextTimeFrom(Box::new(NextTime { from, to, then }))))
 }
 
@@ -314,12 +324,23 @@ fn matched(ins: &[Value], at: usize) -> Option<Result<Effect, Refusal>> {
     let op = field(na, "operation");
     let ra = (kind(op) == Some("CreateReplacement")).then(|| args(op))?;
     let ev = field(ra, "event");
-    let dest = super::prevent_next::redirect_dest(field(ra, "body"));
     let dmg = field(ev, "Damage");
+    // Only `NextOccurrence` lowers a chosen-source redirect (`UntilExpired` with a
+    // destination is refused rather than silently lowered to `ONCE`).
+    let limit = field(ra, "limit").str();
+    let dest = (limit == Some("NextOccurrence"))
+        .then(|| super::prevent_next::redirect_dest(field(ra, "body")))
+        .flatten()
+        .filter(|d| {
+            matches!(
+                d,
+                gx_ir::shield::RedirectTo::Source | gx_ir::shield::RedirectTo::Controller
+            )
+        });
     let then = next_time(ra, |k| k == Some("Any")).map(|(_, then)| then);
     if !keys(ra, CREATE_KEYS)
         || field(ra, "duration").str() != Some("EndOfTurn")
-        || field(ra, "limit").str() != Some("NextOccurrence")
+        || !matches!(limit, Some("NextOccurrence" | "UntilExpired"))
         || (then.is_none() && dest.is_none())
         || !keys(ev, &["Damage"])
         || !keys(dmg, DAMAGE_KEYS)
@@ -349,7 +370,13 @@ fn matched(ins: &[Value], at: usize) -> Option<Result<Effect, Refusal>> {
     if dest == Some(gx_ir::shield::RedirectTo::Source) {
         return Some(Err("engine:redirect from a chosen source to this".into()));
     }
-    if let Some(then @ (NextThen::GainLife | NextThen::ExileTop | NextThen::ToItsController)) = then {
+    if let Some(
+        then @ (NextThen::GainLife
+        | NextThen::ExileTop
+        | NextThen::ToItsController
+        | NextThen::AllThisTurn),
+    ) = then
+    {
         let from = NextSource::Chosen(sources);
         return Some(to.map(|to| Effect::NextTimeFrom(Box::new(NextTime { from, to, then }))));
     }

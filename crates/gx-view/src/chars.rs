@@ -115,7 +115,8 @@ pub use copy::{
     rewrites_abilities, single_faced_token, values_patched,
 };
 pub(crate) use dep::{
-    reads_colours as dep_reads_colours, reads_keywords as dep_reads_keywords,
+    filters_by_controller as dep_filters_by_controller, reads_colours as dep_reads_colours,
+    reads_control_source as dep_reads_control_source, reads_keywords as dep_reads_keywords,
     reads_pt as dep_reads_pt, reads_types as dep_reads_types, writes_colours as dep_writes_colours,
     writes_keywords as dep_writes_keywords, writes_pt as dep_writes_pt,
     writes_types as dep_writes_types,
@@ -740,7 +741,7 @@ fn walk_entries(
     let mut next = copy_pass(w, ce_entries, n_entries, mem)?;
     let special = ce::special(ce_orders);
     let head_flags = ce::flags(ce_orders);
-    let has_grants = walk_made::prep(w, head_flags, ce_entries, n_entries);
+    let has_grants = walk_made::prep(w, head_flags, ce_entries, n_entries)?;
     let dep_mask = special & dep::MASK;
     let dep_layers = if dep_mask == 0 {
         0
@@ -762,9 +763,9 @@ fn walk_entries(
             && dep_layers & (1u16 << l) != 0
             && (l != layer::L6
                 || dep_mask & ce::head::special::ABILITY_REACHED != 0
-                || dep::needs_counter_order(w, ce_entries, next, n_entries, has_grants))
+                || dep::needs_counter_order(w, ce_entries, next, n_entries))
         {
-            next = walk_made::dep_order(w, l, ce_entries, (next, n_entries), &mut kw_from, mem)?;
+            next = dep::order(w, l, ce_entries, (next, n_entries), &mut kw_from, mem)?;
         } else if w.made.needs_merge(l, has_grants) {
             walk_made::walk_layer(w, l, ce_entries, (&mut next, n_entries), &mut kw_from, mem)?;
         }

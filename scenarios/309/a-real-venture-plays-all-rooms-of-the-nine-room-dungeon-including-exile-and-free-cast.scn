@@ -1,0 +1,247 @@
+# Real venture cards (Oracle ids a53baf90-8d0c-4900-9f24-893ad31628ec and
+# 8cd88e87-6585-437a-bcad-b494fffc0544) play every room of the nine-room dungeon
+# (Oracle id 30d0398c-bf5a-4b30-936f-afdb5a109b4b): p1 takes rooms 1, 2, 3, 5,
+# 6 (exiles top two cards, plays both a land and a spell from exile even after
+# the dungeon completes), 8, and 9 (draws three, reveals them, casts one free);
+# p2 takes rooms 1, 2, 4 (target creature can't attack until p2's next turn),
+# 5, 7 (two 1/1 black Skeleton tokens), 8, and 9 (declines the free cast)
+# (CR 309.4c, 608.2g).
+scenario a-real-venture-plays-all-rooms-of-the-nine-room-dungeon-including-exile-and-free-cast
+cites 309.4c 608.2g
+source cr-rule 309.4c
+seats 2
+format duel
+tag keyword-action exile cast oracle
+
+def "Iron Gate" oracle a53baf90-8d0c-4900-9f24-893ad31628ec
+def "Grave Venture" oracle 8cd88e87-6585-437a-bcad-b494fffc0544
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Heavy Beast" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+def "Green Vale" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+autopay
+card p2 battlefield "Blue Isle" x 35
+card p1 battlefield "Iron Gate" as @gate1
+card p1 battlefield "Plain Cub" as @attacker
+card p1 hand "Grave Venture" as @gv1
+card p1 hand "Grave Venture" as @gv2
+card p1 graveyard "Plain Cub" as @deadcub
+card p2 battlefield "Iron Gate" as @gate2
+# Library order for p1 (top first):
+# Room 6 exiles @ex_land and @ex_cub.
+# Room 9 draws @d1 (Heavy Beast), @d2 (Green Vale), @d3 (Plain Cub).
+card p1 library "Green Vale" as @ex_land
+card p1 library "Plain Cub" as @ex_cub
+card p1 library "Heavy Beast" as @d1
+card p1 library "Green Vale" as @d2
+card p1 library "Plain Cub" as @d3
+card p1 library "Green Vale" x 6
+card p2 library "Plain Cub" as @p2d1
+card p2 library "Green Vale" as @p2d2
+card p2 library "Plain Cub" as @p2d3
+card p2 library "Green Vale" x 6
+mana p1 {35}{U}{U}{U}{U}{U}{B}{B}{G}
+turn p1 main1 number 3
+priority p1
+
+# Venture 1 via Grave Venture with 1 graveyard creature target -> dungeon 0, room 1 (Gain 1 life).
+[actions]
+p1 cast @gv1 target @deadcub
+p1 pass
+p2 pass
+p1 choose 0
+p1 pass
+p2 pass
+
+[expect]
+zone @deadcub hand
+venture-room p1 1
+life p1 21
+
+# Venture 2 via Grave Venture with 0 targets -> room 2 (Scry 1, keep top).
+[expect]
+decision p1 priority main1
+
+[actions]
+p1 cast @gv2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose done
+
+[expect]
+venture-room p1 2
+
+# Venture 3: arrow 0 -> room 3 (Treasure token).
+[actions]
+p1 activate @gate1 ability 0
+p1 pass
+p2 pass
+p1 choose 0
+p1 pass
+p2 pass
+
+[expect]
+venture-room p1 3
+
+# Venture 4: single arrow -> room 5 (Scry 2, keep both on top in order @ex_land then @ex_cub).
+[actions]
+p1 activate @gate1 ability 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose done
+p1 choose @ex_land
+
+[expect]
+venture-room p1 5
+
+# Venture 5: arrow 0 -> room 6 (Exile top two cards; you may play them).
+[actions]
+p1 activate @gate1 ability 0
+p1 pass
+p2 pass
+p1 choose 0
+p1 pass
+p2 pass
+
+[expect]
+venture-room p1 6
+zone @ex_land exile
+zone @ex_cub exile
+playable @ex_land
+castable-impulse @ex_cub
+
+# Venture 6: single arrow -> room 8 (Scry 3, keep all 3 on top in order @d1, @d2, @d3).
+[actions]
+p1 activate @gate1 ability 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose done
+p1 choose @d1
+p1 choose @d2
+
+[expect]
+venture-room p1 8
+
+# Venture 7: single arrow -> room 9 (Draw 3, reveal them, may cast 1 free -> cast @d1 Heavy Beast!).
+[actions]
+p1 activate @gate1 ability 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose @d1
+p1 pass
+p2 pass
+
+[expect]
+zone @d1 battlefield
+zone @d2 hand
+zone @d3 hand
+venture-room p1 0
+dungeons-completed p1 1
+events Reveal 3
+
+# Even AFTER the dungeon has completed and left the game, the cards exiled by room 6 are still playable!
+[expect]
+playable @ex_land
+castable-impulse @ex_cub
+
+[actions]
+p1 play @ex_land
+p1 cast @ex_cub as impulse
+p1 pass
+p2 pass
+
+[expect]
+zone @ex_land battlefield
+zone @ex_cub battlefield
+
+# Pass to p2's turn: p2 walks rooms 1 -> 2 -> 4 (@attacker can't attack until p2's next turn) -> 5 -> 7 (two 1/1 Skeletons) -> 8 -> 9 (declines free cast).
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 activate @gate2 ability 0
+p2 pass
+p1 pass
+p2 choose 0
+p2 pass
+p1 pass
+p2 activate @gate2 ability 0
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 choose done
+p2 activate @gate2 ability 0
+p2 pass
+p1 pass
+p2 choose 1
+p2 choose @attacker
+p2 pass
+p1 pass
+
+[expect]
+venture-room p2 4
+
+[actions]
+p2 activate @gate2 ability 0
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 choose done
+p2 choose @p2d2
+p2 activate @gate2 ability 0
+p2 pass
+p1 pass
+p2 choose 1
+p2 pass
+p1 pass
+
+[expect]
+venture-room p2 7
+count p2 battlefield 38
+
+[actions]
+p2 activate @gate2 ability 0
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 choose done
+p2 choose @p2d2
+p2 choose @p2d3
+p2 activate @gate2 ability 0
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 choose done
+
+[expect]
+venture-room p2 0
+dungeons-completed p2 1
+zone @p2d1 hand
+zone @p2d2 hand
+zone @p2d3 hand
+
+# Back to p1's turn: @attacker cannot attack because of room 4's effect!
+[actions]
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+
+[expect]
+decision p1 attackers attackers
+not-offered attack @attacker p2

@@ -39,8 +39,10 @@ const CARD_Y_LOOP: u16 = 7; // enchantment: creatures with trample have flying
 const CARD_TRAMPLER: u16 = 8; // 2/2 trample
 const CARD_FLY_WIPE: u16 = 9; // enchantment: creatures you control with flying lose all abilities
 const CARD_GRANT_VIGIL: u16 = 10; // aura: enchanted creature has "this creature has vigilance"
+const CARD_GRANT_LORD: u16 = 11; // aura: enchanted creature has "other creatures you control with flying have indestructible"
 const ROUTINE_REMOVE_ALL: u16 = 15; // locked-record RemoveAll on target creature
 const ROUTINE_GRANTED_VIGIL: u16 = 20; // granted layer-6 static: self has vigilance
+const ROUTINE_GRANTED_LORD: u16 = 21; // granted layer-6 static: other yours with flying have indestructible
 
 static TRIAL_LOCK: RwLock<()> = RwLock::new(());
 
@@ -118,7 +120,7 @@ impl Program for Prog {
             CARD_FLYER => creature(kw::FLYING),
             CARD_TRAMPLER => creature(kw::TRAMPLE),
             CARD_BEAR | CARD_LORD => creature(0),
-            CARD_GRANT_VIGIL => Face {
+            CARD_GRANT_VIGIL | CARD_GRANT_LORD => Face {
                 types: ENCHANTMENT,
                 attach: attach::AURA,
                 enchant: CREATURE,
@@ -141,6 +143,7 @@ impl Program for Prog {
         const S_Y: [Static; 1] = st1(14);
         const S_FLY_WIPE: [Static; 1] = st1(16);
         const S_GRANT_VIGIL: [Static; 1] = st1(17);
+        const S_GRANT_LORD: [Static; 1] = st1(18);
         match card {
             CARD_LORD => &S_LORD,
             CARD_GIVER => &S_GIVER,
@@ -149,12 +152,14 @@ impl Program for Prog {
             CARD_Y_LOOP => &S_Y,
             CARD_FLY_WIPE => &S_FLY_WIPE,
             CARD_GRANT_VIGIL => &S_GRANT_VIGIL,
+            CARD_GRANT_LORD => &S_GRANT_LORD,
             _ => &[],
         }
     }
 
     fn granted_static(&self, routine: u16) -> Option<GrantedStatic<'_>> {
-        (routine == ROUTINE_GRANTED_VIGIL).then_some(GrantedStatic::new(1, static_cond::NONE))
+        matches!(routine, ROUTINE_GRANTED_VIGIL | ROUTINE_GRANTED_LORD)
+            .then_some(GrantedStatic::new(1, static_cond::NONE))
     }
 
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
@@ -174,7 +179,13 @@ impl Program for Prog {
                 u64::from(ROUTINE_GRANTED_VIGIL),
                 Filter::ATTACHED,
             ),
+            18 => part(
+                Op::GrantStatic,
+                u64::from(ROUTINE_GRANTED_LORD),
+                Filter::ATTACHED,
+            ),
             ROUTINE_GRANTED_VIGIL => part(Op::AddKeywords, kw::VIGILANCE, Filter::SELF),
+            ROUTINE_GRANTED_LORD => part(Op::AddKeywords, kw::INDESTRUCTIBLE, OTHER_YOURS),
             _ => return None,
         })
     }
@@ -186,7 +197,7 @@ impl Program for Prog {
     fn part_filter(&self, routine: u16, part: u8) -> Option<&pf::Filter> {
         self.asked.update(|n| n + 1);
         match (routine, part) {
-            (10 | 13 | 16, 0) => Some(&self.flying),
+            (10 | 13 | 16 | ROUTINE_GRANTED_LORD, 0) => Some(&self.flying),
             (14, 0) => Some(&self.trample),
             _ => None,
         }
@@ -742,12 +753,25 @@ fn granted_static_with_keyword_counter_does_not_stall() {
     assert!(!chars::has(&entry(&d, 1), kw::INDESTRUCTIBLE));
     assert!(rebuilt_same(&g, &d, &p, &mut w));
 
-    // Matching counter (flying) beside a layer-6 granted static: never worse
-    // than main (must not stall with NotBuilt).
+    // Matching counter (flying) beside a layer-6 granted static: orders both
+    // the flying counter and the granted static cleanly (CR 613.8a).
     kw_counter(&mut g, &mut d, 1, K::AddCounters, kw::FLYING);
     pull_all(&g, &mut d, &p, &mut w);
-    assert!(chars::has(&entry(&d, 1), kw::FLYING | kw::VIGILANCE));
+    assert!(chars::has(
+        &entry(&d, 1),
+        kw::FLYING | kw::VIGILANCE | kw::INDESTRUCTIBLE
+    ));
     assert!(rebuilt_same(&g, &d, &p, &mut w));
+
+    // A granted keyword-reading static itself waits for a newer flying counter.
+    let (mut g2, mut d2) = board(&[CARD_BEAR, CARD_BEAR, CARD_GRANT_LORD], &p, &mut w);
+    let a2 = g2.obj(2).expect("aura").to_u32();
+    let host = g2.obj(0).expect("host").to_u32();
+    em::<NoJournal>(&mut g2, &mut d2, Event::new(K::Attach, 0).with_a(a2).with_b(host));
+    kw_counter(&mut g2, &mut d2, 1, K::AddCounters, kw::FLYING);
+    pull_all(&g2, &mut d2, &p, &mut w);
+    assert!(chars::has(&entry(&d2, 1), kw::FLYING | kw::INDESTRUCTIBLE));
+    assert!(rebuilt_same(&g2, &d2, &p, &mut w));
 }
 
 /// Board A (CR 122.1b, 613.7c, 613.8a): 70 creatures carrying distinct-stamp

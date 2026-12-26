@@ -23,77 +23,87 @@ pub(super) const AT_TARGET: u16 = needs::TARGETS;
 /// the resolving object's targets into the context (CR 608.2b, 115.3).
 pub(super) const AT_ROUTINE: u16 = needs::TARGETS;
 
-/// "The same object as target `i`" (`neg`: "another"): the `TARGET_REF` atom.
-pub(super) fn compile(i: u8, neg: bool, _site: Site) -> Result<Lit, Refusal> {
+fn earlier(kind: u8, i: u8, neg: bool, refusal: &'static str) -> Result<Lit, Refusal> {
     if usize::from(i) >= MAX_TARGET_REFS {
-        return Err("engine:filter same object relation".into());
+        return Err(refusal.into());
     }
     let op = if neg { cmp::NE } else { cmp::EQ };
-    Ok(Lit::Atom(atom::TARGET_REF, op, i16::from(i)))
+    Ok(Lit::Atom(kind, op, i16::from(i)))
+}
+
+/// "The same object as target `i`" (`neg`: "another"): the `TARGET_REF` atom.
+pub(super) fn compile(i: u8, neg: bool, _site: Site) -> Result<Lit, Refusal> {
+    earlier(
+        atom::TARGET_REF,
+        i,
+        neg,
+        "engine:filter same object relation",
+    )
 }
 
 /// "Attached to target `i`" (`neg`: "not attached to target `i`"): the
 /// `ATTACHED_TO_TARGET` atom (CR 301.5, 303.4, 115.3, 608.2c).
 pub(super) fn attached_to(i: u8, neg: bool) -> Result<Lit, Refusal> {
-    if usize::from(i) >= MAX_TARGET_REFS {
-        return Err("engine:filter attached to target".into());
-    }
-    let op = if neg { cmp::NE } else { cmp::EQ };
-    Ok(Lit::Atom(atom::ATTACHED_TO_TARGET, op, i16::from(i)))
+    earlier(
+        atom::ATTACHED_TO_TARGET,
+        i,
+        neg,
+        "engine:filter attached to target",
+    )
 }
 
 /// "The host of target `i`" (`neg`: "other than the host"): the `TARGET_HOST` atom
 /// (CR 301.5, 303.4, 608.2h). Wrong, on purpose, for the scenario mutant: any
 /// object.
 pub(super) fn host_of_target(i: u8, neg: bool) -> Result<Lit, Refusal> {
-    if usize::from(i) >= MAX_TARGET_REFS {
-        return Err("engine:filter host of target".into());
-    }
-    if crate::toggle::on("host-of-target-offered") {
+    if usize::from(i) < MAX_TARGET_REFS && crate::toggle::on("host-of-target-offered") {
         return Ok(Lit::True);
     }
-    let op = if neg { cmp::NE } else { cmp::EQ };
-    Ok(Lit::Atom(atom::TARGET_HOST, op, i16::from(i)))
+    earlier(atom::TARGET_HOST, i, neg, "engine:filter host of target")
 }
 
 /// "Blocked by target `i`" (`neg`: "not blocked by target `i`"): the
 /// `BLOCKED_BY_TARGET` atom (CR 509.1h, 509.2, 115.3, 608.2c).
 pub(super) fn blocked_by(i: u8, neg: bool) -> Result<Lit, Refusal> {
-    if usize::from(i) >= MAX_TARGET_REFS {
-        return Err("engine:filter blocked by target".into());
-    }
-    let op = if neg { cmp::NE } else { cmp::EQ };
-    Ok(Lit::Atom(atom::BLOCKED_BY_TARGET, op, i16::from(i)))
+    earlier(
+        atom::BLOCKED_BY_TARGET,
+        i,
+        neg,
+        "engine:filter blocked by target",
+    )
 }
 
 /// "Blocking target `i`" (`neg`: "not blocking target `i`"): the `BLOCKING_TARGET`
 /// atom (CR 509.1g, 115.3, 608.2c).
 pub(super) fn blocking(i: u8, neg: bool) -> Result<Lit, Refusal> {
-    if usize::from(i) >= MAX_TARGET_REFS {
-        return Err("engine:filter blocking target".into());
-    }
-    let op = if neg { cmp::NE } else { cmp::EQ };
-    Ok(Lit::Atom(atom::BLOCKING_TARGET, op, i16::from(i)))
+    earlier(
+        atom::BLOCKING_TARGET,
+        i,
+        neg,
+        "engine:filter blocking target",
+    )
 }
 
 /// "Owned by target `i`", a player an earlier target chose (`neg`: "not owned
 /// by"): the `OWNER_TARGET_PLAYER` atom (CR 108.3, 115.1, 115.3).
 pub(super) fn owned_by_target(i: u8, neg: bool) -> Result<Lit, Refusal> {
-    if usize::from(i) >= MAX_TARGET_REFS {
-        return Err("engine:filter owner target".into());
-    }
-    let op = if neg { cmp::NE } else { cmp::EQ };
-    Ok(Lit::Atom(atom::OWNER_TARGET_PLAYER, op, i16::from(i)))
+    earlier(
+        atom::OWNER_TARGET_PLAYER,
+        i,
+        neg,
+        "engine:filter owner target",
+    )
 }
 
 /// "Controlled by target `i`", a player an earlier target chose (`neg`: "not
 /// controlled by"): the `CONTROLLER_TARGET_PLAYER` atom (CR 109.4, 115.1, 115.3).
 pub(super) fn controlled_by_target(i: u8, neg: bool) -> Result<Lit, Refusal> {
-    if usize::from(i) >= MAX_TARGET_REFS {
-        return Err("engine:filter controller target".into());
-    }
-    let op = if neg { cmp::NE } else { cmp::EQ };
-    Ok(Lit::Atom(atom::CONTROLLER_TARGET_PLAYER, op, i16::from(i)))
+    earlier(
+        atom::CONTROLLER_TARGET_PLAYER,
+        i,
+        neg,
+        "engine:filter controller target",
+    )
 }
 
 /// "The same name as target `i`" (`SHARES_NAME`) or "the same name as this
@@ -289,7 +299,10 @@ pub(crate) fn unmarked_body(b: &gx_ir::effect::Body) -> Option<gx_ir::effect::Bo
 pub(crate) fn mark_word(f: &mut gx_prog::filter::Filter, word: u8) {
     use gx_prog::filter::{atom, cmp};
     for a in f.atoms.iter_mut().take(usize::from(f.atoms_n)) {
-        if a.kind == atom::TARGET_REF && a.cmp == cmp::NE && word >> (a.value & 7) & 1 != 0 {
+        if a.kind == atom::TARGET_REF
+            && a.cmp == cmp::NE
+            && a.earlier().is_some_and(|i| word >> (i & 7) & 1 != 0)
+        {
             a.value |= atom::WORD_PLACE;
         }
     }

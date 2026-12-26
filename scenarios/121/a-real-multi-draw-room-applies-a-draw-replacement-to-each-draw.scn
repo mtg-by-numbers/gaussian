@@ -1,0 +1,170 @@
+# Three draws are three individual draws: a replacement effect applies to each
+# draw separately, and a card returned through a replaced draw is neither
+# revealed nor offered for the free cast of the nine-room dungeon's bottom room
+# (CR 121.2, 121.6c, 614.11a, 614.11b).
+# p1 enters room 9 with a Dredge 5 card in graveyard, replaces draw 1 with
+# dredge, and casts the spell of draw 2 free (only the 2 cards drawn are revealed). p2 enters room 9 with a draw-two
+# replacement on the battlefield so every draw is replaced: 6 cards are drawn,
+# 0 are revealed, and no free cast is offered.
+# (CR 121.6c, 614.11a).
+scenario a-real-multi-draw-room-applies-a-draw-replacement-to-each-draw
+cites 121.6c 614.11a
+source cr-rule 121.6c
+seats 2
+format duel
+tag draw replace keyword-action oracle
+
+def "Iron Gate" oracle a53baf90-8d0c-4900-9f24-893ad31628ec
+def "Mire Imp" oracle e005bc76-4985-4ec6-b9f6-cf6d0d9f5df4
+def "Double Glass" oracle 692a6833-3014-42f6-b1ad-333bb3292c65
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Green Vale" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+autopay
+card p2 battlefield "Blue Isle" x 35
+card p1 battlefield "Iron Gate" as @gate1
+card p1 graveyard "Mire Imp" as @imp
+card p2 battlefield "Iron Gate" as @gate2
+card p2 battlefield "Double Glass" as @double
+# p1 library (top first): 2 cards exiled in room 6, then 5 milled by dredge on draw 1, then @u2 (Plain Cub) and @u3 (Green Vale) drawn on draws 2 & 3.
+card p1 library "Green Vale" as @e1
+card p1 library "Green Vale" as @e2
+card p1 library "Green Vale" as @m1
+card p1 library "Green Vale" as @m2
+card p1 library "Green Vale" as @m3
+card p1 library "Green Vale" as @m4
+card p1 library "Green Vale" as @m5
+card p1 library "Plain Cub" as @u2
+card p1 library "Green Vale" as @u3
+card p1 library "Green Vale" x 4
+card p2 library "Plain Cub" as @q1
+card p2 library "Plain Cub" as @q2
+card p2 library "Plain Cub" as @q3
+card p2 library "Plain Cub" as @q4
+card p2 library "Plain Cub" as @q5
+card p2 library "Plain Cub" as @q6
+card p2 library "Plain Cub" as @q7
+card p2 library "Plain Cub" as @q8
+card p2 library "Plain Cub" as @q9
+card p2 library "Plain Cub" as @q10
+card p2 library "Plain Cub" x 4
+mana p1 {40}{U}{U}{U}{U}{U}{U}{U}
+turn p1 main1 number 3
+priority p1
+
+# p1 walks dungeon 0 rooms 1 -> 2 (Scry 1) -> 3 (Treasure) -> 5 (Scry 2) -> 6 (Exile 2) -> 8 (Scry 3) -> 9 (Draw 3).
+[actions]
+p1 activate @gate1 ability 0
+p1 pass
+p2 pass
+p1 choose 0
+p1 pass
+p2 pass
+p1 activate @gate1 ability 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose done
+p1 activate @gate1 ability 0
+p1 pass
+p2 pass
+p1 choose 0
+p1 pass
+p2 pass
+p1 activate @gate1 ability 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose done
+p1 choose @e1
+p1 activate @gate1 ability 0
+p1 pass
+p2 pass
+p1 choose 0
+p1 pass
+p2 pass
+p1 activate @gate1 ability 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose done
+p1 choose @m1
+p1 choose @m2
+# Room 9: draw 1 -> accept dredge (@imp returns, 5 milled); draw 2 -> draws @u2; draw 3 -> draws @u3.
+# Only @u2 and @u3 are revealed (2 reveals); only @u2 is castable free (not @imp).
+p1 activate @gate1 ability 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose @imp
+p1 choose @u2
+p1 pass
+p2 pass
+
+[expect]
+zone @imp hand
+zone @u2 battlefield
+zone @u3 hand
+events Reveal 2
+dungeons-completed p1 1
+
+# Pass to p2's turn: p2 walks dungeon 0 to room 9 with Double Glass replacing all 3 draws into 6 draws.
+[actions]
+p1 pass-to p2 main1
+p2 activate @gate2 ability 0
+p2 pass
+p1 pass
+p2 choose 0
+p2 pass
+p1 pass
+p2 activate @gate2 ability 0
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 choose done
+p2 activate @gate2 ability 0
+p2 pass
+p1 pass
+p2 choose 0
+p2 pass
+p1 pass
+p2 activate @gate2 ability 0
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 choose done
+p2 choose @q3
+p2 activate @gate2 ability 0
+p2 pass
+p1 pass
+p2 choose 0
+p2 pass
+p1 pass
+p2 activate @gate2 ability 0
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 choose done
+p2 choose @q5
+p2 choose @q6
+p2 activate @gate2 ability 0
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+
+# All 3 draws were replaced (into 6 draws, plus 2 from turn draw step = 8 in hand): 0 reveals, no cast prompt!
+[expect]
+decision p2 priority main1
+count p2 hand 8
+dungeons-completed p2 1
+events Reveal 2
