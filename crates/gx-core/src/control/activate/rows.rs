@@ -432,11 +432,10 @@ impl Built {
     /// there is no room for it.
     fn cell(&mut self, obj: u8, name: u32, left: u32) -> u8 {
         let c = place(&mut self.limits, &mut self.t.cells, (obj, name));
-        if let Some(l) = usize::from(c)
-            .checked_sub(1)
-            .and_then(|i| self.s.left.get_mut(i))
-        {
+        let at = usize::from(c).checked_sub(1);
+        if let Some((i, l)) = at.and_then(|i| Some((i, self.s.left.get_mut(i)?))) {
             *l = u8::try_from(left).unwrap_or(u8::MAX);
+            self.t.turns |= u32::from(name & parts::USES != 0) << i;
         }
         c
     }

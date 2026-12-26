@@ -4,7 +4,7 @@ use gx_core::payment::search::{Ask, Move, Plan, Use};
 use gx_core::payment::table::{Goes, Row, Set, State, flag, how};
 use gx_state::event::mana;
 
-use super::slow::{affords, alone, counts, unit_pays};
+use super::slow::{affords, alone, unit_pays};
 
 macro_rules! must {
     ($what:expr, $($say:tt)*) => { if !$what { return Err(format!($($say)*)); } };
@@ -130,7 +130,6 @@ pub fn late(ask: &Ask, r: &Row, s: &State, steps: &[Move], before: &mut u32) -> 
         && s.field >> r.obj & 1 == 0
         && alone(ask.seat, r)
         && r.flags & flag::OPEN == 0
-        && !counts(r)
         && affords(ask.seat, r, s)
         && *before == 1
         && !steps.iter().any(took)

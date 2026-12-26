@@ -62,8 +62,7 @@ fn begun_twice_after_source_left() {
 /// Obj 0 has 1 counter (cell 1, left=1) and Row 0: {1}, Remove a counter from this permanent: Add {G}{G}.
 /// Obj 1 has Row 1: Sacrifice Obj 0: Add {W}. Total = {G}{G}.
 /// Under CR 601.2g-h & 122.2: sacrificing Obj 0 in 601.2g removes Obj 0 and its counters before 601.2h can remove one.
-/// But a cell can also be a limit on the turn, which stays: the records don't tell the two apart.
-/// Expected: Limit(Open), never Yes.
+/// Expected: No. Where the cell is a limit on the turn (CR 602.5b), that stays: Yes.
 #[test]
 fn begun_removes_counter_after_source_left() {
     let mut seat = Seat::NONE;
@@ -102,9 +101,11 @@ fn begun_removes_counter_after_source_left() {
     };
     state.left[0] = 1;
     let play = empty_play([0, 0, 0, 0, 2, 0, 0, 0]);
-    let (b, w, _) = run_case(&seat, &state, &play, false);
-    assert_eq!(b, Answer::Limit(Why::Open));
-    assert_eq!(w, Answer::Limit(Why::Open));
+    for (turns, says) in [(0, Answer::No), (1, Answer::Yes)] {
+        seat.turns = turns;
+        let (b, w, _) = run_case(&seat, &state, &play, false);
+        assert_eq!((b, w), (says, says), "{turns}");
+    }
 }
 
 /// CR 113.6.

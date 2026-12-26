@@ -26,7 +26,7 @@ use crate::payment::step::bit;
 use crate::payment::table::{Goes, Row, Zone};
 
 /// The names of limits ([`Built::cell`]): the uses of an ability this turn or ever, and counters.
-const USES: u32 = 1 << 16;
+pub(super) const USES: u32 = 1 << 16;
 const COUNTERS: u32 = 2 << 16;
 
 /// Adds to `can` what the cost and the effect of `ab`, which the object in `slot` has, could change.

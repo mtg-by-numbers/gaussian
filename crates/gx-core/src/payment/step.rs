@@ -99,9 +99,8 @@ impl Seat {
     /// Such an ability is used once more, for it is not begun again before it has resolved (CR 605.3c),
     /// and not at all if a use of it, by whichever row, took its source away: [`Self::make`] marks its
     /// source in [`State::tapped`]. For a second one the order in which the two
-    /// were begun matters, which no record has; nor does one say whether a limit is on the turn or a
-    /// counter on the source, which left with it (CR 122.2), or whether a row out of the records has a
-    /// mana cost at all.
+    /// were begun matters, which no record has; nor does one say whether a row out of the records has a
+    /// mana cost at all. A limit on its uses stays (CR 602.5b); counters left with the source (CR 122.2).
     pub fn may(&self, r: &Row, s: &State, first: Set) -> May {
         if !self.has(r, s) {
             May::No
@@ -124,8 +123,7 @@ impl Seat {
         if used & own != 0 && mine.all(|o| !self.begun(o) || one(o)) {
             return May::No;
         }
-        let told = (r.cell == 0 || r.has(flag::ENERGY)) && r.fee != 0;
-        if used == 0 && told {
+        if used == 0 && r.fee != 0 {
             May::Yes
         } else {
             May::Unsure
@@ -138,6 +136,12 @@ impl Seat {
             && (r.fee != 0 || r.has(flag::OPEN))
             && !r.has(flag::TAP)
             && matches!(r.own(), Goes::Stays)
+            && !self.counters(r)
+    }
+
+    /// Whether `r` takes counters from its source.
+    pub const fn counters(&self, r: &Row) -> bool {
+        r.cell != 0 && !r.has(flag::ENERGY) && self.turns >> ((r.cell - 1) & 31) & 1 == 0
     }
 
     /// How many abilities `r` may stand for: one for each of its types; an open one does not say.

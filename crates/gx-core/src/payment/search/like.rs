@@ -140,7 +140,8 @@ impl Like {
             all.all(|(r2, o2)| (r.cell == r2.cell) == (o.cell == o2.cell))
         };
         pairs().all(|(r, o)| {
-            let cells = r.cell == o.cell || one(r) && one(o) && shared(r, o);
+            let kind = seat.counters(r) == seat.counters(o);
+            let cells = r.cell == o.cell || kind && one(r) && one(o) && shared(r, o);
             let picks = at(&seat.from, place(r)) == at(&seat.from, place(o))
                 && swapped(at(&seat.pick, place(r))) == at(&seat.pick, place(o));
             let same = Row {

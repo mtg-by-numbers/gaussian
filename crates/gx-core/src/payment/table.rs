@@ -3,7 +3,7 @@
 //! | Record | Size | Lives | Holds |
 //! |---|---|---|---|
 //! | [`Row`] | 10 B | in a [`Seat`] | one mana ability of one object, as one way to use it |
-//! | [`Seat`] | 824 B | with the seat's cached supply | objects, rows, what rows pick, add and cost |
+//! | [`Seat`] | 828 B | with the seat's cached supply | objects, rows, what rows pick, add and cost |
 //! | [`State`] | 120 B | on the stack, one a position | what paying changes, and nothing else |
 //! | [`Play`] | | on the stack, one a question | what is to be paid at the end ([`Board`] holds one with its table) |
 //!
@@ -229,6 +229,9 @@ pub struct Seat {
     pub full: u8,
     /// The [`Zone`] each pick set takes from. An object counts for it only while it is there.
     pub from: [u8; PICKS],
+    /// The cells that hold the uses left of an ability with a limit (CR 602.5b), a bit each. These
+    /// stay when the source leaves; the others hold counters, which go with it (CR 122.2).
+    pub turns: u32,
     /// The slot of each object.
     pub slots: [u16; OBJS],
     /// The objects on the battlefield when the table was built. The rows of an object are those it
@@ -367,9 +370,16 @@ pub trait Real {
 
 const _: () = {
     assert!(size_of::<Row>() == 10 && size_of::<Yield>() == 12 && size_of::<Fee>() == 10);
-    assert!(size_of::<Seat>() == 824 && size_of::<State>() == 120);
-    // A set has a bit for each object; a row counts its places from 1.
-    assert!(OBJS == Set::BITS as usize && ROWS < 255 && PICKS < 255 && YIELDS < 255 && FEES < 255);
+    assert!(size_of::<Seat>() == 828 && size_of::<State>() == 120);
+    // A set has a bit for each object, and [`Seat::turns`] one for each cell; a row counts its places from 1.
+    assert!(
+        OBJS == Set::BITS as usize
+            && CELLS <= 32
+            && ROWS < 255
+            && PICKS < 255
+            && YIELDS < 255
+            && FEES < 255
+    );
 };
 
 impl Seat {
@@ -385,6 +395,7 @@ impl Seat {
         seat: 0,
         full: 0,
         from: [0; PICKS],
+        turns: 0,
         slots: [0; OBJS],
         field: 0,
         hand: 0,
