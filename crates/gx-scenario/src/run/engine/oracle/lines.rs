@@ -291,6 +291,8 @@ fn companion(prev: &gx_front::ir::ability::Ability, a: &gx_front::ir::ability::A
                     .any(|f| matches!(f, Effect::MoveCounters { from: ObjRef::Source, .. }) || matches!(f, Effect::May(v) if v.iter().any(|g| matches!(g, Effect::MoveCounters { from: ObjRef::Source, .. }))))
         }
         (Ability::Casting(_), Ability::Keyword(Keyword::Kicker)) => true,
+        // "Partner with" is a deck rule and a trigger (CR 702.124j).
+        (Ability::Keyword(Keyword::PartnerWith(_)), Ability::Triggered { .. }) => true,
         (Ability::Casting(c), Ability::Triggered { body, .. }) => {
             matches!(**c, Casting::Kicker(_) | Casting::Multikicker(_))
                 && matches!(
