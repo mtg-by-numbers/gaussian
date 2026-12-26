@@ -362,8 +362,7 @@ fn ready_to_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     };
     let bare = gx_prog::spell::Ability { cost: [0; 8], ..ab };
-    let held =
-        room::short(cx.g) && room::withholds(&ab) || room::no_mark(cx, (seat, slot), &ab)?;
+    let held = room::short(cx.g) && room::withholds(&ab) || room::no_mark(cx, (seat, slot), &ab)?;
     Ok(ab.mana && !held && super::try_ready(cx, seat, slot, &bare, true)?)
 }
 
