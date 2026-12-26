@@ -11,6 +11,9 @@ use super::packed::{Of, Price, steps};
 use super::*;
 use crate::payment::search::Answer as Found;
 
+/// How the names of the judge's wrong engines begin.
+const JUDGE: [&str; 3] = ["judge-", "announced-judge-", "listing-judge-"];
+
 /// Whether `seat` can pay for `of` at the price `at`. `None` where the search has no answer: the
 /// caller's own then stands.
 #[cold]
@@ -22,7 +25,7 @@ pub(in crate::control) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     at: Price,
 ) -> Option<bool> {
     // A wrong engine of the walk is tested by the walk, one of the judge by the judge.
-    if ask::stands_down() || gx_state::mutant::in_group("judge-") {
+    if ask::stands_down() || JUDGE.iter().any(|g| gx_state::mutant::in_group(g)) {
         return None;
     }
     let (said, _) = steps::ask_at(cx, seat, of, Some(at)).ok()?;
