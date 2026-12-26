@@ -1720,6 +1720,13 @@ nothing is asked. Where the search ends at a limit or cannot hold the play, the 
   plain mana made before it, or the answer is `Limit(Uses)` where a plan has no room for that. The same
   board after it, whichever mana is made already, needs no second search. Else a way that makes only a
   part of it before is left out, so the answer is no more than `Limit(Open)`.
+- **The card of a cast not begun.** Where its way to the stack could change what the seat has
+  (`Board::moved`: a count of the hand or of a graveyard, or what reads one), the rows are read with the
+  card there. No real step is made then: it would be made with the card where it is and count it. So an
+  answer that needs one is `Limit(Open)`.
+- **Delve and a cost that fills the graveyard.** The costs are paid in any order (CR 601.2h), so a card
+  that the play's own cost puts into the graveyard can be exiled for delve after it. The search pays both
+  at once and is not asked (`Left::Delved`).
 - **A full pool.** The pool holds 12 kinds of mana. Where a way does not fit, the answer is
   `Limit(Pool)` unless another way does.
 
