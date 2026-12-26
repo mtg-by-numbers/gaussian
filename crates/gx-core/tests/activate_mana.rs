@@ -723,10 +723,11 @@ fn mana_code(w: &mut World, d: &Decision, slot: u16) -> Option<u16> {
 }
 
 /// No dead end in the mana window (CR 601.2g, 601.2h, 734.1; 05 "no dead
-/// end"): the stone's `{R}` spent on the sieve
-/// leaves only `{G}` and a cost-free font, so the pool can never pay the
-/// `{R}` spell. The window offers `DONE` `ABANDON`, which abandons the cast: the
-/// stone untaps, the spell is back in hand and the caster has priority.
+/// end"): the stone's `{R}` would be lost to the sieve, so the window does not
+/// list that. The stone is tapped by something else in the middle of the
+/// payment: only a cost-free font that makes `{G}` is left, so the pool can never
+/// pay the `{R}` spell. The window offers `DONE` `ABANDON`, which abandons the cast:
+/// the stone untaps, the spell is back in hand and the caster has priority.
 #[test]
 fn a_mana_window_that_cannot_pay_offers_to_abandon() {
     let (mut w, stones) = world_with(STONE);
@@ -757,10 +758,19 @@ fn a_mana_window_that_cannot_pay_offers_to_abandon() {
     let hand = w.hand(0);
     let cast = w.find(&d, class::CAST).expect("castable through the stone");
     let win = decision(w.apply(&d, cast));
-    let at = mana_code(&mut w, &win, stones[0].slot).expect("the stone");
-    let win = decision(w.apply(&win, at));
-    let at = mana_code(&mut w, &win, extra[0].slot).expect("the sieve, with {R} in the pool");
-    let win = decision(w.apply(&win, at));
+    assert!(mana_code(&mut w, &win, stones[0].slot).is_some(), "the stone");
+    assert!(
+        mana_code(&mut w, &win, extra[0].slot).is_none(),
+        "the sieve takes the {{R}} that is due"
+    );
+    w.with(|cx| {
+        let b = cx.batch().unwrap();
+        cx.emit_with(&Event::tap(b, stones[0].to_u32()), &[])
+            .unwrap();
+    });
+    w.g.control.flags &= !gx_state::event::emit::DECISION_PENDING;
+    legal::clear_tag(&mut w.x.legal_tag);
+    let win = decision(w.step());
     assert_eq!(win.kind, DecisionKind::Choose, "the window again");
     let pass = (0..win.count)
         .find(|&i| w.code(&win, i) == legal::code(class::DONE, gx_core::control::cast::ABANDON))

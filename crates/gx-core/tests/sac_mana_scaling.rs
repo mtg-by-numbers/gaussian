@@ -541,10 +541,9 @@ fn fixed_sac_overflow_falls_back_and_keeps_exact_offers() {
     );
 }
 
-/// `unmerge_all` fallbacks: when all `mana::CELLS` (12) cells are occupied or
-/// any cell is saturated (`0xffff`), `unmerge_all` refuses and `SacCache` falls
-/// back to `potential_into_without`, preserving exact offers (withholding
-/// `DUAL_SAC_LIFE` ab 1 `{B}` on a `{W}` spell).
+/// A pool with all `mana::CELLS` (12) cells occupied, or with a saturated cell
+/// (`0xffff`), where `unmerge_all` refuses: the window's offers stay exact
+/// (withholding `DUAL_SAC_LIFE` ab 1 `{B}` on a `{W}` spell), at no more reads.
 #[test]
 fn unmerge_all_fallbacks_preserve_exact_offers() {
     let cards = [DUAL_SAC_LIFE, RED_SRC, RED_SRC, RED_SRC, RED_SRC];
@@ -601,14 +600,8 @@ fn unmerge_all_fallbacks_preserve_exact_offers() {
     assert_eq!(w_fast.offered(n_fast), &expected);
     assert_eq!(w_full.offered(n_full), &expected);
     assert_eq!(w_sat.offered(n_sat), &expected);
-    assert!(
-        reads_full > reads_fast,
-        "expected all-cells-full fallback rescan: fast={reads_fast}, full={reads_full}"
-    );
-    assert!(
-        reads_sat > reads_fast,
-        "expected saturated-cell fallback rescan: fast={reads_fast}, sat={reads_sat}"
-    );
+    // The window asks the packed search, which rescans nothing for a full or a saturated pool.
+    assert_eq!((reads_full, reads_sat), (reads_fast, reads_fast));
 }
 
 /// With bucketing (#444), 1 `GEM` (slot 300) and `FLEX` (40) `{B}/{R}` duals
