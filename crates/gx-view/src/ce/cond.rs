@@ -1,26 +1,10 @@
-//! `ce`'s dynamic static conditions (CR 611.3a, 604.1): a static ability
-//! whose condition reads board state, not a designation, tested once per
-//! layer build ([`super::static_cond`] codes from `DYNAMIC` on) or carried in
-//! `CeEntry.reserve` for the layer walk (`chars::Walk::live`).
+//! `ce`'s dynamic static conditions (CR 611.3a, 604.1): build-time checks and
+//! `CeEntry.reserve` packing backed by [`static_cond::gate`].
 //!
 //! Design: [06-layers.md](../../../../docs/hld/06-layers.md) ("Where effects
 //! live", "Static conditions"). The refresh learns of every change a dynamic
 //! condition reads from `ce`'s per-build `DYN_CODES` header word and
 //! `derive::dynamic`.
-//!
-//! What each build-time condition reads, and what tells the refresh:
-//!
-//! | Code | Reads | Covered by |
-//! |---|---|---|
-//! | `SOURCE_UNTAPPED` | its own source's `status` tapped bit | slot facet `TAPPED` on a slot [`status_source`] names |
-//! | `SOURCE_ATTACKING` | its own source's `status` attacking bit | slot facet `COMBAT` on such a slot |
-//! | `HOST_CONTROLLER_MONARCH`, `HOST_CONTROLLER_NOT_MONARCH` | decided in the layer walk (`chars::Walk::host_monarch`), not here: the source's `attached` link; the host slot's incarnation and zone (whether the link resolves); the host's controller after layer 2 in the walk; that seat's `designations` | slot facets `ATTACH`, `ZONE` and `CONTROLLER`, and facet `DESIGNATION`: all in `ce`'s stamp ([`super::SLOT_INPUTS`]), so the write makes `ce` stale and its quiet test decides, from the dirty slots and the recorded monarch seats |
-//!
-//! | `HOST_MATCHES` | decided in the layer walk (`chars::Walk::host_matches`), not here: the source's `attached` link, the host's walk entry (types, subtypes, colours, controller) after layers 4 to 6, and the filter `Program::static_cond_filter` serves | `ATTACH`, `ZONE`, `PHASING`, `CONTROLLER`, `CHARS_BASE` and `CE` of any slot (`derive::dynamic::reads`), which move `ce`'s stamp or `chars`' own |
-//! | `SOURCE_MATCHES` | decided in the layer walk (`chars::Walk::host_matches`): the source's own walk entry, counters and status, and the filter `Program::static_cond_filter` serves | `COUNTERS`, `TAPPED`, `COMBAT` of a slot [`status_source`] names ([`own_status_reads`]); the rest are slot inputs of `ce`'s stamp |
-//!
-//! Neither status bit is in `ce`'s stamp, which is why a pull tests them
-//! itself (`derive::dynamic::dirty`).
 
 use super::part::static_cond;
 use super::{Program, head};
@@ -35,11 +19,8 @@ pub(crate) fn cond_at(entries: &[u8], i: usize) -> u8 {
     entries.get(at).copied().unwrap_or(0)
 }
 
-/// The slot facets the recorded codes `codes` ([`head::dyn_code`]) read on
-/// their own source and on no other slot (CR 611.3a): `TAPPED` for
-/// `SOURCE_UNTAPPED` (CR 110.5), `COMBAT` for `SOURCE_ATTACKING` (CR 506.4).
-/// [`dynamic_holds`] reads `slot.status` of the static's source for these two
-/// codes and nothing else of any slot's status.
+/// Slot facets the recorded `codes` ([`head::dyn_code`]) read on their own
+/// source only (CR 611.3a): `TAPPED`, `COMBAT`, and `COUNTERS`.
 pub(crate) const fn own_status_reads(codes: u16) -> FacetSet {
     let mut f = 0;
     if codes & head::dyn_code::SOURCE_UNTAPPED != 0 {
@@ -54,19 +35,9 @@ pub(crate) const fn own_status_reads(codes: u16) -> FacetSet {
     f
 }
 
-/// Whether a `ce` build now could read slot `si`'s tapped or attacking status
-/// (CR 611.3a): the face whose statics the build reads for it
-/// (`chars::printed_face` of the slot's card and up face, as
-/// `ce::statics::add` and `ce::quiet` take it) has a static whose condition is
-/// `SOURCE_UNTAPPED` or `SOURCE_ATTACKING`. A superset of the slots the build
-/// does read: it tests neither the zone, phasing or face-down status, the
-/// Class level, the Case, nor which of the two codes meets which facet, so a
-/// source whose condition is false now (it has no entry to find it by) and
-/// one whose static does not function now both count. A slot that is no such
-/// source and was one at the last build changed its card, face or zone since,
-/// which are inputs of `ce`'s stamp, and the quiet test rebuilds for any
-/// dirty slot input while a dynamic code is recorded. A slot that cannot be
-/// read counts.
+/// Whether slot `si`'s face has any static whose condition reads its own
+/// source's status ([`own_status_reads`], CR 611.3a): a conservative superset
+/// ignoring zone, phasing, face-down, Class level, and Case state.
 #[cold]
 #[inline(never)]
 pub(crate) fn status_source(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
@@ -75,12 +46,7 @@ pub(crate) fn status_source(f: &Facts<'_>, prog: &dyn Program, si: usize) -> boo
     };
     let (card, face) = super::statics::source_face(f, prog, slot, si);
     (0..prog.statics(card, face).len()).any(|idx| {
-        matches!(
-            prog.static_cond(card, face, idx as u8),
-            static_cond::SOURCE_UNTAPPED
-                | static_cond::SOURCE_ATTACKING
-                | static_cond::SOURCE_MATCHES
-        )
+        own_status_reads(static_cond::gate(prog.static_cond(card, face, idx as u8)).wake) != 0
     })
 }
 
@@ -106,77 +72,31 @@ pub(crate) fn link_owner(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
 /// so `chars` widens to it. `kept` is false only under the
 /// `static-gate-power-not-rewalked` mutant (CR 611.3a, 613.4).
 pub(super) fn walks_full(code: u8, kept: bool) -> bool {
-    (kept
-        && matches!(
-            code,
-            static_cond::CONTROLS_AT_LEAST
-                | static_cond::DEVOTION_AT_LEAST
-                | static_cond::CONTROLS_COMMANDER
-                | static_cond::LIFE_AT_LEAST
-                | static_cond::LIFE_OVER_START
-                | static_cond::DURING_YOUR_TURN
-                | static_cond::HOST_CONTROLLER_MONARCH
-                | static_cond::HOST_CONTROLLER_NOT_MONARCH
-                | static_cond::LINKED_CREATURE_CARD
-                | static_cond::HOST_MATCHES
-                | static_cond::MAX_SPEED
-                | static_cond::SOURCE_MATCHES
-                | static_cond::OPPONENT_SEAT_COUNTERS
-        ))
-        || (code == static_cond::TURN_HISTORY
-            && !gx_state::mutant::on("static-turn-history-not-rewalked"))
-        || (is_yard(code) && !gx_state::mutant::on("static-yard-count-not-rewalked"))
+    if code == static_cond::TURN_HISTORY {
+        return !gx_state::mutant::on("static-turn-history-not-rewalked");
+    }
+    if is_yard(code) {
+        return !gx_state::mutant::on("static-yard-count-not-rewalked");
+    }
+    let g = static_cond::gate(code);
+    kept && matches!(g.when, static_cond::When::Walk) && g.wake != 0
 }
 
-/// Packs `CeEntry.reserve` for a walk-time static condition
-/// (`CITYS_BLESSING`, `CONTROLS_AT_LEAST`, `CONTROLS_COMMANDER`,
-/// `DURING_YOUR_TURN`, `LIFE_AT_LEAST` or `LIFE_OVER_START`, CR 611.3a,
-/// 613.1b, 702.131c): the low byte is the condition code; for indexed and
-/// negatable gates (including `DURING_YOUR_TURN`), the high byte is the
-/// static's printed index `idx` (0 otherwise). Returns `0` for every other
-/// code.
+/// Packs `CeEntry.reserve` for a walk-time static condition (`static_cond::gate`,
+/// CR 611.3a): low byte is `code`, high byte is `idx` when `gate(code).arg`,
+/// `0` for non-walk codes.
 #[inline]
 pub(crate) fn walk_reserve(code: u8, idx: u8) -> u16 {
-    match code {
-        static_cond::CONTROLS_COMMANDER
-        | static_cond::HOST_CONTROLLER_MONARCH
-        | static_cond::HOST_CONTROLLER_NOT_MONARCH
-        | static_cond::MAX_SPEED => u16::from(code),
-        static_cond::CITYS_BLESSING
-        | static_cond::CONTROLS_AT_LEAST
-        | static_cond::DEVOTION_AT_LEAST
-        | static_cond::LIFE_AT_LEAST
-        | static_cond::LIFE_OVER_START
-        | static_cond::DURING_YOUR_TURN
-        | static_cond::YARD_AT_LEAST
-        | static_cond::YARD_TYPES_AT_LEAST
-        | static_cond::YARD_SUBTYPE_AT_LEAST
-        | static_cond::HAND_AT_LEAST
-        | static_cond::LINKED_CREATURE_CARD
-        | static_cond::HOST_MATCHES
-        | static_cond::TURN_HISTORY
-        | static_cond::SOURCE_MATCHES
-        | static_cond::OPPONENT_SEAT_COUNTERS => u16::from(code) | (u16::from(idx) << 8),
-        _ => 0,
+    let g = static_cond::gate(code);
+    if !matches!(g.when, static_cond::When::Walk) {
+        return 0;
     }
+    u16::from(code) | if g.arg { u16::from(idx) << 8 } else { 0 }
 }
 
-/// Whether dynamic condition `code` with argument `arg`
-/// (`Program::static_cond_arg`) holds for the static whose source is `slot`
-/// (slot index `si`) now (CR 611.3a). An unknown code holds.
-///
-/// `SOURCE_UNTAPPED`: the source is untapped (CR 110.5). `SOURCE_ATTACKING`:
-/// the source is attacking (CR 506.4). `CONTROLS_AT_LEAST`,
-/// `CONTROLS_COMMANDER`, `LIFE_AT_LEAST` and `LIFE_OVER_START`: kept by `ce`
-/// via [`walk_reserve`] and decided inside the layer walk (`chars::Walk::live`)
-/// because the store controller only follows layer 2 after `follow::sync`
-/// runs — during the `ce` build the store controller still holds pre-layer-2
-/// control, so reading it here would disagree with layer-2 control effects
-/// (CR 611.3a, 613.1b, 613.1d, 702.26b, 903.3, 119.1). `UNLESS_OTHER_POWER`:
-/// never holds here; combat reads it at declaration (CR 508.1c, 509.1b).
-/// `HOST_CONTROLLER_MONARCH` and `HOST_CONTROLLER_NOT_MONARCH`: also kept via
-/// [`walk_reserve`] and decided in the walk (`chars::Walk::host_monarch`) from
-/// the host's controller after layer 2 (CR 726.2, 611.3a, 613.1b).
+/// Whether build-time dynamic condition `code` (`>= DYNAMIC`) holds for `slot`
+/// now (CR 611.3a); `When::Elsewhere` codes never produce layer entries, and
+/// unknown codes hold.
 #[cold]
 #[inline(never)]
 pub(crate) fn dynamic_holds(
@@ -191,28 +111,7 @@ pub(crate) fn dynamic_holds(
         static_cond::SOURCE_UNTAPPED => slot.status & status::TAPPED == 0,
         // CR 506.4, 508.1k: attacking once its attack is paid for, until it leaves combat.
         static_cond::SOURCE_ATTACKING => f.status(slot) & status::ATTACKING != 0,
-        static_cond::CONTROLS_AT_LEAST
-        | static_cond::DEVOTION_AT_LEAST
-        | static_cond::CONTROLS_COMMANDER
-        | static_cond::LIFE_AT_LEAST
-        | static_cond::LIFE_OVER_START
-        | static_cond::DURING_YOUR_TURN
-        | static_cond::HOST_CONTROLLER_MONARCH
-        | static_cond::HOST_CONTROLLER_NOT_MONARCH
-        | static_cond::YARD_AT_LEAST
-        | static_cond::YARD_TYPES_AT_LEAST
-        | static_cond::YARD_SUBTYPE_AT_LEAST
-        | static_cond::HAND_AT_LEAST
-        | static_cond::LINKED_CREATURE_CARD
-        | static_cond::HOST_MATCHES
-        | static_cond::TURN_HISTORY
-        | static_cond::MAX_SPEED
-        | static_cond::SOURCE_MATCHES
-        | static_cond::OPPONENT_SEAT_COUNTERS => true,
-        // `UNLESS_OTHER_POWER` (checked by combat) and `START_YOUR_ENGINES`
-        // (checked by SBAs, CR 702.179a) never produce layer entries.
-        static_cond::UNLESS_OTHER_POWER | static_cond::START_YOUR_ENGINES => false,
-        _ => true,
+        _ => !matches!(static_cond::gate(code).when, static_cond::When::Elsewhere),
     }
 }
 
@@ -220,13 +119,7 @@ pub(crate) fn dynamic_holds(
 /// one `dyn_code` bit and one re-walk rule ([`crate::ce::head::dyn_code`]).
 #[inline]
 pub(crate) const fn is_yard(code: u8) -> bool {
-    matches!(
-        code,
-        static_cond::YARD_AT_LEAST
-            | static_cond::YARD_TYPES_AT_LEAST
-            | static_cond::YARD_SUBTYPE_AT_LEAST
-            | static_cond::HAND_AT_LEAST
-    )
+    static_cond::gate(code).wake == head::dyn_code::YARD_AT_LEAST
 }
 
 /// The argument `(mask, n)` of static `idx` on `(card, face)` without the
@@ -284,9 +177,8 @@ mod table_tests {
         use static_cond as sc;
         use zone_bit as z;
         match code {
-            sc::NONE | sc::MONARCH | sc::TEN_PERMANENTS => {
-                (z::ALL, 0, false, false, 0, false, true, true, true)
-            }
+            sc::NONE | sc::MONARCH => (z::ALL, 0, false, false, 0, false, true, true, true),
+            sc::TEN_PERMANENTS => (z::ALL, 0, false, false, 0, false, false, false, false),
             sc::CITYS_BLESSING => (z::ALL, 0, false, false, 2, false, true, true, true),
             sc::SOURCE_UNTAPPED => (
                 0,
@@ -499,5 +391,9 @@ mod table_tests {
                 "is_yard vs wake ({code})"
             );
         }
+        let build_bits = (0..=u8::MAX)
+            .filter(|&c| matches!(static_cond::gate(c).when, static_cond::When::Build))
+            .fold(0u16, |m, c| m | static_cond::gate(c).wake);
+        assert_eq!(build_bits, head::dyn_code::BUILD_TIME);
     }
 }

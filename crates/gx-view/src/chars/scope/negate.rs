@@ -11,10 +11,11 @@ impl Walk<'_, '_> {
     #[cold]
     #[inline(never)]
     pub(in crate::chars) fn cond_holds(&self, e: &CeEntry) -> bool {
-        self.turned(e, self.cond_holds_plain(e))
+        self.turned(e, self.cond_holds_plain(e, None))
     }
 
-    /// [`Self::cond_holds_over_plain`], turned round when the gate is negated.
+    /// [`Self::cond_holds_plain`] over trial entries `over`, turned round when
+    /// the gate is negated.
     #[cold]
     #[inline(never)]
     pub(in crate::chars) fn cond_holds_over(
@@ -22,7 +23,7 @@ impl Walk<'_, '_> {
         e: &CeEntry,
         over: &[super::trial::Copy],
     ) -> bool {
-        self.turned(e, self.cond_holds_over_plain(e, over))
+        self.turned(e, self.cond_holds_plain(e, Some(over)))
     }
 
     /// `holds`, the answer of the gate entry `e` names, turned round when the
@@ -31,22 +32,7 @@ impl Walk<'_, '_> {
     #[cold]
     #[inline(never)]
     pub(in crate::chars) fn turned(&self, e: &CeEntry, holds: bool) -> bool {
-        use crate::ce::part::static_cond;
-        if !matches!(
-            e.reserve as u8,
-            static_cond::CONTROLS_AT_LEAST
-                | static_cond::LIFE_AT_LEAST
-                | static_cond::LIFE_OVER_START
-                | static_cond::DURING_YOUR_TURN
-                | static_cond::YARD_AT_LEAST
-                | static_cond::YARD_TYPES_AT_LEAST
-                | static_cond::YARD_SUBTYPE_AT_LEAST
-                | static_cond::HAND_AT_LEAST
-                | static_cond::DEVOTION_AT_LEAST
-                | static_cond::TURN_HISTORY
-                | static_cond::SOURCE_MATCHES
-                | static_cond::CITYS_BLESSING
-        ) {
+        if !crate::ce::part::static_cond::negatable(e.reserve as u8) {
             return holds;
         }
         let Some(slot) = self.f.slots.get(e.src as u16 as usize) else {

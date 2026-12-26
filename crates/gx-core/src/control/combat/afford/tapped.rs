@@ -191,34 +191,24 @@ pub(in crate::control) fn turns_off<
 
 /// Whether the condition `code` of a static ability is read anew (CR 611.3a).
 const fn dynamic(code: u8) -> bool {
-    code >= cond::DYNAMIC && !matches!(code, cond::UNLESS_OTHER_POWER | cond::DURING_YOUR_TURN)
+    cond::gate(code).tap_dynamic
 }
 
 /// The permanents whose tap the condition `code` with the filter `f` could read. For a code not
 /// known here, any.
 fn asks(code: u8, f: Option<&Filter>) -> Whose<'_> {
-    match code {
-        cond::SOURCE_UNTAPPED => Whose::Own,
-        cond::SOURCE_MATCHES if f.is_some_and(tests) => Whose::Own,
-        cond::CONTROLS_AT_LEAST | cond::HOST_MATCHES | cond::SOURCE_MATCHES => Whose::passing(f),
-        cond::SOURCE_ATTACKING
-        | cond::CONTROLS_COMMANDER
-        | cond::DEVOTION_AT_LEAST
-        | cond::LIFE_AT_LEAST
-        | cond::LIFE_OVER_START
-        | cond::HOST_CONTROLLER_MONARCH
-        | cond::HOST_CONTROLLER_NOT_MONARCH
-        | cond::YARD_AT_LEAST
-        | cond::YARD_TYPES_AT_LEAST
-        | cond::YARD_SUBTYPE_AT_LEAST
-        | cond::HAND_AT_LEAST
-        | cond::LINKED_CREATURE_CARD
-        | cond::TURN_HISTORY
-        | cond::MAX_SPEED
-        | cond::START_YOUR_ENGINES
-        | cond::OPPONENT_SEAT_COUNTERS => Whose::None,
-        _ if dynamic(code) => Whose::All,
-        _ => Whose::None,
+    match cond::gate(code).tap {
+        cond::Tap::Own => Whose::Own,
+        cond::Tap::OwnFilter => {
+            if f.is_some_and(tests) {
+                Whose::Own
+            } else {
+                Whose::None
+            }
+        }
+        cond::Tap::Passing => Whose::passing(f),
+        cond::Tap::None => Whose::None,
+        cond::Tap::All => Whose::All,
     }
 }
 
