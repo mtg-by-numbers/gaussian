@@ -13,7 +13,7 @@ use gx_state::event::{Guard, guard, undo_guard};
 
 use super::log::{Log, Rec};
 use super::loss::{Loss, Terms};
-use super::window::{Under, begun, rows_under};
+use super::window::{Begun, Under, begun, rows_under};
 use super::*;
 use crate::control::cast::{convoke, delve};
 use crate::control::real::{self, Went};
@@ -473,7 +473,7 @@ impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         &mut self,
         from: &Ask,
         path: (&[Move], &[Spends]),
-        way: u16,
+        (way, owe): (u16, u8),
         to: &mut Board,
     ) -> Result<Made, StepError> {
         if self.moved {
@@ -518,8 +518,9 @@ impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             return Ok(Made::Unseen);
         };
         *at = log;
-        for u in self.under {
-            if rows_under(self.cx, to, u).is_err() {
+        // One that is done has the rows of the game: the other types it can make, and the uses it has left.
+        for u in self.under.iter().take(owe.into()) {
+            if rows_under(self.cx, (&mut *to, &mut Begun::default()), u).is_err() {
                 return Ok(Made::Unseen);
             }
         }
@@ -535,8 +536,16 @@ impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Real
     for Steps<'_, '_, '_, '_, J, L, G, C>
 {
-    fn make(&mut self, from: &Ask, path: (&[Move], &[Spends]), way: u16, to: &mut Board) -> Made {
-        self.next(from, path, way, to).unwrap_or(Made::Unseen)
+    fn make(
+        &mut self,
+        from: &Ask,
+        path: (&[Move], &[Spends]),
+        way: u16,
+        owe: u8,
+        to: &mut Board,
+    ) -> Made {
+        self.next(from, path, (way, owe), to)
+            .unwrap_or(Made::Unseen)
     }
 
     fn back(&mut self) {

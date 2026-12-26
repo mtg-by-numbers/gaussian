@@ -28,7 +28,7 @@ pub fn on(s: &Slot) -> u8 {
 }
 /// The place of the source on the board `cards`.
 pub fn place(cards: &[usize]) -> Option<usize> {
-    cards.iter().position(|&c| MARKED.contains(&CARDS[c].name))
+    cards.iter().position(|&c| MARKED.contains(&CARDS[c].name) || CARDS[c].name == super::limits::MARKED)
 }
 
 impl Bill<'_> {

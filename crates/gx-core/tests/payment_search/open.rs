@@ -107,7 +107,7 @@ impl Rules {
 }
 
 impl Real for Rules {
-    fn make(&mut self, _: &Ask, path: (&[Move], &[Use]), way: u16, to: &mut Board) -> Made {
+    fn make(&mut self, _: &Ask, path: (&[Move], &[Use]), way: u16, _: u8, to: &mut Board) -> Made {
         let made = self
             .path(path, way)
             .unwrap_or_else(|e| panic!("{e}: {path:x?}"));

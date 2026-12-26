@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{Act, CARDS, CREATURE, Cost, Made, Mode, Pool, ty};
+use super::{Act, CARDS, CREATURE, Cost, Made, Mode, Pool, limits, ty};
 
 /// A position of the player: a bit for each permanent tapped, tapped to help to pay (it can no
 /// more be given up for mana, CR 601.2h) and gone; what else is left; and the generic pips due,
@@ -16,7 +16,8 @@ pub struct At {
     pub hand: u8,
     pub yard: u8,
     pub life: u8,
-    /// The counters on the source of [`super::counters`], of which a board has one.
+    /// The counters on the source of [`super::counters`], of which a board has one, or the uses left of that of
+    /// [`limits`].
     pub marks: u8,
     pub free: Pool,
     pub bound: Pool,
@@ -103,10 +104,11 @@ impl Bill<'_> {
     pub fn all(&self) -> std::ops::Range<u8> {
         0..self.cards.len() as u8
     }
-    /// Whether a mana ability on the board costs mana and nothing that runs out: the engine picks that
-    /// mana, and its window keeps the way out.
+    /// Whether a mana ability on the board costs mana and nothing that runs out, or is one of [`limits`]:
+    /// the engine picks that mana, and its window keeps the way out.
     pub fn circles(&self) -> bool {
-        let free = |c| matches!(c, Cost::None | Cost::Big);
+        let limited = |c| matches!(c, Cost::Counters(_) | Cost::Untap(_) | Cost::Twice);
+        let free = |c| matches!(c, Cost::None | Cost::Big) || limited(c);
         let acts = |&c: &usize| CARDS[c].acts.iter().any(|a| a.pay != 0 && !a.tap && free(a.cost));
         self.cards.iter().any(acts)
     }
@@ -211,6 +213,9 @@ impl Bill<'_> {
         if a.tap {
             s.tapped |= me;
         }
+        if a.cost == Cost::Twice {
+            s.marks = s.marks.checked_sub(1)?;
+        }
         self.can(s, p, i).then_some(s)
     }
     /// Whether the cost of ability `i` of `p` can be paid but for the mana, its `{T}` set aside.
@@ -227,11 +232,14 @@ impl Bill<'_> {
             Cost::TwoLife => at.life >= 2,
             Cost::Big => self.big(at),
             Cost::Counters(n) => at.marks >= n,
+            Cost::Untap(_) => at.tapped & !at.gone & me != 0,
+            // It counts as it is activated ([`Self::begin`]).
+            Cost::Twice => true,
         }
     }
     /// Pays for the ability announced last, if the pool and the board can.
     fn paid(&self, mut at: At, (p, i): (u8, u8)) -> Option<(At, Ask)> {
-        let mana: u8 = at.free.iter().chain(&at.bound).sum();
+        let mana: u8 = (0..4).filter(|&k| self.act(p, i).takes(k)).map(|k| at.free[k] + at.bound[k]).sum();
         if mana < self.act(p, i).pay || !self.can(at, p, i) {
             return None;
         }
@@ -244,7 +252,8 @@ impl Bill<'_> {
         match self.act(p, i).cost {
             Cost::Sacrifice(_) | Cost::Discard | Cost::Exile => return (at, Ask::Object(p, i, 1)),
             Cost::Tap(n) => return (at, Ask::Object(p, i, n)),
-            Cost::None | Cost::Big => {}
+            Cost::None | Cost::Big | Cost::Twice => {}
+            Cost::Untap(_) => at.tapped &= !(1 << p),
             Cost::Itself => (at.gone, at.yard) = (at.gone | 1 << p, at.yard + 1),
             Cost::TwoLife => at.life -= 2,
             Cost::Counters(n) => at.marks -= n,
@@ -262,6 +271,7 @@ impl Bill<'_> {
                 (&mut at.free, m)
             }
             Made::Bound(m) => (&mut at.bound, m),
+            Made::None => return (at, Ask::Window),
         };
         (0..4).for_each(|k| pool[k] += made[k]);
         (at, Ask::Window)
@@ -298,7 +308,8 @@ impl Bill<'_> {
                 for p in self.all() {
                     for i in 0..CARDS[self.cards[usize::from(p)]].acts.len() as u8 {
                         // It is not announced again before it has resolved (CR 605.3c).
-                        if at.under.contains(&mark(p, i)) {
+                        let one = limits::one(self.cards, p) && at.waits() >> p & 1 != 0;
+                        if one || at.under.contains(&mark(p, i)) {
                             continue;
                         }
                         let Some(mut s) = self.begin(at, p, i) else {
@@ -344,7 +355,7 @@ impl Bill<'_> {
                 {
                     let mut s = at;
                     let pool = if bound { &mut s.bound } else { &mut s.free };
-                    if pool[k] > 0 {
+                    if pool[k] > 0 && self.act(p, i).takes(k) {
                         pool[k] -= 1;
                         let (s, next) = self.costs(s, p, i);
                         out.push((Move::Unit(bound, k as u8), s, next));
