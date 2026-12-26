@@ -1772,6 +1772,9 @@ nothing is asked. Where the search ends at a limit or cannot hold the play, the 
   such a part (CR 601.2g, 601.2h), but never one that takes the source of the ability itself. Where the
   part asks for card types alone, the front face says whether a card will do (CR 712.8a). Where it asks for
   more, or an effect reaches into the graveyard, that step is open.
+- **What is wanting as an ability begins.** An ability is in the list though its cost takes cards of the
+  graveyard, or life, that are not there yet, if a mana ability can bring them and the search says that they
+  are enough (`costs::payable_later`; CR 601.2g, 602.2b). The other parts have to be payable at once.
 - **Open steps.** The search first looks for a way without one. Then it has the rules code make an open
   step after the closed ones before it (`packed::steps`), and asks again on the board that is there
   then: at most 32 real steps a question, 4 open ones along a way, else `Limit(Open)`. A source whose

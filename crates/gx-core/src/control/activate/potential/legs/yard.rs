@@ -169,7 +169,8 @@ pub(crate) fn to_come<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 }
 
 /// Whether the cost of some mana ability of `seat` gives up a permanent or discards a card, which
-/// could put it into a graveyard (CR 701.21a, 701.9a). Broad: not whether it can be paid.
+/// could put it into a graveyard (CR 701.21a, 701.9a). Broad: not whether it can be paid. A token that
+/// gives itself up is not counted.
 #[cold]
 #[inline(never)]
 pub(crate) fn buries<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -180,12 +181,16 @@ pub(crate) fn buries<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     each(cx, seat, true, |cx, slot| {
         let at = plain::face_of(cx.g, &*cx.d, prog, slot);
         let mut want = mana_mask(cx, slot)?;
+        // A token is no card, wherever it goes (CR 108.2b, 111.7).
+        let s = cx.g.regions().slots.get(usize::from(slot));
+        let card = s.is_some_and(|s| s.status & (status::TOKEN | status::COPY) == 0);
         while want != 0 && !any {
             let i = want.trailing_zeros() as u8;
             want &= want - 1;
             let ab = plain::ability_in(&*cx.d, prog, at, slot, i);
             let leaves = |l: &Leg| {
-                matches!(l.kind, leg::SACRIFICE_SELF | spell_legs::FORAGE)
+                l.kind == leg::SACRIFICE_SELF && card
+                    || l.kind == spell_legs::FORAGE
                     || question::how(l.kind) == Some(How::Leave)
             };
             any |= ab.is_some_and(|(ab, _)| ab.costs.iter().any(leaves));

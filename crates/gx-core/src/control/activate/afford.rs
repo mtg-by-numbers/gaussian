@@ -169,11 +169,6 @@ pub(super) fn counted_twice<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     ab: &Ability<'_>,
     af: &Afford,
 ) -> bool {
-    // CR 119.4, 601.2g: a cost of more life than there is yet is paid only where the search says so.
-    if twice::beyond(cx.g, at.0, super::life_cost(ab)) {
-        let i = at.2.saturating_sub(1);
-        return offered::activation(cx, at.0, (at.1, i)) != Some(true);
-    }
     // The pool alone paid where no potential was walked.
     let Some((_, met)) = &af.pot else {
         return false;
