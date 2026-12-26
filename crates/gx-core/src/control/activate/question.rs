@@ -37,7 +37,7 @@ use crate::mana;
 
 mod after;
 pub(super) use after::puts;
-mod comes;
+pub(super) mod comes;
 pub(super) mod exact;
 pub(in crate::control) mod fall;
 pub(in crate::control) mod freed;
@@ -1147,7 +1147,7 @@ pub(in crate::control) fn amounts<
 }
 
 /// The mana that ability `i` of the permanent in `slot` adds for `seat` ([`amount`]); with `now` also an
-/// amount that it counts, as the board is ([`exact::amount`]).
+/// amount that it counts, as the board is, and one beside life that it gives ([`exact::whole`]).
 pub(in crate::control) fn adds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot): (u8, u16),
@@ -1159,7 +1159,7 @@ pub(in crate::control) fn adds<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         return Ok(None);
     };
     let told = match amount(cx, slot, &ab)? {
-        None if now => exact::amount(cx, (seat, slot), &ab, false),
+        None if now => return Ok(exact::whole(cx, (seat, slot), &ab).map(|(y, ..)| y)),
         told => told,
     };
     Ok(told.map(|(y, _)| y))

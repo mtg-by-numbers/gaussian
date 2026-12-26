@@ -1,0 +1,44 @@
+# A real enchantment (Oracle id a7b45840-505d-4b7d-a084-549be08b0c20) that offers its
+# controller one permanent spell in hand asks about the spell (CR 601.3e): a creature card
+# whose Adventure is an instant (Oracle id 1080c5b5-6651-4c6a-93e6-099fbe389e26) is cast as
+# the creature, and its controller is not asked which face, for the Adventure is no
+# permanent spell (CR 715.3a). p1's other permanent has mana value 2, so the offer is of
+# mana value 3.
+scenario a-real-offer-of-a-permanent-spell-never-casts-an-instant-adventure
+cites 601.3e 715.3a 608.2g
+source cr-rule 601.3e
+seats 2
+format duel
+tag faces cast resolution oracle
+def "Search" oracle a7b45840-505d-4b7d-a084-549be08b0c20
+def "Rider" oracle 1080c5b5-6651-4c6a-93e6-099fbe389e26
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Search" as @search
+card p1 battlefield "Plain Bear" as @bear
+card p1 hand "Rider" as @rider
+card p2 battlefield "Plain Bear" as @other
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main2 number 2
+priority p2
+
+[actions]
+p2 pass-to p1 upkeep
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @rider
+
+[actions]
+p1 choose @rider
+p1 pass
+p2 pass
+
+[expect]
+zone @rider battlefield
+zone @other battlefield
+life p1 20

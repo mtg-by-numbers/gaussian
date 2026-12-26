@@ -331,6 +331,12 @@ struct Search<'a, 'r> {
     tight: Option<Pos>,
     /// Whether every step of the way stays in the plan: one that gives nothing can make room.
     whole: bool,
+    /// Open steps are taken as if the records held them, to find the one to begin with ([`deep`]).
+    guess: bool,
+    /// The first of them on the way found so.
+    begin: Option<deep::Begin>,
+    /// That step, once the rules code has made it.
+    tried: u64,
 }
 
 /// What the first `yields` of the table add, by kind; `None` where there is no room for the kinds.
@@ -373,24 +379,49 @@ fn start(ask: &Ask, owe: u8, (bills, kinds): (&Bills, &Kinds)) -> Pos {
 fn hard<'a>(
     ask: &'a Ask<'a>,
     next: Next<'a>,
-    (end, mut ahead): (End<'a>, Ahead),
+    on: (End<'a>, Ahead),
     none: Answer,
     (seen, plan): (&'a mut [u64], Option<&'a mut Plan>),
     run: Option<&'a mut Run<'_>>,
 ) -> Told {
+    let limit = |answer, positions| Told { answer, positions };
+    let Some((mut search, pos)) = set_up(ask, next, on, (seen, plan), run) else {
+        return limit(Answer::Limit(Why::Size), 0);
+    };
+    let answer = if search.begin() || !search.halt && search.go(&pos, 0) {
+        let out = search.out.take().filter(|_| !search.beyond);
+        if out.is_none_or(|p| search.plan(ask, &pos, p)) {
+            Answer::Yes
+        } else {
+            Answer::Limit(Why::Uses)
+        }
+    } else {
+        search.why.map_or(none, Answer::Limit)
+    };
+    if let Some(run) = search.run {
+        (run.positions, run.ways) = (search.positions, search.ways);
+    }
+    limit(answer, search.positions)
+}
+
+/// The search of `ask` and where it starts; `None` where it has more kinds of mana than there is room for.
+fn set_up<'a, 'r>(
+    ask: &'a Ask<'a>,
+    next: Next<'a>,
+    (end, mut ahead): (End<'a>, Ahead),
+    (seen, plan): (&'a mut [u64], Option<&'a mut Plan>),
+    run: Option<&'a mut Run<'r>>,
+) -> Option<(Search<'a, 'r>, Pos)> {
     // What pays already needs no row.
     let yields = if seen.is_empty() { 0 } else { ask.seat.yields };
     let bills = Bills::new(ask.seat, ask.play);
-    let limit = |answer, positions| Told { answer, positions };
     let mut kinds = Kinds::EMPTY;
     let mut fits = true;
     each_unit(ask, |key, mask, _| {
         fits &= kinds.add(bills.reach(key, mask))
     });
     let gains = gains(ask, yields, (&bills, &mut kinds));
-    let Some(gains) = gains.filter(|_| fits) else {
-        return limit(Answer::Limit(Why::Size), 0);
-    };
+    let gains = gains.filter(|_| fits)?;
     // No mana there is pays the fee of these rows.
     let dear = |&i: &usize| {
         let fee = usize::from(at(&ask.seat.row, i).fee);
@@ -410,7 +441,7 @@ fn hard<'a>(
         like.free = 0;
     }
     like.trim(&mut pos.s);
-    let mut search = Search {
+    let search = Search {
         ask,
         next,
         held: [0; KINDS],
@@ -437,21 +468,11 @@ fn hard<'a>(
         path: plan::Path::EMPTY,
         tight,
         whole: false,
+        guess: false,
+        begin: None,
+        tried: 0,
     };
-    let answer = if search.go(&pos, 0) {
-        let out = search.out.take().filter(|_| !search.beyond);
-        if out.is_none_or(|p| search.plan(ask, &pos, p)) {
-            Answer::Yes
-        } else {
-            Answer::Limit(Why::Uses)
-        }
-    } else {
-        search.why.map_or(none, Answer::Limit)
-    };
-    if let Some(run) = search.run {
-        (run.positions, run.ways) = (search.positions, search.ways);
-    }
-    limit(answer, search.positions)
+    Some((search, pos))
 }
 
 impl Search<'_, '_> {
@@ -552,12 +573,13 @@ impl Search<'_, '_> {
         false
     }
 
-    /// Whether a use of `r` can be good for anything: its mana, or a card that it moves.
+    /// Whether a use of `r` can be good for anything: its mana, life, or a card that it moves.
     fn useful(&self, r: &Row) -> bool {
         let picks = at(&self.seat.pick, usize::from(r.pick).wrapping_sub(1));
-        r.has(flag::OPEN)
+        r.has(flag::OPEN) && !self.guess
             || self.open && self.seat.open(r, Set::MAX)
             || self.gain_of(r.add).any_use()
+            || self.like.life && r.takes() < 0
             || self.like.moves(self.seat, r.own(), bit(r.obj))
             || r.n != 0 && self.like.moves(self.seat, r.picked(), picks)
     }
@@ -689,13 +711,16 @@ impl Search<'_, '_> {
                 continue;
             }
             self.path.step(t.depth, t.row, t.picks, set);
-            let paid = if t.open {
-                self.make(q, t)
+            let m = self.path.m;
+            let paid = if t.open && !self.guess {
+                self.make(q, t, set)
             } else {
                 gain.add(&mut q.units, set);
                 self.go(q, t.depth + 1)
             };
             if paid {
+                q.units = before;
+                self.begins(q, t, (m, set));
                 return true;
             }
             q.units = before;

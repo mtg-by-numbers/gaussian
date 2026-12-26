@@ -196,9 +196,10 @@ fn cast_filtered(
     } else {
         f
     };
+    let (kind, f) = crate::effects::spell_kind(f);
     t.lines.push(format!("SET_OP s{pick}, s{pick}, #0"));
-    super::mill_this_way::each_moved(k, f, false, c, t, |o| format!("SET_ADD s{pick}, {o}, #0"))?;
-    let flags = (if free { CAST_FREE } else { 0 }) | CAST_ONE | CAST_MAY;
+    super::mill_this_way::each_moved(k, &f, false, c, t, |o| format!("SET_ADD s{pick}, {o}, #0"))?;
+    let flags = (if free { CAST_FREE } else { 0 }) | CAST_ONE | CAST_MAY | kind;
     t.lines.push(format!("CAST s{pick}, #{flags}, #65535"));
     Ok(())
 }

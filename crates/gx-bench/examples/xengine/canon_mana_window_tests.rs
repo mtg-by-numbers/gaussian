@@ -412,3 +412,101 @@ fn a_hybrid_with_no_tap_only_way_takes_its_first_way_and_the_sacrifice_source() 
     // The source is sacrificed, not tapped, so only the land shows as tapped.
     assert_eq!(res.tapped, [false, true], "{}", res.trace);
 }
+
+#[path = "canon_mana_window_3727_book.rs"]
+mod book_3727;
+
+mod plan_3727 {
+    use super::book_3727::*;
+    use super::*;
+
+    #[test]
+    fn a_conditional_one_or_two_source_unproved_by_static_scan_pays_two_without_fallback() {
+        let b = [(300, DORK_G), (301, COND_ONE_OR_TWO), (302, FOREST)];
+        assert_clean(
+            &run_3727(SP_GGG, &b, |s, _, bd| put_counters(s, bd.slots[1], 9, 1)),
+            &[false, true, true],
+        );
+        assert_clean(&run_3727(SP_GGG, &b, |_, _, _| {}), &[true, true, true]);
+    }
+
+    #[test]
+    fn a_costed_source_whose_amount_equals_its_power_pays_without_fallback() {
+        assert_clean(
+            &run_3727(
+                SP_THREE,
+                &[(300, COSTED_POWER), (301, ISLAND)],
+                |_, _, _| {},
+            ),
+            &[true, true],
+        );
+    }
+
+    #[test]
+    fn a_costed_source_whose_amount_equals_greatest_power_pays_without_fallback() {
+        let b = [(300, COSTED_MAX_POWER), (301, BEAST_3), (302, ISLAND)];
+        assert_clean(&run_3727(SP_THREE, &b, |_, _, _| {}), &[true, false, true]);
+    }
+
+    #[test]
+    fn a_conditional_source_beside_a_second_stage_source_uses_its_own_window_code() {
+        assert_clean(
+            &run_3727(SP_GB, &[(300, TAP_SAC), (301, SPLIT_UB)], |_, _, _| {}),
+            &[true, true],
+        );
+    }
+
+    #[test]
+    fn two_forage_sources_sharing_one_food_do_not_overcommit_and_rollback() {
+        let b = [
+            (300, FORAGE_WU),
+            (301, FORAGE_WU),
+            (302, FOOD),
+            (303, PLAINS),
+            (304, PLAINS),
+        ];
+        assert_clean(
+            &run_3727(SP_WWUU, &b, |_, _, _| {}),
+            &[true, false, false, true, true],
+        );
+    }
+
+    #[test]
+    fn two_forage_sources_sharing_three_graveyard_cards_do_not_overcommit_and_rollback() {
+        let b = [
+            (300, FORAGE_WU),
+            (301, FORAGE_WU),
+            (302, FOOD),
+            (303, PLAINS),
+            (304, PLAINS),
+        ];
+        assert_clean(
+            &run_3727(SP_WWUU, &b, |s, _, bd| {
+                move_to_yard_and_fill(s, bd.slots[2], 2)
+            }),
+            &[true, false, false, true, true],
+        );
+        assert_clean(
+            &run_3727(SP_WWUU, &b, |s, _, bd| {
+                move_to_yard_and_fill(s, bd.slots[2], 5)
+            }),
+            &[true, true, false, false, false],
+        );
+    }
+
+    #[test]
+    fn a_forage_source_with_life_cost_and_a_mana_food_plan_without_fallback() {
+        assert_clean(
+            &run_3727(SP_GG, &[(300, FORAGE_LIFE), (301, FOOD)], |_, _, _| {}),
+            &[true, false],
+        );
+        assert_clean(
+            &run_3727(
+                SP_THREE,
+                &[(300, FORAGE_GG), (301, MANA_FOOD)],
+                |_, _, _| {},
+            ),
+            &[true, false],
+        );
+    }
+}

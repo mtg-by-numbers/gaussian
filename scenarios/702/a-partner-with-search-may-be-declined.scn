@@ -1,0 +1,47 @@
+# Four seats. A real creature with "partner with" (Oracle id
+# f2f8847d-17a8-4c26-8a7a-1bb6c02f2b39) enters and p1 names p2, who may search their
+# library (CR 702.124j). p2 says no (CR 608.2d): the named card stays in the library,
+# and with no search there is no shuffle.
+scenario a-partner-with-search-may-be-declined
+cites 702.124j
+source cr-rule 702.124j
+seats 4
+format commander
+tag commander trigger library oracle
+def "Red Pair" oracle f2f8847d-17a8-4c26-8a7a-1bb6c02f2b39
+def "Black Pair" oracle 0b620775-70a5-4423-8453-e403a5b79554
+
+[setup]
+card p1 hand "Red Pair" as @pair
+card p1 library "Filler Card" x 5
+card p2 library "Black Pair" as @named
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {2}{R}
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @pair
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose no
+
+[expect]
+zone @named library
+count p2 hand 0
+events Shuffle 0
+decision p1 priority main1

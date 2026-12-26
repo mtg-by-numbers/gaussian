@@ -977,6 +977,12 @@ ability that taps what it chooses, and there are not enough permanents whatever 
 (`afford::spared`; CR 118.3, 602.2b, #6938). A sure no takes the activation off the list; "not
 known" leaves it on.
 
+**A source that is off can still start.** The walk counts no source whose condition fails now (CR
+602.5b). Where a payment can make the condition hold, as when an artifact given up for mana adds to a
+power that is counted, the walk notes that it left the source out (`costs::payable_at`), and the search
+is asked. A count of permanents by what they are only grows less while a cost is paid
+(`requires::stays_off`), so it notes nothing.
+
 **Hand cards kept back.** One function says which hand cards a mana ability's
 cost may not take, for every walk (`legs::held::reserved`, CR 601.2a, 601.2g-h,
 602.2b, 118.3, 118.10; #6751, #6655, #6755). It asks what the mana is for:
@@ -1702,6 +1708,11 @@ ability) and `payment::table::State` (120 bytes, the position).
 - A total of power (CR 208.1, 602.5b) moves by the powers that leave (`rows::total`): one that is short
   stays short, and one that is met without what could leave stays met. Where an effect works a size out
   from the board, or a mana ability moves counters, nothing is told and the row is open.
+- Life that an ability gives its player is part of its row, as life below 0 (CR 119.3, 119.4): a fixed
+  amount, or one counted from the board, for its player alone or for each player. It pays for life that
+  another step or the play itself takes after it. Such a source keeps a row of its own and is no plain
+  mana, so automatic payment sees what it does. A gain that is replaced, prevented, or hangs on the order of
+  what it is changed by makes the row open.
 - A step of a closed row can still be open, by the object it taps or gives up. A tap is open while
   something reads what is tapped or replaces a tap. A leaving is open while something reads what is
   in the zones, and for an object that gives anything to others (a static ability, a replacement,
@@ -1740,6 +1751,12 @@ target, the cost of a mode), the judge's answer stands. Each question may cost t
 list asks, and no answer is kept, so what it says of a play does not depend on the others. A mana ability
 that costs mana is still the judge's question, out of one budget for the listing (#7517).
 
+A spell whose own cost takes more life than there is can still be cast if a mana ability gives enough life
+first, and only a total with mana in it lets one be used (CR 119.4, 601.2g). So a cast for no mana is
+refused at once, as one that a resolving spell allows for free. Every other way to cast that is not from the
+hand at the printed cost asks `offered::spell` with the card on the stack (`Of::Life`): the cost of that way,
+once for each price that targets make of it, with all that helps to pay. A sure no takes it off the list.
+
 A choice made while a cast is announced is a question of its own (`question::choice`): a target that adds
 to the cost, and how a symbol is paid. The caller works out the total with that choice in it and the life
 its symbols owe; the search says whether that can be paid, with the symbols still to be announced paid some
@@ -1760,6 +1777,10 @@ nothing is asked. Where the search ends at a limit or cannot hold the play, the 
   then: at most 32 real steps a question, 4 open ones along a way, else `Limit(Open)`. A source whose
   units are all of one type is used once for each type that matters. Which types do is told by the fees in
   the table, so a no on a board with a new fee is `Limit(Open)`.
+- **Which open step comes first** (`deep::guess`). The search looks for a way with every open step taken as
+  if the records held it, but for the rows that do not say their mana. The first open step on that way
+  is made first, with the type that its mana has there. That is an order and no answer: what the rules code
+  makes of the step decides, and every other way is searched after it, the same step with another type too.
 - **What an open row reads.** While an open row has a condition that moves, or an amount that is not
   told, every step that can change it is open too (`packed::read`), so none is made ahead of it.
 - **An ability whose source leaves.** An ability with a mana cost, no `{T}` and a source that stays can be
@@ -2546,13 +2567,19 @@ frame above the `Resolve` frame ([04](04-control-stack.md#algorithms)). That
 frame runs stages 0 to 8 as usual with its own undo mark, skips the 601.3 timing
 test, and on `CastCommitted` returns to the `Resolve` frame with no priority.
 
+<details>
+<summary>Full numbers: flags of the CAST op, 6 rows</summary>
+
 | `CAST` flag | Meaning | CR |
 |---|---|---|
 | free | the alternative cost "without paying its mana cost": the cost plan's base is zero; additional costs still apply | 118.9, 118.6a, 601.2f |
 | may | the caster may decline: `Choose` offers `DONE` | 608.2g |
 | copy | cast a copy of the card, not the card | 707.12 |
 | any number | one pick list with `DONE` (any number may be none), posed again after each cast over the candidates left, so the caster picks the order: set register `a` keeps the candidates not yet cast and `a + 1` is the list the pick replaces (`cast_flag::ANY`) | 608.2g, 608.2d, 107.1c |
+| instant or sorcery face, permanent face | "cast an instant or sorcery spell" and "cast a creature spell" test the face being cast, not the card: an adventurer creature card is offered as its instant Adventure by the first and never by the second (`cast_flag::SPELL_FACE`, `PERMANENT_FACE`) | 601.3e, 715.3a, 709.3a |
 | mana value cap (operand c) | the resulting spell's mana value is checked at stage 4; above it, rollback | 702.85a, 701.57a |
+
+</details>
 
 The `Resolve` frame guards that contract: it counts the cast requests it meets in
 one transition (`Ctx::cast_repeats`, keyed by op index and card) and refuses

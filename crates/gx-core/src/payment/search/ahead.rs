@@ -72,6 +72,8 @@ pub(super) struct Ahead {
     to_hand: Set,
     /// Those that some row can put into the graveyard.
     to_yard: Set,
+    /// The rows that give life, a bit each.
+    cures: u64,
 }
 
 /// Things that the same rows use up.
@@ -170,6 +172,7 @@ impl Ahead {
             wide: u16::MAX,
             to_hand: 0,
             to_yard: 0,
+            cures: 0,
         };
         let mut gone = 0;
         for r in bits(rows).map(|i| at(&seat.row, i)) {
@@ -199,6 +202,7 @@ impl Ahead {
         }
         for i in bits(rows) {
             let r = at(&seat.row, i);
+            out.cures |= u64::from(r.takes() < 0) << i;
             let by = out.counted(end, &r, gone);
             let gives = gives(end, &r, by, &adds);
             let of = out.gives.iter().take(i).position(|&g| g == gives);
@@ -265,6 +269,16 @@ impl Ahead {
         at(&end.seat.pick, i) & from
     }
 
+    /// The most life that there can be from `s` on.
+    fn life(&self, end: &End, s: &State) -> i32 {
+        bits(self.cures & self.rows).fold(s.life, |n, i| {
+            let r = at(&end.seat.row, i);
+            // Such a row costs no life, so this asks nothing about life again.
+            let uses = self.uses(end, &r, s).min(MANY) as i32;
+            n.saturating_add(uses.saturating_mul(-r.takes()))
+        })
+    }
+
     /// How often row `r` can be used from `s` on, at most.
     pub fn uses(&self, end: &End, r: &Row, s: &State) -> u32 {
         let (own, seat) = (bit(r.obj), end.seat);
@@ -286,7 +300,7 @@ impl Ahead {
             most(1);
         }
         if r.life != 0 && !r.has(flag::HURTS) {
-            most(s.life.max(0) as u32 / u32::from(r.life));
+            most(self.life(end, s).max(0) as u32 / u32::from(r.life));
         }
         if r.uses != 0 {
             let left = match usize::from(r.cell).checked_sub(1) {
@@ -312,9 +326,9 @@ impl Ahead {
 
     /// Whether something may still come of `s` with the mana `there`, `units` in all.
     pub fn hope(&self, end: &End, s: &State, mut there: There, mut units: u32) -> bool {
-        // Life, energy, the battlefield and what is untapped only grow less.
+        // Energy, the battlefield and what is untapped only grow less.
         let zones = self.zones(s);
-        if !end.owed(s) || !end.leave(&zones).met() {
+        if !end.owed(s, self.life(end, s)) || !end.leave(&zones).met() {
             return false;
         }
         let cards = (end.play.delve & zones.yard).count_ones();

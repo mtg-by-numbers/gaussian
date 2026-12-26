@@ -126,6 +126,7 @@ pub(in crate::control) fn other<J: Journal, L: FullLog + ?Sized, G: GameStore, C
         (own, false),
         a,
     )
+    .map(|_| ())
 }
 
 /// The cast of face `face` of the card in `slot` by its alternative cost (CR 118.9): that cost's mana,
@@ -175,4 +176,5 @@ pub(in crate::control) fn alternative<
         (own, false),
         a,
     )
+    .map(|_| ())
 }

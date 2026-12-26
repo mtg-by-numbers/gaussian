@@ -11,9 +11,9 @@ use gx_state::event::mana;
 
 use super::next::{BEGUN, alone, ends};
 use super::unit::{at, bits, mask_of};
-use super::{Answer, Ask, Next, Pos, SEEN, Search, Told, Turn, Why, divide, hard, search};
+use super::{Answer, Ask, Next, Pos, SEEN, Search, Told, Turn, Why, divide, hard, search, set_up};
 use crate::payment::board::Board;
-use crate::payment::search::plan::{Plan, Use};
+use crate::payment::search::plan::{Path, Plan, Use};
 use crate::payment::step::bit;
 use crate::payment::table::{FEES, Made, OWN, Own, PLAIN, Real, Row, Seat, State, flag};
 
@@ -32,6 +32,45 @@ pub(super) struct Run<'r> {
     pub tables: u64,
     pub positions: u32,
     pub ways: u32,
+    /// The step to make first on the next table.
+    begin: Option<Begin>,
+}
+
+/// An open step of a way: the position with its cost paid, and the way up to it.
+#[derive(Clone, Copy)]
+pub(super) struct Begin {
+    q: Pos,
+    t: Turn,
+    /// The types of its mana.
+    types: u8,
+    path: Path,
+}
+
+impl Begin {
+    /// A name for it: the same step with other types is another one.
+    fn key(q: &Pos, t: &Turn, types: u8) -> u64 {
+        let step = u64::from(types) << 40 | u64::from(t.row) << 32 | u64::from(t.picks);
+        (q.hash() ^ step.wrapping_mul(0xd6e8_feb8_6659_fd93)).max(1)
+    }
+}
+
+/// The open step that the search begins with. Real steps are few, and most orders make many that lead
+/// nowhere. So all but those that say nothing of their mana are first taken as if the records held them,
+/// and where the play could be paid then, the first open step on that way is the one. It is only a guess:
+/// what the rules code makes of it decides, and all other ways are searched after it as they would be.
+#[cold]
+#[inline(never)]
+fn guess(ask: &Ask, next: Next) -> Option<Begin> {
+    let (on, _) = ends(ask);
+    let mut seen = [0; SEEN];
+    let (mut search, pos) = set_up(ask, next, on, (&mut seen, None), None)?;
+    // Whether a pool has room for it all is seen when the way is made.
+    (search.guess, search.open, search.tight) = (true, false, None);
+    if search.go(&pos, 0) {
+        search.begin
+    } else {
+        None
+    }
 }
 
 impl<'r> Run<'r> {
@@ -44,6 +83,7 @@ impl<'r> Run<'r> {
             tables: 0,
             positions: 0,
             ways: 0,
+            begin: None,
         }
     }
 }
@@ -79,6 +119,7 @@ pub(super) fn deep(
     if told.answer != Answer::Limit(Why::Open) || run.levels == 0 {
         return told.answer;
     }
+    run.begin = guess(ask, next);
     let (on, none) = ends(ask);
     run.levels -= 1;
     run.tables += 1;
@@ -240,11 +281,39 @@ impl Stock {
 }
 
 impl Search<'_, '_> {
+    /// Notes the open step `t` of a way that was found, its cost paid in `q` with the first `m` uses of
+    /// mana and its own mana of `types`. The first one on the way is noted last.
+    pub(super) fn begins(&mut self, q: &Pos, t: &Turn, (m, types): (usize, u8)) {
+        if self.guess && t.open {
+            let (q, t, mut path) = (*q, *t, self.path);
+            path.m = m;
+            self.begin = Some(Begin { q, t, types, path });
+        }
+    }
+
+    /// Makes the step to begin with, if there is one, and searches on from there.
+    pub(super) fn begin(&mut self) -> bool {
+        let first = self.run.as_mut().and_then(|r| r.begin.take());
+        let Some(Begin { q, t, types, path }) = first else {
+            return false;
+        };
+        self.path = path;
+        let paid = self.make(&q, &t, types);
+        if !paid {
+            (self.path, self.tried) = (Path::EMPTY, Begin::key(&q, &t, types));
+        }
+        paid
+    }
+
     /// Takes the step `t`, which the records do not hold and whose fee is paid in `q`: in every way
-    /// that the rules code has for it with the types that the path names, each searched on.
+    /// that the rules code has for it with the `types` of its mana, which the path names too, each searched
+    /// on.
     #[cold]
     #[inline(never)]
-    pub(super) fn make(&mut self, q: &Pos, t: &Turn) -> bool {
+    pub(super) fn make(&mut self, q: &Pos, t: &Turn, types: u8) -> bool {
+        if self.tried != 0 && self.tried == Begin::key(q, t, types) {
+            return false;
+        }
         self.path.finish(q.s, q.units, t.depth + 1);
         // The rules code would begin again what is under way.
         if self.next.under_way(q.owe) {

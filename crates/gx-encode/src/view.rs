@@ -164,7 +164,7 @@ pub struct Object {
 }
 
 mod scan;
-pub use scan::{BoardObj, NetObj, PriorityObj};
+pub use scan::{BoardObj, NetObj, PriorityObj, TargetObj};
 
 /// One seat's public numbers.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -426,11 +426,11 @@ pub struct SeatView<'a> {
     /// Last `(slot, pos)` resolved by [`Self::position`], skipping repeated zone scans
     /// for adjacent actions naming the same slot (`u16::MAX`: empty).
     last_pos: core::cell::Cell<(u16, u16)>,
-    /// Number of `last_pos` misses before building [`Self::slot_pos`].
+    /// Number of `last_pos` misses before building the O(1) `slot -> pos` cache.
     pos_misses: core::cell::Cell<u8>,
-    /// Lazy O(1) `slot -> pos` reverse lookup table (`u16::MAX`: unlisted),
-    /// materialized once after [`BUILD_POS_AFTER`] misses.
-    slot_pos: core::cell::OnceCell<[u16; MAX_SLOTS]>,
+    /// Epoch stamp for the thread-local O(1) `slot -> pos` cache
+    /// (`0` = not yet materialized for this view).
+    slot_pos_epoch: core::cell::Cell<u32>,
     /// The pick set of an open APNAP round, read on first use: the bytes of
     /// the top `Choose` frame's slot bitset, as a range of the frame bytes.
     picks: core::cell::OnceCell<Option<(usize, usize)>>,
@@ -547,7 +547,7 @@ impl<'a> SeatView<'a> {
             offs: core::cell::OnceCell::new(),
             last_pos: core::cell::Cell::new((u16::MAX, 0)),
             pos_misses: core::cell::Cell::new(0),
-            slot_pos: core::cell::OnceCell::new(),
+            slot_pos_epoch: core::cell::Cell::new(0),
             picks: core::cell::OnceCell::new(),
             facts: None,
             prog: None,
@@ -643,11 +643,9 @@ impl<'a> SeatView<'a> {
     /// table after [`BUILD_POS_AFTER`] cache misses.
     #[inline]
     fn position(&self, slot: u16) -> Option<u16> {
-        if let Some(tbl) = self.slot_pos.get() {
-            return match tbl.get(usize::from(slot)) {
-                Some(&p) => (p != u16::MAX).then_some(p),
-                None => self.position_linear(slot),
-            };
+        let ep = self.slot_pos_epoch.get();
+        if ep != 0 {
+            return self.position_cached(slot, ep);
         }
         let (prev, pos) = self.last_pos.get();
         if prev == slot && slot != u16::MAX {
@@ -655,11 +653,7 @@ impl<'a> SeatView<'a> {
         }
         let misses = self.pos_misses.get();
         if misses >= BUILD_POS_AFTER {
-            let tbl = self.build_slot_pos();
-            return match tbl.get(usize::from(slot)) {
-                Some(&p) => (p != u16::MAX).then_some(p),
-                None => self.position_linear(slot),
-            };
+            return self.build_slot_pos_and_lookup(slot);
         }
         self.pos_misses.set(misses + 1);
         let res = self.position_linear(slot)?;
@@ -821,19 +815,20 @@ mod pos_tests {
         let n_slots = g.slots.len() as u16;
         for seat in 0..N as u8 {
             let v = SeatView::new(Board::new(&mut *g, None), seat);
-            assert!(v.slot_pos.get().is_none(), "not built on new");
+            assert_eq!(v.slot_pos_epoch.get(), 0, "not built on new");
             // First BUILD_POS_AFTER distinct misses stay on linear scan.
             for s in 0..u16::from(BUILD_POS_AFTER) {
                 assert_eq!(v.position(s), v.position_linear(s));
             }
-            assert!(
-                v.slot_pos.get().is_none(),
+            assert_eq!(
+                v.slot_pos_epoch.get(),
+                0,
                 "still lazy through BUILD_POS_AFTER misses"
             );
             // Next distinct miss materializes O(1) slot_pos table.
             let trigger = u16::from(BUILD_POS_AFTER);
             assert_eq!(v.position(trigger), v.position_linear(trigger));
-            assert!(v.slot_pos.get().is_some(), "built after threshold");
+            assert_ne!(v.slot_pos_epoch.get(), 0, "built after threshold");
             // Every slot in store + out-of-range sentinels must match linear scan exactly.
             for s in 0..n_slots {
                 assert_eq!(v.position(s), v.position_linear(s), "seat {seat} slot {s}");
@@ -841,6 +836,32 @@ mod pos_tests {
             for s in [MAX_SLOTS as u16, u16::MAX] {
                 assert_eq!(v.position(s), v.position_linear(s));
             }
+        }
+        // Interleaved SeatViews on one thread (different seats/hands) must stay exact
+        // across thread-local cache evictions and rebuilds.
+        let mut g2 = g.clone();
+        let v0 = SeatView::new(Board::new(&mut *g, None), 0);
+        let v1 = SeatView::new(Board::new(&mut *g2, None), 1);
+        for s in 0..=u16::from(BUILD_POS_AFTER) {
+            assert_eq!(v0.position(s), v0.position_linear(s));
+            assert_eq!(v1.position(s), v1.position_linear(s));
+        }
+        let ep0_before = v0.slot_pos_epoch.get();
+        let ep1_before = v1.slot_pos_epoch.get();
+        assert_ne!(ep0_before, 0);
+        assert_ne!(ep1_before, 0);
+        assert_ne!(ep0_before, ep1_before);
+        for s in 0..n_slots {
+            assert_eq!(
+                v0.position(s),
+                v0.position_linear(s),
+                "interleaved v0 slot {s}"
+            );
+            assert_eq!(
+                v1.position(s),
+                v1.position_linear(s),
+                "interleaved v1 slot {s}"
+            );
         }
     }
 }

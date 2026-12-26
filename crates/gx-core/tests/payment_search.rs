@@ -67,11 +67,10 @@ fn wrong(t: &Table, truth: Option<Slow>) -> Option<String> {
 }
 
 /// Whether the records of `t` may leave open if an ability can be begun before its source leaves: two can
-/// be, one inside the other, one counts on what may be a counter on the source, or one row may be several.
+/// be, one inside the other, or one row may be several.
 fn vague(t: &Table) -> bool {
     let rows = t.seat.rows().iter().filter(|r| slow::alone(&t.seat, r));
-    let unsure = |r| slow::counts(r) || slow::several(&t.seat, r);
-    rows.clone().count() > 1 || rows.clone().any(unsure)
+    rows.clone().count() > 1 || rows.clone().any(|r| slow::several(&t.seat, r))
 }
 
 /// Whether the plan for `t` has a step that it can do without, paid as it is.

@@ -28,6 +28,7 @@ use gx_state::journal::NoJournal;
 use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_view::ce::part::Program;
 
+use super::life::never_paid;
 use super::multi::{MAX_ALTS, SlotYield};
 use super::tap_once::{self, Taken};
 use super::{CanonSession, gives_up_self, sacrifices_alone};
@@ -59,7 +60,7 @@ pub(super) fn object_cost(ab: &Ability<'_>, sacrifice: bool) -> bool {
         && ab
             .costs
             .iter()
-            .all(|l| takes(l.kind) || matches!(l.kind, leg::REQUIRES_CONTROL | leg::ONCE_PER_TURN))
+            .all(|l| takes(l.kind) || l.kind == leg::LIFE || never_paid(l.kind))
 }
 
 impl<P: Program> CanonSession<'_, P> {
@@ -88,10 +89,101 @@ impl<P: Program> CanonSession<'_, P> {
                 taken.set.push(r);
             }
         }
-        // One Food pays a forage as three cards do (CR 701.61a); one that cannot be paid is no
-        // candidate (`forages`).
-        let forage = ab.costs.iter().any(|l| l.kind == spell_legs::FORAGE);
-        reps.max(u8::from(forage))
+        if let Some(l) = ab.costs.iter().find(|l| l.kind == spell_legs::FORAGE) {
+            let (foods, yard) = self.forage_pool(seat, slot, l, &mut taken.set);
+            taken.gives = true;
+            taken.forage_yard = yard;
+            taken.forage_n = u8::try_from(l.n.max(1)).unwrap_or(3);
+            let total = foods.saturating_add(yard / l.n.max(1));
+            let once = ab.tap
+                || ab
+                    .costs
+                    .iter()
+                    .any(|x| matches!(x.kind, leg::ONCE_PER_TURN | spell_legs::ONCE_EVER));
+            let freps = u8::try_from(total).unwrap_or(u8::MAX);
+            return if once { freps.min(1) } else { freps };
+        }
+        reps
+    }
+
+    /// Available Foods (pushed to `foods_out`, excluding `window_gives_up()`) and
+    /// graveyard card count for forage leg `l` (CR 701.61a).
+    fn forage_pool(
+        &mut self,
+        seat: u8,
+        slot: u16,
+        l: &Leg,
+        foods_out: &mut tap_once::TapSet,
+    ) -> (u16, u16) {
+        let kept = self.window_gives_up();
+        let mut food_slots = [0u16; tap_once::MAX_TAPPED];
+        let mut nf = 0usize;
+        let yard_count;
+        {
+            let mut env = Env::new(&mut self.rng, self.book, &mut *self.x);
+            let mut log = ();
+            let mut cx =
+                Ctx::<NoJournal, (), St, CountingRng>::new(self.g, self.d, &mut log, &mut env);
+            let food_ab = Ability {
+                mana: true,
+                costs: &[Leg {
+                    kind: leg::SACRIFICE,
+                    ..*l
+                }],
+                ..Ability::default()
+            };
+            object_reps(&mut cx, seat, slot, &food_ab, |_, s| {
+                if Some(s) != kept
+                    && let Some(to) = food_slots.get_mut(nf)
+                {
+                    (*to, nf) = (s, nf + 1);
+                }
+            });
+            let yard_ab = Ability {
+                mana: true,
+                costs: &[Leg {
+                    kind: spell_legs::EXILE_FROM_GRAVEYARD,
+                    n: 1,
+                    filter: Filter::ANY,
+                }],
+                ..Ability::default()
+            };
+            yard_count = u16::from(object_reps(&mut cx, seat, slot, &yard_ab, |_, _| {}));
+        }
+        for &s in &food_slots[..nf] {
+            if let Some(r) = self.refs.ref_of(self.g, s) {
+                foods_out.push(r);
+            }
+        }
+        (nf as u16, yard_count)
+    }
+
+    /// Whether activating `ab` of `slot` must sacrifice one of `waiting` (no
+    /// other permanent or graveyard forage can pay the leg): used to tap that
+    /// planned source first (CR 601.2g, 701.61a).
+    pub(super) fn must_sacrifice_waiting(
+        &mut self,
+        seat: u8,
+        slot: u16,
+        ab: &Ability<'_>,
+        waiting: &[u16],
+    ) -> bool {
+        if waiting.is_empty() {
+            return false;
+        }
+        for l in ab.costs {
+            if l.kind == spell_legs::FORAGE {
+                let mut foods = tap_once::TapSet::EMPTY;
+                let (nf, yard) = self.forage_pool(seat, slot, l, &mut foods);
+                if yard >= l.n.max(1) || nf == 0 {
+                    continue;
+                }
+                if !foods.as_slice().iter().any(|r| !waiting.contains(r)) {
+                    return true;
+                }
+            }
+        }
+        false
     }
 
     /// Whether `seat` can pay the forage leg of `ab`, if it has one, in the payment being

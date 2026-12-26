@@ -77,6 +77,7 @@ use error::derive_err;
 pub(crate) use library::mill_asked;
 use obj_ops::live_existing;
 pub use seat_ops::{EACH_KIND_COUNTER, ENTERING_COUNTER};
+pub(crate) use sets::face_fits;
 pub use sets::{cast_flag, set_op};
 pub use types::{Context, Done, Regs, Routine, Work};
 use zone_move::{exile_from, spares_indestructible};
