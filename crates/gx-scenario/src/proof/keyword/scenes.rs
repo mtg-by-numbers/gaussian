@@ -151,20 +151,7 @@ fn simple(sc: Scene, q: &Quest<'_>, ks: &[Kw]) -> Option<KwCase> {
             ));
             s
         }
-        Scene::Aim(own) => {
-            size_ok(q, false)?;
-            let (by, kill) = (if own { c } else { o }, &q.stock.kill);
-            let mut s = KwCase::with_mc(q, by, "main1")?;
-            s.b.add(by, Zone::Hand, "k", kill);
-            s.b.world.more.purse = Some((by, kill.cost.clone()));
-            s.act(format!("p{by} cast @k"));
-            s.say(format!("decision p{by} choose\noffered target @mc"));
-            s.offer(
-                !has(ks, "Shroud") && (own || !has(ks, "Hexproof")) && !q.shielded(ks, kill)?,
-                "target @s",
-            );
-            s
-        }
+        Scene::Aim(own, prot) => aim(q, ks, own, prot)?,
         Scene::Destroy => {
             if q.f.is("Creature") {
                 size_ok(q, false)?;
@@ -190,6 +177,40 @@ fn simple(sc: Scene, q: &Quest<'_>, ks: &[Kw]) -> Option<KwCase> {
         }
         _ => return None,
     })
+}
+
+fn aim(q: &Quest<'_>, ks: &[Kw], own: bool, prot: Option<usize>) -> Option<KwCase> {
+    size_ok(q, false)?;
+    let by = if own { q.c } else { q.o };
+    let mut s = KwCase::with_mc(q, by, "main1")?;
+    let src = if let Some(idx) = prot {
+        let one = std::slice::from_ref(&q.all[idx]);
+        let want = |f: &Face| q.shielded(one, f) == Some(true);
+        if let Some(sp) = q.stock.aim_spell(want) {
+            s.b.add(by, Zone::Hand, "k", sp);
+            s.b.world.more.purse = Some((by, sp.cost.clone()));
+            s.act(format!("p{by} cast @k"));
+            sp
+        } else {
+            let (perm, mana) = q.stock.aim_perm(want)?;
+            s.put(by, "k", perm);
+            s.b.world.more.purse = Some((by, mana.to_vec()));
+            s.act(format!("p{by} activate @k ability 0"));
+            perm
+        }
+    } else {
+        let kill = &q.stock.kill;
+        s.b.add(by, Zone::Hand, "k", kill);
+        s.b.world.more.purse = Some((by, kill.cost.clone()));
+        s.act(format!("p{by} cast @k"));
+        kill
+    };
+    s.say(format!("decision p{by} choose\noffered target @mc"));
+    s.offer(
+        !has(ks, "Shroud") && (own || !has(ks, "Hexproof")) && !q.shielded(ks, src)?,
+        "target @s",
+    );
+    Some(s)
 }
 
 fn size_ok(q: &Quest<'_>, atk: bool) -> Option<(i64, i64)> {

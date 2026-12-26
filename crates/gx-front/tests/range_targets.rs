@@ -142,6 +142,83 @@ fn a_range_the_lane_does_not_take_refuses() {
     assert!(ability::ability(&spell(&specs, &acts)).is_err());
 }
 
+/// A mode's range word keeps its first place required, marks later places as continuations,
+/// and shifts following modes' target references past all places of the range (CR 700.2c, 601.2c).
+#[test]
+fn a_range_word_in_a_mode_spreads_and_shifts_later_modes() {
+    let one = |r| ObjSet::One(ObjRef::Target(r));
+    let range = between(&number(1), &number(3));
+    let modal_json = format!(
+        r#"{{"kind":"Spell","args":{{"announcement":{{"modes":{{"budget":null,
+        "count":{{"maximum":{{"args":1,"kind":"Constant"}},"minimum":{{"args":1,"kind":"Constant"}}}},
+        "mechanism":{{"Announced":{{"chooser":"Controller","method":"PlayerChoice"}}}},
+        "options":[
+            {{"announcement":{{"modes":null,"targets":[{}]}},"body":{{"instructions":[{}]}},"requires":null,"weight":1}},
+            {{"announcement":{{"modes":null,"targets":[{}]}},"body":{{"instructions":[{}]}},"requires":null,"weight":1}},
+            {{"announcement":{{"modes":null,"targets":[{}]}},"body":{{"instructions":[{}]}},"requires":null,"weight":1}}
+        ],
+        "rules":{{"acceptance":"Required","availability":"Any","repetition":"OnceEach","surcharge":null,"targets":"MayShare"}}}},
+        "targets":[]}},"body":{{"instructions":[]}}}}}}"#,
+        spec(0, "null", "Artifact"),
+        regenerate(&targets(0)),
+        spec(0, &range, "Creature"),
+        regenerate(&targets(0)),
+        spec(0, "null", "Enchantment"),
+        regenerate(&targets(0)),
+    );
+    let b = body(&parse(modal_json.as_bytes()).expect("modal JSON parses"));
+    let kinds: Vec<TargetKind> = b.targets.iter().map(|t| t.kind).collect();
+    assert_eq!(
+        kinds,
+        [
+            TargetKind::Object(Zone::Battlefield),
+            TargetKind::Object(Zone::Battlefield),
+            TargetKind::UpTo(BATTLEFIELD, 1),
+            TargetKind::UpTo(BATTLEFIELD, 2),
+            TargetKind::Object(Zone::Battlefield),
+        ]
+    );
+    let [Effect::Modal(m)] = b.effects.as_slice() else {
+        panic!("expected modal effect: {:?}", b.effects);
+    };
+    assert_eq!(m.modes[0], (0, vec![Effect::Regenerate(one(0))]));
+    assert_eq!(
+        m.modes[1],
+        (
+            1,
+            vec![Effect::Regenerate(ObjSet::Union(vec![one(1), one(2), one(3)]))]
+        )
+    );
+    assert_eq!(m.modes[2], (4, vec![Effect::Regenerate(one(4))]));
+}
+
+/// Per-player "up to one target" with `players: All` spreads to 8 seat-filtered optional targets
+/// (`Relation::You`, then `Relation::OpponentSeat(0..7)`, CR 115.1c, 101.4).
+#[test]
+fn per_player_all_seats_spreads_to_controller_and_seven_opponent_seats() {
+    use gx_front::ir::filter::Relation;
+    let pp_all = r#"{"PerPlayer":{"each":{"UpTo":{"args":1,"kind":"Constant"}},"players":{"kind":"All"}}}"#;
+    let b = body(&spell(&[spec(0, pp_all, "Creature")], &[regenerate(&targets(0))]));
+    assert_eq!(b.targets.len(), 8);
+    for (i, t) in b.targets.iter().enumerate() {
+        assert_eq!(t.kind, TargetKind::UpTo(BATTLEFIELD, 0));
+        let rel = if i == 0 {
+            Relation::You
+        } else {
+            Relation::OpponentSeat((i - 1) as u8)
+        };
+        assert_eq!(
+            t.filter,
+            Filter::AllOf(vec![Filter::Type(CardType::Creature), Filter::Controller(rel)])
+        );
+    }
+    let gy = spec(0, pp_all, "Creature").replace(
+        r#""kind":"Permanent","zones":["Battlefield"]"#,
+        r#""kind":"Card","zones":["Graveyard"]"#,
+    );
+    assert!(ability::ability(&spell(&[gy], &[regenerate(&targets(0))])).is_err());
+}
+
 fn release() -> Option<ogram::Release> {
     let Some(dir) = ogram::default_dir() else {
         println!("range_targets: SKIP: {}", ogram::ABSENT);
@@ -152,15 +229,22 @@ fn release() -> Option<ogram::Release> {
 
 /// The cards of one face the lane frees and the highest number their text states, as a person
 /// read it, with the number of abilities that hold the word. (The two whose range sits on a second face have a scenario each.)
-const ROWS: [(&str, usize, usize); 16] = [
+const ROWS: [(&str, usize, usize); 25] = [
+    ("0466f23c-d07c-4015-82d5-eab4b226f1ff", 2, 1),
     ("05a1e1ee-67f0-4158-a012-01612bc9cc70", 2, 1),
     ("0c4e64d1-cdcf-4e96-8bf4-ed1414f6ad62", 2, 1),
     ("1d6f4573-d2f6-4771-a748-291846ef14b9", 2, 1),
+    ("22f259b3-9de1-44a1-a89d-f2f1b1249d4d", 2, 1),
+    ("2c49d24a-98a4-43c2-bb59-1ef13d4214c2", 2, 1),
     ("3a92b235-196b-4f46-9d20-06f4d3653d36", 3, 1),
+    ("43306a78-85b5-4df4-a018-75dd75aa8997", 2, 1),
     ("73992788-8084-459c-8375-9ccc8579c5d7", 2, 1),
     ("75fffc1b-db65-4c6b-9503-db50fccb837c", 2, 1),
     ("7e1da4a1-5922-4a2e-8bbc-25fbcbf20935", 2, 1),
     ("8ea8ee52-30e1-415c-af52-66b209f05f0a", 2, 2),
+    ("adbbb968-5721-427c-a15a-320d49ab4c3e", 2, 1),
+    ("b2f3c27e-b646-4449-901a-8b809cdfa84e", 2, 1),
+    ("c3c25a2c-f71c-4cb7-9117-0bcda9248bfd", 2, 1),
     ("c5648a32-98b0-4625-aae1-ae56e0ef0197", 2, 1),
     ("c7502366-1a13-473a-b952-a26ce2e21cf2", 2, 1),
     ("c7fb6ff0-4555-4bd1-b00d-ba2ed1cb4afc", 2, 1),
@@ -168,14 +252,15 @@ const ROWS: [(&str, usize, usize); 16] = [
     ("cea09261-41a2-43e5-bf43-c4097e6615c6", 2, 1),
     ("d06a5642-861b-4b0d-9ea5-07046b7e1d37", 2, 1),
     ("d5021db4-64d3-4a0f-9167-499ccbe16e1e", 2, 1),
+    ("ecc4e230-a546-4cb4-987c-87300060bbe2", 2, 1),
+    ("edcb0248-e7c9-4df9-8dba-982048654fd2", 2, 1),
     ("fd57dfa5-f29d-4b79-8748-c34a73efb7f0", 2, 1),
 ];
 
 /// Cards whose range the lane leaves alone, and the reason each reports.
-const REFUSED: [(&str, &str); 3] = [
-    // In a mode (CR 700.2c).
-    ("0466f23c-d07c-4015-82d5-eab4b226f1ff", "shape:target range in a mode"),
-    ("c3c25a2c-f71c-4cb7-9117-0bcda9248bfd", "shape:target range in a mode"),
+const REFUSED: [(&str, &str); 2] = [
+    // Non-kicker cost branch site.
+    ("8025313d-048d-4a43-bc01-22398939a7e7", "shape:target range site"),
     // Divided (CR 601.2d).
     ("30812870-87c0-469c-95a5-811d5a181e72", "shape:divided target range"),
 ];

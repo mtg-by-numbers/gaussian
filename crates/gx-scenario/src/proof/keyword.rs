@@ -156,7 +156,7 @@ enum Scene {
     Through,
     Clash(bool, i64, i64),
     Ready(bool),
-    Aim(bool),
+    Aim(bool, Option<usize>),
     Ward(bool),
     Destroy,
     Surprise,
@@ -165,7 +165,7 @@ enum Scene {
 }
 
 impl Scene {
-    fn of(k: &Kw) -> Vec<Scene> {
+    fn of(k: &Kw, idx: usize) -> Vec<Scene> {
         let clash = |a| {
             [0, 1, 2, 3, 6]
                 .into_iter()
@@ -183,12 +183,16 @@ impl Scene {
             "Trample" | "Flanking" => clash(true).collect(),
             "Deathtouch" | "Wither" => clash(true).chain(clash(false)).collect(),
             "Indestructible" => vec![Scene::Destroy],
-            "Hexproof" => vec![Scene::Aim(false)],
-            "Shroud" => vec![Scene::Aim(true)],
+            "Hexproof" => vec![Scene::Aim(false, None)],
+            "Shroud" => vec![Scene::Aim(true, None)],
             "Ward" => vec![Scene::Ward(false)],
             "Flash" => vec![Scene::Surprise],
             "Prowess" => vec![Scene::Spell],
-            "Protection" => vec![Scene::Attack(true), Scene::Aim(true)],
+            "Protection" => vec![
+                Scene::Attack(true),
+                Scene::Aim(false, Some(idx)),
+                Scene::Aim(true, Some(idx)),
+            ],
             _ => vec![Scene::Attack(true)],
         }
     }
@@ -200,7 +204,7 @@ impl Scene {
             Scene::Through => &[Attacks, Taps, Hits],
             Scene::Clash(true, ..) => &[Attacks, Taps, Hits, Dies, OtherDies],
             Scene::Clash(false, ..) => &[Dies, OtherDies],
-            Scene::Aim(_) => &[Cast],
+            Scene::Aim(..) => &[Cast],
             Scene::Spell => &[Cast, End, Upkeep],
             Scene::Ward(_) => &[Cast, Dies],
             Scene::Destroy => &[Dies],
@@ -218,7 +222,9 @@ impl Scene {
             Scene::Guard => "guards",
             Scene::Through => "unblocked",
             Scene::Ready(s) => pick(s, "new", "ready"),
-            Scene::Aim(own) => pick(own, "own-target", "target"),
+            Scene::Aim(own, None) => pick(own, "own-target", "target"),
+            Scene::Aim(_, Some(0)) => "protect-target",
+            Scene::Aim(_, Some(n)) => return format!("protect-target-{n}"),
             Scene::Ward(p) => pick(p, "ward-paid", "ward"),
             Scene::Destroy => "destroyed",
             Scene::Surprise => "other-turn",
@@ -316,7 +322,8 @@ fn made(
     let need = misread::WRONG.map(|w| misread::spoiled(w, &arr).is_some());
     let bits = printed.iter().fold(0, |m, (k, _)| m | bit(*k));
     let (mut done, mut out) = (Vec::new(), Vec::new());
-    for s in pick_scenes(&q, quiet)? {
+    let (scenes, un_aim) = pick_scenes(&q, quiet)?;
+    for s in scenes {
         if done.contains(&s) {
             continue;
         }
@@ -328,33 +335,52 @@ fn made(
             false,
             scenes::play(s, &q, &[]).as_ref() != Some(&kcase),
         ];
-        out.push(
-            kcase
-                .finish(f, &s.label(), Opener::Keyword, (need, tells, bits))
-                .ok_or(SAME)?,
-        );
+        let mut shown = kcase
+            .finish(f, &s.label(), Opener::Keyword, (need, tells, bits))
+            .ok_or(SAME)?;
+        if un_aim
+            && matches!(s, Scene::Attack(_))
+            && !shown.unclaimed.contains(&"protection-target")
+        {
+            shown.unclaimed.push("protection-target");
+        }
+        out.push(shown);
     }
     together(&mut out);
     Ok(out)
 }
 
-fn pick_scenes(q: &Quest<'_>, quiet: impl Fn(Scene) -> bool) -> Result<Vec<Scene>, &'static str> {
-    let mut out = Vec::new();
+fn pick_scenes(
+    q: &Quest<'_>,
+    quiet: impl Fn(Scene) -> bool,
+) -> Result<(Vec<Scene>, bool), &'static str> {
+    let (mut out, mut un_aim) = (Vec::new(), false);
+    let differs = |s, less: &[Kw]| {
+        let (with, without) = (scenes::play(s, q, &q.all), scenes::play(s, q, less));
+        with.is_some() && without.is_some() && with != without
+    };
     for (n, k) in q.all.iter().enumerate() {
         let mut less = q.all.clone();
         less.remove(n);
         let mut seen = false;
-        let found = Scene::of(k).into_iter().find(|s| {
-            let (with, without) = (scenes::play(*s, q, &q.all), scenes::play(*s, q, &less));
-            let t = with.is_some() && without.is_some() && with != without;
+        let found = Scene::of(k, n).into_iter().find(|&s| {
+            let t = differs(s, &less);
             seen |= t;
-            t && quiet(*s)
+            t && quiet(s)
         });
         let s = found.ok_or(if seen { BESIDE } else { SAME })?;
         out.push(s);
+        if k.name == "Protection" && matches!(s, Scene::Attack(_)) {
+            let aim = Scene::Aim(has(&less, "Hexproof"), Some(n));
+            if quiet(aim) && differs(aim, &less) {
+                out.push(aim);
+            } else if !has(&less, "Shroud") {
+                un_aim = true;
+            }
+        }
         let beside = match k.name.as_str() {
             "Landwalk" => Some(Scene::Attack(false)),
-            "Hexproof" => Some(Scene::Aim(true)),
+            "Hexproof" => Some(Scene::Aim(true, None)),
             "Ward" => Some(Scene::Ward(true)),
             _ => None,
         };
@@ -365,5 +391,5 @@ fn pick_scenes(q: &Quest<'_>, quiet: impl Fn(Scene) -> bool) -> Result<Vec<Scene
             out.push(b);
         }
     }
-    Ok(out)
+    Ok((out, un_aim))
 }

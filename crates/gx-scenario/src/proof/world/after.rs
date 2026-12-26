@@ -172,6 +172,15 @@ impl World {
     /// Advances to the next upkeep so EOT effects end at cleanup (CR 514.2) and the next player
     /// untaps (CR 502.3, 122.1d).
     pub(in crate::proof) fn cleanup_eot(&mut self) -> Option<Vec<String>> {
+        self.advance_upkeep(true)
+    }
+
+    /// Advances to the next upkeep when no EOT continuous effect is active (CR 502.3, 602.5b).
+    pub(in crate::proof) fn next_upkeep(&mut self) -> Option<Vec<String>> {
+        self.advance_upkeep(false)
+    }
+
+    fn advance_upkeep(&mut self, eot_only: bool) -> Option<Vec<String>> {
         let (a, m) = (self.active(), &self.more);
         let hand = self.hand[a]
             + self
@@ -183,8 +192,12 @@ impl World {
             self.step,
             "main1" | "main2" | "end" | "damage" | "attackers"
         );
-        let ok = m.eot
-            && !m.non_eot_ce
+        let mode_ok = if eot_only {
+            m.eot && !m.non_eot_ce
+        } else {
+            !m.eot && m.brawl.is_none() && self.step != "upkeep"
+        };
+        let ok = mode_ok
             && m.monarch.is_none()
             && hand <= 7
             && !self.things.iter().any(|t| t.zone == Zone::Stack)
@@ -205,14 +218,23 @@ impl World {
             self.finish_attackers(a, s, &mut out)?;
         }
         out.push(format!("p{pri} pass-to p{next} upkeep"));
-        self.revert_eot().then_some(())?;
+        if eot_only {
+            self.revert_eot().then_some(())?;
+        } else {
+            self.things
+                .iter_mut()
+                .filter(|t| t.zone == Zone::Field)
+                .for_each(|t| t.damage = 0);
+        }
         self.settle()?;
         self.things
             .iter_mut()
             .filter(|t| t.zone == Zone::Field && t.ctl == next)
             .for_each(|t| t.untap());
         (self.step, self.more.active, self.more.brawl) = ("upkeep", Some(next), None);
-        self.more.unclaimed.retain(|w| *w != "until-end-of-turn");
+        if eot_only {
+            self.more.unclaimed.retain(|w| *w != "until-end-of-turn");
+        }
         Some(out)
     }
 

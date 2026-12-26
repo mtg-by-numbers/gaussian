@@ -312,7 +312,14 @@ impl Scan {
             Sel::Hand(w, f) => (self.who(w), self.collect_not(Zone::Hand, f)).0,
             Sel::Deck(w, f) => (self.who(w), self.filt(f)).0,
             Sel::Nth(s, _) | Sel::Still(s, _) => self.sel(s),
-            Sel::Which(s, f) => (self.sel(s), self.collect_not(Zone::Field, f)).0,
+            Sel::Which(s, f) => {
+                self.sel(s);
+                let z = s
+                    .zone()
+                    .filter(|&z| z != Zone::Library)
+                    .unwrap_or(Zone::Gone);
+                self.collect_not(z, f);
+            }
             Sel::Less(a, b) => (self.sel(a), self.sel(b)).0,
             Sel::Union(xs) => xs.iter().for_each(|x| self.sel(x)),
             Sel::Top(w, n) => (self.who(w), self.num(n)).0,
@@ -434,6 +441,32 @@ impl Text {
 
     pub fn shifted(&self, by: usize) -> Option<Text> {
         (by == 0 || self.targets.is_empty() && !self.scan().target_ref).then(|| self.clone())
+    }
+}
+
+impl Sel {
+    fn zone(&self) -> Option<Zone> {
+        match self {
+            Sel::This | Sel::Host | Sel::Field(_) => Some(Zone::Field),
+            Sel::Yard(..) => Some(Zone::Yard),
+            Sel::Hand(..) => Some(Zone::Hand),
+            Sel::Deck(..) | Sel::Top(..) => Some(Zone::Library),
+            Sel::Nth(s, _) | Sel::Which(s, _) | Sel::Less(s, _) => s.zone(),
+            Sel::Still(_, z) => match z.as_str() {
+                "Battlefield" => Some(Zone::Field),
+                "Graveyard" => Some(Zone::Yard),
+                "Hand" => Some(Zone::Hand),
+                "Exile" => Some(Zone::Exile),
+                "Stack" => Some(Zone::Stack),
+                "Library" => Some(Zone::Library),
+                _ => None,
+            },
+            Sel::Union(xs) => {
+                let z = xs.first()?.zone()?;
+                xs.iter().all(|x| x.zone() == Some(z)).then_some(z)
+            }
+            Sel::Target(_) | Sel::Of(..) => None,
+        }
     }
 }
 

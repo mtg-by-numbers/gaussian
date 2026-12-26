@@ -62,9 +62,22 @@ impl Happened {
         setup(&world, &self.costs)
     }
 
-    pub(super) fn actions(&self, b: &Board, choices: &str, asks: &[Ask]) -> String {
+    pub(super) fn actions(
+        &self,
+        b: &Board,
+        form: (&[usize], bool),
+        choices: &str,
+        asks: &[Ask],
+    ) -> String {
         let c = b.c;
-        let mut out = format!("[actions]\n{}{choices}", self.actions);
+        let mut out = format!("[actions]\n{}", self.actions);
+        form.0
+            .iter()
+            .for_each(|m| out.push_str(&format!("\np{c} choose {m}")));
+        if form.1 {
+            out.push_str(&format!("\np{c} choose done"));
+        }
+        out.push_str(choices);
         let waits = b.world.things.iter().any(|t| t.zone == Zone::Stack);
         if asks.is_empty() && waits {
             out.push_str(&format!("\n{}", pass_round(c)));
@@ -235,14 +248,17 @@ fn event(v: &Value) -> Option<(Event, Option<Filt>)> {
         let z = text::only(z, &["from", "objects", "to"])?;
         (str_at(z, &["from"])? == "Battlefield" && str_at(z, &["to"])? == "Graveyard")
             .then_some(())?;
-        let other = Filt::Not(Box::new(Filt::Same(Box::new(Sel::This))));
+        let this = Filt::Same(Box::new(Sel::This));
+        let all_owned = Filt::Owned(Who::All);
+        let other = Filt::Not(Box::new(this.clone()));
         let (kind, mine) = (Filt::Type("Creature".into()), Filt::Controlled(Who::You));
         return match text::filt(z.get("objects")?)? {
-            f if f == Filt::Same(Box::new(Sel::This)) => Some((Event::Dies, None)),
+            f if f == this || f == Filt::All(vec![all_owned, this.clone()]) => {
+                Some((Event::Dies, None))
+            }
+            f if f == kind => Some((Event::OtherDies, None)),
             Filt::All(fs)
-                if fs.contains(&kind)
-                    && fs.contains(&mine)
-                    && fs.iter().all(|f| [&kind, &mine, &other].contains(&f)) =>
+                if fs.contains(&kind) && fs.iter().all(|f| [&kind, &mine, &other].contains(&f)) =>
             {
                 Some((Event::OtherDies, None))
             }

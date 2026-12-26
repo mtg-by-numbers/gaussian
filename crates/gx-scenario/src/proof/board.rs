@@ -5,12 +5,12 @@
 pub(in crate::proof) mod brawl;
 pub(in crate::proof) mod supply;
 
-use super::cost::adds;
+use super::cost::{adds, cost};
 use super::text::{self, Filt, Kind, Op, Sel, Target};
 use super::world::{Facts, Pick, Thing, World, Zone};
 use crate::template::expand;
-use crate::template::face::{Ab, Corpus, Face, Sym};
-use std::collections::BTreeMap;
+use crate::template::face::{Ab, Corpus, Face, Sym, str_at};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
 pub(super) const LOYALTY: i64 = 10;
@@ -26,6 +26,11 @@ pub(super) fn quiet_kw(k: &str, all: bool) -> bool {
     QUIET_BASE.split(' ').any(|x| x == k) || all && QUIET_MORE.split(' ').any(|x| x == k)
 }
 
+struct Aims<'a> {
+    spells: Vec<(&'a Face, OnceLock<bool>)>,
+    perms: Vec<(&'a Face, Vec<Sym>, OnceLock<bool>)>,
+}
+
 pub struct Stock<'a> {
     corpus: &'a Corpus,
     standing: Vec<(&'static str, usize, Zone, Face)>,
@@ -36,6 +41,7 @@ pub struct Stock<'a> {
     pub(super) balm: (Face, i64),
     pub(super) guards: Vec<Face>,
     more: Vec<(&'a Face, OnceLock<bool>)>,
+    aims: Aims<'a>,
 }
 
 fn still(f: &Face) -> bool {
@@ -54,6 +60,72 @@ fn spell_instant(f: &Face) -> Option<text::Text> {
     let plain = |s: &Sym| matches!(s, Sym::Color(_) | Sym::Generic(_));
     (f.types == ["Instant"] && a.kind == "Spell" && f.cost.iter().all(plain)).then_some(())?;
     text::text(text::only(&a.value, &["announcement", "body"])?)
+}
+
+fn single_creature_target(ts: &[Target]) -> bool {
+    let [t] = ts else { return false };
+    t.min == 1
+        && t.max == 1
+        && ((t.kind == Kind::Permanent && t.filter == Filt::Type("Creature".into()))
+            || (t.kind == Kind::Any && t.filter == Filt::Any))
+}
+
+fn aim_spell(f: &Face) -> bool {
+    let [a] = &f.abilities[..] else { return false };
+    let plain = |s: &Sym| matches!(s, Sym::Color(_) | Sym::Generic(_));
+    (f.types == ["Instant"] || f.types == ["Sorcery"])
+        && f.supertypes.is_empty()
+        && a.kind == "Spell"
+        && !f.cost.is_empty()
+        && f.cost.iter().all(plain)
+        && text::only(&a.value, &["announcement", "body"])
+            .and_then(text::text)
+            .is_some_and(|t| single_creature_target(&t.targets))
+}
+
+fn aim_perm(f: &Face) -> Option<Vec<Sym>> {
+    let bad = "Instant Sorcery Planeswalker Battle";
+    if bad.split(' ').any(|t| f.is(t))
+        || f.subtypes.iter().any(|s| s == "Aura")
+        || (f.is("Creature") && f.size.is_none_or(|(_, t)| t <= 0))
+    {
+        return None;
+    }
+    let mut act = None;
+    for a in &f.abilities {
+        match a.kind.as_str() {
+            "Keyword" if a.keyword().is_some_and(|k| quiet_kw(k, true)) => {}
+            "Activated" if act.is_none() => act = Some(&a.value),
+            _ => return None,
+        }
+    }
+    let v = text::only(act?, &["announcement", "body", "cost", "limits", "origin"])?;
+    (str_at(v, &["origin"]) == Some("Ordinary")).then_some(())?;
+    text::only(v.get("limits")?, &[])?;
+    let c = cost(v.get("cost")?)?;
+    let plain = |s: &Sym| matches!(s, Sym::Color(_) | Sym::Generic(_));
+    let ok = c.parts.is_empty()
+        && !c.sacrifice
+        && c.life == 0
+        && c.loyalty == 0
+        && c.mana.iter().all(plain);
+    let t = ok.then(|| text::text(v))??;
+    single_creature_target(&t.targets).then_some(c.mana)
+}
+
+fn stock_aims(corpus: &Corpus) -> Aims<'_> {
+    let spells = corpus
+        .faces
+        .iter()
+        .filter(|f| aim_spell(f))
+        .map(|f| (f, OnceLock::new()))
+        .collect();
+    let perms = corpus
+        .faces
+        .iter()
+        .filter_map(|f| aim_perm(f).map(|m| (f, m, OnceLock::new())))
+        .collect();
+    Aims { spells, perms }
 }
 
 fn stock_spells(corpus: &Corpus) -> Option<(Face, Face, (Face, i64))> {
@@ -144,6 +216,20 @@ impl<'a> Stock<'a> {
             balm,
             land: land.clone(),
             more,
+            aims: stock_aims(corpus),
+        })
+    }
+
+    pub(super) fn aim_spell(&self, want: impl Fn(&Face) -> bool) -> Option<&Face> {
+        self.aims.spells.iter().find_map(|(f, ok)| {
+            (want(f) && *ok.get_or_init(|| self.corpus.supported(&f.oracle_id))).then_some(*f)
+        })
+    }
+
+    pub(super) fn aim_perm(&self, want: impl Fn(&Face) -> bool) -> Option<(&Face, &[Sym])> {
+        self.aims.perms.iter().find_map(|(f, m, ok)| {
+            (want(f) && *ok.get_or_init(|| self.corpus.supported(&f.oracle_id)))
+                .then_some((*f, m.as_slice()))
         })
     }
 
@@ -325,10 +411,22 @@ pub(super) fn facts(w: &World, c: usize) -> String {
         .unwrap_or(c);
     let mut out = vec![format!("decision p{pri} priority {}", w.step)];
     seat_facts(w, &mut out);
+    let granted: BTreeSet<&str> = w
+        .things
+        .iter()
+        .filter(|t| t.zone == Zone::Field)
+        .flat_map(|t| {
+            t.granted
+                .iter()
+                .filter(|k| !t.card.keywords.contains(*k))
+                .chain(&t.lost)
+                .map(String::as_str)
+        })
+        .collect();
     w.things
         .iter()
         .filter(|t| !matches!(t.zone, Zone::Library | Zone::Gone))
-        .for_each(|t| thing_facts(t, &mut out));
+        .for_each(|t| thing_facts(t, &granted, &mut out));
     out.join("\n")
 }
 
@@ -376,7 +474,7 @@ fn seat_facts(w: &World, out: &mut Vec<String>) {
     }
 }
 
-fn thing_facts(t: &Thing, out: &mut Vec<String>) {
+fn thing_facts(t: &Thing, granted: &BTreeSet<&str>, out: &mut Vec<String>) {
     let h = format!("@{}", t.tag);
     if t.zone != Zone::Field {
         let z = match t.zone {
@@ -409,10 +507,15 @@ fn thing_facts(t: &Thing, out: &mut Vec<String>) {
             .filter(|k| !t.card.keywords.contains(*k))
             .map(|k| format!("has-keyword {h} {}", word(k))),
     );
+    let lost: BTreeSet<&str> = t
+        .lost
+        .iter()
+        .map(String::as_str)
+        .chain(granted.iter().copied().filter(|_| t.creature()))
+        .filter(|k| !t.has(k))
+        .collect();
     out.extend(
-        t.lost
-            .iter()
-            .filter(|k| !t.has(k))
+        lost.into_iter()
             .map(|k| format!("not-keyword {h} {}", word(k))),
     );
     if t.token || t.tag == "s" || t.card != t.print || t.reverted {

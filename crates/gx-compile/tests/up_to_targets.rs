@@ -177,6 +177,26 @@ fn a_range_word_is_a_required_target_and_optional_places_of_its_word() {
     let row = compile(&face).expect("compiles");
     assert_eq!(row.targets.len(), 4);
     assert_eq!(row.up_to, 0b1110 | 1 << 9 | 1 << 10);
+
+    // Inside a mode of a modal spell (CR 700.2c, 601.2c): mode 0 takes target 0,
+    // mode 1's 1..=3 range takes targets 1..4 (1 required, 2..4 optional continuations),
+    // and mode 2 takes target 4 (required, standalone).
+    let modes = format!(
+        r#"{{"budget":null,"count":{{"maximum":{{"args":1,"kind":"Constant"}},"minimum":{{"args":1,"kind":"Constant"}}}},"mechanism":{{"Announced":{{"chooser":"Controller","method":"PlayerChoice"}}}},"options":[{{"announcement":{{"modes":null,"targets":[{}]}},"body":{{"instructions":[{}]}},"requires":null,"weight":1}},{{"announcement":{{"modes":null,"targets":[{}]}},"body":{{"instructions":[{}]}},"requires":null,"weight":1}},{{"announcement":{{"modes":null,"targets":[{}]}},"body":{{"instructions":[{}]}},"requires":null,"weight":1}}],"rules":{{"acceptance":"Required","availability":"Any","repetition":"OnceEach","surcharge":null,"targets":"MayShare"}}}}"#,
+        spec(0, "null"),
+        exile(&targets(0)),
+        spec(0, &count),
+        exile(&targets(0)),
+        spec(0, "null"),
+        exile(&targets(0)),
+    );
+    let modal = format!(
+        r#"{{"characteristics":{{"card_types":["Sorcery"],"supertypes":[],"subtypes":[],"mana_cost":[{{"Generic":2}}],"power_toughness":null,"loyalty":null}},"abilities":[{{"kind":"Spell","args":{{"announcement":{{"modes":{modes},"targets":[]}},"body":{{"instructions":[]}}}}}}]}}"#
+    );
+    let mrow = compile(&modal).expect("modal range compiles");
+    assert_eq!(mrow.modes, 3);
+    assert_eq!(mrow.mode_targets, vec![0, 1, 4, 5]);
+    assert_eq!(mrow.up_to, 0b01100 | 1 << 10 | 1 << 11);
 }
 
 /// "Other" this lane does not lower keeps its refusal: on a plain target (no
