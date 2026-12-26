@@ -170,7 +170,12 @@ pub(in super::super) fn further<J: Journal, L: FullLog + ?Sized, G: GameStore, C
         if let Some(theirs) = super::super::frame_ability(cx, p)
             && let Some(o) = out.get_mut(i).filter(|_| !own)
         {
-            *o = Outer::source(&theirs, src(cx, p)).map(|s| (s, theirs.tap));
+            let of = src(cx, p);
+            // A leg of the payment around may take its own source where that cost lets it (`spent`).
+            let its = leg.is_some_and(|(me, l)| me == of && theirs.costs.contains(l));
+            *o = Outer::source(&theirs, of)
+                .filter(|_| !its)
+                .map(|s| (s, theirs.tap));
         }
         inner = Some(p);
     }

@@ -284,8 +284,8 @@ struct Steps<'c, 'a, 'e, 'u, J, L: ?Sized, G: GameStore, C> {
     /// The way to the board before each open step, and to the one that stands.
     way: [Log; 1 + LEVELS as usize],
     at: usize,
-    /// How many ways the open step has that was made last, as far as they are known.
-    ways: u32,
+    /// How many ways each open step has, as far as they are known: that of the way `at` at `at`.
+    ways: [u32; 1 + LEVELS as usize],
     stands: Option<Guard>,
     /// Whether the game is at the end of the way `at`, and not where a later try left it.
     there: bool,
@@ -313,7 +313,7 @@ impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             total: (b.total, b.admit),
             way: [Log::start(b, out); 1 + LEVELS as usize],
             at: 0,
-            ways: 0,
+            ways: [0; 1 + LEVELS as usize],
             stands: None,
             there: true,
             made: 0,
@@ -351,7 +351,9 @@ impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         self.stands = Some(guard::<J, L, G>(self.cx.g, self.cx.log).map_err(stall)?);
         self.made += log.recs().len() as u32;
         let (went, ways) = run(self.cx, self.seat, log)?;
-        self.ways = self.ways.max(ways);
+        if let Some(known) = self.ways.get_mut(self.at) {
+            *known = ways.max(*known);
+        }
         Ok(went)
     }
 
@@ -396,9 +398,11 @@ impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         way: u16,
         to: &mut Board,
     ) -> Result<Made, StepError> {
+        // Another open step may have been made after it since.
+        let ways = self.ways.get_mut(self.at).ok_or(StepError::OutOfRange)?;
         if way == 0 {
-            self.ways = 1;
-        } else if u32::from(way) >= self.ways {
+            *ways = 1;
+        } else if u32::from(way) >= *ways {
             return Ok(Made::NoWay);
         }
         let mut log = self.way.get(self.at).copied().unwrap_or(Log::NONE);

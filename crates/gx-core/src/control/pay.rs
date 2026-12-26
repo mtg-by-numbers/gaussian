@@ -118,8 +118,8 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     {
         // One `stuck` run per posing: `window` and `answer` read the bit.
         let on = !pool_pays(cx, f, seat)?
-            && match finish::pays(cx, f, seat)? {
-                Some(pays) => !pays,
+            && match finish::stuck(cx, f, seat)? {
+                Some(on) => on,
                 None => stuck(cx, f, seat, &bar)?,
             };
         set_stuck(cx, f, on)?;
