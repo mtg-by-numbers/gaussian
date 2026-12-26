@@ -41,7 +41,7 @@ Each measurement builds the instrumented binaries once and runs the corpus input
 
 | Input | Status | Lines covered | What it runs |
 |---|---|---|---|
-| `scenarios` | `ok` | 217,040 of 318,511 (68.1%) | `gx-ledger --run-only` over the scenario corpus (`scenarios/**/*.scn`) |
+| `scenarios` | `ok` | 217,040 of 318,511 (68.1%) | `gx-ledger --files` over the scenario corpus (`scenarios/**/*.scn`), dealt out to one process per job |
 | `games` | `ok` | 65,394 of 269,685 (24.2%) | `gx-bench --random-game` over fixed seeded four-seat games (skips when the face release is absent) |
 
 ## How it is measured
