@@ -520,7 +520,7 @@ impl Hbot {
         SCRATCH_BOARD.with(|cell| {
             let mut b = cell.borrow_mut();
             match p.kind {
-                DecisionKind::Priority => b.priority(v, p),
+                DecisionKind::Priority => b.priority(v, p, activate_listed(p)),
                 DecisionKind::DeclareAttackers | DecisionKind::DeclareBlockers => {
                     b.combat(v, p);
                 }

@@ -29,7 +29,7 @@
 use gx_compile::layout::types::CREATURE;
 use gx_core::legal::class;
 use gx_encode::facts::{FaceFacts, kind, produce};
-use gx_encode::view::{Named, Object, Place, PriorityObj};
+use gx_encode::view::{Named, Object, Place, PriorityObj, TargetObj};
 use gx_encode::{Pending, SeatView};
 use gx_state::zone::status;
 use gx_view::sba_cand::counter::LOYALTY;
@@ -125,6 +125,8 @@ pub(super) struct Board {
     /// Which listed positions a permanent of the deciding seat's (`at` bit,
     /// target fill): R1's only fact, and the one a non-creature target needs.
     pub own: [u64; OWN_WORDS],
+    /// Live word prefix of [`Board::own`] cleared by [`Board::target`].
+    pub own_words: usize,
     /// A table filled up: the caller answers with [`Heuristic`] instead.
     ///
     /// [`Heuristic`]: crate::Heuristic
@@ -167,6 +169,7 @@ impl Board {
         ord: [0; TRIGGERS],
         n_ord: 0,
         own: [0; OWN_WORDS],
+        own_words: 0,
         overflow: false,
     };
 
@@ -195,7 +198,7 @@ impl Board {
     /// census, and the battlefield permanents that print an activated ability,
     /// with the creature census rules A1 and A7 read, in one pass over
     /// [`SeatView::objects`].
-    pub(super) fn priority(&mut self, v: &SeatView<'_>, p: &Pending<'_>) {
+    pub(super) fn priority(&mut self, v: &SeatView<'_>, p: &Pending<'_>, need_sources: bool) {
         self.reset();
         let f = v.seat_facts(0);
         for (cell, &n) in self.pool.iter_mut().zip(f.mana.iter()) {
@@ -245,7 +248,7 @@ impl Board {
                     self.note_cast(&o, ff);
                 }
             }
-            Place::Battlefield => self.note_battlefield(v, p, &o),
+            Place::Battlefield => self.note_battlefield(v, p, &o, need_sources),
             Place::Stack => {
                 // CR 405.1: an object on the stack another seat controls.
                 // A spell is a card; an ability is a stack object with no
@@ -262,22 +265,31 @@ impl Board {
         // A1: an attachment's bearer is a creature of the seat's when its
         // position is one of the seat's own creatures. Read after the pass,
         // because the bearer may be listed before or after the attachment.
-        for i in 0..self.n_src {
-            let Some(at) = self.src[i].attached else {
-                continue;
-            };
-            self.src[i].bearer_own = self.own_cre[..self.n_own].contains(&at);
+        if need_sources {
+            for i in 0..self.n_src {
+                let Some(at) = self.src[i].attached else {
+                    continue;
+                };
+                self.src[i].bearer_own = self.own_cre[..self.n_own].contains(&at);
+            }
         }
     }
 
     /// Keeps what the priority fill reads of one battlefield permanent `o`:
     /// the seat's creature census, the mana producers and the sources of an
     /// activated ability.
-    fn note_battlefield(&mut self, v: &SeatView<'_>, p: &Pending<'_>, o: &PriorityObj) {
+    fn note_battlefield(
+        &mut self,
+        v: &SeatView<'_>,
+        p: &Pending<'_>,
+        o: &PriorityObj,
+        need_sources: bool,
+    ) {
         // The creature census needs no printed facts: a token
         // prints none, and it is still a creature the seat can
         // attach to (CR 111.1, 701.3a).
-        if o.types & CREATURE != 0
+        if need_sources
+            && o.types & CREATURE != 0
             && o.controller == 0
             && let Some(cell) = self.own_cre.get_mut(self.n_own)
         {
@@ -315,6 +327,12 @@ impl Board {
         }
         if self.n_src >= SOURCES {
             self.overflow = true;
+            return;
+        }
+        // When no ACTIVATE code is listed, `ability::choose` cannot run; keep
+        // exact `n_src` overflow tracking while skipping full `object_at`.
+        if !need_sources {
+            self.n_src += 1;
             return;
         }
         let Some(full) = v.object_at(o.at) else {
@@ -414,26 +432,60 @@ impl Board {
     /// The target fill (CR 601.2c): the battlefield creatures the R1 to R7
     /// ranking reads, and the constant damage the spell or ability on the
     /// stack names ([`Board::dmg`], CR 120.3), in one pass over
-    /// [`SeatView::objects`]. The stack is read for its printed amount only:
-    /// an ability object carries no card, so its amount is 0 (`None` from
-    /// [`SeatView::facts_of`]) and the plain ranking runs.
+    /// [`SeatView::for_each_target_obj`]. The stack is read for its printed
+    /// amount only: an ability object carries no card, so its amount is 0 and
+    /// the plain ranking runs.
     pub(super) fn target(&mut self, v: &SeatView<'_>, p: &Pending<'_>) {
         self.reset();
-        self.own.fill(0);
-        for o in v.objects() {
-            if o.controller == 0 {
-                self.mark_own(o.at);
-            }
-            match o.place {
-                Place::Battlefield if o.types & CREATURE != 0 => self.push_creature(&o),
-                Place::Stack => {
-                    if let Some(f) = v.facts_of(&o, p) {
-                        self.dmg = self.dmg.max(i32::from(f.face_damage));
-                    }
-                }
-                _ => {}
-            }
+        let n_words = v.object_count().div_ceil(64).min(OWN_WORDS);
+        if let Some(prefix) = self.own.get_mut(..n_words) {
+            prefix.fill(0);
         }
+        self.own_words = n_words;
+        v.for_each_target_obj(|o| match o {
+            TargetObj::Creature {
+                at,
+                controller,
+                status,
+                power,
+                toughness,
+                damage,
+                keywords,
+                commander,
+                by_toughness,
+            } => {
+                if controller == 0 {
+                    self.mark_own(at);
+                }
+                let Some(dst) = self.cre.get_mut(self.n_cre) else {
+                    self.overflow = true;
+                    return;
+                };
+                *dst = Creature {
+                    at,
+                    controller,
+                    status,
+                    power,
+                    toughness,
+                    damage,
+                    keywords,
+                    commander,
+                    by_toughness,
+                };
+                self.n_cre += 1;
+            }
+            TargetObj::StackCard { at, own, card } => {
+                if own {
+                    self.mark_own(at);
+                }
+                if let Some(f) = p.facts.and_then(|ft| ft.get(card, 0)) {
+                    self.dmg = self.dmg.max(i32::from(f.face_damage));
+                }
+            }
+            TargetObj::OwnOther { at } => {
+                self.mark_own(at);
+            }
+        });
     }
 
     /// The trigger-order fill (CR 603.3b): the worth of each listed `ORDER`
@@ -484,10 +536,11 @@ impl Board {
     /// Whether the listed position `at` is an object of the deciding seat's.
     pub(super) fn is_own(&self, at: u16) -> bool {
         let i = usize::from(at);
-        i < POSITIONS
+        let w_idx = i / 64;
+        w_idx < self.own_words
             && self
                 .own
-                .get(i / 64)
+                .get(w_idx)
                 .is_some_and(|w| w & (1 << (i % 64)) != 0)
     }
 

@@ -8,6 +8,24 @@ use gx_view::seat_view;
 use super::{LISTED, MAX_SLOTS, Object, Pending, Place, SeatView};
 use crate::facts::FaceFacts;
 
+/// Thread-local generation-stamped `slot -> pos` cache shared across
+/// [`SeatView`] instances on one thread without per-view 16 KiB stack zeroing.
+struct SlotPosCache {
+    epoch: u32,
+    epochs: [u32; MAX_SLOTS],
+    pos: [u16; MAX_SLOTS],
+}
+
+thread_local! {
+    static SLOT_POS_CACHE: core::cell::RefCell<SlotPosCache> = const {
+        core::cell::RefCell::new(SlotPosCache {
+            epoch: 0,
+            epochs: [0; MAX_SLOTS],
+            pos: [0; MAX_SLOTS],
+        })
+    };
+}
+
 /// Unpacks the three inline counter cells of `s` into `(kind, count)` pairs.
 #[inline(always)]
 pub(super) fn decode_counters(s: &Slot) -> [(u8, u32); 3] {
@@ -59,23 +77,74 @@ impl SeatView<'_> {
         Some(self.offs().get(i)?.saturating_add(k as u16))
     }
 
-    /// Populates the O(1) `slot -> pos` reverse lookup table once on demand.
+    /// Generation-stamped thread-local O(1) `slot -> pos` lookup shared across
+    /// `SeatView`s on one thread (zero heap allocations, O(listed_objects) fill).
+    #[inline]
+    pub(super) fn position_cached(&self, slot: u16, ep: u32) -> Option<u16> {
+        let si = usize::from(slot);
+        if si >= MAX_SLOTS {
+            return self.position_linear(slot);
+        }
+        SLOT_POS_CACHE.with(|cell| {
+            let Ok(cache) = cell.try_borrow() else {
+                return self.position_linear(slot);
+            };
+            if cache.epoch == ep {
+                return cache
+                    .epochs
+                    .get(si)
+                    .is_some_and(|&e| e == ep)
+                    .then(|| cache.pos.get(si).copied())
+                    .flatten();
+            }
+            drop(cache);
+            self.build_slot_pos_and_lookup(slot)
+        })
+    }
+
+    /// Populates the generation-stamped thread-local O(1) `slot -> pos` table
+    /// in O(listed_objects) writes and returns `slot`'s position.
     #[cold]
-    pub(super) fn build_slot_pos(&self) -> &[u16; MAX_SLOTS] {
-        self.slot_pos.get_or_init(|| {
-            let mut tbl = [u16::MAX; MAX_SLOTS];
+    pub(super) fn build_slot_pos_and_lookup(&self, slot: u16) -> Option<u16> {
+        let si = usize::from(slot);
+        SLOT_POS_CACHE.with(|cell| {
+            let Ok(mut cache) = cell.try_borrow_mut() else {
+                return self.position_linear(slot);
+            };
+            let next = cache.epoch.wrapping_add(1);
+            let ep = if next == 0 {
+                cache.epochs.fill(0);
+                1
+            } else {
+                next
+            };
+            cache.epoch = ep;
             let mut pos = 0u16;
             for &l in self.zones() {
                 for &s in self.b.zone(l.zone) {
-                    if let Some(dst) = tbl.get_mut(usize::from(s))
-                        && *dst == u16::MAX
+                    let idx = usize::from(s);
+                    if let Some(ep_cell) = cache.epochs.get_mut(idx)
+                        && *ep_cell != ep
                     {
-                        *dst = pos;
+                        *ep_cell = ep;
+                        if let Some(pos_cell) = cache.pos.get_mut(idx) {
+                            *pos_cell = pos;
+                        }
                     }
                     pos = pos.saturating_add(1);
                 }
             }
-            tbl
+            self.slot_pos_epoch.set(ep);
+            if si < MAX_SLOTS {
+                cache
+                    .epochs
+                    .get(si)
+                    .is_some_and(|&e| e == ep)
+                    .then(|| cache.pos.get(si).copied())
+                    .flatten()
+            } else {
+                self.position_linear(slot)
+            }
         })
     }
 
