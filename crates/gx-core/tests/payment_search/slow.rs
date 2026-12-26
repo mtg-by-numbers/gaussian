@@ -26,13 +26,14 @@ pub fn answer(ask: &Ask, most: usize) -> Option<Slow> {
         most,
         open: helps_open(ask),
         lost: false,
-        on_turn: false,
+        loose: false,
         limits: false,
     };
     let mut paid = t.from(*ask.state);
     if !paid && t.limits && !t.lost {
-        // Nobody can say whether these limits are counters that left with their source, or on the turn.
-        (t.on_turn, t.seen) = (true, BTreeSet::new());
+        // Nobody can say whether these limits are counters that left with their source, or on the turn;
+        // or whether a row of several types is one ability.
+        (t.loose, t.seen) = (true, BTreeSet::new());
         t.open |= t.from(*ask.state);
         paid = false;
     }
@@ -53,6 +54,12 @@ pub fn alone(seat: &Seat, r: &Row) -> bool {
         && r.flags & flag::TAP == 0
         && r.own() == Goes::Stays
         && (r.fee != 0 || r.flags & flag::OPEN != 0)
+}
+
+/// Whether `r` may stand for several abilities, one for each type.
+pub fn several(seat: &Seat, r: &Row) -> bool {
+    let types = seat.adds(r).map_or(0, |y| y.mask & 63);
+    r.flags & flag::OPEN != 0 || types.count_ones() > 1
 }
 
 /// Whether `r` counts on something that may be a counter on its source.
@@ -121,8 +128,9 @@ struct Try<'a> {
     most: usize,
     open: bool,
     lost: bool,
-    /// Whether what a row counts on is a limit on the turn, and stays when the source leaves.
-    on_turn: bool,
+    /// Whether what a row counts on is a limit on the turn, and stays when the source leaves, and a row
+    /// of several types is as many abilities.
+    loose: bool,
     /// Whether that made a difference.
     limits: bool,
 }
@@ -274,12 +282,20 @@ impl Try<'_> {
         for i in 0..ask.play.plain.len() {
             taps(ask, s, i, &mut next);
         }
-        // An ability is not begun again before it has resolved (CR 605.3c).
-        let rows = (0u8..).zip(seat.rows());
-        for (i, r) in rows.filter(|r| !begun.contains(&r.0)) {
+        for (i, r) in (0u8..).zip(seat.rows()) {
+            // An ability is not begun again before it has resolved (CR 605.3c), whichever row it is.
+            let of = |r: &Row| (r.obj, r.ability);
+            let mut inside = begun.iter().map(|&b| &seat.rows()[usize::from(b)]);
+            if inside.any(|b| of(b) == of(r)) {
+                self.limits |= several(seat, r);
+                if !self.loose || !several(seat, r) {
+                    continue;
+                }
+            }
             self.open |= uses(ask, s, r, &mut next);
             let there = s.field >> r.obj & 1 != 0;
-            if there && alone(seat, r) && goes(seat, r) && !ask.taps_only && !helps(seat, r) {
+            let once = !begun.contains(&i) || begun.len() < 3;
+            if once && there && alone(seat, r) && goes(seat, r) && !ask.taps_only && !helps(seat, r) {
                 out.push((*s, [&begun[..], &[i]].concat()));
             }
         }
@@ -292,7 +308,7 @@ impl Try<'_> {
         if s.field >> r.obj & 1 != 0 || !affords(seat, r, s) {
             return;
         }
-        if counts(r) && !self.on_turn {
+        if counts(r) && !self.loose {
             self.limits = true;
             return;
         }

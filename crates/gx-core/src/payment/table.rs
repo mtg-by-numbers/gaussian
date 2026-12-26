@@ -106,8 +106,8 @@ pub mod flag {
 }
 
 /// One way to use one mana ability of one object. An ability has more than one row where its uses
-/// differ in more than the types of units a [`Yield`] can leave open. The rows of one object stand
-/// together, by ability.
+/// differ in more than the types of units a [`Yield`] can leave open; one that shares a row with the next
+/// ability has no other. The rows of one object stand together, by ability.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(C)]
 pub struct Row {
@@ -261,7 +261,7 @@ pub struct Seat {
 #[repr(C)]
 pub struct State {
     /// The objects that are tapped; of one that has left the battlefield, that an ability of it which
-    /// can be begun before that is used up ([`Seat::may`]).
+    /// can be begun before that is used up, or took it away itself ([`Seat::may`]).
     pub tapped: Set,
     /// The objects on the battlefield now. One that is in none of the three zones is gone.
     pub field: Set,

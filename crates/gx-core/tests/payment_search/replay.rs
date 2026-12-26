@@ -117,11 +117,15 @@ fn add(ask: &Ask, r: &Row, m: &Move, s: &mut State) -> Result<(), String> {
 
 /// Whether `r`, whose source has left since the position of `ask`, can have been begun before that and
 /// be paid for now (CR 113.7a, 602.2b, 605.3a). With two such steps, `before` of them already, one had
-/// to be inside the other: no plan has that. Nor was it begun again if its own cost took its source, in
-/// the `steps` before (CR 605.3c).
+/// to be inside the other: no plan has that. Nor was it begun again if a use of it, by whichever row,
+/// took its source, in the `steps` before (CR 605.3c).
 pub fn late(ask: &Ask, r: &Row, s: &State, steps: &[Move], before: &mut u32) -> bool {
     *before += 1;
-    let mine = |m: &Move| &ask.seat.rows()[usize::from(m.row)] == r && m.picks >> r.obj & 1 != 0;
+    let took = |m: &Move| {
+        let q = &ask.seat.rows()[usize::from(m.row)];
+        let picked = q.picked() != Goes::Stays && m.picks >> r.obj & 1 != 0;
+        (q.obj, q.ability) == (r.obj, r.ability) && (picked || q.own() != Goes::Stays)
+    };
     ask.state.field >> r.obj & 1 != 0
         && s.field >> r.obj & 1 == 0
         && alone(ask.seat, r)
@@ -129,7 +133,7 @@ pub fn late(ask: &Ask, r: &Row, s: &State, steps: &[Move], before: &mut u32) -> 
         && !counts(r)
         && affords(ask.seat, r, s)
         && *before == 1
-        && !steps.iter().any(mine)
+        && !steps.iter().any(took)
 }
 
 /// Plays `plan` from the position of `ask` to the end.

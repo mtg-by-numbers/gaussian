@@ -12,14 +12,14 @@ use crate::payment::search::{Ask, Move, Use as Spends};
 use crate::payment::table::PLAIN;
 
 /// Steps of a way, the plain sources among them.
-const RECS: usize = 48;
+pub(super) const RECS: usize = 48;
 /// Uses of mana of a way.
 const PAYS: usize = 96;
 /// Objects that one step picks.
 const PICKED: usize = 8;
 
 /// One mana ability used once.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct Rec {
     pub slot: u16,
     /// The ability, or the first of those that differ in their type alone.
@@ -146,6 +146,11 @@ impl Log {
             k += 1;
         }
         last
+    }
+
+    /// Whether step `i` is the same in both, paid with the same mana.
+    pub fn same(&self, to: &Self, i: usize) -> bool {
+        self.recs().get(i) == to.recs().get(i) && self.pays(i as u8).eq(to.pays(i as u8))
     }
 
     /// The mana that pays for step `i`.

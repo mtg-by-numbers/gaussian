@@ -10,7 +10,7 @@ use super::table::{CELLS, FEES, OWN, Own, PLAIN, Plain, Play, Seat, Set, State, 
 use crate::payment::table::Goes;
 
 /// The rows of a seat, its position and a play: [`super::search::Ask`] with nothing borrowed.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Board {
     /// The rows.
     pub seat: Seat,
