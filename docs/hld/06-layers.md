@@ -399,8 +399,9 @@ in `(layer, ts, effect)` order—through `chars::dep` alongside `ce`'s entries
 when the layer is ordered by dependency, refilling the open list whenever
 applying a group adds or revokes walk-made entries (613.8c), and probing an
 unapplied `Op::GrantStatic` as a provider through the entries it would grant on
-each object it reaches (up to three grant levels deep; deeper is a capacity
-stall, 613.8a); a later `RemoveAll` drops unstarted ones
+each object it reaches (depth 1: real cards never nest granted statics, and a
+nested `Op::GrantStatic` is refused uniformly at walk prep with a counted
+capacity stall, 613.8a); a later `RemoveAll` drops unstarted ones
 (113.10b), an earlier one does not (113.10c), and an already-started effect
 keeps applying (613.6). Granted walk-made entries are never committed:
 `Op::GrantStatic` carries `FULL_WALK`, so every walk rebuilds them.
@@ -1343,7 +1344,8 @@ within one store.
   providers through the existing timestamp window, so any number of counters
   orders without a counter cap or fallback, CR 122.1b, 613.7c, 613.8a; an
   unapplied `Op::GrantStatic` is asked through the entries it would grant on
-  each object it reaches, up to three grant levels deep, and any granted
+  each object it reaches (depth 1; a nested `Op::GrantStatic` is refused
+  uniformly at walk prep with a counted capacity stall), and any granted
   walk-made entries join the same solver loop in layer 6 and layer 7 as `ce`'s
   entries do, refilling when applying a group adds or revokes them, CR 113.10,
   613.8c), and layer 7's

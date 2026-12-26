@@ -398,21 +398,35 @@ fn static_does_not_wait_for_newer_grant_outside_its_reach() {
     );
 }
 
-/// CR 613.8a: a grant of a grant is followed up to three deep; a fourth level
-/// is a counted capacity stall.
+/// CR 613.8a: a nested `Op::GrantStatic` (depth >= 2; real cards are depth 1)
+/// is refused uniformly with a counted capacity stall.
 #[test]
-fn nested_grants_order_up_to_three_deep_and_fourth_stalls() {
-    for (card, ok) in [(NEST2, true), (NEST3, true), (NEST4, false)] {
+fn nested_grants_refused_with_capacity() {
+    for card in [NEST2, NEST3, NEST4] {
         let mut w = World::new();
         let bear = w.spawn(BEAR, 0);
         let _shield = w.spawn(SHIELD, 0);
         let aura = w.spawn(card, 0);
         w.attach(aura, bear);
-        if ok {
-            w.sync_rollback(aura, 0);
-            assert!(w.kw(bear, kw::FLYING | kw::INDESTRUCTIBLE), "card {card}");
-        } else {
-            assert_eq!(w.pull(), Err(DeriveError::Capacity(ViewId::Chars)));
-        }
+        assert_eq!(w.pull(), Err(DeriveError::Capacity(ViewId::Chars)), "card {card}");
     }
+}
+
+/// CR 113.10b, 613.8a: an older Aura granting a flying-reading static to a host
+/// beside a middle RemoveAll on that host and a newer flying giver: the Aura
+/// must not be delayed past RemoveAll, so RemoveAll strips the granted static.
+#[test]
+fn grant_before_hush_and_newer_keyword_giver_is_still_stripped() {
+    let mut w = World::new();
+    let host = w.spawn(BEAR, 0);
+    let other = w.spawn(BEAR, 0);
+    let aura = w.spawn(LOOP_GRANT_FLY, 0); // ts1: grants host a keyword-filtered static
+    w.attach(aura, host);
+    let hush = w.spawn(HUSH, 1); // ts2: host loses all abilities
+    w.attach(hush, host);
+    let _fly = w.spawn(LORD_FLY, 0); // ts3: creatures have flying
+    let _t = w.spawn(TRAMPLER, 0);
+    w.sync_rollback(hush, 1);
+    assert!(w.kw(_t, kw::FLYING), "ts2 hush stripped host's ts1 granted static");
+    let _ = other;
 }

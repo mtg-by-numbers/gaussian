@@ -741,7 +741,7 @@ fn walk_entries(
     let mut next = copy_pass(w, ce_entries, n_entries, mem)?;
     let special = ce::special(ce_orders);
     let head_flags = ce::flags(ce_orders);
-    let has_grants = walk_made::prep(w, head_flags, ce_entries, n_entries);
+    let has_grants = walk_made::prep(w, head_flags, ce_entries, n_entries)?;
     let dep_mask = special & dep::MASK;
     let dep_layers = if dep_mask == 0 {
         0

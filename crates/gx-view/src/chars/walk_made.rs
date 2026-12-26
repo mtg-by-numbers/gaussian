@@ -26,17 +26,11 @@ impl<'w> Buf<'w> {
     #[inline] pub(super) fn needs_merge(&self, l: u8, has_grants: bool) -> bool { has_grants && (l == layer::L6 || self.in_layer(l)) }
     #[inline] pub(super) fn needs_rules(&self, has_rules: bool, has_grants: bool) -> bool { has_rules || (has_grants && self.in_layer(layer::RULES)) }
     #[inline] pub(super) fn slice(&self) -> &[CeEntry] { self.entries.get(usize::from(self.pos)..usize::from(self.len)).unwrap_or(&[]) }
-    pub(super) fn count_in(&self, l: u8, cda: bool) -> usize {
-        self.slice().iter().filter(|e| e.layer == l && (e.flags & flag::CDA != 0) == cda).count()
-    }
-    pub(super) fn remove(&mut self, target: &CeEntry) {
+    pub(super) fn remove(&mut self, t: &CeEntry) {
         let (pos, len) = (usize::from(self.pos), usize::from(self.len));
-        let Some(off) = self.slice().iter().position(|e| {
-            (e.layer, e.effect, e.part, e.src) == (target.layer, target.effect, target.part, target.src)
-        }) else { return; };
-        let at = pos + off;
-        if at == pos { self.pos += 1; return; }
-        self.entries.copy_within(at + 1..len, at);
+        let Some(off) = self.slice().iter().position(|e| (e.layer, e.effect, e.part, e.src) == (t.layer, t.effect, t.part, t.src)) else { return };
+        if off == 0 { self.pos += 1; return; }
+        self.entries.copy_within(pos + off + 1..len, pos + off);
         self.len -= 1;
     }
     fn insert(&mut self, wm: CeEntry) -> Result<(), DeriveError> {
@@ -65,13 +59,11 @@ fn cond_reserve(f: &Facts<'_>, gs: &GrantedStatic<'_>, (o, s): (usize, &Slot)) -
     static_cond::active(gs.cond, ce::any_monarch(f), true).then_some(0)
 }
 
-/// Builds the entries granting `routine` at `grant_ts` makes on slot `o`:
-/// `walk_made` sets `flag::WALK_MADE` (real entries); false leaves it clear for probe entries.
+/// Builds entries granting `routine` at `grant_ts` makes on slot `o` (`walk_made` clears for probes).
 #[rustfmt::skip]
 pub(super) fn grant_entries(
     f: &Facts<'_>, prog: &dyn Program, (o, routine, grant_ts): (usize, u16, u32), walk_made: bool,
-    mut alloc_effect: impl FnMut() -> Result<u16, DeriveError>,
-    mut emit: impl FnMut(CeEntry, Part) -> Result<(), DeriveError>,
+    mut alloc_effect: impl FnMut() -> Result<u16, DeriveError>, mut emit: impl FnMut(CeEntry, Part) -> Result<(), DeriveError>,
 ) -> Result<(), DeriveError> {
     let Some(gs) = prog.granted_static(routine).filter(|g| g.parts > 0) else { return Ok(()); };
     let Some(slot) = f.slots.get(o) else { return Ok(()); };
@@ -82,11 +74,8 @@ pub(super) fn grant_entries(
         let Some(p) = ce::part_of(prog, routine, j) else { continue };
         if !layer::built(p.layer) || p.layer < layer::L6 { return Err(DeriveError::NotBuilt(ID)); }
         let effect = match eff { Some(e) => e, None => *eff.insert(alloc_effect()?) };
-        emit(CeEntry {
-            src, ts, scope: ce_scope::NONE, routine, part: j, layer: p.layer,
-            record: ce::NO_RECORD, filter: 0, order: 0, value: 0, flags,
-            zones: zone_bit::BATTLEFIELD, text_map: 0, cluster: 0, effect, reserve,
-        }, p)?;
+        emit(CeEntry { src, ts, scope: ce_scope::NONE, routine, part: j, layer: p.layer, record: ce::NO_RECORD,
+            filter: 0, order: 0, value: 0, flags, zones: zone_bit::BATTLEFIELD, text_map: 0, cluster: 0, effect, reserve }, p)?;
     }
     Ok(())
 }
@@ -100,7 +89,6 @@ impl Walk<'_, '_> {
         else if op == Op::RemoveAll && self.made.pending() { self.revoke_walk_made(mem); }
         Ok(())
     }
-
     #[cold] #[inline(never)]
     fn push_walk_made(&mut self, mem: &[u32], routine: u16, grant_ts: u32) -> Result<(), DeriveError> {
         let cap = 32 * self.started.len();
@@ -122,8 +110,7 @@ impl Walk<'_, '_> {
         for r in pos..len {
             let Some(&wm) = self.made.entries.get(r) else { break };
             if derive::has(mem, wm.src as u16 as usize) && !derive::has(self.started, wm.effect as usize) {
-                self.made.changes = self.made.changes.wrapping_add(1);
-                continue;
+                self.made.changes = self.made.changes.wrapping_add(1); continue;
             }
             if w != r && let Some(d) = self.made.entries.get_mut(w) { *d = wm; }
             w += 1;
@@ -156,16 +143,28 @@ pub(super) fn walk_layer(w: &mut Walk<'_, '_>, l: u8, ents: &[u8], (next, n): (&
     if w.made.in_layer(l) { w.drain_made(l, None, kw_from, mem)?; }
     Ok(())
 }
-/// Prepares `next_effect` when `GRANTS_STATIC` is set in `head_flags`; returns that bit.
+/// Prepares `next_effect` when `GRANTS_STATIC` is set in `head_flags` and
+/// refuses nested `Op::GrantStatic` (depth > 1) uniformly with `Capacity`; returns that bit.
 #[inline] #[rustfmt::skip]
-pub(super) fn prep(w: &mut Walk<'_, '_>, head_flags: u16, ents: &[u8], n: usize) -> bool {
+pub(super) fn prep(w: &mut Walk<'_, '_>, head_flags: u16, ents: &[u8], n: usize) -> Result<bool, DeriveError> {
     let has = head_flags & ce::head::GRANTS_STATIC != 0;
-    if has { init_next_effect(w, ents, n); }
-    has
+    if has { init_next_effect(w, ents, n)?; }
+    Ok(has)
 }
 #[cold] #[inline(never)] #[rustfmt::skip]
-fn init_next_effect(w: &mut Walk<'_, '_>, ents: &[u8], n: usize) {
-    w.made.next_effect = (0..n).map(|i| u32::from(ce::effect_at(ents, i)) + 1).max().unwrap_or(0);
+fn init_next_effect(w: &mut Walk<'_, '_>, ents: &[u8], n: usize) -> Result<(), DeriveError> {
+    let mut next = 0u32;
+    for i in 0..n {
+        next = next.max(u32::from(ce::effect_at(ents, i)) + 1);
+        if ce::layer_at(ents, i) != layer::L6 { continue; }
+        let e = ce::entry_from_bytes(ents.get(CeEntry::SIZE * i..).unwrap_or(&[]));
+        if let Some(p) = ce::part_of(w.prog, e.routine, e.part) && p.op == Op::GrantStatic
+            && let Some(gs) = w.prog.granted_static(p.arg as u16)
+            && (0..gs.parts).any(|j| ce::part_of(w.prog, p.arg as u16, j).is_some_and(|gp| gp.op == Op::GrantStatic))
+        { return Err(DeriveError::Capacity(ID)); }
+    }
+    w.made.next_effect = next;
+    Ok(())
 }
 /// Merges any pending `layer::RULES` walk-made entries with `ce`'s rules entries.
 #[inline] #[rustfmt::skip]
