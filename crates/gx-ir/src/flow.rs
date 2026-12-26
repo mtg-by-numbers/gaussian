@@ -190,6 +190,10 @@ pub enum Cond {
     /// (CR 701.23a, 701.24a, 608.2c): what a [`crate::library::SearchZones`] with `asked` was
     /// answered, and always so after any other search, whatever was found.
     LibrarySearched,
+    // SIGN: gx-c7e4, appended
+    /// The game is in the combat phase, from beginning of combat through end of
+    /// combat (CR 506.1).
+    DuringCombat,
 }
 
 /// The game's day and night designation (CR 732.1).

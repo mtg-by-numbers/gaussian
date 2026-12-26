@@ -17,6 +17,18 @@ pub(crate) fn holds_view<G: EmitStore + ?Sized>(
     ctl: u8,
     source: u32,
 ) -> bool {
+    holds_view_for(g, v, prog, c, ctl, source, None)
+}
+
+pub(crate) fn holds_view_for<G: EmitStore + ?Sized>(
+    g: &mut G,
+    v: &View<'_>,
+    prog: &dyn Program,
+    c: &Cond,
+    ctl: u8,
+    source: u32,
+    actor: Option<u8>,
+) -> bool {
     let att = c.filter.reads_attached() || c.kind == cond::ATTACHED;
     let attached = if att {
         super::super::attached_of(g.regions().slots, source)
@@ -50,9 +62,14 @@ pub(crate) fn holds_view<G: EmitStore + ?Sized>(
         cond::MONARCH => monarch_row(g, ctl),
         cond::CITYS_BLESSING => blessed_row(g, ctl),
         cond::RENOWNED => renowned_row(g, source, c),
+        cond::DURING_COMBAT => super::during_combat(g),
+        cond::ACTIVE => {
+            let seat = if c.value & 2 != 0 { actor } else { Some(ctl) };
+            seat.is_some_and(|s| (g.regions().turn_plan.active == s) == (c.value & 1 != 0))
+        }
         cond::TURN_HISTORY => c.tally_id().is_some_and(|id| {
             gx_prog::spell::tally::assert_read(prog.tally_reads(), id);
-            some_player::turn_history(g, c, ctl, id)
+            some_player::turn_history(g, c, ctl, actor, id)
         }),
         cond::MAX_SPEED => max_speed_holds(g, v, c, ctl, None),
         _ => false,

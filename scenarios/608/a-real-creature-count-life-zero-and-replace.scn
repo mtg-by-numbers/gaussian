@@ -1,0 +1,54 @@
+# Each player's life total becomes the number of creatures they control (Oracle
+# id 447de961-106c-4189-83ce-ca63d487e1cd): 0 creatures sets life to 0 (loss),
+# and replacements on one player's gain (Oracle ids b86d3142-568a-4eea-b1ae-5fcfc1453533
+# and 51b114cd-c174-4d74-a854-07c68b41fc9d) apply to the difference during the
+# simultaneous batch (CR 119.5). Helper: 2/2 (14c8f55d-d177-4c25-a931-ebeb9e6062a0).
+scenario a-real-creature-count-life-zero-and-replace
+cites 608.2h
+source cr-rule 119.5
+seats 4
+format commander
+tag life replace oracle multiplayer
+def "Wild Tide" oracle 447de961-106c-4189-83ce-ca63d487e1cd
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Bright Mirror" oracle b86d3142-568a-4eea-b1ae-5fcfc1453533
+def "Bitter Cure" oracle 51b114cd-c174-4d74-a854-07c68b41fc9d
+
+[setup]
+life p1 1
+life p2 1
+life p3 10
+life p4 5
+card p1 battlefield "Bright Mirror" as @mirror
+card p1 battlefield "Bitter Cure" as @cure
+card p1 battlefield "Plain Bear" as @b1a
+card p1 battlefield "Plain Bear" as @b1b
+card p2 battlefield "Plain Bear" as @b2a
+card p2 battlefield "Plain Bear" as @b2b
+card p2 battlefield "Plain Bear" as @b2c
+card p4 battlefield "Plain Bear" as @b4a
+card p1 hand "Wild Tide" as @tide
+mana p1 {6}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+# p1 (2 creatures, life 1 -> +1 doubled by Mirror -> 3)
+# p2 (3 creatures, life 1 -> +2 replaced by Cure with -2 -> -1, loses)
+# p3 (0 creatures, life 10 -> 0, loses)
+# p4 (1 creature, life 5 -> 1)
+p1 cast @tide
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 3
+life p2 -1
+life p3 0
+life p4 1

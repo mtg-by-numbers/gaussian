@@ -782,4 +782,7 @@ pub enum Effect {
     /// The controller changes the one target of a spell or ability on the stack to another
     /// legal target; with none, the target is unchanged (CR 115.7a). No choice to leave it.
     MustChangeTarget(ObjRef),
+    /// Set each player's life total to `Value` (CR 119.5): a rise is a gain
+    /// and a fall is a loss of the difference; the same total does nothing.
+    SetLife(PlayerSet, Value),
 }

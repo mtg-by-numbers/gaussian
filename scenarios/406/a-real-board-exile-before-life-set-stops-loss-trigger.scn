@@ -1,0 +1,41 @@
+# Board reset (Oracle id ae0b8c13-0a71-4a60-bf9f-6e2da9503e9c) exiles all
+# permanents, hands, and graveyards before setting each player's life total to
+# 1 (CR 406.2, 119.5), so a permanent with a life-loss trigger (8f933fae) is
+# already exiled and does not trigger; the spell itself goes to its graveyard.
+scenario a-real-board-exile-before-life-set-stops-loss-trigger
+cites 406.2
+source cr-rule 119.5
+seats 2
+format duel
+tag life exile trigger oracle
+def "Ash Wipe" oracle ae0b8c13-0a71-4a60-bf9f-6e2da9503e9c
+def "Stand-in Siphon" oracle 8f933fae-6c0c-42d7-a817-14760d8285cd
+
+[setup]
+life p1 20
+life p2 20
+card p2 battlefield "Stand-in Siphon" as @siphon
+card p2 hand "Filler Card" as @h2
+card p2 graveyard "Filler Card" as @g2
+card p1 hand "Ash Wipe" as @wipe
+mana p1 {6}{R}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @wipe
+p1 pass
+p2 pass
+
+[expect]
+zone @siphon exile
+zone @h2 exile
+zone @g2 exile
+zone @wipe graveyard
+life p1 1
+life p2 1
+events GainLife 0
+events LoseLife 2
+count p1 stack 0

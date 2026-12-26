@@ -95,10 +95,11 @@ fn arith_registers_its_kinds() {
         "Expr::PartySize",
         "Expr::ConvokeCount",
         "Expr::TimesResolvedThisTurn",
+        "Expr::AmongPlayers",
     ] {
         assert!(arith::KINDS.contains(&k), "{k}");
     }
-    assert_eq!(arith::KINDS.len(), 37);
+    assert_eq!(arith::KINDS.len(), 38);
 }
 
 /// CR 107.1: "twice X", a sum, a difference, nested.
