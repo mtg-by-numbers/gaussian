@@ -93,6 +93,7 @@ fn about_source(ev: &TriggerEvent) -> bool {
         TriggerEvent::ZoneChange { objects: f, .. }
         | TriggerEvent::Leaves(f)
         | TriggerEvent::BecomesTapped(f)
+        | TriggerEvent::BecomesUntapped(f)
         | TriggerEvent::Attacks(f)
         | TriggerEvent::AttacksAlone(f)
         | TriggerEvent::Blocks(f) => is_self_source(f),
@@ -152,6 +153,7 @@ pub fn names_one_object(event: &TriggerEvent) -> bool {
         TriggerEvent::ZoneChange { .. }
         | TriggerEvent::Leaves(_)
         | TriggerEvent::BecomesTapped(_)
+        | TriggerEvent::BecomesUntapped(_)
         | TriggerEvent::Attacks(_)
         | TriggerEvent::AttacksAlone(_)
         | TriggerEvent::AttacksDefender { .. }
@@ -214,6 +216,7 @@ fn object_scope<T>(ev: &TriggerEvent, held: bool, f: impl FnOnce() -> T) -> T {
         ev,
         TriggerEvent::Leaves(_)
             | TriggerEvent::BecomesTapped(_)
+            | TriggerEvent::BecomesUntapped(_)
             | TriggerEvent::Attacks(_)
             | TriggerEvent::AttacksAlone(_)
             | TriggerEvent::AttacksDefender { .. }

@@ -446,6 +446,9 @@ pub enum On {
     /// sacrificed and `seat` the controller of the exploit ability. It looks
     /// back: a creature that exploits itself has exploited a creature. Appended.
     Exploits,
+    /// A permanent becomes untapped (CR 701.26b): an `Untap` row, which a stun
+    /// counter removed instead (CR 122.1d) never makes. Appended.
+    Untapped,
 }
 
 impl On {
