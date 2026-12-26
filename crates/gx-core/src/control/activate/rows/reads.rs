@@ -20,9 +20,7 @@ use gx_state::mutant::trial::{self, Forgets};
 use gx_state::rng::ChanceSource;
 
 use super::super::super::question::hand::mark;
-use super::super::super::question::steady::{
-    by, lands_count, marks, of_filter, of_leg, of_own_leg,
-};
+use super::super::super::question::steady::{by, marks, of_filter, of_leg, of_own_leg};
 use super::super::costs::{self, pick};
 use super::super::question::exact;
 use super::super::{Ctx, GameStore, SLOT_WORDS, StepError};
@@ -64,7 +62,7 @@ fn lands<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     b: &Board,
 ) -> bool {
     debug_assert!(l.kind == spell_legs::COULD_PRODUCE);
-    b.does & by::COUNTER != 0 || leaves(cx, at, &l.filter, b) || lands_count(cx)
+    b.does & by::COUNTER != 0 || leaves(cx, at, &l.filter, b) || b.lands_count(cx)
 }
 
 /// Whether a permanent that could leave passes `f`, read for the object at `at`.

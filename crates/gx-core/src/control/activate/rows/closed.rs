@@ -8,6 +8,8 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "Packed rows".
 
+use core::cell::Cell;
+
 use gx_prog::filter::Filter;
 use gx_prog::op::spec::facet;
 use gx_prog::spell::Ability;
@@ -38,8 +40,8 @@ pub(super) struct Can {
     pub(super) gone: [u32; SLOT_WORDS],
 }
 
-/// What the board says about every step.
-#[derive(Clone, Copy)]
+/// What the board says about every step. What no row can bring about is not looked for, and stands as
+/// `false`.
 pub(super) struct Board {
     /// Mana is replaced as it is added (CR 106.12b, 614.1a).
     pub(super) mana: bool,
@@ -61,6 +63,20 @@ pub(super) struct Board {
     pub(super) gone: [u32; SLOT_WORDS],
     /// Whether there is one.
     pub(super) leaves: bool,
+    /// Whether some land has an amount that is counted or hangs on a condition, once it was asked.
+    lands: Cell<Option<bool>>,
+}
+
+impl Board {
+    /// [`steady::lands_count`], walked for once: the board stays as it is while the rows are built.
+    pub(super) fn lands_count<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ) -> bool {
+        let count = self.lands.get().unwrap_or_else(|| steady::lands_count(cx));
+        self.lands.set(Some(count));
+        count
+    }
 }
 
 /// Reads it for `seat`; `can` is what its mana abilities could change.
@@ -73,18 +89,27 @@ pub(super) fn board<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         cx.pull(v)?;
     }
     let watched = |cx: &mut Ctx<'_, '_, J, L, G, C>, k| tap::watched(cx, k);
+    let leaves = can.gone.iter().any(|&w| w != 0);
+    let (life, counters) = (can.does & by::LIFE != 0, can.does & by::COUNTER != 0);
+    let if_so = |so, bits| if so { bits } else { 0 };
+    let moves = by::MOVE | by::HAND | by::LAND;
+    let want = by::TAP
+        | if_so(leaves, moves)
+        | if_so(life, by::LIFE | by::SEAT)
+        | if_so(counters, by::COUNTER);
+    let felt = steady::felt(cx, seat, want);
     Ok(Board {
         mana: watched(cx, EventKind::AddMana),
         triggers: Triggers::read(cx, can)?,
-        tap: steady::changes(cx, seat, by::TAP, None) || watched(cx, EventKind::Tap),
-        there: steady::changes(cx, seat, by::MOVE | by::HAND | by::LAND, None),
-        life: steady::changes(cx, seat, by::LIFE | by::SEAT, None)
-            || watched(cx, EventKind::LoseLife),
-        counters: steady::changes(cx, seat, by::COUNTER, None) || scoped(cx, facet::COUNTERS),
+        tap: felt & by::TAP != 0 || watched(cx, EventKind::Tap),
+        there: felt & moves != 0,
+        life: life && (felt & (by::LIFE | by::SEAT) != 0 || watched(cx, EventKind::LoseLife)),
+        counters: counters && (felt & by::COUNTER != 0 || scoped(cx, facet::COUNTERS)),
         does: can.does,
         far: can.far,
         gone: can.gone,
-        leaves: can.gone.iter().any(|&w| w != 0),
+        leaves,
+        lands: Cell::new(None),
     })
 }
 
@@ -98,18 +123,65 @@ fn scoped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     ce::entries(&v).any(|e| prog.part_filter(e.routine, e.part).is_some_and(of))
 }
 
+/// Mana abilities kept from the first look at them to the second.
+const KEPT: usize = 48;
+
+/// The first mana abilities of a seat, and how many there are.
+pub(super) struct Found<'e> {
+    at: [Option<((u16, u8), Ability<'e>)>; KEPT],
+    n: usize,
+}
+
+impl<'e> Found<'e> {
+    pub(super) const NONE: Self = Self {
+        at: [None; KEPT],
+        n: 0,
+    };
+
+    /// Whether there is no ability at all.
+    pub(super) const fn none(&self) -> bool {
+        self.n == 0
+    }
+
+    /// Keeps `ab`, if there is room.
+    pub(super) fn keep(&mut self, at: (u16, u8), ab: &Ability<'e>) {
+        if let Some(to) = self.at.get_mut(self.n) {
+            *to = Some((at, *ab));
+        }
+        self.n += 1;
+    }
+
+    /// [`abilities`] again: what was kept, or where that is not all of them, each one read anew.
+    pub(super) fn again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, 'e, J, L, G, C>,
+        seat: u8,
+        mut f: impl FnMut(
+            &mut Ctx<'_, '_, J, L, G, C>,
+            (u16, u8),
+            &Ability<'e>,
+        ) -> Result<(), StepError>,
+    ) -> Result<(), StepError> {
+        if self.n > KEPT {
+            return abilities(cx, seat, f);
+        }
+        let mut all = self.at.iter().take(self.n).flatten();
+        all.try_for_each(|(at, ab)| f(cx, *at, ab))
+    }
+}
+
 /// Calls `f` with each mana ability of the permanents of `seat` that is worth a look, by source.
-pub(super) fn abilities<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
+pub(super) fn abilities<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, 'e, J, L, G, C>,
     seat: u8,
-    mut f: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, (u16, u8), &Ability<'_>) -> Result<(), StepError>,
+    mut f: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, (u16, u8), &Ability<'e>) -> Result<(), StepError>,
 ) -> Result<(), StepError> {
+    let prog = cx.env.derive.prog;
     each(cx, seat, true, |cx, slot| {
         let mut want = super::super::mana_mask(cx, slot)?;
         while want != 0 {
             let i = want.trailing_zeros() as u8;
             want &= want - 1;
-            let prog = cx.env.derive.prog;
             if let Some(ab) = super::super::ability_of(cx.g, &*cx.d, prog, slot, i)
                 && ab.mana
             {
