@@ -26,9 +26,9 @@ use gx_state::journal::{Capacity, CapacityExceeded, FullLog, Journal, NoJournal}
 use gx_state::rng::ChanceSource;
 use gx_state::scratch;
 use gx_state::store::d07_replacement::ReplaceFrame;
-use gx_state::store::{n4, n8};
+use gx_state::store::{n2, n4, n8};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
-use gx_view::derive::{NoProgram, ReplBuf};
+use gx_view::derive::{NoProgram, PullCx, ReplBuf};
 use gx_view::repl_index::{self, Bits};
 
 /// Byte offsets inside a `Replace` frame at slot count `s` (copied from
@@ -258,6 +258,20 @@ fn seed_store<G: GameStore, X: CoreScratch>(
         .with_b(7);
         emit::<NoJournal, (), G>(g, d, &mut (), &ev, &[]).unwrap();
     }
+}
+
+fn setup_n2(lib_len: usize) -> (Box<n2::Store>, Box<n2::Derived>, Box<scratch::n2::Scratch>) {
+    let mut g = Box::new(n2::Store::EMPTY);
+    g.header.seat_fields[0] = 2;
+    for s in 0..2 {
+        g.seats[s].life = 20;
+    }
+    let (mut d, mut x) = (
+        Box::new(n2::Derived::ZERO),
+        Box::new(scratch::n2::Scratch::ZERO),
+    );
+    seed_store(&mut *g, &mut *d, &mut *x, 1, lib_len);
+    (g, d, x)
 }
 
 fn setup_n4(lib_len: usize) -> (Box<n4::Store>, Box<n4::Derived>, Box<scratch::n4::Scratch>) {
@@ -764,4 +778,436 @@ fn corrupt_frames_match_reference_errors() {
             label,
         );
     }
+}
+
+/// Entering `CeAdd` flag (`act::entering::changed::ENTERS`).
+const ENTERS_FLAG: u8 = 4;
+const CE_ROUTINE: u16 = 11505;
+
+fn make_ce_rec(scope: u32, routine: u16, ctl: u8) -> gx_state::store::d06_layers::CeRecord {
+    use gx_state::event::emit::ce_flag;
+    use gx_state::store::ObjRef;
+    use gx_state::store::d06_layers::CeRecord;
+    let mut rec = CeRecord {
+        src: ObjRef {
+            slot: 100,
+            incarnation: 5,
+        }
+        .to_u32(),
+        scope,
+        routine,
+        part: 0,
+        layer: 4,
+        dur_kind: 0,
+        ..CeRecord::ZERO
+    };
+    rec.set_controller(ctl);
+    rec.set_flags(ce_flag::LOCKED);
+    rec
+}
+
+fn push_entering_ce(
+    rows: &mut Rows<'_>,
+    pay: &mut Vec<u16>,
+    scope: u32,
+    routine: u16,
+    ctl: u8,
+    idx: u32,
+) {
+    use gx_state::event::emit::{RECORD_WORDS, record_to_words};
+    let at = pay.len();
+    pay.resize(at + RECORD_WORDS, 0);
+    assert!(record_to_words(
+        &make_ce_rec(scope, routine, ctl),
+        &mut pay[at..at + RECORD_WORDS],
+    ));
+    let ce = Event::new(K::CeAdd, 0)
+        .with_a(at as u32)
+        .with_b(u32::from(routine))
+        .with_c(idx)
+        .with_flags(ENTERS_FLAG);
+    rows.push(ce).expect("push ce");
+}
+
+fn spawn_gy<G: GameStore>(
+    g: &mut G,
+    d: &mut G::Derived,
+    owner: u8,
+    slot: u32,
+) -> gx_state::store::ObjRef {
+    let ev = Event::zone_move(
+        0,
+        slot,
+        pack_dest(zone::graveyard(usize::from(owner)), Pos::Bottom),
+        Cause::Create,
+    )
+    .with_b(1 | (u32::from(owner) << 24));
+    emit::<NoJournal, (), G>(g, d, &mut (), &ev, &[]).expect("spawn")
+}
+
+fn made_of(r: gx_state::store::ObjRef) -> u32 {
+    gx_state::store::ObjRef {
+        slot: r.slot,
+        incarnation: zone::next_incarnation(r.incarnation),
+    }
+    .to_u32()
+}
+
+fn suspend_and_load<G: GameStore, X: CoreScratch>(
+    g: &mut G,
+    d: &mut G::Derived,
+    x: &mut X,
+    rows: &Rows<'_>,
+    pay: &[u16],
+) -> (FrameRef, Decoded) {
+    let at = rframe::suspend_entry::<NoJournal, (), G>(g, d, &mut (), rows, 7, pay)
+        .expect("suspend_entry");
+    let f = frame_ref(g, d, x, at);
+    let dec = run_one(g, d, x, f, G::SLOTS, true, rframe::load);
+    (f, dec)
+}
+
+fn ce_scopes(dec: &Decoded) -> Vec<(usize, u32, u16)> {
+    use gx_state::event::emit::{RECORD_WORDS, record_from_words};
+    dec.ev[..dec.n]
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| e.event_kind() == Some(K::CeAdd))
+        .map(|(i, e)| {
+            let a = e.a as usize;
+            let rec = record_from_words(&dec.staging[a..a + RECORD_WORDS]).expect("CeRecord");
+            (i, rec.scope, rec.routine)
+        })
+        .collect()
+}
+
+fn check_apnap_keeps_own_creature<G: GameStore, X: CoreScratch + gx_view::derive::Work>(
+    setup: SetupFn<G, X>,
+)
+where
+    G::Derived: gx_view::derive::Buffer,
+{
+    let (mut g, mut d, mut x) = setup(0);
+    let bf = zone::battlefield(g.regions().n);
+    let a = spawn_gy(&mut *g, &mut *d, 0, 0);
+    let b = spawn_gy(&mut *g, &mut *d, 1, 1);
+    let (made_a, made_b) = (made_of(a), made_of(b));
+
+    let (mut ev_buf, mut app_buf) = ([Event::ZERO; MAX_ROWS], [repl_index::EMPTY; MAX_ROWS]);
+    let mut rows = Rows::over(ReplBuf {
+        ev: &mut ev_buf,
+        applied: &mut app_buf,
+    });
+    let mut pay = Vec::new();
+    rows.push(Event::zone_move(0, a.to_u32(), pack_dest(bf, Pos::Bottom), Cause::Effect).with_seat(0))
+        .unwrap();
+    rows.push(Event::zone_move(0, b.to_u32(), pack_dest(bf, Pos::Bottom), Cause::Effect).with_seat(1))
+        .unwrap();
+    push_entering_ce(&mut rows, &mut pay, made_b, CE_ROUTINE, 1, 0);
+
+    // APNAP sorts seat 1's CeAdd (rank 0) ahead of seat 1's ZoneMove, behind seat 0's ZoneMove.
+    let mut pcx = PullCx::new(&NoProgram, &mut *x);
+    gx_core::replace::apnap_order(&mut *g, &mut *d, &mut pcx, &mut rows).expect("apnap_order");
+    assert_eq!(rows.ev[0].event_kind(), Some(K::ZoneMove));
+    assert_eq!(rows.ev[1].event_kind(), Some(K::CeAdd));
+    assert_eq!(rows.ev[2].event_kind(), Some(K::ZoneMove));
+
+    let (_, dec) = suspend_and_load(&mut *g, &mut *d, &mut *x, &rows, &pay);
+    assert_eq!(dec.res, Ok((7, 0)));
+    let scopes = ce_scopes(&dec);
+    assert_eq!(scopes, vec![(1, made_b, CE_ROUTINE)]);
+    assert_ne!(scopes[0].1, made_a);
+}
+
+fn check_two_moves_then_effect_of_first<G: GameStore, X: CoreScratch>(setup: SetupFn<G, X>) {
+    let (mut g, mut d, mut x) = setup(0);
+    let bf = zone::battlefield(g.regions().n);
+    let x0 = spawn_gy(&mut *g, &mut *d, 0, 0);
+    let a = spawn_gy(&mut *g, &mut *d, 0, 1);
+    let b = spawn_gy(&mut *g, &mut *d, 0, 2);
+    let (made_x0, made_a) = (made_of(x0), made_of(a));
+
+    let (mut ev_buf, mut app_buf) = ([Event::ZERO; MAX_ROWS], [repl_index::EMPTY; MAX_ROWS]);
+    let mut rows = Rows::over(ReplBuf {
+        ev: &mut ev_buf,
+        applied: &mut app_buf,
+    });
+    let mut pay = Vec::new();
+    // Qualifying pair first, then two moves and an entering CeAdd targeting the first move.
+    rows.push(Event::zone_move(0, x0.to_u32(), pack_dest(bf, Pos::Bottom), Cause::Effect))
+        .unwrap();
+    push_entering_ce(&mut rows, &mut pay, made_x0, CE_ROUTINE, 0, 0);
+    rows.push(Event::zone_move(0, a.to_u32(), pack_dest(bf, Pos::Bottom), Cause::Effect))
+        .unwrap();
+    rows.push(Event::zone_move(0, b.to_u32(), pack_dest(bf, Pos::Bottom), Cause::Effect))
+        .unwrap();
+    push_entering_ce(&mut rows, &mut pay, made_a, CE_ROUTINE, 0, 1);
+
+    let (_, dec) = suspend_and_load(&mut *g, &mut *d, &mut *x, &rows, &pay);
+    assert_eq!(dec.res, Ok((7, 0)));
+    assert_eq!(
+        ce_scopes(&dec),
+        vec![(1, made_x0, CE_ROUTINE), (4, made_a, CE_ROUTINE)]
+    );
+}
+
+fn check_read_store_read_again<G: GameStore, X: CoreScratch>(
+    setup: SetupFn<G, X>,
+    count: usize,
+) {
+    let (mut g, mut d, mut x) = setup(0);
+    let bf = zone::battlefield(g.regions().n);
+    let (mut ev_buf, mut app_buf) = ([Event::ZERO; MAX_ROWS], [repl_index::EMPTY; MAX_ROWS]);
+    let mut rows = Rows::over(ReplBuf {
+        ev: &mut ev_buf,
+        applied: &mut app_buf,
+    });
+    let mut pay = Vec::new();
+    let mut want = Vec::new();
+    for i in 0..count {
+        let r = spawn_gy(&mut *g, &mut *d, 0, i as u32);
+        let made = made_of(r);
+        rows.push(Event::zone_move(0, r.to_u32(), pack_dest(bf, Pos::Bottom), Cause::Effect))
+            .unwrap();
+        push_entering_ce(&mut rows, &mut pay, made, CE_ROUTINE, 0, i as u32);
+        want.push((2 * i + 1, made, CE_ROUTINE));
+    }
+    // Also a Cause::Create move sharing the same template.
+    let cslot = count as u32;
+    let inc = g.regions().slots[cslot as usize].incarnation;
+    let made_c = gx_state::store::ObjRef {
+        slot: cslot as u16,
+        incarnation: zone::next_incarnation(inc),
+    }
+    .to_u32();
+    rows.push(Event::zone_move(0, cslot, pack_dest(bf, Pos::Bottom), Cause::Create).with_b(1))
+        .unwrap();
+    push_entering_ce(&mut rows, &mut pay, made_c, CE_ROUTINE, 0, count as u32);
+    want.push((2 * count + 1, made_c, CE_ROUTINE));
+
+    let (f1, dec1) = suspend_and_load(&mut *g, &mut *d, &mut *x, &rows, &pay);
+    assert_eq!(dec1.res, Ok((7, 0)));
+    assert_eq!(ce_scopes(&dec1), want);
+
+    // Store the loaded batch+staging into a second frame and read it again.
+    let (mut ev2, mut app2) = (*dec1.ev, *dec1.app);
+    let mut rows2 = Rows::over(ReplBuf {
+        ev: &mut ev2,
+        applied: &mut app2,
+    });
+    rows2.n = dec1.n;
+    rows2.result = dec1.result;
+    let (f2, dec2) = suspend_and_load(&mut *g, &mut *d, &mut *x, &rows2, &dec1.staging);
+    assert_eq!(dec2.res, Ok((7, 0)));
+    assert_eq!(f1.size, f2.size, "re-suspended frame keeps deduped size");
+    assert_eq!(ce_scopes(&dec2), want);
+}
+
+#[test]
+fn entering_ce_apnap_and_standalone_preserve_scope_n2_and_n4() {
+    check_apnap_keeps_own_creature(setup_n2);
+    check_apnap_keeps_own_creature(setup_n4);
+    check_two_moves_then_effect_of_first(setup_n2);
+    check_two_moves_then_effect_of_first(setup_n4);
+}
+
+#[test]
+fn entering_ce_read_store_read_and_28_creatures_n2_and_n4() {
+    use gx_state::event::emit::RECORD_WORDS;
+
+    // 28 creatures at 4 seats (392 > MAX_PAY = 256) and 21+1 = 22 at 2 seats (308 > MAX_PAY).
+    check_read_store_read_again(setup_n4, 27);
+    check_read_store_read_again(setup_n2, 21);
+
+    // Valid main batch at 2 seats: 18 standalone entering CeAdd rows (252 <= 256)
+    // must fit n2's 320-word staging without leaking extra copies.
+    let (mut g, mut d, mut x) = setup_n2(0);
+    let bf = zone::battlefield(n2::N);
+    let (mut ev_buf, mut app_buf) = ([Event::ZERO; MAX_ROWS], [repl_index::EMPTY; MAX_ROWS]);
+    let mut rows = Rows::over(ReplBuf {
+        ev: &mut ev_buf,
+        applied: &mut app_buf,
+    });
+    let mut pay = Vec::new();
+    let other = spawn_gy(&mut *g, &mut *d, 0, 0);
+    rows.push(Event::zone_move(0, other.to_u32(), pack_dest(bf, Pos::Bottom), Cause::Effect))
+        .unwrap();
+    let mut want = Vec::new();
+    for i in 0..18usize {
+        let r = spawn_gy(&mut *g, &mut *d, 1, (i + 1) as u32);
+        let made = made_of(r);
+        push_entering_ce(&mut rows, &mut pay, made, CE_ROUTINE, 1, i as u32);
+        want.push((i + 1, made, CE_ROUTINE));
+    }
+    assert_eq!(pay.len(), 18 * RECORD_WORDS);
+    let (_, dec) = suspend_and_load(&mut *g, &mut *d, &mut *x, &rows, &pay);
+    assert_eq!(dec.res, Ok((7, 0)));
+    assert_eq!(ce_scopes(&dec), want);
+}
+
+#[test]
+fn corrupt_entering_ce_offsets_return_bad_frame() {
+    use gx_state::event::emit::RECORD_WORDS;
+
+    let (mut g, mut d, mut x) = setup_n4(0);
+    let bf = zone::battlefield(n4::N);
+    let a = spawn_gy(&mut *g, &mut *d, 0, 0);
+    let b = spawn_gy(&mut *g, &mut *d, 0, 1);
+    let (mut ev_buf, mut app_buf) = ([Event::ZERO; MAX_ROWS], [repl_index::EMPTY; MAX_ROWS]);
+    let mut rows = Rows::over(ReplBuf {
+        ev: &mut ev_buf,
+        applied: &mut app_buf,
+    });
+    let mut pay = Vec::new();
+    rows.push(Event::zone_move(0, a.to_u32(), pack_dest(bf, Pos::Bottom), Cause::Effect))
+        .unwrap();
+    push_entering_ce(&mut rows, &mut pay, made_of(a), CE_ROUTINE, 0, 0);
+    rows.push(Event::zone_move(0, b.to_u32(), pack_dest(bf, Pos::Bottom), Cause::Effect))
+        .unwrap();
+    push_entering_ce(&mut rows, &mut pay, made_of(b), CE_ROUTINE, 0, 1);
+
+    let at = rframe::suspend_entry::<NoJournal, (), _>(&mut *g, &mut *d, &mut (), &rows, 7, &pay)
+        .unwrap();
+    let f = frame_ref(&mut *g, &mut *d, &mut *x, at);
+    let o = RefOff::at(n4::S);
+    let row3_off = f.at as usize + o.rows() + 3 * 16;
+
+    // 1. Out-of-bounds offset (ev.a == RECORD_WORDS == p) -> BadFrame.
+    let mut g1 = g.clone();
+    let bad_ev = Event::from_bytes(g1.frames[row3_off..row3_off + 16].try_into().unwrap())
+        .with_a(RECORD_WORDS as u32);
+    g1.frames[row3_off..row3_off + 16].copy_from_slice(&bad_ev.to_bytes());
+    let dec = run_one(&mut *g1, &mut *d, &mut *x, f, n4::S, false, rframe::load);
+    assert_eq!(dec.res, Err(StepError::BadFrame(f.at)));
+
+    // 2. Overflowing offset (ev.a == u32::MAX) -> BadFrame.
+    let mut g2 = g.clone();
+    let bad_ev = Event::from_bytes(g2.frames[row3_off..row3_off + 16].try_into().unwrap())
+        .with_a(u32::MAX);
+    g2.frames[row3_off..row3_off + 16].copy_from_slice(&bad_ev.to_bytes());
+    let dec = run_one(&mut *g2, &mut *d, &mut *x, f, n4::S, false, rframe::load);
+    assert_eq!(dec.res, Err(StepError::BadFrame(f.at)));
+
+    // 3. Sharing row with no preceding ZoneMove -> BadFrame.
+    let mut g3 = g.clone();
+    let row0_off = f.at as usize + o.rows();
+    let row2_off = f.at as usize + o.rows() + 2 * 16;
+    let noop = Event::draw(7, 0, 0).to_bytes();
+    g3.frames[row0_off..row0_off + 16].copy_from_slice(&noop);
+    g3.frames[row2_off..row2_off + 16].copy_from_slice(&noop);
+    let dec = run_one(&mut *g3, &mut *d, &mut *x, f, n4::S, false, rframe::load);
+    assert_eq!(dec.res, Err(StepError::BadFrame(f.at)));
+}
+
+struct CopyBook;
+
+impl gx_view::ce::part::Program for CopyBook {
+    fn face(&self, card: u16, _: u8) -> gx_view::ce::part::Face {
+        gx_view::ce::part::Face {
+            types: gx_compile::layout::types::CREATURE,
+            power: if card == 2 { 0 } else { 2 },
+            toughness: if card == 2 { 0 } else { 2 },
+            name: u32::from(card),
+            ..gx_view::ce::part::Face::default()
+        }
+    }
+    fn statics(&self, _: u16, _: u8) -> &[gx_view::ce::part::Static] {
+        &[]
+    }
+    fn entry(&self, card: u16, _: u8) -> gx_prog::enter::Entry {
+        use gx_prog::enter::Entry;
+        use gx_prog::filter::Filter;
+        use gx_prog::spell::{Cond, cond};
+        if card == 2 {
+            Entry {
+                copy: Cond {
+                    kind: cond::COUNT,
+                    filter: Filter::ANY,
+                    ..Cond::NONE
+                },
+                ..Entry::NONE
+            }
+        } else {
+            Entry::NONE
+        }
+    }
+    fn has_entries(&self) -> bool {
+        true
+    }
+}
+
+/// CR 611.2e, 614.12, 707.2: two creatures enter at once with the same entering
+/// `CeAdd` and one enters as a copy; `copy_staged` must place the copy record
+/// after the expanded staging, never overwriting the other creature's effect.
+#[test]
+fn two_entering_creatures_one_copies_other_keeps_its_effect() {
+    use gx_core::act::{self, Acted};
+    use gx_core::control::{DecisionKind, Outcome, apply, step};
+
+    let (mut g, mut d, mut x) = setup_n4(0);
+    let bf = zone::battlefield(n4::N);
+    let gy = zone::graveyard(0);
+    let spawn = |g: &mut n4::Store, d: &mut n4::Derived, card: u16, z: u8, slot: u32| {
+        let ev = Event::zone_move(0, slot, pack_dest(z, Pos::Bottom), Cause::Create)
+            .with_b(u32::from(card));
+        emit::<NoJournal, (), _>(g, d, &mut (), &ev, &[]).expect("spawn")
+    };
+    let _bear = spawn(&mut g, &mut d, 1, bf, 0);
+    let clone = spawn(&mut g, &mut d, 2, gy, 1);
+    let other = spawn(&mut g, &mut d, 3, gy, 2);
+    let (made_clone, made_other) = (made_of(clone), made_of(other));
+
+    let (mut ev_buf, mut app_buf) = ([Event::ZERO; MAX_ROWS], [repl_index::EMPTY; MAX_ROWS]);
+    let mut rows = Rows::over(ReplBuf {
+        ev: &mut ev_buf,
+        applied: &mut app_buf,
+    });
+    let mut pay = Vec::new();
+    rows.push(Event::zone_move(0, clone.to_u32(), pack_dest(bf, Pos::Bottom), Cause::Effect))
+        .unwrap();
+    push_entering_ce(&mut rows, &mut pay, made_clone, CE_ROUTINE, 0, 0);
+    rows.push(Event::zone_move(0, other.to_u32(), pack_dest(bf, Pos::Bottom), Cause::Effect))
+        .unwrap();
+    push_entering_ce(&mut rows, &mut pay, made_other, CE_ROUTINE, 0, 1);
+
+    let mut pcx = PullCx::new(&CopyBook, &mut *x);
+    let acted = act::act::<NoJournal, (), _>(
+        &mut *g,
+        &mut *d,
+        &mut (),
+        &mut pcx,
+        rows.rows(),
+        &[],
+        &pay,
+    )
+    .expect("act");
+    assert!(matches!(acted, Acted::Suspended { .. }), "clone asks copy choice");
+
+    let mut src = StoreRng;
+    let mut env = Env::new(&mut src, &CopyBook, &mut *x);
+    let Outcome::Decision(dec) =
+        step::<NoJournal, (), _, _>(&mut *g, &mut *d, &mut (), &mut env).expect("step")
+    else {
+        panic!("expected copy choice");
+    };
+    assert_eq!(dec.kind, DecisionKind::Choose);
+    let _ = apply::<NoJournal, (), _, _>(&mut *g, &mut *d, &mut (), &mut env, dec.tag, 1)
+        .expect("apply copy choice");
+
+    let live: Vec<_> = (0..g.ce.len())
+        .filter(|&k| !zone::bit(&g.ce_free, k))
+        .map(|k| (g.ce[k].scope, g.ce[k].routine))
+        .collect();
+    assert!(
+        live.contains(&(made_other, CE_ROUTINE)),
+        "second creature lost its entering effect (live CEs: {live:?})"
+    );
+    assert!(
+        live.contains(&(made_clone, CE_ROUTINE)),
+        "copying creature lost its entering effect (live CEs: {live:?})"
+    );
+    assert!(
+        live.iter().any(|&(s, r)| s == made_clone && r != CE_ROUTINE),
+        "copying creature missing its copy effect (live CEs: {live:?})"
+    );
 }
