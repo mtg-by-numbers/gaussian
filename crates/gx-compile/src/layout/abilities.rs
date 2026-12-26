@@ -326,6 +326,7 @@ pub(super) fn abilities<'a>(
                     if split.is_some() && !r.mana {
                         return Err("engine:mana choice outside an ability".into());
                     }
+                    r.mana_with_prev = split.is_some() && row.abilities.len() > a0;
                     if let Some(key) = shared_once {
                         for l in &mut r.legs {
                             if l.kind == spell::leg::ONCE_PER_TURN

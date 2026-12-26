@@ -446,13 +446,13 @@ fn a_source_tapped_and_given_up_had_its_other_ability_begun() {
     }
 }
 
-/// Obj 0 has "{2}: add {W}" and the same for each other color, or one ability for any color: Row 0 is all of
-/// them, which does not say which, and Row 1 the one that is announced now. Obj 1 has "{B}, {T}, sacrifice Obj 0: add {C}{C}{C}". The pool is
-/// {C}{C}{C} and the cost {W}{2}. With black announced now it is paid: {B}, then white is begun, then Obj 0 is
-/// given up. With white announced now black would have to be made inside it. One ability is not begun again
-/// before it has resolved (CR 605.3c), and two can be.
+/// Obj 0 has "{2}: add one mana of any color" (one printed ability): Row 0 is its shared row and Row 1
+/// is the colour announced now. Obj 1 has "{B}, {T}, sacrifice Obj 0: add {C}{C}{C}". The pool is
+/// {C}{C}{C} and the cost {W}{2}. With black announced now it is paid: {B} resolves, then white is begun,
+/// then Obj 0 is given up. With white announced now black would have to be made inside it, which CR 605.3c
+/// forbids.
 #[test]
-fn an_ability_that_shares_a_row_with_one_under_way_is_not_known() {
+fn an_ability_that_shares_a_row_with_one_under_way_is_forbidden() {
     let mut seat = Seat::NONE;
     seat.objs = 2;
     seat.field = 0b11;
@@ -492,7 +492,7 @@ fn an_ability_that_shares_a_row_with_one_under_way_is_not_known() {
     };
     assert!(state.add(w_word(C, 3)));
     let play = empty_play([1, 0, 0, 0, 0, 0, 0, 2]);
-    for (ty, says) in [(W, Answer::Limit(Why::Open)), (B, Answer::Yes)] {
+    for (ty, says) in [(W, Answer::No), (B, Answer::Yes)] {
         seat.add[1] = Yield {
             mask: 1 << ty,
             ..seat.add[0]

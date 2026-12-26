@@ -234,6 +234,9 @@ macro_rules! forward_program {
         fn prints_zero_mana(&$s, routine: u16) -> bool {
             $inner.prints_zero_mana(routine)
         }
+        fn mana_with_prev(&$s, routine: u16) -> bool {
+            $inner.mana_with_prev(routine)
+        }
         fn has_run_words(&$s) -> bool {
             $inner.has_run_words()
         }

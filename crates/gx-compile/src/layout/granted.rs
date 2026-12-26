@@ -204,8 +204,10 @@ pub(crate) fn grant_all(
                     let shared_once = 0x8100u16 | (base as u16 & 0x00FF);
                     split
                         .into_iter()
-                        .map(|(c, b, id)| {
+                        .enumerate()
+                        .map(|(idx, (c, b, id))| {
                             let mut r = ability_row(&c, limits, &b, st, id)?;
+                            r.mana_with_prev = idx > 0;
                             for l in &mut r.legs {
                                 if l.kind == gx_prog::spell::leg::ONCE_PER_TURN
                                     || l.kind == gx_prog::spell_legs::ONCE_EVER
@@ -336,12 +338,15 @@ fn same_row(own: &AbilityRow, g: &AbilityRow) -> bool {
         divide,
         any_player,
         zero_mana,
+        mana_with_prev,
         tally,
         created,
         copy_excepts,
         copy_names,
         watches,
     } = g;
+    // Every shared row has `*tap`, so it can never be begun twice before resolving (CR 605.3c).
+    let _ = mana_with_prev;
     let clean = *mana
         && *tap
         && targets.is_empty()

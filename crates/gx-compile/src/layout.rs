@@ -126,6 +126,9 @@ pub struct AbilityRow {
     pub any_player: bool,
     /// Its cost prints a mana part that is `{0}` (CR 118.5, 602.1a; `Program::prints_zero_mana`).
     pub zero_mana: bool,
+    /// It is one printed ability with the ability before it: a choice of mana
+    /// types split into one ability per type (CR 106.1, 605.3c; `Program::mana_with_prev`).
+    pub mana_with_prev: bool,
     /// The tallies its routine compares with a constant (`Compiled::tally`).
     pub tally: Box<gx_prog::spell::tally::Clamp>,
     /// The shields this ability's resolution creates (CR 615.1, 615.3;

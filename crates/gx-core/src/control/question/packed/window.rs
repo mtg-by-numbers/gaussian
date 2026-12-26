@@ -212,7 +212,7 @@ impl Window {
         (slot, i): (u16, u8),
     ) -> Result<Answer, Left> {
         let mut under = self.under.iter().take(self.n);
-        if under.any(|u| (u.slot, u.ability) == (slot, i)) {
+        if under.any(|u| u.slot == slot && same_printed(cx, slot, u.ability, i)) {
             // It is not begun again before it has resolved (CR 605.3c).
             return Ok(Answer::No);
         }
@@ -227,8 +227,6 @@ impl Window {
         if rows == 0 {
             return self.plain(cx, slot, i);
         }
-        // Inside an ability that came from the same row nobody knows whether it may be begun.
-        let vague = begun.beside.iter().any(|b| b & mine.beside != 0);
         let dear = |k: usize| b.seat.row.get(k).is_some_and(|r| r.fee != 0);
         let mut first = Some(First { rows, with: 0 });
         if (0..64).any(|k| rows >> k & 1 != 0 && dear(k)) {
@@ -237,11 +235,12 @@ impl Window {
             *under.get_mut(self.n).ok_or(Left::Room)? = me;
         }
         let under = under.get(..begun.n).unwrap_or(&[]);
-        let of = (self.seat, self.of);
-        match ask_next(cx, of, &b, (&begun.next(first), under))? {
-            Answer::Yes if vague => Ok(Answer::Limit(Why::Open)),
-            told => Ok(told),
-        }
+        Ok(ask_next(
+            cx,
+            (self.seat, self.of),
+            &b,
+            (&begun.next(first), under),
+        )?)
     }
 
     /// A source that has no rows: it is only tapped, for units that are in the plain mana.
@@ -460,6 +459,23 @@ pub(super) fn begun<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         out.push(mine)?;
     }
     Ok(out)
+}
+
+/// Whether abilities `a` and `b` of `slot` are halves of one printed ability
+/// (`Program::mana_with_prev`, CR 605.3c).
+fn same_printed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    a: u8,
+    b: u8,
+) -> bool {
+    let (lo, hi) = (a.min(b), a.max(b));
+    let prog = cx.env.derive.prog;
+    lo == hi
+        || (lo..hi).all(|k| {
+            activate::ability_of(cx.g, &*cx.d, prog, slot, k + 1)
+                .is_some_and(|ab| prog.mana_with_prev(ab.effect.routine))
+        })
 }
 
 /// The rows of one ability, a bit each.

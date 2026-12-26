@@ -28,21 +28,12 @@ pub fn answer_from(ask: &Ask, from: &[Place], most: usize) -> Option<Slow> {
     let mut t = Try {
         ask,
         given: from.iter().map(|p| p.1.len()).max().unwrap_or(0),
-        one: from.iter().flat_map(|p| p.1.clone()).collect(),
         seen: BTreeSet::new(),
         most,
         open: helps_open(ask),
         lost: false,
-        loose: false,
-        limits: false,
     };
-    let mut paid = t.from(from);
-    if !paid && t.limits && !t.lost {
-        // Nobody can say whether a row of several types is one ability.
-        (t.loose, t.seen) = (true, BTreeSet::new());
-        t.open |= t.from(from);
-        paid = false;
-    }
+    let paid = t.from(from);
     if t.lost {
         return None;
     }
@@ -61,12 +52,6 @@ pub fn alone(seat: &Seat, r: &Row) -> bool {
         && r.own() == Goes::Stays
         && (!counts(r) || seat.turns >> (r.cell - 1) & 1 != 0)
         && (r.fee != 0 || r.flags & flag::OPEN != 0)
-}
-
-/// Whether `r` may stand for several abilities, one for each type.
-pub fn several(seat: &Seat, r: &Row) -> bool {
-    let types = seat.adds(r).map_or(0, |y| y.mask & 63);
-    r.flags & flag::OPEN != 0 || types.count_ones() > 1
 }
 
 /// Whether `r` counts on something: uses left this turn, or counters on its source.
@@ -133,16 +118,10 @@ struct Try<'a> {
     ask: &'a Ask<'a>,
     /// How many abilities were under way at the start.
     given: usize,
-    /// Their rows.
-    one: Vec<u8>,
     seen: BTreeSet<Vec<u32>>,
     most: usize,
     open: bool,
     lost: bool,
-    /// Whether a row of several types is as many abilities.
-    loose: bool,
-    /// Whether that made a difference.
-    limits: bool,
 }
 
 /// A position and the abilities that are begun and not paid for yet, the last one inside the others.
@@ -297,12 +276,7 @@ impl Try<'_> {
             let of = |r: &Row| (r.obj, r.ability);
             let mut inside = begun.iter().map(|&b| &seat.rows()[usize::from(b)]);
             if inside.any(|b| of(b) == of(r)) {
-                // What is under way from the start is one ability, whatever its row may stand for.
-                let vague = several(seat, r) && !self.one.contains(&i);
-                self.limits |= vague;
-                if !self.loose || !vague {
-                    continue;
-                }
+                continue;
             }
             self.open |= uses(ask, s, r, &mut next);
             let there = s.field >> r.obj & 1 != 0;

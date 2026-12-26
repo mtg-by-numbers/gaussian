@@ -1067,16 +1067,14 @@ fn an_ability_with_a_cost_of_its_own_can_be_finished_when_it_is_listed() {
     hold(&found, known::OWN);
 }
 /// CR 605.3c forbids only the same ability before it has resolved: one of a source can be begun and pay while
-/// another that costs the same is under way (CR 601.2g, 602.2b). Of two in the order of their types the engine
-/// does not know that they are two: each is listed, and one inside the other as the older tests say.
+/// another printed ability that costs the same is under way (CR 601.2g, 602.2b), even when the two stand in
+/// the order of their types (`SCRIBE`).
 #[test]
 fn two_abilities_of_one_source_are_under_way_together() {
     let mut found = vec![];
     for (source, cost) in [("SCRIBE", (1, 1, 0, 0)), ("MONK", (1, 1, 0, 0)), ("CLERK", (2, 0, 0, 0))] {
         for cards in [[source, "LENS", "LENS"], ["LENS", "LENS", source]] {
-            let mut now = walk(&cards.map(at), &STARTS[0], Mode::Plain, cost).found;
-            now.retain(|f| source != "SCRIBE" || f.kind != "HIDDEN" || f.path.is_empty());
-            found.extend(now);
+            found.extend(walk(&cards.map(at), &STARTS[0], Mode::Plain, cost).found);
         }
     }
     hold(&found, &[]);

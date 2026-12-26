@@ -262,7 +262,7 @@ impl Met {
     /// Whether two mana abilities may have been counted with one permanent for both (CR 118.3).
     #[inline]
     pub(crate) const fn taps_twice(&self) -> bool {
-        self.helpers == u8::MAX && self.taps_again()
+        self.helpers == u8::MAX && !self.triggers && self.seen.is_some()
     }
     /// The slots a leg looked at, when [`Self::taps_again`].
     pub(crate) fn alts(&self) -> Option<&[u32; SLOT_WORDS]> {

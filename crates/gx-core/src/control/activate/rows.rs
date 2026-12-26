@@ -90,6 +90,8 @@ struct Way {
     /// Its effect gives a player life besides the mana: automatic payment leaves that to the player,
     /// so it is no plain mana.
     more: bool,
+    /// It is one printed ability with the ability before it (`Program::mana_with_prev`; CR 605.3c).
+    with_prev: bool,
 }
 
 /// The ways to use one object.
@@ -254,12 +256,14 @@ fn one_way<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let add = add.filter(|_| !open).unwrap_or_default();
     let rest = false;
+    let with_prev = cx.env.derive.prog.mana_with_prev(ab.effect.routine);
     Ok(Some(Way {
         row,
         add,
         fee,
         rest,
         more,
+        with_prev,
     }))
 }
 
@@ -349,6 +353,7 @@ impl Ways {
             fee: Seat::NONE.fee[0],
             rest: false,
             more: false,
+            with_prev: false,
         }; WAYS],
         n: 0,
     };
@@ -357,12 +362,14 @@ impl Ways {
         self.way.get(..self.n).unwrap_or(&[])
     }
 
-    /// Adds `w`, or gives the way before it one more type to choose from: abilities one after the
-    /// other that differ in the type alone, in the order of the types, are one choice of the player
-    /// ([`Row::ability`]).
+    /// Adds `w`, or gives the way before it one more type to choose from: halves of one printed
+    /// ability (`Program::mana_with_prev`), or abilities with no mana cost (which never wait under
+    /// CR 605.3c), that differ in the type alone in the order of the types, are one choice of the
+    /// player ([`Row::ability`]).
     fn push(&mut self, b: &mut Built, w: Way) {
         let last = self.n.checked_sub(1).and_then(|i| self.way.get_mut(i));
         if let Some(l) = last
+            && (w.with_prev || w.fee == Fee::default())
             && !(l.rest || w.rest)
             && w.row.flags & flag::OPEN == 0
             && (l.fee, l.more) == (w.fee, w.more)

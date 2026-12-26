@@ -275,3 +275,26 @@ fn encore_at_its_own_mana_cost_is_a_granted_graveyard_row() {
     let printed = compile(&creature(vec![encore()]), &st);
     assert_eq!(printed.err().as_deref(), Some("engine:encore cost"));
 }
+
+/// CR 106.1, 605.3c: a split choice-of-colour mana ability (printed or granted)
+/// marks every row past its first with `mana_with_prev`, while distinct printed
+/// mana abilities stay unmarked.
+#[test]
+fn split_mana_ability_marks_mana_with_prev_only_within_one_printed_ability() {
+    let st = Subtypes::default();
+    let card = creature(vec![
+        any_colour(Limits::default()),
+        tap_ability(true),
+        tap_ability(true),
+    ]);
+    let r = compile(&card, &st).expect("compiles");
+    let marks: Vec<bool> = r.abilities.iter().map(|a| a.mana_with_prev).collect();
+    assert_eq!(marks, vec![false, true, true, true, true, false, false]);
+
+    let granter = creature(vec![Ability::Static(creatures_have(any_colour(
+        Limits::default(),
+    )))]);
+    let r = compile(&granter, &st).expect("compiles");
+    let marks: Vec<bool> = r.abilities.iter().map(|a| a.mana_with_prev).collect();
+    assert_eq!(marks, vec![false, true, true, true, true]);
+}

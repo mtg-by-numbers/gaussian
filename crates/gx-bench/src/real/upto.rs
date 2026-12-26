@@ -98,6 +98,21 @@ pub fn zero_mana_of(rows: &[Row], routine: u16) -> bool {
     k.and_then(row).is_some_and(|a| a.zero_mana)
 }
 
+/// Whether the activated mana ability whose routine is `routine` among `rows` is one printed
+/// ability with the one before it (`Program::mana_with_prev`; CR 106.1, 605.3c): false for any
+/// other routine.
+pub fn mana_with_prev_of(rows: &[Row], routine: u16) -> bool {
+    let row = |k: u16| {
+        rows.get(usize::from(k / 8).checked_sub(1)?)?
+            .abilities
+            .get(usize::from(k % 8))
+    };
+    let k = routine
+        .checked_sub(ABILITIES)
+        .filter(|_| trigger_split(routine).is_none());
+    k.and_then(row).is_some_and(|a| a.mana_with_prev)
+}
+
 /// Whether some spell or activated ability among `rows` has a run word
 /// (`Program::has_run_words`; CR 601.2c, 107.3a).
 pub fn any_run_word(rows: &[Row]) -> bool {
@@ -139,6 +154,9 @@ macro_rules! count_methods {
         }
         fn prints_zero_mana(&$s, r: u16) -> bool {
             $crate::real::upto::zero_mana_of(&$s.rows, r)
+        }
+        fn mana_with_prev(&$s, r: u16) -> bool {
+            $crate::real::upto::mana_with_prev_of(&$s.rows, r)
         }
         fn has_run_words(&$s) -> bool {
             $s.runs
