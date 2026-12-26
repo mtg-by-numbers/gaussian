@@ -17,25 +17,11 @@
 use super::{Build, NIL, ReplDef, class, entry_of, filter, flags, routine};
 use crate::ce::part::Program;
 use crate::derive::{DeriveError, Facts};
+pub use gx_prog::repl::rebound::*;
 use gx_state::event::EventKind;
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::{self, ZoneClass, status};
-
-/// The qualifier row of a spell's move as it resolves (CR 608.2n): cause
-/// `Resolve`; `gx-core::replace::qual` also reads the move's `b`, nonzero for
-/// a spell that did not resolve (CR 608.2b).
-pub const RESOLVED: u8 = 9;
-
-/// The qualifier rows of a move from a graveyard, and from a library, any
-/// cause ("cards in graveyards can't enter", CR 614.17d):
-/// `gx-core::replace::qual` reads the move's from-zone.
-pub const FROM_GRAVEYARD: u8 = 13;
-/// See [`FROM_GRAVEYARD`].
-pub const FROM_LIBRARY: u8 = 14;
-
-/// The [`routine::MADNESS`] argument that makes the entry rebound's.
-pub const ARG: u16 = 1;
 
 /// Exec zone code of a hand (`gx_core::exec::zone_code::HAND`) plus one, the
 /// value of the cast-from fact of a spell cast from a hand.

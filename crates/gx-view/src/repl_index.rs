@@ -61,15 +61,9 @@ pub mod chance;
 pub mod commander;
 mod counters;
 mod defs;
-pub mod drawn;
-pub mod energy;
 pub mod everywhere;
-pub mod less;
 pub mod permanent;
-pub mod program;
-pub mod put_counters;
 pub mod rebound;
-pub mod reflex;
 mod same;
 pub mod skip_step;
 pub mod unearth;
@@ -80,7 +74,15 @@ pub use commander::{commander_draw_def, commander_drawable};
 pub use counters::defs_of as counter_defs;
 pub use counters::{finality_def, shield_damage_def, shield_destroy_def};
 pub use defs::defs;
+pub use gx_prog::repl::{
+    class, drawn, filter, flags, less, program, put_counters, reflex, routine,
+};
 pub use unearth::{unearth_def, unearth_here};
+
+/// The qualifier row of a replacement of getting energy (`gx_prog::repl::qual::ENERGY`).
+pub mod energy {
+    pub use gx_prog::repl::qual::ENERGY as QUAL;
+}
 
 /// This view's id in derive's dependency order (D4).
 pub const ID: ViewId = ViewId::ReplIndex;
@@ -117,242 +119,12 @@ pub type Bits = [u64; MAX_E.div_ceil(64)];
 /// The empty set.
 pub const EMPTY: Bits = [0; MAX_E.div_ceil(64)];
 
-/// CR 616.1 replacement classes, the entry's 3-bit `class` (07 "Decisions").
-pub mod class {
-    /// "Can't" effects: they win over every replacement (CR 614.17c).
-    pub const CANT: u8 = 0;
-    /// Control of an entering object (CR 616.1b).
-    pub const CONTROL: u8 = 1;
-    /// Copy effects on an entering object (CR 616.1c).
-    pub const COPY: u8 = 2;
-    /// Back face up on entering (CR 616.1d).
-    pub const BACK_FACE: u8 = 3;
-    /// Every other replacement and prevention effect (CR 616.1e).
-    pub const OTHER: u8 = 4;
-}
-
-/// The entry's 5-bit `flags` (07-repl-entry.toml).
-pub mod flags {
-    /// The affected player or controller may decline it.
-    pub const OPTIONAL: u8 = 1;
-    /// A prevention effect (CR 615).
-    pub const PREVENTION: u8 = 2;
-    /// Ends after one use (CR 615.8).
-    pub const ONCE: u8 = 4;
-    /// Sourced by the rules, not an object.
-    pub const RULES: u8 = 8;
-    /// An ETB replacement of the entering object itself (CR 614.12).
-    pub const ETB: u8 = 16;
-}
-
-/// Entry routines: until gx-prog carries replacement routines, `routine` is a
-/// built-in rewrite, `form << 12 | arg`; gx-core `replace` interprets it.
-pub mod routine {
-    /// No rewrite (an entry with no routine never applies).
-    pub const NONE: u8 = 0;
-    /// Drop the event: a skip or a "can't" (CR 614.10, 614.17).
-    pub const DROP: u8 = 1;
-    /// Prevent `arg` of the amount, `0xFFF` = all (CR 615.1).
-    pub const PREVENT: u8 = 2;
-    /// Multiply the amount by `arg` (modified event, CR 614.1a).
-    pub const MULTIPLY: u8 = 3;
-    /// Add `arg` to the amount (modified event).
-    pub const ADD: u8 = 4;
-    /// Send a `ZoneMove` to zone code `arg` instead (gx-core `exec::zone_code`; CR 614.1a).
-    pub const REDIRECT: u8 = 5;
-    /// Instead, `arg` copies of the event (CR 614.1a, "instead" form).
-    pub const REPEAT: u8 = 6;
-    /// Instead, the affected seat gains `arg` life ("instead" form).
-    pub const GAIN_INSTEAD: u8 = 7;
-    /// A shield row's use: prevent up to the row's remaining amount and
-    /// stage a `ShieldUse` with the amount used (CR 615.7; 07 "Shields").
-    pub const SHIELD: u8 = 8;
-    /// A regeneration shield row's use: replace destruction (`ZoneMove`
-    /// cause `Destroy`) with `Tap`, `ClearDamage`, `RemoveFromCombat` (when
-    /// attacking or blocking) and `ShieldUse` (CR 614.8, 701.19; 07 "Shields").
-    pub const REGENERATE: u8 = 9;
-    /// Send a battlefield-to-graveyard `ZoneMove` to exile instead, and stage
-    /// the creation of the token `Program::repl_token(source card, arg)` under
-    /// the source's controller, as part of the same modified event
-    /// (CR 614.1a, 614.6, 111.1). `arg` is the source card's rider index.
-    pub const EXILE_RIDER: u8 = 10;
-    /// Remove one counter of kind `arg` from the affected object instead of the
-    /// event: the rules entry of a counter that replaces what would happen to
-    /// its permanent (CR 122.1c shield: damage and destruction).
-    pub const COUNTER_INSTEAD: u8 = 11;
-    /// The zone-replacement lane's rewrites, by `arg` (gx-core `replace::zone_redirect`;
-    /// CR 614.1a, 614.1c, 401.3, 701.24): the move to the owner's library with
-    /// the library shuffled after it (`0`; `1`: the object revealed first), or
-    /// the entering object tapped (`2`).
-    pub const ZONE_REPL: u8 = 12;
-    /// A discard of a card with madness (CR 702.35a): the move goes to exile
-    /// instead, and gx-core `replace` marks the exiled card so its madness
-    /// trigger pends (`trigger::madness`). `arg` is unused.
-    pub const MADNESS: u8 = 13;
-    /// A [`SHIELD`] whose prevention carries a rider (CR 615.5): right after the
-    /// use, the shield's controller gains life equal to the amount it prevented
-    /// (`arg` unused). gx-core `replace::rider` stages the gain.
-    pub const SHIELD_GAIN: u8 = 14;
-    /// Umbra armor (CR 702.89a, 614.1a): replace destruction (`ZoneMove` cause
-    /// `Destroy`) of the enchanted permanent with `ClearDamage` on it and
-    /// `ZoneMove` (`Cause::Destroy`) on the source Aura (`arg` 0); `arg` 1 and 2
-    /// are damage redirects (`repl_index::permanent`, CR 614.9).
-    pub const UMBRA_ARMOR: u8 = 15;
-    /// "All" for [`PREVENT`].
-    pub const ALL: u16 = 0xFFF;
-    pub use super::everywhere::DREDGE;
-    /// The bits of a [`REPEAT`] argument that make it a token rider: no copy
-    /// count reaches them (a `u8`). The rest of the argument is the source
-    /// card's rider index, as for [`EXILE_RIDER`].
-    pub const TOKEN_MASK: u16 = 0xC00;
-    /// A [`REPEAT`] argument that adds the token `Program::repl_token(source
-    /// card, index)` to a creation row ("plus an additional token", CR 614.1a).
-    pub const TOKEN_PLUS: u16 = 0x800;
-    /// A [`REPEAT`] argument that makes a creation row that token instead ("that
-    /// many ... instead", CR 614.1a).
-    pub const TOKEN_SWAP: u16 = 0xC00;
-    /// With [`TOKEN_PLUS`]: the rider adds one token for each creation row the
-    /// entry meets in the batch (`that many`, CR 614.1a), not one. The rider
-    /// index is the bits below it.
-    pub const TOKEN_THAT_MANY: u16 = 0x200;
-    /// The bits of a token rider's argument that are the rider index.
-    pub const TOKEN_INDEX: u16 = 0x1FF;
-    /// [`TOKEN_SWAP`] with [`TOKEN_THAT_MANY`]: "instead create one of each" of several faces,
-    /// one replacement effect (CR 614.1a, 614.5). The row becomes the first face, and one token
-    /// of every other face is added to it. The low six bits are the rider index of the first
-    /// face, the three above them how many faces follow it.
-    pub const TOKEN_EACH: u16 = TOKEN_SWAP | TOKEN_THAT_MANY;
-    /// The bits of a [`TOKEN_EACH`] argument above the first face's rider index.
-    pub const EACH_MORE: u16 = 6;
-    /// The rider index of the first face of routine id `id` and how many follow it, when it is
-    /// a [`TOKEN_EACH`] rider.
-    pub const fn each_faces(id: u16) -> Option<(u16, u16)> {
-        let (at, low) = (arg(id) & TOKEN_INDEX, (1 << EACH_MORE) - 1);
-        if is_token_rider(id) && arg(id) & TOKEN_EACH == TOKEN_EACH {
-            Some((at & low, at >> EACH_MORE))
-        } else {
-            None
-        }
-    }
-    /// Whether routine id `id` is a [`REPEAT`] token rider.
-    pub const fn is_token_rider(id: u16) -> bool {
-        form(id) == REPEAT && arg(id) & 0x800 != 0
-    }
-
-    /// The routine id of `form` with `arg` (12 bits).
-    pub const fn code(form: u8, arg: u16) -> u16 {
-        (form as u16) << 12 | (arg & 0xFFF)
-    }
-    /// The form of a routine id.
-    pub const fn form(id: u16) -> u8 {
-        (id >> 12) as u8
-    }
-    /// The argument of a routine id.
-    pub const fn arg(id: u16) -> u16 {
-        id & 0xFFF
-    }
-}
-
-/// Affected and source filters: until `gx-prog::filter` reads `chars`, a
-/// filter id is one of these relations to the entry's source.
-pub mod filter {
-    /// Anything.
-    pub const ANY: u16 = 0;
-    /// The source object itself.
-    pub const SELF: u16 = 1;
-    /// The source's controller, the player alone (CR 615.1, 120.3); only an
-    /// entering permanent's own counters read it as an object that player
-    /// controls (CR 614.1c). See [`YOUR_OBJECT`].
-    pub const YOU: u16 = 2;
-    /// A player other than the source's controller, or their object.
-    pub const OPPONENT: u16 = 3;
-    /// A nontoken creature a player other than the source's controller
-    /// controls (CR 111.1, 205.2, 109.4).
-    pub const OPPONENT_NONTOKEN_CREATURE: u16 = 4;
-    /// A creature that has none of the subtype the entry's routine names in
-    /// its 12-bit argument (CR 205.3, 615.2), the source clause of a created
-    /// prevention: "damage from non-Spider creatures". The `SHIELD` routine
-    /// reads no argument of its own, and a subtype id is never 0, so the
-    /// argument carries the id; `gx-compile::replace` refuses an id past the
-    /// 12 bits it holds.
-    pub const NON_SUBTYPE_CREATURE: u16 = 5;
-    /// A creature on the battlefield the source's controller controls, as a
-    /// damage source (CR 614.1a, 110.4): "a creature you control deals double
-    /// damage" (M1P-8a, `gx-core::replace::damage_amount`).
-    pub const CREATURE_YOU: u16 = 6;
-    /// A creature on the battlefield the source's controller controls other
-    /// than the source itself, as the affected object (CR 615.1a): "other
-    /// creatures you control" (M1P-8a, `gx-core::replace::damage_amount`).
-    pub const OTHER_CREATURE_YOU: u16 = 7;
-    /// A creature, as a damage source, in whatever zone it is: a static
-    /// prevention keyed to a source's properties reads sources off the
-    /// battlefield too (CR 609.7c; `gx-core::replace::source::creature`).
-    pub const CREATURE: u16 = 8;
-    // M1P-8b: 10 to 13 are the zone-replacement lane's (`gx-core::replace::zone_redirect`).
-    /// A creature entering under a player other than the source's controller,
-    /// read as it would exist on the battlefield (CR 614.1c, 614.12).
-    pub const ENTERING_OPPONENT_CREATURE: u16 = 10;
-    /// An instant or sorcery card that is not a token, in any zone (CR 108.2).
-    pub const SPELL_CARD: u16 = 11;
-    /// The source itself in whatever zone it is (CR 113.6). An entry with this
-    /// affected filter is listed while its source is in any zone ([`super::everywhere`]).
-    pub const SELF_ANYWHERE: u16 = 12;
-    // Rules chunk r13: source clauses and host for fixed-amount prevention (CR 615.10).
-    /// White damage source, in any zone (CR 105.2, 609.7c); U/B/R/G follow in WUBRG order.
-    pub const COLOUR_W: u16 = 14;
-    /// A blue damage source.
-    pub const COLOUR_U: u16 = 15;
-    /// A black damage source.
-    pub const COLOUR_B: u16 = 16;
-    /// A red damage source.
-    pub const COLOUR_R: u16 = 17;
-    /// A green damage source.
-    pub const COLOUR_G: u16 = 18;
-    /// An artifact damage source, in any zone (CR 609.7c).
-    pub const ARTIFACT: u16 = 19;
-    /// Object the source is attached to (CR 301.5, 303.4): equipped/enchanted creature.
-    pub const HOST: u16 = 20;
-    /// A creature an opponent controls, token or not (CR 614.1a, 700.4).
-    pub const OPPONENT_CREATURE: u16 = 21;
-    /// An object the source's controller controls, never the player (CR 615.1, 109.4).
-    pub const YOUR_OBJECT: u16 = 22;
-    /// A nontoken creature card owned by an opponent (CR 614.1a, 614.6).
-    pub const OPPONENT_OWNED_NONTOKEN_CREATURE: u16 = 23;
-    /// Chosen damage source in `Shield::source`, fixed recipient (CR 615.6).
-    pub const SHIELD_SOURCE: u16 = 24;
-    /// Chosen damage source in `Shield::source`, any recipient (CR 615.6).
-    pub const SHIELD_SOURCE_ANY: u16 = 25;
-    /// A red instant or sorcery spell you control (CR 112.1, 105.2, 614.1a).
-    pub const RED_SPELL_YOU: u16 = 26;
-    /// A red planeswalker permanent you control (CR 306.1, 105.2, 614.1a).
-    pub const RED_PLANESWALKER_YOU: u16 = 27;
-    /// Source's owner drawing while the source is in a graveyard (CR 702.52a).
-    pub const GRAVEYARD_OWNER: u16 = 28;
-    pub use super::commander::DRAWN_SELF;
-    pub use super::yard_grant::GRANT_GRAVEYARD_LAND;
-
-    /// The code of a plain shield row's source filter `f`, without the source
-    /// properties a chosen-source row keeps above it (CR 615.9;
-    /// `gx_prog::op::SHIELD_PROPS_SHIFT`). A program code is left whole.
-    pub const fn shield_code(f: u16) -> u16 {
-        if f & 0x8000 == 0 { f & 0xFF } else { f }
-    }
-
-    /// The WUBRG bit a colour source filter names, if `f` is one.
-    pub const fn colour_bit(f: u16) -> Option<u8> {
-        if f >= COLOUR_W && f <= COLOUR_G {
-            Some(1 << (f - COLOUR_W))
-        } else {
-            None
-        }
-    }
-}
-
 /// Qualifier rows (07 "Algorithms": `qual_test`): an entry's `qualifier`
 /// byte is 0 for "any" or `k` for row `k - 1`, a cause mask and from-zone
-/// and to-zone masks (one bit per [`zone::ZoneKind`]), or a kind's own row
+/// and to-zone masks (one bit per [`ZoneKind`]), or a kind's own row
 /// ([`COMBAT`], [`WON`]).
 pub mod qual {
+    pub use gx_prog::repl::qual::*;
     use gx_state::event::emit::leave_cause;
     use gx_state::zone::{Cause, ZoneKind};
 
@@ -369,41 +141,6 @@ pub mod qual {
 
     /// Every cause or zone kind.
     pub const ALL: u32 = u32::MAX;
-    /// No qualifier: every event of the bucket.
-    pub const ANY: u8 = 0;
-    /// "Would be destroyed" (CR 701.8): cause `Destroy`, any zones.
-    pub const DESTROYED: u8 = 1;
-    /// Cause `Create` only: a token creation (CR 111.1).
-    pub const CREATED: u8 = 2;
-    /// Every cause but `Create`.
-    pub const NOT_CREATED: u8 = 3;
-    /// `SeatLeaves` with cause `LOSE` only: "can't lose the game" does not stop
-    /// a concession (CR 104.3a, 104.3b).
-    pub const LOST: u8 = 4;
-    /// Combat damage only (CR 510.2, 120.4): a `DamageDealt` row whose
-    /// `flags` bit 0 is set. It tests the row's own flag rather than a cause
-    /// or a zone pair, so [`row`] has no cause row for it ([`test`] never
-    /// passes a zone move) and `gx-core::replace` reads the flag.
-    pub const COMBAT: u8 = 5;
-    /// "Would win the game" (CR 104.2b, 101.2): a `GameOver` row. It tests
-    /// the event's winner seat mask against the entry's affected filter, so
-    /// [`row`] has no cause row for it ([`test`] never passes a zone move)
-    /// and `gx-core::replace` reads the event.
-    pub const WON: u8 = 6;
-    /// Noncombat damage only (CR 120.2): a `DamageDealt` row whose combat
-    /// flag is clear (M1P-8a, `gx-core::replace::damage_amount`). Like
-    /// [`COMBAT`] it has no cause row.
-    pub const NONCOMBAT: u8 = 7;
-    /// Cause `Discard` only, any zones: "if a player would discard this card"
-    /// (CR 701.9a, 702.35a).
-    pub const DISCARDED: u8 = 8;
-    /// Base qualifier id for a `StepBegin` step skip (CR 614.10):
-    /// `STEP_BASE + step_id` (`0..=11`, matching `gx-core::control::step::id`).
-    /// Like [`COMBAT`] and [`WON`], it has no cause row; `gx-core::replace::qual`
-    /// tests `ev.c()` against the step id.
-    pub const STEP_BASE: u8 = 16;
-    /// Highest step qualifier id (`STEP_BASE + 11`, Cleanup).
-    pub const STEP_LAST: u8 = STEP_BASE + 11;
 
     const CREATE: u32 = 1 << Cause::Create as u32;
     /// Each row's causes; every row takes any from-zone and to-zone. A
@@ -422,7 +159,7 @@ pub mod qual {
     pub fn row(q: u8) -> Option<Row> {
         let causes = match q {
             DISCARDED => 1 << Cause::Discard as u32,
-            super::rebound::RESOLVED => 1 << Cause::Resolve as u32,
+            RESOLVED => 1 << Cause::Resolve as u32,
             _ => *CAUSES.get(usize::from(q.checked_sub(1)?))?,
         };
         let (from, to) = (ALL, ALL);

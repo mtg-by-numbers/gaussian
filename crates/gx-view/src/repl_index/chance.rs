@@ -1,15 +1,9 @@
 //! Coin-flip and die-roll replacement codes on `EventKind::Chance` (CR 705.3, 706.2a, 706.2b, 706.6).
 
 use super::routine;
+pub use gx_prog::repl::chance::*;
 use gx_state::event::{Event, EventKind as K, Purpose};
 use gx_state::store::d07_replacement::ReplEntry;
-
-pub const QUAL_COIN: u8 = 11;
-pub const QUAL_DIE: u8 = 10;
-pub const CLASS_REROLL: u8 = 3;
-pub const MODIFIED: u32 = 1 << 23;
-pub const SUPERSEDED: u32 = 1 << 22;
-pub const REROLL_ARG: u16 = 0xFFF;
 
 /// The class a definition's entry is built with: the wrong engine of CR 706.2b swaps the reroll
 /// class with the additions' (`die-add-before-reroll`), read once at the index build.
@@ -35,14 +29,6 @@ pub fn is_chance_card(card: u16) -> bool {
         || crate::trig_index::stub::defs(card)
             .iter()
             .any(|d| d.kind == Some(K::Chance))
-}
-
-/// Encodes a die addition/subtraction with an optional generic mana cost (CR 706.2a, 706.2b).
-pub const fn die_mod(delta: u16, sub: bool, mana_cost: u16) -> u16 {
-    routine::code(
-        routine::ADD,
-        (delta & 0x3F) | if sub { 0x40 } else { 0 } | ((mana_cost & 0x1F) << 7),
-    )
 }
 
 /// Generic mana cost carried by a die-modifier entry, or 0 for any other entry (CR 706.2a).
