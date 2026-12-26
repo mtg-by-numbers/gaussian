@@ -475,20 +475,13 @@ impl Exec<'_> {
         let prog = self.work.derive.prog;
         // CR 305.9, 608.2g: a card with no spell (a land) is never cast; it
         // stays in the set like one over the cap.
-        let Some(sp) = prog.spell(card, face) else {
+        if prog.spell(card, face).is_none() {
             return Ok(false);
-        };
-        let mv: u32 = if opts.transformed {
-            u32::from(prog.face(card, 0).mana_value)
-        } else {
-            let capped = if gx_state::mutant::on("face-cap-on-face-zero") {
-                prog.spell(card, 0).unwrap_or(sp)
-            } else {
-                sp
-            };
-            capped.cost.iter().map(|&p| u32::from(p)).sum()
-        };
-        if opts.cap != 0xFFFF && mv > opts.cap {
+        }
+        // CR 202.3b: a back face cast transformed has the front's mana value.
+        let front = opts.transformed || gx_state::mutant::on("face-cap-on-face-zero");
+        let valued = if front { 0 } else { face };
+        if opts.cap != 0xFFFF && super::face_value(prog, card, valued) > opts.cap {
             return Ok(false);
         }
         // CR 205.4e, 608.2g: a legendary instant or sorcery cannot be cast

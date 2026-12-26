@@ -1,0 +1,57 @@
+# A real sorcery (Oracle id 5cd17347-5558-46f9-b8bb-ae5deeb1f229) offers one spell of
+# mana value 3 or less. A hybrid symbol counts its largest component and a Phyrexian
+# symbol 1 (CR 202.3f, 202.3g). Offered at 3: a card with three hybrid symbols (Oracle id
+# 12a9a9a4-6b8c-48a1-833f-457a7ece8e7e) and one with two generic mana and a Phyrexian
+# symbol (Oracle id 66442396-f804-47f3-8daa-0d43d8cfb482). Not offered: three other mana
+# and a hybrid symbol (4, Oracle id 1fa3839a-127e-4740-bd2e-97b18fdddedc), three other
+# mana and a Phyrexian symbol (4, Oracle id f8b9dd54-0837-47f4-ad14-7a0322d46d5f), and
+# three symbols of two generic mana or one coloured (6, Oracle id
+# 376271a6-80f0-47a6-990a-5ec5517aae42).
+scenario a-real-offer-of-a-small-spell-counts-hybrid-and-phyrexian-symbols
+cites 202.3f 202.3g
+source cr-rule 202.3f
+seats 2
+format duel
+tag cast resolution oracle
+def "Workshop Lesson" oracle 5cd17347-5558-46f9-b8bb-ae5deeb1f229
+def "Hybrid Three" oracle 12a9a9a4-6b8c-48a1-833f-457a7ece8e7e
+def "Phyrexian Three" oracle 66442396-f804-47f3-8daa-0d43d8cfb482
+def "Hybrid Four" oracle 1fa3839a-127e-4740-bd2e-97b18fdddedc
+def "Phyrexian Four" oracle f8b9dd54-0837-47f4-ad14-7a0322d46d5f
+def "Two Or One Six" oracle 376271a6-80f0-47a6-990a-5ec5517aae42
+
+[setup]
+card p1 hand "Workshop Lesson" as @lesson
+card p1 hand "Hybrid Three" as @hybrid
+card p1 hand "Phyrexian Three" as @phyrexian
+card p1 hand "Hybrid Four" as @four
+card p1 hand "Phyrexian Four" as @pfour
+card p1 hand "Two Or One Six" as @six
+mana p1 {W}{W}{2}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @lesson
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @hybrid
+offered choose @phyrexian
+not-offered choose @four
+not-offered choose @pfour
+not-offered choose @six
+
+[actions]
+p1 choose @phyrexian
+p1 pass
+p2 pass
+
+[expect]
+zone @phyrexian battlefield
+zone @hybrid hand
+life p1 20

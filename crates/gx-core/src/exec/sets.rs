@@ -135,6 +135,13 @@ pub(crate) const fn face_fits(flags: u16, types: u16) -> bool {
         && !((instant || sorcery) && flags & cast_flag::PERMANENT_FACE != 0)
 }
 
+/// The mana value of `card` cast as `face`: that face's printed one, with each hybrid and
+/// Phyrexian symbol counted and X as 0 (CR 202.3e, 202.3f, 202.3g). A sum of the spell's
+/// `cost` is less: those symbols are not in it (`Program::flex_pips`).
+pub(crate) fn face_value(prog: &dyn gx_view::derive::Program, card: u16, face: u8) -> u32 {
+    u32::from(prog.face(card, face).mana_value)
+}
+
 /// `TAKE_TOP`'s count flag: only the one card at that depth (bit 16; a
 /// register value, as `LOAD r, #256` then `MUL r, r, #256` makes it).
 pub const TAKE_ONE: u32 = 0x1_0000;
