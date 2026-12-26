@@ -17,7 +17,7 @@ use super::unit::{at, bits};
 use super::{Ahead, Answer, Ask, End, Pos, SEEN, Search, Told, Why, hard, search, split};
 use crate::payment::search::plan::Plan;
 use crate::payment::step::{May, bit};
-use crate::payment::table::{PLAIN, Real, Seat, Set};
+use crate::payment::table::{PLAIN, Real, Row, Seat, Set};
 
 /// Abilities under way at once that a question takes.
 pub const BEGUN: usize = 4;
@@ -123,13 +123,13 @@ pub(super) fn alone(ask: &Ask, next: Next, plan: &mut Plan) -> Told {
 }
 
 impl Search<'_, '_> {
-    /// Whether row `i` of the object `obj` can be used in `p`, as far as the abilities under way go. Of
-    /// those only the last one is, and it is neither begun again nor paid for before that. Any other whose
-    /// source has left was begun before it did, inside the last one under way.
-    pub(super) fn can_be_next(&self, p: &Pos, i: usize, obj: u8) -> bool {
+    /// Whether row `i`, which is `r`, is worth a use in `p` and can have one, as far as the abilities under
+    /// way go. Of those only the last one is, whatever it adds, and it is neither begun again nor paid for
+    /// before that. Any other whose source has left was begun before it did, inside the last one under way.
+    pub(super) fn can_be_next(&self, p: &Pos, i: usize, r: &Row) -> bool {
         match self.next.place(p.owe, i) {
             Some(k) => k + 1 == usize::from(p.owe),
-            None => p.left & bit(obj) == 0 && self.next.last >> i & 1 == 0,
+            None => self.useful(r) && p.left & bit(r.obj) == 0 && self.next.last >> i & 1 == 0,
         }
     }
 

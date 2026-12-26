@@ -343,6 +343,24 @@ fn gains(
     Some(gains)
 }
 
+/// Where a search starts, with `owe` abilities under way: the pool and the plain mana as units.
+fn start(ask: &Ask, owe: u8, (bills, kinds): (&Bills, &Kinds)) -> Pos {
+    let mut pos = Pos {
+        s: *ask.state,
+        units: [0; KINDS],
+        owe,
+        left: 0,
+    };
+    (pos.s.pool, pos.s.spent) = ([0; mana::CELLS], [0; PLAIN]);
+    each_unit(ask, |key, mask, n| {
+        let k = usize::from(kinds.of(bills.reach(key, mask)));
+        if let Some(u) = pos.units.get_mut(k) {
+            *u = u.saturating_add(n);
+        }
+    });
+    pos
+}
+
 /// [`search`] where the plain mana does not settle it, or a plan is asked for.
 #[cold]
 #[inline(never)]
@@ -373,19 +391,7 @@ fn hard<'a>(
         fee != 0 && !kinds.pay(&bills.get(fee), fee)
     };
     ahead.rows &= !bits(ahead.rows).filter(dear).fold(0, |s, i| s | 1 << i);
-    let mut pos = Pos {
-        s: *ask.state,
-        units: [0; KINDS],
-        owe: next.begun.len() as u8,
-        left: 0,
-    };
-    (pos.s.pool, pos.s.spent) = ([0; mana::CELLS], [0; PLAIN]);
-    each_unit(ask, |key, mask, n| {
-        let k = usize::from(kinds.of(bills.reach(key, mask)));
-        if let Some(u) = pos.units.get_mut(k) {
-            *u = u.saturating_add(n);
-        }
-    });
+    let mut pos = start(ask, next.begun.len() as u8, (&bills, &kinds));
     let mut like = Like::new(
         (ask.seat, end.first, next.sources(ask.seat)),
         ask.play,
@@ -481,10 +487,8 @@ impl Search<'_, '_> {
         };
         for i in bits(rows & first).chain(bits(rows & !first)) {
             let r = at(&self.seat.row, i);
-            // What is under way is paid for, whatever it adds.
-            if (self.useful(&r) || self.next.place(p.owe, i).is_some())
+            if self.can_be_next(p, i, &r)
                 && self.may(&r, &p.s) != May::No
-                && self.can_be_next(p, i, r.obj)
                 && !self.like.later(self.seat, &p.s, r.obj)
                 && self.pick(p, i, (self.seat.can_pick(&r, &p.s), r.n), 0, depth)
             {
