@@ -363,6 +363,7 @@ files! {
     role_sba = "role_sba.rs",
     rollback_keeps = "rollback_keeps.rs",
     routine_filter_operand = "routine_filter_operand.rs",
+    rows_unnamed_condition = "rows_unnamed_condition.rs",
     run_word = "run_word.rs",
     run_word_copy = "run_word_copy.rs",
     run_word_divided = "run_word_divided.rs",
