@@ -407,7 +407,7 @@ fn an_order_of_triggers_outlasts_their_targets() {
         &format!("{start}[1, 2, 3];{picks}"),
         &["$bear.power = 4", "$other.power = 2"],
     );
-    let (code, _) = run(pool, &cards, &format!("{start}[1, 1, 3];{picks}"));
+    let (code, _) = run(pool, &cards, &format!("{start}[1, 1, 3];"));
     assert_eq!(code, Code::Illegal, "no order names one twice");
 }
 

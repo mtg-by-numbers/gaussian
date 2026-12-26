@@ -207,7 +207,9 @@ fn an_object_on_offer_is_numbered_by_its_alias() {
     };
     legal(&state, &acts(1, 2), &["$ant.zone = B.graveyard", "$zed.zone = B.hand"]);
     legal(&state, &acts(2, 1), &["$zed.zone = B.graveyard", "$ant.zone = B.hand"]);
-    for (pick, scry) in [(3, 1), (1, 3)] {
-        assert_eq!(run(&state, &acts(pick, scry)).0, Code::Illegal, "{pick} {scry}");
+    // The wrong number is the last action: what follows a refused one is not judged.
+    let first = "A cast $look targeting B;\nA choose for $look choice 0 = 3;";
+    for acts in [first.to_owned(), acts(1, 3)] {
+        assert_eq!(run(&state, &acts).0, Code::Illegal, "{acts}");
     }
 }
