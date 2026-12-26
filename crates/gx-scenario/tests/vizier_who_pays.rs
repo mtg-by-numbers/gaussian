@@ -30,13 +30,17 @@ fn bf(id: &str, alias: &str) -> String {
     )
 }
 
-fn holds(state: &str, actions: &str, expected: &[&str]) {
+fn run(state: &str, actions: &str) -> (Code, String) {
     let src = format!(
         "compliance = 5;\nid = \"gx.payer\";\ncase = \"payer\";\nrules = \"r\";\noracle = \"o\";\n\
          defaults = isolated_action_v3;\nstate {{\n{state}}}\nactions {{\n{actions}\n}}\n"
     );
     let (code, out) = answer(src.as_bytes());
-    let out = String::from_utf8(out).expect("UTF-8");
+    (code, String::from_utf8(out).expect("UTF-8"))
+}
+
+fn holds(state: &str, actions: &str, expected: &[&str]) {
+    let (code, out) = run(state, actions);
     assert_eq!(code, Code::Legal, "{out}");
     for fact in expected {
         assert!(out.contains(&format!("{fact};\n")), "{fact} missing:\n{out}");
@@ -376,5 +380,124 @@ fn abilities_of_blocked_creatures_are_numbered_as_the_blocks_are_declared() {
          A choose for $abe choice 0 = true;\nA pass priority;\nB pass priority;\n\
          A choose for $zed choice 0 = false;\nA pass priority;\nB pass priority;",
         &["$idle.damage = 3", "$one.damage = 2", "$two.damage = 0"],
+    );
+}
+
+/// Each player may search for up to X creature cards.
+const SEARCH_FOR_CREATURES: &str = "76587fa5-29eb-480f-a865-480cd39b1da7";
+
+#[test]
+fn a_list_of_numbers_counts_the_objects_as_one_number_does() {
+    if no_cards() {
+        return;
+    }
+    for library in [["one", "two"], ["two", "one"]] {
+        let state = format!(
+            "mana A = {{ green: 2, colorless: 2 }};\n{}zone A.library bottom_to_top {{ {} }}\n",
+            hand(SEARCH_FOR_CREATURES, "harvest"),
+            library.map(|a| format!("card oracle \"{GREEN_CREATURE}\" as ${a};")).concat()
+        );
+        holds(
+            &state,
+            "A cast $harvest choosing { variable x = 1; };\n\
+             A choose for $harvest choice 0 = true;\n\
+             A choose for $harvest choice 0 = [1];\n\
+             B choose for $harvest choice 0 = false;",
+            &["$one.zone = A.hand", "$two.zone = A.library"],
+        );
+    }
+}
+
+/// {2}{G}, asked when a land enters under its owner's control, returns it from their graveyard.
+const BACK_ON_LAND: &str = "cc965557-f69e-4689-8791-d3618e4ffbfa";
+
+#[test]
+fn a_card_that_changed_zones_is_numbered_after_those_that_stayed() {
+    if no_cards() {
+        return;
+    }
+    let land = format!("card oracle \"{FOREST}\" as $land {{ owner = A; zone = hand; }}\n");
+    let state = format!(
+        "mana A = {{ red: 1, green: 1, colorless: 2 }};\n{}{}{land}\
+         card oracle \"{BACK_ON_LAND}\" as $older {{ owner = A; zone = graveyard; }}\n",
+        bf(BACK_ON_LAND, "newer"),
+        hand(RED_BURN, "burn"),
+    );
+    // The second named is put on the stack last and resolves first.
+    holds(
+        &state,
+        "A cast $burn targeting $newer;\nA play $land;\n\
+         A choose for $newer choice 0 = ordered [1, 2];\n\
+         A pass priority;\nB pass priority;\nA payment auto;\n\
+         A pass priority;\nB pass priority;\nA payment cancel;",
+        &["$newer.zone = A.hand", "$older.zone = A.graveyard"],
+    );
+}
+
+/// When it dies its controller may exile it to search for an enchantment card.
+const EXILE_TO_SEARCH: &str = "e3c85068-b4b6-40b9-a16c-5c3b2d059ec4";
+
+#[test]
+fn a_yes_to_a_cost_with_one_object_pays_it() {
+    if no_cards() {
+        return;
+    }
+    let state = format!(
+        "mana A = {{ red: 1 }};\n{}{}zone A.library bottom_to_top {{ \
+         card oracle \"{GREEN_CREATURE}\" as $bear; }}\n",
+        hand(RED_BURN, "burn"),
+        bf(EXILE_TO_SEARCH, "rector")
+    );
+    holds(
+        &state,
+        "A cast $burn targeting $rector;\nA choose for $rector choice 0 = true;",
+        &["$rector.zone = exile", "stack.objects = []"],
+    );
+}
+
+#[test]
+fn a_number_at_an_offered_mana_cost_with_x_is_the_x() {
+    if no_cards() {
+        return;
+    }
+    let state = format!(
+        "mana A = {{ red: 1, colorless: 3 }};\n{}{}{}",
+        hand(RED_BURN, "burn"),
+        bf(PAY_X_ON_DEATH, "vigil"),
+        bf(GREEN_CREATURE, "bear")
+    );
+    holds(
+        &state,
+        "A cast $burn targeting $bear;\nA choose for $vigil choice 0 = 2;",
+        &["A.life = 22", "A.mana[0].amount = 1"],
+    );
+    // More than the mana there is: no smaller X is taken for it.
+    let (code, out) = run(
+        &state,
+        "A cast $burn targeting $bear;\nA choose for $vigil choice 0 = 4;",
+    );
+    assert_ne!(code, Code::Legal, "{out}");
+}
+
+/// Exiles any number of the top three cards of a library, the rest go back on top in any order.
+const LOOK_AND_EXILE: &str = "cab67380-4e1a-4210-a98b-d2a21022b4b7";
+
+#[test]
+fn the_cards_put_back_after_a_look_that_exiles_are_named_from_the_top() {
+    if no_cards() {
+        return;
+    }
+    let cards = ["deep", "low", "mid", "high"]
+        .map(|a| format!("card oracle \"{FOREST}\" as ${a};"))
+        .concat();
+    let state = format!(
+        "mana A = {{ black: 1, blue: 1, colorless: 2 }};\n{}zone B.library bottom_to_top {{ {cards} }}\n",
+        hand(LOOK_AND_EXILE, "look")
+    );
+    holds(
+        &state,
+        "A cast $look targeting B;\nA choose for $look choice 0 = [$mid];\n\
+         A choose for $look choice 0 = ordered [$low, $high];",
+        &["$mid.zone = exile", "B.library.objects = [$deep, $high, $low]"],
     );
 }

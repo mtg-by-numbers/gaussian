@@ -63,6 +63,7 @@
 7525 yes auto cast 76558381 life 2 : 23467047 a94bb381 af0ad159
 7526 yes auto cast 837182db dear life 2 : 68e1f7e0 9ea58a77
 7526 yes window cast 837182db dear life 2 : 68e1f7e0 9ea58a77
+7526 yes window cast 837182db dear life 2 mod b86d3142 : 68e1f7e0 9ea58a77 f720f80a
 7527 yes auto use 94e8b0a9 life 3 pool B : 23467047 2cc8c24f
 7528 yes auto cast 655a2b78 dear life 2 : 20347559 e0c3c87b e0c3c87b
 7528 yes window cast 655a2b78 dear life 1 : 56719f6a af0ad159 cbef6ad5
