@@ -1,6 +1,7 @@
 # CR 118.3, 601.2g, 602.2b: a creature's ability costs {1} and its own sacrifice, and it also has
-# "{1}: Add {G}". That mana ability could only be paid by a land that sacrifices a creature, and the
-# creature itself is the one there is. Its own cost still has to give it up: it is not offered.
+# "{1}: Add {G}". A land taps for {C}, or for {B}{B} by the sacrifice of a creature, and the creature
+# itself is the one there is. The mana ability is offered: the land's {C} pays it, and its {G} the {1}.
+# While it is paid the {B}{B} is not offered: the creature's own cost still has to give it up.
 scenario a-source-the-cost-gives-up-does-not-pay-for-its-own-mana-ability
 cites 118.3 601.2g
 source cr-rule 118.3
@@ -24,4 +25,23 @@ p1 activate @given ability 0
 [expect]
 decision p1 choose
 offered activate @land 0
-not-offered activate @given 1
+not-offered activate @land 1
+offered activate @given 1
+
+[actions]
+p1 activate @given ability 1
+
+[expect]
+decision p1 choose
+offered activate @land 0
+not-offered activate @land 1
+
+[actions]
+p1 activate @land ability 0
+p1 choose done
+
+[expect]
+decision p1 priority main1
+zone @given graveyard
+count p1 stack 1
+pool p1 0

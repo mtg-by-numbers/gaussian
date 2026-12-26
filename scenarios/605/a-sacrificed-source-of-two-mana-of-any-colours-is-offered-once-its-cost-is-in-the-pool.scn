@@ -6,9 +6,12 @@
 # 0d4ee553-f206-4e70-a7b2-a3670440aee7): the first makes the mana for the
 # second's cost, and the second makes the two white (CR 106.1, 605.3a, 601.2g).
 # The window offers the artifact once its cost is in the pool, and with no
-# source left the two white pay the spell.
+# source left the two white pay the spell. A second sorcery is paid the other way
+# round: the artifact is announced with nothing in the pool, and the first
+# permanent is given up while the artifact's {2} is paid (CR 602.2b), so the
+# window offers the artifact then too.
 scenario a-sacrificed-source-of-two-mana-of-any-colours-is-offered-once-its-cost-is-in-the-pool
-cites 605.3a 601.2g
+cites 605.3a 601.2g 602.2b
 source cr-rule 605.3a
 seats 2
 format duel
@@ -21,6 +24,9 @@ def "Stand-in Vow" oracle 0d4ee553-f206-4e70-a7b2-a3670440aee7
 card p1 battlefield "Stand-in Bloom" as @bloom
 card p1 battlefield "Stand-in Prism" as @prism
 card p1 hand "Stand-in Vow" as @vow
+card p1 battlefield "Stand-in Bloom" as @bloom2
+card p1 battlefield "Stand-in Prism" as @prism2
+card p1 hand "Stand-in Vow" as @vow2
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 turn p1 main1
@@ -35,7 +41,6 @@ p1 cast @vow x 0
 [expect]
 decision p1 choose
 offered activate @bloom 1
-not-offered activate @prism
 
 [actions]
 p1 activate @bloom ability 1
@@ -50,8 +55,33 @@ offered activate @prism
 p1 activate @prism
 p1 choose 0
 p1 choose 0
+p1 choose done
 
 [expect]
 zone @prism graveyard
 zone @vow stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 cast @vow2 x 0
+
+[expect]
+decision p1 choose
+offered activate @bloom2 1
+offered activate @prism2
+
+[actions]
+p1 activate @prism2
+p1 activate @bloom2 ability 1
+p1 choose 0
+p1 choose 0
+
+[expect]
+zone @bloom2 graveyard
+zone @prism2 graveyard
+zone @vow2 stack
 pool p1 0

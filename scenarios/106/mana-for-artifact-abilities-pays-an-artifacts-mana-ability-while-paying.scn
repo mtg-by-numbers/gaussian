@@ -8,8 +8,11 @@
 # the pair pays the artifact's {2} (its mana ability is an ability of an
 # artifact), and the artifact makes the blue and the red (CR 106.6, 605.1a,
 # 601.2g). The window offers the artifact once the pair is in the pool (#6402).
+# A second instant is paid the other way round: the artifact is announced with
+# nothing in the pool, and the creature is tapped while the artifact's {2} is
+# paid (CR 602.2b, 605.3a), so the window offers the artifact then too.
 scenario mana-for-artifact-abilities-pays-an-artifacts-mana-ability-while-paying
-cites 106.6 601.2g
+cites 106.6 601.2g 602.2b
 source cr-rule 106.6
 seats 2
 format duel
@@ -22,6 +25,9 @@ def "Stand-in Jab" oracle 06c1f8a4-4948-435b-ae98-b1276b57e958
 card p1 battlefield "Stand-in Architect" as @arch
 card p1 battlefield "Stand-in Prism" as @prism
 card p1 hand "Stand-in Jab" as @jab
+card p1 battlefield "Stand-in Architect" as @arch2
+card p1 battlefield "Stand-in Prism" as @prism2
+card p1 hand "Stand-in Jab" as @jab2
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 turn p1 main1
@@ -37,7 +43,6 @@ p1 cast @jab x 0 target p2
 [expect]
 decision p1 choose
 offered activate @arch 1
-not-offered activate @prism
 
 [actions]
 p1 activate @arch ability 1
@@ -53,8 +58,30 @@ offered activate @prism
 p1 activate @prism
 p1 choose 1
 p1 choose 3
+p1 choose done
 
 [expect]
 zone @prism graveyard
 zone @jab stack
+pool p1 0
+
+[actions]
+p1 cast @jab2 x 0 target p2
+
+[expect]
+decision p1 choose
+offered activate @arch2 1
+offered activate @prism2
+
+[actions]
+p1 activate @prism2
+p1 activate @arch2 ability 1
+p1 choose @arch2
+p1 choose 1
+p1 choose 3
+
+[expect]
+tapped @arch2
+zone @prism2 graveyard
+zone @jab2 stack
 pool p1 0

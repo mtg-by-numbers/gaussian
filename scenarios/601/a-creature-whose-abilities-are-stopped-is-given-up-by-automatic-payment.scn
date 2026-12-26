@@ -2,7 +2,7 @@
 # cannot be tapped for {G} (CR 602.5). Another real artifact gives that creature up for one mana of any
 # colour, which pays for a real {B} creature spell under automatic payment (CR 601.2g, 605.3a, #7473).
 scenario a-creature-whose-abilities-are-stopped-is-given-up-by-automatic-payment
-cites 601.2g 605.3a 602.5
+cites 601.2g 605.3a
 source cr-rule 601.2g
 seats 2
 format duel
