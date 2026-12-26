@@ -21,6 +21,15 @@ const SPLICE_DRAW: &str = "14e23074-95b8-4477-b981-6231c19bacdc";
 /// Two copies of an instant or sorcery whose new targets are optional.
 const COPIER: &str = "8f878efc-850f-43d2-a6fe-5ea8d1dd5afb";
 const FORK: &str = "a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca";
+/// An Arcane instant that deals 2 damage to any target and splices onto Arcane.
+const SPLICE_RAY: &str = "e65a8ab8-84a7-4fe2-b009-ceb87bec6b4e";
+/// Instants that choose new targets for an Arcane spell, any spell, or must change one target.
+const RETARGET_ARCANE: &str = "07180afc-5c63-42e0-907b-0ed52f777165";
+const RETARGET: &str = "74a7d880-5a49-412b-af4d-0b4cdb8453ee";
+const MUST_RETARGET: &str = "c68627b1-025c-48c9-9646-98eb2d268e71";
+/// Instants that tap up to two target creatures, or destroy a creature.
+const TAP_TWO: &str = "9e8e5ad4-05a3-4757-8797-c37bf49506d5";
+const DESTROY: &str = "938b4e2c-88d9-4637-bc00-e228920c9a78";
 /// A one-mana red instant that deals 2 damage to any target.
 const JAB: &str = "a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d";
 /// A daybound creature, set up night side up, and two that may transform it.
@@ -162,6 +171,105 @@ fn an_empty_list_keeps_the_copys_target() {
             &["B.life = 16", "stack.objects = []"],
         );
     }
+}
+
+/// CR 115.7c-d, 707.10c: an empty list at a new-targets question keeps the
+/// target already at that place (on a spliced spell, a multi-target copy, or
+/// an illegal target kept via `DONE`), while staying illegal at a normal
+/// required target or a forced single-target change (CR 115.7a).
+#[test]
+fn an_empty_list_keeps_a_new_target_of_a_spell_or_copy() {
+    if !have_release() {
+        return;
+    }
+    // 1. Spliced spell retargeted: first target changes, second kept by `[]`.
+    let spliced = format!(
+        "mana A = {{ red: 2, colorless: 2 }};\nmana B = {{ red: 1, colorless: 1 }};\n{}{}{}{}",
+        card("ray", SPLICE_RAY, "A", "hand"),
+        card("text", SPLICE_RAY, "A", "hand"),
+        card("turn", RETARGET_ARCANE, "B", "hand"),
+        card("bear", BEAR, "B", "battlefield"),
+    );
+    legal(
+        &spliced,
+        "A begin_cast $ray;\nA choose for $ray choice 0 = B;\nA payment splice $text;\n\
+         A choose for $ray choice 0 = B;\nA choose for $ray choice 1 = $bear;\n\
+         A pass priority;\nB cast $turn targeting $ray hold;\n\
+         B pass priority;\nA pass priority;\n\
+         B choose for $turn choice 0 = A;\nB choose for $turn choice 1 = [];\n\
+         A pass priority;\nB pass priority;",
+        &[
+            "A.life = 18",
+            "B.life = 20",
+            "$bear.zone = B.graveyard",
+            "$text.zone = A.hand",
+        ],
+    );
+    // 2. Copy of an up-to-two-target spell: `[]` on target 0 keeps it instead
+    // of closing the word, so target 1 is still asked and changed.
+    let copy_two = format!(
+        "mana A = {{ white: 1, blue: 2, colorless: 1 }};\n{}{}{}{}{}",
+        card("tap", TAP_TWO, "A", "hand"),
+        card("copy", COPIER, "A", "hand"),
+        card("one", BEAR, "B", "battlefield"),
+        card("two", BEAR, "B", "battlefield"),
+        card("three", BEAR, "B", "battlefield"),
+    );
+    legal(
+        &copy_two,
+        "A cast $tap hold choosing { target_group 1 = [$one, $two]; };\n\
+         A cast $copy targeting $tap hold;\nA pass priority;\nB pass priority;\n\
+         A choose for $copy choice 0 = [];\nA choose for $copy choice 1 = $three;\n\
+         A pass priority;\nB pass priority;",
+        &[
+            "$one.tapped = true",
+            "$three.tapped = true",
+            "$two.tapped = false",
+        ],
+    );
+    // 3. Target 1 left the battlefield (not listed; engine offers `DONE`): `[]`
+    // leaves it as it is while target 0 changes.
+    let gone = format!(
+        "mana A = {{ white: 1, colorless: 1 }};\n\
+         mana B = {{ blue: 2, black: 2, colorless: 1 }};\n{}{}{}{}{}{}",
+        card("tap", TAP_TWO, "A", "hand"),
+        card("rd", RETARGET, "B", "hand"),
+        card("kill", DESTROY, "B", "hand"),
+        card("one", BEAR, "B", "battlefield"),
+        card("two", BEAR, "B", "battlefield"),
+        card("three", BEAR, "B", "battlefield"),
+    );
+    legal(
+        &gone,
+        "A cast $tap hold choosing { target_group 1 = [$one, $two]; };\nA pass priority;\n\
+         B cast $rd targeting $tap hold;\nB cast $kill targeting $two hold;\n\
+         B pass priority;\nA pass priority;\n\
+         A pass priority;\nB pass priority;\n\
+         B choose for $rd choice 0 = $three;\nB choose for $rd choice 1 = [];\n\
+         A pass priority;\nB pass priority;",
+        &[
+            "$three.tapped = true",
+            "$one.tapped = false",
+            "$two.zone = B.graveyard",
+        ],
+    );
+    // 4. Negative controls: `[]` stays illegal for a normal required target and
+    // for a forced target change (CR 115.7a).
+    let normal = format!("mana A = {{ red: 1 }};\n{}", card("jab", JAB, "A", "hand"));
+    let (code, out) = run(&normal, "A begin_cast $jab;\nA choose for $jab choice 0 = [];");
+    assert_eq!(code, Code::Illegal, "{out}");
+    let forced = format!(
+        "mana A = {{ red: 1 }};\nmana B = {{ blue: 1, red: 1 }};\n{}{}",
+        card("jab", JAB, "A", "hand"),
+        card("sw", MUST_RETARGET, "B", "hand"),
+    );
+    let (code, out) = run(
+        &forced,
+        "A cast $jab targeting B hold;\nA pass priority;\n\
+         B cast $sw targeting $jab hold;\nB pass priority;\nA pass priority;\n\
+         B choose for $sw choice 0 = [];",
+    );
+    assert_eq!(code, Code::Illegal, "{out}");
 }
 
 /// CR 702.145b, 608.2d: a "may transform" of a daybound permanent changes

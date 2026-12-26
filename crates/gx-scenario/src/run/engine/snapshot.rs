@@ -572,24 +572,46 @@ fn sole_object_target(slots: &[StoreSlot], targets: &[ObjRef], obj: ObjRef) -> O
     sole
 }
 
-/// The answer that keeps the one target of the copy on top of the stack (the
-/// seat, or the slot past the operand base), when the top is a copy with
-/// exactly one target (CR 707.10c).
-pub(super) fn copy_kept_target(slots: &[StoreSlot], targets: &[ObjRef], top: u16) -> Option<u32> {
+/// The answer that keeps the target already at the open new-targets `Cast`
+/// frame `f`'s cursor (CR 115.7c-d, 707.10c): `None` outside a new-targets
+/// decision where the target may be left as it is (or when nothing was chosen
+/// there), `Some(Some(code))` for a seat or live object's `CHOOSE` operand,
+/// and `Some(None)` when the old target object has left its zone (CR 400.7).
+pub(super) fn copy_kept_target(
+    frames: &[u8],
+    slots: &[StoreSlot],
+    targets: &[ObjRef],
+    f: gx_core::control::FrameRef,
+) -> Option<Option<u32>> {
+    use core::mem::offset_of;
+    use gx_core::control::cast::{flag, stage};
     use gx_state::event::stack_word;
-    let s = slots.get(usize::from(top))?;
-    let (first, n) = stack_word::run(s.targets_at)?;
-    let &[t] = targets.get(first..first + n)? else {
+    use gx_state::store::d05_cast_resolve::CastFrame;
+    if f.kind != gx_core::control::FrameKind::Cast || f.pc != stage::TARGETS {
         return None;
-    };
+    }
+    let at = usize::from(f.at);
+    let flags = *frames.get(at + offset_of!(CastFrame, flags))?;
+    if flags & flag::NEW_TARGETS == 0 || flags & flag::MUST_CHANGE != 0 {
+        return None;
+    }
+    let obj_at = at + offset_of!(CastFrame, obj);
+    let obj = ObjRef::from_u32(u32::from_le_bytes(
+        frames.get(obj_at..obj_at + 4)?.try_into().ok()?,
+    ));
+    let cursor = usize::from(*frames.get(at + offset_of!(CastFrame, cursor))?);
+    let si = store::resolve(slots, obj)?;
+    let s = slots.get(usize::from(si))?;
+    let (first, n) = stack_word::run(s.targets_at)?;
+    let t = *targets.get(first + cursor).filter(|_| cursor < n)?;
     let raw = t.to_u32();
-    if s.status & gx_state::zone::status::COPY == 0 || raw == stack_word::UNCHOSEN {
+    if raw == stack_word::UNCHOSEN {
         return None;
     }
     if raw < gx_core::exec::SEAT_LIMIT {
-        return Some(raw);
+        return Some(Some(raw));
     }
-    Some(gx_core::legal::operand::OBJECT_BASE + u32::from(t.slot))
+    Some(store::resolve(slots, t).map(|ti| gx_core::legal::operand::OBJECT_BASE + u32::from(ti)))
 }
 
 /// The sole live slot in `s0` of `res`'s set tail (cascade, discover, explore,
