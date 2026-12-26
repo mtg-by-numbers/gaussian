@@ -89,5 +89,5 @@ fn conditions_refuse() {
 // seam is left to refuse.
 
 // `Change::ProhibitGameEnd` is built (tests/game_end_prohibition.rs) and
-// `Change::MaxBlockers` is built (tests/sweep_m1l_22.rs): no static change
+// `Rule::MaxBlockers` is built (tests/sweep_m1l_22.rs): no static change
 // of the seam refuses now.

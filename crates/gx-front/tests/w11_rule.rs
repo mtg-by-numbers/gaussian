@@ -73,7 +73,10 @@ fn a_blocked_by_filter_lowers_to_the_blocked_by_change() {
         change(&text)
     };
     match c(r#"{"kind":"Subtype","args":"Wall"}"#) {
-        Some(Ok(Change::BlockedBy(f))) => assert_eq!(*f, Filter::Subtype("Wall".to_owned())),
+        Some(Ok(Change::Rule(r))) => match *r {
+            Rule::BlockedBy(f) => assert_eq!(f, Filter::Subtype("Wall".to_owned())),
+            other => panic!("not a blocked-by rule: {other:?}"),
+        },
         other => panic!("not a blocked-by change: {other:?}"),
     }
 }
@@ -90,11 +93,16 @@ fn a_block_filter_lowers_to_the_cant_block_change() {
         change(&text)
     };
     match c(r#"{"kind":"Subtype","args":"Human"}"#) {
-        Some(Ok(Change::CantBlock(f))) => assert_eq!(*f, Filter::Subtype("Human".to_owned())),
+        Some(Ok(Change::Rule(r))) => match *r {
+            Rule::CantBlockMatching(f) => assert_eq!(f, Filter::Subtype("Human".to_owned())),
+            other => panic!("not a can't-block rule: {other:?}"),
+        },
         other => panic!("not a can't-block change: {other:?}"),
     }
     match c(r#"{"kind":"Not","args":{"kind":"HasKeyword","args":{"kind":"Flying"}}}"#) {
-        Some(Ok(Change::CantBlock(f))) => assert!(matches!(*f, Filter::Not(_))),
+        Some(Ok(Change::Rule(r))) => {
+            assert!(matches!(*r, Rule::CantBlockMatching(Filter::Not(_))));
+        }
         other => panic!("not a can't-block change: {other:?}"),
     }
 }

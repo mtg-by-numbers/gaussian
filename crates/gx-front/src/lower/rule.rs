@@ -4,10 +4,10 @@
 //! `Attack`, `Block` or `BeBlocked` with no further condition: "can't
 //! attack" (CR 508.1c), "can't block" (CR 509.1b). A `BeBlocked` with a
 //! filter is "can't be blocked by ..." (CR 509.1b): it lowers to
-//! [`Change::BlockedBy`], the one rule a `chars` bit cannot hold, with the
+//! [`Rule::BlockedBy`], the one rule a `chars` bit cannot hold, with the
 //! filter lowered by [`super::filter::filter`]. A `Block` with a filter is
 //! its mirror, "can't block ..." (and "can block only ...", the `Not` of
-//! it): [`Change::CantBlock`], the filter the attacker's. The affected set is the
+//! it): [`Rule::CantBlockMatching`], the filter the attacker's. The affected set is the
 //! static's or the effect's own. Refused by shape, each counted: an attack
 //! prohibition with a filter (`shape:rule attack where`), and a "can't
 //! block" or "can't be blocked" filter the lowering cannot take
@@ -67,7 +67,7 @@
 //! "Defender"}` lowers to [`Rule::IgnoreDefender`] (CR 702.3b: "may attack as
 //! though it did not have defender"); a `RuleChange::CombatDamage` of
 //! `"UseToughness"` lowers to [`Rule::ToughnessDamage`] (CR 510.1c), of
-//! `"NoAssignment"` to [`Change::NoCombatDamage`] (CR 510.1a). Any other shape
+//! `"NoAssignment"` to [`Rule::NoCombatDamage`] (CR 510.1a). Any other shape
 //! of either keeps its `RuleChange` refusal; `AsUnblocked` and the other
 //! `AttackCheck`s stay refused.
 //!
@@ -133,25 +133,62 @@ fn any(v: &Value) -> bool {
     v.str() == Some("Any") || kind(v) == Some("Any")
 }
 
-/// The change a `Prohibit` of action `a` lowers to (CR 508.1c, 509.1b).
-fn prohibit(a: &Value) -> Result<Change, Refusal> {
+/// Whether `r` is one of the five blocker combat checks (exhaustive so a new
+/// [`Rule`] is decided here for `grant` and `statics::cond`).
+pub(in crate::lower) const fn is_blocker_check(r: &Rule) -> bool {
+    match r {
+        Rule::BlockedBy(_)
+        | Rule::MaxBlockers(_)
+        | Rule::CantBlockMatching(_)
+        | Rule::MinBlockers(_)
+        | Rule::BlockExtra(_) => true,
+        Rule::CantAttack
+        | Rule::CantBlock
+        | Rule::CantBeBlocked
+        | Rule::AttackTax { .. }
+        | Rule::BlockTax(_)
+        | Rule::MustAttack
+        | Rule::CantUntap
+        | Rule::NoMaxHandSize
+        | Rule::ExtraLands(_)
+        | Rule::Hexproof
+        | Rule::MustBeBlockedByAll
+        | Rule::MustBeBlocked
+        | Rule::MustBeBlockedByAllMatching(_)
+        | Rule::MustAttackHostController
+        | Rule::CantAttackYou { .. }
+        | Rule::CantAttackUnless(_)
+        | Rule::Goad
+        | Rule::IgnoreDefender
+        | Rule::ToughnessDamage
+        | Rule::CantActivate
+        | Rule::MayExert
+        | Rule::CrewBonus(_)
+        | Rule::UntapEachOtherStep
+        | Rule::FlashSpells(_)
+        | Rule::CastFromGraveyard(_)
+        | Rule::NoCombatDamage => false,
+    }
+}
+
+/// The rule a `Prohibit` of action `a` lowers to (CR 508.1c, 509.1b).
+fn prohibit(a: &Value) -> Result<Rule, Refusal> {
     let Some([(k, v)]) = a.obj() else {
         return Err(a
             .str()
             .map_or_else(|| shape("rule prohibit"), |s| format!("ObjectAction::{s}")));
     };
-    let rule = |r: Rule| Change::Rule(Box::new(r));
     match (k.as_str(), any(v)) {
-        ("Attack", true) => Ok(rule(Rule::CantAttack)),
-        ("Block", true) => Ok(rule(Rule::CantBlock)),
-        ("BeBlocked", true) => Ok(rule(Rule::CantBeBlocked)),
+        ("Attack", true) => Ok(Rule::CantAttack),
+        ("Block", true) => Ok(Rule::CantBlock),
+        ("BeBlocked", true) => Ok(Rule::CantBeBlocked),
         // CR 602.5, 605.1a, 606.1: no activated ability of the object, mana and
         // loyalty abilities included (the unrestricted filter alone).
         // Mutant: the ban lowers to a harmless rule, the abilities stay usable.
-        ("Activate", true) if crate::toggle::on("activate-ban-ignored") => Ok(rule(Rule::MayExert)),
-        ("Activate", true) => Ok(rule(Rule::CantActivate)),
+        ("Activate", true) if crate::toggle::on("activate-ban-ignored") => Ok(Rule::MayExert),
+        ("Activate", true) => Ok(Rule::CantActivate),
         // CR 508.1c, 802.3a: where the creatures may attack.
-        ("Attack", false) => attack_where(v).map(rule),
+        ("Attack", false) => attack_where(v),
         // CR 509.1b: "can't block creatures with flying", "can block only
         // creatures with flying" (`Not` of them): the filter is the attacker's.
         ("Block", false) => super::filter::filter(v)
@@ -159,11 +196,11 @@ fn prohibit(a: &Value) -> Result<Change, Refusal> {
                 Filter::Not(x) if crate::toggle::on("cant-block-only-inverted") => *x,
                 f => f,
             })
-            .map(|f| Change::CantBlock(Box::new(f)))
+            .map(Rule::CantBlockMatching)
             .map_err(|_| shape("rule block except")),
         // CR 509.1b: the filter is a blocker filter, "can't be blocked by ...".
         ("BeBlocked", false) => super::filter::filter(v)
-            .map(|f| Change::BlockedBy(Box::new(f)))
+            .map(Rule::BlockedBy)
             .map_err(|_| shape("blocked except")),
         _ => Err(format!("ObjectAction::{k}")),
     }
@@ -471,13 +508,13 @@ const GROUP_KEYS: [&str; 5] = [
 /// The change a `CombatGroup` body `v` lowers to (CR 509.1b, 702.111a): a
 /// blocked attacker with unrestricted creature participants (`Any` or
 /// `CardType(Creature)`) and a constant amount `n` lowers `LessOrEqual` (`n >= 1`)
-/// to [`Change::MaxBlockers`] ("at most 0" is "can't be blocked", a different
-/// rule) and `GreaterOrEqual` (`n >= 2`) to [`Change::MinBlockers`] ("at least
+/// to [`Rule::MaxBlockers`] ("at most 0" is "can't be blocked", a different
+/// rule) and `GreaterOrEqual` (`n >= 2`) to [`Rule::MinBlockers`] ("at least
 /// 1" is no restriction). The blockers counted are every blocker: a count of
 /// only the others (`others_only`) is another group and refuses. Every other
 /// role, comparison, amount or participant set refuses by shape
 /// (`shape:combat group`), as does an unread key.
-fn combat_group(v: &Value) -> Result<Change, Refusal> {
+fn combat_group(v: &Value) -> Result<Rule, Refusal> {
     let Some(pairs) = v.obj() else {
         return Err(shape("combat group"));
     };
@@ -497,10 +534,10 @@ fn combat_group(v: &Value) -> Result<Change, Refusal> {
     };
     match field("comparison").str() {
         Some("LessOrEqual") if n >= 1 => u8::try_from(n)
-            .map(Change::MaxBlockers)
+            .map(Rule::MaxBlockers)
             .map_err(|_| shape("combat group")),
         Some("GreaterOrEqual") if n >= 2 => u8::try_from(n)
-            .map(Change::MinBlockers)
+            .map(Rule::MinBlockers)
             .map_err(|_| shape("combat group")),
         _ => Err(shape("combat group")),
     }
@@ -542,30 +579,29 @@ pub fn change(c: &Value) -> Option<Result<Change, Refusal>> {
     if kind(c) != Some("Rule") {
         return None;
     }
-    Some(match single(args(c)) {
+    let r = match single(args(c)) {
         Some(("Prohibit", v)) => prohibit(v),
-        Some(("CombatCost", v)) => combat_cost(v).map(|r| Change::Rule(Box::new(r))),
-        Some(("RequireCombat", v)) => require_combat(v).map(|r| Change::Rule(Box::new(r))),
+        Some(("CombatCost", v)) => combat_cost(v),
+        Some(("RequireCombat", v)) => require_combat(v),
         // CR 701.15b: "is goaded" by the source's controller, a static's (an effect
         // refuses it by name: `super::effects`). Another goader refuses.
         Some(("GoadedBy", v))
             if kind(v) == Some("AbilityController") && v.obj().is_some_and(|p| p.len() == 1) =>
         {
-            Ok(Change::Rule(Box::new(Rule::Goad)))
+            Ok(Rule::Goad)
         }
         Some(("GoadedBy", _)) => Err("RuleChange::GoadedBy".into()),
         Some(("CombatGroup", v)) => combat_group(v),
         Some(("BlockCapacity", v)) => super::lanes::block_extra::capacity(v),
-        Some(("UntapStep", v)) => untap_step(v).map(|r| Change::Rule(Box::new(r))),
-        Some(("AttackException", v)) => attack_exception(v).map(|r| Change::Rule(Box::new(r))),
+        Some(("UntapStep", v)) => untap_step(v),
+        Some(("AttackException", v)) => attack_exception(v),
         // CR 510.1c: the creature assigns combat damage by its toughness.
-        Some(("CombatDamage", v)) if v.str() == Some("UseToughness") => {
-            Ok(Change::Rule(Box::new(Rule::ToughnessDamage)))
-        }
+        Some(("CombatDamage", v)) if v.str() == Some("UseToughness") => Ok(Rule::ToughnessDamage),
         // CR 510.1a: the creature assigns none.
-        Some(("CombatDamage", v)) if v.str() == Some("NoAssignment") => Ok(Change::NoCombatDamage),
-        Some(("TapPowerBonus", v)) => tap_power_bonus(v).map(|r| Change::Rule(Box::new(r))),
+        Some(("CombatDamage", v)) if v.str() == Some("NoAssignment") => Ok(Rule::NoCombatDamage),
+        Some(("TapPowerBonus", v)) => tap_power_bonus(v),
         Some((k, _)) => Err(format!("RuleChange::{k}")),
         _ => Err(shape("rule change")),
-    })
+    };
+    Some(r.map(|r| Change::Rule(Box::new(r))))
 }

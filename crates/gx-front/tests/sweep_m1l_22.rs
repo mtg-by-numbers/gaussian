@@ -16,6 +16,7 @@ use gx_ir::change::Change;
 use gx_ir::effect::Effect;
 use gx_ir::flow::Cond;
 use gx_ir::keyword::Keyword;
+use gx_ir::rule::Rule;
 
 /// 78cb1f05: each creature you control with power 4 or greater can't be
 /// blocked by more than one creature.
@@ -75,7 +76,7 @@ fn changes(card: &str) -> Option<Vec<Change>> {
 #[test]
 fn at_most_one_blocker_lowers_to_a_maximum() {
     let Some(c) = changes(BIG) else { return };
-    assert_eq!(c, vec![Change::MaxBlockers(1)]);
+    assert_eq!(c, vec![Change::Rule(Box::new(Rule::MaxBlockers(1)))]);
 }
 
 /// CR 509.1b: "at most two" keeps its own number.
@@ -86,7 +87,7 @@ fn the_maximum_is_the_printed_number() {
         r#""args":2,"kind":"Constant""#,
     );
     let Some(c) = changes(&two) else { return };
-    assert_eq!(c, vec![Change::MaxBlockers(2)]);
+    assert_eq!(c, vec![Change::Rule(Box::new(Rule::MaxBlockers(2)))]);
 }
 
 /// CR 509.1b, 702.111a: "can't be blocked except by N or more creatures" lowers
@@ -104,7 +105,7 @@ fn at_least_three_blockers_lowers_to_a_minimum() {
     );
     for card in [min3_any, min3_cre] {
         let Some(c) = changes(&card) else { return };
-        assert_eq!(c, vec![Change::MinBlockers(3)]);
+        assert_eq!(c, vec![Change::Rule(Box::new(Rule::MinBlockers(3)))]);
     }
 }
 

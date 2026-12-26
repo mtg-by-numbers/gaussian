@@ -14,6 +14,53 @@ use crate::filter::Refusal;
 use crate::statics::{Op, PartRow, Scope};
 use gx_ir::rule::Rule;
 
+/// What the compiler makes of a [`Rule`]: a flag of the object, or which family of check or
+/// seat rule. Every site in `gx-compile` asks [`kind`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Kind {
+    Flag(u16),
+    Goad,
+    Seat,
+    TurnSeat,
+    Tax,
+    Lure,
+    CombatReq,
+    AttackWhere,
+    Blocker,
+    NoCombatDamage,
+}
+
+/// The one place that says what sort of rule `x` is: no `_` arm, so a new rule must choose.
+pub(crate) const fn kind(x: &Rule) -> Kind {
+    match x {
+        Rule::CantAttack => Kind::Flag(CANT_ATTACK),
+        Rule::CantBlock => Kind::Flag(CANT_BLOCK),
+        Rule::CantBeBlocked => Kind::Flag(CANT_BE_BLOCKED),
+        Rule::MustAttack => Kind::Flag(MUST_ATTACK),
+        Rule::CantUntap => Kind::Flag(CANT_UNTAP),
+        Rule::IgnoreDefender => Kind::Flag(IGNORE_DEFENDER),
+        Rule::ToughnessDamage => Kind::Flag(TOUGHNESS_DAMAGE),
+        Rule::CantActivate => Kind::Flag(CANT_ACTIVATE),
+        // The amount is `ch_flag::spare::CREW_BONUS_POWER`; the front end lowers no other.
+        Rule::CrewBonus(_) => Kind::Flag(CREW_BONUS),
+        Rule::Goad => Kind::Goad,
+        Rule::NoMaxHandSize | Rule::ExtraLands(_) | Rule::Hexproof | Rule::UntapEachOtherStep => {
+            Kind::Seat
+        }
+        Rule::FlashSpells(_) | Rule::CastFromGraveyard(_) => Kind::TurnSeat,
+        Rule::AttackTax { .. } | Rule::BlockTax(_) => Kind::Tax,
+        Rule::MustBeBlockedByAll | Rule::MustBeBlockedByAllMatching(_) => Kind::Lure,
+        Rule::MustBeBlocked | Rule::MustAttackHostController | Rule::MayExert => Kind::CombatReq,
+        Rule::CantAttackYou { .. } | Rule::CantAttackUnless(_) => Kind::AttackWhere,
+        Rule::BlockedBy(_)
+        | Rule::MaxBlockers(_)
+        | Rule::CantBlockMatching(_)
+        | Rule::MinBlockers(_)
+        | Rule::BlockExtra(_) => Kind::Blocker,
+        Rule::NoCombatDamage => Kind::NoCombatDamage,
+    }
+}
+
 /// The object can't attack (`ch_flag::CANT_ATTACK >> 4`).
 pub const CANT_ATTACK: u16 = 1;
 /// The object can't block (`ch_flag::CANT_BLOCK >> 4`).
@@ -95,43 +142,20 @@ pub enum Suspect {
     Unmarked,
 }
 
-/// The rule bits of `x`, `None` for a combat tax (a tax is a combat check,
-/// not a rule bit: [`crate::combat`]) and for a seat rule (a player rule,
-/// [`crate::player_rule`]).
+/// The rule bits of `x`, `None` for any rule that is not a layer bit.
 pub const fn bits(x: &Rule) -> Option<u16> {
-    Some(match x {
-        Rule::CantAttack => CANT_ATTACK,
-        Rule::CantBlock => CANT_BLOCK,
-        Rule::CantBeBlocked => CANT_BE_BLOCKED,
-        Rule::MustAttack => MUST_ATTACK,
-        Rule::CantUntap => CANT_UNTAP,
-        Rule::IgnoreDefender => IGNORE_DEFENDER,
-        Rule::ToughnessDamage => TOUGHNESS_DAMAGE,
-        Rule::CantActivate => CANT_ACTIVATE,
-        // The amount is the engine's `ch_flag::spare::CREW_BONUS_POWER`; the front end
-        // lowers no other.
-        Rule::CrewBonus(_) => CREW_BONUS,
-        Rule::AttackTax { .. }
-        | Rule::BlockTax(_)
-        | Rule::MustBeBlockedByAll
-        | Rule::MustBeBlocked
-        | Rule::MustBeBlockedByAllMatching(_)
-        | Rule::MustAttackHostController
-        | Rule::CantAttackYou { .. }
-        | Rule::CantAttackUnless(_)
-        | Rule::MayExert
-        // A goad is an effect's alone, and its goader is its record's
-        // controller: `effect_op` (CR 701.15a).
-        | Rule::Goad => return None,
-        // A rule of a seat is no layer bit: it is a player rule
-        // (`crate::player_rule`, CR 402.2, 305.2, 702.11c).
-        Rule::NoMaxHandSize
-        | Rule::ExtraLands(_)
-        | Rule::Hexproof
-        | Rule::FlashSpells(_)
-        | Rule::CastFromGraveyard(_)
-        | Rule::UntapEachOtherStep => return None,
-    })
+    match kind(x) {
+        Kind::Flag(b) => Some(b),
+        Kind::Goad
+        | Kind::Seat
+        | Kind::TurnSeat
+        | Kind::Tax
+        | Kind::Lure
+        | Kind::CombatReq
+        | Kind::AttackWhere
+        | Kind::Blocker
+        | Kind::NoCombatDamage => None,
+    }
 }
 
 /// The part op of a rule change `x`, `None` for a combat tax.
@@ -175,24 +199,25 @@ pub fn static_part(
     })
 }
 
+/// Refusal text for a rule that makes no layer part at `site` (`"part"` or `"effect"`).
+pub(crate) fn refusal(x: &Rule, site: &str) -> Refusal {
+    let what = match kind(x) {
+        Kind::Seat => "player rule",
+        Kind::Lure => "lure",
+        Kind::CombatReq => "combat req",
+        Kind::AttackWhere => "attack where",
+        Kind::Goad => "goad",
+        Kind::Flag(_) | Kind::TurnSeat | Kind::Tax | Kind::Blocker | Kind::NoCombatDamage => {
+            "combat tax"
+        }
+    };
+    format!("engine:{what} {site}")
+}
+
 /// Compiles a rule change `x` of a static whose scope is `sc` into one part
 /// row; a combat tax is [`crate::combat`]'s check, never a part.
 pub fn part(x: &Rule, sc: &Scope) -> Result<PartRow, Refusal> {
-    let op = op(x).ok_or_else(|| {
-        if crate::player_rule::is_seat_rule(x) {
-            "engine:player rule part".to_owned()
-        } else if matches!(x, Rule::Goad) {
-            "engine:goad part".to_owned()
-        } else if crate::combat::is_lure(x) {
-            "engine:lure part".to_owned()
-        } else if crate::combat::is_other_req(x) {
-            "engine:combat req part".to_owned()
-        } else if crate::combat::is_attack_where(x) {
-            "engine:attack where part".to_owned()
-        } else {
-            "engine:combat tax part".to_owned()
-        }
-    })?;
+    let op = op(x).ok_or_else(|| refusal(x, "part"))?;
     Ok(PartRow {
         ext: 0,
         op,

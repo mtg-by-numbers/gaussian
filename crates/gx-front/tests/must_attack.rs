@@ -28,7 +28,10 @@ fn attacks_each_combat_if_able_lowers_to_must_attack() {
     let text = r#"{"kind":"Rule","args":{"RequireCombat":{"action":{"Attack":"Any"},"amount":{"AtLeast":{"kind":"Constant","args":1}}}}}"#;
     let res = change(text).expect("asked");
     assert_eq!(res, Ok(Change::Rule(Box::new(Rule::MustAttack))));
-    assert_eq!(Rule::MustAttack.code(), (5, 0));
+    assert_eq!(
+        gx_front::ir::statics::key(&Change::Rule(Box::new(Rule::MustAttack))),
+        (4, 5, 0, None)
+    );
 }
 
 /// Any other `RequireCombat` shape keeps its `RuleChange::RequireCombat` refusal.

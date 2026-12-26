@@ -298,36 +298,12 @@ fn parts(
                         true,
                     )
                 }
-                // A combat tax is a check of a face's statics, not a layer
-                // part: an effect that made one has no home (`crate::combat`).
-                Change::Rule(ref x) => EffectPart::new(
-                    crate::rule::effect_op(x).ok_or_else(|| {
-                        if crate::player_rule::is_seat_rule(x) {
-                            "engine:player rule effect"
-                        } else if crate::combat::is_lure(x) {
-                            "engine:lure effect"
-                        } else if crate::combat::is_other_req(x) {
-                            "engine:combat req effect"
-                        } else if crate::combat::is_attack_where(x) {
-                            "engine:attack where effect"
-                        } else {
-                            "engine:combat tax effect"
-                        }
-                    })?,
-                    false,
-                ),
+                Change::Rule(ref r) => block::rule_part(x, r, st)?,
                 // A seat's rules (CR 601.3e, 101.2, 104.2b, 104.3a, 121.3): an effect's
                 // recipient is an object, so they have no home here.
                 Change::FlashFor(_) | Change::ProhibitGameEnd { .. } | Change::NoDraws => {
                     return Err("engine:player rule effect".to_owned());
                 }
-                // A combat check of the object the effect names (CR 509.1a, 509.1b).
-                ref b @ (Change::BlockedBy(_)
-                | Change::CantBlock(_)
-                | Change::MaxBlockers(_)
-                | Change::MinBlockers(_)
-                | Change::BlockExtra(_)
-                | Change::NoCombatDamage) => block::part(x, b, st)?,
                 // A granted ability (CR 113.10, 611.2a): see `grant_part`.
                 Change::GrantAbility(a) => grant_part(&a, st, granted, &mut more)?,
                 // Layers 4 and 7b from a linked card (seam M1Z-3): built by M1Z-5.

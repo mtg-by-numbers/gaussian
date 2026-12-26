@@ -183,7 +183,9 @@ pub(super) fn scope(
         return Ok(parts);
     };
     // CR 611.2c: only a change of the rules reads its objects live.
-    if !x.changes.iter().all(|c| matches!(c, Change::Rule(_))) {
+    if !x.changes.iter().all(|c| matches!(c, Change::Rule(_)))
+        || parts.iter().any(|p| p.block.is_some())
+    {
         return Err("engine:live effect changes".to_owned());
     }
     let (rest, seat, exclude) = split_dynamic(set);

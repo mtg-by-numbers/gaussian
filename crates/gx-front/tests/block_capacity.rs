@@ -7,6 +7,7 @@ gx_alloc::install!();
 use gx_front::json::parse;
 use gx_front::lower::rule::change;
 use gx_ir::change::Change;
+use gx_ir::rule::Rule;
 
 fn lowered(body: &str) -> Result<Change, String> {
     let v = format!(r#"{{"kind":"Rule","args":{{"BlockCapacity":{body}}}}}"#);
@@ -22,11 +23,11 @@ fn additional(n: &str) -> Result<Change, String> {
 fn a_count_lowers_to_that_many_more_and_unlimited_to_any_number() {
     for n in [1, 7, 254] {
         let got = additional(&format!(r#"{{"kind":"Constant","args":{n}}}"#));
-        assert_eq!(got, Ok(Change::BlockExtra(n)));
+        assert_eq!(got, Ok(Change::Rule(Box::new(Rule::BlockExtra(n)))));
     }
     assert_eq!(
         lowered(r#""Unlimited""#),
-        Ok(Change::BlockExtra(u8::MAX))
+        Ok(Change::Rule(Box::new(Rule::BlockExtra(u8::MAX))))
     );
 }
 

@@ -8,13 +8,13 @@
 //! which attackers or blockers it covers (the taxed seat and, when the card
 //! says so, its planeswalkers, CR 508.1h; every blocker, CR 509.1d).
 //!
-//! A `Change::MaxBlockers(n)` ("can't be blocked by more than `n` creatures",
-//! CR 509.1b) or `Change::MinBlockers(n)` ("can't be blocked except by `n` or
+//! A `Rule::MaxBlockers(n)` ("can't be blocked by more than `n` creatures",
+//! CR 509.1b) or `Rule::MinBlockers(n)` ("can't be blocked except by `n` or
 //! more creatures", CR 509.1b, 702.111a) is a [`Kind::MaxBlockers`] or
 //! [`Kind::MinBlockers`] check over the same four scopes, with `n` in its
 //! first pip byte and no `by`.
 //!
-//! A `Change::BlockedBy` is the same kind of check ("the objects can't be
+//! A `Rule::BlockedBy` is the same kind of check ("the objects can't be
 //! blocked by objects that pass the filter", CR 509.1b): its `by` is the
 //! printed filter and its `who` narrows the scope's attackers. Four scopes
 //! serve: the static's own source (`SelfOnly`, `who` every attacker), the
@@ -32,7 +32,7 @@
 //! [`flags`](gx_prog::combat::flags), read at the declaration: a check carries
 //! no layer condition, so a tax that would need one has it here or not at all.
 //!
-//! A `Change::CantBlock` ("can't block ...", "can block only ...") is the
+//! A `Rule::CantBlockMatching` ("can't block ...", "can block only ...") is the
 //! same check read from the other side (CR 509.1b): [`cant_block`] makes the
 //! static's subject the `by` and the printed filter the attacker side.
 //!
@@ -46,8 +46,8 @@
 
 use crate::filter::{Refusal, Site, Subtypes};
 use crate::layout::types;
+use crate::rule::Kind as RuleKind;
 use crate::statics::{Rel, Scope};
-use gx_ir::change::Change;
 use gx_ir::cost::ManaCost;
 use gx_ir::filter::{Filter as IrFilter, ObjRef, ObjSet, Relation, Zone};
 use gx_ir::rule::Rule;
@@ -55,46 +55,6 @@ use gx_ir::statics::Scope as IrScope;
 use gx_prog::combat::{Check, Kind, Scope as CheckScope};
 use gx_prog::filter::Filter;
 use gx_prog::spell::Pips;
-
-/// Whether `x` is a tax on declaring attackers or blockers, and so a combat
-/// check rather than a layer part.
-pub const fn is_tax(x: &Rule) -> bool {
-    matches!(x, Rule::AttackTax { .. } | Rule::BlockTax(_))
-}
-
-/// Whether `x` is a static "all creatures [matching filter] able to block it
-/// do so" check (CR 509.1c), and so a [`Kind::LureRequire`] combat check
-/// rather than a layer part.
-pub const fn is_lure(x: &Rule) -> bool {
-    matches!(
-        x,
-        Rule::MustBeBlockedByAll | Rule::MustBeBlockedByAllMatching(_)
-    )
-}
-
-/// Whether `x` is a non-lure combat-requirement check ([`Rule::MustBeBlocked`]
-/// or [`Rule::MustAttackHostController`]) that compiles to a [`Check`] rather
-/// than a layer part (CR 508.1d, 509.1c).
-pub const fn is_other_req(x: &Rule) -> bool {
-    matches!(
-        x,
-        Rule::MustBeBlocked | Rule::MustAttackHostController | Rule::MayExert
-    )
-}
-
-/// Whether `x` is a rule on where a creature may attack ("can't attack you",
-/// "can't attack unless defending player controls ..."), a combat check read
-/// for each defender at the declaration (CR 508.1c, 802.3a).
-pub const fn is_attack_where(x: &Rule) -> bool {
-    matches!(x, Rule::CantAttackYou { .. } | Rule::CantAttackUnless(_))
-}
-
-/// Whether `x` is any static combat-requirement or attack-where rule that
-/// compiles to a [`Check`] rather than a layer part (CR 508.1c, 508.1d,
-/// 509.1c).
-pub const fn is_combat_req(x: &Rule) -> bool {
-    is_lure(x) || is_other_req(x) || is_attack_where(x)
-}
 
 /// Whether `sc` is every creature (or creatures, the battlefield, any
 /// controller): the one scope a tax serves.
@@ -155,7 +115,7 @@ fn flatten<'a>(f: &'a IrFilter, out: &mut Vec<&'a IrFilter>) {
 
 /// Whether `f` is a battlefield set of "you control" with at most one card
 /// type and one subtype, the one set besides the source a
-/// `Change::BlockedBy` serves (CR 509.1b): every other atom would make
+/// `Rule::BlockedBy` serves (CR 509.1b): every other atom would make
 /// `who` a filter the declaration cannot test.
 fn you_control_set(f: &IrFilter) -> bool {
     let mut parts = Vec::new();
@@ -238,7 +198,7 @@ fn group(sc: &IrScope, st: &Subtypes) -> Result<(CheckScope, Filter), Refusal> {
     })
 }
 
-/// The check a `Change::BlockedBy` `by` over the static scope `sc` compiles
+/// The check a `Rule::BlockedBy` `by` over the static scope `sc` compiles
 /// to (CR 509.1b).
 pub fn blocked_by(by: &IrFilter, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal> {
     let (scope, who) = group(sc, st)?;
@@ -257,7 +217,7 @@ pub fn blocked_by(by: &IrFilter, sc: &IrScope, st: &Subtypes) -> Result<Check, R
     })
 }
 
-/// The check of a `Change::BlockedBy` `by` a resolving effect makes
+/// The check of a `Rule::BlockedBy` `by` a resolving effect makes
 /// (CR 509.1b, 611.2a): the effect's record names the one attacker, so the
 /// check names none (`who` any); `by` is read at each declaration of
 /// blockers on their current characteristics, with the effect's controller
@@ -277,13 +237,6 @@ pub fn blocked_by_effect(by: &IrFilter, st: &Subtypes) -> Result<Check, Refusal>
         who: Filter::ANY,
         by,
     })
-}
-
-/// Whether rule `x` of static `s` is a combat check read at a declaration: a
-/// combat requirement, or "can't be blocked as long as it's attacking alone"
-/// (CR 506.6, 509.1b), which is a [`Kind::CantBeBlockedBy`] check of the source.
-pub fn is_req_check(x: &Rule, s: &gx_ir::statics::StaticAbility) -> bool {
-    is_combat_req(x) || (*x == Rule::CantBeBlocked && s.cond.as_ref().is_some_and(alone_cond))
 }
 
 /// Whether `c` is a condition on "attacking alone" (CR 506.6), read as a check flag.
@@ -336,7 +289,7 @@ fn unblockable_alone(sc: &IrScope, flags: u8) -> Result<Check, Refusal> {
     })
 }
 
-/// The check a `Change::CantBlock` `what` over the static scope `sc` (the
+/// The check a `Rule::CantBlockMatching` `what` over the static scope `sc` (the
 /// blockers) compiles to (CR 509.1b): "`sc` can't block `what`" is "`what`
 /// can't be blocked by `sc`", so the attacker side is `what` and the blocker
 /// side, the `by`, is the static's own subject: the source, the object it is
@@ -408,7 +361,7 @@ pub fn unleash_bar(set: &IrFilter, plus_one: u8, st: &Subtypes) -> Result<Check,
     cant_block(&IrFilter::Any, &scope, st)
 }
 
-/// The check a `Change::MaxBlockers(n)` or `Change::MinBlockers(n)` over `sc`
+/// The check a `Rule::MaxBlockers(n)` or `Rule::MinBlockers(n)` over `sc`
 /// compiles to (CR 509.1b, 702.111a): `n` rides in the first pip byte.
 fn blocker_limit(kind: Kind, n: u8, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal> {
     let (scope, who) = group(sc, st)?;
@@ -430,7 +383,7 @@ pub fn min_blockers(n: u8, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal
     blocker_limit(Kind::MinBlockers, n, sc, st)
 }
 
-/// The check a `Change::BlockExtra(n)` over `sc` compiles to (CR 509.1a): the creatures in scope
+/// The check a `Rule::BlockExtra(n)` over `sc` compiles to (CR 509.1a): the creatures in scope
 /// can block `n` creatures more than one, [`gx_prog::combat::ANY_NUMBER`] any number.
 pub fn block_extra(n: u8, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal> {
     blocker_limit(Kind::BlockExtra, extra(n), sc, st)
@@ -454,7 +407,7 @@ pub fn block_extra_effect(n: u8) -> Check {
     }
 }
 
-/// The count a [`Kind::BlockExtra`] check carries for `Change::BlockExtra(n)`.
+/// The count a [`Kind::BlockExtra`] check carries for `Rule::BlockExtra(n)`.
 fn extra(n: u8) -> u8 {
     let any = n == gx_prog::combat::ANY_NUMBER;
     match n {
@@ -466,17 +419,12 @@ fn extra(n: u8) -> u8 {
     }
 }
 
-/// Whether `c` is a rule on who blocks or how many (CR 509.1a, 509.1b): a combat check that
-/// compiles its own subject, never a layer part.
-pub fn is_blocker_change(c: &Change) -> bool {
-    matches!(
-        c,
-        Change::BlockedBy(_)
-            | Change::MaxBlockers(_)
-            | Change::MinBlockers(_)
-            | Change::BlockExtra(_)
-            | Change::CantBlock(_)
-    )
+/// The check of an effect's "assigns no combat damage" on one locked object (CR 510.1a).
+pub fn no_combat_damage() -> Check {
+    Check {
+        kind: Kind::NoCombatDamage,
+        ..Check::default()
+    }
 }
 
 /// The creature scope a plain battlefield creature filter names for a
@@ -532,7 +480,7 @@ fn req_scope(sc: &IrScope, err: &str) -> Result<CheckScope, Refusal> {
 /// or an attack-where rule, [`attack_where`]) over static scope `sc` compiles to (CR 508.1d, 509.1c), gated by `flags`
 /// (CR 611.3a).
 pub fn combat_req(x: &Rule, sc: &IrScope, flags: u8, st: &Subtypes) -> Result<Check, Refusal> {
-    if is_attack_where(x) {
+    if crate::rule::kind(x) == RuleKind::AttackWhere {
         return attack_where(x, sc, flags, st);
     }
     if *x == Rule::CantBeBlocked {
@@ -593,12 +541,6 @@ pub fn goaded(sc: &IrScope, conditional: bool, st: &Subtypes) -> Result<Check, R
         who,
         by: Filter::ANY,
     })
-}
-
-/// The check a [`Rule::MustBeBlockedByAll`] over static scope `sc` compiles
-/// to (CR 509.1c), gated by `flags` (CR 611.3a).
-pub fn lure_require(sc: &IrScope, flags: u8) -> Result<Check, Refusal> {
-    combat_req(&Rule::MustBeBlockedByAll, sc, flags, &Subtypes::default())
 }
 
 /// The check a [`Rule::CantAttackYou`] or [`Rule::CantAttackUnless`] over the

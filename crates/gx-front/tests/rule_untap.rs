@@ -31,7 +31,10 @@ fn the_untap_step_rule_lowers_to_cant_untap() {
         Ok(Change::Rule(Box::new(Rule::CantUntap))),
         "the release shape lowers"
     );
-    assert_eq!(Rule::CantUntap.code(), (6, 0));
+    assert_eq!(
+        gx_front::ir::statics::key(&Change::Rule(Box::new(Rule::CantUntap))),
+        (4, 6, 0, None)
+    );
 }
 
 /// Any other behavior or player set refuses by shape; another key by name.
