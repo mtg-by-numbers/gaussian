@@ -9,8 +9,11 @@
 pub mod board;
 pub mod cases;
 pub mod cost;
+mod keyword;
 pub mod shape;
+mod standing;
 pub mod text;
+mod trigger;
 mod used;
 pub mod world;
 
@@ -21,19 +24,24 @@ use crate::template::face::{Corpus, Face};
 use crate::template::{Verdict, judge};
 use board::Stock;
 pub use cases::Shown;
+use gx_front::json::Value;
 use gx_front::lower::misread;
 use std::borrow::Borrow;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// A proof template: its name, the case it makes of a face, and the wrong engines it must fail
-/// under.
 pub struct Proof {
     pub name: &'static str,
     pub make: fn(&Stock<'_>, usize, &Face) -> Made,
     pub wrong: &'static [Mutation],
 }
 
-/// The proof templates, in the order `gx-template --proof` runs them.
+const AB_WRONG: &[Mutation] = &[
+    Mutation::ResolvingAbilityDoesNothing,
+    Mutation::AmountsReadOneHigher,
+    Mutation::OpponentsReadAsEveryone,
+    Mutation::CountsReadOneHigher,
+];
+
 pub const PROOFS: &[Proof] = &[
     Proof {
         name: "proof-spell",
@@ -42,25 +50,18 @@ pub const PROOFS: &[Proof] = &[
             Mutation::ResolvingSpellDoesNothing,
             Mutation::AmountsReadOneHigher,
             Mutation::OpponentsReadAsEveryone,
+            Mutation::CountsReadOneHigher,
         ],
     },
     Proof {
         name: "proof-enters",
         make: shape::enters,
-        wrong: &[
-            Mutation::ResolvingAbilityDoesNothing,
-            Mutation::AmountsReadOneHigher,
-            Mutation::OpponentsReadAsEveryone,
-        ],
+        wrong: AB_WRONG,
     },
     Proof {
         name: "proof-activated",
         make: used::activated,
-        wrong: &[
-            Mutation::ResolvingAbilityDoesNothing,
-            Mutation::AmountsReadOneHigher,
-            Mutation::OpponentsReadAsEveryone,
-        ],
+        wrong: AB_WRONG,
     },
     Proof {
         name: "proof-mana",
@@ -70,10 +71,26 @@ pub const PROOFS: &[Proof] = &[
             Mutation::AmountsReadOneHigher,
         ],
     },
+    Proof {
+        name: "proof-triggers",
+        make: trigger::triggers,
+        wrong: AB_WRONG,
+    },
+    Proof {
+        name: "proof-stands",
+        make: standing::stands,
+        wrong: &[
+            Mutation::AmountsReadOneHigher,
+            Mutation::OpponentsReadAsEveryone,
+        ],
+    },
+    Proof {
+        name: "proof-keywords",
+        make: keyword::keywords,
+        wrong: &[Mutation::KeywordsUnread],
+    },
 ];
 
-/// What a template makes of one card: its cases, and why an ability it is about has none. Both are
-/// empty for a card of another kind.
 #[derive(Default)]
 pub struct Made {
     pub cases: Vec<Shown>,
@@ -91,49 +108,55 @@ impl Made {
 
 impl From<Result<Vec<Shown>, &'static str>> for Made {
     fn from(one: Result<Vec<Shown>, &'static str>) -> Made {
-        let mut made = Made::default();
-        made.add(one);
-        made
+        let mut m = Made::default();
+        m.add(one);
+        m
     }
 }
 
-/// The cases of a template over the release, each with its card's Oracle id, and the cards of its
-/// kind that compile and have none, with the reason.
+#[derive(Default)]
 pub struct Played<'a> {
     pub cases: Vec<(&'a str, Shown)>,
     pub skipped: Vec<(&'a str, &'static str)>,
 }
 
 impl Played<'_> {
-    /// The skipped cards by reason, for a log: how many, and which.
     pub fn skips(&self) -> Vec<String> {
         let mut by: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-        for (id, why) in &self.skipped {
-            by.entry(why).or_default().push(id);
-        }
-        let line = |(why, ids): (&str, Vec<&str>)| {
-            format!("skipped, {why}: {}: {}", ids.len(), ids.join(" "))
-        };
-        by.into_iter().map(line).collect()
+        self.skipped
+            .iter()
+            .for_each(|(id, why)| by.entry(why).or_default().push(id));
+        by.into_iter()
+            .map(|(why, ids)| format!("skipped, {why}: {}: {}", ids.len(), ids.join(" ")))
+            .collect()
     }
 }
 
-/// Every case of `p` for the cards of `corpus` that compile.
 pub fn cases<'a>(p: &Proof, corpus: &'a Corpus, stock: &Stock<'_>) -> Played<'a> {
-    let mut n = 0;
-    let mut all = Vec::new();
+    cases_slice(p, corpus, stock, (0, 1))
+}
+
+pub fn cases_slice<'a>(
+    p: &Proof,
+    corpus: &'a Corpus,
+    stock: &Stock<'_>,
+    (at, of): (usize, usize),
+) -> Played<'a> {
+    let (mut n, mut k, mut all) = (0, 0, Vec::new());
     for f in &corpus.faces {
         let made = (p.make)(stock, n, f);
         n += made.cases.len();
-        if !made.cases.is_empty() || !made.skipped.is_empty() {
+        if !made.cases.is_empty() {
+            if k % of == at {
+                all.push((f.oracle_id.as_str(), made));
+            }
+            k += 1;
+        } else if !made.skipped.is_empty() && at == 0 {
             all.push((f.oracle_id.as_str(), made));
         }
     }
     let ok = run::par_map(&all, run::threads(), |(id, _)| corpus.supported(id));
-    let mut out = Played {
-        cases: Vec::new(),
-        skipped: Vec::new(),
-    };
+    let mut out = Played::default();
     for ((id, made), _) in all.into_iter().zip(ok).filter(|x| x.1) {
         out.cases.extend(made.cases.into_iter().map(|c| (id, c)));
         out.skipped
@@ -142,15 +165,88 @@ pub fn cases<'a>(p: &Proof, corpus: &'a Corpus, stock: &Stock<'_>) -> Played<'a>
     out
 }
 
-/// The cards that count as proved when their cases ended so: every case passed and none is blind.
-/// The second list is the cards that passed and do not count, for a wrong number or a wrong player
-/// in their text would pass too.
+type ShapeKey<'a> = (&'a str, &'a str);
+
+fn walk_shapes<'a>(v: &'a Value, visit: &mut impl FnMut(ShapeKey<'a>) -> bool) -> bool {
+    const TAGS: &str = "kind event point duration behavior color destination";
+    match v {
+        Value::Obj(kv) => {
+            (kv.len() == 1
+                && !matches!(kv[0].0.as_str(), "args" | "value")
+                && visit(("", &kv[0].0)))
+                || kv.iter().any(|(k, x)| {
+                    TAGS.split(' ').any(|t| t == k) && x.str().is_some_and(|s| visit((k, s)))
+                        || walk_shapes(x, visit)
+                })
+        }
+        Value::Arr(xs) => xs.iter().any(|x| walk_shapes(x, visit)),
+        _ => false,
+    }
+}
+
+fn ab_parts<'a>(f: &'a Face, mask: u64) -> BTreeSet<ShapeKey<'a>> {
+    let mut out = BTreeSet::new();
+    for (idx, a) in f.abilities.iter().enumerate() {
+        if mask & shape::bit(idx) != 0 {
+            out.insert(("ab", a.kind.as_str()));
+            walk_shapes(&a.value, &mut |k| {
+                out.insert(k);
+                false
+            });
+        }
+    }
+    out
+}
+
+/// At most `per_part` compiled cards per atomic ability part for `p` (for fast PR runs).
+pub fn sample<'a>(
+    p: &Proof,
+    corpus: &'a Corpus,
+    stock: &Stock<'_>,
+    per_part: usize,
+) -> Vec<(&'a str, Shown)> {
+    let (mut n, mut seen, mut miss, mut out) = (0, BTreeMap::new(), BTreeMap::new(), Vec::new());
+    for f in &corpus.faces {
+        let want = |k: ShapeKey<'a>| {
+            seen.get(&k).copied().unwrap_or(0) < per_part && miss.get(&k).copied().unwrap_or(0) < 32
+        };
+        let hit: Vec<_> = ab_parts(f, u64::MAX)
+            .into_iter()
+            .filter(|&k| want(k))
+            .collect();
+        if hit.is_empty() {
+            continue;
+        }
+        let made = (p.make)(stock, n, f);
+        n += made.cases.len();
+        let mask = made.cases.iter().fold(0u64, |m, c| m | c.abilities);
+        let parts = ab_parts(f, mask);
+        if mask == 0 || !parts.iter().any(|&k| want(k)) || !corpus.supported(&f.oracle_id) {
+            if !made.cases.is_empty() || !made.skipped.is_empty() {
+                hit.into_iter()
+                    .for_each(|k| *miss.entry(k).or_insert(0) += 1);
+            }
+            continue;
+        }
+        parts
+            .into_iter()
+            .for_each(|k| *seen.entry(k).or_insert(0) += 1);
+        let id = f.oracle_id.as_str();
+        out.extend(made.cases.into_iter().map(|c| (id, c)));
+    }
+    out
+}
+
+/// Cards that passed without being blind, and cards that passed only blindly.
 pub fn proved<'a>(cases: &[(&'a str, Shown)], ends: &[Verdict]) -> [BTreeSet<&'a str>; 2] {
-    let all = || cases.iter().zip(ends);
-    let bad = |(_, v): &(_, &Verdict)| **v != Verdict::Pass;
-    let failed: BTreeSet<&str> = all().filter(bad).map(|(c, _)| c.0).collect();
-    let blind: BTreeSet<&str> = cases.iter().filter(|c| c.1.blind).map(|c| c.0).collect();
-    let passed: BTreeSet<&str> = cases
+    let failed: BTreeSet<_> = cases
+        .iter()
+        .zip(ends)
+        .filter(|x| *x.1 != Verdict::Pass)
+        .map(|x| x.0.0)
+        .collect();
+    let blind: BTreeSet<_> = cases.iter().filter(|c| c.1.blind).map(|c| c.0).collect();
+    let passed: BTreeSet<_> = cases
         .iter()
         .map(|c| c.0)
         .filter(|c| !failed.contains(c))
@@ -158,42 +254,108 @@ pub fn proved<'a>(cases: &[(&'a str, Shown)], ends: &[Verdict]) -> [BTreeSet<&'a
     [&passed - &blind, &passed & &blind]
 }
 
-/// Judges the cases side by side, each on a fresh engine with `wrong` on, in case order.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Counts {
+    pub some: usize,
+    pub every: usize,
+    pub every_one_sided: usize,
+    pub unclaimed: BTreeMap<&'static str, usize>,
+}
+
+pub type Run<'a> = (&'a [(&'a str, Shown)], &'a [Verdict]);
+
+pub fn counts(corpus: &Corpus, runs: &[Run<'_>]) -> Counts {
+    let mut by: BTreeMap<&str, ([u64; 4], BTreeSet<&'static str>)> = BTreeMap::new();
+    for (cases, ends) in runs {
+        for ((id, s), v) in cases.iter().zip(*ends) {
+            let (m, words) = by.entry(id).or_default();
+            m[0] |= s.abilities;
+            if *v != Verdict::Pass || s.blind {
+                m[1] |= s.abilities;
+                continue;
+            }
+            let mask = |b| if b { s.abilities } else { 0 };
+            m[2] |= mask(s.one_sided);
+            m[3] |= mask(!s.unclaimed.is_empty());
+            words.extend(s.unclaimed.iter().copied());
+        }
+    }
+    let mut out = Counts::default();
+    for f in &corpus.faces {
+        let Some((m, words)) = by.get(f.oracle_id.as_str()) else {
+            continue;
+        };
+        let good = m[0] & !m[1];
+        if good == 0 {
+            continue;
+        }
+        out.some += 1;
+        words
+            .iter()
+            .for_each(|&w| *out.unclaimed.entry(w).or_insert(0) += 1);
+        let (full, n) = (good & !m[3], f.abilities.len());
+        if n > 0 && n <= 64 && full == (u64::MAX >> (64 - n)) {
+            *(if m[2] & full != 0 {
+                &mut out.every_one_sided
+            } else {
+                &mut out.every
+            }) += 1;
+        }
+    }
+    out
+}
+
+fn judge_one(s: &Shown, pin: &Pin, wrong: Mutation) -> Verdict {
+    let run = |c| judge(c, pin, &mut CoreEngine::mutant(wrong));
+    let mut v = run(&s.case);
+    if v != Verdict::Pass && s.also.iter().any(|a| run(a) == Verdict::Pass) {
+        v = Verdict::Pass;
+    }
+    match (&v, wrong, &s.extra) {
+        (Verdict::Pass, Mutation::None, Some(e)) => run(e),
+        _ => v,
+    }
+}
+
 pub fn judge_all<'a, C>(cases: &[C], pin: &Pin, wrong: Mutation) -> Vec<Verdict>
 where
     C: Borrow<(&'a str, Shown)> + Sync,
 {
     run::par_map(cases, run::threads(), |c| {
-        judge(&c.borrow().1.case, pin, &mut CoreEngine::mutant(wrong))
+        judge_one(&c.borrow().1, pin, wrong)
     })
 }
 
-/// What one wrong engine or wrong lowering does to a template's cases.
 pub struct Caught {
     pub wrong: Mutation,
-    /// How many of the played cases must show it: every one for a wrong engine; for a wrong reading of the text,
-    /// those whose stated facts it would change, by the model.
     pub must: usize,
-    /// The cases that must and still pass.
     pub unseen: Vec<String>,
 }
 
-/// Plays the cases under each wrong engine and wrong lowering of `p`: of those that must show it,
-/// one in `step`.
 pub fn caught(p: &Proof, cases: &[(&str, Shown)], pin: &Pin, step: usize) -> Vec<Caught> {
-    let one = |&wrong: &Mutation| {
-        let which = (misread::WRONG.iter()).position(|w| wrong.compile_toggle() == Some(w));
-        let must = cases
-            .iter()
-            .filter(|(_, s)| which.is_none_or(|k| s.tells[k]));
-        let hit: Vec<_> = must.step_by(step).collect();
-        let ends = judge_all(&hit, pin, wrong);
-        let pass = hit.iter().zip(&ends).filter(|x| *x.1 == Verdict::Pass);
-        Caught {
-            wrong,
-            must: hit.len(),
-            unseen: pass.map(|(c, _)| c.1.case.name.clone()).collect(),
-        }
-    };
-    p.wrong.iter().map(one).collect()
+    p.wrong
+        .iter()
+        .map(|&wrong| {
+            let which = misread::WRONG
+                .iter()
+                .position(|w| wrong.compile_toggle() == Some(w));
+            let hit: Vec<_> = cases
+                .iter()
+                .filter(|(_, s)| which.is_none_or(|k| s.tells[k]))
+                .step_by(step)
+                .collect();
+            let ends = judge_all(&hit, pin, wrong);
+            let unseen = hit
+                .iter()
+                .zip(&ends)
+                .filter(|x| *x.1 == Verdict::Pass)
+                .map(|(c, _)| c.1.case.name.clone())
+                .collect();
+            Caught {
+                wrong,
+                must: hit.len(),
+                unseen,
+            }
+        })
+        .collect()
 }

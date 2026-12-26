@@ -1,0 +1,107 @@
+//! Words about cards a player looks at, looks for, chooses and puts away.
+//!
+//! Design: [16-scenarios.md](../../../../../docs/hld/16-scenarios.md), "Proof templates".
+
+use super::words::many;
+use super::{Act, Op, Sel, num, only, player, sel, variant, who};
+use crate::proof::cost::cost;
+use crate::template::face::{arr_at, str_at};
+use gx_front::json::Value;
+
+pub(super) fn op(k: &str, a: &Value) -> Option<Vec<Op>> {
+    let of = |k: &str| sel(a.get(k)?);
+    let by = |k: &str| player(a.get(k)?);
+    Some(vec![match k {
+        "LookAt" => {
+            only(a, &["objects", "player"])?;
+            (by("player")? == super::Who::You).then_some(())?;
+            Op::See(of("objects")?)
+        }
+        "Reveal" => Op::See(sel(only(a, &["objects"])?.get("objects")?)?),
+        "ChooseObjects" => choose(a)?,
+        "Search" => search(a)?,
+        "Shuffle" => {
+            only(a, &["excluding", "players"])?;
+            let out = match a.get("excluding") {
+                None | Some(Value::Null) => None,
+                Some(s) => Some(sel(s)?),
+            };
+            Op::Shuffle(who(a.get("players")?)?, out)
+        }
+        "ReorderLibrary" => reorder(a)?,
+        "DiscardObjects" => Op::Drop(sel(only(a, &["objects"])?.get("objects")?)?),
+        "BindValue" => Op::Value(num(only(a, &["value"])?.get("value")?)?),
+        "PayCost" => {
+            only(a, &["cost", "optional", "player"])?;
+            Op::Pay(
+                by("player")?,
+                cost(a.get("cost")?)?,
+                a.get("optional") == Some(&Value::Bool(true)),
+            )
+        }
+        _ => return None,
+    }])
+}
+
+fn search(a: &Value) -> Option<Op> {
+    only(a, &["choices", "library_owner", "searcher"])?;
+    let who = player(a.get("searcher")?)?;
+    (player(a.get("library_owner")?)? == who).then_some(())?;
+    let [c] = arr_at(a, &["choices"])? else {
+        return None;
+    };
+    only(c, &["count", "filter"])?;
+    Some(Op::Search(
+        who,
+        many(c.get("count")?)?,
+        super::filt(c.get("filter")?)?,
+    ))
+}
+
+fn choose(a: &Value) -> Option<Op> {
+    only(a, &["constraints", "count", "objects", "player"])?;
+    let free = |c: &Value| variant(c).is_some_and(|(k, _)| k == "CanMoveTo");
+    arr_at(a, &["constraints"])?
+        .iter()
+        .all(free)
+        .then_some(())?;
+    Some(Op::Choose(
+        player(a.get("player")?)?,
+        many(a.get("count")?)?,
+        sel(a.get("objects")?)?,
+    ))
+}
+
+fn reorder(a: &Value) -> Option<Op> {
+    only(a, &["chooser", "end", "library_owner", "objects", "order"])?;
+    (player(a.get("chooser")?)? == super::Who::You
+        && player(a.get("library_owner")?)? == super::Who::You)
+        .then_some(())?;
+    let is = |k, y, n| match str_at(a, &[k])? {
+        w if w == y => Some(true),
+        w if w == n => Some(false),
+        _ => None,
+    };
+    Some(Op::Order(
+        sel(a.get("objects")?)?,
+        is("end", "Top", "Bottom")?,
+        is("order", "Random", "Chosen")?,
+    ))
+}
+
+/// Every set of objects a choice or a search among these instructions is made from.
+pub fn wanted(ops: &[Op]) -> Vec<&Op> {
+    let mut out = Vec::new();
+    for o in ops {
+        match o {
+            Op::Choose(..) | Op::Search(..) | Op::See(Sel::Top(..)) | Op::Pay(..) => out.push(o),
+            Op::Do(Act::Proliferate(_)) => out.push(o),
+            Op::May(b) | Op::Noted(_, b) | Op::Each(_, _, b) | Op::Later(b) | Op::UntilEnd(b) => {
+                out.extend(wanted(b))
+            }
+            Op::If(_, a, b) => out.extend(wanted(a).into_iter().chain(wanted(b))),
+            _ => {}
+        }
+    }
+    out
+}

@@ -253,11 +253,17 @@ impl Prog {
         }
     }
 
-    /// The id of a subtype a scenario names.
+    /// The id of a subtype a scenario names (CR 205.3m: card-data enum names omit apostrophes).
     pub fn subtype_id(&self, name: &str) -> Option<u16> {
         match self {
             Prog::Scen(p) => p.subtype_id(name),
-            Prog::Real(b) => b.subtypes.get(name).copied(),
+            Prog::Real(b) => b.subtypes.get(name).copied().or_else(|| {
+                let plain = |s: &str| s.replace(['\'', '\u{2019}'], "");
+                b.subtypes
+                    .iter()
+                    .find(|(k, _)| plain(k) == name)
+                    .map(|(_, &id)| id)
+            }),
         }
     }
 

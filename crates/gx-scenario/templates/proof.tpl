@@ -10,8 +10,7 @@ tag template
 
 [setup]
 {{setup}}
-turn p{{c}} main1
-priority p{{c}}
+{{turn}}
 
 {{body}}
 

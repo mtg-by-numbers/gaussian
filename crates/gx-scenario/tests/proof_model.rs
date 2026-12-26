@@ -6,7 +6,7 @@ gx_alloc::install!();
 
 use gx_front::json::{Value, parse};
 use gx_scenario::proof::text::{self, Op, Sel, Text};
-use gx_scenario::proof::world::{Facts, Pick, Thing, World, Zone};
+use gx_scenario::proof::world::{Facts, More, Pick, Thing, World, Zone};
 
 fn json(s: &str) -> Value {
     parse(s.as_bytes()).expect("json")
@@ -58,6 +58,7 @@ fn world(t: &Text, pick: usize) -> World {
         ));
     }
     let mut w = World {
+        step: "main1",
         you: 1,
         this: 0,
         x: 0,
@@ -69,6 +70,7 @@ fn world(t: &Text, pick: usize) -> World {
         picks: Vec::new(),
         deck: vec![2, 3, 4],
         asks: Vec::new(),
+        more: More::default(),
     };
     if let [target] = &t.targets[..] {
         let legal = w.legal(target).expect("a word the model knows");
