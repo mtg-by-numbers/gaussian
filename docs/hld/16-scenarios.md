@@ -1571,12 +1571,13 @@ verify it ends at cleanup (CR 514.2, 502.3). A keyword counts as shown only if t
 another case for the same card without it; ward, hexproof and landwalk also have a case in which
 they must not matter.
 
-`proof::counts` reports three totals across a run: cards with at least one ability proved by
-passing non-blind cases, cards with every printed ability proved, and (apart) cards with every
-ability proved where an `if`, `may` or `any of` ran on one side only. Pull requests run a shape
-sample (`//crates/gx-scenario:proof`, two cards per atomic ability part across all seven templates
-on 1 CPU); the full runs and card floors live in the seven `manual` shards `proof_a`..`proof_g` on
-main's gate.
+`proof::counts` reports three totals: cards with >=1 ability proved by passing non-blind cases,
+cards with every printed ability proved (every clause claimed by a check that can fail), and
+(apart) those with every ability proved where an `if`, `may` or `any of` ran on one side only,
+plus each unclaimed clause's card count. Pull requests run a shape sample (`//crates/gx-scenario:proof`,
+one card per atomic ability part across all seven templates on 1 CPU, under 60 s). The full run
+costs ~19 CPU minutes, is not in CI and stays manual: run `bazelisk test //crates/gx-scenario:proof_{a,b,c,d,e,f,g}`
+(enforcing floors) or `cargo run -p gx-scenario --bin gx-template -- --proof --real`.
 
 A card of a template's kind with no case is counted and named with its reason in the test's log
 and by `gx-template --proof [--out DIR]`, which also prints one line per card that differs and

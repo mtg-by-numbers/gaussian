@@ -34,71 +34,75 @@ struct Kw {
 }
 
 impl Kw {
-    fn new(name: &str) -> Kw {
+    fn new(name: &str, of: Vec<Filt>) -> Kw {
         Kw {
             name: name.into(),
-            of: Vec::new(),
+            of,
             price: 0,
         }
     }
+}
 
-    fn read(a: &Ab) -> Option<Vec<Kw>> {
-        if a.kind == "Static" {
-            return arr_at(&a.value, &["changes"])?
-                .iter()
-                .map(Kw::rule)
-                .collect();
+fn kw_rule(change: &Value) -> Option<Kw> {
+    let ("Rule", r) = tag(change)? else {
+        return None;
+    };
+    let flt = |v: &Value| {
+        if v.str() == Some("Any") {
+            Some(Filt::Any)
+        } else {
+            filt(v)
         }
-        let (name, x) = tag(&a.value)?;
-        let mut k = Kw::new(name);
-        match name {
-            "Landwalk" => k.of.push(filt(x)?),
-            "Protection" => k.of = qualities(x)?,
-            "Ward" => match &cost(x)?.mana[..] {
-                [Sym::Generic(n)] => k.price = i64::from(*n),
-                _ => return None,
-            },
-            _ => (*x == Value::Null && PLAIN.split(' ').any(|p| p == name)).then_some(())?,
-        }
-        Some(vec![k])
-    }
-
-    fn rule(change: &Value) -> Option<Kw> {
-        let ("Rule", r) = tag(change)? else {
-            return None;
-        };
-        let flt = |v: &Value| {
-            if v.str() == Some("Any") {
-                Some(Filt::Any)
-            } else {
-                filt(v)
-            }
-        };
-        Some(match variant(r)? {
-            ("Prohibit", p) => match variant(p)? {
-                ("Block", f) => Kw {
-                    of: vec![flt(f)?],
-                    ..Kw::new("CantBlock")
-                },
-                ("BeBlocked", f) => Kw {
-                    of: vec![flt(f)?],
-                    ..Kw::new("CantBeBlocked")
-                },
-                _ => return None,
-            },
-            ("RequireCombat", c) => {
-                only(c, &["action", "amount"])?;
-                let ok = c.get("action")?.get("Attack")?.str() == Some("Any")
-                    && num(c.get("amount")?.get("AtLeast")?)? == Num::Is(1);
-                ok.then(|| Kw::new("MustAttack"))?
-            }
-            ("UntapStep", u) => {
-                only(u, &["behavior", "players"])?;
-                (str_at(u, &["behavior"])? == "Skip").then(|| Kw::new("StaysTapped"))?
-            }
+    };
+    Some(match variant(r)? {
+        ("Prohibit", p) => match variant(p)? {
+            ("Block", f) => Kw::new("CantBlock", vec![flt(f)?]),
+            ("BeBlocked", f) => Kw::new("CantBeBlocked", vec![flt(f)?]),
             _ => return None,
-        })
+        },
+        ("RequireCombat", c) => {
+            only(c, &["action", "amount"])?;
+            let ok = c.get("action")?.get("Attack")?.str() == Some("Any")
+                && num(c.get("amount")?.get("AtLeast")?)? == Num::Is(1);
+            ok.then(|| Kw::new("MustAttack", Vec::new()))?
+        }
+        ("UntapStep", u) => {
+            only(u, &["behavior", "players"])?;
+            (str_at(u, &["behavior"])? == "Skip").then(|| Kw::new("StaysTapped", Vec::new()))?
+        }
+        _ => return None,
+    })
+}
+
+fn static_rules(a: &Ab) -> Option<&[Value]> {
+    if a.kind != "Static" {
+        return None;
     }
+    only(&a.value, &["affected", "changes", "kind"])?;
+    let ("Objects", o) = variant(a.value.get("affected")?)? else {
+        return None;
+    };
+    (sel(o) == Some(Sel::This)).then_some(())?;
+    let all = arr_at(&a.value, &["changes"])?;
+    (!all.is_empty() && all.iter().all(|c| tag(c).is_some_and(|c| c.0 == "Rule"))).then_some(all)
+}
+
+fn read_kw(a: &Ab) -> Option<Vec<Kw>> {
+    if let Some(rules) = static_rules(a) {
+        return rules.iter().map(kw_rule).collect();
+    }
+    let (name, x) = tag(&a.value)?;
+    let mut k = Kw::new(name, Vec::new());
+    match name {
+        "Landwalk" => k.of.push(filt(x)?),
+        "Protection" => k.of = qualities(x)?,
+        "Ward" => match &cost(x)?.mana[..] {
+            [Sym::Generic(n)] => k.price = i64::from(*n),
+            _ => return None,
+        },
+        _ => (*x == Value::Null && PLAIN.split(' ').any(|p| p == name)).then_some(())?,
+    }
+    Some(vec![k])
 }
 
 fn qualities(v: &Value) -> Option<Vec<Filt>> {
@@ -174,9 +178,7 @@ impl Scene {
             "StaysTapped" => vec![Scene::Untap],
             "Defender" | "MustAttack" => vec![Scene::Ready(false)],
             "Lifelink" | "Infect" | "FirstStrike" | "DoubleStrike" => {
-                std::iter::once(Scene::Through)
-                    .chain(clash(false))
-                    .collect()
+                [Scene::Through].into_iter().chain(clash(false)).collect()
             }
             "Trample" | "Flanking" => clash(true).collect(),
             "Deathtouch" | "Wither" => clash(true).chain(clash(false)).collect(),
@@ -198,7 +200,8 @@ impl Scene {
             Scene::Through => &[Attacks, Taps, Hits],
             Scene::Clash(true, ..) => &[Attacks, Taps, Hits, Dies, OtherDies],
             Scene::Clash(false, ..) => &[Dies, OtherDies],
-            Scene::Aim(_) | Scene::Spell => &[Cast],
+            Scene::Aim(_) => &[Cast],
+            Scene::Spell => &[Cast, End, Upkeep],
             Scene::Ward(_) => &[Cast, Dies],
             Scene::Destroy => &[Dies],
             Scene::Untap => &[End, Upkeep],
@@ -207,34 +210,16 @@ impl Scene {
     }
 
     fn label(self) -> String {
+        let pick = |b: bool, t: &'static str, f: &'static str| if b { t } else { f };
         match self {
             Scene::Clash(true, n, k) => return format!("blocked-{n}-{k}"),
             Scene::Clash(false, n, k) => return format!("blocks-{n}-{k}"),
-            Scene::Attack(true) => "attacks",
-            Scene::Attack(false) => "attacks-elsewhere",
+            Scene::Attack(l) => pick(l, "attacks", "attacks-elsewhere"),
             Scene::Guard => "guards",
             Scene::Through => "unblocked",
-            Scene::Ready(s) => {
-                if s {
-                    "new"
-                } else {
-                    "ready"
-                }
-            }
-            Scene::Aim(own) => {
-                if own {
-                    "own-target"
-                } else {
-                    "target"
-                }
-            }
-            Scene::Ward(p) => {
-                if p {
-                    "ward-paid"
-                } else {
-                    "ward"
-                }
-            }
+            Scene::Ready(s) => pick(s, "new", "ready"),
+            Scene::Aim(own) => pick(own, "own-target", "target"),
+            Scene::Ward(p) => pick(p, "ward-paid", "ward"),
             Scene::Destroy => "destroyed",
             Scene::Surprise => "other-turn",
             Scene::Spell => "spell",
@@ -245,13 +230,7 @@ impl Scene {
 }
 
 fn shows(a: &Ab) -> bool {
-    a.kind == "Keyword"
-        || a.kind == "Static"
-            && variant(a.value.get("affected").unwrap_or(&Value::Null))
-                .is_some_and(|(k, o)| k == "Objects" && sel(o) == Some(Sel::This))
-            && arr_at(&a.value, &["changes"]).is_some_and(|all| {
-                !all.is_empty() && all.iter().all(|c| tag(c).is_some_and(|c| c.0 == "Rule"))
-            })
+    a.kind == "Keyword" || static_rules(a).is_some()
 }
 
 fn grown(f: &Face) -> Option<(i64, i64)> {
@@ -272,7 +251,7 @@ fn grown(f: &Face) -> Option<(i64, i64)> {
 }
 
 pub(super) fn keywords(stock: &Stock<'_>, i: usize, f: &Face) -> Made {
-    let printed: Vec<(usize, &Ab)> = f
+    let printed: Vec<_> = f
         .abilities
         .iter()
         .enumerate()
@@ -284,30 +263,13 @@ pub(super) fn keywords(stock: &Stock<'_>, i: usize, f: &Face) -> Made {
     made(stock, i, f, &printed).into()
 }
 
-fn kw_meta(printed: &[(usize, &Ab)]) -> ([bool; misread::WRONG.len()], u64) {
-    let arr = Value::Arr(
-        printed
-            .iter()
-            .map(|(_, a)| {
-                Value::Obj(vec![
-                    ("kind".into(), Value::Str(a.kind.clone())),
-                    ("args".into(), a.value.clone()),
-                ])
-            })
-            .collect(),
-    );
-    let need = misread::WRONG.map(|w| misread::spoiled(w, &arr).is_some());
-    let bits = printed.iter().fold(0, |m, (k, _)| m | bit(*k));
-    (need, bits)
-}
-
 fn made(
     stock: &Stock<'_>,
     i: usize,
     f: &Face,
     printed: &[(usize, &Ab)],
 ) -> Result<Vec<Shown>, &'static str> {
-    let all: Option<Vec<Vec<Kw>>> = printed.iter().map(|(_, a)| Kw::read(a)).collect();
+    let all: Option<Vec<Vec<Kw>>> = printed.iter().map(|(_, a)| read_kw(a)).collect();
     let more = grown(f);
     let b = board(stock, i, f);
     let q = Quest {
@@ -340,7 +302,19 @@ fn made(
                 _ => on.clone().all(|e| trigger::calm(a, *e, &Value::Null)),
             })
     };
-    let (need, bits) = kw_meta(printed);
+    let arr = Value::Arr(
+        printed
+            .iter()
+            .map(|(_, a)| {
+                Value::Obj(vec![
+                    ("kind".into(), Value::Str(a.kind.clone())),
+                    ("args".into(), a.value.clone()),
+                ])
+            })
+            .collect(),
+    );
+    let need = misread::WRONG.map(|w| misread::spoiled(w, &arr).is_some());
+    let bits = printed.iter().fold(0, |m, (k, _)| m | bit(*k));
     let (mut done, mut out) = (Vec::new(), Vec::new());
     for s in pick_scenes(&q, quiet)? {
         if done.contains(&s) {

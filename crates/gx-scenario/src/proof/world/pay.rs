@@ -32,7 +32,7 @@ impl World {
         (!self.picks.concat().contains(&Pick::Thing(i))).then_some(())
     }
 
-    fn mine(&self, s: usize, z: Zone, f: &Filt) -> Option<Vec<usize>> {
+    pub(super) fn mine(&self, s: usize, z: Zone, f: &Filt) -> Option<Vec<usize>> {
         let mut out = Vec::new();
         for i in 0..self.things.len() {
             if self.things[i].zone == z && self.things[i].holder() == s && self.is(i, f)? {
@@ -65,15 +65,13 @@ impl World {
 
     fn part(&mut self, s: usize, p: &Part) -> Option<()> {
         match p {
-            Part::Discard(n, f) => {
-                (self.hand[s] == 0).then_some(())?;
-                let from = self.mine(s, Zone::Hand, f)?;
-                self.part_pick(s, &from, n)?
-                    .into_iter()
-                    .try_for_each(|i| self.put(i, Zone::Yard))
-            }
-            Part::Sacrifice(n, f) => {
-                let from = self.mine(s, Zone::Field, f)?;
+            Part::Discard(n, f) | Part::Sacrifice(n, f) => {
+                let z = if matches!(p, Part::Discard(..)) {
+                    (self.hand[s] == 0).then_some(Zone::Hand)?
+                } else {
+                    Zone::Field
+                };
+                let from = self.mine(s, z, f)?;
                 self.part_pick(s, &from, n)?
                     .into_iter()
                     .try_for_each(|i| self.put(i, Zone::Yard))
@@ -167,19 +165,16 @@ impl World {
             return None;
         }
         let asks = after.asks.split_off(self.asks.len());
-        if may && able {
-            let prompt = may_prompt(s, cost.mana.is_empty(), paid, &asks);
-            if paid {
-                let mut begun = std::mem::take(&mut self.asks);
-                begun.push(prompt);
-                *self = after;
-                self.asks = begun;
-            } else {
-                self.asks.push(prompt);
-            }
-        } else if paid {
-            after.asks.extend(asks);
+        let tail = if may && able {
+            may_prompt(s, cost.mana.is_empty(), paid, &asks)
+        } else {
+            asks
+        };
+        if paid {
+            after.asks.extend(tail);
             *self = after;
+        } else if may && able {
+            self.asks.extend(tail);
         }
         if let Some(r) = self.more.now {
             self.more.paid.insert(r, paid);
@@ -188,16 +183,25 @@ impl World {
     }
 
     fn mana(&mut self, s: usize, cost: &[Sym]) -> Option<bool> {
-        let cost: Vec<Sym> = cost
-            .iter()
-            .filter(|y| **y != Sym::Generic(0))
-            .cloned()
-            .collect();
-        if cost.is_empty() {
+        if cost.iter().all(|y| *y == Sym::Generic(0)) {
             return Some(true);
         }
         let (who, have) = self.more.purse.clone()?;
-        let enough = who == s && covers(&have, &cost, self.x)?;
+        let split = |ys: &[Sym]| {
+            let (mut any, mut own) = (0, Vec::new());
+            for y in ys {
+                match y {
+                    Sym::Generic(n) => any += i64::from(*n),
+                    Sym::X => any += self.x,
+                    Sym::Color(c) => own.push(*c),
+                    _ => return None,
+                }
+            }
+            own.sort_unstable();
+            Some((any, own))
+        };
+        let ((h_any, h_own), (c_any, c_own)) = (split(&have)?, split(cost)?);
+        let enough = who == s && h_own == c_own && h_any >= c_any;
         if enough {
             self.more.purse = None;
         }
@@ -205,7 +209,7 @@ impl World {
     }
 }
 
-fn may_prompt(s: usize, no_mana: bool, paid: bool, asks: &[Prompt]) -> Prompt {
+fn may_prompt(s: usize, no_mana: bool, paid: bool, asks: &[Prompt]) -> Vec<Prompt> {
     let word = [["no", "yes"], ["0", "1"]][usize::from(!no_mana)][usize::from(paid)];
     let yn = Ask::say(s, word);
     let flat: Option<Vec<Ask>> = asks
@@ -233,30 +237,11 @@ fn may_prompt(s: usize, no_mana: bool, paid: bool, asks: &[Prompt]) -> Prompt {
         } else {
             (vec![yn], vec![one])
         };
-        return Prompt::Either(two, single);
+        return vec![Prompt::Either(two, single)];
     }
-    let two = if paid {
-        [vec![yn], flat.unwrap_or_default()].concat()
+    if paid {
+        [vec![Prompt::One(yn)], asks.to_vec()].concat()
     } else {
-        vec![yn]
-    };
-    Prompt::Either(two.clone(), two)
-}
-
-fn covers(have: &[Sym], cost: &[Sym], x: i64) -> Option<bool> {
-    let split = |ys: &[Sym]| {
-        let (mut any, mut own) = (0, Vec::new());
-        for y in ys {
-            match y {
-                Sym::Generic(n) => any += i64::from(*n),
-                Sym::X => any += x,
-                Sym::Color(c) => own.push(*c),
-                _ => return None,
-            }
-        }
-        own.sort_unstable();
-        Some((any, own))
-    };
-    let ((have, mine), (any, own)) = (split(have)?, split(cost)?);
-    Some(mine == own && have >= any)
+        vec![Prompt::One(yn)]
+    }
 }

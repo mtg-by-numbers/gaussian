@@ -24,14 +24,6 @@ pub(super) fn whole(v: &Value, k: &str) -> Option<Sel> {
     sel(only(v, &[k])?.get(k)?)
 }
 
-fn chosen(v: &Value) -> Option<(Num, Sel)> {
-    only(v, &["choose", "objects"])?;
-    let ("Exactly", n) = variant(v.get("choose")?)? else {
-        return None;
-    };
-    Some((num(n)?, sel(v.get("objects")?)?))
-}
-
 fn single<'a>(v: &'a Value, list: &str) -> Option<&'a Value> {
     match arr_at(v, &[list])? {
         [one] => Some(one),
@@ -43,6 +35,13 @@ pub(super) fn part(k: &str, x: &Value) -> Option<Part> {
     let field = |s: Sel| match s {
         Sel::Field(f) => Some(f),
         _ => None,
+    };
+    let chosen = |v: &Value| {
+        only(v, &["choose", "objects"])?;
+        let ("Exactly", n) = variant(v.get("choose")?)? else {
+            return None;
+        };
+        Some((num(n)?, sel(v.get("objects")?)?))
     };
     Some(match k {
         "Discard" => {
@@ -62,7 +61,16 @@ pub(super) fn part(k: &str, x: &Value) -> Option<Part> {
         }
         "Constrained" => crew(x)?,
         "RemoveCounters" => remove_counters(x)?,
-        "Move" => move_part(x)?,
+        "Move" => {
+            only(x, &["destination", "selections"])?;
+            let (to, one) = (place(x.get("destination")?)?, single(x, "selections")?);
+            if whole(one, "objects") == Some(Sel::This) {
+                Part::MoveThis(to)
+            } else {
+                let (n, s) = chosen(one)?;
+                Part::Move(n, s, to)
+            }
+        }
         _ => return None,
     })
 }
@@ -86,25 +94,14 @@ fn remove_counters(x: &Value) -> Option<Part> {
     Some(Part::Take(counter_kind(r.get("kind")?)?, num(n)?))
 }
 
-fn move_part(x: &Value) -> Option<Part> {
-    only(x, &["destination", "selections"])?;
-    let (to, one) = (place(x.get("destination")?)?, single(x, "selections")?);
-    if whole(one, "objects") == Some(Sel::This) {
-        return Some(Part::MoveThis(to));
-    }
-    let (n, s) = chosen(one)?;
-    Some(Part::Move(n, s, to))
-}
-
 fn crew(x: &Value) -> Option<Part> {
     only(x, &["constraints", "part"])?;
     let ("TotalProperty", t) = variant(single(x, "constraints")?)? else {
         return None;
     };
     only(t, &["amount", "comparison", "property"])?;
-    let ok =
-        str_at(t, &["comparison"])? == "GreaterOrEqual" && str_at(t, &["property"])? == "Power";
-    ok.then_some(())?;
+    (str_at(t, &["comparison"])? == "GreaterOrEqual" && str_at(t, &["property"])? == "Power")
+        .then_some(())?;
     let Num::Is(n) = num(t.get("amount")?)? else {
         return None;
     };

@@ -9,10 +9,6 @@ use gx_front::json::Value;
 
 const UNUSED: i64 = 0x8000_0000;
 
-pub(super) fn result(v: &Value) -> Option<u32> {
-    u32::try_from(v.int()?).ok()
-}
-
 pub(super) fn noted(ops: Vec<Op>, r: Option<&Value>) -> Option<Vec<Op>> {
     let r = r?.int()?;
     Some(if r >= UNUSED {
@@ -41,11 +37,10 @@ fn some_kind(v: Option<&Value>) -> Option<Option<String>> {
 }
 
 pub(super) fn many(v: &Value) -> Option<Many> {
-    let (k, n) = variant(v)?;
-    Some(match k {
-        "AnyNumber" => Many::Any,
-        "UpTo" => Many::UpTo(num(n)?),
-        "Exactly" | "AsManyAsCan" => Many::Can(num(n)?),
+    Some(match variant(v)? {
+        ("AnyNumber", _) => Many::Any,
+        ("UpTo", n) => Many::UpTo(num(n)?),
+        ("Exactly" | "AsManyAsCan", n) => Many::Can(num(n)?),
         _ => return None,
     })
 }
@@ -95,24 +90,21 @@ fn event_history(a: &Value) -> Option<Num> {
         "TotalAmount" => true,
         _ => return None,
     };
-    Some(Num::Past(past(a.get("event")?)?, total))
-}
-
-fn past(v: &Value) -> Option<Past> {
-    Some(match variant(v)? {
+    let ev = match variant(a.get("event")?)? {
         ("ZoneChange", e) => {
             only(e, &["from", "objects", "to"])?;
-            let died = str_at(e, &["from"])? == "Battlefield" && str_at(e, &["to"])? == "Graveyard";
-            died.then_some(())?;
+            (str_at(e, &["from"])? == "Battlefield" && str_at(e, &["to"])? == "Graveyard")
+                .then_some(())?;
             Past::Died(Box::new(filt(e.get("objects")?)?))
         }
         ("Player", e) => {
             only(e, &["event", "players"])?;
-            let w = who(e.get("players")?)?;
-            (str_at(e, &["event"])? == "GainsLife").then_some(Past::Gained(w))?
+            (str_at(e, &["event"])? == "GainsLife").then_some(())?;
+            Past::Gained(who(e.get("players")?)?)
         }
         _ => return None,
-    })
+    };
+    Some(Num::Past(ev, total))
 }
 
 pub(super) fn one(k: &str, a: &Value) -> Option<Sel> {
@@ -135,19 +127,16 @@ fn moved(a: &Value) -> Option<Sel> {
         "After" => Note::Come,
         _ => return None,
     };
-    Some(Sel::Of(when, result(a.get("result")?)?))
+    Some(Sel::Of(when, u32::try_from(a.get("result")?.int()?).ok()?))
 }
 
 pub(super) fn set(k: &str, a: &Value) -> Option<Sel> {
     let list = |k: &str| sel(a.get(k)?).map(Box::new);
     Some(match k {
-        "Selected" => Sel::Of(Note::Chosen, result(a)?),
-        "Observed" => Sel::Of(Note::Seen, result(a)?),
-        "Created" => Sel::Of(Note::Made, result(a)?),
-        "Transition" => {
-            only(a, &["phase", "result"])?;
-            moved(a)?
-        }
+        "Selected" => Sel::Of(Note::Chosen, u32::try_from(a.int()?).ok()?),
+        "Observed" => Sel::Of(Note::Seen, u32::try_from(a.int()?).ok()?),
+        "Created" => Sel::Of(Note::Made, u32::try_from(a.int()?).ok()?),
+        "Transition" => moved(only(a, &["phase", "result"])?)?,
         "Matching" => {
             only(a, &["filter", "objects"])?;
             Sel::Which(list("objects")?, filt(a.get("filter")?)?)
@@ -174,9 +163,7 @@ pub(super) fn set(k: &str, a: &Value) -> Option<Sel> {
 }
 
 pub(super) fn quality(k: &str, a: &Value) -> Option<Filt> {
-    if k != "Counters" {
-        return None;
-    }
+    (k == "Counters").then_some(())?;
     only(a, &["comparison", "kind", "value"])?;
     Some(Filt::Counters(
         some_kind(a.get("kind"))?,
@@ -187,13 +174,12 @@ pub(super) fn quality(k: &str, a: &Value) -> Option<Filt> {
 
 pub(super) fn condition(k: &str, a: &Value) -> Option<Cond> {
     Some(match k {
-        "PaymentChosen" => Cond::Paid(result(a)?),
+        "PaymentChosen" => Cond::Paid(u32::try_from(a.int()?).ok()?),
         "ObjectMatches" => {
             only(a, &["filter", "object"])?;
             let (k, x) = tag(a.get("filter")?)?;
-            let ok =
-                tag(a.get("object")?)?.0 == "Source" && k == "State" && x.str() == Some("Kicked");
-            ok.then_some(Cond::Kicked)?
+            (tag(a.get("object")?)?.0 == "Source" && k == "State" && x.str() == Some("Kicked"))
+                .then_some(Cond::Kicked)?
         }
         _ => return None,
     })
@@ -251,8 +237,7 @@ pub(super) fn change(s: &Sel, k: &str, x: &Value) -> Option<Op> {
 }
 
 pub(super) fn removes(a: &Value) -> Option<Vec<Op>> {
-    only(a, &["removals"])?;
-    arr_at(a, &["removals"])?
+    arr_at(only(a, &["removals"])?, &["removals"])?
         .iter()
         .map(|r| {
             only(r, &["amount", "kind", "player", "recipients"])?;
@@ -268,7 +253,7 @@ pub(super) fn removes(a: &Value) -> Option<Vec<Op>> {
         .collect()
 }
 
-fn times_field(x: &Value, k: &str) -> Option<Num> {
+fn times(x: &Value, k: &str) -> Option<Num> {
     match x.get(k) {
         None | Some(Value::Null) => Some(Num::Is(1)),
         Some(n) => num(n),
@@ -285,7 +270,7 @@ pub(super) fn action(a: &Value) -> Option<Vec<Op>> {
         only(x, &["amount", "object"])?;
         return Some(vec![Op::Do(Act::Connive(
             object(x.get("object")?)?,
-            times_field(x, "amount")?,
+            times(x, "amount")?,
         ))]);
     }
     (actor == Who::You).then_some(())?;
@@ -301,12 +286,8 @@ pub(super) fn action(a: &Value) -> Option<Vec<Op>> {
 
 fn you_act(k: &str, x: &Value) -> Option<Act> {
     Some(match k {
-        "Investigate" => {
-            Act::Investigate(only(x, &["times"]).and_then(|_| times_field(x, "times"))?)
-        }
-        "Proliferate" => {
-            Act::Proliferate(only(x, &["times"]).and_then(|_| times_field(x, "times"))?)
-        }
+        "Investigate" => Act::Investigate(only(x, &["times"]).and_then(|_| times(x, "times"))?),
+        "Proliferate" => Act::Proliferate(only(x, &["times"]).and_then(|_| times(x, "times"))?),
         "Fight" => {
             only(x, &["first", "second"])?;
             Act::Fight(object(x.get("first")?)?, object(x.get("second")?)?)

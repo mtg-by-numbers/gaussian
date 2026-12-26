@@ -108,9 +108,9 @@ impl Made {
 
 impl From<Result<Vec<Shown>, &'static str>> for Made {
     fn from(one: Result<Vec<Shown>, &'static str>) -> Made {
-        let mut made = Made::default();
-        made.add(one);
-        made
+        let mut m = Made::default();
+        m.add(one);
+        m
     }
 }
 
@@ -123,9 +123,9 @@ pub struct Played<'a> {
 impl Played<'_> {
     pub fn skips(&self) -> Vec<String> {
         let mut by: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-        for (id, why) in &self.skipped {
-            by.entry(why).or_default().push(id);
-        }
+        self.skipped
+            .iter()
+            .for_each(|(id, why)| by.entry(why).or_default().push(id));
         by.into_iter()
             .map(|(why, ids)| format!("skipped, {why}: {}: {}", ids.len(), ids.join(" ")))
             .collect()
@@ -184,6 +184,20 @@ fn walk_shapes<'a>(v: &'a Value, visit: &mut impl FnMut(ShapeKey<'a>) -> bool) -
     }
 }
 
+fn ab_parts<'a>(f: &'a Face, mask: u64) -> BTreeSet<ShapeKey<'a>> {
+    let mut out = BTreeSet::new();
+    for (idx, a) in f.abilities.iter().enumerate() {
+        if mask & shape::bit(idx) != 0 {
+            out.insert(("ab", a.kind.as_str()));
+            walk_shapes(&a.value, &mut |k| {
+                out.insert(k);
+                false
+            });
+        }
+    }
+    out
+}
+
 /// At most `per_part` compiled cards per atomic ability part for `p` (for fast PR runs).
 pub fn sample<'a>(
     p: &Proof,
@@ -191,33 +205,27 @@ pub fn sample<'a>(
     stock: &Stock<'_>,
     per_part: usize,
 ) -> Vec<(&'a str, Shown)> {
-    let (mut n, mut seen, mut out) = (0, BTreeMap::<ShapeKey<'a>, usize>::new(), Vec::new());
+    let (mut n, mut seen, mut miss, mut out) = (0, BTreeMap::new(), BTreeMap::new(), Vec::new());
     for f in &corpus.faces {
-        let want = |k: ShapeKey<'a>| seen.get(&k).copied().unwrap_or(0) < per_part;
-        let maybe = f
-            .abilities
-            .iter()
-            .any(|a| want(("ab", &a.kind)) || walk_shapes(&a.value, &mut |k| want(k)));
-        if !maybe {
+        let want = |k: ShapeKey<'a>| {
+            seen.get(&k).copied().unwrap_or(0) < per_part && miss.get(&k).copied().unwrap_or(0) < 32
+        };
+        let hit: Vec<_> = ab_parts(f, u64::MAX)
+            .into_iter()
+            .filter(|&k| want(k))
+            .collect();
+        if hit.is_empty() {
             continue;
         }
         let made = (p.make)(stock, n, f);
         n += made.cases.len();
         let mask = made.cases.iter().fold(0u64, |m, c| m | c.abilities);
-        if mask == 0 {
-            continue;
-        }
-        let mut parts = BTreeSet::new();
-        for (idx, a) in f.abilities.iter().enumerate() {
-            if idx < 64 && mask & (1u64 << idx) != 0 {
-                parts.insert(("ab", a.kind.as_str()));
-                walk_shapes(&a.value, &mut |k| {
-                    parts.insert(k);
-                    false
-                });
+        let parts = ab_parts(f, mask);
+        if mask == 0 || !parts.iter().any(|&k| want(k)) || !corpus.supported(&f.oracle_id) {
+            if !made.cases.is_empty() || !made.skipped.is_empty() {
+                hit.into_iter()
+                    .for_each(|k| *miss.entry(k).or_insert(0) += 1);
             }
-        }
-        if !parts.iter().any(|&k| want(k)) || !corpus.supported(&f.oracle_id) {
             continue;
         }
         parts
@@ -231,14 +239,14 @@ pub fn sample<'a>(
 
 /// Cards that passed without being blind, and cards that passed only blindly.
 pub fn proved<'a>(cases: &[(&'a str, Shown)], ends: &[Verdict]) -> [BTreeSet<&'a str>; 2] {
-    let failed: BTreeSet<&str> = cases
+    let failed: BTreeSet<_> = cases
         .iter()
         .zip(ends)
-        .filter(|(_, v)| **v != Verdict::Pass)
-        .map(|(c, _)| c.0)
+        .filter(|x| *x.1 != Verdict::Pass)
+        .map(|x| x.0.0)
         .collect();
-    let blind: BTreeSet<&str> = cases.iter().filter(|c| c.1.blind).map(|c| c.0).collect();
-    let passed: BTreeSet<&str> = cases
+    let blind: BTreeSet<_> = cases.iter().filter(|c| c.1.blind).map(|c| c.0).collect();
+    let passed: BTreeSet<_> = cases
         .iter()
         .map(|c| c.0)
         .filter(|c| !failed.contains(c))
@@ -246,41 +254,48 @@ pub fn proved<'a>(cases: &[(&'a str, Shown)], ends: &[Verdict]) -> [BTreeSet<&'a
     [&passed - &blind, &passed & &blind]
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Counts {
     pub some: usize,
     pub every: usize,
     pub every_one_sided: usize,
+    pub unclaimed: BTreeMap<&'static str, usize>,
 }
 
 pub type Run<'a> = (&'a [(&'a str, Shown)], &'a [Verdict]);
 
 pub fn counts(corpus: &Corpus, runs: &[Run<'_>]) -> Counts {
-    let mut by: BTreeMap<&str, (u64, u64, u64)> = BTreeMap::new();
+    let mut by: BTreeMap<&str, ([u64; 4], BTreeSet<&'static str>)> = BTreeMap::new();
     for (cases, ends) in runs {
         for ((id, s), v) in cases.iter().zip(*ends) {
-            let e = by.entry(id).or_default();
-            e.0 |= s.abilities;
+            let (m, words) = by.entry(id).or_default();
+            m[0] |= s.abilities;
             if *v != Verdict::Pass || s.blind {
-                e.1 |= s.abilities;
-            } else if s.one_sided {
-                e.2 |= s.abilities;
+                m[1] |= s.abilities;
+                continue;
             }
+            let mask = |b| if b { s.abilities } else { 0 };
+            m[2] |= mask(s.one_sided);
+            m[3] |= mask(!s.unclaimed.is_empty());
+            words.extend(s.unclaimed.iter().copied());
         }
     }
     let mut out = Counts::default();
     for f in &corpus.faces {
-        let Some(&(seen, bad, one)) = by.get(f.oracle_id.as_str()) else {
+        let Some((m, words)) = by.get(f.oracle_id.as_str()) else {
             continue;
         };
-        let good = seen & !bad;
+        let good = m[0] & !m[1];
         if good == 0 {
             continue;
         }
         out.some += 1;
-        let n = f.abilities.len();
-        if n > 0 && n <= 64 && good == (u64::MAX >> (64 - n)) {
-            *(if one & good != 0 {
+        words
+            .iter()
+            .for_each(|&w| *out.unclaimed.entry(w).or_insert(0) += 1);
+        let (full, n) = (good & !m[3], f.abilities.len());
+        if n > 0 && n <= 64 && full == (u64::MAX >> (64 - n)) {
+            *(if m[2] & full != 0 {
                 &mut out.every_one_sided
             } else {
                 &mut out.every
@@ -291,15 +306,15 @@ pub fn counts(corpus: &Corpus, runs: &[Run<'_>]) -> Counts {
 }
 
 fn judge_one(s: &Shown, pin: &Pin, wrong: Mutation) -> Verdict {
-    let v = judge(&s.case, pin, &mut CoreEngine::mutant(wrong));
-    if v != Verdict::Pass
-        && s.also
-            .iter()
-            .any(|a| judge(a, pin, &mut CoreEngine::mutant(wrong)) == Verdict::Pass)
-    {
-        return Verdict::Pass;
+    let run = |c| judge(c, pin, &mut CoreEngine::mutant(wrong));
+    let mut v = run(&s.case);
+    if v != Verdict::Pass && s.also.iter().any(|a| run(a) == Verdict::Pass) {
+        v = Verdict::Pass;
     }
-    v
+    match (&v, wrong, &s.extra) {
+        (Verdict::Pass, Mutation::None, Some(e)) => run(e),
+        _ => v,
+    }
 }
 
 pub fn judge_all<'a, C>(cases: &[C], pin: &Pin, wrong: Mutation) -> Vec<Verdict>

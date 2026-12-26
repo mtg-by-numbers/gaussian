@@ -36,6 +36,7 @@ pub struct More {
     pub(super) in_eot: bool,
     pub eot: bool,
     pub non_eot_ce: bool,
+    pub unclaimed: Vec<&'static str>,
     pub(super) lives: Vec<(usize, i64)>,
     pub(super) left: Vec<(usize, usize, bool)>,
     pub prior: Vec<(String, Before)>,
@@ -53,7 +54,7 @@ pub enum Before {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum How {
+pub(super) enum How {
     Same,
     Rest,
     Last,
@@ -101,7 +102,7 @@ impl World {
         }
     }
 
-    fn list(&self, s: &Sel, how: How) -> Option<Vec<usize>> {
+    pub(super) fn list(&self, s: &Sel, how: How) -> Option<Vec<usize>> {
         Some(match s {
             Sel::Of(n, r) => self.noted_list(*n, *r, how)?,
             Sel::Nth(s, k) => self.list(s, how)?.into_iter().skip(*k).take(1).collect(),
@@ -161,15 +162,9 @@ impl World {
         Some(out)
     }
 
-    pub(super) fn read_sel(&self, s: &Sel, last: bool) -> Option<Vec<usize>> {
-        self.list(s, if last { How::Last } else { How::Same })
-    }
-
     pub(super) fn one_seat(&self, w: &Who) -> Option<usize> {
-        match self.seats(w)?[..] {
-            [s] => Some(s),
-            _ => None,
-        }
+        let [s] = self.seats(w)?[..] else { return None };
+        Some(s)
     }
 
     pub(super) fn other_number(&self, n: &Num) -> Option<i64> {
@@ -181,46 +176,43 @@ impl World {
                 .into_iter()
                 .map(|i| self.things[i].count(k.as_deref()))
                 .sum(),
-            Num::Past(p, total) => self.past(p, *total)?,
-            Num::Distinct(what, s) => self.distinct(what, &self.sel(s)?)?,
-            Num::Symbols(colours, s) => {
-                let mut n = 0;
-                for i in self.sel(s)? {
-                    for y in &self.things[i].card.cost {
-                        n += i64::from(match y {
-                            Sym::Color(c) => colours.contains(c),
-                            Sym::Hybrid(a, b) => colours.contains(a) || colours.contains(b),
-                            Sym::Other => return None,
-                            Sym::Generic(_) | Sym::X => false,
-                        });
-                    }
-                }
-                n
-            }
-            _ => return None,
-        })
-    }
-
-    fn past(&self, p: &Past, total: bool) -> Option<i64> {
-        match p {
-            Past::Gained(w) => {
+            Num::Past(Past::Gained(w), total) => {
                 let seats = self.seats(w)?;
                 let it = self
                     .more
                     .lives
                     .iter()
                     .filter(|l| seats.contains(&l.0) && l.1 > 0);
-                Some(if total {
+                if *total {
                     it.map(|l| l.1).sum()
                 } else {
                     it.count() as i64
-                })
+                }
             }
-            _ if total => None,
-            Past::Died(f) => self.more.left.iter().try_fold(0, |n, &(i, _, dead)| {
-                Some(n + i64::from(dead && self.is(i, f)?))
-            }),
-        }
+            Num::Past(Past::Died(f), false) => self
+                .more
+                .left
+                .iter()
+                .try_fold(0, |n, &(i, _, d)| Some(n + i64::from(d && self.is(i, f)?)))?,
+            Num::Distinct(what, s) => self.distinct(what, &self.sel(s)?)?,
+            Num::Symbols(colours, s) => {
+                let mut n = 0;
+                for y in self
+                    .sel(s)?
+                    .into_iter()
+                    .flat_map(|i| &self.things[i].card.cost)
+                {
+                    n += i64::from(match y {
+                        Sym::Color(c) => colours.contains(c),
+                        Sym::Hybrid(a, b) => colours.contains(a) || colours.contains(b),
+                        Sym::Other => return None,
+                        _ => false,
+                    });
+                }
+                n
+            }
+            _ => return None,
+        })
     }
 
     pub(in crate::proof) fn earlier(&mut self, line: String, was: Before) -> Option<()> {
@@ -250,9 +242,8 @@ impl World {
     }
 
     fn distinct(&self, what: &str, of: &[usize]) -> Option<i64> {
-        let mut seen: Vec<String> = Vec::new();
-        for &i in of {
-            let c = &self.things[i].card;
+        let mut seen = std::collections::BTreeSet::new();
+        for c in of.iter().map(|&i| &self.things[i].card) {
             match what {
                 "CardTypes" => seen.extend(c.types.iter().cloned()),
                 "Colors" => seen.extend(c.colours.iter().map(char::to_string)),
@@ -260,16 +251,15 @@ impl World {
                     c.subtypes
                         .iter()
                         .filter(|x| {
-                            ["Plains", "Island", "Swamp", "Mountain", "Forest"]
-                                .contains(&x.as_str())
+                            "Plains Island Swamp Mountain Forest"
+                                .split(' ')
+                                .any(|b| b == *x)
                         })
                         .cloned(),
                 ),
                 _ => return None,
             }
         }
-        seen.sort_unstable();
-        seen.dedup();
         Some(seen.len() as i64)
     }
 }

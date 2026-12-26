@@ -50,15 +50,12 @@ pub(super) fn standing(kind: &str, v: &Value) -> Option<Vec<Op>> {
 }
 
 fn conditions(ops: &[Op]) -> Vec<Cond> {
-    let mut out = Vec::new();
-    for o in ops {
-        if let Op::If(c, a, b) = o {
-            out.push(c.clone());
-            out.extend(conditions(a));
-            out.extend(conditions(b));
-        }
-    }
-    out
+    ops.iter()
+        .flat_map(|o| match o {
+            Op::If(c, a, b) => [vec![c.clone()], conditions(a), conditions(b)].concat(),
+            _ => Vec::new(),
+        })
+        .collect()
 }
 
 pub(super) fn beside(a: &Ab, enters: bool) -> Option<Vec<Op>> {
@@ -119,11 +116,11 @@ fn whole(f: &Face, without: Option<usize>, wrong: Option<&str>) -> Option<Text> 
 }
 
 pub(super) fn stands(stock: &Stock<'_>, i: usize, f: &Face) -> Made {
-    let skip = "Instant Sorcery Planeswalker Battle"
+    if "Instant Sorcery Planeswalker Battle"
         .split(' ')
         .any(|t| f.is(t))
-        || !f.abilities.iter().any(|a| KINDS.contains(&a.kind.as_str()));
-    if skip {
+        || !f.abilities.iter().any(|a| KINDS.contains(&a.kind.as_str()))
+    {
         return Made::default();
     }
     made(stock, i, f).into()

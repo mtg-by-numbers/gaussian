@@ -18,10 +18,35 @@ fn quiet(v: &Value) -> bool {
 }
 
 pub fn only<'a>(v: &'a Value, read: &[&str]) -> Option<&'a Value> {
-    v.obj()?
-        .iter()
-        .all(|(k, x)| read.contains(&k.as_str()) || quiet(x))
-        .then_some(v)
+    claim(v, read, &[], &mut Vec::new())
+}
+
+/// Checks `v`'s keys: `read` are checked, `known` are unclaimed by default, others fail.
+pub fn claim<'a>(
+    v: &'a Value,
+    read: &[&str],
+    known: &[&'static str],
+    u: &mut Vec<&'static str>,
+) -> Option<&'a Value> {
+    for (k, x) in v.obj()? {
+        if !read.contains(&k.as_str()) && !quiet(x) {
+            let &w = known.iter().find(|w| **w == k)?;
+            u.extend((!u.contains(&w)).then_some(w));
+        }
+    }
+    Some(v)
+}
+
+pub fn has_word(v: &Value, keys: bool, words: &str) -> bool {
+    let hit = |s: &str| words.split(' ').any(|w| w == s);
+    match v {
+        Value::Str(s) => !keys && hit(s),
+        Value::Obj(kv) => kv
+            .iter()
+            .any(|(k, x)| keys && hit(k) || has_word(x, keys, words)),
+        Value::Arr(xs) => xs.iter().any(|x| has_word(x, keys, words)),
+        _ => false,
+    }
 }
 
 pub(super) fn tag(v: &Value) -> Option<(&str, &Value)> {
@@ -59,6 +84,10 @@ pub fn colour(v: &Value) -> Option<char> {
     "WUBRG".chars().nth(i)
 }
 
+fn slot(v: &Value) -> Option<usize> {
+    (v.get("index")?.int()? == 0).then(|| usize::try_from(v.get("slot")?.int()?).ok())?
+}
+
 fn player(v: &Value) -> Option<Who> {
     let (k, a) = tag(v)?;
     Some(match k {
@@ -68,18 +97,14 @@ fn player(v: &Value) -> Option<Who> {
         "ControllerOf" | "OwnerOf" if object(a) == Some(Sel::This) => Who::You,
         "ControllerOf" | "OwnerOf" => {
             let ("Target", t) = tag(a)? else { return None };
-            if k == "OwnerOf" {
-                Who::OwnerOf(slot(t)?)
+            (if k == "OwnerOf" {
+                Who::OwnerOf
             } else {
-                Who::ControllerOf(slot(t)?)
-            }
+                Who::ControllerOf
+            })(slot(t)?)
         }
         _ => return None,
     })
-}
-
-fn slot(v: &Value) -> Option<usize> {
-    (v.get("index")?.int()? == 0).then(|| index(v.get("slot")?))?
 }
 
 pub fn who(v: &Value) -> Option<Who> {
@@ -89,7 +114,7 @@ pub fn who(v: &Value) -> Option<Who> {
         "One" => player(a),
         "OpponentsOf" if player(a) == Some(Who::You) => Some(Who::Opponents),
         "OthersThan" if player(a) == Some(Who::You) => Some(Who::Others),
-        "Targets" => Some(Who::Target(index(a)?)),
+        "Targets" => Some(Who::Target(usize::try_from(a.int()?).ok()?)),
         _ => None,
     }
 }
@@ -157,19 +182,16 @@ pub fn sel(v: &Value) -> Option<Sel> {
             let (s, x) = variant(a.get("scope")?)?;
             match (str_at(a, &["kind"])?, s) {
                 ("Permanent", "Shared") if x.str() == Some("Battlefield") => Some(Sel::Field(f)),
-                ("Permanent", "Players") => {
+                (k @ ("Permanent" | "Card"), "Players") => {
                     only(x, &["players", "zone"])?;
                     let w = who(x.get("players")?)?;
-                    (str_at(x, &["zone"])? == "Battlefield")
-                        .then(|| Sel::Field(Filt::All(vec![f, Filt::Controlled(w)])))
-                }
-                ("Card", "Players") => {
-                    only(x, &["players", "zone"])?;
-                    let w = who(x.get("players")?)?;
-                    match str_at(x, &["zone"])? {
-                        "Graveyard" => Some(Sel::Yard(w, f)),
-                        "Hand" => Some(Sel::Hand(w, f)),
-                        "Library" => Some(Sel::Deck(w, f)),
+                    match (k, str_at(x, &["zone"])?) {
+                        ("Permanent", "Battlefield") => {
+                            Some(Sel::Field(Filt::All(vec![f, Filt::Controlled(w)])))
+                        }
+                        ("Card", "Graveyard") => Some(Sel::Yard(w, f)),
+                        ("Card", "Hand") => Some(Sel::Hand(w, f)),
+                        ("Card", "Library") => Some(Sel::Deck(w, f)),
                         _ => None,
                     }
                 }
@@ -202,7 +224,14 @@ pub fn filt(v: &Value) -> Option<Filt> {
         "Blocking" if matches!(a, Value::Null) => Filt::Blocking,
         "Token" => Filt::Token,
         "Property" => property(a)?,
-        "InZone" => in_zone(a)?,
+        "InZone" => {
+            let ("Players", x) = variant(a)? else {
+                return None;
+            };
+            only(x, &["players", "zone"])?;
+            (str_at(x, &["zone"])? == "Graveyard").then_some(())?;
+            Filt::YardOf(who(x.get("players")?)?)
+        }
         _ => return words::quality(k, a),
     })
 }
@@ -218,15 +247,6 @@ fn property(a: &Value) -> Option<Filt> {
         str_at(t, &["comparison"])?.into(),
         num(t.get("value")?)?,
     ))
-}
-
-fn in_zone(a: &Value) -> Option<Filt> {
-    let ("Players", x) = variant(a)? else {
-        return None;
-    };
-    only(x, &["players", "zone"])?;
-    (str_at(x, &["zone"])? == "Graveyard").then_some(())?;
-    Some(Filt::YardOf(who(x.get("players")?)?))
 }
 
 pub fn keyword(v: &Value) -> Option<String> {
@@ -306,11 +326,45 @@ pub fn modes(v: &Value) -> Option<Modes> {
     })
 }
 
+fn scan_unclaimed(v: &Value, u: &mut Vec<&'static str>) {
+    if let Value::Arr(xs) = v {
+        return xs.iter().for_each(|x| scan_unclaimed(x, u));
+    }
+    let Some(kv) = v.obj() else { return };
+    if let (Some(k), Some(a)) = (str_at(v, &["kind"]), v.get("args")) {
+        let no = |f| a.get(f) == Some(&Value::Bool(false));
+        let dur = a.get("duration").and_then(variant).map(|x| x.0);
+        let w = match k {
+            "Destroy" if no("regeneration") => Some("regeneration"),
+            "DealDamage" if no("preventable") => Some("unpreventable"),
+            "CreateContinuousEffect" if !matches!(dur, Some("EndOfTurn" | "Indefinite") | None) => {
+                Some("duration")
+            }
+            _ => None,
+        };
+        u.extend(w.filter(|w| !u.contains(w)));
+    }
+    kv.iter().for_each(|(_, x)| scan_unclaimed(x, u));
+}
+
 pub fn text(v: &Value) -> Option<Text> {
     let ann = only(v.get("announcement")?, &["targets"])?;
-    let targets = arr_at(ann, &["targets"])?;
-    for (i, t) in targets.iter().enumerate() {
-        (index(t.get("slot")?)? == i).then_some(())?;
+    let targets: Vec<Target> = arr_at(ann, &["targets"])?
+        .iter()
+        .enumerate()
+        .map(|(i, t)| (usize::try_from(t.get("slot")?.int()?).ok()? == i).then(|| target(t))?)
+        .collect::<Option<_>>()?;
+    let mut unclaimed = Vec::new();
+    if let Some(l) = v.get("limits") {
+        claim(
+            l,
+            &["condition", "intervening_if"],
+            &["sorcery", "once_each_turn", "once"],
+            &mut unclaimed,
+        )?;
+    }
+    if targets.iter().any(|t| t.min == 0) {
+        unclaimed.push("up-to");
     }
     let mut said = ["condition", "intervening_if"]
         .into_iter()
@@ -321,10 +375,13 @@ pub fn text(v: &Value) -> Option<Text> {
         (None, _) => None,
         _ => return None,
     };
+    let ops = body(v.get("body")?)?;
+    scan_unclaimed(v.get("body")?, &mut unclaimed);
     Some(Text {
-        targets: targets.iter().map(target).collect::<Option<_>>()?,
-        ops: body(v.get("body")?)?,
+        targets,
+        ops,
         when,
+        unclaimed,
     })
 }
 
@@ -425,11 +482,6 @@ pub fn cond(v: &Value) -> Option<Cond> {
     })
 }
 
-fn counted(a: &Value) -> Option<(Who, Num)> {
-    only(a, &["players", "amount"])?;
-    Some((who(a.get("players")?)?, num(a.get("amount")?)?))
-}
-
 fn deals(a: &Value) -> Option<Vec<Op>> {
     only(
         a,
@@ -451,8 +503,7 @@ fn deals(a: &Value) -> Option<Vec<Op>> {
     };
     let mut all = vec![one(a)?];
     for more in arr_at(a, &["additional"]).unwrap_or(&[]) {
-        only(more, &["amount", "recipients"])?;
-        all.push(one(more)?);
+        all.push(one(only(more, &["amount", "recipients"])?)?);
     }
     Some(all)
 }
@@ -460,7 +511,7 @@ fn deals(a: &Value) -> Option<Vec<Op>> {
 fn aim(v: &Value) -> Option<Aim> {
     let (r, x) = tag(v)?;
     Some(match r {
-        "Targets" => Aim::Target(index(x)?),
+        "Targets" => Aim::Target(usize::try_from(x.int()?).ok()?),
         "Players" => Aim::Players(who(x)?),
         "Objects" => Aim::Objects(sel(x)?),
         "Union" => Aim::Several(x.arr()?.iter().map(aim).collect::<Option<_>>()?),
@@ -469,10 +520,10 @@ fn aim(v: &Value) -> Option<Aim> {
 }
 
 fn player_op(k: &str, a: &Value) -> Option<Vec<Op>> {
-    let (w, n) = counted(a)?;
+    only(a, &["players", "amount"])?;
+    let (w, n) = (who(a.get("players")?)?, num(a.get("amount")?)?);
     if matches!(k, "Scry" | "Surveil") {
-        (w == Who::You).then_some(())?;
-        return Some(vec![Op::Sort(k == "Surveil", n)]);
+        return (w == Who::You).then(|| vec![Op::Sort(k == "Surveil", n)]);
     }
     Some(vec![match k {
         "Draw" => Op::Draw(w, n),
@@ -492,8 +543,7 @@ fn obj_op(k: &str, a: &Value) -> Option<Op> {
         }
         "Destroy" => Op::Destroy(sel(only(a, &["objects", "regeneration"])?.get("objects")?)?),
         "SetTapped" => {
-            only(a, &["objects", "tapped"])?;
-            let Value::Bool(t) = a.get("tapped")? else {
+            let Value::Bool(t) = only(a, &["objects", "tapped"])?.get("tapped")? else {
                 return None;
             };
             Op::Tap(sel(a.get("objects")?)?, *t)
@@ -523,7 +573,17 @@ fn op(v: &Value) -> Option<Vec<Op>> {
         "CreateContinuousEffect" => effect(a),
         "PutCounters" => arr_at(only(a, &["placements"])?, &["placements"])?
             .iter()
-            .map(counters)
+            .map(|p| {
+                only(p, &["amount", "kind", "recipients"])?;
+                let ("Objects", o) = tag(p.get("recipients")?)? else {
+                    return None;
+                };
+                Some(Op::Counters(
+                    sel(o)?,
+                    words::kind(p.get("kind")?)?,
+                    num(p.get("amount")?)?,
+                ))
+            })
             .collect(),
         "CreateTokens" => token::tokens(a),
         "RemoveCounters" => words::removes(a),
@@ -554,18 +614,17 @@ fn sacrifice(a: &Value) -> Option<Vec<Op>> {
 
 pub(super) fn place(v: &Value) -> Option<Place> {
     let (k, a) = variant(v)?;
-    let bare = |a: &Value| only(a, &[]).map(|_| ());
     match k {
-        "OwnersHand" => bare(a).map(|()| Place::Hand),
-        "OwnersGraveyard" => bare(a).map(|()| Place::Yard),
+        "OwnersHand" => only(a, &[]).map(|_| Place::Hand),
+        "OwnersGraveyard" => only(a, &[]).map(|_| Place::Yard),
         "Exile" => {
             only(a, &["arrival", "visibility"])?;
-            bare(a.get("arrival")?)?;
+            only(a.get("arrival")?, &[])?;
             (str_at(a, &["visibility"])? == "FaceUp").then_some(Place::Exile)
         }
         "Library" => {
             only(a, &["arrival", "order", "position"])?;
-            bare(a.get("arrival")?)?;
+            only(a.get("arrival")?, &[])?;
             match str_at(a, &["position"])? {
                 "Top" => Some(Place::Top),
                 "Bottom" => Some(Place::Bottom),
@@ -577,12 +636,11 @@ pub(super) fn place(v: &Value) -> Option<Place> {
             only(a, &["arrival", "controller"])?;
             let tapped =
                 only(a.get("arrival")?, &["tapped"])?.get("tapped") == Some(&Value::Bool(true));
-            let own = match variant(a.get("controller")?)? {
-                ("Owner", _) => true,
-                ("Player", p) if player(p)? == Who::You => false,
-                _ => return None,
-            };
-            Some(Place::Field(tapped, own))
+            match variant(a.get("controller")?)? {
+                ("Owner", _) => Some(Place::Field(tapped, true)),
+                ("Player", p) if player(p)? == Who::You => Some(Place::Field(tapped, false)),
+                _ => None,
+            }
         }
         _ => None,
     }
@@ -624,13 +682,4 @@ pub(super) fn changes(a: &Value) -> Option<Vec<Op>> {
             })
         })
         .collect()
-}
-
-fn counters(p: &Value) -> Option<Op> {
-    only(p, &["amount", "kind", "recipients"])?;
-    let (kind, n) = (words::kind(p.get("kind")?)?, num(p.get("amount")?)?);
-    match tag(p.get("recipients")?)? {
-        ("Objects", o) => Some(Op::Counters(sel(o)?, kind, n)),
-        _ => None,
-    }
 }

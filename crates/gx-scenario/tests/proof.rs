@@ -142,13 +142,16 @@ fn a_sample_of_every_ability_shape_does_what_its_text_says() {
         "proof-sample: {} cards >=1 ability; {} every ability; {} apart (one-sided)",
         c.some, c.every, c.every_one_sided
     ));
+    for (w, n) in &c.unclaimed {
+        say(&format!("clause not checked: {w}: {n} cards"));
+    }
     assert!(bad.is_empty(), "{} problems:\n{}", bad.len(), bad.join("\n"));
 }
 
 macro_rules! shard_test {
     ($($fn:ident => $k:expr),+ $(,)?) => {$(
         #[test]
-        #[ignore = "full proof run: every two hours on main"]
+        #[ignore = "full proof run: manual, not in CI"]
         fn $fn() { prove($k); }
     )+};
 }

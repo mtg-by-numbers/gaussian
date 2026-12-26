@@ -22,9 +22,8 @@ impl World {
                 let to = self.one_seat(w)?;
                 self.note_ce();
                 self.each(s, |t| {
-                    if t.ctl != to {
-                        (t.ctl, t.sick) = (to, true);
-                    }
+                    t.sick |= t.ctl != to;
+                    t.ctl = to;
                     Some(())
                 })
             }
@@ -33,7 +32,7 @@ impl World {
                 self.become_so(s, c)
             }
             Op::Take(s, k, Many::Can(n)) => {
-                let n = self.num(n)?;
+                let n = self.non_zero(self.num(n)?);
                 self.each(s, |t| {
                     let one = match k {
                         Some(k) => t.counters.iter_mut().find(|c| c.0 == *k),
@@ -48,7 +47,7 @@ impl World {
                 })
             }
             Op::Give(w, k, n) if k == "energy" => {
-                let n = self.num(n)?;
+                let n = self.non_zero(self.num(n)?);
                 for s in self.seats(w)? {
                     *self.more.own.entry((s, k.clone())).or_insert(0) += n;
                 }
@@ -99,17 +98,15 @@ impl World {
         })
     }
 
-    fn one(&self, s: &Sel) -> Option<usize> {
-        match self.sel(s)?[..] {
-            [i] => Some(i),
-            _ => None,
-        }
+    pub(super) fn one(&self, s: &Sel) -> Option<usize> {
+        let [i] = self.sel(s)?[..] else { return None };
+        Some(i)
     }
 
     fn act(&mut self, a: &Act) -> Option<()> {
         match a {
             Act::Investigate(n) => {
-                for _ in 0..self.num(n)? {
+                for _ in 0..self.non_zero(self.num(n)?) {
                     let clue = Facts {
                         types: vec!["Artifact".into()],
                         subtypes: vec!["Clue".into()],
@@ -119,7 +116,9 @@ impl World {
                 }
                 Some(())
             }
-            Act::Proliferate(n) => (0..self.num(n)?).try_for_each(|_| self.proliferate()),
+            Act::Proliferate(n) => {
+                (0..self.non_zero(self.num(n)?)).try_for_each(|_| self.proliferate())
+            }
             Act::Fight(a, b) => {
                 let (a, b) = (self.one(a)?, self.one(b)?);
                 let fit =
@@ -133,13 +132,13 @@ impl World {
                 let i = self.one(s)?;
                 (self.things[i].zone == Zone::Field).then_some(())?;
                 let tap = !self.things[i].tapped;
-                self.ask(self.you, if tap { "0" } else { "1" });
+                self.push_ask(Ask::say(self.you, if tap { "0" } else { "1" }));
                 self.things[i].tapped = tap;
                 Some(())
             }
             Act::Explore(s) => self.explore(self.one(s)?),
             Act::Amass(t, n) => {
-                let n = self.num(n)?;
+                let n = self.non_zero(self.num(n)?);
                 let has_army = self.things.iter().any(|x| {
                     x.ctl == self.you
                         && x.zone == Zone::Field
@@ -160,7 +159,7 @@ impl World {
             Act::Connive(s, n) => {
                 let i = self.one(s)?;
                 (self.things[i].ctl == self.you).then_some(())?;
-                let n = Num::Is(self.num(n)?);
+                let n = Num::Is(self.non_zero(self.num(n)?));
                 self.step(&Op::Draw(Who::You, n.clone()))?;
                 let before = self.more.went.len();
                 self.discard(&Who::You, &n)?;
@@ -176,10 +175,6 @@ impl World {
                 Some(())
             }
         }
-    }
-
-    pub(super) fn ask(&mut self, seat: usize, answer: &str) {
-        self.push_ask(Ask::say(seat, answer));
     }
 
     fn proliferate(&mut self) -> Option<()> {
@@ -215,7 +210,7 @@ impl World {
             return self.put(top, Zone::Hand);
         }
         self.add(i, "+1/+1", 1)?;
-        self.ask(self.you, "yes");
+        self.push_ask(Ask::say(self.you, "yes"));
         self.put(top, Zone::Yard)
     }
 }

@@ -91,6 +91,9 @@ impl World {
             }),
             Op::Pump(s, p, t) => {
                 let by = (self.num(p)?, self.num(t)?);
+                if by == (0, 0) {
+                    self.unclaim("zero-amount");
+                }
                 self.note_ce();
                 self.each(s, |x| {
                     x.pump = (x.pump.0 + by.0, x.pump.1 + by.1);
@@ -105,7 +108,7 @@ impl World {
                 })
             }
             Op::Counters(s, k, n) => {
-                let (n, v) = (self.num(n)?, self.sel(s)?);
+                let (n, v) = (self.non_zero(self.num(n)?), self.sel(s)?);
                 v.iter()
                     .all(|i| self.things[*i].zone == Zone::Field)
                     .then_some(())?;
@@ -129,7 +132,7 @@ impl World {
     }
 
     fn life(&mut self, w: &Who, n: &Num, sign: i64) -> Option<()> {
-        let n = self.num(n)?.max(0);
+        let n = self.non_zero(self.num(n)?).max(0);
         for s in self.seats(w)? {
             self.life[s] += sign * n;
             self.more.lives.push((s, sign * n));
@@ -158,7 +161,7 @@ impl World {
     }
 
     fn tokens(&mut self, w: &Who, n: &Num, t: &Token) -> Option<()> {
-        let n = self.num(n)?;
+        let n = self.non_zero(self.num(n)?);
         (n <= 8 && t.size.is_none_or(|(_, h)| h > 0)).then_some(())?;
         for s in self.turn_order(w)? {
             for _ in 0..n {
@@ -179,16 +182,10 @@ impl World {
     }
 
     fn edict(&mut self, w: &Who, n: &Num, f: &Filt) -> Option<()> {
-        let n = self.num(n)?;
+        let n = self.non_zero(self.num(n)?);
         let mut gone = Vec::new();
         for s in self.turn_order(w)? {
-            let mut mine = Vec::new();
-            for i in 0..self.things.len() {
-                let t = &self.things[i];
-                if t.zone == Zone::Field && t.ctl == s && self.is(i, f)? {
-                    mine.push(i);
-                }
-            }
+            let mine = self.mine(s, Zone::Field, f)?;
             gone.extend(self.pick(s, &mine, n, |t| t.zone == Zone::Field)?);
         }
         gone.into_iter().try_for_each(|i| self.put(i, Zone::Yard))
@@ -230,13 +227,9 @@ impl World {
                 (!types.is_empty() && types.iter().all(|k| k != "Instant" && k != "Sorcery"))
                     .then_some(())?;
                 self.put(i, Zone::Field)?;
-                let you = self.you;
-                let t = &mut self.things[i];
-                let ctl = if *own { t.owner } else { you };
-                if ctl != t.owner {
-                    self.more.non_eot_ce = true;
-                }
-                (t.tapped, t.ctl) = (*tapped, ctl);
+                let ctl = if *own { self.things[i].owner } else { self.you };
+                self.more.non_eot_ce |= ctl != self.things[i].owner;
+                (self.things[i].tapped, self.things[i].ctl) = (*tapped, ctl);
                 Some(())
             }
         }
@@ -245,6 +238,7 @@ impl World {
     pub(super) fn note_ce(&mut self) {
         if self.more.in_eot {
             self.more.eot = true;
+            self.unclaim("until-end-of-turn");
         } else {
             self.more.non_eot_ce = true;
         }
@@ -275,7 +269,9 @@ impl World {
             }
             return Some(());
         }
-        if tap_or_untap(ops) {
+        if matches!(ops, [Op::Do(Act::TapOrUntap(_))])
+            || matches!(ops, [Op::Noted(_, inner)] if matches!(&inner[..], [Op::Do(Act::TapOrUntap(_))]))
+        {
             let at = self.asks.len();
             self.run(ops)?;
             if let [Prompt::One(a)] = &self.asks[at..] {
@@ -288,13 +284,5 @@ impl World {
         }
         self.push_ask(yes);
         self.run(ops)
-    }
-}
-
-fn tap_or_untap(ops: &[Op]) -> bool {
-    match ops {
-        [Op::Do(Act::TapOrUntap(_))] => true,
-        [Op::Noted(_, inner)] => tap_or_untap(inner),
-        _ => false,
     }
 }

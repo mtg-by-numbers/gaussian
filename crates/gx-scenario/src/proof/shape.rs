@@ -40,33 +40,27 @@ pub(super) fn idle(a: &Ab) -> bool {
 
 fn quiet_event(e: &Value) -> bool {
     let this = || Some(Filt::Same(Box::new(text::Sel::This)));
-    if ["Turn", "Attack", "Pair", "Spell"]
-        .iter()
-        .any(|k| e.get(k).is_some())
-    {
-        return true;
+    let Some((k, v)) = text::variant(e) else {
+        return false;
+    };
+    match k {
+        "Turn" | "Attack" | "Pair" | "Spell" => true,
+        "AnyOf" => v.arr().is_some_and(|a| a.iter().all(quiet_event)),
+        "Player" => str_at(v, &["event"]) == Some("Attacks"),
+        "Damage" => str_at(v, &["kind"]) == Some("Combat"),
+        "ZoneChange" => {
+            str_at(v, &["from"]) == Some("Battlefield")
+                && v.get("objects").and_then(text::filt) == this()
+        }
+        "Object" => {
+            let own = v.get("objects").and_then(text::filt) == this();
+            let fight = "Attacks Blocks BecomesBlocked AttacksOrBlocks AttacksAlone TurnsFaceUp";
+            str_at(v, &["event"]).is_some_and(|ev| {
+                fight.split(' ').any(|x| x == ev) || own && ev == "LeavesBattlefield"
+            })
+        }
+        _ => false,
     }
-    if let Some(any) = e.get("AnyOf") {
-        return any.arr().is_some_and(|a| a.iter().all(quiet_event));
-    }
-    if let Some(p) = e.get("Player") {
-        return str_at(p, &["event"]) == Some("Attacks");
-    }
-    if let Some(o) = e.get("Object") {
-        let own = o.get("objects").and_then(text::filt) == this();
-        let fight = "Attacks Blocks BecomesBlocked AttacksOrBlocks AttacksAlone TurnsFaceUp";
-        return str_at(o, &["event"]).is_some_and(|ev| {
-            fight.split(' ').any(|x| x == ev) || own && ev == "LeavesBattlefield"
-        });
-    }
-    if let Some(d) = e.get("Damage") {
-        return str_at(d, &["kind"]) == Some("Combat");
-    }
-    if let Some(z) = e.get("ZoneChange") {
-        return str_at(z, &["from"]) == Some("Battlefield")
-            && z.get("objects").and_then(text::filt) == this();
-    }
-    false
 }
 
 pub fn spell(stock: &Stock<'_>, i: usize, f: &Face) -> Made {
@@ -98,7 +92,9 @@ pub fn spell(stock: &Stock<'_>, i: usize, f: &Face) -> Made {
             .iter()
             .map(|(k, a)| {
                 base_bits |= bit(*k);
-                additional(&a.value)
+                let x = text::only(&a.value, &["AdditionalCost"])?.get("AdditionalCost")?;
+                text::only(x, &["cost", "repetition"])?;
+                (str_at(x, &["repetition"])? == "Once").then(|| cost(x.get("cost")?))?
             })
             .collect::<Option<_>>()
             .ok_or(UNREAD)?;
@@ -119,13 +115,18 @@ pub fn spell(stock: &Stock<'_>, i: usize, f: &Face) -> Made {
             )
         })?;
         for (fb_i, a) in rest {
-            if let Some(cost) = flashback(&a.value) {
+            if let Some(p) = a.value.get("Permission")
+                && str_at(p, &["leave_stack"]) == Some("Exile")
+                && str_at(p, &["origin"]) == Some("Flashback")
+                && let Some(c) = p.get("cost").and_then(cost)
+            {
+                let args = (&whole(c), &[][..], None);
                 out.extend(every_beside(
                     stock,
                     i,
                     f,
                     Opener::Flashback,
-                    (&whole(cost), &[], None),
+                    args,
                     (base_bits | bit(fb_i), false),
                     v,
                 )?);
@@ -142,7 +143,7 @@ pub(super) fn is_kicker(a: &Ab) -> bool {
 
 /// Additional cost and ability bit of kicker (CR 702.33a).
 pub(super) fn kicker(f: &Face) -> Option<Option<(Cost, u64)>> {
-    let all: Vec<(usize, &Ab)> = f
+    let all: Vec<_> = f
         .abilities
         .iter()
         .enumerate()
@@ -156,20 +157,6 @@ pub(super) fn kicker(f: &Face) -> Option<Option<(Cost, u64)>> {
         ))),
         _ => None,
     }
-}
-
-fn additional(v: &Value) -> Option<Cost> {
-    let a = text::only(v, &["AdditionalCost"])?.get("AdditionalCost")?;
-    text::only(a, &["cost", "repetition"])?;
-    (str_at(a, &["repetition"])? == "Once").then_some(())?;
-    cost(a.get("cost")?)
-}
-
-fn flashback(v: &Value) -> Option<Cost> {
-    let p = v.get("Permission")?;
-    let ok = str_at(p, &["leave_stack"])? == "Exile" && str_at(p, &["origin"])? == "Flashback";
-    ok.then_some(())?;
-    cost(p.get("cost")?)
 }
 
 pub fn enters(stock: &Stock<'_>, i: usize, f: &Face) -> Made {

@@ -216,6 +216,19 @@ pub struct World {
 }
 
 impl World {
+    pub(in crate::proof) fn unclaim(&mut self, w: &'static str) {
+        self.more
+            .unclaimed
+            .extend((!self.more.unclaimed.contains(&w)).then_some(w));
+    }
+
+    pub(super) fn non_zero(&mut self, n: i64) -> i64 {
+        if n <= 0 {
+            self.unclaim("zero-amount");
+        }
+        n
+    }
+
     pub(super) fn push_ask(&mut self, a: Ask) {
         self.asks.push(Prompt::One(a));
     }
@@ -231,7 +244,7 @@ impl World {
             .collect()
     }
 
-    fn seats(&self, w: &Who) -> Option<Vec<usize>> {
+    pub(in crate::proof) fn seats(&self, w: &Who) -> Option<Vec<usize>> {
         let thing = |n: &usize| match self.picks.get(*n)?.first()? {
             Pick::Thing(i) => self.things.get(*i),
             Pick::Seat(_) => None,
@@ -290,11 +303,7 @@ impl World {
                     .sel(s)?
                     .into_iter()
                     .map(|i| self.measure(i, m).unwrap_or(0));
-                if *most {
-                    all.max().unwrap_or(0)
-                } else {
-                    all.sum()
-                }
+                if *most { all.max() } else { Some(all.sum()) }.unwrap_or(0)
             }
             n => self.other_number(n)?,
         })
@@ -331,7 +340,7 @@ impl World {
             Sel::Yard(w, f) => zone(Zone::Yard, Some(w), f),
             Sel::Hand(w, f) => zone(Zone::Hand, Some(w), f),
             Sel::Deck(w, f) => zone(Zone::Library, Some(w), f),
-            s => self.read_sel(s, true),
+            s => self.list(s, more::How::Last),
         }
     }
 
@@ -341,7 +350,7 @@ impl World {
             s,
             This | Host | Target(_) | Field(_) | Yard(..) | Hand(..) | Deck(..)
         ) {
-            return self.read_sel(s, false);
+            return self.list(s, more::How::Same);
         }
         let v = self.sel_any(s)?;
         (!matches!(s, This | Target(_)) || v.iter().all(|i| !self.things[*i].moved)).then_some(v)
@@ -457,7 +466,7 @@ impl World {
     }
 
     fn top(&mut self, w: &Who, n: &Num, to: Zone) -> Option<()> {
-        let n = self.num(n)?.max(0);
+        let n = self.non_zero(self.num(n)?).max(0);
         for s in self.seats(w)? {
             if s == self.you {
                 let n = usize::try_from(n).ok()?;
@@ -491,7 +500,7 @@ impl World {
     }
 
     fn damage(&mut self, from: &Sel, to: &Aim, n: &Num) -> Option<()> {
-        let n = self.num(n)?.max(0);
+        let n = self.non_zero(self.num(n)?).max(0);
         let [from] = self.sel_any(from)?[..] else {
             return None;
         };
@@ -501,9 +510,8 @@ impl World {
     /// Damage from thing `from` (CR 120.3a-f, 702.2b, 702.15b).
     fn hurt(&mut self, from: usize, picks: &[Pick], n: i64) -> Option<()> {
         let src = &self.things[from];
-        let ctl = src.ctl;
         (!src.has("Infect") && !src.has("Wither")).then_some(())?;
-        let (deadly, link) = (src.has("Deathtouch"), src.has("Lifelink"));
+        let (ctl, deadly, link) = (src.ctl, src.has("Deathtouch"), src.has("Lifelink"));
         for p in picks {
             match *p {
                 Pick::Seat(s) => {
@@ -601,7 +609,16 @@ impl World {
     pub fn settle(&mut self) -> Option<()> {
         (1..=4).all(|s| self.life[s] > 0).then_some(())?;
         for i in 0..self.things.len() {
-            self.cancel(i);
+            let n = self.things[i]
+                .count(Some("+1/+1"))
+                .min(self.things[i].count(Some("-1/-1")));
+            if n > 0 {
+                let of = &mut self.things[i].counters;
+                of.iter_mut()
+                    .filter(|c| c.0 == "+1/+1" || c.0 == "-1/-1")
+                    .for_each(|c| c.1 -= n);
+                of.retain(|c| c.1 > 0);
+            }
             let t = &self.things[i];
             if t.zone != Zone::Field {
                 continue;
@@ -627,19 +644,6 @@ impl World {
             self.put(self.this, Zone::Yard)?;
         }
         Some(())
-    }
-
-    fn cancel(&mut self, i: usize) {
-        let n = self.things[i]
-            .count(Some("+1/+1"))
-            .min(self.things[i].count(Some("-1/-1")));
-        if n > 0 {
-            let of = &mut self.things[i].counters;
-            of.iter_mut()
-                .filter(|c| c.0 == "+1/+1" || c.0 == "-1/-1")
-                .for_each(|c| c.1 -= n);
-            of.retain(|c| c.1 > 0);
-        }
     }
 }
 

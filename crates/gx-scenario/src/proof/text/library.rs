@@ -20,31 +20,27 @@ pub(super) fn op(k: &str, a: &Value) -> Option<Vec<Op>> {
         "Reveal" => Op::See(sel(only(a, &["objects"])?.get("objects")?)?),
         "ChooseObjects" => choose(a)?,
         "Search" => search(a)?,
-        "Shuffle" => shuffle(a)?,
+        "Shuffle" => {
+            only(a, &["excluding", "players"])?;
+            let out = match a.get("excluding") {
+                None | Some(Value::Null) => None,
+                Some(s) => Some(sel(s)?),
+            };
+            Op::Shuffle(who(a.get("players")?)?, out)
+        }
         "ReorderLibrary" => reorder(a)?,
         "DiscardObjects" => Op::Drop(sel(only(a, &["objects"])?.get("objects")?)?),
         "BindValue" => Op::Value(num(only(a, &["value"])?.get("value")?)?),
         "PayCost" => {
             only(a, &["cost", "optional", "player"])?;
-            let may = a.get("optional") == Some(&Value::Bool(true));
-            Op::Pay(by("player")?, cost(a.get("cost")?)?, may)
+            Op::Pay(
+                by("player")?,
+                cost(a.get("cost")?)?,
+                a.get("optional") == Some(&Value::Bool(true)),
+            )
         }
         _ => return None,
     }])
-}
-
-fn choose(a: &Value) -> Option<Op> {
-    only(a, &["constraints", "count", "objects", "player"])?;
-    let free = |c: &Value| variant(c).is_some_and(|(k, _)| k == "CanMoveTo");
-    arr_at(a, &["constraints"])?
-        .iter()
-        .all(free)
-        .then_some(())?;
-    Some(Op::Choose(
-        player(a.get("player")?)?,
-        many(a.get("count")?)?,
-        sel(a.get("objects")?)?,
-    ))
 }
 
 fn search(a: &Value) -> Option<Op> {
@@ -62,28 +58,33 @@ fn search(a: &Value) -> Option<Op> {
     ))
 }
 
-fn shuffle(a: &Value) -> Option<Op> {
-    only(a, &["excluding", "players"])?;
-    let out = match a.get("excluding") {
-        None | Some(Value::Null) => None,
-        Some(s) => Some(sel(s)?),
-    };
-    Some(Op::Shuffle(who(a.get("players")?)?, out))
+fn choose(a: &Value) -> Option<Op> {
+    only(a, &["constraints", "count", "objects", "player"])?;
+    let free = |c: &Value| variant(c).is_some_and(|(k, _)| k == "CanMoveTo");
+    arr_at(a, &["constraints"])?
+        .iter()
+        .all(free)
+        .then_some(())?;
+    Some(Op::Choose(
+        player(a.get("player")?)?,
+        many(a.get("count")?)?,
+        sel(a.get("objects")?)?,
+    ))
 }
 
 fn reorder(a: &Value) -> Option<Op> {
     only(a, &["chooser", "end", "library_owner", "objects", "order"])?;
-    (player(a.get("chooser")?)? == super::Who::You).then_some(())?;
-    (player(a.get("library_owner")?)? == super::Who::You).then_some(())?;
-    let is = |k: &str, yes: &str, no: &str| match str_at(a, &[k])? {
-        w if w == yes => Some(true),
-        w if w == no => Some(false),
+    (player(a.get("chooser")?)? == super::Who::You
+        && player(a.get("library_owner")?)? == super::Who::You)
+        .then_some(())?;
+    let is = |k, y, n| match str_at(a, &[k])? {
+        w if w == y => Some(true),
+        w if w == n => Some(false),
         _ => None,
     };
-    let top = is("end", "Top", "Bottom")?;
     Some(Op::Order(
         sel(a.get("objects")?)?,
-        top,
+        is("end", "Top", "Bottom")?,
         is("order", "Random", "Chosen")?,
     ))
 }

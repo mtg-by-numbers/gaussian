@@ -6,7 +6,7 @@
 use super::{Board, X, facts};
 use crate::proof::cost::Cost;
 use crate::proof::text::Text;
-use crate::proof::world::{Before, Thing, World, Zone};
+use crate::proof::world::{Before, World, Zone};
 use crate::template::face::Sym;
 use crate::template::pass_round;
 use gx_state::event::mana;
@@ -55,9 +55,10 @@ impl Board {
         };
         let (w, line, up) = [true, false].into_iter().find_map(|defends| {
             let mut w = self.world.clone();
-            let find = |tag: &str| {
-                let ready = |t: &Thing| t.tag == tag && t.zone == Zone::Field && !t.tapped;
-                w.things.iter().position(ready)
+            let find = |tag| {
+                w.things
+                    .iter()
+                    .position(|t| t.tag == tag && t.zone == Zone::Field && !t.tapped)
             };
             let (tc, tb, mc) = (find("tc")?, find("tb")?, find("mc")?);
             let s = w.things[tc].ctl;
@@ -81,11 +82,8 @@ impl Board {
                         && (!atk || !x.has("Defender"))
                 })
             };
-            let atk_done = more_at(a, &by, true);
-            let blk_done = more_at(d, &[block.0], false);
-            for k in &by {
-                w.things[*k].tapped = true;
-            }
+            let (atk_done, blk_done) = (more_at(a, &by, true), more_at(d, &[block.0], false));
+            by.iter().for_each(|&k| w.things[k].tapped = true);
             w.more.attacking = by.iter().map(|k| (*k, w.things[*k].turns)).collect();
             w.more.blocking = vec![(block.0, w.things[block.0].turns)];
             w.more.brawl = Some(a);

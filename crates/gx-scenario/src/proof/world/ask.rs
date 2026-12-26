@@ -39,7 +39,7 @@ impl World {
 
     /// Each player discards that many cards of their choice (CR 701.9a, 701.9b, 609.3).
     pub(super) fn discard(&mut self, w: &Who, n: &Num) -> Option<()> {
-        let n = self.num(n)?;
+        let n = self.non_zero(self.num(n)?);
         let mut gone = Vec::new();
         for s in self.turn_order(w)? {
             let hand: Vec<usize> = (0..self.things.len())

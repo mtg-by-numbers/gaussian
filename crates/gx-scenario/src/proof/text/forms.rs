@@ -3,6 +3,7 @@
 //! Design: [16-scenarios.md](../../../../../docs/hld/16-scenarios.md), "Proof templates".
 
 use crate::proof::cost::Cost;
+use crate::proof::world::Zone;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Who {
@@ -234,6 +235,7 @@ pub struct Text {
     pub targets: Vec<Target>,
     pub ops: Vec<Op>,
     pub when: Option<Cond>,
+    pub unclaimed: Vec<&'static str>,
 }
 
 #[derive(Default)]
@@ -243,6 +245,8 @@ pub struct Scan {
     pub died: bool,
     pub gained: bool,
     pub one_sided: bool,
+    pub nots: Vec<(Zone, Filt)>,
+    pub count_fields: Vec<Filt>,
 }
 
 impl Scan {
@@ -250,10 +254,38 @@ impl Scan {
         self.target_ref |= matches!(w, Who::Target(_) | Who::ControllerOf(_) | Who::OwnerOf(_));
     }
 
+    fn collect_not(&mut self, zone: Zone, f: &Filt) {
+        self.filt(f);
+        let (mut parts, mut stack) = (Vec::new(), vec![f]);
+        while let Some(x) = stack.pop() {
+            match x {
+                Filt::All(fs) => stack.extend(fs.iter().rev()),
+                _ => parts.push(x),
+            }
+        }
+        for (k, p) in parts.iter().enumerate() {
+            let Filt::Not(inner) = p else { continue };
+            let alts = match &**inner {
+                Filt::Some(xs) => xs.as_slice(),
+                x => std::slice::from_ref(x),
+            };
+            for alt in alts {
+                let mut fs: Vec<Filt> = parts.iter().map(|&x| x.clone()).collect();
+                fs[k] = alt.clone();
+                self.nots.push((zone, Filt::All(fs)));
+            }
+        }
+    }
+
     fn num(&mut self, n: &Num) {
         match n {
-            Num::Count(s)
-            | Num::Of(_, s)
+            Num::Count(s) => {
+                if let Sel::Field(f) = &**s {
+                    self.count_fields.push(f.clone());
+                }
+                self.sel(s);
+            }
+            Num::Of(_, s)
             | Num::Over(_, _, s)
             | Num::Distinct(_, s)
             | Num::Symbols(_, s)
@@ -275,10 +307,12 @@ impl Scan {
     fn sel(&mut self, s: &Sel) {
         match s {
             Sel::Target(_) => self.target_ref = true,
-            Sel::Field(f) => self.filt(f),
-            Sel::Yard(w, f) | Sel::Hand(w, f) | Sel::Deck(w, f) => (self.who(w), self.filt(f)).0,
+            Sel::Field(f) => self.collect_not(Zone::Field, f),
+            Sel::Yard(w, f) => (self.who(w), self.collect_not(Zone::Yard, f)).0,
+            Sel::Hand(w, f) => (self.who(w), self.collect_not(Zone::Hand, f)).0,
+            Sel::Deck(w, f) => (self.who(w), self.filt(f)).0,
             Sel::Nth(s, _) | Sel::Still(s, _) => self.sel(s),
-            Sel::Which(s, f) => (self.sel(s), self.filt(f)).0,
+            Sel::Which(s, f) => (self.sel(s), self.collect_not(Zone::Field, f)).0,
             Sel::Less(a, b) => (self.sel(a), self.sel(b)).0,
             Sel::Union(xs) => xs.iter().for_each(|x| self.sel(x)),
             Sel::Top(w, n) => (self.who(w), self.num(n)).0,
@@ -299,6 +333,7 @@ impl Scan {
     }
 
     fn cond(&mut self, c: &Cond) {
+        let keep = self.count_fields.len();
         match c {
             Cond::Compare(a, _, b) => (self.num(a), self.num(b)).0,
             Cond::Is(s, f) => (self.sel(s), self.filt(f)).0,
@@ -306,6 +341,7 @@ impl Scan {
             Cond::All(cs) | Cond::Any(cs) => cs.iter().for_each(|x| self.cond(x)),
             _ => {}
         }
+        self.count_fields.truncate(keep);
     }
 
     fn aim(&mut self, a: &Aim) {
@@ -326,7 +362,7 @@ impl Scan {
             | Op::Tokens(w, n, _)
             | Op::Discard(w, n)
             | Op::Give(w, _, n) => (self.who(w), self.num(n)).0,
-            Op::Edict(w, n, f) => (self.who(w), self.num(n), self.filt(f)).0,
+            Op::Edict(w, n, f) => (self.who(w), self.num(n), self.collect_not(Zone::Field, f)).0,
             Op::Damage(s, a, n) => (self.sel(s), self.aim(a), self.num(n)).0,
             Op::Destroy(s)
             | Op::Counter(s)
@@ -368,17 +404,11 @@ impl Scan {
                 s.iter().for_each(|x| self.sel(x));
                 n.iter().for_each(|x| self.num(x));
             }
-            Op::Do(a) => self.act(a),
-        }
-    }
-
-    fn act(&mut self, a: &Act) {
-        match a {
-            Act::Investigate(n) | Act::Proliferate(n) | Act::Amass(_, n) => self.num(n),
-            Act::TapOrUntap(s) | Act::Explore(s) => self.sel(s),
-            Act::Monarch(w) => self.who(w),
-            Act::Fight(a, b) => (self.sel(a), self.sel(b)).0,
-            Act::Connive(s, n) => (self.sel(s), self.num(n)).0,
+            Op::Do(Act::Investigate(n) | Act::Proliferate(n) | Act::Amass(_, n)) => self.num(n),
+            Op::Do(Act::TapOrUntap(s) | Act::Explore(s)) => self.sel(s),
+            Op::Do(Act::Monarch(w)) => self.who(w),
+            Op::Do(Act::Fight(a, b)) => (self.sel(a), self.sel(b)).0,
+            Op::Do(Act::Connive(s, n)) => (self.sel(s), self.num(n)).0,
         }
     }
 }
@@ -387,9 +417,11 @@ impl Text {
     pub fn scan(&self) -> Scan {
         let mut s = Scan::default();
         for t in &self.targets {
-            s.filt(&t.filter);
-            if let Kind::Player(w) = &t.kind {
-                s.who(w);
+            match &t.kind {
+                Kind::Player(w) => (s.who(w), s.filt(&t.filter)).0,
+                Kind::YardCard => s.collect_not(Zone::Yard, &t.filter),
+                Kind::Spell => s.collect_not(Zone::Stack, &t.filter),
+                Kind::Permanent | Kind::Any => s.collect_not(Zone::Field, &t.filter),
             }
         }
         if let Some(c) = &self.when {
@@ -406,7 +438,7 @@ impl Text {
 }
 
 impl Filt {
-    pub fn says(&self, f: &Filt) -> bool {
-        self == f || matches!(self, Filt::All(all) if all.iter().any(|x| x.says(f)))
+    pub fn has(&self, p: &impl Fn(&Filt) -> bool) -> bool {
+        p(self) || matches!(self, Filt::All(all) if all.iter().any(|x| x.has(p)))
     }
 }

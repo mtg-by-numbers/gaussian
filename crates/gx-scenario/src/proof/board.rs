@@ -3,7 +3,7 @@
 //! Design: [16-scenarios.md](../../../../docs/hld/16-scenarios.md), "Proof templates".
 
 pub(in crate::proof) mod brawl;
-mod supply;
+pub(in crate::proof) mod supply;
 
 use super::cost::adds;
 use super::text::{self, Filt, Kind, Op, Sel, Target};
@@ -49,44 +49,41 @@ fn still(f: &Face) -> bool {
     !f.subtypes.iter().any(|s| s == "Aura" || s == "Equipment") && f.abilities.iter().all(quiet)
 }
 
-fn destroys(f: &Face) -> bool {
-    let [a] = &f.abilities[..] else { return false };
-    let read = || text::text(text::only(&a.value, &["announcement", "body"])?);
-    f.types == ["Instant"]
-        && a.kind == "Spell"
-        && read().is_some_and(|t| {
-            t.ops == [Op::Destroy(Sel::Target(0))]
-                && matches!(&t.targets[..], [t] if t.filter == Filt::Type("Creature".into()))
-        })
-}
-
-fn untargeted(f: &Face) -> Option<text::Text> {
+fn spell_instant(f: &Face) -> Option<text::Text> {
     let [a] = &f.abilities[..] else { return None };
     let plain = |s: &Sym| matches!(s, Sym::Color(_) | Sym::Generic(_));
     (f.types == ["Instant"] && a.kind == "Spell" && f.cost.iter().all(plain)).then_some(())?;
-    let t = text::text(text::only(&a.value, &["announcement", "body"])?)?;
-    t.targets.is_empty().then_some(t)
+    text::text(text::only(&a.value, &["announcement", "body"])?)
 }
 
-fn heals(f: &Face) -> Option<i64> {
-    match untargeted(f)?.ops[..] {
+fn stock_spells(corpus: &Corpus) -> Option<(Face, Face, (Face, i64))> {
+    let heals = |f: &Face| match spell_instant(f).filter(|t| t.targets.is_empty())?.ops[..] {
         [Op::Gain(text::Who::You, text::Num::Is(n))] => Some(n),
         _ => None,
-    }
+    };
+    let kill = corpus.first(|f| {
+        spell_instant(f).is_some_and(|t| {
+            t.ops == [Op::Destroy(Sel::Target(0))]
+                && matches!(&t.targets[..], [t] if t.filter == Filt::Type("Creature".into()))
+        })
+    })?;
+    let boon = corpus.first(|f| spell_instant(f).is_some_and(|t| t.targets.is_empty()))?;
+    let balm = corpus.first(|f| heals(f).is_some())?;
+    Some((kill.clone(), boon.clone(), (balm.clone(), heals(balm)?)))
 }
 
 impl<'a> Stock<'a> {
     pub fn new(corpus: &'a Corpus) -> Option<Stock<'a>> {
-        let body = |size: (i64, i64), colour: char| {
+        let body = |sz, col| {
             corpus.first(|f| {
                 f.types == ["Creature"]
                     && f.vanilla()
                     && f.supertypes.is_empty()
-                    && f.size == Some(size)
-                    && f.colours == [colour]
+                    && f.size == Some(sz)
+                    && f.colours == [col]
             })
         };
-        let plain = |t: &str| {
+        let plain = |t| {
             corpus.first(|f| {
                 f.types == [t] && f.supertypes.is_empty() && still(f) && f.colours.len() < 2
             })
@@ -98,9 +95,7 @@ impl<'a> Stock<'a> {
         let (relic, charm) = (plain("Artifact")?, plain("Enchantment")?);
         let spell = corpus
             .first(|f| f.types == ["Instant"] && f.abilities.len() == 1 && f.colours.len() == 1)?;
-        let kill = corpus.first(destroys)?.clone();
-        let boon = corpus.first(|f| untargeted(f).is_some())?.clone();
-        let balm = corpus.first(|f| heals(f).is_some())?;
+        let (kill, boon, balm) = stock_spells(corpus)?;
         let standing = [
             ("mc", 0, Zone::Field, mine),
             ("tc", 1, Zone::Field, theirs),
@@ -118,7 +113,7 @@ impl<'a> Stock<'a> {
             ("hc", 1, Zone::Yard, mine),
             ("hi", 1, Zone::Yard, spell),
         ];
-        let probes: Vec<(char, Face)> = "WUBRG"
+        let probes: Vec<_> = "WUBRG"
             .chars()
             .map(|c| {
                 corpus
@@ -130,8 +125,13 @@ impl<'a> Stock<'a> {
         let more = corpus
             .faces
             .iter()
-            .filter(|f| still(f) && !f.is("Instant") && !f.is("Sorcery") && !f.is("Battle"))
-            .filter(|f| !f.is("Creature") || f.size.is_some_and(|(_, t)| t > 0))
+            .filter(|f| {
+                still(f)
+                    && !f.is("Instant")
+                    && !f.is("Sorcery")
+                    && !f.is("Battle")
+                    && (!f.is("Creature") || f.size.is_some_and(|(_, t)| t > 0))
+            })
             .map(|f| (f, OnceLock::new()))
             .collect();
         Some(Stock {
@@ -141,7 +141,7 @@ impl<'a> Stock<'a> {
             guards,
             kill,
             boon,
-            balm: (balm.clone(), heals(balm)?),
+            balm,
             land: land.clone(),
             more,
         })
@@ -152,21 +152,19 @@ impl<'a> Stock<'a> {
     }
 
     pub(super) fn role(&self, name: &str) -> Option<&Face> {
-        self.standing
-            .iter()
-            .find_map(|(r, _, _, f)| (*r == name).then_some(f))
+        self.standing.iter().find(|x| x.0 == name).map(|x| &x.3)
     }
 
     pub(super) fn usable(&self, f: &Face) -> bool {
-        if let Ok(k) = self
+        match self
             .more
             .binary_search_by(|(m, _)| m.oracle_id.cmp(&f.oracle_id))
         {
-            return *self.more[k]
+            Ok(k) => *self.more[k]
                 .1
-                .get_or_init(|| self.corpus.supported(&f.oracle_id));
+                .get_or_init(|| self.corpus.supported(&f.oracle_id)),
+            Err(_) => self.corpus.supported(&f.oracle_id),
         }
-        self.corpus.supported(&f.oracle_id)
     }
 }
 
@@ -187,26 +185,16 @@ pub(super) fn board(stock: &Stock<'_>, i: usize, f: &Face) -> Board {
         let idx = b.add([c, s, o][*seat], *zone, role, face);
         b.world.things[idx].tapped = *role == "ml";
     }
-    for q in 1..=4 {
-        for k in ["a", "b"] {
-            b.world.things.push(Thing::new(
-                &format!("h{q}{k}"),
-                Facts::default(),
-                q,
-                Zone::Hand,
-            ));
-        }
+    for (q, z, tag) in (1..=4)
+        .flat_map(|q| ["a", "b"].map(|k| (q, Zone::Hand, format!("h{q}{k}"))))
+        .chain((1..=LIBRARY).map(|k| (c, Zone::Library, format!("l{k}"))))
+    {
+        b.world
+            .things
+            .push(Thing::new(&tag, Facts::default(), q, z));
     }
-    let base = b.world.things.len();
-    b.world.deck = (0..LIBRARY as usize).map(|k| base + k).collect();
-    for k in 1..=LIBRARY {
-        b.world.things.push(Thing::new(
-            &format!("l{k}"),
-            Facts::default(),
-            c,
-            Zone::Library,
-        ));
-    }
+    let end = b.world.things.len();
+    b.world.deck = (end - LIBRARY as usize..end).collect();
     b.world.library[c] = 0;
     b
 }
@@ -282,45 +270,26 @@ impl Board {
             if legal.len() > n && legal.len() >= want {
                 return Some(legal);
             }
-            let found = stock.quiet().find_map(|f| {
-                [s, self.c].into_iter().find_map(|q| {
-                    [false, true].into_iter().find_map(|tapped| {
-                        if f.is("Land") && q == self.c && zone == Zone::Field && !tapped {
-                            return None;
-                        }
-                        let mut x = Thing::new(
-                            &format!("x{}", self.world.things.len()),
-                            Facts::of(f),
-                            q,
-                            zone,
-                        );
-                        x.tapped = tapped && zone == Zone::Field;
-                        self.world.things.push(x);
-                        let ok = self.world.legal(t).is_some_and(|l| l.len() > legal.len())
-                            && stock.usable(f);
-                        if !ok {
-                            self.world.things.pop();
-                        }
-                        ok.then(|| f.oracle_id.clone())
-                    })
-                })
-            })?;
-            let tag = self.world.things.last()?.tag.clone();
-            self.ids.insert(tag, found);
+            let fits = |w: &World, _: usize| w.legal(t).is_some_and(|l| l.len() > legal.len());
+            [s, self.c]
+                .into_iter()
+                .flat_map(|q| [(q, false), (q, true)])
+                .find_map(|(q, tap)| self.place_if(stock, zone, q, tap, fits))?;
         }
         self.world.legal(t)
     }
 }
 
 pub(super) fn word(s: &str) -> String {
-    let mut out = String::new();
-    for (i, ch) in s.chars().enumerate() {
-        if ch.is_ascii_uppercase() && i > 0 {
-            out.push('-');
-        }
-        out.push(ch.to_ascii_lowercase());
-    }
-    out
+    s.chars()
+        .enumerate()
+        .flat_map(|(i, c)| {
+            (c.is_ascii_uppercase() && i > 0)
+                .then_some('-')
+                .into_iter()
+                .chain(std::iter::once(c.to_ascii_lowercase()))
+        })
+        .collect()
 }
 
 /// One alphanumeric word (CR 205.3m; apostrophes are matched in `oracle::subtype_id`).
@@ -330,16 +299,19 @@ pub(super) fn simple(x: &str) -> bool {
 
 fn stock_guards(corpus: &Corpus, probes: &[(char, Face)], big: &Face) -> Option<Vec<Face>> {
     let mut guards: Vec<Face> = probes.iter().map(|p| p.1.clone()).collect();
-    let art = corpus.first(|f| f.is("Artifact") && f.is("Creature") && f.vanilla())?;
-    guards.push(art.clone());
+    guards.push(
+        corpus
+            .first(|f| f.is("Artifact") && f.is("Creature") && f.vanilla())?
+            .clone(),
+    );
     for k in ["Flying", "Reach", "Shadow", "Horsemanship"] {
-        let g = corpus.first(|f| {
+        let ok = |f: &Face| {
             f.types == ["Creature"]
                 && f.keywords == [k]
                 && f.only_keywords()
                 && f.size.is_some_and(|(_, t)| t > 0)
-        })?;
-        guards.push(g.clone());
+        };
+        guards.push(corpus.first(ok)?.clone());
     }
     guards.push(big.clone());
     Some(guards)
@@ -355,13 +327,13 @@ pub(super) fn facts(w: &World, c: usize) -> String {
     seat_facts(w, &mut out);
     w.things
         .iter()
-        .filter(|t| t.zone != Zone::Library && t.zone != Zone::Gone)
+        .filter(|t| !matches!(t.zone, Zone::Library | Zone::Gone))
         .for_each(|t| thing_facts(t, &mut out));
     out.join("\n")
 }
 
 fn seat_facts(w: &World, out: &mut Vec<String>) {
-    let at = |s: usize, z: Zone| {
+    let at = |s, z| {
         w.things
             .iter()
             .filter(|t| t.owner == s && t.zone == z && !t.token)
@@ -373,13 +345,13 @@ fn seat_facts(w: &World, out: &mut Vec<String>) {
             .iter()
             .filter(|t| t.token && t.ctl == s && t.zone != Zone::Gone)
             .count();
-        let (l, h, d, y) = (
+        out.push(format!(
+            "life p{s} {}\ncount p{s} hand {}\ncount p{s} library {}\ncount p{s} graveyard {}\ntokens p{s} {tok}",
             w.life[s],
             w.hand[s] + at(s, Zone::Hand),
             w.library[s] + at(s, Zone::Library),
             w.yard[s] + at(s, Zone::Yard),
-        );
-        out.push(format!("life p{s} {l}\ncount p{s} hand {h}\ncount p{s} library {d}\ncount p{s} graveyard {y}\ntokens p{s} {tok}"));
+        ));
     }
     out.extend(w.more.own.iter().map(|((s, k), n)| format!("{k} p{s} {n}")));
     if let Some(s) = w.more.monarch {
@@ -392,7 +364,7 @@ fn seat_facts(w: &World, out: &mut Vec<String>) {
         ));
     }
     if !w.deck.is_empty() {
-        let deck: Vec<String> = w
+        let deck: Vec<_> = w
             .deck
             .iter()
             .map(|i| format!("@{}", w.things[*i].tag))
@@ -449,7 +421,7 @@ fn thing_facts(t: &Thing, out: &mut Vec<String>) {
 }
 
 fn printed(t: &Thing, h: &str) -> Vec<String> {
-    let mut out: Vec<String> = t
+    let mut out: Vec<_> = t
         .card
         .types
         .iter()
@@ -469,12 +441,12 @@ fn printed(t: &Thing, h: &str) -> Vec<String> {
             .filter(|k| quiet_kw(k, false))
             .map(|k| format!("has-keyword {h} {}", word(k))),
     );
-    if t.card.colours.is_empty() {
-        out.push(format!("colourless {h}"));
+    out.push(if t.card.colours.is_empty() {
+        format!("colourless {h}")
     } else {
-        let cs: Vec<String> = t.card.colours.iter().map(char::to_string).collect();
-        out.push(format!("colour {h} {}", cs.join(" ")));
-    }
+        let cs: Vec<_> = t.card.colours.iter().map(char::to_string).collect();
+        format!("colour {h} {}", cs.join(" "))
+    });
     out
 }
 
@@ -490,9 +462,9 @@ fn setup_card(t: &Thing) -> String {
         if t.sick {
             flag.push_str(" sick");
         }
-        for (k, n) in &t.counters {
-            flag.push_str(&format!(" counter {k} {n}"));
-        }
+        t.counters
+            .iter()
+            .for_each(|(k, n)| flag.push_str(&format!(" counter {k} {n}")));
     }
     let name = if t.card == Facts::default() {
         "Filler Card".into()

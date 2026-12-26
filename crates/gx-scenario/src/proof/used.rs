@@ -3,8 +3,8 @@
 //! Design: [16-scenarios.md](../../../../docs/hld/16-scenarios.md), "Proof templates".
 
 use super::Made;
-use super::board::{Stock, board, setup};
-use super::cases::{Opener, Shown, bind, every_beside};
+use super::board::{Stock, board, facts, setup};
+use super::cases::{Opener, Shown, every_beside, written};
 use super::cost::{self, Cost};
 use super::shape::{BESIDE, UNREAD, bit, idle, own_entry};
 use super::standing::beside;
@@ -14,7 +14,6 @@ use crate::template::face::{Ab, Face, at, str_at};
 use gx_front::json::Value;
 use gx_front::lower::misread;
 
-const LIMITS: &[&str] = &["sorcery", "once_each_turn", "once", "condition"];
 const SLOT_MECHS: &str =
     "Equip Fortify Unearth Encore Embalm Eternalize Scavenge Transmute Reinforce Ninjutsu";
 
@@ -27,25 +26,34 @@ fn settled(a: &Ab) -> bool {
 
 fn read_activated<'a>(
     a: &'a Value,
-    limits: &[&str],
+    no_limits: bool,
     origins: Option<&[&str]>,
 ) -> Option<(&'a Value, Cost)> {
     let v = text::only(a, &["announcement", "body", "cost", "limits", "origin"])?;
     if let Some(ok) = origins {
         ok.contains(&str_at(v, &["origin"])?).then_some(())?;
     }
-    text::only(v.get("limits")?, limits)?;
+    if no_limits {
+        text::only(v.get("limits")?, &[])?;
+    }
     Some((v, cost::cost(v.get("cost")?)?))
+}
+
+fn skip_perm(f: &Face, types: &str, small: bool) -> Option<&'static str> {
+    if types.split(' ').any(|t| f.is(t)) || small {
+        Some("another type or size")
+    } else {
+        (!f.abilities.iter().all(settled)).then_some(BESIDE)
+    }
 }
 
 pub fn activated(stock: &Stock<'_>, i: usize, f: &Face) -> Made {
     let mut out = Made::default();
-    let small = f.is("Creature") && f.size.is_none_or(|(_, t)| t <= 0);
-    let skip = if "Instant Sorcery Battle".split(' ').any(|t| f.is(t)) || small {
-        Some("another type or size")
-    } else {
-        (!f.abilities.iter().all(settled)).then_some(BESIDE)
-    };
+    let skip = skip_perm(
+        f,
+        "Instant Sorcery Battle",
+        f.is("Creature") && f.size.is_none_or(|(_, t)| t <= 0),
+    );
     let changed: Vec<Op> = f
         .abilities
         .iter()
@@ -57,19 +65,22 @@ pub fn activated(stock: &Stock<'_>, i: usize, f: &Face) -> Made {
         if a.kind == "Activated" {
             let made = cost::makes(&a.value);
             if made.is_none() {
-                let read = read_activated(&a.value, LIMITS, Some(&["Ordinary", "Crew"]));
+                let read = read_activated(&a.value, false, Some(&["Ordinary", "Crew"]));
                 out.add(match (skip, read) {
                     (Some(why), _) => Err(why),
                     (None, None) => Err(UNREAD),
-                    (None, Some((v, cost))) => every_beside(
-                        stock,
-                        i,
-                        f,
-                        Opener::Activated(n),
-                        (&cost, &changed, None),
-                        (bit(ab_i), false),
-                        v,
-                    ),
+                    (None, Some((v, cost))) => {
+                        let args = (&cost, &changed[..], None);
+                        every_beside(
+                            stock,
+                            i,
+                            f,
+                            Opener::Activated(n),
+                            args,
+                            (bit(ab_i), false),
+                            v,
+                        )
+                    }
                 });
                 if cost::adds(&a.value) {
                     break;
@@ -112,13 +123,14 @@ fn elsewhere_case(
         }
     });
     quiet.then_some(()).ok_or(BESIDE)?;
-    let (v, cost) = read_activated(v, LIMITS, None).ok_or(UNREAD)?;
+    let (v, cost) = read_activated(v, false, None).ok_or(UNREAD)?;
+    let args = (&cost, &[][..], None);
     every_beside(
         stock,
         i,
         f,
         Opener::Elsewhere(hand, n),
-        (&cost, &[], None),
+        args,
         (bit(ab_i), false),
         v,
     )
@@ -146,14 +158,7 @@ fn adds_ability_slot(a: &Ab) -> bool {
 
 pub fn mana_maker(stock: &Stock<'_>, i: usize, f: &Face) -> Made {
     let mut out = Made::default();
-    let skip = if "Instant Sorcery Planeswalker Battle"
-        .split(' ')
-        .any(|t| f.is(t))
-    {
-        Some("another type or size")
-    } else {
-        (!f.abilities.iter().all(settled)).then_some(BESIDE)
-    };
+    let skip = skip_perm(f, "Instant Sorcery Planeswalker Battle", false);
     let mut n = 0;
     for (ab_i, a) in f.abilities.iter().enumerate() {
         if a.kind != "Activated" {
@@ -166,7 +171,7 @@ pub fn mana_maker(stock: &Stock<'_>, i: usize, f: &Face) -> Made {
         }
         let made = cost::makes(&a.value);
         let read = || {
-            read_activated(&a.value, &[], None)
+            read_activated(&a.value, true, None)
                 .map(|x| x.1)
                 .filter(|c| c.tap && c.mana.is_empty())
         };
@@ -187,13 +192,6 @@ pub fn mana_maker(stock: &Stock<'_>, i: usize, f: &Face) -> Made {
         n += usize::from(made.is_none());
     }
     out
-}
-
-fn paid_mana(a: &Ab) -> bool {
-    cost::adds(&a.value)
-        && at(&a.value, &["cost", "parts"])
-            .and_then(Value::arr)
-            .is_some_and(|p| p.iter().any(|p| p.get("Mana").is_some()))
 }
 
 fn tapped_for(
@@ -222,7 +220,12 @@ fn tapped_for(
     let total: i64 = way.iter().map(|w| w.1).sum();
     let mut body =
         format!("[actions]\np{c} activate @s ability {n}\n\n[expect]\npool p{c} {total}");
-    let other = f.abilities.iter().any(paid_mana);
+    let other = f.abilities.iter().any(|a| {
+        cost::adds(&a.value)
+            && at(&a.value, &["cost", "parts"])
+                .and_then(Value::arr)
+                .is_some_and(|p| p.iter().any(|p| p.get("Mana").is_some()))
+    });
     for (k, _) in &stock.probes {
         let word = if way.iter().any(|w| w.0 == *k && w.1 > 0) {
             "castable"
@@ -233,22 +236,21 @@ fn tapped_for(
         };
         body.push_str(&format!("\n{word} @p{}", k.to_ascii_lowercase()));
     }
-    let case = bind(f, Opener::Mana, &format!("a{n}"), &b, setup, body)?;
-    let need = misread::WRONG.map(|w| misread::spoiled(w, av).is_some());
-    let tells = misread::WRONG.map(|w| {
-        misread::spoiled(w, av)
-            .and_then(|v| cost::makes(&v))
+    let case = written(
+        f,
+        Opener::Mana,
+        &format!("a{n}"),
+        &b.ids,
+        (setup, format!("turn p{c} main1\npriority p{c}")),
+        body,
+        facts(&b.world, c),
+    )?;
+    let spoiled = misread::WRONG.map(|w| misread::spoiled(w, av));
+    let need = spoiled.each_ref().map(Option::is_some);
+    let tells = spoiled.map(|v| {
+        v.and_then(|v| cost::makes(&v))
             .and_then(|ws| ws.get(way_i).cloned())
             .is_some_and(|w2| w2 != way)
     });
-    let blind = need.iter().zip(tells).any(|(n, t)| *n && !t);
-    Some(Shown {
-        case,
-        also: Vec::new(),
-        tells,
-        blind,
-        need,
-        abilities: bit(ab_i),
-        one_sided: false,
-    })
+    Some(Shown::of(case, (tells, need), bit(ab_i)))
 }

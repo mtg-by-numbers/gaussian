@@ -85,20 +85,14 @@ pub(super) fn happen(b: &mut Board, stock: &Stock<'_>, f: &Face, e: Event) -> Op
         _ => None,
     };
     if let Some((h, f)) = hand {
-        b.ids.insert(h.into(), f.oracle_id.clone());
-        b.world
-            .things
-            .push(Thing::new(h, Facts::of(f), c, Zone::Hand));
+        b.add(c, Zone::Hand, h, f);
     }
     if e == Event::Hits {
-        for t in b
-            .world
+        b.world
             .things
             .iter_mut()
             .filter(|t| t.ctl == s && t.zone == Zone::Field && t.creature())
-        {
-            t.tapped = true;
-        }
+            .for_each(|t| t.tapped = true);
     }
     let before = b.world.clone();
     let costs = hand.map_or_else(Vec::new, |(_, f)| f.cost.clone());
@@ -219,15 +213,39 @@ fn event(v: &Value) -> Option<(Event, Option<Filt>)> {
         return any.arr()?.iter().filter(|e| !own_entry(e)).find_map(event);
     }
     if let Some(d) = v.get("Damage") {
-        return damage_event(d);
+        let d = text::only(
+            d,
+            &[
+                "grouping",
+                "kind",
+                "recipients",
+                "source_kind",
+                "sources",
+                "subject",
+            ],
+        )?;
+        let r = text::only(d.get("recipients")?, &["Players"])?;
+        let own = text::filt(d.get("sources")?)? == Filt::Same(Box::new(Sel::This))
+            && text::who(r.get("Players")?)? == Who::All
+            && str_at(d, &["kind"])? == "Combat"
+            && str_at(d, &["subject"])? == "Source";
+        return own.then_some((Event::Hits, None));
     }
     if let Some(z) = v.get("ZoneChange") {
         let z = text::only(z, &["from", "objects", "to"])?;
         (str_at(z, &["from"])? == "Battlefield" && str_at(z, &["to"])? == "Graveyard")
             .then_some(())?;
+        let other = Filt::Not(Box::new(Filt::Same(Box::new(Sel::This))));
+        let (kind, mine) = (Filt::Type("Creature".into()), Filt::Controlled(Who::You));
         return match text::filt(z.get("objects")?)? {
             f if f == Filt::Same(Box::new(Sel::This)) => Some((Event::Dies, None)),
-            f if creatures(&f) => Some((Event::OtherDies, None)),
+            Filt::All(fs)
+                if fs.contains(&kind)
+                    && fs.contains(&mine)
+                    && fs.iter().all(|f| [&kind, &mine, &other].contains(&f)) =>
+            {
+                Some((Event::OtherDies, None))
+            }
             _ => None,
         };
     }
@@ -268,42 +286,6 @@ fn simple_event(v: &Value) -> Option<(Event, Option<Filt>)> {
     ok.then(|| Some((Event::Enters, Some(text::filt(p.get("objects")?)?))))?
 }
 
-fn damage_event(d: &Value) -> Option<(Event, Option<Filt>)> {
-    let keys = [
-        "grouping",
-        "kind",
-        "recipients",
-        "source_kind",
-        "sources",
-        "subject",
-    ];
-    let d = text::only(d, &keys)?;
-    let r = text::only(d.get("recipients")?, &["Players"])?;
-    let own = text::filt(d.get("sources")?)? == Filt::Same(Box::new(Sel::This))
-        && text::who(r.get("Players")?)? == Who::All
-        && str_at(d, &["kind"])? == "Combat"
-        && str_at(d, &["subject"])? == "Source";
-    own.then_some((Event::Hits, None))
-}
-
-fn creatures(f: &Filt) -> bool {
-    let Filt::All(fs) = f else { return false };
-    let other = Filt::Not(Box::new(Filt::Same(Box::new(Sel::This))));
-    let (kind, mine) = (Filt::Type("Creature".into()), Filt::Controlled(Who::You));
-    fs.contains(&kind)
-        && fs.contains(&mine)
-        && fs.iter().all(|f| [&kind, &mine, &other].contains(&f))
-}
-
-fn says(v: &Value, words: &str) -> bool {
-    match v {
-        Value::Str(s) => words.split(' ').any(|w| w == s),
-        Value::Arr(xs) => xs.iter().any(|x| says(x, words)),
-        Value::Obj(kv) => kv.iter().any(|(_, x)| says(x, words)),
-        _ => false,
-    }
-}
-
 fn silent(e: Event, text: &Value, other: &Value) -> bool {
     let all = other
         .get("AnyOf")
@@ -315,18 +297,22 @@ fn silent(e: Event, text: &Value, other: &Value) -> bool {
                 Event::Upkeep | Event::Combat | Event::End => o != e,
                 Event::Attacks | Event::Taps => {
                     !matches!(e, Event::Attacks | Event::Taps | Event::Hits)
-                        && !says(text, "SetTapped")
+                        && !text::has_word(text, false, "SetTapped")
                 }
                 Event::Hits => e != Event::Hits,
                 Event::Dies | Event::OtherDies => {
                     !matches!(e, Event::Dies | Event::OtherDies)
-                        && !says(text, "Destroy DealDamage Sacrifice Move Pump PutCounters")
+                        && !text::has_word(
+                            text,
+                            false,
+                            "Destroy DealDamage Sacrifice Move Pump PutCounters",
+                        )
                 }
                 Event::Enters | Event::Cast => {
                     !matches!(
                         e,
                         Event::Dies | Event::OtherDies | Event::Enters | Event::Cast | Event::Hits
-                    ) && !says(text, "CreateTokens Move GainLife Lifelink")
+                    ) && !text::has_word(text, false, "CreateTokens Move GainLife Lifelink")
                 }
             })
     })
@@ -389,12 +375,13 @@ pub(super) fn triggers(stock: &Stock<'_>, i: usize, f: &Face) -> Made {
             let v = text::only(&a.value, &["announcement", "body", "event", "limits"])
                 .filter(|v| v.get("limits").and_then(|l| text::only(l, &[])).is_some())
                 .ok_or(UNREAD)?;
+            let args = (&Cost::default(), &[][..], None);
             every_beside(
                 stock,
                 i,
                 f,
                 Opener::Trigger(e),
-                (&Cost::default(), &[], None),
+                args,
                 (bit(ab_i), any_of),
                 v,
             )

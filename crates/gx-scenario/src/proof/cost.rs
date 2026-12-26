@@ -97,13 +97,7 @@ pub fn mana(v: &Value) -> Option<Vec<Vec<(char, i64)>>> {
 }
 
 pub fn adds(v: &Value) -> bool {
-    match v {
-        Value::Obj(kv) => {
-            str_at(v, &["kind"]) == Some("AddMana") || kv.iter().any(|(_, x)| adds(x))
-        }
-        Value::Arr(xs) => xs.iter().any(adds),
-        _ => false,
-    }
+    super::text::has_word(v, false, "AddMana")
 }
 
 pub fn makes(v: &Value) -> Option<Vec<Vec<(char, i64)>>> {

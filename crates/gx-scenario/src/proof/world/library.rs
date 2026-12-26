@@ -42,11 +42,6 @@ pub(super) fn optional(ops: &[Op]) -> Option<Vec<Op>> {
     Some(std::iter::once(first).chain(rest.iter().cloned()).collect())
 }
 
-fn shuffle_line(s: usize, n: usize) -> String {
-    let order: Vec<String> = (1..=n).rev().map(|k| k.to_string()).collect();
-    format!("tape shuffle p{s} {}", order.join(" "))
-}
-
 impl World {
     pub(super) fn handle(&self, i: usize) -> String {
         format!("@{}", self.things[i].tag)
@@ -165,37 +160,34 @@ impl World {
     /// Shuffles a library (CR 701.24a, 701.24b). Shuffled cards enter `fog` so no order is
     /// asserted; excluded cards stay out of `fog`, and either tape length is accepted.
     fn shuffle(&mut self, s: usize, excl: &[usize]) -> Option<()> {
+        let line = |n: usize| {
+            let ord: Vec<_> = (1..=n).rev().map(|k| k.to_string()).collect();
+            format!("tape shuffle p{s} {}", ord.join(" "))
+        };
         let (n_excl, n_all) = if s == self.you {
-            let mut kept = Vec::new();
-            let mut mix = std::mem::take(&mut self.more.fog);
-            for i in std::mem::take(&mut self.deck) {
-                if excl.contains(&i) {
-                    kept.push(i);
-                } else {
-                    mix.push(i);
-                }
-            }
-            let n_excl = mix.len();
-            let n_all = n_excl + kept.len();
-            self.deck = kept;
-            self.more.fog = mix;
-            (n_excl, n_all)
+            let (kept, mut mix): (Vec<_>, Vec<_>) = std::mem::take(&mut self.deck)
+                .into_iter()
+                .partition(|i| excl.contains(i));
+            mix.extend(std::mem::take(&mut self.more.fog));
+            let (ne, na) = (mix.len(), mix.len() + kept.len());
+            (self.deck, self.more.fog) = (kept, mix);
+            (ne, na)
         } else {
-            let named: Vec<usize> = (0..self.things.len())
+            let named: Vec<_> = (0..self.things.len())
                 .filter(|&i| self.things[i].zone == Zone::Library && self.things[i].owner == s)
                 .collect();
-            let base = usize::try_from(self.library[s]).ok()?;
-            let n_all = base + named.len();
-            let skipped = named.iter().filter(|i| excl.contains(i)).count();
-            (n_all - skipped, n_all)
+            let n_all = usize::try_from(self.library[s]).ok()? + named.len();
+            (
+                n_all - named.iter().filter(|i| excl.contains(i)).count(),
+                n_all,
+            )
         };
         (n_excl > 1).then_some(())?;
-        let entry = if n_excl == n_all {
-            Tape::One(shuffle_line(s, n_all))
+        self.more.tape.push(if n_excl == n_all {
+            Tape::One(line(n_all))
         } else {
-            Tape::Either(shuffle_line(s, n_excl), shuffle_line(s, n_all))
-        };
-        self.more.tape.push(entry);
+            Tape::Either(line(n_excl), line(n_all))
+        });
         Some(())
     }
 
@@ -249,16 +241,17 @@ impl World {
             });
         }
         if top {
-            for i in first {
-                self.deck.insert(0, *i);
-            }
-            self.deck.insert(0, *last);
-        } else if self.more.fog.is_empty() {
-            self.deck.extend(first);
-            self.deck.push(*last);
+            first
+                .iter()
+                .chain(Some(last))
+                .for_each(|&i| self.deck.insert(0, i));
         } else {
-            self.more.fog.extend(first);
-            self.more.fog.push(*last);
+            let dst = if self.more.fog.is_empty() {
+                &mut self.deck
+            } else {
+                &mut self.more.fog
+            };
+            dst.extend(first.iter().chain(Some(last)).copied());
         }
         Some(())
     }

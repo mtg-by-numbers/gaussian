@@ -31,7 +31,7 @@ pub(super) enum Opener {
 }
 
 fn shown(b: &Board, t: &Target, legal: &[Pick]) -> Vec<String> {
-    let word = |p: Pick| {
+    let tag = |p| {
         if legal.contains(&p) {
             "offered"
         } else {
@@ -40,14 +40,14 @@ fn shown(b: &Board, t: &Target, legal: &[Pick]) -> Vec<String> {
     };
     let mut see = vec![format!("decision p{} choose", b.c)];
     if matches!(t.kind, Kind::Player(_) | Kind::Any) {
-        see.extend((1..=4).map(|s| format!("{} choose p{s}", word(Pick::Seat(s)))));
+        see.extend((1..=4).map(|s| format!("{} choose p{s}", tag(Pick::Seat(s)))));
     }
     if t.kind != Kind::Player(super::text::Who::All) {
         let live = |(k, x): &(usize, &Thing)| {
             x.zone != Zone::Stack && x.card != Facts::default() && !b.gone.contains(k)
         };
         let it = b.world.things.iter().enumerate().filter(live);
-        see.extend(it.map(|(k, x)| format!("{} target @{}", word(Pick::Thing(k)), x.tag)));
+        see.extend(it.map(|(k, x)| format!("{} target @{}", tag(Pick::Thing(k)), x.tag)));
     }
     see
 }
@@ -75,12 +75,11 @@ fn choose(b: &mut Board, stock: &Stock<'_>, i: usize, words: &[Target]) -> Optio
             shown(b, t, &legal).join("\n")
         ));
         for p in &picks {
-            match p {
-                Pick::Seat(s) => out.push_str(&format!("\np{c} choose target p{s}")),
-                Pick::Thing(k) => {
-                    out.push_str(&format!("\np{c} choose target @{}", b.world.things[*k].tag))
-                }
-            }
+            let who = match p {
+                Pick::Seat(s) => format!("p{s}"),
+                Pick::Thing(k) => format!("@{}", b.world.things[*k].tag),
+            };
+            out.push_str(&format!("\np{c} choose target {who}"));
         }
         b.world.picks.push(picks);
     }
@@ -106,11 +105,30 @@ pub struct Shown {
     pub case: Case,
     /// Alternative legal prompt or shuffle-tape sequences (CR 608.2d, 609.3, 701.24b).
     pub also: Vec<Case>,
+    /// Additional check that must also pass on the real engine (e.g. sorcery timing, CR 602.5d).
+    pub extra: Option<Case>,
     pub tells: [bool; misread::WRONG.len()],
     pub blind: bool,
     pub(super) need: [bool; misread::WRONG.len()],
     pub abilities: u64,
     pub one_sided: bool,
+    pub unclaimed: Vec<&'static str>,
+}
+
+impl Shown {
+    pub(super) fn of(case: Case, (tells, need): ([bool; 4], [bool; 4]), abilities: u64) -> Shown {
+        Shown {
+            case,
+            also: Vec::new(),
+            extra: None,
+            tells,
+            blind: need.iter().zip(tells).any(|(n, t)| *n && !t),
+            need,
+            abilities,
+            one_sided: false,
+            unclaimed: Vec::new(),
+        }
+    }
 }
 
 pub(super) fn together(all: &mut [Shown]) {
@@ -147,19 +165,17 @@ fn differs(start: &World, t: &Text, wrong: &Text, end: &World) -> bool {
 fn opening(p: &Play<'_>, c: usize, x: bool, land: bool) -> String {
     let mut out = match p.how {
         Opener::Spell | Opener::Enters => format!("[actions]\np{c} cast @s"),
-        Opener::Stands if land => format!("[actions]\np{c} play @s"),
-        Opener::Stands => format!("[actions]\np{c} cast @s"),
+        Opener::Stands => format!("[actions]\np{c} {} @s", if land { "play" } else { "cast" }),
         Opener::Flashback => format!("[actions]\np{c} cast @s as flashback"),
         Opener::Elsewhere(_, n) | Opener::Activated(n) => {
             format!("[actions]\np{c} activate @s ability {n}")
         }
-        Opener::Mana | Opener::Trigger(_) | Opener::Keyword => String::new(),
+        _ => String::new(),
     };
     if p.how != Opener::Enters {
-        p.form
-            .0
-            .iter()
-            .for_each(|m| out.push_str(&format!(" mode {m}")));
+        for m in p.form.0 {
+            out.push_str(&format!(" mode {m}"));
+        }
         if p.form.1 {
             out.push_str(" mode done");
         }
@@ -170,11 +186,9 @@ fn opening(p: &Play<'_>, c: usize, x: bool, land: bool) -> String {
     if p.kick == Some(true) {
         out.push_str(" kick 1");
     }
-    p.cost
-        .mana
-        .iter()
-        .filter(|s| matches!(s, Sym::Hybrid(..)))
-        .for_each(|_| out.push_str(&format!("\np{c} choose 0")));
+    for _ in p.cost.mana.iter().filter(|s| matches!(s, Sym::Hybrid(..))) {
+        out.push_str(&format!("\np{c} choose 0"));
+    }
     out
 }
 
@@ -309,6 +323,12 @@ fn pay_and_stand(b: &mut Board, p: &Play<'_>) -> Option<()> {
     Some(())
 }
 
+fn has_may_pay(ops: &[Op]) -> bool {
+    text::wanted(ops)
+        .iter()
+        .any(|o| matches!(o, Op::Pay(_, _, true)))
+}
+
 fn case_label(p: &Play<'_>) -> String {
     let mut label: Vec<String> = p.form.0.iter().map(ToString::to_string).collect();
     match p.how {
@@ -319,14 +339,14 @@ fn case_label(p: &Play<'_>) -> String {
         }
         _ => {}
     }
-    if p.kick == Some(true) {
-        label.push("kicked".into());
-    }
-    if !p.needs.is_empty() && !p.wish {
-        label.push("otherwise".into());
-    }
-    if pays(p.text) && !p.wish {
-        label.push("unpaid".into());
+    for (on, w) in [
+        (p.kick == Some(true), "kicked"),
+        (!p.needs.is_empty() && !p.wish, "otherwise"),
+        (!p.wish && has_may_pay(&p.text.ops), "unpaid"),
+    ] {
+        if on {
+            label.push(w.into());
+        }
     }
     label.join("-")
 }
@@ -358,20 +378,13 @@ fn expand_prompts(prompts: &[Prompt]) -> Option<Vec<Vec<Ask>>> {
     })
 }
 
-fn has_key(v: &Value, keys: &[&str]) -> bool {
-    match v {
-        Value::Obj(kv) => kv
-            .iter()
-            .any(|(k, x)| keys.contains(&k.as_str()) || has_key(x, keys)),
-        Value::Arr(xs) => xs.iter().any(|x| has_key(x, keys)),
-        _ => false,
-    }
-}
-
 fn turn_quiet(f: &Face) -> bool {
     f.abilities.iter().all(|a| match a.kind.as_str() {
-        "Triggered" => a.value.get("event").is_none_or(|e| !has_key(e, &["Turn"])),
-        "Static" => !has_key(&a.value, &["UntapStep", "RequireCombat"]),
+        "Triggered" => a
+            .value
+            .get("event")
+            .is_none_or(|e| !text::has_word(e, true, "Turn")),
+        "Static" => !text::has_word(&a.value, true, "UntapStep RequireCombat"),
         _ => true,
     })
 }
@@ -381,17 +394,19 @@ fn build_variants(
     p: &Play<'_>,
     b: &Board,
     happened: Option<&trigger::Happened>,
-    (setup, choices, tail, x): (&str, &str, &str, bool),
+    (setup, turn, choices, tail, x): (&str, &str, &str, &str, bool),
     ask_paths: &[Vec<Ask>],
+    extra_fact: Option<&str>,
 ) -> Option<(Case, Vec<Case>)> {
-    let (tapes, wait_lines, label) = (
-        expand_either(&b.world.more.tape, |t| match t {
-            Tape::One(s) => (vec![s.clone()], None),
-            Tape::Either(a, b) => (vec![a.clone()], Some(vec![b.clone()])),
-        })?,
-        awaits(&b.world)?,
-        case_label(p),
-    );
+    let tapes = expand_either(&b.world.more.tape, |t| match t {
+        Tape::One(s) => (vec![s.clone()], None),
+        Tape::Either(a, b) => (vec![a.clone()], Some(vec![b.clone()])),
+    })?;
+    let (wait_lines, label) = (awaits(&b.world)?, case_label(p));
+    let mut final_facts = facts(&b.world, b.c);
+    if let Some(ef) = extra_fact {
+        final_facts.push_str(&format!("\n{ef}"));
+    }
     let mut cases = Vec::new();
     for asks in ask_paths {
         let mut body = match happened {
@@ -403,58 +418,157 @@ fn build_variants(
             let full = [vec![setup.into()], wait_lines.clone(), tape.clone()]
                 .concat()
                 .join("\n");
-            cases.push(bind(f, p.how, &label, b, full, body.clone())?);
+            let c = written(
+                f,
+                p.how,
+                &label,
+                &b.ids,
+                (full, turn.into()),
+                body.clone(),
+                final_facts.clone(),
+            )?;
+            cases.push(c);
         }
     }
     let mut it = cases.into_iter();
     Some((it.next()?, it.collect()))
 }
 
-fn post_steps(b: &mut Board, f: &Face, waits: bool) -> Option<String> {
+fn push_step(tail: &mut String, exp: &str, acts: &[String]) {
+    tail.push_str(&format!(
+        "\n\n[expect]\n{exp}\n\n[actions]\n{}",
+        acts.join("\n")
+    ));
+}
+
+fn check_once(b: &mut Board, p: &Play<'_>, tail: &mut String) -> Option<String> {
+    let (n, origin) = match p.how {
+        Opener::Activated(n) => (n, Zone::Field),
+        Opener::Elsewhere(h, n) => (n, if h { Zone::Hand } else { Zone::Yard }),
+        _ => return None,
+    };
+    let (c, w0) = (b.c, &b.world);
+    let once = |w: &&str| matches!(*w, "once_each_turn" | "once");
+    let ok = w0.more.unclaimed.iter().any(once)
+        && w0.step == "main1"
+        && w0.more.brawl.is_none()
+        && w0.more.active.is_none()
+        && w0.things[0].zone == origin
+        && (!p.cost.tap || !w0.things[0].tapped)
+        && p.cost.life < w0.life[c];
+    let mut w = ok.then(|| w0.clone())?;
+    w.picks.clear();
+    let legal = |t: &Target| w.legal(t).is_some_and(|l| l.len() as i64 >= t.min.max(1));
+    let can = p.text.when.as_ref().map_or(Some(true), |q| w.so(q)) == Some(true)
+        && p.text.targets.iter().all(legal)
+        && w.pay(c, &p.cost).is_some();
+    let adds = can.then(|| super::board::brawl::adds(c, &p.cost.mana))??;
+    if !adds.is_empty() {
+        push_step(tail, &facts(w0, c), &adds);
+    }
+    b.world.more.unclaimed.retain(|w| !once(w));
+    Some(format!("not-offered activate @s {n}"))
+}
+
+fn check_sorcery(b: &mut Board, f: &Face, p: &Play<'_>, setup: &str) -> Option<Case> {
+    let (Opener::Activated(n) | Opener::Elsewhere(_, n)) = p.how else {
+        return None;
+    };
+    let m = &b.world.more;
+    let ok = m.unclaimed.contains(&"sorcery")
+        && m.brawl.is_none()
+        && m.prior.is_empty()
+        && b.first.is_empty();
+    let c = ok.then_some(b.c)?;
+    let case = written(
+        f,
+        p.how,
+        &format!("{}-sorcery", case_label(p)),
+        &b.ids,
+        (
+            setup.into(),
+            format!("turn p{c} begin-combat\npriority p{c}"),
+        ),
+        String::new(),
+        format!("decision p{c} priority begin-combat\nnot-offered activate @s {n}"),
+    )?;
+    b.world.more.unclaimed.retain(|w| *w != "sorcery");
+    Some(case)
+}
+
+fn check_nots(b: &mut Board, ready: &World, t: &Text) {
+    for (zone, cf) in t.scan().nots {
+        let hit = (0..ready.things.len()).any(|k| {
+            !b.gone.contains(&k)
+                && ready.things[k].zone == zone
+                && !(zone == Zone::Stack && k == ready.this)
+                && ready.is(k, &cf) == Some(true)
+        });
+        if !hit {
+            b.world.unclaim("filter-not");
+        }
+    }
+}
+
+fn post_steps(
+    b: &mut Board,
+    f: &Face,
+    p: &Play<'_>,
+    waits: bool,
+) -> Option<(String, Option<String>)> {
     let mut tail = String::new();
     if waits {
         let (first, then) = (facts(&b.world, b.c), b.world.afterwards()?);
-        tail.push_str(&format!(
-            "\n\n[expect]\n{first}\n\n[actions]\n{}",
-            then.join("\n")
-        ));
+        push_step(&mut tail, &first, &then);
     }
+    let mut extra_fact = check_once(b, p, &mut tail);
     if turn_quiet(f) {
         let mut next = b.world.clone();
         if let Some(lines) = next.cleanup_eot() {
-            let mid = facts(&b.world, b.c);
-            tail.push_str(&format!(
-                "\n\n[expect]\n{mid}\n\n[actions]\n{}",
-                lines.join("\n")
-            ));
+            let mut mid = facts(&b.world, b.c);
+            if let Some(ef) = extra_fact.take() {
+                mid.push_str(&format!("\n{ef}"));
+            }
+            push_step(&mut tail, &mid, &lines);
             b.world = next;
         }
     }
-    Some(tail)
+    Some((tail, extra_fact))
+}
+
+fn brawl_purse(b: &mut Board) -> Option<()> {
+    if b.world.more.brawl.is_some()
+        && let Some((s, have)) = b.world.more.purse.as_ref()
+        && let Some((prior, _)) = b.world.more.prior.last_mut()
+    {
+        for l in super::board::brawl::adds(*s, have)? {
+            prior.push_str(&format!("\n{l}"));
+        }
+    }
+    Some(())
 }
 
 pub(super) fn case(stock: &Stock<'_>, i: usize, f: &Face, p: &Play<'_>) -> Option<Shown> {
     let (mut b, costs, x) = prepare(stock, i, f, p)?;
     let (c, how, t) = (b.c, p.how, p.text);
+    b.world.more.unclaimed = t.unclaimed.clone();
     let happened = match how {
         Opener::Trigger(e) => Some(trigger::happen(&mut b, stock, f, e)?),
         _ => None,
     };
     let mut choices = choose(&mut b, stock, i, &t.targets)?;
     b.fund(t)?;
-    if b.world.more.brawl.is_some()
-        && let Some((s, have)) = b.world.more.purse.clone()
-        && let Some((prior, _)) = b.world.more.prior.last_mut()
-    {
-        let lines = super::board::brawl::adds(s, &have)?;
-        if !lines.is_empty() {
-            prior.push_str(&format!("\n{}", lines.join("\n")));
-        }
-    }
+    brawl_purse(&mut b)?;
     let setup = match &happened {
         Some(h) => b.world.more.prior.is_empty().then(|| h.setup(&b))??,
         None => before_it(&b, f, how, costs)?,
     };
+    let turn = match (how, b.world.more.brawl) {
+        (Opener::Trigger(e), _) => e.turn(c),
+        (_, Some(a)) => format!("turn p{a} begin-combat\npriority p{a}"),
+        _ => format!("turn p{c} main1\npriority p{c}"),
+    };
+    let extra = check_sorcery(&mut b, f, p, &setup);
     pay_and_stand(&mut b, p)?;
     let [cost_asks] = &expand_prompts(&std::mem::take(&mut b.world.asks))?[..] else {
         return None;
@@ -462,6 +576,7 @@ pub(super) fn case(stock: &Stock<'_>, i: usize, f: &Face, p: &Play<'_>) -> Optio
     choices.push_str(&asked(cost_asks));
     b.world.run(&p.beside)?;
     let (before, ready) = (facts(&b.world, c), b.world.clone());
+    check_nots(&mut b, &ready, t);
     b.world.run(&t.ops)?;
     b.world.settle()?;
     let tells = p
@@ -469,8 +584,8 @@ pub(super) fn case(stock: &Stock<'_>, i: usize, f: &Face, p: &Play<'_>) -> Optio
         .each_ref()
         .map(|w| w.as_ref().is_some_and(|w| differs(&ready, t, w, &b.world)));
     let waits = !b.world.more.shields.is_empty();
-    let either = !p.needs.is_empty() || p.kick.is_some();
-    (waits || either || facts(&b.world, c) != before).then_some(())?;
+    (waits || !p.needs.is_empty() || p.kick.is_some() || facts(&b.world, c) != before)
+        .then_some(())?;
     match how {
         Opener::Spell => b.world.things[0].zone = Zone::Yard,
         Opener::Flashback => b.world.things[0].zone = Zone::Exile,
@@ -481,27 +596,24 @@ pub(super) fn case(stock: &Stock<'_>, i: usize, f: &Face, p: &Play<'_>) -> Optio
         }
     }
     let ask_paths = expand_prompts(&b.world.asks)?;
-    let tail = post_steps(&mut b, f, waits)?;
+    let (tail, extra_fact) = post_steps(&mut b, f, p, waits)?;
     let (case, also) = build_variants(
         f,
         p,
         &b,
         happened.as_ref(),
-        (&setup, &choices, &tail, x),
+        (&setup, &turn, &choices, &tail, x),
         &ask_paths,
+        extra_fact.as_deref(),
     )?;
-    let need = p.wrong.each_ref().map(Option::is_some);
-    let blind = need.iter().zip(tells).any(|(n, t)| *n && !t);
-    let one_sided = p.one_sided || (p.needs.is_empty() && t.scan().one_sided);
-    Some(Shown {
+    let mut s = Shown::of(
         case,
-        also,
-        tells,
-        blind,
-        need,
-        abilities: p.bits,
-        one_sided,
-    })
+        (tells, p.wrong.each_ref().map(Option::is_some)),
+        p.bits,
+    );
+    (s.also, s.extra, s.unclaimed) = (also, extra, b.world.more.unclaimed);
+    s.one_sided = p.one_sided || (p.needs.is_empty() && t.scan().one_sided);
+    Some(s)
 }
 
 impl Opener {
@@ -520,32 +632,6 @@ impl Opener {
     }
 }
 
-pub(super) fn bind(
-    f: &Face,
-    how: Opener,
-    label: &str,
-    b: &Board,
-    setup: String,
-    body: String,
-) -> Option<Case> {
-    let turn = match how {
-        Opener::Trigger(e) => e.turn(b.c),
-        _ => match b.world.more.brawl {
-            Some(a) => format!("turn p{a} begin-combat\npriority p{a}"),
-            None => format!("turn p{0} main1\npriority p{0}", b.c),
-        },
-    };
-    written(
-        f,
-        how,
-        label,
-        &b.ids,
-        (setup, turn),
-        body,
-        facts(&b.world, b.c),
-    )
-}
-
 pub(super) fn written(
     f: &Face,
     how: Opener,
@@ -556,7 +642,7 @@ pub(super) fn written(
     facts: String,
 ) -> Option<Case> {
     let (name, cites) = how.names();
-    let defs: Vec<String> = ids
+    let defs: Vec<_> = ids
         .iter()
         .map(|(h, id)| format!("def \"@{h}\" oracle {id}"))
         .collect();
@@ -594,12 +680,6 @@ pub(super) fn asked(asks: &[Ask]) -> String {
     out
 }
 
-fn pays(t: &Text) -> bool {
-    text::wanted(&t.ops)
-        .iter()
-        .any(|o| matches!(o, Op::Pay(_, _, true)))
-}
-
 type Texts = (Vec<(Vec<usize>, Text)>, bool);
 
 fn texts(v: &Value) -> Option<Texts> {
@@ -610,9 +690,9 @@ fn texts(v: &Value) -> Option<Texts> {
     let n = m.each.len();
     let sets: BTreeSet<Vec<usize>> = (0..n)
         .map(|k| {
-            let mut set: Vec<usize> = (0..m.min).map(|j| (k + j) % n).collect();
-            set.sort_unstable();
-            set
+            let mut s: Vec<_> = (0..m.min).map(|j| (k + j) % n).collect();
+            s.sort_unstable();
+            s
         })
         .collect();
     let made = sets.into_iter().map(|set| {
@@ -621,7 +701,10 @@ fn texts(v: &Value) -> Option<Texts> {
             let one = m.each[*k].shifted(t.targets.len())?;
             t.targets.extend(one.targets);
             t.ops.extend(one.ops);
+            t.unclaimed.extend(one.unclaimed);
         }
+        t.unclaimed.sort_unstable();
+        t.unclaimed.dedup();
         Some((set, t))
     });
     Some((made.collect::<Option<_>>()?, m.more))
@@ -655,9 +738,10 @@ pub(super) fn every_beside(
     (bits, one_sided): (u64, bool),
     v: &Value,
 ) -> Result<Vec<Shown>, &'static str> {
-    let modal = |r: &Texts| r.0.iter().any(|x| !x.0.is_empty());
-    let read = texts(v)
-        .filter(|r| matches!(how, Opener::Spell | Opener::Flashback | Opener::Enters) || !modal(r));
+    let read = texts(v).filter(|r| {
+        matches!(how, Opener::Spell | Opener::Flashback | Opener::Enters)
+            || r.0.iter().all(|x| x.0.is_empty())
+    });
     let (all, more) = read.ok_or(UNREAD)?;
     let wrong = misread::WRONG.map(|name| texts(&misread::spoiled(name, v)?));
     let nothing = Text::default();
@@ -672,24 +756,13 @@ pub(super) fn every_beside(
                     .map(|x| x.1.clone())
                     .filter(|t| t != text)
             };
-            let mut play = Play {
-                how,
-                text,
-                cost: cost.clone(),
-                form: (form, more),
-                wish: true,
-                wrong: wrong.each_ref().map(of),
-                needs: Vec::new(),
-                kick,
-                beside: beside.to_vec(),
-                bits,
-                one_sided,
+            let plain_unkick = kick == Some(false) && text.when == Some(Cond::Kicked);
+            let (form, text, wr) = if plain_unkick {
+                ((&[][..], false), &nothing, Default::default())
+            } else {
+                ((form.as_slice(), more), text, wrong.each_ref().map(of))
             };
-            if kick == Some(false) && text.when == Some(Cond::Kicked) {
-                play.form = (&[], false);
-                (play.text, play.wrong) = (&nothing, Default::default());
-            }
-            let both: &[bool] = if pays(play.text) {
+            let both: &[bool] = if has_may_pay(&text.ops) {
                 &[true, false]
             } else {
                 &[true]
@@ -702,8 +775,17 @@ pub(super) fn every_beside(
                         i,
                         f,
                         &Play {
+                            how,
+                            text,
+                            cost: cost.clone(),
+                            form,
                             wish,
-                            ..play.clone()
+                            wrong: wr.clone(),
+                            needs: Vec::new(),
+                            kick,
+                            beside: beside.to_vec(),
+                            bits,
+                            one_sided,
                         },
                     )
                 })

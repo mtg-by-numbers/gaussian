@@ -289,6 +289,9 @@ fn run_proofs(proofs: &[&proof::Proof], real: bool, corpus: &Corpus, ctx: &Ctx) 
         "proof-total: {} cards with >=1 ability proved; {} with every ability proved; {} apart with every ability proved (one-sided if/may/any-of)",
         total.some, total.every, total.every_one_sided
     );
+    for (w, n) in &total.unclaimed {
+        println!("clause not checked: {w}: {n} cards");
+    }
 }
 
 /// Runs what reads the release: the named templates, then `--gaps` and `--kills` over every
