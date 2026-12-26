@@ -76,7 +76,7 @@ fn unnamed(prog: &dyn Program, (card, face): (u16, u8), i: u8, of: u8) -> u8 {
     if prog.static_cond_filter(card, face, i).is_none_or(taps) {
         u8::MAX
     } else {
-        u8::MAX & !by::TAP
+        !by::TAP
     }
 }
 
