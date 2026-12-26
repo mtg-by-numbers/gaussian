@@ -1394,6 +1394,48 @@ fn pay_phase_of_each_prompt() {
     assert_eq!(PayPhase::of(true, false, false, true), PayPhase::Tap);
     // A permanent that gives the spell improvise (CR 613.1f): nothing on the card says so, only what is listed.
     assert_eq!(PayPhase::of(false, true, false, true), PayPhase::Tap);
+    // Only Tap resets `remaining` to the whole cost, so only Tap re-adds floating / held mana.
+    assert!(!PayPhase::Net.counts_pool());
+    assert!(!PayPhase::Mana.counts_pool());
+    assert!(PayPhase::Tap.counts_pool());
+}
+
+/// CR 601.2g-h, 702.126a: restricted mana made during `PayPhase::Mana` is already deducted from `remaining` by
+/// partner B; re-adding `held` during `PayPhase::Mana` would double-count it and confirm one mana early, whereas
+/// `PayPhase::Tap` resets `remaining` to the whole cost and MUST count `held`.
+#[test]
+fn restricted_held_mana_is_counted_only_in_tap_phase() {
+    let u = color_bit(1);
+    let w = color_bit(0);
+    let owed1 = Owed { generic: 1, ..Owed::default() };
+    let owed5 = Owed { generic: 5, ..Owed::default() };
+    let held = [u];
+    // In PayPhase::Mana with remaining = {1} after tapping a restricted source and 1 untapped land left:
+    // pool/held must NOT be injected, so the last land is tapped rather than confirming early.
+    let mana_phase = PayPhase::of(true, false, true, true);
+    assert!(!mana_phase.counts_pool());
+    let mut mana_srcs = vec![PaySource { source: 0x9d, produces: w, opt: true, creature: false }];
+    if mana_phase.counts_pool() {
+        mana_srcs.extend(floating(held));
+    }
+    let mana_act: Vec<bool> = mana_srcs.iter().map(|s| s.opt).collect();
+    assert_eq!(next_pay_decision(&owed1, &mana_srcs, &[], &mana_act), PayDecision::Act(0, None));
+    // Still says no: in PayPhase::Mana with remaining = {1}, held = [{U}], and 0 sources left, must return Short (not Confirm).
+    let mut empty_mana_srcs: Vec<PaySource> = Vec::new();
+    if mana_phase.counts_pool() {
+        empty_mana_srcs.extend(floating(held));
+    }
+    assert_eq!(next_pay_decision(&owed1, &empty_mana_srcs, &[], &[]), PayDecision::Short);
+    // In PayPhase::Tap with remaining = {5}, 3 unrestricted pool + 1 held restricted + 1 TapToPay artifact -> taps artifact.
+    let tap_phase = PayPhase::of(true, true, false, true);
+    assert!(tap_phase.counts_pool());
+    let mut tap_srcs = vec![PaySource { source: 0x90, produces: GENERIC_ONLY, opt: true, creature: false }];
+    tap_srcs.extend(floating([u, w, w]));
+    if tap_phase.counts_pool() {
+        tap_srcs.extend(floating(held));
+    }
+    let tap_act: Vec<bool> = tap_srcs.iter().map(|s| s.opt).collect();
+    assert_eq!(next_pay_decision(&owed5, &tap_srcs, &[], &tap_act), PayDecision::Act(0, None));
 }
 
 /// Convoke (CR 702.51a, 601.2g-h): `{3}` with one land and two creatures ends the mana phase and taps both; with
@@ -3078,4 +3120,70 @@ fn cheapest_payable_choice_skips_unpayable_non_mana_alternatives() {
     assert_eq!(cheapest_payable_choice(&[(true, 0), (true, 2)]), Some(0));
     // Still says no: when no alternative can be paid -> None.
     assert_eq!(cheapest_payable_choice(&[(false, 0), (false, 2)]), None);
+}
+
+/// CR 702.51a, 702.66a, 702.126a, 613.1f: static battlefield abilities granting convoke, improvise, or delve apply
+/// only to spells matching their qualifier; non-matching spell types, unrecognized qualifiers, conditional clauses,
+/// and activated abilities never grant the keyword.
+#[test]
+fn granted_pay_with_matches_qualifiers_and_rejects_non_matches() {
+    use canon::view_types as v;
+    let noncreature_improvise = "Noncreature spells you cast have improvise. (Your artifacts can help cast those spells.)";
+    assert_eq!(granted_pay_with(noncreature_improvise, v::INSTANT, color_bit(1)), (false, true, false));
+    assert_eq!(granted_pay_with(noncreature_improvise, v::ARTIFACT, 0), (false, true, false));
+    // Still says no: creature and artifact-creature spells are not noncreature spells.
+    assert_eq!(granted_pay_with(noncreature_improvise, v::CREATURE, color_bit(1)), (false, false, false));
+    assert_eq!(granted_pay_with(noncreature_improvise, v::ARTIFACT | v::CREATURE, 0), (false, false, false));
+
+    let all_convoke = "Spells you cast have convoke.";
+    assert_eq!(granted_pay_with(all_convoke, v::CREATURE, color_bit(4)), (true, false, false));
+    assert_eq!(granted_pay_with(all_convoke, v::SORCERY, color_bit(0)), (true, false, false));
+
+    let inst_sorc_delve = "Instant and sorcery spells you cast have delve.";
+    assert_eq!(granted_pay_with(inst_sorc_delve, v::INSTANT, color_bit(1)), (false, false, true));
+    assert_eq!(granted_pay_with(inst_sorc_delve, v::SORCERY, color_bit(2)), (false, false, true));
+    assert_eq!(granted_pay_with(inst_sorc_delve, v::CREATURE, color_bit(2)), (false, false, false));
+
+    let red_convoke = "Red spells you cast have convoke.";
+    assert_eq!(granted_pay_with(red_convoke, v::INSTANT, color_bit(3)), (true, false, false));
+    assert_eq!(granted_pay_with(red_convoke, v::INSTANT, color_bit(1)), (false, false, false));
+
+    // Still says no: unrecognized subtype, conditional clause, zone restriction, or activated ability.
+    assert_eq!(granted_pay_with("Goblin spells you cast have convoke.", v::CREATURE, color_bit(3)), (false, false, false));
+    assert_eq!(granted_pay_with("As long as you control an artifact, noncreature spells you cast have improvise.", v::INSTANT, color_bit(1)), (false, false, false));
+    assert_eq!(granted_pay_with("Spells you cast from exile have convoke.", v::INSTANT, color_bit(1)), (false, false, false));
+    assert_eq!(granted_pay_with("{T}: Noncreature spells you cast this turn have improvise.", v::INSTANT, color_bit(1)), (false, false, false));
+
+    // Granted improvise makes {2}{U} payable with 2 lands + 1 artifact, and still says no with 1 land + 1 artifact.
+    let island = |r| PaySource { source: r, produces: color_bit(1), opt: true, creature: false };
+    let art = |r| PaySource { source: r, produces: GENERIC_ONLY, opt: false, creature: true };
+    let owed_2u = Owed { colored: [0, 1, 0, 0, 0], generic: 2, ..Owed::default() };
+    assert!(has_payable_plan(&owed_2u, &[], &[island(0x10), island(0x11), art(0x12)], &[], 20));
+    assert!(!has_payable_plan(&owed_2u, &[], &[island(0x10), art(0x12)], &[], 20));
+}
+
+/// CR 605.1a, 601.2g: when a plain any-color source (e.g. a Treasure) pays a colored activation cost (`{G}`) of a
+/// costed mana source, `costed_plan` records `sym: Some(4)` on that plain tap so it makes `{G}` instead of `{W}`;
+/// a source that cannot make `{G}` still returns `None`.
+#[test]
+fn costed_plan_records_color_symbol_on_source_paying_costed_ability() {
+    let any = 0b1_1111;
+    let g = color_bit(4);
+    let w = color_bit(0);
+    let owed3 = Owed { generic: 3, ..Owed::default() };
+    let green_costed = CostedSource {
+        source: 0x1a,
+        creature: false,
+        cost: Owed { colored: [0, 0, 0, 0, 1], ..Owed::default() },
+        yields: vec![g, g, g],
+        taps: true,
+        cap: 1,
+    };
+    let plan = |s: &[PaySource]| plan_payment(&owed3, s);
+    let treasure = [PaySource { source: 0x4001, produces: any, opt: true, creature: false }];
+    let taps = costed_plan(&[green_costed.clone()], &treasure, &plan).expect("treasure + green costed pays {3}");
+    assert_eq!(taps, vec![ManaTap { source: 0x4001, sym: Some(4), costed: false }, ManaTap { source: 0x1a, sym: None, costed: true }]);
+    // Still says no: a Plains ({W}) cannot pay the `{G}` activation cost of the costed source.
+    let plains = [PaySource { source: 0x10, produces: w, opt: true, creature: false }];
+    assert_eq!(costed_plan(&[green_costed], &plains, &plan), None);
 }

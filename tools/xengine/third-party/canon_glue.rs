@@ -1118,6 +1118,29 @@ fn tap_pays(game: &Game, c: ObjectId) -> u8 {
     if m == 0 { GENERIC_ONLY } else { m }
 }
 
+/// Whether spell `s` cast by `me` has `(convoke, improvise, delve)` — either printed on the card or granted by
+/// a permanent `me` controls on the battlefield (CR 702.51a, 702.66a, 702.126a, 613.1f).
+fn spell_pay_with(game: &Game, me: PlayerId, s: ObjectId) -> (bool, bool, bool) {
+    let with = game.cards.get(game.state.obj(s).card).pay_with;
+    let (mut convoke, mut improvise, mut delve) = (with.convoke, with.improvise, with.delve);
+    let chars = game.chars(s);
+    let types = view_type_bits(chars.types);
+    let mut colors = 0u8;
+    for col in chars.colors.iter() {
+        colors |= bit(col as usize);
+    }
+    for &c in game.state.zone(Zone::BATTLEFIELD) {
+        if game.state.obj(c).controller != me {
+            continue;
+        }
+        let (gc, gi, gd) = granted_pay_with(game.cards.get(game.chars(c).card).text, types, colors);
+        convoke |= gc;
+        improvise |= gi;
+        delve |= gd;
+    }
+    (convoke, improvise, delve)
+}
+
 /// Whether `o` activates an ability whose cost includes `{T}` of its own permanent.
 fn taps_itself(game: &Game, o: &ActionOption) -> bool {
     o.kind == ActionKind::ActivateAbility
@@ -2020,8 +2043,8 @@ impl Canon {
         // Second pass for convoke/improvise/delve so a permanent with both a mana ability (e.g. a multi-mana
         // artifact) and `TapToPay` always lists its mana ability first.
         let convoke = paying_obj
-            .and_then(|s| game.state.objects.get(s.index()))
-            .map_or(true, |o| game.cards.get(o.card).pay_with.convoke);
+            .filter(|&s| game.state.objects.get(s.index()).is_some())
+            .map_or(true, |s| spell_pay_with(game, me, s).0);
         for o in options {
             match o.kind {
                 // A creature tapped for convoke (its colours or generic) or an artifact for improvise (generic only; CR 702.51a, 702.126a).
@@ -2052,7 +2075,7 @@ impl Canon {
     /// for the affordability test (no option names them before the cast begins).
     fn tap_sources(&mut self, game: &Game, me: PlayerId, o: &ActionOption) -> Vec<PaySource> {
         let Some(s) = o.source.filter(|_| o.kind == ActionKind::CastSpell) else { return Vec::new() };
-        let with = game.cards.get(game.state.obj(s).card).pay_with;
+        let (convoke, improvise, delve) = spell_pay_with(game, me, s);
         let mut out = Vec::new();
         for &c in game.state.zone(Zone::BATTLEFIELD) {
             let obj = game.state.obj(c);
@@ -2060,16 +2083,16 @@ impl Canon {
                 continue;
             }
             let types = game.chars(c).types;
-            if with.convoke && types.has(CardType::Creature) {
+            if convoke && types.has(CardType::Creature) {
                 let source = self.r(Some(c));
                 out.push(PaySource { source, produces: tap_pays(game, c), opt: false, creature: true });
-            } else if with.improvise && types.has(CardType::Artifact) {
+            } else if improvise && types.has(CardType::Artifact) {
                 let source = self.r(Some(c));
                 out.push(PaySource { source, produces: GENERIC_ONLY, opt: false, creature: types.has(CardType::Creature) });
             }
         }
         // Delve (CR 702.66a): each card exiled from the graveyard pays generic {1} only.
-        if with.delve {
+        if delve {
             for &c in game.state.zone(Zone::graveyard(me)) {
                 if c != s {
                     let source = self.r(Some(c));
@@ -3281,26 +3304,28 @@ impl Canon {
         opts.retain(|_| *it.next().unwrap_or(&true));
         // A convoke, improvise or delve cast is paid in two phases (`canon_map::PayPhase`).
         let cast = p.paying.filter(|_| p.paying_act == act::CAST);
-        let with = cast.map(|s| game.cards.get(game.state.obj(s).card).pay_with);
-        // Another permanent can give the spell improvise: only what the tap phase lists tells (CR 702.126a, 613.1f).
+        let has_alt_pay = cast.is_some_and(|s| {
+            let (c, i, d) = spell_pay_with(game, me, s);
+            c || i || d
+        });
         let lists_taps = options.iter().any(|o| matches!(o.kind, ActionKind::TapToPay | ActionKind::ExileToPay));
         let phase = PayPhase::of(
-            with.is_some_and(|w| w.convoke || w.improvise || w.delve),
+            has_alt_pay,
             lists_taps,
             options.iter().any(|o| mana_ability(game, o).is_some()),
             find(options, ActionKind::ConfirmCasting).is_some(),
         );
-        if phase == PayPhase::Tap && !options.iter().any(|o| o.kind == ActionKind::AssignMana) {
+        if phase.counts_pool() && !options.iter().any(|o| o.kind == ActionKind::AssignMana) {
             for (i, &n) in game.state.player(me).pool.0.iter().enumerate() {
                 for _ in 0..(n as usize) {
                     srcs.push(PaySource { source: POOL_REF, produces: bit(i), opt: false, creature: false });
                     opts.push(None);
                 }
             }
-        }
-        if phase != PayPhase::Net && self.used_for == p.paying && !options.iter().any(|o| o.kind == ActionKind::AssignMana) {
-            srcs.extend(floating(self.held.iter().copied()));
-            opts.resize(srcs.len(), None);
+            if self.used_for == p.paying {
+                srcs.extend(floating(self.held.iter().copied()));
+                opts.resize(srcs.len(), None);
+            }
         }
         // The permanent whose ability is being paid taps for its own `{T}`, not for a tapping mana ability (CR 602.2b);
         // non-`{T}` mana abilities on the same permanent stay available.

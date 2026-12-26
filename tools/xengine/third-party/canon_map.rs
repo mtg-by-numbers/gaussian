@@ -1312,6 +1312,102 @@ impl PayPhase {
             (true, false) => PayPhase::Tap,
         }
     }
+
+    /// Whether partner B's `remaining` is the whole cost so floating mana (both the pool row and restricted
+    /// mana held in `Canon::held`) must be added back to the sources: true only in `PayPhase::Tap` (`Net` and
+    /// `Mana` already deduct floating/made mana from `remaining`).
+    pub fn counts_pool(self) -> bool {
+        matches!(self, PayPhase::Tap)
+    }
+}
+
+/// Whether a permanent's static text grants `(convoke, improvise, delve)` to a spell you cast with
+/// `spell_types` (`canon::view_types` bitmask) and `spell_colors` (W U B R G bits `0..=4`; CR 702.51a,
+/// 702.66a, 702.126a, 613.1f). Unrecognized qualifiers, conditions, zone limits, and activated abilities
+/// stay false so nothing is over-granted.
+pub fn granted_pay_with(text: &str, spell_types: u8, spell_colors: u8) -> (bool, bool, bool) {
+    use crate::canon::view_types as v;
+    let mut plain = String::with_capacity(text.len());
+    let mut depth = 0u32;
+    for ch in text.chars() {
+        match ch {
+            '(' => depth += 1,
+            ')' => depth = depth.saturating_sub(1),
+            _ if depth == 0 => plain.push(ch.to_ascii_lowercase()),
+            _ => {}
+        }
+    }
+    let word_matches = |w: &str| -> Option<bool> {
+        Some(match w {
+            "creature" => spell_types & v::CREATURE != 0,
+            "noncreature" => spell_types & v::CREATURE == 0,
+            "artifact" => spell_types & v::ARTIFACT != 0,
+            "nonartifact" => spell_types & v::ARTIFACT == 0,
+            "enchantment" => spell_types & v::ENCHANTMENT != 0,
+            "nonenchantment" => spell_types & v::ENCHANTMENT == 0,
+            "instant" => spell_types & v::INSTANT != 0,
+            "sorcery" => spell_types & v::SORCERY != 0,
+            "planeswalker" => spell_types & v::PLANESWALKER != 0,
+            "battle" => spell_types & v::BATTLE != 0,
+            "permanent" => spell_types & (v::CREATURE | v::ARTIFACT | v::ENCHANTMENT | v::PLANESWALKER | v::BATTLE | v::LAND) != 0,
+            "nonpermanent" => spell_types & (v::INSTANT | v::SORCERY) != 0,
+            "white" => spell_colors & color_bit(0) != 0,
+            "blue" => spell_colors & color_bit(1) != 0,
+            "black" => spell_colors & color_bit(2) != 0,
+            "red" => spell_colors & color_bit(3) != 0,
+            "green" => spell_colors & color_bit(4) != 0,
+            "colorless" => (spell_colors & 0b1_1111) == 0,
+            "multicolored" => (spell_colors & 0b1_1111).count_ones() >= 2,
+            "monocolored" => (spell_colors & 0b1_1111).count_ones() == 1,
+            _ => return None,
+        })
+    };
+    let qualifier_matches = |qual: &str| -> bool {
+        let qual = qual.trim();
+        if qual.is_empty() {
+            return true;
+        }
+        let mut any_match = false;
+        let mut any_clause = false;
+        for part in qual.split(',') {
+            for sub in part.split(" and ").flat_map(|p| p.split(" or ")) {
+                let sub = sub.trim();
+                if sub.is_empty() {
+                    continue;
+                }
+                any_clause = true;
+                let mut clause_ok = true;
+                for w in sub.split_whitespace() {
+                    match word_matches(w) {
+                        Some(m) => clause_ok &= m,
+                        None => return false,
+                    }
+                }
+                any_match |= clause_ok;
+            }
+        }
+        any_clause && any_match
+    };
+    let (mut convoke, mut improvise, mut delve) = (false, false, false);
+    for sentence in plain.split(['.', '\n']) {
+        let s = sentence.trim();
+        if s.contains(':') || s.contains("this turn") {
+            continue;
+        }
+        let Some((before, after)) = s.split_once("spells you cast have ") else { continue };
+        if !qualifier_matches(before) {
+            continue;
+        }
+        for w in after.split(|c: char| !c.is_ascii_alphanumeric()) {
+            match w {
+                "convoke" => convoke = true,
+                "improvise" => improvise = true,
+                "delve" => delve = true,
+                _ => {}
+            }
+        }
+    }
+    (convoke, improvise, delve)
 }
 
 /// How many units of one kind of mana the pool holds for a payment. Partner B's pool row (`shown`) leaves out mana with a
@@ -2033,20 +2129,33 @@ impl Paying {
     }
 
     /// The payments with `c` activated from floating mana: one per kind of mana a lone `{1}` can take.
+    /// Records the color symbol `sym` needed by `c.cost` onto each spent source's tap so any-color sources
+    /// (such as Treasures) produce the required color instead of defaulting to `{W}` (CR 605.1a, 601.2g).
     fn activate(&self, c: &CostedSource) -> Vec<Paying> {
         let Some(steps) = plan_payment(&c.cost, &floating(self.pool.iter().map(|u| u.0))) else { return Vec::new() };
-        let spent: Vec<Vec<usize>> = if steps.len() == 1 {
+        let spent: Vec<Vec<(usize, Option<usize>)>> = if steps.len() == 1 {
             let mut kinds: Vec<u8> = Vec::new();
             (0..self.pool.len())
-                .filter(|&i| plan_payment(&c.cost, &floating([self.pool[i].0])).is_some() && !kinds.contains(&self.pool[i].0) && { kinds.push(self.pool[i].0); true })
-                .map(|i| vec![i])
+                .filter_map(|i| {
+                    let one = plan_payment(&c.cost, &floating([self.pool[i].0]))?;
+                    if kinds.contains(&self.pool[i].0) {
+                        return None;
+                    }
+                    kinds.push(self.pool[i].0);
+                    Some(vec![(i, one[0].1)])
+                })
                 .collect()
         } else {
-            vec![steps.iter().map(|s| s.0).collect()]
+            vec![steps]
         };
-        let made = |gone: Vec<usize>| {
+        let made = |gone: Vec<(usize, Option<usize>)>| {
             let mut next = self.clone();
-            next.pool = self.pool.iter().enumerate().filter(|(i, _)| !gone.contains(i)).map(|(_, u)| *u).collect();
+            for &(idx, sym) in &gone {
+                if sym.is_some() && let Some(t) = next.taps.get_mut(self.pool[idx].1) {
+                    t.sym = sym;
+                }
+            }
+            next.pool = self.pool.iter().enumerate().filter(|(i, _)| !gone.iter().any(|&(g, _)| g == *i)).map(|(_, u)| *u).collect();
             next.creatures += usize::from(c.creature && self.taps.iter().all(|t| t.source != c.source));
             next.pool.extend(c.yields.iter().map(|&y| (y, self.taps.len())));
             next.taps.push(ManaTap { source: c.source, sym: None, costed: true });
