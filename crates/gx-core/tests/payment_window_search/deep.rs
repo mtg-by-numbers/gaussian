@@ -12,10 +12,13 @@ use super::{Mode, STARTS, at, rows, walk};
 /// Positions looked at of each board: enough to stand inside two abilities on each of them.
 const MOST: usize = 1_500;
 
+/// The sources, the cost to pay, and how many answers are hidden.
+type Case = (&'static [&'static str], (u8, u8, u8, u8), usize);
+
 /// Boards of sources that cost mana and have another part of a cost besides `{T}`, so that each takes a
 /// mark, and of sources that make that mana. The number: answers that are hidden there, each a second such
 /// ability inside the first before its own mana is there. No other answer is wrong.
-const BOARDS: [(&[&str], (u8, u8, u8, u8), usize); 2] = [
+const BOARDS: [Case; 2] = [
     (&["TITHE", "LEVY", "TITHE", "LENS", "LENS", "HUSK"], (1, 1, 1, 0), 4),
     (&["LEVY", "LEVY", "KEY", "LENS", "LENS", "HUSK", "MOSS"], (1, 1, 1, 0), 14),
 ];
