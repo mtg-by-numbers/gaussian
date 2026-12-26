@@ -143,11 +143,6 @@ pub(in crate::control) fn no_payment(k: u8) -> bool {
     part::of(k).unpaid()
 }
 
-/// Whether leg kind `k` is a restriction that is never paid (CR 602.1b, 602.5b).
-pub(super) fn never_paid(k: u8) -> bool {
-    part::of(k).does == Does::Test
-}
-
 /// Whether `ab` carries an "activate only as an instant" restriction
 /// (`leg::INSTANT_ONLY`, CR 602.5e), so it cannot be activated while paying
 /// a cost (CR 605.3a).
@@ -607,9 +602,6 @@ fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     });
     if have < need {
         return Ok(Paid::Fail);
-    }
-    if ab.mana && super::chosen::auto_pay(cx, f, ab, l, w)? {
-        return Ok(Paid::On(Flow::Continue));
     }
     // CR 603.2c, 603.10a: the objects of one part are picked first and move together.
     if k == 0 && several::open(cx, f, (ab, l), w)? {

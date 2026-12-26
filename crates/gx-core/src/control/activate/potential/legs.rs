@@ -711,21 +711,6 @@ fn has_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(has)
 }
 
-/// Whether `seat` controls any mana source with a mana ability whose cost takes
-/// another object: a tap, a sacrifice or an exile (`kinds::claims`).
-#[cold]
-pub(crate) fn has_pool_leg_source<
-    J: Journal,
-    L: FullLog + ?Sized,
-    G: GameStore,
-    C: ChanceSource,
->(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-) -> Result<bool, StepError> {
-    has_leg(cx, seat, None, false)
-}
-
 /// Whether `seat` controls any mana source with a `leg::TAP_UNTAPPED` mana ability.
 #[cold]
 pub(crate) fn has_tap_pool<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(

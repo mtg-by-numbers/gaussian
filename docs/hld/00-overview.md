@@ -137,6 +137,8 @@ doc comment names its page.
 | | `payment::search`, `payment::board` | whether a play can be paid from those records, and the steps that pay it; the records of one question ([05](05-cast-resolve.md#packed-rows)) | `check` |
 | | `control::question::packed` | a payment of a game as such a question, and the real steps that the records do not hold ([05](05-cast-resolve.md#packed-rows)) | `check` |
 | | `control::question::offered` | whether a play that is not begun can be paid for, and so is in the list of plays ([05](05-cast-resolve.md#packed-rows)) | `check` |
+| | `control::question::packed::loss` | what using a mana ability takes from its player besides taps and mana, and which of it a plan of automatic payment may take ([05](05-cast-resolve.md)) | `check` |
+| | `control::pay::auto` | automatic payment: the pool, the rule for sources that only tap, or the plan of the search carried out to its end ([05](05-cast-resolve.md)) | `frame` |
 | | `control::activate::unit_pick` | which colours the question for one unit of a mana ability lists while a cost is paid: `judge`'s caller today ([05](05-cast-resolve.md#the-judge)) | `check` |
 | | `marks` | the registry of the engine's own link ids and inherent routine ids ([01](01-store-identity-zones.md#facts-word)) | `table` |
 | | `replace` | the `repl_index` probe and replacement routines (CR 614 to 616) | `index`, `op` |

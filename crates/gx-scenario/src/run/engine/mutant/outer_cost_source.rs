@@ -37,9 +37,6 @@ group! {
     /// The window offers no way out of a payment that can no longer be made, because the walk counts
     /// enough mana and nothing asks what else is due (CR 601.2h, 734.1 broken).
     LostPaymentNotLeft,
-    /// Automatic payment lets the first cost that taps a creature have it, also where another
-    /// source needs it (CR 118.3, 601.2g broken).
-    FirstTapTakesTheCreature,
     /// A cost that sacrifices its source counts as paid when the source is gone by then
     /// (CR 118.3, 602.2b broken).
     GoneSourceIsFree,
@@ -86,7 +83,6 @@ pub const POINTS: &[(M, &str)] = &[
     (M::GivenSourceLossUnread, "pay-window-given-source-loss-unread"),
     (M::LoneSiblingHidden, "pay-window-lone-sibling-hidden"),
     (M::LostPaymentNotLeft, "pay-window-lost-payment-not-left"),
-    (M::FirstTapTakesTheCreature, "autopay-given-source-unplanned"),
     (M::GoneSourceIsFree, "cost-of-a-gone-source-is-free"),
     (M::KeptSourceFed, "sac-fed-filter-of-a-kept-source"),
     (M::OuterPaymentForgotten, "outer-source-one-payment-deep"),
@@ -165,11 +161,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::LostPaymentNotLeft,
         &["602.2b"],
         &["an-ability-whose-creature-to-sacrifice-went-for-mana-can-be-given-up"],
-    ),
-    (
-        M::FirstTapTakesTheCreature,
-        &["601.2g"],
-        &["the-payer-taps-the-source-that-pays-and-leaves-the-one-that-does-not"],
     ),
     (
         M::GoneSourceIsFree,
@@ -254,7 +245,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::GivenSourceLossUnread, "gx-core::control::activate::tap_cost::given"),
     (M::LoneSiblingHidden, "gx-core::control::activate::sacrifice"),
     (M::LostPaymentNotLeft, "gx-core::control::question::ask"),
-    (M::FirstTapTakesTheCreature, "gx-core::control::activate::tap_cost::given"),
     (M::GoneSourceIsFree, "gx-core::control::activate::costs"),
     (M::KeptSourceFed, "gx-core::control::activate::afford"),
     (M::OuterPaymentForgotten, "gx-core::control::activate::costs"),

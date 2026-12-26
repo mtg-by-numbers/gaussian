@@ -22,9 +22,9 @@ pub mod flag {
     /// A mana ability whose source carried the Snow supertype in layered
     /// `chars` before costs were paid (CR 107.4h, 205.4g, 113.7a).
     pub const SOURCE_SNOW: u8 = 8;
-    /// A mana ability begun by automatic payment: a chosen cost leg is paid
-    /// by the rule's pick, not posed (`activate::chosen`).
-    pub const AUTO: u8 = 16;
+    /// A mana ability that is one step of a plan (`control::real`): what it asks is answered from the
+    /// plan, which mana pays for it too (CR 118.3a), also under automatic payment.
+    pub const PLANNED: u8 = 16;
     /// A cost-only frame whose one object pick may be declined, `DONE` rolling
     /// the payment back (CR 608.2d, 701.4a: "you may behold").
     pub const DECLINE: u8 = 32;

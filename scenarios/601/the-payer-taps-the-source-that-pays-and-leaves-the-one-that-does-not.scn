@@ -3,7 +3,7 @@
 # second land taps itself and one untapped creature for {B}{B}. The first creature may be tapped
 # before it is sacrificed. With the second land the total is paid, and either creature will do. With
 # the other creature it is not: both creatures are tapped then, and the second land has none left. So
-# the payer takes the second land and asks only which creature to tap.
+# the payer takes the second land; which creature it taps does not matter.
 scenario the-payer-taps-the-source-that-pays-and-leaves-the-one-that-does-not
 cites 601.2g 602.2b
 source cr-rule 601.2g
@@ -30,15 +30,6 @@ priority p1
 p1 activate @given ability 0
 
 [expect]
-decision p1 choose
-offered choose @given
-offered choose @tapper
-
-[actions]
-p1 choose @given
-
-[expect]
 zone @given graveyard
 tapped @hall
 tapped @land
-untapped @tapper

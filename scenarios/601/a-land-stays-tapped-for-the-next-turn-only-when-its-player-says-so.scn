@@ -1,6 +1,6 @@
 # Automatic payment. A land makes colourless mana for its tap alone; its coloured mana also keeps it
-# tapped through its controller's next untap step. The plan that pays uses the coloured one, so the
-# engine taps nothing unasked and the player says how to pay (CR 601.2g, 605.3a).
+# tapped through its controller's next untap step. There is a way to pay without the coloured one, and
+# automatic payment takes it: every land untaps in the player's next turn (CR 601.2g, 605.3a, 502.3).
 scenario a-land-stays-tapped-for-the-next-turn-only-when-its-player-says-so
 cites 601.2g 605.3a
 source cr-rule 601.2g
@@ -28,4 +28,16 @@ priority p1
 p1 cast @c4
 
 [expect]
-decision p1 choose main1
+decision p1 priority
+tapped @c0
+tapped @c1
+tapped @c2
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+untapped @c0
+untapped @c1
+untapped @c2

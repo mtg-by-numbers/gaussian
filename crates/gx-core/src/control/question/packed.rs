@@ -8,9 +8,10 @@
 //! not hold, and plays a plan.
 //!
 //! A play that can be paid in several ways (a cost choice, a hybrid or Phyrexian symbol) is one
-//! question for each ([`Of::Play`]). A test holds the answers to plays and to their windows against real
-//! steps ([`held`]). A cost of mana alone has no play ([`Of::Mana`]): the costs to attack and to block
-//! are asked that way in a game, and the scenarios test them.
+//! question for each ([`Of::Play`]). Automatic payment asks it
+//! ([`auto`](crate::control::pay::auto)); a test holds the answers to plays and to their windows
+//! against real steps ([`held`]). A cost of mana alone has no play ([`Of::Mana`]): the costs to attack
+//! and to block are asked that way in a game, and the scenarios test them.
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "Packed rows".
 
@@ -27,6 +28,7 @@ use steady::by;
 #[cfg(debug_assertions)]
 pub mod held;
 mod log;
+pub mod loss;
 pub mod steps;
 
 /// The payment that is asked about.
