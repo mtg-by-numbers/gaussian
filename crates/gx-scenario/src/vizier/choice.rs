@@ -604,10 +604,27 @@ impl Driver<'_> {
         // follow it name the batch together (CR 701.9a); the cards named so
         // far are spent, and the rest stay for the later actions.
         let all = self.with_following_picks(by, want);
-        if self
-            .matching_forced_discard_batch(by, read, &all, since)
-            .is_none()
-        {
+        let Some(batch) = self.matching_forced_discard_batch(by, read, &all, since) else {
+            return false;
+        };
+        // An earlier player in turn order whose discard is not answered yet chooses first
+        // (CR 101.4).
+        let n = self.sticky_mana.len();
+        let place = |s: usize| (s + n - usize::from(read.active)) % n;
+        let ahead = self
+            .eng
+            .discarded_since(since)
+            .into_iter()
+            .any(|(b, slot)| {
+                let si = usize::from(slot);
+                b == batch
+                    && !self.auto_choice.explicit_slots.contains(&si)
+                    && !self.auto_choice.consumed_slots.contains(&si)
+                    && (read.zones.iter().flat_map(|z| &z.2))
+                        .find(|o| o.slot == si)
+                        .is_some_and(|o| place(usize::from(o.owner)) < place(by))
+            });
+        if ahead {
             return false;
         }
         self.auto_choice.consumed_slots.extend_from_slice(want);
