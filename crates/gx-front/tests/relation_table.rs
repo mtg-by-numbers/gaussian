@@ -1,4 +1,5 @@
-//! Player forms across controls, owns, in-zone, attacks, and targets, matched to `origin/main`.
+//! What each player form means in five positions of a filter, or its refusal: controls, owns,
+//! in a zone, attacks, is targeted (outside an attack trigger).
 
 gx_alloc::install!();
 

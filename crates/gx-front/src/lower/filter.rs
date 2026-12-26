@@ -409,6 +409,13 @@ fn controlled_player_set(v: &Value) -> Result<PlayerSet, Refusal> {
     {
         return Ok(PlayerSet::One(PlayerRef::DefendingPlayerOf(ObjRef::Source)));
     }
+    // "That player controls" of these two attack triggers: the event's seat is the defender's,
+    // and an Aura that left names nobody (CR 508.3a-b, 508.3e, 608.2h). Not settled, so refused.
+    if kind(args(v)) == Some("EventSubject")
+        && (super::evsubj::enchanted_attacked() || super::atkdef::reads_attacking_player())
+    {
+        return Err(shape("relation"));
+    }
     player_set(v)
 }
 
