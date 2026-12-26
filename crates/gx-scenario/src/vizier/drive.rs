@@ -16,6 +16,7 @@
 //! - A decision other than priority stops the passing and is left to the
 //!   case's next action.
 
+use super::held::Held;
 use super::{Driver, STEPS};
 use crate::dsl::{Arg, Verb};
 use crate::run::Refusal as RunRefusal;
@@ -338,8 +339,10 @@ impl Driver<'_> {
             _ if self.answer_form(a)? => Ok(()),
             Act::Pass(p) => {
                 let before = self.pass_snapshot()?;
+                let forced = self.forced_before_pass()?;
                 self.apply(*p, Verb::Pass, Vec::new())
                     .map_err(|e| self.classify_pass_skew(*p, e))?;
+                self.keep_forced(forced)?;
                 if self.pass_started_resolution(before)? {
                     self.auto_declined = true;
                 }
@@ -354,7 +357,7 @@ impl Driver<'_> {
             }
             Act::Variables { by, values } => values
                 .iter()
-                .try_for_each(|(_, n)| self.choose_number(*by, i64::from(*n))),
+                .try_for_each(|(_, n)| self.choose_amount(*by, i64::from(*n))),
             Act::Keep(p) => self.apply(*p, Verb::Keep, Vec::new()),
             Act::Mulligan(p) => self.apply(*p, Verb::Mulligan, Vec::new()),
             Act::Play { by, card, back } => self.play_land(*by, card, *back),
@@ -397,7 +400,8 @@ impl Driver<'_> {
             self.begun = false;
             self.eng.set_autopay(true);
         }
-        res.and_then(|()| self.answer_copies())
+        res.and_then(|()| self.place_waiting())
+            .and_then(|()| self.answer_copies())
             .and_then(|()| self.settle_choose_mana(at, a))
             .and_then(|()| self.resume_settling(at, a, resume))
             .and_then(|()| self.pay_unscripted(at))?;
@@ -422,6 +426,9 @@ impl Driver<'_> {
             && self.yes_no_accepts(h)?
         {
             self.apply(by, Verb::Choose, vec![Arg::Word("yes".into())])
+        } else if self.names_under_yes(by)? {
+            // "You may choose a new target": the target is the yes (CR 608.2d, 115.7).
+            self.choose_targets(by, one, false)
         } else if let Arg::Handle(h) = &v
             && self.unlisted_for_done(h)?
         {
@@ -442,7 +449,9 @@ impl Driver<'_> {
             ability,
             creating,
             targets,
+            groups,
             modes,
+            divisions,
             costs,
             producing,
             x,
@@ -480,20 +489,16 @@ impl Driver<'_> {
         if let Some(x) = x {
             args.extend([Arg::Word("x".into()), Arg::Int(i64::from(*x))]);
         }
-        let late = self.activation_targets(targets, modes, &mut args)?;
-        for (k, o) in costs {
-            args.extend([Arg::Word((*k).into()), self.handle(o)?]);
-        }
+        let apart = !modes.is_empty() || !divisions.is_empty();
+        let late = self.activation_targets(targets, groups, apart, &mut args)?;
+        let block = Held::new(
+            *by,
+            (modes, late, divisions),
+            (self.cost_handles(costs)?, &src),
+        );
         let held = self.hold_activation(prep.as_ref(), mana, (at, *by), (source, index))?;
         let res = self
-            .apply_activate(
-                at,
-                *by,
-                &src,
-                args,
-                prep.is_none() && costs.is_empty(),
-                (costs.is_empty(), modes, &late),
-            )
+            .apply_activate(at, *by, (&src, block), args, prep.is_none())
             .map_err(|e| self.classify_activate_skew(*by, &src, index, e));
         self.settle_held(*by, held, res)?;
         if self.cost_stage_pending()? {
@@ -521,6 +526,18 @@ impl Driver<'_> {
         Ok(())
     }
 
+    /// The handles of the objects a cost names.
+    fn cost_handles(&mut self, costs: &[(&'static str, String)]) -> Result<Vec<String>, Refusal> {
+        let mut out = Vec::with_capacity(costs.len());
+        for (_, o) in costs {
+            let Arg::Handle(h) = self.handle(o)? else {
+                return Err(Refusal::fault("a handle"));
+            };
+            out.push(h);
+        }
+        Ok(out)
+    }
+
     /// Activates a mana ability while a `kind::PAY` ask is open (CR 605.3a)
     /// without consuming following payment actions or settling the stack.
     fn activate_during_pay_ask(&mut self, at: usize, a: &Act) -> Result<(), Refusal> {
@@ -545,10 +562,12 @@ impl Driver<'_> {
             Arg::Int(i64::from(index)),
         ];
         args.extend(self.target_args(targets)?);
-        for (k, o) in costs {
-            args.extend([Arg::Word((*k).into()), self.handle(o)?]);
-        }
-        self.apply_activate(at, *by, &src, args, false, (costs.is_empty(), &[], &[]))?;
+        let held = Held::new(
+            *by,
+            (&[], Vec::new(), &[]),
+            (self.cost_handles(costs)?, &src),
+        );
+        self.apply_activate(at, *by, (&src, held), args, false)?;
         if self.cost_stage_pending()? {
             return Err(Refusal::illegal("incomplete cost payment"));
         }

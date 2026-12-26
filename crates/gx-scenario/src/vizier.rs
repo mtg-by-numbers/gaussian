@@ -21,8 +21,12 @@ mod drive;
 mod ending;
 mod exert;
 mod forms;
+mod held;
+mod left;
+mod legs;
 mod library;
 mod meld;
+mod modes;
 mod moot;
 mod observe;
 mod ordinals;
@@ -390,6 +394,14 @@ struct Driver<'a> {
     picked: Vec<usize>,
     /// What cards put back into a library keep between answers.
     library: library::State,
+    /// The seat and the engine's ordinals of the triggers it has ordered and the
+    /// engine has not asked to place yet ([`triggers`]).
+    order: Option<(usize, Vec<u32>)>,
+    /// What the activation under way names and the engine has not asked yet.
+    held: Option<held::Held>,
+    /// Set in a probe game: the colours the action under way asks, and the
+    /// choices of the last one ([`held`]).
+    counting: Option<(held::ColourAsks, Vec<u32>)>,
 }
 
 impl<'a> Driver<'a> {
@@ -470,6 +482,9 @@ impl<'a> Driver<'a> {
             auto_choice: choice::AutoChoiceSnap::default(),
             picked: Vec::new(),
             library: library::State::default(),
+            order: None,
+            held: None,
+            counting: None,
         })
     }
 

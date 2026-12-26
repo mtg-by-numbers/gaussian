@@ -262,6 +262,30 @@ impl Driver<'_> {
             })
     }
 
+    /// Before a pass that an `assign` follows: the damage divisions with one
+    /// recipient, which the engine deals without a question (CR 510.1c), and
+    /// the step they are read in.
+    pub(super) fn forced_before_pass(&mut self) -> Result<Option<(u32, ForcedStep)>, Refusal> {
+        if !self.next_is_assign() {
+            return Ok(None);
+        }
+        Ok(Some((self.eng.step_no(), self.snapshot_forced_assigns()?)))
+    }
+
+    /// Keeps them for that `assign` when the pass dealt the damage.
+    pub(super) fn keep_forced(&mut self, forced: Option<(u32, ForcedStep)>) -> Result<(), Refusal> {
+        let Some((step, forced)) = forced else {
+            return Ok(());
+        };
+        if self.eng.step_no() != step
+            && self.read()?.step == "damage"
+            && self.combat_division()?.is_none()
+        {
+            self.forced_assigns = Some(forced);
+        }
+        Ok(())
+    }
+
     fn pass_to_damage(&mut self, source: &str) -> Result<DamageStop, Refusal> {
         let mut saw_combat = false;
         for _ in 0..PASSES {

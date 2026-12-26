@@ -5,7 +5,7 @@
 
 use super::Driver;
 use crate::dsl::Arg;
-use crate::run::engine::PendingChoice;
+use crate::run::engine::{PendingChoice, ckind};
 use gx_core::legal::operand::OBJECT_BASE;
 use gx_oracle::vizier::Refusal;
 
@@ -17,6 +17,20 @@ fn slot_of(p: &PendingChoice, code: u32) -> Option<usize> {
         code.checked_sub(OBJECT_BASE)
     };
     slot.and_then(|s| usize::try_from(s).ok())
+}
+
+/// Whether `p` asks what a permanent enters as a copy of (CR 614.12a, 707.9):
+/// `0` for none, then objects. A list of creature types counts on from `0`.
+pub(super) fn copies_on_entry(p: &PendingChoice) -> bool {
+    p.topic == "plain"
+        && p.ckind == Some(ckind::ENTRY)
+        && matches!(p.choices.as_slice(), [0, of @ ..] if !of.is_empty()
+            && of.iter().all(|&c| c >= OBJECT_BASE))
+}
+
+/// Whether `p` offers the object in `slot`.
+pub(super) fn offers(p: &PendingChoice, slot: usize) -> bool {
+    p.choices.iter().any(|&c| slot_of(p, c) == Some(slot))
 }
 
 impl Driver<'_> {
@@ -33,11 +47,12 @@ impl Driver<'_> {
     /// The choices of an object pick in the suite's order; `None` when `p`
     /// is no pick of objects alone.
     pub(super) fn suite_order(&mut self, p: &PendingChoice) -> Option<Vec<u32>> {
-        if !matches!(p.topic, "permanent" | "hand" | "library") || p.options.is_some() {
+        let copy = copies_on_entry(p);
+        if !copy && !matches!(p.topic, "permanent" | "hand" | "library") || p.options.is_some() {
             return None;
         }
         let mut rows = Vec::with_capacity(p.choices.len());
-        for &code in &p.choices {
+        for &code in &p.choices[usize::from(copy)..] {
             let slot = slot_of(p, code)?;
             let alias = self.state_alias(slot);
             rows.push((alias.is_none(), alias, slot, code));

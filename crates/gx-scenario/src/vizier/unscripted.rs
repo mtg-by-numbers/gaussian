@@ -6,6 +6,7 @@
 
 use super::Driver;
 use super::drive::PASSES;
+use crate::dsl::{Arg, Verb};
 use crate::run::engine::PaymentPending;
 use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::case::{Act, PickList, Target};
@@ -18,7 +19,7 @@ impl Driver<'_> {
             let PaymentPending::Ask(seat) = self.pay_state()? else {
                 return Ok(());
             };
-            if self.pay.is_some() || self.later(at).next().is_some_and(may_answer) {
+            if self.pay.is_some() || self.answered_next(at, usize::from(seat)) {
                 return Ok(());
             }
             self.pay_ask(at, usize::from(seat))?;
@@ -26,9 +27,23 @@ impl Driver<'_> {
         Ok(())
     }
 
-    /// Before a choice of `by`'s that names an object, a player or a number
+    /// Whether the case answers the payment asked of `seat` next, perhaps
+    /// after mana abilities of theirs (CR 605.3a).
+    fn answered_next(&self, at: usize, seat: usize) -> bool {
+        let mut next = self.later(at);
+        match next.next() {
+            Some(Act::Activate { by, .. }) if *by == seat => next
+                .find(|a| !matches!(a, Act::Activate { by, .. } if *by == seat))
+                .is_some_and(|a| matches!(a, Act::Payment { .. } | Act::Cancel(_))),
+            Some(a) => may_answer(a),
+            None => false,
+        }
+    }
+
+    /// Before a choice of `by`'s that names an object or a player
     /// while a payment is asked of them: the choice answers what follows the
-    /// payment, so that is made first (CR 118.12, 603.12).
+    /// payment, so that is made first (CR 118.12, 603.12). So is a cost
+    /// whose object the choice names. A yes to paying life is the case's own.
     pub(super) fn pay_before_answer(&mut self, at: usize, a: &Act) -> Result<(), Refusal> {
         let (by, one) = match a {
             Act::Choose { by, value } => (*by, Some(value)),
@@ -40,7 +55,6 @@ impl Driver<'_> {
                 [one] => (*by, Some(one)),
                 _ => (*by, None),
             },
-            Act::ChooseNumber { by, .. } => (*by, None),
             _ => return Ok(()),
         };
         if at == 0 || !self.pay_ask_for(by)? {
@@ -52,12 +66,28 @@ impl Driver<'_> {
         {
             return Ok(());
         }
+        if !self.asks_mana(by) && !self.yes_asks_more(by) {
+            return Ok(());
+        }
         self.pay_ask(at - 1, by)
+    }
+
+    /// Whether a yes to the payment asked of `by` goes on to its mana.
+    #[cold]
+    #[inline(never)]
+    fn asks_mana(&self, by: usize) -> bool {
+        self.probe().is_some_and(|mut probe| {
+            probe.pay_apart(by).is_ok()
+                && probe
+                    .apply(by, Verb::Choose, vec![Arg::Word("yes".into())])
+                    .is_ok()
+                && matches!(probe.pay_state(), Ok(PaymentPending::Window { .. }))
+        })
     }
 
     fn names_asker(&mut self, t: &Target) -> Result<bool, Refusal> {
         match self.target(t)? {
-            crate::dsl::Arg::Handle(h) => self.yes_no_accepts(&h),
+            Arg::Handle(h) => self.yes_no_accepts(&h),
             _ => Ok(false),
         }
     }

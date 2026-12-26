@@ -331,10 +331,27 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   (CR 707.10c), `payment auto` after a `begin_cast` already paid does nothing, and a payment by
   hand takes a remaining cost leg that has one possible object (CR 601.2h);
 - a payment an action opens (CR 118.12) that the next action answers with no payment line, cancel or
-  choice is made, as `payment auto` makes it; a choice that names an object or a number makes it first,
-  since it answers what follows the payment (CR 603.12);
+  choice is made, as `payment auto` makes it; a choice that names an object makes a payment of
+  mana first, since it answers what follows the payment (CR 603.12); so does one that names the
+  object of the cost itself, and a yes to paying life the case says itself;
 - a list answers one target word: with another list of the same player next, the ability's next word
   waits for it, and without one it is left unchosen (CR 601.2c, 603.3d);
+- the block of an activation is held and each part given to its own question, whatever the order the
+  engine asks in: modes, colours, target groups, shares, costs (CR 602.2b, 601.2b-h); a named cost object
+  the engine never asks for is illegal unless it is the source itself; a mode number of "in any
+  combination of colours" is one combination (CR 605.3b);
+- a mandatory pick with one candidate, and the one candidate after a `true` of the same player, is
+  taken; the card the case then names must be it (CR 608.2d, 701.39a); one card left to order must be the
+  card named (CR 401.4);
+- naming the new target of a spell is the yes to changing it (CR 115.7), and naming a card that only a
+  later way of paying takes is no to the ways before it; a number at such a payment is the way, and
+  `false` is no to every way (CR 118.12a); payment lines at "any number of times" give the amount they pay
+  exactly (CR 107.3, 118.12);
+- "a Forest card and a Plains card" takes one list for each description (CR 701.23a); a mode is named as
+  often as it is chosen (CR 700.2d); a replacement is numbered in the engine's order (CR 616.1), what to
+  enter as a copy of from 1, and `[]` is no copy (CR 707.9);
+- an order of several triggers is held while each asks its targets, and the next is put after them
+  (CR 603.3b, 603.3d);
 - the objects on offer are numbered from 1, the cards of `state` by alias and then what the game
   created; the number after the last ends an optional pick, and any other is illegal (CR 608.2d);
 - colours and printed options are numbered from 1; after each of "one or more" the word `true` leaves

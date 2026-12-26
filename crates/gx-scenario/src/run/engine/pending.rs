@@ -75,6 +75,8 @@ pub enum ActionProbe {
 pub mod ckind {
     /// An entry colour choice (CR 105.1, 614.12).
     pub const COLOUR: u8 = gx_core::control::choose::kind::COLOUR;
+    /// An entry choice of a creature type or of what to copy (CR 614.12a).
+    pub const ENTRY: u8 = gx_core::control::choose::kind::TYPE;
     /// A two-word entry choice, riot's among them (CR 702.136a).
     pub const WORD: u8 = gx_core::control::choose::kind::WORD;
     /// An option list (`ChooseOne`, CR 700.2a, 608.2d).

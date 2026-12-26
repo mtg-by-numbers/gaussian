@@ -98,6 +98,17 @@ impl Driver<'_> {
         }
     }
 
+    /// `variables x = N`: an amount as it stands (CR 107.3), else a number.
+    pub(super) fn choose_amount(&mut self, by: usize, n: i64) -> Result<(), Refusal> {
+        let paid = self
+            .pending_choice()?
+            .is_some_and(|p| p.options == Some(Options::Payment));
+        if paid {
+            return self.apply(by, Verb::Choose, vec![Arg::Int(n)]);
+        }
+        self.choose_number(by, n)
+    }
+
     /// `choose for $x choice 0 = N` (CR 105.1, 616.1, 700.2a, 702.136a).
     pub(super) fn choose_number(&mut self, by: usize, n: i64) -> Result<(), Refusal> {
         let Some(p) = self.pending_choice()? else {
@@ -106,6 +117,32 @@ impl Driver<'_> {
             }
             return self.apply(by, Verb::Choose, vec![Arg::Int(n)]);
         };
+        if let Some(n) = usize::try_from(n - 1).ok()
+            && self.pay_ask_for(by)?
+        {
+            return self.choose_leg(by, n);
+        }
+        if self.names_the_pick_next(by, &p)? {
+            return Ok(());
+        }
+        // A replacement is numbered by its place among those offered (CR 616.1),
+        // "pay one or more" with paying nothing first (CR 107.14, 608.2d).
+        if p.topic == "replacement" || (p.options == Some(Options::Payment) && p.done) {
+            let i = usize::try_from(n - 1).ok();
+            let answer = match i {
+                Some(0) if p.done => Some(Arg::Word("done".into())),
+                Some(i) => p
+                    .choices
+                    .get(i - usize::from(p.done))
+                    .map(|&c| Arg::Int(i64::from(c))),
+                None => None,
+            };
+            let answer = answer.ok_or_else(|| Refusal::illegal(format!("no option {n}")))?;
+            return self.apply(by, Verb::Choose, vec![answer]);
+        }
+        if let Some(code) = self.colour_of_option(&p, n)? {
+            return self.apply(by, Verb::Choose, vec![Arg::Int(code)]);
+        }
         if let Some((answer, slot)) = self.object_ordinal(&p, n)? {
             self.apply(by, Verb::Choose, vec![answer])?;
             self.note_explicit_slots(slot.as_slice());
@@ -115,8 +152,39 @@ impl Driver<'_> {
             Numbering::OneBased if n < 1 => Err(Refusal::illegal("a number counts from 1")),
             Numbering::OneBased => self.apply(by, Verb::Choose, vec![Arg::Int(n - 1)]),
             Numbering::Verbatim => self.apply(by, Verb::Choose, vec![Arg::Int(n)]),
+            // "As this enters, choose" one of two words is no count: it is numbered.
+            Numbering::Counters if n > 1 && !self.counts_or_pays(by) => {
+                self.apply(by, Verb::Choose, vec![Arg::Int(n - 1)])
+            }
             Numbering::Counters => self.riot_counters(by, n),
         }
+    }
+
+    /// Whether the open question of two words is a riot with another after it
+    /// (CR 702.136b), or a land's "you may pay or reveal, or it enters tapped"
+    /// (CR 614.12a), whose second number is the paying the engine lists first.
+    #[cold]
+    #[inline(never)]
+    fn counts_or_pays(&self, by: usize) -> bool {
+        self.probe().is_some_and(|mut probe| {
+            let before = probe.lands();
+            probe.apply(by, Verb::Choose, vec![Arg::Int(0)]).is_ok()
+                && (probe.lands() > before
+                    || matches!(probe.pending_choice(), Ok(Some(p)) if numbering(&p) == Numbering::Counters))
+        })
+    }
+
+    fn lands(&mut self) -> usize {
+        self.read().map_or(0, |r| {
+            let there = r
+                .zones
+                .iter()
+                .filter(|z| z.0 == crate::dsl::Zone::Battlefield);
+            there
+                .flat_map(|z| &z.2)
+                .filter(|o| o.types & (1 << 8) != 0) // land
+                .count()
+        })
     }
 
     /// Answers each pending riot choice in turn: the first `n` take the
@@ -135,18 +203,36 @@ impl Driver<'_> {
         }
     }
 
+    /// What `true` or `false` does at a list whose picks are the case's own
+    /// answers: `Some(None)` leaves it open, `Some(answer)` gives that answer;
+    /// `None` when the word means something else there.
+    fn word_leaves_or_ends(&self, by: usize, word: &str, p: &PendingChoice) -> Option<Option<Arg>> {
+        let (yes, no) = (
+            word.eq_ignore_ascii_case("true"),
+            word.eq_ignore_ascii_case("false"),
+        );
+        // After each of "one or more" options: `true` leaves the next to the
+        // case's next number, `false` is `DONE` (CR 608.2d). An optional pick
+        // ("you may discard a card") is one list with `DONE`, the same.
+        let ends = p.options == Some(Options::SomeOf) || (p.done && is_pick_list(p));
+        if ends && yes {
+            return Some(None);
+        }
+        if ends && no && p.done {
+            return Some(Some(Arg::Word("done".into())));
+        }
+        // "Discard two unless you discard a creature card": with no such card
+        // the engine offers no other way, so declining it changes nothing
+        // and the case's next answers name the cards (CR 118.12a, 608.2d).
+        let forced = p.topic == "hand" && !p.done && p.required > 1;
+        (forced && no && self.next_chooses(by)).then_some(None)
+    }
+
     /// `choose for $x choice 0 = <word>`.
     pub(super) fn choose_word(&mut self, at: usize, by: usize, word: &str) -> Result<(), Refusal> {
         if let Some(p) = self.pending_choice()? {
-            // After each of "one or more" options: `true` leaves the next to
-            // the case's next number, `false` is `DONE` (CR 608.2d).
-            if p.options == Some(Options::SomeOf) {
-                if word.eq_ignore_ascii_case("true") {
-                    return Ok(());
-                }
-                if p.done && word.eq_ignore_ascii_case("false") {
-                    return self.apply(by, Verb::Choose, vec![Arg::Word("done".into())]);
-                }
+            if let Some(done) = self.word_leaves_or_ends(by, word, &p) {
+                return done.map_or(Ok(()), |a| self.apply(by, Verb::Choose, vec![a]));
             }
             if self.three_way_word(at, by, word, &p)? {
                 return Ok(());
@@ -157,17 +243,13 @@ impl Driver<'_> {
             if let Some(c) = replacement_answer(&p, word) {
                 return self.apply(by, Verb::Choose, vec![Arg::Int(i64::from(c))]);
             }
-            // An optional pick ("you may discard a card") is one pick list
-            // with `DONE`: `false` is `DONE`, `true` leaves the pick to the
-            // fixture's next answer (CR 608.2d).
-            if p.done && is_pick_list(&p) {
-                if word.eq_ignore_ascii_case("false") {
-                    return self.apply(by, Verb::Choose, vec![Arg::Word("done".into())]);
-                }
-                if word.eq_ignore_ascii_case("true") {
-                    return Ok(());
-                }
-            }
+        }
+        if word.eq_ignore_ascii_case("false") && self.pay_ask_for(by)? && !self.next_chooses(by) {
+            // No to a payment is no to each way of making it (CR 118.12a).
+            return self.decline_every_leg(by);
+        }
+        if word.eq_ignore_ascii_case("true") && self.later_leg(at, by)? {
+            self.apply(by, Verb::Choose, vec![Arg::Word("no".into())])?;
         }
         self.apply(by, Verb::Choose, vec![word_arg(word)])
     }
@@ -250,7 +332,7 @@ pub(super) struct AutoChoiceSnap {
     resolutions: u32,
     pub(super) plus_one: BTreeMap<String, u32>,
     pub(super) consumed_slots: Vec<usize>,
-    explicit_slots: Vec<usize>,
+    pub(super) explicit_slots: Vec<usize>,
     empty_consumed: u8,
     apnap_consumed: u8,
     /// The regeneration shields before the last action that is not an answer.
@@ -353,7 +435,8 @@ impl Driver<'_> {
         }
         if let [Target::Object(alias)] = named
             && (self.consume_singleton_army(by, &read, alias)
-                || self.consume_sole_manifest(by, &read, alias))
+                || self.consume_sole_manifest(by, &read, alias)
+                || self.consume_sole_bolster(by, &read, alias))
         {
             return Ok(true);
         }
@@ -506,6 +589,18 @@ impl Driver<'_> {
                 .collect(),
             _ => Vec::new(),
         };
+        if !ordered && self.pending_choice()?.is_some_and(|p| p.mode) {
+            let copies = self.mode_copies()?;
+            if copies != 0 {
+                for &o in ordinals {
+                    self.pick_mode(by, o, copies)?;
+                }
+                if self.pending_choice()?.is_some_and(|p| p.mode && p.done) {
+                    self.apply(by, Verb::Choose, vec![Arg::Word("done".into())])?;
+                }
+                return Ok(());
+            }
+        }
         let word = if ordered {
             "ordered-ordinals"
         } else {
@@ -669,6 +764,16 @@ impl Driver<'_> {
                 {
                     return Ok(());
                 }
+                if targets.is_empty()
+                    && self
+                        .pending_choice()?
+                        .is_some_and(|p| super::ordinals::copies_on_entry(&p))
+                {
+                    return self.apply(by, Verb::Choose, vec![Arg::Int(0)]);
+                }
+                if self.search_by_parts(at, by, picks)? {
+                    return Ok(());
+                }
                 self.choose_targets(by, targets, false)
             }
             PickList::Ordinals(ordinals) => self.apply_choose_ordinals(by, ordinals, false),
@@ -678,9 +783,13 @@ impl Driver<'_> {
     /// `choose for $x choice 0 = ordered [...]` (CR 603.3b, 608.2d).
     pub(super) fn choose_ordered(&mut self, by: usize, picks: &PickList) -> Result<(), Refusal> {
         match picks {
+            PickList::Targets(targets) if self.left_in_library(targets)? => Ok(()),
             PickList::Targets(targets) => self.choose_targets(by, targets, true),
             PickList::Ordinals(ordinals) => {
                 let ordinals = self.trigger_ordinals(ordinals)?;
+                if self.order_waiting(by, &ordinals)? {
+                    return Ok(());
+                }
                 self.apply_choose_ordinals(by, &ordinals, true)
             }
         }
@@ -689,7 +798,7 @@ impl Driver<'_> {
     /// Answers a pick list of targets or objects: at `Topic::YesNo`, an empty
     /// list declines (`no`) and a non-empty list answers `yes` first, then
     /// feeds any follow-up cost-stage or pick-list choice (CR 118.12, 608.2d).
-    fn choose_targets(
+    pub(super) fn choose_targets(
         &mut self,
         by: usize,
         targets: &[Target],

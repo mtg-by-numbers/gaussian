@@ -35,6 +35,12 @@ fn names(a: &Act, code: u32) -> bool {
     matches!(target, Some(Target::Player(p)) if u32::try_from(*p) == Ok(code))
 }
 
+/// Whether `a` is an answer that names objects or players.
+fn names_one(a: &Act) -> bool {
+    matches!(a, Act::Choose { .. })
+        || matches!(a, Act::ChooseMany { picks: PickList::Targets(ts), .. } if !ts.is_empty())
+}
+
 impl Driver<'_> {
     /// Before `a`: the open questions the case does not answer because they
     /// have one outcome. A sole opponent to choose (CR 701.30b, 700.3); a
@@ -69,6 +75,18 @@ impl Driver<'_> {
         {
             return Ok(Some(Arg::Int(i64::from(code))));
         }
+        if let Some(one) = self.sole_pick(a, p)? {
+            return Ok(Some(one));
+        }
+        // The exerted attackers come in one list; a single answer after it is
+        // for what exerting did (CR 508.1g, 701.43d, 603.12).
+        if p.exert.is_some() && matches!(a, Act::Choose { .. }) && self.after_a_list() {
+            return Ok(Some(Arg::Word("no".into())));
+        }
+        // "Up to N targets" with some named is closed by the next action (CR 601.2c).
+        if p.topic == "target" && p.done && !answers(a) && self.before().is_some_and(names_one) {
+            return Ok(Some(Arg::Word("done".into())));
+        }
         if p.splice && p.done && !answers(a) {
             return Ok(Some(Arg::Word("done".into())));
         }
@@ -82,6 +100,53 @@ impl Driver<'_> {
             return Ok(Some(Arg::Word("no".into())));
         }
         Ok(None)
+    }
+
+    /// The one object on offer, when `a` answers something else: a pick that
+    /// has to be made (CR 101.3, 118.12), or one the case has said yes to
+    /// (CR 608.2d). An optional pick nobody spoke of stays open.
+    fn sole_pick(&mut self, a: &Act, p: &PendingChoice) -> Result<Option<Arg>, Refusal> {
+        let &[code] = p.choices.as_slice() else {
+            return Ok(None);
+        };
+        let Some((seat, _)) = self.read()?.decision else {
+            return Ok(None);
+        };
+        let object = p.ckind == Some(ckind::OBJECT) || p.ckind.is_none();
+        let asked = match p.topic {
+            "permanent" if object => !p.done || self.said_yes(seat),
+            "library" => p.done && self.said_yes(seat),
+            _ => false,
+        };
+        let named = match a {
+            Act::Choose { value, .. } => std::slice::from_ref(value),
+            Act::ChooseMany {
+                picks: PickList::Targets(ts),
+                ..
+            } if !ts.is_empty() => ts.as_slice(),
+            // A list, a number or a word is this question's own answer.
+            _ if answers(a) => return Ok(None),
+            _ => &[],
+        };
+        let slots = self.object_slots(named);
+        let here = slots.iter().any(|&s| super::ordinals::offers(p, s));
+        Ok((asked && !here).then(|| Arg::Int(i64::from(code))))
+    }
+
+    fn before(&self) -> Option<&Act> {
+        self.case.actions[..self.at]
+            .iter()
+            .rfind(|a| !matches!(a, Act::Checkpoint | Act::AssertReplay))
+    }
+
+    /// Whether the case's last action was a yes of `seat`'s.
+    fn said_yes(&self, seat: u8) -> bool {
+        matches!(self.before(), Some(Act::ChooseWord { by, word })
+            if *by == usize::from(seat) && word.eq_ignore_ascii_case("true"))
+    }
+
+    fn after_a_list(&self) -> bool {
+        matches!(self.before(), Some(Act::ChooseMany { .. }))
     }
 
     /// Whether `yes` and `no` at the open question leave the same state: two

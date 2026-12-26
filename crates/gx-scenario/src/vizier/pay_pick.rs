@@ -5,7 +5,6 @@
 use super::Driver;
 use super::drive::PASSES;
 use crate::dsl::{Arg, Verb};
-use crate::run::engine::Options;
 use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::case::{Act, Payment, Target};
 
@@ -127,59 +126,31 @@ impl Driver<'_> {
         Ok(())
     }
 
-    /// Puts the activation's targets into `args`, unless it is modal: a modal
-    /// ability poses its modes before its targets (CR 602.2b), so those come
-    /// back to be answered after it ([`Self::answer_activation`]).
+    /// Puts the activation's targets into `args`, unless it is modal, leaves a
+    /// target word empty or divides an amount: its modes come before its
+    /// targets (CR 602.2b) and its shares after them (CR 601.2d), so those come
+    /// back to be answered after it ([`super::held`]), one entry an answer.
     pub(super) fn activation_targets(
         &mut self,
         targets: &[Target],
-        modes: &[u32],
+        groups: &[usize],
+        apart: bool,
         args: &mut Vec<Arg>,
-    ) -> Result<Vec<Arg>, Refusal> {
+    ) -> Result<Vec<Vec<Arg>>, Refusal> {
         let targs = self.target_args(targets)?;
-        if modes.is_empty() {
+        if !apart && !groups.contains(&0) {
             args.extend(targs);
             return Ok(Vec::new());
         }
-        Ok(targs)
-    }
-
-    fn asks_one_of(&mut self) -> Result<bool, Refusal> {
-        let asked = self.pending_choice()?;
-        Ok(asked.is_some_and(|p| p.options == Some(Options::OneOf)))
-    }
-
-    /// The modes (one-based, CR 700.2) and then the targets (CR 601.2c) a case
-    /// names for the activation just made, as the engine poses them.
-    pub(super) fn answer_activation(
-        &mut self,
-        by: usize,
-        modes: &[u32],
-        late: &[Arg],
-    ) -> Result<(), Refusal> {
-        for (i, m) in modes.iter().enumerate() {
-            if self
-                .pending_choice()?
-                .is_some_and(|p| p.topic == "announce")
-            {
-                self.apply(by, Verb::Choose, vec![Arg::Int(i64::from(*m) - 1)])?;
-                continue;
+        let mut late: Vec<Vec<Arg>> = targs.chunks(2).map(<[Arg]>::to_vec).collect();
+        let mut at = 0;
+        for &n in groups {
+            if n == 0 {
+                late.insert(at, vec![Arg::Word("done".into())]);
             }
-            // The colour of a mana ability, asked as it resolves (CR 605.3b): once
-            // for each mana of "any combination", all of which take the last one named.
-            while self.asks_one_of()? {
-                self.choose_number(by, i64::from(*m))?;
-                if i + 1 < modes.len() {
-                    break;
-                }
-            }
+            at += n.max(1);
         }
-        for t in late.chunks(2) {
-            if self.pending_choice()?.is_some_and(|p| p.topic == "target") {
-                self.apply(by, Verb::Choose, t.to_vec())?;
-            }
-        }
-        Ok(())
+        Ok(late)
     }
 }
 

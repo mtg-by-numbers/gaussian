@@ -38,6 +38,7 @@ mod follow;
 mod lists;
 mod may;
 mod meld;
+mod mode_copies;
 mod mutant;
 mod observe;
 mod ops;

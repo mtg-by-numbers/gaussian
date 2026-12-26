@@ -548,7 +548,7 @@ impl Driver<'_> {
                 }
                 CP::Mode if mi < sp.len() => {
                     mi += 1;
-                    self.pick(by, Arg::Int(i64::from(sp[mi - 1]) - 1))?;
+                    self.pick_open_mode(by, sp[mi - 1])?;
                 }
                 CP::Flex => self.pick_flex(at, by)?,
                 CP::X => match xl.take() {

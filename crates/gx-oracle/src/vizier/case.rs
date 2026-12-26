@@ -121,8 +121,12 @@ pub enum Act {
         /// otherwise the created token).
         creating: Option<String>,
         targets: Vec<Target>,
+        /// The size of each `target_group`, in order (empty for `targeting`).
+        groups: Vec<usize>,
         /// `mode_group N = [mode K]`: the modes picked, one-based (CR 700.2).
         modes: Vec<u32>,
+        /// `divisions N = [3, 2]`: each target's share of a divided amount (CR 601.2d).
+        divisions: Vec<u32>,
         costs: Vec<(&'static str, String)>,
         producing: Option<String>,
         x: Option<u32>,

@@ -26,7 +26,12 @@ pub(super) fn is_choose_list(args: &[Arg]) -> bool {
         [Arg::Word(w), ..]
             if matches!(
                 w.as_str(),
-                "list" | "word-list" | "ordinals" | "ordered-list" | "ordered-ordinals"
+                "list"
+                    | "word-list"
+                    | "ordinals"
+                    | "ordered-list"
+                    | "ordered-ordinals"
+                    | "ordered-next"
             ) =>
         {
             true
@@ -40,7 +45,7 @@ pub(super) fn is_choose_list(args: &[Arg]) -> bool {
 pub(super) fn is_ordered_choose(args: &[Arg]) -> bool {
     matches!(
         args.first(),
-        Some(Arg::Word(w)) if w == "ordered-list" || w == "ordered-ordinals"
+        Some(Arg::Word(w)) if w == "ordered-list" || w == "ordered-ordinals" || w == "ordered-next"
     )
 }
 
@@ -494,10 +499,12 @@ impl<G: Layout> Game<G> {
             )));
         }
         if dec.kind == ctl::DecisionKind::TriggerOrder {
-            return Ok((
-                self.trigger_order_answers(&dec, ordered, ordinals, items)?,
-                None,
-            ));
+            let mut answers = self.trigger_order_answers(&dec, ordered, ordinals, items)?;
+            // The next one alone: its targets come before the one after it.
+            if matches!(a.args.first(), Some(Arg::Word(w)) if w == "ordered-next") {
+                answers.truncate(1);
+            }
+            return Ok((answers, None));
         }
         if dec.kind != ctl::DecisionKind::Choose
             || matches!(dec.topic, ctl::Topic::YesNo | ctl::Topic::Mana)
@@ -639,7 +646,9 @@ fn parse_list_args(args: &[Arg]) -> (bool, bool, &[Arg]) {
         [Arg::Word(w), rest @ ..] if w == "list" || w == "word-list" => (false, false, rest),
         [Arg::Word(w), rest @ ..] if w == "ordinals" => (false, true, rest),
         [Arg::Word(w), rest @ ..] if w == "ordered-list" => (true, false, rest),
-        [Arg::Word(w), rest @ ..] if w == "ordered-ordinals" => (true, true, rest),
+        [Arg::Word(w), rest @ ..] if w == "ordered-ordinals" || w == "ordered-next" => {
+            (true, true, rest)
+        }
         rest => (false, false, rest),
     }
 }
