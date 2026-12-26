@@ -11,6 +11,9 @@
 use super::*;
 use crate::control::question::packed::window::{Does, Window};
 
+mod free;
+use free::Free;
+
 /// What a window's list came to.
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Told {
@@ -30,6 +33,70 @@ impl Told {
     }
 }
 
+/// The search can't be asked about the payment.
+struct Unread;
+
+/// Who says whether an answer leaves a way to pay: one count for the window ([`Free`]), and the search only
+/// for what that does not know. The board is read when the search is first asked.
+struct Asking {
+    f: FrameRef,
+    seat: u8,
+    free: Free,
+    w: Option<Window>,
+}
+
+impl Asking {
+    fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        f: FrameRef,
+        seat: u8,
+    ) -> Result<Self, StepError> {
+        cx.pull(ViewId::SbaCand)?;
+        let free = Free::read(cx, f, seat)?;
+        Ok(Self {
+            f,
+            seat,
+            free,
+            w: None,
+        })
+    }
+
+    /// Whether `does` leaves a way to pay; `None` where the older tests say it.
+    fn after<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        does: Does,
+    ) -> Result<Option<bool>, Unread> {
+        if self.free.takes(cx, does) {
+            #[cfg(debug_assertions)]
+            free::holds(cx, self.f, self.seat, does).map_err(|_| Unread)?;
+            return Ok(Some(true));
+        }
+        if self.w.is_none() {
+            self.w = Window::read(cx, self.f).ok();
+        }
+        Ok(self.w.as_mut().ok_or(Unread)?.after(cx, does))
+    }
+
+    /// Whether the window lists `does`, and whether that surely leaves a way to pay.
+    fn lists<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        does: Does,
+    ) -> Result<Result<(bool, Option<bool>), Unread>, StepError> {
+        let Ok(known) = self.after(cx, does) else {
+            return Ok(Err(Unread));
+        };
+        let (f, seat) = (self.f, self.seat);
+        let listed = match (known, does) {
+            (Some(yes), _) => yes,
+            (None, Does::Mana(slot, i)) => super::before::lists(cx, f, seat, (slot, i))?,
+            (None, _) => super::before::helps(cx, f, seat, matches!(does, Does::Delve))?,
+        };
+        Ok(Ok((listed, known)))
+    }
+}
+
 /// Gives `on` every answer to the window of frame `f` that leaves a way to pay, in the order of the list,
 /// until it says stop, and whether it surely does; `None` where the search can't be asked about the payment.
 /// The last ones, the permanents that help and the cards that pay, are one answer each.
@@ -39,17 +106,21 @@ pub(super) fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     seat: u8,
     on: &mut dyn FnMut(u32, bool) -> bool,
 ) -> Result<Option<Told>, StepError> {
-    cx.pull(ViewId::SbaCand)?;
-    let Ok(mut w) = Window::read(cx, f) else {
-        return Ok(None);
-    };
-    let (mut told, mut go_on) = (Told::default(), true);
-    told.fees = w.fees();
-    activate::each_mana(cx, seat, |cx, (slot, i)| {
-        let known = w.after(cx, Does::Mana(slot, i));
-        let listed = match known {
-            Some(yes) => yes,
-            None => super::before::lists(cx, f, seat, (slot, i))?,
+    let mut asking = Asking::of(cx, f, seat)?;
+    all(cx, &mut asking, on)
+}
+
+/// [`each`] of the window that `asking` is about.
+fn all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    asking: &mut Asking,
+    on: &mut dyn FnMut(u32, bool) -> bool,
+) -> Result<Option<Told>, StepError> {
+    let (mut told, mut read, mut go_on) = (Told::default(), true, true);
+    activate::each_mana(cx, asking.seat, |cx, (slot, i)| {
+        let Ok((listed, known)) = asking.lists(cx, Does::Mana(slot, i))? else {
+            read = false;
+            return Ok(false);
         };
         if listed {
             told.note(known);
@@ -57,31 +128,30 @@ pub(super) fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         }
         Ok(go_on)
     })?;
-    if go_on {
-        help(cx, f, seat, (&mut w, &mut told), on)?;
+    if read && go_on {
+        read = help(cx, asking, &mut told, on)?;
     }
-    Ok(Some(told))
+    told.fees = asking.w.as_ref().is_some_and(Window::fees);
+    Ok(read.then_some(told))
 }
 
-/// [`each`] of the permanents that help to pay and the cards that do, each an answer of its own.
+/// [`each`] of the permanents that help to pay and the cards that do, each an answer of its own; `false`
+/// where the search can't be asked about the payment.
 fn help<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    seat: u8,
-    (w, told): (&mut Window, &mut Told),
+    asking: &mut Asking,
+    told: &mut Told,
     on: &mut dyn FnMut(u32, bool) -> bool,
-) -> Result<(), StepError> {
+) -> Result<bool, StepError> {
     let mut help = [0u32; 2];
     let mut sink = Sink::head(&mut help);
-    helps(cx, f, seat, None, &mut sink)?;
+    helps(cx, asking.f, asking.seat, None, &mut sink)?;
     let n = (sink.count() as usize).min(help.len());
     for &c in help.get(..n).unwrap_or(&[]) {
         let delve = super::super::cast::delve::is_code(c);
         let does = if delve { Does::Delve } else { Does::Help };
-        let known = w.after(cx, does);
-        let listed = match known {
-            Some(yes) => yes,
-            None => super::before::helps(cx, f, seat, delve)?,
+        let Ok((listed, known)) = asking.lists(cx, does)? else {
+            return Ok(false);
         };
         if listed {
             told.note(known);
@@ -90,7 +160,7 @@ fn help<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
         }
     }
-    Ok(())
+    Ok(true)
 }
 
 /// The answer that activates ability `i` of the permanent in `slot`.
@@ -149,7 +219,17 @@ pub(super) fn stuck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     f: FrameRef,
     seat: u8,
 ) -> Result<Option<bool>, StepError> {
-    let told = each(cx, f, seat, &mut |_, sure| !sure)?;
+    let mut asking = Asking::of(cx, f, seat)?;
+    if asking.free.stands() {
+        // What pays then costs no mana itself.
+        #[cfg(debug_assertions)]
+        assert!(
+            all(cx, &mut asking, &mut |_, sure| !sure)?.is_none_or(|t| t.pays || t.maybe),
+            "a payment said to stand has no answer"
+        );
+        return Ok(Some(false));
+    }
+    let told = all(cx, &mut asking, &mut |_, sure| !sure)?;
     Ok(told.and_then(|t| match (t.pays, t.maybe) {
         (true, _) => (!t.fees).then_some(false),
         (false, true) => None,
@@ -165,8 +245,30 @@ pub(super) fn lists<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     seat: u8,
     action: u32,
 ) -> Result<Option<bool>, StepError> {
+    let mut asking = Asking::of(cx, f, seat)?;
+    if class_of(action) == class::MANA {
+        // As a rule it is one of the list, and nothing else has to be asked about.
+        let (slot, i) = activate::split(arg_of(action));
+        let ready = activate::pays_by(cx, seat, (slot, i))?;
+        #[cfg(debug_assertions)]
+        {
+            let mut there = false;
+            activate::each_mana(cx, seat, |_, at| {
+                there |= at == (slot, i);
+                Ok(!there)
+            })?;
+            assert_eq!(ready, there, "one ability of the list, asked for alone");
+        }
+        if ready {
+            match asking.lists(cx, Does::Mana(slot, i))? {
+                Ok((true, _)) => return Ok(Some(true)),
+                Ok((false, _)) => {}
+                Err(Unread) => return Ok(None),
+            }
+        }
+    }
     let (mut mine, mut any) = (false, false);
-    let told = each(cx, f, seat, &mut |c, _| {
+    let told = all(cx, &mut asking, &mut |c, _| {
         (mine, any) = (mine || c == action, true);
         !mine
     })?;

@@ -326,21 +326,43 @@ pub(in crate::control) fn each_mana<
         while want != 0 {
             let i = want.trailing_zeros() as u8;
             want &= want - 1;
-            let prog = cx.env.derive.prog;
-            let Some(ab) = super::ability_of(cx.g, &*cx.d, prog, slot, i) else {
-                break;
-            };
-            let bare = gx_prog::spell::Ability { cost: [0; 8], ..ab };
-            let held = room::short(cx.g) && room::withholds(&ab);
-            if !ab.mana || held || !super::try_ready(cx, seat, slot, &bare, true)? {
-                continue;
-            }
-            if !on(cx, (slot, i))? {
+            if ready_to_pay(cx, seat, (slot, i))? && !on(cx, (slot, i))? {
                 return Ok(false);
             }
         }
         Ok(true)
     })
+}
+
+/// Whether [`each_mana`] gives ability `i` of the permanent in `slot`.
+pub(in crate::control) fn pays_by<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, i): (u16, u8),
+) -> Result<bool, StepError> {
+    let want = super::walk::wanted(cx, seat, true, slot)?;
+    Ok(want.checked_shr(i.into()).unwrap_or(0) & 1 != 0 && ready_to_pay(cx, seat, (slot, i))?)
+}
+
+/// Whether `seat` may activate ability `i` of the permanent in `slot`, which the walk gives, while paying,
+/// if its mana cost is left out (CR 602.2b).
+#[inline]
+fn ready_to_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, i): (u16, u8),
+) -> Result<bool, StepError> {
+    let Some(ab) = super::ability_of(cx.g, &*cx.d, cx.env.derive.prog, slot, i) else {
+        return Ok(false);
+    };
+    let bare = gx_prog::spell::Ability { cost: [0; 8], ..ab };
+    let held = room::short(cx.g) && room::withholds(&ab);
+    Ok(ab.mana && !held && super::try_ready(cx, seat, slot, &bare, true)?)
 }
 
 /// Appends the mana abilities `seat` may activate while paying (CR 601.2g,

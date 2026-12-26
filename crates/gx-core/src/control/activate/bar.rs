@@ -278,7 +278,7 @@ impl Bar {
 
     /// [`Self::bars`] for a plain ability (`plain::is_plain`): `{T}` and no
     /// cost leg, so [`lost_halves`] is `[false, true]`.
-    pub(super) fn bars_plain(&self, slot: u16) -> bool {
+    pub(in crate::control) fn bars_plain(&self, slot: u16) -> bool {
         self.reserved == Some(slot) || self.lost.as_ref().is_some_and(|l| lost_bit(l, 1, slot))
     }
 
