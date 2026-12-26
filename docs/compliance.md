@@ -508,7 +508,9 @@ or state. The kinds below are found before a game is built.
 
 The run adds the kinds only a game shows: `setup:refused` (a card the census does not compile),
 `engine:not-impl`, `action:assign-order`, `action:assign-unasked`,
-`drive:open-decision`, `drive:no-rest`, `directive:checkpoint-open-op`,
+`drive:open-decision`, `drive:no-rest`, `drive:stopped-early` (an illegal action with more play after it, other than
+passes and payments: the adapter stopped short of what the case tests, so it answers neither `legal` nor `illegal`, and the
+case is a mismatch whatever it expects), `directive:checkpoint-open-op`,
 `fact:mana`, `fact:pending_triggers`, `fact:phased_out`,
 `fact:unnamed-object`, `fact:result.reason`, `rng:sha256-case-id` (the observation, or whether the case is legal, changes with the
 seed: the corpus draws with `sha256_case_id_v1`, which is not implemented, so a case whose facts depend on a

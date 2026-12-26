@@ -132,7 +132,7 @@ fn drive_case(d: &mut Driver<'_>, case: &Case) -> Result<(), Refusal> {
         if *a == Act::AssertReplay {
             d.assert_replay(i)?;
         } else {
-            d.act(i, a)?;
+            d.act(i, a).map_err(|e| skew::early(case, i, e))?;
         }
     }
     d.settle_end()?;

@@ -5,7 +5,34 @@
 
 use super::Driver;
 use crate::dsl::Arg;
+use gx_oracle::vizier::case::{Act, Case};
 use gx_oracle::vizier::{Code, Refusal};
+
+/// An illegal action `i` with more play written after it. A case that means "this is
+/// illegal" ends there, but for steps that only close the action (passes, a payment),
+/// so we stopped short of what the case tests and its answer is not `illegal`: a case
+/// that expects that word would count as right by accident.
+pub(super) fn early(case: &Case, i: usize, e: Refusal) -> Refusal {
+    let closes = |a: &Act| {
+        matches!(
+            a,
+            Act::Pass(_)
+                | Act::Payment { .. }
+                | Act::Cancel(_)
+                | Act::Checkpoint
+                | Act::AssertReplay
+        )
+    };
+    let later = case.actions.get(i + 1..).unwrap_or(&[]);
+    if e.code != Code::Illegal || later.iter().all(closes) {
+        return e;
+    }
+    let (at, of) = (i + 1, case.actions.len());
+    Refusal::unsupported(
+        "drive:stopped-early",
+        format!("action {at} of {of} is illegal here: {}", e.detail),
+    )
+}
 
 impl Driver<'_> {
     /// An illegal action in a case whose setup put an Aura on the battlefield
