@@ -12,8 +12,6 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "Packed rows".
 
-use gx_state::event::mana;
-
 use super::deep::{Run, deep};
 use super::unit::{at, bits};
 use super::{Ahead, Answer, Ask, End, Pos, SEEN, Search, Told, Why, hard, search, split};
@@ -84,17 +82,11 @@ impl<'a> Next<'a> {
 #[cold]
 #[inline(never)]
 pub fn search_next(ask: &Ask, next: &Next, real: Option<&mut dyn Real>) -> Told {
-    let limit = |why| Told {
-        answer: Answer::Limit(why),
-        positions: 0,
-    };
     if next.begun.len() > BEGUN {
-        return limit(Why::Size);
-    }
-    // One use adds units of at most three kinds, and what it adds now has to find room now.
-    let free = ask.state.pool.iter().filter(|&&c| mana::count(c) == 0);
-    if next.first.is_some() && free.count() < 3 {
-        return limit(Why::Pool);
+        return Told {
+            answer: Answer::Limit(Why::Size),
+            positions: 0,
+        };
     }
     let mut plan = Plan::EMPTY;
     let Some(real) = real else {

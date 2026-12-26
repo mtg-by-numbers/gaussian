@@ -288,8 +288,10 @@ impl Search<'_, '_> {
         if self.path.m > USES {
             return false;
         }
-        // The search uses some rows before it knows whether it needs them.
-        let mut k = if self.whole { 0 } else { self.path.n };
+        // The search uses some rows before it knows whether it needs them. A step that the way has to
+        // hold stays, needed or not: its mana takes room in the pool.
+        let held = !self.next.none();
+        let mut k = if self.whole || held { 0 } else { self.path.n };
         while let Some(i) = k.checked_sub(1) {
             k = match self.walk(start, &self.path.without(i)) {
                 Some(less) => {
