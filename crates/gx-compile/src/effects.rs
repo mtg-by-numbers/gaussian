@@ -251,6 +251,11 @@ fn parts(
     if crate::layout::copy::one(x)?.is_some() && regs.is_some() {
         return Err("engine:effect copy registers".into());
     }
+    if block::reg_count(x) > 1
+        || (block::needs_reg(x) && (regs.is_some() || crate::layout::copy::one(x)?.is_some()))
+    {
+        return Err("engine:effect X registers".into());
+    }
     // A granted mana ability with a choice of types is one part per type
     // (`granted::grant_all`, CR 605.1a): its later parts follow the rest.
     let mut more = Vec::new();
@@ -519,7 +524,8 @@ pub(crate) fn loads(x: &Continuous) -> Result<bool, Refusal> {
     Ok(chosen::reads(x)
         || has_double(x)
         || x_pump(x)?.is_some()
-        || crate::layout::copy::one(x)?.is_some())
+        || crate::layout::copy::one(x)?.is_some()
+        || block::needs_reg(x))
 }
 
 /// The X pump's registers, loaded before its `ADD_EFFECT` reads them (CR
@@ -627,6 +633,21 @@ fn late_pump(
     emit_pump(x, c, t)
 }
 
+fn emit_add(
+    x: &Continuous,
+    o: &str,
+    (part, dur): (usize, u16),
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if block::emit_reg(x, c, t)? {
+        block::emit_event_subject_add(o, (part, dur), c, t)
+    } else {
+        t.lines.push(format!("ADD_EFFECT #{part}, {o}, #{dur}"));
+        Ok(())
+    }
+}
+
 /// Emits `x` on one resolved object operand `o`.
 fn one_object(
     x: &Continuous,
@@ -645,8 +666,7 @@ fn one_object(
     if doubles {
         load_size(o, c, t)?;
     }
-    t.lines.push(format!("ADD_EFFECT #{part}, {o}, #{dur}"));
-    Ok(())
+    emit_add(x, o, (part, dur), c, t)
 }
 
 fn moved_recipient(
@@ -692,7 +712,7 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
             if doubles {
                 load_size(&format!("r{i}"), c, t)?;
             }
-            t.lines.push(format!("ADD_EFFECT #{part}, r{i}, #{dur}"));
+            emit_add(x, &format!("r{i}"), (part, dur), c, t)?;
         }
         Recipient::Objects(ObjSet::One(o)) => {
             one_object(x, &object_operand(o, t)?, (part, dur, doubles), c, t)?;

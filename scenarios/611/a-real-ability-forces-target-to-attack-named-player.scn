@@ -1,0 +1,51 @@
+# A real blue creature (Oracle id 5f358544-7319-4f8e-9d60-a410c4feb774; CR
+# 611.1, 508.1d) activates to compel a targeted opponent's creature to attack
+# the ability's controller this turn if able: in a four-seat game, DONE and
+# attacking another opponent are withheld while attacking the controller is
+# legal.
+scenario a-real-ability-forces-target-to-attack-named-player
+cites 611.1
+source cr-rule 611.1
+seats 4
+format commander
+tag combat oracle multiplayer
+def "Stand-in Siren" oracle 5f358544-7319-4f8e-9d60-a410c4feb774
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Siren" as @siren
+card p2 battlefield "Moss Bear" as @raider
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1 number 3
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @siren target @raider
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 attackers attackers
+done-not-offered
+offered attack @raider p1
+not-offered attack @raider p3
+not-offered attack @raider p4
+
+[actions]
+p2 attack @raider p1
+
+[expect]
+attacking @raider

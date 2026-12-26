@@ -427,11 +427,45 @@ pub fn no_combat_damage() -> Check {
     }
 }
 
+/// The check of a `Rule::MustBlock` effect on a locked object or live creature
+/// scope (CR 509.1c, 611.2c).
+pub fn block_require(scope: CheckScope) -> Check {
+    Check {
+        kind: Kind::BlockRequire,
+        scope,
+        ..Check::NONE
+    }
+}
+
+/// The check of a `Rule::MustBlockObject` effect on one locked blocker
+/// (CR 509.1c, 611.2c): `pips[0] == 0` reads the attacker from `CeRecord.src`,
+/// `pips[0] == 1` from `CeRecord.regs[0..2]`.
+pub fn block_object_effect(from_regs: bool) -> Check {
+    Check {
+        kind: Kind::LureRequire,
+        scope: CheckScope::SelfOnly,
+        pips: [u8::from(from_regs), 0, 0, 0, 0, 0, 0, 0],
+        ..Check::NONE
+    }
+}
+
+/// The check of a `Rule::CantBlockMatching(SameObject(Source))` effect on one
+/// locked blocker (CR 509.1b, 611.2c): `pips[0] == 1` marks `CeRecord.src` as
+/// the attacker and `CeRecord.scope` as the barred blocker.
+pub fn cant_block_source_effect() -> Check {
+    Check {
+        kind: Kind::CantBeBlockedBy,
+        scope: CheckScope::SelfOnly,
+        pips: [1, 0, 0, 0, 0, 0, 0, 0],
+        ..Check::NONE
+    }
+}
+
 /// The creature scope a plain battlefield creature filter names for a
-/// [`Kind::LureRequire`] check (CR 509.1c): `gx-core` tests only the check's
-/// `scope` (not `who`), so any narrowing atom beyond `Creature` and at most
-/// one controller relation returns `None`.
-fn plain_creatures_scope(f: &IrFilter) -> Option<CheckScope> {
+/// [`Kind::LureRequire`] or [`Kind::BlockRequire`] check (CR 509.1c): `gx-core`
+/// tests only the check's `scope` (not `who`), so any narrowing atom beyond
+/// `Creature` and at most one controller relation returns `None`.
+pub(crate) fn plain_creatures_scope(f: &IrFilter) -> Option<CheckScope> {
     let mut parts = Vec::new();
     flatten(f, &mut parts);
     let mut ctl: Option<Relation> = None;
@@ -500,6 +534,11 @@ pub fn combat_req(x: &Rule, sc: &IrScope, flags: u8, st: &Subtypes) -> Result<Ch
         Rule::MustBeBlocked => (
             Kind::BeBlockedRequire,
             req_scope(sc, "engine:must be blocked scope")?,
+            Filter::ANY,
+        ),
+        Rule::MustBlock => (
+            Kind::BlockRequire,
+            req_scope(sc, "engine:must block scope")?,
             Filter::ANY,
         ),
         Rule::MustAttackHostController => (

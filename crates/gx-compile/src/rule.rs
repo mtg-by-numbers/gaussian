@@ -50,7 +50,12 @@ pub(crate) const fn kind(x: &Rule) -> Kind {
         Rule::FlashSpells(_) | Rule::CastFromGraveyard(_) => Kind::TurnSeat,
         Rule::AttackTax { .. } | Rule::BlockTax(_) => Kind::Tax,
         Rule::MustBeBlockedByAll | Rule::MustBeBlockedByAllMatching(_) => Kind::Lure,
-        Rule::MustBeBlocked | Rule::MustAttackHostController | Rule::MayExert => Kind::CombatReq,
+        Rule::MustBeBlocked
+        | Rule::MustAttackHostController
+        | Rule::MayExert
+        | Rule::MustBlock
+        | Rule::MustBlockObject(_)
+        | Rule::MustAttackPlayer(_) => Kind::CombatReq,
         Rule::CantAttackYou { .. } | Rule::CantAttackUnless(_) => Kind::AttackWhere,
         Rule::BlockedBy(_)
         | Rule::MaxBlockers(_)

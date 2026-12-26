@@ -35,11 +35,16 @@ impl Active {
     }
 }
 
+/// Whether the `effect-block-req-ignored` wrong-engine switch is active.
+pub(super) fn req_ignored() -> bool {
+    gx_state::mutant::on("effect-block-req-ignored")
+}
+
 /// 1 when an effect set the block requirement `bit` on attacker `a`, else 0
 /// (CR 509.1c). Two effects that say the same count once: the bit holds no
 /// number.
 pub(super) fn effect_req(a: &Unit, bit: u8) -> u16 {
-    u16::from(a.block_reqs & bit != 0 && !gx_state::mutant::on("effect-block-req-ignored"))
+    u16::from(a.block_reqs & bit != 0 && !req_ignored())
 }
 
 /// Whether some attacker has a block requirement an effect set (CR 509.1c).

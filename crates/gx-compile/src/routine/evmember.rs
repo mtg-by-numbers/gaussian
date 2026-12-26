@@ -17,7 +17,7 @@ use super::{Compiled, Refusal, Text, event_group_filter_ref};
 
 /// Runs `body` once per member of the trigger's event group, with the
 /// operand that names the member.
-pub(super) fn each(
+pub(crate) fn each(
     c: &mut Compiled,
     t: &mut Text<'_>,
     body: impl FnOnce(&mut Compiled, &mut Text<'_>, &str) -> Result<(), Refusal>,

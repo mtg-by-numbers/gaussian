@@ -456,9 +456,18 @@ impl Active {
         let mut n = effect_req(a, ch_flag::spare::BLOCKED_BY_ALL);
         let lim = if self.block_reqs { self.n } else { 0 };
         for r in self.rows.iter().take(lim) {
+            if r.check.kind != Kind::LureRequire {
+                continue;
+            }
+            // CR 509.1c: an effect's pair requirement names one attacker (`slot`) and one blocker (`attached`).
+            if r.face == effect_block::EFFECT_FACE {
+                if a.obj.slot == r.slot && b.obj.slot == r.attached {
+                    n = n.saturating_add(1);
+                }
+                continue;
+            }
             let p = cx.env.derive.prog;
-            if r.check.kind == Kind::LureRequire
-                && matches_creature(r.check.scope, r.slot, r.attached, r.ctl, a)
+            if matches_creature(r.check.scope, r.slot, r.attached, r.ctl, a)
                 && let Some(&c) = p.combat_checks(r.card, r.face).get(usize::from(r.chk))
                 && passes(cx, &c.who, a, (r.ctl, r.slot))
                 && passes(cx, &c.by, b, (r.ctl, r.slot))
@@ -488,6 +497,13 @@ impl Active {
             if row.check.kind != Kind::CantBeBlockedBy
                 || !matches_creature(row.check.scope, row.slot, row.attached, row.ctl, a)
             {
+                continue;
+            }
+            // CR 509.1b: a resolving effect barring one blocker (`attached`) from one attacker (`slot`).
+            if row.face == effect_block::EFFECT_FACE && row.check.pips[0] == 1 {
+                if b.obj.slot == row.attached {
+                    return true;
+                }
                 continue;
             }
             // The row keeps no copy of the two filters (they would make every

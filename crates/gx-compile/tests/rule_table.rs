@@ -8,7 +8,7 @@ use gx_compile::rule::{self as rmod, *};
 use gx_compile::statics::{Op, Scope};
 use gx_ir::continuous::{Continuous, Duration};
 use gx_ir::effect::{Body, Effect, Recipient};
-use gx_ir::filter::{CardType, Filter, ObjSet, Zone};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, Zone};
 use gx_ir::statics::{Scope as IrScope, StaticAbility, StaticCond};
 use gx_ir::{ability::Ability, card::Card, change::Change, cost::ManaCost, rule::Rule};
 
@@ -98,7 +98,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
     let tp = "engine:combat tax part";
     let mut ncd = bs(NoCombatDamage, "NoCombatDamage/0", "no combat damage");
     ncd.4 = pr.into();
-    let table: [Row; 31] = [
+    let table: [Row; 34] = [
         plain(CantAttack, CANT_ATTACK),
         plain(CantBlock, CANT_BLOCK),
         plain(CantBeBlocked, CANT_BE_BLOCKED),
@@ -130,6 +130,27 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
         br(MinBlockers(2), "min blockers not built", "MinBlockers/2"),
         bs(BlockExtra(1), "BlockExtra/1", "block extra effect"),
         ncd,
+        (
+            MustBlock,
+            "BlockRequire/0".into(),
+            "engine:must block effect set".into(),
+            Some("engine:combat req part".into()),
+            "BlockRequire/0".into(),
+        ),
+        (
+            MustBlockObject(ObjRef::Source),
+            "LureRequire/0".into(),
+            "engine:must block object effect set".into(),
+            Some("engine:combat req part".into()),
+            "engine:combat req scope".into(),
+        ),
+        (
+            MustAttackPlayer(PlayerRef::You),
+            format!("Rule({ATTACK_PLAYER})"),
+            "engine:attack player effect set".into(),
+            Some("engine:combat req part".into()),
+            "engine:combat req scope".into(),
+        ),
     ];
     let (one, locked) = (Recipient::Target(0), Recipient::Objects(set.clone()));
     let live = Recipient::Live(set.clone());
@@ -146,6 +167,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             MustBeBlocked | MustBeBlockedByAllMatching(_) | MustAttackHostController => {}
             CantAttackYou { .. } | CantAttackUnless(_) | BlockedBy(_) | MaxBlockers(_) => {}
             CantBlockMatching(_) | MinBlockers(_) | BlockExtra(_) | NoCombatDamage => {}
+            MustBlock | MustBlockObject(_) | MustAttackPlayer(_) => {}
         }
         assert_eq!(eff(r, one.clone()), *e1, "eff_one {r:?}");
         assert_eq!(eff(r, locked.clone()), *es, "eff_set {r:?}");
@@ -158,7 +180,9 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
     let (be, al) = (BlockExtra(2), Some(StaticCond::SourceAttackingAlone));
     assert_eq!(st(&CantBeBlocked, IrScope::This, al), "CantBeBlockedBy/0");
     assert_eq!(st(&tax, IrScope::Objects(set), None), "AttackCost/0");
-    assert_eq!(eff(&CantAttack, live), "Rule(1)");
+    assert_eq!(eff(&CantAttack, live.clone()), "Rule(1)");
+    assert_eq!(eff(&MustBlock, live), "BlockRequire/0");
+    assert_eq!(eff(&MustBlockObject(ObjRef::Target(1)), one.clone()), "LureRequire/1");
     let pair = || (eff(&be, one.clone()), st(&be, IrScope::This, None));
     assert_eq!(pair(), ("BlockExtra/2".into(), "BlockExtra/2".into()));
     gx_compile::toggle::with(Some("block-extra-effect-dropped"), || {
