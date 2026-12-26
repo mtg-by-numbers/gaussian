@@ -32,6 +32,7 @@ impl Driver<'_> {
         if !settling {
             return Ok(());
         }
+        self.answer_unscripted()?;
         if matches!(last, Some(Act::Cast { hold: false, .. })) {
             self.resolve(None, 0)?;
         } else if matches!(last, Some(Act::Activate { hold: false, .. }))

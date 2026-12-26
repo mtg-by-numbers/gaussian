@@ -295,9 +295,9 @@ impl Driver<'_> {
         else {
             return Ok(());
         };
-        let before = self.stack_count()?;
+        self.depth = self.stack_count()?;
         let prep = self.begin_pay(at, *by)?;
-        let res_to = (!*hold).then_some(before);
+        let res_to = (!*hold).then_some(0);
         let Arg::Handle(h) = self.handle(card)? else {
             return Err(Refusal::fault("a handle"));
         };

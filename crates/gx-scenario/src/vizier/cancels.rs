@@ -30,6 +30,17 @@ impl Driver<'_> {
         })
     }
 
+    /// Whether the next action (directives aside) is a `payment cancel`, whoever's.
+    pub(super) fn next_declines(&self, at: usize) -> bool {
+        matches!(
+            self.later(at).next(),
+            Some(Act::Payment {
+                kind: Payment::Cancel,
+                ..
+            })
+        )
+    }
+
     /// [`Self::begin_pay`] for an activation; a mana ability whose payment the next
     /// line cancels opens one too: its window has to stay open to be given up (CR 605.3a, 602.2b, 734.1).
     pub(super) fn begin_activation_pay(

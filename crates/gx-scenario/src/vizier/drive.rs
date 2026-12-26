@@ -2,10 +2,9 @@
 //! and the passes that carry it to the profile's resting point
 //! ([docs/compliance.md](../../../../docs/compliance.md#driving)).
 //!
-//! - A cast or an activation without `hold` resolves back to its pre-action
-//!   stack depth (or until a non-priority decision stops it), so mana
-//!   abilities and non-`hold` activations preserve previously `hold`-pinned
-//!   stack items; a case ending on a non-`hold` cast still drains the stack.
+//! - A cast or an activation without `hold` resolves the whole stack (or until a
+//!   non-priority decision stops it), what an earlier `hold` left there too; a mana
+//!   ability leaves the stack as it is.
 //! - An attack first passes priority on to the actor's declare-attackers
 //!   decision; without `hold` the combat runs past end-of-combat into the
 //!   postcombat main phase, with no blockers declared.
@@ -472,6 +471,7 @@ impl Driver<'_> {
         let before_stack = creating.is_some().then(|| self.stack_slots()).transpose()?;
         self.mana_floor = None;
         let before = self.stack_count()?;
+        self.depth = before;
         let index = self.printed(source, *ability, producing.as_deref())?;
         let src = self.handle(source)?;
         let index = self.mode_index(&src, *ability, modes, index);
@@ -480,7 +480,7 @@ impl Driver<'_> {
         let made = mana.then(|| self.pool_of(*by)).transpose()?;
         // CR 605.3b: a mana ability never uses the stack, so it preserves held
         // stack items and leaves any trigger it caused for the case's passes.
-        let res_to = (!*hold && !mana).then_some(before);
+        let res_to = (!*hold && !mana).then_some(0);
         let mut args = vec![
             src.clone(),
             Arg::Word("ability".into()),
@@ -670,9 +670,17 @@ impl Driver<'_> {
             .map_or(0, |z| z.2.len()))
     }
 
-    /// Passes priority until the stack is back to `before` objects.
+    /// Passes priority until the stack is back to `before` objects. A question stops it, and
+    /// what was on the stack before the action (`depth`) then stays there.
     pub(super) fn resolve(&mut self, at: Option<usize>, before: usize) -> Result<(), Refusal> {
         let mut resolved = false;
+        // The offer the case declines next may be one nobody could pay, which the engine
+        // declines unasked (CR 118.12): what an ask would have left on the stack stays.
+        let before = if at.is_some_and(|at| self.next_declines(at)) {
+            before.max(self.depth)
+        } else {
+            before
+        };
         for _ in 0..PASSES {
             let r = self.read()?;
             let stack = r
@@ -699,7 +707,7 @@ impl Driver<'_> {
                     }
                     self.resume_to = (stack > before
                         && matches!(other, Some((_, k)) if k != "priority"))
-                    .then_some(before);
+                    .then_some(before.max(self.depth));
                     return Ok(());
                 }
             }

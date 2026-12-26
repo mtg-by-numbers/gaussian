@@ -304,8 +304,8 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   mana sources alone; the permanents of `state` are set up in the order of their aliases, and of
   equal sources the payment taps the first (the rules leave the choice to the player, CR 601.2g, 605.3a),
   as it does of the creatures that can convoke when the case names none (CR 702.51a);
-- a cast or a non-mana activation without `hold` resolves back to its pre-action stack depth (or
-  until a non-priority decision stops it; a `choose` that follows with the stack not empty and no
+- a cast or a non-mana activation without `hold` resolves the whole stack, what an earlier `hold` left there
+  too (or until a non-priority decision stops it, and what was held then stays; a `choose` that follows with the stack not empty and no
   decision open, whether it names objects, a word, a number or a division, keeps it passing until
   the stack object that poses the choice resolves), and settles remaining `hold`-pinned stack items only when
   the next action cannot be made at the present decision (never when a legal response, choice or

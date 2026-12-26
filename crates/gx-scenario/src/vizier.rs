@@ -371,6 +371,8 @@ struct Driver<'a> {
     /// The stack depth a settling stopped short of at a non-priority decision (a
     /// trigger's target); the choice that answers it resumes settling to it.
     resume_to: Option<usize>,
+    /// How many objects the stack held as the cast or activation being driven began.
+    depth: usize,
     /// Who said yes to a copy for which seat, and what the copy attacks
     /// (CR 702.116a), since the last action that is no answer.
     copies: Vec<(usize, u8, Target)>,
@@ -471,6 +473,7 @@ impl<'a> Driver<'a> {
             spliced: Vec::new(),
             option_false: false,
             mana_floor: None,
+            depth: 0,
             resume_to: None,
             copies: Vec::new(),
             at: 0,
