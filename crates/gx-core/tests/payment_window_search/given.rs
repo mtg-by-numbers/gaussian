@@ -6,7 +6,7 @@ use gx_core::control::DecisionKind;
 use gx_core::legal::operand::{self, Action};
 
 use super::engine::Payment;
-use super::player::{Ask, Bill};
+use super::player::{Ask, At, Bill};
 use super::{CARDS, Draw, Mode, Pips, STARTS, at, costs, first};
 
 /// What pays: sources of any colour and of a combination that cost mana, life or a creature to tap,
@@ -61,8 +61,8 @@ pub(super) fn played(cards: &[usize], start: usize, cost: Pips, mode: Mode, last
 }
 
 /// `n` boards of one to three of [`DEALT`] and the source, each with one of its costs that some
-/// way pays, by a player of each kind: how many were offered, in how many the source was seen
-/// tapped, and those not paid or not offered.
+/// way pays, by a player of each kind: how many were offered, in how many no way pays unless the source
+/// is tapped first, and those not paid or not offered.
 fn deal(n: u32, seed: u64) -> (u32, u32, Vec<String>) {
     let (mut draw, mut offered, mut early, mut lost) = (Draw(seed), 0, 0, vec![]);
     for _ in 0..n {
@@ -79,13 +79,15 @@ fn deal(n: u32, seed: u64) -> (u32, u32, Vec<String>) {
         if !bill.finishes(from)[&(from, Ask::Window)] {
             continue;
         }
+        let up = At { tapped: 1 << (cards.len() - 1), ..from };
+        let needs = !bill.finishes(up)[&(up, Ask::Window)];
         let names = || cards.iter().map(|&c| CARDS[c].name).collect::<Vec<_>>().join(" ");
         for last in [false, true] {
-            let Some((end, tapped)) = played(&cards, start, cost, mode, last) else {
+            let Some((end, _)) = played(&cards, start, cost, mode, last) else {
                 lost.push(format!("Hidden {}{} {cost:?}", names(), STARTS[start].name));
                 break;
             };
-            (offered, early) = (offered + 1, early + u32::from(tapped));
+            (offered, early) = (offered + 1, early + u32::from(needs));
             if end != End::Paid {
                 let which = if last { "last" } else { "first" };
                 let (names, start) = (names(), STARTS[start].name);

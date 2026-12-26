@@ -10,6 +10,7 @@ use gx_core::legal::operand::{self, Action};
 
 use super::engine::{Payment, Spot};
 use super::{CARDS, Mode, STARTS, Start, at};
+use super::given::{End, played};
 
 /// Sources that give up a creature or an artifact, that cost mana, and that do neither.
 const SOURCES: [&str; 9] = [
@@ -135,7 +136,9 @@ fn automatic_payment_ends_when_the_source_is_the_creature_to_sacrifice() {
     let cards = ["BLOOM", "SIEVE", "COMBO", "HUSK"].map(at);
     walk(&cards, Mode::Chosen, (0, 1, 2, 0), &STARTS[2], &mut met);
     println!("{} payments, {} positions", met.begun, met.positions);
-    assert!(met.begun == 1 && met.positions > 9, "{}", met.positions);
+    assert_eq!(met.begun, 1);
+    let end = played(&cards, 2, (0, 1, 2, 0), Mode::Chosen, false);
+    assert_eq!(end.map(|e| e.0), Some(End::Paid));
     assert!(met.refused.is_empty(), "{:?}", met.refused);
     assert!(met.shut.is_empty(), "{:?}", met.shut);
 }
