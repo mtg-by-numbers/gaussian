@@ -236,6 +236,7 @@ gx_tests(
         "vizier_tokens",
         "vizier_trigger_order",
         "vizier_turn_up",
+        "vizier_who_pays",
     ],
     census_data = [
         "activate_index",
@@ -336,6 +337,7 @@ gx_tests(
         "vizier_tokens",
         "vizier_trigger_order",
         "vizier_turn_up",
+        "vizier_who_pays",
     ],
     # `cite_homes` takes most of a bundle's time by itself. Every check over the whole corpus is
     # in `corpus`: one process runs each scenario on each engine once, on four threads of its own.

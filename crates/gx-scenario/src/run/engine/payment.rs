@@ -370,7 +370,8 @@ impl<G: Layout> Game<G> {
                 return Ok(());
             };
             if (dec.kind, dec.topic, dec.answerer) != (DecisionKind::Choose, Topic::Mana, seat) {
-                return Ok(());
+                // A window that closed by itself can still ask which mana is spent (CR 118.3a).
+                return self.spend_as_the_engine(seat).map(|_| ());
             }
             if self.listed(code(class::DONE, 0))? {
                 self.send(seat, code(class::DONE, 0), Kind::Pay)?;

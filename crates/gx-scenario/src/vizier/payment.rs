@@ -93,6 +93,14 @@ impl Driver<'_> {
         ))
     }
 
+    /// Whether `by`'s mana window is open and the mana in the pool pays as it stands.
+    pub(super) fn pool_pays(&mut self, by: usize) -> Result<bool, Refusal> {
+        Ok(matches!(
+            self.pay_state()?,
+            PaymentPending::Window { seat, commit: true, .. } if usize::from(seat) == by
+        ))
+    }
+
     pub(super) fn pay_ask_for(&mut self, by: usize) -> Result<bool, Refusal> {
         Ok(matches!(
             self.pay_state()?,
@@ -160,7 +168,7 @@ impl Driver<'_> {
     /// Slots of permanents referenced by `by`'s later `attack`, `block`,
     /// `activate`, `cast` cost, or `payment activate` actions (CR 508.1,
     /// 602.2, 605.3a, 702.51a).
-    fn future_avoid_slots(&mut self, at: usize, by: usize) -> Vec<u16> {
+    pub(super) fn future_avoid_slots(&mut self, at: usize, by: usize) -> Vec<u16> {
         let mut aliases: Vec<&str> = Vec::new();
         for a in self.case.actions.get(at + 1..).unwrap_or(&[]) {
             match a {
@@ -277,7 +285,7 @@ impl Driver<'_> {
         Ok(())
     }
 
-    fn pay_done(&mut self, by: usize, abandon: bool) -> Result<(), Refusal> {
+    pub(super) fn pay_done(&mut self, by: usize, abandon: bool) -> Result<(), Refusal> {
         let step = self.eng.turn_step();
         map_eng(self.eng.pay_window_done(by as u8, abandon), true)?;
         self.eng.spend_unasked();
@@ -559,18 +567,16 @@ impl Driver<'_> {
         if tr.is_some_and(|t| t.seat != by) {
             return Err(Refusal::illegal("wrong player for payment"));
         }
+        if *kind != Payment::Cancel
+            && let Some(t) = tr
+        {
+            self.spend_named(by, t)?;
+        }
         self.ask_payment(by, kind, tr.map(|t| (t.explicit, t.produced)))?;
         let res_to = tr.and_then(|t| t.res_to);
         let explicit = tr.map_or([0; 6], |t| t.explicit);
         let produced = tr.map_or([0; 6], |t| t.produced);
-        let paid = match tr {
-            Some(t) if t.paid.is_some() => t.paid,
-            Some(t) => Some(diff(
-                &core::array::from_fn(|i| t.before[i] + t.produced[i]),
-                &self.pool_of(by)?,
-            )),
-            None => None,
-        };
+        let paid = tr.map(|t| self.paid_by(by, t)).transpose()?;
         match (kind, self.pay_state()?) {
             (Payment::Commit, PaymentPending::None) if let Some(p) = paid => {
                 check_spent(&p, &explicit, &produced)?
@@ -609,15 +615,7 @@ impl Driver<'_> {
                 return self.pay_done(by, true);
             }
             (Payment::Cancel, PaymentPending::None)
-                if self.auto_declined
-                    && tr.is_none()
-                    && matches!(
-                        self.read()?.decision,
-                        Some((
-                            _,
-                            "priority" | "attackers" | "blockers" | "choose" | "trigger-order"
-                        ))
-                    ) =>
+                if tr.is_none() && self.declined_unasked()? =>
             {
                 self.auto_declined = false;
                 return Ok(());
@@ -635,6 +633,43 @@ impl Driver<'_> {
             self.close_held()?;
         }
         self.close_sole_legs(by, kind)
+    }
+
+    /// The mana the payment that `t` follows has taken from the pool.
+    fn paid_by(&mut self, by: usize, t: &PayTracker) -> Result<Pool, Refusal> {
+        if let Some(p) = t.paid {
+            return Ok(p);
+        }
+        let had = core::array::from_fn(|i| t.before[i] + t.produced[i]);
+        Ok(diff(&had, &self.pool_of(by)?))
+    }
+
+    /// Whether the engine declined the cost by itself, as nobody could pay it, and has gone on.
+    fn declined_unasked(&mut self) -> Result<bool, Refusal> {
+        let on = [
+            "priority",
+            "attackers",
+            "blockers",
+            "choose",
+            "trigger-order",
+        ];
+        Ok(self.auto_declined
+            && (self.read()?.decision).is_some_and(|(_, what)| on.contains(&what)))
+    }
+
+    /// Answers which mana is spent, asked once the last source is tapped: the units the case
+    /// names (CR 118.3a, 601.2h).
+    fn spend_named(&mut self, by: usize, t: &PayTracker) -> Result<(), Refusal> {
+        if self.eng.spend_open().is_none_or(|r| !matches!(r, Ok(true))) {
+            return Ok(());
+        }
+        let named = core::array::from_fn(|i| t.explicit[i] + t.produced[i]);
+        let held = self.hold_unnamed(by, &named)?;
+        self.eng.spend_unasked();
+        if let Some(held) = held {
+            self.put_back(by, held)?;
+        }
+        Ok(())
     }
 
     /// Commits a mana window: pays from the named units only (CR 601.2h).

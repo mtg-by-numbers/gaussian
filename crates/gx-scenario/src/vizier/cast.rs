@@ -327,10 +327,10 @@ impl Driver<'_> {
         if choices.is_empty() && alt.is_none() && costs.iter().any(|(k, _)| *k == "exile") {
             self.cast_with_exile((at, *by, *x, defer_mana), (&h, args), sp, targets, costs)?;
         } else {
-            // The engine's own automatic payment would sacrifice a source before a
-            // free one it disables (CR 605.3b); the adapter orders the window itself.
-            // Where the pool pays, a lone `payment auto` is for what asks next; else it is for this cast.
-            let manual = !defer_mana || (prep.is_none() && self.auto_follows(at, *by));
+            // The engine pays by itself, unless a later step of the case needs a permanent that
+            // could pay here: then the adapter picks the sources (CR 601.2g). It waits for a lone
+            // `payment auto` too, which is for this cast where the pool does not pay.
+            let manual = self.pays_by_hand(at, *by, prep.is_none(), defer_mana);
             if manual {
                 self.eng.set_autopay(false);
             }
@@ -359,6 +359,15 @@ impl Driver<'_> {
             out?;
         }
         self.finish_cast(at, a, prep, defer_mana, res_to)
+    }
+
+    /// Whether the adapter picks the sources of a cast's payment.
+    fn pays_by_hand(&mut self, at: usize, by: usize, no_prep: bool, defer_mana: bool) -> bool {
+        if defer_mana {
+            no_prep && self.auto_follows(at, by)
+        } else {
+            !self.future_avoid_slots(at, by).is_empty()
+        }
     }
 
     /// What a cast leaves to settle once its payment is made: an incomplete
@@ -430,10 +439,15 @@ impl Driver<'_> {
         by: usize,
         defer_mana: bool,
     ) -> Result<Option<super::payment::Prep>, Refusal> {
+        let lone = prep.is_none() && defer_mana && self.auto_follows(self.at, by);
+        if lone && self.pool_pays(by)? {
+            // The pool pays: the `payment auto` is for what asks next.
+            self.pay_done(by, false)?;
+            return Ok(None);
+        }
         match prep {
             Some(p) => Ok(Some(p)),
             None if defer_mana && self.mana_window_for(by)? => {
-                let lone = self.auto_follows(self.at, by);
                 if lone {
                     self.eng.set_autopay(false);
                 }
