@@ -53,6 +53,7 @@ pub(super) fn refuse<T>(k: &C) -> Result<T, Refusal> {
         C::SubjectCounters(..) => "SubjectCounters",
         C::EventSubjectIs(_) => "EventSubjectIs",
         C::DuringStep(_) => "DuringStep",
+        C::DuringCombat => "DuringCombat",
         C::ActivePlayerIs(_) => "ActivePlayerIs",
         C::OpponentHistory(..) => "OpponentHistory",
         C::OpponentCounters(..) => "OpponentCounters",
@@ -109,6 +110,11 @@ pub(super) fn monarch(k: &C) -> Result<Option<gx_prog::spell::Cond>, Refusal> {
         // CR 702.131d, 603.4: the same test of the city's blessing.
         C::CitysBlessing(gx_ir::filter::PlayerRef::You) => Ok(Some(gx_prog::spell::Cond {
             kind: gx_prog::spell::cond::CITYS_BLESSING,
+            ..gx_prog::spell::Cond::NONE
+        })),
+        // CR 506.1: during the combat phase.
+        C::DuringCombat => Ok(Some(gx_prog::spell::Cond {
+            kind: gx_prog::spell::cond::DURING_COMBAT,
             ..gx_prog::spell::Cond::NONE
         })),
         // CR 508.1, 508.4: "if you attacked this turn", the raid lane's row.

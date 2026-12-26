@@ -601,7 +601,8 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 return Ok(flow);
             }
             // CR 601.2e: a legend that is gone, or a rule against such a spell.
-            if !legend::slot_allowed(cx, o.slot, seat)? || !ban::allows(cx, o, seat)? {
+            let from = cx.read(at + FROM, 1) as u8;
+            if !legend::slot_allowed(cx, o.slot, seat)? || !ban::allows(cx, o, seat, from)? {
                 return abandon(cx, f);
             }
             cx.set_pc(f.at, stage::TOTAL).map(|()| Flow::Continue)

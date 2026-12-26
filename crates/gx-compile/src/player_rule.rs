@@ -197,31 +197,45 @@ fn untap_rule(
     Ok(())
 }
 
-/// Compiles "`who` can't cast `spells`" (CR 101.2, 601.3) into `out`: a rule of
-/// the permanent, whose controller need not be a player it binds.
+/// Compiles "`who` can't cast `spells`" (CR 101.2, 601.3), optionally gated on
+/// a `Program::repl_cond` condition (`Repl::When`), into `face`.
 pub fn ban(
     (who, spells): (PlayerSet, &gx_ir::filter::Filter),
+    cond: Option<&gx_ir::flow::Cond>,
     st: &Subtypes,
-    out: &mut Vec<PlayerRule>,
+    face: &mut crate::layout::Row,
 ) -> Result<(), Refusal> {
     use gx_prog::player_rule::ban;
-    let n = match who {
+    let who_code = match who {
         PlayerSet::One(PlayerRef::You) => ban::YOU,
         PlayerSet::Opponents(PlayerRef::You) => ban::OPPONENTS,
         PlayerSet::All => ban::EACH,
         _ => return Err("engine:cast ban players".to_owned()),
     };
-    if out.len() >= MAX_PER_FACE {
+    if face.player_rules.len() >= MAX_PER_FACE {
         return Err("engine:player rules".to_owned());
     }
-    out.push(PlayerRule {
+    let filter = crate::filter::refuse_face_down_spell(crate::filter::compile(
+        spells,
+        Site::SpellCost,
+        st,
+    )?)?;
+    let n = match cond {
+        None => who_code,
+        Some(ir_cond) => {
+            let c = crate::replace::turn::repl_cond(ir_cond, st, true)?;
+            let k = u8::try_from(face.repl_conds.len())
+                .ok()
+                .filter(|&k| k < 8)
+                .ok_or("engine:conditional replacement rows")?;
+            face.repl_conds.push((c, crate::replace::filter::ANY));
+            ban::encode_cond(who_code, k)
+        }
+    };
+    face.player_rules.push(PlayerRule {
         kind: kind::CANT_CAST,
         n,
-        filter: crate::filter::refuse_face_down_spell(crate::filter::compile(
-            spells,
-            Site::Other,
-            st,
-        )?)?,
+        filter,
     });
     Ok(())
 }
@@ -238,7 +252,6 @@ pub fn skip_step(
     use crate::replace::filter as rf;
     use gx_ir::ability::Step;
     use gx_prog::player_rule::{ban, skip};
-    use gx_prog::spell::cond as sc;
 
     if !matches!(step, Step::Untap | Step::Upkeep | Step::Draw) {
         return Err("engine:skip step section".to_owned());
@@ -256,26 +269,7 @@ pub fn skip_step(
     let n = match cond {
         None => skip::encode(who_code, step_id),
         Some(ir_cond) => {
-            let c = crate::routine::flow::row::cond_of_ir(ir_cond, st)?;
-            let ok = c.filter.ops_n == 0
-                && (matches!(
-                    c.kind,
-                    sc::COUNT
-                        | sc::SOURCE
-                        | sc::ATTACHED
-                        | sc::SUM_POWER_AT_LEAST
-                        | sc::LIFE
-                        | sc::LOWEST_LIFE
-                        | sc::OPPONENTS
-                        | sc::MONARCH
-                        | sc::RENOWNED
-                ) || (c.kind == sc::TURN_HISTORY
-                    && c.tally_id()
-                        .is_some_and(|id| id < gx_prog::spell::tally::WATCH_FROM))
-                    || (c.kind == sc::MAX_SPEED && c.value != 1));
-            if !ok {
-                return Err("engine:conditional replacement condition".to_owned());
-            }
+            let c = crate::replace::turn::repl_cond(ir_cond, st, false)?;
             let k = u8::try_from(face.repl_conds.len())
                 .ok()
                 .filter(|&k| k < 8)

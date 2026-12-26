@@ -1,0 +1,66 @@
+# Two seats. A hand-only opponent cast ban allows casting an adventure inset
+# from hand, then stops casting the exiled creature on an adventure, stops a
+# graveyard-castable creature, and stops casting a discarded madness card from
+# exile (leaving it in the graveyard).
+scenario a-real-hand-ban-stops-adventure-graveyard-and-madness-casts
+cites 601.3 101.2
+source cr-rule 601.3
+seats 2
+format duel
+tag cast prohibition exile graveyard madness oracle
+def "Hand Ban" oracle aadd10d0-6dd0-4bdc-8d93-ff08e29a5863
+def "Adv Guy" oracle c7b044c3-3cfa-407e-bf20-2875e8e04b7b
+def "Grave Zombie" oracle 09ff28b1-b6c9-48e6-b12e-2f0e644f709f
+def "Discard Two" oracle 619ef7e1-33cd-4470-a1d4-83c5f1f5c31e
+def "Mad Cre" oracle b2ec080f-ad5d-4274-91e3-bc6ac89fc3e4
+def "Mad Inst" oracle f07bd49d-8e71-4d56-be2a-638514011318
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Land U" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Land B" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Land R" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+autopay
+card p2 battlefield "Hand Ban"
+card p2 battlefield "Bear" as @p2_bear
+card p1 battlefield "Grave Zombie" as @zombie_on_bf
+card p1 graveyard "Grave Zombie" as @gy_zombie
+card p1 hand "Adv Guy" as @adv
+card p1 hand "Discard Two" as @disc
+card p1 hand "Mad Cre" as @mad_cre
+card p1 hand "Mad Inst" as @mad_inst
+card p1 battlefield "Land U" x 6
+card p1 battlefield "Land B" x 4
+card p1 battlefield "Land R" x 2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-yard @gy_zombie
+
+[actions]
+p1 cast @adv face 1 as inset target @p2_bear
+p1 pass
+p2 pass
+
+[expect]
+zone @adv exile
+not-castable-face @adv 0
+
+[actions]
+p1 cast @disc target p1
+p1 pass
+p2 pass
+p1 choose @mad_cre
+p1 choose @mad_inst
+p1 order 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @mad_cre graveyard
+zone @mad_inst graveyard

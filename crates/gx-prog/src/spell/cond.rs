@@ -263,6 +263,8 @@ pub const EVENT_DAMAGE: u8 = 57;
 pub const EVENT_DAMAGE_TO: u8 = 58;
 /// All the damage the event's source deals at once (CR 510.2, 603.2c), by GE or GT.
 pub const EVENT_DAMAGE_BY: u8 = 59;
+/// The game is in the combat phase, from beginning of combat through end of combat (CR 506.1).
+pub const DURING_COMBAT: u8 = 60;
 
 /// Every kind with its name: a new kind takes its line here and the next unused
 /// number (`tests/id_registry.rs`).
@@ -327,4 +329,5 @@ pub const ALL: &[(u8, &str)] = &[
     (EVENT_DAMAGE, "EVENT_DAMAGE"),
     (EVENT_DAMAGE_TO, "EVENT_DAMAGE_TO"),
     (EVENT_DAMAGE_BY, "EVENT_DAMAGE_BY"),
+    (DURING_COMBAT, "DURING_COMBAT"),
 ];
