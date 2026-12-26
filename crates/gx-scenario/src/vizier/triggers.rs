@@ -12,7 +12,7 @@ impl Driver<'_> {
     /// Turns the suite's ordinals into the engine's. The suite numbers the
     /// waiting abilities by their source: as the case declares them where the
     /// blocks just declared set them off, then the cards of
-    /// `state` by alias, then what the game created; the engine by the row
+    /// `state` by alias, those that have changed zones last, then what the game created; the engine by the row
     /// each waits in.
     /// Abilities of one source keep the engine's order.
     pub(super) fn trigger_ordinals(&mut self, given: &[u32]) -> Result<Vec<u32>, Refusal> {
@@ -24,6 +24,7 @@ impl Driver<'_> {
             return Ok(given.to_vec());
         }
         let declared = self.declared_order()?;
+        let stayed = self.stayed()?;
         let mut alias = |slot: usize| {
             self.handles
                 .iter()
@@ -31,14 +32,16 @@ impl Driver<'_> {
                 .map(|(a, _)| a.clone())
                 .filter(|a| self.case.cards.iter().any(|c| c.alias == *a))
         };
-        let mut rows: Vec<((usize, String), u32)> = Vec::new();
+        let mut rows: Vec<((usize, bool, String), u32)> = Vec::new();
         for (i, &slot) in sources.iter().enumerate() {
             let named = alias(slot);
             let place = (named.as_ref())
                 .and_then(|a| declared.iter().position(|d| d == a))
                 .unwrap_or(declared.len());
             // `~` sorts after every alias: what the game created comes last.
-            rows.push(((place, named.unwrap_or_else(|| "~".into())), i as u32 + 1));
+            let moved = (named.as_ref()).is_some_and(|a| !stayed.contains(a));
+            let name = named.unwrap_or_else(|| "~".into());
+            rows.push(((place, moved, name), i as u32 + 1));
         }
         rows.sort();
         Ok(given
@@ -50,6 +53,31 @@ impl Driver<'_> {
                     .map_or(n, |r| r.1)
             })
             .collect())
+    }
+
+    /// The cards of `state` still in the zone they began in: another one is a new object since
+    /// (CR 400.7).
+    fn stayed(&mut self) -> Result<Vec<String>, Refusal> {
+        use crate::dsl::Zone as Now;
+        use gx_oracle::vizier::case::Zone as Began;
+        let read = self.read()?;
+        let mut out = Vec::new();
+        for c in &self.case.cards {
+            let began = match c.zone {
+                Began::Library => Now::Library,
+                Began::Hand => Now::Hand,
+                Began::Graveyard => Now::Graveyard,
+                Began::Battlefield => Now::Battlefield,
+                Began::Exile => Now::Exile,
+                Began::Command => Now::Command,
+            };
+            let slot = (self.handles.get(&c.alias)).and_then(|h| self.eng.handle_slot(h));
+            let zones = read.zones.iter().filter(|z| z.0 == began);
+            if slot.is_some_and(|s| zones.flat_map(|z| &z.2).any(|o| o.slot == s)) {
+                out.push(c.alias.clone());
+            }
+        }
+        Ok(out)
     }
 
     /// Puts the waiting abilities on the stack in the order `ordinals`, the

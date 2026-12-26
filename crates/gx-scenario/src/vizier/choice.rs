@@ -167,6 +167,11 @@ impl Driver<'_> {
             Numbering::Paid if n == 1 && p.done => {
                 self.apply(by, Verb::Choose, vec![Arg::Word("done".into())])
             }
+            // Every X of an offered mana cost, after "no" and X = 0 (CR 107.3, 118.12): X = 1
+            // tells it from an amount of something else. An X nobody can pay is refused.
+            Numbering::Paid if !p.done && self.costs_mana(by, 2) => {
+                self.apply(by, Verb::Choose, vec![Arg::Int(n + 1)])
+            }
             Numbering::Paid => self.apply(by, Verb::Choose, vec![Arg::Int(n - 1)]),
         }
     }
@@ -232,12 +237,15 @@ impl Driver<'_> {
         by: usize,
         (of, word): (&str, &str),
     ) -> Result<(), Refusal> {
-        if self.replacement_of(by, of, word)? {
+        if self.calls_a_coin(by, word) || self.replacement_of(by, of, word)? {
             return Ok(());
         }
         if let Some(p) = self.pending_choice()?
             && self.answer_word(at, by, word, &p)?
         {
+            return Ok(());
+        }
+        if self.declines_no_offer(word)? {
             return Ok(());
         }
         self.apply(by, Verb::Choose, vec![word_arg(word)])
@@ -394,12 +402,15 @@ pub(super) struct AutoChoiceSnap {
     log_tail: u64,
     resolutions: u32,
     pub(super) plus_one: BTreeMap<String, u32>,
+    /// The loyalty of every permanent then on the battlefield.
+    pub(super) loyalty: BTreeMap<String, u32>,
     pub(super) consumed_slots: Vec<usize>,
     pub(super) explicit_slots: Vec<usize>,
     empty_consumed: u8,
     apnap_consumed: u8,
     /// The regeneration shields before the last action that is not an answer.
     pub(super) shields: super::answers::ShieldSnap,
+    pub(super) offers: super::unasked::Offers,
 }
 
 impl AutoChoiceSnap {
@@ -414,7 +425,7 @@ impl Driver<'_> {
     pub(super) fn snapshot_auto_choice(&mut self) -> Result<(), Refusal> {
         let read = self.read()?;
         let (log_tail, resolutions) = self.eng.auto_choice_log().unwrap_or((0, 0));
-        let mut plus_one = BTreeMap::new();
+        let (mut plus_one, mut loyalty) = (BTreeMap::new(), BTreeMap::new());
         if let Some(bf) = read
             .zones
             .iter()
@@ -424,6 +435,7 @@ impl Driver<'_> {
                 let c = plus_one_count(o);
                 for h in &o.handles {
                     plus_one.insert(h.clone(), c);
+                    loyalty.insert(h.clone(), super::unasked::loyalty(o));
                 }
             }
         }
@@ -431,11 +443,13 @@ impl Driver<'_> {
             log_tail,
             resolutions,
             plus_one,
+            loyalty,
             consumed_slots: Vec::new(),
             explicit_slots: Vec::new(),
             empty_consumed: 0,
             apnap_consumed: 0,
             shields: std::mem::take(&mut self.auto_choice.shields),
+            offers: std::mem::take(&mut self.auto_choice.offers),
         };
         Ok(())
     }
@@ -499,7 +513,8 @@ impl Driver<'_> {
         if let [Target::Object(alias)] = named
             && (self.consume_singleton_army(by, &read, alias)
                 || self.consume_sole_manifest(by, &read, alias)
-                || self.consume_sole_bolster(by, &read, alias))
+                || self.consume_sole_bolster(by, &read, alias)
+                || self.consume_sole_token(by, &read, alias))
         {
             return Ok(true);
         }
@@ -657,9 +672,10 @@ impl Driver<'_> {
     fn apply_choose_ordinals(
         &mut self,
         by: usize,
-        ordinals: &[u32],
+        given: &[u32],
         ordered: bool,
     ) -> Result<(), Refusal> {
+        let ordinals = &self.offered_ordinals(given)?;
         let hand_slots: Vec<usize> = match self.pending_choice()? {
             Some(p) if p.topic == "hand" => ordinals
                 .iter()
