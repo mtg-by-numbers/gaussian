@@ -74,6 +74,14 @@ impl Names {
         }
     }
 
+    /// Seeds additional known name ids (such as token/filter names resolved in
+    /// `Subtypes`) without overwriting card ids.
+    pub fn seed(&mut self, known: impl IntoIterator<Item = (String, u16)>) {
+        for (n, id) in known {
+            self.ids.entry(n).or_insert(u32::from(id));
+        }
+    }
+
     fn id(&mut self, name: &str) -> u32 {
         if let Some(&id) = self.ids.get(name) {
             return id;
