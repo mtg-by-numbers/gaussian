@@ -370,7 +370,9 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   separate, the other card taking the next `$materialized_component_N` (CR 713.8); a `choose` that names
   the meld already made is accepted;
 - a list that puts cards on the top or the bottom of a library is one order and one identity epoch
-  however many decisions the engine asks, and may name every card on offer (CR 401.4);
+  however many decisions the engine asks, and may name every card on offer (CR 401.4); single answers name
+  the cards from the outer end inwards, the one left over innermost, and so does a list, but for cards from
+  another zone put on the bottom, which it names from the bottom card up;
 - a mode named with a mana ability is the colour it asks for as it resolves, the same for each mana of
   "any combination" (CR 605.3b); `choice N = color C` is read when the case's next number says that colour;
 - `$created_copy_N` is the N-th copy of a spell on the stack (CR 707.10), `$created_ability_N` as an answer
@@ -467,8 +469,8 @@ of `gx_oracle::vizier::obs::Obs`, so none can be left out.
 | attacks declared, defending players | what the driver declared | one count per non-empty declaration |
 | turn number, active player, phase and step, priority holder | the turn plan and the pending decision | `upcoming` lists the queued extra turns, then the fixture's declared turns while one is queued (CR 500.7) |
 | controlled since | the `sick` status | the turn number when sick, 0 when not, -1 off the battlefield |
-| library identity epochs | the event log's per-seat `Shuffle` counts (CR 701.24a) | kept shuffles since the first action; other zones' epochs, cleanup iteration, passed players and teams remain 0 or empty |
-| mana pool units | the seat's pool cells | unrestricted WUBRG/colourless (including snow) printed; restricted or rider mana refuses the case; a unit's source is named when the case activated it (in a payment by hand too) or a triggered ability that resolved added it, and left out otherwise (CR 106.4) |
+| library identity epochs | the event log's rows that touch the library (CR 701.24a, 401.4) | one for each shuffle, each scry or surveil order, each list of the library's own cards put back on it, and cards put on the bottom in a random order unless the library holds fewer than two; a card from another zone counts none; other zones' epochs, cleanup iteration, passed players and teams remain 0 or empty |
+| mana pool units | the seat's pool cells | unrestricted WUBRG/colourless (including snow) printed; restricted or rider mana refuses the case; a unit's source is named when the case activated it (in a payment by hand too) or a triggered ability that resolved added it, and left out otherwise; what one ability or effect made of one kind is one entry, in the order they made it, and the pool's oldest mana counts as spent first (CR 106.4) |
 | the match result | the seats that left and `SbaChecked` / `SeatLeaves` | `concession`, `empty_library`, `life_total`, and `rule` for any other loss such as poison or commander damage (with `draw` when every seat left); players lost for different reasons, or one for several at once, refuse the case |
 
 </details>

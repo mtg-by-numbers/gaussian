@@ -89,6 +89,8 @@ pub enum ActionProbe {
 
 /// The `ckind` values the adapter tells apart.
 pub mod ckind {
+    /// An optional or "unless" payment (CR 118.12).
+    pub const PAY: u8 = gx_core::control::choose::kind::PAY;
     /// An entry colour choice (CR 105.1, 614.12).
     pub const COLOUR: u8 = gx_core::control::choose::kind::COLOUR;
     /// An entry choice of a creature type or of what to copy (CR 614.12a).
@@ -118,6 +120,27 @@ impl CoreEngine {
 }
 
 impl CoreEngine {
+    /// The mana added to `seat`'s pool so far (`Counts::mana_made`); empty before a setup.
+    pub fn mana_made(&self, seat: usize) -> Vec<(u16, u32)> {
+        match &self.game {
+            Some(Either::N2(g)) => g.log.mana_made(seat),
+            Some(Either::N4(g)) => g.log.mana_made(seat),
+            Some(Either::N8(g)) => g.log.mana_made(seat),
+            None => Vec::new(),
+        }
+    }
+
+    /// Whether the card in `slot` last came to its library from another zone
+    /// (CR 400.7); `false` before a setup.
+    pub fn put_into_library(&self, slot: usize) -> bool {
+        match &self.game {
+            Some(Either::N2(g)) => g.log.put_into_library(slot),
+            Some(Either::N4(g)) => g.log.put_into_library(slot),
+            Some(Either::N8(g)) => g.log.put_into_library(slot),
+            None => false,
+        }
+    }
+
     /// Whether the card in `slot` was last put into a graveyard by an effect
     /// or a mill; `false` before a setup.
     pub fn put_into_graveyard(&self, slot: usize) -> bool {
