@@ -21,8 +21,8 @@ pub(in crate::control) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     of: Of,
     at: Price,
 ) -> Option<bool> {
-    // A wrong engine of the walk is tested by the walk.
-    if ask::stands_down() {
+    // A wrong engine of the walk is tested by the walk, one of the judge by the judge.
+    if ask::stands_down() || gx_state::mutant::in_group("judge-") {
         return None;
     }
     let (said, _) = steps::ask_at(cx, seat, of, Some(at)).ok()?;

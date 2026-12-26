@@ -78,6 +78,21 @@ pub fn one_of(names: &[&'static str]) -> bool {
     }
 }
 
+/// Whether an engine point is on for this thread whose name begins with `group`: [`one_of`] for all
+/// the points of one part of the code.
+#[inline(always)]
+pub fn in_group(group: &str) -> bool {
+    #[cfg(debug_assertions)]
+    {
+        live::ON.get().is_some_and(|on| on.starts_with(group))
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        let _ = group;
+        false
+    }
+}
+
 /// Runs `f` with engine point `name` on (`None`: none), restoring the
 /// previous value afterwards, also when `f` panics (a drop guard).
 #[inline(always)]
