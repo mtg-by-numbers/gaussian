@@ -1328,7 +1328,6 @@
 6746 auto-undone auto cast 655a2b78 life 2 : 1861e642 c0d20e66
 6746 auto-undone auto cast 6d1f8073 life 2 : 1861e642 2cc8c24f a94bb381
 6746 auto-undone auto cast 76558381 life 4 : 1861e642 262a5d83 8d02b297 a94bb381
-6746 auto-undone auto cast 76558381 life 4 : 23467047 2cc8c24f 315ddc7a 315ddc7a d33c3fbb e0c3c87b
 6746 auto-undone auto cast 837182db dear life 2 : 08e6c786 128b6751 32e5339e 56719f6a af4b67c5 f720f80a
 6746 auto-undone auto cast 837182db dear life 2 : 128b6751 315ddc7a 32e5339e af4b67c5 f720f80a
 6746 auto-undone auto cast a9e33138 life 3 : 0fe16212 1b3d7fce 56719f6a 68e1f7e0 9ea58a77 b34bb2dc
@@ -1460,10 +1459,6 @@
 7524 auto-undone auto cast cc7dcb89 dear life 4 mod b86d3142 : 0ee14128 196d6ef6 32e5339e f720f80a
 
 # automatic payment: the play is lost
-7525 auto-undone auto cast 76558381 life 2 : 026f4a4b 351091cb d33c3fbb e0c3c87b
-7525 auto-undone auto cast 76558381 life 2 : 23467047 9ea58a77 d33c3fbb e0c3c87b
-7525 auto-undone auto cast 76558381 life 2 : 23467047 a94bb381 af0ad159
-7525 auto-undone auto cast 76558381 life 2 seats 4 : 23467047 351091cb a94bb381 af0ad159
 
 # automatic payment: the play is lost
 7526 auto-undone auto cast 837182db dear life 2 : 68e1f7e0 9ea58a77

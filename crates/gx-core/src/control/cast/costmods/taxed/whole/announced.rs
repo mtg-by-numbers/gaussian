@@ -32,7 +32,7 @@ use super::super::super::super::{FLAGS, MAX_MODES, X_AT, flag, flex};
 use super::super::super::Active;
 use super::super::super::by_x::{ByX, XTop, tax_unread, with_x};
 use super::super::Asker;
-use super::{ASKS, Cast, Search, TRIES, feasible_x, joint, upto};
+use super::{ASKS, Cast, Lost, Search, TRIES, feasible_x, joint, upto};
 use crate::control::{Ctx, FrameRef, GameStore, StepError};
 
 pub(in crate::control::cast) mod optional;
@@ -206,6 +206,7 @@ impl<'a> Asking<'a> {
             from: 0,
             left: TRIES,
             asks: ASKS,
+            lost: Lost::NONE,
         };
         let can = s.can(cx, range);
         self.ask = s.ask;

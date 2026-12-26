@@ -1,0 +1,35 @@
+# A real creature of the opponent (Card A) makes a spell cast at it cost {2} more, so Card C ({W}) at it
+# costs {2}{W} (CR 601.2f). Card D adds {C}, and Card E turns one mana into one of any colour, once a
+# turn: one mana for the spell in all. Card A is no target to choose; Card B, which adds nothing, is
+# one (CR 601.2c, 601.2h).
+scenario a-real-target-that-adds-more-than-a-source-that-costs-mana-gives-is-not-offered
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost mana target oracle
+def "Card A" oracle aab55af7-8084-47b6-910f-75a75a6313a4
+def "Card B" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+def "Card C" oracle cc7dcb89-534b-4e86-abd2-8362855e2f66
+def "Card D" oracle 1b3d7fce-e9fe-4176-9d9a-472415826cdd
+def "Card E" oracle 9ea58a77-9b2e-4ae2-8a31-a51804900a3b
+
+[setup]
+life p1 4
+card p2 battlefield "Card A" as @taxed
+card p2 battlefield "Card B" as @plain
+card p1 hand "Card C" as @a
+card p1 battlefield "Card D" as @s1
+card p1 battlefield "Card E" as @s2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+
+[expect]
+decision p1 choose
+offered target @plain
+not-offered target @taxed

@@ -140,6 +140,27 @@ impl Met {
     }
 }
 
+/// Totals that the search refused, with the life owed besides. It reads them with the card on the stack,
+/// so its no holds once the card is there.
+#[derive(Clone, Copy)]
+struct Lost([Option<(Pips, u16)>; KINDS]);
+
+impl Lost {
+    const NONE: Self = Self([None; KINDS]);
+
+    /// Whether `total` and `life` are no less than one of them.
+    fn has(&self, total: &Pips, life: u16) -> bool {
+        let less = |(t, l): &(Pips, u16)| *l <= life && t.iter().zip(total).all(|(a, b)| a <= b);
+        self.0.iter().flatten().any(less)
+    }
+
+    fn note(&mut self, total: Pips, life: u16) {
+        if let Some(to) = self.0.iter_mut().find(|t| t.is_none()) {
+            *to = Some((total, life));
+        }
+    }
+}
+
 /// The targets chosen so far.
 #[derive(Clone, Copy)]
 struct Chosen {
@@ -209,6 +230,7 @@ struct Search<'a> {
     from: usize,
     left: u16,
     asks: u16,
+    lost: Lost,
 }
 
 /// Whether the cast of `spell` by `who` (seat, slot, card, face), made as `way` says, has no
@@ -303,7 +325,8 @@ pub(super) fn hopeless<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         begun: None,
         again,
     };
-    if !refused(cx, &cast, active)? {
+    let mut lost = Lost::NONE;
+    if !refused(cx, &cast, active, &mut lost)? {
         return Ok(false);
     }
     if !again {
@@ -312,7 +335,7 @@ pub(super) fn hopeless<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     let Some((mark, moved)) = on_stack::put(cx, (slot, seat), (spell.routine, face)) else {
         return Ok(false);
     };
-    let no = moved.and_then(|moved| Ok(moved && refused(cx, &cast, active)?));
+    let no = moved.and_then(|moved| Ok(moved && refused(cx, &cast, active, &mut lost)?));
     crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, mark)?;
     no
 }
@@ -367,9 +390,8 @@ fn refused<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     cast: &Cast<'_>,
     active: &Active,
+    lost: &mut Lost,
 ) -> Result<bool, StepError> {
-    let (prog, spell) = (cx.env.derive.prog, cast.spell);
-    let n = spell.targets.len().min(8);
     let mut s = Search {
         cast,
         active,
@@ -377,29 +399,43 @@ fn refused<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         from: 0,
         left: TRIES,
         asks: ASKS,
+        lost: *lost,
     };
-    if spell.modes == 0 {
-        return Ok(!s.can(cx, 0..n)?);
-    }
-    let offsets = prog.mode_targets(spell.routine);
-    if let Some(m) = cast.mode {
-        return Ok(!s.can(cx, target_range(offsets, n, m))?);
-    }
-    // CR 700.2a: a mode is chosen only if its targets can be. A mode is chosen once (700.2d).
-    let mut need = prog.mode_pick(spell.routine).least();
-    for m in 0..u32::from(spell.modes).min(MAX_MODES) {
-        if need == 0 {
-            break;
-        }
-        let at = target_range(offsets, n, m);
-        if s.can(cx, at)? {
-            need -= 1;
-        }
-    }
-    Ok(need != 0)
+    let no = s.none(cx);
+    *lost = s.lost;
+    no
 }
 
 impl Search<'_> {
+    /// Whether no choice of modes and targets can be paid for.
+    fn none<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ) -> Result<bool, StepError> {
+        let cast = self.cast;
+        let (prog, spell) = (cx.env.derive.prog, cast.spell);
+        let n = spell.targets.len().min(8);
+        if spell.modes == 0 {
+            return Ok(!self.can(cx, 0..n)?);
+        }
+        let offsets = prog.mode_targets(spell.routine);
+        if let Some(m) = cast.mode {
+            return Ok(!self.can(cx, target_range(offsets, n, m))?);
+        }
+        // CR 700.2a: a mode is chosen only if its targets can be. A mode is chosen once (700.2d).
+        let mut need = prog.mode_pick(spell.routine).least();
+        for m in 0..u32::from(spell.modes).min(MAX_MODES) {
+            if need == 0 {
+                break;
+            }
+            let at = target_range(offsets, n, m);
+            if self.can(cx, at)? {
+                need -= 1;
+            }
+        }
+        Ok(need != 0)
+    }
+
     /// Whether the places `at` of one mode can be filled for a total that is not refused, or that
     /// is not told.
     fn can<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -717,7 +753,7 @@ impl Search<'_> {
             less: *red,
             only: *only,
         });
-        let left = &mut self.asks;
+        let (left, lost) = (&mut self.asks, &mut self.lost);
         let no = no_way(cast.flex, (&cast.base, 0), &mut |base, life| {
             // Past the most totals asked about the answer is not known, which is no no.
             let Some(n) = left.checked_sub(1) else {
@@ -725,7 +761,14 @@ impl Search<'_> {
             };
             *left = n;
             let total = crate::cost::total_any(base, &adds, inc, (&less.only, &less.less));
-            ask.refuses(cx, total, life)
+            if lost.has(&total, life) {
+                return true;
+            }
+            let no = ask.searched(cx, total, life).map(|can| !can);
+            if no == Some(true) {
+                lost.note(total, life);
+            }
+            no.unwrap_or_else(|| ask.judged(total, life) == Answer::No)
         });
         ask.last = Some((by, no));
         Ok(no)

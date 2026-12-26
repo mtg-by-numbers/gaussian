@@ -271,15 +271,30 @@ impl Asker {
         total: Pips,
         life: u16,
     ) -> Answer {
-        // Engine point (wrong): what the judge does not know is a no.
-        let hides = gx_state::mutant::on("target-tax-in-doubt-hides");
-        if hides {
-            return Answer::No;
+        match self.searched(cx, total, life) {
+            Some(true) => Answer::Yes,
+            Some(false) => Answer::No,
+            None => self.judged(total, life),
         }
-        if let Some((seat, of)) = self.of
-            && let Some(can) = choice::pays(cx, seat, of, Price { total, life })
-        {
-            return if can { Answer::Yes } else { Answer::No };
+    }
+
+    /// What the search says of it, if it has an answer.
+    pub(super) fn searched<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        total: Pips,
+        life: u16,
+    ) -> Option<bool> {
+        let hides = gx_state::mutant::on("target-tax-in-doubt-hides");
+        let (seat, of) = self.of.filter(|_| !hides)?;
+        choice::pays(cx, seat, of, Price { total, life })
+    }
+
+    /// What the judge's question says for itself ([`Partial::raw`]).
+    pub(super) fn judged(&self, total: Pips, life: u16) -> Answer {
+        // Engine point (wrong): what the judge does not know is a no.
+        if gx_state::mutant::on("target-tax-in-doubt-hides") {
+            return Answer::No;
         }
         let Some(a) = &self.asked else {
             return NOT_ASKED;

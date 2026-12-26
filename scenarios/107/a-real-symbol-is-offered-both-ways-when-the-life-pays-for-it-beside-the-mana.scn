@@ -1,0 +1,33 @@
+# The spell (Card A) costs {4} and a symbol that is paid with {R} or with 2 life (CR 107.4f, 601.2b). Card B
+# adds {C}{C} and deals its controller 2 damage, Card C adds one mana, Card D two when it is given up, {R}
+# among them. At 4 life both ways can be paid (CR 119.4, 601.2h): the five mana, or 2 life beside
+# four mana that cost the other 2.
+scenario a-real-symbol-is-offered-both-ways-when-the-life-pays-for-it-beside-the-mana
+cites 107.4f
+source cr-rule 107.4f
+seats 2
+format duel
+tag cast cost mana life oracle
+def "Card A" oracle 76558381-c4ae-4bc3-8c7b-fa0b717f0282
+def "Card B" oracle 23467047-6dba-4498-b783-1ebc4f74b8c2
+def "Card C" oracle a94bb381-74e2-488f-896d-a017a2b568ab
+def "Card D" oracle af0ad159-8264-4526-9a95-eddd32c0a13f
+
+[setup]
+life p1 4
+card p1 hand "Card A" as @a
+card p1 battlefield "Card B" as @b
+card p1 battlefield "Card C" as @c
+card p1 battlefield "Card D" as @d
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
