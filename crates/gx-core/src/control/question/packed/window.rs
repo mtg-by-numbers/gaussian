@@ -92,6 +92,15 @@ impl Window {
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         f: FrameRef,
     ) -> Result<Self, Left> {
+        Self::read_under(cx, f, None)
+    }
+
+    /// [`Self::read`] with what is left of the ability of frame `f` ([`Board::rest`]).
+    fn read_under<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        f: FrameRef,
+        rest: Option<Rest>,
+    ) -> Result<Self, Left> {
         // A wrong engine is a wrong count or a wrong judge: its scenario needs those.
         #[cfg(debug_assertions)]
         if gx_state::mutant::any() {
@@ -119,8 +128,9 @@ impl Window {
             asked: [([0; PLAIN], [0; mana::CELLS], Answer::No); ASKED],
             askeds: 0,
         };
-        fill(cx, seat, w.of, None, &mut w.b)?;
+        fill_under(cx, seat, w.of, (None, rest), &mut w.b)?;
         w.begun = begun(cx, under.get(..n).unwrap_or(&[]), &mut w.b)?;
+        w.begun.last |= w.b.rest;
         Ok(w)
     }
 
@@ -410,7 +420,7 @@ fn announced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let slot = gx_state::store::ObjRef::from_u32(cx.read(at + activate::OBJ, 4) as u32).slot;
     let routine = cx.read(at + activate::ABILITY, 2) as u16;
     cx.pull(ViewId::Chars)?;
-    let mut want = activate::mana_mask(cx, slot)?;
+    let mut want = activate::every_mana_mask(cx, slot)?;
     while want != 0 {
         let ability = want.trailing_zeros() as u8;
         want &= want - 1;
@@ -456,7 +466,7 @@ pub(super) fn rows_under<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     b: &mut Board,
     u: &Under,
 ) -> Result<(u64, u64), Left> {
-    let (rows, mut last) = (rows_of(cx, b, (u.slot, u.ability), true)?, 0);
+    let (rows, mut last) = (rows_of(cx, b, (u.slot, u.ability))?, 0);
     let mut mine = b.seat.rows().iter().enumerate();
     if !mine.any(|(k, r)| rows >> k & 1 != 0 && r.cell != 0) {
         return Ok((rows, last));
@@ -481,13 +491,11 @@ pub(super) fn rows_under<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
 }
 
 /// The rows of ability `i` of the permanent in `slot`, a bit each. Where it shares one with abilities
-/// that differ in the type alone, the row in `b` becomes its own: the source is tapped once. Such a row of
-/// a source that can be used `again`, for another type then, is not told.
+/// that differ in the type alone, the row in `b` becomes its own: the source is tapped once.
 fn rows_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     b: &mut Board,
     (slot, i): (u16, u8),
-    again: bool,
 ) -> Result<u64, Left> {
     let Some(obj) = place(&b.seat, slot) else {
         return Ok(0);
@@ -518,10 +526,11 @@ fn rows_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(t) = (0..8u8).filter(|t| types >> t & 1 != 0).nth(nth) else {
             continue;
         };
+        // A source that can be used again could make another type then.
         let left = usize::from(r.cell).checked_sub(1);
         let left = left.and_then(|c| b.state.left.get(c)).copied();
         let last = left.is_some_and(|n| r.uses != 0 && u16::from(n) < 2 * u16::from(r.uses));
-        if again && !r.has(flag::TAP) && r.own() == Goes::Stays && !last {
+        if !r.has(flag::TAP) && r.own() == Goes::Stays && !last {
             return Err(Left::Room);
         }
         let own = Adds {

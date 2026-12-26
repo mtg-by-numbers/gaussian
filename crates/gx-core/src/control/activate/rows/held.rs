@@ -109,14 +109,14 @@ fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     for (i, r) in b.t.rows().iter().enumerate() {
         // Each object it could pick is picked once, first of those it takes.
         for nth in 0..b.t.can_pick(r, &b.s).count_ones().max(1) as usize {
-            let Some((made, picks, pool)) = one(cx, who, (b, &b.s), (r, nth), None)? else {
+            let Some((made, way, picks, pool)) = one(cx, who, (b, &b.s), (r, nth), None)? else {
                 continue;
             };
             if i != first {
                 continue;
             }
             let mut s = b.s;
-            b.t.make(r, picks, &mut s);
+            b.t.make(&way, picks, &mut s);
             s.pool = pool;
             for next in b.t.rows() {
                 if one(cx, who, (b, &s), (next, nth), Some(&made))?.is_some() {
@@ -147,7 +147,7 @@ fn moved<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     for &slot in cards.iter().take(n) {
         let (mut here, mut there) = (Built::NONE, Built::NONE);
-        if !told(cx, (seat, false), Some(slot), &mut here)? {
+        if !told(cx, (seat, false), (Some(slot), None), &mut here)? {
             count(switch::ASIDE);
             continue;
         }
@@ -172,15 +172,15 @@ fn moved<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Makes row `r`, picking from its candidate `nth` on, at the position `s` of the table `b`, after
-/// `before` if there is one, and holds the board there against the records: the step, what it picked
-/// and the pool then.
+/// `before` if there is one, and holds the board there against the records: the step, the row that says
+/// how its cost was paid ([`way`]), what it picked and the pool then.
 fn one<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, inside): (u8, bool),
     (b, s): (&Built, &State),
     (r, nth): (&Row, usize),
     before: Option<&Made>,
-) -> Result<Option<(Made, Set, [u32; unit::CELLS])>, StepError> {
+) -> Result<Option<(Made, Row, Set, [u32; unit::CELLS])>, StepError> {
     let slot = b.t.slots.get(usize::from(r.obj)).copied().unwrap_or(0);
     let mut made = Made {
         slot,
@@ -188,10 +188,10 @@ fn one<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         says: [0; ASKS],
         n: 0,
     };
-    let can = b.t.can(r, s);
     let mut picks: Set = 0;
     for n in 0..=ASKS {
         made.n = n;
+        let (r, can, left) = way(&b.t, s, r, picks);
         let open = b.t.open(r, picks);
         let mut buf = [0u32; LIST];
         let out = (can && !open, &mut buf);
@@ -212,14 +212,13 @@ fn one<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 Err(off) => apart(off),
             }
             return Ok(match came {
-                Came::Same(pool) if place == Ok(switch::CLOSED) => Some((made, picks, pool)),
+                Came::Same(pool) if place == Ok(switch::CLOSED) => Some((made, *r, picks, pool)),
                 _ => None,
             });
         };
         let list = buf.get(..len.min(LIST)).unwrap_or(&[]);
         let picking = cost && r.pick != 0;
         if picking && can && !open {
-            let left = b.t.can_pick(r, s) & !picks;
             if let Some(off) = listed(&b.t, left, (list, len), inside) {
                 apart(off);
                 return Ok(None);
@@ -236,6 +235,20 @@ fn one<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     count(switch::LOST);
     Ok(None)
+}
+
+/// The row that says how the ability of `r` is used at `s` with `picks` taken so far, whether one can be,
+/// and what is left to pick. A forage has a row for each way to pay it (CR 701.61a), and its list has what
+/// any of them takes.
+fn way<'a>(t: &'a Seat, s: &State, r: &'a Row, picks: Set) -> (&'a Row, bool, Set) {
+    let mine = |o: &&Row| (o.obj, o.ability) == (r.obj, r.ability) && t.can(o, s);
+    let takes = |o: &&Row| picks & !t.can_pick(o, s) == 0;
+    let ways = || t.rows().iter().filter(mine).filter(takes);
+    let left = ways().fold(0, |set, o| set | t.can_pick(o, s));
+    match ways().next() {
+        Some(first) => (first, true, left & !picks),
+        None => (r, t.can(r, s), t.can_pick(r, s) & !picks),
+    }
 }
 
 /// What came apart, and the two sides of it.

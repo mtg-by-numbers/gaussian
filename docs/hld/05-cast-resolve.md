@@ -1525,8 +1525,9 @@ payment is given up. An attack or block cost's window asks the same way. "Not kn
 **What a mana ability gives up or taps** is a second question (`judged::dead`, CR 118.3): while a spell
 or an ability is paid for, an object after which nothing pays is not offered. If that is said of every
 object, all are offered. The packed search is asked first (`packed::window::pick`): what is left of the
-mana ability is a row of its own, used once and before any other, and each object is asked about with
-that row. The judge, and the test for a tap, are asked only about the objects that the search does not
+mana ability is a row of its own (`rows::Rest`), used once and before any other, and each object is asked
+about with that row. It is there although the ability's own `{T}` has tapped its source, or its use of the
+turn is marked. The judge, and the test for a tap, are asked only about the objects that the search does not
 know. To them a cost that returns a card to a hand is no question: the card could be discarded for mana,
 which they do not hold. An attack or block cost's payment does not ask this yet.
 

@@ -320,12 +320,30 @@ pub(crate) fn mana_mask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
             .slots
             .get(usize::from(slot))
             .is_some_and(|s| s.status & status::TAPPED != 0);
-    let c = act_sets::to_decode(&cx.d.view(), usize::from(slot), true, tapped);
-    Ok(if c != act_sets::OVERFLOW {
-        u64::from(c)
-    } else {
-        decode_overflow_slot(cx, slot, true, true)
-    })
+    Ok(mana_mask_of(cx, slot, tapped))
+}
+
+/// [`mana_mask`] with the `{T}` abilities whatever the store says: one that is under way may have tapped
+/// its source for its own cost (CR 602.2b).
+pub(crate) fn every_mana_mask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+) -> Result<u64, StepError> {
+    cx.pull(ViewId::SbaCand)?;
+    Ok(mana_mask_of(cx, slot, false))
+}
+
+/// The mask of a permanent's mana abilities, less the `{T}` ones when it is `tapped`.
+#[inline]
+fn mana_mask_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    tapped: bool,
+) -> u64 {
+    match act_sets::to_decode(&cx.d.view(), usize::from(slot), true, tapped) {
+        act_sets::OVERFLOW => decode_overflow_slot(cx, slot, true, tapped),
+        c => u64::from(c),
+    }
 }
 
 /// How many abilities of `seat`'s permanents cost mana, so that a listing could ask the payment judge

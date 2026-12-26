@@ -745,8 +745,7 @@ pub(super) fn dead_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
         cx.pull(ViewId::Chars)?;
         let who = who(cx, f, ab);
         let cands = pick::fit_set(cx, &l, who);
-        let owes = (ab, usize::from(part & 15), done);
-        let said = window::pick::dead(cx, f, owes, &cands);
+        let said = window::pick::dead(cx, f, (part & 15, done), &cands);
         if let Some((mut dead, open)) = said {
             if open != [0; super::SLOT_WORDS]
                 && let Some(judged) = judged_picks(cx, f, ab, (&l, done))?

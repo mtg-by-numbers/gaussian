@@ -12,7 +12,7 @@ tag trigger cast zone rollback look-back
 def "Stand-in Mirror" enchantment triggered leaves-your-graveyard "GAIN_LIFE ctx.controller, #10; RET"
 def "Ember Verse" instant cost {2}{W}{R} alt-cost "{W}{R}" target player does "LOSE_LIFE r0, #2; RET"
 def "Hand Jab" instant cost {0} target player does "LOSE_LIFE r0, #1; RET"
-def "Split Spring" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W} cost pay life half activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+def "Split Spring" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W} cost pay life half activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R} static pump +1/+1 your-creatures
 def "Old Altar" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W} cost pay life half cost sacrifice 1 "artifact"
 def "Spare Relic" artifact
 

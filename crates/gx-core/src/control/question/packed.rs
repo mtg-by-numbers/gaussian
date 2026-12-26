@@ -20,7 +20,7 @@ use crate::legal::operand::{Action, decode};
 use crate::payment::board::Board;
 use crate::payment::step::bit;
 use crate::payment::table::{Goes, Own, Row, Seat, Set, Yield as Adds, Zone, flag, how};
-use activate::rows::{Built, told};
+use activate::rows::{Built, Rest, told};
 use gx_prog::op::{Instr, Opcode};
 use gx_prog::part::Does;
 use gx_prog::spell::{Ability, FlexPip};
@@ -215,21 +215,32 @@ pub fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     at: Option<Price>,
     b: &mut Board,
 ) -> Result<(), Left> {
+    fill_under(cx, seat, of, (at, None), b)
+}
+
+/// [`fill`] with rows for what is left of the mana ability `rest` too ([`Board::rest`]).
+fn fill_under<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    of: Of,
+    (at, rest): (Option<Price>, Option<Rest>),
+    b: &mut Board,
+) -> Result<(), Left> {
     let (mut a, card) = play(cx, seat, of)?;
     if let Some(at) = at {
         a.q.total = at.total;
         a.owes_life(at.life);
     }
     let Some((slot, face)) = card else {
-        return seat_of(cx, seat, (&a, None), b).map(|_| ());
+        return seat_of(cx, seat, (&a, None, rest), b).map(|_| ());
     };
     // What the seat has is read once the card is on the stack (CR 601.2a, 601.2g), where that can make
     // a difference.
-    if seat_of(cx, seat, (&a, Some(slot)), b)? {
+    if seat_of(cx, seat, (&a, Some(slot), rest), b)? {
         gone(b, slot);
         return Ok(());
     }
-    let read = |cx: &mut Ctx<'_, '_, J, L, G, C>| seat_of(cx, seat, (&a, None), b);
+    let read = |cx: &mut Ctx<'_, '_, J, L, G, C>| seat_of(cx, seat, (&a, None, rest), b);
     cast::on_stack::with(cx, (slot, seat, face), read)?.ok_or(Skip::NoPlay)??;
     b.moved = true;
     gone(b, slot);
@@ -241,15 +252,15 @@ pub fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 fn seat_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    (a, card): (&Asked, Option<u16>),
+    (a, card, rest): (&Asked, Option<u16>, Option<Rest>),
     b: &mut Board,
 ) -> Result<bool, Left> {
     let mut rows = Built::NONE;
-    if !told(cx, (seat, false), card, &mut rows)? {
+    if !told(cx, (seat, false), (card, rest), &mut rows)? {
         return Ok(false);
     }
     // A source of plain mana that the play has another use for needs its rows.
-    if wants_plain(cx, a, &rows.t)? && !told(cx, (seat, true), card, &mut rows)? {
+    if wants_plain(cx, a, &rows.t)? && !told(cx, (seat, true), (card, rest), &mut rows)? {
         return Ok(false);
     }
     *b = Board {
@@ -259,6 +270,7 @@ fn seat_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         admit: a.q.admit,
         plain: rows.plain,
         plains: rows.plains,
+        rest: rows.rest,
         life: u16::try_from(a.owed).unwrap_or(u16::MAX),
         ..Board::NONE
     };
@@ -512,9 +524,9 @@ fn help(b: &mut Board, obj: u8, y: &Yield) -> Result<(), Left> {
     let rows = usize::from(seat.rows);
     let last = seat.rows().iter().rposition(|r| r.obj == obj);
     let to = last.map_or(rows, |i| i + 1);
-    let rest = seat.row.get_mut(to..=rows).ok_or(Left::Room)?;
-    rest.rotate_right(1);
-    if let Some(r) = rest.first_mut() {
+    let after = seat.row.get_mut(to..=rows).ok_or(Left::Room)?;
+    after.rotate_right(1);
+    if let Some(r) = after.first_mut() {
         *r = Row {
             obj,
             ability: u8::MAX,
@@ -524,6 +536,9 @@ fn help(b: &mut Board, obj: u8, y: &Yield) -> Result<(), Left> {
         };
     }
     seat.rows += 1;
+    // The rows after it have moved up.
+    let below = (1 << to) - 1;
+    b.rest = b.rest & below | (b.rest & !below) << 1;
     Ok(())
 }
 

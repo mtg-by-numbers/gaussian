@@ -5,7 +5,7 @@
 # casts the card again, this time asking the source for the colour the cost
 # is missing. The spell costs {W}{R} and the pool holds only the {W}: one
 # artifact can add the {R}, and a land gives that artifact up for a second {W},
-# so only the payment shows that the {R} is not there.
+# so only the payment shows that the {R} is not there: its leaving also ends an effect, which is not looked into ahead.
 scenario a-spell-that-becomes-uncastable-mid-cast-is-rewound
 cites 601.6
 source cr-rule 601.6
@@ -13,7 +13,7 @@ seats 2
 format duel
 tag cast mana rollback
 def "Ember Jab" instant cost {W}{R} target player does "LOSE_LIFE r0, #2; RET"
-def "Split Spring" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W} cost pay life half activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+def "Split Spring" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W} cost pay life half activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R} static pump +1/+1 your-creatures
 def "Old Altar" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W} cost pay life half cost sacrifice 1 "artifact"
 def "Spare Relic" artifact
 

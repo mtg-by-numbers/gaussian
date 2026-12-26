@@ -131,7 +131,7 @@ pub(crate) use tap_cost::{TapCost, needs as needs_source};
 pub use unit_pick::{Said, told};
 pub(in crate::control) use walk::any_mana_ability;
 pub(in crate::control) use walk::cost_mana;
-pub(crate) use walk::{controlled, each, mana_mask, try_controlled};
+pub(crate) use walk::{controlled, each, every_mana_mask, mana_mask, try_controlled};
 use walk::{walk, walk_lazy};
 
 const H: usize = FrameHeader::SIZE;
