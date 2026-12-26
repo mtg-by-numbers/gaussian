@@ -151,24 +151,63 @@ fn stamp_arr(words: &[[u8; 4]; 64 + VIEWS], id: ViewId, spec: &Spec) -> u32 {
     }
 }
 
-#[inline(always)]
-fn stamp_const<const M: u64, const DEPS: u8>(words: &[[u8; 4]; 64 + VIEWS]) -> u32 {
-    let mut m = M;
-    let mut sum = 0u32;
+/// Compile-time index list for [`stamp_const`] so LLVM lowers each view's
+/// input-stamp sum into straight-line bounds-check-free loads instead of a
+/// runtime `tzcnt` + `slice::get` loop.
+const fn build_stamp_indices(mut m: u64, mut deps: u8) -> ([u8; 72], usize) {
+    let mut out = [0u8; 72];
+    let mut n = 0usize;
+    let mut dst: &mut [u8] = &mut out;
     while m != 0 {
-        let bit = m.trailing_zeros() as usize;
-        sum = sum.wrapping_add(words.get(bit).map_or(0, |b| u32::from_le_bytes(*b)));
+        let [head, tail @ ..] = dst else { break };
+        *head = m.trailing_zeros() as u8;
+        dst = tail;
+        n += 1;
         m &= m - 1;
     }
-    let mut deps = DEPS;
     while deps != 0 {
-        let idx = match deps.trailing_zeros() as usize {
-            c if c == ViewId::Ce as usize => CE_OUT_WORD,
-            c if c == ViewId::Chars as usize => 64 + CHARS_OUT,
-            d => 64 + d,
+        let [head, tail @ ..] = dst else { break };
+        let d = deps.trailing_zeros() as usize;
+        *head = match d {
+            c if c == ViewId::Ce as usize => CE_OUT_WORD as u8,
+            c if c == ViewId::Chars as usize => (64 + CHARS_OUT) as u8,
+            other => (64 + other) as u8,
         };
-        sum = sum.wrapping_add(words.get(idx).map_or(0, |b| u32::from_le_bytes(*b)));
+        dst = tail;
+        n += 1;
         deps &= deps - 1;
+    }
+    (out, n)
+}
+
+#[inline(always)]
+fn word_at(words: &[[u8; 4]; 64 + VIEWS], idx: u8) -> u32 {
+    words
+        .get(usize::from(idx))
+        .map_or(0, |b| u32::from_le_bytes(*b))
+}
+
+#[inline(always)]
+fn stamp_const<const M: u64, const DEPS: u8>(words: &[[u8; 4]; 64 + VIEWS]) -> u32 {
+    const fn indices<const M: u64, const DEPS: u8>() -> ([u8; 72], usize) {
+        build_stamp_indices(M, DEPS)
+    }
+    let (idx, n) = const { indices::<M, DEPS>() };
+    let used = idx.get(..n).unwrap_or(&[]);
+    let (chunks, rem) = used.as_chunks::<4>();
+    let mut s0 = 0u32;
+    let mut s1 = 0u32;
+    let mut s2 = 0u32;
+    let mut s3 = 0u32;
+    for &[i0, i1, i2, i3] in chunks {
+        s0 = s0.wrapping_add(word_at(words, i0));
+        s1 = s1.wrapping_add(word_at(words, i1));
+        s2 = s2.wrapping_add(word_at(words, i2));
+        s3 = s3.wrapping_add(word_at(words, i3));
+    }
+    let mut sum = s0.wrapping_add(s1).wrapping_add(s2.wrapping_add(s3));
+    for &i in rem {
+        sum = sum.wrapping_add(word_at(words, i));
     }
     sum
 }
@@ -348,3 +387,34 @@ const _: () = {
         reads = reads_tail;
     }
 };
+
+#[cfg(test)]
+mod stamp_const_tests {
+    use super::{SPECS, VIEWS, ViewId, stamp_arr, stamp_words};
+
+    #[test]
+    fn stamp_const_matches_stamp_words_for_every_view() {
+        let mut words = [[0u8; 4]; 64 + VIEWS];
+        let mut x = 0x9e37_79b9u32;
+        for w in &mut words {
+            x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            *w = x.to_le_bytes();
+        }
+        for spec in &SPECS {
+            assert_eq!(
+                stamp_arr(&words, spec.id, spec),
+                stamp_words(&words, spec),
+                "stamp_arr disagreed with stamp_words for {:?}",
+                spec.id
+            );
+        }
+        // Also verify all-zero and all-0xFF boundary arrays.
+        let zeros = [[0u8; 4]; 64 + VIEWS];
+        let ones = [[0xFFu8; 4]; 64 + VIEWS];
+        for id in ViewId::ALL {
+            let spec = id.spec();
+            assert_eq!(stamp_arr(&zeros, id, spec), stamp_words(&zeros, spec));
+            assert_eq!(stamp_arr(&ones, id, spec), stamp_words(&ones, spec));
+        }
+    }
+}

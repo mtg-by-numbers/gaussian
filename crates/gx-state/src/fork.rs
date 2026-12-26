@@ -292,6 +292,48 @@ fn copy_slice(to: &mut [u8], from: &[u8], a: usize, b: usize) {
     }
 }
 
+#[inline(always)]
+fn copy_head<const N: usize>(t: &mut [u8], f: &[u8]) {
+    if let (Some(d), Some(s)) = (t.first_chunk_mut::<N>(), f.first_chunk::<N>()) {
+        *d = *s;
+    }
+}
+
+#[inline(always)]
+fn copy_tail<const N: usize>(t: &mut [u8], f: &[u8]) {
+    if let (Some(d), Some(s)) = (t.last_chunk_mut::<N>(), f.last_chunk::<N>()) {
+        *d = *s;
+    }
+}
+
+/// Specialized inline small-bucket copy for [`copy_index_buckets`]: typical
+/// live row counts span 1..=16 bytes, so fixed-size chunk copies lower to
+/// direct register moves instead of per-bucket `memmove` calls.
+#[inline(always)]
+fn copy_small(to: &mut [u8], from: &[u8], a: usize, len: usize) {
+    let b = a + len;
+    let (Some(t), Some(f)) = (to.get_mut(a..b), from.get(a..b)) else {
+        return;
+    };
+    match len {
+        1 => copy_head::<1>(t, f),
+        2 => copy_head::<2>(t, f),
+        3 => copy_head::<3>(t, f),
+        4 => copy_head::<4>(t, f),
+        5..=7 => {
+            copy_head::<4>(t, f);
+            copy_tail::<4>(t, f);
+        }
+        8 => copy_head::<8>(t, f),
+        9..=15 => {
+            copy_head::<8>(t, f);
+            copy_tail::<8>(t, f);
+        }
+        16 => copy_head::<16>(t, f),
+        _ => t.copy_from_slice(f),
+    }
+}
+
 /// Copies the non-empty event buckets of an index up to `live_bytes`.
 #[inline(always)]
 fn copy_index_buckets(
@@ -315,12 +357,12 @@ fn copy_index_buckets(
                 m &= m - 1;
                 if c < crate::zone::ZoneClass::COUNT {
                     let at = buckets_at + (usize::from(base) + c) * set_bytes;
-                    copy_slice(dd, d, at, at + live_bytes);
+                    copy_small(dd, d, at, live_bytes);
                 }
             }
         } else {
             let at = buckets_at + usize::from(base) * set_bytes;
-            copy_slice(dd, d, at, at + live_bytes);
+            copy_small(dd, d, at, live_bytes);
         }
     }
 }
@@ -794,3 +836,33 @@ macro_rules! layout {
 layout!(n2);
 layout!(n4);
 layout!(n8);
+
+#[cfg(test)]
+mod small_copy_tests {
+    use super::{copy_slice, copy_small};
+
+    #[test]
+    fn copy_small_matches_copy_slice_across_lengths_and_offsets() {
+        let mut src = [0u8; 96];
+        for (i, b) in src.iter_mut().enumerate() {
+            *b = (i as u8).wrapping_mul(37).wrapping_add(11);
+        }
+        for len in [
+            0usize, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 16, 17, 24, 32, 64,
+        ] {
+            for off in [0usize, 1, 3, 7, 16, 31] {
+                let mut got = [0xAAu8; 96];
+                let mut want = [0xAAu8; 96];
+                copy_small(&mut got, &src, off, len);
+                copy_slice(&mut want, &src, off, off + len);
+                assert_eq!(got, want, "mismatch at off={off} len={len}");
+            }
+        }
+        // Out-of-bounds range is a no-op, matching `copy_slice`.
+        let mut got = [0x55u8; 16];
+        let mut want = [0x55u8; 16];
+        copy_small(&mut got, &src[..16], 12, 8);
+        copy_slice(&mut want, &src[..16], 12, 20);
+        assert_eq!(got, want);
+    }
+}
