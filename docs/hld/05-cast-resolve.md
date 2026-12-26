@@ -1781,6 +1781,8 @@ nothing is asked. Where the search ends at a limit or cannot hold the play, the 
   if the records held it, but for the rows that do not say their mana. The first open step on that way
   is made first, with the type that its mana has there. That is an order and no answer: what the rules code
   makes of the step decides, and every other way is searched after it, the same step with another type too.
+  Of these a row that does not say its mana comes first, then the other open rows: where only that mana pays,
+  each step made before it is wasted.
 - **What an open row reads.** While an open row has a condition that moves, or an amount that is not
   told, every step that can change it is open too (`packed::read`), so none is made ahead of it.
 - **An ability whose source leaves.** An ability with a mana cost, no `{T}` and a source that stays can be

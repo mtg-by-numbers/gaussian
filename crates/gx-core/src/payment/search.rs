@@ -319,6 +319,8 @@ struct Search<'a, 'r> {
     open: bool,
     /// The rows of which every use is one, a bit each.
     open_rows: u64,
+    /// Those of them that do not say their mana either ([`flag::OPEN`]).
+    blank_rows: u64,
     /// Which table of the question this is ([`Run::tables`]).
     table: u64,
     seen: &'a mut [u64],
@@ -404,6 +406,12 @@ fn hard<'a>(
     limit(answer, search.positions)
 }
 
+/// Those of `rows` that pass `is`, a bit each.
+fn rows_with(rows: u64, seat: &Seat, is: impl Fn(&Row) -> bool) -> u64 {
+    let rows = bits(rows).filter(|&i| is(&at(&seat.row, i)));
+    rows.fold(0, |s, i| s | 1 << i)
+}
+
 /// The search of `ask` and where it starts; `None` where it has more kinds of mana than there is room for.
 fn set_up<'a, 'r>(
     ask: &'a Ask<'a>,
@@ -441,6 +449,7 @@ fn set_up<'a, 'r>(
         like.free = 0;
     }
     like.trim(&mut pos.s);
+    let open_rows = rows_with(ahead.rows, ask.seat, |r| ask.seat.open(r, 0));
     let search = Search {
         ask,
         next,
@@ -453,9 +462,8 @@ fn set_up<'a, 'r>(
         gains,
         like,
         open: open_ahead(&ahead, &end, ask.state),
-        open_rows: bits(ahead.rows)
-            .filter(|&i| ask.seat.open(&at(&ask.seat.row, i), 0))
-            .fold(0, |s, i| s | 1 << i),
+        open_rows,
+        blank_rows: rows_with(open_rows, ask.seat, |r| r.has(flag::OPEN)),
         end,
         ahead,
         table: run.as_ref().map_or(0, |r| r.tables),
@@ -505,14 +513,17 @@ impl Search<'_, '_> {
                 return self.take(p, i, 0, depth);
             }
         }
-        // What the rules code makes comes first: it is best made while everything is still there.
+        // What the rules code makes comes first: it is best made while everything is still there. Most of
+        // all a row that does not say its mana: where nothing pays without it, all others are made for
+        // nothing.
         let rows = self.ahead.rows & !self.like.free;
-        let first = if self.run.is_some() {
-            self.open_rows
+        let (blank, first) = if self.run.is_some() {
+            (self.blank_rows, self.open_rows & !self.blank_rows)
         } else {
-            0
+            (0, 0)
         };
-        for i in bits(rows & first).chain(bits(rows & !first)) {
+        let order = [blank, first, !(blank | first)];
+        for i in order.into_iter().flat_map(|of| bits(rows & of)) {
             let r = at(&self.seat.row, i);
             if self.can_be_next(p, i, &r)
                 && self.may(&r, &p.s) != May::No
