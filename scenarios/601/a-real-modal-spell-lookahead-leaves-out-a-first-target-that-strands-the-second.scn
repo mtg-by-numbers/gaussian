@@ -1,0 +1,73 @@
+# Four seats. p1 controls a real non-creature permanent with changeling
+# (Oracle id 126c75c0-414b-4e55-8747-2b5566ce716f) and a real Vampire creature
+# (Oracle id 1adcf587-9035-4299-a2bd-62f805fdd897), reordered onto the top of
+# the battlefield segment by a real flicker instant
+# (Oracle id 5c63a244-75d7-4372-baf4-7a3526f240c8). p1 casts a real modal
+# sorcery (Oracle id 3a9ca9b2-0085-41de-9c08-60aaa8122da2) choosing mode 1,
+# which targets a Vampire p1 controls and another creature (CR 601.2b, 601.2c,
+# 700.2a, 115.3). With no other creature on the battlefield, choosing the
+# Vampire creature first would leave no legal second target; look-ahead within
+# the chosen mode must offer only the non-creature changeling first.
+scenario a-real-modal-spell-lookahead-leaves-out-a-first-target-that-strands-the-second
+cites 601.2b 601.2c 700.2a
+source cr-rule 601.2c
+seats 4
+format commander
+tag cast modes target oracle multiplayer
+def "Card A" oracle 126c75c0-414b-4e55-8747-2b5566ce716f
+def "Card B" oracle 1adcf587-9035-4299-a2bd-62f805fdd897
+def "Card C" oracle 5c63a244-75d7-4372-baf4-7a3526f240c8
+def "Card D" oracle 3a9ca9b2-0085-41de-9c08-60aaa8122da2
+
+[setup]
+card p1 battlefield "Card A" as @changeling tapped
+card p1 battlefield "Card B" as @vamp
+card p1 hand "Card C" as @flicker
+card p1 hand "Card D" as @modal
+mana p1 {3}{U}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @flicker target @vamp
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @vamp battlefield
+tapped @changeling
+count p1 stack 0
+
+[actions]
+p1 cast @modal mode 1
+p1 choose done
+
+[expect]
+decision p1 choose
+offered target @changeling
+not-offered target @vamp
+
+[actions]
+p1 choose target @changeling
+
+[expect]
+decision p1 choose
+offered target @vamp
+not-offered target @changeling
+
+[actions]
+p1 choose target @vamp
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+zone @modal graveyard
