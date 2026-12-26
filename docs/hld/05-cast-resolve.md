@@ -1685,7 +1685,9 @@ agree in zones, tapped objects, life, energy, mana, and in the rows usable next 
 its limits is `Limit`, never no. `control::question::packed::fill` makes its question from a payment of
 the game: the cost comes from the readers the judge has, the sources from `rows::build` once the card is
 on the stack (CR 601.2a, 601.2g). A play that can be paid in several ways (a cost choice, a hybrid or
-Phyrexian symbol) is one question for each. Nothing in a game asks it yet.
+Phyrexian symbol) is one question for each. A cost of mana alone, as to attack or to block
+(CR 508.1h, 509.1d), is a question without a play (`Of::Mana`): combat asks it
+([10](10-combat.md)).
 
 - **Open steps.** The search first looks for a way without one. Then it has the rules code make an open
   step after the closed ones before it (`packed::steps`), and asks again on the board that is there
