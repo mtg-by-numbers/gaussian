@@ -98,11 +98,11 @@ pub(super) fn of(x: &SeparateSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     // The wrong compile with overlapping piles also acts on the whole second pile first, so
     // an object of both piles takes the second pile's fate and the first finds it gone.
     if crate::toggle::on("pile-set-overlap") {
-        fate(x.other, b, k, t);
-        fate(x.chosen, a, k, t);
+        fate(x.other, b, k, t)?;
+        fate(x.chosen, a, k, t)?;
     } else {
-        fate(x.chosen, a, k, t);
-        fate(x.other, b, k, t);
+        fate(x.chosen, a, k, t)?;
+        fate(x.other, b, k, t)?;
     }
     if let Some((mask, none)) = none {
         let end = t.pc();
@@ -121,11 +121,14 @@ fn set(t: &mut Text<'_>) -> Result<u8, Refusal> {
 }
 
 /// What happens to each object of the pile in set register `s` (`r` is a free register).
-fn fate(f: Option<PileFate>, s: u8, r: u8, t: &mut Text<'_>) {
+fn fate(f: Option<PileFate>, s: u8, r: u8, t: &mut Text<'_>) -> Result<(), Refusal> {
     match f {
         None => {}
         Some(PileFate::Destroy) => t.lines.push(format!("MOVE_SET s{s}, #3, #1")),
-        Some(PileFate::Exile) => t.lines.push(format!("MOVE_SET s{s}, #5, #3")),
+        Some(PileFate::Exile) => {
+            t.lines.push(format!("MOVE_SET s{s}, #5, #3"));
+            crate::routine::linked::moved(s, 5, t)?;
+        }
         Some(PileFate::Battlefield) => {
             t.lines.push("BATCH_OPEN".into());
             let head = t.pc();
@@ -138,4 +141,5 @@ fn fate(f: Option<PileFate>, s: u8, r: u8, t: &mut Text<'_>) {
             t.lines[head] = format!("FOR_EACH_IN r{r}, s{s}, #{end}");
         }
     }
+    Ok(())
 }

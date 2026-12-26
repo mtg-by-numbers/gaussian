@@ -1,0 +1,74 @@
+# CR 611.2e, 608.2c: a creature (Oracle id 820052b3-d217-4b30-acc4-fa5af7465e9e) returns a dead
+# opponent's creature and makes it a Zombie if the returned permanent is a creature. An opponent's
+# Vehicle (Oracle id 09726c3d-f700-4bf4-a9e7-326fe41b0a4a) dies while crewed and returns as a
+# noncreature artifact: the condition fails once on entry so no effect is made, the Zombie watcher
+# does not trigger, and crewing the Vehicle later does not make it a Zombie.
+scenario a-returned-vehicle-that-died-crewed-is-not-a-zombie-when-crewed-again
+cites 611.2e
+source cr-rule 611.2e
+seats 4
+format commander
+tag battlefield layers entry vehicle oracle multiplayer
+def "Stand-in Necro" oracle 820052b3-d217-4b30-acc4-fa5af7465e9e
+def "Stand-in Ferry" oracle 09726c3d-f700-4bf4-a9e7-326fe41b0a4a
+def "Stand-in Mourner" oracle 2916f041-f080-450f-ae79-dc09076d971a
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Necro" as @necro
+card p1 battlefield "Stand-in Mourner" as @mourner
+card p1 battlefield "Moss Bear" as @pilot
+card p2 battlefield "Stand-in Ferry" as @ferry
+card p2 battlefield "Moss Bear" as @driver
+life p1 20
+life p2 20
+mana p1 {1}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 activate @ferry ability 0
+p2 choose @driver
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+has-type @ferry creature
+
+[actions]
+p1 op DESTROY @ferry
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @ferry battlefield
+controller @ferry p1
+has-type @ferry artifact
+not-type @ferry creature
+not-subtype @ferry Zombie
+stack 0
+life p1 20
+life p2 20
+
+[actions]
+p1 activate @ferry ability 0
+p1 choose @pilot
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-type @ferry creature
+not-subtype @ferry Zombie

@@ -14,15 +14,37 @@
 
 use gx_ir::continuous::{Continuous, Duration};
 use gx_ir::effect::{Effect, Recipient};
-use gx_ir::filter::ObjSet;
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet};
+use gx_ir::flow::Cond;
 
 use super::Text;
 use crate::filter::Refusal;
 
-/// The effect of `e` when it is over the objects a put makes as they enter.
-fn over(e: &Effect) -> Option<&Continuous> {
+/// High-byte marker on `ADD_EFFECT`'s `INDEFINITE` duration operand: apply the entering effect
+/// only if the entering permanent is a creature as it enters (CR 608.2c, 611.2e, 614.12).
+pub(crate) const IF_CREATURE: u16 = 1 << 8;
+
+/// The effect of `e` when it is over the objects a put makes as they enter, and whether it applies
+/// only when the entering permanent is a creature (CR 608.2c, 611.2e, 614.12).
+fn over(e: &Effect) -> Option<(&Continuous, bool)> {
     match e {
-        Effect::Continuous(x) if matches!(x.on, Recipient::Objects(ObjSet::Entering(_))) => Some(x),
+        Effect::Continuous(x) if matches!(x.on, Recipient::Objects(ObjSet::Entering(_))) => {
+            Some((x, false))
+        }
+        Effect::If {
+            cond:
+                Cond::Is(
+                    ObjRef::Returned(_) | ObjRef::TargetBecame(_),
+                    Filter::Type(CardType::Creature),
+                ),
+            then,
+            otherwise,
+        } if otherwise.is_empty() => match then.as_slice() {
+            [Effect::Continuous(x)] if matches!(x.on, Recipient::Objects(ObjSet::Entering(_))) => {
+                Some((x, true))
+            }
+            _ => None,
+        },
         _ => None,
     }
 }
@@ -39,7 +61,7 @@ pub(super) fn leave(list: &[Effect], i: usize, t: &mut Text<'_>) -> Result<(), R
         return Ok(());
     }
     let first = crate::effects::next_part(t)?;
-    for (k, x) in on.enumerate() {
+    for (k, (x, if_creature)) in on.enumerate() {
         let part = first + k * crate::effects::SLOT;
         if part >= crate::effects::MAX_EFFECTS * crate::effects::SLOT {
             return Err("engine:effect count".into());
@@ -47,18 +69,18 @@ pub(super) fn leave(list: &[Effect], i: usize, t: &mut Text<'_>) -> Result<(), R
         if x.duration != Duration::Indefinite || crate::effects::loads(x)? {
             return Err("engine:entering effect registers".into());
         }
-        t.entering.push(part);
+        t.entering.push((part, if_creature));
     }
     Ok(())
 }
 
 /// The effects [`leave`] left, for the put that carries them.
-pub(super) fn take(t: &mut Text<'_>) -> Vec<usize> {
+pub(super) fn take(t: &mut Text<'_>) -> Vec<(usize, bool)> {
     core::mem::take(&mut t.entering)
 }
 
 /// Puts the effects `enter` on the object the put before left in `o`.
-pub(super) fn with(enter: &[usize], o: &str, lines: &mut Vec<String>) {
+pub(super) fn with(enter: &[(usize, bool)], o: &str, lines: &mut Vec<String>) {
     if crate::toggle::on("created-effect-skipped") {
         return;
     }
@@ -67,11 +89,15 @@ pub(super) fn with(enter: &[usize], o: &str, lines: &mut Vec<String>) {
     } else {
         o
     };
-    lines.extend(
-        enter
-            .iter()
-            .map(|part| format!("ADD_EFFECT #{part}, {dst}, #{}", crate::effects::INDEFINITE)),
-    );
+    let ignore_cond = crate::toggle::on("entering-if-creature-ignored");
+    lines.extend(enter.iter().map(|&(part, if_creature)| {
+        let dur = if if_creature && !ignore_cond {
+            crate::effects::INDEFINITE | IF_CREATURE
+        } else {
+            crate::effects::INDEFINITE
+        };
+        format!("ADD_EFFECT #{part}, {dst}, #{dur}")
+    }));
 }
 
 /// Refuses when the instruction compiled after [`leave`] was no put that takes the effects.

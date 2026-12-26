@@ -1,0 +1,57 @@
+# CR 611.2e, 614.12: the same enchantment creature (Oracle id 4ea488b2-5ba0-4565-b928-570c8e03b926)
+# returned by the same ability (Oracle id 820052b3-d217-4b30-acc4-fa5af7465e9e) when p1 already
+# has enough devotion enters as a creature and therefore enters as a Zombie, triggering p1's
+# Zombie watcher (Oracle id 2916f041-f080-450f-ae79-dc09076d971a).
+scenario a-returned-god-with-devotion-enters-as-a-zombie
+cites 611.2e 614.12
+source cr-rule 611.2e
+seats 4
+format commander
+tag battlefield layers entry devotion trigger oracle multiplayer
+def "Stand-in Necro" oracle 820052b3-d217-4b30-acc4-fa5af7465e9e
+def "Sun Deity" oracle 4ea488b2-5ba0-4565-b928-570c8e03b926
+def "Pale Steed" oracle 29233aa4-3fa0-4074-ad0f-c8e7101052f3
+def "Stand-in Mourner" oracle 2916f041-f080-450f-ae79-dc09076d971a
+
+[setup]
+card p1 battlefield "Stand-in Necro" as @necro
+card p1 battlefield "Stand-in Mourner" as @mourner
+card p1 battlefield "Pale Steed" as @w1
+card p1 battlefield "Pale Steed" as @w2
+card p2 battlefield "Sun Deity" as @god
+card p2 battlefield "Pale Steed" as @s1
+card p2 battlefield "Pale Steed" as @s2
+life p1 20
+life p2 20
+mana p1 {1}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p2 op SACRIFICE @god
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @god battlefield
+controller @god p1
+has-type @god creature
+subtype @god Zombie
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 21
+life p2 19

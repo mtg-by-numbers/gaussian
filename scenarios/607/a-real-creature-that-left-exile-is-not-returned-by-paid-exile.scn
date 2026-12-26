@@ -1,0 +1,66 @@
+# Two seats. Two copies of a real creature (Oracle id d37c4e77-5023-4d13-9cfe-a43f513364bf)
+# each exile a creature as a payment on entry. One exiled creature moves to its owner's hand
+# and is exiled again as a new object (CR 400.7), which the ability did not exile (CR 607.2a);
+# the other stays in hand. Both leave and neither creature returns.
+scenario a-real-creature-that-left-exile-is-not-returned-by-paid-exile
+cites 607.2a 400.7
+source cr-rule 607.2a
+seats 2
+format duel
+tag linked exile pay oracle
+def "Winged Eater" oracle d37c4e77-5023-4d13-9cfe-a43f513364bf
+def "Field Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Winged Eater" as @first
+card p1 hand "Winged Eater" as @second
+card p1 battlefield "Field Cub" as @again
+card p1 battlefield "Field Cub" as @held
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+mana p1 {4}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @first
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose @again
+p1 cast @second
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose @held
+
+[expect]
+zone @again exile
+decision p1 priority
+zone @held exile
+
+[actions]
+p1 op MOVE @again hand
+p1 op MOVE @held hand
+p1 op EXILE @again
+
+[expect]
+zone @again exile
+zone @held hand
+
+[actions]
+p1 op DESTROY @first
+p1 pass
+p2 pass
+p1 op DESTROY @second
+p1 pass
+p2 pass
+
+[expect]
+zone @first graveyard
+zone @second graveyard
+zone @again exile
+zone @held hand
+stack 0

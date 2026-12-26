@@ -280,7 +280,7 @@ fn one_after(ins: &[Value], j: usize, lead: usize) -> Swap<Value> {
     {
         return Ok(None);
     }
-    let Some(cce) = entering_cce(&ins[j], r) else {
+    let Some((cce, if_creature)) = entering_cce(&ins[j], r) else {
         return Ok(None);
     };
     let before = instructions(&ins[..j - 1])?.len();
@@ -300,22 +300,45 @@ fn one_after(ins: &[Value], j: usize, lead: usize) -> Swap<Value> {
         ("kind".into(), Value::Str("CreateContinuousEffect".into())),
         ("args".into(), cce_new),
     ]);
-    Ok(Some(Value::Obj(vec![
+    let eff = Value::Obj(vec![
         ("kind".into(), Value::Str("Effect".into())),
         ("args".into(), Value::Obj(vec![("operation".into(), op), ("result".into(), Value::Int(4294967295))])),
-    ])))
+    ]);
+    if !if_creature {
+        return Ok(Some(eff));
+    }
+    // CR 608.2c, 611.2e, 205.3d: ask "if it's a creature" of the returned permanent as it enters,
+    // not of the dead object that triggered the ability.
+    let res_after = Value::Obj(vec![
+        ("kind".into(), Value::Str("Result".into())),
+        (
+            "args".into(),
+            Value::Obj(vec![
+                ("phase".into(), Value::Str("After".into())),
+                ("result".into(), Value::Int(r)),
+                ("index".into(), Value::Int(0)),
+            ]),
+        ),
+    ]);
+    let ia = args(&ins[j]);
+    let cond = ia.get("condition").unwrap_or(&Value::Null);
+    let cond_new = with(cond, "args", with(args(cond), "object", res_after));
+    let then = ia.get("then").unwrap_or(&Value::Null);
+    let then_new = with(then, "instructions", Value::Arr(vec![eff]));
+    let ia_new = with(&with(ia, "condition", cond_new), "then", then_new);
+    Ok(Some(with(&ins[j], "args", ia_new)))
 }
 
 /// The `CreateContinuousEffect` arguments of `inst` when it applies to `One(Result { After, r, 0 })`
-/// as the object enters (CR 611.2e, 205.3d).
-fn entering_cce(inst: &Value, r: i64) -> Option<&Value> {
+/// as the object enters (CR 611.2e, 205.3d), and whether it is guarded by "if it's a creature".
+fn entering_cce(inst: &Value, r: i64) -> Option<(&Value, bool)> {
     if kind(inst) == Some("Effect") {
         let op = args(inst).get("operation")?;
         let a = args(op);
         return (kind(op) == Some("CreateContinuousEffect")
             && reads_after(a.get("affected")?, Some(r))
             && says_is(a, true).ok() == Some(true))
-        .then_some(a);
+        .then_some((a, false));
     }
     if kind(inst) != Some("If") {
         return None;
@@ -329,8 +352,9 @@ fn entering_cce(inst: &Value, r: i64) -> Option<&Value> {
     };
     let op = args(only).get("operation")?;
     let a = args(op);
+    let subj = ca.get("object")?;
     let ok = kind(cond) == Some("ObjectMatches")
-        && kind(ca.get("object")?) == Some("EventSubject")
+        && (kind(subj) == Some("EventSubject") || is_result_after(subj, Some(r)))
         && kind(ca.get("filter")?) == Some("CardType")
         && args(ca.get("filter")?).str() == Some("Creature")
         && empty_else.is_some_and(<[Value]>::is_empty)
@@ -339,7 +363,16 @@ fn entering_cce(inst: &Value, r: i64) -> Option<&Value> {
         && reads_after(a.get("affected")?, Some(r))
         && a.get("duration").and_then(Value::str) == Some("Indefinite")
         && only_add_subtypes(a);
-    ok.then_some(a)
+    ok.then_some((a, true))
+}
+
+/// Whether `res` is `Result { phase: After, result, index: 0 }`.
+fn is_result_after(res: &Value, want: Option<i64>) -> bool {
+    let ra = args(res);
+    kind(res) == Some("Result")
+        && ra.get("phase").and_then(Value::str) == Some("After")
+        && ra.get("index").and_then(Value::int) == Some(0)
+        && want.is_none_or(|r| ra.get("result").and_then(Value::int) == Some(r))
 }
 
 /// Whether `affected` is `Objects(One(Result { phase: After, result, index: 0 }))`.
@@ -347,13 +380,7 @@ fn reads_after(affected: &Value, want: Option<i64>) -> bool {
     let Some(one) = affected.get("Objects") else {
         return false;
     };
-    let res = args(one);
-    let ra = args(res);
-    kind(one) == Some("One")
-        && kind(res) == Some("Result")
-        && ra.get("phase").and_then(Value::str) == Some("After")
-        && ra.get("index").and_then(Value::int) == Some(0)
-        && want.is_none_or(|r| ra.get("result").and_then(Value::int) == Some(r))
+    kind(one) == Some("One") && is_result_after(args(one), want)
 }
 
 /// Whether `a.changes` is non-empty and every change adds subtypes (`Subtypes { Add }`).

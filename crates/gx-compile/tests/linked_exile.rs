@@ -19,7 +19,8 @@ use gx_ir::effect::{
     Body, ChooseAct, ChooseActKind, Destination, Effect, Players, Target, TargetKind,
 };
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
-use gx_ir::pay::Pay;
+use gx_ir::library::{Library, PlayUntil};
+use gx_ir::pay::{Pay, PayBy};
 
 /// "Exile target card from a graveyard."
 fn exile_target() -> Ability {
@@ -196,8 +197,8 @@ fn the_unlinked_choice_is_told_apart() {
     assert_eq!(ops(&good, 1), ops(&bad, 1));
 }
 
-/// "You may pay by moving a creature to `to`", of the players `of`.
-fn pays(of: Option<PlayerSet>, to: Destination) -> Ability {
+/// "You may pay by moving `count` creatures to `to`", of the players `of`.
+fn pays(of: Option<PlayerSet>, count: u8, to: Destination) -> Ability {
     let set = ObjSet::Zone {
         zone: Zone::Battlefield,
         players: of,
@@ -207,23 +208,105 @@ fn pays(of: Option<PlayerSet>, to: Destination) -> Ability {
         targets: Vec::new(),
         effects: vec![Effect::Pay(Box::new(Pay {
             cost: Cost {
-                parts: vec![CostPart::Move { set, count: 1, to }],
+                parts: vec![CostPart::Move { set, count, to }],
             },
         }))],
         ..Default::default()
     })
 }
 
-/// CR 607.2a: a payment that exiles a permanent writes no link yet, so beside a reader of "the
-/// exiled card" it is refused by name, whichever way the payment would compile. The payment
-/// alone, and one that returns the permanent to hand beside the same reader, still compile.
+/// CR 607.2a: an optional single-object exile payment writes the reader's link,
+/// both for `move_any` (`players: None`) and `move_one` (`players: You`); with
+/// no reader, or when moving to hand, no link is written; and `paid-exile-unlinked`
+/// drops the link.
 #[test]
-fn a_payment_that_exiles_beside_a_reader_refuses() {
+fn an_optional_single_object_payment_exile_writes_the_link() {
     for of in [None, Some(PlayerSet::One(PlayerRef::You))] {
-        let reader = || return_linked(0, Destination::Hand);
-        let got = face(vec![pays(of, Destination::Exile), reader()]).err();
-        assert_eq!(got.as_deref(), Some("engine:linked exile of a payment"));
-        face(vec![pays(of, Destination::Exile)]).expect("no reader");
-        face(vec![pays(of, Destination::Hand), reader()]).expect("nothing is exiled");
+        let with_reader = face(vec![
+            pays(of, 1, Destination::Exile),
+            return_linked(3, Destination::Hand),
+        ])
+        .expect("single-object paid exile compiles beside a reader");
+        let without_reader =
+            face(vec![pays(of, 1, Destination::Exile)]).expect("no reader");
+        let to_hand = face(vec![
+            pays(of, 1, Destination::Hand),
+            return_linked(3, Destination::Hand),
+        ])
+        .expect("nothing is exiled");
+        let link_op = assemble_text("LINK r1, #3").unwrap()[0];
+        assert!(with_reader.abilities[0].ops.contains(&link_op), "writes LINK");
+        assert!(!without_reader.abilities[0].ops.contains(&link_op), "no reader");
+        assert!(!to_hand.abilities[0].ops.contains(&link_op), "move to hand");
+        let bad = gx_compile::toggle::with(Some("paid-exile-unlinked"), || {
+            face(vec![
+                pays(of, 1, Destination::Exile),
+                return_linked(3, Destination::Hand),
+            ])
+        })
+        .unwrap();
+        assert_eq!(ops(&bad, 0), ops(&without_reader, 0));
     }
+}
+
+/// CR 607.2a: a `PAY_COST` exile payment (several cards, mandatory, or by
+/// another player) writes no link and stays refused by name beside a reader.
+#[test]
+fn a_pay_cost_exile_beside_a_reader_still_refuses() {
+    let reader = || return_linked(0, Destination::Hand);
+    let multi = pays(Some(PlayerSet::One(PlayerRef::You)), 2, Destination::Exile);
+    assert_eq!(
+        face(vec![multi, reader()]).err().as_deref(),
+        Some("engine:linked exile of a payment")
+    );
+    let must_cost = Cost {
+        parts: vec![CostPart::Move {
+            set: ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: Some(PlayerSet::One(PlayerRef::You)),
+                filter: Filter::Type(CardType::Creature),
+            },
+            count: 1,
+            to: Destination::Exile,
+        }],
+    };
+    let must = untargeted(Effect::PayMust(Box::new(Pay {
+        cost: must_cost.clone(),
+    })));
+    assert_eq!(
+        face(vec![must, reader()]).err().as_deref(),
+        Some("engine:linked exile of a payment")
+    );
+    let by_other = activated(Body {
+        targets: vec![Target {
+            kind: TargetKind::Player,
+            filter: Filter::Any,
+            players: Players::All,
+        }],
+        effects: vec![Effect::PayBy(Box::new(PayBy {
+            payer: PlayerRef::Target(0),
+            pay: Pay { cost: must_cost },
+            must: false,
+        }))],
+        ..Default::default()
+    });
+    assert_eq!(
+        face(vec![by_other, reader()]).err().as_deref(),
+        Some("engine:linked exile of a payment")
+    );
+}
+
+/// CR 607.2a: a face whose reader is `Library::MayPlayLinked` also links its exiles.
+#[test]
+fn may_play_linked_makes_exiles_write_its_link() {
+    let permit = untargeted(Effect::Library(Box::new(Library::MayPlayLinked {
+        link: 2,
+        until: PlayUntil::ThisTurn,
+        cast_only: false,
+        owned: true,
+    })));
+    let row = face(vec![exile_target(), permit]).unwrap();
+    assert_eq!(ops(&row, 0), text("EXILE r0
+LINK r0, #2
+RET"));
 }
