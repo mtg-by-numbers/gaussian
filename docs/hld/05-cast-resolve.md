@@ -1648,6 +1648,11 @@ The rules code reads the entry and no list of kinds of its own:
   (`event::cant_give`, CR 614.17b), so what is offered and what is paid cannot disagree on it;
 - what the payment judge counts as gone (`lost`).
 
+Life is paid by one function, `activate::costs::life::pay`: a part of a spell's cost, a part of an ability's,
+and the symbols announced as life (CR 107.4f, 119.4). It proposes the loss through `act`, so replacement
+effects change it and triggers see it (CR 118.3b). The caller moves its frame on first, as a replacement may
+ask something, and takes the play back where the life cannot be paid.
+
 A new kind is one line of the table. A kind that needs more than one event (exert, loyalty, the
 source's own counters) names its own function in `activate::costs::run`.
 

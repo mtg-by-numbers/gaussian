@@ -8,12 +8,11 @@
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
 
 use gx_prog::spell::{FlexPip, Pips, Spell};
+use gx_state::event::EmitStore;
 use gx_state::event::emit::cast_as;
-use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
-use gx_state::zone::Cause;
 use gx_view::derive::Program;
 
 use super::super::activate::{Met, try_potential_met};
@@ -287,7 +286,7 @@ pub(super) fn owed_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     cx.read(f.at as usize + LIFE_AT, 2) as u16
 }
 
-/// Whether [`pay_life`] can pay what the frame owes.
+/// Whether the life that the frame owes can be paid.
 pub(super) fn can_pay_owed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -297,27 +296,16 @@ pub(super) fn can_pay_owed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     can_pay_life(cx, seat, i32::from(life))
 }
 
-/// Pays the locked Phyrexian life cost at stage `PAY` (CR 601.2h, 118.3,
-/// 119.4). Returns `Ok(true)` immediately for ordinary cards (`life == 0`).
-pub(super) fn pay_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// The life that the cast in frame `f` owes for its symbols, which it owes no longer: the caller pays it.
+pub(super) fn take_owed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-    seat: u8,
-) -> Result<bool, StepError> {
+) -> Result<u16, StepError> {
     let life = owed_life(cx, f);
-    if life == 0 {
-        return Ok(true);
+    if life != 0 {
+        cx.set(f.at as usize + LIFE_AT, 2, 0)?;
     }
-    if !can_pay_life(cx, seat, i32::from(life)) {
-        return Ok(false);
-    }
-    let b = cx.batch()?;
-    let ev = Event::new(K::LoseLife, b)
-        .with_seat(seat)
-        .with_b(u32::from(life))
-        .with_cause(Cause::Cost as u8);
-    cx.emit_with(&ev, &[])?;
-    Ok(true)
+    Ok(life)
 }
 
 /// Shared read-only context for the bounded flex-pip payability search.

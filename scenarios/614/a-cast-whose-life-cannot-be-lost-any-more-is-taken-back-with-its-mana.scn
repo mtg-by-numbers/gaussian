@@ -1,0 +1,36 @@
+# To pay life is to lose it, so a player who can't lose life can't pay any (CR 118.3b, 614.17b). A sorcery costs
+# {1}{B/P}, and its caster says that 2 life pay the symbol. Then a permanent of the opponent phases in that lets
+# the caster lose none. A land makes the {C}, and the rest of the cost can't be paid. The whole cast is taken
+# back (CR 601.2h, 734.1): the card is in the hand, the land untapped, no mana in the pool.
+scenario a-cast-whose-life-cannot-be-lost-any-more-is-taken-back-with-its-mana
+cites 614.17b
+source cr-rule 614.17b
+seats 2
+format duel
+tag cast cost life replace
+def "Dull Rock" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C}
+def "Slow Rite" sorcery cost {1}{B/P} does "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p1 battlefield "Dull Rock" as @a
+card p2 battlefield "Stub Opponents Cant Lose" as @guard
+card p1 hand "Slow Rite" as @rite
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p2 op PHASE_OUT @guard
+p1 cast @rite
+p1 choose 1
+p2 op PHASE_IN @guard
+p1 activate @a ability 0
+
+[expect]
+decision p1 priority
+zone @rite hand
+count p1 stack 0
+untapped @a
+pool p1 0
+life p1 20

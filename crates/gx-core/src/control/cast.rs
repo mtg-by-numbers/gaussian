@@ -622,9 +622,6 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let Some(paid) = mana::pay_cells(cx, seat, &t, admit)? else {
                 return abandon(cx, f);
             };
-            if !flex::pay_life(cx, f, seat)? {
-                return abandon(cx, f);
-            }
             paid_mana(cx, f, (o, seat), paid)
         }
         stage::COMMIT => commit(cx, f, o, seat),
@@ -659,9 +656,6 @@ fn pay_as_said<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let (o, seat) = frame_spell_of(cx, f);
     let cells = mana::pool(cx.g, seat);
     let paid = mana::spend(cx, seat, (cells, way))?;
-    if !flex::pay_life(cx, f, seat)? {
-        return Err(StepError::OutOfRange);
-    }
     paid_mana(cx, f, (o, seat), paid).map(|_| ())
 }
 
