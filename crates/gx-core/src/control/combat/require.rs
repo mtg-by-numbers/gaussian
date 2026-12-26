@@ -389,11 +389,6 @@ impl Pref {
 /// not a member.
 #[inline]
 fn in_set(locked: &[u32], scope: u32, slot: usize) -> bool {
-    // Engine point (CR 701.15b): the wrong engine reads a goad only off a
-    // record of one object, so a creature goaded as one of a set may attack its goader.
-    if gx_state::mutant::on("set-goad-forgets-the-goader") {
-        return false;
-    }
     ce_scope::set(scope).is_some_and(|s| {
         let words = locked.len() / ce_scope::SETS as usize;
         slot / 32 < words
@@ -414,9 +409,6 @@ fn live_goad<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     part: &Part,
     u: &Unit,
 ) -> bool {
-    if gx_state::mutant::on("set-goad-forgets-the-goader") {
-        return false;
-    }
     let (f, ctl) = (part.filter, rec.controller());
     let types = {
         let v = cx.d.view();
@@ -461,7 +453,12 @@ fn collect_goads<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             continue;
         };
         let live = rec.scope == ce_scope::NONE;
-        if !live && rec.scope != me && !in_set(r.locked, rec.scope, slot) {
+        if rec.scope != me && !live && !in_set(r.locked, rec.scope, slot) {
+            continue;
+        }
+        // Engine point (CR 701.15b, 508.1d): the wrong engine reads a goad only off a record of
+        // one object, so a creature goaded as one of several may attack its goader.
+        if rec.scope != me && gx_state::mutant::on("set-goad-forgets-the-goader") {
             continue;
         }
         let goad = prog
