@@ -5,12 +5,17 @@
 //! payment, and each time writes records under the cast's undo mark. No rule ends that, so
 //! the buffer would. While less than [`REST`] bytes are free, a payment lists every other
 //! source and leaves these out: the payer can still pay, or take the cast back.
+//!
+//! The buffer holds [`MAX_MARKS`] undo marks, and a mana ability with parts of a cost besides mana
+//! takes one until it has resolved. Announced one inside another (CR 602.2b, 605.3a) they could use up
+//! all of them: [`no_mark`] leaves out what has none.
 
-use super::super::GameStore;
+use super::super::{Ctx, GameStore, StepError};
 use gx_prog::spell::{Ability, leg};
 use gx_prog::spell_legs;
-use gx_state::journal::MarkOps;
+use gx_state::journal::{FullLog, Journal, MAX_MARKS, MarkOps};
 use gx_state::mutant::limit::{self, Limit};
+use gx_state::rng::ChanceSource;
 
 /// Record bytes kept free for the rest of a payment. Measured: the largest whole cast or
 /// activation, from its undo mark to its commit, wrote under 5,632 bytes on the seeded
@@ -57,4 +62,37 @@ pub(super) fn withholds(ab: &Ability<'_>) -> bool {
         limit::hit(Limit::UndoRoom);
     }
     out
+}
+
+/// Whether a payment leaves out `ab` of the permanent in `slot` for want of undo marks: none is free for
+/// it, or it takes the last and the pool does not pay its mana cost, so that the abilities that could make
+/// that mana would have none. Counted each time (`mutant::limit`).
+#[inline]
+pub(super) fn no_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    ab: &Ability<'_>,
+) -> Result<bool, StepError> {
+    if ab.costs.is_empty() || !ab.mana || cx.g.regions().mb.open_marks() + 1 < MAX_MARKS {
+        return Ok(false);
+    }
+    last_mark(cx, (seat, slot), ab)
+}
+
+/// [`no_mark`] where one mark is left, or none.
+#[cold]
+#[inline(never)]
+fn last_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    ab: &Ability<'_>,
+) -> Result<bool, StepError> {
+    let none = cx.g.regions().mb.open_marks() >= MAX_MARKS;
+    let admit = crate::control::admit::listing(cx, seat, slot, Some(ab))?;
+    let pool = crate::mana::pool(cx.g, seat);
+    let out = none || crate::mana::plan(&pool, &ab.cost, admit).is_none();
+    if out {
+        limit::hit(Limit::UndoRoom);
+    }
+    Ok(out)
 }

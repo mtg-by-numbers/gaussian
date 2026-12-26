@@ -440,6 +440,8 @@ struct Met {
     out: BTreeSet<usize>,
     /// The windows that cannot pay and list no way to leave.
     shut: Vec<(usize, Vec<String>, (String, bool))>,
+    /// Those of them for a mana ability under way: to pay for it leads on, to a window that must.
+    inner: BTreeSet<usize>,
     /// The windows some way pays from that list no way to leave, and the questions an answer to
     /// which finishes the payment.
     kept: Vec<(usize, Vec<String>, (String, bool))>,
@@ -679,6 +681,9 @@ impl Walk<'_> {
         if ask == Ask::Window && list.iter().all(|x| x.0 != Move::Leave) {
             let to = if alive { &mut met.kept } else { &mut met.shut };
             to.push((id, node.path.clone(), (here.clone(), self.again)));
+            if at.deep() > 0 && list.iter().any(|x| x.0 == Move::Done) {
+                met.inner.insert(id);
+            }
         } else if ask == Ask::Window && alive && !self.bill.circles() {
             self.find("QUIT", (ask, None), &node.path, "");
         }
@@ -778,6 +783,9 @@ fn walk_as<'a>(bill: Bill<'a>, start: &'a Start, cost: Pips) -> Walk<'a> {
     for (id, path, place) in met.shut {
         (w.here, w.again) = place;
         let kind = if met.out.contains(&id) {
+            if met.inner.contains(&id) {
+                continue;
+            }
             "STUCK"
         } else {
             "ENDLESS"

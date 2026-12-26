@@ -752,9 +752,27 @@ fn the_window_agrees_with_the_new_listing() {
     let (g1, g2, flt) = (w.create(GROVE, a), w.create(GROVE, a), w.create(FILTER, a));
     let mut win = w.cast_window();
     for (want, pick) in [
-        // CR 602.2b, 605.3a: the filter may be announced before its mana is there.
+        // CR 602.2b, 605.3a: the filter may be announced before its mana is there, and the payment
+        // can still be finished then (played below).
         (&[mana(g1, 0), mana(g2, 0), mana(flt, 0)][..], mana(g1, 0)),
         (&[mana(g2, 0), mana(flt, 0)][..], mana(flt, 0)),
+        (&[mana(g2, 0)][..], mana(g2, 0)),
+    ] {
+        assert_eq!(w.codes(&win), want);
+        win = w.pick(&win, pick);
+    }
+    assert_eq!((win.kind, w.stack_len()), (DecisionKind::Priority, 1));
+
+    // The filter first: a grove pays for it in its own window, and the other one pays the rest.
+    let mut w = W::new([0, 0, 1, 0, 0, 0, 0, 2], true);
+    let a = w.active();
+    let (g1, g2, flt) = (w.create(GROVE, a), w.create(GROVE, a), w.create(FILTER, a));
+    let mut win = w.cast_window();
+    let done = code(class::DONE, 0);
+    for (want, pick) in [
+        (&[mana(g1, 0), mana(g2, 0), mana(flt, 0)][..], mana(flt, 0)),
+        (&[mana(g1, 0), mana(g2, 0)][..], mana(g1, 0)),
+        (&[mana(g2, 0), done][..], done),
         (&[mana(g2, 0)][..], mana(g2, 0)),
     ] {
         assert_eq!(w.codes(&win), want);

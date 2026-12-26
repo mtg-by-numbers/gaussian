@@ -116,7 +116,7 @@ pub enum Left {
     Delved,
     /// A helper that pays no generic pip.
     Helper,
-    /// Two mana abilities have one mana cost and admit different mana for it.
+    /// Mana abilities of one mana cost admit different mana for it, more kinds than a [`Board`] has fees.
     Admits,
     /// More than a [`Board`] holds.
     Room,
@@ -491,25 +491,48 @@ fn help(b: &mut Board, obj: u8, y: &Yield) -> Result<(), Left> {
     Ok(())
 }
 
-/// What restricted mana each mana cost of a row admits (CR 106.6).
+/// What restricted mana each mana cost of a row admits (CR 106.6). Rows of one mana cost that admit
+/// different mana, as the abilities of a land and of an artifact, get a fee each.
 fn fees<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     b: &mut Board,
 ) -> Result<(), Left> {
     let mut told = 0u8;
-    for r in b.seat.rows().iter().filter(|r| r.fee != 0) {
+    for k in 0..usize::from(b.seat.rows) {
+        let r = b.seat.row.get(k).copied().unwrap_or_default();
+        if r.fee == 0 {
+            continue;
+        }
         let slot = b.seat.slots.get(usize::from(r.obj)).copied().unwrap_or(0);
         let ab = activate::ability_of(cx.g, &*cx.d, cx.env.derive.prog, slot, r.ability);
         let admit = super::super::admit::listing(cx, seat, slot, ab.as_ref())?;
-        let i = usize::from(r.fee) - 1;
-        let fee = b.fees.get_mut(i).ok_or(Left::Room)?;
-        if told >> i & 1 != 0 && *fee != admit {
-            return Err(Left::Admits);
+        let mut i = usize::from(r.fee) - 1;
+        if told >> i & 1 != 0 && b.fees.get(i) != Some(&admit) {
+            i = fee_of(b, told, (i, admit))?;
+            if let Some(r) = b.seat.row.get_mut(k) {
+                r.fee = i as u8 + 1;
+            }
         }
-        (*fee, told) = (admit, told | 1 << i);
+        *b.fees.get_mut(i).ok_or(Left::Room)? = admit;
+        told |= 1 << i;
     }
     Ok(())
+}
+
+/// The place of the fee with the pips of fee `i` that admits `admit`, a new one where none of those `told`
+/// so far is it.
+fn fee_of(b: &mut Board, told: u8, (i, admit): (usize, u128)) -> Result<usize, Left> {
+    let (n, fee) = (usize::from(b.seat.fees), b.seat.fee.get(i).copied());
+    let is = |j: &usize| {
+        told >> j & 1 != 0 && b.seat.fee.get(*j).copied() == fee && b.fees.get(*j) == Some(&admit)
+    };
+    if let Some(j) = (0..n).find(is) {
+        return Ok(j);
+    }
+    *b.seat.fee.get_mut(n).ok_or(Left::Admits)? = fee.ok_or(Left::Room)?;
+    b.seat.fees += 1;
+    Ok(n)
 }
 
 /// The card in `slot` is on the stack while its cost is paid (CR 601.2a): it is in no zone of the

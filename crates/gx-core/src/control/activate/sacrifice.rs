@@ -201,6 +201,7 @@ impl<'a> Lister<'a> {
                     losing::note_giver(cx, slot, bit, &mut self.eats);
                     if !ab.mana
                         || (self.short && room::withholds(&ab))
+                        || room::no_mark(cx, (seat, slot), &ab)?
                         || !try_ready_in(cx, seat, slot, &ab, true, &mut self.af, 0)?
                         || !super::costs::outer::spares_outer(cx, (seat, slot), &ab, self.bar)
                         || self.kept(bit, slot, &ab)

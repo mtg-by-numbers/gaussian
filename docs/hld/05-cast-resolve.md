@@ -1561,6 +1561,27 @@ taking something. The one exception is an object that serves tapped, beside abil
 alone. In a debug build the judge is asked wherever a test says that it need not be, and it is an error if
 it refuses a listed answer there (`pay::losing::twin`).
 
+**What the window lists** (`pay::finish`, CR 601.2g, 602.2b, 605.3a): every answer after which the payment
+can still be finished, and no other while there is one. For each mana ability the player could begin, the packed
+search says whether a way to pay is left once it is announced (`question::packed::window`). Its own mana cost
+may be made after that, so an ability is listed before its mana is there. Where the search does not know,
+the older tests decide (`pay::before`).
+
+A mana ability announced inside a payment gets a window of its own where the pool does not pay its mana cost
+(`afford::fed::opens`). Where the pool pays, it gets one only if paying at once loses the payment around it and
+another answer first saves it: other mana pays for it, or its source is given up in between, which the ability
+does not need any more (CR 113.7a; `pay::finish::waits`). An ability under way is not announced again before it has
+resolved (CR 605.3c).
+
+**How deep.** The undo buffer holds four marks. The spell or ability that is paid for takes one, and so does each
+mana ability whose cost has a part besides mana and `{T}` (a sacrifice, life), until it has resolved. The window
+lists no ability that has no mark, and the last one is kept for an ability that the pool pays for now
+(`activate::room::no_mark`). So two such abilities can be announced inside each other before their mana is there, and
+a third if the pool pays for it. An ability that costs mana and `{T}` alone takes no mark. Past four abilities under
+way the search does not know, and the older tests list only what the pool pays for. The rules know no such
+depth: what a payment would need beyond it is not listed, each such case is counted (`mutant::limit`), and
+the way out stays.
+
 **The way out**, "give the payment up" (CR 601.2h, 734.1), is offered where the walk finds too little
 mana, unless the judge finds a way the listed answers can carry out. The mana cost of a mana ability
 needs care: the engine picks that mana itself, asking the judge only up to a bound (`filter::judged`),
