@@ -43,9 +43,9 @@ pub(in crate::control) fn step<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     if !autopay_on(cx.g) {
         return Ok(Step::Ask);
     }
-    // Life that the cost still takes and the payer does not have yet: a mana ability gives it (CR 119.4,
-    // 601.2g), and the search says which.
-    let short = short(cx, f, seat);
+    // Life that the cost still takes and the payer does not have yet, or an object that is not where the
+    // cost takes it from: a mana ability brings it (CR 118.3, 119.4, 601.2g), and the search says which.
+    let short = short(cx, f, seat) || !rest::payable(cx, f, seat)?;
     if !short && pays(cx, seat, (total, admit)) {
         return Ok(Step::Pay);
     }

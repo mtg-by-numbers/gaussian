@@ -2316,7 +2316,9 @@ the current state and does one of three things: the pool pays, so the payment go
    window answer calls. It is asked only where the rest of the cost can be paid whatever is
    tapped (`rest::needs_untapped`): not where a part of the cost taps something but its source, or
    takes only what is untapped, and not while the cost takes more life than the payer has
-   (`auto::short`, CR 119.4). While that is so, a pool that pays the total does not end the payment either.
+   (`auto::short`, CR 119.4) or another part of it can't be paid as the game stands (`rest::payable`,
+   CR 118.3), as an escape that is one card short of its exile. While that is so, a pool that pays the
+   total does not end the payment either.
    The kind of a part says it ("Cost parts"), so a new kind is told without a word here.
 2. **Everything else** is the payment search's ("Packed rows"). Its plan is carried out to the
    end at once ("The plan of the search", below).
