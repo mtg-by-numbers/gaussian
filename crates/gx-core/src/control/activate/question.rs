@@ -1288,6 +1288,16 @@ pub(super) fn gains<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     (life > 0).then(|| life.min(u16::MAX.into()) as u16)
 }
 
+/// The life that one activation of `ab` can take: what its cost pays, and what its effect takes from a
+/// player at most.
+pub(in crate::control) fn life_taken(ab: &Ability<'_>) -> u32 {
+    let ops = ab.effect.ops.iter();
+    let hurts = ops.filter_map(|&op| lost(op, ab.effect.consts));
+    hurts.fold(super::life_cost(ab), |n, more| {
+        n.saturating_add(more.into())
+    })
+}
+
 /// The life that `op`, damage or a loss of life, takes from a player at most: any amount where it
 /// is no constant. `None` for another op.
 fn lost(op: Op, consts: &[u32]) -> Option<u16> {

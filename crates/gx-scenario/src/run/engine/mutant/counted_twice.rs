@@ -2,7 +2,7 @@
 //! `gx-scenario::run::engine::mutant::counted_twice`: the wrong engines of a play the count pays
 //! for with one thing used for two costs (CR 118.3, 119.4, 601.2h, 602.2b). A variant is a
 //! one-line wrong branch behind `gx_state::mutant::on("name")` in `gx-core::control::question::twice`
-//! or `gx-core::control::cast::twice` (docs/hld/16-scenarios.md, "Engine points"). Debug builds only.
+//! `gx-core::control::question::offered` or `gx-core::control::cast::twice` (docs/hld/16-scenarios.md, "Engine points"). Debug builds only.
 
 group! {
     CountedTwice;
@@ -20,6 +20,8 @@ group! {
     AskedAtTheFullPrice,
     /// The judge's no at the least X answers for a higher one that costs less (wrong, CR 202.3e, 601.2f).
     AskedAtTheLeastX,
+    /// The packed search is not asked: the count and the judge alone make the list (wrong, CR 602.2b).
+    SearchUnasked,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -40,6 +42,7 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::AskedAtTheFullPrice, "listing-asks-at-the-full-price-only"),
     (M::AskedAtTheLeastX, "listing-asks-at-the-least-x"),
+    (M::SearchUnasked, "listing-search-unasked"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -91,6 +94,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["118.3"],
         &["a-real-spell-only-a-higher-x-makes-payable-is-paid-by-creatures-tapped-for-mana"],
     ),
+    (
+        M::SearchUnasked,
+        &["602.2b"],
+        &[
+            "a-real-sacrifice-cost-beside-two-sources-given-up-for-mana-is-not-offered",
+            "a-real-craft-is-offered-when-its-mana-takes-one-artifact-twice",
+            "a-real-craft-is-offered-beside-mana-that-exiles-cards-from-the-graveyard",
+            "a-real-craft-is-offered-beside-mana-that-gives-up-a-creature",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -105,4 +118,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AskedBesideManaOfAnyType, "gx-core::control::cast::twice"),
     (M::AskedAtTheFullPrice, "gx-core::control::cast::twice"),
     (M::AskedAtTheLeastX, "gx-core::control::cast::costmods::eased"),
+    (M::SearchUnasked, "gx-core::control::question::offered"),
 ];

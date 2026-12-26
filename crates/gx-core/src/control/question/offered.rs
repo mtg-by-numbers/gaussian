@@ -1,0 +1,120 @@
+//! `gx-core::control::question::offered`: whether a play that is not begun can be paid for, which
+//! decides whether the list of plays has it at all (CR 601.2f to 601.2h, 602.2b, 118.3).
+//!
+//! The list counts the mana of the board first, and where nothing can be wanted twice that count is
+//! the answer. Everywhere else it asks here: the packed search ([`steps::ask`]) is asked for each way
+//! to pay the play's cost and its symbols. One yes lists the play, a no to all of them hides it. Only
+//! where a question ends at a limit, or cannot be put, there is no answer ([`says`] is `None`) and what
+//! the caller had before stands.
+//!
+//! Each question has all that one question may cost, however many the list asks, and nothing is kept
+//! between two of them: one position has one list, whichever play is asked about first.
+//!
+//! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "Packed rows".
+
+use core::ops::Range;
+
+use super::packed::{self, Left, OTHER, Of, steps};
+use super::*;
+use crate::control::real;
+use crate::legal::{class, code};
+use crate::payment::search::Answer as Told;
+
+/// The ways to pay the printed cost of a cast: a cost choice has two.
+const PRINTED: Range<u8> = 0..2;
+
+/// The most ways to pay its symbols a play is asked about with, each a question.
+const SYMBOLS: usize = 16;
+
+/// Whether the cast of face `face` of the card in `slot` as `mode` can be paid for. Mode 0 is the
+/// printed cast, its cost paid either way.
+pub(in crate::control) fn cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, face, mode): (u16, u8, u8),
+) -> Option<bool> {
+    let ways = if mode == 0 { PRINTED } else { 0..1 };
+    let play = code(class::CAST, cast::operand(slot, face, mode));
+    says(cx, seat, play, ways)
+}
+
+/// Whether the cast of face `face` of the card in `slot` by its alternative cost can be paid for (CR
+/// 118.9).
+pub(in crate::control) fn alternative<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, face): (u16, u8),
+) -> Option<bool> {
+    let play = code(class::CAST, cast::operand(slot, face, 0));
+    says(cx, seat, play, OTHER..OTHER + 1)
+}
+
+/// Whether ability `i` of the object in `slot` can be paid for.
+pub(in crate::control) fn activation<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, i): (u16, u8),
+) -> Option<bool> {
+    let play = code(class::ACTIVATE, activate::operand(slot, i));
+    says(cx, seat, play, 0..1)
+}
+
+/// What the search says of the play `code` with its cost paid one of the `ways`; `None` where it does
+/// not know.
+#[cold]
+#[inline(never)]
+fn says<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    code: u32,
+    ways: Range<u8>,
+) -> Option<bool> {
+    // Engine point (wrong): the count and the judge alone make the list. So they do while any other
+    // wrong engine is on: their scenarios test them.
+    if gx_state::mutant::on("listing-search-unasked") || gx_state::mutant::any() {
+        return None;
+    }
+    gx_state::mutant::trial::asked(code);
+    let said = real::within(cx, |cx| Ok(each(cx, seat, code, ways)));
+    said.ok().flatten()
+}
+
+fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    code: u32,
+    ways: Range<u8>,
+) -> Option<bool> {
+    let mut sure = true;
+    for way in ways {
+        let mut nth = 0;
+        while let Some(symbols) = packed::symbols(cx, code, nth) {
+            if nth == SYMBOLS {
+                sure = false;
+                break;
+            }
+            nth += 1;
+            match steps::ask(cx, seat, Of::Play { code, way, symbols }) {
+                Ok((said, _)) => match said.told.answer {
+                    Told::Yes => return Some(true),
+                    Told::No => {}
+                    Told::Limit(_) => sure = false,
+                },
+                // A cost with no choice is paid one way.
+                Err(Left::Skip(Skip::NoPlay)) if way == 1 => break,
+                Err(_) => sure = false,
+            }
+        }
+    }
+    sure.then_some(false)
+}

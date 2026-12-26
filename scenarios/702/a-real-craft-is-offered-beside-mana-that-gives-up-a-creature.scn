@@ -1,0 +1,28 @@
+# Craft exiles its source and a material, beside a source that exiles a card from the graveyard, one that
+# gives up a creature and one that is only tapped (CR 601.2g, 602.2b, 702.167a). It can be paid for, so it
+# is offered (#7451).
+scenario a-real-craft-is-offered-beside-mana-that-gives-up-a-creature
+cites 702.167a 601.2g 602.2b
+source cr-rule 702.167a
+seats 2
+format duel
+tag activate mana cost oracle
+def "Card A" oracle 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93
+def "Card B" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Card C" oracle 1861e642-21d5-4232-89f3-b5557f2946c1
+def "Card D" oracle 883a4180-9ede-4249-a4b8-3a29c998fb63
+def "Card E" oracle 2420828e-b886-42d3-81ba-8ee81b6e1eb8
+
+[setup]
+card p1 battlefield "Card A" as @exiles
+card p1 battlefield "Card B" as @taps
+card p1 battlefield "Card C" as @gives
+card p1 battlefield "Card D" as @material
+card p1 battlefield "Card E" as @craft
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @craft 0

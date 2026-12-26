@@ -136,6 +136,7 @@ doc comment names its page.
 | | `payment::table`, `payment::step` | those rows and a position in a payment as flat records, and what a step does to them ([05](05-cast-resolve.md#packed-rows)) | `check` |
 | | `payment::search`, `payment::board` | whether a play can be paid from those records, and the steps that pay it; the records of one question ([05](05-cast-resolve.md#packed-rows)) | `check` |
 | | `control::question::packed` | a payment of a game as such a question, and the real steps that the records do not hold ([05](05-cast-resolve.md#packed-rows)) | `check` |
+| | `control::question::offered` | whether a play that is not begun can be paid for, and so is in the list of plays ([05](05-cast-resolve.md#packed-rows)) | `check` |
 | | `control::activate::unit_pick` | which colours the question for one unit of a mana ability lists while a cost is paid: `judge`'s caller today ([05](05-cast-resolve.md#the-judge)) | `check` |
 | | `marks` | the registry of the engine's own link ids and inherent routine ids ([01](01-store-identity-zones.md#facts-word)) | `table` |
 | | `replace` | the `repl_index` probe and replacement routines (CR 614 to 616) | `index`, `op` |

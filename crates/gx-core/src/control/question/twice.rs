@@ -156,7 +156,11 @@ impl Sure {
                 let i = mask.trailing_zeros() as u8;
                 mask &= mask - 1;
                 let ab = ability_of(cx.g, &*cx.d, cx.env.derive.prog, slot, i);
-                let Some(ab) = ab.filter(|a| a.tap && a.cost == [0; 8]) else {
+                // CR 119.4: one that takes life too can take what the play has to pay.
+                let sure = |a: &Ability<'_>| {
+                    a.tap && a.cost == [0; 8] && activate::question::life_taken(a) == 0
+                };
+                let Some(ab) = ab.filter(sure) else {
                     continue;
                 };
                 let alone = match ab.costs {
@@ -226,6 +230,13 @@ impl Sure {
     }
 }
 
+/// Whether a cost of `own` life is more than `seat` has now (CR 119.4): a mana ability can still give
+/// some first (CR 601.2g).
+pub(in crate::control) fn beyond<G: GameStore>(g: &mut G, seat: u8, own: u32) -> bool {
+    let have = g.regions().seats.get(usize::from(seat));
+    own > have.map_or(0, |s| s.life).max(0) as u32
+}
+
 /// Whether `own` life and all the life the mana abilities of `seat` could take are more than the
 /// seat has (CR 119.4).
 #[cold]
@@ -245,7 +256,7 @@ fn life_short<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let i = mask.trailing_zeros() as u8;
             mask &= mask - 1;
             if let Some(ab) = ability_of(cx.g, &*cx.d, cx.env.derive.prog, slot, i) {
-                let n = activate::life_cost(&ab);
+                let n = activate::question::life_taken(&ab);
                 // With no tap it can be activated again.
                 most = most.max(if ab.tap || n == 0 { n } else { u32::MAX });
             }

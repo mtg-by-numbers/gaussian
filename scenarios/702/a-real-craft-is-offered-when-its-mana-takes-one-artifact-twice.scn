@@ -1,0 +1,26 @@
+# Craft costs {2}{R} and an artifact here. One artifact is given up to another for {C}{C}, its card in the
+# graveyard is exiled for {R}, and the other artifact is the material (CR 601.2g, 602.2b, 702.167a). So the
+# ability is offered (#7451).
+scenario a-real-craft-is-offered-when-its-mana-takes-one-artifact-twice
+cites 702.167a 601.2g 602.2b
+source cr-rule 702.167a
+seats 2
+format duel
+tag activate mana cost oracle
+def "Card A" oracle f35aa497-bd0f-4642-8713-820b9f014da5
+def "Card B" oracle 68e1f7e0-a9b3-437f-8086-0c0cb85f2880
+def "Card C" oracle 2420828e-b886-42d3-81ba-8ee81b6e1eb8
+def "Card D" oracle e7ba349e-b9c1-4373-b79f-755688138b7c
+
+[setup]
+card p1 battlefield "Card A" as @red
+card p1 battlefield "Card B" as @altar
+card p1 battlefield "Card C" as @fodder
+card p1 battlefield "Card D" as @craft
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @craft 0
