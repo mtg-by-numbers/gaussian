@@ -425,6 +425,10 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
 A refused scenario action is an illegal case (code 1); a statement the engine has no frame for is
 `unsupported engine:not-impl`.
 
+A cast that a permanent's rule offers (CR 118.9, 601.3) is said by its mode: 701600 is the cast without
+paying the mana cost and 701591 the one for it. The rule has to offer the first, and the second has to be
+possible; with neither named, the driver takes the paid cast and else the free one.
+
 An `activate ... ability printed N` counts the printed ability lines of the face the engine reads
 from 1, statics and triggers included, a run of keywords with no activation as one line (CR 113.1),
 and names the activated ability on that line (`gx_compile::layout::ability_rows`). The lines are the

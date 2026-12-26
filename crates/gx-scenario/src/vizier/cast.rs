@@ -9,6 +9,48 @@ use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::case::{Act, CastChoice as CC, Payment, Target};
 use gx_view::ce::part::layout as L;
 
+/// The mode number a fixture gives a cast made without paying its mana cost,
+/// by the rule of a permanent (CR 118.9), and the one it gives the ordinary
+/// cast where such a rule offers the other.
+const FOR_NOTHING: u32 = 701_600;
+const FOR_ITS_COST: u32 = 701_591;
+
+/// How the fixture says the cast is paid, where a rule offers a choice of it,
+/// and the modes left for the spell itself.
+fn paid_how(modes: &[u32]) -> (Option<u32>, &[u32]) {
+    match modes {
+        [how @ (FOR_NOTHING | FOR_ITS_COST), rest @ ..] => (Some(*how), rest),
+        _ => (None, modes),
+    }
+}
+
+/// The face and mode of a cast of a one-faced card said to be paid `how`: the
+/// free one must be offered, the ordinary one must not be it.
+fn normal_cast(i: CastInfo, how: Option<u32>) -> Result<(u8, u8), Refusal> {
+    match (how, i.6) {
+        (Some(FOR_NOTHING), Some(free)) => Ok(free),
+        (Some(FOR_NOTHING), None) => Err(Refusal::illegal(
+            "no permission casts the card without paying its mana cost",
+        )),
+        (Some(_), Some(free)) if free == i.4 => Err(Refusal::illegal(
+            "the card cannot be cast for its mana cost",
+        )),
+        _ => Ok(i.4),
+    }
+}
+
+/// The face and mode of a cast said to be paid `how`, `planned` for a card of several faces.
+fn face_cast(i: CastInfo, how: Option<u32>, planned: (u8, u8)) -> Result<(u8, u8), Refusal> {
+    match (i.0 == L::NORMAL, how) {
+        (true, _) => normal_cast(i, how),
+        (false, Some(FOR_NOTHING)) => Err(Refusal::unsupported(
+            "action:face",
+            "a card of several faces cast without paying its mana cost",
+        )),
+        _ => Ok(planned),
+    }
+}
+
 fn plan(i: CastInfo, ms: &[u32]) -> (u8, u8, &[u32], Option<bool>) {
     let (lay, fl, m0) = (i.0, i.1, i.3);
     let (afm, gy, alt) = (fl & 1 != 0, fl & 2 != 0, fl & 4 != 0);
@@ -206,9 +248,10 @@ impl Driver<'_> {
         } else {
             modes
         };
+        let (how, modes) = paid_how(modes);
         let (mut face, mut mode, _, _) = plan(info, modes);
         if info.0 == L::NORMAL {
-            (face, mode) = info.4;
+            (face, mode) = normal_cast(info, how).ok()?;
         }
         Some((h, (face, mode)))
     }
@@ -307,17 +350,16 @@ impl Driver<'_> {
         } else {
             modes
         };
-        let (mut face, mut mode, sp, alt) = plan(info, modes);
+        let (how, modes) = paid_how(modes);
+        let (face, mode, sp, alt) = plan(info, modes);
         let km = lone_cost_mode(info, modes, alt);
-        if prep.is_none() && info.4 != (2, 12) {
+        if prep.is_none() && info.4 != (2, 12) && how != Some(FOR_NOTHING) {
             self.complete_mana(*by, card, face, sp.len(), *x)?;
             if info.0 == L::NORMAL {
                 info = ok(self.eng.cast_info(*by as u8, &h))?;
             }
         }
-        if info.0 == L::NORMAL {
-            (face, mode) = info.4;
-        }
+        let (face, mode) = face_cast(info, how, (face, mode))?;
         let mut args = cast_args(&h, (face, mode), *prepared);
         let hm = prep.is_some();
         let defer_mana = hm || self.next_pays_or_cancels(at, *by);

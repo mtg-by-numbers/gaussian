@@ -17,8 +17,49 @@ use gx_view::derive::Program;
 /// Casting facts for a handle: `(layout, flags, kickers, modes_f0, normal)`.
 /// `flags`: bit 0 aftermath, bit 1 in_graveyard, bit 2 has_alt. The sixth field
 /// marks the kicker records that are entwine costs (bit `i` for record `i`).
+/// The last is the `(face, mode)` of a listed cast that a permanent's rule lets
+/// its controller make without paying the mana cost (CR 118.9).
 #[derive(Clone, Copy, Default)]
-pub struct CastInfo(pub u8, pub u8, pub u8, pub u8, pub (u8, u8), pub u8);
+pub struct CastInfo(
+    pub u8,
+    pub u8,
+    pub u8,
+    pub u8,
+    pub (u8, u8),
+    pub u8,
+    pub Option<(u8, u8)>,
+);
+
+/// The casts a zone offers by a play permission: `(paid, free)`, each the face
+/// nibble and the mode of the operand, in the order they are tried. A rule that
+/// says once each turn has face 8 (for the mana cost) or 9 (for nothing), the
+/// graveyard rule by permanent type faces 0 to 4 of mode 15 (CR 601.3, 118.9).
+type Offers = (&'static [(u8, u8)], &'static [(u8, u8)]);
+const FROM_HAND: Offers = (&[(0, 0), (8, 14)], &[(0, 14), (9, 14)]);
+const FROM_LIBRARY: Offers = (&[(0, 13), (1, 13), (8, 13)], &[(9, 13)]);
+// Face 1 of mode 9 is retrace (CR 702.81a), face 2 jump-start (CR 702.133a),
+// face 3 escape (CR 702.138a).
+const FROM_GRAVEYARD: Offers = (
+    &[
+        (0, 8),
+        (0, 9),
+        (1, 9),
+        (2, 9),
+        (3, 9),
+        (0, 10),
+        // "You may play that card this turn" of a card in a graveyard (CR 601.3).
+        (0, 12),
+        (8, 15),
+        (0, 15),
+        (1, 15),
+        (2, 15),
+        (3, 15),
+        (4, 15),
+    ],
+    &[(9, 15)],
+);
+// Faces 3, 4 and 6 are a held permission's casts (CR 609.4b, 701.65a).
+const FROM_EXILE: Offers = (&[(0, 12), (1, 12), (2, 12), (3, 12), (4, 12), (6, 12)], &[]);
 
 /// Pending `Cast` frame ask (CR 601.2b-h).
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -448,14 +489,11 @@ impl<G: Layout> Game<G> {
         let gy = z == zone::graveyard(usize::from(own));
         let ex = z == zone::exile(n) && !(as_ == cast_as::ON_ADVENTURE && ctl == seat);
         let lib = z == zone::library(usize::from(own));
-        let cs: &[(u8, u8)] = match (gy, ex, lib) {
-            // Face 1 of mode 9 is retrace (CR 702.81a), face 2 jump-start (CR 702.133a),
-            // face 3 escape (CR 702.138a); faces 3, 4 and 6 of mode 12 are a held
-            // permission's casts (CR 609.4b, 701.65a).
-            (true, _, _) => &[(0, 8), (0, 9), (1, 9), (2, 9), (3, 9), (0, 10)],
-            (_, true, _) => &[(0, 12), (1, 12), (2, 12), (3, 12), (4, 12), (6, 12)],
-            (_, _, true) => &[(0, 13), (1, 13)],
-            _ => &[(0, 0), (0, 14)],
+        let (paid, free) = match (gy, ex, lib) {
+            (true, _, _) => FROM_GRAVEYARD,
+            (_, true, _) => FROM_EXILE,
+            (_, _, true) => FROM_LIBRARY,
+            _ => FROM_HAND,
         };
         let afm = lay == L::SPLIT && self.prog.split_flags(card) & 2 != 0;
         let ha = rows.iter().any(|c| c.alternative());
@@ -468,16 +506,28 @@ impl<G: Layout> Game<G> {
             .enumerate()
             .fold(0u8, |m, (i, c)| m | (u8::from(c.entwine()) << i));
         let m0 = self.prog.spell(card, 0).map_or(0, |sp| sp.modes);
-        let mut nm = cs[0];
+        let mut nm = paid[0];
+        let mut nothing = None;
         if lay == L::NORMAL {
-            for &fm in cs {
-                if self.listed(code(class::CAST, cast::operand(sl as u16, fm.0, fm.1)))? {
-                    nm = fm;
-                    break;
-                }
+            nothing = self.first_listed(sl, free)?;
+            nm = self.first_listed(sl, paid)?.or(nothing).unwrap_or(nm);
+        }
+        Ok(CastInfo(lay, fl, k, m0, nm, ent, nothing))
+    }
+
+    /// The first of `casts`, each a face nibble and a mode, that the pending
+    /// decision lists for the card in `slot`.
+    fn first_listed(
+        &mut self,
+        slot: usize,
+        casts: &[(u8, u8)],
+    ) -> Result<Option<(u8, u8)>, Refusal> {
+        for &fm in casts {
+            if self.listed(code(class::CAST, cast::operand(slot as u16, fm.0, fm.1)))? {
+                return Ok(Some(fm));
             }
         }
-        Ok(CastInfo(lay, fl, k, m0, nm, ent))
+        Ok(None)
     }
 
     /// Whether the announce stage's open decision is a hybrid or Phyrexian
