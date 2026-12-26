@@ -112,7 +112,7 @@ impl Driver<'_> {
     /// `choose for $x choice 0 = N` (CR 105.1, 616.1, 700.2a, 702.136a).
     pub(super) fn choose_number(&mut self, by: usize, n: i64) -> Result<(), Refusal> {
         let Some(p) = self.pending_choice()? else {
-            if self.regen_shield_number(by, n)? {
+            if self.regen_shield_number(by, n)? || self.showed_no_card(by, n)? {
                 return Ok(());
             }
             return self.apply(by, Verb::Choose, vec![Arg::Int(n)]);

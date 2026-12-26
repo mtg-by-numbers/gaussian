@@ -199,6 +199,17 @@ impl CoreEngine {
         }
     }
 
+    /// The subtypes of the cards that may be revealed as the card `handle` names
+    /// enters, or it enters tapped (CR 614.12); empty for any other card.
+    pub fn shown_to_enter(&mut self, handle: &str) -> Vec<String> {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.shown_to_enter(handle),
+            Some(Either::N4(g)) => g.shown_to_enter(handle),
+            Some(Either::N8(g)) => g.shown_to_enter(handle),
+            None => Vec::new(),
+        }
+    }
+
     /// `(batch, slot)` of every kept `Cause::Discard` move at or after `since`.
     pub fn discarded_since(&self, since: u64) -> Vec<(u16, u16)> {
         match &self.game {
@@ -306,6 +317,15 @@ impl CoreEngine {
 }
 
 impl<G: Layout> Game<G> {
+    fn shown_to_enter(&mut self, handle: &str) -> Vec<String> {
+        let at = self.live_slot(handle).or_else(|| self.follow(handle));
+        let slot = at.and_then(|i| self.g.regions().slots.get(i).copied());
+        match (&self.prog, slot) {
+            (super::Prog::Real(book), Some(s)) => book.shown_to_enter(s.card).to_vec(),
+            _ => Vec::new(),
+        }
+    }
+
     fn is_decision_source(&mut self, handle: &str) -> Result<bool, Refusal> {
         let Some(dec) = self.pending()? else {
             return Ok(false);

@@ -529,9 +529,31 @@ fn entry_lines(e: &gx_front::ir::enter::Entry) -> usize {
     n.max(1)
 }
 
+/// The subtypes named in "you may reveal a ... card from your hand. If you
+/// don't, this enters tapped" (CR 614.1c, 614.12); empty without such a line.
+pub(super) fn shown_to_enter(text: &str) -> Vec<String> {
+    let named = |line: &str| {
+        let (_, rest) = line.split_once(" enters, you may reveal a")?;
+        let (what, rest) = rest.split_once(" card from your hand. If you don")?;
+        let what = what.strip_prefix('n').unwrap_or(what);
+        (rest.contains(" enters tapped."))
+            .then(|| what.split(" or ").map(|w| w.trim().to_owned()).collect())
+    };
+    text.lines().find_map(named).unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{keyword_groups, keyword_name};
+    use super::{keyword_groups, keyword_name, shown_to_enter};
+
+    #[test]
+    fn the_cards_a_land_may_be_shown_are_read_from_its_line() {
+        let t = "As this land enters, you may reveal an Elf or Bear card from your hand. If you don't, this land enters tapped.\n{T}: Add {G}.";
+        assert_eq!(shown_to_enter(t), ["Elf", "Bear"]);
+        assert!(
+            shown_to_enter("When this enters, you may reveal a card from your hand.").is_empty()
+        );
+    }
 
     #[test]
     fn comma_lists_share_a_line_and_separate_lines_do_not() {

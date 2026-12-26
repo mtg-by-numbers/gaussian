@@ -340,6 +340,8 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   engine asks in: modes, colours, target groups, shares, costs (CR 602.2b, 601.2b-h); a named cost object
   the engine never asks for is illegal unless it is the source itself; a mode number of "in any
   combination of colours" is one combination (CR 605.3b);
+- "you may reveal a card" as a land enters: 1 shows none and 2 shows the card; with no card to show nothing
+  is asked, and 1 is then right if the hand holds no such card and the land entered tapped (CR 614.12);
 - a mandatory pick with one candidate, and the one candidate after a `true` of the same player, is
   taken; the card the case then names must be it (CR 608.2d, 701.39a); one card left to order must be the
   card named (CR 401.4);
