@@ -7,7 +7,7 @@ use gx_ir::flow::Cond;
 use gx_ir::library::Library;
 use gx_prog::filter::seats;
 
-use super::{Text, one_obj, patch_skips, player, skip_hole};
+use super::{Text, arm_hole, one_obj, patch_arm, patch_skips, player, skip_hole};
 use crate::filter::Refusal;
 
 /// Whether target `i` may name a player (CR 115.1, 115.4).
@@ -130,8 +130,13 @@ pub(super) fn check_union(arms: &[Effect], targets: &[Target]) -> Result<(), Ref
 
 /// Emits, for seat `r` (operand `s`) in a union batch, one `EQ` and a skip
 /// per earlier seat arm that may name the same seat, records `r`, and
-/// returns the holes for [`patch_skips`] (CR 608.2f).
-fn seat_skips(r: PlayerRef, s: &str, t: &mut Text<'_>) -> Result<Vec<usize>, Refusal> {
+/// returns the holes and the register they test for [`patch_arm`] (CR 608.2f).
+/// An earlier arm whose target is illegal skips nothing (CR 608.2b).
+fn seat_skips(
+    r: PlayerRef,
+    s: &str,
+    t: &mut Text<'_>,
+) -> Result<(Vec<usize>, Option<u8>), Refusal> {
     let mut skips = Vec::new();
     let mut k_reg = None;
     let prevs: Vec<PlayerRef> = t
@@ -151,10 +156,10 @@ fn seat_skips(r: PlayerRef, s: &str, t: &mut Text<'_>) -> Result<Vec<usize>, Ref
             }
         };
         t.lines.push(format!("EQ r{k}, {s}, {prev_op}"));
-        skips.push(skip_hole(&mut t.lines, k, true));
+        skips.push(arm_hole(&mut t.lines, k));
     }
     t.batch_seats.push(r);
-    Ok(skips)
+    Ok((skips, k_reg))
 }
 
 /// A union batch's target damage arm (CR 608.2f). When the target may name a
@@ -173,10 +178,10 @@ pub(super) fn target_arm(
     if t.batch_seats.contains(&me) {
         return Ok(());
     }
-    let skips = seat_skips(me, &format!("r{i}"), t)?;
+    let (skips, k) = seat_skips(me, &format!("r{i}"), t)?;
     one_obj(ObjRef::Target(i), true, false, t, op)?;
     let after = t.pc();
-    patch_skips(&mut t.lines, &skips, after);
+    patch_arm(&mut t.lines, &skips, k, after);
     Ok(())
 }
 
@@ -207,14 +212,14 @@ pub(super) fn each_seat(
                 return Ok(());
             }
             let s = player(r, t)?;
-            let skips = if t.batched {
+            let (skips, k) = if t.batched {
                 seat_skips(*r, &s, t)?
             } else {
-                Vec::new()
+                (Vec::new(), None)
             };
             t.lines.push(op(&s));
             let after = t.pc();
-            patch_skips(&mut t.lines, &skips, after);
+            patch_arm(&mut t.lines, &skips, k, after);
             return Ok(());
         }
         PlayerSet::All => seats::ALL,

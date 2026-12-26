@@ -255,6 +255,31 @@ pub(crate) fn skip_hole(lines: &mut Vec<String>, k: u8, on_true: bool) -> usize 
     at + 1
 }
 
+/// The hole of an arm of a union batch that is left out when register `k` is 1: the arm names
+/// what an earlier arm already took (CR 608.2f). [`patch_arm`] fills it. Unlike [`skip_hole`]
+/// a dead register lets the arm run: the earlier arm's target is illegal and took nothing, and
+/// that does not stop a later one (CR 608.2b).
+pub(crate) fn arm_hole(lines: &mut Vec<String>, k: u8) -> usize {
+    // Scoped wrong compile (CR 608.2b): an illegal earlier target leaves the later arm out too.
+    if crate::toggle::on("union-batch-dead-prev-skips") {
+        return skip_hole(lines, k, true);
+    }
+    lines.push(String::new());
+    lines.len() - 1
+}
+
+/// Fills the holes `skips` of [`arm_hole`], tests of register `k`, with the jump to `after`.
+pub(crate) fn patch_arm(lines: &mut [String], skips: &[usize], k: Option<u8>, after: usize) {
+    if crate::toggle::on("union-batch-dead-prev-skips") {
+        return patch_skips(lines, skips, after);
+    }
+    for &at in skips {
+        if let (Some(l), Some(k)) = (lines.get_mut(at), k) {
+            *l = format!("JUMP_IF r{k}, #{after}");
+        }
+    }
+}
+
 /// A dynamic clause split out of a routine set filter: a `Filter::Compare`
 /// whose right-hand side is not a fixed constant (CR 107.1, 107.3), or "a
 /// target player controls", whose seat a register holds (CR 115.1, 109.5).
