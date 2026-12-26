@@ -29,5 +29,6 @@ pub mod rare;
 pub mod repl;
 pub mod spell;
 pub mod spell_legs;
+pub mod static_cond;
 pub mod subtype_kinds;
 pub mod table;

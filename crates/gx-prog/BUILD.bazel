@@ -39,6 +39,7 @@ gx_tests(
         "src/filter/needs.rs",
         "src/spell/cond.rs",
         "src/spell/tally.rs",
+        "src/static_cond.rs",
         # tests/op_catalogue.rs parses the Op catalogue against the op table.
         "//:op_catalogue_doc",
         # tests/format_rules.rs parses every rules doc's rule map and checks

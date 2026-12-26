@@ -115,6 +115,7 @@ files! {
     source_matches_static = "source_matches_static.rs",
     stack_ability_counters_pt = "stack_ability_counters_pt.rs",
     static_filters = "static_filters.rs",
+    static_gate_table = "static_gate_table.rs",
     static_not_gate = "static_not_gate.rs",
     stub_ids = "stub_ids.rs",
     subtype_set_changeling = "subtype_set_changeling.rs",
