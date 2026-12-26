@@ -259,40 +259,14 @@ fn pairs(ins: &[Value]) -> Result<Option<Value>, Refusal> {
     let mut changed = false;
     let mut i = 0;
     while i < ins.len() {
-        if let Some(held) = played(&ins[i..])? {
-            out.push(held);
+        let found = match played(&ins[i..])? {
+            Some(held) => Some((held, i + 2)),
+            None => timed(ins, i)?,
+        };
+        if let Some((one, next)) = found {
+            out.push(one);
             changed = true;
-            i += 2;
-            continue;
-        }
-        if let Some(top) = top_of(&ins[i])
-            && let Some((next, r, chose)) = permission_after(ins, i, &top)
-        {
-            let window = until_of(next, r)?;
-            if top.face_down != looks(next)? {
-                return Err(shape("impulse face down"));
-            }
-            let wrapped = kind(&ins[i]) != Some("Effect");
-            if kind(&ins[i]) == Some("ForEachPlayer") && !all_of(next) {
-                return Err(shape("impulse permission"));
-            }
-            // CR 406.1, 608.2d: a pick is one card of the own library, timed.
-            if chose && (wrapped || top.face_down || window.until == "held") {
-                return Err(shape("impulse choose one"));
-            }
-            // CR 608.2c: a later reader of the result has no register here, nor
-            // of the permission's own (an id under `0x8000_0000` is one something reads).
-            let used = i + 2 + usize::from(chose);
-            let own = args(next).get("result").and_then(Value::uint);
-            if own.is_some_and(|n| n < 0x8000_0000)
-                || ins[used..].iter().any(|x| mentions(x, r) || mentions(x, top.result))
-            {
-                return Err(shape("impulse result"));
-            }
-            let one = instruction(&top, &window, chose);
-            out.push(if wrapped { with_body(&ins[i], one) } else { one });
-            changed = true;
-            i = used;
+            i = next;
             continue;
         }
         out.push(
@@ -303,6 +277,39 @@ fn pairs(ins: &[Value]) -> Result<Option<Value>, Refusal> {
         i += 1;
     }
     Ok(changed.then_some(Value::Arr(out)))
+}
+
+/// The exile at `i` and the permission after it as one instruction, and the index past both.
+fn timed(ins: &[Value], i: usize) -> Result<Option<(Value, usize)>, Refusal> {
+    let Some(top) = top_of(&ins[i]) else {
+        return Ok(None);
+    };
+    let Some((next, r, chose)) = permission_after(ins, i, &top) else {
+        return Ok(None);
+    };
+    let window = until_of(next, r)?;
+    if top.face_down != looks(next)? {
+        return Err(shape("impulse face down"));
+    }
+    let wrapped = kind(&ins[i]) != Some("Effect");
+    if kind(&ins[i]) == Some("ForEachPlayer") && !all_of(next) {
+        return Err(shape("impulse permission"));
+    }
+    // CR 406.1, 608.2d: a pick is one card of the own library, timed.
+    if chose && (wrapped || top.face_down || window.until == "held") {
+        return Err(shape("impulse choose one"));
+    }
+    // CR 608.2c: a later reader of the result has no register here, nor
+    // of the permission's own (an id under `0x8000_0000` is one something reads).
+    let used = i + 2 + usize::from(chose);
+    let own = args(next).get("result").and_then(Value::uint);
+    if own.is_some_and(|n| n < 0x8000_0000)
+        || ins[used..].iter().any(|x| mentions(x, r) || mentions(x, top.result))
+    {
+        return Err(shape("impulse result"));
+    }
+    let one = instruction(&top, &window, chose);
+    Ok(Some((if wrapped { with_body(&ins[i], one) } else { one }, used)))
 }
 
 /// The permission after the exile at `i` and the result it reads: the next
