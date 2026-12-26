@@ -49,7 +49,7 @@ pub fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     ask_as(cx, seat, of, Terms::ANY)
 }
 
-/// [`ask`] for a plan that keeps to `terms`.
+/// [`ask`] for a plan that keeps to `terms`, at their price if they have one.
 pub fn ask_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -57,7 +57,7 @@ pub fn ask_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     terms: Terms,
 ) -> Result<(Said, Option<Way>), Left> {
     let mut b = Board::NONE;
-    fill(cx, seat, of, &mut b)?;
+    fill(cx, seat, of, terms.price, &mut b)?;
     let (left, out) = terms.apply(cx, &mut b);
     let said = real::within(cx, |cx| {
         let mut steps = Steps {
@@ -228,7 +228,7 @@ struct Steps<'c, 'a, 'e, J, L: ?Sized, G: GameStore, C> {
     cx: &'c mut Ctx<'a, 'e, J, L, G, C>,
     seat: u8,
     of: Of,
-    /// What the plan leaves alone.
+    /// What the plan leaves alone, and the price it pays.
     terms: Terms,
     /// The total as it was locked, and the mana it admits.
     total: (Pips, u128),
@@ -324,7 +324,7 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Steps<'_, '
             Went::Short | Went::Fails => return Ok(Made::Fails),
             Went::Asks(_) | Went::Unseen | Went::Far => return Ok(Made::Unseen),
         }
-        if fill(self.cx, self.seat, self.of, to).is_err() {
+        if fill(self.cx, self.seat, self.of, self.terms.price, to).is_err() {
             return Ok(Made::Unseen);
         }
         log.out = self.terms.apply(self.cx, to).1;

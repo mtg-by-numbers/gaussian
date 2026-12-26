@@ -9,7 +9,9 @@
 //!
 //! A play that can be paid in several ways (a cost choice, a hybrid or Phyrexian symbol) is one
 //! question for each ([`Of::Play`]). Automatic payment asks it
-//! ([`auto`](crate::control::pay::auto)); a test holds it against real steps ([`held`]).
+//! ([`auto`](crate::control::pay::auto)); a test holds the answers to plays and to their windows
+//! against real steps ([`held`]). A cost of mana alone has no play ([`Of::Mana`]): the costs to attack
+//! and to block are asked that way in a game, and the scenarios test them.
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "Packed rows".
 
@@ -18,7 +20,7 @@ use crate::legal::operand::{Action, decode};
 use crate::payment::board::Board;
 use crate::payment::step::bit;
 use crate::payment::table::{Goes, Own, Row, Seat, Set, Yield as Adds, Zone, flag, how};
-use activate::rows::{Built, build};
+use activate::rows::{Built, told};
 use gx_prog::part::Does;
 use gx_prog::spell::FlexPip;
 use steady::by;
@@ -52,6 +54,16 @@ pub enum Of {
         /// The restricted mana it admits.
         admit: u128,
     },
+}
+
+/// What a play costs once a choice still to be announced is in it, in place of the total it has as it
+/// stands (CR 601.2b, 601.2c, 601.2f).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Price {
+    /// The total.
+    pub total: Pips,
+    /// Life owed for symbols, besides what the play already owes (CR 107.4f).
+    pub life: u16,
 }
 
 /// The `nth` way to pay the mana symbols of `code` that leave a choice (CR 107.4e, 107.4f, 601.2b);
@@ -191,40 +203,52 @@ fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok((a, card))
 }
 
-/// Reads the payment `of` of `seat` into `b`. With `total` its mana is the one that was locked when it
-/// was first asked, whatever the board says now (CR 601.2f).
+/// Reads the payment `of` of `seat` into `b`; `at`: at that price, not at the one it has now.
 pub fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     of: Of,
+    at: Option<Price>,
     b: &mut Board,
 ) -> Result<(), Left> {
-    let (a, card) = play(cx, seat, of)?;
+    let (mut a, card) = play(cx, seat, of)?;
+    if let Some(at) = at {
+        a.q.total = at.total;
+        a.owes_life(at.life);
+    }
     if a.mixed.is_some() {
         return Err(Left::Mixed);
     }
     let Some((slot, face)) = card else {
-        return seat_of(cx, seat, &a, b);
+        return seat_of(cx, seat, (&a, None), b).map(|_| ());
     };
-    // What the seat has is read once the card is on the stack (CR 601.2a, 601.2g).
-    let read = |cx: &mut Ctx<'_, '_, J, L, G, C>| seat_of(cx, seat, &a, b);
+    // What the seat has is read once the card is on the stack (CR 601.2a, 601.2g), where that can make
+    // a difference.
+    if seat_of(cx, seat, (&a, Some(slot)), b)? {
+        gone(b, slot);
+        return Ok(());
+    }
+    let read = |cx: &mut Ctx<'_, '_, J, L, G, C>| seat_of(cx, seat, (&a, None), b);
     cast::on_stack::with(cx, (slot, seat, face), read)?.ok_or(Skip::NoPlay)??;
     gone(b, slot);
     Ok(())
 }
 
-/// Puts what `seat` has and what the play `a` takes into `b`.
+/// Puts what `seat` has and what the play `a` takes into `b`; false where the way of `card` to the
+/// stack could change that ([`told`]).
 fn seat_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    a: &Asked,
+    (a, card): (&Asked, Option<u16>),
     b: &mut Board,
-) -> Result<(), Left> {
+) -> Result<bool, Left> {
     let mut rows = Built::NONE;
-    build(cx, seat, false, &mut rows)?;
+    if !told(cx, (seat, false), card, &mut rows)? {
+        return Ok(false);
+    }
     // A source of plain mana that the play has another use for needs its rows.
-    if wants_plain(cx, a, &rows.t)? {
-        build(cx, seat, true, &mut rows)?;
+    if wants_plain(cx, a, &rows.t)? && !told(cx, (seat, true), card, &mut rows)? {
+        return Ok(false);
     }
     *b = Board {
         seat: rows.t,
@@ -245,7 +269,7 @@ fn seat_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if of & !(by::MOVE | by::LAND) != 0 {
         b.seat.tap_open = all;
     }
-    fees(cx, seat, b)
+    fees(cx, seat, b).map(|()| true)
 }
 
 /// What can change what the open rows do ([`by`]): their conditions, as the power of the creatures one

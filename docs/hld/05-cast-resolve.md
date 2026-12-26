@@ -1664,6 +1664,9 @@ ability) and `payment::table::State` (120 bytes, the position). Nothing in a gam
   something reads what is tapped or replaces a tap. A leaving is open while something reads what is
   in the zones, and for an object that gives anything to others (a static ability, a replacement,
   a lasting effect, an attachment) or whose own leaving is replaced (CR 614.1).
+- A condition that reads something this page has no name for, as a power, leaves every step open that
+  the walk asks about, and a tap only where it reads what is tapped. Not so a count of the spells
+  cast this turn: no payment changes it (CR 601.2g, 605.3b).
 - An open step is for the rules code ([Real steps inside a listing](#real-steps-inside-a-listing)).
 
 The abilities are walked once and the board once (`question::steady::felt`), and only for what some
@@ -1683,7 +1686,16 @@ its limits is `Limit`, never no. `control::question::packed::fill` makes its que
 the game: the cost comes from the readers the judge has, the sources from `rows::build` once the card is
 on the stack (CR 601.2a, 601.2g). A play that can be paid in several ways (a cost choice, a hybrid or
 Phyrexian symbol) is one question for each. Automatic payment asks it and makes its plan
-(`control::pay::auto`, "Automatic payment").
+(`control::pay::auto`, "Automatic payment"). A cost of mana alone, as to attack or to block
+(CR 508.1h, 509.1d), is a question without a play (`Of::Mana`): combat asks it
+([10](10-combat.md)).
+
+A choice made while a cast is announced is a question of its own (`question::choice`): a target that adds
+to the cost, and how a symbol is paid. The caller works out the total with that choice in it and the life
+its symbols owe; the search says whether that can be paid, with the symbols still to be announced paid some
+way. Where the pool and plain sources alone pay, and the cost takes nothing else, the count is exact and
+nothing is asked. Where the search ends at a limit or cannot hold the play, the older answer stands. CR
+601.2b, 601.2c, 601.2f, 601.2h, 107.4e, 107.4f.
 
 - **Open steps.** The search first looks for a way without one. Then it has the rules code make an open
   step after the closed ones before it (`packed::steps`), and asks again on the board that is there
@@ -1826,8 +1838,8 @@ else is left. A target taken before a later word, and a mode, still are. CR 601.
 601.2f, 601.2h.
 
 A static of another player's permanent that makes a spell cost more for a target
-it has (`flag::TARGETING` with `flag::INCREASE`) is asked of the judge (above):
-`costmods::taxed`. The target decision puts the total with that target's added
+it has (`flag::TARGETING` with `flag::INCREASE`) is asked of the packed search, and of the
+judge where that has no answer: `costmods::taxed`. The target decision puts the total with that target's added
 cost to it and leaves the target out on a clear no; a place with no other
 candidate that must be filled lists them all, and the cast is taken back as
 before. An effect about the spell ("spells that target a creature you control")

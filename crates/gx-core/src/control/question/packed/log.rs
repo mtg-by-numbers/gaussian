@@ -10,6 +10,7 @@
 use super::*;
 use crate::payment::search::{Ask, Move, Use as Spends};
 use crate::payment::table::PLAIN;
+use activate::rows::build;
 
 /// Steps of a way, the plain sources among them.
 const RECS: usize = 48;

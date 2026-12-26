@@ -38,12 +38,7 @@ pub const SLOTS_PER_SEAT: usize = 100 + 40 + 20;
 /// that watch every death, CR 603.10a). The four-seat store has 215, what the 128 KB of
 /// D17 leave room for: one event of a large game sets off more than 160 triggers (#6576).
 pub const fn pending_rows(n: usize, s: usize) -> usize {
-    if n == 4 { 215 } else { older_pending_rows(s) }
-}
-
-/// The pending rows of every store before #6576, S/4: what a game saved then holds.
-pub const fn older_pending_rows(s: usize) -> usize {
-    s / 4
+    if n == 4 { 215 } else { s / 4 }
 }
 
 /// Journal bytes of one zone move under an `Undo` mark (measured,

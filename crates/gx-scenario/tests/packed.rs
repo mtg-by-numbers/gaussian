@@ -11,7 +11,7 @@ use gx_state::mutant::trial::{self as place, Forgets};
 
 /// Holds the rows in every scenario whose path has `only` in it, built by one that forgets `what`: how
 /// many scenarios, what came apart, and the counts.
-fn held(only: &str, what: Option<Forgets>) -> (usize, Vec<String>, [u64; 12]) {
+fn held(only: &str, what: Option<Forgets>) -> (usize, Vec<String>, [u64; place::COUNTS]) {
     let root = ledger::root().expect("repo root");
     let inputs = ledger::inputs(&root).expect("ledger inputs");
     let mut files = run::files(&root);
@@ -21,7 +21,7 @@ fn held(only: &str, what: Option<Forgets>) -> (usize, Vec<String>, [u64; 12]) {
         let (r, held) = trials::packed(what, play);
         (r.path, held)
     });
-    let (mut wrong, mut counts) = (Vec::new(), [0u64; 12]);
+    let (mut wrong, mut counts) = (Vec::new(), [0u64; place::COUNTS]);
     for (path, held) in done {
         wrong.extend(held.apart.iter().take(2).map(|w| format!("{path}: {w}")));
         counts.iter_mut().zip(held.counts).for_each(|(a, b)| *a += b);
@@ -37,9 +37,10 @@ fn packed_steps_are_the_real_ones() {
     let only = std::env::var("GX_PACKED_ONLY").unwrap_or_default();
     let (n, wrong, counts) = held(&only, None);
     println!(
-        "packed: {} scenarios, {} boards ({} with too much for a table), {} closed steps made both ways, {} of them after another, {} open, {} short of mana, {} neither allows, {} kept by the payment around them, {} with no answer",
+        "packed: {} scenarios, {} boards ({} with too much for a table), {} closed steps made both ways, {} of them after another, {} open, {} short of mana, {} neither allows, {} kept by the payment around them, {} with no answer; {} cards that change no row on their way to the stack, {} that could",
         n, counts[place::BOARDS], counts[place::FULL], counts[place::CLOSED], counts[place::PAIRS],
         counts[place::OPEN], counts[place::SHORT], counts[place::CANNOT], counts[place::KEPT], counts[place::LOST],
+        counts[place::NEAR], counts[place::ASIDE],
     );
     assert!(wrong.is_empty(), "{} apart\n{}", wrong.len(), wrong.join("\n"));
 }

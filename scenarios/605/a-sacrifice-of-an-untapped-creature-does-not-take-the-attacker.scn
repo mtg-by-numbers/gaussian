@@ -1,6 +1,8 @@
 # A mana ability for {C}{C} sacrifices an untapped creature of power 3 or greater, and only the
 # attacker has that power. It is tapped before mana abilities are activated (CR 508.1f, 508.1i),
-# so nothing can be sacrificed, and the other abilities do not make the {5} (CR 605.3a).
+# so nothing can be sacrificed, and the other abilities do not make the {5} (CR 605.3a). Nor do they
+# for an attack by one of the others: two creatures are left untapped then, for {C}{C} each. So no
+# attack is offered at all.
 scenario a-sacrifice-of-an-untapped-creature-does-not-take-the-attacker
 cites 605.3a
 source cr-rule 605.3a
@@ -32,5 +34,7 @@ p1 pass
 p2 pass
 
 [expect]
-decision p1 attackers attackers
+decision p1 priority attackers
 not-offered attack @a0 p2
+not-offered attack @a1 p2
+not-offered attack @a3 p2

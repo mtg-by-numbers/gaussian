@@ -1,7 +1,7 @@
 # An attack costs {3}, at 1 life. Two mana abilities deal 2 damage each to their player, and their sources
 # have infect and lifelink: each time the damage takes no life and gives 2 (CR 120.3b, 120.3f). The third
 # costs 4 of the 5 life (CR 119.4), more than one of the two gives, and the attack is paid (CR 508.1i,
-# 508.1j). 1 life is left.
+# 508.1j). 1 life is left. While the cost can still be paid, the declaration cannot be given up (CR 734.1).
 scenario an-attack-is-paid-with-the-life-that-two-mana-abilities-give
 cites 508.1i 508.1j 120.3b 120.3f
 source cr-rule 508.1i
@@ -32,6 +32,11 @@ offered attack @boar p2
 
 [actions]
 p1 attack @boar p2
+
+[expect]
+not-offered choose abandon
+
+[actions]
 p1 activate @bat ability 0
 p1 activate @other ability 0
 

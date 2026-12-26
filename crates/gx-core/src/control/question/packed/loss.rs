@@ -81,7 +81,7 @@ pub fn taken<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// How many abilities [`Terms`] can name.
 pub const NOT: usize = 8;
 
-/// What a plan has to leave alone.
+/// What a plan has to leave alone, and what it pays.
 #[derive(Clone, Copy, Debug)]
 pub struct Terms {
     /// The losses it may take.
@@ -90,6 +90,8 @@ pub struct Terms {
     pub sources: bool,
     /// Abilities that it does without, by slot and number.
     pub not: [Option<(u16, u8)>; NOT],
+    /// The price in place of the one the play has as it stands, if a choice changes it.
+    pub price: Option<Price>,
 }
 
 impl Terms {
@@ -98,6 +100,7 @@ impl Terms {
         may: ALL,
         sources: false,
         not: [None; NOT],
+        price: None,
     };
 
     /// Takes what is to be left alone out of `b`, and says what the abilities take that

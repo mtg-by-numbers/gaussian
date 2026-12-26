@@ -13,6 +13,7 @@ use gx_state::event::emit::{close_mark_logged, open_mark_logged, unpaid};
 use gx_state::journal::{FullLog, Journal, MarkHandle};
 use gx_state::rng::ChanceSource;
 
+use super::afford;
 use crate::control::admit::combat_tax;
 use crate::control::pay::ABANDON;
 use crate::control::pay::auto::{self, Step};
@@ -339,12 +340,19 @@ fn pool_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     mana::plan(&cells, t, combat_tax(cx)).is_some()
 }
 
+/// Whether what is owed can no longer be paid: the window then offers to give the declaration up
+/// (CR 734.1).
 fn stuck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     seat: u8,
     t: &Pips,
 ) -> Result<bool, StepError> {
+    // The attackers are tapped already (CR 508.1f).
+    let none = [0; activate::SLOT_WORDS];
+    if let Some(can) = afford::payable(cx, seat, (afford::Taps::Unread, &none), t)? {
+        return Ok(!can);
+    }
     let mut s = mana::Supply::of([0; gx_state::event::mana::CELLS]);
     activate::try_potential_into(cx, seat, &mut s)?;
     let admit = combat_tax(cx);

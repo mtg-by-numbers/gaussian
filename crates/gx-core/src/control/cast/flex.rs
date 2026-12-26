@@ -16,7 +16,10 @@ use gx_state::store::ObjRef;
 use gx_state::zone::Cause;
 use gx_view::derive::Program;
 
+use super::super::activate::{Met, try_potential_met};
 use super::super::pay::{can_pay_life, spare_life};
+use super::super::question::choice;
+use super::super::question::packed::{Of, Price};
 use super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::origin::FLASHBACK;
 use super::origin::spend::Spend;
@@ -151,7 +154,7 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     };
     let committed_life = i32::from(cx.read(f.at as usize + LIFE_AT, 2) as u16);
     let mut judge = Judge::of(cx, f, seat, o, spell, idx)?;
-    let mut can = 0u8;
+    let (mut can, mut legal) = (0u8, 0u8);
     for opt in 0..pip.options() {
         // CR 118.3, 107.4f, 119.8: cannot pay 2 more life with fewer than 2
         // remaining life, or while the seat can't lose life.
@@ -161,7 +164,9 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         // CR 601.2b, 601.2h: a symbol is announced the way some completion of
         // the cast pays; an option none does would be rolled back at payment.
         can |= u8::from(judge.allows(opt)) << opt;
+        legal |= 1 << opt;
     }
+    let can = judge.searched(cx, (f, seat), legal, can);
     // CR 601.2c, 601.2f: and one after which a target it needs can be paid for.
     let can = super::costmods::taxed::whole::announced::ways(cx, f, (o, spell), pip, can)?;
     for opt in (0..pip.options()).filter(|o| can >> o & 1 != 0) {
@@ -455,6 +460,8 @@ struct Judge<'p> {
     rest: &'p [FlexPip],
     pip: FlexPip,
     on: bool,
+    /// Whether the count is sure ([`choice::counted`]).
+    sure: bool,
     any: Spend,
 }
 
@@ -474,7 +481,12 @@ impl<'p> Judge<'p> {
         let (Some(&pip), Some(rest)) = (flex.get(idx), flex.get(idx + 1..cap)) else {
             return Err(StepError::OutOfRange);
         };
-        let mut cells = super::super::activate::try_potential(cx, seat)?;
+        let mut cells = mana::Supply::of([0; gx_state::event::mana::CELLS]);
+        let mut met = Met::new();
+        try_potential_met(cx, seat, &mut cells, &mut met, None)?;
+        // The count does not add the life that a source takes to the life for a symbol.
+        let life = |p: &FlexPip| (0..p.options()).any(|opt| p.is_life(opt));
+        let sure = !flex.iter().any(life) && choice::counted(cx, f, &met)?;
         let admit = super::super::admit::admit(cx, f)?;
         let gen_only = super::convoke::frame_units(cx, f, seat, admit, &mut cells)?;
         let (inc, red, only) = super::costmods::before_targets(cx, (f, o), spell, false)?;
@@ -528,8 +540,44 @@ impl<'p> Judge<'p> {
             rest,
             pip,
             on,
+            sure,
             any,
         })
+    }
+
+    /// Of the ways `legal` to pay the symbol, those after which the search says that the cast can still
+    /// be paid for; for one it has no answer to what the count said, `can` (CR 107.4e, 107.4f, 601.2b,
+    /// 601.2h). With none left the count's stay, or else all: a decision always has an answer.
+    fn searched<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        (f, seat): (FrameRef, u8),
+        legal: u8,
+        can: u8,
+    ) -> u8 {
+        if !self.on || self.sure || self.any.any() {
+            return can;
+        }
+        let mut out = 0;
+        for opt in (0..self.pip.options()).filter(|o| legal >> o & 1 != 0) {
+            let said = choice::some_way(self.rest, &mut |more, life| {
+                let mut paid = life;
+                let base = apply_wide(self.pip, opt, self.base, &mut paid)?;
+                let base = plus(base, more)?;
+                let t = cost::total_wide(&base, &self.more, &self.inc, (&self.only, &self.red))?;
+                let price = Price {
+                    total: t.as_pips()?,
+                    life: paid,
+                };
+                choice::pays(cx, seat, Of::Window(f), price)
+            });
+            out |= u8::from(said.unwrap_or(can >> opt & 1 != 0)) << opt;
+        }
+        match (out, can) {
+            (0, 0) => legal,
+            (0, _) => can,
+            _ => out,
+        }
     }
 
     fn allows(&mut self, opt: u8) -> bool {
@@ -682,10 +730,15 @@ pub(super) fn pays_printed(
     )
 }
 
-fn apply_wide(pip: FlexPip, opt: u8, mut base: WidePips, life: &mut u16) -> Option<WidePips> {
+fn apply_wide(pip: FlexPip, opt: u8, base: WidePips, life: &mut u16) -> Option<WidePips> {
     let mut d: Pips = [0; 8];
     pip.apply(opt, &mut d, life);
-    for (x, y) in base.typed.iter_mut().zip(d) {
+    plus(base, &d)
+}
+
+/// `base` with `d` more.
+fn plus(mut base: WidePips, d: &Pips) -> Option<WidePips> {
+    for (x, &y) in base.typed.iter_mut().zip(d) {
         *x = x.saturating_add(y);
     }
     base.generic = base.generic.checked_add(u16::from(d[7]))?;
