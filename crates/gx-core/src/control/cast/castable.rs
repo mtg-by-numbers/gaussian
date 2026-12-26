@@ -444,9 +444,8 @@ fn printed<
         return Ok(false);
     }
     // CR 601.2b, 118.3, 118.8: a required cost nothing can pay is no cast.
-    let (mut own, mut tap) = (None, false);
-    if CASTING && !required_cost::listed(cx, (seat, slot, card, face), spell, (&mut own, &mut tap))?
-    {
+    let (mut own, mut tap, id) = (None, false, (seat, slot, card, face));
+    if CASTING && !required_cost::listed(cx, id, spell, (&mut own, &mut tap, None))? {
         return Ok(false);
     }
     let spell = own.as_ref().unwrap_or(spell);
@@ -473,7 +472,6 @@ fn printed<
     // have a mode whose targets are.
     let mut spell = *spell;
     let skip = origin::alt_skip::<CASTING>(prog, (card, face), &spell);
-    let id = (seat, slot, card, face);
     if !candidates::feasible_priced::<_, _, _, _, CASTING>(cx, &mut spell, slot, seat, skip)?
         || !required_cost::check_tap(cx, memo, id, &spell, (command, true, CASTING && tap))?
     {
