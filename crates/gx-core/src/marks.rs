@@ -246,9 +246,8 @@ pub mod link {
     pub const ENTER_PRICE: u16 = 0x7F57;
     /// Id on an entering permanent with unleash holding the index its
     /// controller chose as it entered: 0 the additional +1/+1 counter, 1 none
-    /// (CR 702.98a). Kept either way: it records that the permanent has the
-    /// restriction ("can't block as long as it has a +1/+1 counter"), which
-    /// `control::combat::block` reads. An object-lifetime mark (CR 400.7).
+    /// (CR 702.98a). The restriction ("can't block as long as it has a +1/+1
+    /// counter") is read from the ability, not from this. An object-lifetime mark (CR 400.7).
     pub const UNLEASH: u16 = 0x7F67;
     /// Id on a card a discard exiled by its own madness (CR 702.35a): the
     /// batch's `LinkSet` of it pends the madness trigger

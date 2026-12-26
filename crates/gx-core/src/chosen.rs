@@ -103,11 +103,6 @@ pub const TRIBUTE_ASKING: u16 = 0x100;
 /// The unleash answer that declines the counter (CR 702.98a).
 pub const UNLEASH_DECLINED: u16 = 1;
 
-/// A bit of the unleash mark's value: every instance behind the mark is a
-/// granted one. A granted unleash's bar on blocking is read from the granter's
-/// static as it applies now (CR 611.3a, 613.1f), so this mark alone never bars.
-pub const UNLEASH_GRANTED: u16 = 0x4000;
-
 /// The riot answer that gives haste instead of the counter (CR 702.136a).
 pub const RIOT_HASTE: u16 = 1;
 
@@ -230,23 +225,23 @@ pub(crate) fn unlinked<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> bool {
     obj_of(g, slot).is_some_and(|obj| choices(&g.regions()).unlinked(obj))
 }
 
-/// Whether the permanent in `slot` entered with unleash of its own (CR 702.98a) and has a
-/// +1/+1 counter on it now: it can't block ("as long as it has a +1/+1
-/// counter", so the counter is read live, not what its controller chose).
-/// O(1) with no link row live.
-pub fn unleash_bars_block<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> bool {
-    let Some(obj) = obj_of(g, slot) else {
-        return false;
-    };
+/// Whether the permanent in `slot` has the +1/+1 counter with which a creature that has unleash
+/// can't block (CR 702.98a): the counter is read live, not what its controller chose.
+pub(crate) fn counter_bars_block<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> bool {
     if gx_state::mutant::on("unleash-can-block") {
         return false;
     }
-    let r = g.regions();
-    mark(r.links, r.links_free, obj, UNLEASH_LINK).is_some_and(|v| {
-        v < MARK_NONE
-            && (v & UNLEASH_GRANTED == 0 || gx_state::mutant::on("granted-unleash-mark-bars"))
-    }) && (crate::exec::counters::counters_on(g, slot, gx_view::sba_cand::counter::PLUS_ONE) > 0
-        || gx_state::mutant::on("unleash-blocks-without-counter"))
+    crate::exec::counters::counters_on(g, slot, gx_view::sba_cand::counter::PLUS_ONE) > 0
+        || gx_state::mutant::on("unleash-blocks-without-counter")
+}
+
+/// Whether the permanent in `slot` was asked about unleash as it entered. Read by a wrong engine
+/// only: a granted unleash ends with its granter (CR 611.3a), and the mark does not.
+pub(crate) fn unleash_asked<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> bool {
+    obj_of(g, slot).is_some_and(|obj| {
+        let r = g.regions();
+        mark(r.links, r.links_free, obj, UNLEASH_LINK).is_some()
+    })
 }
 
 /// Whether the permanent `obj` (an `ObjRef::to_u32`) entered with tribute and

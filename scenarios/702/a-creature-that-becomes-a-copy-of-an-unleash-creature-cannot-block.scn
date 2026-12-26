@@ -1,0 +1,55 @@
+# CR 702.98a: "This permanent can't block as long as it has a +1/+1
+# counter on it" is an ability of the copy too. A creature that entered without
+# unleash and has a +1/+1 counter becomes a copy of a real unleash creature
+# (Oracle id 39d4373b-35b4-4ceb-b4d5-9ca474365eb0): it can't block, though it
+# made no choice as it entered.
+scenario a-creature-that-becomes-a-copy-of-an-unleash-creature-cannot-block
+cites 702.98a
+source cr-rule 702.98a
+seats 2
+format duel
+tag combat keyword counter copy oracle
+def "Riot Goblin" oracle 1003304f-af01-4235-af82-6ef901bd00bf
+def "Unleash Horror" oracle 39d4373b-35b4-4ceb-b4d5-9ca474365eb0
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Mirror Form Rite" oracle 14221c18-7801-49c9-a2c8-53b8c5181d63
+
+[setup]
+card p1 battlefield "Riot Goblin" as @a
+card p1 battlefield "Unleash Horror" as @horror
+card p1 hand "Mirror Form Rite" as @form
+mana p1 {1}{G}{U}
+card p2 battlefield "Plain Bear" as @shell counter +1/+1 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @form target @shell
+p1 pass
+p2 pass
+p1 choose @horror
+
+# The copy is a 5/3 with its own counter.
+[expect]
+stats @shell 6 4
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @a p2
+p1 attack done
+p1 pass
+p2 pass
+
+# No blockers decision is posed: its only creature can't block.
+[expect]
+decision p1 priority
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p2 18

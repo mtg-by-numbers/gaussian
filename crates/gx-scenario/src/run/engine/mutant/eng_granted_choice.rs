@@ -84,7 +84,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::GrantedChoiceAnySeat, "gx-core::act::entering::grant"),
-    (M::UnleashMarkBars, "gx-core::chosen"),
+    (M::UnleashMarkBars, "gx-core::control::combat::rule"),
     (M::ChoiceAskedOnce, "gx-core::act::entering::own"),
     (M::GranterCountersAnyKind, "gx-core::act::entering::grant"),
     (M::EntryTallyEverySeat, "gx-core::act::entering::grant"),

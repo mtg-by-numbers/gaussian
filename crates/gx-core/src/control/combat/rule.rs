@@ -96,12 +96,39 @@ pub(super) fn may_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let _ = seat;
     !has(cx, u, ch_flag::CANT_BLOCK)
         && !unless_restricts(cx, u, ch_flag::CANT_BLOCK, cache)
-        && !(crate::chosen::unleash_bars_block(cx.g, usize::from(u.obj.slot)) && !lost_all(cx, u))
+        && !unleash_bars(cx, u)
+}
+
+/// Whether `u` has unleash of its own and a +1/+1 counter: then it can't block (CR 702.98a). Both
+/// are read as they stand, so it holds for a counter from anywhere, and for an object that got the
+/// ability after it entered, as by becoming a copy (CR 707.2). An unleash that something gives is a
+/// check of the granter's face. The counter is read first: a creature without one costs no more.
+fn unleash_bars<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    u: &Unit,
+) -> bool {
+    let si = usize::from(u.obj.slot);
+    if !crate::chosen::counter_bars_block(cx.g, si) {
+        return false;
+    }
+    // Engine point (wrong): the answer given as it entered bars, not the ability it has.
+    let asked =
+        gx_state::mutant::on("granted-unleash-mark-bars") && crate::chosen::unleash_asked(cx.g, si);
+    let prog = cx.env.derive.prog;
+    let f = cx.g.facts();
+    let Some(slot) = f.slots.get(si) else {
+        return false;
+    };
+    let v = cx.d.view();
+    let copies = chars::copies(v.ce_orders);
+    let own = asked
+        || chars::ability_faces(prog, (copies, f.piles), slot, v.chars, si)
+            .any(|(card, face)| prog.entry(card, face).unleash);
+    own && !lost_all(cx, u)
 }
 
 /// Whether `u` has lost all abilities (CR 613.1f, 702.98a): unleash's bar is
-/// one of them. Read only after a mark says the bar might hold, so a game
-/// without unleash pays nothing. Not [`has`]: that answers false for a program
+/// one of them. Read only for a creature that has unleash and a counter. Not [`has`]: that answers false for a program
 /// with no rules, and a loss of abilities is not a rule bit.
 #[cold]
 fn lost_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
