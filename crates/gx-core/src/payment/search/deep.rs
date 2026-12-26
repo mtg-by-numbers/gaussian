@@ -15,7 +15,7 @@ use super::{Answer, Ask, Next, Pos, SEEN, Search, Told, Turn, Why, divide, hard,
 use crate::payment::board::Board;
 use crate::payment::search::plan::{Plan, Use};
 use crate::payment::step::bit;
-use crate::payment::table::{Made, OWN, Own, PLAIN, Real, Row, Seat, State, flag};
+use crate::payment::table::{FEES, Made, OWN, Own, PLAIN, Real, Row, Seat, State, flag};
 
 /// Real steps of a question.
 pub const REALS: u8 = 32;
@@ -104,6 +104,18 @@ fn lost_row(from: &Ask, s: &State, to: &Board) -> bool {
         let mut now = to.seat.rows().iter();
         from.seat.begun(r) && left(r) && !now.any(|q| like((from, s, r), (to, q)))
     })
+}
+
+/// Whether `to` has a fee that `from` has not: the types of the mana made so far were chosen without it
+/// ([`Search::worse`]).
+fn new_fee(from: &Ask, to: &Board) -> bool {
+    let of = |t: &Seat, admits: &[u128]| {
+        let (fee, n) = (t.fee, usize::from(t.fees));
+        let admits: [u128; FEES] = core::array::from_fn(|i| at(admits, i));
+        fee.into_iter().zip(admits).take(n)
+    };
+    let mut new = of(&to.seat, &to.fees);
+    new.any(|f| !of(from.seat, &from.play.fees).any(|old| old == f))
 }
 
 /// Whether row `q` of the board `to` is `r` at the position `s` of `from`: the same ability of the same
@@ -213,11 +225,10 @@ impl Stock {
 
 impl Search<'_, '_> {
     /// Takes the step `t`, which the records do not hold and whose fee is paid in `q`: in every way
-    /// that the rules code has for it, each searched on.
+    /// that the rules code has for it with the types that the path names, each searched on.
     #[cold]
     #[inline(never)]
     pub(super) fn make(&mut self, q: &Pos, t: &Turn) -> bool {
-        self.path.step(t.depth, t.row, t.picks, 0);
         self.path.finish(q.s, q.units, t.depth + 1);
         // The rules code would begin again what is under way.
         if self.next.under_way(q.owe) {
@@ -339,7 +350,7 @@ impl Search<'_, '_> {
                 self.beyond = true;
                 return Came::Paid;
             }
-            Answer::No if lost_row(self.ask, &self.path.last, &to) => {
+            Answer::No if lost_row(self.ask, &self.path.last, &to) || new_fee(self.ask, &to) => {
                 self.why = self.why.or(Some(Why::Open))
             }
             Answer::No => {}

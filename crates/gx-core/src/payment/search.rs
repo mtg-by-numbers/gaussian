@@ -677,9 +677,6 @@ impl Search<'_, '_> {
             self.why = self.why.or(Some(Why::Open));
             return false;
         }
-        if t.open {
-            return self.make(q, t);
-        }
         let gain = self.gain_of(t.add);
         let types = match gain.how {
             how::EACH => 0,
@@ -691,9 +688,14 @@ impl Search<'_, '_> {
             if set & !gain.mask != 0 || set.count_ones() != types || self.worse(&gain, set) {
                 continue;
             }
-            gain.add(&mut q.units, set);
             self.path.step(t.depth, t.row, t.picks, set);
-            if self.go(q, t.depth + 1) {
+            let paid = if t.open {
+                self.make(q, t)
+            } else {
+                gain.add(&mut q.units, set);
+                self.go(q, t.depth + 1)
+            };
+            if paid {
                 return true;
             }
             q.units = before;
