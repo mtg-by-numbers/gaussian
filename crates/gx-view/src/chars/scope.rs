@@ -435,7 +435,8 @@ impl Walk<'_, '_> {
         let src = e.src as u16 as usize;
         if e.flags & ce::flag::GRANTED != 0 {
             return e.flags & ce::flag::DORMANT == 0
-                && super::granted::has_routine(self.grants, src, e.routine);
+                && (e.flags & ce::flag::WALK_MADE == 0
+                    || super::granted::has_routine(self.grants, src, e.routine));
         }
         self.walk
             .get(src)

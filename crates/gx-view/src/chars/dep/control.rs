@@ -74,9 +74,15 @@ fn reads_source_controller(e: &CeEntry, p: &Part, pf: Option<&ProgFilter>) -> So
     }
 }
 
+/// Whether static control entry `e` reads its source's controller at all
+/// (for `ce::delta::control_reached`, CR 613.8a).
+pub(crate) fn reads_source_any(e: &CeEntry, p: &Part, pf: Option<&ProgFilter>) -> bool {
+    reads_source_controller(e, p, pf) != SourceRead::No
+}
+
 /// Whether control entry `e` filters its members by candidate controller
 /// rather than holding a locked or single-object scope (CR 613.8a).
-fn filters_by_controller(e: &CeEntry, p: &Part, pf: Option<&ProgFilter>) -> bool {
+pub(crate) fn filters_by_controller(e: &CeEntry, p: &Part, pf: Option<&ProgFilter>) -> bool {
     e.scope == ce_scope::NONE && (p.filter.ctl != Rel::Any || pf_reads_cand_ctl(pf))
 }
 

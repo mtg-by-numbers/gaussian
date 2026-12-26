@@ -19,7 +19,9 @@ use gx_state::scratch::n4::Scratch;
 use gx_state::store::d06_layers::ChEntry;
 use gx_state::store::n4::{Derived as Dv, N, S, Store as St};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
-use gx_view::ce::part::{Face, Filter, Op, Part, Program, Rel, Static, attach, layer};
+use gx_view::ce::part::{
+    Face, Filter, GrantedStatic, Op, Part, Program, Rel, Static, attach, layer, static_cond,
+};
 use gx_view::chars::{self, kw};
 use gx_view::derive::{self, Buffer, ViewId};
 
@@ -60,7 +62,15 @@ const C_BANNER: u16 = 12; // L7c: creatures with power 3 or more get +0/+1
 const C_CHANT: u16 = 13; // L7c: creatures get +2/+0
 const C_ANTHEM: u16 = 14; // L7c: creatures get +1/+1 (no reads)
 const C_SHIELD: u16 = 15; // L6: other creatures with flying have indestructible (reads flying)
-const CARDS: u16 = 15;
+const C_GRANT_FLY: u16 = 16; // Aura L6: enchanted creature has "this creature has flying"
+const C_GRANT_LOSE_FLY: u16 = 17; // Aura L6: grants itself "enchanted creature loses flying"
+const C_GRANT_PUMP: u16 = 18; // Aura L6: enchanted creature has "this creature gets +2/+0" (L7c)
+const C_GRANT_HUSH: u16 = 19; // Aura L6: enchanted creature has "other creatures lose all abilities"
+const CARDS: u16 = 19;
+const R_GRANTED_FLY: u16 = 100;
+const R_GRANTED_LOSE_FLY: u16 = 101;
+const R_GRANTED_PUMP: u16 = 102;
+const R_GRANTED_HUSH: u16 = 103;
 
 const fn one(routine: u16) -> [Static; 1] {
     [Static {
@@ -69,7 +79,7 @@ const fn one(routine: u16) -> [Static; 1] {
         zones: 0,
     }]
 }
-const STATICS: [[Static; 1]; 12] = [
+const STATICS: [[Static; 1]; 16] = [
     one(C_AURA),
     one(C_THIEF),
     one(C_SPINE),
@@ -82,6 +92,10 @@ const STATICS: [[Static; 1]; 12] = [
     one(C_CHANT),
     one(C_ANTHEM),
     one(C_SHIELD),
+    one(C_GRANT_FLY),
+    one(C_GRANT_LOSE_FLY),
+    one(C_GRANT_PUMP),
+    one(C_GRANT_HUSH),
 ];
 
 const fn scope(types_any: u16, other: bool) -> Filter {
@@ -157,7 +171,7 @@ impl Program for Prog {
                 name,
                 ..Face::default()
             },
-            C_AURA => Face {
+            C_AURA | C_GRANT_FLY | C_GRANT_LOSE_FLY | C_GRANT_PUMP | C_GRANT_HUSH => Face {
                 types: ENCHANTMENT,
                 attach: attach::AURA,
                 enchant: CREATURE,
@@ -177,9 +191,17 @@ impl Program for Prog {
 
     fn statics(&self, card: u16, face: u8) -> &[Static] {
         match card {
-            C_AURA..=C_SHIELD if face == 0 => &STATICS[usize::from(card - C_AURA)],
+            C_AURA..=C_GRANT_HUSH if face == 0 => &STATICS[usize::from(card - C_AURA)],
             _ => &[],
         }
+    }
+
+    fn granted_static(&self, routine: u16) -> Option<GrantedStatic<'_>> {
+        matches!(
+            routine,
+            R_GRANTED_FLY | R_GRANTED_LOSE_FLY | R_GRANTED_PUMP | R_GRANTED_HUSH
+        )
+        .then_some(GrantedStatic::new(1, static_cond::NONE))
     }
 
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
@@ -223,6 +245,44 @@ impl Program for Prog {
                 0,
                 scope(CREATURE, true),
             ),
+            C_GRANT_FLY => part(
+                layer::L6,
+                Op::GrantStatic,
+                u64::from(R_GRANTED_FLY),
+                0,
+                0,
+                Filter::ATTACHED,
+            ),
+            C_GRANT_LOSE_FLY => part(
+                layer::L6,
+                Op::GrantStatic,
+                u64::from(R_GRANTED_LOSE_FLY),
+                0,
+                0,
+                Filter::SELF,
+            ),
+            C_GRANT_PUMP => part(
+                layer::L6,
+                Op::GrantStatic,
+                u64::from(R_GRANTED_PUMP),
+                0,
+                0,
+                Filter::ATTACHED,
+            ),
+            C_GRANT_HUSH => part(
+                layer::L6,
+                Op::GrantStatic,
+                u64::from(R_GRANTED_HUSH),
+                0,
+                0,
+                Filter::ATTACHED,
+            ),
+            R_GRANTED_FLY => part(layer::L6, Op::AddKeywords, kw::FLYING, 0, 0, Filter::SELF),
+            R_GRANTED_LOSE_FLY => {
+                part(layer::L6, Op::RemoveKeywords, kw::FLYING, 0, 0, Filter::ATTACHED)
+            }
+            R_GRANTED_PUMP => part(layer::L7C, Op::ModPt, 0, 2, 0, Filter::SELF),
+            R_GRANTED_HUSH => part(layer::L6, Op::RemoveAll, 0, 0, 0, scope(CREATURE, true)),
             _ => return None,
         })
     }
@@ -284,12 +344,18 @@ impl Board {
             cards.push(card);
             seats.push((rng.next_u64() % N as u64) as u8);
         }
+        let is_aura = |c: u16| {
+            matches!(
+                c,
+                C_AURA | C_GRANT_FLY | C_GRANT_LOSE_FLY | C_GRANT_PUMP | C_GRANT_HUSH
+            )
+        };
         let creatures: Vec<usize> = (0..n)
-            .filter(|&i| !matches!(cards[i], C_LAND | C_AURA | C_THIEF))
+            .filter(|&i| !matches!(cards[i], C_LAND | C_THIEF) && !is_aura(cards[i]))
             .collect();
         let host = (0..n)
             .map(|i| {
-                (cards[i] == C_AURA && !creatures.is_empty())
+                (is_aura(cards[i]) && !creatures.is_empty())
                     .then(|| creatures[(rng.next_u64() % creatures.len() as u64) as usize])
             })
             .collect();

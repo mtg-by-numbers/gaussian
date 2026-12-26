@@ -102,6 +102,7 @@ files! {
     repl_cant_win = "repl_cant_win.rs",
     repl_index_edges = "repl_index_edges.rs",
     review_fixc = "review_fixc.rs",
+    review_grant_probes = "review_grant_probes.rs",
     role_sba_stale = "role_sba_stale.rs",
     rollback_catalogue = "rollback_catalogue.rs",
     rollback_oracle = "rollback_oracle.rs",
