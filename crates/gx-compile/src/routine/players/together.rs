@@ -275,7 +275,7 @@ fn put(tapped: bool, picks: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     let out = t.pc();
     t.lines.push("BATCH_CLOSE".into());
     t.lines[at] = format!("FOR_EACH_IN r{o}, s{picks}, #{out}");
-    t.found_live = false;
+    t.clear_found();
     t.release(mark, c);
     Ok(())
 }
@@ -289,7 +289,7 @@ fn to_hand(revealed: bool, picks: u8, c: &mut Compiled, t: &mut Text<'_>) -> Res
         each_in(picks, o, &format!("REVEAL {{o}}, #{}", reveal_mask()), t);
     }
     t.lines.push(format!("MOVE_SET s{picks}, #1, #0"));
-    t.found_live = false;
+    t.clear_found();
     t.release(mark, c);
     Ok(())
 }

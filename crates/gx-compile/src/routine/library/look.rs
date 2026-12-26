@@ -208,7 +208,7 @@ fn put_attacking(tapped: bool, r: u8, c: &mut Compiled, t: &mut Text<'_>) -> Res
         *l = format!("FOR_EACH_IN r{r}, s0, #{end}");
     }
     t.release(mark, c);
-    t.found_live = false;
+    t.clear_found();
     Ok(())
 }
 

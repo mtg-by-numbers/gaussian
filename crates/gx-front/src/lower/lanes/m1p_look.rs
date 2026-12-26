@@ -431,28 +431,47 @@ fn with_top(m: &Value) -> Value {
     }
 }
 
-/// A shuffle excluding the card a search found, then that card put on top.
+/// A shuffle excluding the card a search found, then that card put on top
+/// (directly, or in the `otherwise` arm of a conditional move).
 fn match_found(ins: &[Value], at: usize, searched: &[i64]) -> Option<(usize, [Value; 2])> {
     let (_, "Shuffle", sh) = effect_op(ins.get(at)?)? else {
         return None;
     };
-    let (_, "ReorderLibrary", ro) = effect_op(ins.get(at + 1)?)? else {
-        return None;
-    };
     let id = selected_id(field(sh, "excluding"))?;
-    if searched.last() != Some(&id)
-        || selected_id(field(ro, "objects")) != Some(id)
-        || !one_you(field(sh, "players"))
-        || !is_you(field(ro, "chooser"))
-        || !is_you(field(ro, "library_owner"))
-        || field(ro, "end").str() != Some("Top")
-        || field(ro, "order").str() != Some("Chosen")
-    {
+    let players = field(sh, "players");
+    if searched.last() != Some(&id) || kind(players) != Some("One") {
         return None;
     }
-    // The same shuffle with no card excluded (the found card is put on top
-    // right after, so it is back where an exclusion would have left it).
-    Some((2, [nulled(&ins[at]), synthetic(TOP, Value::Int(0))]))
+    let who = args(players);
+    let is_put_top = |inst: &Value| {
+        matches!(effect_op(inst), Some((_, "ReorderLibrary", ro))
+            if selected_id(field(ro, "objects")) == Some(id)
+                && field(ro, "chooser") == who
+                && field(ro, "library_owner") == who
+                && field(ro, "end").str() == Some("Top")
+                && field(ro, "order").str() == Some("Chosen"))
+    };
+    let next = ins.get(at + 1)?;
+    if is_put_top(next) {
+        // The same shuffle with no card excluded (the found card is put on top
+        // right after, so it is back where an exclusion would have left it).
+        return Some((2, [nulled(&ins[at]), synthetic(TOP, Value::Int(0))]));
+    }
+    if kind(next) == Some("If")
+        && let [only] = field(field(args(next), "otherwise"), "instructions").arr()?
+        && is_put_top(only)
+    {
+        let mut iff = next.clone();
+        if let Value::Obj(m) = &mut iff
+            && let Some((_, Value::Obj(a))) = m.iter_mut().find(|(k, _)| k == "args")
+            && let Some((_, Value::Obj(ow))) = a.iter_mut().find(|(k, _)| k == "otherwise")
+            && let Some((_, ins_v)) = ow.iter_mut().find(|(k, _)| k == "instructions")
+        {
+            *ins_v = Value::Arr(vec![synthetic(TOP, Value::Int(0))]);
+        }
+        return Some((2, [nulled(&ins[at]), iff]));
+    }
+    None
 }
 
 /// `v` with every `excluding` member null.
@@ -674,7 +693,7 @@ fn arrange(a: &Value) -> Result<Effect, Refusal> {
     };
     let bool_of = |k: &str| matches!(field(a, k), Value::Bool(true));
     let (to, rest) = places(a);
-    let n = number(field(a, "n"))?;
+    let n = number(field(a, "n")).map_err(|_| shape("look count"))?;
     // CR 122.6: a card that enters with counters is a reveal's put onto the
     // battlefield; a look has no such arrival.
     if let Some(kind) = a.get("counter") {

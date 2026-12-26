@@ -251,6 +251,79 @@ fn a_found_card_is_put_on_top() {
     assert_eq!(ops_of(&b), want(text));
 }
 
+/// CR 701.23a, 401.4: several cards a search found go on top in the searcher's order.
+#[test]
+fn several_found_cards_put_on_top_are_ordered() {
+    let b = body(vec![
+        search(2),
+        Library::Shuffle(gx_ir::filter::PlayerSet::One(PlayerRef::You)),
+        Library::PutFoundOnTop(0),
+    ]);
+    let text = "LOAD r0, #2; SEARCH r0, #0, ctx.controller; SHUFFLE ctx.controller; \
+        SET_OP s1, s0, #1; COUNT_SET r0, s1, #0; LE r0, r0, #1; JUMP_IF r0, #15; \
+        LOAD r1, #33025; SEARCH r1, #10, ctx.controller; SET_OP s1, s0, #3; \
+        MOVE_SET s0, #0, #0; COUNT_SET r0, s1, #0; LE r0, r0, #1; JUMP_IF r0, #15; \
+        JUMP #8; MOVE_SET s1, #0, #0; RET";
+    assert_eq!(ops_of(&b), want(text));
+}
+
+/// CR 701.23a, 401.4: when another player searches for up to two cards and puts
+/// them on top, `found_on_top` computes that searcher's seat before `order_rest`
+/// allocates scratch registers, so the ordering `SEARCH` asks that seat.
+#[test]
+fn another_searcher_orders_several_found_cards_on_top() {
+    let who = PlayerRef::ControllerOf(ObjRef::Target(0));
+    let b = Body {
+        targets: vec![Target {
+            kind: TargetKind::Object(Zone::Battlefield),
+            filter: Filter::Any,
+            players: Players::All,
+        }],
+        effects: vec![
+            Effect::Library(Box::new(Library::Search {
+                searcher: who,
+                owner: who,
+                filter: in_library(CardType::Land),
+                max: 2,
+                exact: false,
+                into: 0,
+            })),
+            Effect::Library(Box::new(Library::Shuffle(
+                gx_ir::filter::PlayerSet::One(who),
+            ))),
+            Effect::Library(Box::new(Library::PutFoundOnTop(0))),
+        ],
+        ..Default::default()
+    };
+    let text = "GET r1, r0, #4; LOAD r2, #2; SEARCH r2, #0, r1; GET r1, r0, #4; SHUFFLE r1; \
+        GET r1, r0, #4; SET_OP s1, s0, #1; COUNT_SET r2, s1, #0; LE r2, r2, #1; \
+        JUMP_IF r2, #18; LOAD r3, #33025; SEARCH r3, #10, r1; SET_OP s1, s0, #3; \
+        MOVE_SET s0, #0, #0; COUNT_SET r2, s1, #0; LE r2, r2, #1; JUMP_IF r2, #18; \
+        JUMP #11; MOVE_SET s1, #0, #0; RET";
+    assert_eq!(ops_of(&b), want(text));
+}
+
+/// CR 701.23a, 401.4: after an earlier one-card search completes, a second search
+/// for up to two cards puts them on top in order (tracking `last_search`, not the
+/// first `SEARCH` line in `t.lines`).
+#[test]
+fn a_second_search_for_several_cards_after_a_one_card_search_orders_on_top() {
+    let b = body(vec![
+        search(1),
+        Library::PutFoundOnTop(0),
+        search(2),
+        Library::Shuffle(gx_ir::filter::PlayerSet::One(PlayerRef::You)),
+        Library::PutFoundOnTop(0),
+    ]);
+    let text = "LOAD r0, #1; SEARCH r0, #0, ctx.controller; MOVE_SET s0, #0, #0; \
+        LOAD r0, #2; SEARCH r0, #10, ctx.controller; SHUFFLE ctx.controller; \
+        SET_OP s1, s0, #1; COUNT_SET r0, s1, #0; LE r0, r0, #1; JUMP_IF r0, #18; \
+        LOAD r1, #33025; SEARCH r1, #20, ctx.controller; SET_OP s1, s0, #3; \
+        MOVE_SET s0, #0, #0; COUNT_SET r0, s1, #0; LE r0, r0, #1; JUMP_IF r0, #18; \
+        JUMP #11; MOVE_SET s1, #0, #0; RET";
+    assert_eq!(ops_of(&b), want(text));
+}
+
 /// CR 401.4: the cards not taken go back on top, or on the bottom, one at a
 /// time in the order the looker picks; with a take of none, all of them.
 #[test]
@@ -321,10 +394,6 @@ fn each_refusal_is_named() {
     assert_eq!(
         refusal(&body(vec![search(1), Library::PutFoundOnTop(1)])),
         "compile:put found without search"
-    );
-    assert_eq!(
-        refusal(&body(vec![search(2), Library::PutFoundOnTop(0)])),
-        "engine:look arrange top order"
     );
 }
 

@@ -310,6 +310,8 @@ pub(crate) struct Text<'s> {
     pub(super) carry: Option<u8>,
     /// True while a `Library::Search`'s found set in `s0` is not yet consumed by a put (CR 701.23a).
     pub(super) found_live: bool,
+    /// `(max_found, searcher)` of the live search in `s0`, cleared with `found_live` (CR 401.4).
+    pub(super) last_search: Option<(u8, PlayerRef)>,
     /// Set by a search: the register that says whether the library was searched, `None` in it when
     /// it always was (`Cond::LibrarySearched`, CR 701.24a).
     pub(super) library_asked: Option<Option<u8>>,
@@ -334,6 +336,14 @@ pub(crate) struct Text<'s> {
     /// The target words gathered into set registers, when the body was
     /// compiled with them ([`word`]).
     word: Option<word::Plan>,
+}
+
+impl Text<'_> {
+    /// Clears the live search state after its found set is consumed.
+    pub(super) fn clear_found(&mut self) {
+        self.found_live = false;
+        self.last_search = None;
+    }
 }
 
 /// [`Text::copies`] entry for a target whose original reference is not kept.
@@ -695,6 +705,7 @@ fn new_text<'s>(
         pay_any: None,
         carry: None,
         found_live: false,
+        last_search: None,
         library_asked: None,
         look_used: false,
         chosen_pays: Vec::new(),

@@ -14,12 +14,13 @@
 //! | Lane | Folded instruction | Originals |
 //! |---|---|---|
 //! | `m1p_impulse` | `ImpulseExile`, alone or the one body instruction of a loop or a choice | the exile, the pick when there was one, the permission ([`impulse`]) |
-//! | `reveal_top` | the `If` of a pick of the revealed card | the `ChooseObjects` and its `Move` ([`pick`]) |
+//! | `reveal_top` | the `If` of a pick of the revealed card, or the `If`/`Optional` of an optional top-card look/reveal | the `ChooseObjects` and its `Move`, or the `PayCost` and its `If` ([`pick`]) |
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
 use super::Hooks;
 use super::m1p_impulse::OP;
+use super::reveal_top::{LOOK_TOP, PAY_OP};
 use crate::fields::{Mark, mark, read_rewritten};
 use crate::json::Value;
 use crate::lower::Refusal;
@@ -32,9 +33,14 @@ pub const KINDS: &[&str] = &[];
 /// This lane's hooks: none; the folding lanes ask [`lowered`].
 pub const HOOKS: Hooks = Hooks::NONE;
 
+/// Matched fold span: original instructions consumed, plus an optional inner
+/// `(orig_sub, copy_sub)` instruction pair to align recursively.
+pub(super) type Match<'a> = (usize, Option<(&'a [Value], &'a [Value])>);
+
 /// How many original instructions, from the first of `rest`, the copy's
-/// instruction `c` stands for; `None` when it stands for one, unfolded.
-pub(super) type Folded = fn(c: &Value, rest: &[Value]) -> Option<usize>;
+/// instruction `c` stands for, plus an optional inner `(orig_sub, copy_sub)`
+/// pair to align recursively; `None` when it stands for one, unfolded.
+pub(super) type Folded = for<'a> fn(c: &'a Value, rest: &'a [Value]) -> Option<Match<'a>>;
 
 /// The shared lowering of `copy`, a lane's rewrite of `a` with instructions
 /// folded as `folded` says; once it lowers, each member of `a` whose
@@ -71,23 +77,50 @@ fn impulse_op(x: &Value) -> Option<&Value> {
 
 /// `m1p_impulse`'s fold: the exile, a pick when there was one, and the
 /// permission, alone or as the one body instruction of a loop or a choice.
-pub(super) fn impulse(c: &Value, _: &[Value]) -> Option<usize> {
+pub(super) fn impulse<'a>(c: &'a Value, _: &'a [Value]) -> Option<Match<'a>> {
     let body = || raw(raw(c, "args")?, "body").and_then(|b| raw(b, "instructions"));
     let one = match body().and_then(Value::arr) {
         Some([x]) => impulse_op(x),
         _ => None,
     };
     let a = impulse_op(c).or(one)?;
-    Some(2 + usize::from(matches!(raw(a, "choose_one"), Some(Value::Bool(true)))))
+    Some((
+        2 + usize::from(matches!(raw(a, "choose_one"), Some(Value::Bool(true)))),
+        None,
+    ))
 }
 
-/// `reveal_top`'s fold: a pick of the revealed card and its move, as one `If`.
-pub(super) fn pick(c: &Value, rest: &[Value]) -> Option<usize> {
+/// Inner body instructions of a folded `[PayCost, If]` instruction `c`.
+fn pay_fold_body(c: &Value) -> Option<&[Value]> {
+    let opt = match raw_kind(c)? {
+        "Optional" => c,
+        "If" => match raw(raw(raw(c, "args")?, "then")?, "instructions")?.arr()? {
+            [o] if raw_kind(o) == Some("Optional") => o,
+            _ => return None,
+        },
+        _ => return None,
+    };
+    let ins = raw(raw(raw(opt, "args")?, "body")?, "instructions")?.arr()?;
+    (ins.len() >= 2 && matches!(op_kind(&ins[0]), Some(LOOK_TOP | PAY_OP | "Reveal")))
+        .then_some(&ins[1..])
+}
+
+/// `reveal_top`'s folds: a pick of the revealed card and its move, as one `If`,
+/// or an optional top-card look/reveal `PayCost` and its `If(PaymentChosen)`.
+pub(super) fn pick<'a>(c: &'a Value, rest: &'a [Value]) -> Option<Match<'a>> {
+    if let [p, iff, ..] = rest
+        && op_kind(p) == Some("PayCost")
+        && raw_kind(iff) == Some("If")
+        && let Some(c_body) = pay_fold_body(c)
+    {
+        let o_body = raw(raw(raw(iff, "args")?, "then")?, "instructions")?.arr()?;
+        return Some((2, Some((o_body, c_body))));
+    }
     let pair = matches!(
         rest,
         [p, m, ..] if op_kind(p) == Some("ChooseObjects") && op_kind(m) == Some("Move")
     );
-    (raw_kind(c) == Some("If") && pair).then_some(2)
+    (raw_kind(c) == Some("If") && pair).then_some((2, None))
 }
 
 /// Credits `o` from `c`, then each instruction list under them a fold shortened.
@@ -120,10 +153,15 @@ fn nested(since: Mark, o: &Value, c: &Value, folded: Folded) {
 /// Lines up `os` with its folded copy `cs` and credits each other instruction;
 /// nothing when the two do not line up exactly.
 fn align(since: Mark, os: &[Value], cs: &[Value], folded: Folded) {
-    let (mut i, mut pairs) = (0, Vec::with_capacity(cs.len()));
+    let (mut i, mut pairs, mut inner) = (0, Vec::with_capacity(cs.len()), Vec::new());
     for c in cs {
         match folded(c, os.get(i..).unwrap_or(&[])) {
-            Some(n) => i += n,
+            Some((n, sub)) => {
+                if let Some(pair) = sub {
+                    inner.push(pair);
+                }
+                i += n;
+            }
             None => {
                 let Some(o) = os.get(i) else { return };
                 pairs.push((o, c));
@@ -133,5 +171,6 @@ fn align(since: Mark, os: &[Value], cs: &[Value], folded: Folded) {
     }
     if i == os.len() {
         pairs.into_iter().for_each(|(o, c)| credit(since, o, c, folded));
+        inner.into_iter().for_each(|(o, c)| align(since, o, c, folded));
     }
 }

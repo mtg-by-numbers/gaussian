@@ -59,6 +59,32 @@ fn one(seat: &str, t: &mut Text<'_>) -> Result<u8, Refusal> {
     Ok(reg)
 }
 
+/// Collects a hand set into a free set register, runs `op` on each card in one
+/// batch, captures any read properties, and records the set for later `this_way`
+/// readers (CR 701.20a, 701.20e, 608.2c).
+pub(in crate::routine) fn hand_this_way(
+    hand: &ObjSet,
+    kind: &'static str,
+    op: &str,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if t.batched {
+        return Err(results::THIS_WAY.into());
+    }
+    let set = sacrifice::free_set(t, kind)?;
+    t.lines.push(format!("SET_OP s{set}, s{set}, #0"));
+    let mark = t.next;
+    mill_this_way::collect_into(hand, set, c, t)?;
+    c.regs = c.regs.max(t.next);
+    t.next = mark;
+    let r = t.reg()?;
+    super::library::look::each_in(set, r, op, t);
+    sacrifice::capture(set, true, t)?;
+    sacrifice::record_this_way_reg(t, set);
+    Ok(())
+}
+
 /// `REVEAL` of the drawn card, of each card of a draw's set, or of each card in a
 /// player's hand (CR 701.20a, 121.6c).
 pub(super) fn reveal_line(s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
@@ -70,6 +96,9 @@ pub(super) fn reveal_line(s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Res
         filter: Filter::Any | Filter::Card,
     } = s
     {
+        if t.this_way.read() {
+            return hand_this_way(s, "reveal", &format!("REVEAL {{o}}, #{mask}"), c, t);
+        }
         return super::each_obj(s, false, false, t, c, |o| show(o));
     }
     if let Some(reg) = results::plain(s).and_then(|r| r.card(t)) {

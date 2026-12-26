@@ -134,8 +134,28 @@ fn chain(ins: &[Value], at: usize) -> Option<(&Value, &Value, &Value)> {
     let plain = empty(grave.get("counters")) && empty(grave.get("states"));
     let observed = kind(seen) == Some("Observed") && args(seen).int() == res.int();
     let library = field(args(from), "zone").str() == Some("Library");
-    (empty(ma.get("qualifiers")) && plain && kind(from) == Some("InZone") && observed && library)
+    let later_reads = res
+        .int()
+        .is_some_and(|r| ins[at + 2..].iter().any(|x| reads_observed(x, r)));
+    (empty(ma.get("qualifiers"))
+        && plain
+        && kind(from) == Some("InZone")
+        && observed
+        && library
+        && !later_reads)
         .then(|| (res, field(ra, "library"), field(ra, "filter")))
+}
+
+/// Whether `v` holds `Observed(r)` anywhere.
+fn reads_observed(v: &Value, r: i64) -> bool {
+    match v {
+        Value::Obj(m) => {
+            (kind(v) == Some("Observed") && args(v).int() == Some(r))
+                || m.iter().any(|(_, x)| reads_observed(x, r))
+        }
+        Value::Arr(xs) => xs.iter().any(|x| reads_observed(x, r)),
+        _ => false,
+    }
 }
 
 /// `ExileLibraryUntil { actor: you, library, stop: Matching { count: 1, filter } }`:
@@ -243,7 +263,7 @@ fn exile_chain(ins: &[Value], at: usize) -> Option<ExileChain<'_>> {
 /// An `ExileLibraryUntil` of one card from your library, optionally cast free
 /// with no mana value cap, uncast card and rest staying in exile, at `ins[at]`:
 /// `(result, library, filter)`.
-fn exile_stay_chain(ins: &[Value], at: usize) -> Option<(&Value, &Value, &Value)> {
+fn exile_stay_chain(ins: &[Value], at: usize) -> Option<((&Value, &Value, &Value), &Value)> {
     let (res, library, flt) = exile_until_head(ins.get(at)?)?;
     if kind(library) != Some("AbilityController") {
         return None;
@@ -263,7 +283,7 @@ fn exile_stay_chain(ins: &[Value], at: usize) -> Option<(&Value, &Value, &Value)
         return None;
     };
     (free_cast_one(pc) && is_exile_match(field(pc, "cards"), res.int()))
-        .then_some((res, library, flt))
+        .then_some(((res, library, flt), pc))
 }
 
 /// [`ExileChain`] of an `ExileLibraryUntil` of one card from any one player's library, the found
@@ -494,7 +514,8 @@ fn rewrite_body(ins: &[Value]) -> Option<Value> {
             i += 3;
             continue;
         }
-        if let Some((res, library, flt)) = exile_stay_chain(ins, i) {
+        if let Some(((res, library, flt), pc)) = exile_stay_chain(ins, i) {
+            crate::lower::play::read_terms(pc);
             out.push(until_effect(
                 res,
                 &[
