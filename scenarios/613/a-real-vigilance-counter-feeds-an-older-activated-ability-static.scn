@@ -1,0 +1,55 @@
+# Layer 6 keyword-scoped activated-ability grant on real cards (CR 122.1b,
+# 613.1f, 613.7c, 613.8a): a creature (Oracle id
+# bb504fb1-1d19-4d0b-958f-e8f2433e0575) whose static grants friendly creatures
+# with vigilance a tap ability is already on the battlefield when another
+# creature (Oracle id 500a17a0-8332-414c-9c3a-7157a7800887) enters and puts a
+# vigilance counter on a friendly creature. The older static depends on the
+# newer counter and waits for it, so the creature gains the activated ability
+# and taps an opposing creature.
+scenario a-real-vigilance-counter-feeds-an-older-activated-ability-static
+cites 613.8a
+source cr-rule 613.8a
+seats 2
+format duel
+tag layer keyword counters oracle
+def "Stand-in Felid" oracle bb504fb1-1d19-4d0b-958f-e8f2433e0575
+def "Stand-in Mentor" oracle 500a17a0-8332-414c-9c3a-7157a7800887
+def "Stand-in Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Felid" as @felid
+card p1 battlefield "Stand-in Cub" as @cub
+card p2 battlefield "Stand-in Cub" as @foe
+card p1 hand "Stand-in Mentor" as @mentor
+mana p1 {W}{W}{W}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @cub 0
+
+[actions]
+p1 cast @mentor
+p1 pass
+p2 pass
+p1 choose target @cub
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 0
+counter @cub vigilance 1
+has-keyword @cub vigilance
+offered activate @cub 0
+
+[actions]
+p1 activate @cub ability 0 target @foe
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 0
+tapped @cub
+tapped @foe

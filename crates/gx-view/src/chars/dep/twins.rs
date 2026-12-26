@@ -78,13 +78,6 @@ pub(super) fn of<'e, I: Iterator<Item = &'e Entry>>(
     out
 }
 
-/// The entries of the group whose entry indexes are the bits of `mask`.
-pub(super) fn picked(entries: &[Entry], mask: u32) -> impl Iterator<Item = &Entry> {
-    (0..32)
-        .filter(move |i| mask >> i & 1 != 0)
-        .filter_map(|i| entries.get(i))
-}
-
 /// Whether the round fills row `gx` itself: it is the first open member of its
 /// set, and the set is not that of `earliest`, whose row is filled already.
 pub(super) fn leads(tw: &[u64; MAX_GROUPS], gx: usize, earliest: usize, applied: u64) -> bool {
