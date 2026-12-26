@@ -1,11 +1,11 @@
 # The docs site (tools/site/build.py) on GitHub Pages: design docs, reports and
 # articles from docs/. A broken internal link or anchor fails the build, and nothing
 # is deployed.
-# Published numbers are measured at publish time, never committed: on every push to
-# main, `measure` runs the analytics snapshot (ledger, scenarios, mutants, census,
+# Published numbers are measured at publish time, never committed: once a day, and by hand
+# (`gh workflow run pages`), `measure` runs the analytics snapshot (ledger, scenarios, mutants, census,
 # roadmap) and `coverage` runs corpus line coverage in parallel on main's tree, handing
 # the regenerated docs to the build. Nothing derived goes through a pull request to block
-# publishing, so the site never lags main. If `measure` fails, nothing is deployed and the
+# publishing; the site is at most a day behind main. If `measure` fails, nothing is deployed and the
 # last good site stays up: the committed pages carry no measured numbers, so publishing
 # them would show the numbers of the last commit that wrote a row. If only `coverage`
 # fails, the site publishes with the committed coverage page.
@@ -18,11 +18,9 @@
 name: pages
 
 on:
-  push:
-    branches: [main]
+  # Not on a push to main: each run costs about 17 runner minutes, and no merge waits for the site.
   schedule:
-    # Hourly, so the Waves section follows the issue list with no docs push.
-    - cron: "23 * * * *"
+    - cron: "23 9 * * *"
   workflow_dispatch:
 
 permissions:

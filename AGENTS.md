@@ -85,9 +85,8 @@ There is no merge queue (off by owner decision, D29; do not propose it). A chang
    runs all four groups and every crate's tests, with no commit status (its `bench` group says SKIP unless
    a hand run passes `-f bench=true`); a red
    run (`gh run list --workflow gate --event schedule --branch main --limit 1`) is the orchestrator's
-   first priority. A push to main runs no gate and posts no status; it starts only `pins.yml` (when the
-   diff touches the bench's inputs), `pages.yml` (the docs site) and `image.yml` (when
-   `deploy/docker/**` changes).
+   first priority. A push to main runs no gate and posts no status; it starts only `image.yml` (when
+   `deploy/docker/**` changes). `pins.yml` and `pages.yml` (the docs site) run once a day.
 
 Every job has `timeout-minutes: 10` and ends with a `gate:` verdict line (one exception, below). A timeout is not a red test:
 it ends `gate: TIMEOUT <what>` and `retry.yml` re-runs it once; any other failure ends `gate: FAIL` and

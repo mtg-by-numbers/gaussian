@@ -129,11 +129,11 @@ class Graph(unittest.TestCase):
 
     def test_classify(self):
         r = scope.classify(["crates/c/src/x.rs", "docs/a.md", "tools/x.py", "ops/y.sh"], self.model)
-        self.assertEqual(r, {"own": ["c"], "affected": ["c"], "global": False, "other": 3})
+        self.assertEqual(r, {"own": ["c"], "affected": ["c"], "checked": ["c"], "global": False, "other": 3})
 
     def test_nothing_touched(self):
         r = scope.classify(["docs/a.md", ".github/workflows/gate.yml"], self.model)
-        self.assertEqual(r, {"own": [], "affected": [], "global": False, "other": 2})
+        self.assertEqual(r, {"own": [], "affected": [], "checked": [], "global": False, "other": 2})
         self.assertEqual(scope.bazel_patterns(r, self.model, "own"), [])
         self.assertEqual(scope.classify([], self.model)["own"], [])
 
@@ -278,6 +278,20 @@ class RealTree(unittest.TestCase):
         a = scope.affected(["crates/gx-alloc/src/lib.rs"], self.model)
         self.assertIn("gx-core", a)
         self.assertEqual(scope.own(["crates/gx-core/src/lib.rs"], self.model), ["gx-core"])
+
+    def test_an_engine_change_leaves_the_players_to_main(self):
+        r = scope.classify(["crates/gx-core/src/lib.rs"], self.model)
+        self.assertEqual(set(r["affected"]) - set(r["checked"]), set(scope.PLAYERS) & set(r["affected"]))
+        self.assertLessEqual({"gx-core", "gx-scenario", "gx-bench"}, set(r["checked"]))
+        r = scope.classify(["crates/gx-core/src/lib.rs", "crates/gx-search/src/lib.rs"], self.model)
+        self.assertIn("gx-search", r["checked"])
+        self.assertEqual(scope.checked(["Cargo.lock"], self.model), sorted(self.model["crates"]))
+
+    def test_no_engine_crate_needs_a_player(self):
+        engine = {"gx-state", "gx-prog", "gx-view", "gx-core", "gx-ir", "gx-front", "gx-compile", "gx-blob"}
+        r = scope.rdeps(self.meta)
+        for n in scope.PLAYERS:
+            self.assertEqual(r[n] & engine, set(), n)
 
     def test_cli_since_unreadable_is_global(self):
         import io
