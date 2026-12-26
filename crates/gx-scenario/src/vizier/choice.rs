@@ -394,6 +394,8 @@ pub(super) struct AutoChoiceSnap {
     log_tail: u64,
     resolutions: u32,
     pub(super) plus_one: BTreeMap<String, u32>,
+    /// The loyalty of every permanent then on the battlefield.
+    pub(super) loyalty: BTreeMap<String, u32>,
     pub(super) consumed_slots: Vec<usize>,
     pub(super) explicit_slots: Vec<usize>,
     empty_consumed: u8,
@@ -414,7 +416,7 @@ impl Driver<'_> {
     pub(super) fn snapshot_auto_choice(&mut self) -> Result<(), Refusal> {
         let read = self.read()?;
         let (log_tail, resolutions) = self.eng.auto_choice_log().unwrap_or((0, 0));
-        let mut plus_one = BTreeMap::new();
+        let (mut plus_one, mut loyalty) = (BTreeMap::new(), BTreeMap::new());
         if let Some(bf) = read
             .zones
             .iter()
@@ -424,6 +426,7 @@ impl Driver<'_> {
                 let c = plus_one_count(o);
                 for h in &o.handles {
                     plus_one.insert(h.clone(), c);
+                    loyalty.insert(h.clone(), super::unasked::loyalty(o));
                 }
             }
         }
@@ -431,6 +434,7 @@ impl Driver<'_> {
             log_tail,
             resolutions,
             plus_one,
+            loyalty,
             consumed_slots: Vec::new(),
             explicit_slots: Vec::new(),
             empty_consumed: 0,
@@ -499,7 +503,8 @@ impl Driver<'_> {
         if let [Target::Object(alias)] = named
             && (self.consume_singleton_army(by, &read, alias)
                 || self.consume_sole_manifest(by, &read, alias)
-                || self.consume_sole_bolster(by, &read, alias))
+                || self.consume_sole_bolster(by, &read, alias)
+                || self.consume_sole_token(by, &read, alias))
         {
             return Ok(true);
         }

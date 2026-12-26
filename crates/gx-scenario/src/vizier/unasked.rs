@@ -4,10 +4,56 @@
 
 use super::Driver;
 use crate::dsl::Zone;
+use crate::run::engine::{GameRead, ObjectRead};
 use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::case::Act;
 
+/// The objects on the battlefield.
+fn battlefield(read: &GameRead) -> impl Iterator<Item = &ObjectRead> {
+    (read.zones.iter())
+        .filter(|z| z.0 == Zone::Battlefield)
+        .flat_map(|z| &z.2)
+}
+
+/// The loyalty counters on `o`.
+pub(super) fn loyalty(o: &ObjectRead) -> u32 {
+    let of = |(k, n): &(String, u32)| k.eq_ignore_ascii_case("loyalty").then_some(*n);
+    o.counters.iter().find_map(of).unwrap_or(0)
+}
+
+/// The planeswalker bit of `ObjectRead::types` (CR 300.1).
+const PLANESWALKER: u16 = 1 << 11;
+
 impl Driver<'_> {
+    /// The token an instruction made or added loyalty to, named by the case where
+    /// the engine asks nothing: the one something became attached to as it was
+    /// created (CR 701.3a), or the only planeswalker token of `by`'s, with more
+    /// loyalty than before the action.
+    pub(super) fn consume_sole_token(&mut self, by: usize, read: &GameRead, alias: &str) -> bool {
+        let Some(handle) = self.handles.get(alias).cloned() else {
+            return false;
+        };
+        let mine = |o: &&ObjectRead| o.token() && usize::from(o.controller) == by;
+        let Some(o) = battlefield(read)
+            .filter(mine)
+            .find(|o| o.handles.contains(&handle))
+        else {
+            return false;
+        };
+        let before = self.auto_choice.loyalty.get(&handle).copied();
+        let walker = |o: &&ObjectRead| o.types & PLANESWALKER != 0;
+        let grew = walker(&o)
+            && battlefield(read).filter(mine).filter(walker).count() == 1
+            && loyalty(o) > before.unwrap_or(0);
+        let host = before.is_none() && self.eng.has_attached(o.slot);
+        let taken = &mut self.auto_choice.consumed_slots;
+        if !(grew || host) || taken.contains(&o.slot) {
+            return false;
+        }
+        taken.push(o.slot);
+        true
+    }
+
     /// The land `by` played last and the subtypes of the cards it may be shown,
     /// when it is one that enters tapped unless a card is revealed (CR 614.12).
     fn reveal_land(&mut self, by: usize) -> Option<(String, Vec<String>)> {

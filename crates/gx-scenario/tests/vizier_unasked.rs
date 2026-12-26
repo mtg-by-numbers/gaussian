@@ -78,3 +78,40 @@ fn a_land_with_no_card_to_show_enters_tapped() {
     let (code, out) = run(&hand(FOREST, ISLAND), none);
     assert_ne!(code, Code::Legal, "{out}");
 }
+
+/// An Equipment that makes a creature token as it enters and is attached to it.
+const ARMED: &str = "ab28a801-6ab1-4db2-8ae2-c24bb4c10ebb";
+/// A creature that puts two loyalty counters on the one planeswalker token its
+/// controller has, made first if there is none.
+const LOYAL: &str = "ecdfee75-15fd-41ea-89d4-4bfc1fa4d032";
+const BEAR: &str = "14c8f55d-d177-4c25-a931-ebeb9e6062a0";
+
+/// CR 701.3a, 608.2d: the token an instruction can act on alone is not asked for;
+/// a case may name it once for each time, and no other object.
+#[test]
+fn the_only_token_an_instruction_acts_on_may_be_named() {
+    if !have_release() {
+        return;
+    }
+    let armed = "mana A = { white: 1, colorless: 1 };\n".to_owned()
+        + &card("subject", ARMED, "A", "hand")
+        + &card("bear", BEAR, "A", "battlefield");
+    let loyal = "mana A = { colorless: 6 };\n".to_owned()
+        + &card("subject", LOYAL, "A", "hand")
+        + &card("second", LOYAL, "A", "hand")
+        + &card("bear", BEAR, "A", "battlefield");
+    let named = "A cast $subject;\nA choose for $subject choice 0 = $created_token_1;";
+    legal(&armed, named, &["$created_token_1.power = 2"]);
+    legal(&loyal, named, &[r#"$created_token_1.counter["loyalty"] = 2"#]);
+    let again = "A cast $second;\nA choose for $second choice 0 = $created_token_1;";
+    legal(&loyal, &format!("{named}\n{again}"), &[r#"$created_token_1.counter["loyalty"] = 4"#]);
+    for state in [&armed, &loyal] {
+        for wrong in [
+            format!("{named}\nA choose for $subject choice 0 = $created_token_1;"),
+            "A cast $subject;\nA choose for $subject choice 0 = $bear;".to_owned(),
+        ] {
+            let (code, out) = run(state, &wrong);
+            assert_ne!(code, Code::Legal, "{wrong}\n{out}");
+        }
+    }
+}

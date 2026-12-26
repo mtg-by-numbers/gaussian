@@ -199,6 +199,17 @@ impl CoreEngine {
         }
     }
 
+    /// Whether something is attached to the object in `slot` (CR 701.3a).
+    pub fn has_attached(&mut self, slot: usize) -> bool {
+        use gx_state::event::emit::{EmitStore, attached_to};
+        match &mut self.game {
+            Some(Either::N2(g)) => attached_to(g.g.regions().slots, slot).next().is_some(),
+            Some(Either::N4(g)) => attached_to(g.g.regions().slots, slot).next().is_some(),
+            Some(Either::N8(g)) => attached_to(g.g.regions().slots, slot).next().is_some(),
+            None => false,
+        }
+    }
+
     /// The subtypes of the cards that may be revealed as the card `handle` names
     /// enters, or it enters tapped (CR 614.12); empty for any other card.
     pub fn shown_to_enter(&mut self, handle: &str) -> Vec<String> {
