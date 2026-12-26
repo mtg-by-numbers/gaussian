@@ -1,0 +1,58 @@
+# CR 118.12a, 608.2h: when a target creature changes controller before a
+# two-target unless-payment spell resolves (Oracle id
+# 626882c5-15a8-43ea-ab08-33a7e949c88c), its present controller is asked to pay
+# rather than its former controller or the caster.
+scenario a-target-whose-controller-changed-asks-its-present-controller-to-pay
+cites 118.12a 608.2h
+source cr-rule 118.12a
+seats 4
+format commander
+tag resolve target cost control oracle multiplayer
+def "Stand-in Bounce" oracle 626882c5-15a8-43ea-ab08-33a7e949c88c
+def "Stand-in Seize" oracle 77db8db4-9fe4-478e-b919-5348b0b87b0d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Bounce" as @bounce
+card p2 battlefield "Stand-in Bear" as @a
+card p3 battlefield "Stand-in Bear" as @b
+card p4 hand "Stand-in Seize" as @seize
+mana p1 {U}{U}{U}
+mana p3 {U}
+mana p4 {3}{U}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bounce target @a target @b
+p1 pass
+p2 pass
+p3 pass
+p4 cast @seize x 2 target @b
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p4 choose
+
+[actions]
+p4 choose 1
+
+[expect]
+decision p1 priority
+zone @a hand
+zone @b battlefield
+controller @b p4
+pool p1 1
+pool p3 1
+pool p4 0
