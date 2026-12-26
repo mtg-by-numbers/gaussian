@@ -1582,6 +1582,29 @@ pub fn permanents(sources: &[PaySource]) -> Vec<u16> {
     sources.iter().map(|s| { if s.source < EXTRA_REF { last = s.source; } last }).collect()
 }
 
+/// Keep-mask over `sources` for a payment whose cost itself taps `tapped` (if any), given `taps_self[i]` for
+/// whether `sources[i]` taps its own permanent (a `{T}` mana ability or a convoke/improvise tap; CR 602.2b, 601.2g-h):
+/// drops any tapping source on `tapped` (and its `EXTRA_REF` units), while keeping mana abilities of `tapped` that do
+/// not tap it (e.g. removing counters or sacrificing another permanent).
+pub fn sources_without_own_tap(sources: &[PaySource], taps_self: &[bool], tapped: Option<u16>) -> Vec<bool> {
+    let Some(own) = tapped else { return vec![true; sources.len()] };
+    let perms = permanents(sources);
+    let mut drop_extra = false;
+    sources
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            let taps = taps_self.get(i).copied().unwrap_or(true);
+            if s.source < EXTRA_REF {
+                drop_extra = perms[i] == own && taps;
+                !drop_extra
+            } else {
+                !(drop_extra || (perms[i] == own && taps))
+            }
+        })
+        .collect()
+}
+
 /// Keep-mask over `sources` for a payment whose cost itself sacrifices `sacrificed` (if any), given `self_sac[i]` for
 /// whether `sources[i]` comes from a mana ability that sacrifices its own permanent (CR 601.2g-h, 602.2b):
 /// - drops any self-sacrificing source on `sacrificed` (and its `EXTRA_REF` units): a permanent cannot be sacrificed
@@ -1673,16 +1696,25 @@ pub fn has_payable_plan(base: &Owed, flex: &[Flex], sources: &[PaySource], filte
     plan(&own).is_some() || costed_plan(filters, sources, &plan).is_some()
 }
 
-/// What one source's activation cost taps, for enforcing grain rule 2 ("a permanent is tapped once";
-/// CR 118.3, 601.2g-h, 602.2b).
+/// What one source's activation cost taps or sacrifices, for enforcing grain rule 2 ("a permanent is tapped or
+/// sacrificed at most once"; CR 118.3, 601.2g-h, 602.2b, 701.21a).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TapCost {
     pub perm: u16,
     pub taps_self: bool,
     pub group: usize,
-    /// `(refs, count, each)`: untapped permanents the cost may tap (ascending), how many one
-    /// activation taps, and how many units in `sources` one activation yields.
+    /// `(refs, count, each)`: eligible permanents the cost may tap or sacrifice (ascending), how many one
+    /// activation uses, and how many units in `sources` one activation yields.
     pub others: Option<(Vec<u16>, usize, usize)>,
+}
+
+/// Permanents reserved by the cost being paid itself for sacrifice (CR 601.2g-h, 602.2b, 701.21a):
+/// `self_ref` when the cost sacrifices its own permanent; `others` for each `(candidates, count)` sacrifice
+/// of other permanents required by the cost.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SacReserve {
+    pub self_ref: Option<u16>,
+    pub others: Vec<(Vec<u16>, usize)>,
 }
 
 const TAP_ONCE_TRIES: u32 = 256;
@@ -1690,17 +1722,43 @@ const TAP_ONCE_TRIES: u32 = 256;
 /// Finds a payment plan over `sources` that taps each permanent at most once (grain rule 2; CR 118.3,
 /// 601.2g-h, 602.2b), returning steps indexed into `sources`. `taps` is parallel to `sources`.
 pub fn tap_once_plan(sources: &[PaySource], taps: &[TapCost], plan: Plan) -> Option<Vec<(usize, Option<usize>)>> {
-    if !taps.iter().any(|t| t.others.is_some()) {
+    plan_with_resources(sources, taps, &[], &SacReserve::default(), plan)
+}
+
+/// Finds a payment plan over `sources` that taps each permanent at most once (`taps`) and sacrifices each permanent
+/// at most once across all mana sources (`sacs`) and the cost being paid (`sac_reserve`), returning steps indexed
+/// into `sources` (CR 118.3, 601.2g-h, 602.2b, 701.21a).
+pub fn plan_with_resources(
+    sources: &[PaySource],
+    taps: &[TapCost],
+    sacs: &[TapCost],
+    sac_reserve: &SacReserve,
+    plan: Plan,
+) -> Option<Vec<(usize, Option<usize>)>> {
+    let need_tap = taps.iter().any(|t| t.others.is_some());
+    let need_sac = sacs.iter().any(|s| s.others.is_some()) || sac_reserve.self_ref.is_some() || !sac_reserve.others.is_empty();
+    if !need_tap && !need_sac {
         return plan(sources);
     }
     let mut active = vec![true; sources.len()];
-    tap_once_search(sources, taps, plan, &mut active, &mut { TAP_ONCE_TRIES })
+    resource_once_search(sources, taps, sacs, sac_reserve, plan, &mut active, &mut { TAP_ONCE_TRIES })
 }
 
-fn tap_once_search(sources: &[PaySource], taps: &[TapCost], plan: Plan, active: &mut [bool], tries: &mut u32) -> Option<Vec<(usize, Option<usize>)>> {
+fn resource_once_search(
+    sources: &[PaySource],
+    taps: &[TapCost],
+    sacs: &[TapCost],
+    sac_reserve: &SacReserve,
+    plan: Plan,
+    active: &mut [bool],
+    tries: &mut u32,
+) -> Option<Vec<(usize, Option<usize>)>> {
     let (sub, map): (Vec<PaySource>, Vec<usize>) = sources.iter().enumerate().filter(|&(i, _)| active[i]).map(|(i, &s)| (s, i)).unzip();
     let steps: Vec<(usize, Option<usize>)> = plan(&sub)?.into_iter().map(|(i, sym)| (map[i], sym)).collect();
-    let drops = tap_once_clash(sources.len(), taps, active, &steps);
+    let mut drops = if taps.is_empty() { Vec::new() } else { resource_once_clash(sources.len(), taps, None, &[], active, &steps) };
+    if drops.is_empty() && !sacs.is_empty() {
+        drops = resource_once_clash(sources.len(), sacs, sac_reserve.self_ref, &sac_reserve.others, active, &steps);
+    }
     if drops.is_empty() {
         return Some(steps);
     }
@@ -1710,7 +1768,7 @@ fn tap_once_search(sources: &[PaySource], taps: &[TapCost], plan: Plan, active: 
         }
         *tries -= 1;
         for &j in &set { active[j] = false; }
-        let found = tap_once_search(sources, taps, plan, active, tries);
+        let found = resource_once_search(sources, taps, sacs, sac_reserve, plan, active, tries);
         for &j in &set { active[j] = true; }
         if found.is_some() {
             return found;
@@ -1719,89 +1777,192 @@ fn tap_once_search(sources: &[PaySource], taps: &[TapCost], plan: Plan, active: 
     None
 }
 
-/// Returns drop sets that resolve a tap-twice clash in `steps`, or empty when every permanent is tapped at most once.
-fn tap_once_clash(len: usize, taps: &[TapCost], active: &[bool], steps: &[(usize, Option<usize>)]) -> Vec<Vec<usize>> {
-    let mut gone: Vec<u16> = Vec::new();
+/// Exact bipartite matching: whether each slot in `demands` can take a distinct permanent not in `taken`.
+fn can_assign_distinct(demands: &[&[u16]], taken: &[u16]) -> bool {
+    let mut cands: Vec<u16> = Vec::new();
+    for &refs in demands {
+        for &r in refs {
+            if !taken.contains(&r) && !cands.contains(&r) {
+                cands.push(r);
+            }
+        }
+    }
+    if cands.len() < demands.len() {
+        return false;
+    }
+    fn augment(d: usize, demands: &[&[u16]], cands: &[u16], owner: &mut [Option<usize>], seen: &mut [bool]) -> bool {
+        for (ci, &r) in cands.iter().enumerate() {
+            if !seen[ci] && demands[d].contains(&r) {
+                seen[ci] = true;
+                if owner[ci].is_none_or(|prev| augment(prev, demands, cands, owner, seen)) {
+                    owner[ci] = Some(d);
+                    return true;
+                }
+            }
+        }
+        false
+    }
+    let mut owner = vec![None; cands.len()];
+    for d in 0..demands.len() {
+        let mut seen = vec![false; cands.len()];
+        if !augment(d, demands, &cands, &mut owner, &mut seen) {
+            return false;
+        }
+    }
+    true
+}
+
+/// Returns drop sets that resolve a single-resource clash (tap-twice or sacrifice-twice) in `steps`, or empty when
+/// every permanent is used at most once across all chosen sources and `reserve_self` / `reserve_others`.
+fn resource_once_clash(
+    len: usize,
+    res: &[TapCost],
+    reserve_self: Option<u16>,
+    reserve_others: &[(Vec<u16>, usize)],
+    active: &[bool],
+    steps: &[(usize, Option<usize>)],
+) -> Vec<Vec<usize>> {
+    let mut gone: Vec<u16> = reserve_self.into_iter().collect();
     let mut groups: Vec<(u16, usize, usize, usize)> = Vec::new();
     for &(i, _) in steps {
-        let t = &taps[i];
-        if t.taps_self && t.perm != POOL_REF && !gone.contains(&t.perm) {
-            gone.push(t.perm);
+        let r = &res[i];
+        if r.taps_self && r.perm != POOL_REF {
+            if reserve_self == Some(r.perm) {
+                let set: Vec<usize> = (0..len).filter(|&j| active[j] && res[j].perm == r.perm && res[j].taps_self).collect();
+                if !set.is_empty() {
+                    return vec![set];
+                }
+            }
+            if !gone.contains(&r.perm) {
+                gone.push(r.perm);
+            }
         }
-        if t.others.is_some() {
-            match groups.iter_mut().find(|g| g.0 == t.perm && g.1 == t.group) {
+        if r.others.is_some() {
+            match groups.iter_mut().find(|g| g.0 == r.perm && g.1 == r.group) {
                 Some(g) => g.2 += 1,
-                None => groups.push((t.perm, t.group, 1, i)),
+                None => groups.push((r.perm, r.group, 1, i)),
             }
         }
     }
     groups.sort_unstable_by_key(|&(p, g, _, _)| (p, g));
-    let (mut short, mut wanted) = (false, Vec::<u16>::new());
+    let mut demands: Vec<&[u16]> = Vec::new();
     for &(_, _, used, sample) in &groups {
-        let Some((refs, count, each)) = &taps[sample].others else { continue };
-        for &r in refs { if !wanted.contains(&r) { wanted.push(r); } }
-        let mut need = used.div_ceil((*each).max(1)) * (*count).max(1);
+        let Some((refs, count, each)) = &res[sample].others else { continue };
+        let need = used.div_ceil((*each).max(1)) * (*count).max(1);
+        for _ in 0..need {
+            demands.push(refs.as_slice());
+        }
+    }
+    for (refs, count) in reserve_others {
+        for _ in 0..*count {
+            demands.push(refs.as_slice());
+        }
+    }
+    if demands.is_empty() || can_assign_distinct(&demands, &gone) {
+        return Vec::new();
+    }
+    let mut wanted: Vec<u16> = Vec::new();
+    for &refs in &demands {
         for &r in refs {
-            if need > 0 && !gone.contains(&r) {
-                gone.push(r);
-                need -= 1;
+            if !wanted.contains(&r) {
+                wanted.push(r);
             }
         }
-        short |= need > 0;
-    }
-    if !short {
-        return Vec::new();
     }
     let mut drops: Vec<Vec<usize>> = Vec::new();
     for &(perm, group, _, sample) in &groups {
-        let avail: Vec<usize> = (0..len).filter(|&i| active[i] && taps[i].perm == perm && taps[i].group == group).collect();
-        if let Some((_, _, each)) = &taps[sample].others && !avail.is_empty() {
+        let avail: Vec<usize> = (0..len).filter(|&i| active[i] && res[i].perm == perm && res[i].group == group).collect();
+        if let Some((_, _, each)) = &res[sample].others && !avail.is_empty() {
             let drop_n = ((avail.len() - 1) % (*each).max(1)) + 1;
             let set = avail[avail.len() - drop_n..].to_vec();
             if !drops.contains(&set) { drops.push(set); }
         }
     }
     for &(i, _) in steps {
-        let t = &taps[i];
-        if t.taps_self && t.perm != POOL_REF && wanted.contains(&t.perm) {
-            let set: Vec<usize> = (0..len).filter(|&j| active[j] && taps[j].perm == t.perm && taps[j].taps_self).collect();
+        let r = &res[i];
+        if r.taps_self && r.perm != POOL_REF && wanted.contains(&r.perm) {
+            let set: Vec<usize> = (0..len).filter(|&j| active[j] && res[j].perm == r.perm && res[j].taps_self).collect();
             if !set.is_empty() && !drops.contains(&set) { drops.push(set); }
         }
     }
     drops
 }
 
-/// Keeps non-tapper sources and caps overlapping tapper groups against the untapped pool for `costed_plan`.
-fn cap_tapping_sources(sources: &[PaySource], taps: &[TapCost]) -> Vec<PaySource> {
-    let mut busy: Vec<u16> = Vec::new();
-    let mut keep: Vec<bool> = taps.iter().map(|t| t.others.is_none()).collect();
-    let mut seen: Vec<(u16, usize)> = Vec::new();
-    for t in taps {
-        let Some((refs, count, each)) = &t.others else { continue };
-        let key = (t.perm, t.group);
-        if seen.contains(&key) { continue; }
-        seen.push(key);
-        let idxs: Vec<usize> = (0..sources.len()).filter(|&j| taps[j].perm == t.perm && taps[j].group == t.group).collect();
-        let (count, each) = ((*count).max(1), (*each).max(1));
-        let free: Vec<u16> = refs.iter().copied().filter(|r| !busy.contains(r)).collect();
-        let acts = (free.len() / count).min(idxs.len() / each);
-        busy.extend(&free[..acts * count]);
-        if acts > 0 && t.taps_self && !busy.contains(&t.perm) { busy.push(t.perm); }
-        for &j in &idxs[..acts * each] { keep[j] = true; }
-    }
-    sources.iter().zip(keep).filter(|(_, k)| *k).map(|(s, _)| *s).collect()
+/// Keeps non-conflicting sources and caps overlapping tapper/sacrificer groups against their pools for `costed_plan`.
+fn cap_resource_sources(sources: &[PaySource], taps: &[TapCost], sacs: &[TapCost], sac_reserve: &SacReserve) -> Vec<PaySource> {
+    let cap_one = |res: &[TapCost], mut busy: Vec<u16>, reserve_others: &[(Vec<u16>, usize)]| -> Vec<bool> {
+        let mut keep: Vec<bool> = res.iter().map(|t| t.others.is_none()).collect();
+        for (refs, count) in reserve_others {
+            let mut left = *count;
+            for &r in refs {
+                if left > 0 && !busy.contains(&r) {
+                    busy.push(r);
+                    left -= 1;
+                }
+            }
+        }
+        for (i, t) in res.iter().enumerate() {
+            if t.taps_self && t.perm != POOL_REF && busy.contains(&t.perm) {
+                keep[i] = false;
+            }
+        }
+        let mut seen: Vec<(u16, usize)> = Vec::new();
+        for t in res {
+            let Some((refs, count, each)) = &t.others else { continue };
+            let key = (t.perm, t.group);
+            if seen.contains(&key) { continue; }
+            seen.push(key);
+            let idxs: Vec<usize> = (0..sources.len()).filter(|&j| res[j].perm == t.perm && res[j].group == t.group).collect();
+            let (count, each) = ((*count).max(1), (*each).max(1));
+            let free: Vec<u16> = refs.iter().copied().filter(|r| !busy.contains(r)).collect();
+            let acts = (free.len() / count).min(idxs.len() / each);
+            busy.extend(&free[..acts * count]);
+            if acts > 0 && t.taps_self && !busy.contains(&t.perm) { busy.push(t.perm); }
+            for &j in &idxs[..acts * each] { keep[j] = true; }
+        }
+        keep
+    };
+    let kt = if taps.is_empty() { vec![true; sources.len()] } else { cap_one(taps, Vec::new(), &[]) };
+    let ks = if sacs.is_empty() { vec![true; sources.len()] } else { cap_one(sacs, sac_reserve.self_ref.into_iter().collect(), &sac_reserve.others) };
+    sources.iter().enumerate().filter(|&(i, _)| kt[i] && ks[i]).map(|(_, &s)| s).collect()
 }
 
 /// Like [`has_payable_plan`], enforcing grain rule 2 ("a permanent is tapped once") against `taps`.
 pub fn has_payable_plan_tapping(base: &Owed, flex: &[Flex], sources: &[PaySource], taps: &[TapCost], filters: &[CostedSource], have: i64) -> bool {
-    if !taps.iter().any(|t| t.others.is_some()) {
+    has_payable_plan_with_resources(base, flex, sources, taps, &[], &SacReserve::default(), filters, have)
+}
+
+/// Like [`has_payable_plan`], enforcing both tap-once (`taps`) and sacrifice-once (`sacs`, `sac_reserve`) constraints.
+pub fn has_payable_plan_with_resources(
+    base: &Owed,
+    flex: &[Flex],
+    sources: &[PaySource],
+    taps: &[TapCost],
+    sacs: &[TapCost],
+    sac_reserve: &SacReserve,
+    filters: &[CostedSource],
+    have: i64,
+) -> bool {
+    let need_tap = taps.iter().any(|t| t.others.is_some());
+    let need_sac = sacs.iter().any(|s| s.others.is_some()) || sac_reserve.self_ref.is_some() || !sac_reserve.others.is_empty();
+    if !need_tap && !need_sac {
         return has_payable_plan(base, flex, sources, filters, have);
     }
     let plan = |s: &[PaySource]| {
         if flex.is_empty() { plan_payment(base, s) } else { flex_split(base, flex, s, have).and_then(|r| plan_payment(&r.0, s)) }
     };
-    let (own_srcs, own_taps): (Vec<_>, Vec<_>) = sources.iter().zip(taps).filter(|(s, _)| s.produces & FOR_COSTS == 0).map(|(s, t)| (*s, t.clone())).collect();
-    tap_once_plan(&own_srcs, &own_taps, &plan).is_some() || (!filters.is_empty() && costed_plan(filters, &cap_tapping_sources(sources, taps), &plan).is_some())
+    let mut own_srcs = Vec::new();
+    let mut own_taps = Vec::new();
+    let mut own_sacs = Vec::new();
+    for (i, &s) in sources.iter().enumerate() {
+        if s.produces & FOR_COSTS == 0 {
+            own_srcs.push(s);
+            if let Some(t) = taps.get(i) { own_taps.push(t.clone()); }
+            if let Some(sc) = sacs.get(i) { own_sacs.push(sc.clone()); }
+        }
+    }
+    plan_with_resources(&own_srcs, &own_taps, &own_sacs, sac_reserve, &plan).is_some()
+        || (!filters.is_empty() && costed_plan(filters, &cap_resource_sources(sources, taps, sacs, sac_reserve), &plan).is_some())
 }
 
 /// The sources that may pay an unless cost as something resolves (CR 118.12, 601.2h), as a mask over `sources`. What

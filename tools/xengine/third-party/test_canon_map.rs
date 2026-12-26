@@ -2927,3 +2927,110 @@ fn forced_pick_all_requires_every_candidate_to_be_necessary() {
     // Up-to pick (empty is already complete) is never forced.
     assert_eq!(forced_pick_all(&[10, 11], |sub| Some(sub.len() <= 2)), None);
 }
+
+/// CR 602.2b, 601.2g-h: an activation whose cost includes `{T}` of its own permanent cannot use a `{T}` mana ability
+/// of that same permanent, but CAN use a mana ability of that permanent that does not tap it (e.g. removing counters).
+#[test]
+fn own_tap_keeps_tapless_mana_abilities_and_drops_tapping_ones() {
+    let one = Owed { generic: 1, ..Owed::default() };
+    let two = Owed { generic: 2, ..Owed::default() };
+    let check = |owed: &Owed, srcs: &[PaySource], taps_self: &[bool], tapped: Option<u16>| {
+        let keep = sources_without_own_tap(srcs, taps_self, tapped);
+        let kept: Vec<PaySource> = srcs.iter().zip(keep).filter(|(_, k)| *k).map(|(&s, _)| s).collect();
+        has_payable_plan(owed, &[], &kept, &[], 20)
+    };
+    // Permanent 0x12 has a non-`{T}` mana ability adding `{C}{C}` (2 units) and `{1}, {T}`: self-funds `{1}` and `{2}`.
+    let counter_mana = [
+        PaySource { source: 0x12, produces: COLORLESS, opt: true, creature: true },
+        PaySource { source: EXTRA_REF + 1, produces: COLORLESS, opt: true, creature: true },
+    ];
+    assert!(check(&one, &counter_mana, &[false, false], Some(0x12)));
+    assert!(check(&two, &counter_mana, &[false, false], Some(0x12)));
+    // Still says no: permanent 0x12 has `{T}: Add {G}` (or `{T}: Add {G}{G}`) and `{1}, {T}`: cannot self-fund.
+    let tap_mana = [PaySource { source: 0x12, produces: color_bit(4), opt: true, creature: true }];
+    assert!(!check(&one, &tap_mana, &[true], Some(0x12)));
+    let tap_double = [
+        PaySource { source: 0x12, produces: color_bit(4), opt: true, creature: true },
+        PaySource { source: EXTRA_REF + 1, produces: color_bit(4), opt: true, creature: true },
+    ];
+    assert!(!check(&one, &tap_double, &[true, true], Some(0x12)));
+    // Mixed permanent: `{T}: Add {G}` (dropped) + tapless `{C}` (kept) -> pays `{1}`, cannot pay `{2}`.
+    let mixed = [
+        PaySource { source: 0x12, produces: color_bit(4), opt: true, creature: true },
+        PaySource { source: 0x12, produces: COLORLESS, opt: true, creature: true },
+    ];
+    assert!(check(&one, &mixed, &[true, false], Some(0x12)));
+    assert!(!check(&two, &mixed, &[true, false], Some(0x12)));
+}
+
+/// CR 601.2g-h, 602.2b, 701.21a: each permanent can be sacrificed at most once across all mana sources (tapped or
+/// tapless) and the cost being paid itself (`SacReserve`).
+#[test]
+fn shared_sacrifices_count_once_across_sources_and_cost() {
+    let any = 0b1_1111;
+    let b = color_bit(2);
+    let r = color_bit(3);
+    let plain = |perm, produces| (PaySource { source: perm, produces, opt: true, creature: false }, TapCost::default());
+    let self_sac = |perm, produces| {
+        (
+            PaySource { source: perm, produces, opt: true, creature: false },
+            TapCost { perm, taps_self: true, group: 0, others: None },
+        )
+    };
+    let altar = |perm, source, group, refs: &[u16]| {
+        (
+            PaySource { source, produces: any, opt: true, creature: false },
+            TapCost { perm, taps_self: false, group, others: Some((refs.to_vec(), 1, 1)) },
+        )
+    };
+    let check = |pairs: &[(PaySource, TapCost)], owed: &Owed, reserve: &SacReserve| {
+        let (srcs, sacs): (Vec<_>, Vec<_>) = pairs.iter().cloned().unzip();
+        let taps = vec![TapCost::default(); srcs.len()];
+        has_payable_plan_with_resources(owed, &[], &srcs, &taps, &sacs, reserve, &[], 20)
+    };
+    let cost2 = Owed { generic: 2, ..Owed::default() };
+    let cost3bb = Owed { colored: [0, 0, 2, 0, 0], generic: 3, ..Owed::default() };
+    let cost4bb = Owed { colored: [0, 0, 2, 0, 0], generic: 4, ..Owed::default() };
+
+    // Still says no: `{2}, {T}, Sacrifice another artifact` with 2 self-sacrificing artifacts and 0 lands -> only 1 mana left.
+    let two_treasures = [self_sac(0x4000, any), self_sac(0x4001, any)];
+    let need_one_art = SacReserve { self_ref: None, others: vec![(vec![0x4000, 0x4001], 1)] };
+    assert!(!check(&two_treasures, &cost2, &need_one_art));
+    // With 1 land added (even with a higher ref than both treasures), pays `{2}` while keeping 1 treasure to sacrifice.
+    let with_land = [self_sac(0x10, any), self_sac(0x11, any), plain(0x20, r)];
+    let need_one_low = SacReserve { self_ref: None, others: vec![(vec![0x10, 0x11], 1)] };
+    assert!(check(&with_land, &cost2, &need_one_low));
+
+    // Still says no: two tapless sacrifice-a-creature altars sharing 1 creature + 3 lands -> 4 mana, cannot pay `{3}{B}{B}`.
+    let one_creature_board = [
+        plain(0x10, b),
+        plain(0x11, b),
+        plain(0x12, b),
+        altar(0x20, 0x20, 1, &[0x30]),
+        altar(0x21, 0x21, 2, &[0x30]),
+    ];
+    assert!(!check(&one_creature_board, &cost3bb, &SacReserve::default()));
+    assert!(check(&one_creature_board, &Owed { colored: [0, 0, 2, 0, 0], generic: 2, ..Owed::default() }, &SacReserve::default()));
+
+    // With 2 creatures across two altars + 3 lands -> 5 mana pays `{3}{B}{B}`, still says no to `{4}{B}{B}`.
+    let two_creature_board = [
+        plain(0x10, b),
+        plain(0x11, b),
+        plain(0x12, b),
+        altar(0x20, 0x20, 1, &[0x30, 0x31]),
+        altar(0x20, EXTRA_REF + 1, 1, &[0x30, 0x31]),
+        altar(0x21, 0x21, 2, &[0x30, 0x31]),
+        altar(0x21, EXTRA_REF + 2, 2, &[0x30, 0x31]),
+    ];
+    assert!(check(&two_creature_board, &cost3bb, &SacReserve::default()));
+    assert!(!check(&two_creature_board, &cost4bb, &SacReserve::default()));
+
+    // Overlapping pools `[0x30, 0x31]` and `[0x30]` (e.g. creature vs artifact creature): exact bipartite match pays `{2}`.
+    let overlap = [altar(0x20, 0x20, 1, &[0x30, 0x31]), altar(0x21, 0x21, 2, &[0x30])];
+    assert!(check(&overlap, &cost2, &SacReserve::default()));
+    // Still says no: cost itself sacrifices own permanent `0x30`, which is the altar's only creature.
+    let self_only = [plain(0x10, b), altar(0x20, 0x20, 1, &[0x30])];
+    assert!(!check(&self_only, &cost2, &SacReserve { self_ref: Some(0x30), others: Vec::new() }));
+    // Still says no: cost itself sacrifices a creature (`0x30`), leaving none for the altar.
+    assert!(!check(&self_only, &cost2, &SacReserve { self_ref: None, others: vec![(vec![0x30], 1)] }));
+}
