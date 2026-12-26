@@ -16,7 +16,7 @@
 //! spec that a later "another target" reads is offered only if that later spec
 //! still has a candidate once it is chosen (CR 601.2c: no dead end).
 
-use gx_prog::filter::{Filter, MAX_TARGET_REFS, atom, cmp, needs};
+use gx_prog::filter::{Atom, Filter, MAX_TARGET_REFS, atom, cmp, needs};
 use gx_prog::spell::{Spell, Target};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -204,27 +204,13 @@ fn words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(true)
 }
 
-/// The specs a filter's target-referencing atoms (`TARGET_REF`,
-/// `ATTACHED_TO_TARGET`, `SHARES_NAME`) name, as a bit set.
+/// The specs a filter's earlier-target atoms ([`Atom::earlier`], CR 115.3) name, as a bit set.
 fn reads(f: &Filter) -> u8 {
     f.atoms
         .iter()
         .take(usize::from(f.atoms_n))
-        .filter(|a| {
-            matches!(
-                a.kind,
-                atom::TARGET_REF
-                    | atom::ATTACHED_TO_TARGET
-                    | atom::TARGET_HOST
-                    | atom::BLOCKED_BY_TARGET
-                    | atom::SHARES_NAME
-                    | atom::SHARES_COLOUR
-                    | atom::SHARES_TYPE
-                    | atom::OWNER_TARGET_PLAYER
-                    | atom::CONTROLLER_TARGET_PLAYER
-            )
-        })
-        .fold(0, |m, a| m | 1 << (a.value as u16 & 7))
+        .filter_map(Atom::earlier)
+        .fold(0, |m, i| m | 1 << (i & 7))
 }
 
 /// Whether spec `k` of `specs` has a candidate for some choice of the earlier
@@ -569,11 +555,12 @@ pub(crate) fn filter_word(specs: &[Target], i: usize) -> Option<(usize, usize)> 
 pub(in crate::control::cast) fn excluded(t: &Target, word: bool) -> u8 {
     let f = &t.filter;
     let every = ((1u16 << f.n.min(8)) - 1) as u8;
-    let marked = |a: &&gx_prog::filter::Atom| !word || a.value & atom::WORD_PLACE != 0;
+    let marked = |a: &&Atom| !word || a.value & atom::WORD_PLACE != 0;
     (f.atoms.iter().take(usize::from(f.atoms_n)))
         .filter(|a| a.kind == atom::TARGET_REF && a.cmp == cmp::NE && a.clauses & every == every)
         .filter(marked)
-        .fold(0, |m, a| m | 1 << (a.value as u16 & 7))
+        .filter_map(Atom::earlier)
+        .fold(0, |m, i| m | 1 << (i & 7))
 }
 
 /// `t` without its "not target `j`" atoms for each `j` in `drop`, its needs recomputed.
@@ -582,8 +569,9 @@ fn base(t: &Target, drop: u8) -> Target {
     b.filter.atoms = Default::default();
     let mut n = 0usize;
     for a in t.filter.atoms.iter().take(usize::from(t.filter.atoms_n)) {
-        let gone =
-            a.kind == atom::TARGET_REF && a.cmp == cmp::NE && drop >> (a.value as u16 & 7) & 1 != 0;
+        let gone = a.kind == atom::TARGET_REF
+            && a.cmp == cmp::NE
+            && a.earlier().is_some_and(|i| drop >> (i & 7) & 1 != 0);
         if let Some(slot) = b.filter.atoms.get_mut(n).filter(|_| !gone) {
             *slot = *a;
             n += 1;
@@ -790,4 +778,47 @@ pub(crate) fn object_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         }
         .to_u32()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn spec_with(kind: u8, value: i16) -> Target {
+        let mut t = Target::plain(0, 0, false);
+        t.filter.atoms[0] = Atom {
+            kind,
+            cmp: cmp::EQ,
+            value,
+            clauses: 0xff,
+        };
+        t.filter.atoms_n = 1;
+        t.filter = t.filter.with_needs();
+        t
+    }
+
+    #[test]
+    fn order_includes_earlier_target_for_blocking_target() {
+        let specs = [
+            Target::plain(0, 0, false),
+            spec_with(atom::BLOCKING_TARGET, 0),
+        ];
+        let (ord, n) = order(&specs, 1, 0);
+        assert_eq!((&ord[..n], n), (&[0u8, 1][..], 2));
+    }
+
+    #[test]
+    fn order_includes_earlier_target_for_every_earlier_kind() {
+        for r in atom::ROWS.iter().filter(|r| r.earlier) {
+            let specs = [Target::plain(0, 0, false), spec_with(r.kind, 0)];
+            let (ord, n) = order(&specs, 1, 0);
+            assert_eq!(
+                (&ord[..n], n),
+                (&[0u8, 1][..], 2),
+                "earlier kind {} ({}) missed by joint::order",
+                r.name,
+                r.kind,
+            );
+        }
+    }
 }
