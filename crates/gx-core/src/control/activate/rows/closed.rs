@@ -18,6 +18,7 @@ use gx_state::event::{Event, EventKind};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::mutant::trial::{self, Forgets};
 use gx_state::rng::ChanceSource;
+use gx_view::ce::part::{Part, Static};
 use gx_view::derive::{Buffer, Program, ViewId};
 use gx_view::{ce, chars, repl_index};
 
@@ -201,9 +202,9 @@ pub(super) fn abilities<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     })
 }
 
-/// Whether the object in `slot` gives nothing to anything while it is there: no static ability, no
-/// replacement effect, no effect that lasts as long as it does, nothing attached to it and it to
-/// nothing.
+/// Whether the object in `slot` gives nothing to another while it is there: no static ability but one for
+/// its own size, no replacement effect, no other effect that lasts as long as it does, nothing attached
+/// to it and it to nothing.
 pub(super) fn inert<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
@@ -225,12 +226,21 @@ pub(super) fn inert<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         return false;
     }
     let face = chars::ability_face(prog, chars::copies(v.ce_orders), s, v.chars, at);
-    !face.is_some_and(|f| gives(prog, f)) && !ce::entries(&v).any(|e| e.src == u32::from(slot))
+    let mut its = ce::entries(&v).filter(|e| e.src == u32::from(slot));
+    !face.is_some_and(|f| gives(prog, f))
+        && its.all(|e| e.record == ce::NO_RECORD && own_size(prog.part(e.routine, e.part)))
+}
+
+/// Whether part `p` of an effect says how large its own source is and nothing else (CR 604.3, 613.4): that
+/// ends with its source, and what is left has the size it had.
+fn own_size(p: Option<Part>) -> bool {
+    p.is_some_and(|p| p.op.is_pt_op() && (p.filter.self_only || p.cda))
 }
 
 /// Whether a face has an ability that does something for others while its object is where it is.
 pub(super) fn gives(prog: &dyn Program, (card, face): (u16, u8)) -> bool {
-    !prog.statics(card, face).is_empty()
+    let own = |s: &Static| s.parts != 0 && (0..s.parts).all(|k| own_size(prog.part(s.routine, k)));
+    !prog.statics(card, face).iter().all(own)
         || !prog.repl_defs(card, face).is_empty()
         || !prog.player_rules(card, face).is_empty()
         || !prog.cost_mods(card, face).is_empty()

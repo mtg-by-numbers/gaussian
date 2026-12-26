@@ -239,6 +239,7 @@ pub fn finishes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     real::within(cx, |cx| {
         let went = real::ended(cx, f, &mut |cx, top, ask| {
+            let Some(ask) = ask else { return Ok(None) };
             let mut buf = [0u32; LIST];
             let mut sink = Sink::head(&mut buf);
             legal::try_enumerate(cx, top, ask.kind, &mut sink)?;
@@ -580,7 +581,13 @@ fn part<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             cx,
             seat,
             at,
-            &mut |cx, top, ask| says.say(cx, top, ask),
+            &mut |cx, top, ask| match ask {
+                Some(ask) => says.say(cx, top, ask),
+                None => {
+                    let paid = activate::pay_with(cx, top, log.pays(i as u8))?;
+                    Ok(paid.then_some(0))
+                }
+            },
             inside,
         )?;
         if rec.way.is_some() {
@@ -766,12 +773,7 @@ pub(super) fn spends<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         let Some(way) = spend::way(cx, f, arg_of(c))? else {
             continue;
         };
-        let mut each = pool.iter().zip(&way).filter(|p| mana::count(*p.0) != 0);
-        let same = each.all(|(&c, &n)| {
-            let mine = pays.clone().filter(|&w| mana::key_of(w) == mana::key_of(c));
-            mine.map(mana::count).sum::<u16>() == n
-        });
-        if same {
+        if spend::takes(&pool, &way, pays.clone()) {
             return Ok(Some(c));
         }
     }
