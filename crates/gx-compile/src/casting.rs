@@ -137,7 +137,7 @@ pub(crate) fn type_mask(f: &gx_ir::filter::Filter) -> Option<u16> {
 /// controller's) or "in your graveyard" (CR 601.2f, 118.7a): the counted
 /// `PER_TYPE` record with `ANY_CONTROLLER` or `FROM_YARD`; a battlefield set of
 /// other clauses keeps its filter. Another set refuses.
-fn by_count(set: &ObjSet, st: &Subtypes) -> Result<prog::Casting, Refusal> {
+pub(crate) fn by_count(set: &ObjSet, st: &Subtypes) -> Result<prog::Casting, Refusal> {
     use gx_ir::filter::{PlayerRef, PlayerSet, Zone};
     let ObjSet::Zone {
         zone,
@@ -168,26 +168,6 @@ fn by_count(set: &ObjSet, st: &Subtypes) -> Result<prog::Casting, Refusal> {
         _ => return Err("engine:count reduction".into()),
     };
     Ok(counted(flag::PER_TYPE | extra, mask, 0))
-}
-
-/// A reduction of {1} per unit of a value (CR 601.2f, 118.7a): the size of
-/// the caster's party (CR 700.8) or its devotion to a set of colours (CR
-/// 700.5, the record's `subtype`); any other value refuses by name.
-fn by_value(v: &gx_ir::value::Value) -> Result<prog::Casting, Refusal> {
-    use gx_ir::{arith::Expr, filter::PlayerRef, value::Value};
-    let Value::Expr(e) = v else {
-        return Err("engine:value reduction".into());
-    };
-    match **e {
-        Expr::PartySize(PlayerRef::You) => Ok(counted(flag::VALUE, 0, 0)),
-        // Wrong compile (scenario mutant): devotion to every colour.
-        Expr::Devotion(mask) if mask & 0x1F != 0 => {
-            let all = crate::toggle::on("devotion-reduction-any-colour");
-            let mask = if all { 0x1F } else { mask & 0x1F };
-            Ok(counted(flag::VALUE, 0, u16::from(mask)))
-        }
-        _ => Err("engine:value reduction".into()),
-    }
 }
 
 /// Most permanents an alternative cost's tap leg may ask for (`gx-core`'s
@@ -259,6 +239,16 @@ pub(crate) fn alternative(c: &gx_ir::cost::Cost, st: &Subtypes) -> Result<prog::
 
 /// Compiles a way to cast `x` into `rows`.
 pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
+    row_with_watches(x, st, rows, None)
+}
+
+/// Compiles a way to cast `x` into `rows`, recording any watched-tally filters in `watches`.
+pub(crate) fn row_with_watches(
+    x: &Casting,
+    st: &Subtypes,
+    rows: &mut Rows,
+    watches: Option<&mut Vec<gx_prog::spell::tally::Watch>>,
+) -> Result<(), Refusal> {
     let r = match x {
         Casting::Flashback(FlashCost::Printed) => prog::Casting {
             flags: flag::FLASHBACK | flag::PRINTED,
@@ -291,8 +281,8 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         Casting::AffinitySubtype(s) => counted(flag::PER_TYPE, 0, st.id(s)?),
         Casting::Kicker(_) | Casting::Multikicker(_) | Casting::KickerCost(_) => kick(x, st, rows)?,
         Casting::ReduceByCount(set) => by_count(set, st)?,
-        // CR 601.2f, 118.7a: a caster's party size (CR 700.8) or devotion (CR 700.5).
-        Casting::ReduceByValue(v) => by_value(v)?,
+        // CR 601.2f, 118.7a: party size, devotion, scaled counts, filtered power sum, or tallies.
+        Casting::ReduceByValue(v) => crate::routine::m1p::costred::reduce_by_value(v, st, watches)?,
         Casting::ReduceByPower(t) => {
             counted(flag::PER_POWER, 1u16 << crate::filter::type_bit(*t), 0)
         }

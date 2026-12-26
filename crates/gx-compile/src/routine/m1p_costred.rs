@@ -484,3 +484,117 @@ pub(crate) fn one_target(row: &crate::layout::Row) -> Result<(), Refusal> {
     }
     Ok(())
 }
+
+/// Compiles a generic value-counted self-reduction (`Casting::ReduceByValue`,
+/// CR 601.2f, 118.7a): party size, devotion, scaled zone counts, filtered
+/// battlefield power sums, and this-turn / watched tallies.
+pub(crate) fn reduce_by_value(
+    v: &Value,
+    st: &Subtypes,
+    watches: Option<&mut Vec<gx_prog::spell::tally::Watch>>,
+) -> Result<prog::Casting, Refusal> {
+    use gx_ir::arith::Expr;
+    use gx_prog::spell::GENERIC;
+
+    let (mult, inner) = match v {
+        Value::Expr(e) => match &**e {
+            Expr::Mul(Value::Fixed(k), inner) | Expr::Mul(inner, Value::Fixed(k))
+                if (1..=255).contains(k) =>
+            {
+                (*k as u8, inner)
+            }
+            _ => (1u8, v),
+        },
+        _ => (1u8, v),
+    };
+    let mut r = match inner {
+        Value::Count(set) => crate::casting::by_count(set, st)?,
+        Value::Expr(e) => reduce_by_expr(e, st, watches)?,
+        _ => return Err("engine:value reduction".into()),
+    };
+    r.pips[GENERIC] = mult;
+    Ok(r)
+}
+
+fn reduce_by_expr(
+    e: &gx_ir::arith::Expr,
+    st: &Subtypes,
+    watches: Option<&mut Vec<gx_prog::spell::tally::Watch>>,
+) -> Result<prog::Casting, Refusal> {
+    use gx_ir::arith::{Expr, History};
+    use gx_ir::filter::Prop;
+    use gx_prog::spell::tally;
+
+    match e {
+        Expr::PartySize(PlayerRef::You) => Ok(prog::Casting {
+            flags: flag::REDUCE | flag::VALUE,
+            ..Default::default()
+        }),
+        // Wrong compile (scenario mutant): devotion to every colour.
+        Expr::Devotion(mask) if mask & 0x1F != 0 => {
+            let all = crate::toggle::on("devotion-reduction-any-colour");
+            let mask = if all { 0x1F } else { mask & 0x1F };
+            Ok(prog::Casting {
+                flags: flag::REDUCE | flag::VALUE,
+                subtype: u16::from(mask),
+                ..Default::default()
+            })
+        }
+        // CR 601.2f, 118.7a: sum of power of battlefield permanents passing a filter.
+        Expr::Sum(Prop::Power, set) => {
+            let f = filtered(set, st).map_err(|err| match err.as_str() {
+                COUNT => "engine:count reduction".to_owned(),
+                _ => err,
+            })?;
+            let mut r = prog::Casting {
+                flags: flag::REDUCE | flag::PER_TYPE | flag::PER_POWER | flag::ANY_CONTROLLER,
+                ..Default::default()
+            };
+            r.alt.filter = f;
+            Ok(r)
+        }
+        // CR 601.2f, 118.7a, 500.4: this-turn tally of the caster or every seat.
+        Expr::TurnHistory(who, h) => {
+            let tid = crate::routine::m1p::history::id(*h)?;
+            if !tally::readable(tid) {
+                return Err("engine:value reduction".into());
+            }
+            let mask = match who {
+                PlayerSet::All => tally::EVERY_SEAT,
+                PlayerSet::One(PlayerRef::You) if *h != History::CreaturesDied => 0,
+                _ => return Err("engine:value reduction".into()),
+            };
+            Ok(prog::Casting {
+                flags: flag::REDUCE | flag::TALLY,
+                subtype: tid | mask,
+                ..Default::default()
+            })
+        }
+        // CR 601.2f, 118.7a, 508.1a: watched tally of the caster or every seat.
+        Expr::Watched { edge, filter } => reduce_by_watch(*edge, filter, 0, st, watches),
+        Expr::WatchedBy {
+            who: PlayerSet::All,
+            edge,
+            filter,
+        } => reduce_by_watch(*edge, filter, tally::EVERY_SEAT, st, watches),
+        _ => Err("engine:value reduction".into()),
+    }
+}
+
+fn reduce_by_watch(
+    edge: gx_ir::arith::WatchEdge,
+    filter: &Filter,
+    mask: u16,
+    st: &Subtypes,
+    watches: Option<&mut Vec<gx_prog::spell::tally::Watch>>,
+) -> Result<prog::Casting, Refusal> {
+    let Some(ws) = watches else {
+        return Err("engine:value reduction".into());
+    };
+    let id = crate::routine::m1p::history::watch_in(edge, filter, ws, st)?;
+    Ok(prog::Casting {
+        flags: flag::REDUCE | flag::TALLY,
+        subtype: id | mask,
+        ..Default::default()
+    })
+}

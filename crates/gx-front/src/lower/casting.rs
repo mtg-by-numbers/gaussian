@@ -41,6 +41,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
+mod amount;
 mod xcost;
 use super::filter::{card_type, colour};
 use super::{Refusal, kind, shape};
@@ -69,7 +70,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "casting/13";
+pub const VERSION: &str = "casting/14";
 
 /// The key of a one-entry object, and its value.
 fn only(v: &Value) -> Option<(&str, &Value)> {
@@ -354,6 +355,16 @@ fn reduce(rs: &Value) -> Result<Casting, Refusal> {
         && let Some(v) = reduce_by_devotion(r)
     {
         return Ok(Casting::ReduceByValue(v?));
+    }
+    if let [r] = entries
+        && let Some(c) = amount::reduce_per_opponent(r)?
+    {
+        return Ok(c);
+    }
+    if let [r] = entries
+        && let Some(v) = amount::reduce_by_expr(r)
+    {
+        return Ok(Casting::ReduceByValue(v));
     }
     let mut out = Vec::new();
     for r in entries {

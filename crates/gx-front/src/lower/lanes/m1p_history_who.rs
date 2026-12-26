@@ -75,11 +75,11 @@ pub(super) fn watched_by(edge: WatchEdge, o: &Value) -> Result<Expr, Refusal> {
     let who = |w| parts.iter().filter(|p| control(p, w)).count();
     let (you, opp) = (who("One"), who("OpponentsOf"));
     let any_owner = parts.iter().any(owned_by_any);
-    // Only an entry or a death is read of a player other than the controller,
-    // and the owner's clause is read with no more than that.
+    // Only an entry or a death is read of opponents or with an owner clause;
+    // attacks read the controller's own or every player's declared attackers.
     if you + opp > 1
         || parts.iter().filter(|p| kind(p) == Some("AnyOf")).count() > 1
-        || (edge == WatchEdge::Attacked && (you != 1 || any_owner))
+        || (edge == WatchEdge::Attacked && (opp != 0 || any_owner))
     {
         return Err(refuse());
     }

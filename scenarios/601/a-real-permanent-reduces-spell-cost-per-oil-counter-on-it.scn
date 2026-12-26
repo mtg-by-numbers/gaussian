@@ -1,0 +1,37 @@
+# CR 601.2f, 118.7a, 122.1: a permanent that reduces the cost of instant and
+# sorcery spells you cast by {1} for each oil counter on it (Oracle id
+# 4d0760fb-4e04-4f29-a268-14c13c30232d) scales by its oil counters only. With
+# two oil counters on it, a {3}{U} instant (73eaf40a-abc6-486a-958d-374ed6111173)
+# costs {1}{U}, leaving an empty pool from two mana, while a {3}{U} artifact is
+# unreduced and cannot be cast.
+scenario a-real-permanent-reduces-spell-cost-per-oil-counter-on-it
+cites 601.2f 118.7a
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost reduction counter oracle
+def "Stand-in Oil Source" oracle 4d0760fb-4e04-4f29-a268-14c13c30232d
+def "Stand-in Instant" oracle 73eaf40a-abc6-486a-958d-374ed6111173
+
+[setup]
+card p1 battlefield "Stand-in Oil Source" as @src counter oil 2
+card p1 hand "Stand-in Instant" as @inst
+card p1 hand "Stand-in Oil Source" as @relic
+mana p1 {U}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @inst
+not-castable @relic
+
+[actions]
+p1 cast @inst
+p1 pass
+p2 pass
+
+[expect]
+zone @inst graveyard
+pool p1 0

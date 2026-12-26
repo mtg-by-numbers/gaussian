@@ -279,3 +279,82 @@ fn a_devotion_reduction_compiles_to_a_value_record_with_its_colours() {
     });
     assert_eq!(wrong.expect("compiles").devotion(), 0b11111);
 }
+
+/// CR 601.2f, 118.7a, 500.4: scaled zone counts, filtered battlefield power
+/// sums, and this-turn tallies compile cleanly onto `Casting` records.
+#[test]
+fn scaled_count_filtered_power_and_tally_reductions_compile() {
+    use gx_ir::arith::{Expr, History};
+    use gx_ir::filter::Prop;
+    use gx_ir::value::Value;
+    use gx_prog::spell::tally;
+
+    let compile_val = |v: Value| {
+        let mut rows = Rows::default();
+        casting::row(&Casting::ReduceByValue(v), &Subtypes::default(), &mut rows)
+            .map(|()| rows.records[0])
+    };
+
+    // Scaled graveyard count: {2} per creature card in your graveyard.
+    let gy = ObjSet::Zone {
+        zone: Zone::Graveyard,
+        players: Some(PlayerSet::One(PlayerRef::You)),
+        filter: Filter::Type(CardType::Creature),
+    };
+    let r = compile_val(Value::Expr(Box::new(Expr::Mul(
+        Value::Fixed(2),
+        Value::Count(Box::new(gy)),
+    ))))
+    .expect("compiles");
+    assert_eq!(r.flags, flag::REDUCE | flag::PER_TYPE | flag::FROM_YARD);
+    assert_eq!(r.pips[GENERIC], 2);
+
+    // Filtered battlefield power sum.
+    let flyers = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(vec![
+            Filter::Type(CardType::Creature),
+            Filter::Controller(Relation::You),
+            Filter::Keyword(gx_ir::keyword::Keyword::Flying),
+        ]),
+    };
+    let r = compile_val(Value::Expr(Box::new(Expr::Sum(Prop::Power, flyers)))).expect("compiles");
+    assert_eq!(
+        r.flags,
+        flag::REDUCE | flag::PER_TYPE | flag::PER_POWER | flag::ANY_CONTROLLER
+    );
+    assert!(r.filtered() && r.per_power());
+    assert_eq!(r.pips[GENERIC], 1);
+
+    // This-turn tally reductions (caster and every-seat, with optional multiplier).
+    let r = compile_val(Value::Expr(Box::new(Expr::TurnHistory(
+        PlayerSet::One(PlayerRef::You),
+        History::LifeGained,
+    ))))
+    .expect("compiles");
+    assert_eq!(r.flags, flag::REDUCE | flag::TALLY);
+    assert_eq!(r.subtype, tally::LIFE_GAINED);
+    assert_eq!(r.pips[GENERIC], 1);
+
+    let r = compile_val(Value::Expr(Box::new(Expr::Mul(
+        Value::Fixed(2),
+        Value::Expr(Box::new(Expr::TurnHistory(
+            PlayerSet::All,
+            History::CreaturesDied,
+        ))),
+    ))))
+    .expect("compiles");
+    assert_eq!(r.flags, flag::REDUCE | flag::TALLY);
+    assert_eq!(r.subtype, tally::CREATURES_DIED | tally::EVERY_SEAT);
+    assert_eq!(r.pips[GENERIC], 2);
+
+    // Opponents' tally is refused (not supported as a sum in `tally_max`).
+    assert_eq!(
+        compile_val(Value::Expr(Box::new(Expr::TurnHistory(
+            PlayerSet::Opponents(PlayerRef::You),
+            History::LifeLost,
+        )))),
+        Err("engine:value reduction".to_owned())
+    );
+}

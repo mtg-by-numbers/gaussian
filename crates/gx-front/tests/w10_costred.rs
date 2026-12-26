@@ -168,8 +168,13 @@ fn a_reduction_per_plus_one_counter_on_source_lowers() {
             coloured_only: false,
         }
     );
+    // Named object counters (e.g. oil counters) also lower to `PerSourceCounter`.
     let named = r#"{"args":{"information":"CurrentOrLastKnown","kind":{"Named":"OilCounter"},"recipients":{"args":{"args":{"kind":"Source"},"kind":"One"},"kind":"Objects"}},"kind":"CountCounters"}"#;
-    let bad = cost(YOU, &reduce(named, "null", true), ANY);
+    let oil = lowered(&cost(YOU, &reduce(named, "null", true), ANY));
+    assert!(matches!(oil.scale, Scale::PerSourceCounter(Counter::Plain(_))));
+    // Player-only counter kinds or non-source recipients still refuse by shape.
+    let player_counter = r#"{"args":{"information":"CurrentOrLastKnown","kind":{"Named":"PoisonCounter"},"recipients":{"args":{"args":{"kind":"Source"},"kind":"One"},"kind":"Objects"}},"kind":"CountCounters"}"#;
+    let bad = cost(YOU, &reduce(player_counter, "null", true), ANY);
     assert_eq!(
         refusal(costred::ability(&json(&bad)).unwrap()),
         "shape:cost amount"
