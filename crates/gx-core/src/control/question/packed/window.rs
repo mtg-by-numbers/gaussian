@@ -54,6 +54,7 @@ impl Begun {
             begun: self.rows.get(..self.n).unwrap_or(&[]),
             fresh: self.fresh,
             last: self.last,
+            gone: 0,
         }
     }
 

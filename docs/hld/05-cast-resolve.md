@@ -1816,6 +1816,9 @@ older answer stands. CR 601.2b, 601.2c, 601.2f, 601.2h, 107.4e, 107.4f.
   can't always tell: with a second such ability, a row of several types that may be several abilities, or
   a limit that may be a counter on the source, a way that needs it is `Limit(Open)`. So is a no after an
   open step that leaves such an ability with another cost, other mana or other uses.
+  The table after an open step keeps the abilities of a source that the way to it gave up
+  (`Board::begun_before`), so it can still pay with one that was begun before, the one that is under way
+  too. It keeps all of them or none: none where one picks something or does not say its mana.
 - **Plain mana that a step takes away.** Where an open step leads to no, it is made once more with all
   plain mana made before it, or the answer is `Limit(Uses)` where a plan has no room for that. The same
   board after it, whichever mana is made already, needs no second search. Else a way that makes only a

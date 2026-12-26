@@ -170,6 +170,40 @@ fn it_says_so_on_rare_tables() {
     all(Table::rare);
 }
 
+/// The same with one ability under way on tables of which some steps are not in the records, but made by
+/// somebody who knows them: they can give up its source (CR 113.7a, 602.2b, 605.3a).
+#[test]
+fn it_goes_on_with_an_ability_under_way() {
+    let (first, n) = (number("GX_PAY_SEED", 0), number("GX_PAY_TABLES", 1_500));
+    let most = number("GX_PAY_MOST", 10_000) as usize;
+    // Paid and not, with steps made by the rules; not known.
+    let mut seen = [0u32; 3];
+    for seed in first..first + n {
+        let (t, marks) = open::deal(seed);
+        for c in under_way(&t).iter().filter(|c| c.begun.len() == 1) {
+            let play = t.play();
+            let Some(slow) = slow::answer_from(&t.ask(&play), &c.from, most) else {
+                continue;
+            };
+            for fresh in [false, true] {
+                let (told, made) = open::ask_next(&t, marks, &c.begun, fresh);
+                let place = match (slow, told.answer) {
+                    (Slow::Paid, Answer::Yes) => 0,
+                    (Slow::Not, Answer::No) => 1,
+                    (_, Answer::Limit(_)) => 2,
+                    (slow, told) => panic!(
+                        "table {seed}: slow {slow:?}, fast {told:?}\n{marks:x?} under way {:x?}, {fresh}\n{t}",
+                        c.begun
+                    ),
+                };
+                seen[place] += u32::from(made != 0 || place == 2);
+            }
+        }
+    }
+    println!("{n} tables, one under way: paid, not, not known: {seen:?}");
+    assert!(seen[0] > 20 && seen[1] > 20, "{seen:?}");
+}
+
 /// An ability under way is paid for before the play is, also where the pool pays already.
 #[test]
 fn a_play_is_not_paid_with_an_ability_under_way() {

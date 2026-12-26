@@ -175,6 +175,7 @@ impl Table {
         }
         a.pick.iter_mut().for_each(|p| *p = set(*p));
         t.own.iter_mut().for_each(|p| p.set = set(p.set));
+        a.slots[..n as usize].reverse();
         let rows = usize::from(a.rows);
         a.row[..rows]
             .iter_mut()
@@ -255,6 +256,7 @@ impl Table {
         let seat = &mut self.seat;
         seat.key = 1;
         seat.objs = 1 + d.below(objs.into());
+        (0..).zip(&mut seat.slots).for_each(|(i, s)| *s = 100 + i);
         seat.yields = 4;
         for y in seat.add.iter_mut().take(4) {
             y.key = d.key();

@@ -124,7 +124,7 @@ fn one_way(ask: &Ask, plan: Option<&mut Plan>) -> Told {
         return told(Answer::Limit(Why::Size));
     }
     let (rows, help, none) = split(ask);
-    let end = End::new(ask, help);
+    let end = End::new(ask, help, 0);
     let (there, units) = plain(ask);
     let paid = end.paid(ask.state, there);
     if paid && plan.is_none() && !crowded(ask, 0) {
