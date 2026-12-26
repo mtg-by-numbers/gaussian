@@ -2329,8 +2329,9 @@ the current state and does one of three things: the pool pays, so the payment go
   creatures and artifacts that help with convoke or improvise, and the cards that delve exiles
   (CR 601.2g, 605.3a, 702.51a, 702.66a, 702.126a). The decisions of an ability of the plan are
   answered from the plan (`activate::flag::PLANNED`), and never by a rule of their own. All of it
-  stands under one mark: where a step does not go as planned, or the pool does not pay the total
-  at the end, the mark is undone and the window is posed. So a payment is never left half made, and
+  stands under one mark: where a step does not go as planned, the pool does not pay the total
+  at the end, or the undo buffer has no room for all of it, the mark is undone and the window is posed.
+  So a payment is never left half made, a plan never stops a game, and
   nothing of a plan is kept from one opening to the next.
 - **What a plan may take.** A payment has many plans, and the payer cares which. Each mana ability
   has a set of losses (`question::packed::loss::of`), read from its cost parts and its effect: other

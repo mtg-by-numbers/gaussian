@@ -201,7 +201,20 @@ fn carried<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(Step::Ask);
     };
     let m = guard::<J, L, G>(cx.g, cx.log).map_err(stall)?;
-    let done = steps::make(cx, seat, &way)? == Went::Done && steps::help(cx, f, seat, &way)?;
+    let made = steps::make(cx, seat, &way)
+        .and_then(|went| Ok(went == Went::Done && steps::help(cx, f, seat, &way)?));
+    let done = match made {
+        Ok(done) => done,
+        Err(e) => {
+            undo_guard::<J, L, G>(cx.g, cx.d, cx.log, m)?;
+            // A plan that there is no room for is the payer's to make, one ability at a time.
+            return if crate::control::is_stall(&e) {
+                Ok(Step::Ask)
+            } else {
+                Err(e)
+            };
+        }
+    };
     // What helped has lowered the total.
     let left = match f.kind {
         FrameKind::Cast | FrameKind::Activate => cx.read_plan(usize::from(f.at)),
