@@ -14,8 +14,8 @@ use gx_state::journal::{FullLog, Journal, MarkHandle};
 use gx_state::rng::ChanceSource;
 
 use crate::control::admit::combat_tax;
-use crate::control::cast::autopay;
 use crate::control::pay::ABANDON;
+use crate::control::pay::auto::{self, Step};
 use crate::control::spend::{self, Way};
 use crate::control::{
     Ask, Ctx, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError, activate,
@@ -152,30 +152,13 @@ pub(super) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         return cx.set_pc(f.at, lay.pay_pc).map(|()| Flow::Continue);
     }
     cx.pull(gx_view::derive::ViewId::SbaCand)?;
-    let auto = autopay::autopay_on(cx.g);
-    if auto {
-        let t = load_plan(cx, f, lay);
-        let admit = combat_tax(cx);
-        match autopay::try_next_except(cx, seat, &t, activate::Bar::NONE, admit, None)? {
-            autopay::Auto::Pay => return cx.set_pc(f.at, lay.pay_pc).map(|()| Flow::Continue),
-            autopay::Auto::Activate(slot, i) => {
-                return activate::begin_auto(cx, seat, slot, i).map(|()| Flow::Continue);
-            }
-            autopay::Auto::Ask => {
-                let who = (seat, &t.wide(), admit);
-                if let Some(n) = activate::judged_filter(cx, f, who) {
-                    return activate::begin_auto(cx, seat, n.slot, n.ability)
-                        .map(|()| Flow::Continue);
-                }
-            }
-        }
+    let of = (&load_plan(cx, f, lay).wide(), combat_tax(cx));
+    match auto::step(cx, f, seat, of)? {
+        Step::Pay => return cx.set_pc(f.at, lay.pay_pc).map(|()| Flow::Continue),
+        Step::Begun => return Ok(Flow::Continue),
+        Step::Ask => {}
     }
     if activate::try_any_mana_bar(cx, seat, activate::Bar::NONE)? {
-        // Rule 6 of automatic payment: a window of one rule-1 source is not posed.
-        let lone = |cx: &mut Ctx<'_, '_, J, L, G, C>, s: &mut Sink<'_>| window(cx, f, lay, s);
-        if auto && let Some((slot, i)) = autopay::lone::take(cx, seat, lone)? {
-            return activate::begin_auto(cx, seat, slot, i).map(|()| Flow::Continue);
-        }
         return Ok(Flow::Decide(Ask {
             seat,
             answerer: seat,

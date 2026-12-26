@@ -2,7 +2,7 @@
 //! filter's own cost takes from the pool during a payment (CR 601.2g, 605.3a, 118.3a).
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md),
-//! "A source that costs mana, last".
+//! "A source that costs mana".
 //!
 //! [`After::pays`](super::After::pays) counts, and can count one permanent twice: for mana, and
 //! for what the play's own cost or another source takes. The judge does not, so units after
@@ -68,15 +68,6 @@ impl Judged {
     /// The activations left to do once the cost took `take` units from each cell of the pool.
     pub(super) fn steps(&self, take: &[u16; unit::CELLS]) -> Result<u32, Answer> {
         self.used.steps(take)
-    }
-
-    /// The same before this activation: the question without the mana it adds.
-    fn now(&self) -> Result<u32, Answer> {
-        let gone = self.all.bits(|s| s == u16::MAX);
-        self.all.to_do(&Change {
-            gone,
-            ..Change::default()
-        })
     }
 
     /// The first of the [`ways`] to pay the cost of `ab` after which the fewest activations are
@@ -175,46 +166,4 @@ fn kept_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let next = spared(cx, p, f, state, (parent, Some(judge)))?;
     Ok(next.filter(|_| p.nearer))
-}
-
-/// Whether automatic payment gets nearer to its end with filter `f`, which has no limit, activated
-/// now: [`spare`] picks the mana for its cost, and may have to pick other mana than the count
-/// thinks of. The activations still to do by the judge's plan have to get fewer, or stay as many
-/// while the count's own units bring it nearer: without that, the same step would be taken again
-/// and again.
-pub(super) fn ends<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    p: &mut Probe<'_>,
-    (slot, i, cap): (u16, u8, u8),
-    pool: &[u32; unit::CELLS],
-) -> Result<bool, StepError> {
-    // One kind of unit: there is nothing to pick.
-    if pool.iter().filter(|&&c| unit::count(c) > 0).count() < 2 {
-        return Ok(true);
-    }
-    // Engine point (wrong): with other mana to choose from, nothing is activated.
-    if gx_state::mutant::on("autopay-leaves-a-choice-of-mana") {
-        return Ok(false);
-    }
-    let prog = cx.env.derive.prog;
-    let (Some(parent), Some(ab)) = (cx.top(), ability_of(cx.g, &*cx.d, prog, slot, i)) else {
-        return Ok(true);
-    };
-    let Some(judge) = Judged::of(cx, parent, (slot, &ab))? else {
-        return Ok(true);
-    };
-    let (f, state) = ((slot, &ab, cap), (pool, own_cost_admit(cx, slot)?));
-    let take = picked(cx, p, f, state, (parent, Some(&judge)))?;
-    let near = core::mem::replace(&mut p.nearer, true);
-    p.help = None;
-    let Some(take) = take else {
-        return Ok(false);
-    };
-    // Both numbers are from one question. Where either is not known, or both are the same, the
-    // count tells, whose pips owed get fewer.
-    Ok(match (judge.steps(&take), judge.now()) {
-        (Err(Answer::No), _) | (_, Err(Answer::No)) => false,
-        (Ok(n), Ok(now)) => n < now || (n == now && near),
-        _ => near,
-    })
 }

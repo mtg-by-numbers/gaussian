@@ -581,9 +581,6 @@ fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if have < need {
         return Ok(Paid::Fail);
     }
-    if ab.mana && super::chosen::auto_pay(cx, f, ab, l, w)? {
-        return Ok(Paid::On(Flow::Continue));
-    }
     // CR 603.2c, 603.10a: the objects of one part are picked first and move together.
     if k == 0 && several::open(cx, f, (ab, l), w)? {
         return Ok(Paid::On(Flow::Continue));

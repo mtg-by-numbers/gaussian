@@ -133,64 +133,6 @@ pub(crate) fn next<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     Said::of(cx, f, who).pays?.next
 }
 
-/// What automatic payment activates where its rules find no step for the payment of frame `f` though
-/// the judge has a plan of nothing but sources that tap themselves for mana, one at least for a mana
-/// cost (CR 601.2g, 605.3a; #6991): the plan's first step. The rules' own count can miss such a plan. One
-/// with anything else in it (life, damage, an object given up, a counter, a land that stays tapped, a colour
-/// to pick, convoke) is the player's.
-/// Each step taps a source, so this comes to an end.
-#[cold]
-#[inline(never)]
-pub(crate) fn filter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    who: (u8, &WidePips, u128),
-) -> Option<Next> {
-    // Engine point (wrong): what the rules' count misses is left to the player.
-    if gx_state::mutant::on("autopay-filter-left-to-its-count") {
-        return None;
-    }
-    let asked = asked(cx, f, who, Yield::default())?;
-    let way = cx.env.judge.way(&asked).ok()?;
-    let uses = asked.facts().uses;
-    let by = |s: &Step| uses.get(usize::from(s.by));
-    let taps = |u: &Use| {
-        let free = !u.late && !u.leaves && (u.life, u.hurts) == (0, 0);
-        let picks = u.add.n != 0 && u.tag != MANY;
-        u.tap && free && !picks && u.takes.iter().all(|t| t.n == 0)
-    };
-    let steps = way.plan().steps();
-    let paid = steps.iter().filter_map(by).any(|u| u.fee != 0);
-    if !paid || !steps.iter().all(|s| by(s).is_some_and(taps)) {
-        return None;
-    }
-    let first = way.act(0)?;
-    let next = Next {
-        slot: first.slot,
-        ability: first.ability,
-    };
-    // Engine point (wrong): what the judge does not weigh counts as nothing.
-    if !gx_state::mutant::on("autopay-filter-changes-more-than-taps") {
-        let prog = cx.env.derive.prog;
-        for i in 0..steps.len() {
-            let a = way.act(i)?;
-            only_taps(&activate::ability_of(
-                cx.g, &*cx.d, prog, a.slot, a.ability,
-            )?)?;
-        }
-    }
-    Some(next)
-}
-
-/// Whether activating `ab` changes nothing but that its source is tapped and mana moves: its cost is
-/// `{T}`, mana and conditions, and its effect adds mana. A [`Use`] does not say so: a counter taken or
-/// put, or a land that stays tapped, costs the payment nothing.
-fn only_taps(ab: &Ability<'_>) -> Option<()> {
-    let adds = |o: &Op| o.is(Opcode::AddMana) || o.is(Opcode::Ret);
-    let free = ab.tap && ab.costs.iter().all(|l| costs::never_paid(l.kind));
-    (free && ab.effect.targets.is_empty() && ab.effect.ops.iter().all(adds)).then_some(())
-}
-
 /// What the judge says of the payment one window lists for, asked once.
 #[derive(Default)]
 pub(super) struct Said {

@@ -26,9 +26,6 @@ group! {
     /// Of the creatures that the ability's own cost takes, only the first is given: the others
     /// still make mana (wrong, CR 601.2g, 602.2b).
     JudgeGivesOneObjectOfSeveral,
-    /// Automatic payment activates no mana ability without a limit when there is a choice of mana
-    /// to pay for it, and leaves the payment open (wrong, CR 601.2g, 605.3a).
-    AutopayLeavesAChoiceOfMana,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -41,7 +38,6 @@ pub const POINTS: &[(M, &str)] = &[
     (M::JudgeForgetsTheLossInHand, "judge-forgets-the-loss-in-hand"),
     (M::JudgeForgetsTheObjectInHand, "judge-forgets-the-object-in-hand"),
     (M::JudgeGivesOneObjectOfSeveral, "judge-gives-one-object-of-several"),
-    (M::AutopayLeavesAChoiceOfMana, "autopay-leaves-a-choice-of-mana"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -97,11 +93,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2g", "605.3a"],
         &["a-mana-ability-turns-the-mana-the-spell-does-not-need-until-the-spell-is-paid"],
     ),
-    (
-        M::AutopayLeavesAChoiceOfMana,
-        &["601.2g", "605.3a"],
-        &["automatic-payment-turns-the-mana-that-the-spell-does-not-need"],
-    ),
 ];
 
 /// The module each engine point breaks.
@@ -114,5 +105,4 @@ pub const HOMES: &[(M, &str)] = &[
     (M::JudgeForgetsTheLossInHand, "gx-core::control::question::used"),
     (M::JudgeForgetsTheObjectInHand, "gx-core::control::question::used"),
     (M::JudgeGivesOneObjectOfSeveral, "gx-core::control::question::used"),
-    (M::AutopayLeavesAChoiceOfMana, "gx-core::control::activate::filter::judged"),
 ];

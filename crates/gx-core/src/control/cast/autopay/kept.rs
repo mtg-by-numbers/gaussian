@@ -32,7 +32,7 @@ use gx_state::event::{facet, mana as unit};
 use gx_view::derive::{Buffer, CHARS_OUT};
 
 use super::plan::{self, Cand, Yield};
-use super::{Auto, Ctx, FullLog, GameStore, Journal, Pips};
+use super::{Ctx, FullLog, GameStore, Journal, Pips};
 use crate::mana;
 use gx_state::rng::ChanceSource;
 
@@ -153,7 +153,7 @@ pub(super) fn next<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     asked: Asked,
     cells: &[u32; unit::CELLS],
-) -> Option<Auto> {
+) -> Option<(u16, u8)> {
     let k = cx.kept.take()?;
     if k.asked != asked || k.pool != *cells || k.after != Stamp::now(&*cx.d) {
         return None;
@@ -176,5 +176,5 @@ pub(super) fn next<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     };
     let slot = c.key as u16;
     keep(cx, asked, cells, (rest, chosen), (first, ty));
-    Some(Auto::Activate(slot, abil))
+    Some((slot, abil))
 }

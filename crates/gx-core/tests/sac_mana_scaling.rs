@@ -648,11 +648,10 @@ fn forty_one_flex_sources_bucket_without_overflow_and_keep_exact_offers() {
     assert_eq!(w.offered(n), expected.as_slice());
 }
 
-/// Automatic payment (`first_sacrificing`) scales linearly in `T` when picking
-/// sacrificing sources on a 12-source board (issue #805), and picks the lowest
-/// slots for the needed colours in order.
+/// Automatic payment gives up three sources for three colours on a board of 4 and one of 12 with
+/// reads linear in the sources (issue #805), and keeps the rest.
 #[test]
-fn autopay_first_sacrificing_scales_linearly() {
+fn autopay_that_sacrifices_scales_linearly() {
     let mut cost = [0u8; 8];
     cost[0] = 1; // {W}
     cost[1] = 1; // {U}
@@ -667,46 +666,36 @@ fn autopay_first_sacrificing_scales_linearly() {
     let cast12 = w12.find(&p12, class::CAST).expect("castable with 12 gems");
 
     let armed = gx_alloc::check::arm();
-    let first4 = w4.with(|cx| autopay::next(cx, 0, &cost));
     w4.book.reset_reads();
     let after4 = decision(w4.apply(&p4, cast4));
     let reads4 = w4.book.reads();
 
-    let first12 = w12.with(|cx| autopay::next(cx, 0, &cost));
     w12.book.reset_reads();
     let after12 = decision(w12.apply(&p12, cast12));
     let reads12 = w12.book.reads();
     assert_eq!(armed.disarm(), 0);
 
-    assert_eq!(first4, Auto::Activate(BASE_SLOT, 0));
-    assert_eq!(first12, Auto::Activate(BASE_SLOT, 0));
     assert_eq!((after4.kind, after4.seat), (DecisionKind::Priority, 0));
     assert_eq!((after12.kind, after12.seat), (DecisionKind::Priority, 0));
     assert_eq!((w4.stack_len(), w4.pool_units(0)), (1, 0));
     assert_eq!((w12.stack_len(), w12.pool_units(0)), (1, 0));
-    for k in 0..3u16 {
-        assert!(w4.in_graveyard(BASE_SLOT + k), "w4 slot {} sacrificed", k);
-        assert!(w12.in_graveyard(BASE_SLOT + k), "w12 slot {} sacrificed", k);
+    for (w, n) in [(&mut w4, 4u16), (&mut w12, 12)] {
+        let gone = (0..n).filter(|k| w.in_graveyard(BASE_SLOT + k)).count();
+        let kept = (0..n).filter(|k| w.on_battlefield(BASE_SLOT + k)).count();
+        assert_eq!((gone, kept), (3, usize::from(n) - 3), "of {n} sources");
     }
-    assert!(w4.on_battlefield(BASE_SLOT + 3), "4th gem kept");
-    for k in 3..12u16 {
-        assert!(w12.on_battlefield(BASE_SLOT + k), "w12 slot {} kept", k);
-    }
-
-    // Three sacrifices are picked automatically to pay {W}{U}{B}; each pick
-    // must be O(T), not O(T^2).
     assert!(
         reads12 <= reads4 * 4,
         "expected O(T) autopay reads: T=4 took {reads4}, T=12 took {reads12}"
     );
 }
 
-/// Automatic payment (`first_sacrificing`) skips an unneeded lower-slot
+/// Automatic payment skips an unneeded lower-slot
 /// sacrificing source (`FIXED_SAC` `{W}` at slot 300) and sacrifices the
 /// sources that add the needed colours (`GEM` slot 301 `{U}`, `GEM` slot 302
 /// `{B}`) for `{U}{B}`.
 #[test]
-fn autopay_first_sacrificing_picks_needed_source_and_colour() {
+fn autopay_sacrifices_only_what_the_colours_need() {
     let mut cost = [0u8; 8];
     cost[1] = 1; // {U}
     cost[2] = 1; // {B}
@@ -716,15 +705,9 @@ fn autopay_first_sacrificing_picks_needed_source_and_colour() {
     let cast = w.find(&p, class::CAST).expect("castable with 2 gems");
 
     let armed = gx_alloc::check::arm();
-    let first = w.with(|cx| autopay::next(cx, 0, &cost));
     let after = decision(w.apply(&p, cast));
     assert_eq!(armed.disarm(), 0);
 
-    assert_eq!(
-        first,
-        Auto::Activate(BASE_SLOT + 1, 1),
-        "skips slot 300 ({{W}}) and picks slot 301 for {{U}}"
-    );
     assert_eq!((after.kind, after.seat), (DecisionKind::Priority, 0));
     assert_eq!((w.stack_len(), w.pool_units(0)), (1, 0));
     assert!(

@@ -27,8 +27,6 @@ pub(in crate::control) fn worth(met: &activate::Met) -> bool {
 /// one is on the judge is not asked, so that its scenario still tests the walk.
 #[cfg(debug_assertions)]
 const WALK: &[&str] = &[
-    "autopay-sacrifices-before-the-tap",
-    "autopay-spends-an-object-for-any-type",
     "cast-cost-leg-asks-one-walk",
     "coupled-bundle-of-many-skipped",
     "coupled-bundle-pair-first-only",

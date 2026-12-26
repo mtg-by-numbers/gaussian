@@ -12,9 +12,11 @@
 use gx_state::event::{Guard, guard, undo_guard};
 
 use super::log::{Log, Rec};
+use super::loss::{self, Loss};
 use super::*;
+use crate::control::cast::{convoke, delve};
 use crate::control::real::{self, Went};
-use crate::control::{Ask as Asks, activate::unit_pick, spend, stall};
+use crate::control::{Ask as Asks, Flow, activate::unit_pick, spend, stall};
 use crate::legal::{self, Sink, arg_of, class, class_of, code};
 use crate::payment::search::{Ask, LEVELS, Move, Plan, Told, Use as Spends, search_real};
 use crate::payment::table::{Made, Real};
@@ -23,6 +25,8 @@ use crate::payment::table::{Made, Real};
 const LIST: usize = 64;
 /// The code of slot 0 in a list of objects.
 const FIRST: u32 = 16;
+/// Handler runs of a pick list.
+const PICKS: usize = 256;
 
 /// What came of a question.
 #[derive(Clone, Copy, Debug)]
@@ -31,6 +35,8 @@ pub struct Said {
     pub told: Told,
     /// Real steps that were made for it.
     pub made: u32,
+    /// What the abilities take that were left out ([`ask_but`]).
+    pub left: Loss,
 }
 
 /// The payment `of` of `seat` answered by the packed search, with the rules code for the steps that the
@@ -40,13 +46,25 @@ pub fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     of: Of,
 ) -> Result<(Said, Option<Way>), Left> {
+    ask_but(cx, seat, of, loss::ALL)
+}
+
+/// [`ask`] of the mana abilities alone that take no more than `may` says.
+pub fn ask_but<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    of: Of,
+    may: Loss,
+) -> Result<(Said, Option<Way>), Left> {
     let mut b = Board::NONE;
     fill(cx, seat, of, &mut b)?;
+    let left = loss::leave(cx, &mut b, may);
     let said = real::within(cx, |cx| {
         let mut steps = Steps {
             cx,
             seat,
             of,
+            may,
             total: (b.total, b.admit),
             way: [Log::start(&b); 1 + LEVELS as usize],
             at: 0,
@@ -67,7 +85,7 @@ pub fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let yes = told.answer == crate::payment::search::Answer::Yes;
         let way = if yes { steps.finish(&plan)? } else { None };
         let made = steps.made;
-        Ok((Said { told, made }, way))
+        Ok((Said { told, made, left }, way))
     });
     Ok(said?)
 }
@@ -115,11 +133,92 @@ impl Way {
     }
 }
 
+/// Has the objects help to pay in the window of frame `f` that `way` names for it (CR 702.51a, 702.126a),
+/// and exiles the cards that it names for delve (CR 702.66a). False where the rules code refuses it.
+pub fn help<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+    way: &Way,
+) -> Result<bool, StepError> {
+    let some = |s: &[u32; SLOT_WORDS]| s.iter().any(|&w| w != 0);
+    if some(&way.help) {
+        let opened = convoke::answer(cx, f, seat, code(class::CHOOSE, convoke::OPEN));
+        if !picks(cx, f, opened, way.help)? {
+            return Ok(false);
+        }
+    }
+    if some(&way.delve) {
+        let opened = delve::answer(cx, f, seat, code(class::CHOOSE, delve::OPEN));
+        return picks(cx, f, opened, way.delve);
+    }
+    Ok(true)
+}
+
+/// Answers the pick list that `opened` above frame `f` with the objects `set`, as far as it has them.
+fn picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    opened: Result<(), StepError>,
+    mut set: [u32; SLOT_WORDS],
+) -> Result<bool, StepError> {
+    match opened {
+        Err(StepError::OutOfRange) => return Ok(false),
+        r => r?,
+    }
+    for _ in 0..PICKS {
+        let top = cx.top().ok_or(StepError::NoGame)?;
+        if top.at == f.at {
+            return Ok(true);
+        }
+        match crate::control::dispatch(cx, top)? {
+            Flow::Continue => {}
+            Flow::Over | Flow::Halt(_) => return Ok(false),
+            Flow::Decide(ask) => {
+                let mut buf = [0u32; LIST];
+                let mut sink = Sink::head(&mut buf);
+                legal::try_enumerate(cx, top, ask.kind, &mut sink)?;
+                let n = (sink.count() as usize).min(LIST);
+                let list = buf.get(..n).unwrap_or(&[]);
+                let Some(c) = named(&mut set, list).or_else(|| ended(list)) else {
+                    return Ok(false);
+                };
+                if !real::answer(cx, top, ask, c)? {
+                    return Ok(false);
+                }
+            }
+        }
+    }
+    Ok(false)
+}
+
+/// The first entry of `list` that names an object of `set`, which is taken off; the end of the list
+/// once none is left there.
+pub(super) fn named(set: &mut [u32; SLOT_WORDS], list: &[u32]) -> Option<u32> {
+    if set.iter().all(|&w| w == 0) {
+        return ended(list);
+    }
+    let slot = |c: u32| u16::try_from(arg_of(c).checked_sub(FIRST)?).ok();
+    let mine =
+        |c: &&u32| class_of(**c) == class::CHOOSE && slot(**c).is_some_and(|s| hand::has(set, s));
+    let c = *list.iter().find(mine)?;
+    let s = slot(c)?;
+    *set.get_mut(usize::from(s) / 32)? &= !(1 << (s % 32));
+    Some(c)
+}
+
+/// The entry of `list` that ends it.
+fn ended(list: &[u32]) -> Option<u32> {
+    list.iter().find(|&&c| class_of(c) == class::DONE).copied()
+}
+
 /// The real steps of a question.
 struct Steps<'c, 'a, 'e, J, L: ?Sized, G: GameStore, C> {
     cx: &'c mut Ctx<'a, 'e, J, L, G, C>,
     seat: u8,
     of: Of,
+    /// What a step may take.
+    may: Loss,
     /// The total as it was locked, and the mana it admits.
     total: (Pips, u128),
     /// The way to the board before each open step, and to the one that stands.
@@ -217,6 +316,7 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Steps<'_, '
         if fill(self.cx, self.seat, self.of, to).is_err() {
             return Ok(Made::Unseen);
         }
+        loss::leave(self.cx, to, self.may);
         (to.total, to.admit) = self.total;
         let Some(at) = self
             .way

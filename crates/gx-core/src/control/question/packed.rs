@@ -26,6 +26,7 @@ use steady::by;
 #[cfg(debug_assertions)]
 pub mod held;
 mod log;
+pub mod loss;
 pub mod steps;
 
 /// The payment that is asked about.
@@ -123,6 +124,18 @@ fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     a.spares = true;
     cx.pull(ViewId::Chars)?;
     let (code, way, symbols) = match of {
+        // The cost to attack or to block is mana alone (CR 508.1h, 509.1d).
+        Of::Window(f)
+            if matches!(
+                f.kind,
+                FrameKind::DeclareAttackers | FrameKind::DeclareBlockers
+            ) =>
+        {
+            a.in_hand = false;
+            a.q.total = super::super::combat::owed(cx, f).1;
+            a.q.admit = super::super::admit::combat_tax(cx);
+            return Ok((a, None));
+        }
         Of::Window(f) => {
             a.in_hand = false;
             a.q.total = cx.read_plan(usize::from(f.at)).saturating_pips();

@@ -193,38 +193,6 @@ pub(crate) fn surely<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     }))
 }
 
-/// Whether a window that nothing is kept for surely lists two answers or more, whatever the judge says:
-/// sources with one plain ability and no other use, whose mana can only help, and, where `generic` mana
-/// is due, the choice of who helps, if one of `helps` is no source.
-#[inline(never)]
-pub(crate) fn two_stay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    mut helps: Helps,
-    generic: bool,
-) -> Result<bool, StepError> {
-    let (mut memo, mut others, mut n) = (plain::Memo::new(), Eats::default(), 0u8);
-    walk(cx, seat, true, true, |cx, slot, want| {
-        let prog = cx.env.derive.prog;
-        let lone = want.is_power_of_two() && helps.take(slot) == 0;
-        let at = plain::face_of(cx.g, &*cx.d, prog, slot);
-        let flags = chars::flags_at(cx.d.view().chars, usize::from(slot));
-        let i = want.trailing_zeros() as u8;
-        if let Some((card, face)) = at.filter(|_| lone && flags & chars::ch_flag::LOST_ALL == 0)
-            && pay::can_tap(cx, slot)
-            && let PlainLookup::Word(_) = lookup_plain(cx, seat, (card, face, i), true, &mut memo)
-        {
-            n = (n + 1).min(2);
-        } else {
-            note_all(cx, slot, want, &mut others);
-        }
-        Ok(others.objs == 0)
-    })?;
-    let mut left = helps.rows.iter().take(helps.n);
-    let help = generic && left.any(|r| r.1 >> GENERIC & 1 != 0);
-    Ok(n + u8::from(help) >= 2 && others.objs == 0)
-}
-
 /// Takes `n` units out of the cell `c`, which has them.
 fn less(c: &mut u32, n: u16) {
     *c = c.saturating_sub(u32::from(n) << 16);

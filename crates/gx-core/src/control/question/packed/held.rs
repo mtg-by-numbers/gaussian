@@ -8,9 +8,8 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "Packed rows".
 
-use super::steps::{Way, spends};
+use super::steps::{Way, help, named, spends};
 use super::*;
-use crate::control::cast::{convoke, delve};
 use crate::control::{Ask as Asks, DecisionKind, Flow, pay, real};
 use crate::legal::{self, Sink, class, class_of, code};
 
@@ -20,8 +19,6 @@ const ANSWERS: usize = 24;
 const LIST: usize = 64;
 /// Handler runs of a play.
 const RUNS: usize = 400;
-/// The code of slot 0 in a list of objects.
-const FIRST: u32 = 16;
 
 /// The answers of one run to what the plan does not say, and how many there were for each.
 #[derive(Clone, Copy, Debug, Default)]
@@ -109,8 +106,6 @@ pub fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     script: &mut Script,
 ) -> Result<End, StepError> {
     let mut hints = way.map_or(Hints::NONE, |way| Hints {
-        help: way.help,
-        delve: way.delve,
         own: way.own,
         way: Some(way),
     });
@@ -146,8 +141,8 @@ fn go<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if stops {
                 return Ok(End::Window(top));
             }
-            if hints.way.is_some() {
-                if let Some(e) = at_window(cx, top, hints)? {
+            if let Some(way) = hints.way {
+                if let Some(e) = at_window(cx, top, way)? {
                     return Ok(e);
                 }
                 continue;
@@ -189,29 +184,15 @@ fn place_of(f: FrameRef) -> (bool, bool) {
     }
 }
 
-/// Answers the mana window of frame `f`: help and delve, then the end of it.
+/// Answers the mana window of frame `f` as `way` has it.
 fn at_window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-    hints: &mut Hints<'_>,
+    way: &Way,
 ) -> Result<Option<End>, StepError> {
     let seat = pay::payer(cx, f);
-    let some = |s: &[u32; SLOT_WORDS]| s.iter().any(|&w| w != 0);
-    if some(&hints.help) {
-        return Ok(
-            match convoke::answer(cx, f, seat, code(class::CHOOSE, convoke::OPEN)) {
-                Ok(()) => None,
-                Err(_) => Some(End::Unlisted("help")),
-            },
-        );
-    }
-    if some(&hints.delve) {
-        return Ok(
-            match delve::answer(cx, f, seat, code(class::CHOOSE, delve::OPEN)) {
-                Ok(()) => None,
-                Err(_) => Some(End::Unlisted("delve")),
-            },
-        );
+    if !help(cx, f, seat, way)? {
+        return Ok(Some(End::Unlisted("help or delve")));
     }
     if !pay::pool_pays(cx, f, seat)? {
         return Ok(Some(End::Unlisted("the mana")));
@@ -222,16 +203,12 @@ fn at_window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// What the plan has for the play, less what was named.
 struct Hints<'w> {
-    help: [u32; SLOT_WORDS],
-    delve: [u32; SLOT_WORDS],
     own: [u32; SLOT_WORDS],
     way: Option<&'w Way>,
 }
 
 impl Hints<'_> {
     const NONE: Self = Self {
-        help: [0; SLOT_WORDS],
-        delve: [0; SLOT_WORDS],
         own: [0; SLOT_WORDS],
         way: None,
     };
@@ -264,40 +241,9 @@ impl Hints<'_> {
             return Ok(named.or(list.first().copied()));
         }
         let costs = cast && of.pc == cast::stage::COSTS || act && of.pc == activate::stage::COSTS;
-        let sets = match of.pc {
-            _ if costs => &mut self.own,
-            cast::stage::MANA if cast && self.help.iter().any(|&w| w != 0) => &mut self.help,
-            cast::stage::MANA if cast => &mut self.delve,
-            _ => return Ok(list.get(script.next(list.len())).copied()),
-        };
-        if let Some(c) = named(sets, list) {
+        if costs && let Some(c) = named(&mut self.own, list) {
             return Ok(Some(c));
-        }
-        if of.pc == cast::stage::MANA && cast {
-            // The rest cannot help any more.
-            *sets = [0; SLOT_WORDS];
-            return Ok(done(list));
         }
         Ok(list.get(script.next(list.len())).copied())
     }
-}
-
-/// The first entry of `list` that names an object of `sets`, which is taken off; the end of the list
-/// once none is left there.
-fn named(sets: &mut [u32; SLOT_WORDS], list: &[u32]) -> Option<u32> {
-    if sets.iter().all(|&w| w == 0) {
-        return done(list);
-    }
-    let slot = |c: u32| u16::try_from(legal::arg_of(c).checked_sub(FIRST)?).ok();
-    let mine =
-        |c: &&u32| class_of(**c) == class::CHOOSE && slot(**c).is_some_and(|s| hand::has(sets, s));
-    let c = *list.iter().find(mine)?;
-    let s = slot(c)?;
-    *sets.get_mut(usize::from(s) / 32)? &= !(1 << (s % 32));
-    Some(c)
-}
-
-/// The entry of `list` that ends it.
-fn done(list: &[u32]) -> Option<u32> {
-    list.iter().find(|&&c| class_of(c) == class::DONE).copied()
 }
