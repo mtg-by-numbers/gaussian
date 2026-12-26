@@ -222,11 +222,21 @@ fn batch_if(then: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), R
         return super::sacrifice::move_this_way(&gx_ir::filter::ObjSet::Union(sets), *dest, c, t);
     }
     if t.batched {
+        let prev = core::mem::replace(&mut t.dedup_seats, true);
+        if !prev {
+            t.batch_seats.clear();
+        }
         let mark = t.next;
-        for x in then {
+        let res: Result<(), Refusal> = then.iter().try_for_each(|x| {
             super::line(x, c, t)?;
             t.release(mark, c);
+            Ok(())
+        });
+        t.dedup_seats = prev;
+        if !prev {
+            t.batch_seats.clear();
         }
+        res?;
     } else if let Some((is_draw, arms)) = draw_or_mill_union(then) {
         union_draw_or_mill(is_draw, &arms, c, t)?;
     } else {
@@ -239,17 +249,19 @@ fn batch_if(then: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), R
             t.lines.push("BATCH_OPEN".into());
         }
         t.batched = true;
+        t.dedup_seats = true;
         t.batch_ones.clear();
         t.batch_seats.clear();
         t.batch_zone_skip = batch_ones_of(then);
         t.after_batch.clear();
         let mark = t.next;
-        let res = then.iter().try_for_each(|x| {
+        let res: Result<(), Refusal> = then.iter().try_for_each(|x| {
             act(x, c, t)?;
             t.release(mark, c);
             Ok(())
         });
         t.batched = false;
+        t.dedup_seats = false;
         t.batch_ones.clear();
         t.batch_seats.clear();
         t.batch_zone_skip.clear();

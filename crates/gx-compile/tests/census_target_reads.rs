@@ -441,6 +441,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::Draw(p, n)
         | Effect::GainLife(p, n)
         | Effect::LoseLife(p, n)
+        | Effect::SetLife(p, n)
         | Effect::Mill(p, n)
         | Effect::PutPlayerCounters {
             players: p,

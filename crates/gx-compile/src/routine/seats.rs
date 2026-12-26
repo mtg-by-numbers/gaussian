@@ -74,6 +74,7 @@ fn scan_union(arms: &[Effect], targets: &[Target], multi: &mut usize, player_arm
             }
             Effect::GainLife(p, _)
             | Effect::LoseLife(p, _)
+            | Effect::SetLife(p, _)
             | Effect::Draw(p, _)
             | Effect::Mill(p, _)
             | Effect::PutPlayerCounters { players: p, .. }
@@ -172,7 +173,7 @@ pub(super) fn target_arm(
     op: impl Fn(&str) -> String,
 ) -> Result<(), Refusal> {
     let me = PlayerRef::Target(i);
-    if !names_player(i, t.targets) {
+    if !t.dedup_seats || !names_player(i, t.targets) {
         return one_obj(ObjRef::Target(i), true, false, t, op);
     }
     if t.batch_seats.contains(&me) {
@@ -208,11 +209,11 @@ pub(super) fn each_seat(
 ) -> Result<(), Refusal> {
     let code = match p {
         PlayerSet::One(r) => {
-            if t.batched && t.batch_seats.contains(r) {
+            if t.dedup_seats && t.batch_seats.contains(r) {
                 return Ok(());
             }
             let s = player(r, t)?;
-            let (skips, k) = if t.batched {
+            let (skips, k) = if t.dedup_seats {
                 seat_skips(*r, &s, t)?
             } else {
                 (Vec::new(), None)
@@ -282,11 +283,15 @@ fn except_seat(
     Ok(())
 }
 
-/// Whether `e` is one of the four instructions [`super::seat_line`] emits for
-/// each seat: a draw, a mill, a life gain or a life loss.
+/// Whether `e` is one of the five instructions [`super::seat_line`] emits for
+/// each seat: a draw, a mill, a life gain, a life loss or a life-total set.
 pub(super) fn is_seat_line(e: &Effect) -> bool {
     matches!(
         e,
-        Effect::Draw(..) | Effect::Mill(..) | Effect::GainLife(..) | Effect::LoseLife(..)
+        Effect::Draw(..)
+            | Effect::Mill(..)
+            | Effect::GainLife(..)
+            | Effect::LoseLife(..)
+            | Effect::SetLife(..)
     )
 }

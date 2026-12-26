@@ -108,6 +108,9 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
         t.after_batch.clear();
         return Err("engine:library read after a batched shuffle".into());
     }
+    if batch || outer {
+        unflushed(t.lines.get(head + 1..).unwrap_or_default(), s, outer)?;
+    }
     if hoist > 0 {
         super::dest::defer_all_seats(x.seats == Seats::All, t);
     }
@@ -137,8 +140,8 @@ fn trailing_shuffles(x: &ForEach) -> usize {
         .count()
 }
 
-/// The body creates or moves objects, so the seats' actions are one
-/// simultaneous step (CR 101.4).
+/// The body creates or moves objects, or sets life totals, so the seats'
+/// actions are one simultaneous step (CR 101.4, 608.2h).
 fn makes_or_moves(e: &Effect) -> bool {
     matches!(
         e,
@@ -148,7 +151,31 @@ fn makes_or_moves(e: &Effect) -> bool {
             | Effect::PutAttached { .. }
             | Effect::Move(..)
             | Effect::PutOntoBattlefieldWithCounters { .. }
+            | Effect::SetLife(..)
     )
+}
+
+/// Refuses a loop body in an open batch (its lines, for the seat in `s`) that
+/// reads what the batch has not written yet: a draw or mill takes the top of a
+/// library (CR 121.2), and a set life total is a change from the one it reads
+/// (CR 119.5), so it stands alone and once for each seat.
+fn unflushed(body: &[String], s: u8, outer: bool) -> Result<(), Refusal> {
+    let n = |ops: &[&str]| {
+        let hit = |l: &&String| l.split(' ').next().is_some_and(|op| ops.contains(&op));
+        body.iter().filter(hit).count()
+    };
+    if n(&["DRAW", "MILL"]) > 0 {
+        return Err("engine:for each player batch draw or mill".into());
+    }
+    let own = format!("SET_LIFE r{s},");
+    let after = body.iter().skip_while(|l| !l.starts_with(&own));
+    let alone = n(&["SET_LIFE", "GAIN_LIFE", "LOSE_LIFE", "DEAL_DAMAGE"]) == 1
+        && body.iter().any(|l| l.starts_with(&own))
+        && !after.into_iter().any(|l| l.starts_with("NEXT"));
+    if n(&["SET_LIFE"]) > 0 && (outer || !alone) {
+        return Err("engine:set life beside another change in a batch".into());
+    }
+    Ok(())
 }
 
 /// `p` with the loop's bound player `k` read from register `r`.
@@ -288,6 +315,7 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
         Effect::Mill(p, n) => Effect::Mill(set(p, k, r), number(n, k, r)),
         Effect::GainLife(p, n) => Effect::GainLife(set(p, k, r), number(n, k, r)),
         Effect::LoseLife(p, n) => Effect::LoseLife(set(p, k, r), number(n, k, r)),
+        Effect::SetLife(p, n) => Effect::SetLife(set(p, k, r), number(n, k, r)),
         Effect::PutPlayerCounters {
             players,
             counter,

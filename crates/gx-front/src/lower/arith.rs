@@ -52,6 +52,7 @@ pub const KINDS: &[&str] = &[
     "Rounding::Down",
     "Rounding::Up",
     "Expr::Aggregate",
+    "Expr::AmongPlayers",
     "Aggregation::Maximum",
     "Aggregation::Sum",
     "Aggregation::Minimum",
@@ -141,6 +142,9 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
         k @ ("Multiply" | "Add" | "Subtract") => pair(k, args(v)),
         "Divide" => divide(args(v)),
         "Aggregate" => aggregate(args(v))?,
+        "AmongPlayers" => (super::mostlife::life_extreme(v)
+            == Some((super::mostlife::Extreme::Min, super::mostlife::Scope::All)))
+        .then_some(Ok(Expr::LowestLife))?,
         "Maximum" => maximum_of_most(args(v))?,
         "CountPlayers" if kind(args(v)) == Some("OpponentsAttackedBy") => {
             opponents_attacked(args(args(v)))
