@@ -358,7 +358,16 @@ pub(crate) fn cond_of_ir(k: &C, st: &Subtypes) -> Result<Cond, Refusal> {
     if let Some(row) = early(k, None)? {
         return Ok(row);
     }
-    fold_row(fold(k)?, None, st)
+    match fold(k)? {
+        // `gx-core::trigger::cond::view::holds_view_for` evaluates `cond::SOURCE`
+        // with `counters = true` and `mark` filled (`fills::STATE`; CR 614.1, 615.1).
+        Fold::Source(f) => Ok(Cond {
+            kind: cond::SOURCE,
+            filter: filter::compile_with(&f, Site::Other, st, filter::fills::STATE)?,
+            ..Cond::default()
+        }),
+        other => fold_row(other, None, st),
+    }
 }
 
 /// Whether `k` is exactly the source in the battlefield or the command zone:

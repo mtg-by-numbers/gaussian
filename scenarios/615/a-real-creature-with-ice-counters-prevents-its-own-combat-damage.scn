@@ -1,0 +1,64 @@
+# Card A (Oracle id c5d27469-96e1-44ec-a887-2fc26f9e10d3) enters with three ice
+# counters, has defender and prevents all combat damage it would deal while it
+# has an ice counter, and removes an ice counter whenever it blocks (CR 615.1,
+# 611.3a). Once all ice counters are gone, it loses defender and deals combat
+# damage normally.
+scenario a-real-creature-with-ice-counters-prevents-its-own-combat-damage
+cites 615.1 611.3a
+source cr-rule 615.1
+seats 2
+format duel
+tag replace combat damage counters oracle
+def "Card A" oracle c5d27469-96e1-44ec-a887-2fc26f9e10d3
+def "Card B" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 hand "Card A" as @beast
+card p2 battlefield "Card B" as @attacker
+mana p1 {2}{W}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @beast
+p1 pass
+p2 pass
+
+[expect]
+has-keyword @beast defender
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack @attacker p1
+p2 pass
+p1 pass
+p1 block @beast @attacker
+p2 pass-to p2 main2
+
+[expect]
+zone @attacker battlefield
+damage @attacker 0
+damage @beast 2
+has-keyword @beast defender
+
+[actions]
+p2 pass-to p1 main1
+p1 op REMOVE_COUNTERS @beast ice 2
+
+[expect]
+not-keyword @beast defender
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @beast p2
+p1 pass-to p1 main2
+
+[expect]
+life p2 13

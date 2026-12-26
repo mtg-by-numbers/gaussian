@@ -1,0 +1,44 @@
+# Card A (Oracle id 38e9ad30-4bbf-4b58-8bb2-47520ce351a3) triggers whenever it
+# blocks to prevent all combat damage that would be dealt to and dealt by it
+# this turn (CR 615.1, 615.3). Noncombat damage is not prevented.
+scenario a-real-blocker-prevents-combat-damage-to-and-by-itself
+cites 615.1 615.3
+source cr-rule 615.1
+seats 2
+format duel
+tag replace combat damage oracle
+def "Card A" oracle 38e9ad30-4bbf-4b58-8bb2-47520ce351a3
+def "Card B" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Card A" as @goblin
+card p2 battlefield "Card B" as @attacker
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack @attacker p1
+p2 pass
+p1 pass
+p1 block @goblin @attacker
+p2 pass
+p1 pass
+p2 pass-to p2 main2
+
+[expect]
+zone @goblin battlefield
+zone @attacker battlefield
+damage @goblin 0
+damage @attacker 0
+
+[actions]
+p2 op DEAL_DAMAGE @attacker @goblin 1
+p2 pass
+
+[expect]
+zone @goblin graveyard

@@ -629,6 +629,12 @@ fn split_list(x: &Value, then: &[Value], otherwise: &Value) -> Result<Vec<Abilit
     let mut out = Vec::with_capacity(then.len() + else_items.len());
     for (items, invert) in [(then, false), (else_items, true)] {
         for one in items {
+            if kind(one) == Some("Replacement")
+                && let Some(r) = super::replace_counter::when_one(c, one, invert)
+            {
+                out.push(r?);
+                continue;
+            }
             if kind(one) != Some("Static") {
                 return Err(format!("Ability::{}", kind(one).unwrap_or("?")));
             }

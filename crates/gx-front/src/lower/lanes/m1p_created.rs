@@ -107,7 +107,13 @@ fn change(a: &Value) -> Option<&Value> {
 /// The object a `SameObject` filter names, lowered as a reference (CR 400.7:
 /// the engine keys the row to that incarnation); `None` for any other filter.
 fn same_object(f: &Value) -> Option<Result<ObjSet, Refusal>> {
-    (kind(f) == Some("SameObject")).then(|| filter::obj_ref(args(f)).map(ObjSet::One))
+    (kind(f) == Some("SameObject")).then(|| {
+        if kind(args(f)) == Some("EventSubject") && crate::lower::evsubj::own_event() {
+            Ok(ObjSet::One(ObjRef::Source))
+        } else {
+            filter::obj_ref(args(f)).map(ObjSet::One)
+        }
+    })
 }
 
 /// A replacement for the rest of the turn: it (or a matching permanent) is
@@ -287,11 +293,39 @@ pub(crate) fn multi(a: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
     )
 }
 
+/// The object(s) named symmetrically on both sides of an `Either` "to and by"
+/// damage-prevention replacement: one `SameObject(Target | Source)` (or
+/// `SameObject(EventSubject)` inside a trigger whose subject is the source),
+/// or an `InSet` whose members are each such a single object (e.g. spread
+/// multi-target `Targets(0)`).
+fn either_objects(f: &Value) -> Option<Vec<ObjRef>> {
+    let keep = |o: ObjRef| matches!(o, ObjRef::Target(_) | ObjRef::Source).then_some(o);
+    if let Some(one) = same_object(f) {
+        return match one.ok()? {
+            ObjSet::One(o) => keep(o).map(|o| vec![o]),
+            _ => None,
+        };
+    }
+    if kind(f) == Some("InSet") {
+        let mut sets = Vec::new();
+        filter::set_list(args(f), &mut sets).ok()?;
+        let objs: Option<Vec<ObjRef>> = sets
+            .into_iter()
+            .map(|s| match s {
+                ObjSet::One(o) => keep(o),
+                _ => None,
+            })
+            .collect();
+        return objs.filter(|v| !v.is_empty());
+    }
+    None
+}
+
 /// "Prevent all [combat] damage that would be dealt to and dealt by [target
-/// creature | this creature] this turn" (CR 615.1, 615.3, 510.2, 611.2c,
-/// 400.7): an `Either` of two `Damage` arms over the same `SameObject(Target)`
-/// or `SameObject(Source)` lowers to [`Effect::PreventToObject`] (to it) and
-/// [`Effect::CreateShield`] (by it).
+/// creature(s) | this creature] this turn" (CR 615.1, 615.3, 510.2, 611.2c,
+/// 400.7): an `Either` of two `Damage` arms over the same `SameObject` or
+/// `InSet` lowers to [`Effect::PreventToObject`] (to each) and
+/// [`Effect::CreateShield`] (by each).
 fn either(a: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
     if field(a, "duration").str() != Some("EndOfTurn")
         || field(a, "limit").str() != Some("UntilExpired")
@@ -308,32 +342,30 @@ fn either(a: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
         (Some("Any"), None) => (y, x),
         _ => return None,
     };
-    let combat_only = match field(to, "kind").str() {
-        Some("Combat") => true,
-        Some("Any") => false,
-        _ => return None,
-    };
+    let combat_only = combat_only(to)?;
     if !damage_plain(to)
         || !damage_plain(by)
         || field(to, "kind") != field(by, "kind")
-        || field(to, "source_kind").str() != Some("Any")
-        || kind(field(to, "sources")) != Some("Any")
+        || !any_sources(to)
         || !matches!(field(by, "source_kind").str(), Some("Permanent" | "Any"))
     {
         return None;
     }
-    let obj_of = |f: &Value| (kind(f) == Some("SameObject")).then(|| filter::obj_ref(args(f)).ok()).flatten();
-    let obj = obj_of(field(field(to, "recipients"), "Objects"))?;
-    if !matches!(obj, ObjRef::Target(_) | ObjRef::Source) || obj_of(field(by, "sources")) != Some(obj) {
+    let objs = either_objects(field(field(to, "recipients"), "Objects"))?;
+    if either_objects(field(by, "sources")) != Some(objs.clone()) {
         return None;
     }
+    let (to_set, by_sources) = match objs.as_slice() {
+        [one] => (ObjSet::One(*one), Filter::SameObject(*one)),
+        many => (
+            ObjSet::Union(many.iter().map(|&o| ObjSet::One(o)).collect()),
+            Filter::AnyOf(many.iter().map(|&o| Filter::SameObject(o)).collect()),
+        ),
+    };
     Some(Ok(vec![
-        Effect::PreventToObject(Box::new(PreventToObject {
-            set: ObjSet::One(obj),
-            combat_only,
-        })),
+        prevent_to_object(to_set, combat_only),
         Effect::CreateShield(Box::new(CreatedShield {
-            sources: Filter::SameObject(obj),
+            sources: by_sources,
             combat_only,
             gain_prevented: false,
         })),

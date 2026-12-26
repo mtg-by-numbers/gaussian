@@ -225,13 +225,30 @@ fn every_other_shape_keeps_its_refusal() {
             &to_graveyard("null", SELF),
             &[REVEAL.to_string(), exile.clone()],
         ),
-        // Exile of any card, not the instant and sorcery set.
-        replacement_ability("Battlefield", &to_graveyard("null", any_creature), &[exile]),
+        // Moving to a destination other than exile stays refused.
+        replacement_ability(
+            "Battlefield",
+            &to_graveyard("null", any_creature),
+            &[effect(r#"{"SetDestination":"Hand"}"#)],
+        ),
     ];
     for a in &others {
         let err = ability::ability(a).expect_err("refused");
         assert!(!err.is_empty(), "{a:?}");
     }
+    // General card/permanent filters going to a graveyard from anywhere lower to
+    // `Repl::ToGraveyardInstead` (CR 614.1a).
+    assert_eq!(
+        ability::ability(&replacement_ability(
+            "Battlefield",
+            &to_graveyard("null", any_creature),
+            &[exile],
+        )),
+        Ok(Ability::Replacement(Repl::ToGraveyardInstead {
+            objects: Filter::Type(CardType::Creature),
+            to: Destination::Exile,
+        }))
+    );
 }
 
 /// CR 614.1a, 614.6: `ReplacementEvent::Either` of an opponent-owned nontoken
@@ -277,7 +294,7 @@ fn the_either_opponent_creature_exile_lowers() {
     // One supported leg beside one unsupported leg must refuse the whole Either.
     let exile = effect(r#"{"SetDestination":"Exile"}"#);
     let good = to_graveyard(r#""Battlefield""#, r#"{"kind":"Any"}"#);
-    let bad = to_graveyard("null", r#"{"args":"Creature","kind":"CardType"}"#);
+    let bad = to_graveyard(r#""Hand""#, r#"{"args":"Creature","kind":"CardType"}"#);
     let partial = replacement_ability("Battlefield", &format!(r#"{{"Either":[{good},{bad}]}}"#), &[exile]);
     assert!(replace::abilities(&partial).is_none());
     assert!(ability::ability(&partial).is_err());

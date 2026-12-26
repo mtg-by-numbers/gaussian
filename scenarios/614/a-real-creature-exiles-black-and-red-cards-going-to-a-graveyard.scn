@@ -1,0 +1,39 @@
+# Card A (Oracle id 810d3afe-c644-444f-a4d9-88b323f0b581) exiles any black or
+# red permanent, spell, or card not on the battlefield that would be put into a
+# graveyard instead (CR 614.1a). A black creature destroyed on the battlefield
+# and a red instant resolving from the stack both go to exile, while a green
+# creature destroyed on the battlefield still goes to its owner's graveyard.
+scenario a-real-creature-exiles-black-and-red-cards-going-to-a-graveyard
+cites 614.1a 614.6
+source cr-rule 614.1a
+seats 2
+format duel
+tag replacement oracle
+def "Card A" oracle 810d3afe-c644-444f-a4d9-88b323f0b581
+def "Card B" oracle 1e775053-ab50-4cf7-8eef-e19a6eb79e1b
+def "Card C" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Card D" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 battlefield "Card A" as @warden
+card p2 battlefield "Card B" as @dark
+card p2 battlefield "Card C" as @green
+card p2 hand "Card D" as @redspell
+mana p2 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @redspell target p1
+p2 pass
+p1 pass
+p2 op DESTROY @dark
+p2 op DESTROY @green
+
+[expect]
+life p1 18
+zone @redspell exile
+zone @dark exile
+zone @green graveyard
