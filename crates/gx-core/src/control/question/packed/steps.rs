@@ -581,7 +581,13 @@ fn part<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             cx,
             seat,
             at,
-            &mut |cx, top, ask| says.say(cx, top, ask),
+            &mut |cx, top, ask| match ask {
+                Some(ask) => says.say(cx, top, ask),
+                None => {
+                    let paid = activate::pay_with(cx, top, log.pays(i as u8))?;
+                    Ok(paid.then_some(0))
+                }
+            },
             inside,
         )?;
         if rec.way.is_some() {
@@ -682,12 +688,8 @@ impl<'r> Says<'r> {
         &mut self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         top: FrameRef,
-        ask: Option<Asks>,
+        ask: Asks,
     ) -> Result<Option<u32>, StepError> {
-        let Some(ask) = ask else {
-            let paid = activate::pay_with(cx, top, self.log.pays(self.i))?;
-            return Ok(paid.then_some(0));
-        };
         let mut buf = [0u32; LIST];
         let mut sink = Sink::head(&mut buf);
         legal::try_enumerate(cx, top, ask.kind, &mut sink)?;
