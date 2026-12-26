@@ -397,6 +397,7 @@ impl<G: Layout> Game<G> {
             plan = Some(info.1);
             if let Some(c) = auto_step_code(info.4, &legal) {
                 let c = self.order_mana_pick(seat, &info.1, &legal, c, avoid)?;
+                let c = self.spare_later_colours(seat, &info.1, &legal, c, avoid)?;
                 return self.send(seat, c, Kind::Pay);
             }
             if self.try_window_helper(seat, &info, &legal, tried, (avoid, strict))? {

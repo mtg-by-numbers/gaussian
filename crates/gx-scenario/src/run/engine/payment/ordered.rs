@@ -321,6 +321,48 @@ impl<G: Layout> Game<G> {
         Ok(fb.or(alt).unwrap_or(pick))
     }
 
+    /// Swaps `pick` for a source as good that adds no colour the case's later costs name
+    /// (`flex_later`) and too few sources are left for, when there is one: the generic part of
+    /// this cost takes the others (CR 601.2g leaves the player to choose).
+    pub(super) fn spare_later_colours(
+        &mut self,
+        seat: u8,
+        plan: &Pips,
+        legal: &[u32],
+        pick: u32,
+        avoid: &[u16],
+    ) -> Result<u32, Refusal> {
+        let need = self.flex_later;
+        if need[..unit::TYPES - 1].iter().all(|&n| n == 0) {
+            return Ok(pick);
+        }
+        let mut sources: Vec<(u16, u8)> = Vec::new();
+        for &c in legal.iter().filter(|&&c| class_of(c) == class::MANA) {
+            let (slot, i) = activate::split(arg_of(c));
+            let Some((_, all, _)) = self.mana_ability(slot, i) else {
+                continue;
+            };
+            match sources.iter_mut().find(|(s, _)| *s == slot) {
+                Some((_, m)) => *m |= all,
+                None => sources.push((slot, all)),
+            }
+        }
+        let scarce = (0..unit::TYPES - 1)
+            .filter(|&t| {
+                let have = sources.iter().filter(|(_, m)| m & 1 << t != 0).count();
+                need[t] > 0 && have <= need[t] as usize
+            })
+            .fold(0u8, |m, t| m | 1 << t);
+        let mut spare = avoid.to_vec();
+        spare.extend(
+            sources
+                .iter()
+                .filter(|(_, m)| m & scarce != 0)
+                .map(|(s, _)| *s),
+        );
+        self.order_mana_pick(seat, plan, legal, pick, &spare)
+    }
+
     fn mana_ability(&mut self, slot: u16, i: u8) -> Option<(u8, u8, bool)> {
         let at = self.ability_face(usize::from(slot))?;
         let v = gx_view::derive::Buffer::view(&*self.d);

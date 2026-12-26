@@ -218,6 +218,8 @@ impl Driver<'_> {
         let step = self.eng.turn_step();
         let mut avoid = self.future_avoid_slots(at, by);
         avoid.extend(self.held_slots());
+        let later = self.later_pips(at, by);
+        self.eng.set_flex_later(later);
         map_eng(self.eng.pay_window_auto_avoiding(by as u8, &avoid), true)?;
         self.sync_sticky_mana(step)
     }
