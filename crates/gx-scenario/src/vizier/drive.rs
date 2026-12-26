@@ -474,6 +474,7 @@ impl Driver<'_> {
         let before = self.stack_count()?;
         let index = self.printed(source, *ability, producing.as_deref())?;
         let src = self.handle(source)?;
+        let index = self.mode_index(&src, *ability, modes, index);
         let mana = matches!(&src, Arg::Handle(h) if self.eng.is_mana_ability(h, index));
         let prep = self.begin_activation_pay(at, *by, mana)?;
         let made = mana.then(|| self.pool_of(*by)).transpose()?;
@@ -514,14 +515,43 @@ impl Driver<'_> {
         }
         let no_prep = prep.is_none();
         self.finish_or_resolve(at, prep, res_to)?;
-        if let Some(b) = made {
-            self.made_by(*by, source, &b)?;
+        let bind = creating
+            .as_deref()
+            .zip(before_stack)
+            .map(|(a, b)| (a, b, *hold));
+        self.activated((at, *by, source), made, res_to.is_some() && no_prep, bind)
+    }
+
+    /// `index`, or the mana ability of the one mode named: "{W}{W}, {W}{U}, or {U}{U}" is one
+    /// for each to the engine (CR 605.1a).
+    fn mode_index(&mut self, src: &Arg, ability: u32, modes: &[u32], index: u8) -> u8 {
+        let (Arg::Handle(h), &[m]) = (src, modes) else {
+            return index;
+        };
+        if m == 0 || ability == 0 || !self.eng.is_mana_ability(h, index) {
+            return index;
         }
-        if res_to.is_some() && no_prep {
+        let (line, mode) = (ability as usize - 1, m as usize - 1);
+        self.eng.mana_mode(h, line, mode).unwrap_or(index)
+    }
+
+    /// Settles what an activation left: a mana ability's mana gets its source, another one's
+    /// combat runs on, and the alias it creates is bound.
+    fn activated(
+        &mut self,
+        (at, by, source): (usize, usize, &str),
+        made: Option<[u32; 6]>,
+        settles: bool,
+        bind: Option<(&str, Vec<usize>, bool)>,
+    ) -> Result<(), Refusal> {
+        if let Some(b) = made {
+            self.made_by(by, source, &b)?;
+        }
+        if settles {
             self.settle_combat_after_cast(at)?;
         }
-        if let (Some(alias), Some(before)) = (creating, before_stack) {
-            self.bind_activated(alias, &before, *hold)?;
+        if let Some((alias, before, hold)) = bind {
+            self.bind_activated(alias, &before, hold)?;
         }
         Ok(())
     }

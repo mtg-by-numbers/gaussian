@@ -200,6 +200,33 @@ fn the_x_of_an_offered_cost_is_the_number_named() {
     );
 }
 
+/// Adds two mana for a hybrid one: both of one colour, one of each, or both of the other.
+const FILTER_LAND: &str = "e9f5feb2-2c1a-46ce-885a-4f378d7d10af";
+#[test]
+fn a_mode_named_with_a_mana_ability_is_what_it_adds() {
+    if no_cards() {
+        return;
+    }
+    let state = format!("mana A = {{ white: 1 }};\n{}", bf(FILTER_LAND, "land"));
+    for (mode, first, second) in [(1, ("white", 2), None), (2, ("white", 1), Some(("blue", 1)))] {
+        let mut want = vec![
+            format!("A.mana[0].kind = {}", first.0),
+            format!("A.mana[0].amount = {}", first.1),
+        ];
+        if let Some((kind, n)) = second {
+            want.push(format!("A.mana[1].kind = {kind}"));
+            want.push(format!("A.mana[1].amount = {n}"));
+        }
+        holds(
+            &state,
+            &format!(
+                "A activate $land ability printed 2 choosing {{ mode_group 1 = [mode {mode}]; }};"
+            ),
+            &want.iter().map(String::as_str).collect::<Vec<_>>(),
+        );
+    }
+}
+
 /// Its controller makes two piles of the creature cards in their graveyard; an opponent picks the
 /// one that is exiled and the other comes back.
 const TWO_PILES: &str = "b2ae0968-28ed-4ebb-a4e8-69ff6e6a6f1d";

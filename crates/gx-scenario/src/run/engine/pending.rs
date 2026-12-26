@@ -276,6 +276,18 @@ impl CoreEngine {
         }
     }
 
+    /// The mana ability of printed line `line` (from 0) of `handle` that adds the line's mode
+    /// `mode` (from 0), when the line's modes compiled to one mana ability each.
+    pub fn mana_mode(&mut self, handle: &str, line: usize, mode: usize) -> Option<u8> {
+        let at = match &mut self.game {
+            Some(Either::N2(g)) => g.mana_mode(handle, line, mode),
+            Some(Either::N4(g)) => g.mana_mode(handle, line, mode),
+            Some(Either::N8(g)) => g.mana_mode(handle, line, mode),
+            None => None,
+        }?;
+        self.is_mana_ability(handle, at).then_some(at)
+    }
+
     /// Whether `seat` can legally take `probe` on `handle` at the present
     /// `Priority` decision.
     pub fn action_legal_now(
@@ -449,6 +461,19 @@ impl<G: Layout> Game<G> {
             mode,
             seat,
         }))
+    }
+
+    fn mana_mode(&mut self, handle: &str, line: usize, mode: usize) -> Option<u8> {
+        let slot = self.live_slot(handle)?;
+        let (card, face) = self.ability_face(slot)?;
+        let super::Prog::Real(book) = &self.prog else {
+            return None;
+        };
+        let super::oracle::PrintedLine::Line(rows) = book.printed_line(card, face, line)? else {
+            return None;
+        };
+        let at = rows.start + mode;
+        rows.contains(&at).then(|| u8::try_from(at).ok())?
     }
 
     /// What the entry choice `dec` of two answers asks (CR 614.1c).
