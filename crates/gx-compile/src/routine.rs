@@ -292,8 +292,8 @@ pub(crate) struct Text<'s> {
     this_way: sacrifice::ThisWay,
     /// The groups earlier effects acted on that a later one reads ([`affected`]).
     affected: affected::Kept,
-    /// The part of each effect the put compiled next puts on what it makes ([`entering`]).
-    entering: Vec<usize>,
+    /// The part and creature guard of each effect the put compiled next puts on what it makes ([`entering`]).
+    entering: Vec<(usize, bool)>,
     /// The effects whose amount a later `Expr::Performed` reads (`arith`).
     performed: arith::Performed,
     /// The register that says whether the instruction just compiled was

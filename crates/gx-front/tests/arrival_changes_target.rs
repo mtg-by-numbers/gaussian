@@ -90,11 +90,14 @@ fn every_card_whose_permanents_enter_changed_is_listed() {
     assert_eq!(ids, ENTER_CHANGED);
 }
 
-/// CR 611.2e: a one-card return whose separate indefinite effect says what it is enters so.
+/// CR 611.2e, 608.2c: a one-card return whose separate indefinite effect says "if it's a creature"
+/// keeps the creature guard over the returned object (`Returned(0)`), not the dead object.
 #[test]
 fn a_one_card_return_with_a_separate_is_effect_lowers() {
     let Some(t) = text("820052b3-d217-4b30-acc4-fa5af7465e9e") else { return };
     assert!(t.contains("Entering(0)"), "{t}");
+    assert!(t.contains("Is(Returned(0), Type(Creature))"), "{t}");
+    assert!(!t.contains("EventSubject"), "{t}");
 }
 
 /// CR 611.2e, last sentence: a returned card that "becomes" something else stays after entry.
