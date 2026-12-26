@@ -4,7 +4,9 @@
 # register) while the second target stays legal: the spell still resolves, taps
 # the remaining legal target, and draws a card (CR 608.2b). When every chosen
 # target of a second copy leaves before resolution, the spell does not resolve
-# and draws no card.
+# and draws no card. A real sorcery (Oracle id 38e1ab26-95f9-43dd-9bda-13c7d8ba47ea)
+# deals 2 damage to each of a creature and p2: with the creature gone, p2 is still
+# dealt 2 damage.
 scenario a-multi-target-union-batch-acts-on-remaining-legal-target
 cites 608.2b
 source cr-rule 608.2b
@@ -12,15 +14,18 @@ seats 2
 format duel
 tag target resolve oracle
 def "Pin Pair" oracle 47f5ea79-2bf2-4e17-9c6d-e1cbcd9d30d1
+def "Forked Ember" oracle 38e1ab26-95f9-43dd-9bda-13c7d8ba47ea
 def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
 
 [setup]
 card p1 hand "Pin Pair" as @first
 card p1 hand "Pin Pair" as @second
+card p1 hand "Forked Ember" as @ember
 card p2 battlefield "Ash Bear" as @bear1
 card p2 battlefield "Ash Bear" as @bear2
 card p2 battlefield "Ash Bear" as @bear3
-mana p1 {4}{W}{W}
+card p2 battlefield "Ash Bear" as @bear4
+mana p1 {7}{W}{W}{R}
 card p1 library "Ash Bear" x 5
 card p2 library "Ash Bear" x 5
 turn p1 main1
@@ -51,3 +56,16 @@ zone @second graveyard
 zone @bear2 exile
 zone @bear3 exile
 count p1 library 4
+
+[actions]
+p1 cast @ember
+p1 choose target @bear4
+p1 choose target p2
+p1 op EXILE @bear4
+p1 pass
+p2 pass
+
+[expect]
+zone @ember graveyard
+zone @bear4 exile
+life p2 18

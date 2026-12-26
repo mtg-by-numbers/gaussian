@@ -367,7 +367,7 @@ fn each_passing<G: EmitStore + ?Sized>(
     let fixed;
     let cx = if f.reads_meld_partner() || f.reads_source_name() {
         fixed = FilterCx {
-            meld_name: crate::filter_cx::meld_name(g, prog, f, cx.source),
+            meld_name: crate::filter_cx::meld_name(g, v, prog, f, cx.source),
             source_name: crate::filter_cx::source_name(g, v, prog, f, cx.source, 0),
             ..*cx
         };

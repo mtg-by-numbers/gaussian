@@ -2589,7 +2589,7 @@ test, and on `CastCommitted` returns to the `Resolve` frame with no priority.
 | may | the caster may decline: `Choose` offers `DONE` | 608.2g |
 | copy | cast a copy of the card, not the card | 707.12 |
 | any number | one pick list with `DONE` (any number may be none), posed again after each cast over the candidates left, so the caster picks the order: set register `a` keeps the candidates not yet cast and `a + 1` is the list the pick replaces (`cast_flag::ANY`) | 608.2g, 608.2d, 107.1c |
-| instant or sorcery face, permanent face | "cast an instant or sorcery spell" and "cast a creature spell" test the face being cast, not the card: an adventurer creature card is offered as its instant Adventure by the first and never by the second (`cast_flag::SPELL_FACE`, `PERMANENT_FACE`) | 601.3e, 715.3a, 709.3a |
+| instant or sorcery face, permanent face | "cast an instant or sorcery spell" and "cast a creature spell" test the face being cast, not the card: an adventurer creature card is offered as its instant Adventure by the first and never by the second (`cast_flag::INSTANT_FACE`, `SORCERY_FACE`, `PERMANENT_FACE`); a "mana value N or less" beside it is the op's cap, on the same face | 601.3e, 715.3a, 709.3a |
 | mana value cap (operand c) | the resulting spell's mana value is checked at stage 4; above it, rollback | 702.85a, 701.57a |
 
 </details>

@@ -19,7 +19,7 @@ use gx_ir::effect::{Effect, KeywordAct};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerSet, Zone};
 use gx_ir::flow::Cond;
 
-use super::{Text, patch_skips, resolve_obj, skip_hole};
+use super::{Text, arm_hole, patch_arm, resolve_obj};
 use crate::filter::Refusal;
 
 /// The named members of `s`, when it is a battlefield set of exactly the
@@ -252,7 +252,6 @@ pub(super) fn one_obj_ops(
     }
     let o = resolve_obj(oref, t)?;
     let mut skips = Vec::new();
-    let dead_prev_skips = crate::toggle::on("union-batch-dead-prev-skips");
     let mut cmp_reg = None;
     let prevs: Vec<ObjRef> = t
         .batch_ones
@@ -269,13 +268,7 @@ pub(super) fn one_obj_ops(
                 t.lines.push(format!("LOAD r{k}, #0"));
             }
             t.lines.push(format!("EQ r{k}, {o}, {p}"));
-            if dead_prev_skips {
-                skips.push(skip_hole(&mut t.lines, k, true));
-            } else {
-                let hole = t.lines.len();
-                t.lines.push(String::new());
-                skips.push(hole);
-            }
+            skips.push(arm_hole(&mut t.lines, k));
         }
     }
     let need_copy = (moves && needs_target_copy(t, oref)) || (batch_one && !o.starts_with('r'));
@@ -288,15 +281,7 @@ pub(super) fn one_obj_ops(
     };
     emit(&operand, &mut t.lines);
     let after = t.lines.len();
-    if dead_prev_skips {
-        patch_skips(&mut t.lines, &skips, after);
-    } else if let Some(k) = cmp_reg {
-        for &at in &skips {
-            if let Some(l) = t.lines.get_mut(at) {
-                *l = format!("JUMP_IF r{k}, #{after}");
-            }
-        }
-    }
+    patch_arm(&mut t.lines, &skips, cmp_reg, after);
     t.batch_ones.push(oref);
     Ok(())
 }

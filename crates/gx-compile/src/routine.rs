@@ -135,8 +135,9 @@ mod word_library;
 
 use each_obj::{each_obj, each_obj_ops};
 pub(crate) use guards::{
-    emit_guards, emit_skips, eval_guards, host_lki, host_of, owner_needs_live_guard, patch_guards,
-    patch_skips, resolve_obj, set_filter, set_filter_owner, set_filter_seats, skip_hole,
+    arm_hole, emit_guards, emit_skips, eval_guards, host_lki, host_of, owner_needs_live_guard,
+    patch_arm, patch_guards, patch_skips, resolve_obj, set_filter, set_filter_owner,
+    set_filter_seats, skip_hole,
 };
 pub use mana_choices::mana_choices;
 pub(crate) use operand::{emit_choose_hand_word, emit_choose_objs_word, filter_ref_regs};

@@ -1,0 +1,56 @@
+# A real creature (Oracle id eae3e762-dacd-4bd2-923c-3abb5ceb729a) offers a sorcery
+# spell of at most the combat damage it dealt, here 4. Type and number are asked of
+# the half being cast (CR 601.3e, 715.3a). A creature card of mana value 5 whose
+# Adventure is a sorcery of 3 (Oracle id c8f6cc1f-b7e4-470d-8d48-ef848d7c1116) is
+# offered; an instant (Oracle id a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d) is not, nor a
+# card whose sorcery half costs 7 (Oracle id bacedc99-46d9-4757-8a27-8df77d7c2f02).
+scenario a-real-offer-of-a-sorcery-casts-the-adventure-of-a-creature-card
+cites 601.3e 715.3a
+source cr-rule 601.3e
+seats 2
+format duel
+tag faces cast resolution combat oracle
+def "Spark Duelist" oracle eae3e762-dacd-4bd2-923c-3abb5ceb729a
+def "Horned Mare" oracle c8f6cc1f-b7e4-470d-8d48-ef848d7c1116
+def "Costly Half" oracle bacedc99-46d9-4757-8a27-8df77d7c2f02
+def "Stand-in Jab" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 battlefield "Spark Duelist" as @duelist
+card p1 hand "Horned Mare" as @mare
+card p1 hand "Costly Half" as @guest
+card p1 hand "Stand-in Jab" as @jolt
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @duelist p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p2 16
+decision p1 choose
+offered choose @mare
+not-offered choose @guest
+not-offered choose @jolt
+
+[actions]
+p1 choose @mare
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @mare exile
+count p1 battlefield 2

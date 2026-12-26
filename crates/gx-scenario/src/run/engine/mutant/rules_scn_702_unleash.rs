@@ -59,7 +59,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
-    (M::MayBlockWithUnleash, "gx-core::control::combat::block"),
+    (M::MayBlockWithUnleash, "gx-core::chosen"),
     (M::DeclineStillAddsCounter, "gx-core::control::replace::entry"),
     (M::BlocksAfterCounterLost, "gx-core::chosen"),
     (M::UnleashOutlivesAbility, "gx-core::control::combat::rule"),

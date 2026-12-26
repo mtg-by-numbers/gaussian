@@ -406,6 +406,7 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                         amount = u16::try_from(n).unwrap_or(u16::MAX);
                     }
                     let (times, amount) = last_removed::occurrences(prog, &e, ev, amount);
+                    let amount = super::attack::leader_amount(prog, &e, ev, amount);
                     let m = Match {
                         entry: i as u16,
                         row: ri as u16,
