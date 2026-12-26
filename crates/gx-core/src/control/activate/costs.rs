@@ -36,6 +36,7 @@ use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_view::derive::ViewId;
 
 use super::super::combat::members;
+use super::super::question::{condition, steady};
 use super::super::step::{self, Proposed};
 use super::super::{Ask, Ctx, DecisionKind, Flow, FrameRef, GameStore, StepError};
 use crate::act;
@@ -201,9 +202,15 @@ pub(super) fn payable_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
             let p = l.part();
             p.draws(from::YARD) && (p.picked() || p.does == Does::Test)
         };
+        // So can a condition start to hold while the cost is paid, as a total of power does once what is
+        // below 0 leaves, or what a card in the graveyard adds to (CR 602.5b, 601.2g).
+        let starts = |l: &Leg| {
+            let changes = condition(l.kind) && !requires::stays_off(l);
+            changes && steady::of_leg(l) != 0
+        };
         // Engine point (wrong): what cannot be activated now never can.
         let never = gx_state::mutant::on("listing-unready-source-is-never-ready");
-        if !never && ab.costs.iter().any(digs) {
+        if !never && ab.costs.iter().any(|l| digs(l) || starts(l)) {
             cx.env.left_out.note(slot);
         }
     }

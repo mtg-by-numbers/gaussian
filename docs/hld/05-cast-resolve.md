@@ -977,6 +977,12 @@ ability that taps what it chooses, and there are not enough permanents whatever 
 (`afford::spared`; CR 118.3, 602.2b, #6938). A sure no takes the activation off the list; "not
 known" leaves it on.
 
+**A source that is off can still start.** The walk counts no source whose condition fails now (CR
+602.5b). Where a payment can make the condition hold, as when an artifact given up for mana adds to a
+power that is counted, the walk notes that it left the source out (`costs::payable_at`), and the search
+is asked. A count of permanents by what they are only grows less while a cost is paid
+(`requires::stays_off`), so it notes nothing.
+
 **Hand cards kept back.** One function says which hand cards a mana ability's
 cost may not take, for every walk (`legs::held::reserved`, CR 601.2a, 601.2g-h,
 602.2b, 118.3, 118.10; #6751, #6655, #6755). It asks what the mana is for:

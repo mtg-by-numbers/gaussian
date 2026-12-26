@@ -819,7 +819,7 @@ pub(in crate::control) const fn passive(l: &Leg) -> bool {
 }
 
 /// Whether a leg of kind `k` is a condition on the activation, never paid (CR 602.5b).
-pub(super) const fn condition(k: u8) -> bool {
+pub(in crate::control) const fn condition(k: u8) -> bool {
     matches!(
         k,
         leg::REQUIRES_CONTROL
