@@ -42,6 +42,21 @@ const WANT: &[Want] = &[
         floor: 987,
         known: &[],
     },
+    Want {
+        name: "proof-triggers",
+        floor: 1099,
+        known: &[],
+    },
+    Want {
+        name: "proof-stands",
+        floor: 1,
+        known: &[],
+    },
+    Want {
+        name: "proof-keywords",
+        floor: 1,
+        known: &[],
+    },
 ];
 
 /// The share, in percent, of the cases that must show a wrong engine or lowering and do.
@@ -147,4 +162,19 @@ fn an_activated_ability_does_what_its_text_says_shard_b() {
 #[test]
 fn a_mana_ability_adds_the_mana_its_text_says_shard_c() {
     prove(3);
+}
+
+#[test]
+fn a_triggered_ability_does_what_its_text_says_shard_d() {
+    prove(4);
+}
+
+#[test]
+fn a_permanent_stands_there_as_its_text_says_shard_e() {
+    prove(5);
+}
+
+#[test]
+fn a_keyword_does_what_the_rules_say_shard_f() {
+    prove(6);
 }

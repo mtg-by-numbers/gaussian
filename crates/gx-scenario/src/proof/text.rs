@@ -5,200 +5,16 @@
 //! must be empty: a word this reader does not know makes the whole card "not this template", so
 //! no case ever says less than the card does.
 
+mod forms;
+mod library;
 mod token;
+mod words;
 
 use crate::template::face::{arr_at, at, str_at};
+pub use forms::*;
 use gx_front::json::Value;
-
-/// Players, as a text names them.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Who {
-    You,
-    Opponents,
-    Others,
-    All,
-    /// The chosen player of target word `n`.
-    Target(usize),
-    /// The controller of the chosen object of target word `n`.
-    ControllerOf(usize),
-    /// Its owner.
-    OwnerOf(usize),
-}
-
-/// A number.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Num {
-    Is(i64),
-    X,
-    Count(Box<Sel>),
-    /// A measure of one object: `Power`, `Toughness` or `ManaValue`.
-    Of(String, Box<Sel>),
-    /// The largest (`true`) or the sum of a measure over objects.
-    Over(bool, String, Box<Sel>),
-    Times(Vec<Num>),
-    Plus(Vec<Num>),
-    Opponents,
-}
-
-/// Objects.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Sel {
-    /// Every object chosen for target word `n`.
-    Target(usize),
-    This,
-    /// Permanents that match.
-    Field(Filt),
-    /// Cards that match in the graveyards of those players.
-    Yard(Who, Filt),
-    /// Cards in the hands of those players.
-    Hand(Who, Filt),
-}
-
-/// What an object must be.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Filt {
-    Any,
-    All(Vec<Filt>),
-    Some(Vec<Filt>),
-    Not(Box<Filt>),
-    Type(String),
-    Subtype(String),
-    Supertype(String),
-    Colour(char),
-    Colourless,
-    Keyword(String),
-    Controlled(Who),
-    Owned(Who),
-    Same(Box<Sel>),
-    /// A measure compared with a number: `GreaterOrEqual`, `LessOrEqual`, `Equal`, ...
-    Measure(String, String, Num),
-    Tapped,
-    Fighting,
-    Token,
-    YardOf(Who),
-}
-
-/// One thing a resolving ability does.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Op {
-    Draw(Who, Num),
-    Gain(Who, Num),
-    Lose(Who, Num),
-    Mill(Who, Num),
-    /// The object that deals it, to whom, and how much.
-    Damage(Sel, Aim, Num),
-    Destroy(Sel),
-    /// Counters these spells.
-    Counter(Sel),
-    /// Moves objects to `hand`, `exile`, `graveyard`, `top`, `bottom` or `battlefield`.
-    Move(Sel, Place),
-    Tap(Sel, bool),
-    /// Until end of turn.
-    Pump(Sel, Num, Num),
-    Grant(Sel, String),
-    Counters(Sel, String, Num),
-    Tokens(Who, Num, Token),
-    Discard(Who, Num),
-    /// Those players each sacrifice that many of these, of their own choice.
-    Edict(Who, Num, Filt),
-    /// The source's controller sacrifices these.
-    Sacrifice(Sel),
-    /// Looks at the top cards and puts some on the bottom, or (`true`) into the graveyard.
-    Sort(bool, Num),
-    If(Cond, Vec<Op>, Vec<Op>),
-    /// The next instructions are the controller's choice; the case says yes.
-    May(Vec<Op>),
-}
-
-/// Something that is so or not.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Cond {
-    Compare(Num, String, Num),
-    Is(Sel, Filt),
-    Not(Box<Cond>),
-    All(Vec<Cond>),
-    Any(Vec<Cond>),
-    YourTurn,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Place {
-    Hand,
-    Exile,
-    Yard,
-    Top,
-    Bottom,
-    /// Tapped or not, and whether its owner (not the ability's controller) controls it.
-    Field(bool, bool),
-}
-
-/// What damage is dealt to.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Aim {
-    Players(Who),
-    Objects(Sel),
-    /// Whatever target word `n` chose.
-    Target(usize),
-}
-
-/// A token's characteristics.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Token {
-    pub types: Vec<String>,
-    pub subtypes: Vec<String>,
-    pub supertypes: Vec<String>,
-    pub colours: Vec<char>,
-    pub size: Option<(i64, i64)>,
-    pub keywords: Vec<String>,
-    pub tapped: bool,
-    /// It has abilities besides its keywords (a way to use it later).
-    pub more: bool,
-}
-
-/// What a target word may choose.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Kind {
-    Permanent,
-    YardCard,
-    /// A spell on the stack.
-    Spell,
-    Player(Who),
-    /// A creature, a planeswalker, a battle or a player.
-    Any,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Target {
-    pub kind: Kind,
-    pub filter: Filt,
-    pub min: i64,
-    pub max: i64,
-}
-
-/// The ways a modal text can be chosen: how many modes, and what each asks for and does.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Modes {
-    pub min: usize,
-    /// More modes could be chosen: the choice is ended by a word of its own.
-    pub more: bool,
-    pub each: Vec<Text>,
-}
-
-/// What an ability asks for and does.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Text {
-    pub targets: Vec<Target>,
-    pub ops: Vec<Op>,
-}
-
-impl Text {
-    /// The same text with its target words numbered from `by`; `None` when it reads its targets
-    /// and is not the first.
-    pub fn shifted(&self, by: usize) -> Option<Text> {
-        (by == 0 || self.targets.is_empty() && !format!("{:?}", self.ops).contains("Target("))
-            .then(|| self.clone())
-    }
-}
+pub use library::wanted;
+pub use words::kind as counter_kind;
 
 /// Whether a value says nothing: absent words are `null`, `false` or an empty list.
 fn quiet(v: &Value) -> bool {
@@ -259,6 +75,9 @@ fn player(v: &Value) -> Option<Who> {
     Some(match k {
         "AbilityController" => Who::You,
         "Target" => Who::Target(slot(a)?),
+        "Bound" => Who::Bound(index(a)?),
+        // Its source stays its controller's: no text read here gives it away before.
+        "ControllerOf" | "OwnerOf" if object(a) == Some(Sel::This) => Who::You,
         "ControllerOf" | "OwnerOf" => {
             let ("Target", t) = tag(a)? else { return None };
             let n = slot(t)?;
@@ -318,8 +137,7 @@ pub fn num(v: &Value) -> Option<Num> {
         }
         "Multiply" => Num::Times(list(a)?),
         "Add" => Num::Plus(list(a)?),
-        "CountPlayers" if who(a)? == Who::Opponents => Num::Opponents,
-        _ => return None,
+        _ => return words::number(k, a),
     })
 }
 
@@ -336,7 +154,10 @@ fn object(v: &Value) -> Option<Sel> {
     match k {
         "Source" => Some(Sel::This),
         "Target" => Some(Sel::Target(slot(a)?)),
-        _ => None,
+        "AttachedTo" | "AttachedToCurrentOrLastKnown" => {
+            (object(a)? == Sel::This).then_some(Sel::Host)
+        }
+        _ => words::one(k, a),
     }
 }
 
@@ -364,13 +185,14 @@ pub fn sel(v: &Value) -> Option<Sel> {
                     match str_at(x, &["zone"])? {
                         "Graveyard" => Some(Sel::Yard(w, f)),
                         "Hand" => Some(Sel::Hand(w, f)),
+                        "Library" => Some(Sel::Deck(w, f)),
                         _ => None,
                     }
                 }
                 _ => None,
             }
         }
-        _ => None,
+        _ => words::set(k, a),
     }
 }
 
@@ -393,7 +215,8 @@ pub fn filt(v: &Value) -> Option<Filt> {
         "OwnedBy" => Filt::Owned(who(a)?),
         "SameObject" => Filt::Same(Box::new(object(a)?)),
         "Tapped" => Filt::Tapped,
-        "Attacking" | "Blocking" => Filt::Fighting,
+        "Attacking" if matches!(a, Value::Null) => Filt::Attacking,
+        "Blocking" if matches!(a, Value::Null) => Filt::Blocking,
         "Token" => Filt::Token,
         "Property" => {
             only(a, &["property", "test"])?;
@@ -412,7 +235,7 @@ pub fn filt(v: &Value) -> Option<Filt> {
             (str_at(x, &["zone"])? == "Graveyard").then_some(())?;
             Filt::YardOf(who(x.get("players")?)?)
         }
-        _ => return None,
+        _ => return words::quality(k, a),
     })
 }
 
@@ -425,7 +248,12 @@ pub fn keyword(v: &Value) -> Option<String> {
 fn target(v: &Value) -> Option<Target> {
     only(v, &["slot", "kind", "count", "filter", "players"])?;
     let (c, n) = variant(v.get("count")?)?;
-    let Num::Is(n) = num(n)? else { return None };
+    let n = match num(n)? {
+        Num::Is(n) => n,
+        // It is announced before the targets are chosen (CR 601.2b, 601.2c).
+        Num::X => crate::proof::board::X,
+        _ => return None,
+    };
     let min = match c {
         "Exactly" => n,
         "UpTo" => 0,
@@ -500,7 +328,48 @@ pub fn text(v: &Value) -> Option<Text> {
     Some(Text {
         targets: targets.iter().map(target).collect::<Option<_>>()?,
         ops: body(v.get("body")?)?,
+        when: {
+            let both = ["condition", "intervening_if"].map(|k| at(v, &["limits", k]));
+            let mut said = both.into_iter().flatten().filter(|c| !quiet(c));
+            match (said.next(), said.next()) {
+                (Some(c), None) => Some(cond(c)?),
+                (None, _) => None,
+                _ => return None,
+            }
+        },
     })
+}
+
+/// What a replacement of its own entering does to a permanent: it enters tapped or with counters
+/// (CR 614.1c).
+pub(super) fn entry(v: &Value) -> Option<Vec<Op>> {
+    let mut ops = Vec::new();
+    for i in arr_at(only(v, &["instructions"])?, &["instructions"])? {
+        ops.push(match tag(i)? {
+            ("Effect", a) => {
+                let ("ModifyEvent", m) = tag(only(a, &["operation", "result"])?.get("operation")?)?
+                else {
+                    return None;
+                };
+                match variant(only(m, &["change"])?.get("change")?)? {
+                    ("SetTapped", Value::Bool(true)) => Op::Tap(Sel::This, true),
+                    ("AddCounters", c) => {
+                        only(c, &["amount", "kind"])?;
+                        let (kind, n) = (words::kind(c.get("kind")?)?, num(c.get("amount")?)?);
+                        Op::Counters(Sel::This, kind, n)
+                    }
+                    _ => return None,
+                }
+            }
+            ("If", a) => {
+                only(a, &["condition", "then", "otherwise"])?;
+                let c = cond(a.get("condition")?)?;
+                Op::If(c, entry(a.get("then")?)?, entry(a.get("otherwise")?)?)
+            }
+            _ => return None,
+        });
+    }
+    Some(ops)
 }
 
 fn body(v: &Value) -> Option<Vec<Op>> {
@@ -508,7 +377,11 @@ fn body(v: &Value) -> Option<Vec<Op>> {
     for i in arr_at(only(v, &["instructions"])?, &["instructions"])? {
         let (k, a) = tag(i)?;
         match k {
-            "Effect" => ops.extend(op(only(a, &["operation", "result"])?.get("operation")?)?),
+            "Effect" => {
+                only(a, &["operation", "result"])?;
+                ops.extend(words::noted(op(a.get("operation")?)?, a.get("result"))?);
+            }
+            "ForEachPlayer" => ops.push(words::each_player(a)?),
             "Optional" => {
                 only(a, &["body", "decider"])?;
                 (player(a.get("decider")?)? == Who::You).then_some(())?;
@@ -549,7 +422,7 @@ pub fn cond(v: &Value) -> Option<Cond> {
             let c = str_at(t, &["comparison"])?.to_string();
             Cond::Compare(num(a.get("left")?)?, c, num(t.get("value")?)?)
         }
-        _ => return None,
+        _ => return words::condition(k, a),
     })
 }
 
@@ -568,17 +441,39 @@ fn taps(a: &Value) -> Option<Vec<Op>> {
 }
 
 fn deals(a: &Value) -> Option<Vec<Op>> {
-    only(a, &["amount", "preventable", "recipients", "source"])?;
-    (a.get("preventable")? == &Value::Bool(true)).then_some(())?;
+    only(
+        a,
+        &[
+            "additional",
+            "amount",
+            "preventable",
+            "recipients",
+            "source",
+        ],
+    )?;
+    // Damage that cannot be prevented is dealt here all the same: nothing prevents any.
     let from = object(a.get("source")?)?;
-    let (r, x) = tag(a.get("recipients")?)?;
-    let to = match r {
+    let one = |a: &Value| {
+        let to = aim(a.get("recipients")?)?;
+        Some(Op::Damage(from.clone(), to, num(a.get("amount")?)?))
+    };
+    let mut all = vec![one(a)?];
+    for more in arr_at(a, &["additional"]).unwrap_or(&[]) {
+        only(more, &["amount", "recipients"])?;
+        all.push(one(more)?);
+    }
+    Some(all)
+}
+
+fn aim(v: &Value) -> Option<Aim> {
+    let (r, x) = tag(v)?;
+    Some(match r {
         "Targets" => Aim::Target(index(x)?),
         "Players" => Aim::Players(who(x)?),
         "Objects" => Aim::Objects(sel(x)?),
+        "Union" => Aim::Several(x.arr()?.iter().map(aim).collect::<Option<_>>()?),
         _ => return None,
-    };
-    Some(vec![Op::Damage(from, to, num(a.get("amount")?)?)])
+    })
 }
 
 fn op(v: &Value) -> Option<Vec<Op>> {
@@ -628,7 +523,20 @@ fn op(v: &Value) -> Option<Vec<Op>> {
             arr_at(a, &["placements"])?.iter().map(counters).collect()
         }
         "CreateTokens" => token::tokens(a),
-        _ => None,
+        "RemoveCounters" => words::removes(a),
+        "CreateRegenerationShields" => {
+            one(Op::Regenerate(sel(only(a, &["objects"])?.get("objects")?)?))
+        }
+        "CreateReplacement" => words::replaces(a),
+        "CreateDelayedTrigger" => words::later(a),
+        "ReturnAfter" => {
+            only(a, &["duration", "objects"])?;
+            let while_here = at(a, &["duration", "WhileOnBattlefield"])?;
+            (object(while_here)? == Sel::This).then_some(())?;
+            one(Op::Return(sel(a.get("objects")?)?))
+        }
+        "Keyword" => words::action(a),
+        _ => library::op(k, a),
     }
 }
 
@@ -648,7 +556,7 @@ fn sacrifice(a: &Value) -> Option<Vec<Op>> {
     }
 }
 
-fn place(v: &Value) -> Option<Place> {
+pub(super) fn place(v: &Value) -> Option<Place> {
     let (k, a) = variant(v)?;
     let bare = |a: &Value| only(a, &[]).map(|_| ());
     match k {
@@ -662,9 +570,14 @@ fn place(v: &Value) -> Option<Place> {
         "Library" => {
             only(a, &["arrival", "order", "position"])?;
             bare(a.get("arrival")?)?;
+            if let Some(("FromTop", n)) = a.get("position").and_then(variant) {
+                let Num::Is(n) = num(n)? else { return None };
+                return (n > 0).then_some(Place::Under(n));
+            }
             match str_at(a, &["position"])? {
                 "Top" => Some(Place::Top),
                 "Bottom" => Some(Place::Bottom),
+                "Shuffled" => Some(Place::Shuffled),
                 _ => None,
             }
         }
@@ -689,8 +602,16 @@ fn effect(a: &Value) -> Option<Vec<Op>> {
         a,
         &["affected", "changes", "duration", "evaluation", "source"],
     )?;
-    (str_at(a, &["duration"])? == "EndOfTurn").then_some(())?;
+    // The facts are stated at once: how long it lasts is not judged here.
+    let long = "EndOfTurn EndOfCombat Indefinite UntilEndOfNextTurn UntilNextTurn WhileControlled";
+    let (d, _) = variant(a.get("duration")?)?;
+    long.split(' ').any(|l| l == d).then_some(())?;
     (str_at(a, &["evaluation"])? == "Snapshot").then_some(())?;
+    changes(a)
+}
+
+/// What a continuous effect or a static ability changes, as instructions.
+pub(super) fn changes(a: &Value) -> Option<Vec<Op>> {
     let ("Objects", who) = variant(a.get("affected")?)? else {
         return None;
     };
@@ -703,7 +624,7 @@ fn effect(a: &Value) -> Option<Vec<Op>> {
                 Op::Pump(s.clone(), num(x.get("power")?)?, num(x.get("toughness")?)?)
             }
             "GrantKeyword" => Op::Grant(s.clone(), keyword(x)?),
-            _ => return None,
+            _ => words::change(&s, k, x)?,
         })
     });
     changes.collect()
@@ -711,15 +632,10 @@ fn effect(a: &Value) -> Option<Vec<Op>> {
 
 fn counters(p: &Value) -> Option<Op> {
     only(p, &["amount", "kind", "recipients"])?;
-    let ("Objects", o) = tag(p.get("recipients")?)? else {
-        return None;
-    };
-    let kind = match variant(p.get("kind")?)? {
-        ("PowerToughness", x) => match x.arr()? {
-            [a, b] => format!("{:+}/{:+}", a.int()?, b.int()?),
-            _ => return None,
-        },
+    let (kind, n) = (words::kind(p.get("kind")?)?, num(p.get("amount")?)?);
+    Some(match tag(p.get("recipients")?)? {
+        ("Objects", o) => Op::Counters(sel(o)?, kind, n),
+        ("Players", w) => Op::Give(who(w)?, kind, n),
         _ => return None,
-    };
-    Some(Op::Counters(sel(o)?, kind, num(p.get("amount")?)?))
+    })
 }

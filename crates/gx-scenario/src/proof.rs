@@ -9,8 +9,11 @@
 pub mod board;
 pub mod cases;
 pub mod cost;
+mod keyword;
 pub mod shape;
+mod standing;
 pub mod text;
+mod trigger;
 mod used;
 pub mod world;
 
@@ -42,6 +45,7 @@ pub const PROOFS: &[Proof] = &[
             Mutation::ResolvingSpellDoesNothing,
             Mutation::AmountsReadOneHigher,
             Mutation::OpponentsReadAsEveryone,
+            Mutation::CountsReadOneHigher,
         ],
     },
     Proof {
@@ -51,6 +55,7 @@ pub const PROOFS: &[Proof] = &[
             Mutation::ResolvingAbilityDoesNothing,
             Mutation::AmountsReadOneHigher,
             Mutation::OpponentsReadAsEveryone,
+            Mutation::CountsReadOneHigher,
         ],
     },
     Proof {
@@ -60,6 +65,7 @@ pub const PROOFS: &[Proof] = &[
             Mutation::ResolvingAbilityDoesNothing,
             Mutation::AmountsReadOneHigher,
             Mutation::OpponentsReadAsEveryone,
+            Mutation::CountsReadOneHigher,
         ],
     },
     Proof {
@@ -69,6 +75,30 @@ pub const PROOFS: &[Proof] = &[
             Mutation::ManaAbilityAtPriorityProducesNothing,
             Mutation::AmountsReadOneHigher,
         ],
+    },
+    Proof {
+        name: "proof-triggers",
+        make: trigger::triggers,
+        wrong: &[
+            Mutation::ResolvingAbilityDoesNothing,
+            Mutation::AmountsReadOneHigher,
+            Mutation::OpponentsReadAsEveryone,
+            Mutation::CountsReadOneHigher,
+        ],
+    },
+    Proof {
+        name: "proof-stands",
+        make: standing::stands,
+        wrong: &[
+            Mutation::AmountsReadOneHigher,
+            Mutation::OpponentsReadAsEveryone,
+            Mutation::CountsReadOneHigher,
+        ],
+    },
+    Proof {
+        name: "proof-keywords",
+        make: keyword::keywords,
+        wrong: &[Mutation::KeywordsUnread],
     },
 ];
 
@@ -197,3 +227,7 @@ pub fn caught(p: &Proof, cases: &[(&str, Shown)], pin: &Pin, step: usize) -> Vec
     };
     p.wrong.iter().map(one).collect()
 }
+
+thread_local! { static WHY: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) }; } // WHY
+pub(crate) fn why(s: &str) { WHY.with(|w| { if w.borrow().is_empty() { *w.borrow_mut() = s.into(); } }) } // WHY
+pub(crate) fn why_take() -> String { WHY.with(|w| std::mem::take(&mut *w.borrow_mut())) } // WHY

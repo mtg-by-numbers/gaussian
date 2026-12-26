@@ -2,7 +2,11 @@
 //!
 //! Design: [16-scenarios.md](../../../../docs/hld/16-scenarios.md), "Proof templates".
 
-use super::text::{Num, Sel, Who, colour, num, only, sel, tag, variant, who};
+mod parts;
+
+pub use parts::Part;
+
+use super::text::{Num, Sel, Who, colour, num, only, tag, variant, who};
 use crate::template::face::{Sym, arr_at, str_at, sym};
 use gx_front::json::Value;
 
@@ -16,6 +20,21 @@ pub struct Cost {
     pub life: i64,
     /// Loyalty counters put on the source, or removed from it when negative (CR 606.4).
     pub loyalty: i64,
+    /// Every other part, in the order it is written.
+    pub parts: Vec<Part>,
+}
+
+impl Cost {
+    /// This cost and another one together.
+    pub(super) fn plus(mut self, more: &Cost) -> Cost {
+        self.mana.extend(more.mana.iter().cloned());
+        self.tap |= more.tap;
+        self.sacrifice |= more.sacrifice;
+        self.life += more.life;
+        self.loyalty += more.loyalty;
+        self.parts.extend(more.parts.iter().cloned());
+        self
+    }
 }
 
 /// The cost of an activated ability, with no choice to make in it but its mana.
@@ -34,12 +53,10 @@ pub fn cost(v: &Value) -> Option<Cost> {
                     c.loyalty += n;
                 }
             }
-            ("Sacrifice", s) => {
-                only(s, &["objects"])?;
-                (sel(s.get("objects")?)? == Sel::This).then_some(())?;
+            ("Sacrifice", s) if parts::whole(s, "objects") == Some(Sel::This) => {
                 c.sacrifice = true;
             }
-            _ => return None,
+            (k, x) => c.parts.push(parts::part(k, x)?),
         }
     }
     Some(c)

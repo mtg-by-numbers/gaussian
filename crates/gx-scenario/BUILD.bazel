@@ -357,7 +357,7 @@ gx_tests(
     # `proof` has one target per proof template.
     shards = {
         "payment_truth": ["a", "b", "c", "d"],
-        "proof": ["a", "b", "c"],
+        "proof": ["a", "b", "c", "d", "e", "f"],
         "template": ["a"],
         "trials": ["a", "b", "c"],
     },
@@ -380,6 +380,9 @@ gx_tests(
         "proof_a": 2,
         "proof_b": 2,
         "proof_c": 2,
+        "proof_d": 2,
+        "proof_e": 2,
+        "proof_f": 2,
     },
     oracle = ORACLE,
     data = {

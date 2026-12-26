@@ -50,7 +50,9 @@ struct Args {
     gaps: Option<usize>,
     kills: bool,
     /// `--proof`: the proof templates, every card each one reads.
-    proof: bool,
+    proof: Vec<&'static proof::Proof>,
+    /// `--real`: no wrong engine and no wrong lowering plays them.
+    real: bool,
 }
 
 fn parse_args(args: &[String]) -> Result<Args, String> {
@@ -60,7 +62,8 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         out: None,
         gaps: None,
         kills: false,
-        proof: false,
+        proof: Vec::new(),
+        real: false,
     };
     let mut it = args.iter().peekable();
     while let Some(arg) = it.next() {
@@ -79,6 +82,10 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
             "--all" => a.specs.extend(SPECS),
             "--only" => {
                 let n = it.next().ok_or("--only needs a template name")?;
+                if let Some(p) = proof::PROOFS.iter().find(|p| p.name == n) {
+                    a.proof.push(p);
+                    continue;
+                }
                 let spec = SPECS.iter().find(|s| s.name == n);
                 a.specs
                     .push(spec.ok_or_else(|| format!("no template {n:?}"))?);
@@ -90,13 +97,19 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
                 a.gaps = Some(n.ok_or("--top needs a number")?);
             }
             "--kills" => a.kills = true,
-            "--proof" => a.proof = true,
+            "--real" => a.real = true,
+            "--proof" => a.proof.extend(proof::PROOFS),
             other => return Err(format!("unknown argument {other:?}")),
         }
     }
-    if a.relations.is_empty() && a.specs.is_empty() && a.gaps.is_none() && !a.kills && !a.proof {
+    if a.relations.is_empty()
+        && a.specs.is_empty()
+        && a.gaps.is_none()
+        && !a.kills
+        && a.proof.is_empty()
+    {
         return Err(
-            "usage: gx-template [--relations [rotate|pad]] [--all | --only NAME] [--out DIR] [--gaps [--top N]] [--kills] [--proof]"
+            "usage: gx-template [--relations [rotate|pad]] [--all | --only NAME] [--out DIR] [--gaps [--top N]] [--kills] [--proof [--real]]"
                 .into(),
         );
     }
@@ -206,12 +219,12 @@ fn run_template(spec: &Spec, corpus: &Corpus, ctx: &Ctx) {
 }
 
 /// Every card each proof template reads: one line per template, one per card that did not pass.
-fn run_proofs(corpus: &Corpus, ctx: &Ctx) {
+fn run_proofs(proofs: &[&proof::Proof], real: bool, corpus: &Corpus, ctx: &Ctx) {
     let Some(stock) = proof::board::Stock::new(corpus) else {
         eprintln!("gx-template: the release lacks a card of the proof board");
         return;
     };
-    for p in proof::PROOFS {
+    for p in proofs {
         let made = proof::cases(p, corpus, &stock);
         made.skips()
             .iter()
@@ -249,7 +262,7 @@ fn run_proofs(corpus: &Corpus, ctx: &Ctx) {
         let ids = |s: &BTreeSet<&str>| s.iter().copied().collect::<Vec<_>>().join(" ");
         eprintln!("{}\tproved: {}", p.name, ids(&cards));
         eprintln!("{}\tblind: {}", p.name, ids(&blind));
-        if !report::LIVE {
+        if real || !report::LIVE {
             continue;
         }
         for c in proof::caught(p, &cases, &ctx.pin, 1) {
@@ -278,8 +291,8 @@ fn run_corpus(args: &Args, files: &[PathBuf], ctx: &Ctx) -> Result<(), String> {
     for spec in &args.specs {
         run_template(spec, &corpus, ctx);
     }
-    if args.proof {
-        run_proofs(&corpus, ctx);
+    if !args.proof.is_empty() {
+        run_proofs(&args.proof, args.real, &corpus, ctx);
     }
     if args.gaps.is_none() && !args.kills {
         return Ok(());
@@ -346,7 +359,7 @@ fn run_args(args: &[String]) -> ExitCode {
         eprintln!("gx-template: --kills runs wrong engines; run it in a debug build");
         return ExitCode::from(2);
     }
-    if (!args.specs.is_empty() || args.gaps.is_some() || args.kills || args.proof)
+    if (!args.specs.is_empty() || args.gaps.is_some() || args.kills || !args.proof.is_empty())
         && let Err(e) = run_corpus(&args, &files, &ctx)
     {
         eprintln!("gx-template: {e}");

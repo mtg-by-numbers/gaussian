@@ -1544,19 +1544,29 @@ listed) is the engine's own, so these cases do not judge it.
 
 | Template | Plays | Wrong engine |
 |---|---|---|
-| `proof-spell` | an instant or sorcery with one spell ability, each of its modes in turn | `ResolvingSpellDoesNothing` |
+| `proof-spell` | an instant or sorcery with one spell ability, each of its modes in turn; with kicker paid and not, and again from the graveyard with flashback | `ResolvingSpellDoesNothing` |
 | `proof-enters` | a permanent with one ability that triggers as it enters | `ResolvingAbilityDoesNothing` |
-| `proof-activated` | a permanent on the battlefield, each activated ability in turn, its cost paid | `ResolvingAbilityDoesNothing` |
+| `proof-activated` | a permanent on the battlefield, each activated ability in turn, its cost paid; and one that works only in the hand or the graveyard | `ResolvingAbilityDoesNothing` |
+| `proof-triggers` | a permanent on the battlefield, each ability in turn that triggers on a step, an attack, combat damage, a death, a permanent that enters, a spell or life gained | `ResolvingAbilityDoesNothing` |
 | `proof-mana` | a permanent tapped for mana, each way in turn, and what the pool then pays for | `ManaAbilityAtPriorityProducesNothing` |
+
+| `proof-stands` | a permanent that enters tapped or with counters, or whose static abilities change sizes, colours, types or keywords; where a condition decides, once with it and once without | the wrong lowerings below |
+| `proof-keywords` | a permanent, each of its keywords and combat rules in turn on a board where the rules give another result without it | `KeywordsUnread` |
 
 The first two wrong engines finish the object without following its text (an engine point in
 `gx-core::control::resolve`), so a case that passes under one checked only that the card was
-played. Two **wrong lowerings** (`gx-front::lower::misread`) test the other half:
+played. Four **wrong lowerings** (`gx-front::lower::misread`) test the other half:
 `AmountsReadOneHigher` lowers every written number one too high, and `OpponentsReadAsEveryone`
-lowers "your opponents" as every player. The model follows the same misread text, which says for
+lowers "your opponents" as every player, `CountsReadOneHigher` lowers how many objects are chosen,
+looked at or made one too high, and `KeywordsUnread` lowers a card without its keywords. The model follows the same misread text, which says for
 each case whether a stated fact would change; every case where one would must fail. The choices of
 a case are picked so that a wrong number shows where the board allows it (damage goes to an object
 that survives it).
+
+A case has a second half where the first shows too little: what a regeneration shield, a
+prevention shield or a delayed trigger does is stated after the damage, the destruction or the step
+it waits for. A keyword counts as shown only if the model writes another case for the same card
+without it; ward, hexproof and landwalk also have a case in which they must not matter.
 
 A card of a template's kind with no case is counted and named with its reason in the test's log
 and by `gx-template --proof [--out DIR]`, which also prints one line per card that differs and

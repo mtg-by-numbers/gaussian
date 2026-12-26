@@ -13,7 +13,7 @@
 //! | "one or more permanent cards are put into your graveyard" | cards you own, not tokens, of any card type |
 //! | "Sacrifice another nontoken creature: Return that card" | the source returns |
 //!
-//! [`spoil`] holds two wrong readings of every card, for the proof templates
+//! [`spoil`] holds the wrong readings of every card, for the proof templates
 //! (docs/hld/16-scenarios.md, "Proof templates"): they read the release's text without this crate,
 //! so they must notice when this crate reads it wrongly.
 
@@ -182,21 +182,61 @@ fn everyone(v: &mut Value) -> Option<()> {
     Some(())
 }
 
-/// The names of the two wrong readings of every card, as [`crate::toggle`] knows them.
-pub const WRONG: [&str; 2] = ["amounts-one-higher", "opponents-read-as-everyone"];
+/// Reads each written number of objects or times one too high.
+fn more(v: &mut Value) -> Option<()> {
+    let Value::Obj(kv) = v else { return None };
+    let counts = ["count", "times", "Exactly", "UpTo", "AsManyAsCan"];
+    let mut some = None;
+    for (_, x) in kv.iter_mut().filter(|(k, _)| counts.contains(&&**k)) {
+        if kind(x) == Some("Constant")
+            && let Some(Value::Int(n)) = at(x, "args")
+        {
+            *n += 1;
+            some = Some(());
+        }
+    }
+    some
+}
+
+/// Leaves the keywords out of a list of abilities.
+fn wordless(v: &mut Value) -> Option<()> {
+    let Value::Arr(all) = v else { return None };
+    let keyword = |mut a: &Value| {
+        while kind(a) == Some("WithPresentation") {
+            let Some(inner) = a.get("args").and_then(|x| x.get("ability")) else {
+                break;
+            };
+            a = inner;
+        }
+        kind(a) == Some("Keyword")
+    };
+    let n = all.len();
+    all.retain(|a| !keyword(a));
+    (all.len() < n).then_some(())
+}
+
+/// The names of the wrong readings of every card, as [`crate::toggle`] knows them.
+pub const WRONG: [&str; 4] = [
+    "amounts-one-higher",
+    "opponents-read-as-everyone",
+    "counts-one-higher",
+    "keywords-unread",
+];
 
 /// `v` as the wrong reading `name` has it; `None` when it has nothing to misread.
 pub fn spoiled(name: &str, v: &Value) -> Option<Value> {
     let mut v = v.clone();
-    let wrong = if name == WRONG[0] {
-        one_higher
-    } else {
-        everyone
+    let wrong = match WRONG.iter().position(|w| *w == name)? {
+        0 => one_higher,
+        1 => everyone,
+        2 => more,
+        // The list itself: a keyword an effect gives stays.
+        _ => return wordless(&mut v).map(|()| v),
     };
     (walk(&mut v, wrong) > 0).then_some(v)
 }
 
-/// The face with its text read wrongly, when one of the two wrong readings is on and the text has
+/// The face with its text read wrongly, when one of the wrong readings is on and the text has
 /// what it misreads; `None` otherwise.
 pub fn spoil(f: &FaceRec) -> Option<FaceRec> {
     let name = WRONG.into_iter().find(|n| crate::toggle::on(n))?;

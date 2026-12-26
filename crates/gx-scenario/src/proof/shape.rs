@@ -4,8 +4,9 @@
 
 use super::Made;
 use super::board::{QUIET, Stock};
-use super::cases::{Opener, every};
-use super::cost::Cost;
+use super::cases::{Opener, every, every_beside, kicked};
+use super::cost::{Cost, cost};
+use super::standing::beside;
 use super::text::{self, Filt};
 use crate::template::face::{Ab, Face, at, str_at};
 use gx_front::json::Value;
@@ -125,12 +126,59 @@ pub fn spell(stock: &Stock<'_>, i: usize, f: &Face) -> Made {
         let [a] = one[..] else {
             return Err("not one spell ability");
         };
-        let alone = rest.iter().all(|a| idle(a) && a.kind != "Triggered");
+        let (more, rest): (Vec<&Ab>, Vec<&Ab>) =
+            (rest.into_iter()).partition(|a| a.value.get("AdditionalCost").is_some());
+        let quiet = |a: &&Ab| is_kicker(a) || idle(a) && a.kind != "Triggered";
+        let alone = rest.iter().all(quiet);
         alone.then_some(()).ok_or(BESIDE)?;
+        let more = more.iter().map(|a| additional(&a.value));
+        let more: Vec<Cost> = more.collect::<Option<_>>().ok_or(UNREAD)?;
         let v = text::only(&a.value, &["announcement", "body"]).ok_or(UNREAD)?;
-        every(stock, i, f, Opener::Spell, &printed_cost(f), v)
+        let whole = |cost: Cost| more.iter().fold(cost, |all, one| all.plus(one));
+        let kicker = kicker(f).ok_or(UNREAD)?;
+        let mut out = kicked(kicker.as_ref(), &whole(printed_cost(f)), |cost, kick| {
+            every_beside(stock, i, f, Opener::Spell, (cost, &[], kick), v)
+        })?;
+        for a in rest {
+            if let Some(cost) = flashback(&a.value) {
+                let again = every(stock, i, f, Opener::Flashback, &whole(cost), v);
+                out.extend(again?);
+            }
+        }
+        Ok(out)
     };
     read().into()
+}
+
+pub(super) fn is_kicker(a: &Ab) -> bool {
+    a.kind == "Mechanic" && str_at(&a.value, &["mechanic"]) == Some("Kicker")
+}
+
+/// The additional cost of a card with kicker (CR 702.33a): `Some(None)` for a card without one,
+/// `None` for two of them or a cost the reader does not know.
+pub(super) fn kicker(f: &Face) -> Option<Option<Cost>> {
+    let all: Vec<&Ab> = f.abilities.iter().filter(|a| is_kicker(a)).collect();
+    match all[..] {
+        [] => Some(None),
+        [a] => cost(text::only(&a.value, &["cost", "mechanic"])?.get("cost")?).map(Some),
+        _ => None,
+    }
+}
+
+/// A cost every caster must pay besides the mana (CR 601.2f, 118.8).
+fn additional(v: &Value) -> Option<Cost> {
+    let a = text::only(v, &["AdditionalCost"])?.get("AdditionalCost")?;
+    text::only(a, &["cost", "repetition"])?;
+    (str_at(a, &["repetition"])? == "Once").then_some(())?;
+    cost(a.get("cost")?)
+}
+
+/// The cost of casting it from the graveyard with flashback (CR 702.34a).
+fn flashback(v: &Value) -> Option<Cost> {
+    let p = v.get("Permission")?;
+    let exiled = str_at(p, &["leave_stack"])? == "Exile";
+    (exiled && str_at(p, &["origin"])? == "Flashback").then_some(())?;
+    cost(p.get("cost")?)
 }
 
 /// A permanent with one ability that triggers as it enters: cast, it enters with what is printed
@@ -151,17 +199,21 @@ pub fn enters(stock: &Stock<'_>, i: usize, f: &Face) -> Made {
         let [a] = one[..] else {
             return Err("two abilities trigger");
         };
-        rest.iter().all(|a| idle(a)).then_some(()).ok_or(BESIDE)?;
+        let mut there = Vec::new();
+        for a in rest.iter().filter(|a| !idle(a) && !is_kicker(a)) {
+            there.extend(beside(a, true).ok_or(BESIDE)?);
+        }
         let v = text::only(&a.value, &["announcement", "body", "event", "limits"]);
-        let v = v.filter(|v| v.get("limits").and_then(|l| text::only(l, &[])).is_some());
-        every(
-            stock,
-            i,
-            f,
-            Opener::Enters,
-            &printed_cost(f),
-            v.ok_or(UNREAD)?,
-        )
+        let v = v.filter(|v| {
+            v.get("limits")
+                .and_then(|l| text::only(l, &["intervening_if"]))
+                .is_some()
+        });
+        let v = v.ok_or(UNREAD)?;
+        let kicker = kicker(f).ok_or(UNREAD)?;
+        kicked(kicker.as_ref(), &printed_cost(f), |cost, kick| {
+            every_beside(stock, i, f, Opener::Enters, (cost, &there, kick), v)
+        })
     };
     read().into()
 }

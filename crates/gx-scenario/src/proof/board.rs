@@ -2,8 +2,11 @@
 //!
 //! Design: [16-scenarios.md](../../../../docs/hld/16-scenarios.md), "Proof templates".
 
-use super::text::{Kind, Target};
-use super::world::{Facts, Pick, Thing, World, Zone};
+mod brawl;
+mod supply;
+
+use super::text::{self, Filt, Kind, Op, Sel, Target};
+use super::world::{Facts, More, Pick, Thing, World, Zone};
 use crate::template::expand;
 use crate::template::face::{Ab, Corpus, Face, Sym};
 use gx_front::json::Value;
@@ -53,6 +56,16 @@ pub struct Stock<'a> {
     standing: Vec<(&'static str, usize, Zone, Face)>,
     /// For each colour, a creature that costs one mana of it and nothing else.
     pub(super) probes: Vec<(char, Face)>,
+    /// An instant that destroys any creature and does nothing else.
+    pub(super) kill: Face,
+    pub(super) land: Face,
+    /// An instant without a target.
+    pub(super) boon: Face,
+    /// An instant that does nothing but give its controller this much life.
+    pub(super) balm: (Face, i64),
+    /// Creatures to block with: one of each colour, an artifact, one with nothing but flying,
+    /// reach, shadow or horsemanship each, and a big one.
+    guards: Vec<Face>,
     /// Cards that do nothing by themselves, in Oracle-id order.
     more: Vec<(&'a Face, OnceLock<bool>)>,
 }
@@ -67,6 +80,36 @@ fn still(f: &Face) -> bool {
         _ => false,
     };
     !f.subtypes.iter().any(|s| s == "Aura" || s == "Equipment") && f.abilities.iter().all(quiet)
+}
+
+/// Whether a face is an instant with the text "destroy target creature" and no other.
+fn destroys(f: &Face) -> bool {
+    let [a] = &f.abilities[..] else { return false };
+    let read = || text::text(text::only(&a.value, &["announcement", "body"])?);
+    f.types == ["Instant"]
+        && a.kind == "Spell"
+        && read().is_some_and(|t| {
+            t.ops == [Op::Destroy(Sel::Target(0))]
+                && matches!(&t.targets[..], [t] if t.filter == Filt::Type("Creature".into()))
+        })
+}
+
+/// The text of an instant with one ability this reader knows, and without a target.
+fn untargeted(f: &Face) -> Option<text::Text> {
+    let [a] = &f.abilities[..] else { return None };
+    let plain = |s: &Sym| matches!(s, Sym::Color(_) | Sym::Generic(_));
+    let kind = f.types == ["Instant"] && a.kind == "Spell" && f.cost.iter().all(plain);
+    kind.then_some(())?;
+    let t = text::text(text::only(&a.value, &["announcement", "body"])?)?;
+    t.targets.is_empty().then_some(t)
+}
+
+/// How much life an instant gives its controller, when it does nothing else.
+fn heals(f: &Face) -> Option<i64> {
+    match untargeted(f)?.ops[..] {
+        [Op::Gain(text::Who::You, text::Num::Is(n))] => Some(n),
+        _ => None,
+    }
 }
 
 /// Whether an ability's text makes mana.
@@ -108,6 +151,9 @@ impl<'a> Stock<'a> {
                 f.types == ["Instant"] && f.abilities.len() == 1 && f.colours.len() == 1
             })?,
         );
+        let kill = corpus.first(destroys)?.clone();
+        let boon = corpus.first(|f| untargeted(f).is_some())?.clone();
+        let balm = corpus.first(|f| heals(f).is_some())?;
         let standing = [
             ("mc", 0, Zone::Field, mine),
             ("tc", 1, Zone::Field, theirs),
@@ -134,6 +180,20 @@ impl<'a> Stock<'a> {
                 .find(|f| corpus.supported(&f.oracle_id));
             Some((c, f?.clone()))
         });
+        let probes = probes.collect::<Option<Vec<(char, Face)>>>()?;
+        let mut guards: Vec<Face> = probes.iter().map(|p| p.1.clone()).collect();
+        guards
+            .push((corpus.first(|f| f.is("Artifact") && f.is("Creature") && f.vanilla()))?.clone());
+        for k in ["Flying", "Reach", "Shadow", "Horsemanship"] {
+            let only = |f: &Face| f.types == ["Creature"] && f.keywords == [k];
+            let sized = |f: &Face| f.size.is_some_and(|(_, t)| t > 0);
+            guards.push(
+                corpus
+                    .first(|f| only(f) && f.only_keywords() && sized(f))?
+                    .clone(),
+            );
+        }
+        guards.push(big.clone());
         let more = (corpus.faces.iter())
             .filter(|f| still(f) && !f.is("Instant") && !f.is("Sorcery") && !f.is("Battle"))
             .filter(|f| !f.is("Creature") || f.size.is_some_and(|(_, t)| t > 0))
@@ -142,9 +202,37 @@ impl<'a> Stock<'a> {
         Some(Stock {
             corpus,
             standing: standing.map(|(r, s, z, f)| (r, s, z, f.clone())).to_vec(),
-            probes: probes.collect::<Option<_>>()?,
+            probes,
+            guards,
+            kill,
+            boon,
+            balm: (balm.clone(), heals(balm)?),
+            land: land?.clone(),
             more,
         })
+    }
+
+    /// The cards that do nothing by themselves.
+    pub(super) fn quiet(&self) -> impl Iterator<Item = &Face> {
+        self.more.iter().map(|m| m.0)
+    }
+
+    /// The standing card of that name.
+    pub(super) fn role(&self, name: &str) -> Option<&Face> {
+        (self.standing.iter()).find_map(|(r, _, _, f)| (*r == name).then_some(f))
+    }
+
+    pub(super) fn guards(&self) -> impl Iterator<Item = &Face> {
+        self.guards.iter()
+    }
+
+    /// The blocker with flying.
+    pub(super) fn flyer(&self) -> Option<&Face> {
+        self.guards.iter().find(|f| f.keywords == ["Flying"])
+    }
+
+    pub(super) fn usable(&self, f: &Face) -> bool {
+        self.corpus.supported(&f.oracle_id)
     }
 }
 
@@ -156,6 +244,8 @@ pub(super) struct Board {
     pub c: usize,
     /// The cost of a card cast before the subject, `@v`; empty for none.
     pub first: Vec<Sym>,
+    /// The things that went to a graveyard before the ability was put on the stack.
+    pub gone: Vec<usize>,
 }
 
 pub(super) fn board(stock: &Stock<'_>, i: usize, f: &Face) -> Board {
@@ -194,6 +284,7 @@ pub(super) fn board(stock: &Stock<'_>, i: usize, f: &Face) -> Board {
     let mut library = [LIBRARY; 5];
     library[c] = 0;
     let world = World {
+        step: "main1",
         you: c,
         this: 0,
         x: 0,
@@ -205,6 +296,7 @@ pub(super) fn board(stock: &Stock<'_>, i: usize, f: &Face) -> Board {
         picks: Vec::new(),
         deck,
         asks: Vec::new(),
+        more: More::default(),
     };
     let first = Vec::new();
     Board {
@@ -212,6 +304,7 @@ pub(super) fn board(stock: &Stock<'_>, i: usize, f: &Face) -> Board {
         ids,
         c,
         first,
+        gone: Vec::new(),
     }
 }
 
@@ -316,7 +409,11 @@ pub(super) fn simple(x: &str) -> bool {
 
 /// The expected facts: every seat's life and cards, and every named thing.
 pub(super) fn facts(w: &World, c: usize) -> String {
-    let mut out = vec![format!("decision p{c} priority main1")];
+    let mut out = vec![format!(
+        "decision p{} priority {}",
+        w.more.active.filter(|_| w.more.brawl.is_none()).unwrap_or(c),
+        w.step
+    )];
     let at = |s: usize, z: Zone| {
         w.things
             .iter()
@@ -334,11 +431,26 @@ pub(super) fn facts(w: &World, c: usize) -> String {
             "count p{s} graveyard {}",
             w.yard[s] + at(s, Zone::Yard)
         ));
-        let mine = |t: &&Thing| t.token && t.ctl == s;
+        let mine = |t: &&Thing| t.token && t.ctl == s && t.zone != Zone::Gone;
         out.push(format!(
             "tokens p{s} {}",
             w.things.iter().filter(mine).count()
         ));
+    }
+    for ((s, k), n) in &w.more.own {
+        out.push(format!("{k} p{s} {n}"));
+    }
+    if let Some(s) = w.more.monarch {
+        out.push(format!("monarch p{s}"));
+    }
+    if let Some(h) = w.more.host.filter(|_| w.things[w.this].zone == Zone::Field) {
+        out.push(format!(
+            "attached @{} @{}",
+            w.things[w.this].tag, w.things[h].tag
+        ));
+    }
+    if w.more.monstrous {
+        out.push("monstrous @s".into());
     }
     let deck: Vec<String> = (w.deck.iter())
         .map(|i| format!("@{}", w.things[*i].tag))
@@ -346,7 +458,7 @@ pub(super) fn facts(w: &World, c: usize) -> String {
     if !deck.is_empty() {
         out.push(format!("library p{} {}", w.you, deck.join(" ")));
     }
-    for t in w.things.iter().filter(|t| t.zone != Zone::Library) {
+    for t in (w.things.iter()).filter(|t| t.zone != Zone::Library && t.zone != Zone::Gone) {
         let h = format!("@{}", t.tag);
         if t.zone != Zone::Field {
             let z = match t.zone {
@@ -377,9 +489,12 @@ pub(super) fn facts(w: &World, c: usize) -> String {
         out.extend(
             t.granted
                 .iter()
+                .filter(|k| !t.card.keywords.contains(*k))
                 .map(|k| format!("has-keyword {h} {}", word(k))),
         );
-        if t.token || t.tag == "s" {
+        let lost = |k: &String| format!("not-keyword {h} {}", word(k));
+        out.extend(t.lost.iter().filter(|k| !t.has(k)).map(lost));
+        if t.token || t.tag == "s" || t.card != t.print {
             out.extend(printed(t, &h));
         }
     }
@@ -422,7 +537,10 @@ fn printed(t: &Thing, h: &str) -> Vec<String> {
 /// The setup lines of the board before anything happened.
 pub(super) fn setup(b: &Board, cost: &[Sym]) -> Option<String> {
     let mut out = Vec::new();
-    for t in &b.world.things {
+    // A library is written top first.
+    let w = &b.world;
+    let other = w.things.iter().filter(|t| t.zone != Zone::Library);
+    for t in other.chain(w.deck.iter().map(|k| &w.things[*k])) {
         let zone = match t.zone {
             Zone::Field => "battlefield",
             Zone::Yard => "graveyard",
@@ -448,7 +566,18 @@ pub(super) fn setup(b: &Board, cost: &[Sym]) -> Option<String> {
     for s in (1..=4).filter(|s| *s != b.c) {
         out.push(format!("card p{s} library \"Filler Card\" x {LIBRARY}"));
     }
-    let mana = expand::mana(cost, X as u32)?;
+    for ((s, k), n) in &b.world.more.own {
+        out.push(format!("{k} p{s} {n}"));
+    }
+    let mut cost = cost.to_vec();
+    if let Some((s, more)) = &b.world.more.purse {
+        if *s == b.c {
+            cost.extend(more.iter().cloned());
+        } else {
+            out.push(format!("mana p{s} {}", expand::mana(more, X as u32)?));
+        }
+    }
+    let mana = expand::mana(&cost, X as u32)?;
     if !mana.is_empty() {
         out.push(format!("mana p{} {mana}", b.c));
     }
