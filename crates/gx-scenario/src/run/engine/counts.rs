@@ -178,6 +178,13 @@ impl Counts {
             )
     }
 
+    /// Whether the card in `slot` last moved out of a library.
+    pub fn left_library(&self, slot: usize) -> bool {
+        let mut rows = self.lib_rows.iter().rev();
+        rows.find(|r| usize::from(r.slot) == slot && matches!(r.what, LibWhat::Put | LibWhat::Gone))
+            .is_some_and(|r| r.what == LibWhat::Gone)
+    }
+
     /// What was added to `seat`'s pool, `(key, units)`, oldest first: one entry for what one
     /// ability or effect made of one key (CR 106.4).
     pub fn mana_made(&self, seat: usize) -> Vec<(u16, u32)> {

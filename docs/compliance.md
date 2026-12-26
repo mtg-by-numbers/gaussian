@@ -382,7 +382,8 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
 - a list that puts cards on the top or the bottom of a library is one order and one identity epoch
   however many decisions the engine asks, and may name every card on offer (CR 401.4); single answers name
   the cards from the outer end inwards, the one left over innermost, and so does a list, but for cards from
-  another zone put on the bottom, which it names from the bottom card up;
+  another zone put on the bottom, which it names from the bottom card up; a look that exiles cards is no scry (CR 701.22a): what goes back is
+  named from the outer end too;
 - `true` at an optional pick with one card on offer takes that card, unless the case goes on to name or number a
   pick (CR 608.2d); an activation that names fewer targets than it needs is illegal unless the case goes on to
   choose them (CR 602.2b, 601.2c);

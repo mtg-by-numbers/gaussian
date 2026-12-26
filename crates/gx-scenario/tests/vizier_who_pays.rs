@@ -487,3 +487,26 @@ fn a_number_at_an_offered_mana_cost_with_x_is_the_x() {
         &["A.life = 22", "A.mana[0].amount = 1"],
     );
 }
+
+/// Exiles any number of the top three cards of a library, the rest go back on top in any order.
+const LOOK_AND_EXILE: &str = "cab67380-4e1a-4210-a98b-d2a21022b4b7";
+
+#[test]
+fn the_cards_put_back_after_a_look_that_exiles_are_named_from_the_top() {
+    if no_cards() {
+        return;
+    }
+    let cards = ["deep", "low", "mid", "high"]
+        .map(|a| format!("card oracle \"{FOREST}\" as ${a};"))
+        .concat();
+    let state = format!(
+        "mana A = {{ black: 1, blue: 1, colorless: 2 }};\n{}zone B.library bottom_to_top {{ {cards} }}\n",
+        hand(LOOK_AND_EXILE, "look")
+    );
+    holds(
+        &state,
+        "A cast $look targeting B;\nA choose for $look choice 0 = [$mid];\n\
+         A choose for $look choice 0 = ordered [$low, $high];",
+        &["$mid.zone = exile", "B.library.objects = [$deep, $high, $low]"],
+    );
+}

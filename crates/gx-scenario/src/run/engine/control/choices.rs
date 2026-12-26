@@ -289,6 +289,11 @@ impl<G: Layout> Game<G> {
             return Ok(false);
         };
         let offered = self.legal_codes(&dec)?;
+        // A look that exiles cards is neither.
+        let mut slots = looked.iter().map(|&c| (c & 0x00ff_ffff) as usize);
+        if slots.any(|s| self.log.left_library(s) && !self.log.put_into_graveyard(s)) {
+            return Ok(false);
+        }
         Ok(offered
             .into_iter()
             .filter(|&c| class_of(c) == class::CHOOSE)
