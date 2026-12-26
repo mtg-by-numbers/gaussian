@@ -37,14 +37,15 @@ fn with(add: &[u32]) -> Change<'_> {
 }
 
 /// The options, as a mask, of the question the mana ability in frame `f` stopped for that
-/// leave its payment payable; `None` when all are to be listed.
+/// leave its payment payable; `None` when all are to be listed, as inside a step that the search makes:
+/// its plan names the colour, or the units stand for any until a later step settles them.
 #[cold]
 #[inline(never)]
 pub(crate) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Result<Option<u32>, StepError> {
-    if gx_state::mutant::on("unit-pick-lists-every-colour") {
+    if cx.env.planned || gx_state::mutant::on("unit-pick-lists-every-colour") {
         return Ok(None);
     }
     if let Some(open) = packed(cx, f) {

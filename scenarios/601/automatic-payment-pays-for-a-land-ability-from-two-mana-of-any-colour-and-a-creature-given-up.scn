@@ -1,0 +1,30 @@
+# {3}{G}, {T} and the land itself are due. One creature is tapped for two mana of any colours, another gives
+# itself up for {B}{B}. That pays, so with automatic payment nobody is asked for mana (CR 601.2g, 605.3a).
+scenario automatic-payment-pays-for-a-land-ability-from-two-mana-of-any-colour-and-a-creature-given-up
+cites 601.2g 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag activated mana sacrifice oracle
+def "Card A" oracle cf0d1859-699e-47d4-bc91-7c5ff61fabe9
+def "Card B" oracle d82618e7-494a-46d0-a19e-9cc647f96cfe
+def "Card C" oracle 18e7ba0d-88a5-466b-9228-d3f5aae8f83e
+
+[setup]
+autopay
+card p1 battlefield "Card B" as @two
+card p1 battlefield "Card A" as @land
+card p1 battlefield "Card C" as @giver
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @land ability 1
+
+[expect]
+decision p1 priority
+zone @land graveyard
+zone @giver graveyard
+tapped @two

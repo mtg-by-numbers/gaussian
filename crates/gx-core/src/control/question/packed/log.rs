@@ -232,7 +232,7 @@ impl Log {
     }
 
     /// Notes units of the next step that nothing has used yet.
-    fn rests(&mut self, (key, mask, n): (u16, u8, u8), plain: bool) -> Option<()> {
+    pub fn rests(&mut self, (key, mask, n): (u16, u8, u8), plain: bool) -> Option<()> {
         *self.rest.get_mut(usize::from(self.rests))? = Rest {
             rec: self.n,
             key,

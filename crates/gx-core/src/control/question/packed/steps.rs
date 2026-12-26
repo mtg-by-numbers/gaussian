@@ -371,10 +371,15 @@ impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         }
     }
 
-    /// Makes `rec` before anything else and reads the board there is then; `false` where that fails.
+    /// Makes `rec` before anything else and reads the board there is then; `false` where that fails. A
+    /// unit whose type is a choice has any of them until a later step or the total names one.
     fn start(&mut self, rec: Rec, to: &mut Board) -> Result<bool, StepError> {
         let mut log = Log::NONE;
-        if log.push(rec).is_none() || self.run(&log)? != Went::Done {
+        let y = activate::question::adds(self.cx, (self.seat, rec.slot), rec.ability, true)?;
+        let y = y.unwrap_or_default();
+        let units = (y.key, y.mask & !how::BITS, y.n);
+        let noted = y.n == 0 || log.rests(units, false).is_some();
+        if !noted || log.push(rec).is_none() || self.run(&log)? != Went::Done {
             return Ok(false);
         }
         let price = self.terms.price;
