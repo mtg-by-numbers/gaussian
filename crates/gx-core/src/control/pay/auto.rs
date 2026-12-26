@@ -158,8 +158,7 @@ fn lightest<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         0
     };
     // A plan that takes the last of the payer's life is no plan, so the next lightest is asked for.
-    // Engine point (wrong): it is one.
-    let lives = can_pay_life(cx, seat, 1) && !gx_state::mutant::on("autopay-spends-the-last-life");
+    let lives = can_pay_life(cx, seat, 1) && !spends_last();
     let (mut was, mut left) = (None::<loss::Loss>, loss::ALL);
     for may in loss::TIERS.into_iter().map(|may| may | more) {
         // Nothing that was left out may be used now either.
@@ -230,9 +229,8 @@ pub(super) fn carry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             FrameKind::Cast | FrameKind::Activate => cx.read_plan(usize::from(f.at)),
             _ => *of.0,
         };
-        // Mana that takes the last of the payer's life is theirs to choose (CR 119.4, 704.5a). Engine
-        // point (wrong): it is not.
-        let lives = !before || alive(cx) || gx_state::mutant::on("autopay-spends-the-last-life");
+        // Mana that takes the last of the payer's life is theirs to choose (CR 119.4, 704.5a).
+        let lives = !before || alive(cx) || spends_last();
         let done = lives && !short(cx, f, seat) && pays(cx, seat, (&left, of.1));
         Ok(done && (!part || rest::stands(cx, f, seat)?))
     })?;
@@ -257,4 +255,9 @@ pub(super) fn all_or_nothing<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
         Err(e) if crate::control::is_stall(&e) => Ok(false),
         said => said,
     }
+}
+
+/// Engine point (wrong): automatic payment spends the last of the payer's life too (CR 119.4, 704.5a).
+fn spends_last() -> bool {
+    gx_state::mutant::on("autopay-spends-the-last-life")
 }
