@@ -7,7 +7,10 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
-use gx_state::event::emit::{close_mark_logged, stack_word::MAX_TARGETS};
+use gx_state::event::emit::{
+    close_mark_logged,
+    stack_word::{self, MAX_TARGETS},
+};
 use gx_state::journal::{MarkHandle, MarkOps, pool};
 
 use super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
@@ -276,17 +279,27 @@ fn open_new_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
     let prog = cx.env.derive.prog;
     let spell = super::spell_of(cx.g, prog, copy.slot);
-    // CR 702.33g, 707.10: a copy of an unkicked spell has no kicked-only target.
-    let kicks = super::announce::kicks_of(cx.g, copy);
-    // CR 702.174m, 707.10: a copy of a spell whose gift was declined has no
-    // gift-only target, as its run of targets (the original's) has none.
-    let n = spell.as_ref().map_or(0, |s| {
-        let n = super::announce::targets_for(s, kicks);
-        if s.gift && !super::gift::promised(cx.g, copy) {
-            return n.min(super::gift::target_count(s, false));
-        }
-        n
-    });
+    let (face, have) =
+        cx.g.regions()
+            .slots
+            .get(usize::from(copy.slot))
+            .map_or((0, None), |s| (s.face, stack_word::run(s.targets_at)));
+    // CR 115.7, 707.10: a stack object whose targets are renewed already has
+    // its targets run allocated (carrying spliced targets, kicks or gift); fall
+    // back to the spell's own count only when no run exists yet.
+    let n = have.map_or_else(
+        || {
+            let kicks = super::announce::kicks_of(cx.g, copy);
+            spell.as_ref().map_or(0, |s| {
+                let n = super::announce::targets_for(s, kicks);
+                if s.gift && !super::gift::promised(cx.g, copy) {
+                    return n.min(super::gift::target_count(s, false));
+                }
+                n
+            })
+        },
+        |(_, have)| have,
+    );
     // CR 707.10c, 608.2b: a copy with a target and no legal object to aim
     // at has no choice to pose: it keeps its targets and resolution treats
     // the illegal one as 608.2b says. No frame, no mark.
@@ -304,12 +317,6 @@ fn open_new_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         stale = !super::modes::targets_legal(cx, copy, spell)?
             && !gx_state::mutant::on("new-targets-reject-stale");
     }
-    // The frame names the copy's face, which the copy already shows.
-    let face =
-        cx.g.regions()
-            .slots
-            .get(usize::from(copy.slot))
-            .map_or(0, |s| s.face);
     // The flag goes into the frame with its push (F24).
     let mut r = begin::prepare(cx, seat, super::faces::arg(copy.slot, face, 0))?;
     r.flags = flag::NEW_TARGETS | extra | if stale { flag::STALE_TARGET } else { 0 };
