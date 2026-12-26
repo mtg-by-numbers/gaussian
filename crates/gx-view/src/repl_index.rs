@@ -74,15 +74,8 @@ pub use commander::{commander_draw_def, commander_drawable};
 pub use counters::defs_of as counter_defs;
 pub use counters::{finality_def, shield_damage_def, shield_destroy_def};
 pub use defs::defs;
-pub use gx_prog::repl::{
-    class, drawn, filter, flags, less, program, put_counters, reflex, routine,
-};
+pub use gx_prog::repl::{class, filter, flags, program, routine};
 pub use unearth::{unearth_def, unearth_here};
-
-/// The qualifier row of a replacement of getting energy (`gx_prog::repl::qual::ENERGY`).
-pub mod energy {
-    pub use gx_prog::repl::qual::ENERGY as QUAL;
-}
 
 /// This view's id in derive's dependency order (D4).
 pub const ID: ViewId = ViewId::ReplIndex;

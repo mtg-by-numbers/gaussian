@@ -17,9 +17,8 @@ pub(super) fn amount(ev: &Event) -> u32 {
     }
 }
 
-/// A `PREVENT` argument that prevents half of the damage, rounded up (CR 615.1);
-/// `gx_compile::replace::routine::HALF_UP`.
-pub(super) const HALF_UP: u16 = 0xFFC;
+/// A `PREVENT` argument that prevents half of the damage, rounded up (CR 615.1).
+pub(super) use gx_prog::repl::routine::HALF_UP;
 
 /// What is left of `n` damage when half of it, rounded up, is prevented.
 pub(super) fn half_left(n: u32) -> u32 {

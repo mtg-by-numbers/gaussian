@@ -11,12 +11,13 @@
 
 use super::{EMPTY, ReplError, Rows, amount, probe, repl_index, result, slot_of, with_amount};
 use gx_prog::filter as pf;
+use gx_prog::repl::put_counters as arg;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::d07_replacement::ReplEntry;
 use gx_state::zone;
 use gx_view::ce::part::Program;
 use gx_view::derive::{Buffer, PullCx, Source, View};
-use gx_view::repl_index::{put_counters as arg, routine};
+use gx_view::repl_index::routine;
 
 /// Whether `ev` puts one or more counters of the kind entry `e` names on a
 /// permanent, on one about to enter, or on a player (CR 122.1, 122.6).

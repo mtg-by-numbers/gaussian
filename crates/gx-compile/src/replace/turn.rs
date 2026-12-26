@@ -10,16 +10,8 @@ use super::{ProgFilters, ReplDef, filter, qual, row};
 use crate::filter::{Refusal, Subtypes};
 use gx_ir::ability::Repl;
 use gx_ir::flow::Cond as IrCond;
+use gx_prog::repl::program::{COND_BASE, PLAYER_YOU_ACTIVE, SELF_ACTIVE};
 use gx_prog::spell::{Cond, cond};
-
-/// The source's controller, as a player only, while it is their turn (the
-/// view's `program::PLAYER_YOU_ACTIVE`).
-pub const PLAYER_YOU_ACTIVE: u16 = 0xC003;
-/// The source itself, while its controller's turn it is (the view's
-/// `program::SELF_ACTIVE`).
-pub const SELF_ACTIVE: u16 = 0xC004;
-/// Base code of a conditional replacement row (`program::COND_BASE`; CR 614.1, 615.1, 611.3a).
-pub const COND_BASE: u16 = 0xE000;
 
 impl<'a> ProgFilters<'a> {
     /// [`new`](Self::new) with `conds` for conditional replacement rows (`Program::repl_cond`).

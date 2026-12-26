@@ -20,6 +20,7 @@
 //! from ("when this card is exiled this way").
 
 use super::{Event, K, ReplEntry, ReplError, Rows, controller_of, shield, slot_of};
+use gx_prog::repl::reflex;
 use gx_state::event::EmitStore;
 use gx_state::event::emit::CREATE_TOKEN;
 use gx_state::free_scan;
@@ -27,7 +28,7 @@ use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status, unpack_dest};
 use gx_view::ce::part::Program;
 use gx_view::derive::{Source, View};
-use gx_view::repl_index::{EMPTY, ReplIndex, permanent, reflex, routine};
+use gx_view::repl_index::{EMPTY, ReplIndex, permanent, routine};
 
 /// Tag, in the high half of `a`, of a staged creation row whose token is made in place of a move: the low bits are
 /// the slot of the object that moves, or [`DEALT`]. Any other row has the card there, which `b` has too, and a row an older

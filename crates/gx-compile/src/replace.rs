@@ -1,14 +1,12 @@
 //! `gx-compile::replace`: a face's replacement and prevention definitions
-//! (CR 614.1, 614.1a, 615.1) as `ReplDef` row codes, the shape
-//! `gx-view::repl_index` reads.
+//! (CR 614.1, 614.1a, 615.1) as `ReplDef` row codes, using `gx_prog::repl`.
 //!
-//! The codes here mirror `gx_view::repl_index::{kind, class, flags, qual,
-//! filter, routine}`, because `gx-compile` has no `gx-view` edge (02's
-//! module map); `gx-bench::real::replace` maps one table onto the other and
-//! asserts every code equal. The two variants carry the two M1 shapes:
-//! `PreventCombatDamageToSelf` is a `DamageDealt` row of the prevention
-//! class, combat damage only, affected the source; `GainLifePlus(n)` is a
-//! `GainLife` modified amount, affected the source's controller.
+//! Event kind ordinals stay in [`kind`] (`gx-compile` has no `gx-state` edge);
+//! `gx-bench::real::replace` maps them onto `EventKind` and asserts them equal.
+//! The two variants carry the two M1 shapes: `PreventCombatDamageToSelf` is a
+//! `DamageDealt` row of the prevention class, combat damage only, affected the
+//! source; `GainLifePlus(n)` is a `GainLife` modified amount, affected the
+//! source's controller.
 //!
 //! [`game_end`] compiles the two player prohibitions of CR 101.2, 104.3a and
 //! 104.2b: a static whose only change is `Change::ProhibitGameEnd` is one
@@ -25,12 +23,12 @@ use gx_ir::statics::{Scope, StaticAbility};
 
 pub(crate) mod cant;
 mod dies_rider;
-pub mod drawn;
+mod drawn;
 mod from;
-pub mod less;
-pub mod put_counters;
+mod less;
+mod put_counters;
 mod token_rows;
-pub mod turn;
+mod turn;
 
 /// The event kind codes (`gx_state::event::EventKind` ordinals, D5).
 pub mod kind {
@@ -52,113 +50,7 @@ pub mod kind {
     pub const GAME_OVER: u8 = 59;
 }
 
-/// The replacement classes (`gx_view::repl_index::class`).
-pub mod class {
-    /// "Can't": the event does not happen (CR 614.17c, 101.2).
-    pub const CANT: u8 = 0;
-    /// Every other replacement and prevention effect (CR 616.1e).
-    pub const OTHER: u8 = 4;
-}
-
-/// The entry flags (`gx_view::repl_index::flags`).
-pub mod flags {
-    /// The controller may decline it.
-    pub const OPTIONAL: u8 = 1;
-    /// A prevention effect (CR 615).
-    pub const PREVENTION: u8 = 2;
-}
-
-/// The qualifier rows (`gx_view::repl_index::qual`).
-pub mod qual {
-    /// No qualifier: every event of the bucket.
-    pub const ANY: u8 = 0;
-    /// "Would be destroyed" (CR 701.8): cause `Destroy`, any zones.
-    pub const DESTROYED: u8 = 1;
-    /// Cause `Create` only: a token creation (CR 111.1).
-    pub const CREATED: u8 = 2;
-    /// `SeatLeaves` with cause `LOSE` only: "can't lose the game" does not
-    /// stop a concession (CR 104.3a, 104.3b).
-    pub const LOST: u8 = 4;
-    /// Combat damage only (CR 510.2): a `DamageDealt` row with its flag set.
-    pub const COMBAT: u8 = 5;
-    /// "Would win the game" (CR 104.2b, 101.2): a `GameOver` row whose
-    /// affected filter names a seat the winner mask includes.
-    pub const WON: u8 = 6;
-    /// Noncombat damage only (CR 120.2): a `DamageDealt` row with the combat
-    /// flag clear.
-    pub const NONCOMBAT: u8 = 7;
-    /// The energy a seat gets (`gx_view::repl_index::energy::QUAL`): an
-    /// `AddCounters` row of the seat energy counter (CR 107.14, 122.1).
-    pub const ENERGY: u8 = 12;
-    /// Counters put on a permanent (`gx_view::repl_index::put_counters::QUAL`): the
-    /// routine argument names their kind (CR 122.6).
-    pub const PUT_COUNTERS: u8 = 15;
-}
-
-/// The affected and source filters (`gx_view::repl_index::filter`).
-pub mod filter {
-    /// Anything.
-    pub const ANY: u16 = 0;
-    /// The source object itself.
-    pub const SELF: u16 = 1;
-    /// The source's controller.
-    pub const YOU: u16 = 2;
-    /// A player other than the source's controller.
-    pub const OPPONENT: u16 = 3;
-    /// A nontoken creature a player other than the source's controller controls.
-    pub const OPPONENT_NONTOKEN_CREATURE: u16 = 4;
-    /// A creature with none of the subtype the entry's routine names in its
-    /// 12-bit argument (CR 205.3, 615.2): [`created`]'s source clause.
-    pub const NON_SUBTYPE_CREATURE: u16 = 5;
-    /// A creature its controller controls, as a damage source.
-    pub const CREATURE_YOU: u16 = 6;
-    /// Another creature the source's controller controls, as the affected object.
-    pub const OTHER_CREATURE_YOU: u16 = 7;
-    /// A creature, as a damage source, in whatever zone it is (CR 609.7c).
-    pub const CREATURE: u16 = 8;
-    // M1P-8b: 10 to 13 are the zone-replacement lane's.
-    /// A creature entering under a player other than the source's controller
-    /// (CR 614.1c, 614.12).
-    pub const ENTERING_OPPONENT_CREATURE: u16 = 10;
-    /// An instant or sorcery card that is not a token, in any zone (CR 108.2).
-    pub const SPELL_CARD: u16 = 11;
-    /// The source itself in whatever zone it is (CR 113.6): the index lists it there.
-    pub const SELF_ANYWHERE: u16 = 12;
-    /// A source of one colour, wherever it is: `COLOUR_W + i` for the WUBRG
-    /// index `i` (CR 105.2, 609.7c).
-    pub const COLOUR_W: u16 = 14;
-    /// An artifact, as a damage source, wherever it is (CR 609.7c).
-    pub const ARTIFACT: u16 = 19;
-    /// The object the source is attached to, as the affected object (CR 301.5, 303.4).
-    pub const HOST: u16 = 20;
-    /// The owner of a source card in a graveyard, as the drawing seat (CR 702.52a).
-    pub const GRAVEYARD_OWNER: u16 = 28;
-    /// Bit 15 names row `code & 0x3FFF` of the card's compiled replacement
-    /// filters (`Program::repl_filter`); with [`PLAYER_BIT`] also set, a player
-    /// relation instead. Same values as `gx_view::repl_index::program`.
-    pub const PROGRAM: u16 = 0x8000;
-    /// The bit that makes a [`PROGRAM`] code a player-only relation.
-    pub const PLAYER_BIT: u16 = 0x4000;
-    /// The source's controller, as a player only.
-    pub const PLAYER_YOU: u16 = 0xC000;
-    /// An opponent of the source's controller, as a player only.
-    pub const PLAYER_OPPONENT: u16 = 0xC001;
-    /// Any player.
-    pub const PLAYER_ANY: u16 = 0xC002;
-    /// Base code of an object-and-player recipient pair (the view's
-    /// `program::UNION_BASE`; CR 614.5).
-    pub const UNION_BASE: u16 = 0xD000;
-    /// A creature an opponent controls, token or not, as the affected object.
-    pub const OPPONENT_CREATURE: u16 = 21;
-    /// A permanent the source's controller controls, never the player.
-    pub const YOUR_OBJECT: u16 = 22;
-    /// A nontoken creature card owned by an opponent (CR 614.1a, 614.6).
-    pub const OPPONENT_OWNED_NONTOKEN_CREATURE: u16 = 23;
-    /// A red instant or sorcery spell you control (CR 112.1, 105.2, 614.1a).
-    pub const RED_SPELL_YOU: u16 = 26;
-    /// A red planeswalker permanent you control (CR 306.1, 105.2, 614.1a).
-    pub const RED_PLANESWALKER_YOU: u16 = 27;
-}
+pub use gx_prog::repl::{class, filter, flags, qual};
 
 /// The reads of a filter's [`needs`](gx_prog::filter::needs) the replacement probe
 /// does not fill: the event's group, the protector and the printed face. The
@@ -169,7 +61,7 @@ const UNFILLED: u16 = gx_prog::filter::needs::EVENT_GROUP
     | gx_prog::filter::needs::PRINTED;
 
 /// A face's compiled replacement filter rows, served by `Program::repl_filter`
-/// and named by [`filter::PROGRAM`] codes (CR 614.1, 615.1).
+/// and named by `gx_prog::repl::program::PROGRAM` codes (CR 614.1, 615.1).
 pub struct ProgFilters<'a> {
     st: &'a Subtypes,
     rows: &'a mut Vec<gx_prog::filter::Filter>,
@@ -216,117 +108,32 @@ impl<'a> ProgFilters<'a> {
             return Err("engine:replacement filter reads".into());
         }
         let k = u16::try_from(self.rows.len()).map_err(|_| "engine:replacement filter rows")?;
-        if k >= filter::PLAYER_BIT {
+        if k >= gx_prog::repl::program::PLAYER_BIT {
             return Err("engine:replacement filter rows".into());
         }
         self.rows.push(row);
-        Ok(filter::PROGRAM | k)
+        Ok(gx_prog::repl::program::PROGRAM | k)
     }
 }
 
-/// The entry routines (`gx_view::repl_index::routine`).
+/// The entry routines (`gx_prog::repl::routine`) plus the compiler's rider count helpers.
 pub mod routine {
-    /// Drop the event (CR 614.17c).
-    pub const DROP: u8 = 1;
-    /// Prevent `arg` of the amount, `ALL` = all (CR 615.1).
-    pub const PREVENT: u8 = 2;
-    /// Multiply the amount by `arg` (a modified event, CR 614.1a).
-    pub const MULTIPLY: u8 = 3;
-    /// Add `arg` to the amount (a modified event, CR 614.1a).
-    pub const ADD: u8 = 4;
-    /// Send a `ZoneMove` to zone code `arg` instead (CR 614.1a); the arg is
-    /// [`ZONE_EXILE`] for a created "exile it instead" row.
-    pub const REDIRECT: u8 = 5;
-    /// Instead, `arg` copies of the event: a creation row becomes `arg`
-    /// tokens (CR 614.1a, 111.1).
-    pub const REPEAT: u8 = 6;
-    /// The event becomes another one; with `less::LOSE_THAT_MUCH`, a gain of life
-    /// becomes a loss of as much.
-    pub const GAIN_INSTEAD: u8 = 7;
-    /// [`REPEAT`] argument bits that make a creation row take a rider token
-    /// (`gx_view::repl_index::routine::TOKEN_PLUS`, `TOKEN_SWAP`).
-    pub const TOKEN_PLUS: u16 = 0x800;
-    /// See [`TOKEN_PLUS`]: the token takes the place of the row's.
-    pub const TOKEN_SWAP: u16 = 0xC00;
-    /// With [`TOKEN_PLUS`]: one token for each creation row the entry meets.
-    pub const TOKEN_THAT_MANY: u16 = 0x200;
-    /// "One of each" of several faces, one row: the low six bits of the argument are the rider
-    /// index of the first face, the three above them how many follow it
-    /// (`gx_view::repl_index::routine::TOKEN_EACH`).
-    pub const TOKEN_EACH: u16 = TOKEN_SWAP | TOKEN_THAT_MANY;
-    /// The bits of a [`TOKEN_EACH`] argument above the first face's rider index.
-    pub const EACH_MORE: u16 = 6;
+    pub use gx_prog::repl::routine::*;
+
     /// How many of the face's token faces the row of a routine word takes: the faces of a
     /// [`TOKEN_EACH`] row, one of any other rider, none of the rest.
     pub const fn riders(code: u16) -> usize {
-        let (form, arg) = ((code >> 12) as u8, code & 0xFFF);
-        if form == REPEAT && arg & TOKEN_EACH == TOKEN_EACH {
-            1 + ((arg & (TOKEN_THAT_MANY - 1)) >> EACH_MORE) as usize
+        if let Some((_, more)) = each_faces(code) {
+            1 + more as usize
         } else {
             is_rider(code) as usize
         }
     }
-    /// Whether a routine word is an exile rider or a [`REPEAT`] token rider:
-    /// each takes the next index of the face's token faces.
-    pub const fn is_rider(code: u16) -> bool {
-        let (form, arg) = ((code >> 12) as u8, code & 0xFFF);
-        form == EXILE_RIDER || (form == REPEAT && arg & 0x800 != 0) || super::from::is_token(code)
-    }
-    /// The exile zone code (`gx_core::exec::zone_code::EXILE`).
-    pub const ZONE_EXILE: u16 = 5;
-    /// Exile instead and create the rider's token (CR 614.1a, 614.6, 111.1).
-    pub const EXILE_RIDER: u8 = 10;
-    /// An [`EXILE_RIDER`] argument bit: the token is a reflexive trigger's
-    /// (CR 603.12); the rider index is the bits below it.
-    pub const REFLEX: u16 = 0x800;
-    /// The zone-replacement lane's rewrites (M1P-8b; `arg` names which).
-    pub const ZONE_REPL: u8 = 12;
-    /// A [`ZONE_REPL`] argument flag for dredge (CR 702.52a); the low byte is N.
-    pub const DREDGE: u16 = 0x100;
-    /// A shield row's use (07 "Body shield rows", D-M1S-3): the entry a
-    /// created prevention is served by. Its 12-bit argument is the source
-    /// clause's subtype id for [`filter::NON_SUBTYPE_CREATURE`], and unused
-    /// otherwise (the row's `remaining` is the amount).
-    pub const SHIELD: u8 = 8;
-    /// A [`SHIELD`] whose prevention carries the rider "you gain life equal to
-    /// the damage prevented this way" (CR 615.5).
-    pub const SHIELD_GAIN: u8 = 14;
-    /// Umbra armor (CR 702.89a, 614.1a): remove all damage from the enchanted
-    /// permanent and destroy the source Aura instead.
-    pub const UMBRA_ARMOR: u8 = 15;
-    /// The [`UMBRA_ARMOR`] sub-code that deals the damage to the entry's source
-    /// permanent instead (CR 614.9; `gx_view::repl_index::permanent`).
-    pub const DAMAGE_TO_SOURCE: u16 = 1;
-    /// The sub-code that deals it to the entry's controller instead.
-    pub const DAMAGE_TO_CONTROLLER: u16 = 2;
-    /// The sub-code that deals it to the permanent the source is attached to.
-    pub const DAMAGE_TO_HOST: u16 = 3;
-    /// "All" for [`PREVENT`].
-    pub const ALL: u16 = 0xFFF;
-    /// A [`PREVENT`] of all the damage that also removes one +1/+1 counter
-    /// from the damaged permanent, as one replacement (CR 615.5).
-    pub const ALL_REMOVE_COUNTER: u16 = 0xFFE;
-    /// A [`PREVENT`] of all the damage that also puts a +1/+1 counter on the
-    /// damaged permanent for each 1 damage prevented (CR 615.5).
-    pub const ALL_PUT_COUNTERS: u16 = 0xFFD;
-    /// A [`PREVENT`] of all the damage that also removes one +1/+1 counter for
-    /// each damage prevented (CR 615.5).
-    pub const ALL_REMOVE_THAT_MANY: u16 = 0xFF9;
-    /// A [`PREVENT`] of half the damage, rounded up (CR 615.1).
-    pub const HALF_UP: u16 = 0xFFC;
-    /// A [`PREVENT`] of all the damage whose controller then gains that much
-    /// life (CR 615.5).
-    pub const ALL_GAIN_LIFE: u16 = 0xFFB;
-    /// A [`PREVENT`] of all the damage whose controller then exiles that many
-    /// cards from the top of their library.
-    pub const ALL_EXILE_TOP: u16 = 0xFFA;
-    /// A [`PREVENT`] of all the damage whose controller then mills `n` times
-    /// that many cards: `ALL_MILL + n`, `n` from 1 to 9 (CR 701.17a).
-    pub const ALL_MILL: u16 = 0xFE0;
 
-    /// The routine id of `form` with `arg` (12 bits).
-    pub const fn code(form: u8, arg: u16) -> u16 {
-        (form as u16) << 12 | (arg & 0xFFF)
+    /// Whether a routine word is an exile rider, a [`REPEAT`] token rider, or a
+    /// [`PREVENT`] token rider: each takes the next index of the face's token faces.
+    pub const fn is_rider(code: u16) -> bool {
+        form(code) == EXILE_RIDER || is_token_rider(code) || is_token_prevent(code)
     }
 }
 
@@ -551,14 +358,14 @@ fn redirect(
             let wide = crate::toggle::on("redirect-affects-every-recipient");
             (
                 if wide { filter::ANY } else { filter::YOU },
-                routine::DAMAGE_TO_SOURCE,
+                gx_prog::repl::permanent::DAMAGE_TO_SOURCE,
             )
         }
         (RedirectTo::AttachedHost, Some(PlayerSet::One(PlayerRef::You))) if *objects == none => {
-            (filter::YOU, routine::DAMAGE_TO_HOST)
+            (filter::YOU, gx_prog::repl::permanent::DAMAGE_TO_HOST)
         }
         (RedirectTo::Controller, None) if *objects == me => {
-            (filter::SELF, routine::DAMAGE_TO_CONTROLLER)
+            (filter::SELF, gx_prog::repl::permanent::DAMAGE_TO_CONTROLLER)
         }
         _ => return Err("engine:damage redirect recipients".into()),
     };

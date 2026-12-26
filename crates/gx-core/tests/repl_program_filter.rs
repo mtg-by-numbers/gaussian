@@ -8,7 +8,7 @@ gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::layout::types;
-use gx_compile::replace::{self as c, ProgFilters};
+use gx_compile::replace::ProgFilters;
 use gx_core::replace::{self, Phase1, Rows, result};
 use gx_ir::filter::{CardType, Filter, Relation};
 use gx_state::event::{Event, EventKind as K, emit};
@@ -23,18 +23,6 @@ use gx_view::repl_index::{self, ReplDef, program};
 type St = n4::Store;
 type Dv = n4::Derived;
 type J = NoJournal;
-
-/// The compiled codes are the view's (the bench holds the same asserts).
-const _: () = {
-    assert!(c::filter::PROGRAM == program::PROGRAM);
-    assert!(c::filter::PLAYER_BIT == program::PLAYER_BIT);
-    assert!(c::filter::PLAYER_YOU == program::PLAYER_YOU);
-    assert!(c::filter::PLAYER_OPPONENT == program::PLAYER_OPPONENT);
-    assert!(c::filter::PLAYER_ANY == program::PLAYER_ANY);
-    assert!(gx_compile::replace::turn::PLAYER_YOU_ACTIVE == program::PLAYER_YOU_ACTIVE);
-    assert!(gx_compile::replace::turn::SELF_ACTIVE == program::SELF_ACTIVE);
-    assert!(gx_compile::replace::turn::COND_BASE == program::COND_BASE);
-};
 
 const SRC_ARTIFACT: u16 = 1;
 const OBJ_YOURS: u16 = 2;

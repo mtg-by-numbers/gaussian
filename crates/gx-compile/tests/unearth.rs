@@ -134,9 +134,9 @@ fn madness_is_a_discard_replacement_and_a_cost() {
     };
     assert_eq!(d.kind, kind::ZONE_MOVE);
     assert_eq!(d.zq, madness::TO_GRAVEYARD);
-    assert_eq!(d.qualifier, madness::DISCARDED);
+    assert_eq!(d.qualifier, gx_prog::repl::qual::DISCARDED);
     assert_eq!(d.affected, filter::SELF_ANYWHERE);
-    assert_eq!(d.routine >> 12, u16::from(madness::MADNESS));
+    assert_eq!(d.routine >> 12, u16::from(gx_prog::repl::routine::MADNESS));
 }
 
 #[test]

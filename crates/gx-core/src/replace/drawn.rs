@@ -7,11 +7,11 @@
 //! each: [`counted`].
 
 use super::{Event, K, Rows, owner_of, result, slot_of};
+use gx_prog::repl::drawn;
 use gx_prog::spell::{Cond, cond};
 use gx_state::event::EmitStore;
 use gx_state::zone::{self, ZoneKind};
 use gx_view::ce::part::zone_bit;
-use gx_view::repl_index::drawn;
 
 /// The rows a candidate for `ev` at `cursor` is asked with: every row of the batch,
 /// and for a draw those before it alone, which are done first (CR 121.2).

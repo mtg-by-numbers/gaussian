@@ -20,19 +20,12 @@
 
 use crate::filter::Refusal;
 use crate::layout::{Row, pips};
-use crate::replace::{ReplDef, class, filter, kind, routine};
+use crate::replace::{ReplDef, class, filter, kind, qual, routine};
 use gx_ir::cost::ManaCost;
 
 /// The zone-move class bit of a move to a graveyard from a zone other than
 /// the battlefield (`ZoneClass::ToGraveyard`): a discard is one (CR 701.9a).
 pub const TO_GRAVEYARD: u16 = 1 << 7;
-
-/// The qualifier row of a discard only (`gx_view::repl_index::qual::DISCARDED`).
-pub const DISCARDED: u8 = 8;
-
-/// The routine form that exiles a discarded card with madness instead and
-/// marks it (`gx_view::repl_index::routine::MADNESS`, CR 702.35a).
-pub const MADNESS: u8 = 13;
 
 /// Compiles `Keyword::Madness(m)` into `row` (CR 702.35a, 702.35b, 107.3a).
 pub(crate) fn keyword(m: &ManaCost, row: &mut Row) -> Result<(), Refusal> {
@@ -56,10 +49,10 @@ pub const fn def() -> ReplDef {
     ReplDef {
         kind: kind::ZONE_MOVE,
         zq: TO_GRAVEYARD,
-        qualifier: DISCARDED,
+        qualifier: qual::DISCARDED,
         class: class::OTHER,
         flags: 0,
-        routine: routine::code(MADNESS, 0),
+        routine: routine::code(routine::MADNESS, 0),
         affected: filter::SELF_ANYWHERE,
         source: filter::ANY,
     }

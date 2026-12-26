@@ -38,14 +38,7 @@ use gx_view::ce::part::Program;
 use gx_view::derive::View;
 use gx_view::repl_index::filter;
 
-/// `ZONE_REPL`'s argument: the library, then a shuffle (CR 401.3).
-pub(super) const SHUFFLED: u16 = 0;
-/// `ZONE_REPL`'s argument: revealed, then the library and a shuffle.
-pub(super) const REVEALED_SHUFFLED: u16 = 1;
-/// `ZONE_REPL`'s argument: the entering object enters tapped (CR 614.1d).
-pub(super) const TAPPED: u16 = 2;
-/// `ZONE_REPL`'s argument: the entering object enters untapped (CR 614.1c).
-pub(super) const UNTAPPED: u16 = 3;
+pub(super) use gx_prog::repl::routine::{REVEALED_SHUFFLED, SHUFFLED, TAPPED, UNTAPPED};
 
 /// Whether `ev` passes entry `e`'s affected filter when it is one of this
 /// lane's; `None` leaves every other filter to the shared test.
