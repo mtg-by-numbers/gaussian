@@ -16,6 +16,8 @@ use crate::payment::table::{Fee, Goes, PLAIN};
 use activate::{flag as frame_flag, stage};
 use gx_prog::spell::GENERIC;
 
+pub mod pick;
+
 /// Plain sources that were asked about, by the position after them.
 const ASKED: usize = 8;
 
@@ -246,7 +248,7 @@ impl Window {
         if let Some(k) = known.find(|k| (k.0, k.1) == now) {
             return Ok(k.2);
         }
-        let mut told = self.ask_records(&b);
+        let mut told = self.ask_records(&b, None);
         if told == Answer::Limit(crate::payment::search::Why::Open) {
             told = ask_after(cx, (self.seat, self.of), &self.b, (slot, i), self.way_out())?;
         }
@@ -257,8 +259,9 @@ impl Window {
         Ok(told)
     }
 
-    /// The answer from `b` on by the records alone: the game is not where `b` says.
-    fn ask_records(&self, b: &Board) -> Answer {
+    /// The answer from `b` on by the records alone, for the ways that begin with `first`: the game is not
+    /// where `b` says.
+    fn ask_records(&self, b: &Board, first: Option<First>) -> Answer {
         let play = b.play();
         let ask = crate::payment::search::Ask {
             seat: &b.seat,
@@ -266,7 +269,7 @@ impl Window {
             play: &play,
             taps_only: false,
         };
-        crate::payment::search::search_next(&ask, &self.begun.next(None), None).answer
+        crate::payment::search::search_next(&ask, &self.begun.next(first), None).answer
     }
 
     /// Whether some helper can be tapped now for some pip.
@@ -292,7 +295,7 @@ impl Window {
                 b.state.tapped |= bit(r.obj);
                 // One that helped to pay is not given up after that (CR 601.2h).
                 b.keep |= bit(r.obj) & b.seat.field;
-                match self.ask_records(&b) {
+                match self.ask_records(&b, None) {
                     Answer::Yes => return Ok(Answer::Yes),
                     Answer::No => {}
                     limit => told = limit,
@@ -316,7 +319,7 @@ impl Window {
             };
             *n -= 1;
             b.state.yard &= !bit(x);
-            match self.ask_records(&b) {
+            match self.ask_records(&b, None) {
                 Answer::Yes => return Ok(Answer::Yes),
                 Answer::No => {}
                 limit => told = limit,
@@ -345,7 +348,7 @@ impl Window {
             };
             b.plains += 1;
         }
-        Ok(self.ask_records(&b))
+        Ok(self.ask_records(&b, None))
     }
 }
 
@@ -453,7 +456,7 @@ pub(super) fn rows_under<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     b: &mut Board,
     u: &Under,
 ) -> Result<(u64, u64), Left> {
-    let (rows, mut last) = (rows_of(cx, b, (u.slot, u.ability))?, 0);
+    let (rows, mut last) = (rows_of(cx, b, (u.slot, u.ability), true)?, 0);
     let mut mine = b.seat.rows().iter().enumerate();
     if !mine.any(|(k, r)| rows >> k & 1 != 0 && r.cell != 0) {
         return Ok((rows, last));
@@ -478,11 +481,13 @@ pub(super) fn rows_under<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
 }
 
 /// The rows of ability `i` of the permanent in `slot`, a bit each. Where it shares one with abilities
-/// that differ in the type alone, the row in `b` becomes its own: the source is tapped once.
+/// that differ in the type alone, the row in `b` becomes its own: the source is tapped once. Such a row of
+/// a source that can be used `again`, for another type then, is not told.
 fn rows_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     b: &mut Board,
     (slot, i): (u16, u8),
+    again: bool,
 ) -> Result<u64, Left> {
     let Some(obj) = place(&b.seat, slot) else {
         return Ok(0);
@@ -513,24 +518,19 @@ fn rows_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(t) = (0..8u8).filter(|t| types >> t & 1 != 0).nth(nth) else {
             continue;
         };
-        // A source that can be used again could make another type then.
         let left = usize::from(r.cell).checked_sub(1);
         let left = left.and_then(|c| b.state.left.get(c)).copied();
         let last = left.is_some_and(|n| r.uses != 0 && u16::from(n) < 2 * u16::from(r.uses));
-        if !r.has(flag::TAP) && r.own() == Goes::Stays && !last {
+        if again && !r.has(flag::TAP) && r.own() == Goes::Stays && !last {
             return Err(Left::Room);
         }
         let own = Adds {
             mask: 1 << t | y.mask & how::BITS,
             ..y
         };
-        let n = usize::from(b.seat.yields);
-        let held = b.seat.add.iter().take(n).position(|a| *a == own);
-        let at = held.unwrap_or(n);
-        *b.seat.add.get_mut(at).ok_or(Left::Room)? = own;
-        b.seat.yields = b.seat.yields.max(at as u8 + 1);
+        let add = b.seat.yields_at(&own).ok_or(Left::Room)?;
         if let Some(to) = b.seat.row.get_mut(k) {
-            (to.ability, to.add) = (i, at as u8 + 1);
+            (to.ability, to.add) = (i, add);
         }
         rows |= 1 << k;
     }
