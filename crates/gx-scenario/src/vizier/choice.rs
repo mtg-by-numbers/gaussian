@@ -667,9 +667,10 @@ impl Driver<'_> {
     fn apply_choose_ordinals(
         &mut self,
         by: usize,
-        ordinals: &[u32],
+        given: &[u32],
         ordered: bool,
     ) -> Result<(), Refusal> {
+        let ordinals = &self.offered_ordinals(given)?;
         let hand_slots: Vec<usize> = match self.pending_choice()? {
             Some(p) if p.topic == "hand" => ordinals
                 .iter()

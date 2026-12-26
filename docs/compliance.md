@@ -361,7 +361,7 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
 - an order of several triggers is held while each asks its targets, and the next is put after them
   (CR 603.3b, 603.3d);
 - the objects on offer are numbered from 1, the cards of `state` by alias and then what the game
-  created; the number after the last ends an optional pick, and any other is illegal (CR 608.2d);
+  created, in a list of numbers too; the number after the last ends an optional pick, and any other is illegal (CR 608.2d);
 - colours and printed options are numbered from 1; after each of "one or more" the word `true` leaves
   the next to the following number and `false` ends the set; an amount is taken as written, and
   `cancel decision` at an amount to pay pays 0; a colour set still open at the case's end is

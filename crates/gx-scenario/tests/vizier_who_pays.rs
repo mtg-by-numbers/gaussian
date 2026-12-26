@@ -378,3 +378,28 @@ fn abilities_of_blocked_creatures_are_numbered_as_the_blocks_are_declared() {
         &["$idle.damage = 3", "$one.damage = 2", "$two.damage = 0"],
     );
 }
+
+/// Each player may search for up to X creature cards.
+const SEARCH_FOR_CREATURES: &str = "76587fa5-29eb-480f-a865-480cd39b1da7";
+
+#[test]
+fn a_list_of_numbers_counts_the_objects_as_one_number_does() {
+    if no_cards() {
+        return;
+    }
+    for library in [["one", "two"], ["two", "one"]] {
+        let state = format!(
+            "mana A = {{ green: 2, colorless: 2 }};\n{}zone A.library bottom_to_top {{ {} }}\n",
+            hand(SEARCH_FOR_CREATURES, "harvest"),
+            library.map(|a| format!("card oracle \"{GREEN_CREATURE}\" as ${a};")).concat()
+        );
+        holds(
+            &state,
+            "A cast $harvest choosing { variable x = 1; };\n\
+             A choose for $harvest choice 0 = true;\n\
+             A choose for $harvest choice 0 = [1];\n\
+             B choose for $harvest choice 0 = false;",
+            &["$one.zone = A.hand", "$two.zone = A.library"],
+        );
+    }
+}
