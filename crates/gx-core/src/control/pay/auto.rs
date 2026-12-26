@@ -72,17 +72,26 @@ fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     mana::plan(&mana::pool(cx.g, seat), total, admit).is_some()
 }
 
+/// The life that the rest of the cost of frame `f` takes (CR 119.4).
+pub(super) fn owed_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+) -> u32 {
+    match f.kind {
+        FrameKind::Cast => crate::control::cast::costs::owed_life(cx, f),
+        FrameKind::Activate => activate::owed(cx, f, seat),
+        _ => 0,
+    }
+}
+
 /// Whether the payer has less life than the rest of the cost of frame `f` takes.
 fn short<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     seat: u8,
 ) -> bool {
-    let owed = match f.kind {
-        FrameKind::Cast => crate::control::cast::costs::owed_life(cx, f),
-        FrameKind::Activate => activate::owed(cx, f, seat),
-        _ => 0,
-    };
+    let owed = owed_life(cx, f, seat);
     !can_pay_life(cx, seat, i32::try_from(owed).unwrap_or(i32::MAX))
 }
 

@@ -98,7 +98,7 @@ pub use costs::{OBJECT_MARKS, Progress, clear_turn_marks, progress};
 pub(super) use costs::{power, several};
 pub(crate) use hand::any as hand_or_yard;
 pub use listing::{any_mana, any_mana_bar, list, list_paying, list_paying_bar};
-pub(in crate::control) use listing::{each_mana, try_list_with};
+pub(in crate::control) use listing::{each_mana, pays_by, try_list_with};
 pub(crate) use listing::{try_any_mana_bar, try_list_paying_bar};
 pub(in crate::control) use mana_trigger::unseen as trigger_unseen;
 pub(crate) use mana_trigger::{paying_mana_ability, top_activate_flags};
