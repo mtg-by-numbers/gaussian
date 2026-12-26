@@ -94,6 +94,20 @@ fn that_player_of_the_body_is_the_enchanted_player() {
     assert!(matches!(&body[..], [Effect::Draw(p, _)] if *p == want), "{body:?}");
 }
 
+/// "Permanents that player controls" (CR 508.3b, 508.3e): a filter has no word for that seat yet, and
+/// the event's own seat is another one, so it is refused.
+#[test]
+fn what_that_player_controls_is_refused_in_a_filter() {
+    let count = format!(
+        r#"{{"kind":"Draw","args":{{"amount":{{"kind":"CountObjects","args":{{"kind":"Zone","args":{{"filter":{{"kind":"ControlledBy","args":{THAT}}},"kind":"Permanent","scope":{{"Shared":"Battlefield"}}}}}}}},"players":{ALL}}}}}"#
+    );
+    let body = format!(r#"{{"kind":"Effect","args":{{"result":4294967295,"operation":{count}}}}}"#);
+    for by in [ALL, "null"] {
+        let got = lowered(&batch(CREATURE, by, ENCHANTED), &body);
+        assert_eq!(got.expect_err("refused"), "shape:relation");
+    }
+}
+
 /// "Each opponent attacking that player": the opponents loop, its body done at
 /// the seats whose creatures attack the enchanted player (CR 508.1b, 608.2c).
 #[test]

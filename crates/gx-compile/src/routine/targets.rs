@@ -41,6 +41,8 @@ pub(super) struct Seen {
     affected: u8,
     /// Bit mask of effect indexes `k` read as `ObjSet::MovedBefore(k, _)` (LKI capture).
     pub(super) this_way_lki: u8,
+    /// A moved set is read as it is now, whichever effect moved it (`KEPT` has no bit above).
+    live_moved: bool,
     /// Bit mask of effect indexes `i` read as `Expr::Performed(i)`.
     performed: u8,
     /// The body reads `Expr::Performed(CARRIED)` (`reflexive`).
@@ -359,7 +361,7 @@ fn player_set(p: &PlayerSet, seen: &mut Seen) {
 pub(crate) fn reads_moved(v: &Value) -> bool {
     let mut s = Seen::default();
     value(v, &mut s);
-    s.this_way & !s.this_way_lki != 0
+    s.live_moved
 }
 
 fn obj_set(s: &ObjSet, seen: &mut Seen) {
@@ -377,8 +379,12 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
         ObjSet::Held => seen.outer = true,
         ObjSet::Created(_) | ObjSet::Entering(_) | ObjSet::Found(_) | ObjSet::RunWord => {}
         ObjSet::Affected(k) => seen.affected |= 1u8.checked_shl(u32::from(*k)).unwrap_or(0),
-        ObjSet::Moved(k) => seen.this_way |= 1u8.checked_shl(u32::from(*k)).unwrap_or(0),
+        ObjSet::Moved(k) => {
+            seen.live_moved = true;
+            seen.this_way |= 1u8.checked_shl(u32::from(*k)).unwrap_or(0);
+        }
         ObjSet::MovedWhere(k, f) => {
+            seen.live_moved = true;
             seen.this_way |= 1u8.checked_shl(u32::from(*k)).unwrap_or(0);
             filter(f, seen);
         }
