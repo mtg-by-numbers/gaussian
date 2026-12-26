@@ -600,18 +600,20 @@ fn triggered_as(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
     // damage trigger's body (CR 603.2), so it lowers before `dmgtrig::body`,
     // while `evsubj::body` lets a becomes-target or zone-change target filter
     // name the triggering event's player (`ControllerOf(EventStackObject)`).
-    let mut b = super::evsubj::body(&event, || {
-        let ann = announcement(x.get("announcement"));
-        // CR 508.3a, 603.2c: a batched attack trigger reads "their controller"
-        // as the attacking player (the active player); single-creature attack
-        // triggers go through `evsubj` to resolve controller at resolution time.
-        super::atkdef::body(&event, || {
-            super::dmgtrig::body(&event, || {
-                if !null(field(x, "announcement").get("modes")) {
-                    super::modal::trigger(x).unwrap_or_else(|| Err("ModeSelection".into()))
-                } else {
-                    body(x.get("body"), ann?)
-                }
+    let mut b = super::evsubj::naming_attacker(ev, || {
+        super::evsubj::body(&event, || {
+            let ann = announcement(x.get("announcement"));
+            // CR 508.3a, 603.2c: a batched attack trigger reads "their controller"
+            // as the attacking player (the active player); single-creature attack
+            // triggers go through `evsubj` to resolve controller at resolution time.
+            super::atkdef::body(&event, || {
+                super::dmgtrig::body(&event, || {
+                    if !null(field(x, "announcement").get("modes")) {
+                        super::modal::trigger(x).unwrap_or_else(|| Err("ModeSelection".into()))
+                    } else {
+                        body(x.get("body"), ann?)
+                    }
+                })
             })
         })
     })?;
