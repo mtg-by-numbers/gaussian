@@ -15,8 +15,9 @@ use super::board::{Board, Play};
 const GAMES: u32 = 400;
 /// The topic of the payment window.
 const MANA: &str = "mana";
-/// Answers in a row before the search goes back: some abilities can be used without end.
-const DEEP: usize = 30;
+/// Answers in a row before the search goes back: some abilities can be used without end. Most plays are
+/// paid for with a few, so those are tried first; where that leaves the question open, all of them are.
+const DEEP: &[usize] = &[5, 10, 30];
 /// Abilities of one permanent that are looked for: the engine counts one of any colour as five.
 const ABILITIES: usize = 12;
 
@@ -46,6 +47,7 @@ struct Search<'a> {
     /// answer an open question about the mana spent by itself.
     others: Vec<(&'static str, Step, String)>,
     games: u32,
+    deep: usize,
 }
 
 fn holds(e: &mut CoreEngine, s: &Step) -> bool {
@@ -66,7 +68,7 @@ fn paid(e: &mut CoreEngine) -> bool {
 impl Search<'_> {
     /// Plays the answers `path`, one a line, and tries each next one.
     fn from(&mut self, path: &str) -> End {
-        if self.games == 0 || path.lines().count() > DEEP {
+        if self.games == 0 || path.lines().count() > self.deep {
             return End::TooMany;
         }
         self.games -= 1;
@@ -146,8 +148,16 @@ pub fn pay(b: &Board, text: &str) -> End {
             .map(|(fact, o)| (o.0, fact, format!("p1 {}", o.2)))
             .collect(),
         games: GAMES,
+        deep: 0,
     };
-    search.from(begin)
+    for &deep in DEEP {
+        (search.games, search.deep) = (GAMES, deep);
+        match search.from(begin) {
+            End::TooMany => {}
+            found => return found,
+        }
+    }
+    End::TooMany
 }
 
 /// The first payment window of the board's scenario `text`: whether it lists each of `entries`, an
