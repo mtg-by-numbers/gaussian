@@ -298,7 +298,7 @@ pub(super) fn judged<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             // or where the walk leaves out a source that its `{T}` taps and that pays all the same.
             // One that takes something needs it too where the count lacks mana, but a source that costs
             // mana could make enough: the count gives up nothing for that which both could use.
-            told == mana::Told::Lacks && takes && coupled && feeds(pot, &t)
+            told == mana::Told::Lacks && takes && feeds(pot, &t)
                 || told != mana::Told::Lacks
                     && (takes || coupled && told == mana::Told::Open || ab.tap && beside(cx, slot))
         };
@@ -307,9 +307,13 @@ pub(super) fn judged<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             .unwrap_or_else(|| ask::activation(cx, seat, (slot, i)))
 }
 
-/// Whether `pot` and all that its sources that cost mana add are as many units as `total`.
+/// Whether `pot` has sources that cost mana, and all they add and what else it holds are as many units
+/// as `total`.
 fn feeds(pot: &Supply, total: &gx_prog::spell::Pips) -> bool {
     let c = &pot.coupled;
+    if c.len == 0 {
+        return false;
+    }
     let each = c.words.iter().zip(&c.count).take(usize::from(c.len));
     let more = each.map(|(w, &n)| {
         let units = w
@@ -449,6 +453,9 @@ pub(super) fn ruled_out_cached<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
             !met.taps_again()
                 && mana::lacks(pot, &ab.cost, 0)
                 && !(ask::worth(met) && reach::within(cx, (pot, met, 0), &ab.cost))
+                // As [`judged`] has it, so that no answer depends on which ability filled the cache.
+                && !(feeds(pot, &ab.cost)
+                    && ab.costs.iter().any(|l| question::how(l.kind).is_some()))
         })
 }
 

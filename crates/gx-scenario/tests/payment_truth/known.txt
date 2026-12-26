@@ -307,7 +307,6 @@
 7517 unpayable cast 655a2b78 dear life 4 seats 4 : 2cc8c24f 8d02b297 9ea58a77 c0d20e66
 
 # payable but hidden
-7518 hidden use 1787ac2f life 20 pool B : 239fea8d 239fea8d 64b63847 64b63847
 
 # automatic payment: the play is lost
 6746 auto-undone auto cast a9e33138 life 3 : 20347559 262a5d83 315ddc7a 8d02b297 b34bb2dc c0d20e66
