@@ -96,21 +96,24 @@ pub(super) fn ways(ab: &Ability<'_>) -> u8 {
     1 + u8::from(ab.costs.iter().any(|l| l.part().to == To::Forage))
 }
 
-/// Part `l` as the `way`-th of [`ways`] pays it.
-fn paid(l: &Leg, way: u8) -> Leg {
-    match l.part().to {
-        To::Forage if way == 0 => Leg {
+/// Part `l` as the `way`-th of [`ways`] pays it, where that is another part than `l`. No other part is
+/// copied: what is kept of a test is kept by the place of its part ([`costs::payable_at`]).
+fn paid(l: &Leg, way: u8) -> Option<Leg> {
+    if l.part().to != To::Forage {
+        return None;
+    }
+    Some(match way {
+        0 => Leg {
             kind: leg::SACRIFICE,
             n: 1,
             ..*l
         },
-        To::Forage => Leg {
+        _ => Leg {
             kind: spell_legs::EXILE_FROM_GRAVEYARD,
             filter: Filter::ANY,
             ..*l
         },
-        _ => *l,
-    }
+    })
 }
 
 /// Puts the cost parts of `ab` of the object in `slot`, paid the `way`-th way, into `row`, and sets
@@ -125,7 +128,8 @@ pub(super) fn packed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     (row, open): (&mut Row, &mut bool),
 ) -> Result<bool, StepError> {
     for l in ab.costs {
-        match part(cx, at, (ab, &paid(l, way)), board, b, row)? {
+        let paid = paid(l, way);
+        match part(cx, at, (ab, paid.as_ref().unwrap_or(l)), board, b, row)? {
             Held::Yes => {}
             Held::Open => *open = true,
             Held::Never => return Ok(false),

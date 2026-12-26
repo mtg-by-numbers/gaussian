@@ -1,0 +1,28 @@
+# The land taps for one mana of a colour that a land an opponent controls could produce, which is {W} alone
+# here (CR 106.7). The artifact makes one mana of any colour for the only creature. {B}{G} takes both of
+# them, and the land makes neither colour (CR 601.2g).
+scenario a-spell-is-not-castable-when-a-land-lacks-the-colour-that-only-an-opponents-land-could-give-it
+cites 106.7 601.2g
+source cr-rule 106.7
+seats 2
+format duel
+tag cast mana oracle
+def "Mirror Grove" oracle 27b047e3-0d41-45e2-98e9-9391d7923a1e
+def "White Land" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Pale Altar" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+def "Red Elder" oracle 389a9d46-d3fb-47f0-91cd-f6d487636916
+def "Dark Growth" oracle 3a48541a-240b-4406-945c-1d0d032eca25
+
+[setup]
+card p1 battlefield "Mirror Grove"
+card p1 battlefield "Pale Altar"
+card p1 battlefield "Red Elder"
+card p1 hand "Dark Growth" as @spell
+card p2 battlefield "White Land" tapped
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @spell
