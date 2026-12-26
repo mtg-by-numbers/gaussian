@@ -5,7 +5,7 @@
 //! | [`Row`] | 10 B | in a [`Seat`] | one mana ability of one object, as one way to use it |
 //! | [`Seat`] | 824 B | with the seat's cached supply | objects, rows, what rows pick, add and cost |
 //! | [`State`] | 120 B | on the stack, one a position | what paying changes, and nothing else |
-//! | [`Play`] | | on the stack, one a question | what is to be paid at the end |
+//! | [`Play`] | | on the stack, one a question | what is to be paid at the end ([`Board`] holds one with its table) |
 //!
 //! **Objects** are numbered 0 to 31 and stand for one bit in every set. An object is in the table
 //! when a row or the play uses it for more than its plain mana: it is the source of a row, or a
@@ -22,6 +22,9 @@
 
 use gx_prog::spell::Pips;
 use gx_state::event::mana;
+
+use super::board::Board;
+use super::search::{Ask, Move, Use};
 
 /// Objects of a table.
 pub const OBJS: usize = 32;
@@ -257,7 +260,8 @@ pub struct Seat {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(C)]
 pub struct State {
-    /// The objects that are tapped.
+    /// The objects that are tapped; of one that has left the battlefield, that an ability of it which
+    /// can be begun before that is used up ([`Seat::may`]).
     pub tapped: Set,
     /// The objects on the battlefield now. One that is in none of the three zones is gone.
     pub field: Set,
@@ -325,28 +329,38 @@ pub struct Play<'a> {
     pub own: &'a [Own],
     /// Cards that each pay one generic pip if they are in the graveyard then (CR 702.66a).
     pub delve: Set,
+    /// The rows that may help it ([`how::HELP`]), a bit each: a seat's table can have rows for a
+    /// play with convoke that help no other (CR 702.51a).
+    pub help: u64,
+    /// Objects of the battlefield that still have to be there: its own cost does something to them
+    /// that takes them nowhere (CR 118.3).
+    pub keep: Set,
 }
 
-/// One step of a path: a row of the table in force, used once.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Step {
-    /// The row's place.
-    pub row: u8,
-    /// What its cost picks.
-    pub picks: Set,
-    /// The units with a chosen type, as mana words. Where a [`Yield`] leaves a type open and nothing
-    /// here settles it, any type will do for the steps after it.
-    pub chosen: [u32; 2],
+/// What became of a step that the rules code was to make ([`Real::make`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Made {
+    /// It was made, and the board after it is told.
+    Yes,
+    /// It cannot be made in this way; in the next one perhaps.
+    Fails,
+    /// There is no such way, nor any after it.
+    NoWay,
+    /// Nobody may look at what comes of it (CR 734.1), or there is no room to tell.
+    Unseen,
 }
 
 /// The rules code, for the steps that records do not hold.
 pub trait Real {
-    /// Makes `path` on the real board: the steps since the last call that is not taken back, the
-    /// last of them open. `t` and `s` are then what is there: a new table, its objects numbered
-    /// anew, and the position with the real pool (units of `path` that were not settled have a type
-    /// in it). `false`: a step cannot be made, or nobody may look at what comes of it; then there is
-    /// nothing to take back.
-    fn make(&mut self, path: &[Step], t: &mut Seat, s: &mut State) -> bool;
+    /// Makes `steps` on the real board of the question `from`: those since the last call that is not
+    /// taken back, the last of them open. `uses` says what mana pays their fees, and which plain
+    /// sources are tapped for it. What the open step asks besides that is answered in the `way`-th
+    /// way, counted from 0. `to` is then what is there: a new table, its objects numbered anew, the
+    /// real pool, and the units of `steps` whose type nothing settled as plain mana beside it. Uses at
+    /// [`Use::FLOAT`] pay for nothing: these units are made just before the open step, and one of a
+    /// source with several types is such a unit whose type is open, whatever type its word names.
+    /// Only after [`Made::Yes`] there is something to take back.
+    fn make(&mut self, from: &Ask, path: (&[Move], &[Use]), way: u16, to: &mut Board) -> Made;
     /// Takes back what the last call of [`Self::make`] did that is not taken back.
     fn back(&mut self);
 }

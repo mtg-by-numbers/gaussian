@@ -226,6 +226,6 @@ host 0287d541-3f73-4c8b-9a77-87f99898758d c 2 0 {1} T S:oc :
 host a5827d57-ae8b-44b0-a81b-3d191a0ba2fa e 0 0 {1} L1 :
 host a5e3ca74-ec33-4679-9366-8b1a45048783 a 0 0 {2} L2 :
 host 94e8b0a9-44a1-4dce-8d44-78681ae638a1 l 0 2 {3} T L1 : T > C
-host 9a691e96-fb47-4c23-a063-3b287c51147b c 1 0 {1} T L1 :
+host 9a691e96-fb47-4c23-a063-3b287c51147b c 2 0 {1} T L1 :
 
 mod b86d3142-568a-4eea-b1ae-5fcfc1453533 2

@@ -23,6 +23,8 @@
 
 pub mod acted;
 mod ask;
+#[cfg(debug_assertions)]
+mod asked;
 mod combat;
 mod commander;
 mod control;

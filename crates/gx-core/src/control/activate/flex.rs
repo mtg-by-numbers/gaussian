@@ -99,7 +99,7 @@ fn symbols(ab: &Ability<'_>, src: &[FlexPip]) -> ([FlexPip; MAX_FLEX], usize) {
 }
 
 /// [`symbols`] of the ability's own legs.
-pub(super) fn own_symbols(ab: &Ability<'_>) -> ([FlexPip; MAX_FLEX], usize) {
+pub(in crate::control) fn own_symbols(ab: &Ability<'_>) -> ([FlexPip; MAX_FLEX], usize) {
     symbols(ab, &[])
 }
 

@@ -321,7 +321,7 @@ fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The `nth` way to pay `symbols`, two bits for each.
-fn choices(symbols: &[FlexPip], mut nth: usize) -> u16 {
+pub(super) fn choices(symbols: &[FlexPip], mut nth: usize) -> u16 {
     let mut out = 0;
     for (i, p) in symbols.iter().enumerate() {
         let n = usize::from(p.options());

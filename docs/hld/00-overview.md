@@ -134,6 +134,8 @@ doc comment names its page.
 | | `control::real` | real steps of a payment, made on the game inside a listing and taken back ([05](05-cast-resolve.md#real-steps-inside-a-listing)) | `frame` |
 | | `control::activate::rows` | builds the packed rows of a seat's mana abilities, and says which steps they hold ([05](05-cast-resolve.md#packed-rows)) | `check` |
 | | `payment::table`, `payment::step` | those rows and a position in a payment as flat records, and what a step does to them ([05](05-cast-resolve.md#packed-rows)) | `check` |
+| | `payment::search`, `payment::board` | whether a play can be paid from those records, and the steps that pay it; the records of one question ([05](05-cast-resolve.md#packed-rows)) | `check` |
+| | `control::question::packed` | a payment of a game as such a question, and the real steps that the records do not hold ([05](05-cast-resolve.md#packed-rows)) | `check` |
 | | `control::activate::unit_pick` | which colours the question for one unit of a mana ability lists while a cost is paid: `judge`'s caller today ([05](05-cast-resolve.md#the-judge)) | `check` |
 | | `marks` | the registry of the engine's own link ids and inherent routine ids ([01](01-store-identity-zones.md#facts-word)) | `table` |
 | | `replace` | the `repl_index` probe and replacement routines (CR 614 to 616) | `index`, `op` |

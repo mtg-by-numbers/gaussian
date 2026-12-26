@@ -1,0 +1,443 @@
+//! `gx-core::control::question::packed`: a payment of a game as a question of packed rows
+//! ([`crate::payment`]; CR 601.2f to 601.2h, 602.2b, 605.3a, 118.3).
+//!
+//! What the play costs is read by the same readers as for the judge, before any mana ability is
+//! ([`play`]): its total with the reductions in it, the restricted mana it admits, its own parts, the
+//! life for its symbols, who helps, delve. What the seat has comes from the builder of the rows
+//! ([`activate::rows`]). [`fill`] joins the two; [`steps`] has the rules code make what the records do
+//! not hold, and plays a plan.
+//!
+//! A play that can be paid in several ways (a cost choice, a hybrid or Phyrexian symbol) is one
+//! question for each ([`Of::Play`]). Nothing in a game asks it yet: a test holds it against real steps
+//! ([`held`]).
+//!
+//! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "Packed rows".
+
+use super::*;
+use crate::legal::operand::{Action, decode};
+use crate::payment::board::Board;
+use crate::payment::step::bit;
+use crate::payment::table::{Goes, Own, Row, Seat, Set, Yield as Adds, Zone, flag, how};
+use activate::rows::{Built, build};
+use gx_prog::part::Does;
+use gx_prog::spell::FlexPip;
+use steady::by;
+
+#[cfg(debug_assertions)]
+pub mod held;
+mod log;
+pub mod steps;
+
+/// The payment that is asked about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Of {
+    /// The one frame `f` stands in, at its mana window.
+    Window(FrameRef),
+    /// A play that is not begun, by its action code: its cost paid the `way`-th way, its symbols as
+    /// `symbols` says (two bits for each).
+    Play {
+        /// The code.
+        code: u32,
+        /// A cost choice has two ways, and [`OTHER`] is the alternative cost of the card's face.
+        way: u8,
+        /// How its symbols are paid, if it has any.
+        symbols: Option<u16>,
+    },
+}
+
+/// The `nth` way to pay the mana symbols of `code` that leave a choice (CR 107.4e, 107.4f, 601.2b);
+/// `None` past the last. A play without such symbols has one way, `Some(None)`.
+pub fn symbols<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    code: u32,
+    nth: usize,
+) -> Option<Option<u16>> {
+    let prog = cx.env.derive.prog;
+    let mut own = [FlexPip::hybrid(0, 0); 8];
+    let n = match decode(code) {
+        Action::Cast { slot, face, mode } => {
+            let card = cx.g.regions().slots.get(usize::from(slot))?.card;
+            let (face, _) = cast::question::named(face, mode);
+            let all = prog.flex_pips(card, face);
+            own.iter_mut().zip(all).for_each(|(to, p)| *to = *p);
+            all.len()
+        }
+        Action::Activate { slot, ability } | Action::Mana { slot, ability } => {
+            cx.pull(ViewId::Chars).ok()?;
+            let ab = activate::ability_of(cx.g, &*cx.d, prog, slot, ability)?;
+            let (all, n) = activate::flex::own_symbols(&ab);
+            own.iter_mut().zip(&all).for_each(|(to, p)| *to = *p);
+            n
+        }
+        _ => 0,
+    };
+    let own = own.get(..n)?;
+    let ways = own.iter().map(|p| usize::from(p.options())).product();
+    (nth < ways).then(|| (n != 0).then(|| twice::choices(own, nth)))
+}
+
+/// The [`Of::Play::way`] of an alternative cost (CR 118.9).
+pub const OTHER: u8 = 2;
+
+/// Why a payment is not asked about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Left {
+    /// The readers do not hold the play.
+    Skip(Skip),
+    /// Its own cost can be paid from two zones, some of each.
+    Mixed,
+    /// Its own cost removes counters that a mana ability uses too.
+    Counters,
+    /// A helper that pays no generic pip.
+    Helper,
+    /// Two mana abilities have one mana cost and admit different mana for it.
+    Admits,
+    /// More than a [`Board`] holds.
+    Room,
+}
+
+impl From<Skip> for Left {
+    fn from(s: Skip) -> Self {
+        Self::Skip(s)
+    }
+}
+
+impl From<StepError> for Left {
+    fn from(e: StepError) -> Self {
+        Self::Skip(e.into())
+    }
+}
+
+/// The play alone: its total, what that admits and what it takes, with no mana ability read; and the
+/// slot and the face of the card that leaves its zone when it is cast (CR 601.2a).
+fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    of: Of,
+) -> Result<(Asked, Option<(u16, u8)>), Skip> {
+    let mut a = Asked::new();
+    // Its own source may be what a part taps, and be given up by another after that: the search
+    // knows the difference.
+    a.beside = true;
+    // The targets are not chosen yet.
+    a.spares = true;
+    cx.pull(ViewId::Chars)?;
+    let (code, way, symbols) = match of {
+        Of::Window(f) => {
+            a.in_hand = false;
+            a.q.total = cx.read_plan(usize::from(f.at)).saturating_pips();
+            a.q.admit = super::super::admit::admit(cx, f)?;
+            a.spent = cast::convoke::spent::owner(cx, f);
+            match f.kind {
+                FrameKind::Cast => cast::question::window(cx, seat, f, &mut a)?,
+                FrameKind::Activate => activate::question::window(cx, f, &mut a)?,
+                _ => return Err(Skip::Frame),
+            }
+            return Ok((a, None));
+        }
+        Of::Play { code, way, symbols } => (code, way, symbols),
+    };
+    a.symbols = symbols;
+    let card = match decode(code) {
+        Action::Cast { slot, face, .. } if way == OTHER => {
+            cast::question::alternative(cx, seat, (slot, face), &mut a)?;
+            Some((slot, face))
+        }
+        Action::Cast {
+            slot,
+            face,
+            mode: 0,
+        } => {
+            let id = ((slot, face), way, (true, false));
+            cast::question::listed(cx, seat, id, None, &mut a)?;
+            Some((slot, face))
+        }
+        Action::Cast { slot, face, mode } if way == 0 => {
+            cast::question::other(cx, seat, (slot, face, mode), &mut a)?;
+            Some((slot, cast::question::named(face, mode).0))
+        }
+        Action::Activate { slot, ability } | Action::Mana { slot, ability } if way == 0 => {
+            a.in_hand = false;
+            activate::question_listed::listed(cx, seat, (slot, ability), &mut a)?;
+            None
+        }
+        _ => return Err(Skip::NoPlay),
+    };
+    Ok((a, card))
+}
+
+/// Reads the payment `of` of `seat` into `b`. With `total` its mana is the one that was locked when it
+/// was first asked, whatever the board says now (CR 601.2f).
+pub fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    of: Of,
+    b: &mut Board,
+) -> Result<(), Left> {
+    let (a, card) = play(cx, seat, of)?;
+    if a.mixed.is_some() {
+        return Err(Left::Mixed);
+    }
+    let Some((slot, face)) = card else {
+        return seat_of(cx, seat, &a, b);
+    };
+    // What the seat has is read once the card is on the stack (CR 601.2a, 601.2g).
+    let read = |cx: &mut Ctx<'_, '_, J, L, G, C>| seat_of(cx, seat, &a, b);
+    cast::on_stack::with(cx, (slot, seat, face), read)?.ok_or(Skip::NoPlay)??;
+    gone(b, slot);
+    Ok(())
+}
+
+/// Puts what `seat` has and what the play `a` takes into `b`.
+fn seat_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    a: &Asked,
+    b: &mut Board,
+) -> Result<(), Left> {
+    let mut rows = Built::NONE;
+    build(cx, seat, false, &mut rows)?;
+    // A source of plain mana that the play has another use for needs its rows.
+    if wants_plain(cx, a, &rows.t)? {
+        build(cx, seat, true, &mut rows)?;
+    }
+    *b = Board {
+        seat: rows.t,
+        state: rows.s,
+        total: a.q.total,
+        admit: a.q.admit,
+        plain: rows.plain,
+        plains: rows.plains,
+        life: u16::try_from(a.owed).unwrap_or(u16::MAX),
+        ..Board::NONE
+    };
+    objects(cx, seat, a, b)?;
+    let of = read(cx, &b.seat)?;
+    let all = ((1u64 << b.seat.objs) - 1) as Set;
+    if of & !by::TAP != 0 {
+        b.seat.go_open = all;
+    }
+    if of & !(by::MOVE | by::LAND) != 0 {
+        b.seat.tap_open = all;
+    }
+    fees(cx, seat, b)
+}
+
+/// What can change what the open rows do ([`by`]): their conditions, as the power of the creatures one
+/// has (CR 602.5b), and an amount that is not told, which may count anything, as the cards of a
+/// graveyard (CR 608.2h). No step that can change it is made ahead then.
+fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    t: &Seat,
+) -> Result<u8, Left> {
+    let mut of = 0;
+    for r in t.rows().iter().filter(|r| r.has(flag::OPEN)) {
+        let slot = t.slots.get(usize::from(r.obj)).copied().unwrap_or(0);
+        if activate::question::adds(cx, (t.seat, slot), r.ability, false)?.is_none() {
+            of |= by::MOVE;
+        }
+        let ab = activate::ability_of(cx.g, &*cx.d, cx.env.derive.prog, slot, r.ability);
+        for l in ab.map_or(&[][..], |ab| ab.costs) {
+            if l.part().does == Does::Test {
+                of |= steady::of_own_leg(cx, (t.seat, slot), l)?;
+            }
+        }
+    }
+    Ok(of)
+}
+
+/// Whether the play uses an object that `t` does not hold though it has mana abilities.
+fn wants_plain<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    a: &Asked,
+    t: &Seat,
+) -> Result<bool, Left> {
+    let mut wants = a.q.delve | a.stays | a.unmarked.0;
+    wants |= a.uses.iter().take(a.n).fold(0, |m, u| m | bit(u.obj));
+    wants |= a.own.iter().take(a.m).fold(0, |m, t| m | t.from);
+    for (i, &slot) in a.slots().iter().enumerate() {
+        if wants >> i & 1 != 0 && place(t, slot).is_none() && activate::mana_mask(cx, slot)? != 0 {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// The number of the object in `slot`, if it has one.
+fn place(t: &Seat, slot: u16) -> Option<u8> {
+    let n = usize::from(t.objs);
+    let at = t.slots.iter().take(n).position(|&s| s == slot)?;
+    Some(at as u8)
+}
+
+/// The number of the object in `slot`, given now if it has none.
+fn object<G: GameStore>(g: &mut G, b: &mut Board, slot: u16) -> Result<u8, Left> {
+    if let Some(i) = place(&b.seat, slot) {
+        return Ok(i);
+    }
+    let i = b.seat.objs;
+    *b.seat.slots.get_mut(usize::from(i)).ok_or(Left::Room)? = slot;
+    b.seat.objs += 1;
+    let (r, p) = (g.regions(), usize::from(b.seat.seat));
+    let s = r.slots.get(usize::from(slot)).ok_or(Left::Room)?;
+    let on = |x: bool| if x { bit(i) } else { 0 };
+    let (field, hand) = (s.zone == zone::battlefield(r.n), s.zone == zone::hand(p));
+    b.seat.field |= on(field);
+    b.seat.hand |= on(hand);
+    b.seat.yard |= on(s.zone == zone::graveyard(p));
+    b.seat.card |= on(s.owner() == b.seat.seat && s.status & status::TOKEN == 0);
+    b.state.tapped |= on(field && s.status & status::TAPPED != 0);
+    (b.state.field, b.state.hand, b.state.yard) = (b.seat.field, b.seat.hand, b.seat.yard);
+    Ok(i)
+}
+
+/// Puts what the play takes, keeps and is helped by into `b`.
+fn objects<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    a: &Asked,
+    b: &mut Board,
+) -> Result<(), Left> {
+    // The bits of the question as bits of the table.
+    let mut to = [0u8; OBJS];
+    for (t, &slot) in to.iter_mut().zip(a.slots()) {
+        *t = object(cx.g, b, slot)?;
+    }
+    let set = |of: u32| {
+        let on = |(i, _): &(usize, &u8)| of >> i & 1 != 0;
+        let mine = to.iter().enumerate().take(a.k).filter(on);
+        mine.fold(0, |s: Set, (_, &t)| s | bit(t))
+    };
+    // What a mana ability puts into the graveyard is there for the play too (CR 601.2g, 601.2h).
+    let come = b.seat.card & !b.seat.yard;
+    for t in a.own.iter().take(a.m) {
+        let mut own = part(&b.seat, set(t.from), t);
+        if matches!(own.from, Zone::Yard) {
+            if a.picky {
+                b.seat.go_open |= come;
+            } else {
+                own.set |= come;
+            }
+        }
+        *b.own.get_mut(usize::from(b.owns)).ok_or(Left::Room)? = own;
+        b.owns += 1;
+    }
+    if a.q.delves {
+        b.delve = set(a.q.delve) | come;
+    }
+    b.keep = set(a.stays | a.unmarked.0);
+    let counts = |r: &Row| r.cell != 0 && set(a.unmarked.0) & bit(r.obj) != 0;
+    if b.seat.rows().iter().any(counts) {
+        return Err(Left::Counters);
+    }
+    if a.spent != 0 {
+        let r = cx.g.regions();
+        for i in 0..b.seat.objs {
+            let slot = b.seat.slots.get(usize::from(i)).copied().unwrap_or(0);
+            if cast::convoke::spent::has(&r, a.spent, slot.into()) {
+                b.keep |= bit(i);
+            }
+        }
+    }
+    b.keep &= b.seat.field;
+    for u in a.uses.iter().take(a.n) {
+        let obj = to.get(usize::from(u.obj)).copied().unwrap_or(0);
+        help(b, obj, &u.add)?;
+    }
+    let helps = |r: &Row| {
+        b.seat
+            .adds(r)
+            .is_some_and(|y| y.mask & how::BITS == how::HELP)
+    };
+    let rows = b.seat.rows().iter().enumerate().filter(|r| helps(r.1));
+    b.help = rows.fold(0, |m, (i, _)| m | 1 << i);
+    debug_assert_eq!(seat, b.seat.seat);
+    Ok(())
+}
+
+/// Part `t` of the play's own cost, which takes from `set`.
+fn part(seat: &Seat, set: Set, t: &Take) -> Own {
+    let from = match t.how {
+        How::Yard => Zone::Yard,
+        _ if set & seat.hand != 0 => Zone::Hand,
+        How::Exile if set & seat.yard != 0 => Zone::Yard,
+        _ => Zone::Field,
+    };
+    let goes = match t.how {
+        How::Tap => Goes::Stays,
+        How::Leave => Goes::Yard,
+        How::Exile | How::Yard => Goes::Away,
+    };
+    Own {
+        set,
+        from,
+        n: t.n,
+        goes,
+    }
+}
+
+/// Adds the row with which object `obj` helps to pay as `y` says (CR 702.51a, 702.126a), behind its
+/// other rows.
+fn help(b: &mut Board, obj: u8, y: &Yield) -> Result<(), Left> {
+    if y.generic == 0 && mana::attr(y.key) & mana::GENERIC == 0 {
+        return Err(Left::Helper);
+    }
+    let add = Adds {
+        mask: y.mask | how::HELP,
+        n: 1,
+        ..Adds::default()
+    };
+    let seat = &mut b.seat;
+    let n = usize::from(seat.yields);
+    let held = seat.add.iter().take(n).position(|&x| x == add);
+    let at = held.unwrap_or(n);
+    *seat.add.get_mut(at).ok_or(Left::Room)? = add;
+    seat.yields = seat.yields.max(at as u8 + 1);
+    let rows = usize::from(seat.rows);
+    let last = seat.rows().iter().rposition(|r| r.obj == obj);
+    let to = last.map_or(rows, |i| i + 1);
+    let rest = seat.row.get_mut(to..=rows).ok_or(Left::Room)?;
+    rest.rotate_right(1);
+    if let Some(r) = rest.first_mut() {
+        *r = Row {
+            obj,
+            ability: u8::MAX,
+            add: at as u8 + 1,
+            flags: flag::TAP,
+            ..Row::default()
+        };
+    }
+    seat.rows += 1;
+    Ok(())
+}
+
+/// What restricted mana each mana cost of a row admits (CR 106.6).
+fn fees<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    b: &mut Board,
+) -> Result<(), Left> {
+    let mut told = 0u8;
+    for r in b.seat.rows().iter().filter(|r| r.fee != 0) {
+        let slot = b.seat.slots.get(usize::from(r.obj)).copied().unwrap_or(0);
+        let ab = activate::ability_of(cx.g, &*cx.d, cx.env.derive.prog, slot, r.ability);
+        let admit = super::super::admit::listing(cx, seat, slot, ab.as_ref())?;
+        let i = usize::from(r.fee) - 1;
+        let fee = b.fees.get_mut(i).ok_or(Left::Room)?;
+        if told >> i & 1 != 0 && *fee != admit {
+            return Err(Left::Admits);
+        }
+        (*fee, told) = (admit, told | 1 << i);
+    }
+    Ok(())
+}
+
+/// The card in `slot` is on the stack while its cost is paid (CR 601.2a): it is in no zone of the
+/// position.
+fn gone(b: &mut Board, slot: u16) {
+    let Some(me) = place(&b.seat, slot).map(bit) else {
+        return;
+    };
+    let s = &mut b.state;
+    (s.field, s.hand, s.yard) = (s.field & !me, s.hand & !me, s.yard & !me);
+}
