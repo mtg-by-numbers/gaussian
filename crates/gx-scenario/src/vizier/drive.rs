@@ -313,6 +313,7 @@ impl Driver<'_> {
         self.at = at;
         let resume = self.prepare_act(a)?;
         self.name_copies(a)?;
+        let held = self.holds_choice_payment(at, a);
         let res = match a {
             _ if self.answer_form(a)? => Ok(()),
             Act::Pass(p) => {
@@ -380,6 +381,9 @@ impl Driver<'_> {
                 hold,
             } => self.assign(*by, source, shares, *hold),
         };
+        if let Some(by) = held {
+            self.keep_choice_payment(by)?;
+        }
         if self.begun && ends_begun_cast(a) {
             self.begun = false;
             self.eng.set_autopay(true);
