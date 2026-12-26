@@ -2527,6 +2527,9 @@ frame above the `Resolve` frame ([04](04-control-stack.md#algorithms)). That
 frame runs stages 0 to 8 as usual with its own undo mark, skips the 601.3 timing
 test, and on `CastCommitted` returns to the `Resolve` frame with no priority.
 
+<details>
+<summary>Full numbers: flags of the CAST op, 6 rows</summary>
+
 | `CAST` flag | Meaning | CR |
 |---|---|---|
 | free | the alternative cost "without paying its mana cost": the cost plan's base is zero; additional costs still apply | 118.9, 118.6a, 601.2f |
@@ -2535,6 +2538,8 @@ test, and on `CastCommitted` returns to the `Resolve` frame with no priority.
 | any number | one pick list with `DONE` (any number may be none), posed again after each cast over the candidates left, so the caster picks the order: set register `a` keeps the candidates not yet cast and `a + 1` is the list the pick replaces (`cast_flag::ANY`) | 608.2g, 608.2d, 107.1c |
 | instant or sorcery face, permanent face | "cast an instant or sorcery spell" and "cast a creature spell" test the face being cast, not the card: an adventurer creature card is offered as its instant Adventure by the first and never by the second (`cast_flag::SPELL_FACE`, `PERMANENT_FACE`) | 601.3e, 715.3a, 709.3a |
 | mana value cap (operand c) | the resulting spell's mana value is checked at stage 4; above it, rollback | 702.85a, 701.57a |
+
+</details>
 
 The `Resolve` frame guards that contract: it counts the cast requests it meets in
 one transition (`Ctx::cast_repeats`, keyed by op index and card) and refuses
