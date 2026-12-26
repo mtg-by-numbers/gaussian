@@ -6,9 +6,9 @@
 # (discards a card and sacrifices a creature, an artifact, and a land
 # simultaneously, keeping an extra creature). p3 enters room 4 with an empty hand,
 # a creature, an artifact creature and lands, and sacrifices one of each kind.
-# (CR 309.4c, 609.3).
+# (CR 309.4c, 309.6).
 scenario a-real-venture-plays-all-rooms-of-the-five-room-dungeon-in-four-players
-cites 309.4c 609.3
+cites 309.4c 309.6
 source cr-rule 309.4c
 seats 4
 format commander

@@ -509,6 +509,14 @@ fn toggled<R>(name: Option<&'static str>, f: impl FnOnce() -> R) -> R {
     gx_front::toggle::with(name, || gx_compile::toggle::with(name, f))
 }
 
+/// The row of each def by its name, and of each dungeon by its Oracle id: it comes from
+/// outside the game (CR 309.2) and has no def.
+fn row_names(defs: &[Lined<crate::dsl::Def>], dungeons: &[Lowered]) -> BTreeMap<String, usize> {
+    let defs = defs.iter().map(|d| &d.item.name);
+    let dungeons = dungeons.iter().map(|l| &l.oracle_id);
+    defs.chain(dungeons).cloned().zip(0..).collect()
+}
+
 /// The real-card table of `defs` (every one an `oracle` def), built under
 /// `mutation`'s wrong compile if it has one. A missing release is `NotImpl`
 /// (it proves nothing) unless `GX_ORACLE_REQUIRE` asks for it; anything else
@@ -588,17 +596,7 @@ pub(super) fn build(
         let rows = (1..=u16::MAX)
             .take_while(|&c| book.row(c).is_some())
             .count();
-        let names = defs
-            .iter()
-            .enumerate()
-            .map(|(i, d)| (d.item.name.clone(), i))
-            // A dungeon from outside the game has no def: its Oracle id names it (`await`).
-            .chain(
-                (defs.len()..)
-                    .zip(&dungeons.cards)
-                    .map(|(i, l)| (l.oracle_id.clone(), i)),
-            )
-            .collect();
+        let names = row_names(defs, &dungeons.cards);
         let subtypes = program_subtypes(&book);
         let printed = cards.iter().map(|l| opened.printed_faces(l)).collect();
         let facts = facts::all(&cards);

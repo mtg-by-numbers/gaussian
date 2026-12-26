@@ -259,16 +259,8 @@ fn pairs(ins: &[Value]) -> Result<Option<Value>, Refusal> {
     let mut changed = false;
     let mut i = 0;
     while i < ins.len() {
-        if let Some(top) = exile(&ins[i])
-            && !top.face_down
-            && ins.get(i + 1).is_some_and(|n| play_them(n, top.result))
-        {
-            if ins[i + 2..].iter().any(|x| mentions(x, top.result)) {
-                return Err(shape("impulse result"));
-            }
-            let window =
-                Window { until: "held", cast_only: false, any: false, colour: false, condition: None };
-            out.push(instruction(&top, &window, false));
+        if let Some(held) = played(&ins[i..])? {
+            out.push(held);
             changed = true;
             i += 2;
             continue;
@@ -325,6 +317,22 @@ pub(super) fn permission_after<'a>(ins: &'a [Value], i: usize, top: &Top<'_>) ->
     let res = pick_of(next, top.result)?;
     let after = ins.get(i + 2).filter(|n| permission_of(n).is_some() && reads(n, res))?;
     Some((after, res, true))
+}
+
+/// The held permission of an exile followed by "you may play them" ([`play_them`]).
+fn played(ins: &[Value]) -> Result<Option<Value>, Refusal> {
+    let [first, next, rest @ ..] = ins else {
+        return Ok(None);
+    };
+    let Some(top) = exile(first).filter(|t| !t.face_down && play_them(next, t.result)) else {
+        return Ok(None);
+    };
+    if rest.iter().any(|x| mentions(x, top.result)) {
+        return Err(shape("impulse result"));
+    }
+    let window =
+        Window { until: "held", cast_only: false, any: false, colour: false, condition: None };
+    Ok(Some(instruction(&top, &window, false)))
 }
 
 /// Whether `inst` is "you may play them", any number of the cards result `r` exiled,

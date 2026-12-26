@@ -1,9 +1,8 @@
-# "You may cast a spell with mana value X or less from among cards revealed this way": X is the
-# mana value of the spell cast from the hand, the card may be left, and the rest go to the bottom
-# (CR 608.2g). The spell cast for free is not cast from the hand and triggers nothing.
+# A trigger on a spell from the hand reveals as many cards as that spell costs in all, and its
+# controller may cast one revealed card of no greater cost for free, or none (CR 608.2g). The
+# rest go to the bottom at random. The free spell is not cast from the hand and triggers nothing.
 # Real Oracle cards:
-# - Stand-in Choir (10d482fd-e034-4187-b148-51fe15885360): whenever you cast a spell from your hand, reveal that many
-#   cards and maybe cast one for free.
+# - Stand-in Choir (10d482fd-e034-4187-b148-51fe15885360): the trigger.
 scenario a-real-spell-from-hand-reveals-its-mana-value-in-cards-and-casts-one
 cites 608.2g
 source cr-rule 608.2g
