@@ -22,7 +22,7 @@
 use super::Hooks;
 use super::m1_thisway::{mover, with};
 use crate::json::Value;
-use crate::lower::ability::instructions;
+use crate::lower::results;
 use crate::lower::{Refusal, args, kind, null, shape};
 use gx_ir::effect::{ChooseCards, Effect, Recipient};
 use gx_ir::filter::{ObjSet, PlayerRef};
@@ -104,13 +104,11 @@ fn matched(ins: &[Value], i: usize) -> Option<Chain<'_>> {
         return None;
     }
     let (r, rest) = split(at(args(objects), "filter"))?;
-    let (_, op) = mover(ins, i, r, &["Destroy"]).ok()??;
-    let _ = op;
-    let destroyed = instructions(&ins[..ins.iter().position(|x| {
+    let _ = mover(ins, i, r, &["Destroy"]).ok()??;
+    let pos = ins.iter().position(|x| {
         kind(x) == Some("Effect") && args(x).get("result").and_then(Value::int) == Some(r)
-    })?])
-    .ok()?
-    .len();
+    })?;
+    let destroyed = results::start(&ins[..pos]).ok()?;
     let (_, "Move", ma) = effect_op(ins.get(i + 1)?)? else {
         return None;
     };
@@ -144,7 +142,7 @@ fn lower(ins: &[Value], i: usize, c: &Chain<'_>) -> Result<Vec<Effect>, Refusal>
     let ObjSet::Zone { filter, .. } = crate::lower::filter::set(&c.zone)? else {
         return Err(shape("choose objects set"));
     };
-    let idx = instructions(&ins[..i])?.len();
+    let idx = results::start(&ins[..i])?;
     let k = u8::try_from(c.destroyed).map_err(|_| shape("this way source"))?;
     let mut out = vec![Effect::ChooseCards(Box::new(ChooseCards {
         player: PlayerRef::You,
@@ -188,7 +186,7 @@ pub(super) fn enters(e: &mut Effect) {
 /// [`moved`] for `ins[i]`, with the body index the put will have.
 pub(crate) fn run_moved(ins: &[Value], i: usize) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
     moved(ins.get(i)?, 0).map(drop)?;
-    let at = instructions(&ins[..i]).map(|e| e.len());
+    let at = results::start(&ins[..i]);
     Some((1, at.and_then(|at| moved(&ins[i], at).unwrap_or_else(|| Err(shape("arrival"))))))
 }
 

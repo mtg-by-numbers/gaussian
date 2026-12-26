@@ -22,9 +22,9 @@ use super::hand_discard::{
     reads_any, reveal_or_look_hand,
 };
 use crate::json::Value;
-use crate::lower::ability::instructions;
+use crate::lower::ability::{instructions, trigger_has_lead};
 use crate::lower::filter::{number, player_ref};
-use crate::lower::{Refusal, args, kind, null, shape};
+use crate::lower::{Refusal, args, kind, results, shape};
 use gx_ir::discard::Discard;
 use gx_ir::effect::Effect;
 use gx_ir::filter::{Filter, ObjSet};
@@ -200,9 +200,7 @@ fn misplaced_in(v: &Value, inner: bool) -> bool {
                 let some = ins.get(i + 1).and_then(optional);
                 some.is_some_and(|b| b.len() > 2) && run(ins, i).is_some()
             };
-            let led = !null(v.get("intervening_if"))
-                || v.get("event")
-                    .is_some_and(|e| crate::lower::flow::filtered(e).is_some());
+            let led = trigger_has_lead(v, v.get("event").unwrap_or(&Value::Null));
             let here = inner && list.is_some_and(|l| (0..l.len()).any(|i| steps(l, i)));
             here || m
                 .iter()
@@ -215,7 +213,7 @@ fn misplaced_in(v: &Value, inner: bool) -> bool {
 
 /// `steps`, done when the run at `at` discarded a card (CR 608.2c).
 fn after(ins: &[Value], at: usize, steps: &[Value]) -> Result<Effect, Refusal> {
-    let i = u8::try_from(instructions(&ins[..at])?.len()).map_err(|_| shape("this way source"))?;
+    let i = u8::try_from(results::start(&ins[..at])?).map_err(|_| shape("this way source"))?;
     let n = Num::Count(Box::new(ObjSet::Moved(i)));
     Ok(Effect::If {
         cond: Cond::Compare(n, Cmp::Ge, Num::Fixed(1)),

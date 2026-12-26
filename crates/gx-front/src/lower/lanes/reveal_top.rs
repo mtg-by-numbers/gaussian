@@ -26,7 +26,7 @@
 use super::m1_thisway::{Swap, body_map_with, with};
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::ability::instructions;
+use crate::lower::results;
 use crate::lower::filter::{filter, player_set};
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::ability::Ability;
@@ -257,7 +257,7 @@ fn rewrite(ins: &[Value], lead: usize) -> Swap<Vec<Value>> {
     {
         return Ok(None);
     }
-    let at = i64::try_from(instructions(&ins[..j])?.len() + lead).map_err(|_| shape("reveal top source"))?;
+    let at = i64::try_from(results::start(&ins[..j])? + lead).map_err(|_| shape("reveal top source"))?;
     let mut out = ins[..=j].to_vec();
     let mut k = j + 1;
     while k < ins.len() {

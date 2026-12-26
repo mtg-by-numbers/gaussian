@@ -22,9 +22,9 @@
 use super::m1_thisway::{Swap, body_map, with};
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::ability::instructions;
+use crate::lower::results;
 use crate::lower::filter::set;
-use crate::lower::{Refusal, args, kind, shape};
+use crate::lower::{Refusal, args, kind};
 use gx_ir::ability::Ability;
 use gx_ir::discard::Discard;
 use gx_ir::effect::Effect;
@@ -72,13 +72,7 @@ fn draw_index(ins: &[Value], j: usize, r: i64) -> Result<Option<i64>, Refusal> {
     let Some(i) = ins[..j].iter().position(|x| is_single_draw(x, r)) else {
         return Ok(None);
     };
-    let before = instructions(&ins[..i])?.len();
-    if instructions(&ins[..=i])?.len() != before + 1 {
-        return Ok(None);
-    }
-    i64::try_from(before)
-        .map(Some)
-        .map_err(|_| shape("this way source"))
+    results::index(&ins[..i], &ins[..=i])
 }
 
 /// Whether `v` holds an unmarked `Transition` node anywhere.
@@ -260,9 +254,7 @@ fn own_instructions(a: &Value) -> Option<&[Value]> {
             let own = match kind(a) {
                 Some("Spell") => crate::lower::null(x.get("announcement").and_then(|n| n.get("modes"))),
                 Some("Triggered") => {
-                    crate::lower::null(x.get("intervening_if"))
-                        && crate::lower::flow::filtered(x.get("event").unwrap_or(&Value::Null))
-                            .is_none()
+                    !crate::lower::ability::trigger_has_lead(x, x.get("event").unwrap_or(&Value::Null))
                 }
                 _ => true,
             };

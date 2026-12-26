@@ -20,7 +20,6 @@
 
 use super::lanes::m1_thisway::{EFFECT, Swap, with};
 use crate::json::Value;
-use crate::lower::ability::instructions;
 use crate::lower::filter::filter;
 use crate::lower::library::look_read;
 use crate::lower::{Refusal, args, kind, shape};
@@ -97,11 +96,9 @@ pub(in crate::lower) fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Valu
     }
     // The effect index of the move: how many effects the body lowers to
     // before it, the move being exactly one.
-    let before = instructions(&ins[..i])?.len();
-    if instructions(&ins[..=i])?.len() != before + 1 {
+    let Some(idx) = crate::lower::results::index(&ins[..i], &ins[..=i])? else {
         return Ok(None);
-    }
-    let idx = i64::try_from(before).map_err(|_| shape("this way source"))?;
+    };
     if test {
         // CR 608.2c, 400.7: the condition reads the object the move made.
         return Ok(Some(with(n, EFFECT, Value::Int(idx))));

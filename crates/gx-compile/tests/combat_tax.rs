@@ -281,8 +281,7 @@ fn a_fifth_check_refuses() {
     );
 }
 
-/// The two tax rules order apart by cost, so `gx_ir::statics::key` (which
-/// orders statics by `Rule::code`) separates them.
+/// The two tax rules order apart by cost in `gx_ir::statics::key`.
 #[test]
 fn two_taxes_with_different_costs_order_apart() {
     let cheap = checks(&card(EVERY_CREATURE, SEAT_TAX));
@@ -312,13 +311,14 @@ fn two_taxes_with_different_costs_order_apart() {
         },
         walkers: true,
     };
-    assert_ne!(a.code(), b.code());
-    assert_ne!(a.code(), c.code());
+    let k = |r| gx_ir::statics::key(&gx_ir::change::Change::Rule(Box::new(r)));
+    assert_ne!(k(a.clone()), k(b));
+    assert_ne!(k(a.clone()), k(c));
     let block = Rule::BlockTax(ManaCost {
         generic: 2,
         ..Default::default()
     });
-    assert_ne!(a.code(), block.code());
-    assert_ne!(a.code(), Rule::CantAttack.code());
-    assert_ne!(a.code(), Rule::CantBeBlocked.code());
+    assert_ne!(k(a.clone()), k(block));
+    assert_ne!(k(a.clone()), k(Rule::CantAttack));
+    assert_ne!(k(a), k(Rule::CantBeBlocked));
 }

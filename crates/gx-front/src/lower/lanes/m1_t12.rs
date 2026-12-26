@@ -27,7 +27,8 @@ use super::m1_thisway::{EFFECT, Swap, body_map, with};
 use super::m1_t4;
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::ability::{announcement, body, instructions};
+use crate::lower::ability::{announcement, body};
+use crate::lower::results;
 use crate::lower::{Refusal, args, kind, null, shape};
 use gx_ir::ability::Ability;
 use gx_ir::effect::Effect;
@@ -193,12 +194,7 @@ fn index(ins: &[Value], j: usize, r: Option<i64>) -> Result<i64, Refusal> {
     // CR 608.2d: the act of a chosen set lowers together with its choice, so
     // the prefix ends before the choice, never between the two.
     let from = if chose(ins, at) { at - 1 } else { at };
-    let before = instructions(&ins[..from])?.len();
-    let through = instructions(&ins[..=at])?.len();
-    if through != before + 1 {
-        return Err(shape("reflexive index"));
-    }
-    i64::try_from(before).map_err(|_| shape("reflexive index"))
+    results::index(&ins[..from], &ins[..=at])?.ok_or_else(|| shape("reflexive index"))
 }
 
 /// Whether the instruction `ins[at]` acts on the set the instruction right

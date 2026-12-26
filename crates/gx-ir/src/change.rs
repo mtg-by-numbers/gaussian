@@ -28,10 +28,6 @@ pub enum Change {
     /// Layer 7c: power and toughness each become twice their current value, the
     /// value the walk holds for that object (CR 613.4c, 701.10a).
     Double,
-    /// The objects can't be blocked by objects that pass the filter
-    /// (CR 509.1b): boxed because a filter is not `Copy`, while every other
-    /// change is.
-    BlockedBy(Box<crate::filter::Filter>),
     /// The seat may cast the spells the filter passes as though they had
     /// flash (CR 601.3e, 702.8a): boxed because a filter is not `Copy`.
     FlashFor(Box<crate::filter::Filter>),
@@ -39,9 +35,6 @@ pub enum Change {
     /// The affected players can't lose (`win: false`) or can't win
     /// (`win: true`) the game (CR 101.2, 104.3a, 104.2b).
     ProhibitGameEnd { win: bool },
-    // M1L-22 (seam M1-IR2)
-    /// The objects can't be blocked by more than `n` creatures (CR 509.1b).
-    MaxBlockers(u8),
     // CORE-1 (seam CORE)
     /// Layer 1a: the affected objects' copiable values become those of the
     /// named object, taken when the effect begins (CR 707.2, 613.1a, 613.2a).
@@ -85,11 +78,6 @@ pub enum Change {
     RetainMana(crate::filter::Colour),
     /// The affected players can't gain life (CR 119.7).
     NoLifeGain,
-    // SB-BLOCK (single-blocker run 11)
-    /// The objects can't block objects that pass the filter ("can block only
-    /// creatures with flying", "can't block Warriors", CR 509.1b): the mirror
-    /// of [`Change::BlockedBy`], whose subject is the blocker.
-    CantBlock(Box<crate::filter::Filter>),
     /// [`Change::PlayFromTop`] whose cast spell also gains `grant` until end
     /// of turn as it becomes a permanent ("if you cast a creature spell this
     /// way, it gains haste until end of turn", CR 611.2c, 400.7). Appended
@@ -151,18 +139,8 @@ pub enum Change {
         /// The permanents counted, one step for each; `None` takes off once.
         each: Option<Box<crate::filter::Filter>>,
     },
-    /// The objects can't be blocked except by `n` or more creatures (CR 509.1b,
-    /// 702.111a; `n` at least 2). Mirror of [`Change::MaxBlockers`]; appended
-    /// under D-LABEL.
-    MinBlockers(u8),
     // #7295 (D-LABEL append)
     /// The affected players can't draw cards (CR 101.2, 121.3): the mirror of
     /// [`Change::NoLifeGain`].
     NoDraws,
-    /// Creatures in scope can block this many creatures more than one
-    /// (CR 509.1a); `u8::MAX` is "any number of creatures". Several add.
-    BlockExtra(u8),
-    /// The objects assign no combat damage (CR 510.1a); damage dealt to them is
-    /// not changed.
-    NoCombatDamage,
 }

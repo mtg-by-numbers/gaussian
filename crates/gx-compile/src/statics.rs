@@ -27,9 +27,11 @@
 //! Design: [06-layers.md](../../../docs/hld/06-layers.md), [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use crate::filter::{Refusal, Site, Subtypes, type_bit};
+use crate::rule::Kind as RuleKind;
 use gx_ir::change::{Amount, Change};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::keyword::Keyword;
+use gx_ir::rule::Rule;
 use gx_ir::statics::{Scope as IrScope, StaticAbility, StaticCond};
 use gx_prog::op::spec::chars_field as cf;
 
@@ -302,13 +304,11 @@ fn program_scope(filter: &Filter, st: &Subtypes, rules_only: bool) -> Result<Sco
 }
 
 /// Whether every change is a rules-layer part (`Op::Rule`, CR 613.11) or a
-/// blocker-rule check (`BlockedBy`, `MaxBlockers`, `MinBlockers`, `BlockExtra`, `CantBlock`).
+/// blocker-rule check (`RuleKind::Blocker`).
 fn all_rules(s: &StaticAbility) -> bool {
     !s.changes.is_empty()
         && s.changes.iter().all(|c| {
-            crate::combat::is_blocker_change(c)
-                || matches!(c, Change::Rule(x)
-                    if !crate::player_rule::is_seat_rule(x) && !crate::combat::is_tax(x))
+            matches!(c, Change::Rule(x) if !matches!(crate::rule::kind(x), RuleKind::Seat | RuleKind::Tax | RuleKind::NoCombatDamage))
         })
 }
 
@@ -323,22 +323,22 @@ fn layer_scope(s: &StaticAbility, st: &Subtypes) -> Result<Scope, Refusal> {
     }
 }
 
-/// The combat check of a blocker-rule change `c` of static `s` (CR 509.1b):
+/// The combat check of a blocker-rule `r` of static `s` (CR 509.1b):
 /// a check carries no layer condition.
 fn blocker_check(
-    c: &Change,
+    r: &Rule,
     s: &StaticAbility,
     st: &Subtypes,
 ) -> Result<gx_prog::combat::Check, Refusal> {
     if s.cond.is_some() {
         return Err("engine:blocked by condition".to_owned());
     }
-    match c {
-        Change::CantBlock(f) => crate::combat::cant_block(f, &s.scope, st),
-        Change::BlockedBy(f) => crate::combat::blocked_by(f, &s.scope, st),
-        Change::MaxBlockers(n) => crate::combat::max_blockers(*n, &s.scope, st),
-        Change::MinBlockers(n) => crate::combat::min_blockers(*n, &s.scope, st),
-        Change::BlockExtra(n) => crate::combat::block_extra(*n, &s.scope, st),
+    match r {
+        Rule::CantBlockMatching(f) => crate::combat::cant_block(f, &s.scope, st),
+        Rule::BlockedBy(f) => crate::combat::blocked_by(f, &s.scope, st),
+        Rule::MaxBlockers(n) => crate::combat::max_blockers(*n, &s.scope, st),
+        Rule::MinBlockers(n) => crate::combat::min_blockers(*n, &s.scope, st),
+        Rule::BlockExtra(n) => crate::combat::block_extra(*n, &s.scope, st),
         _ => Err("engine:blocked by scope".to_owned()),
     }
 }
@@ -348,8 +348,17 @@ fn blocker_check(
 fn blocker_rules_only(s: &StaticAbility) -> bool {
     !s.changes.is_empty()
         && s.changes.iter().all(|c| {
-            crate::combat::is_blocker_change(c)
-                || matches!(c, Change::Rule(x) if crate::combat::is_combat_req(x))
+            matches!(
+                c,
+                Change::Rule(x)
+                    if matches!(
+                        crate::rule::kind(x),
+                        RuleKind::Blocker
+                            | RuleKind::Lure
+                            | RuleKind::CombatReq
+                            | RuleKind::AttackWhere
+                    )
+            )
         })
 }
 
@@ -431,15 +440,19 @@ fn check_flags(
 
 /// Check flags for static combat-requirement rules (lure and non-lure).
 fn combat_req_flags(s: &StaticAbility) -> Result<u8, Refusal> {
-    let lure = check_flags(s, crate::combat::is_lure, "engine:lure condition")?;
+    let lure = check_flags(
+        s,
+        |r| crate::rule::kind(r) == RuleKind::Lure,
+        "engine:lure condition",
+    )?;
     let other = check_flags(
         s,
-        crate::combat::is_other_req,
+        |r| crate::rule::kind(r) == RuleKind::CombatReq,
         "engine:combat req condition",
     )?;
     let at = check_flags(
         s,
-        crate::combat::is_attack_where,
+        |r| crate::rule::kind(r) == RuleKind::AttackWhere,
         "engine:attack where condition",
     )?;
     Ok(lure | other | at | crate::combat::alone_flags(s)?)
@@ -657,7 +670,11 @@ pub fn row_with(
     granted: &mut Vec<crate::layout::granted::Granted>,
 ) -> Result<StaticRow, Refusal> {
     let sc = layer_scope(s, st)?;
-    let tax_flags = check_flags(s, crate::combat::is_tax, "engine:combat tax condition")?;
+    let tax_flags = check_flags(
+        s,
+        |r| crate::rule::kind(r) == RuleKind::Tax,
+        "engine:combat tax condition",
+    )?;
     let req_flags = combat_req_flags(s)?;
     let mut parts = Vec::new();
     for c in &s.changes {
@@ -694,14 +711,10 @@ pub fn row_with(
                 parts.extend(ops.into_iter().map(|op| PartRow::plain(op, sc)));
                 continue;
             }
-            // A characteristic-defining or rule change: its family's part.
+            // A characteristic-defining change: its family's part.
             Change::Cda(ref x) => {
                 parts.push(crate::cda::part(x, &sc, st)?);
                 continue;
-            }
-            // A rule of a seat is not a layer part (`crate::player_rule`).
-            Change::Rule(ref x) if crate::player_rule::is_seat_rule(x) => {
-                return Err("engine:player rule scope".to_owned());
             }
             // A flash grant's subject is a seat too (CR 601.3e); seam M1-IR2's
             // two changes (M1S-4, M1L-22) are built by their lanes. A layer-1a
@@ -711,7 +724,6 @@ pub fn row_with(
             Change::FlashFor(_)
             | Change::ProhibitGameEnd { .. }
             | Change::NoDraws
-            | Change::NoCombatDamage
             | Change::CopyOf(_) => {
                 return Err(no_part(c));
             }
@@ -722,26 +734,6 @@ pub fn row_with(
             }
             Change::SetPtFromLinked(n) => Op::SetPtLinked(n),
             Change::AddTypesFromLinked(n) => Op::AddTypesLinked(n),
-            // A tax on declaring attackers or blockers: a combat check.
-            Change::Rule(ref x) if crate::combat::is_tax(x) => {
-                combat.push(crate::combat::check(x, &sc, tax_flags)?);
-                continue;
-            }
-            // Static combat requirements (CR 508.1d, 509.1c): combat checks.
-            Change::Rule(ref x) if crate::combat::is_req_check(x, s) => {
-                combat.push(crate::combat::combat_req(x, &s.scope, req_flags, st)?);
-                continue;
-            }
-            // Blocker rules (`BlockedBy`, `CantBlock`, `MaxBlockers`,
-            // `MinBlockers`, CR 509.1b; `BlockExtra`, 509.1a): combat checks, never layer parts.
-            Change::BlockedBy(_)
-            | Change::CantBlock(_)
-            | Change::MaxBlockers(_)
-            | Change::MinBlockers(_)
-            | Change::BlockExtra(_) => {
-                combat.push(blocker_check(c, s, st)?);
-                continue;
-            }
             // M1P-0b (seam M1P): the permit, mana and small lanes build these.
             Change::PlayFromTop { .. }
             | Change::PlayFromTopGrant { .. }
@@ -752,7 +744,23 @@ pub fn row_with(
             | Change::RetainMana(_)
             | Change::NoLifeGain => crate::routine::m1p::change(c)?,
             Change::Rule(ref x) => {
-                parts.push(crate::rule::static_part(x, s, &sc, st, combat)?);
+                match crate::rule::kind(x) {
+                    RuleKind::Seat | RuleKind::NoCombatDamage => return Err(no_part(c)),
+                    RuleKind::Tax => combat.push(crate::combat::check(x, &sc, tax_flags)?),
+                    RuleKind::Lure | RuleKind::CombatReq | RuleKind::AttackWhere => {
+                        combat.push(crate::combat::combat_req(x, &s.scope, req_flags, st)?);
+                    }
+                    RuleKind::Blocker => combat.push(blocker_check(x, s, st)?),
+                    RuleKind::Flag(_)
+                        if **x == Rule::CantBeBlocked
+                            && s.cond.as_ref().is_some_and(crate::combat::alone_cond) =>
+                    {
+                        combat.push(crate::combat::combat_req(x, &s.scope, req_flags, st)?);
+                    }
+                    RuleKind::Flag(_) | RuleKind::Goad | RuleKind::TurnSeat => {
+                        parts.push(crate::rule::static_part(x, s, &sc, st, combat)?);
+                    }
+                }
                 continue;
             }
         };

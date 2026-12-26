@@ -317,6 +317,30 @@ fn event_cast_cond(
     Err(shape("cast from one player's zone in a cast trigger"))
 }
 
+/// Cast trigger event `ev`'s payload and spell-filter members (`AllOf` unpacked).
+fn cast_spell_members(ev: &Value) -> Option<(&Value, &[Value])> {
+    let p = ev
+        .get("Spell")
+        .filter(|p| field(p, "event").str() == Some("Cast"))?;
+    let s = field(p, "spells");
+    let m = if kind(s) == Some("AllOf") {
+        args(s).arr()?
+    } else {
+        core::slice::from_ref(s)
+    };
+    Some((p, m))
+}
+
+/// Whether `ev` carries a cast-zone test (`cast_zone_of_event` returns `Some(Ok((_, Some(_))))` or `Some(Err(_))`).
+pub fn has_cast_lead(ev: &Value) -> bool {
+    cast_spell_members(ev).is_some_and(|(_, m)| {
+        let mut it = m.iter().filter_map(cast_member);
+        it.next().is_some_and(|(a, neg)| {
+            it.next().is_some() || neg || !field(a, "by").is_null() || !field(a, "from").is_null()
+        })
+    })
+}
+
 /// A cast trigger event `ev` (`{"Spell": {"event": "Cast", ..}}`) whose spell
 /// filter holds `ObjectFilter::Cast` or `Not(ObjectFilter::Cast)` (CR 601.2a,
 /// 603.2): the event with that member taken out, and the leading condition of
@@ -324,28 +348,16 @@ fn event_cast_cond(
 /// The caster is the event's `players`, so `by` must be absent; a copy is not
 /// cast (CR 707.10), so no cast event names one. `None` for any other event.
 pub fn cast_zone_of_event(ev: &Value) -> Option<Result<(Value, Option<Effect>), Refusal>> {
-    let p = ev
-        .get("Spell")
-        .filter(|p| field(p, "event").str() == Some("Cast"))?;
-    let spells = field(p, "spells");
-    let (casts, mut rest): (Vec<(&Value, bool)>, Vec<Value>) =
-        if let Some(one) = cast_member(spells) {
-            (vec![one], Vec::new())
-        } else if kind(spells) == Some("AllOf") {
-            let all = args(spells).arr()?;
-            let casts: Vec<_> = all.iter().filter_map(cast_member).collect();
-            if casts.is_empty() {
-                return None;
-            }
-            let rest = all
-                .iter()
-                .filter(|x| cast_member(x).is_none())
-                .cloned()
-                .collect();
-            (casts, rest)
-        } else {
-            return None;
-        };
+    let (p, m) = cast_spell_members(ev)?;
+    let casts: Vec<_> = m.iter().filter_map(cast_member).collect();
+    if casts.is_empty() {
+        return None;
+    }
+    let mut rest: Vec<_> = m
+        .iter()
+        .filter(|x| cast_member(x).is_none())
+        .cloned()
+        .collect();
     let [(a, negated)] = casts.as_slice() else {
         return Some(Err(shape("two cast tests")));
     };

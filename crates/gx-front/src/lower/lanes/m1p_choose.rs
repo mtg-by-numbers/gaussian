@@ -28,7 +28,8 @@
 use super::m1_thisway::{body_map, lowered_copy, lowered_trigger_copy, own_ins, with};
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::ability::{destination, instructions};
+use crate::lower::ability::{destination, trigger_has_lead};
+use crate::lower::results;
 use crate::lower::filter::set;
 use crate::lower::{Refusal, args, kind, null, shape};
 use gx_ir::ability::Ability;
@@ -374,7 +375,7 @@ fn rewrite(ins: &[Value]) -> Result<Option<Vec<Value>>, Refusal> {
             i += 1;
             continue;
         };
-        let idx = instructions(&out)?.len() as i64;
+        let idx = results::start(&out)? as i64;
         let tail = &ins[i + 2..];
         match p {
             Pair::DiscardAny { res } => {
@@ -479,10 +480,7 @@ fn credit_tail(since: crate::fields::Mark, orig: &[Value], copy: &[Value]) {
 
 /// A triggered ability whose body holds a matched pair, as [`ability`].
 fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
-    if !null(x.get("intervening_if"))
-        || !null(x.get("announcement").and_then(|n| n.get("modes")))
-        || crate::lower::flow::filtered(ev).is_some()
-    {
+    if !null(x.get("announcement").and_then(|n| n.get("modes"))) || trigger_has_lead(x, ev) {
         return None;
     }
     let body = field(x, "body");
@@ -589,10 +587,7 @@ fn own_bodies<'a>(a: &'a Value, out: &mut Vec<&'a [Value]>) {
             out.extend(field(field(x, "body"), "instructions").arr());
         }
         Some("Activated") => out.extend(field(field(x, "body"), "instructions").arr()),
-        Some("Triggered")
-            if null(x.get("intervening_if"))
-                && crate::lower::flow::filtered(field(x, "event")).is_none() =>
-        {
+        Some("Triggered") if !trigger_has_lead(x, field(x, "event")) => {
             out.extend(field(field(x, "body"), "instructions").arr());
         }
         _ => {}

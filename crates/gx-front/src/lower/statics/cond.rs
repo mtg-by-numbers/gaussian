@@ -133,7 +133,16 @@ fn negation(inner: &Value, s: &StaticAbility) -> Option<StaticCond> {
         | StaticCond::SourceMatches(_)) => Some(StaticCond::Not(Box::new(c))),
         // CR 508.1c, 509.1b, 702.131d: "unless you have the city's blessing", on
         // attack and block rules alone.
-        c @ StaticCond::CitysBlessing if s.changes.iter().all(|x| matches!(x, Change::Rule(_))) => {
+        c @ StaticCond::CitysBlessing
+            if s.changes.iter().all(|x| {
+                matches!(
+                    x,
+                    Change::Rule(r)
+                        if !super::super::rule::is_blocker_check(r)
+                            && !matches!(**r, Rule::NoCombatDamage)
+                )
+            }) =>
+        {
             Some(StaticCond::Not(Box::new(c)))
         }
         _ => None,

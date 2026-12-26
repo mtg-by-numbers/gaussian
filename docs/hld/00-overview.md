@@ -59,6 +59,7 @@ doc comment names its page.
 | `gx-front` | `ogram` | Oracle text to IR through [**`oracle-grammar`**](https://github.com/vishvananda/oracle-grammar) | `front` |
 | | `readings` | the selection file and the refusal list | `front` |
 | | `fields` | every present field of a lowered face read or listed with a reason | `front` |
+| | `lower::results` | effect index of an earlier body instruction when a body lowers (CR 608.2c) | `front` |
 | `gx-ir` | `card`, `ability`, `again`, `effect`, `filter`, `cost`, `keyword`, `value`, `statics`, `arith`, `casting`, `cda`, `change`, `continuous`, `costred`, `discard`, `dmgtrig`, `each`, `enter`, `flow`, `library`, `mana`, `modal`, `pay`, `play`, `players`, `rule`, `scoped`, `shield`, `tokens`, `version` | the typed IR | `front` |
 | `gx-compile` | `filter` | filter to signature clauses + residual; read-sets | `compile` |
 | | `routine` | effects, costs, conditions to routines | `compile` |

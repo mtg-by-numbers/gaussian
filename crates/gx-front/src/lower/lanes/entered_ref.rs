@@ -28,8 +28,7 @@
 use super::m1_thisway::{EFFECT, Swap, body_map_with, index, lowered_copy, with};
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::ability::instructions;
-use crate::lower::{Refusal, args, kind, shape};
+use crate::lower::{Refusal, args, kind, results, shape};
 use gx_ir::ability::Ability;
 use gx_ir::filter::{Filter, ObjSet};
 
@@ -119,7 +118,7 @@ fn transition(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     // A look chain whose take enters with counters is one effect that
     // answers for its `Move`'s result (CR 122.6, 701.20a).
     if kind(op) == Some("GxLookArrange") && o.get("counter").is_some() {
-        let idx = i64::try_from(instructions(&ins[..i])?.len()).map_err(|_| shape("this way source"))?;
+        let idx = i64::try_from(results::start(&ins[..i])?).map_err(|_| shape("this way source"))?;
         return Ok(Some(with(&with(n, EFFECT, Value::Int(idx)), ENTERED, Value::Bool(true))));
     }
     let objects = o.get("objects").unwrap_or(&Value::Null);
@@ -134,11 +133,11 @@ fn transition(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     if single && !enters {
         return Ok(None);
     }
-    let before = instructions(&ins[..i])?.len();
+    let before = results::start(&ins[..i])?;
     let Some(upto) = prefix_upto(ins, i, op, o, objects)? else {
         return Ok(None);
     };
-    if instructions(&upto)?.len() != before + 1 {
+    if results::start(&upto)? != before + 1 {
         return Ok(None);
     }
     let idx = i64::try_from(before).map_err(|_| shape("this way source"))?;
@@ -283,11 +282,10 @@ fn one_after(ins: &[Value], j: usize, lead: usize) -> Swap<Value> {
     let Some((cce, if_creature)) = entering_cce(&ins[j], r) else {
         return Ok(None);
     };
-    let before = instructions(&ins[..j - 1])?.len();
-    if instructions(&ins[..j])?.len() != before + 1 {
+    let Some(before) = results::index(&ins[..j - 1], &ins[..j])? else {
         return Ok(None);
-    }
-    let idx = i64::try_from(before + lead).map_err(|_| shape("this way source"))?;
+    };
+    let idx = before + i64::try_from(lead).map_err(|_| shape("this way source"))?;
     let t = Value::Obj(vec![
         ("kind".into(), Value::Str("Transition".into())),
         ("args".into(), Value::Obj(vec![("phase".into(), Value::Str("After".into())), ("result".into(), Value::Int(r))])),
