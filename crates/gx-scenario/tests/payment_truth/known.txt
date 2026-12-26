@@ -146,33 +146,6 @@
 # payable but hidden
 7467 hidden cast fd74f8eb life 1 : 026f4a4b 0fe16212 1b3d7fce 32e5339e f720f80a
 
-# paid wrongly
-7475 paid-wrong pay cast a9e33138 life 3 pool BG : 20347559 a3fb7228 27eef5c1
-7475 paid-wrong pay cast a9e33138 life 3 pool BG : 20347559 a3fb7228 2e5e0abd
-7475 paid-wrong pay cast a9e33138 life 3 pool BG : 23467047 2e5e0abd a3fb7228
-7475 paid-wrong pay cast a9e33138 life 3 pool BG : 27eef5c1 20347559 a3fb7228
-7475 paid-wrong pay cast a9e33138 life 3 pool BG : 2e5e0abd 20347559 a3fb7228
-7475 paid-wrong pay cast a9e33138 life 3 pool BG : 2e5e0abd 23467047 a3fb7228
-7475 paid-wrong pay cast a9e33138 life 3 pool BR : 05d24b0c 20347559 27eef5c1
-7475 paid-wrong pay cast a9e33138 life 3 pool BR : 05d24b0c 20347559 2e5e0abd
-7475 paid-wrong pay cast a9e33138 life 3 pool BR : 20347559 a3fb7228 27eef5c1
-7475 paid-wrong pay cast a9e33138 life 3 pool BR : 20347559 a3fb7228 2e5e0abd
-7475 paid-wrong pay cast a9e33138 life 3 pool BR : 20347559 b34bb2dc 27eef5c1
-7475 paid-wrong pay cast a9e33138 life 3 pool BRG : 20347559 27eef5c1
-7475 paid-wrong pay cast a9e33138 life 3 pool BRG : 20347559 2e5e0abd
-7475 paid-wrong pay cast a9e33138 life 3 pool RG : 2e5e0abd 23467047 56719f6a
-7475 paid-wrong pay cast a9e33138 life 4 pool BR : 20347559 1b3d7fce 23467047
-7475 paid-wrong pay cast a9e33138 life 4 pool BR : 20347559 20347559 27eef5c1
-7475 paid-wrong pay cast a9e33138 life 4 pool BR : 20347559 20347559 2e5e0abd
-7475 paid-wrong pay cast a9e33138 life 4 pool RG : 23467047 2e5e0abd 20347559
-7475 paid-wrong pay cast a9e33138 life 4 pool RG : 2e5e0abd 23467047 20347559
-7475 paid-wrong pay cast a9e33138 life 5 pool BRG : 20347559 23467047
-7475 paid-wrong pay cast a9e33138 life 5 pool RG : 20347559 56719f6a 23467047
-7475 paid-wrong pay cast a9e33138 life 5 pool RG : 23467047 2e5e0abd 20347559
-7475 paid-wrong pay use a5e3ca74 life 2 : 20347559 27eef5c1
-7475 paid-wrong pay use a5e3ca74 life 2 : 20347559 2e5e0abd
-7475 paid-wrong pay use a5e3ca74 life 4 : 20347559 23467047
-
 # payable but hidden
 7508 hidden cast 655a2b78 dear life 1 : 08e6c786 0ee14128 196d6ef6 32e5339e 32e5339e f720f80a
 7508 hidden cast 655a2b78 dear life 1 : 0ee14128 128b6751 196d6ef6 32e5339e f720f80a

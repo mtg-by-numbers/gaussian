@@ -487,8 +487,11 @@ fn new(cards: &'a Cards, b: &Board, from: Sources) -> Payment<'a> {
 /// where the player is left without life: the game ends).
 ///
 /// Mana first: a cost that the life left cannot pay takes the whole play back (CR 118.3, 119.4,
-/// 601.2h, 734.1), and then no question about the mana has a meaning. Else the player says which
-/// mana is spent wherever two ways leave different mana (CR 118.3a).
+/// 601.2h, 734.1), and then no question about the mana has a meaning. So the tap after which no order
+/// pays any more, though legal (CR 605.3a), gives the player nothing but the same choice again: the
+/// engine's design leaves it out while another answer pays (docs/hld/05-cast-resolve.md, "What the
+/// window lists"). Else the player says which mana is spent wherever two ways leave different mana
+/// (CR 118.3a).
 pub fn paid(cards: &Cards, b: &Board) -> Option<Paid> {
     let cost = match &b.play {
         Play::Cast(s) => &cards.spell(s).cost,
@@ -518,10 +521,11 @@ pub fn paid(cards: &Cards, b: &Board) -> Option<Paid> {
     }
     let count = |p: &Pool| p.iter().sum::<u8>();
     if life < cost.life {
-        return Some(Paid::Done {
+        let taken_back = Paid::Done {
             pool: count(&start),
             life: b.life,
-        });
+        };
+        return Some(lost_at(cards, b)?.map_or(taken_back, Paid::NotOffered));
     }
     let left = after(pool, &cost.mana);
     Some(if left.len() > 1 {
@@ -532,4 +536,25 @@ pub fn paid(cards: &Cards, b: &Board) -> Option<Paid> {
             life: life - cost.life,
         }
     })
+}
+
+/// The first permanent of a `pay` board after whose tap no order of mana abilities pays, while one did
+/// before it; `Some(None)` where none did from the start.
+fn lost_at(cards: &Cards, b: &Board) -> Option<Option<usize>> {
+    let p = Payment::new(cards, b, Sources::All);
+    if !p.can(vec![p.start])? {
+        return Some(None);
+    }
+    let first = usize::from(matches!(b.play, Play::Use(_)));
+    let mut at = p.start;
+    for i in 0..b.perms.len() {
+        let mine = p.table.abilities.iter().find(|h| h.of == first + i)?;
+        let mut after = Vec::new();
+        p.table.paid(at, mine, &mut after);
+        at = *after.first()?;
+        if !p.can(after)? {
+            return Some(Some(i));
+        }
+    }
+    Some(None)
 }

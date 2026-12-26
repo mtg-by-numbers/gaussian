@@ -51,13 +51,15 @@ pub struct Board {
     pub perms: Vec<String>,
 }
 
-/// What is so once every permanent of a `pay` board is tapped for mana.
+/// What is so once every permanent of a `pay` board is tapped for mana, or as far as that goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Paid {
     /// The player is asked which mana is spent.
     Asked,
     /// The play is paid for, or taken back: so much mana and life is left.
     Done { pool: u8, life: i8 },
+    /// The permanent with this number is not offered for its mana, once those before it are tapped.
+    NotOffered(usize),
 }
 
 impl fmt::Display for Board {
@@ -222,12 +224,19 @@ impl Board {
         }
         if let Some(p) = paid {
             let begin = self.begin(cards);
-            let taps = (0..self.perms.len()).map(|i| format!("p1 activate @k{i} ability 0\n"));
+            let last = match p {
+                Paid::NotOffered(i) => *i,
+                Paid::Asked | Paid::Done { .. } => self.perms.len(),
+            };
+            let taps = (0..last).map(|i| format!("p1 activate @k{i} ability 0\n"));
             let then = match p {
                 // While it asks, the pool may already be shown without the cost.
                 Paid::Asked => "decision p1 choose".to_string(),
                 Paid::Done { pool, life } => {
                     format!("decision p1 priority\npool p1 {pool}\nlife p1 {life}")
+                }
+                Paid::NotOffered(i) => {
+                    format!("decision p1 choose\nnot-offered activate @k{i} 0")
                 }
             };
             ask = format!(
