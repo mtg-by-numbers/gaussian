@@ -1,0 +1,114 @@
+# Four seats. A flying one-spell-each-turn creature makes nonbasic lands opponents
+# control enter tapped (while basic lands and its controller's nonbasic lands enter
+# untapped); a control change flips whose nonbasic lands enter tapped.
+scenario a-real-flying-one-spell-limit-taps-opponents-nonbasics
+cites 601.3 101.2
+source cr-rule 601.3
+seats 4
+format commander
+tag cast prohibition replacement combat control oracle multiplayer
+def "Sky Limit" oracle ceef2d5a-77ea-4e56-9806-fd1a2d5be400
+def "Ground" oracle 0a1a0911-dcd5-4a2f-8deb-abb5b273b0fb
+def "Burn Instant" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Nonbasic Land" oracle 05899372-9784-4bdb-9c28-504c71fed906
+def "Steal Aura" oracle cd0d7141-46d2-4aa3-bc77-6b3b4513803e
+def "Land W" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Land U" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Land R" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+autopay
+card p1 battlefield "Ground" as @ground
+card p1 hand "Sky Limit" as @sky_lim
+card p1 hand "Burn Instant" as @p1_burn
+card p1 hand "Nonbasic Land" as @p1_nb1
+card p1 hand "Nonbasic Land" as @p1_nb2
+card p2 hand "Nonbasic Land" as @p2_nb
+card p2 hand "Land W" as @p2_basic
+card p2 hand "Steal Aura" as @steal
+card p2 hand "Burn Instant" as @p2_burn
+card p1 battlefield "Land W" x 4
+card p1 battlefield "Land R" x 2
+card p2 battlefield "Land U" x 4
+card p2 battlefield "Land R" x 2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sky_lim
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 play @p1_nb1
+
+[expect]
+zone @sky_lim battlefield
+untapped @p1_nb1
+not-castable @p1_burn
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 play @p2_nb
+
+[expect]
+tapped @p2_nb
+
+[actions]
+p2 cast @steal target @sky_lim
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+controller @sky_lim p2
+not-castable @p2_burn
+
+[actions]
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 play @p1_nb2
+
+[expect]
+tapped @p1_nb2
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 play @p2_basic
+
+[expect]
+untapped @p2_basic
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @sky_lim p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+not-offered block @ground @sky_lim
+decision p2 priority blockers

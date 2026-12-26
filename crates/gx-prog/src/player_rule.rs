@@ -106,8 +106,11 @@ pub mod kind {
     }
 }
 
-/// The players a [`kind::CANT_CAST`] rule's `n` names. None of them is 0, so a
-/// rule without one binds nobody.
+/// The players a [`kind::CANT_CAST`] rule's `n` names, and an optional
+/// `Program::repl_cond` index (CR 101.2, 601.3).
+///
+/// Low two bits are the players (`0` binds nobody). When [`COND`] (bit 7) is
+/// set, bits `4..7` hold the `0..=7` index into `Program::repl_cond`.
 pub mod ban {
     /// The controller of the permanent with the rule.
     pub const YOU: u8 = 1;
@@ -115,10 +118,27 @@ pub mod ban {
     pub const OPPONENTS: u8 = 2;
     /// Every player.
     pub const EACH: u8 = 3;
+    /// Bit 7 set: the ban is gated by a `Program::repl_cond` row.
+    pub const COND: u8 = 0x80;
 
-    /// Whether a rule for `who` of a permanent `controller` controls binds `caster`.
-    pub const fn binds(who: u8, controller: u8, caster: u8) -> bool {
-        match who {
+    /// Packs a conditional ban (`who` in `YOU..=EACH`, `cond_idx` in `0..8`).
+    pub const fn encode_cond(who: u8, cond_idx: u8) -> u8 {
+        COND | ((cond_idx & 0x07) << 4) | (who & 0x03)
+    }
+
+    /// Whether the ban is gated by a `Program::repl_cond` row.
+    pub const fn is_cond(n: u8) -> bool {
+        n & COND != 0
+    }
+
+    /// Index into `Program::repl_cond` (`0..8`) of a conditional ban.
+    pub const fn cond_idx(n: u8) -> u16 {
+        ((n >> 4) & 0x07) as u16
+    }
+
+    /// Whether a rule with `n` of a permanent `controller` controls binds `caster`.
+    pub const fn binds(n: u8, controller: u8, caster: u8) -> bool {
+        match n & 0x03 {
             YOU => controller == caster,
             OPPONENTS => controller != caster,
             EACH => true,

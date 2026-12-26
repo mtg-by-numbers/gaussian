@@ -31,12 +31,41 @@ pub(super) fn lowest_life<G: EmitStore + ?Sized>(g: &mut G, c: &Cond) -> bool {
     lowest.is_some_and(|l| super::compare(l, c.cmp, c.value))
 }
 
+/// Evaluates a [`cond::TURN_HISTORY`] row with `tally::assert_read` (CR 603.4, 500.4).
+pub(super) fn row_holds<G: EmitStore + ?Sized>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    prog: &dyn gx_view::derive::Program,
+    c: &Cond,
+    ctl: u8,
+    ev: Option<&gx_state::event::Event>,
+) -> bool {
+    c.tally_id().is_some_and(|id| {
+        tally::assert_read(prog.tally_reads(), id);
+        let actor = (id & tally::EVENT_SEAT != 0)
+            .then(|| super::event_seat(g, v, ev))
+            .flatten();
+        turn_history(g, c, ctl, actor, id)
+    })
+}
+
 /// Whether tally `id` compares as `c` says (CR 603.4, 500.4): the
 /// controller's, every seat's sum, or with [`tally::ANY_OPPONENT`] some
 /// opponent's still in the game (CR 102.2, 800.4a); the same read
 /// `GET_TALLY` makes as the ability resolves.
-pub(super) fn turn_history<G: EmitStore + ?Sized>(g: &mut G, c: &Cond, ctl: u8, id: u16) -> bool {
+pub(super) fn turn_history<G: EmitStore + ?Sized>(
+    g: &mut G,
+    c: &Cond,
+    ctl: u8,
+    actor: Option<u8>,
+    id: u16,
+) -> bool {
     let test = |n: u32| super::compare(n.min(i32::MAX as u32) as i32, c.cmp, c.value);
+    if id & tally::EVENT_SEAT != 0 {
+        return actor.is_some_and(|s| {
+            crate::exec::tally::read(g, usize::from(s), id & !tally::EVENT_SEAT).is_some_and(test)
+        });
+    }
     if id & tally::ANY_OPPONENT == 0 {
         // Engine point: "a player" tests only the opponents, so the
         // controller's own life lost is never read (wrong, CR 102.1).

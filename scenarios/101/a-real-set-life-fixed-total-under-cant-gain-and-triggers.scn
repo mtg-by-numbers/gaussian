@@ -1,0 +1,120 @@
+# Fixed-total life-setting cards (CR 119.5): an artifact creature with flying
+# whose enter trigger sets target player's life total to 10 (Oracle id
+# 1d86ae29-4705-4bbc-8922-9b4e031df5b1) and a sorcery that sets target player's
+# life total to 20 (Oracle id 93da4a35-d2d8-476c-ad03-318101c0118b). Tests:
+# "can't gain life" stops a rise (101.2, bd0c0e85), rise fires gain trigger once
+# (73089a39), same total does nothing, gain doubler doubles the difference
+# (b86d3142), fall fires loss trigger once (8f933fae), and flying blocks a
+# non-flyer (702.9b). Helpers: 2/2 (14c8f55d), removal (59e7f2ae).
+scenario a-real-set-life-fixed-total-under-cant-gain-and-triggers
+cites 101.2 702.9b
+source cr-rule 119.5
+seats 2
+format duel
+tag life trigger replace cant combat keyword oracle
+def "Iron Sphinx" oracle 1d86ae29-4705-4bbc-8922-9b4e031df5b1
+def "White Reset" oracle 93da4a35-d2d8-476c-ad03-318101c0118b
+def "Stand-in Bond" oracle 73089a39-a2f6-4aa2-a058-e6551475153d
+def "Stand-in Siphon" oracle 8f933fae-6c0c-42d7-a817-14760d8285cd
+def "Dry Horn" oracle bd0c0e85-ff24-46c9-a547-4f633355c131
+def "Bright Mirror" oracle b86d3142-568a-4eea-b1ae-5fcfc1453533
+def "Dark End" oracle 59e7f2ae-4535-4191-98be-3e65b6b2befa
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+life p1 4
+life p2 40
+card p1 battlefield "Iron Sphinx" as @s0
+card p1 battlefield "Stand-in Bond" as @bond
+card p2 battlefield "Dry Horn" as @horn
+card p2 battlefield "Stand-in Siphon" as @siphon
+card p2 battlefield "Plain Bear" as @bear
+card p1 hand "White Reset" as @r1
+card p1 hand "Dark End" as @kill
+card p1 hand "Iron Sphinx" as @s1
+card p1 hand "Iron Sphinx" as @s2
+card p1 hand "Bright Mirror" as @mirror
+card p1 hand "White Reset" as @r2
+card p1 hand "White Reset" as @r3
+mana p1 {45}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{U}{U}{B}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+# Under "can't gain life", 4 -> 20 does nothing.
+p1 cast @r1 target p1
+p1 pass
+p2 pass
+
+[expect]
+life p1 4
+events GainLife 0
+events LoseLife 0
+
+[actions]
+# Remove Dry Horn; then 4 -> 10 gains 6 once, Bond hits p2 for 6 (40 -> 34);
+# same total 10 -> 10 does nothing.
+p1 cast @kill target @horn
+p1 pass
+p2 pass
+p1 cast @s1
+p1 pass
+p2 pass
+p1 choose target p1
+p1 pass
+p2 pass
+p1 choose target p2
+p1 pass
+p2 pass
+p1 cast @s2
+p1 pass
+p2 pass
+p1 choose target p1
+p1 pass
+p2 pass
+
+[expect]
+life p1 10
+life p2 34
+events GainLife 1
+events LoseLife 1
+
+[actions]
+# With gain doubler: 10 -> 20 gains 10 doubled to 20 (10 -> 30), Bond hits p2 (34 -> 14).
+p1 cast @mirror
+p1 pass
+p2 pass
+p1 cast @r2 target p1
+p1 pass
+p2 pass
+p1 choose target p2
+p1 pass
+p2 pass
+# Lower: 30 -> 20 loses 10 once; p2's Siphon triggers once (+10, 14 -> 24).
+p1 cast @r3 target p1
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p1 20
+life p2 24
+events GainLife 3
+events LoseLife 3
+
+[actions]
+# Flying: @s0 attacks and p2's non-flying Bear cannot block it.
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 attack @s0 p2
+p1 pass
+p2 pass
+
+[expect]
+not-offered block @bear @s0
+decision p1 priority blockers

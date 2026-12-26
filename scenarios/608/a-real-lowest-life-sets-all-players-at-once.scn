@@ -1,0 +1,116 @@
+# Four seats: a real sorcery (Oracle id 24b8177f-5697-4465-9305-cb84307972ae)
+# sets every player's life total to the lowest life total among all players at
+# once (CR 119.5, 608.2h). Each player reads the others' life totals before any
+# player's total changes; the player already at the lowest emits no event, each
+# higher player loses the difference once (observed by a real opponent life-loss
+# trigger, Oracle id 8f933fae-6c0c-42d7-a817-14760d8285cd), and a seat that has
+# left the game is skipped (CR 800.4a). Helpers: direct damage (Oracle ids
+# 4457ed35-7c10-48c8-9776-456485fdf070 and 387b6b07-a283-412d-94c3-f7f1dc76e858)
+# and life gain (Oracle id 1f493e26-a556-4ca0-bb44-5408800ccf82).
+scenario a-real-lowest-life-sets-all-players-at-once
+cites 608.2h
+source cr-rule 119.5
+seats 4
+format commander
+tag life trigger oracle multiplayer
+def "Equal Fall" oracle 24b8177f-5697-4465-9305-cb84307972ae
+def "Stand-in Siphon" oracle 8f933fae-6c0c-42d7-a817-14760d8285cd
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Axe" oracle 387b6b07-a283-412d-94c3-f7f1dc76e858
+def "Warm Balm" oracle 1f493e26-a556-4ca0-bb44-5408800ccf82
+
+[setup]
+life p1 30
+life p2 10
+life p3 22
+life p4 16
+card p2 battlefield "Stand-in Siphon" as @siphon
+card p1 hand "Equal Fall" as @f1
+card p1 hand "Equal Fall" as @f2
+card p1 hand "Stand-in Bolt" as @bolt
+card p1 hand "Stand-in Axe" as @axe1
+card p1 hand "Stand-in Axe" as @axe2
+card p1 hand "Warm Balm" as @balm
+mana p1 {19}{B}{B}{B}{B}{R}{R}{R}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+# Lowest is p2's 10: p1 loses 20, p3 loses 12, p4 loses 6, p2 emits nothing.
+p1 cast @f1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose ordered-ordinals 1 2 3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 10
+life p2 48
+life p3 10
+life p4 10
+events LoseLife 3
+events GainLife 3
+
+[actions]
+# Knock p4 to -3 (3 + 5 + 5 = 13 damage) so p4 leaves the game; raise p1 to 15.
+# Lowest among live players (p1=15, p2=61, p3=10) is p3's 10, not departed p4's -3.
+p1 cast @bolt target p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @axe1 target p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @axe2 target p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 cast @balm target p1
+p1 pass
+p2 pass
+p3 pass
+p1 cast @f2
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+life p1 10
+life p2 15
+life p3 10
+life p4 -3

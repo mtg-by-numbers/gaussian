@@ -252,6 +252,12 @@ pub(in crate::routine) fn opponents_attacked(
 /// creature died this turn", "if an opponent lost life this turn". Any other
 /// condition refuses.
 pub(in crate::routine) fn row(k: &Cond) -> Result<spell::Cond, Refusal> {
+    row_for(k, false)
+}
+
+/// As [`row`], admitting `PlayerRef::EventSubject` tallies (`tally::EVENT_SEAT`)
+/// when `allow_actor` is set (`replace::turn::repl_cond`).
+pub(crate) fn row_for(k: &Cond, allow_actor: bool) -> Result<spell::Cond, Refusal> {
     // CR 102.1, 603.2, 603.4: "during your turn" (1), "during an opponent's
     // turn" (0, every other seat being an opponent, CR 102.3), "during their
     // turn" (3) or "if it's not their turn" (2) for the event's player.
@@ -320,9 +326,11 @@ pub(in crate::routine) fn row(k: &Cond) -> Result<spell::Cond, Refusal> {
         return Err("engine:intervening if".into());
     };
     let (tally, seat) = read(p, *h)?;
-    if !matches!(seat, None | Some(PlayerRef::You)) {
-        return Err("engine:intervening if turn history".into());
-    }
+    let tally = match seat {
+        None | Some(PlayerRef::You) => tally,
+        Some(PlayerRef::EventSubject) if allow_actor => tally | tally::EVENT_SEAT,
+        _ => return Err("engine:intervening if turn history".into()),
+    };
     let n = i16::try_from(*n).map_err(|_| "compile:intervening if count")?;
     Ok(spell::turn_history(tally, code(*op), n))
 }
