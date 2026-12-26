@@ -9,16 +9,16 @@
 
 gx_alloc::install!();
 
-use gx_search::determinise::{Redeal, world_seed};
+use gx_search::determinise::{Redeal, Refused, world_seed};
 use gx_search::seat::root::{Lists, SeatRoot};
 use gx_state::event::emit;
-use gx_state::event::Event;
+use gx_state::event::{Event, EventKind};
 use gx_state::fork::n4 as fk;
-use gx_state::journal::NoJournal;
+use gx_state::journal::{NoJournal, Undo};
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::d06_layers::{CeEntry, ChEntry};
 use gx_state::store::n4::{Derived as Dv, S, Store as St};
-use gx_state::zone::{Cause, Pos, pack_dest};
+use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::ce::part::{Face, Filter, Op, Part, Program, Static, layer, zone_bit};
 use gx_view::chars;
 use gx_view::derive::{self, Buffer, ViewId};
@@ -334,5 +334,227 @@ fn redeal_keeps_trig_repl_sba_fresh_and_matches_rebuild() {
         }
     }
     assert!(checked_fresh > 0, "no plain redeal exercised freshness");
+}
+
+fn vanilla_board(rng: &mut u64) -> (Box<St>, Box<Dv>) {
+    let pool: &[u32] = &[1, 3];
+    let (mut g, mut d) = (Box::new(St::EMPTY), Box::new(Dv::ZERO));
+    let mut at = 0;
+    for z in 0..3 * N as u8 {
+        let n = match z % 3 {
+            0 => 4 + next(rng) % 4,
+            1 => 2 + next(rng) % 3,
+            _ => 1,
+        };
+        for _ in 0..n {
+            let card = pool[next(rng) as usize % pool.len()];
+            let seat = u32::from(z) / 3;
+            let ev = Event::zone_move(0, at, pack_dest(z, Pos::Bottom), Cause::Create)
+                .with_b(card | seat << 24);
+            emit::emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &[]).expect("emit");
+            at += 1;
+        }
+    }
+    pull(&g, &mut d, &mut Box::new(Scratch::ZERO));
+    (g, d)
+}
+
+#[test]
+fn world_cached_matches_world_bit_for_bit() {
+    let mut rng = 0x94d0_49bb_1331_11ebu64;
+    let mut w = Box::new(Scratch::ZERO);
+    let (mut sr, mut cached) = (SeatRoot::new(), Redeal::new());
+    let mut stamp = 1u64;
+    let mut checked = 0u32;
+    for b in 0..16u32 {
+        let (g, d) = board(&mut rng, b >= 8);
+        for seat in 0..N as u8 {
+            if sr.of((&g, &d), seat, Lists::Exact, &Prog, &mut w).is_err() {
+                continue;
+            }
+            let cur_stamp = stamp;
+            stamp += 1;
+            for k in 0..4 {
+                let ws = world_seed(u64::from(b) + 500, k) ^ u64::from(seat);
+                let (mut ag, mut ad) = (Box::new(St::EMPTY), Box::new(Dv::ZERO));
+                let (mut bg, mut bd) = (Box::new(St::EMPTY), Box::new(Dv::ZERO));
+                let mut direct = Redeal::new();
+                let x = cached
+                    .world_cached(
+                        cur_stamp,
+                        (sr.store(), sr.derived()),
+                        (&mut ag, &mut ad),
+                        seat,
+                        ws,
+                    )
+                    .expect("world_cached");
+                let y = direct
+                    .world(sr.store(), sr.derived(), &mut bg, &mut bd, seat, ws)
+                    .expect("world");
+                assert!(fk::live_eq(&ag, &bg), "b={b} seat={seat} k={k}: stores differ");
+                assert_eq!(
+                    ad.fresh_mask(),
+                    bd.fresh_mask(),
+                    "b={b} seat={seat} k={k}: fresh_mask differs"
+                );
+                let xp: Vec<_> = cached.dealt_pairs().collect();
+                let yp: Vec<_> = direct.dealt_pairs().collect();
+                assert_eq!(xp, yp, "b={b} seat={seat} k={k}: dealt_pairs differ");
+                assert_eq!(x, y, "b={b} seat={seat} k={k}: Dealt differs");
+                pull(&ag, &mut ad, &mut w);
+                pull(&bg, &mut bd, &mut w);
+                assert_eq!(
+                    snapshot(&ad),
+                    snapshot(&bd),
+                    "b={b} seat={seat} k={k}: derived views differ"
+                );
+                checked += 1;
+            }
+        }
+    }
+    assert!(checked > 0);
+}
+
+#[test]
+fn world_cached_cache_invalidation_and_domain_isolation() {
+    let mut rng = 0xfeed_face_cafe_beefu64;
+    let mut w = Box::new(Scratch::ZERO);
+    let (g1, d1) = vanilla_board(&mut rng);
+    let (g2, d2) = board(&mut rng, true);
+    let mut sr = SeatRoot::new();
+    sr.of((&g2, &d2), 0, Lists::Exact, &Prog, &mut w)
+        .expect("seat root");
+    // `SeatRoot::of` starts its monotonic stamp at 1 on the first build.
+    let sr_stamp = 1u64;
+
+    let mut re = Redeal::new();
+    let mut direct = Redeal::new();
+    let (mut ag, mut ad) = (Box::new(St::EMPTY), Box::new(Dv::ZERO));
+    let (mut bg, mut bd) = (Box::new(St::EMPTY), Box::new(Dv::ZERO));
+
+    // Seed `world_cached` with the exact same numeric stamp as `sr.stamp()`.
+    let ws = world_seed(77, 0);
+    let x = re
+        .world_cached(sr_stamp, (&g1, &d1), (&mut ag, &mut ad), 0, ws)
+        .expect("world_cached");
+    let y = direct.world(&g1, &d1, &mut bg, &mut bd, 0, ws).expect("world");
+    assert_eq!(x, y);
+    assert!(fk::live_eq(&ag, &bg));
+    assert!(re.hidden_all_unpinned());
+
+    // Interleaved `world_of` with the same numeric stamp must not collide with `world_cached`.
+    let x = re.world_of(&sr, &mut ag, &mut ad, 0, ws).expect("world_of");
+    let y = direct
+        .world(sr.store(), sr.derived(), &mut bg, &mut bd, 0, ws)
+        .expect("world");
+    assert_eq!(x, y);
+    assert!(fk::live_eq(&ag, &bg));
+    assert!(!re.hidden_all_unpinned(), "world_of must clear hidden_all_unpinned");
+
+    // Stamp 0 disables caching and resets `hidden_all_unpinned`.
+    re.world_cached(42, (&g1, &d1), (&mut ag, &mut ad), 0, ws)
+        .expect("warm");
+    assert!(re.hidden_all_unpinned());
+    let x = re
+        .world_cached(0, (&g1, &d1), (&mut ag, &mut ad), 0, world_seed(77, 1))
+        .expect("stamp 0");
+    let y = direct
+        .world(&g1, &d1, &mut bg, &mut bd, 0, world_seed(77, 1))
+        .expect("direct");
+    assert_eq!(x, y);
+    assert!(fk::live_eq(&ag, &bg));
+    assert!(!re.hidden_all_unpinned(), "stamp 0 delegates to world()");
+
+    // Toggle `set_move_rows`: immediately disables `hidden_all_unpinned` and invalidates cache.
+    re.world_cached(42, (&g1, &d1), (&mut ag, &mut ad), 0, ws)
+        .expect("warm");
+    assert!(re.hidden_all_unpinned());
+    re.set_move_rows(false);
+    assert!(!re.hidden_all_unpinned());
+    direct.set_move_rows(false);
+    let x = re
+        .world_cached(42, (&g1, &d1), (&mut ag, &mut ad), 0, world_seed(77, 2))
+        .expect("move_rows=false");
+    let y = direct
+        .world(&g1, &d1, &mut bg, &mut bd, 0, world_seed(77, 2))
+        .expect("direct move_rows=false");
+    assert_eq!(x, y);
+    assert!(fk::live_eq(&ag, &bg));
+    assert!(!re.hidden_all_unpinned());
+    re.set_move_rows(true);
+    direct.set_move_rows(true);
+
+    // Refused root (open undo mark touching a hidden slot) must return Err and clear cache.
+    re.world_cached(42, (&g1, &d1), (&mut ag, &mut ad), 0, ws)
+        .expect("warm");
+    assert!(re.hidden_all_unpinned());
+    let (mut gm, mut dm) = vanilla_board(&mut rng);
+    let s = gm.zone_slots(zone::hand(1))[0];
+    let obj = u32::from(s) | u32::from(gm.slots[usize::from(s)].incarnation) << 16;
+    let ev = Event::zone_move(1, obj, pack_dest(zone::library(1), Pos::Top), Cause::Effect);
+    emit::open_mark::<Undo, (), St>(&mut gm, &()).expect("open_mark");
+    emit::emit::<Undo, (), St>(&mut gm, &mut dm, &mut (), &ev, &[]).expect("emit undo");
+    let err = re.world_cached(43, (&gm, &dm), (&mut ag, &mut ad), 0, ws);
+    assert_eq!(err, Err(Refused::MarkHoldsHidden));
+    assert!(
+        !re.hidden_all_unpinned(),
+        "failed world_cached must not leave stale hidden_all_unpinned"
+    );
+}
+
+#[test]
+fn hidden_all_unpinned_tracks_riders_links_and_move_rows() {
+    let mut rng = 0x1234_5678_9abc_def0u64;
+    let mut w = Box::new(Scratch::ZERO);
+    let (g_plain, d_plain) = vanilla_board(&mut rng);
+    let mut re = Redeal::new();
+    let mut direct = Redeal::new();
+    let (mut ag, mut ad) = (Box::new(St::EMPTY), Box::new(Dv::ZERO));
+    let (mut bg, mut bd) = (Box::new(St::EMPTY), Box::new(Dv::ZERO));
+
+    // Vanilla board: cold miss and warm hit both report `hidden_all_unpinned() == true`.
+    for k in 0..3 {
+        let ws = world_seed(900, k);
+        re.world_cached(10, (&g_plain, &d_plain), (&mut ag, &mut ad), 0, ws)
+            .expect("plain");
+        assert!(re.hidden_all_unpinned(), "k={k}: plain board should be unpinned");
+    }
+
+    // Adding a hidden non-public link must flip `hidden_all_unpinned` to false and blank
+    // links identically to `world()` on both cold miss and warm cache hits.
+    let (mut g_link, mut d_link) = vanilla_board(&mut rng);
+    let hs = g_link.zone_slots(zone::hand(1))[0];
+    let obj = u32::from(hs) | u32::from(g_link.slots[usize::from(hs)].incarnation) << 16;
+    let ev = Event::new(EventKind::LinkSet, 1)
+        .with_a(obj)
+        .with_b(5 | (u32::from(g_link.slots[usize::from(hs)].card) << 16));
+    emit::emit::<NoJournal, (), St>(&mut g_link, &mut d_link, &mut (), &ev, &[])
+        .expect("emit link");
+    pull(&g_link, &mut d_link, &mut w);
+    for k in 0..3 {
+        let ws = world_seed(901, k);
+        let x = re
+            .world_cached(11, (&g_link, &d_link), (&mut ag, &mut ad), 0, ws)
+            .expect("link cached");
+        let y = direct
+            .world(&g_link, &d_link, &mut bg, &mut bd, 0, ws)
+            .expect("link direct");
+        assert!(x.links_blanked > 0, "k={k}: expected hidden link to be blanked");
+        assert_eq!(x, y, "k={k}: Dealt differs with hidden link");
+        assert!(fk::live_eq(&ag, &bg), "k={k}: stores differ with hidden link");
+        assert!(
+            !re.hidden_all_unpinned(),
+            "k={k}: board with blanked hidden link must not report hidden_all_unpinned"
+        );
+    }
+
+    // A board with CDA/static cards in hidden zones must report `hidden_all_unpinned() == false`.
+    let (g_rich, d_rich) = board(&mut rng, true);
+    re.world_cached(12, (&g_rich, &d_rich), (&mut ag, &mut ad), 0, world_seed(902, 0))
+        .expect("rich");
+    assert!(
+        !re.hidden_all_unpinned(),
+        "board with hidden riders/pinned statics must not report hidden_all_unpinned"
+    );
 }
 

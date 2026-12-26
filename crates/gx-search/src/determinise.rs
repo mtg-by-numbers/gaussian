@@ -109,12 +109,15 @@ pub struct Redeal {
     /// What is dealt: every hidden slot unless a clairvoyant search said
     /// otherwise ([`Self::set_sight`]).
     sight: Sight,
-    /// Cache validity key for [`Self::world_of`].
+    /// Cache validity key for [`Self::world_of`] and [`Self::world_cached`].
     cache_stamp: u64,
     cache_seat: u8,
     cache_sight: Sight,
     cache_move_rows: bool,
     cache_pinned_ok: bool,
+    cache_links_zero: bool,
+    cache_external: bool,
+    cache_hidden_unpinned: bool,
 }
 
 impl Default for Redeal {
@@ -158,6 +161,9 @@ impl Redeal {
             cache_sight: Sight::Masked,
             cache_move_rows: true,
             cache_pinned_ok: false,
+            cache_links_zero: false,
+            cache_external: false,
+            cache_hidden_unpinned: false,
         }
     }
 
@@ -210,7 +216,7 @@ impl Redeal {
         seat: u8,
         ws: u64,
     ) -> Result<Dealt, Refused> {
-        self.cache_stamp = 0;
+        self.clear_cache();
         n4::fork(root_g, root_d, g, d);
         self.check_marks(g, seat)?;
         let (hidden, moved) = self.deal_identities(g, seat, ws);
@@ -224,6 +230,102 @@ impl Redeal {
             rows_moved,
             rows_marked,
         })
+    }
+
+    fn clear_cache(&mut self) {
+        self.cache_stamp = 0;
+        self.cache_external = false;
+        self.cache_pinned_ok = false;
+        self.cache_links_zero = false;
+        self.cache_hidden_unpinned = false;
+    }
+
+    /// Like [`Self::world`], caching the per-root `pinned` bitset, sorted
+    /// hidden identity units, and zero-hidden-links status under a
+    /// caller-supplied `cache_stamp` (`0` disables caching). The caller must
+    /// supply a distinct non-zero `cache_stamp` whenever `root` changes.
+    /// Bit-identical to [`Self::world`].
+    pub fn world_cached(
+        &mut self,
+        cache_stamp: u64,
+        (root_g, root_d): (&St, &Dv),
+        (g, d): (&mut St, &mut Dv),
+        seat: u8,
+        ws: u64,
+    ) -> Result<Dealt, Refused> {
+        if cache_stamp == 0 {
+            return self.world(root_g, root_d, g, d, seat, ws);
+        }
+        let hit = self.cache_external
+            && self.cache_stamp == cache_stamp
+            && self.cache_seat == seat
+            && self.cache_sight == self.sight
+            && self.cache_move_rows == self.move_rows;
+        n4::fork(root_g, root_d, g, d);
+        let (hidden, moved) = if hit {
+            self.deal_from_cache(g, ws, None)
+        } else {
+            self.clear_cache();
+            self.check_marks(g, seat)?;
+            self.deal_identities_cached(g, seat, ws, None)
+        };
+        reseed_chance(g, ws);
+        let links_blanked = if hit && self.cache_links_zero {
+            self.n_links = 0;
+            0
+        } else {
+            self.blank_hidden_links(g, seat)
+        };
+        let (rows_moved, rows_marked) = if hit {
+            self.mark_derived_with((root_g, root_d), d, self.cache_pinned_ok)
+        } else {
+            let mv = self.move_rows && self.pin(root_g, d);
+            self.cache_stamp = cache_stamp;
+            self.cache_seat = seat;
+            self.cache_sight = self.sight;
+            self.cache_move_rows = self.move_rows;
+            self.cache_pinned_ok = mv;
+            self.cache_links_zero = links_blanked == 0;
+            self.cache_external = true;
+            self.cache_hidden_unpinned = mv && links_blanked == 0 && self.compute_hidden_unpinned();
+            self.mark_derived_with((root_g, root_d), d, mv)
+        };
+        Ok(Dealt {
+            hidden,
+            moved,
+            links_blanked,
+            rows_moved,
+            rows_marked,
+        })
+    }
+
+    /// True when the last [`Self::world_cached`] call succeeded with row
+    /// moving enabled, blanked no hidden links, and verified that no dealt
+    /// hidden slot is in `pinned` or `riders` (no hidden card has any CE,
+    /// static, trigger, replacement, locked scope, granted ability, or
+    /// dirty/owed view entry).
+    #[inline]
+    pub fn hidden_all_unpinned(&self) -> bool {
+        self.cache_external
+            && self.cache_pinned_ok
+            && self.cache_hidden_unpinned
+            && self.cache_sight == self.sight
+            && self.cache_move_rows == self.move_rows
+    }
+
+    fn compute_hidden_unpinned(&self) -> bool {
+        for (t, &c) in self.runs.iter().enumerate() {
+            let run = &self.dealt[t * lay::S..t * lay::S + c];
+            for &slot in run {
+                let s = usize::from(slot);
+                let word = s / 32;
+                let bit = 1u32 << (s % 32);
+                if (self.pinned[word] | self.riders[word]) & bit != 0 {
+                    return false;
+                }
+            }
+        }
+        true
     }
 
     /// Like [`Self::world`], caching the per-root `pinned` bitset and sorted
@@ -265,7 +367,8 @@ impl Redeal {
         let (root_g, root_d) = (sr.store(), sr.derived());
         let stamp = sr.stamp();
         let fenced = sr.fenced_for(seat) && self.sight == Sight::Masked;
-        let hit = stamp != 0
+        let hit = !self.cache_external
+            && stamp != 0
             && self.cache_stamp == stamp
             && self.cache_seat == seat
             && self.cache_sight == self.sight
@@ -274,12 +377,14 @@ impl Redeal {
         let (hidden, moved) = if hit {
             self.deal_from_cache(g, ws, pins)
         } else if fenced {
+            self.clear_cache();
             // `SeatRoot::of` already verified open marks and sorted each
             // owner's hidden units for `sr.store()`: reuse them directly.
             let (cached, _) = sr.cached_redeal();
             self.copy_sorted_from(cached);
             self.deal_from_cache(g, ws, pins)
         } else {
+            self.clear_cache();
             self.check_marks(g, seat)?;
             self.deal_identities_cached(g, seat, ws, pins)
         };
@@ -311,6 +416,9 @@ impl Redeal {
             self.cache_sight = self.sight;
             self.cache_move_rows = self.move_rows;
             self.cache_pinned_ok = mv;
+            self.cache_links_zero = fenced || links_blanked == 0;
+            self.cache_external = false;
+            self.cache_hidden_unpinned = false;
             self.mark_derived_with((root_g, root_d), d, mv)
         };
         Ok(Dealt {
