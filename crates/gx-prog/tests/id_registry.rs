@@ -44,17 +44,29 @@ fn check<T: Copy + Ord + std::fmt::Debug>(space: &str, all: &[(T, &str)], src: V
     assert_eq!(names.len(), all.len(), "{space}: a name is listed twice");
     let mut want = src;
     want.sort_unstable();
-    assert_eq!(names, want, "{space}: ALL and the module's constants differ");
+    assert_eq!(
+        names, want,
+        "{space}: ALL and the module's constants differ"
+    );
 }
 
 #[test]
 fn tally_ids_are_unique_listed_and_below_the_watches() {
     let src = include_str!("../src/spell/tally.rs");
-    let skip = ["WATCH_FROM", "MAX_WATCHES", "WATCH_LOCAL", "EVERY_SEAT", "ANY_OPPONENT"];
+    let skip = [
+        "WATCH_FROM",
+        "MAX_WATCHES",
+        "WATCH_LOCAL",
+        "EVERY_SEAT",
+        "ANY_OPPONENT",
+    ];
     let skip = [&skip[..], &["YOUR_TURN", "ACT_HISTORY", "IDS"]].concat();
     check("tally", tally::ALL, consts(src, "", "u16", &skip));
     for &(id, name) in tally::ALL {
-        assert!(id < tally::WATCH_FROM, "tally {name} ({id}) is not under WATCH_FROM");
+        assert!(
+            id < tally::WATCH_FROM,
+            "tally {name} ({id}) is not under WATCH_FROM"
+        );
     }
 }
 
@@ -68,8 +80,19 @@ fn condition_kinds_are_unique_and_listed() {
 #[test]
 fn atom_kinds_are_unique_and_listed() {
     let src = include_str!("../src/filter/atom.rs");
-    check("atom", atom::ALL, consts(src, "", "u8", &["ANY_COUNTER"]));
-    assert!(atom::ALL.iter().all(|&(k, _)| k != 0), "kind 0 is no atom");
+    let rows: Vec<(u8, &str)> = atom::ROWS.iter().map(|r| (r.kind, r.name)).collect();
+    check("atom", &rows, consts(src, "", "u8", &["ANY_COUNTER"]));
+    assert!(atom::ROWS.iter().all(|r| r.kind != 0), "kind 0 is no atom");
+    for w in atom::ROWS.windows(2) {
+        assert!(
+            w[0].kind < w[1].kind,
+            "atom::ROWS out of kind order: {} ({}) before {} ({})",
+            w[0].name,
+            w[0].kind,
+            w[1].name,
+            w[1].kind,
+        );
+    }
 }
 
 #[test]

@@ -207,3 +207,201 @@ fn blocked_by_gating_targeting_departed_lki_and_fizzle() {
         assert!(w.0.slots[c.slot as usize].damage == want && w.0.lki_spill_pool.used == 0);
     }
 }
+
+/// Real play (CR 601.2c, 115.3, 509.1g): an instant targeting a creature and a
+/// creature blocking it (`atom::BLOCKING_TARGET`) must be castable once an
+/// attacker is blocked, offering only the blocked attacker first and its blocker
+/// second.
+#[test]
+fn blocking_target_spell_is_castable_during_declare_blockers() {
+    use gx_compile::layout::types::INSTANT;
+    struct TwoTarget([Instr; 2], [Target; 2]);
+    impl Program for TwoTarget {
+        fn face(&self, c: u16, _: u8) -> Face {
+            let mut f = Face::default();
+            match c {
+                10 => (f.types, f.power, f.toughness, f.keywords) = (CREATURE, 0, 3, kw::DEFENDER),
+                11 => (f.types, f.power, f.toughness, f.keywords) = (CREATURE, 3, 3, kw::HASTE),
+                12 => f.types = INSTANT,
+                _ => {}
+            }
+            f
+        }
+        fn statics(&self, _: u16, _: u8) -> &[Static] {
+            &[]
+        }
+        fn spell(&self, c: u16, _: u8) -> Option<Spell<'_>> {
+            (c == 12).then_some(Spell {
+                routine: 2,
+                ops: &self.0,
+                targets: &self.1,
+                timing: Timing::Instant,
+                ..Spell::EMPTY
+            })
+        }
+    }
+    let mut ops = [Instr::ZERO; 2];
+    assemble("RET", &mut ops).unwrap();
+    let mut fl = Filter::ANY;
+    let a = &mut fl.atoms[0];
+    (a.kind, a.cmp, a.value, a.clauses) = (atom::BLOCKING_TARGET, cmp::EQ, 0, 0xff);
+    fl.atoms_n = 1;
+    let specs = [
+        Target::plain(1 << 2, CREATURE, false),
+        Target {
+            filter: fl.with_reads(),
+            ..Target::plain(1 << 2, CREATURE, false)
+        },
+    ];
+    let prog = TwoTarget(ops, specs);
+
+    let (mut g, mut d) = (Box::new(St::EMPTY), Box::new(n4::Derived::ZERO));
+    let (mut x, mut r, decks) = (Box::new(Scratch::ZERO), StoreRng, [&[1u16; 20][..]; 4]);
+    g.set_rng(&Xoshiro256::from_seed(201));
+    let mut env = Env::new(&mut r, &prog, &mut *x);
+    let setup = Setup {
+        decks: &decks,
+        life: 20,
+        format: 0,
+    };
+    game::start(&mut Cx::new(&mut *g, &mut *d, &mut (), &mut env), &setup).unwrap();
+    let atk = g.header.seat_fields[2];
+    let def = (atk + 1) % 4;
+    let put = |g: &mut St, d: &mut n4::Derived, c: u16, own: u8, dst: u8| {
+        let s = (0..g.slots.len()).find(|&i| zone::bit(&g.free, i)).unwrap() as u32;
+        let b = next_batch(g).unwrap();
+        let ev = Event::zone_move(
+            b,
+            s | (c as u32) << 16,
+            pack_dest(dst, Pos::Top),
+            Cause::Create,
+        );
+        emit::<NJ, (), St>(
+            g,
+            d,
+            &mut (),
+            &ev.with_b(c as u32 | (own as u32) << 24),
+            &[],
+        )
+        .unwrap()
+    };
+    let bf = zone::battlefield(n4::N);
+    let blk = put(&mut g, &mut d, 10, def, bf);
+    let a2 = put(&mut g, &mut d, 11, atk, bf);
+    let a1 = put(&mut g, &mut d, 11, atk, bf);
+
+    let go = |g: &mut St, d: &mut n4::Derived, x: &mut Scratch, dec: Option<(Decision, u16)>| {
+        let mut r = StoreRng;
+        let mut env = Env::new(&mut r, &prog, x);
+        match match dec {
+            None => step::<NJ, _, _, _>(g, d, &mut (), &mut env),
+            Some((dec, i)) => apply::<NJ, _, _, _>(g, d, &mut (), &mut env, dec.tag, i),
+        }
+        .unwrap()
+        {
+            Outcome::Decision(dec) => dec,
+            _ => panic!(),
+        }
+    };
+    let codes = |g: &mut St, d: &mut n4::Derived, x: &mut Scratch, dec: &Decision| {
+        let (mut buf, mut r, mut log) = ([0u32; 64], StoreRng, ());
+        let mut env = Env::new(&mut r, &prog, x);
+        let n = {
+            let mut sink = legal::Sink::all(&mut buf);
+            let mut cx = Cx::new(g, d, &mut log, &mut env);
+            let f = cx.frame(dec.frame).unwrap();
+            legal::enumerate(&mut cx, f, dec.kind, &mut sink);
+            (sink.count() as usize).min(buf.len())
+        };
+        buf[..n].to_vec()
+    };
+    let pick = |g: &mut St, d: &mut n4::Derived, x: &mut Scratch, dec: Decision, want: u32| {
+        let cs = codes(g, d, x, &dec);
+        let i = cs
+            .iter()
+            .position(|&c| c == want)
+            .unwrap_or_else(|| panic!("want {want} at {:?}, got {cs:?}", dec.kind))
+            as u16;
+        go(g, d, x, Some((dec, i)))
+    };
+    let until = |g: &mut St,
+                 d: &mut n4::Derived,
+                 x: &mut Scratch,
+                 mut dec: Decision,
+                 pred: fn(&Decision) -> bool| {
+        while !pred(&dec) {
+            dec = match dec.kind {
+                DK::Priority => pick(g, d, x, dec, code(class::PASS, 0)),
+                DK::DeclareAttackers | DK::DeclareBlockers => {
+                    pick(g, d, x, dec, code(class::DONE, 0))
+                }
+                _ => go(g, d, x, Some((dec, 0))),
+            };
+        }
+        dec
+    };
+    let start = go(&mut g, &mut d, &mut x, None);
+    let mut dec = until(&mut g, &mut d, &mut x, start, |d| {
+        d.kind == DK::DeclareAttackers
+    });
+    let sp = put(&mut g, &mut d, 12, def, zone::hand(def as usize));
+    dec = pick(
+        &mut g,
+        &mut d,
+        &mut x,
+        dec,
+        code(class::ATTACK, combat::operand(a2.slot, u32::from(def))),
+    );
+    dec = pick(
+        &mut g,
+        &mut d,
+        &mut x,
+        dec,
+        code(class::ATTACK, combat::operand(a1.slot, u32::from(def))),
+    );
+    dec = until(&mut g, &mut d, &mut x, dec, |d| {
+        d.kind == DK::DeclareBlockers
+    });
+    let n = u16::from_le_bytes([g.combat[4], g.combat[5]]) as usize;
+    let row = g.combatants[..n]
+        .iter()
+        .position(|y| y.obj == a1.to_u32())
+        .unwrap();
+    dec = pick(
+        &mut g,
+        &mut d,
+        &mut x,
+        dec,
+        code(class::BLOCK, combat::operand(blk.slot, row as u32)),
+    );
+    while !(dec.kind == DK::Priority && dec.seat == def) {
+        dec = match dec.kind {
+            DK::Priority => pick(&mut g, &mut d, &mut x, dec, code(class::PASS, 0)),
+            DK::DeclareAttackers | DK::DeclareBlockers => {
+                pick(&mut g, &mut d, &mut x, dec, code(class::DONE, 0))
+            }
+            _ => go(&mut g, &mut d, &mut x, Some((dec, 0))),
+        };
+    }
+    let cast_sp = code(class::CAST, gx_core::control::cast::operand(sp.slot, 0, 0));
+    let opts = codes(&mut g, &mut d, &mut x, &dec);
+    assert!(
+        opts.contains(&cast_sp),
+        "spell targeting attacker + blocker must be castable (codes: {opts:?}, want {cast_sp})"
+    );
+    let t0 = pick(&mut g, &mut d, &mut x, dec, cast_sp);
+    let t0_opts = codes(&mut g, &mut d, &mut x, &t0);
+    let opt = |o: ObjRef| code(class::CHOOSE, OBJECT_BASE + u32::from(o.slot));
+    assert_eq!(
+        t0_opts,
+        vec![opt(a1)],
+        "only the blocked attacker is a valid first target"
+    );
+    let t1 = pick(&mut g, &mut d, &mut x, t0, opt(a1));
+    let t1_opts = codes(&mut g, &mut d, &mut x, &t1);
+    assert_eq!(
+        t1_opts,
+        vec![opt(blk)],
+        "only the blocker of target 0 is a valid second target"
+    );
+}

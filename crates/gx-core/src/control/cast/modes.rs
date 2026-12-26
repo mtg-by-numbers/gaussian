@@ -257,16 +257,12 @@ pub(super) fn feasible_mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         if (gift_only && t.gift_only) || t.kicked_only || upto::optional(up_to, i) {
             continue;
         }
-        let found = if t.filter.needs & gx_prog::filter::needs::TARGETS != 0 {
-            super::candidates::feasible::joint::feasible_at(
-                cx,
-                spell.targets,
-                i,
-                (slot, (seat, 0)),
-            )?
-        } else {
-            first_candidate(cx, t, slot, (seat, 0))?.is_some()
-        };
+        let found = super::candidates::feasible::joint::has_candidate(
+            cx,
+            spell.targets,
+            i,
+            (slot, (seat, 0)),
+        )?;
         if !found && !ignores {
             return Ok(false);
         }

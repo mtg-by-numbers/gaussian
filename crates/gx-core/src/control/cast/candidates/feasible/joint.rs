@@ -16,7 +16,7 @@
 //! spec that a later "another target" reads is offered only if that later spec
 //! still has a candidate once it is chosen (CR 601.2c: no dead end).
 
-use gx_prog::filter::{Filter, MAX_TARGET_REFS, atom, cmp, needs};
+use gx_prog::filter::{Atom, Filter, MAX_TARGET_REFS, atom, cmp, needs};
 use gx_prog::spell::{Spell, Target};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -57,18 +57,8 @@ pub(crate) fn all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     me: u16,
     by_source: (u8, u32),
 ) -> Result<bool, StepError> {
-    for (k, t) in specs.iter().enumerate() {
-        let found = if t.filter.needs & needs::TARGETS != 0 {
-            feasible(
-                cx,
-                specs,
-                k,
-                (me, by_source),
-                (0, &mut [0; MAX_TARGET_REFS]),
-            )?
-        } else {
-            first_candidate(cx, t, me, by_source)?.is_some()
-        };
+    for k in 0..specs.len() {
+        let found = has_candidate(cx, specs, k, (me, by_source))?;
         // CR 601.2c: an "up to" target may be left unchosen.
         if !found && !upto::optional(cx.env.derive.prog.up_to_targets(routine), k) {
             return Ok(false);
@@ -99,14 +89,23 @@ pub(crate) fn inactive_mask(specs: &[Target], skip_gift: bool, kicked: bool, mut
     m
 }
 
-/// Whether spec `k` of `specs` has a legal assignment of earlier specs it reads.
-pub(crate) fn feasible_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Whether spec `k` has a legal candidate for some choice of the earlier targets
+/// it reads (CR 601.2c, 115.3).
+#[inline]
+pub(crate) fn has_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     specs: &[Target],
     k: usize,
     me_by: (u16, (u8, u32)),
 ) -> Result<bool, StepError> {
-    feasible(cx, specs, k, me_by, (0, &mut [0; MAX_TARGET_REFS]))
+    let Some(t) = specs.get(k) else {
+        return Ok(false);
+    };
+    if t.filter.needs & needs::TARGETS != 0 {
+        feasible(cx, specs, k, me_by, (0, &mut [0; MAX_TARGET_REFS]))
+    } else {
+        Ok(first_candidate(cx, t, me_by.0, me_by.1)?.is_some())
+    }
 }
 
 /// Whether every required continuation word in `specs[range]` (CR 115.3, 601.2c)
@@ -204,27 +203,13 @@ fn words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(true)
 }
 
-/// The specs a filter's target-referencing atoms (`TARGET_REF`,
-/// `ATTACHED_TO_TARGET`, `SHARES_NAME`) name, as a bit set.
+/// The specs a filter's earlier-target atoms ([`Atom::earlier`], CR 115.3) name, as a bit set.
 fn reads(f: &Filter) -> u8 {
     f.atoms
         .iter()
         .take(usize::from(f.atoms_n))
-        .filter(|a| {
-            matches!(
-                a.kind,
-                atom::TARGET_REF
-                    | atom::ATTACHED_TO_TARGET
-                    | atom::TARGET_HOST
-                    | atom::BLOCKED_BY_TARGET
-                    | atom::SHARES_NAME
-                    | atom::SHARES_COLOUR
-                    | atom::SHARES_TYPE
-                    | atom::OWNER_TARGET_PLAYER
-                    | atom::CONTROLLER_TARGET_PLAYER
-            )
-        })
-        .fold(0, |m, a| m | 1 << (a.value as u16 & 7))
+        .filter_map(Atom::earlier)
+        .fold(0, |m, i| m | 1 << (i & 7))
 }
 
 /// Whether spec `k` of `specs` has a candidate for some choice of the earlier
@@ -569,11 +554,12 @@ pub(crate) fn filter_word(specs: &[Target], i: usize) -> Option<(usize, usize)> 
 pub(in crate::control::cast) fn excluded(t: &Target, word: bool) -> u8 {
     let f = &t.filter;
     let every = ((1u16 << f.n.min(8)) - 1) as u8;
-    let marked = |a: &&gx_prog::filter::Atom| !word || a.value & atom::WORD_PLACE != 0;
+    let marked = |a: &&Atom| !word || a.value & atom::WORD_PLACE != 0;
     (f.atoms.iter().take(usize::from(f.atoms_n)))
         .filter(|a| a.kind == atom::TARGET_REF && a.cmp == cmp::NE && a.clauses & every == every)
         .filter(marked)
-        .fold(0, |m, a| m | 1 << (a.value as u16 & 7))
+        .filter_map(Atom::earlier)
+        .fold(0, |m, i| m | 1 << (i & 7))
 }
 
 /// `t` without its "not target `j`" atoms for each `j` in `drop`, its needs recomputed.
@@ -582,8 +568,9 @@ fn base(t: &Target, drop: u8) -> Target {
     b.filter.atoms = Default::default();
     let mut n = 0usize;
     for a in t.filter.atoms.iter().take(usize::from(t.filter.atoms_n)) {
-        let gone =
-            a.kind == atom::TARGET_REF && a.cmp == cmp::NE && drop >> (a.value as u16 & 7) & 1 != 0;
+        let gone = a.kind == atom::TARGET_REF
+            && a.cmp == cmp::NE
+            && a.earlier().is_some_and(|i| drop >> (i & 7) & 1 != 0);
         if let Some(slot) = b.filter.atoms.get_mut(n).filter(|_| !gone) {
             *slot = *a;
             n += 1;
@@ -718,19 +705,18 @@ fn search<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some(t) = specs.get(usize::from(j)) else {
         return Ok(false);
     };
-    let mut skip = 0usize;
-    loop {
-        let found = if skip == 0 && t.filter.needs & needs::TARGETS == 0 {
-            first_candidate(cx, t, me, by_source)?
+    if rest.is_empty() {
+        return Ok(if t.filter.needs & needs::TARGETS == 0 {
+            first_candidate(cx, t, me, by_source)?.is_some()
         } else {
-            nth(cx, t, me, by_source, chosen, skip)?
-        };
-        let Some(c) = found else {
-            return Ok(false);
-        };
-        if rest.is_empty() {
-            return Ok(true);
-        }
+            nth(cx, t, me, by_source, chosen, 0)?.is_some()
+        });
+    }
+    let mut skip = 0usize;
+    // Every `skip` uses `nth`'s ascending-slot order so backtracking never skips
+    // the lowest-slot candidate when `first_candidate` would start elsewhere in
+    // the zone segment (CR 601.2c, 603.3d, 115.3).
+    while let Some(c) = nth(cx, t, me, by_source, chosen, skip)? {
         if let Some(e) = chosen.get_mut(usize::from(j)) {
             *e = choice_of(cx, c);
         }
@@ -739,6 +725,7 @@ fn search<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         skip += 1;
     }
+    Ok(false)
 }
 
 /// The `skip`th legal candidate of `t` (ascending) when the earlier targets are
@@ -790,4 +777,47 @@ pub(crate) fn object_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         }
         .to_u32()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn spec_with(kind: u8, value: i16) -> Target {
+        let mut t = Target::plain(0, 0, false);
+        t.filter.atoms[0] = Atom {
+            kind,
+            cmp: cmp::EQ,
+            value,
+            clauses: 0xff,
+        };
+        t.filter.atoms_n = 1;
+        t.filter = t.filter.with_needs();
+        t
+    }
+
+    #[test]
+    fn order_includes_earlier_target_for_blocking_target() {
+        let specs = [
+            Target::plain(0, 0, false),
+            spec_with(atom::BLOCKING_TARGET, 0),
+        ];
+        let (ord, n) = order(&specs, 1, 0);
+        assert_eq!((&ord[..n], n), (&[0u8, 1][..], 2));
+    }
+
+    #[test]
+    fn order_includes_earlier_target_for_every_earlier_kind() {
+        for r in atom::ROWS.iter().filter(|r| r.needs & needs::TARGETS != 0) {
+            let specs = [Target::plain(0, 0, false), spec_with(r.kind, 0)];
+            let (ord, n) = order(&specs, 1, 0);
+            assert_eq!(
+                (&ord[..n], n),
+                (&[0u8, 1][..], 2),
+                "earlier kind {} ({}) missed by joint::order",
+                r.name,
+                r.kind,
+            );
+        }
+    }
 }

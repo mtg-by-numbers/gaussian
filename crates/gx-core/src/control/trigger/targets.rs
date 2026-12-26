@@ -132,17 +132,12 @@ pub(crate) fn mode_viable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     }
     let rg = mode_targets(cx, t, m);
     let up_to = cx.env.derive.prog.up_to_targets(t.routine);
-    for (off, spec) in t.targets.get(rg.clone()).unwrap_or(&[]).iter().enumerate() {
+    for off in 0..t.targets.get(rg.clone()).unwrap_or(&[]).len() {
         let i = rg.start + off;
         if upto::optional(up_to, i) {
             continue;
         }
-        let found = if spec.filter.needs & gx_prog::filter::needs::TARGETS != 0 {
-            joint::feasible_at(cx, t.targets, i, (slot, by))?
-        } else {
-            first_candidate(cx, spec, slot, by)?.is_some()
-        };
-        if !found {
+        if !joint::has_candidate(cx, t.targets, i, (slot, by))? {
             return Ok(false);
         }
     }
