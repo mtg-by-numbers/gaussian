@@ -38,13 +38,15 @@ use super::super::super::convoke::TapPay;
 use super::super::super::modes::target_range;
 use super::super::super::origin::inactive_alt_mask_for;
 use super::super::super::origin::target_match::{Records, records};
-use super::super::super::{MAX_MODES, SLOT_BASE, flex, on_stack, origin, total};
+use super::super::super::{MAX_MODES, SLOT_BASE, flex, on_stack, operand, origin, total};
 use super::super::targeting::{Delta, Hits};
 use super::super::{Active, MAX_ACTIVE, apply_active};
 use super::{Asker, Set, Way, begun_raw, no_way, number, own};
 use crate::control::activate::{SLOT_WORDS, bits};
+use crate::control::question::packed::{self, Of};
 use crate::control::{Ctx, GameStore, StepError, admit, commander, question};
 use crate::judge::Answer;
+use crate::legal::{class, code};
 use announced::Begun;
 
 /// The most places filled in one search.
@@ -86,6 +88,8 @@ struct Cast<'a> {
     number: usize,
     /// Whether that X is the one announced, at which the targets must be legal.
     exact: bool,
+    /// The play that the search is asked about, before the cast is begun.
+    of: Option<(u8, Of)>,
     /// The cast begun, whose frame gives the total in place of the parts here.
     begun: Option<Begun>,
     /// A no is asked for once more with the card on the stack: that it leaves the hand is in no doubt.
@@ -266,6 +270,15 @@ pub(super) fn hopeless<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     };
     let ids = (slot, card, face);
     let (inc, red, only, grants) = apply_active(cx, Some(active), seat, ids, None, own);
+    // What a cost choice takes depends on the way it is paid, which the total here has already.
+    let recs = prog.casting(card, face);
+    let of = Of::Play {
+        code: code(class::CAST, operand(slot, face, 0)),
+        way: if alt { packed::OTHER } else { 0 },
+        // The total has the symbols, and the life for them comes with it.
+        symbols: Some(0),
+    };
+    let of = (!recs.iter().any(|c| c.choice())).then_some((seat, of));
     // CR 601.2a: what is read of a hand or of a condition is asked again with the card on the stack.
     let again = cx.env.cond_read || cx.env.reads_hand_stack;
     let cast = Cast {
@@ -286,6 +299,7 @@ pub(super) fn hopeless<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         // With no X asked about, X = 0 needs no target of such a word and adds the least.
         number: way.x.filter(|_| !alt).map_or(0, usize::from),
         exact: way.x.is_some(),
+        of,
         begun: None,
         again,
     };
@@ -683,7 +697,7 @@ impl Search<'_> {
                 let tap = TapPay(card, face, cx.env.has_casting, cast.grants);
                 let admit = admit::listing_spell(cx, (card, face), None);
                 let asked = question::listed(cx, seat, (slot, tap), admit, !cast.again);
-                self.ask.insert(Asker::new(asked))
+                self.ask.insert(Asker::new(cast.of, asked))
             }
         };
         if let Some((d, no)) = ask.last
@@ -711,7 +725,7 @@ impl Search<'_> {
             };
             *left = n;
             let total = crate::cost::total_any(base, &adds, inc, (&less.only, &less.less));
-            ask.refuses(total, life)
+            ask.refuses(cx, total, life)
         });
         ask.last = Some((by, no));
         Ok(no)

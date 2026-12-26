@@ -25,7 +25,6 @@ use super::super::targeting::Hits;
 use super::super::taxed::{self, Asker, Set};
 use super::{Out, add};
 use crate::control::activate::bits;
-use crate::control::question;
 use crate::control::{Ctx, FrameRef, GameStore, StepError};
 use crate::legal::Sink;
 
@@ -134,21 +133,14 @@ fn unpaid_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     if last.is_none_or(|e| upto::word_end(up_to, i, e) != e) {
         return Ok(false);
     }
-    let ask = asker(cx, f);
+    let ask = Asker::begun(cx, seat, f);
     let t = total::locked(cx, f, o, spell, &[0; 8])?;
-    if !t.is_some_and(|t| ask.refuses(t.saturating_pips(), 0)) {
+    if !t.is_some_and(|t| ask.refuses(cx, t.saturating_pips(), 0)) {
         return Ok(false);
     }
     let taxed = taxed::refused(cx, f, (o, spell), (specs, i, true), false)?;
     let (_, left) = refused(cx, &active, (f, o, spell), (specs, i, true), &taxed)?;
     Ok(left)
-}
-
-fn asker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-) -> Asker {
-    Asker::new(question::window_no(cx, f))
 }
 
 /// The candidates of place `i` with which the total cannot be paid, and whether another is left
@@ -174,7 +166,7 @@ fn refused<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let chosen = targets_of(cx.g, o, i);
     let chosen = chosen.get(..i).unwrap_or(&[]);
     let before = active.target_hits(cx, o)?;
-    let ask = asker(cx, f);
+    let ask = Asker::begun(cx, seat, f);
     let mut left = false;
     // The players and a target chosen before take nothing off; then the objects that may.
     let own = (i == 0).then_some(&recs);
@@ -190,7 +182,7 @@ fn refused<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             Some((l, no)) if l == less => no,
             _ => {
                 let t = total::locked_with(cx, f, o, spell, &less, (1, [0; 8]))?;
-                let no = t.is_some_and(|t| ask.refuses(t.saturating_pips(), 0));
+                let no = t.is_some_and(|t| ask.refuses(cx, t.saturating_pips(), 0));
                 last = Some((less, no));
                 no
             }

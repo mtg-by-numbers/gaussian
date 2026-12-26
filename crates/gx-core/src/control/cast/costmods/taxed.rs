@@ -36,7 +36,8 @@ use super::super::{FLAGS, MAX_MODES, SLOT_BASE, X_AT, flag, total};
 use super::targeting::{Delta, Hits};
 use super::{Active, Listing, eased};
 use crate::control::activate::{SLOT_WORDS, bits};
-use crate::control::question::{self, Change, Partial, Skip};
+use crate::control::question::packed::{Of, Price};
+use crate::control::question::{self, Change, Partial, Skip, choice};
 use crate::control::{Ctx, FrameRef, GameStore, StepError};
 use crate::judge::{Answer, Why};
 use crate::legal::{Sink, class, code};
@@ -201,9 +202,12 @@ impl Way {
 /// The answer where the judge is not asked.
 const NOT_ASKED: Answer = Answer::Unknown(Why::Partial);
 
-/// Asks the judge about one total after another, with one reading of the position.
+/// Asks about one total after another whether it can be paid.
 pub(super) struct Asker {
-    /// The reading, for its no alone; `None` when the judge is not asked about such a payment.
+    /// Who pays for what, for the search ([`choice::pays`]).
+    of: Option<(u8, Of)>,
+    /// What the judge says where the search has no answer, for its no alone; `None` when it is not
+    /// asked about such a payment.
     asked: Option<Partial>,
     /// The last change of the cost asked about, and whether its total cannot be paid.
     last: Option<(Delta, bool)>,
@@ -214,17 +218,28 @@ pub(super) struct Asker {
 impl Asker {
     /// One that knows nothing: only a choice of targets there is none of is refused.
     pub(super) const SILENT: Self = Self {
+        of: None,
         asked: None,
         last: None,
         said: None,
     };
 
-    pub(super) fn new(asked: Result<Partial, Skip>) -> Self {
+    pub(super) fn new(of: Option<(u8, Of)>, asked: Result<Partial, Skip>) -> Self {
         Self {
+            of,
             asked: asked.ok(),
             last: None,
             said: None,
         }
+    }
+
+    /// One for the cast of `seat` in frame `f`, as far as it is announced.
+    pub(super) fn begun<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+        f: FrameRef,
+    ) -> Self {
+        Self::new(Some((seat, Of::Window(f))), question::window_no(cx, f))
     }
 
     /// One that keeps what it is told, for costs that differ in their mana alone.
@@ -240,16 +255,31 @@ impl Asker {
     }
 
     /// Whether `total`, with `life` owed besides, cannot be paid, on a clear no alone.
-    pub(super) fn refuses(&self, total: Pips, life: u16) -> bool {
-        self.raw(total, life) == Answer::No
+    pub(super) fn refuses<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        total: Pips,
+        life: u16,
+    ) -> bool {
+        self.raw(cx, total, life) == Answer::No
     }
 
-    /// What the question says for itself of `total` with `life` owed besides ([`Partial::raw`]).
-    fn raw(&self, total: Pips, life: u16) -> Answer {
+    /// Whether `total` with `life` owed besides can be paid.
+    fn raw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        total: Pips,
+        life: u16,
+    ) -> Answer {
         // Engine point (wrong): what the judge does not know is a no.
         let hides = gx_state::mutant::on("target-tax-in-doubt-hides");
         if hides {
             return Answer::No;
+        }
+        if let Some((seat, of)) = self.of
+            && let Some(can) = choice::pays(cx, seat, of, Price { total, life })
+        {
+            return if can { Answer::Yes } else { Answer::No };
         }
         let Some(a) = &self.asked else {
             return NOT_ASKED;
@@ -306,7 +336,7 @@ fn begun_raw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         ..Delta::NONE
     });
     let t = total::locked_with(cx, b.f, b.o, spell, &d.less, (1, d.more))?;
-    Ok(t.map_or(NOT_ASKED, |t| ask.raw(t.saturating_pips(), b.life)))
+    Ok(t.map_or(NOT_ASKED, |t| ask.raw(cx, t.saturating_pips(), b.life)))
 }
 
 /// The most kinds of targets that are asked about at one decision; a target of any further stays.
@@ -597,7 +627,7 @@ fn refused_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let place = all(cx, s.controller())?;
     let (chosen, _) = super::super::targets_run(cx.g, o);
     // A cast with a spliced card, whose cost is more yet, is not asked about.
-    let ask = Asker::new(question::window_no(cx, f));
+    let ask = Asker::begun(cx, s.controller(), f);
     let chosen = chosen.get(..i).unwrap_or(&[]);
     let offer = Offer {
         active: &active,

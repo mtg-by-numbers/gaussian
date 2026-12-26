@@ -45,6 +45,16 @@ pub enum Of {
     },
 }
 
+/// What a play costs once a choice still to be announced is in it, in place of the total it has as it
+/// stands (CR 601.2b, 601.2c, 601.2f).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Price {
+    /// The total.
+    pub total: Pips,
+    /// Life owed for symbols, besides what the play already owes (CR 107.4f).
+    pub life: u16,
+}
+
 /// The `nth` way to pay the mana symbols of `code` that leave a choice (CR 107.4e, 107.4f, 601.2b);
 /// `None` past the last. A play without such symbols has one way, `Some(None)`.
 pub fn symbols<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -166,15 +176,19 @@ fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok((a, card))
 }
 
-/// Reads the payment `of` of `seat` into `b`. With `total` its mana is the one that was locked when it
-/// was first asked, whatever the board says now (CR 601.2f).
+/// Reads the payment `of` of `seat` into `b`; `at`: at that price, not at the one it has now.
 pub fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     of: Of,
+    at: Option<Price>,
     b: &mut Board,
 ) -> Result<(), Left> {
-    let (a, card) = play(cx, seat, of)?;
+    let (mut a, card) = play(cx, seat, of)?;
+    if let Some(at) = at {
+        a.q.total = at.total;
+        a.owes_life(at.life);
+    }
     if a.mixed.is_some() {
         return Err(Left::Mixed);
     }
