@@ -65,7 +65,7 @@ pub use mutant::Mutation;
 pub(crate) use oracle::{NOT_IN_RELEASE, OUTSIDE_POOL};
 pub use oracle::{Printed, Prog, Special};
 pub use payment::PaymentPending;
-pub use pending::{ActionProbe, Options, PendingChoice, ckind, forced};
+pub use pending::{ActionProbe, EntryAsk, Options, PendingChoice, ckind, forced};
 pub use program::ScenarioProgram;
 pub use snapshot::{GameRead, ObjectRead, SeatRead};
 pub use tape::ScenarioTape;

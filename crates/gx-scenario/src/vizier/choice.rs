@@ -9,7 +9,7 @@ use super::answers::plus_one_count;
 use super::drive::word_arg;
 use crate::dsl::{Arg, Verb};
 use crate::run::Refusal as RunRefusal;
-use crate::run::engine::{GameRead, Options, PendingChoice};
+use crate::run::engine::{EntryAsk, GameRead, Options, PendingChoice};
 use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::case::{Act, PickList, Target};
 use std::collections::BTreeMap;
@@ -19,6 +19,13 @@ use std::collections::BTreeMap;
 enum Numbering {
     /// The fixture's ordinal is 1-based; the engine's index is one less.
     OneBased,
+    /// An entry price: the fixture's `1` is the refusal and `2` the payment, the
+    /// engine's `0` pays and `1` refuses (CR 118.12, 614.1c). So with two piles: the first is
+    /// the engine's `1` (CR 700.3).
+    Price,
+    /// An amount to pay: the fixture counts the amounts from 1 for paying nothing
+    /// (CR 107.1b, 107.14).
+    Paid,
     /// Riot: the fixture counts `+1/+1` counters, the engine's `0` is the
     /// counter and `1` is haste.
     Counters,
@@ -35,11 +42,15 @@ fn numbering(p: &PendingChoice) -> Numbering {
         || (p.topic == "announce" && p.mode)
     {
         Numbering::OneBased
-    } else if p.ckind == Some(WORD) && p.choices == [0, 1] {
+    } else if p.entry == Some(EntryAsk::Counter) {
         Numbering::Counters
+    } else if p.entry == Some(EntryAsk::Price) || p.options == Some(Options::PileOf) {
+        Numbering::Price
     } else if p.ckind == Some(WORD) {
         // A read-ahead Saga's starting chapter, counted from 1 (CR 702.155).
         Numbering::OneBased
+    } else if p.options == Some(Options::Payment) {
+        Numbering::Paid
     } else {
         Numbering::Verbatim
     }
@@ -98,17 +109,6 @@ impl Driver<'_> {
         }
     }
 
-    /// `variables x = N`: an amount as it stands (CR 107.3), else a number.
-    pub(super) fn choose_amount(&mut self, by: usize, n: i64) -> Result<(), Refusal> {
-        let paid = self
-            .pending_choice()?
-            .is_some_and(|p| p.options == Some(Options::Payment));
-        if paid {
-            return self.apply(by, Verb::Choose, vec![Arg::Int(n)]);
-        }
-        self.choose_number(by, n)
-    }
-
     /// `choose for $x choice 0 = N` (CR 105.1, 616.1, 700.2a, 702.136a).
     pub(super) fn choose_number(&mut self, by: usize, n: i64) -> Result<(), Refusal> {
         let Some(p) = self.pending_choice()? else {
@@ -148,43 +148,40 @@ impl Driver<'_> {
             self.note_explicit_slots(slot.as_slice());
             return Ok(());
         }
-        match numbering(&p) {
+        self.numbered(by, n, &p)
+    }
+
+    /// Answers `p` with the fixture's `n` as [`numbering`] reads it.
+    fn numbered(&mut self, by: usize, n: i64, p: &PendingChoice) -> Result<(), Refusal> {
+        match numbering(p) {
             Numbering::OneBased if n < 1 => Err(Refusal::illegal("a number counts from 1")),
             Numbering::OneBased => self.apply(by, Verb::Choose, vec![Arg::Int(n - 1)]),
             Numbering::Verbatim => self.apply(by, Verb::Choose, vec![Arg::Int(n)]),
-            // "As this enters, choose" one of two words is no count: it is numbered.
-            Numbering::Counters if n > 1 && !self.counts_or_pays(by) => {
-                self.apply(by, Verb::Choose, vec![Arg::Int(n - 1)])
-            }
             Numbering::Counters => self.riot_counters(by, n),
+            Numbering::Price if (1..=2).contains(&n) => {
+                self.apply(by, Verb::Choose, vec![Arg::Int(2 - n)])
+            }
+            Numbering::Price => Err(Refusal::illegal("there are two answers")),
+            Numbering::Paid if n < 1 => Err(Refusal::illegal("a number counts from 1")),
+            // "One or more" is declined by name (CR 107.14).
+            Numbering::Paid if n == 1 && p.done => {
+                self.apply(by, Verb::Choose, vec![Arg::Word("done".into())])
+            }
+            Numbering::Paid => self.apply(by, Verb::Choose, vec![Arg::Int(n - 1)]),
         }
     }
 
-    /// Whether the open question of two words is a riot with another after it
-    /// (CR 702.136b), or a land's "you may pay or reveal, or it enters tapped"
-    /// (CR 614.12a), whose second number is the paying the engine lists first.
-    #[cold]
-    #[inline(never)]
-    fn counts_or_pays(&self, by: usize) -> bool {
-        self.probe().is_some_and(|mut probe| {
-            let before = probe.lands();
-            probe.apply(by, Verb::Choose, vec![Arg::Int(0)]).is_ok()
-                && (probe.lands() > before
-                    || matches!(probe.pending_choice(), Ok(Some(p)) if numbering(&p) == Numbering::Counters))
-        })
-    }
-
-    fn lands(&mut self) -> usize {
-        self.read().map_or(0, |r| {
-            let there = r
-                .zones
-                .iter()
-                .filter(|z| z.0 == crate::dsl::Zone::Battlefield);
-            there
-                .flat_map(|z| &z.2)
-                .filter(|o| o.types & (1 << 8) != 0) // land
-                .count()
-        })
+    /// `variables x = N` (CR 107.3): the number itself, wherever the engine asks one. An
+    /// offered cost with an `{X}` lists "no" first and then every X from 0 (CR 118.12); "one or
+    /// more" has `DONE` for "no" and lists the amounts themselves (CR 107.14).
+    pub(super) fn choose_x(&mut self, by: usize, n: i64) -> Result<(), Refusal> {
+        match self.pending_choice()? {
+            Some(p) if p.options == Some(Options::Payment) => {
+                let n = if p.done { n } else { n.saturating_add(1) };
+                self.apply(by, Verb::Choose, vec![Arg::Int(n)])
+            }
+            _ => self.choose_number(by, n),
+        }
     }
 
     /// Answers each pending riot choice in turn: the first `n` take the

@@ -128,3 +128,109 @@ fn a_payment_named_after_a_paid_cast_answers_the_next_question() {
     );
 }
 
+/// Asks for 2 life as it enters, or enters tapped.
+const LIFE_LAND: &str = "16052b52-ade1-406f-a06b-ce7ea607fb63";
+/// Asks to show a Mountain or Forest card as it enters, or enters tapped.
+const SHOW_LAND: &str = "00de57d2-7cb6-4337-9bc6-f6711e4dfabf";
+/// Its controller may pay {X} when a creature they control dies, and gains X life.
+const PAY_X_ON_DEATH: &str = "87a4caa4-cb08-4a0c-b57a-d6d8474b1f5e";
+/// Gives {E}{E}{E}, then any amount of {E} may be paid for that much damage.
+const ENERGY_BURN: &str = "d8dd7e7f-0053-44bb-bac0-1a08843d4c49";
+const BIG_CREATURE: &str = "075fd933-689c-4199-85bd-e7994d936145";
+
+#[test]
+fn the_first_answer_to_an_entry_price_is_the_refusal_and_the_second_pays() {
+    if no_cards() {
+        return;
+    }
+    for (n, tapped, life) in [(1, true, 20), (2, false, 18)] {
+        holds(
+            &hand(LIFE_LAND, "land"),
+            &format!("A play $land;\nA choose for $land choice 0 = {n};"),
+            &[
+                &format!("$land.tapped = {tapped}"),
+                &format!("A.life = {life}"),
+            ],
+        );
+        holds(
+            &(hand(SHOW_LAND, "land") + &hand(FOREST, "forest")),
+            &format!("A play $land;\nA choose for $land choice 0 = {n};"),
+            &[&format!("$land.tapped = {tapped}")],
+        );
+    }
+}
+
+#[test]
+fn an_amount_to_pay_is_counted_from_one_for_paying_nothing() {
+    if no_cards() {
+        return;
+    }
+    let state = format!(
+        "mana A = {{ red: 1, colorless: 1 }};\n{}{}",
+        hand(ENERGY_BURN, "burn"),
+        bf(BIG_CREATURE, "crab")
+    );
+    for (n, left, damage) in [(2, 2, 1), (3, 1, 2)] {
+        holds(
+            &state,
+            &format!("A cast $burn targeting $crab;\nA choose for $burn choice 0 = {n};"),
+            &[
+                &format!("A.counter[\"energy\"] = {left}"),
+                &format!("$crab.damage = {damage}"),
+            ],
+        );
+    }
+}
+
+#[test]
+fn the_x_of_an_offered_cost_is_the_number_named() {
+    if no_cards() {
+        return;
+    }
+    let state = format!(
+        "mana A = {{ red: 1, colorless: 3 }};\n{}{}{}",
+        hand(RED_BURN, "burn"),
+        bf(PAY_X_ON_DEATH, "vigil"),
+        bf(GREEN_CREATURE, "bear")
+    );
+    holds(
+        &state,
+        "A cast $burn targeting $bear;\nA variables x = 2;",
+        &["A.life = 22", "A.mana[0].amount = 1"],
+    );
+}
+
+/// Its controller makes two piles of the creature cards in their graveyard; an opponent picks the
+/// one that is exiled and the other comes back.
+const TWO_PILES: &str = "b2ae0968-28ed-4ebb-a4e8-69ff6e6a6f1d";
+
+#[test]
+fn the_first_of_two_piles_is_the_one_that_was_named() {
+    if no_cards() {
+        return;
+    }
+    let dead = |id: &str, alias: &str| {
+        format!("card oracle \"{id}\" as ${alias} {{ owner = A; zone = graveyard; }}\n")
+    };
+    let state = format!(
+        "mana A = {{ white: 5 }};\n{}{}{}",
+        hand(TWO_PILES, "piles"),
+        dead(GREEN_CREATURE, "bear"),
+        dead(BIG_CREATURE, "crab")
+    );
+    for (n, bear, crab) in [(1, "exile", "battlefield"), (2, "battlefield", "exile")] {
+        let zones = [
+            format!("$bear.zone = {bear}"),
+            format!("$crab.zone = {crab}"),
+        ];
+        holds(
+            &state,
+            &format!(
+                "A cast $piles;\nA choose for $piles choice 0 = [$bear];\n\
+                 A choose for $piles choice 0 = B;\nB choose for $piles choice 0 = {n};"
+            ),
+            &zones.each_ref().map(String::as_str),
+        );
+    }
+}
+

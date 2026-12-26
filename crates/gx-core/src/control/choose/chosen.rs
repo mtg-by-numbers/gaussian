@@ -290,6 +290,23 @@ pub fn asks_copy<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     f.kind == FrameKind::Choose && copy_of(cx, usize::from(f.at)).is_some()
 }
 
+/// The link of the entry choice the `Choose` frame `f` asks ([`crate::chosen`]): which of the
+/// two-answer choices it is (riot, an entry price, two words); `None` for any other frame
+/// (CR 614.1c). Read-only: nothing in the engine calls it.
+#[cold]
+#[inline(never)]
+pub fn entry_link<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Option<u16> {
+    if f.kind != FrameKind::Choose {
+        return None;
+    }
+    let dest = cx.read(usize::from(f.at) + DEST, 2) as u16;
+    let g = cx.frame(dest).filter(|g| g.kind == FrameKind::Replace)?;
+    super::super::replace::asked_link(cx, g)
+}
+
 /// Answers frame `f` with `action`: `CHOOSE | id` for a legal subtype id or
 /// colour index records `id` in the pick set and counts the pick; anything
 /// else (including `DONE`) is out of range.

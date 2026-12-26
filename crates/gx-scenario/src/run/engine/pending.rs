@@ -38,6 +38,20 @@ pub struct PendingChoice {
     /// The code that declines the open replacement, when it is a commander's
     /// move to its owner's hand or library that the owner may decline (CR 903.9b).
     pub decline: Option<u32>,
+    /// What an entry choice of two answers asks (CR 614.1c); `None` for another decision.
+    pub entry: Option<EntryAsk>,
+}
+
+/// What a permanent's entry asks its controller with two answers (CR 614.1c).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EntryAsk {
+    /// Counters or not: riot's (CR 702.136a), unleash's (CR 702.98a) and tribute's (CR 702.104a);
+    /// `0` is the counters.
+    Counter,
+    /// Pay life or reveal a card, or enter tapped (CR 118.12, 701.20a); `0` does it.
+    Price,
+    /// One of two printed words (CR 607.2f), or a chapter or another entry answer.
+    Other,
 }
 
 /// What the numbers of an option decision stand for.
@@ -56,6 +70,8 @@ pub enum Options {
     Defender,
     /// Yes or no: take the first pile (CR 700.3).
     Pile,
+    /// Another player's pick of a pile: `1` is the first pile (CR 700.3).
+    PileOf,
     /// Yes or no: act on the card just looked at (CR 608.2d).
     TopCard,
 }
@@ -391,8 +407,14 @@ impl<G: Layout> Game<G> {
         let options = (ckind == Some(ckind::OPTION) || ckind == Some(ckind::FLOW))
             .then(|| self.options_of(&dec));
         let decline = self.commander_decline(&dec, &choices);
+        let entry = if ckind == Some(ckind::WORD) {
+            Some(self.entry_asked(&dec)?)
+        } else {
+            None
+        };
         Ok(Some(PendingChoice {
             decline,
+            entry,
             splice,
             exert,
             options,
@@ -404,6 +426,25 @@ impl<G: Layout> Game<G> {
             mode,
             seat,
         }))
+    }
+
+    /// What the entry choice `dec` of two answers asks (CR 614.1c).
+    fn entry_asked(&mut self, dec: &ctl::Decision) -> Result<EntryAsk, Refusal> {
+        use super::{Counts, Full, ScenarioTape};
+        use gx_core::chosen::{
+            ENTER_PRICE_LINK, REVEAL_LINK, RIOT_LINK, TRIBUTE_LINK, UNLEASH_LINK,
+        };
+        let link = self.control(|g, d, log, env| {
+            let mut cx = ctl::Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
+            Ok(cx
+                .frame(dec.frame)
+                .and_then(|f| ctl::choose::entry_link(&mut cx, f)))
+        })?;
+        Ok(match link {
+            Some(RIOT_LINK | UNLEASH_LINK | TRIBUTE_LINK) => EntryAsk::Counter,
+            Some(ENTER_PRICE_LINK | REVEAL_LINK) => EntryAsk::Price,
+            _ => EntryAsk::Other,
+        })
     }
 
     /// Whether `dec` is a cast's splice picks: a `Choose` of hand cards that

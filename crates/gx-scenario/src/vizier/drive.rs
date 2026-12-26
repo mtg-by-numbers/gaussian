@@ -357,7 +357,7 @@ impl Driver<'_> {
             }
             Act::Variables { by, values } => values
                 .iter()
-                .try_for_each(|(_, n)| self.choose_amount(*by, i64::from(*n))),
+                .try_for_each(|(_, n)| self.choose_x(*by, i64::from(*n))),
             Act::Keep(p) => self.apply(*p, Verb::Keep, Vec::new()),
             Act::Mulligan(p) => self.apply(*p, Verb::Mulligan, Vec::new()),
             Act::Play { by, card, back } => self.play_land(*by, card, *back),
