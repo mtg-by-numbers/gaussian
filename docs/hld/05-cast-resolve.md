@@ -1731,6 +1731,12 @@ target, the cost of a mode), the judge's answer stands. Each question may cost t
 list asks, and no answer is kept, so what it says of a play does not depend on the others. A mana ability
 that costs mana is still the judge's question, out of one budget for the listing (#7517).
 
+A spell whose own cost takes more life than there is can still be cast if a mana ability gives enough life
+first, and only a total with mana in it lets one be used (CR 119.4, 601.2g). So a cast for no mana is
+refused at once, as one that a resolving spell allows for free. Every other way to cast that is not from the
+hand at the printed cost asks `offered::spell` at the price of that way, with the card on the stack
+(`Of::Life`), and only a yes lists it.
+
 A choice made while a cast is announced is a question of its own (`question::choice`): a target that adds
 to the cost, and how a symbol is paid. The caller works out the total with that choice in it and the life
 its symbols owe; the search says whether that can be paid, with the symbols still to be announced paid some

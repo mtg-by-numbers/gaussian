@@ -38,6 +38,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_view::derive::Program;
 
+use super::super::question::offered;
 use super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
 use super::{ADDL_AT, abandon, ask, blight_leg, costs, kick};
 use crate::control::activate::{Met, SLOT_WORDS, pays_for_taps, try_potential_into_without_life};
@@ -232,12 +233,16 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 /// choice's sacrifice, still needs [`tap_ok`]'s check against the mana it leaves; for a
 /// cost choice whose leg cannot be paid, `own` takes `spell` with the choice's
 /// mana added, the cast's only way.
+///
+/// A mana ability can give the life that is wanting first, if the cast costs mana (CR 119.4, 601.2g):
+/// whether one does, the search says. `ask` is `None` for a caller that asks it later (`twice::counted`),
+/// else it is asked here, and says whether the printed mana cost is paid.
 #[inline]
 pub(super) fn listed<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot, card, face): (u8, u16, u16, u8),
     spell: &Spell<'p>,
-    (own, tap): (&mut Option<Spell<'p>>, &mut bool),
+    (own, tap, ask): (&mut Option<Spell<'p>>, &mut bool, Option<bool>),
 ) -> Result<bool, StepError> {
     let recs = cx.env.derive.prog.casting(card, face);
     if !recs
@@ -246,7 +251,7 @@ pub(super) fn listed<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     {
         return Ok(true);
     }
-    listed_slow(cx, (seat, slot, card, face), spell, (own, tap))
+    listed_slow(cx, (seat, slot, card, face), spell, (own, tap, ask))
 }
 
 #[cold]
@@ -255,9 +260,23 @@ fn listed_slow<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot, card, face): (u8, u16, u16, u8),
     spell: &Spell<'p>,
-    (own, tap): (&mut Option<Spell<'p>>, &mut bool),
+    (own, tap, ask): (&mut Option<Spell<'p>>, &mut bool, Option<bool>),
 ) -> Result<bool, StepError> {
-    if refuses(cx, seat, slot, (card, face))? {
+    let mut short = false;
+    if refuses(cx, seat, slot, (card, face), &mut short)? {
+        return Ok(false);
+    }
+    // The search is not told the symbols of a printed cost here.
+    let symbols =
+        |cx: &Ctx<'_, '_, J, L, G, C>| !cx.env.derive.prog.flex_pips(card, face).is_empty();
+    if short
+        && match ask {
+            None => spell.cost == [0; 8],
+            Some(printed) => {
+                (printed && symbols(cx)) || !offered::spell(cx, seat, (slot, card, face), spell)
+            }
+        }
+    {
         return Ok(false);
     }
     let recs = cx.env.derive.prog.casting(card, face);
@@ -329,12 +348,13 @@ fn leg_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// Whether the card in `slot`, listed for `seat`, has a required additional cost
 /// the seat cannot pay: insufficient life or fewer legal candidates than the
-/// leg asks (CR 601.2b, 118.3, 119.4).
+/// leg asks (CR 601.2b, 118.3, 119.4). Life alone does not refuse it, but sets `*short` ([`listed`]).
 fn refuses<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
     (card, face): (u16, u8),
+    short: &mut bool,
 ) -> Result<bool, StepError> {
     let Some(l) = of_face(cx.env.derive.prog, card, face, 0) else {
         return Ok(false);
@@ -346,13 +366,8 @@ fn refuses<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if leg_payable(cx, o, seat, &l)? {
         return Ok(false);
     }
-    // CR 601.2g, 119.4: life that a mana ability gives first is there when the cost is paid. Whether it
-    // is enough, the search says (`twice::counted`).
-    let mana = cx.env.derive.prog.spell(card, face);
-    let later = l.kind == leg::LIFE
-        && mana.is_some_and(|s| s.cost != [0; 8])
-        && !super::super::pay::life_loss_prohibited(cx, seat, l.n.into())?;
-    Ok(!later)
+    *short = l.kind == leg::LIFE && !super::super::pay::life_loss_prohibited(cx, seat, l.n.into())?;
+    Ok(!*short)
 }
 
 /// `castable::printed`'s `pay_first` branch: tail-calls `list_help::pay_first`

@@ -84,6 +84,20 @@ pub(in crate::control) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     )
 }
 
+/// The cast of `spell`, face `face` of the card in `slot`, whose price names the way it is cast, with the
+/// additional cost the card always has (CR 118.8, 118.9d).
+pub(in crate::control) fn spell<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card, face): (u16, u16, u8),
+    spell: &Spell<'_>,
+    a: &mut Asked,
+) -> Result<(), Skip> {
+    let own = required_cost::additional_leg(cx.env.derive.prog, cx.g, slot, face);
+    let id = (slot, card, face);
+    priced(cx, seat, id, (spell, 0, None), (own, false), a)
+}
+
 /// The total of `spell`, `tax` more, as `costmods::pays_with` locks it (CR 601.2f, 903.8, 118.7),
 /// the part `own` of its cost, read with the card on the stack if `moved`, and what helps to pay it.
 pub(super) fn priced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(

@@ -58,6 +58,38 @@ pub(in crate::control) fn alternative<
     says(cx, seat, play, OTHER..OTHER + 1)
 }
 
+/// Whether the cast of `spell`, face `face` of the card in `slot`, can be paid for though its own cost asks
+/// for more life than there is: a mana ability would have to give some first, which takes a total with
+/// mana in it (CR 601.2g, 119.4). `spell` has the price of the way it is cast. Permanents that could help
+/// to pay and targets that make it cheaper are left out, so only a yes is sure.
+#[cold]
+#[inline(never)]
+pub(in crate::control) fn spell<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card, face): (u16, u16, u8),
+    spell: &gx_prog::spell::Spell<'_>,
+) -> bool {
+    if gx_state::mutant::any() {
+        return false;
+    }
+    let mut a = Asked::new();
+    a.spares = true;
+    if cast::question::spell(cx, seat, (slot, card, face), spell, &mut a).is_err()
+        || a.q.total == [0; 8]
+    {
+        return false;
+    }
+    let of = Of::Life {
+        total: a.q.total,
+        admit: a.q.admit,
+        life: u16::try_from(a.owed).unwrap_or(u16::MAX),
+    };
+    // The card is there before a mana ability is used (CR 601.2a, 601.2g), wherever it comes from.
+    let said = cast::on_stack::with(cx, (slot, seat, face), |cx| steps::ask(cx, seat, of));
+    matches!(said, Ok(Some(Ok((said, _)))) if said.told.answer == Told::Yes)
+}
+
 /// Whether ability `i` of the object in `slot` can be paid for.
 pub(in crate::control) fn activation<
     J: Journal,

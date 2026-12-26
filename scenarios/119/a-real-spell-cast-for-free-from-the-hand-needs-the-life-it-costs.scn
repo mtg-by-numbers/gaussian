@@ -1,0 +1,30 @@
+# A permanent lets p1 cast spells from the hand without paying their mana costs. A spell with an
+# additional cost of 3 life still costs that life (CR 118.9d). With 2 life p1 cannot cast it: the cost has
+# no mana in it, so the artifact that gives 1 life with its mana is not used first (CR 119.4, 601.2g).
+scenario a-real-spell-cast-for-free-from-the-hand-needs-the-life-it-costs
+cites 119.4 601.2g
+source cr-rule 119.4
+seats 2
+format duel
+tag cast cost life oracle
+def "Card A" oracle a9e33138-e1c0-4b69-b868-1ce8493c073d
+def "Card B" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+def "Card C" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card D" oracle 1b3d7fce-e9fe-4176-9d9a-472415826cdd
+def "Card E" oracle 730e39e6-c61d-48b5-8827-bfd952bf1be7
+
+[setup]
+life p1 2
+card p1 battlefield "Card D" as @source
+card p1 battlefield "Card E" as @free
+card p1 hand "Card A" as @spell
+card p2 battlefield "Card B" as @creature
+card p2 battlefield "Card C" as @land
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @spell free
+not-castable @spell

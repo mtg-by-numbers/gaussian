@@ -1,0 +1,32 @@
+# The same free cast from the hand while an opponent's creature makes the spell cost {1} more. The total
+# is {1} and 3 life (CR 118.9d, 601.2f), so p1, with 2 life, first uses the artifact that adds {C} and
+# gives 1 life, and then pays both (CR 601.2g, 119.4).
+scenario a-real-spell-cast-for-free-for-one-mana-more-uses-a-life-source-first
+cites 119.4 601.2g
+source cr-rule 119.4
+seats 2
+format duel
+tag cast cost life oracle
+def "Card A" oracle a9e33138-e1c0-4b69-b868-1ce8493c073d
+def "Card B" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+def "Card C" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card D" oracle 1b3d7fce-e9fe-4176-9d9a-472415826cdd
+def "Card E" oracle 730e39e6-c61d-48b5-8827-bfd952bf1be7
+def "Card F" oracle 9b7f1d05-707c-4ed3-9f0e-8ced1232c2ee
+
+[setup]
+life p1 2
+card p1 battlefield "Card D" as @source
+card p1 battlefield "Card E" as @free
+card p1 hand "Card A" as @spell
+card p2 battlefield "Card F" as @tax
+card p2 battlefield "Card B" as @creature
+card p2 battlefield "Card C" as @land
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @spell free
+not-castable @spell

@@ -1,0 +1,34 @@
+# An artifact mills a card and lets its player play it this turn. The card is a {3}{B}{R} spell with an
+# additional cost of 3 life. The mana for it is in the pool, but with 2 life p1 cannot pay that cost and
+# nothing gives life, so the spell cannot be cast (CR 119.4, 601.2h).
+scenario a-real-spell-cast-from-a-graveyard-needs-the-life-it-costs
+cites 119.4 601.2h
+source cr-rule 119.4
+seats 2
+format duel
+tag cast cost life oracle
+def "Card A" oracle a9e33138-e1c0-4b69-b868-1ce8493c073d
+def "Card B" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+def "Card C" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card D" oracle 2c654772-c786-4966-a46e-9556bbf31d7c
+
+[setup]
+life p1 2
+mana p1 {3}{B}{R}
+card p1 battlefield "Card D" as @mill
+card p1 library "Card A" as @spell
+card p2 battlefield "Card B" as @creature
+card p2 battlefield "Card C" as @land
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @mill
+p1 pass
+p2 pass
+
+[expect]
+zone @spell graveyard
+not-castable-impulse @spell
