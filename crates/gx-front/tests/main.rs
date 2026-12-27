@@ -230,6 +230,7 @@ files! {
     lowered_cache = "lowered_cache.rs",
     lure_and_tap_or_untap = "lure_and_tap_or_untap.rs",
     main_phase_begins = "main_phase_begins.rs",
+    mana_alternatives = "mana_alternatives.rs",
     mana_any_zone = "mana_any_zone.rs",
     mana_bundles = "mana_bundles.rs",
     mana_chosen_type = "mana_chosen_type.rs",
