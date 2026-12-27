@@ -6,6 +6,7 @@ mod ascend;
 pub(super) mod empower;
 mod learn;
 mod skip;
+mod suspect;
 
 use super::filter::{number, obj_ref, player_ref, player_set, set, set_list};
 use super::{Refusal, args, kind, shape};
@@ -394,7 +395,7 @@ pub(super) fn keyword_each(a: &Value) -> Result<Vec<Effect>, Refusal> {
     if field(field(a, "action"), "Goad").obj().is_some() {
         return super::lanes::goad::each(a);
     }
-    if let Some(r) = super::lanes::suspect::each(a) {
+    if let Some(r) = suspect::each(a) {
         return r;
     }
     let airbend = field(a, "action").str() == Some("Airbend");

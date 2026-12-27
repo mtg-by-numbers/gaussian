@@ -14,6 +14,9 @@ pub const LOWERED: &[&str] = &[
     "PlayerRule::Prohibit",
     "PlayerAction::LoseGame",
     "PlayerAction::WinGame",
+    // chop: suspect and its end (CR 701.60), read by `lower::keyword_act::suspect`.
+    "ObjectKeywordAction::Suspect",
+    "ObjectKeywordAction::Unsuspect",
     // Abilities and presentation (CR 113, 207.2c).
     "Ability::Keyword",
     "Ability::Spell",
