@@ -13,6 +13,7 @@ pub mod casting;
 pub mod cda;
 pub mod chosen;
 pub mod combat;
+pub mod cond_tree;
 pub mod copy;
 pub mod costmod;
 pub mod count;

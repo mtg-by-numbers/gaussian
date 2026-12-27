@@ -36,7 +36,7 @@ const CHARS: FieldMask =
     cf::CHARS_TYPES | cf::CHARS_SUBTYPES | cf::CHARS_COPY | cf::CHARS_COLORS | cf::CHARS_CONTROLLER;
 
 /// Whether `op` applies in layer 6 or later (CR 613.1f, 613.4).
-fn late(op: Op) -> bool {
+pub(super) fn late(op: Op) -> bool {
     !matches!(
         op,
         Op::Control

@@ -1,0 +1,54 @@
+# A bonus for a Desert on the battlefield or in the graveyard, whichever it is (CR 611.3a,
+# 608.2c): a real creature (Oracle id 92247856-35a4-4c1d-90bc-fa0d28524ecd) has its bonus with
+# a Desert in either place, once with one in each, and none for another player's Deserts.
+scenario a-condition-met-in-either-of-two-zones-holds-once
+cites 611.3a
+source cr-rule 611.3a
+seats 2
+format duel
+tag static layers oracle
+def "Dune Adder" oracle 92247856-35a4-4c1d-90bc-fa0d28524ecd
+def "Dry Land" oracle b66deeb5-7371-4f06-b10e-d65165bc07b2
+def "Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Dune Adder" as @adder
+card p1 hand "Dry Land" as @one
+card p1 exile "Dry Land" as @two
+card p2 battlefield "Dry Land"
+card p2 graveyard "Dry Land"
+card p1 library "Red Land" x 8
+card p2 library "Red Land" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @adder 3
+not-keyword @adder trample
+
+[actions]
+p1 play @one
+
+[expect]
+power @adder 4
+has-keyword @adder trample
+
+[actions]
+p1 op MOVE @two graveyard
+
+[expect]
+power @adder 4
+
+[actions]
+p1 op MOVE @one exile
+
+[expect]
+power @adder 4
+has-keyword @adder trample
+
+[actions]
+p1 op MOVE @two exile
+
+[expect]
+power @adder 3
+not-keyword @adder trample

@@ -12,6 +12,7 @@
 //! program lookup per entry per walk, then one filter test per slot in R (at
 //! most four clause compares; a subtype atom adds one program lookup).
 
+mod compound;
 pub(super) mod count;
 pub(super) mod entries;
 mod filtered;
@@ -492,77 +493,85 @@ impl Walk<'_, '_> {
     pub(super) fn cond_holds_plain(&self, e: &CeEntry, over: Option<&[trial::Copy]>) -> bool {
         use crate::ce::part::static_cond;
         let ctl = effect_controller(self.f, self.walk, e);
-        match e.reserve as u8 {
+        let code = e.reserve as u8;
+        if code == static_cond::COMPOUND {
+            return self.compound_holds(e, ctl);
+        }
+        if let Some(over) = over.filter(|_| code == static_cond::CONTROLS_AT_LEAST) {
+            return self
+                .controls_over(e, over, trial::ALL)
+                .is_some_and(|(have, need)| need == 0 || have >= need);
+        }
+        let (mut arg, mut filter) = ((0, 0), None);
+        if static_cond::gate(code).arg {
+            // A source slot that is gone holds nothing.
+            let Some(slot) = self.f.slots.get(e.src as u16 as usize) else {
+                return false;
+            };
+            arg = crate::ce::cond::entry_arg(self.f, self.prog, slot, e);
+            if matches!(
+                code,
+                static_cond::CONTROLS_AT_LEAST
+                    | static_cond::HOST_MATCHES
+                    | static_cond::SOURCE_MATCHES
+            ) {
+                filter = crate::ce::cond::entry_filter(self.f, self.prog, slot, e);
+            }
+        }
+        let ask = compound::Ask {
+            e,
+            code,
+            arg,
+            filter,
+        };
+        self.asked(&ask, ctl)
+    }
+
+    /// Whether condition `q` holds with `ctl` as its "you" (CR 109.5).
+    fn asked(&self, q: &compound::Ask<'_>, ctl: u8) -> bool {
+        use crate::ce::part::static_cond;
+        let (mask, n) = q.arg;
+        match q.code {
             static_cond::CITYS_BLESSING => crate::ce::seat_blessed(self.f, ctl),
             static_cond::MAX_SPEED => crate::ce::seat_max_speed(self.f, ctl),
             static_cond::CONTROLS_AT_LEAST => {
-                if let Some(over) = over {
-                    return self
-                        .controls_over(e, over, trial::ALL)
-                        .is_some_and(|(have, need)| need == 0 || have >= need);
-                }
-                let src = e.src as u16 as usize;
-                let Some(slot) = self.f.slots.get(src) else {
-                    return false;
-                };
-                let (mask, n) = crate::ce::cond::entry_arg(self.f, self.prog, slot, e);
-                let gate = crate::ce::cond::entry_filter(self.f, self.prog, slot, e);
-                n == 0 || self.count_gate(e, mask, ctl, gate) >= i32::from(n)
+                n == 0 || self.count_gate(q.e, mask, ctl, q.filter) >= i32::from(n)
             }
             static_cond::CONTROLS_COMMANDER => self.controls_commander(ctl),
-            static_cond::HOST_CONTROLLER_MONARCH => self.host_monarch(e) == Some(true),
-            static_cond::HOST_CONTROLLER_NOT_MONARCH => self.host_monarch(e) == Some(false),
-            static_cond::HOST_MATCHES | static_cond::SOURCE_MATCHES => self.host_matches(e, ctl),
+            static_cond::HOST_CONTROLLER_MONARCH => self.host_monarch(q.e) == Some(true),
+            static_cond::HOST_CONTROLLER_NOT_MONARCH => self.host_monarch(q.e) == Some(false),
+            static_cond::HOST_MATCHES | static_cond::SOURCE_MATCHES => self.host_matches(q, ctl),
             // CR 102.1, 500.1: the controller is the active player.
             static_cond::DURING_YOUR_TURN => ctl == self.f.active,
-            static_cond::LIFE_AT_LEAST => {
-                let src = e.src as u16 as usize;
-                let Some(slot) = self.f.slots.get(src) else {
-                    return false;
-                };
-                let (_, n) = crate::ce::cond::entry_arg(self.f, self.prog, slot, e);
-                self.f
-                    .seats
-                    .get(usize::from(ctl))
-                    .is_some_and(|s| s.life >= i32::from(n))
-            }
-            c if crate::ce::cond::is_yard(c) => self.yard_holds(e, ctl),
-            static_cond::DEVOTION_AT_LEAST => self.devotion_holds(e, ctl),
-            static_cond::TURN_HISTORY => self.history_holds(e, ctl),
-            static_cond::OPPONENT_SEAT_COUNTERS => self.opponent_seat_counters_holds(e, ctl),
+            static_cond::LIFE_AT_LEAST => self
+                .f
+                .seats
+                .get(usize::from(ctl))
+                .is_some_and(|s| s.life >= i32::from(n)),
+            c if crate::ce::cond::is_yard(c) => self.yard_holds(q, ctl),
+            static_cond::DEVOTION_AT_LEAST => self.devotion_holds(q, ctl),
+            static_cond::TURN_HISTORY => self.history_holds(q.arg, ctl),
+            static_cond::OPPONENT_SEAT_COUNTERS => self.opponent_seat_counters_holds(q.arg, ctl),
             static_cond::LINKED_CREATURE_CARD => {
-                crate::ce::linked::entry_holds(self.f, self.prog, e.src, (e.reserve >> 8) as u8)
+                crate::ce::linked::entry_holds(self.f, self.prog, q.e.src, n)
             }
-            static_cond::LIFE_OVER_START => {
-                let src = e.src as u16 as usize;
-                let Some(slot) = self.f.slots.get(src) else {
-                    return false;
-                };
-                let (_, n) = crate::ce::cond::entry_arg(self.f, self.prog, slot, e);
-                // The seat's life total over the one it started at (CR 119.1,
-                // 103.4): `i32`, so a total below the start is negative and
-                // fails every `n` of one or more, never a wrapped positive.
-                self.f
-                    .seats
-                    .get(usize::from(ctl))
-                    .zip(self.f.seat_facts.get(usize::from(ctl)))
-                    .is_some_and(|(s, f)| s.life - i32::from(f.start_life) >= i32::from(n))
-            }
+            // The seat's life total over the one it started at (CR 119.1,
+            // 103.4): `i32`, so a total below the start is negative and
+            // fails every `n` of one or more, never a wrapped positive.
+            static_cond::LIFE_OVER_START => self
+                .f
+                .seats
+                .get(usize::from(ctl))
+                .zip(self.f.seat_facts.get(usize::from(ctl)))
+                .is_some_and(|(s, f)| s.life - i32::from(f.start_life) >= i32::from(n)),
             _ => true,
         }
     }
 
-    /// Whether the `TURN_HISTORY` condition of entry `e` holds for its
-    /// controller `ctl`: the controller's own this-turn tally (the id the
-    /// condition names, CR 500.4) is at least `n` (CR 611.3a). A source slot
-    /// that is gone holds nothing.
+    /// Whether `ctl`'s own this-turn tally `id` (CR 500.4) is at least `n` (CR 611.3a).
     #[cold]
     #[inline(never)]
-    fn history_holds(&self, e: &CeEntry, ctl: u8) -> bool {
-        let Some(slot) = self.f.slots.get(e.src as u16 as usize) else {
-            return false;
-        };
-        let (id, n) = crate::ce::cond::entry_arg(self.f, self.prog, slot, e);
+    fn history_holds(&self, (id, n): (u16, u8), ctl: u8) -> bool {
         gx_prog::spell::tally::assert_read(self.prog.tally_reads(), id);
         let tally = |s: usize| {
             self.f
@@ -590,11 +599,7 @@ impl Walk<'_, '_> {
     /// kind `id` (CR 122.1f, 611.3a, 102.2, 800.4a).
     #[cold]
     #[inline(never)]
-    fn opponent_seat_counters_holds(&self, e: &CeEntry, ctl: u8) -> bool {
-        let Some(slot) = self.f.slots.get(e.src as u16 as usize) else {
-            return false;
-        };
-        let (id, n) = crate::ce::cond::entry_arg(self.f, self.prog, slot, e);
+    fn opponent_seat_counters_holds(&self, (id, n): (u16, u8), ctl: u8) -> bool {
         let need = u16::from(n);
         let kind = id as u8;
         (0..self.f.n_seats.min(8)).any(|s| {

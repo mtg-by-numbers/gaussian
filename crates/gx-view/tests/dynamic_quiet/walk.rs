@@ -26,7 +26,7 @@ pub(super) fn same(a: &Dv, b: &Dv) -> bool {
 }
 
 /// Slots of permanents in the walk, some of which leave and return.
-const SLOTS: u16 = 24;
+const SLOTS: u16 = 26;
 /// The slots after them: abilities and tokens that come and cease to exist, and
 /// cards with a counted size that move between a hand, the stack, the
 /// battlefield and a graveyard.
@@ -36,13 +36,13 @@ const EXTRA: u16 = 5;
 const DEAL: [u16; SLOTS as usize] = [
     HOST, HOST, TAPPER, BYSTANDER, UNLESS, WHILE, UNLESS, SENTRY, SENTRY, RAIDER, TURNCOAT, WHILE,
     CROWD, LIFER, TURNER, HISTORIAN, VETERAN, MEDIC, LEGION, BANNER, DELIRIOUS, EMPTY_HANDED,
-    KEEPER, LINKER,
+    PLANNER, RIVAL, KEEPER, LINKER,
 ];
 
 /// The dynamic condition codes the walk's cards carry. A code of
 /// `static_cond` that `head::dyn_code` classifies must be here or in
 /// [`NOT_WALKED`], so a new one fails `the_walk_covers_every_dynamic_condition`.
-const WALKED: [u8; 11] = [
+const WALKED: [u8; 12] = [
     static_cond::SOURCE_UNTAPPED,
     static_cond::CONTROLS_AT_LEAST,
     static_cond::LIFE_AT_LEAST,
@@ -54,9 +54,10 @@ const WALKED: [u8; 11] = [
     static_cond::TURN_HISTORY,
     static_cond::YARD_TYPES_AT_LEAST,
     static_cond::HAND_AT_LEAST,
+    static_cond::COMPOUND,
 ];
 /// Classified codes with no card in the walk yet: each needs one.
-const NOT_WALKED: [u8; 7] = [
+const NOT_WALKED: [u8; 9] = [
     static_cond::CONTROLS_COMMANDER,
     static_cond::LIFE_OVER_START,
     static_cond::YARD_AT_LEAST,
@@ -64,6 +65,8 @@ const NOT_WALKED: [u8; 7] = [
     static_cond::MAX_SPEED,
     static_cond::OPPONENT_SEAT_COUNTERS,
     static_cond::SOURCE_MATCHES,
+    static_cond::YARD_SUBTYPE_AT_LEAST,
+    static_cond::DEVOTION_AT_LEAST,
 ];
 
 /// The last two slots of [`DEAL`] exile cards: a condition and a linked part.
@@ -259,7 +262,7 @@ fn step(w: &mut World, rng: &mut Xoshiro256, seats: u32) -> Option<()> {
 fn the_walk_covers_every_dynamic_condition() {
     let p = Prog::default();
     let quiet = [static_cond::UNLESS_OTHER_POWER, static_cond::START_YOUR_ENGINES];
-    for code in static_cond::DYNAMIC..=static_cond::HAND_AT_LEAST {
+    for code in static_cond::DYNAMIC..=static_cond::COMPOUND {
         let dealt = DEAL.iter().any(|&k| p.static_cond(k, 0, 0) == code);
         let (walked, listed) = (WALKED.contains(&code), NOT_WALKED.contains(&code));
         assert_eq!(walked, dealt, "code {code}: a card of the walk carries it");

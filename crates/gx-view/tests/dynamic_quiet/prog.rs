@@ -2,6 +2,8 @@
 //! and their program.
 
 use super::*;
+use gx_prog::cond_tree::{Group, Node, Tree};
+use gx_prog::static_cond::{Compound, Leaf};
 use gx_view::ce::part::linked as link_code;
 use gx_view::ce::part::{COUNT_HAND, COUNT_YARD};
 
@@ -62,6 +64,11 @@ pub const EMPTY_HANDED: u16 = 46;
 pub const HOARDER: u16 = 47;
 /// The same for each creature card in your graveyard.
 pub const MOURNER: u16 = 48;
+/// A 1/1 with "+2/+2 to this" while its controller has a card in hand and no card type in their
+/// graveyard, or an opponent has 22 or more life: a tree of conditions (CR 611.3a).
+pub const PLANNER: u16 = 49;
+/// The same while some player controls three or more creatures and it is not its controller's turn.
+pub const RIVAL: u16 = 50;
 /// A 1/1 with "+2/+2 to this" under a condition code nothing classifies.
 pub const ODD: u16 = 40;
 
@@ -100,6 +107,26 @@ pub const S_KEEPER: [Static; 1] = one(43);
 pub const S_LINKER: [Static; 1] = one(44);
 pub const S_DELIRIOUS: [Static; 1] = one(45);
 pub const S_EMPTY_HANDED: [Static; 1] = one(46);
+pub const S_PLANNER: [Static; 1] = one(49);
+pub const S_RIVAL: [Static; 1] = one(50);
+
+/// A leaf with no filter.
+const fn leaf(code: u8, arg: (u16, u8)) -> Leaf {
+    Leaf {
+        code,
+        arg,
+        filter: None,
+    }
+}
+const PLANNED: [Leaf; 3] = [
+    leaf(static_cond::HAND_AT_LEAST, (0, 1)),
+    leaf(static_cond::YARD_TYPES_AT_LEAST, (0, 1 | static_cond::NOT)),
+    leaf(static_cond::LIFE_AT_LEAST, (0, 22)),
+];
+const RIVALLED: [Leaf; 2] = [
+    leaf(static_cond::CONTROLS_AT_LEAST, (CREATURE, 3)),
+    leaf(static_cond::DURING_YOUR_TURN, (0, 0)),
+];
 
 /// Passes an object with history flag `kind` set this turn.
 pub fn flagged(kind: u8) -> ProgFilter {
@@ -121,6 +148,8 @@ pub struct Prog {
     pub args: Cell<u32>,
     pub attacked: ProgFilter,
     pub hurt: ProgFilter,
+    /// The trees of [`PLANNER`] and [`RIVAL`].
+    pub trees: [Tree; 2],
 }
 
 impl Default for Prog {
@@ -130,6 +159,24 @@ impl Default for Prog {
             args: Cell::new(0),
             attacked: flagged(atom::ATTACKED_THIS_TURN),
             hurt: flagged(atom::WAS_DEALT_DAMAGE_THIS_TURN),
+            trees: [
+                &[
+                    Node::Any(2),
+                    Node::All(2),
+                    Node::Leaf(0),
+                    Node::Leaf(1),
+                    Node::SomePlayer(Group::Opponents),
+                    Node::Leaf(2),
+                ][..],
+                &[
+                    Node::All(2),
+                    Node::SomePlayer(Group::Everyone),
+                    Node::Leaf(0),
+                    Node::Not,
+                    Node::Leaf(1),
+                ][..],
+            ]
+            .map(|n| Tree::new(n).expect("a tree")),
         }
     }
 }
@@ -176,6 +223,8 @@ impl Program for Prog {
             (LINKER, _) => &S_LINKER,
             (DELIRIOUS, _) => &S_DELIRIOUS,
             (EMPTY_HANDED, _) => &S_EMPTY_HANDED,
+            (PLANNER, _) => &S_PLANNER,
+            (RIVAL, _) => &S_RIVAL,
             (LEGION, _) => &S_LEGION,
             (BANNER, _) => &S_BANNER,
             (SWARM, _) => &S_SWARM,
@@ -187,7 +236,7 @@ impl Program for Prog {
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
         let filter = match routine {
             20 | 21 => Filter::ATTACHED,
-            30..=36 | 40 | 42..=46 => Filter::SELF,
+            30..=36 | 40 | 42..=46 | 49 | 50 => Filter::SELF,
             37..=39 | 41 | 47 | 48 => Filter {
                 types_any: CREATURE,
                 ..Filter::default()
@@ -275,9 +324,18 @@ impl Program for Prog {
             (KEEPER | LINKER, _) => static_cond::LINKED_CREATURE_CARD,
             (DELIRIOUS, _) => static_cond::YARD_TYPES_AT_LEAST,
             (EMPTY_HANDED, _) => static_cond::HAND_AT_LEAST,
+            (PLANNER | RIVAL, _) => static_cond::COMPOUND,
             (ODD, _) => UNKNOWN_COND,
             _ => static_cond::NONE,
         }
+    }
+    fn static_cond_tree(&self, card: u16, _face: u8, _i: u8) -> Option<Compound<'_>> {
+        let (tree, leaves) = match card {
+            PLANNER => (&self.trees[0], &PLANNED[..]),
+            RIVAL => (&self.trees[1], &RIVALLED[..]),
+            _ => return None,
+        };
+        Some(Compound { tree, leaves })
     }
     fn static_cond_arg(&self, card: u16, _face: u8, _i: u8) -> (u16, u8) {
         self.args.set(self.args.get() + 1);

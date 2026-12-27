@@ -13,10 +13,9 @@
 //! conditions").
 
 use crate::chars::Walk;
-use gx_state::store::d06_layers::CeEntry;
 
 impl Walk<'_, '_> {
-    /// Whether the `HOST_MATCHES` condition of entry `e`, whose effect is
+    /// Whether the `HOST_MATCHES` condition `q`, whose effect is
     /// controlled by `ctl`, holds: the object its source is attached to still
     /// resolves (CR 400.7) and passes the static's filter against the walk as
     /// it stands. With no host, or a row that carries no filter, it never
@@ -24,18 +23,18 @@ impl Walk<'_, '_> {
     /// counters and status read as they stand (CR 122.1).
     #[cold]
     #[inline(never)]
-    pub(super) fn host_matches(&self, e: &CeEntry, ctl: u8) -> bool {
+    pub(super) fn host_matches(&self, q: &super::compound::Ask<'_>, ctl: u8) -> bool {
+        let e = q.e;
         let src = e.src as u16 as usize;
         let Some(slot) = self.f.slots.get(src) else {
             return false;
         };
         // `SOURCE_MATCHES` (CR 611.3a, 122.1): the static's own source.
-        let host = if e.reserve as u8 == crate::ce::part::static_cond::SOURCE_MATCHES {
+        let host = if q.code == crate::ce::part::static_cond::SOURCE_MATCHES {
             if gx_state::mutant::on("static-source-filter-ignored") {
                 return true;
             }
-            let (mask, _) = crate::ce::cond::entry_arg(self.f, self.prog, slot, e);
-            if mask & crate::ce::part::static_cond::SOURCE_ALT_PAID != 0
+            if q.arg.0 & crate::ce::part::static_cond::SOURCE_ALT_PAID != 0
                 && self
                     .f
                     .slot_facts
@@ -58,7 +57,7 @@ impl Walk<'_, '_> {
         if gx_state::mutant::on("static-host-filter-ignored") {
             return true;
         }
-        let Some(g) = crate::ce::cond::entry_filter(self.f, self.prog, slot, e) else {
+        let Some(g) = q.filter else {
             return false;
         };
         let cx = super::Cx {

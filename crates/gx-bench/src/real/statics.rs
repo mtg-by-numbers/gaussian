@@ -86,6 +86,8 @@ pub struct Statics {
     /// The gate filters of `CONTROLS_AT_LEAST` counts that test one, by
     /// (card, printed index) (`Program::static_cond_filter`, CR 611.3a).
     gates: Vec<(u16, u8, gx_prog::filter::Filter)>,
+    /// The condition trees, by (card, printed index) (`Program::static_cond_tree`).
+    trees: Vec<(u16, u8, gx_compile::statics::CondTree)>,
     /// Every part of every static, in routine order.
     parts: Vec<Part>,
     /// Index into `parts` of each static's first part, one entry per static
@@ -212,6 +214,7 @@ impl Statics {
         let (mut any, mut hand_stack) = (false, false);
         let mut ascend_any = false;
         let mut gates = Vec::new();
+        let mut trees = Vec::new();
         let mut parts = Vec::new();
         let mut first = vec![0u32];
         for (k, r) in rows.iter().enumerate() {
@@ -260,6 +263,9 @@ impl Statics {
                 if let Some(f) = s.cond_filter {
                     gates.push((k as u16 + 1, i as u8, f));
                 }
+                if let Some(t) = &s.cond_tree {
+                    trees.push((k as u16 + 1, i as u8, (**t).clone()));
+                }
             }
             any |= !v.is_empty();
             by_card.push(v);
@@ -281,6 +287,7 @@ impl Statics {
             off_field: Vec::new(),
             count_status,
             gates,
+            trees,
             parts,
             first,
         })
@@ -385,6 +392,15 @@ impl Statics {
             .binary_search_by_key(&(card, i), |&(c, j, _)| (c, j))
             .ok()?;
         self.gates.get(at).map(|x| &x.2)
+    }
+
+    /// The condition tree of static `i` of card id `card` (`Program::static_cond_tree`).
+    pub fn cond_tree_of(&self, card: u16, i: u8) -> Option<static_cond::Compound<'_>> {
+        let at = self
+            .trees
+            .binary_search_by_key(&(card, i), |x| (x.0, x.1))
+            .ok()?;
+        self.trees.get(at).map(|x| x.2.compound())
     }
 
     /// Whether some counted P/T part counts untapped objects

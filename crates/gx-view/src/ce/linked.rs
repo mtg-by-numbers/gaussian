@@ -58,15 +58,9 @@ fn creature_card(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
     })
 }
 
-/// Whether the `LINKED_CREATURE_CARD` condition of printed static `idx` of
-/// source `src` holds: some card exiled with it under the static's link
-/// (its condition argument) is a creature card (CR 607.2a, 611.3a).
-pub(crate) fn entry_holds(f: &Facts<'_>, prog: &dyn Program, src: u32, idx: u8) -> bool {
-    let Some(slot) = f.slots.get(src as u16 as usize) else {
-        return false;
-    };
-    let (card, face) = super::statics::source_face(f, prog, slot, src as u16 as usize);
-    let (_, link) = prog.static_cond_arg(card, face, idx);
+/// Whether a `LINKED_CREATURE_CARD` condition of source `src` holds: some card exiled with it
+/// under `link`, the condition's argument, is a creature card (CR 607.2a, 611.3a).
+pub(crate) fn entry_holds(f: &Facts<'_>, prog: &dyn Program, src: u32, link: u8) -> bool {
     members(f, src, link).any(|(si, _)| creature_card(f, prog, si))
 }
 

@@ -1,0 +1,46 @@
+# A bonus that wants both a turn and a count of Mountains (CR 611.3a, 608.2c):
+# a real creature (Oracle id 20f3bc44-c7fa-4d5a-adb9-2dd1d2d66ffe) counts its Mountains
+# with four of them on its controller's turn, not with three, and not on another's turn.
+scenario a-condition-of-a-turn-and-a-count-needs-both
+cites 611.3a
+source cr-rule 611.3a
+seats 2
+format duel
+tag static layers oracle
+def "Ridge Runner" oracle 20f3bc44-c7fa-4d5a-adb9-2dd1d2d66ffe
+def "Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Ridge Runner" as @runner
+card p1 battlefield "Red Land" x 3
+card p1 graveyard "Red Land" as @last
+card p2 battlefield "Red Land" x 4
+card p1 library "Red Land" x 8
+card p2 library "Red Land" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @runner 0
+
+[actions]
+p1 op MOVE @last battlefield
+
+[expect]
+power @runner 4
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 upkeep
+
+[expect]
+power @runner 0
+
+[actions]
+p2 pass-to p1 upkeep
+
+[expect]
+power @runner 4

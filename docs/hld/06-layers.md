@@ -824,7 +824,25 @@ order (CR 613.8b), and a multi-part effect whose first part failed the count app
 slot: the first compares the controller's life total with `n`, the second compares it
 with `n` over the starting life total the seat facts record (`START_LIFE`,
 `gx_state::facts`, CR 611.3a, 119.1, 103.4), so both carry `FULL_WALK` and both re-walk
-`chars` when the seat's `LIFE` facet moves.
+`chars` when the seat's `LIFE` or `DESIGNATION` facet moves: they share one wake bit with
+`MAX_SPEED` (`SEAT_LIFE`).
+
+**A tree of conditions** (`COMPOUND`): "as long as it's your turn and you control four Mountains",
+"unless an opponent has ten or less life". The row's code says only that its condition is the tree
+`Program::static_cond_tree` gives: a `gx-prog::cond_tree::Tree` of "and", "or", "not" and "some
+player of a group", whose leaves are rows of the codes above with their argument and filter. The
+tree knows no code and allocates nothing; it has at most `MAX_NODES` (12) nodes and `MAX_DEPTH` (5)
+levels, and a larger one is refused as the card compiles (`engine:static tree size`).
+
+- **Where it is decided**: in the walk (`chars::scope::compound`), each leaf by the evaluator a
+  static of that code alone uses. A leaf decided at the build, or with no class, is refused by name
+  (`engine:static tree leaf ..`), and every part of the static sits in layer 6 or later, so what the
+  leaves read is final when the tree is asked (CR 613.1, 613.8) and no effect waits on it.
+- **What wakes it**: the wake bits of its leaves, recorded together by the build. A reader that
+  looks at entries by their code asks a tree's leaves instead (`ce::cond::any_code`).
+- **"Some player"**: the condition below is asked of each player of the group in turn, who stands as
+  its "you" (CR 109.5). The players are those in the game (CR 800.4a), so the tree also wakes when a
+  player leaves. A condition of the source or its host is refused there.
 
 ### Worked example: six effects on one creature
 
