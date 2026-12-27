@@ -63,7 +63,7 @@ fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
 }
 
 /// Lowered combat timing window (CR 506.8, 506.8a-506.8e, 506.8g), shared with `m1_t2`.
-pub(super) fn combat_window(c: &Value) -> Option<CombatWindow> {
+pub(in crate::lower) fn combat_window(c: &Value) -> Option<CombatWindow> {
     let win = |v: &Value, n: &str| kind(v) == Some("Window") && args(v).str() == Some(n);
     let own =
         |v: &Value| kind(v) == Some("PlayerIsActive") && kind(args(v)) == Some("AbilityController");

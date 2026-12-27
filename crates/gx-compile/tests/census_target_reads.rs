@@ -303,7 +303,7 @@ fn value(v: &Value, seen: &mut Seen) {
                 value(a, seen);
                 value(b, seen);
             }
-            Expr::Most(_, s) | Expr::Least(_, s) | Expr::Sum(_, s) | Expr::Distinct(s, _) | Expr::ManaSymbols(_, s) => {
+            Expr::Most(_, s) | Expr::Least(_, s) | Expr::Sum(_, s) | Expr::Distinct(s, _) | Expr::ManaSymbols(_, s) | Expr::LargestOfOneName(s) => {
                 obj_set(s, seen)
             }
             Expr::Players(p) => player_set(p, seen),

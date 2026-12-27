@@ -426,6 +426,11 @@ pub fn player_state(c: &Value) -> Option<Result<Cond, Refusal>> {
                 Cmp::Ge,
                 Num::Fixed(1),
             )),
+            // CR 503.1: it is the upkeep step of that player's turn.
+            (p, Some("InTheirUpkeep")) => Ok(Cond::All(vec![
+                Cond::ActivePlayerIs(p),
+                Cond::DuringStep(Step::Upkeep),
+            ])),
             // CR 505.1: it is that player's turn and a main phase.
             (p, Some("InTheirMainPhase")) => Ok(Cond::All(vec![
                 Cond::ActivePlayerIs(p),
