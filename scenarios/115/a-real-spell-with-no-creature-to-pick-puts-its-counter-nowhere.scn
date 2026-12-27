@@ -1,0 +1,32 @@
+# The counter goes on a creature the caster picks as the spell resolves (CR
+# 608.2d). With no creature of their own nothing is picked and the rest of the
+# spell still happens (CR 609.3): p1 gets no counter either. Real card: Oracle
+# id 8b50de69-121a-48c4-bd7c-c8858f35f6ed.
+scenario a-real-spell-with-no-creature-to-pick-puts-its-counter-nowhere
+cites 115.10a
+source cr-rule 115.10a
+seats 2
+format duel
+tag counters choice oracle
+def "Card A" oracle 8b50de69-121a-48c4-bd7c-c8858f35f6ed
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @spell
+mana p1 {3}{B}
+card p2 battlefield "Card B" as @dies
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target @dies
+p1 pass
+p2 pass
+
+[expect]
+zone @dies graveyard
+zone @spell graveyard
+events AddCounters 0
+count p1 stack 0

@@ -247,6 +247,49 @@ pub(super) fn tokens_for_each(a: &Value) -> Result<Vec<Effect>, Refusal> {
     Ok(batch(arms))
 }
 
+/// One counter put on a permanent the ability's controller picks as it
+/// resolves: no target (CR 608.2d), one pick of one battlefield set, then the
+/// counters on it. `Picked(u8::MAX)` is the pick just made, which the compiler
+/// forgets after the counters, so later picks keep their numbers. Another
+/// player choosing, "up to one" and targets keep the refusal.
+fn picked_put(a: &Value) -> Result<Vec<Effect>, Refusal> {
+    use gx_ir::filter::{PlayerRef, Zone};
+    let [p] = field(a, "placements").arr().unwrap_or(&[]) else {
+        return Err(shape("placements"));
+    };
+    let refused = || shape("counter selection");
+    let sel = field(p, "selection");
+    let count = field(sel, "count");
+    let n = count.get("AsManyAsCan").or_else(|| count.get("Exactly"));
+    let one = n.is_some_and(|n| kind(n) == Some("Constant") && args(n).int() == Some(1));
+    let rec = field(p, "recipients");
+    if !one
+        || kind(field(sel, "player")) != Some("AbilityController")
+        || kind(rec) != Some("Objects")
+    {
+        return Err(refused());
+    }
+    let set = super::super::filter::set(args(rec))?;
+    if !matches!(
+        set,
+        ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            ..
+        }
+    ) {
+        return Err(refused());
+    }
+    Ok(vec![
+        Effect::ChoosePermanent(PlayerRef::You, set),
+        Effect::AddCounters {
+            on: ObjSet::One(ObjRef::Picked(u8::MAX)),
+            counter: super::super::counter::object_kind(field(p, "kind"))?,
+            count: number(field(p, "amount"))?,
+        },
+    ])
+}
+
 /// Whether `v` is an object/player union to batch (excluding a 5+-target word
 /// gathered as one set by `gx-compile::routine::word`, CR 601.2c, 608.2b).
 fn is_union(v: &Value) -> bool {
@@ -314,6 +357,14 @@ pub(super) fn expand(op: &Value) -> Result<Vec<Effect>, Refusal> {
         Some("PutCounters") if field(a, "placements").arr().is_some_and(|p| p.len() > 1) => {
             placements(a)
         }
+        // CR 608.2d: "put a counter on a creature you control" (`picked_put`).
+        Some("PutCounters")
+            if field(a, "placements")
+                .arr()
+                .is_some_and(|p| matches!(p, [p] if !null(p.get("selection")))) =>
+        {
+            picked_put(a)
+        }
         Some("PutCounters") => {
             // A named counter this engine has an id for (CR 122.1, 122.1d) is
             // the M1 counter lane's; `None` keeps the `±1/±1` arm below.
@@ -323,9 +374,6 @@ pub(super) fn expand(op: &Value) -> Result<Vec<Effect>, Refusal> {
             let [p] = field(a, "placements").arr().unwrap_or(&[]) else {
                 return Err(shape("placements"));
             };
-            if !null(p.get("selection")) {
-                return Err(shape("counter selection"));
-            }
             let counter = counter(field(p, "kind"))?;
             let count = number(field(p, "amount"))?;
             let mut ons = Vec::new();
