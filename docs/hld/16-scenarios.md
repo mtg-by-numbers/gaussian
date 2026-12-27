@@ -1748,5 +1748,5 @@ builds with debug assertions only and only on the thread that asks for it.
 
 ![CR ledger status counts: dry engine at the old pin, and with the engine now](img/16-ledger.svg)
 
-With only the dry engine nothing follows (top row). With `CoreEngine` the newest evidence row shows <!--num ledger.follows-->1,884<!--/num--> `follows`, <!--num ledger.partial-->122<!--/num--> `partial`
-and <!--num ledger.not-impl-->525<!--/num--> `not-impl` of <!--num ledger.ids-->3,330<!--/num--> ids (`docs/hld/spec/evidence.json`, commit <!--num row.commit-->3dbe90d5e2d9<!--/num-->, <!--num row.date-->2026-12-23<!--/num-->).
+With only the dry engine nothing follows (top row). With `CoreEngine` the newest evidence row shows <!--num ledger.follows-->1,894<!--/num--> `follows`, <!--num ledger.partial-->120<!--/num--> `partial`
+and <!--num ledger.not-impl-->518<!--/num--> `not-impl` of <!--num ledger.ids-->3,330<!--/num--> ids (`docs/hld/spec/evidence.json`, commit <!--num row.commit-->409428b27457<!--/num-->, <!--num row.date-->2026-12-26<!--/num-->).
