@@ -257,14 +257,27 @@ pub(crate) fn conditional_all(
     Ok(recs)
 }
 
-/// Compiles `Casting::If(cond, rule)` into `rows`, chaining conjunctive
-/// reductions via [`flag::AND_NEXT`] (CR 601.2f, 118.7, 118.9).
+/// Compiles `Casting::If(cond, rule)` into `rows` (CR 601.2f, 118.7, 118.9):
+/// the packed record that holds its condition ([`packed_row`]), else one whose
+/// condition sits beside it (`castcond::row`), else the first one's refusal.
 pub(crate) fn conditional_row(
     cond: &Cond,
     rule: &Casting,
     st: &Subtypes,
     rows: &mut crate::casting::Rows,
     watches: Option<&mut Vec<gx_prog::spell::tally::Watch>>,
+) -> Result<(), Refusal> {
+    packed_row(cond, rule, st, rows)
+        .or_else(|e| crate::routine::m1p::castcond::row(cond, rule, st, rows, e))
+}
+
+/// The records that hold their condition themselves, chaining conjunctive
+/// reductions via [`flag::AND_NEXT`].
+fn packed_row(
+    cond: &Cond,
+    rule: &Casting,
+    st: &Subtypes,
+    rows: &mut crate::casting::Rows,
 ) -> Result<(), Refusal> {
     let recs = match (cond, rule) {
         (Cond::All(cs), Casting::ReduceSelf(_)) if cs.len() >= 2 => {

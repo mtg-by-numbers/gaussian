@@ -508,6 +508,7 @@ impl Row {
         for m in self.cost_mods.mods.iter().filter(|m| m.nth != 0) {
             all.compares(m.tally, i32::from(m.nth));
         }
+        self.casting.conds.iter().for_each(|(_, c)| all.row(c));
         all
     }
 

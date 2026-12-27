@@ -413,7 +413,11 @@ fn a_created_token_watch_is_its_own_edge() {
         Value::Fixed(2),
     ));
     b.effects.push(Effect::If {
-        cond: Cond::Compare(watched(WatchEdge::Entered, "Treasure"), Cmp::Ge, Value::Fixed(1)),
+        cond: Cond::Compare(
+            watched(WatchEdge::Entered, "Treasure"),
+            Cmp::Ge,
+            Value::Fixed(1),
+        ),
         then: Vec::new(),
         otherwise: Vec::new(),
     });
@@ -450,14 +454,22 @@ fn a_watch_over_every_player_or_the_opponents_reads_the_seats_sums() {
     );
     assert_eq!(
         row(ge(opps, 1)),
-        Ok(spell::turn_history(local | tally::ANY_OPPONENT, gxcmp::GE, 1))
+        Ok(spell::turn_history(
+            local | tally::ANY_OPPONENT,
+            gxcmp::GE,
+            1
+        ))
     );
     assert!(row(ge(opps, 2)).is_err());
     assert!(row(ge(PlayerSet::One(PlayerRef::You), 1)).is_err());
     let c = compile(&intervening(ge(PlayerSet::All, 1)), &st).expect("compiles");
     assert!(reads(&c, local | tally::EVERY_SEAT), "{:?}", c.ops);
     let c = compile(&branch(ge(opps, 2)), &st).expect("compiles");
-    assert!(reads(&c, local | tally::EVERY_SEAT) && reads(&c, local), "{:?}", c.ops);
+    assert!(
+        reads(&c, local | tally::EVERY_SEAT) && reads(&c, local),
+        "{:?}",
+        c.ops
+    );
     assert_eq!(c.watches.len(), 1);
 }
 
@@ -572,19 +584,52 @@ fn creates_token_triggers_compile_and_first_each_turn_gates_tally() {
     use gx_compile::layout::trigger_row;
     use gx_ir::ability::TriggerEvent as E;
     let (st, you) = (Subtypes::default(), PlayerSet::One(PlayerRef::You));
-    let gain = Body { effects: vec![Effect::GainLife(you, Value::Fixed(1))], ..Default::default() };
-    let plain = E::CreatesToken { players: you, objects: Filter::Token };
+    let gain = Body {
+        effects: vec![Effect::GainLife(you, Value::Fixed(1))],
+        ..Default::default()
+    };
+    let plain = E::CreatesToken {
+        players: you,
+        objects: Filter::Token,
+    };
     let r = trigger_row(&plain, &gain, &st).expect("plain");
-    assert_eq!((r.on, r.batch, r.tally.reads() & (1 << tally::TOKENS_CREATED)), (spell::On::CreatesToken, false, 0));
+    assert_eq!(
+        (
+            r.on,
+            r.batch,
+            r.tally.reads() & (1 << tally::TOKENS_CREATED)
+        ),
+        (spell::On::CreatesToken, false, 0)
+    );
     let first = E::NthEachTurn(Box::new(E::Batch(Box::new(plain.clone()))), 1);
     let r = trigger_row(&first, &gain, &st).expect("first");
-    assert_eq!((r.on, r.batch, r.cond), (spell::On::CreatesToken, true, spell::tally_nth(tally::TOKENS_CREATED, 1)));
+    assert_eq!(
+        (r.on, r.batch, r.cond),
+        (
+            spell::On::CreatesToken,
+            true,
+            spell::tally_nth(tally::TOKENS_CREATED, 1)
+        )
+    );
     assert_ne!(r.tally.reads() & (1 << tally::TOKENS_CREATED), 0);
-    let filtered = E::NthEachTurn(Box::new(E::CreatesToken { players: you, objects: Filter::Subtype("Blood".into()) }), 1);
+    let filtered = E::NthEachTurn(
+        Box::new(E::CreatesToken {
+            players: you,
+            objects: Filter::Subtype("Blood".into()),
+        }),
+        1,
+    );
     assert!(trigger_row(&filtered, &gain, &st).is_err());
     let second = E::NthEachTurn(Box::new(plain), 2);
     let r = trigger_row(&second, &gain, &st).expect("second");
-    assert_eq!((r.on, r.batch, r.cond), (spell::On::CreatesToken, false, spell::tally_nth(tally::TOKENS_CREATED, 2)));
+    assert_eq!(
+        (r.on, r.batch, r.cond),
+        (
+            spell::On::CreatesToken,
+            false,
+            spell::tally_nth(tally::TOKENS_CREATED, 2)
+        )
+    );
     assert_ne!(r.tally.reads() & (1 << tally::TOKENS_CREATED), 0);
 }
 
@@ -597,16 +642,27 @@ fn left_graveyard_history_compiles_with_gated_read_bit() {
     let e = Expr::TurnHistory(PlayerSet::One(PlayerRef::You), History::LeftGraveyard);
     let cond = Cond::Compare(Value::Expr(Box::new(e)), Cmp::Ge, Value::Fixed(1));
     let c = compile(&branch(cond.clone()), &st).expect("branch compiles");
-    assert!(reads(&c, tally::LEFT_GRAVEYARD) && c.tally.reads() & (1 << tally::LEFT_GRAVEYARD) != 0);
-    assert_eq!(trigger_cond(&intervening(cond.clone()), &st).expect("row"), spell::turn_history(tally::LEFT_GRAVEYARD, gxcmp::GE, 1));
+    assert!(
+        reads(&c, tally::LEFT_GRAVEYARD) && c.tally.reads() & (1 << tally::LEFT_GRAVEYARD) != 0
+    );
+    assert_eq!(
+        trigger_cond(&intervening(cond.clone()), &st).expect("row"),
+        spell::turn_history(tally::LEFT_GRAVEYARD, gxcmp::GE, 1)
+    );
     let card = Card {
         types: vec![gx_ir::filter::CardType::Instant],
-        abilities: vec![Ability::Casting(Box::new(Casting::If(Box::new(cond), Box::new(Casting::ReduceSelf(vec![(None, 2)])))))],
+        abilities: vec![Ability::Casting(Box::new(Casting::If(
+            Box::new(cond),
+            Box::new(Casting::ReduceSelf(vec![(None, 2)])),
+        )))],
         ..Default::default()
     };
     let compiled = gx_compile::layout::compile(&card, &st).expect("cost reduction compiles");
     assert_eq!(compiled.casting.records[0].subtype, tally::LEFT_GRAVEYARD);
-    assert_ne!(compiled.tally_clamp().reads() & (1 << tally::LEFT_GRAVEYARD), 0);
+    assert_ne!(
+        compiled.tally_clamp().reads() & (1 << tally::LEFT_GRAVEYARD),
+        0
+    );
 }
 
 /// CR 603.4, 500.4: `WatchedBy` and `TurnHistory` for `PlayerRef::EventSubject`
@@ -627,7 +683,8 @@ fn event_subject_watched_and_turn_history_compile_with_event_seat() {
         to: gx_ir::filter::Zone::Battlefield,
         objects: Filter::Type(gx_ir::filter::CardType::Land),
     };
-    let row = trigger_row(&ev, &intervening(cond), &st).expect("event-subject watch trigger compiles");
+    let row =
+        trigger_row(&ev, &intervening(cond), &st).expect("event-subject watch trigger compiles");
     assert_eq!(row.watches.len(), 1);
     assert_eq!(
         row.cond,
@@ -652,7 +709,10 @@ fn opponent_count_at_least_one_compiles_for_casting_cost() {
     let st = Subtypes::default();
     let rule = Casting::ReduceSelf(vec![(None, 2)]);
     let bf = |extra: Vec<Filter>| {
-        let mut xs = vec![Filter::Zone(Zone::Battlefield), Filter::Controller(Relation::You)];
+        let mut xs = vec![
+            Filter::Zone(Zone::Battlefield),
+            Filter::Controller(Relation::You),
+        ];
         xs.extend(extra);
         Cond::OpponentCount(Filter::AllOf(xs), Cmp::Ge, Value::Fixed(1))
     };
@@ -668,29 +728,29 @@ fn opponent_count_at_least_one_compiles_for_casting_cost() {
     .expect("opponent controls >= 1 green permanent compiles");
     assert_eq!(rows.records.len(), 1);
     assert_eq!(rows.records[0].at_least, 1);
-    let mut bad = Rows::default();
-    let n2 = Cond::OpponentCount(
-        Filter::AllOf(vec![
-            Filter::Zone(Zone::Battlefield),
-            Filter::Controller(Relation::You),
-            Filter::Colour(Colour::G),
-        ]),
-        Cmp::Ge,
-        Value::Fixed(2),
-    );
-    assert!(row(&Casting::If(Box::new(n2), Box::new(rule.clone())), &st, &mut bad).is_err());
-    let yard = Cond::OpponentCount(
-        Filter::AllOf(vec![Filter::Zone(Zone::Graveyard), Filter::Owner(Relation::You)]),
-        Cmp::Ge,
-        Value::Fixed(1),
-    );
-    assert!(row(&Casting::If(Box::new(yard), Box::new(rule.clone())), &st, &mut bad).is_err());
-    assert!(
+    // Two or more, and a zone or an owner no counted record reads: the
+    // condition stands beside a plain reduction instead.
+    let n2 = bf(vec![Filter::Colour(Colour::G)]);
+    let Cond::OpponentCount(of, cmp, _) = n2 else {
+        unreachable!()
+    };
+    let yard = Filter::AllOf(vec![
+        Filter::Zone(Zone::Graveyard),
+        Filter::Owner(Relation::You),
+    ]);
+    for k in [
+        Cond::OpponentCount(of, cmp, Value::Fixed(2)),
+        Cond::OpponentCount(yard, Cmp::Ge, Value::Fixed(1)),
+        bf(vec![Filter::Owner(Relation::You)]),
+    ] {
+        let mut rows = Rows::default();
         row(
-            &Casting::If(Box::new(bf(vec![Filter::Owner(Relation::You)])), Box::new(rule)),
+            &Casting::If(Box::new(k), Box::new(rule.clone())),
             &st,
-            &mut bad,
+            &mut rows,
         )
-        .is_err()
-    );
+        .expect("compiles beside the record");
+        assert_eq!(rows.records[0].at_least, 0);
+        assert_eq!(rows.conds.len(), 1);
+    }
 }

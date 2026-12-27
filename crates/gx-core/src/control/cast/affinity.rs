@@ -21,7 +21,8 @@
 
 use gx_prog::casting::{Casting, MAX_PER_FACE};
 use gx_prog::filter::{self as pf, FilterCx};
-use gx_prog::spell::Pips;
+use gx_prog::side;
+use gx_prog::spell::{Cond, Pips, cond};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -149,8 +150,82 @@ fn subtype_all_point(rec: &Casting) -> bool {
     rec.per_type() && gx_state::mutant::on("affinity-subtype-counts-all")
 }
 
+/// The condition beside record `rec` of face `face` of `card`, if it has one
+/// (`Program::cast_extra`; CR 601.2f). `rec` is a record of the program's own
+/// list or a copy of one that no other record equals.
+fn cond_of<'p>(prog: &'p dyn Program, (card, face): (u16, u8), rec: &Casting) -> Option<&'p Cond> {
+    if prog.side_flags() & side::flag(side::CAST_EXTRA) == 0 {
+        return None;
+    }
+    let records = prog.casting(card, face);
+    let at = records
+        .iter()
+        .position(|r| core::ptr::eq(r, rec))
+        .or_else(|| records.iter().position(|r| r == rec))?;
+    let extra = prog.cast_extra(card, face, u8::try_from(at).ok()?)?;
+    (extra.cond.kind != cond::NONE).then_some(&extra.cond)
+}
+
+/// Whether the condition beside record `rec` holds for `seat` casting the card
+/// in `slot`, true for a record with none: read with the caster as "you", as
+/// the spell is begun or its total cost determined (CR 601.2f, 601.3c).
+pub(super) fn extra_holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    card_face: (u16, u8),
+    rec: &Casting,
+) -> Result<bool, StepError> {
+    let prog = cx.env.derive.prog;
+    let Some(c) = cond_of(prog, card_face, rec) else {
+        return Ok(true);
+    };
+    cx.pull(ViewId::Chars)?;
+    let src = cx.g.regions().slots.get(usize::from(slot)).map_or(0, |s| {
+        ObjRef {
+            slot,
+            incarnation: s.incarnation,
+        }
+        .to_u32()
+    });
+    let v = cx.d.view();
+    Ok(crate::trigger::cond::holds_view(
+        cx.g, &v, prog, c, seat, src,
+    ))
+}
+
+/// Whether `rec` is a reduction with its condition beside it: no other reader
+/// of the records may count it.
+pub(super) fn conditioned(prog: &dyn Program, card_face: (u16, u8), rec: &Casting) -> bool {
+    cond_of(prog, card_face, rec).is_some()
+}
+
+/// Adds to `red` the pips of the face's reductions whose condition, beside the
+/// record, holds now (CR 601.2f, 118.7).
+pub(super) fn add_conditional<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    (card, face): (u16, u8),
+    red: &mut Pips,
+) -> Result<(), StepError> {
+    let prog = cx.env.derive.prog;
+    if prog.side_flags() & side::flag(side::CAST_EXTRA) == 0 {
+        return Ok(());
+    }
+    for rec in chars::casting_active(prog, card, face).filter(|c| c.reduces()) {
+        if conditioned(prog, (card, face), rec) && extra_holds(cx, (seat, slot), (card, face), rec)?
+        {
+            for (r, p) in red.iter_mut().zip(rec.pips) {
+                *r = r.saturating_add(p);
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Whether the condition of an alternative cost `rec` holds for `seat`
-/// casting the card in `slot` (CR 118.9, 601.2b, 702.137a): a battlefield
+/// casting the card in `slot` (CR 118.9, 601.2b, 702.137a): the one beside
+/// the record ([`extra_holds`]); else a battlefield
 /// count (`flag::ALTERNATIVE | flag::AT_LEAST`) reaches `rec.at_least`, or a
 /// this-turn tally (`flag::TALLY`, `rec.subtype` as tally id) reaches
 /// `rec.at_least`. A record with no condition holds with no walk.
@@ -158,9 +233,16 @@ pub(super) fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
+    card_face: (u16, u8),
     rec: &Casting,
 ) -> Result<bool, StepError> {
-    if !rec.at_least() || gx_state::mutant::on("alt-cost-condition-ignored") {
+    if gx_state::mutant::on("alt-cost-condition-ignored") {
+        return Ok(true);
+    }
+    if !extra_holds(cx, (seat, slot), card_face, rec)? {
+        return Ok(false);
+    }
+    if !rec.at_least() {
         return Ok(true);
     }
     if rec.tally() {

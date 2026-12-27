@@ -21,7 +21,7 @@ use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zo
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value};
 use gx_prog::casting::flag;
-use gx_prog::spell::GENERIC;
+use gx_prog::spell::{GENERIC, cond};
 
 /// The `{B}` lane of `Pips` (W U B R G C S generic).
 const B: usize = 2;
@@ -120,18 +120,21 @@ fn own_graveyard_count_is_a_from_yard_at_least_record() {
 }
 
 /// CR 601.2f, 102.2: one opponent's count as the cost is fixed is no counted
-/// record (they count the caster's, or every controller's): refused by name.
+/// record (they count the caster's, or every controller's): a plain reduction
+/// with the condition beside it.
 #[test]
-fn one_opponents_count_is_refused_by_name() {
+fn one_opponents_count_is_a_condition_beside_the_record() {
     let lands = Filter::AllOf(vec![
         Filter::Zone(Zone::Battlefield),
         Filter::Type(CardType::Land),
     ]);
     let k = Cond::OpponentCount(lands, Cmp::Ge, Value::Fixed(7));
-    assert_eq!(
-        compiled(k, one_less()).err().as_deref(),
-        Some("engine:conditional cast cost condition")
-    );
+    let casting = compiled(k, one_less()).expect("compiles").casting;
+    assert_eq!(casting.records[0].flags, flag::REDUCE);
+    let [(0, c)] = casting.conds.as_slice() else {
+        panic!("{:?}", casting.conds);
+    };
+    assert_eq!((c.kind, c.value), (cond::OPP_COUNT, 7));
 }
 
 #[test]
@@ -141,11 +144,13 @@ fn other_shapes_are_refused_by_name() {
         compiled(wizard(), Casting::Convoke).err().as_deref(),
         Some("engine:conditional cast cost rule")
     );
+    // "You control no Wizard" is a count below one, asked as the cost is fixed.
     let not = Cond::Not(Box::new(wizard()));
-    assert_eq!(
-        compiled(not, one_less()).err().as_deref(),
-        Some("engine:conditional cast cost condition")
-    );
+    let casting = compiled(not, one_less()).expect("compiles").casting;
+    let [(0, c)] = casting.conds.as_slice() else {
+        panic!("{:?}", casting.conds);
+    };
+    assert_eq!((c.kind, c.value), (cond::COUNT, 1));
     let zero = at_least(count(yours(Filter::Subtype("Wizard".into()))), 0);
     assert_eq!(
         compiled(zero, one_less()).err().as_deref(),
@@ -159,7 +164,8 @@ fn other_shapes_are_refused_by_name() {
         }))
     };
     let own = Some(PlayerSet::One(PlayerRef::You));
-    // A subtype, another player's and every graveyard stay refused.
+    // A subtype, another player's and every graveyard have no counted record:
+    // the condition is asked beside a plain reduction.
     for v in [
         yard(own, Filter::Subtype("Wizard".into())),
         yard(None, Filter::Type(CardType::Instant)),
@@ -168,29 +174,25 @@ fn other_shapes_are_refused_by_name() {
             Filter::Type(CardType::Instant),
         ),
     ] {
-        assert_eq!(
-            compiled(at_least(v, 1), one_less()).err().as_deref(),
-            Some("engine:conditional cast cost count")
-        );
+        let casting = compiled(at_least(v, 1), one_less())
+            .expect("compiles")
+            .casting;
+        assert_eq!(casting.records[0].flags, flag::REDUCE);
+        assert_eq!(casting.conds[0].1.kind, cond::COUNT);
     }
-    // Under an alternative cost the yard count refuses too.
-    let alt = pay_black();
-    assert_eq!(
-        compiled(at_least(yard(own, Filter::Type(CardType::Instant)), 1), alt)
-            .err()
-            .as_deref(),
-        Some("engine:conditional cast cost count")
-    );
-    // A count of another zone stays refused.
+    // The same beside an alternative cost, and for a count of another zone.
     let hand = Value::Count(Box::new(ObjSet::Zone {
         zone: Zone::Hand,
         players: None,
         filter: Filter::Type(CardType::Creature),
     }));
-    assert_eq!(
-        compiled(at_least(hand, 1), one_less()).err().as_deref(),
-        Some("engine:conditional cast cost count")
-    );
+    for (v, rule) in [
+        (yard(own, Filter::Type(CardType::Instant)), pay_black()),
+        (hand, one_less()),
+    ] {
+        let casting = compiled(at_least(v, 1), rule).expect("compiles").casting;
+        assert_eq!(casting.conds[0].1.kind, cond::COUNT);
+    }
 }
 
 /// An opponent's, a negated, an attacking and a two-type count keep the

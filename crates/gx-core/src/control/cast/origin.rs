@@ -683,6 +683,7 @@ pub(super) fn self_reduction(prog: &dyn gx_view::derive::Program, card: u16, fac
                 && !c.seat_counter()
                 && !c.tally()
                 && !c.by_value()
+                && !super::affinity::conditioned(prog, (card, face), c)
         }) {
             for (r, p) in red.iter_mut().zip(c.pips) {
                 *r = r.saturating_add(p);
@@ -763,6 +764,7 @@ pub(super) fn untargeted_reduction<
     for (r, p) in red.iter_mut().zip(aff) {
         *r = r.saturating_add(p);
     }
+    super::affinity::add_conditional(cx, seat, slot, (card, face), &mut red)?;
     Ok(red)
 }
 

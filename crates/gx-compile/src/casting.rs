@@ -41,6 +41,9 @@ pub struct Rows {
     /// kicker record (`prog::rider`), 0 for none (CR 702.109a, 702.152a,
     /// 702.27a), served by `Program::alt_rider`.
     pub rider: u8,
+    /// The records that count only while a condition holds, by their place in
+    /// `records` (CR 601.2f), served by `Program::cast_extra`.
+    pub conds: Vec<(u8, gx_prog::spell::Cond)>,
 }
 
 /// The [`Pips`] index of a coloured type: W U B R G C.
