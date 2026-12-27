@@ -49,6 +49,9 @@ pub(super) fn each_obj_ops(
             return mill_this_way::each_moved_ops(r.k, r.filter_or_any(), !alone, c, t, emit);
         }
     }
+    if let Some((reg, f)) = gathered(s, c, t)? {
+        return mill_this_way::each_in(reg, f.as_ref(), !alone, c, t, emit);
+    }
     match s {
         ObjSet::One(ObjRef::SourceBecame) => {
             each_obj_ops(&follow::source_became(t.became)?, opts, t, c, emit)
@@ -60,6 +63,38 @@ pub(super) fn each_obj_ops(
         ObjSet::Held if t.held => each_obj_ops(&ObjSet::EventGroup, opts, t, c, emit),
         set => each_zone_ops(set, alone, t, c, emit),
     }
+}
+
+/// A set no filter finds by a scan, put into a set register of its own first: the top cards
+/// of a library (CR 401.1) and the cards in exile linked to the source (CR 607.2a). The
+/// register and the test its members still have to pass; `None` for every other set.
+fn gathered(
+    s: &ObjSet,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<Option<(u8, Option<Filter>)>, Refusal> {
+    let linked = linked::picked_mapped(s);
+    if linked.is_none() && !matches!(s, ObjSet::Top(_)) {
+        return Ok(None);
+    }
+    if t.batched || t.found_live {
+        return Err("engine:gathered set in a batch".into());
+    }
+    let reg = sacrifice::free_set(t, "gathered set")?;
+    if let Some((link, f)) = linked {
+        t.lines.push(format!("LINKED_SET s{reg}, #{link}"));
+        return Ok(Some((reg, Some(f).filter(|f| *f != Filter::Any))));
+    }
+    if let ObjSet::Top(x) = s {
+        let mark = t.next;
+        let seat = player(&x.player, t)?;
+        let n = amount(&x.n, c, t)?;
+        c.library = true;
+        t.lines.push(format!("TAKE_TOP s{reg}, {seat}, {n}"));
+        c.regs = c.regs.max(t.next);
+        t.next = mark;
+    }
+    Ok(Some((reg, None)))
 }
 
 /// Emits the live-owner pre-check jump before a zone loop when needed.

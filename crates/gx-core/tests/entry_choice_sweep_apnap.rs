@@ -17,7 +17,8 @@ use gx_core::control::step::none_used;
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
 use gx_core::legal;
 use gx_core::replace::{MAX_ROWS, Rows, apnap_order};
-use gx_prog::enter::{Entry, flags};
+use gx_prog::chosen::kind;
+use gx_prog::enter::Entry;
 use gx_prog::subtype_kinds::ty;
 use gx_state::event::emit::CREATE_TOKEN;
 use gx_state::event::{EmitStore, Event, EventKind as K};
@@ -75,11 +76,11 @@ impl Program for Book {
     fn entry(&self, card: u16, _: u8) -> Entry {
         match card {
             FLAG => Entry {
-                flags: flags::CHOOSE_TYPE,
+                choose: [kind::TYPE, 0],
                 ..Entry::NONE
             },
             TINT => Entry {
-                flags: flags::CHOOSE_COLOUR,
+                choose: [kind::COLOUR, 0],
                 ..Entry::NONE
             },
             _ => Entry::NONE,

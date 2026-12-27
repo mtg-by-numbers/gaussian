@@ -171,6 +171,9 @@ impl Text<'_> {
             self.lines.push(format!("LOAD r{k}, r{i}"));
             self.copies[usize::from(i)] = k;
         }
+        if self.asof.filter_start() != 0 {
+            return Err("compile:filter controller after a change".into());
+        }
         let ctl = self.asof.start();
         for i in (0..8u8).filter(|i| ctl & (1 << i) != 0) {
             let k = self.reg()?;

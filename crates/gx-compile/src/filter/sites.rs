@@ -311,6 +311,13 @@ pub const SITES: &[Row] = &[
         fills: fills::REPLACEMENT,
         facts: &[Counters, Chosen, Mark],
     },
+    // The combat damage source of a row an effect makes (`ProgFilters::made_source`).
+    Row {
+        name: "combat damage source",
+        site: Site::Other,
+        fills: fills::COMBAT_SOURCE,
+        facts: &[Counters, Defender],
+    },
     // A replacement's departed damage source, a cost modifier's spell, a
     // play-from-the-top permission and a protection quality fill the entry
     // choice and nothing else (`fills::CHOICE`).

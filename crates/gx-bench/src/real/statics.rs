@@ -83,8 +83,6 @@ pub struct Statics {
     /// Some static's count or condition may read a hand or the stack
     /// (`Program::has_hand_stack_reads`).
     hand_stack: bool,
-    /// The program filters of scopes that need one, by (routine, part).
-    filters: Vec<(u16, u8, gx_prog::filter::Filter)>,
     /// The gate filters of `CONTROLS_AT_LEAST` counts that test one, by
     /// (card, printed index) (`Program::static_cond_filter`, CR 611.3a).
     gates: Vec<(u16, u8, gx_prog::filter::Filter)>,
@@ -213,7 +211,6 @@ impl Statics {
         let (mut conds_any, mut dynamic_any, mut unless_any) = (false, false, false);
         let (mut any, mut hand_stack) = (false, false);
         let mut ascend_any = false;
-        let mut filters = Vec::new();
         let mut gates = Vec::new();
         let mut parts = Vec::new();
         let mut first = vec![0u32];
@@ -229,12 +226,6 @@ impl Statics {
                         "{total} statics leave no room for routine ids below {END:#06x} (card {} is past it)",
                         k + 1
                     ));
-                }
-                // Routine ids ascend with (card, i), so the table is sorted.
-                for (k, p) in s.parts.iter().enumerate() {
-                    if let Some(f) = p.scope.prog {
-                        filters.push((routine as u16, k as u8, f));
-                    }
                 }
                 parts.extend(s.parts.iter().map(|p| part_of(p, k as u16 + 1)));
                 first.push(u32::try_from(parts.len()).map_err(|e| e.to_string())?);
@@ -289,7 +280,6 @@ impl Statics {
             ascend_any,
             off_field: Vec::new(),
             count_status,
-            filters,
             gates,
             parts,
             first,
@@ -397,27 +387,10 @@ impl Statics {
         self.gates.get(at).map(|x| &x.2)
     }
 
-    /// Whether some static's scope carries a program filter
-    /// (`Program::has_part_filters`): a fact of the table, so a program with
-    /// none keeps the layer walk on its five tests.
-    pub fn has_part_filters(&self) -> bool {
-        !self.filters.is_empty()
-    }
-
     /// Whether some counted P/T part counts untapped objects
     /// (`Program::has_count_status`, CR 110.5, 604.3).
     pub fn has_count_status(&self) -> bool {
         self.count_status
-    }
-
-    /// The program filter of part `part` of static routine `routine`
-    /// (`Program::part_filter`), by binary search of the sorted table.
-    pub fn part_filter(&self, routine: u16, part: u8) -> Option<&gx_prog::filter::Filter> {
-        let i = self
-            .filters
-            .binary_search_by_key(&(routine, part), |&(r, p, _)| (r, p))
-            .ok()?;
-        self.filters.get(i).map(|x| &x.2)
     }
 
     /// Part `part` of static routine `routine`: one read of the flat table.

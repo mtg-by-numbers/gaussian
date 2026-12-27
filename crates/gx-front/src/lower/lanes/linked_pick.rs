@@ -48,7 +48,7 @@ fn link(f: &Value) -> bool {
 
 /// The lowered set of `objects`: the linked set, narrowed by the other
 /// members of an `AllOf` beside the one link (CR 607.2a, 608.2d).
-fn linked_set(objects: &Value) -> Option<Result<ObjSet, Refusal>> {
+pub(super) fn linked_set(objects: &Value) -> Option<Result<ObjSet, Refusal>> {
     let f = exile_cards(objects)?;
     let linked = Filter::ExiledWith { link: 0 };
     let filter = if link(f) {

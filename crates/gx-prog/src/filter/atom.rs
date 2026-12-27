@@ -95,8 +95,11 @@ pub const ATTACKED_CONTROLLER_THIS_COMBAT: u8 = 19;
 /// Its controller is the defending player of the ability's source (CR 506.2,
 /// 506.3d): `EQ` is, `NE` is not. Read against
 /// [`FilterCx::defending`](super::FilterCx::defending); a source that is not
-/// attacking has none and matches nothing (`EQ` false, `NE` true).
+/// attacking has none and matches nothing (`EQ` false, `NE` true). `value` is 1, or
+/// [`OF_EVENT_OBJECT`] for the player the triggering event's attacker attacks (CR 508.5).
 pub const DEFENDING_PLAYER: u8 = 20;
+/// The `value` of a [`DEFENDING_PLAYER`] atom about the triggering event's object.
+pub const OF_EVENT_OBJECT: i16 = 2;
 /// Its controller is the player the triggering event names (CR 603.2,
 /// 603.2: "that player controls"): `EQ` is, `NE` is not. Read against
 /// [`FilterCx::event_player`](super::FilterCx::event_player); an ability with
@@ -186,14 +189,24 @@ pub const MELD_PARTNER: u8 = 37;
 /// The candidate is the object the triggering event names (CR 603.2, 608.2h):
 /// `EQ` is, `NE` is "other than" it. Reads [`Candidate::obj`](super::Candidate::obj)
 /// against [`FilterCx::event_object`](super::FilterCx::event_object); an ability
-/// with no such object matches nothing (`EQ` false, `NE` true).
+/// with no such object matches nothing (`EQ` false, `NE` true). `value` is 1, or
+/// [`BECAME`] for the object that one became in the zone it moved to (CR 400.7e).
 pub const EVENT_OBJECT: u8 = 38;
+/// The `value` of an [`EVENT_OBJECT`] atom about what the event's object became.
+pub const BECAME: i16 = 2;
 /// The candidate is controlled by the player chosen as earlier target `value`
 /// (`value < MAX_TARGET_REFS`; CR 109.4, 115.1, 115.3): `EQ` is, `NE` is not.
 /// Reads the candidate's controller signature bits against
 /// [`FilterCx::target_seats`](super::FilterCx::target_seats); a target that is
-/// not chosen or not a player matches nothing (`EQ` false, `NE` true).
+/// not chosen or not a player matches nothing (`EQ` false, `NE` true). The low byte
+/// of `value` names the target, past [`OF_OBJECT`].
 pub const CONTROLLER_TARGET_PLAYER: u8 = 39;
+/// The flag on a [`CONTROLLER_TARGET_PLAYER`] atom's `value`: the seat is the target's
+/// own, or the controller of a target that is an object, as it last existed once it
+/// left (CR 109.4, 115.4, 608.2h). The engine fills
+/// [`FilterCx::target_seats`](super::FilterCx::target_seats) for it; the test reads
+/// `value as u8`.
+pub const OF_OBJECT: i16 = 0x100;
 /// The candidate has the same name as the ability's source (CR 201.2a, 201.5):
 /// `EQ` shares it, `NE` does not. Reads
 /// [`Candidate::name`](super::Candidate::name) against
@@ -443,7 +456,7 @@ pub const ROWS: &[Row] = &[
     // CR 120.3, 603.10a: bit 54 on the candidate plus per-turn `DAMAGE_PAIR` row.
     row!(DEALT_DAMAGE_TO_EVENT_OBJECT, needs: n::MARK | n::EVENT_PLAYER, parts: p::DAMAGE, own: f::DESIGNATION | f::LINK, ctx: f::LINK),
     // CR 301.5, 303.4, 608.2h, 205.3m: attachment link and host creature types.
-    row!(HOST_REF, needs: n::SUBTYPES | n::ATTACHED, parts: p::HOST_REF, chars: cf::CHARS_SUBTYPES, own: f::ATTACH | f::CHARS_BASE | f::PHASING | f::ZONE),
+    row!(HOST_REF, needs: n::SUBTYPES | n::ATTACHED, parts: p::HOST_REF, chars: cf::CHARS_SUBTYPES | cf::CHARS_NAME, own: f::ATTACH | f::CHARS_BASE | f::PHASING | f::ZONE),
     row!(ATTACHED_TO_EVENT_OBJECT, needs: n::ATTACHED | n::EVENT_PLAYER, parts: p::EVENT_OBJECT, own: f::ATTACH),
     row!(TARGET_HOST, needs: n::TARGETS, parts: p::TARGETS, own: f::ATTACH),
     // CR 105.1, 105.2: the candidate's colours.
@@ -574,6 +587,9 @@ pub mod worn {
     /// A counter of any kind, an Equipment, or an Aura its controller
     /// controls (CR 700.9).
     pub const MODIFIED: u8 = 4;
+    /// An Aura the filter's "you" controls is attached (CR 303.4, 109.5). On the stack the
+    /// bit is `stack_fact::AIMS_AT_OTHER`'s, which no permanent has.
+    pub const YOUR_AURA: u8 = 8;
 }
 
 /// The `value` of an [`ARRIVED_THIS_TURN`] atom and the codes it reads

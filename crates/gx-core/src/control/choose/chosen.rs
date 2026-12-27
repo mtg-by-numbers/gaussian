@@ -28,7 +28,7 @@
 //!
 //! Cost: cold; runs only for a permanent whose entry asks for a choice.
 
-use gx_prog::subtype_kinds::ty;
+use gx_prog::chosen::{self, Question};
 use gx_state::event::{EmitStore, Event};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -36,10 +36,7 @@ use gx_state::store::ObjRef;
 use gx_view::derive::{Program, View};
 
 use super::{DEST, MAX, PICKED, REG, SEAT, SET, byte, has, kind};
-use crate::act::entering::chapter::READ_AHEAD_LINK;
-use crate::chosen::{
-    CHOSEN_COLOUR_LINK, CHOSEN_SIZE_LINK, CHOSEN_TYPE_LINK, CHOSEN_WORD_LINK, WORD_COUNT, colour,
-};
+use crate::chosen::CHOSEN_TYPE_LINK;
 use crate::control::{Ask, Ctx, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError};
 use crate::legal::operand::OBJECT_BASE;
 use crate::legal::{Sink, arg_of, class, class_of, code};
@@ -80,49 +77,47 @@ fn type_end(prog: &dyn Program) -> u16 {
     prog.subtype_id_end().min(crate::chosen::MARK_NONE)
 }
 
-/// Whether subtype id `id` is a creature type of `prog` (CR 205.3m, 205.3p:
-/// kindred types are creature types).
-fn is_type(prog: &dyn Program, id: u16) -> bool {
+/// Whether subtype id `id` belongs to one of the card types `of` in `prog`
+/// (CR 205.3m, 205.3p: kindred types are creature types).
+fn is_type(prog: &dyn Program, of: u16, id: u16) -> bool {
     id != 0
-        && (prog.subtype_types(id) & (ty::CREATURE | ty::KINDRED) != 0
+        && (prog.subtype_types(id) & of != 0
             || gx_state::mutant::on("type-choice-offers-any-subtype"))
 }
 
-/// Whether `prog` offers anything in the entry choice of `link`: a
-/// creature-type subtype (CR 205.3m), any colour (CR 105.1), or one of the two
-/// listed options of a word choice (CR 607.2f) or a size choice (CR 208.2b).
-pub(super) fn any_candidate(prog: &dyn Program, link: u16) -> bool {
-    if link == CHOSEN_COLOUR_LINK {
-        return colour::COUNT != 0;
-    }
-    if link == CHOSEN_WORD_LINK || link == CHOSEN_SIZE_LINK {
-        return WORD_COUNT > 0;
-    }
-    // CR 702.155b: a Saga with read ahead has a final chapter number of 1 or
-    // more (staging checks it), so 1 to that number is never empty.
-    if link == READ_AHEAD_LINK
-        || link == crate::chosen::RIOT_LINK
-        || link == crate::chosen::REVEAL_LINK
-        || link == crate::chosen::UNLEASH_LINK
-        || link == crate::chosen::ENTER_PRICE_LINK
-    {
-        return true;
-    }
-    (1..type_end(prog)).any(|id| is_type(prog, id))
+/// The values `ask` offers in `prog`, ascending: its options (CR 105.1,
+/// 607.2f, 208.2b), or the subtype ids of its card types (CR 205.3m).
+fn offers(prog: &dyn Program, ask: Question) -> impl Iterator<Item = u16> + '_ {
+    let (ids, of) = match ask {
+        Question::Subtype(of) => (1..type_end(prog), of),
+        Question::Colour | Question::Option(_) => (0..ask.options().unwrap_or(0), 0),
+    };
+    ids.filter(move |&id| of == 0 || is_type(prog, of, id))
 }
 
-/// Whether `idx` is a legal answer in the entry choice of `link`.
-fn legal(prog: &dyn Program, link: u16, idx: u32) -> bool {
-    let Ok(idx) = u16::try_from(idx) else {
-        return false;
-    };
-    if link == CHOSEN_COLOUR_LINK {
-        return u8::try_from(idx).is_ok_and(|i| i < colour::COUNT);
+/// Whether `prog` offers anything in the entry choice of `link`. One that is
+/// no kept value (riot, unleash, a price; read ahead, whose final chapter
+/// number is 1 or more, CR 702.155b) always does.
+pub(super) fn any_candidate(prog: &dyn Program, link: u16) -> bool {
+    match chosen::of_link(link).and_then(chosen::row) {
+        Some(r) => offers(prog, r.ask).next().is_some(),
+        None => true,
     }
-    if link == CHOSEN_WORD_LINK || link == CHOSEN_SIZE_LINK {
-        return u8::try_from(idx).is_ok_and(|i| i < WORD_COUNT);
+}
+
+/// The frame kind that poses `ask`.
+pub(crate) const fn frame_kind(ask: Question) -> u8 {
+    match ask {
+        Question::Subtype(_) => kind::TYPE,
+        Question::Colour => kind::COLOUR,
+        Question::Option(_) => kind::WORD,
     }
-    u32::from(idx) < u32::from(type_end(prog)) && is_type(prog, idx)
+}
+
+/// What a frame of kind `k` asks: the first kept value it poses.
+fn asked(k: u8) -> Option<Question> {
+    let mut asks = chosen::ROWS.iter().map(|r| r.ask);
+    asks.find(|&a| frame_kind(a) == k)
 }
 
 /// CR 614.1c: lists "copy nothing" and each permanent a pending copy choice offers; false if none.
@@ -171,25 +166,10 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         let _ = super::super::replace::hosts(cx, g, host, |h| sink.push(code(class::CHOOSE, h)));
         return;
     }
-    if k == kind::COLOUR {
-        let skip = excluded(cx, at).map(u32::from);
-        for i in (0..u32::from(colour::COUNT)).filter(|i| Some(*i) != skip) {
-            if !sink.push(code(class::CHOOSE, i)) {
-                return;
-            }
-        }
-        return;
-    }
-    if k == kind::WORD {
-        for i in 0..u32::from(WORD_COUNT) {
-            if !sink.push(code(class::CHOOSE, i)) {
-                return;
-            }
-        }
-        return;
-    }
-    for id in 1..type_end(prog) {
-        if is_type(prog, id) && !sink.push(code(class::CHOOSE, u32::from(id))) {
+    let Some(ask) = asked(k) else { return };
+    let skip = excluded(cx, at).map(u16::from);
+    for i in offers(prog, ask).filter(|&i| Some(i) != skip) {
+        if !sink.push(code(class::CHOOSE, u32::from(i))) {
             return;
         }
     }
@@ -361,26 +341,16 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         cx.set(at + SET, 4, u64::from(want))?;
         return cx.set(at + PICKED, 1, 1);
     }
-    let link = mark_link(byte(cx.g, at + super::CKIND) & 0x0f);
+    let prog = cx.env.derive.prog;
+    let ask = asked(byte(cx.g, at + super::CKIND) & 0x0f);
     if class_of(action) != class::CHOOSE
-        || !legal(cx.env.derive.prog, link, arg_of(action))
+        || !ask.is_some_and(|a| offers(prog, a).any(|i| u32::from(i) == arg_of(action)))
         || excluded(cx, at).is_some_and(|x| u32::from(x) == arg_of(action))
     {
         return Err(StepError::OutOfRange);
     }
     cx.set(at + SET, 4, u64::from(arg_of(action)))?;
     cx.set(at + PICKED, 1, 1)
-}
-
-/// The mark link the entry choice of kind `k` writes.
-const fn mark_link(k: u8) -> u16 {
-    if k == kind::COLOUR {
-        CHOSEN_COLOUR_LINK
-    } else if k == kind::WORD {
-        CHOSEN_WORD_LINK
-    } else {
-        CHOSEN_TYPE_LINK
-    }
 }
 
 /// The entry-choice `Choose` frame's handler: the chooser's decision, then
@@ -443,7 +413,7 @@ fn resolving<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let obj = if gx_state::mutant::on("resolving-choice-first-sticks") {
         let src = stack_source(cx, obj);
         if src != 0 {
-            if crate::chosen::marks(cx.g, src).ty != 0 {
+            if crate::chosen::marks(cx.g, src).ty() != 0 {
                 return Ok(());
             }
             src

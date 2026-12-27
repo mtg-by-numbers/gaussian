@@ -19,6 +19,7 @@ macro_rules! files {
 files! {
     atom_rows = "atom_rows.rs",
     attached_to_atom = "attached_to_atom.rs",
+    chosen_kinds = "chosen_kinds.rs",
     counter_atom = "counter_atom.rs",
     declared_atom = "declared_atom.rs",
     family_atom = "family_atom.rs",

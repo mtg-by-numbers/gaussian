@@ -10,8 +10,8 @@ use gx_front::lower::ability::{self, ability as lower_ability};
 use gx_front::lower::index::Index;
 use gx_front::ogram::{self, Release};
 use gx_ir::ability::Ability;
-use gx_ir::effect::Effect;
-use gx_ir::filter::{CardType, Colour, Filter, ObjSet, PlayerRef, Zone};
+use gx_ir::effect::{Destination, Effect};
+use gx_ir::filter::{CardType, Colour, Filter, ObjSet, PlayerRef, Top, Zone};
 use gx_ir::library::Library;
 use gx_ir::players::{ForEach, Seats};
 use gx_ir::value::Value as Num;
@@ -181,20 +181,14 @@ fn exile_top_inside_for_each_player_and_this_way_count() {
 fn unsupported_take_shapes_stay_refused() {
     let any = r#"{"kind":"Any"}"#;
     let land = r#"{"kind":"CardType","args":"Land"}"#;
-    let hand = r#"{"OwnersHand":{"arrival":{"counters":[],"states":[]}}}"#;
     let one = k_const(1);
     let neg = k_const(-1);
 
     for (label, v, want) in [
         (
-            "face down",
-            take_move("Top", &one, "Library", "Card", any, YOU, EXILE_FACE_DOWN),
-            "ObjectSet::Take",
-        ),
-        (
             "exile state",
             take_move("Top", &one, "Library", "Card", any, YOU, EXILE_WITH_STATE),
-            "ObjectSet::Take",
+            "shape:arrival",
         ),
         (
             "from bottom",
@@ -209,11 +203,6 @@ fn unsupported_take_shapes_stay_refused() {
         (
             "filtered take",
             take_move("Top", &one, "Library", "Card", land, YOU, EXILE_FACE_UP),
-            "ObjectSet::Take",
-        ),
-        (
-            "to hand",
-            take_move("Top", &one, "Library", "Card", any, YOU, hand),
             "ObjectSet::Take",
         ),
         (
@@ -233,6 +222,28 @@ fn unsupported_take_shapes_stay_refused() {
             "case {label}"
         );
     }
+}
+
+/// CR 401.1, 406.3: the same cards exiled face down, and the top cards as a set for any other
+/// move.
+#[test]
+fn face_down_exile_and_other_moves_of_the_top_lower() {
+    let one = k_const(1);
+    let any = r#"{"kind":"Any"}"#;
+    let down = take_move("Top", &one, "Library", "Card", any, YOU, EXILE_FACE_DOWN);
+    let want = Library::ExileTopFaceDown {
+        player: PlayerRef::You,
+        n: Num::Fixed(1),
+    };
+    assert_eq!(ability::effect(&down), Ok(Effect::Library(Box::new(want))));
+    let hand = r#"{"OwnersHand":{"arrival":{"counters":[],"states":[]}}}"#;
+    let hand = take_move("Top", &one, "Library", "Card", any, YOU, hand);
+    let top = Top {
+        player: PlayerRef::You,
+        n: Num::Fixed(1),
+    };
+    let want = Effect::Move(ObjSet::Top(Box::new(top)), Destination::Hand);
+    assert_eq!(ability::effect(&hand), Ok(want));
 }
 
 /// CR 401.1, 406.1, 406.2, 608.2c: real pool cards spanning targeted,

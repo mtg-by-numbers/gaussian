@@ -303,10 +303,12 @@ pub(crate) fn row_with_watches(
         | Casting::JumpStart
         | Casting::Escape(_)
         | Casting::YardCost(_)
+        | Casting::Mayhem(_)
         | Casting::DashRider
         | Casting::BlitzRider
         | Casting::BuybackRider
-        | Casting::WarpRider => {
+        | Casting::WarpRider
+        | Casting::SneakRider => {
             return pushed(x, st, rows);
         }
         // CR 601.2b, 118.9: one card offers one alternative cost.
@@ -369,7 +371,8 @@ fn pushed(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         Casting::Retrace => yard::retrace(rows),
         Casting::JumpStart => yard::jump_start(rows),
         Casting::Escape(c) => yard::escape(c, st, rows),
-        Casting::YardCost(c) => yard::yard_cost(c, st, rows),
+        Casting::YardCost(c) => yard::yard_cost(c, st, rows, false),
+        Casting::Mayhem(c) => yard::yard_cost(c, st, rows, true),
         _ => rider(x, rows),
     }
 }
@@ -444,7 +447,7 @@ fn only_alternative_mana(m: &[(Option<Mana>, u8)], rows: &Rows) -> Result<prog::
     })
 }
 
-/// Dash's or blitz's rider `x` on the face's one alternative cost (CR
+/// The rider `x` (dash's, blitz's, warp's or sneak's) on the face's one alternative cost (CR
 /// 702.109a, 702.152a): a face with no alternative cost yet, or with a rider
 /// already, refuses `engine:alt rider`. Buyback's goes to [`buyback`].
 fn rider(x: &Casting, rows: &mut Rows) -> Result<(), Refusal> {
@@ -457,6 +460,7 @@ fn rider(x: &Casting, rows: &mut Rows) -> Result<(), Refusal> {
     rows.rider = match x {
         Casting::DashRider => prog::rider::DASH,
         Casting::BlitzRider => prog::rider::BLITZ,
+        Casting::SneakRider => prog::rider::SNEAK,
         _ => prog::rider::WARP,
     };
     Ok(())

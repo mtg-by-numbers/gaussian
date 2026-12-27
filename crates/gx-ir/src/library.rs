@@ -624,4 +624,13 @@ pub enum Library {
     // SIGN: #7300, appended
     /// One search of several zones of a player (CR 701.23a): see [`SearchZones`].
     SearchZones(Box<SearchZones>),
+    // fam-objects: appended last.
+    /// [`Library::ExileTop`], the cards face down: no player may look at them until an effect
+    /// says so (CR 406.3).
+    ExileTopFaceDown {
+        /// Whose library.
+        player: PlayerRef,
+        /// How many cards from the top.
+        n: Value,
+    },
 }

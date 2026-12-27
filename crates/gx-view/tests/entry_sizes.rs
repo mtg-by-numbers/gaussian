@@ -15,7 +15,7 @@ use gx_state::scratch::n4::Scratch;
 use gx_state::store::n4;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::ce::part::{Face, Part, Program, Static};
-use gx_view::chars::{self, chosen::CHOSEN_SIZE_LINK};
+use gx_view::chars;
 use gx_view::derive::{self, Buffer, ViewId};
 
 /// Card 1 is a 2/2 creature that may enter as a 1/1 or a 5/5 when `sizes`.
@@ -79,7 +79,7 @@ fn walk(sizes: bool) -> (i16, u32) {
         slot: 1,
         incarnation: g.slots[1].incarnation,
     };
-    let choice = u32::from(CHOSEN_SIZE_LINK) | 1 << 16;
+    let choice = u32::from(gx_prog::chosen::link(gx_prog::chosen::kind::SIZE)) | 1 << 16;
     let link = Event::new(K::LinkSet, 0).with_a(who.to_u32());
     em(&mut g, link.with_b(choice));
     derive::pull(&*g, &mut *d, &p, &mut *w, ViewId::Chars).expect("chars");

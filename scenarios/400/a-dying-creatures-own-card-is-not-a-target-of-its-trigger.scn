@@ -1,0 +1,46 @@
+# Four seats. A real creature (Oracle id 90dd050d-f58d-4590-9fc7-af624ee4a13f)
+# returns up to one creature card with lesser toughness than a creature of p1 that
+# died, other than the card it became. The creature that died had a +1/+1 counter, so
+# its card in the graveyard has lesser toughness than it had (CR 608.2h), but that
+# card is the new object the trigger names (CR 400.7e): with no other card no target
+# is asked for. The next death finds the first card there; p2's is not offered.
+scenario a-dying-creatures-own-card-is-not-a-target-of-its-trigger
+cites 400.7e
+source cr-rule 400.7e
+seats 4
+format commander
+tag trigger graveyard oracle multiplayer
+engine-only "the deaths are ops: the target the trigger offers is the fact, and a removal spell would only add its cast"
+def "Stand-in Warden" oracle 90dd050d-f58d-4590-9fc7-af624ee4a13f
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Warden" as @warden
+card p1 battlefield "Moss Bear" as @dead counter +1/+1 1
+card p1 battlefield "Moss Bear" as @next counter +1/+1 1
+card p2 graveyard "Moss Bear" as @two
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+
+[actions]
+p1 op DESTROY @dead
+
+[expect]
+decision p1 priority
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op DESTROY @next
+
+[expect]
+decision p1 choose
+not-offered target @two
+zone @dead graveyard
+zone @next graveyard

@@ -98,8 +98,7 @@ fn nth_count(test: &Value) -> Result<u8, Refusal> {
 
 /// "The Nth time this turn" around an event (CR 603.2): the engine counts
 /// draws card by card (CR 121.2) for one player or several, spells cast per
-/// player (CR 601.2) unfiltered, as "not a creature" or as "an instant or a
-/// sorcery" (CR 205.2a), life lost (CR 119.3, a first time only) and gained (CR 119.9, the
+/// player (CR 601.2) of any kind the compile path counts, life lost (CR 119.3, a first time only) and gained (CR 119.9, the
 /// controller's), and the source's own first attack of the
 /// turn (CR 508.1); any other event refuses.
 fn nth(ev: TriggerEvent, n: u8) -> Result<TriggerEvent, Refusal> {
@@ -119,7 +118,7 @@ fn nth(ev: TriggerEvent, n: u8) -> Result<TriggerEvent, Refusal> {
             spells: Filter::Not(_),
             ..
         } if n == 1 => return Err(shape("nth each turn: of a turn or of each player")),
-        TriggerEvent::Cast { spells, .. } if counted_spells(spells) => {}
+        TriggerEvent::Cast { .. } => {}
         // CR 111.2, 603.2: "the Nth time you create a token each turn" is
         // counted by the seat's tokens-created tally, one per token (any
         // token only); "one or more tokens" has only a first time.
@@ -138,22 +137,6 @@ fn nth(ev: TriggerEvent, n: u8) -> Result<TriggerEvent, Refusal> {
         _ => return Err(shape("nth each turn")),
     }
     Ok(TriggerEvent::NthEachTurn(Box::new(ev), n))
-}
-
-/// The spell kinds the seat's cast tallies count (CR 601.2i, 205.2a): any,
-/// "not a creature" and "an instant or a sorcery"; another kind has no tally.
-fn counted_spells(f: &Filter) -> bool {
-    use gx_ir::filter::CardType as T;
-    match f {
-        Filter::Any => true,
-        Filter::Not(x) => **x == Filter::Type(T::Creature),
-        Filter::AnyOf(xs) => matches!(
-            xs.as_slice(),
-            [Filter::Type(T::Instant), Filter::Type(T::Sorcery)]
-                | [Filter::Type(T::Sorcery), Filter::Type(T::Instant)]
-        ),
-        _ => false,
-    }
 }
 
 /// An `NthEachTurn` event `a`: the Nth occurrence of its inner event, except

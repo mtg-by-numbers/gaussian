@@ -15,6 +15,11 @@ use gx_view::ce::part::layout as L;
 const FOR_NOTHING: u32 = 701_600;
 const FOR_ITS_COST: u32 = 701_591;
 
+/// The mode numbers a fixture gives a card with web-slinging cast for its mana
+/// cost and for its web-slinging cost (CR 702.188a).
+const WEB_PRINTED: u32 = 7_021_881;
+const WEB_SLUNG: u32 = 7_021_882;
+
 /// How the fixture says the cast is paid, where a rule offers a choice of it,
 /// and the modes left for the spell itself.
 fn paid_how(modes: &[u32]) -> (Option<u32>, &[u32]) {
@@ -56,6 +61,7 @@ fn plan(i: CastInfo, ms: &[u32]) -> (u8, u8, &[u32], Option<bool>) {
     let (afm, gy, alt) = (fl & 1 != 0, fl & 2 != 0, fl & 4 != 0);
     let one = (ms.len() == 1).then(|| ms[0]);
     match (lay, one) {
+        (_, Some(m @ (WEB_PRINTED | WEB_SLUNG))) if alt => (0, 0, &[], Some(m == WEB_SLUNG)),
         (L::BESTOW, Some(2)) => (1, 0, &[], None),
         (L::ADVENTURE | L::OMEN, Some(2)) => (1, 3, &[], None),
         (L::PROTOTYPE, Some(2)) => (1, 4, &[], None),

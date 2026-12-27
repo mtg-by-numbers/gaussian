@@ -139,7 +139,9 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
             }
             at.iter().for_each(|p| player_ref(*p, seen));
         }
-        Library::ExilePlayable { player, n, .. } | Library::ExileTop { player, n } => {
+        Library::ExilePlayable { player, n, .. }
+        | Library::ExileTop { player, n }
+        | Library::ExileTopFaceDown { player, n } => {
             player_ref(*player, seen);
             value(n, seen);
         }

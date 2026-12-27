@@ -100,7 +100,11 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         Filter::BlockedBy(_) => return Err(atom("blocked by")),
         Filter::BlockingObject(_) => return Err(atom("blocking an object")),
         // CR 700.9: a static's scope does not read the attachment chain yet.
-        Filter::Modified | Filter::Equipped | Filter::Enchanted | Filter::IsAttached => {
+        Filter::Modified
+        | Filter::Equipped
+        | Filter::Enchanted
+        | Filter::HasAttached(_)
+        | Filter::IsAttached => {
             return Err(atom("attachment state"));
         }
         // CR 702.51a: a face fact the scope walk does not read.

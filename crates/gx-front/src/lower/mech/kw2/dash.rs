@@ -1,4 +1,4 @@
-//! Dash (CR 702.109a), blitz (CR 702.152a) and warp (CR 702.185a): an
+//! Dash (CR 702.109a), blitz (CR 702.152a), warp (CR 702.185a) and sneak (CR 702.190a): an
 //! alternative cost with a rider on the permanent the spell becomes.
 //!
 //! CR 702.109a: "Dash [cost]" means an alternative cost to cast the spell; if
@@ -7,7 +7,8 @@
 //! instead of the return, and a draw when it dies. CR 702.185a: warp is offered only from
 //! the hand, grants no haste, and exiles the permanent at the beginning of
 //! the next end step with permission for its owner to cast it from exile on
-//! a later turn.
+//! a later turn. CR 702.190a-b: sneak is paid with the return of an unblocked creature in the
+//! declare blockers step, and the permanent enters tapped and attacking.
 //!
 //! One printed ability lowers to the alternative cost
 //! (`Casting::AlternativeCost`, by `lower::casting::alternative`, so a cost
@@ -20,18 +21,19 @@
 //! trigger reads the permanent as it last existed, CR 603.10a). The wrong
 //! compiles (`cr_compile_kw2b`) drop the rider or the draw trigger.
 
+use super::super::kw3::beam::with_return;
 use super::super::{Refusal, args, kind, null};
 use crate::json::Value;
 use crate::toggle;
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::casting::Casting;
-use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Zone};
+use gx_ir::effect::{Body, Destination, Effect};
+use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::Value as Num;
 
 /// The mechanic names this module lowers.
-pub const NAMES: [&str; 3] = ["Dash", "Blitz", "Warp"];
+pub const NAMES: [&str; 4] = ["Dash", "Blitz", "Warp", "Sneak"];
 
 /// The abilities a printed dash or blitz ability `a` lowers to, or `None`
 /// when `a` is neither. A cost the alternative-cost family refuses, or an
@@ -50,6 +52,19 @@ pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
     let refused = || Some(Err(format!("engine:mechanic {name}")));
     if !null(x.get("amount")) || !null(x.get("filter")) {
         return refused();
+    }
+    if name == "Sneak" {
+        // CR 509.1h, 702.190a: an unblocked creature the caster controls goes back.
+        let unblocked = Filter::AllOf(vec![
+            Filter::Type(CardType::Creature),
+            Filter::Attacking,
+            Filter::Unblocked,
+        ]);
+        return Some(with_return(x, name, unblocked, Destination::Hand).map(|c| {
+            [Casting::AlternativeCost(Box::new(c)), Casting::SneakRider]
+                .map(|c| Ability::Casting(Box::new(c)))
+                .into()
+        }));
     }
     let Some(cost) = x.get("cost").filter(|c| !c.is_null()) else {
         return refused();

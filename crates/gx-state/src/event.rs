@@ -100,7 +100,7 @@ pub mod tally {
     /// writes only `CREATURES_DIED` and `NONLAND_ENTERED`.
     pub const FIRST: usize = 8;
     /// The first `HISTORY` id (combat and `Act` history).
-    pub const HISTORY_FROM: usize = 48;
+    pub const HISTORY_FROM: usize = 60;
     /// Ids per seat.
     pub const COUNT: usize = 64;
 

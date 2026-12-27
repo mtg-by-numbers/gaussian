@@ -102,6 +102,7 @@ files! {
     real_sac_mana = "real_sac_mana.rs",
     real_sac_payment_taken = "real_sac_payment_taken.rs",
     real_saga = "real_saga.rs",
+    real_side = "real_side.rs",
     real_split = "real_split.rs",
     real_split_mechs = "real_split_mechs.rs",
     real_static_conds = "real_static_conds.rs",

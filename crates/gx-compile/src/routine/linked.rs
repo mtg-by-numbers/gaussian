@@ -20,9 +20,9 @@ use std::cell::Cell;
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
 use gx_ir::cost::CostPart;
-use gx_ir::effect::{Destination, Effect};
+use gx_ir::effect::{Body, Destination, Effect};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
-use gx_ir::library::{Chosen, Library};
+use gx_ir::library::Library;
 use gx_ir::statics::StaticCond;
 
 pub(crate) mod partner;
@@ -131,11 +131,37 @@ impl Drop for Face {
 
 /// Marks `c`'s first linked-exile reader's link as the face's, for the
 /// exiles compiled while the guard lives.
-pub(crate) fn face(c: &Card) -> Face {
-    Face {
+pub(crate) fn face(c: &Card) -> Result<Face, Refusal> {
+    refuse_hidden_pick(c)?;
+    Ok(Face {
         link: FACE.replace(card_link(c.abilities.iter())),
         _partner: partner::hold(c),
+    })
+}
+
+/// The body of a spell, an activated or a triggered ability.
+fn body(a: &Ability) -> Option<&Body> {
+    match a {
+        Ability::Spell(b)
+        | Ability::Activated { body: b, .. }
+        | Ability::Triggered { body: b, .. } => Some(b),
+        _ => None,
     }
+}
+
+/// Refuses a pick among the linked cards on a face that exiles cards face down, which no player
+/// may look at: such a card is chosen at random (CR 406.4), and the pick list would offer each.
+fn refuse_hidden_pick(c: &Card) -> Result<(), Refusal> {
+    let any = |f: fn(&Effect) -> bool| {
+        let mut bodies = c.abilities.iter().filter_map(body);
+        bodies.any(|b| crate::walk::all(&b.effects).into_iter().any(f))
+    };
+    let hides = |e: &Effect| matches!(e, Effect::Library(l) if matches!(**l, Library::ExileTopFaceDown { .. }));
+    let picks = |e: &Effect| matches!(e, Effect::ChooseCards(x) if picked(&x.set).is_some());
+    if any(hides) && any(picks) {
+        return Err("engine:pick among cards exiled face down".into());
+    }
+    Ok(())
 }
 
 /// Refuses a `PAY_COST` payment that exiles beside a reader of "the exiled card"
@@ -158,6 +184,15 @@ pub(super) fn refuse_paid_exile(parts: &[CostPart]) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// Refuses an exile that writes no link on a face that reads "the exiled card" (CR 607.2a):
+/// a replacement's own exile ("exile it instead") and one until the source leaves.
+pub(super) fn refuse_unlinked(what: &str) -> Result<(), Refusal> {
+    match face_link() {
+        Some(_) => Err(format!("engine:linked exile of {what}")),
+        None => Ok(()),
+    }
+}
+
 /// The link of the face currently being compiled, when it holds a reader.
 pub(super) fn face_link() -> Option<u8> {
     FACE.get()
@@ -172,27 +207,16 @@ fn card_link<'a>(abilities: impl Iterator<Item = &'a Ability>) -> Option<u8> {
         {
             return Some(n);
         }
-        let body = match a {
-            Ability::Spell(b) | Ability::Activated { body: b, .. } => b,
-            Ability::Triggered { body: b, .. } => b,
-            _ => return None,
-        };
-        crate::walk::all(&body.effects)
-            .into_iter()
-            .find_map(|e| match e {
-                Effect::Move(s, _) => reader(s),
-                // CR 607.2a: a pick among the cards exiled with this reads them too.
-                Effect::ChooseCards(x) => picked(&x.set).map(|(link, _)| link),
-                Effect::Library(b) => match &**b {
-                    Library::Put {
-                        from: Chosen::Set(s),
-                        ..
-                    } => reader(s),
-                    Library::MayPlayLinked { link, .. } => Some(*link),
-                    _ => None,
-                },
+        let body = body(a)?;
+        let play = |e: &Effect| match e {
+            Effect::Library(b) => match **b {
+                Library::MayPlayLinked { link, .. } => Some(link),
                 _ => None,
-            })
+            },
+            _ => None,
+        };
+        let all = crate::walk::all(&body.effects);
+        super::targets::linked(&body.effects).or_else(|| all.into_iter().find_map(play))
     })
 }
 
@@ -283,7 +307,8 @@ fn read(
 }
 
 /// "Exile target card" on a face that reads link `link`: the exile, then the
-/// link row of the card it made (the register `EXILE` leaves it in).
+/// link row of the card it made (the register `EXILE` leaves it in). Any other
+/// object or set is exiled as one set, which [`moved`] links.
 fn write(
     s: &ObjSet,
     link: u8,
@@ -291,12 +316,12 @@ fn write(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let ObjSet::One(ObjRef::Target(i)) = s else {
-        return Err("engine:linked exile of this object".into());
-    };
     if alone {
         return Err("engine:linked exile in a batch".into());
     }
+    let ObjSet::One(ObjRef::Target(i)) = s else {
+        return super::sacrifice::move_this_way(s, Destination::Exile, c, t);
+    };
     super::each_obj(s, alone, true, t, c, |o| format!("EXILE {o}"))?;
     t.lines.push(format!("LINK r{i}, #{link}"));
     Ok(())

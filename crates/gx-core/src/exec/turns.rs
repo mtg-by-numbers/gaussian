@@ -373,77 +373,6 @@ impl Exec<'_> {
         Ok(())
     }
 
-    /// The zone, status, controller and card types of slot `si`.
-    /// Caller pulled `ViewId::Chars`.
-    fn look<G: EmitStore + Source>(&self, g: &mut G, d: &G::Derived, si: usize) -> Look
-    where
-        G::Derived: Buffer,
-    {
-        let n = g.regions().n;
-        let (zn, status, protector) = g.regions().slots.get(si).map_or((u8::MAX, 0, None), |s| {
-            (
-                s.zone,
-                s.status,
-                gx_state::event::emit::protector_of(s.cmdr),
-            )
-        });
-        let e = gx_view::chars::get(&d.view(), si);
-        Look {
-            on_battlefield: zn == zone::battlefield(n),
-            status,
-            controller: e.as_ref().map_or(u8::MAX, |e| e.controller()),
-            protector,
-            types: e.as_ref().map_or(0, gx_view::chars::types),
-        }
-    }
-
-    /// Defending seat of target `t` of `ENTER_ATTACKING` when `active` may
-    /// attack it (CR 506.3c, 508.4a, 310.9b, 310.9d): a live opponent, a
-    /// planeswalker an opponent controls, or a battle an opponent protects.
-    /// Caller pulled `ViewId::Chars`.
-    fn attackable<G: EmitStore + Source>(
-        &self,
-        g: &mut G,
-        d: &G::Derived,
-        t: u32,
-        active: u8,
-    ) -> Option<u8>
-    where
-        G::Derived: Buffer,
-    {
-        let n = seats(g);
-        let left = g
-            .regions()
-            .header
-            .seat_fields
-            .get(LEFT_AT)
-            .copied()
-            .unwrap_or(0);
-        // Engine point (CR 508.4b): a seat that left the game is still attackable.
-        let left = if gx_state::mutant::on("left-seat-still-attacked") {
-            0
-        } else {
-            left
-        };
-        let defending =
-            |seat: u32| seat != u32::from(active) && (seat as usize) < n && left & (1 << seat) == 0;
-        if t < SEAT_LIMIT {
-            return defending(t).then_some(t as u8);
-        }
-        let ti = live(g, t)?;
-        let l = self.look(g, d, ti);
-        let def = if l.types & ty::BATTLE != 0 {
-            l.protector
-        } else {
-            Some(l.controller)
-        };
-        // Engine point (CR 506.3c): any permanent may be attacked.
-        let any = gx_state::mutant::on("unattackable-target-enters");
-        (l.on_battlefield && (any || l.types & (ty::PLANESWALKER | ty::BATTLE) != 0))
-            .then_some(def?)
-            .filter(|&s| defending(u32::from(s)))
-    }
-
     /// `ENTER_ATTACKING creature, target` (CR 506.3, 508.4).
     fn enter_attacking<G: EmitStore + Source>(
         &mut self,
@@ -468,47 +397,18 @@ impl Exec<'_> {
             .pull(&*g, d, ViewId::Chars)
             .map_err(derive_err(pc))?;
         let active = g.regions().turn_plan.active;
-        let l = self.look(g, d, si);
+        let l = look(g, d, si);
         // Engine point (CR 508.4e): wrong, for a creature already attacking a
         // later effect's choice of what it attacks replaces the earlier one.
         if gx_state::mutant::on("last-enter-attacking-wins")
             && l.status & status::ATTACKING != 0
-            && let Some(def) = self.attackable(g, d, t, active)
+            && let Some(def) = attackable(g, d, t, active)
         {
             let ev = Event::new(K::ReselectAttack, 0).with_a(o).with_b(t);
             return self.stage(ev.with_c(u32::from(def) + 1), pc);
         }
-        // CR 506.3, 506.3a, 506.3b, 506.3f: a creature (and no battle) under the attacking
-        // seat's control; anything else enters but never attacks.
-        // Engine points (CR 506.3a, 506.3b): a noncreature enters attacking; a creature
-        // under another seat's control enters attacking.
-        let any_type = crate::control::combat::noncreature_attacks();
-        let any_seat = crate::control::combat::foreign_creature_attacks();
-        let fit = l.on_battlefield
-            && l.status & (status::ATTACKING | status::BLOCKING) == 0
-            && (any_type || l.types & ty::CREATURE != 0)
-            && l.types & ty::BATTLE == 0
-            && (any_seat || l.controller == active);
-        // Engine point (CR 508.4c): a creature put onto the attack never attacks.
-        let dropped = gx_state::mutant::on("entered-attacker-dropped");
-        if fit
-            && !dropped
-            && let Some(def) = self.attackable(g, d, t, active)
-        {
-            self.stage(
-                Event::new(K::DeclareAttacker, 0)
-                    .with_a(o)
-                    .with_b(t)
-                    .with_seat(active)
-                    .with_c(u32::from(def) + 1)
-                    // Engine point (CR 508.4): the creature counts as declared.
-                    .with_flags(if gx_state::mutant::on("attacking-token-was-declared") {
-                        0
-                    } else {
-                        ENTERED
-                    }),
-                pc,
-            )?;
+        if let Some(ev) = entered_attacker(g, d, o, t) {
+            self.stage(ev, pc)?;
             // Engine point (CR 508.4d, 506.3d): it enters as a blocked attacker.
             if gx_state::mutant::on("entered-attacker-blocked") {
                 self.stage(
@@ -521,6 +421,118 @@ impl Exec<'_> {
         }
         Ok(())
     }
+}
+
+/// The zone, status, controller and card types of slot `si`.
+/// Caller pulled `ViewId::Chars`.
+fn look<G: EmitStore + Source>(g: &mut G, d: &G::Derived, si: usize) -> Look
+where
+    G::Derived: Buffer,
+{
+    let n = g.regions().n;
+    let (zn, status, protector) = g.regions().slots.get(si).map_or((u8::MAX, 0, None), |s| {
+        (
+            s.zone,
+            s.status,
+            gx_state::event::emit::protector_of(s.cmdr),
+        )
+    });
+    let e = gx_view::chars::get(&d.view(), si);
+    Look {
+        on_battlefield: zn == zone::battlefield(n),
+        status,
+        controller: e.as_ref().map_or(u8::MAX, |e| e.controller()),
+        protector,
+        types: e.as_ref().map_or(0, gx_view::chars::types),
+    }
+}
+
+/// Defending seat of target `t` of `ENTER_ATTACKING` when `active` may
+/// attack it (CR 506.3c, 508.4a, 310.9b, 310.9d): a live opponent, a
+/// planeswalker an opponent controls, or a battle an opponent protects.
+/// Caller pulled `ViewId::Chars`.
+fn attackable<G: EmitStore + Source>(g: &mut G, d: &G::Derived, t: u32, active: u8) -> Option<u8>
+where
+    G::Derived: Buffer,
+{
+    let n = seats(g);
+    let left = g
+        .regions()
+        .header
+        .seat_fields
+        .get(LEFT_AT)
+        .copied()
+        .unwrap_or(0);
+    // Engine point (CR 508.4b): a seat that left the game is still attackable.
+    let left = if gx_state::mutant::on("left-seat-still-attacked") {
+        0
+    } else {
+        left
+    };
+    let defending =
+        |seat: u32| seat != u32::from(active) && (seat as usize) < n && left & (1 << seat) == 0;
+    if t < SEAT_LIMIT {
+        return defending(t).then_some(t as u8);
+    }
+    let ti = live(g, t)?;
+    let l = look(g, d, ti);
+    let def = if l.types & ty::BATTLE != 0 {
+        l.protector
+    } else {
+        Some(l.controller)
+    };
+    // Engine point (CR 506.3c): any permanent may be attacked.
+    let any = gx_state::mutant::on("unattackable-target-enters");
+    (l.on_battlefield && (any || l.types & (ty::PLANESWALKER | ty::BATTLE) != 0))
+        .then_some(def?)
+        .filter(|&s| defending(u32::from(s)))
+}
+
+/// The row that puts creature `o`, on the battlefield, onto the attack against `t` without
+/// declaring it, or `None` for one that enters but never attacks (CR 506.3, 508.4).
+/// Caller pulled `ViewId::Chars`.
+pub(crate) fn entered_attacker<G: EmitStore + Source>(
+    g: &mut G,
+    d: &G::Derived,
+    o: u32,
+    t: u32,
+) -> Option<Event>
+where
+    G::Derived: Buffer,
+{
+    let si = live(g, o)?;
+    let active = g.regions().turn_plan.active;
+    let l = look(g, d, si);
+    // CR 506.3, 506.3a, 506.3b, 506.3f: a creature (and no battle) under the attacking
+    // seat's control; anything else enters but never attacks.
+    // Engine points (CR 506.3a, 506.3b): a noncreature enters attacking; a creature
+    // under another seat's control enters attacking.
+    let any_type = crate::control::combat::noncreature_attacks();
+    let any_seat = crate::control::combat::foreign_creature_attacks();
+    let fit = l.on_battlefield
+        && l.status & (status::ATTACKING | status::BLOCKING) == 0
+        && (any_type || l.types & ty::CREATURE != 0)
+        && l.types & ty::BATTLE == 0
+        && (any_seat || l.controller == active);
+    // Engine point (CR 508.4c): a creature put onto the attack never attacks.
+    let dropped = gx_state::mutant::on("entered-attacker-dropped");
+    if !fit || dropped {
+        return None;
+    }
+    let def = attackable(g, d, t, active)?;
+    Some(
+        Event::new(K::DeclareAttacker, 0)
+            .with_a(o)
+            .with_b(t)
+            .with_seat(active)
+            .with_c(u32::from(def) + 1)
+            // Engine point (CR 508.4): the creature counts as declared.
+            .with_flags(if gx_state::mutant::on("attacking-token-was-declared") {
+                0
+            } else {
+                ENTERED
+            }),
+    )
 }
 
 /// The top of `obj`'s owner's graveyard, read only by the wrong branches of

@@ -1,0 +1,52 @@
+# CR 702.187b: a card with mayhem may be cast from its owner's graveyard for its
+# mayhem cost while they discarded it this turn. p1 discards one copy of the real
+# {2}{B} 2/2 with flash (Oracle id 10c8cf3b-2530-49e7-b38e-95cdaae8a6e7), whose
+# mayhem cost is {B}; the copy that was in the graveyard before is not castable.
+scenario a-real-mayhem-creature-is-cast-from-the-graveyard-the-turn-it-was-discarded
+cites 702.187b 702.187a
+source cr-rule 702.187b
+seats 4
+format commander
+tag keyword graveyard oracle multiplayer
+def "Pit Hound" oracle 64aa732c-d939-48c7-b1d6-c73fa1eedb40
+def "Sting Rogue" oracle 10c8cf3b-2530-49e7-b38e-95cdaae8a6e7
+
+[setup]
+card p1 battlefield "Pit Hound" as @hound
+card p1 hand "Sting Rogue" as @new
+card p1 graveyard "Sting Rogue" as @old
+mana p1 {B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @old yard-cost
+
+[actions]
+p1 activate @hound discard @new
+
+[expect]
+new-object @new
+zone @new graveyard
+castable-as @new yard-cost
+not-castable-as @old yard-cost
+
+[actions]
+p1 cast @new as yard-cost
+
+[expect]
+zone @new stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @new battlefield

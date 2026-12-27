@@ -267,6 +267,13 @@ pub enum Relation {
     /// Read from the source's attachment, so a site that fills no attachment
     /// refuses it by name.
     EnchantedPlayer,
+    // fam-objects: appended last.
+    /// Controlled by the player who controls the named object, now or as it last
+    /// existed (CR 109.4, 608.2h): "each other creature its controller controls".
+    /// A target that is a player names that player (CR 115.4).
+    ControllerOf(ObjRef),
+    /// Controlled by the player the named attacking creature attacks (CR 506.2, 508.5).
+    DefendingPlayerOf(ObjRef),
 }
 
 /// A numeric characteristic a filter compares (CR 208.1, 202.3).
@@ -538,6 +545,10 @@ pub enum Filter {
     Blocked,
     /// The creature's power compares with its toughness as stated (CR 208.1).
     PowerVsToughness(Cmp),
+    // fam-objects: appended last.
+    /// The object has a permanent attached to it that passes the filter, "you" being the
+    /// filter's own (CR 301.5, 303.4): "enchanted by an Aura you control".
+    HasAttached(Box<Filter>),
 }
 
 /// What an object has been marked as ([`Filter::Designated`]); no part of its characteristics.
@@ -680,6 +691,20 @@ pub enum ObjSet {
     /// says they "are" or "have" something (CR 611.2e). One that says they "become" or
     /// "gain" it is over [`Self::Created`], once they are there.
     Entering(u8),
+    // fam-objects: appended last.
+    /// The top cards of a player's library, where they lie as the instruction runs,
+    /// fewer when the library holds fewer (CR 401.1, 608.2c): "put the top card of your
+    /// library into your graveyard", which mills nothing.
+    Top(Box<Top>),
+}
+
+/// The payload of [`ObjSet::Top`].
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Top {
+    /// Whose library.
+    pub player: PlayerRef,
+    /// How many cards from the top.
+    pub n: Value,
 }
 
 /// The payload of [`ObjSet::ChosenUpTo`].

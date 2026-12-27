@@ -78,6 +78,7 @@ pub(super) fn exile(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    super::linked::refuse_unlinked("an until")?;
     // M1P-17: the same exile and link, returned at the next end step.
     let end = t.this_way.ends();
     let refused = || {

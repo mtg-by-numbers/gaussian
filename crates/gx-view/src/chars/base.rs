@@ -298,7 +298,7 @@ mod tests {
     fn a_slot_without_a_size_entry_reads_no_link_row() {
         let mut g = Store::EMPTY;
         g.links_free[0] &= !1;
-        g.links[0].link = chosen::CHOSEN_TYPE_LINK;
+        g.links[0].link = gx_prog::chosen::link(gx_prog::chosen::kind::TYPE);
         let f = g.facts();
         chosen::LINK_READS.store(0, Ordering::Relaxed);
         for si in 0..64 {

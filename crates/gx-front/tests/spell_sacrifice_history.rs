@@ -139,9 +139,8 @@ fn out_of_scope_spell_and_sacrifice_histories_refuse() {
         spell_ev(YOU, ANY, "TotalAmount", "ThisTurn"),
         sac_ev(YOU, ANY, "Occurrences", "LastTurn"),
         sac_ev(YOU, ANY, "TotalAmount", "ThisTurn"),
-        spell_ev(YOU, r#"{"args":"Creature","kind":"CardType"}"#, "Occurrences", "ThisTurn"),
-        spell_ev(YOU, r#"{"args":{"args":{"kind":"Source"},"kind":"SameObject"},"kind":"Not"}"#, "Occurrences", "ThisTurn"),
-        spell_ev(YOU, r#"{"args":"Blue","kind":"Color"}"#, "Occurrences", "ThisTurn"),
+        spell_ev(YOU, r#"{"args":"Blue","kind":"Color"}"#, "TotalAmount", "ThisTurn"),
+        spell_ev(YOU, r#"{"args":"Blue","kind":"Color"}"#, "Occurrences", "LastTurn"),
         spell_ev(ALL, r#"{"args":"Warped","kind":"State"}"#, "Occurrences", "ThisTurn"),
         sac_ev(YOU, r#"{"args":"Artifact","kind":"CardType"}"#, "Occurrences", "ThisTurn"),
         sac_ev(YOU, r#"{"args":"Food","kind":"Subtype"}"#, "Occurrences", "ThisTurn"),
@@ -151,6 +150,34 @@ fn out_of_scope_spell_and_sacrifice_histories_refuse() {
     for raw in &bad {
         assert!(number(&json(raw)).is_err(), "expected refusal for {raw}");
     }
+}
+
+/// CR 601.2i: a kind of spell with no fixed tally is a watch of the casts: "your", every player's,
+/// and "an opponent has cast one", the only number read of some opponent's.
+#[test]
+fn a_kind_of_spell_is_a_watch_of_the_casts() {
+    use gx_front::ir::arith::{Expr, WatchEdge};
+    use gx_front::ir::filter::{Colour, Filter};
+    let blue = r#"{"args":"Blue","kind":"Color"}"#;
+    let (edge, filter) = (WatchEdge::Cast, Box::new(Filter::Colour(Colour::U)));
+    let of = |who: PlayerSet| Num::Expr(Box::new(Expr::WatchedBy { who, edge, filter: filter.clone() }));
+    assert_eq!(
+        number(&json(&spell_ev(YOU, blue, "Occurrences", "ThisTurn"))),
+        Ok(Num::Expr(Box::new(Expr::Watched { edge, filter: filter.clone() })))
+    );
+    assert_eq!(number(&json(&spell_ev(ALL, blue, "Occurrences", "ThisTurn"))), Ok(of(PlayerSet::All)));
+    let bound0 = r#"{"args":{"args":0,"kind":"Bound"},"kind":"One"}"#;
+    let opp = |n: i32| {
+        let left = spell_ev(bound0, blue, "Occurrences", "ThisTurn");
+        condition(&json(&format!(
+            r#"{{"args":{{"binding":0,"condition":{{"args":{{"left":{left},"test":{{"args":{{"comparison":"GreaterOrEqual","value":{{"args":{n},"kind":"Constant"}}}},"kind":"Compare"}}}},"kind":"Compare"}},"players":{{"args":{{"kind":"AbilityController"}},"kind":"OpponentsOf"}}}},"kind":"ExistsPlayer"}}"#
+        )))
+    };
+    assert_eq!(
+        opp(1),
+        Ok(Cond::Compare(of(PlayerSet::Opponents(PlayerRef::You)), Cmp::Ge, Num::Fixed(1)))
+    );
+    assert!(opp(2).is_err(), "two by one opponent is not two by them all");
 }
 
 /// CR 500.4, 601.2i, 608.2c, 701.21a: representative sole-blocker release
@@ -186,10 +213,6 @@ fn release_spell_cast_and_sacrifice_history_faces_lower() {
         let dbg = format!("{:?}", lowered.card.abilities);
         assert!(dbg.contains(needle), "{id}: expected {needle} in {dbg}");
     }
-    for id in [
-        "0dc9acfb-3f8b-4a34-b44c-5cc62689904b",
-        "91f7672c-3090-48f4-8586-0426341c3159",
-    ] {
-        assert!(ix.lower_one(id).expect("lookup ok").is_none(), "{id} should stay refused");
-    }
+    let id = "91f7672c-3090-48f4-8586-0426341c3159";
+    assert!(ix.lower_one(id).expect("lookup ok").is_none(), "{id} should stay refused");
 }

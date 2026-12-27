@@ -201,6 +201,7 @@ fn samples() -> Vec<Filter> {
         F::Blocked,
         F::Designated(gx_ir::filter::Designation::Monstrous),
         F::PowerVsToughness(Cmp::Lt),
+        F::HasAttached(Box::new(F::Subtype("Aura".into()))),
     ]
 }
 
@@ -227,6 +228,7 @@ fn listed(f: &Filter) {
         | F::WasDealtDamageBy(_)
         | F::DealtDamageTo(_)
         | F::ConvokedSource
+        | F::HasAttached(_)
         | F::DealtDamageToPlayer { .. }
         | F::SharesWith(..)
         | F::SharesColourAmong(_)

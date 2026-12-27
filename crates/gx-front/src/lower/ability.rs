@@ -310,10 +310,7 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
                 _ => return Err(shape("tapped")),
             }
         }
-        Some("Move") if empty(a.get("qualifiers")) => Effect::Move(
-            set(field(a, "objects"))?,
-            destination(field(a, "destination"))?,
-        ),
+        Some("Move") if empty(a.get("qualifiers")) => move_to(a)?,
         Some("Meld") => super::meld::meld(a)?,
         Some("PutCounters") => {
             let [p] = field(a, "placements").arr().unwrap_or(&[]) else {
@@ -342,6 +339,20 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
         Some("PlayCards") => super::play::effect(a)?,
         other => return Err(format!("Operation::{}", other.unwrap_or("?"))),
     })
+}
+
+/// CR 608.2c, 400.7, 614.6: a move of the event's whole group names no zone the cards are
+/// moved from. "Exile them from your graveyard" comes to the front like "exile them", and a
+/// card a replacement sent elsewhere would be moved from there, so it refuses by name.
+fn move_to(a: &Value) -> Result<Effect, Refusal> {
+    let objects = field(a, "objects");
+    if kind(objects) == Some("EventGroup") {
+        return Err(shape("move the event's cards from an unnamed zone"));
+    }
+    Ok(Effect::Move(
+        set(objects)?,
+        destination(field(a, "destination"))?,
+    ))
 }
 
 /// CR 121.2: "draw up to N" is one player's choice of how many; a set of
@@ -608,14 +619,20 @@ fn triggered_as(x: &Value, orig_ev: &Value) -> Result<Ability, Refusal> {
     // A trigger on the source's own move to a public zone holds that zone
     // while the announcement and the body lower, so "not the card this became"
     // there names the source's card (CR 400.2, 400.7e, 406.2, 603.6). Moves to
-    // hidden zones (hand, library) cannot track the moved card.
+    // hidden zones (hand, library) cannot track the moved card. A trigger on another
+    // permanent's move holds the zone the same way, for the card that one became.
     let event = super::lanes::m1p_combat::pair_subject(event, x.get("body"));
     let _moved_to = super::filter::self_moved_to(match &event {
         TriggerEvent::ZoneChange { to, objects, .. }
             if super::evsubj::is_self_source(objects) && is_public_zone(*to) =>
         {
-            Some(*to)
+            Some((*to, ObjRef::SourceCard))
         }
+        TriggerEvent::ZoneChange {
+            from: Some(gx_ir::filter::Zone::Battlefield),
+            to,
+            ..
+        } if is_public_zone(*to) => Some((*to, ObjRef::EventDestination)),
         _ => None,
     });
     let mut b = triggered_body(x, ev, &event)?;

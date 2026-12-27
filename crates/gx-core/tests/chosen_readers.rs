@@ -14,7 +14,8 @@ use gx_core::chosen::{self, Marks, chosen_type};
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{Ctx, Decision, Env, Outcome, StoreRng, apply, step};
 use gx_core::legal;
-use gx_prog::enter::{Entry, flags};
+use gx_prog::chosen::kind;
+use gx_prog::enter::Entry;
 use gx_prog::filter::{self as pf, Atom, Candidate, FilterCx, atom, cmp};
 use gx_prog::subtype_kinds::ty;
 use gx_state::event::{EmitStore, Event};
@@ -123,13 +124,13 @@ impl Program for Book {
         true
     }
     fn entry(&self, card: u16, _face: u8) -> Entry {
-        let flags = match card {
-            FLAG | MIMIC => flags::CHOOSE_TYPE,
-            PRISM | TINT => flags::CHOOSE_COLOUR,
+        let kind = match card {
+            FLAG | MIMIC => kind::TYPE,
+            PRISM | TINT => kind::COLOUR,
             _ => return Entry::NONE,
         };
         Entry {
-            flags,
+            choose: [kind, 0],
             ..Entry::NONE
         }
     }
@@ -479,16 +480,6 @@ fn a_departed_sources_atom_matches_nothing() {
         "the sweep frees the departed object's row"
     );
 
-    // The mark ids are `gx_core::chosen`'s; `gx-view` repeats them to read
-    // the same rows, so the pair is pinned here.
-    assert_eq!(
-        gx_view::chars::chosen::CHOSEN_TYPE_LINK,
-        chosen::CHOSEN_TYPE_LINK
-    );
-    assert_eq!(
-        gx_view::chars::chosen::CHOSEN_COLOUR_LINK,
-        chosen::CHOSEN_COLOUR_LINK
-    );
     // CR 702.136a: riot's mark and its haste answer, read by `gx_view::ce::riot`.
     assert_eq!(gx_view::ce::riot::RIOT_LINK, chosen::RIOT_LINK);
     assert_eq!(gx_view::ce::riot::RIOT_HASTE, chosen::RIOT_HASTE);

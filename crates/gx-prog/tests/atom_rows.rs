@@ -273,7 +273,7 @@ const PINNED: &[Pinned] = &[
     (
         "HOST_REF",
         n::SUBTYPES | n::ATTACHED,
-        cf::CHARS_SUBTYPES,
+        cf::CHARS_SUBTYPES | cf::CHARS_NAME,
         f::ATTACH | f::CHARS_BASE | f::PHASING | f::ZONE,
         0,
         p::HOST_REF,

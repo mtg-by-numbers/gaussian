@@ -1,0 +1,52 @@
+# Four seats. A real Equipment (Oracle id 8255a797-ddd3-4db0-a3f5-dd8f38c3b908)
+# taps target creature the defending player controls when the equipped creature
+# attacks. The Equipment attacks nobody: the defending player is the one the
+# equipped creature attacks, p3 (CR 508.5), and only p3's creature is offered.
+scenario an-equipped-attackers-trigger-targets-what-its-defending-player-controls
+cites 508.5
+source cr-rule 508.5
+seats 4
+format commander
+tag combat trigger attach oracle multiplayer
+def "Stand-in Gauntlet" oracle 8255a797-ddd3-4db0-a3f5-dd8f38c3b908
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Moss Bear" as @host
+card p1 battlefield "Stand-in Gauntlet" attached @host as @gear
+card p2 battlefield "Moss Bear" as @two
+card p3 battlefield "Moss Bear" as @three
+card p3 battlefield "Moss Bear" as @other
+card p4 battlefield "Moss Bear" as @four
+turn p1 begin-combat
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @host p3
+
+[expect]
+decision p1 choose
+offered target @three
+offered target @other
+not-offered target @two
+not-offered target @four
+not-offered target @host
+
+[actions]
+p1 choose target @three
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @three
+untapped @other
+untapped @two

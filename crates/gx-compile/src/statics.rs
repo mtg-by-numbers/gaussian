@@ -411,7 +411,10 @@ pub(crate) fn scope(s: &IrScope, st: &Subtypes, rules_only: bool) -> Result<Scop
         IrScope::Objects(s) => {
             debug_assert!(
                 crate::routine::results::any(s).is_some()
-                    || matches!(s, ObjSet::Found(_) | ObjSet::RunWord | ObjSet::Entering(_))
+                    || matches!(
+                        s,
+                        ObjSet::Found(_) | ObjSet::RunWord | ObjSet::Entering(_) | ObjSet::Top(_)
+                    )
             );
             return Err(atom("moved objects"));
         }

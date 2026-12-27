@@ -6,6 +6,7 @@
 //! ability); `destination` picks where a resolved spell goes. Moved out of
 //! `resolve.rs` unchanged.
 
+use gx_state::event::emit::enter_face;
 use gx_state::event::{Event, EventKind as K, stack_word};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -82,6 +83,7 @@ pub(super) fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         let ev = Event::new(K::StackWord, b).with_a(o.to_u32()).with_c(c);
         cx.emit_with(&ev, &[])?;
     }
+    let mut sneaks = None;
     if live {
         let ev = if ability {
             Event::new(K::PopStack, 0)
@@ -95,28 +97,15 @@ pub(super) fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             };
             let zm = resolve_move(o, dest, pos, removed);
             if dest == zone::battlefield(cx.layout_seats()) {
-                zm.with_b(entry_b(cx, si, zm.b))
+                let (zm, t) = entering(cx, (si, o), zm);
+                sneaks = t;
+                zm
             } else {
                 zm
             }
         };
         crate::control::step::stage(cx, 0, ev)?;
-        let mut staged = 1 + hide_shown(cx, si, ability, 1)?;
-        if let Some(h) = host {
-            crate::control::step::stage(cx, staged, bestow::entering_attach(o, h))?;
-            staged += 1;
-        }
-        if let Some(p) = protector {
-            crate::control::step::stage(cx, staged, battle::entering_protector(o, p))?;
-            staged += 1;
-        }
-        if let Some(ev) = cast::origin::rider::entering(cx, (si, o), dest)? {
-            crate::control::step::stage(cx, staged, ev)?;
-            staged += 1;
-        }
-        if !ability && !removed {
-            cast::cost_link::carry_all(cx, o, dest, &mut staged)?;
-        }
+        let mut staged = beside(cx, (si, o), (ability, removed), (host, protector), dest)?;
         if shuffled && !gx_state::mutant::on("omen-no-shuffle") {
             // CR 721.3d: the library it joined is shuffled (the row after the move).
             let marker = crate::act::shuffle::marker(0, owner, o.to_u32());
@@ -126,8 +115,82 @@ pub(super) fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         if crate::control::step::propose(cx, f.at, staged)?
             == crate::control::step::Proposed::Suspended
         {
+            wait(cx, f, sneaks)?;
             return mark(cx, f, flag::LEAVING);
         }
+        if let Some(t) = sneaks {
+            cast::origin::rider::attacks(cx, f.at, o, t)?;
+        }
+    }
+    done(cx)
+}
+
+/// Stages the rows that go with the leaving move, which is row 0; gives the count staged.
+fn beside<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (si, o): (Option<usize>, ObjRef),
+    (ability, removed): (bool, bool),
+    (host, protector): (Option<u32>, Option<u8>),
+    dest: u8,
+) -> Result<usize, StepError> {
+    let mut staged = 1 + hide_shown(cx, si, ability, 1)?;
+    if let Some(h) = host {
+        crate::control::step::stage(cx, staged, bestow::entering_attach(o, h))?;
+        staged += 1;
+    }
+    if let Some(p) = protector {
+        crate::control::step::stage(cx, staged, battle::entering_protector(o, p))?;
+        staged += 1;
+    }
+    if let Some(ev) = cast::origin::rider::entering(cx, (si, o), dest)? {
+        crate::control::step::stage(cx, staged, ev)?;
+        staged += 1;
+    }
+    if !ability && !removed {
+        cast::cost_link::carry_all(cx, o, dest, &mut staged)?;
+    }
+    Ok(staged)
+}
+
+/// The move of a permanent spell onto the battlefield, and what it will attack if it was
+/// cast for its sneak cost, which also has it enter tapped (CR 702.190b).
+fn entering<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (si, o): (Option<usize>, ObjRef),
+    zm: Event,
+) -> (Event, Option<u32>) {
+    let sneaks = cast::origin::rider::sneaks(cx, o);
+    let tapped = u32::from(sneaks.is_some()) * enter_face::TAPPED;
+    (zm.with_b(entry_b(cx, si, zm.b) | tapped), sneaks)
+}
+
+/// Keeps in frame `f` what its waiting permanent will attack.
+fn wait<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    sneaks: Option<u32>,
+) -> Result<(), StepError> {
+    if let Some(t) = sneaks {
+        cx.set(f.at as usize + super::AUX, 4, u64::from(t))?;
+        cx.set(f.at as usize + super::ITER, 2, SNEAKS)?;
+    }
+    Ok(())
+}
+
+/// The frame's `iter` while its spell, cast for its sneak cost, waits to enter (CR 702.190b):
+/// `aux` holds what the permanent will attack. No routine emits as many batches.
+const SNEAKS: u64 = 0xFFFF;
+
+/// The spell of frame `f` left the stack after a replacement choice (F8).
+pub(super) fn left<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<Flow, StepError> {
+    let at = f.at as usize;
+    if cx.read(at + super::ITER, 2) == SNEAKS {
+        let o = ObjRef::from_u32(cx.read(at + super::OBJ, 4) as u32);
+        let t = cx.read(at + super::AUX, 4) as u32;
+        cast::origin::rider::attacks(cx, f.at, o, t)?;
     }
     done(cx)
 }

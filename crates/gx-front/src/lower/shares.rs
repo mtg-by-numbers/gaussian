@@ -3,7 +3,7 @@
 //! type (CR 205.2a). Compile lowers only a target reference (CR 115.3).
 
 use super::filter::obj_ref;
-use super::{Refusal, shape};
+use super::{Refusal, evsubj, shape};
 use crate::json::Value;
 use gx_ir::filter::{CardType, ColourAmong, Filter, ObjRef, Relation, SharedProp};
 
@@ -18,6 +18,10 @@ pub(super) const KINDS: [&str; 4] = [
 /// The filter of release kind `k` (`SharesNameWith` or `Shares`) with arguments `a`.
 pub(super) fn filter(k: &str, a: &Value) -> Result<Filter, Refusal> {
     if k == "SharesNameWith" {
+        // CR 201.2a, 603.2: "with the same name as that spell", in a cast trigger's body.
+        if a.get("kind").and_then(Value::str) == Some("EventSubject") && evsubj::in_cast_body() {
+            return Ok(Filter::SharesNameWith(ObjRef::EventSubject));
+        }
         return Ok(Filter::SharesNameWith(obj_ref(a)?));
     }
     if k != "Shares" {

@@ -433,7 +433,7 @@ ops! {
     Meld = 0x54 "MELD" Zone [Obj Obj Card] reads [ZONE PILE] chars [] emits [ZoneMove];
     Manifest = 0x55 "MANIFEST" Zone [Dst Obj Index] reads [ZONE ORDER] chars [] emits [ZoneMove TurnFaceDown];
     MoveSet = 0x56 "MOVE_SET" Zone [Set Zone Cause] reads [ZONE ORDER CHARS_BASE]
-        chars [CHARS_ABILITIES CHARS_CONTROLLER] emits [ZoneMove LibraryOrder LibraryRandomBottom Chance FrameSet];
+        chars [CHARS_ABILITIES CHARS_CONTROLLER] emits [ZoneMove TurnFaceDown Conceal LibraryOrder LibraryRandomBottom Chance FrameSet];
     PutAttached = 0x57 "PUT_ATTACHED" Zone [Obj Obj Obj] reads [ZONE ORDER ATTACH] chars [] emits [ZoneMove Attach];
     Cast = 0x58 "CAST" Zone [Set Index Val] reads [ZONE STACK CONTROL] chars []
         emits [ChoiceMade FrameSet PushSpell];

@@ -68,7 +68,7 @@ fn a_name_shared_with_the_source_compiles() {
 
 #[test]
 fn a_name_shared_with_anything_else_refuses_by_name() {
-    for o in [ObjRef::EventSubject, ObjRef::Target(4)] {
+    for o in [ObjRef::SourceCard, ObjRef::Target(4)] {
         let row = layout::compile(&sorcery(Filter::SharesNameWith(o)), &Subtypes::default());
         assert_eq!(
             row.err().as_deref(),
@@ -76,6 +76,17 @@ fn a_name_shared_with_anything_else_refuses_by_name() {
             "{o:?}"
         );
     }
+}
+
+/// CR 201.2a, 603.2: the event's object is read in a trigger only.
+#[test]
+fn a_name_shared_with_the_events_object_needs_a_trigger() {
+    let f = Filter::SharesNameWith(ObjRef::EventSubject);
+    let row = layout::compile(&sorcery(f), &Subtypes::default());
+    assert_eq!(
+        row.err().as_deref(),
+        Some("engine:event group outside batch trigger")
+    );
 }
 
 #[test]

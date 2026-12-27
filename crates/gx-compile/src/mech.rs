@@ -543,6 +543,8 @@ fn enchant(
             | Relation::EventSubject
             | Relation::OpponentSeat(_)
             | Relation::EnchantedPlayer
+            | Relation::ControllerOf(_)
+            | Relation::DefendingPlayerOf(_)
             | Relation::Bound(_) => {
                 return Err("engine:enchant filter".into());
             }

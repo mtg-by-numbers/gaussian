@@ -12,7 +12,8 @@ use gx_core::control::cast::candidates::candidates;
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{Ctx, Decision, Env, Outcome, StoreRng, apply, step};
 use gx_core::legal;
-use gx_prog::enter::{Entry, flags};
+use gx_prog::chosen::kind;
+use gx_prog::enter::Entry;
 use gx_prog::filter::{Atom, Clause, Filter, SUBTYPE_CELLS, Subtypes, atom, cmp, sig};
 use gx_prog::spell::Target;
 use gx_prog::subtype_kinds::ty;
@@ -73,7 +74,7 @@ impl Program for Book {
     fn entry(&self, card: u16, _face: u8) -> Entry {
         if card == FLAG {
             Entry {
-                flags: flags::CHOOSE_TYPE,
+                choose: [kind::TYPE, 0],
                 ..Entry::NONE
             }
         } else {

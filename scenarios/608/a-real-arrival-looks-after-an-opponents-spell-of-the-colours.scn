@@ -1,0 +1,55 @@
+# Four seats. The creature with Oracle id f2a6dc8d enters after one opponent of three cast a blue
+# spell this turn: its ability triggers (CR 603.4) and, still true as it resolves (CR 608.2h), its
+# controller looks at four cards and puts one permanent card of them into their hand.
+scenario a-real-arrival-looks-after-an-opponents-spell-of-the-colours
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger cast history colour oracle multiplayer
+def "Dune Lizard" oracle f2a6dc8d-3c98-44ae-aff0-b838d7aee0b7
+def "Small Insight" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+tape pick 3 0
+tape pick 2 0
+card p1 hand "Dune Lizard" as @liz
+card p1 library "Plain Bear" as @found
+card p3 hand "Small Insight" as @i
+mana p1 {G}{G}{1}
+mana p3 {U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 cast @i
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p1 cast @liz
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @liz battlefield
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @found
+
+[expect]
+zone @found hand

@@ -16,11 +16,12 @@ use gx_ir::ability::{Ability, Limits};
 use gx_ir::card::Card;
 use gx_ir::cost::{Cost, CostPart};
 use gx_ir::effect::{
-    Body, ChooseAct, ChooseActKind, Destination, Effect, Players, Target, TargetKind,
+    Body, ChooseAct, ChooseActKind, ChooseCards, Destination, Effect, Players, Target, TargetKind,
 };
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::library::{Library, PlayUntil};
 use gx_ir::pay::{Pay, PayBy};
+use gx_ir::value::Value;
 
 /// "Exile target card from a graveyard."
 fn exile_target() -> Ability {
@@ -118,21 +119,60 @@ fn a_face_without_a_reader_writes_no_link() {
     assert_eq!(ops(&row, 0), text("EXILE r0\nRET"));
 }
 
-/// The refusals the slice keeps, each by name.
+/// The refusals the slice keeps, by name.
 #[test]
 fn the_unbuilt_uses_refuse() {
     // A move of the linked cards into exile again.
     let got = face(vec![return_linked(0, Destination::Exile)]).err();
     assert_eq!(got.as_deref(), Some("engine:linked set moved to exile"));
-    // A face that reads a link exiles only a target, whose card the link names.
+}
+
+/// CR 607.2a: an exile of what no target names is one set, and each card that arrives is linked.
+#[test]
+fn an_exile_without_a_target_links_each_card() {
     let this = Effect::Move(ObjSet::One(ObjRef::Source), Destination::Exile);
     let body = Body {
         targets: Vec::new(),
         effects: vec![this],
         ..Default::default()
     };
-    let got = face(vec![activated(body), return_linked(0, Destination::Hand)]).err();
-    assert_eq!(got.as_deref(), Some("engine:linked exile of this object"));
+    let row = face(vec![activated(body), return_linked(2, Destination::Hand)]).unwrap();
+    let want = "SET_OP s0, s0, #0\nSET_ADD s0, ctx.self, #0\nMOVE_SET s0, #5, #3\n\
+        FOR_EACH_IN r0, s0, #6\nLINK r0, #2\nNEXT #3\nRET";
+    assert_eq!(ops(&row, 0), text(want));
+}
+
+/// CR 406.4: a card nobody may look at is chosen at random, which a pick list is not.
+#[test]
+fn a_pick_among_cards_exiled_face_down_refuses() {
+    let pick = |hidden: bool| {
+        let (player, n) = (PlayerRef::You, Value::Fixed(2));
+        let top = if hidden {
+            Library::ExileTopFaceDown { player, n }
+        } else {
+            Library::ExileTop { player, n }
+        };
+        let choose = ChooseCards {
+            player: PlayerRef::You,
+            set: ObjSet::Zone {
+                zone: Zone::Exile,
+                players: None,
+                filter: Filter::ExiledWith { link: 0 },
+            },
+            n: 1,
+            upto: false,
+            to: Some(Destination::Hand),
+            tapped: false,
+        };
+        face(vec![
+            untargeted(Effect::Library(Box::new(top))),
+            untargeted(Effect::ChooseCards(Box::new(choose))),
+        ])
+        .err()
+    };
+    assert_eq!(pick(false), None);
+    let want = "engine:pick among cards exiled face down";
+    assert_eq!(pick(true).as_deref(), Some(want));
 }
 
 /// The lands `players` control.

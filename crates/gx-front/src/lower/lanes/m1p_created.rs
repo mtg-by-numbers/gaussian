@@ -31,7 +31,7 @@ use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::{Refusal, args, filter, kind};
 use gx_ir::effect::Effect;
-use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, Relation, Zone};
 use gx_ir::shield::{CreatedShield, PreventToObject};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
@@ -167,7 +167,18 @@ fn player_sources(d: &Value) -> Option<Result<Filter, Refusal>> {
         Some("Permanent") => Some(if kind(sources) == Some("Any") {
             Ok(Filter::Permanent)
         } else {
-            filter::filter(sources)
+            // A word with a code of its own is that code; any other description is
+            // tested whole, and names permanents (CR 109.2).
+            filter::filter(sources).map(|f| match f {
+                Filter::Type(CardType::Creature | CardType::Artifact)
+                | Filter::Colour(_)
+                | Filter::Controller(Relation::Opponent) => f,
+                Filter::AllOf(mut parts) => {
+                    parts.push(Filter::Zone(Zone::Battlefield));
+                    Filter::AllOf(parts)
+                }
+                f => Filter::AllOf(vec![f, Filter::Zone(Zone::Battlefield)]),
+            })
         }),
         _ => None,
     }

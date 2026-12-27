@@ -431,9 +431,9 @@ rewrite becomes the first entries those candidates apply.
 
 **Entry choices** (CR 614.1c, 614.12, 607.2, 205.3m, 105.1): "as this
 enters, choose a creature type" and "... a colour" are the entry's own
-replacement effects that need a decision. `Entry::flags` carries
-`CHOOSE_TYPE` and `CHOOSE_COLOUR`; staging inserts one staged mark row per
-flag after the move (and after any `Attach` or `TurnFaceDown` of it, before
+replacement effects that need a decision. `Entry::choose` names
+the kinds of value (`gx-prog::chosen`); staging inserts one staged mark row per
+kind after the move (and after any `Attach` or `TurnFaceDown` of it, before
 the counter rows), a `LinkSet` naming the object the move makes and holding
 the pending value `MARK_PENDING`, and reports the batch as one that owes a
 choice. `act` then holds the whole batch in a `Replace` frame at its entry
@@ -593,7 +593,9 @@ seat, when the definition's filter decides, so no seat's departure ends the row)
 (`0xFFFF` = all) or one bound value for a non-prevention row, and `controller`
 holds the creating seat. `repl_index` builds the entry from
 `Program::repl_routine(rider)` when `Program::has_repl_routines()` is true and
-writes no entry when the routine is not served. Body rows share the shield
+writes no entry when the routine is not served. A definition may name filter
+rows of its routine (side table `SHIELD_ROW`, `gx-prog::side`): "you" in one is the row's
+`controller` and the source its `source`. Body rows share the shield
 table's existing cleanup and departure lifetimes.
 
 **Regeneration shield** (CR 614.8, 701.19): a shield row with flags bit 0 set

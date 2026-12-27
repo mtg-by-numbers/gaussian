@@ -8,8 +8,10 @@ use gx_state::facts::{self, arrived};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::zone;
+use gx_view::derive::Program;
 
 use super::{ActError, MAX_ROWS, Pre, WORDS};
+use crate::control::cast::paid_object;
 
 /// Two bits per batch row (`0` none, `1` battlefield, `2` library, `3` other):
 /// 32 rows per `u64`, covering up to [`MAX_ROWS`] rows.
@@ -51,9 +53,13 @@ pub(super) fn scan<G: EmitStore>(
 }
 
 /// Emits `Designate(id::ARRIVED, code)` in `batch` on each card that [`scan`]
-/// recorded and that still sits in a graveyard after the batch's moves.
+/// recorded and that still sits in a graveyard after the batch's moves, and the
+/// `marks::link::DISCARDED` row on one with mayhem that was discarded (CR 702.187b). With no
+/// room in the link table that row is left out: the discard goes on, and the card has no
+/// mayhem this turn.
 pub(super) fn write<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     (g, d, log): (&mut G, &mut G::Derived, &mut L),
+    prog: &dyn Program,
     rows: &[Event],
     batch: u16,
     arr: &Arrived,
@@ -69,30 +75,44 @@ pub(super) fn write<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
             if code == 0 {
                 continue;
             }
-            let Some(ev) = rows.get(wi * 32 + lane) else {
+            let Some(moved) = rows.get(wi * 32 + lane) else {
                 continue;
             };
-            let si = usize::from(ObjRef::from_u32(ev.a).slot);
+            let si = usize::from(ObjRef::from_u32(moved.a).slot);
             let obj = g
                 .regions()
                 .slots
                 .get(si)
                 .filter(|s| zone::kind(s.zone, n) == zone::ZoneKind::Graveyard)
-                .map(|s| ObjRef {
-                    slot: si as u16,
-                    incarnation: s.incarnation,
+                .map(|s| {
+                    let o = ObjRef {
+                        slot: si as u16,
+                        incarnation: s.incarnation,
+                    };
+                    (o, s.card)
                 });
-            let Some(obj) = obj else {
+            let Some((obj, card)) = obj else {
                 continue;
             };
-            let ev = Event::new(K::Designate, batch)
+            let arrival = Event::new(K::Designate, batch)
                 .with_a(obj.to_u32())
                 .with_c(u32::from(facts::id::ARRIVED) | (u32::from(code) << 8));
-            emit::<J, L, G>(g, d, log, &ev, &[]).map_err(|err| ActError::Emit {
-                row: *k as u16,
-                err,
-            })?;
-            *k += 1;
+            let discarded = moved.cause == zone::Cause::Discard as u8
+                && prog.casting(card, 0).iter().any(|c| c.mayhem())
+                && paid_object::room(&g.regions(), 1);
+            let mark = Event::new(K::LinkSet, batch)
+                .with_a(obj.to_u32())
+                .with_b(u32::from(crate::marks::link::DISCARDED));
+            for ev in [Some(arrival), discarded.then_some(mark)]
+                .into_iter()
+                .flatten()
+            {
+                emit::<J, L, G>(g, d, log, &ev, &[]).map_err(|err| ActError::Emit {
+                    row: *k as u16,
+                    err,
+                })?;
+                *k += 1;
+            }
         }
     }
     Ok(())

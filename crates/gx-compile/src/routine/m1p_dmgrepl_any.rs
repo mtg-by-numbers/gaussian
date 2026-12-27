@@ -234,6 +234,7 @@ pub(crate) fn left_source(f: &Filter) -> Result<(), Refusal> {
         | Filter::Modified
         | Filter::Equipped
         | Filter::Enchanted
+        | Filter::HasAttached(_)
         | Filter::ExiledWith { .. } => true,
         Filter::AllOf(ps) | Filter::AnyOf(ps) => {
             return ps.iter().try_for_each(left_source);

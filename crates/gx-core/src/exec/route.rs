@@ -77,6 +77,7 @@ mod status;
 mod token_ops;
 #[path = "turns.rs"]
 mod turns;
+pub(crate) use turns::entered_attacker;
 #[path = "unearth.rs"]
 mod unearth;
 #[path = "venture.rs"]

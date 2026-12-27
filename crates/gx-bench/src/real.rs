@@ -35,6 +35,7 @@ pub mod rows;
 mod rows_of;
 pub mod rule;
 pub mod saga;
+pub mod side;
 pub mod statics;
 pub mod tokens;
 mod trig;
@@ -107,6 +108,8 @@ pub struct RealBook {
     pay: pay::CostAbilities,
     /// Ways to cast (`Program::has_casting`).
     casting: casting::Castings,
+    /// Rows only a few cards have (`Program::side_flags`).
+    side: side::Side,
     /// Restricted mana (`Program::has_restricted_mana`).
     mana: mana::RestrictedMana,
     /// Rule changes (`Program::has_rules`).
@@ -367,8 +370,26 @@ impl Program for RealBook {
     fn cost_mods(&self, card: u16, f: u8) -> &[gx_prog::costmod::CostMod] {
         self.cost_mods.of_card(self.dfc.row_of(card, f))
     }
-    fn has_part_filters(&self) -> bool {
-        self.statics.has_part_filters()
+    fn side_flags(&self) -> u32 {
+        self.side.flags()
+    }
+    fn side_filter(&self, table: u8, key: u32) -> Option<&gx_prog::filter::Filter> {
+        self.side.filter(table, key)
+    }
+    fn cast_extra(&self, card: u16, f: u8, record: u8) -> Option<&gx_prog::side::CastExtra> {
+        self.side.cast_extra(self.dfc.row_of(card, f), record)
+    }
+    fn pick_rules(&self, routine: u16) -> Option<&gx_prog::side::PickRules> {
+        self.side.pick_rules(routine)
+    }
+    fn permit_printed(&self, card: u16, f: u8, record: u8) -> Option<u16> {
+        self.side.permits.printed(self.dfc.row_of(card, f), record)
+    }
+    fn permit_made(&self, routine: u16, index: u8) -> Option<u16> {
+        self.side.permits.made(routine, index)
+    }
+    fn permit(&self, at: u16) -> Option<&gx_prog::side::Permit> {
+        self.side.permits.get(at)
     }
     fn has_static_conds(&self) -> bool {
         self.statics.any_conds()
@@ -390,9 +411,6 @@ impl Program for RealBook {
     fn has_hand_stack_reads(&self) -> bool { self.statics.any_hand_stack() }
     #[rustfmt::skip]
     fn has_unless_rules(&self) -> bool { self.statics.any_unless() }
-    fn part_filter(&self, routine: u16, part: u8) -> Option<&gx_prog::filter::Filter> {
-        self.statics.part_filter(routine, part)
-    }
     fn has_count_status(&self) -> bool {
         self.statics.has_count_status()
     }
@@ -618,6 +636,7 @@ impl RealBook {
             ));
         }
         let statics = statics::Statics::of(&rows)?.with_off_field(|c, f| dfc.row_of(c, f));
+        let side = side::Side::of(&rows, &statics)?;
         let class = class::Levels::of(&rows);
         let sagas = saga::Sagas::of(&rows, &st)?;
         let enter = enter::Entries::of(&rows);
@@ -671,6 +690,7 @@ impl RealBook {
             cda,
             pay,
             casting,
+            side,
             rules,
             combat,
             players,
