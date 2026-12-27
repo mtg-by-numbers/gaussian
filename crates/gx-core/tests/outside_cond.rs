@@ -74,10 +74,13 @@ impl Program for Book {
     }
 }
 
-/// The casts the first priority holder is offered, with the warden under its
-/// control, one creature card in its hand and `theirs[i]` creatures under the
-/// control of the seat `i + 1` places after it.
-fn casts(kind_of_cond: u8, theirs: [u16; 3]) -> usize {
+/// The casts the first priority holder is offered, with one creature card in
+/// its hand, the warden under the control of the seat `owner` places after it,
+/// `n4[i]` creatures under the control of the seat `i` places after it, those
+/// seats' life totals `life`, and the warden's condition comparing by `c` with
+/// `value`.
+fn casts(kind_of_cond: u8, n4: [u16; 4], owner: u8, life: [i32; 4], value: i16, c: u8) -> usize {
+    let theirs = [n4[1], n4[2], n4[3]];
     let (mut g, mut d) = (Box::new(St::EMPTY), Box::new(n4::Derived::ZERO));
     let (mut x, mut ops) = (Box::new(Scratch::ZERO), [Op::ZERO; 1]);
     assemble("RET", &mut ops).unwrap();
@@ -105,8 +108,8 @@ fn casts(kind_of_cond: u8, theirs: [u16; 3]) -> usize {
         cond: Cond {
             kind: kind_of_cond,
             filter: field.with_reads(),
-            cmp: cmp::GE,
-            value: 2,
+            cmp: c,
+            value,
         },
     };
     g.set_rng(&Xoshiro256::from_seed(7));
@@ -133,11 +136,15 @@ fn casts(kind_of_cond: u8, theirs: [u16; 3]) -> usize {
     let mut cx = Ctx::<Undo, (), St, StoreRng>::new(&mut *g, &mut *d, &mut log, &mut env);
     let mine = dec.seat;
     let mut cards = vec![
-        (WARDEN, zone::battlefield(4), mine),
+        (WARDEN, zone::battlefield(4), (mine + owner) % 4),
         (BEAR, zone::hand(usize::from(mine)), mine),
     ];
     for (i, n) in (1..).zip(theirs) {
         cards.extend((0..n).map(|_| (BEAR, zone::battlefield(4), (mine + i) % 4)));
+    }
+    cards.extend((0..n4[0]).map(|_| (BEAR, zone::battlefield(4), mine)));
+    for (i, l) in life.iter().enumerate() {
+        cx.g.seats[(usize::from(mine) + i) % 4].life = *l;
     }
     for (slot, (card, z, seat)) in (300..).zip(cards) {
         let b = cx.batch().unwrap();
@@ -153,17 +160,63 @@ fn casts(kind_of_cond: u8, theirs: [u16; 3]) -> usize {
         .count()
 }
 
+const L: [i32; 4] = [20; 4];
+
+/// The casts with the warden under the caster's control and a condition that
+/// asks for two or more.
+fn mine(kind_of_cond: u8, theirs: [u16; 3]) -> usize {
+    let n = [0, theirs[0], theirs[1], theirs[2]];
+    casts(kind_of_cond, n, 0, L, 2, cmp::GE)
+}
+
+/// The warden's controller is not the active player; the active player is one of its opponents.
+#[test]
+fn the_wardens_controller_is_another_seat() {
+    let c = |k, n4, l, v, cm| casts(k, n4, 1, l, v, cm);
+    let ge = cmp::GE;
+    // its own two creatures are no opponent's
+    assert_eq!(c(cond::OPP_COUNT, [0, 2, 0, 0], L, 2, ge), 1);
+    // the active player's two are
+    assert_eq!(c(cond::OPP_COUNT, [2, 0, 0, 0], L, 2, ge), 0);
+    assert_eq!(c(cond::OPP_COUNT, [1, 1, 1, 1], L, 2, ge), 1);
+    assert_eq!(c(cond::OPP_MORE_COUNT, [1, 1, 1, 1], L, 0, 0), 1);
+    assert_eq!(c(cond::OPP_MORE_COUNT, [2, 1, 0, 0], L, 0, 0), 0);
+    assert_eq!(c(cond::OPP_MORE_COUNT, [1, 2, 0, 0], L, 0, 0), 1);
+    assert_eq!(c(cond::OPP_MORE_LIFE, [0; 4], [20, 21, 20, 20], 0, 0), 1);
+    assert_eq!(c(cond::OPP_MORE_LIFE, [0; 4], [22, 21, 20, 20], 0, 0), 0);
+    assert_eq!(c(cond::LIFE, [0; 4], [9, 20, 9, 9], 10, ge), 0);
+    assert_eq!(c(cond::LIFE, [0; 4], [20, 9, 20, 20], 10, ge), 1);
+    assert_eq!(c(cond::LOWEST_LIFE, [0; 4], [20, 20, 20, 5], 5, cmp::LE), 0);
+    assert_eq!(c(cond::LOWEST_LIFE, [0; 4], [20, 20, 20, 6], 5, cmp::LE), 1);
+    assert_eq!(c(cond::OPPONENTS, [0; 4], L, 3, ge), 0);
+    assert_eq!(c(cond::OPPONENTS, [0; 4], L, 4, ge), 1);
+    let p = i16::from(gx_prog::filter::prop::POWER);
+    assert_eq!(c(cond::HIGHEST_OF, [1, 1, 0, 0], L, p, 0), 0);
+    assert_eq!(c(cond::HIGHEST_OF, [1, 0, 0, 0], L, p, 0), 1);
+    // whose turn: the controller's (bit 0 asks yes), never the caster's
+    assert_eq!(c(cond::ACTIVE, [0; 4], L, 1, 0), 1);
+    assert_eq!(c(cond::ACTIVE, [0; 4], L, 0, 0), 0);
+    assert_eq!(c(cond::ACTIVE, [0; 4], L, 3, 0), 0);
+    // nothing attacks: no defending player
+    assert_eq!(c(cond::DEFENDER_MOST_LIFE, [0; 4], L, 0, 0), 1);
+    assert_eq!(c(cond::DEFENDER_COUNT, [0; 4], L, 0, ge), 1);
+    assert_eq!(c(cond::DURING_COMBAT, [0; 4], L, 0, 0), 1);
+    assert_eq!(c(cond::MONARCH, [0; 4], L, 0, 0), 1);
+    assert_eq!(c(cond::CITYS_BLESSING, [0; 4], L, 0, 0), 1);
+    assert_eq!(c(cond::MAX_SPEED, [0; 4], L, 0, 0), 1);
+}
+
 /// CR 101.2, 102.2, 402.3: one opponent's count, never the table's added up.
 #[test]
 fn a_ban_that_counts_one_opponents_creatures_binds_while_one_has_enough() {
-    assert_eq!(casts(cond::OPP_COUNT, [1, 1, 1]), 1);
-    assert_eq!(casts(cond::OPP_COUNT, [0, 2, 0]), 0);
+    assert_eq!(mine(cond::OPP_COUNT, [1, 1, 1]), 1);
+    assert_eq!(mine(cond::OPP_COUNT, [0, 2, 0]), 0);
 }
 
 /// CR 101.2, 102.2: "an opponent controls more creatures than you"; the
 /// controller has none here.
 #[test]
 fn a_ban_that_asks_who_has_more_is_answered() {
-    assert_eq!(casts(cond::OPP_MORE_COUNT, [0, 0, 0]), 1);
-    assert_eq!(casts(cond::OPP_MORE_COUNT, [0, 0, 1]), 0);
+    assert_eq!(mine(cond::OPP_MORE_COUNT, [0, 0, 0]), 1);
+    assert_eq!(mine(cond::OPP_MORE_COUNT, [0, 0, 1]), 0);
 }

@@ -93,6 +93,16 @@ pub(super) fn when_cond(
     let c = repl_cond(ir_cond, pf.st, false)?;
     let n = out.len();
     row(inner, out, pf)?;
+    // CR 614.11a: a later draw of one batch is judged by the hand and library
+    // the earlier ones leave, which `gx-core::replace::drawn` corrects for a
+    // count alone: a seat comparison would read a stale hand.
+    let drawn = out.get(n..).unwrap_or_default().iter();
+    if matches!(c.kind, cond::OPP_COUNT | cond::OPP_MORE_COUNT)
+        && { drawn }.any(|d| d.kind == super::kind::DRAW)
+    {
+        let name = cond::name(c.kind);
+        return Err(format!("engine:condition {name} on a replaced draw"));
+    }
     let conds = pf
         .conds
         .as_deref_mut()
