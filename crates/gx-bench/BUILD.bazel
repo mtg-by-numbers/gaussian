@@ -388,7 +388,7 @@ gx_tests(
         "play_evidence": ["a", "b", "c", "d", "e"],
         "play_suites": ["a", "b", "c", "d", "e"],
         "real_commander": ["a", "b", "c"],
-        "single_sources": ["a", "b", "c", "d"],
+        "single_sources": ["a", "b", "c", "d", "e", "f", "g"],
         "standins": ["a", "b", "c", "d", "e", "f", "g"],
         "suite": ["a", "b", "c"],
     },
