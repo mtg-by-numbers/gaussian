@@ -1,0 +1,53 @@
+# Four seats. A real creature spell (Oracle id 9f5277e8-1cbe-478c-a8bc-ac028f13305e)
+# has flash if {2} more is paid, wherever it is cast from (CR 601.3c, 702.8a).
+# A real sorcery (Oracle id 19ad338a-c89f-406d-ad1a-222c22044e1b) exiles it with
+# a permission to play it this turn. In combat four mana sources list it,
+# and all four pay.
+scenario a-real-flash-for-surcharge-is-offered-from-exile
+cites 601.3c
+source cr-rule 601.3c
+seats 4
+format commander
+tag cast timing flash zones oracle multiplayer
+def "Swift Merfolk" oracle 9f5277e8-1cbe-478c-a8bc-ac028f13305e
+def "Three Sparks" oracle 19ad338a-c89f-406d-ad1a-222c22044e1b
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 hand "Three Sparks" as @sparks
+card p1 library "Swift Merfolk" as @fish
+card p1 library "Filler Card" x 6
+card p1 battlefield "Stand-in Island" as @i1
+card p1 battlefield "Stand-in Island" as @i2
+card p1 battlefield "Stand-in Island" as @i3
+card p1 battlefield "Stand-in Island" as @i4
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {R}{R}{R}{R}{R}{R}{R}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sparks
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @fish exile
+
+[actions]
+p1 pass-to p1 begin-combat
+
+[expect]
+decision p1 priority
+castable-impulse @fish
+
+[actions]
+p1 cast @fish as impulse pay @i1 pay @i2 pay @i3 pay @i4
+
+[expect]
+zone @fish stack
+tapped @i4

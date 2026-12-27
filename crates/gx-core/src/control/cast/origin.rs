@@ -589,14 +589,18 @@ fn testable_here<
         return Ok(false);
     }
     let flash = printed.keywords & gx_view::chars::kw::FLASH != 0;
-    // CR 601.3e, 702.8a: a flash permission applies to every way of casting.
+    // CR 601.3e, 702.8a: a flash permission applies to every way of casting,
+    // the card's own flash-for record (CR 601.3c) included.
+    let mut ff = None;
     if spell.timing == Timing::Sorcery && !flash {
-        let ok = memo.sorcery_ok(cx, seat, (card, face, None))?;
+        let (who, records) = ((card, face), cx.env.has_casting);
+        let ok = super::flash_for::timely(cx, memo, seat, who, (records, spell), &mut ff)?;
         let open = memo.window.is_some_and(|w| w.0);
         if !ok || (!open && gx_state::mutant::on("flashback-ignores-flash-permission")) {
             return Ok(false);
         }
     }
+    let spell = ff.as_ref().unwrap_or(spell);
     // CR 601.2b, 118.3, 118.8, 118.9d: a required additional cost nothing can
     // pay is no cast; a cost choice whose sacrifice cannot be paid prices its
     // mana surcharge into the total before target and mana pricing.

@@ -23,7 +23,7 @@ use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_view::derive::Program;
 
 use super::flag::FLASH_FOR;
-use super::{header_byte, main_phase, stack_empty};
+use super::{Listing, header_byte, main_phase, stack_empty};
 use crate::control::{Ctx, GameStore, StepError};
 
 /// The surcharge of face `face` of `card`'s flash-for record, if it has one.
@@ -44,11 +44,36 @@ fn plus(t: &mut Pips, p: &Pips) {
     }
 }
 
+/// Whether the timing of a sorcery-timed face without flash lets `seat` begin
+/// it now (CR 117.1a, 601.3, 702.8a): sorcery timing or a permission to cast as
+/// though it had flash ([`Listing::sorcery_ok`]), else the face's own flash-for
+/// record ([`listed`], filling `own`; asked only where `records`). The one
+/// question for a cast from hand and from anywhere else.
+pub(super) fn timely<
+    'p,
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut Listing<MODS, FLEX>,
+    seat: u8,
+    card_face: (u16, u8),
+    (records, spell): (bool, &Spell<'p>),
+    own: &mut Option<Spell<'p>>,
+) -> Result<bool, StepError> {
+    Ok(memo.sorcery_ok(cx, seat, (card_face.0, card_face.1, None))?
+        || (records && listed(cx, card_face, spell, own)))
+}
+
 /// The listing outside the sorcery-timing window (CR 601.3c): `true` when
 /// face `face` of `card` has a flash-for record, with `own` taking `spell`
 /// with the surcharge added to its additional cost, so the pay test reads
 /// the total the cast will lock.
-pub(super) fn listed<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn listed<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     card_face: (u16, u8),
     spell: &Spell<'p>,
