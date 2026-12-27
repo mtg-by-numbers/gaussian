@@ -17,7 +17,7 @@
 
 use gx_ir::ability::TriggerEvent;
 use gx_ir::effect::Body;
-use gx_ir::filter::Filter;
+use gx_ir::filter::{Filter, PlayerRef, PlayerSet};
 use gx_prog::spell::tally::Watch;
 use gx_prog::spell::{self, On, this};
 
@@ -133,6 +133,9 @@ pub(super) fn cond(
         // CR 603.2, 508.1: "the first time this attacks each turn" counts the
         // object's own declared attacks, never the once-each-turn mark.
         Some(1) if own_attack && !once => attack(plain()?)?,
+        // CR 603.2, 601.2c: "the first time it becomes a target each turn" counts what the permanent was
+        // a target of, never the once-each-turn mark.
+        Some(1) if on == On::BecomesTarget && !once => targeted(ev, plain()?)?,
         // CR 603.2h: the once-each-turn mark is on the row, not a tally.
         Some(_) if counters => (alone(spell::Cond::NONE), 0),
         // CR 603.2h: once each turn is the row's own mark, never the tally.
@@ -162,6 +165,24 @@ pub(super) fn cond(
             ((crate::dmgtrig::amount_row(ev, c)?, members), 0)
         }
     })
+}
+
+/// The row and `this` bits of "for the first time each turn" of a permanent that becomes a target (CR
+/// 603.2): of any spell or ability, or of one the trigger's controller controls. Wrong compile (scenario
+/// mutant): the once-each-turn mark (CR 603.2h: what targeted it before it had the ability is missed).
+fn targeted(ev: &TriggerEvent, plain: Row) -> Result<(Row, u8), Refusal> {
+    let TriggerEvent::BecomesTarget { by, of, .. } = ev else {
+        return Err("engine:nth each turn".into());
+    };
+    let seat = match (by, of) {
+        (PlayerSet::All, Filter::Any) => false,
+        (PlayerSet::One(PlayerRef::You), Filter::Any) => true,
+        _ => return Err("engine:first time as a target of some spells".into()),
+    };
+    if crate::toggle::on("first-target-is-once-each-turn") {
+        return Ok((plain, this::ONCE_EACH_TURN));
+    }
+    Ok((both(spell::first_targeted(seat), plain.0)?, 0))
 }
 
 /// The row and `this` bits of the source's "first time this attacks each

@@ -1,0 +1,35 @@
+# Four seats. The creature of the board where one opponent has a creature (Oracle id 1523671c): here
+# only its controller has any, and they are dealt 4 damage (CR 603.4).
+scenario a-real-upkeep-trigger-hears-that-no-opponent-has-a-creature
+cites 603.2b
+source cr-rule 603.2b
+seats 4
+format commander
+tag trigger intervening-if count oracle multiplayer
+def "Lone Foe" oracle 1523671c-0cf4-442c-a5f8-c74ae31016e6
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Lone Foe" as @foe
+card p1 battlefield "Plain Bear" as @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 36

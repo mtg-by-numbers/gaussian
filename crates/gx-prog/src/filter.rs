@@ -140,7 +140,7 @@ mod subs;
 mod worn;
 mod zone;
 pub use codec::MAX_WORDS;
-pub use codes::{mana_spent, prop, seats};
+pub use codes::{mana_spent, prop, seats, values};
 pub use operand::Operand;
 pub use subs::{MAX_SUBS, OBJECT_SUBTYPE_CELLS, ObjectSubtypes, object_subtypes};
 
@@ -383,6 +383,18 @@ impl Filter {
     /// [`FilterCx::event_player`] must be filled: one bit test.
     pub const fn reads_event_player(&self) -> bool {
         self.needs & needs::EVENT_PLAYER != 0
+    }
+
+    /// Whether an atom tests the opponent the controller named to choose the target
+    /// (CR 601.2c): the event player's, met too while nobody is named.
+    #[must_use]
+    pub fn reads_named_opponent(&self) -> bool {
+        self.reads_event_player()
+            && self
+                .atoms
+                .iter()
+                .take(usize::from(self.atoms_n))
+                .any(|a| a.kind == atom::EVENT_PLAYER && a.cmp == cmp::GE)
     }
 
     /// Whether an atom tests a count of counters, so [`Candidate::counters`]
@@ -657,7 +669,8 @@ pub struct FilterCx {
     pub source_name: u32,
     /// The source's current or last-known host ([`atom::HOST_REF`]; CR 608.2h).
     pub host: host_ref::HostRef,
-    /// The triggering event's object and its creature types (HOST_REF value 2; CR 603.2).
+    /// The triggering event's object and its creature types (HOST_REF value 2; CR 603.2); in a
+    /// target's filter with an [`atom::ALIKE`] of creature types, the word's first target.
     pub event_ref: host_ref::HostRef,
     /// The ability's source and its creature types (HOST_REF value 4; CR 205.3m, 608.2h).
     pub source_ref: host_ref::HostRef,

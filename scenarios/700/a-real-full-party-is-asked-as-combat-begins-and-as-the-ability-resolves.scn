@@ -1,0 +1,43 @@
+# CR 700.8a, 603.4: "if you have a full party" is asked twice. p1's Warrior (Oracle id 11f21b50) stands
+# with a Cleric, a Rogue and a Wizard as combat begins; the Wizard is destroyed in response, so the
+# party is three and no creature gets anything.
+scenario a-real-full-party-is-asked-as-combat-begins-and-as-the-ability-resolves
+cites 700.8a
+source cr-rule 700.8a
+seats 4
+format commander
+tag trigger intervening-if party combat oracle multiplayer
+def "Lead Mason" oracle 11f21b50-b4b6-449e-a66a-eedd2920ed93
+def "Stand-in Cleric" oracle 6ddc1256-a166-464f-8136-bd111cba6327
+def "Stand-in Rogue" oracle 1134eea5-e931-4cb2-9e30-64c227386d43
+def "Stand-in Wizard" oracle 381fa2a9-69fc-4558-a0ac-fb99c6f8d77f
+
+[setup]
+card p1 battlefield "Lead Mason" as @mason
+card p1 battlefield "Stand-in Cleric" as @cleric
+card p1 battlefield "Stand-in Rogue" as @rogue
+card p1 battlefield "Stand-in Wizard" as @wizard
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 op DESTROY @wizard
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+power @mason 3
+power @cleric 2

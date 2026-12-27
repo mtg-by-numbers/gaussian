@@ -47,7 +47,7 @@ pub use crate::marks::link::ACT_LIMIT_BIT;
 /// (`mana::spent`, `mana::rider`) are written for every spell cast in a
 /// program that reads them, so they must not outlive the spell and the
 /// permanent it became; a delayed trigger that names the object may still read
-/// them (see `delayed_reads`). The size choice, the madness mark, the replacement's reflexive-trigger mark, the haste
+/// them (see `delayed_reads`). The size choice, the madness mark, the suspend a card in exile was given, the replacement's reflexive-trigger mark, the haste
 /// of suspend and of an alternative cost, the mana rider and the prepared
 /// copy's tag are read only for the object they name while it is that object,
 /// so none outlives it either. The convoke rows (`CONVOKED`, one per creature
@@ -57,8 +57,9 @@ pub use crate::marks::link::ACT_LIMIT_BIT;
 /// The tap-pay rows (`TAP_PAID`) are read only while the spell is paid for, the
 /// paid-object rows (`PAID_OBJECT`) only while their owner is on the stack, the rows of a token
 /// that is gone (`GONE_*`) only while something names it (`act::gone_token::waits`), and
-/// the later-text rows (`LATER_*`) only while it resolves, which no turn outlasts.
-pub const OBJECT_MARKS: [u16; 29] = [
+/// the later-text rows (`LATER_*`) only while it resolves, which no turn outlasts. The counters
+/// a spell was given to enter with (`ENTERS_WITH_*`) are read once, as it enters.
+pub const OBJECT_MARKS: [u16; 33] = [
     crate::marks::link::MODES_GAME,
     crate::marks::link::ACT_ONCE,
     crate::marks::link::ACT_ONCE_GRANT,
@@ -68,6 +69,7 @@ pub const OBJECT_MARKS: [u16; 29] = [
     crate::marks::link::SPENT_SNOW,
     crate::marks::link::MANA_WHEN_SPENT,
     crate::marks::link::MADNESS,
+    crate::marks::link::GIVEN_SUSPEND,
     crate::marks::link::REPL_REFLEX,
     crate::marks::link::SUSPEND_HASTE,
     crate::marks::link::ALT_HASTE,
@@ -88,6 +90,9 @@ pub const OBJECT_MARKS: [u16; 29] = [
     crate::marks::link::LATER_OBJECT.0 + 5,
     crate::marks::link::LATER_OBJECT.0 + 6,
     crate::marks::link::LATER_OBJECT.1,
+    crate::marks::link::ENTERS_WITH_PLUS,
+    crate::marks::link::ENTERS_WITH_LOYALTY,
+    crate::marks::link::ENTERS_WITH_CHARGE,
 ];
 
 /// Link id shared by all loyalty abilities of one permanent (CR 606.3); from

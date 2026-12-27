@@ -1,0 +1,40 @@
+# Four seats. A sorcery (Oracle id 56b4a2f7-2d35-4d05-8d26-4f9f16c5f9f5) draws a card for each different
+# mana value among the nonland permanents its controller has (CR 608.2h): 2, 2 and 3 are two values,
+# and neither a land nor an opponent's permanent adds one.
+scenario a-real-spell-draws-for-each-different-mana-value-among-permanents
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag count oracle
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Dull Golem" oracle 841b1010-a7d3-415e-b76d-7b50fea909cb
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Tally" oracle 56b4a2f7-2d35-4d05-8d26-4f9f16c5f9f5
+def "Giant Mage" oracle 980c32ff-c154-4ac9-adc2-ed3a85c8d71c
+
+[setup]
+card p1 hand "Tally" as @tally
+mana p1 {U}{U}{U}
+card p1 battlefield "Moss Bear" as @one
+card p1 battlefield "Moss Bear" as @two
+card p1 battlefield "Dull Golem" as @golem
+card p1 battlefield "Green Wood" as @land
+card p2 battlefield "Giant Mage" as @far
+card p1 library "Dull Golem" x 5
+card p2 library "Dull Golem" x 5
+card p3 library "Dull Golem" x 5
+card p4 library "Dull Golem" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @tally
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 2
+count p1 library 3

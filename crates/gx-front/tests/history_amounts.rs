@@ -107,3 +107,26 @@ fn every_other_shape_refuses() {
     assert!(lower(&l.replacen(r#""objects":null"#, r#""objects":{"kind":"Any"}"#, 1)).is_err());
     assert!(lower(&life("LosesLife", r#"{"kind":"OpponentsOf"}"#)).is_err());
 }
+
+/// CR 120.3, 510.2, 608.2h: combat or other damage to a player is a watch over its source, any
+/// source or one of a kind; a source the watch does not know by its characteristics refuses.
+#[test]
+fn damage_of_one_kind_is_a_watch_of_its_source() {
+    use gx_ir::arith::WatchEdge;
+    use gx_ir::filter::{Colour, Filter};
+    let of = |kind: &str, source: &str| {
+        let d = damage(YOU)
+            .replace(r#""kind":"Any","recipients""#, &format!(r#""kind":"{kind}","recipients""#))
+            .replace(r#""sources":{"kind":"Any"}"#, &format!(r#""sources":{source}"#));
+        lower(&d)
+    };
+    let watch = |edge, filter| {
+        let filter = Box::new(filter);
+        Ok(Num::Expr(Box::new(Expr::Watched { edge, filter })))
+    };
+    let red = r#"{"args":"Red","kind":"Color"}"#;
+    assert_eq!(of("Combat", r#"{"kind":"Any"}"#), watch(WatchEdge::CombatDamage, Filter::Any));
+    assert_eq!(of("Noncombat", red), watch(WatchEdge::NoncombatDamage, Filter::Colour(Colour::R)));
+    assert!(of("Any", red).is_err(), "the kept tally asks nothing of the source");
+    assert!(of("Combat", r#"{"kind":"Source"}"#).is_err());
+}

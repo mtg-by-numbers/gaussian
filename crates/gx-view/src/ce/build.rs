@@ -108,7 +108,7 @@ impl Builder<'_> {
         for j in 0..gs.parts {
             let Some(gp) = super::part_of(prog, routine, j) else { continue };
             if gp.op != part::Op::GrantStatic { self.mark(prog, Some(&gp), gp.layer); }
-            if gp.reads_commander_casts() { self.dyn_codes |= dc::TURN_HISTORY; }
+            self.dyn_codes |= gp.seat_codes();
             if gp.op.is_pt_count() && gp.arg & part::COUNT_UNTAPPED != 0 { self.special |= sp::STATUS_SCOPE; }
             let Some(f) = prog.part_filter(routine, j) else { continue };
             if f.self_reads & (fc::TAPPED | fc::COMBAT) != 0 { self.special |= sp::STATUS_SCOPE; }

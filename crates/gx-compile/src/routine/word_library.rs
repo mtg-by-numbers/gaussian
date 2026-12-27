@@ -14,6 +14,8 @@
 //! | the order | [`put_from_hand::order_in_library`]'s loop over `s0`, the owner's pick of one card at a time (no choice for 0 or 1 cards) |
 //! | several owners ([`each_owner`]) | the set moved by one `MOVE_SET s0` is held in `s2`; `FOR_EACH_SEAT` puts the seat's own cards that are in a library and are no tokens into `s1`, then the same loop picks from `s1` (401.4) |
 //!
+//! `LibraryTopYourOrder` has you pick the order of a word, whoever owns the cards.
+//!
 //! When the cards share one owner (the controller's own, or one target
 //! player's) the loop names that seat. A word of cards that may have several
 //! owners, and a whole set of objects put into one position (`Move` of all
@@ -106,12 +108,18 @@ pub(super) fn line(
     let zone = zone_of(d)?;
     let word = word_of(s)?;
     if t.batched || t.this_way.read() || sacrifice::names_set(t, 0) || sacrifice::names_set(t, 1) {
-        return None;
+        return unordered(d);
     }
-    let Some(owner) = common_owner(&word, t) else {
+    let Some(owner) = arranger(d, &word, t) else {
         return together(s, d, c, t);
     };
     Some(put(&word, zone, owner, c, t))
+}
+
+/// A word that cannot be arranged here: compiled as any other move, but never where the text gives
+/// you the order.
+fn unordered(d: Destination) -> Option<Result<(), Refusal>> {
+    (d == Destination::LibraryTopYourOrder).then(|| Err("compile:order of a library move".into()))
 }
 
 /// `Move(s, d)` of a set of objects, any owners, to the top or bottom of their
@@ -125,6 +133,10 @@ pub(super) fn together(
     t: &mut Text<'_>,
 ) -> Option<Result<(), Refusal>> {
     let zone = zone_of(d)?;
+    // A run word is refused as one set first, and then gathered ([`gathered`]).
+    if let (ObjSet::RunWord, _) | (ObjSet::One(_), false) = (s, t.batched) {
+        return None;
+    }
     // Permanents, or a word of targets; a whole hand or graveyard is
     // [`put_from_hand::order_moved`]'s.
     let several = match s {
@@ -141,10 +153,10 @@ pub(super) fn together(
         || (0..3).any(|i| sacrifice::names_set(t, i))
         || crate::toggle::on("library-owners-unasked")
     {
-        return None;
+        return unordered(d);
     }
     let from = t.lines.len();
-    let done = move_and_order(s, zone, c, t);
+    let done = move_and_order(s, d, zone, c, t);
     for l in t.lines.iter_mut().skip(from) {
         *l = l.replace(" s", " s@L");
     }
@@ -164,6 +176,7 @@ pub(super) fn place(lines: &mut [String]) {
 
 fn move_and_order(
     s: &ObjSet,
+    d: Destination,
     zone: u16,
     c: &mut Compiled,
     t: &mut Text<'_>,
@@ -175,6 +188,9 @@ fn move_and_order(
     c.regs = c.regs.max(t.next);
     t.next = mark;
     t.lines.push(format!("MOVE_SET s0, #{zone}, #0"));
+    if d == Destination::LibraryTopYourOrder {
+        return order(zone, PlayerRef::You, c, t);
+    }
     each_owner(zone, c, t)
 }
 
@@ -242,9 +258,9 @@ pub(super) fn gathered(
 ) -> Option<Result<(), Refusal>> {
     let zone = zone_of(d)?;
     if t.this_way.read() || sacrifice::names_set(t, 0) || sacrifice::names_set(t, 1) {
-        return None;
+        return unordered(d);
     }
-    let owner = common_owner(&[first], t)?;
+    let owner = arranger(d, &[first], t)?;
     c.library = true;
     t.lines.push(format!("MOVE_SET s@W{k}@, #{zone}, #0"));
     if crate::toggle::on("target-word-library-no-order") {
@@ -271,13 +287,22 @@ fn common_owner(word: &[u8], t: &Text<'_>) -> Option<PlayerRef> {
 /// The `MOVE_SET` zone operand of the top or bottom of a library.
 fn zone_of(d: Destination) -> Option<u16> {
     match d {
-        Destination::LibraryTop => Some(0),
+        Destination::LibraryTop | Destination::LibraryTopYourOrder => Some(0),
         Destination::LibraryBottom => Some(256),
         _ => None,
     }
 }
 
-/// The owner's order choice over the cards of `s0` just moved (CR 401.4).
+/// Who picks the order of `word` at `d`: its one owner, or you where the text gives you the order
+/// (CR 401.4, 101.1).
+fn arranger(d: Destination, word: &[u8], t: &Text<'_>) -> Option<PlayerRef> {
+    if d == Destination::LibraryTopYourOrder {
+        return Some(PlayerRef::You);
+    }
+    common_owner(word, t)
+}
+
+/// The order choice of player `owner` over the cards of `s0` just moved (CR 401.4).
 fn order(zone: u16, owner: PlayerRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     if t.this_way.shuffled_next(&owner) {
         return Ok(());

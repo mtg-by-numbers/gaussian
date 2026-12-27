@@ -77,6 +77,8 @@ pub const KINDS: &[&str] = &[
     // Inside a search of up to two basic land cards only ([`pair`]): any other
     // choice that has a constraint keeps `shape:search constraint`.
     "SelectionConstraint::CommonProperty",
+    // Inside a search of one choice only (`search_up_to`).
+    "SelectionConstraint::DifferentNames",
     // "If you search your library this way" ([`zones::searched`]).
     "Condition::Searched",
     "DistinctProperty::LandTypes",
@@ -249,12 +251,18 @@ fn search(a: &Value) -> Result<Library, Refusal> {
     let [choice] = choices else {
         return search_pair(a, choices);
     };
-    if !empty(choice.get("constraints")) {
+    let ks = choice.get("constraints").and_then(Value::arr);
+    let distinct = matches!(ks, Some([k]) if k.str() == Some("DifferentNames"));
+    if !distinct && !empty(choice.get("constraints")) {
         return shared_land_type(a, choice);
     }
     let c = field(choice, "count");
-    if let Some(n) = c.get("UpTo").filter(|n| kind(n) != Some("Constant")) {
-        return search_up_to(a, choice, n);
+    let up_to = c.get("UpTo");
+    if let Some(n) = up_to.filter(|n| distinct || kind(n) != Some("Constant")) {
+        return search_up_to(a, choice, n, distinct);
+    }
+    if distinct {
+        return Err(shape("search count"));
     }
     let (max, exact) = count(c)?;
     let (searcher, owner) = seats(a)?;
@@ -270,14 +278,16 @@ fn search(a: &Value) -> Result<Library, Refusal> {
 
 /// A search for up to a counted number of cards (CR 107.3, 701.23a): "up to"
 /// only; an exact counted number keeps `shape:search count`. The number is the
-/// shared number lowering's, so one it does not know keeps its own refusal.
-fn search_up_to(a: &Value, choice: &Value, n: &Value) -> Result<Library, Refusal> {
+/// shared number lowering's, so one it does not know keeps its own refusal. With `distinct` the
+/// found cards have different names (CR 201.2c, 701.23b).
+fn search_up_to(a: &Value, choice: &Value, n: &Value, distinct: bool) -> Result<Library, Refusal> {
     let (searcher, owner) = seats(a)?;
     Ok(Library::SearchUpTo {
         searcher,
         owner,
         filter: filter(field(choice, "filter"))?,
         max: number(n)?,
+        distinct,
         into: 0,
     })
 }

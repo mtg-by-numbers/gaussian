@@ -336,9 +336,31 @@ fn take(pos: &mut Pos, p: &Plan, e: u8) -> Option<Next> {
     Some(Next::Push(postcombat(entry)))
 }
 
+/// Base step `s` does not happen. When it is the last of its phase (a draw
+/// step) and the turn has inserted entries, the phase is over all the same: it
+/// stands as the last node, for the entries that follow the phase (CR 500.8),
+/// and those that wait for the step itself are passed over (CR 500.11). Else
+/// nothing changes and the answer is false. The caller asks only of a turn with
+/// inserted entries.
+#[cold]
+#[inline(never)]
+fn closed_without(pos: &mut Pos, p: &Plan, s: u8) -> bool {
+    if s > id::CLEANUP
+        || steps_of(step::phase_of(s)).1 != s
+        // Engine point (CR 500.8): wrong, the phase never ends.
+        || gx_state::mutant::on("phase-without-its-last-step-never-ends")
+    {
+        return false;
+    }
+    let waits = (0..n_ins(p)).filter(|&e| ins(p, e).1 == s);
+    pos.done = waits.fold(pos.done, |m, e| m | with_mates(p, e));
+    pos.last = s;
+    true
+}
+
 /// The next base step: pushed, or skipped or dropped with the position's
 /// last node unchanged, so nothing queued after a step that did not happen
-/// runs (CR 500.11, 508.8).
+/// runs (CR 500.11, 508.8); but see [`closed_without`].
 fn base_step(pos: &mut Pos, p: &Plan) -> Option<Next> {
     let Some(&s) = BASE.get(pos.base as usize) else {
         return Some(Next::End);
@@ -353,9 +375,15 @@ fn base_step(pos: &mut Pos, p: &Plan) -> Option<Next> {
         if bit == skip::COMBAT {
             pos.base = id::MAIN2;
         }
+        if p.n_ins != 0 {
+            closed_without(pos, p, s);
+        }
         return Some(Next::Skip(bit));
     }
     if dropped(s, p) {
+        if p.n_ins != 0 {
+            closed_without(pos, p, s);
+        }
         return None;
     }
     pos.last = s;
@@ -394,8 +422,9 @@ fn plan_next_prev(pos: &mut Pos, p: &Plan) -> (Next, u8) {
 
 /// A step the `Turn` frame on top pushed did not happen (CR 614.10a): the
 /// position's last completed node goes back to `prev`, the node before it,
-/// so nothing that follows the skipped step runs (500.11). A `Step` frame
-/// with another frame below (a host's) changes nothing.
+/// so nothing that follows the skipped step runs (500.11); but see
+/// [`closed_without`]. A `Step` frame with another frame below (a host's)
+/// changes nothing.
 pub fn step_skipped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     prev: u8,
@@ -405,6 +434,13 @@ pub fn step_skipped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     };
     if (f.pc >> 8) as u8 == prev {
         return Ok(());
+    }
+    if cx.g.regions().turn_plan.n_ins() != 0 {
+        let old = read_pos(cx, f);
+        let (p, mut pos) = (read_plan(cx, f), old);
+        if closed_without(&mut pos, &p, old.last) {
+            return write_pos(cx, f, old, pos);
+        }
     }
     cx.set_pc(f.at, (f.pc & 0xff) | u16::from(prev) << 8)
 }

@@ -1,0 +1,52 @@
+# Four seats. p3 chooses the target of p1's real spell (Oracle id
+# 23a60803-6b0f-48ee-aa3b-12a3c5fc62cf), a creature p3 controls. Before it resolves p2 takes that
+# creature with a real instant (634d6357-af76-4e25-8c63-81522bc726f5). It is still an opponent's,
+# but not the one's who chose it, so it is an illegal target (CR 608.2b) and stays p2's.
+scenario a-target-the-named-opponent-lost-to-another-opponent-is-illegal
+cites 608.1 601.2c
+source cr-rule 608.1
+seats 4
+format commander
+tag target oracle multiplayer
+def "Swayed Mind" oracle 23a60803-6b0f-48ee-aa3b-12a3c5fc62cf
+def "Quick Theft" oracle 634d6357-af76-4e25-8c63-81522bc726f5
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Swayed Mind" as @k
+card p2 hand "Quick Theft" as @t
+card p2 battlefield "Plain Bear" as @two
+card p3 battlefield "Plain Bear" as @three
+mana p1 {W}{W}{W}{W}{W}
+mana p2 {R}{R}{R}{R}{R}
+autopay
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @k
+p1 choose target p3
+p3 choose target @three
+p1 pass
+p2 cast @t target @three
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+controller @three p2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @three p2
+zone @k graveyard

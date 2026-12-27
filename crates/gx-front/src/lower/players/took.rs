@@ -10,6 +10,9 @@
 //! "For each opponent who does" of an act that moves no object, creating a token, is the same
 //! bound number: it goes up by one for each player who chose to act (CR 608.2c, 608.2d).
 //!
+//! "For each opponent who drew a card this way" after each opponent draws is that number too: up by
+//! one for each opponent whose draw gave a card, however many it gave (CR 608.2c, 121.2).
+//!
 //! "Each player who does draws seven cards": a loop asks each player and keeps those who choose
 //! to act (`Effect::KeepPlayer`), a second one has the kept ones do it, and the later
 //! instruction acts for them too (`crate::lower::players`). It takes the acts a player who says yes always does ([`always`]).
@@ -21,11 +24,11 @@ use crate::lower::ability::instructions;
 use crate::lower::{Refusal, args, kind};
 use gx_ir::effect::Effect;
 
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
+pub(super) fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }
 
-fn obj(members: &[(&str, Value)]) -> Value {
+pub(super) fn obj(members: &[(&str, Value)]) -> Value {
     Value::Obj(
         members
             .iter()
@@ -34,11 +37,11 @@ fn obj(members: &[(&str, Value)]) -> Value {
     )
 }
 
-fn node(k: &str, a: Value) -> Value {
+pub(super) fn node(k: &str, a: Value) -> Value {
     obj(&[("kind", Value::Str(k.into())), ("args", a)])
 }
 
-fn set_field(v: &Value, key: &str, val: Value) -> Option<Value> {
+pub(super) fn set_field(v: &Value, key: &str, val: Value) -> Option<Value> {
     let m = v
         .obj()?
         .iter()
@@ -98,7 +101,7 @@ fn is_failed_opponents(v: &Value, res: i64) -> bool {
     opp >= 1 && took == 1
 }
 
-fn has_kind(v: &Value, want: &str) -> bool {
+pub(super) fn has_kind(v: &Value, want: &str) -> bool {
     kind(v) == Some(want)
         || match v {
             Value::Obj(m) => m.iter().any(|(_, x)| has_kind(x, want)),
@@ -150,10 +153,15 @@ fn pay_loop(inst: &Value) -> Option<(i64, &Value)> {
 
 /// The body's bound number becomes `val`.
 fn bind(val: Value) -> Value {
+    bind_as(0, val)
+}
+
+/// The bound number `id` becomes `val`.
+pub(super) fn bind_as(id: i64, val: Value) -> Value {
     let op = node("BindValue", obj(&[("value", val)]));
     node(
         "Effect",
-        obj(&[("result", Value::Int(0)), ("operation", op)]),
+        obj(&[("result", Value::Int(id)), ("operation", op)]),
     )
 }
 
@@ -165,7 +173,7 @@ fn count_one_more() -> Value {
 }
 
 /// `then` only when `cond` holds.
-fn when(cond: Value, then: Value) -> Value {
+pub(super) fn when(cond: Value, then: Value) -> Value {
     let body = |v| obj(&[("instructions", Value::Arr(v))]);
     let (then, otherwise) = (body(vec![then]), body(vec![]));
     node(
@@ -231,7 +239,7 @@ fn replace_did(v: &Value, res: i64, hits: &mut usize) -> Value {
 /// The step of a loop as "the player may act", and the number of the result a later read
 /// names. An optional payment of nothing but an action of the player who pays, as the typed
 /// form writes the same words, is that action (CR 608.2d).
-fn may_act(step: &Value) -> Option<(Value, i64)> {
+pub(super) fn may_act(step: &Value) -> Option<(Value, i64)> {
     let a = args(step);
     if kind(step) == Some("Optional") {
         let last = field(field(a, "body"), "instructions").arr()?.last()?;
@@ -242,10 +250,12 @@ fn may_act(step: &Value) -> Option<(Value, i64)> {
         return None;
     };
     let (who, act) = (field(args(pay), "player"), part.get("PlayerAction")?);
+    let by = field(act, "player");
     let whole = kind(pay) == Some("PayCost")
         && field(args(pay), "optional") == &Value::Bool(true)
         && kind(who) == Some("Bound")
-        && field(act, "player") == who;
+        && kind(by) == Some("Bound")
+        && args(by) == args(who);
     let may = obj(&[
         ("body", field(act, "body").clone()),
         ("decider", who.clone()),
@@ -297,6 +307,100 @@ fn rewrite_did(ins: &[Value]) -> Option<Vec<Value>> {
         "ForEachPlayer",
         set_field(args(&ins[i]), "body", steps)?,
     ));
+    out.extend(after);
+    Some(out)
+}
+
+/// `v` with each count of the opponents who moved a card in `res` as the bound number.
+fn replace_drew(v: &Value, res: i64, hits: &mut usize) -> Value {
+    if kind(v) == Some("CountPlayers") && opponents_who_moved(args(v), res) {
+        *hits += 1;
+        return node("BoundValue", Value::Int(0));
+    }
+    match v {
+        Value::Obj(m) => Value::Obj(
+            m.iter()
+                .map(|(k, x)| (k.clone(), replace_drew(x, res, hits)))
+                .collect(),
+        ),
+        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| replace_drew(x, res, hits)).collect()),
+        _ => v.clone(),
+    }
+}
+
+/// Whether `v` is your opponents of whose cards the instruction `res` moved more than none.
+fn opponents_who_moved(v: &Value, res: i64) -> bool {
+    let Some([who, which]) = args(v).arr().filter(|_| kind(v) == Some("Intersection")) else {
+        return false;
+    };
+    let (m, c) = (args(which), args(field(args(which), "condition")));
+    let (left, test) = (field(c, "left"), args(field(c, "test")));
+    let moved = args(args(left));
+    let p = field(moved, "player");
+    let none = field(test, "value");
+    is_opponents_of_you(who)
+        && kind(which) == Some("Matching")
+        && kind(field(m, "condition")) == Some("Compare")
+        && kind(left) == Some("CountObjects")
+        && kind(args(left)) == Some("MovedBy")
+        && field(moved, "result").int() == Some(res)
+        && field(moved, "phase").str() == Some("After")
+        && kind(p) == Some("Bound")
+        && args(p) == field(m, "binding")
+        && field(test, "comparison").str() == Some("Greater")
+        && kind(none) == Some("Constant")
+        && args(none).int() == Some(0)
+}
+
+/// The body whose draw by each opponent becomes a loop over them that counts each one who drew;
+/// `None` when no later instruction counts them. The lane that marks what a step did asks this first
+/// (`lanes::m1_thisway`), so the loop's own draw is read like any other.
+pub(in crate::lower) fn who_drew(ins: &[Value]) -> Option<Vec<Value>> {
+    let [draw, after @ ..] = ins else {
+        return None;
+    };
+    let op = field(args(draw), "operation");
+    let res = field(args(draw), "result").int()?;
+    let who = field(args(op), "players");
+    if kind(op) != Some("Draw")
+        || !is_opponents_of_you(who)
+        || kind(field(args(op), "amount")) != Some("Constant")
+        || after.iter().any(|x| has_kind(x, "BindValue"))
+    {
+        return None;
+    }
+    let mut hits = 0usize;
+    let after: Vec<Value> = after
+        .iter()
+        .map(|x| replace_drew(x, res, &mut hits))
+        .collect();
+    if hits == 0 || after.iter().any(|x| has_kind(x, "MovedBy")) {
+        return None;
+    }
+    let one = node("One", node("Bound", Value::Int(0)));
+    let op = node("Draw", set_field(args(op), "players", one)?);
+    // A result number no instruction of the release has.
+    let own = set_field(args(draw), "result", Value::Int(-1))?;
+    let draw = node("Effect", set_field(&own, "operation", op)?);
+    let drew = node("Performed", Value::Int(-1));
+    let once = node(
+        "Minimum",
+        Value::Arr(vec![node("Constant", Value::Int(1)), drew]),
+    );
+    let now = node("BoundValue", Value::Int(0));
+    let count = bind(node("Add", Value::Arr(vec![now, once])));
+    let body = obj(&[("instructions", Value::Arr(vec![draw, count]))]);
+    let each = obj(&[
+        ("binding", Value::Int(0)),
+        ("players", who.clone()),
+        ("starting_with", Value::Null),
+        ("in_chosen_direction", Value::Bool(false)),
+        ("body", body),
+    ]);
+    let mut out = vec![
+        bind(node("Constant", Value::Int(0))),
+        node("ForEachPlayer", each),
+    ];
     out.extend(after);
     Some(out)
 }
@@ -397,6 +501,9 @@ fn rewrite_kept(ins: &[Value]) -> Option<Vec<Value>> {
 /// those players kept; `None` for any other body.
 pub(in crate::lower) fn body(ins: &[Value]) -> Option<Result<Vec<Effect>, Refusal>> {
     if let Some(r) = super::word::body(ins) {
+        return Some(r);
+    }
+    if let Some(r) = super::willing::body(ins) {
         return Some(r);
     }
     let copy = rewrite_pair(ins)

@@ -1,0 +1,29 @@
+# CR 603.4, 402.3: a condition of more cards in hand than each opponent asks about every opponent, and as
+# many is not more. p1's instant card (Oracle id 25895c28) lies in the graveyard; p1 holds two cards,
+# p3 two, p2 and p4 fewer: at p1's upkeep nothing triggers.
+scenario a-real-more-cards-in-hand-than-each-opponent-is-false-with-one-tied
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag trigger intervening-if hand upkeep oracle multiplayer
+def "Spirit Claim" oracle 25895c28-23c1-439e-858b-5cb31fdc31de
+
+[setup]
+card p1 graveyard "Spirit Claim" as @claim
+card p1 hand "Filler Card" x 2
+card p3 hand "Filler Card" x 2
+card p4 hand "Filler Card" x 1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+count p1 stack 0
+zone @claim graveyard

@@ -106,9 +106,9 @@ fn word_kind(t: &Value) -> bool {
     })
 }
 
-/// No chooser, division or constraint but one [`one_graveyard`] reads.
+/// No chooser, division or constraint but one [`shared`](crate::lower::total_word::shared) reads.
 fn plain_word(t: &Value) -> bool {
-    let free = plain(t, "constraints") || crate::lower::total_word::one_graveyard(t);
+    let free = plain(t, "constraints") || crate::lower::total_word::shared(t).is_some();
     plain(t, "chooser") && free && plain(t, "distribute")
 }
 

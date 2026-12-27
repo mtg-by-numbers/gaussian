@@ -88,6 +88,9 @@ fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             crate::mana::spent::read(cx.g, None, fx.source, o.arg as u8).min(i32::MAX as u32) as i32
         }
         // CR 122.1, 608.2h: counters of kind `arg` on the source.
+        kind::COUNTERS_OF if o.reg == kind::YOU => {
+            i32::from(seat_counters(cx.g, fx.controller, o.arg as u8))
+        }
         kind::COUNTERS_OF => source_counters(cx, fx.source, o.arg as u8),
         kind::PROP_OF => source_prop(cx, fx.source, q, o.prop),
         // CR 603.2c, 608.2h: the total over the trigger's event group.
@@ -167,6 +170,19 @@ pub(crate) fn live_counters<G: gx_state::event::EmitStore + ?Sized>(
     })
 }
 
+/// Counters of seat kind `kind` on `seat` (CR 122.1).
+pub(crate) fn seat_counters<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    seat: u8,
+    kind: u8,
+) -> i16 {
+    if counters_zeroed() {
+        return 0;
+    }
+    let n = crate::exec::counters::seat_counter(g, usize::from(seat), kind);
+    n.min(i16::MAX as u32) as i16
+}
+
 /// Fills every [`kind::COUNTERS_OF`] operand of `f` on live `source` into `fx`.
 pub(crate) fn fill_counters<G: gx_state::event::EmitStore + ?Sized>(
     g: &mut G,
@@ -177,7 +193,11 @@ pub(crate) fn fill_counters<G: gx_state::event::EmitStore + ?Sized>(
     let si = store::resolve(g.regions().slots, source).map(usize::from);
     for (i, o) in f.ops.iter().take(usize::from(f.ops_n)).enumerate() {
         if o.kind == kind::COUNTERS_OF {
-            *(if i == 0 { &mut fx.x } else { &mut fx.x1 }) = live_counters(g, si, o.arg as u8);
+            *(if i == 0 { &mut fx.x } else { &mut fx.x1 }) = if o.reg == kind::YOU {
+                seat_counters(g, fx.controller, o.arg as u8)
+            } else {
+                live_counters(g, si, o.arg as u8)
+            };
         }
     }
 }

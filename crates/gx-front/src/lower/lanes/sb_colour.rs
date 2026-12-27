@@ -1,11 +1,11 @@
-//! `gx-front::lower::lanes::sb_colour`: a colour of the controller's choice made as
-//! the ability resolves (CR 608.2d, 105.1), a reason the single-blocker
-//! census ranked (sb-run6).
+//! `gx-front::lower::lanes::sb_colour`: a colour, or one of the abilities the text lists, of the
+//! controller's choice made as the ability resolves (CR 608.2d, 105.1).
 //!
 //! | Instructions | Lowers to |
 //! |---|---|
 //! | `ChooseValue { kind: Color, choosers: One(AbilityController), options: [AnyColor], count: Exactly 1 }` (result unused), then the instructions up to the last that names `Chosen(Color)` | `Effect::ChooseAmong` of five lists, W U B R G: each those instructions with `Chosen(Color)` read as that colour |
 //! | the same with no listed options and `count: AtLeast 1` ("the colour or colours of your choice"), read by `ChosenColor` changes | `Effect::ChooseSubset` of 31 lists, one per non-empty set of the five colours |
+//! | `ChooseValue { kind: Ability, choosers: One(AbilityController), options: [a, b, ..], count: Exactly 1 }`, then the instructions up to the last that names the ability | `Effect::ChooseAmong` of one list per option, in the order of the text: each those instructions with `ChosenAbility` read as `GrantKeyword(option)` and a lost `TheChosenAbility` as the option (CR 113.10, 613.1f) |
 //!
 //! A target creature of yours gaining protection from the chosen colour until
 //! end of turn, all permanents of the chosen colour returned, or creatures of
@@ -54,10 +54,29 @@ fn empty(v: &Value) -> bool {
     matches!(v, Value::Null | Value::Bool(false)) || v.arr().is_some_and(<[Value]>::is_empty)
 }
 
-/// How instruction `inst` is the controller's choice of colours whose result
-/// no instruction reads: `Some(false)` for any one colour, `Some(true)` for
-/// "the colour or colours of your choice" (at least one, no listed options).
-fn colour_choice(inst: &Value) -> Option<bool> {
+/// What the controller chooses.
+#[derive(Clone, Copy)]
+enum Choice<'a> {
+    /// Any one colour.
+    Colour,
+    /// "The colour or colours of your choice": at least one.
+    Colours,
+    /// One of the abilities listed.
+    Ability(&'a [Value]),
+}
+
+/// The choice made, as the instructions of one list name it.
+#[derive(Clone, Copy)]
+enum Named<'a> {
+    /// These colours.
+    Colours(&'a [&'a str]),
+    /// This option of a choice of an ability.
+    Ability(&'a Value),
+}
+
+/// How instruction `inst` is the controller's choice of colours or of an ability whose result
+/// no instruction reads.
+fn choice(inst: &Value) -> Option<Choice<'_>> {
     if kind(inst) != Some("Effect") {
         return None;
     }
@@ -74,7 +93,8 @@ fn colour_choice(inst: &Value) -> Option<bool> {
     }
     let o = args(op);
     let chooser = at(o, "choosers");
-    if at(o, "kind").str() != Some("Color")
+    let ability = at(o, "kind").str() == Some("Ability");
+    if !(ability || at(o, "kind").str() == Some("Color"))
         || kind(chooser) != Some("One")
         || kind(args(chooser)) != Some("AbilityController")
     {
@@ -91,14 +111,18 @@ fn colour_choice(inst: &Value) -> Option<bool> {
         let n = at(at(t, "count"), k);
         (kind(n) == Some("Constant") && at(n, "args").int() == Some(1)).then_some(())
     };
+    if ability {
+        let options = at(t, "options").arr().filter(|x| x.len() > 1)?;
+        return count("Exactly").map(|()| Choice::Ability(options));
+    }
     let any = matches!(at(t, "options").arr(), Some([x]) if kind(x) == Some("Term")
         && at(args(x), "family").str() == Some("ChoosableColor")
         && at(args(x), "form").str() == Some("AnyColor")
         && empty(at(args(x), "operands")));
     if any && count("Exactly").is_some() {
-        Some(false)
+        Some(Choice::Colour)
     } else if empty(at(t, "options")) && count("AtLeast").is_some() {
-        Some(true)
+        Some(Choice::Colours)
     } else {
         None
     }
@@ -109,10 +133,31 @@ fn chosen_change(v: &Value) -> bool {
     kind(v) == Some("ChosenColor")
 }
 
+/// Whether `v` gives the chosen ability (CR 613.1f).
+fn ability_change(v: &Value) -> bool {
+    kind(v) == Some("ChosenAbility")
+}
+
+/// Whether `v` is the term "the chosen ability", which an effect takes away (CR 113.10).
+fn ability_term(v: &Value) -> bool {
+    kind(v) == Some("Term") && at(args(v), "form").str() == Some("TheChosenAbility")
+}
+
+/// Whether `v` names the chosen ability, given or taken away.
+fn names_ability(v: &Value) -> bool {
+    ability_change(v) || ability_term(v)
+}
+
+/// The keyword that option `o` of a choice of an ability gives; `None` for another option.
+fn keyword(o: &Value) -> Option<&Value> {
+    let a = args(o);
+    (kind(o) == Some("Ability") && kind(a) == Some("Keyword")).then(|| args(a))
+}
+
 /// Whether the object `v` holds a `ChosenColor` change at any depth.
 fn has_chosen(v: &Value) -> bool {
     let mut n = 0;
-    changes(v, &mut n);
+    count(v, chosen_change, &mut n);
     n > 0
 }
 
@@ -131,33 +176,59 @@ fn lasts(k: &str, x: Value) -> Value {
     Value::Str(if wrong.ends_with("dropped") { "Indefinite" } else { "EndOfTurn" }.to_owned())
 }
 
-/// Whether `v` holds `Chosen(Color)` or a `ChosenColor` change (`colour`) or any other `Chosen` read or
+/// Whether `v` names the choice `c` (`own`: `Chosen(Color)` or a `ChosenColor` change for a colour,
+/// `ChosenAbility` or "the chosen ability" for an ability) or holds any other `Chosen` read or
 /// `ChooseValue` (`other`), at any depth.
-fn reads(v: &Value, colour: &mut bool, other: &mut bool) {
+fn reads(v: &Value, c: Choice<'_>, own: &mut bool, other: &mut bool) {
     match v {
-        Value::Arr(xs) => xs.iter().for_each(|x| reads(x, colour, other)),
+        Value::Arr(xs) => xs.iter().for_each(|x| reads(x, c, own, other)),
         Value::Obj(kv) => {
-            match kind(v) {
-                Some("ChosenColor") => *colour = true,
-                Some("Chosen") if args(v).str() == Some("Color") => *colour = true,
-                Some("Chosen" | "ChooseValue") => *other = true,
-                _ => {}
+            let of_ability = matches!(c, Choice::Ability(_));
+            if names_ability(v) {
+                *(if of_ability { &mut *own } else { &mut *other }) = true;
+            } else if chosen_change(v)
+                || (kind(v) == Some("Chosen") && args(v).str() == Some("Color"))
+            {
+                *(if of_ability { &mut *other } else { &mut *own }) = true;
+            } else if matches!(kind(v), Some("Chosen" | "ChooseValue")) {
+                *other = true;
             }
-            kv.iter().for_each(|(_, x)| reads(x, colour, other));
+            kv.iter().for_each(|(_, x)| reads(x, c, own, other));
         }
         _ => {}
     }
 }
 
+/// `v` with the choice named: [`coloured`], or `ChosenAbility` as the keyword `o` gives and "the
+/// chosen ability" as `o`. What `o` cannot name stays, and is refused.
+fn named(v: &Value, n: Named<'_>) -> Value {
+    let o = match n {
+        Named::Colours(cs) => return coloured(v, cs),
+        Named::Ability(o) => o,
+    };
+    match (v, keyword(o)) {
+        (Value::Arr(xs), _) => Value::Arr(xs.iter().map(|x| named(x, n)).collect()),
+        (Value::Obj(_), Some(k)) if ability_change(v) => Value::Obj(vec![
+            ("args".to_owned(), k.clone()),
+            ("kind".to_owned(), Value::Str("GrantKeyword".to_owned())),
+        ]),
+        (Value::Obj(_), None) if ability_term(v) => o.clone(),
+        (Value::Obj(kv), _) => {
+            Value::Obj(kv.iter().map(|(k, x)| (k.clone(), named(x, n))).collect())
+        }
+        (x, _) => x.clone(),
+    }
+}
+
 /// `v` with every `Chosen(Color)` read as the colour `cs[0]` and every
 /// `ChosenColor` change as the colours `cs`.
-fn named(v: &Value, cs: &[&str]) -> Value {
+fn coloured(v: &Value, cs: &[&str]) -> Value {
     match v {
-        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| named(x, cs)).collect()),
+        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| coloured(x, cs)).collect()),
         Value::Obj(kv) if v.get("changes").is_some_and(has_chosen) => {
             Value::Obj(
                 kv.iter()
-                    .map(|(k, x)| (k.clone(), lasts(k, named(x, cs))))
+                    .map(|(k, x)| (k.clone(), lasts(k, coloured(x, cs))))
                     .collect(),
             )
         }
@@ -191,30 +262,30 @@ fn named(v: &Value, cs: &[&str]) -> Value {
                 ("kind".to_owned(), Value::Str("Color".to_owned())),
             ])
         }
-        Value::Obj(kv) => Value::Obj(kv.iter().map(|(k, x)| (k.clone(), named(x, cs))).collect()),
+        Value::Obj(kv) => Value::Obj(kv.iter().map(|(k, x)| (k.clone(), coloured(x, cs))).collect()),
         x => x.clone(),
     }
 }
 
-/// The colour choice at `ins[at]` and the instructions after it up to the
-/// last that names the choice, if they are the shape: how many instructions
-/// it takes, and whether the choice is of one or more colours. A choice of
+/// The choice at `ins[at]` and the instructions after it up to the
+/// last that names it, if they are the shape: how many instructions
+/// it takes, and what is chosen. A choice of
 /// more colours is read only by `ChosenColor` changes: a `Chosen(Color)` read
 /// names one colour, so it keeps the refusal.
-fn matched(ins: &[Value], at: usize) -> Option<(usize, bool)> {
-    let multi = colour_choice(ins.get(at)?)?;
+fn matched(ins: &[Value], at: usize) -> Option<(usize, Choice<'_>)> {
+    let what = choice(ins.get(at)?)?;
     let mut last = None;
     for (i, x) in ins.iter().enumerate().skip(at + 1) {
-        let (mut colour, mut other) = (false, false);
-        reads(x, &mut colour, &mut other);
-        if other || (multi && plain(x)) {
+        let (mut own, mut other) = (false, false);
+        reads(x, what, &mut own, &mut other);
+        if other || (matches!(what, Choice::Colours) && plain(x)) {
             return None;
         }
-        if colour {
+        if own {
             last = Some(i);
         }
     }
-    last.map(|j| (j - at + 1, multi))
+    last.map(|j| (j - at + 1, what))
 }
 
 /// Whether `v` holds a `Chosen(Color)` read at any depth.
@@ -248,51 +319,63 @@ fn subsets(rest: &[Value]) -> Result<Effect, Refusal> {
             .filter(|b| m >> b & 1 == 1 && lost >> b & 1 == 0)
             .map(|b| COLOURS[b])
             .collect();
-        arm(rest, &cs, m == 1)
+        arm(rest, Named::Colours(&cs), m == 1)
     };
     let lists = (1..1usize << COLOURS.len()).map(leaf).collect::<Result<Vec<_>, _>>()?;
     Ok(Effect::ChooseSubset(lists))
 }
 
-/// Lowers `rest` with its reads of the choice naming `cs`. #3536: on the
+/// Lowers `rest` with its reads of the choice naming `n`. #3536: on the
 /// first arm (`credit`), each member of `rest` the naming changed is read
 /// where that lowering read its named copy (one naming changes the same nodes
 /// as any).
-fn arm(rest: &[Value], cs: &[&str], credit: bool) -> Result<Vec<Effect>, Refusal> {
-    let arm: Vec<Value> = rest.iter().map(|x| named(x, cs)).collect();
+fn arm(rest: &[Value], n: Named<'_>, credit: bool) -> Result<Vec<Effect>, Refusal> {
+    let arm: Vec<Value> = rest.iter().map(|x| named(x, n)).collect();
     let since = crate::fields::mark();
     let lowered = crate::lower::ability::instructions(&arm);
     if credit && lowered.is_ok() {
         rest.iter().zip(&arm).for_each(|(x, c)| crate::fields::read_rewritten(since, x, c));
     }
+    if let (Named::Ability(o), true) = (n, lowered.is_ok()) {
+        crate::fields::read_rewritten(since, o, o);
+    }
     lowered
 }
 
-/// Lowers the colour choice at `ins[at]` ([`matched`]) to
+/// Lowers the choice at `ins[at]` ([`matched`]) to
 /// [`Effect::ChooseAmong`]; `None` for any other instruction.
 pub(crate) fn split(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Refusal>)> {
-    let (used, multi) = matched(ins, at)?;
+    let (used, what) = matched(ins, at)?;
     let rest = &ins[at + 1..at + used];
-    if multi {
-        return Some((used, subsets(rest)));
-    }
-    let lists = COLOURS
-        .iter()
-        .enumerate()
-        .map(|(i, c)| arm(rest, &[c], i == 0))
-        .collect::<Result<Vec<_>, _>>();
+    let lists = match what {
+        Choice::Colours => return Some((used, subsets(rest))),
+        Choice::Colour => COLOURS
+            .iter()
+            .enumerate()
+            .map(|(i, c)| arm(rest, Named::Colours(&[c]), i == 0))
+            .collect::<Result<Vec<_>, _>>(),
+        // Wrong on purpose (test-only): every list gives the first ability.
+        Choice::Ability(os) => (0..os.len())
+            .map(|i| if crate::toggle::on("chosen-ability-is-the-first") { 0 } else { i })
+            .enumerate()
+            .map(|(i, o)| arm(rest, Named::Ability(&os[o]), i == 0))
+            .collect(),
+    };
     Some((used, lists.map(Effect::ChooseAmong)))
 }
 
-/// Whether every `ChooseValue` in ability `a` is a colour choice [`split`]
+/// Whether every `ChooseValue` in ability `a` is a choice [`split`]
 /// lowers (CR 608.2d), or, for `Change::ChosenColor`, every such change sits
-/// after one (CR 613.1e), or, for `ChoiceCount::AtLeast`, every such count is
+/// after one (CR 613.1e), as for the names of a chosen ability, or, for `ChoiceCount::AtLeast`, every such count is
 /// the count of a choice of one or more colours (CR 105.3).
 fn exempt(a: &Value, k: &str) -> bool {
-    let mut n = [0; 6];
+    let mut n = [0; 8];
     tally(a, &mut n);
     match k {
         "Operation::ChooseValue" => n[0] > 0 && n[0] == n[1],
+        "ValueKind::Ability" | "Change::ChosenAbility" | "Operand::Term[CheckHasable/TheChosenAbility]" => {
+            n[0] == n[1] && n[6] > 0 && n[6] == n[7]
+        }
         "Change::ChosenColor" => n[2] > 0 && n[2] == n[3],
         "ChoiceCount::AtLeast" => n[4] > 0 && n[4] == n[5],
         _ => false,
@@ -302,16 +385,20 @@ fn exempt(a: &Value, k: &str) -> bool {
 /// Counts the `ChooseValue` operations under `v` (`n[0]`), the instructions
 /// that open a matched colour choice (`n[1]`), the `ChosenColor` changes
 /// (`n[2]`) and those inside a matched choice's instructions (`n[3]`), the
-/// `AtLeast` counts (`n[4]`) and the matched choices of one or more colours
-/// (`n[5]`).
-fn tally(v: &Value, n: &mut [usize; 6]) {
+/// `AtLeast` counts (`n[4]`), the matched choices of one or more colours
+/// (`n[5]`), the names of a chosen ability (`n[6]`) and those inside a matched choice's
+/// instructions (`n[7]`).
+fn tally(v: &Value, n: &mut [usize; 8]) {
     match v {
         Value::Arr(xs) => {
             for (i, x) in xs.iter().enumerate() {
-                if let Some((used, multi)) = matched(xs, i) {
+                if let Some((used, what)) = matched(xs, i) {
                     n[1] += 1;
-                    n[5] += usize::from(multi);
-                    xs[i + 1..i + used].iter().for_each(|r| changes(r, &mut n[3]));
+                    n[5] += usize::from(matches!(what, Choice::Colours));
+                    for x in &xs[i + 1..i + used] {
+                        count(x, chosen_change, &mut n[3]);
+                        count(x, names_ability, &mut n[7]);
+                    }
                 }
                 tally(x, n);
             }
@@ -319,6 +406,7 @@ fn tally(v: &Value, n: &mut [usize; 6]) {
         Value::Obj(kv) => {
             n[0] += usize::from(kind(v) == Some("ChooseValue"));
             n[2] += usize::from(chosen_change(v));
+            n[6] += usize::from(names_ability(v));
             n[4] += kv.iter().filter(|(k, _)| k == "AtLeast").count();
             kv.iter().for_each(|(_, x)| tally(x, n));
         }
@@ -326,13 +414,13 @@ fn tally(v: &Value, n: &mut [usize; 6]) {
     }
 }
 
-/// Adds the `ChosenColor` changes under `v` to `n`.
-fn changes(v: &Value, n: &mut usize) {
+/// Adds the nodes under `v` that `f` holds for to `n`.
+fn count(v: &Value, f: fn(&Value) -> bool, n: &mut usize) {
     match v {
-        Value::Arr(xs) => xs.iter().for_each(|x| changes(x, n)),
+        Value::Arr(xs) => xs.iter().for_each(|x| count(x, f, n)),
         Value::Obj(kv) => {
-            *n += usize::from(chosen_change(v));
-            kv.iter().for_each(|(_, x)| changes(x, n));
+            *n += usize::from(f(v));
+            kv.iter().for_each(|(_, x)| count(x, f, n));
         }
         _ => {}
     }

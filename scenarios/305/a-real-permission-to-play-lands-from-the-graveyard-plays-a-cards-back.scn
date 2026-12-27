@@ -1,0 +1,47 @@
+# CR 712.12, 305.1, 712.8a: lands may be played from the graveyard. A modal card there may be played
+# with any face that is a land: the back of one with a creature front, either side of one with two
+# lands. The transforming card with a land back is no land there. The land drop is used up.
+scenario a-real-permission-to-play-lands-from-the-graveyard-plays-a-cards-back
+cites 305.1 116.2a
+source cr-rule 305.1
+seats 4
+format commander
+tag static graveyard land oracle multiplayer
+def "Stand-in Crucible" oracle 33c722cf-b4bf-431f-aefd-ee96241a7fbf
+def "Stand-in Mammoth" oracle 2ac1c95c-2a9d-40bc-9cad-9cadfa3f19f7
+def "Stand-in Map" oracle 0b55eac6-a745-4bf4-8926-5ce83bc38d7d
+def "Stand-in Path" oracle 1c633e02-95ef-445e-b4e0-fbfbc5ed9cc9
+
+[setup]
+card p1 battlefield "Stand-in Crucible"
+card p1 graveyard "Stand-in Mammoth" as @one
+card p1 graveyard "Stand-in Mammoth" as @two
+card p1 graveyard "Stand-in Path" as @path
+card p1 graveyard "Stand-in Map" as @map
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[expect]
+playable @one face 1
+not-playable @one
+not-castable-yard @one
+playable @two face 1
+playable @path
+playable @path face 1
+not-playable @map
+not-playable @map face 1
+
+[actions]
+p1 play @one face 1
+
+[expect]
+zone @one battlefield
+back-face-up @one
+lands-played p1 1
+not-playable @two face 1
+not-playable @path
+not-playable @path face 1

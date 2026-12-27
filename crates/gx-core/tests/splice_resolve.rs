@@ -6,6 +6,7 @@ gx_alloc::install!();
 
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, Topic, apply, step};
+use gx_core::exec::{Context, Exec, Routine, Work};
 use gx_core::marks::link;
 use gx_prog::casting::{Casting, flag as cflag};
 use gx_prog::op::assemble;
@@ -18,6 +19,7 @@ use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::ce::part::{Face, Part, Program, Static};
+use gx_view::derive::PullCx;
 
 type St = n4::Store;
 type Dv = n4::Derived;
@@ -240,6 +242,31 @@ impl World {
         }
         panic!("the resolution never ended");
     }
+    /// Copies the spell `o` for seat 0 with the targets it has, by the instruction a card uses.
+    fn copy(&mut self, o: ObjRef) -> ObjRef {
+        let mut ops = [Op::ZERO; 4];
+        let n = assemble("COPY_STACK_OBJECT_SAME r1, r0, ctx.controller\nRET", &mut ops).unwrap() + 1;
+        let routine = Routine { ops: &ops[..n], consts: &[] };
+        let (mut staged, mut payload) = ([Event::ZERO; 64], [0u16; 256]);
+        let derive = PullCx::new(&self.book, &mut *self.x);
+        let work = Work { staged: &mut staged, payload: &mut payload, derive };
+        let mut ex = Exec::new(Context::seats(0, 0), work);
+        ex.regs.r[0] = o.to_u32();
+        ex.run::<Full, dyn FullLog, St, _>(&mut self.g, &mut self.d, &mut self.log, &mut StoreRng, &routine, 1000)
+            .unwrap();
+        ObjRef::from_u32(ex.regs.r[1])
+    }
+    /// The cards spliced onto `o`, in the order of their marks.
+    fn spliced_cards(&mut self, o: ObjRef) -> Vec<u16> {
+        let r = self.g.regions();
+        let mut rows: Vec<_> = gx_core::marks::used_rows(r.links_free, r.links.len())
+            .filter_map(|i| r.links.get(i))
+            .filter(|l| l.owner == o.to_u32() && (link::SPLICE.0..=link::SPLICE.1).contains(&l.link))
+            .map(|l| (l.link, l.value))
+            .collect();
+        rows.sort_unstable();
+        rows.into_iter().map(|(_, c)| c).collect()
+    }
     fn marks(&mut self) -> usize {
         let r = self.g.regions();
         gx_core::marks::used_rows(r.links_free, r.links.len())
@@ -316,26 +343,33 @@ fn a_spliced_spell_whose_every_target_is_illegal_does_not_resolve() {
     }
 }
 
-/// CR 707.2, 612.10: splice is no copiable value: a copy has no `spliced`
-/// fact and no mark, so it resolves its own text only.
+/// CR 707.10, 702.47a, 601.2b: the cards to splice are chosen as the spell is cast, and a copy
+/// copies those choices: it has the spliced field and marks of its own, in the same order, and
+/// runs every text on the targets copied with it. Spending its marks leaves the original's.
 #[test]
-fn a_copy_of_a_spliced_spell_has_no_part() {
+fn a_copy_of_a_spliced_spell_has_the_same_parts() {
     let mut w = World::new(book(&ALL_PLAYERS, [&P1, &P1, &P1], LOSE));
-    let (p, spell) = w.cast_spliced(&[0, 1, 2], &[2, 3]);
-    let copy = w.with(|cx| {
-        let r = cx.g.regions();
-        let at = r.free.iter().enumerate().find(|(_, w)| **w != 0).map(|(i, w)| i * 32 + w.trailing_zeros() as usize).unwrap();
-        let o = ObjRef { slot: at as u16, incarnation: r.slots[at].incarnation };
-        let b = cx.batch().unwrap();
-        cx.emit_with(&Event::new(K::CopyStack, b).with_a(o.to_u32()).with_b(spell.to_u32()).with_seat(0), &[]).unwrap();
-        o
-    });
-    let word = w.g.facts[copy.slot as usize];
-    assert_eq!(gx_state::facts::get(word, gx_state::facts::SPLICED), 0);
-    assert_eq!(w.marks(), 2, "the original's marks only");
+    let (p, spell) = w.cast_spliced(&[0, 1, 2], &[3, 2]);
+    let copy = w.copy(spell);
+    let field = |w: &World, o: ObjRef| {
+        gx_state::facts::get(w.g.facts[o.slot as usize], gx_state::facts::SPLICED)
+    };
+    assert_eq!(field(&w, spell), 3, "two cards are spliced on, held as one more");
+    assert_eq!(field(&w, copy), 3);
+    assert_eq!(w.spliced_cards(spell), [3, 2]);
+    assert_eq!(w.spliced_cards(copy), [3, 2]);
+    assert_eq!((w.marks(), w.stack_len()), (4, 2));
+    // The copy, on top of the stack, runs the main text and both parts; then the original does.
+    let once = [(0, 3), (1, 5), (2, 2)];
+    let mut p = p;
+    while w.stack_len() == 2 {
+        p = decision(w.apply(&p, 0));
+    }
+    assert_eq!(w.log.0, once);
+    assert_eq!((w.marks(), w.spliced_cards(spell)), (2, vec![3, 2]));
     w.resolve(p);
-    // The copy (top of the stack) runs the main text alone; then the original.
-    assert_eq!(w.log.0, [(0, 3), (0, 3), (1, 2), (2, 5)]);
+    assert_eq!(w.log.0, [once, once].concat());
+    assert_eq!(w.marks(), 0);
 }
 
 fn splice_rec(subtype: u16, per_types: u16, r_pips: u8) -> Casting {

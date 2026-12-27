@@ -59,7 +59,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "costred/11";
+pub const VERSION: &str = "costred/12";
 
 /// The key of a one-entry object, and its value.
 fn only(v: &Value) -> Option<(&str, &Value)> {
@@ -114,6 +114,9 @@ fn scale(n: Num) -> Result<Scale, Refusal> {
         Num::Count(set) if matches!(*set, ObjSet::Zone { .. }) => Ok(Scale::PerCounted(set)),
         Num::Expr(e) => match *e {
             Expr::CountersOn(Some(k), ObjRef::Source) => Ok(Scale::PerSourceCounter(k)),
+            Expr::PlayerCounters(k, PlayerSet::One(PlayerRef::You)) => {
+                Ok(Scale::PerPlayerCounter(k))
+            }
             Expr::CommanderCasts(PlayerRef::You) => Ok(Scale::PerCommanderCast),
             _ => Err(shape("cost amount")),
         },
@@ -188,7 +191,11 @@ fn lower_with(rule: &Value, affected: &Value, granted: bool) -> Result<Ability, 
         reductions(body)?
     };
     // The count is the controller's: "you" is the one caster it reads.
-    if matches!(scale, Scale::PerCommanderCast | Scale::PerCounted(_)) && who != Who::You {
+    let yours = matches!(
+        scale,
+        Scale::PerCommanderCast | Scale::PerCounted(_) | Scale::PerPlayerCounter(_)
+    );
+    if yours && who != Who::You {
         return Err(shape("cost players"));
     }
     let spells = super::cast_filter::with_caster_is_you(who == Who::You, || {

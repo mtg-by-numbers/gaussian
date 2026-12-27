@@ -19,6 +19,7 @@ use gx_prog::side::{self, chooser};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_view::derive::Program;
 
 use super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::{BOUND_AT, bound_word};
@@ -35,7 +36,7 @@ const CTL: u64 = 0xF << CTL_SHIFT;
 
 /// Who acts at a target.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum Who {
+pub(in crate::control) enum Who {
     /// This seat chooses the target.
     Seat(u8),
     /// The controller names which of these seats (a mask) chooses it.
@@ -49,17 +50,24 @@ pub(super) fn who<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     (routine, i): (u16, usize),
     (o, ctl): (ObjRef, u8),
 ) -> Who {
-    let prog = cx.env.derive.prog;
+    match rule(cx.env.derive.prog, (routine, i)) {
+        Some(kind) => named(cx, f, kind, (o, ctl)),
+        None => Who::Seat(ctl),
+    }
+}
+
+/// Who chooses target `i` of routine `routine` ([`chooser`]) where that is not its controller
+/// (CR 601.2c, 603.3d).
+#[inline]
+pub(in crate::control) fn rule(prog: &dyn Program, (routine, i): (u16, usize)) -> Option<u8> {
     // Engine point `target-chooser-is-controller` (wrong, CR 603.3d).
     if prog.side_flags() & side::flag(side::PICK_RULES) == 0
         || gx_state::mutant::on("target-chooser-is-controller")
     {
-        return Who::Seat(ctl);
+        return None;
     }
-    match prog.pick_rules(routine) {
-        Some(r) if i < 8 && r.places >> i & 1 != 0 => named(cx, f, r.chooser, (o, ctl)),
-        _ => Who::Seat(ctl),
-    }
+    let r = prog.pick_rules(routine)?;
+    (i < 8 && r.places >> i & 1 != 0).then_some(r.chooser)
 }
 
 #[cold]
@@ -118,7 +126,7 @@ pub(super) fn controller<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
 }
 
 /// Lists the seats the controller may name.
-pub(super) fn list(mask: u8, sink: &mut Sink) {
+pub(in crate::control) fn list(mask: u8, sink: &mut Sink) {
     for s in (0..8u32).filter(|s| mask >> s & 1 != 0) {
         if !sink.push(code(class::CHOOSE, s)) {
             break;

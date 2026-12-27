@@ -24,7 +24,7 @@ use super::group::BATCH_CONT;
 use super::{Match, Matches, Seen, slot_of};
 use crate::exec::SEAT_LIMIT;
 use gx_prog::filter::{self as pf, FilterCx};
-use gx_prog::spell::{seat, this};
+use gx_prog::spell::{cond, seat, this};
 use gx_state::event::emit::act_kind;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::d08_triggers::TrigEntry;
@@ -370,26 +370,35 @@ pub(super) fn matches<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     pf::test(&t.filter, &c, &cx)
 }
 
-/// Whether the source of the damage `ev` passes `f`, for a row about the object the
-/// damage was dealt to (CR 603.2, 120.3): read as the damage is dealt, or as it last
+/// Whether the other object of the damage `ev` passes `f` (CR 603.2, 120.3), by the condition's
+/// `value`: the source, for a row about the object the damage was dealt to, or that object, for a
+/// row about the source; any other value names none. It is read as the damage is dealt, or as it last
 /// existed once it left its zone (CR 113.7a, 608.2h).
 #[cold]
 #[inline(never)]
-pub(super) fn source_ok<G: EmitStore + ?Sized>(
-    g: &mut G,
-    v: &gx_view::derive::View<'_>,
-    prog: &dyn Program,
+pub(super) fn other_ok<G: EmitStore + ?Sized>(
+    (g, v, prog): (&mut G, &gx_view::derive::View<'_>, &dyn Program),
     (f, cx): (&pf::Filter, &FilterCx),
     ev: &Event,
+    value: i16,
 ) -> bool {
-    // Engine points (CR 603.2): the source is not tested, or the damaged object is.
-    if ev.kind != K::DamageDealt as u8 || gx_state::mutant::on("damage-pair-source-ignored") {
-        return ev.kind == K::DamageDealt as u8;
+    if ev.kind != K::DamageDealt as u8 {
+        return false;
     }
-    let obj = if gx_state::mutant::on("damage-pair-reads-recipient") {
-        ev.b
-    } else {
-        ev.a
+    // Engine points (CR 603.2): the source is not tested, or the damaged object is; the
+    // recipient is not tested.
+    let obj = match value {
+        cond::PAIR_DAMAGE_SOURCE if gx_state::mutant::on("damage-pair-source-ignored") => {
+            return true;
+        }
+        cond::PAIR_DAMAGE_SOURCE if gx_state::mutant::on("damage-pair-reads-recipient") => ev.b,
+        cond::PAIR_DAMAGE_SOURCE => ev.a,
+        cond::PAIR_DAMAGE_RECIPIENT if ev.b < SEAT_LIMIT => return false,
+        cond::PAIR_DAMAGE_RECIPIENT if gx_state::mutant::on("damage-pair-recipient-ignored") => {
+            return true;
+        }
+        cond::PAIR_DAMAGE_RECIPIENT => ev.b,
+        _ => return false,
     };
     let si = slot_of(g, obj);
     let Some(ch) = si

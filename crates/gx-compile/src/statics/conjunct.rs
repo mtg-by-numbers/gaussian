@@ -140,7 +140,7 @@ fn plain_refusal(f: &Filter) -> &'static str {
         Filter::Commander => "commander",
         Filter::Named(_) => "name",
         Filter::SharesNameWith(_) => "shares name",
-        Filter::SharesWith(..) => "shares",
+        Filter::SharesWith(..) | Filter::Alike { .. } => "shares",
         Filter::SharesColourAmong(_) => "common colour",
         Filter::HasTargetMatching(_)
         | Filter::HasTargetPlayer(_)

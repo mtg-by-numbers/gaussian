@@ -11,7 +11,7 @@ use gx_ir::discard::Discard;
 use gx_ir::filter::PlayerRef;
 use gx_ir::filter::{ObjRef, ObjSet};
 use gx_ir::flow::Measure;
-use gx_ir::library::{Chosen, Dest, Library, Pair};
+use gx_ir::library::{Chosen, Dest, ExileStop, Library, Pair};
 use gx_ir::value::Value;
 
 pub(super) fn measure(m: &Measure, seen: &mut Seen) {
@@ -174,12 +174,9 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
             value(n, seen);
             filter(pick, seen);
         }
-        Library::RevealUntil {
-            player, filter: f, ..
-        } => {
-            player_ref(*player, seen);
-            filter(f, seen);
-        }
+        Library::RevealUntil { .. }
+        | Library::RevealUntilRest { .. }
+        | Library::ExileUntil { .. } => until_reads(l, seen),
         Library::RevealFound(_) | Library::RevealTop { .. } => {}
         Library::RevealMatching { .. }
         | Library::RevealTops { .. }
@@ -213,6 +210,23 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
             value(count, seen);
             filter(pick, seen);
         }
+        Library::PutFoundOnTop(_) | Library::SplitFound { .. } => {}
+        Library::SeparateSet(s) => separate_reads(s, seen),
+        Library::MayPlayUntil { card, .. } => obj_ref(*card, seen),
+        Library::MayPlayLinked { .. } => {}
+    }
+}
+
+/// The player whose library is taken from until a card is found, the filter that card passes and
+/// the limit of a free cast (CR 608.2h).
+fn until_reads(l: &Library, seen: &mut Seen) {
+    match l {
+        Library::RevealUntil {
+            player, filter: f, ..
+        } => {
+            player_ref(*player, seen);
+            filter(f, seen);
+        }
         Library::RevealUntilRest {
             player,
             filter: f,
@@ -225,10 +239,13 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
                 value(v, seen);
             }
         }
-        Library::PutFoundOnTop(_) | Library::SplitFound { .. } => {}
-        Library::SeparateSet(s) => separate_reads(s, seen),
-        Library::MayPlayUntil { card, .. } => obj_ref(*card, seen),
-        Library::MayPlayLinked { .. } => {}
+        Library::ExileUntil { player, stop, .. } => {
+            player_ref(*player, seen);
+            if let ExileStop::Found(f) = stop {
+                filter(f, seen);
+            }
+        }
+        _ => {}
     }
 }
 

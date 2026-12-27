@@ -5,39 +5,43 @@
 use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet};
 use gx_ir::value::Value;
 
-/// The counted mode and mana query byte of an amount that reads a fact of the
-/// entering permanent's spell or of the turn: times kicked (CR 702.33d), the
-/// damage dealt to the opponents (CR 702.54b), or mana and colours spent
-/// (CR 601.2h, 702.44a).
-pub(super) fn spell_fact(n: &Value) -> Option<(u8, u8)> {
-    use gx_ir::arith::{Expr, History};
+/// The counted mode and its argument for an amount that reads a fact of the
+/// entering permanent's spell or of the turn or the game: times kicked (CR
+/// 702.33d), convoked (CR 702.51c), mana and colours spent (CR 601.2h, 702.44a),
+/// a tally of this turn of the controller, of all players or of the opponents
+/// (CR 702.54b), or the commander casts (CR 903.8).
+pub(super) fn spell_fact(n: &Value) -> Option<(u8, u16)> {
+    use gx_ir::arith::Expr;
     use gx_prog::enter::counted;
     use gx_prog::filter::mana_spent;
     let Value::Expr(x) = n else {
         return matches!(n, Value::Kicks).then_some((counted::KICKS, 0));
     };
     match &**x {
-        Expr::TurnHistory(PlayerSet::Opponents(PlayerRef::You), History::DamageTaken) => {
-            Some((counted::OPP_DAMAGE, 0))
+        Expr::TurnHistory(p, h) => tally(p, *h).map(|id| (counted::TALLY, id)),
+        Expr::CommanderCasts(PlayerRef::You) => Some((counted::CMDR_CASTS, 0)),
+        Expr::ConvokeCount(ObjRef::Source) => Some((counted::CONVOKED, 0)),
+        Expr::ManaSpent(ObjRef::Source, mask) => Some((counted::MANA_SPENT, (*mask).into())),
+        Expr::ManaSpentColours(ObjRef::Source) => {
+            Some((counted::MANA_SPENT, mana_spent::COLOURS.into()))
         }
-        Expr::TurnHistory(PlayerSet::One(PlayerRef::You), h) => {
-            crate::routine::m1p::history::id(*h)
-                .ok()
-                .and_then(|id| u8::try_from(id).ok())
-                .map(|id| (counted::TALLY, id))
-        }
-        // CR 702.51c: the creatures that convoked the spell, times a constant.
-        Expr::ConvokeCount(ObjRef::Source) => Some((counted::CONVOKED, 1)),
-        Expr::Mul(Value::Fixed(k), Value::Expr(c)) | Expr::Mul(Value::Expr(c), Value::Fixed(k))
-            if matches!(**c, Expr::ConvokeCount(ObjRef::Source)) =>
-        {
-            u8::try_from(*k).ok().map(|k| (counted::CONVOKED, k))
-        }
-        Expr::ManaSpent(ObjRef::Source, mask) => Some((counted::MANA_SPENT, *mask)),
-        Expr::ManaSpentColours(ObjRef::Source) => Some((counted::MANA_SPENT, mana_spent::COLOURS)),
         Expr::ManaSpentMaxColour(ObjRef::Source) => {
-            Some((counted::MANA_SPENT, mana_spent::MAX_COLOUR))
+            Some((counted::MANA_SPENT, mana_spent::MAX_COLOUR.into()))
         }
         _ => None,
     }
+}
+
+/// The tally id of `h` over the players `p`, with the flag that says whose. A tally the engine
+/// keeps only for a program that names it, or a mask of seats, is `None`: an entry names none.
+fn tally(p: &PlayerSet, h: gx_ir::arith::History) -> Option<u16> {
+    use gx_prog::spell::tally::{ANY_OPPONENT, EVERY_SEAT, GATED, MASKS};
+    let id = crate::routine::m1p::history::id(h).ok()?;
+    let whose = match p {
+        PlayerSet::One(PlayerRef::You) => 0,
+        PlayerSet::All => EVERY_SEAT,
+        PlayerSet::Opponents(PlayerRef::You) => ANY_OPPONENT,
+        _ => return None,
+    };
+    ((GATED | MASKS) & (1 << id) == 0).then_some(id | whose)
 }

@@ -11,8 +11,8 @@
 
 use crate::json::Value;
 use crate::lower::{Refusal, filter, shape};
-use gx_ir::arith::Expr;
-use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet, Prop, Zone};
+use gx_ir::arith::{Expr, History};
+use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::value::Value as Num;
 
 /// Whether `n` is the sum of two counts, each of the cards of a graveyard its
@@ -38,7 +38,7 @@ pub(super) fn amount(v: &Value) -> Result<Num, Refusal> {
 
 /// Whether `n` counts the cards of the entering permanent's controller's own
 /// graveyard.
-pub(super) fn counts_own_yard(n: &Num) -> bool {
+fn counts_own_yard(n: &Num) -> bool {
     matches!(
         n,
         Num::Count(s) if matches!(
@@ -52,9 +52,10 @@ pub(super) fn counts_own_yard(n: &Num) -> bool {
     )
 }
 
-/// Whether `n` counts the permanents of a battlefield set, or is the
-/// greatest power among them (CR 122.6, 614.12, 208.1).
-pub(super) fn on_battlefield(n: &Num) -> bool {
+/// Whether `n` counts the permanents of a battlefield set, or is the greatest
+/// power, the total toughness or the total mana value among them (CR 122.6,
+/// 614.12, 208.1, 202.3).
+fn on_battlefield(n: &Num) -> bool {
     let bf = |s: &ObjSet| {
         matches!(
             s,
@@ -67,19 +68,21 @@ pub(super) fn on_battlefield(n: &Num) -> bool {
     };
     match n {
         Num::Count(s) => bf(s),
-        Num::Expr(e) => matches!(&**e, Expr::Most(Prop::Power, s) if bf(s)),
+        Num::Expr(e) => matches!(
+            &**e,
+            Expr::Most(Prop::Power, s) | Expr::Sum(Prop::Toughness | Prop::ManaValue, s) if bf(s)
+        ),
         _ => false,
     }
 }
 
 /// Whether `n` counts the cards of graveyards or hands: the entering
 /// permanent's controller's own, its opponents' or every player's (CR 122.6,
-/// 614.12). Exile is left out: a card face down there has no characteristics.
-pub(super) fn counts_cards(n: &Num) -> bool {
-    matches!(
-        n,
-        Num::Count(s) if matches!(
-            &**s,
+/// 614.12), or adds up their mana values (CR 202.3). Exile is left out: a card face down there has no characteristics.
+fn counts_cards(n: &Num) -> bool {
+    let cards = |s: &ObjSet| {
+        matches!(
+            s,
             ObjSet::Zone {
                 zone: Zone::Graveyard | Zone::Hand,
                 players: None
@@ -91,5 +94,64 @@ pub(super) fn counts_cards(n: &Num) -> bool {
                 ..
             }
         )
-    )
+    };
+    match n {
+        Num::Count(s) => cards(s),
+        Num::Expr(e) => matches!(&**e, Expr::Sum(Prop::ManaValue, s) if cards(s)),
+        _ => false,
+    }
+}
+
+/// `n`, with every seat's tally of this turn less your own, which is how a history of the opponents
+/// is lowered, as the one tally of the opponents an entry reads (CR 102.3, 614.1c).
+pub(super) fn opponents(n: Num) -> Num {
+    if let Num::Expr(e) = &n
+        && let Expr::Sub(Num::Expr(all), Num::Expr(own)) = &**e
+        && let Expr::TurnHistory(PlayerSet::All, h) = **all
+        && **own == Expr::TurnHistory(PlayerSet::One(PlayerRef::You), h)
+    {
+        let theirs = PlayerSet::Opponents(PlayerRef::You);
+        return Num::Expr(Box::new(Expr::TurnHistory(theirs, h)));
+    }
+    n
+}
+
+/// Whether an entry reads the number `n` as the permanent enters (CR 614.1c, 614.12): objects or
+/// cards in a zone, or a fact of its own spell (CR 601.2h, 702.33d, 702.51c), of the turn (CR
+/// 700.4, 702.54b) or of the game (CR 903.8). A tally only some programs keep is not among them.
+pub(super) fn held(n: &Num) -> bool {
+    let Num::Expr(e) = n else {
+        return matches!(n, Num::Kicks) || counts_cards(n) || on_battlefield(n);
+    };
+    match &**e {
+        Expr::ConvokeCount(ObjRef::Source)
+        | Expr::ManaSpent(ObjRef::Source, _)
+        | Expr::ManaSpentColours(ObjRef::Source)
+        | Expr::ManaSpentMaxColour(ObjRef::Source)
+        | Expr::CommanderCasts(PlayerRef::You)
+        | Expr::TurnHistory(PlayerSet::All, History::CreaturesDied)
+        | Expr::TurnHistory(
+            PlayerSet::Opponents(PlayerRef::You),
+            History::LifeLost | History::DamageTaken,
+        )
+        | Expr::TurnHistory(
+            PlayerSet::One(PlayerRef::You),
+            History::LifeGained
+            | History::LifeLost
+            | History::DamageTaken
+            | History::NonlandEntered
+            | History::Draws
+            | History::LeftBattlefield
+            | History::CreatureLeftBattlefield
+            | History::CreatureDiedControlled
+            | History::CreatureEntered
+            | History::SpellsCast
+            | History::NoncreatureSpellsCast
+            | History::InstantSorcerySpellsCast
+            | History::Sacrifices
+            | History::Crimes
+            | History::LandsPlayed,
+        ) => true,
+        _ => counts_cards(n) || on_battlefield(n),
+    }
 }

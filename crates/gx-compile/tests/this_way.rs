@@ -121,17 +121,28 @@ fn a_destroy_nothing_counts_is_unchanged() {
     );
 }
 
-/// A count of what no earlier effect moved refuses by name, as does a moved set
-/// read anywhere but a count.
+/// A count of what no earlier effect moved refuses by name.
 #[test]
 fn a_count_with_no_mover_refuses() {
     for e in [
         compile(vec![sacrifice(), tokens(moved(1))]),
         compile(vec![counters(moved(0))]),
-        compile(vec![sacrifice(), Effect::Destroy(ObjSet::Moved(0))]),
     ] {
         assert_eq!(e.expect_err("refuses"), "compile:this way set");
     }
+}
+
+/// An instruction that acts on what an earlier one moved walks that set (CR 608.2c, 400.7j).
+#[test]
+fn an_instruction_acts_on_the_moved_set() {
+    let got = compile(vec![sacrifice(), Effect::Destroy(ObjSet::Moved(0))]).expect("compiles");
+    let kinds: Vec<u16> = got.ops.iter().map(|o| o.code()).collect();
+    let filled = kinds.iter().position(|&k| k == 0x56).expect("a MOVE_SET");
+    assert!(
+        kinds.iter().skip(filled).any(|&k| k == 0x42),
+        "one step for each object moved: {}",
+        text(&got)
+    );
 }
 
 /// A second sacrifice takes the next set register, so effect 0's set stays

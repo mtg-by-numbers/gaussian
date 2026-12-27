@@ -76,36 +76,62 @@ fn cap_of(a: &Value, triggered: bool) -> Option<TotalCap> {
     }
 }
 
-/// Whether the one constraint of target spec `t` is that its cards share an owner, in graveyards:
-/// "from a single graveyard" (CR 400.3, 601.2c). Each later target of the word compares with the
-/// first ([`share`]), which says it for all of them.
-pub(in crate::lower) fn one_graveyard(t: &Value) -> bool {
-    let only = |v: Option<&Value>, k: &str| match v.and_then(Value::arr) {
-        Some([one]) => one.get(k).unwrap_or(one).str().map(str::to_owned),
-        _ => None,
-    };
-    let zones = (t.get("kind").and_then(|k| k.get("Object"))).and_then(|o| o.get("zones"));
-    only(t.get("constraints"), "CommonProperty").as_deref() == Some("Owners")
-        && only(zones, "").as_deref() == Some("Graveyard")
+/// What the targets of one word have in common, by its one constraint (CR 601.2c). Each later
+/// target compares with the first ([`share`]), which says it for all of an owner, and for two
+/// targets of anything else.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::lower) enum Shared {
+    /// "From a single graveyard" (CR 400.3): their owner.
+    Owner,
+    /// "Two target ... that share" a property of this name, or that share none (`false`).
+    Property(&'static str, bool),
 }
 
-/// Adds to target spec `t`, a later target of the word at slot `slot`, that its controller (a
-/// card in a graveyard: its owner, CR 108.4a) is that of the first target of the word.
-pub(in crate::lower) fn share(t: &mut Value, slot: usize) {
-    let node = |k: &str, a: Value| {
-        Value::Obj(vec![
-            ("kind".into(), Value::Str(k.into())),
-            ("args".into(), a),
-        ])
+/// The [`Shared`] of target spec `t`; `None` for no constraint or any other.
+pub(in crate::lower) fn shared(t: &Value) -> Option<Shared> {
+    let Some([one]) = t.get("constraints").and_then(Value::arr) else {
+        return None;
     };
-    let first = Value::Obj(vec![
-        ("slot".into(), Value::Int(slot as i64)),
-        ("index".into(), Value::Int(0)),
-    ]);
-    let same = node(
-        "ControlledBy",
-        node("One", node("ControllerOf", node("Target", first))),
-    );
+    let zones = (t.get("kind").and_then(|k| k.get("Object"))).and_then(|o| o.get("zones"));
+    let (name, some) = match one.get("CommonProperty") {
+        Some(p) => (p.str()?, true),
+        None => (one.get("NoCommonProperty")?.str()?, false),
+    };
+    let two = || {
+        let n = t.get("count")?.get("Exactly")?;
+        (n.get("kind")?.str()? == "Constant").then(|| n.get("args")?.int())?
+    };
+    match (name, some, zones.and_then(Value::arr)?) {
+        ("Owners", true, [z]) if z.str() == Some("Graveyard") => Some(Shared::Owner),
+        ("CardTypes", true, _) if two() == Some(2) => Some(Shared::Property("CardTypes", true)),
+        ("CreatureTypes", _, _) if two() == Some(2) => {
+            Some(Shared::Property("CreatureTypes", some))
+        }
+        _ => None,
+    }
+}
+
+/// Adds to target spec `t`, a later target of the word at slot `slot`, what it has in common
+/// with the first target of the word: its controller (a card in a graveyard: its owner, CR
+/// 108.4a) or the property, as the filter `Alike` ([`super::shares::ALIKE`]).
+pub(in crate::lower) fn share(t: &mut Value, slot: usize, how: Shared) {
+    let obj = |kv: Vec<(&str, Value)>| {
+        Value::Obj(kv.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
+    };
+    let node = |k: &str, a: Value| obj(vec![("kind", Value::Str(k.into())), ("args", a)]);
+    let place = vec![("slot", Value::Int(slot as i64)), ("index", Value::Int(0))];
+    let first = node("Target", obj(place));
+    let same = match how {
+        Shared::Owner => node("ControlledBy", node("One", node("ControllerOf", first))),
+        Shared::Property(p, some) => {
+            let args = vec![
+                ("property", Value::Str(p.into())),
+                ("with", first),
+                ("some", Value::Bool(some)),
+            ];
+            node(super::shares::ALIKE, obj(args))
+        }
+    };
     if let Value::Obj(fields) = t
         && let Some((_, v)) = fields.iter_mut().find(|(k, _)| k == "filter")
     {

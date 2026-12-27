@@ -158,11 +158,11 @@ pub fn picked_lists() -> Result<[link::List; 4], Missing> {
     refresh_picked_lists_at(&path)
 }
 
-/// Re-runs the deck picker ([`build`]), updates the derived cache at
-/// [`lists_cache_path`] and returns the four picked lists.
-pub(crate) fn refresh_picked_lists() -> Result<[link::List; 4], Missing> {
-    let dir = ogram::default_dir().ok_or(Missing::Absent)?;
-    refresh_picked_lists_at(&lists_cache_path(&dir))
+/// The four decks of `real_cmdr_whole@4`, pinned by Oracle id: a card that compiles for the first
+/// time never changes the game that row measures.
+pub fn whole_game_lists() -> Result<[link::List; 4], Missing> {
+    parse_lists(include_str!("../tables/whole_game.ids.tsv"))
+        .ok_or_else(|| Missing::Broken("tables/whole_game.ids.tsv".into()))
 }
 
 fn refresh_picked_lists_at(path: &Path) -> Result<[link::List; 4], Missing> {
@@ -194,8 +194,11 @@ fn format_lists_cache(lists: &[link::List; 4]) -> Option<Vec<u8>> {
 }
 
 fn parse_lists_cache(bytes: &[u8]) -> Option<[link::List; 4]> {
-    let body = cache::unseal(bytes)?;
-    let text = std::str::from_utf8(body).ok()?;
+    parse_lists(std::str::from_utf8(cache::unseal(bytes)?).ok()?)
+}
+
+/// Four deck lists of lines "deck, `C` or `M`, count, Oracle id".
+fn parse_lists(text: &str) -> Option<[link::List; 4]> {
     let mut lists: [link::List; 4] = Default::default();
     for line in text.lines().filter(|l| !l.is_empty()) {
         let mut parts = line.split('\t');

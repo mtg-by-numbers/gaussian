@@ -293,16 +293,7 @@ impl Exec<'_> {
             }
         };
         if is_land(prog, card.card, face) {
-            // CR 712.9: it enters with the face it is played as up (`b`).
-            let ev = Event::zone_move(
-                0,
-                o,
-                pack_dest(zone::battlefield(n), Pos::Bottom),
-                Cause::Play,
-            )
-            .with_seat(seat)
-            .with_b(u32::from(face));
-            return self.stage(ev, pc);
+            return self.play_land(g, (o, face, seat), pc);
         }
         // CR 118.9: cast it without paying its mana cost. CR 406.3a: the
         // cast turns it face up just before it is played, in its `PushSpell`
@@ -327,6 +318,24 @@ impl Exec<'_> {
     }
 }
 
+impl Exec<'_> {
+    /// `seat` plays the card `o` as the land its face `face` is (CR 305.1, 305.2): the frame has
+    /// found the land play open (`control::resolve::begin_cast::filter_options`).
+    pub(in crate::exec) fn play_land<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        (o, face, seat): (u32, u8, u8),
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        // CR 712.9: it enters with the face it is played as up (`b`).
+        let to = pack_dest(zone::battlefield(g.regions().n), Pos::Bottom);
+        let ev = Event::zone_move(0, o, to, Cause::Play)
+            .with_seat(seat)
+            .with_b(u32::from(face));
+        self.stage(ev, pc)
+    }
+}
+
 /// The link `HIDDEN`'s operand names, and the flags its card is offered under: free, and
 /// played, so that a land counts, unless the operand says cast (CR 305.9, 608.2g).
 fn link_flags(operand: u16) -> (u16, u16) {
@@ -338,7 +347,7 @@ fn link_flags(operand: u16) -> (u16, u16) {
 }
 
 /// Whether face `face` of `card` is a land.
-fn is_land(prog: &dyn Program, card: u16, face: u8) -> bool {
+pub(in crate::exec) fn is_land(prog: &dyn Program, card: u16, face: u8) -> bool {
     prog.face(card, face).types & LAND != 0
 }
 

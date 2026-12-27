@@ -82,6 +82,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::ReplProgramFilterIgnored,
+        &["615.1"],
+        &["a-real-shield-against-enchanted-attackers-reads-the-attacker-as-it-is"],
+    ),
+    (
+        M::ReplProgramFilterIgnored,
         &["615.5"],
         &["a-real-self-prevention-while-it-has-a-counter-stops-when-it-has-none"],
     ),

@@ -78,7 +78,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "casting/15";
+pub const VERSION: &str = "casting/17";
 
 /// The key of a one-entry object, and its value.
 fn only(v: &Value) -> Option<(&str, &Value)> {

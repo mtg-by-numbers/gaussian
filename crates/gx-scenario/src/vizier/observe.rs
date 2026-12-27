@@ -122,7 +122,12 @@ impl Driver<'_> {
             p.attacks_declared = self.attacks[i];
             p.mana = mana;
             p.library_epoch = s.library_shuffles;
-            for (k, v) in [("energy", s.energy), ("poison", s.poison), ("rad", s.rad)] {
+            for (k, v) in [
+                ("energy", s.energy),
+                ("experience", s.experience),
+                ("poison", s.poison),
+                ("rad", s.rad),
+            ] {
                 if v > 0 {
                     p.counters.push((k.into(), u32::from(v)));
                 }

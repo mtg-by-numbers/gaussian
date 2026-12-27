@@ -17,15 +17,16 @@ use gx_view::derive::{Program, View};
 /// (a value below `SEAT_LIMIT`) never passes; an object no longer in the
 /// game never passes. With `only` (CR 707.10d: "targets only a single"), every
 /// target must be one same object, which must pass: a second, different
-/// target (or a player) fails the test.
+/// target (or a player) fails the test. The walk ends at the first target that
+/// passes and is `enough`.
 pub(super) fn any<G: EmitStore + ?Sized>(
     g: &mut G,
     v: &View<'_>,
     prog: &dyn Program,
-    f: &pf::Filter,
-    cx: &FilterCx,
+    (f, cx): (&pf::Filter, &FilterCx),
     ev: &Event,
     only: bool,
+    mut enough: impl FnMut(u32) -> bool,
 ) -> bool {
     let r = g.regions();
     let Some((first, n)) = store::resolve(r.slots, ObjRef::from_u32(ev.a))
@@ -51,10 +52,11 @@ pub(super) fn any<G: EmitStore + ?Sized>(
             return false;
         };
         let slot = r.slots.get(usize::from(si));
-        chars::get(v, usize::from(si)).is_some_and(|e| {
+        let passes = chars::get(v, usize::from(si)).is_some_and(|e| {
             let mut c = chars::candidate(prog, &e, t, f, slot);
             crate::facts::fill_turn_history(&mut c, f, &r, usize::from(si));
             pf::test(f, &c, cx)
-        })
+        });
+        passes && enough(t)
     })
 }

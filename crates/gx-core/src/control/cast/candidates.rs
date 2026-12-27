@@ -232,6 +232,7 @@ pub(crate) fn candidates_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
                 fx.proposed_spell = proposed;
                 if let Some(t) = chosen {
                     crate::filter_cx::targets::set_targets(cx.g, &*cx.d, &spec.filter, &mut fx, t);
+                    crate::filter_cx::targets::set_alike(cx, &spec.filter, &mut fx, false);
                 }
                 let quick = target::Quick::new(spec, by, &fx);
                 let (colours, q, fx, quick) = resolved.insert((colours, q, fx, quick));
@@ -252,6 +253,32 @@ pub(crate) fn candidates_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         }
     }
     Ok(())
+}
+
+/// The target value a chosen candidate code `a` names (CR 601.2c, 602.2b): a seat in the game or
+/// the object now in the slot, never the spell or ability `me` itself (CR 115.5).
+#[inline(always)]
+pub(crate) fn answered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    a: u32,
+    me: u16,
+) -> Result<u32, StepError> {
+    let Some(slot) = a.checked_sub(SLOT_BASE) else {
+        return if a < cx.seats() as u32 {
+            Ok(a)
+        } else {
+            Err(StepError::OutOfRange)
+        };
+    };
+    let slots = cx.g.regions().slots;
+    match slots.get(slot as usize) {
+        Some(s) if slot != u32::from(me) => Ok(ObjRef {
+            slot: slot as u16,
+            incarnation: s.incarnation,
+        }
+        .to_u32()),
+        _ => Err(StepError::OutOfRange),
+    }
 }
 
 /// First legal target candidate code for `spec`, or `None` when no legal

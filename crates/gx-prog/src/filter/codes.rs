@@ -134,6 +134,8 @@ pub mod prop {
     /// was attached to as it left, even if that host also left while the
     /// ability waited (CR 603.10a, 608.2h).
     pub const HOST_LKI: u8 = 40;
+    /// The life total the seat the operand names started the game with (CR 103.4, 119.1).
+    pub const START_LIFE: u8 = 41;
     /// The value the operand keeps of the kind in `GET`'s high byte
     /// ([`crate::chosen::kind`]; CR 607.2): what was chosen as the ability
     /// resolves, else what its source chose. No value when none was chosen, or
@@ -154,7 +156,7 @@ pub mod prop {
     pub const LKI_TYPE: u8 = 0x40;
     /// The properties whose operand is a seat, read by `GET` from the seat's
     /// own fields or the game's header (`gx-core::exec::each`).
-    pub const SEAT_PROPS: [u8; 13] = [
+    pub const SEAT_PROPS: [u8; 14] = [
         LIFE,
         MONARCH,
         ATTACKED_THIS_TURN,
@@ -168,6 +170,7 @@ pub mod prop {
         SEAT_BIT,
         CITYS_BLESSING,
         ENDURING_STORY,
+        START_LIFE,
     ];
 }
 
@@ -206,4 +209,29 @@ pub mod seats {
     pub const OPPONENTS: u16 = 1;
     /// The same, and those who left the game: for what a player did (CR 800.4i).
     pub const EVERY_OPPONENT: u16 = 2;
+}
+
+/// `COUNT_DISTINCT`'s index codes: the property whose different values are counted, or (the
+/// `ONE_` codes) the property the objects of the largest group share.
+pub mod values {
+    /// The different powers (CR 208.1).
+    pub const POWERS: u8 = 0;
+    /// The basic land types (CR 305.6).
+    pub const LAND_TYPES: u8 = 1;
+    /// The card types (CR 205.2a).
+    pub const CARD_TYPES: u8 = 2;
+    /// The colours (CR 105.2).
+    pub const COLOURS: u8 = 3;
+    /// The names (CR 201.2).
+    pub const NAMES: u8 = 4;
+    /// The mana values (CR 202.3).
+    pub const MANA_VALUES: u8 = 5;
+    /// The creature types (CR 205.3m).
+    pub const CREATURE_TYPES: u8 = 6;
+    /// The size of the largest group with one name (CR 201.2).
+    pub const ONE_NAME: u8 = 7;
+    /// The size of the largest group with a creature type in common (CR 205.3m).
+    pub const ONE_CREATURE_TYPE: u8 = 8;
+    /// Set beside a code: the routine's own source is left out ("other").
+    pub const OTHER: u8 = 0x80;
 }

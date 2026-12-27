@@ -16,11 +16,11 @@
 //! `history` row, which the damage fold writes (`gx_state::event::tally`).
 //! Every other tally refuses by name until a lane reads it.
 
-use crate::filter::Refusal;
+use crate::filter::{Refusal, Site, fills};
 use crate::routine::{Compiled, Text, amount, players};
 use gx_ir::arith::WatchEdge;
 use gx_ir::arith::{Expr, History};
-use gx_ir::filter::{PlayerRef, PlayerSet};
+use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value};
 use gx_prog::filter::{cmp, seats};
@@ -105,6 +105,8 @@ fn reads_characteristics(f: &gx_ir::filter::Filter, edge: WatchEdge) -> Result<(
         | F::Compare(Prop::ManaValue | Prop::Power | Prop::Toughness, _, Value::Fixed(_)) => Ok(()),
         // CR 702.185a: the cost a spell was cast for, as it becomes cast.
         F::Warped if edge == WatchEdge::Cast => Ok(()),
+        // CR 107.3: {X} in the mana cost of the spell cast, read from its face (a copy's is not cast).
+        F::HasFamily(gx_ir::filter::KeywordFamily::HasX) if edge == WatchEdge::Cast => Ok(()),
         F::Not(x) => reads_characteristics(x, edge),
         F::AllOf(xs) | F::AnyOf(xs) => xs.iter().try_for_each(|x| reads_characteristics(x, edge)),
         other => {
@@ -127,6 +129,42 @@ pub(crate) fn watch(
     watch_in(edge, f, &mut c.watches, t.st)
 }
 
+/// The `tally::edge` code of `edge`.
+fn edge_code(edge: WatchEdge) -> u8 {
+    match edge {
+        WatchEdge::Entered => watch_tally::edge::ENTERED,
+        WatchEdge::Died => watch_tally::edge::DIED,
+        WatchEdge::Attacked => watch_tally::edge::ATTACKED,
+        WatchEdge::Created => watch_tally::edge::CREATED,
+        WatchEdge::Cast => watch_tally::edge::CAST,
+        WatchEdge::Discarded => watch_tally::edge::DISCARDED,
+        WatchEdge::Sacrificed => watch_tally::edge::SACRIFICED,
+        WatchEdge::PutIntoGraveyard => watch_tally::edge::PUT_INTO_GRAVEYARD,
+        WatchEdge::LeftBattlefield => watch_tally::edge::LEFT_BATTLEFIELD,
+        WatchEdge::CombatDamage => watch_tally::edge::COMBAT_DAMAGE,
+        WatchEdge::NoncombatDamage => watch_tally::edge::NONCOMBAT_DAMAGE,
+    }
+}
+
+/// The watch one opponent's own number of which is compared: "an opponent had two or more lands
+/// enter this turn" (CR 102.2).
+pub(crate) fn one_opponents(k: &Cond) -> Option<(WatchEdge, &gx_ir::filter::Filter, Cmp, &Value)> {
+    let Cond::SomePlayer(x) = k else { return None };
+    match &x.cond {
+        Cond::Compare(Value::Expr(e), op, n) if x.seats == gx_ir::players::Seats::Opponents => {
+            match &**e {
+                Expr::WatchedBy {
+                    who: PlayerSet::One(PlayerRef::Bound(b)),
+                    edge,
+                    filter,
+                } if *b == x.binding => Some((*edge, filter, *op, n)),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
 /// [`watch`] into the list `watches` (an activation leg's, CR 602.5b).
 pub(crate) fn watch_in(
     edge: WatchEdge,
@@ -135,23 +173,13 @@ pub(crate) fn watch_in(
     st: &crate::filter::Subtypes,
 ) -> Result<u16, Refusal> {
     reads_characteristics(f, edge)?;
-    let site = match edge {
-        WatchEdge::Cast => crate::filter::Site::CastWatch,
-        _ => crate::filter::Site::Other,
+    let (site, fills) = match edge {
+        WatchEdge::Cast => (Site::CastWatch, fills::CAST_WATCH),
+        _ => (Site::Other, 0),
     };
     let w = Watch {
-        edge: match edge {
-            WatchEdge::Entered => watch_tally::edge::ENTERED,
-            WatchEdge::Died => watch_tally::edge::DIED,
-            WatchEdge::Attacked => watch_tally::edge::ATTACKED,
-            WatchEdge::Created => watch_tally::edge::CREATED,
-            WatchEdge::Cast => watch_tally::edge::CAST,
-            WatchEdge::Discarded => watch_tally::edge::DISCARDED,
-            WatchEdge::Sacrificed => watch_tally::edge::SACRIFICED,
-            WatchEdge::PutIntoGraveyard => watch_tally::edge::PUT_INTO_GRAVEYARD,
-            WatchEdge::LeftBattlefield => watch_tally::edge::LEFT_BATTLEFIELD,
-        },
-        filter: crate::filter::compile(f, site, st)?,
+        edge: edge_code(edge),
+        filter: crate::filter::compile_with(f, site, st, fills)?,
     };
     let k = match watches.iter().position(|x| *x == w) {
         Some(k) => k,
@@ -192,6 +220,71 @@ pub(crate) fn cast_tally(
     watch_in(WatchEdge::Cast, spells, watches, st)
 }
 
+/// `f` without its "other than the source", `None` when it does not leave the source out.
+pub(crate) fn but_source(f: &Filter) -> Option<Filter> {
+    let itself = Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)));
+    match f {
+        x if *x == itself => Some(Filter::Any),
+        Filter::AllOf(v) if v.contains(&itself) => {
+            let mut rest: Vec<_> = v.iter().filter(|x| **x != itself).cloned().collect();
+            let one = rest.pop()?;
+            Some(if rest.is_empty() {
+                one
+            } else {
+                rest.push(one);
+                Filter::AllOf(rest)
+            })
+        }
+        _ => None,
+    }
+}
+
+/// The number of spells of `kind` the controller cast this turn (CR 601.2i).
+pub(crate) fn casts_of(kind: Filter) -> Expr {
+    match kind {
+        Filter::Any => Expr::TurnHistory(PlayerSet::One(PlayerRef::You), History::SpellsCast),
+        kind => Expr::Watched {
+            edge: WatchEdge::Cast,
+            filter: Box::new(kind),
+        },
+    }
+}
+
+/// Whether `f` reads card types alone: nothing changes those between a spell's cast and its
+/// resolution, so a test of the spell as it resolves says whether its own cast was counted.
+fn types_alone(f: &Filter) -> bool {
+    match f {
+        Filter::Any | Filter::Type(_) => true,
+        Filter::Not(x) => types_alone(x),
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().all(types_alone),
+        _ => false,
+    }
+}
+
+/// The register holding how many other spells of `kind` the controller of the resolving spell
+/// cast this turn (CR 601.2i, 608.2h): the count of every one, less the spell itself. A copy of a
+/// spell was not cast (CR 707.10), so it leaves nothing out.
+fn other_casts(kind: Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    // CR 400.7: a permanent keeps no record of the turn its spell was cast in.
+    if !t.spell {
+        return Err("engine:another cast in an ability".into());
+    }
+    if !types_alone(&kind) {
+        return Err("engine:another cast of a changing kind".into());
+    }
+    let d = super::super::arith::amount(&casts_of(kind.clone()), c, t)?;
+    if crate::toggle::on("another-cast-counts-itself") {
+        return Ok(d);
+    }
+    let own = super::super::flow::test(&Cond::SourceCast(None), c, t)?;
+    if kind != Filter::Any {
+        let passes = super::super::flow::test(&Cond::Is(ObjRef::Source, kind), c, t)?;
+        t.lines.push(format!("MUL {own}, {own}, {passes}"));
+    }
+    t.lines.push(format!("SUB {d}, {d}, {own}"));
+    Ok(d)
+}
+
 /// The register holding the controller's tally of the watch (CR 603.4, 608.2h).
 pub(in crate::routine) fn watched(
     edge: WatchEdge,
@@ -199,6 +292,11 @@ pub(in crate::routine) fn watched(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
+    if edge == WatchEdge::Cast
+        && let Some(kind) = but_source(f)
+    {
+        return other_casts(kind, c, t);
+    }
     let id = watch(edge, f, c, t)?;
     let d = t.reg()?;
     t.lines
@@ -332,6 +430,15 @@ pub(crate) fn row(k: &Cond) -> Result<spell::Cond, Refusal> {
             n,
         ));
     }
+    if let Some((edge, _, op, Value::Fixed(n))) = one_opponents(k) {
+        watch_finds_who_left(edge, op, &Value::Fixed(*n))?;
+        let n = i16::try_from(*n).map_err(|_| "compile:intervening if count")?;
+        return Ok(spell::turn_history(
+            watch_tally::watch_local(0) | tally::ANY_OPPONENT,
+            code(op),
+            n,
+        ));
+    }
     let Cond::Compare(Value::Expr(e), op, Value::Fixed(n)) = k else {
         return Err("engine:intervening if".into());
     };
@@ -439,11 +546,21 @@ pub(crate) fn code(op: Cmp) -> u8 {
     }
 }
 
+/// [`finds_who_left`] of a watch of `edge`.
+pub(crate) fn watch_finds_who_left(edge: WatchEdge, op: Cmp, n: &Value) -> Result<bool, Refusal> {
+    found(watch_tally::edge::of_the_player(edge_code(edge)), op, n)
+}
+
 /// Whether a test of each opponent's own history `h` is asked of those who left the game too: what
 /// they did this turn stays true (CR 800.4i). A player who did nothing passes any other test than
 /// "at least one", and of those only one still in the game is meant: it refuses by name.
 pub(crate) fn finds_who_left(h: History, op: Cmp, n: &Value) -> Result<bool, Refusal> {
-    if !tally::found_after_leaving(id(h)?) {
+    found(tally::found_after_leaving(id(h)?), op, n)
+}
+
+/// [`finds_who_left`], `stays` whether the count is still found once the player has left.
+fn found(stays: bool, op: Cmp, n: &Value) -> Result<bool, Refusal> {
+    if !stays {
         return Ok(false);
     }
     match (op, n) {

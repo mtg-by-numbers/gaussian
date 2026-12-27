@@ -1,0 +1,48 @@
+# A creature (Oracle id 49e1e202-37bf-46ed-93d1-1adb13726039) triggers whenever it becomes the target of
+# a spell or ability its controller controls for the first time each turn. p1 aims a spell at an artifact
+# (Oracle id 6a84eda1-7e72-4b5a-849f-b6e177565aeb), which then becomes a copy of that creature. The next
+# spell p1 aims at it finds the ability there, and it is the second one this turn: no trigger (CR 603.2).
+scenario a-permanent-that-was-a-target-before-it-had-the-ability-is-no-first-time-target
+cites 601.2c
+source cr-rule 601.2c
+seats 2
+format duel
+tag trigger target copy oracle
+def "Quiet Willow" oracle 49e1e202-37bf-46ed-93d1-1adb13726039
+def "Shape Relic" oracle 6a84eda1-7e72-4b5a-849f-b6e177565aeb
+def "Soft Glow" oracle b795ecfd-31ac-4a2a-9679-97b088932d93
+
+[setup]
+card p2 battlefield "Quiet Willow" as @s
+card p1 battlefield "Shape Relic" as @relic
+card p1 hand "Soft Glow" as @g1
+card p1 hand "Soft Glow" as @g2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {2}{W}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @g1 target @relic
+p1 pass
+p2 pass
+p1 activate @relic target @s
+p1 pass
+p2 pass
+
+[expect]
+same-name @relic @s
+
+[actions]
+p1 cast @g2 target @relic
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+counter @relic +1/+1 0

@@ -66,7 +66,7 @@ pub(super) mod yard;
 /// `Expr::StartingLife` is read only as the `Add` base of a `Compare` test
 /// ([`starting_bonus`]); it is never a number expression in the IR (CR
 /// 119.1, 103.4).
-pub const KINDS: [&str; 44] = [
+pub const KINDS: [&str; 46] = [
     // "As long as it's attacking alone" (CR 506.6), `object::matches`.
     "ObjectState::AttackingAlone",
     "Ability::Static",
@@ -76,6 +76,7 @@ pub const KINDS: [&str; 44] = [
     "Change::Pump",
     "Change::GrantKeyword",
     "Change::GrantAbility",
+    "Change::GainAbilitiesOf",
     "Change::LosesAbility",
     "Change::SetController",
     "Condition::ObjectMatches",
@@ -112,6 +113,7 @@ pub const KINDS: [&str; 44] = [
     "Operand::Term[CheckHasable/AnyProtection]",
     "Operand::Term[CheckHasable/AnyWard]",
     "Operand::Term[CheckHasable/AnyLandwalk]",
+    "Operand::Term[CheckHasable/ActivatedAbility]",
 ];
 
 std::thread_local! {
@@ -262,6 +264,7 @@ fn change(c: &Value) -> Result<Change, Refusal> {
             grantable(k).map(Change::GrantKeyword)
         }
         Some("GrantAbility") => super::grant::change(a),
+        Some("GainAbilitiesOf") => gain_of(a),
         // Layer 6 (CR 613.1f): loses a keyword.
         Some("LosesAbility") => lose::change(a),
         // Layer 2 (CR 613.1b): the static's controller controls the object.
@@ -276,6 +279,32 @@ fn change(c: &Value) -> Result<Change, Refusal> {
         other => super::cda::change(c)
             .or_else(|| super::rule::change(c))
             .unwrap_or_else(|| Err(format!("Change::{}", other.unwrap_or("?")))),
+    }
+}
+
+/// "Has all activated abilities of" a set of cards (CR 113.10, 613.1f): the cards exiled with the
+/// source, "the exiled card" among them (CR 607.2a), or cards in graveyards. Abilities of other
+/// kinds, a limit of the whole ("each of them only once each turn") and other sets are refused.
+fn gain_of(a: &Value) -> Result<Change, Refusal> {
+    let kinds = a.get("kinds").filter(|k| kind(k) == Some("List"));
+    let activated = kinds.and_then(|k| args(k).arr()).is_some_and(|k| {
+        matches!(k, [t] if args(t).get("family").and_then(Value::str) == Some("CheckHasable")
+            && args(t).get("form").and_then(Value::str) == Some("ActivatedAbility"))
+    });
+    if !activated {
+        return Err("Change::GainAbilitiesOf kinds".to_owned());
+    }
+    if a.get("once_each_turn") != Some(&Value::Bool(false)) {
+        return Err("Change::GainAbilitiesOf once each turn".to_owned());
+    }
+    let objects = a.get("objects").unwrap_or(&Value::Null);
+    let of = super::filter::the_exiled(objects).unwrap_or(objects);
+    match super::filter::set(of)? {
+        s @ gx_ir::filter::ObjSet::Zone {
+            zone: gx_ir::filter::Zone::Exile | gx_ir::filter::Zone::Graveyard,
+            ..
+        } => Ok(Change::GainActivatedOf(Box::new(s))),
+        _ => Err("Change::GainAbilitiesOf set".to_owned()),
     }
 }
 
@@ -409,7 +438,7 @@ fn cond_keys(x: &Value, read: &[&str]) -> Result<(), Refusal> {
 
 /// Whether `c` is `PlayerState { player: AbilityController, state: MaxSpeed }`.
 pub(super) fn is_max_speed(c: &Value) -> bool {
-    kind(c) == Some("PlayerState") && super::lanes::m1_l17::is_max_speed_you(args(c))
+    kind(c) == Some("PlayerState") && super::players::who::is_max_speed_you(args(c))
 }
 
 /// Whether `a` is a `Conditional` gated on the controller having max speed.

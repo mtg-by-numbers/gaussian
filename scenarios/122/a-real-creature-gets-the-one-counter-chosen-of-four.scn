@@ -1,0 +1,41 @@
+# Four seats. Creature (Oracle id 4eda40a2-39e5-4b0e-ba6d-8a6f89d6f55f): its ability puts a reach, a
+# menace, a trample or a haste counter on target Dinosaur, the controller's choice of one as the
+# ability resolves (CR 608.2d). They take the third, and the Dinosaur gets that counter alone.
+scenario a-real-creature-gets-the-one-counter-chosen-of-four
+cites 122.1b
+source cr-rule 608.2d
+seats 4
+format commander
+tag activate choice counters oracle multiplayer
+def "Herd Keeper" oracle 4eda40a2-39e5-4b0e-ba6d-8a6f89d6f55f
+def "Young Horn" oracle 20e65887-c68c-4dc0-b74b-9ce093f40b06
+
+[setup]
+card p1 battlefield "Herd Keeper" as @keeper
+card p1 battlefield "Young Horn" as @horn
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @keeper target @horn
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 2
+
+[expect]
+counter @horn reach 0
+counter @horn menace 0
+counter @horn trample 1
+counter @horn haste 0
+decision p1 priority main1

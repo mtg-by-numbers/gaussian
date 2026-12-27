@@ -1,0 +1,77 @@
+# A creature (Oracle id 49e1e202-37bf-46ed-93d1-1adb13726039) gets a +1/+1 counter whenever it becomes
+# the target of a spell or ability its controller controls for the first time each turn. p2 aims a spell
+# at it first: that is none of p1's. p1's first spell at it is heard, p1's second is not, and on the next
+# turn p1's first is heard again (CR 603.2, 601.2c).
+scenario the-first-time-as-a-target-of-its-controller-each-turn-is-heard-once
+cites 603.1
+source cr-rule 603.1
+seats 2
+format duel
+tag trigger target oracle
+def "Quiet Willow" oracle 49e1e202-37bf-46ed-93d1-1adb13726039
+def "Soft Glow" oracle b795ecfd-31ac-4a2a-9679-97b088932d93
+def "Bright Hollow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Bright Hollow" as @w
+card p1 battlefield "Quiet Willow" as @s
+card p1 hand "Soft Glow" as @g1
+card p1 hand "Soft Glow" as @g2
+card p1 hand "Soft Glow" as @g3
+card p2 hand "Soft Glow" as @h1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {W}{W}
+mana p2 {W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @h1 target @s
+
+[expect]
+count p2 stack 1
+
+[actions]
+p2 pass
+p1 cast @g1 target @s
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+counter @s +1/+1 1
+
+[actions]
+p1 cast @g2 target @s
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+counter @s +1/+1 1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass
+p1 cast @g3 target @s pay @w
+
+[expect]
+count p1 stack 2

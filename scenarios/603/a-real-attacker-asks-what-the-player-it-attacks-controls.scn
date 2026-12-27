@@ -1,0 +1,36 @@
+# Four seats. A creature (Oracle id 271bfde0) that attacks does not untap in its next untap step if
+# defending player controls no black permanents (CR 506.2, 603.4). One attacks a player who has a
+# black creature, one a player who has none; the controller and a third player do not matter.
+scenario a-real-attacker-asks-what-the-player-it-attacks-controls
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag trigger intervening-if combat count oracle multiplayer
+def "Bare Root" oracle 271bfde0-6a6f-4bc8-ac0e-d2eff6784463
+def "Dusk Kin" oracle 028fa430-722d-45aa-b415-3f84076091a9
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Bare Root" as @a
+card p1 battlefield "Bare Root" as @b
+card p1 battlefield "Dusk Kin" as @mine
+card p2 battlefield "Dusk Kin" as @black
+card p3 battlefield "Plain Bear" as @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p3
+p1 attack done
+
+[expect]
+count p1 stack 1

@@ -1,0 +1,58 @@
+# A creature (Oracle id 56edd306-8676-49c4-b3c3-5ff840536c3a) destroys a creature an opponent controls with a bounty counter on it
+# whenever it is dealt damage. A creature without one, and p1's own with one, stay (CR 603.2, 120.3).
+scenario a-damaged-creature-is-asked-for-its-counters
+cites 603.1
+source cr-rule 603.1
+seats 2
+format duel
+tag trigger damage counter oracle
+def "Quiet Willow" oracle 56edd306-8676-49c4-b3c3-5ff840536c3a
+def "Tall Beast" oracle 0961b68d-bb0c-4bfb-ad78-01f90b3b97c8
+def "Bright Bolt" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 battlefield "Quiet Willow" as @s
+card p2 battlefield "Tall Beast" as @a counter bounty 1
+card p2 battlefield "Tall Beast" as @b
+card p1 battlefield "Tall Beast" as @m counter bounty 1
+card p1 hand "Bright Bolt" as @b1
+card p1 hand "Bright Bolt" as @b2
+card p1 hand "Bright Bolt" as @b3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {R}{R}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @b1 target @b
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 0
+
+[actions]
+p1 cast @b2 target @m
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 0
+
+[actions]
+p1 cast @b3 target @a
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @a graveyard
+zone @b battlefield
+zone @m battlefield

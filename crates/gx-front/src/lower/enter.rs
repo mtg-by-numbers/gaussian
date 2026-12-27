@@ -62,15 +62,14 @@ mod escaped;
 mod own;
 mod price;
 mod sums;
-use sums::{counts_cards, on_battlefield};
 
 use super::{Refusal, args, filter, flow, kind, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
-use gx_ir::arith::{Expr, History};
+use gx_ir::arith::Expr;
 use gx_ir::effect::Counter;
 use gx_ir::enter::{Choose, CopyEntry, Entry, Grant};
-use gx_ir::filter::{Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::filter::{Colour, Filter, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::Cmp;
 use gx_ir::value::Value as Num;
@@ -738,44 +737,12 @@ fn amount(v: &Value) -> Result<Num, Refusal> {
             .map(Num::Fixed)
             .ok_or_else(|| shape("enter counter amount")),
         Some("CastX") if kind(args(v)) == Some("Source") => Ok(Num::X),
-        // CR 122.6, 614.1c: "for each Zombie card in your graveyard", "in all
-        // graveyards", "in all players' hands": cards or permanents counted
-        // as it enters (CR 614.12). Any other count or zone keeps its refusal.
-        Some("CountObjects") => match filter::number(v) {
-            Ok(n @ Num::Count(_)) if counts_cards(&n) || on_battlefield(&n) => Ok(n),
-            _ => Err(shape("enter counter amount")),
-        },
         Some("Add") => sums::amount(v), // CR 122.6, 614.1c
-        // CR 614.12, 208.1: "the greatest power among other creatures you
-        // control", read as it enters (the permanent is not yet among them).
-        Some("Aggregate") => match filter::number(v) {
-            Ok(n @ Num::Expr(_)) if on_battlefield(&n) => Ok(n),
-            _ => Err(shape("enter counter amount")),
-        },
-        // CR 601.2h, 614.1c, 702.44a: counters equal to mana or colours spent
-        // to cast the permanent's spell (sunburst, converge-like entry).
-        // CR 702.33d, 614.1c, 122.6: "for each time it was kicked".
-        Some("TimesKicked") => match filter::number(v) {
-            Ok(Num::Kicks) => Ok(Num::Kicks),
-            _ => Err(shape("enter counter amount")),
-        },
-        Some("ManaSpent") => match filter::number(v) {
-            Ok(Num::Expr(e))
-                if matches!(
-                    &*e,
-                    Expr::ManaSpent(ObjRef::Source, _)
-                        | Expr::ManaSpentColours(ObjRef::Source)
-                        | Expr::ManaSpentMaxColour(ObjRef::Source)
-                ) =>
-            {
-                Ok(Num::Expr(e))
-            }
-            _ => Err(shape("enter counter amount")),
-        },
-        // CR 702.51c, 903.8, 700.4: "for each creature that convoked it", "for each
-        // time you cast your commander", "for each creature that died under your
-        // control this turn", each alone or times a constant.
-        Some("ConvokeCount" | "Multiply" | "EventHistory") => entering(v),
+        // Each alone or times a constant ("two counters for each ...").
+        Some(
+            "CountObjects" | "Aggregate" | "TimesKicked" | "ManaSpent" | "ConvokeCount"
+            | "Multiply" | "EventHistory",
+        ) => entering(v),
         _ => Err(shape("enter counter amount")),
     }
 }
@@ -827,7 +794,7 @@ fn split_amount(v: &Value) -> Option<Vec<Num>> {
 fn entering(v: &Value) -> Result<Num, Refusal> {
     let copy = subject_is_you(v);
     let since = crate::fields::mark();
-    let n = filter::number(&copy)?;
+    let n = sums::opponents(filter::number(&copy)?);
     let one = match &n {
         Num::Expr(e) => match &**e {
             Expr::Mul(Num::Fixed(1..=255), x) | Expr::Mul(x, Num::Fixed(1..=255)) => x,
@@ -835,28 +802,7 @@ fn entering(v: &Value) -> Result<Num, Refusal> {
         },
         _ => &n,
     };
-    let held = matches!(one, Num::Expr(e) if matches!(&**e,
-    Expr::ConvokeCount(ObjRef::Source)
-        | Expr::CommanderCasts(PlayerRef::You)
-        | Expr::TurnHistory(
-            PlayerSet::One(PlayerRef::You),
-            History::LifeGained
-                | History::LifeLost
-                | History::DamageTaken
-                | History::NonlandEntered
-                | History::Draws
-                | History::LeftBattlefield
-                | History::CreatureLeftBattlefield
-                | History::CreatureDiedControlled
-                | History::CreatureEntered
-                | History::SpellsCast
-                | History::NoncreatureSpellsCast
-                | History::InstantSorcerySpellsCast
-                | History::Sacrifices
-                | History::Crimes
-                | History::LandsPlayed
-        )));
-    if !held {
+    if !sums::held(one) {
         return Err(shape("enter counter amount"));
     }
     crate::fields::read_rewritten(since, v, &copy);

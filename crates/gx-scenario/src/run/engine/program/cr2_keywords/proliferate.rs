@@ -18,7 +18,6 @@
 use crate::run::engine::mutant::cr2_keywords::M;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_state::event::counter::{ENERGY, POISON, RAD};
 use gx_view::sba_cand::counter::{DEFENSE, LORE, LOYALTY, MINUS_ONE, PLUS_ONE};
 use std::collections::BTreeMap;
 
@@ -29,7 +28,7 @@ const OPS: usize = 128;
 const OBJ_COUNTERS: &[u8] = &[PLUS_ONE, MINUS_ONE, LOYALTY, DEFENSE, LORE];
 
 /// Player counter kinds checked on each live seat.
-const SEAT_COUNTERS: &[u8] = &[POISON, RAD, ENERGY];
+const SEAT_COUNTERS: &[u8] = &gx_state::event::counter::SEAT_KINDS;
 
 /// Emits ops computing `r2 = 2 ^ r0` (clobbers `r3`).
 fn push_pow2(out: &mut Vec<String>, tag: &str) {

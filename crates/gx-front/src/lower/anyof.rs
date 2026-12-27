@@ -19,35 +19,71 @@ use gx_ir::filter::{Filter, ObjRef, Zone};
 pub const KINDS: &[&str] = &["EventSpec::AnyOf"];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "anyof/11";
+pub const VERSION: &str = "anyof/12";
 
 /// The abilities one printed ability `a` lowers to (a trigger on any of
 /// several events, CR 603.2; `super::ability::triggered` lowers the
 /// ability for one event), or `None` for today's path (`super::lower`,
 /// before `mech::ability`).
 pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
-    let x = triggered(a)?;
+    let (x, scope) = triggered(a)?;
+    let split = |alts: &[Value]| split((x, scope), alts);
     let [(k, alts)] = x.get("event")?.obj()? else {
         return None;
     };
     if k == "Turn" {
-        return main_phases(alts).map(|alts| split(x, &alts));
+        return main_phases(alts).map(|alts| split(&alts));
     }
     if k == "Filtered" {
         let alts = filtered(alts)?;
-        return Some(split(x, &alts));
+        return Some(split(&alts));
     }
     let alts = alts.arr().filter(|v| k == "AnyOf" && !v.is_empty())?;
-    Some(split(x, alts))
+    Some(split(alts))
 }
 
-/// The triggered ability `a` is, under any printed label it has.
-fn triggered(a: &Value) -> Option<&Value> {
+/// The triggered ability `a` is, under any printed label it has, and the scope it is in when it
+/// works from another zone (CR 113.6b).
+fn triggered(a: &Value) -> Option<(&Value, Option<&Value>)> {
     let mut a = a;
-    while kind(a) == Some("WithPresentation") {
+    let mut scope = None;
+    loop {
+        match kind(a)? {
+            "WithPresentation" => {}
+            "Scoped" if scope.is_none() => scope = Some(args(a)),
+            "Triggered" => return Some((args(a), scope)),
+            _ => return None,
+        }
         a = args(a).get("ability")?;
     }
-    (kind(a) == Some("Triggered")).then(|| args(a))
+}
+
+/// The event of the triggered ability `a`, in a scope or not.
+fn event(a: &Ability) -> Option<&TriggerEvent> {
+    match a {
+        Ability::Triggered { event, .. } => Some(event),
+        Ability::Scoped(s) => event(&s.ability),
+        _ => None,
+    }
+}
+
+/// [`event`], to be changed.
+fn event_mut(a: &mut Ability) -> Option<&mut TriggerEvent> {
+    match a {
+        Ability::Triggered { event, .. } => Some(event),
+        Ability::Scoped(s) => event_mut(&mut s.ability),
+        _ => None,
+    }
+}
+
+/// `v` with its member `key` replaced.
+fn with(v: &Value, key: &str, new: &Value) -> Value {
+    let members = v.obj().unwrap_or_default().iter();
+    Value::Obj(
+        members
+            .map(|(k, v)| (k.clone(), if k == key { new } else { v }.clone()))
+            .collect(),
+    )
 }
 
 /// An either-or trigger with a condition on the event (`Filtered { c, AnyOf
@@ -110,7 +146,7 @@ fn main_phases(t: &Value) -> Option<Vec<Value>> {
 /// alternative `ev`: lowered through `super::ability::ability`, so the lane
 /// hooks on a whole ability (an "up to one target", the card an earlier
 /// instruction moved) see it as they see the same body under one event.
-fn one_event(x: &Value, ev: &Value) -> Value {
+fn one_event((x, scope): (&Value, Option<&Value>), ev: &Value) -> Value {
     let Value::Obj(members) = x else {
         return x.clone();
     };
@@ -124,10 +160,17 @@ fn one_event(x: &Value, ev: &Value) -> Value {
             _ => (k.clone(), v.clone()),
         })
         .collect();
-    Value::Obj(vec![
-        ("args".into(), Value::Obj(args)),
-        ("kind".into(), Value::Str("Triggered".into())),
-    ])
+    let node = |kind: &str, args| {
+        Value::Obj(vec![
+            ("args".into(), args),
+            ("kind".into(), Value::Str(kind.into())),
+        ])
+    };
+    let one = node("Triggered", Value::Obj(args));
+    match scope {
+        Some(s) => node("Scoped", with(s, "ability", &one)),
+        None => one,
+    }
 }
 
 /// `v` with each `UpTo` count named `Exactly` (the scenario mutant's lowering).
@@ -150,7 +193,7 @@ fn exactly(v: &Value) -> Value {
 /// ability's own body, after disjointifying a pure-source alternative against
 /// same-kind non-source alternatives (`P(x) ∨ x=s ≡ (P(x) ∧ x≠s) ∨ x=s`)
 /// and running the overlap check.
-fn split(x: &Value, alts: &[Value]) -> Result<Vec<Ability>, Refusal> {
+fn split(x: (&Value, Option<&Value>), alts: &[Value]) -> Result<Vec<Ability>, Refusal> {
     // CR 603.1b: every alternative is a trigger condition of the one effect.
     let alts = if crate::toggle::on("anyof-first-alternative-only") {
         alts.get(..1).unwrap_or(alts)
@@ -163,14 +206,12 @@ fn split(x: &Value, alts: &[Value]) -> Result<Vec<Ability>, Refusal> {
     }
     disjointify_source(&mut out);
     join_alike(&mut out);
-    let events: Vec<&TriggerEvent> = out
-        .iter()
-        .filter_map(|a| match a {
-            Ability::Triggered { event, .. } => Some(event),
-            _ => None,
-        })
-        .collect();
+    let events: Vec<&TriggerEvent> = out.iter().filter_map(event).collect();
     for (i, a) in events.iter().enumerate() {
+        // CR 603.2h: the rows of one limit are found among a card's plain triggers only.
+        if x.1.is_some() && matches!(a, TriggerEvent::OnceEachTurn(_)) {
+            return Err(shape("limit on any of in a scope"));
+        }
         if events.iter().skip(i + 1).any(|b| overlap(a, b)) {
             return Err(shape("any of overlap"));
         }
@@ -205,22 +246,14 @@ fn join_alike(out: &mut Vec<Ability>) {
 /// The one ability `a` and `b` are when they overlap and differ only in the
 /// filter; `None` otherwise, or when a filter names the source itself.
 fn joined(a: &Ability, b: &Ability) -> Option<Ability> {
-    let (Ability::Triggered { event: x, .. }, Ability::Triggered { event: y, .. }) = (a, b) else {
-        return None;
-    };
-    if !overlap(x, y) {
+    if !overlap(event(a)?, event(b)?) {
         return None;
     }
     let (mut one, mut other) = (a.clone(), b.clone());
-    let take = |a: &mut Ability, with: Filter| match a {
-        Ability::Triggered { event, .. } => {
-            // Damage sources are told apart, never joined.
-            let damage = matches!(event, TriggerEvent::Damage(_));
-            objects_mut(event)
-                .filter(|_| !damage)
-                .map(|f| std::mem::replace(f, with))
-        }
-        _ => None,
+    let take = |a: &mut Ability, with: Filter| {
+        // Damage sources are told apart, never joined.
+        let event = event_mut(a).filter(|e| !matches!(e, TriggerEvent::Damage(_)))?;
+        objects_mut(event).map(|f| std::mem::replace(f, with))
     };
     let f = take(&mut one, Filter::Any)?;
     let g = take(&mut other, Filter::Any)?;
@@ -348,7 +381,8 @@ fn class(e: &TriggerEvent) -> Class {
             to: Zone::Battlefield,
             ..
         }
-        | T::CreatesToken { .. } => Class::Enter,
+        | T::CreatesToken { .. }
+        | T::PlaysLand { .. } => Class::Enter,
         // CR 701.21a: a sacrifice is a move off the battlefield.
         T::ZoneChange { .. } | T::Leaves(_) | T::Sacrifices { .. } | T::LeavesGraveyard { .. } => {
             Class::Moves
@@ -486,6 +520,7 @@ fn objects(e: &TriggerEvent) -> Option<&Filter> {
         | T::CountersRemoved { objects, .. }
         | T::ControlChange { objects, .. }
         | T::CreatesToken { objects, .. }
+        | T::PlaysLand { objects, .. }
         | T::Exerts { objects, .. } => Some(objects),
         T::NthEachTurn(inner, _) | T::FromNthEachTurn(inner, _) | T::OnceEachTurn(inner) => {
             objects(inner)

@@ -96,10 +96,15 @@ impl<'a> ProgFilters<'a> {
     }
 
     /// [`code`](Self::code) for a damage source that may have left (CR 113.7a, 608.2h,
-    /// 609.7): a fact a departed source does not keep is refused by name.
-    pub fn source(&mut self, f: &Filter) -> Result<u16, Refusal> {
+    /// 609.7): a fact a departed source does not keep is refused by name. The source of
+    /// combat damage alone (`combat_only`) is in the combat then (CR 510.2), read as it is.
+    pub fn source(&mut self, f: &Filter, combat_only: bool) -> Result<u16, Refusal> {
+        use crate::filter::fills::{CHOICE, COMBAT_SOURCE};
+        if combat_only {
+            return self.build(f, COMBAT_SOURCE | CHOICE);
+        }
         crate::routine::m1p::dmgrepl_any::left_source(f)?;
-        self.build(f, crate::filter::fills::CHOICE)
+        self.build(f, CHOICE)
     }
 
     /// The code of `f` as the source filter of a row an effect makes (CR 611.2,
@@ -462,6 +467,7 @@ fn prevent_counters(
         CounterRider::RemoveOne => routine::ALL_REMOVE_COUNTER,
         CounterRider::PutPerPrevented => routine::ALL_PUT_COUNTERS,
         CounterRider::RemoveThatMany => routine::ALL_REMOVE_THAT_MANY,
+        CounterRider::PutThatMany => routine::ALL_PUT_THAT_MANY,
     };
     Ok(ReplDef {
         kind: kind::DAMAGE_DEALT,

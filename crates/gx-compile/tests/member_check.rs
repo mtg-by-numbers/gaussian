@@ -18,6 +18,16 @@
 //! `GX_MEMBER_SKIP=<file>` leaves out the ids of that file (with `all` and an older `census.ids`:
 //! the cards that compile since), `GX_MEMBER_THREADS` sets the threads (default 8).
 //!
+//! `GX_MEMBER_OLD=<file>` is the check of one batch: with `all`, and the ids that compiled before
+//! the batch (the first word of each line), it prints only the findings of the cards added since
+//! whose shape ([`Found`]) no older card shows. A shape that many cards have was read before and says
+//! nothing; a new one is read by hand, and a word thrown away is one of these. No list of harmless
+//! paths is kept for it. What it cannot see:
+//! - a card that compiled before and got worse: `abcards.py` plays its cases on both heads and
+//!   `symcmp.py` compares its two programs;
+//! - a word thrown away in the same place and way as a harmless one of an older card;
+//! - a word the card's data does not hold: no change of the tree can show it.
+//!
 //! ```sh
 //! GX_MEMBER_IDS=$PWD/.spike/ids cargo test -p gx-compile --test tests member_check -- --nocapture
 //! ```
@@ -37,6 +47,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// The environment variable that names the ids, or `all`.
 const IDS: &str = "GX_MEMBER_IDS";
+/// The environment variable that names the ids that compiled before the batch.
+const OLD: &str = "GX_MEMBER_OLD";
 /// Other values tried for one member.
 const SWAPS: usize = 12;
 /// Values kept per member path to swap in.
@@ -329,6 +341,16 @@ fn program(schema: &Schema, recs: &[FaceRec], st: &Subtypes) -> Option<String> {
         .flatten()
 }
 
+/// A member the program does not depend on.
+struct Found {
+    id: String,
+    /// The line printed for it.
+    line: String,
+    /// Its class, its path and what stood there ([`tags`]), with what took its place for a swap:
+    /// what a batch's check compares cards by.
+    shape: String,
+}
+
 /// One card under change.
 struct Card<'a> {
     schema: &'a Schema<'a>,
@@ -336,7 +358,7 @@ struct Card<'a> {
     st: Subtypes,
     base: String,
     seen: &'a Seen,
-    out: Vec<String>,
+    out: Vec<Found>,
     tried: usize,
     all: bool,
     quiet: usize,
@@ -395,21 +417,26 @@ impl Card<'_> {
                         found = Some((
                             "swap",
                             format!("{} -> {}", one_line(child), one_line(&other)),
+                            format!("{} -> {}", tags(child), tags(&other)),
                         ));
                         break;
                     }
                 }
                 if gone {
                     let class = if moved { "drop" } else { "inert" };
-                    found = Some((class, one_line(child)));
+                    found = Some((class, one_line(child), tags(child)));
                 }
             }
             match found {
                 Some(_) if !self.all && harmless(&path[1..], child) => self.quiet += 1,
-                Some((class, value)) => {
-                    let id = &self.recs[f].oracle_id;
-                    self.out
-                        .push(format!("@ {id} {class} {f} {} {value}", &path[1..]));
+                Some((class, value, tags)) => {
+                    let id = self.recs[f].oracle_id.clone();
+                    let path = &path[1..];
+                    self.out.push(Found {
+                        line: format!("@ {id} {class} {f} {path} {value}"),
+                        shape: format!("{class} {path} {tags}"),
+                        id,
+                    });
                 }
                 None => self.walk(f, tree, child, way, &path, led),
             }
@@ -450,6 +477,31 @@ impl std::fmt::Display for Short<'_> {
     }
 }
 
+/// What `v` is, whatever its numbers are: its word, or the tags of a tagged value and of the one
+/// in it, so that "the card a query finds" is not "the card of the event".
+fn tags(v: &Value) -> String {
+    match v {
+        Value::Int(_) | Value::Uint(_) | Value::Num(_) => "number".to_owned(),
+        _ => match v.get("args").filter(|a| a.get("kind").is_some()) {
+            Some(inner) => format!("{} of {}", kind(v), kind(inner)),
+            None => kind(v),
+        },
+    }
+}
+
+/// The findings of `found` whose shape no card of `old` shows, sorted by shape.
+fn news<'a>(found: &'a [Found], old: &BTreeSet<&str>) -> Vec<&'a Found> {
+    let is_old = |f: &Found| old.contains(f.id.as_str());
+    let known: BTreeSet<&str> = (found.iter().filter(|f| is_old(f)))
+        .map(|f| f.shape.as_str())
+        .collect();
+    let mut new: Vec<&Found> = (found.iter())
+        .filter(|f| !is_old(f) && !known.contains(f.shape.as_str()))
+        .collect();
+    new.sort_by(|a, b| (&a.shape, &a.line).cmp(&(&b.shape, &b.line)));
+    new
+}
+
 /// The members of one card that its program does not depend on, and how many changes were
 /// tried; `None` for a card that does not compile.
 fn check<'a>(
@@ -457,7 +509,7 @@ fn check<'a>(
     recs: Vec<FaceRec>,
     names: &[String],
     seen: &'a Seen,
-) -> Option<(Vec<String>, usize, usize)> {
+) -> Option<(Vec<Found>, usize, usize)> {
     let st = Subtypes::default();
     st.set_card_names(
         names
@@ -532,6 +584,11 @@ fn member_check() {
         .into_iter()
         .filter(|w| !skip.contains(w.as_str()))
         .collect();
+    let old = std::env::var(OLD)
+        .ok()
+        .map(|p| std::fs::read_to_string(p).expect("the file of ids that compiled before"));
+    let old: Option<BTreeSet<&str>> = (old.as_ref())
+        .map(|t| t.lines().filter_map(|l| l.split_whitespace().next()).collect());
     let mut faces: BTreeMap<String, Vec<FaceRec>> = BTreeMap::new();
     let mut seen = Seen::new();
     // A full id is looked up; a shorter one is a prefix.
@@ -559,9 +616,11 @@ fn member_check() {
         AtomicUsize::new(0),
     );
     let quiet = AtomicUsize::new(0);
-    // Printed lines by class and path, and the ids that do not compile.
-    let (shapes, refused) = (
+    // Printed lines by class and path, the ids that do not compile, and the lines a batch's check
+    // holds back until every card is read.
+    let (shapes, refused, held) = (
         Mutex::new(BTreeMap::<String, usize>::new()),
+        Mutex::new(Vec::new()),
         Mutex::new(Vec::new()),
     );
     // A change may make the front end panic: that is a refusal here, and not worth a trace.
@@ -579,8 +638,8 @@ fn member_check() {
                         continue;
                     };
                     quiet.fetch_add(q, Ordering::Relaxed);
-                    for line in &out {
-                        let w: Vec<&str> = line.splitn(6, ' ').collect();
+                    for f in &out {
+                        let w: Vec<&str> = f.line.splitn(6, ' ').collect();
                         let key = format!("{} {}", w[2], w[4]);
                         *shapes
                             .lock()
@@ -590,8 +649,11 @@ fn member_check() {
                     }
                     tried.fetch_add(n, Ordering::Relaxed);
                     let done = compiled.fetch_add(1, Ordering::Relaxed) + 1;
-                    if !out.is_empty() {
-                        println!("{}", out.join("\n"));
+                    if old.is_some() {
+                        held.lock().expect("no panic under the lock").extend(out);
+                    } else if !out.is_empty() {
+                        let lines: Vec<&str> = out.iter().map(|f| f.line.as_str()).collect();
+                        println!("{}", lines.join("\n"));
                     }
                     if done % 500 == 0 {
                         println!("member check: {done} cards");
@@ -601,8 +663,20 @@ fn member_check() {
         }
     });
     let _ = std::panic::take_hook();
-    for (shape, n) in shapes.into_inner().expect("no panic under the lock") {
-        println!("= {n} {shape}");
+    if let Some(old) = &old {
+        let held = held.into_inner().expect("no panic under the lock");
+        let new = news(&held, old);
+        new.iter().for_each(|f| println!("{}", f.line));
+        let kinds: BTreeSet<&str> = new.iter().map(|f| f.shape.as_str()).collect();
+        println!(
+            "member check: {} findings of {} kinds that no older card shows",
+            new.len(),
+            kinds.len()
+        );
+    } else {
+        for (shape, n) in shapes.into_inner().expect("no panic under the lock") {
+            println!("= {n} {shape}");
+        }
     }
     let refused = refused.into_inner().expect("no panic under the lock");
     if ids != "all" && !refused.is_empty() {
@@ -629,4 +703,24 @@ fn a_member_is_dropped_and_swapped_where_it_sits() {
         others(&Value::Str("x".into()), ".a.b[]", &seen),
         [Value::Str("y".into())]
     );
+}
+
+/// A batch's check prints a finding of an added card when no older card has one of its shape: the
+/// "from your graveyard" that a reader once threw away (CR 608.2c) beside a harmless neighbour.
+#[test]
+fn only_a_kind_of_finding_no_older_card_shows_is_news() {
+    let v = |s: &str| gx_front::json::parse(s.as_bytes()).expect("json");
+    let query = v(r#"{"args":{"args":{"index":0},"kind":"Query"},"kind":"One"}"#);
+    let event = v(r#"{"args":{"kind":"EventSubject"},"kind":"One"}"#);
+    assert_eq!((tags(&v("3")), tags(&v("7"))), ("number".into(), "number".into()));
+    let found = [("old", &event), ("new", &event), ("new", &query)].map(|(id, v)| Found {
+        id: id.to_owned(),
+        line: String::new(),
+        shape: format!("swap a[].objects {}", tags(v)),
+    });
+    let new: Vec<&str> = news(&found, &BTreeSet::from(["old"]))
+        .iter()
+        .map(|f| f.shape.as_str())
+        .collect();
+    assert_eq!(new, ["swap a[].objects One of Query"]);
 }

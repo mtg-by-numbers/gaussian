@@ -178,6 +178,7 @@ const GOLDEN: &str = "\
 0xBB RUN_WORD
 0xBC RUN_SHARE
 0xBD MUST_CHANGE_TARGET
+0xC0 PERMIT
 ";
 
 #[test]
@@ -216,7 +217,7 @@ fn every_byte_is_an_op_free_or_reserved() {
     }
     // The deferred blocks are released: 0xC0 to 0xFF is free, none reserved.
     assert!(DEFERRED.is_empty());
-    assert_eq!(FREE, (0xBE, 0xFF));
+    assert_eq!(FREE, (0xC1, 0xFF));
     assert!((FREE.0..=0xFF).all(|v| Opcode::from_u8(v).is_none()));
 }
 

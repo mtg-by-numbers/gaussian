@@ -31,6 +31,9 @@ pub const UNLESS_OTHER_POWER: u8 = 8;
 /// Controller has at least `n` more life than their starting life total
 /// (`START_LIFE`, CR 611.3a, 119.1, 103.4).
 pub const LIFE_OVER_START: u8 = 9;
+/// `Program::static_cond_arg`.0 of a [`LIFE_OVER_START`] row that asks for at most half the
+/// starting life total, rounded down, instead (CR 611.3a, 107.1a).
+pub const AT_MOST_HALF: u16 = 1;
 /// The static's source is an attacking creature (CR 611.3a, 506.4).
 pub const SOURCE_ATTACKING: u8 = 10;
 /// Controller is the active player (CR 102.1, 500.1, 611.3a).

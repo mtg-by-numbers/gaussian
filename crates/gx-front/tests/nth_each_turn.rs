@@ -26,10 +26,10 @@ const DRAWS_YOU: &str = r#"{"Player":{"event":"Draws","objects":null,
 const GAINS_YOU: &str = r#"{"Player":{"event":"GainsLife","objects":null,
     "players":{"args":{"kind":"AbilityController"},"kind":"One"}}}"#;
 
-/// `{"NthEachTurn":{...}}` with `test` the release's `Compare` node.
+/// `{"NthEachTurn":{...}}` with `test` the release's `Compare` node, each player's own counted.
 fn nth(event: &str, comparison: &str, value: &str) -> String {
     format!(
-        r#"{{"NthEachTurn":{{"event":{event},"test":{{"args":{{"comparison":"{comparison}",
+        r#"{{"NthEachTurn":{{"count":"PerPlayer","event":{event},"test":{{"args":{{"comparison":"{comparison}",
             "value":{{"args":{value},"kind":"Constant"}}}},"kind":"Compare"}}}}}}"#
     )
 }
@@ -159,13 +159,25 @@ fn noncreature_and_enchantment_spells_lower() {
             ))
         );
     }
-    // CR 603.2: "the first noncreature spell of a turn" is one a turn, not one a player, and
-    // the record writes both alike for every player's casts: the shape is off.
-    let all = r#"{"kind":"All"}"#;
+    // CR 603.2: "a player's first noncreature spell each turn" is one a player; "the first
+    // noncreature spell of a turn" is one a turn, which no tally counts, and refuses.
+    let all = nth(&cast(r#"{"kind":"All"}"#, noncreature), "Equal", "1");
     assert_eq!(
-        ev(&nth(&cast(all, noncreature), "Equal", "1")),
-        Err("shape:nth each turn: of a turn or of each player".to_owned())
+        ev(&all),
+        Ok(TriggerEvent::NthEachTurn(
+            Box::new(TriggerEvent::Cast {
+                players: PlayerSet::All,
+                spells: Filter::Not(Box::new(Filter::Type(
+                    gx_front::ir::filter::CardType::Creature
+                ))),
+            }),
+            1
+        ))
     );
+    let of_a_turn = "shape:nth each turn: of all players together";
+    assert_eq!(ev(&all.replace("PerPlayer", "AllPlayers")), Err(of_a_turn.to_owned()));
+    // A record that does not say whose are counted is not read.
+    assert_eq!(ev(&all.replace(r#""count":"PerPlayer","#, "")), Err(of_a_turn.to_owned()));
     let ench = r#"{"args":"Enchantment","kind":"CardType"}"#;
     assert_eq!(
         ev(&nth(&cast(you, ench), "Equal", "1")),

@@ -1,0 +1,43 @@
+# Four seats. An artifact (Oracle id 75719f87) may be cashed only if a legendary creature dealt combat
+# damage to an opponent this turn. The legendary one is blocked and later hurts a player outside
+# combat, and an ordinary creature gets through (CR 120.2a): neither opens it.
+scenario a-real-prize-opens-only-after-a-legendary-creatures-combat-damage
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag activation history combat oracle multiplayer
+def "Horn Prize" oracle 75719f87-ce1a-40d6-ac5a-5ebf0c936c84
+def "Old Giant" oracle 3ef03975-0f46-43aa-b461-bd3b6f5d4613
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Horn Prize" as @prize
+card p1 battlefield "Old Giant" as @giant
+card p1 battlefield "Plain Bear" as @bear
+card p2 battlefield "Plain Bear" as @wall
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @giant p2
+p1 attack @bear p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @wall @giant
+p1 pass-to p1 main2
+p1 op DEAL_DAMAGE @giant p2 2
+
+[expect]
+life p2 38
+life p3 38
+not-offered activate @prize 5

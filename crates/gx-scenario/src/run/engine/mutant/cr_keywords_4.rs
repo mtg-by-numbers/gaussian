@@ -79,6 +79,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BargainAlwaysBargained, "gx-front::lower::flow"),
     (M::SurgeUnconditional, "gx-front::lower::mech::kw2::surge"),
     (M::BargainedTriggerUnlinked, "gx-front::lower::mech::kw3::bargain"),
-    (M::BargainedTargetAlwaysChosen, "gx-compile::layout::kicked"),
+    (M::BargainedTargetAlwaysChosen, "gx-front::lower::kicker_branch"),
     (M::UndauntedFlat, "gx-front::lower::mech::kw2::undaunted"),
 ];

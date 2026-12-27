@@ -128,6 +128,7 @@ fn compile_case_gates_the_to_solve_trigger_and_the_solved_abilities() {
             static_solved: vec![false, true],
             trigger_gate: vec![GATE_NONE, GATE_TO_SOLVE, GATE_SOLVED],
             ability_solved: vec![true],
+            rule_solved: Vec::new(),
             solve_trigger: Some(1),
         }
     );
@@ -193,22 +194,20 @@ fn a_to_solve_that_is_not_one_trigger_refuses() {
     assert_eq!(GATE_SOLVED, 1);
 }
 
-/// CR 720.3c: a rule about the player works for the whole face, so a solved one would work while the Case
-/// is unsolved. In an ability above it, it may.
+/// CR 720.3c: a rule about the player of a solved ability says so, beside one that always works.
 #[test]
-fn a_solved_rule_about_the_player_refuses() {
+fn a_solved_rule_about_the_player_is_marked() {
     let rule = Ability::Static(StaticAbility {
         scope: Scope::Players(PlayerSet::One(PlayerRef::You)),
         changes: vec![Change::Rule(Box::new(gx_ir::rule::Rule::NoMaxHandSize))],
         cond: None,
     });
-    let st = Subtypes::default();
-    let bar = |to_solve, solved_first| CaseBar {
-        to_solve,
-        solved_first,
+    let bar = CaseBar {
+        to_solve: 1,
+        solved_first: 2,
     };
-    let err = compile_case(&case_card(vec![to_solve(), rule.clone()]), bar(0, 1), &st).unwrap_err();
-    assert_eq!(err, "engine:case solved ability");
-    let (row, _) = compile_case(&case_card(vec![rule, to_solve()]), bar(1, 2), &st).expect("compiles");
-    assert_eq!(row.player_rules.len(), 1);
+    let card = case_card(vec![rule.clone(), to_solve(), rule]);
+    let (row, gates) = compile_case(&card, bar, &Subtypes::default()).expect("compiles");
+    assert_eq!(row.player_rules.len(), 2);
+    assert_eq!(gates.rule_solved, [false, true]);
 }

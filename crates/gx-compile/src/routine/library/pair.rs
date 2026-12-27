@@ -43,6 +43,29 @@ pub(super) fn row(f: &str) -> Option<usize> {
     f.strip_prefix("#@F")?.parse().ok()
 }
 
+/// The header bit of a search for cards with different names (`gx-core`'s `HEAD_NAMES`).
+const NAMES: u32 = 1 << 17;
+
+/// The operand of a search whose found cards have different names (CR 201.2c): a header word with
+/// [`NAMES`], then the filter. `other`: the library is not the searcher's.
+pub(super) fn different_names(
+    f: &Filter,
+    other: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
+    if other {
+        return Err("engine:different names in another library".into());
+    }
+    let head = c.words.len();
+    c.words.push(PAIR_HEAD | NAMES);
+    let at = c.words.len();
+    if row(&filter_ref(c, f, t)?) != Some(at) {
+        return Err("compile:search filters".into());
+    }
+    Ok(format!("#@F{head}"))
+}
+
 /// Compiles a `Library::SearchPair` instruction into `t` (CR 701.23b).
 pub(super) fn search(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let Library::SearchPair {

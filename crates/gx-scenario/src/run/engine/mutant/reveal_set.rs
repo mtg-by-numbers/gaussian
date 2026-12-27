@@ -15,6 +15,8 @@ group! {
     ShownRestStaysOnTop,
     /// Only the cards revealed or moved that have not moved since are counted (wrong, CR 608.2i).
     ShownCountReadLate,
+    /// Whether a revealed card is in the library is read before it is put elsewhere (wrong, CR 608.2c).
+    ShownInLibraryReadEarly,
     /// Of each player, only the opponents reveal their top card (wrong, CR 101.4).
     ShownTopsOfOpponentsOnly,
     /// Every revealed card passes the test a later instruction makes (wrong, CR 608.2c).
@@ -25,8 +27,8 @@ group! {
     ShownHandFilterIgnored,
     /// Cards looked at and put back in any order stay in the order they were in (wrong, CR 401.4).
     LookedAtCardsStay,
-    /// The exiled card that could be cast and was not goes to the hand (wrong, CR 608.2c).
-    ExiledUntilUncastToHand,
+    /// The exiled card that could be cast and was not stays in exile (wrong, CR 608.2c, 401.4).
+    ExiledUntilUncastStays,
     /// The controller's library loses its top card too (wrong, CR 406.1).
     ExiledTopsOfEveryPlayer,
 }
@@ -38,12 +40,13 @@ pub const fn toggle(m: M) -> &'static str {
         M::ShownUntilYourLibrary => "shown-until-your-library",
         M::ShownRestStaysOnTop => "shown-rest-stays-on-top",
         M::ShownCountReadLate => "shown-count-read-late",
+        M::ShownInLibraryReadEarly => "shown-in-library-read-early",
         M::ShownTopsOfOpponentsOnly => "shown-tops-of-opponents-only",
         M::ShownTestIgnored => "shown-test-ignored",
         M::ShownAtRandomFromYourHand => "shown-at-random-from-your-hand",
         M::ShownHandFilterIgnored => "shown-hand-filter-ignored",
         M::LookedAtCardsStay => "looked-at-cards-stay",
-        M::ExiledUntilUncastToHand => "exiled-until-uncast-to-hand",
+        M::ExiledUntilUncastStays => "exiled-until-uncast-stays",
         M::ExiledTopsOfEveryPlayer => "exiled-tops-of-every-player",
     }
 }
@@ -57,12 +60,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::ShownUntilYourLibrary, &["701.20b"], &["a-real-reveal-until-four-lands-empties-an-opponents-library"]),
     (M::ShownRestStaysOnTop, &["701.20b"], &["a-real-reveal-until-two-lands-leaves-the-rest-under-the-library"]),
     (M::ShownCountReadLate, &["701.20b", "608.2i"], &["a-real-reveal-until-an-artifact-counts-every-card-revealed", "a-real-discarded-hand-counts-the-card-that-came-back"]),
+    (M::ShownInLibraryReadEarly, &["701.20b"], &["a-real-reveal-at-end-step-asks-nothing-more-once-the-card-is-on-the-battlefield"]),
     (M::ShownTopsOfOpponentsOnly, &["701.20b"], &["a-real-top-card-of-each-library-makes-a-token-for-each-nonland"]),
     (M::ShownTestIgnored, &["701.20b"], &["a-real-attack-pumps-attackers-for-each-nonland-top-card"]),
     (M::ShownAtRandomFromYourHand, &["701.20a"], &["a-real-random-card-of-a-hand-deals-its-mana-value"]),
     (M::ShownHandFilterIgnored, &["701.20a"], &["a-real-revealed-hand-draws-for-its-lands-of-a-type-and-cards-of-a-colour"]),
     (M::LookedAtCardsStay, &["701.20e"], &["a-real-look-orders-another-players-top-cards-then-may-shuffle"]),
-    (M::ExiledUntilUncastToHand, &["401.4"], &["a-real-exile-until-an-instant-casts-it-or-puts-all-under-the-library"]),
+    (M::ExiledUntilUncastStays, &["401.4"], &["a-real-exile-until-an-instant-casts-it-or-puts-all-under-the-library"]),
     (M::ExiledTopsOfEveryPlayer, &["406.1"], &["a-real-exile-of-each-opponents-top-card-lets-its-controller-cast-them"]),
 ];
 
@@ -72,11 +76,12 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ShownUntilYourLibrary, "gx-compile::routine::reveal_set"),
     (M::ShownRestStaysOnTop, "gx-front::lower::lanes::shown_set"),
     (M::ShownCountReadLate, "gx-compile::routine::look_back"),
+    (M::ShownInLibraryReadEarly, "gx-compile::routine::look_back"),
     (M::ShownTopsOfOpponentsOnly, "gx-compile::routine::reveal_set"),
     (M::ShownTestIgnored, "gx-front::lower::lanes::shown_set"),
     (M::ShownAtRandomFromYourHand, "gx-compile::routine::reveal_set"),
     (M::ShownHandFilterIgnored, "gx-front::lower::lanes::shown_set"),
     (M::LookedAtCardsStay, "gx-front::lower::library::look_read"),
-    (M::ExiledUntilUncastToHand, "gx-front::lower::lanes::m1p_reveal"),
+    (M::ExiledUntilUncastStays, "gx-front::lower::library::until"),
     (M::ExiledTopsOfEveryPlayer, "gx-front::lower::lanes::exiled_tops"),
 ];

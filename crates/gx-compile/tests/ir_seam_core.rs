@@ -58,7 +58,7 @@ fn exiled_with_refuses() {
     });
     let effect = Effect::Continuous(Continuous {
         duration: gx_ir::continuous::Duration::EndOfTurn,
-        changes: vec![Change::Double],
+        changes: vec![Change::Times { power: 2, toughness: 2 }],
         on,
     });
     let got = refusal(effect);

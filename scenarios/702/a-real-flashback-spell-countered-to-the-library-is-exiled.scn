@@ -1,0 +1,39 @@
+# Four seats. A spell cast with flashback is exiled instead of being put anywhere else any time it
+# would leave the stack (CR 702.34a): countered by "put it on top of its owner's library instead"
+# (Oracle id 1b721ad3; CR 614.6), it is exiled all the same.
+scenario a-real-flashback-spell-countered-to-the-library-is-exiled
+cites 702.34a
+source cr-rule 702.34a
+seats 4
+format commander
+tag stack counter oracle multiplayer
+def "Stand-in Top" oracle 1b721ad3-d0f6-4eec-9bf0-f57ea9dfa392
+def "Stand-in Den" oracle b0aaa4b1-5188-43a6-997d-7a9b2ad452bc
+
+[setup]
+card p1 hand "Stand-in Top" as @top
+card p2 graveyard "Stand-in Den" as @den
+mana p1 {W}{2}
+mana p2 {G}{1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @den as flashback
+p2 pass
+p3 pass
+p4 pass
+p1 cast @top target @den
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @den exile
+count p2 library 5
+tokens p2 0 creature

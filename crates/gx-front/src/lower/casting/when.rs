@@ -46,9 +46,16 @@ pub(super) fn require(condition: &Value) -> Result<Casting, Refusal> {
     if let Some(w) = period::window(condition) {
         return Ok(Casting::OnlyCombatWindow(w));
     }
-    // `Not` is what makes it a refusal of those turns.
-    if kind(condition) == Some("Not") && kind(args(condition)) == Some("Compare") {
-        return after_turn(args(args(condition))).map(Casting::OnlyAfterTurn);
+    // The caster is active, and the count of their turns is one of those; `Not` is what makes it a
+    // refusal of those turns.
+    if kind(condition) == Some("Not")
+        && kind(args(condition)) == Some("AllOf")
+        && let Some([active, turns]) = args(args(condition)).arr()
+        && kind(active) == Some("PlayerIsActive")
+        && kind(args(active)) == Some("AbilityController")
+        && kind(turns) == Some("Compare")
+    {
+        return after_turn(args(turns)).map(Casting::OnlyAfterTurn);
     }
     flow::condition(condition).map(|c| Casting::OnlyIf(Box::new(c)))
 }

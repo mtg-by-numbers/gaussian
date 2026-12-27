@@ -1,0 +1,49 @@
+# p2's creature (Oracle id 13cb958f-1e66-4219-901a-ff58275c8475) exiles the top card of p1's library and lets
+# p2 play it. When p2 plays p1's land from exile, an opponent of p1 has played a land, whoever owns the card:
+# p1's creature (Oracle id 608293f1-34aa-4e55-8389-73f975858de6) gets its counter (CR 305.1, 108.3).
+scenario a-land-played-from-exile-is-played-by-the-player-who-plays-it
+cites 603.1
+source cr-rule 603.1
+seats 2
+format duel
+tag land trigger exile oracle
+def "Quiet Willow" oracle 608293f1-34aa-4e55-8389-73f975858de6
+def "Stand-in Horror" oracle 13cb958f-1e66-4219-901a-ff58275c8475
+def "Bright Hollow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Quiet Willow" as @s
+card p2 battlefield "Stand-in Horror" as @x
+card p1 library "Bright Hollow" as @l
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 main2
+priority p2
+
+[actions]
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+
+[expect]
+zone @l exile
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 play @l
+
+[expect]
+zone @l battlefield
+count p1 stack 1
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+counter @s +1/+1 1

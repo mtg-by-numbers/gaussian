@@ -313,6 +313,12 @@ pub const POWER_OVER_TOUGHNESS: u8 = 64;
 /// The candidate is goaded (`EQ`) or not (`NE`), by any player (CR 701.15b, 701.15c):
 /// [`defender::GOADED`](super::defender::GOADED).
 pub const GOADED: u8 = 65;
+/// The candidate and earlier target `value` (low byte), the two of one word, have a card type
+/// in common (`EQ`) or none (`NE`), or a creature type with [`OF_CREATURE_TYPE`] (CR 205.2a,
+/// 205.3m, 601.2c). Both are judged by it on resolution (CR 608.2b).
+pub const ALIKE: u8 = 66;
+/// Flag of an [`ALIKE`] atom's value: creature types, not card types.
+pub const OF_CREATURE_TYPE: i16 = 0x100;
 
 /// Candidate shares a colour with earlier target `value` (`value < MAX_TARGET_REFS`;
 /// CR 105.2, 115.3): `EQ` only. Reads the candidate's five colour bits against
@@ -480,6 +486,8 @@ pub const ROWS: &[Row] = &[
     row!(POWER_OVER_TOUGHNESS, chars: cf::CHARS_PT),
     // CR 701.15b: worked out from the effect records and the statics that goad.
     row!(GOADED, needs: n::DEFENDER, parts: p::COMBAT, own: f::COMBAT),
+    // CR 205.2a, 205.3m: the candidate's card types or creature types.
+    row!(ALIKE, needs: n::TARGETS | n::SUBTYPES, parts: p::TARGETS, chars: cf::CHARS_TYPES | cf::CHARS_SUBTYPES),
 ];
 
 /// The row of `kind`, at place `kind - 1` (`tests/id_registry.rs` keeps the kinds without a

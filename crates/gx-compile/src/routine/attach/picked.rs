@@ -54,6 +54,7 @@ pub(in crate::routine) fn asked_first(e: &Effect) -> Result<(), Refusal> {
             | Effect::MayBy(..)
             | Effect::MayElse(_)
             | Effect::MayByElse(..)
+            | Effect::ChooseAmongBy(..)
             | Effect::MayOnceEachTurn(_)
     );
     if asked && format!("{e:?}").contains("ChoosePermanent") {

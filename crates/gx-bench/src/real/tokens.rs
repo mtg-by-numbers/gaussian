@@ -69,10 +69,18 @@ struct Table {
     backs: Vec<Row>,
     /// Per token row, whether it has a back row in `backs`.
     has_back: Vec<bool>,
+    /// The face linked now is one of the table's own: a token's, not a card's.
+    nested: bool,
+    /// Per token row, the names its faces print ([`Linked::printed`]).
+    printed: Vec<Vec<String>>,
 }
 
 impl Table {
     fn id(&mut self, f: &Face, first: usize, st: &Subtypes) -> Result<u16, String> {
+        // Wrong link (scenario mutant, CR 111.3): what a token's ability makes is the first face.
+        if self.nested && gx_compile::toggle::on("nested-token-is-the-first-face") {
+            return u16::try_from(first + 1).map_err(|e| e.to_string());
+        }
         // A tapped and an untapped token of one recipe are two faces (CR 614.1d).
         let key = (f.key.clone(), f.tapped, f.emblem);
         if let Some(&id) = self.ids.get(&key) {
@@ -93,6 +101,12 @@ impl Table {
         self.rows.push((*f.row).clone());
         self.row_names.push(name);
         self.has_back.push(f.back.is_some());
+        let faces = std::iter::once(&f.name).chain(f.back.iter().map(|b| &b.name));
+        self.printed.push(if f.emblem {
+            Vec::new()
+        } else {
+            faces.cloned().collect()
+        });
         if let Some(b) = &f.back {
             self.backs.push((*b.row).clone());
         }
@@ -116,6 +130,9 @@ pub struct Linked {
     /// its back row is among the rows `link` appended to the back faces, in
     /// token order after the cards' own.
     pub has_back: Vec<bool>,
+    /// Per appended token row, the names of its faces, front first (CR 111.4); an emblem, which
+    /// has no name (CR 114.3), has none.
+    pub printed: Vec<Vec<String>>,
 }
 
 /// Links one row's token placeholders, `first` rows being before the tokens;
@@ -141,10 +158,12 @@ fn link_row(r: &mut Row, t: &mut Table, first: usize, st: &Subtypes) -> Result<V
 }
 
 /// Appends the token faces of `rows` and of `backs` (the back faces, which
-/// the caller appends after the tokens) and links their placeholders. The
-/// back rows of transforming tokens (CR 111.10i) are pushed to the end of
-/// `backs`, after the cards' own. The riders come back in final row order: the
-/// cards, the tokens (none), the back faces.
+/// the caller appends after the tokens) and links their placeholders, then
+/// those of the appended faces themselves, in the order they were appended: a
+/// token's own ability may make tokens (CR 111.3). The back rows of
+/// transforming tokens (CR 111.10i) are pushed to the end of `backs`, after
+/// the cards' own. The riders come back in final row order: the cards, the
+/// tokens, the back faces.
 pub fn link(rows: &mut Vec<Row>, backs: &mut Vec<Row>) -> Result<Linked, String> {
     link_named(rows, backs, &Subtypes::default())
 }
@@ -167,8 +186,28 @@ pub fn link_named(
     for r in backs.iter_mut() {
         back_riders.push(link_row(r, &mut t, first, st)?);
     }
-    if back_riders.iter().any(|v| !v.is_empty()) {
-        riders.resize(first + t.rows.len(), Vec::new());
+    // Each step links one face the table holds; a face it adds is linked by a
+    // later step. Faces are finite trees, so the table stops growing.
+    t.nested = true;
+    let (mut token_riders, mut done_backs) = (Vec::new(), 0);
+    while token_riders.len() < t.rows.len() || done_backs < t.backs.len() {
+        if let Some(mut r) = t.rows.get_mut(token_riders.len()).map(core::mem::take) {
+            let own = link_row(&mut r, &mut t, first, st)?;
+            t.rows[token_riders.len()] = r;
+            token_riders.push(own);
+        } else {
+            let mut r = core::mem::take(&mut t.backs[done_backs]);
+            back_riders.push(link_row(&mut r, &mut t, first, st)?);
+            t.backs[done_backs] = r;
+            done_backs += 1;
+        }
+    }
+    if token_riders
+        .iter()
+        .chain(&back_riders)
+        .any(|v| !v.is_empty())
+    {
+        riders.extend(token_riders);
         riders.extend(back_riders);
     }
     rows.extend(t.rows);
@@ -177,5 +216,6 @@ pub fn link_named(
         names: t.row_names,
         riders,
         has_back: t.has_back,
+        printed: t.printed,
     })
 }

@@ -1,8 +1,8 @@
 //! `gx-bench::whole_game`: report-only whole-game Commander bench on real cards
 //! (`real_cmdr_whole@4`).
 //!
-//! Setup reads the cached picked Commander deck lists
-//! ([`crate::real_cmdr::picked_lists`]), opens the lazy pool
+//! Setup reads the four pinned deck lists
+//! ([`crate::real_cmdr::whole_game_lists`]), opens the lazy pool
 //! ([`crate::real_cmdr::link::Pool::load`]) and links only the four decks'
 //! cards ([`crate::real_cmdr::link::link`]). Each measured iteration resets the
 //! store, `derived` and `Scratch` in place (zero allocations), starts the
@@ -73,7 +73,7 @@ struct Fixture {
 
 impl Fixture {
     fn load() -> Result<Option<Self>, Error> {
-        let lists = match real_cmdr::picked_lists() {
+        let lists = match real_cmdr::whole_game_lists() {
             Ok(l) => l,
             Err(Missing::Absent) => return Ok(None),
             Err(e) => return Err(Error::at("real cards", e)),
@@ -83,16 +83,7 @@ impl Fixture {
             Err(Missing::Absent) => return Ok(None),
             Err(e) => return Err(Error::at("real cards", e)),
         };
-        let linked = match link::link(&pool, &lists) {
-            Ok(l) => l,
-            Err(_) => {
-                // If a compiler-only edit invalidated a cached deck card
-                // without changing the lowering cache key, refresh once.
-                let fresh =
-                    real_cmdr::refresh_picked_lists().map_err(|e| Error::at("real cards", e))?;
-                link::link(&pool, &fresh).map_err(|r| Error::at("link", r.by_reason))?
-            }
-        };
+        let linked = link::link(&pool, &lists).map_err(|r| Error::at("link", r.by_reason))?;
         if linked.decks.len() != 4 || linked.commanders.iter().any(|c| c.len() != 1) {
             return Err(Error::at("whole_game", "expected four Commander decks"));
         }

@@ -53,11 +53,11 @@ const READS: &[(&str, &[&str])] = &[
     // "Dies this way": in a graveyard (CR 700.4).
     (
         "003bf21f-6815-4098-a186-aa15f5947541",
-        &["Compare(Count(MovedWhere(0, Zone(Graveyard))), Ge, Fixed(1))"],
+        &["Compare(Count(MovedWhere(0, Zone(Graveyard))), Gt, Fixed(0))"],
     ),
     (
         "daa86c76-aacb-4244-9639-81f758c634b2",
-        &["Compare(Count(MovedWhere(0, Zone(Graveyard))), Ge, Fixed(1))"],
+        &["Compare(Count(MovedWhere(0, Zone(Graveyard))), Gt, Fixed(0))"],
     ),
     // "If a land / an artifact / one you controlled or a token was destroyed this way".
     (
@@ -147,14 +147,12 @@ const REFUSED: &[(&str, &str)] = &[
         "5b8b1f03-9e2e-40f2-97e0-c9fb8d780d56",
         "shape:earlier per player",
     ),
-    // The typed form lost "in your graveyard".
-    ("658bccf8-fe73-4d6a-b37b-7a58034e5e5d", "ObjectSet::Recorded"),
+    // Of what was moved, only the cards now in one player's graveyard.
+    ("658bccf8-fe73-4d6a-b37b-7a58034e5e5d", "shape:this way source"),
     // Every card but the ones moved.
     ("0fb9a8a2-4331-4259-9460-a37397554962", "shape:earlier read"),
     // Two instructions do the action the word names.
     ("9567d963-4815-466b-a319-6d138b6a0cd2", "shape:earlier ambiguous"),
-    // "If it had counters on it": true of a target that was not destroyed.
-    ("5f4d0a43-ff5b-4f75-9144-a218ec352489", "shape:earlier held"),
     // A commander put into the command zone instead was an artifact too (CR 903.9b).
     ("54917578-9493-499e-b200-51d5cf7978ff", "shape:result before"),
 ];

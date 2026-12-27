@@ -1,0 +1,71 @@
+# CR 610.3, 610.3c: two real creatures (Oracle id 6bdc4996) each exile two creatures until they
+# leave. The first to leave returns its own two and not the other's; the second returns the rest.
+scenario two-real-exiles-until-each-leaves-return-their-own-sets
+cites 610.3
+source cr-rule 610.3
+seats 4
+format commander
+tag exile return until oracle multiplayer
+def "Gate Warden" oracle 6bdc4996-f7d9-4dc4-b70a-aa63f6816b1d
+def "Fire Pup" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+
+[setup]
+card p1 hand "Gate Warden" as @first
+card p1 hand "Gate Warden" as @second
+card p1 battlefield "Fire Pup" as @a
+card p1 battlefield "Fire Pup" as @b
+card p1 battlefield "Fire Pup" as @c
+card p1 battlefield "Fire Pup" as @d
+mana p1 {6}{W}{W}{W}{W}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @first
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+p1 choose @b
+p1 choose done
+p1 cast @second
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @c
+p1 choose @d
+
+[expect]
+count p1 exile 4
+
+[actions]
+p1 op DESTROY @first
+p1 pass
+
+[expect]
+zone @a battlefield
+zone @b battlefield
+zone @c exile
+zone @d exile
+
+[actions]
+p1 op DESTROY @second
+p2 pass
+
+[expect]
+zone @c battlefield
+zone @d battlefield

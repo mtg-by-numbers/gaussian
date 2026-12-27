@@ -15,6 +15,10 @@ group! {
     LoreAlsoPostcombat,
     /// A seat that is not the active seat may play a land (CR 505.6b).
     LandPlayAnySeat,
+    /// "Whenever a player plays a land" hears a land an effect puts there too (CR 305.4).
+    LandPlayHearsAnyEntry,
+    /// "Whenever an opponent plays a land" asks who owns the land, not who played it (CR 305.1).
+    LandPlayReadsOwner,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -23,6 +27,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::LandPlayUsesStack, "land-play-uses-stack"),
     (M::LoreAlsoPostcombat, "lore-step-also-postcombat"),
     (M::LandPlayAnySeat, "land-play-any-seat"),
+    (M::LandPlayHearsAnyEntry, "land-play-hears-any-entry"),
+    (M::LandPlayReadsOwner, "land-play-reads-owner"),
 ];
 
 /// No row is rule-wide: each is claim-scoped to its scenarios.
@@ -30,6 +36,16 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Each wrong engine, its one CR id and the scenario stems it must fail.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::LandPlayHearsAnyEntry,
+        &["603.1"],
+        &["a-land-an-effect-puts-onto-the-battlefield-is-not-played"],
+    ),
+    (
+        M::LandPlayReadsOwner,
+        &["603.1"],
+        &["a-land-played-from-exile-is-played-by-the-player-who-plays-it"],
+    ),
     (M::MoveReplacementsOwnOnly, &["400.6"], &["die-replaced-by-exile"]),
     (M::LandPlayUsesStack, &["405.6d"], &["a-special-action-does-not-use-the-stack"]),
     (M::LandPlayUsesStack, &["701.18a"], &["playing-a-land-puts-it-onto-the-battlefield"]),
@@ -47,4 +63,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LandPlayUsesStack, "gx-core::control::land"),
     (M::LoreAlsoPostcombat, "gx-core::control::step::lore"),
     (M::LandPlayAnySeat, "gx-core::legal"),
+    (M::LandPlayHearsAnyEntry, "gx-core::trigger::program"),
+    (M::LandPlayReadsOwner, "gx-core::trigger::program"),
 ];

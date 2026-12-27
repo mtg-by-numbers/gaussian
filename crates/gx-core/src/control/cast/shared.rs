@@ -8,25 +8,36 @@
 //! still stands, and a place the change made illegal has to change: neither its old card nor
 //! `DONE` is an answer. A card that is gone was illegal before and may stay as it is.
 //!
+//! The same holds for two targets that must share a type, or must share none
+//! ([`atom::ALIKE`]), but what they have in common is read from the two as they are now: a
+//! first target that is gone leaves the later one only as it is, and two that broke the rule
+//! before may both stay (CR 115.7d). On resolution both are illegal once the two, both still
+//! there, break the rule ([`recheck_resolve`], CR 608.2b).
+//!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
 
-use gx_prog::filter::{Atom, atom};
+use gx_prog::filter::{Atom, Filter, atom};
 use gx_prog::spell::Target;
-use gx_state::journal::{FullLog, Journal};
+use gx_state::journal::{FullLog, Journal, MarkHandle, MarkOps, pool};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_view::derive::ViewId;
 
 use super::candidates::feasible::joint;
-use super::candidates::{candidates, upto};
-use super::{Ctx, GameStore, SLOT_BASE, StepError, controller, targets_of};
+use super::candidates::{candidates, candidates_with, upto};
+use super::{Ctx, GameStore, MARK, SLOT_BASE, StepError, controller, targets_of};
 use crate::control::activate::{SLOT_WORDS, bits};
 use crate::exec::{SEAT_LIMIT, UNCHOSEN};
+use crate::filter_cx::targets::unlike;
 
-/// The place whose controller target `t` compares its own with, if any.
+/// The place whose controller or type target `t` compares its own with, if any.
 fn first_of(t: &Target) -> Option<usize> {
     (t.filter.atoms.iter())
         .take(usize::from(t.filter.atoms_n))
-        .find(|a| a.kind == atom::CONTROLLER_TARGET_PLAYER && a.value & atom::OF_OBJECT != 0)
+        .find(|a| {
+            a.kind == atom::ALIKE
+                || a.kind == atom::CONTROLLER_TARGET_PLAYER && a.value & atom::OF_OBJECT != 0
+        })
         .and_then(Atom::earlier)
         .map(usize::from)
 }
@@ -65,9 +76,12 @@ fn stands<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Whether the new targets chosen before place `k` of the word from `lo` made the card it holds
-/// illegal: it is of another graveyard than the first now is, or one of them took it.
+/// illegal: it is of another graveyard than the first now is, it breaks the word's rule of types
+/// with a first that was changed, or one of them took it. `alike`: the filter of place `k` that
+/// holds such a rule.
 fn torn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (o, alike): (ObjRef, Option<Filter>),
     ts: &[u32],
     (lo, k): (usize, usize),
 ) -> bool {
@@ -81,8 +95,81 @@ fn torn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some((owner, true)) = stands(cx, v) else {
         return false;
     };
-    stands(cx, first).is_some_and(|(w, _)| w != owner)
-        || ts.get(lo..k).is_some_and(|w| w.contains(&v))
+    if ts.get(lo..k).is_some_and(|w| w.contains(&v)) {
+        return true;
+    }
+    match alike {
+        // Engine point (CR 115.7d): the later target stays though it is unlike the new first.
+        Some(f) => {
+            !gx_state::mutant::on("kept-target-unlike-new-first")
+                && changed(cx, o, lo)
+                && unlike(cx, &f, ts, v)
+        }
+        None => stands(cx, first).is_some_and(|(w, _)| w != owner),
+    }
+}
+
+/// The filter of place `k` of `o` when it compares its type with the word's first target.
+fn alike_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+    k: usize,
+) -> Option<Filter> {
+    let spell = super::spell_of(cx.g, cx.env.derive.prog, o.slot)?;
+    let t = spell.targets.get(k)?;
+    t.filter.alike().map(|_| t.filter)
+}
+
+/// Whether target `k` of `o`, whose new targets the top frame chooses, was changed: the frame's
+/// mark recorded another before it.
+fn changed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+    k: usize,
+) -> bool {
+    let Some(top) = cx.top() else {
+        return false;
+    };
+    let h = MarkHandle(cx.read(top.at as usize + MARK, 4) as u32);
+    let r = cx.g.regions();
+    let run = (r.slots.get(usize::from(o.slot)))
+        .and_then(|s| gx_state::event::emit::stack_word::run(s.targets_at));
+    run.is_some_and(|(first, _)| {
+        let old = r.mb.word_at_mark(h, pool::TARGETS, first + k);
+        old.is_some_and(|w| r.targets.get(first + k).is_some_and(|t| t.to_u32() != w))
+    })
+}
+
+/// CR 608.2b: two targets that must share a type, or none, are both illegal when both are there
+/// and break the rule. The later one's own test says so of itself, so only one that is `dead` is
+/// looked at; the first is marked here. Asked only where some target is dead and some is not.
+#[cold]
+#[inline(never)]
+pub(crate) fn recheck_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    specs: &[Target],
+    targets: &[u32; 8],
+    (live_mask, dead, live): (&mut u8, &mut u8, &mut usize),
+) -> Result<(), StepError> {
+    // Engine point (CR 608.2b): the first target of such a pair stays legal.
+    if gx_state::mutant::on("unlike-first-target-stays-legal") {
+        return Ok(());
+    }
+    for (k, (spec, &v)) in specs.iter().zip(targets).enumerate() {
+        let Some(lo) = spec.filter.alike().and_then(Atom::earlier) else {
+            continue;
+        };
+        if *dead >> k & 1 == 0 || *live_mask >> lo & 1 == 0 {
+            continue;
+        }
+        cx.pull(ViewId::Chars)?;
+        if unlike(cx, &spec.filter, targets, v) {
+            *dead |= 1 << lo;
+            *live_mask &= !(1 << lo);
+            *live = live.saturating_sub(1);
+        }
+    }
+    Ok(())
 }
 
 /// The word of place `i` of the stack object `o` ([`word`]).
@@ -104,7 +191,8 @@ pub(super) fn has_to_change<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
 ) -> bool {
     word_at(cx, o, i).is_some_and(|(lo, _)| {
         let ts = targets_of(cx.g, o, i + 1);
-        torn(cx, &ts, (lo, i))
+        let alike = alike_at(cx, o, i);
+        torn(cx, (o, alike), &ts, (lo, i))
     })
 }
 
@@ -117,7 +205,10 @@ pub(super) fn rest_torn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 ) -> bool {
     if let Some((lo, hi)) = word_at(cx, o, i) {
         let ts = targets_of(cx.g, o, hi);
-        return (i..hi).any(|k| torn(cx, &ts, (lo, k)));
+        return (i..hi).any(|k| {
+            let alike = alike_at(cx, o, k);
+            torn(cx, (o, alike), &ts, (lo, k))
+        });
     }
     // Engine point (CR 115.3): `DONE` leaves two places of one word on one object.
     if gx_state::mutant::on("copy-done-keeps-a-repeat") {
@@ -148,6 +239,9 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     mut each: impl FnMut(u32) -> bool,
 ) -> Result<(), StepError> {
     let ts = targets_of(cx.g, o, hi);
+    if let Some(second) = specs.get(lo + 1).filter(|t| t.filter.alike().is_some()) {
+        return pair(cx, (o, i), (specs, second, lo), &ts, each);
+    }
     let mut later = 0;
     for &v in ts.get(i + 1..hi).unwrap_or(&[]) {
         later += usize::from(stands(cx, v).is_some_and(|(_, there)| there));
@@ -186,6 +280,81 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             && bits(&all).filter(|&x| owner(x) == w).count() > later
             && !each(SLOT_BASE + u32::from(s))
         {
+            return Ok(());
+        }
+    }
+    Ok(())
+}
+
+/// [`list`] for two targets with a rule of types ([`atom::ALIKE`]): a first one is offered where
+/// the later one can go with it, as it is or changed, or is gone; a later one, where it goes
+/// with the first as it is now, and only as it is once the first is gone.
+#[cold]
+#[inline(never)]
+fn pair<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (o, i): (ObjRef, usize),
+    (specs, second, lo): (&[Target], &Target, usize),
+    ts: &[u32; 8],
+    mut each: impl FnMut(u32) -> bool,
+) -> Result<(), StepError> {
+    let by = controller(cx.g, o);
+    let (Some(&first), Some(&later)) = (ts.get(lo), ts.get(lo + 1)) else {
+        return Ok(());
+    };
+    let with = |first: u32| {
+        let mut a = [UNCHOSEN; gx_prog::filter::MAX_TARGET_REFS];
+        a.iter_mut().zip(ts).for_each(|(a, &t)| *a = t);
+        if let Some(a) = a.get_mut(lo) {
+            *a = first;
+        }
+        a
+    };
+    let there = |v: Option<(u8, bool)>| v.is_some_and(|(_, there)| there);
+    if i != lo {
+        if there(stands(cx, first)) {
+            return candidates_with(cx, second, o.slot, (by, 0), Some(&with(first)), each);
+        }
+        let held = SLOT_BASE + u32::from(ObjRef::from_u32(later).slot);
+        let held = there(stands(cx, later)).then_some(held);
+        return candidates(cx, second, o.slot, (by, 0), |c| Some(c) != held || each(c));
+    }
+    let Some(spec) = specs.get(lo) else {
+        return Ok(());
+    };
+    let mut all = [0u32; SLOT_WORDS];
+    candidates(cx, spec, o.slot, (by, 0), |c| {
+        if let Some(s) = c.checked_sub(SLOT_BASE)
+            && let Some(w) = all.get_mut(s as usize / 32)
+        {
+            *w |= 1 << (s % 32);
+        }
+        true
+    })?;
+    let stays = there(stands(cx, later));
+    for s in bits(&all) {
+        let Some(incarnation) = (cx.g.regions().slots.get(usize::from(s))).map(|x| x.incarnation)
+        else {
+            break;
+        };
+        let new = ObjRef {
+            slot: s,
+            incarnation,
+        }
+        .to_u32();
+        let now = with(new);
+        // Engine point (CR 115.7d): a first target that nothing goes with is offered.
+        let mut goes = new == first
+            || !stays
+            || gx_state::mutant::on("new-first-target-goes-with-none")
+            || later != new && !unlike(cx, &second.filter, &now, later);
+        if !goes {
+            candidates_with(cx, second, o.slot, (by, 0), Some(&now), |_| {
+                goes = true;
+                false
+            })?;
+        }
+        if goes && !each(SLOT_BASE + u32::from(s)) {
             return Ok(());
         }
     }

@@ -1,0 +1,56 @@
+# A creature has the abilities of all creature cards in graveyards, two of them once each turn. The
+# use belongs to the ability of one card: when that card leaves, the other card's ability can still
+# be activated (CR 602.5b, 611.3a).
+scenario a-real-once-each-turn-ability-of-a-set-stays-used-with-its-card
+cites 602.5b
+source cr-rule 602.5b
+seats 2
+format commander
+tag oracle
+def "Card A" oracle 2fdeb920-2e48-4308-9517-743eec219c04
+def "Card B" oracle 00b3971b-5bf7-4a3f-9607-6265f9af9098
+def "Card C" oracle 07ba4fb4-f95b-49ca-be6c-6cdda0f1f030
+def "Card D" oracle 2c181479-6df0-44ef-a7ce-d1d592735bc6
+
+[setup]
+card p1 battlefield "Card A" as @ooze
+card p1 battlefield "Card B" as @eater
+card p1 graveyard "Card C" as @first
+card p2 graveyard "Card D" as @second
+mana p1 {6}{G}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @ooze 0
+offered activate @ooze 1
+
+[actions]
+p1 activate @ooze ability 0
+p1 pass
+p2 pass
+
+[expect]
+stats @ooze 6 5
+not-offered activate @ooze 0
+offered activate @ooze 1
+
+[actions]
+p1 activate @eater target @first
+p1 pass
+p2 pass
+
+[expect]
+zone @first exile
+offered activate @ooze 0
+
+[actions]
+p1 activate @ooze ability 0
+p1 pass
+p2 pass
+
+[expect]
+stats @ooze 8 7
+not-offered activate @ooze 0

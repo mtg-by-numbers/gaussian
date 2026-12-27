@@ -65,7 +65,7 @@ fn a_becomes_target_event_lowers_with_its_objects_and_controller() {
         ) else {
             panic!("the trigger lowers");
         };
-        let TriggerEvent::BecomesTarget { objects, by } = event else {
+        let TriggerEvent::BecomesTarget { objects, by, .. } = event else {
             panic!("a becomes-target event, got {event:?}");
         };
         assert_eq!(by, want);
@@ -94,13 +94,39 @@ fn the_event_stack_object_refuses_in_another_trigger() {
     assert!(lowered(other, CONTROLLER_OF_STACK).is_err());
 }
 
-/// A spell-only or ability-only target, an unknown `by` and an unknown key
+/// CR 112.1, 113.3: "of a spell" and "of an ability" say what the targeting object is, with
+/// the filter over it beside the word.
+#[test]
+fn a_spell_or_an_ability_alone_is_a_filter_on_what_targets() {
+    use gx_ir::filter::{Filter, Relation, StackAbility};
+    const FILTER: &str = r#"{"kind":"Filter","args":{"kind":"ControlledBy","args":{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}}}"#;
+    const EVERY: &str = r#"{"kind":"Filter","args":{"kind":"Any"}}"#;
+    let theirs = Filter::Controller(Relation::Opponent);
+    let ability = Filter::StackAbility(StackAbility::Any);
+    for (kind, by, want) in [
+        ("Spell", EVERY, Filter::Spell),
+        ("Spell", FILTER, Filter::AllOf(vec![Filter::Spell, theirs.clone()])),
+        ("Ability", FILTER, Filter::AllOf(vec![ability, theirs])),
+    ] {
+        let Ok(Ability::Triggered { event, .. }) =
+            lowered(&becomes_target(kind, by, ""), CONTROLLER_OF_STACK)
+        else {
+            panic!("the trigger lowers");
+        };
+        let TriggerEvent::BecomesTarget { by, of, .. } = event else {
+            panic!("a becomes-target event, got {event:?}");
+        };
+        assert_eq!((by, of), (PlayerSet::All, want));
+    }
+}
+
+/// A `by` of the other kind of event, an unknown `by` and an unknown key
 /// refuse by name, never lowered as a spell or ability of any kind.
 #[test]
 fn other_shapes_refuse_by_name() {
     for (kind, by, extra, why) in [
-        ("Spell", OPPONENTS, "", "kind"),
-        ("Ability", OPPONENTS, "", "kind"),
+        ("Spell", OPPONENTS, "", "by"),
+        ("Ability", OPPONENTS, "", "by"),
         ("SpellOrAbility", "null", "", "by"),
         ("SpellOrAbility", OPPONENTS, r#","extra":1"#, "extra"),
     ] {

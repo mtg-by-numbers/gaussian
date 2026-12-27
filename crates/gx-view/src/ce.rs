@@ -495,7 +495,7 @@ fn record_entry(
     if multi {
         flags |= flag::MULTI;
     }
-    if p.op.is_pt_count() || p.op == part::Op::GrantStatic {
+    if p.op.is_anew() {
         flags |= flag::FULL_WALK;
     }
     Some(CeEntry {
@@ -579,15 +579,21 @@ fn push_static_parts(
         if st.parts > 1 {
             flags |= flag::MULTI;
         }
-        if p.op.is_pt_count() || p.op == part::Op::GrantStatic || walk_full {
+        if p.op.is_anew() || walk_full {
             flags |= flag::FULL_WALK;
+            // CR 607.2a: a row that links a card to the source may be written after the card moved.
+            if p.op == part::Op::GrantActivatedOf && p.arg & part::COUNT_YARD == 0 {
+                b.dyn_codes |= head::dyn_code::LINKED_CREATURE_CARD;
+            }
             // CR 903.8, 500.4: a count of commander casts or of a this-turn
-            // tally moves with the seat's record; a layer-7a size reads it too.
-            if p.reads_commander_casts()
+            // tally moves with the seat's record; a layer-7a size reads it too. So does
+            // one of the seat's counters (CR 122.1).
+            let codes = p.seat_codes();
+            if codes != 0
                 && !gx_state::mutant::on("commander-casts-static-not-rewalked")
                 && !(p.cda && gx_state::mutant::on("size-tally-not-rewalked"))
             {
-                b.dyn_codes |= head::dyn_code::TURN_HISTORY;
+                b.dyn_codes |= codes;
             }
         }
         b.mark(prog, Some(&p), p.layer);

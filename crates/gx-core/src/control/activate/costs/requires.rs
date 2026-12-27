@@ -402,10 +402,10 @@ fn life_over_start<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let r = cx.g.regions();
     let (life, start) = (
         r.seats.get(usize::from(seat)).map(|s| s.life),
-        r.seat_facts.get(usize::from(seat)).map(|f| f.start_life),
+        gx_view::derive::start_life(r.seat_facts, usize::from(seat)),
     );
     life.zip(start)
-        .is_some_and(|(life, start)| life - i32::from(start) >= i32::from(by))
+        .is_some_and(|(life, start)| life - start >= i32::from(by))
 }
 
 /// How many permanents `seat`, activating the ability of the permanent in

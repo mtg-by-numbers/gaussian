@@ -140,6 +140,8 @@ type Walked = (BTreeMap<String, Entry>, Vec<(String, Vec<String>)>);
 fn walk(rel: &Release, schema: &Schema, collect_tokens: bool) -> Result<Walked, Error> {
     let mut by_card: BTreeMap<String, Entry> = BTreeMap::new();
     let mut token_faces = Vec::new();
+    // Every card of a meld pair by name: its Oracle id and its partner's name.
+    let mut halves: BTreeMap<String, (String, String)> = BTreeMap::new();
     // The release lists a card's faces consecutively, in face order; a group
     // closes when the Oracle id changes.
     let mut group: Option<Group> = None;
@@ -150,6 +152,9 @@ fn walk(rel: &Release, schema: &Schema, collect_tokens: bool) -> Result<Walked, 
     rel.faces(|f, line| {
         if !f.pool {
             return;
+        }
+        if let Some((partner, _)) = &f.meld {
+            halves.insert(f.name.clone(), (f.oracle_id.clone(), partner.clone()));
         }
         if collect_tokens {
             let profs = tokens::face_profiles(&f.card);
@@ -174,7 +179,29 @@ fn walk(rel: &Release, schema: &Schema, collect_tokens: bool) -> Result<Walked, 
     if let Some(done) = group.take() {
         close(done, &mut by_card);
     }
+    refuse_lone_halves(&halves, &mut by_card);
     Ok((by_card, token_faces))
+}
+
+/// Refuses a card of a meld pair whose partner does not lower: the pair could never be melded,
+/// with nothing said (CR 701.42a).
+fn refuse_lone_halves(
+    halves: &BTreeMap<String, (String, String)>,
+    by_card: &mut BTreeMap<String, Entry>,
+) {
+    let lone: Vec<&String> = halves
+        .values()
+        .filter(|(_, partner)| {
+            let other = halves.get(partner).and_then(|(id, _)| by_card.get(id));
+            other.is_none_or(|(r, _)| r.is_err())
+        })
+        .map(|(id, _)| id)
+        .collect();
+    for id in lone {
+        if let Some((r @ Ok(_), _)) = by_card.get_mut(id) {
+            *r = Err(vec![super::shape("meld partner")]);
+        }
+    }
 }
 
 fn census_inner(

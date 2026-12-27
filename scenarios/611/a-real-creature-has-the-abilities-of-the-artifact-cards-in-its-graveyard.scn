@@ -1,0 +1,34 @@
+# A legendary creature has the activated abilities of the artifact cards in its controller's
+# graveyard, an artifact creature card among them, and none of a creature card that is no artifact.
+scenario a-real-creature-has-the-abilities-of-the-artifact-cards-in-its-graveyard
+cites 611.3a
+source cr-rule 611.3a
+seats 2
+format commander
+tag oracle
+def "Card A" oracle 1ef3b48a-55ef-422e-ac7f-e1c1057eec2c
+def "Card B" oracle 054c6250-ac96-42f6-931d-925761ab7764
+def "Card C" oracle 5e1fd76b-46c8-41b5-87b3-e078f7a47535
+
+[setup]
+card p1 battlefield "Card A" as @keeper
+card p1 graveyard "Card B" as @worker
+card p1 graveyard "Card C" as @elf
+mana p1 {6}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @keeper 0
+not-offered activate @keeper 1
+
+[actions]
+p1 activate @keeper ability 0
+p1 pass
+p2 pass
+
+[expect]
+stats @keeper 6 8
+not-offered activate @keeper 0

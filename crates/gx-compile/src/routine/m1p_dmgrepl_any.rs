@@ -8,7 +8,8 @@
 //! passes. A source that has left is tested from its last-known characteristics
 //! (CR 113.7a, 608.2h, 609.7), which hold no counters, tapped, combat or
 //! attachment state or history of this turn, so a source filter that reads one
-//! refuses by name ([`left_source`]); recipients are live and fill them all.
+//! refuses by name ([`left_source`]), but for combat damage alone, whose source is in the
+//! combat as it is dealt (CR 510.2); recipients are live and fill them all.
 
 use crate::filter::Refusal;
 use crate::replace::less::LESS;
@@ -180,7 +181,8 @@ pub(crate) fn row(
     } else {
         parts(r)?
     };
-    let source = source_code(sources, pf)?;
+    let combat_only = def.qualifier == super::dmgrepl::qual_of(DamageClass::Combat);
+    let source = source_code(sources, combat_only, pf)?;
     for affected in recipients(objects, players, |f| pf.code(f))? {
         out.push(ReplDef {
             affected,
@@ -191,14 +193,19 @@ pub(crate) fn row(
     Ok(())
 }
 
-/// The code of a damage source filter, "another" kept (CR 609.7).
-pub(crate) fn source_code(sources: &Filter, pf: &mut ProgFilters<'_>) -> Result<u16, Refusal> {
+/// The code of a damage source filter, "another" kept (CR 609.7); `combat_only`: of combat
+/// damage alone.
+pub(crate) fn source_code(
+    sources: &Filter,
+    combat_only: bool,
+    pf: &mut ProgFilters<'_>,
+) -> Result<u16, Refusal> {
     // Wrong compile (scenario mutant `ReplAnotherForgotten`): "another" is dropped,
     // so the source's own damage is changed too.
     if crate::toggle::on("repl-another-forgotten") {
-        return pf.source(&without_another(sources));
+        return pf.source(&without_another(sources), combat_only);
     }
-    pf.source(sources)
+    pf.source(sources, combat_only)
 }
 
 /// `f` without its `Not(SameObject(Source))` parts.

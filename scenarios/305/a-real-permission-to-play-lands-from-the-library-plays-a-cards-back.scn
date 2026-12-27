@@ -1,0 +1,36 @@
+# CR 712.12, 305.1, 401.5: lands may be played from the top of the library, so the modal card on top
+# may be played as the land on its back; the transforming card that is on top next is no land.
+scenario a-real-permission-to-play-lands-from-the-library-plays-a-cards-back
+cites 305.1 116.2a
+source cr-rule 305.1
+seats 4
+format commander
+tag static library land oracle multiplayer
+def "Stand-in Ranger" oracle 88eeb519-5782-4732-bd34-81d1ee6dbc8f
+def "Stand-in Mammoth" oracle 2ac1c95c-2a9d-40bc-9cad-9cadfa3f19f7
+def "Stand-in Map" oracle 0b55eac6-a745-4bf4-8926-5ce83bc38d7d
+
+[setup]
+card p1 battlefield "Stand-in Ranger"
+card p1 library "Stand-in Mammoth" as @one
+card p1 library "Stand-in Map" as @map
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[expect]
+playable @one face 1
+not-playable @one
+
+[actions]
+p1 play @one face 1
+p1 pass-to p1 empty
+
+[expect]
+zone @one battlefield
+back-face-up @one
+lands-played p1 1
+not-playable @map face 1

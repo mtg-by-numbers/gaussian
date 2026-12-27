@@ -133,6 +133,7 @@ fn compile_class_maps_levels_and_appends_sorcery_bars() {
             static_min: vec![1],
             trigger_min: vec![2],
             ability_req: vec![(3, 0), (0, 2), (0, 3)],
+            rule_min: Vec::new(),
         })
     );
 
@@ -283,6 +284,7 @@ fn compile_class_handles_empty_level_and_bar_colour_identity() {
             static_min: vec![1, 3],
             trigger_min: Vec::new(),
             ability_req: vec![(0, 2), (0, 3)],
+            rule_min: Vec::new(),
         })
     );
     // Commander colour identity includes mana symbols in level-up bars (CR 903.4).
@@ -580,19 +582,24 @@ fn compile_class_allows_face_wide_abilities_at_level_1() {
             static_min: vec![1],
             trigger_min: vec![2],
             ability_req: vec![(0, 2)],
+            rule_min: Vec::new(),
         })
     );
 }
 
-/// CR 717.2a: a rule about the player works for the whole face, so one of level 2 would work at level 1.
+/// CR 717.2a: a rule about the player of level 2 says so, beside one of level 1.
 #[test]
-fn a_rule_about_the_player_at_level_2_refuses() {
-    let rule = Ability::Static(StaticAbility {
-        scope: Scope::Players(PlayerSet::One(PlayerRef::You)),
-        changes: vec![Change::Rule(Box::new(gx_ir::rule::Rule::NoMaxHandSize))],
-        cond: None,
-    });
-    let (card, bars) = class_with_level2(Vec::new(), rule, &[]);
-    let err = compile_class(&card, &bars, &Subtypes::default()).unwrap_err();
-    assert_eq!(err, "engine:class level-gated ability");
+fn a_rule_about_the_player_has_its_level() {
+    let rule = |r| {
+        Ability::Static(StaticAbility {
+            scope: Scope::Players(PlayerSet::One(PlayerRef::You)),
+            changes: vec![Change::Rule(Box::new(r))],
+            cond: None,
+        })
+    };
+    let (one, two) = (gx_ir::rule::Rule::NoMaxHandSize, gx_ir::rule::Rule::ExtraLands(1));
+    let (card, bars) = class_with_level2(vec![rule(one)], rule(two), &[]);
+    let row = compile_class(&card, &bars, &Subtypes::default()).expect("compiles");
+    assert_eq!(row.player_rules.len(), 2);
+    assert_eq!(row.class.expect("a Class").rule_min, [1, 2]);
 }

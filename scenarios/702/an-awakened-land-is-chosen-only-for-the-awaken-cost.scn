@@ -1,0 +1,76 @@
+# CR 702.113a, 702.113b: a sorcery that destroys a creature (Oracle id 7b4aa101-3c8a-44b3-9d87-91a4fe4fbae4)
+# cast for its awaken cost also targets a land its caster controls: four +1/+1 counters go on it and it is a
+# 0/0 Elemental creature with haste, still a land, with no end. The creature is destroyed in answer, so that
+# target is illegal, and the land is awakened all the same (CR 608.2b). The second one is cast for its printed
+# cost: no land is asked for. Four seats.
+scenario an-awakened-land-is-chosen-only-for-the-awaken-cost
+cites 702.113a 702.113b
+source cr-rule 702.113a
+seats 4
+format commander
+tag keyword cost alternative target oracle multiplayer
+def "Blunt Way" oracle 7b4aa101-3c8a-44b3-9d87-91a4fe4fbae4
+def "Small Imp" oracle 50608184-90d3-43d2-a221-deb186c78323
+def "Hot Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Old Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Old Wood" as @wood
+card p2 battlefield "Old Wood" as @theirs
+card p2 battlefield "Small Imp" as @imp
+card p3 battlefield "Small Imp" as @second
+card p1 hand "Blunt Way" as @way
+card p1 hand "Blunt Way" as @again
+card p1 hand "Hot Spark" as @spark
+mana p1 {B}{B}{B}{B}{B}{B}{B}{B}{B}{B}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @way
+p1 choose yes
+p1 choose @imp
+
+[expect]
+offered choose @wood
+not-offered choose @theirs
+
+[actions]
+p1 choose @wood
+p1 choose done
+p1 cast @spark target @imp
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @imp graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @wood +1/+1 4
+power @wood 4
+toughness @wood 4
+has-type @wood land
+has-keyword @wood haste
+
+[actions]
+p1 cast @again target @second
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @second graveyard
+counter @wood +1/+1 4

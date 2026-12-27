@@ -24,7 +24,7 @@ pub(super) fn ok<G: EmitStore + ?Sized>(g: &mut G, at: &Seen<'_>) -> bool {
         let own = create_owner(at.ev);
         return !(gx_state::mutant::on("creates-token-trigger-once-per-batch")
             && at
-                .later
+                .later()
                 .iter()
                 .any(|l| is_create(l) && create_owner(l) == own));
     }

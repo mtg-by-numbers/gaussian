@@ -87,3 +87,34 @@ pub(in crate::control) fn note<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     cx.emit_with(&ev, &[])?;
     Ok(from)
 }
+
+/// CR 614.1a: a spell cast by an instruction that says "if that spell would be put into a graveyard,
+/// exile it instead" (`cast_flag::INTO_EXILE` of the `Resolve` frame `below` the cast) gets the fact
+/// that `gx_view::repl_index::rebound` reads, as its cast commits.
+pub(in crate::control) fn note_exile<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    below: u16,
+    o: ObjRef,
+) -> Result<(), StepError> {
+    let Some(p) = cx
+        .frame(below)
+        .filter(|p| p.kind == crate::control::FrameKind::Resolve)
+    else {
+        return Ok(());
+    };
+    if !crate::control::resolve::exiles(cx, p.at) {
+        return Ok(());
+    }
+    let bt = cx.batch()?;
+    let ev = Event::new(K::Designate, bt)
+        .with_a(o.to_u32())
+        .with_seat(gx_state::event::SEAT_NONE)
+        .with_c(u32::from(gx_state::facts::id::INTO_EXILE));
+    cx.emit_with(&ev, &[])?;
+    Ok(())
+}

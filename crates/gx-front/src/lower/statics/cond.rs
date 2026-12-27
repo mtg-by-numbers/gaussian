@@ -59,6 +59,9 @@ pub(super) fn cond(c: &Value, s: &StaticAbility) -> Result<StaticCond, Refusal> 
             if let Some(k) = over_start(c) {
                 return Ok(StaticCond::LifeOverStart(k));
             }
+            if at_most_half_start(a) {
+                return Ok(StaticCond::LifeAtMostHalfStart);
+            }
             attempt(|| tree::players_who(c, s)).map_or_else(|| defender_or_read(c), Ok)
         }
         _ => defender_or_read(c),
@@ -185,6 +188,20 @@ fn constant_of(t: &Value, comparison: &str) -> Option<u8> {
         .then(|| v.get("args")?.int())
         .flatten()
         .and_then(|n| u8::try_from(n).ok())
+}
+
+/// Whether the `Compare` of `a` asks that the controller's life be at most half their starting
+/// life, rounded down (CR 107.1a, 119.1).
+fn at_most_half_start(a: &Value) -> bool {
+    use gx_ir::arith::{Expr, Round};
+    let test = a.get("test").map(args).unwrap_or(&Value::Null);
+    let half = test.get("value").and_then(crate::lower::arith::number);
+    a.get("left").is_some_and(|l| controller_life(args(l)))
+        && kind(a.get("test").unwrap_or(&Value::Null)) == Some("Compare")
+        && test.get("comparison").and_then(Value::str) == Some("LessOrEqual")
+        && keys_are(test, &["comparison", "value"])
+        && matches!(half, Some(Ok(Num::Expr(e))) if matches!(&*e, Expr::Div(n, d, Round::Down)
+            if *n == Num::Expr(Box::new(Expr::StartingLife(PlayerRef::You))) && *d == Num::Fixed(2)))
 }
 
 /// The least `k` the condition `c` asks of the controller's life over their starting life, `None`

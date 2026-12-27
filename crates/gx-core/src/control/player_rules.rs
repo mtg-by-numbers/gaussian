@@ -174,6 +174,7 @@ pub(in crate::control) fn walk<G: EmitStore + ?Sized>(
             && !gx_state::mutant::on("player-rule-ignores-layer-six");
         if !lost && let Some((card, face)) = chars::ability_face(prog, copies, s, v.chars, idx) {
             let list = prog.player_rules(card, face);
+            let list = chars::rules_active(prog, s.ctl_base, (card, face), list);
             if !list.is_empty()
                 && !(gx_state::event::emit::class_level(s.ctl_base) > 1
                     && gx_state::mutant::on("class-unbarred-lapses"))
@@ -214,6 +215,20 @@ pub(in crate::control) fn seat_statics<'p>(
                 prog.granted_static(routine)?,
             ))
         })
+}
+
+/// Whether an effect gives some seat a static ability now ([`seat_statics`]).
+pub(in crate::control) fn seats_have(
+    prog: &dyn Program,
+    (ce, free): (&[CeRecord], &[u32]),
+) -> bool {
+    let live = |k: usize| free.get(k / 32).is_some_and(|w| w & 1 << (k % 32) == 0);
+    can_give(prog)
+        && !super::step::none_used(free, ce.len())
+        && ce
+            .iter()
+            .enumerate()
+            .any(|(k, c)| c.layer == layer::PLAYER && live(k))
 }
 
 /// Whether the program has a static to give that is no layer part: a rule about a player, or a way
@@ -277,6 +292,8 @@ pub(crate) struct Source {
     pub(crate) card: u16,
     /// Their face.
     pub(crate) face: u8,
+    /// How many of them work, from the first (CR 717.2a, 720.3c; [`chars::rules_active`]).
+    working: u8,
 }
 
 /// The permanents whose player rules a seat has, of every kind, in
@@ -307,6 +324,7 @@ impl Sources {
         (!self.over).then(|| {
             rows.iter().flat_map(move |s| {
                 let list = rules_of(prog, s.card, s.face).iter().enumerate();
+                let list = list.take(usize::from(s.working));
                 list.map(move |(i, r)| (*s, i, r))
             })
         })
@@ -334,9 +352,14 @@ pub(crate) fn sources<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         cx.g,
         &cx.d.view(),
         seat,
-        |slot, (card, face), _| match out.rows.get_mut(usize::from(out.n)) {
+        |slot, (card, face), list| match out.rows.get_mut(usize::from(out.n)) {
             Some(row) => {
-                *row = Source { slot, card, face };
+                *row = Source {
+                    slot,
+                    card,
+                    face,
+                    working: u8::try_from(list.len()).unwrap_or(u8::MAX),
+                };
                 out.n += 1;
             }
             None => out.over = true,

@@ -1,0 +1,53 @@
+# A spell cast from the graveyard by a real creature (Oracle id
+# e4d52559-7624-48b2-96ba-e52ada6c507a) is countered: it would be put into the graveyard, so it is
+# exiled (CR 614.1a, 701.6a). The counterspell itself goes to the graveyard.
+scenario a-real-countered-spell-is-exiled-when-its-cast-said-so
+cites 614.1a
+source cr-rule 614.1a
+seats 2
+format duel
+tag cast replace oracle
+def "Tide Rider" oracle e4d52559-7624-48b2-96ba-e52ada6c507a
+def "Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Quiet No" oracle cc187110-1148-4090-bbb8-e205694a39f5
+
+[setup]
+card p1 hand "Tide Rider" as @src
+card p1 graveyard "Spark" as @spell
+card p1 hand "Quiet No" as @hush
+mana p1 {4}{U}{U}{U}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @src
+p1 pass
+p2 pass
+p1 choose target @spell
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @spell
+offered choose done
+
+[actions]
+p1 choose @spell
+p1 choose target p2
+
+[expect]
+zone @spell stack
+decision p1 priority main1
+
+[actions]
+p1 cast @hush target @spell
+p1 pass
+p2 pass
+
+[expect]
+zone @spell exile
+zone @hush graveyard
+life p2 20

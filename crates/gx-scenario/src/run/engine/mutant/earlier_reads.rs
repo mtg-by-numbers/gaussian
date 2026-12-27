@@ -61,11 +61,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::AssumedDone,
         &["608.2h"],
-        &["a-real-destroy-that-kills-nothing-makes-no-token"],
-    ),
-    (
-        M::AssumedDone,
-        &["608.2h"],
         &["a-real-return-to-hand-puts-a-counter-only-if-a-permanent-went"],
     ),
     (
@@ -83,7 +78,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 /// The module each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::YoursReadsAll, "gx-front::lower::lanes::m1_earlier"),
-    (M::DiedAnywhere, "gx-front::lower::lanes::m1_earlier"),
+    (M::DiedAnywhere, "gx-front::lower::result_set"),
     (M::FilterIgnored, "gx-front::lower::lanes::m1_earlier"),
     (M::AssumedDone, "gx-front::lower::found_read"),
     (M::SourceRead, "gx-front::lower::lanes::m1_earlier"),

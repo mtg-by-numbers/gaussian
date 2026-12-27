@@ -8,10 +8,12 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
+use super::dmgtrig::by_hit;
 use super::replace::{
     change, damage_change, damage_class, damage_recipients, damage_sources, prevents_all,
     redirect_to,
 };
+use super::replace_then::{Much, much};
 use super::{Refusal, args, filter, kind, shape};
 use crate::json::Value;
 use gx_ir::continuous::Duration;
@@ -471,9 +473,7 @@ fn total(n: Num) -> Option<Num> {
 /// "Damage [these sources] would deal to [these]" (CR 120.1, 614.1a), to `each` of them
 /// for a limit that counts for each.
 fn damage(d: &Value, each: bool) -> Option<MadeEvent> {
-    if field(d, "grouping").str() != Some("SourceRecipient")
-        || field(d, "subject").str() != Some("Recipient")
-    {
+    if !by_hit(d, true) || field(d, "subject").str() != Some("Recipient") {
         return None;
     }
     let to = field(d, "recipients");
@@ -653,13 +653,15 @@ pub(super) fn redirect(r: &Value) -> Option<RedirectTo> {
 /// "You gain that much life", "put that many +1/+1 counters on it": the operation `op`
 /// after a prevention of result `prevented` (CR 615.5).
 fn follow(op: &Value, prevented: u64, event: &MadeEvent) -> Option<RiderThen> {
-    let much = |n: &Value| kind(n) == Some("Performed") && args(n).uint() == Some(prevented);
+    let result = i64::try_from(prevented).ok();
+    let count = |n: &Value| much(n, result);
     let a = args(op);
     match kind(op)? {
         "GainLife" => {
             let you =
                 filter::player_set(field(a, "players")).ok()? == PlayerSet::One(PlayerRef::You);
-            (you && much(field(a, "amount"))).then_some(RiderThen::GainLife)
+            (you && count(field(a, "amount")) == Some(Much::Prevented))
+                .then_some(RiderThen::GainLife)
         }
         "PutCounters" => {
             let [p] = field(a, "placements").arr()? else {
@@ -682,11 +684,14 @@ fn follow(op: &Value, prevented: u64, event: &MadeEvent) -> Option<RiderThen> {
             let [x, y] = field(field(p, "kind"), "PowerToughness").arr()? else {
                 return None;
             };
+            let put = match count(field(p, "amount"))? {
+                Much::There => RiderThen::PutThatMany,
+                Much::Prevented => RiderThen::PutCounters,
+            };
             (*to == MadeTo::Named(on)
-                && much(field(p, "amount"))
                 && (x.int(), y.int()) == (Some(1), Some(1))
                 && matches!(field(p, "selection"), Value::Null))
-            .then_some(RiderThen::PutCounters)
+            .then_some(put)
         }
         _ => None,
     }

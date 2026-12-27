@@ -1,0 +1,40 @@
+# A real enchantment (Oracle id d08b8dd6-3a44-4e86-8ce8-2d0a014a9aa8) becomes a creature when an opponent
+# casts one, and is no enchantment then. Its own ability makes it an enchantment again, and it is no
+# creature any more (CR 205.1a).
+scenario a-real-permanent-that-turns-back-into-an-enchantment-is-no-creature
+cites 205.1a
+source cr-rule 205.1a
+seats 2
+format duel
+tag types trigger oracle
+def "Stand-in Card" oracle d08b8dd6-3a44-4e86-8ce8-2d0a014a9aa8
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Stand-in Card" as @x
+card p1 hand "Moss Bear" as @b
+mana p1 {G}{G}
+card p1 library "Moss Bear" x 5
+card p2 library "Moss Bear" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @b
+p1 pass
+p2 pass
+
+[expect]
+has-type @x creature
+not-type @x enchantment
+stats @x 2 4
+
+[actions]
+p1 pass
+p2 activate @x
+p2 pass
+p1 pass
+
+[expect]
+has-type @x enchantment
+not-type @x creature

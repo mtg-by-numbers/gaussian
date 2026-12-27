@@ -190,6 +190,7 @@ fn samples() -> Vec<Filter> {
         F::ArrivedThisTurn(Some(Zone::Battlefield)),
         F::ArrivedThisTurn(None),
         F::Not(Box::new(F::WordPlace(0))),
+        F::Alike { prop: SharedProp::CreatureTypes, first: 0, none: true },
         F::FaceDown,
         F::StackAbility(gx_ir::filter::StackAbility::Any),
         F::StackAbility(gx_ir::filter::StackAbility::Activated),
@@ -246,6 +247,7 @@ fn listed(f: &Filter) {
         | F::SingleTarget
         | F::OneSameTarget
         | F::WordPlace(_)
+        | F::Alike { .. }
         | F::FaceDown => {}
     }
 }
@@ -445,6 +447,7 @@ fn face_down_spell_filters_refuse_at_pre_cast_sites() {
                         filter: bf(),
                         free: false,
                         your_turn: false,
+                        any_number: false,
                     }],
                     cond: None,
                 }),

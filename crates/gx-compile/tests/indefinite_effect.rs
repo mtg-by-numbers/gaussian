@@ -24,7 +24,7 @@ fn spell(duration: Duration) -> Card {
             }],
             effects: vec![Effect::Continuous(Continuous {
                 duration,
-                changes: vec![Change::Double],
+                changes: vec![Change::Times { power: 2, toughness: 2 }],
                 on: Recipient::Target(0),
             })],
             ..Default::default()

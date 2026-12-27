@@ -1,0 +1,65 @@
+# A spell cast from the graveyard by a real creature (Oracle id
+# e4d52559-7624-48b2-96ba-e52ada6c507a) is copied. The copy resolves and ceases to exist (CR 707.10a);
+# the spell itself is exiled (CR 614.1a).
+scenario a-real-copy-of-a-spell-to-be-exiled-is-no-card-in-exile
+cites 614.1a
+source cr-rule 614.1a
+seats 2
+format duel
+tag cast replace oracle
+def "Tide Rider" oracle e4d52559-7624-48b2-96ba-e52ada6c507a
+def "Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Echo" oracle 8f878efc-850f-43d2-a6fe-5ea8d1dd5afb
+
+[setup]
+card p1 hand "Tide Rider" as @src
+card p1 graveyard "Spark" as @spell
+card p1 hand "Echo" as @echo
+mana p1 {4}{U}{U}{U}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @src
+p1 pass
+p2 pass
+p1 choose target @spell
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @spell
+offered choose done
+
+[actions]
+p1 choose @spell
+p1 choose target p2
+
+[expect]
+zone @spell stack
+decision p1 priority main1
+
+[actions]
+p1 cast @echo target @spell
+p1 pass
+p2 pass
+p1 choose target p2
+p1 pass
+p2 pass
+
+[expect]
+life p2 17
+zone @spell stack
+count p1 exile 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 14
+zone @spell exile
+count p1 exile 1

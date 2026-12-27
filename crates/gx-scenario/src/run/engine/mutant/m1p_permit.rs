@@ -58,6 +58,10 @@ group! {
     /// `limited-permit-any-turn` in
     /// `gx-core::control::cast::origin::top_permit::each_turn`.
     LimitedAnyTurn,
+    /// A permission for any number of spells counts each cast as the use of a
+    /// once-each-turn one (CR 601.3). Engine point `unlimited-permit-burned` in
+    /// `gx-core::control::cast::origin::top_permit::each_turn`.
+    UnlimitedBurned,
     /// A cast from the top under an any-type permission is listed without its
     /// hybrid and Phyrexian symbols (CR 609.4b, 107.4e). Engine point
     /// `permit-top-skips-flex`.
@@ -82,6 +86,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TopSkipsFlex, "permit-top-skips-flex"),
     (M::LimitedNeverBurned, "limited-permit-never-burned"),
     (M::LimitedAnyTurn, "limited-permit-any-turn"),
+    (M::UnlimitedBurned, "unlimited-permit-burned"),
     (M::AnyColourPaysColourless, "any-colour-pays-colourless"),
 ];
 
@@ -162,6 +167,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-once-each-turn-cast-is-free-again-next-turn",
             "a-reversed-once-each-turn-cast-gives-the-use-back",
         ],
+    ),
+    (
+        M::UnlimitedBurned,
+        &["116.2a"],
+        &["a-real-permission-covers-lands-and-one-kind-of-spell-in-the-graveyard"],
     ),
     (
         M::LimitedAnyTurn,

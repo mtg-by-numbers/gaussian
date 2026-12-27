@@ -82,6 +82,8 @@ pub(super) struct ThisWay {
     /// The steps being compiled only read the move of the one before them in
     /// a "may" (`flow::may`): none of them is read itself.
     pub(super) quiet: bool,
+    /// The effect being compiled is an `Effect::Kept`'s: its move is read whatever its index.
+    keep: bool,
     /// The players whose libraries the instruction after the one being compiled shuffles, when
     /// that one puts cards into a library ([`ThisWay::shuffled_next`]).
     shuffles: Option<PlayerSet>,
@@ -160,7 +162,7 @@ impl ThisWay {
 
     /// Whether a later instruction reads the move of the effect being compiled.
     pub(super) fn read(&self) -> bool {
-        !self.quiet && self.at < 8 && self.reads & (1 << self.at) != 0
+        self.keep || (!self.quiet && self.at < 8 && self.reads & (1 << self.at) != 0)
     }
 
     pub(super) fn lki_flag(&self) -> u16 {
@@ -234,6 +236,39 @@ pub(crate) fn leave(t: &mut Text<'_>, at: usize, place: Place) {
         stale: skipped(place, t),
         target: None,
     });
+}
+
+/// Compiles the effect of an `Effect::Kept` with `body` and records what it moved under `id`,
+/// the only name a later instruction has for it in or after a branch (CR 608.2c).
+pub(super) fn keep(
+    id: u8,
+    t: &mut Text<'_>,
+    body: impl FnOnce(&mut Text<'_>) -> Result<(), Refusal>,
+) -> Result<(), Refusal> {
+    // A loop over players would leave the last pass's objects alone in the register.
+    if !t.bound.is_empty() || t.batched || has_set(usize::from(id), t) {
+        return Err("engine:kept move in a loop or batch".into());
+    }
+    let (mark, start) = (t.this_way.mark(), t.this_way.start);
+    (t.this_way.keep, t.this_way.start) = (true, t.lines.len());
+    let done = body(t);
+    (t.this_way.keep, t.this_way.start) = (false, start);
+    done?;
+    let Some(left) = t.this_way.left.get(mark).copied() else {
+        return Err("engine:kept move".into());
+    };
+    let place = match left.place {
+        Place::Set(_) => left.place,
+        // One card, or none: a set of it, for a count or a read of the card as it was.
+        Place::Card(r) => {
+            let s = super::sacrifice::free_set(t, "kept move")?;
+            t.lines.push(format!("SET_OP s{s}, s{s}, #0"));
+            t.lines.push(format!("SET_ADD s{s}, r{r}, #0"));
+            Place::Set(s)
+        }
+    };
+    leave(t, usize::from(id), place);
+    Ok(())
 }
 
 /// Records the cards the search just compiled found, in `s0`: a later test reads them where they

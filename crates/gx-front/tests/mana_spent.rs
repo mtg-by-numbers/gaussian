@@ -264,6 +264,6 @@ fn enter_counters_for_each_time_kicked_lower() {
         ability::ability(&repl(&format!(
             r#"{{"kind":"TimesKicked","args":{EVENT_SUBJECT}}}"#
         ))),
-        Err("shape:enter counter amount".to_owned())
+        Err("Expr::TimesKicked".to_owned())
     );
 }

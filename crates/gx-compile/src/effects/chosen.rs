@@ -42,6 +42,10 @@ pub(super) fn cda_part(
         return Ok(EffectPart::new(op, false));
     }
     regs.ok_or("engine:chosen type before choice")?;
+    // Wrong compile (CR 205.1b): the added type is the one the source chose as it entered.
+    if x.change == CdaChange::AddChosenType && crate::toggle::on("chosen-type-add-of-entry") {
+        return Ok(EffectPart::new(Op::AddChosenType, false));
+    }
     // Wrong compile (CR 205.3m): the chosen type replaces nothing.
     if x.change == CdaChange::AddChosenType || crate::toggle::on("chosen-type-set-adds") {
         return Ok(EffectPart::new(Op::AddSubtypes(0), true));

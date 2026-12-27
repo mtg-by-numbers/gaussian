@@ -166,9 +166,15 @@ impl BeforeRow {
     pub(crate) const fn owner(self) -> u8 {
         (self.meta >> 8) as u8
     }
-    /// The kick bits before the batch (`cast_flags & kick::MASK`).
+    /// The kick bits before the batch (`cast_flags & kick::MASK`); of a discard's
+    /// row, [`Self::discarded`].
     pub(crate) const fn kicks(self) -> u16 {
         (self.meta >> 16) as u16
+    }
+    /// The card a discard's row discards (CR 701.9a): a card in a hand has no kick
+    /// bits, and a shuffle may move the card to another slot before it is read.
+    pub(crate) const fn discarded(self) -> u16 {
+        self.kicks()
     }
     /// The facts word before the batch (D-ARCH1).
     pub(crate) const fn facts(self) -> u64 {
@@ -189,8 +195,12 @@ impl BeforeRow {
                         r.slots.get(usize::from(si)).map(|s| (s, facts))
                     })
                     .map_or((Self::NONE, false, 0), |(s, facts)| {
+                        let word = match ev.cause == zone::Cause::Discard as u8 {
+                            true => s.card,
+                            false => slot_kicks(s),
+                        };
                         (
-                            Self::of(s.zone, s.bits_owner, slot_kicks(s), facts),
+                            Self::of(s.zone, s.bits_owner, word, facts),
                             s.attached != ObjRef::NONE.to_u32(),
                             KeptCells::bits(s),
                         )
@@ -218,12 +228,19 @@ impl BeforeRow {
         }
     }
 
-    /// Finds the pre-batch record phase 2 saved for moving object `obj`.
+    /// Finds the pre-batch record phase 2 saved for moving object `obj`; a discarded
+    /// card's has no kick bits.
     pub(crate) fn find(before: &[Self], rows: &[Event], obj: u32) -> Option<Self> {
         rows.iter()
             .zip(before.iter())
             .find(|(ev, _)| kind_of(ev.kind) == Some(K::ZoneMove) && ev.a == obj)
-            .map(|(_, &b)| b)
+            .map(|(ev, &b)| match ev.cause == zone::Cause::Discard as u8 {
+                true => Self {
+                    meta: b.meta & 0xFFFF,
+                    ..b
+                },
+                false => b,
+            })
     }
 }
 

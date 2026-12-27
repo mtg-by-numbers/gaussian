@@ -25,9 +25,10 @@ pub enum Change {
         /// Toughness delta.
         toughness: crate::value::Value,
     },
-    /// Layer 7c: power and toughness each become twice their current value, the
-    /// value the walk holds for that object (CR 613.4c, 701.10a).
-    Double,
+    /// Layer 7c: power and toughness each become this many times their current value, the
+    /// value the walk holds for that object (CR 613.4c, 701.10a, 701.11a): 2 doubles, 3 triples, 1
+    /// leaves the side as it is. A negative value grows too (CR 701.10c, 701.11c).
+    Times { power: u8, toughness: u8 },
     /// The seat may cast the spells the filter passes as though they had
     /// flash (CR 601.3e, 702.8a): boxed because a filter is not `Copy`.
     FlashFor(Box<crate::filter::Filter>),
@@ -119,6 +120,8 @@ pub enum Change {
         free: bool,
         /// Only during the controller's turns.
         your_turn: bool,
+        /// Any number of times: no use is spent.
+        any_number: bool,
     },
     /// Layer 7b: base power and toughness become computed numbers evaluated
     /// when the effect is made (CR 611.2c, 613.4b), as [`Change::PumpExpr`]'s are.
@@ -143,4 +146,7 @@ pub enum Change {
     /// The affected players can't draw cards (CR 101.2, 121.3): the mirror of
     /// [`Change::NoLifeGain`].
     NoDraws,
+    /// Layer 6: has every activated ability of the objects of the set, read anew as it changes
+    /// (CR 113.10, 613.1f, 611.3a). Appended under D-LABEL.
+    GainActivatedOf(Box<crate::filter::ObjSet>),
 }

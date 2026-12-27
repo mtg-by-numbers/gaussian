@@ -158,7 +158,7 @@ fn designation_ids_are_unique_and_appended() {
     assert_eq!(sorted.len(), ids.len(), "duplicate designation id");
     assert_eq!(des::SUSPECTED, 14);
     assert_eq!(sorted.first(), Some(&12));
-    assert_eq!(sorted.last(), Some(&55));
+    assert_eq!(sorted.last(), Some(&56));
     for id in &ids {
         assert!(facts::object_entry(*id).is_some() != facts::seat_entry(*id).is_some());
     }
@@ -511,7 +511,7 @@ fn turn_history_bits_are_registered_in_reserve_bits_53_to_57() {
 }
 
 /// `SPLICED` (CR 702.47b) is a 3-bit stack value in the reserve that no zone
-/// move carries and no copy takes (CR 707.2, 400.7).
+/// move carries (CR 400.7) and a copy of the spell takes (CR 707.10).
 #[test]
 fn spliced_is_a_three_bit_uncarried_stack_value() {
     let f = facts::SPLICED;
@@ -519,7 +519,7 @@ fn spliced_is_a_three_bit_uncarried_stack_value() {
     let m = mask(f);
     assert_eq!(m & mask(facts::RESERVE), m, "outside reserve");
     assert_eq!(m & CARRY_MASK, 0, "must not carry across zones");
-    assert_eq!(m & facts::COPY_MASK, 0, "a copy has none");
+    assert_eq!(m & facts::COPY_MASK, m, "a copy has the same texts");
     assert_eq!(des::SPLICED, 52);
     let e = facts::object_entry(des::SPLICED).expect("registered");
     assert!(e.value && e.at == At::Stack && e.field == f);

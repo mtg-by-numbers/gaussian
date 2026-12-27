@@ -96,8 +96,8 @@ fn no_pool_card_needs_a_default_of_a_kind_that_is_refused() {
     assert!(compiled > 10_000, "the pool compiles ({compiled} rows)");
 }
 
-/// `record_min_level` stays 0 in `RealBook`: `ClassRows` has a minimum level only for a
-/// static, a trigger and an activated ability, so a level-2 or level-3 ability that writes a
+/// `record_min_level` is 0 in `RealBook` for all but the player rules: `ClassRows` has a minimum
+/// level only for these, a static, a trigger and an activated ability, so a level-2 or level-3 ability that writes a
 /// face-wide record (a cost modifier, a casting record, a characteristic-defining ability,
 /// an entry) is refused when the Class face compiles (CR 717.2a). A card compiling with one
 /// would be ungated, and this test fails when the refusal goes.

@@ -40,7 +40,7 @@
 use gx_prog::delayed;
 use gx_prog::op::{Arg, Ctx, Opcode};
 use gx_state::event::emit::{NO_LKI, lowest_free};
-use gx_state::event::{EmitStore, next_batch, stack_word};
+use gx_state::event::{EmitStore, EventKind, next_batch, stack_word};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::d08_triggers::Delayed;
@@ -54,7 +54,7 @@ use crate::trigger::{self, TrigError, link};
 
 /// Mask of the `routine` operand: below `trig_index::ABILITY_RECORD` (from the
 /// engine mark registry).
-use crate::marks::routine::ROUTINE;
+use crate::marks::routine::{ROUTINE, UNTIL_RETURN, UNTIL_RETURN_HAND};
 
 /// A non-program `DELAY` key bit: the record holds the live objects of the set
 /// register in bits 12 to 14 (CR 603.7c), as [`delayed::HELD`] does for a card;
@@ -285,6 +285,18 @@ impl Exec<'_> {
         (found.map(|(row, _)| row), named, phased)
     }
 
+    /// The flags of a record that holds a set: one exiled until the source leaves comes back by
+    /// itself (CR 610.3, 610.3d). A return at the beginning of a step is a delayed triggered
+    /// ability, which ends with its controller (CR 603.7, 800.4d).
+    const fn held_flags((program, routine): (bool, u16), kind: u8) -> u8 {
+        let step = kind == EventKind::StepBegin as u8;
+        if !program && !step && matches!(routine, UNTIL_RETURN | UNTIL_RETURN_HAND) {
+            link::HELD | link::UNTIL
+        } else {
+            link::HELD
+        }
+    }
+
     /// The last turn the record lasts: this one for "this turn" (CR 603.7b, 514.2).
     fn expiry<G: EmitStore + ?Sized>(g: &mut G, program: bool, key: u32) -> u16 {
         // Engine point (CR 603.7b): "this turn" is never read, so it lasts.
@@ -444,7 +456,7 @@ impl Exec<'_> {
             flags |= link::UNTIL_TURN;
         }
         if held_set.is_some() {
-            flags |= link::HELD;
+            flags |= Self::held_flags((program, routine), kind);
         }
         if phase_until {
             flags |= link::PHASE_UNTIL;

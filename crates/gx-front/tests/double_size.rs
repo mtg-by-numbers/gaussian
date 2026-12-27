@@ -1,5 +1,5 @@
 //! A pump whose two amounts are the affected object's own current power and
-//! toughness lowers as `Change::Double` (CR 613.4c, 701.10a): the effect
+//! toughness lowers as `Change::Times` (CR 613.4c, 701.10a): the effect
 //! doubles each affected object's size, so one value for the whole effect
 //! (`PumpExpr`, CR 611.2d) cannot carry it. Every other use of
 //! `ObjectRef::Affected` still refuses, and `filter::obj_ref` still refuses the
@@ -51,10 +51,28 @@ fn changes(e: Result<Effect, String>) -> Result<Vec<Change>, String> {
 #[test]
 fn both_sides_read_the_affected_object_and_double() {
     let v = pump(&own("Power"), &own("Toughness"));
-    assert_eq!(changes(effect(&v)), Ok(vec![Change::Double]));
+    assert_eq!(changes(effect(&v)), Ok(vec![Change::Times { power: 2, toughness: 2 }]));
 }
 
-/// One side alone is not a doubling, and its reference has no other home.
+/// "Double its power" (CR 701.10a) and "triple its power and toughness" (CR 701.11a).
+#[test]
+fn one_side_doubles_and_twice_the_size_triples() {
+    let zero = r#"{"kind":"Constant","args":0}"#;
+    let twice = |p: &str| {
+        let two = r#"{"kind":"Constant","args":2}"#;
+        format!(r#"{{"kind":"Multiply","args":[{two},{}]}}"#, own(p))
+    };
+    for (v, power, toughness) in [
+        (pump(&own("Power"), zero), 2, 1),
+        (pump(zero, &own("Toughness")), 1, 2),
+        (pump(&twice("Power"), &twice("Toughness")), 3, 3),
+    ] {
+        let want = Change::Times { power, toughness };
+        assert_eq!(changes(effect(&v)), Ok(vec![want]));
+    }
+}
+
+/// A side that adds another number is not a doubling, and its reference has no other home.
 #[test]
 fn one_side_of_the_pairing_refuses() {
     let want = "shape:pump of the affected object".to_string();

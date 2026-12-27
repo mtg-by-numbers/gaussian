@@ -14,10 +14,16 @@
 //! TurnedFaceUp`) is the `On::TurnedFaceUp` row the engine hears as a
 //! `TurnFaceUp` event (`gx-view::trig_index`).
 //!
+//! "Those creatures" (`ObjSet::EventGroup`) of a cast-targeting row are the
+//! spell's targets that pass the condition, as they were when the ability
+//! triggered (CR 603.2, 608.2c): [`cond::TARGETS_ARE_GROUP`].
+//!
 //! Refused: an intervening "if" or a turn limit beside a cast-targeting row
-//! (the row has one condition).
+//! (the row has one condition), and a body that reads both those objects and
+//! the spell itself (the row has one group).
 
 use gx_ir::ability::TriggerEvent;
+use gx_ir::effect::Body;
 use gx_ir::filter::Filter;
 use gx_prog::filter::cmp;
 use gx_prog::spell::{Cond, On, cond, seat};
@@ -44,7 +50,7 @@ pub(super) fn parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
 /// targets' test (`got`, from the earlier steps, must be empty), else `got`
 /// unchanged.
 pub(super) fn cond(
-    ev: &TriggerEvent,
+    (ev, body): (&TriggerEvent, &Body),
     got: (Cond, u8),
     st: &Subtypes,
 ) -> Result<(Cond, u8), Refusal> {
@@ -61,6 +67,17 @@ pub(super) fn cond(
     if crate::toggle::on("spell-targets-dropped") {
         return Ok(got);
     }
+    let group = crate::routine::reads_event_group(body);
+    if group && crate::routine::reads_event_object(body) {
+        return Err("engine:a spell and its targets as groups of one event".into());
+    }
+    let mut value = 1;
+    if only && !crate::toggle::on("spell-targets-only-dropped") {
+        value = cond::ONLY_TARGET;
+    }
+    if group {
+        value |= cond::TARGETS_ARE_GROUP;
+    }
     let f = if crate::toggle::on("spell-targets-negated") {
         Filter::Not(Box::new(targets.clone()))
     } else {
@@ -71,11 +88,7 @@ pub(super) fn cond(
             kind: cond::SPELL_TARGETS,
             filter: filter::compile(&f, Site::Other, st)?,
             cmp: cmp::EQ,
-            value: if only && !crate::toggle::on("spell-targets-only-dropped") {
-                cond::ONLY_TARGET
-            } else {
-                1
-            },
+            value,
         },
         0,
     ))

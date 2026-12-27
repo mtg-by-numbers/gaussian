@@ -113,6 +113,11 @@ fn operand(x: &Value, st: &Subtypes) -> Result<Operand, Refusal> {
                 };
                 Ok(read(kind::COUNTERS_OF, 0, 0, u64::from(id)))
             }
+            // CR 122.1: counters of a kind on the controller.
+            Expr::PlayerCounters(c, PlayerSet::One(PlayerRef::You)) => {
+                let id = crate::routine::counter::seat_of(*c)?;
+                Ok(read(kind::COUNTERS_OF, 0, kind::YOU, u64::from(id)))
+            }
             _ => Err(NUMBER.into()),
         },
         _ => Err(NUMBER.into()),

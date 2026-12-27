@@ -252,6 +252,17 @@ fn step_begin(s: u8) -> u8 {
     s.saturating_add(1)
 }
 
+/// The flags of a row that triggers once a batch, reads its group, or triggers only once each turn
+/// (CR 603.2c, 603.2h).
+#[inline(always)]
+fn grouping(row: u8) -> u8 {
+    use gx_prog::spell::this;
+    let of = |bit: u8, flag: u8| if row & bit != 0 { flag } else { 0 };
+    of(this::BATCH, flags::BATCH)
+        | of(this::GROUP, flags::GROUP)
+        | of(this::ONCE_EACH_TURN, flags::ONCE_EACH_TURN)
+}
+
 fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
     let counters = t.on == On::Enter && t.this & counters::THIS != 0;
     // CR 106.12a, 605.1b: a "tapped for mana" row is a `Tap` row the engine
@@ -267,6 +278,7 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
         match t.on {
             On::Enter
             | On::CreatesToken
+            | On::PlaysLand
             | On::Die
             | On::Leave
             | On::LeaveToExile
@@ -345,20 +357,11 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
     } else {
         0
     };
-    if counters {
-        f |= last::flags_of(t.this);
+    f |= if counters {
+        last::flags_of(t.this)
     } else {
-        if t.this & gx_prog::spell::this::BATCH != 0 {
-            f |= flags::BATCH;
-        }
-        if t.this & gx_prog::spell::this::GROUP != 0 {
-            f |= flags::GROUP;
-        }
-        // CR 603.2h: "this ability triggers only once each turn".
-        if t.this & gx_prog::spell::this::ONCE_EACH_TURN != 0 {
-            f |= flags::ONCE_EACH_TURN;
-        }
-    }
+        grouping(t.this)
+    };
     let e = TrigEntry {
         source,
         ability: t.effect.routine,

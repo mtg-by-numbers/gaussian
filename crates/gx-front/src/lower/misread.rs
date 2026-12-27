@@ -4,7 +4,7 @@
 //! reading fail (CR 110.4a, 603.2c, 608.2k). With the toggle off nothing is
 //! touched: the data reads both right.
 //!
-//! Four more cards are corrected always ([`corrected`]), each beside its reason: nothing in the
+//! Three more cards are corrected always ([`corrected`]), each beside its reason: nothing in the
 //! data tells them from a card that says what the data says.
 //!
 //! | Text | Old reading |
@@ -35,51 +35,6 @@ pub const OTHER_CREATURE: [&str; 2] = [
 /// The enchantment whose upkeep ability skips its controller's draw step this
 /// turn (CR 614.10, 500.11), which schema 241 records as `DrawStep` (next).
 pub const DRAW_STEP_THIS_TURN: &str = "6f98f270-f6ff-4029-bcdd-3e7f6483eb5d";
-
-/// The spell that draws a card for each opponent who drew one (CR 608.2c, 121.2), whose data says "as
-/// many cards as were drawn" (#7716). Another card has that same data and does draw for each card, so
-/// the form tells nothing. It goes when the data counts the players.
-pub const FOR_EACH_WHO_DREW: &str = "8b5cffd5-5db3-4151-9275-d91387554412";
-
-/// The two draws of [`FOR_EACH_WHO_DREW`] as a loop over the opponents that counts each one who drew.
-fn count_who_drew(v: &mut Value) -> Option<()> {
-    let list = at(v, "instructions")?;
-    let [each, yours] = list.arr()? else {
-        return None;
-    };
-    let draw = |x: &Value| {
-        let op = x.get("args")?.get("operation")?;
-        (kind(op) == Some("Draw")).then(|| op.get("args").cloned())?
-    };
-    let (each, yours) = (draw(each)?, draw(yours)?);
-    let one = kind(each.get("amount")?) == Some("Constant")
-        && each.get("amount")?.get("args").and_then(Value::int) == Some(1);
-    let who = each.get("players")?;
-    if !one || kind(who) != Some("OpponentsOf") || kind(yours.get("amount")?) != Some("Performed") {
-        return None;
-    }
-    *list = parse(
-        br#"[
-        {"kind": "Effect", "args": {"result": 0, "operation": {"kind": "BindValue", "args":
-            {"value": {"kind": "Constant", "args": 0}}}}},
-        {"kind": "ForEachPlayer", "args": {"binding": 0, "starting_with": null,
-            "in_chosen_direction": false,
-            "players": {"kind": "OpponentsOf", "args": {"kind": "AbilityController"}},
-            "body": {"instructions": [
-                {"kind": "Effect", "args": {"result": 1, "operation": {"kind": "Draw", "args":
-                    {"amount": {"kind": "Constant", "args": 1},
-                     "players": {"kind": "One", "args": {"kind": "Bound", "args": 0}}}}}},
-                {"kind": "Effect", "args": {"result": 0, "operation": {"kind": "BindValue", "args":
-                    {"value": {"kind": "Add", "args": [{"kind": "BoundValue", "args": 0},
-                        {"kind": "Minimum", "args": [{"kind": "Constant", "args": 1},
-                            {"kind": "Performed", "args": 1}]}]}}}}}]}}},
-        {"kind": "Effect", "args": {"result": 4294967295, "operation": {"kind": "Draw", "args":
-            {"amount": {"kind": "BoundValue", "args": 0},
-             "players": {"kind": "One", "args": {"kind": "AbilityController"}}}}}}]"#,
-    )
-    .ok()?;
-    Some(())
-}
 
 /// Rewrites `Skip { part: "DrawStep" }` to `"DrawStepThisTurn"` so a skip bound
 /// to this turn does not carry over into the next turn (CR 614.10, 500.11).
@@ -114,8 +69,8 @@ fn other_than_host(v: &mut Value) -> Option<()> {
     Some(())
 }
 
-/// The face with its misread text put right, for one of [`OTHER_CREATURE`], [`DRAW_STEP_THIS_TURN`]
-/// or [`FOR_EACH_WHO_DREW`]; `None` for any other face.
+/// The face with its misread text put right, for one of [`OTHER_CREATURE`] or
+/// [`DRAW_STEP_THIS_TURN`]; `None` for any other face.
 pub fn corrected(f: &FaceRec) -> Option<FaceRec> {
     let id = f.oracle_id.as_str();
     let fix: fn(&mut Value) -> Option<()> =
@@ -123,8 +78,6 @@ pub fn corrected(f: &FaceRec) -> Option<FaceRec> {
             other_than_host
         } else if id == DRAW_STEP_THIS_TURN && !crate::toggle::on("draw-step-this-turn-as-next") {
             draw_step_this_turn
-        } else if id == FOR_EACH_WHO_DREW {
-            count_who_drew
         } else {
             return None;
         };

@@ -1,0 +1,45 @@
+# Four seats. A 3/3 that gets +1/+1 for each experience counter its controller has (Oracle id
+# e100f9fc): p1 has two, so it is 5/5, whatever p2 has (CR 122.1, 613.4c). Proliferate gives a
+# player who is chosen one more counter of each kind the player has (CR 701.34a): p1 has three and
+# the creature is 6/6 at once, p2 has one more experience and one more poison counter.
+scenario a-real-creature-grows-with-the-experience-counters-of-its-controller
+cites 604.1
+source cr-rule 604.1
+seats 4
+format commander
+tag counters oracle multiplayer
+def "Stand-in Giant" oracle e100f9fc-b6fb-42ab-b9b3-796bede6804d
+def "Stand-in Grow" oracle 2fc6de19-9d04-422b-90bc-eee2f9f8c84c
+
+[setup]
+experience p1 2
+experience p2 4
+poison p2 1
+card p1 battlefield "Stand-in Giant" as @g
+card p1 hand "Stand-in Grow" as @s
+mana p1 {U}{1}
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[expect]
+power @g 5
+toughness @g 5
+experience p1 2
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p1
+p1 choose p2
+[expect]
+experience p1 3
+experience p2 5
+poison p2 2
+power @g 6
+toughness @g 6

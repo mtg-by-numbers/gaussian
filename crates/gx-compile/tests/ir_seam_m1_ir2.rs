@@ -66,8 +66,8 @@ fn routine_effects_refuse() {
 #[test]
 fn numbers_refuse() {
     let cases = [(
-        Value::Expr(Box::new(Expr::StartingLife(PlayerRef::You))),
-        "engine:starting life not built",
+        Value::Expr(Box::new(Expr::TimesMutated)),
+        "engine:times mutated",
     )];
     for (v, want) in cases {
         stub(refusal(gain(v)), want);

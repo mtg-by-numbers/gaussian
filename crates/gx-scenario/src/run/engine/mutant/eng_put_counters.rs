@@ -12,6 +12,8 @@ group! {
     EntryCountersMissed,
     /// The replacement applies twice to one event (wrong, CR 614.5).
     CounterChangeTwice,
+    /// The experience counters a player has are read of the next player (wrong, CR 122.1).
+    ExperienceOfTheNextPlayer,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -19,6 +21,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AnyCounterKindReplaced, "put-counters-any-kind"),
     (M::EntryCountersMissed, "put-counters-not-on-entry"),
     (M::CounterChangeTwice, "put-counters-applied-twice"),
+    (M::ExperienceOfTheNextPlayer, "experience-of-the-next-player"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -45,6 +48,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["614.5"],
         &["a-real-doubler-doubles-the-counters-of-one-event-once"],
     ),
+    (
+        M::ExperienceOfTheNextPlayer,
+        &["601.2f", "604.1"],
+        &[
+            "a-real-creature-grows-with-the-experience-counters-of-its-controller",
+            "a-real-spell-costs-less-for-each-experience-counter",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -52,4 +63,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AnyCounterKindReplaced, "gx-core::replace::put_counters"),
     (M::EntryCountersMissed, "gx-core::replace::put_counters"),
     (M::CounterChangeTwice, "gx-core::replace::put_counters"),
+    (M::ExperienceOfTheNextPlayer, "gx-state::event"),
 ];

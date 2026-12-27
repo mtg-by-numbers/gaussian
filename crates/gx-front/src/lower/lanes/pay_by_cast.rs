@@ -125,7 +125,7 @@ fn cast(a: &Value, ins: &[Value], at: usize) -> Result<Effect, Refusal> {
         crate::lower::play::read_terms(a);
         return Ok(Effect::PlayHidden { link: 0 });
     }
-    let free = crate::lower::play::free(a)?;
+    let (free, into_exile) = crate::lower::play::terms(a)?;
     let count = field(a, "count");
     if crate::lower::ability::count_one(count).ok() != Some(1) {
         return Err(shape("play cards count"));
@@ -138,7 +138,12 @@ fn cast(a: &Value, ins: &[Value], at: usize) -> Result<Effect, Refusal> {
         crate::lower::filter::set(cards)?
     };
     crate::lower::play::read_terms(a);
-    Ok(Effect::PlayCards(Box::new(PlayCards { set, free, count: 1 })))
+    Ok(Effect::PlayCards(Box::new(PlayCards {
+        set,
+        free,
+        count: 1,
+        into_exile,
+    })))
 }
 
 /// The effects of the pair at `at` in `ins` and the instructions it took, or

@@ -12,7 +12,7 @@ use gx_compile::filter::Subtypes;
 use gx_compile::layout;
 use gx_ir::ability::TriggerEvent;
 use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::value::Value as Num;
 use gx_prog::filter::{Candidate, FilterCx, atom, test};
@@ -101,4 +101,31 @@ fn only_a_single_target_is_the_same_row_with_the_only_value() {
     assert_eq!((row.on, row.seat), (On::Cast, seat::YOU));
     assert_eq!(row.cond.kind, cond::SPELL_TARGETS);
     assert_eq!(row.cond.value, cond::ONLY_TARGET);
+}
+
+/// CR 603.2, 608.2c: "those creatures" of a cast row are the spell's targets, which the row says; a
+/// body that also names the spell has two groups and refuses.
+#[test]
+fn those_creatures_are_the_targets_and_not_beside_the_spell() {
+    let ev = TriggerEvent::CastTargeting {
+        players: PlayerSet::One(PlayerRef::You),
+        spells: Filter::Any,
+        targets: Filter::Type(gx_ir::filter::CardType::Creature),
+    };
+    let tap = |s| Effect::Tap(s);
+    let row = |list| layout::trigger_row(&ev, &body(list), &Subtypes::default());
+    let of_targets = row(vec![tap(ObjSet::EventGroup)]).expect("the targets");
+    assert_eq!(of_targets.cond.value & cond::TARGETS_ARE_GROUP, cond::TARGETS_ARE_GROUP);
+    assert_ne!(of_targets.this & this::GROUP, 0);
+    let plain = row(vec![gain()]).expect("no group");
+    assert_eq!(plain.cond.value & cond::TARGETS_ARE_GROUP, 0);
+    let of_spell = PlayerSet::One(PlayerRef::ControllerOf(ObjRef::EventSubject));
+    let both = vec![
+        tap(ObjSet::EventGroup),
+        Effect::GainLife(of_spell, Num::Fixed(2)),
+    ];
+    assert_eq!(
+        row(both).err(),
+        Some("engine:a spell and its targets as groups of one event".to_owned())
+    );
 }

@@ -112,7 +112,8 @@ fn carries_group(on: On) -> bool {
         | On::BecomesTarget
         | On::Unattached
         | On::ControlChange
-        | On::CreatesToken => true,
+        | On::CreatesToken
+        | On::PlaysLand => true,
         On::Step(_)
         | On::Draw
         | On::GainLife

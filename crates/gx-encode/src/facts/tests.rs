@@ -5,16 +5,6 @@ use gx_prog::op::{Arg, Ctx, Instr, Opcode};
 use gx_prog::spell::{Leg, Target, leg, mana_bit};
 use gx_view::ce::part::Face;
 
-/// An op with `a` as its first operand and no others.
-fn unary(o: Opcode, a: Arg) -> gx_prog::op::d02_ir_program_filters::Op {
-    Instr {
-        op: o,
-        args: [a, Arg::None, Arg::None],
-    }
-    .encode()
-    .expect("the op encodes")
-}
-
 /// An op with all three operands given.
 fn ternary(o: Opcode, a: Arg, b: Arg, c: Arg) -> gx_prog::op::d02_ir_program_filters::Op {
     Instr {
@@ -122,7 +112,12 @@ fn card_zero_and_ids_past_the_table_have_no_row() {
 
 #[test]
 fn a_counter_is_a_counter() {
-    let ops = [unary(Opcode::Counter, Arg::Ctx(Ctx::Source))];
+    let ops = [ternary(
+        Opcode::Counter,
+        Arg::Ctx(Ctx::Source),
+        Arg::Imm(3),
+        Arg::None,
+    )];
     let s = Spell {
         ops: &ops,
         ..Spell::EMPTY

@@ -127,7 +127,7 @@ pub use dep::{refmode, trial_count};
 pub use pile_faces::{AbilityFaces, ability_faces, lower_faces};
 mod keyword;
 mod level;
-pub use level::{casting_active, cda_active, level_of, record_active};
+pub use level::{casting_active, cda_active, level_of, record_active, rules_active};
 mod granted;
 pub use granted::{
     high_water as granted_high_water, landwalks as granted_landwalks,
@@ -156,6 +156,7 @@ pub(crate) mod seed;
 pub use seed::{WIDE, board_reads_hand_or_stack, hand_stack_writes};
 mod subtype;
 mod trace;
+pub mod values;
 mod walk_made;
 
 use apply::apply;
@@ -483,8 +484,12 @@ impl Walk<'_, '_> {
             visit(L6Step::new(&p, derive::has(mem, *target), (e.src, e.ts)));
         }
         let ctl = effect_controller(self.f, self.walk, e);
-        if p.op.is_pt_count() {
-            self.apply_mod_pt_count(&p, mem, ctl, e);
+        if p.op.is_pt_count() || p.op == Op::GrantActivatedOf {
+            if p.op == Op::GrantActivatedOf {
+                self.grant_of_set(&p, mem, ctl, e)?;
+            } else {
+                self.apply_mod_pt_count(&p, mem, ctl, e);
+            }
             derive::put(self.started, e.effect as usize, true);
             return Ok(());
         }

@@ -86,6 +86,8 @@ pub(super) fn of(op: COp, g: Grants) -> (u8, Op, u64, i16, i16) {
             Op::GrantActivated,
             super::ABILITIES + g.card * 8 + u16::from(i),
         ),
+        // CR 113.10, 613.1f: the word is the part's own; the walk reads the cards it names.
+        COp::GrantActivatedOf(a) => (layer::L6, Op::GrantActivatedOf, a, 0, 0),
         COp::GrantStatic(i) => grant(Op::GrantStatic, g.statics + u16::from(i)),
         // CR 611.2a, 613.10: a player's, of no layer the walk of the objects runs.
         COp::SeatStatic(i) => (

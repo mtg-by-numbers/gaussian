@@ -5,12 +5,14 @@
 //! release: a `Mill` of the controller (result `r`), then a
 //! `CreateContinuousEffect` over the controller whose one change is a
 //! `PlayPermission` for `One(Result { index 0, After, r })`, `filter` `Any`,
-//! `duration` `EndOfTurn`. The parser names the card's origin `Exile` (the
-//! permission names no zone; the card lies in a graveyard), so the lane takes
-//! `Exile` or `Graveyard` there. It lowers to [`Effect::MayPlayThisTurn`] over
+//! `duration` `EndOfTurn`. The card lies in a graveyard, or in exile when it was put there
+//! instead (CR 614.1a), and may be played from either: the origins are both zones. It lowers to [`Effect::MayPlayThisTurn`] over
 //! `ObjSet::Moved(i)`, `i` the mill's effect index: the mill is the body's first
 //! instruction, so no earlier instruction shifts the index. `Either` lets the
 //! card be cast or played as a land; `CastSpell` only cast.
+//!
+//! [`of_kept`] reads the same permission over a set an earlier instruction kept
+//! (`library::until`'s exile).
 //!
 //! Every other shape keeps today's refusal: the mill is not the first
 //! instruction, the cards are not that mill's result, the controller is not the
@@ -62,14 +64,21 @@ fn rewrite(ins: &[Value], lead: usize) -> Swap<Vec<Value>> {
     let Some(r) = result_of_mill(mill) else {
         return Ok(None);
     };
-    let Some(cast_only) = permission(perm, r) else {
+    let Some((_, cast_only)) = permission(perm, &["Exile", "Graveyard"]).filter(|(cards, _)| of_result(cards, r)) else {
         return Ok(None);
     };
     let Ok(effect) = i64::try_from(lead) else {
         return Err(shape("permission over a milled card"));
     };
+    let mut out = ins.to_vec();
+    out[1] = over(effect, cast_only);
+    Ok(Some(out))
+}
+
+/// The rewritten permission over the cards effect `effect` moved.
+fn over(effect: i64, cast_only: bool) -> Value {
     let obj = |m: Vec<(&str, Value)>| Value::Obj(m.into_iter().map(|(k, v)| (k.to_owned(), v)).collect());
-    let new = obj(vec![
+    obj(vec![
         ("kind", Value::Str("Effect".into())),
         (
             "args",
@@ -90,10 +99,14 @@ fn rewrite(ins: &[Value], lead: usize) -> Swap<Vec<Value>> {
                 ),
             ]),
         ),
-    ]);
-    let mut out = ins.to_vec();
-    out[1] = new;
-    Ok(Some(out))
+    ])
+}
+
+/// `inst` as the permission to play, this turn, the cards of a set an earlier instruction kept
+/// (`gx_ir::effect::KEPT`), which `kept` finds in its `cards` (CR 611.2a, 601.3).
+pub(crate) fn of_kept(inst: &Value, kept: impl Fn(&Value) -> Option<i64>) -> Option<Value> {
+    let (cards, cast_only) = permission(inst, &["Exile"])?;
+    Some(over(kept(cards)?, cast_only))
 }
 
 /// The result id of `inst` when it is a mill of the controller.
@@ -109,9 +122,9 @@ fn result_of_mill(inst: &Value) -> Option<i64> {
         .flatten()
 }
 
-/// Whether `inst` is the permission to play the card of result `r` this turn,
-/// and if so whether it is cast only (CR 601.3, 305.1).
-fn permission(inst: &Value, r: i64) -> Option<bool> {
+/// The cards the controller may play this turn by `inst`, out of the zones `from`, and whether it is cast only
+/// (CR 601.3, 305.1).
+fn permission<'a>(inst: &'a Value, from: &[&str]) -> Option<(&'a Value, bool)> {
     if kind(inst) != Some("Effect") {
         return None;
     }
@@ -141,28 +154,26 @@ fn permission(inst: &Value, r: i64) -> Option<bool> {
     if !crate::lower::play::bare(p)
         || crate::lower::statics::check_keys(p, &["action", "cards", "filter", "origins"]).is_err()
         || kind(p.get("filter")?) != Some("Any")
-        || !matches!(
-            p.get("origins").and_then(Value::arr),
-            Some([Value::Str(z)]) if z == "Exile" || z == "Graveyard"
-        )
+        || !p.get("origins")?.arr()?.iter().map(Value::str).eq(from.iter().copied().map(Some))
     {
         return None;
     }
     let cards = p.get("cards")?;
-    let res = args(args(cards));
-    if kind(cards) != Some("One")
-        || kind(args(cards)) != Some("Result")
-        || res.get("phase").and_then(Value::str) != Some("After")
-        || res.get("index").and_then(Value::int) != Some(0)
-        || res.get("result").and_then(Value::int) != Some(r)
-    {
-        return None;
-    }
     match p.get("action").and_then(Value::str)? {
-        "Either" => Some(false),
-        "CastSpell" => Some(true),
+        "Either" => Some((cards, false)),
+        "CastSpell" => Some((cards, true)),
         _ => None,
     }
+}
+
+/// Whether `cards` is the one card of result `r`.
+fn of_result(cards: &Value, r: i64) -> bool {
+    let res = args(args(cards));
+    kind(cards) == Some("One")
+        && kind(args(cards)) == Some("Result")
+        && res.get("phase").and_then(Value::str) == Some("After")
+        && res.get("index").and_then(Value::int) == Some(0)
+        && res.get("result").and_then(Value::int) == Some(r)
 }
 
 /// The rewritten instruction as an effect.

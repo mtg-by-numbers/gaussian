@@ -26,7 +26,7 @@ use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet};
 use gx_ir::value::Value as Num;
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &["Operation::CopyOnStack", "Operation::Retarget", "NewTargets::May", "NewTargets::Must", "NewTargets::Same", "NewTargets::Each", "NewTargets::To", "ObjectRef::SoleTargetOf"];
+pub const KINDS: &[&str] = &["Operation::CopyOnStack", "Operation::Retarget", "NewTargets::May", "NewTargets::AnyNumber", "NewTargets::Must", "NewTargets::Same", "NewTargets::Each", "NewTargets::To", "ObjectRef::SoleTargetOf"];
 
 /// This lane's hooks: the `CopyOnStack` operation.
 pub const HOOKS: Hooks = Hooks {
@@ -63,7 +63,8 @@ fn retarget(a: &Value) -> Result<Effect, Refusal> {
     }
     let must = match at(a, "targets").str() {
         Some("Must") => true,
-        Some("May") => false,
+        // Any of them, or none (CR 115.7c).
+        Some("May" | "AnyNumber") => false,
         _ => return Err(shape("retarget targets")),
     };
     match obj_ref(at(a, "object")) {

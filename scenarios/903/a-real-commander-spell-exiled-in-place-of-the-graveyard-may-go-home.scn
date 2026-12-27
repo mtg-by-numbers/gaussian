@@ -1,0 +1,69 @@
+# A real creature (Oracle id 2ad77eb7-9466-432f-87b4-e80e4b66e143) lets p1 cast their own commander, an
+# artifact, from the graveyard. Countered, the spell is exiled instead of being put into the graveyard
+# (CR 614.1a). It was put into exile, so its owner may put it into the command zone (CR 903.9a).
+scenario a-real-commander-spell-exiled-in-place-of-the-graveyard-may-go-home
+cites 903.9a
+source cr-rule 903.9a
+seats 4
+format commander
+tag commander sba cast replace oracle
+def "Tycoon" oracle 2ad77eb7-9466-432f-87b4-e80e4b66e143
+def "Quiet No" oracle cc187110-1148-4090-bbb8-e205694a39f5
+def "Ash Engine" oracle 9ca808c5-9338-4199-a45b-df1a1a20625e
+
+[setup]
+commander p1 "Ash Engine" battlefield as @cmd
+card p1 hand "Tycoon" as @src
+card p1 hand "Quiet No" as @hush
+mana p1 {4}{U}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @cmd
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+[expect]
+zone @cmd graveyard
+
+[actions]
+p1 cast @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @cmd
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @cmd
+
+[expect]
+zone @cmd stack
+
+[actions]
+p1 cast @hush target @cmd
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @cmd exile
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+zone @cmd command

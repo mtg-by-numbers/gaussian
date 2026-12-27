@@ -74,7 +74,7 @@ pub(super) fn opponent_controls(c: &Value) -> Option<(u8, Filter)> {
         return None;
     }
     let whole = a.get("condition")?;
-    let read = super::lanes::m1_l17::unbound(whole, a.get("binding")?.int()?);
+    let read = super::players::who::unbound(whole, a.get("binding")?.int()?);
     let since = crate::fields::mark();
     let lowered = cond(&read).ok()?;
     // #3536: what the test read in the copy is the card's condition, read.
@@ -224,7 +224,7 @@ fn compare(left: Num, cmp: Cmp, v: i32) -> Result<ActCond, Refusal> {
             _ => return Err(refuse()),
         },
         // CR 201.2: the largest group of one name.
-        Expr::LargestOfOneName(set) => ActCond::SharedName {
+        Expr::LargestGroup(set, DistinctProp::Names) => ActCond::SharedName {
             n: n()?,
             filter: yours(set)?,
         },

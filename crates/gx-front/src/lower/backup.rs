@@ -48,7 +48,17 @@ fn template(n: u64) -> String {
     )
 }
 
-/// The change one ability printed below the keyword gives (CR 702.165a).
+/// The changes one ability printed below the keyword gives (CR 702.165a): one for each event of a
+/// trigger on any of several (CR 603.2).
+fn changes(a: &Value) -> Result<Vec<Change>, Refusal> {
+    if let Some(abs) = super::anyof::abilities(a) {
+        let given = |x| Change::GrantAbility(Box::new(x));
+        return abs.map(|abs| abs.into_iter().map(given).collect());
+    }
+    change(a).map(|c| vec![c])
+}
+
+/// The one change of any other ability.
 fn change(a: &Value) -> Result<Change, Refusal> {
     let mut a = a;
     while kind(a) == Some("WithPresentation") {
@@ -89,8 +99,9 @@ pub(super) fn ability(x: &Value) -> Result<Ability, Refusal> {
         .arr()
         .ok_or("Backup::abilities")?
         .iter()
-        .map(change)
-        .collect::<Result<Vec<_>, _>>()?;
+        .map(changes)
+        .collect::<Result<Vec<_>, _>>()?
+        .concat();
     let t = parse(template(n).as_bytes()).map_err(|_| "Backup::template".to_owned())?;
     let Ability::Triggered { event, mut body } = super::ability::ability(&t)? else {
         return Err("Backup::template".into());

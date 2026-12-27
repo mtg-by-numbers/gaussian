@@ -1,0 +1,40 @@
+# Two 5/5 and the source, a 1/1 with -3/-0, have a total power of 8, so the attack trigger (Oracle id
+# 2ecda53d-ac24-4b28-aed8-2a5fb1449f85) resolves and the source's -2 becomes -4 (CR 701.10c).
+scenario a-real-attack-with-enough-total-power-doubles-a-power-below-zero
+cites 603.1
+source cr-rule 603.1
+seats 4
+format commander
+tag layers oracle multiplayer
+def "Stand-in Officer" oracle 2ecda53d-ac24-4b28-aed8-2a5fb1449f85
+def "Stand-in Weight" oracle 0006faf6-7a61-426c-9034-579f2cfcfa83
+def "Stand-in Wyrm" oracle 711eea87-0fa3-46e0-a42b-fa5a86455f04
+
+[setup]
+card p1 battlefield "Stand-in Officer" as @w
+card p1 battlefield "Stand-in Weight" attached @w
+card p1 battlefield "Stand-in Wyrm" as @a
+card p1 battlefield "Stand-in Wyrm" as @b
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @w -4
+toughness @w 1
+power @a 5

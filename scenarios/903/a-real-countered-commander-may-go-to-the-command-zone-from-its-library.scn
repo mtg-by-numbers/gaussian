@@ -1,0 +1,44 @@
+# Four seats. A countered commander the counterspell puts into its owner's library instead (Oracle id
+# 1b721ad3; CR 614.6): its owner may put it into the command zone instead of there (CR 903.9b).
+scenario a-real-countered-commander-may-go-to-the-command-zone-from-its-library
+cites 903.9b
+source cr-rule 903.9b
+seats 4
+format commander
+tag stack counter oracle multiplayer
+def "Stand-in Top" oracle 1b721ad3-d0f6-4eec-9bf0-f57ea9dfa392
+def "Stand-in Chief" oracle 4bbc5df9-60d7-46c1-8856-91c9c74abf18
+
+[setup]
+card p1 hand "Stand-in Top" as @no
+commander p2 "Stand-in Chief" command as @chief
+mana p1 {W}{2}
+mana p2 {U}{1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @chief
+p2 pass
+p3 pass
+p4 pass
+p1 cast @no target @chief
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @chief
+
+[expect]
+zone @chief command
+count p2 library 5
+count p2 graveyard 0

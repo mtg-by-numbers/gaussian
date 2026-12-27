@@ -181,6 +181,22 @@ impl<G: Layout> Game<G> {
         self.ext_dealt().map_err(at(0))
     }
 
+    /// The code of `choose target @h|SEAT`: exactly one argument; a trailing one
+    /// is refused, as the `pass-to` and combat verbs refuse theirs.
+    fn target_answer(&mut self, args: &[Arg]) -> Result<u32, Refusal> {
+        match args {
+            [Arg::Handle(h)] => Ok(code(class::CHOOSE, self.target_slot(h)?)),
+            [Arg::Seat(s)] => self.listed_code(s.0),
+            other => Err(refused(format!("choose target {other:?}"))),
+        }
+    }
+
+    /// [`Game::player_code`] for an action: a player the question does not list is refused.
+    fn listed_code(&mut self, seat: u8) -> Result<u32, Refusal> {
+        self.player_code(seat)?
+            .ok_or_else(|| refused(format!("choose p{}: not on the list", seat + 1)))
+    }
+
     /// A target handle's code operand: its slot + 16, as `cast`'s. The
     /// handle follows its card only to the stack or exile (`slot_of`; 16
     /// "Handles"); a card that died or moved elsewhere is
@@ -197,16 +213,10 @@ impl<G: Layout> Game<G> {
             Verb::Mulligan => code(class::MULLIGAN, 0),
             // `choose target @h|SEAT`: a triggered ability's target (603.3d).
             Verb::Choose if matches!(a.args.first(), Some(Arg::Word(w)) if w == "target") => {
-                // Exactly one argument: a trailing one is refused, as the
-                // `pass-to` and combat verbs refuse theirs.
-                match a.args.get(1..).unwrap_or(&[]) {
-                    [Arg::Handle(h)] => code(class::CHOOSE, self.target_slot(h)?),
-                    [Arg::Seat(s)] => code(class::CHOOSE, u32::from(s.0)),
-                    other => return Err(refused(format!("choose target {other:?}"))),
-                }
+                self.target_answer(a.args.get(1..).unwrap_or(&[]))?
             }
             Verb::Choose => match a.args.first() {
-                Some(Arg::Seat(s)) => code(class::CHOOSE, u32::from(s.0)),
+                Some(Arg::Seat(s)) => self.listed_code(s.0)?,
                 Some(Arg::Handle(h)) => {
                     // A milled card is a new object in the graveyard (CR 400.7j):
                     // its handle follows the card to the candidate list.

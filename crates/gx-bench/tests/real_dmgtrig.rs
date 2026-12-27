@@ -276,7 +276,7 @@ fn combat_damage_to_a_player_draws_once() {
 /// The compiled row's bits (`gx_compile::dmgtrig::bits`) for each shape of the event.
 #[test]
 fn the_row_bits_for_each_shape() {
-    use gx_compile::dmgtrig::{bits, row, this_bits};
+    use gx_compile::dmgtrig::{bits, recipient_beside, row, this_bits};
     use gx_front::ir::dmgtrig::{DamageEvent, Per};
     use gx_prog::spell::{On, seat, this};
     let me = Filter::SameObject(IrRef::Source);
@@ -314,9 +314,16 @@ fn the_row_bits_for_each_shape() {
     let (_, s, _) = row(&ev(cr.clone(), Recipients::Either, false)).unwrap();
     assert_eq!(s, bits::EITHER);
     assert_eq!(this::SOURCE, 1);
-    // Tests on both ends refuse by name.
+    // Tests on both ends: the row is about the source, the recipient's test is its condition's;
+    // grouped damage refuses by name.
+    let both = ev(cr.clone(), Recipients::Objects(cr.clone()), false);
+    let (_, s, f) = row(&both).unwrap();
+    assert_eq!((s, f), (bits::OBJECT, &cr));
+    assert_eq!(recipient_beside(&both), Some(&cr));
+    let mut many = both;
+    many.per = Per::Recipient;
     assert_eq!(
-        row(&ev(cr.clone(), Recipients::Objects(cr.clone()), false)).err(),
+        row(&many).err(),
         Some("engine:damage object tests".to_owned())
     );
     // Damage grouped by recipient: the same `seat` byte, and the row's `this` bit

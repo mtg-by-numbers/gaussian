@@ -3,7 +3,7 @@
 //!
 //! Lowered: casting spells from a card set without paying their mana costs
 //! (`action: CastSpell`, `actor: One(AbilityController)`, terms of `cost: Free`
-//! and `into_exile: false` alone, `count: Exactly(Constant 1)` or `AnyNumber`
+//! and `into_exile` alone, `count: Exactly(Constant 1)` or `AnyNumber`
 //! ([`ANY`]: one at a time, the caster's choice each time, CR 608.2g, 107.1c), `cards`
 //! lowered by [`super::filter::set`] and, when a zone's cards, a hand's); and
 //! playing the one card a hideaway hid (`action: Either`, [`hidden`]). Any
@@ -19,7 +19,7 @@
 use super::{Refusal, args, kind, null, shape};
 use crate::json::Value;
 use gx_ir::effect::Effect;
-use gx_ir::filter::{ObjSet, Zone};
+use gx_ir::filter::{ObjRef, ObjSet, Zone};
 use gx_ir::play::PlayCards;
 
 /// `PlayCards::count` for "any number of" them (CR 107.1c, 608.2g); the
@@ -80,9 +80,9 @@ pub(super) fn hidden(a: &Value) -> bool {
         && q.get("objects").is_some_and(super::filter::is_linked)
 }
 
-/// Whether the cast of `PlayCards` `a` is free (CR 118.9), else at its cost; any other term is
-/// refused.
-pub(super) fn free(a: &Value) -> Result<bool, Refusal> {
+/// Whether the cast of `PlayCards` `a` is free (CR 118.9), else at its cost, and whether the spell
+/// is exiled instead of being put into a graveyard (CR 614.1a); any other term is refused.
+pub(super) fn terms(a: &Value) -> Result<(bool, bool), Refusal> {
     let Some((cost, into_exile)) = plain_terms(a) else {
         return Err(shape("play cards terms"));
     };
@@ -91,10 +91,10 @@ pub(super) fn free(a: &Value) -> Result<bool, Refusal> {
         Some("Normal") => false,
         _ => return Err(shape("play cards cost")),
     };
-    if !matches!(into_exile, Value::Bool(false)) {
-        return Err(shape("play cards into exile"));
+    match into_exile {
+        Value::Bool(exiled) => Ok((free, *exiled)),
+        _ => Err(shape("play cards into exile")),
     }
-    Ok(free)
 }
 
 /// Lowers the arguments of one `Operation::PlayCards` (CR 608.2g, 118.9).
@@ -111,7 +111,7 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
     if kind(actor) != Some("One") || kind(args(actor)) != Some("AbilityController") {
         return Err(shape("play cards actor"));
     }
-    let free = free(a)?;
+    let (free, into_exile) = terms(a)?;
     let count = a.get("count").unwrap_or(&Value::Null);
     let any = count.str() == Some("AnyNumber");
     let up_to_one = count
@@ -121,15 +121,23 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
         return Err(shape("play cards count"));
     }
     let set = super::filter::set(a.get("cards").unwrap_or(&Value::Null))?;
-    if !free && !matches!(&set, ObjSet::Moved(_) | ObjSet::MovedWhere(..)) {
+    let known = |s: &ObjSet| {
+        matches!(
+            s,
+            ObjSet::Moved(_) | ObjSet::MovedWhere(..) | ObjSet::One(ObjRef::Target(_))
+        )
+    };
+    if !free && !known(&set) {
         return Err(shape("play cards cost"));
     }
-    // Of a zone's cards, only a hand's: the one zone this cast is proven on.
+    // Of a zone's cards, only a hand's, or a graveyard's whose spells do not go back there
+    // (CR 614.1a): the two this cast is proven on.
     // Until schema 238 the release wrote a free cast from a graveyard or the
     // command zone as `PlayWith`, which nothing lowered; they stay refused
     // until a scenario proves each (the command zone's set names no owner,
     // CR 903.3).
-    if matches!(&set, ObjSet::Zone { zone, .. } if *zone != Zone::Hand) {
+    if matches!(&set, ObjSet::Zone { zone, .. } if *zone != Zone::Hand && !(into_exile && *zone == Zone::Graveyard))
+    {
         return Err(shape("play cards zone"));
     }
     read_terms(a);
@@ -137,6 +145,7 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
         set,
         free,
         count: if any { ANY } else { 1 },
+        into_exile,
     }));
     Ok(if up_to_one {
         Effect::May(vec![eff])

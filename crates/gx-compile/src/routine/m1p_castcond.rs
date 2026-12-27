@@ -12,7 +12,7 @@
 
 use crate::casting::{Rows, pips_of};
 use crate::filter::{Refusal, Subtypes, zone_code};
-use gx_ir::arith::{Expr, History, WatchEdge};
+use gx_ir::arith::{Expr, WatchEdge};
 use gx_ir::casting::Casting;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::flow::{Cond, Measure};
@@ -140,12 +140,15 @@ fn apart(v: &Value) -> Option<Value> {
             Expr::Least(p, s) => Expr::Least(*p, set_apart(s)?),
             Expr::CountersIn(k, s) => Expr::CountersIn(*k, set_apart(s)?),
             Expr::Distinct(s, p) => Expr::Distinct(set_apart(s)?, *p),
+            Expr::LargestGroup(s, p) => Expr::LargestGroup(set_apart(s)?, *p),
             Expr::Add(a, b) => two(a, b).map(|(a, b)| Expr::Add(a, b))?,
             Expr::Sub(a, b) => two(a, b).map(|(a, b)| Expr::Sub(a, b))?,
             Expr::Mul(a, b) => two(a, b).map(|(a, b)| Expr::Mul(a, b))?,
             Expr::Max(a, b) => two(a, b).map(|(a, b)| Expr::Max(a, b))?,
             Expr::Min(a, b) => two(a, b).map(|(a, b)| Expr::Min(a, b))?,
-            Expr::AmongPlayers(_, Measure::Life, _) => (**e).clone(),
+            Expr::Life(_) | Expr::StartingLife(_) | Expr::AmongPlayers(_, Measure::Life, _) => {
+                (**e).clone()
+            }
             // The measure's filter names its zone.
             Expr::AmongPlayers(_, Measure::Count(f), _) if on_battlefield(f) => (**e).clone(),
             _ => return None,
@@ -190,7 +193,7 @@ fn but_source(f: &Filter) -> Filter {
 }
 
 /// The row asked for `k`, `None` when a cast cannot ask it.
-fn asked(k: &Cond, st: &Subtypes) -> Option<Row> {
+pub(crate) fn asked(k: &Cond, st: &Subtypes) -> Option<Row> {
     let (k, apart) = without_source(k);
     let c = crate::replace::turn::repl_cond(&k, st, false).ok()?;
     let counts = c.kind == cond::COUNT;
@@ -241,11 +244,13 @@ fn without_source(k: &Cond) -> (Cond, bool) {
             Expr::Watched {
                 edge: WatchEdge::Cast,
                 filter,
-            } if **filter == Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))) => {
-                let all = Expr::TurnHistory(PlayerSet::One(PlayerRef::You), History::SpellsCast);
-                let all = Value::Expr(Box::new(all));
-                (Cond::Compare(all, *op, n.clone()), true)
-            }
+            } => match super::history::but_source(filter) {
+                Some(rest) => {
+                    let all = Value::Expr(Box::new(super::history::casts_of(rest)));
+                    (Cond::Compare(all, *op, n.clone()), true)
+                }
+                None => (k.clone(), false),
+            },
             _ => (k.clone(), false),
         },
         _ => (k.clone(), false),

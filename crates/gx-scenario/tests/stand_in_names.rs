@@ -1,5 +1,6 @@
 //! No scenario names a real card: a `def "..."` name, or a name beside an Oracle id in a
-//! comment, must be a stand-in (docs/hld/16-scenarios.md). Needs the pinned release
+//! comment, must be a stand-in, and a setup line may not place a real card's name without a
+//! `def` (docs/hld/16-scenarios.md). Needs the pinned release
 //! (`.cards/oracle-grammar`): without it the test prints why and passes. Failures print the
 //! file and line only.
 
@@ -103,4 +104,35 @@ fn no_scenario_uses_a_real_card_name() {
         }
     }
     assert!(bad.is_empty(), "real card names in scenarios (use stand-ins):\n{}", bad.join("\n"));
+}
+
+/// The name on a `card` or `commander` setup line.
+fn placed(line: &str) -> Option<&str> {
+    let t = line.trim_start();
+    if !(t.starts_with("card ") || t.starts_with("commander ")) {
+        return None;
+    }
+    t.split('"').nth(1)
+}
+
+/// A name with no `def` is a blank card with no types, whatever card is printed with it.
+#[test]
+fn a_real_card_name_has_a_def() {
+    let Some(names) = real_names() else { return };
+    let root = ledger::root().expect("repo root");
+    let mut bad = Vec::new();
+    for file in run::files(&root) {
+        let text = std::fs::read_to_string(&file).expect("read scenario");
+        let rel = file.strip_prefix(&root).unwrap_or(&file).display().to_string();
+        for (i, line) in text.lines().enumerate() {
+            let Some(name) = placed(line) else { continue };
+            let def = format!("def \"{name}\" ");
+            if names.contains(&name.trim().to_lowercase())
+                && !text.lines().any(|l| l.trim_start().starts_with(&def))
+            {
+                bad.push(format!("{rel}:{} {name}", i + 1));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "a real card's name with no def is a blank card:\n{}", bad.join("\n"));
 }

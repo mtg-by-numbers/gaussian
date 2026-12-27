@@ -34,6 +34,8 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
+use super::dmgtrig::by_hit;
+use super::replace_then::{Much, much};
 use super::{Refusal, args, filter, kind};
 use crate::json::Value;
 use gx_ir::ability::{Ability, CounterRider, DamageClass, Repl};
@@ -203,7 +205,7 @@ fn collect_either(members: &[(String, Value)], alts: &[Value], out: &mut Vec<Abi
 /// (CR 615.1, 510.2): combat damage only, recipient the source, the whole
 /// amount, and no test on the source.
 fn prevent_combat_damage(damage: &Value, x: &Value) -> Option<Repl> {
-    if field(damage, "grouping").str() != Some("SourceRecipient")
+    if !by_hit(damage, true)
         || field(damage, "kind").str() != Some("Combat")
         || field(damage, "subject").str() != Some("Recipient")
         || field(damage, "source_kind").str() != Some("Any")
@@ -232,7 +234,7 @@ fn prevent_counters(damage: &Value, x: &Value) -> Option<Repl> {
         return None;
     };
     if !prevents_all(change(first)?)
-        || field(damage, "grouping").str() != Some("SourceRecipient")
+        || !by_hit(damage, true)
         || field(damage, "subject").str() != Some("Recipient")
         || field(damage, "source_kind").str() != Some("Any")
         || filter::filter(field(damage, "sources")).ok()? != Filter::Any
@@ -254,18 +256,17 @@ fn prevent_counters(damage: &Value, x: &Value) -> Option<Repl> {
             let [p] = field(args(op), "placements").arr()? else {
                 return None;
             };
-            let amount = field(p, "amount");
-            let prevented = kind(amount) == Some("EventAmount")
-                || (kind(amount) == Some("Performed")
-                    && args(amount).int() == Some(0)
-                    && field(args(first), "result").int() == Some(0));
-            let ok = prevented
-                && is_plus_one(field(p, "kind"))
+            let result = field(args(first), "result").int();
+            let rider = match much(field(p, "amount"), result)? {
+                Much::There => CounterRider::PutThatMany,
+                Much::Prevented => CounterRider::PutPerPrevented,
+            };
+            let ok = is_plus_one(field(p, "kind"))
                 && matches!(field(p, "selection"), Value::Null)
                 && (objects_are(field(p, "recipients"), "EventSubject")
                     || (objects_are(field(p, "recipients"), "Source")
                         && objects == Filter::SameObject(ObjRef::Source)));
-            ok.then_some(CounterRider::PutPerPrevented)?
+            ok.then_some(rider)?
         }
         _ => return None,
     };
@@ -727,7 +728,7 @@ fn redirect_damage(d: &Value, x: &Value) -> Option<Repl> {
     };
     let r = change(one)?.get("RedirectDamage")?;
     if field(r, "amount").str() != Some("All")
-        || field(d, "grouping").str() != Some("SourceRecipient")
+        || !by_hit(d, true)
         || field(d, "subject").str() != Some("Recipient")
     {
         return None;

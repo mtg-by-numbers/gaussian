@@ -14,12 +14,18 @@ group! {
     RegisterReused,
     /// "Until end of turn" lasts with no end (wrong, CR 514.2, 611.2a).
     NeverEnds,
+    /// A type added to the others is read as the one the source chose as it entered, not the choice
+    /// of the resolving ability, so nothing is added (wrong, CR 205.1b, 608.2d).
+    AddOfEntry,
 }
 
 const REPLACES: &str = "a-real-becomes-the-creature-type-chosen-replaces-the-printed-types";
 const HOST: &str = "a-real-aura-makes-its-creature-the-creature-type-chosen";
 const EACH: &str = "a-real-type-choice-reaches-each-creature-its-player-controls";
 const LAST_HOST: &str = "a-type-choice-of-an-aura-that-left-reaches-its-last-host";
+const ADDED: &str = "a-real-given-ability-adds-the-chosen-creature-type-until-end-of-turn";
+const ADDED_TWICE: &str = "a-real-given-ability-adds-two-chosen-creature-types-in-one-turn";
+const ADDED_COPY: &str = "a-real-copy-of-a-given-ability-adds-its-own-chosen-creature-type";
 const CLEANUP: &str = "a-real-becomes-the-creature-type-chosen-ends-in-cleanup";
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -30,6 +36,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::RegisterSwapped, &["205.3m"], &[REPLACES]),
     (M::RegisterReused, &["205.3m", "608.2h"], &[HOST, EACH, LAST_HOST]),
     (M::NeverEnds, &["205.3m"], &[CLEANUP]),
+    (M::AddOfEntry, &["113.10a"], &[ADDED, ADDED_TWICE, ADDED_COPY]),
 ];
 
 pub const HOMES: &[(M, &str)] = &[
@@ -37,6 +44,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RegisterSwapped, "gx-compile::effects"),
     (M::RegisterReused, "gx-compile::routine"),
     (M::NeverEnds, "gx-compile::effects"),
+    (M::AddOfEntry, "gx-compile::effects"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -46,5 +54,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::RegisterSwapped => "chosen-type-register-swapped",
         M::RegisterReused => "chosen-type-register-reused",
         M::NeverEnds => "chosen-type-indefinite",
+        M::AddOfEntry => "chosen-type-add-of-entry",
     }
 }

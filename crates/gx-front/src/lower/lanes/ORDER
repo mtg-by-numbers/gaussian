@@ -1,4 +1,3 @@
-m1_l17
 m1_l19
 m1_s1
 m1_s5
@@ -9,7 +8,6 @@ m1_t7
 m1_t12
 m1_t14b
 m1_t15
-m1_counters
 m1_thisway
 m1_z6
 m1_z8
@@ -22,7 +20,6 @@ core_copy
 m1p_impulse
 m1p_look
 m1p_reveal
-m1p_permit
 m1p_raid
 m1p_copytok
 m1p_dmgrepl

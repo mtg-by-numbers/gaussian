@@ -444,7 +444,9 @@ one borrow of the frame bytes, and the handler goes on from those values.
   After a node completes, the entries that follow it run newest first, each
   followed by its own, and then the walk goes back up; a skipped or dropped step
   leaves the position where it was, so nothing queued after it runs (CR 500.8 to
-  500.11).
+  500.11). A phase whose last step does not happen (a skipped draw step) is over
+  all the same: what was added after the phase runs, what was queued after that
+  step does not.
 - `TurnBegin`, `StepBegin` and every turn-based action (the untap, the draw-step
   draw, the cleanup discard, damage wearing off, the opening hands and the
   mulligan's moves) are proposed through `act` (D4), so replacements apply and

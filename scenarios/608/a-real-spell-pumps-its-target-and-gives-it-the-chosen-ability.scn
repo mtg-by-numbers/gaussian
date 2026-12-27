@@ -1,0 +1,30 @@
+# The target gets +1/+1 and the ability chosen as the spell resolves; the other one is not given
+# (CR 608.2d, 613.1f, 613.4c).
+scenario a-real-spell-pumps-its-target-and-gives-it-the-chosen-ability
+cites 608.1 113.1a
+source cr-rule 608.1
+seats 2
+format commander
+tag oracle grant choice
+def "Card A" oracle 4e698713-6203-44f2-b438-1b26b951536d
+def "Card B" oracle 5e1fd76b-46c8-41b5-87b3-e078f7a47535
+
+[setup]
+card p1 hand "Card A" as @gift
+card p1 battlefield "Card B" as @mine
+mana p1 {B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @gift target @mine
+p1 pass
+p2 pass
+p1 choose 1
+
+[expect]
+stats @mine 3 3
+has-keyword @mine lifelink
+not-keyword @mine deathtouch

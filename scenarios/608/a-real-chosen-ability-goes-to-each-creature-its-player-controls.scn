@@ -1,0 +1,32 @@
+# One choice as the trigger resolves gives the ability to every creature of that player, and to no
+# creature of another player (CR 608.2d, 611.2c).
+scenario a-real-chosen-ability-goes-to-each-creature-its-player-controls
+cites 608.1 113.1a
+source cr-rule 608.1
+seats 2
+format commander
+tag oracle grant choice
+def "Card A" oracle 29e07d57-0f05-441c-844f-cf1d71102b2d
+def "Card B" oracle 5e1fd76b-46c8-41b5-87b3-e078f7a47535
+
+[setup]
+card p1 battlefield "Card A" as @it
+card p1 battlefield "Card B" as @mine
+card p2 battlefield "Card B" as @other
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 choose 2
+
+[expect]
+has-keyword @it lifelink
+has-keyword @mine lifelink
+not-keyword @mine vigilance
+not-keyword @mine first-strike
+not-keyword @other lifelink

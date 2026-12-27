@@ -8,6 +8,7 @@
 //! | the body is one `DrawUpTo` of the bound seat ([`draws`]) | `FOR_EACH_SEAT`, the seat's `CHOOSE_VALUE`, `NEXT`; then `FOR_EACH_SEAT`, the seat's `DRAW`, `NEXT` | 101.4, 608.2e, 121.2c |
 //! | the body's moved cards are read later, or it is a discard the looped player chooses under a condition ([`gather`]) | the choices in one loop, then one move of every seat's cards | 101.4, 608.2c |
 //! | `Cond::OpponentHasMore(m)`, `Expr::OpponentsWithMore(m)` ([`opponent_more`]) | the controller's measure (`GET ... #LIFE`, or `COUNT`), `FOR_EACH_SEAT` over the opponents reading each one's (a count: an inner `FOR_EACH_OBJ` adding 1 where `GET ... #CONTROLLER` or `#OWNER` is the seat), `LT`, then `MAX` (some) or `ADD` (how many) | 603.4, 119.1 |
+//! | `Cond::SomePlayer(x)`, `Expr::PlayersWho(x)` ([`who`]) | `LOAD acc, #0`; `FOR_EACH_SEAT` over the seats, the condition of `x` read for that seat, `MAX` (some) or `ADD` (how many) into `acc` | 603.4, 608.2h |
 //! | `Cond::HighestAmong(p, f)` ([`highest`]) | `FOR_EACH_OBJ` over `f` taking the `MAX` of `GET ... #p`, a second loop over it testing the controller and the equal value | 603.4, 202.3 |
 //!
 //! The loop's register `s` holds the seat the body is at: the engine walks
@@ -39,7 +40,7 @@ use gx_ir::effect::{ChooseCards, Effect, Recipient};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop, Relation};
 use gx_ir::flow::{Cond, Measure};
 use gx_ir::library::{Chosen, Dest, Library};
-use gx_ir::players::{ForEach, Seats};
+use gx_ir::players::{ForEach, Seats, Who};
 use gx_ir::value::Value;
 use gx_prog::filter::{prop, seats};
 use gx_prog::op::{Opcode, spec::EventKind as K};
@@ -154,10 +155,62 @@ fn turn(
     done
 }
 
+/// The register holding how many players of the seats still in the game `x` is true of when
+/// `sum`, else 1 when it is true of one and 0 when of none (CR 102.1, 603.4, 608.2h, 800.4a).
+pub(super) fn who(
+    x: &Who,
+    sum: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
+    // A player who left the game is asked too when their history of the turn is (CR 800.4i): every
+    // opponent there was, then the controller.
+    let left = own_history(&x.cond, x.binding)?;
+    let code = match x.seats {
+        _ if left => seats::EVERY_OPPONENT,
+        Seats::All => seats::ALL,
+        Seats::Opponents => seats::OPPONENTS,
+    };
+    let acc = t.reg()?;
+    let mark = t.next;
+    let s = t.reg()?;
+    t.lines.push(format!("LOAD r{acc}, #0"));
+    let head = open(t);
+    ask(x, sum, (acc, s), c, t)?;
+    close(head, |e| format!("FOR_EACH_SEAT r{s}, #{code}, #{e}"), t);
+    if left && x.seats == Seats::All {
+        t.lines.push(format!("LOAD r{s}, ctx.controller"));
+        ask(x, sum, (acc, s), c, t)?;
+    }
+    t.release(mark, c);
+    Ok(format!("r{acc}"))
+}
+
+/// Adds to `acc` what `x` says of the player in register `s`: 1 more when it is true of them, or
+/// without `sum` at least 1.
+fn ask(
+    x: &Who,
+    sum: bool,
+    (acc, s): (u8, u8),
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    t.bound.push((x.binding, s));
+    let one = super::flow::test(&cond(&x.cond, x.binding, s), c, t);
+    t.bound.pop();
+    let one = one?;
+    // Wrong compile (scenario mutant): the last player asked speaks for all of them.
+    if crate::toggle::on("some-player-is-the-last-one") {
+        t.lines.push(format!("LOAD r{acc}, #0"));
+    }
+    let fold = if sum { "ADD" } else { "MAX" };
+    t.lines.push(format!("{fold} r{acc}, r{acc}, {one}"));
+    Ok(())
+}
+
 /// Whether the loop `x` only counts the players whose own history of the turn passes a test ("each
 /// opponent who was dealt damage this turn"): one who left the game since counts (CR 800.4i).
 fn counts_history(x: &ForEach) -> Result<bool, Refusal> {
-    use gx_ir::arith::Expr;
     let [
         Effect::If {
             cond,
@@ -168,16 +221,27 @@ fn counts_history(x: &ForEach) -> Result<bool, Refusal> {
     else {
         return Ok(false);
     };
-    let Cond::Compare(Value::Expr(own), cmp, n) = cond else {
+    let counts = matches!(then.as_slice(), [Effect::BindValue(..)]) && otherwise.is_empty();
+    Ok(counts && own_history(cond, x.binding)?)
+}
+
+/// Whether `c` tests the history of the turn of the player `k` in a way a player who left the
+/// game still passes (CR 800.4i).
+fn own_history(c: &Cond, k: u8) -> Result<bool, Refusal> {
+    let Cond::Compare(Value::Expr(own), cmp, n) = c else {
         return Ok(false);
     };
-    let Expr::TurnHistory(PlayerSet::One(PlayerRef::Bound(b)), h) = &**own else {
-        return Ok(false);
-    };
-    let counts = *b == x.binding
-        && matches!(then.as_slice(), [Effect::BindValue(..)])
-        && otherwise.is_empty();
-    Ok(counts && super::m1p::history::finds_who_left(*h, *cmp, n)?)
+    match &**own {
+        Expr::TurnHistory(PlayerSet::One(PlayerRef::Bound(b)), h) if *b == k => {
+            super::m1p::history::finds_who_left(*h, *cmp, n)
+        }
+        Expr::WatchedBy {
+            who: PlayerSet::One(PlayerRef::Bound(b)),
+            edge,
+            ..
+        } if *b == k => super::m1p::history::watch_finds_who_left(*edge, *cmp, n),
+        _ => Ok(false),
+    }
 }
 
 /// `e` with every player an earlier instruction chose ([`Text::picks`]) read
@@ -347,7 +411,7 @@ fn number(v: &Value, k: u8, r: u8) -> Value {
         Expr::ManaSymbols(m, s) => Expr::ManaSymbols(*m, super::bound_count::set(s, k, r)),
         Expr::Least(p, s) => Expr::Least(*p, super::bound_count::set(s, k, r)),
         Expr::CountersIn(n, s) => Expr::CountersIn(*n, super::bound_count::set(s, k, r)),
-        Expr::LargestOfOneName(s) => Expr::LargestOfOneName(super::bound_count::set(s, k, r)),
+        Expr::LargestGroup(s, p) => Expr::LargestGroup(super::bound_count::set(s, k, r), *p),
         Expr::Players(p) => Expr::Players(set(p, k, r)),
         Expr::Life(p) => Expr::Life(player(p, k, r)),
         Expr::PartySize(p) => Expr::PartySize(player(p, k, r)),
@@ -369,6 +433,11 @@ fn cond(c: &Cond, k: u8, r: u8) -> Cond {
         Cond::Any(v) => Cond::Any(v.iter().map(|x| cond(x, k, r)).collect()),
         Cond::FlipWonBy(p) => Cond::FlipWonBy(player(p, k, r)),
         Cond::Kept(p) => Cond::Kept(player(p, k, r)),
+        Cond::Monarch(p) => Cond::Monarch(player(p, k, r)),
+        Cond::CitysBlessing(p) => Cond::CitysBlessing(player(p, k, r)),
+        Cond::EnduringStory(p) => Cond::EnduringStory(player(p, k, r)),
+        Cond::MaxSpeed(p) => Cond::MaxSpeed(player(p, k, r)),
+        Cond::ActivePlayerIs(p) => Cond::ActivePlayerIs(player(p, k, r)),
         other => other.clone(),
     }
 }
@@ -544,12 +613,14 @@ fn bind_library(l: &Library, k: u8, r: u8) -> Library {
             owner,
             filter,
             max,
+            distinct,
             into,
         } => Library::SearchUpTo {
             searcher: player(searcher, k, r),
             owner: player(owner, k, r),
             filter: filter.clone(),
             max: number(max, k, r),
+            distinct: *distinct,
             into: *into,
         },
         Library::SearchPair {
@@ -600,7 +671,8 @@ fn bind_library(l: &Library, k: u8, r: u8) -> Library {
     }
 }
 
-/// `bind` for the attached-arrival effects; `None` for any other effect.
+/// `bind` for the attached-arrival effects, a choice by one player and the counters a spell enters
+/// with; `None` for any other effect.
 fn bind_attached(e: &Effect, k: u8, r: u8) -> Option<Effect> {
     Some(match e {
         Effect::LookAtHand(p) => Effect::LookAtHand(player(p, k, r)),
@@ -614,6 +686,10 @@ fn bind_attached(e: &Effect, k: u8, r: u8) -> Option<Effect> {
         Effect::MayCast(a) => {
             let all = |v: &[Effect]| v.iter().map(|x| bind(x, k, r)).collect();
             Effect::MayCast(Box::new([all(&a[0]), all(&a[1])]))
+        }
+        Effect::ChooseAmongBy(p, v) => {
+            let all = |l: &Vec<Effect>| l.iter().map(|x| bind(x, k, r)).collect();
+            Effect::ChooseAmongBy(player(p, k, r), v.iter().map(all).collect())
         }
         Effect::PutOntoBattlefieldWithCounters {
             set,
@@ -663,6 +739,7 @@ fn bind_attached(e: &Effect, k: u8, r: u8) -> Option<Effect> {
             times: number(&x.times, k, r),
             ..(**x).clone()
         })),
+        Effect::SpellEntersWith(o, c, n) => Effect::SpellEntersWith(*o, *c, number(n, k, r)),
         _ => return None,
     })
 }

@@ -15,6 +15,30 @@ pub(super) const KINDS: [&str; 4] = [
     "SharesColorWithAny",
 ];
 
+/// The node kind `total_word::share` writes for the later of two targets of one word that have a
+/// property in common, or none; never in parsed card data.
+pub(super) const ALIKE: &str = "gx-targets-alike";
+
+/// The property named `v`.
+fn property(v: Option<&Value>) -> Result<SharedProp, Refusal> {
+    match v.and_then(Value::str) {
+        Some("Colors") => Ok(SharedProp::Colours),
+        Some("CardTypes") => Ok(SharedProp::CardTypes),
+        Some("CreatureTypes") => Ok(SharedProp::CreatureTypes),
+        _ => Err(shape("shared property")),
+    }
+}
+
+/// The filter of an [`ALIKE`] node with arguments `a` (CR 601.2c).
+pub(super) fn alike(a: &Value) -> Result<Filter, Refusal> {
+    let ObjRef::Target(first) = obj_ref(a.get("with").unwrap_or(&Value::Null))? else {
+        return Err(shape("shares with a reference"));
+    };
+    let none = a.get("some") == Some(&Value::Bool(false));
+    let prop = property(a.get("property"))?;
+    Ok(Filter::Alike { prop, first, none })
+}
+
 /// The filter of release kind `k` (`SharesNameWith` or `Shares`) with arguments `a`.
 pub(super) fn filter(k: &str, a: &Value) -> Result<Filter, Refusal> {
     if k == "SharesNameWith" {
@@ -27,12 +51,7 @@ pub(super) fn filter(k: &str, a: &Value) -> Result<Filter, Refusal> {
     if k != "Shares" {
         return colour_among(k, a);
     }
-    let prop = match a.get("property").and_then(Value::str) {
-        Some("Colors") => SharedProp::Colours,
-        Some("CardTypes") => SharedProp::CardTypes,
-        Some("CreatureTypes") => SharedProp::CreatureTypes,
-        _ => return Err(shape("shared property")),
-    };
+    let prop = property(a.get("property"))?;
     match obj_ref(a.get("with").unwrap_or(&Value::Null))? {
         r @ ObjRef::Target(_) => Ok(Filter::SharesWith(prop, r)),
         // CR 205.3m, 608.2h: a creature type shared with the source's host, now or last known.

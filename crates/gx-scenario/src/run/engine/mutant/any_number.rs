@@ -44,7 +44,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::CastAnyCastsOne,
         &["608.2g"],
-        &["a-real-free-cast-of-any-number-asks-again-after-each-cast"],
+        &[
+            "a-real-free-cast-of-any-number-asks-again-after-each-cast",
+            "a-real-spell-casts-any-number-of-the-cards-it-exiled-and-buries-the-rest",
+        ],
     ),
 ];
 

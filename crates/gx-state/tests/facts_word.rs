@@ -7,7 +7,7 @@
 
 gx_alloc::install!();
 
-use gx_state::event::{EmitError, Event, EventKind as K, designation as des, emit};
+use gx_state::event::{EmitError, Event, EventKind as K, counter, designation as des, emit};
 use gx_state::event::{open_mark, rollback};
 use gx_state::facts::{self, At, CARRY_MASK, OBJECT};
 use gx_state::journal::{Capacity, NoJournal, UndoRec, region};
@@ -238,9 +238,25 @@ fn a_seat_fact_writes_the_record_and_rolls_back() {
     assert_eq!(g.seat_facts[1].turns_taken, 0);
     let ev = Event::new(K::Designate, 1)
         .with_seat(2)
-        .with_c(u32::from(des::EXPERIENCE) | 300 << 8);
+        .with_c(u32::from(des::TICKETS) | 300 << 8);
     em(&mut g, &mut d, ev).unwrap();
-    assert_eq!(g.seat_facts[2].experience, 300);
+    assert_eq!(g.seat_facts[2].tickets, 300);
+    // Experience is a counter (CR 122.1): `AddCounters` alone writes it.
+    let xp = Event::new(K::Designate, 1)
+        .with_seat(2)
+        .with_c(u32::from(des::EXPERIENCE) | 3 << 8);
+    assert!(is_bad(em(&mut g, &mut d, xp)));
+    let put = |k| {
+        Event::new(k, 1)
+            .with_seat(2)
+            .with_c(u32::from(counter::EXPERIENCE) | 3 << 8)
+    };
+    em(&mut g, &mut d, put(K::AddCounters)).unwrap();
+    em(&mut g, &mut d, put(K::AddCounters)).unwrap();
+    assert_eq!(g.seat_facts[2].experience, 6);
+    em(&mut g, &mut d, put(K::RemoveCounters)).unwrap();
+    let seen = |s| counter::of_seat(&g.seats, &g.seat_facts, s, counter::EXPERIENCE);
+    assert_eq!((seen(1), seen(2)), (0, 3));
     let big = Event::new(K::Designate, 1)
         .with_seat(2)
         .with_c(u32::from(des::ROOM) | 300 << 8);

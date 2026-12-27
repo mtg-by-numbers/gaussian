@@ -1,0 +1,37 @@
+# The cost of the ability exiles the only card that gives it. It is on the stack by then, so it
+# resolves for its source (CR 602.2b, 113.7a), and cannot be activated again.
+scenario a-real-ability-of-a-set-resolves-after-its-cost-took-the-card-away
+cites 602.2b
+source cr-rule 602.2b
+seats 2
+format commander
+tag oracle
+def "Card A" oracle 4a5f76e7-40be-4b06-9935-4a3b2672e1c2
+def "Card B" oracle 759e454e-ee8c-4b0e-9503-26e4c0a2a8f9
+
+[setup]
+card p1 battlefield "Card A" as @lord
+card p1 graveyard "Card B" as @elf
+mana p1 {4}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @lord 0
+
+[actions]
+p1 activate @lord ability 0
+p1 choose @elf
+
+[expect]
+zone @elf exile
+not-offered activate @lord 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+stats @lord 8 9

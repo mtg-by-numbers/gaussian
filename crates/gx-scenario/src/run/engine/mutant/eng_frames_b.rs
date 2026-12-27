@@ -26,6 +26,9 @@ group! {
     /// A seat's player rules are read before layer 6, so a permanent that lost
     /// all abilities still gives them (wrong, CR 613.10).
     PlayerRuleIgnoresLayerSix,
+    /// A rule about the player works whatever the level of its Class, and whether or not its Case
+    /// is solved (wrong, CR 717.2a, 720.3c).
+    PlayerRuleIgnoresItsGate,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -40,6 +43,7 @@ pub const POINTS: &[(M, &str)] = &[
         "solved-gate-ignores-designation",
     ),
     (M::PlayerRuleIgnoresLayerSix, "player-rule-ignores-layer-six"),
+    (M::PlayerRuleIgnoresItsGate, "player-rule-ignores-its-gate"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -51,6 +55,10 @@ const UNSOLVED: &str = "an-unsolved-case-does-not-use-its-solved-ability";
 const FAILS: &str = "a-case-is-not-solved-when-its-condition-fails-on-resolution";
 const STAYS: &str = "a-solved-case-stays-solved-when-its-condition-no-longer-holds";
 
+const EXTRA_LAND: &str = "a-real-class-lets-another-land-be-played-from-level-two-on";
+const TOP_AT_THREE: &str = "a-real-class-lets-creatures-be-cast-from-the-top-at-level-three-only";
+const TOP_SOLVED: &str = "a-real-case-lets-cards-be-played-from-the-top-only-once-solved";
+
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
@@ -61,6 +69,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::SolvedDesignationDropped, &["720.3b"], &[SOLVES, STAYS]),
     (M::SolvedGateIgnoresDesignation, &["720.3c"], &[UNSOLVED]),
     (M::PlayerRuleIgnoresLayerSix, &["613.10"], &["a-player-rule-reads-what-the-layers-made"]),
+    (M::PlayerRuleIgnoresItsGate, &["720.3c", "305.2", "611.3a"], &[EXTRA_LAND, TOP_AT_THREE, TOP_SOLVED]),
 ];
 
 /// The module each engine point breaks.
@@ -72,4 +81,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SolvedDesignationDropped, "gx-state::event::emit::faces"),
     (M::SolvedGateIgnoresDesignation, "gx-view::trig_index::rebuild"),
     (M::PlayerRuleIgnoresLayerSix, "gx-core::control::player_rules"),
+    (M::PlayerRuleIgnoresItsGate, "gx-view::chars::level"),
 ];

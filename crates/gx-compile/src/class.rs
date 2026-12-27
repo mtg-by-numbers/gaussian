@@ -41,7 +41,7 @@ pub struct ClassBar {
 /// Per-ability Class level gates and level-up bar tags for one compiled face
 /// (CR 717.2a, 717.3).
 ///
-/// Row-aligned with `Row::statics`, `Row::triggers` and `Row::abilities`,
+/// Row-aligned with `Row::statics`, `Row::triggers`, `Row::abilities` and `Row::player_rules`,
 /// matching `Program::static_min_level`, `Program::trigger_min_level` and
 /// `Program::ability_level_req`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -54,6 +54,8 @@ pub struct ClassRows {
     /// abilities carry `(min, 0)` and level-up bars carry `(0, N)` with
     /// `N >= 2`.
     pub ability_req: Vec<(u8, u8)>,
+    /// Minimum Class level (`1..=3`) for each entry of `Row::player_rules`.
+    pub rule_min: Vec<u8>,
 }
 
 /// The Class level (`1..=MAX_LEVELS`) owning `Card::abilities[idx]`.
@@ -142,14 +144,17 @@ pub(crate) fn level_gated_ok(ab: &Ability) -> bool {
 }
 
 /// How much `r` holds in the tables that work for the whole face, whatever its Class level or whether
-/// its Case is solved: player rules, replacements, cost changes, combat checks, extra triggers, castings,
+/// its Case is solved: rules about a skipped step, replacements, cost changes, combat checks, extra triggers, castings,
 /// riders, protections, copy exceptions, entry grants and keywords.
 ///
 /// [`level_gated_ok`] reads the ability; this reads what it became. An ability of level 2 or higher, or a
 /// solved one, that adds to them would work too early (CR 717.2a, 720.3c).
 pub(crate) fn face_wide(r: &Row) -> (u64, [usize; 10]) {
     let tables = [
-        r.player_rules.len(),
+        // The index of skipped steps does not hear a new level.
+        (r.player_rules.iter())
+            .filter(|p| p.kind == gx_prog::player_rule::kind::SKIP_STEP)
+            .count(),
         r.repl.len(),
         r.cost_mods.mods.len(),
         r.combat.len(),
@@ -205,6 +210,7 @@ pub fn compile_class(c: &Card, bars: &[ClassBar], st: &Subtypes) -> Result<Row, 
         for _ in a0..r.abilities.len() {
             class.ability_req.push((lvl, 0));
         }
+        class.rule_min.resize(r.player_rules.len(), lvl);
     })?;
     if gated_ascend || escaped {
         return Err("engine:class level-gated ability".into());

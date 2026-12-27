@@ -59,6 +59,8 @@ pub enum Slot {
     Subtype,
     /// Zone (bits 0 to 7) and position code (bits 8 to 15).
     Zone,
+    /// A zone and position code, or nothing (mode 0, value 0): where the rules put it.
+    ZoneOr,
     /// A `ZoneMove` cause code.
     Cause,
     /// A counter id.
@@ -81,7 +83,7 @@ pub enum Slot {
 
 impl Slot {
     /// Every slot, in declaration order.
-    pub const ALL: [Slot; 20] = [
+    pub const ALL: [Slot; 21] = [
         Slot::None,
         Slot::Dst,
         Slot::Val,
@@ -93,6 +95,7 @@ impl Slot {
         Slot::Effect,
         Slot::Subtype,
         Slot::Zone,
+        Slot::ZoneOr,
         Slot::Cause,
         Slot::Counter,
         Slot::Designation,
@@ -118,6 +121,7 @@ impl Slot {
             Slot::Effect => "effect",
             Slot::Subtype => "subtype",
             Slot::Zone => "zone",
+            Slot::ZoneOr => "zone?",
             Slot::Cause => "cause",
             Slot::Counter => "counter",
             Slot::Designation => "designation",
@@ -210,7 +214,7 @@ impl OpGroup {
             OpGroup::Amount => (0x70, 0x7F),
             OpGroup::Effect => (0x80, 0x8F),
             OpGroup::Turn => (0x90, 0x9F),
-            OpGroup::Overflow => (0xA0, 0xBF),
+            OpGroup::Overflow => (0xA0, 0xFF),
         }
     }
 }
@@ -219,8 +223,8 @@ impl OpGroup {
 /// (inclusive): the overflow range past its built and planned rows (02
 /// "Planned ops": `IN_SET` 0xA0, `TALLY` 0xA2, `REGENERATE` 0xA4 and
 /// `DESTROY_NO_REGEN` 0xA5, and 0xA6 to 0xB1 are taken) and the block
-/// 0xC0 to 0xFF, released from the deferred groups (02 "Op set").
-pub const FREE: (u8, u8) = (0xBE, 0xFF);
+/// 0xC0 to 0xFF, released from the deferred groups (02 "Op set"; 0xBE and 0xBF stay unused).
+pub const FREE: (u8, u8) = (0xC1, 0xFF);
 
 /// Opcode blocks reserved for the deferred groups of 15 (D23, D24), eight each:
 /// none now. The eight groups (stickers and tickets, ante, subgames,
@@ -413,7 +417,8 @@ ops! {
     Discard = 0x44 "DISCARD" Zone [Obj Val Index] reads [ZONE ORDER RNG] chars [] emits [ZoneMove Chance];
     Mill = 0x45 "MILL" Zone [Obj Val None] reads [ZONE ORDER] chars [] emits [ZoneMove];
     Exile = 0x46 "EXILE" Zone [Obj None None] reads [ZONE] chars [] emits [ZoneMove];
-    Counter = 0x47 "COUNTER" Zone [Obj None None] reads [ZONE STACK] chars [] emits [ZoneMove PopStack];
+    // CR 701.6a, 614.6: `b` is where a countered spell goes when the effect says it, else its owner's graveyard.
+    Counter = 0x47 "COUNTER" Zone [Obj ZoneOr None] reads [ZONE STACK] chars [] emits [ZoneMove PopStack];
     Draw = 0x48 "DRAW" Zone [Obj Val None] reads [ZONE ORDER] chars [] emits [Draw];
     Shuffle = 0x49 "SHUFFLE" Zone [Obj None None] reads [ORDER RNG] chars [] emits [Shuffle];
     Search = 0x4A "SEARCH" Zone [Dst Filter Obj] reads [ZONE ORDER KNOWN] chars [] emits [LookAt ChoiceMade];
@@ -595,6 +600,8 @@ ops! {
     RunShare = 0xBC "RUN_SHARE" Overflow [Dst Obj Index] reads [STACK] chars [] emits [];
     // CR 115.7a: the one target of stack object `a` becomes another legal target; unchanged when there is none.
     MustChangeTarget = 0xBD "MUST_CHANGE_TARGET" Overflow [Obj None None] reads [STACK] chars [] emits [];
+    // CR 601.3, 611.2a: the seat `b` may play the card `a` as permission `idx` of the routine says (`Program::permit_made`).
+    Permit = 0xC0 "PERMIT" Overflow [Obj Obj Index] reads [LINK ZONE TURN] chars [] emits [LinkSet];
 }
 
 const NO_ROW: u8 = 0xFF;

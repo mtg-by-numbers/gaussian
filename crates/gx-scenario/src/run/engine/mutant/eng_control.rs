@@ -43,6 +43,12 @@ group! {
     ForetoldPaysManaCost,
     /// Suspend's haste survives the permanent changing controller (CR 702.62a).
     SuspendHasteKept,
+    /// A card an effect gave suspend in exile does not have it (CR 702.62a).
+    GivenSuspendUnread,
+    /// At the last time counter a land face is not offered (wrong, CR 702.62a, 305.2).
+    SuspendNeverPlaysLand,
+    /// A card an effect plots is its controller's to cast, not its owner's (CR 702.170d).
+    PlottedForAnother,
     /// Plot's special action leaves the card in its owner's hand (CR 116.2k,
     /// 702.170a: "exile this card from your hand").
     PlotNotExiled,
@@ -86,6 +92,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ForetoldCastSameTurn, "foretold-cast-same-turn"),
     (M::ForetoldPaysManaCost, "foretold-pays-mana-cost"),
     (M::SuspendHasteKept, "suspend-haste-kept"),
+    (M::GivenSuspendUnread, "given-suspend-unread"),
+    (M::SuspendNeverPlaysLand, "suspend-never-plays-land"),
+    (M::PlottedForAnother, "plotted-for-another"),
     (M::PlotNotExiled, "plot-not-exiled"),
     (M::PlotCostUnpaid, "plot-cost-unpaid"),
     (M::PlotAnyTime, "plot-any-time"),
@@ -153,6 +162,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::SuspendUpkeepIgnored,
         &["702.62", "702.62a"],
         &[CAST, DECLINED],
+    ),
+    (
+        M::GivenSuspendUnread,
+        &["702.62a"],
+        &["a-real-creature-that-suspends-itself-is-cast-again-with-haste"],
+    ),
+    (
+        M::SuspendNeverPlaysLand,
+        &["702.62a"],
+        &["a-real-card-given-suspend-is-played-as-the-land-its-back-is"],
+    ),
+    (
+        M::PlottedForAnother,
+        &["702.170d"],
+        &["a-real-spell-exiled-by-another-player-becomes-plotted"],
     ),
     (M::SuspendTicksWithoutCounters, &["702.62b"], &[DECLINED]),
     (M::SuspendLastCounterIgnored, &["702.62a"], &[CAST, DECLINED]),
@@ -229,6 +253,9 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::cast::origin::foretell",
     ),
     (M::SuspendHasteKept, "gx-core::control::cast::suspend"),
+    (M::GivenSuspendUnread, "gx-core::trigger::suspend"),
+    (M::SuspendNeverPlaysLand, "gx-core::trigger::suspend"),
+    (M::PlottedForAnother, "gx-core::exec::may_cast"),
     (M::PlotNotExiled, "gx-core::exec::foretell"),
     (M::PlotCostUnpaid, "gx-core::control::special::plot"),
     (M::PlotAnyTime, "gx-core::control::special::plot"),

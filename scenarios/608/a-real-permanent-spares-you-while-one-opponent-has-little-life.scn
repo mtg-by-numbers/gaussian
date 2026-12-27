@@ -1,0 +1,32 @@
+# Four seats. Creature (Oracle id dc261758-0982-4b7d-9986-042c03cc8366): its upkeep trigger costs
+# 1 life unless an opponent has 10 or less life: the first opponent has exactly 10 and the others
+# have 40, so its controller loses nothing.
+scenario a-real-permanent-spares-you-while-one-opponent-has-little-life
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger life oracle multiplayer
+def "Hungry Guest" oracle dc261758-0982-4b7d-9986-042c03cc8366
+
+[setup]
+life p1 40
+life p2 10
+life p3 40
+life p4 40
+card p1 battlefield "Hungry Guest"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 untap
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 40
+life p2 10

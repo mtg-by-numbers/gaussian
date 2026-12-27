@@ -1,0 +1,45 @@
+# CR 508.1m, 603.2, 119.1: "attacks while you have the most life or are tied for most life" reads the
+# table as attackers are declared. p1 and p3 have 45, p2 and p4 less: p1's creature (Oracle id
+# 74947e47) attacks p2, who does not have the most life, so of its two abilities only that one
+# triggers, and a loss of life in response changes nothing.
+scenario a-real-attacker-with-its-controller-tied-for-most-life-draws
+cites 508.1m
+source cr-rule 508.1m
+seats 4
+format commander
+tag trigger attack life draw oracle multiplayer
+def "Court Leech" oracle 74947e47-c4ff-4f47-9845-befa7403cbde
+
+[setup]
+card p1 battlefield "Court Leech" as @leech
+life p1 45
+life p3 45
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @leech p2
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 op LOSE_LIFE p1 10
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1
+life p1 34
+tokens p1 0 creature

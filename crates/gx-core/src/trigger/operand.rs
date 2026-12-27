@@ -43,8 +43,12 @@ fn fill_slow<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     let source = slot.and_then(|si| chars::get(&v, si));
     for (i, o) in f.ops.iter().take(usize::from(f.ops_n)).enumerate() {
         if o.kind == kind::COUNTERS_OF {
-            // CR 122.1, 603.2: counters of kind `arg` on the trigger's source.
-            let n = crate::filter_cx::read::live_counters(g, slot, o.arg as u8);
+            // CR 122.1, 603.2: counters of kind `arg` on the trigger's source or its controller.
+            let n = if o.reg == kind::YOU {
+                crate::filter_cx::read::seat_counters(g, cx.controller, o.arg as u8)
+            } else {
+                crate::filter_cx::read::live_counters(g, slot, o.arg as u8)
+            };
             *(if i == 0 { &mut cx.x } else { &mut cx.x1 }) = n;
             continue;
         }

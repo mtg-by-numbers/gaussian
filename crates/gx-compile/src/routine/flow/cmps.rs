@@ -50,6 +50,7 @@ pub(super) fn refuse<T>(k: &C) -> Result<T, Refusal> {
         C::EnduringStory(_) => "EnduringStory",
         C::LibrarySearched => "LibrarySearched",
         C::Kept(_) => "Kept",
+        C::SomePlayer(_) => "SomePlayer",
         C::HighestAmong(..) => "HighestAmong",
         C::SubjectHadCounters => "SubjectHadCounters",
         C::SubjectCounters(..) => "SubjectCounters",
@@ -97,18 +98,45 @@ pub(super) fn code(c: Cmp) -> u8 {
     }
 }
 
+/// Whose monarchy `k` asks (`gx_prog::spell::cond::monarch`), and whether it must not be: "if there
+/// is no monarch", "if an opponent is the monarch" (CR 726.2).
+fn monarchs(k: &C) -> Option<(i16, bool)> {
+    use gx_ir::{arith::Expr, filter::PlayerRef, players::Seats, value::Value};
+    use gx_prog::spell::cond::monarch;
+    let who = |w: &gx_ir::players::Who| {
+        (w.cond == C::Monarch(PlayerRef::Bound(w.binding))).then_some(match w.seats {
+            Seats::All => monarch::ANY,
+            Seats::Opponents => monarch::OPPONENT,
+        })
+    };
+    match k {
+        C::Monarch(PlayerRef::You) => Some((monarch::YOU, false)),
+        C::SomePlayer(w) => who(w).map(|v| (v, false)),
+        C::Not(x) => monarchs(x).map(|(v, not)| (v, !not)),
+        C::Compare(Value::Expr(e), Cmp::Eq, Value::Fixed(0)) => match &**e {
+            Expr::PlayersWho(w) => who(w).map(|v| (v, true)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// The row test of "if you're the monarch" (CR 603.4, 726.2): `cond::MONARCH`,
-/// the controller's designation bit read when the event occurs; the routine
+/// the designation bit of the players [`monarchs`] names, read when the event occurs; the routine
 /// reads it again on resolution with a `GET` of `prop::MONARCH`. Another
 /// player's monarchy refuses `engine:intervening if Monarch other`; the city's
 /// blessing is read alike (`cond::CITYS_BLESSING`, CR 702.131d); raid is
 /// the raid lane's row (`m1p_raid::row`); `None` for any other condition.
 pub(super) fn monarch(k: &C) -> Result<Option<gx_prog::spell::Cond>, Refusal> {
-    match k {
-        C::Monarch(gx_ir::filter::PlayerRef::You) => Ok(Some(gx_prog::spell::Cond {
+    if let Some((value, not)) = monarchs(k) {
+        return Ok(Some(gx_prog::spell::Cond {
             kind: gx_prog::spell::cond::MONARCH,
+            cmp: u8::from(not),
+            value,
             ..gx_prog::spell::Cond::NONE
-        })),
+        }));
+    }
+    match k {
         C::Monarch(_) => Err("engine:intervening if Monarch other".into()),
         // CR 702.131d, 603.4: the same test of the city's blessing.
         C::CitysBlessing(gx_ir::filter::PlayerRef::You) => Ok(Some(gx_prog::spell::Cond {
@@ -133,6 +161,7 @@ pub(super) fn monarch(k: &C) -> Result<Option<gx_prog::spell::Cond>, Refusal> {
 pub(super) fn early(
     k: &C,
     on: Option<gx_prog::spell::On>,
+    st: &crate::filter::Subtypes,
 ) -> Result<Option<gx_prog::spell::Cond>, Refusal> {
     // CR 601.2a, 603.2, 108.3: the zone the event's spell was cast from
     // (optionally requiring the caster to own the card, and/or negated).
@@ -149,7 +178,13 @@ pub(super) fn early(
         return monarch(x);
     }
     let C::SubjectCounters(kind, op, n) = k else {
-        return monarch(k);
+        // CR 603.4, 119.1, 700.5, 700.8a: the controller against each opponent, its party, its devotion.
+        let row = if on.is_some() {
+            super::row::standing::row(k, st)?
+        } else {
+            None
+        };
+        return row.map_or_else(|| monarch(k), |r| Ok(Some(r)));
     };
     if !on.is_some_and(gx_prog::spell::On::moves_subject) {
         return refuse(k);

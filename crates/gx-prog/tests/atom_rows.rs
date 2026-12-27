@@ -340,9 +340,17 @@ const PINNED: &[Pinned] = &[
     ),
     ("POWER_OVER_TOUGHNESS", 0, cf::CHARS_PT, 0, 0, 0),
     ("GOADED", n::DEFENDER, 0, f::COMBAT, 0, p::COMBAT),
+    (
+        "ALIKE",
+        n::TARGETS | n::SUBTYPES,
+        cf::CHARS_TYPES | cf::CHARS_SUBTYPES,
+        0,
+        0,
+        p::TARGETS,
+    ),
 ];
 
-/// Kinds whose `needs` carries `needs::TARGETS` (10: `needs.rs:89,108,112..=118`).
+/// Kinds whose `needs` carries `needs::TARGETS` (11: `needs.rs:89,108,112..=118`).
 const EARLIER_BY_NEEDS: &[&str] = &[
     "TARGET_REF",
     "ATTACHED_TO_TARGET",
@@ -354,9 +362,10 @@ const EARLIER_BY_NEEDS: &[&str] = &[
     "SHARES_TYPE",
     "TARGET_HOST",
     "BLOCKING_TARGET",
+    "ALIKE",
 ];
 
-/// Kinds whose `parts` carries `parts::TARGETS` (8: `parts.rs:89..=96`).
+/// Kinds whose `parts` carries `parts::TARGETS` (9: `parts.rs:89..=96`).
 /// Difference from `EARLIER_BY_NEEDS`: `BLOCKED_BY_TARGET` and `BLOCKING_TARGET`
 /// carry `parts::COMBAT` without `parts::TARGETS` because the combat fill reads
 /// their target (`gx-core/src/control/combat/mod.rs:649..=671`).
@@ -369,6 +378,7 @@ const EARLIER_BY_PARTS: &[&str] = &[
     "SHARES_COLOUR",
     "SHARES_TYPE",
     "TARGET_HOST",
+    "ALIKE",
 ];
 
 fn one_atom(kind: u8) -> Filter {
@@ -418,6 +428,6 @@ fn every_atom_kind_matches_pinned_table() {
     }
     assert_eq!(needs_targets, EARLIER_BY_NEEDS);
     assert_eq!(parts_targets, EARLIER_BY_PARTS);
-    assert_eq!(EARLIER_BY_NEEDS.len(), 10);
-    assert_eq!(EARLIER_BY_PARTS.len(), 8);
+    assert_eq!(EARLIER_BY_NEEDS.len(), 11);
+    assert_eq!(EARLIER_BY_PARTS.len(), 9);
 }

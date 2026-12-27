@@ -1,0 +1,51 @@
+# A real creature (Oracle id 02b6900b-219f-4832-8f93-6ef27ee76c0c) lets its controller cast an instant
+# or sorcery card from any graveyard. The spell would go to its owner's graveyard, so it is exiled in
+# its owner's place (CR 614.1a, 400.3).
+scenario a-real-spell-cast-from-an-opponents-graveyard-is-exiled
+cites 614.1a
+source cr-rule 614.1a
+seats 2
+format duel
+tag cast replace oracle
+def "Hothead" oracle 02b6900b-219f-4832-8f93-6ef27ee76c0c
+def "Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 hand "Hothead" as @src
+card p2 graveyard "Spark" as @spell
+mana p1 {6}{R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @src
+p1 pass
+p2 pass
+p1 choose target @spell
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @spell
+offered choose done
+
+[actions]
+p1 choose @spell
+p1 choose target p2
+
+[expect]
+zone @spell stack
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @spell exile
+count p2 graveyard 0
+count p1 graveyard 0
+life p2 17

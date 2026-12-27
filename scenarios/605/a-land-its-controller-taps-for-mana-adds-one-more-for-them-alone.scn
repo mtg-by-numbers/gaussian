@@ -1,0 +1,49 @@
+# A creature (Oracle id da344e46-6bdf-4032-8590-bac850d5713d) adds {G} whenever its controller taps a land for
+# mana. p1 controls one: p1's land makes {G}{G} with no stack, p2's makes its own mana alone, in p2's turn and in
+# p1's.
+scenario a-land-its-controller-taps-for-mana-adds-one-more-for-them-alone
+cites 605.1b 605.4
+source cr-rule 605.1b
+seats 2
+format duel
+tag mana trigger oracle
+def "Lush Rhino" oracle da344e46-6bdf-4032-8590-bac850d5713d
+def "Lone Tree" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Lush Rhino" as @r
+card p1 battlefield "Lone Tree" as @a
+card p2 battlefield "Lone Tree" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a
+
+[expect]
+pool p1 2
+pool p2 0
+count p1 stack 0
+
+[actions]
+p1 pass
+p2 activate @b
+
+[expect]
+pool p2 1
+count p1 stack 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 activate @b
+
+[expect]
+pool p1 0
+pool p2 1
+count p1 stack 0

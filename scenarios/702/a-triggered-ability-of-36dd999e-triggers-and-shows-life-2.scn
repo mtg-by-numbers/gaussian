@@ -1,0 +1,47 @@
+scenario a-triggered-ability-of-36dd999e-triggers-and-shows-life-2
+cites 702.116a
+source cr-rule 702.116a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 36dd999e-53da-45c7-ae98-90f7aad78680
+def "Card B" oracle 7246d45b-2185-4cdd-981b-5419b7d52bce
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c1 p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose yes
+
+[expect]
+count p1 battlefield 6
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p3 34
+life p4 34
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+count p1 battlefield 2

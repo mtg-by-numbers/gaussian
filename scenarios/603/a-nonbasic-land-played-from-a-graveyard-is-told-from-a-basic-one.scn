@@ -1,0 +1,46 @@
+# p1's enchantment (Oracle id 8e7c5649-41c2-4a0c-b873-e6f6c5908567) becomes a 3/3 creature when an opponent plays a nonbasic land.
+# p2 may play lands from their graveyard. A basic land from there is a land played, but none of those; a nonbasic
+# one from there in their next turn is (CR 305.1, 205.4a).
+scenario a-nonbasic-land-played-from-a-graveyard-is-told-from-a-basic-one
+cites 603.1
+source cr-rule 603.1
+seats 2
+format duel
+tag land trigger graveyard oracle
+def "Sleeping Beast" oracle 8e7c5649-41c2-4a0c-b873-e6f6c5908567
+def "Tilled Tablet" oracle 33c722cf-b4bf-431f-aefd-ee96241a7fbf
+def "Lone Tree" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Bright Hollow" oracle 0222414f-98b5-458a-a0fd-831a66cd8b07
+
+[setup]
+card p1 battlefield "Sleeping Beast" as @s
+card p2 battlefield "Tilled Tablet" as @x
+card p2 graveyard "Lone Tree" as @l
+card p2 graveyard "Bright Hollow" as @n
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 play @l
+
+[expect]
+zone @l battlefield
+count p1 stack 0
+
+[actions]
+p2 pass-to p1 main1
+p1 pass-to p2 main1
+p2 play @n
+
+[expect]
+zone @n battlefield
+count p1 stack 1
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+stats @s 3 3

@@ -1,0 +1,71 @@
+# CR 608.2g, 107.1c, 118.9: a free cast of any number of instants and sorceries of mana value X or less
+# offers the cards exiled this way one at a time until the player
+# stops. A real sorcery (Oracle id 08bc10fd) with X 4 exiles two sorceries of mana value 4 and two
+# creature cards: both sorceries are cast, and the creature cards, never offered, go to the graveyard.
+scenario a-real-spell-casts-any-number-of-the-cards-it-exiled-and-buries-the-rest
+cites 608.2g 107.1c
+source cr-rule 608.2g
+seats 4
+format commander
+tag cast free exile library x-spell oracle multiplayer
+def "Wild Lesson" oracle 08bc10fd-8901-4836-ad4d-a867e1bcba77
+def "Forge Muster" oracle 9d6fdbd4-ba51-4df1-b383-9b709b36a8d7
+def "Moss Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Wild Lesson" as @spell
+card p1 library "Forge Muster" as @one
+card p1 library "Moss Cub" as @cub
+card p1 library "Forge Muster" as @two
+card p1 library "Moss Cub" as @other
+mana p1 {U}{U}{U}{R}{R}{R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell x 4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @one
+offered choose @two
+not-offered choose @cub
+
+[actions]
+p1 choose @one
+
+[expect]
+zone @one stack
+decision p1 choose
+offered choose @two
+offered choose done
+
+[actions]
+p1 choose @two
+
+[expect]
+zone @two stack
+zone @cub graveyard
+zone @other graveyard
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 2 creature

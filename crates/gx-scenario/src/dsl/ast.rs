@@ -24,6 +24,8 @@ pub enum Setup {
     Poison(Seat, u32),
     /// `energy SEAT N`: the seat's energy counters (CR 122.1).
     Energy(Seat, u32),
+    /// `experience SEAT N`: the seat's experience counters (CR 122.1).
+    Experience(Seat, u32),
     /// `spells-cast SEAT N`: spells the seat has already cast this turn (CR 601.2i).
     SpellsCast(Seat, u16),
     /// `lands-played SEAT N`: lands the seat has already played this turn (CR 305.2).
@@ -223,6 +225,8 @@ pub enum Expect {
     Rad(Seat, u32),
     /// `energy SEAT N`: the seat's energy counters (CR 107.14, 122.1).
     Energy(Seat, u32),
+    /// `experience SEAT N`: the seat's experience counters (CR 122.1).
+    Experience(Seat, u32),
     /// `cmd-damage SEAT @h N`: combat damage the seat was dealt by that
     /// commander this game, its damage-matrix cell (CR 903.10a).
     CmdDamage(Seat, String, u32),

@@ -224,7 +224,9 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::SharesWith(_, o) => {
             obj_ref(*o, seen);
         }
-        Filter::WordPlace(k) => obj_ref(ObjRef::Target(*k), seen),
+        Filter::WordPlace(k) | Filter::Alike { first: k, .. } => {
+            obj_ref(ObjRef::Target(*k), seen)
+        }
         Filter::Compare(_, _, v) | Filter::Counters { value: v, .. } => value(v, seen),
         Filter::Controller(r)
         | Filter::Owner(r)
@@ -303,7 +305,7 @@ fn value(v: &Value, seen: &mut Seen) {
                 value(a, seen);
                 value(b, seen);
             }
-            Expr::Most(_, s) | Expr::Least(_, s) | Expr::Sum(_, s) | Expr::Distinct(s, _) | Expr::ManaSymbols(_, s) | Expr::CountersIn(_, s) | Expr::LargestOfOneName(s) => {
+            Expr::Most(_, s) | Expr::Least(_, s) | Expr::Sum(_, s) | Expr::Distinct(s, _) | Expr::ManaSymbols(_, s) | Expr::CountersIn(_, s) | Expr::LargestGroup(s, _) => {
                 obj_set(s, seen)
             }
             Expr::Players(p) => player_set(p, seen),
@@ -326,6 +328,7 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::WatchedBy { .. } => {}
             Expr::StartingLife(p) | Expr::CommanderCasts(p) => player_ref(*p, seen),
             Expr::OpponentsWithMore(m) | Expr::OpponentsWithFewer(m) => measure(m, seen),
+            Expr::PlayersWho(x) => cond(&x.cond, seen),
             Expr::TurnHistory(p, _) | Expr::PlayerCounters(_, p) => player_set(p, seen),
             Expr::Of(_, o)
             | Expr::CountersOn(_, o)
@@ -347,6 +350,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
             value(a, seen);
             value(b, seen);
         }
+        Cond::SomePlayer(x) => cond(&x.cond, seen),
         Cond::Is(o, f) => {
             obj_ref(*o, seen);
             filter(f, seen);
@@ -426,7 +430,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         }
         Effect::Destroy(s)
         | Effect::DestroyNoRegen(s)
-        | Effect::Counter(s)
+        | Effect::Counter(s, _)
         | Effect::Move(s, _) => obj_set(s, seen),
         Effect::Tap(s)
         | Effect::Untap(s)
@@ -578,6 +582,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::ChooseOne(arms) | Effect::MayElse(arms) | Effect::MayCast(arms) => {
             arms.iter().for_each(|v| effects(v, seen))
         }
+        Effect::ChooseAmongBy(p, lists) => {
+            player_ref(*p, seen);
+            lists.iter().for_each(|v| effects(v, seen));
+        }
         Effect::ChooseAmong(lists) | Effect::ChooseSubset(lists) => lists.iter().for_each(|v| effects(v, seen)),
         Effect::Intervening(c) => cond(c, seen),
         Effect::Library(l) => library(l, seen),
@@ -636,6 +644,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::CountersWhole(s, ..) => obj_set(s, seen),
         Effect::Unpreventable(e) => effects(std::slice::from_ref(&**e), seen),
         Effect::BindValue(_, v) | Effect::Amass { n: v, .. } => value(v, seen),
+        Effect::SpellEntersWith(o, _, v) => {
+            obj_ref(*o, seen);
+            value(v, seen);
+        }
         Effect::KeywordAct(a) => match &**a {
             gx_ir::effect::KeywordAct::Connive(o, n) => {
                 obj_ref(*o, seen);
@@ -687,7 +699,12 @@ fn effect(e: &Effect, seen: &mut Seen) {
         }
         Effect::PlayCards(p) => obj_set(&p.set, seen),
         Effect::MayCastThisTurn(o) => obj_ref(*o, seen),
-        Effect::MayPlayThisTurn(set, _) => obj_set(set, seen),
+        Effect::MayPlayThisTurn(set, _)
+        | Effect::ExiledGains(set, _) => obj_set(set, seen),
+        Effect::PlayGrant(x) => {
+            obj_set(&x.cards, seen);
+            player_ref(x.player, seen);
+        }
         Effect::TurnRule(_)
         | Effect::TurnRuleUntilYourNextTurn(_)
         | Effect::GameRule(_) => {}
@@ -823,6 +840,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             obj_set(&x.set, seen);
         }
         Effect::ChooseEach(x) => obj_set(&x.set, seen),
+        Effect::Kept(_, e) => effect(e, seen),
         Effect::Pick(x) => {
             player_ref(x.by, seen);
             obj_set(&x.from, seen);

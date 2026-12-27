@@ -1,0 +1,39 @@
+# Four seats. A creature (Oracle id 43c31a03-2bbd-49a6-8b78-c5f3cab04a07) triggers at the beginning of each
+# combat if its controller has at least 10 more life than they started with (CR 603.4, 103.4): the one
+# whose controller has 50 of 40 does, the one whose controller has 49 does not.
+scenario a-real-combat-trigger-asks-for-ten-more-life-than-the-start
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag trigger condition life oracle
+def "Dull Golem" oracle 841b1010-a7d3-415e-b76d-7b50fea909cb
+def "Good Doctor" oracle 43c31a03-2bbd-49a6-8b78-c5f3cab04a07
+
+[setup]
+life p1 50
+life p3 49
+card p1 battlefield "Good Doctor" as @mine
+card p3 battlefield "Good Doctor" as @far
+card p1 library "Dull Golem" x 5
+card p2 library "Dull Golem" x 5
+card p3 library "Dull Golem" x 5
+card p4 library "Dull Golem" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @mine 4
+power @far 2

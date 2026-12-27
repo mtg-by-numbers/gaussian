@@ -12,7 +12,8 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::replace_then::{field, prevented, times};
+use super::dmgtrig::by_hit;
+use super::replace_then::{Much, field, much, times};
 use super::{args, filter, kind, replace};
 use crate::json::Value;
 use gx_ir::ability::{DamageClass, FromThen, Repl};
@@ -28,7 +29,7 @@ fn then(op: &Value, result: Option<i64>) -> Option<FromThen> {
     let a = args(op);
     match kind(op)? {
         "Mill" => {
-            let n = times(field(a, "amount"), result)?;
+            let n = times(field(a, "amount"))?;
             opponents(field(a, "players")).then_some(FromThen::EachOpponentMills(n))
         }
         "CreateTokens" => {
@@ -46,7 +47,8 @@ fn then(op: &Value, result: Option<i64>) -> Option<FromThen> {
             };
             let you =
                 filter::player_set(field(a, "players")).ok()? == PlayerSet::One(PlayerRef::You);
-            (plain && you && prevented(field(made, "amount"), result)).then_some(())?;
+            (plain && you && much(field(made, "amount"), result) == Some(Much::Prevented))
+                .then_some(())?;
             let token = replace::change_token(made, PlayerRef::You).ok()?;
             Some(FromThen::Tokens(token))
         }
@@ -61,7 +63,7 @@ pub(super) fn prevent_from(damage: &Value, x: &Value) -> Option<Repl> {
         return None;
     };
     if !replace::prevents_all(replace::change(first)?)
-        || field(damage, "grouping").str() != Some("SourceRecipient")
+        || !by_hit(damage, true)
         || field(damage, "subject").str() != Some("Recipient")
         || kind(second) != Some("Effect")
         || !opponents(field(damage, "recipients").get("Players")?)

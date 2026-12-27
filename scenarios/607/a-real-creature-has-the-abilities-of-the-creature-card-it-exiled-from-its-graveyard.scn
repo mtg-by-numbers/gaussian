@@ -1,0 +1,40 @@
+# A creature exiles a creature card from its controller's graveyard, gets a +1/+1 counter and has the
+# activated abilities of the card (CR 607.2a).
+scenario a-real-creature-has-the-abilities-of-the-creature-card-it-exiled-from-its-graveyard
+cites 607.2a
+source cr-rule 607.2a
+seats 2
+format commander
+tag oracle grant activate
+def "Card A" oracle 74cbe86b-cc8c-4a5f-93c3-f4eaced50393
+def "Card B" oracle 5e1fd76b-46c8-41b5-87b3-e078f7a47535
+
+[setup]
+card p1 battlefield "Card A" as @it
+card p1 graveyard "Card B" as @elf
+mana p1 {6}{U}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @it 1
+
+[actions]
+p1 activate @it ability 0 target @elf
+p1 pass
+p2 pass
+
+[expect]
+zone @elf exile
+stats @it 2 3
+offered activate @it 1
+
+[actions]
+p1 activate @it ability 1
+p1 pass
+p2 pass
+
+[expect]
+stats @it 4 5

@@ -1,0 +1,55 @@
+# A creature (Oracle id 7b03910a-2ca7-40cb-9c71-1c2cc856a287) with backup 1 has deathtouch and returns a
+# creature card whenever it deals combat damage to a player or battle. The creature its counter goes to has the
+# whole ability until end of turn: its damage to p2 returns the card, once.
+scenario an-either-or-trigger-given-by-backup-is-heard-on-the-creature-that-has-it
+cites 702.165a
+source cr-rule 702.165a
+seats 2
+format duel
+tag keyword combat trigger oracle
+def "Backup Shade" oracle 7b03910a-2ca7-40cb-9c71-1c2cc856a287
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Plain Bear" as @bear
+card p1 graveyard "Plain Bear" as @dead
+card p1 hand "Backup Shade" as @s
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {3}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p1 choose target @bear
+p1 pass
+p2 pass
+
+[expect]
+stats @bear 3 3
+has-keyword @bear deathtouch
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @bear p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose target @dead
+
+[expect]
+life p2 17
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @dead battlefield

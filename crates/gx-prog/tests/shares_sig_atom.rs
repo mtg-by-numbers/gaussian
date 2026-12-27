@@ -62,3 +62,36 @@ fn an_out_of_range_target_matches_nothing_and_the_atoms_read_the_targets() {
         assert!(f.reads_shared() && !f.reads_name());
     }
 }
+
+/// CR 205.3m, 702.73a: two objects share a creature type only when each has one: every type goes
+/// with any type, and an object with no creature type shares none, with one of every type either.
+#[test]
+fn alike_by_creature_type_needs_a_type_of_both() {
+    use gx_prog::filter::{ALL_CREATURE_SUBTYPE, host_ref::HostRef};
+    let of = |id: u16| {
+        let mut ids = Candidate::default().subtypes;
+        ids[0] = id;
+        ids
+    };
+    let some = shares(atom::ALIKE, atom::OF_CREATURE_TYPE);
+    let mut none = some;
+    none.atoms[0].cmp = cmp::NE;
+    for (first, second, want) in [
+        (7, 7, true),
+        (7, 8, false),
+        (ALL_CREATURE_SUBTYPE, 8, true),
+        (7, ALL_CREATURE_SUBTYPE, true),
+        (ALL_CREATURE_SUBTYPE, ALL_CREATURE_SUBTYPE, true),
+        (0, 7, false),
+        (ALL_CREATURE_SUBTYPE, 0, false),
+        (0, ALL_CREATURE_SUBTYPE, false),
+        (0, 0, false),
+    ] {
+        let event_ref = HostRef { obj: 9, creature_types: of(first), name: 0 };
+        let cx = FilterCx { event_ref, ..FilterCx::default() };
+        let c = Candidate { subtypes: of(second), ..Candidate::default() };
+        assert_eq!(filter::test(&some, &c, &cx), want, "{first} {second}");
+        assert_eq!(filter::test(&none, &c, &cx), !want, "{first} {second}");
+    }
+    assert!(some.reads_shared() && some.reads_subtypes());
+}

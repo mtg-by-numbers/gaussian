@@ -9,6 +9,7 @@
 //! every other `ControlledBy` is `filter::filter`'s.
 
 use crate::json::Value;
+use crate::lower::dmgtrig::by_hit;
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::filter::Filter;
 
@@ -37,7 +38,9 @@ fn bound_zero(v: &Value, why: &str) -> Result<(), String> {
 /// `SourceRecipient`, kind `Combat`, from the permanent `Source` to `Bound 0`.
 fn damage(ev: &Value) -> Result<(), String> {
     let d = ev.get("Damage").ok_or_else(|| shape("history event"))?;
-    is(d, "grouping", "SourceRecipient", "history grouping")?;
+    if !by_hit(d, false) {
+        return Err(shape("history grouping"));
+    }
     is(d, "kind", "Combat", "history event")?;
     is(d, "source_kind", "Permanent", "history source")?;
     is(d, "subject", "Recipient", "history event")?;

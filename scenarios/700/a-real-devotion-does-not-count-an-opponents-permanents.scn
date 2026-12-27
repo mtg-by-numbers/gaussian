@@ -1,0 +1,32 @@
+# CR 700.5: devotion counts the permanents its player controls. p1 has three of the enchantments
+# (Oracle id 9eb427ab), six symbols, and p2 a fourth: nothing triggers at p1's upkeep.
+scenario a-real-devotion-does-not-count-an-opponents-permanents
+cites 700.5 603.4
+source cr-rule 700.5
+seats 4
+format commander
+tag trigger intervening-if devotion token upkeep oracle multiplayer
+def "Blood Court" oracle 9eb427ab-1483-4c40-8cb2-fd463e1e5fe0
+
+[setup]
+card p1 battlefield "Blood Court" as @a
+card p1 battlefield "Blood Court" as @b
+card p1 battlefield "Blood Court" as @d
+card p2 battlefield "Blood Court" as @c
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 priority upkeep
+count p1 stack 0
+tokens p1 0 creature

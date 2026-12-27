@@ -13,7 +13,6 @@ mod facts;
 mod lines;
 pub(super) mod printed;
 mod program;
-mod token_names;
 
 pub use lines::Special;
 
@@ -613,7 +612,7 @@ pub(super) fn build(
         let subtypes = program_subtypes(&book);
         let printed = cards.iter().map(|l| opened.printed_faces(l)).collect();
         let facts = facts::all(&cards);
-        let face_names = face_names(&cards, &opened.index, &book, rows as u16);
+        let face_names = face_names(&cards, &opened.index, &book);
         let printed_loyalty = cards.iter().map(card_loyalty).collect();
         Ok(OracleBook {
             facts,
@@ -642,14 +641,8 @@ fn faces_with_pt(l: &Lowered) -> Vec<bool> {
 /// Maps every card face and token `Face::name` id in `book` to its printed
 /// name (CR 201.2, 111.4): front faces from `cards`, split halves from their
 /// `" // "` name, Prototype and Bestow extra faces from their front name, and
-/// token faces in the exact deduplication order `gx_bench::real::tokens::link`
-/// numbered them across `1..=rows`.
-fn face_names(
-    cards: &[Lowered],
-    index: &Index,
-    book: &RealBook,
-    rows: u16,
-) -> BTreeMap<u32, String> {
+/// token faces as the book numbers them (`RealBook::token_names`).
+fn face_names(cards: &[Lowered], index: &Index, book: &RealBook) -> BTreeMap<u32, String> {
     use gx_front::ir::card::Layout;
     let mut out = BTreeMap::new();
     for (i, l) in cards.iter().enumerate() {
@@ -679,33 +672,11 @@ fn face_names(
             _ => {}
         }
     }
-    let mut seen: BTreeMap<(gx_front::ir::tokens::TokenFace, bool, bool), u16> = BTreeMap::new();
-    let mut next = cards.len() as u16;
-    let mut record = |faces: &[gx_compile::tokens::Face]| {
-        for f in faces {
-            let key = (f.key.clone(), f.tapped, f.emblem);
-            if let std::collections::btree_map::Entry::Vacant(e) = seen.entry(key) {
-                next += 1;
-                e.insert(next);
-                token_names::add(book, next, f, &mut out);
-            }
+    for (id, names) in book.token_names() {
+        for (face, name) in names.iter().enumerate() {
+            out.entry(book.face(id, face as u8).name)
+                .or_insert_with(|| name.clone());
         }
-    };
-    for id in 1..=rows {
-        let Some(r) = book.row(id) else {
-            continue;
-        };
-        if r.tokens.is_empty() {
-            continue;
-        }
-        record(&r.tokens.spell);
-        for (_, faces) in r.abilities.iter().zip(&r.tokens.abilities) {
-            record(faces);
-        }
-        for (_, faces) in r.triggers.iter().zip(&r.tokens.triggers) {
-            record(faces);
-        }
-        record(&r.tokens.repl);
     }
     out
 }

@@ -7,6 +7,7 @@ source cr-rule 608.2h
 seats 4
 format commander
 tag zones filter oracle multiplayer
+def "Wide Field" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
 def "Dull Golem" oracle 841b1010-a7d3-415e-b76d-7b50fea909cb
 def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
 def "Mist" oracle 65259ba4-956d-46a3-abd9-791d02015b41
@@ -18,7 +19,7 @@ card p1 battlefield "Moss Bear" as @mine
 card p2 battlefield "Moss Bear" as @t
 card p3 battlefield "Moss Bear" as @far
 card p3 battlefield "Dull Golem" as @other
-card p4 battlefield "Forest" as @land
+card p4 battlefield "Wide Field" as @land
 card p1 library "Dull Golem" x 5
 card p2 library "Dull Golem" x 5
 card p3 library "Dull Golem" x 5

@@ -562,3 +562,17 @@ fn a_move_after_a_choice_to_put_refuses() {
     };
     assert_eq!(why, ["shape:move after a choice to put"]);
 }
+
+/// CR 400.7, 608.2c: the same card with its "if you don't", "the card if it is still in the
+/// graveyard": the move to the hand is under that condition.
+#[test]
+fn a_move_of_a_target_still_in_the_graveyard_is_conditional() {
+    let target = r#"{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"One"}"#;
+    let hand = r#""destination":{"OwnersHand":{"counters":[],"states":[]}},"objects":"#;
+    let still = format!(r#"{{"args":{{"objects":{target},"zone":"Graveyard"}},"kind":"InZone"}}"#);
+    let card = edited(PUT_OR_HAND, &format!("{hand}{target}"), &format!("{hand}{still}"));
+    let Some(r) = judge(&card) else { return };
+    let s = shown(&r.expect("the choice and the conditional move lower"));
+    let (may, zone) = (s.find("May").expect("the choice"), s.rfind("Zone(Graveyard)"));
+    assert!(zone.is_some_and(|z| z > may), "{s}");
+}

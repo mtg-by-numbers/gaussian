@@ -106,6 +106,12 @@ impl Program for Guide {
     fn spell(&self, card: u16, _: u8) -> Option<Spell<'_>> {
         matches!(card, BEAR | FLASH | GREEN).then(|| self.spell(card))
     }
+    fn permit(&self, at: u16) -> Option<&gx_prog::side::Permit> {
+        permit::ROWS.get(usize::from(at))
+    }
+    fn permit_made(&self, _: u16, index: u8) -> Option<u16> {
+        Some(index.into())
+    }
     fn foretell_cost(&self, card: u16) -> Option<Pips> {
         (card == FLASH).then_some(ONE)
     }
@@ -212,6 +218,11 @@ impl World {
     }
 
     fn run_op(&mut self, seat: u8, op: &str) -> Result<(), ExecError> {
+        self.run_on(seat, 0, op)
+    }
+
+    /// [`World::run_op`] with the source `on`.
+    fn run_on(&mut self, seat: u8, on: u32, op: &str) -> Result<(), ExecError> {
         let mut ops = [Op::ZERO; 8];
         let len = assemble(&format!("{op}\nRET"), &mut ops).unwrap();
         let routine = Routine {
@@ -220,8 +231,10 @@ impl World {
         };
         let mut staged = [Event::ZERO; 64];
         let mut payload = [0u16; 16];
+        let mut ctx = Context::seats(seat, self.g.turn_plan.active);
+        ctx.slots[0] = on;
         let mut ex = Exec::new(
-            Context::seats(seat, self.g.turn_plan.active),
+            ctx,
             Work {
                 staged: &mut staged,
                 payload: &mut payload,
@@ -748,3 +761,5 @@ fn a_held_condition_asks_the_seats_tally() {
 mod face_down;
 #[path = "impulse/number.rs"]
 mod number;
+#[path = "impulse/permit.rs"]
+mod permit;

@@ -66,7 +66,7 @@ fn named(c: &Value) -> Option<(&str, &Value)> {
 
 /// The ability an effect over players gives one of them (CR 611.2a, 611.2c), by the reader of the
 /// printed one: a ban on casting, a rule about the player (maximum hand size, land plays) or a
-/// change of what spells cost. `None` for any other duration or player, which keeps its refusal.
+/// change of what spells cost, a permission to play cards. `None` for any other duration or player, which keeps its refusal.
 fn seat_ability(a: &Value) -> Option<Result<Effect, Refusal>> {
     use crate::lower::effects::{while_you_control_source, your_next_turn};
     let d = a.get("duration")?;
@@ -78,9 +78,18 @@ fn seat_ability(a: &Value) -> Option<Result<Effect, Refusal>> {
         _ => return None,
     };
     let affected = a.get("affected")?;
-    let [change] = a.get("changes")?.arr()? else {
-        return None;
-    };
+    let changes = a.get("changes")?;
+    let list = changes.arr()?;
+    // A turn's permission to cast from the controller's graveyard is a rule of the turn, which that
+    // reader makes; the cards that it reads keep their program.
+    if until == Duration::EndOfTurn
+        && let [one] = list
+        && let Some(("PlayPermission", p)) = super::only(args(one))
+        && affected.get("Players").and_then(subject) == Some(PlayerSet::One(PlayerRef::You))
+        && let Some(rule @ Ok(_)) = crate::lower::lanes::m1_t7::graveyard_set(a, p)
+    {
+        return Some(rule);
+    }
     let players = affected.get("Players")?;
     // An effect about one player gives that player the ability; one about the opponents or about
     // everyone gives it to the controller (CR 109.5).
@@ -89,13 +98,17 @@ fn seat_ability(a: &Value) -> Option<Result<Effect, Refusal>> {
         (None, Ok(PlayerSet::One(p))) => (p, PlayerSet::One(PlayerRef::You), you()),
         _ => return None,
     };
-    let ability = match ban::change(who, change) {
+    let ban = match list {
+        [one] => ban::change(who, one),
+        _ => None,
+    };
+    let ability = match ban {
         Some(r) => Ability::Replacement(r),
         None => {
             let x = Value::Obj(vec![
                 ("kind".into(), Value::Str("Ordinary".into())),
                 ("affected".into(), affected),
-                ("changes".into(), Value::Arr(vec![change.clone()])),
+                ("changes".into(), changes.clone()),
             ]);
             let read = super::ability(&x).or_else(|| crate::lower::costred::ability(&x))?;
             match read {
@@ -116,7 +129,7 @@ fn seat_ability(a: &Value) -> Option<Result<Effect, Refusal>> {
         return Some(Err(e));
     }
     // "Your" in the text of another player's ability would be read as theirs.
-    if seat != PlayerRef::You && names(change, "AbilityController") {
+    if seat != PlayerRef::You && names(changes, "AbilityController") {
         return Some(Err(crate::lower::shape("seat ability controller")));
     }
     Some(Ok(Effect::SeatAbility(Box::new(SeatAbility {
@@ -163,7 +176,10 @@ pub fn effect(k: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
             a.get("evaluation").and_then(Value::str),
             Some("Snapshot" | "LiveObjects")
         );
-    controllers(k, a).or_else(|| own.then(|| seat_ability(a)).flatten())
+    own.then(|| super::named::effect(a))
+        .flatten()
+        .or_else(|| controllers(k, a))
+        .or_else(|| own.then(|| seat_ability(a)).flatten())
 }
 
 /// A rule of the controller that a row of its own holds ([`Effect::TurnRule`]).

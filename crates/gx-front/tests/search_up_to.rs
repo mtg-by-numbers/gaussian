@@ -18,8 +18,13 @@ const TAPPED: &str = r#"{"kind":"CountObjects","args":{"kind":"Zone","args":{"ki
 
 /// What a spell of a search with this `count` word lowers to.
 fn lowered(count: &str, owner: &str) -> Result<Library, String> {
+    constrained("", count, owner)
+}
+
+/// [`lowered`] with the constraints `ks` on the choice.
+fn constrained(ks: &str, count: &str, owner: &str) -> Result<Library, String> {
     let choice = format!(
-        r#"{{"constraints":[],"count":{count},"filter":{{"kind":"Subtype","args":"Forest"}}}}"#
+        r#"{{"constraints":[{ks}],"count":{count},"filter":{{"kind":"Subtype","args":"Forest"}}}}"#
     );
     let body = format!(
         r#"{{"kind":"Effect","args":{{"result":0,"operation":{{"kind":"Search","args":{{"also":[],"choices":[{choice}],"either":false,"library_owner":{owner},"outside":false,"searcher":{YOU},"top":null}}}}}}}}"#
@@ -82,4 +87,28 @@ fn another_library_stays_refused() {
     let count = format!(r#"{{"UpTo":{X}}}"#);
     let other = r#"{"kind":"One","args":{"kind":"Opponent"}}"#;
     assert!(lowered(&count, other).is_err());
+}
+
+/// "With different names" is a counted search whatever its number is; beside another constraint, or
+/// with an exact number, it refuses (CR 201.2c, 701.23b).
+#[test]
+fn different_names_is_a_counted_search() {
+    let names = r#""DifferentNames""#;
+    let two = r#"{"kind":"Constant","args":2}"#;
+    for (n, want) in [(two, Value::Fixed(2)), (X, Value::X)] {
+        let Ok(Library::SearchUpTo { max, distinct, .. }) =
+            constrained(names, &format!(r#"{{"UpTo":{n}}}"#), YOU)
+        else {
+            panic!("not a counted search");
+        };
+        assert_eq!((max, distinct), (want, true));
+    }
+    let exact = format!(r#"{{"Exactly":{two}}}"#);
+    let up = format!(r#"{{"UpTo":{two}}}"#);
+    assert_eq!(
+        constrained(names, &exact, YOU).unwrap_err(),
+        "shape:search count"
+    );
+    let both = format!(r#"{names},"AtRandom""#);
+    assert!(constrained(&both, &up, YOU).is_err());
 }

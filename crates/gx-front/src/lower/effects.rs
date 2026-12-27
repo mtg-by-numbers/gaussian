@@ -12,7 +12,8 @@
 //! CR 613.4c, 611.2d), grants of the keywords `gx-ir` has (layer 6,
 //! CR 613.1f) and "the ability's controller gains control" (layer 2,
 //! CR 613.1b). A pump whose two amounts are the affected object's own power
-//! and toughness doubles it (`Change::Double`, CR 613.4c, 701.10a): the walk
+//! and toughness, a multiple of them or 0, doubles or triples it (`Change::Times`,
+//! CR 613.4c, 701.10a, 701.11a): the walk
 //! reads each object's value, so no single number carries it. Everything else
 //! refuses by its kind name: another duration
 //! (`Duration::*`), a live evaluation of any other set
@@ -24,19 +25,23 @@
 //!
 //! A `ChangeSpell` of one spell is the same effect on that spell ([`spell_change`]); of the next
 //! spell a player casts, only cascade or storm lowers (`mech::kw3::cast_grant`), and every other
-//! change refuses as `shape:next spell cast`.
+//! change refuses as `shape:next spell cast`. "It enters with more counters" is
+//! `super::counter::spell_enters_with`.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md), [06-layers.md](../../../../docs/hld/06-layers.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::filter::set;
+use super::filter::{number, set};
+use super::lanes::m1_thisway::with;
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::change::{Amount, Change};
 use gx_ir::continuous::{Continuous, Duration};
 use gx_ir::effect::{Effect, Recipient};
 use gx_ir::filter::{ObjRef, ObjSet, Prop};
+use gx_ir::flow::Cond;
 use gx_ir::keyword::Keyword;
 use gx_ir::rule::Rule;
+use gx_ir::value::{Cmp, Value as Num};
 
 /// The parser kinds this module has a case for (joined to `LOWERED`).
 pub const KINDS: [&str; 15] = [
@@ -99,10 +104,33 @@ fn mentions_affected(v: &Value) -> bool {
     }
 }
 
-/// A `Pump` of the affected object's own power and toughness (CR 613.4c,
-/// 701.10a): `Change::Double` when the two sides are that pairing in order, a
+/// How many times its `property` the affected object has once a pump by `v` is added: 1 for a
+/// pump by 0, 2 by that property itself (CR 701.10a), `n` + 1 by `n` times it (CR 701.11a).
+fn times(v: &Value, property: Prop) -> Option<u8> {
+    let own = |v: &Value| super::arith::own_property(v) == Some(property);
+    if own(v) {
+        return Some(2);
+    }
+    let fixed = |v: &Value| {
+        (kind(v) == Some("Constant"))
+            .then(|| args(v).int())
+            .flatten()
+    };
+    if fixed(v) == Some(0) {
+        return Some(1);
+    }
+    let [n, of] = args(v).arr()? else {
+        return None;
+    };
+    let n = u8::try_from(fixed(n)?).ok().filter(|&n| n > 0)?;
+    (kind(v) == Some("Multiply") && own(of)).then(|| n.checked_add(1))?
+}
+
+/// A `Pump` of the affected object by its own power and toughness (CR 613.4c,
+/// 701.10a, 701.11a): `Change::Times` when each side is its own amount or 0, a
 /// shape refusal when either side names `Affected` some other way, and `None`
-/// when neither does.
+/// when neither does. "Gets +X/+0, where X is its power" names the object another way: X
+/// is 0 for a negative power (CR 107.1b), which "double its power" doubles.
 ///
 /// `filter::obj_ref` still refuses `Affected` and must keep refusing it: the
 /// reference means "the object this effect affects" only here, where the walk
@@ -112,12 +140,15 @@ pub(super) fn pump_of_affected(
     power: &Value,
     toughness: &Value,
 ) -> Option<Result<Change, Refusal>> {
-    let own = super::arith::own_property;
-    if own(power) == Some(Prop::Power) && own(toughness) == Some(Prop::Toughness) {
-        return Some(Ok(Change::Double));
+    if !mentions_affected(power) && !mentions_affected(toughness) {
+        return None;
     }
-    (mentions_affected(power) || mentions_affected(toughness))
-        .then(|| Err(shape("pump of the affected object")))
+    let sides = times(power, Prop::Power).zip(times(toughness, Prop::Toughness));
+    Some(
+        sides
+            .map(|(power, toughness)| Change::Times { power, toughness })
+            .ok_or_else(|| shape("pump of the affected object")),
+    )
 }
 
 /// One `Change`.
@@ -459,6 +490,9 @@ pub(crate) fn spell_effect(a: &Value) -> Result<Effect, Refusal> {
     if let Some(e) = super::mech::kw3::cast_grant::next_spell(a) {
         return e;
     }
+    if let Some(e) = super::counter::spell_enters_with(a) {
+        return e;
+    }
     let since = crate::fields::mark();
     let made = spell_change(a).ok_or_else(|| shape("next spell cast"))?;
     let mut e = effect(&made)?;
@@ -601,6 +635,58 @@ fn chosen_gains(a: &Value) -> Option<Result<Effect, Refusal>> {
         };
         let to = super::filter::player_ref(to);
         Some(to.map(|p| Effect::GainControlThen(p, object, Vec::new())))
+    })
+}
+
+/// `Repeat { body, times }` of a `CreateContinuousEffect` until end of turn (CR 608.2c). The sizes add up and a keyword gained twice
+/// is one keyword (CR 613.4c, 702.19g), so it is one effect of `times` in each size of 1, and
+/// no effect at all when `times` is 0. Any other body refuses `shape:repeat`.
+pub(super) fn repeated(a: &Value) -> Result<Effect, Refusal> {
+    let (body, times) = (
+        a.get("body").unwrap_or(&Value::Null),
+        a.get("times").unwrap_or(&Value::Null),
+    );
+    let e = args(body);
+    if kind(body) != Some("CreateContinuousEffect")
+        || e.get("duration").and_then(Value::str) != Some("EndOfTurn")
+        || e.get("evaluation").and_then(Value::str) != Some("Snapshot")
+    {
+        return Err(shape("repeat"));
+    }
+    let size = |c: &Value, k: &str| -> Result<Value, Refusal> {
+        let n = args(c).get(k).unwrap_or(&Value::Null);
+        match args(n).int().filter(|_| kind(n) == Some("Constant")) {
+            Some(0) => Ok(n.clone()),
+            Some(1) => Ok(times.clone()),
+            _ => Err(shape("repeat")),
+        }
+    };
+    let changes = e.get("changes").and_then(Value::arr).unwrap_or(&[]);
+    let changes = changes.iter().map(|c| match kind(c) {
+        Some("GrantKeyword") => Ok(c.clone()),
+        Some("Pump") => {
+            let sized = with(args(c), "power", size(c, "power")?);
+            Ok(with(
+                c,
+                "args",
+                with(&sized, "toughness", size(c, "toughness")?),
+            ))
+        }
+        _ => Err(shape("repeat")),
+    });
+    let whole = with(e, "changes", Value::Arr(changes.collect::<Result<_, _>>()?));
+    let since = crate::fields::mark();
+    let once = effect(&whole)?;
+    crate::fields::read_rewritten(since, e, &whole);
+    let least = if crate::toggle::on("repeated-at-least-once") {
+        0
+    } else {
+        1
+    };
+    Ok(Effect::If {
+        cond: Cond::Compare(number(times)?, Cmp::Ge, Num::Fixed(least)),
+        then: vec![once],
+        otherwise: Vec::new(),
     })
 }
 

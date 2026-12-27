@@ -72,6 +72,10 @@ pub const PAIR_HEAD: u32 = 0xFF;
 /// basic land types; `n` is 5 and the picks must have a land type in common.
 pub const PAIR_SHARED: u32 = 0x800;
 
+/// The header bit of a search for cards with different names (CR 201.2c, 701.23b): one filter row
+/// follows, and no two picks share a name. Bit 16 is another search's.
+pub const HEAD_NAMES: u32 = 1 << 17;
+
 /// The header bits of a search of several zones (CR 701.23a, 701.23b): the header's `n` is 0 with
 /// one filter row, or a pair's filter count. No zone bit: the seat's library, as for a pair.
 pub mod zones_head {

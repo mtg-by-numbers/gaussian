@@ -29,7 +29,8 @@
 //! the monstrous flag of the object's facts word (701.37b, D-ARCH1), or, for
 //! `UNDESIGNATE`, `OBJ_SUSPECT` the end of suspect (701.60a), and
 //! `OBJ_RENOWNED` the renowned flag likewise (702.112b), and `DESIGNATE_LEAVES_EXILED`
-//! the flag that makes every move off the battlefield an exile (614.1a). Any other id
+//! the flag that makes every move off the battlefield an exile (614.1a). The codes of
+//! `gx_prog::enter::ENTERS_WITH` give a spell counters it enters with (614.1c). Any other id
 //! (goaded, detained: nothing stores them) ends the routine
 //! [`ExecError::Unsupported`].
 //!
@@ -51,7 +52,7 @@ use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::derive::{Buffer, Source};
 
-use super::super::{Exec, ExecError, SEAT_LIMIT, each, live, live_existing};
+use super::super::{Exec, ExecError, SEAT_LIMIT, amount, each, live, live_existing};
 use super::At;
 use crate::control::combat::require::{
     EXERT_LINK, OBJ_CONNIVED, OBJ_CREWED, OBJ_EXERT, OBJ_MONSTROUS, OBJ_PREPARED, OBJ_RENOWNED,
@@ -112,15 +113,9 @@ impl Exec<'_> {
             return Ok(());
         };
         match op {
-            Opcode::PhaseOut => {
+            Opcode::PhaseOut | Opcode::PhaseIn => {
                 if let Some(si) = live(g, x) {
-                    self.phase_with_attached(g, d, si, true, pc)?;
-                }
-                Ok(())
-            }
-            Opcode::PhaseIn => {
-                if let Some(si) = live(g, x) {
-                    self.phase_with_attached(g, d, si, false, pc)?;
+                    self.phase_with_attached(g, d, si, op == Opcode::PhaseOut, pc)?;
                 }
                 Ok(())
             }
@@ -141,6 +136,12 @@ impl Exec<'_> {
                 let Some(v) = self.val(at.routine, c, pc, op)? else {
                     return Ok(());
                 };
+                if x >= SEAT_LIMIT
+                    && op == Opcode::Designate
+                    && let Some(link) = gx_prog::enter::given_link(id)
+                {
+                    return self.enters_with(g, x, (link, v), pc);
+                }
                 if id > 0xff || v > 0xffff {
                     return Err(ExecError::Operand { pc, op });
                 }
@@ -661,7 +662,8 @@ impl Exec<'_> {
             return Ok(());
         }
         // Engine point (CR 614.1a, wrong): the "instead" is no source, so the permanent is not marked.
-        if des == gx_state::facts::id::UNEARTHED && gx_state::mutant::on("leaves-exiled-ignored") {
+        if des == gx_state::facts::id::UNEARTHED && gx_view::repl_index::rebound::instead_ignored()
+        {
             return Ok(());
         }
         let Some(si) = live_existing(g, obj) else {
@@ -683,6 +685,44 @@ impl Exec<'_> {
         };
         let k = if on { K::Designate } else { K::Undesignate };
         self.stage(Event::new(k, 0).with_a(target).with_c(u32::from(des)), pc)
+    }
+
+    /// `DESIGNATE obj, code, n` of a row of [`gx_prog::enter::ENTERS_WITH`] (CR 614.1c, 614.12):
+    /// the spell `obj` enters with `n` more of that row's counters, added to what earlier effects
+    /// gave it. An object that is no spell on the stack any more gets nothing (CR 608.2b); a sum
+    /// past 65,535 ends the routine by name.
+    fn enters_with<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        obj: u32,
+        (link, n): (u16, u32),
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        // CR 107.1b: less than none is none.
+        let n = amount(n);
+        let Some(si) = live(g, obj).filter(|_| n != 0) else {
+            return Ok(());
+        };
+        let r = g.regions();
+        if r.slots.get(si).is_none_or(|s| s.zone != zone::stack(r.n)) {
+            return Ok(());
+        }
+        // Engine point (CR 614.1c): wrong, a second effect replaces what the first gave.
+        let had = if gx_state::mutant::on("spell-given-counters-replaced") {
+            0
+        } else {
+            crate::act::entering::spell_fact::given(&r, obj)
+                .find(|(k, _)| k.link == link)
+                .map_or(0, |(_, n)| u32::from(n))
+        };
+        let Ok(sum) = u16::try_from(had.saturating_add(n)) else {
+            return Err(ExecError::Operand {
+                pc,
+                op: Opcode::Designate,
+            });
+        };
+        let b = u32::from(link) | u32::from(sum) << 16;
+        self.stage(Event::new(K::LinkSet, 0).with_a(obj).with_b(b), pc)
     }
 
     /// `DESIGNATE obj, OBJ_EXERT, seat` (CR 701.43, 701.43a): marks a live,

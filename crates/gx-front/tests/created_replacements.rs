@@ -567,7 +567,7 @@ fn counters_for_damage_of_one_kind_are_refused() {
             {{"amount":{{"kind":"Performed","args":1}},"kind":{{"PowerToughness":[1,1]}},
             "recipients":{{"kind":"Objects","args":{{"kind":"One","args":{{"kind":"Target",
             "args":{{"index":0,"slot":0}}}}}}}}}}]}}}},"result":4294967295}}}}]}},
-            "duration":"EndOfTurn","event":{{"Damage":{{"grouping":"SourceRecipient",
+            "duration":"EndOfTurn","event":{{"Damage":{{"grouping":"Recipient",
             "kind":{damage:?},"recipients":{{"Objects":{TARGET}}},"source_kind":"Any",
             "sources":{{"kind":"Any"}},"subject":"Recipient"}}}},"limit":"UntilExpired"}}}}"#
         ))

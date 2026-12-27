@@ -11,6 +11,7 @@ use super::{
     Match, Matches, TrigError, bits, carry, dmgtrig, group, last_removed, link, program, slot_of,
     subject, turn_no,
 };
+use crate::act::lki::BeforeRow;
 use gx_state::event::emit::kind_of;
 use gx_state::event::{EmitStore, Event, EventKind as K, bucket};
 use gx_state::store::d08_triggers::TrigEntry;
@@ -145,13 +146,43 @@ pub(super) fn event_seat<G: Source + ?Sized>(g: &G, ev: &Event) -> u8 {
 /// An event as observed: the row and its object (08 "Observe": `subject(E)`).
 pub(super) struct Seen<'a> {
     pub(super) ev: &'a Event,
-    /// The events of the batch after `ev`: their folds are already in the
-    /// seat tallies (CR 603.2, 119.9).
-    pub(super) later: &'a [Event],
+    /// The rows of the batch `ev` is one of ([`Seen::later`], [`Seen::earlier`]).
+    pub(super) rows: &'a [Event],
     pub(super) subject: u32,
     pub(super) from: u8, // `Match::from`
     /// The row's place in the batch (its `Matches::before` slot).
     pub(super) ri: usize,
+    /// The card a discard row discards (`BeforeRow::discarded`).
+    pub(super) card: u16,
+}
+
+impl<'a> Seen<'a> {
+    /// Row `ri` of `rows`, `ev`, with its object and its pre-batch record.
+    fn of(
+        (rows, ri, ev): (&'a [Event], usize, &'a Event),
+        subject: u32,
+        before: BeforeRow,
+    ) -> Self {
+        Seen {
+            ev,
+            rows,
+            subject,
+            from: before.zone(),
+            ri,
+            card: before.discarded(),
+        }
+    }
+
+    /// The events of the batch after `ev`: their folds are already in the
+    /// seat tallies (CR 603.2, 119.9).
+    pub(super) fn later(&self) -> &'a [Event] {
+        self.rows.get(self.ri + 1..).unwrap_or(&[])
+    }
+
+    /// The events of the batch before `ev`.
+    pub(super) fn earlier(&self) -> &'a [Event] {
+        self.rows.get(..self.ri).unwrap_or(&[])
+    }
 }
 
 /// Whether delayed entry `e`'s event names the object its record follows,
@@ -365,17 +396,12 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     let idx = trig_index::read(d).map_err(TrigError::Derive)?;
     let again = prog.has_trigger_again();
     for (ri, ev) in rows.iter().enumerate() {
-        let from = out.before().get(ri).map_or(zone::NONE, |b| b.zone());
+        let before = out.before().get(ri).copied().unwrap_or(BeforeRow::NONE);
+        let from = before.zone();
         let Some(c) = candidates(g, &idx, ev, from) else {
             continue;
         };
-        let at = Seen {
-            ev,
-            later: rows.get(ri + 1..).unwrap_or(&[]),
-            subject: subject_of(g, ev, back),
-            from,
-            ri,
-        };
+        let at = Seen::of((rows, ri, ev), subject_of(g, ev, back), before);
         for i in bits(&c) {
             let e = idx.entry(i);
             if (e.flags & flags::LOOK_BACK != 0) != back || passed_over(g, prog, ev, &e) {
@@ -454,7 +480,8 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
 }
 
 /// Pushes match `m` of entry `e` for each of its `times` occurrences (CR
-/// 603.2c), and with `again` once more for each additional trigger (CR 603.2d).
+/// 603.2c), and with `again` once more for each additional trigger (CR 603.2d). A cast row whose group
+/// is the spell's targets pushes those ([`group::push_targets`]).
 #[inline(always)]
 fn push_times<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     g: &mut G,
@@ -464,6 +491,12 @@ fn push_times<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     (m, times, again): (Match, u32, bool),
     out: &mut Matches,
 ) -> Result<(), TrigError> {
+    if e.flags & flags::GROUP != 0
+        && at.ev.kind == K::CastCommitted as u8
+        && group::is_of_targets(prog, e)
+    {
+        return group::push_targets(g, d, prog, (e, at), (m, again), out);
+    }
     for _ in 0..times {
         out.push(m)?;
         if again {

@@ -160,12 +160,16 @@ fn own_cast(x: &Value) -> Option<Result<Ability, Refusal>> {
         return None;
     }
     let spell = field(args(inner), "event").get("Spell")?;
-    if field(spell, "event").str() != Some("Cast")
-        || kind(field(spell, "spells")) != Some("SameObject")
-    {
+    // "This spell", alone or with where it was cast from ("from anywhere other than exile").
+    let spells = field(spell, "spells");
+    let own = match kind(spells) {
+        Some("AllOf") => (args(spells).arr()?.iter()).find(|f| kind(f) == Some("SameObject"))?,
+        _ => spells,
+    };
+    if field(spell, "event").str() != Some("Cast") || kind(own) != Some("SameObject") {
         return None;
     }
-    let src = args(field(spell, "spells"));
+    let src = args(own);
     if src.str() != Some("Source") && kind(src) != Some("Source") {
         return None;
     }

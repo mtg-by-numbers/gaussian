@@ -66,13 +66,14 @@
 //! when [`any`] saw none, and [`apply`] runs only when [`any`] found an entry.
 
 use exceptions::Exceptions;
-use gx_prog::filter::{self as pf, FilterCx};
+use gx_prog::enter::counted;
+use gx_prog::filter::FilterCx;
 use gx_prog::spell::Cond;
 use gx_state::event::emit::{enter_face, kind_of};
 use gx_state::event::{EmitStore, Event, EventKind as K, SEAT_NONE};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::{self, ObjRef};
-use gx_state::zone::{self, Cause, status};
+use gx_state::zone::{self, Cause};
 use gx_view::chars;
 use gx_view::derive::{Buffer, Program, PullCx, Source, ViewId};
 
@@ -98,7 +99,7 @@ mod remove_all;
 pub(crate) mod retype;
 mod room;
 mod spell_entry;
-mod spell_fact;
+pub(crate) mod spell_fact;
 pub(crate) mod stamps;
 pub(crate) mod turn;
 
@@ -117,7 +118,8 @@ impl Scan {
     const STRANDED: u8 = 2;
     /// Live unearthed permanent leaving battlefield to non-exile (CR 702.84a).
     const UNEARTH: u8 = 4;
-    /// Non-stranded move onto battlefield while grant gate is open (CR 614.1c).
+    /// Non-stranded move onto battlefield while grant gate is open, or of a spell given counters
+    /// to enter with (CR 614.1c).
     const GRANTS: u8 = 8;
     /// Aura entering battlefield with no `Attach` row (CR 303.4g, [`aura`]).
     const AURA: u8 = 16;
@@ -362,14 +364,16 @@ fn scan_move<G: EmitStore + ?Sized>(
     if is_departed_entry(ev, s, r.n, left) {
         return Scan::STRANDED;
     }
+    let (s, n) = (*s, r.n);
     // A move turned face down has no own entry (CR 708.2a) but still meets
     // entry grants as a face-down 2/2 creature (CR 614.1c, 614.12).
-    if grant {
+    // So does a spell that effects gave counters to enter with (CR 614.1c).
+    if grant || s.zone == zone::stack(n) && spell_fact::spell_given(g, ev) {
         return Scan::ENTRIES | Scan::GRANTS;
     }
     if seen & Scan::ENTRIES == 0
         && (prog.has_entries() || prog.has_turn_entries())
-        && own::entry_for(prog, events, ev, s, r.n).is_some()
+        && own::entry_for(prog, events, ev, &s, n).is_some()
         // Engine point (CR 708.3): a card put in face down still meets the
         // entry of its hidden front face.
         && (!turned_face_down(events, ev) || face_down_entry_kept())
@@ -528,8 +532,9 @@ where
 /// passing `c`'s filter (a graveyard its controller owns, or the
 /// battlefield), counted before the batch is written, so an object that enters
 /// from the graveyard or the hand that is counted is one of them, and in a
-/// count of the battlefield it never is; with `c.cmp` of `counted::MAX_POWER` the
-/// greatest power among them, 0 for none (CR 208.1). The
+/// count of the battlefield it never is; or the greatest power, the total toughness or the
+/// total mana value among them, on the one walk a condition counts by ([`counted`], CR 208.1, 202.3), 0 for none or less than 0
+/// (CR 107.1b). The amount is that times the number `c.cmp` holds. The
 /// controller is the one the object enters under (`own::counted_ctl`): the
 /// resolving spell's from the stack, the creator of a `Cause::Create` token,
 /// the seat an effect names, else the owner. Saturates at `u16::MAX`.
@@ -545,8 +550,12 @@ pub(super) fn counted_amount<G: EmitStore + Source + ?Sized>(
 where
     G::Derived: Buffer,
 {
+    let (kind, times) = counted::parts(c.cmp);
+    // Engine point: wrong, "two counters for each" puts one.
+    let once = gx_state::mutant::on("enter-counted-times-dropped");
+    let times = if once { 1 } else { u16::from(times) };
     if let Some(n) = spell_fact::read(g, c, si, ev) {
-        return Ok(n);
+        return Ok(n.saturating_mul(times));
     }
     pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
     let controller = own::counted_ctl(g, si, ev);
@@ -555,33 +564,20 @@ where
         ..FilterCx::EMPTY
     };
     let v = d.view();
-    let mut n = 0u32;
-    let r = g.regions();
-    for (i, s) in r.slots.iter().enumerate() {
-        if s.zone == zone::NONE || s.status & status::PHASED_OUT != 0 {
-            continue;
-        }
-        let Some(e) = chars::get(&v, i) else {
-            continue;
+    let mut n = 0i32;
+    crate::trigger::cond::each_passing(g, &v, pcx.prog, &c.filter, &cx, |i, e| {
+        n = match kind {
+            counted::MAX_POWER if !gx_state::mutant::on("enter-counted-max-is-count") => {
+                n.max(chars::power(&v, i).unwrap_or(0).into())
+            }
+            counted::SUM_TOUGHNESS => n + i32::from(chars::toughness(&v, i).unwrap_or(0)),
+            counted::SUM_MANA_VALUE => n + i32::from(e.mana_value),
+            _ => n + 1,
         };
-        let o = ObjRef {
-            slot: i as u16,
-            incarnation: s.incarnation,
-        }
-        .to_u32();
-        let mut cand = chars::candidate(pcx.prog, &e, o, &c.filter, Some(s));
-        crate::facts::fill_turn_history(&mut cand, &c.filter, &r, i);
-        if pf::test(&c.filter, &cand, &cx) {
-            n = if c.cmp == gx_prog::enter::counted::MAX_POWER
-                && !gx_state::mutant::on("enter-counted-max-is-count")
-            {
-                n.max(u32::try_from(chars::power(&v, i).unwrap_or(0)).unwrap_or(0))
-            } else {
-                n + 1
-            };
-        }
-    }
-    Ok(u16::try_from(n).unwrap_or(u16::MAX))
+    });
+    Ok(u16::try_from(n.max(0))
+        .unwrap_or(u16::MAX)
+        .saturating_mul(times))
 }
 
 /// Inserts one `AddCounters` row for object `me` at `at`, naming the seat

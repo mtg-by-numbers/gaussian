@@ -1,0 +1,41 @@
+# A real creature (Oracle id 03f04c2c-1036-497e-8b13-06c61b0b0ba6) exiles cards until a card that is
+# no land, which may be cast "this turn". In the next turn the card is still in exile and is not to
+# be cast any more, though its cost could be paid (CR 611.2a).
+scenario a-real-card-exiled-by-a-landfall-search-is-not-castable-in-the-next-turn
+cites 603.1
+source cr-rule 603.1
+seats 2
+format duel
+tag cast oracle library exile
+def "Stand-in S" oracle 03f04c2c-1036-497e-8b13-06c61b0b0ba6
+def "Quick Aid" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in S" as @s
+card p1 hand "Pale Field" as @drop
+card p1 battlefield "Pale Field" x 3
+card p1 library "Quick Aid" as @hit
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @drop
+p1 pass
+p2 pass
+
+[expect]
+castable-impulse @hit
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 upkeep
+
+[expect]
+zone @hit exile
+not-castable-impulse @hit

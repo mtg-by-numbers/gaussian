@@ -702,7 +702,10 @@ pub(super) fn targets_stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         resume_done(cx, f)?;
         return Ok(Flow::Continue);
     }
-    Ok(ask(seat))
+    match super::chosen_by(cx, f) {
+        Some(at) => super::chooser::asked(cx, at, seat).map(ask),
+        None => Ok(ask(seat)),
+    }
 }
 
 /// Answers the target at the cursor `DONE` unasked, as `cast::resume` would

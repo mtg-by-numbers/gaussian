@@ -185,7 +185,7 @@ fn invalid_poison_and_player_counter_shapes_refuse() {
     let k1 = r#"{"kind":"Constant","args":1}"#;
     assert_eq!(
         ability::effect(&put_counters(POISON, SRC_OBJ, k1)).unwrap_err(),
-        "shape:poison counter on object"
+        "shape:player counter on object"
     );
     assert_eq!(
         ability::effect(&put_counters(STUN, &players_rec(OPPS), k1)).unwrap_err(),

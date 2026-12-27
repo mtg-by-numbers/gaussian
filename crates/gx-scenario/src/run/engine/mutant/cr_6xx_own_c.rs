@@ -58,7 +58,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ForManaTriggerAnySeat,
         &["605.4"],
-        &["tapping-for-colourless-adds-one-more"],
+        &[
+            "tapping-for-colourless-adds-one-more",
+            "a-land-its-controller-taps-for-mana-adds-one-more-for-them-alone",
+        ],
     ),
     (
         M::ActivationPaidByActive,

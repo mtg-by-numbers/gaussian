@@ -91,9 +91,10 @@ pub mod cast_flag {
     /// 702.35a, 702.35b): the madness trigger's cast of the card it exiled
     /// (`trigger::madness`), cast-as mode `control::cast::origin::MADNESS`.
     pub const MADNESS: u16 = 128;
-    /// In no op: a `HIDDEN` that plays the card rather than casts it, so an option whose
-    /// face is a land counts while its controller has a land play left (CR
-    /// 305.2, 305.3, 712.9). Read by `control::resolve::begin_cast` alone.
+    /// "You may play it", not "cast it": an option whose face is a land counts while its
+    /// controller has a land play left (CR 305.2, 305.3, 712.9), which
+    /// `control::resolve::begin_cast` asks. With [`MAY`](Self::MAY) in a `CAST`; a `HIDDEN`
+    /// adds it itself.
     pub const PLAY: u16 = 512;
     /// The bit of `HIDDEN`'s link operand for "you may cast that card": it is not played,
     /// so an option whose face is a land never counts (CR 305.9, 601.1).
@@ -109,6 +110,9 @@ pub mod cast_flag {
     /// `c` is a filter in the routine's constants and no cap: only a face that passes it
     /// is cast ("a spell that shares a card type with it"; CR 601.3e, 709.3a, 715.3a).
     pub const FACE_FILTER: u16 = 8192;
+    /// "If that spell would be put into a graveyard, exile it instead" (CR 614.1a): the spell gets
+    /// `facts::id::INTO_EXILE` as its cast commits (`control::cast::origin::rebound`).
+    pub const INTO_EXILE: u16 = 16384;
     /// `ExecError::Cast`'s `face` when `MAY` asks `control::resolve::begin_cast`
     /// to filter `mode`'s mask to legally and affordably playable options
     /// (CR 601.2, 608.2g) and pose `YES`/`NO` only when at least one remains.
@@ -128,6 +132,8 @@ pub mod cast_flag {
     /// The `aux` bit of a `CAST` with `ONE | MAY` whose pick list (none allowed)
     /// was posed: the re-run casts the pick, or nothing, without asking again.
     pub const SET_ASKED: u32 = 0x400;
+    /// The `aux` bit of a `CAST` with [`INTO_EXILE`] while its `Cast` frame is above it.
+    pub const EXILES: u32 = 1 << 27;
 }
 
 /// Whether a face with card types `types` is one a `CAST` with `flags` may cast

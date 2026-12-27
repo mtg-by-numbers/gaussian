@@ -697,11 +697,9 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let live = cx.live_mask();
     let mut mask = 0u8;
     for k in 0..cx.seats().min(SEATS) {
-        let held =
-            cx.g.regions()
-                .seats
-                .get(k)
-                .is_some_and(|c| c.poison | c.rad | c.energy != 0);
+        let held = gx_state::event::counter::SEAT_KINDS
+            .iter()
+            .any(|&id| crate::exec::counters::seat_counter(cx.g, k, id) != 0);
         mask |= u8::from(held && has(live, k as u8)) << k;
     }
     let t = tail(cx.g, at);

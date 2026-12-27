@@ -1,0 +1,54 @@
+# Four seats. A creature card (Oracle id e853e2fb) may be returned from the graveyard only if an
+# opponent was dealt noncombat damage this turn. Combat damage with lifelink, damage to its own controller and lost life are none of it
+# (CR 120.2, 120.3a).
+scenario a-real-return-opens-after-noncombat-damage-and-not-after-combat-or-lost-life
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag activation history combat lifelink oracle multiplayer
+def "Spite Mage" oracle e853e2fb-f90d-4934-aa70-c8d3cdf12e56
+def "Leech Sloth" oracle 1c385880-3eea-45c8-8e89-330ad8ad92b1
+def "Slow Drain" oracle c82665b7-d011-4bdc-b4a2-eca5861b16d2
+
+[setup]
+card p1 graveyard "Spite Mage" as @mage
+card p1 battlefield "Leech Sloth" as @sloth
+card p1 hand "Slow Drain" as @drain
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @sloth p2
+p1 pass-to p1 main2
+p1 op DEAL_DAMAGE @sloth p1 1
+
+[expect]
+life p2 37
+
+[actions]
+p1 op ADD_MANA p1 270848
+p1 cast @drain
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op ADD_MANA p1 270848
+p1 op ADD_MANA p1 271104
+
+[expect]
+life p3 37
+not-offered activate @mage 0
+
+[actions]
+p1 op DEAL_DAMAGE @sloth p3 1
+
+[expect]
+offered activate @mage 0

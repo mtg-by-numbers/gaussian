@@ -40,6 +40,11 @@ const ALLOWED: &[(&str, &str, &str)] = &[
     ),
     (
         "gx-view/src/seat_view.rs",
+        "0x7FA0",
+        "mirror of link::PLAY_PERMIT (gx-view has no gx-core edge), pinned by public_links_are_the_registry_ids",
+    ),
+    (
+        "gx-view/src/seat_view.rs",
         "0x7F69",
         "mirror of link::HELD (gx-view has no gx-core edge), pinned by public_links_are_the_registry_ids",
     ),
@@ -70,6 +75,11 @@ const ALLOWED: &[(&str, &str, &str)] = &[
     ),
     (
         "gx-blob/src/redact.rs",
+        "0x7FA0",
+        "mirror of link::PLAY_PERMIT (gx-blob cannot import gx-core), equal to gx-view's list by the_blob_and_the_view_keep_the_same_public_links",
+    ),
+    (
+        "gx-blob/src/redact.rs",
         "0x7F69",
         "mirror of link::HELD (gx-blob cannot import gx-core), equal to gx-view's list by the_blob_and_the_view_keep_the_same_public_links",
     ),
@@ -77,6 +87,11 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "gx-prog/src/spell/cond_row.rs",
         "0x7E07",
         "mirror of link::ATTACKS_TURN (gx-compile has no gx-core edge), pinned by the test below",
+    ),
+    (
+        "gx-prog/src/spell/cond_row.rs",
+        "0x7E91",
+        "mirror of link::TARGETED_TURN (gx-compile has no gx-core edge), pinned by the test below",
     ),
     (
         "gx-blob/src/canon/rewrite.rs",
@@ -247,6 +262,21 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "0x7E0D",
         "mirror of marks::link::ENLISTED_BY: gx-blob is below gx-core \
          (gx-scenario tests/blob_link_tag.rs holds them equal)",
+    ),
+    (
+        "gx-prog/src/enter.rs",
+        "0x7FB2",
+        "the table of counters a spell is given to enter with, which marks::link::ENTERS_WITH_PLUS reads",
+    ),
+    (
+        "gx-prog/src/enter.rs",
+        "0x7FB3",
+        "the table of counters a spell is given to enter with, which marks::link::ENTERS_WITH_LOYALTY reads",
+    ),
+    (
+        "gx-prog/src/enter.rs",
+        "0x7FB4",
+        "the table of counters a spell is given to enter with, which marks::link::ENTERS_WITH_CHARGE reads",
     ),
     (
         "gx-prog/src/chosen.rs",
@@ -560,6 +590,10 @@ fn the_attack_count_id_gx_prog_restates_is_the_registry_id() {
         gx_prog::spell::ATTACKS_TURN,
         gx_core::marks::link::ATTACKS_TURN
     );
+    assert_eq!(
+        gx_prog::spell::TARGETED_TURN,
+        gx_core::marks::link::TARGETED_TURN
+    );
 }
 
 /// Engine ids the turn sweep frees with their object without being in
@@ -590,6 +624,7 @@ const NOT_SWEPT: &[(u16, &str)] = &[
     (link::HELD, "its delayed record frees it (trigger::held)"),
     (link::EXILE_PERMIT, "the exile permit sweep frees it"),
     (link::EXILE_HELD, "the exile permit sweep frees it"),
+    (link::PLAY_PERMIT, "the exile permit sweep frees it"),
     (link::EXERT, "the untap step frees it"),
     (
         link::SPLICE.0,
@@ -660,6 +695,7 @@ fn public_links_are_the_registry_ids() {
         link::WARPED,
         link::EXILE_PERMIT,
         link::EXILE_HELD,
+        link::PLAY_PERMIT,
         link::HELD,
     ];
     let mut got = PUBLIC_LINKS.to_vec();
@@ -674,6 +710,7 @@ fn public_links_are_the_registry_ids() {
             link::WARPED,
             link::EXILE_PERMIT,
             link::EXILE_HELD,
+            link::PLAY_PERMIT,
         ]
         .contains(&id);
         assert!(public || !permits, "{name} gives a permission blank");

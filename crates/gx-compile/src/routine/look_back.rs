@@ -12,6 +12,7 @@
 //! |---|---|---|
 //! | `Count(MovedWhere(k, f))`, `Sum` or `Most` of a mill's or discard's `Moved(k)`, an instruction that can move cards between | the ops of `mill_this_way::count` or `fold`, right after effect `k`'s `MOVE_SET`; the read is their register | 608.2i |
 //! | `Count(Moved(k))`, the size of the set a move, or a reveal, left (CR 701.20b), an instruction that can move cards between | `COUNT_SET` right after effect `k`; the read is its register | 608.2i, 400.7 |
+//! | `Count(MovedWhere(k, f))` of what a reveal left, `f` testing that the card is in the library | the ops at the read: a card put elsewhere since is not there (CR 701.20b) | 608.2c |
 //! | the same with nothing between that moves cards | the ops at the read, unchanged | 608.2c |
 //! | `Count(MovedWhere(k, f))` of the one permanent target `i` effect `k` moves, `f` testing more than a zone and not "card" | `TEST rR, #f, ri` right before the `MOVE_SET` (`f` without its zone); `COUNT_SET rN, sK, #0` and `MUL rR, rR, rN` right after it; the read is `rR` | 109.2, 608.2i, 614.1a |
 //! | the same of several permanents | refuses `compile:this way set` unless the front end lowered it to `MovedBefore` | 109.2 |
@@ -128,6 +129,7 @@ fn moves(e: &Effect) -> bool {
             | Effect::MayByElse(..)
             | Effect::ChooseOne(_)
             | Effect::ChooseAmong(_)
+            | Effect::ChooseAmongBy(..)
             | Effect::ForEachPlayer(_)
             | Effect::ForEachObject(_)
             | Effect::Intervening(_)
@@ -263,6 +265,21 @@ pub(super) fn arrived(tested: Vec<(Value, u8)>, set: u8, t: &mut Text<'_>) -> Re
     Ok(())
 }
 
+/// Whether `v` counts the cards `e` revealed that are in the library: a revealed card stays
+/// there (CR 701.20b) until something moves it, so this asks where it is as the read's
+/// instruction runs.
+fn asks_if_there(e: &Effect, v: &Value) -> bool {
+    let (true, Value::Count(s)) = (reveals(e), v) else {
+        return false;
+    };
+    let mut tests = Vec::new();
+    if let Some(f) = results::read(s).and_then(|r| r.filter) {
+        flatten(f, &mut tests);
+    }
+    !crate::toggle::on("shown-in-library-read-early")
+        && tests.contains(&Filter::Zone(Zone::Library))
+}
+
 /// Wrong compile (scenario mutant, CR 608.2i): the size `v` of a set is read as its instruction
 /// runs, so only the cards that have not moved on since are counted.
 fn size_read_late(v: &Value) -> bool {
@@ -299,7 +316,7 @@ pub(super) fn keep(
         if described && permanent_test(&v, i).is_some() {
             return Err(super::sacrifice::THIS_WAY.into());
         }
-        if !late || size_read_late(&v) {
+        if !late || size_read_late(&v) || asks_if_there(e, &v) {
             continue;
         }
         // A read by player is made for one seat at a time, so no register here holds it. In

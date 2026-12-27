@@ -17,6 +17,14 @@ use gx_front::lower::Lowered;
 use gx_prog::side::{self, Permit};
 use gx_view::ce::part::Program;
 
+const PERMIT: Permit = Permit {
+    until: side::until::END_OF_TURN,
+    cast_only: false,
+    price: side::price::OWN,
+    spells: None,
+    cond: gx_prog::spell::Cond::NONE,
+};
+
 #[test]
 fn a_row_is_found_by_its_key_and_two_rows_of_one_key_are_refused() {
     let (a, b, c) = (side::key(7, 1, 0), side::key(7, 0, 9), side::key(6, 255, 255));
@@ -87,7 +95,7 @@ fn a_made_filter_is_served_by_the_routine_that_makes_it() {
 fn a_printed_permission_and_a_made_one_of_the_same_number_are_two_rows() {
     let plain = card(vec![CardType::Creature], vec![]);
     let book = |rows: &[By]| {
-        let rows = rows.iter().map(|b| (*b, Permit {})).collect();
+        let rows = rows.iter().map(|b| (*b, PERMIT)).collect();
         RealBook::of(&[&plain, &plain]).expect("links").with_permits(rows).expect("the rows")
     };
     let none = book(&[]);
@@ -111,7 +119,7 @@ fn a_back_faces_permission_is_found_by_the_card_and_the_face() {
     let mut modal = card(vec![CardType::Creature], vec![]);
     modal.layout = Layout::Modal;
     modal.faces = vec![Card { types: vec![CardType::Enchantment], ..Card::default() }];
-    let rows = vec![(By::Printed(1, 0), Permit {}), (By::Printed(3, 0), Permit {})];
+    let rows = vec![(By::Printed(1, 0), PERMIT), (By::Printed(3, 0), PERMIT)];
     let book = RealBook::of(&[&modal, &plain]).expect("links").with_permits(rows).expect("the rows");
     assert_eq!((book.permit_printed(1, 0, 0), book.permit_printed(1, 1, 0)), (Some(0), Some(1)));
     assert_eq!((book.permit_printed(2, 0, 0), book.permit_printed(1, 1, 1)), (None, None));
@@ -121,7 +129,7 @@ fn a_back_faces_permission_is_found_by_the_card_and_the_face() {
 fn a_program_holds_as_many_permissions_as_an_index_names() {
     let plain = card(vec![CardType::Creature], vec![]);
     let book = |n: usize| {
-        let rows = (0..n).map(|i| (By::Made((i >> 8) as u16, i as u8), Permit {})).collect();
+        let rows = (0..n).map(|i| (By::Made((i >> 8) as u16, i as u8), PERMIT)).collect();
         RealBook::of(&[&plain]).expect("links").with_permits(rows).map(|b| b.permit_made(15, 255))
     };
     assert_eq!(book(side::PERMIT_ROWS), Ok(Some(4095)));

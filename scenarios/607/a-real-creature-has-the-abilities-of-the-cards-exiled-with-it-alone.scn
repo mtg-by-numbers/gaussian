@@ -1,0 +1,43 @@
+# Two of one creature: only the one whose own ability exiled the card has that card's abilities
+# (CR 607.2a).
+scenario a-real-creature-has-the-abilities-of-the-cards-exiled-with-it-alone
+cites 607.2a
+source cr-rule 607.2a
+seats 2
+format commander
+tag oracle
+def "Card A" oracle ea2cbf5a-2def-450b-9db8-40a5b6a604d0
+def "Card B" oracle 054c6250-ac96-42f6-931d-925761ab7764
+
+[setup]
+card p1 battlefield "Card A" as @one
+card p1 battlefield "Card A" as @two
+card p1 graveyard "Card B" as @worker
+mana p1 {8}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @one 1
+
+[actions]
+p1 activate @one ability 0 target @worker
+p1 pass
+p2 pass
+
+[expect]
+zone @worker exile
+offered activate @one 1
+not-offered activate @two 1
+
+[actions]
+p1 activate @one ability 1
+p1 pass
+p2 pass
+
+[expect]
+stats @one 3 6
+stats @two 1 4
+not-offered activate @one 1

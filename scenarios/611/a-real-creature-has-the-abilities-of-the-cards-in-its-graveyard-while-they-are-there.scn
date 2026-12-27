@@ -1,0 +1,47 @@
+# An Elf lord has the activated abilities of the Elf cards in its controller's graveyard: "this
+# creature" is then the lord. The ability is gone as soon as the card leaves (CR 611.3a), and an
+# Elf card in the other graveyard gives none.
+scenario a-real-creature-has-the-abilities-of-the-cards-in-its-graveyard-while-they-are-there
+cites 611.3a
+source cr-rule 611.3a
+seats 2
+format commander
+tag oracle
+def "Card A" oracle 4a5f76e7-40be-4b06-9935-4a3b2672e1c2
+def "Card B" oracle 00b3971b-5bf7-4a3f-9607-6265f9af9098
+def "Card C" oracle 5e1fd76b-46c8-41b5-87b3-e078f7a47535
+def "Card D" oracle 759e454e-ee8c-4b0e-9503-26e4c0a2a8f9
+
+[setup]
+card p1 battlefield "Card A" as @lord
+card p1 battlefield "Card B" as @eater
+card p1 graveyard "Card C" as @elf
+card p2 graveyard "Card D" as @theirs
+mana p1 {6}{B}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @lord 0
+not-offered activate @lord 1
+
+[actions]
+p1 activate @lord ability 0
+p1 pass
+p2 pass
+
+[expect]
+stats @lord 7 8
+offered activate @lord 0
+
+[actions]
+p1 activate @eater target @elf
+p1 pass
+p2 pass
+
+[expect]
+zone @elf exile
+stats @lord 7 8
+not-offered activate @lord 0

@@ -104,6 +104,8 @@ pub const MECHANICS: &[&str] = &[
     "Ascend",
     "Exploit",
     "Storied",
+    // Only as what a card in exile gains, `super::effect_on`; refused by name anywhere else.
+    "BasicSuspend",
 ];
 
 /// One `engine:mechanic <name>` refusal per mechanic name among a face's

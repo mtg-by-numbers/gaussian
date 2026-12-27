@@ -193,7 +193,7 @@ pub fn defender_count(v: &Value) -> Option<(TriggerEvent, Cond)> {
     }
     let sa = args(s);
     let (f, op, n) =
-        super::lanes::m1_l17::bound_player_count(field(sa, "binding"), field(sa, "condition"))
+        super::players::who::bound_player_count(field(sa, "binding"), field(sa, "condition"))
             .ok()??;
     Some((TriggerEvent::Attacks(src), Cond::DefenderCount(f, op, n)))
 }

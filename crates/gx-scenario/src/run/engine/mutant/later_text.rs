@@ -16,6 +16,8 @@ group! {
     LaterTextTwice,
     /// The choice that a spliced card's text asks is passed over (wrong, CR 702.47b).
     SplicedChoiceSkipped,
+    /// A copy of a spliced spell has none of the texts spliced onto it (wrong, CR 707.10).
+    CopyDropsSplicedTexts,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -23,6 +25,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::LaterTextLost, "later-text-lost"),
     (M::LaterTextTwice, "later-text-twice"),
     (M::SplicedChoiceSkipped, "spliced-choice-skipped"),
+    (M::CopyDropsSplicedTexts, "copy-drops-spliced-texts"),
 ];
 
 /// No point is rule-wide: it is claim-scoped to its scenarios.
@@ -51,6 +54,17 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
         "a-caster-leaves-at-the-question-of-their-spell-and-its-spliced-damage-is-dealt",
         "a-caster-leaves-at-the-question-of-their-spell-and-its-spliced-damage-kills-its-target",
     ],
+), (
+    M::CopyDropsSplicedTexts,
+    &["707.10"],
+    &[
+        "a-copy-of-a-spliced-spell-may-choose-a-new-target",
+        "a-copy-of-a-spliced-spell-may-choose-a-new-target-for-the-spliced-text-alone",
+        "a-copy-of-a-spliced-spell-does-both-texts-after-the-original-is-countered",
+        "a-copy-of-a-copy-of-a-spliced-spell-does-both-texts",
+        "a-spliced-spell-is-copied-for-each-other-creature-its-spliced-text-could-target",
+        "a-copy-of-a-spell-with-two-spliced-cards-does-them-in-the-chosen-order",
+    ],
 )];
 
 /// The module each engine point breaks.
@@ -58,4 +72,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LaterTextLost, "gx-core::control::resolve::later"),
     (M::LaterTextTwice, "gx-core::control::resolve::later"),
     (M::SplicedChoiceSkipped, "gx-core::exec::choice"),
+    (M::CopyDropsSplicedTexts, "gx-core::exec"),
 ];

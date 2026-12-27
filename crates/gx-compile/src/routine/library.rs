@@ -128,7 +128,9 @@ fn search(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal
     };
     // CR 702.124j: the name a "partner with" ability carries is read through the
     // source's pair (`Program::meld_pair`); any other name refuses as before.
-    let f = if !other && super::linked::partner::is_partner(filter) {
+    let f = if matches!(x, Library::SearchUpTo { distinct: true, .. }) {
+        pair::different_names(filter, other, c, t)?
+    } else if !other && super::linked::partner::is_partner(filter) {
         super::operand::filter_ref_partner(c, filter, t)?
     } else if other {
         zones::other(filter, c, t)?
@@ -304,11 +306,10 @@ fn dispatch(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refus
         Library::LookArrange { .. }
         | Library::RevealArrange { .. }
         | Library::LookOther { .. }
-        | Library::RevealArrangeCounters { .. } => {
-            super::m1p::look::arrange(x, c, t)?;
-        }
+        | Library::RevealArrangeCounters { .. } => super::m1p::look::arrange(x, c, t)?,
         Library::PutFoundOnTop(n) => super::m1p::look::found_on_top(*n, c, t)?,
         Library::RevealUntilRest { .. } => super::m1p::reveal::until_rest(x, c, t)?,
+        Library::ExileUntil { .. } => super::m1p::reveal::exile_until(x, c, t)?,
         Library::SplitFound {
             take,
             to,

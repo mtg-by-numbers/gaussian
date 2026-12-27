@@ -584,6 +584,7 @@ fn enchant(
             Relation::TargetPlayer(_)
             | Relation::DefendingPlayerOfSource
             | Relation::EventSubject
+            | Relation::NamedOpponent
             | Relation::OpponentSeat(_)
             | Relation::EnchantedPlayer
             | Relation::ControllerOf(_)

@@ -12,7 +12,7 @@
 //! reversed cast gives it back; a turn's end frees the row (CR 514.2); a source
 //! that left and came back is a new object with a new row (CR 400.7). Two
 //! sources give two uses, and the first whose use is unspent and whose filter
-//! passes the card spends it.
+//! passes the card spends it. A rule for any number of spells (`limited::ANY_NUMBER`) spends nothing.
 
 use core::mem::offset_of;
 
@@ -27,7 +27,8 @@ use gx_view::chars;
 use gx_view::derive::{Buffer, Program};
 
 use super::{
-    FREE_HAND, GRAVE_TYPE, Permits, TOP, TYPES, castable, down, gather, header_byte, passes, spent,
+    FREE_HAND, GRAVE_TYPE, Permits, Src, TOP, TYPES, castable, down, gather, header_byte, passes,
+    spent,
 };
 use crate::control::cast::{Listing, flag, operand};
 use crate::control::{Ctx, GameStore, StepError};
@@ -76,9 +77,10 @@ fn zone_of(z: u8, seat: u8) -> Option<(u8, u8)> {
     }
 }
 
-/// The source whose use is unspent and covers the card `(card, entry)` in the
-/// zone `zbits` names, cast `free` or not, and face down or not, now; with the
-/// row it would write.
+/// The source whose use is unspent, or that has any number of them, and covers the card
+/// `(card, entry)` in the zone `zbits` names, cast `free` or not, and face down or not, now; with the
+/// row it would write, `None` for a rule that counts no use. Such a rule comes first: the seat keeps
+/// the uses it has.
 fn pick<G: EmitStore>(
     (prog, g): (&dyn Program, &mut G),
     seat: u8,
@@ -86,11 +88,19 @@ fn pick<G: EmitStore>(
     (zbits, free, face_down): (u8, bool, bool),
     used: &[(ObjRef, u16)],
     p: &Permits,
-) -> Option<(ObjRef, u16)> {
+) -> Option<(ObjRef, Option<u16>)> {
     let mine = header_byte(g, offset_of!(SeatHeader, active)) == seat;
     // The wrong engine offers the cast on any turn.
     let any_turn = gx_state::mutant::on("limited-permit-any-turn");
-    p.of_kind(kind::PLAY_LIMITED).find_map(|s| {
+    // The wrong engine counts every cast as a use.
+    let counts =
+        |s: &Src| s.n & limited::ANY_NUMBER == 0 || gx_state::mutant::on("unlimited-permit-burned");
+    let sources = || p.of_kind(kind::PLAY_LIMITED);
+    let free_first = sources()
+        .filter(|s| !counts(s))
+        .chain(sources().filter(|s| counts(s)));
+    let mut it = free_first;
+    it.find_map(|s| {
         let row = used
             .iter()
             .find(|(o, _)| *o == s.obj)
@@ -98,13 +108,13 @@ fn pick<G: EmitStore>(
         let ok = s.n & limited::ZONE == zbits
             && (s.n & limited::FREE != 0) == free
             && (mine || any_turn || s.n & limited::YOUR_TURN == 0)
-            && row & bit(s.idx) == 0
+            && !(counts(s) && row & bit(s.idx) != 0)
             && if face_down {
                 down::covers(prog, g, seat, card, s)
             } else {
                 passes(prog, g, seat, card, entry, s)
             };
-        ok.then_some((s.obj, row | bit(s.idx)))
+        ok.then(|| (s.obj, counts(s).then_some(row | bit(s.idx))))
     })
 }
 
@@ -219,7 +229,7 @@ pub(super) fn burn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let used = spent(cx.g, &p);
     let free = mark & 1 != 0;
     let how = (zbits, free, mark & down::MARK != 0);
-    let Some((src, value)) = pick((prog, cx.g), seat, (card, entry), how, &used, &p) else {
+    let Some((src, Some(value))) = pick((prog, cx.g), seat, (card, entry), how, &used, &p) else {
         return Ok(());
     };
     let b = cx.batch()?;

@@ -1,0 +1,38 @@
+# p1's real sorcery (Oracle id 0ee9a743-c678-4a76-b106-53f57a84848d) needs two target permanents that share
+# a card type. A creature, a land and an artifact share none, so it can't be cast (CR 601.2c).
+# With a second creature on the battlefield there is a pair, and it is cast (CR 601.2a).
+scenario a-spell-for-two-targets-that-share-a-type-is-not-cast-without-such-a-pair
+cites 601.2a
+source cr-rule 601.2a
+seats 2
+format duel
+tag target oracle
+def "Fair Trade" oracle 0ee9a743-c678-4a76-b106-53f57a84848d
+def "Odd Trinket" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+def "Blue Land" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Fair Trade" as @k
+card p1 battlefield "Plain Bear" as @bear
+card p1 hand "Plain Bear" as @second
+card p2 battlefield "Blue Land" as @l2
+card p2 battlefield "Odd Trinket" as @trinket
+mana p1 {U}{U}{U}{U}{U}{U}{G}{G}
+autopay
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @k
+
+[actions]
+p1 cast @second
+p1 pass
+p2 pass
+p1 cast @k target @bear target @second
+
+[expect]
+zone @k stack

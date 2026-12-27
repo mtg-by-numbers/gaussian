@@ -100,11 +100,32 @@ pub(super) fn push<
     if !own_main {
         return true;
     }
-    let prog = cx.env.derive.prog;
-    let Some(mut spell) = prog.spell(card, 0) else {
+    free(cx, seat, (slot, card), sink, memo)
+}
+
+/// Pushes the cast of face 0 of `(slot, card)` without paying its mana cost, by a plotted card's
+/// own right or by a permission that says so ([`super::permit`]), when it is castable now: at its
+/// own timing, its additional costs paid, X 0 (CR 118.9, 118.9d, 107.3b); `false` when the sink
+/// is full.
+pub(super) fn free<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card): (u16, u16),
+    sink: &mut Sink,
+    memo: &mut Listing<MODS, FLEX>,
+) -> bool {
+    let Some(mut spell) = cx.env.derive.prog.spell(card, 0) else {
         return true;
     };
     spell.cost = [0; 8];
+    spell.x = 0;
     if !super::printed_testable(cx, seat, (slot, card), &spell, memo, false, 0).unwrap_or(false) {
         return true;
     }

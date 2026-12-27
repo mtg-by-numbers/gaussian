@@ -6,7 +6,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
-use super::super::RealBook;
+use super::super::{ABILITIES, RealBook, trigger_routine};
 use super::SideTable;
 use gx_compile::layout::Row;
 use gx_prog::side::{self, Permit};
@@ -84,7 +84,26 @@ impl RealBook {
     }
 }
 
-/// The rows of the table. No card has one yet.
-pub(super) fn rows(_: &[Row]) -> Vec<(By, Permit)> {
-    Vec::new()
+/// The rows of the table: permission `i` of each routine, numbered as `shield_row` numbers them.
+pub(super) fn rows(rows: &[Row]) -> Result<Vec<(By, Permit)>, String> {
+    let mut out = Vec::new();
+    let mut put = |routine: Option<u16>, made: &[Permit]| {
+        for (i, p) in made.iter().enumerate() {
+            let (Some(routine), Ok(i)) = (routine, u8::try_from(i)) else {
+                return Err(format!("no key for permission {i}"));
+            };
+            out.push((By::Made(routine, i), *p));
+        }
+        Ok(())
+    };
+    for (card, r) in (1u16..).zip(rows) {
+        put(Some(card), &r.permits)?;
+        for (i, a) in (0u16..).zip(&r.abilities) {
+            put(card.checked_mul(8).map(|c| ABILITIES + c + i), &a.permits)?;
+        }
+        for (i, t) in (0u8..).zip(&r.triggers) {
+            put(trigger_routine(card, i), &t.permits)?;
+        }
+    }
+    Ok(out)
 }

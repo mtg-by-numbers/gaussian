@@ -48,10 +48,12 @@ pub const LOWERED: &[&str] = &[
     "Operand::Vocabulary[Color/Green]",
     "Operand::Vocabulary[Color/Red]",
     "Operand::Vocabulary[Color/White]",
+    "Operation::BatchOptionalPayments",
     "Operation::DiscardObjects",
     "Operation::FlipCoin",
     "Operation::PlayersDo",
     "Operation::ReorderLibrary",
+    "Operation::Repeat",
     "Operation::Reveal",
     "Operation::RevealFromHand",
     "Operation::RevealUntil",
@@ -140,6 +142,7 @@ pub const LOWERED: &[&str] = &[
     "EventSpec::Batch",
     "EventSpec::FirstEachTurn",
     "EventSpec::NthEachTurn",
+    "NthCount::PerPlayer",
     "EventSpec::ClassLevel",
     "EventSpec::SagaChapter",
     // Lore counters (CR 122.1, 715.3), beside the lane's stun and page.
@@ -174,9 +177,13 @@ pub const LOWERED: &[&str] = &[
     // "Becomes the target of a spell or ability" (CR 115.1, 603.2), `TriggerEvent::BecomesTarget`.
     "EventSpec::BecomesTarget",
     "TargetingKind::SpellOrAbility",
+    "TargetingKind::Spell",
+    "TargetingKind::Ability",
     "ObjectRef::EventStackObject",
     "Operand::Term[SpellsAndAbilities/AnySpellOrAbility]",
     "Operand::Term[SpellsAndAbilities/ControlledByAPlayer]",
+    // A filter as the operand: "of a spell of that kind" (`TriggerEvent::BecomesTarget::of`).
+    "Operand::Filter",
     // "Is tapped for mana" (CR 106.12a), `TriggerEvent::TappedForMana`.
     "EventSpec::TappedForManaOf",
     "ObjectEvent::TappedForMana",
@@ -228,6 +235,8 @@ pub const LOWERED: &[&str] = &[
     "PlayerEvent::Sacrifices",
     // "Whenever you create a token" (CR 111.2, 603.2), `TriggerEvent::CreatesToken`.
     "PlayerEvent::CreatesToken",
+    // "Whenever you tap a land for mana" (CR 106.12a), `TriggerEvent::TappedForMana`.
+    "PlayerEvent::TapsForMana",
     // "Whenever you commit a crime" (CR 700.13), `TriggerEvent::CommitsCrime`.
     "PlayerEvent::CommitsCrime",
     // "Whenever you expend N" (CR 700.14), `TriggerEvent::Expends`.
@@ -318,7 +327,13 @@ pub const LOWERED: &[&str] = &[
     "PlayerRef::Target",
     "PlayerRef::ControllerOf",
     "PlayerRef::OwnerOf",
+    "PlayerRef::AsOf",
+    "Moment::ThisSpellCast",
     "PlayerRef::GiftedPlayer",
+    // `players::who`.
+    "Condition::ExistsPlayer",
+    "PlayerSet::Matching",
+    "ObjectFilter::Extreme",
     "PlayerRef::ActivePlayer",
     "PlayerRef::DefendingPlayerOf",
     "PlayerSet::One",
@@ -461,6 +476,7 @@ pub const LOWERED: &[&str] = &[
     "KeywordAction::RingTempts",
     "KeywordAction::Learn",
     "KeywordAction::Earthbend",
+    "KeywordAction::Awaken",
     "KeywordAction::Recruit",
     "KeywordAction::Endure",
     "KeywordAction::EmpowerJace",
@@ -550,6 +566,7 @@ pub const LOWERED: &[&str] = &[
     "Operation::MoveTopCard",
     "Operation::ExileLibraryUntil",
     "ExileLibraryStop::Matching",
+    "ExileLibraryStop::CumulativeAtLeast",
     "ObjectSet::ExileUntilMatches",
     "SelectionConstraint::CanMoveTo",
     // Said of a permanent as it is put onto the battlefield (CR 303.4f, 611.2c):
@@ -560,7 +577,7 @@ pub const LOWERED: &[&str] = &[
     "CostPart::Draw",
     // A set noted once and named by what follows (CR 608.2c): `lanes::note_objects`.
     "Operation::NoteObjects",
-    // What a permission to play gives the spell (CR 611.2c): `lanes::m1p_permit`.
+    // What a permission to play gives the spell (CR 611.2c): `player_rule::permit`.
     "Operand::Duration",
     "Operand::Term[SpellEffect/AddAbilityUntil]",
     // Counters on an object (CR 122.1), `counter::filter`; who blocks together, `rule`.
@@ -600,8 +617,15 @@ pub const LOWERED: &[&str] = &[
     "HistoryMeasure::TotalAmount",
     "HistoryWindow::ThisTurn",
     "HistoryWindow::LastTurn",
+    // A trigger too: `TriggerEvent::PlaysLand` (CR 305.1).
     "PlayerEvent::PlaysLand",
     "Condition::PlayerIsActive",
+    // `lower::effect_on`.
+    "Operation::EffectOn",
+    "EffectSubject::Objects",
+    "Operand::Term[ExiledCardEffect/AddAbility]",
+    "Operand::Term[ExiledCardEffect/AddAbilityIfItDoesntHaveIt]",
+    "Operand::Term[ExiledCardEffect/IsPlotted]",
     // `lower::result_set`.
     "ObjectSet::Affected",
     "ObjectFilter::InSet",
@@ -652,6 +676,19 @@ pub const LOWERED: &[&str] = &[
     "PlayerRule::GrantKeyword",
     "PlayerKeyword::Hexproof",
     "PlayerRule::RetainMana",
+    // A permission to play cards from a zone (CR 601.3, 401.5, 609.4b), `player_rule::permit`.
+    "CardPlayAction::PlayLand",
+    "PlayerRule::Visibility",
+    "PlayerRule::SpendManaAs",
+    "VisibilityAudience::AffectedPlayer",
+    "PlayerRef::Affected",
+    "PlayCost::Normal",
+    "ManaPayment::Spells",
+    "SpendAs::AnyColor",
+    "SpendAs::AnyType",
+    "PlayLimit::OnePerCardType",
+    "PlayLimit::EachTurn",
+    "TypeClass::Permanent",
     // What a player can't do, and a step they skip (CR 101.2, 119.7, 121.3, 601.3, 614.10).
     "PlayerRule::LimitPerTurn",
     "PlayerRule::Skip",

@@ -25,7 +25,7 @@
 //! value below [`SEAT_LIMIT`] is free to mean a seat (01, "Decisions").
 
 use gx_prog::op::{Arg, Ctx, Instr, Opcode};
-use gx_state::event::{EmitStore, Event, EventKind as K, counter};
+use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::{ChanceSource, Xoshiro256};
 use gx_state::store::{self, ObjRef};
@@ -447,13 +447,7 @@ impl<'w> Exec<'w> {
                 }
                 let n = if o < SEAT_LIMIT {
                     let s = Self::seat(g, o, pc, op)? as usize;
-                    let seat = g.regions().seats.get(s).ok_or(bad)?;
-                    match id as u8 {
-                        counter::POISON => seat.poison as u32,
-                        counter::RAD => seat.rad as u32,
-                        counter::ENERGY => seat.energy as u32,
-                        _ => 0,
-                    }
+                    counters::seat_counter(g, s, id as u8)
                 } else {
                     // CR 107.2: an object that no longer exists has no counters;
                     // CR 608.2h: its ability reads the count it last had, from
@@ -572,7 +566,7 @@ impl<'w> Exec<'w> {
             }
             // CR 701.6a, 113.7, 702.34a: `counter_op`.
             Opcode::Counter => {
-                self.counter_op::<J, L, G, C>(g, d, log, chance, (get!(a), a), pc)?
+                self.counter_op::<J, L, G, C>(g, d, log, chance, (get!(a), a, b), pc)?
             }
             Opcode::Mill => {
                 // CR 701.17a: the top N cards, one batch; fewer when the library is short (701.17b).

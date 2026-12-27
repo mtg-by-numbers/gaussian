@@ -1,0 +1,61 @@
+# A permanent exiles the top card of its controller's library: until their next turn, they may cast it if it's
+# an instant or sorcery spell (Oracle id 9c482f1d-08b4-4882-918c-448a556d3fbe). Four seats. The instant can be
+# cast in the turns of the others (CR 611.2a) for its own cost; when its controller's next turn begins it can't
+# be any more. The creature exiled by a second one never can (CR 601.3e).
+scenario a-real-permission-until-your-next-turn-covers-the-turns-between
+cites 304.1 611.1
+source cr-rule 304.1
+seats 4
+format commander
+tag activated exile cast duration oracle multiplayer
+def "Stand-in Tower" oracle 9c482f1d-08b4-4882-918c-448a556d3fbe
+def "Quick Thought" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Tide Flat" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Stand-in Tower" as @one
+card p1 battlefield "Stand-in Tower" as @two
+card p1 battlefield "Tide Flat" as @island
+card p1 library "Quick Thought" as @instant
+card p1 library "Moss Bear" as @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {U}{R}{2}{U}{R}{2}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @one ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @two ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @instant exile
+zone @bear exile
+castable-impulse @instant
+not-castable-impulse @bear
+
+[actions]
+p1 pass-to p4 upkeep
+p4 pass
+
+[expect]
+decision p1 priority
+castable-impulse @instant
+
+[actions]
+p1 pass-to p1 upkeep
+
+[expect]
+zone @instant exile
+not-castable-impulse @instant

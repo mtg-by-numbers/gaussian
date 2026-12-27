@@ -140,6 +140,8 @@ pub mod fills;
 /// The refusal of "that player controls" (the triggering event's player, CR
 /// 603.2) anywhere but a triggered ability's target.
 pub const EVENT_PLAYER_SITE: &str = "engine:event player site";
+/// The refusal of "they control" of the opponent who chooses a target, outside that target.
+pub const NAMED_OPPONENT_SITE: &str = "engine:named opponent site";
 
 /// The refusal of a filter that reads the object the source is attached to
 /// (CR 301.5) at a site that does not fill it.
@@ -248,6 +250,9 @@ fn relation_lit(owner: bool, r: Relation, neg: bool) -> Result<Lit, Refusal> {
         (true, Relation::EnchantedPlayer) => Err("engine:enchanted player owner".into()),
         (false, Relation::EventSubject) => Ok(Lit::Atom(atom::EVENT_PLAYER, op, 1)),
         (true, Relation::EventSubject) => Err(EVENT_PLAYER_SITE.into()),
+        // CR 601.2c: met by every permanent till an opponent is named.
+        (false, Relation::NamedOpponent) if !neg => Ok(Lit::Atom(atom::EVENT_PLAYER, cmp::GE, 1)),
+        (_, Relation::NamedOpponent) => Err(NAMED_OPPONENT_SITE.into()),
         (false, Relation::OpponentSeat(i)) => {
             Ok(Lit::Atom(atom::SEAT_OFFSET, op, i16::from(i) + 1))
         }
@@ -508,8 +513,13 @@ pub(super) fn literal(
         Filter::ExiledWith { link } => crate::routine::linked::exiled_with(*link)?,
         // CR 508.7a, 506.4: the creature was declared against the controller.
         Filter::AttackedControllerThisCombat => relation::attacked_you(neg),
-        // Handled by `turn_history_lit` and `state_lit` above.
-        Filter::Unblocked
+        // Handled by `turn_history_lit` and `state_lit` above, or no one literal.
+        Filter::Any
+        | Filter::AllOf(_)
+        | Filter::AnyOf(_)
+        | Filter::Not(_)
+        | Filter::AbilityOf(_)
+        | Filter::Unblocked
         | Filter::HadToAttack
         | Filter::Blocked
         | Filter::Goaded
@@ -582,8 +592,9 @@ pub(super) fn literal(
         Filter::Modified | Filter::Equipped | Filter::Enchanted | Filter::HasAttached(_) => {
             host::worn(f, neg)?
         }
-        Filter::SharesNameWith(o) => relation::shares_name(*o, neg, site)?,
-        Filter::SharesWith(p, o) => relation::shares_with(*p, *o, neg, site)?,
+        Filter::SharesNameWith(_) | Filter::SharesWith(..) | Filter::Alike { .. } => {
+            relation::shares(f, neg, site)?
+        }
         Filter::SharesColourAmong(a) => colour_among_lit(*a, neg),
         // CR 601.2a, 601.2f: the zone a spell is cast from, read only where a cost is set.
         Filter::CastFrom(z) if site == Site::SpellCost => {
@@ -597,13 +608,6 @@ pub(super) fn literal(
         | Filter::SingleTarget
         | Filter::OneSameTarget => cast_or_targets(f, neg, site)?,
         Filter::ArrivedThisTurn(from) => arrived::lit(*from, neg)?,
-        Filter::Any
-        | Filter::AllOf(_)
-        | Filter::AnyOf(_)
-        | Filter::Not(_)
-        | Filter::AbilityOf(_) => {
-            return Err("compile:filter literal".into());
-        }
     })
 }
 
@@ -710,6 +714,30 @@ fn unfilled(missing: u16) -> Option<&'static str> {
     None
 }
 
+/// Refuses what only the filter of a `target` may ask, anywhere else.
+fn of_a_target(pf: &pf::Filter, target: bool) -> Result<(), Refusal> {
+    // CR 601.2c: only the later target of a word compares with the word's first; the two
+    // share the context's cell with the event's object.
+    if pf.alike().is_some() && (!target || pf.reads_event_ref()) {
+        return Err("engine:filter targets alike".into());
+    }
+    if target {
+        return Ok(());
+    }
+    // CR 601.2c: only a target's chooser is a named opponent.
+    if pf.reads_named_opponent() {
+        return Err(NAMED_OPPONENT_SITE.into());
+    }
+    // CR 113.7: an ability's source is read where a target is judged and nowhere else.
+    if pf.reads_ability_source() {
+        return Err(stack::SITE.into());
+    }
+    if pf.reads_targets_of_stack() {
+        return Err(stack::TARGETS_SITE.into());
+    }
+    Ok(())
+}
+
 /// [`compile_with`] with `sx` holding what the caller computed beforehand
 /// (a routine's registers, CR 608.2h).
 pub(crate) fn compile_in(
@@ -763,13 +791,7 @@ pub(crate) fn compile_in(
     if missing & needs::TARGETS != 0 {
         return Err("engine:filter same object site".into());
     }
-    // CR 113.7: an ability's source is read where a target is judged and nowhere else.
-    if pf.reads_ability_source() && fills != fills::TARGET {
-        return Err(stack::SITE.into());
-    }
-    if pf.reads_targets_of_stack() && fills != fills::TARGET {
-        return Err(stack::TARGETS_SITE.into());
-    }
+    of_a_target(&pf, fills == fills::TARGET)?;
     // CR 702.33d: a trigger's row says itself which events are about a spell.
     if pf.reads_paid_option() && !sx.spell && fills != fills::TRIGGER {
         return Err(family::KICKED_SITE.into());

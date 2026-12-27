@@ -207,6 +207,7 @@ files! {
     index_ascii_fold = "index_ascii_fold.rs",
     index_fallback = "index_fallback.rs",
     ir_version = "ir_version.rs",
+    kept_moves = "kept_moves.rs",
     keyword_family_filter = "keyword_family_filter.rs",
     kicked_target = "kicked_target.rs",
     kicked_with = "kicked_with.rs",

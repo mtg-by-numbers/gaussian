@@ -294,10 +294,19 @@ fn effects_have_sacrifice_one(effects: &[Effect]) -> bool {
         Effect::May(v) | Effect::MayOnceEachTurn(v) | Effect::MayBy(_, v) => {
             effects_have_sacrifice_one(v)
         }
+        // The lists a player chooses among (CR 608.2d, 701.55a): the sacrifice of one, or the pick of
+        // a card to put down, that the count belongs to stands inside one of them.
+        Effect::ChooseAmong(lists) | Effect::ChooseAmongBy(_, lists) => {
+            lists.iter().any(|v| effects_have_sacrifice_one(v))
+        }
         Effect::ChooseOne(arms) | Effect::MayCast(arms) => {
             arms.iter().any(|v| effects_have_sacrifice_one(v))
         }
         Effect::ForEachPlayer(x) => effects_have_sacrifice_one(&x.body),
+        // A player's offer and what happens without it.
+        Effect::MayByElse(_, arms) => arms.iter().any(|v| effects_have_sacrifice_one(v)),
+        // An instruction whose moved objects are kept for a later read (CR 608.2c).
+        Effect::Kept(_, x) => effects_have_sacrifice_one(std::slice::from_ref(x)),
         Effect::Modal(m) => m.modes.iter().any(|(_, v)| effects_have_sacrifice_one(v)),
         Effect::ModalPick(p) => p
             .modal

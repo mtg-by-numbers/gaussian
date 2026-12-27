@@ -59,10 +59,11 @@ pub(crate) fn times<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     };
     let at = Seen {
         ev,
-        later: &[],
+        rows: &[],
         subject: ev.a,
         from: 0,
         ri: 0,
+        card: 0,
     };
     1 + extra(g, d, prog, &e, &at)
 }

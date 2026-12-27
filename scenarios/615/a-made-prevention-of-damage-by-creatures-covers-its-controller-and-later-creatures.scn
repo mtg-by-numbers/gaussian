@@ -7,6 +7,7 @@ source cr-rule 615.1
 seats 4
 format duel
 tag replace damage oracle
+def "Wide Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
 def "Still Air" oracle 35ba0e70-da7c-4ed9-b8ec-7dd5c5ce110e
 def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
 def "Tin Walker" oracle 2dfafd63-83fb-4783-8e12-30018680a905
@@ -14,7 +15,7 @@ def "Tin Walker" oracle 2dfafd63-83fb-4783-8e12-30018680a905
 [setup]
 card p1 hand "Still Air" as @air
 card p1 hand "Tin Walker" as @late
-card p1 battlefield "Plains" as @land
+card p1 battlefield "Wide Field" as @land
 card p2 battlefield "Moss Bear" as @foe
 card p3 battlefield "Moss Bear" as @other
 mana p1 {3}{W}

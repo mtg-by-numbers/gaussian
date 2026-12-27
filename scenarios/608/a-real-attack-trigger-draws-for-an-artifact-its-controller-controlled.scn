@@ -1,0 +1,32 @@
+# A real creature (Oracle id 2f2d75a0-d751-4c74-b357-8f92a992447f) destroys up to one target artifact as it attacks,
+# and its controller draws a card if they controlled that permanent (CR 608.2h). p1 chooses p1's own artifact.
+scenario a-real-attack-trigger-draws-for-an-artifact-its-controller-controlled
+cites 608.2h 508.1m
+source cr-rule 608.2h
+seats 2
+format duel
+tag draw destroy attack oracle
+def "Stand-in Sleuth" oracle 2f2d75a0-d751-4c74-b357-8f92a992447f
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Tin Idol" oracle bd9e416a-89b3-4912-be9b-49fce6a93dc9
+
+[setup]
+card p1 battlefield "Stand-in Sleuth" as @k
+card p1 battlefield "Tin Idol" as @own
+card p2 battlefield "Tin Idol" as @foe
+card p1 library "Moss Bear" x 5
+card p2 library "Moss Bear" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @k p2
+p1 choose target @own
+p1 pass
+p2 pass
+
+[expect]
+zone @own graveyard
+zone @foe battlefield
+count p1 library 4

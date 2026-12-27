@@ -93,13 +93,37 @@ pub(super) fn line(
     super::each_obj(s, alone, true, t, c, |o| op.replace("{o}", o))
 }
 
+/// Compiles `Counter(s, d)`: each spell countered goes to `d` (CR 701.6a, 614.6); the graveyard,
+/// where the rules put it, is not written.
+pub(super) fn counter(
+    s: &ObjSet,
+    d: Destination,
+    alone: bool,
+    c: &mut Compiled,
+    t: &mut super::Text<'_>,
+) -> Result<(), Refusal> {
+    let (to, _) = match d {
+        Destination::Graveyard => {
+            return super::each_obj(s, alone, true, t, c, |o| format!("COUNTER {o}"));
+        }
+        Destination::Exile | Destination::Hand => set_zone(d)?,
+        Destination::LibraryTop | Destination::LibraryBottom => {
+            c.library = true;
+            set_zone(d)?
+        }
+        _ => return Err("compile:counter destination".into()),
+    };
+    super::each_obj(s, alone, true, t, c, |o| format!("COUNTER {o}, #{to}"))
+}
+
 /// The routine text of a move to `d`, `{o}` standing for the moved object.
 pub(super) fn move_op(d: Destination, c: &mut Compiled) -> Result<String, Refusal> {
     Ok(match d {
         Destination::Exile => "EXILE {o}".into(),
         Destination::Hand => "MOVE {o}, #1, #0".into(),
         Destination::Graveyard => "MOVE {o}, #3, #0".into(),
-        Destination::LibraryTop => {
+        // One object alone has no order to pick.
+        Destination::LibraryTop | Destination::LibraryTopYourOrder => {
             c.library = true;
             "MOVE {o}, #0, #0".into()
         }
@@ -133,7 +157,7 @@ pub(super) fn set_zone(d: Destination) -> Result<(u16, u8), Refusal> {
         Destination::Exile => (5, 3),
         Destination::Hand => (1, 0),
         Destination::Graveyard => (3, 0),
-        Destination::LibraryTop => (0, 0),
+        Destination::LibraryTop | Destination::LibraryTopYourOrder => (0, 0),
         Destination::LibraryBottom => (256, 0),
         Destination::LibraryBottomRandom => (1024, 0),
         Destination::LibraryFromTop(_)
@@ -433,7 +457,8 @@ pub(super) const fn returns_to_battlefield(d: Destination) -> bool {
         | Destination::LibraryBottomRandom
         | Destination::LibraryFromTop(_)
         | Destination::LibraryShuffled
-        | Destination::LibraryTopOrBottom => false,
+        | Destination::LibraryTopOrBottom
+        | Destination::LibraryTopYourOrder => false,
         Destination::BattlefieldAttached(_) | Destination::BattlefieldYours => true,
     }
 }

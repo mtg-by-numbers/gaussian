@@ -86,4 +86,16 @@ pub enum Counter {
     // #7309 (appended)
     /// Rad (CR 122.1i): a player counter.
     Rad,
+    /// Experience (CR 122.1): a player counter with no rules meaning of its own.
+    Experience,
+}
+
+impl Counter {
+    /// Whether only a player has this kind (CR 122.1, 122.1f, 122.1g, 122.1i).
+    pub const fn on_player(self) -> bool {
+        matches!(
+            self,
+            Self::Poison | Self::Energy | Self::Rad | Self::Experience
+        )
+    }
 }

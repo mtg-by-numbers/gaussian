@@ -1,0 +1,64 @@
+# CR 700.5, 603.4: devotion to white and black counts the mana symbols that are white or black, once
+# each, among the permanents a player controls. Four of p1's enchantments (Oracle id 9eb427ab) have
+# eight: each triggers at p1's upkeep. The first ability makes its token; then one enchantment is
+# destroyed, six symbols are left, and the other three abilities do nothing.
+scenario a-real-devotion-of-seven-is-asked-again-for-each-ability-as-it-resolves
+cites 700.5
+source cr-rule 700.5
+seats 4
+format commander
+tag trigger intervening-if devotion token upkeep oracle multiplayer
+def "Blood Court" oracle 9eb427ab-1483-4c40-8cb2-fd463e1e5fe0
+
+[setup]
+card p1 battlefield "Blood Court" as @d
+card p1 battlefield "Blood Court" as @a
+card p1 battlefield "Blood Court" as @b
+card p1 battlefield "Blood Court" as @c
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 order 0
+p1 order 1
+p1 order 2
+
+[expect]
+count p1 stack 4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+count p1 stack 3
+
+[actions]
+p1 op DESTROY @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+count p1 stack 0

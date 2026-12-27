@@ -16,8 +16,9 @@
 use super::{args, kind};
 use crate::json::Value;
 use gx_ir::arith::Expr;
-use gx_ir::filter::{PlayerRef, PlayerSet};
+use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::flow::{Cond, Measure};
+use gx_ir::players::Seats;
 use gx_ir::value::{Cmp, Value as Num};
 
 /// The member `k` of `v`, or null.
@@ -73,7 +74,7 @@ pub fn compared(left: Num, op: Cmp, right: Num) -> Cond {
         _ => None,
     };
     let yours =
-        |m: &Measure| super::lanes::m1_l17::measure_of(left.clone()).is_ok_and(|mine| mine == *m);
+        |m: &Measure| super::players::who::measure_of(left.clone()).is_ok_and(|mine| mine == *m);
     match (op, theirs) {
         (Cmp::Gt, Some((false, m))) if yours(&m) => {
             // Mutant: an opponent with as much counts, or more.
@@ -85,8 +86,46 @@ pub fn compared(left: Num, op: Cmp, right: Num) -> Cond {
             Cond::Compare(Num::Expr(Box::new(measured)), Cmp::Ge, Num::Fixed(1))
         }
         (Cmp::Lt, Some((true, m))) if yours(&m) => Cond::OpponentHasMore(m),
-        _ => Cond::Compare(left, op, right),
+        _ => every_opponent_none(&left, op, &right).unwrap_or(Cond::Compare(left, op, right)),
     }
+}
+
+/// "Your opponents control no X": as many opponents as there are, each controlling none, is a count
+/// of what your opponents control (CR 102.3, 109.5), or `None` for any other comparison.
+fn every_opponent_none(left: &Num, op: Cmp, right: &Num) -> Option<Cond> {
+    let opponents = Expr::Players(PlayerSet::Opponents(PlayerRef::You));
+    let (Num::Expr(l), Cmp::Eq, Num::Expr(r)) = (left, op, right) else {
+        return None;
+    };
+    let Expr::PlayersWho(w) = &**l else {
+        return None;
+    };
+    let Cond::Not(some) = &w.cond else {
+        return None;
+    };
+    let Cond::Compare(Num::Count(s), Cmp::Ge, n @ Num::Fixed(1)) = &**some else {
+        return None;
+    };
+    let ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(all),
+    } = &**s
+    else {
+        return None;
+    };
+    let whose = Filter::Controller(Relation::Bound(w.binding));
+    let rest: Vec<Filter> = all.iter().filter(|f| **f != whose).cloned().collect();
+    if **r != opponents || w.seats != Seats::Opponents || rest.len() + 1 != all.len() {
+        return None;
+    }
+    let theirs = [rest, vec![Filter::Controller(Relation::Opponent)]].concat();
+    let set = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(theirs),
+    };
+    Some(Cond::Compare(Num::Count(Box::new(set)), Cmp::Lt, n.clone()))
 }
 
 /// Whether the filter `f` of an `ObjectMatches` test of the source is

@@ -1,0 +1,58 @@
+# CR 701.55a, 701.55b, 701.55d, 608.2d: at the beginning of combat a real creature (Oracle id
+# 07799012-7051-400e-adde-b54b41b80c70) has each opponent of its controller face a choice of two outcomes. Each of
+# them is asked in turn order, not the controller, and what one chose is done before the next is asked: the
+# second seat sacrifices, the third gives the controller a token and keeps its creature, and the fourth
+# chooses to sacrifice though it has nothing to sacrifice. Four seats.
+scenario a-real-villainous-choice-is-faced-by-each-opponent-in-turn
+cites 701.55b 701.55d
+source cr-rule 701.55b
+seats 4
+format commander
+tag choice trigger token sacrifice oracle multiplayer
+def "Tin Lord" oracle 07799012-7051-400e-adde-b54b41b80c70
+def "Small Imp" oracle 50608184-90d3-43d2-a221-deb186c78323
+
+[setup]
+card p1 battlefield "Tin Lord" as @e
+card p2 battlefield "Small Imp" as @k2
+card p3 battlefield "Small Imp" as @k3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+count p1 battlefield 1
+
+[actions]
+p2 choose 0
+p2 choose @k2
+
+[expect]
+zone @k2 graveyard
+decision p3 choose
+
+[actions]
+p3 choose 1
+
+[expect]
+zone @k3 battlefield
+count p1 battlefield 2
+decision p4 choose
+
+[actions]
+p4 choose 0
+
+[expect]
+count p1 battlefield 2
+count p4 battlefield 0

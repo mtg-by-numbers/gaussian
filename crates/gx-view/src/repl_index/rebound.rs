@@ -11,6 +11,10 @@
 //! and a mark on the card it makes there for the delayed upkeep trigger
 //! (`gx-core::replace::rider`, `trigger::madness`).
 //!
+//! Beside it, the entry of a spell whose cast said "if that spell would be put into a graveyard,
+//! exile it instead" (CR 614.1a; `facts::INTO_EXILE`): the same redirect with no trigger, however
+//! the spell leaves the stack for a graveyard, countered or resolved.
+//!
 //! Cost: one zone compare per slot rebuilt, and the program flag test only for a
 //! slot on the stack, while no card has rebound.
 
@@ -52,11 +56,66 @@ pub fn def() -> ReplDef {
     }
 }
 
+/// The entry of a spell exiled instead of being put into a graveyard (CR 614.1a).
+pub const fn into_exile_def() -> ReplDef {
+    ReplDef {
+        kind: EventKind::ZoneMove,
+        zq: 1 << ZoneClass::ToGraveyard as u16,
+        qualifier: super::qual::ANY,
+        class: class::OTHER,
+        flags: flags::RULES,
+        routine: routine::code(routine::REDIRECT, routine::ZONE_EXILE),
+        affected: filter::SELF,
+        source: filter::ANY,
+    }
+}
+
+/// Engine point (CR 614.1a): the "instead" a resolution or a cast wrote as a mark is not read.
+#[inline(always)]
+pub fn instead_ignored() -> bool {
+    gx_state::mutant::on("leaves-exiled-ignored")
+}
+
+/// Whether slot `si` holds a spell with [`into_exile_def`], not a copy or a token, which was not
+/// the card cast (CR 707.10).
+#[inline]
+fn into_exile(facts: &Facts<'_>, slot: &Slot, si: usize) -> bool {
+    slot.zone == zone::stack(facts.n)
+        && slot.status & (status::TOKEN | status::COPY) == 0
+        && facts
+            .slot_facts
+            .get(si)
+            .is_some_and(|w| gx_state::facts::get(*w, gx_state::facts::INTO_EXILE) != 0)
+        && !instead_ignored()
+}
+
+/// Whether slot `si` holds a spell with an entry of this file.
+#[inline]
+pub fn here(prog: &dyn Program, facts: &Facts<'_>, slot: &Slot, si: usize) -> bool {
+    slot.zone == zone::stack(facts.n) && own(prog, facts, slot, si).next().is_some()
+}
+
+/// The entries of this file that slot `si`'s spell has, in the order of the index.
+#[inline]
+pub fn own(
+    prog: &dyn Program,
+    facts: &Facts<'_>,
+    slot: &Slot,
+    si: usize,
+) -> impl Iterator<Item = ReplDef> {
+    [
+        rebounds(prog, facts, slot, si).then(def),
+        into_exile(facts, slot, si).then(into_exile_def),
+    ]
+    .into_iter()
+    .flatten()
+}
+
 /// Whether the slot `si` holds a rebound spell on the stack that was cast
 /// from its owner's hand (CR 702.88a), not a copy or a token (CR 707.10). The
 /// wrong engine (scoped point `ReboundIgnoresCastZone`) takes any cast zone.
 #[inline]
-pub fn here(prog: &dyn Program, facts: &Facts<'_>, slot: &Slot, si: usize) -> bool {
+fn rebounds(prog: &dyn Program, facts: &Facts<'_>, slot: &Slot, si: usize) -> bool {
     slot.zone == zone::stack(facts.n)
         && prog.has_rebound()
         && slot.status & (status::TOKEN | status::COPY) == 0
@@ -67,14 +126,20 @@ pub fn here(prog: &dyn Program, facts: &Facts<'_>, slot: &Slot, si: usize) -> bo
         })
 }
 
-/// Adds the rebound entry of the spell in slot `si`.
-pub(super) fn add(b: &mut Build<'_>, slot: &Slot, si: usize) -> Result<(), DeriveError> {
+/// Adds the entries of the spell in slot `si`.
+pub(super) fn add(
+    b: &mut Build<'_>,
+    (prog, facts): (&dyn Program, &Facts<'_>),
+    slot: &Slot,
+    si: usize,
+) -> Result<(), DeriveError> {
     let src = ObjRef {
         slot: si as u16,
         incarnation: slot.incarnation,
     }
     .to_u32();
-    let def = def();
-    let e = entry_of(&def, src, NIL);
-    b.add(&e, def.zq, Some(si))
+    for def in own(prog, facts, slot, si) {
+        b.add(&entry_of(&def, src, NIL), def.zq, Some(si))?;
+    }
+    Ok(())
 }

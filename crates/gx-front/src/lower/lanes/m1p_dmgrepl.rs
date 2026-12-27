@@ -37,6 +37,7 @@
 
 use super::{Answer, Hooks};
 use crate::json::Value;
+use crate::lower::dmgtrig::by_hit;
 use crate::lower::replace::{
     add_constant, damage_any, damage_change, prevents_all, prevents_up_to,
 };
@@ -127,10 +128,11 @@ const DAMAGE: &[&str] = &[
     "subject",
 ];
 
-/// Whether damage event `d` has the fixed members of every shape here.
-fn plain(d: &Value) -> bool {
+/// Whether damage event `d` has the fixed members of every shape here; `whole`, whether
+/// the change is of all the damage, as of [`by_hit`].
+fn plain(d: &Value, whole: bool) -> bool {
     keys(d, DAMAGE)
-        && field(d, "grouping").str() == Some("SourceRecipient")
+        && by_hit(d, whole)
         && field(d, "subject").str() == Some("Recipient")
 }
 
@@ -163,10 +165,11 @@ fn sources(d: &Value) -> Option<Filter> {
 /// One damage event with its change: the fixed shapes first, then the general
 /// arm for any filter the compile can name (CR 614.1a, 615.1).
 fn single(d: &Value, change: &Value) -> Option<Repl> {
-    if !plain(d) {
+    let redirected = change.get("RedirectDamage");
+    if !plain(d, redirected.is_some() || prevents_all(change)) {
         return None;
     }
-    if let Some(r) = change.get("RedirectDamage") {
+    if let Some(r) = redirected {
         return redirect(d, r);
     }
     fixed(d, change).or_else(|| general(d, change))
@@ -428,7 +431,7 @@ fn to_and_by(either: &Value, change: &Value) -> Option<Repl> {
         return None;
     }
     let (to, by) = (to.get("Damage")?, by.get("Damage")?);
-    if !plain(to) || !plain(by) || field(to, "kind") != field(by, "kind") {
+    if !plain(to, true) || !plain(by, true) || field(to, "kind") != field(by, "kind") {
         return None;
     }
     let kind = match field(to, "kind").str()? {

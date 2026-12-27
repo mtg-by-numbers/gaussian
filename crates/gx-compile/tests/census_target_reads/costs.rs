@@ -168,6 +168,12 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
             value(n, seen);
             filter(pick, seen);
         }
+        Library::ExileUntil { player, stop, .. } => {
+            player_ref(*player, seen);
+            if let gx_ir::library::ExileStop::Found(f) = stop {
+                filter(f, seen);
+            }
+        }
         Library::RevealUntilRest {
             player,
             filter: f,

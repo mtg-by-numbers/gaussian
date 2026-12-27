@@ -1,0 +1,80 @@
+# CR 614.1c, 614.12, 122.6: two permanents (Oracle ids 95dc1f55-9dad-4a35-ac5e-abc53d442ffb and
+# 4469ff35-54ec-4ff5-bc19-3808ae0f711b) each trigger on a creature spell of mana value 5: one gives it a
+# counter for what that value is above 4, the other one for each of the two colours paid. With the four it
+# has of its own that is one event of seven counters, which a third permanent doubles. Put back into the
+# hand and cast again for X = 0, it is another object and gets only what is given then (CR 400.7).
+# Four seats.
+scenario a-spell-enters-with-the-counters-of-each-ability-that-gave-it-some
+cites 614.1c
+source cr-rule 614.1c
+seats 4
+format commander
+tag replace counter trigger cast oracle multiplayer
+def "Herd Caller" oracle 95dc1f55-9dad-4a35-ac5e-abc53d442ffb
+def "Colour Weaver" oracle 4469ff35-54ec-4ff5-bc19-3808ae0f711b
+def "Twice Grower" oracle 28fe909b-06e0-424c-9f75-c824a25f5865
+def "Seedling" oracle 38517711-e570-4337-b269-addcf8bfdd74
+def "Wet Land" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Green Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Send Back" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+
+[setup]
+card p1 battlefield "Herd Caller"
+card p1 battlefield "Colour Weaver" counter +1/+1 1
+card p1 battlefield "Twice Grower"
+card p1 hand "Seedling" as @seed
+card p1 hand "Send Back" as @back
+card p1 battlefield "Wet Land" as @wet
+card p1 battlefield "Green Land" as @green
+mana p1 {R}{R}{R}{R}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @seed x 4
+p1 order 0
+
+[expect]
+count p1 stack 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @seed battlefield
+counter @seed +1/+1 14
+
+[actions]
+p1 cast @back target @seed pay @wet
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @seed x 0 pay @green
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @seed battlefield
+counter @seed +1/+1 2

@@ -12,6 +12,9 @@ use super::*;
 /// indices, activation limits). `tests/marks_registry.rs` requires every
 /// id in [`ALL`] to be classified here or in [`TAG_VALUED`].
 pub const NON_TAG_VALUED: &[u16] = &[
+    ENTERS_WITH_PLUS,
+    ENTERS_WITH_LOYALTY,
+    ENTERS_WITH_CHARGE,
     EXERT,
     SPLICE.0,
     SPLICE.0 + 1,
@@ -78,6 +81,7 @@ pub const NON_TAG_VALUED: &[u16] = &[
     READ_AHEAD,
     EXILE_PERMIT,
     EXILE_HELD,
+    PLAY_PERMIT,
     PERMIT_TYPES,
     TURN_RULE,
     GAME_RULE,
@@ -86,6 +90,7 @@ pub const NON_TAG_VALUED: &[u16] = &[
     MODES_GAME,
     MODES_TURN,
     ATTACKS_TURN,
+    TARGETED_TURN,
     RIOT,
     REVEAL,
     ENTER_PRICE,
@@ -93,6 +98,7 @@ pub const NON_TAG_VALUED: &[u16] = &[
     MADNESS,
     REPL_REFLEX,
     SUSPEND_HASTE,
+    GIVEN_SUSPEND,
     FORETOLD,
     PLOTTED,
     ALT_HASTE,

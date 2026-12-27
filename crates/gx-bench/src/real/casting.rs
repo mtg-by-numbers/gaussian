@@ -70,7 +70,10 @@ impl Castings {
             morph: (morph.clone(), morph.iter().any(Option::is_some)),
             foretell: (foretell.clone(), foretell.iter().any(Option::is_some)),
             plot: (plot.clone(), plot.iter().any(Option::is_some)),
-            suspend: (suspend.clone(), suspend.iter().any(Option::is_some)),
+            suspend: (
+                suspend.clone(),
+                suspend.iter().any(Option::is_some) || rows.iter().any(Row::gives_suspend),
+            ),
             legs: [
                 rows.iter().map(|r| r.plot_legs.clone()).collect(),
                 rows.iter().map(|r| r.suspend_legs.clone()).collect(),

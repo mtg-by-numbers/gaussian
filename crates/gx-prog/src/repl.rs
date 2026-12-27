@@ -136,8 +136,12 @@ pub mod routine {
     pub const ALL: u16 = 0xFFF;
     /// A [`PREVENT`] of all damage that also removes one +1/+1 counter (CR 615.5).
     pub const ALL_REMOVE_COUNTER: u16 = 0xFFE;
-    /// A [`PREVENT`] of all damage that also puts a +1/+1 counter per 1 damage (CR 615.5).
+    /// A [`PREVENT`] of all damage that also puts a +1/+1 counter for each 1 damage prevented (CR
+    /// 615.5): none for damage that can't be prevented.
     pub const ALL_PUT_COUNTERS: u16 = 0xFFD;
+    /// A [`PREVENT`] of all damage that also puts "that many" +1/+1 counters, whatever is prevented
+    /// of it ([`that_many`]).
+    pub const ALL_PUT_THAT_MANY: u16 = 0xFF8;
     /// A [`PREVENT`] of half the damage, rounded up (CR 615.1).
     pub const HALF_UP: u16 = 0xFFC;
     /// A [`PREVENT`] of all but `n` of the damage: `ALL_BUT | n`, `n` in `1..=0xFF` (CR 615.1).
@@ -169,6 +173,18 @@ pub mod routine {
     pub const TOKENS: u16 = 0xF00;
     /// Exclusive upper bound of the [`TOKENS`] rider range.
     pub const TOKENS_END: u16 = 0xF80;
+
+    /// Whether what follows prevention `id` counts the damage there was ("that many"), and so is
+    /// done for damage that can't be prevented too (CR 615.12). The others count the damage
+    /// "prevented this way", which is then none.
+    #[must_use]
+    pub const fn that_many(id: u16) -> bool {
+        let a = arg(id);
+        form(id) == PREVENT
+            && (matches!(a, ALL_PUT_THAT_MANY | ALL_REMOVE_THAT_MANY | ALL_EXILE_TOP)
+                || (a > ALL_MILL && a <= ALL_MILL + 9)
+                || (a > OPP_MILL && a < OPP_MILL + 10))
+    }
 
     /// [`ZONE_REPL`] argument: to the owner's library, then shuffle (CR 401.3, 701.24).
     pub const SHUFFLED: u16 = 0;
@@ -235,6 +251,7 @@ pub mod routine {
                     a,
                     ALL_REMOVE_COUNTER
                         | ALL_PUT_COUNTERS
+                        | ALL_PUT_THAT_MANY
                         | ALL_REMOVE_THAT_MANY
                         | ALL_GAIN_LIFE
                         | ALL_EXILE_TOP

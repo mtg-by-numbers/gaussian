@@ -1,0 +1,38 @@
+# CR 608.2h, 702.34a: a real sorcery (Oracle id b73e35b0) cast from the graveyard counts the cards
+# in its controller's graveyard as it resolves: three others are there, so each of its two tokens
+# gets one counter.
+scenario a-real-flashback-spell-gives-its-tokens-a-counter-for-every-three-cards
+cites 608.2h 702.34a
+source cr-rule 608.2h
+seats 4
+format commander
+tag token counter flashback graveyard oracle multiplayer
+def "Card A" oracle b73e35b0-b8c9-471a-bdff-f7dc8f453d7a
+def "Card B" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 graveyard "Card A" as @s
+card p1 graveyard "Card B" as @f0
+card p1 graveyard "Card B" as @f1
+card p1 graveyard "Card B" as @f2
+card p2 graveyard "Card B" as @of0
+mana p1 {U}{B}{C}{C}{C}{C}{C}{C}
+await @t "2/2"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s as flashback
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 2
+counter @t +1/+1 1
+zone @s exile

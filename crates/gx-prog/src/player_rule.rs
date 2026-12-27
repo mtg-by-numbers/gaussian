@@ -58,7 +58,7 @@ pub mod kind {
     /// no allowance of its own (CR 305.1, 305.2, 601.3).
     pub const PLAY_LANDS_FROM_GRAVE: u8 = 10;
 
-    /// The seat may cast one spell [`PlayerRule::filter`] passes each turn
+    /// The seat may cast one spell [`PlayerRule::filter`] passes each turn (or any number of them)
     /// from a zone, for its mana cost or for free; [`limited`] bits in `n`
     /// name the zone and the terms. The use is the source permanent's own
     /// (CR 118.9, 601.3, 514.2, 400.7).
@@ -204,6 +204,8 @@ pub mod limited {
     pub const HAND: u8 = 4;
     /// From the top card of the seat's library (CR 401.5).
     pub const TOP: u8 = 8;
+    /// Any number of times: a cast spends no use.
+    pub const ANY_NUMBER: u8 = 16;
     /// The graveyard: no zone bit.
     pub const GRAVE: u8 = 0;
     /// The zone bits.

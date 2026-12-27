@@ -32,8 +32,11 @@ pub mod kind {
     /// query code in `arg` (CR 601.2h, 105.4).
     pub const MANA_SPENT: u8 = 9;
     /// Counters on the scan's source of kind `arg` (`atom::ANY_COUNTER` for
-    /// every kind, CR 122.1, 608.2h).
+    /// every kind, CR 122.1, 608.2h); with `reg` [`YOU`], counters on its controller of the
+    /// seat kind `arg`.
     pub const COUNTERS_OF: u8 = 10;
+    /// The `reg` of a [`COUNTERS_OF`] that reads the scan's controller, not its source.
+    pub const YOU: u8 = 1;
 }
 
 /// One value operand of a filter: a [`kind`], and what the kind reads.

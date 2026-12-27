@@ -3,14 +3,17 @@
 //! One row `On::Damage`. The row's `seat` byte carries what a damage event adds to
 //! the player relation: the recipient class, the combat bit and which object the
 //! row's `this` and `filter` test ([`bits`]; `gx-core::trigger::dmgtrig` reads the
-//! same bits). Three object tests are expressible; any other pair of tests on the
-//! source and the recipient refuses `engine:damage object tests`.
+//! same bits). Three object tests are expressible; for any other pair of tests the row is about
+//! the source and the recipient's test is the row's condition ([`recipient_beside`]:
+//! `cond::BLOCK_PAIR_OTHER`), one trigger for each source and recipient
+//! (`engine:damage object tests` for damage grouped by either).
 //!
 //! | Source | Recipient | `this` and `filter` test | Bits |
 //! |---|---|---|---|
 //! | any test | players, anything, or any object | the source | none |
 //! | any | objects the filter accepts | the recipient | `ON_RECIPIENT` |
 //! | "this" | objects the filter accepts | the recipient | `ON_RECIPIENT`, `SRC_SELF` |
+//! | any other test | objects the filter accepts | the source | none, and the condition |
 //!
 //! Damage grouped by recipient (one trigger per recipient of a batch for every
 //! source that passes, CR 603.2, 510.2) sets [`this::PER_RECIPIENT`] on the row's
@@ -63,10 +66,29 @@ pub fn row(x: &DamageEvent) -> Result<(On, u8, &Filter), Refusal> {
         Some(f) if x.sources == Filter::Any => (bits::ON_RECIPIENT, f),
         Some(f) if x.sources == this => (bits::ON_RECIPIENT | bits::SRC_SELF, f),
         Some(f) if x.sources == attached => (bits::ON_RECIPIENT | bits::SRC_ATTACHED, f),
+        Some(_) if recipient_beside(x).is_some() => (0, &x.sources),
         Some(_) => return Err("engine:damage object tests".into()),
     };
     let combat = if x.combat_only { bits::COMBAT } else { 0 };
     Ok((On::Damage, rel | class | combat | extra, objects))
+}
+
+/// The test of the recipient a row about the source leaves to its condition (CR 603.2, 120.3):
+/// "whenever a creature you control deals damage to a planeswalker" tests both ends.
+/// `None` when the row's own bits and filter say it all, or when the damage is grouped.
+pub fn recipient_beside(x: &DamageEvent) -> Option<&Filter> {
+    let own = [ObjRef::Source, ObjRef::AttachedToSource].map(Filter::SameObject);
+    match &x.recipients {
+        Recipients::Objects(f)
+            if *f != Filter::Any
+                && x.per == Per::SourceRecipient
+                && x.sources != Filter::Any
+                && !own.contains(&x.sources) =>
+        {
+            Some(f)
+        }
+        _ => None,
+    }
 }
 
 /// The extra bits of a damage row's `this` byte: [`this::PER_RECIPIENT`] for

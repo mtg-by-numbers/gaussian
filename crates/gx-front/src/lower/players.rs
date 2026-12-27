@@ -39,6 +39,8 @@
 pub(crate) mod chosen;
 pub(super) mod dealt;
 pub(super) mod took;
+pub(super) mod who;
+pub(super) mod willing;
 mod word;
 
 use super::filter::{and, filter, player_ref};
@@ -54,7 +56,7 @@ use gx_ir::players::{ForEach, Seats};
 use gx_ir::value::{Cmp, Value as Num};
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "players/15";
+pub const VERSION: &str = "players/17";
 
 /// The effect a body instruction `i` of kind `ForEachPlayer` lowers to, or `None` for today's `Instruction::<kind>` refusal (`super::flow::instruction`).
 pub fn instruction(i: &Value) -> Option<Result<Effect, Refusal>> {
@@ -95,6 +97,11 @@ pub fn player(p: &Value) -> Option<Result<PlayerRef, Refusal>> {
         // no read gives: its defending player follows an attack that is moved.
         Some("EventSubject") if super::evsubj::opponent_attacked() => {
             Some(Err(shape("attacked player")))
+        }
+        // CR 109.5, 603.2: damage "to you" names one player more, the one who controls its source;
+        // the release writes both the same way, and the engine's event player is the damaged one.
+        Some("EventSubject") if super::dmgtrig::to_you() => {
+            Some(Err(shape("damage trigger names its player")))
         }
         Some("EventSubject") => Some(Ok(PlayerRef::EventSubject)),
         // CR 115.4, 608.2h: "that player or that permanent's controller" for a

@@ -19,15 +19,17 @@
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
 use super::Hooks;
+use super::m1_thisway::with;
 use crate::json::Value;
 use crate::lower::filter::{obj_ref, player_ref, set};
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::effect::Effect;
 use gx_ir::filter::{ObjRef, ObjSet, Zone};
 
-/// The parser kinds this lane lowers: none (the pair is accepted through
-/// `m1_t15`'s exemption, so a lone `ChooseObjects` still refuses).
-pub const KINDS: &[&str] = &[];
+/// The parser kinds this lane lowers: a test of the chosen host that the pair reads ([`hosts`]); in
+/// any other filter it still refuses. The pair itself is accepted through `m1_t15`'s exemption, so a
+/// lone `ChooseObjects` refuses.
+pub const KINDS: &[&str] = &["ObjectFilter::CouldBeEnchantedBy"];
 
 /// No hooks: the pair is asked from `lanes::m1_t15::pair`.
 pub const HOOKS: Hooks = Hooks::NONE;
@@ -76,13 +78,35 @@ fn matched(ins: &[Value], at: usize) -> Option<(&Value, &Value)> {
     .then_some((ca, what))
 }
 
+/// `objects` without the conjunct `CouldBeEnchantedBy(what)`: the choice of a host offers only what
+/// the attached object can be attached to (CR 303.4j, 701.3a). `None` when it has no such conjunct.
+fn hosts(objects: &Value, what: &Value) -> Option<Value> {
+    let zone = args(objects);
+    let filter = field(zone, "filter");
+    let all = args(filter).arr().filter(|_| kind(filter) == Some("AllOf"))?;
+    let said = |f: &Value| kind(f) == Some("CouldBeEnchantedBy") && args(f) == args(what);
+    let rest: Vec<Value> = all.iter().filter(|f| !said(f)).cloned().collect();
+    (rest.len() < all.len()).then(|| {
+        with(objects, "args", with(zone, "filter", with(filter, "args", Value::Arr(rest))))
+    })
+}
+
 /// The effect the pair at `ins[at]` lowers to, or `None` for any other
 /// instruction (CR 608.2d, 701.3a).
 pub(crate) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Refusal>)> {
     let (ca, what) = matched(ins, at)?;
     let lowered = || {
         let player = player_ref(field(ca, "player"))?;
-        let set = set(field(ca, "objects"))?;
+        let objects = field(ca, "objects");
+        let since = crate::fields::mark();
+        let set = match hosts(objects, what) {
+            Some(rest) => {
+                let s = set(&rest)?;
+                crate::fields::read_rewritten(since, objects, &rest);
+                s
+            }
+            None => set(objects)?,
+        };
         if !matches!(
             set,
             ObjSet::Zone {

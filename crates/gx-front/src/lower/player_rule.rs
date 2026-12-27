@@ -8,6 +8,7 @@
 //! | `PlayerRule::AdditionalLandPlays` `Exactly` a constant | `Rule::ExtraLands(n)` | 305.2 |
 //! | `PlayerRule::SpellTiming` `"Flash"` over a spell filter | `Change::FlashFor(filter)` | 601.3e, 702.8a |
 //! | `PlayerRule::GrantKeyword` `"Hexproof"` | `Rule::Hexproof` | 702.11c |
+//! | `PlayerRule::PlayPermission` over a zone, with `Visibility` and `SpendManaAs` | the play permissions ([`permit`]) | 601.3, 305.1, 401.5 |
 //! | `PlayerRule::RetainMana { colors }` | one `Change::RetainMana(colour)` per colour | 500.5, 106.4 |
 //!
 //! The subject must be this static's controller ("you",
@@ -24,6 +25,8 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 mod ban;
+pub(super) mod named;
+mod permit;
 mod skip;
 pub mod turn;
 
@@ -256,7 +259,10 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
     let changes = x.get("changes").and_then(Value::arr)?;
     // Ours only when some change is a player rule this family lowers: any
     // other static keeps today's refusal.
-    if !changes.iter().any(|c| owned(c).is_some()) {
+    if !changes
+        .iter()
+        .any(|c| owned(c).is_some() || permit::owned(c))
+    {
         return None;
     }
     Some((|| {
@@ -266,11 +272,13 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
             return Err(shape("player rule players"));
         }
         let who = who(x.get("affected").unwrap_or(&Value::Null))?;
-        let changes = changes
-            .iter()
+        let (permits, others): (Vec<_>, Vec<_>) = changes.iter().partition(|c| permit::owned(c));
+        let mut changes = others
+            .into_iter()
             .map(change)
             .collect::<Result<Vec<_>, _>>()?
             .concat();
+        changes.extend(permit::changes(permits.into_iter())?);
         Ok(Ability::Static(StaticAbility {
             scope: Scope::Players(who),
             changes,

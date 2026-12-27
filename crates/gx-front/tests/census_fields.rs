@@ -542,7 +542,7 @@ fn miller(eval: &str) -> FaceRec {
           "changes":[{"kind":"PlayerRule","args":{"PlayPermission":{"action":"Either",
             "cards":{"kind":"One","args":{"kind":"Result","args":{"index":0,"phase":"After","result":0}}},
             "cast_effects":null,"counter_payment":null,"filter":{"kind":"Any"},
-            "origins":["Graveyard"],"terms":null}}}],
+            "origins":["Exile","Graveyard"],"terms":null}}}],
           "duration":"EndOfTurn","evaluation":"EVAL","source":{"kind":"Source"}}},
           "result":4294967295}}]},
       "cost":{"parts":["TapSymbol"]},

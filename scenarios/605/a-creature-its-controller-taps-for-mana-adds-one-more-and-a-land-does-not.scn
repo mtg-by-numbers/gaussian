@@ -1,0 +1,33 @@
+# A creature (Oracle id 2b0afb89-0944-4861-b9c3-e909e2ac215e) adds {G} whenever its controller taps a creature for mana. A creature with
+# "{T}: Add {G}" makes {G}{G}; a land makes its own mana alone.
+scenario a-creature-its-controller-taps-for-mana-adds-one-more-and-a-land-does-not
+cites 605.1b
+source cr-rule 605.1b
+seats 2
+format duel
+tag mana trigger oracle
+def "Grove Friend" oracle 2b0afb89-0944-4861-b9c3-e909e2ac215e
+def "Leaf Elder" oracle 3f3b2c10-21f8-4e13-be83-4ef3fa36e123
+def "Lone Tree" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Grove Friend" as @r
+card p1 battlefield "Leaf Elder" as @a
+card p1 battlefield "Lone Tree" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @b
+
+[expect]
+pool p1 1
+
+[actions]
+p1 activate @a
+
+[expect]
+pool p1 3
+count p1 stack 0

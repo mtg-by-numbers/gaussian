@@ -166,8 +166,13 @@ fn every_code_active_and_negation_match_table() {
 fn every_walk_code_is_decided_in_scope() {
     for code in 0..=u8::MAX {
         if matches!(static_cond::gate(code).when, static_cond::When::Walk) {
+            // The first word of a life row is its form, not a type: at least 1 over the start.
+            let word = match code {
+                static_cond::LIFE_OVER_START => 0,
+                _ => types::ARTIFACT,
+            };
             assert_eq!(
-                power_with(1, code, (types::ARTIFACT, 1)),
+                power_with(1, code, (word, 1)),
                 1,
                 "walk code {code} fell through to holds"
             );

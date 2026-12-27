@@ -535,7 +535,7 @@ pub(super) fn list_with_lands<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         match (lands.peek(), fd.peek()) {
             (Some(ls), Some(fs)) if ls < fs => {
                 let _ = lands.pop();
-                if !land::push_slot(cx, faced, ls, sink) {
+                if !land::push_slot(cx, (seat, faced), ls, sink)? {
                     return Ok(());
                 }
             }
@@ -547,7 +547,7 @@ pub(super) fn list_with_lands<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             }
             (Some(ls), None) => {
                 let _ = lands.pop();
-                if !land::push_slot(cx, faced, ls, sink) {
+                if !land::push_slot(cx, (seat, faced), ls, sink)? {
                     return Ok(());
                 }
             }

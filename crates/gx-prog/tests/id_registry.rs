@@ -10,15 +10,11 @@ use gx_prog::enter::counted;
 use gx_prog::filter::{atom, needs};
 use gx_prog::spell::{cond, tally};
 
-/// The `pub const NAME: <ty>` lines of `src` at `indent`, up to the first line
-/// that starts a module at the same indent, minus the names in `skip`.
+/// The `pub const NAME: <ty>` lines of `src` at `indent`, minus the names in `skip`.
 fn consts(src: &str, indent: &str, ty: &str, skip: &[&str]) -> Vec<String> {
     let head = format!("{indent}pub const ");
     let mut out = Vec::new();
     for line in src.lines() {
-        if line.starts_with(&format!("{indent}pub mod ")) && indent.is_empty() {
-            break;
-        }
         if let Some(rest) = line.strip_prefix(&head) {
             if rest.starts_with("fn ") {
                 continue;
@@ -61,7 +57,9 @@ fn tally_ids_are_unique_listed_and_below_the_watches() {
         "ANY_OPPONENT",
     ];
     let skip = [&skip[..], &["YOUR_TURN", "ACT_HISTORY", "IDS"]].concat();
-    check("tally", tally::ALL, consts(src, "", "u16", &skip));
+    // The words after the first module are bits that stand beside an id.
+    let ids = src.split("\npub mod ").next().unwrap();
+    check("tally", tally::ALL, consts(ids, "", "u16", &skip));
     for &(id, name) in tally::ALL {
         assert!(
             id < tally::WATCH_FROM,
@@ -109,7 +107,12 @@ fn counted_kinds_are_unique_and_listed() {
     let src = include_str!("../src/enter.rs");
     let a = src.find("pub mod counted {").unwrap();
     let body = &src[a..a + src[a..].find("\n}\n").unwrap()];
-    check("counted", counted::ALL, consts(body, "    ", "u8", &[]));
+    // `KIND` is the mask of the kind.
+    check(
+        "counted",
+        counted::ALL,
+        consts(body, "    ", "u8", &["KIND"]),
+    );
 }
 
 #[test]

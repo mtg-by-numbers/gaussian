@@ -200,6 +200,10 @@ pub enum StaticCond {
         /// The least count.
         n: u8,
     },
+    // fam-numbers
+    /// Applies only while the static's controller has at most half the life they started
+    /// with, rounded down (CR 611.3a, 119.1, 103.4).
+    LifeAtMostHalfStart,
 }
 
 /// A static ability (CR 604.1): its scope, the changes it makes, and an
@@ -234,7 +238,7 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
         }
         Change::Rule(x) => x.key(),
         Change::PumpExpr { .. } => (5, 0, 0, None),
-        Change::Double => (6, 0, 0, None),
+        Change::Times { power, toughness } => (6, i32::from(*power), i32::from(*toughness), None),
         Change::FlashFor(_) => (8, 0, 0, None),
         Change::ProhibitGameEnd { win } => (9, i32::from(*win), 0, None),
         // The object reference holds no bits in the key, as the filters above.
@@ -279,10 +283,11 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
             from,
             free,
             your_turn,
+            any_number,
             ..
         } => (
             24,
-            i32::from(*free) | i32::from(*your_turn) << 1,
+            i32::from(*free) | i32::from(*your_turn) << 1 | i32::from(*any_number) << 2,
             match from {
                 crate::filter::Zone::Graveyard => 0,
                 crate::filter::Zone::Hand => 1,
@@ -297,6 +302,8 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
             (26, i32::from(*generic), i32::from(each.is_some()), None)
         }
         Change::NoDraws => (28, 0, 0, None),
+        // The set holds no bits in the key, as the filters above.
+        Change::GainActivatedOf(_) => (29, 0, 0, None),
     }
 }
 

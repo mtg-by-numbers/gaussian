@@ -41,7 +41,7 @@ zone @a exile
 zone @c exile
 
 [actions]
-p1 choose no
+p1 choose done
 
 [expect]
 decision p1 priority main1

@@ -1,0 +1,69 @@
+# Four seats. p1 names p3 for the target of a real spell (Oracle id
+# 23a60803-6b0f-48ee-aa3b-12a3c5fc62cf) and copies it with a real instant
+# (8f878efc-850f-43d2-a6fe-5ea8d1dd5afb). The choice of an opponent is copied (CR 707.10), so p1, who
+# chooses the copy's new target (707.10c), finds p3's creatures only.
+scenario a-copys-new-target-is-the-named-opponents-too
+cites 707.10c
+source cr-rule 707.10c
+seats 4
+format commander
+tag target copy oracle multiplayer
+def "Swayed Mind" oracle 23a60803-6b0f-48ee-aa3b-12a3c5fc62cf
+def "Copier" oracle 8f878efc-850f-43d2-a6fe-5ea8d1dd5afb
+def "Blue Land" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Swayed Mind" as @k
+card p1 hand "Copier" as @t
+card p1 battlefield "Blue Land" as @l0
+card p1 battlefield "Blue Land" as @l1
+card p2 battlefield "Plain Bear" as @two
+card p3 battlefield "Plain Bear" as @a
+card p3 battlefield "Plain Bear" as @b
+mana p1 {W}{W}{W}{W}{W}
+autopay
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @k
+p1 choose target p3
+p3 choose target @a
+p1 cast @t target @k
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered target @a
+offered target @b
+not-offered target @two
+not-offered choose p2
+
+[actions]
+p1 choose target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @b p1
+controller @a p3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @a p1
+controller @two p2

@@ -245,7 +245,7 @@ impl Instr {
             .enumerate()
         {
             let fits = match arg.mode() {
-                None => matches!(slot, Slot::None),
+                None => matches!(slot, Slot::None | Slot::ZoneOr),
                 Some(m) => slot.accepts(m),
             };
             if !fits {
@@ -277,7 +277,7 @@ impl Instr {
     ///
     /// The checks of the mode bits are one test of a bit worked out at compile
     /// time ([`FITS`]); an op that fails any check goes through
-    /// [`Instr::decode_slots`], which names what is wrong.
+    /// [`Instr::decode_slots`], which names what is wrong, or reads an empty [`Slot::ZoneOr`].
     #[inline]
     pub fn decode(op: Op) -> Result<Instr, DecodeError> {
         match Instr::decode_fit(op) {
@@ -335,6 +335,9 @@ impl Instr {
                 if mode != Mode::Reg || v != 0 {
                     return Err(DecodeError::Slot { operand, slot });
                 }
+                continue;
+            }
+            if matches!((slot, mode, v), (Slot::ZoneOr, Mode::Reg, 0)) {
                 continue;
             }
             if !slot.accepts(mode) {
@@ -395,10 +398,15 @@ pub const fn key_operand(kind: u8, once: bool, qualifier: u8) -> u16 {
 
 #[cfg(test)]
 mod tests {
-    use super::{Instr, Op};
+    use super::{Arg, Instr, Op, Slot};
+
+    fn empty_zone(i: &Instr) -> bool {
+        let mut at = i.args.iter().zip(i.op.info().slots);
+        at.any(|(a, s)| matches!((a, s), (Arg::None, Slot::ZoneOr)))
+    }
 
     /// The quick way takes exactly the ops the slot by slot way accepts, with
-    /// the same answer: no well-formed op is checked twice.
+    /// the same answer: no well-formed op is checked twice but one with an empty zone.
     #[test]
     fn the_quick_way_takes_every_well_formed_op() {
         let vals = [0u16, 1, 7, 8, u16::MAX];
@@ -416,7 +424,8 @@ mod tests {
                             c,
                         };
                         let quick = Instr::decode_fit(op);
-                        assert_eq!(quick, Instr::decode_slots(op).ok(), "{op:?}");
+                        let slow = Instr::decode_slots(op).ok();
+                        assert_eq!(quick, slow.filter(|i| !empty_zone(i)), "{op:?}");
                         taken += u32::from(quick.is_some());
                     }
                 }

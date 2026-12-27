@@ -29,7 +29,7 @@ mod view;
 
 pub(crate) use arms::source_cast_x;
 pub(crate) use view::{holds_view, holds_view_for};
-mod compare;
+pub(crate) mod compare;
 mod damage;
 mod distinct;
 mod nth;
@@ -44,7 +44,7 @@ use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
 use gx_view::ce::part::zone_bit;
 use gx_view::chars;
-use gx_view::derive::{Buffer, Program};
+use gx_view::derive::{Buffer, Program, Source};
 
 /// Whether seat `s` declared an attacker this turn (CR 508.1): its mask in
 /// the combat header's `attacked_seats`, which a creature put onto the
@@ -166,13 +166,8 @@ fn count_vs_seat<G: EmitStore + ?Sized>(
     wrong: bool,
 ) -> bool {
     let seat = if wrong { cx.controller } else { seat };
-    let theirs = FilterCx {
-        controller: seat,
-        ..*cx
-    };
-    let n = tally(g, v, prog, &c.filter, &theirs, false);
-    let m = tally(g, v, prog, &c.filter, cx, false);
-    compare_counts(n, c.cmp, m)
+    let by = compare::Measure::Count(&c.filter);
+    compare::seat_against(g, (v, prog), by, cx, (seat, cx.controller), (c.cmp, 0))
 }
 
 /// Whether [`cond::COUNT_VS_COUNTERS`] holds (CR 603.4, 122.1): the objects
@@ -185,7 +180,7 @@ fn count_vs_counters<G: EmitStore + ?Sized>(
     c: &Cond,
     cx: &FilterCx,
 ) -> bool {
-    let n = tally(g, v, prog, &c.filter, cx, false);
+    let n = tally(g, v, prog, &c.filter, cx, None);
     let r = g.regions();
     let held = gx_state::store::resolve(r.slots, ObjRef::from_u32(cx.source))
         .and_then(|si| r.slots.get(usize::from(si)))
@@ -272,15 +267,25 @@ fn subject_count<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, id: u8) -> i32 {
     i32::try_from(n).unwrap_or(i32::MAX)
 }
 
-/// CR 603.4, 726.2: whether the controller `ctl` is the monarch, their own
-/// designation bit. Engine point: the test always holds.
-pub(super) fn monarch_row<G: EmitStore + ?Sized>(g: &mut G, ctl: u8) -> bool {
+/// CR 603.4, 726.2: whether the monarch is one of the players `c` names: the
+/// controller `ctl`, some player, or some opponent of `ctl`; negated by `cmp`
+/// ("if there is no monarch"). Engine points: the test always holds, and the
+/// controller alone is asked.
+pub(super) fn monarch_row<G: EmitStore + ?Sized>(g: &mut G, c: &Cond, ctl: u8) -> bool {
+    use gx_prog::spell::cond::monarch;
     let bit = 1u8 << gx_state::event::designation::MONARCH;
-    gx_state::mutant::on("monarch-trigger-cond-ignored")
-        || g.regions()
-            .seats
-            .get(usize::from(ctl))
-            .is_some_and(|s| s.designations & bit != 0)
+    let mine = usize::from(ctl);
+    let alone = c.value == monarch::YOU || gx_state::mutant::on("monarch-trigger-cond-reads-you");
+    let mut seats = g.regions().seats.iter().enumerate();
+    let is = seats.any(|(s, x)| {
+        let asked = if alone {
+            s == mine
+        } else {
+            c.value == monarch::ANY || s != mine
+        };
+        asked && x.designations & bit != 0
+    });
+    gx_state::mutant::on("monarch-trigger-cond-ignored") || is != (c.cmp != 0)
 }
 
 /// CR 702.131c, 702.131d, 603.4: whether seat `ctl` has the city's blessing.
@@ -341,8 +346,8 @@ fn kicked<G: EmitStore + ?Sized>(g: &mut G, source: u32, value: i16) -> bool {
 }
 
 /// The objects in any zone passing `f` (phased-out permanents excepted, CR
-/// 702.26b), read on their `chars` entries: their number, or with `power`
-/// their total power, each as it is (a noncreature has none, CR 208.1,
+/// 702.26b), read on their `chars` entries: their number, or with `size`
+/// their total power (`true`: toughness), each as it is (a noncreature has none, CR 208.1,
 /// 208.3; "creatures you control have total power 8 or greater").
 pub(super) fn tally<G: EmitStore + ?Sized>(
     g: &mut G,
@@ -350,14 +355,14 @@ pub(super) fn tally<G: EmitStore + ?Sized>(
     prog: &dyn Program,
     f: &pf::Filter,
     cx: &FilterCx,
-    power: bool,
+    size: Option<bool>,
 ) -> i32 {
     let mut n = 0i32;
     each_passing(g, v, prog, f, cx, |si, _| {
-        n += if power {
-            i32::from(chars::power(v, si).unwrap_or(0))
-        } else {
-            1
+        n += match size {
+            None => 1,
+            Some(true) => i32::from(chars::toughness(v, si).unwrap_or(0)),
+            Some(false) => i32::from(chars::power(v, si).unwrap_or(0)),
         };
     });
     n
@@ -365,7 +370,7 @@ pub(super) fn tally<G: EmitStore + ?Sized>(
 
 /// Calls `on` with the slot and the entry of each object [`tally`] counts, in slot order.
 #[inline(always)]
-fn each_passing<G: EmitStore + ?Sized>(
+pub(crate) fn each_passing<G: EmitStore + ?Sized>(
     g: &mut G,
     v: &gx_view::derive::View<'_>,
     prog: &dyn Program,
@@ -579,16 +584,22 @@ pub(super) fn life<G: EmitStore + ?Sized>(
     ev: Option<&Event>,
 ) -> bool {
     let seat = match c.kind {
-        cond::LIFE => ctl,
+        cond::LIFE | cond::LIFE_OVER_START => ctl,
         _ => match event_seat(g, v, ev) {
             Some(s) => s,
             None => return false,
         },
     };
-    g.regions()
-        .seats
+    let r = g.regions();
+    let start = match c.kind {
+        cond::LIFE_OVER_START => {
+            gx_view::derive::start_life(r.seat_facts, usize::from(seat)).unwrap_or(0)
+        }
+        _ => 0,
+    };
+    r.seats
         .get(usize::from(seat))
-        .is_some_and(|s| compare(s.life, c.cmp, c.value))
+        .is_some_and(|s| compare(s.life - start, c.cmp, c.value))
 }
 
 /// Whether the object `source` chose the word `value` as it entered
@@ -618,8 +629,8 @@ fn chosen_word<G: EmitStore + ?Sized>(g: &mut G, source: u32, value: i16) -> boo
 
 /// Whether the other object of `e`'s pair passes `c`'s filter (CR 603.2): the blocker (`a`,
 /// value 1, for a "becomes blocked by" row) or the attacker (`b`, value 0) of a
-/// block (CR 509.3a, 509.3d), the source of damage for a row about its recipient, the
-/// creature sacrificed to an exploit (`b`, read before the batch; CR 702.110b).
+/// block (CR 509.3a, 509.3d), the source of damage for a row about its recipient or the
+/// recipient for a row about its source, the creature sacrificed to an exploit (`b`, read before the batch; CR 702.110b).
 fn pair_other<G: EmitStore + ?Sized>(
     (g, v, prog): (&mut G, &gx_view::derive::View<'_>, &dyn Program),
     (c, cx): (&Cond, &FilterCx),
@@ -633,8 +644,8 @@ fn pair_other<G: EmitStore + ?Sized>(
         return gx_state::mutant::on("exploited-other-ignored")
             || obj_matches((g, v, prog), (if own { e.a } else { e.b }, f, cx), false);
     }
-    if c.value == cond::PAIR_DAMAGE_SOURCE {
-        return super::dmgtrig::source_ok(g, v, prog, (f, cx), e);
+    if !(0..=1).contains(&c.value) {
+        return super::dmgtrig::other_ok((g, v, prog), (f, cx), e, c.value);
     }
     let own = gx_state::mutant::on("block-pair-other-reads-own");
     let other = if (c.value == 1) != own { e.a } else { e.b };
@@ -676,8 +687,94 @@ fn event_count<G: EmitStore + ?Sized>(
 ) -> bool {
     event_seat(g, v, ev).is_some_and(|s| {
         cx.controller = s;
-        compare(tally(g, v, prog, &c.filter, &cx, false), c.cmp, c.value)
+        compare(tally(g, v, prog, &c.filter, &cx, None), c.cmp, c.value)
     })
+}
+
+/// Whether the size of `ctl`'s party (CR 700.8a) or its devotion to the row's colours (CR 700.5)
+/// compares as `c` says: each by the reader a cost and a static use.
+#[cold]
+#[inline(never)]
+fn own_total<G: Source + ?Sized>(
+    g: &G,
+    v: &gx_view::derive::View<'_>,
+    prog: &dyn Program,
+    c: &Cond,
+    ctl: u8,
+) -> bool {
+    // Engine point (CR 603.4): the number is not asked for.
+    if gx_state::mutant::on("own-total-condition-ignored") {
+        return true;
+    }
+    let f = g.facts();
+    let [n, colours] = c.value.to_le_bytes();
+    let have = if c.kind == cond::PARTY_SIZE {
+        i32::from(chars::party::size(prog, &f, v, ctl))
+    } else {
+        chars::devotion::of_seat(prog, &f, v, ctl, colours) as i32
+    };
+    compare(have, c.cmp, i16::from(n))
+}
+
+/// What the filter `f` of a condition is read against: the source of the ability, its controller `ctl`
+/// and the event `ev`.
+#[inline(always)]
+fn filter_cx<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    f: &pf::Filter,
+    ctl: u8,
+    source: u32,
+    ev: Option<&Event>,
+) -> FilterCx {
+    let mut cx = FilterCx {
+        controller: ctl,
+        source,
+        attached: if f.reads_attached() {
+            super::attached_of(g.regions().slots, source)
+        } else {
+            0
+        },
+        source_card: 0,
+        protector: crate::chosen::protector_cx(g, f, source),
+        // CR 510.2: the seats the source dealt combat damage to, for an atom that asks.
+        mark: crate::target::mark_of(g, f, source),
+        ..FilterCx::default()
+    };
+    // CR 607.2: the source's own choice, for an atom that asks for it.
+    if f.reads_chosen() {
+        crate::chosen::fill_cx(g, &mut cx);
+    }
+    // CR 506.2: the player the source attacks, for an atom that asks.
+    if f.reads_defending() {
+        cx.defending = crate::control::combat::defended::defending_of_source(g, source);
+    }
+    super::operand::fill(g, d, f, &mut cx); // CR 603.4: the source's own power or toughness
+    let v = d.view();
+    arms::fill_event(g, &v, ev, (f, &mut cx));
+    cx
+}
+
+/// Gives `each` the objects the spell cast by `ev` targets that pass the target test `c`
+/// ([`cond::SPELL_TARGETS`]) of an ability of `source`, in the order of the spell's targets; an object
+/// that is a target twice comes twice.
+#[cold]
+#[inline(never)]
+pub(super) fn spell_targets<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    c: &Cond,
+    (ctl, source): (u8, u32),
+    ev: &Event,
+    mut each: impl FnMut(u32),
+) {
+    let cx = filter_cx(g, d, &c.filter, ctl, source, Some(ev));
+    let only = c.value & cond::ONLY_TARGET != 0;
+    targets::any(g, &d.view(), prog, (&c.filter, &cx), ev, only, |t| {
+        each(t);
+        false
+    });
 }
 
 /// Whether condition `c` holds now for an ability controlled by `ctl`
@@ -687,7 +784,7 @@ fn event_count<G: EmitStore + ?Sized>(
 /// `None` where a condition is tested with no event (an enters condition): a [`cond::TALLY_NTH`] on a life gain reads
 /// that gain's amount, less the gains of its seat that `later` events of the
 /// same batch folded after it.
-pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
+pub(crate) fn holds<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     g: &mut G,
     d: &D,
     prog: &dyn Program,
@@ -697,42 +794,21 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     seen: Option<(&Event, &[Event])>,
 ) -> bool {
     let ev = seen.map(|(e, _)| e);
-    let mut cx = FilterCx {
-        controller: ctl,
-        source,
-        attached: if c.filter.reads_attached() {
-            super::attached_of(g.regions().slots, source)
-        } else {
-            0
-        },
-        source_card: 0,
-        protector: crate::chosen::protector_cx(g, &c.filter, source),
-        // CR 510.2: the seats the source dealt combat damage to, for an atom that asks.
-        mark: crate::target::mark_of(g, &c.filter, source),
-        ..FilterCx::default()
-    };
-    // CR 607.2: the source's own choice, for an atom that asks for it.
-    if c.filter.reads_chosen() {
-        crate::chosen::fill_cx(g, &mut cx);
-    }
-    super::operand::fill(g, d, &c.filter, &mut cx); // CR 603.4: the source's own power or toughness
+    let cx = filter_cx(g, d, &c.filter, ctl, source, ev);
     let v = d.view();
-    arms::fill_event(g, &v, ev, (&c.filter, &mut cx));
     match c.kind {
         cond::NONE => true,
-        cond::COUNT => compare(tally(g, &v, prog, &c.filter, &cx, false), c.cmp, c.value),
+        cond::COUNT => compare(tally(g, &v, prog, &c.filter, &cx, None), c.cmp, c.value),
         cond::SOURCE => obj_matches((g, &v, prog), (source, &c.filter, &cx), true),
         cond::ATTACHED => {
             let host = super::attached_of(g.regions().slots, source);
             host != 0 && obj_matches((g, &v, prog), (host, &c.filter, &cx), false)
         }
-        cond::SUM_POWER_AT_LEAST => {
-            compare(tally(g, &v, prog, &c.filter, &cx, true), c.cmp, c.value)
+        cond::SUM_POWER_AT_LEAST | cond::SUM_TOUGHNESS => {
+            let size = Some(c.kind == cond::SUM_TOUGHNESS);
+            compare(tally(g, &v, prog, &c.filter, &cx, size), c.cmp, c.value)
         }
-        cond::DISTINCT_POWERS | cond::DISTINCT_TYPES | cond::DISTINCT_NAMES => {
-            distinct::holds(g, &v, prog, c, &cx)
-        }
-        cond::LIFE | cond::EVENT_LIFE => life(g, &v, c, ctl, ev),
+        cond::LIFE | cond::EVENT_LIFE | cond::LIFE_OVER_START => life(g, &v, c, ctl, ev),
         cond::EVENT_DAMAGE | cond::EVENT_DAMAGE_TO | cond::EVENT_DAMAGE_BY => {
             seen.is_some_and(|(e, later)| damage::holds(c, e, later))
         }
@@ -784,6 +860,7 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         cond::BLOCK_PAIR_OTHER | cond::EXPLOITED_OTHER => {
             ev.is_some_and(|e| pair_other((g, &v, prog), (c, &cx), e))
         }
+        cond::PARTY_SIZE | cond::DEVOTION => own_total(g, &v, prog, c, ctl),
         cond::SUBJECT_HAD_COUNTERS => ev.is_some_and(|e| had_counters(g, e)),
         // CR 603.10a, 603.4: "if it had no +1/+1 counters on it".
         cond::SUBJECT_COUNTERS => ev.is_some_and(|e| subject_counters(g, e, c)),
@@ -807,7 +884,7 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         // CR 603.4, 726.2: "if you're the monarch", the controller's own
         // designation bit when the event occurs (`prop::MONARCH` reads the
         // same bit on resolution). Engine point: the test always holds.
-        cond::MONARCH => monarch_row(g, ctl),
+        cond::MONARCH => monarch_row(g, c, ctl),
         cond::CITYS_BLESSING => blessed_row(g, ctl),
         cond::TURN_HISTORY => some_player::row_holds(g, &v, prog, c, ctl, ev),
         // CR 508.1, 508.4, 603.4: "if you attacked this turn" (value 1) or
@@ -833,9 +910,10 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         cond::MAX_SPEED => max_speed_holds(g, &v, c, ctl, ev),
         // CR 115.9b, 603.2: "a spell that targets ...", when the event occurs.
         cond::SPELL_TARGETS => {
-            let only = c.value == cond::ONLY_TARGET;
-            ev.is_some_and(|e| targets::any(g, &v, prog, &c.filter, &cx, e, only))
+            let only = c.value & cond::ONLY_TARGET != 0;
+            ev.is_some_and(|e| targets::any(g, &v, prog, (&c.filter, &cx), e, only, |_| true))
         }
+        k if distinct::property(k).is_some() => distinct::holds(g, &v, prog, c, &cx),
         // CR 603.4, 702.105a, 508.3a: seat comparisons and attacked-player tests; unknown kinds are false.
         _ => compare::holds(g, &v, prog, c, &cx, ctl),
     }

@@ -5,9 +5,10 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Effect, Refusal, Value, effects_of, kind};
+use super::{Effect, Refusal, Value, args, effects_of, field, kind};
 use crate::lower::flow;
 use crate::lower::keyword_act;
+use crate::lower::lanes::m1_t4::{field_mut, node};
 
 thread_local! {
     /// The index of the top-level effect whose nested body is being lowered.
@@ -25,7 +26,7 @@ pub(super) fn effects_at(
     // A clash's "if you win" effects are a nested body (CR 701.30d).
     if kind(op) == Some("Clash") {
         let prev = ENCLOSING.replace(enclosing.or(Some(base)));
-        let r = crate::lower::clash::effect(super::args(op));
+        let r = crate::lower::clash::effect(args(op));
         ENCLOSING.set(prev);
         return r.map(|e| vec![e]);
     }
@@ -52,6 +53,40 @@ pub(super) fn nested(
     let r = flow::instruction(inst);
     ENCLOSING.set(prev);
     r
+}
+
+/// A move of one target "still in the graveyard" as the conditional it says: if the target is a
+/// card in a graveyard, move it (CR 400.7, 608.2c). `None` for every other instruction.
+pub(super) fn if_still_there(inst: &Value) -> Option<Value> {
+    let op = field(args(inst), "operation");
+    let there = field(args(op), "objects");
+    let one = field(args(there), "objects");
+    let read = kind(inst) == Some("Effect")
+        && kind(op) == Some("Move")
+        && kind(there) == Some("InZone")
+        && field(args(there), "zone").str() == Some("Graveyard")
+        && kind(one) == Some("One")
+        && kind(args(one)) == Some("Target");
+    if !read {
+        return None;
+    }
+    let obj =
+        |f: Vec<(&str, Value)>| Value::Obj(f.into_iter().map(|(k, v)| (k.to_owned(), v)).collect());
+    let run = |list| obj(vec![("instructions", Value::Arr(list))]);
+    let mut then = inst.clone();
+    let of = field_mut(field_mut(&mut then, "args")?, "operation")?;
+    *field_mut(field_mut(of, "args")?, "objects")? = one.clone();
+    let zone = obj(vec![("Shared", Value::Str("Graveyard".into()))]);
+    let test = vec![
+        ("object", args(one).clone()),
+        ("filter", node("InZone", zone)),
+    ];
+    let whole = vec![
+        ("condition", node("ObjectMatches", obj(test))),
+        ("then", run(vec![then])),
+        ("otherwise", run(Vec::new())),
+    ];
+    Some(node("If", obj(whole)))
 }
 
 /// The top-level effect index whose nested body is being lowered, if any.

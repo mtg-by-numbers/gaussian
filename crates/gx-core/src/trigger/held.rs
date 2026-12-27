@@ -25,7 +25,7 @@
 
 use gx_state::event::emit::{
     LINK_BY_VALUE, NO_LKI, TRIG_LKI_WORDS, TRIG_RECORD_WORDS, lki_row_facts, lki_to_bytes,
-    pend as pbit,
+    pend as pbit, pflag,
 };
 use gx_state::event::{EmitStore, Event, EventKind as K, emit, stack_word};
 use gx_state::journal::{FullLog, Journal};
@@ -42,15 +42,25 @@ use super::group::{MAX_GROUP_WORDS, RUN_WORDS, group_full, keeps_32};
 use super::image::put_image;
 use super::{Before, TrigError, is_free, kept, link, stage};
 
-/// Whether `e` is a delayed trigger entry whose record owns a held-object set
-/// (`link::HELD`, CR 603.7c).
+/// Whether `e` is a delayed trigger entry whose record owns a held-object set (`link::HELD`, CR
+/// 603.7c). The return of a set exiled until its source leaves is a one-shot effect of its own,
+/// never a stack object (CR 610.3, 610.3d; `control::trigger::until`): its row `p` says so, and
+/// names no subject, for it is about its group's members.
 #[inline]
-pub(super) fn is_held<G: Source + ?Sized>(g: &G, e: &TrigEntry) -> bool {
-    e.flags & flags::DELAYED != 0
-        && g.facts()
-            .delayed
-            .get(e.row as usize)
-            .is_some_and(|d| d.flags & link::HELD != 0)
+pub(super) fn is_held<G: Source + ?Sized>(g: &G, e: &TrigEntry, p: &mut Pending) -> bool {
+    if e.flags & flags::DELAYED == 0 {
+        return false;
+    }
+    let row = g.facts().delayed.get(e.row as usize);
+    let Some(d) = row.filter(|d| d.flags & link::HELD != 0) else {
+        return false;
+    };
+    // Engine point (CR 610.3): it waits as a triggered ability instead.
+    if link::returns_alone(d) && !gx_state::mutant::on("held-return-is-a-trigger") {
+        p.flags |= pflag::ONE_SHOT;
+        p.subject = 0;
+    }
+    true
 }
 
 /// Writes one `LinkSet` row per member in `members` for delayed record `row`

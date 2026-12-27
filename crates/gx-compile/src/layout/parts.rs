@@ -629,6 +629,11 @@ fn walk_gift_targets(list: &[gx_ir::effect::Effect], in_gift: bool, outside: &mu
                 a.iter()
                     .for_each(|v| walk_gift_targets(v, in_gift, outside));
             }
+            Effect::ChooseAmongBy(p, a) => {
+                gift_decider(*p, in_gift, outside);
+                a.iter()
+                    .for_each(|v| walk_gift_targets(v, in_gift, outside));
+            }
             Effect::GainControlThen(p, o, v) => {
                 gift_decider(*p, in_gift, outside);
                 if !in_gift
@@ -726,7 +731,6 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     if b.targets.len() > MAX_TARGETS {
         return Err("compile:targets".into());
     }
-    super::upto::own_choice(b)?;
     let in_modal = matches!(
         b.effects.as_slice(),
         [gx_ir::effect::Effect::Modal(_)]
@@ -735,13 +739,15 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     );
     let promoted = super::kicked::promote(b).or_else(|| promote_gift(b));
     let tgts = promoted.as_deref().unwrap_or(&b.targets);
-    // The wrong compile (`cr_keywords_4`) builds the slot plain, so an unbargained cast asks for it.
+    // The wrong lowering (`cr_keywords_4`) leaves the slot plain, so an unbargained cast asks for it.
     let built = if crate::toggle::on("bargained-target-always-chosen") {
         &b.targets
     } else {
         tgts
     };
     let (ts, extra) = xtarget::spell_targets(built, in_modal, st)?;
+    // CR 700.2c: the targets of a mode are the controller's to choose.
+    row.picks = super::upto::picks(b, &ts, (u8::from(in_modal), false))?;
     row.targets = ts;
     // Read `up_to` from `&b.targets` before `kicked::promote` turned kicked-only
     // `UpTo` slots into `KickedOnly`, so kicked optional words keep their mask.
@@ -758,7 +764,7 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     super::alt_targets::apply(row, b)?;
     row.divide = super::upto::divide(b)?;
     let paid = super::paid::mark_spell(row, b, st)?;
-    let r = routine::compile(b, st)?;
+    let r = routine::compile_spell(b, st)?;
     if usize::from(r.targets) > row.targets.len() {
         return Err("compile:target register".into());
     }
@@ -779,6 +785,7 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     modal_check(row.modes, &row.targets)?;
     row.created = r.created;
     row.created_filters = r.created_filters;
+    row.permits = r.permits;
     row.copy_excepts = r.copy_excepts;
     row.copy_names = r.copy_names;
     if row.watches.is_empty() {

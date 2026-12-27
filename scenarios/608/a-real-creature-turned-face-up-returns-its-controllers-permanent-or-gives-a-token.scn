@@ -1,0 +1,51 @@
+# A real creature with disguise (Oracle id 3c8fa799-7f30-4532-8317-f37a7ab787de) is turned face up and exiles another
+# nonland permanent. If its controller controlled it, it returns tapped; otherwise its controller gets a 2/2
+# token (CR 608.2h). One is turned face up for p1's own creature and one for a creature of p2.
+scenario a-real-creature-turned-face-up-returns-its-controllers-permanent-or-gives-a-token
+cites 608.2h 702.168d
+source cr-rule 608.2h
+seats 2
+format duel
+tag faces exile token oracle
+def "Veiled Cleric" oracle 3c8fa799-7f30-4532-8317-f37a7ab787de
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Veiled Cleric" as @c1
+card p1 hand "Veiled Cleric" as @c2
+card p1 battlefield "Moss Bear" as @own
+card p2 battlefield "Moss Bear" as @foe
+mana p1 {W}{W}{W}{W}{W}{W}{W}{W}{W}{W}
+card p1 library "Moss Bear" x 5
+card p2 library "Moss Bear" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1 as face-down
+p1 pass
+p2 pass
+p1 cast @c2 as face-down
+p1 pass
+p2 pass
+p1 play @c1 up
+p1 choose target @own
+p1 pass
+p2 pass
+
+[expect]
+zone @own battlefield
+tapped @own
+tokens p1 0
+tokens p2 0
+
+[actions]
+p1 play @c2 up
+p1 choose target @foe
+p1 pass
+p2 pass
+
+[expect]
+zone @foe exile
+tokens p1 0
+tokens p2 1

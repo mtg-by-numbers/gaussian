@@ -1,0 +1,113 @@
+//! `gx-view::chars::values`: how many different values of one property the objects of a set have,
+//! and how many of them share one value (CR 109.3, 201.2, 205.3m, 208.1). The one place that
+//! folds a set by a property: `COUNT_DISTINCT`, an intervening "if" and a static's condition
+//! read it.
+//!
+//! Design: [06-layers.md](../../../../docs/hld/06-layers.md).
+
+use crate::chars::{self, sig};
+use crate::derive::Program;
+use gx_prog::filter::values;
+use gx_prog::subtype_kinds::CREATURE_TYPES;
+use gx_state::store::d06_layers::ChEntry;
+
+/// The most different values told apart.
+const MOST: usize = 128;
+
+/// The values met so far of property `prop` (a [`values`] code).
+pub struct Values {
+    prop: u8,
+    /// Types, basic land types or colours, a bit each.
+    mask: u32,
+    /// Each other value, and how many objects have it.
+    seen: [(u32, u16); MOST],
+    n: usize,
+    /// The objects with every creature type (CR 702.73a).
+    all: u16,
+}
+
+impl Values {
+    pub fn new(prop: u8) -> Self {
+        Values {
+            prop,
+            mask: 0,
+            seen: [(0, 0); MOST],
+            n: 0,
+            all: 0,
+        }
+    }
+
+    /// Adds object `e`; `None` when it has a value too many, or the property is unknown. `every`
+    /// (a wrong engine) takes each object's value for a new one.
+    pub fn add(&mut self, prog: &dyn Program, e: &ChEntry, every: bool) -> Option<()> {
+        let sig = u128::from_le_bytes(e.signature);
+        match self.prop {
+            // CR 208.1, 613: power after every effect, by value.
+            values::POWERS => return self.note(u32::from(e.power as u16), every),
+            // CR 305.6: the basic land types it has; one land can have several.
+            values::LAND_TYPES => {
+                for (k, &id) in prog.basic_land_subtypes().iter().enumerate() {
+                    self.mask |= u32::from(chars::has_subtype(prog, e, id)) << k;
+                }
+            }
+            // CR 205.2a: the card types it has.
+            values::CARD_TYPES => self.mask |= sig::type_bits(sig),
+            // CR 105.2: WUBRG; colourless is no colour.
+            values::COLOURS => self.mask |= (sig >> gx_prog::filter::sig::COLOURS) as u32 & 0x1F,
+            // CR 201.2: the names; an object with none shares none.
+            values::NAMES | values::ONE_NAME if e.name == 0 => {}
+            values::NAMES | values::ONE_NAME => return self.note(e.name, every),
+            // CR 202.3: a land's is 0, a value like any other.
+            values::MANA_VALUES => return self.note(u32::from(e.mana_value), every),
+            // CR 205.3m: each creature type it has.
+            values::CREATURE_TYPES | values::ONE_CREATURE_TYPE => {
+                let all = e.flags & chars::ch_flag::ALL_CREATURE_TYPES != 0;
+                if all {
+                    self.all += 1;
+                    return Some(());
+                }
+                let types = chars::creature_types_of(prog, chars::subtypes(prog, e), false);
+                for (k, &id) in types.iter().enumerate() {
+                    // Once for each type, whatever wrote it there twice.
+                    if id != 0 && !types.iter().take(k).any(|&t| t == id) {
+                        self.note(u32::from(id), every)?;
+                    }
+                }
+            }
+            _ => return None,
+        }
+        Some(())
+    }
+
+    fn note(&mut self, v: u32, every: bool) -> Option<()> {
+        if let Some(x) = self.seen.iter_mut().take(self.n).find(|x| x.0 == v)
+            && !every
+        {
+            x.1 += 1;
+            return Some(());
+        }
+        *self.seen.get_mut(self.n)? = (v, 1);
+        self.n += 1;
+        Some(())
+    }
+
+    /// The number asked for.
+    pub fn number(&self) -> u32 {
+        match self.prop {
+            values::LAND_TYPES | values::CARD_TYPES | values::COLOURS => self.mask.count_ones(),
+            values::CREATURE_TYPES if self.all > 0 => CREATURE_TYPES,
+            // CR 702.73a: an object with every creature type is in each type's group.
+            values::ONE_NAME | values::ONE_CREATURE_TYPE => {
+                // Engine point: an object with every creature type is in no group.
+                let all = if gx_state::mutant::on("largest-group-skips-changelings") {
+                    0
+                } else {
+                    self.all
+                };
+                let most = self.seen.iter().map(|x| x.1).max().unwrap_or(0);
+                u32::from(most) + u32::from(all)
+            }
+            _ => self.n as u32,
+        }
+    }
+}

@@ -1,0 +1,43 @@
+# An enchantment (Oracle id b9e61e68-9dc8-4295-95dc-dd66a0907c8c) makes the controller of a spell that
+# targets it lose 5 life. p1 aims an ability at it (Oracle id 22c044ad-77d7-4c93-953d-e2daa9686ff7): an
+# ability is no spell, so nothing triggers. Then p1 aims a spell at it, and p1 loses 5 (CR 603.2, 112.1).
+scenario a-trigger-on-becoming-the-target-of-a-spell-does-not-hear-an-ability
+cites 603.1
+source cr-rule 603.1
+seats 2
+format duel
+tag trigger target oracle
+def "Quiet Willow" oracle b9e61e68-9dc8-4295-95dc-dd66a0907c8c
+def "River Hand" oracle 22c044ad-77d7-4c93-953d-e2daa9686ff7
+def "Soft Glow" oracle b795ecfd-31ac-4a2a-9679-97b088932d93
+
+[setup]
+card p2 battlefield "Quiet Willow" as @s
+card p1 battlefield "River Hand" as @gate
+card p1 hand "Soft Glow" as @g1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @gate target @s
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 cast @g1 target @s
+
+[expect]
+count p1 stack 2
+count p2 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 15
+life p2 20

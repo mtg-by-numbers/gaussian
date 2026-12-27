@@ -12,6 +12,7 @@
 //! | `Earlier { what: Milled }`, bare or in a `Matching` | the body's only mill | as `Recorded` | 608.2c |
 //! | `Zone { a graveyard's cards, InSet(Earlier { what: PutInGraveyard }) }` | the body's only instruction that puts permanents into a graveyard, a destroy or a sacrifice | `ObjSet::MovedWhere(i, in a graveyard)` | 608.2c, 400.7j |
 //! | `ObjectMatches` of a destroy's, a sacrifice's or a return's `Result { phase: Before }` | that instruction | `Count(MovedWhere(i, filter)) >= 1`; for "dies", `filter` is "in a graveyard" | 608.2c, 608.2h, 700.4 |
+//! | `Performed(r)` | a destroy, also the one step of a "may" | `Count(Moved(i))`: what was not destroyed did not move | 608.2c, 701.8b, 702.12b |
 //! | `Expr::Earlier { what: Returned, measure: Count, by }` | a move to its owner's hand | the count of `ObjSet::Moved(i)`; by you, of `MovedWhere(i, owned by you)` | 608.2c, 108.3 |
 //! | `PlayerTook { player: Bound(b), result: r }` | a discard, a sacrifice, or a card of their hand or graveyard put somewhere, one by each player of a loop | `Count(MovedBy { player: Bound(b) }) > 0`, read as above | 608.2c, 608.2d |
 //! | `CountPlayers(Matching(PlayerTook { .. }))` | the same | `Count(Moved(i))`: one object a player | 608.2c |
@@ -305,6 +306,7 @@ pub(super) fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
             Ok(Some(with(n, "args", mark(a, p.at, how))))
         }
         Some("ObjectProperty") => exiled_card(ins, j, n),
+        Some("Performed") => destroyed(ins, j, n),
         Some("CountPlayers") => takers(ins, j, a),
         Some("PlayerTook") => took(ins, j, a),
         Some("Earlier") if a.get("measure").is_some() => measured(ins, j, n),
@@ -603,13 +605,19 @@ fn was_moved(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     } else if matches!(test, Some("ControlledBy" | "Counters")) {
         return Err(shape("earlier held"));
     }
-    // "If that creature dies this way": it was put into a graveyard (CR 700.4). A destroyed
-    // permanent that a replacement exiled was destroyed and did not die (CR 614.6).
-    let objects = op.get("objects").unwrap_or(&Value::Null);
-    if test == Some("Any") && crate::lower::thisway_lki::one_creature_target(objects) {
-        return Ok(Some(mark(n, at, YARD)));
-    }
     Ok(Some(mark(n, at, MATCHING)))
+}
+
+/// `Performed` of an earlier destroy: how many were destroyed. One that can't be destroyed, and
+/// one a player chose not to destroy, did not move (CR 608.2c, 702.12b).
+fn destroyed(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
+    let Some(r) = args(n).int() else {
+        return Ok(None);
+    };
+    Ok(match crate::lower::result_set::producer(ins, j, n, r)? {
+        Some((at, op)) if kind(op) == Some("Destroy") => Some(mark(n, at, ALL)),
+        _ => None,
+    })
 }
 
 /// `Expr::Earlier`: a measure of what an earlier instruction moved.
@@ -714,6 +722,9 @@ fn number(v: &Value) -> Answer<Num> {
     };
     match kind(v) {
         Some("ObjectProperty") if v.get(HOW).is_some() => Some(sum(prop(a.get("property")))),
+        Some("Performed") if v.get(HOW).is_some() => {
+            Some(moved(v).map(|s| Num::Count(Box::new(s))))
+        }
         Some("Earlier") if v.get(HOW).is_some() => {
             let m = a.get("measure").unwrap_or(&Value::Null);
             Some(match m.str() {

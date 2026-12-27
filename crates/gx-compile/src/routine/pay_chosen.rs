@@ -7,6 +7,7 @@
 //! | `Pay` of `OneOf` whose options are all the same single-object pick action in the same zone (CR 118.12, 608.2d: "unless you discard an X or Y card") | the same single pick list over `Filter::AnyOf` of every option's filter, with `DONE` and no `PAY_COST` | 118.12, 608.2d |
 //! | `Pay` of one `Move` from the battlefield to hand or exile whose set names no player (CR 118.12a: "unless you return an enchantment to its owner's hand") | `ADD rK, ctx.controller, #(1 << 8)`; `CHOOSE_OBJS rM, #f, rK` (a pick of a permanent of any seat that passes `f`, or none); `MOVE_SET s0, #zone, #cause`; `COUNT_SET rK, s0, #0`; refuses when `s0` is taken | 118.12a, 608.2d |
 //! | `PayBy` (not `must`) of one such pick part (sacrifice, discard, tap or move of one object), the payer a player the ability names | `EQ rE, <payer>, ctx.controller`; `JUMP_IF rE, #pick`; the payer's `PAY_COST` pair into `rK` (`pay::line_by`, a yes or no); `JUMP #end`; at `#pick` the pick list above, then `MAX rK, rP, rP`: the payer who is the ability's controller as it resolves picks, another player keeps the yes or no | 118.12, 608.2d |
+//! | `Pay` of `DiscardHand` ("you may discard your hand. If you do, ...") | `CHOOSE_MAY rK, ctx.controller`; `JUMP_IF rK`; the discard of every card in the hand (`discard::line`): a yes with an empty hand is paid too, as the cost of an activated ability is | 118.12, 701.9a, 608.2c |
 //! | `Cond::Paid(n)`, `n` this payment's number | a copy of `rK` (`pay::cond`) | 608.2c |
 //!
 //! The payment has no `PAY_COST` ops: what is paid is the pick, which the
@@ -20,9 +21,11 @@ use super::results::{self, fact};
 use super::{Compiled, Text, emit_choose_objs_word, filter_ref, player, put_from_hand, sacrifice};
 use crate::filter::Refusal;
 use gx_ir::cost::CostPart;
+use gx_ir::discard::Discard;
 use gx_ir::effect::{ChooseCards, Destination};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::pay::Pay;
+use gx_ir::value::Value;
 use gx_prog::op::{choose_hand, choose_objs};
 use std::borrow::Cow;
 
@@ -38,6 +41,9 @@ pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Option<Result
         && let Some(r) = single_pick(part, c, t)
     {
         return Some(r);
+    }
+    if x.cost.parts == [CostPart::DiscardHand] && c.adds.is_empty() && !t.batched {
+        return Some(whole_hand(c, t));
     }
     let [
         CostPart::Move {
@@ -62,6 +68,41 @@ pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Option<Result
         tapped: false,
     };
     Some(emit(&pick, c, t))
+}
+
+/// "You may discard your hand. If you do" (CR 118.12, 608.2c, 701.9a): the controller's yes or no
+/// is the register `Cond::Paid` reads, and every card in hand is discarded at once on a yes. An
+/// empty hand is asked for too: a cost asks for no more than it names (CR 118.3).
+fn whole_hand(c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let n = super::pay::ordinal(t);
+    let paid = t.reg()?;
+    t.lines.push(format!("CHOOSE_MAY r{paid}, ctx.controller"));
+    let skip = t.pc();
+    t.lines.push(String::new());
+    let mark = t.next;
+    // Test-only wrong compile (CR 701.9a): one card stands for the hand.
+    let count = if crate::toggle::on("may-discard-hand-is-one-card") {
+        Value::Fixed(1)
+    } else {
+        Value::Count(Box::new(ObjSet::Zone {
+            zone: Zone::Hand,
+            players: Some(PlayerSet::One(PlayerRef::You)),
+            filter: Filter::Any,
+        }))
+    };
+    let all = Discard::Cards {
+        players: PlayerSet::One(PlayerRef::You),
+        count,
+        random: false,
+    };
+    super::discard::line(&all, c, t)?;
+    t.release(mark, c);
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(skip) {
+        *l = format!("JUMP_IF_NOT r{paid}, #{end}");
+    }
+    t.chosen_pays.push((n, paid));
+    Ok(())
 }
 
 /// Opens a payment by a player the ability names, `x` (CR 118.12, 608.2d),

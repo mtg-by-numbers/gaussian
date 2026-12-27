@@ -4,7 +4,7 @@
 //! not serve.
 
 use super::ScenarioProgram;
-use gx_prog::enter::Entry;
+use gx_prog::enter::{Entry, counted};
 use gx_prog::spell::On;
 use gx_view::ce::part::features::static_reads_hand_or_stack as reads;
 use gx_view::ce::part::layer;
@@ -113,7 +113,7 @@ impl ScenarioProgram {
                             || r.triggers.iter().any(|t| has_get(&t.ops))
                             || r.entry
                                 .counted()
-                                .is_some_and(|c| c.cmp == gx_prog::enter::counted::MANA_SPENT)
+                                .is_some_and(|c| counted::parts(c.cmp).0 == counted::MANA_SPENT)
                             || cond_ms(&r.entry.pair1_if)
                             || r.entry.conds.iter().any(cond_ms)
                     })

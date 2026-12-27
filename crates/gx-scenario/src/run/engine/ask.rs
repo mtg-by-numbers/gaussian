@@ -5,8 +5,11 @@
 
 use super::pending::Options;
 use super::snapshot::{resolve_dest, resolve_obj};
-use super::{CoreEngine, Either, Game, Layout};
+use super::{CoreEngine, Either, Game, Layout, refused};
+use crate::run::Refusal;
 use gx_core::control as ctl;
+use gx_core::control::choose::kind;
+use gx_core::legal::{class, code};
 
 /// A permanent with regeneration shields (an `ObjRef` word) and how many: the
 /// engine never asks which one is used, whatever made them (CR 701.19a).
@@ -157,6 +160,58 @@ impl<G: Layout> Game<G> {
             )
         });
         asked.map_or(Options::Amount, |ops| asked_options(&ops))
+    }
+
+    /// The `CHOOSE` code that answers the open question with the player in `seat`:
+    /// that player, however the question numbers its answers. A target, seat or
+    /// Aura host choice numbers players by seat. A choice of a defender
+    /// (CR 508.4) numbers its own list: the opponents of the attacking player in
+    /// seat order, then what they control. `None` when that player is not on it.
+    /// Any other question's numbers are not players, so the line is refused.
+    pub(super) fn player_code(&mut self, seat: u8) -> Result<Option<u32>, Refusal> {
+        let by_seat = Ok(Some(code(class::CHOOSE, u32::from(seat))));
+        let Some(p) = self.pending_choice()? else {
+            return by_seat;
+        };
+        if p.options == Some(Options::Defender) {
+            let only = self.defender_seat();
+            let r = self.g.regions();
+            let attacking = r.turn_plan.active;
+            let left = r.header.seat_fields[4];
+            let listed =
+                |s: u8| s != attacking && left & (1 << (s & 7)) == 0 && only.is_none_or(|o| o == s);
+            return Ok(listed(seat).then(|| {
+                let before = (0..seat).filter(|&s| listed(s)).count();
+                code(class::CHOOSE, before as u32)
+            }));
+        }
+        let players = match p.ckind {
+            None | Some(kind::OBJECT | kind::PLAYER) => true,
+            // The creature-type kind also carries an Aura's host (CR 303.4f).
+            Some(kind::TYPE) => self.asks_aura_host()?,
+            _ => false,
+        };
+        if players {
+            return by_seat;
+        }
+        Err(refused(format!(
+            "choose p{}: the answers of the open question are not players or defenders",
+            seat + 1
+        )))
+    }
+
+    /// Whether the pending decision asks what an Aura enchants as it enters.
+    fn asks_aura_host(&mut self) -> Result<bool, Refusal> {
+        use super::{Counts, Full, ScenarioTape};
+        let Some(dec) = self.pending()? else {
+            return Ok(false);
+        };
+        self.control(|g, d, log, env| {
+            let mut cx = ctl::Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
+            Ok(cx.frame(dec.frame).is_some_and(|f| {
+                ctl::choose::asks_host(&mut cx, f) && !ctl::choose::asks_copy(&mut cx, f)
+            }))
+        })
     }
 
     /// The slot of the source of the stack ability in `slot` (CR 113.7).

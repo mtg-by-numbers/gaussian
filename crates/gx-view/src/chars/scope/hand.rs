@@ -31,12 +31,17 @@ impl Walk<'_, '_> {
     /// The amount of a commander-casts count `arg` (CR 903.8, 500.4): the
     /// seat's tally whose id is in `arg`'s low byte under [`COUNT_TURN_TALLY`]
     /// (the cards it drew this turn, the creatures that entered under its
-    /// control), else its commander casts. A seat or id that is not there reads 0.
+    /// control), its counters of the kind in that byte when it names one (CR 122.1), else its
+    /// commander casts. A seat or id that is not there reads 0.
     pub(super) fn casts_or_tally(&self, ctl: u8, arg: u64) -> i32 {
-        if arg & COUNT_TURN_TALLY == 0 {
-            return self.commander_casts(ctl);
-        }
         let id = arg as u8;
+        if arg & COUNT_TURN_TALLY == 0 {
+            if id == 0 {
+                return self.commander_casts(ctl);
+            }
+            let (seats, facts) = (self.f.seats, self.f.seat_facts);
+            return gx_state::event::counter::of_seat(seats, facts, usize::from(ctl), id).into();
+        }
         gx_prog::spell::tally::assert_read(self.prog.tally_reads(), u16::from(id));
         self.f
             .history

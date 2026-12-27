@@ -337,6 +337,46 @@ fn another_players_monarchy_as_an_intervening_if_refuses() {
     assert_eq!(why, "engine:intervening if Monarch other");
 }
 
+/// CR 603.4, 726.2: "if there is no monarch" and "if an opponent is the monarch" are the row of the
+/// monarchy, its players in the value and its negation in the comparison.
+#[test]
+fn no_monarch_and_an_opponents_monarchy_are_row_conditions() {
+    use cond::monarch;
+    use gx_ir::players::{Seats, Who};
+    let some = |seats| {
+        Cond::SomePlayer(Box::new(Who {
+            seats,
+            binding: 0,
+            cond: Cond::Monarch(PlayerRef::Bound(0)),
+        }))
+    };
+    let row = |k| trigger_row(k).expect("compiles").triggers[0].cond;
+    let c = row(some(Seats::Opponents));
+    assert_eq!((c.kind, c.value, c.cmp), (cond::MONARCH, monarch::OPPONENT, 0));
+    let c = row(Cond::Not(Box::new(some(Seats::All))));
+    assert_eq!((c.kind, c.value, c.cmp), (cond::MONARCH, monarch::ANY, 1));
+}
+
+/// CR 603.4, 102.2: "more life than an opponent" is some opponent with less, "more than each
+/// opponent" every one of them, and none level.
+#[test]
+fn more_than_an_opponent_and_than_each_are_two_rows() {
+    use gx_ir::arith::Expr;
+    use gx_ir::filter::PlayerSet;
+    use gx_ir::flow::Measure;
+    use gx_ir::value::{Cmp, Value};
+    let fewer = Value::Expr(Box::new(Expr::OpponentsWithFewer(Measure::Life)));
+    let mine = Value::Expr(Box::new(Expr::Life(PlayerRef::You)));
+    let theirs = PlayerSet::Opponents(PlayerRef::You);
+    let most = Value::Expr(Box::new(Expr::AmongPlayers(true, Measure::Life, theirs)));
+    let one = Cond::Compare(fewer, Cmp::Ge, Value::Fixed(1));
+    let each = Cond::Compare(mine, Cmp::Gt, most);
+    for (k, value) in [(one, cond::BEHIND), (each, cond::NONE_LEVEL)] {
+        let c = trigger_row(k).expect("compiles").triggers[0].cond;
+        assert_eq!((c.kind, c.value), (cond::OPP_MORE_LIFE, value));
+    }
+}
+
 /// CR 602.5b, 500.4: "activate only if a creature died this turn" is a
 /// flagged requires leg: the constant in `n`, the tally and comparison in the
 /// filter slot; a tally no lane reads refuses by name.

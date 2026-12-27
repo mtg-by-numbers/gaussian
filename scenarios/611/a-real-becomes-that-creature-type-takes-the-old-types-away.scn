@@ -1,0 +1,38 @@
+# "Becomes that creature type" (Oracle id 99f4a22a-ba33-43f0-bc58-9df8388706cd) replaces the
+# creature types: a Treefolk Warrior is a 1/3 Turtle and no Treefolk and no Warrior until end of
+# turn (CR 205.1a, 613.1d).
+scenario a-real-becomes-that-creature-type-takes-the-old-types-away
+cites 611.2c
+source cr-rule 611.2c
+seats 4
+format commander
+tag layers oracle multiplayer
+def "Stand-in Shape" oracle 99f4a22a-ba33-43f0-bc58-9df8388706cd
+def "Stand-in Old Oak" oracle 2764741c-1f3e-459a-a487-54cbac2c84a6
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Shape" as @s
+card p1 battlefield "Stand-in Old Oak" as @o
+card p1 battlefield "Stand-in Wood" as @l
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s mode 0 target @o pay @l
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @o 1
+toughness @o 3
+has-keyword @o hexproof
+subtype @o Turtle
+not-subtype @o Treefolk
+not-subtype @o Warrior

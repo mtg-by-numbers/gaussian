@@ -219,7 +219,7 @@ fn cleave_and_overload_refusals() {
     let too_many = branch("Cleave", ONE_WHITE, &spell(&p4, &[]), &spell(&u5, &[]));
     assert_eq!(lowered("Instant", &too_many).unwrap_err(), "shape:cost branch targets");
 
-    let other = branch("Awaken", TWO_RED, &spell(&[], &[]), &spell(&[], &[]));
+    let other = branch("Emerge", TWO_RED, &spell(&[], &[]), &spell(&[], &[]));
     assert_eq!(lowered("Instant", &other).unwrap_err(), "shape:conditional cast cost");
 }
 

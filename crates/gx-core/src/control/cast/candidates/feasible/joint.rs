@@ -189,11 +189,13 @@ fn words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 if count < need {
                     return Ok(false);
                 }
-            } else if let Some(slice) = specs.get(lo..hi)
+            } else if let Some(slice) = specs.get(..hi)
+                // From the spell's first target: a filter names an earlier target by its
+                // place in the spell, also where the word is a later mode's (CR 700.2c).
                 && !distinct_from(
                     cx,
-                    (slice, u16::from(!(req >> lo))),
-                    0,
+                    (slice, u16::from(!req)),
+                    lo,
                     (me, by_source),
                     (&mut [u32::MAX; 8], &mut [0u32; MAX_TARGET_REFS]),
                 )?

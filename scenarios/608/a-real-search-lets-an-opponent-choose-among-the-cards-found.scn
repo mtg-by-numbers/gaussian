@@ -1,0 +1,62 @@
+# A real spell (Oracle id 7255705c-b788-4bb1-824a-9262f4a0864e) finds up to four land cards with
+# different names and reveals them; an opponent its controller names chooses two of the cards
+# found and no other (CR 608.2d, 701.23a). The chosen cards go to the graveyard, the rest onto
+# the battlefield tapped (CR 608.2c).
+scenario a-real-search-lets-an-opponent-choose-among-the-cards-found
+cites 608.1 701.20b
+source cr-rule 608.1
+seats 2
+format duel
+tag decision oracle library
+def "Stand-in S" oracle 7255705c-b788-4bb1-824a-9262f4a0864e
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "White Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Blue Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Red Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Stand-in S" as @s
+card p1 library "Green Wood" as @g
+card p1 library "White Meadow" as @w
+card p1 library "Blue Shore" as @u
+card p1 library "Red Ridge" as @r
+card p1 library "Red Ridge" as @r2
+card p2 library "Filler Card" x 5
+tape shuffle p1 1
+mana p1 {4}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p1 choose @g
+p1 choose @w
+p1 choose @u
+p1 choose @r
+p1 choose p2
+
+[expect]
+decision p2 choose
+offered choose @g
+offered choose @w
+offered choose @u
+offered choose @r
+not-offered choose @r2
+not-offered choose done
+
+[actions]
+p2 choose @g
+p2 choose @u
+
+[expect]
+decision p1 priority main1
+zone @g graveyard
+zone @u graveyard
+zone @w battlefield
+zone @r battlefield
+zone @r2 library
+controller @w p1
+tapped @w
+tapped @r

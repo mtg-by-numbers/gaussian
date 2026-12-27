@@ -1,0 +1,45 @@
+# CR 712.12, 611.2a: the same for a permission that opens on the next turn of the player.
+scenario a-real-permission-for-your-next-turn-plays-the-land-on-a-cards-back
+cites 305.1
+source cr-rule 305.1
+seats 4
+format commander
+tag spell exile land oracle multiplayer
+def "Stand-in Haste" oracle 973c684c-a396-4e40-8aaa-365bc64a6f9a
+def "Stand-in Mammoth" oracle 2ac1c95c-2a9d-40bc-9cad-9cadfa3f19f7
+
+[setup]
+card p1 hand "Stand-in Haste" as @spell
+card p1 library "Stand-in Mammoth" as @mammoth
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+mana p1 {R}{R}{2}{2}{2}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass-to p1 empty
+
+[expect]
+zone @mammoth exile
+not-playable @mammoth face 1
+
+[actions]
+p1 pass-to p4 upkeep
+p4 pass
+p1 pass-to p1 main1
+
+[expect]
+playable @mammoth face 1
+not-playable @mammoth
+
+[actions]
+p1 play @mammoth face 1
+
+[expect]
+zone @mammoth battlefield
+back-face-up @mammoth
+lands-played p1 1

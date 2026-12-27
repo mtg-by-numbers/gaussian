@@ -1,0 +1,50 @@
+# A creature gains one of three abilities of its controller's choice as each activation resolves
+# (CR 608.2d); it keeps both for the turn and has none of them on the next one (CR 514.2).
+scenario a-real-creature-gains-two-chosen-abilities-until-end-of-turn
+cites 608.1 113.1a
+source cr-rule 608.1
+seats 2
+format commander
+tag oracle grant choice
+def "Card A" oracle 23be5c68-6530-474d-b677-551da4745b3c
+
+[setup]
+card p1 battlefield "Card A" as @it
+mana p1 {2}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @it ability 0
+p1 pass
+p2 pass
+p1 choose 1
+
+[expect]
+has-keyword @it deathtouch
+not-keyword @it flying
+not-keyword @it lifelink
+
+[actions]
+p1 activate @it ability 0
+p1 pass
+p2 pass
+p1 choose 2
+
+[expect]
+has-keyword @it deathtouch
+has-keyword @it lifelink
+not-keyword @it flying
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+not-keyword @it deathtouch
+not-keyword @it lifelink

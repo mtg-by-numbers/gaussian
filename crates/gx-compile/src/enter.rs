@@ -39,6 +39,7 @@ use gx_prog::spell::{Cond, cond};
 mod grant_row;
 use grant_row::compile_grant;
 mod spell_fact;
+use gx_prog::enter::counted as counts;
 use spell_fact::spell_fact;
 
 /// Maximum entering-counter grants compiled on one face.
@@ -296,32 +297,57 @@ fn conditions(e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> 
     Ok(())
 }
 
+/// The counted kind and the set of an amount that reads a characteristic over a set (CR 208.1,
+/// 202.3, 614.12): "the greatest power among other creatures you control", "the total toughness
+/// of ...", "the total mana value of ...".
+fn over_set(n: &Value) -> Option<(u8, &ObjSet)> {
+    use gx_ir::arith::Expr;
+    use gx_ir::filter::Prop;
+    let Value::Expr(x) = n else {
+        return None;
+    };
+    match &**x {
+        Expr::Most(Prop::Power, set) => Some((counts::MAX_POWER, set)),
+        Expr::Sum(Prop::Toughness, set) => Some((counts::SUM_TOUGHNESS, set)),
+        Expr::Sum(Prop::ManaValue, set) => Some((counts::SUM_MANA_VALUE, set)),
+        _ => None,
+    }
+}
+
 /// The `n` counters of kind `k` it enters with (CR 122.6, 614.1c).
 fn counters(rows: &mut Rows, k: Counter, n: &Value, st: &Subtypes) -> Result<(), Refusal> {
     let id = counter_id(k)?;
     if let Value::When(c, n) = n {
         return gated(rows, id, c, n, st);
     }
+    // CR 122.6: "two counters for each ...".
+    let (n, times) = match n {
+        Value::Expr(x) => match &**x {
+            gx_ir::arith::Expr::Mul(Value::Fixed(k), n)
+            | gx_ir::arith::Expr::Mul(n, Value::Fixed(k)) => (n, u8::try_from(*k).unwrap_or(0)),
+            _ => (n, 1),
+        },
+        _ => (n, 1),
+    };
+    let kind = |k| counts::times(k, times).ok_or("engine:enter counter factor");
     if let Value::Count(set) = n {
-        return counted(rows, id, set, st, gx_prog::enter::counted::COUNT);
+        return counted(rows, id, set, st, kind(counts::COUNT)?);
     }
     // CR 122.6, 614.1c: the sum of two counts, as "for each other Zombie you
     // control and each Zombie card in your graveyard".
     if let Value::Expr(x) = n
         && let gx_ir::arith::Expr::Add(Value::Count(a), Value::Count(b)) = &**x
     {
-        return counted_sets(rows, id, &[&**a, &**b], st, gx_prog::enter::counted::COUNT);
+        return counted_sets(rows, id, &[&**a, &**b], st, kind(counts::COUNT)?);
     }
-    // CR 208.1, 614.12: "the greatest power among other creatures you control".
-    if let Value::Expr(x) = n
-        && let gx_ir::arith::Expr::Most(gx_ir::filter::Prop::Power, set) = &**x
-    {
-        return counted(rows, id, set, st, gx_prog::enter::counted::MAX_POWER);
+    if let Some((of, set)) = over_set(n) {
+        return counted(rows, id, set, st, kind(of)?);
     }
     if let Some((mode, arg)) = spell_fact(n) {
-        return counted_mode(rows, id, mode, arg);
+        return counted_mode(rows, id, kind(mode)?, arg);
     }
     let (n, x) = match n {
+        _ if times != 1 => return Err("engine:enter counter amount".into()),
         Value::Fixed(n) => (
             u8::try_from(*n)
                 .ok()
@@ -362,7 +388,13 @@ fn counted_part(set: &ObjSet, mode: u8) -> Result<Filter, Refusal> {
                     | PlayerSet::Opponents(PlayerRef::You),
                 ),
             ..
-        } if mode == gx_prog::enter::counted::COUNT => false,
+        } if matches!(
+            counts::parts(mode).0,
+            counts::COUNT | counts::SUM_MANA_VALUE
+        ) =>
+        {
+            false
+        }
         ObjSet::Zone {
             zone: Zone::Battlefield,
             players: None,
@@ -422,9 +454,10 @@ fn counted_sets(
 }
 
 /// Counter pair 0 of `rows` reads a fact of the entering permanent's spell:
-/// mana spent (`counted::MANA_SPENT`, CR 601.2h, 614.1c, 702.44a) or times
-/// kicked (`counted::KICKS`, CR 702.33d), `arg` the mana query byte.
-fn counted_mode(rows: &mut Rows, id: u8, mode: u8, arg: u8) -> Result<(), Refusal> {
+/// mana spent (`counted::MANA_SPENT`, CR 601.2h, 614.1c, 702.44a, `arg` the
+/// query byte), times kicked (`counted::KICKS`, CR 702.33d) and the others of
+/// [`spell_fact`].
+fn counted_mode(rows: &mut Rows, id: u8, mode: u8, arg: u16) -> Result<(), Refusal> {
     if rows.counted.is_some() || rows.counters[0].0 != 0 || rows.tapped_if.is_some() {
         return Err("engine:enter counted twice".into());
     }
@@ -433,7 +466,7 @@ fn counted_mode(rows: &mut Rows, id: u8, mode: u8, arg: u8) -> Result<(), Refusa
         kind: cond::COUNT,
         filter: gx_prog::filter::Filter::ANY,
         cmp: mode,
-        value: i16::from(arg),
+        value: arg as i16,
     });
     Ok(())
 }

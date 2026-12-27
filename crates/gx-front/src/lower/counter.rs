@@ -6,12 +6,12 @@
 //!
 //! | Operation / Target | Lowers to |
 //! |---|---|
-//! | `Counter { objects, destination: OwnersGraveyard { counters: [], states: [] }, destination_when: null }` | `Effect::Counter(objects)` |
+//! | `Counter { objects, destination: OwnersGraveyard { counters: [], states: [] }, destination_when: null }` | `Effect::Counter(objects, destination)`; also `Exile` face up, `OwnersHand` and the top or bottom of the library (CR 614.6) |
 //! | `DoubleCounters { kind, objects }` | `AddCounters` of `CountersOn`; `CountersWhole` for a set or every kind (CR 701.10e) |
 //! | `TargetKind::Object { kind: Spell, zones: [Stack] }` | `TargetKind::Object(Zone::Stack)` with `Filter::Spell` |
 //!
-//! Refused by name: any replacement destination (such as exile, or a
-//! conditional destination via `destination_when`) or arrival modifiers
+//! Refused by name: any other destination, one for some spells only
+//! (`destination_when`) or arrival modifiers
 //! (`shape:counter destination`), and any object set the shared lowering
 //! refuses.
 //!
@@ -47,13 +47,18 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::filter::{comparison, number, set};
-use super::{Refusal, args, empty, filter, kind as node_kind, null, shape};
+use super::{Refusal, args, filter, kind as node_kind, null, shape};
 use crate::json::Value;
 use crate::toggle;
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Counter, Effect};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
 use gx_ir::value::{Cmp, Value as Num};
+
+mod cost;
+mod put;
+pub(in crate::lower) use cost::part as cost_part;
+pub(in crate::lower) use put::placed;
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &[
@@ -68,26 +73,40 @@ pub const KINDS: &[&str] = &[
     "MovedCounters::All",
     "MovedCounters::Exactly",
     "Operation::DuplicateCounters",
+    "Change::EntersWithCounters",
     "CounterCopies::All",
     "CounterSource::On",
+    "CounterKind::Named",
+    "CounterName::StunCounter",
+    "CounterName::ShieldCounter",
+    "CounterName::FinalityCounter",
+    "CounterName::PageCounter",
+    "CounterName::GoldCounter",
+    "CounterName::SoulCounter",
+    "CounterName::IncubationCounter",
+    "CounterName::FellowshipCounter",
+    "CounterName::DivinityCounter",
+    "CounterName::RevivalCounter",
+    "CounterName::WishCounter",
+    "CounterName::BaitCounter",
+    "CounterName::StashCounter",
+    "CounterName::TimeCounter",
+    "CounterName::ChargeCounter",
+    "CounterName::PoisonCounter",
+    "CounterName::RadCounter",
+    "CounterName::HoneCounter",
+    "CounterName::ExperienceCounter",
+    "CostPart::PutCounters",
+    "CostPart::RemoveCounters",
+    "CounterAmount::Count",
+    "KeywordAction::Proliferate",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "counter/8";
+pub const VERSION: &str = "counter/11";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
-}
-
-fn plain_graveyard(d: &Value) -> bool {
-    let Some([(k, a)]) = d.obj() else {
-        return false;
-    };
-    if k != "OwnersGraveyard" {
-        return false;
-    }
-    let arr = a.get("arrival").unwrap_or(a);
-    arr.obj().is_some() && empty(arr.get("counters")) && empty(arr.get("states"))
 }
 
 /// The effect an operation of kind `kind` with arguments `a` lowers to, or
@@ -121,12 +140,22 @@ fn double(a: &Value) -> Result<Effect, Refusal> {
     })
 }
 
-/// A `Counter` operation (CR 701.6a): counters objects to their owner's graveyard.
+/// A `Counter` operation (CR 701.6a): counters objects to their owner's graveyard, or to the zone
+/// the effect names instead (CR 614.6). One that names it for some spells only is refused.
 fn counter(a: &Value) -> Result<Effect, Refusal> {
-    if !null(a.get("destination_when")) || !plain_graveyard(field(a, "destination")) {
-        return Err(shape("counter destination"));
+    use gx_ir::effect::Destination as D;
+    let refuse = || shape("counter destination");
+    if !null(a.get("destination_when")) {
+        return Err(refuse());
     }
-    set(field(a, "objects")).map(Effect::Counter)
+    let to = super::ability::destination(field(a, "destination")).map_err(|_| refuse())?;
+    if !matches!(
+        to,
+        D::Graveyard | D::Exile | D::Hand | D::LibraryTop | D::LibraryBottom
+    ) {
+        return Err(refuse());
+    }
+    set(field(a, "objects")).map(|s| Effect::Counter(s, to))
 }
 
 /// The `gx-view` counter-pool id of a non-±1/±1 power/toughness counter
@@ -175,8 +204,8 @@ pub fn pt_kind(k: &Value) -> Option<Result<Counter, Refusal>> {
 /// `CounterName::<name>`, so a card using it says which name it needs rather
 /// than a bare `CounterKind::Named`.
 ///
-/// The enter family and the `m1_counters` lane's `PutCounters` lowering both
-/// call it, so an entry counter, an entry grant and an effect agree.
+/// The enter family and [`placed`] both call it, so an entry counter, an entry
+/// grant and an effect agree.
 pub fn kind(k: &Value) -> Result<Counter, Refusal> {
     if let Some(res) = pt_kind(k) {
         return res;
@@ -217,6 +246,7 @@ pub fn kind(k: &Value) -> Result<Counter, Refusal> {
         "PoisonCounter" => Ok(Counter::Poison),
         // CR 122.1i: so is rad.
         "RadCounter" => Ok(Counter::Rad),
+        "ExperienceCounter" => Ok(Counter::Experience),
         // CR 122.1: a kind with no rules meaning of its own, by its index;
         // CR 122.1b: a keyword counter, by its index.
         _ => plain(name)
@@ -225,13 +255,13 @@ pub fn kind(k: &Value) -> Result<Counter, Refusal> {
     }
 }
 
-/// Like [`kind`], refusing player-only counter kinds (`Counter::Poison`, `Counter::Rad`,
-/// CR 122.1f, 122.1i) where only an object counter is legal.
+/// Like [`kind`], refusing player-only counter kinds (`Counter::on_player`, CR 122.1f,
+/// 122.1i) where only an object counter is legal.
 pub fn object_kind(k: &Value) -> Result<Counter, Refusal> {
     match kind(k)? {
         Counter::Poison => Err(shape("poison counter on object")),
         // CR 122.1g, 122.1i.
-        Counter::Energy | Counter::Rad => Err(shape("player counter on object")),
+        c if c.on_player() => Err(shape("player counter on object")),
         c => Ok(c),
     }
 }
@@ -277,6 +307,7 @@ pub const fn counter_id(c: Counter) -> u8 {
         | Counter::Poison
         | Counter::Energy
         | Counter::Rad
+        | Counter::Experience
         | Counter::EachKind => ANY,
     }
 }
@@ -289,9 +320,8 @@ pub(super) fn filter(a: &Value) -> Result<Filter, Refusal> {
         Value::Null => ANY,
         // CR 122.1b: no counters atom names a keyword or player counter's id yet.
         k => match kind(k)? {
-            Counter::Keyword(_) | Counter::Poison | Counter::Energy | Counter::Rad => {
-                return Err(shape("keyword counter filter"));
-            }
+            Counter::Keyword(_) => return Err(shape("keyword counter filter")),
+            c if c.on_player() => return Err(shape("keyword counter filter")),
             c => counter_id(c),
         },
     };
@@ -329,7 +359,7 @@ pub(super) fn some(f: &Value) -> bool {
 
 /// The [`Counter::Plain`] the parser's counter name `name` is, if its kind
 /// has no rules meaning of its own (CR 122.1; `gx_ir::effect::PLAIN_COUNTERS`).
-pub(crate) fn plain(name: &str) -> Option<Counter> {
+pub(in crate::lower) fn plain(name: &str) -> Option<Counter> {
     let base = name.strip_suffix("Counter")?;
     let i = gx_ir::effect::PLAIN_COUNTERS
         .iter()
@@ -340,7 +370,7 @@ pub(crate) fn plain(name: &str) -> Option<Counter> {
 
 /// The [`Counter::Keyword`] the parser's counter name `name` is, if it is a
 /// keyword counter (CR 122.1b; `gx_ir::effect::KEYWORD_COUNTERS`).
-pub(crate) fn keyword(name: &str) -> Option<Counter> {
+fn keyword(name: &str) -> Option<Counter> {
     let base = name.strip_suffix("Counter")?;
     let i = gx_ir::effect::KEYWORD_COUNTERS
         .iter()
@@ -474,4 +504,70 @@ fn copied(a: &Value) -> Result<Effect, Refusal> {
         counter: k,
         count,
     })
+}
+
+/// Whether parser kind `k` is the name of a counter with no rules meaning of its own (CR 122.1;
+/// `gx_ir::effect::PLAIN_COUNTERS`) or of a keyword counter (CR 122.1b), which [`kind`] reads
+/// wherever a counter is named.
+pub(super) fn named(k: &str) -> bool {
+    k.strip_prefix("CounterName::")
+        .is_some_and(|n| plain(n).or_else(|| keyword(n)).is_some())
+}
+
+/// `ChangeSpell` of one spell to enter with more counters (CR 614.1c, 614.12), or to gain
+/// sunburst, which says the same (CR 702.44a); `None` for any other change.
+pub(super) fn spell_enters_with(a: &Value) -> Option<Result<Effect, Refusal>> {
+    let [c] = field(a, "changes").arr()? else {
+        return None;
+    };
+    let x = args(c);
+    let burst = node_kind(c) == Some("GrantAbility")
+        && node_kind(x) == Some("Mechanic")
+        && field(args(x), "mechanic").str() == Some("Sunburst")
+        && ["cost", "filter", "amount"]
+            .iter()
+            .all(|k| null(args(x).get(k)));
+    if !burst && node_kind(c) != Some("EntersWithCounters") {
+        return None;
+    }
+    let spell = field(a, "subject").get("One")?;
+    // The spell the trigger is about, or one a reference names.
+    let on = match node_kind(spell) {
+        Some("EventSubject") => Ok(ObjRef::EventSubject),
+        _ => filter::obj_ref(spell),
+    };
+    Some(on.and_then(|o| {
+        if burst {
+            let n = Num::Expr(Box::new(Expr::ManaSpentColours(o)));
+            return Ok(Effect::SpellEntersWith(o, Counter::Charge, n));
+        }
+        let (k, n) = (object_kind(field(x, "kind"))?, field(x, "amount"));
+        // The kind's one row that asks what the spell enters as is sunburst's.
+        if k == Counter::Charge || !settled(n) {
+            return Err(shape("spell enters with"));
+        }
+        Ok(Effect::SpellEntersWith(o, k, number(n)?))
+    }))
+}
+
+/// Whether the amount `n` is the same as the ability resolves and as the spell enters: a number,
+/// what was paid for a spell, its mana value or X, or what an earlier instruction did. Any other
+/// is read as the spell enters (CR 614.12), later than an instruction of the ability could.
+fn settled(n: &Value) -> bool {
+    let a = args(n);
+    match node_kind(n) {
+        Some("Constant" | "ManaSpent" | "Earlier" | "Performed") => true,
+        Some("ObjectProperty") => {
+            matches!(
+                node_kind(field(a, "property")).or(field(a, "property").str()),
+                Some("ManaValue" | "SpellX")
+            )
+        }
+        Some("Add" | "Subtract" | "Multiply") => a.arr().is_some_and(|v| v.iter().all(settled)),
+        Some("CountObjects") => {
+            node_kind(a) == Some("Matching")
+                && node_kind(field(args(a), "objects")) == Some("Transition")
+        }
+        _ => false,
+    }
 }

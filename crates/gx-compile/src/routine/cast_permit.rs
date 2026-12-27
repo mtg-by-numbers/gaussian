@@ -5,7 +5,10 @@
 //! |---|---|---|
 //! | `MayCastThisTurn(o)` | `MAY_CAST o` | 601.3 |
 //! | `MayPlayThisTurn(Moved(k) \| MovedWhere(k, f), cast_only)` after a mill `k` | `MAY_PLAY o, #cast_only` for each card the mill put in a graveyard that passes `f` | 305.1, 601.3, 701.17a |
+//! | the same over a set an `ExileUntil` or a pick kept | the same, for each card of the set | 611.2a, 601.3 |
 //! | `Library::MayPlayLinked { link, until, cast_only, owned }` | `LINKED_SET s0, #link`; for each card (that the controller owns, when `owned`) `MAY_PLAY o, #flags` | 607.2a, 305.1, 601.3, 611.2a |
+//! | `PlayGrant(x)` | `PERMIT o, seat, #i` for each card of the set, `i` the permission in `Compiled::permits` | 601.3, 611.2a |
+//! | `ExiledGains(set, Suspend \| Plotted)` | `MAY_PLAY o, #8` or `#16` for each card of the set | 702.62a, 702.170d |
 //!
 //! The permission's one instruction records that its controller may cast the
 //! card `o` names from its graveyard until the turn ends: `MAY_CAST` marks
@@ -23,14 +26,73 @@
 use super::guards::resolve_obj;
 use super::{Compiled, Text, filter_ref};
 use crate::filter::Refusal;
+use gx_ir::effect::{ExiledGain, GrantPrice, GrantUntil, PlayGrant};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Relation};
 use gx_ir::library::{Library, PlayUntil};
+use gx_prog::casting::exiled_gains;
+use gx_prog::side::{Permit, price, until};
+use gx_prog::spell::Cond;
 
 /// Compiles the permission `o` grants into `t`.
 pub(super) fn line(o: ObjRef, _c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let card = resolve_obj(o, t)?;
     t.lines.push(format!("MAY_CAST {card}"));
     Ok(())
+}
+
+/// Compiles `PlayGrant`: the permission is a row of the program, and each card of the set gets a
+/// mark that names it.
+pub(super) fn grant(x: &PlayGrant, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let row = Permit {
+        until: match x.until {
+            GrantUntil::EndOfTurn => until::END_OF_TURN,
+            GrantUntil::EndOfNextTurn => until::END_OF_YOUR_NEXT_TURN,
+            GrantUntil::NextEndStep => until::YOUR_NEXT_END_STEP,
+            GrantUntil::NextTurn => until::YOUR_NEXT_TURN,
+            GrantUntil::DuringNextTurn => until::DURING_YOUR_NEXT_TURN,
+            GrantUntil::WhileThere => until::WHILE_THERE,
+        },
+        cast_only: x.cast_only,
+        price: match x.price {
+            GrantPrice::Own => price::OWN,
+            GrantPrice::AnyType => price::ANY_TYPE,
+            GrantPrice::AnyColour => price::ANY_COLOUR,
+            GrantPrice::Free => price::FREE,
+        },
+        spells: match &x.spells {
+            Filter::Any => None,
+            f => Some(crate::filter::compile(f, crate::filter::Site::Other, t.st)?),
+        },
+        cond: match &x.cond {
+            Some(k) => {
+                super::m1p::castcond::asked(k, t.st).ok_or("engine:play permission condition")?
+            }
+            None => Cond::NONE,
+        },
+    };
+    c.tally.row(&row.cond);
+    let i = u8::try_from(c.permits.len()).map_err(|_| "engine:play permissions of a routine")?;
+    c.permits.push(row);
+    let who = super::value::player(&x.player, t)?;
+    super::each_obj::each_obj(&x.cards, false, false, t, c, |o| {
+        format!("PERMIT {o}, {who}, #{i}")
+    })
+}
+
+/// Compiles `ExiledGains`: each card of `set` still in exile gains suspend or becomes plotted.
+pub(super) fn gains(
+    set: &ObjSet,
+    gain: ExiledGain,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let flag = match gain {
+        ExiledGain::Suspend => exiled_gains::SUSPEND,
+        ExiledGain::Plotted => exiled_gains::PLOTTED,
+    };
+    super::each_obj::each_obj(set, false, false, t, c, |o| {
+        format!("MAY_PLAY {o}, #{flag}")
+    })
 }
 
 /// Compiles a play permission of `Library` (CR 305.1, 601.3, 611.2a).
@@ -138,9 +200,9 @@ pub(super) fn play(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let Some(r) = super::results::read(set)
-        .filter(|r| super::results::facts(r.k, t) & super::results::fact::MILLED != 0)
-    else {
+    let Some(r) = super::results::read(set).filter(|r| {
+        super::pick::kept(r.k) || super::results::facts(r.k, t) & super::results::fact::MILLED != 0
+    }) else {
         return Err(super::results::THIS_WAY.into());
     };
     super::mill_this_way::each_moved(r.k, r.filter_or_any(), false, c, t, |o| {

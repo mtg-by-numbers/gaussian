@@ -25,6 +25,7 @@ fn body(max: Value) -> Body {
                     Filter::Zone(Zone::Library),
                 ]),
                 max,
+                distinct: false,
                 into: 0,
             }),
             lib(Library::Shuffle(PlayerSet::One(PlayerRef::You))),

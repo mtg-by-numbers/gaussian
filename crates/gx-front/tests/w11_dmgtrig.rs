@@ -6,7 +6,7 @@ gx_alloc::install!();
 
 use gx_front::ir::ability::{Ability, TriggerEvent};
 use gx_front::ir::dmgtrig::{DamageEvent, Per, Recipients, Subject};
-use gx_front::ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet};
+use gx_front::ir::filter::{CardType, Colour, Filter, ObjRef, PlayerRef, PlayerSet};
 use gx_front::json::{Value, parse};
 use gx_front::lower::{ability, dmgtrig, families};
 
@@ -219,7 +219,7 @@ fn refusals_by_shape() {
         refusal(&spec(SRC, partial, "Any", "SourceRecipient", "Source")),
         "shape:damage recipients"
     );
-    // A spell or a card as the source, with a test on it, is not a permanent's.
+    // CR 112.1, 113.7: the source as a spell is one more test on it; any other source is read as it is.
     let spell = spec(
         r#"{"kind":"Color","args":"Red"}"#,
         PLAYERS,
@@ -228,7 +228,17 @@ fn refusals_by_shape() {
         "Source",
     )
     .replace("Permanent", "Spell");
-    assert_eq!(refusal(&spell), "shape:damage source kind");
+    let sources = |json: &str| lower(json).expect("the event lowers").sources;
+    let red = Filter::Colour(Colour::R);
+    assert_eq!(
+        sources(&spell),
+        Filter::AllOf(vec![Filter::Spell, red.clone()])
+    );
+    assert_eq!(sources(&spell.replace("Spell", "Any")), red);
+    assert_eq!(
+        refusal(&spell.replace("Spell", "Emblem")),
+        "shape:damage source kind"
+    );
     let any = spec(ANY, PLAYERS, "Any", "SourceRecipient", "Source").replace("Permanent", "Any");
     assert!(lower(&any).is_ok(), "an untested source of any kind");
 }
@@ -257,6 +267,33 @@ fn the_ability_lowers_end_to_end() {
             ..
         } => assert!(d.combat_only),
         a => panic!("{a:?}"),
+    }
+}
+
+/// CR 109.5, 603.2: "that player" of damage to an opponent is the damaged one; of damage to "you" it
+/// is not, whatever the grouping, so the shape refuses.
+#[test]
+fn that_player_of_damage_to_you_refuses() {
+    let lose = r#"{"instructions":[{"kind":"Effect","args":{"operation":{"kind":"GainLife",
+        "args":{"players":{"kind":"One","args":{"kind":"EventSubject"}},
+        "amount":{"kind":"Constant","args":1}}}}}]}"#;
+    let lowers = |of: &str, grouping: &str| {
+        let to = format!(
+            r#"{{"Players":{{"kind":"{of}","args":{{"kind":"AbilityController"}}}}}}"#
+        );
+        let ev = spec(ANY, &to, "Any", grouping, "Source");
+        ability::ability(&json(&format!(
+            r#"{{"kind":"Triggered","args":{{"intervening_if":null,"limits":{{}},
+            "announcement":{{"modes":null,"targets":[]}},"body":{lose},"event":{ev}}}}}"#
+        )))
+    };
+    for grouping in ["SourceRecipient", "Recipient"] {
+        assert_eq!(
+            lowers("One", grouping).err(),
+            Some("shape:damage trigger names its player".to_owned())
+        );
+        let other = format!("{:?}", lowers("OpponentsOf", grouping).expect("lowers"));
+        assert!(other.contains("EventSubject"), "{other}");
     }
 }
 

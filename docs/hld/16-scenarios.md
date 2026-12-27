@@ -257,6 +257,11 @@ so far (`choose done`, as a search that finds nothing, 701.23b) or giving a paym
 (`choose abandon`, 601.2h, 734.1), so a scenario proves what
 a keyword or summoning sickness allows (302.6, 702) and which objects a spell
 may target (115.1, 115.5: `not-offered target @h` of the spell itself).
+A `SEAT` after `choose`,
+`choose target` or `offered choose` means that player, however the question numbers its
+answers: a choice of a defender (508.4) lists the attacking player's opponents, so its
+numbers are not the seats. A question whose answers are neither players nor defenders
+refuses the line; the harness never guesses.
 `offered amount LO..HI` holds when the amounts the pending choice lists (its
 `CHOOSE | n` entries) are exactly `LO` to `HI`, as a combat damage division's
 ask (510.1c, 702.19b); `offered amount N` and `not-offered amount N` check one
@@ -497,7 +502,9 @@ abilities, keyword shorthands, linked abilities): a hand-written def never runs
   run. The name stays invented; never write a real card name in a scenario.
 - **All or nothing.** If any def is an `oracle` def, every def must be one
   (else `Invalid`, with the reason). A card name with no def still gets a blank
-  face, as before. The game's program is then `Prog::Real`, not
+  face, as before; a name with no def that a card is printed with is an error of
+  the card-data check `stand_in_names`, since the line would mean that card and get
+  none of it. The game's program is then `Prog::Real`, not
   `ScenarioProgram`.
 - **Card ids.** An oracle def's card id is its row + 1 for every copy (copies
   share an id, as in a deck); a name with no def gets an id past every row,

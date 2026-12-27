@@ -1,0 +1,55 @@
+# Four seats. In p1's upkeep a combat phase is added after the beginning phase,
+# and p1 skips the draw step. The beginning phase is over all the same, so the
+# added combat follows the upkeep; the first main phase and the turn's own combat
+# come after it (CR 500.8, 500.11). What was queued to follow the draw step, one
+# more upkeep step, does not happen.
+scenario a-phase-added-after-the-beginning-phase-runs-though-the-draw-step-is-skipped
+cites 500.8 500.11
+source cr-rule 500.8
+seats 4
+format commander
+tag turn skip combat multiplayer
+
+[setup]
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 upkeep
+priority p1
+
+[actions]
+# Skip bit 2 is the draw step.
+p1 op SKIP_NEXT p1 2
+# 32898 = the combat phase (0x82) added after the beginning phase (0x80).
+p1 op ADD_STEP 32898 p1
+# 513 = step 1 (upkeep) added after step 2 (draw).
+p1 op ADD_STEP 513 p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority begin-combat
+count p1 hand 0
+
+[actions]
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+count p1 hand 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority begin-combat

@@ -266,6 +266,17 @@ pub fn player_ref(v: &Value) -> Result<PlayerRef, Refusal> {
         Some(super::lanes::m1p_delayed::HELD_PLAYER) => Ok(PlayerRef::Held),
         Some("Target") => target_index(args(v)).map(PlayerRef::Target),
         Some("ControllerOf") => controller_of(args(v)),
+        // CR 608.2c, 608.2h: "that opponent", who controlled the target before this spell took
+        // it: the compile holds the controller a target has before the body changes it.
+        Some("AsOf")
+            if args(v).get("moment").and_then(Value::str) == Some("ThisSpellCast")
+                && args(v).get("player").and_then(kind) == Some("ControllerOf") =>
+        {
+            match args(v).get("player").map(player_ref) {
+                Some(Ok(p @ PlayerRef::ControllerOf(ObjRef::Target(_)))) => Ok(p),
+                _ => refuse("PlayerRef", v),
+            }
+        }
         Some("OwnerOf") => obj_ref(args(v)).map(PlayerRef::OwnerOf),
         // The gifted seat (CR 702.174a); the toggle gives the gift to the caster.
         Some("GiftedPlayer") if crate::toggle::on("gift-to-caster") => Ok(PlayerRef::You),
@@ -412,13 +423,25 @@ fn opponents_except(members: &Value) -> Result<PlayerSet, Refusal> {
     }
 }
 
+/// Whether the player `p` is the source's defending player (CR 506.2, 508.5).
+fn is_source_defender(p: &Value) -> bool {
+    kind(p) == Some("DefendingPlayerOf") && kind(args(p)) == Some("Source")
+}
+
+/// The relation to the ability's controller of the one player `p` whose permanents are asked about
+/// (CR 109.5, 608.2c, 506.2, 603.2): the player of a loop, the source's defending player, or the
+/// player the event names.
+pub fn relation_of_player(p: &Value) -> Option<Relation> {
+    if is_source_defender(p) {
+        return Some(Relation::DefendingPlayerOfSource);
+    }
+    relation_of(PlayerSet::One(player_ref(p).ok()?))
+}
+
 /// A `PlayerSet` in `ControlledBy`, including `DefendingPlayerOf(Source)`
 /// (CR 506.2) which `players::player` only lowers inside attack triggers.
 fn controlled_player_set(v: &Value) -> Result<PlayerSet, Refusal> {
-    if kind(v) == Some("One")
-        && kind(args(v)) == Some("DefendingPlayerOf")
-        && kind(args(args(v))) == Some("Source")
-    {
+    if kind(v) == Some("One") && is_source_defender(args(v)) {
         return Ok(PlayerSet::One(PlayerRef::DefendingPlayerOf(ObjRef::Source)));
     }
     // "That player controls" of these two attack triggers: the event's seat is the defender's,
@@ -519,10 +542,24 @@ fn property(a: &Value) -> Result<Filter, Refusal> {
     }
 }
 
+/// Whether the player `v` is "an opponent": one of the opponents of the ability's controller.
+pub(crate) fn an_opponent(v: &Value) -> bool {
+    kind(v) == Some("OneOf")
+        && kind(args(v)) == Some("OpponentsOf")
+        && kind(args(args(v))) == Some("AbilityController")
+}
+
 /// "Controlled by" (CR 109.4).
 fn controlled_by(a: &Value) -> Result<Filter, Refusal> {
     if let Some(r) = super::players::dealt::controlled_by(a) {
         return r;
+    }
+    // CR 601.2c: "they control", of the opponent who chooses the target.
+    if kind(a) == Some("One") && an_opponent(args(a)) {
+        return Ok(Filter::AllOf(vec![
+            Filter::Controller(Relation::Opponent),
+            Filter::Controller(Relation::NamedOpponent),
+        ]));
     }
     match relation_of(controlled_player_set(a)?) {
         Some(Relation::TargetPlayer(_) | Relation::DefendingPlayerOfSource)
@@ -687,6 +724,7 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         Some("BlockingObject") => Filter::BlockingObject(obj_ref(a)?),
         // CR 201.2a, 105.2, 205.2a: shares a name, a colour or a type with a target or a set.
         Some(k) if super::shares::KINDS.contains(&k) => super::shares::filter(k, a)?,
+        Some(super::shares::ALIKE) => super::shares::alike(a)?,
         Some("Property") => property(a)?,
         Some("Token") if crate::toggle::on("token-filter-reads-spell") => Filter::Spell,
         Some("Token") if crate::toggle::on("token-filter-matches-none") => nothing(),
@@ -1010,13 +1048,19 @@ pub(super) fn is_linked(v: &Value) -> bool {
 /// first ability exiled several, the words mean each of them (CR 607.3), so the whole set is read.
 /// Any other index names one card of several and is not taken.
 fn still_exiled(a: &Value) -> Option<&Value> {
-    let one = a.get("objects").filter(|o| kind(o) == Some("One"))?;
+    let all = the_exiled(a.get("objects")?)?;
+    (a.get("zone")?.str() == Some("Exile")).then_some(all)
+}
+
+/// The set of `One(Query(set))` as [`still_exiled`] reads it: "the exiled card".
+pub(super) fn the_exiled(one: &Value) -> Option<&Value> {
+    let one = Some(one).filter(|o| kind(o) == Some("One"))?;
     let query = Some(args(one)).filter(|q| kind(q) == Some("Query"))?;
     if args(query).get("index").and_then(Value::int) != Some(0) {
         return None;
     }
     let all = args(query).get("objects")?;
-    (a.get("zone")?.str() == Some("Exile") && is_linked(all)).then_some(all)
+    is_linked(all).then_some(all)
 }
 
 /// Whether `a` (the arguments of `ObjectSet::Zone`) is `Zone { Shared("Stack"),

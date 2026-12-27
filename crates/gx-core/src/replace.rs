@@ -559,13 +559,7 @@ pub fn apply_entry<G: EmitStore + Source + ?Sized>(
     let bit = match routine::damage_kind(e.routine) {
         routine::DamageKind::Shield => use_shield(g, rows, at, &e, amount)?,
         routine::DamageKind::ShieldRider => rider::use_for_life(g, rows, at, &e, amount)?,
-        routine::DamageKind::PreventRider
-            if unprev
-                && (counters::is_rider(e.routine)
-                    || routine::form(e.routine) == routine::COUNTER_INSTEAD) =>
-        {
-            counters::unprevented(rows, at, e.routine)?
-        }
+        routine::DamageKind::PreventRider if unprev => then::unprevented(g, ch, rows, at, &e)?,
         _ if unprev => 0,
         routine::DamageKind::Redirect => {
             let bit = damage_to::apply(g, ch, rows, at, &e, amount);

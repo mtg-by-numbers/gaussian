@@ -326,6 +326,7 @@ fn a_once_each_turn_cast_lowers_by_zone() {
                 filter: Box::new(Filter::Type(CardType::Creature)),
                 free,
                 your_turn,
+                any_number: false,
             }],
             "{zone} {cost}"
         );

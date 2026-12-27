@@ -1,0 +1,27 @@
+# Four seats. A creature (Oracle id 3dcbbbeb) triggers at the beginning of combat if its controller
+# has more life than an opponent (CR 603.4). At first nobody has less than they do; then one does,
+# while the others have more.
+scenario a-real-combat-trigger-needs-less-life-of-one-opponent
+cites 603.1
+source cr-rule 603.1
+seats 4
+format commander
+tag trigger intervening-if life oracle multiplayer
+def "Proud Wing" oracle 3dcbbbeb-4efe-4363-bfb4-b7d7f803bafa
+
+[setup]
+card p1 battlefield "Proud Wing" as @wing
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op LOSE_LIFE p1 2
+p1 op LOSE_LIFE p3 5
+p1 pass-to p1 begin-combat
+
+[expect]
+count p1 stack 1

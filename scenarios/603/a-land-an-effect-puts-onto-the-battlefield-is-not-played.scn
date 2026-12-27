@@ -1,0 +1,61 @@
+# p1's creature (Oracle id 608293f1-34aa-4e55-8389-73f975858de6) gets a +1/+1 counter whenever an opponent plays a land. p2's
+# enchantment lets p2 put a land from hand onto the battlefield when p1 plays one: that land is not played,
+# so no counter (CR 305.4). On p2's turn a land p2 plays from the graveyard, which enters tapped, is (CR 305.1).
+scenario a-land-an-effect-puts-onto-the-battlefield-is-not-played
+cites 603.1
+source cr-rule 603.1
+seats 2
+format duel
+tag land trigger oracle
+def "Quiet Willow" oracle 608293f1-34aa-4e55-8389-73f975858de6
+def "Deep Burrow" oracle 88cf4c1a-5863-45fc-b76d-7ad33b175b2b
+def "Bright Hollow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Red Gate" oracle 00b34fab-5a80-4a4d-b6cf-72479197677a
+def "Stone Way" oracle 33c722cf-b4bf-431f-aefd-ee96241a7fbf
+
+[setup]
+card p1 battlefield "Quiet Willow" as @s
+card p2 battlefield "Deep Burrow" as @d
+card p2 battlefield "Stone Way" as @w
+card p1 hand "Bright Hollow" as @l1
+card p2 hand "Bright Hollow" as @l2
+card p2 graveyard "Red Gate" as @l3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @l1
+
+[expect]
+count p2 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p2 choose @l2
+
+[expect]
+zone @l2 battlefield
+count p1 stack 0
+counter @s +1/+1 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 play @l3
+
+[expect]
+tapped @l3
+count p1 stack 1
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+counter @s +1/+1 1

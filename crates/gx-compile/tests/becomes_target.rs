@@ -36,6 +36,7 @@ fn the_row_hears_a_target_by_its_seat_relation() {
         let ev = TriggerEvent::BecomesTarget {
             objects: Filter::Any,
             by,
+            of: Filter::Any,
         };
         let row = layout::trigger_row(&ev, &body(), &st).expect("the row compiles");
         assert_eq!(row.on, On::BecomesTarget);
@@ -51,6 +52,7 @@ fn a_by_that_names_no_seat_relation_refuses() {
     let ev = TriggerEvent::BecomesTarget {
         objects: Filter::Any,
         by: PlayerSet::One(PlayerRef::ActivePlayer),
+        of: Filter::Any,
     };
     assert!(layout::trigger_row(&ev, &body(), &st).is_err());
 }
@@ -66,6 +68,7 @@ fn a_body_reading_the_targeted_permanent_compiles() {
     let ev = TriggerEvent::BecomesTarget {
         objects: Filter::Any,
         by: PlayerSet::All,
+        of: Filter::Any,
     };
     let body = Body {
         effects: vec![Effect::GainLife(

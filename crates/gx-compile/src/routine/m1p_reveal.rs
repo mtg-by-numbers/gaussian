@@ -14,7 +14,7 @@
 //! | `rest: BottomChosen` | no last `MOVE_SET`: [`order_rest`](super::look::order_rest)'s loop asks the library's owner for one card of `s1` at a time; `rT` keeps the found card's mana value | 401.4, 608.2h |
 //! | `rest: Stay` | no last move: the rest are where they were, for a later shuffle | 701.20b, 701.24a |
 //! | `rest: Exile`, no cast | the reveal loop, then `MOVE_SET s1, #5, #0` | 701.20a |
-//! | `rest: Exile` with a cast leg | the same loop; the rest stay in exile (no last move) | 701.20a, 406.3 |
+//! | `ExileUntil { player, stop, found, rest }` | each top card to exile as it is taken, until the filter passes or the running total of mana values is reached; the found card and the others in a set register each, for `Moved(id)` | 406.1, 608.2c |
 //! | `ObjSet::Found(0)` as a mana value (`Sum` or `Most`) | `rT`, the test's register: `LOAD rT, #0` at the head (a failed test leaves 0), the `GET` when found | 608.2h, 701.57a |
 //!
 //! The graveyard loop takes one card at a time at depth `rI` (`TAKE_TOP`'s
@@ -45,12 +45,13 @@
 
 use super::super::library::look::{ONE_ROOT, guard, random_bottom, reveal_mask};
 use super::super::operand::filter_ref_regs_with;
-use super::super::{Compiled, Text, amount, player};
+use super::super::results::{self, Place};
+use super::super::{Compiled, Text, amount, player, sacrifice};
 use crate::effects::{CAST_FREE, CAST_MAY};
 use crate::filter::Refusal;
 use gx_ir::effect::Destination;
 use gx_ir::filter::PlayerRef;
-use gx_ir::library::{Dest, Library, Rest};
+use gx_ir::library::{Dest, ExileStop, Library, Rest};
 use gx_ir::value::Value;
 use gx_prog::filter::prop;
 
@@ -90,11 +91,9 @@ pub(crate) fn until_rest(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Res
         return Err("engine:reveal until rest chosen".into());
     }
     // CR 702.85a: a cascade's found card not cast goes to the bottom with
-    // the rest, so both go there in one order. With `to: Exile, rest: Exile`,
-    // an uncast card stays in exile alongside the other exiled cards.
+    // the rest, so both go there in one order.
     let bottom = *to == Dest::Zone(Destination::LibraryBottom);
-    let stay_exile = *to == Dest::Zone(Destination::Exile) && *rest == Rest::Exile;
-    if cast_free.is_some() && !bottom && !stay_exile && *to != Dest::Zone(Destination::Hand) {
+    if cast_free.is_some() && !bottom && *to != Dest::Zone(Destination::Hand) {
         return Err("engine:reveal until cast destination".into());
     }
     if bottom && !matches!(rest, Rest::Bottom | Rest::BottomChosen) {
@@ -107,9 +106,8 @@ pub(crate) fn until_rest(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Res
         Dest::Battlefield => "PUT_ONTO_BATTLEFIELD {o}, ctx.controller, #0".to_owned(),
         Dest::Zone(Destination::Hand) => format!("MOVE {{o}}, #{HAND}, #0"),
         Dest::Zone(Destination::Graveyard) => format!("MOVE {{o}}, #{GRAVEYARD}, #0"),
-        // A cascade's card not cast goes with the rest; `stay_exile` leaves it in exile.
+        // A cascade's card not cast goes with the rest.
         Dest::Zone(Destination::LibraryBottom) => String::new(),
-        Dest::Zone(Destination::Exile) if stay_exile => String::new(),
         Dest::BattlefieldTransformed | Dest::BattlefieldAttacking | Dest::Zone(_) => {
             return Err("engine:put zone".into());
         }
@@ -161,7 +159,7 @@ pub(crate) fn until_rest(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Res
     t.lines.push(format!("JUMP_IF_NOT r{yes}, #{again}"));
     // The found card goes with the rest when both go to the graveyard.
     let whole = *to == Dest::Zone(Destination::Graveyard) && *rest == Rest::Graveyard;
-    if !whole && !bottom && !stay_exile {
+    if !whole && !bottom {
         t.lines.push(format!("SET_ADD s1, r{o}, #1"));
     }
     if keeps {
@@ -169,7 +167,7 @@ pub(crate) fn until_rest(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Res
             .push(format!("GET r{yes}, r{o}, #{}", prop::MANA_VALUE));
     }
     match cap {
-        None if whole || bottom || stay_exile => {}
+        None if whole || bottom => {}
         None => t.lines.push(put.replace("{o}", &format!("r{o}"))),
         // The loop's counter is spent; only the wrong-compile branch reuses it.
         Some(v) => cast_leg(o, i, &v, *to == Dest::Zone(Destination::Hand), t),
@@ -179,6 +177,123 @@ pub(crate) fn until_rest(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Res
         *l = format!("FOR_EACH_IN r{o}, s0, #{end}");
     }
     move_rest(*rest, exile, &seat, c, t)
+}
+
+/// Writes whether the card in register `o` ends the loop into `yes`: it passes the filter, or the
+/// running total of mana values has reached the number (CR 202.3).
+fn stops(
+    f: Option<&str>,
+    sum: Option<(u8, u16)>,
+    (yes, o): (u8, u8),
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    match (f, sum) {
+        (Some(f), _) => t.lines.push(format!("TEST r{yes}, {f}, r{o}")),
+        (None, Some((r, n))) => {
+            t.lines
+                .push(format!("GET r{yes}, r{o}, #{}", prop::MANA_VALUE));
+            t.lines.push(format!("ADD r{r}, r{r}, r{yes}"));
+            t.lines.push(format!("LOAD r{yes}, #{n}"));
+            t.lines.push(format!("LE r{yes}, r{yes}, r{r}"));
+        }
+        (None, None) => return Err("compile:exile until".into()),
+    }
+    Ok(())
+}
+
+/// Compiles a `Library::ExileUntil` (CR 406.1, 608.2c): the top card of the library is taken,
+/// tested and exiled until `stop` holds; what was exiled is left in set registers for the
+/// instructions after it (`results`), as a pick leaves its picks.
+pub(crate) fn exile_until(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let Library::ExileUntil {
+        player: who,
+        stop,
+        found,
+        rest,
+    } = x
+    else {
+        return Err("compile:exile until".into());
+    };
+    if !c.adds.is_empty() {
+        return Err("engine:look in a mana ability".into());
+    }
+    // CR 101.4: the body of a loop over players would read one player's cards before the next
+    // player has exiled any.
+    if t.batched || (!t.bound.is_empty() && (found.is_some() || rest.is_some())) {
+        return Err("engine:exile until for each player".into());
+    }
+    let seat = player(who, t)?;
+    c.library = true;
+    let mark = t.next;
+    let set = |t: &mut Text<'_>| -> Result<u8, Refusal> {
+        let s = sacrifice::free_set(t, "exile until")?;
+        t.lines.push(format!("SET_OP s{s}, s{s}, #0"));
+        Ok(s)
+    };
+    let top = set(t)?;
+    let hit = found.map(|id| set(t).map(|s| (id, s))).transpose()?;
+    let others = rest
+        .map(|(id, all)| set(t).map(|s| (id, s, all)))
+        .transpose()?;
+    let f = match stop {
+        ExileStop::Found(f) => Some(filter_ref_regs_with(c, f, t, None)?),
+        ExileStop::ManaValue(_) => None,
+    };
+    let (i, o, yes) = (t.reg()?, t.reg()?, t.reg()?);
+    // `TAKE_TOP`'s one-card flag: each card has left the library before the next is taken.
+    t.lines.push(format!("LOAD r{i}, #{ONE_ROOT}"));
+    t.lines.push(format!("MUL r{i}, r{i}, #{ONE_ROOT}"));
+    t.lines.push(format!("ADD r{i}, r{i}, #1"));
+    let sum = match stop {
+        ExileStop::Found(_) => None,
+        ExileStop::ManaValue(n) => {
+            let r = t.reg()?;
+            t.lines.push(format!("LOAD r{r}, #0"));
+            Some((r, *n))
+        }
+    };
+    let again = t.pc();
+    t.lines.push(format!("TAKE_TOP s{top}, {seat}, r{i}"));
+    let head = t.pc();
+    t.lines.push(String::new());
+    // The card is tested as it leaves the library; the move leaves the old object (CR 400.7)
+    // and `o` follows it to the new one.
+    stops(f.as_deref(), sum, (yes, o), t)?;
+    t.lines.push(format!("MOVE r{o}, #{EXILE}, #0"));
+    super::super::linked::one(o, t);
+    if let Some((_, s, _)) = others {
+        t.lines.push(format!("SET_ADD s{s}, r{o}, #0"));
+    }
+    t.lines.push(format!("JUMP_IF_NOT r{yes}, #{again}"));
+    if let Some((_, s, false)) = others {
+        t.lines.push(format!("SET_ADD s{s}, r{o}, #1"));
+    }
+    if let Some((_, s)) = hit {
+        t.lines.push(format!("SET_ADD s{s}, r{o}, #0"));
+    }
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_IN r{o}, s{top}, #{end}");
+    }
+    c.regs = c.regs.max(t.next);
+    t.next = mark;
+    if let Some((id, s)) = hit {
+        keep(id, s, t)?;
+    }
+    if let Some((id, s, _)) = others {
+        keep(id, s, t)?;
+    }
+    Ok(())
+}
+
+/// Leaves set register `s` to the instructions after it as the kept set `id`.
+fn keep(id: u8, s: u8, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if results::has_set(usize::from(id), t) {
+        return Err("engine:exile until in two branches".into());
+    }
+    results::capture_at(usize::from(id), s, true, t)?;
+    results::leave(t, usize::from(id), Place::Set(s));
+    Ok(())
 }
 
 /// Moves the revealed rest (`s1`) to its destination after the found card is placed.

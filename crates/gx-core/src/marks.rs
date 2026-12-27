@@ -74,6 +74,13 @@ pub mod link {
     /// Id on a permanent holding the player its controller chose as it entered
     /// (a seat; CR 607.2, 614.12).
     pub const CHOSEN_PLAYER: u16 = gx_prog::chosen::link(gx_prog::chosen::kind::PLAYER);
+    /// Id on a spell on the stack holding how many +1/+1 counters effects had it enter with, over
+    /// all of them (CR 614.1c, 614.12); read as it enters. An object-lifetime mark (CR 400.7).
+    pub const ENTERS_WITH_PLUS: u16 = gx_prog::enter::ENTERS_WITH[0].link;
+    /// The same of loyalty counters.
+    pub const ENTERS_WITH_LOYALTY: u16 = gx_prog::enter::ENTERS_WITH[1].link;
+    /// The same of a given sunburst's counters: charge, or +1/+1 on a creature (CR 702.44a).
+    pub const ENTERS_WITH_CHARGE: u16 = gx_prog::enter::ENTERS_WITH[2].link;
     /// Id on an ability on the stack made while a copy effect had unlinked its
     /// source's entry choice (CR 607.5a): no choice was made for it, whatever
     /// its source is or where it is as it resolves (CR 113.7a). `value` is 1.
@@ -248,6 +255,12 @@ pub mod link {
     /// CR 400.7 ends it when the card leaves exile and the turn sweep frees
     /// the row. M1P-1b's.
     pub const EXILE_HELD: u16 = 0x7F6F;
+    /// Id on a card in exile or a graveyard that a player may play (CR 601.3, 611.2a): the seat in
+    /// bits 0 to 2, the row of the program that says how and how long (`Program::permit`) in bits
+    /// 3 to 14, and in bit 15 that its last turn has begun. `PERMIT` writes it, one row for each
+    /// permission (`LINK_BY_VALUE`); `control::cast::origin::permit` is its one reader. An
+    /// object-lifetime mark: CR 400.7 ends it when the card moves.
+    pub const PLAY_PERMIT: u16 = 0x7FA0;
     /// Id on the source of a modal trigger that remembers its chosen modes
     /// this game, holding the mode bits chosen (CR 700.2b, 603.3c): an
     /// object-lifetime mark, so CR 400.7 ends it with the object. M1P-12b's.
@@ -261,6 +274,10 @@ pub mod link {
     /// Put-attacking entries and reselects do not increment it. Per-turn:
     /// freed when the next turn begins.
     pub const ATTACKS_TURN: u16 = 0x7E07;
+    /// Which seats controlled a spell or ability that targeted this permanent this turn, a bit each (CR
+    /// 601.2c, 603.2). Per-turn; written where targets are heard (`trigger::becomes_target`), in a program
+    /// that asks for the first one.
+    pub const TARGETED_TURN: u16 = 0x7E91;
     /// Id on an entering permanent with riot holding the index its
     /// controller chose as it entered: 0 the additional +1/+1 counter, 1
     /// haste (CR 702.136a). An object-lifetime mark: the haste it carries
@@ -289,6 +306,9 @@ pub mod link {
     /// move; a control change sets it to 0 ("until you lose control of the
     /// spell or the permanent it becomes"). An object-lifetime mark.
     pub const SUSPEND_HASTE: u16 = 0x7F5F;
+    /// Id on a card in exile that an effect gave suspend (CR 702.62a): value 1. Read only by
+    /// `trigger::suspend`; an object-lifetime mark, so CR 400.7 ends it when the card leaves.
+    pub const GIVEN_SUSPEND: u16 = 0x7FB1;
     /// Id on a card its owner foretold (CR 702.143a, 702.143c): value
     /// `seat | turn << 3`, the seat that may cast it and the low 13 bits of
     /// the turn it was foretold in (`control::cast::origin::foretell`). Staged
@@ -381,7 +401,8 @@ pub mod link {
     pub const CONVOKED: u16 = 0x7F77;
     /// Ids on a spell, one per spliced card (CR 702.47b): `value` is the card
     /// id, `SPLICE.0 + i` the card whose text runs `i`-th after the spell's
-    /// own; cleared as its part starts (CR 612.10). Object-lifetime (CR 400.7).
+    /// own; cleared as its part starts (CR 612.10). A copy of the spell has rows of its
+    /// own (CR 707.10). Object-lifetime (CR 400.7).
     pub const SPLICE: (u16, u16) = (0x7F78, 0x7F7D);
     /// Id a replacement's `LinkSet` row carries when it makes a reflexive
     /// trigger (CR 603.12, 603.7a): `a` the card the move made in exile, `c` the
@@ -425,6 +446,9 @@ pub mod link {
 
     /// Every link id, with the name the registry test prints.
     pub const ALL: &[(u16, &str)] = &[
+        (ENTERS_WITH_PLUS, "ENTERS_WITH_PLUS"),
+        (ENTERS_WITH_LOYALTY, "ENTERS_WITH_LOYALTY"),
+        (ENTERS_WITH_CHARGE, "ENTERS_WITH_CHARGE"),
         (PREPARED_COPY, "PREPARED_COPY"),
         (MANA_WHEN_SPENT, "MANA_WHEN_SPENT"),
         (ENTRY_COPY, "ENTRY_COPY"),
@@ -454,6 +478,7 @@ pub mod link {
         (READ_AHEAD, "READ_AHEAD"),
         (EXILE_PERMIT, "EXILE_PERMIT"),
         (EXILE_HELD, "EXILE_HELD"),
+        (PLAY_PERMIT, "PLAY_PERMIT"),
         (PERMIT_TYPES, "PERMIT_TYPES"),
         (TURN_RULE, "TURN_RULE"),
         (GAME_RULE, "GAME_RULE"),
@@ -572,6 +597,7 @@ pub mod link {
         (DISCARDED, "DISCARDED"),
         (MODES_TURN, "MODES_TURN"),
         (ATTACKS_TURN, "ATTACKS_TURN"),
+        (TARGETED_TURN, "TARGETED_TURN"),
         (RIOT, "RIOT"),
         (REVEAL, "REVEAL"),
         (ENTER_PRICE, "ENTER_PRICE"),
@@ -593,6 +619,7 @@ pub mod link {
         (LATER_OBJECT.0 + 6, "LATER_OBJECT_6"),
         (LATER_OBJECT.1, "LATER_OBJECT_7"),
         (SUSPEND_HASTE, "SUSPEND_HASTE"),
+        (GIVEN_SUSPEND, "GIVEN_SUSPEND"),
         (FORETOLD, "FORETOLD"),
         (PLOTTED, "PLOTTED"),
         (ALT_HASTE, "ALT_HASTE"),

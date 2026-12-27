@@ -51,7 +51,7 @@ pub(super) fn batch_ones_of(arms: &[Effect]) -> Vec<ObjRef> {
         let one = match a {
             Effect::Destroy(ObjSet::One(o))
             | Effect::DestroyNoRegen(ObjSet::One(o))
-            | Effect::Counter(ObjSet::One(o))
+            | Effect::Counter(ObjSet::One(o), _)
             | Effect::Tap(ObjSet::One(o))
             | Effect::Untap(ObjSet::One(o))
             | Effect::Move(ObjSet::One(o), _)

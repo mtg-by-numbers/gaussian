@@ -407,9 +407,6 @@ fn every_other_condition_refuses() {
         let got = effects(&[exile(1), permit_with("Either", ONE, "Exile", WHILE_ONE, &t)]);
         assert_eq!(got.err().as_deref(), Some("shape:impulse permission"), "{c}");
     }
-    let t = with_condition(&attacked(YOUR_TOKEN, ge(1), "ThisTurn", "Occurrences"));
-    let got = effects(&[exile(1), permit_with("Either", ONE, "Exile", THIS_TURN, &t)]);
-    assert_eq!(got.err().as_deref(), Some("shape:impulse permission"));
 }
 
 /// CR 611.2a, 400.7: "for as long as it remains exiled" of the controller's own
@@ -470,12 +467,27 @@ fn another_players_library_for_a_turn() {
     assert_eq!(got, Ok(held(PlayerRef::Target(0), 3, HeldUntil::ThisTurn, false, (false, false))));
 }
 
-/// The mark of a window that ends on time has no bit for any type.
+/// Mana of any type for a card that may be played this turn (CR 609.4b, 611.2a): the price is a term
+/// of the permission itself, as f749a6d6 has it.
 #[test]
-fn any_type_for_a_turn_refuses() {
+fn any_type_for_a_turn() {
+    use gx_front::ir::effect::{GrantPrice, GrantUntil};
     let t = terms("\"AnyType\"");
     let got = effects(&[exile(1), permit_with("Either", ONE, "Exile", THIS_TURN, &t)]);
-    assert_eq!(got.err().as_deref(), Some("shape:impulse permission"));
+    let got = got.expect("the permission lowers");
+    let [Effect::Library(_), Effect::PlayGrant(p)] = &got[..] else {
+        panic!("not an exile and a permission: {got:?}");
+    };
+    assert_eq!((p.player, p.until, p.cast_only), (PlayerRef::You, GrantUntil::EndOfTurn, false));
+    assert_eq!((p.price, &p.cond), (GrantPrice::AnyType, &None));
+}
+
+/// A condition with a window that ends on time keeps its refusal: no card has the two together.
+#[test]
+fn a_condition_for_a_turn_refuses() {
+    let t = with_condition(&attacked(YOUR_TOKEN, ("GreaterOrEqual", 1), "ThisTurn", "Occurrences"));
+    let got = effects(&[exile(1), permit_with("Either", ONE, "Exile", THIS_TURN, &t)]);
+    assert_eq!(got.err().as_deref(), Some("shape:permission to play named cards"));
 }
 
 /// Any other term refuses by name: a condition, a limit, an added cost, a
@@ -494,7 +506,13 @@ fn every_other_term_refuses() {
     ] {
         let t = terms("null").replace(&format!("\"{key}\":"), &format!("\"{key}\": {value}, \"x_{key}\":"));
         let got = effects(&[exile(1), permit_with("Either", ONE, "Exile", WHILE_ONE, &t)]);
-        assert_eq!(got.err().as_deref(), Some("shape:impulse permission"), "{key}");
+        // The free price is read by the permission to play named cards, which takes no window but
+        // its own.
+        let want = match key {
+            "cost" => "shape:permission to play named cards",
+            _ => "shape:impulse permission",
+        };
+        assert_eq!(got.err().as_deref(), Some(want), "{key}");
     }
 }
 

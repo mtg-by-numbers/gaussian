@@ -100,12 +100,19 @@ pub enum Op {
     /// Layer 6: granted static ability served by `Program::granted_static` and
     /// `Program::part` (CR 113.10, 613.1f), added as walk-made entries in `Scratch.walk_made`.
     GrantStatic,
+    /// Layer 6: the member is granted every activated ability of the cards `arg` names, read anew
+    /// each walk (CR 113.10, 613.1f): the cards in graveyards of a count word with [`COUNT_YARD`]
+    /// (its types, relation and subtype), else the cards of its types exiled with the source under
+    /// the link of [`set_link`](gx_prog::count::set_link). The walk records each ability as a
+    /// [`Op::GrantActivated`] part does.
+    GrantActivatedOf,
 }
 
 pub use gx_prog::count::{
     COUNT_CMDR_CASTS, COUNT_CMDR_MV, COUNT_CMDR_MV_SUM, COUNT_HAND, COUNT_HAND_ALL,
     COUNT_HAND_HOST, COUNT_KEYWORD_SHIFT, COUNT_OTHER_ATTACHED, COUNT_OTHER_SOURCE,
-    COUNT_PLUS_YARD, COUNT_TYPES_NOT_SHIFT, COUNT_UNTAPPED, COUNT_YARD, COUNT_YARDS,
+    COUNT_PLUS_YARD, COUNT_TURN_TALLY, COUNT_TYPES_NOT_SHIFT, COUNT_UNTAPPED, COUNT_YARD,
+    COUNT_YARDS,
 };
 
 impl Op {
@@ -137,8 +144,14 @@ impl Op {
     pub const fn is_grant_op(self) -> bool {
         matches!(
             self,
-            Self::GrantTrigger | Self::GrantActivated | Self::GrantStatic
+            Self::GrantTrigger | Self::GrantActivated | Self::GrantStatic | Self::GrantActivatedOf
         )
+    }
+
+    /// Whether what this op does is worked out anew from other objects, so that its entry carries
+    /// `flag::FULL_WALK` (CR 611.3a).
+    pub const fn is_anew(self) -> bool {
+        self.is_pt_count() || matches!(self, Self::GrantStatic | Self::GrantActivatedOf)
     }
 
     /// Whether this op writes power or toughness in layer 7 (CR 613.4).
@@ -239,11 +252,18 @@ impl Part {
     /// outside the five WUBRG colour bits `0..5`.
     pub const CHOSEN_COLOUR: u64 = 1 << 7;
 
-    /// Whether this part's amount is the controller's commander casts (CR
-    /// 903.8, [`COUNT_CMDR_CASTS`]), which a cast's commit writes to the seat.
-    pub const fn reads_commander_casts(&self) -> bool {
+    /// The `ce::head::dyn_code` bits of an amount kept with the controller's seat, 0 for any other: its
+    /// commander casts or a this-turn tally (CR 903.8, 500.4, [`COUNT_CMDR_CASTS`]), or its
+    /// counters of a kind (CR 122.1).
+    pub const fn seat_codes(&self) -> u16 {
         const BOTH: u64 = COUNT_CMDR_MV | COUNT_CMDR_CASTS;
-        matches!(self.op, Op::ModPtCount | Op::SetPtCount) && self.arg & BOTH == BOTH
+        if !matches!(self.op, Op::ModPtCount | Op::SetPtCount) || self.arg & BOTH != BOTH {
+            return 0;
+        }
+        match self.arg & COUNT_TURN_TALLY == 0 && self.arg as u8 != 0 {
+            true => crate::ce::head::dyn_code::OPPONENT_SEAT_COUNTERS,
+            false => crate::ce::head::dyn_code::TURN_HISTORY,
+        }
     }
 }
 

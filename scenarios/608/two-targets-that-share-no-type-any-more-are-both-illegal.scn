@@ -1,0 +1,51 @@
+# p1's real sorcery (Oracle id 0ee9a743-c678-4a76-b106-53f57a84848d) targets two permanents that
+# share a card type: a creature, and a land that an Aura (d6786f80-818c-433d-8978-81814171dd39) makes a
+# creature. p2 destroys the Aura with a real instant (3f16dc14-3d3f-4ffa-90bc-9abc67db75cf). Both
+# are still there but share no type, so both are illegal (CR 608.2b): the spell does not resolve and
+# no permanent changes its controller.
+scenario two-targets-that-share-no-type-any-more-are-both-illegal
+cites 608.1 601.2c
+source cr-rule 608.1
+seats 2
+format duel
+tag target oracle
+def "Trader" oracle 0ee9a743-c678-4a76-b106-53f57a84848d
+def "Waking Land" oracle d6786f80-818c-433d-8978-81814171dd39
+def "Mend Away" oracle 3f16dc14-3d3f-4ffa-90bc-9abc67db75cf
+def "Blue Land" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Trader" as @k
+card p1 battlefield "Plain Bear" as @bear
+card p2 hand "Mend Away" as @t
+card p2 battlefield "Blue Land" as @land
+card p2 battlefield "Waking Land" as @aura attached @land
+mana p1 {U}{U}{U}{U}{U}{U}
+mana p2 {W}
+autopay
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @k target @bear target @land
+p1 pass
+p2 cast @t target @aura
+p2 pass
+p1 pass
+
+[expect]
+zone @aura graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+stack 0
+zone @k graveyard
+controller @bear p1
+controller @land p2

@@ -60,6 +60,30 @@ fn five_lists_are_one_five_option_decision() {
     );
 }
 
+/// "You may" around a choice of a colour is a yes or no first, whose no reaches none of the lists
+/// (CR 608.2d); only a choice of two lists takes "neither" as an option of its own.
+#[test]
+fn a_may_around_five_lists_is_asked_before_the_choice() {
+    let row = layout::compile(
+        &sorcery_with(Effect::May(vec![lists(5)])),
+        &Subtypes::default(),
+    )
+    .expect("compiles");
+    let ops: Vec<Instr> = row
+        .ops
+        .iter()
+        .filter_map(|o| Instr::decode(*o).ok())
+        .collect();
+    let at = |op| ops.iter().position(|i| i.op == op);
+    let (may, pick) = (at(Opcode::ChooseMay), at(Opcode::ChooseValue));
+    assert!(may.is_some() && may < pick, "{ops:?}");
+    assert!(
+        ops.iter()
+            .any(|i| i.op == Opcode::ChooseValue && i.args[1] == Arg::Imm(OPTION_BASE + 5)),
+        "five options, no sixth: {ops:?}"
+    );
+}
+
 /// `ChooseSubset` of five options is one decision of one to five, 31 lists each compiled once,
 /// tested against the mask of its set (CR 105.1, 608.2d).
 #[test]
@@ -160,4 +184,27 @@ fn each_arm_may_use_its_own_library_set() {
             "engine:two library sets"
         );
     }
+}
+
+/// CR 608.2d, 701.55a: the player named is asked, and the lists are the same.
+#[test]
+fn a_choice_by_another_player_asks_that_seat() {
+    let ask = |e: Effect| {
+        let each = Effect::ForEachPlayer(Box::new(gx_ir::players::ForEach {
+            binding: 0,
+            seats: gx_ir::players::Seats::Opponents,
+            body: vec![e],
+        }));
+        let row = layout::compile(&sorcery_with(each), &Subtypes::default()).expect("compiles");
+        let ops = row.ops.iter().filter_map(|o| Instr::decode(*o).ok());
+        let picks: Vec<Instr> = ops.filter(|i| i.op == Opcode::ChooseValue).collect();
+        assert_eq!(picks.len(), 1);
+        assert_eq!(picks[0].args[1], Arg::Imm(OPTION_BASE + 2));
+        picks[0].args[2]
+    };
+    let two = vec![gain(1), gain(2)];
+    let theirs = ask(Effect::ChooseAmongBy(PlayerRef::Bound(0), two.clone()));
+    let yours = ask(Effect::ChooseAmong(two));
+    assert!(matches!(theirs, Arg::Reg(_)), "{theirs:?}");
+    assert!(matches!(yours, Arg::Ctx(_)), "{yours:?}");
 }

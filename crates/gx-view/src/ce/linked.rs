@@ -29,7 +29,11 @@ use gx_state::zone;
 
 /// The slots of the cards in exile that source `src` linked under `link`, with
 /// their timestamps.
-fn members<'a>(f: &'a Facts<'a>, src: u32, link: u8) -> impl Iterator<Item = (usize, u32)> + 'a {
+pub(crate) fn members<'a>(
+    f: &'a Facts<'a>,
+    src: u32,
+    link: u8,
+) -> impl Iterator<Item = (usize, u32)> + 'a {
     let tag = |o: ObjRef| (o.slot & 0x0FFF) | ((o.incarnation & 0x000F) << 12);
     let own = tag(ObjRef::from_u32(src));
     let live = src != 0 && has_live_links(f.links_free, f.links.len());

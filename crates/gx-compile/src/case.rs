@@ -51,6 +51,8 @@ pub struct CaseRows {
     pub trigger_gate: Vec<u8>,
     /// Whether each entry of `Row::abilities` works only while solved.
     pub ability_solved: Vec<bool>,
+    /// Whether each entry of `Row::player_rules` works only while solved.
+    pub rule_solved: Vec<bool>,
     /// The `Row::triggers` index of the to-solve trigger, whose resolution
     /// solves the Case (CR 720.3a).
     pub solve_trigger: Option<u8>,
@@ -102,6 +104,7 @@ pub fn compile_case(c: &Card, m: CaseBar, st: &Subtypes) -> Result<(Row, CaseRow
         for _ in a0..r.abilities.len() {
             rows.ability_solved.push(solved);
         }
+        rows.rule_solved.resize(r.player_rules.len(), solved);
         if idx == solve {
             let made = r.triggers.len() - t0;
             match u8::try_from(t0) {

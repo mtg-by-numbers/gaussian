@@ -52,7 +52,12 @@ pub const KEY: u16 = STEP_BEGIN | 1 << 7 | END_STEP << 8;
 /// The delayed record's key for a set of exiled objects held in set register
 /// `reg` (`0..=5`, CR 603.7c): one delayed trigger returns the whole set.
 pub(crate) fn held_key(reg: u8) -> u16 {
-    KEY | HELD | (u16::from(reg) << 12)
+    held(KEY, reg)
+}
+
+/// Record key `key` of a record that holds the objects in `s{reg}` (CR 603.7c).
+pub(crate) const fn held(key: u16, reg: u8) -> u16 {
+    key | HELD | (reg as u16) << 12
 }
 
 /// The refusal of a return this compile cannot serve.

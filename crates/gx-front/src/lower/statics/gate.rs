@@ -55,6 +55,10 @@ fn at_least(left: &Num, n: u8) -> Result<StaticCond, Refusal> {
             Some((Zone::Graveyard, Filter::Any)) => StaticCond::YardTypesAtLeast(n),
             _ => return Err(shape("static card types")),
         },
+        // CR 202.3, 601.2g: no judge of a payment says yet what could change such a condition
+        // (`gx-core::control::question::steady`), and beside one it takes unknown, it refuses
+        // plays that are right.
+        Expr::Distinct(_, DistinctProp::ManaValues) => return Err(shape("static mana values")),
         // CR 500.4: the seat's own tally of this turn.
         Expr::TurnHistory(who, h)
             if *who == you || crate::toggle::on("sacrifice-history-every-seat") =>

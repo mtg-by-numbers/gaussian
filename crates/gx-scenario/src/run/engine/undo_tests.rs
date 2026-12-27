@@ -5,12 +5,22 @@
 use super::*;
 use gx_state::event::{open_mark, rollback};
 
+mod cast_targets;
 mod copied_trigger;
+mod counted_values;
+mod discarded;
 mod emblem;
+mod exiled_and_named;
+mod given_ban;
+mod given_suspend;
 mod held_while_out;
 mod kept_counters;
+mod permit_row;
 mod prevented;
+mod spliced_copy;
 mod target_chooser;
+mod unprevented;
+mod until;
 
 /// Two "one of each instead" effects, one that adds a token of the second kind and one that adds
 /// one of the third: 15 tokens after three answers.
@@ -133,12 +143,14 @@ power @one 4
 power @two 3
 ";
 
-/// Everything the store holds of the game: objects, zones and the open frames.
-pub(super) fn held(g: &mut n4::Store) -> (Vec<StoreSlot>, Vec<u16>, Vec<u8>) {
+/// Everything the store holds of the game: objects, their facts, zones and the open frames.
+pub(super) fn held(g: &mut n4::Store) -> (Vec<StoreSlot>, Vec<u64>, Vec<u16>, Vec<u8>) {
+    let facts = g.facts.to_vec();
     let r = g.regions();
     let used = usize::from(r.control.used);
     (
         r.slots.to_vec(),
+        facts,
         r.order.to_vec(),
         r.frames[..used].to_vec(),
     )
@@ -236,6 +248,62 @@ fn undone_and_forked(text: &str, asks: usize) {
     }
     for x in wants {
         assert!(matches!(e.observe(x), Observed::Holds), "{x:?}");
+    }
+}
+
+/// Plays the scenario file `name` (its folder and stem); each action is taken back, forked, saved,
+/// loaded and given again with the same random results, and each fact stands in the game loaded.
+fn each_action_undone_and_forked(name: &str) {
+    let root = crate::ledger::root().expect("the repository's files");
+    let text = std::fs::read_to_string(root.join(format!("scenarios/{name}.scn")));
+    each_action_of(&text.expect("the scenario file"));
+}
+
+/// [`each_action_undone_and_forked`] for the scenario `text`.
+fn each_action_of(text: &str) {
+    let sc = dsl::parse(text).expect("the scenario parses");
+    let Some((mut e, ..)) = game(&sc) else {
+        return;
+    };
+    for s in &sc.steps {
+        let a = match &s.item {
+            dsl::Step::Act(a) => a,
+            dsl::Step::Expect(x) => {
+                let seen = e.observe(x);
+                assert!(matches!(seen, Observed::Holds), "{x:?} {seen:?}");
+                continue;
+            }
+            _ => continue,
+        };
+        let g = four(&mut e);
+        if g.g.regions().mb.is_open() {
+            // An answer inside an activation: the engine's own mark, open until the costs are paid
+            // (CR 602.2b), is the newest. The activation is taken back as a whole at its start.
+            e.apply(a).expect("the answer");
+            continue;
+        }
+        let before = held(&mut g.g);
+        let h = open_mark::<Full, Counts, _>(&mut *g.g, &g.log).expect("mark");
+        let tape = four(&mut e).tape.clone();
+        e.apply(a).expect("the action to take back");
+        four(&mut e).tape = tape.clone();
+        let g = four(&mut e);
+        rollback::<Full, Counts, _>(&mut *g.g, &mut *g.d, &mut g.log, h, &mut [], &[])
+            .expect("rollback");
+        assert!(
+            held(&mut g.g) == before,
+            "the store after the undo of {a:?}"
+        );
+        let saved = save(&mut e);
+        e.apply(a).expect("the fork's action");
+        let fork = save(&mut e);
+        load(&mut e, &saved);
+        four(&mut e).tape = tape;
+        e.apply(a).expect("the action");
+        let after = save(&mut e);
+        let d = differences(&fork, &after);
+        assert!(d.is_empty(), "{a:?} played on and loaded differ: {d}");
+        load(&mut e, &after);
     }
 }
 

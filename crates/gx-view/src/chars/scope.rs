@@ -564,8 +564,14 @@ impl Walk<'_, '_> {
                 .f
                 .seats
                 .get(usize::from(ctl))
-                .zip(self.f.seat_facts.get(usize::from(ctl)))
-                .is_some_and(|(s, f)| s.life - i32::from(f.start_life) >= i32::from(n)),
+                .zip(derive::start_life(self.f.seat_facts, usize::from(ctl)))
+                .is_some_and(|(s, start)| {
+                    if q.arg.0 == static_cond::AT_MOST_HALF {
+                        s.life <= start / 2
+                    } else {
+                        s.life - start >= i32::from(n)
+                    }
+                }),
             _ => true,
         }
     }
@@ -607,15 +613,9 @@ impl Walk<'_, '_> {
         (0..self.f.n_seats.min(8)).any(|s| {
             s != usize::from(ctl)
                 && (self.f.left & (1u8 << s)) == 0
-                && self.f.seats.get(s).is_some_and(|st| {
-                    let have = match kind {
-                        gx_state::event::counter::POISON => st.poison,
-                        gx_state::event::counter::RAD => st.rad,
-                        gx_state::event::counter::ENERGY => st.energy,
-                        _ => 0,
-                    };
-                    have >= need
-                })
+                && s < self.f.seats.len()
+                && gx_state::event::counter::of_seat(self.f.seats, self.f.seat_facts, s, kind)
+                    >= need
         })
     }
 

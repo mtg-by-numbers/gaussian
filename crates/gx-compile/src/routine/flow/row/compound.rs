@@ -27,7 +27,7 @@ fn name(k: &C) -> &'static str {
 
 /// The row `Cond` of one member `x` of the compound `outer`.
 fn member(x: &C, outer: &C, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
-    if let Some(row) = early(x, on)? {
+    if let Some(row) = early(x, on, st)? {
         return Ok(row);
     }
     match fold(x) {

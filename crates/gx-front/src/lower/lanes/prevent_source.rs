@@ -23,6 +23,7 @@
 
 use super::{Answer, Hooks};
 use crate::json::Value;
+use crate::lower::dmgtrig::by_hit;
 use crate::lower::{Refusal, args, filter, kind};
 use gx_ir::effect::{Effect, Recipient};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
@@ -223,7 +224,7 @@ fn next_time(
         && (field(ra, "limit").str() == Some("NextOccurrence") || all_turn)
         && keys(ev, &["Damage"])
         && keys(dmg, DAMAGE_KEYS)
-        && field(dmg, "grouping").str() == Some("SourceRecipient")
+        && by_hit(dmg, true)
         && field(dmg, "kind").str() == Some("Any")
         && source(field(dmg, "source_kind").str())
         && field(dmg, "subject").str() == Some("Recipient");
@@ -353,7 +354,7 @@ fn matched(ins: &[Value], at: usize) -> Option<Result<Effect, Refusal>> {
         || (then.is_none() && dest.is_none())
         || !keys(ev, &["Damage"])
         || !keys(dmg, DAMAGE_KEYS)
-        || field(dmg, "grouping").str() != Some("SourceRecipient")
+        || !by_hit(dmg, true)
         || field(dmg, "kind").str() != Some("Any")
         || field(dmg, "source_kind").str() != Some("Any")
         || field(dmg, "subject").str() != Some("Recipient")

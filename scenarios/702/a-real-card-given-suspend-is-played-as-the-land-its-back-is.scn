@@ -1,0 +1,134 @@
+# Two creature cards of p1 are exiled with two time counters each and gain suspend (Oracle id
+# fef9425d-82d5-470b-9cbc-8c03a001099e). Four seats. One is a creature with a land on its back, the other a land
+# creature. When the last counter of each is gone p1 may play it (CR 702.62a). The first is played as the land its
+# back is, though it is their upkeep (CR 305.1, 712.12); it is no creature and has no haste. That was the turn's
+# land play, so the other, which is no spell, is not offered and stays in exile (CR 305.2b, 305.9).
+scenario a-real-card-given-suspend-is-played-as-the-land-its-back-is
+cites 702.62a
+source cr-rule 702.62a
+seats 4
+format commander
+tag keyword suspend land exile oracle multiplayer
+def "Stand-in Stasis" oracle fef9425d-82d5-470b-9cbc-8c03a001099e
+def "Stand-in Mammoth" oracle 2ac1c95c-2a9d-40bc-9cad-9cadfa3f19f7
+def "Stand-in Dryad" oracle e996cd67-739c-40f4-b276-0042acf26c71
+def "Green Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Stasis" as @s1
+card p1 hand "Stand-in Stasis" as @s2
+card p1 hand "Green Grove" as @forest
+card p1 battlefield "Stand-in Mammoth" as @mammoth
+card p1 battlefield "Stand-in Dryad" as @dryad
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+mana p1 {W}{W}{W}{W}{U}{U}{U}{U}{4}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s1 target @dryad
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @s2 target @mammoth
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+now-counter @mammoth time 2
+now-counter @dryad time 2
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass-to p3 upkeep
+p3 pass-to p4 upkeep
+p4 pass-to p4 end
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+now-counter @mammoth time 1
+now-counter @dryad time 1
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass-to p3 upkeep
+p3 pass-to p4 upkeep
+p4 pass-to p4 end
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 order 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+now-counter @mammoth time 0
+now-counter @dryad time 1
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+new-object @mammoth
+zone @mammoth battlefield
+count p1 stack 1
+back-face-up @mammoth
+lands-played p1 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+now-counter @dryad time 0
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @dryad exile
+count p1 stack 0
+decision p1 priority upkeep

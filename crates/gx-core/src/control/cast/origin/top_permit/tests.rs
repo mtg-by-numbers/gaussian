@@ -1,6 +1,7 @@
 use super::*;
 use gx_prog::filter::Filter;
 use gx_view::ce::part::{Face, Part, Static};
+use gx_view::chars::ch_flag;
 
 const fn rule(kind: u8, n: u8, needs: u16) -> PlayerRule {
     let filter = Filter {

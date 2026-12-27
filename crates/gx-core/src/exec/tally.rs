@@ -78,7 +78,7 @@ pub(crate) fn forgets<G: EmitStore + ?Sized>(
         return forgets_fixed(g, s, id);
     };
     let w = prog.history_watches().get(usize::from(k));
-    passes_over(g, s, w.is_some_and(|w| edge::done_by_a_player(w.edge)))
+    passes_over(g, s, w.is_some_and(|w| edge::of_the_player(w.edge)))
 }
 
 /// [`forgets`] of the fixed tally `id`.

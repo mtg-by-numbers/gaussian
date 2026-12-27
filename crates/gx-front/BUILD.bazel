@@ -90,6 +90,7 @@ gx_tests(
     heavy = ["source_cache", "unpinned"],
     card_data = [
         "turns_begun",
+        "kept_moves",
         "earlier_reads",
         "finish_decks_095",
         "anytype",

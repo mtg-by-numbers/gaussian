@@ -143,10 +143,14 @@ group! {
     EquipReattaches,
     /// An unattach does nothing: the object stays attached (CR 701.3d).
     UnattachIgnored,
+    /// A countered spell goes to its owner's graveyard though the effect says
+    /// another zone (CR 614.6).
+    CounteredAlwaysToYard,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
+    (M::CounteredAlwaysToYard, "countered-spell-always-to-graveyard"),
     (M::CounteredToExile, "countered-to-exile"),
     (M::CounterToControllersYard, "counter-to-controllers-yard"),
     (M::ExileOnlyFromPlay, "exile-only-from-play"),
@@ -235,6 +239,13 @@ pub const ALL: &[(M, &[&str])] = &[
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::CounteredAlwaysToYard,
+        &["701.6a"],
+        &[
+            "a-real-countered-spell-goes-where-the-counterspell-says",
+        ],
+    ),
     // The two scenarios in which a suspected creature is suspected no longer.
     (M::UnsuspectIgnored, &["701.60a"], &["suspect-grants-menace-and-prevents-blocking", "a-real-second-suspect-adds-nothing-and-one-end-ends-it"]),
     // The countered spells that go to a graveyard: a spell that can't be
@@ -353,6 +364,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module each engine point breaks (the rule-map Home column).
 pub const HOMES: &[(M, &str)] = &[
+    (M::CounteredAlwaysToYard, "gx-core::exec"),
     (M::CounteredToExile, "gx-core::exec"),
     (M::CounterToControllersYard, "gx-core::exec"),
     (M::ExileOnlyFromPlay, "gx-core::exec"),

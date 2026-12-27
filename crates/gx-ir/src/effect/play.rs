@@ -1,0 +1,55 @@
+//! `gx-ir::effect::play`: a permission to play named cards for a time (CR 601.3, 611.2a).
+//!
+//! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
+
+use crate::filter::{Filter, ObjSet, PlayerRef};
+use crate::flow::Cond;
+
+/// "You may play those cards this turn": each term of the text is a field.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct PlayGrant {
+    /// The cards, in exile.
+    pub cards: ObjSet,
+    /// Who may play them; the "you" of the other fields.
+    pub player: PlayerRef,
+    /// How long.
+    pub until: GrantUntil,
+    /// Cast only, never played as a land (CR 305.1).
+    pub cast_only: bool,
+    /// What a cast costs.
+    pub price: GrantPrice,
+    /// The spells covered (CR 601.3e).
+    pub spells: Filter,
+    /// Only while this holds.
+    pub cond: Option<Cond>,
+}
+
+/// How long a [`PlayGrant`] lasts (CR 611.2a).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum GrantUntil {
+    /// Until end of turn.
+    EndOfTurn,
+    /// Until the end of the player's next turn.
+    EndOfNextTurn,
+    /// Until the player's next end step.
+    NextEndStep,
+    /// Until the player's next turn.
+    NextTurn,
+    /// During the player's next turn.
+    DuringNextTurn,
+    /// For as long as the card stays where it is (CR 400.7).
+    WhileThere,
+}
+
+/// What a cast by a [`PlayGrant`] costs (CR 118.9, 609.4b).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum GrantPrice {
+    /// The card's mana cost.
+    Own,
+    /// The same, with mana of any type.
+    AnyType,
+    /// The same, with mana spent as though it were mana of any colour.
+    AnyColour,
+    /// Nothing in place of the mana cost.
+    Free,
+}

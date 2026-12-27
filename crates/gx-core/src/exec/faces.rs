@@ -446,6 +446,9 @@ impl Exec<'_> {
             self.stage(crate::chosen::unlinked_row(new.to_u32(), 0), pc)?;
         }
         self.stage_paid_objects(g, o, orig.obj, pc)?;
+        if orig.spliced(g) {
+            self.stage_spliced(g, o, orig.obj, pc)?;
+        }
         if to {
             self.stage_copy_target(g, routine, (c, o, orig.obj), pc)?;
         }
