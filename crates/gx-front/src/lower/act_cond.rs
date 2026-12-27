@@ -20,7 +20,7 @@ fn refuse() -> Refusal {
 /// The condition `c` of an activation.
 pub(super) fn cond(c: &Value) -> Result<ActCond, Refusal> {
     // CR 506.8: a window of the combat phase is a cast's and an activation's alike.
-    if let Some(w) = super::lanes::m1_s10::combat_window(c) {
+    if let Some(w) = super::casting::when::window(c) {
         return Ok(ActCond::CombatWindow(w));
     }
     of(super::flow::condition(c)?)

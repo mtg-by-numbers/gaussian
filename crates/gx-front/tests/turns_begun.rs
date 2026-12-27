@@ -1,4 +1,4 @@
-//! The turns-begun cast restriction (`gx_front::lower::lanes::m1_s10`, CR
+//! The turns-begun cast restriction (`gx_front::lower::casting`, CR
 //! 601.3, 117.1a): a `Require` on the caster's turns begun, under one `Not`,
 //! that refuses exactly the turns 1..=m lowers to
 //! `gx_ir::casting::Casting::OnlyAfterTurn(1 + m)`; a bare `Require` (a
@@ -9,9 +9,10 @@
 
 gx_alloc::install!();
 
+use gx_front::census::Schema;
 use gx_front::json::{Value, parse};
-use gx_front::lower::ability;
-use gx_front::lower::lanes::m1_s10;
+use gx_front::lower::{self, ability};
+use gx_front::ogram::{self, FaceRec};
 use gx_ir::ability::Ability;
 use gx_ir::casting::Casting;
 
@@ -70,12 +71,47 @@ fn the_release_body_lowers_from_the_fourth_turn() {
     assert_eq!(lowered(&presented(RELEASE)), Casting::OnlyAfterTurn(4));
 }
 
-/// The lane's kinds are registered so `lower::judge` accepts the card.
+/// The verdict of a whole card: an instant with the casting ability `cast` that draws a card.
+/// `None` with no release.
+fn judged(cast: &str) -> Option<Result<(), Vec<String>>> {
+    let Some(dir) = ogram::default_dir() else {
+        println!("turns_begun: SKIP: {}", ogram::ABSENT);
+        return None;
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let schema = Schema::new(&rel.schema).expect("schema");
+    let card = json(&format!(
+        r#"{{"abilities":[{cast},{{"kind":"Spell","args":{{"announcement":{{"modes":null,"targets":[]}},"body":{{"instructions":[{{"kind":"Effect","args":{{"operation":{{"kind":"Draw","args":{{"amount":{{"kind":"Constant","args":1}},"players":{{"kind":"One","args":{{"kind":"AbilityController"}}}}}}}},"result":4294967295}}}}]}}}}}}],"characteristics":{{"card_types":["Instant"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{{"Color":"Blue"}}],"power_toughness":null,"subtypes":[],"supertypes":[]}},"schema_version":241}}"#
+    ));
+    let face = FaceRec {
+        oracle_id: "00000000-0000-0000-0000-000000000000".into(),
+        name: "Stub".into(),
+        pool: true,
+        layout: "normal".into(),
+        status: "unique".into(),
+        readings: 1,
+        face_index: 0,
+        printed_pt: "Absent".into(),
+        meld: None,
+        card,
+    };
+    Some(lower::judge(&schema, &face).map(|_| ()))
+}
+
+/// The whole card with the release's body is accepted; the same turns as a requirement, or as a
+/// condition of another player, refuse the whole card by the reader's own name.
 #[test]
-fn the_lane_registers_its_kinds() {
-    for k in ["CastingRule::Require", "PlayerNumber::TurnsBegun"] {
-        assert!(m1_s10::KINDS.contains(&k), "{k}");
-        assert!(gx_front::lower::lanes::lowered(k), "{k} is lowered");
+fn the_whole_card_is_judged_by_its_turns() {
+    let Some(v) = judged(&presented(RELEASE)) else {
+        return;
+    };
+    assert_eq!(v, Ok(()));
+    for (rule, why) in [
+        (BARE, "shape:cast require polarity"),
+        (GAP, "shape:cast require"),
+        (OTHER_PLAYER, "shape:cast require"),
+    ] {
+        assert_eq!(judged(&casting(rule)), Some(Err(vec![why.to_owned()])));
     }
 }
 
@@ -121,15 +157,12 @@ fn all_of(parts: &[&str]) -> String {
 fn the_attacked_this_step_pair_lowers_in_either_order() {
     for x in [all_of(&[STEP, ATTACKED]), all_of(&[ATTACKED, STEP])] {
         assert_eq!(lowered(&x), Casting::OnlyWhenAttacked);
-        for k in ["Condition::PlayerState", "PlayerState::BeingAttacked"] {
-            assert!(gx_front::lower::lanes::exempt(&json(&x), k), "{k}");
-            assert!(!gx_front::lower::lanes::lowered(k), "{k} elsewhere refuses");
-        }
+        assert!(judged(&x).is_none_or(|v| v == Ok(())), "the whole card");
     }
 }
 
 /// One half alone, a third condition, another player or another step keeps its
-/// refusal, and so does the parser kind.
+/// refusal, alone and in a whole card.
 #[test]
 fn any_other_attacked_condition_refuses() {
     let other = ATTACKED.replace("AbilityController", "Affected");
@@ -142,6 +175,7 @@ fn any_other_attacked_condition_refuses() {
         all_of(&[&blocks, ATTACKED]),
     ] {
         assert_eq!(refusal(&x), "shape:cast require");
-        assert!(!gx_front::lower::lanes::exempt(&json(&x), "PlayerState::BeingAttacked"));
+        let refused = Err(vec!["shape:cast require".to_owned()]);
+        assert!(judged(&x).is_none_or(|v| v == refused), "the whole card");
     }
 }
