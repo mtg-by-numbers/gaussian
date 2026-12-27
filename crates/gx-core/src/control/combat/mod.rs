@@ -46,6 +46,7 @@ use gx_view::derive::ViewId;
 
 use super::{Ctx, GameStore, StepError};
 
+pub(crate) use checks::fill_goaded;
 /// The seat the attacker in a slot attacks, as the filter atom reads it
 /// (CR 508.1b; `gx_prog::filter::defender`).
 pub use defended::defended_of;

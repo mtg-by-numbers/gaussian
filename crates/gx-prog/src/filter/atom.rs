@@ -310,6 +310,9 @@ pub const BLOCKING_EVENT_OBJECT: u8 = 62;
 pub const STACK_FACT: u8 = 63;
 /// The candidate's power less its toughness, compared with `value` (CR 208.1).
 pub const POWER_OVER_TOUGHNESS: u8 = 64;
+/// The candidate is goaded (`EQ`) or not (`NE`), by any player (CR 701.15b, 701.15c):
+/// [`defender::GOADED`](super::defender::GOADED).
+pub const GOADED: u8 = 65;
 
 /// Candidate shares a colour with earlier target `value` (`value < MAX_TARGET_REFS`;
 /// CR 105.2, 115.3): `EQ` only. Reads the candidate's five colour bits against
@@ -475,6 +478,8 @@ pub const ROWS: &[Row] = &[
     // CR 113.7, 113.7a: the characteristics of an ability's source.
     row!(STACK_FACT, needs: n::DEFENDER, parts: p::STACK_FACT, chars: cf::CHARS_TYPES | cf::CHARS_COLORS | cf::CHARS_SUBTYPES, own: f::STACK | f::ZONE),
     row!(POWER_OVER_TOUGHNESS, chars: cf::CHARS_PT),
+    // CR 701.15b: worked out from the effect records and the statics that goad.
+    row!(GOADED, needs: n::DEFENDER, parts: p::COMBAT, own: f::COMBAT),
 ];
 
 /// The row of `kind`, at place `kind - 1` (`tests/id_registry.rs` keeps the kinds without a

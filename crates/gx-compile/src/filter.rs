@@ -155,6 +155,8 @@ pub const CHOSEN_SITE: &str = "engine:chosen value site";
 
 /// The refusal of a read of whom the object attacks (CR 508.1b) at a site that does not fill it.
 pub const DEFENDER_SITE: &str = "engine:attacked player site";
+/// The refusal of "is goaded" where the engine does not work it out (CR 701.15b).
+pub const GOADED_SITE: &str = "engine:goaded site";
 
 /// The refusal of a counters atom at a site that does not count them.
 pub(crate) const COUNTER_SITE: &str = counters::SITE;
@@ -416,6 +418,7 @@ fn state_lit(f: &Filter, neg: bool) -> Option<Lit> {
         // CR 506.7: the combat row's had-to-attack bit.
         Filter::HadToAttack => eq(atom::HAD_TO_ATTACK, 1),
         Filter::Blocked => eq(atom::BLOCKED, 1),
+        Filter::Goaded => eq(atom::GOADED, 1),
         // CR 208.1: "power less than its toughness" is a difference below 0.
         Filter::PowerVsToughness(c) => {
             let c = if neg { invert(*c) } else { *c };
@@ -488,6 +491,7 @@ pub(super) fn literal(
         Filter::Unblocked
         | Filter::HadToAttack
         | Filter::Blocked
+        | Filter::Goaded
         | Filter::PowerVsToughness(_)
         | Filter::EnteredThisTurn
         | Filter::Designated(_)
@@ -723,6 +727,10 @@ pub(crate) fn compile_in(
     }
     if pf.reads_targets_of_stack() && fills != fills::TARGET {
         return Err(stack::TARGETS_SITE.into());
+    }
+    // CR 701.15b: only a trigger's subject is asked whether it is goaded.
+    if pf.reads_goaded() && fills != fills::TRIGGER {
+        return Err(GOADED_SITE.into());
     }
     // CR 506.2: only a target spec's engine fills the defending player.
     if missing & needs::DEFENDING != 0 {

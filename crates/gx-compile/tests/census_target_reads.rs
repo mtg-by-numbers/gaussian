@@ -264,6 +264,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Unblocked
         | Filter::HadToAttack
         | Filter::Blocked
+        | Filter::Goaded
         | Filter::Designated(_)
         | Filter::PowerVsToughness(_)
         | Filter::EnteredThisTurn

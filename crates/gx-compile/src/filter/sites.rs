@@ -141,6 +141,7 @@ pub fn unfilled(f: &gx_prog::filter::Filter) -> Option<&'static str> {
             | atom::ATTACKED_CONTROLLER_THIS_COMBAT => "the attacked player",
             atom::UNBLOCKED => "unblocked attackers",
             atom::HAD_TO_ATTACK => "attackers that had to attack",
+            atom::GOADED => "goaded creatures",
             atom::BLOCKED_BY_SOURCE | atom::BLOCKED_BY_TARGET => "blocking creatures",
             atom::BLOCKING_SOURCE | atom::BLOCKING_TARGET | atom::BLOCKING_EVENT_OBJECT => {
                 "creatures blocking an object"
@@ -166,13 +167,14 @@ pub fn unfilled(f: &gx_prog::filter::Filter) -> Option<&'static str> {
 /// The first combat fact `f` reads that the layer walk does not fill, by its
 /// name. The walk (`gx-view::chars::scope`) shares [`Fact::Defender`]'s bit
 /// with these and fills whom a member attacks and what it blocks only, so
-/// each of them would read as false there (CR 509.1h, 506.7).
+/// each of them would read as false there (CR 509.1h, 506.7, 701.15b).
 pub fn unwalked(f: &gx_prog::filter::Filter) -> Option<&'static str> {
     use gx_prog::filter::atom;
     [
         (atom::UNBLOCKED, "unblocked"),
         (atom::BLOCKED, "blocked"),
         (atom::HAD_TO_ATTACK, "had to attack"),
+        (atom::GOADED, "goaded"),
     ]
     .into_iter()
     .find_map(|(kind, name)| f.holds(kind).then_some(name))

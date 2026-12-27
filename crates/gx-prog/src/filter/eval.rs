@@ -84,6 +84,8 @@ fn enchanted_player(c: &Candidate, cx: &FilterCx) -> bool {
 fn rare_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
     Some(match a.kind {
         atom::BLOCKED => (i16::from(c.defender & defender::BLOCKED != 0), 1),
+        // CR 701.15b.
+        atom::GOADED => (i16::from(c.defender & defender::GOADED != 0), 1),
         // CR 208.1, 107.1b: both numbers may be negative.
         atom::POWER_OVER_TOUGHNESS => (c.power.saturating_sub(c.toughness), a.value),
         // CR 506.7: the attacker's row says an effect required it to attack.
@@ -391,6 +393,7 @@ pub(super) fn lhs(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<
         atom::UNBLOCKED => (i16::from(defender::is_unblocked(c.defender)), 1),
         atom::FACT => (i16::from(c.fact(a.value)), 1),
         atom::BLOCKED
+        | atom::GOADED
         | atom::POWER_OVER_TOUGHNESS
         | atom::HAD_TO_ATTACK
         | atom::ATTACKED_CONTROLLER_THIS_COMBAT

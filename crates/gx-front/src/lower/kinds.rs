@@ -386,6 +386,7 @@ pub const LOWERED: &[&str] = &[
     "ObjectState::Suspected",
     "ObjectState::Prepared",
     "ObjectState::Blocked",
+    "ObjectState::Goaded",
     "ObjectState::PowerBelowToughness",
     "ObjectState::PowerEqualsToughness",
     "ObjectState::HasX",

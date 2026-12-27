@@ -557,6 +557,9 @@ pub enum Filter {
     /// The spell was cast for its warp cost (CR 702.185a, 702.185c): read of a spell as it
     /// becomes cast.
     Warped,
+    /// The creature is goaded, by any player (CR 701.15b). Read only of what a trigger's
+    /// event names: an attacker, or the source of combat damage.
+    Goaded,
 }
 
 /// What an object has been marked as ([`Filter::Designated`]); no part of its characteristics.

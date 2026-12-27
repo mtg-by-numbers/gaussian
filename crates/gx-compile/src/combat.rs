@@ -53,7 +53,7 @@ use gx_ir::filter::{Filter as IrFilter, ObjRef, ObjSet, Relation, Zone};
 use gx_ir::rule::Rule;
 use gx_ir::statics::Scope as IrScope;
 use gx_prog::combat::{Check, Kind, Scope as CheckScope};
-use gx_prog::filter::Filter;
+use gx_prog::filter::{Filter, needs};
 use gx_prog::spell::Pips;
 
 /// Whether `sc` is every creature (or creatures, the battlefield, any
@@ -577,6 +577,10 @@ pub fn goaded(sc: &IrScope, conditional: bool, st: &Subtypes) -> Result<Check, R
         return Err("engine:goad condition".to_owned());
     }
     let (scope, who) = group(sc, st).map_err(|_| "engine:goad scope".to_owned())?;
+    // CR 701.15b: whoever asks if a creature is goaded has no value or attachment to give.
+    if who.needs & (needs::OPERANDS | needs::ATTACHED) != 0 {
+        return Err("engine:goad scope".to_owned());
+    }
     Ok(Check {
         kind: Kind::GoadedBySource,
         scope,

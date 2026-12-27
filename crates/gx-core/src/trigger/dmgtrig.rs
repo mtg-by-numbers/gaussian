@@ -451,12 +451,13 @@ fn source_candidate<G: EmitStore + ?Sized>(
     let mut c = chars::candidate(prog, ch, obj, f, slot);
     crate::facts::fill_turn_history_obj(&mut c, f, g, None, obj);
     let Some(si) = si else {
-        return (!(f.reads_worn() || f.reads_host())).then_some(c);
+        return (!(f.reads_worn() || f.reads_host() || f.reads_goaded())).then_some(c);
     };
     let r = g.regions();
     // CR 506.7, 508.1b: the combat read, from the combatant table.
     if f.reads_combat_defender() {
         c.defender = crate::control::combat::defender_code(&r, v, si, you, f);
+        crate::control::combat::fill_goaded(&mut c, f, &r, (v, prog), si);
     }
     // A wrong read: the source's counters are never counted.
     if !gx_state::mutant::on("damage-source-counters-unread") {

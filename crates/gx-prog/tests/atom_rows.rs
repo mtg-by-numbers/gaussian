@@ -339,6 +339,7 @@ const PINNED: &[Pinned] = &[
         p::STACK_FACT,
     ),
     ("POWER_OVER_TOUGHNESS", 0, cf::CHARS_PT, 0, 0, 0),
+    ("GOADED", n::DEFENDER, 0, f::COMBAT, 0, p::COMBAT),
 ];
 
 /// Kinds whose `needs` carries `needs::TARGETS` (10: `needs.rs:89,108,112..=118`).

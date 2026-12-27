@@ -41,7 +41,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (
         M::SetGoadForgetsTheGoader,
-        "gx-core::control::combat::require",
+        "gx-core::control::combat::checks",
     ),
     (
         M::SetGoadHoldsLaterCreatures,

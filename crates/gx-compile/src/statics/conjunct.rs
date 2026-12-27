@@ -80,7 +80,7 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         // CR 708.2: face-down status is tested by the program scope (`program_scope`).
         Filter::FaceDown => return Err(atom("face down")),
         // CR 509.1h, 506.7: unblocked and had-to-attack read combat rows, not a static walk.
-        Filter::Unblocked | Filter::Blocked | Filter::HadToAttack => {
+        Filter::Unblocked | Filter::Blocked | Filter::HadToAttack | Filter::Goaded => {
             return Err(atom("a combat row"));
         }
         Filter::EnteredThisTurn

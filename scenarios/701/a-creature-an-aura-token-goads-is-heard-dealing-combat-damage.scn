@@ -1,0 +1,51 @@
+# CR 701.15, 701.15b, 510.2: four seats. A real creature of p1 (Oracle id
+# ac9b0bdf-caf8-4dba-a900-e59de35e77d7) attacks p4 and makes an Aura token on p2's 2/1 with trample
+# (Oracle id 2bdd82e7-cbbf-4f12-bcb7-b276df021351): it gets +2/+2 and is goaded. On p2's turn it
+# deals 4 combat damage to p3. The Aura's static makes it goaded, so p1's creature investigates.
+scenario a-creature-an-aura-token-goads-is-heard-dealing-combat-damage
+cites 701.15
+source cr-rule 701.15
+seats 4
+format duel
+tag combat designation trigger multiplayer oracle
+def "Goad Watcher" oracle ac9b0bdf-caf8-4dba-a900-e59de35e77d7
+def "Rush Boar" oracle 2bdd82e7-cbbf-4f12-bcb7-b276df021351
+
+[setup]
+card p1 battlefield "Goad Watcher" as @watcher
+card p2 battlefield "Rush Boar" as @boar
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @watcher p4
+p1 choose @boar
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @boar 4
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @boar p3
+p2 pass-to p2 end-combat
+
+[expect]
+life p4 17
+life p3 16
+tokens p1 1 artifact
