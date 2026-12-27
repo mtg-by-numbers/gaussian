@@ -201,7 +201,7 @@ const TURNS: [&str; 10] = [
 /// Sources that the tap of an attacker turns off, and that the tap of a land turns on
 /// (CR 508.1f, 508.1i, 602.5b, 611.3a).
 #[test]
-fn an_attack_is_listed_when_what_its_tap_or_a_land_turns_on_can_pay() {
+fn an_attack_is_listed_when_what_its_tap_or_a_land_turns_on_can_pay_shard_b() {
     let (mut draw, mut found, mut asked, mut blocks) = (Draw(4), vec![], 0, 0);
     let place = |name| CARDS.iter().position(|c| c.name == name).unwrap();
     for n in 0..120 {
