@@ -2,8 +2,8 @@
 //! recorded in `ce`'s header by its build, `ce::head::DYN_CODES` and
 //! `ce::head::special::DYNAMIC`): a dynamic condition may read a store facet
 //! `ce`'s stamp does not (`TAPPED` for `SOURCE_UNTAPPED`, `COMBAT` for
-//! `SOURCE_ATTACKING`, seat `LIFE` for `LIFE_AT_LEAST`, and seat `LIFE` plus
-//! the seat facts for `LIFE_OVER_START`; `YARD_AT_LEAST` reads slot zones and types, as `CONTROLS_AT_LEAST` does).
+//! `SOURCE_ATTACKING`, seat `LIFE` and `DESIGNATION` for the codes that read a
+//! seat's life or speed; `YARD_AT_LEAST` reads slot zones and types, as `CONTROLS_AT_LEAST` does).
 //! The fresh mask carries [`DYN`] only when the last `ce`
 //! build actually saw a live-zone dynamic static, and [`dirty`] maps the
 //! recorded condition codes to the store facets they read so `pull` still
@@ -180,17 +180,11 @@ pub(super) const fn reads(codes: u16) -> Reads {
         r.slot |= facet::ZONE | facet::INCARNATION | facet::CHARS_BASE;
         r.link = true;
     }
-    if codes & dyn_code::LIFE_AT_LEAST != 0 {
-        r.seat |= facet::LIFE;
-    }
-    if codes & dyn_code::LIFE_OVER_START != 0 {
+    if codes & dyn_code::SEAT_LIFE != 0 {
         r.seat |= facet::LIFE | facet::DESIGNATION;
     }
     if codes & dyn_code::TURN_HISTORY != 0 {
         r.seat |= TALLIES;
-    }
-    if codes & dyn_code::MAX_SPEED != 0 {
-        r.seat |= facet::DESIGNATION;
     }
     if codes & dyn_code::OPPONENT_SEAT_COUNTERS != 0 {
         r.seat |= facet::SEAT_COUNTERS | facet::SEAT_STATUS;
@@ -364,8 +358,8 @@ pub(crate) fn dirty(
     r.seat != 0 && (0..live_seats(f)).any(|s| dr.dirty_seat(s) & r.seat != 0)
 }
 
-/// Whether `LIFE_AT_LEAST` or `LIFE_OVER_START` is recorded and some seat's
-/// `LIFE` facet is dirty, or `DURING_YOUR_TURN` is recorded and the active
+/// Whether `SEAT_LIFE` is recorded and some seat's `LIFE` or `DESIGNATION` facet is
+/// dirty, or `DURING_YOUR_TURN` is recorded and the active
 /// player changed, or `LINKED_CREATURE_CARD` is and a row was written (CR
 /// 611.3a, 119.1, 102.1, 607.2a): `chars` does not stamp those, so
 /// `refresh_closure` must still re-walk `chars`.
@@ -376,7 +370,7 @@ fn life_dirty(
     prog: &dyn Program,
 ) -> bool {
     let codes = crate::ce::dyn_codes(ce_orders);
-    let life = codes & (dyn_code::LIFE_AT_LEAST | dyn_code::LIFE_OVER_START) != 0;
+    let life = codes & dyn_code::SEAT_LIFE != 0;
     if codes & dyn_code::DURING_YOUR_TURN != 0 && turn_moved(ce_orders, f.active) {
         return true;
     }
@@ -384,14 +378,12 @@ fn life_dirty(
         return true;
     }
     let tally = codes & dyn_code::TURN_HISTORY != 0;
-    let speed = codes & dyn_code::MAX_SPEED != 0;
     let seat_counters = codes & dyn_code::OPPONENT_SEAT_COUNTERS != 0;
-    (life || tally || speed || seat_counters)
+    (life || tally || seat_counters)
         && (0..live_seats(f)).any(|s| {
             let d = dr.dirty_seat(s);
-            (life && d & facet::LIFE != 0)
+            (life && d & (facet::LIFE | facet::DESIGNATION) != 0)
                 || (tally && d & TALLIES != 0)
-                || (speed && d & facet::DESIGNATION != 0)
                 || (seat_counters && d & (facet::SEAT_COUNTERS | facet::SEAT_STATUS) != 0)
         })
 }
