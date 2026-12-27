@@ -1,0 +1,61 @@
+# Four seats. An older static gives the first strikers its controller has double strike (Oracle
+# id 3adebbbf-39fe-4b42-b719-2f8edb009693). A land then becomes a creature with a static of its
+# own that gives it first strike during its controller's turn (Oracle id
+# 0ca4e80e-c19c-4b74-b531-c5a4dc5a8ba9). The older static waits for the given one, so the land
+# has both (CR 613.8a), and neither once the turn is another player's.
+scenario a-real-older-static-waits-for-first-strike-from-a-static-an-effect-gave
+cites 613.8a 611.3a 113.10a
+source cr-rule 613.8a
+seats 4
+format commander
+tag ability layer multiplayer oracle
+def "Stand-in Knight" oracle 3adebbbf-39fe-4b42-b719-2f8edb009693
+def "Stand-in Spire" oracle 0ca4e80e-c19c-4b74-b531-c5a4dc5a8ba9
+
+[setup]
+card p1 battlefield "Stand-in Knight" as @k
+card p1 battlefield "Stand-in Spire" as @s
+card p1 battlefield "Stand-in Spire" as @s3
+card p1 battlefield "Stand-in Spire" as @s4
+mana p1 {U}{R}
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @s first-strike
+has-keyword @s double-strike
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass
+p3 pass
+p4 pass
+p1 activate @s3 ability 0
+p1 activate @s4 ability 1
+p1 activate @s ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-type @s creature
+not-keyword @s first-strike
+not-keyword @s double-strike

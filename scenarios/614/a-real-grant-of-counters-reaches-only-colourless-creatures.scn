@@ -1,0 +1,41 @@
+# p1's creature (Oracle id 6cf8a502-6620-460f-8fab-b4ede28beb11): colourless creatures p1 controls
+# enter with two more +1/+1 counters (CR 614.1c). A colourless one gets them, a green one none, and
+# a colourless one of another player none.
+scenario a-real-grant-of-counters-reaches-only-colourless-creatures
+cites 614.1c 614.12
+source cr-rule 614.12
+seats 4
+format duel
+tag enter replace counters cast oracle
+def "Dread Beast" oracle 6cf8a502-6620-460f-8fab-b4ede28beb11
+def "Clay Myr" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Dread Beast" as @beast
+card p1 hand "Clay Myr" as @myr
+card p1 hand "Moss Bear" as @bear
+card p2 hand "Clay Myr" as @theirs
+mana p1 {3}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @myr
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 op MOVE @theirs battlefield
+
+[expect]
+counter @myr +1/+1 2
+counter @bear +1/+1 0
+counter @theirs +1/+1 0

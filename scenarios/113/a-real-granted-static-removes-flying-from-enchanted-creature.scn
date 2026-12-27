@@ -1,0 +1,85 @@
+# Four seats. A real Aura (Oracle id e8e35b49-8cfb-4fb5-89aa-8050f15b11bf)
+# triggers when it enters on a flying creature, dealing two damage to it and
+# granting itself a static ability that removes flying from the enchanted
+# creature (CR 113.10a, 613.1f). A ground creature can then block the flyer;
+# destroying the Aura restores flying.
+scenario a-real-granted-static-removes-flying-from-enchanted-creature
+cites 113.10a
+source cr-rule 113.10a
+seats 4
+format commander
+tag ability combat multiplayer oracle
+def "Stand-in Snare" oracle e8e35b49-8cfb-4fb5-89aa-8050f15b11bf
+def "Stand-in Flyer" oracle 0f51ab3d-aae9-4d8d-a881-e8835dcd7866
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Shatter" oracle bdb3ca68-ec1f-4e16-81cc-d23f8f52c728
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Snare" as @snare
+card p1 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Stand-in Flyer" as @fl
+card p2 battlefield "Stand-in Wood" as @f1
+card p2 battlefield "Stand-in Wood" as @f2
+card p2 hand "Stand-in Shatter" as @shatter
+mana p1 {R}
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @snare target @fl
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @fl 2
+not-keyword @fl flying
+
+# Ground creature @b can block @fl while @snare is attached.
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @fl p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+offered block @b @fl
+decision p1 blockers
+
+# After combat, p2 destroys @snare: @fl regains flying.
+[actions]
+p1 block done
+p1 pass-to p2 main2
+p2 activate @f1 ability 0
+p2 activate @f2 ability 0
+p2 cast @shatter target @snare
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @snare graveyard
+has-keyword @fl flying

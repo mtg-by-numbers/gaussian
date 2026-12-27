@@ -4,6 +4,7 @@
 //! | Operation / Target | Lowers to |
 //! |---|---|
 //! | `Counter { objects, destination: OwnersGraveyard { counters: [], states: [] }, destination_when: null }` | `Effect::Counter(objects)` |
+//! | `DoubleCounters { kind, objects }` | `AddCounters` of `CountersOn`; `CountersWhole` for a set or every kind (CR 701.10e) |
 //! | `TargetKind::Object { kind: Spell, zones: [Stack] }` | `TargetKind::Object(Zone::Stack)` with `Filter::Spell` |
 //!
 //! Refused by name: any replacement destination (such as exile, or a
@@ -16,13 +17,20 @@
 use super::filter::set;
 use super::{Refusal, empty, null, shape};
 use crate::json::Value;
+use gx_ir::arith::Expr;
 use gx_ir::effect::{Counter, Effect};
+use gx_ir::filter::ObjSet;
+use gx_ir::value::Value as Num;
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &["Operation::Counter", "ObjectKind::Spell"];
+pub const KINDS: &[&str] = &[
+    "Operation::Counter",
+    "Operation::DoubleCounters",
+    "ObjectKind::Spell",
+];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "counter/4";
+pub const VERSION: &str = "counter/5";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -42,7 +50,28 @@ fn plain_graveyard(d: &Value) -> bool {
 /// The effect an operation of kind `kind` with arguments `a` lowers to, or
 /// `None` for today's arm and refusal (`super::ability::effect` asks for every op).
 pub fn effect(kind: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
-    (kind == "Counter").then(|| counter(a))
+    match kind {
+        "Counter" => Some(counter(a)),
+        "DoubleCounters" => Some(double(a)),
+        _ => None,
+    }
+}
+
+/// `DoubleCounters`: as many again (CR 701.10e) of one kind, or of each kind an
+/// object holds by its own number, on one object or on each of a set.
+fn double(a: &Value) -> Result<Effect, Refusal> {
+    let k = match field(a, "kind") {
+        Value::Null => Counter::EachKind,
+        k => object_kind(k)?,
+    };
+    Ok(match set(field(a, "objects"))? {
+        ObjSet::One(o) if k != Counter::EachKind => Effect::AddCounters {
+            on: ObjSet::One(o),
+            counter: k,
+            count: Num::Expr(Box::new(Expr::CountersOn(Some(k), o))),
+        },
+        on => Effect::CountersWhole(on, k, false),
+    })
 }
 
 /// A `Counter` operation (CR 701.6a): counters objects to their owner's graveyard.

@@ -556,3 +556,41 @@ fn the_rows_of_one_limited_or_trigger_share_the_limit() {
         [false, false, false]
     );
 }
+
+/// "Whenever you cast your first spell during each opponent's turn" (CR 603.2, 102.1) asks two
+/// things of one event: the count, and whose turn it is. "Each spell other than your first" is the
+/// count from the second on, and only spells are counted that way.
+#[test]
+fn a_count_beside_whose_turn_it_is_and_a_count_from_the_second_on() {
+    use gx_ir::filter::Filter;
+    use gx_ir::flow::Cond;
+    use gx_prog::filter::cmp;
+    let you = PlayerSet::One(PlayerRef::You);
+    let cast_of = |spells| {
+        Box::new(TriggerEvent::Cast {
+            players: you,
+            spells,
+        })
+    };
+    let cast = || cast_of(Filter::Any);
+    let mut body = you_gain_one();
+    let theirs = Cond::Not(Box::new(Cond::ActivePlayerIs(PlayerRef::You)));
+    let when = Effect::Intervening(Cond::OnEvent(Box::new(theirs)));
+    body.effects.insert(0, when);
+    let row = row_with(TriggerEvent::NthEachTurn(cast(), 1), body.clone()).expect("compiles");
+    assert_eq!(row.cond.kind, cond::ALL_OF);
+    let [count, turn] = row.members;
+    assert_eq!((count.kind, count.cmp, count.value), (cond::TALLY_NTH, cmp::EQ, 1));
+    assert_eq!((turn.kind, turn.value), (cond::ACTIVE, 0));
+    // A kind of spell is a watch of the row's list, named in the member.
+    let instant = cast_of(Filter::Type(CardType::Instant));
+    let row = row_with(TriggerEvent::NthEachTurn(instant, 1), body).expect("compiles");
+    assert_eq!(row.members[0].tally_id(), Some(tally::watch_local(0)));
+    assert_eq!(row.watches.len(), 1);
+
+    let later = row_of(TriggerEvent::FromNthEachTurn(cast(), 2)).expect("compiles");
+    assert_eq!(later.cond.kind, cond::TALLY_NTH);
+    assert_eq!((later.cond.cmp, later.cond.value), (cmp::GE, 2));
+    let draws = TriggerEvent::FromNthEachTurn(Box::new(TriggerEvent::Draws(you)), 2);
+    assert_eq!(row_of(draws).err().as_deref(), Some("engine:nth each turn and later"));
+}

@@ -225,6 +225,15 @@ the grants applied before the removal. A ninth index is a counted
 after its printed ones (`Row::granted_abilities`); `Program::ability` serves
 only the printed ones, `ability_by_routine` all of them.
 
+A granted static ability (CR 113.10, 604) is a row of the card's statics past
+its own (`Row::granted_statics`), read by its routine alone
+(`Program::granted_static`): a layer-6 `GrantStatic` part records the routine
+in the same chain and makes the static's entries as the walk reaches them. Its
+condition is asked of the object that has it, and its rules about a player hold
+for that object's controller (`control::player_rules`, behind the side-table bit
+`GIVEN_RULES`; CR 109.5). `gx-compile::layout::granted::grant_all` alone says
+which kinds of ability can be given.
+
 A granted mana ability (CR 605.1a) is such a row too, and a choice of mana
 types is one row per type, as a printed one is. The mana scans (the potential,
 the cells-only walk, the mana window) read index `i` past the face through

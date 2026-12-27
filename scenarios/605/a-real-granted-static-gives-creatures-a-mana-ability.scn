@@ -1,0 +1,181 @@
+# Four seats. A real transforming Saga (Oracle id
+# 2e6ed3e6-d2b8-4b75-b7e1-0773da4987a1) gains a static ability at chapter II
+# giving creatures its controller controls a tap mana ability (CR 113.10a). That
+# granted mana ability resolves immediately without using the stack (CR 605.3a).
+scenario a-real-granted-static-gives-creatures-a-mana-ability
+cites 605.3a 113.10a
+source cr-rule 605.3a
+seats 4
+format commander
+tag ability mana multiplayer oracle
+def "Stand-in Bard" oracle 2e6ed3e6-d2b8-4b75-b7e1-0773da4987a1
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Stand-in Dino" oracle a0d5fce0-a439-496a-9fcf-9271503f3ce8
+
+[setup]
+card p1 hand "Stand-in Bard" as @h
+card p1 hand "Stand-in Growth" as @grow
+card p1 battlefield "Stand-in Bear" as @b
+card p2 hand "Stand-in Bear" as @blk
+card p2 battlefield "Stand-in Wood" as @p2f1
+card p2 battlefield "Stand-in Wood" as @p2f2
+await @d1 "3/3"
+card p1 library "Stand-in Wood" as @f
+card p1 library "Filler Card" x 9
+card p1 library "Stand-in Dino" as @dino
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10
+tape shuffle p1 1 2 3 4 5 6 7
+mana p1 {5}{G}{R}{R}
+turn p1 main1
+priority p1
+
+# Control: before chapter II, @b has no activated ability.
+[expect]
+not-offered activate @b 0
+
+[actions]
+p1 cast @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @f
+p1 activate @h ability 0
+p1 choose 0
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# After chapter II, payment search finds @b's granted mana ability to cast
+# @grow from an empty pool, and activating @d1 directly adds mana without
+# using the stack (CR 605.3a).
+[expect]
+pool p1 0
+offered activate @b 0
+offered cast @grow
+
+[actions]
+p1 cast @grow target @b pay @b 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @b
+power @b 5
+toughness @b 5
+
+[actions]
+p1 activate @d1 ability 0
+
+[expect]
+tapped @d1
+pool p1 1
+stack 0
+
+# Chapter III searches a Dinosaur; chapter IV sacrifices the Saga, removing
+# the granted mana ability from @b.
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @dino
+
+[expect]
+zone @dino hand
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 activate @p2f1 ability 0
+p2 activate @p2f2 ability 0
+p2 cast @blk
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# Chapter IV grants double strike and trample to Dinosaurs and sacrifices the
+# Saga, removing the granted mana ability from @b.
+[expect]
+zone @h graveyard
+not-offered activate @b 0
+has-keyword @d1 double-strike
+has-keyword @d1 trample
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @d1 p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @blk @d1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 2
+p1 pass-to p1 main2
+
+[expect]
+zone @blk graveyard
+life p2 36

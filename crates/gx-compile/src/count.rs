@@ -272,7 +272,7 @@ pub fn pump(power: &Value, toughness: &Value, st: &Subtypes) -> Option<(u64, u16
 /// The `(arg, ext)` of "the counters of one kind on the source" (CR 122.1,
 /// 604.3): the kind's counter id in `arg` and `EXT_COUNTERS`. A count of every
 /// kind, or of another object, is `None`.
-fn counters_on_source(v: &Value) -> Option<(u64, u16)> {
+pub(crate) fn counters_on_source(v: &Value) -> Option<(u64, u16)> {
     let Value::Expr(e) = v else {
         return None;
     };

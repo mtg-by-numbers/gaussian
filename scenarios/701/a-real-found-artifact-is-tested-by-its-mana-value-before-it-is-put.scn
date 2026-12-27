@@ -1,0 +1,71 @@
+# Four seats. A real artifact creature's enters trigger (Oracle id
+# f8103865-5086-4f16-a35a-a56acdab1547) may search for an artifact card. One of mana value 2 or
+# less is put onto the battlefield, a dearer one goes to hand (CR 701.23a, 202.3). p1 finds the
+# dear one with the first and the cheap one with the second.
+scenario a-real-found-artifact-is-tested-by-its-mana-value-before-it-is-put
+cites 701.23a
+source cr-rule 701.23a
+seats 4
+format commander
+tag search trigger may oracle multiplayer
+def "Stand-in Ship" oracle f8103865-5086-4f16-a35a-a56acdab1547
+def "Iron Bauble" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+tape shuffle p1 7 6 5 4 3 2 1
+tape shuffle p1 6 5 4 3 2 1
+card p1 hand "Stand-in Ship" as @one
+card p1 hand "Stand-in Ship" as @two
+mana p1 {8}{W}{W}{U}{U}
+card p1 library "Stand-in Ship" as @dear
+card p1 library "Iron Bauble" as @cheap
+card p1 library "Moss Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+not-offered choose @bear
+known @bear p1
+not-known @bear p2
+
+[actions]
+p1 choose @dear
+
+[expect]
+zone @dear hand
+zone @cheap library
+
+[actions]
+p1 cast @two
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @cheap
+
+[expect]
+zone @cheap battlefield
+controller @cheap p1
+zone @dear hand

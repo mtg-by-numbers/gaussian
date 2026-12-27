@@ -9,7 +9,7 @@
 
 gx_alloc::install!();
 
-use gx_bench::real::{RealBook, compile_row};
+use gx_bench::real::{RealBook, compile_row, statics};
 use gx_compile::filter::Subtypes;
 use gx_compile::layout::{self, Row};
 use gx_front::lower::{self, Lowered};
@@ -74,6 +74,9 @@ const CLASSES: &[Class] = &[
                     .enumerate()
                     .filter(|(_, s)| s.cond != 0)
                     .all(|(i, s)| {
+                        if i >= row.statics.len() - usize::from(row.granted_statics) {
+                            return given_cond_served(book, id, i);
+                        }
                         u8::try_from(i).is_ok_and(|idx| book.static_cond(id, 0, idx) == s.cond)
                     })
         },
@@ -203,6 +206,24 @@ fn check_known_gaps() {
 /// still fails the test.
 fn another_face_refuses(l: &Lowered, st: &Subtypes) -> bool {
     l.faces.iter().any(|f| layout::compile(f, st).is_err())
+}
+
+/// Whether the static in row `i` of card id `id`, which the card gives to another object, reaches
+/// the engine with its condition. The engine reads a given static by its routine and never as one
+/// of the card's own (CR 113.10); routines are dense in book order from [`statics::BASE`].
+fn given_cond_served(book: &RealBook, id: u16, i: usize) -> bool {
+    let of = |card| book.row(card).map_or(&[][..], |r| &r.statics);
+    let before: usize = (1..id).map(|card| of(card).len()).sum();
+    let routine = usize::from(statics::BASE) + before + i;
+    let (Some(s), Ok(routine)) = (of(id).get(i), u16::try_from(routine)) else {
+        return false;
+    };
+    book.granted_static(routine).is_some_and(|g| {
+        usize::from(g.parts) == s.parts.len()
+            && g.cond == s.cond
+            && g.cond_arg == s.arg
+            && g.cond_filter == s.cond_filter.as_ref()
+    })
 }
 
 fn check_class(class: &Class, pool: &[(&Lowered, Row)]) -> Option<String> {

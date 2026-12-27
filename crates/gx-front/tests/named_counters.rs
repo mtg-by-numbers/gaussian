@@ -10,6 +10,7 @@ gx_alloc::install!();
 use gx_front::json::{Value, parse};
 use gx_front::lower::ability;
 use gx_ir::ability::Ability;
+use gx_ir::arith::Expr;
 use gx_ir::cost::CostPart;
 use gx_ir::effect::{Counter, Effect};
 use gx_ir::filter::{ObjRef, ObjSet};
@@ -330,4 +331,24 @@ fn a_counter_on_a_picked_creature_is_a_pick_and_then_the_counters() {
             "shape:counter selection"
         );
     }
+}
+
+#[test]
+fn counters_removed_this_way_are_what_the_removal_did() {
+    let draw = r#"{"args":{"operation":{"args":{"amount":{"args":0,"kind":"CountersRemoved"},
+        "players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"Draw"},
+        "result":4294967295},"kind":"Effect"}"#;
+    let of = |amount: &str, recipients: &str| {
+        let gone = format!(
+            r#"{{"args":{{"operation":{{"args":{{"removals":[{{"amount":{amount},"kind":{{"PowerToughness":[1,1]}},"player":{{"kind":"AbilityController"}},"recipients":{recipients},"selection":null}}]}},"kind":"RemoveCounters"}},"result":0}},"kind":"Effect"}}"#
+        );
+        activation(&[], &format!(r#"{{"instructions":[{gone},{draw}]}}"#))
+    };
+    let Ability::Activated { body, .. } = activated(&of(r#""All""#, SOURCE)) else {
+        unreachable!()
+    };
+    let [Effect::RemoveCounters(..), Effect::Draw(_, n)] = body.effects.as_slice() else {
+        panic!("the removal, then the draw: {:?}", body.effects);
+    };
+    assert_eq!(*n, Num::Expr(Box::new(Expr::Performed(0))));
 }

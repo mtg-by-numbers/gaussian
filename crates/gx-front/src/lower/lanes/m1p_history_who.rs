@@ -79,7 +79,7 @@ pub(super) fn watched(edge: WatchEdge, o: &Value) -> Result<Expr, Refusal> {
 
 /// The watch of `edge` over the objects `o`, for the players their controller
 /// clause names; the clause "you control" gives [`Expr::Watched`].
-pub(super) fn watched_by(edge: WatchEdge, o: &Value) -> Result<Expr, Refusal> {
+pub(in crate::lower) fn watched_by(edge: WatchEdge, o: &Value) -> Result<Expr, Refusal> {
     let refuse = || shape("history zone change");
     let parts: &[Value] = match kind(o) {
         Some("AllOf") => args(o).arr().unwrap_or(&[]),

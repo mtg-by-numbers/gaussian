@@ -717,6 +717,7 @@ impl Walk<'_, '_> {
     ) {
         let (dp, dt) = self.pt_count_delta(p, ctl, e);
         let set = p.op == Op::SetPtCount;
+        let (sp, st) = gx_prog::count::unpack_scale(p.ext, p.p, p.t);
         // Engine point (CR 604.3): wrong, a counted-size CDA applies only on
         // the battlefield, leaving the card's printed `*` as 0 elsewhere.
         let bf_only = e.flags & crate::ce::flag::CDA != 0
@@ -727,8 +728,12 @@ impl Walk<'_, '_> {
                     continue;
                 }
                 if set {
-                    x.power = dp;
-                    x.toughness = dt;
+                    if sp != 0 {
+                        x.power = dp;
+                    }
+                    if st != 0 {
+                        x.toughness = dt;
+                    }
                 } else {
                     x.power = x.power.saturating_add(dp);
                     x.toughness = x.toughness.saturating_add(dt);

@@ -68,11 +68,11 @@ fn unbuilt_life_rules_and_other_among_players_are_refused() {
     );
     assert!(ability::effect(&exchange).is_err());
 
-    // Other AmongPlayers shapes (highest life, opponents only, cards in hand) stay refused.
+    // A total, a number that is no measure and one player are not read.
     for bad in [
-        r#"{"aggregation":"Maximum","number":"Life","players":{"kind":"All"}}"#,
-        r#"{"aggregation":"Minimum","number":"Life","players":{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}}"#,
-        r#"{"aggregation":"Minimum","number":"CardsInHand","players":{"kind":"All"}}"#,
+        r#"{"aggregation":"Sum","number":"Life","players":{"kind":"All"}}"#,
+        r#"{"aggregation":"Maximum","number":"Speed","players":{"kind":"All"}}"#,
+        r#"{"aggregation":"Maximum","number":"Life","players":{"kind":"One","args":{"kind":"AbilityController"}}}"#,
     ] {
         let op = json(&format!(
             r#"{{"kind":"SetLifeTotal","args":{{"amount":{{"kind":"AmongPlayers","args":{bad}}},

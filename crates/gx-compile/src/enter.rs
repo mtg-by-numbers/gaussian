@@ -218,6 +218,17 @@ fn copy_row(c: &gx_ir::enter::CopyEntry, st: &Subtypes, rows: &mut Rows) -> Resu
 
 /// Compiles the entry `e` into `rows`.
 pub fn row(e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
+    row_with_filters(e, st, rows, &mut Vec::new())
+}
+
+/// [`row`], with the face's replacement filter rows, which an entry grant may name
+/// (`Grant::row`, CR 614.1c).
+pub fn row_with_filters(
+    e: &Entry,
+    st: &Subtypes,
+    rows: &mut Rows,
+    filters: &mut Vec<gx_prog::filter::Filter>,
+) -> Result<(), Refusal> {
     rows.tapped |= e.tapped;
     // CR 732.1, 614.1c: it names the designation as it enters, when neither.
     match e.neither_becomes {
@@ -241,6 +252,21 @@ pub fn row(e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
     if let Some(c) = &e.copy {
         copy_row(c, st, rows)?;
     }
+    conditions(e, st, rows)?;
+    for (k, n) in &e.counters {
+        counters(rows, *k, n, st)?;
+    }
+    for g in &e.grants {
+        if rows.grants.len() >= MAX_GRANTS {
+            return Err("engine:entry grants".into());
+        }
+        rows.grants.push(compile_grant(g, st, filters)?);
+    }
+    Ok(())
+}
+
+/// The card `e` asks to reveal and the condition it enters tapped under (CR 614.1c).
+fn conditions(e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
     if let Some(c) = &e.reveal {
         let [k, rest] = tests(c, st)?;
         if rest.kind != cond::NONE || k.kind != cond::COUNT {
@@ -261,55 +287,46 @@ pub fn row(e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         }
         rows.tapped_if = Some(k);
     }
-    for (k, n) in &e.counters {
-        let id = counter_id(*k)?;
-        if let Value::When(c, n) = n {
-            gated(rows, id, c, n, st)?;
-            continue;
-        }
-        if let Value::Count(set) = n {
-            counted(rows, id, set, st, gx_prog::enter::counted::COUNT)?;
-            continue;
-        }
-        // CR 122.6, 614.1c: the sum of two counts, as "for each other Zombie you
-        // control and each Zombie card in your graveyard".
-        if let Value::Expr(x) = n
-            && let gx_ir::arith::Expr::Add(Value::Count(a), Value::Count(b)) = &**x
-        {
-            counted_sets(rows, id, &[&**a, &**b], st, gx_prog::enter::counted::COUNT)?;
-            continue;
-        }
-        // CR 208.1, 614.12: "the greatest power among other creatures you control".
-        if let Value::Expr(x) = n
-            && let gx_ir::arith::Expr::Most(gx_ir::filter::Prop::Power, set) = &**x
-        {
-            counted(rows, id, set, st, gx_prog::enter::counted::MAX_POWER)?;
-            continue;
-        }
-        if let Some((mode, arg)) = spell_fact(n) {
-            counted_mode(rows, id, mode, arg)?;
-            continue;
-        }
-        let (n, x) = match n {
-            Value::Fixed(n) => (
-                u8::try_from(*n)
-                    .ok()
-                    .filter(|&n| n > 0)
-                    .ok_or("engine:enter counter amount")?,
-                false,
-            ),
-            Value::X => (0, true),
-            _ => return Err("engine:enter counter amount".into()),
-        };
-        add(rows, id, n, x)?;
-    }
-    for g in &e.grants {
-        if rows.grants.len() >= MAX_GRANTS {
-            return Err("engine:entry grants".into());
-        }
-        rows.grants.push(compile_grant(g, st)?);
-    }
     Ok(())
+}
+
+/// The `n` counters of kind `k` it enters with (CR 122.6, 614.1c).
+fn counters(rows: &mut Rows, k: Counter, n: &Value, st: &Subtypes) -> Result<(), Refusal> {
+    let id = counter_id(k)?;
+    if let Value::When(c, n) = n {
+        return gated(rows, id, c, n, st);
+    }
+    if let Value::Count(set) = n {
+        return counted(rows, id, set, st, gx_prog::enter::counted::COUNT);
+    }
+    // CR 122.6, 614.1c: the sum of two counts, as "for each other Zombie you
+    // control and each Zombie card in your graveyard".
+    if let Value::Expr(x) = n
+        && let gx_ir::arith::Expr::Add(Value::Count(a), Value::Count(b)) = &**x
+    {
+        return counted_sets(rows, id, &[&**a, &**b], st, gx_prog::enter::counted::COUNT);
+    }
+    // CR 208.1, 614.12: "the greatest power among other creatures you control".
+    if let Value::Expr(x) = n
+        && let gx_ir::arith::Expr::Most(gx_ir::filter::Prop::Power, set) = &**x
+    {
+        return counted(rows, id, set, st, gx_prog::enter::counted::MAX_POWER);
+    }
+    if let Some((mode, arg)) = spell_fact(n) {
+        return counted_mode(rows, id, mode, arg);
+    }
+    let (n, x) = match n {
+        Value::Fixed(n) => (
+            u8::try_from(*n)
+                .ok()
+                .filter(|&n| n > 0)
+                .ok_or("engine:enter counter amount")?,
+            false,
+        ),
+        Value::X => (0, true),
+        _ => return Err("engine:enter counter amount".into()),
+    };
+    add(rows, id, n, x)
 }
 
 /// Counter pair 0 of `rows` counts the cards of a graveyard its controller

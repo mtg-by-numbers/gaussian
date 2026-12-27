@@ -155,6 +155,13 @@ pub(super) fn used(b: &Body) -> u8 {
     seen.hi
 }
 
+/// Whether one of `list` reads a target.
+pub(super) fn reads_any(list: &[Effect]) -> bool {
+    let mut seen = Seen::default();
+    effects(list, &mut seen);
+    seen.hi > 0
+}
+
 /// Bit mask of target indexes `i` whose information the body reads: an
 /// `Expr::Of(_, ObjRef::Target(i))`, a `Cond::Is(ObjRef::Target(i), _)`, a
 /// `PlayerRef::ControllerOf` or `OwnerOf` of `ObjRef::Target(i)`, or an
@@ -551,7 +558,12 @@ fn value(v: &Value, seen: &mut Seen) {
             value(n, seen);
         }
         Value::Expr(e) => match &**e {
-            Expr::Mul(a, b) | Expr::Add(a, b) | Expr::Sub(a, b) | Expr::Div(a, b, _) => {
+            Expr::Mul(a, b)
+            | Expr::Add(a, b)
+            | Expr::Sub(a, b)
+            | Expr::Div(a, b, _)
+            | Expr::Max(a, b)
+            | Expr::Min(a, b) => {
                 value(a, seen);
                 value(b, seen);
             }
@@ -568,6 +580,7 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::Devotion(_)
             | Expr::TimesMutated
             | Expr::LowestLife
+            | Expr::AmongPlayers(..)
             | Expr::SpellsLastTurnMax
             | Expr::ConvokeCount(_)
             | Expr::SubjectCountersLki(_)

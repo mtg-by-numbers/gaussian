@@ -30,7 +30,22 @@ const MAX_ACTIVE: usize = 32;
 /// question. Small, since every listing fills and copies the rows.
 const MAX_SOURCES: usize = 16;
 
-/// Where one active rule sits: `Program::player_rules(card, face)[idx]`. The
+/// Sentinel face value marking `card` as a granted-static routine id
+/// (`Program::granted_static`; CR 113.10, 613.1f).
+pub(in crate::control) const GRANTED_FACE: u8 = u8::MAX;
+
+/// The player-rule slice of `(card, face)`, dispatching granted statics via
+/// [`GRANTED_FACE`].
+#[inline]
+pub(in crate::control) fn rules_of(prog: &dyn Program, card: u16, face: u8) -> &[PlayerRule] {
+    if face == GRANTED_FACE {
+        prog.granted_static(card).map_or(&[], |g| g.player_rules)
+    } else {
+        prog.player_rules(card, face)
+    }
+}
+
+/// Where one active rule sits: `rules_of(prog, card, face)[idx]`. The
 /// rule itself is read back from the program, so a row costs three bytes.
 #[derive(Clone, Copy, Default)]
 struct Hit {
@@ -53,11 +68,7 @@ impl Iterator for Active<'_> {
     fn next(&mut self) -> Option<PlayerRule> {
         while let (true, Some(&h)) = (self.i < self.n, self.rows.get(self.i)) {
             self.i += 1;
-            if let Some(r) = self
-                .prog
-                .player_rules(h.card, h.face)
-                .get(usize::from(h.idx))
-            {
+            if let Some(r) = rules_of(self.prog, h.card, h.face).get(usize::from(h.idx)) {
                 return Some(*r);
             }
         }
@@ -132,7 +143,8 @@ pub(in crate::control) fn walk<G: EmitStore + ?Sized>(
         return;
     }
     let copies = chars::copies(v.ce_orders);
-    let mask = (!copies)
+    let has_grants = given(prog, v);
+    let mask = (!copies && !has_grants)
         .then(|| prog.card_masks().map(|m| m.player_rules))
         .flatten();
     for &si in field.iter().chain(command) {
@@ -150,22 +162,50 @@ pub(in crate::control) fn walk<G: EmitStore + ?Sized>(
         if chars::controller_at(v, idx) != Some(seat) {
             continue;
         }
-        if chars::flags_at(v.chars, idx) & ch_flag::LOST_ALL != 0
-            && !gx_state::mutant::on("player-rule-ignores-layer-six")
-        {
-            continue;
+        let lost = chars::flags_at(v.chars, idx) & ch_flag::LOST_ALL != 0
+            && !gx_state::mutant::on("player-rule-ignores-layer-six");
+        if !lost && let Some((card, face)) = chars::ability_face(prog, copies, s, v.chars, idx) {
+            let list = prog.player_rules(card, face);
+            if !list.is_empty()
+                && !(gx_state::event::emit::class_level(s.ctl_base) > 1
+                    && gx_state::mutant::on("class-unbarred-lapses"))
+            {
+                each(si, (card, face), list);
+            }
         }
-        let Some((card, face)) = chars::ability_face(prog, copies, s, v.chars, idx) else {
-            continue;
-        };
-        let list = prog.player_rules(card, face);
-        if list.is_empty()
-            || (gx_state::event::emit::class_level(s.ctl_base) > 1
-                && gx_state::mutant::on("class-unbarred-lapses"))
-        {
-            continue;
+        if has_grants {
+            for_granted(prog, v, idx, |routine, list| {
+                each(si, (routine, GRANTED_FACE), list);
+            });
         }
-        each(si, (card, face), list);
+    }
+}
+
+/// Whether some object may be given a static that is a rule about its controller (CR 113.10): a
+/// program whose given statics have none, and a board that gives none, answers from one bit.
+#[inline]
+pub(in crate::control) fn given(prog: &dyn Program, v: &View<'_>) -> bool {
+    prog.side_flags() & gx_prog::side::flag(gx_prog::side::GIVEN_RULES) != 0
+        && chars::granted_high_water(v.chars_spill) != 0
+}
+
+/// Calls `each` for every granted static on slot `idx` that carries player rules.
+pub(in crate::control) fn for_granted(
+    prog: &dyn Program,
+    v: &View<'_>,
+    idx: usize,
+    mut each: impl FnMut(u16, &[PlayerRule]),
+) {
+    let Some(ch) = chars::get(v, idx).filter(|c| c.granted != 0) else {
+        return;
+    };
+    for routine in chars::granted_routines(v.chars_spill, ch.spill, ch.granted) {
+        let glist = prog
+            .granted_static(routine)
+            .map_or(&[][..], |g| g.player_rules);
+        if !glist.is_empty() {
+            each(routine, glist);
+        }
     }
 }
 
@@ -208,7 +248,7 @@ impl Sources {
         let rows = self.rows.get(..usize::from(self.n))?;
         (!self.over).then(|| {
             rows.iter().flat_map(move |s| {
-                let list = prog.player_rules(s.card, s.face).iter().enumerate();
+                let list = rules_of(prog, s.card, s.face).iter().enumerate();
                 list.map(move |(i, r)| (*s, i, r))
             })
         })

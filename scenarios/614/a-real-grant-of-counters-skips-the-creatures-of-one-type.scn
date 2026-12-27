@@ -1,0 +1,39 @@
+# p1's creature (Oracle id fa4afcf7-9cf7-4f67-95b9-1f7fe66bf332): each other creature p1 controls that
+# is no Human enters with one more +1/+1 counter (CR 614.1c). A Bear gets it, a Human none, and the
+# creature's own entry gets none.
+scenario a-real-grant-of-counters-skips-the-creatures-of-one-type
+cites 614.1c 614.12
+source cr-rule 614.12
+seats 4
+format duel
+tag enter replace counters cast oracle
+def "Goblin Chief" oracle fa4afcf7-9cf7-4f67-95b9-1f7fe66bf332
+def "Village Guard" oracle 27e6de72-68c4-4154-807f-5944fe97c92b
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Goblin Chief" as @chief
+card p1 hand "Village Guard" as @human
+card p1 hand "Moss Bear" as @bear
+mana p1 {5}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @human
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @bear +1/+1 1
+counter @human +1/+1 0
+counter @chief +1/+1 0

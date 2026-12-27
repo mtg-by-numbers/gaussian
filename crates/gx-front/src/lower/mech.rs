@@ -443,12 +443,16 @@ fn equip(x: &Value) -> Result<Keyword, Refusal> {
     match (mana_only(&paid), t.filter == yours) {
         (Some(m), true) => Ok(Keyword::Equip(m)),
         _ => {
-            // CR 702.6a: "creature you control" holds beside any limit.
+            // CR 702.6a, 702.6c: "you control" holds beside any limit; a
+            // subtype-only equip ("equip Pirate") implies a creature, which
+            // `gx-compile::mech::equip_row` enforces alongside `Controller(You)`.
             let Filter::AllOf(parts) = &t.filter else {
                 return Err(refused());
             };
             let has = |f: &Filter| parts.contains(f);
-            if !(has(&yours_parts()[0]) && has(&yours_parts()[1])) {
+            let target_ok =
+                has(&yours_parts()[0]) || parts.iter().any(|f| matches!(f, Filter::Subtype(_)));
+            if !(target_ok && has(&yours_parts()[1])) {
                 return Err(refused());
             }
             Ok(Keyword::EquipWhere {

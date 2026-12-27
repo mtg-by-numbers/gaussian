@@ -159,6 +159,8 @@ pub enum KeywordAct {
         chooser: PlayerRef,
         /// The players to choose from.
         from: PlayerSet,
+        /// Whether chance picks, and nobody chooses.
+        at_random: bool,
     },
 }
 

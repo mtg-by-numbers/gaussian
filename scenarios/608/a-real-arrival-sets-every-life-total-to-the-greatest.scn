@@ -1,0 +1,42 @@
+# As a real creature (Oracle id 62705a41-7c4d-4e6c-85b0-36a9d27ab5ae) enters,
+# each player's life total becomes the highest among all players (CR 119.5,
+# 608.2h). A player who left with more life is not one of them (CR 800.4a); the
+# greatest is p2's 31, above its controller's own, each other player gains the
+# difference, and the one who has it already gains nothing.
+scenario a-real-arrival-sets-every-life-total-to-the-greatest
+cites 608.2h
+source cr-rule 119.5
+seats 4
+format commander
+tag life trigger oracle multiplayer
+def "Stand-in Arbiter" oracle 62705a41-7c4d-4e6c-85b0-36a9d27ab5ae
+
+[setup]
+life p1 25
+life p2 31
+life p3 7
+life p4 60
+card p1 hand "Stand-in Arbiter" as @arbiter
+mana p1 {6}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p4 concede
+p1 cast @arbiter
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+life p1 31
+life p2 31
+life p3 31
+events GainLife 2

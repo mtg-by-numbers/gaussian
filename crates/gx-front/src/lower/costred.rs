@@ -9,7 +9,7 @@
 //! mana symbols, generic or one colour each. A reduction of colours that
 //! does not spill lowers coloured mana only (`coloured_only`, CR 118.7,
 //! 601.2f). Refused by shape: an amount that is not a constant
-//! (`shape:cost amount`), a `Reduce` that mixes coloured-only and other
+//! and not read by [`scale`] (`shape:cost amount`), a `Reduce` that mixes coloured-only and other
 //! reductions (`shape:cost spill`), another cost part or symbol
 //! (`shape:cost increase`), other players (`PlayerSet::*`) and a static
 //! with several changes (`shape:cost changes`). A single reduction counted by
@@ -29,16 +29,18 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
+use super::casting::amount::{less, mana_of};
 use super::filter::{and, colour, filter, player_set, set};
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
+use gx_ir::arith::Expr;
 use gx_ir::casting::Pips;
 use gx_ir::change::Change;
 use gx_ir::costred::{CostMod, Scale, Who};
-use gx_ir::effect::{Counter, Mana};
-use gx_ir::filter::{Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::statics::{Scope, StaticAbility};
+use gx_ir::value::Value as Num;
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &[
@@ -57,7 +59,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "costred/10";
+pub const VERSION: &str = "costred/11";
 
 /// The key of a one-entry object, and its value.
 fn only(v: &Value) -> Option<(&str, &Value)> {
@@ -78,106 +80,45 @@ fn spell_cost(c: &Value) -> Option<&Value> {
     (k == "SpellCost" && matches!(mk, "Reduce" | "Increase")).then_some(rule)
 }
 
-fn mana_of(c: Colour) -> Mana {
-    match c {
-        Colour::W => Mana::W,
-        Colour::U => Mana::U,
-        Colour::B => Mana::B,
-        Colour::R => Mana::R,
-        Colour::G => Mana::G,
-    }
-}
-
-fn count(v: &Value) -> Result<u8, Refusal> {
-    args(v)
-        .int()
-        .and_then(|n| u8::try_from(n).ok())
-        .ok_or_else(|| shape("cost amount"))
-}
-
-/// Matches `CountCounters { kind: <object counter>, recipients: Objects(One(Source)),
-/// information: CurrentOrLastKnown }` (CR 601.2f, 122.1).
-fn per_source_counter(amount: &Value) -> Option<Counter> {
-    if kind(amount) != Some("CountCounters") {
-        return None;
-    }
-    let a = args(amount);
-    if super::statics::check_keys(a, &["recipients", "kind", "information"]).is_err() {
-        return None;
-    }
-    if a.get("information").and_then(Value::str) != Some("CurrentOrLastKnown") {
-        return None;
-    }
-    let counter = super::counter::object_kind(a.get("kind")?).ok()?;
-    let rec = a.get("recipients")?;
-    if kind(rec) != Some("Objects") {
-        return None;
-    }
-    let objs = args(rec);
-    if kind(objs) != Some("One") || kind(args(objs)) != Some("Source") {
-        return None;
-    }
-    Some(counter)
-}
-
-/// The reductions of a `Reduce`: constants (generic or one colour), or a single
-/// per-source-+1/+1-counter reduction.
+/// The reductions of a `Reduce`, each entry read by `casting::amount::less`:
+/// constants (generic or one colour), or a single entry a count scales.
 fn reductions(m: &Value) -> Result<(Pips, Scale, bool), Refusal> {
     let spill = m.get("spill_into_generic") == Some(&Value::Bool(true));
     let reds = m.get("reductions").and_then(Value::arr).unwrap_or(&[]);
-    let colour_of = |r: &Value| -> Result<Option<Mana>, Refusal> {
-        let colour = match r.get("color").and_then(Value::str) {
-            None => None,
-            Some(c) => Some(mana_of(colour(c).ok_or_else(|| shape("cost colour"))?)),
-        };
-        Ok(colour)
-    };
+    let reds = reds
+        .iter()
+        .map(|r| less(r, super::filter::number))
+        .collect::<Result<Vec<_>, _>>()?;
     // A coloured reduction that does not spill lowers coloured mana only
     // (CR 118.7, 601.2f); the engine keeps those in a vector of their own, so
     // one `Reduce` is all of one kind or all of the other (`shape:cost spill`).
-    let coloured = reds
-        .iter()
-        .any(|r| r.get("color").and_then(Value::str).is_some());
-    let only = coloured && !spill;
-    if only
-        && reds
-            .iter()
-            .any(|r| r.get("color").and_then(Value::str).is_none())
-    {
+    let only = !spill && reds.iter().any(|r| r.colour.is_some());
+    if only && reds.iter().any(|r| r.colour.is_none()) {
         return Err(shape("cost spill"));
     }
-    if let [r] = reds
-        && let Some(c) = per_source_counter(r.get("amount").unwrap_or(&Value::Null))
-    {
-        return Ok((vec![(colour_of(r)?, 1)], Scale::PerSourceCounter(c), only));
+    let pips: Pips = reds.iter().map(|r| (r.colour, r.each)).collect();
+    let mut counts = reds.into_iter().filter_map(|r| r.count);
+    let scale = match (counts.next(), counts.next()) {
+        (None, _) => Scale::Fixed,
+        (Some(n), None) if pips.len() == 1 => scale(n)?,
+        _ => return Err(shape("cost amounts")),
+    };
+    Ok((pips, scale, only))
+}
+
+/// What scales a reduction counted by `n` (CR 601.2f, 118.7a): the counters of
+/// one kind on the source (CR 122.1), the controller's commander casts (CR
+/// 903.8) or the objects of a set.
+fn scale(n: Num) -> Result<Scale, Refusal> {
+    match n {
+        Num::Count(set) if matches!(*set, ObjSet::Zone { .. }) => Ok(Scale::PerCounted(set)),
+        Num::Expr(e) => match *e {
+            Expr::CountersOn(Some(k), ObjRef::Source) => Ok(Scale::PerSourceCounter(k)),
+            Expr::CommanderCasts(PlayerRef::You) => Ok(Scale::PerCommanderCast),
+            _ => Err(shape("cost amount")),
+        },
+        _ => Err(shape("cost amount")),
     }
-    if let [r] = reds
-        && let Some(counted) =
-            super::lanes::cmdr_casts::is_count(r.get("amount").unwrap_or(&Value::Null))
-    {
-        counted?;
-        return Ok((vec![(colour_of(r)?, 1)], Scale::PerCommanderCast, only));
-    }
-    // CR 601.2f, 118.7a: "for each creature you control" scales one generic reduction.
-    if let [r] = reds
-        && let Some(set) = super::casting::reduce_by_count(r)
-    {
-        return Ok((
-            vec![(colour_of(r)?, 1)],
-            Scale::PerCounted(Box::new(set)),
-            only,
-        ));
-    }
-    let mut out = Vec::new();
-    for r in reds {
-        let amt = r.get("amount").unwrap_or(&Value::Null);
-        if kind(amt) != Some("Constant") {
-            return Err(shape("cost amount"));
-        }
-        let n = count(amt)?;
-        out.push((colour_of(r)?, n));
-    }
-    Ok((out, Scale::Fixed, only))
 }
 
 /// The mana symbols of an `Increase`: each generic or one colour.

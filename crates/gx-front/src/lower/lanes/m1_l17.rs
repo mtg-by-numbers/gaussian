@@ -134,6 +134,12 @@ fn measure_by(binding: &Value, cond: &Value, want: Cmp) -> Result<Measure, Refus
     }
     // #3536: the bound side lowered as its copy with the controller in place.
     crate::fields::read_rewritten(since, left, &theirs);
+    measure_of(yours)
+}
+
+/// The measure `yours` is of the controller: its life total or a count of the
+/// objects it controls or owns.
+pub(in crate::lower) fn measure_of(yours: Num) -> Result<Measure, Refusal> {
     match yours {
         Num::Expr(e) if *e == Expr::Life(PlayerRef::You) => Ok(Measure::Life),
         Num::Count(s) => counted(&s).map(Measure::Count),

@@ -1,0 +1,91 @@
+# Four seats. A real artifact (Oracle id 98066238-28f8-41e3-903a-d367927f23ca)
+# animates with a granted counted base power and toughness ability. Because the
+# ability was granted by a resolving effect, it is not a CDA and applies in
+# layer 7b by timestamp, not layer 7a (CR 604.3a, 613.4b): activating it after a
+# 1/1 base-setting spell overrides the 1/1, and a layer 7c pump stacks on top.
+# A real copy spell (Oracle id 42226b87-0746-4ebf-9fd0-108d508462af) does not
+# copy the animation or granted ability (CR 707.2).
+scenario a-real-granted-counted-size-applies-in-layer-7b-not-7a
+cites 613.4 604.3a
+source cr-rule 613.4
+seats 4
+format commander
+tag ability layer multiplayer oracle
+def "Stand-in Mass" oracle 98066238-28f8-41e3-903a-d367927f23ca
+def "Stand-in Surge" oracle 2dbe8aaa-2e34-4552-8da7-cf8ecbbaa7b6
+def "Stand-in Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Stand-in Mimic" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+
+[setup]
+card p1 hand "Stand-in Mass" as @cm
+card p1 hand "Stand-in Surge" as @surge
+card p1 hand "Stand-in Growth" as @grow
+card p1 hand "Stand-in Mimic" as @mimic
+mana p1 {9}{G}{G}{G}{U}
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+# Cast with X=3, animate, set base 1/1 in layer 7b, then animate again so the
+# granted counted-size static has the later timestamp in layer 7b.
+[actions]
+p1 cast @cm x 3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @cm ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @surge x 1
+p1 choose 0
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @cm 1
+toughness @cm 1
+
+[actions]
+p1 activate @cm ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @cm 3
+toughness @cm 3
+
+# Layer 7c pump stacks on top of layer 7b base 3/3.
+[actions]
+p1 cast @grow target @cm
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @cm 6
+toughness @cm 6
+
+# Copying the animated artifact does not copy the animation or granted static.
+[actions]
+p1 cast @mimic
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @cm
+
+[expect]
+zone @mimic battlefield
+not-type @mimic creature

@@ -43,6 +43,7 @@ fn demonstrate() -> Ability {
         binding: OPPONENT,
         chooser: PlayerRef::You,
         from: PlayerSet::Opponents(PlayerRef::You),
+        at_random: false,
     };
     Ability::Triggered {
         event: TriggerEvent::Cast {

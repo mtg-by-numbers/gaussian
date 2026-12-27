@@ -1,0 +1,109 @@
+# Four seats. A real Equipment (Oracle id 016a6ec3-f4f6-4b47-9931-e0b14a25bd5e)
+# grants its bearer a conditional static ability giving hexproof while untapped
+# and +0/+1 (CR 113.10, 613.1f). An untapped bearer has hexproof; tapping it
+# removes hexproof. A real flash Aura that removes all abilities (Oracle id
+# 44074791-da32-498b-879f-22192b94a9b0) leaves the granted hexproof when
+# applied before equipping, and removes it when applied after equipping (CR
+# 613.7).
+scenario a-real-equipment-grants-hexproof-while-untapped-by-timestamp
+cites 113.10a 613.1f
+source cr-rule 113.10a
+seats 4
+format commander
+tag ability layer multiplayer oracle
+def "Stand-in Amulet" oracle 016a6ec3-f4f6-4b47-9931-e0b14a25bd5e
+def "Stand-in Humbler" oracle 44074791-da32-498b-879f-22192b94a9b0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Stand-in Amulet" as @eq1
+card p1 battlefield "Stand-in Amulet" as @eq2
+card p1 battlefield "Stand-in Bear" as @b1
+card p1 battlefield "Stand-in Bear" as @b2
+card p1 battlefield "Stand-in Bear" as @b3
+card p1 hand "Stand-in Humbler" as @h1
+card p1 hand "Stand-in Humbler" as @h2
+card p2 hand "Stand-in Spark" as @bolt
+mana p1 {9}{U}{U}{U}{U}
+card p2 battlefield "Stand-in Peak" as @mtn
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+# Cast @eq1 and pay {3}{U} on entry (creates a 4/4 token and attaches); then
+# humble @b2 first and equip @b2 (later timestamp); equip @b3 first and humble
+# @b3 (later timestamp).
+[actions]
+p1 cast @eq1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 cast @h1 target @b2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @eq1 ability 0 target @b2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @eq2 ability 0 target @b3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @h2 target @b3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# @b2 was equipped after losing abilities so it keeps hexproof; @b3 lost it;
+# @b1 has no Equipment and has no hexproof.
+[expect]
+power @b2 1
+toughness @b2 2
+power @b3 1
+toughness @b3 2
+not-keyword @b1 hexproof
+has-keyword @b2 hexproof
+not-keyword @b3 hexproof
+
+# Tap @b2 by attacking: its granted hexproof turns off while tapped.
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @b2 p2
+p1 attack done
+p1 pass
+
+[expect]
+tapped @b2
+not-keyword @b2 hexproof
+
+# p2 can now target tapped @b2 with a spell.
+[actions]
+p2 activate @mtn ability 0
+p2 cast @bolt target @b2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @b2 graveyard

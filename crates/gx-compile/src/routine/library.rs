@@ -56,7 +56,7 @@ pub(super) use zones::library_searched;
 /// Whether the routine so far holds a search: a `SEARCH` that is not a
 /// look's choice (`look`).
 pub(in crate::routine) fn searched(t: &Text<'_>) -> bool {
-    t.lines.iter().any(|l| l.starts_with("SEARCH ")) && !look::looked(t)
+    look::open_lines(t).iter().any(|l| l.starts_with("SEARCH ")) && !look::looked(t)
 }
 
 /// The checks every search makes before it compiles (CR 701.23): one seat
@@ -167,6 +167,7 @@ fn search(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal
     };
     t.found_live = true;
     t.last_search = Some((most, *searcher));
+    super::results::found(t);
     t.library_asked = Some(None);
     Ok(())
 }
@@ -575,7 +576,9 @@ fn split_found(
     } else {
         second
     };
-    put_found(second.0, second.1, &who, None, t)
+    put_found(second.0, second.1, &who, None, t)?;
+    t.library_done = t.lines.len();
+    Ok(())
 }
 
 /// The most cards the live search finds, from the `LOAD` its `SEARCH` reads.

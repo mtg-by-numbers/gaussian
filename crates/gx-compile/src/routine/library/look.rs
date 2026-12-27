@@ -81,7 +81,12 @@ pub(in crate::routine) fn note_lines(start: usize, t: &mut Text<'_>) {
 
 /// Whether the routine so far holds a look or reveal-until (it names `s1`).
 pub(in crate::routine) fn looked(t: &Text<'_>) -> bool {
-    t.lines.iter().any(|l| l.contains(" s1,"))
+    open_lines(t).iter().any(|l| l.contains(" s1,"))
+}
+
+/// The lines that may still hold a library set (`Text::library_done`).
+pub(in crate::routine) fn open_lines<'a>(t: &'a Text<'_>) -> &'a [String] {
+    t.lines.get(t.library_done..).unwrap_or(&[])
 }
 
 /// The checks every look and reveal-until makes.

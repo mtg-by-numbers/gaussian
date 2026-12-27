@@ -472,6 +472,12 @@ pub const LOWERED: &[&str] = &[
     "SequenceEnd::Top",
     "ObjectFilter::HasAttached",
     "ObjectSet::Difference",
+    // fam-numbers: `lower::arith`, `lower::dice`.
+    "KeywordAction::RollDie",
+    "Expr::DieResult",
+    "Expr::Maximum",
+    "Expr::Minimum",
+    "Expr::Conditional",
     // fam-players: what each player does and which players (CR 101.4, 102.1, 608.2c),
     // `players`; the players who did (or did not do) what an earlier instruction says,
     // `lanes::m1_earlier` and `players::took`.
@@ -507,6 +513,7 @@ pub const LOWERED: &[&str] = &[
     "ObjectState::Warped",
     // fam-chosen: `players::chosen`; `filter::player_ref` refuses them anywhere else.
     "ValueKind::Player",
+    "Operation::ChooseAtRandom",
     "Operand::Players",
     "PlayerRef::Chosen",
     // fam-replace: `lower::replace_made`, and every battlefield replacement (CR 614.1): one no
@@ -546,6 +553,10 @@ pub const LOWERED: &[&str] = &[
     "TurnSection::Untap",
     "TurnSection::Upkeep",
     "TurnSection::Draw",
+    // fam-keywords: tiered (CR 702.183a), `spree`.
+    "Ability::Tiered",
+    // fam-counters: the number is read by `lanes::m1_thisway` (CR 608.2c).
+    "Expr::CountersRemoved",
 ];
 
 /// Prefixes of kinds that are always table entries (excluding `::Custom`

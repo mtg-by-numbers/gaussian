@@ -76,6 +76,7 @@ pub(super) fn bits(
     // The face its copiable values name (CR 707.2, 613.2a; a face-down
     // profile has no attachment kind, 708.2a): the entry in hand.
     let mut face = chars::face_of(prog, e.copy);
+    face.attach = effective_attach(prog, e, face.attach);
     let kind = face.attach;
     if unattached {
         return lone_aura(prog, e, kind);
@@ -340,6 +341,22 @@ fn host_filter_fits(
     gx_prog::filter::test(f, &chars::candidate(prog, he, 0, f, None), &cx)
 }
 
+/// Effective attachment kind of `e`: `printed`, or `attach::EQUIPMENT` when
+/// layer 4 added the Equipment subtype (CR 301.5, 205.3g, 704.5n, 704.5p).
+fn effective_attach(
+    prog: &dyn Program,
+    e: &gx_state::store::d06_layers::ChEntry,
+    printed: u8,
+) -> u8 {
+    if printed == attach::NONE && e.flags & ch_flag::SUBTYPES != 0 {
+        let [equip, _] = prog.attachment_subtypes();
+        if equip != 0 && chars::has_subtype(prog, e, equip) {
+            return attach::EQUIPMENT;
+        }
+    }
+    printed
+}
+
 /// Whether the attachment with `chars` entry `e` (its face is the one its
 /// copiable values name, `e.copy`: CR 707.2, 613.2a, 708.2a) may be attached
 /// to the permanent with entry `he` (CR 303.4a, 301.5, 301.6, 702.16c,
@@ -353,7 +370,9 @@ pub fn host_fits(
     he: &gx_state::store::d06_layers::ChEntry,
     chosen: chars::chosen::Marks,
 ) -> bool {
-    host_fits_face((prog, &[]), &chars::face_of(prog, e.copy), e, he, chosen)
+    let mut face = chars::face_of(prog, e.copy);
+    face.attach = effective_attach(prog, e, face.attach);
+    host_fits_face((prog, &[]), &face, e, he, chosen)
 }
 
 /// Whether the attachment with `chars` entry `e` may be attached to live seat

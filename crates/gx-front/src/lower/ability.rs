@@ -533,7 +533,7 @@ fn may_have_put(v: &Value, op: &Value, may: bool) -> bool {
 /// card put onto the battlefield changed, a noted set.
 fn lane_run(ins: &[Value], i: usize, base: usize) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
     super::lanes::hand_discard::triple(ins, i, base)
-        .or_else(|| super::lanes::dice::run(ins, i))
+        .or_else(|| super::dice::run(ins, i))
         .or_else(|| super::lanes::picked_discard::run(ins, i))
         .or_else(|| super::lanes::arrive_changes::run(ins, i))
         .or_else(|| super::lanes::arrive_changes::run_moved(ins, i))
@@ -841,7 +841,8 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
         Some("TriggerRule") => super::again::ability(x),
         Some("Prototype") => super::proto::ability(x),
         Some("Backup") => super::backup::ability(x),
-        Some("Spree") => super::spree::ability(x),
+        // CR 702.172a, 702.183a: any number of the modes (at least one), or exactly one.
+        Some(k @ ("Spree" | "Tiered")) => super::spree::ability(x, k == "Tiered"),
         other => Err(format!("Ability::{}", other.unwrap_or("?"))),
     }
 }

@@ -23,6 +23,9 @@ use gx_ir::change::Change;
 use gx_ir::effect::Effect;
 use gx_prog::spell::MAX_TRIGGERS;
 
+/// Maximum granted static abilities compiled onto one face.
+pub const MAX_GRANTED_STATICS: usize = 8;
+
 /// A granted ability's row.
 #[derive(Clone, Debug)]
 enum Kind {
@@ -30,6 +33,8 @@ enum Kind {
     Trigger(Box<TriggerRow>),
     /// An activated ability (CR 602.1), a mana ability among them (605.1a).
     Activated(Box<AbilityRow>),
+    /// A static ability (CR 113.10, 613.1f).
+    Static(Box<crate::statics::StaticRow>),
 }
 
 /// One granted ability, compiled: its row and its per-row tables.
@@ -132,8 +137,30 @@ fn grant_encore(
     Ok(vec![Op::GrantActivated(k)])
 }
 
-/// A granted keyword ability with a row of its own: annihilator, myriad and
-/// encore at the grantee's own mana cost; `None` for any other ability.
+/// Grants `Keyword::Equip` or `Keyword::EquipWhere` as an activated ability
+/// of the grantee (CR 702.6a, 702.6c, 113.10a, 613.1f).
+fn grant_equip(
+    cost: &gx_ir::cost::Cost,
+    target: Option<&gx_ir::filter::Filter>,
+    st: &Subtypes,
+    list: &mut Vec<Granted>,
+) -> Result<Vec<Op>, Refusal> {
+    let row = crate::mech::equip_row(cost, target, st)?;
+    let k = list
+        .iter()
+        .filter(|g| matches!(g.row, Kind::Activated(_)))
+        .count();
+    let k = u8::try_from(k).map_err(|_| "engine:granted triggers")?;
+    list.push(Granted {
+        row: Kind::Activated(Box::new(row)),
+        effects: Table::new(),
+        tokens: Vec::new(),
+    });
+    Ok(vec![Op::GrantActivated(k)])
+}
+
+/// A granted keyword ability with a row of its own: annihilator, myriad,
+/// encore at the grantee's own mana cost, and equip; `None` for any other.
 fn grant_keyword(
     a: &Ability,
     st: &Subtypes,
@@ -144,6 +171,15 @@ fn grant_keyword(
         Ability::Keyword(Keyword::Annihilator(n)) => Some(grant_annihilator(*n, list)),
         Ability::Keyword(Keyword::Myriad) => Some(grant_myriad(list)),
         Ability::Keyword(Keyword::EncoreCost(c)) => Some(grant_encore(c, st, list)),
+        Ability::Keyword(Keyword::Equip(m)) => {
+            let cost = gx_ir::cost::Cost {
+                parts: vec![gx_ir::cost::CostPart::Mana(*m)],
+            };
+            Some(grant_equip(&cost, None, st, list))
+        }
+        Ability::Keyword(Keyword::EquipWhere { cost, target }) => {
+            Some(grant_equip(cost, Some(target), st, list))
+        }
         _ => None,
     }
 }
@@ -181,7 +217,7 @@ pub(crate) fn grant_all(
         return r;
     }
     if let Ability::Static(s) = a {
-        return granted_rules(s);
+        return grant_static(s, st, list);
     }
     let body = match a {
         Ability::Triggered { body, .. } | Ability::Activated { body, .. } => body,
@@ -241,13 +277,13 @@ pub(crate) fn grant_all(
     };
     let mut ops = Vec::with_capacity(rows.len());
     for (row, body) in rows {
-        let same =
-            |g: &&Granted| matches!(g.row, Kind::Activated(_)) == matches!(row, Kind::Activated(_));
+        let same = |g: &&Granted| core::mem::discriminant(&g.row) == core::mem::discriminant(&row);
         let k = u8::try_from(list.iter().filter(same).count())
             .map_err(|_| "engine:granted triggers")?;
         ops.push(match row {
             Kind::Activated(_) => Op::GrantActivated(k),
             Kind::Trigger(_) => Op::GrantTrigger(k),
+            Kind::Static(_) => Op::GrantStatic(k),
         });
         list.push(Granted {
             row,
@@ -427,23 +463,128 @@ fn share(row: &Row, acts: Vec<Granted>) -> (Vec<u8>, Vec<Granted>) {
     (map, kept)
 }
 
-/// Appends the granted triggers after the printed ones, and the granted
-/// activated abilities after the face's own, and rebases every
-/// [`Op::GrantTrigger`] and [`Op::GrantActivated`] onto its list. Rows at an
-/// index of `row.own_triggers` or more are granted, and so are the last
-/// `row.granted_abilities` abilities. A card with none changes nothing.
+/// Whether `op` applies in layer 6 or later (`walk_made.rs` requires `>= L6`).
+const fn allowed_granted_op(op: Op) -> bool {
+    matches!(
+        op,
+        Op::ModPt { .. }
+            | Op::AddKeywords(_)
+            | Op::RemoveKeywords(_)
+            | Op::RemoveAll
+            | Op::Rule(_)
+            | Op::SetPt { .. }
+            | Op::SetPower(_)
+            | Op::SetToughness(_)
+            | Op::SetBasePtCount(_, _)
+            | Op::ModPtCount(_)
+            | Op::Double
+            | Op::Switch
+            | Op::GrantTrigger(_)
+            | Op::GrantActivated(_)
+            | Op::SetPtLinked(_)
+    )
+}
+
+/// Compiles a granted static ability onto `list` (or inline rule ops for a
+/// plain self-rule static) and returns its layer-6 ops.
+fn grant_static(
+    s: &gx_ir::statics::StaticAbility,
+    st: &Subtypes,
+    list: &mut Vec<Granted>,
+) -> Result<Vec<Op>, Refusal> {
+    if s.cond.is_none()
+        && s.scope == gx_ir::statics::Scope::This
+        && !s.changes.is_empty()
+        && s.changes.iter().all(|c| matches!(c, Change::Rule(_)))
+    {
+        return granted_rules(s);
+    }
+    compile_static(s, st, list)
+}
+
+/// Compiles a granted static ability onto `list` and returns `Op::GrantStatic(k)`.
+fn compile_static(
+    s: &gx_ir::statics::StaticAbility,
+    st: &Subtypes,
+    list: &mut Vec<Granted>,
+) -> Result<Vec<Op>, Refusal> {
+    use gx_prog::player_rule::kind as pr_kind;
+    let row = if matches!(s.scope, gx_ir::statics::Scope::Players(_)) {
+        let mut pr = Vec::new();
+        let ok = crate::player_rule::row(s, st, &mut pr)?
+            && !pr.is_empty()
+            && pr.iter().all(|r| {
+                matches!(
+                    r.kind,
+                    pr_kind::NO_MAX_HAND | pr_kind::EXTRA_LANDS | pr_kind::PLAY_LANDS_FROM_GRAVE
+                )
+            });
+        if !ok {
+            return Err("engine:granted ability kind".into());
+        }
+        crate::statics::StaticRow {
+            player_rules: pr,
+            ..Default::default()
+        }
+    } else {
+        let mut combat = Vec::new();
+        let row = crate::statics::row_with(s, st, &mut combat, list)?;
+        if !combat.is_empty() {
+            return Err("engine:granted static combat".into());
+        }
+        if row.parts.is_empty() || row.parts.len() > 8 || row.ascend || row.yard {
+            return Err("engine:granted ability kind".into());
+        }
+        if row.cond_tree.is_some() {
+            return Err("engine:granted static condition".into());
+        }
+        for p in &row.parts {
+            if matches!(p.op, Op::GrantStatic(_)) {
+                return Err("engine:granted static nested".into());
+            }
+            if !allowed_granted_op(p.op) {
+                return Err("engine:granted static early layer".into());
+            }
+        }
+        row
+    };
+    let k = list
+        .iter()
+        .filter(|x| matches!(x.row, Kind::Static(_)))
+        .count();
+    if k >= MAX_GRANTED_STATICS {
+        return Err("engine:granted statics".into());
+    }
+    list.push(Granted {
+        row: Kind::Static(Box::new(row)),
+        effects: Table::new(),
+        tokens: Vec::new(),
+    });
+    Ok(vec![Op::GrantStatic(k as u8)])
+}
+
+/// Appends the granted triggers, activated abilities and statics after the
+/// face's own, and rebases every [`Op::GrantTrigger`], [`Op::GrantActivated`]
+/// and [`Op::GrantStatic`] onto its list. Rows at an index of
+/// `row.own_triggers` or more are granted, and so are the last
+/// `row.granted_abilities` abilities and `row.granted_statics` statics. A card
+/// with none changes nothing.
 pub(super) fn finish(row: &mut Row, granted: Vec<Granted>) -> Result<(), Refusal> {
-    let own = row.triggers.len();
-    let own_ab = row.abilities.len();
+    let (own, own_ab, own_st) = (row.triggers.len(), row.abilities.len(), row.statics.len());
     row.own_triggers = own as u8;
-    let (acts, trigs): (Vec<_>, Vec<_>) = granted
-        .into_iter()
-        .partition(|g| matches!(g.row, Kind::Activated(_)));
+    let (mut acts, mut trigs, mut stats) = (Vec::new(), Vec::new(), Vec::new());
+    for g in granted {
+        match g.row {
+            Kind::Activated(_) => acts.push(g),
+            Kind::Trigger(_) => trigs.push(g),
+            Kind::Static(st) => stats.push(*st),
+        }
+    }
     let (map, acts) = share(row, acts);
     if !row.chapters.is_empty() {
         row.chapters.resize(own + trigs.len(), 0);
     }
-    if trigs.is_empty() && acts.is_empty() && map.is_empty() {
+    if trigs.is_empty() && acts.is_empty() && map.is_empty() && stats.is_empty() {
         return Ok(());
     }
     if own + trigs.len() > usize::from(MAX_TRIGGERS)
@@ -459,6 +600,9 @@ pub(super) fn finish(row: &mut Row, granted: Vec<Granted>) -> Result<(), Refusal
     {
         return Err("engine:granted abilities".into());
     }
+    if stats.len() > MAX_GRANTED_STATICS || own_st + stats.len() > usize::from(u8::MAX) {
+        return Err("engine:granted statics".into());
+    }
     if !trigs.is_empty() {
         row.effects.triggers.resize(own, Table::new());
         row.tokens.triggers.resize(own, Vec::new());
@@ -467,6 +611,10 @@ pub(super) fn finish(row: &mut Row, granted: Vec<Granted>) -> Result<(), Refusal
         row.effects.abilities.resize(own_ab, Table::new());
         row.tokens.abilities.resize(own_ab, Vec::new());
         row.granted_abilities = acts.len() as u8;
+    }
+    if !stats.is_empty() {
+        row.granted_statics = stats.len() as u8;
+        row.statics.extend(stats);
     }
     for g in trigs.into_iter().chain(acts) {
         match g.row {
@@ -480,11 +628,13 @@ pub(super) fn finish(row: &mut Row, granted: Vec<Granted>) -> Result<(), Refusal
                 row.effects.abilities.push(g.effects);
                 row.tokens.abilities.push(g.tokens);
             }
+            Kind::Static(_) => {}
         }
     }
     let rebase = |op: &mut Op| match op {
         Op::GrantTrigger(k) => *k += own as u8,
         Op::GrantActivated(k) => *k = map[usize::from(*k)],
+        Op::GrantStatic(k) => *k += own_st as u8,
         _ => {}
     };
     row.statics

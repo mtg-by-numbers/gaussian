@@ -244,47 +244,57 @@ pub fn part(x: &Cda, sc: &Scope, st: &Subtypes) -> Result<PartRow, Refusal> {
     .into())
 }
 
-/// The layer-7a part of a counted-size CDA (CR 604.3a, 613.4a): `engine:cda
-/// count` unless the ability is a characteristic-defining one over its own
-/// source and the count is one of the two shapes the walk reads.
+/// The layer-7a CDA or layer-7b non-CDA part of a counted base size (CR 604.3a, 613.4a-b).
 fn count_part(x: &Cda, sc: &Scope, st: &Subtypes) -> Result<PartRow, Refusal> {
-    let (v, sides, op) = match &x.change {
-        CdaChange::SetBasePtCount(v) => (
+    if !sc.self_only {
+        return Err("engine:cda count".into());
+    }
+    let (v, sides, op): (&_, _, fn(u64) -> Op) = match (&x.change, x.cda) {
+        (CdaChange::SetBasePtCount(v), true) => (
             v,
             (true, true),
             if toggle::on("cda-size-as-modifier") {
-                Op::ModPtCount as fn(u64) -> Op
+                Op::ModPtCount
             } else {
                 Op::SetPtCount
             },
         ),
-        CdaChange::SetPowerCount(v) => (
+        (CdaChange::SetPowerCount(v), true) => (
             v,
             (true, false),
             if toggle::on("cda-power-count-sets-toughness") {
-                Op::SetPtCount as fn(u64) -> Op
+                Op::SetPtCount
             } else {
                 Op::SetPowerCount
             },
         ),
-        CdaChange::SetToughnessCount(v) => (
+        (CdaChange::SetToughnessCount(v), true) => (
             v,
             (false, true),
             if toggle::on("cda-toughness-count-sets-power") {
-                Op::SetPowerCount as fn(u64) -> Op
+                Op::SetPowerCount
             } else {
                 Op::SetToughnessCount
             },
         ),
+        (CdaChange::SetBasePtCount(v), false) => (v, (true, true), |a| Op::SetBasePtCount(a, 3)),
+        (CdaChange::SetPowerCount(v), false) => (v, (true, false), |a| Op::SetBasePtCount(a, 1)),
+        (CdaChange::SetToughnessCount(v), false) => {
+            (v, (false, true), |a| Op::SetBasePtCount(a, 2))
+        }
         _ => return Err("engine:cda count".into()),
     };
-    match crate::count::size_arg_scaled(v, st, sides) {
-        Some((arg, ext)) if x.cda && sc.self_only => Ok(PartRow {
+    let packed = crate::count::size_arg_scaled(v, st, sides).or_else(|| {
+        (!x.cda)
+            .then(|| crate::count::counters_on_source(v))
+            .flatten()
+    });
+    match packed {
+        Some((arg, ext)) => Ok(PartRow {
             ext,
             op: op(arg),
             scope: *sc,
         }),
-        Some(_) => Err("engine:cda count".into()),
         None => Err(crate::count::refusal(v)),
     }
 }
@@ -326,6 +336,8 @@ const fn layer4_kind(op: Op) -> Layer4Kind {
         | Op::Copy { .. }
         | Op::GrantTrigger(_)
         | Op::GrantActivated(_)
+        | Op::GrantStatic(_)
+        | Op::SetBasePtCount(_, _)
         | Op::SetPtLinked(_)
         | Op::RingBearer(_)
         | Op::Suspect(_) => Layer4Kind::Other,

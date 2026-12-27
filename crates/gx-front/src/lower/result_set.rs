@@ -6,6 +6,7 @@
 //! | a moved set `T` (`Transition`, `TransitionWhere`, `Recorded`) inside `InZone { zone, .. }`, `Matching { filter, .. }` or `Zone { scope, filter: AllOf[.., InSet(T)] }`, in any nesting | `ObjSet::MovedWhere(i, AllOf[Zone(z), filter..])`: the objects effect `i` moved, each tested where it is now | 608.2c, 400.7j |
 //! | the same `T` whose mover is an instruction of the arm of an `If` or of the `Optional` the read is in, or that ended before it | the same, `i` the index of that `If` or `Optional` | 608.2c, 608.2d |
 //! | `InZone { zone: z, objects: One(Target(i)) }`, read by the first instruction of a body whose target `i` is chosen in `z` | `ObjSet::One(Target(i))`: a target that left `z` is illegal | 608.2b |
+//! | `Selected(r)`, or a `Matching` over it, counted by an `If` after the `Search` `r` | `ObjSet::Moved(i)`, `MovedWhere(i, filter)`, `i` the search's index, or that of the one move of the found cards since | 701.23a, 608.2c, 400.7j |
 //! | `Affected(r)`, `r` an earlier `CreateContinuousEffect` or `SetTapped` of the same body that lowers to one effect | `ObjSet::Affected(i)`, `i` that effect's index: the group fixed as the effect began | 608.2c, 611.2c |
 //! | `Discarded` in a trigger on its own card's discard | `ObjRef::Source` | 702.29c, 109.2 |
 //!
@@ -49,6 +50,8 @@ fn is_moved(v: &Value) -> bool {
     match kind(v) {
         Some("Transition" | "TransitionWhere") => args(v).get("result").is_some(),
         Some("Recorded") => args(v).int().is_some(),
+        // Marked by [`found`] only: any other is a player's pick.
+        Some("Selected") => v.get(EFFECT).is_some(),
         _ => false,
     }
 }
@@ -181,7 +184,85 @@ fn zone(z: &str) -> Result<Zone, Refusal> {
 
 /// Whether `v` is a moved set only this file reads, not marked yet.
 pub(in crate::lower) fn is_read(v: &Value) -> bool {
-    (kind(v) == Some("TransitionWhere") && is_moved(v) && v.get(EFFECT).is_none()) || is_affected(v)
+    (kind(v) == Some("TransitionWhere") && is_moved(v) && v.get(EFFECT).is_none())
+        || is_affected(v)
+        || of_selected(v).is_some()
+}
+
+/// The unmarked `Selected(r)` that `v` counts or filters, and `r`.
+fn of_selected(v: &Value) -> Option<(&Value, i64)> {
+    let of = match kind(v)? {
+        "Matching" => args(v).get("objects")?,
+        "CountObjects" => args(v),
+        _ => return None,
+    };
+    let new = kind(of) == Some("Selected") && of.get(EFFECT).is_none();
+    Some((of, args(of).int().filter(|_| new)?))
+}
+
+/// The index in `list` of the instruction that left the cards `n` tests, and whether it is a
+/// move: the search `r`, or the one move of all it found. `n` stands in the condition of one
+/// `If` of `list`, with nothing between but that move and reveals.
+fn finder(list: &[Value], n: &Value, r: i64) -> Option<(usize, bool)> {
+    let op = |x: &Value, k: &str| {
+        let op = args(x)
+            .get("operation")
+            .filter(|_| kind(x) == Some("Effect"))?;
+        (kind(op) == Some(k)).then(|| args(op).clone())
+    };
+    let tests =
+        |x: &Value| kind(x) == Some("If") && args(x).get("condition").is_some_and(|c| holds(c, n));
+    let all = |a: Value| {
+        a.get("objects")
+            .is_some_and(|o| kind(o) == Some("Selected") && args(o).int() == Some(r))
+    };
+    let searched = list.iter().position(|x| {
+        args(x).get("result").and_then(Value::int) == Some(r) && op(x, "Search").is_some()
+    })?;
+    let read = list.iter().position(tests)?;
+    if read <= searched || list.iter().filter(|x| tests(x)).count() != 1 {
+        return None;
+    }
+    let mut moved = None;
+    for (i, x) in list.iter().enumerate().take(read).skip(searched + 1) {
+        if moved.is_none() && op(x, "Move").is_some_and(all) {
+            moved = Some(i);
+        } else if op(x, "Reveal").is_none() {
+            return None;
+        }
+    }
+    Some((moved.unwrap_or(searched), moved.is_some()))
+}
+
+/// The marked copy of `n`, the cards a search found, counted by an `If` after it: they are where
+/// the search found them, or where the one move since put them (CR 701.23a, 608.2c, 400.7j).
+/// `None` when they may be elsewhere, or `r` is a player's pick.
+fn found(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
+    let Some((of, r)) = of_selected(n) else {
+        return Ok(None);
+    };
+    let Some(x) = ins.get(j) else { return Ok(None) };
+    // In a "may", what the search left is named by the index of the `Optional`.
+    let body = args(x).get("body").filter(|_| kind(x) == Some("Optional"));
+    let body = body
+        .and_then(|b| b.get("instructions"))
+        .and_then(Value::arr);
+    let inner = finder(body.unwrap_or(&[]), n, r);
+    let at = match (finder(&ins[..=j], n, r), inner) {
+        (Some((at, _)), _) => at,
+        (None, Some((_, false))) => j,
+        _ => return Ok(None),
+    };
+    let Ok(at) = results::start(&ins[..at]) else {
+        return Ok(None);
+    };
+    let at = i64::try_from(at).map_err(|_| shape("this way source"))?;
+    let of = with(&with(of, EFFECT, Value::Int(at)), FAM, Value::Bool(false));
+    Ok(Some(if kind(n) == Some("Matching") {
+        with(n, "args", with(args(n), "objects", of))
+    } else {
+        with(n, "args", of)
+    }))
 }
 
 /// Whether `v` is an `Affected` set not marked yet. The object `Affected` of an effect's own
@@ -462,6 +543,9 @@ pub(in crate::lower) fn resolve(
     n: &Value,
     by_place: fn(&[Value], usize, &Value) -> Swap<Value>,
 ) -> Swap<Value> {
+    if let Some(m) = found(ins, j, n)? {
+        return Ok(Some(m));
+    }
     // CR 608.2h, 400.7j: a characteristic of a permanent that moved is its last known one in
     // the "before" phase and the new object's in the "after" phase. The set form does not
     // say which, so a read that is no act on the objects takes only cards that have one.

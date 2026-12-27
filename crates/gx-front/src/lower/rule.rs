@@ -407,7 +407,7 @@ fn require_attack(body: &Value) -> Result<Rule, Refusal> {
         });
     }
     if let Some(("Players", players)) = single(body)
-        && let Ok(PlayerSet::One(p @ (PlayerRef::You | PlayerRef::Target(_)))) =
+        && let Ok(PlayerSet::One(p @ (PlayerRef::You | PlayerRef::Target(_) | PlayerRef::Bound(_)))) =
             super::filter::player_set(players)
     {
         return Ok(if crate::toggle::on("must-attack-as-cant") {

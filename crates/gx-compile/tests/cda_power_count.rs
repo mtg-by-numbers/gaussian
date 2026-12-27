@@ -61,8 +61,8 @@ fn a_counted_power_over_other_objects_or_resolved_refuses() {
     let st = Subtypes::default();
     let err = cda::part(&power_cda(true), &Scope::default(), &st).expect_err("not its own");
     assert_eq!(err, "engine:cda count");
-    let err = cda::part(&power_cda(false), &self_scope(), &st).expect_err("not a CDA");
-    assert_eq!(err, "engine:cda count");
+    let row = cda::part(&power_cda(false), &self_scope(), &st).expect("layer-7b counted power");
+    assert!(matches!(row.op, Op::SetBasePtCount(_, 1)));
     assert_eq!(
         cda::effect_op(&power_cda(false), &st).expect_err("no resolved counted power"),
         "engine:cda count"

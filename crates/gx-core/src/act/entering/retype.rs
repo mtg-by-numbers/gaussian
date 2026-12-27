@@ -158,9 +158,9 @@ where
     let none: Counters = [(0, 0); grant::KINDS];
     // A choice a grant poses is asked when the object enters, never here.
     let had = true;
-    let (before, _) = grant::counters(&mut *g, &*d, &mut granters, prog, (&ent, had), none)?;
+    let (before, _) = grant::counters(&mut *g, &*d, &mut granters, prog, (&ent, ev.a, had), none)?;
     ent.with_subtype(ty);
-    let (after, _) = grant::counters(&mut *g, &*d, &mut granters, prog, (&ent, had), none)?;
+    let (after, _) = grant::counters(&mut *g, &*d, &mut granters, prog, (&ent, ev.a, had), none)?;
     let seat = super::entry_seat(g, prog, si, &ev);
     let mut changed = false;
     for (id, n) in after {

@@ -662,16 +662,6 @@ fn unwrap_pres(mut a: &Value) -> &Value {
     a
 }
 
-/// Exempts `Expr::Maximum` inside a characteristic-defining size ability whose
-/// `Maximum` combines two `Aggregate(Maximum, ManaValue)` sets (CR 202.3, 604.3).
-pub(super) fn exempt(a: &Value, k: &str) -> bool {
-    if k != "Expr::Maximum" {
-        return false;
-    }
-    let inner = unwrap_pres(a);
-    kind(inner) == Some("Static") && matches!(size_count(args(inner)), Some(Ok(_)))
-}
-
 /// Which size one of the face's characteristic-defining statics (CR 604.3)
 /// sets, so a printed `*` is a counted base (CR 208.2a, 604.3a): both sides,
 /// the shape [`size_count`] takes, or power alone.

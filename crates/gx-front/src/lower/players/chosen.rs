@@ -4,12 +4,13 @@
 //! | Instruction | Lowers to |
 //! |---|---|
 //! | `ChooseValue { kind: Player, choosers: One(p), options: [Players(All or OpponentsOf(p))], count: Exactly 1 }` | [`KeywordAct::ChosePlayer`]; in the instructions after it "the chosen player" (`Chosen`) is [`PlayerRef::Bound`], up to the next such choice |
+//! | `ChooseAtRandom { kind: Player, options: [the same] }` | the same with `at_random`: nobody chooses |
 //! | `ChooseObjects`, `CreateContinuousEffect` or `Move` with one `OneOf(All or OpponentsOf(p))` ("an opponent chooses", "an opponent gains control") | the same choice by the controller, then the instruction with that player |
 //! | the same with `OneOf(One(p))` | the instruction with `p` |
 //!
 //! `Chosen` outside those instructions (a static, another ability, an
 //! instruction before the choice) is the player a permanent keeps and is refused
-//! here. A secret or random choice, two players at once, any other set and a text
+//! here. A secret choice, two players at once, any other set and a text
 //! with two `OneOf`s (one player or two, it does not say) refuse.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
@@ -36,9 +37,21 @@ fn op<'a>(i: &'a Value, k: &str) -> Option<&'a Value> {
     (kind(i) == Some("Effect") && kind(o) == Some(k)).then(|| args(o))
 }
 
+/// The words for a choice of a value: by a player, and by chance.
+const CHOICES: [&str; 2] = ["ChooseValue", "ChooseAtRandom"];
+
 /// Whether instruction `i` chooses a player.
 fn chooses_player(i: &Value) -> bool {
-    op(i, "ChooseValue").is_some_and(|a| at(a, "kind").str() == Some("Player"))
+    let of = |k: &&str| op(i, k).is_some_and(|a| at(a, "kind").str() == Some("Player"));
+    CHOICES.iter().any(of)
+}
+
+/// The players of a `ChooseAtRandom` of a player with arguments `a`.
+fn at_random(a: &Value) -> Option<&Value> {
+    match a.get("options")?.arr()? {
+        [o] if kind(o) == Some("Players") => Some(args(o)),
+        _ => None,
+    }
 }
 
 /// The chooser and the players of a `ChooseValue` of a player with arguments `a`.
@@ -98,16 +111,17 @@ fn one_as(v: &Value, to: &Value) -> Value {
     }
 }
 
-/// The choice of one of `from` by `chooser`, bound to `binding`.
-fn pick(chooser: PlayerRef, from: &Value, binding: u8) -> Result<Effect, Refusal> {
+/// The choice of one of `from` by `chooser`, or by chance (`None`), bound to `binding`.
+fn pick(chooser: Option<PlayerRef>, from: &Value, binding: u8) -> Result<Effect, Refusal> {
     let from = match player_set(from)? {
         s @ (PlayerSet::All | PlayerSet::Opponents(_)) => s,
         _ => return Err("shape:chosen player set".into()),
     };
     Ok(Effect::KeywordAct(Box::new(KeywordAct::ChosePlayer {
         binding,
-        chooser,
+        chooser: chooser.unwrap_or(PlayerRef::You),
         from,
+        at_random: chooser.is_none(),
     })))
 }
 
@@ -144,10 +158,14 @@ pub(crate) fn rest(ins: &[Value], i: usize, base: usize) -> Option<Result<Vec<Ef
     };
     if look(|| chooses_player(inst))? {
         return crate::fields::attempt(|| {
-            let (who, from) = choice(op(inst, "ChooseValue")?)?;
+            let (who, from) = match op(inst, "ChooseAtRandom") {
+                Some(a) => (None, at_random(a)?),
+                None => choice(op(inst, "ChooseValue")?).map(|(w, from)| (Some(w), from))?,
+            };
             // No later instruction reads the choice by its number.
             args(inst).get("result")?.uint().filter(|&r| r >= UNUSED)?;
-            let first = player_ref(who).and_then(|w| pick(w, from, binding));
+            let who = who.map(player_ref).transpose();
+            let first = who.and_then(|w| pick(w, from, binding));
             let copy = look(|| named(&Value::Arr(ins[i + 1..].to_vec()), &bound))?;
             Some(go(Some(first), i + 1, copy))
         });
@@ -161,7 +179,7 @@ pub(crate) fn rest(ins: &[Value], i: usize, base: usize) -> Option<Result<Vec<Ef
     let (first, by) = if look(|| kind(set) == Some("One"))? {
         (None, args(set).clone())
     } else {
-        (Some(pick(PlayerRef::You, set, binding)), bound)
+        (Some(pick(Some(PlayerRef::You), set, binding)), bound)
     };
     let mut list = ins[i..].to_vec();
     list[0] = look(|| one_as(inst, &by))?;

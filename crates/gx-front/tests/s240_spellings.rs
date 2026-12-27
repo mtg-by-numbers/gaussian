@@ -166,10 +166,6 @@ fn unlowered_s240_shapes_refuse_by_kind_name() {
             r#"{"args":{"operation":{"args":{"amount":{"args":{"args":{"from":"Exile","phase":"After","result":0,"to":"Graveyard"},"kind":"TransitionWhere"},"kind":"CountObjects"},"players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"GainLife"},"result":1},"kind":"Effect"}"#,
             "ObjectSet::TransitionWhere",
         ),
-        (
-            r#"{"args":{"operation":{"args":{"amount":{"args":[{"args":0,"kind":"Constant"},{"args":3,"kind":"Constant"}],"kind":"Maximum"},"players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"GainLife"},"result":0},"kind":"Effect"}"#,
-            "Expr::Maximum",
-        ),
     ];
     for (ins, want) in cases {
         assert_eq!(lower::lower(&face(&spell(ins))).expect_err(want), want);

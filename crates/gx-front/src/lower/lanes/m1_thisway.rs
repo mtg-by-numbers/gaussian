@@ -236,6 +236,11 @@ fn set(v: &Value) -> Answer<ObjSet> {
 fn number(v: &Value) -> Answer<Num> {
     match kind(v) {
         Some("Performed") => Some(index(v).map(|i| Num::Expr(Box::new(Expr::Performed(i))))),
+        // "Each counter removed this way" is what the removal did (CR 608.2c),
+        // not what the object held: unmarked, it keeps its kind refusal.
+        Some("CountersRemoved") if v.get(EFFECT).is_some() => {
+            Some(index(v).map(|i| Num::Expr(Box::new(Expr::Performed(i)))))
+        }
         Some("CountManaSymbols") => Some(devotion(v)),
         _ => None,
     }
@@ -332,7 +337,8 @@ fn still_in(v: &Value) -> Option<Zone> {
 pub(in crate::lower) fn refers(v: &Value) -> bool {
     match v {
         Value::Obj(m) => {
-            (matches!(kind(v), Some("Transition" | "Performed")) && v.get(EFFECT).is_none())
+            (matches!(kind(v), Some("Transition" | "Performed" | "CountersRemoved"))
+                && v.get(EFFECT).is_none())
                 || is_result_prop(v)
                 || crate::lower::found_read::is_read(v)
                 || super::m1_earlier::is_read(v)
@@ -638,6 +644,7 @@ fn by_place(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     let (t, filter, movers): (&Value, Option<&Value>, &[&str]) = match kind(n) {
         Some("Transition") => (n, None, MOVERS),
         Some("Performed") => (n, None, DOERS),
+        Some("CountersRemoved") => (n, None, REMOVERS),
         Some("Matching") => {
             let t = args(n).get("objects").unwrap_or(&Value::Null);
             if kind(t) != Some("Transition") {
@@ -655,7 +662,7 @@ fn by_place(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     // by the return ([`returns_after`]).
     let phase = args(t).get("phase").and_then(Value::str);
     let exile = kind(n) == Some("Transition") && phase == Some("After") && returns_after(&ins[j]);
-    let named = if kind(t) == Some("Performed") {
+    let named = if matches!(kind(t), Some("Performed" | "CountersRemoved")) {
         Some(args(t))
     } else if phase == Some("Before") || exile {
         args(t).get("result")
@@ -904,6 +911,9 @@ pub(in crate::lower) fn exiles(op_args: &Value) -> bool {
 
 /// The operations whose amount a `Performed` names (damage: CR 120.2, 120.3a).
 const DOERS: &[&str] = &["LoseLife", "GainLife", "Draw", "PayCost", "PayAnyAmount", "DealDamage"];
+
+/// The instruction whose removed counters a later one counts.
+const REMOVERS: &[&str] = &["RemoveCounters"];
 
 /// The discard of picked cards (`super::picked_discard`).
 const PICKED: &str = "DiscardObjects";

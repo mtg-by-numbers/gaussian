@@ -20,7 +20,8 @@ use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::zone::Cause;
 use gx_view::derive::Program;
 
-/// Whether the this-turn tally of `c`'s kind equals its value (CR 603.2): a
+/// Whether the this-turn tally of `c`'s kind equals its value (for spells cast, compares with it as
+/// `c.cmp` says: "other than your first" is 2 or more; CR 603.2): a
 /// draw is one card (121.2), a cast one spell (601.2i), and life gained or
 /// lost is the event's points (119.9, 119.3), so a first one (n = 1) holds
 /// when the tally is this event's own amount, no earlier one's.
@@ -108,14 +109,24 @@ pub(super) fn tally_nth<G: EmitStore + ?Sized>(
             i64::from(counted) - after as i64 == i64::from(c.value)
         }
         tally::CASTS | tally::NONCREATURE_SPELLS_CAST | tally::INSTANT_SORCERY_SPELLS_CAST => {
-            i32::from(counted) == i32::from(c.value)
+            casts(counted, c)
         }
         // A spell of a watched kind (`edge::CAST`): one cast is one batch.
-        watch if watch >= tally::WATCH_FROM => i32::from(counted) == i32::from(c.value),
+        watch if watch >= tally::WATCH_FROM => casts(counted, c),
         tally::LIFE_GAINED => first_of_batch(ev, later, K::GainLife, counted),
         tally::LIFE_LOST => first_of_batch(ev, later, K::LoseLife, counted),
         _ => false,
     }
+}
+
+/// Whether `counted` spells cast are the count `c` asks for: the Nth, or the Nth and each later one.
+/// Engine point: the Nth alone.
+fn casts(counted: u16, c: &Cond) -> bool {
+    let cmp = match gx_state::mutant::on("later-spell-is-no-nth") {
+        true => gx_prog::filter::cmp::EQ,
+        false => c.cmp,
+    };
+    super::compare(i32::from(counted), cmp, c.value)
 }
 
 /// Whether `e` is the first life gain or loss (`kind`) of its player this

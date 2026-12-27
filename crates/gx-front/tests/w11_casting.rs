@@ -137,12 +137,12 @@ fn a_reduction_of_the_spell_itself_lowers() {
     assert_eq!(lowered(red), Casting::ReduceSelf(vec![(Some(Mana::R), 2)]));
 }
 
-/// CR 601.2f, 118.7a: an amount that counts something other than the party and
-/// the shapes the front reads is refused by shape.
+/// CR 601.2f, 118.7a: an amount that is a number no reader names keeps that
+/// number's own refusal.
 #[test]
 fn a_reduction_that_counts_is_refused() {
     let x = r#"{"ReduceCost":[{"amount":{"args":{"kind":"AbilityController"},"kind":"DevotionTo"},"color":null}]}"#;
-    assert_eq!(refusal(x), "shape:cost amount");
+    assert_eq!(refusal(x), "Expr::DevotionTo");
 }
 
 /// CR 601.2f, 700.8: "costs {1} less for each creature in your party" lowers to a

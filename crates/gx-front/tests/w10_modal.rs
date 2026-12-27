@@ -195,7 +195,7 @@ fn another_count_refuses() {
     }
     let conditional = json(
         r#"{"kind":"Spell","args":{"announcement":{"modes":{"budget":null,
-        "count":{"maximum":{"kind":"Conditional","args":1},"minimum":{"args":1,"kind":"Constant"}},
+        "count":{"maximum":{"kind":"Maximum","args":[{"args":1,"kind":"Constant"},{"args":2,"kind":"Constant"}]},"minimum":{"args":1,"kind":"Constant"}},
         "mechanism":{"Announced":{"chooser":"Controller","method":"PlayerChoice"}},
         "options":[],"rules":{"acceptance":"Required","availability":"Any",
         "repetition":"OnceEach","surcharge":null,"targets":"MayShare"}},"targets":[]},

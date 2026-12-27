@@ -1,0 +1,29 @@
+# Each turn this enchantment gives up its flood counters: when it had none it gets
+# one and its controller draws, else it makes mana.
+# The number is the one that left, not the number on it afterwards (CR 608.2h):
+# with one counter on it, the counter goes and no card is drawn. Real card:
+# Oracle id e6b20c30-88c2-4cb0-a5e4-46f1df924a7c.
+scenario a-real-enchantment-reads-how-many-counters-left-it-not-how-many-are-there
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag counters oracle
+def "Card A" oracle e6b20c30-88c2-4cb0-a5e4-46f1df924a7c
+
+[setup]
+card p1 battlefield "Card A" as @tide counter flood 1
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+turn p1 draw
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+counter @tide flood 0
+count p1 hand 0

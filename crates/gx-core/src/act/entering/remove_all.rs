@@ -722,6 +722,34 @@ where
     Ok(project_in(g, pcx.prog, &d.view(), target, (ev, staged)))
 }
 
+/// Applies record `e` of the permanent spell in slot `si`, which goes on applying to the permanent
+/// it becomes (CR 400.7a, 614.12), to `ent`; returns `true` when it removes all abilities.
+#[cold]
+#[inline(never)]
+fn carried<B: ?Sized>(
+    prog: &dyn Program,
+    r: &Regions<'_, B>,
+    ch: &View<'_>,
+    (si, ev, left): (usize, &Event, u8),
+    ent: &mut Prospective,
+    e: &CeEntry,
+) -> bool {
+    let spell = ev.cause != Cause::Create as u8
+        && r.slots.get(si).is_some_and(|s| s.zone == zone::stack(r.n));
+    // Engine point (CR 400.7a, 614.12; wrong): what an effect made of the spell is not read.
+    if !spell || e.layer < layer::L2 || gx_state::mutant::on("entry-reads-spell-effects-dropped") {
+        return false;
+    }
+    let Some(part) = ce::part_of(prog, e.routine, e.part) else {
+        return false;
+    };
+    let Some(part) = chars::chosen::part_of_in(&crate::chosen::choices(r), e.src, &part) else {
+        return false;
+    };
+    resolve_source(prog, r, ch, si, e)
+        .is_some_and(|src| apply_part(prog, ent, &part, (src.you, left), src.regs))
+}
+
 /// [`project`] over a view already pulled. `staged` is the batch, whose effects on the entering
 /// permanent count ([`super::changed`]).
 pub(super) fn project_in<G: EmitStore + ?Sized>(
@@ -764,6 +792,7 @@ pub(super) fn project_in<G: EmitStore + ?Sized>(
             );
         }
         if e.layer < layer::L2 || e.scope != ce_scope::NONE || e.flags & ce::flag::LOCKED != 0 {
+            lost |= e.scope == ev.a && carried(prog, &r, ch, (si, ev, left), &mut ent, &e);
             continue;
         }
         let Some(part) = ce::part_of(prog, e.routine, e.part) else {

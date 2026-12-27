@@ -55,7 +55,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "flow/22";
+pub const VERSION: &str = "flow/23";
 
 /// A source state "kicked", "bargained" (CR 702.166a), "alternative cost paid"
 /// (CR 702.137a) or "tribute wasn't paid" (CR 702.104b).
@@ -644,12 +644,11 @@ fn compare_cond(a: &Value) -> Result<Cond, Refusal> {
     }
     if let Some(r) = super::lanes::m1p_history::occurred(left, t)
         .or_else(|| super::lanes::paid_cast::cond(left, t))
-        .or_else(|| super::lanes::dice::cond(left, t))
-        .or_else(|| super::mostlife::than_an_opponent(left, t).map(Ok))
+        .or_else(|| super::dice::cond(left, t))
     {
         return r;
     }
-    Ok(Cond::Compare(
+    Ok(super::mostlife::compared(
         number(left)?,
         comparison(field(args(t), "comparison"))?,
         number(field(args(t), "value"))?,

@@ -27,9 +27,12 @@
 //! Design: [06-layers.md](../../../../docs/hld/06-layers.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use gx_compile::layout::Row;
-use gx_compile::statics::{CondTree, Op as COp, PartRow, Rel as CRel, StaticRow};
+use gx_compile::statics::{CondTree, PartRow, StaticRow};
+use gx_prog::player_rule::PlayerRule;
 use gx_view::ce::part::features::static_reads_hand_or_stack as reads;
-use gx_view::ce::part::{Filter, Op, Part, Rel, Static, layer, linked, static_cond, zone_bit};
+use gx_view::ce::part::{GrantedStatic, Op, Part, Static, static_cond, zone_bit};
+
+use super::layer_op::{self, Grants};
 
 // The compiled condition codes and the codes the engine reads are two tables
 // (`gx-compile` has no `gx-view` edge), so a program maps one onto the other:
@@ -56,11 +59,14 @@ pub const BASE: u16 = 0x0800;
 pub const END: u16 = 0x2800;
 
 /// The statics of every card, by card id - 1.
+#[derive(Default)]
 pub struct Statics {
     by_card: Vec<Vec<Static>>,
-    /// The condition code and argument of every static, by card and printed
-    /// index (`Program::static_cond`, `Program::static_cond_arg`).
-    conds: Vec<Vec<(u8, (u16, u8))>>,
+    /// The routine id of each card's first static, or where it would be.
+    base: Vec<u16>,
+    /// The condition code and argument of every static, in routine order
+    /// (`Program::static_cond`, `Program::static_cond_arg`).
+    conds: Vec<(u8, (u16, u8))>,
     /// Some static carries a condition (`Program::has_static_conds`): a fact
     /// of the table, so the answer is constant time on every `ce` refresh.
     conds_any: bool,
@@ -84,10 +90,12 @@ pub struct Statics {
     /// (`Program::has_hand_stack_reads`).
     hand_stack: bool,
     /// The gate filters of `CONTROLS_AT_LEAST` counts that test one, by
-    /// (card, printed index) (`Program::static_cond_filter`, CR 611.3a).
-    gates: Vec<(u16, u8, gx_prog::filter::Filter)>,
-    /// The condition trees, by (card, printed index) (`Program::static_cond_tree`).
-    trees: Vec<(u16, u8, CondTree)>,
+    /// routine (`Program::static_cond_filter`, CR 611.3a).
+    gates: Vec<(u16, gx_prog::filter::Filter)>,
+    /// The condition trees, by routine (`Program::static_cond_tree`).
+    trees: Vec<(u16, CondTree)>,
+    /// The player rules of the given statics that have any, by routine (CR 113.10).
+    rules: Vec<(u16, Vec<PlayerRule>)>,
     /// Every part of every static, in routine order.
     parts: Vec<Part>,
     /// Index into `parts` of each static's first part, one entry per static
@@ -95,92 +103,9 @@ pub struct Statics {
     first: Vec<u32>,
 }
 
-/// The layer of a rule part: a granted rule is an ability, so layer 6 orders it
-/// against a "loses all abilities" (CR 613.1f, 613.7); any other is a rules
-/// effect (CR 613.11).
-fn rule_layer(b: u16) -> u8 {
-    if b & gx_compile::rule::GRANTED != 0 {
-        layer::L6
-    } else {
-        layer::RULES
-    }
-}
-
-/// The `gx-view` part of one compiled part row, and whether it is a
-/// characteristic-defining ability (CR 604.3).
-fn part_of(r: &PartRow, card: u16) -> Part {
-    let link = linked::arg;
-    let (layer, op, arg, p, t, cda) = match r.op {
-        COp::ModPt { p, t } => (layer::L7C, Op::ModPt, 0, p, t, false),
-        COp::AddKeywords(k) => (layer::L6, Op::AddKeywords, k, 0, 0, false),
-        COp::RemoveKeywords(k) => (layer::L6, Op::RemoveKeywords, k, 0, 0, false),
-        COp::Control => (layer::L2, Op::Control, Part::EFFECT_CONTROLLER, 0, 0, false),
-        COp::Rule(b) => (rule_layer(b), Op::Rule, u64::from(b), 0, 0, false),
-        COp::SetPt { p, t } => (layer::L7B, Op::SetPt, 0, p, t, false),
-        COp::AddTypes(m) => (layer::L4, Op::AddTypes, u64::from(m), 0, 0, false),
-        COp::SetTypes(m) => (layer::L4, Op::SetTypes, u64::from(m), 0, 0, false),
-        COp::RemoveTypes(m) => (layer::L4, Op::RemoveTypes, u64::from(m), 0, 0, false),
-        COp::RemoveSubtypes(a) => (layer::L4, Op::RemoveSubtypes, a, 0, 0, false),
-        COp::Switch => (layer::L7D, Op::Switch, 0, 0, 0, false),
-        COp::AddColors(m) => (layer::L5, Op::AddColors, u64::from(m), 0, 0, false),
-        COp::SetColors(m) => (layer::L5, Op::SetColors, u64::from(m), 0, 0, false),
-        COp::RemoveAll => (layer::L6, Op::RemoveAll, 0, 0, 0, false),
-        COp::SetPower(v) => (layer::L7B, Op::SetPower, 0, v, 0, false),
-        COp::SetToughness(v) => (layer::L7B, Op::SetToughness, 0, 0, v, false),
-        COp::AddSubtypes(a) => (layer::L4, Op::AddSubtypes, a, 0, 0, false),
-        COp::SetCreatureTypes(a) => (layer::L4, Op::SetCreatureSubtypes, a, 0, 0, false),
-        COp::SetSubtypes(a) => (layer::L4, Op::SetSubtypes, a, 0, 0, false),
-        // CR 607.2, 613.1d: the source's chosen type, read from its mark (D-M2).
-        COp::AddChosenType => (layer::L4, Op::AddChosenType, 0, 0, 0, false),
-        // CR 607.2a, 613.4b, 613.1d: the last linked card's size and creature
-        // types, read from the link rows each walk (D-M2).
-        COp::SetPtLinked(n) => (layer::L7B, Op::SetPt, link(linked::SET_PT, n), 0, 0, false),
-        COp::AddTypesLinked(n) => (
-            layer::L4,
-            Op::AddChosenType,
-            linked::arg(linked::ADD_TYPES, n),
-            0,
-            0,
-            false,
-        ),
-        // CR 604.3, 613.4a: a counted base size is a CDA, layer 7a.
-        COp::SetPtCount(a) => (layer::L7A, Op::SetPtCount, a, 1, 1, true),
-        // CR 613.4c, 107.1a: a pump of one count on both sides (D-M2).
-        COp::ModPtCount(a) => (layer::L7C, Op::ModPtCount, a, 1, 1, false),
-        // CR 604.3, 208.2a, 613.4a: a `*/N` card's counted power, a layer-7a
-        // CDA on the printed `*` base of 0, so adding the count to power alone
-        // sets it and the printed toughness stays (D-M2).
-        COp::SetPowerCount(a) => (layer::L7A, Op::ModPtCount, a, 1, 0, true),
-        // CR 604.3, 208.2a: an `N/*` card's counted toughness, the same on the other side.
-        COp::SetToughnessCount(a) => (layer::L7A, Op::ModPtCount, a, 0, 1, true),
-        // CR 613.4c: the walk reads the object's own size, so no operand.
-        COp::Double => (layer::L7C, Op::Double, 0, 0, 0, false),
-        // CR 707.2, 613.1a: a static copy refuses at compile
-        // (`statics::row`), so no static part ever names this op.
-        COp::Copy { .. } => (layer::L1A, Op::Copy, 0, 0, 0, false),
-        // CR 113.10, 613.1f, 603.3a: the granted trigger's routine, its row past the card's own.
-        COp::GrantTrigger(i) => (
-            layer::L6,
-            Op::GrantTrigger,
-            u64::from(super::trigger_routine(card, i).unwrap_or(0)),
-            0,
-            0,
-            false,
-        ),
-        // CR 113.10a, 602.2: the granted ability's routine, its row past the card's own.
-        COp::GrantActivated(i) => (
-            layer::L6,
-            Op::GrantActivated,
-            u64::from(super::ABILITIES + card * 8 + u16::from(i)),
-            0,
-            0,
-            false,
-        ),
-        // CR 701.54a: a Ring-bearer's parts are an effect's alone
-        // (`real::effects`); no static makes one, so this part is inert.
-        COp::RingBearer(_) | COp::Suspect(_) => (layer::RULES, Op::Rule, 0, 0, 0, false),
-    };
-    let s = r.scope;
+/// The `gx-view` part of one compiled part row of a static of the card of `g`.
+fn part_of(r: &PartRow, g: Grants) -> Part {
+    let (layer, op, arg, p, t) = layer_op::of(r.op, g);
     Part {
         ext: r.ext,
         layer,
@@ -189,121 +114,133 @@ fn part_of(r: &PartRow, card: u16) -> Part {
         p,
         t,
         from_regs: false,
-        cda,
-        filter: Filter {
-            self_only: s.self_only,
-            types_any: s.types_any,
-            ctl: match s.ctl {
-                CRel::Any => Rel::Any,
-                CRel::You => Rel::You,
-                CRel::Opponent => Rel::Opponent,
-            },
-            other: s.other,
-            attached: s.attached,
-        },
+        cda: layer_op::is_cda(r.op),
+        filter: layer_op::filter(r.scope),
     }
 }
 
-/// What few statics have, kept beside the rows of [`Statics`] in tables sorted by their keys.
-#[derive(Default)]
-struct Beside {
-    gates: Vec<(u16, u8, gx_prog::filter::Filter)>,
-    trees: Vec<(u16, u8, CondTree)>,
+/// The zones the printed static `s` functions in: every zone for a characteristic-defining
+/// ability (CR 604.3), its owner's graveyard alone for one that says so (CR 113.6b, 604.2),
+/// else the battlefield.
+fn zones(s: &StaticRow) -> u8 {
+    if s.parts.iter().any(|p| layer_op::is_cda(p.op)) {
+        zone_bit::ALL
+    } else if s.yard {
+        zone_bit::GRAVEYARD
+    } else {
+        0
+    }
 }
 
-impl Beside {
-    /// Adds static `s`, printed at `at` (card id, index). The statics come in book order, so
-    /// every table is sorted (D-M2).
-    fn push(&mut self, at: (u16, u8), s: &StaticRow) {
-        if let Some(f) = s.cond_filter {
-            self.gates.push((at.0, at.1, f));
-        }
-        if let Some(t) = &s.cond_tree {
-            self.trees.push((at.0, at.1, (**t).clone()));
-        }
-    }
+/// The row of `routine` in a table sorted by routine id.
+fn row<T>(table: &[(u16, T)], routine: u16) -> Option<&T> {
+    let at = table.binary_search_by_key(&routine, |r| r.0).ok()?;
+    table.get(at).map(|r| &r.1)
 }
 
 impl Statics {
     /// The statics of `rows` (card id = index + 1). Routine ids are dense in
     /// book order; more statics than fit below [`END`] is an error.
     pub fn of(rows: &[Row]) -> Result<Self, String> {
-        let mut by_card = Vec::with_capacity(rows.len());
-        let mut conds = Vec::with_capacity(rows.len());
-        let (mut conds_any, mut dynamic_any, mut unless_any) = (false, false, false);
-        let (mut any, mut hand_stack) = (false, false);
-        let mut ascend_any = false;
-        let mut beside = Beside::default();
-        let mut parts = Vec::new();
-        let mut first = vec![0u32];
-        for (k, r) in rows.iter().enumerate() {
-            let mut v = Vec::with_capacity(r.statics.len());
-            let mut c = Vec::with_capacity(r.statics.len());
-            for (i, s) in r.statics.iter().enumerate() {
-                let n = first.len() - 1;
-                let routine = usize::from(BASE) + n;
-                if routine >= usize::from(END) {
-                    let total: usize = rows.iter().map(|r| r.statics.len()).sum();
-                    return Err(format!(
-                        "{total} statics leave no room for routine ids below {END:#06x} (card {} is past it)",
-                        k + 1
-                    ));
-                }
-                beside.push((k as u16 + 1, i as u8), s);
-                parts.extend(s.parts.iter().map(|p| part_of(p, k as u16 + 1)));
-                first.push(u32::try_from(parts.len()).map_err(|e| e.to_string())?);
-                v.push(Static {
-                    routine: routine as u16,
-                    parts: u8::try_from(s.parts.len()).map_err(|e| e.to_string())?,
-                    // CR 604.3: a characteristic-defining ability works in
-                    // every zone; every other static is the battlefield's.
-                    // CR 113.6b, 604.2: a static that says it works from its
-                    // owner's graveyard is that zone's alone.
-                    zones: if s.parts.iter().any(|p| {
-                        matches!(
-                            p.op,
-                            COp::SetPtCount(_) | COp::SetPowerCount(_) | COp::SetToughnessCount(_)
-                        )
-                    }) {
-                        zone_bit::ALL
-                    } else if s.yard {
-                        zone_bit::GRAVEYARD
-                    } else {
-                        0
-                    },
-                });
-                conds_any |= s.cond != static_cond::NONE;
-                dynamic_any |=
-                    s.cond != static_cond::UNLESS_OTHER_POWER && s.cond >= static_cond::DYNAMIC;
-                unless_any |= s.cond == static_cond::UNLESS_OTHER_POWER;
-                ascend_any |= s.cond == static_cond::TEN_PERMANENTS;
-                hand_stack |= reads(Op::AddTypes, 0, s.cond);
-                c.push((s.cond, s.arg));
+        let mut x = Self {
+            first: vec![0],
+            ..Self::default()
+        };
+        for (card, r) in (1u16..).zip(rows) {
+            let total = || rows.iter().map(|r| r.statics.len()).sum::<usize>();
+            let base = usize::from(BASE) + x.conds.len();
+            if base + r.statics.len() > usize::from(END) {
+                return Err(format!(
+                    "{} statics leave no room for routine ids below {END:#06x} (card {card} is past it)",
+                    total()
+                ));
             }
-            any |= !v.is_empty();
-            by_card.push(v);
-            conds.push(c);
+            x.base.push(base as u16);
+            // CR 113.10: the last rows are given to other objects, never the card's own.
+            let own = r.statics.len() - usize::from(r.granted_statics);
+            let mut v = Vec::with_capacity(own);
+            for (i, s) in r.statics.iter().enumerate() {
+                let routine = (base + i) as u16;
+                x.push(routine, s, x.grants(card))?;
+                if i < own {
+                    v.push(Static {
+                        routine,
+                        parts: u8::try_from(s.parts.len()).map_err(|e| e.to_string())?,
+                        zones: zones(s),
+                    });
+                }
+            }
+            x.any |= !v.is_empty();
+            x.by_card.push(v);
         }
-        let count_status = parts
+        x.count_status = x
+            .parts
             .iter()
             .any(|p| p.op.is_pt_count() && p.arg & gx_view::ce::part::COUNT_UNTAPPED != 0);
-        hand_stack |= parts.iter().any(|p| reads(p.op, p.arg, static_cond::NONE));
-        Ok(Self {
-            hand_stack,
-            by_card,
-            conds,
-            conds_any,
-            dynamic_any,
-            unless_any,
-            any,
-            ascend_any,
-            off_field: Vec::new(),
-            count_status,
-            gates: beside.gates,
-            trees: beside.trees,
-            parts,
-            first,
+        x.hand_stack |= x
+            .parts
+            .iter()
+            .any(|p| reads(p.op, p.arg, static_cond::NONE));
+        Ok(x)
+    }
+
+    /// Adds static `s` as `routine`, the next id: every table stays sorted by it (D-M2).
+    fn push(&mut self, routine: u16, s: &StaticRow, g: Grants) -> Result<(), String> {
+        self.parts.extend(s.parts.iter().map(|p| part_of(p, g)));
+        self.first
+            .push(u32::try_from(self.parts.len()).map_err(|e| e.to_string())?);
+        self.conds.push((s.cond, s.arg));
+        if let Some(f) = s.cond_filter {
+            self.gates.push((routine, f));
+        }
+        if let Some(t) = &s.cond_tree {
+            self.trees.push((routine, (**t).clone()));
+        }
+        if !s.player_rules.is_empty() {
+            self.rules.push((routine, s.player_rules.clone()));
+        }
+        self.conds_any |= s.cond != static_cond::NONE;
+        self.dynamic_any |=
+            s.cond != static_cond::UNLESS_OTHER_POWER && s.cond >= static_cond::DYNAMIC;
+        self.unless_any |= s.cond == static_cond::UNLESS_OTHER_POWER;
+        self.ascend_any |= s.cond == static_cond::TEN_PERMANENTS;
+        self.hand_stack |= reads(Op::AddTypes, 0, s.cond);
+        Ok(())
+    }
+
+    /// Where the abilities card id `card` gives have their routines (CR 113.10).
+    pub(super) fn grants(&self, card: u16) -> Grants {
+        let k = usize::from(card).checked_sub(1);
+        let statics = k.and_then(|k| self.base.get(k)).copied();
+        Grants {
+            card,
+            statics: statics.unwrap_or(END),
+        }
+    }
+
+    /// The static ability `routine` that an object is given (`Program::granted_static`,
+    /// CR 113.10, 613.1f): the same rows a printed one has.
+    pub fn granted(&self, routine: u16) -> Option<GrantedStatic<'_>> {
+        let k = usize::from(routine.checked_sub(BASE)?);
+        let &(cond, cond_arg) = self.conds.get(k)?;
+        Some(GrantedStatic {
+            parts: (self.first.get(k + 1)? - self.first.get(k)?) as u8,
+            cond,
+            cond_arg,
+            cond_filter: row(&self.gates, routine),
+            player_rules: row(&self.rules, routine).map_or(&[], Vec::as_slice),
         })
+    }
+
+    /// Whether some given static says something about its controller (CR 402.2, 305.2).
+    pub fn any_granted_rules(&self) -> bool {
+        !self.rules.is_empty()
+    }
+
+    /// The condition code and argument of static `i` of card id `card`.
+    fn gate(&self, card: u16, i: u8) -> Option<&(u8, (u16, u8))> {
+        let s = self.of_card(card).get(usize::from(i))?;
+        self.conds.get(usize::from(s.routine - BASE))
     }
 
     /// The statics of card id `card`, in printed order.
@@ -380,40 +317,24 @@ impl Statics {
     /// The condition code of static `i` of card id `card`
     /// (`Program::static_cond`, CR 726.5, 611.3a).
     pub fn cond_of(&self, card: u16, i: u8) -> u8 {
-        usize::from(card)
-            .checked_sub(1)
-            .and_then(|k| self.conds.get(k))
-            .and_then(|v| v.get(usize::from(i)))
-            .map_or(static_cond::NONE, |&(code, _)| code)
+        self.gate(card, i).map_or(static_cond::NONE, |g| g.0)
     }
 
     /// The condition's argument `(type mask, n)` for static `i` of card id
     /// `card` (`Program::static_cond_arg`, CR 611.3a, 119.1, 508.1c, 509.1b).
     pub fn cond_arg_of(&self, card: u16, i: u8) -> (u16, u8) {
-        usize::from(card)
-            .checked_sub(1)
-            .and_then(|k| self.conds.get(k))
-            .and_then(|v| v.get(usize::from(i)))
-            .map_or((0, 0), |&(_, arg)| arg)
+        self.gate(card, i).map_or((0, 0), |g| g.1)
     }
 
     /// The gate filter of static `i` of card id `card`
     /// (`Program::static_cond_filter`), by binary search of the sorted table.
     pub fn cond_filter_of(&self, card: u16, i: u8) -> Option<&gx_prog::filter::Filter> {
-        let at = self
-            .gates
-            .binary_search_by_key(&(card, i), |&(c, j, _)| (c, j))
-            .ok()?;
-        self.gates.get(at).map(|x| &x.2)
+        row(&self.gates, self.of_card(card).get(usize::from(i))?.routine)
     }
 
     /// The condition tree of static `i` of card id `card` (`Program::static_cond_tree`).
     pub fn cond_tree_of(&self, card: u16, i: u8) -> Option<static_cond::Compound<'_>> {
-        let at = self
-            .trees
-            .binary_search_by_key(&(card, i), |x| (x.0, x.1))
-            .ok()?;
-        self.trees.get(at).map(|x| x.2.compound())
+        row(&self.trees, self.of_card(card).get(usize::from(i))?.routine).map(CondTree::compound)
     }
 
     /// Whether some counted P/T part counts untapped objects

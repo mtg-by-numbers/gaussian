@@ -4,13 +4,14 @@
 //!
 //! The one compiler of that choice: the opponent of a clash (701.30b), of a pile
 //! (700.3), and the player a text names later ([`bind`]). The engine drops who left
-//! the game from the mask and asks nothing when one seat is left (800.4a).
+//! the game from the mask (800.4a), and asks nothing when no seat is left.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::{Refusal, Text, player};
 use gx_ir::filter::{PlayerRef, PlayerSet};
 use gx_prog::filter::prop;
+use gx_prog::op::choose_hand;
 
 /// Seats in a mask.
 const SEATS: u8 = 8;
@@ -36,18 +37,9 @@ pub(super) fn pick(
         return Err("engine:chosen player in a batch".into());
     }
     let who = player(chooser, t)?;
-    let but = match from {
-        PlayerSet::All => None,
-        PlayerSet::Opponents(p) => Some(player(p, t)?),
-        _ => return Err("engine:chosen player set".into()),
-    };
+    let but = excluded(from, t)?;
     let (mask, tmp, seat) = (t.reg()?, t.reg()?, t.reg()?);
-    t.lines.push(format!("LOAD r{seat}, #255"));
-    if let Some(p) = but {
-        t.lines
-            .push(format!("GET r{tmp}, {p}, #{}", prop::SEAT_BIT));
-        t.lines.push(format!("SUB r{seat}, r{seat}, r{tmp}"));
-    }
+    candidates(seat, tmp, but, t);
     // CHOOSE_SEAT's `who` packs the chooser, min 1 and max 1.
     t.lines.push(format!("LOAD r{tmp}, #256"));
     t.lines.push(format!("MUL r{tmp}, r{tmp}, #257"));
@@ -61,6 +53,56 @@ pub(super) fn pick(
         t.lines.push(format!("SUB r{seat}, r{seat}, r{tmp}"));
     }
     Ok(Pick { mask, seat, tmp })
+}
+
+/// The player `from` leaves out, if any.
+fn excluded(from: &PlayerSet, t: &mut Text<'_>) -> Result<Option<String>, Refusal> {
+    match from {
+        PlayerSet::All => Ok(None),
+        PlayerSet::Opponents(p) => player(p, t).map(Some),
+        _ => Err("engine:chosen player set".into()),
+    }
+}
+
+/// Every seat but `but`, as a mask in `dst`.
+fn candidates(dst: u8, tmp: u8, but: Option<String>, t: &mut Text<'_>) {
+    t.lines.push(format!("LOAD r{dst}, #255"));
+    if let Some(p) = but {
+        t.lines
+            .push(format!("GET r{tmp}, {p}, #{}", prop::SEAT_BIT));
+        t.lines.push(format!("SUB r{dst}, r{dst}, r{tmp}"));
+    }
+}
+
+/// Chance picks one of `from`, whom the instructions after this one name by `binding`:
+/// nobody chooses (CR 608.2c). With nobody left the register is dead.
+pub(super) fn bind_random(binding: u8, from: &PlayerSet, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if t.batched {
+        return Err("engine:chosen player in a batch".into());
+    }
+    fresh(binding, t)?;
+    let but = excluded(from, t)?;
+    let (seat, tmp) = (t.reg()?, t.reg()?);
+    candidates(seat, tmp, but, t);
+    // The word of `CHOOSE_RANDOM`: the mask, and the mode in the top byte.
+    let mode = u16::from(choose_hand::SEATS) << 8;
+    t.lines.push(format!("LOAD r{tmp}, #{mode}"));
+    for _ in 0..2 {
+        t.lines.push(format!("MUL r{tmp}, r{tmp}, #256"));
+    }
+    t.lines.push(format!("ADD r{tmp}, r{tmp}, r{seat}"));
+    t.lines.push(format!("CHOOSE_RANDOM r{seat}, #0, r{tmp}"));
+    t.picks.push((binding, seat));
+    Ok(())
+}
+
+/// A list inside another counts its instructions anew, so two choices can share a number,
+/// and what comes after the inner list would read the wrong one.
+fn fresh(binding: u8, t: &Text<'_>) -> Result<(), Refusal> {
+    if t.picks.iter().any(|&(k, _)| k == binding) {
+        return Err("engine:two chosen players".into());
+    }
+    Ok(())
 }
 
 /// The controller picks an opponent. The second answer is the line the caller patches
@@ -82,11 +124,7 @@ pub(super) fn bind(
     from: &PlayerSet,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    // A list inside another counts its instructions anew, so two choices can share a number,
-    // and what comes after the inner list would read the wrong one.
-    if t.picks.iter().any(|&(k, _)| k == binding) {
-        return Err("engine:two chosen players".into());
-    }
+    fresh(binding, t)?;
     let Pick { mask, seat, .. } = pick(chooser, from, t)?;
     let at = t.pc();
     t.lines.push(format!("JUMP_IF r{mask}, #{}", at + 2));

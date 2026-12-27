@@ -512,4 +512,9 @@ pub enum TriggerEvent {
         /// The least number of such attackers, 2 or more.
         min: u8,
     },
+    // fam-records
+    /// Each time this turn the inner event occurs from the Nth on, `2` for "each spell
+    /// other than your first each turn" (CR 603.2). An appended variant beside
+    /// [`NthEachTurn`](Self::NthEachTurn), which hears the Nth alone.
+    FromNthEachTurn(Box<TriggerEvent>, u8),
 }

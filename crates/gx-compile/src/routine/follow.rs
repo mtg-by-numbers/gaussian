@@ -163,9 +163,9 @@ fn left_battlefield(ev: &TriggerEvent) -> bool {
             from.is_none_or(|z| z == Zone::Battlefield) && *to != Zone::Battlefield
         }
         TriggerEvent::Leaves(_) => true,
-        TriggerEvent::NthEachTurn(inner, _) | TriggerEvent::OnceEachTurn(inner) => {
-            left_battlefield(inner)
-        }
+        TriggerEvent::NthEachTurn(inner, _)
+        | TriggerEvent::FromNthEachTurn(inner, _)
+        | TriggerEvent::OnceEachTurn(inner) => left_battlefield(inner),
         _ => false,
     }
 }
@@ -193,7 +193,7 @@ fn is_before_move(ev: &TriggerEvent) -> bool {
             to: Zone::Battlefield,
             ..
         } if *from != Some(Zone::Battlefield) => true,
-        TriggerEvent::NthEachTurn(inner, _) | TriggerEvent::OnceEachTurn(inner) => {
+        TriggerEvent::NthEachTurn(inner, _) | TriggerEvent::FromNthEachTurn(inner, _) | TriggerEvent::OnceEachTurn(inner) => {
             is_before_move(inner)
         }
         _ => false,

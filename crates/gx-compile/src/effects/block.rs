@@ -58,6 +58,8 @@ pub(super) fn emit_reg(
                         c.targets = c.targets.max(j + 1);
                         format!("r{}", t.copy(j))
                     }
+                    // The player an earlier instruction chose (CR 608.2d).
+                    PlayerRef::Bound(_) => crate::routine::player(p, t)?,
                     _ => return Err("engine:attack player".into()),
                 };
                 t.lines.push(format!("LOAD r{reg}, {op}"));

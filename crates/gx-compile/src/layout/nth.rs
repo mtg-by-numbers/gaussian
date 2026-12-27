@@ -28,16 +28,15 @@ use crate::routine;
 /// tally of the event's player, `gx_prog::spell::tally_nth`. A draw counts one
 /// per card (CR 121.2), so the card that makes the count `n` fires it; a life
 /// gain counts its points (CR 119.9), so only `n == 1` — "the
-/// first time" — has a meaning (the tally equals the event's own amount), and
-/// a body that already tests an intervening "if" keeps that one test
-/// (CR 603.4).
+/// first time" — has a meaning (the tally equals the event's own amount). A
+/// condition of the body is asked beside the count ([`both`]; CR 603.4).
 fn tally(
     on: On,
-    n: u8,
+    (n, from_nth): (u8, bool),
     ev: &TriggerEvent,
     body: &Body,
     (st, watches): (&Subtypes, &mut Vec<Watch>),
-) -> Result<spell::Cond, Refusal> {
+) -> Result<Row, Refusal> {
     if n == 0 {
         return Err("engine:nth each turn".into());
     }
@@ -63,41 +62,81 @@ fn tally(
         (On::LoseLife, _) => return Err("engine:nth life loss".into()),
         _ => return Err("engine:nth each turn".into()),
     };
+    // CR 603.2: "other than your first" hears each count from the second on.
+    let mut nth = spell::tally_nth(spell::tally::CASTS, i16::from(n));
+    if from_nth {
+        nth.cmp = gx_prog::filter::cmp::GE;
+    }
+    let own = |id| spell::Cond {
+        filter: spell::tally_nth(id, i16::from(n)).filter,
+        ..nth
+    };
     // CR 102.1: "during each of your turns" rides on the tally row as a flag,
     // "during each of their turns" (the event's player) as another.
-    let id = match routine::trigger_cond_on(body, on, st)? {
-        c if c.kind == spell::cond::NONE => id,
-        c if c.kind == spell::cond::ACTIVE && c.value == 1 => id | spell::tally::YOUR_TURN,
-        c if c.kind == spell::cond::ACTIVE && c.value == 3 && on == On::LoseLife => {
-            id | spell::tally::EVENT_TURN
+    Ok(match routine::trigger_cond_on(body, on, st)? {
+        c if c.kind == spell::cond::ACTIVE && c.value == 1 => {
+            alone(own(id | spell::tally::YOUR_TURN))
         }
-        _ => return Err("engine:nth each turn with an intervening if".into()),
-    };
-    Ok(spell::tally_nth(id, i16::from(n)))
+        c if c.kind == spell::cond::ACTIVE && c.value == 3 && on == On::LoseLife => {
+            alone(own(id | spell::tally::EVENT_TURN))
+        }
+        c => both(own(id), c)?,
+    })
 }
 
-/// A trigger row's condition and its extra `this` bits for the count `nth`
-/// of its event (`None` for a plain trigger); `once` marks the "only once
+/// A trigger row's condition and the members of a compound one.
+type Row = (spell::Cond, [spell::Cond; 2]);
+
+/// The row of one condition.
+fn alone(c: spell::Cond) -> Row {
+    (c, [spell::Cond::NONE; 2])
+}
+
+/// The row that asks the count `nth` and the condition `c` of the body (CR 603.4):
+/// [`spell::cond::ALL_OF`] over the two. A `c` that is compound itself refuses.
+fn both(nth: spell::Cond, c: spell::Cond) -> Result<Row, Refusal> {
+    use spell::cond::{ALL_OF, ANY_OF, NONE};
+    match c.kind {
+        NONE => Ok(alone(nth)),
+        ANY_OF | ALL_OF => Err("engine:nth each turn with an intervening if".into()),
+        _ => {
+            let all = spell::Cond {
+                kind: ALL_OF,
+                ..spell::Cond::NONE
+            };
+            Ok((all, [nth, c]))
+        }
+    }
+}
+
+/// A trigger row's condition, its members when it is compound, and its extra
+/// `this` bits for the count `nth` of its event (`None` for a plain trigger),
+/// or of each occurrence from it on (`from_nth`); `once` marks the "only once
 /// each turn" limit (CR 603.2h), whose `nth` is `Some(1)`. A counters row
 /// carries its own once-each-turn mark (`counters::ONCE`), so it adds no
 /// condition here.
 pub(super) fn cond(
     (on, ev): (On, &TriggerEvent),
-    (nth, once, counters, own_attack): (Option<u8>, bool, bool, bool),
+    ((nth, once, counters, own_attack), from_nth): ((Option<u8>, bool, bool, bool), bool),
     body: &Body,
     (st, watches): (&Subtypes, &mut Vec<Watch>),
-) -> Result<(spell::Cond, u8), Refusal> {
+) -> Result<(Row, u8), Refusal> {
+    if from_nth && on != On::Cast {
+        return Err("engine:nth each turn and later".into());
+    }
+    // The condition of the body alone, with its own members.
+    let plain = || -> Result<Row, Refusal> {
+        let c = routine::trigger_cond_on(body, on, st)?;
+        Ok((c, routine::trigger_members(body, on, c, st)?))
+    };
     Ok(match nth {
         // CR 603.2, 508.1: "the first time this attacks each turn" counts the
         // object's own declared attacks, never the once-each-turn mark.
-        Some(1) if own_attack && !once => attack(on, body, st)?,
+        Some(1) if own_attack && !once => attack(plain()?)?,
         // CR 603.2h: the once-each-turn mark is on the row, not a tally.
-        Some(_) if counters => (spell::Cond::NONE, 0),
+        Some(_) if counters => (alone(spell::Cond::NONE), 0),
         // CR 603.2h: once each turn is the row's own mark, never the tally.
-        Some(1) if once => (
-            routine::trigger_cond_on(body, on, st)?,
-            this::ONCE_EACH_TURN,
-        ),
+        Some(1) if once => (plain()?, this::ONCE_EACH_TURN),
         // Wrong compile (scenario mutant): "the first time" as the once-each-turn
         // mark (CR 603.2h: a loss before the source arrived leaves the next first).
         Some(1)
@@ -105,10 +144,7 @@ pub(super) fn cond(
                 || (on == On::CreatesToken
                     && crate::toggle::on("first-token-created-is-once-each-turn")) =>
         {
-            (
-                routine::trigger_cond_on(body, on, st)?,
-                this::ONCE_EACH_TURN,
-            )
+            (plain()?, this::ONCE_EACH_TURN)
         }
         Some(n)
             if matches!(
@@ -116,73 +152,31 @@ pub(super) fn cond(
                 On::Draw | On::GainLife | On::LoseLife | On::Cast | On::CreatesToken
             ) =>
         {
-            (tally(on, n, ev, body, (st, watches))?, 0)
+            (tally(on, (n, from_nth), ev, body, (st, watches))?, 0)
         }
         // CR 603.2h, 603.4: once each turn, and any intervening "if" too.
-        Some(1) => (
-            routine::trigger_cond_on(body, on, st)?,
-            this::ONCE_EACH_TURN,
-        ),
+        Some(1) => (plain()?, this::ONCE_EACH_TURN),
         Some(_) => return Err("engine:nth each turn".into()),
         None => {
-            let c = routine::trigger_cond_on(body, on, st)?;
-            (crate::dmgtrig::amount_row(ev, c)?, 0)
+            let (c, members) = plain()?;
+            ((crate::dmgtrig::amount_row(ev, c)?, members), 0)
         }
     })
 }
 
-/// The condition and `this` bits of the source's "first time this attacks each
-/// turn" (CR 603.2, 508.1). Wrong compiles (scenario mutants): the
-/// once-each-turn mark in the count's place (CR 603.2h: an attack that did
-/// not trigger leaves the next one the first), or no count at all.
-fn attack(on: On, body: &Body, st: &Subtypes) -> Result<(spell::Cond, u8), Refusal> {
+/// The row and `this` bits of the source's "first time this attacks each
+/// turn" (CR 603.2, 508.1, 508.4): its declared attacks this turn equal one
+/// (`cond::OBJ_TURN_NTH`), beside the body's own condition `plain`. Wrong
+/// compiles (scenario mutants): the once-each-turn mark in the count's place
+/// (CR 603.2h: an attack that did not trigger leaves the next one the first),
+/// or no count at all.
+fn attack(plain: Row) -> Result<(Row, u8), Refusal> {
     if crate::toggle::on("first-attack-is-once-each-turn") {
-        return Ok((
-            routine::trigger_cond_on(body, on, st)?,
-            this::ONCE_EACH_TURN,
-        ));
+        return Ok((plain, this::ONCE_EACH_TURN));
     }
     if crate::toggle::on("first-attack-counts-every-attack") {
-        return Ok((routine::trigger_cond_on(body, on, st)?, 0));
+        return Ok((plain, 0));
     }
-    Ok((attack_row(body, on, st)?, 0))
-}
-
-/// The row condition of the source's "first time this attacks each turn"
-/// (CR 603.2, 508.1, 508.4): its declared attacks this turn equal one
-/// (`cond::OBJ_TURN_NTH`). With an intervening "if" of the body (CR 603.4) the
-/// row is both: [`cond::ALL_OF`], its members from [`members`].
-fn attack_row(body: &Body, on: On, st: &Subtypes) -> Result<spell::Cond, Refusal> {
-    let own = attack_count();
-    Ok(match routine::trigger_cond_on(body, on, st)? {
-        c if c.kind == spell::cond::NONE => own,
-        c if c.kind == spell::cond::ANY_OF || c.kind == spell::cond::ALL_OF => {
-            return Err("engine:nth each turn with an intervening if".into());
-        }
-        _ => spell::Cond {
-            kind: spell::cond::ALL_OF,
-            ..spell::Cond::NONE
-        },
-    })
-}
-
-/// The attack count's row: this object's declared attacks this turn are one.
-fn attack_count() -> spell::Cond {
-    spell::obj_turn_nth(spell::ATTACKS_TURN, gx_prog::filter::cmp::EQ, 1)
-}
-
-/// The two members of a trigger row's compound condition: of a source's first
-/// attack with an intervening "if", the attack count and that "if"
-/// ([`attack_row`]); else the compound intervening "if"'s own members.
-pub(super) fn members(
-    on: On,
-    first_attack: bool,
-    body: &Body,
-    cond: spell::Cond,
-    st: &Subtypes,
-) -> Result<[spell::Cond; 2], Refusal> {
-    if first_attack && cond.kind == spell::cond::ALL_OF {
-        return Ok([attack_count(), routine::trigger_cond_on(body, on, st)?]);
-    }
-    routine::trigger_members(body, on, cond, st)
+    let own = spell::obj_turn_nth(spell::ATTACKS_TURN, gx_prog::filter::cmp::EQ, 1);
+    Ok((both(own, plain.0)?, 0))
 }

@@ -162,7 +162,10 @@ fn zone_filter<'a>(v: &'a Value, zone: &str) -> Option<&'a Value> {
             .is_some_and(|p| {
                 p.get("zone").and_then(Value::str) == Some(zone)
                     && kind(p.get("players").unwrap_or(&Value::Null)) == Some("One")
-                    && kind(args(p.get("players").unwrap_or(&Value::Null))) == Some("Affected")
+                    && matches!(
+                        kind(args(p.get("players").unwrap_or(&Value::Null))),
+                        Some("Affected" | "AbilityController")
+                    )
             });
     ok.then(|| z.get("filter").unwrap_or(&Value::Null))
 }

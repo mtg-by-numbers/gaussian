@@ -138,7 +138,11 @@ impl Text<'_> {
     /// One past the highest target register still holding a target a later op
     /// reads: `c.targets`, less the registers of the target words, which the top
     /// of the body gathered into sets (CR 608.2b), so an op may overwrite them.
+    /// The kept players of a target word leave one register, too ([`super::players::kept`]).
     pub(crate) fn held(&self, c: &Compiled) -> u8 {
+        if let Some(m) = self.kept_players.filter(|m| *m < c.targets) {
+            return m + 1;
+        }
         self.word
             .as_ref()
             .map_or(c.targets, |w| w.base.min(c.targets))

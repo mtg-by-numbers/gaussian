@@ -88,12 +88,16 @@ pub(super) fn opponent(c: &Cond, st: &crate::filter::Subtypes) -> Result<spell::
             n: spell_legs::OPP_POISON | u16::from(count(v)?),
             filter: gx_prog::filter::Filter::ANY,
         },
-        Cond::OpponentHistory(history, cmp, Value::Fixed(n)) => leg(&ActCond::TurnHistory {
-            who: PlayerSet::One(PlayerRef::You),
-            history: *history,
-            cmp: *cmp,
-            n: u8::try_from(*n).map_err(|_| refuse())?,
-        })?,
+        Cond::OpponentHistory(history, cmp, Value::Fixed(n)) => {
+            // CR 800.4i: the engine asks an opponent who left as well, so only for what one did.
+            crate::routine::m1p::history::finds_who_left(*history, *cmp, &Value::Fixed(*n))?;
+            leg(&ActCond::TurnHistory {
+                who: PlayerSet::One(PlayerRef::You),
+                history: *history,
+                cmp: *cmp,
+                n: u8::try_from(*n).map_err(|_| refuse())?,
+            })?
+        }
         Cond::Not(x) if **x == Cond::ActivePlayerIs(PlayerRef::You) => leg(&ActCond::YourTurn)?,
         Cond::OpponentCount(Filter::AllOf(v), Cmp::Ge, n) => match v.as_slice() {
             [Filter::Zone(Zone::Graveyard), Filter::Owner(Relation::You)] => {

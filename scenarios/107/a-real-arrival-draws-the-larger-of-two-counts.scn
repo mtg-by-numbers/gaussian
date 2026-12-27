@@ -1,0 +1,68 @@
+# A real creature (Oracle id eefe2d53-4856-465d-a900-77836ef9ae07) draws the
+# larger of two numbers (CR 107.1, 608.2h): the Zombies its controller controls
+# or the Zombie cards in that player's graveyard. The first arrival counts
+# itself against two cards and draws two; the second counts three on the
+# battlefield against two and draws three. Another player's Zombies and a
+# creature card of another type are not counted.
+scenario a-real-arrival-draws-the-larger-of-two-counts
+cites 107.1
+source cr-rule 107.1
+seats 4
+format commander
+tag draw trigger oracle multiplayer
+def "Stand-in Prophet" oracle eefe2d53-4856-465d-a900-77836ef9ae07
+def "Slow Husk" oracle 0ee088dc-c7c7-4f7f-9d1f-be3d79550d95
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 graveyard "Slow Husk"
+card p1 graveyard "Slow Husk"
+card p1 graveyard "Moss Bear"
+card p2 graveyard "Slow Husk"
+card p2 battlefield "Slow Husk"
+card p2 battlefield "Slow Husk"
+card p2 battlefield "Slow Husk"
+card p2 battlefield "Slow Husk"
+card p1 hand "Stand-in Prophet" as @first
+card p1 hand "Stand-in Prophet" as @second
+card p1 hand "Slow Husk" as @husk
+mana p1 {U}{U}{U}{W}{W}{20}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @first
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events Draw 2
+
+[actions]
+p1 cast @husk
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @second
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events Draw 5

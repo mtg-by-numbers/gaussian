@@ -1,0 +1,60 @@
+# Four seats. A real instant with tiered (Oracle id
+# ddbe0d17-5cac-417c-afc0-e4aebae83205, cost {W}) has three modes that cost {0}, {1} and
+# {3}{W} more (CR 702.183a, 601.2b). With {W}{1} in the pool the third is not offered, since
+# it cannot be paid (CR 601.2h). Player 1 takes the second and is asked for no other mode:
+# both mana are spent, the creature of player 2 has hexproof and indestructible, and
+# player 1 has 3 life more, not the 6 of the third mode.
+scenario a-real-tiered-spell-takes-one-mode-it-can-pay
+cites 702.183a
+source cr-rule 702.183a
+seats 4
+format commander
+tag cast modes cost oracle multiplayer
+def "Tiered Stand-in" oracle ddbe0d17-5cac-417c-afc0-e4aebae83205
+def "Plain Creature" oracle 5a73d439-bd78-42e1-90ae-eedd30536881
+
+[setup]
+card p1 hand "Tiered Stand-in" as @it
+card p2 battlefield "Plain Creature" as @other
+mana p1 {W}{1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @it
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+not-offered mode 2
+not-offered mode done
+
+[actions]
+p1 choose 1
+
+[expect]
+not-offered mode 0
+not-offered mode done
+
+[actions]
+p1 choose @other
+
+[expect]
+mode @it 1
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @other hexproof
+has-keyword @other indestructible
+life p1 43

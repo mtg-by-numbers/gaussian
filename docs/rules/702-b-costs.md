@@ -140,8 +140,8 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.175b | Offspring: instances paid and trigger separately | keyword `independent`, one `addl` bit per instance | `compile` | partial: First instance only; gx unbuilt |
 | 702.176 | Impending: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
 | 702.176a | Impending: alternative cost, enter with time counters, not a creature while it has them, one removed each end step | `gx-core::control::cast` 601.2b alternative cost choice; `gx-core::replace` entry counters; `gx-view::ce` layer 4 entry | `decision` | follows; gx unbuilt |
-| 702.183 | Tiered: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
-| 702.183a | Tiered: choose one mode, pay its additional cost | `gx-core::control::cast` 601.2b mode choice + `gx-core::cost` total cost (601.2f) | `decision` | follows; gx unbuilt |
+| 702.183 | Tiered: group title | `gx-front::lower::spree` | `compile` | follows; gx follows 702.183a |
+| 702.183a | Tiered: choose one mode, pay its additional cost | `gx-front::lower::spree` lowers it as spree with a pick of exactly one mode; `gx-core::control::cast::modes::several` offers only a mode the seat can pay (601.2b, 601.2h) and the mode's cost joins the total (601.2f); scenario `a-real-tiered-spell-takes-one-mode-it-can-pay` (`TieredTakesSeveral`) | `decision` | follows; gx follows on real cards (1 scn) |
 | 702.188 | Web-slinging: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
 | 702.188a | Web-slinging: alternative cost returning a tapped creature you control | `gx-core::control::cast` 601.2b alternative cost choice with an object leg | `decision` | follows; gx unbuilt |
 | 702.190 | Sneak: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |

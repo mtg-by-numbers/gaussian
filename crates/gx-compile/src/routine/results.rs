@@ -209,6 +209,12 @@ pub(crate) fn leave(t: &mut Text<'_>, at: usize, place: Place) {
     });
 }
 
+/// Records the cards the search just compiled found, in `s0`: a later test reads them where they
+/// are (CR 701.23a, 608.2c).
+pub(super) fn found(t: &mut Text<'_>) {
+    leave(t, t.this_way.at, Place::Set(0));
+}
+
 /// Whether the effect being compiled can end without writing `place` while an earlier effect
 /// wrote it: a "may" or an "if" not taken moves nothing (CR 608.2c, 608.2d), and a later read
 /// would find what the earlier effect left there.

@@ -166,7 +166,7 @@ pub mod colour {
 
 /// The object in `slot` (`usize`) is an `ObjRef` of its slot and current
 /// incarnation (CR 400.7: the mark of the object that is there now).
-fn obj_of<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> Option<u32> {
+pub(crate) fn obj_of<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> Option<u32> {
     let r = g.regions();
     r.slots.get(slot).map(|s| {
         ObjRef {

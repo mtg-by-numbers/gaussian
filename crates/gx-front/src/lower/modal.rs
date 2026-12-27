@@ -20,9 +20,8 @@
 //!
 //! Refused by name: invalid or non-constant counts (`shape:modes count`:
 //! `min < 1`, `min > max`, `max > modes`, a conditional count other than
-//! [`lanes::cmdr_modes`]'s (a spell's second mode while its caster controls a
-//! commander, lowered to [`Effect::ModalCommander`]), or triggered count other
-//! than 1), an unsupported surcharge (`shape:modes surcharge`:
+//! "more than one while its caster controls a commander" (a spell's, lowered to
+//! [`Effect::ModalCommander`]), or triggered count other than 1), an unsupported surcharge (`shape:modes surcharge`:
 //! non-mana or multi-part surcharge, `{X}`/flex pips, or surcharge with
 //! `min != 1`), another shape (`shape:modes rules`, `shape:modes budget`: not a constant, or a mode that fits no copy,
 //! `shape:modes outer`, `shape:mode requires`), more than [`MAX_MODES`] modes
@@ -46,13 +45,18 @@
 //! Design: [05-cast-resolve.md](../../../../docs/hld/05-cast-resolve.md) "Modes and their targets"; module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::ability::{announcement, body, mana_cost};
+use super::filter::number;
 use super::lanes;
 use super::{Refusal, args, empty, kind, null, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
+use gx_ir::arith::Expr;
 use gx_ir::cost::ManaCost;
 use gx_ir::effect::{Body, Effect, TargetCount, TargetTotal};
+use gx_ir::filter::{Filter, ObjSet, Relation, Zone};
+use gx_ir::flow::Cond;
 use gx_ir::modal::{MAX_MODES, MAX_TARGETS, Modal, ModalPick, ModalWeighted};
+use gx_ir::value::{Cmp, Value as Num};
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &[
@@ -68,7 +72,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "modal/15";
+pub const VERSION: &str = "modal/16";
 
 /// The ability a `Spell` ability's arguments `x` whose announcement has
 /// modes lower to, or `None` for today's `ModeSelection` refusal
@@ -103,16 +107,42 @@ fn constant(v: Option<&Value>) -> Option<i64> {
 }
 
 /// The fewest and most modes `count` names, and the most a commander allows
-/// (CR 700.2, 903.3, [`lanes::cmdr_modes::max`]: spells only), when each is
-/// a constant or that one conditional.
-fn counts(count: Option<&Value>, allow_pick: bool) -> Option<(u8, u8, Option<u8>)> {
-    let at = |k: &str| count.and_then(|c| c.get(k));
-    let commander = at("maximum")
-        .and_then(lanes::cmdr_modes::max)
-        .filter(|_| allow_pick);
-    let min = constant(at("minimum")).and_then(|n| u8::try_from(n).ok())?;
-    let max = constant(at("maximum")).and_then(|n| u8::try_from(n).ok());
-    Some((min, max.or(commander)?, commander))
+/// (CR 700.2, 903.3; spells only), when each is a constant or, for the most,
+/// one while its caster controls no commander.
+fn counts(count: Option<&Value>, allow_pick: bool) -> Result<(u8, u8, Option<u8>), Refusal> {
+    let at = |k: &str| number(count.and_then(|c| c.get(k)).unwrap_or(&Value::Null));
+    let few = |n: i32| u8::try_from(n).map_err(|_| shape("modes count"));
+    let Num::Fixed(min) = at("minimum")? else {
+        return Err(shape("modes count"));
+    };
+    let (max, commander) = match at("maximum")? {
+        Num::Fixed(n) => (few(n)?, None),
+        Num::Expr(e) if allow_pick => {
+            let n = with_commander(&e).ok_or_else(|| shape("modes count"))?;
+            (n, Some(n))
+        }
+        _ => return Err(shape("modes count")),
+    };
+    Ok((few(min)?, max, commander))
+}
+
+/// The modes `e` allows while the caster controls a commander, when it is "that
+/// many if you control a commander, else one" (CR 903.3).
+fn with_commander(e: &Expr) -> Option<u8> {
+    let Expr::Add(Num::Fixed(1), Num::When(c, more)) = e else {
+        return None;
+    };
+    let (Cond::Compare(Num::Count(set), Cmp::Ge, Num::Fixed(1)), Num::Fixed(more @ 1..=7)) =
+        (&**c, &**more)
+    else {
+        return None;
+    };
+    let yours = matches!(&**set, ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(f),
+    } if *f == [Filter::Permanent, Filter::Commander, Filter::Controller(Relation::You)]);
+    yours.then(|| u8::try_from(1 + more).ok()).flatten()
 }
 
 /// The budget `v` names (CR 107.18, 700.2i), 0 for none; a budget that is not a
@@ -165,9 +195,7 @@ fn has_outer(x: &Value) -> bool {
 /// One modal spell (`allow_pick: true`) or "choose one" triggered ability
 /// (`allow_pick: false`): its `modes` checked and each mode lowered.
 fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
-    let Some((min, max, commander)) = counts(modes.get("count"), allow_pick) else {
-        return Err(shape("modes count"));
-    };
+    let (min, max, commander) = counts(modes.get("count"), allow_pick)?;
     let budget = budget(modes.get("budget"))?;
     if (min < 1 && budget == 0) || min > max || (!allow_pick && (min != 1 || max != 1)) {
         return Err(shape("modes count"));

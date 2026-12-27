@@ -13,7 +13,7 @@
 //! The chosen bits gather in the frame's `modes` word and, after each
 //! choice, in the stack object's mode word (the choice run's word 0), so
 //! the target stage then walks every chosen mode's targets ([`super::pick`]).
-//! A "choose one" spell never comes here: its stage is `announce`'s.
+//! A "choose one" spell comes here only if its modes have costs: else its stage is `announce`'s.
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md) "Modes and their targets".
 
@@ -33,7 +33,8 @@ use crate::legal::{Sink, arg_of, class, class_of, code};
 /// The spell's pick when it is not "choose one": `None` sends the mode
 /// stage down its one-mode path (one compare per mode decision). A spell
 /// whose extra modes need a commander (CR 700.2, 903.3) keeps its pick only
-/// while `seat` controls one; otherwise it chooses one mode.
+/// while `seat` controls one; otherwise it chooses one mode. One mode of several that each have
+/// a cost of their own (CR 700.2h) takes this path too, which lists only a mode the seat can pay.
 pub(crate) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     prog: &dyn Program,
@@ -49,7 +50,10 @@ pub(crate) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         pick.max = pick.min;
     }
     // CR 700.2e: a spell another player chooses the modes of takes this path too.
-    Ok((pick != ModePick::ONE || super::chooser::another(prog, spell)).then_some(pick))
+    let several = pick != ModePick::ONE
+        || super::chooser::another(prog, spell)
+        || (cx.env.has_mode_costs && !prog.mode_costs(spell.routine).is_empty());
+    Ok(several.then_some(pick))
 }
 
 /// Whether `seat` controls a phased-in commander on the battlefield (CR 903.3,

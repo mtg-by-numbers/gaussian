@@ -393,4 +393,10 @@ fn an_opponent_condition_compiles_to_one_opponent_leg() {
             Some("engine:activation opponent condition".into())
         );
     }
+    // CR 800.4i: an opponent who left is asked too, so only for what one did, never for what none did.
+    let none = Cond::OpponentHistory(History::LifeLost, Cmp::Eq, Value::Fixed(0));
+    assert_eq!(
+        compile(&card(Some(ActCond::Opponent(none))), &Subtypes::default()).err(),
+        Some("engine:m1p history of those who did not".into())
+    );
 }

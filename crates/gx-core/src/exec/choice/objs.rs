@@ -136,19 +136,7 @@ impl Exec<'_> {
         let Some(cands) = self.val(routine, b, pc, op)? else {
             return Ok(());
         };
-        let n = super::super::seats(g);
-        let all = ((1u16 << n) - 1) as u8;
-        let left = g
-            .regions()
-            .header
-            .seat_fields
-            .get(core::mem::offset_of!(
-                gx_state::store::d13_multiplayer::SeatHeader,
-                left
-            ))
-            .copied()
-            .unwrap_or(0);
-        let m = (cands as u8) & all & !left;
+        let m = (cands as u8) & Self::playing(g);
         if m == 0 || max == 0 {
             return Ok(());
         }
@@ -161,6 +149,23 @@ impl Exec<'_> {
             max,
             reg,
         })
+    }
+
+    /// The mask of the seats still in the game (CR 800.4a).
+    pub(super) fn playing<G: EmitStore + Source>(g: &mut G) -> u8 {
+        let n = super::super::seats(g);
+        let all = ((1u16 << n) - 1) as u8;
+        let left = g
+            .regions()
+            .header
+            .seat_fields
+            .get(core::mem::offset_of!(
+                gx_state::store::d13_multiplayer::SeatHeader,
+                left
+            ))
+            .copied()
+            .unwrap_or(0);
+        all & !left
     }
 }
 

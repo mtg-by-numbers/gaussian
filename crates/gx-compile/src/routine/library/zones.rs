@@ -134,6 +134,7 @@ pub(super) fn search(z: &SearchZones, c: &mut Compiled, t: &mut Text<'_>) -> Res
     }
     t.found_live = true;
     t.last_search = Some((most, z.searcher));
+    super::super::results::found(t);
     Ok(())
 }
 
