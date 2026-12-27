@@ -416,6 +416,10 @@ pub const LOWERED: &[&str] = &[
     "Expr::EventHistory",
     "HistoryMeasure::Occurrences",
     "HistoryWindow::ThisTurn",
+    // `lower::result_set`.
+    "ObjectSet::Affected",
+    "ObjectFilter::InSet",
+    "ObjectRef::Discarded",
 ];
 
 /// Prefixes of kinds that are always table entries (excluding `::Custom`

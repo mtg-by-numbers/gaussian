@@ -40,6 +40,7 @@ mod paragraphs;
 pub mod play;
 pub mod predefined;
 pub mod proto;
+mod result_set;
 mod results;
 pub mod saga;
 mod shares;

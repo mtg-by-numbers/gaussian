@@ -10,11 +10,10 @@
 //! filter goes through an allow list ([`filter_stable`]: types, colours, tokens,
 //! and a controller only when no control is taken). A control change under a
 //! filter that names a controller or a size, a union, a reference to another
-//! instruction and an instruction between that is not itself such a reading keep
-//! the `ObjectSet::Affected` refusal. The effect read again is always a
+//! instruction and an instruction between that is not itself such a reading are left to
+//! `lower::result_set`. The effect read again is always a
 //! snapshot, also when the card writes it as live: "those creatures" is a fixed
-//! group (CR 611.2c). The kind is exempted only inside an ability whose every
-//! `Affected` is such a reading ([`exempt`]).
+//! group (CR 611.2c).
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
@@ -25,16 +24,11 @@ use crate::lower::filter::set;
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::effect::Effect;
 
-/// The parser kinds this lane lowers: none; `ObjectSet::Affected` is
-/// [`exempt`]ed inside the readings of [`again`] only.
+/// The parser kinds this lane lowers: none, [`again`] is asked from `lanes::m1_t15::pair`.
 pub const KINDS: &[&str] = &[];
 
-/// This lane's hooks: the census exemption (the readings are matched in
-/// [`again`], asked from `lanes::m1_t15::pair`).
-pub const HOOKS: Hooks = Hooks {
-    exempt: Some(exempt),
-    ..Hooks::NONE
-};
+/// This lane's hooks: none.
+pub const HOOKS: Hooks = Hooks::NONE;
 
 fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -260,31 +254,4 @@ pub(crate) fn again(ins: &[Value], at_: usize) -> Option<(usize, Result<Effect, 
         }
     };
     Some((1, lowered))
-}
-
-/// Whether every `Affected` set in ability `a` is a reading [`again`] lowers.
-fn exempt(a: &Value, k: &str) -> bool {
-    k == "ObjectSet::Affected" && {
-        let mut n = [0; 2];
-        tally(a, &mut n);
-        n[0] > 0 && n[0] == n[1]
-    }
-}
-
-/// Counts the `Affected` references under `v` (`n[0]`) and the instructions
-/// that are a reading [`again`] lowers (`n[1]`).
-fn tally(v: &Value, n: &mut [usize; 2]) {
-    match v {
-        Value::Arr(xs) => {
-            for (i, x) in xs.iter().enumerate() {
-                n[1] += usize::from(source(xs, i).is_some());
-                tally(x, n);
-            }
-        }
-        Value::Obj(kv) => {
-            n[0] += usize::from(kind(v) == Some("Affected"));
-            kv.iter().for_each(|(_, x)| tally(x, n));
-        }
-        _ => {}
-    }
 }

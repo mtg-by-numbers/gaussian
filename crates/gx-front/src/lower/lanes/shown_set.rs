@@ -281,7 +281,7 @@ fn rewrite(ins: &[Value], lead: usize) -> Swap<Vec<Value>> {
 
 /// The marked copy of the instructions `ins` a body starts with, when they hold a source and
 /// every reader of it is one this lane takes.
-pub(super) fn marked_copy(ins: &[Value]) -> Option<Vec<Value>> {
+pub(in crate::lower) fn marked_copy(ins: &[Value]) -> Option<Vec<Value>> {
     rewrite(ins, 0).ok().flatten()
 }
 

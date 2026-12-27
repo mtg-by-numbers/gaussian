@@ -293,7 +293,7 @@ fn lower_alt(
     let (unpaid_targets, unpaid_body) = branch_parts(field(x, "unpaid"), "cost branch fields")?;
     let (targets, prefix, shift) = alt_targets(&paid_targets, &unpaid_targets)?;
     // CR 608.2c, 702.96a: "each [object] ... those" reads the group of the paid text.
-    let marked = super::lanes::affected_set::body(printed)?;
+    let marked = super::result_set::body(printed)?;
     let paid_body = marked.as_ref().unwrap_or(printed);
     let paid_shifted = (shift > 0).then(|| shift_from(paid_body, prefix as i64, shift as i64));
     let since = crate::fields::mark();

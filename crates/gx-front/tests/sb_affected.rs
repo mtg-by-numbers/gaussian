@@ -87,7 +87,7 @@ fn a_reference_to_another_result_refuses() {
     assert!(r.is_err(), "refuses: {r:?}");
 }
 
-/// Whether the untap names the group the first effect took (`lanes::affected_set`)
+/// Whether the untap names the group the first effect took (`result_set`)
 /// instead of its description again.
 fn kept(es: &[Effect]) -> bool {
     matches!(es, [Effect::Continuous(_), Effect::Untap(ObjSet::Affected(0))])

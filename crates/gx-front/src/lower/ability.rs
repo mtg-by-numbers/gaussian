@@ -758,8 +758,11 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
         return Err(why);
     }
     let _payments = super::pay::number::enter(a);
-    // Two whole-ability rewrites, an M1 lane's ability (SEAM-M1), else today's arms.
-    if let Some(r) = super::arrived::ability(a).or_else(|| super::lanes::ability(a)) {
+    // A whole-ability rewrite, an M1 lane's ability (SEAM-M1), a named card in a zone, else today's arms.
+    let whole = super::arrived::ability(a)
+        .or_else(|| super::lanes::ability(a))
+        .or_else(|| super::result_set::ability(a));
+    if let Some(r) = whole {
         return r;
     }
     let mut a = a;
