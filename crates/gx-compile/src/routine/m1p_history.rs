@@ -442,7 +442,7 @@ pub(crate) fn code(op: Cmp) -> u8 {
 /// Whether a test of each opponent's own history `h` is asked of those who left the game too: what
 /// they did this turn stays true (CR 800.4i). A player who did nothing passes any other test than
 /// "at least one", and of those only one still in the game is meant: it refuses by name.
-pub(in crate::routine) fn finds_who_left(h: History, op: Cmp, n: &Value) -> Result<bool, Refusal> {
+pub(crate) fn finds_who_left(h: History, op: Cmp, n: &Value) -> Result<bool, Refusal> {
     if !tally::found_after_leaving(id(h)?) {
         return Ok(false);
     }
