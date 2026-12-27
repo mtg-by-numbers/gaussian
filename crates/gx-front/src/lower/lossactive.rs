@@ -58,15 +58,6 @@ pub fn first_loss(v: &Value) -> Option<TriggerEvent> {
     })
 }
 
-/// Whether kind `k` of ability `a` is the active player of that pair: the one
-/// place `PlayerRef::Active` lowers, a triggered ability whose event is the
-/// opponents' first loss of life of the turn ([`first_loss`]).
-pub fn exempt(a: &Value, k: &str) -> bool {
-    k == "PlayerRef::Active"
-        && kind(a) == Some("Triggered")
-        && first_loss(field(args(a), "event")).is_some()
-}
-
 /// The event and leading effect of a triggered ability on `ev`: for the
 /// opponents' first loss in their own turn, that event and the active-player
 /// test of the event's player (CR 603.4, 102.1) in front of the body; for any

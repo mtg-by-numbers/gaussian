@@ -30,11 +30,12 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md#set-registers); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
+use super::filter::{and, filter, player_ref};
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Counter, Effect};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::library::Library;
 use gx_ir::players::{ForEach, Seats};
@@ -46,6 +47,9 @@ pub const KINDS: &[&str] = &[
     "PlayerRef::Bound",
     "PlayerRef::EventSubject",
     "PlayerRef::EnchantedBy",
+    "PlayerRef::Active",
+    "PlayerNumber::Permanents",
+    "PlayerNumber::CardsInHand",
     "PlayerRef::PlayerOrControllerOf",
     "PlayerSet::OthersThan",
     "PlayerSet::Union",
@@ -55,7 +59,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "players/11";
+pub const VERSION: &str = "players/12";
 
 /// The effect a body instruction `i` of kind `ForEachPlayer` lowers to, or `None` for today's `Instruction::<kind>` refusal (`super::flow::instruction`).
 pub fn instruction(i: &Value) -> Option<Result<Effect, Refusal>> {
@@ -69,6 +73,8 @@ pub fn player(p: &Value) -> Option<Result<PlayerRef, Refusal>> {
     match kind(p) {
         Some("Bound") => Some(binding(args(p)).map(PlayerRef::Bound)),
         Some("Affected") => Some(Err(shape("affected player"))),
+        // CR 102.1: the active player, read when the instruction is followed.
+        Some("Active") => Some(Ok(PlayerRef::ActivePlayer)),
         // CR 508.3e, 508.1: "that attacking player" of "whenever a player attacks
         // enchanted player" is the active player.
         Some("EventSubject")
@@ -117,6 +123,44 @@ pub fn player(p: &Value) -> Option<Result<PlayerRef, Refusal>> {
         }
         _ => None,
     }
+}
+
+/// A `PlayerNumber` of arguments `a` that counts objects, as the count of
+/// them: a player's hand (CR 402), or the permanents a player controls that
+/// match a filter (CR 110.2). `None` for any other number.
+pub fn object_count(a: &Value) -> Option<Result<Num, Refusal>> {
+    let number = a.get("number")?;
+    let p = a.get("player").unwrap_or(&Value::Null);
+    let set = if number.str() == Some("CardsInHand") {
+        player_ref(p).map(|p| ObjSet::Zone {
+            zone: Zone::Hand,
+            players: Some(PlayerSet::One(p)),
+            filter: Filter::Any,
+        })
+    } else {
+        controlled(number.get("Permanents")?, p).map(|filter| ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter,
+        })
+    };
+    Some(set.map(|s| Num::Count(Box::new(s))))
+}
+
+/// The permanents that are `what` and that `p` controls, the second lowered as the `ControlledBy`
+/// filter the card would write, so a player no relation names refuses there.
+fn controlled(what: &Value, p: &Value) -> Result<Filter, Refusal> {
+    let node = |kind: &str, args: Value| {
+        Value::Obj(vec![
+            ("kind".into(), Value::Str(kind.into())),
+            ("args".into(), args),
+        ])
+    };
+    let by = node("ControlledBy", node("One", p.clone()));
+    let since = crate::fields::mark();
+    let mine = filter(&by)?;
+    crate::fields::read_rewritten(since, p, args(args(&by)));
+    Ok(and(and(Filter::Permanent, filter(what)?), mine))
 }
 
 /// A loop's binding number.

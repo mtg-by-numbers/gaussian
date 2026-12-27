@@ -60,6 +60,9 @@ pub const OPTION_LIVE: u16 = 0x200;
 /// `ONCE` all-damage shield row keyed to chosen source `b` (`0x81`: fixed
 /// recipient `a`; `0x82`: any recipient).
 pub const SHIELD_PLAIN: u16 = 0x80;
+/// `SHIELD`'s recipient `a` for a row that keeps no one object or player: no seat's
+/// departure ends it (CR 611.2a, 800.4a). `gx_state::event::SEAT_NONE`, held equal in gx-core.
+pub const SHIELD_NO_RECIPIENT: u16 = 15;
 /// `SHIELD` form: single-event (`ONCE`) chosen-source shield for fixed recipient `a` (CR 615.6, 615.8).
 pub const SHIELD_ONCE_SOURCE: u16 = 0x81;
 /// `SHIELD` form: single-event (`ONCE`) chosen-source shield for any recipient (CR 615.6, 615.8).

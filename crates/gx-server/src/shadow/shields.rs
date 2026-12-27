@@ -71,6 +71,8 @@ fn row(prog: &ShadowProgram, s: &ChosenShield, seat: u8) -> Option<Shield> {
             .is_some_and(|d| d.flags & flags::PREVENTION != 0 && d.source == clause)
     })?;
     Some(Shield {
+        // It protects no one seat, so none that leaves ends it (CR 611.2a, 800.4a).
+        recipient: u32::from(gx_prog::op::SHIELD_NO_RECIPIENT),
         remaining: ALL,
         source_filter: index,
         rider,

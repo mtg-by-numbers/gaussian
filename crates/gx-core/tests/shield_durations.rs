@@ -356,6 +356,24 @@ fn a_static_row_outlives_every_clock_and_ends_on_a_departure() {
     assert!(w.shield_free(0), "800.4a: a departure ends it");
 }
 
+/// CR 800.4a: the first seat's departure ends the row that protects that seat
+/// and no row that names no one recipient (`SEAT_NONE`).
+#[test]
+fn the_first_seats_departure_ends_its_own_row_and_none_that_names_nobody() {
+    let mut w = W::new(13);
+    let me = w.active();
+    let other = w.create(BEAR, 1, 0);
+    let nobody = u32::from(gx_state::event::SEAT_NONE);
+    w.shield(0, 0, other.to_u32(), shield_dur::STATIC, 1);
+    w.shield(1, nobody, other.to_u32(), shield_dur::STATIC, 1);
+    assert!(!w.shield_free(0) && !w.shield_free(1), "seat {me} is active");
+    w.em(Event::lose_life(0, 0, 20, 0));
+    let _ = w.next_check();
+    assert!(!w.live(0));
+    assert!(w.shield_free(0), "800.4a: the row that protects seat 0 ends");
+    assert!(!w.shield_free(1), "a row for nobody in particular stands");
+}
+
 /// CR 400.7, 514.2: the cleanup ends a static row whose recipient no longer
 /// resolves, as it ends any row, however long its duration.
 #[test]

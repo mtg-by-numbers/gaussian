@@ -30,6 +30,16 @@ use gx_ir::filter::{CardType, Colour, Filter, ObjSet, PlayerRef, PlayerSet, Rela
 /// `remaining` of a shield that applies without bound (07-shield.toml).
 const SHIELD_ALL: u16 = crate::routine::shield::SHIELD_ALL;
 
+/// The recipient operand of a row with live affected code `affected`: the seat of
+/// the effect's controller for a relation that reads "you", else no recipient, so
+/// that no seat's departure ends the row (CR 800.4a).
+fn keyed_to(affected: u16) -> String {
+    match affected {
+        filter::ANY | filter::CREATURE => format!("#{}", gx_prog::op::SHIELD_NO_RECIPIENT),
+        _ => "ctx.controller".into(),
+    }
+}
+
 /// Compiles a created replacement/prevention effect into `SHIELD` ops and
 /// appends its [`ReplDef`] to `c.created`.
 pub(crate) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
@@ -50,8 +60,10 @@ pub(crate) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         Effect::DieExileMatching { objects } => {
             let affected = live_affected(objects, true).ok_or("engine:die exile filter")?;
             let idx = c.push_shield(die_exile_def(affected))?;
-            t.lines
-                .push(format!("SHIELD ctx.controller, #{SHIELD_ALL}, #{idx}"));
+            t.lines.push(format!(
+                "SHIELD {}, #{SHIELD_ALL}, #{idx}",
+                keyed_to(affected)
+            ));
             Ok(())
         }
         Effect::PreventToObject(x) => {
@@ -63,8 +75,10 @@ pub(crate) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
                 && let Some(affected) = live_affected(f, false)
             {
                 let idx = c.push_shield(prevent_def(x.combat_only, affected, filter::ANY))?;
-                t.lines
-                    .push(format!("SHIELD ctx.controller, #{SHIELD_ALL}, #{idx}"));
+                t.lines.push(format!(
+                    "SHIELD {}, #{SHIELD_ALL}, #{idx}",
+                    keyed_to(affected)
+                ));
                 return Ok(());
             }
             let idx = c.push_shield(prevent_def(x.combat_only, filter::SELF, filter::ANY))?;

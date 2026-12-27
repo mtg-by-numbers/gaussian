@@ -90,3 +90,17 @@ fn the_word_of_one_up_to_target_names_the_moved_card() {
     let s = shown(&r.expect("the word lowers in both alternatives"));
     assert_eq!(s.matches("TargetBecame(0)").count(), 2, "{s}");
 }
+
+/// The release writes two printed abilities about spells this way too, so a
+/// spell of both kinds would be wrong either way: the pair stays refused.
+#[test]
+fn two_alike_spell_casts_stay_refused() {
+    let cast = |colour: &str| {
+        format!(r#"{{"Spell":{{"event":"Cast","players":{{"args":{{"kind":"AbilityController"}},"kind":"One"}},"spells":{{"args":"{colour}","kind":"Color"}}}}}}"#)
+    };
+    let event = format!(r#"{{"AnyOf":[{},{}]}}"#, cast("Blue"), cast("Red"));
+    let Some(r) = judge(&card(&event, (ONE, "\"One\""))) else {
+        return;
+    };
+    assert_eq!(r.expect_err("refused").join(";"), "shape:any of overlap");
+}

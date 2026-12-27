@@ -104,14 +104,21 @@ fn this_or_matching_permanent_disjointifies_source() {
 }
 
 /// CR 603.2c: two non-source enters events that can match the same permanent
-/// would trigger one ability twice for one occurrence and still refuse.
+/// are one ability over either filter, so it triggers once for that permanent.
 #[test]
-fn overlapping_alternatives_refuse() {
+fn overlapping_alternatives_join() {
     let creature = r#"{"kind":"CardType","args":"Creature"}"#;
     let artifact = r#"{"kind":"CardType","args":"Artifact"}"#;
     let a = trigger(&[enters(creature), enters(artifact)]);
-    let r = anyof::abilities(&a).expect("taken");
-    assert_eq!(refusal(r), "shape:any of overlap");
+    let abs = anyof::abilities(&a).expect("taken").expect("lowers");
+    let [Ability::Triggered {
+        event: TriggerEvent::ZoneChange { objects, .. },
+        ..
+    }] = abs.as_slice()
+    else {
+        panic!("expected one ZoneChange: {abs:?}");
+    };
+    assert!(matches!(objects, gx_front::ir::filter::Filter::AnyOf(f) if f.len() == 2));
 }
 
 /// An alternative that does not lower refuses with its own kind.

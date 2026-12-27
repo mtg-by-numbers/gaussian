@@ -1,0 +1,39 @@
+# p2's instant (Oracle id 27e9db49-7af7-4bef-ad4c-bf5dfb92030d) prevents all combat damage that
+# would be dealt this turn. The effect protects no one player or permanent, so the departure of p1,
+# the first seat, ends nothing (CR 800.4a, 611.2a): the damage p3 would take is prevented.
+scenario a-prevention-of-all-combat-damage-lasts-when-the-first-seat-leaves
+cites 615.1
+source cr-rule 615.1
+seats 4
+format duel
+tag replace combat damage oracle multiplayer
+def "Grey Mist" oracle 27e9db49-7af7-4bef-ad4c-bf5dfb92030d
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 hand "Grey Mist" as @mist
+mana p2 {G}
+card p2 battlefield "Moss Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @mist
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 concede
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p2 attack @bear p3
+p2 pass-to p2 main2
+
+[expect]
+life p3 20

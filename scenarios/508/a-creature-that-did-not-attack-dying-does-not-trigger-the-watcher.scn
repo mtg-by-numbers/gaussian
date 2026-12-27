@@ -1,0 +1,27 @@
+# The same creature (Oracle id fa944633): a creature its controller controls
+# that is not attacking dies, and the ability does not trigger.
+scenario a-creature-that-did-not-attack-dying-does-not-trigger-the-watcher
+cites 508
+source cr-rule 508
+seats 4
+format commander
+engine-only "the creature is destroyed by an op: nothing triggering is the fact, and casting a removal spell adds nothing"
+tag trigger combat oracle multiplayer
+def "Stand-in Eye" oracle fa944633-e078-41bb-9c7d-4f6b669c27a5
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Eye"
+card p1 battlefield "Field Hound" as @a
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 op DESTROY @a
+
+[expect]
+zone @a graveyard
+events TriggerPend 0
