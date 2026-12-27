@@ -78,7 +78,7 @@ fn a_random_pick_is_not_the_casters_choice() {
 fn an_owned_name_among_permanents_keeps_its_refusal() {
     let zone = |extra: &str| {
         json(&format!(
-            r#"{{"kind":"Zone","args":{{"kind":"Permanent","scope":{{"Shared":"Battlefield"}},"filter":{{"kind":"AllOf","args":[{{"kind":"Name","args":"Stand In"}},{{"kind":"OwnedBy","args":{{"kind":"One","args":{{"kind":"AbilityController"}}}}}}{extra}]}}}}}}}}"#
+            r#"{{"kind":"Zone","args":{{"kind":"Permanent","scope":{{"Shared":"Battlefield"}},"filter":{{"kind":"AllOf","args":[{{"kind":"Name","args":"Stand In"}},{{"kind":"OwnedBy","args":{{"kind":"One","args":{{"kind":"AbilityController"}}}}}}{extra}]}}}}}}"#
         ))
     };
     let refused = |v: &Value| {
