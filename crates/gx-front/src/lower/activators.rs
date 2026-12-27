@@ -1,34 +1,208 @@
-//! `gx-front::lower::activators`: the `activators` member of an activated
-//! ability's `limits` node (CR 602.2). Null is the controller alone; the
-//! `All` kind is "any player may activate this ability", which sets
-//! [`gx_ir::ability::Limits::any_player`]. Every other node refuses by name.
-//! The `once` member ("activate only once", CR 602.5b) is read here too.
+//! `gx-front::lower::activators`: an activated ability's `limits` node (CR 602.5): who may
+//! activate it, how often and when, and what its modifiers do to its cost.
+//!
+//! | Member | IR | CR |
+//! |---|---|---|
+//! | `activators` | [`Limits::any_player`]; null is the controller alone | 602.2 |
+//! | `once`, `once_each_turn`, `sorcery` | the limit of that name | 602.5b, 602.5d |
+//! | `keyword` | `Exhaust` keeps "only once"; `Boast` and `Forecast` are a condition with once each turn | 702.177a, 702.142a, 702.57b |
+//! | `keyword`: `PowerUp`, with `once` | [`ActCond::PowerUp`] | 702.193a |
+//! | `condition` | [`Limits::cond`], read by [`act_cond::cond`] | 602.5b |
+//! | `modifiers`: at most so many times a turn | [`ActCond::MaxPerTurn`], [`ActCond::MaxPerTurnCount`] | 602.5b |
+//! | `modifiers`: {1} less for each of your permanents | [`CostPart::ReduceGenericEach`] | 601.2f, 118.7 |
+//! | `modifiers`: {N} less if an opponent controls K or more | [`CostPart::ReduceGenericIf`] | 601.2f, 118.7 |
+//!
+//! There is one modifier at most, and a turn limit takes the condition's one place. Every other
+//! node refuses `shape:activation limits`, `shape:activation cost modifier` or
+//! `shape:conditional activation reduction`.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
+use super::{act_cond, filter::number};
 use crate::json::Value;
-use crate::lower::{Refusal, kind, null, shape};
+use crate::lower::{Refusal, args, empty, kind, null, shape};
+use crate::toggle;
+use gx_ir::ability::{ActCond, Limits};
+use gx_ir::cost::CostPart;
+use gx_ir::filter::Filter;
+use gx_ir::value::Value as Num;
+
+/// The value of a field, or null.
+fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
+    v.get(k).unwrap_or(&Value::Null)
+}
+
+fn refuse() -> Refusal {
+    shape("activation limits")
+}
+
+/// An activated ability's [`Limits`] and the generic cost reduction its modifiers carry (CR
+/// 602.5, 601.2f). Every activated ability, equip among them, reads its limits here.
+pub(super) fn limits(l: Option<&Value>) -> Result<(Limits, Option<CostPart>), Refusal> {
+    let l = l.unwrap_or(&Value::Null);
+    let mods = field(l, "modifiers");
+    let most = max_per_turn(mods)?;
+    let red = if most.is_some() { None } else { reduce(mods)? };
+    let any_player = any_player(l)?;
+    let once = once(l)?;
+    let set = |k: &str| matches!(l.get(k), Some(Value::Bool(true)));
+    let mut lim = Limits {
+        sorcery: set("sorcery") && !toggle::on("sorcery-restriction-dropped"),
+        once_each_turn: set("once_each_turn"),
+        cond: None,
+        any_player,
+        once,
+    };
+    let c = field(l, "condition");
+    let word = l.get("keyword").and_then(Value::str);
+    // CR 702.193a: a power-up ability is once ever, and costs less the turn its source entered.
+    if word == Some("PowerUp") && once && null(Some(c)) && empty(Some(mods)) {
+        lim.cond = Some(ActCond::PowerUp);
+        return Ok((lim, None));
+    }
+    if !null(l.get("keyword")) && !(word == Some("Exhaust") && once) {
+        let bare = null(Some(c)) && empty(Some(mods)) && !any_player && !once;
+        if !(bare && set("once_each_turn") && l.get("sorcery") == Some(&Value::Bool(false))) {
+            return Err(refuse());
+        }
+        keyword(word, &mut lim)?;
+        return Ok((lim, None));
+    }
+    let cond = if null(Some(c)) {
+        None
+    } else {
+        Some(act_cond::cond(c)?)
+    };
+    lim.cond = match (cond, most) {
+        (Some(_), Some(_)) => return Err(refuse()),
+        (c, m) => c.or(m),
+    };
+    if any_player && lim.cond.as_ref().is_some_and(act_cond::activators_own) {
+        return Err(refuse());
+    }
+    // Wrong lowering (the rule-wide scenario mutant `RestrictionDropped`, CR 602.1b, 602.5): the
+    // ability is offered whenever its cost can be paid.
+    lim.cond = lim
+        .cond
+        .filter(|_| !toggle::on("activation-restriction-dropped"));
+    // Wrong lowering (scenario mutant `ActivationReductionDropped`, CR 601.2f, 118.7): the full
+    // cost is locked.
+    Ok((
+        lim,
+        red.filter(|_| !toggle::on("activation-reduction-dropped")),
+    ))
+}
+
+/// The keyword that is itself a limit of once each turn and a condition: boast, only if the
+/// creature attacked this turn (CR 702.142a), and forecast, only during its owner's upkeep (CR
+/// 702.57b; the card is in its owner's hand).
+fn keyword(word: Option<&str>, lim: &mut Limits) -> Result<(), Refusal> {
+    // Wrong compiles for the scenario mutants: each part of the keyword left out.
+    let (cond, always, often) = match word {
+        Some("Boast") => (
+            ActCond::Boast,
+            "boast-attack-gate-dropped",
+            "boast-once-each-turn-dropped",
+        ),
+        Some("Forecast") => (
+            ActCond::YourUpkeep,
+            "forecast-any-time",
+            "forecast-every-time",
+        ),
+        _ => return Err(refuse()),
+    };
+    lim.cond = (!toggle::on(always)).then_some(cond);
+    lim.once_each_turn = !toggle::on(often);
+    Ok(())
+}
+
+/// The one modifier of `mods`, `None` when there is none (CR 601.2f).
+fn reduce(mods: &Value) -> Result<Option<CostPart>, Refusal> {
+    let m = match mods.arr() {
+        None | Some([]) => return Ok(None),
+        Some([m]) if kind(m) == Some("ActivationRule") => m,
+        Some(_) => return Err(shape("activation cost modifier")),
+    };
+    let cost = field(args(m), "Cost");
+    let c = field(cost, "condition");
+    if null(Some(c)) {
+        let bad = || shape("activation cost modifier");
+        let filter = counted(reduction(cost).ok_or_else(bad)?).ok_or_else(bad)?;
+        return Ok(Some(CostPart::ReduceGenericEach { per: 1, filter }));
+    }
+    let bad = || shape("conditional activation reduction");
+    let amount = match number(reduction(cost).ok_or_else(bad)?) {
+        Ok(Num::Fixed(n)) => u8::try_from(n).ok().filter(|n| *n >= 1).ok_or_else(bad)?,
+        _ => return Err(bad()),
+    };
+    let opponent_controls = act_cond::opponent_controls(c).ok_or_else(bad)?;
+    Ok(Some(CostPart::ReduceGenericIf {
+        amount,
+        opponent_controls,
+    }))
+}
+
+/// The amount of the one reduction of the modifier `cost`, of generic mana alone (CR 118.7).
+fn reduction(cost: &Value) -> Option<&Value> {
+    let r = field(cost, "modifier").get("Reduce")?;
+    let [one] = r.get("reductions")?.arr()? else {
+        return None;
+    };
+    (r.get("spill_into_generic") == Some(&Value::Bool(true)) && null(one.get("color")))
+        .then(|| field(one, "amount"))
+}
+
+/// The filter of a count of the activator's permanents, which the leg counts.
+fn counted(amount: &Value) -> Option<Filter> {
+    match number(amount) {
+        Ok(Num::Count(set)) => act_cond::yours(*set).ok(),
+        _ => None,
+    }
+}
+
+/// "Activate no more than N times each turn" (CR 602.5b): a constant 1 to 8 (the engine's
+/// `MAX_PER_TURN_N`) or the number of the activator's permanents passing a filter. `None` when
+/// `mods` is not that one rule.
+fn max_per_turn(mods: &Value) -> Result<Option<ActCond>, Refusal> {
+    let Some([m]) = mods.arr() else {
+        return Ok(None);
+    };
+    let Some(e) = args(m)
+        .get("MaxPerTurn")
+        .filter(|_| kind(m) == Some("ActivationRule"))
+    else {
+        return Ok(None);
+    };
+    let most = match number(e) {
+        Ok(Num::Fixed(n)) => u8::try_from(n)
+            .ok()
+            .filter(|n| (1..=8).contains(n))
+            .map(ActCond::MaxPerTurn),
+        _ => counted(e).map(ActCond::MaxPerTurnCount),
+    };
+    most.map(Some).ok_or_else(refuse)
+}
 
 /// Whether `limits.activators` lets any player activate (CR 602.2): `false`
 /// for null, `true` for `{"kind":"All"}` with no arguments, else the shared
 /// `shape:activation limits` refusal.
-pub(crate) fn any_player(l: &Value) -> Result<bool, Refusal> {
+fn any_player(l: &Value) -> Result<bool, Refusal> {
     let a = l.get("activators");
     if null(a) {
         return Ok(false);
     }
     match a {
         Some(n) if kind(n) == Some("All") && null(n.get("args")) => Ok(true),
-        _ => Err(shape("activation limits")),
+        _ => Err(refuse()),
     }
 }
 
 /// Whether `limits.once` is set: "activate only once" (CR 602.5b), the
 /// ability's whole life per object (CR 400.7). Anything but a boolean is the
 /// shared `shape:activation limits` refusal.
-pub(crate) fn once(l: &Value) -> Result<bool, Refusal> {
+fn once(l: &Value) -> Result<bool, Refusal> {
     match l.get("once") {
         Some(Value::Bool(b)) => Ok(*b),
-        _ => Err(shape("activation limits")),
+        _ => Err(refuse()),
     }
 }

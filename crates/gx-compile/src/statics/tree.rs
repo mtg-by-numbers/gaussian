@@ -152,7 +152,8 @@ impl Builder<'_> {
                 self.push(x, true)
             }
             StaticCond::Not(x) if !negates_in_row(x, self.st) => {
-                // With no host there is nothing the negation could hold of.
+                // With no host there is nothing the negation could hold of, and nothing a
+                // static that changes its host alone could change (CR 303.4m).
                 let hosted = |c: &StaticCond| {
                     matches!(
                         c,
@@ -161,7 +162,7 @@ impl Builder<'_> {
                             | StaticCond::HostControllerNotMonarch
                     )
                 };
-                if any_leaf(x, &hosted) {
+                if any_leaf(x, &hosted) && !self.parts.iter().all(|p| p.scope.attached) {
                     return Err("engine:static tree not a host".to_owned());
                 }
                 self.nodes.push(Node::Not);

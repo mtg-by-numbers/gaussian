@@ -171,6 +171,8 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         }
         Expr::PlayerCounters(k, p) => super::counter::read_player_counters(*k, p, t),
         Expr::Distinct(s, p) => distinct(*p, s, c, t),
+        // CR 201.2: only an activation's condition counts it.
+        Expr::LargestOfOneName(_) => Err("engine:largest group of one name".into()),
         Expr::PartySize(p) => seat_read(p, prop::PARTY, t),
         Expr::DungeonsCompleted(p) => seat_read(p, prop::DUNGEONS_DONE, t),
         // CR 508.6, 500.4: the opponents the player attacked this turn.

@@ -266,8 +266,8 @@ fn reveal_hand_cost_part_lowers_and_refuses_other_player_actions() {
     let ab = json(&format!(
         r#"{{"kind":"Casting","args":{{"If":{{"condition":{{"args":{{"left":{{"args":{{"args":{{"filter":{{"args":"Land","kind":"CardType"}},"kind":"Card","scope":{{"Players":{{"players":{{"args":{{"kind":"AbilityController"}},"kind":"One"}},"zone":"Hand"}}}}}},"kind":"Zone"}},"kind":"CountObjects"}},"test":{{"args":{{"comparison":"Equal","value":{{"args":0,"kind":"Constant"}}}},"kind":"Compare"}}}},"kind":"Compare"}},"rule":{{"AlternativeCost":{{"parts":[{REVEAL_HAND}]}}}}}}}}}}"#
     ));
-    assert!(gx_front::lower::lanes::exempt(&ab, "Operation::Reveal"));
-    assert!(!gx_front::lower::lanes::exempt(&ab, "Operation::LookAt"));
+    let ab = ab.get("args").expect("a casting ability");
+    assert!(matches!(casting::ability(ab), Some(Ok(_))), "{:?}", casting::ability(ab));
 
     // Filtered hand or opponent hand must stay refused and unexempted.
     let filtered = r#"{"AlternativeCost":{"parts":[{"PlayerAction":{"body":{"instructions":[{"args":{"operation":{"args":{"objects":{"args":{"filter":{"args":"Land","kind":"CardType"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Hand"}}},"kind":"Zone"}},"kind":"Reveal"},"result":4294967295},"kind":"Effect"}]},"player":{"kind":"AbilityController"}}}]}}"#;
@@ -275,5 +275,6 @@ fn reveal_hand_cost_part_lowers_and_refuses_other_player_actions() {
     let opp = json(
         r#"{"kind":"Casting","args":{"AlternativeCost":{"parts":[{"PlayerAction":{"body":{"instructions":[{"args":{"operation":{"args":{"objects":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"},"zone":"Hand"}}},"kind":"Zone"}},"kind":"Reveal"},"result":4294967295},"kind":"Effect"}]},"player":{"kind":"AbilityController"}}}]}}}"#,
     );
-    assert!(!matches!(casting::ability(&opp), Some(Ok(_))));
+    let opp = opp.get("args").expect("a casting ability");
+    assert!(matches!(casting::ability(opp), Some(Err(_))));
 }

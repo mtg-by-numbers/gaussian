@@ -12,7 +12,7 @@
 use super::filter::{filter, number, obj_ref, player_set, set, zone};
 use super::{Refusal, args, empty, is_false, kind, null, shape};
 use crate::json::Value;
-use gx_ir::ability::{Ability, Limits, TriggerEvent};
+use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::effect::{Body, Counter, Destination, Effect, Players, Recipient, Target, TargetKind};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerSet};
 use gx_ir::flow::Cond;
@@ -719,45 +719,6 @@ fn is_public_zone(z: gx_ir::filter::Zone) -> bool {
     }
 }
 
-pub(super) fn limits(l: Option<&Value>) -> Result<Limits, Refusal> {
-    let l = l.unwrap_or(null_v());
-    // An M1 lane's activation limits (SEAM-M1), else today's checks.
-    if let Some(r) = super::lanes::limits(l) {
-        return r;
-    }
-    let any_player = super::activators::any_player(l)?;
-    let once = super::activators::once(l)?;
-    let once_each_turn = matches!(l.get("once_each_turn"), Some(Value::Bool(true)));
-    let kw = l.get("keyword").and_then(Value::str);
-    let exhaust = kw == Some("Exhaust") && once;
-    let boast = kw == Some("Boast")
-        && !any_player
-        && !once
-        && once_each_turn
-        && matches!(l.get("sorcery"), Some(Value::Bool(false)));
-    // CR 702.193a: a power-up ability is once ever, and costs less the turn its source entered.
-    let power_up = kw == Some("PowerUp") && once;
-    if !(null(l.get("condition"))
-        && (null(l.get("keyword")) || exhaust || boast || power_up)
-        && empty(l.get("modifiers")))
-    {
-        return Err(shape("activation limits"));
-    }
-    let cond = (boast && !crate::toggle::on("boast-attack-gate-dropped"))
-        .then_some(gx_ir::ability::ActCond::Boast)
-        .or(power_up.then_some(gx_ir::ability::ActCond::PowerUp));
-    Ok(Limits {
-        sorcery: matches!(l.get("sorcery"), Some(Value::Bool(true)))
-            && !crate::toggle::on("sorcery-restriction-dropped"),
-        // Scoped wrong compile (CR 702.142a): a boast ability has no once-each-turn limit.
-        once_each_turn: once_each_turn
-            && !(boast && crate::toggle::on("boast-once-each-turn-dropped")),
-        cond,
-        any_player,
-        once,
-    })
-}
-
 /// A keyword argument without its reminder-text wrapper (CR 702.1).
 pub(crate) fn keyword_node(v: &Value) -> &Value {
     if kind(v) == Some("WithReminder") {
@@ -866,7 +827,7 @@ fn mana_beside_control(body: &Body) -> Result<(), Refusal> {
 }
 
 fn activated(x: &Value) -> Result<Ability, Refusal> {
-    let (mut limits, red) = super::lanes::m1_t2::activated_limits(x.get("limits"))?;
+    let (mut limits, red) = super::activators::limits(x.get("limits"))?;
     let mut cost = cost(field(x, "cost"))?;
     cost.parts.extend(red);
     let scope = super::mana::could_scope();

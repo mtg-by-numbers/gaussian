@@ -1,12 +1,8 @@
 m1_l17
 m1_l19
-m1_r7
 m1_s1
 m1_s5
-m1_s10
 m1_s11
-m1_t2
-m1_t3
 m1_t4
 m1_t5
 m1_t7
@@ -19,7 +15,6 @@ m1_t15
 m1_counters
 m1_state
 m1_thisway
-m1_z4
 m1_z6
 m1_z8
 m1_movetarget
@@ -47,7 +42,6 @@ m1p_combat
 m1p_kw
 m1p_fight
 m1p_addcost
-m1p_costred
 m1p_delayed
 m1p_choose
 sb_colour

@@ -31,7 +31,7 @@
 //! parts` (a part of an alternative cost outside mana plus at most one
 //! supported non-mana leg, or a second non-mana leg),
 //! `shape:alternative cost taps` (a tap selection that is not one `Exactly n`),
-//! `shape:conditional cast cost` (`CastingRule::If`, `Ability::CostBranch`),
+//! `shape:conditional cast cost` (`Ability::CostBranch`, or a rule under an `If` this family does not lower),
 //! `shape:cast permission` (another origin, another zone, another player, a
 //! rider that is not the flashback exile), `shape:flashback cost` (a cost with
 //! a part that is not mana), `shape:cost amounts` (several amounts, one of them
@@ -43,6 +43,7 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 pub(super) mod amount;
+pub(super) mod when;
 mod xcost;
 
 use super::filter::colour;
@@ -65,6 +66,10 @@ pub const KINDS: &[&str] = &[
     "CastingRule::ReduceCost",
     "CastingRule::AdditionalCost",
     "CastingRule::If",
+    "CastingRule::Require",
+    "PlayerNumber::TurnsBegun",
+    // Its other shapes keep the refusal by this kind (`when`).
+    "Condition::TargetsMatch",
     "CastingRule::Flash",
     "CostRepetition::Once",
     "CostRepetition::TargetsBeyond",
@@ -566,7 +571,8 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
         "AdditionalCost" => additional(v),
         "AlternativeCost" => alternative(v),
         "Flash" => flash_for(v),
-        "If" => Err(shape("conditional cast cost")),
+        "If" => when::conditional(v),
+        "Require" => when::require(v),
         _ => return None,
     };
     Some(c.map(|c| Ability::Casting(Box::new(c))))

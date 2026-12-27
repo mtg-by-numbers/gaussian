@@ -576,6 +576,15 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
         Some("ItsNeitherDayNorNight") => Cond::DayNight(DayNight::Neither),
         Some("ItsNight") => Cond::DayNight(DayNight::Night),
         // CR 603.4: an opponent has more life, or controls more, than you.
+        Some("ExistsPlayer") if super::filter::your_team(field(a, "players")) => {
+            let (whole, b) = (field(a, "condition"), field(a, "binding").int());
+            let you = b.map(|b| super::lanes::m1_l17::unbound(whole, b));
+            let you = you.ok_or_else(|| shape("your team"))?;
+            let since = crate::fields::mark();
+            let read = condition(&you)?;
+            crate::fields::read_rewritten(since, whole, &you);
+            read
+        }
         Some("ExistsPlayer") => {
             return super::lanes::m1_l17::condition(c)
                 .unwrap_or_else(|| Err("Condition::ExistsPlayer".to_owned()));
@@ -648,11 +657,20 @@ fn compare_cond(a: &Value) -> Result<Cond, Refusal> {
     {
         return r;
     }
-    Ok(super::mostlife::compared(
-        number(left)?,
+    let (cmp, right) = (
         comparison(field(args(t), "comparison"))?,
         number(field(args(t), "value"))?,
-    ))
+    );
+    // CR 508.1a: the tally counts attackers, the text the times their player attacked: only "none"
+    // and "some" are the same of both.
+    let some = matches!(
+        (cmp, &right),
+        (Cmp::Ge | Cmp::Lt, Num::Fixed(1)) | (Cmp::Gt | Cmp::Le | Cmp::Eq, Num::Fixed(0))
+    );
+    if !some && super::lanes::m1p_raid::attack_history(left).is_some() {
+        return Err(shape("attack count"));
+    }
+    Ok(super::mostlife::compared(number(left)?, cmp, right))
 }
 
 /// Lowers an `ObjectMatches` condition `a` (kicker and counter look-back

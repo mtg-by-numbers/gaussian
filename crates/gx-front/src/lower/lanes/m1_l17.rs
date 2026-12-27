@@ -17,21 +17,17 @@
 //! - Controlling the artifact of the highest mana value (a tie counts): a
 //!   controls reading (`flow::controls`) of at least one `Extreme` of a set lowers to
 //!   [`Cond::HighestAmong`] (the highest only, never the lowest).
-//! - An activation limit of a life total at least N above its starting
-//!   value: the activation condition lowers to
-//!   [`ActCond::LifeAtLeastAboveStart`] through the `limits` hook.
 //!
 //! - "if you're the monarch": a `PlayerState` of `Monarch` for the controller
 //!   lowers to [`Cond::Monarch`], read inside a routine branch by a `GET` of
-//!   `prop::MONARCH` (CR 726.2, 726.3, 608.2c). Another player, or the
-//!   controller of the source's host (`m1_z4`'s static condition), is not
-//!   this shape.
+//!   `prop::MONARCH` (CR 726.2, 726.3, 608.2c). Another player is
+//!   not this shape; the controller of a static's host is `statics::cond`'s.
 
 use super::super::filter::{comparison, number, player_ref, relation_of, set};
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::{Refusal, args, empty, kind, null, shape};
-use gx_ir::ability::{Ability, ActCond, Limits, Step};
+use crate::lower::{Refusal, args, kind, shape};
+use gx_ir::ability::{Ability, Step};
 use gx_ir::arith::{Expr, History};
 use gx_ir::effect::Counter;
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
@@ -50,9 +46,7 @@ pub const KINDS: &[&str] = &[
 /// and its `None` leaves today's lowering and refusal.
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
-    limits: Some(limits),
     number: Some(opponents_with_more),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -61,7 +55,7 @@ fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
 }
 
 /// `v` with every player bound by loop `b` read as the ability's controller.
-fn unbound(v: &Value, b: i64) -> Value {
+pub(in crate::lower) fn unbound(v: &Value, b: i64) -> Value {
     if kind(v) == Some("Bound") && args(v).int() == Some(b) {
         return Value::Obj(vec![(
             "kind".to_owned(),
@@ -319,27 +313,6 @@ fn controlled(f: &Filter) -> bool {
     }
 }
 
-/// If `c` is an `ExistsPlayer` over the controller's opponents comparing a
-/// bound player's `CountCounters`, lowers it to `Cond::OpponentCounters`
-/// (CR 122.1f, 102.2; corrupted).
-pub(crate) fn opponent_counters_exists(c: &Value) -> Option<Result<Cond, Refusal>> {
-    if kind(c) != Some("ExistsPlayer") {
-        return None;
-    }
-    let a = args(c);
-    if !opponents(field(a, "players")) {
-        return None;
-    }
-    let cond = field(a, "condition");
-    if bound_poisoned(field(a, "binding"), cond) {
-        return Some(Ok(Cond::OpponentCounters(Counter::Poison, Cmp::Ge, Num::Fixed(1))));
-    }
-    if kind(cond) != Some("Compare") || kind(field(args(cond), "left")) != Some("CountCounters") {
-        return None;
-    }
-    Some(opponent_counters(field(a, "binding"), cond))
-}
-
 /// Compares a bound opponent's seat counter count (`CountCounters` on
 /// `Players(One(Bound(b)))`) against a number that does not mention `b`.
 fn opponent_counters(binding: &Value, cond: &Value) -> Result<Cond, Refusal> {
@@ -378,67 +351,6 @@ fn opponent_counters(binding: &Value, cond: &Value) -> Result<Cond, Refusal> {
         return Err(shape("exists player condition"));
     }
     Ok(Cond::OpponentCounters(k, op, number(right)?))
-}
-
-/// Exempts the parser kinds of supported `PlayerState` tests inside an ability
-/// that holds them, and `PlayerSet::Matching`/`Intersection` when
-/// [`rewrite_body_counts`] rewrites the ability.
-fn exempt(a: &Value, k: &str) -> bool {
-    const STATES: [(&str, bool); 9] = [
-        ("Monarch", true),
-        ("Poisoned", false),
-        ("InTheirMainPhase", false),
-        ("MaxSpeed", false),
-        ("CitysBlessing", false),
-        ("CommittedCrime", false),
-        ("Descended", false),
-        ("CompletedDungeon", false),
-        ("FullParty", false),
-    ];
-    if super::dungeon::exempt_completed(a, k) {
-        return true;
-    }
-    if k == "Condition::PlayerState" {
-        return STATES.iter().any(|&(s, you)| has_state_test(a, s, you));
-    }
-    if let Some(s) = k.strip_prefix("PlayerState::") {
-        return STATES.iter().any(|&(name, you)| name == s && has_state_test(a, name, you));
-    }
-    matches!(k, "PlayerSet::Matching" | "PlayerSet::Intersection")
-        && rewrite_body_counts(a).is_some()
-}
-
-/// Whether `v` holds a `PlayerState` node for `state` whose player satisfies
-/// the exemption rule (controller-only when `you_only`, else any `player_ref`).
-fn has_state_test(v: &Value, state: &str, you_only: bool) -> bool {
-    if raw_kind(v) == Some("PlayerState")
-        && let Some(a) = raw(v, "args")
-        && raw(a, "state").and_then(Value::str) == Some(state)
-        && let Some(p) = raw(a, "player")
-        && if you_only {
-            raw_kind(p) == Some("AbilityController")
-        } else {
-            player_ref_ok_raw(p)
-        }
-    {
-        return true;
-    }
-    match v {
-        Value::Arr(xs) => xs.iter().any(|x| has_state_test(x, state, you_only)),
-        Value::Obj(m) => m.iter().any(|(_, x)| has_state_test(x, state, you_only)),
-        _ => false,
-    }
-}
-
-/// Checks whether `p` is accepted by `player_ref` without crediting reads.
-fn player_ref_ok_raw(p: &Value) -> bool {
-    match raw_kind(p) {
-        Some("AbilityController" | "EventSubject" | "Opponent") => true,
-        Some("Target") => raw(p, "args").is_some_and(|a| raw(a, "slot").is_some()),
-        Some("Bound") => raw(p, "args").and_then(Value::int).is_some(),
-        Some("ControllerOf" | "OwnerOf" | "DefendingPlayerOf") => raw(p, "args").is_some(),
-        _ => false,
-    }
 }
 
 /// A condition `c` of kind `PlayerState` (CR 726.2, 702.131c, 702.179e,
@@ -489,6 +401,11 @@ pub fn player_state(c: &Value) -> Option<Result<Cond, Refusal>> {
                 Cmp::Ge,
                 Num::Fixed(1),
             )),
+            // CR 503.1: it is the upkeep step of that player's turn.
+            (p, Some("InTheirUpkeep")) => Ok(Cond::All(vec![
+                Cond::ActivePlayerIs(p),
+                Cond::DuringStep(Step::Upkeep),
+            ])),
             // CR 505.1: it is that player's turn and a main phase.
             (p, Some("InTheirMainPhase")) => Ok(Cond::All(vec![
                 Cond::ActivePlayerIs(p),
@@ -561,27 +478,9 @@ fn opponents_with_more(v: &Value) -> Answer<Num> {
     })
 }
 
-/// `a` names the controller and the descended state (CR 700.11).
-pub(crate) fn is_descended_you(a: &Value) -> bool {
-    field(a, "state").str() == Some("Descended")
-        && kind(field(a, "player")) == Some("AbilityController")
-}
-
 /// `a` names the controller and max speed (`speed >= 4`, CR 702.178a, 702.179e).
 pub(crate) fn is_max_speed_you(a: &Value) -> bool {
     field(a, "state").str() == Some("MaxSpeed")
-        && kind(field(a, "player")) == Some("AbilityController")
-}
-
-/// `a` names the controller and the city's blessing (CR 702.131c).
-pub(crate) fn is_blessed_you(a: &Value) -> bool {
-    field(a, "state").str() == Some("CitysBlessing")
-        && kind(field(a, "player")) == Some("AbilityController")
-}
-
-/// `a` names the controller and "has committed a crime this turn" (CR 700.13).
-pub(crate) fn is_committed_crime_you(a: &Value) -> bool {
-    field(a, "state").str() == Some("CommittedCrime")
         && kind(field(a, "player")) == Some("AbilityController")
 }
 
@@ -934,46 +833,4 @@ fn rewrite_body_counts(a: &Value) -> Option<Value> {
     }
     let aa = raw(a, "args")?;
     changed.then(|| mk_node(k, set_field(aa, "body", mk_obj(&[("instructions", Value::Arr(out))])).unwrap()))
-}
-
-/// An activated ability's limits when the condition is "your life total is at
-/// least N greater than your starting life total" (CR 602.5b, 903.7); every
-/// other limits node is the next lane's.
-fn limits(l: &Value) -> Answer<Limits> {
-    let c = field(l, "condition");
-    let a = args(c);
-    let t = args(field(a, "test"));
-    let sum = field(t, "value");
-    let you = |p: &Value| kind(p) == Some("AbilityController");
-    let life = kind(field(a, "left")) == Some("PlayerNumber")
-        && field(args(field(a, "left")), "number").str() == Some("Life")
-        && you(field(args(field(a, "left")), "player"));
-    let [start, n] = args(sum).arr()? else {
-        return None;
-    };
-    if !(life
-        && kind(c) == Some("Compare")
-        && kind(sum) == Some("Add")
-        && kind(start) == Some("StartingLife")
-        && you(args(start))
-        && field(t, "comparison").str() == Some("GreaterOrEqual"))
-    {
-        return None;
-    }
-    let n = (kind(n) == Some("Constant"))
-        .then(|| args(n).int())
-        .flatten()
-        .and_then(|n| u8::try_from(n).ok());
-    let once = crate::lower::activators::once(l).ok()?;
-    let plain = null(l.get("activators")) && null(l.get("keyword")) && empty(l.get("modifiers"));
-    Some(match n {
-        Some(n) if n >= 1 && plain => Ok(Limits {
-            sorcery: matches!(l.get("sorcery"), Some(Value::Bool(true))),
-            once_each_turn: matches!(l.get("once_each_turn"), Some(Value::Bool(true))),
-            cond: Some(ActCond::LifeAtLeastAboveStart(n)),
-            once,
-            ..Limits::default()
-        }),
-        _ => Err(shape("activation limits")),
-    })
 }

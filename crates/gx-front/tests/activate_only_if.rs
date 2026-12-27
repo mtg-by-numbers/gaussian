@@ -71,22 +71,22 @@ fn a_count_condition_lowers_to_a_subtype_and_a_count() {
     assert_eq!(limits(c).cond, Some(want));
 }
 
-/// A condition the engine leg cannot test refuses `shape:activation limits`.
+/// A condition the engine leg cannot test refuses by name.
 #[test]
 fn an_unsupported_condition_refuses() {
-    for c in [
-        r#"{"kind":"YourTurn"}"#,
+    for (c, why) in [
+        (r#"{"kind":"YourTurn"}"#, "Condition::YourTurn"),
         // Not the ability's controller.
-        r#"{"kind":"Compare","args":{"left":{"kind":"CountObjects","args":{"kind":"Zone","args":{"scope":{"Players":{"zone":"Battlefield","players":{"kind":"One","args":{"kind":"One","args":{"kind":"You"}}}}},"kind":"Permanent","filter":{"kind":"CardType","args":"Creature"}}}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":1}}}}}"#,
+        (r#"{"kind":"Compare","args":{"left":{"kind":"CountObjects","args":{"kind":"Zone","args":{"scope":{"Players":{"zone":"Battlefield","players":{"kind":"One","args":{"kind":"One","args":{"kind":"You"}}}}},"kind":"Permanent","filter":{"kind":"CardType","args":"Creature"}}}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":1}}}}}"#, "shape:controls player"),
         // Out of the 1..=255 range.
-        r#"{"kind":"Compare","args":{"left":{"kind":"CountObjects","args":{"kind":"Zone","args":{"scope":{"Players":{"zone":"Battlefield","players":{"kind":"One","args":{"kind":"AbilityController"}}}},"kind":"Permanent","filter":{"kind":"CardType","args":"Creature"}}}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":0}}}}}"#,
-        r#"{"kind":"Compare","args":{"left":{"kind":"CountObjects","args":{"kind":"Zone","args":{"scope":{"Players":{"zone":"Battlefield","players":{"kind":"One","args":{"kind":"AbilityController"}}}},"kind":"Permanent","filter":{"kind":"CardType","args":"Creature"}}}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":300}}}}}"#,
+        (r#"{"kind":"Compare","args":{"left":{"kind":"CountObjects","args":{"kind":"Zone","args":{"scope":{"Players":{"zone":"Battlefield","players":{"kind":"One","args":{"kind":"AbilityController"}}}},"kind":"Permanent","filter":{"kind":"CardType","args":"Creature"}}}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":0}}}}}"#, "shape:activation limits"),
+        (r#"{"kind":"Compare","args":{"left":{"kind":"CountObjects","args":{"kind":"Zone","args":{"scope":{"Players":{"zone":"Battlefield","players":{"kind":"One","args":{"kind":"AbilityController"}}}},"kind":"Permanent","filter":{"kind":"CardType","args":"Creature"}}}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":300}}}}}"#, "shape:activation limits"),
         // A leaf the leg does not test.
-        r#"{"kind":"Compare","args":{"left":{"kind":"CountObjects","args":{"kind":"Zone","args":{"scope":{"Players":{"zone":"Battlefield","players":{"kind":"One","args":{"kind":"AbilityController"}}}},"kind":"Permanent","filter":{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},{"kind":"Tapped"}]}}}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":1}}}}}"#,
+        (r#"{"kind":"Compare","args":{"left":{"kind":"CountObjects","args":{"kind":"Zone","args":{"scope":{"Players":{"zone":"Battlefield","players":{"kind":"One","args":{"kind":"AbilityController"}}}},"kind":"Permanent","filter":{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},{"kind":"Tapped"}]}}}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":1}}}}}"#, "shape:activation limits"),
     ] {
         assert_eq!(
             lower(c).map(|a| format!("{a:?}")),
-            Err("shape:activation limits".to_owned()),
+            Err(why.to_owned()),
             "{c}"
         );
     }
@@ -398,7 +398,7 @@ fn an_unkept_tally_or_count_refuses() {
     for (c, why) in [
         (
             history_cond(DISCARD, "Occurrences", "GreaterOrEqual", 1),
-            "shape:activation limits",
+            "Expr::EventHistory",
         ),
         (
             history_cond(GAINED, "Occurrences", "GreaterOrEqual", 2),
@@ -406,7 +406,7 @@ fn an_unkept_tally_or_count_refuses() {
         ),
         (
             history_cond(DIED, "Occurrences", "GreaterOrEqual", 300),
-            "shape:history count",
+            "shape:activation limits",
         ),
     ] {
         assert_eq!(lower(&c).err().as_deref(), Some(why), "{c}");

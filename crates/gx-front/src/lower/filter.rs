@@ -357,6 +357,8 @@ pub fn player_set(v: &Value) -> Result<PlayerSet, Refusal> {
             .map(|s| PlayerSet::One(PlayerRef::Target(s)))
             .ok_or_else(|| shape("player targets")),
         Some("Intersection") => opponents_except(args(v)),
+        // CR 102.3: in a free-for-all game a player's team is that player.
+        Some("Matching") if your_team(v) => Ok(PlayerSet::One(PlayerRef::You)),
         Some("Union") => {
             let mut sets = Vec::new();
             player_set_list(v, &mut sets)?;
@@ -367,6 +369,20 @@ pub fn player_set(v: &Value) -> Result<PlayerSet, Refusal> {
         }
         _ => refuse("PlayerSet", v),
     }
+}
+
+/// Whether `v` is "your team": the players on one team with the ability's controller.
+pub(super) fn your_team(v: &Value) -> bool {
+    let (m, c) = (args(v), args(v).get("condition").unwrap_or(&Value::Null));
+    let candidate = |p: &Value| {
+        kind(p) == Some("Bound")
+            && args(p).int().is_some()
+            && args(p).int() == m.get("binding").and_then(Value::int)
+    };
+    kind(v) == Some("Matching")
+        && kind(c) == Some("SameTeam")
+        && args(c).get("player").is_some_and(candidate)
+        && args(c).get("other").and_then(kind) == Some("AbilityController")
 }
 
 /// "Each opponent other than <player>" (CR 102.3, 603.2): the intersection

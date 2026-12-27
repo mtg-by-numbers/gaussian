@@ -419,7 +419,7 @@ fn equip(x: &Value) -> Result<Keyword, Refusal> {
     if t.kind != TargetKind::Object(Zone::Battlefield) {
         return Err(refused());
     }
-    let (l, red) = super::lanes::m1_t2::activated_limits(x.get("limits"))?;
+    let (l, red) = super::activators::limits(x.get("limits"))?;
     paid.parts.extend(red);
     let sorcery = l
         == Limits {

@@ -18,8 +18,8 @@
 //! the index in an `after` member. The `effect` hook reads the member; a trigger
 //! without one (no such earlier instruction, an instruction that lowers to more
 //! than one effect, a trigger inside another reflexive trigger's body) refuses
-//! `shape:reflexive index`, and a condition on the trigger refuses
-//! `shape:reflexive condition`.
+//! `shape:reflexive index`. A condition on the trigger is read by `flow::condition` and lowers
+//! to an `Effect::If` around the one trigger ([`reflexive`]).
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
@@ -29,9 +29,10 @@ use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::{announcement, body};
 use crate::lower::results;
-use crate::lower::{Refusal, args, kind, null, shape};
+use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Body, Effect, TargetCount, TargetRead};
+use gx_ir::flow::Cond;
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
 pub const KINDS: &[&str] = &["Operation::ReflexiveTrigger"];
@@ -174,9 +175,34 @@ fn reflexive_read_spread(ann: &Value) -> Option<(Value, usize, u8, u8)> {
 /// CR 603.12: the controller's trigger, with its own targets, after the
 /// instruction `after` was performed.
 fn reflexive(a: &Value) -> Result<Effect, Refusal> {
-    if !null(a.get("condition")) {
-        return Err(shape("reflexive condition"));
+    let c = a.get("condition").unwrap_or(&Value::Null);
+    if c.is_null() {
+        return trigger(a);
     }
+    let cond = crate::lower::flow::condition(c)?;
+    let mut then = trigger(a)?;
+    // CR 603.4: "when you do, if ..." is asked again as the trigger resolves; what was
+    // done "this way" is part of what the trigger waits for and is asked once.
+    if !super::m1_thisway::names_result(c)
+        && let Effect::Reflexive { body, .. } = &mut then
+    {
+        let effects = core::mem::take(&mut body.effects);
+        body.effects = vec![asked(cond.clone(), effects)];
+    }
+    Ok(asked(cond, vec![then]))
+}
+
+/// `then` when `cond` holds, and nothing otherwise.
+fn asked(cond: Cond, then: Vec<Effect>) -> Effect {
+    Effect::If {
+        cond,
+        then,
+        otherwise: vec![],
+    }
+}
+
+/// The trigger of `a` without its condition.
+fn trigger(a: &Value) -> Result<Effect, Refusal> {
     let after = a
         .get(AFTER)
         .and_then(Value::int)

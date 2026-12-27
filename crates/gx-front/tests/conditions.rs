@@ -209,14 +209,20 @@ fn the_activation_condition_over_the_starting_life_lowers() {
     assert!(limits.sorcery);
 }
 
-/// CR 602.5b: another comparison (more than 7, not at least) is a different
-/// restriction, and stays refused.
+/// CR 602.5b, 119.1: life is a whole number, so more than 7 over the start is at least 8 over it;
+/// "at most" stays refused.
 #[test]
-fn another_comparison_against_the_starting_life_refuses() {
+fn a_strict_comparison_against_the_starting_life_asks_one_more() {
     let Some(r) = judge(&creature(&activated(&start_cond("Greater")))) else {
         return;
     };
-    assert!(r.is_err());
+    let l = r.expect("the face lowers through the census");
+    let Ability::Activated { limits, .. } = &l.card.abilities[0] else {
+        panic!("not an activated ability");
+    };
+    assert_eq!(limits.cond, Some(ActCond::LifeAtLeastAboveStart(8)));
+    let less = judge(&creature(&activated(&start_cond("LessOrEqual"))));
+    assert!(less.expect("the release is there").is_err());
 }
 
 const MONARCH_YOU: &str =

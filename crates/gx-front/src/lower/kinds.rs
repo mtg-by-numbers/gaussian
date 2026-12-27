@@ -461,6 +461,12 @@ pub const LOWERED: &[&str] = &[
     "MovementDestination::Exile",
     "MovementDestination::Library",
     "LibraryChooser::Owners",
+    // An activated ability's limits and the change of its cost (CR 602.5, 601.2f): `activators`,
+    // which refuses every other keyword and modifier by shape.
+    "ActivationRule::Cost",
+    "ActivationRule::MaxPerTurn",
+    "Change::ActivationRule",
+    "ActivatedKeyword::Forecast",
     // fam-state-condition: `lower::transform::state`.
     "ObjectState::Monstrous",
     "ObjectState::Renowned",
@@ -473,6 +479,32 @@ pub const LOWERED: &[&str] = &[
     "ObjectState::HasX",
     "ObjectState::HasAdventure",
     "ObjectState::Suspended",
+    // `flow::condition` reads a player's state and refuses any other by name.
+    "Condition::PlayerState",
+    "PlayerState::Monarch",
+    "PlayerState::Poisoned",
+    "PlayerState::InTheirMainPhase",
+    "PlayerState::InTheirUpkeep",
+    "PlayerState::MaxSpeed",
+    "PlayerState::CitysBlessing",
+    "PlayerState::CommittedCrime",
+    "PlayerState::Descended",
+    "PlayerState::CompletedDungeon",
+    "PlayerState::FullParty",
+    "PlayerState::BeingAttacked",
+    "NumberTest::AnyOf",
+    // `filter::your_team` reads it; anywhere else it is no condition of `flow::condition`.
+    "Condition::SameTeam",
+    // `library::bf_state` reads how a card enters and refuses the rest `shape:arrival`.
+    "BattlefieldState::AttachedTo",
+    "BattlefieldState::Attacking",
+    // The put that takes the pick reads what it says of the destination.
+    "SelectionConstraint::CanMoveTo",
+    "TurnWindow::Combat",
+    "TurnWindow::BeforeBlockersDeclared",
+    "TurnWindow::BeforeCombatDamage",
+    "TurnWindow::BeforeAttackersDeclared",
+    "TurnWindow::AfterBlockersDeclared",
     // fam-objects
     "ObjectSet::Take",
     "SequenceEnd::Top",

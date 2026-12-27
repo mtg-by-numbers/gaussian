@@ -1,0 +1,577 @@
+//! `gx-front::lower::act_cond`: "activate only if ..." (CR 602.5b) as an [`ActCond`]. The
+//! condition is read by `flow::condition`, as one of an effect or a trigger is; this module says
+//! which of those the activation's requirement leg can hold, and refuses the others
+//! `shape:activation limits`. It reads no node of the card itself.
+//!
+//! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
+
+use super::{Refusal, args, kind, shape};
+use crate::json::Value;
+use gx_ir::ability::{ActCond, Step};
+use gx_ir::arith::{DistinctProp, Expr, History, WatchEdge};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
+use gx_ir::flow::{Cond, Measure};
+use gx_ir::value::{Cmp, Value as Num};
+
+fn refuse() -> Refusal {
+    shape("activation limits")
+}
+
+/// The condition `c` of an activation.
+pub(super) fn cond(c: &Value) -> Result<ActCond, Refusal> {
+    // CR 506.8: a window of the combat phase is a cast's and an activation's alike.
+    if let Some(w) = super::casting::when::window(c) {
+        return Ok(ActCond::CombatWindow(w));
+    }
+    if let Some(n) = super::statics::over_start(c).filter(|n| *n >= 1) {
+        return Ok(ActCond::LifeAtLeastAboveStart(n));
+    }
+    of(super::flow::condition(c)?)
+}
+
+/// "An opponent controls K or more X" (CR 102.2) as the reduction's leg tests it: K and X.
+pub(super) fn opponent_controls(c: &Value) -> Option<(u8, Filter)> {
+    let a = args(c);
+    let players = a.get("players")?;
+    if kind(c) != Some("ExistsPlayer")
+        || kind(players) != Some("OpponentsOf")
+        || kind(args(players)) != Some("AbilityController")
+    {
+        return None;
+    }
+    let whole = a.get("condition")?;
+    let read = super::lanes::m1_l17::unbound(whole, a.get("binding")?.int()?);
+    let since = crate::fields::mark();
+    let lowered = cond(&read).ok()?;
+    // #3536: what the test read in the copy is the card's condition, read.
+    crate::fields::read_rewritten(since, whole, &read);
+    match lowered {
+        ActCond::Controls { n, filter } => Some((n, filter)),
+        _ => None,
+    }
+}
+
+/// Whether the leg of `c` reads the source's controller, whom another player's activation (CR
+/// 602.2) is not.
+pub(super) fn activators_own(c: &ActCond) -> bool {
+    names_source(c)
+        || matches!(
+            c,
+            ActCond::SourceMatches(_)
+                | ActCond::TurnHistory { .. }
+                | ActCond::Watched { .. }
+                | ActCond::TotalPower { .. }
+                | ActCond::DifferentPowers { .. }
+                | ActCond::YardWhere { .. }
+                | ActCond::YardTypes(_)
+                | ActCond::Opponent(_)
+                | ActCond::DifferentAmong { .. }
+                | ActCond::YardAndBoard { .. }
+                | ActCond::AllOf(_)
+                | ActCond::Not(_)
+                | ActCond::ExileOwned(_)
+                | ActCond::MaxPerTurnCount(_)
+                | ActCond::LifeAtLeastAboveStart(_)
+        )
+}
+
+/// The lowered condition `c` as the leg's.
+fn of(c: Cond) -> Result<ActCond, Refusal> {
+    let you = Cond::ActivePlayerIs(PlayerRef::You);
+    Ok(match c {
+        Cond::ActivePlayerIs(PlayerRef::You) => ActCond::YourTurn,
+        // CR 503.1: your upkeep is the upkeep step of your turn.
+        Cond::All(v) if v[..] == [you.clone(), Cond::DuringStep(Step::Upkeep)] => {
+            ActCond::YourUpkeep
+        }
+        Cond::All(v) if v.len() >= 2 => {
+            let all = v.into_iter().map(of).collect::<Result<Vec<_>, _>>()?;
+            if all
+                .iter()
+                .any(|c| matches!(c, ActCond::AllOf(_) | ActCond::CouldProduce(_)))
+            {
+                return Err(refuse());
+            }
+            ActCond::AllOf(all)
+        }
+        Cond::Any(v) if v.len() >= 2 => any_of(v)?,
+        // CR 102.1, 102.3: an opponent is the active player.
+        Cond::Not(x) if *x == you => ActCond::Opponent(Cond::Not(x)),
+        Cond::Not(x) => match of(*x)? {
+            inner @ (ActCond::Controls { n: 1.., .. }
+            | ActCond::CardsIn {
+                n: 1..,
+                exact: false,
+                ..
+            }) => ActCond::Not(Box::new(inner)),
+            _ => return Err(refuse()),
+        },
+        Cond::Is(ObjRef::Source, f) => ActCond::SourceMatches(counted_with(f, source_leaf)?),
+        Cond::Is(ObjRef::AttachedToSource, f) => host(f)?,
+        Cond::Compare(left, cmp, Num::Fixed(v)) => compare(left, cmp, v)?,
+        c => opponent(c)?,
+    })
+}
+
+/// A number compared with the constant `v`.
+fn compare(left: Num, cmp: Cmp, v: i32) -> Result<ActCond, Refusal> {
+    let e = match left {
+        Num::Count(set) => return counts(*set, cmp, v),
+        Num::Expr(e) => *e,
+        _ => return Err(refuse()),
+    };
+    // CR 508.1a, 508.4: every attacker is a creature, so the creatures the activator attacked
+    // with are the attackers they declared.
+    let e = match e {
+        Expr::Watched {
+            edge: WatchEdge::Attacked,
+            filter,
+        } if *filter == Filter::Type(CardType::Creature) => {
+            Expr::TurnHistory(PlayerSet::One(PlayerRef::You), History::Attacked)
+        }
+        e => e,
+    };
+    if let Expr::TurnHistory(who, history) = e {
+        let n = u8::try_from(v).map_err(|_| refuse())?;
+        return Ok(ActCond::TurnHistory {
+            who,
+            history,
+            cmp,
+            n,
+        });
+    }
+    let watched = match &e {
+        Expr::Watched { edge, filter } => Some((PlayerSet::One(PlayerRef::You), edge, filter)),
+        Expr::WatchedBy { who, edge, filter } => Some((*who, edge, filter)),
+        _ => None,
+    };
+    if let Some((who, edge, filter)) = watched {
+        let n = u8::try_from(v).map_err(|_| refuse())?;
+        let (edge, filter) = (*edge, filter.clone());
+        return Ok(ActCond::Watched {
+            who,
+            edge,
+            filter,
+            cmp,
+            n,
+        });
+    }
+    let n = || u8::try_from(v).ok().filter(|n| *n >= 1).ok_or_else(refuse);
+    if let Expr::Distinct(set, prop @ (DistinctProp::Names | DistinctProp::Colours)) = e {
+        // CR 105.2: there are five colours.
+        if cmp != Cmp::Ge && !(prop == DistinctProp::Colours && cmp == Cmp::Eq && v == 5) {
+            return Err(refuse());
+        }
+        let filter = yours(set)?;
+        return Ok(ActCond::DifferentAmong {
+            prop,
+            n: n()?,
+            filter,
+        });
+    }
+    if cmp != Cmp::Ge {
+        return Err(refuse());
+    }
+    Ok(match e {
+        Expr::Life(PlayerRef::You) if v >= 1 => {
+            ActCond::LifeAtLeast(u16::try_from(v).map_err(|_| refuse())?)
+        }
+        Expr::Sum(Prop::Power, set) if v >= 1 => ActCond::TotalPower {
+            n: u16::try_from(v).map_err(|_| refuse())?,
+            filter: yours(set)?,
+        },
+        Expr::Distinct(set, DistinctProp::Powers) => ActCond::DifferentPowers {
+            n: n()?,
+            filter: yours(set)?,
+        },
+        // CR 205.2a, 404.1: the card types among every card of the activator's graveyard.
+        Expr::Distinct(set, DistinctProp::CardTypes) => match own_cards(set)? {
+            (Zone::Graveyard, Filter::Any) => ActCond::YardTypes(n()?),
+            _ => return Err(refuse()),
+        },
+        // CR 201.2: the largest group of one name.
+        Expr::LargestOfOneName(set) => ActCond::SharedName {
+            n: n()?,
+            filter: yours(set)?,
+        },
+        Expr::Add(Num::Count(a), Num::Count(b)) => both_zones(*a, *b, n()?)?,
+        _ => return Err(refuse()),
+    })
+}
+
+/// The cards of the activator's own hand or graveyard `set` counts: its zone and filter.
+fn own_cards(set: ObjSet) -> Result<(Zone, Filter), Refusal> {
+    let mine = Some(PlayerSet::One(PlayerRef::You));
+    match set {
+        ObjSet::Zone {
+            zone: zone @ (Zone::Hand | Zone::Graveyard),
+            players,
+            filter,
+        } if players == mine => Ok((zone, cards(filter))),
+        _ => Err(refuse()),
+    }
+}
+
+/// `f` of a set of cards without its "card" leaf, which the set says already.
+pub(super) fn cards(f: Filter) -> Filter {
+    let mut leaves = Vec::new();
+    flatten(f, &mut leaves);
+    leaves.retain(|x| !matches!(x, Filter::Card | Filter::Any));
+    match leaves.len() {
+        0 => Filter::Any,
+        1 => leaves.remove(0),
+        _ => Filter::AllOf(leaves),
+    }
+}
+
+/// The number of objects in `set` compared with `v`.
+fn counts(set: ObjSet, cmp: Cmp, v: i32) -> Result<ActCond, Refusal> {
+    // "At most `v`" is not `v + 1` or more (CR 402.1).
+    let (k, less) = match cmp {
+        Cmp::Le => (v.checked_add(1).ok_or_else(refuse)?, true),
+        Cmp::Lt => (v, true),
+        _ => (v, false),
+    };
+    let n = u8::try_from(k).map_err(|_| refuse())?;
+    let positive = |n: u8| (n >= 1).then_some(n).ok_or_else(refuse);
+    let battlefield = matches!(
+        &set,
+        ObjSet::Zone {
+            zone: Zone::Battlefield,
+            ..
+        }
+    );
+    let c = match set {
+        _ if battlefield && matches!(cmp, Cmp::Ge | Cmp::Le | Cmp::Lt) => ActCond::Controls {
+            n: positive(n)?,
+            filter: yours(set)?,
+        },
+        ObjSet::Zone {
+            zone: Zone::Exile,
+            players: None,
+            filter,
+        } if cmp == Cmp::Ge && cards(filter.clone()) == Filter::Owner(Relation::You) => {
+            ActCond::ExileOwned(positive(n)?)
+        }
+        set => match (own_cards(set)?, cmp) {
+            ((zone, Filter::Any), Cmp::Eq) => ActCond::CardsIn {
+                zone,
+                n,
+                exact: true,
+            },
+            ((zone, Filter::Any), Cmp::Ge | Cmp::Le | Cmp::Lt) => ActCond::CardsIn {
+                zone,
+                n: positive(n)?,
+                exact: false,
+            },
+            ((Zone::Graveyard, f), Cmp::Ge) => ActCond::YardWhere {
+                n: positive(n)?,
+                filter: counted(f)?,
+            },
+            _ => return Err(refuse()),
+        },
+    };
+    Ok(if less { ActCond::Not(Box::new(c)) } else { c })
+}
+
+/// One of two conditions (CR 602.5b) as one count: a card of the activator's graveyard or a
+/// permanent of theirs that passes one filter ([`ActCond::YardAndBoard`]), or arms that each ask for one of the activator's permanents or
+/// test the source, which is one of them.
+fn any_of(v: Vec<Cond>) -> Result<ActCond, Refusal> {
+    let mut arms = v.into_iter().map(of).collect::<Result<Vec<_>, _>>()?;
+    if let [
+        ActCond::YardWhere { n: 1, filter: a },
+        ActCond::Controls { n: 1, filter: b },
+    ]
+    | [
+        ActCond::Controls { n: 1, filter: b },
+        ActCond::YardWhere { n: 1, filter: a },
+    ] = &arms[..]
+    {
+        let one = (a == b).then(|| ActCond::YardAndBoard {
+            n: 1,
+            filter: b.clone(),
+        });
+        return one.ok_or_else(refuse);
+    }
+    let union = arms.drain(..).map(|arm| match arm {
+        ActCond::Controls { n: 1, filter } => Ok(filter),
+        ActCond::SourceMatches(f) => {
+            only_testable(&f, |_| false)?;
+            Ok(Filter::AllOf(vec![Filter::SameObject(ObjRef::Source), f]))
+        }
+        _ => Err(refuse()),
+    });
+    Ok(ActCond::Controls {
+        n: 1,
+        filter: Filter::AnyOf(union.collect::<Result<_, _>>()?),
+    })
+}
+
+/// The filter of the activator's own permanents in `set`, which must name them; `Any` when
+/// it names nothing else.
+pub(super) fn yours(set: ObjSet) -> Result<Filter, Refusal> {
+    let ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter,
+    } = set
+    else {
+        return Err(refuse());
+    };
+    let mut leaves = Vec::new();
+    flatten(filter, &mut leaves);
+    if !leaves.contains(&Filter::Controller(Relation::You)) {
+        return Err(refuse());
+    }
+    leaves.retain(|x| {
+        !matches!(
+            x,
+            Filter::Controller(Relation::You) | Filter::Permanent | Filter::Any
+        )
+    });
+    if leaves.is_empty() {
+        return Ok(Filter::Any);
+    }
+    counted(Filter::AllOf(leaves))
+}
+
+/// The activator's permanents passing a filter plus their graveyard's cards passing it, at
+/// least `n` (CR 404.1). "Other" names the source, which is on the battlefield: the graveyard's
+/// cards pass it whatever they are.
+fn both_zones(a: ObjSet, b: ObjSet, n: u8) -> Result<ActCond, Refusal> {
+    let on = |s: &ObjSet| {
+        matches!(
+            s,
+            ObjSet::Zone {
+                zone: Zone::Battlefield,
+                ..
+            }
+        )
+    };
+    let (board, yard) = if on(&a) { (a, b) } else { (b, a) };
+    let (Zone::Graveyard, yard) = own_cards(yard)? else {
+        return Err(refuse());
+    };
+    let (filter, yard) = (yours(board)?, counted(yard)?);
+    let other = Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)));
+    let mut leaves = Vec::new();
+    flatten(filter.clone(), &mut leaves);
+    leaves.retain(|x| *x != other);
+    let same = filter == yard || counted(Filter::AllOf(leaves))? == yard;
+    same.then_some(ActCond::YardAndBoard { n, filter })
+        .ok_or_else(refuse)
+}
+
+/// A condition of the activator's opponents (CR 602.5b, 102.2), in the forms the opponent leg
+/// reads for each of them: N or more poison counters (CR 122.1f), a this-turn tally against a
+/// constant (CR 500.4), more permanents than the activator, and N or more cards in their
+/// graveyard (CR 404.1) or permanents they control passing a filter the count leg tests.
+fn opponent(c: Cond) -> Result<ActCond, Refusal> {
+    let n = |v: &Num| matches!(v, Num::Fixed(1..=255));
+    Ok(ActCond::Opponent(match c {
+        Cond::OpponentCounters(gx_ir::effect::Counter::Poison, Cmp::Ge, ref v) if n(v) => c,
+        Cond::OpponentHistory(_, _, Num::Fixed(0..=255)) => c,
+        Cond::OpponentHasMore(Measure::Count(f)) => {
+            Cond::OpponentHasMore(Measure::Count(opponent_more(f).ok_or_else(refuse)?))
+        }
+        Cond::OpponentCount(f, Cmp::Ge, v) if n(&v) => {
+            Cond::OpponentCount(opponent_set(f).ok_or_else(refuse)?, Cmp::Ge, v)
+        }
+        Cond::MaxSpeed(PlayerRef::You) => return Ok(ActCond::MaxSpeed),
+        _ => return Err(refuse()),
+    }))
+}
+
+/// An opponent count's filter (`Cond::OpponentCount`, read for the opponent
+/// as "you") in the one form the opponent leg compiles: every card of their
+/// graveyard, `AllOf[Zone(Graveyard), Owner(You)]`, or their permanents
+/// passing a filter [`counted`] accepts, `AllOf[Zone(Battlefield),
+/// Controller(You), f]`. `None` for any other set.
+fn opponent_set(f: Filter) -> Option<Filter> {
+    let mut leaves = Vec::new();
+    flatten(f, &mut leaves);
+    let has = |want: &Filter, l: &[Filter]| l.iter().any(|x| x == want);
+    let (owner, ctl) = (
+        Filter::Owner(Relation::You),
+        Filter::Controller(Relation::You),
+    );
+    let (yard, field) = (
+        Filter::Zone(Zone::Graveyard),
+        Filter::Zone(Zone::Battlefield),
+    );
+    if has(&yard, &leaves) && has(&owner, &leaves) && !has(&ctl, &leaves) {
+        leaves.retain(|x| ![&yard, &owner, &Filter::Any, &Filter::Card].contains(&x));
+        return leaves.is_empty().then(|| Filter::AllOf(vec![yard, owner]));
+    }
+    if !has(&field, &leaves) || !has(&ctl, &leaves) || has(&owner, &leaves) {
+        return None;
+    }
+    leaves.retain(|x| ![&field, &ctl, &Filter::Any].contains(&x));
+    let rest = counted(Filter::AllOf(leaves)).ok()?;
+    Some(Filter::AllOf(vec![field, ctl, rest]))
+}
+
+/// The filter of "an opponent controls more X than you" (`Measure::Count`,
+/// CR 109.5): the permanents a count leg tests, `AllOf[Zone(Battlefield),
+/// Controller(You), f]` with "you" read for each side in turn. `None` for any
+/// other set.
+fn opponent_more(f: Filter) -> Option<Filter> {
+    let mut leaves = Vec::new();
+    flatten(f, &mut leaves);
+    let (field, ctl) = (
+        Filter::Zone(Zone::Battlefield),
+        Filter::Controller(Relation::You),
+    );
+    if !leaves.contains(&field) || !leaves.contains(&ctl) {
+        return None;
+    }
+    leaves.retain(|x| ![&field, &ctl, &Filter::Permanent, &Filter::Any].contains(&x));
+    let other = |x: &Filter| {
+        matches!(
+            x,
+            Filter::Controller(_) | Filter::Owner(_) | Filter::Zone(_)
+        )
+    };
+    if leaves.is_empty() || leaves.iter().any(other) {
+        return None;
+    }
+    counted(Filter::AllOf(leaves)).ok()
+}
+
+/// The test of the permanent the source is attached to, `f` (CR 301.5,
+/// 303.4): "untapped" alone is [`ActCond::HostUntapped`]; other leaves a count
+/// tests ([`counted`]) are [`ActCond::HostMatches`], with "untapped" kept as
+/// `HostUntapped` beside it ([`ActCond::AllOf`]). A controller or owner leaf
+/// refuses: the host is tested whoever controls it.
+fn host(f: Filter) -> Result<ActCond, Refusal> {
+    let untapped = Filter::Not(Box::new(Filter::Tapped));
+    let mut leaves = Vec::new();
+    flatten(f, &mut leaves);
+    let all = leaves.len();
+    leaves.retain(|x| *x != untapped);
+    let tested = leaves.len() < all;
+    if leaves
+        .iter()
+        .any(|x| matches!(x, Filter::Controller(_) | Filter::Owner(_)))
+    {
+        return Err(refuse());
+    }
+    let m = match leaves.len() {
+        0 if tested => return Ok(ActCond::HostUntapped),
+        0 => return Err(refuse()),
+        _ => ActCond::HostMatches(counted(Filter::AllOf(leaves))?),
+    };
+    Ok(if tested {
+        ActCond::AllOf(vec![ActCond::HostUntapped, m])
+    } else {
+        m
+    })
+}
+
+/// Whether `c` is an [`any_of`] union with a source arm.
+fn names_source(c: &ActCond) -> bool {
+    let source = |f: &Filter| matches!(f, Filter::AllOf(v) if v.first() == Some(&Filter::SameObject(ObjRef::Source)));
+    matches!(c, ActCond::Controls { filter: Filter::AnyOf(v), .. } if v.iter().any(source))
+}
+
+/// The leaves the source's own test reads beyond a count's (CR 602.5b): a
+/// constant number of its counters of one kind (CR 122.1), whether it is
+/// attacking or blocking (CR 506.4), or a keyword it lacks (CR 702.1).
+fn source_leaf(x: &Filter) -> bool {
+    match x {
+        Filter::Counters {
+            value: Num::Fixed(_),
+            ..
+        }
+        | Filter::Attacking
+        | Filter::Blocking => true,
+        Filter::Not(inner) => matches!(**inner, Filter::Keyword(_)),
+        _ => false,
+    }
+}
+
+/// The leaves of the conjunction `f`, nested `AllOf`s opened.
+pub(super) fn flatten(f: Filter, out: &mut Vec<Filter>) {
+    match f {
+        Filter::AllOf(v) => v.into_iter().for_each(|x| flatten(x, out)),
+        x => out.push(x),
+    }
+}
+
+/// The filter the leg counts with: the controller and "permanent" leaves are
+/// the leg's own (it counts the activator's phased-in permanents), and the
+/// rest is only a card type, a subtype, a colour, a supertype (or its
+/// negation, "nonbasic") or a fixed power test, joined
+/// by `AllOf` or `AnyOf` (anything else the leg could not test).
+fn counted(f: Filter) -> Result<Filter, Refusal> {
+    counted_with(f, |_| false)
+}
+
+/// [`counted`], also taking the leaves `extra` accepts.
+fn counted_with(f: Filter, extra: fn(&Filter) -> bool) -> Result<Filter, Refusal> {
+    let f = match f {
+        Filter::AllOf(v) => {
+            let mut kept: Vec<Filter> = v
+                .into_iter()
+                .filter(|x| !matches!(x, Filter::Controller(Relation::You) | Filter::Permanent))
+                .collect();
+            match kept.len() {
+                1 => kept.pop().unwrap_or(Filter::Any),
+                _ => Filter::AllOf(kept),
+            }
+        }
+        other => other,
+    };
+    only_testable(&f, extra)?;
+    Ok(f)
+}
+
+/// Whether `f` holds only the leaves the `REQUIRES_CONTROL` and `REDUCE_IF`
+/// legs test, or those `extra` accepts.
+fn only_testable(f: &Filter, extra: fn(&Filter) -> bool) -> Result<(), Refusal> {
+    /// The leaves the leg tests; "another" is the source-exclusion atom
+    /// (CR 109.2), which the leg's filter carries.
+    fn leaf(x: &Filter) -> bool {
+        match x {
+            Filter::Type(_)
+            | Filter::Subtype(_)
+            | Filter::Colour(_)
+            | Filter::Supertype(_)
+            | Filter::Keyword(_)
+            | Filter::EnteredThisTurn
+            | Filter::WasDealtDamageThisTurn
+            | Filter::AttackedThisTurn
+            | Filter::DealtDamageThisTurn
+            | Filter::Compare(Prop::Power | Prop::Toughness, Cmp::Ge, Num::Fixed(_)) => true,
+            // CR 105.2c, 700.9, 506.4, 903.3, 108.3: the walk fills each fact.
+            Filter::Colourless | Filter::Modified | Filter::Attacking | Filter::Commander => true,
+            Filter::Owner(Relation::You) => true,
+            // "Nonbasic" is a negated supertype (CR 205.4, 109.2).
+            Filter::Not(inner) => {
+                matches!(
+                    **inner,
+                    Filter::SameObject(ObjRef::Source)
+                        | Filter::Supertype(_)
+                        | Filter::EnteredThisTurn
+                        | Filter::WasDealtDamageThisTurn
+                        | Filter::AttackedThisTurn
+                        | Filter::DealtDamageThisTurn
+                )
+            }
+            _ => false,
+        }
+    }
+    match f {
+        Filter::AllOf(v) | Filter::AnyOf(v) if !v.is_empty() => {
+            for x in v {
+                if !leaf(x) && !extra(x) {
+                    only_testable(x, extra)?;
+                }
+            }
+            Ok(())
+        }
+        x if leaf(x) || extra(x) => Ok(()),
+        _ => Err(shape("activation limits")),
+    }
+}

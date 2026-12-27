@@ -53,6 +53,7 @@ use std::cell::RefCell;
 
 mod cond;
 mod gate;
+pub(in crate::lower) use cond::over_start;
 pub(super) mod lose;
 mod object;
 mod tree;
@@ -615,6 +616,8 @@ pub fn conditional_list(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
 fn negate(c: StaticCond) -> StaticCond {
     match c {
         StaticCond::Not(inner) => *inner,
+        StaticCond::HostControllerIsMonarch => StaticCond::HostControllerNotMonarch,
+        StaticCond::HostControllerNotMonarch => StaticCond::HostControllerIsMonarch,
         other => StaticCond::Not(Box::new(other)),
     }
 }
