@@ -646,7 +646,6 @@ pub(crate) fn judge_as(
                 && !cast_filter::exempt(a, k)
                 && !cda::exempt(a, k)
                 && !costred::exempt(a, k)
-                && !lossactive::exempt(a, k)
                 && !token_may::exempt(a, k)
                 && !mech::kw3::cascade_given::exempt(a, k)
                 && !filter::paid_performed_exempt(a, k)

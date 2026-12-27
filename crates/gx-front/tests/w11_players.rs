@@ -182,7 +182,7 @@ fn an_affected_player_is_refused() {
     );
     let b = json(r#"{"kind":"Bound","args":3}"#);
     assert_eq!(players::player(&b), Some(Ok(PlayerRef::Bound(3))));
-    let other = json(r#"{"kind":"Active"}"#);
+    let other = json(r#"{"kind":"Performer"}"#);
     assert!(players::player(&other).is_none());
 }
 
