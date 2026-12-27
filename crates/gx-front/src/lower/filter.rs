@@ -84,6 +84,7 @@ pub fn supertype(n: &str) -> Result<Supertype, Refusal> {
 }
 
 mod aliases;
+mod inset;
 mod paid;
 pub use aliases::{SUBTYPE_ALIASES, subtype};
 pub(crate) use paid::paid_performed_exempt;
@@ -505,6 +506,22 @@ fn property(a: &Value) -> Result<Filter, Refusal> {
     }
 }
 
+/// A `ZoneScope` lowered as a filter: the zone, plus the owner relation when
+/// scoped to a player set (CR 400.1, 108.3, 115.1). Shared by
+/// `ObjectFilter::InZone` and `ObjectFilter::InSet(Zone { .. })`.
+fn in_zone_scope(a: &Value) -> Result<Filter, Refusal> {
+    let (z, who) = scope(a)?;
+    match who {
+        None => Ok(Filter::Zone(z)),
+        Some(p) => match relation_of(p) {
+            Some(r @ (Relation::You | Relation::Opponent | Relation::TargetPlayer(_))) => {
+                Ok(Filter::AllOf(vec![Filter::Zone(z), Filter::Owner(r)]))
+            }
+            _ => Err(shape("zone owner")),
+        },
+    }
+}
+
 /// An `ObjectFilter`.
 pub fn filter(v: &Value) -> Result<Filter, Refusal> {
     // An M1 lane's lowering (SEAM-M1), else today's arms.
@@ -516,7 +533,7 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
     Ok(match kind(v) {
         Some("Any") => Filter::Any,
         Some("AllOf") => Filter::AllOf(all(a)?),
-        Some("AnyOf") => Filter::AnyOf(all(a)?),
+        Some("AnyOf") => inset::any_of(a)?,
         Some("Not") => Filter::Not(Box::new(filter(a)?)),
         Some("CardType") => Filter::Type(card_type(s())?),
         Some("Supertype") => Filter::Supertype(supertype(s())?),
@@ -552,6 +569,8 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
             PlayerSet::All => Filter::Any,
             p => match relation_of(p) {
                 Some(r @ (Relation::You | Relation::Opponent)) => Filter::Owner(r),
+                // CR 108.3, 115.1: cards or permanents a chosen target player owns.
+                Some(r @ Relation::TargetPlayer(_)) if kind(a) == Some("One") => Filter::Owner(r),
                 _ => return Err(shape("relation")),
             },
         },
@@ -597,18 +616,8 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
             Some(f) => f,
             None => super::cmdr::state(v).unwrap_or_else(|| refuse("ObjectFilter", v))?,
         },
-        Some("InZone") => {
-            let (z, who) = scope(a)?;
-            match who {
-                None => Filter::Zone(z),
-                Some(p) => match relation_of(p) {
-                    Some(r @ (Relation::You | Relation::Opponent | Relation::TargetPlayer(_))) => {
-                        Filter::AllOf(vec![Filter::Zone(z), Filter::Owner(r)])
-                    }
-                    _ => return Err(shape("zone owner")),
-                },
-            }
-        }
+        Some("InZone") => in_zone_scope(a)?,
+        Some("InSet") => inset::in_set(v, a)?,
         _ => return refuse("ObjectFilter", v),
     })
 }
@@ -639,7 +648,7 @@ pub fn and(a: Filter, b: Filter) -> Filter {
 /// Counts objects in `v`, summing arms of a `Union` only when every arm
 /// targets a distinct zone (guaranteed disjoint, no double counting).
 fn count_objects(v: &Value) -> Result<Num, Refusal> {
-    if kind(v) != Some("Union") {
+    if !inset::is_union_set(v) {
         return Ok(Num::Count(Box::new(set(v)?)));
     }
     let mut parts = Vec::new();
@@ -689,6 +698,25 @@ pub fn set_list(v: &Value, out: &mut Vec<ObjSet>) -> Result<(), Refusal> {
         }
         for x in xs {
             set_list(x, out)?;
+        }
+        return Ok(());
+    }
+    if kind(v) == Some("Matching") {
+        let a = args(v);
+        let f_node = a.get("filter").unwrap_or(&Value::Null);
+        if !inset::present_state_only(f_node) {
+            return refuse("ObjectSet", v);
+        }
+        let pred = filter(f_node)?;
+        let mut parts = Vec::new();
+        if set_list(a.get("objects").unwrap_or(&Value::Null), &mut parts).is_err() {
+            return refuse("ObjectSet", v);
+        }
+        for part in parts {
+            out.push(
+                inset::restrict_set(part, pred.clone())
+                    .ok_or_else(|| "ObjectSet::Matching".to_owned())?,
+            );
         }
         return Ok(());
     }
@@ -748,6 +776,7 @@ pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
             .and_then(|s| u8::try_from(s).ok())
             .map(|s| ObjSet::One(ObjRef::Target(s)))
             .ok_or_else(|| shape("object targets")),
+        Some("Zone") if inset::stack_run_word(a) => Ok(ObjSet::RunWord),
         Some("Zone") => {
             let (zone, players) = scope(a.get("scope").unwrap_or(&Value::Null))?;
             let k = object_kind(a.get("kind").unwrap_or(&Value::Null))?;
@@ -757,6 +786,17 @@ pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
                 players,
                 filter: and(k, f),
             })
+        }
+        Some("Matching") => {
+            let f_node = a.get("filter").unwrap_or(&Value::Null);
+            if !inset::present_state_only(f_node) {
+                return refuse("ObjectSet", v);
+            }
+            let pred = filter(f_node)?;
+            let Ok(inner) = set(a.get("objects").unwrap_or(&Value::Null)) else {
+                return refuse("ObjectSet", v);
+            };
+            inset::restrict_set(inner, pred).ok_or_else(|| "ObjectSet::Matching".to_owned())
         }
         Some("EventGroup") => Ok(ObjSet::EventGroup),
         // CR 510.2, 608.2c: the sources of a damage trigger's recipient group.

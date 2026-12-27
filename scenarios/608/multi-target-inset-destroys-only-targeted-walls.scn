@@ -1,0 +1,40 @@
+# CR 608.2c, 601.2c: a spell choosing up to three target creatures and then
+# destroying each of them that is a Wall (Oracle id
+# a44e8d98-3bc8-42ce-b09f-a3b947d9ce53) destroys only the targeted Wall,
+# sparing both a targeted non-Wall creature and an untargeted Wall.
+scenario multi-target-inset-destroys-only-targeted-walls
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag spell target inset destroy oracle
+def "Stand-in Gust" oracle a44e8d98-3bc8-42ce-b09f-a3b947d9ce53
+def "Stand-in Barrier" oracle 1945e165-7636-4727-89ba-3811251ef175
+def "Stand-in Hound" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 hand "Stand-in Gust" as @gust
+card p2 battlefield "Stand-in Barrier" as @w1
+card p2 battlefield "Stand-in Barrier" as @w2
+card p2 battlefield "Stand-in Hound" as @c1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {2}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @gust
+p1 choose target @w1
+p1 choose target @c1
+p1 choose done
+p1 pass
+p2 pass
+
+[expect]
+zone @gust graveyard
+stale @w1
+zone @w2 battlefield
+zone @c1 battlefield
+count p2 graveyard 1
+decision p1 priority main1
