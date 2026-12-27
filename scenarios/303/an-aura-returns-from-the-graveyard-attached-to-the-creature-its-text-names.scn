@@ -1,10 +1,10 @@
-# CR 303.4h, 603.2, 602.1: two Auras in p1's graveyard come back attached to the creature their
+# CR 303.4, 603.2, 601.2c: two Auras in p1's graveyard come back attached to the creature their
 # text names. The first (Oracle id 0131d2ac-d677-45fd-9729-a5428139cb5b) triggers on a creature of
 # mana value 6 that enters and goes to that creature, not to the one that was there. The second
 # (Oracle id f62f3f4e-d506-43a9-91d8-bbc86e0a9167) is activated and goes to its target.
 scenario an-aura-returns-from-the-graveyard-attached-to-the-creature-its-text-names
-cites 303.4h
-source cr-rule 303.4h
+cites 601.2c
+source cr-rule 303.4
 seats 2
 format duel
 tag attach trigger oracle

@@ -1,6 +1,7 @@
-# CR 603.12, 603.4: "when you do, if there are four or more creature cards in your graveyard"
-# (Oracle id ae7e14cf-a275-4260-8d78-324429a042b7) is asked as the trigger triggers and again as
-# it resolves. The milled card is the fourth, and one leaves in answer, so nothing happens.
+# CR 603.12, 603.4: a reflexive trigger with an "if" of its own (Oracle id
+# ae7e14cf-a275-4260-8d78-324429a042b7) counts the creature cards in the graveyard as it
+# triggers and again as it resolves. The milled card is the fourth, and one leaves in answer,
+# so nothing happens.
 scenario a-when-you-do-if-trigger-asks-its-if-again-as-it-resolves
 cites 603.3d
 source cr-rule 603.12
