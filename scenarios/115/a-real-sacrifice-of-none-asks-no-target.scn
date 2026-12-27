@@ -1,0 +1,44 @@
+# CR 115.6: When nothing is sacrificed the reflexive trigger asks for no
+# target and draws nothing.
+scenario a-real-sacrifice-of-none-asks-no-target
+cites 115.6
+source cr-rule 115.6
+seats 4
+format commander
+tag oracle
+def "bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "nyssa" oracle 07802bd6-29ca-40c5-beba-c2baf7a92555
+
+[setup]
+card p1 battlefield "nyssa" as @n
+card p1 battlefield "ring" as @r1
+card p1 battlefield "ring" as @r2
+card p1 battlefield "ring" as @r3
+card p2 battlefield "bear" as @a
+card p3 battlefield "bear" as @b
+card p4 battlefield "bear" as @c
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @n p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+[expect]
+decision p1 priority attackers
+count p1 stack 0
+count p1 hand 0
+untapped @a

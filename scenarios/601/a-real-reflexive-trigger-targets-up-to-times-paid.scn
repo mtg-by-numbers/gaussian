@@ -1,0 +1,77 @@
+# Four seats. A real creature (Oracle id 087d6330-c9de-42b7-a804-1202bc6aa682)
+# has an enters trigger that lets its controller pay {1}{G} any number of times;
+# when they do, a reflexive trigger puts that many +1/+1 counters on it and
+# turns up to that many target lands they control into 3/3 Wolf creatures with
+# haste that are still lands (CR 601.2c, 603.12). Paying twice caps the
+# reflexive trigger's targets at two even with three lands available, and both
+# chosen lands become 3/3 creatures with haste while the third stays a
+# noncreature land.
+scenario a-real-reflexive-trigger-targets-up-to-times-paid
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag oracle trigger reflexive target multiplayer
+def "Stand-in Wolf" oracle 087d6330-c9de-42b7-a804-1202bc6aa682
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Wolf" as @wolf
+card p1 battlefield "Stand-in Forest" as @l1
+card p1 battlefield "Stand-in Forest" as @l2
+card p1 battlefield "Stand-in Forest" as @l3
+mana p1 {4}{G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @wolf
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 2
+
+[expect]
+decision p1 choose
+offered target @l1
+offered target @l2
+offered target @l3
+offered choose done
+
+[actions]
+p1 choose target @l1
+p1 choose target @l2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @wolf +1/+1 2
+power @wolf 6
+toughness @wolf 5
+power @l1 3
+toughness @l1 3
+has-type @l1 creature
+has-type @l1 land
+has-keyword @l1 haste
+power @l2 3
+toughness @l2 3
+has-type @l2 creature
+has-type @l2 land
+has-keyword @l2 haste
+not-type @l3 creature

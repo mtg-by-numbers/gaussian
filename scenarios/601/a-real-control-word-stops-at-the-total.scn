@@ -1,0 +1,43 @@
+# CR 601.2c: A control-taking word under a total stops once nothing else fits
+# under it.
+scenario a-real-control-word-stops-at-the-total
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag oracle
+def "bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "wurm" oracle 67419470-3418-466f-b3c1-4ded1d0ee34b
+def "saga" oracle 11d74dc2-8c11-4d4b-b727-8216d2eb6b4e
+
+[setup]
+card p1 hand "saga" as @k
+card p2 battlefield "wurm" as @a
+card p3 battlefield "bear" as @b
+mana p1 {3}{R}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @k
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 choose
+offered target @a
+offered target @b
+[actions]
+p1 choose target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+controller @a p1
+controller @b p3
