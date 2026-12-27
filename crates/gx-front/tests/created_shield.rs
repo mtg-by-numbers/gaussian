@@ -1,4 +1,4 @@
-//! The M1T-8 lane's lowering (`gx_front::lower::lanes::m1_t8`; CR 615.1,
+//! The M1T-8 lane's lowering (`gx_front::lower::replace_made`; CR 615.1,
 //! 615.3, 508.1b): a resolving spell's "prevent all combat damage that would
 //! be dealt this turn by non-Spider creatures" lowers to
 //! `Effect::CreateShield` with that source filter, and "attacking you" in a
@@ -256,7 +256,8 @@ fn a_prevention_with_a_life_gain_rider_lowers_to_a_rider_shield() {
         "Any",
         "Permanent",
     );
-    let body = format!("{PREVENT},{gain}");
+    let prevent = PREVENT.replace("4294967294", "0");
+    let body = format!("{prevent},{gain}");
     let got = ability::effect(&created(&event, &body, "EndOfTurn", "UntilExpired"))
         .expect("the shield lowers");
     assert_eq!(
@@ -272,7 +273,7 @@ fn a_prevention_with_a_life_gain_rider_lowers_to_a_rider_shield() {
         r#""args":0,"kind":"Performed""#,
         r#""args":3,"kind":"Constant""#,
     );
-    let body = format!("{PREVENT},{other}");
+    let body = format!("{prevent},{other}");
     assert!(ability::effect(&created(&event, &body, "EndOfTurn", "UntilExpired")).is_err());
 }
 

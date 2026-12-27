@@ -1,0 +1,33 @@
+# A real creature (Oracle id 9369f131-3356-4926-9a9f-88a636305bd0) flips a coin as it attacks. The
+# flip is lost: the next time it would deal combat damage this turn, that damage is dealt to its
+# controller instead (CR 614.9). Damage it deals afterwards is dealt as it is (CR 615.8).
+scenario a-made-next-time-redirect-sends-the-makers-combat-damage-to-its-controller
+cites 614.9
+source cr-rule 614.9
+seats 2
+format duel
+tag replace damage oracle coin combat trigger
+def "Wild Brute" oracle 9369f131-3356-4926-9a9f-88a636305bd0
+
+[setup]
+card p1 battlefield "Wild Brute" as @ox
+tape coin tails
+turn p1 begin-combat
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @ox p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass-to p1 main2
+p1 op DEAL_DAMAGE @ox p2 1
+
+[expect]
+tape-empty
+life p1 15
+life p2 19

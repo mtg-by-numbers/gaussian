@@ -678,6 +678,7 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         // CR 700.9: a counter, an Equipment, or its controller's Aura on it.
         Some("Modified") => Filter::Modified,
         Some("Attacking") => Filter::Attacking,
+        Some("AttackingDefender") => attacking(args(v))?,
         Some("Blocking") => Filter::Blocking,
         Some("IsCard") => Filter::Card,
         // CR 305.6: the five basic land types.
@@ -1079,6 +1080,27 @@ fn matching_zone(v: &Value, a: &Value) -> Result<ObjSet, Refusal> {
         players,
         filter: and(zf, pred),
     })
+}
+
+/// The player set of an `AttackingDefender`. CR 508.1b: a creature attacks
+/// one player, planeswalker or battle, so "attacking you" is that seat and
+/// not a planeswalker the seat controls (`walkers` false); with `walkers` it
+/// is that seat or a planeswalker its controller has (CR 506.4c). Every other
+/// defender set refuses.
+fn attacking(a: &Value) -> Result<Filter, Refusal> {
+    let (players, walkers) = match (a.get("Players"), a.get("PlayersAndPlaneswalkers")) {
+        (Some(p), None) => (p, false),
+        (None, Some(p)) => (p, true),
+        _ => return Err(shape("attacking defender")),
+    };
+    match relation_of(player_set(players)?) {
+        Some(r @ (Relation::You | Relation::Opponent)) => Ok(if walkers {
+            Filter::AttackingPlayerOrWalker(r)
+        } else {
+            Filter::AttackingPlayer(r)
+        }),
+        _ => Err(shape("attacking defender")),
+    }
 }
 
 #[cfg(test)]

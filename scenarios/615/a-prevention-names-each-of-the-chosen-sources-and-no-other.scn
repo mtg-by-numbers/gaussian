@@ -1,0 +1,37 @@
+# A real spell (Oracle id e2ef027d-0ef7-4c8b-a594-3918290b02d9) with X two: the combat damage each of the
+# two chosen creatures would deal this turn is prevented, a third attacker's is not (CR 615.1).
+# Damage that is not combat damage is dealt.
+scenario a-prevention-names-each-of-the-chosen-sources-and-no-other
+cites 615.1
+source cr-rule 615.1
+seats 2
+format duel
+tag replace damage oracle spell combat
+def "Soft Fall" oracle e2ef027d-0ef7-4c8b-a594-3918290b02d9
+def "Big Ox" oracle 2764741c-1f3e-459a-a487-54cbac2c84a6
+
+[setup]
+card p1 hand "Soft Fall" as @spell
+card p2 battlefield "Big Ox" as @a
+card p2 battlefield "Big Ox" as @b
+card p2 battlefield "Big Ox" as @c
+mana p1 {C}{C}{G}
+turn p2 begin-combat
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+
+[actions]
+p2 pass
+p1 cast @spell x 2 target @a target @b
+p1 pass
+p2 pass
+p2 pass
+p1 pass
+p2 attack @a p1
+p2 attack @b p1
+p2 attack @c p1
+p2 op DEAL_DAMAGE @a p1 1
+p2 pass-to p2 main2
+
+[expect]
+life p1 17
