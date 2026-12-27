@@ -61,17 +61,34 @@ fn moved_fold(
         Some(r) if r.before => {
             super::mill_this_way::read_before(Some((op, p)), r.k, r.filter_or_any(), c, t)
         }
-        Some(r) if r.filter.is_none() && super::pick::folds(r.k, t) => {
-            super::mill_this_way::fold(op, p, r.k, c, t)
-        }
-        Some(r) if sum && r.filter.is_none() => match super::results::moved_prop(r.k, p, t) {
-            Err(_) if t.this_way.lki_of(r.k) => {
-                super::mill_this_way::read_before(Some(("ADD", p)), r.k, &Filter::Any, c, t)
-            }
-            res => res,
-        },
+        Some(r) if r.filter.is_none() => moved_after(sum, op, p, r.k, c, t),
         _ if sum => super::target_sum::total(p, s, c, t),
         _ => fold("MAX", p, s, c, t),
+    }
+}
+
+fn moved_after(
+    sum: bool,
+    op: &str,
+    p: Prop,
+    k: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
+    if sum && let Ok(reg) = super::results::moved_prop(k, p, t) {
+        return Ok(reg);
+    }
+    if super::pick::folds(k, t) {
+        return super::mill_this_way::fold(op, p, k, c, t);
+    }
+    if !sum {
+        return Err("engine:moved fold".into());
+    }
+    match super::results::moved_prop(k, p, t) {
+        Err(_) if t.this_way.lki_of(k) => {
+            super::mill_this_way::read_before(Some(("ADD", p)), k, &Filter::Any, c, t)
+        }
+        res => res,
     }
 }
 
@@ -266,7 +283,24 @@ fn of(p: Prop, o: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
         ObjRef::EventSubject => return of_subject(p, c, t),
         ObjRef::EventSpellSoleTarget => return Err("engine:event spell sole target".into()),
         ObjRef::Manifested(_) => return Err("engine:manifested object as a number".into()),
-        ObjRef::Exiled(_) => return Err("engine:exiled object as a number".into()),
+        ObjRef::Exiled(k) => {
+            let src = t.exiled_operand(k)?;
+            let code = prop_code(p);
+            let d = t.reg()?;
+            let mark = t.next;
+            let z = t.reg()?;
+            t.lines.push(format!("LOAD r{d}, #0"));
+            t.lines.push(format!("EQ r{z}, {src}, #0"));
+            let skip = t.pc();
+            t.lines.push(String::new());
+            t.lines.push(format!("GET r{d}, {src}, #{code}"));
+            let end = t.pc();
+            if let Some(l) = t.lines.get_mut(skip) {
+                *l = format!("JUMP_IF r{z}, #{end}");
+            }
+            t.next = mark;
+            return Ok(format!("r{d}"));
+        }
         ObjRef::Returned(_) => return Err("engine:returned object as a number".into()),
         // CR 608.2c: the register the body's pick left its permanent in.
         ObjRef::Picked(k) => t.picked_operand(k)?,

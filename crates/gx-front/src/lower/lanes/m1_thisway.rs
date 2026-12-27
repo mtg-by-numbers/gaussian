@@ -37,6 +37,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
+use super::m1_t4::raw;
 use super::entered_ref::moved;
 use super::{Answer, Hooks};
 use crate::json::Value;
@@ -328,6 +329,7 @@ pub(in crate::lower) fn refers(v: &Value) -> bool {
     match v {
         Value::Obj(m) => {
             (matches!(kind(v), Some("Transition" | "Performed")) && v.get(EFFECT).is_none())
+                || is_result_prop(v)
                 || crate::lower::found_read::is_read(v)
                 || super::m1_earlier::is_read(v)
                 || super::affected_set::is_read(v)
@@ -336,6 +338,27 @@ pub(in crate::lower) fn refers(v: &Value) -> bool {
         Value::Arr(xs) => xs.iter().any(refers),
         _ => false,
     }
+}
+
+/// Whether `v` is `ObjectProperty { CurrentOrLastKnown, ManaValue, Result(After, index 0) }`.
+fn is_result_prop(v: &Value) -> bool {
+    if raw(v, "kind").and_then(Value::str) != Some("ObjectProperty") {
+        return false;
+    }
+    let Some(a) = raw(v, "args") else { return false };
+    if raw(a, "information").and_then(Value::str) != Some("CurrentOrLastKnown")
+        || raw(a, "property").and_then(Value::str) != Some("ManaValue")
+    {
+        return false;
+    }
+    let Some(obj) = raw(a, "object") else { return false };
+    if raw(obj, "kind").and_then(Value::str) != Some("Result") {
+        return false;
+    }
+    let Some(ra) = raw(obj, "args") else { return false };
+    raw(ra, "phase").and_then(Value::str) == Some("After")
+        && raw(ra, "index").and_then(Value::int) == Some(0)
+        && raw(ra, "result").and_then(Value::int).is_some()
 }
 
 /// `a` with its body's instructions replaced by `f`'s answer, when `a` is a
@@ -582,6 +605,9 @@ pub(in crate::lower) fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Valu
     if let Some(m) = milled_ref(ins, j, n)? {
         return Ok(Some(m));
     }
+    if let Some(m) = result_prop(ins, j, n)? {
+        return Ok(Some(m));
+    }
     if let Some(m) = counted_after(ins, j, n)? {
         return Ok(Some(m));
     }
@@ -637,6 +663,98 @@ pub(in crate::lower) fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Valu
         return crate::lower::thisway_lki::match_before(n, t, g, idx, op).map(Some);
     }
     Ok(Some(with(t, EFFECT, Value::Int(idx))))
+}
+
+/// `ObjectProperty(Result(After, r), ManaValue)` where `r` is an earlier `Move`
+/// of `Selected(_)` (a look's take to hand or a `ChooseObjects+Move` pair), or
+/// the `ChooseObjects` right before `Move(Selected(r))`: rewrites `object` to
+/// `Query(0, Transition(Before, r, effect: idx))`.
+fn result_prop(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
+    if !is_result_prop(n) {
+        return Ok(None);
+    }
+    let obj = raw(raw(n, "args").unwrap_or(&Value::Null), "object").unwrap_or(&Value::Null);
+    let r = raw(raw(obj, "args").unwrap_or(&Value::Null), "result")
+        .and_then(Value::int)
+        .unwrap_or(-1);
+    let Some(move_at) = result_move_at(ins, j, r) else {
+        return Ok(None);
+    };
+    let idx = if let Some(start) = (0..move_at).find(|&k| {
+        matches!(crate::lower::library::look_read::read(ins, k), Some((used, Ok(p)))
+            if k + used > move_at && p.iter().any(|(name, v)| *name == "to" && v.str() == Some("Hand")))
+    }) {
+        i64::try_from(crate::lower::results::start(&ins[..start])?)
+            .map_err(|_| shape("this way source"))?
+    } else if super::m1_t12::chose(ins, move_at) {
+        let Some(k) = crate::lower::results::index(&ins[..move_at - 1], &ins[..=move_at])? else {
+            return Ok(None);
+        };
+        k
+    } else {
+        return Ok(None);
+    };
+    Ok(Some(credit_result_prop(n, r, idx)))
+}
+
+fn result_move_at(ins: &[Value], j: usize, r: i64) -> Option<usize> {
+    let i = ins[..j].iter().position(|x| {
+        raw(x, "kind").and_then(Value::str) == Some("Effect")
+            && raw(raw(x, "args").unwrap_or(&Value::Null), "result").and_then(Value::int) == Some(r)
+    })?;
+    let op = raw(raw(&ins[i], "args").unwrap_or(&Value::Null), "operation")?;
+    match raw(op, "kind").and_then(Value::str)? {
+        "Move"
+            if raw(
+                raw(raw(op, "args").unwrap_or(&Value::Null), "objects").unwrap_or(&Value::Null),
+                "kind",
+            )
+            .and_then(Value::str)
+                == Some("Selected") =>
+        {
+            Some(i)
+        }
+        "ChooseObjects" if i + 1 < j && super::m1_t12::chose(ins, i + 1) => {
+            let next_op = raw(raw(&ins[i + 1], "args").unwrap_or(&Value::Null), "operation")?;
+            (raw(next_op, "kind").and_then(Value::str) == Some("Move")).then_some(i + 1)
+        }
+        _ => None,
+    }
+}
+
+fn credit_result_prop(n: &Value, r: i64, idx: i64) -> Value {
+    // Credit the exact leaf fields of the replaced `Result` node (#3536).
+    let a = args(n);
+    let rnode = a.get("object").unwrap_or(&Value::Null);
+    let _ = kind(rnode);
+    let ra = args(rnode);
+    let _ = ra.get("index");
+    let _ = ra.get("phase");
+    let _ = ra.get("result");
+    let q = Value::Obj(vec![
+        ("kind".into(), Value::Str("Query".into())),
+        (
+            "args".into(),
+            Value::Obj(vec![
+                ("index".into(), Value::Int(0)),
+                (
+                    "objects".into(),
+                    Value::Obj(vec![
+                        ("kind".into(), Value::Str("Transition".into())),
+                        (
+                            "args".into(),
+                            Value::Obj(vec![
+                                ("phase".into(), Value::Str("Before".into())),
+                                ("result".into(), Value::Int(r)),
+                            ]),
+                        ),
+                        (EFFECT.into(), Value::Int(idx)),
+                    ]),
+                ),
+            ]),
+        ),
+    ]);
+    with(n, "args", with(a, "object", q))
 }
 
 /// `n` when it is a `Transition` (or `Matching` over one) naming an earlier

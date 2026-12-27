@@ -96,6 +96,7 @@ fn kept_set(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal>
     if let Some((_, r)) = rest {
         left_over(r, set, t);
     }
+    results::capture_at(usize::from(x.keep), set, true, t)?;
     results::leave(t, usize::from(x.keep), Place::Set(set));
     if let Some((id, r)) = rest {
         results::leave(t, usize::from(id), Place::Set(r));

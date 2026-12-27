@@ -185,6 +185,9 @@ pub(crate) fn arrange(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result
         if reveal {
             each_in(0, r, &format!("REVEAL {{o}}, #{}", reveal_mask()), t);
         }
+        if matches!(to, Dest::Zone(Destination::Hand)) {
+            crate::routine::results::capture(0, true, t)?;
+        }
         put_picks(x, (to, tapped, &seat, r), c, t)?;
         // CR 608.2c: a later "this way" test of the cards taken reads `s0`.
         if matches!(to, Dest::Zone(Destination::Hand)) {
