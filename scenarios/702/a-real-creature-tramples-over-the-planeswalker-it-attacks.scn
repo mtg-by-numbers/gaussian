@@ -1,0 +1,53 @@
+# Four seats. A real creature with trample over planeswalkers (Oracle id
+# 19d258fb-4cda-4cbb-b07a-8b4670488867, 7 power) attacks p2's planeswalker with loyalty 5 and is
+# not blocked. Its controller divides the 7: at least 5 to the planeswalker, the rest to its
+# controller (CR 702.19c).
+scenario a-real-creature-tramples-over-the-planeswalker-it-attacks
+cites 702.19c
+source cr-rule 702.19c
+seats 4
+format commander
+tag combat keyword oracle multiplayer
+def "Stand-in Stomper" oracle 19d258fb-4cda-4cbb-b07a-8b4670488867
+def "Stand-in Walker" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p1 battlefield "Stand-in Stomper" as @stomper
+card p2 battlefield "Stand-in Walker" as @walker counter loyalty 5
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @stomper @walker
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose damage
+offered amount 5
+offered amount 7
+not-offered amount 4
+not-offered amount 8
+
+[actions]
+p1 choose 5
+
+[expect]
+decision p1 priority
+zone @walker graveyard
+life p2 38
+life p3 40
