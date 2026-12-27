@@ -9,7 +9,7 @@
 //! wrong compiles (`cr_compile_kw2a`) pay the cost once, put no age counter,
 //! or keep the permanent unpaid.
 
-use super::super::{Refusal, cost, mana_only, null};
+use super::super::{Refusal, args, cost, kind, mana_only, null};
 use crate::json::Value;
 use crate::toggle;
 use gx_ir::ability::{Ability, Step, TriggerEvent};
