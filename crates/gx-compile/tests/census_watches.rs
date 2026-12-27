@@ -82,8 +82,8 @@ fn worst(decks: &[(String, Set)]) -> (Vec<&str>, usize) {
             let ab = or(&of[a], &of[b]);
             for c in b + 1..of.len() {
                 let abc = or(&ab, &of[c]);
-                for d in c + 1..of.len() {
-                    let all = n(&or(&abc, &of[d]));
+                for (d, last) in of.iter().enumerate().skip(c + 1) {
+                    let all = n(&or(&abc, last));
                     if all > best.1 {
                         best = (vec![a, b, c, d], all);
                     }

@@ -424,11 +424,6 @@ fn state_lit(f: &Filter, neg: bool) -> Option<Lit> {
             [cmp::EQ, cmp::NE][usize::from(neg)],
             family::fact(f),
         ),
-        // CR 700.9, 301.5, 303.4: the candidate's attachment state, read where the
-        // engine fills it (it shares the counters' sites).
-        Filter::Modified | Filter::Equipped | Filter::Enchanted | Filter::HasAttached(_) => {
-            host::worn(f, neg)?
-        }
         // CR 301.5, 303.4, 702.151a: the candidate is attached to some object
         // (its own slot's attachment, read where the attachment is filled).
         Filter::IsAttached => eq(atom::ATTACHED_ANY, 1),
@@ -493,9 +488,6 @@ pub(super) fn literal(
         | Filter::PowerVsToughness(_)
         | Filter::EnteredThisTurn
         | Filter::Designated(_)
-        | Filter::Modified
-        | Filter::Equipped
-        | Filter::Enchanted
         | Filter::IsAttached
         | Filter::HasFamily(_)
         | Filter::Tapped
@@ -557,6 +549,11 @@ pub(super) fn literal(
         Filter::AttachedToMatching(f) => host::attached_to_matching(f, neg)?,
         Filter::BlockedBy(o) => blocked_by_lit(*o, neg)?,
         Filter::BlockingObject(o) => blocking_lit(*o, neg)?,
+        // CR 700.9, 301.5, 303.4: the candidate's attachment state, read where the
+        // engine fills it (it shares the counters' sites).
+        Filter::Modified | Filter::Equipped | Filter::Enchanted | Filter::HasAttached(_) => {
+            host::worn(f, neg)?
+        }
         Filter::SharesNameWith(o) => relation::shares_name(*o, neg, site)?,
         Filter::SharesWith(p, o) => relation::shares_with(*p, *o, neg, site)?,
         Filter::SharesColourAmong(a) => colour_among_lit(*a, neg),
