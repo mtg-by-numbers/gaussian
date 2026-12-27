@@ -140,6 +140,7 @@ fn a_found_card_put_with_counters_takes_the_effects_that_hold_as_it_enters() {
             Filter::Zone(Zone::Library),
         ]),
         max: Value::Fixed(1),
+        distinct: false,
         into: 0,
     }));
     let haste = Effect::Continuous(Continuous {

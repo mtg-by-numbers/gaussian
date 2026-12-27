@@ -44,8 +44,8 @@ pub(super) fn each_obj_ops(
             }
             return Ok(());
         }
-        // CR 608.2c: the objects an earlier instruction picked and kept.
-        if pick::kept(r.k) {
+        // CR 608.2c, 400.7j: the objects an earlier instruction picked and kept, or moved.
+        if pick::kept(r.k) || !alone && results::has_set(usize::from(r.k), t) {
             return mill_this_way::each_moved_ops(r.k, r.filter_or_any(), !alone, c, t, emit);
         }
     }

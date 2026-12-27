@@ -364,15 +364,7 @@ fn tally_holds<G: GameStore>(
 /// set, or the caster's own count otherwise (CR 122.1f, 102.2, 800.4a).
 fn seat_counter_max<G: GameStore>(g: &mut G, seat: u8, id: u16) -> i32 {
     let read = |g: &mut G, s: u8, kind: u8| -> i32 {
-        let Some(st) = g.regions().seats.get(usize::from(s)) else {
-            return 0;
-        };
-        match kind {
-            gx_state::event::counter::POISON => i32::from(st.poison),
-            gx_state::event::counter::RAD => i32::from(st.rad),
-            gx_state::event::counter::ENERGY => i32::from(st.energy),
-            _ => 0,
-        }
+        crate::exec::counters::seat_counter(g, usize::from(s), kind) as i32
     };
     let kind = (id & !gx_prog::spell::tally::ANY_OPPONENT) as u8;
     if id & gx_prog::spell::tally::ANY_OPPONENT == 0 {

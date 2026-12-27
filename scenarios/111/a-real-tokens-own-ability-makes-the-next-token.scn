@@ -1,0 +1,65 @@
+# CR 111.3, 603.6c, 111.4: an effect that makes a token defines its abilities, and one of them can
+# make a token too. A real creature (Oracle id e3ad5cbc) leaves a 3/3 as it dies, that token leaves a
+# 6/6 and that one a 9/9: three faces, each with its own power, all made by the player who
+# controlled the one that died. The last has no ability and leaves nothing.
+scenario a-real-tokens-own-ability-makes-the-next-token
+cites 111.3 603.6c
+source cr-rule 111.3
+seats 4
+format commander
+tag token trigger oracle multiplayer
+engine-only "the destructions are ops: a cast would only add a removal spell to a chain of triggers that starts at the death"
+def "Nest Grub" oracle e3ad5cbc-4245-4e1e-8204-509381fa0c1c
+
+[setup]
+card p1 battlefield "Nest Grub" as @grub
+await @small "Fish"
+await @mid "Whale"
+await @big "Kraken"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @grub
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+power @small 3
+
+[actions]
+p1 op DESTROY @small
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+power @mid 6
+
+[actions]
+p1 op DESTROY @mid
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+tokens p2 0 creature
+power @big 9
+
+[actions]
+p1 op DESTROY @big
+
+[expect]
+tokens p1 0 creature
+count p1 stack 0

@@ -739,7 +739,9 @@ fn copy_grants<G: EmitStore + Source>(
 where
     G::Derived: Buffer,
 {
-    if !pcx.prog.has_entry_grants() || gx_state::mutant::on("entry-copy-meets-no-grants") {
+    if !(pcx.prog.has_entry_grants() || super::spell_fact::has_given(&g.regions(), mv))
+        || gx_state::mutant::on("entry-copy-meets-no-grants")
+    {
         return Ok(at);
     }
     let mut granters = grant::Granters::read(g, d, pcx)?;

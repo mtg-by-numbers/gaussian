@@ -29,7 +29,7 @@
 //! | the same over a zone's objects or the object the trigger fired for | `Expr::CountersIn` | 122.1, 603.10a, 608.2h |
 //! | `EventHistory` | `super::history::number`, the one reader of a history | 500.4, 903.8 |
 //! | `DieResult` | `Value::Bound`, the result `super::dice` kept | 706.4 |
-//! | `CountCounters` of `PoisonCounter` or `RadCounter` on `Players` (`CurrentOrLastKnown`) | `Expr::PlayerCounters` | 122.1f, 122.1i |
+//! | `CountCounters` of `PoisonCounter`, `RadCounter` or `ExperienceCounter` on `Players` (`CurrentOrLastKnown`) | `Expr::PlayerCounters` | 122.1f, 122.1i |
 //!
 //! Operands lower through `super::filter::number`, so a number nests; a
 //! tree deeper than [`DEPTH`] refuses `shape:expression depth`. Any other
@@ -90,16 +90,19 @@ pub const KINDS: &[&str] = &[
     "SpentManaAggregation::MaximumPerColor",
     "Expr::CountDistinct",
     "Expr::PartySize",
+    "Expr::StartingLife",
     "Expr::LargestSharedGroup",
     "DistinctProperty::Names",
     "DistinctProperty::Powers",
     "DistinctProperty::BasicLandTypes",
     "DistinctProperty::CardTypes",
     "DistinctProperty::Colors",
+    "DistinctProperty::ManaValues",
+    "DistinctProperty::CreatureTypes",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "arith/29";
+pub const VERSION: &str = "arith/30";
 
 /// The deepest nesting of computed numbers a card may use.
 pub const DEPTH: usize = 4;
@@ -142,10 +145,6 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
     if kind(v) == Some("DieResult") {
         return Some(super::dice::id(args(v).int()).map(Num::Bound));
     }
-    // CR 603.7h: the times this ability has resolved this turn, now included.
-    if kind(v) == Some("TimesResolvedThisTurn") {
-        return Some(Ok(Num::Expr(Box::new(Expr::TimesResolved))));
-    }
     // CR 702.51c: the creatures that convoked this object's spell.
     if kind(v) == Some("ConvokeCount") {
         return Some(match kind(args(v)) {
@@ -174,7 +173,7 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
             Ok(p @ (PlayerSet::All | PlayerSet::Opponents(gx_ir::filter::PlayerRef::You))) => {
                 Ok(Expr::Players(p))
             }
-            _ => return None,
+            _ => return super::players::who::count(v),
         },
         "PlayerNumber" => {
             let a = args(v);
@@ -193,15 +192,16 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
                 _ => return None,
             }
         }
+        // CR 603.7h: the times this ability has resolved this turn, now included.
+        "TimesResolvedThisTurn" => Ok(Expr::TimesResolved),
+        "StartingLife" => Ok(Expr::StartingLife(player_ref(args(v)).ok()?)),
         "ObjectProperty" => Ok(object_property(args(v))?),
         "ManaSpent" => Ok(mana_spent(args(v))?),
         "CountCounters" => counters(args(v)),
         "EventHistory" => return super::history::number(v),
         "CountDistinct" => distinct(args(v))?,
-        // CR 201.2: the largest group of one name.
-        "LargestSharedGroup" => largest_of_one_name(args(v)),
-        // CR 700.8: the size of a player's party.
-        "PartySize" => player_ref(args(v)).map(Expr::PartySize),
+        "LargestSharedGroup" => largest_group(args(v)),
+        "PartySize" => player_ref(args(v)).map(Expr::PartySize), // CR 700.8
         _ => return None,
     };
     Some(e.and_then(|e| {
@@ -338,7 +338,7 @@ fn among_players(a: &Value) -> Result<Expr, Refusal> {
         ),
     ]);
     let since = crate::fields::mark();
-    let m = super::lanes::m1_l17::measure_of(operand(&yours)?)?;
+    let m = super::players::who::measure_of(operand(&yours)?)?;
     crate::fields::read_rewritten(
         since,
         of,
@@ -518,10 +518,8 @@ fn mana_spent(a: &Value) -> Option<Expr> {
     }
 }
 
-/// `CountDistinct`: how many different powers, basic land types, card types
-/// or colours the objects have (CR 208.1, 305.6, 205.2a, 105.2). Any other
-/// property (controllers, owners, creature types) gives `None`: its
-/// refusal by kind.
+/// `CountDistinct`: how many different values of a property the objects have (CR 208.1, 305.6,
+/// 205.2a, 105.2, 201.2, 202.3, 205.3m). Any other property gives `None`: its refusal by kind.
 fn distinct(a: &Value) -> Option<Result<Expr, Refusal>> {
     let p = match a.get("property").and_then(Value::str)? {
         "Powers" => DistinctProp::Powers,
@@ -529,18 +527,23 @@ fn distinct(a: &Value) -> Option<Result<Expr, Refusal>> {
         "CardTypes" => DistinctProp::CardTypes,
         "Colors" | "Colours" => DistinctProp::Colours,
         "Names" => DistinctProp::Names,
+        "ManaValues" => DistinctProp::ManaValues,
+        "CreatureTypes" => DistinctProp::CreatureTypes,
         _ => return None,
     };
     Some(set(a.get("objects").unwrap_or(&Value::Null)).map(|s| Expr::Distinct(s, p)))
 }
 
-/// `LargestSharedGroup` of `Names` over a set (CR 201.2).
-fn largest_of_one_name(a: &Value) -> Result<Expr, Refusal> {
-    let prop = a.get("property").unwrap_or(&Value::Null);
-    if prop.str().or_else(|| kind(prop)) != Some("Names") {
-        return Err(shape("largest shared group"));
+/// `LargestSharedGroup`: how many objects of the set have one name (CR 201.2) or one creature
+/// type (CR 205.3m) in common, at most.
+fn largest_group(a: &Value) -> Result<Expr, Refusal> {
+    match distinct(a) {
+        Some(Ok(Expr::Distinct(s, p @ (DistinctProp::Names | DistinctProp::CreatureTypes)))) => {
+            Ok(Expr::LargestGroup(s, p))
+        }
+        Some(Err(why)) => Err(why),
+        _ => Err(shape("largest shared group")),
     }
-    set(a.get("objects").unwrap_or(&Value::Null)).map(Expr::LargestOfOneName)
 }
 
 /// `CountCounters`: the counters of one kind on a player or summed across a
@@ -555,7 +558,7 @@ fn counters(a: &Value) -> Result<Expr, Refusal> {
     let k = a.get("kind").filter(|k| !k.is_null());
     match kind(rec) {
         Some("Players") => match k.map(super::counter::kind).transpose()? {
-            Some(k @ (Counter::Poison | Counter::Rad)) => {
+            Some(k @ (Counter::Poison | Counter::Rad | Counter::Experience)) => {
                 Ok(Expr::PlayerCounters(k, player_set(args(rec))?))
             }
             _ => Err(shape("player counter kind")),

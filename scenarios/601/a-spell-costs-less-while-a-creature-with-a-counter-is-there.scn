@@ -1,0 +1,45 @@
+# A creature spell (Oracle id e00aa7d7-3c11-463d-a7f5-8d001ea5c021) with cost {4}{G} costs {1} less if its
+# controller has a creature with a +1/+1 counter on it. With four mana it is not castable while the only such
+# creature is an opponent's, nor with another kind of counter; with one of p1's own it is (CR 601.2f, 122.1).
+scenario a-spell-costs-less-while-a-creature-with-a-counter-is-there
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag cost counter oracle
+def "Grown Saurian" oracle e00aa7d7-3c11-463d-a7f5-8d001ea5c021
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Grown Saurian" as @s
+card p1 battlefield "Moss Bear" as @b
+card p2 battlefield "Moss Bear" as @o counter +1/+1 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {G}{G}{G}{G}
+turn p1 main1
+priority p1
+
+[expect]
+not-offered cast @s
+
+[actions]
+p1 op ADD_COUNTERS @b ice 1
+
+[expect]
+not-offered cast @s
+
+[actions]
+p1 op ADD_COUNTERS @b +1/+1 1
+
+[expect]
+offered cast @s
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+
+[expect]
+zone @s battlefield
+pool p1 0

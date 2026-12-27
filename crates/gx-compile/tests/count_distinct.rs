@@ -40,6 +40,8 @@ fn each_property_is_one_count_distinct() {
         (DistinctProp::CardTypes, 2),
         (DistinctProp::Colours, 3),
         (DistinctProp::Names, 4),
+        (DistinctProp::ManaValues, 5),
+        (DistinctProp::CreatureTypes, 6),
     ] {
         let ops = ops_of(vec![Effect::GainLife(
             PlayerSet::One(PlayerRef::You),
@@ -83,4 +85,22 @@ fn the_source_is_left_out_by_the_ops_flag_and_another_skip_is_refused() {
     assert_eq!(n.len(), 1);
     assert_eq!(n[0].args[2], Arg::Imm(0x82));
     assert_eq!(ops_of(gain(others(ObjRef::Target(0)))).unwrap_err(), "compile:distinct set");
+}
+
+/// The largest group is the same op with a code of its own (CR 201.2, 205.3m); no other
+/// property has one.
+#[test]
+fn the_largest_group_is_one_count_distinct() {
+    let ask = |p| {
+        ops_of(vec![Effect::GainLife(
+            PlayerSet::One(PlayerRef::You),
+            Value::Expr(Box::new(Expr::LargestGroup(creatures(), p))),
+        )])
+    };
+    for (p, code) in [(DistinctProp::Names, 7), (DistinctProp::CreatureTypes, 8)] {
+        let ops = ask(p).expect("compiles");
+        let n = ops.iter().find(|i| i.op == Opcode::CountDistinct).expect("the op");
+        assert_eq!(n.args[2], Arg::Imm(code), "{p:?}");
+    }
+    assert_eq!(ask(DistinctProp::Powers).unwrap_err(), "engine:largest group of this property");
 }

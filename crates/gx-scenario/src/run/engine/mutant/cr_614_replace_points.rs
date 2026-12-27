@@ -26,6 +26,8 @@ group! {
     DroppedStepStillRuns,
     /// What was queued to follow a skipped step still happens (CR 614.10a).
     QueueAfterSkippedStepRuns,
+    /// A phase whose last step is skipped never ends, so what was added after it is lost (CR 500.8).
+    PhaseWithoutItsLastStepNeverEnds,
     /// The action a skip puts in place of a step begins that step (CR 614.10b).
     InsteadActionBeginsSkippedStep,
     /// A draw that finds no card meets no replacement (CR 614.11).
@@ -44,6 +46,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::RegenerationKeepsDestruction, "regeneration-keeps-destruction"),
     (M::DroppedStepStillRuns, "dropped-step-still-runs"),
     (M::QueueAfterSkippedStepRuns, "queue-after-skipped-step-runs"),
+    (M::PhaseWithoutItsLastStepNeverEnds, "phase-without-its-last-step-never-ends"),
     (M::InsteadActionBeginsSkippedStep, "instead-action-begins-skipped-step"),
     (M::CardlessDrawUnreplaced, "cardless-draw-unreplaced"),
     (M::NoncombatQualifierIgnored, "noncombat-qualifier-ignored"),
@@ -88,6 +91,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::QueueAfterSkippedStepRuns,
         &["614.10a"],
         &["a-step-queued-after-a-skipped-step-never-happens"],
+    ),
+    (
+        M::PhaseWithoutItsLastStepNeverEnds,
+        &["500.8"],
+        &[
+            "a-phase-added-after-the-beginning-phase-runs-though-the-draw-step-is-skipped",
+            "a-phase-added-after-the-beginning-phase-runs-though-an-enchantment-skips-the-draw-step",
+        ],
     ),
     (
         M::InsteadActionBeginsSkippedStep,

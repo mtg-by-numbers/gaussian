@@ -56,6 +56,11 @@ impl TokenFace {
     }
 }
 
+/// Rule-defined artifact tokens the release names explicitly (CR 111.10): the token's
+/// name, which is also its one artifact subtype. What such a token does is the rule's, and a card
+/// that makes one repeats it in reminder text alone.
+pub const NAMED_ARTIFACT_TOKENS: [&str; 1] = ["Heartwood"];
+
 /// A token's size worked out as it is made: power, then toughness (CR 208.2).
 pub type Size = (Value, Value);
 

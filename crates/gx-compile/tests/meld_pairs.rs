@@ -25,7 +25,6 @@ const UNSUPPORTED: &[(&str, &[&str])] = &[
             "ActivationGrant::AtLeastEachTurn",
             "EffectSubject::EachSpell",
             "Operand::Term[SpellEffect/DecreaseManaCost]",
-            "Operation::EffectOn",
             "PlayerRule::ActivationGrant",
             "StackTrait::Loyalty",
         ],

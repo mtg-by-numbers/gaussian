@@ -1,0 +1,25 @@
+# Four seats. The creature of the board where one opponent has less life (Oracle id 3dcbbbeb): here
+# its controller has the least of all, so nothing triggers (CR 603.4).
+scenario a-real-combat-trigger-does-not-trigger-at-the-lowest-life
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag trigger intervening-if life oracle multiplayer
+def "Proud Wing" oracle 3dcbbbeb-4efe-4363-bfb4-b7d7f803bafa
+
+[setup]
+card p1 battlefield "Proud Wing" as @wing
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op LOSE_LIFE p1 2
+p1 pass-to p1 begin-combat
+
+[expect]
+count p1 stack 0

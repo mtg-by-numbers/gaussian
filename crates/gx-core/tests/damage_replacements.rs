@@ -13,10 +13,12 @@ use gx_compile::filter::Subtypes;
 use gx_compile::layout::{self, types};
 use gx_compile::replace as c;
 use gx_core::replace::{self, Chosen, Phase1, Rows, result};
-use gx_ir::ability::{Ability, DamageClass, DrawnInstead, Repl};
+use gx_ir::ability::{
+    Ability, CounterRider, DamageClass, DamageThen, DrawnInstead, Repl,
+};
 use gx_ir::card::Card;
 use gx_ir::filter::{CardType, Colour, Filter, ObjRef as IrRef, PlayerRef, PlayerSet, Relation};
-use gx_state::event::emit::DEALT_COMBAT;
+use gx_state::event::emit::{DEALT_COMBAT, DEALT_UNPREVENTABLE};
 use gx_state::event::{Event, EventKind as K, emit};
 use gx_state::journal::NoJournal;
 use gx_state::scratch::n4::Scratch;
@@ -47,6 +49,8 @@ const BLUE_PW: u16 = 13;
 const RED_CREATURE: u16 = 14;
 const DRAW_TWO: u16 = 15;
 const CANT_DRAW: u16 = 16;
+const THAT_MANY: u16 = 17;
+const EXILES: u16 = 18;
 
 /// The rows a static `Repl` compiles to, as the view reads them.
 fn defs_of(r: Repl) -> Vec<ReplDef> {
@@ -97,6 +101,8 @@ struct Prog {
     red_plus: Vec<ReplDef>,
     draw_two: Vec<ReplDef>,
     cant_draw: Vec<ReplDef>,
+    that_many: Vec<ReplDef>,
+    exiles: Vec<ReplDef>,
 }
 
 impl Prog {
@@ -189,6 +195,16 @@ impl Prog {
                 affected: repl_index::filter::ANY,
                 source: repl_index::filter::ANY,
             }],
+            that_many: defs_of(Repl::PreventDamageCounters {
+                objects: me(),
+                kind: DamageClass::Any,
+                rider: CounterRider::PutThatMany,
+            }),
+            exiles: defs_of(Repl::PreventDamageThen {
+                you: false,
+                kind: DamageClass::Combat,
+                then: DamageThen::ExileTop,
+            }),
         }
     }
 }
@@ -233,6 +249,8 @@ impl Program for Prog {
             RED_PLUS => &self.red_plus,
             DRAW_TWO => &self.draw_two,
             CANT_DRAW => &self.cant_draw,
+            THAT_MANY => &self.that_many,
+            EXILES => &self.exiles,
             _ => &[],
         }
     }
@@ -289,20 +307,26 @@ impl World {
     /// object or a seat number), taking the `pick`th candidate at each
     /// choice (the lowest entry index first when `pick` is 0).
     fn deal(&mut self, src: ObjRef, to: u32, n: u32, combat: bool, pick: usize) -> Left {
+        let flags = if combat { DEALT_COMBAT } else { 0 };
+        let (rows, asked, result) = self.batch(&[damage(src, to, n, flags)], pick);
+        Left {
+            amount: rows.first().map(Event::c),
+            asked,
+            result,
+        }
+    }
+
+    /// The rows phase 1 leaves of the batch `evs`, whom it asked, and its result bits.
+    fn batch(&mut self, evs: &[Event], pick: usize) -> (Vec<Event>, Vec<u8>, u8) {
         let mut repl_ev = [Event::ZERO; replace::MAX_ROWS];
         let mut repl_app = [repl_index::EMPTY; replace::MAX_ROWS];
         let mut rows = Rows::over(gx_view::derive::ReplBuf {
             ev: &mut repl_ev,
             applied: &mut repl_app,
         });
-        let mut ev = Event::new(K::DamageDealt, 0)
-            .with_a(src.to_u32())
-            .with_b(to)
-            .with_c(n);
-        if combat {
-            ev = ev.with_flags(DEALT_COMBAT);
+        for ev in evs {
+            rows.push(*ev).expect("push");
         }
-        rows.push(ev).expect("push");
         let mut asked = Vec::new();
         let mut chosen = None;
         for _ in 0..8 {
@@ -328,16 +352,21 @@ impl World {
                 }
             }
         }
-        Left {
-            amount: (rows.n > 0).then(|| rows.ev[0].c()),
-            asked,
-            result: rows.result,
-        }
+        (rows.ev[..rows.n].to_vec(), asked, rows.result)
     }
 
     fn seat(s: u8) -> u32 {
         u32::from(s)
     }
+}
+
+/// One `DamageDealt` of `n` from `src` to `to`, an object or a seat number.
+fn damage(src: ObjRef, to: u32, n: u32, flags: u8) -> Event {
+    Event::new(K::DamageDealt, 0)
+        .with_a(src.to_u32())
+        .with_b(to)
+        .with_c(n)
+        .with_flags(flags)
 }
 
 /// CR 614.1a: a source you control deals double damage to an opponent, and to
@@ -685,4 +714,56 @@ fn cant_draw_beats_draw_two_instead() {
     assert_eq!(run(&mut w), 2);
     w.create(1, CANT_DRAW);
     assert_eq!(run(&mut w), 0);
+}
+
+/// CR 615.12, 615.5, 510.2: "that many" counters after a prevention are put for all the damage of
+/// one time in one event, also for the part of it that can't be prevented, which stays.
+#[test]
+fn that_many_counters_count_simultaneous_damage_that_cant_be_prevented() {
+    let mut w = World::new();
+    let hurt = w.create(0, THAT_MANY);
+    let (a, b) = (w.create(1, UNIT), w.create(1, UNIT));
+    let to = hurt.to_u32();
+    for (first, second) in [
+        (DEALT_UNPREVENTABLE, DEALT_UNPREVENTABLE),
+        (0, DEALT_UNPREVENTABLE),
+        (DEALT_UNPREVENTABLE, 0),
+        (0, 0),
+    ] {
+        let evs = [damage(a, to, 2, first), damage(b, to, 3, second)];
+        let (rows, asked, _) = w.batch(&evs, 0);
+        let put: Vec<_> = rows
+            .iter()
+            .filter(|r| r.event_kind() == Some(K::AddCounters))
+            .map(|r| (r.a, r.c() >> 8))
+            .collect();
+        assert_eq!(put, [(to, 5)], "{first} {second}");
+        let stay: u32 = rows
+            .iter()
+            .filter(|r| r.event_kind() == Some(K::DamageDealt))
+            .map(Event::c)
+            .sum();
+        let left = |f: u8, n| if f == DEALT_UNPREVENTABLE { n } else { 0 };
+        assert_eq!(stay, left(first, 2) + left(second, 3));
+        assert!(asked.is_empty());
+    }
+}
+
+/// CR 615.12: combat damage that can't be prevented is dealt, and "exile that many cards from the
+/// top of your library" is still done.
+#[test]
+fn that_many_cards_are_exiled_for_combat_damage_that_cant_be_prevented() {
+    let mut w = World::new();
+    let hurt = w.create(0, EXILES);
+    let from = w.create(1, UNIT);
+    let library: Vec<_> = (0..4)
+        .map(|_| w.create_in(0, UNIT, zone::library(0)).to_u32())
+        .collect();
+    let flags = DEALT_COMBAT | DEALT_UNPREVENTABLE;
+    let (rows, _, _) = w.batch(&[damage(from, hurt.to_u32(), 2, flags)], 0);
+    assert_eq!((rows[0].event_kind(), rows[0].c()), (Some(K::DamageDealt), 2));
+    let moves = |r: &&Event| r.event_kind() == Some(K::ZoneMove);
+    let moved: Vec<_> = rows.iter().filter(moves).map(|r| r.a).collect();
+    assert_eq!(moved.len(), 2);
+    assert!(moved.iter().all(|o| library.contains(o)));
 }

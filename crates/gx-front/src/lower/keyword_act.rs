@@ -153,6 +153,9 @@ fn monstrosity(actor: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
 /// dungeon" (CR 701.49a; naming a dungeon, CR 701.49d, is not in the data): one effect of the actor; `None` for any other action.
 pub(super) fn player_action(a: &Value, act: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
     // CR 701.66a, 701.63a, 701.70a: earthbend, endure and recruit.
+    if let Some(x) = act.get("Awaken") {
+        return Some(awaken(a, x));
+    }
     if let Some(x) = act.get("Earthbend") {
         return Some(earthbend(a, x));
     }
@@ -511,6 +514,74 @@ pub(super) fn ring_tempts(a: &Value, act: &Value) -> Option<Result<Vec<Effect>, 
     })
 }
 
+/// What awaken's cost adds (CR 702.113a): N +1/+1 counters on the target land, which becomes a
+/// 0/0 Elemental creature with haste beside its other types, with no end.
+fn awaken(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
+    use gx_ir::cda::{CdaChange, Mode, Types};
+    let (i, mut changes) = land_creature(a, x, "awaken")?;
+    let set = Types::Listed(vec!["Elemental".to_owned()]);
+    let mode = Mode::Add;
+    changes.push(cda_change(CdaChange::CreatureTypes { mode, set }));
+    awakened(i, changes, number(field(x, "amount"))?)
+}
+
+/// One printed change of a characteristic (CR 613.1).
+fn cda_change(change: gx_ir::cda::CdaChange) -> gx_ir::change::Change {
+    gx_ir::change::Change::Cda(Box::new(gx_ir::cda::Cda { change, cda: false }))
+}
+
+/// The target of the keyword action `x` that makes a land a 0/0 creature with haste, and those
+/// changes (CR 701.66a, 702.113a); only "you" do it, to a target of the ability.
+fn land_creature(
+    a: &Value,
+    x: &Value,
+    name: &str,
+) -> Result<(u8, Vec<gx_ir::change::Change>), Refusal> {
+    use gx_ir::cda::CdaChange;
+    use gx_ir::filter::{CardType, ObjRef};
+    super::statics::check_keys(x, &["amount", "object"]).map_err(|_| shape(name))?;
+    if !is_you(field(a, "actor")) {
+        return Err(shape(&format!("{name} actor")));
+    }
+    let ObjRef::Target(i) = obj_ref(field(x, "object"))? else {
+        return Err(shape(&format!("{name} object")));
+    };
+    let mut changes = vec![
+        cda_change(CdaChange::AddTypes(vec![CardType::Creature])),
+        cda_change(CdaChange::SetBasePt(0, 0)),
+    ];
+    // Mutant: the land is not given haste.
+    if !crate::toggle::on("earthbend-no-haste") {
+        changes.push(gx_ir::change::Change::GrantKeyword(
+            gx_ir::keyword::Keyword::Haste,
+        ));
+    }
+    Ok((i, changes))
+}
+
+/// `changes` on target `i` with no end, and `n` +1/+1 counters on it: one resolution, so the
+/// 0/0 has them before a player could have it die (CR 704.3).
+fn awakened(
+    i: u8,
+    changes: Vec<gx_ir::change::Change>,
+    n: gx_ir::value::Value,
+) -> Result<Vec<Effect>, Refusal> {
+    use gx_ir::continuous::{Continuous, Duration};
+    use gx_ir::filter::{ObjRef, ObjSet};
+    Ok(vec![
+        Effect::Continuous(Continuous {
+            duration: Duration::Indefinite,
+            changes,
+            on: gx_ir::effect::Recipient::Target(i),
+        }),
+        Effect::AddCounters {
+            on: ObjSet::One(ObjRef::Target(i)),
+            counter: gx_ir::effect::Counter::PlusOne,
+            count: n,
+        },
+    ])
+}
+
 /// "Earthbend N" (CR 701.66a): the target land becomes a 0/0 land creature with
 /// haste in addition to its other types, with no end; N +1/+1 counters go on
 /// it; and when that land dies or is put into exile, it returns to the
@@ -519,43 +590,11 @@ pub(super) fn ring_tempts(a: &Value, act: &Value) -> Option<Result<Vec<Effect>, 
 /// that went elsewhere (hand, library) is not returned. Only "you" earthbends a
 /// target of the ability (CR 701.66a: "target land you control").
 pub(super) fn earthbend(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
-    use gx_ir::cda::{Cda, CdaChange};
-    use gx_ir::change::Change;
-    use gx_ir::continuous::{Continuous, Duration};
-    use gx_ir::effect::{Body, Recipient};
-    use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, Zone};
-    use gx_ir::keyword::Keyword;
+    use gx_ir::effect::Body;
+    use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Zone};
     use gx_ir::value::Value as Num;
-    super::statics::check_keys(x, &["amount", "object"]).map_err(|_| shape("earthbend"))?;
-    if !is_you(field(a, "actor")) {
-        return Err(shape("earthbend actor"));
-    }
-    let ObjRef::Target(i) = obj_ref(field(x, "object"))? else {
-        return Err(shape("earthbend object"));
-    };
-    let n = number(field(x, "amount"))?;
-    let cda = |change| Change::Cda(Box::new(Cda { change, cda: false }));
-    let mut changes = vec![
-        cda(CdaChange::AddTypes(vec![CardType::Creature])),
-        cda(CdaChange::SetBasePt(0, 0)),
-    ];
-    // Mutant: the land is not given haste.
-    if !crate::toggle::on("earthbend-no-haste") {
-        changes.push(Change::GrantKeyword(Keyword::Haste));
-    }
-    let target = ObjSet::One(ObjRef::Target(i));
-    let mut out = vec![
-        Effect::Continuous(Continuous {
-            duration: Duration::Indefinite,
-            changes,
-            on: Recipient::Target(i),
-        }),
-        Effect::AddCounters {
-            on: target,
-            counter: gx_ir::effect::Counter::PlusOne,
-            count: n,
-        },
-    ];
+    let (i, changes) = land_creature(a, x, "earthbend")?;
+    let mut out = awakened(i, changes, number(field(x, "amount"))?)?;
     // Mutant: the land is never returned.
     if crate::toggle::on("earthbend-no-return") {
         return Ok(out);

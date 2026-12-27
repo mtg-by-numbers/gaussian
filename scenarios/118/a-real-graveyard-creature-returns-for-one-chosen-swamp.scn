@@ -1,0 +1,37 @@
+# CR 118.12, 603.4: with more cards in hand than each opponent, the controller of Oracle id 29169659
+# may sacrifice a Swamp as its upkeep ability resolves. They choose one of two, and it returns from
+# the graveyard.
+scenario a-real-graveyard-creature-returns-for-one-chosen-swamp
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag trigger upkeep sacrifice graveyard oracle multiplayer
+def "Card A" oracle 29169659-309f-4e1c-86ba-1d36420ed41e
+def "Card B" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 graveyard "Card A" as @s
+card p1 battlefield "Card B" as @sw
+card p1 hand "Card C" as @x0
+card p1 battlefield "Card B" as @sw2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p1 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @sw2
+
+[expect]
+zone @s battlefield
+zone @sw2 graveyard
+zone @sw battlefield

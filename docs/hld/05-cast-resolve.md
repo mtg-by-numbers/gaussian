@@ -28,7 +28,7 @@ routine's ops in order. Terms: [glossary](../glossary.md).
 | 608, 609, 610 | `Resolve` frame, target recheck, LKI reads, effects | [608-resolving.md](../rules/608-resolving.md), [609-610-effects.md](../rules/609-610-effects.md) |
 | 106, 118 | mana pool, mana units, restrictions, cost parts, cost totals | [106-mana.md](../rules/106-mana.md), [118-costs.md](../rules/118-costs.md) |
 | 701.2, 701.5, 701.18 | activate, cast and play as keyword actions | [701-moving-cards.md](../rules/701-moving-cards.md) |
-| 702.47, 612.10 | splice casting records, stage-1 reveal and order, mark-ordered part walk, copy truncation | [702-a-costs.md](../rules/702-a-costs.md), [611-612-continuous-and-text.md](../rules/611-612-continuous-and-text.md) |
+| 702.47, 612.10 | splice casting records, stage-1 reveal and order, mark-ordered part walk, the marks of a copy | [702-a-costs.md](../rules/702-a-costs.md), [611-612-continuous-and-text.md](../rules/611-612-continuous-and-text.md) |
 
 </details>
 
@@ -1989,6 +1989,22 @@ one is tried, all of a decision within the 96 places and 768 totals of one searc
 end, a target stays. Not asked: a word whose number of targets X sets, a target that reads X, and
 where something could take the cost down (CR 601.2c, 601.2f, 601.2h).
 
+Two targets of one word that share a card type or a creature type, or that share none
+(`Filter::Alike`), are judged together (`cast::shared`). While the first is chosen, an object that
+no second goes with is not offered; the second is then judged against the first. On resolution both
+are looked at again (CR 608.2b): where the two no longer share what they must, both are illegal.
+Where one of them has left, the other is judged as if the pair still held, for no record of what
+the first was is kept. That is right only where the effect does nothing with one alone (an exchange,
+a fight), so the compiler refuses a pair that must share a creature type, whose cards return the
+other (#7754). A changed target or a copy's new one must keep the property with the target
+that stays (CR 115.7, 707.10c). CR 601.2c, 608.2b.
+
+A target "of an opponent's choice" of a spell or an activated ability (`side::PickRules`,
+`cast::chooser`): with several opponents the controller names the one who chooses, just before that
+target, and only an opponent who has a target to choose can be named. "They control" is that
+opponent, up to the resolution and for a copy too. The target is still the controller's, so
+"you control" and hexproof are read for the controller. CR 601.2c, 602.2b.
+
 Where the filter of a target reads X and every X that is found payable is refused, the lowest of the
 next eight X above them that is not refused is offered in their place: the search for a payment tries
 one discard at a time, so it can miss that one (CR 107.3a, 601.2b, 601.2h).
@@ -2997,13 +3013,23 @@ kind.
   the half that runs, as a spliced part's does. No row is written for any other
   resolution.
 
-**Copies (CR 707.2, 707.10).** Splice is a text-changing effect (CR 612.10), not
-a copiable value, so a copy of a spliced spell has none of the spliced text or
-targets. `facts::COPY_MASK` excludes the uncarried `spliced` field and
-`CopyStack` copies no `SPLICE_*` link marks. `exec::copy_to` and every copy
-target reader truncate the targets run to the main spell's own target count
-whenever the original's `spliced` fact is above `1`, so a copy never inherits or
-asks for targets belonging to spliced text.
+**Copies (CR 707.10, 707.10c).** A copy of a spliced spell has the same texts
+spliced onto it, in the same order, with their targets. The cards to splice are
+chosen and paid for as the spell is cast (CR 601.2b, 702.47a), and a copy copies
+every choice made then; the official rulings on `5b17d3c5`, `96fe9bab` and
+`d660f6a0` say so in words. That splice is a text-changing effect (CR 612.10)
+and no copiable value (CR 707.2) does not take it from the copy of a spell.
+
+The copy has marks of its own: `facts::COPY_MASK` takes the `spliced` field, and
+the op that makes the copy stages one `SPLICE_i` row for each of the original's,
+owned by the copy, in the batch of the `CopyStack`. So the copy does all its
+texts whatever becomes of the original, a copy of the copy has them too, and
+each spell clears only its own marks as it resolves. The whole targets run is
+copied; a player who may choose new targets for the copy (CR 707.10c) is asked
+for those of the spliced texts as well, and a copy made for one new target (CR
+707.10d, 707.10e) is made only if every text's targets could be that one, and
+has it for all of them. Within a spliced text "this spell" is the copy (CR
+702.47c).
 
 **Caps.**
 

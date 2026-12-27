@@ -13,7 +13,7 @@
 //!
 //! Design: [08-triggers.md](../../../../../docs/hld/08-triggers.md#algorithms); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
-use super::field;
+use super::{Per, field};
 use crate::json::Value;
 use crate::lower::filter::filter;
 use crate::lower::{Refusal, args, kind, shape};
@@ -102,7 +102,7 @@ fn about_recipient(x: &Value, ev: &Value) -> Option<Result<(Value, Value), Refus
         return (other && !any && row).then(|| Err(shape("damage trigger names its source")));
     }
     // One occurrence names one recipient; damage grouped by its source does not.
-    if field(d, "grouping").str() == Some("Source") {
+    if super::per(d) == Some(Per::Source) {
         return Some(Err(shape("damage recipients of one source")));
     }
     if other {

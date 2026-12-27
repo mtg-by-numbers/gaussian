@@ -1,0 +1,50 @@
+# CR 611.2a, 601.3, 118.9: the owner, not the caster of the spell, may cast the exiled card for
+# nothing for as long as it is exiled, with the timing of the card.
+scenario a-real-permission-of-the-owner-to-cast-for-nothing-lasts-while-the-card-is-exiled
+cites 601.2a 608.3a
+source cr-rule 601.2a
+seats 4
+format commander
+tag spell exile cast oracle multiplayer
+def "Stand-in Delay" oracle 49d6a9be-1d10-4ce4-afa3-aa637f39b898
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Delay" as @spell
+card p2 battlefield "Moss Bear" as @bear
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+mana p1 {W}{W}{U}{U}{2}{2}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target @bear
+p1 pass-to p1 empty
+
+[expect]
+zone @bear exile
+not-castable-as @bear plotted
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+castable-as @bear plotted
+not-castable-impulse @bear
+
+[actions]
+p2 pass-to p3 upkeep
+p3 pass-to p2 main1
+
+[expect]
+castable-as @bear plotted
+
+[actions]
+p2 cast @bear as plotted
+p2 pass-to p2 empty
+
+[expect]
+zone @bear battlefield

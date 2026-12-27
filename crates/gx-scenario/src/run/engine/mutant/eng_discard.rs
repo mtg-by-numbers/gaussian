@@ -25,18 +25,34 @@ group! {
     /// A card that hears its own cycling is listed from a graveyard only:
     /// one a replacement effect exiles instead never triggers (CR 702.29c).
     OwnDiscardHeardFromGraveyardOnly,
+    /// "Whenever you discard a creature card" hears a card of any kind (CR 603.2).
+    DiscardCardFilterIgnored,
+    /// A discarded card a replacement reveals and puts into a library has no
+    /// characteristics to a trigger, as if it had not been shown (CR 701.9c).
+    DiscardFilterForgetsRevealedCard,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::DiscardHearsAnyCause, "discard-hears-any-cause"),
     (M::CycleHearsPlainDiscard, "cycle-hears-plain-discard"),
-    (M::GraveyardArrivalNotASource, "graveyard-arrival-not-a-source"),
-    (M::CycledDiscardTriggersTwice, "cycled-discard-triggers-twice"),
+    (
+        M::GraveyardArrivalNotASource,
+        "graveyard-arrival-not-a-source",
+    ),
+    (
+        M::CycledDiscardTriggersTwice,
+        "cycled-discard-triggers-twice",
+    ),
     (M::DiscardReplacedNotHeard, "discard-replaced-not-heard"),
     (
         M::OwnDiscardHeardFromGraveyardOnly,
         "own-discard-heard-from-graveyard-only",
+    ),
+    (M::DiscardCardFilterIgnored, "discard-card-filter-ignored"),
+    (
+        M::DiscardFilterForgetsRevealedCard,
+        "discard-filter-forgets-revealed-card",
     ),
 ];
 
@@ -68,8 +84,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::DiscardReplacedNotHeard,
-        &["701.9c"],
-        &["a-discarded-card-replaced-to-exile-still-triggers-the-discard-watcher"],
+        &["701.9c", "614.6"],
+        &[
+            "a-discarded-card-replaced-to-exile-still-triggers-the-discard-watcher",
+            "a-real-discarded-card-put-onto-the-battlefield-is-heard-by-an-any-card-watcher",
+            "a-real-discarded-creature-put-onto-the-battlefield-is-a-discarded-creature-card",
+        ],
     ),
     (
         M::OwnDiscardHeardFromGraveyardOnly,
@@ -78,6 +98,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-cycled-card-a-replacement-exiles-still-triggers-its-own-cycle-ability",
             "a-real-cycled-card-a-replacement-exiles-still-triggers-its-own-cycle-ability",
         ],
+    ),
+    (
+        M::DiscardCardFilterIgnored,
+        &["603.1"],
+        &[
+            "a-real-discard-watcher-tells-a-creature-a-land-and-another-card-apart",
+            "a-real-discard-of-two-lands-at-once-triggers-one-or-more-lands-once",
+        ],
+    ),
+    (
+        M::DiscardFilterForgetsRevealedCard,
+        &["701.9c"],
+        &["a-discarded-creature-revealed-and-shuffled-away-is-still-a-creature-card"],
     ),
 ];
 
@@ -89,4 +122,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CycledDiscardTriggersTwice, "gx-core::trigger"),
     (M::DiscardReplacedNotHeard, "gx-view::trig_index"),
     (M::OwnDiscardHeardFromGraveyardOnly, "gx-view::trig_index"),
+    (M::DiscardCardFilterIgnored, "gx-core::trigger::program"),
+    (
+        M::DiscardFilterForgetsRevealedCard,
+        "gx-core::trigger::program",
+    ),
 ];

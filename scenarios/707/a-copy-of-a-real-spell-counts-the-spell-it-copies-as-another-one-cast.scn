@@ -1,0 +1,66 @@
+# CR 707.10, 608.2h: a copy of a spell was not cast, so to the copy the spell it copies is another spell
+# its controller cast this turn. p2's instant (Oracle id 4ac8c118) targets only p1's creature (Oracle id
+# 9ea14a03), which copies it for each other creature p2 controls: each of the two copies draws a card
+# and the original, the one spell p2 cast, draws none.
+scenario a-copy-of-a-real-spell-counts-the-spell-it-copies-as-another-one-cast
+cites 707.10 608.2h
+source cr-rule 707.10
+seats 4
+format commander
+tag copy cast history draw oracle multiplayer
+def "Twin Drake" oracle 9ea14a03-c6a2-49ec-953d-4249a2c27e1d
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Quick Chain" oracle 4ac8c118-3942-4c92-856c-20d764283650
+
+[setup]
+card p1 battlefield "Twin Drake" as @drake
+card p2 battlefield "Ash Bear" as @x
+card p2 battlefield "Ash Bear" as @y
+card p2 hand "Quick Chain" as @s
+mana p2 {U}{U}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @s target @drake
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 order 1
+
+[expect]
+count p2 stack 3
+count p2 hand 0
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p2 hand 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p2 hand 2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p2 stack 0
+count p2 hand 2

@@ -89,6 +89,16 @@ pub const fn obj_turn_nth(link: u16, cmp: u8, n: i16) -> Cond {
     tally_row(cond::OBJ_TURN_NTH, link, cmp, n)
 }
 
+/// The per-turn link id on a permanent holding which seats controlled a spell or ability that targeted it
+/// this turn, a bit each (CR 601.2c, 115.1): `gx_core::marks::link::TARGETED_TURN`, restated here as
+/// [`ATTACKS_TURN`] is. Written only in a program that has a [`first_targeted`] row.
+pub const TARGETED_TURN: u16 = 0x7E91;
+/// "For the first time each turn" of a permanent that becomes a target (CR 603.2), whatever its own
+/// abilities were before: of a spell or ability of any player, or (`seat`) of the event's player.
+pub const fn first_targeted(seat: bool) -> Cond {
+    obj_turn_nth(TARGETED_TURN, crate::filter::cmp::EQ, seat as i16)
+}
+
 /// Mana spent to cast the source (or with `mana_spent::EVENT_SUBJECT`, the
 /// triggering event's subject) compared by `cmp` with `n` (CR 601.2h, 207.2c,
 /// 603.4): `id` carries the `mana_spent` query byte in its low byte and

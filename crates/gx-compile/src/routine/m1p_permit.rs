@@ -13,7 +13,7 @@
 //! | `CastFromHandFree(filter)` | [`kind::CAST_FROM_HAND_FREE`], the filter in `filter` | 118.9, 601.3 | built |
 //! | `PlayFromGraveyardPerType` | [`kind::PLAY_FROM_GRAVE_PER_TYPE`] | 305.2, 601.3, 205.2a | built |
 //! | `PlayLandsFromGraveyard(filter)` | [`kind::PLAY_LANDS_FROM_GRAVE`], the filter in `filter` | 305.1, 305.2, 601.3 | built |
-//! | `PlayLimited { from, filter, free, your_turn }` | [`kind::PLAY_LIMITED`], the zone, free and your-turn bits in `n` ([`limited`]), the filter in `filter` | 118.9, 601.3, 514.2 | built |
+//! | `PlayLimited { from, filter, free, your_turn, any_number }` | [`kind::PLAY_LIMITED`], the zone, free, your-turn and any-number bits in `n` ([`limited`]), the filter in `filter` | 118.9, 601.3, 514.2 | built |
 //!
 //! As a resolving effect's change none of them is built
 //! ([`not_built`]: `engine:m1p permit not built`), and under an object
@@ -137,6 +137,7 @@ fn raw_rule(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
             filter,
             free,
             your_turn,
+            any_number,
         } => PlayerRule {
             kind: kind::PLAY_LIMITED,
             n: limited::bits(
@@ -148,7 +149,7 @@ fn raw_rule(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
                 },
                 *free,
                 *your_turn,
-            ),
+            ) | if *any_number { limited::ANY_NUMBER } else { 0 },
             filter: limited_filter(filter, st)?,
         },
         _ => return not_built(),

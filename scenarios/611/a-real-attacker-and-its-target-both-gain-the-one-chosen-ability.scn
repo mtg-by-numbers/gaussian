@@ -1,0 +1,36 @@
+# One choice as the trigger resolves gives the ability to the attacking creature and to its target;
+# another creature of that player gets nothing (CR 608.2d, 611.2c).
+scenario a-real-attacker-and-its-target-both-gain-the-one-chosen-ability
+cites 611.2c 113.1a
+source cr-rule 611.2c
+seats 2
+format commander
+tag oracle grant choice
+def "Card A" oracle c87dff29-fa4c-44f4-9de6-d85a347c1720
+def "Card B" oracle 5e1fd76b-46c8-41b5-87b3-e078f7a47535
+
+[setup]
+card p1 battlefield "Card A" as @it
+card p1 battlefield "Card B" as @mine
+card p1 battlefield "Card B" as @third
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @it p2
+p1 attack done
+p1 choose target @mine
+p1 pass
+p2 pass
+p1 choose 1
+
+[expect]
+has-keyword @it lifelink
+has-keyword @mine lifelink
+not-keyword @mine first-strike
+not-keyword @third lifelink

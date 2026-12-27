@@ -21,6 +21,15 @@ group! {
     /// The targets of a spell or activated ability are heard once every cost is paid, so what a cost took
     /// away hears nothing (CR 601.2c, 602.2b, 603.2, 702.21a).
     TargetsAskedAfterCosts,
+    /// "Those creatures" of "whenever you cast a spell that targets one or more creatures" is the spell
+    /// itself (CR 603.2, 608.2c).
+    CastGroupIsTheSpell,
+    /// Of the same ability only the first target is one of "those creatures" (CR 608.2c).
+    CastGroupFirstTargetOnly,
+    /// A row about "a spell" hears an ability too: what targets is not asked (CR 603.2).
+    BecomesTargetOfAnything,
+    /// What a permanent was a target of this turn is not remembered, so each time is the first (CR 603.2).
+    TargetedTurnNotWritten,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -30,6 +39,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::BecomesTargetHearsThirtyTwo, "becomes-target-hears-thirty-two"),
     (M::TargetHeardInAnyZone, "becomes-target-any-zone"),
     (M::TargetsAskedAfterCosts, "becomes-target-after-the-costs"),
+    (M::CastGroupIsTheSpell, "cast-group-is-the-spell"),
+    (M::CastGroupFirstTargetOnly, "cast-group-first-target-only"),
+    (M::BecomesTargetOfAnything, "becomes-target-of-anything"),
+    (M::TargetedTurnNotWritten, "targeted-turn-not-written"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -94,6 +107,36 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "an-equipment-that-gives-ward-is-sacrificed-for-the-spell-that-targets-its-host",
         ],
     ),
+    (
+        M::CastGroupIsTheSpell,
+        &["601.2c", "608.2h"],
+        &[
+            "a-real-caster-gives-flying-to-each-creature-its-spell-targets",
+            "a-real-land-a-spell-targets-is-none-of-those-creatures",
+            "a-real-player-a-spell-targets-is-none-of-those-creatures",
+            "a-real-spell-that-was-countered-still-had-its-targets",
+            "a-real-spell-with-a-new-target-keeps-the-creature-it-was-cast-at",
+            "a-real-emblem-takes-each-permanent-the-spell-targets",
+        ],
+    ),
+    (
+        M::CastGroupFirstTargetOnly,
+        &["601.2c"],
+        &[
+            "a-real-caster-gives-flying-to-each-creature-its-spell-targets",
+            "a-real-emblem-takes-each-permanent-the-spell-targets",
+        ],
+    ),
+    (
+        M::BecomesTargetOfAnything,
+        &["603.1"],
+        &["a-trigger-on-becoming-the-target-of-a-spell-does-not-hear-an-ability"],
+    ),
+    (
+        M::TargetedTurnNotWritten,
+        &["603.1"],
+        &["the-first-time-as-a-target-of-its-controller-each-turn-is-heard-once"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -103,4 +146,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BecomesTargetHearsThirtyTwo, "gx-core::trigger::becomes_target"),
     (M::TargetHeardInAnyZone, "gx-core::trigger::program"),
     (M::TargetsAskedAfterCosts, "gx-core::trigger::becomes_target"),
+    (M::CastGroupIsTheSpell, "gx-core::trigger::group"),
+    (M::CastGroupFirstTargetOnly, "gx-core::trigger::group"),
+    (M::BecomesTargetOfAnything, "gx-core::trigger::program"),
+    (M::TargetedTurnNotWritten, "gx-core::trigger::becomes_target"),
 ];

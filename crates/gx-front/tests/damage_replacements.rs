@@ -238,7 +238,7 @@ fn prevention_with_a_counter_change_lowers_to_one_replacement() {
             "75ec25b3",
             Filter::SameObject(ObjRef::AttachedToSource),
             DamageClass::Any,
-            CounterRider::PutPerPrevented,
+            CounterRider::PutThatMany,
         ),
     ];
     for (prefix, objects, kind, rider) in cases {

@@ -1,0 +1,39 @@
+# Four seats. A real sorcery (Oracle id f87bf51e-6218-4418-ae3e-98055e9601e4) borrows a creature card from an
+# opponent's graveyard; it is exiled if it would leave, so a spell that would return it to hand exiles it.
+scenario a-real-borrowed-creature-is-exiled-when-a-spell-would-return-it-to-hand
+cites 614.1a
+source cr-rule 614.1a
+seats 4
+format commander
+tag spell replacement exile oracle multiplayer
+def "Borrowed Body" oracle f87bf51e-6218-4418-ae3e-98055e9601e4
+def "Plain Wizard" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+def "Sent Home" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+
+[setup]
+card p1 hand "Borrowed Body" as @s
+card p2 graveyard "Plain Wizard" as @w
+mana p1 {B}{C}{C}{C}{C}{C}{C}
+card p1 hand "Sent Home" as @u
+mana p1 {B}{C}{C}{C}{C}{C}{C}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @u target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w exile

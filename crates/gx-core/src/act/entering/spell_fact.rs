@@ -1,13 +1,85 @@
 //! The counted entries that read a fact of the entering permanent's own
 //! spell, not the objects passing a filter: mana spent to cast it and times
-//! it was kicked (CR 601.2h, 702.33d, 614.1c), or a fact of the turn: the
-//! damage its controller's opponents were dealt (CR 702.54b). Design:
+//! it was kicked (CR 601.2h, 702.33d, 614.1c), or a fact of the turn or the
+//! game: a tally of one player, all or the opponents (CR 702.54b), or the
+//! commander casts (CR 903.8). Design:
 //! [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
 
-use gx_prog::enter::counted;
+use gx_prog::enter::{ENTERS_WITH, EntersWith, counted};
 use gx_prog::spell::Cond;
-use gx_state::event::{EmitStore, Event};
-use gx_state::zone::Cause;
+use gx_prog::spell::tally::ANY_OPPONENT;
+use gx_state::event::{EmitStore, Event, Regions};
+use gx_state::zone::{self, Cause};
+
+use super::grant::{Counters, Entering, add_counter};
+use crate::replace::ReplError;
+
+/// The counters effects gave the spell `obj` to enter with (CR 614.1c, 614.12): a row of
+/// [`ENTERS_WITH`] and how many. They are the object's own, so a copy of the spell and the card
+/// once it is another object (CR 400.7, 707.10) have none.
+pub(crate) fn given<'a, B: ?Sized>(
+    r: &'a Regions<'_, B>,
+    obj: u32,
+) -> impl Iterator<Item = (EntersWith, u16)> + 'a {
+    crate::marks::used_rows(r.links_free, r.links.len())
+        .filter_map(|i| r.links.get(i))
+        .filter(move |rec| rec.owner == obj)
+        .filter_map(|rec| {
+            let k = ENTERS_WITH.iter().find(|k| k.link == rec.link)?;
+            Some((*k, rec.value))
+        })
+}
+
+/// Whether the move `ev` of a spell on the stack brings counters an effect gave it ([`given`]).
+/// Most moves are of no spell: that is asked first, before the pool of links is looked at.
+#[inline(always)]
+pub(super) fn has_given<B: ?Sized>(r: &Regions<'_, B>, ev: &Event) -> bool {
+    let slot = usize::from(gx_state::store::ObjRef::from_u32(ev.a).slot);
+    ev.cause != Cause::Create as u8
+        && r.slots
+            .get(slot)
+            .is_some_and(|s| s.zone == zone::stack(r.n))
+        && spell_has_given(r, ev.a)
+}
+
+/// [`has_given`] for the scan of every move, which asks it of a spell only: the regions are
+/// gathered here and not in the scan, where each move would pay for them.
+#[cold]
+#[inline(never)]
+pub(super) fn spell_given<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> bool {
+    has_given(&g.regions(), ev)
+}
+
+/// [`has_given`] of the spell `obj`.
+#[inline(never)]
+fn spell_has_given<B: ?Sized>(r: &Regions<'_, B>, obj: u32) -> bool {
+    !crate::control::step::none_used(r.links_free, r.links.len())
+        && given(r, obj).next().is_some()
+        // Engine point (CR 614.1c): wrong, the permanent enters without them.
+        && !gx_state::mutant::on("spell-given-counters-dropped")
+}
+
+/// Adds to `out` the counters effects gave the spell that `ev` puts onto the battlefield as
+/// `ent` (CR 122.6, 614.12): one event with the counters it enters with anyway.
+pub(super) fn add_given<G: EmitStore + ?Sized>(
+    g: &mut G,
+    (ent, ev): (&Entering, &Event),
+    out: &mut Counters,
+) -> Result<(), ReplError> {
+    if !has_given(&g.regions(), ev) {
+        return Ok(());
+    }
+    for (k, n) in given(&g.regions(), ev.a) {
+        // CR 702.44a: a creature or not as it enters, not as it was cast.
+        let kind = if ent.is_creature() {
+            k.creature
+        } else {
+            k.counter
+        };
+        add_counter(out, kind, n)?;
+    }
+    Ok(())
+}
 
 /// The amount of counted entry `c` when it reads a spell fact (`None` for a
 /// filter count). A token ([`Cause::Create`]) or a permanent put onto the
@@ -19,7 +91,7 @@ pub(super) fn read<G: EmitStore + ?Sized>(
     ev: &Event,
 ) -> Option<u16> {
     let created = ev.cause == Cause::Create as u8;
-    match c.cmp {
+    match counted::parts(c.cmp).0 {
         counted::KICKS => {
             let n = if created {
                 0
@@ -41,36 +113,35 @@ pub(super) fn read<G: EmitStore + ?Sized>(
             let n = crate::mana::spent::read(g, None, obj, c.value as u8);
             Some(u16::try_from(n).unwrap_or(u16::MAX))
         }
-        // CR 702.51c, 614.1c: the creatures that convoked the spell, times
-        // the factor `c.value` holds; a permanent not cast reads 0.
-        counted::CONVOKED => {
-            let n = if created {
-                0
-            } else if gx_state::mutant::on("convoked-reads-every-tapped") {
-                // Wrong engine: every tapped permanent its controller has.
-                tapped_of(g, si)
-            } else {
-                crate::control::cast::convoke::convoked_count(g, ev.a)
-            };
-            Some(n.saturating_mul(c.value as u16))
+        // CR 702.51c, 614.1c: the creatures that convoked the spell; a permanent
+        // not cast reads 0.
+        counted::CONVOKED if created => Some(0),
+        // Wrong engine: every tapped permanent its controller has.
+        counted::CONVOKED if gx_state::mutant::on("convoked-reads-every-tapped") => {
+            Some(tapped_of(g, si))
         }
-        counted::OPP_DAMAGE => {
-            let ctl = super::own::counted_ctl(g, si, ev);
-            Some(opp_damage(g, ctl))
-        }
+        counted::CONVOKED => Some(crate::control::cast::convoke::convoked_count(g, ev.a)),
         counted::TALLY => {
             let ctl = super::own::counted_ctl(g, si, ev);
-            let n = crate::exec::tally::read(g, usize::from(ctl), c.value as u16).unwrap_or(0);
+            let id = c.value as u16;
+            if id & ANY_OPPONENT != 0 {
+                return Some(opponents(g, ctl, id & !ANY_OPPONENT));
+            }
+            let n = crate::exec::tally::read(g, usize::from(ctl), id).unwrap_or(0);
+            Some(u16::try_from(n).unwrap_or(u16::MAX))
+        }
+        counted::CMDR_CASTS => {
+            let ctl = super::own::counted_ctl(g, si, ev);
+            let n = crate::control::commander::casts(g, ctl);
             Some(u16::try_from(n).unwrap_or(u16::MAX))
         }
         _ => None,
     }
 }
 
-/// The damage dealt this turn to the opponents of seat `ctl`, added up (CR 702.54b: the total over
-/// all of them), 0 for none. One who left since still counts (CR 800.4i).
-fn opp_damage<G: EmitStore + ?Sized>(g: &mut G, ctl: u8) -> u16 {
-    let id = gx_prog::spell::tally::DAMAGE_TAKEN;
+/// This turn's tally `id` of the opponents of seat `ctl`, added up (CR 702.54b: the total over
+/// all of them), 0 for none. What was done to one who left since still counts (CR 800.4i).
+fn opponents<G: EmitStore + ?Sized>(g: &mut G, ctl: u8, id: u16) -> u16 {
     let seats = crate::exec::seats(g).min(8) as u8;
     let mut total = 0u32;
     for s in 0..seats {

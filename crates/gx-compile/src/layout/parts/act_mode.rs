@@ -39,8 +39,19 @@ pub(super) fn leg(c: &ActCond) -> Result<spell::Leg, Refusal> {
     // and comparison ride in the filter slot.
     if let Some(count) = counted(c) {
         let (id, cmp, n) = count?;
+        let theirs = matches!(
+            c,
+            ActCond::Watched {
+                who: PlayerSet::Opponents(_),
+                ..
+            }
+        );
         return Ok(spell::Leg {
-            kind: leg::REQUIRES_CONTROL,
+            kind: if theirs {
+                spell_legs::REQUIRES_OPPONENT
+            } else {
+                leg::REQUIRES_CONTROL
+            },
             n: tally::ACT_HISTORY | u16::from(n),
             filter: tally::history_filter(id, crate::routine::m1p::history::code(cmp)),
         });
@@ -172,6 +183,8 @@ fn counted(c: &ActCond) -> Option<Result<(u16, Cmp, u8), Refusal>> {
             let id = match who {
                 PlayerSet::All => Ok(UNNAMED | tally::EVERY_SEAT),
                 w if *w == you => Ok(UNNAMED),
+                // CR 102.2: once by some opponent is once by them all; the leg is asked of each.
+                PlayerSet::Opponents(PlayerRef::You) if (*cmp, *n) == (Cmp::Ge, 1) => Ok(UNNAMED),
                 _ => Err("engine:activation turn history".into()),
             };
             (id, cmp, n)

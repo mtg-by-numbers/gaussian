@@ -225,6 +225,16 @@ the grants applied before the removal. A ninth index is a counted
 after its printed ones (`Row::granted_abilities`); `Program::ability` serves
 only the printed ones, `ability_by_routine` all of them.
 
+"Has all activated abilities of" a set of cards (CR 113.10, 613.1f) is one part,
+`GrantActivatedOf`: the cards linked to its source in exile, or cards in
+graveyards. It saves nothing. The walk reads the set as it applies the part
+(`chars::granted::of_set`, `FULL_WALK`), so a card that enters or leaves the set
+changes the list at once, and each routine goes into the same chain, the oldest
+card's first. Its use mark has the timestamp of the card, so "only once each
+turn" stays with the card while others come and go (CR 602.5b). A face-down card
+gives nothing, nor does an ability that works from another zone. An ability
+linked to another of its card (CR 607.5) is a counted capacity stall.
+
 A granted static ability (CR 113.10, 604) is a row of the card's statics past
 its own (`Row::granted_statics`), read by its routine alone
 (`Program::granted_static`): a layer-6 `GrantStatic` part records the routine

@@ -14,8 +14,9 @@
 //!   card when it is still in exile (CR 603.4, 400.7).
 //! - [`pend_last`] (phase 4 of a batch) pends one [`SUSPEND_CAST`] for each
 //!   card with suspend in exile that a `RemoveCounters` row of the batch left
-//!   with no time counter. Its routine offers the cast (`CAST` with
-//!   `cast_flag::FREE | MAY | SUSPEND`, a cast during resolution, CR 608.2g,
+//!   with no time counter. Its routine offers the play (`CAST` with
+//!   `cast_flag::FREE | MAY | SUSPEND | PLAY`: a land face as the turn's land
+//!   play, CR 305.2; else a cast during resolution, CR 608.2g,
 //!   so timing is ignored and the cast is the alternative cost of CR 118.9,
 //!   702.62d); a declined or impossible cast leaves the card in exile. The
 //!   haste is the suspend mark `control::resolve` stages as the creature
@@ -81,7 +82,7 @@ const UPKEEP_OPS: [Op; 5] = [
 /// 1: TEST r1, #0, r0                // "if it's exiled" (CR 603.4, 400.7)
 /// 2: JUMP_IF_NOT r1, #5
 /// 3: SET_ADD s0, r0, #0
-/// 4: CAST s0, #(FREE | MAY | SUSPEND), #0xFFFF
+/// 4: CAST s0, #(FREE | MAY | SUSPEND | PLAY), #0xFFFF
 /// 5: RET                            // not cast: it remains exiled
 /// ```
 const CAST_OPS: [Op; 6] = [
@@ -93,7 +94,7 @@ const CAST_OPS: [Op; 6] = [
         Opcode::Cast,
         IMM | IMM << 2 | IMM << 4,
         0,
-        cast_flag::FREE | cast_flag::MAY | cast_flag::SUSPEND,
+        cast_flag::FREE | cast_flag::MAY | cast_flag::SUSPEND | cast_flag::PLAY,
         0xFFFF,
     ),
     op(Opcode::Ret, 0, 0, 0, 0),
@@ -103,7 +104,15 @@ const CAST_OPS: [Op; 6] = [
 /// runs it: the cast pays the mana cost (CR 702.62d).
 const CAST_OPS_PAID: [Op; 6] = {
     let mut o = CAST_OPS;
-    o[4].b = cast_flag::MAY | cast_flag::SUSPEND;
+    o[4].b = cast_flag::MAY | cast_flag::SUSPEND | cast_flag::PLAY;
+    o
+};
+
+/// [`CAST_OPS`] as the wrong engine (scoped point `SuspendNeverPlaysLand`) runs it: a land face is
+/// not offered (CR 702.62a, 305.2).
+const CAST_OPS_NO_LAND: [Op; 6] = {
+    let mut o = CAST_OPS;
+    o[4].b = cast_flag::FREE | cast_flag::MAY | cast_flag::SUSPEND;
     o
 };
 
@@ -114,6 +123,9 @@ pub fn spell(code: u16) -> Option<Spell<'static>> {
         SUSPEND_UPKEEP => (&UPKEEP_OPS, 2),
         SUSPEND_CAST if gx_state::mutant::on("suspend-cast-pays-mana-cost") => {
             (&CAST_OPS_PAID, (1 << 4) | 8)
+        }
+        SUSPEND_CAST if gx_state::mutant::on("suspend-never-plays-land") => {
+            (&CAST_OPS_NO_LAND, (1 << 4) | 8)
         }
         // One set register (`s0`, high nibble 1) for `SET_ADD` / `CAST`.
         SUSPEND_CAST => (&CAST_OPS, (1 << 4) | 8),
@@ -135,21 +147,33 @@ pub fn spell(code: u16) -> Option<Spell<'static>> {
     })
 }
 
-/// Whether the live slot `s` is a card with suspend in exile, face up, with
-/// `time` time counters by `has` (CR 702.62b: suspended with one or more).
-fn exiled_with(
+/// Whether the live card in `slot` is one with suspend in exile, face up, with
+/// `time` time counters by `has` (CR 702.62b: suspended with one or more). It has
+/// suspend when it is printed on the card or an effect gave it (CR 702.62a).
+fn exiled_with<M>(
     prog: &dyn Program,
-    (n, spill): (
-        usize,
-        &[gx_state::store::d01_store_identity_zones::CounterCell],
-    ),
-    s: &gx_state::store::d01_store_identity_zones::Slot,
+    r: &gx_state::event::Regions<'_, M>,
+    slot: u16,
     has: impl Fn(u32) -> bool,
 ) -> bool {
-    s.zone == zone::exile(n)
+    let Some(s) = r.slots.get(usize::from(slot)) else {
+        return false;
+    };
+    let obj = ObjRef {
+        slot,
+        incarnation: s.incarnation,
+    };
+    let given = || {
+        let link = crate::marks::link::GIVEN_SUSPEND;
+        crate::marks::used_rows(r.links_free, r.links.len())
+            .filter_map(|i| r.links.get(i))
+            .any(|l| l.owner == obj.to_u32() && l.link == link)
+    };
+    s.zone == zone::exile(r.n)
         && s.status & status::FACE_DOWN == 0
-        && prog.suspend(s.card).is_some()
-        && has(counters_in(spill, s, counter::TIME))
+        && has(counters_in(r.counter_spill, s, counter::TIME))
+        && (prog.suspend(s.card).is_some()
+            || given() && !gx_state::mutant::on("given-suspend-unread"))
 }
 
 /// Emits one `TriggerPend` of `ability` from `source`, controlled by `owner`.
@@ -202,9 +226,7 @@ pub fn upkeep<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
             let ex = zone::segment(r.order, r.zones, r.index, zone::exile(r.n));
             ex.iter().skip(i).enumerate().find_map(|(k, &slot)| {
                 let s = r.slots.get(usize::from(slot))?;
-                (s.owner() == seat
-                    && exiled_with(prog, (r.n, r.counter_spill), s, |t| bare || t > 0))
-                .then(|| {
+                (s.owner() == seat && exiled_with(prog, &r, slot, |t| bare || t > 0)).then(|| {
                     let o = ObjRef {
                         slot,
                         incarnation: s.incarnation,
@@ -261,8 +283,8 @@ pub fn pend_last<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         let owner = {
             let r = g.regions();
             gx_state::store::resolve(r.slots, ObjRef::from_u32(ev.a))
+                .filter(|&si| exiled_with(prog, &r, si, |t| t == 0))
                 .and_then(|si| r.slots.get(usize::from(si)))
-                .filter(|s| exiled_with(prog, (r.n, r.counter_spill), s, |t| t == 0))
                 .map(|s| s.owner())
         };
         if let Some(owner) = owner {

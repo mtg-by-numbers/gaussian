@@ -139,6 +139,10 @@ fn flags_of(m: &CostMod, command: bool, other: bool) -> u16 {
     bit(m.increase, flag::INCREASE)
         | bit(m.coloured_only, flag::COLOURED_ONLY)
         | bit(m.scale == Scale::PerCommanderCast, flag::PER_CMDR_CAST)
+        | bit(
+            matches!(m.scale, Scale::PerPlayerCounter(_)),
+            flag::PER_SEAT_COUNTER,
+        )
         | bit(matches!(m.scale, Scale::PerCounted(_)), flag::PER_FILTER)
         | bit(command, flag::COMMAND)
         | bit(other, flag::OTHER)
@@ -249,6 +253,7 @@ fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Resul
             .ok()
             .filter(|&id| id != 0)
             .ok_or_else(|| "engine:cost modifier counter".to_owned())?,
+        Scale::PerPlayerCounter(k) => counter::seat_of(k)?,
         Scale::PerControlled(_)
         | Scale::PerCommanderCast
         | Scale::GrantConvoke
@@ -259,7 +264,7 @@ fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Resul
     let per_type = match m.scale {
         Scale::PerControlled(t) if !m.increase => 1u16 << crate::filter::type_bit(t),
         Scale::PerControlled(_) => return Err("engine:cost modifier count increase".into()),
-        Scale::PerCommanderCast if m.increase => {
+        Scale::PerCommanderCast | Scale::PerPlayerCounter(_) if m.increase => {
             return Err("engine:cost modifier count increase".into());
         }
         _ => 0,

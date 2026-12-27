@@ -53,7 +53,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::zone::{self, status};
-use gx_view::chars::{self, ch_flag};
+use gx_view::chars;
 use gx_view::derive::{Buffer, Program, View, ViewId};
 
 use super::super::{Listing, SlotWalk, header_byte, operand};
@@ -130,68 +130,31 @@ impl Permits {
         src: [Src::NONE; MAX],
     };
 
-    /// The permissions of `seat`: one walk of the battlefield over phased-in
-    /// permanents it controls that have not lost all abilities (CR 613.1f,
-    /// 702.26b), as `control::player_rules` reads them.
+    /// The permissions of `who` (every seat's for `None`): the player rules each has now
+    /// ([`crate::control::player_rules::walk`]), its permanents', its emblems' and those an effect
+    /// gives it.
     fn of<G: EmitStore + ?Sized>(
         prog: &dyn Program,
         g: &mut G,
         v: &View<'_>,
         who: Option<u8>,
     ) -> Permits {
-        let r = g.regions();
-        if zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n)).is_empty() {
-            return Permits::NONE;
-        }
-        Self::of_with(prog, g, v, who, prog.card_masks().map(|m| m.player_rules))
-    }
-
-    fn of_with<G: EmitStore + ?Sized>(
-        prog: &dyn Program,
-        g: &mut G,
-        v: &View<'_>,
-        who: Option<u8>,
-        rules_mask: Option<&[u64]>,
-    ) -> Permits {
         let mut out = Permits::NONE;
-        let copies = chars::copies(v.ce_orders);
-        let has_grants = crate::control::player_rules::given(prog, v);
-        let mask = (!copies && !has_grants).then_some(rules_mask).flatten();
-        let r = g.regions();
-        for &si in zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n)) {
-            let Some(s) = r.slots.get(usize::from(si)) else {
-                break;
-            };
-            if s.status & status::PHASED_OUT != 0
-                || mask.is_some_and(|b| !gx_view::ce::part::CardMasks::has(b, s.card))
-            {
-                continue;
-            }
-            let idx = usize::from(si);
-            let Some(seat) = chars::controller_at(v, idx) else {
-                continue;
-            };
-            if who.is_some_and(|w| w != seat) {
-                continue;
-            }
-            let obj = ObjRef {
-                slot: si,
-                incarnation: s.incarnation,
-            };
-            if chars::flags_at(v.chars, idx) & ch_flag::LOST_ALL == 0
-                && let Some((card, face)) = chars::ability_face(prog, copies, s, v.chars, idx)
-            {
-                let list = prog.player_rules(card, face);
-                if list.iter().any(|x| kind::is_permit(x.kind)) {
-                    out.add(obj, seat, (card, face), list);
-                }
-            }
-            if has_grants {
-                let gf = crate::control::player_rules::GRANTED_FACE;
-                crate::control::player_rules::for_granted(prog, v, idx, |r, list| {
-                    out.add(obj, seat, (r, gf), list);
-                });
-            }
+        let seats = who.map_or(0..g.regions().n as u8, |s| s..s + 1);
+        for seat in seats {
+            crate::control::player_rules::walk(prog, g, v, seat, |slot, at, list| {
+                let obj = ObjRef {
+                    slot,
+                    incarnation: 0,
+                };
+                out.add(obj, seat, at, list);
+            });
+        }
+        let slots = g.regions().slots;
+        for s in out.src.iter_mut().take(out.n) {
+            s.obj.incarnation = slots
+                .get(usize::from(s.obj.slot))
+                .map_or(0, |x| x.incarnation);
         }
         out
     }
@@ -293,8 +256,19 @@ fn passes<G: EmitStore + ?Sized>(
     entry: Option<gx_state::store::d06_layers::ChEntry>,
     src: &Src,
 ) -> bool {
+    passes_face(prog, g, seat, (card, 0), entry, src)
+}
+/// [`passes`] of face `face` of `card` alone: what it would be played as (CR 712.12).
+fn passes_face<G: EmitStore + ?Sized>(
+    prog: &dyn Program,
+    g: &mut G,
+    seat: u8,
+    (card, face): (u16, u8),
+    entry: Option<gx_state::store::d06_layers::ChEntry>,
+    src: &Src,
+) -> bool {
     let filter = &src.rule(prog).filter;
-    let cand = super::super::costmods::filter_candidate(prog, seat, (card, 0), entry, filter);
+    let cand = super::super::costmods::filter_candidate(prog, seat, (card, face), entry, filter);
     passes_as(prog, g, seat, cand, src)
 }
 

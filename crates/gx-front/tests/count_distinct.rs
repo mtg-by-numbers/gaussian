@@ -69,15 +69,30 @@ fn a_comparison_of_the_count_lowers_in_a_condition() {
     );
 }
 
-/// Controllers, owners and creature types are not this lane's: they
-/// refuse by the `Expr::` kind as before.
+/// Controllers and owners are no property counted here: they refuse by the `Expr::` kind.
 #[test]
 fn other_properties_refuse_by_kind() {
-    for p in ["Controllers", "Owners", "CreatureTypes"] {
+    for p in ["Controllers", "Owners"] {
         assert_eq!(
             filter::number(&distinct(p)).unwrap_err(),
             "Expr::CountDistinct",
             "{p}"
+        );
+    }
+}
+
+/// CR 202.3, 205.3m: mana values and creature types are counted like the other properties.
+#[test]
+fn mana_values_and_creature_types_are_counted() {
+    for (name, p) in [
+        ("ManaValues", DistinctProp::ManaValues),
+        ("CreatureTypes", DistinctProp::CreatureTypes),
+    ] {
+        let set = filter::set(&json(SET)).expect("the set lowers");
+        assert_eq!(
+            filter::number(&distinct(name)),
+            Ok(Num::Expr(Box::new(Expr::Distinct(set, p)))),
+            "{name}"
         );
     }
 }

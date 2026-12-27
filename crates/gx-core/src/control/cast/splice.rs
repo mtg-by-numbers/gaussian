@@ -81,7 +81,7 @@ pub(super) fn next_target<G: EmitStore + ?Sized>(
     (count(g, o) != 0 && i.max(m) < m + tgt_count(g, p, o)).then_some(i.max(m))
 }
 
-pub(super) fn spec_at<G: EmitStore + ?Sized>(
+pub(in crate::control) fn spec_at<G: EmitStore + ?Sized>(
     g: &mut G,
     p: &dyn Program,
     o: ObjRef,

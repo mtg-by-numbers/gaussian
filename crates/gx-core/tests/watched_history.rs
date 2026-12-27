@@ -16,7 +16,7 @@ use gx_core::act::{self, Acted};
 use gx_core::marks::attacks;
 use gx_ir::filter::{CardType, Filter};
 use gx_prog::spell::tally::{MAX_WATCHES, WATCH_FROM, Watch, edge};
-use gx_state::event::Event;
+use gx_state::event::{Event, open_mark, rollback};
 use gx_view::ce::part::{Face, Program};
 use gx_view::derive::PullCx;
 
@@ -331,4 +331,39 @@ fn a_moved_card_counts_for_the_player_of_its_edge() {
     ]);
     assert_eq!([0, 1, 2].map(|k| r.tally(1, k)), [0, 1, 1]);
     assert_eq!([0, 1, 2].map(|k| r.tally(2, k)), [2, 0, 1]);
+}
+
+/// CR 120.3, 510.2, 608.2h: the points dealt to a player count for that player in the watch of their
+/// kind, combat or not, whose filter the source passes, also a source that has left; damage dealt to
+/// a permanent counts nothing.
+#[test]
+fn damage_dealt_to_a_player_counts_by_its_kind_and_source() {
+    let mut r = Rig::new(vec![
+        watch(edge::COMBAT_DAMAGE, CardType::Creature),
+        watch(edge::NONCOMBAT_DAMAGE, CardType::Creature),
+        watch(edge::NONCOMBAT_DAMAGE, CardType::Land),
+    ]);
+    let bf = zone::battlefield(n4::N);
+    let (bear, land, other) = (r.put(0, BEAR, 0, bf), r.put(1, FOREST, 0, bf), r.put(2, BEAR, 1, bf));
+    let hit = |by: ObjRef, to: u32, n: u32, combat: bool| {
+        Event::new(gx_state::event::EventKind::DamageDealt, 0)
+            .with_flags(u8::from(combat))
+            .with_a(by.to_u32())
+            .with_b(to)
+            .with_c(n)
+    };
+    let counts = |r: &Rig, s: usize| (r.tally(s, 0), r.tally(s, 1), r.tally(s, 2));
+    let snap = *r.g;
+    let m = open_mark::<J, (), St>(&mut r.g, &()).unwrap();
+    r.act(&[hit(bear, 1, 3, true)]);
+    assert_eq!(counts(&r, 1), (3, 0, 0));
+    rollback::<J, (), St>(&mut r.g, &mut r.d, &mut (), m, &mut [], &[]).unwrap();
+    assert!(*r.g == snap, "the count is undone with the damage");
+    r.act(&[hit(bear, 1, 3, true), hit(land, 1, 2, true)]);
+    assert_eq!(counts(&r, 1), (3, 0, 0), "combat damage by the creature");
+    r.act(&[hit(bear, 1, 1, false), hit(land, 1, 4, false)]);
+    assert_eq!(counts(&r, 1), (3, 1, 4), "each kind of source its own");
+    r.act(&[hit(bear, other.to_u32(), 1, true)]);
+    assert_eq!(counts(&r, 1), (3, 1, 4), "a creature was hit, no player");
+    assert_eq!(counts(&r, 0), (0, 0, 0));
 }

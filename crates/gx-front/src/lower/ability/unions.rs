@@ -41,7 +41,10 @@ fn is_sentinel(c: &Cond) -> bool {
     matches!(c, Cond::OnEvent(c) if matches!(&**c, Cond::All(v) if v.is_empty()))
 }
 
-fn recipients_objects_list(r: &Value, out: &mut Vec<ObjSet>) -> Result<(), Refusal> {
+pub(in crate::lower) fn recipients_objects_list(
+    r: &Value,
+    out: &mut Vec<ObjSet>,
+) -> Result<(), Refusal> {
     match kind(r) {
         Some("Union") => {
             let xs = args(r).arr().unwrap_or(&[]);
@@ -336,24 +339,10 @@ fn move_union(a: &Value) -> Result<Vec<Effect>, Refusal> {
 
 /// One placement of counters (CR 122.1).
 fn counters(a: &Value) -> Result<Vec<Effect>, Refusal> {
-    // A named counter this engine has an id for (CR 122.1, 122.1d) is
-    // the M1 counter lane's; `None` keeps the `±1/±1` arm below.
-    if let Some(r) = super::super::lanes::effect("PutCounters", a) {
-        return r.map(|e| vec![e]);
-    }
     let [p] = field(a, "placements").arr().unwrap_or(&[]) else {
         return Err(shape("placements"));
     };
-    let counter = counter(field(p, "kind"))?;
-    let count = number(field(p, "amount"))?;
-    let mut ons = Vec::new();
-    recipients_objects_list(field(p, "recipients"), &mut ons)?;
-    let arm = |on| Effect::AddCounters {
-        on,
-        counter,
-        count: count.clone(),
-    };
-    Ok(batch(ons.into_iter().map(arm).collect()))
+    super::super::counter::placed(p).map(batch)
 }
 
 /// One `Operation` whose object set or recipients may be a union, lowered as

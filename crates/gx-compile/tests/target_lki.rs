@@ -402,3 +402,31 @@ fn a_target_of_an_earlier_targets_controller_refuses() {
     let want = "engine:target of an earlier target's controller";
     assert_eq!(got(vec![by_first, gain]).as_deref(), Some(want));
 }
+
+/// Issue #7670 (CR 400.7, 608.2c): "if it's still in the graveyard" after a move asks where the card
+/// is now, so it reads the followed register and takes no copy; its tap status would take one.
+#[test]
+fn a_zone_test_after_a_move_follows_the_card() {
+    let body = |f: Filter| Body {
+        targets: vec![creature()],
+        effects: vec![
+            Effect::Destroy(ObjSet::One(ObjRef::Target(0))),
+            Effect::If {
+                cond: Cond::Is(ObjRef::Target(0), f),
+                then: vec![Effect::Move(
+                    ObjSet::One(ObjRef::Target(0)),
+                    Destination::Exile,
+                )],
+                otherwise: Vec::new(),
+            },
+        ],
+        ..Default::default()
+    };
+    let copies = |f: Filter| {
+        let copy = assemble_text("LOAD r1, r0\nRET").expect("assembles");
+        let c = compile(&body(f), &Subtypes::default()).expect("compiles");
+        format!("{:?}", c.ops[0]) == format!("{:?}", copy[0])
+    };
+    assert!(!copies(Filter::Zone(Zone::Graveyard)));
+    assert!(copies(Filter::Tapped));
+}

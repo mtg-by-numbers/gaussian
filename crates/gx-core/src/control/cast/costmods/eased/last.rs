@@ -89,7 +89,7 @@ pub(in crate::control::cast) fn short<
 
 /// [`upto::offer_done`], but for a word that cannot end at place `i`: the total without another
 /// target cannot be paid, and with one it may be (CR 601.2c, 601.2f, 601.2h).
-#[inline]
+#[inline(always)]
 pub(in crate::control::cast) fn offer_done<
     J: Journal,
     L: FullLog + ?Sized,

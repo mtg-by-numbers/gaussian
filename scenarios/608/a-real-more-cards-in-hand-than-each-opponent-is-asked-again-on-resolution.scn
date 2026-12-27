@@ -1,0 +1,39 @@
+# CR 603.4: an intervening "if" is asked again as the ability resolves. p1 has more cards in hand than
+# each opponent as the upkeep begins, so the card (Oracle id 25895c28) triggers; p4 then draws up to
+# p1's number, and the ability does nothing: p1 is not asked and the card stays.
+scenario a-real-more-cards-in-hand-than-each-opponent-is-asked-again-on-resolution
+cites 608.2a
+source cr-rule 608.2a
+seats 4
+format commander
+tag trigger intervening-if hand upkeep oracle multiplayer
+def "Spirit Claim" oracle 25895c28-23c1-439e-858b-5cb31fdc31de
+
+[setup]
+card p1 graveyard "Spirit Claim" as @claim
+card p1 hand "Filler Card" x 2
+card p4 hand "Filler Card" x 1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 op DRAW p4 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+decision p1 priority
+zone @claim graveyard

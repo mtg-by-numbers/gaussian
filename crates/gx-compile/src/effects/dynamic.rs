@@ -40,15 +40,6 @@ pub(super) fn x_pump(x: &Continuous) -> Result<Option<DynPump<'_>>, Refusal> {
             Change::Pump { power, toughness } if *power == Amount::X || *toughness == Amount::X => {
                 Some(DynPump::X(*power, *toughness))
             }
-            Change::PumpExpr { power, toughness } if own_size_times(power, toughness) => {
-                return Err("compile:multiplied size below 0".into());
-            }
-            Change::PumpExpr {
-                power,
-                toughness: Value::Fixed(0),
-            } if doubles_group(power, &x.on) => {
-                return Err("compile:doubled size below 0".into());
-            }
             Change::PumpExpr { power, toughness } => Some(DynPump::Expr(power, toughness)),
             Change::SetBasePtExpr { power, toughness } => Some(DynPump::Set(power, toughness)),
             _ => None,
@@ -63,75 +54,44 @@ pub(super) fn x_pump(x: &Continuous) -> Result<Option<DynPump<'_>>, Refusal> {
     Ok(found)
 }
 
-/// Whether a pump adds the same multiple of one object's power and of its toughness, the form
-/// in which tripling a size reaches here (CR 701.10b, 701.11b). [`signed_amount`] clamps each
-/// at 0, but a tripled negative power goes further below 0 (CR 701.10c, 701.11c): refused by
-/// this fault until the number keeps its sign (issue 7664), whatever registers are free.
-fn own_size_times(power: &Value, toughness: &Value) -> bool {
-    use gx_ir::filter::Prop;
-    let times = |v: &Value| match v {
-        Value::Expr(e) => match &**e {
-            Expr::Mul(Value::Fixed(k), Value::Expr(of))
-            | Expr::Mul(Value::Expr(of), Value::Fixed(k))
-                if *k > 0 =>
-            {
-                Some((*k, (**of).clone()))
-            }
-            _ => None,
-        },
+/// How many times their power and toughness the effect makes its objects have (CR 701.10b, 701.11b).
+fn times(x: &Continuous) -> Option<(u8, u8)> {
+    x.changes.iter().find_map(|c| match *c {
+        Change::Times { power, toughness } => Some((power, toughness)),
         _ => None,
-    };
-    matches!((times(power), times(toughness)),
-        (Some((j, Expr::Of(Prop::Power, a))), Some((k, Expr::Of(Prop::Toughness, b))))
-            if j == k && a == b)
-}
-
-/// Whether a set's total power is added to that same set and its toughness left alone, the form in
-/// which "double its power" about the event's objects reaches here. [`signed_amount`] stops at 0,
-/// but a doubled negative power goes further below 0 (CR 701.10b, 701.10c): refused by this fault
-/// until the number keeps its sign (issue 7664).
-fn doubles_group(power: &Value, on: &gx_ir::effect::Recipient) -> bool {
-    use gx_ir::effect::Recipient;
-    matches!((power, on), (Value::Expr(e), Recipient::Objects(set))
-        if matches!(&**e, Expr::Sum(gx_ir::filter::Prop::Power, of) if *of == *set))
-}
-
-/// Whether an activated ability of `c` adds one object's power to that same object and leaves its
-/// toughness alone, the one form in which both "double its power" and "+X/+0, where X is its power"
-/// reach here. The two differ on a power below 0 (CR 107.1b, 701.10c), and the card data does not
-/// yet say which one the card means (issue 7664).
-pub(crate) fn may_double_power(c: &gx_ir::card::Card) -> bool {
-    use gx_ir::effect::{Effect, Recipient};
-    use gx_ir::filter::{ObjRef, Prop};
-    let doubles = |x: &Continuous| {
-        x.changes.iter().any(|ch| {
-            matches!((ch, &x.on),
-                (Change::PumpExpr { power: Value::Expr(e), toughness: Value::Fixed(0) }, Recipient::Target(i))
-                    if matches!(&**e, Expr::Of(Prop::Power, ObjRef::Target(k)) if k == i))
-        })
-    };
-    c.abilities.iter().any(|a| {
-        matches!(a, gx_ir::ability::Ability::Activated { body, .. }
-            if body.effects.iter().any(|e| matches!(e, Effect::Continuous(x) if doubles(x))))
     })
 }
 
-/// Whether the effect doubles its objects' power and toughness (CR 701.10b).
+/// Whether the effect doubles or triples a size of its objects (CR 701.10b, 701.11b).
 pub(super) fn has_double(x: &Continuous) -> bool {
-    x.changes.iter().any(|c| matches!(c, Change::Double))
+    times(x).is_some()
 }
 
-/// Loads an object's power and toughness into the X registers just before
-/// `ADD_EFFECT`, which copies them into the record (CR 701.10b, 611.2d).
-pub(super) fn load_size(o: &str, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+/// Loads what `x` adds to an object's power and toughness into the X registers just before
+/// `ADD_EFFECT`, which copies them into the record (CR 701.10b, 701.11b, 611.2d). A negative size
+/// is added as it is (CR 701.10c, 701.11c).
+pub(super) fn load_size(
+    x: &Continuous,
+    o: &str,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
     use gx_prog::filter::prop;
     let (rp, rt) = X_REGS;
     if t.held(c) > rp || t.next > rp {
         return Err("engine:effect X registers".into());
     }
-    t.lines.push(format!("GET r{rp}, {o}, #{}", prop::POWER));
-    t.lines
-        .push(format!("GET r{rt}, {o}, #{}", prop::TOUGHNESS));
+    let (power, toughness) = times(x).ok_or("compile:no size")?;
+    for (r, prop, n) in [(rp, prop::POWER, power), (rt, prop::TOUGHNESS, toughness)] {
+        if n < 2 {
+            t.lines.push(format!("LOAD r{r}, #0"));
+            continue;
+        }
+        t.lines.push(format!("GET r{r}, {o}, #{prop}"));
+        if n > 2 {
+            t.lines.push(format!("MUL r{r}, r{r}, #{}", n - 1));
+        }
+    }
     c.regs = c.regs.max(rt + 1);
     Ok(())
 }

@@ -84,6 +84,8 @@ pub(super) struct Seen {
     outer: bool,
     /// A read of the event's group (`ObjSet::EventGroup`, [`reads_event_group`]).
     event_group: bool,
+    /// A read of the event's object (`ObjRef::EventSubject`, [`reads_event_object`]).
+    event_object: bool,
     /// The counts `Expr::CountersOn(k, Target(i))` reads, as `(k, i)` once each.
     pub(super) counted: Vec<(Option<Counter>, u8)>,
     /// An instruction met so far can have moved cards, and the reads of an earlier
@@ -271,10 +273,17 @@ pub(super) fn reads_outer(b: &Body) -> bool {
 }
 
 /// Whether the body reads its trigger event's group (`ObjSet::EventGroup`, CR 603.12).
-pub(super) fn reads_event_group(b: &Body) -> bool {
+pub(crate) fn reads_event_group(b: &Body) -> bool {
     let mut seen = Seen::default();
     effects(&b.effects, &mut seen);
     seen.event_group
+}
+
+/// Whether the body reads its trigger event's object ("that spell", `ObjRef::EventSubject`, CR 603.2).
+pub(crate) fn reads_event_object(b: &Body) -> bool {
+    let mut seen = Seen::default();
+    effects(&b.effects, &mut seen);
+    seen.event_object
 }
 
 /// Bit mask of the effect indexes `k` whose group `list` reads (`ObjSet::Affected`, CR 608.2c).
@@ -372,10 +381,13 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
                 seen.became_early |= 1 << i;
             }
         }
-        ObjRef::SourceBecame
-        | ObjRef::EventDestination
-        | ObjRef::EventSubject
-        | ObjRef::EventSpellSoleTarget => seen.outer = true,
+        ObjRef::SourceBecame | ObjRef::EventDestination | ObjRef::EventSpellSoleTarget => {
+            seen.outer = true
+        }
+        ObjRef::EventSubject => {
+            seen.outer = true;
+            seen.event_object = true;
+        }
         // CR 701.40a, 406.1: the register the manifest or top exile left; no target is read.
         ObjRef::Manifested(_) | ObjRef::Exiled(_) | ObjRef::Returned(_) | ObjRef::Picked(_) => {}
     }
@@ -388,6 +400,7 @@ fn relation(r: Relation, seen: &mut Seen) {
         | Relation::Opponent
         | Relation::DefendingPlayerOfSource
         | Relation::EnchantedPlayer
+        | Relation::NamedOpponent
         | Relation::OpponentSeat(_) => {}
         Relation::TargetPlayer(i) => note(i, seen),
         Relation::ControllerOf(o) => {
@@ -526,7 +539,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         }
         Filter::HasAttached(f) => filter(f, seen),
         Filter::ExiledWith { link } => seen.linked = seen.linked.or(Some(*link)),
-        Filter::WordPlace(k) => obj_ref(ObjRef::Target(*k), seen),
+        Filter::Alike { first: k, .. } | Filter::WordPlace(k) => obj_ref(ObjRef::Target(*k), seen),
         Filter::Compare(_, _, v) | Filter::Counters { value: v, .. } => value(v, seen),
         Filter::Controller(r)
         | Filter::Owner(r)
@@ -621,7 +634,7 @@ fn value(v: &Value, seen: &mut Seen) {
             Expr::Least(_, s)
             | Expr::ManaSymbols(_, s)
             | Expr::CountersIn(_, s)
-            | Expr::LargestOfOneName(s) => obj_set(s, seen),
+            | Expr::LargestGroup(s, _) => obj_set(s, seen),
             Expr::Players(p) => player_set(p, seen),
             Expr::Life(p) | Expr::PartySize(p) | Expr::DungeonsCompleted(p) => player_ref(*p, seen),
             Expr::OpponentsAttacked(p)
@@ -645,6 +658,7 @@ fn value(v: &Value, seen: &mut Seen) {
             Expr::Performed(i) => seen.performed |= 1u8.checked_shl(u32::from(*i)).unwrap_or(0),
             Expr::StartingLife(p) => player_ref(*p, seen),
             Expr::OpponentsWithMore(m) | Expr::OpponentsWithFewer(m) => measure(m, seen),
+            Expr::PlayersWho(x) => cond(&x.cond, seen),
             // M1P-0b (seam M1P): a tally of this turn names no target.
             Expr::TurnHistory(p, _) | Expr::PlayerCounters(_, p) => player_set(p, seen),
             // CR 122.1, 608.2h: a count of the counters on an object reads it.
@@ -689,6 +703,12 @@ fn characteristic(p: Prop, o: ObjRef, seen: &mut Seen) {
     }
 }
 
+/// Whether `f` asks only in which zone an object is: "if it's still in your graveyard" follows the
+/// card to where it is now (CR 400.7, 608.2c) and reads nothing of what it was before a move.
+pub(super) const fn asks_zone(f: &Filter) -> bool {
+    matches!(f, Filter::Zone(_))
+}
+
 fn cond(c: &Cond, seen: &mut Seen) {
     match c {
         Cond::Compare(a, _, b) => {
@@ -702,7 +722,9 @@ fn cond(c: &Cond, seen: &mut Seen) {
         }
         Cond::Is(o, f) => {
             obj_ref(*o, seen);
-            if let ObjRef::Target(i) = *o {
+            if let ObjRef::Target(i) = *o
+                && !asks_zone(f)
+            {
                 note_info(i, seen);
                 history::note(i, f, seen);
             }
@@ -724,6 +746,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         | Cond::SpellCastFromCaster(_) => {}
         // Seam M1-IR2 (M1L-17, M1L-22).
         Cond::OpponentHasMore(m) => measure(m, seen),
+        Cond::SomePlayer(x) => cond(&x.cond, seen),
         Cond::Monarch(p)
         | Cond::CitysBlessing(p)
         | Cond::EnduringStory(p)
@@ -833,7 +856,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::DamageExcess { source, to, amount } => damage_excess(source, to, amount, seen),
         Effect::Destroy(s)
         | Effect::DestroyNoRegen(s)
-        | Effect::Counter(s)
+        | Effect::Counter(s, _)
         | Effect::Move(s, _) => {
             note_moved(s, seen);
             obj_set(s, seen);
@@ -900,6 +923,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
 /// choices, costs, discards and values.
 fn effect_rest(e: &Effect, seen: &mut Seen) {
     match e {
+        Effect::SpellEntersWith(o, _, n) => {
+            obj_ref(*o, seen);
+            value(n, seen);
+        }
         Effect::Continuous(ce) => continuous(ce, seen),
         Effect::If {
             cond: c,
@@ -913,6 +940,10 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
         Effect::MayByElse(p, arms) => {
             player_ref(*p, seen);
             exclusive_lists(&arms[..], seen)
+        }
+        Effect::ChooseAmongBy(p, lists) => {
+            player_ref(*p, seen);
+            exclusive_lists(lists, seen)
         }
         Effect::ChooseAmong(lists) | Effect::ChooseSubset(lists) => exclusive_lists(lists, seen),
         Effect::Intervening(c) => cond(c, seen),

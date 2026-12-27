@@ -43,15 +43,26 @@ const GIVER_MAX_LANDS: u16 = 7;
 const SUPPRESSOR: u16 = 8;
 /// Basic land counted by `R_MAX_LANDS`.
 const BASIC_LAND: u16 = 9;
+/// Creature that has all activated abilities of all creature cards in graveyards.
+const GATHERER: u16 = 10;
+/// Creature planeswalker card with a `+2` and a `-2` loyalty ability.
+const SEER: u16 = 11;
+/// Creature planeswalker card with a `+1` loyalty ability.
+const SAGE: u16 = 12;
 
 const R_STAT_ONCE: u16 = 50;
 const R_STAT_MAX2: u16 = 51;
 const R_STAT_MAX_LANDS: u16 = 52;
 const R_STAT_SUPPRESS: u16 = 53;
 
+const R_STAT_GATHER: u16 = 54;
+
 const R_ONCE: u16 = 100;
 const R_MAX2: u16 = 101;
 const R_MAX_LANDS: u16 = 102;
+const R_PLUS2: u16 = 103;
+const R_MINUS2: u16 = 104;
+const R_PLUS1: u16 = 105;
 
 const STAT_ONCE: [Static; 1] = [Static {
     routine: R_STAT_ONCE,
@@ -74,6 +85,27 @@ const STAT_SUPPRESS: [Static; 1] = [Static {
     zones: 0,
 }];
 
+const STAT_GATHER: [Static; 1] = [Static {
+    routine: R_STAT_GATHER,
+    parts: 1,
+    zones: 0,
+}];
+
+const LEG_PLUS2: [Leg; 1] = [Leg {
+    kind: leg::LOYALTY_ADD,
+    n: 2,
+    filter: pf::Filter::ANY,
+}];
+const LEG_MINUS2: [Leg; 1] = [Leg {
+    kind: leg::LOYALTY_REMOVE,
+    n: 2,
+    filter: pf::Filter::ANY,
+}];
+const LEG_PLUS1: [Leg; 1] = [Leg {
+    kind: leg::LOYALTY_ADD,
+    n: 1,
+    filter: pf::Filter::ANY,
+}];
 const LEG_ONCE: [Leg; 1] = [Leg {
     kind: leg::ONCE_PER_TURN,
     n: 1,
@@ -140,6 +172,12 @@ impl Program for Book {
                 toughness: 2,
                 ..z
             },
+            GATHERER | SEER | SAGE => Face {
+                types: CREATURE,
+                power: 1,
+                toughness: 1,
+                ..z
+            },
             GIVER_ONCE | GIVER_MAX2 | GIVER_MAX_LANDS => Face {
                 types: ARTIFACT,
                 ..z
@@ -159,6 +197,7 @@ impl Program for Book {
             GIVER_MAX2 => &STAT_MAX2,
             GIVER_MAX_LANDS => &STAT_MAX_LANDS,
             SUPPRESSOR => &STAT_SUPPRESS,
+            GATHERER => &STAT_GATHER,
             _ => &[],
         }
     }
@@ -211,6 +250,17 @@ impl Program for Book {
                 cda: false,
                 filter: creatures_you,
             }),
+            R_STAT_GATHER => Some(Part {
+                ext: 0,
+                layer: layer::L6,
+                op: PartOp::GrantActivatedOf,
+                arg: gx_prog::count::COUNT_YARD | u64::from(CREATURE),
+                p: 0,
+                t: 0,
+                from_regs: false,
+                cda: false,
+                filter: Filter::SELF,
+            }),
             R_STAT_SUPPRESS => Some(Part {
                 ext: 0,
                 layer: layer::L6,
@@ -227,12 +277,15 @@ impl Program for Book {
     }
 
     fn ability(&self, c: u16, f: u8, i: u8) -> Option<Ability<'_>> {
-        if f != 0 || i != 0 {
+        if f != 0 {
             return None;
         }
-        match c {
-            PRINTED_ONCE_HOLDER => self.ability_by_routine(R_ONCE),
-            PRINTED_MAX2_HOLDER => self.ability_by_routine(R_MAX2),
+        match (c, i) {
+            (PRINTED_ONCE_HOLDER, 0) => self.ability_by_routine(R_ONCE),
+            (PRINTED_MAX2_HOLDER, 0) => self.ability_by_routine(R_MAX2),
+            (SEER, 0) => self.ability_by_routine(R_PLUS2),
+            (SEER, 1) => self.ability_by_routine(R_MINUS2),
+            (SAGE, 0) => self.ability_by_routine(R_PLUS1),
             _ => None,
         }
     }
@@ -242,6 +295,9 @@ impl Program for Book {
             R_ONCE => Some(self.mk_ability(R_ONCE, &LEG_ONCE)),
             R_MAX2 => Some(self.mk_ability(R_MAX2, &LEG_MAX2)),
             R_MAX_LANDS => Some(self.mk_ability(R_MAX_LANDS, &self.leg_max_lands)),
+            R_PLUS2 => Some(self.mk_ability(R_PLUS2, &LEG_PLUS2)),
+            R_MINUS2 => Some(self.mk_ability(R_MINUS2, &LEG_MINUS2)),
+            R_PLUS1 => Some(self.mk_ability(R_PLUS1, &LEG_PLUS1)),
             _ => None,
         }
     }
@@ -320,12 +376,16 @@ impl W {
     }
 
     fn put_bf(&mut self, card: u16, owner: u8) -> ObjRef {
+        self.put(card, owner, zone::battlefield(4))
+    }
+
+    fn put(&mut self, card: u16, owner: u8, to: u8) -> ObjRef {
         let id = self.next;
         self.next += 1;
         let o = self.with(|cx| {
             let b = cx.batch().unwrap();
             cx.emit_with(
-                &Event::zone_move(b, id, pack_dest(zone::battlefield(4), Pos::Bottom), Cause::Create)
+                &Event::zone_move(b, id, pack_dest(to, Pos::Bottom), Cause::Create)
                     .with_b(u32::from(card) | (u32::from(owner) << 24)),
                 &[],
             )
@@ -704,4 +764,34 @@ fn granted_per_turn_uses_reset_on_the_next_turn() {
     d = w.activate_and_resolve(d, holder, 2);
     assert!(!w.offered(d, holder, 2));
     assert_eq!(w.life(s), 28);
+}
+
+/// CR 606.3, 606.6: a creature that has the loyalty abilities of two cards is no planeswalker but a
+/// permanent, so it activates one of them each turn, whichever card it is from, and none that takes
+/// more loyalty counters than it has. A second creature like it has a use of its own.
+#[test]
+fn loyalty_abilities_of_a_set_of_cards_share_one_use_of_the_permanent() {
+    let (mut w, d) = W::setup();
+    let s = d.seat;
+    w.put(SEER, 0, zone::graveyard(0));
+    w.put(SAGE, 1, zone::graveyard(1));
+    let one = w.put_bf(GATHERER, s);
+    let two = w.put_bf(GATHERER, s);
+    let offers = |w: &mut W, d, o| [0, 1, 2].map(|i| w.offered(d, o, i));
+    assert_eq!(offers(&mut w, d, one), [true, false, true]);
+    let life = w.life(s);
+    let d = w.activate_and_resolve(d, one, 0);
+    assert_eq!(w.life(s), life + 1);
+    assert_eq!(offers(&mut w, d, one), [false; 3], "one use a turn");
+    assert_eq!(offers(&mut w, d, two), [true, false, true]);
+    let mut d = d;
+    let turn = w.turn_no();
+    while !(d.kind == DecisionKind::Priority
+        && d.seat == s
+        && w.turn_no() == turn + 4
+        && w.g.turn_plan.cursor == 3)
+    {
+        d = w.apply(d, 0);
+    }
+    assert_eq!(offers(&mut w, d, one), [true; 3], "two counters pay for -2");
 }

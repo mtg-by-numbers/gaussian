@@ -299,13 +299,17 @@ pub enum Expr {
     /// the spell is cast; 0 for a spell with no X.
     CastSpellX,
     // fam-conditions
-    /// The size of the largest group of objects of the set that share one name (CR 201.2).
-    LargestOfOneName(ObjSet),
+    /// The size of the largest group of objects of the set that share one name (CR 201.2) or one
+    /// creature type (CR 205.3m).
+    LargestGroup(ObjSet, DistinctProp),
     // numbers (D-LABEL append)
     /// The counters of a kind (`None`: of every kind) on all the objects of a set together
     /// (CR 122.1: "the number of +1/+1 counters on creatures you control"), each as it is now
     /// or, for a member of an event's group that left, as it last existed (CR 608.2h).
     CountersIn(Option<crate::effect::Counter>, ObjSet),
+    // fam-conditions, appended
+    /// How many players are of [`crate::players::Who`] (CR 603.4, 608.2h).
+    PlayersWho(Box<crate::players::Who>),
 }
 
 /// The crossing a [`Expr::Watched`] tally counts.
@@ -346,6 +350,11 @@ pub enum WatchEdge {
     /// A permanent that left the battlefield (CR 603.6c), wherever it went: counted for its
     /// controller, as it last existed there (CR 608.2h), a token included.
     LeftBattlefield,
+    /// The points of combat damage dealt to a player (CR 120.3, 510.2) by a source that passes the
+    /// filter as it deals it: counted for the player dealt the damage.
+    CombatDamage,
+    /// The points of any other damage dealt to a player (CR 120.2b), as `CombatDamage` counts.
+    NoncombatDamage,
 }
 
 /// The property whose different values [`Expr::Distinct`] counts.
@@ -367,4 +376,9 @@ pub enum DistinctProp {
     /// for nothing, two objects of one name count once (a token of one kind
     /// shares its name, CR 111.4).
     Names,
+    // fam-numbers
+    /// The mana values among the objects (CR 202.3): a land's 0 is one of them.
+    ManaValues,
+    /// The creature types among the objects (CR 205.3m), each one an object has.
+    CreatureTypes,
 }

@@ -1,0 +1,38 @@
+# Another creature enters and "double its power" (Oracle id e1e0dc37-20c9-4236-ae01-e0891ce83afb) takes
+# a 1/3 with -3/-0 from -2 to -4 (CR 701.10c).
+scenario a-real-trigger-on-another-creature-doubles-a-power-below-zero
+cites 603.1
+source cr-rule 603.1
+seats 4
+format commander
+tag layers oracle multiplayer
+def "Stand-in Imp" oracle e1e0dc37-20c9-4236-ae01-e0891ce83afb
+def "Stand-in Weight" oracle 0006faf6-7a61-426c-9034-579f2cfcfa83
+def "Stand-in Tin Man" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+
+[setup]
+card p1 battlefield "Stand-in Imp" as @d
+card p1 battlefield "Stand-in Weight" attached @d
+card p1 hand "Stand-in Tin Man" as @m
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @d -4
+toughness @d 3
+power @m 1

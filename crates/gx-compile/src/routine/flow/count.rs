@@ -14,7 +14,7 @@ use gx_prog::spell::{Cond, On, cond};
 /// Whether a trigger on `on` names a player in its own event row (a step's
 /// active player, the player who drew, gained or lost life): the seat
 /// `cond::EVENT_COUNT` reads (CR 603.2).
-fn names_player(on: Option<On>) -> bool {
+pub(super) fn names_player(on: Option<On>) -> bool {
     matches!(
         on,
         Some(On::Step(_) | On::Draw | On::GainLife | On::LoseLife)

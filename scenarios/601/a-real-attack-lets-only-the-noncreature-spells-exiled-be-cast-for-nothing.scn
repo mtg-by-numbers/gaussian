@@ -1,0 +1,80 @@
+# Whenever the attacker attacks, the top four cards of its controller's library are exiled, and until end of
+# turn its controller may cast noncreature spells from among them without paying their mana costs (Oracle id
+# aeaf7768-ed67-487d-8506-e667babb88ba). Four seats, no mana. The instant is offered (CR 118.9); the creature
+# is no noncreature spell and the land is no spell (CR 601.3e, 305.1); nobody else may cast the instant, and
+# the sorcery waits for the main phase, as the permission changes no timing (CR 601.3). It ends in the cleanup
+# step (CR 514.2).
+scenario a-real-attack-lets-only-the-noncreature-spells-exiled-be-cast-for-nothing
+cites 601.3 508.3a 601.2f
+source cr-rule 601.3
+seats 4
+format commander
+tag trigger combat exile cast free oracle multiplayer
+def "Stand-in Monk" oracle aeaf7768-ed67-487d-8506-e667babb88ba
+def "Quick Thought" oracle 7bff8d4a-1c7d-48b8-b3e3-737dd6f01823
+def "Slow Thought" oracle 3428287b-cfd5-45bc-b5f9-1e3f5a425a68
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Monk" as @monk
+card p1 library "Quick Thought" as @instant
+card p1 library "Slow Thought" as @sorcery
+card p1 library "Moss Bear" as @bear
+card p1 library "Red Peak" as @land
+card p1 library "Filler Card" as @fifth
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @monk p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @instant exile
+zone @sorcery exile
+zone @bear exile
+zone @land exile
+zone @fifth library
+castable-as @instant plotted
+not-castable-impulse @instant
+not-castable-as @sorcery plotted
+not-castable-as @bear plotted
+
+[actions]
+p1 cast @instant as plotted
+p1 pass
+
+[expect]
+zone @instant stack
+not-castable-as @instant plotted
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 main2
+
+[expect]
+zone @instant graveyard
+count p1 hand 2
+castable-as @sorcery plotted
+not-castable-as @bear plotted
+not-playable @land
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+zone @sorcery exile
+not-castable-as @sorcery plotted

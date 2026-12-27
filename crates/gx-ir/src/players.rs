@@ -19,6 +19,18 @@ pub enum Seats {
     Opponents,
 }
 
+/// The players of some seats of whom a condition is true (CR 102.1, 603.4, 608.2h): "an
+/// opponent has 10 or less life", "for each opponent who was dealt damage this turn".
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Who {
+    /// The players asked about.
+    pub seats: Seats,
+    /// The number the condition's [`crate::filter::PlayerRef::Bound`] names that player by.
+    pub binding: u8,
+    /// What is true of the player.
+    pub cond: crate::flow::Cond,
+}
+
 /// An instruction done for each player.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ForEach {

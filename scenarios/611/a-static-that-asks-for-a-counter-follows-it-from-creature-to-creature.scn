@@ -1,0 +1,42 @@
+# A creature (Oracle id 82f59ac4-bf94-4fa2-9457-f0bec8360bd9) gets +1/+2 as long as its controller has a creature with a counter
+# on it. The counter comes and goes on another creature and nothing else changes: the bonus follows at once,
+# and a counter on an opponent's creature gives none (CR 611.3a, 122.1).
+scenario a-static-that-asks-for-a-counter-follows-it-from-creature-to-creature
+cites 611.3a
+source cr-rule 611.3a
+seats 2
+format duel
+tag static counter oracle
+engine-only "the counters are ops: the static must follow each change at once, with no cast between"
+def "Quiet Willow" oracle 82f59ac4-bf94-4fa2-9457-f0bec8360bd9
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Quiet Willow" as @s
+card p1 battlefield "Moss Bear" as @b
+card p2 battlefield "Moss Bear" as @o counter +1/+1 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @s 2
+
+[actions]
+p1 op ADD_COUNTERS @b ice 1
+
+[expect]
+power @s 3
+
+[actions]
+p1 op REMOVE_COUNTERS @b ice 1
+
+[expect]
+power @s 2
+
+[actions]
+p1 op ADD_COUNTERS @s ice 1
+
+[expect]
+power @s 3

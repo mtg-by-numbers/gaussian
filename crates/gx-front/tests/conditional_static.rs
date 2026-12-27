@@ -275,9 +275,17 @@ fn life_against_the_start_itself() {
         over_start_compare(&add(&[STARTED, &constant(7)])).replace("GreaterOrEqual", "Greater");
     assert_eq!(lower_cond(&strict_more), Ok(StaticCond::LifeOverStart(8)));
     let less = c.replace("GreaterOrEqual", "Less");
-    assert_eq!(refused(&less), "Expr::StartingLife");
+    assert_eq!(refused(&less), "Condition::Compare");
     let other = over_start_compare(&fill(STARTED, "AbilityController", "OpponentOfYou"));
     assert_eq!(refused(&other), "Expr::StartingLife");
+}
+
+/// CR 611.3a, 601.2g: "as long as there are five or more mana values among cards in your graveyard" is
+/// off by its own name, until the judge of a payment knows what could change it.
+#[test]
+fn mana_values_in_the_graveyard_are_refused_by_name() {
+    let c = r#"{"kind":"Compare","args":{"left":{"kind":"CountDistinct","args":{"objects":{"kind":"Zone","args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"kind":"One","args":{"kind":"AbilityController"}},"zone":"Graveyard"}}}},"property":"ManaValues"}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":5}}}}}"#;
+    assert_eq!(refused(c), "shape:static mana values");
 }
 
 /// CR 119.1: a bare constant is still the plain life condition, not a
@@ -307,7 +315,7 @@ fn life_over_start_refuses_every_other_shape() {
     );
     assert_eq!(
         refused(&over_start_compare(&add(&[&constant(7), STARTED]))),
-        "Expr::StartingLife"
+        "Condition::Compare"
     );
     let difference = fill(
         r#"{"kind":"Sub","args":[@TERMS@]}"#,
@@ -813,5 +821,5 @@ fn a_number_of_opponents_is_none_some_or_all() {
     );
     assert_eq!(lower_cond(&count(&all)), Ok(not(some(not(hand())))));
     let two = r#"{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":2}}"#;
-    assert_eq!(refused(&count(two)), "shape:exists player comparison");
+    assert_eq!(refused(&count(two)), "Condition::Compare");
 }

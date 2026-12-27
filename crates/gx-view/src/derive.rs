@@ -202,6 +202,11 @@ pub enum Pull {
 
 // ---------------------------------------------------------------- inputs
 
+/// The life total seat `seat` started the game with (CR 103.4, 119.1): the one place it is read.
+pub fn start_life(facts: &[SeatFacts], seat: usize) -> Option<i32> {
+    facts.get(seat).map(|f| i32::from(f.start_life))
+}
+
 /// The store fields the built views read, borrowed from one store.
 pub struct Facts<'a> {
     /// Seat count N of the layout (zone ids are sized by it).

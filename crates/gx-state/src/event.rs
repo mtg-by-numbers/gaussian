@@ -145,15 +145,22 @@ pub mod push_ability {
 /// (0 if none) and, on an object, the putting seat in `seat` (CR 122.6).
 ///
 /// Seat counter ids: `AddCounters` and `RemoveCounters` on a seat (`seat` set,
-/// `SEAT_COUNTERS`; glossary: poison, rad, energy). Object counter ids are the
+/// `SEAT_COUNTERS`; glossary: poison, rad, energy, experience). Object counter ids are the
 /// program's counter kinds, 1 to 255; 0 is an empty cell.
 pub mod counter {
+    use crate::store::d01_store_identity_zones::{Seat, SeatFacts};
+
     /// Poison (CR 122.1f).
     pub const POISON: u8 = 1;
     /// Rad (CR 122.1i).
     pub const RAD: u8 = 2;
     /// Energy (CR 122.1g).
     pub const ENERGY: u8 = 3;
+    /// Experience (CR 122.1), no rules meaning of its own. It is saved in the seat's facts
+    /// (`gx_state::facts::id::EXPERIENCE`), not in the seat record.
+    pub const EXPERIENCE: u8 = 4;
+    /// Every kind of counter a player can have here (CR 122.1), as proliferate walks them.
+    pub const SEAT_KINDS: [u8; 4] = [POISON, RAD, ENERGY, EXPERIENCE];
     /// Ids from here up are keyword counters (CR 122.1b): each goes to the
     /// counter spill pool with a CR 613.7c timestamp (01, 06), never inline.
     pub const KEYWORD_FROM: u8 = 0x80;
@@ -165,6 +172,20 @@ pub mod counter {
     #[inline(always)]
     pub const fn is_keyword(id: u8) -> bool {
         id >= KEYWORD_FROM && id < KEYWORD_TO
+    }
+
+    /// How many counters of kind `id` seat `s` has (CR 122.1), of the seat records and the seat
+    /// facts: the one reader of a player's counters. A kind no player has reads 0.
+    pub fn of_seat(seats: &[Seat], facts: &[SeatFacts], s: usize, id: u8) -> u16 {
+        // Engine point (CR 122.1): wrong, a player's experience counters are read of the next.
+        let of = s + usize::from(crate::mutant::on("experience-of-the-next-player"));
+        match (seats.get(s), id) {
+            (Some(c), POISON) => c.poison,
+            (Some(c), RAD) => c.rad,
+            (Some(c), ENERGY) => c.energy,
+            (Some(_), EXPERIENCE) => facts.get(of).map_or(0, |f| f.experience),
+            _ => 0,
+        }
     }
 }
 

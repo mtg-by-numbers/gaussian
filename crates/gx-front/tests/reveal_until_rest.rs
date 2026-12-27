@@ -172,32 +172,36 @@ fn a_reveal_until_into_exile_lowers() {
     let s = shown(&r.expect("the exile chain lowers"));
     assert!(
         s.contains(
-            "RevealUntilRest { player: You, filter: Not(Type(Land)), to: Zone(Hand), rest: Exile, cast_free: Some(Fixed(8)), into: 0 }"
+            "ExileUntil { player: You, stop: Found(Not(Type(Land))), found: Some(128), rest: None }"
         ),
         "{s}"
     );
 }
 
-/// The exile chain with an optional cast that is not free, or a card not cast
-/// that stays in exile, is no chain of this lane: it refuses by its kinds.
+/// The found card may go wherever any kept set goes; an exile until two cards are found is
+/// another search and refuses by its count.
 #[test]
-fn another_exile_chain_refuses() {
-    for (from, to) in [
-        (r#""cost":"Free""#, r#""cost":"Normal""#),
-        (
-            r#"{"OwnersHand":{"counters":[],"states":[]}},"objects":{"args":{"objects""#,
-            r#"{"OwnersGraveyard":{"counters":[],"states":[]}},"objects":{"args":{"objects""#,
-        ),
-    ] {
-        let Some(r) = judge(&edited(EXILES_UNTIL_NONLAND, from, to)) else {
-            return;
-        };
-        let why = r.expect_err("the other chain refuses");
-        assert!(
-            why.iter().any(|k| k == "Operation::ExileLibraryUntil"),
-            "{why:?}"
-        );
-    }
+fn an_exile_until_puts_its_card_anywhere_and_finds_one() {
+    let two = edited(
+        EXILES_UNTIL_NONLAND,
+        r#""stop":{"Matching":{"count":{"args":1"#,
+        r#""stop":{"Matching":{"count":{"args":2"#,
+    );
+    let Some(r) = judge(&two) else {
+        return;
+    };
+    let why = r.expect_err("two cards refuse");
+    assert!(why.iter().any(|k| k == "shape:exile until count"), "{why:?}");
+    let grave = edited(
+        EXILES_UNTIL_NONLAND,
+        r#"{"OwnersHand":{"counters":[],"states":[]}},"objects":{"args":{"objects""#,
+        r#"{"OwnersGraveyard":{"counters":[],"states":[]}},"objects":{"args":{"objects""#,
+    );
+    let Some(r) = judge(&grave) else {
+        return;
+    };
+    let s = shown(&r.expect("the graveyard is a place like the hand"));
+    assert!(s.contains("Move(Moved(128), Graveyard)"), "{s}");
 }
 
 /// A reveal-until of two cards, or whose cards go to the hand, is no chain of

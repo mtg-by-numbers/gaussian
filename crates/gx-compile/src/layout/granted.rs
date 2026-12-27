@@ -475,6 +475,7 @@ fn same_row(own: &AbilityRow, g: &AbilityRow) -> bool {
         mode_targets,
         counts,
         run_word,
+        picks,
         totals,
         count_read,
         divide,
@@ -484,6 +485,7 @@ fn same_row(own: &AbilityRow, g: &AbilityRow) -> bool {
         tally,
         created,
         created_filters: _, // only `created` names them
+        permits,
         copy_excepts,
         copy_names,
         watches,
@@ -499,10 +501,12 @@ fn same_row(own: &AbilityRow, g: &AbilityRow) -> bool {
         && mode_targets.is_empty()
         && *counts == 0
         && *run_word == 0
+        && picks.is_none()
         && totals.is_empty()
         && count_read.is_none()
         && *divide == 0
         && created.is_empty()
+        && permits.is_empty()
         && copy_excepts.is_empty()
         && copy_names.is_empty()
         && watches.is_empty();

@@ -1,0 +1,38 @@
+# A real enchantment (Oracle id 9597c974-6120-43a7-9ad3-7e4fddc8c9f5) reveals a sorcery card (CR 701.20b,
+# 608.2d): its controller is asked once, about the bottom of the library, and it stays on top if they decline.
+scenario a-real-reveal-at-end-step-offers-only-the-bottom-for-a-card-that-is-no-permanent-card
+cites 701.20b
+source cr-rule 701.20b
+seats 2
+format duel
+tag reveal library oracle
+def "Stand-in Trek" oracle 9597c974-6120-43a7-9ad3-7e4fddc8c9f5
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Root Path" oracle 8b755881-a72d-4e21-a369-d2924eb4585a
+
+[setup]
+card p1 battlefield "Stand-in Trek"
+card p1 battlefield "Moss Bear" as @left
+card p1 library "Root Path" as @top
+card p1 library "Moss Bear" x 5
+card p2 library "Moss Bear" x 5
+turn p1 main2
+priority p1
+
+[actions]
+p1 op DESTROY @left
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+zone @top library
+
+[actions]
+p1 choose 0
+
+[expect]
+decision p1 priority
+zone @top library

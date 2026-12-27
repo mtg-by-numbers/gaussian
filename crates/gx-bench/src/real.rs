@@ -54,7 +54,7 @@ use gx_compile::layout::{Row, types};
 use gx_front::{lower, ogram};
 use gx_prog::spell::{Ability, Spell, Trigger};
 use gx_view::ce::part::features::Features;
-use gx_view::ce::part::{Face, Part, Program, Static};
+use gx_view::ce::part::{Face, Part, Program, Static, level_src};
 
 /// Nonland cards per deck, at most (the rest are basic lands).
 pub const SPELLS: usize = 60;
@@ -80,6 +80,8 @@ pub struct RealBook {
     watches: watches::Watches,
     /// Token faces: rows past the cards ([`tokens`]).
     tokens: usize,
+    /// The names each token row's faces print, in row order ([`RealBook::token_names`]).
+    printed: Vec<Vec<String>>,
     /// Two-faced cards: their back-face rows, after the tokens ([`faces`]).
     dfc: faces::Faces,
     /// Each row's layer-0 face, built once (`Program::face` is one copy).
@@ -275,6 +277,15 @@ impl Program for RealBook {
     }
     fn ability_level_req(&self, routine: u16) -> (u8, u8) {
         trig::printed_ability(routine).map_or((0, 0), |(c, i)| self.class.ability_req(c, i))
+    }
+    fn record_min_level(&self, card: u16, f: u8, source: u8, i: u8) -> u8 {
+        let row = self.dfc.row_of(card, f);
+        match source {
+            level_src::PLAYER_RULE if self.cases.rule_solved(row, i) => level_src::SOLVED,
+            level_src::PLAYER_RULE => self.class.rule_min(row, i),
+            // The compiler refuses every other list's level-gated record.
+            _ => 0,
+        }
     }
     fn has_sagas(&self) -> bool {
         self.sagas.any()
@@ -698,6 +709,7 @@ impl RealBook {
             copy,
             watches,
             tokens: token_names.len(),
+            printed: linked.printed,
             dfc,
             faces,
             rows,
@@ -725,6 +737,13 @@ impl RealBook {
     /// Cards in the program (token faces and back faces are rows past them, not cards).
     pub fn len(&self) -> usize {
         self.rows.len() - self.tokens - self.dfc.backs()
+    }
+
+    /// Each token row's id with the names its faces print, front first (CR 111.4); none for an
+    /// emblem (CR 114.3).
+    pub fn token_names(&self) -> impl Iterator<Item = (u16, &[String])> {
+        let first = self.len() as u16 + 1;
+        (first..).zip(self.printed.iter().map(Vec::as_slice))
     }
 
     /// Whether the program has no card.

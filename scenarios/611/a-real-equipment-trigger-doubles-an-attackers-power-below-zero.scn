@@ -1,0 +1,37 @@
+# "Whenever equipped creature attacks, double its power" (Oracle id
+# b012cec9-2aff-4dfb-8db1-61e830c33926): a 2/10 with -3/-0 attacks and goes from -1 to -2 (CR 701.10c).
+scenario a-real-equipment-trigger-doubles-an-attackers-power-below-zero
+cites 611.2c 603.1
+source cr-rule 611.2c
+seats 4
+format commander
+tag layers oracle multiplayer
+def "Stand-in Axe" oracle b012cec9-2aff-4dfb-8db1-61e830c33926
+def "Stand-in Weight" oracle 0006faf6-7a61-426c-9034-579f2cfcfa83
+def "Stand-in Old Oak" oracle 2764741c-1f3e-459a-a487-54cbac2c84a6
+
+[setup]
+card p1 battlefield "Stand-in Old Oak" as @o
+card p1 battlefield "Stand-in Weight" attached @o
+card p1 battlefield "Stand-in Axe" as @e attached @o
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @o p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @o -2
+toughness @o 10

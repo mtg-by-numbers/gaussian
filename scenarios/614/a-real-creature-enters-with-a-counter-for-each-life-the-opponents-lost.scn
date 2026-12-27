@@ -1,0 +1,36 @@
+# Four seats. "X +1/+1 counters, where X is the total life lost by your opponents this turn"
+# (CR 614.1c): the life each opponent lost is added up, what the caster lost is not.
+scenario a-real-creature-enters-with-a-counter-for-each-life-the-opponents-lost
+cites 614.1c
+source cr-rule 614.1c
+seats 4
+format commander
+tag cast entry counters oracle multiplayer
+def "Stand-in Horror" oracle f5d62baa-648d-4030-87f9-e795ed665084
+
+[setup]
+card p1 hand "Stand-in Horror" as @n
+mana p1 {B}{B}{1}
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 op LOSE_LIFE p2 2
+p1 op LOSE_LIFE p3 1
+p1 op LOSE_LIFE p2 1
+p1 op LOSE_LIFE p1 5
+p1 cast @n
+p1 choose 0
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @n battlefield
+new-object @n
+counter @n +1/+1 4

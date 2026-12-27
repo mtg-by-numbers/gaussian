@@ -128,6 +128,7 @@ fn free_cast_from_hand_lowers() {
             set: expected_set,
             free: true,
             count: 1,
+            into_exile: false,
         }))])]
     );
 }
@@ -179,12 +180,18 @@ fn another_term_or_zone_refuses() {
     }
 }
 
+/// "If that spell would be put into your graveyard, exile it instead" (CR 614.1a): a cast that says
+/// so is read from a graveyard too.
 #[test]
-fn into_exile_refuses() {
-    let body = FREE_HAND_MV5.replace("\"into_exile\": false", "\"into_exile\": true");
-    assert_eq!(
-        lower::lower(&face_rec(&spell(&body))).err().as_deref(),
-        Some("shape:play cards into exile")
+fn a_cast_from_a_graveyard_whose_spell_is_exiled_lowers() {
+    let body = FREE_HAND_MV5
+        .replace("\"into_exile\": false", "\"into_exile\": true")
+        .replace("\"zone\": \"Hand\"", "\"zone\": \"Graveyard\"");
+    let card = lower::lower(&face_rec(&spell(&body))).expect("lowers");
+    let s = format!("{:?}", card.abilities[0]);
+    assert!(
+        s.contains("zone: Graveyard") && s.contains("into_exile: true"),
+        "{s}"
     );
 }
 

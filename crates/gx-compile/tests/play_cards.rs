@@ -47,6 +47,7 @@ fn free_play_cards_compiles_to_set_fill_and_cast_free_one() {
         set: hand_mv5(),
         free: true,
         count: 1,
+        into_exile: false,
     }))]));
     let row = layout::compile(&card, &Subtypes::default()).expect("PlayCards compiles");
     let ops: Vec<Instr> = row
@@ -84,6 +85,7 @@ fn paid_play_cards_clears_free_flag() {
         set: hand_mv5(),
         free: false,
         count: 1,
+        into_exile: false,
     })));
     let row = layout::compile(&card, &Subtypes::default()).expect("paid PlayCards compiles");
     let cast = row
@@ -101,6 +103,7 @@ fn refuses_non_one_count_and_non_zone_set() {
         set: hand_mv5(),
         free: true,
         count: 2,
+        into_exile: false,
     })));
     assert_eq!(
         layout::compile(&bad_count, &Subtypes::default())
@@ -109,10 +112,12 @@ fn refuses_non_one_count_and_non_zone_set() {
         Some("engine:play cards count")
     );
 
+    // Cards of a zone or one card the text names; what the source is attached to is neither.
     let bad_set = sorcery_with(Effect::PlayCards(Box::new(PlayCards {
-        set: ObjSet::One(ObjRef::Source),
+        set: ObjSet::One(ObjRef::AttachedToSource),
         free: true,
         count: 1,
+        into_exile: false,
     })));
     assert_eq!(
         layout::compile(&bad_set, &Subtypes::default())

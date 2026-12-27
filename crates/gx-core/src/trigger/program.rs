@@ -70,6 +70,44 @@ fn declared_ok<G: EmitStore + Source + ?Sized>(
     }
 }
 
+/// Whether the event's other object, the spell or ability a permanent became the target of,
+/// passes the filter the row has over it (side table `TRIGGER_OTHER`; CR 603.2, 112.1). A
+/// program with no such row pays one test of its table word.
+fn other_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    (t, e): (&gx_prog::spell::Trigger<'_>, &TrigEntry),
+    at: &Seen<'_>,
+    ctl: u8,
+) -> bool {
+    use gx_prog::side::{TRIGGER_OTHER, flag, key};
+    if t.on != On::BecomesTarget || prog.side_flags() & flag(TRIGGER_OTHER) == 0 {
+        return true;
+    }
+    let Some(f) = prog.side_filter(TRIGGER_OTHER, key(e.ability, 0, 0)) else {
+        return true;
+    };
+    // Engine point (CR 603.2): what targets the permanent is not asked.
+    if gx_state::mutant::on("becomes-target-of-anything") {
+        return true;
+    }
+    let Some(si) = slot_of(g, at.ev.b) else {
+        return false;
+    };
+    let v = d.view();
+    let Some(ch) = chars::get(&v, si) else {
+        return false;
+    };
+    let c = chars::candidate(prog, &ch, at.ev.b, f, g.regions().slots.get(si));
+    let cx = FilterCx {
+        controller: ctl,
+        source: e.source,
+        ..FilterCx::default()
+    };
+    pf::test(f, &c, &cx)
+}
+
 /// Whether an `Act` of `cause` names an object a row's subject test reads.
 fn declared_cause(cause: u8) -> bool {
     matches!(
@@ -283,6 +321,12 @@ fn pre_object_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         gx_prog::spell::On::CopiesSpell => copies_spell(g, at),
         gx_prog::spell::On::ControlChange => control_change::seats_ok(g, t, at, ctl),
         gx_prog::spell::On::CreatesToken => created::ok(g, at),
+        // CR 305.1, 305.4: only the special action; a land an effect puts there is not played.
+        gx_prog::spell::On::PlaysLand => {
+            at.ev.event_kind() == Some(K::ZoneMove)
+                && (at.ev.cause == Cause::Play as u8
+                    || gx_state::mutant::on("land-play-hears-any-entry"))
+        }
         _ => true,
     }
 }
@@ -358,6 +402,51 @@ fn discard_ok<G: EmitStore + ?Sized>(
     who.is_some_and(|w| seat_ok(t.seat & seat::RELATION, w, ctl))
 }
 
+/// Whether the card discarded at `at` passes the filter of row `t` (CR 603.2):
+/// it is read where it lies now, as every card put into a graveyard is. Of one a
+/// replacement sent to a library or a hand the characteristics are not defined,
+/// so it passes no test, unless the replacement revealed it first (CR 701.9c).
+#[cold]
+#[inline(never)]
+fn discarded_passes<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    (t, e): (&gx_prog::spell::Trigger<'_>, &TrigEntry),
+    at: &Seen<'_>,
+    ctl: u8,
+) -> bool {
+    // Engine point (CR 603.2): the row hears a discard of any card.
+    if gx_state::mutant::on("discard-card-filter-ignored") {
+        return true;
+    }
+    use zone::ZoneKind::{Hand, Library};
+    let si = slot_of(g, at.subject);
+    let r = g.regions();
+    let Some(zone) = si.and_then(|si| r.slots.get(si)).map(|s| s.zone) else {
+        return false;
+    };
+    if !matches!(zone::kind(zone, r.n), Library | Hand) {
+        return event_ok(g, d, prog, t, e, at, ctl);
+    }
+    let shown = |r: &gx_state::event::Event| r.event_kind() == Some(K::Reveal) && r.a == at.ev.a;
+    // Engine point (CR 701.9c): a card that was revealed is not read either.
+    if !at.earlier().iter().any(shown)
+        || gx_state::mutant::on("discard-filter-forgets-revealed-card")
+    {
+        return false;
+    }
+    // The card's own front face (CR 712.8a): its slot may hold another card after the shuffle.
+    let entry = chars::face_entry(prog, at.card, 0);
+    let cx = FilterCx {
+        controller: ctl,
+        source: e.source,
+        ..FilterCx::EMPTY
+    };
+    let c = chars::candidate(prog, &entry, at.subject, &t.filter, None);
+    pf::test(&t.filter, &c, &cx)
+}
+
 /// CR 603.6a: an "enters from a graveyard" row hears only a move out of a
 /// graveyard, the zone the batch's row left; any other row passes.
 fn from_zone_ok<G: EmitStore + ?Sized>(
@@ -407,6 +496,7 @@ pub(super) fn subject_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     // CR 701.9a, 702.29c-d: a discard, or a cycled card's discard.
     let heard = if t.on == gx_prog::spell::On::Discard && at.ev.event_kind() == Some(K::ZoneMove) {
         discard_ok(g, &t, e, at, ctl)
+            && (t.filter.is_any() || discarded_passes(g, d, prog, (&t, e), at, ctl))
     } else {
         event_ok(g, d, prog, &t, e, at, ctl)
     };
@@ -417,7 +507,7 @@ pub(super) fn subject_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     let c = prog.trigger_cond(e.ability);
     if c.kind != cond::ANY_OF && c.kind != cond::ALL_OF {
         return c.kind == cond::NONE
-            || super::cond::holds(g, d, prog, &c, ctl, e.source, Some((at.ev, at.later)));
+            || super::cond::holds(g, d, prog, &c, ctl, e.source, Some((at.ev, at.later())));
     }
     // CR 603.4: a compound row holds when both members do ("and"), or when
     // either does ("or"); a missing member holds under "and" and fails under
@@ -425,7 +515,7 @@ pub(super) fn subject_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     let members = prog.trigger_cond_members(e.ability);
     let mut test = |x: &gx_prog::spell::Cond| {
         x.kind == cond::NONE
-            || super::cond::holds(g, d, prog, x, ctl, e.source, Some((at.ev, at.later)))
+            || super::cond::holds(g, d, prog, x, ctl, e.source, Some((at.ev, at.later())))
     };
     let [a, b] = &members;
     if c.kind == cond::ALL_OF && gx_state::mutant::on("compound-and-needs-either") {
@@ -493,7 +583,7 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         // CR 508.3f, 509.3e, 509.3g, 115.1, 701.50f: object-naming `Act` rows
         // fall through to the object path (subject, `this` relation, filter).
         Some(K::Act) if declared_cause(ev.cause) => {
-            if !declared_ok(g, t, at, ctl) {
+            if !declared_ok(g, t, at, ctl) || !other_ok(g, d, prog, (t, e), at, ctl) {
                 return false;
             }
         }
@@ -592,6 +682,26 @@ fn came_from(
     }
 }
 
+/// Who plays the land of `ev`: on the row, whoever owns the card (CR 305.1).
+fn land_player<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    ev: &gx_state::event::Event,
+    si: Option<usize>,
+) -> u8 {
+    let player = event_seat(g, ev);
+    // Engine point: the card's owner.
+    if gx_state::mutant::on("land-play-reads-owner") {
+        return owner_or(g, si, player);
+    }
+    player
+}
+
+/// The owner of the object in slot `si`, or `other` for none.
+fn owner_or<G: EmitStore + ?Sized>(g: &mut G, si: Option<usize>, other: u8) -> u8 {
+    si.and_then(|si| g.regions().slots.get(si))
+        .map_or(other, |s| s.owner())
+}
+
 /// The seat row `t` relates its subject to: the subject's controller `ctl_of`,
 /// except for the seat a counters row staged (CR 122.6, 122.6a; a removal no
 /// player made is none) and the owner of
@@ -617,14 +727,14 @@ fn subject_seat<G: EmitStore + Source + ?Sized>(
             }
         }
         Some(K::ZoneMove) if t.on == On::CreatesToken => created::creator(ev, ctl_of, ctl),
+        Some(K::ZoneMove) if t.on == On::PlaysLand => land_player(g, ev, si),
         Some(K::ZoneMove | K::PushSpell | K::CastCommitted)
             if t.on == gx_prog::spell::On::LeaveGraveyard =>
         {
             if gx_state::mutant::on("leaves-graveyard-reads-mover") {
                 event_seat(g, ev)
             } else {
-                si.and_then(|si| g.regions().slots.get(si))
-                    .map_or(ctl_of, |s| s.owner())
+                owner_or(g, si, ctl_of)
             }
         }
         Some(K::CopyStack) if gx_state::mutant::on("copy-trigger-for-the-originals-controller") => {

@@ -1,0 +1,44 @@
+# CR 700.8a, 603.4: with a Cleric, a Rogue, a Warrior and a Wizard p1 has a full party. As combat begins
+# the ability of the Warrior (Oracle id 11f21b50) gives each creature p1 controls +1/+0 and
+# indestructible, and p2's nothing.
+scenario a-real-full-party-gives-each-of-its-controllers-creatures-power
+cites 700.8a
+source cr-rule 700.8a
+seats 4
+format commander
+tag trigger intervening-if party combat oracle multiplayer
+def "Lead Mason" oracle 11f21b50-b4b6-449e-a66a-eedd2920ed93
+def "Stand-in Cleric" oracle 6ddc1256-a166-464f-8136-bd111cba6327
+def "Stand-in Rogue" oracle 1134eea5-e931-4cb2-9e30-64c227386d43
+def "Stand-in Wizard" oracle 381fa2a9-69fc-4558-a0ac-fb99c6f8d77f
+
+[setup]
+card p1 battlefield "Lead Mason" as @mason
+card p1 battlefield "Stand-in Cleric" as @cleric
+card p1 battlefield "Stand-in Rogue" as @rogue
+card p1 battlefield "Stand-in Wizard" as @wizard
+card p2 battlefield "Stand-in Wizard" as @theirs
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @mason 4
+power @wizard 2
+power @theirs 1
+has-keyword @cleric indestructible

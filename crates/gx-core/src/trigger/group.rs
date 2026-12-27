@@ -6,6 +6,7 @@ use super::{
     put_image, slot_of,
 };
 use crate::act::lki::LeftRows;
+use gx_prog::spell::cond;
 use gx_state::event::emit::{
     TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, pend as pbit, pending_to_bytes,
 };
@@ -455,6 +456,70 @@ where
     let words = w.get(..at).unwrap_or(&[]);
     kept::emit_pend::<J, L, G>(g, d, log, (ev, words), left, holds)?;
     Ok(true)
+}
+
+/// Whether the group of a cast row is the spell's targets, not the spell
+/// ([`cond::TARGETS_ARE_GROUP`]).
+#[cold]
+#[inline(never)]
+pub(super) fn is_of_targets(prog: &dyn Program, e: &TrigEntry) -> bool {
+    let c = prog.trigger_cond(e.ability);
+    c.kind == cond::SPELL_TARGETS
+        && c.value & cond::TARGETS_ARE_GROUP != 0
+        // Engine point (CR 603.2, 608.2c): "those creatures" is the spell that was cast.
+        && !gx_state::mutant::on("cast-group-is-the-spell")
+}
+
+/// Pushes the match `m` of a cast row whose group is the spell's targets that pass its test
+/// ([`is_of_targets`]), each object once: the first leads and the others follow it. They are the
+/// targets as the ability triggers (CR 603.2), so it knows them when the spell is gone or has other ones
+/// (CR 608.2h).
+#[cold]
+#[inline(never)]
+pub(super) fn push_targets<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    (e, at): (&TrigEntry, &super::Seen<'_>),
+    (m, again): (Match, bool),
+    out: &mut Matches,
+) -> Result<(), TrigError> {
+    let mut found = [0u32; stack_word::MAX_TARGETS];
+    let mut n = 0usize;
+    let c = prog.trigger_cond(e.ability);
+    let of = (m.ctl & !MARKS, e.source);
+    super::cond::spell_targets(g, d, prog, &c, of, at.ev, |t| {
+        if !found.iter().take(n).any(|&x| x == t)
+            && let Some(dst) = found.get_mut(n)
+        {
+            *dst = t;
+            n += 1;
+        }
+    });
+    let mut left = found.iter().take(n);
+    let Some(&first) = left.next() else {
+        return Ok(());
+    };
+    let m = Match {
+        subject: first,
+        ..m
+    };
+    out.push(m)?;
+    if again {
+        super::again::repeat(g, d, prog, (e, at), m, out)?;
+    }
+    for &subject in left {
+        // Engine point (CR 608.2c): only the first target is one of "those creatures".
+        if gx_state::mutant::on("cast-group-first-target-only") {
+            break;
+        }
+        out.push(Match {
+            ctl: m.ctl | BATCH_CONT,
+            subject,
+            ..m
+        })?;
+    }
+    Ok(())
 }
 
 /// Appends a continuation member for a `GROUP` batch entry that already has a

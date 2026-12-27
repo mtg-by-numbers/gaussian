@@ -108,13 +108,8 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             fill(t, jump, format!("JUMP_IF {d}, #{other}"));
             fill(t, skip, format!("JUMP #{end}"));
         }
-        // CR 608.2d: "you may choose one": one decision, with "neither" its last option.
-        Effect::May(steps) if matches!(steps.as_slice(), [Effect::ChooseOne(_)]) => {
-            if let [Effect::ChooseOne(arms)] = steps.as_slice() {
-                choose_one(arms, true, c, t)?;
-            }
-        }
-        Effect::ChooseOne(arms) => choose_one(arms, false, c, t)?,
+        // CR 608.2d: "you may choose one": one decision, "neither" its last option.
+        e if super::choose_among::lists(e).is_some() => super::choose_among::effect(e, c, t)?,
         // CR 608.2d: "you may" choose one card of a set is one pick list (a
         // pick per candidate, none the decline) and no yes or no before it:
         // the choice itself is "up to one".
@@ -564,76 +559,6 @@ fn may_pay(steps: &[Effect]) -> Option<Vec<Effect>> {
     }
 }
 
-/// Compiles "choose one of two instruction lists" (CR 608.2d, 700.2):
-/// `CHOOSE_VALUE rD, #(OPTION_BASE + n), ctx.controller` poses the numbered
-/// options, option 0 the first list and option 1 the second; with `neither`
-/// (the "may" around the choice) option 2 does neither. One decision, so a
-/// reader never sees a yes or no.
-fn choose_one(
-    arms: &[Vec<Effect>; 2],
-    neither: bool,
-    c: &mut Compiled,
-    t: &mut Text<'_>,
-) -> Result<(), Refusal> {
-    let mark = t.next;
-    let d = t.reg()?;
-    let n = if neither { 3 } else { 2 };
-    t.lines.push(format!(
-        "CHOOSE_VALUE r{d}, #{}, ctx.controller",
-        gx_prog::op::OPTION_BASE + n
-    ));
-    let none = if neither {
-        let e = t.reg()?;
-        t.lines.push(format!("EQ r{e}, r{d}, #2"));
-        Some((e, hole(t)))
-    } else {
-        None
-    };
-    let second = hole(t);
-    t.release(mark, c);
-    let found_before = t.found_live;
-    let m0 = super::pay::results_mark(t);
-    super::created::lines(&arms[0], c, t)?;
-    let found_first = t.found_live;
-    let m1 = super::pay::results_mark(t);
-    let skip = hole(t);
-    let at_second = t.pc();
-    t.found_live = found_before;
-    // A payment's result register is read by a later `Cond::Paid` whichever
-    // arm ran, so the arm not taken leaves its registers 0, not the choice's
-    // 1 or an earlier scratch value (CR 118.3, 118.12).
-    let first = super::pay::results_since(t, m0);
-    super::pay::zero(&first, t);
-    super::created::lines(&arms[1], c, t)?;
-    let second_regs = super::pay::results_since(t, m1);
-    t.found_live |= found_first;
-    if neither {
-        t.found_live |= found_before;
-    }
-    let to_end = hole(t);
-    let at_zero_second = t.pc();
-    super::pay::zero(&second_regs, t);
-    let mut none_at = None;
-    if neither {
-        let over = hole(t);
-        none_at = Some((t.pc(), over));
-        super::pay::zero(&first, t);
-        super::pay::zero(&second_regs, t);
-    }
-    let end = t.pc();
-    if let Some((e, at)) = none {
-        let target = none_at.map_or(end, |n| n.0);
-        fill(t, at, format!("JUMP_IF r{e}, #{target}"));
-    }
-    if let Some((_, over)) = none_at {
-        fill(t, over, format!("JUMP #{end}"));
-    }
-    fill(t, second, format!("JUMP_IF r{d}, #{at_second}"));
-    fill(t, skip, format!("JUMP #{at_zero_second}"));
-    fill(t, to_end, format!("JUMP #{end}"));
-    Ok(())
-}
-
 /// Compiles "add `amount` mana of one type among `colours`" outside a mana
 /// ability: the type is chosen as the effect resolves (CR 608.2d, 106.4),
 /// `CHOOSE_VALUE rD, #(OPTION_BASE + n), ctx.controller` posing one option
@@ -812,6 +737,8 @@ pub(super) fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
         C::FlipWon => cmps::flip_won(t)?,
         C::FlipWonBy(p) => cmps::flip_won_by(p, t)?,
         C::Kept(p) => super::players::kept::test(p, t)?,
+        // CR 102.1, 608.2h: each player is asked alone.
+        C::SomePlayer(x) => super::players::who(x, false, c, t)?,
         // Seam M1-IR2 (M1L-22): no routine op reads the subject's counters yet.
         C::SubjectHadCounters | C::SubjectCounters(..) | C::TributeNotPaid => cmps::not_built()?,
         // CR 603.2, 608.2h (seam M1Z-3): built by M1Z-13.
@@ -874,11 +801,16 @@ fn is_cond(o: ObjRef, f: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     }
     super::counter_test::guard(o, f, &t.lines, t.targets.len())?;
     let here = o == ObjRef::Source && asks_where(f);
+    let now = super::targets::asks_zone(f);
     let f = match spell_filter(o, f, t) {
         Some(pf) => super::place_filter(c, &pf),
         None => filter_ref(c, f, t)?,
     };
-    let (o, d) = (info_obj(o, t)?, t.reg()?);
+    let o = match o {
+        ObjRef::Target(i) if now => format!("r{i}"),
+        _ => info_obj(o, t)?,
+    };
+    let d = t.reg()?;
     t.lines.push(format!("TEST r{d}, {f}, {o}"));
     if here {
         // CR 400.7, 603.4: "if it's on the battlefield" asks where the source is, not where it

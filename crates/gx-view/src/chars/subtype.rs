@@ -215,12 +215,18 @@ fn reads_host_types(f: &pf::Filter) -> bool {
     use pf::host_ref::{
         SHARES_CREATURE_TYPE, SHARES_EVENT_CREATURE_TYPE, SHARES_SOURCE_CREATURE_TYPE,
     };
+    // Every such atom reads what the source is attached to or an earlier target; asked first, for
+    // this runs for each object looked at.
+    if f.needs & (pf::needs::ATTACHED | pf::needs::TARGETS) == 0 {
+        return false;
+    }
     f.atoms.iter().take(usize::from(f.atoms_n)).any(|a| {
-        a.kind == pf::atom::HOST_REF
-            && matches!(
-                a.value,
-                SHARES_CREATURE_TYPE | SHARES_EVENT_CREATURE_TYPE | SHARES_SOURCE_CREATURE_TYPE
-            )
+        a.kind == pf::atom::ALIKE
+            || a.kind == pf::atom::HOST_REF
+                && matches!(
+                    a.value,
+                    SHARES_CREATURE_TYPE | SHARES_EVENT_CREATURE_TYPE | SHARES_SOURCE_CREATURE_TYPE
+                )
     })
 }
 

@@ -162,6 +162,30 @@ fn skip_bits_reach_inserted_steps_and_phases() {
     assert_eq!(got, want);
 }
 
+/// A phase whose last step does not happen is over all the same: the combat
+/// added after the beginning phase runs, what was queued after the draw step
+/// does not (CR 500.8, 500.11), be the step skipped or the first draw step of a
+/// game of two (CR 103.8a).
+#[test]
+fn a_phase_without_its_last_step_ends() {
+    let entries = [(COMBAT, PHASE), (id::UPKEEP, id::DRAW)];
+    for first_draw in [false, true] {
+        let mut p = plan(&entries);
+        p.no_first_draw = first_draw;
+        p.skips = if first_draw { 0 } else { 1 << (3 * skip::DRAW) };
+        let got = walk(&mut p, |_, _| ());
+        let mut want = base(&[id::UNTAP, id::UPKEEP]);
+        if !first_draw {
+            want.push((0xF0 | skip::DRAW, None));
+        }
+        want.extend(by(0, &C));
+        want.extend(base(&[id::MAIN1]));
+        want.extend(base(&C));
+        want.extend(base(&[id::MAIN2, id::END, id::CLEANUP]));
+        assert_eq!(got, want);
+    }
+}
+
 /// Appends an entry while the turn runs, as `AddStep` does.
 fn add(p: &mut Plan, e: u8, after: u8) {
     let i = 2 * usize::from(p.n_ins);

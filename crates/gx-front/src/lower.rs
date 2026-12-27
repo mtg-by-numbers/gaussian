@@ -65,6 +65,7 @@ pub mod costred;
 pub(crate) mod dice;
 pub(crate) mod dmgby;
 mod each_object;
+mod effect_on;
 pub mod enter;
 pub mod evsubj;
 pub(crate) mod exile_read;
@@ -626,9 +627,9 @@ pub(crate) fn judge_as(
         for k in &akinds {
             if !lowered(k)
                 && !schema.is_vocabulary(k)
+                && !counter::named(k)
                 && !lanes::exempt(a, k)
                 && !cast_filter::exempt(a, k)
-                && !token_may::exempt(a, k)
                 && !mech::kw3::cascade_given::exempt(a, k)
                 && !filter::paid_performed_exempt(a, k)
             {

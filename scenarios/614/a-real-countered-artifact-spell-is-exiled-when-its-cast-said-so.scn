@@ -1,0 +1,50 @@
+# A real creature (Oracle id 2ad77eb7-9466-432f-87b4-e80e4b66e143) lets its controller cast an artifact
+# card from their graveyard. Countered, that spell is exiled and not put into the graveyard (CR
+# 614.1a): a permanent spell is one of "that spell" too.
+scenario a-real-countered-artifact-spell-is-exiled-when-its-cast-said-so
+cites 614.1a
+source cr-rule 614.1a
+seats 2
+format duel
+tag cast replace oracle
+def "Tycoon" oracle 2ad77eb7-9466-432f-87b4-e80e4b66e143
+def "Kite" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+def "Quiet No" oracle cc187110-1148-4090-bbb8-e205694a39f5
+
+[setup]
+card p1 hand "Tycoon" as @src
+card p1 hand "Quiet No" as @hush
+card p1 graveyard "Kite" as @spell
+mana p1 {4}{U}{U}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @src
+p1 pass
+p2 pass
+p1 choose target @spell
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @spell
+offered choose done
+
+[actions]
+p1 choose @spell
+
+[expect]
+zone @spell stack
+decision p1 priority main1
+
+[actions]
+p1 cast @hush target @spell
+p1 pass
+p2 pass
+
+[expect]
+zone @spell exile

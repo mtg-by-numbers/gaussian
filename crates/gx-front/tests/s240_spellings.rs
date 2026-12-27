@@ -10,10 +10,9 @@ gx_alloc::install!();
 
 use gx_front::census::Schema;
 use gx_front::ir::ability::{Ability, Repl};
-use gx_front::ir::effect::{Destination, Effect};
+use gx_front::ir::effect::{Destination, Effect, KEPT};
 use gx_front::ir::filter::{CardType, Filter, ObjSet, PlayerRef, Relation, Zone};
-use gx_front::ir::library::{Dest, Library, Rest};
-use gx_front::ir::value::Value as Num;
+use gx_front::ir::library::{ExileStop, Library};
 use gx_front::json;
 use gx_front::lower;
 use gx_front::ogram::FaceRec;
@@ -100,7 +99,7 @@ fn s240_graveyard_replacement_card_filters_lower() {
 }
 
 #[test]
-fn exile_library_until_stay_exile_lowers_and_lone_refuses() {
+fn exile_library_until_lowers_with_the_cast_of_the_found_card_or_alone() {
     let head = r#"{"args":{"operation":{"args":{"actor":{"kind":"AbilityController"},"library":{"kind":"AbilityController"},"stop":{"Matching":{"count":{"args":1,"kind":"Constant"},"filter":{"args":{"args":"Land","kind":"CardType"},"kind":"Not"}}}},"kind":"ExileLibraryUntil"},"result":0},"kind":"Effect"}"#;
     let stay = spell(&format!(
         r#"{head},{{"args":{{"body":{{"instructions":[{{"args":{{"operation":{{"args":{{"action":"CastSpell","actor":{{"args":{{"kind":"AbilityController"}},"kind":"One"}},"cards":{{"args":0,"kind":"ExileUntilMatches"}},"count":{{"Exactly":{{"args":1,"kind":"Constant"}}}},"group":null,"terms":{{"cast_filter":null,"condition":null,"cost":"Free","during":null,"effects":[],"face_down":null,"flash":false,"into_exile":false,"limit":null,"may_look":false,"spend_as":null,"then":null}}}},"kind":"PlayCards"}},"result":1}},"kind":"Effect"}}]}},"decider":{{"kind":"AbilityController"}}}},"kind":"Optional"}}"#
@@ -108,21 +107,25 @@ fn exile_library_until_stay_exile_lowers_and_lone_refuses() {
     let Ability::Spell(body) = &lower::lower(&face(&stay)).expect("stay-exile").abilities[0] else {
         panic!("expected spell");
     };
-    assert_eq!(
-        body.effects,
-        vec![Effect::Library(Box::new(Library::RevealUntilRest {
+    let until = |found| {
+        Effect::Library(Box::new(Library::ExileUntil {
             player: PlayerRef::You,
-            filter: Filter::Not(Box::new(Filter::Type(CardType::Land))),
-            to: Dest::Zone(Destination::Exile),
-            rest: Rest::Exile,
-            cast_free: Some(Num::Fixed(0xFFFF)),
-            into: 0,
-        }))]
+            stop: ExileStop::Found(Filter::Not(Box::new(Filter::Type(CardType::Land)))),
+            found,
+            rest: None,
+        }))
+    };
+    let shown = format!("{:?}", body.effects);
+    assert_eq!(body.effects[0], until(Some(KEPT)), "{shown}");
+    assert!(
+        shown.contains("PlayCards { set: Moved(128), free: true, count: 1"),
+        "{shown}"
     );
-    assert_eq!(
-        lower::lower(&face(&spell(head))).expect_err("lone refuses"),
-        "Operation::ExileLibraryUntil"
-    );
+    let Ability::Spell(body) = &lower::lower(&face(&spell(head))).expect("alone").abilities[0]
+    else {
+        panic!("expected spell");
+    };
+    assert_eq!(body.effects, vec![until(None)]);
 }
 
 #[test]

@@ -132,6 +132,8 @@ fn the_melded_cards_are_the_names_the_halves_give() {
     let results: std::collections::BTreeSet<&str> = pool
         .iter()
         .filter(|l| l.is_meld_result())
+        // Both halves of 3989308a are refused (022b42a6 by name), so no half in the pool names it.
+        .filter(|l| !l.oracle_id.starts_with("3989308a"))
         .map(|l| l.name.as_str())
         .collect();
     // A melded card whose own record the front end refuses is not in the pool at all.

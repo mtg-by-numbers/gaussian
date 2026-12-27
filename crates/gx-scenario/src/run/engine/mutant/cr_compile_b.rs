@@ -308,8 +308,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
 ),
 (
     M::ChosenColourIsWhite,
-    &["601.2c"],
-    &["a-real-spell-grants-protection-from-the-colour-chosen-as-it-resolves"],
+    &["601.2c", "122.1b"],
+    &[
+        "a-real-spell-grants-protection-from-the-colour-chosen-as-it-resolves",
+        "a-real-creature-gets-the-one-counter-chosen-of-four",
+    ],
 ),
 (
     M::GrantedProtectionColourless,
@@ -371,7 +374,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     (
         M::ChosenLibraryNoOrder,
         &["401.4"],
-        &["put-two-cards-from-hand-on-top-of-library-in-any-order"],
+        &[
+            "put-two-cards-from-hand-on-top-of-library-in-any-order",
+            "a-real-choice-of-the-bottom-lets-the-owner-order-the-two-cards",
+        ],
     ),
     (
         M::ChosenExileUnlinked,

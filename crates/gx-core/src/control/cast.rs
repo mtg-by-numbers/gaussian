@@ -51,6 +51,7 @@ pub(super) mod ban;
 mod behold_leg;
 mod blight_leg;
 pub mod candidates;
+pub(crate) mod chooser;
 pub mod convoke;
 pub(crate) mod cost_link;
 mod cost_x;
@@ -85,7 +86,7 @@ mod required_cost;
 pub(crate) mod reserve;
 pub(crate) mod run;
 pub(in crate::control) mod several;
-mod shared;
+pub(super) mod shared;
 pub(crate) mod splice;
 mod splice_legs;
 pub(crate) mod suspend;
@@ -774,6 +775,7 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         // `cause` is the zone the spell was cast from (03 `CastCommitted`).
         let from = origin::rebound::note(cx, at, o)?;
+        origin::rebound::note_exile(cx, f.below, o)?;
         let ev = Event::new(K::CastCommitted, 0)
             .with_a(o.to_u32())
             .with_cause(from);
@@ -830,8 +832,80 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     enumerate_target(cx, f, sink)
 }
 
-/// Lists the legal targets at `stage::TARGETS` of `f` (CR 601.2c, 115.7).
+/// Lists what `stage::TARGETS` of `f` asks (CR 601.2c): the opponents who may be named to
+/// choose the target ([`chooser`]), else its legal targets.
+#[inline(always)]
 fn enumerate_target<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    sink: &mut Sink,
+) -> Result<(), StepError> {
+    if chooser::any(cx.env.derive.prog) {
+        return enumerate_by_other(cx, f, sink);
+    }
+    offer_target(cx, f, sink)
+}
+
+/// [`enumerate_target`] in a game with a card whose target another player chooses.
+#[cold]
+#[inline(never)]
+fn enumerate_by_other<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    sink: &mut Sink,
+) -> Result<(), StepError> {
+    if let Some(at) = chosen_at_cursor(cx, f)
+        && let Some(seats) = name_from(cx, f, at)?
+    {
+        super::trigger::chooser::list(seats, sink);
+        return Ok(());
+    }
+    offer_target(cx, f, sink)
+}
+
+/// The target at the cursor of `f`, where a player other than the caster chooses it. New
+/// targets (CR 115.7, 707.10c) are all chosen by the player who changes them.
+#[inline(always)]
+fn chosen_by<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Option<chooser::Place> {
+    if chooser::any(cx.env.derive.prog) {
+        return chosen_at_cursor(cx, f);
+    }
+    None
+}
+
+/// [`chosen_by`] in a game with a card whose target another player chooses.
+#[cold]
+#[inline(never)]
+fn chosen_at_cursor<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Option<chooser::Place> {
+    let prog = cx.env.derive.prog;
+    if resolving::renews_targets(cx, f.at as usize) {
+        return None;
+    }
+    let (o, i) = (obj(cx, f), cx.read(f.at as usize + CURSOR, 1) as usize);
+    chooser::place(prog, &spell_for(cx, prog, o.slot)?, o, i)
+}
+
+/// The seats the caster may name to choose the target at `at`, while it is to name one.
+#[cold]
+#[inline(never)]
+fn name_from<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    at: chooser::Place,
+) -> Result<Option<u8>, StepError> {
+    let seat = cx.read(f.at as usize + SEAT, 1) as u8;
+    chooser::name_from(cx, at, seat, |cx, sink| offer_target(cx, f, sink))
+}
+
+/// Lists the legal targets at `stage::TARGETS` of `f` (CR 601.2c, 115.7).
+#[inline(always)]
+fn offer_target<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     sink: &mut Sink,
@@ -917,6 +991,12 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if resolving::keep_by_done(cx, f, action)? {
         return Ok(());
     }
+    let by_other = chosen_by(cx, f);
+    if let Some(at) = by_other
+        && let Some(seats) = name_from(cx, f, at)?
+    {
+        return chooser::answer(cx, at, seats, action);
+    }
     if class_of(action) != class::CHOOSE {
         return splice::Ops(cx).answer_done_or_upto(f.at as usize, OBJ, action);
     }
@@ -924,27 +1004,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let o = obj(cx, f);
     let i = cx.read(at + CURSOR, 1) as u8;
     let a = arg_of(action);
-    // 601.2c, 115.5: only a listed candidate, never the spell itself.
-    let seats = cx.seats() as u32;
-    if (a < SLOT_BASE && a >= seats) || a == SLOT_BASE + u32::from(o.slot) {
-        return Err(StepError::OutOfRange);
-    }
-    let v = if a < SLOT_BASE {
-        a
-    } else {
-        let slot = (a - SLOT_BASE) as usize;
-        let inc =
-            cx.g.regions()
-                .slots
-                .get(slot)
-                .map(|s| s.incarnation)
-                .ok_or(StepError::OutOfRange)?;
-        ObjRef {
-            slot: slot as u16,
-            incarnation: inc,
-        }
-        .to_u32()
-    };
+    let v = candidates::answered(cx, a, o.slot)?;
     let prog = cx.env.derive.prog;
     let spell = spell_for(cx, prog, o.slot);
     let spec = splice::spec_at(cx.g, prog, o, spell.as_ref(), usize::from(i));
@@ -978,6 +1038,9 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .with_b(v)
         .with_c(stack_word::c(stack_word::TARGETS, i, n));
     cx.emit_with(&ev, &[])?;
+    if let Some(at) = by_other {
+        chooser::chosen(cx, at)?;
+    }
     cx.set(at + CURSOR, 1, u64::from(i) + 1)
 }
 
@@ -985,6 +1048,6 @@ use super::pay;
 pub use super::pay::ABANDON;
 mod asked;
 mod castable;
-use asked::ask;
+pub(super) use asked::ask;
 pub use asked::{Asked, asked, asked_admit, asked_plan, asker, divide_at};
 use castable::{castable_card, one_listing};

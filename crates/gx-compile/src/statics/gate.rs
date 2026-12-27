@@ -116,6 +116,12 @@ fn history_reads(pf: &gx_prog::filter::Filter) -> f::FacetSet {
     }
 }
 
+/// Whether a gate may read the counters its filter asks for: those of what it counts, never an
+/// attachment too, which does not make the walk count again as it moves.
+fn counts_counters(pf: &gx_prog::filter::Filter, counted: bool) -> bool {
+    counted && !pf.reads_worn() && !pf.reads_host()
+}
+
 /// The compiled gate filter of a `ControlsWhere` static (`what` is
 /// "controls where") or a `HostMatches` one ("host matches", the filter the
 /// host passes, CR 611.3a, 303.4) whose parts are `parts`, or its refusal
@@ -140,35 +146,37 @@ pub(super) fn filter(
         filter
     };
     no_common_colour(filter, what)?;
-    let pf = crate::filter::compile_with(filter, Site::Static, st, 0)?;
+    let counted = what == "controls where";
+    // A count reads the tapped status of the permanents it counts (CR 110.5):
+    // `chars` walks again when a status moves while such a gate is live
+    // (`gx-view` `ce::head::special::STATUS_SCOPE`), and when a counter comes or goes
+    // (CR 122.1, `chars::seed::COUNT_READS`).
+    let (fills, moves) = if counted {
+        (crate::filter::fills::GATE, f::TAPPED | f::COUNTERS)
+    } else {
+        (0, 0)
+    };
+    let pf = crate::filter::compile_with(filter, Site::Static, st, fills)?;
     let host_history = if what == "host matches" {
         history_reads(&pf)
     } else {
         0
     };
-    // A count reads the tapped status of the permanents it counts (CR 110.5):
-    // `chars` walks again when a status moves while such a gate is live
-    // (`gx-view` `ce::head::special::STATUS_SCOPE`).
-    let tapped = if what == "controls where" {
-        f::TAPPED
-    } else {
-        0
-    };
     // A rules-layer part reads power and toughness final (CR 613.11, 613.4).
-    let pt = if what == "controls where" && parts.iter().all(|p| matches!(p.op, Op::Rule(_))) {
+    let pt = if counted && parts.iter().all(|p| matches!(p.op, Op::Rule(_))) {
         cf::CHARS_PT
     } else {
         0
     };
     let reads_ok = pf.chars_reads & !(CHARS | pt) == 0
-        && pf.self_reads & !(f::ZONE | f::CHARS_BASE | host_history | tapped) == 0
+        && pf.self_reads & !(f::ZONE | f::CHARS_BASE | host_history | moves) == 0
         && !(what == "controls where" && pf.reads_turn_history())
         && !pf.reads_combat_defender()
         && !pf.reads_defending()
         && pf.ctx_reads & !(f::ZONE | f::CONTROLLER) == 0
         && !pf.reads_mark()
         && !pf.reads_chosen()
-        && !pf.reads_counters();
+        && !(pf.reads_counters() && !counts_counters(&pf, counted));
     if !reads_ok {
         let kind = if what == "controls where" {
             ""

@@ -7,17 +7,25 @@
 //! follows, so the prevention and its effect are one modified event, not a
 //! trigger. The affected recipient's controller (the seat itself for damage to
 //! a player) gains or loses the cards; a controller who has left the game
-//! does neither (CR 800.4b). Damage that can't be prevented never reaches
-//! here: nothing was prevented (CR 615.12).
+//! does neither (CR 800.4b).
+//!
+//! Damage that can't be prevented stays, and what follows is still done (CR 615.12): [`place`]
+//! is the one place that says so for every prevention with something after it.
 
-use super::{Affected, Event, K, ReplError, Rows, affected, amount, controller_of, result};
+use super::{
+    Affected, Event, K, ReplEntry, ReplError, Rows, affected, amount, controller_of, counters,
+    result, shield, then_from,
+};
 use gx_state::event::EmitStore;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
-use gx_view::derive::View;
+use gx_view::derive::{Source, View};
 use gx_view::repl_index::{
     EMPTY,
-    routine::{self, ALL_EXILE_TOP as EXILE_TOP, ALL_GAIN_LIFE as GAIN_LIFE, ALL_MILL as MILL},
+    routine::{
+        self, ALL_EXILE_TOP as EXILE_TOP, ALL_GAIN_LIFE as GAIN_LIFE, ALL_MILL as MILL,
+        ALL_REMOVE_COUNTER,
+    },
 };
 
 /// Whether `id` is a prevention of all the damage with one of these riders.
@@ -25,6 +33,53 @@ pub(super) const fn is_then(id: u16) -> bool {
     let a = routine::arg(id);
     routine::form(id) == routine::PREVENT
         && (a == GAIN_LIFE || a == EXILE_TOP || (a > MILL && a <= MILL + 9))
+}
+
+/// Engine point (CR 615.12, 615.5, wrong): what follows a prevention is skipped for unpreventable
+/// damage.
+pub(super) fn rider_skipped() -> bool {
+    gx_state::mutant::on("prevention-rider-skipped-when-unpreventable")
+}
+
+/// The row that what follows prevention `id` takes the place of: damage row `at`, or a copy behind
+/// it when the damage can't be prevented and so stays (CR 615.12). `None` when nothing follows
+/// then: what counts the damage "prevented this way" counts none.
+pub(super) fn place(rows: &mut Rows<'_>, at: usize, id: u16) -> Result<Option<usize>, ReplError> {
+    if !shield::unpreventable(rows.ev.get(at)) {
+        return Ok(Some(at));
+    }
+    // Engine point (CR 615.12, wrong): the damage "prevented this way" is the damage there was.
+    let every = gx_state::mutant::on("unpreventable-counts-as-prevented");
+    if rider_skipped() || !(routine::that_many(id) || every) {
+        return Ok(None);
+    }
+    let ev = *rows.ev.get(at).ok_or(ReplError::Staging)?;
+    rows.insert_child(at, ev)?;
+    Ok(Some(at + 1))
+}
+
+/// What follows prevention `e` of the damage of row `at`, which can't be prevented and stays (CR
+/// 615.12).
+#[cold]
+#[inline(never)]
+pub(super) fn unprevented<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    ch: &View<'_>,
+    rows: &mut Rows<'_>,
+    at: usize,
+    e: &ReplEntry,
+) -> Result<u8, ReplError> {
+    let id = e.routine;
+    if routine::form(id) == routine::COUNTER_INSTEAD || routine::arg(id) == ALL_REMOVE_COUNTER {
+        return counters::unprevented(rows, at, id);
+    }
+    // The rows of the others are staged once the entry is applied ([`then_from::after`]).
+    if !then_from::is_from(id)
+        && let Some(at) = place(rows, at, id)?
+    {
+        super::apply_rewrite(g, ch, rows, at, e)?;
+    }
+    Ok(0)
 }
 
 /// Applies the rider of `arg` to damage row `at`: the damage is gone and the

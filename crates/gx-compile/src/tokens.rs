@@ -17,9 +17,12 @@
 //! An emblem (CR 114.1) is a face of its own kind ([`Face::emblem`]), listed
 //! in the same order by its `CREATE_EMBLEM #J` placeholder.
 //!
-//! Refusals: `engine:token back face` (a back with a back), `engine:token makes tokens` (a token whose ability makes
-//! tokens: one level of faces) and `engine:token ability` (a token ability
-//! the card path refuses).
+//! A token or an emblem whose own ability makes tokens (CR 111.3, 114.4) has
+//! faces of its own in its row's [`Rows`], as a card has; the program links
+//! them after the faces that name them (`gx-bench` `real::tokens`).
+//!
+//! Refusals: `engine:token back face` (a back with a back) and `engine:token
+//! ability` (a token ability the card path refuses).
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -86,24 +89,6 @@ fn colours(f: &TokenFace) -> u8 {
     if c.count_ones() > 1 { c | 1 << 6 } else { c }
 }
 
-fn makes_tokens(b: &Body) -> bool {
-    crate::walk::all(&b.effects).iter().any(|e| {
-        matches!(
-            e,
-            Effect::CreateTokens(_)
-                | Effect::CreateTokensTapped(_)
-                | Effect::CreateTokensSized(..)
-                | Effect::CreateTokenAndAttach(_)
-                | Effect::CreateTokensAttached(..)
-                | Effect::CreateTokensAttacking(..)
-                | Effect::CreateTokensAttackingOrWalker(..)
-                | Effect::CreateTokensBlocking(..)
-                | Effect::CreateEmblem(_)
-                | Effect::CreateEmblemOf(_)
-        ) || matches!(e, Effect::KeywordAct(a) if matches!(**a, KeywordAct::RingTempts(_)))
-    })
-}
-
 /// One face as a card row.
 pub fn face(f: &TokenFace, st: &Subtypes) -> Result<Face, Refusal> {
     made(f, false, st)
@@ -111,15 +96,6 @@ pub fn face(f: &TokenFace, st: &Subtypes) -> Result<Face, Refusal> {
 
 /// One face as a card row, entering tapped when `tapped` (CR 614.1d).
 fn made(f: &TokenFace, tapped: bool, st: &Subtypes) -> Result<Face, Refusal> {
-    let nested = f.abilities.iter().any(|a| match a {
-        Ability::Spell(b)
-        | Ability::Activated { body: b, .. }
-        | Ability::Triggered { body: b, .. } => makes_tokens(b),
-        _ => false,
-    });
-    if nested {
-        return Err("engine:token makes tokens".into());
-    }
     // One back face: a back's own back refuses.
     let back = match &f.back {
         None => None,
@@ -162,20 +138,16 @@ fn made(f: &TokenFace, tapped: bool, st: &Subtypes) -> Result<Face, Refusal> {
 
 /// An emblem's face (CR 114.1, 114.3): a row of its one ability, with no
 /// types, no cost, no size and no name. Only a static, triggered or
-/// activated ability is one (CR 113.6, 114.4); an emblem whose ability makes
-/// tokens or emblems refuses as a token's does (no nested link).
+/// activated ability is one (CR 113.6, 114.4).
 fn emblem(abilities: &[Ability], st: &Subtypes) -> Result<Face, Refusal> {
-    for a in abilities {
-        let nested = match a {
-            Ability::Activated { body: b, .. } | Ability::Triggered { body: b, .. } => {
-                makes_tokens(b)
-            }
-            Ability::Static(_) => false,
-            _ => return Err("engine:emblem ability".into()),
-        };
-        if nested {
-            return Err("engine:token makes tokens".into());
-        }
+    let one = |a: &Ability| {
+        matches!(
+            a,
+            Ability::Activated { .. } | Ability::Triggered { .. } | Ability::Static(_)
+        )
+    };
+    if !abilities.iter().all(one) {
+        return Err("engine:emblem ability".into());
     }
     let card = Card {
         types: Vec::new(),

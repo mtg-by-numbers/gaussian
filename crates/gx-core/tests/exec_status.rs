@@ -536,3 +536,62 @@ fn phase_in_with_delayed_end_rollback_is_byte_equal() {
     assert_eq!(armed.disarm(), 0, "exec or rollback allocated");
     assert!(*t.g == before, "rollback restores store byte-for-byte");
 }
+
+/// The marks `o` holds, `(link, value)`, by link id.
+fn marks(t: &Game, o: ObjRef) -> Vec<(u16, u16)> {
+    let rows = t.g.links.iter().filter(|r| r.owner == o.to_u32());
+    let mut v: Vec<_> = rows.map(|r| (r.link, r.value)).collect();
+    v.sort_unstable();
+    v
+}
+
+/// CR 614.1c, 614.12: each effect that has a spell enter with more counters adds to one mark of
+/// its kind; none and less than none (CR 107.1b) add nothing, and a sum past the mark stops by
+/// name.
+#[test]
+fn counters_given_to_a_spell_add_up_by_kind() {
+    let mut t = Game::new();
+    let spell = t.card(0, zone::stack(4));
+    let bear = t.bf(0);
+    let o = spell.to_u32();
+    t.run("DESIGNATE r0, #27, #2\nDESIGNATE r0, #27, r1\nRET", &[o, 3])
+        .unwrap();
+    t.run("DESIGNATE r0, #29, #4\nDESIGNATE r0, #28, r1\nRET", &[o, u32::MAX])
+        .unwrap();
+    assert_eq!(marks(&t, spell), [(0x7FB2, 5), (0x7FB4, 4)]);
+    t.run("DESIGNATE r0, #27, #2\nRET", &[bear.to_u32()]).unwrap();
+    assert_eq!(marks(&t, bear), [], "no spell on the stack");
+    let r = t.run("DESIGNATE r0, #27, r1\nRET", &[o, 65_531]);
+    assert!(matches!(r, Err(ExecError::Operand { .. })), "{r:?}");
+}
+
+/// D6: an undo takes the counters given to a spell off again, the first and the later ones.
+#[test]
+fn counters_given_to_a_spell_roll_back_byte_equal() {
+    let mut t = Game::new();
+    let spell = t.card(0, zone::stack(4));
+    t.run("DESIGNATE r0, #27, #2\nRET", &[spell.to_u32()]).unwrap();
+    let before = *t.g;
+    let mark = open_mark::<Undo, (), St>(&mut t.g, &()).unwrap();
+    let mut ops = [Op::ZERO; 8];
+    let n = assemble("DESIGNATE r0, #27, #1\nDESIGNATE r0, #29, #3\nRET", &mut ops);
+    let routine = Routine {
+        ops: &ops[..n.expect("assembles") + 1],
+        consts: &[],
+    };
+    let (mut staged, mut payload) = ([Event::ZERO; 32], [0u16; 32]);
+    let mut ex = Exec::new(
+        Context::seats(0, 0),
+        Work {
+            staged: &mut staged,
+            payload: &mut payload,
+            derive: PullCx::new(&NoProgram, &mut *t.x),
+        },
+    );
+    ex.regs.r[0] = spell.to_u32();
+    ex.run::<Undo, (), St, Never>(&mut t.g, &mut t.d, &mut (), &mut Never, &routine, 100)
+        .unwrap();
+    assert_eq!(marks(&t, spell), [(0x7FB2, 3), (0x7FB4, 3)]);
+    rollback::<Undo, (), St>(&mut t.g, &mut t.d, &mut (), mark, &mut [], &[]).unwrap();
+    assert!(*t.g == before, "rollback restores the store byte for byte");
+}

@@ -21,6 +21,7 @@ fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
         Cond::Kicked | Cond::KickedWith(_) => true,
         Cond::Not(x) | Cond::OnEvent(x) => cond_mentions_kick(x),
         Cond::All(v) | Cond::Any(v) => v.iter().any(cond_mentions_kick),
+        Cond::SomePlayer(x) => cond_mentions_kick(&x.cond),
         Cond::Compare(_, _, _) | Cond::Is(_, _) | Cond::Paid(_) | Cond::GiftPromised => false,
         // CR 601.2a, 603.2: the zone the event's spell was cast from.
         Cond::SpellCastFrom(_) | Cond::SpellCastFromCaster(_) => false,
@@ -76,6 +77,17 @@ fn kicked_mask(m: u8, in_kicked: bool, kicked: &mut u8, uncond: &mut u8) {
     *kicked |= m;
 }
 
+/// The modes `e` chooses among, in each form a choice of modes has.
+fn modal_of(e: &gx_ir::effect::Effect) -> Option<&gx_ir::modal::Modal> {
+    use gx_ir::effect::Effect;
+    match e {
+        Effect::Modal(m) => Some(m),
+        Effect::ModalPick(p) => Some(&p.modal),
+        Effect::ModalWeighted(p) => Some(&p.pick.modal),
+        _ => None,
+    }
+}
+
 /// Walks `list` collecting target-index bitmasks `kicked` (used inside a
 /// kick-gated branch) and `uncond` (used unconditionally outside every
 /// kick-gated branch, or in both branches of a kick-gated `If`).
@@ -128,6 +140,12 @@ fn walk_kicked_targets(
                 arms.iter()
                     .for_each(|v| walk_kicked_targets(v, in_kicked, kicked, uncond));
             }
+            Effect::ChooseAmongBy(p, lists) => {
+                kicked_mask(routine::targets::player_mask(*p), in_kicked, kicked, uncond);
+                lists
+                    .iter()
+                    .for_each(|v| walk_kicked_targets(v, in_kicked, kicked, uncond));
+            }
             Effect::GainControlThen(p, o, v) => {
                 kicked_mask(gain_mask(*p, *o), in_kicked, kicked, uncond);
                 walk_kicked_targets(v, in_kicked, kicked, uncond);
@@ -142,21 +160,10 @@ fn walk_kicked_targets(
                     .for_each(|v| walk_kicked_targets(v, in_kicked, kicked, uncond));
             }
             Effect::ForEachPlayer(x) => walk_kicked_targets(&x.body, in_kicked, kicked, uncond),
-            Effect::Modal(m) => {
-                for (_, v) in &m.modes {
-                    walk_kicked_targets(v, in_kicked, kicked, uncond);
-                }
-            }
-            Effect::ModalPick(p) => {
-                for (_, v) in &p.modal.modes {
-                    walk_kicked_targets(v, in_kicked, kicked, uncond);
-                }
-            }
-            Effect::ModalWeighted(p) => {
-                for (_, v) in &p.pick.modal.modes {
-                    walk_kicked_targets(v, in_kicked, kicked, uncond);
-                }
-            }
+            Effect::Modal(_) | Effect::ModalPick(_) | Effect::ModalWeighted(_) => modal_of(e)
+                .iter()
+                .flat_map(|m| &m.modes)
+                .for_each(|(_, v)| walk_kicked_targets(v, in_kicked, kicked, uncond)),
             other => {
                 let m = routine::targets::mask(core::slice::from_ref(other));
                 if in_kicked {
@@ -286,6 +293,10 @@ fn walk_only(list: &[Effect], ctx: Ctx, seen: &mut Seen) {
                 put(ctx, seen, routine::targets::player_mask(*p));
                 arms.iter().for_each(|v| walk_only(v, ctx, seen));
             }
+            Effect::ChooseAmongBy(p, lists) => {
+                put(ctx, seen, routine::targets::player_mask(*p));
+                lists.iter().for_each(|v| walk_only(v, ctx, seen));
+            }
             Effect::GainControlThen(p, o, v) => {
                 put(ctx, seen, gain_mask(*p, *o));
                 walk_only(v, ctx, seen);
@@ -338,9 +349,9 @@ pub(crate) fn has_modes(list: &[Effect]) -> bool {
         | Effect::MayElse(arms)
         | Effect::MayCast(arms)
         | Effect::MayByElse(_, arms) => arms.iter().any(|v| has_modes(v)),
-        Effect::ChooseAmong(lists) | Effect::ChooseSubset(lists) => {
-            lists.iter().any(|v| has_modes(v))
-        }
+        Effect::ChooseAmong(lists)
+        | Effect::ChooseSubset(lists)
+        | Effect::ChooseAmongBy(_, lists) => lists.iter().any(|v| has_modes(v)),
         Effect::ForEachPlayer(x) => has_modes(&x.body),
         Effect::ForEachObject(x) => has_modes(&x.body),
         _ => false,

@@ -1,0 +1,142 @@
+//! `gx-view::chars::granted` "has all activated abilities of" a set of cards (CR 113.10, 613.1f):
+//! which abilities a [`GrantActivatedOf`](crate::ce::part::Op::GrantActivatedOf) part gives now.
+//!
+//! The set is read as the layer applies the part, so a card that enters or leaves it changes what
+//! is given at once (CR 611.3a). An ability that works from another zone, such as cycling, is left
+//! out: its receiver is on the battlefield (CR 113.6). A face-down card has none (CR 406.3).
+//!
+//! Each ability carries the timestamp of its card, not of the effect: the mark of an ability
+//! "activated only once each turn" (`gx_core::control::activate::costs::grant`) then stays with the
+//! card while others come and go (CR 602.5b, 613.7e).
+//!
+//! An ability linked to another ability of its card is not built ([`gx_prog::spell::linked`]):
+//! a counted stall, never a wrong pool (CR 607.5). So is a set of more than [`MOST`] abilities.
+//!
+//! Design: [06-layers.md](../../../../../docs/hld/06-layers.md) ("Granted abilities").
+
+use core::cell::Cell;
+
+use super::super::{ID, Walk, sig_of};
+use crate::act_sets::MAX_SLOT_ABILITIES;
+use crate::ce;
+use crate::ce::part::{COUNT_YARD, Op, Part};
+use crate::chars::{field, has_subtype, printed_face, sig, trace};
+use crate::derive::{self, DeriveError};
+use gx_prog::count::set_link;
+use gx_state::store::d06_layers::CeEntry;
+use gx_state::zone::status;
+
+/// The most abilities one part gives: as many as an object can have.
+const MOST: usize = MAX_SLOT_ABILITIES as usize;
+
+/// The abilities a part gives: of each the timestamp of its card, its place there and its routine.
+struct Given {
+    list: [(u32, u8, u16); MOST],
+    n: usize,
+}
+
+impl Given {
+    /// Adds one. An ability with no cost part but mana and `{T}` has no limit of its own, so a
+    /// second one like it changes nothing and only the oldest is kept.
+    fn add(&mut self, new: (u32, u8, u16), like: bool) -> Result<(), DeriveError> {
+        let held = self.list.get_mut(..self.n).unwrap_or(&mut []);
+        if like && let Some(old) = held.iter_mut().find(|x| x.2 == new.2) {
+            *old = (*old).min(new);
+            return Ok(());
+        }
+        *(self.list.get_mut(self.n)).ok_or(DeriveError::Capacity(ID))? = new;
+        self.n += 1;
+        Ok(())
+    }
+}
+
+impl Walk<'_, '_> {
+    /// Applies the `GrantActivatedOf` part `p` of entry `e`, controlled by `ctl`, to the members `mem`.
+    #[cold]
+    #[inline(never)]
+    pub(in crate::chars) fn grant_of_set(
+        &mut self,
+        p: &Part,
+        mem: &[u32],
+        ctl: u8,
+        e: &CeEntry,
+    ) -> Result<(), DeriveError> {
+        let set = self.abilities_of(p, ctl, e.src)?;
+        // Engine point (CR 602.5b): wrong, every ability has the timestamp of the effect.
+        let one_time = gx_state::mutant::on("set-ability-marked-by-the-effect");
+        for &(ts, _, routine) in set.list.iter().take(set.n) {
+            if let Some(trace::Visit::Layer6(target, visit)) = self.visit.as_mut() {
+                let one = Part {
+                    op: Op::GrantActivated,
+                    arg: u64::from(routine),
+                    ..*p
+                };
+                let ts = if one_time { e.ts } else { ts };
+                visit(trace::L6Step::new(
+                    &one,
+                    derive::has(mem, *target),
+                    (e.src, ts),
+                ));
+            }
+            for o in derive::members(mem) {
+                super::grant(self.grants, o, routine)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The abilities that part `p` of the object `src` gives now, the oldest card's first.
+    fn abilities_of(&self, p: &Part, ctl: u8, src: u32) -> Result<Given, DeriveError> {
+        let mut out = Given {
+            list: [(0, 0, 0); MOST],
+            n: 0,
+        };
+        let types = p.arg as u16;
+        if p.arg & COUNT_YARD != 0 {
+            let (rel, sub) = ((p.arg >> 16) as u8 & 3, (p.arg >> 32) as u16);
+            let bad = Cell::new(Ok(()));
+            self.count_yards_if(types, rel, ctl, |w, si| {
+                if bad.get().is_ok() && (sub == 0 || has_subtype(self.prog, w, sub)) {
+                    bad.set(self.add_card(si, &mut out));
+                }
+                false
+            });
+            bad.get()?;
+        } else {
+            for (si, _) in ce::linked::members(self.f, src, set_link(p.arg)) {
+                let is = |w| types == 0 || field(sig_of(&w), sig::TYPES, 16) as u16 & types != 0;
+                if self.entry(si).is_some_and(is) {
+                    self.add_card(si, &mut out)?;
+                }
+            }
+        }
+        if let Some(l) = out.list.get_mut(..out.n) {
+            l.sort_unstable();
+        }
+        Ok(out)
+    }
+
+    /// Adds to `out` the activated abilities of the card in slot `si` that work on the battlefield.
+    fn add_card(&self, si: usize, out: &mut Given) -> Result<(), DeriveError> {
+        let Some(s) = self.f.slots.get(si) else {
+            return Ok(());
+        };
+        if s.status & status::FACE_DOWN != 0 {
+            return Ok(());
+        }
+        let face = printed_face(self.prog, s.card, s.face);
+        for i in 0..crate::act_sets::MAX_ABILITIES {
+            let Some(ab) = self.prog.ability(s.card, face, i) else {
+                break;
+            };
+            if ab.zone != 0 {
+                continue;
+            }
+            if gx_prog::spell::linked(ab.effect.ops) {
+                return Err(DeriveError::Capacity(ID));
+            }
+            out.add((s.timestamp, i, ab.effect.routine), ab.costs.is_empty())?;
+        }
+        Ok(())
+    }
+}

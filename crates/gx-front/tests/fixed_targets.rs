@@ -338,7 +338,7 @@ fn out_of_scope_fixed_counts_keep_their_refusal() {
         .replace(r#""chooser":null"#, r#""chooser":{"kind":"Opponent"}"#);
     assert_eq!(
         refusal(&spell(&[with_chooser], &[destroy(&targets(0))])),
-        "shape:target count"
+        "PlayerRef::Opponent"
     );
 
     let with_distribute = perm_spec(0, &exactly(2), CREATURE).replace(

@@ -1,6 +1,6 @@
 //! `gx-front::lower::kicker_branch`: the `CostBranch` spell-branch lowering
-//! family for Kicker (CR 702.33a, 702.33d, 702.33g), Overload (CR 702.96a),
-//! Cleave (CR 702.148a), Entwine (CR 702.42a), and Madness (CR 702.35a,
+//! family for Kicker (CR 702.33a, 702.33d, 702.33g), Bargain (CR 702.166a), Overload (CR 702.96a),
+//! Cleave (CR 702.148a), Awaken (CR 702.113a), Entwine (CR 702.42a), and Madness (CR 702.35a,
 //! 702.35b).
 //!
 //! A kicker spell whose kicked part differs is given by the parser as an
@@ -16,8 +16,8 @@
 //! face, any other non-mana cost, a labelled presentation and any field the
 //! lowering does not read are refused by name.
 //!
-//! An `Overload` or `Cleave` `CostBranch` lowers to [`Casting::Overload`] or
-//! [`Casting::Cleave`] (mana-only alternative cost, CR 118.9, 702.96a,
+//! An `Overload`, `Cleave` or `Awaken` `CostBranch` lowers to [`Casting::Overload`] or, the last
+//! two, [`Casting::Cleave`] (mana-only alternative cost, CR 118.9, 702.96a,
 //! 702.148a) and one spell whose effects are `If AltCostPaid then paid else
 //! unpaid`. Any common prefix of `unpaid` and `paid` targets stays plain;
 //! remaining unpaid targets become [`TargetKind::UnpaidAltOnly`] and remaining
@@ -42,7 +42,7 @@ use gx_ir::flow::Cond;
 pub const KINDS: &[&str] = &[];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "kicker_branch/8";
+pub const VERSION: &str = "kicker_branch/9";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -50,7 +50,7 @@ fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
 
 /// The abilities a printed `CostBranch` `a` lowers to, or `None` when `a`
 /// (through its presentation wrapper) is not a `CostBranch` with keyword
-/// `Kicker`, `Multikicker`, `Overload`, `Cleave`, `Entwine`, or `Madness`.
+/// `Kicker`, `Bargain`, `Multikicker`, `Overload`, `Cleave`, `Awaken`, `Entwine`, or `Madness`.
 /// `earlier` is the face's abilities so far.
 pub fn abilities(
     a: &Value,
@@ -68,10 +68,13 @@ pub fn abilities(
     }
     let x = args(a);
     match field(x, "keyword").str() {
-        Some("Kicker") => Some(lower(x, one_shot, labelled, earlier)),
+        // Bargain is an optional additional cost read through the same bits (CR 702.166a, 702.166b);
+        // `mech::kw3::bargain::check_face` refuses a face with both.
+        Some("Kicker" | "Bargain") => Some(lower(x, one_shot, labelled, earlier)),
         Some("Multikicker") => Some(Err(shape("kicker branch multikicker"))),
-        Some("Overload") => Some(lower_alt(x, one_shot, labelled, earlier, true)),
-        Some("Cleave") => Some(lower_alt(x, one_shot, labelled, earlier, false)),
+        Some("Overload") => Some(lower_alt(x, one_shot, labelled, earlier, "overload")),
+        Some("Cleave") => Some(lower_alt(x, one_shot, labelled, earlier, "cleave")),
+        Some("Awaken") => Some(lower_alt(x, one_shot, labelled, earlier, "awaken")),
         Some("Entwine") => Some(lower_entwine(x, one_shot, labelled, earlier)),
         Some("Madness") => Some(lower_madness(x, one_shot, labelled, earlier)),
         _ => None,
@@ -255,7 +258,7 @@ fn branch(
     Ok((ts, effects))
 }
 
-/// Lowers an `Overload` (CR 702.96a) or `Cleave` (CR 702.148a) `CostBranch`
+/// Lowers an `Overload` (CR 702.96a), `Cleave` (CR 702.148a) or `Awaken` (CR 702.113a) `CostBranch`
 /// to its alternative mana cost and one spell `If AltCostPaid then paid else
 /// unpaid`, gating branch-only targets and shifting paid-branch target slots.
 fn lower_alt(
@@ -263,7 +266,7 @@ fn lower_alt(
     one_shot: bool,
     labelled: bool,
     earlier: &[Ability],
-    overload: bool,
+    name: &str,
 ) -> Result<Vec<Ability>, Refusal> {
     if !only_keys(x, &["keyword", "cost", "paid", "unpaid"]) || labelled {
         return Err(shape("cost branch fields"));
@@ -283,8 +286,8 @@ fn lower_alt(
     }) {
         return Err(shape("cost branch with another alternative cost"));
     }
-    let pips = alt_pips(x, if overload { "overload" } else { "cleave" })?;
-    let casting = if overload {
+    let pips = alt_pips(x, name)?;
+    let casting = if name == "overload" {
         Casting::Overload(pips)
     } else {
         Casting::Cleave(pips)
@@ -307,7 +310,7 @@ fn lower_alt(
     }
     let unpaid = program(unpaid_body)?;
     // Scoped wrong lowering (CR 702.148): the cleaved spell keeps its text.
-    if !overload && crate::toggle::on("cleave-keeps-text") {
+    if name == "cleave" && crate::toggle::on("cleave-keeps-text") {
         paid = unpaid.clone();
     }
     Ok(vec![
@@ -324,7 +327,7 @@ fn lower_alt(
     ])
 }
 
-/// Fixed-pip mana-only cost for Overload or Cleave (CR 702.96a, 702.148a).
+/// Fixed-pip mana-only cost for Overload, Cleave or Awaken (CR 702.96a, 702.113a, 702.148a).
 fn alt_pips(x: &Value, name: &str) -> Result<Pips, Refusal> {
     let c = cost(field(x, "cost"))?;
     match c.parts.as_slice() {
@@ -383,8 +386,11 @@ fn alt_targets(paid: &[Target], unpaid: &[Target]) -> Result<(Vec<Target>, usize
 }
 
 /// `v` with every target slot `>= from` moved up by `by` (`Target { slot }`
-/// and `Targets(slot)`).
+/// and `Targets(slot)`), but for an ability in it with targets of its own.
 fn shift_from(v: &Value, from: i64, by: i64) -> Value {
+    if super::modal::own_targets(v) {
+        return v.clone();
+    }
     match v {
         Value::Arr(a) => Value::Arr(a.iter().map(|x| shift_from(x, from, by)).collect()),
         Value::Obj(m) => {
@@ -462,6 +468,11 @@ fn targets(paid: &[Target], unpaid: &[Target], prefix: usize) -> Result<Vec<Targ
             continue;
         }
         let b = base(t.kind).ok_or_else(|| shape("kicker branch targets"))?;
+        // Wrong lowering (scenario mutant): the slot is asked of an unpaid cast too.
+        if crate::toggle::on("bargained-target-always-chosen") {
+            out.push(t.clone());
+            continue;
+        }
         out.push(Target {
             kind: TargetKind::KickedOnly(b),
             ..t.clone()

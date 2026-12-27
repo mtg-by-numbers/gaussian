@@ -1,0 +1,58 @@
+# Four seats. Instant and sorcery spells p1 casts cost {1} less for each experience counter p1 has
+# (Oracle id f787c6cf; CR 601.2f), and one with a mana value greater than their number, read as it is
+# cast, gives p1 another. With one counter the sorcery of mana value 2 costs {U} and gives a second;
+# with two the next costs {U} too, since only generic mana is reduced, and gives none (CR 118.7a).
+scenario a-real-spell-costs-less-for-each-experience-counter
+cites 118.7 601.2f
+source cr-rule 118.7
+seats 4
+format commander
+tag counters oracle multiplayer
+def "Stand-in Mage" oracle f787c6cf-a4ff-487b-a7b0-0f516e68510a
+def "Stand-in Grow" oracle 2fc6de19-9d04-422b-90bc-eee2f9f8c84c
+
+[setup]
+experience p1 1
+experience p2 7
+card p1 battlefield "Stand-in Mage" as @m
+card p1 hand "Stand-in Grow" as @a
+card p1 hand "Stand-in Grow" as @b
+card p2 hand "Stand-in Grow" as @c
+mana p1 {U}{U}
+mana p2 {U}
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+[expect]
+pool p1 1
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+experience p1 2
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+p1 cast @b
+[expect]
+pool p1 0
+events TriggerPend 1
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+[expect]
+experience p1 2

@@ -13,7 +13,7 @@
 
 use super::then::top_rows;
 use super::{Affected, Event, K, ReplEntry, ReplError, Rows, affected, amount, controller_of};
-use super::{shield, slot_of, tokens};
+use super::{slot_of, tokens};
 use gx_state::event::EmitStore;
 use gx_state::event::emit::CREATE_TOKEN;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
@@ -41,9 +41,13 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
     e: &ReplEntry,
 ) -> Result<(), ReplError> {
     let ev = *rows.ev.get(at).ok_or(ReplError::Staging)?;
-    if ev.event_kind() != Some(K::DamageDealt) || shield::unpreventable(Some(&ev)) {
+    if ev.event_kind() != Some(K::DamageDealt) {
         return Ok(());
     }
+    // CR 615.12: damage that can't be prevented stays.
+    let Some(at) = super::then::place(rows, at, e.routine)? else {
+        return Ok(());
+    };
     let n = amount(&ev);
     let seat = controller_of(g, ch, e.source).filter(|&s| !crate::exec::each::left(g, s));
     // Engine point (CR 615.5, wrong): the rider is left out.

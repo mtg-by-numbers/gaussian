@@ -243,7 +243,9 @@ fn real_bloodthirst_entries_compile() {
         let rows = compile_card(&[&only], l.layout, &st)
             .unwrap_or_else(|e| panic!("{} bloodthirst entry compiles: {e}", l.oracle_id));
         if let Some(c) = rows.first().expect("one face").enter.counted {
-            assert_eq!(c.cmp, gx_prog::enter::counted::OPP_DAMAGE, "{}", l.oracle_id);
+            use gx_prog::spell::tally::{ANY_OPPONENT, DAMAGE_TAKEN};
+            let want = (gx_prog::enter::counted::TALLY, ANY_OPPONENT | DAMAGE_TAKEN);
+            assert_eq!((c.cmp, c.value as u16), want, "{}", l.oracle_id);
             seen_x += 1;
             continue;
         }

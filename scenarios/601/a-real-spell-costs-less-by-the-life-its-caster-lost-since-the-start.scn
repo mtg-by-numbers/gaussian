@@ -1,0 +1,28 @@
+# Four seats. A spell of {13}{B}{B} (Oracle id 45378874-aa51-4bb6-a161-be336c164778) costs {X} less, X the
+# starting life total less the life its caster has (CR 601.2f, 103.4): at 30 of 40 it costs {3}{B}{B}.
+scenario a-real-spell-costs-less-by-the-life-its-caster-lost-since-the-start
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cost life oracle
+def "Dull Golem" oracle 841b1010-a7d3-415e-b76d-7b50fea909cb
+def "Shadow" oracle 45378874-aa51-4bb6-a161-be336c164778
+
+[setup]
+life p1 30
+card p1 hand "Shadow" as @shadow
+mana p1 {B}{B}{C}{C}{C}{C}
+card p1 library "Dull Golem" x 5
+card p2 library "Dull Golem" x 5
+card p3 library "Dull Golem" x 5
+card p4 library "Dull Golem" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @shadow
+
+[expect]
+pool p1 1
+stack 1

@@ -10,3 +10,8 @@ pub const CDA: u8 = 1;
 pub const CASTING: u8 = 2;
 /// A face's entry (`Program::entry`; record 0).
 pub const ENTRY: u8 = 3;
+/// A face's player rules (`Program::player_rules`), whose gates never go down along the list.
+pub const PLAYER_RULE: u8 = 4;
+
+/// The minimum level of a record that works only while its Case is solved (CR 720.3c).
+pub const SOLVED: u8 = 0xFF;

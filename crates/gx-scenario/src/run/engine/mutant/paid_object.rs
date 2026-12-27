@@ -10,6 +10,8 @@ group! {
     MovedCountNeverNone,
     /// Any permanent given up counts as a commander (wrong, CR 118.12, 903.3).
     MovedCommanderUnread,
+    /// "You may discard your hand" discards one card (CR 701.9a).
+    HandPaidWithOneCard,
 }
 
 /// The compile toggle each wrong compile turns on.
@@ -18,6 +20,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::PaidObjectReadAfterMove => "paid-object-read-after-move",
         M::MovedCountNeverNone => "moved-count-never-none",
         M::MovedCommanderUnread => "moved-commander-unread",
+        M::HandPaidWithOneCard => "may-discard-hand-is-one-card",
     }
 }
 
@@ -45,6 +48,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["118.12"],
         &["a-real-paid-permanent-that-is-no-commander-draws-two"],
     ),
+    (
+        M::HandPaidWithOneCard,
+        &["118.12"],
+        &["a-real-may-discard-your-hand-discards-every-card-and-then-draws"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -54,5 +62,9 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-compile::routine::pay_chosen",
     ),
     (M::MovedCountNeverNone, "gx-compile::routine::sacrifice"),
-    (M::MovedCommanderUnread, "gx-compile::routine::mill_this_way"),
+    (
+        M::MovedCommanderUnread,
+        "gx-compile::routine::mill_this_way",
+    ),
+    (M::HandPaidWithOneCard, "gx-compile::routine::pay_chosen"),
 ];

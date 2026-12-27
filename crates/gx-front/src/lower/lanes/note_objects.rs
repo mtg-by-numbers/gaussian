@@ -3,14 +3,14 @@
 //!
 //! | Instructions | Lowers to |
 //! |---|---|
-//! | `NoteObjects { S }` into `r`, then uses of `Selected(r)`: `PutCounters`, a `CreateContinuousEffect` until end of turn that grants keywords or pumps, `SetTapped` untap | each use as it lowers alone, with `S` for `Selected(r)`; the note makes no effect |
+//! | `NoteObjects { S }` into `r`, then uses of `Selected(r)`: `PutCounters`, a `CreateContinuousEffect` until end of turn that grants keywords or pumps, a skipped untap step, the next one or for as long as the source remains tapped, `SetTapped` | each use as it lowers alone, with `S` for `Selected(r)`; the note makes no effect |
 //!
 //! "Put a counter on each creature you control. Those creatures gain a
 //! keyword until end of turn." Each use names the noted set, read again as
 //! that use resolves. That is the same group only while nothing between the
 //! note and the use can change who is in it, so the noted filter must hold
 //! nothing but tests a use cannot change ([`filter_ok`], an allow list): card
-//! type, supertype, subtype, colour, controller, token, "not the source" and
+//! type, supertype, subtype, colour or not that colour, controller, token, "not the source" and
 //! "has not attacked or entered this turn". A filter that reads power,
 //! toughness, a counter, a keyword, tapped or another object's state keeps
 //! `Operation::NoteObjects`, as does a note whose result a later instruction
@@ -23,8 +23,9 @@
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
 use super::Hooks;
+use super::m1_thisway::with;
 use crate::json::Value;
-use crate::lower::{Refusal, args, kind};
+use crate::lower::{Refusal, args, effects, kind};
 use gx_ir::effect::Effect;
 
 /// The parser kinds this lane lowers: none here, the note is in
@@ -61,7 +62,7 @@ fn refs(v: &Value, r: i64) -> usize {
 /// The one-player sets a controller test may name: the ability's controller
 /// or their opponents.
 fn who_ok(v: &Value) -> bool {
-    matches!(kind(v), Some("One" | "Opponents")) && is_kind(args(v), "AbilityController")
+    matches!(kind(v), Some("One" | "Opponents" | "OpponentsOf")) && is_kind(args(v), "AbilityController")
 }
 
 /// "Has not happened this turn" over the candidate: `Not(Compare(EventHistory
@@ -103,7 +104,8 @@ fn filter_ok(v: &Value) -> bool {
         Some("ControlledBy") => who_ok(args(v)),
         Some("Not") => {
             let a = args(v);
-            is_kind(a, "SameObject") && is_kind(args(a), "Source")
+            (is_kind(a, "SameObject") && is_kind(args(a), "Source"))
+                || (is_kind(a, "Color") && filter_ok(a))
         }
         Some("Condition") => history_ok(v),
         _ => false,
@@ -142,6 +144,17 @@ fn change_ok(c: &Value) -> bool {
     }
 }
 
+/// Whether the continuous effect `o` keeps its objects from untapping during their controllers'
+/// next untap step, or for as long as the source remains tapped (CR 611.2b, 502.3).
+fn held_tapped(o: &Value) -> bool {
+    let d = at(o, "duration");
+    (effects::while_source_tapped(d) || d.str() == Some("DuringControllersNextUntapStep"))
+        && at(o, "evaluation").str() == Some("LiveObjects")
+        && at(o, "changes").arr().is_some_and(|cs| {
+            matches!(cs, [c] if is_kind(c, "Rule") && args(c).get("UntapStep").is_some())
+        })
+}
+
 /// Whether `inst` is a use of `Selected(r)` this lane takes. `first` is the
 /// use right after the note: its number may be counted, any later one is
 /// fixed (an earlier use could change what a count reads).
@@ -168,18 +181,19 @@ fn use_ok(inst: &Value, r: i64, first: bool) -> bool {
         }
         "CreateContinuousEffect" => {
             let changes = at(o, "changes").arr().unwrap_or(&[]);
-            let ok = matches!(at(o, "affected").obj(), Some([(k, s)]) if k == "Objects" && selected(s, r))
-                && at(o, "duration").str() == Some("EndOfTurn")
+            let this_turn = at(o, "duration").str() == Some("EndOfTurn")
                 && at(o, "evaluation").str() == Some("Snapshot")
                 && !changes.is_empty()
                 && changes.iter().all(change_ok);
+            let ok = matches!(at(o, "affected").obj(), Some([(k, s)]) if k == "Objects" && selected(s, r))
+                && (this_turn || held_tapped(o));
             if !ok {
                 return false;
             }
             1
         }
         "SetTapped" => {
-            if !selected(at(o, "objects"), r) || !matches!(at(o, "tapped"), Value::Bool(false)) {
+            if !selected(at(o, "objects"), r) || !matches!(at(o, "tapped"), Value::Bool(_)) {
                 return false;
             }
             1
@@ -222,6 +236,18 @@ fn chain(ins: &[Value], i: usize) -> Option<Chain<'_>> {
     })
 }
 
+/// The use `u` with the noted set in the place of `Selected(r)`. The note names one group, so
+/// an effect on it is a snapshot whatever its evaluation says (CR 611.2c).
+fn used(u: &Value, r: i64, set: &Value) -> Value {
+    let new = subst(u, r, set);
+    if !operation(u).is_some_and(|(_, o)| held_tapped(o)) {
+        return new;
+    }
+    let (a, op) = (args(&new), at(args(&new), "operation"));
+    let once = with(args(op), "evaluation", Value::Str("Snapshot".into()));
+    with(&new, "args", with(a, "operation", with(op, "args", once)))
+}
+
 /// `v` with each `Selected(r)` replaced by `set`.
 fn subst(v: &Value, r: i64, set: &Value) -> Value {
     match v {
@@ -238,7 +264,7 @@ pub(crate) fn run(ins: &[Value], i: usize) -> Option<(usize, Result<Vec<Effect>,
     let c = chain(ins, i)?;
     let mut uses: Vec<Value> = ins[i + 1..i + c.used]
         .iter()
-        .map(|u| subst(u, c.r, c.set))
+        .map(|u| used(u, c.r, c.set))
         .collect();
     // Wrong compile (scenario mutant): the last use of the noted set is lost.
     if uses.len() > 1 && crate::toggle::on("noted-set-second-use-dropped") {

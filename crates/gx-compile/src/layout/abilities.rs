@@ -33,6 +33,7 @@ fn has_mana_choice(effects: &[gx_ir::effect::Effect]) -> bool {
                 | gx_ir::effect::Effect::MayByElse(..)
                 | gx_ir::effect::Effect::ChooseAmong(_)
                 | gx_ir::effect::Effect::ChooseSubset(_)
+                | gx_ir::effect::Effect::ChooseAmongBy(..)
                 | gx_ir::effect::Effect::ChooseCreatureType
         )
     })
@@ -97,12 +98,12 @@ pub(crate) fn ability_row(
     let paid = paid::mark(cost, body, &mut legs, st)?;
     // CR 601.2h: pay what needs the source before the leg that removes it.
     parts::self_leaving_last(&mut legs);
-    super::upto::own_choice(body)?;
     if body.targets.len() > MAX_TARGETS {
         return Err("compile:targets".into());
     }
     let (modes, mode_targets, targets, extra_up_to) =
         parts::ability_modal_targets(body, &legs, st)?;
+    let picks = super::upto::picks(body, &targets, (modes, false))?;
     let mut c = routine::compile(body, st)?;
     // CR 602.5b, 500.4: the leg of a count of one kind of event reads the ability's watch.
     if let Some(cond) = &limits.cond {
@@ -158,6 +159,7 @@ pub(crate) fn ability_row(
         zero_mana: cost.parts.contains(&zero),
         counts: upto::ability_counts(body, &legs)?,
         run_word: crate::routine::ability_run_index(body)?,
+        picks,
         totals: upto::totals(body)?,
         count_read: c.count_read,
         divide: upto::divide(body)?,
@@ -169,6 +171,7 @@ pub(crate) fn ability_row(
         tally: Box::new(tally),
         created: crate::replace::finish_ability(c.created, mana)?,
         created_filters: c.created_filters,
+        permits: c.permits,
         copy_excepts: c.copy_excepts,
         copy_names: c.copy_names,
         watches: c.watches,

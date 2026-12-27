@@ -70,7 +70,7 @@ pub(super) fn codes<
                 || aftermath::push(cx, seat, (slot, card), sink, memo),
         );
     }
-    let named = permitted && exile_permit::names(cx, seat, slot);
+    let named = permitted && (0..2).any(|f| exile_permit::names(cx, seat, (slot, f)));
     if named && !others(cx, seat, (slot, card), lay, sink, memo) {
         return Some(false);
     }
@@ -118,6 +118,10 @@ fn others<
         // Engine point (CR 702.102a): a permission offers the fused cast too.
         let fused = mode == cast_as::FUSED && !gx_state::mutant::on("permit-offers-fused");
         if (face, mode) == (0, cast_as::NORMAL) || fused {
+            continue;
+        }
+        // CR 601.3e: the permission may cover some spells only.
+        if !exile_permit::names(cx, seat, (slot, face)) {
             continue;
         }
         let printed = prog.face(card, face);

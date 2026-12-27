@@ -28,6 +28,12 @@ impl CopyOriginal {
             None => ev,
         }
     }
+
+    /// Whether it may have cards spliced onto it (CR 702.47a). A spell that
+    /// left the stack has no facts word any more: its marks alone say it.
+    pub(super) fn spliced<G: EmitStore + ?Sized>(&self, g: &mut G) -> bool {
+        self.row.is_some() || splice::count(g, self.obj) != 0
+    }
 }
 
 impl Exec<'_> {
@@ -47,12 +53,9 @@ impl Exec<'_> {
                     slot: i as u16,
                     incarnation: s.incarnation,
                 };
-                let has = s.targets_at != 0;
-                // CR 707.2: a spliced spell's copy has only the main text's targets.
-                let main = splice::main_targets(g, self.work.derive.prog, obj);
                 return Some(CopyOriginal {
                     obj,
-                    targets: has && main.is_none_or(|n| n > 0),
+                    targets: s.targets_at != 0,
                     row: None,
                 });
             }

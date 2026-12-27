@@ -3,11 +3,12 @@
 # card spliced onto it, aiming at p2 and a creature (Oracle id
 # 14c8f55d-d177-4c25-a931-ebeb9e6062a0). An opponent copies that spell with a
 # creature ability (Oracle id fb98f6b7-5986-4c5d-98fc-e5c4106f48bf) and chooses
-# a new target for the copy: only the main spell's target is chosen anew, the
-# copy resolves without the spliced text, and the original resolves both
-# (CR 707.10c).
+# a new target for the copy: it has both texts, so its controller is asked for
+# the target of each and changes the first only. The copy deals its damage to p3
+# and to the creature, which dies; the original then deals its own to p2 alone
+# (CR 707.10, 707.10c, 702.47a).
 scenario a-copy-of-a-spliced-spell-may-choose-a-new-target
-cites 707.10c
+cites 707.10c 707.10
 source cr-rule 707.10c
 seats 4
 format commander
@@ -60,6 +61,10 @@ decision p2 choose
 [actions]
 p2 choose p3
 [expect]
+decision p2 choose
+[actions]
+p2 choose @bear
+[expect]
 decision p1 priority main1
 [actions]
 p1 pass
@@ -69,7 +74,7 @@ p4 pass
 [expect]
 life p3 38
 life p2 40
-zone @bear battlefield
+zone @bear graveyard
 [actions]
 p1 pass
 p2 pass

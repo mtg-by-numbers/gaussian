@@ -22,6 +22,9 @@ group! {
     /// The controller of the ability picks the token, not the Equipment's
     /// controller (CR 301.5c).
     AttachAbilityControllerPicks,
+    /// What a token's own ability makes is the first token of the program, not the one the
+    /// ability defines (CR 111.3).
+    NestedTokenIsTheFirstFace,
 }
 
 const STEM: &str = "a-real-wrath-then-token-sized-by-the-creatures-destroyed";
@@ -55,6 +58,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[ONE_FITS, TWO_FIT, LEFT],
     ),
     (M::AttachAbilityControllerPicks, &["614.1a"], &[STOLEN]),
+    (
+        M::NestedTokenIsTheFirstFace,
+        &["111.3"],
+        &["a-real-tokens-dying-ability-makes-another-kind-of-token"],
+    ),
 ];
 
 pub const HOMES: &[(M, &str)] = &[
@@ -64,7 +72,11 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OneTokenShort, "gx-compile::routine::tokens"),
     (M::AttachIgnoresAdded, "gx-compile::routine::tokens"),
     (M::AttachKeepsNoncreature, "gx-compile::routine::tokens"),
-    (M::AttachAbilityControllerPicks, "gx-compile::routine::tokens"),
+    (
+        M::AttachAbilityControllerPicks,
+        "gx-compile::routine::tokens",
+    ),
+    (M::NestedTokenIsTheFirstFace, "gx-bench::real::tokens"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -77,5 +89,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::AttachIgnoresAdded => "token-attach-ignores-added",
         M::AttachKeepsNoncreature => "token-attach-keeps-noncreature",
         M::AttachAbilityControllerPicks => "token-attach-ability-controller-picks",
+        M::NestedTokenIsTheFirstFace => "nested-token-is-the-first-face",
     }
 }

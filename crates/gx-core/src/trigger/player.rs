@@ -147,7 +147,8 @@ pub(crate) fn event_seat<G: EmitStore + ?Sized>(g: &mut G, q: u32) -> u8 {
         return NONE;
     };
     if s.stack_source == 0 || s.cast_flags & ACTIVATED != 0 {
-        return NONE;
+        // CR 601.2c: of a spell or an activated ability, the opponent its controller named.
+        return crate::control::cast::chooser::named(g, si).unwrap_or(NONE);
     }
     // Scoped wrong engine (CR 603.2): the filter reads the ability's
     // controller instead of the event's player.

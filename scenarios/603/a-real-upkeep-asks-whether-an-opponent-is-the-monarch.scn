@@ -1,0 +1,26 @@
+# Four seats. A creature (Oracle id d7ac4be1) makes a token in its controller's upkeep if an
+# opponent is the monarch (CR 603.4, 726.2). With no monarch nothing triggers; with the second
+# opponent in turn order as the monarch it does.
+scenario a-real-upkeep-asks-whether-an-opponent-is-the-monarch
+cites 603.2b
+source cr-rule 603.2b
+seats 4
+format commander
+tag trigger intervening-if monarch oracle multiplayer
+def "Quiet Queen" oracle d7ac4be1-dcca-49b6-8ddb-d1b0e6cf2dcf
+
+[setup]
+card p1 battlefield "Quiet Queen" as @queen
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 main1
+priority p4
+
+[actions]
+p4 op DESIGNATE p3 monarch 1
+p4 pass-to p1 upkeep
+
+[expect]
+count p1 stack 1

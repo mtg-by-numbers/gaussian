@@ -46,6 +46,9 @@ pub mod flag {
     /// however many of its targets pass the filter (CR 601.2f). Without it each
     /// object that passes has an ability of its own (CR 113.10).
     pub const ONCE_PER_SPELL: u16 = 512;
+    /// [`super::CostMod::per_counter`] is a kind of counter the caster has, not one on
+    /// the source (CR 122.1, 601.2f).
+    pub const PER_SEAT_COUNTER: u16 = 1024;
 }
 
 /// Bits of [`CostMod::grant`]: a tap-pay casting ability granted to matching

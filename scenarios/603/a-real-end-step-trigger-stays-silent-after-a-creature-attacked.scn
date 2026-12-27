@@ -1,0 +1,28 @@
+# A real creature (Oracle id 397e0d30-a3bf-4b33-98b6-b880f8de5cbb): at each player's end step, if no creature attacked
+# this turn, it deals damage to that player (CR 603.4). p1 attacked with another creature: nothing triggers.
+scenario a-real-end-step-trigger-stays-silent-after-a-creature-attacked
+cites 603.4
+source cr-rule 603.4
+seats 2
+format duel
+tag trigger attack oracle
+def "Grudge Ox" oracle 397e0d30-a3bf-4b33-98b6-b880f8de5cbb
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Grudge Ox" as @ox
+card p1 battlefield "Moss Bear" as @bear
+card p1 library "Moss Bear" x 5
+card p2 library "Moss Bear" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @bear p2
+p1 pass-to p1 end
+
+[expect]
+life p1 20
+life p2 18
+count p1 stack 0

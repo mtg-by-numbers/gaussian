@@ -73,8 +73,7 @@ fn an_unread_mill_is_unchanged() {
     assert!(!codes(&got).contains(&0x56), "no MOVE_SET");
 }
 
-/// An unsupported player set, a read with no mill, and the set read anywhere
-/// unsupported each refuse by name.
+/// An unsupported player set and a read with no mill each refuse by name.
 #[test]
 fn the_unbuilt_shapes_refuse() {
     for e in [
@@ -83,10 +82,6 @@ fn the_unbuilt_shapes_refuse() {
             counters(lands(0)),
         ]),
         compile(vec![counters(lands(0))]),
-        compile(vec![
-            mill(PlayerSet::One(PlayerRef::You)),
-            Effect::Destroy(ObjSet::MovedWhere(0, Box::new(Filter::Any))),
-        ]),
     ] {
         assert_eq!(e.expect_err("refuses"), "compile:this way set");
     }

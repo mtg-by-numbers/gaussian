@@ -209,6 +209,9 @@ pub enum Op {
     SetPtLinked(u8),
     /// Layer 4: adds that card's creature types (CR 607.2a, 613.1d).
     AddTypesLinked(u8),
+    /// Layer 6: every activated ability of the cards this word names (CR 113.10, 613.1f;
+    /// `gx_view`'s `GrantActivatedOf`).
+    GrantActivatedOf(u64),
     /// A part of an effect's Ring-bearer designation (CR 701.54a, 701.54c).
     RingBearer(crate::rule::Ring),
     /// A part of a suspect designation (CR 701.60c).
@@ -295,6 +298,9 @@ fn no_part(c: &Change) -> Refusal {
     match c {
         Change::ProhibitGameEnd { .. } => "engine:prohibit game end scope",
         Change::CopyOf(_) => "engine:copy of not built",
+        Change::Pump { .. } => "engine:static amount",
+        Change::SetBasePtExpr { .. } => "engine:static set pt expr",
+        Change::Times { .. } => "engine:static times",
         _ => "engine:player rule scope",
     }
     .to_owned()
@@ -597,6 +603,7 @@ fn cond_arg(
         Some(StaticCond::ControlsCommander) => (cond::CONTROLS_COMMANDER, (0, 0)),
         Some(&StaticCond::LifeAtLeast(n)) => (cond::LIFE_AT_LEAST, (0, n)),
         Some(&StaticCond::LifeOverStart(n)) => (cond::LIFE_OVER_START, (0, n)),
+        Some(StaticCond::LifeAtMostHalfStart) => (cond::LIFE_OVER_START, (cond::AT_MOST_HALF, 0)),
         Some(&StaticCond::NoOtherPower(n)) => (cond::UNLESS_OTHER_POWER, (0, n)),
         Some(StaticCond::DuringYourTurn) => (cond::DURING_YOUR_TURN, (0, 0)),
         // CR 726.2, 611.3a: read by the view from the host's controller.
@@ -840,10 +847,7 @@ fn plain(c: &Change, sc: &Scope, st: &Subtypes) -> Result<Op, Refusal> {
         Change::LoseKeyword(k) => Op::RemoveKeywords(lost_keyword_bits(k)?),
         Change::Control if sc.attached => Op::Control,
         Change::Control => return Err("engine:static control scope".to_owned()),
-        Change::Pump { .. } => return Err("engine:static amount".to_owned()),
-        Change::SetBasePtExpr { .. } => return Err("engine:static set pt expr".to_owned()),
-        Change::BoastCostLess { .. } => return Err(no_part(c)),
-        Change::Double => Op::Double,
+        Change::Times { power, toughness } if (power, toughness) == (2, 2) => Op::Double,
         // A flash grant's subject is a seat too (CR 601.3e); seam M1-IR2's
         // two changes (M1S-4, M1L-22) are built by their lanes. A layer-1a
         // copy (CR 707.2, 613.1a) keeps refusing as a static: a walk part
@@ -852,7 +856,11 @@ fn plain(c: &Change, sc: &Scope, st: &Subtypes) -> Result<Op, Refusal> {
         Change::FlashFor(_)
         | Change::ProhibitGameEnd { .. }
         | Change::NoDraws
-        | Change::CopyOf(_) => {
+        | Change::CopyOf(_)
+        | Change::Pump { .. }
+        | Change::SetBasePtExpr { .. }
+        | Change::BoastCostLess { .. }
+        | Change::Times { .. } => {
             return Err(no_part(c));
         }
         // CR 607.2a, 613.4b, 613.1d: the source's own size and types, from
@@ -862,6 +870,9 @@ fn plain(c: &Change, sc: &Scope, st: &Subtypes) -> Result<Op, Refusal> {
         }
         Change::SetPtFromLinked(n) => Op::SetPtLinked(n),
         Change::AddTypesFromLinked(n) => Op::AddTypesLinked(n),
+        Change::GainActivatedOf(of) => {
+            Op::GrantActivatedOf(crate::routine::linked::set_word(&of, st)?)
+        }
         // M1P-0b (seam M1P): the permit, mana and small lanes build these.
         Change::PlayFromTop { .. }
         | Change::PlayFromTopGrant { .. }

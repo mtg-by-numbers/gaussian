@@ -3,7 +3,7 @@
 //! | IR | Compiled as | CR |
 //! |---|---|---|
 //! | `Value::Count(Zone { filter: .. Controller(Bound(k)) .. })` in a loop at binding `k` | the same count with `Controller(TargetPlayer(s))`, `s` the loop's seat register: the count's `FOR_EACH_OBJ` skips every object the seat does not control (`routine::guards`) | 608.2c, 109.5 |
-//! | `Zone { players: Some(One(Bound(k))) }` | the same with the seat register as the owner guard | 404.1, 108.3 |
+//! | `Zone { players: Some(One(Bound(k))) }` | the same with the seat register as the owner guard, on the battlefield as the controller guard | 404.1, 108.3 |
 //!
 //! The loop runs the body once for each seat, so the count is read again at
 //! each pass, for that pass's seat (CR 608.2c). A `Relation::Bound` anywhere
@@ -11,7 +11,7 @@
 //! `engine:bound player ...` refusal.
 
 use gx_ir::arith::Expr;
-use gx_ir::filter::{Filter, ObjSet, Relation};
+use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::value::Value;
 
 /// `f` with the loop's player `k` read as `to`.
@@ -77,6 +77,16 @@ pub(super) fn to(r: u8) -> Relation {
 /// `s` with the loop's player `k` read from seat register `r`.
 pub(super) fn set(s: &ObjSet, k: u8, r: u8) -> ObjSet {
     match s {
+        // CR 109.5, 110.2: a permanent is counted for the player who controls it.
+        ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: Some(PlayerSet::One(PlayerRef::Bound(b))),
+            filter: f,
+        } if *b == k => ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter: Filter::AllOf(vec![filter(f, k, to(r)), Filter::Controller(to(r))]),
+        },
         ObjSet::Zone {
             zone,
             players,
@@ -97,7 +107,6 @@ pub(super) fn set(s: &ObjSet, k: u8, r: u8) -> ObjSet {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gx_ir::filter::{Filter, Zone};
 
     #[test]
     fn only_the_loops_own_binding_is_read() {

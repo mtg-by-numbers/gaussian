@@ -1,0 +1,48 @@
+# The spell is countered while the ability it triggered waits: the creatures
+# it targeted are still "those creatures" (CR 603.2, 608.2h).
+scenario a-real-spell-that-was-countered-still-had-its-targets
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card A" oracle 06e9287b-56d4-443e-97ba-b5dcdc4fa989
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Card D" oracle cc187110-1148-4090-bbb8-e205694a39f5
+
+[setup]
+card p1 battlefield "Card A" as @caster
+card p2 battlefield "Card B" as @theirs
+card p1 hand "Card C" as @spell
+card p2 hand "Card D" as @counter
+mana p1 {G}
+mana p2 {U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 choose target @theirs
+p1 pass
+p2 cast @counter target @spell
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @spell graveyard
+stack 1
+not-keyword @theirs flying
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+has-keyword @theirs flying
+power @theirs 2

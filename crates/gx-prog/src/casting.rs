@@ -12,6 +12,15 @@
 
 use crate::spell::{Leg, Pips};
 
+/// The flag bits of `MAY_PLAY` that give a card in exile something it keeps while it is there,
+/// instead of a permission for the turn.
+pub mod exiled_gains {
+    /// Suspend, without a cost (CR 702.62a).
+    pub const SUSPEND: u16 = 8;
+    /// Its owner plotted it this turn (CR 702.170d).
+    pub const PLOTTED: u16 = 16;
+}
+
 /// Bits of [`Casting::flags`].
 pub mod flag {
     /// CR 702.34a: it may be cast from its owner's graveyard, and is exiled

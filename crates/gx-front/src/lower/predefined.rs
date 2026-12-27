@@ -12,9 +12,7 @@ use crate::json::Value;
 use gx_ir::filter::CardType;
 use gx_ir::tokens::TokenFace;
 
-/// Rule-defined artifact tokens the release names explicitly: the token's
-/// name, which is also its one artifact subtype.
-pub const NAMED_ARTIFACT_TOKENS: [&str; 1] = ["Heartwood"];
+pub use gx_ir::tokens::NAMED_ARTIFACT_TOKENS;
 
 /// The face of the token list item `t` whose recipe is `Defined` `d`, completed
 /// from its `words`: what a lane that makes the token itself lowers.

@@ -1,0 +1,58 @@
+# Four seats. A creature (Oracle id f379fa0b-e9fc-4307-a574-a0c95e5e7f72) makes a 4/4 token as it enters if its
+# controller has two nonland, nontoken permanents of one name (CR 603.4, 201.2): two lands of one name and
+# an opponent's copy are none; a second of itself makes two.
+scenario a-real-enters-trigger-asks-for-two-nonland-permanents-of-one-name
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag trigger condition oracle tokens
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Dull Golem" oracle 841b1010-a7d3-415e-b76d-7b50fea909cb
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Twin Maker" oracle f379fa0b-e9fc-4307-a574-a0c95e5e7f72
+
+[setup]
+card p1 battlefield "Moss Bear" as @bear
+card p1 battlefield "Green Wood" as @l1
+card p1 battlefield "Green Wood" as @l2
+card p2 battlefield "Moss Bear" as @far
+card p1 hand "Twin Maker" as @one
+card p1 hand "Twin Maker" as @two
+mana p1 {C}{C}{C}{C}{C}{C}{C}{C}{C}{C}
+card p1 library "Dull Golem" x 5
+card p2 library "Dull Golem" x 5
+card p3 library "Dull Golem" x 5
+card p4 library "Dull Golem" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @one battlefield
+stack 0
+
+[actions]
+p1 cast @two
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 6

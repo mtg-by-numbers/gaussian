@@ -101,6 +101,12 @@ fn granted_produced(changes: &[gx_ir::change::Change]) -> u8 {
     })
 }
 
+/// Whether a rule says what the token `face` is (CR 111.10).
+fn rule_defined(face: &gx_ir::tokens::TokenFace) -> bool {
+    matches!(face.subtypes.as_slice(), [s]
+        if gx_ir::tokens::NAMED_ARTIFACT_TOKENS.contains(&s.as_str()))
+}
+
 /// [`abilities_produced`] of one body.
 fn body_produced(body: &gx_ir::effect::Body, choices: bool) -> u8 {
     use gx_ir::effect::{Effect, Mana};
@@ -124,6 +130,12 @@ fn body_produced(body: &gx_ir::effect::Body, choices: bool) -> u8 {
             // Prints no symbol (CR 903.4): any colour, as a choice of every colour.
             Effect::AddManaDifferent(_) | Effect::AddManaDifferentMore(_) if choices => {
                 vec![Mana::W, Mana::U, Mana::B, Mana::R, Mana::G]
+            }
+            // CR 111.10, 903.4c: the symbols of a token that a rule defines stand in reminder text.
+            Effect::CreateTokens(t) | Effect::CreateTokensTapped(t)
+                if !choices && rule_defined(&t.face) =>
+            {
+                continue;
             }
             Effect::CreateTokens(t)
             | Effect::CreateTokensTapped(t)

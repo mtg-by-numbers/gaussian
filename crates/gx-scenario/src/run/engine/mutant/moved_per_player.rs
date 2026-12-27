@@ -26,6 +26,12 @@ group! {
     AskedPlayersCountAsTakers,
     /// The same of an act that moves nothing: a player who declines counts (wrong, CR 608.2c).
     CountsAPlayerWhoDeclined,
+    /// "Any player may": the first player who accepts ends the asking (wrong, CR 118.12).
+    StopsAskingAfterAPlayerPaid,
+    /// "Any player may": each player does what they chose before the next is asked (wrong, CR 101.4).
+    PaysBeforeTheNextIsAsked,
+    /// "An opponent who ..." asks only the last opponent (wrong, CR 608.2h).
+    SomePlayerIsTheLastOne,
     /// The set of players an earlier loop kept holds every player (wrong, CR 608.2c).
     KeptPlayersAreAll,
 }
@@ -84,6 +90,24 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-permanent-makes-a-token-for-each-opponent-who-made-one"],
     ),
     (
+        M::StopsAskingAfterAPlayerPaid,
+        &["118.12"],
+        &["a-real-spell-is-countered-though-two-players-pay-half-their-life"],
+    ),
+    (
+        M::PaysBeforeTheNextIsAsked,
+        &["101.4"],
+        &["a-real-offer-of-a-sacrifice-moves-all-the-creatures-at-once"],
+    ),
+    (
+        M::SomePlayerIsTheLastOne,
+        &["608.2h"],
+        &[
+            "a-real-spell-draws-more-when-one-opponent-has-four-more-cards",
+            "a-real-permanent-spares-you-while-one-opponent-has-little-life",
+        ],
+    ),
+    (
         M::KeptPlayersAreAll,
         &["608.2h"],
         &[
@@ -126,6 +150,18 @@ pub const HOMES: &[(M, &str)] = &[
         M::CountsAPlayerWhoDeclined,
         "gx-front::lower::players::took",
     ),
+    (
+        M::StopsAskingAfterAPlayerPaid,
+        "gx-front::lower::players::willing",
+    ),
+    (
+        M::PaysBeforeTheNextIsAsked,
+        "gx-front::lower::players::willing",
+    ),
+    (
+        M::SomePlayerIsTheLastOne,
+        "gx-compile::routine::players",
+    ),
     (M::KeptPlayersAreAll, "gx-compile::routine::players::kept"),
 ];
 
@@ -140,6 +176,9 @@ pub const fn toggle(m: M) -> &'static str {
         M::PerPlayerKindsReadLate => "per-player-kinds-read-late",
         M::AskedPlayersCountAsTakers => "asked-players-count-as-takers",
         M::CountsAPlayerWhoDeclined => "counts-a-player-who-declined",
+        M::StopsAskingAfterAPlayerPaid => "stops-asking-after-a-player-paid",
+        M::PaysBeforeTheNextIsAsked => "pays-before-the-next-is-asked",
+        M::SomePlayerIsTheLastOne => "some-player-is-the-last-one",
         M::KeptPlayersAreAll => "kept-players-are-all",
     }
 }

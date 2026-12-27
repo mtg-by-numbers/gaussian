@@ -1,0 +1,41 @@
+# CR 614.1c, 614.12a, 707.5: a creature spell that may enter as a copy is given a counter for each colour
+# paid (Oracle id 4469ff35-54ec-4ff5-bc19-3808ae0f711b), two here. It enters as a copy of a 5/4 and has the
+# two counters all the same: they were given to the object, whatever it enters as. Four seats.
+scenario a-creature-that-enters-as-a-copy-has-the-counters-its-spell-was-given
+cites 614.1c
+source cr-rule 614.1c
+seats 4
+format commander
+tag replace counter copy cast oracle multiplayer
+def "Colour Weaver" oracle 4469ff35-54ec-4ff5-bc19-3808ae0f711b
+def "Changing One" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+def "Long Worm" oracle 05425f2f-7228-4bf5-8fe1-6fe99107e8e0
+
+[setup]
+card p1 battlefield "Colour Weaver" counter +1/+1 1
+card p2 battlefield "Long Worm" as @worm
+card p1 hand "Changing One" as @one
+mana p1 {R}{R}{R}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @worm
+
+[expect]
+counter @one +1/+1 2
+power @one 7
+toughness @one 6

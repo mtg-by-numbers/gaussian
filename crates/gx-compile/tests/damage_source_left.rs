@@ -117,7 +117,7 @@ fn every_atom_of_a_damage_source_is_refused_or_reads_a_departed_source_as_it_was
     let mut bad = Vec::new();
     for (name, f, accepted) in atoms() {
         let mut rows = Vec::new();
-        match ProgFilters::new(&st, &mut rows).source(&f) {
+        match ProgFilters::new(&st, &mut rows).source(&f, false) {
             Ok(_) if !accepted => bad.push(format!("`{name}` compiles but is listed refused")),
             Ok(code) => {
                 let Some(row) = rows.get(usize::from(code & 0x3fff)).or(rows.first()) else {

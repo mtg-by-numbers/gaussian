@@ -42,9 +42,8 @@ mod play;
 pub(crate) mod seat;
 mod suspect;
 use grant::{grant_part, granted_keyword, with_more};
-pub(crate) use play::{face_operands, play_cards, spell_asked};
+pub(crate) use play::{asked_flags, face_operands, play_cards, spell_asked};
 mod live;
-pub(crate) use dynamic::may_double_power;
 use dynamic::{DynPump, has_double, load_size, operand, x_pump};
 
 use crate::filter::{Refusal, Subtypes};
@@ -114,6 +113,10 @@ pub const CAST_SORCERY_FACE: u16 = 4096;
 pub const CAST_FACE_FILTER: u16 = 8192;
 /// `CAST`'s `b` bit: no face that is an instant or sorcery (`gx_core::exec::cast_flag::PERMANENT_FACE`; CR 601.3e).
 pub const CAST_PERMANENT_FACE: u16 = 2048;
+
+/// `CAST`'s `b` bit: the spell is exiled instead of being put into a graveyard
+/// (`gx_core::exec::cast_flag::INTO_EXILE`; CR 614.1a).
+pub const CAST_INTO_EXILE: u16 = 16384;
 
 /// The registers an X pump's two numbers are loaded into just before its
 /// `ADD_EFFECT`, which copies them into the record (CR 611.2d): the last
@@ -242,6 +245,11 @@ pub(crate) fn next_part(t: &Text<'_>) -> Result<usize, Refusal> {
     Ok(k * SLOT)
 }
 
+/// The refusal of a change that only a static ability makes.
+fn not_built(what: &str) -> Refusal {
+    format!("engine:{what} not built")
+}
+
 /// The parts of one effect; `regs` are the registers its X pump reads.
 fn parts(
     x: &Continuous,
@@ -294,9 +302,9 @@ fn parts(
                 ),
                 Change::Control => EffectPart::new(Op::Control, false),
                 // Layer 7c: each affected object gets +X/+Y, X and Y its power
-                // and toughness as the effect begins (CR 701.10b, 611.2c), read
-                // into the registers by `line` for each object.
-                Change::Double => {
+                // and toughness, or twice them, as the effect begins (CR 701.10b,
+                // 701.11b, 611.2c), read into the registers by `line` for each object.
+                Change::Times { .. } => {
                     let (p, t) = regs.ok_or("engine:effect two X pumps")?;
                     EffectPart::new(
                         Op::ModPt {
@@ -314,13 +322,11 @@ fn parts(
                 }
                 // A granted ability (CR 113.10, 611.2a): see `grant_part`.
                 Change::GrantAbility(a) => grant_part(&a, st, granted, &mut more)?,
-                // Layers 4 and 7b from a linked card (seam M1Z-3): built by M1Z-5.
-                Change::SetPtFromLinked(_) => {
-                    return Err("engine:set pt from linked not built".to_owned());
-                }
-                Change::AddTypesFromLinked(_) => {
-                    return Err("engine:add types from linked not built".to_owned());
-                }
+                // Layers 4, 6 and 7b from other cards: an effect reads them once, as it is
+                // made (CR 611.2c), which the walk does not do.
+                Change::SetPtFromLinked(_) => return Err(not_built("set pt from linked")),
+                Change::AddTypesFromLinked(_) => return Err(not_built("add types from linked")),
+                Change::GainActivatedOf(_) => return Err(not_built("abilities of a set")),
                 // Layer 1a (CR 707.2, 613.1a): CORE-4 builds the copy part.
                 Change::CopyOf(o) => EffectPart::new(crate::layout::copy::copy_of(o)?, true),
                 // M1P-0b (seam M1P): the permit, mana and small lanes build these.
@@ -602,7 +608,7 @@ fn double_each(
     let skip_mark = t.next;
     let skips = emit_skips(t, r, excluded)?;
     t.release(skip_mark, c);
-    load_size(&format!("r{r}"), c, t)?;
+    load_size(x, &format!("r{r}"), c, t)?;
     t.lines.push(format!("ADD_EFFECT #{part}, r{r}, #{dur}"));
     let nx = t.lines.len();
     t.lines.push(format!("NEXT #{head}"));
@@ -683,7 +689,7 @@ fn one_object(
     crate::layout::copy::line(x, c, t)?;
     emit_pump(x, c, t)?;
     if doubles {
-        load_size(o, c, t)?;
+        load_size(x, o, c, t)?;
     }
     emit_add(x, o, (part, dur), c, t)
 }
@@ -729,7 +735,7 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
             crate::layout::copy::line(x, c, t)?;
             emit_pump(x, c, t)?;
             if doubles {
-                load_size(&format!("r{i}"), c, t)?;
+                load_size(x, &format!("r{i}"), c, t)?;
             }
             emit_add(x, &format!("r{i}"), (part, dur), c, t)?;
         }

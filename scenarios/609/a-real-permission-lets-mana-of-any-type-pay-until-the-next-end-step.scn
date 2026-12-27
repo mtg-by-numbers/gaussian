@@ -1,0 +1,80 @@
+# Whenever its controller sacrifices another creature, a creature exiles as many cards as that creature's mana
+# value from the top of target player's library; until their next end step, its controller may play them, and mana
+# of any type can be spent on those spells (Oracle id e2c141af-925e-42bd-8d83-e1a71f4c9794). Four seats, the
+# library is p2's. In the main phase p1 plays the land and casts a blue spell with green mana (CR 305.1, 609.4b);
+# p2, who owns the cards, may cast none of them (CR 601.3). The next end step is this turn's: when it begins the
+# other blue spell can't be cast (CR 611.2a).
+scenario a-real-permission-lets-mana-of-any-type-pay-until-the-next-end-step
+cites 609.4b
+source cr-rule 609.4b
+seats 4
+format commander
+tag trigger exile cast land mana duration oracle multiplayer
+def "Stand-in Fiend" oracle e2c141af-925e-42bd-8d83-e1a71f4c9794
+def "Slab Cow" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Quick Thought" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Green Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Token Maker" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+
+[setup]
+card p1 battlefield "Stand-in Fiend" as @fiend
+card p1 battlefield "Token Maker" as @wurm
+card p1 battlefield "Green Grove" as @forest1
+card p1 battlefield "Green Grove" as @forest2
+card p2 battlefield "Green Grove" as @forest3
+card p2 library "Quick Thought" as @first
+card p2 library "Quick Thought" as @second
+card p2 library "Red Peak" as @land
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @fiend ability 0
+p1 choose @wurm
+
+[expect]
+zone @wurm graveyard
+
+[actions]
+p1 choose p2
+p1 pass-to p1 empty
+
+[expect]
+zone @first exile
+zone @second exile
+zone @land exile
+playable @land
+castable-as @first held-any
+not-castable-impulse @first
+
+[actions]
+p1 play @land
+p1 activate @forest1
+p1 cast @first as held-any
+p1 pass
+
+[expect]
+zone @land battlefield
+zone @first stack
+decision p2 priority
+not-castable-as @second held-any
+not-castable-impulse @second
+
+[actions]
+p2 pass-to p1 empty
+
+[expect]
+zone @first graveyard
+castable-as @second held-any
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+zone @second exile
+not-castable-as @second held-any

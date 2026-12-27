@@ -157,8 +157,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
 ];
 
-/// The engine point a variant turns on beside what it does to the definitions: an "instead" that a
-/// resolution writes as a mark on the permanent is no definition (CR 614.1a).
+/// The engine point a variant turns on beside what it does to the definitions: an "instead" that
+/// a resolution writes as a mark on the permanent, or a cast on its spell, is no definition
+/// (CR 614.1a).
 pub const POINTS: &[(M, &str)] = &[(M::InsteadIgnored, "leaves-exiled-ignored")];
 
 impl<G: Layout> Game<G> {

@@ -79,14 +79,37 @@ impl Exec<'_> {
             .get(usize::from(orig.slot))
             .and_then(|s| stack_word::run(s.targets_at))
             .map_or(0, |(_, n)| n);
-        // CR 707.2: spliced text's targets are not the copy's: the run keeps
-        // its length, only the main text's entries are written.
-        let main = splice::main_targets(g, self.work.derive.prog, orig);
-        for i in 0..main.map_or(n, |m| m.min(n)) {
+        for i in 0..n {
             let ev = Event::new(K::StackWord, 0)
                 .with_a(now.to_u32())
                 .with_b(v.unwrap_or(stack_word::UNCHOSEN))
                 .with_c(stack_word::c(stack_word::TARGETS, i as u8, n as u8));
+            self.stage(ev, pc)?;
+        }
+        Ok(())
+    }
+
+    /// Stages the marks of the cards spliced onto the original as the copy's own
+    /// (CR 707.10, 702.47a), in the batch of the `CopyStack` that made it.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn stage_spliced<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        copy: ObjRef,
+        orig: ObjRef,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        // Engine point (CR 707.10): wrong, a copy has none of the spliced texts.
+        if gx_state::mutant::on("copy-drops-spliced-texts") {
+            return Ok(());
+        }
+        // On the stack the copy is a new object of its slot (CR 400.7).
+        let now = ObjRef {
+            incarnation: gx_state::zone::next_incarnation(copy.incarnation),
+            ..copy
+        };
+        for ev in splice::rows(g, orig, now).into_iter().flatten() {
             self.stage(ev, pc)?;
         }
         Ok(())

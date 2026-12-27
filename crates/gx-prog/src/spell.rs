@@ -203,6 +203,29 @@ pub fn names_giver(ops: &[Op]) -> bool {
     })
 }
 
+/// Whether the text `ops` of an ability reads or writes what another ability of its card is linked
+/// to: the cards exiled with it, what was chosen for it, or how often it was used (CR 607.1, 607.2).
+/// Such rows belong to an object, not to one of its abilities, so an object that is given the
+/// ability would share its own with it (CR 607.5).
+#[must_use]
+pub fn linked(ops: &[Op]) -> bool {
+    use crate::op::{Arg, Instr, Opcode as O};
+    ops.iter().any(|w| {
+        [
+            O::Link,
+            O::LinkedSet,
+            O::OnceTaken,
+            O::OnceMark,
+            O::Resolved,
+        ]
+        .iter()
+        .any(|&o| w.is(o))
+            || w.is(O::Get)
+                && Instr::decode(*w)
+                    .is_ok_and(|i| i.args[2] == Arg::Imm(u16::from(crate::filter::prop::CHOSEN)))
+    })
+}
+
 impl Spell<'_> {
     /// A spell with no cost and no effect: what an ability with no routine
     /// resolves as.
@@ -468,6 +491,9 @@ pub enum On {
     /// sacrificed and `seat` the controller of the exploit ability. It looks
     /// back: a creature that exploits itself has exploited a creature. Appended.
     Exploits,
+    /// A player plays a land (CR 305.1, 603.2): the land's `ZoneMove` whose cause is
+    /// `Play`, `seat` the player. Appended.
+    PlaysLand,
     /// A permanent becomes untapped (CR 701.26b): an `Untap` row, which a stun
     /// counter removed instead (CR 122.1d) never makes. Appended.
     Untapped,
@@ -528,7 +554,10 @@ pub mod seat;
 pub mod this;
 
 mod cond_row;
-pub use cond_row::{ATTACKS_TURN, Cond, mana_spent, obj_turn_nth, tally_nth, turn_history};
+pub use cond_row::{
+    ATTACKS_TURN, Cond, TARGETED_TURN, first_targeted, mana_spent, obj_turn_nth, tally_nth,
+    turn_history,
+};
 
 pub mod tally;
 

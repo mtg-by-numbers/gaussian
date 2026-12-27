@@ -1,0 +1,47 @@
+# CR 701.9a, 603.2, 614.6: a card put onto the battlefield instead of into a graveyard as it is
+# discarded was still discarded. p1's sorcery makes p3 discard a creature card (Oracle id 18ac2282)
+# whose own text puts it onto the battlefield; p1's enchantment (Oracle id 00fdcc19) hears an
+# opponent discard a creature card and makes one token.
+scenario a-real-discarded-creature-put-onto-the-battlefield-is-a-discarded-creature-card
+cites 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag trigger discard replacement battlefield oracle multiplayer
+def "Watcher" oracle 00fdcc19-88ed-46c3-91f0-095806228105
+def "Two Discards" oracle ad44cf74-b717-48fb-9fa2-77512024d76a
+def "Stray Bull" oracle 18ac2282-83af-4acc-b20b-6a95771da688
+
+[setup]
+card p1 battlefield "Watcher" as @watch
+card p1 hand "Two Discards" as @spell
+card p3 hand "Stray Bull" as @bull
+mana p1 {4}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bull battlefield
+controller @bull p3
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+count p3 graveyard 0

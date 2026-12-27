@@ -13,6 +13,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
+use super::dmgtrig::by_hit;
 use super::{Refusal, args, filter, kind, replace, shape};
 use crate::json::Value;
 use gx_ir::ability::{DamageClass, DamageThen, Repl};
@@ -22,16 +23,29 @@ pub(super) fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }
 
-/// Whether `v` is "that much": the event's amount, or the amount the first
-/// instruction (whose result is `result`) prevented.
-pub(super) fn prevented(v: &Value, result: Option<i64>) -> bool {
-    kind(v) == Some("EventAmount")
-        || (kind(v) == Some("Performed") && args(v).int() == Some(0) && result == Some(0))
+/// Which damage an instruction after a prevention counts (CR 615.5, 615.12).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Much {
+    /// "That much": the damage there was, also when none of it can be prevented.
+    There,
+    /// "Prevented this way": none when it can't be prevented.
+    Prevented,
 }
 
-/// The constant `n` of "`n` times that many", `1` for "that many".
-pub(super) fn times(v: &Value, result: Option<i64>) -> Option<u8> {
-    if prevented(v, result) {
+/// Which damage `v` counts: the event's amount, or the amount the first
+/// instruction (whose result is `result`) prevented.
+pub(super) fn much(v: &Value, result: Option<i64>) -> Option<Much> {
+    match kind(v)? {
+        "EventAmount" => Some(Much::There),
+        "Performed" => (result.is_some() && args(v).int() == result).then_some(Much::Prevented),
+        _ => None,
+    }
+}
+
+/// The constant `n` of "`n` times that many", `1` for "that many", of the damage there was.
+pub(super) fn times(v: &Value) -> Option<u8> {
+    let there = |v| much(v, None) == Some(Much::There);
+    if there(v) {
         return Some(1);
     }
     if kind(v) != Some("Multiply") {
@@ -45,7 +59,7 @@ pub(super) fn times(v: &Value, result: Option<i64>) -> Option<u8> {
     } else {
         (b, a)
     };
-    if kind(n) != Some("Constant") || !prevented(rest, result) {
+    if kind(n) != Some("Constant") || !there(rest) {
         return None;
     }
     u8::try_from(args(n).int()?).ok().filter(|&n| n > 0)
@@ -61,10 +75,11 @@ pub(super) fn you(v: &Value) -> bool {
 fn then(op: &Value, result: Option<i64>) -> Option<DamageThen> {
     let a = args(op);
     match kind(op)? {
-        "GainLife" => (you(field(a, "players")) && prevented(field(a, "amount"), result))
-            .then_some(DamageThen::GainLife),
+        "GainLife" => (you(field(a, "players"))
+            && much(field(a, "amount"), result) == Some(Much::Prevented))
+        .then_some(DamageThen::GainLife),
         "Mill" => {
-            let n = times(field(a, "amount"), result)?;
+            let n = times(field(a, "amount"))?;
             you(field(a, "players")).then_some(DamageThen::Mill(n))
         }
         "Move" => {
@@ -94,7 +109,6 @@ pub(super) fn prevent_then(damage: &Value, x: &Value) -> Option<Result<Repl, Ref
         return None;
     };
     if !replace::prevents_all(replace::change(first)?)
-        || field(damage, "grouping").str() != Some("SourceRecipient")
         || field(damage, "subject").str() != Some("Recipient")
         || field(damage, "source_kind").str() != Some("Any")
         || filter::filter(field(damage, "sources")).ok()? != Filter::Any
@@ -117,6 +131,9 @@ pub(super) fn prevent_then(damage: &Value, x: &Value) -> Option<Result<Repl, Ref
     };
     let result = field(args(first), "result").int();
     let then = then(field(args(second), "operation"), result)?;
+    if !by_hit(damage, true) {
+        return None;
+    }
     // CR 615.5, 615.13: damage of several sources at one time is prevented once, so its
     // life is one gain. The engine gains once for each source.
     if then == DamageThen::GainLife {

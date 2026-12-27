@@ -1,0 +1,73 @@
+# The second chapter of a real Saga (Oracle id 78f99c66-cb50-49e3-ab2d-e7755818ffd7) targets two permanents
+# that share a card type: an artifact and a land, while a real enchantment
+# (c56ea5ce-c8de-46c2-a8dd-bdd41467a28c) makes every permanent an enchantment. In response p2 aims two real
+# instants at it (ac5a13b1-0725-4978-8c93-cebd76be58ba, then 3f16dc14-3d3f-4ffa-90bc-9abc67db75cf). The second
+# destroys it, so the first has no target left and does not resolve: p2 gains no life (CR 608.2b). The two
+# targets of the chapter are still there but share no type, so both are illegal and it does not resolve
+# either: p1 is not asked whether to exchange them.
+scenario a-real-chapter-whose-two-targets-share-no-type-any-more-asks-nothing
+cites 608.2b
+source cr-rule 608.2b
+seats 2
+format duel
+tag trigger target oracle
+def "Trade Saga" oracle 78f99c66-cb50-49e3-ab2d-e7755818ffd7
+def "Late Dusk" oracle c56ea5ce-c8de-46c2-a8dd-bdd41467a28c
+def "Mend Away" oracle 3f16dc14-3d3f-4ffa-90bc-9abc67db75cf
+def "Late Mend" oracle ac5a13b1-0725-4978-8c93-cebd76be58ba
+def "Brass Relic" oracle 00e35322-1a9a-41e3-9ce1-359c8eaa3bc7
+def "Two Fields" oracle 0a28dff0-2bd6-4105-b73a-b6c4735833fd
+def "White Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Trade Saga" as @saga counter lore 1
+card p1 battlefield "Late Dusk" as @dusk
+card p1 battlefield "Brass Relic" as @mine
+card p2 battlefield "Two Fields" as @land
+card p2 hand "Mend Away" as @t
+card p2 hand "Late Mend" as @late
+card p2 battlefield "White Field" x 3
+autopay
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 draw
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 choose target @mine
+p1 choose target @land
+p1 pass
+
+[expect]
+stack 1
+
+[actions]
+p2 cast @late target @dusk
+p2 cast @t target @dusk
+p2 pass
+p1 pass
+
+[expect]
+zone @dusk graveyard
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @late graveyard
+life p2 20
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+stack 0
+decision p1 priority
+controller @mine p1
+controller @land p2

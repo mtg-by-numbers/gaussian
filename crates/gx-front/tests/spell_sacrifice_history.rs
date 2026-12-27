@@ -176,7 +176,12 @@ fn a_kind_of_spell_is_a_watch_of_the_casts() {
         opp(1),
         Ok(Cond::Compare(of(PlayerSet::Opponents(PlayerRef::You)), Cmp::Ge, Num::Fixed(1)))
     );
-    assert!(opp(2).is_err(), "two by one opponent is not two by them all");
+    // Two by one opponent is not two by them all: each is asked alone.
+    let Ok(Cond::SomePlayer(w)) = opp(2) else {
+        panic!("{:?}", opp(2));
+    };
+    let own = of(PlayerSet::One(PlayerRef::Bound(w.binding)));
+    assert_eq!(w.cond, Cond::Compare(own, Cmp::Ge, Num::Fixed(2)));
 }
 
 /// CR 701.21a: a sacrifice of one kind of permanent is a watch of the sacrifices.

@@ -1,0 +1,47 @@
+# CR 712.12, 712.8a, 305.2: of three cards exiled to be played this turn, each modal one may be the
+# land on its back; the transforming one, whose back is a land too, may not. One land is played, and
+# the turn has no second.
+scenario a-real-group-of-exiled-cards-gives-one-land-with-a-modal-cards-back
+cites 305.1 116.2a
+source cr-rule 305.1
+seats 4
+format commander
+tag spell exile land oracle multiplayer
+def "Stand-in Haste" oracle 19ad338a-c89f-406d-ad1a-222c22044e1b
+def "Stand-in Mammoth" oracle 2ac1c95c-2a9d-40bc-9cad-9cadfa3f19f7
+def "Stand-in Map" oracle 0b55eac6-a745-4bf4-8926-5ce83bc38d7d
+
+[setup]
+card p1 hand "Stand-in Haste" as @spell
+card p1 library "Stand-in Mammoth" as @one
+card p1 library "Stand-in Mammoth" as @two
+card p1 library "Stand-in Map" as @map
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+mana p1 {R}{R}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass-to p1 empty
+
+[expect]
+zone @map exile
+playable @one face 1
+playable @two face 1
+not-playable @one
+not-playable @map
+not-playable @map face 1
+
+[actions]
+p1 play @one face 1
+
+[expect]
+zone @one battlefield
+back-face-up @one
+lands-played p1 1
+zone @two exile
+not-playable @two face 1

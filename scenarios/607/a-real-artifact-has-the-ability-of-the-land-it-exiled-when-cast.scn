@@ -1,0 +1,41 @@
+# An artifact exiles a land when it enters, if it was cast, and has the activated abilities of "the
+# exiled card": the land's mana ability taps the artifact (CR 607.2a). A second one that was not
+# cast exiled nothing and has none.
+scenario a-real-artifact-has-the-ability-of-the-land-it-exiled-when-cast
+cites 607.2a
+source cr-rule 607.2a
+seats 2
+format commander
+tag oracle
+def "Card A" oracle a14d89b6-23eb-4337-8dee-93c39b0efbf1
+def "Card B" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Card A" as @egg
+card p1 battlefield "Card A" as @idle
+card p2 battlefield "Card B" as @wood
+mana p1 {4}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @egg
+p1 pass
+p2 pass
+p1 choose @wood
+p1 pass
+p2 pass
+
+[expect]
+zone @wood exile
+not-offered activate @idle 0
+
+[actions]
+p1 activate @egg ability 0
+
+[expect]
+pool p1 1
+tapped @egg
+untapped @idle

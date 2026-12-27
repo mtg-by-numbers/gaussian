@@ -31,6 +31,7 @@ const NONE: u32 = u32::MAX;
 
 const LOOTER: &str = "49136bdc-bc50-49a2-999a-1ef9c16ea130";
 const NESTED: &str = "7cd8b017-8d59-4b55-bb9a-8d8e492ef1ac";
+const DESTROYER: &str = "a77b5be2-f361-4135-ba25-670a74d268ac";
 const BOTTOM_PICK: [&str; 3] = [
     "b5e51171-2e36-4b09-b43d-e5d437a19305",
     "10426070-2e6f-47a5-bc8d-16dcfb058b26",
@@ -322,10 +323,10 @@ fn judged(f: &FaceRec) -> Result<lower::Lowered, Vec<String>> {
     lower::judge(&Schema::new(&rel.schema).expect("schema"), f)
 }
 
-/// The real faces of the whole-hand discard and the bottom pick lower.
+/// The real faces of the destroy, the whole-hand discard and the bottom pick lower.
 #[test]
-fn real_faces_of_the_hand_and_a_pick_lower() {
-    let ids: Vec<&str> = [&BOTTOM_PICK[..], &WHOLE_HAND].concat();
+fn real_faces_of_a_target_the_hand_and_a_pick_lower() {
+    let ids: Vec<&str> = [&[DESTROYER][..], &BOTTOM_PICK, &WHOLE_HAND].concat();
     let Some(fs) = faces(&ids) else { return };
     for id in ids {
         let mut seen = 0;

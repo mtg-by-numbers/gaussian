@@ -242,6 +242,19 @@ pub(in crate::lower) fn marked_copy(ins: &[Value]) -> Option<Vec<Value>> {
     rewrite(ins, 0).ok().flatten()
 }
 
+/// Whether the marked `set` is the one card that a "reveal until" among `ins` stopped at: the reveal
+/// asks for one, and the set for the cards that pass its test (CR 701.20a).
+pub(in crate::lower) fn one_found(ins: &[Value], set: &Value) -> bool {
+    let of = args(set).int().filter(|_| kind(set) == Some("Observed"));
+    let mut found = ins.iter().filter_map(|x| operation(x, MATCHING));
+    found.find(|(r, _)| Some(*r) == of).is_some_and(|(_, a)| {
+        let n = field(a, "count");
+        kind(n) == Some("Constant")
+            && args(n).int() == Some(1)
+            && set.get(TESTS).and_then(Value::arr) == Some(std::slice::from_ref(field(a, "filter")))
+    })
+}
+
 /// Renames the source `list[j]`, effect `at`, and marks its readers after it; `None` when one
 /// is named in a way this lane does not read.
 fn take(list: &mut [Value], j: usize, at: i64) -> Option<()> {

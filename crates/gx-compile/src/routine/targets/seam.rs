@@ -70,7 +70,12 @@ fn delayed_and_attached(e: &Effect, seen: &mut Seen) {
         | Effect::SkipNextUntap(s)
         | Effect::SkipYourNextUntap(s)
         | Effect::BecomeRenowned(s)
-        | Effect::MayPlayThisTurn(s, _) => obj_set(s, seen),
+        | Effect::MayPlayThisTurn(s, _)
+        | Effect::ExiledGains(s, _) => obj_set(s, seen),
+        Effect::PlayGrant(x) => {
+            obj_set(&x.cards, seen);
+            player_ref(x.player, seen);
+        }
         Effect::PreventToObject(x) => obj_set(&x.set, seen),
         Effect::PreventToPlayers {
             players, sources, ..
@@ -195,6 +200,7 @@ fn planned(e: &Effect, seen: &mut Seen) {
         }
         Effect::ChooseEach(x) => obj_set(&x.set, seen),
         Effect::Pick(x) => pick(x, seen),
+        Effect::Kept(_, e) => super::effect(e, seen),
         Effect::ChooseRest(x) => {
             if let RestChooser::Controls(p) = x.chooser {
                 player_ref(p, seen);

@@ -30,7 +30,7 @@ fn permission(action: &str, result: u32, duration: &str, terms: &str) -> String 
         "action": "{action}",
         "cards": {{"args": {{"args": {{"index": 0, "phase": "After", "result": {result}}}, "kind": "Result"}}, "kind": "One"}},
         "cast_effects": null, "counter_payment": null,
-        "filter": {{"kind": "Any"}}, "origins": ["Exile"], "terms": {terms}}}}}}}],
+        "filter": {{"kind": "Any"}}, "origins": ["Exile", "Graveyard"], "terms": {terms}}}}}}}],
     "duration": "{duration}", "evaluation": "LiveObjects", "source": {{"kind": "Source"}}}}}}}}}}"#
     )
 }

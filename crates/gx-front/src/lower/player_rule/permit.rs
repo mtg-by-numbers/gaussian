@@ -1,0 +1,543 @@
+//! `gx-front::lower::player_rule::permit`: a permission a player has to play cards from a zone (CR 601.3,
+//! 118.9, 305.2, 401.5, 609.4b), printed or given for a time ([`super::turn`]).
+//!
+//! The rules of one static that say so, whatever others it has ([`changes`]):
+//!
+//! | Parser shape | IR | CR |
+//! |---|---|---|
+//! | `PlayPermission` of the top card of the library, `origins` `Library` | `Change::PlayFromTop { filter, .. }` | 601.3, 401.5 |
+//! | `PlayPermission` `CastSpell` of cards in the hand, `cost` `Free` | `Change::CastFromHandFree(filter)` | 118.9, 601.3 |
+//! | `PlayPermission` `Either` of cards in the graveyard, `limit` `OnePerCardType` `Permanent`, `during` the controller's turns | `Change::PlayFromGraveyardPerType` | 305.2, 601.3, 205.2a |
+//! | `PlayPermission` `PlayLand` of cards in the graveyard | `Change::PlayLandsFromGraveyard(filter)` | 305.1, 305.2, 601.3 |
+//! | `PlayPermission` `CastSpell` of cards in the graveyard, the hand (`cost` `Free`) or the top card of the library, `limit` `EachTurn` 1 | `Change::PlayLimited { .. }` | 118.9, 601.3, 514.2 |
+//! | the same of cards in the graveyard, with no limit | the same with `any_number` | 601.3 |
+//! | `Visibility` of the top card to the affected player | `look` of the static's first top permission | 401.5 |
+//! | `SpendManaAs` over the spells of a top permission | its `any_mana_type` or `any_colour` | 609.4b |
+//!
+//! `PlayLand` over the top card is the first row limited to land cards, and `Either` (lands and spells) is two
+//! permissions: a cast permission never plays a land (CR 305.9).
+//!
+//! The first row's terms may also carry the one rider "gains a keyword until
+//! end of turn" (`SpellEffect` `AddAbilityUntil` of a plain keyword and
+//! `EndOfTurn`, CR 611.2c), which lowers to `Change::PlayFromTopGrant`.
+//!
+//! Refused by shape (never dropped): any other rider in the terms' `effects`
+//! (`shape:play permission rider`), any other term (`shape:play permission terms`), a spend-as
+//! over other spells than the permission's (`shape:spend mana as`), a
+//! `Visibility` that is not the top card of the library to its controller
+//! (`shape:library visibility`) and a permission with cast effects or a counter
+//! payment (`shape:play permission cast effects`, `shape:play permission
+//! counter payment`: its own rule until schema 238, which nothing lowers).
+//! A permission over other cards (this card, cards an instruction moved) is not read here ([`owned`]).
+//!
+//! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
+
+use super::only;
+use crate::json::Value;
+use crate::lower::filter::filter;
+use crate::lower::{Refusal, args, kind, null, shape};
+use gx_ir::change::Change;
+use gx_ir::filter::{CardType, Filter, Zone};
+use gx_ir::keyword::Keyword;
+
+/// The payload of a `PlayerRule` change and its key.
+fn payload(c: &Value) -> Option<(&str, &Value)> {
+    (kind(c) == Some("PlayerRule"))
+        .then(|| only(args(c)))
+        .flatten()
+}
+
+/// Refuses a permission whose cast effects or counter payment would be
+/// dropped (never lowered: each was its own rule until schema 238).
+fn no_extras(p: &Value) -> Result<(), Refusal> {
+    for extra in ["cast_effects", "counter_payment"] {
+        if !null(p.get(extra)) {
+            return Err(shape(&format!(
+                "play permission {}",
+                extra.replace('_', " ")
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Whether `c` is a rule of this module: a permission over a zone of the affected player's, a look
+/// at the top card of the library, or mana spent as another kind.
+pub(super) fn owned(c: &Value) -> bool {
+    match payload(c) {
+        Some(("Visibility", v)) => top_card(v.get("objects").unwrap_or(&Value::Null)),
+        Some(("SpendManaAs", _)) => true,
+        Some(("PlayPermission", p)) => {
+            let cards = p.get("cards").unwrap_or(&Value::Null);
+            origin(p).is_some_and(|z| match z {
+                "Library" => top_card(cards),
+                _ => zone_filter(cards, z).is_some(),
+            })
+        }
+        _ => false,
+    }
+}
+
+/// The one origin zone of a permission.
+fn origin(p: &Value) -> Option<&str> {
+    match p.get("origins")?.arr()? {
+        [Value::Str(z)] => Some(z),
+        _ => None,
+    }
+}
+
+/// Whether `v` is "the affected player's" zone `zone`: any card of it.
+fn zone_cards(v: &Value, zone: &str) -> bool {
+    zone_filter(v, zone).is_some_and(|f| kind(f) == Some("Any"))
+}
+
+/// The filter of a `Zone` of the affected player's cards in `zone`, when it is
+/// that shape (any filter: the caller judges it).
+fn zone_filter<'a>(v: &'a Value, zone: &str) -> Option<&'a Value> {
+    if kind(v) != Some("Zone") {
+        return None;
+    }
+    let z = args(v);
+    let ok = kind(z) == Some("Card")
+        && z.get("scope")
+            .and_then(|s| s.get("Players"))
+            .is_some_and(|p| {
+                p.get("zone").and_then(Value::str) == Some(zone)
+                    && kind(p.get("players").unwrap_or(&Value::Null)) == Some("One")
+                    && matches!(
+                        kind(args(p.get("players").unwrap_or(&Value::Null))),
+                        Some("Affected" | "AbilityController")
+                    )
+            });
+    ok.then(|| z.get("filter").unwrap_or(&Value::Null))
+}
+
+/// Land subtypes (CR 205.3i): a `Subtype` filter of one of these passes lands only.
+const LAND_SUBTYPES: &[&str] = &[
+    "Plains",
+    "Island",
+    "Swamp",
+    "Mountain",
+    "Forest",
+    "Desert",
+    "Gate",
+    "Lair",
+    "Locus",
+    "Mine",
+    "Power-Plant",
+    "Tower",
+    "Urza's",
+    "Cave",
+    "Town",
+    "Sphere",
+];
+
+/// Whether `f` (a parser filter) passes only lands: the land type, a land
+/// subtype, or an `AllOf`/`AnyOf` whose every (or, for `AllOf`, some) member does.
+fn only_lands(f: &Value) -> bool {
+    match kind(f) {
+        Some("CardType") => args(f).str() == Some("Land"),
+        Some("Subtype") => args(f).str().is_some_and(|n| LAND_SUBTYPES.contains(&n)),
+        Some("AllOf") => args(f).arr().is_some_and(|m| m.iter().any(only_lands)),
+        Some("AnyOf") => args(f)
+            .arr()
+            .is_some_and(|m| !m.is_empty() && m.iter().all(only_lands)),
+        _ => false,
+    }
+}
+
+/// Whether `v` is the top card of the affected player's library.
+fn top_card(v: &Value) -> bool {
+    kind(v) == Some("Take")
+        && args(v).get("from").and_then(Value::str) == Some("Top")
+        && kind(args(v).get("count").unwrap_or(&Value::Null)) == Some("Constant")
+        && args(args(v).get("count").unwrap_or(&Value::Null)).int() == Some(1)
+        && zone_cards(args(v).get("objects").unwrap_or(&Value::Null), "Library")
+}
+
+/// The terms of a permission, every one at its default except those the caller
+/// names (`cost`, `during` and `limit` are read by the caller).
+fn plain_terms(t: &Value, read: &[&str]) -> Result<(), Refusal> {
+    let Some(entries) = t.obj() else {
+        return Err(shape("play permission terms"));
+    };
+    for (k, v) in entries {
+        if read.contains(&k.as_str()) {
+            continue;
+        }
+        let inert =
+            v.is_null() || matches!(v, Value::Bool(false)) || v.arr().is_some_and(<[_]>::is_empty);
+        if inert {
+            continue;
+        }
+        // CR 611.2c: a granted effect on the cast spell has no IR node here.
+        return Err(shape(if k == "effects" {
+            "play permission rider"
+        } else {
+            "play permission terms"
+        }));
+    }
+    // Each other term was judged at its default here (CR 601.2, 118.9), so read.
+    for (_, v) in entries.iter().filter(|(k, _)| !read.contains(&k.as_str())) {
+        crate::fields::read(v);
+    }
+    Ok(())
+}
+
+/// A permission's terms (`None` for a bare one).
+fn terms(p: &Value) -> Option<&Value> {
+    p.get("terms").filter(|t| !t.is_null())
+}
+
+/// The spell filter of a permission over cards in zone `zone`.
+fn spells(p: &Value) -> Result<Filter, Refusal> {
+    filter(p.get("filter").unwrap_or(&Value::Null))
+}
+
+/// What a static says of the top card beside a permission: whether the player may look at it, and
+/// how mana may be spent on which spells.
+#[derive(Clone, Copy, Default)]
+struct Beside<'a> {
+    look: bool,
+    spend: Option<&'a Value>,
+}
+
+/// The mana of any type and of any colour that `spend` lets pay for the spells of the permission `p`:
+/// over exactly the spells it covers (CR 609.4b).
+fn spends(p: &Value, spend: Option<&Value>) -> Result<(bool, bool), Refusal> {
+    let Some(s) = spend else {
+        return Ok((false, false));
+    };
+    let how = s.get("spend_as").and_then(Value::str);
+    let same = s
+        .get("on")
+        .and_then(|o| o.get("Spells"))
+        .zip(p.get("filter"))
+        .is_some_and(|(a, b)| a == b);
+    match how {
+        Some("AnyType") if same => Ok((true, false)),
+        Some("AnyColor") if same => Ok((false, true)),
+        _ => Err(shape("spend mana as")),
+    }
+}
+
+/// `PlayFromTop` of the spells of the permission `p` over the top card (CR 601.3, 401.5, 609.4b),
+/// or of its lands (CR 305.1).
+fn top(p: &Value, lands: bool, beside: Beside<'_>) -> Result<Change, Refusal> {
+    let mut grant = None;
+    if let Some(t) = terms(p) {
+        plain_terms(t, &["cost", "effects"])?;
+        if t.get("cost").and_then(Value::str) != Some("Normal") {
+            return Err(shape("play permission terms"));
+        }
+        grant = granted(t.get("effects"))?;
+    }
+    if lands && grant.is_some() {
+        return Err(shape("play permission"));
+    }
+    let own = spells(p)?;
+    let filter = Box::new(if lands { land_of(own) } else { own });
+    let (look, (any_mana_type, any_colour)) = (beside.look, spends(p, beside.spend)?);
+    Ok(match grant {
+        None => Change::PlayFromTop {
+            filter,
+            look,
+            any_mana_type,
+            any_colour,
+        },
+        Some(grant) => Change::PlayFromTopGrant {
+            filter,
+            look,
+            any_mana_type,
+            any_colour,
+            grant,
+        },
+    })
+}
+
+/// The keyword a permission's `effects` grant the cast spell until end of turn
+/// (CR 611.2c): exactly one `SpellEffect` `AddAbilityUntil` term whose operands
+/// are a plain keyword and the `EndOfTurn` duration. Any other effect or
+/// operand refuses by name (`shape:play permission rider`), never dropped.
+fn granted(effects: Option<&Value>) -> Result<Option<Keyword>, Refusal> {
+    let Some(list) = effects.filter(|e| !e.is_null()) else {
+        return Ok(None);
+    };
+    let bad = || shape("play permission rider");
+    let [one] = list.arr().ok_or_else(bad)? else {
+        return Err(bad());
+    };
+    let (Some("List"), [term]) = (kind(one), args(one).arr().unwrap_or(&[])) else {
+        return Err(bad());
+    };
+    let t = args(term);
+    let [what, how] = t.get("operands").and_then(Value::arr).ok_or_else(bad)? else {
+        return Err(bad());
+    };
+    let named = kind(term) == Some("Term")
+        && t.get("family").and_then(Value::str) == Some("SpellEffect")
+        && t.get("form").and_then(Value::str) == Some("AddAbilityUntil")
+        && kind(how) == Some("Duration")
+        && args(how).str() == Some("EndOfTurn")
+        && kind(what) == Some("Ability");
+    let word = args(what);
+    let keyword = kind(word) == Some("Keyword");
+    let name = kind(args(word)).and_then(Keyword::of);
+    match (named && keyword, name) {
+        (true, Some(k)) => Ok(Some(k)),
+        _ => Err(bad()),
+    }
+}
+
+/// The cards of the affected player's graveyard that both the zone's own filter and the
+/// permission's pass.
+fn joined(p: &Value) -> Result<Filter, Refusal> {
+    let zone = zone_filter(p.get("cards").unwrap_or(&Value::Null), "Graveyard")
+        .ok_or_else(|| shape("play permission"))?;
+    let mut all = Vec::new();
+    let members = match kind(zone) {
+        Some("AllOf") => args(zone).arr().unwrap_or(&[]),
+        _ => core::slice::from_ref(zone),
+    };
+    // A member that says again that the card is in that graveyard adds nothing (CR 109.2).
+    for m in members.iter().filter(|m| !in_own_graveyard(m)) {
+        all.push(filter(m)?);
+    }
+    all.push(spells(p)?);
+    all.retain(|f| *f != Filter::Any);
+    Ok(match all.len() {
+        0 => Filter::Any,
+        1 => all.remove(0),
+        _ => Filter::AllOf(all),
+    })
+}
+
+/// Whether the filter `f` says "in the player's graveyard" and nothing else.
+fn in_own_graveyard(f: &Value) -> bool {
+    kind(f) == Some("InZone")
+        && args(f).get("Players").is_some_and(|z| {
+            let who = z.get("players").unwrap_or(&Value::Null);
+            z.get("zone").and_then(Value::str) == Some("Graveyard")
+                && kind(who) == Some("One")
+                && matches!(kind(args(who)), Some("Affected" | "AbilityController"))
+        })
+}
+
+/// `PlayLandsFromGraveyard` from a `PlayLand` permission over the affected player's graveyard
+/// (the zone's own filter must pass lands only), bare or with the normal cost and nothing else
+/// (CR 305.1, 305.2, 601.3): a term that limits or times it refuses by shape.
+fn yard_lands(p: &Value) -> Result<Change, Refusal> {
+    let zone = zone_filter(p.get("cards").unwrap_or(&Value::Null), "Graveyard");
+    if !zone.is_some_and(|z| kind(z) == Some("Any") || only_lands(z)) {
+        return Err(shape("play permission"));
+    }
+    own_cost(p)?;
+    Ok(Change::PlayLandsFromGraveyard(Box::new(joined(p)?)))
+}
+
+/// Refuses any term of the permission `p` but the card's own cost.
+fn own_cost(p: &Value) -> Result<(), Refusal> {
+    let Some(t) = terms(p) else {
+        return Ok(());
+    };
+    plain_terms(t, &["cost"])?;
+    match t.get("cost").and_then(Value::str) {
+        None | Some("Normal") => Ok(()),
+        _ => Err(shape("play permission terms")),
+    }
+}
+
+/// `PlayLimited` with no limit from a `CastSpell` permission over the affected player's graveyard at
+/// the cards' own costs (CR 601.3).
+fn yard_spells(p: &Value) -> Result<Change, Refusal> {
+    own_cost(p)?;
+    Ok(Change::PlayLimited {
+        from: Zone::Graveyard,
+        filter: Box::new(joined(p)?),
+        free: false,
+        your_turn: false,
+        any_number: true,
+    })
+}
+
+/// `PlayLimited` from a `CastSpell` permission limited to one use each
+/// turn, over the affected player's graveyard, hand (for free) or the top
+/// card of their library (CR 118.9, 601.3, 514.2); "during each of your
+/// turns" or no `during`. Any other term refuses by shape.
+fn limited(p: &Value, t: &Value) -> Result<Change, Refusal> {
+    let cards = p.get("cards").unwrap_or(&Value::Null);
+    let from = match origin(p) {
+        Some("Graveyard") if zone_cards(cards, "Graveyard") => Zone::Graveyard,
+        Some("Hand") if zone_cards(cards, "Hand") => Zone::Hand,
+        Some("Library") if top_card(cards) => Zone::Library,
+        _ => return Err(shape("play permission")),
+    };
+    if p.get("action").and_then(Value::str) != Some("CastSpell") {
+        return Err(shape("play permission"));
+    }
+    plain_terms(t, &["cost", "during", "limit"])?;
+    let once = t
+        .get("limit")
+        .and_then(|l| l.get("EachTurn"))
+        .and_then(Value::int)
+        == Some(1);
+    let free = match t.get("cost").and_then(Value::str) {
+        Some("Normal") => false,
+        Some("Free") => true,
+        _ => return Err(shape("play permission terms")),
+    };
+    let your_turn = match t.get("during").unwrap_or(&Value::Null) {
+        Value::Null => false,
+        d if own_turn(d) => true,
+        _ => return Err(shape("play permission terms")),
+    };
+    // A hand card is cast for its own cost anyway: only the free cast is a permission.
+    if !once || (from == Zone::Hand && !free) {
+        return Err(shape("play permission terms"));
+    }
+    Ok(Change::PlayLimited {
+        from,
+        filter: Box::new(spells(p)?),
+        free,
+        your_turn,
+        any_number: false,
+    })
+}
+
+/// Whether `d` is "during your turn": the affected player is the controller.
+fn own_turn(d: &Value) -> bool {
+    kind(d) == Some("One") && matches!(kind(args(d)), Some("AbilityController" | "Affected"))
+}
+
+/// The changes one permission is, what the static says of the top card beside it.
+fn permission(p: &Value, beside: Beside<'_>) -> Result<Vec<Change>, Refusal> {
+    no_extras(p)?;
+    let limit = terms(p).and_then(|t| Some((t, t.get("limit")?)));
+    if let Some((t, _)) = limit.filter(|(_, l)| l.get("EachTurn").is_some()) {
+        return Ok(vec![limited(p, t)?]);
+    }
+    let deny = || shape("play permission");
+    let (lands, casts) = match p.get("action").and_then(Value::str) {
+        Some("PlayLand") => (true, false),
+        Some("CastSpell") => (false, true),
+        Some("Either") => (true, true),
+        _ => return Err(deny()),
+    };
+    let mut out = Vec::new();
+    match origin(p) {
+        // CR 118.9: cast from the hand without paying the mana cost.
+        Some("Hand") if !lands && zone_cards(p.get("cards").unwrap_or(&Value::Null), "Hand") => {
+            let t = terms(p).ok_or_else(deny)?;
+            if t.get("cost").and_then(Value::str) != Some("Free") {
+                return Err(deny());
+            }
+            plain_terms(t, &["cost"])?;
+            out.push(Change::CastFromHandFree(Box::new(spells(p)?)));
+        }
+        Some("Graveyard") if limit.is_some_and(|(_, l)| l.get("OnePerCardType").is_some()) => {
+            out.push(per_type(p, lands && casts)?);
+        }
+        Some("Graveyard") => {
+            if lands {
+                out.push(match casts {
+                    true => Change::PlayLandsFromGraveyard(Box::new(land_of(joined(p)?))),
+                    false => yard_lands(p)?,
+                });
+            }
+            if casts {
+                out.push(yard_spells(p)?);
+            }
+        }
+        Some("Library") => {
+            if lands {
+                out.push(top(
+                    p,
+                    true,
+                    Beside {
+                        spend: None,
+                        ..beside
+                    },
+                )?);
+            }
+            if casts {
+                let look = beside.look && !lands;
+                out.push(top(p, false, Beside { look, ..beside })?);
+            }
+        }
+        _ => return Err(deny()),
+    }
+    Ok(out)
+}
+
+/// The lands `f` passes.
+fn land_of(f: Filter) -> Filter {
+    match f {
+        Filter::Any => Filter::Type(CardType::Land),
+        f => Filter::AllOf(vec![Filter::Type(CardType::Land), f]),
+    }
+}
+
+/// CR 305.2, 601.3: a land and one permanent spell of each type, each of the controller's turns,
+/// from the graveyard.
+fn per_type(p: &Value, either: bool) -> Result<Change, Refusal> {
+    let t = terms(p).ok_or_else(|| shape("play permission"))?;
+    let limit = t.get("limit").and_then(|l| l.get("OnePerCardType"));
+    let fits = either
+        && zone_cards(p.get("cards").unwrap_or(&Value::Null), "Graveyard")
+        && kind(p.get("filter").unwrap_or(&Value::Null)) == Some("Any")
+        && t.get("cost").and_then(Value::str) == Some("Normal")
+        && limit.and_then(Value::str) == Some("Permanent")
+        && t.get("during").is_some_and(own_turn);
+    if !fits {
+        return Err(shape("play permission"));
+    }
+    plain_terms(t, &["cost", "during", "limit"])?;
+    Ok(Change::PlayFromGraveyardPerType)
+}
+
+/// The changes that `rules`, the rules of one static this module owns, lower to: each permission in
+/// its order, the look and the way mana is spent as a part of the one they belong to.
+pub(super) fn changes<'a>(rules: impl Iterator<Item = &'a Value>) -> Result<Vec<Change>, Refusal> {
+    let (mut perms, mut beside) = (Vec::new(), Beside::default());
+    for (k, v) in rules.filter_map(payload) {
+        match k {
+            "PlayPermission" => perms.push(v),
+            "Visibility" => {
+                let seen = v.get("audience").and_then(Value::str) == Some("AffectedPlayer");
+                if !seen || beside.look {
+                    return Err(shape("library visibility"));
+                }
+                beside.look = true;
+            }
+            _ if beside.spend.is_none() => beside.spend = Some(v),
+            _ => return Err(shape("play permission")),
+        }
+    }
+    let on_top =
+        |p: &&&Value| origin(p) == Some("Library") && terms(p).is_none_or(|t| null(t.get("limit")));
+    let casts = |p: &&&Value| p.get("action").and_then(Value::str) != Some("PlayLand");
+    let looks = perms.iter().find(on_top).map(|p| core::ptr::from_ref(*p));
+    let pays = perms
+        .iter()
+        .filter(on_top)
+        .find(casts)
+        .map(|p| core::ptr::from_ref(*p));
+    if beside.look && looks.is_none() {
+        return Err(shape("library visibility"));
+    }
+    if beside.spend.is_some() && pays.is_none() {
+        return Err(shape("spend mana as"));
+    }
+    let mut out = Vec::new();
+    for p in perms {
+        let at = Some(core::ptr::from_ref(p));
+        out.extend(permission(
+            p,
+            Beside {
+                look: beside.look && at == looks,
+                spend: beside.spend.filter(|_| at == pays),
+            },
+        )?);
+    }
+    Ok(out)
+}

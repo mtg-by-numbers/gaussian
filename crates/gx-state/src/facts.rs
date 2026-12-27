@@ -259,9 +259,11 @@ pub const CARRY_MASK: u64 = 0x0FFF_FFFF;
 
 /// The bits a copy of a stack object takes (CR 707.10): the choices made
 /// casting the original, the alternative cost id, the option flags, the
-/// referenced seat and the defending player an ability names. Not the cast-from `zone` nor the colours `spent`: a copy is
+/// referenced seat, how many cards are spliced on (CR 702.47a) and the
+/// defending player an ability names. Not the cast-from `zone` nor the colours `spent`: a copy is
 /// not cast and no mana was spent on it (CR 707.10).
-pub const COPY_MASK: u64 = ALT.mask() | OPT.mask() | REF_SEAT.mask() | ATTACKED_SEAT.mask();
+pub const COPY_MASK: u64 =
+    ALT.mask() | OPT.mask() | REF_SEAT.mask() | ATTACKED_SEAT.mask() | SPLICED.mask();
 
 // Single bits of `opt` (carried) and `desig` (not carried).
 
@@ -277,6 +279,9 @@ pub const CASUALTY: Field = field(11, 1, true);
 pub const OFFSPRING: Field = field(12, 1, true);
 /// Buyback paid (bit 13).
 pub const BUYBACK: Field = field(13, 1, true);
+/// The effect that let this spell be cast exiles it instead of putting it into a graveyard
+/// (bit 14; CR 614.1a). Of the spell alone: the permanent it becomes does not have it (CR 400.7).
+pub const INTO_EXILE: Field = field(14, 1, true);
 /// Monstrous (bit 32).
 pub const MONSTROUS: Field = field(32, 1, false);
 /// Renowned (bit 33).
@@ -318,10 +323,9 @@ pub const HELD_WHILE_OUT: Field = field(46, 1, false);
 
 /// The bits no fact has yet, by container. A new fact takes its bits from here, in the same change:
 /// [`OBJECT`], [`MARK_SRC`] and this list hold each bit of the word once. Given, with no writer yet
-/// and 0 for "not used" (`01-slot-facts.toml`): 14 to "exiled as it leaves the stack", 15 to a spell
-/// cost option, 47 to the next stored designation.
+/// and 0 for "not used" (`01-slot-facts.toml`): 15 to a spell cost option, 47 to the next stored designation.
 pub const FREE: &[Field] = &[
-    field(14, 2, true),
+    field(15, 1, true),
     field(22, 2, true),
     field(47, 1, false),
     field(63, 1, false),
@@ -430,6 +434,8 @@ pub mod id {
     /// The base controller of this phased-out permanent has had it since their
     /// turn began (battlefield, flag; CR 302.6, 702.26d).
     pub const HELD_WHILE_OUT: u8 = 55;
+    /// This spell is exiled instead of being put into a graveyard (stack, flag; CR 614.1a).
+    pub const INTO_EXILE: u8 = 56;
 }
 
 /// The zone an object must be in for an entry's designation.
@@ -529,6 +535,7 @@ pub const OBJECT: &[Entry] = &[
     val(id::ARRIVED, ARRIVED, At::Graveyard),
     flag(id::SADDLED, SADDLED, At::Battlefield),
     flag(id::HELD_WHILE_OUT, HELD_WHILE_OUT, At::Battlefield),
+    flag(id::INTO_EXILE, INTO_EXILE, At::Stack),
 ];
 
 /// The object entry of designation `id`.

@@ -143,9 +143,9 @@ fn tested(h: &Value, op: Cmp, n: i32) -> Answer<(Expr, Cmp, i32)> {
 }
 
 /// "An opponent ... this turn" (CR 102.2): the history `left` of the player bound by `b`, tested by
-/// `t`, read as your own and asked of each opponent. A watch is read as the opponents' sum, which
+/// `t`, read as your own and asked of each opponent, or with `every` of each player. A watch is read as the opponents' sum, which
 /// is 1 or more exactly when one of theirs is; no other number of one opponent is read of a watch.
-pub(super) fn opponent(b: i64, left: &Value, t: &Value) -> Result<Cond, Refusal> {
+pub(super) fn opponent(b: i64, left: &Value, t: &Value, every: bool) -> Result<Cond, Refusal> {
     // The bound player is named once, as whose tally it is, and you are not named.
     let mut bound = Vec::new();
     let own = super::statics::asked_of(left, b, &mut bound)
@@ -161,15 +161,19 @@ pub(super) fn opponent(b: i64, left: &Value, t: &Value) -> Result<Cond, Refusal>
     let since = crate::fields::mark();
     let read = history(&own).and_then(|h| tested(h, op, n));
     let c = match read.unwrap_or_else(|| Err(shape("history event")))? {
-        (Expr::TurnHistory(YOU, h), op, n) => Cond::OpponentHistory(h, op, Num::Fixed(n)),
+        (Expr::TurnHistory(YOU, h), op, n) if !every => Cond::OpponentHistory(h, op, Num::Fixed(n)),
         (Expr::Watched { edge, filter }, Cmp::Ge, 1)
         | (Expr::Watched { edge, filter }, Cmp::Gt, 0)
             if matches!(
                 edge,
-                WatchEdge::Cast | WatchEdge::Sacrificed | WatchEdge::Discarded
+                WatchEdge::Cast
+                    | WatchEdge::Sacrificed
+                    | WatchEdge::Discarded
+                    | WatchEdge::CombatDamage
+                    | WatchEdge::NoncombatDamage
             ) =>
         {
-            let who = OPPONENTS;
+            let who = if every { PlayerSet::All } else { OPPONENTS };
             Cond::Compare(
                 expr(Expr::WatchedBy { who, edge, filter }),
                 Cmp::Ge,
@@ -199,8 +203,7 @@ fn tally(h: &Value) -> Answer<(Expr, bool)> {
             _ => return None,
         }
     } else if let Some(d) = ev.get("Damage") {
-        let who = damaged(d).and_then(|who| points(History::DamageTaken, who, true));
-        (true, who)
+        (true, damaged(d))
     } else if let Some(s) = ev.get("Spell") {
         (at(s, "event").str() == Some("Cast")).then_some(())?;
         (false, by(WatchEdge::Cast, s, "spells"))
@@ -374,19 +377,48 @@ fn created(p: &Value) -> Result<Expr, Refusal> {
     by(WatchEdge::Created, p, "objects")
 }
 
-/// The players an open `Damage` event `d` was dealt to: any source, any damage, one event for each
-/// source and recipient.
-fn damaged(d: &Value) -> Result<&Value, Refusal> {
+/// The points of damage of the `Damage` event `d` its players were dealt (CR 120.3): any damage by
+/// any source is a tally the engine always keeps, combat or other damage a watch over its source.
+fn damaged(d: &Value) -> Result<Expr, Refusal> {
     is(d, "grouping", "SourceRecipient", "history grouping")?;
-    is(d, "kind", "Any", "history event")?;
-    is(d, "source_kind", "Any", "history source")?;
     is(d, "subject", "Recipient", "history event")?;
-    if kind(at(d, "sources")) != Some("Any") {
+    let who = at(d, "recipients")
+        .get("Players")
+        .ok_or_else(|| shape("history recipient"))?;
+    let edge = match at(d, "kind").str() {
+        Some("Any") => {
+            is(d, "source_kind", "Any", "history source")?;
+            if kind(at(d, "sources")) != Some("Any") {
+                return Err(shape("history source"));
+            }
+            return points(History::DamageTaken, who, true);
+        }
+        Some("Combat") => WatchEdge::CombatDamage,
+        Some("Noncombat") => WatchEdge::NoncombatDamage,
+        _ => return Err(shape("history event")),
+    };
+    // A source of combat damage is a permanent (CR 510.2), so "permanent" says nothing more there.
+    let of = at(d, "sources");
+    match (at(d, "source_kind").str(), edge) {
+        (Some("Any"), _) | (Some("Permanent"), WatchEdge::CombatDamage) => {}
+        _ => return Err(shape("history source")),
+    }
+    if kind(of) != Some("Any") && !source(of) {
         return Err(shape("history source"));
     }
-    at(d, "recipients")
-        .get("Players")
-        .ok_or_else(|| shape("history recipient"))
+    count(edge, players(who)?, filter(of)?)
+}
+
+/// `v` says what a source is by its characteristics: a card type, supertype, subtype or colour, or
+/// several of them.
+fn source(v: &Value) -> bool {
+    match kind(v) {
+        Some("CardType" | "Supertype" | "Subtype" | "Color") => true,
+        Some("AllOf" | "AnyOf") => args(v)
+            .arr()
+            .is_some_and(|a| !a.is_empty() && a.iter().all(source)),
+        _ => false,
+    }
 }
 
 /// The discard event `d` is one event a card (CR 701.9a), and not only of a cycling.
@@ -438,7 +470,9 @@ pub(super) fn crossing(edge: WatchEdge, o: &Value) -> Result<Expr, Refusal> {
     let who = who.unwrap_or(PlayerSet::All);
     let known = match who {
         YOU | PlayerSet::All => edge != WatchEdge::Attacked || !any_owner,
-        OPPONENTS | PlayerSet::One(PlayerRef::EventSubject) => edge != WatchEdge::Attacked,
+        OPPONENTS | PlayerSet::One(PlayerRef::EventSubject | PlayerRef::Bound(_)) => {
+            edge != WatchEdge::Attacked
+        }
         _ => false,
     };
     let unions = of.iter().filter(|p| kind(p) == Some("AnyOf")).count();
@@ -455,9 +489,9 @@ pub(super) fn crossing(edge: WatchEdge, o: &Value) -> Result<Expr, Refusal> {
     count(edge, who, all(&of)?)
 }
 
-/// `v` says what an object is: a card type, a subtype, a token, not one of these, or any of them.
+/// `v` says what an object is: a card type, a subtype, a colour, a token, not one of these, or any of them.
 fn what(v: &Value) -> bool {
-    let leaf = |v: &Value| matches!(kind(v), Some("CardType" | "Subtype" | "Token"));
+    let leaf = |v: &Value| matches!(kind(v), Some("CardType" | "Subtype" | "Token" | "Color"));
     let one = |v: &Value| leaf(v) || kind(v) == Some("Not") && leaf(args(v));
     match kind(v) {
         Some("AnyOf") => args(v)

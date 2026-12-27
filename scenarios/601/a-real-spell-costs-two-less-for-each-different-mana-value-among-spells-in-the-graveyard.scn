@@ -1,0 +1,38 @@
+# Four seats. A spell of {8}{U}{R} (Oracle id 918991a6-7321-419d-8f3d-150fe32d02d2) costs {2} less for each
+# different mana value among the instant and sorcery cards in its owner's graveyard (CR 601.2f, 202.3): 2,
+# 2 and 3 are two values, so it costs {4}{U}{R}; a creature card and an opponent's cards add none.
+scenario a-real-spell-costs-two-less-for-each-different-mana-value-among-spells-in-the-graveyard
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cost count oracle
+def "Dull Golem" oracle 841b1010-a7d3-415e-b76d-7b50fea909cb
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Clean Kill" oracle 6257c2fd-005f-41e3-8a72-af76df1eb134
+def "Tally" oracle 56b4a2f7-2d35-4d05-8d26-4f9f16c5f9f5
+def "Long Note" oracle 8e0b605f-2095-4189-8c71-9d1ac93db42e
+def "Giant Mage" oracle 980c32ff-c154-4ac9-adc2-ed3a85c8d71c
+def "Storm Mage" oracle 918991a6-7321-419d-8f3d-150fe32d02d2
+
+[setup]
+card p1 hand "Storm Mage" as @mage
+mana p1 {U}{R}{C}{C}{C}{C}{C}
+card p1 graveyard "Clean Kill" as @one
+card p1 graveyard "Clean Kill" as @two
+card p1 graveyard "Tally" as @three
+card p1 graveyard "Giant Mage" as @four
+card p2 graveyard "Long Note" as @far
+card p1 library "Dull Golem" x 5
+card p2 library "Dull Golem" x 5
+card p3 library "Dull Golem" x 5
+card p4 library "Dull Golem" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @mage
+
+[expect]
+pool p1 1
+stack 1

@@ -1,0 +1,58 @@
+# CR 603.2c, 701.9a: "whenever you discard one or more land cards" triggers once for the cards a
+# player discards at once, however many are lands, and not when none is. A real creature (Oracle id
+# 9c9cd0fd): two lands and a creature discarded together cost each opponent 2 life once; a creature
+# card discarded alone costs nothing.
+scenario a-real-discard-of-two-lands-at-once-triggers-one-or-more-lands-once
+cites 701.9a 603.1
+source cr-rule 701.9a
+seats 4
+format commander
+tag trigger discard batch oracle multiplayer
+def "Deed Baron" oracle 9c9cd0fd-bfe9-409c-a9a9-146f5f4a2ef4
+def "Moss Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Deed Baron" as @watcher
+card p1 hand "Moss Cub" as @a
+card p1 hand "Moss Cub" as @b
+card p1 hand "Stand-in Island" as @c
+card p1 hand "Stand-in Island" as @d
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DISCARD p1 1 0
+p1 choose @a
+
+[expect]
+zone @a graveyard
+count p1 stack 0
+
+[actions]
+p1 op DISCARD p1 3 0
+
+[expect]
+count p1 hand 0
+
+[actions]
+p1 pass
+
+[expect]
+count p1 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 40
+life p2 38
+life p3 38
+life p4 38
+count p1 stack 0

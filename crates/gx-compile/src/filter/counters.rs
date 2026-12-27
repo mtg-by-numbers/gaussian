@@ -37,6 +37,10 @@ pub(super) const AT_STATE: u16 = needs::COUNTERS;
 /// 122.1): `gx-core::trigger` counts the subject's counters as the event is seen.
 pub(super) const AT_TRIGGER: u16 = needs::COUNTERS;
 
+/// The [`needs`] bit a condition's count fills for this atom (CR 603.4, 614.12,
+/// 122.1): `gx-core::trigger::cond` counts the counters of each permanent it tests.
+pub(super) const AT_COUNT: u16 = needs::COUNTERS;
+
 /// The [`needs`] bit an activation condition on the ability's own source fills
 /// for this atom (CR 602.5b, 122.1): `gx-core::control::activate::costs` counts
 /// the source's counters as the ability is begun.

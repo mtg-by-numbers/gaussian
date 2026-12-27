@@ -1,0 +1,35 @@
+# CR 105.2, 603.2: p1 casts a spell of two colours and discards their hand for the ability of Oracle
+# id 61c2a2cb, so they draw two cards.
+scenario a-real-discard-of-the-hand-draws-one-card-for-each-colour-of-the-spell
+cites 105.2
+source cr-rule 105.2
+seats 4
+format commander
+tag trigger cast discard draw colour oracle multiplayer
+def "Card A" oracle 61c2a2cb-6424-4a20-81fb-f8e15a8f95ce
+def "Card B" oracle 800c258a-cfc4-4a54-a667-065ea8dea69e
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @s
+card p1 hand "Card B" as @k
+card p1 hand "Card C" as @x0
+card p1 hand "Card C" as @x1
+mana p1 {R}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @k target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+count p1 hand 2

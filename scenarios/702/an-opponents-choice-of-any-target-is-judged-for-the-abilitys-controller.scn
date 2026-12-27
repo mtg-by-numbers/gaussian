@@ -1,0 +1,43 @@
+# p1's real ability (Oracle id 638eeb16-9e0e-4cc6-b97e-8ff0df81ca58) has a second target of an
+# opponent's choice, which in a game of two is p2's, unasked. It is p1's ability: p2's own creature
+# with hexproof can't be its target (CR 702.11b), p1's creature with hexproof can.
+scenario an-opponents-choice-of-any-target-is-judged-for-the-abilitys-controller
+cites 702.11b
+source cr-rule 702.11b
+seats 2
+format duel
+tag activated target oracle hexproof
+def "Double Pinger" oracle 638eeb16-9e0e-4cc6-b97e-8ff0df81ca58
+def "Hidden Giant" oracle 43c449d1-51a9-45e0-8102-823a6811ff54
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Double Pinger" as @pinger
+card p1 battlefield "Hidden Giant" as @g1
+card p2 battlefield "Hidden Giant" as @g2
+card p2 battlefield "Plain Bear" as @bear
+autopay
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @pinger target p2
+
+[expect]
+decision p2 choose
+offered target @g1
+offered target @bear
+offered choose p1
+offered choose p2
+not-offered target @g2
+
+[actions]
+p2 choose target @g1
+p1 pass
+p2 pass
+
+[expect]
+life p2 19
+damage @g1 1

@@ -336,7 +336,7 @@ pub(super) fn retry(
     first: Result<Compiled, Refusal>,
     b: &Body,
     st: &crate::filter::Subtypes,
-    at: (bool, gx_ir::filter::Zone, (bool, Option<u8>, bool)),
+    at: (bool, gx_ir::filter::Zone, super::Kind),
 ) -> Result<Compiled, Refusal> {
     let Err(e) = &first else { return first };
     if !wants(e) {
@@ -503,7 +503,12 @@ fn held_return(k: usize, t: &mut Text<'_>) -> Option<Result<(), Refusal>> {
 fn word_dest(arm: &Effect) -> Option<Result<(u16, u16, bool), Refusal>> {
     match arm {
         Effect::Move(_, d) if !matches!(d, Destination::LibraryShuffled) => {
-            let lib = matches!(d, Destination::LibraryTop | Destination::LibraryBottom);
+            let lib = matches!(
+                d,
+                Destination::LibraryTop
+                    | Destination::LibraryTopYourOrder
+                    | Destination::LibraryBottom
+            );
             Some(super::dest::set_zone(*d).map(|(z, c)| (z, u16::from(c), lib)))
         }
         Effect::Destroy(_) => Some(Ok((3, 1, false))),

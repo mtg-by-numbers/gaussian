@@ -82,11 +82,12 @@ pub(super) fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     } else {
         owner_of(cx, f, last, regs).ok_or_else(|| exec_error(e, last))?
     };
+    let names = head & crate::exec::library::HEAD_NAMES != 0;
     // CR 701.23a: a search of several zones names them in its header.
     let area = zones::Area::of(head, seat);
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
     let spec = crate::control::choose::Spec {
-        kind: if pair.is_some() {
+        kind: if pair.is_some() || names {
             kind | crate::control::choose::library::PAIR
         } else {
             kind
@@ -103,6 +104,10 @@ pub(super) fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     if let Some(n) = pair {
         pair_marks(cx, (f, last), (frame, seat), (n, area)).map_err(|_| exec_error(e, last))?;
     } else if let Some((filter, x)) = filter {
+        if names {
+            use crate::control::choose::library as lib;
+            lib::pair_head(cx, frame, lib::NAMES)?;
+        }
         let fcx = filter_cx(cx, &filter, (source, ctl, x), f);
         if let Some(a) = area {
             zones::begin(cx, frame, &a, (&filter, &fcx))?;

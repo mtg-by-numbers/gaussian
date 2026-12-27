@@ -61,6 +61,7 @@ pub(super) fn line(
             counter,
             count,
         } => counter::move_counters(*from, *to, *counter, count.as_ref(), c, t),
+        Effect::SpellEntersWith(o, counter, n) => spell_enters_with(*o, *counter, n, c, t),
         Effect::CountersWhole(on, counter, remove) => {
             whole::line(on, *counter, *remove, alone, c, t)
         }
@@ -341,4 +342,29 @@ pub(super) fn read(
         }
         _ => Err(LKI.into()),
     }
+}
+
+/// `Effect::SpellEntersWith`: `DESIGNATE spell, code, n` by the kind's row of
+/// [`gx_prog::enter::ENTERS_WITH`] (CR 614.1c); a kind without a row refuses by name.
+fn spell_enters_with(
+    o: ObjRef,
+    counter: Counter,
+    n: &Value,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let id = counter::of(counter)?;
+    let Some(k) = gx_prog::enter::ENTERS_WITH.iter().find(|k| k.counter == id) else {
+        return Err("engine:counter a spell enters with".into());
+    };
+    let n = super::value::amount(n, c, t)?;
+    if o == ObjRef::EventSubject {
+        return super::evmember::each(c, t, |_, t, m| {
+            t.lines.push(format!("DESIGNATE {m}, #{}, {n}", k.code));
+            Ok(())
+        });
+    }
+    let o = super::resolve_obj(o, t)?;
+    t.lines.push(format!("DESIGNATE {o}, #{}, {n}", k.code));
+    Ok(())
 }

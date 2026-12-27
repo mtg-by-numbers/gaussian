@@ -26,14 +26,15 @@
 //! Cost: nothing unless a `MAY_CAST` op executes; one staged event, no
 //! allocation and no scan.
 
+use gx_prog::casting::exiled_gains;
 use gx_prog::op::Ctx;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_view::derive::Source;
 
 use super::super::{Exec, ExecError, live};
 use super::At;
-use crate::control::cast::origin::exile_permit;
-use crate::marks::link::{CAST_THIS_TURN, EXILE_PERMIT};
+use crate::control::cast::origin::{exile_permit, foretell, permit};
+use crate::marks::link::{CAST_THIS_TURN, EXILE_PERMIT, GIVEN_SUSPEND, PLAY_PERMIT, PLOTTED};
 
 impl Exec<'_> {
     /// `MAY_CAST obj` (CR 601.3).
@@ -95,11 +96,85 @@ impl Exec<'_> {
         let r = g.regions();
         let now = (r.turn_plan.turn_no, r.turn_plan.active, r.turn_plan.cursor);
         let flags = Self::imm(b);
+        if flags & (exiled_gains::SUSPEND | exiled_gains::PLOTTED) != 0 {
+            return self.exiled_gains_step(g, (obj, flags, seat), pc);
+        }
         let until = ((flags >> 1) & 3) as u8;
         let value = exile_permit::window(until, seat, now, flags & 1 != 0);
         let ev = Event::new(K::LinkSet, 0)
             .with_a(obj)
             .with_b(u32::from(EXILE_PERMIT) | (u32::from(value) << 16));
+        self.stage(ev, pc)
+    }
+
+    /// `PERMIT obj, seat, #i` (CR 601.3, 611.2a): `seat` may play the card `obj` names as permission
+    /// `i` of this routine says. A card that is gone is nothing to mark (CR 400.7).
+    pub(super) fn permit_step<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        at: &At<'_, '_>,
+    ) -> Result<(), ExecError> {
+        let (op, pc) = (at.ins.op, at.pc);
+        let [a, b, i] = at.ins.args;
+        let (Some(obj), Some(who)) = (
+            self.val(at.routine, a, pc, op)?,
+            self.val(at.routine, b, pc, op)?,
+        ) else {
+            return Ok(());
+        };
+        if live(g, obj).is_none() {
+            return Ok(());
+        }
+        let seat = Self::seat(g, who, pc, op)?;
+        let (prog, routine) = (self.work.derive.prog, self.routine_id(g));
+        let row = u8::try_from(Self::imm(i))
+            .ok()
+            .and_then(|i| prog.permit_made(routine, i))
+            .and_then(|at| Some((prog.permit(at)?, at)));
+        let Some((p, row)) = row else {
+            return Err(ExecError::Operand { pc, op });
+        };
+        let r = g.regions();
+        let now = (r.turn_plan.active, r.turn_plan.cursor);
+        let value = permit::mark(p, row, seat, now);
+        // Two permissions on one card are two rows, unless they say the same.
+        let ev = Event::new(K::LinkSet, 0)
+            .with_a(obj)
+            .with_b(u32::from(PLAY_PERMIT) | (u32::from(value) << 16))
+            .with_cause(gx_state::event::emit::LINK_BY_VALUE);
+        self.stage(ev, pc)
+    }
+
+    /// The forms of `MAY_PLAY` that give a card in exile something it keeps while it is there:
+    /// suspend (CR 702.62a), or that its owner plotted it this turn (CR 702.170d).
+    fn exiled_gains_step<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        (obj, flags, ctl): (u32, u16, u8),
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let slot = live(g, obj);
+        let r = g.regions();
+        let owner = slot
+            .and_then(|si| r.slots.get(si))
+            .filter(|s| s.zone == gx_state::zone::exile(r.n))
+            .map(gx_state::store::d01_store_identity_zones::Slot::owner);
+        let Some(owner) = owner else {
+            return Ok(());
+        };
+        // Wrong on purpose under the mutant: the ability's controller may cast it.
+        let owner = match gx_state::mutant::on("plotted-for-another") {
+            true => ctl,
+            false => owner,
+        };
+        let (link, value) = if flags & exiled_gains::SUSPEND != 0 {
+            (GIVEN_SUSPEND, 1)
+        } else {
+            (PLOTTED, foretell::value(owner, r.turn_plan.turn_no))
+        };
+        let ev = Event::new(K::LinkSet, 0)
+            .with_a(obj)
+            .with_b(u32::from(link) | (u32::from(value) << 16));
         self.stage(ev, pc)
     }
 }

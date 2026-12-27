@@ -1,0 +1,47 @@
+# CR 608.2c, 601.2a: "then if this spell was cast from a graveyard, put two +1/+1 counters on that
+# token" reads the token the instruction before it made. A real sorcery (Oracle id 9d6fdbd4) cast from
+# hand leaves a 3/3; cast with flashback it leaves a 5/5, and the first token stays as it is.
+scenario a-real-counter-only-for-a-spell-from-the-graveyard-goes-on-the-token-just-made
+cites 601.2a
+source cr-rule 601.2a
+seats 4
+format commander
+tag cast flashback token counter oracle multiplayer
+def "Forge Muster" oracle 9d6fdbd4-ba51-4df1-b383-9b709b36a8d7
+
+[setup]
+card p1 hand "Forge Muster" as @first
+card p1 graveyard "Forge Muster" as @again
+mana p1 {U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}
+await @plain "Robot"
+await @grown "Robot"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @first
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @plain 3
+counter @plain +1/+1 0
+
+[actions]
+p1 cast @again as flashback
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @again exile
+power @grown 5
+counter @grown +1/+1 2
+power @plain 3

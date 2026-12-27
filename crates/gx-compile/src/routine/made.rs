@@ -183,10 +183,14 @@ fn rewrite(x: &MadeReplacement, dk: DamageClass) -> Result<ReplDef, Refusal> {
         None => routine::code(routine::SHIELD, 0),
         Some(RiderThen::GainLife) => routine::code(routine::SHIELD_GAIN, 0),
         // The counters are put by the static rewrite, which spends no shield.
-        Some(RiderThen::PutCounters) if x.amount.is_none() && !x.once => {
-            routine::code(routine::PREVENT, routine::ALL_PUT_COUNTERS)
+        Some(put @ (RiderThen::PutCounters | RiderThen::PutThatMany))
+            if x.amount.is_none() && !x.once =>
+        {
+            let there = put == RiderThen::PutThatMany;
+            let arg = [routine::ALL_PUT_COUNTERS, routine::ALL_PUT_THAT_MANY];
+            routine::code(routine::PREVENT, arg[usize::from(there)])
         }
-        Some(RiderThen::PutCounters) => {
+        Some(RiderThen::PutCounters | RiderThen::PutThatMany) => {
             return Err("engine:replacement rewrite counters for some of the damage".into());
         }
     };

@@ -111,6 +111,13 @@ pub(in crate::lower) fn lowered_copy(a: &Value, copy: &Value) -> Result<Ability,
     let lowered = lower_ability(copy);
     if lowered.is_ok() {
         crate::fields::read_rewritten(since, a, copy);
+        let (ins, new) = (own_ins(a), own_ins(copy));
+        crate::lower::players::willing::credit_given(since, ins, new);
+        // A first step that became two (`took::who_drew`): the steps after it line up from the end.
+        if ins.len() != new.len() {
+            let pairs = ins.iter().rev().zip(new.iter().rev());
+            pairs.for_each(|(x, y)| crate::fields::read_rewritten(since, x, y));
+        }
     }
     lowered
 }
@@ -235,7 +242,10 @@ fn set(v: &Value) -> Answer<ObjSet> {
 /// A number that reads what an earlier instruction did, or devotion.
 fn number(v: &Value) -> Answer<Num> {
     match kind(v) {
-        Some("Performed") => Some(index(v).map(|i| Num::Expr(Box::new(Expr::Performed(i))))),
+        // Of a destroy it is how many moved (`super::m1_earlier`).
+        Some("Performed") if !super::m1_earlier::marked(v) => {
+            Some(index(v).map(|i| Num::Expr(Box::new(Expr::Performed(i)))))
+        }
         // "Each counter removed this way" is what the removal did (CR 608.2c),
         // not what the object held: unmarked, it keeps its kind refusal.
         Some("CountersRemoved") if v.get(EFFECT).is_some() => {
@@ -353,6 +363,7 @@ pub(in crate::lower) fn refers(v: &Value) -> bool {
                 || crate::lower::found_read::is_read(v)
                 || super::m1_earlier::is_read(v)
                 || result_set::is_read(v)
+                || crate::lower::players::willing::gives(v)
                 || m.iter().any(|(_, x)| refers(x))
         }
         Value::Arr(xs) => xs.iter().any(refers),
@@ -421,6 +432,10 @@ pub(in crate::lower) type Rewrite<'a> = &'a dyn Fn(&[Value], usize) -> Swap<Vec<
 /// counted from the ability's first effect, so it is raised by `lead`
 /// (CR 603.4, 608.2c). A body reading nothing is left alone.
 pub(in crate::lower) fn shifted(ins: &[Value], lead: usize) -> Swap<Vec<Value>> {
+    let each = super::choose_act::one_for_each(ins)
+        .or_else(|| crate::lower::players::took::who_drew(ins))
+        .or_else(|| crate::lower::players::willing::together(ins));
+    let ins = each.as_deref().unwrap_or(ins);
     let Some(new) = rewrite(ins)? else {
         return Ok(None);
     };

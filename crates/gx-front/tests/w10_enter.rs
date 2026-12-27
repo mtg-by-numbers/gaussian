@@ -126,7 +126,8 @@ fn the_four_named_shapes_refuse() {
         );
         assert_eq!(refusal(own(&[c])), "shape:enter choice");
     }
-    let counted = r#"{"kind":"CountObjects","args":{}}"#;
+    // A card in exile may be face down, with no characteristics: no entry counts those cards.
+    let counted = r#"{"kind":"CountObjects","args":{"kind":"Zone","args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Shared":"Exile"}}}}"#;
     assert_eq!(
         refusal(own(&[modify(&counters(PLUS, counted))])),
         "shape:enter counter amount"

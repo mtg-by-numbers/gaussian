@@ -100,6 +100,13 @@ pub(super) fn free_set(t: &Text<'_>, what: &str) -> Result<u8, Refusal> {
         .ok_or_else(|| format!("engine:{what} beside a set register"))
 }
 
+/// The first of two set registers side by side that no line names.
+pub(super) fn free_pair(t: &Text<'_>, what: &str) -> Result<u8, Refusal> {
+    (0..MAX_SET - 1)
+        .find(|&i| !names_set(t, i) && !names_set(t, i + 1))
+        .ok_or_else(|| format!("engine:{what} beside a set register"))
+}
+
 /// Runs `body` while `s0` is free for an op (`CHOOSE_OBJS`) that always writes
 /// its picks into `s0`, parking any earlier live `s0` around it and returning
 /// the set register holding the new picks (`0` when `s0` was free).

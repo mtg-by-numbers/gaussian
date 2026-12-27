@@ -1,0 +1,96 @@
+# An attack trigger that lets its controller look at the top card of their library any time, play lands and
+# cast spells from there until end of turn (CR 401.5, 601.3, 611.2a). Four seats. Before it resolves p1
+# knows nothing of the card; after it p1 alone does, and may cast it only when its timing lets them
+# (CR 601.3). The card below becomes known as it comes to the top. Next turn the permission is gone
+# (CR 514.2).
+scenario a-real-attack-lets-the-top-card-be-seen-and-played-until-end-of-turn
+cites 401.5
+source cr-rule 401.5
+seats 4
+format commander
+tag cast library visibility oracle multiplayer
+def "Stand-in Wagon" oracle 9a0c9023-9431-4f98-b167-ab4c7215319c
+def "Stand-in Wurm" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Wagon" as @wagon
+card p1 battlefield "Stand-in Wurm" as @crew
+card p1 battlefield "Stand-in Wood" as @f1
+card p1 battlefield "Stand-in Wood" as @f2
+card p1 library "Stand-in Bear" as @top
+card p1 library "Stand-in Wood" as @land
+card p1 library "Stand-in Bear" as @next
+card p1 library "Filler Card" x 5
+card p2 library "Stand-in Bear" as @theirs
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 activate @wagon ability 0
+p1 choose @crew
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @wagon p2
+
+[expect]
+not-known @top p1
+not-castable-as @top top
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+known @top p1
+not-known @top p2
+not-known @land p1
+not-castable-as @top top
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+castable-as @top top
+not-known @theirs p1
+
+[actions]
+p1 activate @f1
+p1 activate @f2
+p1 cast @top as top
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @top battlefield
+known @land p1
+not-known @land p2
+playable @land
+
+[actions]
+p1 play @land
+
+[expect]
+zone @land battlefield
+known @next p1
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+zone @next hand

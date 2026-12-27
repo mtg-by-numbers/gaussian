@@ -94,7 +94,8 @@ pub(super) fn begin_cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     {
         return ask_face(cx, (f, (regs, pc, kept)), (ctl, card, flags), mode);
     }
-    suspend(cx, f, &regs, pc, kept)?;
+    let exiles = u64::from(cast_flag::EXILES) * u64::from(flags & cast_flag::INTO_EXILE != 0);
+    suspend(cx, f, &regs, pc, [kept[0], kept[1] | exiles])?;
     if flags & cast_flag::SUSPEND != 0 {
         cast::suspend::begin_resolving(cx, ctl, (card, free), (face, mode))?;
     } else if flags & cast_flag::NEW_TARGETS != 0 {

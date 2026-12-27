@@ -1,0 +1,36 @@
+# Four seats. An enchantment (Oracle id 91edef61) gives 1 life in each player's upkeep to that
+# player if they control a Plains (CR 603.4). Its controller has one, the next player has none and
+# the one after has one.
+scenario a-real-upkeep-asks-what-the-player-whose-step-it-is-controls
+cites 603.2b
+source cr-rule 603.2b
+seats 4
+format commander
+tag trigger intervening-if count oracle multiplayer
+def "Field Oath" oracle 91edef61-2487-405c-a3ec-67a814dfeff2
+def "Plain Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Field Oath" as @oath
+card p1 battlefield "Plain Field" as @f1
+card p3 battlefield "Plain Field" as @f3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 end
+priority p1
+
+[actions]
+p1 pass-to p2 draw
+
+[expect]
+life p2 40
+
+[actions]
+p2 pass-to p3 draw
+
+[expect]
+life p1 40
+life p2 40
+life p3 41

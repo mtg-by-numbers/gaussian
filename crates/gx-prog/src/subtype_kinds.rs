@@ -11,6 +11,36 @@
 
 const LISTS: &str = include_str!("subtypes.txt");
 
+/// How many creature types there are (CR 205.3m, 702.73a): the names of the `creature` line, the types
+/// of cards that the rules text does not list yet with them.
+pub const CREATURE_TYPES: u32 = listed(LISTS.as_bytes(), b"creature: ");
+
+/// How many names the line of `lists` that starts with `kind` has, 0 without one.
+const fn listed(mut lists: &[u8], mut kind: &[u8]) -> u32 {
+    let whole = kind;
+    // Whether the line at hand is the one of `kind`, so far.
+    let mut on = true;
+    let mut n = 0;
+    while let [b, rest @ ..] = lists {
+        lists = rest;
+        if *b == b'\n' {
+            if n != 0 {
+                return n;
+            }
+            (kind, on) = (whole, true);
+        } else if let [k, more @ ..] = kind {
+            on = on && *k == *b;
+            kind = more;
+            if on && kind.is_empty() {
+                n = 1;
+            }
+        } else if n != 0 && *b == b',' {
+            n += 1;
+        }
+    }
+    n
+}
+
 /// The 02-signature type bits the lists use, in `CardType` order
 /// (a `gx-compile` test pins them to the IR's).
 pub mod ty {
@@ -75,4 +105,26 @@ pub fn names(kind: &str) -> impl Iterator<Item = &'static str> + '_ {
         .filter_map(|l| l.split_once(": "))
         .filter(move |(k, _)| *k == kind)
         .flat_map(|(_, v)| v.split(", "))
+}
+
+#[cfg(test)]
+mod count_tests {
+    use super::{CREATURE_TYPES, LISTS, listed, names};
+
+    /// CR 205.3m: the number is the list's, name by name; each name is there once.
+    #[test]
+    fn the_number_of_creature_types_is_the_list_s() {
+        assert_eq!(CREATURE_TYPES as usize, names("creature").count());
+        for (i, a) in names("creature").enumerate() {
+            assert!(names("creature").skip(i + 1).all(|b| a != b), "{a} twice");
+        }
+        for kind in ["artifact", "land", "plane", "battle"] {
+            let mut head = [0; 16];
+            head[..kind.len()].copy_from_slice(kind.as_bytes());
+            head[kind.len()..kind.len() + 2].copy_from_slice(b": ");
+            let n = listed(LISTS.as_bytes(), &head[..kind.len() + 2]);
+            assert_eq!(n as usize, names(kind).count(), "{kind}");
+        }
+        assert_eq!(listed(LISTS.as_bytes(), b"none: "), 0);
+    }
 }

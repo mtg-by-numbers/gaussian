@@ -295,7 +295,6 @@ fn shields(
 struct ReplFlags {
     has_repl: bool,
     has_grants: bool,
-    has_rebound: bool,
     has_skip: bool,
     bf: u8,
     stack: u8,
@@ -307,7 +306,6 @@ impl ReplFlags {
         Self {
             has_repl: prog.has_repl_defs(),
             has_grants: prog.has_yard_grants(),
-            has_rebound: prog.has_rebound(),
             has_skip: skip_step::enabled(prog),
             bf: zone::battlefield(n),
             stack: zone::stack(n),
@@ -418,7 +416,7 @@ fn lists_off_bf(
     si: usize,
     slot: &Slot,
 ) -> bool {
-    (rf.has_rebound && slot.zone == rf.stack && rebound::here(prog, facts, slot, si))
+    (slot.zone == rf.stack && rebound::here(prog, facts, slot, si))
         || (rf.has_grants && yard_grant::has_grant_def(prog, facts, (ch, copies), si, slot))
         || if visible(prog, facts, ch, si, slot) {
             piled_defs(prog, (copies, facts.piles), slot, ch, si).any(everywhere::on_battlefield)
@@ -555,7 +553,7 @@ fn add_slot(
         unearth::add(b, slot, si)?;
     }
     if rebound::here(prog, facts, slot, si) {
-        rebound::add(b, slot, si)?;
+        rebound::add(b, (prog, facts), slot, si)?;
     }
     put_bit(b.buf, sources_at(&b.lay), si, b.n > first || granter);
     Ok(())

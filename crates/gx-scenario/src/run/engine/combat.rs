@@ -269,8 +269,8 @@ impl<G: Layout> Game<G> {
                 code(class::CHOOSE, base + self.chosen_slot(h)? as u32)
             }
             // A seat candidate of a mixed or seat choice (701.34a, 310.12a).
-            [Arg::Word(w), Arg::Seat(s)] if w == "choose" => code(class::CHOOSE, u32::from(s.0)),
-            [Arg::Seat(s)] => code(class::CHOOSE, u32::from(s.0)),
+            [Arg::Word(w), Arg::Seat(s)] if w == "choose" => self.offered_player(s.0)?,
+            [Arg::Seat(s)] => self.offered_player(s.0)?,
             // An option of the question which mana is spent, by its number (CR 118.3a).
             [Arg::Word(w)]
                 if w.parse::<u32>().is_ok() && self.spend_asked().is_ok_and(|asked| asked) =>
@@ -287,6 +287,13 @@ impl<G: Layout> Game<G> {
             _ => return None,
         };
         Some([c, c])
+    }
+
+    /// The code `offered choose pN` looks for; one that is never listed when the
+    /// question has a list of defenders without that player.
+    fn offered_player(&mut self, seat: u8) -> Option<u32> {
+        let found = self.player_code(seat).ok()?;
+        Some(found.unwrap_or(code(class::CHOOSE, u32::from(u16::MAX))))
     }
 
     fn combat_slot(&mut self, h: &str) -> Result<u16, Refusal> {

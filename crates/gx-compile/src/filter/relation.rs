@@ -116,12 +116,22 @@ pub(super) fn controlled_with_target(i: u8, neg: bool) -> Result<Lit, Refusal> {
     }
 }
 
+/// The atom of a filter that asks for something in common with another object.
+pub(super) fn shares(f: &Filter, neg: bool, site: Site) -> Result<Lit, Refusal> {
+    match f {
+        Filter::SharesNameWith(o) => shares_name(*o, neg, site),
+        Filter::SharesWith(p, o) => shares_with(*p, *o, neg, site),
+        Filter::Alike { prop, first, none } => alike(*prop, *first, neg != *none, site),
+        _ => Err("compile:filter literal".into()),
+    }
+}
+
 /// "The same name as target `i`" (`SHARES_NAME`) or "the same name as this
 /// object" (`SOURCE_NAME`; CR 201.2a, 201.5, 115.3, 608.2c). Only the positive
 /// form compiles: the atom's NE is "not the same name", true for an object with
 /// no name, while "a different name than" is false for one (CR 201.2c), so a
 /// negated form refuses by name until a distinct atom says which is meant.
-pub(super) fn shares_name(o: ObjRef, neg: bool, site: Site) -> Result<Lit, Refusal> {
+fn shares_name(o: ObjRef, neg: bool, site: Site) -> Result<Lit, Refusal> {
     match o {
         _ if neg => Err("engine:filter different name".into()),
         ObjRef::Target(i) if usize::from(i) < MAX_TARGET_REFS => {
@@ -142,7 +152,7 @@ pub(super) fn shares_name(o: ObjRef, neg: bool, site: Site) -> Result<Lit, Refus
 /// `SHARES_TYPE`; CR 105.2, 205.2a, 115.3, 608.2c). Only the positive form
 /// compiles: "does not share" must hold for a target that is gone, which the
 /// atom's `NE` would not say apart from "shares nothing".
-pub(super) fn shares_with(p: SharedProp, o: ObjRef, neg: bool, site: Site) -> Result<Lit, Refusal> {
+fn shares_with(p: SharedProp, o: ObjRef, neg: bool, site: Site) -> Result<Lit, Refusal> {
     let kind = match p {
         SharedProp::Colours => atom::SHARES_COLOUR,
         SharedProp::CardTypes => atom::SHARES_TYPE,
@@ -180,6 +190,26 @@ pub(super) fn shares_with(p: SharedProp, o: ObjRef, neg: bool, site: Site) -> Re
     }
 }
 
+/// The two targets of one word have `p` in common, or none (`none`; CR 601.2c): the `ALIKE`
+/// atom of the later one, over target `first`.
+fn alike(p: SharedProp, first: u8, none: bool, site: Site) -> Result<Lit, Refusal> {
+    let of = match p {
+        SharedProp::CardTypes => 0,
+        SharedProp::CreatureTypes => atom::OF_CREATURE_TYPE,
+        SharedProp::Colours => return Err("engine:filter targets alike".into()),
+    };
+    if site == Site::Routine || usize::from(first) >= MAX_TARGET_REFS {
+        return Err("engine:filter targets alike".into());
+    }
+    // CR 608.2b, 608.2h: a target that left is compared by the types it last had, which are
+    // not kept (#7754). The other pairs do nothing once one is gone; this one is still returned.
+    if matches!(p, SharedProp::CreatureTypes) && !none {
+        return Err("engine:types of a target that left".into());
+    }
+    let op = if none { cmp::NE } else { cmp::EQ };
+    Ok(Lit::Atom(atom::ALIKE, op, i16::from(first) | of))
+}
+
 /// Whether `f` names target `k` or a later one: a target is chosen after only
 /// the earlier ones (CR 601.2c), so the spec at index `k` may not read these.
 pub(crate) fn forward_ref(f: &Filter, k: usize) -> bool {
@@ -189,7 +219,8 @@ pub(crate) fn forward_ref(f: &Filter, k: usize) -> bool {
         | Filter::BlockedBy(ObjRef::Target(i))
         | Filter::BlockingObject(ObjRef::Target(i))
         | Filter::SharesNameWith(ObjRef::Target(i))
-        | Filter::SharesWith(_, ObjRef::Target(i)) => usize::from(*i) >= k,
+        | Filter::SharesWith(_, ObjRef::Target(i))
+        | Filter::Alike { first: i, .. } => usize::from(*i) >= k,
         Filter::Owner(Relation::TargetPlayer(i))
         | Filter::Controller(
             Relation::TargetPlayer(i) | Relation::ControllerOf(ObjRef::Target(i)),

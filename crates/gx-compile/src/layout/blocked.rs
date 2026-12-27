@@ -43,10 +43,11 @@ pub(super) fn cond(ev: &TriggerEvent, got: (Cond, u8)) -> Result<(Cond, u8), Ref
 }
 
 /// `ev` without a [`TriggerEvent::PairOther`] layer: the pair event and the
-/// filter its other creature must pass.
+/// filter its other creature must pass, for damage tested at both ends the recipient's.
 pub(super) fn peel(ev: &TriggerEvent) -> (&TriggerEvent, Option<&gx_ir::filter::Filter>) {
     match ev {
         TriggerEvent::PairOther(inner, other) => (inner.as_ref(), Some(other)),
+        TriggerEvent::Damage(x) => (ev, crate::dmgtrig::recipient_beside(x)),
         _ => (ev, None),
     }
 }
@@ -89,8 +90,15 @@ pub(super) fn pair_cond(
         ));
     }
     // The blocked creature's row reads the blocker as the other one, and a row
-    // about the object dealt damage reads the source of that damage (CR 120.3).
+    // about the object dealt damage reads the source of that damage (CR 120.3); a row
+    // about the source reads the recipient, and has no room for a third test.
     let value = match ev {
+        TriggerEvent::Damage(x) if crate::dmgtrig::recipient_beside(x) == Some(other) => {
+            cond::PAIR_DAMAGE_RECIPIENT
+        }
+        TriggerEvent::Damage(x) if crate::dmgtrig::recipient_beside(x).is_some() => {
+            return Err("engine:damage object tests".into());
+        }
         TriggerEvent::Damage(_) => cond::PAIR_DAMAGE_SOURCE,
         TriggerEvent::BecomesBlockedBy(_) => 1,
         _ => 0,

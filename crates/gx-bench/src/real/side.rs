@@ -67,11 +67,11 @@ impl Side {
             filters: [
                 SideTable::of(part::rows(rows, statics))?,
                 SideTable::of(shield_row::rows(rows)?)?,
-                SideTable::of(trigger_other::rows(rows))?,
+                SideTable::of(trigger_other::rows(rows)?)?,
             ],
             cast_extra: SideTable::of(cast_extra::rows(rows))?,
             pick_rules: SideTable::of(pick_rules::rows(rows))?,
-            permits: Permits::of(permit::rows(rows))?,
+            permits: Permits::of(permit::rows(rows)?)?,
         };
         let empty = (0u8..)
             .zip(s.filters.iter().map(SideTable::is_empty))
@@ -80,6 +80,7 @@ impl Side {
                 (side::PICK_RULES, s.pick_rules.is_empty()),
                 (side::PERMIT, s.permits.is_empty()),
                 (side::GIVEN_RULES, !statics.any_granted_rules()),
+                (side::TARGET_WATCH, !trigger_other::asks_targeted(rows)),
             ]);
         s.flags = empty.fold(0, |w, (t, none)| if none { w } else { w | side::flag(t) });
         Ok(s)

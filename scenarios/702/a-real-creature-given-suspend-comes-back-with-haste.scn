@@ -1,0 +1,116 @@
+# Four seats. A real instant (Oracle id fef9425d-82d5-470b-9cbc-8c03a001099e) exiles p2's creature
+# with two time counters and gives it suspend, which is not printed on it. In p2's upkeep, and in no
+# other player's, one counter comes off; with the last one p2 casts the card for nothing and it has
+# haste (CR 702.62a). A second creature, of p3, with suspend printed on it is exiled the same way:
+# it gains nothing, so one trigger, not two, takes one counter in p3's upkeep.
+scenario a-real-creature-given-suspend-comes-back-with-haste
+cites 702.62a
+source cr-rule 702.62a
+seats 4
+format commander
+tag keyword suspend oracle multiplayer
+def "Card A" oracle fef9425d-82d5-470b-9cbc-8c03a001099e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in AE" oracle a1472a2d-e6f7-4d65-8bb2-4ecfae2d2764
+
+[setup]
+card p1 hand "Card A" as @first
+card p1 hand "Card A" as @second
+card p2 battlefield "Stand-in Bear" as @bear
+card p3 battlefield "Stand-in AE" as @knight
+mana p1 {U}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @first target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @second target @knight
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear exile
+zone @knight exile
+now-counter @bear time 2
+now-counter @knight time 2
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+count p2 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+now-counter @bear time 1
+now-counter @knight time 2
+count p2 stack 0
+
+[actions]
+p2 pass-to p3 upkeep
+
+[expect]
+count p3 stack 1
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+now-counter @bear time 1
+now-counter @knight time 1
+
+[actions]
+p3 pass-to p2 upkeep
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+now-counter @bear time 0
+count p2 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 1
+
+[expect]
+new-object @bear
+zone @bear stack
+pool p2 0
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @bear battlefield
+has-keyword @bear haste

@@ -243,3 +243,41 @@ fn a_change_of_one_spell_is_an_effect_on_that_spell() {
         );
     }
 }
+
+/// CR 614.1c, 614.12, 702.44a: a spell given more counters to enter with, or sunburst, is one
+/// effect on that spell; an amount that could change before it enters is not read.
+#[test]
+fn counters_given_to_a_spell_are_an_effect_on_that_spell() {
+    use gx_ir::effect::Counter;
+    use gx_ir::filter::ObjRef;
+    use gx_ir::value::Value as Num;
+    let one = r#"{"One":{"kind":"EventSubject"}}"#;
+    let given = |kind: &str, amount: &str| {
+        let c = format!(
+            r#"{{"kind":"EntersWithCounters","args":{{"amount":{amount},"kind":{kind}}}}}"#
+        );
+        spell_effect(one, &c)
+    };
+    let plus = r#"{"PowerToughness":[1,1]}"#;
+    let two = r#"{"args":2,"kind":"Constant"}"#;
+    assert_eq!(
+        given(plus, two),
+        Ok(Effect::SpellEntersWith(
+            ObjRef::EventSubject,
+            Counter::PlusOne,
+            Num::Fixed(2)
+        ))
+    );
+    let hand = r#"{"kind":"CountObjects","args":{"kind":"Zone","args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"kind":"One","args":{"kind":"AbilityController"}},"zone":"Hand"}}}}}"#;
+    assert_eq!(
+        given(plus, hand).err(),
+        Some("shape:spell enters with".into())
+    );
+    let Ok(Effect::SpellEntersWith(o, Counter::Charge, n)) =
+        spell_effect(one, &mechanic("Sunburst"))
+    else {
+        panic!("sunburst lowers");
+    };
+    assert_eq!(o, ObjRef::EventSubject);
+    assert!(format!("{n:?}").contains("ManaSpentColours"), "{n:?}");
+}

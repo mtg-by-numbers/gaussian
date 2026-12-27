@@ -1,0 +1,66 @@
+# Four seats. The second target of p1's real ability (Oracle id 44865261-16f8-42d2-a388-a57173142eb0)
+# is chosen by an opponent among their own creatures. p1 names that opponent as the target is
+# reached (CR 602.2b, 601.2c), and only one who can choose: p2 has no creature, and p4 only one with
+# hexproof, which is judged for p1, whose ability it is. p3 chooses, and nobody else's creature.
+scenario an-ability-names-an-opponent-who-has-a-creature-to-choose
+cites 601.2c 702.11b
+source cr-rule 601.2c
+seats 4
+format commander
+tag activated target oracle multiplayer
+def "Arena Mage" oracle 44865261-16f8-42d2-a388-a57173142eb0
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Horse Fighter" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Hidden Giant" oracle 43c449d1-51a9-45e0-8102-823a6811ff54
+
+[setup]
+card p1 battlefield "Arena Mage" as @mage
+card p1 battlefield "Plain Bear" as @mine
+card p2 battlefield "Plain Bear" as @two
+card p3 battlefield "Horse Fighter" as @c1
+card p3 battlefield "Horse Fighter" as @c2
+card p4 battlefield "Hidden Giant" as @giant
+mana p1 {C}{C}{C}
+autopay
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @mage target @mine
+
+[expect]
+decision p1 choose
+offered choose p2
+offered choose p3
+not-offered choose p4
+not-offered choose p1
+
+[actions]
+p1 choose target p3
+
+[expect]
+decision p3 choose
+offered target @c1
+offered target @c2
+not-offered target @two
+not-offered target @mine
+not-offered target @giant
+
+[actions]
+p3 choose target @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @mage
+tapped @c2
+untapped @c1
+zone @mine graveyard
+damage @c2 2
+damage @c1 0

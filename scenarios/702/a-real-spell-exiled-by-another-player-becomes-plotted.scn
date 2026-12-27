@@ -1,0 +1,81 @@
+# Four seats. A real creature (Oracle id d31fd12f-b4dd-4bc3-ace4-703dabd0f607) enters while p1's
+# creature spell is on the stack and exiles that spell, which becomes plotted (CR 702.170d). p1 owns
+# it and cannot cast it that turn; in p1's next main phase p1 casts it from exile without paying its mana
+# cost: two lands with no green pay the {2} that p2's creature adds to it (CR 118.9d). p2, whose creature
+# plotted it, is never offered it, on p2's own turn either.
+scenario a-real-spell-exiled-by-another-player-becomes-plotted
+cites 702.170d
+source cr-rule 702.170d
+seats 4
+format commander
+tag keyword plot oracle multiplayer
+def "Card A" oracle d31fd12f-b4dd-4bc3-ace4-703dabd0f607
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Flat" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 hand "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Flat" as @f1
+card p1 battlefield "Stand-in Flat" as @f2
+card p2 hand "Card A" as @thief
+mana p1 {1}{G}
+mana p2 {1}{W}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bear
+p1 pass
+p2 cast @thief
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear exile
+zone @thief battlefield
+count p1 stack 0
+not-castable-as @bear plotted
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+not-castable-as @bear plotted
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+
+[expect]
+castable-as @bear plotted
+pool p1 0
+
+[actions]
+p1 cast @bear as plotted
+p1 activate @f1
+p1 activate @f2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear battlefield

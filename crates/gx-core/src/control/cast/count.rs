@@ -55,6 +55,7 @@ fn first(up_to: u16, mut i: usize) -> usize {
 
 /// The bound on target `i` of the spell with routine `routine` whose frame
 /// is at `at`, given the announced `x`.
+#[inline(always)]
 pub(crate) fn bound<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     routine: u16,

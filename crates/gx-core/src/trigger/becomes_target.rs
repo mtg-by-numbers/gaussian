@@ -126,7 +126,50 @@ fn hear<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.pull(gx_view::derive::ViewId::Chars)?;
     let env = &mut *cx.env;
     super::observe_batch::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, rows)
-        .map_err(super::step_error)
+        .map_err(super::step_error)?;
+    use gx_prog::side;
+    if cx.env.derive.prog.side_flags() & side::flag(side::TARGET_WATCH) == 0 {
+        return Ok(());
+    }
+    mark(cx, rows)
+}
+
+/// Notes on each permanent of `rows` which seat it became a target for (CR 603.2, "for the first time each
+/// turn"), whether or not it has an ability that asks yet. A mark ends with the turn or its object.
+#[cold]
+#[inline(never)]
+fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    rows: &[Event],
+) -> Result<(), StepError> {
+    use crate::marks::{link, link_value};
+    // Engine point (CR 603.2): wrong, no target is remembered.
+    if gx_state::mutant::on("targeted-turn-not-written") {
+        return Ok(());
+    }
+    let mut batch = None;
+    for r in rows {
+        let there = {
+            let s = cx.g.regions();
+            store::resolve(s.slots, ObjRef::from_u32(r.a))
+                .and_then(|i| s.slots.get(usize::from(i)))
+                .is_some_and(|o| o.zone == gx_state::zone::battlefield(s.n))
+        };
+        let was = link_value(cx.g, r.a, link::TARGETED_TURN);
+        let now = was | 1 << (r.seat() & 7);
+        if !there || now == was {
+            continue;
+        }
+        let b = match batch {
+            Some(b) => b,
+            None => *batch.insert(cx.batch()?),
+        };
+        let ev = Event::new(K::LinkSet, b)
+            .with_a(r.a)
+            .with_b(u32::from(link::TARGETED_TURN) | u32::from(now) << 16);
+        cx.emit_with(&ev, &[])?;
+    }
+    Ok(())
 }
 
 /// The distinct objects `targets`, at most a run of them, became targets of spell

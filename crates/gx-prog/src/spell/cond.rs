@@ -23,13 +23,24 @@ pub const ECHO: u8 = 5;
 pub const KICKED: u8 = 6;
 /// The source's spell had its gift promised (CR 702.174b, 603.4).
 pub const GIFT_PROMISED: u8 = 7;
-/// Some opponent of the controller still in the game has more life than
-/// the controller (CR 603.4, 119.1).
+/// The controller's life against that of its opponents still in the game
+/// (CR 603.4, 119.1, 800.4a), as `value` says: [`AHEAD`] (some opponent has
+/// more), [`BEHIND`], [`NONE_AHEAD`] or [`NONE_LEVEL`].
 pub const OPP_MORE_LIFE: u8 = 8;
-/// Some opponent still in the game has more objects passing the filter
-/// than the controller, each count read with that seat as the filter's
-/// "you" (CR 603.4).
+/// The controller's number of objects passing the filter against that of its
+/// opponents still in the game, each count read with that seat as the
+/// filter's "you" (CR 603.4), as `value` says, like [`OPP_MORE_LIFE`].
 pub const OPP_MORE_COUNT: u8 = 9;
+/// The `value` of [`OPP_MORE_LIFE`] and [`OPP_MORE_COUNT`]: some opponent has more.
+pub const AHEAD: i16 = 0;
+/// Some opponent has less: "if you have more life than an opponent".
+pub const BEHIND: i16 = 1;
+/// No opponent has more: "if you have the most life or are tied for most life".
+/// True with no opponent left.
+pub const NONE_AHEAD: i16 = 2;
+/// No opponent has as many: "if you have more cards in hand than each opponent".
+/// True with no opponent left.
+pub const NONE_LEVEL: i16 = 3;
 /// The controller controls an object passing the filter whose property
 /// (`value`, a `filter::prop` code: power, toughness or mana value) is the
 /// greatest among all objects passing it, ties included (CR 603.4, 202.3).
@@ -84,6 +95,15 @@ pub const IN_WINDOW: i16 = 0x100;
 /// you're the monarch", tested when the event occurs; the routine tests
 /// it again on resolution with a `GET` of `filter::prop::MONARCH`.
 pub const MONARCH: u8 = 21;
+/// Whose monarchy a [`MONARCH`] row asks, in its `value`; its `cmp` 1 negates the row (CR 726.2).
+pub mod monarch {
+    /// The controller's.
+    pub const YOU: i16 = 0;
+    /// Some player's.
+    pub const ANY: i16 = 1;
+    /// That of some opponent of the controller.
+    pub const OPPONENT: i16 = 2;
+}
 /// A this-turn tally (the id in the filter slot, as [`TALLY_NTH`] carries
 /// it; with [`super::tally::EVERY_SEAT`] summed over every seat, else the
 /// controller's) compares by `cmp` with `value` (CR 603.4, 500.4): "if a
@@ -106,8 +126,12 @@ pub const ACTIVE: u8 = 24;
 pub const SPELL_TARGETS: u8 = 25;
 /// The [`SPELL_TARGETS`] row's `value` for "a spell that targets only a
 /// single ..." (CR 707.10d): the spell's targets are all one object, and it
-/// passes the filter. Any other value is "at least one target passes".
+/// passes the filter. Without this bit it is "at least one target passes".
 pub const ONLY_TARGET: i16 = 2;
+/// The [`SPELL_TARGETS`] row's `value` bit for an ability that says "those creatures" of the spell's
+/// targets (CR 603.2, 608.2c): its event group is the targets that pass the filter as it triggers, not
+/// the spell.
+pub const TARGETS_ARE_GROUP: i16 = 4;
 /// The source's spell, or the permanent it became, was cast for its
 /// alternative cost: the `facts` word's `ALT` is not 0 (CR 118.9,
 /// 702.74a, 603.4).
@@ -210,11 +234,16 @@ pub const CAST_X: u8 = 45;
 /// (CR 509.3a, 509.3d, 603.2): "whenever this creature blocks or becomes
 /// blocked by a white creature". `value` 0 reads the attacker (the row's own
 /// creature blocked), 1 the blocker (the row's own creature was blocked),
-/// [`PAIR_DAMAGE_SOURCE`] the source of the damage the row's own object was dealt.
+/// [`PAIR_DAMAGE_SOURCE`] the source of the damage the row's own object was dealt,
+/// [`PAIR_DAMAGE_RECIPIENT`] the object the row's own object dealt damage to. No other
+/// value is written; one the engine does not know reads no object and never holds.
 pub const BLOCK_PAIR_OTHER: u8 = 46;
 /// The [`BLOCK_PAIR_OTHER`] `value` of a damage row about its recipient: the
 /// other object of the pair is the source of the damage (CR 120.3, 603.2).
 pub const PAIR_DAMAGE_SOURCE: i16 = 2;
+/// The [`BLOCK_PAIR_OTHER`] `value` of a damage row about its source: the other
+/// object of the pair is the one dealt the damage (CR 120.3, 603.2).
+pub const PAIR_DAMAGE_RECIPIENT: i16 = 3;
 /// At least `value` (by `cmp`) creatures passing the filter were declared as
 /// attacking the defending player of the `DeclareAttacker` event, a seat or the
 /// controller of a planeswalker (CR 508.1b, 508.3b; never a battle, never one
@@ -269,6 +298,30 @@ pub const EVENT_DAMAGE_TO: u8 = 58;
 pub const EVENT_DAMAGE_BY: u8 = 59;
 /// The game is in the combat phase, from beginning of combat through end of combat (CR 506.1).
 pub const DURING_COMBAT: u8 = 60;
+/// The number of creatures in the controller's party (CR 700.8a) compares by `cmp` with
+/// `value`: "if you have a full party".
+pub const PARTY_SIZE: u8 = 64;
+/// The controller's devotion to the colours of the high byte of `value` (WUBRG from bit 0;
+/// CR 700.5) compares by `cmp` with its low byte.
+pub const DEVOTION: u8 = 65;
+/// The number of different mana values among the objects the filter names compares by `cmp`
+/// with `value` (CR 202.3, 603.4).
+pub const DISTINCT_MANA_VALUES: u8 = 61;
+/// The most objects the filter names that have one name compares by `cmp` with `value`
+/// (CR 201.2, 603.4).
+pub const ONE_NAME: u8 = 62;
+/// The most objects the filter names that have one creature type compares by `cmp` with
+/// `value` (CR 205.3m, 603.4).
+pub const ONE_CREATURE_TYPE: u8 = 63;
+/// The total toughness of the objects the filter names compares by `cmp` with `value`
+/// (CR 208.1, 603.4).
+pub const SUM_TOUGHNESS: u8 = 66;
+/// The number of colours among the objects the filter names compares by `cmp` with `value`
+/// (CR 105.2, 603.4).
+pub const DISTINCT_COLOURS: u8 = 67;
+/// The controller's life total less the one they started with compares by `cmp` with `value`
+/// (CR 103.4, 119.1, 603.4).
+pub const LIFE_OVER_START: u8 = 68;
 
 /// The kinds answered for a condition read outside a trigger, where no event
 /// stands: a cast's, a cast ban's, a player rule's and a replacement's
@@ -371,4 +424,12 @@ pub const ALL: &[(u8, &str)] = &[
     (EVENT_DAMAGE_TO, "EVENT_DAMAGE_TO"),
     (EVENT_DAMAGE_BY, "EVENT_DAMAGE_BY"),
     (DURING_COMBAT, "DURING_COMBAT"),
+    (PARTY_SIZE, "PARTY_SIZE"),
+    (DEVOTION, "DEVOTION"),
+    (DISTINCT_MANA_VALUES, "DISTINCT_MANA_VALUES"),
+    (ONE_NAME, "ONE_NAME"),
+    (ONE_CREATURE_TYPE, "ONE_CREATURE_TYPE"),
+    (SUM_TOUGHNESS, "SUM_TOUGHNESS"),
+    (DISTINCT_COLOURS, "DISTINCT_COLOURS"),
+    (LIFE_OVER_START, "LIFE_OVER_START"),
 ];

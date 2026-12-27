@@ -158,11 +158,8 @@ pub(super) fn trigger_row_with(
     let (mut this, rest) = this_of(objects);
     let rest = library::from_library(ev, rest);
     let filter = filter::compile_with(&rest, Site::TriggerSubject, st, filter::fills::TRIGGER)?;
-    worn_subject(&filter, ev)?;
-    goaded_subject(&filter, on, ev)?;
-    if filter.reads_paid_option() && on != On::Cast {
-        return Err(filter::KICKED_SITE.into());
-    }
+    subject_state(&filter, on, ev)?;
+    let other = other_object(ev, held, st)?;
     let once_ix = once_ix.filter(|_| limited);
     let mut c = routine_of(ev, body, st, (held, once_ix))?;
     check_routine(ev, &c, targets.len(), (batch || nth.is_some(), for_mana))?;
@@ -179,17 +176,14 @@ pub(super) fn trigger_row_with(
     let got = atkwith::cond(ev, (got, marks), this, st)?;
     let got = statetrig::cond(ev, blocked::cond(ev, got)?, st)?;
     let got = blocked::pair_cond(ev, pair_other, got, st)?;
-    let (cond, once) = targeting::cond(ev, got, st)?;
+    let (cond, once) = targeting::cond((ev, body), got, st)?;
     let cond = once_cond(cond, once_ix)?;
     let this = manatrig::finish(this | once, cond, (for_mana, ev))?;
     // CR 605.1b: a "sacrifice" row that could be a mana ability is marked as one.
     let this =
         this | manatrig::sacrifice_bit(ev, (batch, nth, held), &c, (this, cond, targets.len()));
     let (mut tally, divide) = (Box::new(c.tally), trigger_divide(body, modes, this)?);
-    std::iter::once(&cond)
-        .chain(&members)
-        .for_each(|c| tally.row(c));
-    expend_cap(on, &mut tally);
+    tally_rows(on, std::iter::once(&cond).chain(&members), &mut tally);
     Ok(TriggerRow {
         tally,
         on,
@@ -200,6 +194,7 @@ pub(super) fn trigger_row_with(
         adds: c.adds,
         words: c.words,
         regs: c.regs.max(targets.len() as u8).max(1),
+        picks: upto::picks(body, &targets, (modes, true))?,
         targets,
         cond,
         members,
@@ -212,17 +207,37 @@ pub(super) fn trigger_row_with(
         mode_history: routine::m1p::fight::mode_history(body)?,
         created: crate::replace::finish_ability(c.created, for_mana)?,
         created_filters: c.created_filters,
+        other,
+        permits: c.permits,
         copy_excepts: c.copy_excepts,
         copy_names: c.copy_names,
         watches: c.watches,
         count_read: c.count_read,
         divide,
         totals: upto::totals(body)?,
-        picks: upto::picks(body, modes)?,
         cant_be_countered: body.cant_be_countered,
         run_word: routine::ability_run_index(body)?,
         ..TriggerRow::default()
     })
+}
+
+/// The filter over the event's other object (side table `TRIGGER_OTHER`; CR 603.2): the
+/// spell or ability a permanent becomes the target of. A delayed trigger has no row there.
+fn other_object(
+    ev: &TriggerEvent,
+    held: bool,
+    st: &Subtypes,
+) -> Result<Option<gx_prog::filter::Filter>, Refusal> {
+    match ev {
+        TriggerEvent::BecomesTarget {
+            of: Filter::Any, ..
+        } => Ok(None),
+        TriggerEvent::BecomesTarget { .. } if held => {
+            Err("engine:event's other object in a delayed trigger".into())
+        }
+        TriggerEvent::BecomesTarget { of, .. } => filter::compile(of, Site::Other, st).map(Some),
+        _ => Ok(None),
+    }
 }
 
 /// The constant amount `body` divides among a triggered ability's targets
@@ -445,13 +460,15 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         // CR 701.21a, 603.10a: the sacrificer is the object's controller, as it
         // last existed.
         T::Sacrifices { players, objects } => (On::Sacrifice, seat_of(players)?, objects),
+        // CR 305.1: the player is the seat of the land's move.
+        T::PlaysLand { players, objects } => (On::PlaysLand, seat_of(players)?, objects),
         T::CreatesToken { players, objects } => (On::CreatesToken, seat_of(players)?, objects),
         // CR 603.10a, 404.1: the graveyard's owner is the row's seat relation;
         // the card is tested as it was in the graveyard.
         T::LeavesGraveyard { players, objects } => (On::LeaveGraveyard, seat_of(players)?, objects),
         // CR 603.2, 115.1: the targeted permanent is the event's subject and
         // `by` is the targeting spell or ability's controller, the row's seat.
-        T::BecomesTarget { objects, by } => (On::BecomesTarget, seat_of(by)?, objects),
+        T::BecomesTarget { objects, by, .. } => (On::BecomesTarget, seat_of(by)?, objects),
         // CR 700.13: the criminal is the `Act` row's seat; no object.
         T::CommitsCrime(p) => (On::CommitsCrime, seat_of(p)?, &ANY),
         // CR 700.14: the spender is the `Act` row's seat; no object.
@@ -519,9 +536,15 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
     })
 }
 
+/// The tallies the conditions `rows` of a trigger read, and those its event needs.
 /// CR 700.14, 700.17: an expend trigger needs the mana tally counted, to its
 /// threshold; a dilemma trigger needs the dilemmas counted.
-fn expend_cap(on: On, tally: &mut gx_prog::spell::tally::Clamp) {
+fn tally_rows<'a>(
+    on: On,
+    rows: impl Iterator<Item = &'a gx_prog::spell::Cond>,
+    tally: &mut gx_prog::spell::tally::Clamp,
+) {
+    rows.for_each(|c| tally.row(c));
     match on {
         On::Expend(n) => tally.compares(gx_prog::spell::tally::CAST_MANA, i32::from(n)),
         // CR 700.17: the dilemma is counted and heard only when the tally is read.
@@ -629,7 +652,7 @@ fn control_parts<'a>(
 /// CR 603.10a, 700.9, 122.1: a damage row reads its subject as it is or by last
 /// known information, which keeps neither its counters nor the attachment chain
 /// of a departed one: opening the trigger site to both must not let the row
-/// answer no. A combat-damage row on its source reads both live.
+/// answer no. A row on the recipient, and a combat-damage row on its source, read both live.
 ///
 /// No row's subject is tested against the colours of a set of permanents (CR 105.2): the
 /// engine does not read the set there, so the test would never hold.
@@ -640,15 +663,29 @@ fn worn_subject(filter: &gx_prog::filter::Filter, ev: &TriggerEvent) -> Result<(
     let TriggerEvent::Damage(x) = ev else {
         return Ok(());
     };
-    if filter.reads_worn() && !live_source(x) {
+    if filter.reads_worn() && !live_subject(x) {
         return Err("engine:attachment state of a gone object".into());
     }
     if filter.reads_family() {
         return Err("engine:keyword family of a gone object".into());
     }
     // "Modified" counts counters as part of the attachment test (CR 700.9).
-    if filter.reads_counters() && !live_source(x) {
+    if filter.reads_counters() && !live_subject(x) {
         return Err("engine:counter filter site".into());
+    }
+    Ok(())
+}
+
+/// What the filter over the row's subject may ask of it beside its characteristics (CR 603.10a, 702.33d).
+fn subject_state(
+    filter: &gx_prog::filter::Filter,
+    on: On,
+    ev: &TriggerEvent,
+) -> Result<(), Refusal> {
+    worn_subject(filter, ev)?;
+    goaded_subject(filter, on, ev)?;
+    if filter.reads_paid_option() && on != On::Cast {
+        return Err(filter::KICKED_SITE.into());
     }
     Ok(())
 }
@@ -678,6 +715,15 @@ fn live_source(x: &gx_ir::dmgtrig::DamageEvent) -> bool {
         && x.subject == gx_ir::dmgtrig::Subject::Source
         && crate::dmgtrig::row(x)
             .is_ok_and(|(_, seat, _)| seat & crate::dmgtrig::bits::ON_RECIPIENT == 0)
+}
+
+/// CR 120.1, 603.2, 704.3: damage is dealt to an object that is still on the
+/// battlefield, and the row is matched as the batch is dealt, before state-based
+/// actions: a row that tests the recipient reads it live, whatever dealt the damage.
+fn live_subject(x: &gx_ir::dmgtrig::DamageEvent) -> bool {
+    let on_recipient = crate::dmgtrig::row(x)
+        .is_ok_and(|(_, seat, _)| seat & crate::dmgtrig::bits::ON_RECIPIENT != 0);
+    on_recipient || live_source(x)
 }
 
 #[cfg(test)]
@@ -732,17 +778,15 @@ mod tests {
         if let TriggerEvent::Damage(r) = &mut on_recipient {
             r.recipients = Recipients::Objects(creature.clone());
         }
-        assert_eq!(worn_subject(&site(&worn), &on_recipient), refused);
+        // The damaged object is there as the damage is dealt (CR 120.1, 704.3).
+        assert_eq!(worn_subject(&site(&worn), &on_recipient), Ok(()));
         // Counters of a combat damage source are read live too (CR 122.1).
         assert_eq!(worn_subject(&site(&counted), &damage()), Ok(()));
         assert_eq!(
             worn_subject(&site(&counted), &noncombat),
             Err("engine:counter filter site".to_owned())
         );
-        assert_eq!(
-            worn_subject(&site(&counted), &on_recipient),
-            Err("engine:counter filter site".to_owned())
-        );
+        assert_eq!(worn_subject(&site(&counted), &on_recipient), Ok(()));
         let dies = TriggerEvent::Leaves(Filter::Any);
         assert_eq!(worn_subject(&site(&worn), &dies), Ok(()));
     }

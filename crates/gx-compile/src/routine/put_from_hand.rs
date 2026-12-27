@@ -153,9 +153,7 @@ pub(super) fn order_kept(
 /// player's hand or graveyard and `d` the top or bottom of a library, the
 /// cards arrived together and their owner orders them (CR 401.4). The read of
 /// the move is pointed at a set register the loop refills ([`order_kept`]),
-/// since the loop leaves only its last card in `s0`. The order is posed only
-/// when `s0` holds the move, `s1` is free and a register is free for the read;
-/// otherwise the move stays as it was.
+/// since the loop leaves only its last card in `s0` ([`order_moved_set`]).
 pub(super) fn order_moved(
     s: &ObjSet,
     d: Destination,
@@ -177,35 +175,58 @@ pub(super) fn order_moved(
         return Ok(());
     }
     let zone = if d == Destination::LibraryTop { 0 } else { 256 };
-    let in_s0 = t
-        .lines
-        .last()
-        .is_some_and(|l| l.starts_with("MOVE_SET s0,"));
     // Scenario mutant: the cards stay in the order they were collected in.
-    if !in_s0 || sacrifice::names_set(t, 1) || crate::toggle::on("library-set-no-order") {
+    if crate::toggle::on("library-set-no-order") {
         return Ok(());
     }
-    let Some(keep) = kept_apart(t) else {
+    let moved = t.lines.last().and_then(|l| l.strip_prefix("MOVE_SET s"));
+    let Some(reg) = moved.and_then(|l| l.split(',').next()?.parse().ok()) else {
         return Ok(());
     };
     let seat = player(owner, t)?;
     let r = t.reg()?;
-    order_kept(zone, (0, keep), &seat, r, c, t)?;
-    if let Some(k) = keep {
-        results::moved_to(t, 0, k);
-    }
-    Ok(())
+    order_moved_set(reg, (zone, 0), &seat, r, c, t)
 }
 
-/// A copy of the moved set `s0` for a later read of it, since ordering the cards leaves only
-/// the last in `s0`: `Some(None)` when nothing reads it, `None` when no register is free.
-fn kept_apart(t: &mut Text<'_>) -> Option<Option<u8>> {
-    if !results::has_set_in(t, 0) {
-        return Some(None);
+/// The owner's order choice (CR 401.4) over the cards a `MOVE_SET s{reg}` just put into a library.
+/// The loop works in `s0` and `s1`: what an earlier instruction left there is put aside and back, for
+/// a later one may read it (CR 608.2c). Ordering the cards makes each a new object (CR 400.7), so a
+/// later read of the move is pointed at a register the loop fills again.
+fn order_moved_set(
+    reg: u8,
+    (zone, cause): (u16, u8),
+    seat: &str,
+    k: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let aside = |t: &mut Text<'_>, i: u8| {
+        let to = (2..sacrifice::MAX_SET).find(|&i| i != reg && !sacrifice::names_set(t, i));
+        let to = to.ok_or("engine:choose cards beside a set register")?;
+        t.lines.push(format!("SET_OP s{to}, s{i}, #1"));
+        Ok::<u8, Refusal>(to)
+    };
+    let keep = match results::has_set_in(t, reg) {
+        true if reg < 2 => Some(aside(t, reg)?),
+        read => read.then_some(reg),
+    };
+    let mut parked = Vec::new();
+    for i in (0..2).filter(|&i| i != reg) {
+        if sacrifice::names_set(t, i) {
+            parked.push((i, aside(t, i)?));
+        }
     }
-    let k = (2..sacrifice::MAX_SET).find(|&i| !sacrifice::names_set(t, i))?;
-    t.lines.push(format!("SET_OP s{k}, s0, #1"));
-    Some(Some(k))
+    if reg != 0 {
+        t.lines.push(format!("SET_OP s0, s{reg}, #1"));
+    }
+    order_kept(zone, (cause, keep), seat, k, c, t)?;
+    for (i, from) in parked {
+        t.lines.push(format!("SET_OP s{i}, s{from}, #1"));
+    }
+    if let Some(kept) = keep {
+        results::moved_to(t, reg, kept);
+    }
+    Ok(())
 }
 
 /// Compiles `x`: its player picks cards of their own hand or graveyard and
@@ -574,11 +595,7 @@ fn finish_cards(
     super::linked::moved_kept(set_reg, zone, t)?;
     let order = order && !t.this_way.shuffled_next(&x.player);
     if order && !crate::toggle::on("chosen-library-no-order") {
-        let keep = kept_apart(t).ok_or("engine:choose cards beside a set register")?;
-        order_kept(zone, (cause, keep), order_seat, k, c, t)?;
-        if let Some(kept) = keep {
-            results::moved_to(t, 0, kept);
-        }
+        order_moved_set(set_reg, (zone, cause), order_seat, k, c, t)?;
     }
     Ok(())
 }

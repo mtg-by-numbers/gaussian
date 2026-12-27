@@ -53,18 +53,20 @@ pub(crate) fn holds_view_for<G: EmitStore + ?Sized>(
     );
     match c.kind {
         cond::NONE => true,
-        cond::COUNT => compare(tally(g, v, prog, &c.filter, &cx, false), c.cmp, c.value),
+        cond::COUNT => compare(tally(g, v, prog, &c.filter, &cx, None), c.cmp, c.value),
         cond::SOURCE => obj_matches((g, v, prog), (source, &c.filter, &cx), true),
         cond::ATTACHED => {
             attached != 0 && obj_matches((g, v, prog), (attached, &c.filter, &cx), false)
         }
-        cond::SUM_POWER_AT_LEAST => {
-            compare(tally(g, v, prog, &c.filter, &cx, true), c.cmp, c.value)
-        }
+        cond::SUM_POWER_AT_LEAST => compare(
+            tally(g, v, prog, &c.filter, &cx, Some(false)),
+            c.cmp,
+            c.value,
+        ),
         cond::LIFE => life(g, v, c, ctl, None),
         cond::LOWEST_LIFE => some_player::lowest_life(g, c),
         cond::OPPONENTS => compare(opponents(g, ctl), c.cmp, c.value),
-        cond::MONARCH => monarch_row(g, ctl),
+        cond::MONARCH => monarch_row(g, c, ctl),
         cond::CITYS_BLESSING => blessed_row(g, ctl),
         cond::RENOWNED => renowned_row(g, source, c),
         cond::DURING_COMBAT => super::during_combat(g),

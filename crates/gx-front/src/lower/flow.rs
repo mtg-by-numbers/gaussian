@@ -2,7 +2,7 @@
 //!
 //! An `If` instruction lowers to `Effect::If` (its condition, then its
 //! `then` and `otherwise` bodies, CR 608.2c), an `Optional` one whose
-//! decider is the ability's controller to `Effect::May` (608.2d), a `ChooseOne` of two lists to `Effect::ChooseOne` (608.2d), and a
+//! decider is the ability's controller to `Effect::May` (608.2d), a `ChooseOne` or `ChooseAction` to one choice of a list by the player it names (608.2d, 701.55a), and a
 //! triggered ability's intervening "if" to a leading `Effect::Intervening` (603.4). A trigger event with a condition (`EventSpec::Filtered`) lowers
 //! its event as any other and its condition to the same leading effect, wrapped in [`Cond::OnEvent`]: tested when the event occurs, never again
 //! on resolution (603.2). A condition is one of [`condition`]'s kinds;
@@ -18,7 +18,7 @@ use gx_ir::ability::{Step, TriggerEvent};
 use gx_ir::arith::{Expr, History};
 use gx_ir::casting::Pips;
 use gx_ir::effect::{Counter, Effect};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::flow::{Cond, DayNight};
 use gx_ir::value::{Cmp, Value as Num};
 use std::cell::{Cell, RefCell};
@@ -28,6 +28,7 @@ pub const KINDS: &[&str] = &[
     "Instruction::If",
     "Instruction::Optional",
     "Instruction::ChooseOne",
+    "Operation::ChooseAction",
     "Condition::Compare",
     "Condition::ObjectMatches",
     "Condition::Not",
@@ -55,7 +56,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "flow/24";
+pub const VERSION: &str = "flow/25";
 
 /// A source state "kicked", "bargained" (CR 702.166a), "alternative cost paid"
 /// (CR 702.137a) or "tribute wasn't paid" (CR 702.104b).
@@ -217,16 +218,88 @@ fn asked_later(steps: &mut Vec<Effect>) -> Option<Effect> {
     steps.pop()
 }
 
-/// A `ChooseOne` instruction's arguments `a` (CR 608.2d): the controller's
-/// choice of exactly two instruction lists, none offered from a set.
+/// A `ChooseOne` instruction's arguments `a` (CR 608.2d): one player's choice of an instruction
+/// list, none offered from a set. An empty list is the answer to do nothing.
 fn choose_one(a: &Value) -> Result<Effect, Refusal> {
-    if kind(field(a, "decider")) != Some("AbilityController") {
-        return Err(shape("choose one decider"));
-    }
+    let who = player_ref(field(a, "decider")).map_err(|_| shape("choose one decider"))?;
     match (field(a, "offered"), field(a, "options").arr()) {
-        (Value::Null, Some([x, y])) => Ok(Effect::ChooseOne(Box::new([effects(x)?, effects(y)?]))),
+        (Value::Null, Some(options)) => choice(
+            who,
+            options.iter().map(effects).collect::<Result<_, _>>()?,
+            false,
+        ),
         _ => Err(shape("choose one options")),
     }
+}
+
+/// A `ChooseAction` operation's arguments `a`: the same choice (CR 608.2d), or a villainous one
+/// (CR 701.55a), where an option is one program or several done in the order written.
+pub(super) fn choose_action(a: &Value) -> Result<Effect, Refusal> {
+    let PlayerSet::One(who) = super::filter::player_set(field(a, "actor"))? else {
+        return Err(shape("choose action players"));
+    };
+    let mut lists = Vec::new();
+    for option in field(a, "options").arr().unwrap_or(&[]) {
+        let programs = match kind(option) {
+            Some("Program") => std::slice::from_ref(option),
+            Some("List") => args(option).arr().unwrap_or(&[]),
+            _ => return Err(shape("choose action option")),
+        };
+        let mut steps = Vec::new();
+        for p in programs {
+            let ins = field(args(p), "instructions").arr().unwrap_or(&[]);
+            steps.extend(super::ability::instructions_at(ins, steps.len())?);
+        }
+        lists.push(steps);
+    }
+    choice(
+        who,
+        lists,
+        matches!(field(a, "villainous"), Value::Bool(true)),
+    )
+}
+
+/// `who` does one of `lists` (CR 608.2d). A player can't choose an option that is impossible, and
+/// nothing here tells which are, so all but the controller's choice of two is read only where each
+/// option can always be done; a villainous choice has no such bar (CR 701.55b).
+fn choice(
+    who: PlayerRef,
+    mut lists: Vec<Vec<Effect>>,
+    villainous: bool,
+) -> Result<Effect, Refusal> {
+    if !(2..=8).contains(&lists.len()) {
+        return Err(shape("choose one options"));
+    }
+    if who == PlayerRef::You && lists.len() == 2 {
+        let (y, x) = (
+            lists.pop().unwrap_or_default(),
+            lists.pop().unwrap_or_default(),
+        );
+        return Ok(Effect::ChooseOne(Box::new([x, y])));
+    }
+    if !villainous && !lists.iter().flatten().all(always_possible) {
+        return Err(shape("choice of an option that can be impossible"));
+    }
+    Ok(match who {
+        PlayerRef::You => Effect::ChooseAmong(lists),
+        who => Effect::ChooseAmongBy(who, lists),
+    })
+}
+
+/// Whether doing `e` never depends on what a player has: a counter put, an object moved, a token
+/// made, an effect begun, a card drawn (CR 608.2d names drawing from an empty library) or life
+/// changed.
+fn always_possible(e: &Effect) -> bool {
+    matches!(
+        e,
+        Effect::AddCounters { .. }
+            | Effect::Move(..)
+            | Effect::CreateTokens(_)
+            | Effect::Continuous(_)
+            | Effect::Draw(..)
+            | Effect::GainLife(..)
+            | Effect::LoseLife(..)
+    )
 }
 
 /// An `If` instruction's arguments `a` (CR 608.2c).
@@ -498,6 +571,7 @@ fn tests_source(e: &Effect) -> bool {
             Cond::DefenderHasMostLife | Cond::DefenderCount(..) => false,
             Cond::Not(x) => cond(x),
             Cond::All(v) | Cond::Any(v) => v.iter().any(cond),
+            Cond::SomePlayer(x) => cond(&x.cond),
         }
     }
     match e {
@@ -510,7 +584,9 @@ fn tests_source(e: &Effect) -> bool {
             v.iter().any(tests_source)
         }
         Effect::ChooseOne(a) => a.iter().flatten().any(tests_source),
-        Effect::ChooseAmong(a) | Effect::ChooseSubset(a) => a.iter().flatten().any(tests_source),
+        Effect::ChooseAmong(a) | Effect::ChooseSubset(a) | Effect::ChooseAmongBy(_, a) => {
+            a.iter().flatten().any(tests_source)
+        }
         Effect::Intervening(c) => cond(c),
         Effect::Modal(m) => m.modes.iter().any(|(_, v)| v.iter().any(tests_source)),
         Effect::ModalPick(p) => p
@@ -612,7 +688,7 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
         // CR 603.4: an opponent has more life, or controls more, than you.
         Some("ExistsPlayer") if super::filter::your_team(field(a, "players")) => {
             let (whole, b) = (field(a, "condition"), field(a, "binding").int());
-            let you = b.map(|b| super::lanes::m1_l17::unbound(whole, b));
+            let you = b.map(|b| super::players::who::unbound(whole, b));
             let you = you.ok_or_else(|| shape("your team"))?;
             let since = crate::fields::mark();
             let read = condition(&you)?;
@@ -620,7 +696,7 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
             read
         }
         Some("ExistsPlayer") => {
-            return super::lanes::m1_l17::condition(c)
+            return super::players::who::condition(c)
                 .unwrap_or_else(|| Err("Condition::ExistsPlayer".to_owned()));
         }
         // CR 726.2: "if you're the monarch", else today's refusal.
@@ -657,7 +733,7 @@ fn player_state(a: &Value) -> Result<Cond, Refusal> {
         )
     };
     match (p, field(a, "state").str()) {
-        (PlayerRef::You, Some("Monarch")) => Ok(Cond::Monarch(PlayerRef::You)),
+        (p, Some("Monarch")) => Ok(Cond::Monarch(p)),
         (PlayerRef::You, Some("CitysBlessing")) => {
             // CR 702.131c, 702.131d: the designation, not a count of permanents.
             Ok(if toggle::on("blessing-read-as-monarch") {
@@ -712,18 +788,13 @@ fn player_state(a: &Value) -> Result<Cond, Refusal> {
 /// Lowers the "you control N or more X" reading `v` (CR 109.5), or "a player who controls".
 fn controls_cond(v: &Controls<'_>) -> Result<Cond, Refusal> {
     // CR 603.4, 202.3: the highest of a set, ties included.
-    if let Some(r) = super::lanes::m1_l17::controls_extreme(v) {
+    if let Some(r) = super::players::who::controls_extreme(v) {
         return r;
     }
-    // CR 109.5, 608.2c: you, or the player of the loop the condition is asked in.
-    let whose = match kind(v.player) {
-        Some("AbilityController") => Relation::You,
-        Some("Bound") => match super::filter::player_ref(v.player)? {
-            PlayerRef::Bound(k) => Relation::Bound(k),
-            _ => return Err(shape("controls player")),
-        },
-        _ => return Err(shape("controls player")),
-    };
+    // CR 109.5, 608.2c, 506.2, 603.2: you, the player of the loop the condition is asked in, the
+    // source's defending player, or the player the event names.
+    let whose =
+        super::filter::relation_of_player(v.player).ok_or_else(|| shape("controls player"))?;
     let n = i32::try_from(v.minimum).map_err(|_| shape("controls minimum"))?;
     let f = and(
         and(Filter::Permanent, filter(v.filter)?),

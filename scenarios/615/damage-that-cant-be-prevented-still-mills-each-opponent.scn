@@ -1,0 +1,32 @@
+# Oracle id 2e3ec514 prevents the damage its controller deals to an opponent, and each opponent mills
+# "that many" cards. The damage can't be prevented: it is dealt, and each still mills (CR 615.12).
+scenario damage-that-cant-be-prevented-still-mills-each-opponent
+cites 615.12 615.5 701.17a
+source cr-rule 615.12
+seats 4
+format commander
+tag replace damage mill oracle multiplayer
+engine-only "the damage is an op from a real creature: no cast takes part in what the damage meets"
+def "Card A" oracle 2e3ec514-fc9e-4964-a493-2a6cc9e63630
+def "Card D" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+
+[setup]
+card p1 battlefield "Card A"
+card p1 battlefield "Card D" as @drake
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE_UNPREVENTABLE @drake p3 2
+
+[expect]
+life p3 38
+life p2 40
+count p2 graveyard 2
+count p3 graveyard 2
+count p4 graveyard 2
+count p1 graveyard 0

@@ -1,8 +1,9 @@
 //! `gx-core::exec` countering a spell or an ability (CR 701.6a, 101.2):
-//! `COUNTER obj`.
+//! `COUNTER obj, zone`.
 //!
-//! A countered spell goes to its owner's graveyard (or to exile when it was
-//! cast with flashback, CR 701.6a, 702.34a); a countered ability leaves the
+//! A countered spell goes to its owner's graveyard, or where the effect says
+//! instead (CR 614.6), or to exile when it was cast with flashback, whatever the
+//! effect says (CR 701.6a, 702.34a); a countered ability leaves the
 //! stack and ceases to exist. Only an object on the stack is countered, so
 //! anything else does nothing.
 //!
@@ -22,14 +23,35 @@ use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::{Buffer, Source};
 
-use super::{Exec, ExecError, live};
+use super::codes::{position, zone_of};
+use super::{Exec, ExecError, live, zone_code};
+use gx_prog::op::{Arg, Opcode};
 
-/// The zone a countered spell in slot `s` goes to: its owner's graveyard
-/// (CR 701.6a, 701.6b).
-fn countered_to(s: &Slot, n: usize) -> u8 {
+/// The zone and place a countered spell in slot `s` goes to by the operand `to`: its owner's
+/// graveyard with none (CR 701.6a, 701.6b), else the owner's hand or library, or exile (CR
+/// 614.6). `None` for another zone.
+fn countered_to(s: &Slot, n: usize, to: Arg) -> Option<(u8, Pos)> {
+    // Engine point (CR 614.6): wrong, a countered spell goes to the graveyard whatever is said.
+    let yard = gx_state::mutant::on("countered-spell-always-to-graveyard");
+    if let Arg::Imm(zop) = to
+        && !yard
+    {
+        let (code, at) = (zop as u8, (zop >> 8) as u8);
+        let pos = match at {
+            position::TOP => Pos::Top,
+            position::BOTTOM => Pos::Bottom,
+            _ => return None,
+        };
+        let fits = matches!(
+            code,
+            zone_code::HAND | zone_code::LIBRARY | zone_code::EXILE
+        );
+        let to = zone_of(code, usize::from(s.owner()), n).filter(|_| fits)?;
+        return Some((to, pos));
+    }
     // Engine point (CR 701.6a): wrong, a countered spell is exiled.
     if gx_state::mutant::on("countered-to-exile") {
-        return zone::exile(n);
+        return Some((zone::exile(n), Pos::Top));
     }
     // Engine point (CR 701.6b): wrong, it goes to its controller's graveyard.
     let seat = if gx_state::mutant::on("counter-to-controllers-yard") {
@@ -37,13 +59,13 @@ fn countered_to(s: &Slot, n: usize) -> u8 {
     } else {
         s.owner()
     };
-    zone::graveyard(usize::from(seat))
+    Some((zone::graveyard(usize::from(seat)), Pos::Top))
 }
 
 impl Exec<'_> {
     /// Runs `COUNTER` of the object `v` names (CR 701.6a, 113.7, 702.34a): a
-    /// countered spell goes to its owner's graveyard (or exile if cast with
-    /// flashback); a countered ability leaves the stack and ceases to exist.
+    /// countered spell goes to its owner's graveyard or the zone `to` names (or
+    /// exile if cast with flashback); a countered ability leaves the stack and ceases to exist.
     pub(super) fn counter_op<
         J: Journal,
         L: FullLog + ?Sized,
@@ -55,7 +77,7 @@ impl Exec<'_> {
         d: &mut G::Derived,
         log: &mut L,
         chance: &mut C,
-        (v, a): (u32, gx_prog::op::Arg),
+        (v, a, to): (u32, Arg, Arg),
         pc: u16,
     ) -> Result<(), ExecError>
     where
@@ -67,12 +89,14 @@ impl Exec<'_> {
         let n = g.regions().n;
         let Some((inc, zn, dest, ability, card, face, routine)) =
             g.regions().slots.get(si).map(|s| {
-                let to = crate::control::cast::origin::leave_to_slot(s, n)
-                    .unwrap_or_else(|| countered_to(s, n));
+                let dest = match crate::control::cast::origin::leave_to_slot(s, n) {
+                    Some(z) => Some((z, Pos::Top)),
+                    None => countered_to(s, n, to),
+                };
                 (
                     s.incarnation,
                     s.zone,
-                    to,
+                    dest,
                     s.stack_source != 0,
                     s.card,
                     s.face,
@@ -134,8 +158,10 @@ impl Exec<'_> {
                 )?;
             }
         } else {
+            let op = Opcode::Counter;
+            let (to, pos) = dest.ok_or(ExecError::Operand { pc, op })?;
             self.stage(
-                Event::zone_move(0, obj.to_u32(), pack_dest(dest, Pos::Top), Cause::Counter),
+                Event::zone_move(0, obj.to_u32(), pack_dest(to, pos), Cause::Counter),
                 pc,
             )?;
             self.moved_via::<J, L, G, C>(g, d, log, (a, obj), (pc, chance))?;

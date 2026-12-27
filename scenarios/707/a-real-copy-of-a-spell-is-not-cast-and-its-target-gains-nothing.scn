@@ -1,0 +1,56 @@
+# A copy of a spell is not cast (CR 707.10), so the creature the copy alone
+# targets is none of "those creatures" (CR 603.2).
+scenario a-real-copy-of-a-spell-is-not-cast-and-its-target-gains-nothing
+cites 707.10 707.10c
+source cr-rule 707.10
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card A" oracle 06e9287b-56d4-443e-97ba-b5dcdc4fa989
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Card D" oracle a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca
+
+[setup]
+card p1 battlefield "Card A" as @caster
+card p2 battlefield "Card B" as @first
+card p2 battlefield "Card B" as @second
+card p1 hand "Card C" as @spell
+card p1 hand "Card D" as @copy
+mana p1 {G}{R}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 choose target @first
+p1 cast @copy target @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @second
+
+[expect]
+stack 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+has-keyword @first flying
+not-keyword @second flying
+power @first 5
+power @second 5

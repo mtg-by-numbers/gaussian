@@ -13,7 +13,6 @@ fn-complexity	gx-client	crates/gx-client/src/bin/gx-play.rs	run
 fn-complexity	gx-compile	crates/gx-compile/src/case.rs	compile_case
 fn-complexity	gx-compile	crates/gx-compile/src/filter.rs	build
 fn-complexity	gx-compile	crates/gx-compile/src/layout/abilities.rs	abilities
-fn-complexity	gx-compile	crates/gx-compile/src/layout/kicked.rs	walk_kicked_targets
 fn-complexity	gx-compile	crates/gx-compile/src/routine/dest.rs	shuffled
 fn-complexity	gx-compile	crates/gx-compile/src/routine/flow.rs	line
 fn-complexity	gx-compile	crates/gx-compile/src/routine/guards.rs	split_clauses
@@ -73,8 +72,6 @@ fn-complexity	gx-front	crates/gx-front/src/lower/ability/unions.rs	expand
 fn-complexity	gx-front	crates/gx-front/src/lower/dedup.rs	push_ability
 fn-complexity	gx-front	crates/gx-front/src/lower/flow.rs	object_matches
 fn-complexity	gx-front	crates/gx-front/src/lower/lanes/m1_t15.rs	matched
-fn-complexity	gx-front	crates/gx-front/src/lower/lanes/m1p_permit.rs	top
-fn-complexity	gx-front	crates/gx-front/src/lower/lanes/m1p_reveal.rs	exile_chain
 fn-complexity	gx-front	crates/gx-front/src/lower/modal.rs	lower
 fn-complexity	gx-front	crates/gx-front/src/lower/tokens.rs	keyword_actions
 fn-complexity	gx-infer	crates/gx-infer/src/attn/model.rs	Attn::cross_attend
@@ -167,7 +164,6 @@ fn-length	gx-core	crates/gx-core/src/exec/library/scry.rs	Exec::scry_step
 fn-length	gx-core	crates/gx-core/src/exec/pay.rs	Exec::pay_step
 fn-length	gx-core	crates/gx-core/src/exec/route.rs	Exec::family_step
 fn-length	gx-core	crates/gx-core/src/exec/sets/cast.rs	Exec::cast
-fn-length	gx-core	crates/gx-core/src/trigger/cond.rs	holds
 fn-length	gx-core	crates/gx-core/src/trigger/inherent.rs	combat_damage
 fn-length	gx-core	crates/gx-core/src/trigger/inherent.rs	resolve_effect
 fn-length	gx-core	crates/gx-core/src/trigger/program.rs	event_ok
@@ -175,7 +171,6 @@ fn-length	gx-encode	crates/gx-encode/src/kit/decode.rs	decodes
 fn-length	gx-encode	crates/gx-encode/src/rows/v2.rs	<Rows2 as SeatEncoder>::encode
 fn-length	gx-encode	crates/gx-encode/src/rows/v3.rs	write_option_v3
 fn-length	gx-encode	crates/gx-encode/src/view/act.rs	SeatView::act
-fn-length	gx-front	crates/gx-front/src/lower/ability/event.rs	trigger_event
 fn-length	gx-front	crates/gx-front/src/lower/mech.rs	mechanic
 fn-length	gx-front	crates/gx-front/src/lower/tokens.rs	keyword_actions
 fn-length	gx-infer	crates/gx-infer/src/mlp/view.rs	Mlp::eval_view_impl

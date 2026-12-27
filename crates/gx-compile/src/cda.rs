@@ -341,6 +341,7 @@ const fn layer4_kind(op: Op) -> Layer4Kind {
         | Op::SeatStatic(_)
         | Op::SetBasePtCount(_, _)
         | Op::SetPtLinked(_)
+        | Op::GrantActivatedOf(_)
         | Op::RingBearer(_)
         | Op::Suspect(_) => Layer4Kind::Other,
     }

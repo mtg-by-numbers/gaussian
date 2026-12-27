@@ -500,6 +500,10 @@ impl Exec<'_> {
                     .get(i)
                     .map(|f| u32::from(f.dungeons_done))
             }),
+            // CR 103.4, 119.1: the life total it started with.
+            prop::START_LIFE => s
+                .and_then(|i| gx_view::derive::start_life(g.regions().seat_facts, i))
+                .map(|n| n as u32),
             prop::DAY_NIGHT => s.map(|_| u32::from(g.regions().header.day_night)), // CR 732.1
             prop::SPELLS_PREV_MAX => s.map(|_| u32::from(g.regions().header.spells_prev_max)), // CR 603.4
             _ => s.and_then(|i| g.regions().seats.get(i).map(|x| u32::from(x.speed >= 4))),

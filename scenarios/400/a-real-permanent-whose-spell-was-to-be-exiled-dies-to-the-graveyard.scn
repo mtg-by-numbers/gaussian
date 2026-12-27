@@ -1,0 +1,70 @@
+# A real creature (Oracle id 2ad77eb7-9466-432f-87b4-e80e4b66e143) lets its controller cast an artifact
+# card from their graveyard, exiled if that spell would be put into the graveyard. The spell becomes a
+# permanent, a new object (CR 400.7, 608.3a): what was said of the spell is not said of it, so it goes
+# to the graveyard when it is destroyed.
+scenario a-real-permanent-whose-spell-was-to-be-exiled-dies-to-the-graveyard
+cites 400.7
+source cr-rule 400.7
+seats 2
+format duel
+tag cast replace zone oracle
+def "Tycoon" oracle 2ad77eb7-9466-432f-87b4-e80e4b66e143
+def "Kite" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+def "Thin Blade Spell" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 hand "Tycoon" as @src
+card p1 hand "Thin Blade Spell" as @stab
+card p1 graveyard "Kite" as @spell
+mana p1 {5}{U}{B}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @src
+p1 pass
+p2 pass
+p1 choose target @spell
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @spell
+offered choose done
+
+[actions]
+p1 choose @spell
+
+[expect]
+zone @spell stack
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @spell battlefield
+
+[actions]
+p1 cast @stab target @spell
+p1 pass
+p2 pass
+
+[expect]
+zone @spell graveyard
+count p1 exile 0
+
+# Back on the battlefield, exiled and returned, it still goes to the graveyard.
+[actions]
+p1 op MOVE @spell battlefield
+p1 op EXILE @spell
+p1 op MOVE @spell battlefield
+p1 op DESTROY @spell
+
+[expect]
+zone @spell graveyard
+count p1 exile 0

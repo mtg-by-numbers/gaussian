@@ -1,0 +1,46 @@
+# A payment as the trigger resolves doubles the power of a target (Oracle id
+# aba04455-c13f-48f7-9674-56803b39a42b) takes a 2/10 with -3/-0 from -1 to -2 (CR 701.10c).
+scenario a-real-paid-trigger-doubles-a-targets-power-below-zero
+cites 611.2c 603.1
+source cr-rule 611.2c
+seats 4
+format commander
+tag layers oracle multiplayer
+def "Stand-in Stalker" oracle aba04455-c13f-48f7-9674-56803b39a42b
+def "Stand-in Weight" oracle 0006faf6-7a61-426c-9034-579f2cfcfa83
+def "Stand-in Old Oak" oracle 2764741c-1f3e-459a-a487-54cbac2c84a6
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Stalker" as @n
+card p1 battlefield "Stand-in Old Oak" as @o
+card p1 battlefield "Stand-in Weight" attached @o
+card p1 battlefield "Stand-in Wood" as @l0
+card p1 battlefield "Stand-in Wood" as @l1
+card p1 battlefield "Stand-in Wood" as @l2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @o
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose 1
+p1 activate @l0
+p1 activate @l1
+p1 activate @l2
+
+[expect]
+power @o -2
+toughness @o 10

@@ -326,12 +326,12 @@ impl Walk<'_, '_> {
     }
 
     /// [`Self::count_yards`] with `pass` deciding each typed candidate.
-    fn count_yards_if(
+    pub(in crate::chars) fn count_yards_if(
         &self,
         types_any: u16,
         rel: u8,
         ctl: u8,
-        pass: impl Fn(&ChEntry, usize) -> bool,
+        mut pass: impl FnMut(&ChEntry, usize) -> bool,
     ) -> i32 {
         let mut n = 0i32;
         for seat in 0..self.f.n {

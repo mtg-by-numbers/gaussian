@@ -199,7 +199,9 @@ impl<G: Layout> Game<G> {
                 Some(Arg::Int(v)) => (OpArg::None, Some(int32(*v, name)? as u32)),
                 other => return Err(bad("value", other)),
             },
-            Slot::Zone => match args.next() {
+            // A zone word or none: where the rules put the object (CR 701.6a).
+            Slot::ZoneOr if args.peek().is_none() => (OpArg::None, None),
+            Slot::Zone | Slot::ZoneOr => match args.next() {
                 Some(Arg::Word(w)) => match dsl::Zone::parse(w) {
                     Some(z) => (OpArg::Imm(gop::zone_operand(code_of(z), 0)), None),
                     None => return Err(bad("zone", Some(&Arg::Word(w.clone())))),

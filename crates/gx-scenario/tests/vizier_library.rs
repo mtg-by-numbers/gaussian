@@ -32,6 +32,10 @@ const LOOK_FOUR_GRAVE: &str = "a6f0dcbc-ca45-4ae8-961e-e42ef8d8a975";
 /// A sorcery: look at the top five cards, two go to the hand and the rest go
 /// on the bottom in any order.
 const LOOK_FIVE_BOTTOM: &str = "2251e34e-4ce8-4452-9dc6-d8cce8583996";
+/// A sorcery: a player's chosen artifact cards go from their graveyard to the
+/// top of their library in any order.
+const RESTORE: &str = "24a78116-d5e0-4e30-b192-d8bffe347a0c";
+const ARTIFACT: &str = "17dbbca3-ac1c-4d4e-9618-3e66ac3ccd24";
 /// Three more distinct cards, for a library of four.
 const LAND_A: &str = "56719f6a-1a6c-4c0a-8d21-18f7d7350b68";
 const LAND_B: &str = "60ba93eb-39e6-4af2-9c66-cd38f72daff2";
@@ -200,4 +204,30 @@ fn a_list_put_back_changes_the_library_once() {
         "{out}"
     );
     assert!(out.contains("A.library.identity_epoch = 1;"), "{out}");
+}
+
+#[test]
+fn a_loop_may_name_every_card() {
+    if !have_release() {
+        return;
+    }
+    // CR 608.2c, 101.1: the text gives the order to the caster, who answers for each card, the
+    // last one included; the first named is the top card.
+    let state = format!(
+        "card oracle \"{ARTIFACT}\" as $first {{ owner = B; zone = B.graveyard; }}\n\
+         card oracle \"{ARTIFACT}\" as $second {{ owner = B; zone = B.graveyard; }}\n\
+         card oracle \"{BEAR}\" as $under {{ owner = B; zone = B.library; }}\n"
+    );
+    let (code, out) = run_with(
+        &state,
+        &[],
+        RESTORE,
+        "A cast $look choosing {\ntarget_group 1 = [B];\ntarget_group 2 = [$first, $second];\n};\n\
+         A choose for $look choice 0 = $second;\nA choose for $look choice 0 = $first;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    assert!(
+        out.contains("B.library.objects = [$under, $first, $second];"),
+        "{out}"
+    );
 }

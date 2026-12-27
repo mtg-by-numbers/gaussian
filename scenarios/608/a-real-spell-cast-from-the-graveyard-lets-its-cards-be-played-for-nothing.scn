@@ -1,0 +1,42 @@
+# CR 118.9, 702.34a, 611.2a: cast for flashback, the spell gives both permissions: the cards may be
+# played for their cost or for nothing. The creature is then cast for nothing.
+scenario a-real-spell-cast-from-the-graveyard-lets-its-cards-be-played-for-nothing
+cites 608.3a
+source cr-rule 608.3a
+seats 4
+format commander
+tag spell exile cast oracle multiplayer
+def "Stand-in Ravings" oracle 915aa871-4c5e-4799-9a07-d7b855df4e7a
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 graveyard "Stand-in Ravings" as @spell
+card p1 library "Moss Bear" as @bear
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+mana p1 {R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{G}{G}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell as flashback
+p1 pass-to p1 empty
+
+[expect]
+zone @bear exile
+castable-impulse @bear
+castable-as @bear plotted
+
+[actions]
+p1 cast @bear as plotted
+
+[expect]
+zone @bear stack
+
+[actions]
+p1 pass-to p1 empty
+
+[expect]
+zone @bear battlefield

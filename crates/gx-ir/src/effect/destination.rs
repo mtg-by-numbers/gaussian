@@ -45,4 +45,7 @@ pub enum Destination {
     // #5152 (D-LABEL append)
     /// Its owner's library, on the bottom in a random order (CR 401.4, 400.3).
     LibraryBottomRandom,
+    /// Its owner's library, on top, several in the order the ability's controller picks: the text
+    /// gives the order to them, where [`Destination::LibraryTop`] leaves it to the owner (CR 401.4, 101.1).
+    LibraryTopYourOrder,
 }

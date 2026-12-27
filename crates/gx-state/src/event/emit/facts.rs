@@ -179,6 +179,8 @@ impl<B: MarkOps> Regions<'_, B> {
         } else {
             CARRY_MASK
         };
+        // CR 400.7, 608.3: what happens to the spell is not said of the permanent it becomes.
+        let keep = keep & !reg::INTO_EXILE.mask();
         let new = (if carries { old & keep } else { 0 }) | enter | door | monstrous_kept(old);
         if new == old {
             return Ok(None);
@@ -220,7 +222,8 @@ impl<B: MarkOps> Regions<'_, B> {
 }
 
 /// Rollback of one `FACTS` record (marks' restore): a slot's facts word, or
-/// bytes of a seat's facts record. Sets `DESIGNATION` dirty on the slot or seat.
+/// bytes of a seat's facts record. Sets `DESIGNATION` dirty on the slot or seat
+/// (`SEAT_COUNTERS` for experience counters).
 pub(super) fn restore<B>(
     r: &mut Regions<'_, B>,
     d: &mut DerivedRegions<'_>,
@@ -239,7 +242,17 @@ pub(super) fn restore<B>(
         };
         dst.copy_from_slice(p);
         *rec = reg::seat_facts_from_bytes(&img);
-        d.set_dirty_seat(s, facet::DESIGNATION);
+        // Experience counters are written as counters (CR 122.1).
+        let counted =
+            reg::seat_entry(reg::id::EXPERIENCE).is_some_and(|e| usize::from(e.offset) == off);
+        d.set_dirty_seat(
+            s,
+            if counted {
+                facet::SEAT_COUNTERS
+            } else {
+                facet::DESIGNATION
+            },
+        );
         return true;
     }
     let t = usize::from(target);

@@ -169,6 +169,12 @@ fn mine(kind_of_cond: u8, theirs: [u16; 3]) -> usize {
     casts(kind_of_cond, n, 0, L, 2, cmp::GE)
 }
 
+/// The casts with the warden under the caster's control and a condition that compares its
+/// controller's creatures, the first number, with each opponent's in the way `form` says.
+fn standing(form: i16, creatures: [u16; 4]) -> usize {
+    casts(cond::OPP_MORE_COUNT, creatures, 0, L, form, 0)
+}
+
 /// The warden's controller is not the active player; the active player is one of its opponents.
 #[test]
 fn the_wardens_controller_is_another_seat() {
@@ -217,6 +223,21 @@ fn a_ban_that_counts_one_opponents_creatures_binds_while_one_has_enough() {
 /// controller has none here.
 #[test]
 fn a_ban_that_asks_who_has_more_is_answered() {
-    assert_eq!(mine(cond::OPP_MORE_COUNT, [0, 0, 0]), 1);
-    assert_eq!(mine(cond::OPP_MORE_COUNT, [0, 0, 1]), 0);
+    assert_eq!(standing(cond::AHEAD, [0, 0, 0, 0]), 1);
+    assert_eq!(standing(cond::AHEAD, [0, 0, 0, 1]), 0);
+}
+
+/// CR 101.2, 102.2: the other three forms, each with one opponent apart from the rest. A ban whose
+/// condition holds leaves no cast.
+#[test]
+fn a_ban_that_asks_how_its_controller_stands_is_answered_in_every_form() {
+    // "you control more creatures than an opponent"
+    assert_eq!(standing(cond::BEHIND, [1, 1, 1, 1]), 1);
+    assert_eq!(standing(cond::BEHIND, [1, 2, 0, 2]), 0);
+    // "you control the most creatures or are tied for the most"
+    assert_eq!(standing(cond::NONE_AHEAD, [1, 0, 0, 2]), 1);
+    assert_eq!(standing(cond::NONE_AHEAD, [1, 0, 0, 1]), 0);
+    // "you control more creatures than each opponent"
+    assert_eq!(standing(cond::NONE_LEVEL, [1, 0, 0, 1]), 1);
+    assert_eq!(standing(cond::NONE_LEVEL, [1, 0, 0, 0]), 0);
 }

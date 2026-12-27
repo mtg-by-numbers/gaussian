@@ -156,9 +156,10 @@ pub fn unfilled(f: &gx_prog::filter::Filter) -> Option<&'static str> {
             atom::SEAT_OFFSET | atom::DEFENDING_PLAYER | atom::EVENT_PLAYER | atom::PROTECTOR => {
                 "a named player"
             }
-            atom::TARGET_REF | atom::OWNER_TARGET_PLAYER | atom::CONTROLLER_TARGET_PLAYER => {
-                "a target"
-            }
+            atom::ALIKE
+            | atom::TARGET_REF
+            | atom::OWNER_TARGET_PLAYER
+            | atom::CONTROLLER_TARGET_PLAYER => "a target",
             _ => "another fact",
         })
     })
@@ -335,7 +336,21 @@ pub const SITES: &[Row] = &[
         name: "trigger condition",
         site: Site::Other,
         fills: fills::COND,
-        facts: &[Defender, Chosen, Operands],
+        facts: &[Defender, Defending, Chosen, Operands, Counters],
+    },
+    // The same count for a permanent that enters (`act::entering`).
+    Row {
+        name: "entry condition",
+        site: Site::Other,
+        fills: fills::ENTRY_COND,
+        facts: &[Counters],
+    },
+    // What an "as long as you control" gate counts (`chars::scope::count_gate`).
+    Row {
+        name: "gate",
+        site: Site::Static,
+        fills: fills::GATE,
+        facts: &[Counters],
     },
     // The potential scan skips an activation filter that reads a choice.
     Row {

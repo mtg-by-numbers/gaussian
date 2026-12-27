@@ -175,7 +175,8 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     ex.sets = has_tail(f).then_some(f.at + FrameResolve::SIZE as u16);
     // CR 603.3c, 700.2a: `Opcode::Mode` reads this object's chosen mode.
     ex.stack_obj = o.to_u32();
-    ex.explicit_routine = splice::routine(prog, (fused, fl, routine), spell, si.is_none());
+    // A spell's text goes on after the spell itself has left the stack (CR 608.2m).
+    ex.explicit_routine = splice::routine(prog, (fused, fl, routine), spell, !ability);
     // CR 701.27g, 701.28f (ability timestamp) and CR 603.2c (batch event group).
     if let Some(si) = si.filter(|_| ability)
         && let Some(s) = cx.g.regions().slots.get(si)
@@ -496,6 +497,14 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             cx.set(at + reg_at(i), 4, u64::from(v))?;
         }
     }
+    if dead != 0 && live_mask != 0 {
+        cast::shared::recheck_resolve(
+            cx,
+            spell.targets,
+            &t,
+            (&mut live_mask, &mut dead, &mut live),
+        )?;
+    }
     cast::candidates::total::recheck_resolve(
         cx,
         (o, spell.routine),
@@ -671,6 +680,15 @@ pub(crate) fn suspend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         cx.set_pc(f.at, pc)?;
     }
     Ok(Flow::Continue)
+}
+
+/// Whether the `CAST` that waits in the `Resolve` frame at `at` exiles its spell instead of letting
+/// it be put into a graveyard (`cast_flag::INTO_EXILE`, CR 614.1a).
+pub(in crate::control) fn exiles<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+) -> bool {
+    cx.read(usize::from(at) + AUX, 4) as u32 & crate::exec::cast_flag::EXILES != 0
 }
 
 /// Writes `v` into register `reg` of the `Resolve` frame at `at` (a

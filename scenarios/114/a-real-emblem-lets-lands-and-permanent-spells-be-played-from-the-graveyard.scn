@@ -1,0 +1,56 @@
+# An emblem whose ability lets its owner play lands and cast permanent spells from their graveyard (CR
+# 114.4, 601.3, 305.1). Four seats. The emblem works from the command zone after the planeswalker that
+# made it is gone; it covers a permanent spell and a land, not an instant, and no other seat's cards.
+scenario a-real-emblem-lets-lands-and-permanent-spells-be-played-from-the-graveyard
+cites 114.1 116.2a
+source cr-rule 114.1
+seats 4
+format commander
+tag cast graveyard land emblem oracle multiplayer
+def "Stand-in Walker" oracle 4566fb92-448e-4b3f-9045-9d74323c35d1
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @walker counter loyalty 7
+card p1 graveyard "Stand-in Bear" as @bear1
+card p1 graveyard "Stand-in Bear" as @bear2
+card p1 graveyard "Stand-in Wood" as @wood
+card p2 graveyard "Stand-in Bear" as @theirs
+mana p1 {G}{C}{G}{C}
+mana p2 {G}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @bear1 grave-limited
+not-playable @wood
+
+[actions]
+p1 activate @walker ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @walker graveyard
+castable-as @bear1 grave-limited
+castable-as @walker grave-limited
+playable @wood
+not-castable-as @theirs grave-limited
+
+[actions]
+p1 cast @bear1 as grave-limited
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear1 battlefield
+castable-as @bear2 grave-limited

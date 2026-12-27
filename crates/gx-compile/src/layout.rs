@@ -18,6 +18,7 @@ use gx_ir::ability::Ability;
 use gx_ir::card::Card;
 use gx_ir::cost::CostPart;
 use gx_ir::effect::Body;
+use gx_prog::enter::counted;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{self, GENERIC, On, Pips, SNOW, Timing, seat, this};
 
@@ -114,6 +115,8 @@ pub struct AbilityRow {
     pub mode_targets: Vec<u8>,
     /// Its target-count mask: words an announced X bounds (CR 601.2c, 107.3a; [`upto::counts`]).
     pub counts: u16,
+    /// Who chooses its targets, where that is not its controller ([`upto::picks`]).
+    pub picks: Option<gx_prog::side::PickRules>,
     /// Its run word (`Program::run_word`, CR 601.2c, 107.3): 0 for none, else 1 + the entry of its targets run where the picks start.
     pub run_word: u8,
     /// Its target-total caps (CR 601.2c; [`upto::totals`], `Program::target_totals`).
@@ -137,6 +140,8 @@ pub struct AbilityRow {
     pub created: Vec<crate::replace::ReplDef>,
     /// The filter rows `created` names (side table `SHIELD_ROW`).
     pub created_filters: Vec<gx_prog::filter::Filter>,
+    /// The permissions to play cards its routine gives (side table `PERMIT`).
+    pub permits: Vec<gx_prog::side::Permit>,
     /// Copy-exception templates this ability's `CREATE_TOKEN_COPY_EXCEPT` ops
     /// reference (CR 707.9b), 1-based by template id.
     pub copy_excepts: Vec<gx_prog::copy::CopyExcept>,
@@ -205,6 +210,10 @@ pub struct TriggerRow {
     pub created: Vec<crate::replace::ReplDef>,
     /// The filter rows `created` names (side table `SHIELD_ROW`).
     pub created_filters: Vec<gx_prog::filter::Filter>,
+    /// The filter over the other object of its event (side table `TRIGGER_OTHER`; CR 603.2).
+    pub other: Option<gx_prog::filter::Filter>,
+    /// The permissions to play cards its routine gives (side table `PERMIT`).
+    pub permits: Vec<gx_prog::side::Permit>,
     /// Copy-exception templates this trigger's `CREATE_TOKEN_COPY_EXCEPT` ops
     /// reference (CR 707.9b), 1-based by template id.
     pub copy_excepts: Vec<gx_prog::copy::CopyExcept>,
@@ -260,6 +269,8 @@ impl Default for TriggerRow {
             tally: Box::default(),
             created: Vec::new(),
             created_filters: Vec::new(),
+            other: None,
+            permits: Vec::new(),
             copy_excepts: Vec::new(),
             copy_names: Vec::new(),
             watches: Vec::new(),
@@ -382,6 +393,8 @@ pub struct Row {
     pub created: Vec<crate::replace::ReplDef>,
     /// The filter rows `created` names (side table `SHIELD_ROW`).
     pub created_filters: Vec<gx_prog::filter::Filter>,
+    /// The permissions to play cards its routine gives (side table `PERMIT`).
+    pub permits: Vec<gx_prog::side::Permit>,
     /// Colour identity as a commander, WUBRG bits (CR 903.4; `crate::cmdr`).
     pub identity: u8,
     /// Its ways to cast (CR 601.2b; [`crate::casting`]).
@@ -396,6 +409,8 @@ pub struct Row {
     pub up_to: u16,
     /// Its spell's target-count mask: words an announced X bounds (CR 601.2c, 107.3a; [`upto::counts`]).
     pub counts: u16,
+    /// Who chooses its spell's targets, where that is not its controller ([`upto::picks`]).
+    pub picks: Option<gx_prog::side::PickRules>,
     /// Its spell's run word (`Program::run_word`, CR 601.2c, 107.3): 0 for none, else 1 + the entry of its targets run where the picks start.
     pub run_word: u8,
     /// Its spell's target-total caps (CR 601.2c; [`upto::totals`], `Program::target_totals`).
@@ -566,6 +581,20 @@ impl Row {
             || self.triggers.iter().any(|t| has(&t.ops))
     }
 
+    /// Whether any routine of this face gives a card in exile suspend (`Program::has_suspend`,
+    /// CR 702.62a): `MAY_PLAY` with that flag.
+    pub fn gives_suspend(&self) -> bool {
+        let has = |ops: &[Op]| {
+            ops.iter().any(|op| {
+                op.opcode == gx_prog::op::Opcode::MayPlay as u8
+                    && op.b & gx_prog::casting::exiled_gains::SUSPEND != 0
+            })
+        };
+        has(&self.ops)
+            || self.abilities.iter().any(|a| has(&a.ops))
+            || self.triggers.iter().any(|t| has(&t.ops))
+    }
+
     /// Whether any filter of this face reads per-turn (source, recipient)
     /// damage pairs (`Program::has_damage_pairs`, CR 120.3).
     pub fn reads_damage_pairs(&self) -> bool {
@@ -599,7 +628,7 @@ impl Row {
             || self
                 .enter
                 .counted
-                .is_some_and(|c| c.cmp == gx_prog::enter::counted::MANA_SPENT)
+                .is_some_and(|c| counted::parts(c.cmp).0 == counted::MANA_SPENT)
             || self.enter.pair1_if.as_ref().is_some_and(cond_ms)
             || self
                 .enter
@@ -636,10 +665,7 @@ pub fn compile(c: &Card, st: &Subtypes) -> Result<Row, Refusal> {
 /// The spell's routine with the ops of a counted cost amount at its head
 /// (`Rows::read`), the way a target count read from the game is kept
 /// (`Body::read`); a spell with such a count of its own refuses.
-fn cast_amount(c: &Card, row: &mut Row, b: Option<&Body>, st: &Subtypes) -> Result<(), Refusal> {
-    if crate::effects::may_double_power(c) {
-        return Err("compile:doubled size below 0".into());
-    }
+fn cast_amount(row: &mut Row, b: Option<&Body>, st: &Subtypes) -> Result<(), Refusal> {
     let mut b = b.cloned().unwrap_or_default();
     let Some((_, max)) = &row.casting.amount else {
         return Ok(());
@@ -774,7 +800,7 @@ fn compile_rows(
     crate::pay::row(c, st, &mut row.cost_rows)?;
     chapter::finish(c, &mut row)?;
     if row.casting.amount.is_some() {
-        cast_amount(c, &mut row, spell_body, st)?;
+        cast_amount(&mut row, spell_body, st)?;
     } else if let Some(b) = spell_body {
         spell_routine(&mut row, b, st)?;
     } else if t & types::LAND == 0 {

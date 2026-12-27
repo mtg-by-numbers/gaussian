@@ -97,8 +97,8 @@ fn the_release_condition_lowers() {
     );
 }
 
-/// Every other window, measure, grouping, kind, source, recipient binding or
-/// comparison keeps a refusal (never a guess).
+/// Every other window, measure, grouping, kind, source or recipient binding
+/// keeps a refusal (never a guess).
 #[test]
 fn every_other_shape_refuses() {
     let cases = [
@@ -108,16 +108,8 @@ fn every_other_shape_refuses() {
             r#""grouping":"SourceRecipient""#,
             r#""grouping":"Recipient""#,
         ),
-        (
-            r#""kind":"Any","recipients""#,
-            r#""kind":"Combat","recipients""#,
-        ),
         (r#""source_kind":"Any""#, r#""source_kind":"Permanent""#),
         (r#""args":0,"kind":"Bound""#, r#""args":1,"kind":"Bound""#),
-        (
-            r#""value":{"args":7,"kind":"Constant"}"#,
-            r#""value":{"kind":"AnnouncedX"}"#,
-        ),
     ];
     for (from, to) in cases {
         assert!(CARD.contains(from), "{from}");
@@ -126,6 +118,19 @@ fn every_other_shape_refuses() {
         };
         assert!(r.is_err(), "{to} must refuse");
     }
+}
+
+/// CR 510.2, 608.2h: of combat damage alone it is each opponent's own total that is compared, not
+/// the opponents' sum.
+#[test]
+fn the_combat_damage_one_opponent_was_dealt_is_compared() {
+    let card = CARD.replacen(r#""kind":"Any","recipients""#, r#""kind":"Combat","recipients""#, 1);
+    let Some(r) = judge(&card) else { return };
+    let Cond::SomePlayer(x) = condition(&r.expect("the face lowers")) else {
+        panic!("one opponent is asked at a time");
+    };
+    let s = format!("{:?}", x.cond);
+    assert!(s.contains("CombatDamage") && s.contains("Bound(0)") && s.contains("Ge, Fixed(7)"), "{s}");
 }
 
 /// The census verdict of the release's own face (or card for multi-face
@@ -588,7 +593,7 @@ fn creates_token_first_each_turn_and_anyof_refuse_unsound_shapes() {
     use gx_ir::ability::TriggerEvent as E;
     let you = r#"{"args":{"kind":"AbilityController"},"kind":"One"}"#;
     let nth = |objects: &str, n: u8| {
-        format!(r#"{{"NthEachTurn":{{"event":{{"Player":{{"event":"CreatesToken","objects":{objects},"players":{you}}}}},"test":{{"args":{{"comparison":"Equal","value":{{"args":{n},"kind":"Constant"}}}},"kind":"Compare"}}}}}}"#)
+        format!(r#"{{"NthEachTurn":{{"count":"PerPlayer","event":{{"Player":{{"event":"CreatesToken","objects":{objects},"players":{you}}}}},"test":{{"args":{{"comparison":"Equal","value":{{"args":{n},"kind":"Constant"}}}},"kind":"Compare"}}}}}}"#)
     };
     let blood = r#"{"args":"Blood","kind":"Subtype"}"#;
     for raw in [

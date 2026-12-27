@@ -69,7 +69,8 @@ impl<B: MarkOps> Regions<'_, B> {
         let s = self.seat(ev, k)?;
         let id = (ev.c() & 0xff) as u8;
         let value = (ev.c() >> 8) as u8;
-        if crate::facts::seat_entry(id).is_some() {
+        // Experience counters come and go as counters (`AddCounters`, CR 122.1), never as a mark.
+        if crate::facts::seat_entry(id).is_some() && id != crate::facts::id::EXPERIENCE {
             return self.seat_fact(s, ev, on, k);
         }
         match id {

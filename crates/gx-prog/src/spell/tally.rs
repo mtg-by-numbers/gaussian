@@ -230,9 +230,13 @@ pub const fn watch_local(k: usize) -> u16 {
 
 /// The crossing a [`Watch`] counts.
 pub mod edge {
-    /// Whether an event of the edge is an action of the player it counts for (CR 800.4i).
-    pub const fn done_by_a_player(edge: u8) -> bool {
-        matches!(edge, ATTACKED | CREATED | CAST | DISCARDED | SACRIFICED)
+    /// Whether an event of the edge is of the player it counts for: an action of theirs, or damage
+    /// dealt to them, which stays true once they have left the game (CR 800.4i).
+    pub const fn of_the_player(edge: u8) -> bool {
+        matches!(
+            edge,
+            ATTACKED | CREATED | CAST | DISCARDED | SACRIFICED | COMBAT_DAMAGE | NONCOMBAT_DAMAGE
+        )
     }
 
     /// A permanent entering the battlefield (CR 603.6a): read after the batch.
@@ -265,6 +269,11 @@ pub mod edge {
     /// A permanent that left the battlefield (CR 603.6c), for the player who controlled it, as it
     /// last existed there, wherever it went.
     pub const LEFT_BATTLEFIELD: u8 = 13;
+    /// Combat damage dealt to a player (CR 510.2, 120.3): its points count for that player, the
+    /// filter is asked of the source as the damage is dealt, or as it last existed (CR 608.2h).
+    pub const COMBAT_DAMAGE: u8 = 12;
+    /// Any other damage dealt to a player (CR 120.2b), counted as [`COMBAT_DAMAGE`] is.
+    pub const NONCOMBAT_DAMAGE: u8 = 14;
 }
 
 /// One watched filter: the objects that cross `edge` under a seat's control

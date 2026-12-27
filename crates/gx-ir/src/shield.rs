@@ -46,6 +46,8 @@ pub enum CounterRider {
     /// Remove one counter for each 1 damage prevented (at most the counters it
     /// has); with the damage of simultaneous sources summed (CR 615.5, 122.1).
     RemoveThatMany,
+    /// Put one counter for each 1 damage there was, also when it can't be prevented (CR 615.12).
+    PutThatMany,
 }
 
 /// What a [`Repl::PreventDamageThen`](crate::ability::Repl::PreventDamageThen)
@@ -249,6 +251,9 @@ pub enum MadeChange {
 pub enum RiderThen {
     /// The effect's controller gains that much life.
     GainLife,
-    /// That many +1/+1 counters are put on the recipient.
+    /// A +1/+1 counter is put on the recipient for each 1 damage prevented.
     PutCounters,
+    /// That many +1/+1 counters are put on the recipient, also for damage that can't be prevented
+    /// (CR 615.12).
+    PutThatMany,
 }

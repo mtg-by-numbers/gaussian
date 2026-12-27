@@ -142,6 +142,7 @@ pub(in crate::control::cast) mod jumpstart;
 pub(super) mod madness;
 #[cfg(test)]
 mod modes;
+pub(crate) mod permit;
 pub(in crate::control::cast) mod plot;
 pub(super) mod prepared;
 pub(in crate::control) mod rebound;

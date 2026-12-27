@@ -12,10 +12,10 @@ use gx_state::zone;
 use gx_view::derive::{Buffer, ViewId};
 
 use super::Permits;
-use crate::control::{Ctx, GameStore, StepError};
+use crate::control::{Ctx, GameStore, StepError, player_rules};
 
 /// The seats that look at the top card of their library now (CR 401.5, 701.20):
-/// before a seat gets priority, each seat whose permanent has the permission
+/// before a seat gets priority, each seat that has the permission
 /// with the look bit learns the top card of its library, as a `LookAt` row to
 /// that seat alone (the seat view and the blob redaction read the slot's
 /// `known` mask, so they agree). A top card the seat already knows costs no
@@ -30,26 +30,26 @@ pub(in crate::control) fn look<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     cx.pull(ViewId::Chars)?;
     let r = cx.g.regions();
     let bf = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
-    if bf.is_empty() {
-        return Ok(());
-    }
+    let command = zone::segment(r.order, r.zones, r.index, zone::command(r.n));
+    let given = player_rules::seats_have(prog, (r.ce, r.ce_free));
     let rules_mask = prog.card_masks().map(|m| m.player_rules);
     // Fast scan when card_masks is available and no copy exists: skips constructing
     // `Permits::NONE` when no battlefield permanent has any player rule.
     if let Some(bits) = rules_mask
         && !gx_view::chars::copies(cx.d.view().ce_orders)
     {
-        let any = bf.iter().any(|&si| {
-            r.slots.get(usize::from(si)).is_some_and(|s| {
-                s.status & zone::status::PHASED_OUT == 0
-                    && gx_view::ce::part::CardMasks::has(bits, s.card)
-            })
-        });
+        let any = given
+            || bf.iter().chain(command).any(|&si| {
+                r.slots.get(usize::from(si)).is_some_and(|s| {
+                    s.status & zone::status::PHASED_OUT == 0
+                        && gx_view::ce::part::CardMasks::has(bits, s.card)
+                })
+            });
         if !any {
             return Ok(());
         }
     }
-    let p = Permits::of_with(prog, cx.g, &cx.d.view(), None, rules_mask);
+    let p = Permits::of(prog, cx.g, &cx.d.view(), None);
     let mut batch = None;
     for src in p
         .of_kind(kind::PLAY_FROM_TOP)

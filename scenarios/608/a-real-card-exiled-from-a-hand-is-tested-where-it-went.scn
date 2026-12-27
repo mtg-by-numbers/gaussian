@@ -1,0 +1,86 @@
+# Two real spells ask about the card they just exiled from a hand, as the card it is in exile
+# (CR 608.2c, 400.7). The first (Oracle id 58f12f0d-e2c1-48f9-9e27-d1de8db743cb) makes a token only
+# when its mana value is 1 or less. The second (Oracle id 41b2ea88-b3b9-44f0-8886-7b2f37b22ebf)
+# makes the opponent lose 1 life for an instant card, its controller otherwise; with no card
+# exiled it is "otherwise" (CR 608.2c).
+scenario a-real-card-exiled-from-a-hand-is-tested-where-it-went
+cites 608.1
+source cr-rule 608.1
+seats 2
+format duel
+tag decision oracle
+def "Stand-in V" oracle 58f12f0d-e2c1-48f9-9e27-d1de8db743cb
+def "Stand-in F" oracle 41b2ea88-b3b9-44f0-8886-7b2f37b22ebf
+def "Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Two Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in V" as @v1
+card p1 hand "Stand-in V" as @v2
+card p1 hand "Stand-in F" as @f1
+card p1 hand "Stand-in F" as @f2
+card p1 hand "Stand-in F" as @f3
+card p2 hand "Two Bear" as @b1
+card p2 hand "Two Bear" as @b2
+card p2 hand "Spark" as @i1
+card p2 hand "Spark" as @i2
+mana p1 {3}{W}{W}{B}{B}{B}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @v1 target p2
+p1 pass
+p2 pass
+p1 choose @b1
+
+[expect]
+decision p1 priority main1
+zone @b1 exile
+tokens p1 0
+
+[actions]
+p1 cast @v2 target p2
+p1 pass
+p2 pass
+p1 choose @i1
+
+[expect]
+zone @i1 exile
+tokens p1 1 creature
+life p1 20
+life p2 20
+
+[actions]
+p1 cast @f1 target p2
+p1 pass
+p2 pass
+p1 choose @i2
+
+[expect]
+zone @i2 exile
+life p1 20
+life p2 19
+
+[actions]
+p1 cast @f2 target p2
+p1 pass
+p2 pass
+p1 choose @b2
+
+[expect]
+zone @b2 exile
+life p1 19
+life p2 19
+
+[actions]
+p1 cast @f3 target p2
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main1
+life p1 18
+life p2 19

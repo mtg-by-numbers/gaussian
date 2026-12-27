@@ -48,10 +48,19 @@ pub(super) fn fill<G: gx_state::event::EmitStore + ?Sized>(
             None => return HostRef::EMPTY,
         },
     };
+    of(prog, obj.to_u32(), &e)
+}
+
+/// Object `obj` as entry `e` has it, with its creature types and its name.
+pub(super) fn of(
+    prog: &dyn gx_view::ce::part::Program,
+    obj: u32,
+    e: &gx_state::store::d06_layers::ChEntry,
+) -> HostRef {
     let all = e.flags & chars::ch_flag::ALL_CREATURE_TYPES != 0;
     HostRef {
-        obj: obj.to_u32(),
-        creature_types: chars::creature_types_of(prog, chars::subtypes(prog, &e), all),
+        obj,
+        creature_types: chars::creature_types_of(prog, chars::subtypes(prog, e), all),
         name: e.name,
     }
 }

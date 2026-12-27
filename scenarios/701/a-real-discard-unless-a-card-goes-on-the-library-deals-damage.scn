@@ -1,0 +1,63 @@
+# A real creature (Oracle id fc638800-6aec-4a48-ad2c-c9a5ce93c236): the target player discards a
+# card unless they put a card from their hand on top of their library; if they discard a card
+# this way, it deals 1 damage to each creature and each player. A player who puts a card back, or
+# has no card, discards none and there is no damage (CR 701.9a, 608.2c, 118.12a).
+scenario a-real-discard-unless-a-card-goes-on-the-library-deals-damage
+cites 701.9a
+source cr-rule 701.9a
+seats 2
+format duel
+tag decision oracle discard
+def "Stand-in S" oracle fc638800-6aec-4a48-ad2c-c9a5ce93c236
+def "Two Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in S" as @s1
+card p1 battlefield "Stand-in S" as @s2
+card p1 battlefield "Stand-in S" as @s3
+card p2 hand "Two Bear" as @a
+card p2 hand "Two Bear" as @b
+card p2 battlefield "Two Bear" as @c
+mana p1 {3}{B}{B}{B}{B}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s1 target p2
+p1 pass
+p2 pass
+p2 choose @a
+
+[expect]
+decision p1 priority main1
+zone @a library
+life p1 20
+life p2 20
+damage @c 0
+
+[actions]
+p1 activate @s2 target p2
+p1 pass
+p2 pass
+p2 choose done
+p2 choose @b
+
+[expect]
+decision p1 priority main1
+zone @b graveyard
+life p1 19
+life p2 19
+damage @c 1
+damage @s1 1
+
+[actions]
+p1 activate @s3 target p2
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main1
+life p1 19
+life p2 19

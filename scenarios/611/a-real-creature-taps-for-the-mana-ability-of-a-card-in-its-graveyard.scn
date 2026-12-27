@@ -1,0 +1,25 @@
+# The mana ability of an Elf card in the graveyard is the lord's: it taps the lord and adds the mana
+# (CR 605.1a, 611.3a).
+scenario a-real-creature-taps-for-the-mana-ability-of-a-card-in-its-graveyard
+cites 611.3a
+source cr-rule 611.3a
+seats 2
+format commander
+tag oracle
+def "Card A" oracle 4a5f76e7-40be-4b06-9935-4a3b2672e1c2
+def "Card B" oracle 3f3b2c10-21f8-4e13-be83-4ef3fa36e123
+
+[setup]
+card p1 battlefield "Card A" as @lord
+card p1 graveyard "Card B" as @elf
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @lord ability 0
+
+[expect]
+pool p1 1
+tapped @lord

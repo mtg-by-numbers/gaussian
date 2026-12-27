@@ -22,10 +22,15 @@
 //! instruction named by `Affected` keeps its refusal, and `gx-compile::routine::affected`
 //! refuses a group it does not keep.
 //!
+//! What an instruction of an arm moved, read in that arm or after it where no index names it, is
+//! kept under an id of its own ([`kept`]).
+//!
 //! The object of a one-object choice (`Result`) is marked by `found_read`, which reads the
 //! object a search found the same way.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md).
+
+pub(in crate::lower) mod kept;
 
 use super::lanes::Answer;
 use super::lanes::entered_ref::ENTERED;
@@ -84,6 +89,8 @@ fn parse(v: &Value) -> Option<Read<'_>> {
             let f = a.get("filter")?;
             // "Put into a graveyard this way": the zone is a test like the node's own.
             match args(f).get("Players").filter(|_| kind(f) == Some("InZone")) {
+                // Wrong lowering (scenario mutant): what was moved is read, wherever it went.
+                Some(_) if crate::toggle::on("earlier-died-anywhere") => {}
                 Some(p) if p.get("players").and_then(kind) == Some("All") => {
                     r.zones.push(p.get("zone").and_then(Value::str)?);
                 }

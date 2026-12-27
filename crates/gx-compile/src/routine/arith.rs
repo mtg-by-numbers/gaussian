@@ -48,7 +48,7 @@ use gx_ir::effect::{Body, Counter, Effect, Recipient, TargetKind};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::flow::Measure;
 use gx_ir::value::Value;
-use gx_prog::filter::{prop, seats};
+use gx_prog::filter::{prop, seats, values};
 use gx_prog::spell::tally;
 
 fn moved_fold(
@@ -91,6 +91,32 @@ fn moved_after(
             super::mill_this_way::read_before(Some(("ADD", p)), k, &Filter::Any, c, t)
         }
         res => res,
+    }
+}
+
+/// The counters of kind `k` (`None`: of every kind) on the objects of `s` together (CR 122.1).
+fn counters_in(
+    k: Option<Counter>,
+    s: &ObjSet,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
+    let id = k.map_or(Ok(0), super::counter::of)?;
+    let read = |v: u8, o: u8| format!("COUNT_COUNTERS r{v}, r{o}, #{id}");
+    fold_over(("ADD", 0), &read, s, c, t)
+}
+
+/// The most objects of `s` that have one value of `p`: one name, one creature type (CR 201.2, 205.3m).
+fn largest_group(
+    p: DistinctProp,
+    s: &ObjSet,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
+    match p {
+        DistinctProp::Names => distinct(values::ONE_NAME, s, c, t),
+        DistinctProp::CreatureTypes => distinct(values::ONE_CREATURE_TYPE, s, c, t),
+        _ => Err("engine:largest group of this property".into()),
     }
 }
 
@@ -146,11 +172,9 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::IdentityColours(_) => Err("compile:identity colours".into()),
         // CR 603.4: how many opponents have more than the controller.
         Expr::OpponentsWithMore(m) => super::players::opponent_more(m, true, false, c, t),
+        Expr::PlayersWho(x) => super::players::who(x, true, c, t),
         Expr::OpponentsWithFewer(m) => super::players::opponent_more(m, true, true, c, t),
-        // Seam M1-IR2 (M1L-17): no routine op reads a starting life total
-        // (a prop code in `gx-prog` and `gx-core::exec::each` would); the
-        // activation condition reads it in the engine instead.
-        Expr::StartingLife(_) => Err("engine:starting life not built".into()),
+        Expr::StartingLife(p) => seat_read(p, prop::START_LIFE, t),
         // CR 500.4: a this-turn tally (the history lane; "attacked" is raid's).
         Expr::TurnHistory(p, h) => super::m1p::history::turn(p, *h, c, t),
         // #4400: the controller's tally of a watched filter.
@@ -175,20 +199,15 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         }
         Expr::SubjectCountersLki(k) => Err(format!("engine:counters as it last existed {k:?}")),
         Expr::CountersOn(k, o) => super::counters_on::read(*k, *o, c, t),
-        Expr::CountersIn(k, s) => {
-            let id = k.map_or(Ok(0), super::counter::of)?;
-            let read = |v: u8, o: u8| format!("COUNT_COUNTERS r{v}, r{o}, #{id}");
-            fold_over(("ADD", 0), &read, s, c, t)
-        }
+        Expr::CountersIn(k, s) => counters_in(*k, s, c, t),
         Expr::ManaSpent(o, mask) => mana_spent(*o, *mask, c, t),
         Expr::ManaSpentColours(o) => mana_spent(*o, gx_prog::filter::mana_spent::COLOURS, c, t),
         Expr::ManaSpentMaxColour(o) => {
             mana_spent(*o, gx_prog::filter::mana_spent::MAX_COLOUR, c, t)
         }
         Expr::PlayerCounters(k, p) => super::counter::read_player_counters(*k, p, t),
-        Expr::Distinct(s, p) => distinct(*p, s, c, t),
-        // CR 201.2: only an activation's condition counts it.
-        Expr::LargestOfOneName(_) => Err("engine:largest group of one name".into()),
+        Expr::Distinct(s, p) => distinct(distinct_code(*p), s, c, t),
+        Expr::LargestGroup(s, p) => largest_group(*p, s, c, t),
         Expr::PartySize(p) => seat_read(p, prop::PARTY, t),
         Expr::DungeonsCompleted(p) => seat_read(p, prop::DUNGEONS_DONE, t),
         // CR 508.6, 500.4: the opponents the player attacked this turn.
@@ -508,34 +527,36 @@ fn fold_over(
     Ok(format!("r{acc}"))
 }
 
-/// The number of different powers, basic land types, card types or colours
-/// among a set (CR 208.1, 305.6, 205.2a, 105.2): one `COUNT_DISTINCT` over its
+/// `COUNT_DISTINCT`'s code of a property.
+fn distinct_code(p: DistinctProp) -> u8 {
+    match p {
+        DistinctProp::Powers => values::POWERS,
+        DistinctProp::BasicLandTypes => values::LAND_TYPES,
+        DistinctProp::CardTypes => values::CARD_TYPES,
+        DistinctProp::Colours => values::COLOURS,
+        DistinctProp::Names => values::NAMES,
+        DistinctProp::ManaValues => values::MANA_VALUES,
+        DistinctProp::CreatureTypes => values::CREATURE_TYPES,
+    }
+}
+
+/// What `code` (a `values` code) asks of a set: its different values, or its largest group with
+/// one in common (CR 208.1, 305.6, 205.2a, 105.2, 201.2): one `COUNT_DISTINCT` over its
 /// filter. A set that needs a loop guard (an owner, an excluded object, a
 /// dynamic comparison, the event group) is refused.
-fn distinct(
-    p: DistinctProp,
-    s: &ObjSet,
-    c: &mut Compiled,
-    t: &mut Text<'_>,
-) -> Result<String, Refusal> {
+fn distinct(code: u8, s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
     let zs = set_filter_owner(s)?;
     // "Other" permanents: the source alone may be left out, by the op's own flag.
     let other = match zs.excluded[..] {
         [] => 0,
-        [ObjRef::Source] => 0x80,
+        [ObjRef::Source] => values::OTHER,
         _ => return Err("compile:distinct set".into()),
     };
     if zs.event_group || zs.owner.is_some() || !zs.guards.is_empty() {
         return Err("compile:distinct set".into());
     }
     let f = filter_ref(c, &zs.filter, t)?;
-    let code = match p {
-        DistinctProp::Powers => 0,
-        DistinctProp::BasicLandTypes => 1,
-        DistinctProp::CardTypes => 2,
-        DistinctProp::Colours => 3,
-        DistinctProp::Names => 4,
-    } | other;
+    let code = code | other;
     let d = t.reg()?;
     t.lines.push(format!("COUNT_DISTINCT r{d}, {f}, #{code}"));
     Ok(format!("r{d}"))

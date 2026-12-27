@@ -97,6 +97,7 @@ impl<G: Layout> Game<G> {
             | Expect::Poison(..)
             | Expect::Rad(..)
             | Expect::Energy(..)
+            | Expect::Experience(..)
             | Expect::Winner(..)
             | Expect::CmdDamage(..)
             | Expect::Deck(..)
@@ -400,6 +401,11 @@ impl<G: Layout> Game<G> {
             Expect::Poison(s, v) => self.seat_count("poison", *s, *v, |x| x.poison),
             Expect::Rad(s, v) => self.seat_count("rad", *s, *v, |x| x.rad),
             Expect::Energy(s, v) => self.seat_count("energy", *s, *v, |x| x.energy),
+            Expect::Experience(s, v) => {
+                let r = self.g.regions();
+                let n = r.seat_facts.get(s.0 as usize).map_or(0, |f| f.experience);
+                check(u32::from(n) == *v, format!("experience {n}"))
+            }
             Expect::Winner(s) => {
                 use gx_state::store::d13_multiplayer::SeatHeader;
                 let r = self.g.regions();

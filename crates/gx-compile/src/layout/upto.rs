@@ -89,11 +89,27 @@ pub fn totals(b: &Body) -> Result<Vec<gx_prog::spell::TargetTotal>, Refusal> {
         .collect()
 }
 
-/// The rules over the targets of a triggered ability with `modes` modes (side table
-/// `PICK_RULES`): who chooses them (CR 603.3d). The targets of a mode, of a divided amount and
-/// of a run word are chosen elsewhere, by the controller, and refuse another chooser.
-pub fn picks(b: &Body, modes: u8) -> Result<Option<gx_prog::side::PickRules>, Refusal> {
+/// The rules over the targets `ts` of a spell or an ability with `modes` modes (side table
+/// `PICK_RULES`): who chooses them (CR 601.2c, 603.3d). The targets of a mode, of a divided
+/// amount, of an "up to" word and of a run word are chosen elsewhere, by the controller, and
+/// refuse another chooser. Only a triggered ability has a player its event names; only a spell
+/// or an activated ability keeps the opponent named, for the one target "they control".
+pub fn picks(
+    b: &Body,
+    ts: &[gx_prog::spell::Target],
+    (modes, trigger): (u8, bool),
+) -> Result<Option<gx_prog::side::PickRules>, Refusal> {
     use gx_prog::side::{PickRules, chooser};
+    let theirs = (0u8..8)
+        .zip(ts)
+        .filter(|(_, t)| t.filter.reads_named_opponent())
+        .fold(0u8, |m, (i, _)| m | 1 << i);
+    let kept = !trigger
+        && b.chooser
+            .is_some_and(|c| c.places == theirs && theirs.count_ones() == 1);
+    if theirs != 0 && !kept {
+        return Err(crate::filter::NAMED_OPPONENT_SITE.into());
+    }
     let Some(c) = b.chooser else {
         return Ok(None);
     };
@@ -102,9 +118,10 @@ pub fn picks(b: &Body, modes: u8) -> Result<Option<gx_prog::side::PickRules>, Re
         && b.divided.is_none()
         && b.per_player.is_none()
         && b.read.is_none()
-        && b.counts.is_empty();
+        && b.counts.is_empty()
+        && (trigger || (mask(&b.targets) == 0 && b.totals.is_empty()));
     let chooser = match c.who {
-        Chooser::Player(PlayerRef::EventSubject) if plain => chooser::EVENT_PLAYER,
+        Chooser::Player(PlayerRef::EventSubject) if plain && trigger => chooser::EVENT_PLAYER,
         Chooser::AnOpponent if plain => chooser::AN_OPPONENT,
         _ => return Err("engine:target chooser".into()),
     };
@@ -112,14 +129,6 @@ pub fn picks(b: &Body, modes: u8) -> Result<Option<gx_prog::side::PickRules>, Re
         chooser,
         places: c.places,
     }))
-}
-
-/// Refuses a spell or an activated ability whose targets another player chooses.
-pub fn own_choice(b: &Body) -> Result<(), Refusal> {
-    match b.chooser {
-        None => Ok(()),
-        Some(_) => Err("engine:target chooser".into()),
-    }
 }
 
 /// The target-count mask of an activated ability with cost legs `legs`: an X

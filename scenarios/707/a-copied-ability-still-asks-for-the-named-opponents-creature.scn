@@ -1,0 +1,67 @@
+# p1's real artifact (Oracle id 75960649-93a4-4d56-b40f-f9fcbb4341d4) has an opponent choose a
+# creature they control: p1 names p2, who chooses one. p3, another opponent, copies the ability
+# with a real instant (30377bd5-99ab-4888-9ea7-e5a069b527e8) and may choose a new target. The copy
+# keeps the choice of p2 (CR 707.10), so its new target is a creature of p2's, not one of p1's,
+# who is an opponent of p3, nor one of p3's own (CR 707.10c, 115.7d).
+scenario a-copied-ability-still-asks-for-the-named-opponents-creature
+cites 707.10c 601.2c
+source cr-rule 707.10c
+seats 3
+format duel
+tag copy target oracle multiplayer
+def "Copy Press" oracle 75960649-93a4-4d56-b40f-f9fcbb4341d4
+def "Echo Pick" oracle 30377bd5-99ab-4888-9ea7-e5a069b527e8
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Horse Fighter" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+
+[setup]
+card p1 battlefield "Copy Press" as @press
+card p1 battlefield "Plain Bear" as @mine
+card p2 battlefield "Plain Bear" as @two
+card p2 battlefield "Plain Bear" as @other
+card p3 battlefield "Horse Fighter" as @own
+card p3 hand "Echo Pick" as @echo
+await-ability @copyme @press
+mana p1 {C}{C}{C}{C}
+mana p3 {R}{R}{R}
+autopay
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @press
+p1 choose target p2
+p2 choose target @two
+p1 pass
+p2 pass
+p3 cast @echo mode 0 mode done
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose target @copyme
+p3 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p3 choose
+not-offered target @mine
+not-offered target @own
+offered target @other
+
+[actions]
+p3 choose target @other
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+stack 1
+count p3 battlefield 2
+count p1 battlefield 2
+count p2 battlefield 2

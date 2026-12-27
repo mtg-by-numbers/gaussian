@@ -161,6 +161,7 @@ fn play_limited_compiles_to_one_rule() {
                 filter: Box::new(creature()),
                 free,
                 your_turn,
+                any_number: false,
             },
         )
         .expect("compiles");
@@ -181,6 +182,7 @@ fn play_limited_compiles_to_one_rule() {
             filter: Box::new(creature()),
             free: false,
             your_turn: false,
+            any_number: false,
         },
     );
     assert_eq!(bad.err().as_deref(), Some("engine:play permission zone"));
@@ -199,6 +201,7 @@ fn a_permission_over_objects_or_other_seats_refuses() {
                 filter: Box::new(Filter::Any),
                 free: false,
                 your_turn: false,
+                any_number: false,
             },
             Change::CastFromHandFree(Box::new(Filter::Any)),
             Change::PlayFromTop {

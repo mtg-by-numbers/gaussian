@@ -10,7 +10,8 @@ use gx_state::event::{EmitStore, Event};
 
 /// Whether the event's object's per-turn count under the link id in `c`'s
 /// filter slot compares by `c.cmp` with `c.value` (0 when no record exists for
-/// that incarnation and link). Returns false when there is no event, no event
+/// that incarnation and link); for [`gx_prog::spell::first_targeted`], whether it was no target before the
+/// event this turn. Returns false when there is no event, no event
 /// object, or no link id in `c`.
 pub(super) fn obj_turn_nth<G: EmitStore + ?Sized>(
     g: &mut G,
@@ -26,6 +27,15 @@ pub(super) fn obj_turn_nth<G: EmitStore + ?Sized>(
     let obj = super::super::event_object(e);
     if obj == 0 {
         return false;
+    }
+    // CR 603.2: the seats whose spells or abilities had it as a target before this one.
+    if link == crate::marks::link::TARGETED_TURN {
+        let of = if c.value == 0 {
+            !0
+        } else {
+            1 << (e.seat() & 7)
+        };
+        return crate::marks::link_value(g, obj, link) & of == 0;
     }
     let count = if link == crate::marks::link::ATTACKS_TURN {
         crate::marks::attacks::of(g, obj).times

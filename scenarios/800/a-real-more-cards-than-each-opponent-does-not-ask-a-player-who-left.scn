@@ -1,0 +1,38 @@
+# CR 800.4a, 603.4: a player who left the game is no opponent. p3 held five cards and conceded, so
+# p1, with two, has more cards in hand than each opponent left: the card (Oracle id 25895c28)
+# triggers at p1's upkeep and p1 takes it back.
+scenario a-real-more-cards-than-each-opponent-does-not-ask-a-player-who-left
+cites 800.4 104.3a
+source cr-rule 800.4
+seats 4
+format commander
+tag trigger intervening-if hand upkeep concede oracle multiplayer
+def "Spirit Claim" oracle 25895c28-23c1-439e-858b-5cb31fdc31de
+
+[setup]
+card p1 graveyard "Spirit Claim" as @claim
+card p1 hand "Filler Card" x 2
+card p3 hand "Filler Card" x 5
+card p4 hand "Filler Card" x 1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p4 end
+priority p4
+
+[actions]
+p3 concede
+p4 pass-to p1 upkeep
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p4 pass
+p1 choose 1
+
+[expect]
+zone @claim hand

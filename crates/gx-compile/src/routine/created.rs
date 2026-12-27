@@ -10,13 +10,15 @@
 //! | `AddCounters { on: Created(_) }` and every other per-object instruction | `BATCH_OPEN`; `FOR_EACH_IN r, s0, #end`; the op on `r`; `NEXT`; `BATCH_CLOSE` | 608.2c |
 //! | `Continuous { on: Objects(Created(_)) }` | `ADD_EFFECT #part\|SET_SCOPE` over `s0` as it is (CR 611.2c) | 611.2c |
 //!
+//! A reader may stand in an arm of an `If` or in what a clash's winner does.
+//!
 //! `s0` collects the creation batch, as for a fight (`routine::fight`); a move
 //! before it that a later line reads is kept in another register (`reserve`). Only
 //! the instruction right after one `CreateTokens` of the same list reads it,
 //! and only when nothing between wrote `s0`; any other shape keeps the
 //! refusal `compile:one object as a set`.
 
-use gx_ir::effect::{Effect, Recipient};
+use gx_ir::effect::{Effect, KeywordAct, Recipient};
 use gx_ir::filter::{ObjRef, ObjSet};
 
 use super::{Compiled, Text};
@@ -50,8 +52,23 @@ fn reads(e: &Effect) -> bool {
         Effect::Continuous(x) => matches!(x.on, Recipient::Objects(ObjSet::Created(_))),
         Effect::DelayedTrigger(d) => matches!(d.hold, Some(ObjSet::Created(_))),
         Effect::ForEachObject(x) => matches!(x.set, ObjSet::Created(_)),
+        // CR 608.2c: an instruction made only under a condition reads them too
+        // ("if this spell was cast from a graveyard, put a +1/+1 counter on it").
+        Effect::If {
+            then, otherwise, ..
+        } => arm_reads(then) || arm_reads(otherwise),
+        Effect::KeywordAct(a) => match &**a {
+            KeywordAct::Suspect(s) => matches!(s, ObjSet::Created(_)),
+            KeywordAct::Clash(win) => arm_reads(win),
+            _ => false,
+        },
         _ => false,
     }
+}
+
+/// Whether the arm `list` reads what was created before it, ahead of a creation of its own.
+fn arm_reads(list: &[Effect]) -> bool {
+    list.iter().take_while(|e| !is_creation(e)).any(reads)
 }
 
 fn is_creation(e: &Effect) -> bool {

@@ -22,19 +22,19 @@ fn json(s: &str) -> Value {
 
 /// The pinned release's rule body, in the parser's own encoding: the
 /// `Casting` ability's `CastingRule` is a one-member object, so
-/// `Require(Not(Compare(TurnsBegun, AnyOf(1, 2, 3))))` is `Require` holding the
-/// `Not` condition (CR 601.3, 117.1a).
-const RELEASE: &str = r#"{"Require":{"kind":"Not","args":{"kind":"Compare","args":{"left":{"kind":"PlayerNumber","args":{"number":"TurnsBegun","player":{"kind":"AbilityController"}}},"test":{"kind":"AnyOf","args":[{"kind":"Compare","args":{"comparison":"Equal","value":{"kind":"Constant","args":1}}},{"kind":"Compare","args":{"comparison":"Equal","value":{"kind":"Constant","args":2}}},{"kind":"Compare","args":{"comparison":"Equal","value":{"kind":"Constant","args":3}}}]}}}}}"#;
+/// `Require(Not(AllOf(PlayerIsActive, Compare(TurnsBegun, AnyOf(1, 2, 3)))))` is
+/// `Require` holding the `Not` condition (CR 601.3, 117.1a).
+const RELEASE: &str = r#"{"Require":{"kind":"Not","args":{"kind":"AllOf","args":[{"kind":"PlayerIsActive","args":{"kind":"AbilityController"}},{"kind":"Compare","args":{"left":{"kind":"PlayerNumber","args":{"number":"TurnsBegun","player":{"kind":"AbilityController"}}},"test":{"kind":"AnyOf","args":[{"kind":"Compare","args":{"comparison":"Equal","value":{"kind":"Constant","args":1}}},{"kind":"Compare","args":{"comparison":"Equal","value":{"kind":"Constant","args":2}}},{"kind":"Compare","args":{"comparison":"Equal","value":{"kind":"Constant","args":3}}}]}}}]}}}"#;
 
 /// A `Require` of the comparison itself: it requires those turns instead of
 /// refusing them, which this restriction cannot mean.
 const BARE: &str = r#"{"Require":{"kind":"Compare","args":{"left":{"kind":"PlayerNumber","args":{"number":"TurnsBegun","player":{"kind":"AbilityController"}}},"test":{"kind":"AnyOf","args":[{"kind":"Compare","args":{"comparison":"Equal","value":{"kind":"Constant","args":1}}},{"kind":"Compare","args":{"comparison":"Equal","value":{"kind":"Constant","args":2}}}]}}}}"#;
 
 /// The turns `{1, 3}`: not the contiguous 1..=m the lowering reads.
-const GAP: &str = r#"{"Require":{"kind":"Not","args":{"kind":"Compare","args":{"left":{"kind":"PlayerNumber","args":{"number":"TurnsBegun","player":{"kind":"AbilityController"}}},"test":{"kind":"AnyOf","args":[{"kind":"Compare","args":{"comparison":"Equal","value":{"kind":"Constant","args":1}}},{"kind":"Compare","args":{"comparison":"Equal","value":{"kind":"Constant","args":3}}}]}}}}}"#;
+const GAP: &str = r#"{"Require":{"kind":"Not","args":{"kind":"AllOf","args":[{"kind":"PlayerIsActive","args":{"kind":"AbilityController"}},{"kind":"Compare","args":{"left":{"kind":"PlayerNumber","args":{"number":"TurnsBegun","player":{"kind":"AbilityController"}}},"test":{"kind":"AnyOf","args":[{"kind":"Compare","args":{"comparison":"Equal","value":{"kind":"Constant","args":1}}},{"kind":"Compare","args":{"comparison":"Equal","value":{"kind":"Constant","args":3}}}]}}}]}}}"#;
 
 /// The same set of turns, but of another player (`Affected`).
-const OTHER_PLAYER: &str = r#"{"Require":{"kind":"Not","args":{"kind":"Compare","args":{"left":{"kind":"PlayerNumber","args":{"number":"TurnsBegun","player":{"kind":"Affected"}}},"test":{"kind":"AnyOf","args":[{"kind":"Compare","args":{"comparison":"Equal","value":{"kind":"Constant","args":1}}}]}}}}}"#;
+const OTHER_PLAYER: &str = r#"{"Require":{"kind":"Not","args":{"kind":"AllOf","args":[{"kind":"PlayerIsActive","args":{"kind":"AbilityController"}},{"kind":"Compare","args":{"left":{"kind":"PlayerNumber","args":{"number":"TurnsBegun","player":{"kind":"Affected"}}},"test":{"kind":"AnyOf","args":[{"kind":"Compare","args":{"comparison":"Equal","value":{"kind":"Constant","args":1}}}]}}}]}}}"#;
 
 /// The release's `Casting` ability: the rule body is its whole argument.
 fn casting(rule: &str) -> String {

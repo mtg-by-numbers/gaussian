@@ -50,7 +50,7 @@ pub const HOOKS: Hooks = Hooks {
 
 /// The nodes a rewritten read becomes: a kept set, and the members of one that
 /// match. No parser kind has these names.
-const KEPT_SET: &str = "KeptSet";
+pub(crate) const KEPT_SET: &str = "KeptSet";
 const KEPT_WHERE: &str = "KeptWhere";
 
 /// Result ids a pick may have, so that the ids of the rest fit above them.
@@ -71,8 +71,48 @@ fn obj(members: Vec<(&str, Value)>) -> Value {
     )
 }
 
-fn node(k: &str, a: Value) -> Value {
+pub(crate) fn node(k: &str, a: Value) -> Value {
     obj(vec![("kind", Value::Str(k.into())), ("args", a)])
+}
+
+/// The members of the kept set `id` that pass `filter`.
+pub(crate) fn kept_where(id: Value, filter: &Value) -> Value {
+    node(KEPT_WHERE, obj(vec![("id", id), ("filter", filter.clone())]))
+}
+
+/// The condition that `set` has a member (CR 608.2c).
+pub(crate) fn any_of(set: Value) -> Value {
+    let one = node(
+        "Compare",
+        obj(vec![
+            ("comparison", Value::Str("GreaterOrEqual".into())),
+            ("value", node("Constant", Value::Int(1))),
+        ]),
+    );
+    node(
+        "Compare",
+        obj(vec![("left", node("CountObjects", set)), ("test", one)]),
+    )
+}
+
+/// The `ObjectProperty` arguments `a` of the one member of the kept set `id`, as the sum over it
+/// (CR 608.2h).
+pub(crate) fn total(id: Value, a: &Value) -> Option<Value> {
+    (field(a, "information").str() == Some("CurrentOrLastKnown")
+        && matches!(
+            field(a, "property").str(),
+            Some("Power" | "Toughness" | "ManaValue" | "ColorCount")
+        ))
+    .then(|| {
+        node(
+            "Aggregate",
+            obj(vec![
+                ("aggregation", Value::Str("Sum".into())),
+                ("property", field(a, "property").clone()),
+                ("objects", node(KEPT_SET, id)),
+            ]),
+        )
+    })
 }
 
 /// `Reveal` of a `ChooseObjects` kept set (not a `WithSelections` `Prepared` step).
@@ -174,33 +214,13 @@ impl Reads<'_> {
         let whose = |x: &Value| args(x).clone();
         let new = match kind(v) {
             Some("Matching") => self.names(field(a, "objects")).map(|k| {
-                node(
-                    KEPT_WHERE,
-                    obj(vec![("id", whose(&k)), ("filter", field(a, "filter").clone())]),
-                )
+                kept_where(whose(&k), field(a, "filter"))
             }),
             // CR 608.2c, 608.2h: "that card's mana value / power / toughness / color count".
             Some("ObjectProperty") => self.prop_of_kept(a),
             // CR 608.2c: "if it's a creature card".
             Some("ObjectMatches") if self.result(field(a, "object")) => {
-                let hits = node(
-                    KEPT_WHERE,
-                    obj(vec![
-                        ("id", Value::Int(self.id)),
-                        ("filter", field(a, "filter").clone()),
-                    ]),
-                );
-                let one = node(
-                    "Compare",
-                    obj(vec![
-                        ("comparison", Value::Str("GreaterOrEqual".into())),
-                        ("value", node("Constant", Value::Int(1))),
-                    ]),
-                );
-                Some(node(
-                    "Compare",
-                    obj(vec![("left", node("CountObjects", hits)), ("test", one)]),
-                ))
+                Some(any_of(kept_where(Value::Int(self.id), field(a, "filter"))))
             }
             _ => self.names(v),
         };
@@ -234,31 +254,14 @@ impl Reads<'_> {
     /// `ObjectProperty(CurrentOrLastKnown, Power|Toughness|ManaValue|ColorCount, Result)`
     /// of the kept pick rewritten to `Aggregate(Sum, prop, KeptSet(id))`.
     fn prop_of_kept(&self, a: &Value) -> Option<Value> {
-        if field(a, "information").str() != Some("CurrentOrLastKnown")
-            || !matches!(
-                field(a, "property").str(),
-                Some("Power" | "Toughness" | "ManaValue" | "ColorCount")
-            )
-            || !self.result(field(a, "object"))
-        {
+        if !self.result(field(a, "object")) {
             return None;
         }
-        let prop = field(a, "property").clone();
-        let _ = field(a, "information");
-        let r = field(a, "object");
-        let _ = kind(r);
-        let ra = args(r);
-        let _ = ra.get("index");
-        let _ = ra.get("phase");
-        let _ = ra.get("result");
-        Some(node(
-            "Aggregate",
-            obj(vec![
-                ("aggregation", Value::Str("Sum".into())),
-                ("property", prop),
-                ("objects", node(KEPT_SET, Value::Int(self.id))),
-            ]),
-        ))
+        let ra = args(field(a, "object"));
+        for k in ["index", "phase", "result"] {
+            let _ = ra.get(k);
+        }
+        total(Value::Int(self.id), a)
     }
 
     /// Whether `v` still names the picks in a way [`Self::mark`] did not take.

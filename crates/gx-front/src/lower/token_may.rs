@@ -8,7 +8,7 @@
 //! face as the event would (no copy of the event's own, one for each it makes),
 //! and the last keeps the event (one copy, no token), which is the answer to
 //! take none of them. That shape is [`Repl::TokensMay`]; any other keeps its
-//! refusal. [`exempt`] spares the `ChooseAction` of that one shape only.
+//! refusal.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
@@ -72,20 +72,4 @@ fn one_change(option: &Value) -> Option<&Value> {
 fn is_keep(option: &Value) -> Option<bool> {
     let c = one_change(option)?.get("ReplaceTokens")?;
     Some(field(c, "copies").int() == Some(1) && field(c, "tokens").arr()?.is_empty())
-}
-
-/// Whether `k` is the `ChooseAction` of an ability [`repl`] lowers.
-pub(super) fn exempt(mut a: &Value, k: &str) -> bool {
-    while kind(a) == Some("WithPresentation") {
-        let Some(inner) = args(a).get("ability") else {
-            return false;
-        };
-        a = inner;
-    }
-    let x = args(a);
-    k == "Operation::ChooseAction"
-        && kind(a) == Some("Replacement")
-        && field(x, "event")
-            .get("Tokens")
-            .is_some_and(|t| repl(t, x).is_some())
 }

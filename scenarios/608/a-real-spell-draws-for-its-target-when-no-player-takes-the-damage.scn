@@ -1,0 +1,44 @@
+# Four seats. The same sorcery (Oracle id 11cd0c42-4148-4d82-9172-b1a1967fe319): all four players
+# decline in turn order, nobody is dealt damage, and the target player draws three cards.
+scenario a-real-spell-draws-for-its-target-when-no-player-takes-the-damage
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag spell choice draw oracle multiplayer
+def "Offered Burn" oracle 11cd0c42-4148-4d82-9172-b1a1967fe319
+
+[setup]
+card p1 hand "Offered Burn" as @burn
+mana p1 {R}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @burn target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+p2 choose no
+p3 choose no
+
+[expect]
+decision p4 choose
+count p3 hand 0
+
+[actions]
+p4 choose no
+
+[expect]
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+count p3 hand 3
+decision p1 priority main1

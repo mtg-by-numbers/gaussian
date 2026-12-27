@@ -1,0 +1,46 @@
+# Four seats. A real permanent (Oracle id 445ad01c-c899-424d-8666-ee7bb2a6e535) puts a permanent card back
+# onto the battlefield, and it is exiled if it would leave: a spell that would return it to hand exiles it.
+scenario a-real-returned-permanent-is-exiled-when-a-spell-would-return-it-to-hand
+cites 614.1a
+source cr-rule 614.1a
+seats 4
+format commander
+tag trigger replacement exile oracle multiplayer
+def "Old Teacher" oracle 445ad01c-c899-424d-8666-ee7bb2a6e535
+def "Plain Relic" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Plain Wizard" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+def "Sent Home" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+
+[setup]
+card p1 battlefield "Old Teacher" as @mt
+card p1 hand "Plain Relic" as @r
+card p1 graveyard "Plain Wizard" as @w
+mana p1 {C}{C}{C}
+card p1 hand "Sent Home" as @u
+mana p1 {C}{C}{C}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @r
+p1 choose target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @u target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w exile

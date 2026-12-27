@@ -24,10 +24,11 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::MayByControllerDecides,
-        &["608.2d"],
+        &["608.2d", "701.55d"],
         &[
             "another-player-who-may-search-is-the-one-asked-not-the-caster",
             "each-player-is-asked-in-turn-order-whether-to-search",
+            "a-real-villainous-choice-is-faced-by-each-opponent-in-turn",
         ],
     ),
     (

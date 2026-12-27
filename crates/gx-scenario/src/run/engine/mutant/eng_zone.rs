@@ -17,6 +17,11 @@ group! {
     /// behind: the permanent is a new object no record names (CR 400.7a,
     /// 112.4).
     SpellEffectsDropped,
+    /// The counters effects had a spell enter with are not put on it (wrong, CR 614.1c).
+    SpellGivenCountersDropped,
+    /// A second effect that has a spell enter with counters takes the place of the first (wrong,
+    /// CR 614.1c, 616.1).
+    SpellGivenCountersReplaced,
     /// A permanent spell that resolves leaves live prevention shields naming
     /// it behind: the permanent is a new object no shield row names
     /// (CR 400.7b, 609.7a, 615.8).
@@ -64,6 +69,8 @@ group! {
     /// `COUNT_DISTINCT` of the permanents "other than" the source counts the
     /// source's own kinds too (wrong, CR 608.2h).
     DistinctCountsTheSource,
+    /// An object with every creature type is in no group of a creature type (wrong, CR 702.73a).
+    LargestGroupSkipsChangelings,
     /// A static pump of the different basic land types or colours counts the
     /// permanents, not the values among them (wrong, CR 305.6, 105.2).
     StaticDistinctCountsPermanents,
@@ -83,6 +90,8 @@ group! {
 pub const POINTS: &[(M, &str)] = &[
     (M::AuraNewObjectLost, "aura-new-object-lost"),
     (M::SpellEffectsDropped, "ce-carry-dropped"),
+    (M::SpellGivenCountersDropped, "spell-given-counters-dropped"),
+    (M::SpellGivenCountersReplaced, "spell-given-counters-replaced"),
     (M::SpellShieldsDropped, "shield-carry-dropped"),
     (M::ReboundIgnoresCastZone, "rebound-ignores-cast-zone"),
     (M::ReboundNoChoice, "rebound-no-choice"),
@@ -98,6 +107,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::DistinctReadsPrintedPower, "distinct-reads-printed-power"),
     (M::DistinctNamesCountsObjects, "distinct-names-counts-objects"),
     (M::DistinctCountsTheSource, "distinct-counts-the-source"),
+    (M::LargestGroupSkipsChangelings, "largest-group-skips-changelings"),
     (M::StaticDistinctCountsPermanents, "static-distinct-counts-permanents"),
     (M::StaticDistinctOneTypePerLand, "static-distinct-one-type-per-land"),
     (M::StaticDistinctIgnoresController, "static-distinct-ignores-controller"),
@@ -119,6 +129,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::AuraNewObjectLost,
         &["603.6e"],
         &["a-dies-trigger-finds-the-card-in-the-graveyard"],
+    ),
+    (
+        M::SpellGivenCountersDropped,
+        &["614.1c"],
+        &[
+            "a-spell-enters-with-the-counters-of-each-ability-that-gave-it-some",
+            "a-creature-that-enters-as-a-copy-has-the-counters-its-spell-was-given",
+        ],
+    ),
+    (
+        M::SpellGivenCountersReplaced,
+        &["614.1c"],
+        &["a-spell-enters-with-the-counters-of-each-ability-that-gave-it-some"],
     ),
     (
         M::SpellEffectsDropped,
@@ -195,6 +218,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["the-different-powers-are-counted-after-every-effect"],
     ),
     (
+        M::DistinctCountsObjects,
+        &["608.2h"],
+        &["a-real-spell-draws-for-each-different-mana-value-among-permanents"],
+    ),
+    (
+        M::LargestGroupSkipsChangelings,
+        &["702.73a"],
+        &["a-real-changeling-is-in-the-largest-group-of-every-creature-type"],
+    ),
+    (
         M::DistinctReadsPrintedPower,
         &["208.1"],
         &["the-different-powers-are-counted-after-every-effect"],
@@ -241,6 +274,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (M::AuraNewObjectLost, "gx-core::act::lki::read"),
     (M::SpellEffectsDropped, "gx-state::event::emit::ce"),
+    (M::SpellGivenCountersDropped, "gx-core::act::entering::spell_fact"),
+    (M::SpellGivenCountersReplaced, "gx-core::exec::status"),
     (M::SpellShieldsDropped, "gx-state::event::emit::shields"),
     (M::ReboundIgnoresCastZone, "gx-view::repl_index::rebound"),
     (M::ReboundNoChoice, "gx-view::repl_index::rebound"),
@@ -256,6 +291,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DistinctReadsPrintedPower, "gx-core::exec::query"),
     (M::DistinctNamesCountsObjects, "gx-core::exec::query"),
     (M::DistinctCountsTheSource, "gx-core::exec::query"),
+    (M::LargestGroupSkipsChangelings, "gx-view::chars::values"),
     (M::StaticDistinctCountsPermanents, "gx-view::chars::scope::count"),
     (M::StaticDistinctOneTypePerLand, "gx-view::chars::scope::count"),
     (M::StaticDistinctIgnoresController, "gx-view::chars::scope::count"),

@@ -242,7 +242,7 @@ where
             row = row.with_no_card();
         }
         *b = row;
-        any_kicks |= row.kicks() != 0;
+        any_kicks |= row.kicks() != 0 && ev.cause != gx_state::zone::Cause::Discard as u8;
         any_facts |= row.facts() != 0;
         any_attached |= att;
         any_counters |= counters;
@@ -522,7 +522,7 @@ where
             continue;
         }
         let named = link::named_of(g, (&e, &ev, x.subject), &mut p);
-        let is_held = named == 0 && held::is_held(g, &e);
+        let is_held = named == 0 && held::is_held(g, &e, &mut p);
         if named != 0 {
             link::pend_named::<J, L, G>(
                 g,

@@ -46,6 +46,8 @@ pub const TRIGGER: u16 = operand_read::AT_TRIGGER
     | needs::MARK
     | needs::DEFENDER
     | needs::CHOSEN;
+/// A watch of the spells cast (CR 601.2i): the spell's face is read as it becomes cast.
+pub const CAST_WATCH: u16 = family::AT_TRIGGER;
 /// The attackers a trigger-time count tests (`cond::COUNT`; CR 508.3a, 603.2):
 /// each object's counters are read ("modified", CR 700.9).
 pub const TRIGGER_COUNT: u16 = counters::AT_TRIGGER;
@@ -64,9 +66,20 @@ pub const COMBAT_SOURCE: u16 = counters::AT_SCOPE | needs::DEFENDER;
 /// and a protection quality.
 pub const CHOICE: u16 = needs::CHOSEN;
 /// A trigger's intervening count (CR 603.4): `trigger::cond` fills whom
-/// each creature attacks, the source's choice and its own power or
-/// toughness ([`kind::PROP_OF`](gx_prog::filter::operand::kind) only).
-pub const COND: u16 = needs::DEFENDER | needs::CHOSEN | operand_read::AT_TRIGGER;
+/// each creature attacks, the source's defending player (CR 506.2), its choice and its own power or
+/// toughness ([`kind::PROP_OF`](gx_prog::filter::operand::kind) only), and
+/// counts each permanent's counters ("a creature with a counter on it", CR 122.1).
+pub const COND: u16 = needs::DEFENDER
+    | needs::DEFENDING
+    | needs::CHOSEN
+    | operand_read::AT_TRIGGER
+    | counters::AT_COUNT;
+/// The count of a condition a permanent enters by (CR 614.12): the same count
+/// (`trigger::cond::tally`), taken before the permanent is there.
+pub const ENTRY_COND: u16 = counters::AT_COUNT;
+/// The permanents an "as long as you control" gate counts in the layer walk
+/// (CR 611.3a, `gx-view::chars::scope::count`).
+pub const GATE: u16 = counters::AT_SCOPE;
 /// The facts every site fills, so no `fills` word names them: the
 /// candidate builder (`gx-view::chars::candidate`) reads the subtype cells
 /// and the commander mark for any filter that asks (CR 205.3, 903.3).

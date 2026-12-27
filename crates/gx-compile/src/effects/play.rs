@@ -1,7 +1,7 @@
 //! `gx-compile::effects::play`: "you may play/cast a card of a set" (CR 608.2g, 608.2d, 118.9).
 
 use super::{
-    CAST_ANY, CAST_FACE_FILTER, CAST_FREE, CAST_INSTANT_FACE, CAST_MAY, CAST_ONE,
+    CAST_ANY, CAST_FACE_FILTER, CAST_FREE, CAST_INSTANT_FACE, CAST_INTO_EXILE, CAST_MAY, CAST_ONE,
     CAST_PERMANENT_FACE, CAST_SORCERY_FACE, emit_skips, filter_ref, patch_skips, set_filter,
 };
 use crate::filter::Refusal;
@@ -43,7 +43,7 @@ pub(crate) fn spell_asked(f: &Filter) -> Asked<'_> {
     let mut all = Vec::new();
     conjuncts(f, &mut all);
     all.retain(|x| **x != Filter::Card);
-    // "A spell that shares a card type with it", "with mana value equal to ...".
+    // "A spell that shares a card type with it", "with mana value equal to / less than ...".
     if all.iter().any(|x| only_face(x)) && all.iter().all(|x| only_face(x) || of_types(x)) {
         return Asked {
             kind: 0,
@@ -83,7 +83,8 @@ pub(crate) fn spell_asked(f: &Filter) -> Asked<'_> {
 fn only_face(f: &Filter) -> bool {
     matches!(
         f,
-        Filter::SharesWith(SharedProp::CardTypes, _) | Filter::Compare(Prop::ManaValue, Cmp::Eq, _)
+        Filter::SharesWith(SharedProp::CardTypes, _)
+            | Filter::Compare(Prop::ManaValue, Cmp::Eq | Cmp::Lt, _)
     )
 }
 
@@ -143,6 +144,13 @@ fn face_cap(v: Option<&Value>, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
     }
 }
 
+/// The flags of `CAST` that `x` itself says, and `CAST_MAY` when `may`.
+pub(crate) fn asked_flags(x: &gx_ir::play::PlayCards, may: bool) -> u16 {
+    (u16::from(x.free) * CAST_FREE)
+        | (u16::from(may) * CAST_MAY)
+        | (u16::from(x.into_exile) * CAST_INTO_EXILE)
+}
+
 /// Emits an [`gx_ir::play::PlayCards`] effect (CR 608.2g, 608.2d, 118.9):
 /// fills `s0` from the plain zone set with `FOR_EACH_OBJ` + `SET_ADD s0`, then
 /// emits `CAST s0, #flags, cap` (the most mana value, `#65535` for any): `CAST_FREE` when `free`, `CAST_ONE` (one
@@ -198,7 +206,7 @@ pub(crate) fn play_cards(
     }
     patch_skips(&mut t.lines, &skips, nx);
     let count = if any { CAST_ANY } else { CAST_ONE };
-    let flags = (u16::from(x.free) * CAST_FREE) | count | (u16::from(may) * CAST_MAY) | kind;
+    let flags = asked_flags(x, may) | count | kind;
     if any {
         // Names `s1` so the routine's `regs` byte counts it (`effects::sets`).
         t.lines.push("SET_OP s1, s1, #0".into());

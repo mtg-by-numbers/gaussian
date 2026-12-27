@@ -1,0 +1,61 @@
+# A spell cast from the graveyard by a real creature (Oracle id
+# e4d52559-7624-48b2-96ba-e52ada6c507a) is put into its owner's hand, which is no graveyard: nothing
+# replaces that (CR 614.1a). It is a new object there (CR 400.7), so cast from the hand it goes to the
+# graveyard as it resolves.
+scenario a-real-spell-put-into-the-hand-forgets-that-it-was-to-be-exiled
+cites 400.7
+source cr-rule 400.7
+seats 2
+format duel
+tag cast replace oracle
+def "Tide Rider" oracle e4d52559-7624-48b2-96ba-e52ada6c507a
+def "Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Tug" oracle f0449cbd-855c-4c20-a1f5-f76a395d8d39
+
+[setup]
+card p1 hand "Tide Rider" as @src
+card p1 graveyard "Spark" as @spell
+card p1 hand "Tug" as @tug
+mana p1 {5}{U}{U}{W}{R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @src
+p1 pass
+p2 pass
+p1 choose target @spell
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @spell
+offered choose done
+
+[actions]
+p1 choose @spell
+p1 choose target p2
+
+[expect]
+zone @spell stack
+decision p1 priority main1
+
+[actions]
+p1 cast @tug target @spell
+p1 pass
+p2 pass
+
+[expect]
+zone @spell hand
+
+[actions]
+p1 cast @spell target p2
+p1 pass
+p2 pass
+
+[expect]
+zone @spell graveyard
+life p2 17

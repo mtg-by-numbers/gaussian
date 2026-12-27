@@ -12,7 +12,7 @@
 use super::{Affected, Event, K, ReplError, Rows, affected, amount, result};
 use gx_state::event::EmitStore;
 use gx_view::repl_index::routine::{
-    self, ALL_PUT_COUNTERS, ALL_REMOVE_COUNTER, ALL_REMOVE_THAT_MANY,
+    self, ALL_PUT_COUNTERS, ALL_PUT_THAT_MANY, ALL_REMOVE_COUNTER, ALL_REMOVE_THAT_MANY,
 };
 
 /// Applies counter kind `kind`'s "remove a counter instead" to row `at`
@@ -38,7 +38,7 @@ pub(super) fn remove_instead(rows: &mut Rows<'_>, at: usize, kind: u16) -> Resul
         *r = counter;
     }
     if damage {
-        absorb_simultaneous(rows, at, obj, false, kind as u8);
+        absorb_simultaneous(rows, at, obj, Sum::No, kind as u8);
     }
     Ok(result::INSTEAD)
 }
@@ -82,7 +82,7 @@ pub(super) fn prevent_and_change(
     by: Option<u8>,
 ) -> Result<u8, ReplError> {
     let ev = *rows.ev.get(at).ok_or(ReplError::Staging)?;
-    let put = arg == ALL_PUT_COUNTERS;
+    let put = matches!(arg, ALL_PUT_COUNTERS | ALL_PUT_THAT_MANY);
     let many = arg == ALL_REMOVE_THAT_MANY;
     let change_staged =
         matches!(affected(&ev), Affected::Obj(o) if staged_change(rows, at, o, PLUS_ONE));
@@ -109,7 +109,12 @@ pub(super) fn prevent_and_change(
         // One change for all simultaneous damage: an earlier row holds it.
         Affected::Obj(_) if change_staged => rows.remove(at),
         Affected::Obj(obj) => {
-            let n = n.saturating_add(absorb_simultaneous(rows, at, obj, put || many, PLUS_ONE));
+            let sum = match arg {
+                ALL_PUT_COUNTERS => Sum::Prevented,
+                ALL_PUT_THAT_MANY | ALL_REMOVE_THAT_MANY => Sum::There,
+                _ => Sum::No,
+            };
+            let n = n.saturating_add(absorb_simultaneous(rows, at, obj, sum, PLUS_ONE));
             if n == 0 {
                 rows.remove(at);
                 return Ok(result::PREVENTED);
@@ -145,8 +150,7 @@ pub(super) fn unprevented(
     let ev = *rows.ev.get(at).ok_or(ReplError::Staging)?;
     let arg = routine::arg(routine_id);
     let shield = routine::form(routine_id) == routine::COUNTER_INSTEAD;
-    // Engine point (CR 615.12, 615.5, wrong): unpreventable damage skips it.
-    if !shield && gx_state::mutant::on("prevention-rider-skipped-when-unpreventable") {
+    if !shield && super::then::rider_skipped() {
         return Ok(0);
     }
     let kind = if shield { arg as u8 } else { PLUS_ONE };
@@ -167,7 +171,7 @@ pub(super) const fn is_rider(id: u16) -> bool {
     routine::form(id) == routine::PREVENT
         && matches!(
             routine::arg(id),
-            ALL_REMOVE_COUNTER | ALL_PUT_COUNTERS | ALL_REMOVE_THAT_MANY
+            ALL_REMOVE_COUNTER | ALL_PUT_COUNTERS | ALL_PUT_THAT_MANY | ALL_REMOVE_THAT_MANY
         )
 }
 
@@ -199,13 +203,24 @@ pub(super) fn staged_change(rows: &Rows<'_>, at: usize, obj: u32, kind: u8) -> b
     })
 }
 
+/// Which of the later damage of the batch [`absorb_simultaneous`] counts.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Sum {
+    /// None.
+    No,
+    /// What is prevented.
+    Prevented,
+    /// All of it, also what can't be prevented (CR 615.12).
+    There,
+}
+
 /// Removes the later preventable damage rows on `obj` (this application
-/// prevents them); returns their damage when `sum`. Unpreventable stays.
+/// prevents them); returns the damage `sum` counts. Unpreventable stays.
 pub(super) fn absorb_simultaneous(
     rows: &mut Rows<'_>,
     at: usize,
     obj: u32,
-    sum: bool,
+    sum: Sum,
     kind: u8,
 ) -> u32 {
     if per_source(kind) {
@@ -217,13 +232,17 @@ pub(super) fn absorb_simultaneous(
         match rows.ev.get(j).copied() {
             Some(r)
                 if r.event_kind() == Some(K::DamageDealt)
-                    && matches!(affected(&r), Affected::Obj(o) if o == obj)
-                    && !super::shield::unpreventable(Some(&r)) =>
+                    && matches!(affected(&r), Affected::Obj(o) if o == obj) =>
             {
-                if sum {
+                let stays = super::shield::unpreventable(Some(&r));
+                if sum == Sum::There || (sum == Sum::Prevented && !stays) {
                     total = total.saturating_add(amount(&r));
                 }
-                rows.remove(j);
+                if stays {
+                    j += 1;
+                } else {
+                    rows.remove(j);
+                }
             }
             _ => j += 1,
         }

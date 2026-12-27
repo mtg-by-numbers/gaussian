@@ -13,7 +13,7 @@ pub fn zone_classes(on: On) -> u16 {
     match on {
         // Engine point (CR 603.6): wrong, an enters row hears a permanent dying.
         On::Enter if gx_state::mutant::on("enter-read-as-die") => b(ZoneClass::Die),
-        On::Enter | On::CreatesToken => b(ZoneClass::Enter),
+        On::Enter | On::CreatesToken | On::PlaysLand => b(ZoneClass::Enter),
         On::Die => b(ZoneClass::Die),
         // CR 701.21a: a sacrifice leaves the battlefield for any zone; `gx-core`'s
         // subject test keeps only the moves whose cause is a sacrifice.
@@ -47,7 +47,7 @@ pub fn zone_classes(on: On) -> u16 {
         }
         // CR 701.9a, 701.9c, 702.29c: a discard (a cycled card too) is a move from a
         // hand, to a graveyard or, when a replacement redirects it, to exile, a
-        // library or a hand; `gx-core`'s subject test keeps only the moves whose
+        // library, a hand or the battlefield; `gx-core`'s subject test keeps only the moves whose
         // cause is a discard.
         On::Discard => {
             // Engine point (CR 701.9c): only a move to a graveyard is heard.
@@ -60,6 +60,7 @@ pub fn zone_classes(on: On) -> u16 {
                 | b(ZoneClass::ToLibrary)
                 | b(ZoneClass::ToStack)
                 | b(ZoneClass::ToCommand)
+                | b(ZoneClass::Enter)
         }
         // CR 603.10a: a card leaves a graveyard for any other zone; `gx-core`'s
         // subject test keeps only the moves whose source zone is a graveyard.

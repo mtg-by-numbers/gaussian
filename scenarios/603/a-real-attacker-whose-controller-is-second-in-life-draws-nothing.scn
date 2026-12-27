@@ -1,0 +1,33 @@
+# CR 508.1m, 603.2, 119.1: one opponent with more life is enough for p1 not to have the most. p3 has 46,
+# p1 45, the others 40: p1's creature (Oracle id 74947e47) attacks p2 and neither of its abilities
+# triggers.
+scenario a-real-attacker-whose-controller-is-second-in-life-draws-nothing
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag trigger attack life draw oracle multiplayer
+def "Court Leech" oracle 74947e47-c4ff-4f47-9845-befa7403cbde
+
+[setup]
+card p1 battlefield "Court Leech" as @leech
+life p1 45
+life p3 46
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @leech p2
+
+[expect]
+count p1 stack 0
+life p1 45

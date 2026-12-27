@@ -5,14 +5,14 @@
 //! | `Discarded { players, cards, cycled }` | `On::Discard`, the discarder's relation as the seat; `this::CYCLE` when `cycled` (CR 702.29c) |
 //!
 //! `cards` is any card, this card or another card (the row's relation,
-//! `crate::layout::parts::this_of`). A row about its own card works from its
-//! owner's graveyard, where the discard puts it ([`own`]; CR 702.29c, 113.6b).
+//! `crate::layout::parts::this_of`), or a test of the card the engine reads
+//! where the discard put it (CR 603.2, 701.9c). A row about its own card works
+//! from its owner's graveyard, where the discard puts it ([`own`]; CR 702.29c,
+//! 113.6b).
 //!
-//! Refused: any other test of the discarded card (`engine:discard card
-//! filter`: the engine reads the card where it lies, with no `chars` row), and
-//! a batch of discards (`engine:discard batch`, CR 603.2c) other than
-//! `TriggerEvent::Batch(Discarded { players: One(You), cards: Filter::Any, .. })`,
-//! which `flags::BATCH` deduplicates once per batch.
+//! Refused: a batch of discards (`engine:discard batch`, CR 603.2c) by any
+//! player but the row's controller; that player's batch is deduplicated by
+//! `flags::BATCH`, once per batch.
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -36,10 +36,6 @@ pub fn row(
     let TriggerEvent::Discarded { players, cards, .. } = ev else {
         return Err("engine:discard event".into());
     };
-    let plain = *cards == Filter::Any || me(cards) || matches!(cards, Filter::Not(b) if me(b));
-    if !plain {
-        return Err("engine:discard card filter".into());
-    }
     // Wrong compile (scenario mutant): any player's discard is the row's.
     let seat = if crate::toggle::on("discard-row-any-seat") {
         seat::ANY
@@ -63,9 +59,9 @@ pub fn this_bits(ev: &TriggerEvent) -> u8 {
 }
 
 /// Refuses a batch of discards (CR 603.2c) unless it watches a single seat
-/// (`You`) for any card: `flags::BATCH` deduplicates once per batch, which
-/// matches "whenever you discard one or more cards" exactly and populates the
-/// event group with every card discarded in that batch.
+/// (`You`): `flags::BATCH` deduplicates once per batch, which matches "whenever
+/// you discard one or more cards" exactly and populates the event group with
+/// every card of that batch the row's filter passes.
 pub fn unbatched(ev: &TriggerEvent, batch: bool) -> Result<(), Refusal> {
     if batch
         && matches!(ev, TriggerEvent::Discarded { .. })
@@ -73,7 +69,6 @@ pub fn unbatched(ev: &TriggerEvent, batch: bool) -> Result<(), Refusal> {
             ev,
             TriggerEvent::Discarded {
                 players: PlayerSet::One(gx_ir::filter::PlayerRef::You),
-                cards: Filter::Any,
                 ..
             }
         )

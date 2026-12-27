@@ -1,0 +1,36 @@
+# Four seats. "X +1/+1 counters, where X is the total toughness of other creatures you control"
+# (CR 614.1c, 208.1): 6 and 3 make nine; the opponent's creature is not counted.
+scenario a-real-creature-enters-with-the-total-toughness-of-the-others-as-counters
+cites 614.1c
+source cr-rule 614.1c
+seats 4
+format commander
+tag cast entry counters oracle multiplayer
+def "Stand-in Giant" oracle a95309ac-f920-474d-81b5-0f68c8a54f34
+def "Stand-in Wall" oracle a55202a9-bddb-40df-b93f-06678ae1e0ea
+def "Stand-in Villager" oracle 1134eea5-e931-4cb2-9e30-64c227386d43
+def "Stand-in Wallx" oracle b2ca8824-6bd8-4aa3-b156-618118eb98a4
+
+[setup]
+card p1 battlefield "Stand-in Wall" as @a
+card p1 battlefield "Stand-in Villager" as @b
+card p2 battlefield "Stand-in Wallx" as @c
+card p1 hand "Stand-in Giant" as @n
+mana p1 {G}{G}{4}
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @n
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @n battlefield
+new-object @n
+counter @n +1/+1 9

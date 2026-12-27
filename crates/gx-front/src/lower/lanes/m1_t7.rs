@@ -178,7 +178,7 @@ fn target_card(p: &Value) -> Result<ObjRef, String> {
 /// `action` is `CastSpell`, and `origins` is `["Graveyard"]` (CR 601.3, 611.2a,
 /// 611.2c). Lowers to [`Effect::TurnRule`] with [`Rule::CastFromGraveyard`],
 /// combining the card-set filter and the permission filter.
-fn graveyard_set(a: &Value, p: &Value) -> Option<Result<Effect, String>> {
+pub(crate) fn graveyard_set(a: &Value, p: &Value) -> Option<Result<Effect, String>> {
     if p.get("action").and_then(Value::str) != Some("CastSpell")
         || !matches!(
             p.get("origins").and_then(Value::arr),

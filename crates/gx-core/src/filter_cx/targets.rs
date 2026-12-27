@@ -6,10 +6,12 @@
 //! candidates are listed, so the context reads them back from there: at
 //! choice, and on resolution, where the relation compares the objects chosen.
 
-use gx_prog::filter::{Filter, FilterCx};
+use gx_prog::filter::host_ref::HostRef;
+use gx_prog::filter::{ALL_CREATURE_SUBTYPE, Filter, FilterCx, OBJECT_SUBTYPE_CELLS, atom, cmp};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_view::derive::Buffer as _;
 
 use crate::control::{Ctx, GameStore, StepError, cast};
 use crate::exec::SEAT_LIMIT;
@@ -30,6 +32,7 @@ pub(super) fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
     let chosen = chosen_of(cx.g, q, fx.targets.len());
     set_targets(cx.g, &*cx.d, f, fx, &chosen);
+    set_alike(cx, f, fx, true);
     // CR 108.4a, 608.2b: a card that left a graveyard since it was chosen was its owner's, and
     // its slot keeps the owner wherever the card goes. Engine point: it says nobody's.
     if f.reads_target_controller() && !gx_state::mutant::on("gone-target-shares-no-player") {
@@ -43,6 +46,84 @@ pub(super) fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         }
     }
     Ok(())
+}
+
+/// Fills what an [`ALIKE`](atom::ALIKE) atom compares with, the first target of the word: its
+/// creature types into `fx.event_ref` ([`set_targets`] fills its card types). With `gone`, a first
+/// target that has left has what any other has: the two shared a type while both were there, and
+/// the one that is left stays a legal target (CR 608.2b, 608.2h). Its types are not kept, so one
+/// whose types changed before it left still counts as sharing: the compiler refuses the pairs whose
+/// effect would act on the other alone (#7754).
+/// Characteristics must be pulled.
+pub(crate) fn set_alike<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: &Filter,
+    fx: &mut FilterCx,
+    gone: bool,
+) {
+    let Some(a) = f.alike() else {
+        return;
+    };
+    let k = usize::from(a.value as u8);
+    let t = fx.targets.get(k).copied().unwrap_or(0);
+    let left =
+        t != 0 && gx_state::store::resolve(cx.g.regions().slots, ObjRef::from_u32(t)).is_none();
+    if left {
+        let any = gone && a.cmp == cmp::EQ;
+        if let Some(s) = fx.sigs.get_mut(k) {
+            *s = if any { !0 } else { 0 };
+        }
+        fx.event_ref = HostRef {
+            obj: if any { t } else { 0 },
+            creature_types: [ALL_CREATURE_SUBTYPE; OBJECT_SUBTYPE_CELLS],
+            name: 0,
+        };
+        return;
+    }
+    if a.value & atom::OF_CREATURE_TYPE != 0 {
+        let e = target_chars(cx.g, &*cx.d, t);
+        let prog = cx.env.derive.prog;
+        fx.event_ref = e.map_or(HostRef::EMPTY, |e| super::event_ref::of(prog, t, &e));
+    }
+}
+
+/// Whether the targets of a word that `spec`, its later place, compares by a type
+/// ([`atom::ALIKE`]) are both there and break its rule (CR 601.2c, 608.2b): `v` is this one, and
+/// `targets` hold the first. Characteristics must be pulled.
+pub(crate) fn unlike<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spec: &Filter,
+    targets: &[u32],
+    v: u32,
+) -> bool {
+    let Some(a) = spec.alike() else {
+        return false;
+    };
+    let mut f = Filter::ANY;
+    f.atoms[0] = gx_prog::filter::Atom {
+        clauses: 0xff,
+        ..*a
+    };
+    f.atoms_n = 1;
+    let f = f.with_reads();
+    let first = targets.get(usize::from(a.value as u8)).copied();
+    let there = |t: u32, cx: &mut Ctx<'_, '_, J, L, G, C>| {
+        (SEAT_LIMIT..crate::exec::UNCHOSEN)
+            .contains(&t)
+            .then(|| gx_state::store::resolve(cx.g.regions().slots, ObjRef::from_u32(t)))
+            .flatten()
+            .map(usize::from)
+    };
+    let (Some(_), Some(si)) = (first.and_then(|t| there(t, cx)), there(v, cx)) else {
+        return false;
+    };
+    let mut fx = FilterCx::default();
+    set_targets(cx.g, &*cx.d, &f, &mut fx, targets);
+    set_alike(cx, &f, &mut fx, false);
+    let slot = cx.g.regions().slots.get(si);
+    let c = gx_view::chars::get(&cx.d.view(), si)
+        .map(|e| gx_view::chars::candidate(cx.env.derive.prog, &e, v, &f, slot));
+    c.is_some_and(|c| !gx_prog::filter::test(&f, &c, &fx))
 }
 
 /// [`fill`] for a routine's filter, as the effect applies (CR 608.2b, 608.2h):

@@ -62,13 +62,13 @@ struct Board {
     all: u16,
     /// Those of them that are an artifact, legendary or a Saga.
     story: u16,
-    /// The designation bits its abilities can give.
-    gives: u8,
 }
 
 /// The designation bits each live seat gets now: those it does not have, that an ability of a
 /// permanent it controls gives, for what it controls among the phased-in permanents (CR 702.131b,
 /// 702.195a, 702.26b, 708.2a, 613.1b, 613.1f).
+///
+/// The permanents are counted first: their abilities are read only for a seat that has enough.
 ///
 /// Requires `ViewId::Chars` to be current in `d`.
 fn gains<G: Source + ?Sized, D: Buffer + ?Sized>(g: &G, d: &D, prog: &dyn Program) -> [u8; 8] {
@@ -90,38 +90,54 @@ fn gains<G: Source + ?Sized, D: Buffer + ?Sized>(g: &G, d: &D, prog: &dyn Progra
     if gx_view::ce::watch(g, &v, gx_view::ce::Point::Check, &outlasts, &mut []).total != 0 {
         return [0; 8];
     }
-    let copies = chars::copies(v.ce_orders);
+    // The phased-in permanents, each with its slot, its characteristics and its controller.
+    let permanents = || {
+        zone::segment(f.order, f.zones, f.index, zone::battlefield(f.n))
+            .iter()
+            .filter_map(|&si| {
+                let si = usize::from(si);
+                let slot = f.slots.get(si)?;
+                if slot.status & status::PHASED_OUT != 0 {
+                    return None;
+                }
+                let ch = chars::get(&v, si);
+                let ctl = ch.map_or_else(|| slot.controller(), |e| e.controller());
+                Some((si, slot, ch, usize::from(ctl)))
+            })
+    };
     let mut boards = [Board::default(); 8];
-    for &si_u16 in zone::segment(f.order, f.zones, f.index, zone::battlefield(f.n)) {
-        let si = usize::from(si_u16);
-        let Some(slot) = f.slots.get(si) else {
+    for (_, _, ch, ctl) in permanents() {
+        let Some(b) = boards.get_mut(ctl) else {
             continue;
         };
-        if slot.status & status::PHASED_OUT != 0 {
-            continue;
-        }
-        let ch = chars::get(&v, si);
-        let ctl = usize::from(ch.map_or_else(|| slot.controller(), |e| e.controller()));
-        let (Some(b), Some(&need)) = (boards.get_mut(ctl), need.get(ctl)) else {
-            continue;
-        };
-        if need == 0 {
-            continue;
-        }
         b.all = b.all.saturating_add(1);
-        b.story = b
-            .story
-            .saturating_add(ch.map_or(0, |e| story_kinds(prog, &e)));
-        if need & !b.gives != 0
+        if given & STORY_BIT != 0 {
+            let kinds = ch.map_or(0, |e| story_kinds(prog, &e));
+            b.story = b.story.saturating_add(kinds);
+        }
+    }
+    for (need, b) in need.iter_mut().zip(&boards) {
+        *need &= earned(b);
+    }
+    if need == [0; 8] {
+        return need;
+    }
+    let copies = chars::copies(v.ce_orders);
+    let mut gives = [0u8; 8];
+    for (si, slot, ch, ctl) in permanents() {
+        let (Some(gives), Some(&need)) = (gives.get_mut(ctl), need.get(ctl)) else {
+            continue;
+        };
+        if need & !*gives != 0
             && slot.status & status::FACE_DOWN == 0
             && ch.is_none_or(|e| e.flags & ch_flag::LOST_ALL == 0)
             && let Some((card, face)) = chars::ability_face(prog, copies, slot, v.chars, si)
         {
-            b.gives |= face_gives(prog, card, face);
+            *gives |= face_gives(prog, card, face);
         }
     }
-    for (need, b) in need.iter_mut().zip(&boards) {
-        *need &= b.gives & earned(b);
+    for (need, gives) in need.iter_mut().zip(&gives) {
+        *need &= gives;
     }
     need
 }

@@ -19,11 +19,14 @@
 //! half that fits, and nothing is offered when no face does. A card cast is a new object
 //! (CR 400.7): a later reader of the set finds it no more; one not cast is found in the library.
 //!
+//! "Any number of" them, free, is `CAST_ANY` over the cards that pass, with its pick list in the
+//! register after. One card the text names (a target, the source, a card just exiled) is a set of one.
+//!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::library::look::{each_in, reveal_mask};
 use super::{Compiled, Text, player, sacrifice};
-use crate::effects::{CAST_FREE, CAST_MAY, CAST_ONE};
+use crate::effects::{CAST_ANY, CAST_FREE, CAST_ONE};
 use crate::filter::Refusal;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Prop};
 use gx_ir::play::PlayCards;
@@ -108,17 +111,18 @@ pub(super) fn may_cast(
 ) -> Result<(), Refusal> {
     if let Some(r) = super::results::read(&x.set) {
         cast(r, x, ask, c, t)
-    } else if let ObjSet::One(ObjRef::Exiled(k)) = x.set {
-        cast_exiled(k, x, ask, c, t)
+    } else if let ObjSet::One(o @ (ObjRef::Exiled(_) | ObjRef::Target(_) | ObjRef::Source)) = x.set
+    {
+        cast_object(o, x, ask, c, t)
     } else {
         crate::effects::play_cards(x, ask, c, t)
     }
 }
 
-/// Compiles a `PlayCards` over one card exiled from the top of a library
-/// (`ObjRef::Exiled`, CR 118.9, 608.2g, 608.2d).
-fn cast_exiled(
-    k: u8,
+/// Compiles a `PlayCards` over one card the text names: the card exiled from the top of a
+/// library, a target, or the source itself (CR 118.9, 608.2g, 608.2d).
+fn cast_object(
+    o: ObjRef,
     x: &PlayCards,
     may: bool,
     c: &mut Compiled,
@@ -127,16 +131,11 @@ fn cast_exiled(
     if (!x.free && !may) || x.count != 1 || t.batched || !c.adds.is_empty() {
         return Err("engine:play cards set".into());
     }
-    let card = t.exiled_operand(k)?;
+    let card = super::guards::resolve_obj(o, t)?;
     let pick = sacrifice::free_set(t, "play cards")?;
     // Wrong compile (CR 118.9): drops free-cast flag so the card costs its mana cost.
-    let free = if x.free && !crate::toggle::on("exiled-play-cards-not-free") {
-        CAST_FREE
-    } else {
-        0
-    };
-    let ask = if may { CAST_MAY } else { 0 };
-    let flags = free | CAST_ONE | ask;
+    let paid = crate::toggle::on("exiled-play-cards-not-free");
+    let flags = (crate::effects::asked_flags(x, may) & !(u16::from(paid) * CAST_FREE)) | CAST_ONE;
     t.lines.push(format!("SET_OP s{pick}, s{pick}, #0"));
     t.lines.push(format!("SET_ADD s{pick}, {card}, #0"));
     t.lines.push(format!("CAST s{pick}, #{flags}, #65535"));
@@ -151,13 +150,17 @@ pub(super) fn cast(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    if (!x.free && !may) || x.count != 1 || t.batched || !c.adds.is_empty() {
+    let any = x.count == u8::MAX;
+    if (!x.free && (!may || any)) || !(x.count == 1 || any) || t.batched || !c.adds.is_empty() {
         return Err("engine:play cards set".into());
+    }
+    if any {
+        return cast_filtered(r.k, r.filter.unwrap_or(&Filter::Any), (x, true), c, t);
     }
     let cap = match r.filter {
         None => None,
         Some(Filter::Compare(Prop::ManaValue, Cmp::Le, v)) if x.free && !may => Some(v),
-        Some(f) if may => return cast_filtered(r.k, f, x.free, c, t),
+        Some(f) if may => return cast_filtered(r.k, f, (x, false), c, t),
         Some(_) => return Err("engine:play cards set".into()),
     };
     let reg = r.set(t)?;
@@ -165,15 +168,14 @@ pub(super) fn cast(
     let (cap, flags) = match cap {
         // CR 118.9, 608.2g: one cast of the card, the caster's choice.
         None => {
-            let free = if x.free { CAST_FREE } else { 0 };
-            let ask = if may { CAST_MAY } else { 0 };
-            ("#65535".to_owned(), free | CAST_ONE | ask)
+            let asked = crate::effects::asked_flags(x, may);
+            ("#65535".to_owned(), asked | CAST_ONE)
         }
         Some(v) => {
             let (cap, _) = super::m1p::reveal::cast_cap(Some(v), c, t)?;
             let cap = cap.ok_or_else(|| Refusal::from("engine:play cards set"))?;
             // "You may cast a spell from among them": one choice among them all, or none (CR 608.2c).
-            (cap, CAST_FREE | CAST_ONE | CAST_MAY)
+            (cap, crate::effects::asked_flags(x, true) | CAST_ONE)
         }
     };
     t.lines.push(format!("SET_OP s{pick}, s{reg}, #1"));
@@ -181,19 +183,25 @@ pub(super) fn cast(
     Ok(())
 }
 
-/// Filters moved set `k` by `f` into a free set register and offers at most one cast (CR 608.2g, 608.2d).
+/// Filters moved set `k` by `f` into a free set register and offers at most one cast (CR 608.2g,
+/// 608.2d), or with `any` any number of them, one pick at a time (CR 107.1c): `CAST` then keeps its
+/// pick list in the register after that one.
 fn cast_filtered(
     k: u8,
     f: &Filter,
-    free: bool,
+    (x, any): (&PlayCards, bool),
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let pick = sacrifice::free_set(t, "play cards")?;
+    let pick = if any {
+        sacrifice::free_pair(t, "play cards")?
+    } else {
+        sacrifice::free_set(t, "play cards")?
+    };
     // Wrong compile (mutant `exiled-cast-ignores-filter`): drop the card filter.
-    let any = Filter::Any;
+    let all = Filter::Any;
     let f = if crate::toggle::on("exiled-cast-ignores-filter") {
-        &any
+        &all
     } else {
         f
     };
@@ -203,7 +211,14 @@ fn cast_filtered(
     super::mill_this_way::each_moved(k, &asked.card, false, c, t, |o| {
         format!("SET_ADD s{pick}, {o}, #0")
     })?;
-    let flags = (if free { CAST_FREE } else { 0 }) | CAST_ONE | CAST_MAY | kind;
+    let count = if any {
+        // Names the pick list, so the routine's set count holds it.
+        t.lines.push(format!("SET_OP s{0}, s{0}, #0", pick + 1));
+        CAST_ANY
+    } else {
+        CAST_ONE
+    };
+    let flags = crate::effects::asked_flags(x, !any) | count | kind;
     t.lines.push(format!("CAST s{pick}, #{flags}, {cap}"));
     Ok(())
 }

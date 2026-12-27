@@ -1,0 +1,47 @@
+# A creature attacks p2, its attack is moved to p3 and then it is removed from combat, but stays on
+# the battlefield. Its ability, activated after that, names p3, the player it was attacking before it
+# left combat (CR 508.5, 508.7a), not the player it was declared against.
+scenario a-creature-whose-attack-was-moved-names-its-new-defender-after-it-left-combat
+cites 508.5 508.7a
+source cr-rule 508.5
+seats 4
+format commander
+tag combat multiplayer
+def "Late Scout" creature 2/2 activated {0} "GET r0, ctx.self, #19; LOSE_LIFE r0, #3; RET"
+def "Turning Lens" artifact activated {T} "RESELECT r0, #0; RET" target creature
+
+[setup]
+card p1 battlefield "Late Scout" as @atk
+card p1 battlefield "Turning Lens" as @lens
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @atk p2
+p1 activate @lens target @atk
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 op REMOVE_FROM_COMBAT @atk
+p1 activate @atk ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @atk battlefield
+life p1 40
+life p2 40
+life p3 37
+life p4 40

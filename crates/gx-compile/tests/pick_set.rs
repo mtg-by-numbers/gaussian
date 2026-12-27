@@ -121,3 +121,33 @@ fn a_second_pick_under_one_number_is_refused() {
     let got = compile(&b, &Subtypes::default());
     assert_eq!(got.expect_err("one number twice"), "engine:pick in two branches");
 }
+
+/// CR 608.2c: an exile kept under a number is read by that number, once and outside a loop: the
+/// last pass of a loop would leave its own objects alone.
+#[test]
+fn a_kept_move_is_read_by_its_number_and_refused_in_a_loop() {
+    let target = Target {
+        kind: TargetKind::Object(Zone::Graveyard),
+        filter: Filter::Any,
+        players: Players::All,
+    };
+    let exile = Effect::Move(ObjSet::One(ObjRef::Target(0)), Destination::Exile);
+    let kept = Effect::Kept(KEPT + 1, Box::new(exile));
+    let read = Effect::Move(ObjSet::Moved(KEPT + 1), Destination::Hand);
+    let mut b = Body {
+        targets: vec![target],
+        effects: vec![kept.clone(), read.clone()],
+        ..Default::default()
+    };
+    compile(&b, &Subtypes::default()).expect("the read finds the set");
+    b.effects = vec![read.clone()];
+    let why = compile(&b, &Subtypes::default()).expect_err("nothing kept");
+    assert_eq!(why, "compile:this way set");
+    b.effects = vec![Effect::ForEachPlayer(Box::new(ForEach {
+        binding: 0,
+        seats: Seats::All,
+        body: vec![kept, read],
+    }))];
+    let why = compile(&b, &Subtypes::default()).expect_err("in a loop");
+    assert_eq!(why, "engine:kept move in a loop or batch");
+}

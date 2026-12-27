@@ -20,6 +20,9 @@ group! {
     /// The text of a given ability that names the object that gave it finds the object that has
     /// it (CR 113.10, 201.5a).
     GiverIsTheAbilitySource,
+    /// An ability an object has from a set of cards is marked by the effect that gives the set, not
+    /// by its card, so another card's ability takes over its use (wrong, CR 602.5b, 611.3a).
+    SetAbilityMarkedByTheEffect,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -28,6 +31,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::OnceEverGrantKeyIgnored, "once-ever-grant-key-ignored"),
     (M::GoneSourceOnceLegFails, "once-ever-gone-source-fails"),
     (M::GiverIsTheAbilitySource, "giver-is-the-ability-source"),
+    (
+        M::SetAbilityMarkedByTheEffect,
+        "set-ability-marked-by-the-effect",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -68,6 +75,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-given-trigger-moves-the-aura-that-gave-it",
         ],
     ),
+    (
+        M::SetAbilityMarkedByTheEffect,
+        &["602.5b"],
+        &["a-real-once-each-turn-ability-of-a-set-stays-used-with-its-card"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -87,5 +99,9 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::GiverIsTheAbilitySource,
         "gx-core::trigger::group",
+    ),
+    (
+        M::SetAbilityMarkedByTheEffect,
+        "gx-view::chars::granted::of_set",
     ),
 ];

@@ -1,0 +1,43 @@
+# A creature exiles a creature card from a graveyard as it enters, and Foods its controller controls
+# have that card's activated abilities: "{T}: Add {G}" then taps the Food. A Food of the other
+# player has none (CR 607.2a).
+scenario a-real-creature-gives-foods-the-abilities-of-the-card-it-exiled
+cites 607.2a
+source cr-rule 607.2a
+seats 2
+format commander
+tag oracle
+def "Card A" oracle e8180024-1979-4677-9a0d-e08d4b7c825a
+def "Card B" oracle 04a0382f-7e4e-4450-ae70-18999379d875
+def "Card C" oracle 3f3b2c10-21f8-4e13-be83-4ef3fa36e123
+
+[setup]
+card p1 hand "Card A" as @cook
+card p1 battlefield "Card B" as @food
+card p2 battlefield "Card B" as @theirs
+card p2 graveyard "Card C" as @elf
+mana p1 {3}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @cook
+p1 pass
+p2 pass
+p1 choose @elf
+p1 pass
+p2 pass
+
+[expect]
+zone @elf exile
+not-offered activate @theirs 1
+not-offered activate @cook 0
+
+[actions]
+p1 activate @food ability 1
+
+[expect]
+pool p1 1
+tapped @food

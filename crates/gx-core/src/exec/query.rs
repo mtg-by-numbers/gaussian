@@ -429,11 +429,9 @@ impl Exec<'_> {
         Ok(all)
     }
 
-    /// The number of different values of property `prop` (0 powers, 1 basic
-    /// land types, 2 card types, 3 colours, 4 names) among the objects passing `f`.
-    /// Types and colours fold to a bit mask, powers to a fixed list that
-    /// refuses past 64 distinct powers or 128 distinct names. Bit 7 of `prop`
-    /// leaves the routine's own source out of the set ("other" permanents).
+    /// The number `prop` (a `pf::values` code) asks for of the objects passing `f`: its
+    /// different values among them, or the size of the largest group that shares one. Past
+    /// 128 values it refuses. `OTHER` leaves the routine's own source out of the set.
     fn count_distinct<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
@@ -447,12 +445,15 @@ impl Exec<'_> {
         G::Derived: Buffer,
     {
         self.pull_chars(g, d, pc)?;
-        let basics = self.work.derive.prog.basic_land_subtypes();
-        let (mut mask, mut n) = (0u32, 0usize);
-        let (other, prop) = (prop & OTHER != 0, prop & !OTHER);
+        let prog = self.work.derive.prog;
+        let (other, prop) = (prop & pf::values::OTHER != 0, prop & !pf::values::OTHER);
         let source = self.ctx_of(Ctx::Source);
-        let mut powers = [0i16; 64];
-        let mut names = [0u32; 128];
+        // Engine points: each object counts for a value of its own (CR 208.1, 201.2).
+        let every = match prop {
+            pf::values::NAMES => gx_state::mutant::on("distinct-names-counts-objects"),
+            _ => gx_state::mutant::on("distinct-counts-objects"),
+        };
+        let mut seen = gx_view::chars::values::Values::new(prop);
         let mut from = 0usize;
         while let Some(o) = self.query_next(g, d, f, from) {
             from = usize::from(ObjRef::from_u32(o).slot) + 1;
@@ -460,55 +461,16 @@ impl Exec<'_> {
             if other && o == source && !gx_state::mutant::on("distinct-counts-the-source") {
                 continue;
             }
-            let Some(e) = self.query_entry(g, d, o) else {
+            let Some(mut e) = self.query_entry(g, d, o) else {
                 continue;
             };
-            let sig = u128::from_le_bytes(e.signature);
-            match prop {
-                // CR 208.1, 613: power after every effect, by value.
-                0 => {
-                    let mut power = e.power;
-                    // Engine point: reads the printed power (CR 208.1, 613).
-                    if gx_state::mutant::on("distinct-reads-printed-power") {
-                        power = gx_view::chars::face_of_patched(
-                            self.work.derive.prog,
-                            g.regions().patches,
-                            e.copy,
-                        )
-                        .power;
-                    }
-                    // Engine point: counts objects, not their values (CR 208.1).
-                    let every = gx_state::mutant::on("distinct-counts-objects");
-                    note_distinct(&mut powers, &mut n, power, every, bad)?;
-                }
-                // CR 305.6: the basic land types it has; one land can have several.
-                1 => {
-                    for (k, &id) in basics.iter().enumerate() {
-                        if gx_view::chars::has_subtype(self.work.derive.prog, &e, id) {
-                            mask |= 1 << k;
-                        }
-                    }
-                }
-                // CR 205.2a: the card types it has.
-                2 => mask |= gx_view::chars::sig::type_bits(sig),
-                // CR 105.2: WUBRG; colourless is no colour.
-                3 => mask |= (sig >> pf::sig::COLOURS) as u32 & 0x1F,
-                // CR 201.2: the names; none (id 0) counts for nothing.
-                4 => {
-                    // Engine point: counts the named objects, not their
-                    // different names (CR 201.2).
-                    let every = gx_state::mutant::on("distinct-names-counts-objects");
-                    if e.name != 0 {
-                        note_distinct(&mut names, &mut n, e.name, every, bad)?;
-                    }
-                }
-                _ => return Err(bad),
+            // Engine point: reads the printed power (CR 208.1, 613).
+            if gx_state::mutant::on("distinct-reads-printed-power") {
+                e.power = gx_view::chars::face_of_patched(prog, g.regions().patches, e.copy).power;
             }
+            seen.add(prog, &e, every).ok_or(bad)?;
         }
-        if prop == 0 || prop == 4 {
-            return Ok(n as u32);
-        }
-        Ok(mask.count_ones())
+        Ok(seen.number())
     }
 
     /// Runs one of the query ops, LINK, NOTE, REVEAL, LOOK_AT (CR 113.6, 603.4, 701.20).
@@ -622,31 +584,10 @@ impl Exec<'_> {
 /// The most entries a targets run holds (an "X target" run word's picks included).
 const RUN: usize = stack_word::MAX_TARGETS;
 
-/// Bit of `COUNT_DISTINCT`'s index operand: leave the routine's source out.
-const OTHER: u8 = 0x80;
-
 /// The answer of `TARGETS_ANY` (some of `n` chosen targets fit, `hits`) or
 /// `TARGETS_ONLY` (every one does; CR 115.9b, 115.9c).
 fn targets_pass(any: bool, hits: usize, n: usize) -> bool {
     if any { hits > 0 } else { n > 0 && hits == n }
-}
-
-/// Adds `v` to the first `*n` entries of `list` unless it is there (or `every`
-/// is set: a mutant that counts each object); a full list refuses, never wraps.
-fn note_distinct<T: Copy + PartialEq>(
-    list: &mut [T],
-    n: &mut usize,
-    v: T,
-    every: bool,
-    bad: ExecError,
-) -> Result<(), ExecError> {
-    if !every && list.iter().take(*n).any(|&x| x == v) {
-        return Ok(());
-    }
-    let cell = list.get_mut(*n).ok_or(bad)?;
-    *cell = v;
-    *n += 1;
-    Ok(())
 }
 
 /// Whether two name ids are one name (CR 201.2a); the test-only wrong engine

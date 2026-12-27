@@ -9,7 +9,7 @@
 use super::facet::{self, FacetSet};
 use super::tally;
 use crate::facts::{MARK_SRC, TURN_HISTORY};
-use crate::store::d01_store_identity_zones::{Header, Seat, Slot};
+use crate::store::d01_store_identity_zones::{Header, Seat, SeatFacts, Slot};
 use crate::store::d06_layers::CeRecord;
 use crate::zone::{self, status};
 
@@ -349,6 +349,23 @@ pub fn slot_facets(a: &Slot, b: &Slot) -> FacetSet {
     }
 }
 
+/// The facets by which two seat facts records differ: `SEAT_COUNTERS` for the experience
+/// counters (CR 122.1), `DESIGNATION` for everything else.
+fn seat_fact_facets(x: &SeatFacts, y: &SeatFacts) -> FacetSet {
+    let mut f = 0;
+    if x.experience != y.experience {
+        f |= facet::SEAT_COUNTERS;
+    }
+    let same = SeatFacts {
+        experience: x.experience,
+        ..*y
+    };
+    if *x != same {
+        f |= facet::DESIGNATION;
+    }
+    f
+}
+
 /// Facets whose fields differ between two seat records.
 pub fn seat_facets(a: &Seat, b: &Seat) -> FacetSet {
     let (x, y) = (
@@ -503,7 +520,9 @@ macro_rules! touched {
                 {
                     f |= facet::DESIGNATION;
                 }
-                cmp!(f, a, b, facet::DESIGNATION, seat_facts);
+                for (x, y) in a.seat_facts.iter().zip(b.seat_facts.iter()) {
+                    f |= seat_fact_facets(x, y);
+                }
                 cmp!(f, a, b, facet::CMDR_DAMAGE, cmd_damage);
                 cmp!(f, a, b, facet::ZONE, free);
                 cmp!(f, a, b, facet::ORDER, order, zones);

@@ -28,9 +28,15 @@ fn compare(code: u8, v: i16, k: i16) -> bool {
     }
 }
 
-/// Whether the candidate bears the name id the atom's value holds (CR 201.4).
-fn name_is(a: &Atom, c: &Candidate) -> bool {
-    c.name != 0 && c.name == u32::from(a.value as u16)
+/// Whether the candidate bears the name an atom of names asks for (CR 201.2a): of the source's
+/// meld partner (CR 701.42b), the source's own (201.5), or the card name `value` names (201.4).
+fn bears_name(a: &Atom, c: &Candidate, cx: &FilterCx) -> (i16, i16) {
+    let want = match a.kind {
+        atom::MELD_PARTNER => cx.meld_name,
+        atom::SOURCE_NAME => cx.source_name,
+        _ => u32::from(a.value as u16),
+    };
+    (i16::from(c.name != 0 && c.name == want), 1)
 }
 
 /// Whether the candidate has a colour or a card type in common with the earlier
@@ -49,13 +55,18 @@ fn shares_sig(a: &Atom, c: &Candidate, cx: &FilterCx) -> (i16, i16) {
                 .is_some_and(|&n| n == c.name);
         return (i16::from(named), 1);
     }
+    // CR 205.3m: a creature type in common with the word's first target.
+    if a.kind == atom::ALIKE && a.value & atom::OF_CREATURE_TYPE != 0 {
+        let of = super::host_ref::SHARES_CREATURE_TYPE;
+        return (i16::from(cx.event_ref.holds(of, c)), 1);
+    }
     let (shift, bits) = if a.kind == atom::SHARES_COLOUR {
         (sig::COLOURS, atom::SHARED_COLOURS)
     } else {
         (sig::TYPES, atom::SHARED_TYPES)
     };
     let mine = (c.sig >> shift) as u32 & bits;
-    let held = cx.sigs.get(a.value as u16 as usize);
+    let held = cx.sigs.get(usize::from(a.value as u8));
     (
         i16::from(held.is_some_and(|&t| (t >> shift) & bits & mine != 0)),
         1,
@@ -136,12 +147,7 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
         )),
         // CR 301.5, 303.4, 608.2h: the candidate is the host of target `value`.
         atom::TARGET_HOST => Some((i16::from(is_target_host(a, c, cx)), 1)),
-        // CR 701.42b, 201.2a: the candidate bears the name of the source's meld partner.
-        atom::MELD_PARTNER => Some((i16::from(c.name != 0 && c.name == cx.meld_name), 1)),
-        // CR 201.2a, 201.5: the candidate bears the source's own name.
-        // CR 201.4: the candidate bears the card name `value` names.
-        atom::NAME_IS => Some((i16::from(name_is(a, c)), 1)),
-        atom::SOURCE_NAME => Some((i16::from(c.name != 0 && c.name == cx.source_name), 1)),
+        atom::MELD_PARTNER | atom::NAME_IS | atom::SOURCE_NAME => Some(bears_name(a, c, cx)),
         // CR 301.5, 303.4, 702.151a: candidate is attached to some object.
         atom::ATTACHED_ANY => Some((i16::from(c.attached_to != 0), 1)),
         // CR 301.5, 303.4, 115.3, 608.2c: candidate is attached to target `value`.
@@ -184,9 +190,11 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
         // CR 301.5, 608.2h, 205.3m: the host, or a creature type shared with it.
         atom::HOST_REF => Some(super::host_ref::eval(a.value, c, cx)),
         // CR 201.2a, 105.2, 205.2a: a name, a colour or a card type in common with earlier target `value`.
-        atom::SHARES_NAME | atom::SHARES_COLOUR | atom::SHARES_TYPE | atom::COMMON_COLOUR => {
-            Some(shares_sig(a, c, cx))
-        }
+        atom::SHARES_NAME
+        | atom::SHARES_COLOUR
+        | atom::SHARES_TYPE
+        | atom::COMMON_COLOUR
+        | atom::ALIKE => Some(shares_sig(a, c, cx)),
         // CR 702.51a: a keyword family of the candidate's face.
         atom::FAMILY => Some((i16::from(c.family & a.value as u8 != 0), 1)),
         // CR 700.9, 301.5, 303.4: a state of the candidate's attachment chain.
@@ -356,11 +364,12 @@ pub(super) fn lhs(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<
             1,
         ),
         atom::ENCHANTED_PLAYER => (i16::from(enchanted_player(c, cx)), 1),
-        // CR 603.2: "that player controls", the event's player.
+        // CR 603.2: "that player controls", the event's player. With no such player it is 2:
+        // not equal to 1, and at least 1 for "the opponent named" before one is (601.2c).
+        atom::EVENT_PLAYER if cx.event_player == NO_EVENT_PLAYER => (2, 1),
         atom::EVENT_PLAYER => (
             i16::from(
-                cx.event_player != NO_EVENT_PLAYER
-                    && (c.sig >> sig::CTL) as u8 != 0
+                (c.sig >> sig::CTL) as u8 != 0
                     && ((c.sig >> sig::CTL) as u8).trailing_zeros() == u32::from(cx.event_player),
             ),
             1,

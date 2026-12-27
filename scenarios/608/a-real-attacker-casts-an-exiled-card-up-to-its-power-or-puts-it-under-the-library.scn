@@ -1,0 +1,48 @@
+# A real creature (Oracle id 6c06e2d5-1473-4ce6-bcf6-10dfbbe5f801) of power 2 exiles cards until a card
+# that is no land as it attacks. A card of value 2 may be cast free (CR 608.2g); not cast, it goes
+# under the library with the land (CR 401.4).
+scenario a-real-attacker-casts-an-exiled-card-up-to-its-power-or-puts-it-under-the-library
+cites 608.2g
+source cr-rule 608.2g
+seats 2
+format duel
+tag cast oracle library exile
+def "Stand-in S" oracle 6c06e2d5-1473-4ce6-bcf6-10dfbbe5f801
+def "Quick Aid" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+def "Small Aid" oracle 195837b4-e5e4-479d-8dab-6ac77f9fcd83
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in S" as @s
+card p1 library "Pale Field" as @land
+card p1 library "Quick Aid" as @hit
+card p1 library "Small Aid" as @next
+tape pick 2 0
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @s p2
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+zone @land exile
+offered choose @hit
+offered choose done
+
+[actions]
+p1 choose done
+
+[expect]
+zone @hit library
+zone @land library
+count p1 exile 0
+zone @next library
+tape-empty

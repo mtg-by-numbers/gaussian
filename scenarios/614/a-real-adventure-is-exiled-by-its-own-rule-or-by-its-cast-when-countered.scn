@@ -1,0 +1,61 @@
+# A real creature (Oracle id 2ad77eb7-9466-432f-87b4-e80e4b66e143) lets its controller cast an artifact
+# card from their graveyard, exiled if that spell would be put into the graveyard. Two cards (Oracle id
+# 0a364b66-95df-480b-a733-e90f6d5c4d2b) are cast as their Adventure. The first resolves: its own
+# rule exiles it (CR 716.3d), so it may be cast from exile. The second is countered: it would go to the
+# graveyard, so the cast's effect exiles it (CR 614.1a), and it is on no adventure there.
+scenario a-real-adventure-is-exiled-by-its-own-rule-or-by-its-cast-when-countered
+cites 614.1a
+source cr-rule 614.1a
+seats 2
+format duel
+tag cast replace faces oracle
+def "Tycoon" oracle 2ad77eb7-9466-432f-87b4-e80e4b66e143
+def "Altar" oracle 0a364b66-95df-480b-a733-e90f6d5c4d2b
+def "Quiet No" oracle cc187110-1148-4090-bbb8-e205694a39f5
+
+[setup]
+card p1 hand "Tycoon" as @src1
+card p1 hand "Tycoon" as @src2
+card p1 hand "Quiet No" as @hush
+card p1 graveyard "Altar" as @one
+card p1 graveyard "Altar" as @two
+mana p1 {9}{U}{U}{U}{U}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @src1
+p1 pass
+p2 pass
+p1 choose target @one
+p1 pass
+p2 pass
+p1 choose @one
+p1 choose 1
+p1 pass
+p2 pass
+
+[expect]
+zone @one exile
+castable-face @one 0
+
+[actions]
+p1 op DESTROY @src1
+p1 cast @src2
+p1 pass
+p2 pass
+p1 choose target @two
+p1 pass
+p2 pass
+p1 choose @two
+p1 choose 1
+p1 cast @hush target @two
+p1 pass
+p2 pass
+
+[expect]
+zone @two exile
+not-castable-face @two 0
+castable-face @one 0

@@ -11,7 +11,7 @@ use gx_compile::statics;
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
 use gx_ir::change::{Amount, Change};
-use gx_ir::effect::{Body, Effect, Players, Target, TargetKind};
+use gx_ir::effect::{Body, Destination, Effect, Players, Target, TargetKind};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, Zone};
 use gx_ir::statics::{Scope, StaticAbility};
 use gx_prog::filter::{self as pf, Candidate, FilterCx, sig, status};
@@ -26,7 +26,7 @@ fn compile_counter(filter: Filter) -> Row {
                 filter,
                 players: Players::All,
             }],
-            effects: vec![Effect::Counter(ObjSet::One(ObjRef::Target(0)))],
+            effects: vec![Effect::Counter(ObjSet::One(ObjRef::Target(0)), Destination::Graveyard)],
             ..Default::default()
         })],
         ..Card::default()

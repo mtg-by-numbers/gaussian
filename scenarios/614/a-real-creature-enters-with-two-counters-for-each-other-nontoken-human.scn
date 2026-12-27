@@ -1,0 +1,37 @@
+# Four seats. "Two +1/+1 counters on it for each other nontoken Human you control" (CR 614.1c,
+# 614.12): two Humans of its controller make four; a token copy, an opponent's Human and the
+# creature itself make none.
+scenario a-real-creature-enters-with-two-counters-for-each-other-nontoken-human
+cites 614.1c
+source cr-rule 614.1c
+seats 4
+format commander
+tag cast entry counters oracle multiplayer
+def "Stand-in Human" oracle fa0bff4f-af97-4733-b9d3-a0bc9ef1e2ca
+def "Stand-in Villager" oracle 1134eea5-e931-4cb2-9e30-64c227386d43
+def "Stand-in Militia" oracle 17969b71-9612-45ff-b789-1c033f832154
+
+[setup]
+card p1 battlefield "Stand-in Villager" as @a
+card p1 battlefield "Stand-in Militia" as @b
+card p2 battlefield "Stand-in Villager" as @c
+card p1 hand "Stand-in Human" as @n
+mana p1 {G}{2}
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 op CREATE_TOKEN_COPY @a p1
+p1 cast @n
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @n battlefield
+new-object @n
+counter @n +1/+1 4

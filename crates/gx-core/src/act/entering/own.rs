@@ -589,8 +589,8 @@ pub(super) fn asks_copy(entry: Option<Entry>, ev: &Event) -> bool {
     ev.cause != Cause::Create as u8 && entry.is_some_and(|e| e.copies().is_some())
 }
 
-/// What battlefield permanents grant the object slot `si` entering by `ev`
-/// (CR 614.1c, 614.12): their counters into `acc`, and the mark rows of the
+/// What battlefield permanents grant the object slot `si` entering by `ev`, and what effects gave
+/// its spell ([`super::spell_fact::given`]; CR 614.1c, 614.12): their counters into `acc`, and the mark rows of the
 /// choices they pose at `at` (riot, unleash, read ahead; CR 702.136a, 702.98a, 702.155a). Returns the next row and whether a
 /// choice was posed.
 pub(super) fn granted<G: EmitStore + Source>(
@@ -620,6 +620,7 @@ where
     let ahead = chapter::ahead(g, pcx.prog, rows.rows(), ev);
     let mut asked;
     (*acc, asked) = grant::counters(&mut *g, &*d, gs, pcx.prog, (&ent, ev.a, ahead), *acc)?;
+    super::spell_fact::add_given(g, (&ent, ev), acc)?;
     // Wrong engine (CR 702.98a): a grant of unleash to an object that has it
     // already is not asked (one mark per kind).
     if own_unleash && gx_state::mutant::on("granted-choice-asked-once") {

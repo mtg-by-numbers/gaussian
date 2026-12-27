@@ -1,0 +1,52 @@
+# A sorcery shuffles its controller's library and exiles its top card; until end of turn they may play that card
+# without paying its mana cost (Oracle id b3739b5a-5731-4c64-a244-815a363b0d5c). The library is one card, a
+# sorcery with {X} in its cost that draws X cards. Four seats. It is cast for nothing though there is blue mana to
+# pay with, X is 0 (CR 107.3b), and nothing is drawn; the mana stays.
+scenario a-real-permission-to-play-for-nothing-makes-x-zero
+cites 601.2a 601.2f
+source cr-rule 601.2a
+seats 4
+format commander
+tag spell exile cast free x oracle multiplayer
+def "Stand-in Gift" oracle b3739b5a-5731-4c64-a244-815a363b0d5c
+def "Slow Thought" oracle 3428287b-cfd5-45bc-b5f9-1e3f5a425a68
+
+[setup]
+card p1 hand "Stand-in Gift" as @gift
+card p1 library "Slow Thought" as @sorcery
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {U}{U}{U}{U}{U}{U}{U}{U}
+turn p1 main1
+priority p1
+tape shuffle p1 1
+
+[actions]
+p1 cast @gift
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @sorcery exile
+castable-as @sorcery plotted
+not-castable-impulse @sorcery
+
+[actions]
+p1 cast @sorcery as plotted x 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @sorcery graveyard
+count p1 hand 0
+pool p1 2
+decision p1 priority

@@ -1,0 +1,36 @@
+# Two creatures that have the abilities of all creature cards in graveyards, and a third one there:
+# what that card gives is a static ability, so each has the abilities of the other card alone.
+scenario two-real-creatures-with-the-abilities-of-all-creature-cards-each-have-them
+cites 611.3a
+source cr-rule 611.3a
+seats 2
+format commander
+tag oracle
+def "Card A" oracle 2fdeb920-2e48-4308-9517-743eec219c04
+def "Card B" oracle 5e1fd76b-46c8-41b5-87b3-e078f7a47535
+
+[setup]
+card p1 battlefield "Card A" as @one
+card p1 battlefield "Card A" as @two
+card p2 graveyard "Card A" as @there
+card p2 graveyard "Card B" as @elf
+mana p1 {6}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @one 0
+offered activate @two 0
+not-offered activate @one 1
+not-offered activate @two 1
+
+[actions]
+p1 activate @two ability 0
+p1 pass
+p2 pass
+
+[expect]
+stats @one 4 3
+stats @two 6 5

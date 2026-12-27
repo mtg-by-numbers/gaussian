@@ -3,6 +3,7 @@
 //! of the spell's targets. Design: [11-copy-faces.md](../../../../../docs/hld/11-copy-faces.md).
 
 use super::suspend;
+use crate::control::cast::splice;
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError};
 use crate::exec::{ExecError, Regs};
 use crate::target;
@@ -65,10 +66,14 @@ fn legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     let colours = target::stack_colours(cx, o.to_u32())?;
     let mut any = false;
-    for spec in spell.targets.iter().take(n) {
+    for i in 0..n {
+        // The spliced texts' targets follow the spell's own (CR 702.47a).
+        let Some(spec) = splice::spec_at(cx.g, prog, o, Some(&spell), i) else {
+            break;
+        };
         // Scoped wrong engine (CR 707.10d): any object is taken, legal or not.
         if !gx_state::mutant::on("copy-to-skips-legality")
-            && !target::legal_from(cx, spec, cand, (by, s.stack_source), colours, o.to_u32())?
+            && !target::legal_from(cx, &spec, cand, (by, s.stack_source), colours, o.to_u32())?
         {
             return Ok(false);
         }

@@ -42,10 +42,17 @@ impl Filter {
     /// Whether an atom compares a colour or card type with an earlier target, so
     /// [`FilterCx::sigs`](super::FilterCx::sigs) must be filled (CR 105.2, 205.2a).
     pub fn reads_shared(&self) -> bool {
-        self.atoms
-            .iter()
-            .take(usize::from(self.atoms_n))
-            .any(|a| matches!(a.kind, atom::SHARES_COLOUR | atom::SHARES_TYPE))
+        self.atoms.iter().take(usize::from(self.atoms_n)).any(|a| {
+            matches!(
+                a.kind,
+                atom::SHARES_COLOUR | atom::SHARES_TYPE | atom::ALIKE
+            )
+        })
+    }
+
+    /// The atom that says what the two targets of a word have in common ([`atom::ALIKE`]).
+    pub fn alike(&self) -> Option<&super::Atom> {
+        (self.atoms.iter().take(usize::from(self.atoms_n))).find(|a| a.kind == atom::ALIKE)
     }
 
     /// Whether an atom reads the controller of a target that is an object

@@ -1,0 +1,45 @@
+# CR 510.2, 615.1: "prevent all combat damage that would be dealt to this creature by enchanted
+# creatures" (Oracle id c98b725e) reads the creature that deals the damage as it stands in combat. Two
+# of the 2/2 creatures block: the one that blocks the enchanted attacker lives, the other dies.
+scenario a-real-shield-against-enchanted-attackers-reads-the-attacker-as-it-is
+cites 615.1
+source cr-rule 615.1
+seats 4
+format commander
+tag combat prevention aura oracle multiplayer
+def "Veil Warden" oracle c98b725e-ca16-4576-bf53-653d4028d861
+def "Moss Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Vigor Wreath" oracle 0b5f94be-7e56-44ee-9af2-d664d9f91193
+
+[setup]
+card p1 battlefield "Moss Cub" as @worn
+card p1 battlefield "Vigor Wreath" attached @worn as @aura
+card p1 battlefield "Moss Cub" as @bare
+card p2 battlefield "Veil Warden" as @safe
+card p2 battlefield "Veil Warden" as @lost
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @worn p2
+p1 attack @bare p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @safe @worn
+p2 block @lost @bare
+p1 pass-to p1 main2
+
+[expect]
+zone @safe battlefield
+damage @safe 0
+zone @lost graveyard

@@ -12,6 +12,9 @@
 //! at the same time, so each sees the others enter (CR 603.6a), and no
 //! player orders them (CR 610.3: the return is not a triggered ability).
 //!
+//! A set exiled together has one record that holds it (`trigger::held`), and its row's event group
+//! is the members still in exile: the routine runs once for each, into the same batch.
+//!
 //! A return that hears the beginning of a step (CR 603.7: "return it at the
 //! beginning of the next end step") is a delayed triggered ability, not a
 //! one-shot effect: its row is not `ONE_SHOT`, so it waits with the seat's
@@ -30,6 +33,7 @@ use gx_state::event::emit::{pflag, trig_put};
 use gx_state::event::{Event, EventKind as K, commit_guard, emit_control, guard, undo_guard};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::store::d08_triggers::Pending;
 
 use super::{Ctx, GameStore, StepError, used};
 use crate::exec::{Context, Exec, ExecError, Routine, Work};
@@ -221,6 +225,41 @@ pub(super) fn returns<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     Ok(true)
 }
 
+/// Pending row `i`, when it is a `ONE_SHOT` row of `batch`.
+fn waiting<G: GameStore>(g: &mut G, i: usize, batch: u16) -> Option<Pending> {
+    let r = g.regions();
+    let free = r.pending_free.get(i / 32)?;
+    let p = r.pending.get(i)?;
+    let runs = p.batch == batch && p.flags & pflag::ONE_SHOT != 0;
+    (free & (1 << (i % 32)) == 0 && runs).then_some(*p)
+}
+
+/// The effect of return `routine`: a real card's exile names the engine's own (CR 610.3), a program
+/// row serves every other.
+fn routine_of(prog: &dyn gx_view::ce::part::Program, routine: u16) -> Option<Routine<'_>> {
+    let (ops, consts) = match routine {
+        UNTIL_RETURN => (&UNTIL_RETURN_OPS[..], &[][..]),
+        UNTIL_RETURN_HAND => (&UNTIL_RETURN_HAND_OPS[..], &[][..]),
+        _ => {
+            let effect = prog.trigger_by_routine(routine)?.effect;
+            (effect.ops, effect.consts)
+        }
+    };
+    Some(Routine { ops, consts })
+}
+
+/// Object `k` that the return of row `p` is about: the one it names, or a member of the set its
+/// record held (`trigger::held`), of which only those still in exile are there (CR 400.7).
+fn object<G: GameStore>(g: &mut G, p: &Pending, k: usize) -> Option<u32> {
+    if p.subject != 0 {
+        return (k == 0).then_some(p.subject);
+    }
+    let targets = g.regions().targets;
+    let (first, n) = crate::trigger::held::group_run(targets, p.group_at)?;
+    let o = targets.get(first + k).filter(|_| k < n)?;
+    Some(o.to_u32())
+}
+
 /// Runs every `ONE_SHOT` row of `batch` into one held batch, drops each row
 /// in batch `drop`, then emits the held batch.
 fn run_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -242,40 +281,29 @@ fn run_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut ex = Exec::new(Context::default(), work);
     let len = cx.g.regions().pending.len();
     for i in 0..len {
-        let p = {
-            let r = cx.g.regions();
-            let is_used = r
-                .pending_free
-                .get(i / 32)
-                .is_some_and(|w| w & (1 << (i % 32)) == 0);
-            match r.pending.get(i) {
-                Some(&p) if is_used && p.batch == batch && p.flags & pflag::ONE_SHOT != 0 => p,
-                _ => continue,
-            }
+        let Some(p) = waiting(cx.g, i, batch) else {
+            continue;
         };
         let routine = p.ability & !gx_view::trig_index::ABILITY_RECORD;
-        // A real card's exile names the engine's own return routine (CR
-        // 610.3); a program row serves every other.
-        let ops = if routine == UNTIL_RETURN {
-            Some((&UNTIL_RETURN_OPS[..], &[][..]))
-        } else if routine == UNTIL_RETURN_HAND {
-            Some((&UNTIL_RETURN_HAND_OPS[..], &[][..]))
-        } else {
-            prog.trigger_by_routine(routine)
-                .map(|t| (t.effect.ops, t.effect.consts))
-        };
-        if let Some((ops, consts)) = ops {
+        if let Some(rt) = routine_of(prog, routine) {
             let mut ctx = Context::seats(p.controller, active);
             if let Some(s) = ctx.slots.get_mut(Slot::Source as usize) {
                 *s = p.source;
             }
-            // CR 610.3: the object the record names rides in `ctx.event_a`.
-            if let Some(s) = ctx.slots.get_mut(Slot::EventA as usize) {
-                *s = p.subject;
+            // CR 610.3: each object the record names or holds rides in `ctx.event_a` in turn.
+            let mut k = 0;
+            while let Some(o) = object(cx.g, &p, k) {
+                k += 1;
+                if let Some(s) = ctx.slots.get_mut(Slot::EventA as usize) {
+                    *s = o;
+                }
+                let parts = (&mut *cx.g, &mut *cx.d, &mut *cx.log, &mut *env.chance);
+                ex.run_held::<J, L, G, C>(parts, &rt, ctx, super::super::resolve::BUDGET)?;
+                // Engine point (CR 610.3): only the first of a held set comes back.
+                if gx_state::mutant::on("held-return-takes-one") {
+                    break;
+                }
             }
-            let rt = Routine { ops, consts };
-            let parts = (&mut *cx.g, &mut *cx.d, &mut *cx.log, &mut *env.chance);
-            ex.run_held::<J, L, G, C>(parts, &rt, ctx, super::super::resolve::BUDGET)?;
         }
         // CR 610.3: the return is not put on the stack; its row goes unplaced.
         let ev = Event::new(K::TriggerPut, drop)

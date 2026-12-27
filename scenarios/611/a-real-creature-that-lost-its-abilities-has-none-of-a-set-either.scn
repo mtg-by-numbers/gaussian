@@ -1,0 +1,25 @@
+# An Aura makes the lord lose all abilities, the static one that gives it those of the cards in the
+# graveyard included, so it has none of them (CR 611.3a, 613.1f).
+scenario a-real-creature-that-lost-its-abilities-has-none-of-a-set-either
+cites 611.3a
+source cr-rule 611.3a
+seats 2
+format commander
+tag oracle
+def "Card A" oracle 4a5f76e7-40be-4b06-9935-4a3b2672e1c2
+def "Card B" oracle 32249228-e300-4865-b977-5e1f285d02f2
+def "Card C" oracle 5e1fd76b-46c8-41b5-87b3-e078f7a47535
+
+[setup]
+card p1 battlefield "Card A" as @lord
+card p1 battlefield "Card B" as @frog attached @lord
+card p1 graveyard "Card C" as @elf
+mana p1 {6}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+stats @lord 1 1
+not-offered activate @lord 0

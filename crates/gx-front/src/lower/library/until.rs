@@ -12,6 +12,8 @@
 //! | `ReorderLibrary { Observed(r) in the library, Bottom, Random or Chosen, by P }` alone | the found card goes with the rest |
 //! | the mana value of `Observed(r)` read by a later instruction | [`FOUND_VALUE`], where F is "not a land" and the rest go to a chosen bottom: every other card of `r` is then a land, of mana value 0 (CR 202.3) |
 //!
+//! | `ExileLibraryUntil { P, stop }` with result `r` | [`Library::ExileUntil`]; the instructions after it read [`KEPT`] sets: `ExileUntilMatches(r)` (alone, as the one object of a `Query`, or in `Matching`) the card that ended it, `Transition { After, r }` every card exiled, the `Difference` of the two the others, each in exile or not (CR 406.1, 608.2c, 400.7) |
+//!
 //! Any other read of `r` or of `m` in the same list of instructions leaves the
 //! chain unread, and the ability keeps its refusal. The chain of your own
 //! library with a random bottom is `library/look`'s.
@@ -23,11 +25,13 @@ use super::look::effect_op;
 use crate::json::Value;
 use crate::lower::filter::{filter, player_ref};
 use crate::lower::lanes::m1p_reveal::obj;
+use crate::lower::lanes::permit_moved;
+use crate::lower::lanes::pick_set::{KEPT_SET, any_of, kept_where, node, total};
 use crate::lower::{Refusal, args, empty, kind, null, shape};
 use gx_ir::arith::Expr;
-use gx_ir::effect::{Destination, Effect};
+use gx_ir::effect::{Destination, Effect, KEPT};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, Prop};
-use gx_ir::library::{Dest, Library, Rest};
+use gx_ir::library::{Dest, ExileStop, Library, Rest};
 use gx_ir::value::Value as Num;
 
 /// The lane-private operation kind of a chain read here.
@@ -278,6 +282,214 @@ pub(crate) fn chain(ins: &[Value], at: usize) -> Option<Chain> {
         ]),
         found,
     })
+}
+
+/// `ExileLibraryUntil { actor: P, library: P, stop }` with result `r` at `ins[at]`, and every
+/// instruction after it, each read of what was exiled marked (module docs).
+pub(crate) fn exile(
+    ins: &[Value],
+    at: usize,
+    base: usize,
+) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
+    let (r, "ExileLibraryUntil", a) = effect_op(ins.get(at)?)? else {
+        return None;
+    };
+    Some((ins.len() - at, exiled(a, r, &ins[at + 1..], base)))
+}
+
+fn exiled(a: &Value, r: Option<i64>, after: &[Value], base: usize) -> Result<Vec<Effect>, Refusal> {
+    let p = field(a, "library");
+    if field(a, "actor") != p {
+        return Err(shape("exile until actor"));
+    }
+    let on = crate::toggle::on;
+    let stop = field(a, "stop");
+    let stop = match (stop.get("Matching"), stop.get("CumulativeAtLeast")) {
+        (Some(m), _) => {
+            let one = field(m, "count");
+            if kind(one) != Some("Constant") || args(one).int() != Some(1) {
+                return Err(shape("exile until count"));
+            }
+            ExileStop::Found(filter(field(m, "filter"))?)
+        }
+        (_, Some(m)) if field(m, "property").str() == Some("ManaValue") => {
+            let n = field(m, "threshold");
+            let n = args(n).int().filter(|_| kind(n) == Some("Constant"));
+            let n = n.and_then(|n| u16::try_from(n).ok());
+            ExileStop::ManaValue(n.ok_or_else(|| shape("exile until total"))?)
+        }
+        _ => return Err(shape("exile until stop")),
+    };
+    // A result nothing reads has an id past the kept sets'.
+    let r = r.filter(|r| (0..IDS).contains(r));
+    let mut seen = Reads::default();
+    let since = crate::fields::mark();
+    let mut list = Vec::with_capacity(after.len());
+    for o in after {
+        let x = r.and_then(|r| seen.mark(o, r)).unwrap_or_else(|| o.clone());
+        let kept = |c: &Value| (kind(c) == Some(KEPT_SET)).then(|| args(c).int())?;
+        let permit = permit_moved::of_kept(&x, kept);
+        if permit.is_some() {
+            // What the permission read of the marked copy is read of the text (#3536).
+            crate::fields::read_rewritten(since, o, &x);
+        }
+        list.push(permit.unwrap_or(x));
+    }
+    if r.is_some_and(|r| list.iter().any(|x| names(x, r))) || (seen.others && seen.all) {
+        return Err(shape("exile until read"));
+    }
+    let id = |n: i64| u8::try_from(i64::from(KEPT) + n).map_err(|_| shape("exile until read"));
+    let r = r.unwrap_or(0);
+    let whose = crate::fields::mark();
+    let player = player_ref(p)?;
+    // The actor is the same player, so what was read of the one is read of the other (#3536).
+    crate::fields::read_rewritten(whose, field(a, "actor"), p);
+    let mut out = vec![Effect::Library(Box::new(Library::ExileUntil {
+        player,
+        stop,
+        found: seen.found.then(|| id(r)).transpose()?,
+        rest: (seen.others || seen.all)
+            // The wrong engine of `ExiledUntilUncastStays`: "the exiled cards" without the one
+            // that ended it.
+            .then(|| id(r + REST).map(|k| (k, seen.all && !on("exiled-until-uncast-stays"))))
+            .transpose()?,
+    }))];
+    let since = crate::fields::mark();
+    out.extend(crate::lower::ability::instructions_at(&list, base + 1)?);
+    for (o, n) in after.iter().zip(&list) {
+        crate::fields::read_rewritten(since, o, n);
+    }
+    Ok(out)
+}
+
+/// The results an exile read later may have, and how far above the found card's id the others' is
+/// (`lanes::pick_set`'s own numbers: the two never take one result).
+const IDS: i64 = 48;
+const REST: i64 = 64;
+
+/// Which sets of an exile later instructions read.
+#[derive(Default)]
+struct Reads {
+    found: bool,
+    others: bool,
+    all: bool,
+}
+
+impl Reads {
+    /// The kept set `v` names.
+    fn set(&mut self, v: &Value, r: i64) -> Option<Value> {
+        let a = args(v);
+        let at = |id: i64| Some(node(KEPT_SET, Value::Int(i64::from(KEPT) + id)));
+        match kind(v)? {
+            "ExileUntilMatches" if a.int() == Some(r) => {
+                self.found = true;
+                at(r)
+            }
+            "Transition" if after(v, r) => {
+                self.all = true;
+                at(r + REST)
+            }
+            "Difference" if still(field(a, "objects"), r) && is_found(field(a, "excluding"), r) => {
+                self.others = true;
+                at(r + REST)
+            }
+            // CR 400.7: a card that left exile is another object, and the kept set holds it no
+            // more; nothing but its owner's plays leave exile while the effect resolves.
+            "InZone" if field(a, "zone").str() == Some("Exile") => self.set(field(a, "objects"), r),
+            "One" if is_one(a, r) => {
+                self.found = true;
+                at(r)
+            }
+            _ => None,
+        }
+    }
+
+    /// `v` with every read marked; `None` when it holds none.
+    fn mark(&mut self, v: &Value, r: i64) -> Option<Value> {
+        let a = args(v);
+        let new = match kind(v) {
+            Some("Matching") => self
+                .set(field(a, "objects"), r)
+                .map(|s| kept_where(args(&s).clone(), field(a, "filter"))),
+            // CR 608.2c, 608.2h: "if it's a creature card", "that card's mana value".
+            Some("ObjectMatches") if is_one(field(a, "object"), r) => {
+                self.found = true;
+                Some(any_of(kept_where(
+                    Value::Int(i64::from(KEPT) + r),
+                    field(a, "filter"),
+                )))
+            }
+            Some("ObjectProperty") if is_one(field(a, "object"), r) => {
+                self.found = true;
+                total(Value::Int(i64::from(KEPT) + r), a)
+            }
+            _ => self.set(v, r),
+        };
+        if new.is_some() {
+            crate::fields::read(v);
+            return new;
+        }
+        match v {
+            Value::Obj(m) => {
+                let new: Vec<_> = m.iter().map(|(_, x)| self.mark(x, r)).collect();
+                new.iter().any(Option::is_some).then(|| {
+                    let all = m.iter().zip(new);
+                    Value::Obj(
+                        all.map(|((k, x), n)| (k.clone(), n.unwrap_or_else(|| x.clone())))
+                            .collect(),
+                    )
+                })
+            }
+            Value::Arr(xs) => {
+                let new: Vec<_> = xs.iter().map(|x| self.mark(x, r)).collect();
+                new.iter().any(Option::is_some).then(|| {
+                    let all = xs.iter().zip(new);
+                    Value::Arr(all.map(|(x, n)| n.unwrap_or_else(|| x.clone())).collect())
+                })
+            }
+            _ => None,
+        }
+    }
+}
+
+/// Whether `v` is every card exiled for result `r`.
+fn after(v: &Value, r: i64) -> bool {
+    kind(v) == Some("Transition")
+        && field(args(v), "phase").str() == Some("After")
+        && field(args(v), "result").int() == Some(r)
+}
+
+/// [`after`], or those of them still in exile: the kept set holds no other (CR 400.7).
+fn still(v: &Value, r: i64) -> bool {
+    let exile = kind(v) == Some("InZone") && field(args(v), "zone").str() == Some("Exile");
+    after(if exile { field(args(v), "objects") } else { v }, r)
+}
+
+fn is_found(v: &Value, r: i64) -> bool {
+    kind(v) == Some("ExileUntilMatches") && args(v).int() == Some(r)
+}
+
+/// Whether `v` is the one card that ended the exile `r`.
+fn is_one(v: &Value, r: i64) -> bool {
+    let a = args(v);
+    kind(v) == Some("Query")
+        && matches!(field(a, "index").int(), None | Some(0))
+        && is_found(field(a, "objects"), r)
+}
+
+/// Whether `v` still names result `r` in a way [`Reads`] did not take.
+fn names(v: &Value, r: i64) -> bool {
+    let a = args(v);
+    let own = match kind(v) {
+        Some("ExileUntilMatches" | "Observed" | "Selected" | "Recorded") => a.int() == Some(r),
+        Some("Transition" | "TransitionWhere" | "Result") => field(a, "result").int() == Some(r),
+        _ => false,
+    };
+    own || match v {
+        Value::Obj(m) => m.iter().any(|(_, x)| names(x, r)),
+        Value::Arr(xs) => xs.iter().any(|x| names(x, r)),
+        _ => false,
+    }
 }
 
 /// Lowers the lane-private operation.

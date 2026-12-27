@@ -83,16 +83,17 @@ fn this_card_and_another_card_are_the_rows_relation() {
     assert_eq!(other.this & this::RELATION_MASK, this::OTHER);
 }
 
-/// The engine reads the discarded card where it lies, with no characteristics
-/// row: a test of the card, a multi-player batch of discards and the seam's
-/// instruction variant each refuse by name; a single-seat (`You`) batch
-/// compiles with `this::BATCH` (CR 603.2c).
+/// A test of the discarded card is the row's filter, in a single-seat (`You`) batch too, which
+/// compiles with `this::BATCH` (CR 603.2, 603.2c); a multi-player batch of discards and the seam's
+/// instruction variant each refuse by name.
 #[test]
-fn a_card_filter_a_batch_and_the_instruction_variant_refuse() {
+fn a_card_filter_compiles_and_other_batches_and_the_instruction_variant_refuse() {
     let creature = Filter::Type(CardType::Creature);
-    assert_eq!(row(&discarded(you(), creature.clone(), false)).err().as_deref(), Some("engine:discard card filter"));
-    let both = Filter::AllOf(vec![me(), creature]);
-    assert_eq!(row(&discarded(you(), both, false)).err().as_deref(), Some("engine:discard card filter"));
+    let one = row(&discarded(you(), creature.clone(), false)).expect("a card test compiles");
+    assert!(!one.filter.is_any() && one.this & this::BATCH == 0);
+    let many = TriggerEvent::Batch(Box::new(discarded(you(), creature, false)));
+    let many = row(&many).expect("a card test of a batch compiles");
+    assert_eq!((many.filter, many.this & this::BATCH), (one.filter, this::BATCH));
     let batch_you = TriggerEvent::Batch(Box::new(discarded(you(), Filter::Any, false)));
     let r = row(&batch_you).expect("single-seat discard batch compiles");
     assert_eq!((r.on, r.seat, r.this & this::BATCH), (On::Discard, seat::YOU, this::BATCH));

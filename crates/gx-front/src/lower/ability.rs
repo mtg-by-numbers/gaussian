@@ -14,8 +14,7 @@ use super::{Refusal, args, empty, is_false, kind, null, shape};
 use crate::json::Value;
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::effect::{
-    Body, Chooser, Counter, Destination, Effect, Players, Recipient, Target, TargetChooser,
-    TargetKind,
+    Body, Chooser, Destination, Effect, Players, Recipient, Target, TargetChooser, TargetKind,
 };
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerSet};
 use gx_ir::flow::Cond;
@@ -28,7 +27,7 @@ mod parts;
 // `judge` asks it where a count of "any number" lowers (CR 702.122a).
 pub(crate) mod tapcost;
 mod unions;
-pub(in crate::lower) use unions::{acts, batch, expand_recipients};
+pub(in crate::lower) use unions::{acts, batch, expand_recipients, recipients_objects_list};
 pub(in crate::lower) mod ward;
 
 pub use costs::{cost, mana, mana_cost};
@@ -155,8 +154,8 @@ fn target(t: &Value, at: usize, chosen: bool) -> Result<Target, Refusal> {
     })
 }
 
-/// Who chooses which targets of the triggered ability with announcement `a` in place of its
-/// controller (CR 603.3d); `None` for none. Two such players refuse.
+/// Who chooses which targets of the spell or ability with announcement `a` in place of its
+/// controller (CR 601.2c, 603.3d); `None` for none. Two such players refuse.
 fn chooser(a: Option<&Value>) -> Result<Option<TargetChooser>, Refusal> {
     let mut out: Option<TargetChooser> = None;
     for (i, t) in a
@@ -168,10 +167,7 @@ fn chooser(a: Option<&Value>) -> Result<Option<TargetChooser>, Refusal> {
         let Some(c) = t.get("chooser").filter(|c| !c.is_null()) else {
             continue;
         };
-        let opponent = kind(c) == Some("OneOf")
-            && kind(args(c)) == Some("OpponentsOf")
-            && kind(args(args(c))) == Some("AbilityController");
-        let who = if opponent {
+        let who = if super::filter::an_opponent(c) {
             Chooser::AnOpponent
         } else {
             Chooser::Player(super::filter::player_ref(c)?)
@@ -183,6 +179,19 @@ fn chooser(a: Option<&Value>) -> Result<Option<TargetChooser>, Refusal> {
         out = Some(TargetChooser { who, places });
     }
     Ok(out)
+}
+
+/// The targets of announcement `a` and who chooses them ([`chooser`]).
+fn chosen(a: Option<&Value>) -> Result<(Vec<Target>, Option<TargetChooser>), Refusal> {
+    let who = chooser(a)?;
+    Ok((announced(a, true)?, who))
+}
+
+/// The body of the spell or activated ability `x` with no mode (CR 601.2c).
+fn chosen_body(x: &Value) -> Result<Body, Refusal> {
+    let (targets, chooser) = chosen(x.get("announcement"))?;
+    let b = body(x.get("body"), targets)?;
+    Ok(Body { chooser, ..b })
 }
 
 /// An `Announcement`: its targets (modes are another family).
@@ -248,7 +257,12 @@ pub(crate) fn destination(d: &Value) -> Result<Destination, Refusal> {
         "Exile" if field(a, "visibility").str() == Some("FaceUp") => Destination::Exile,
         "Library" if top_or_bottom(a) => Destination::LibraryTopOrBottom,
         "Library" => match (field(a, "position").str(), field(a, "order").str()) {
-            (Some("Top"), _) => Destination::LibraryTop,
+            (Some("Top"), None)
+                if kind(field(field(a, "order"), "By")) == Some("AbilityController") =>
+            {
+                Destination::LibraryTopYourOrder
+            }
+            (Some("Top"), Some(_)) => Destination::LibraryTop,
             (Some("Bottom"), _) => Destination::LibraryBottom,
             (Some("BottomRandom"), Some("DestinationDefault")) => Destination::LibraryBottomRandom,
             (Some("Shuffled"), Some("DestinationDefault")) => Destination::LibraryShuffled,
@@ -269,10 +283,6 @@ fn top_or_bottom(a: &Value) -> bool {
         .get("TopOrBottom")
         .is_some_and(|p| field(p, "chooser").str() == Some("Owners"))
         && field(a, "order").str() == Some("DestinationDefault")
-}
-
-fn counter(k: &Value) -> Result<Counter, Refusal> {
-    super::counter::pt_kind(k).unwrap_or_else(|| Err("CounterKind::Named".into()))
 }
 
 /// One `Operation`, possibly expanded into multiple sequential effects
@@ -362,14 +372,9 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
             let [p] = field(a, "placements").arr().unwrap_or(&[]) else {
                 return Err(shape("placements"));
             };
-            if !null(p.get("selection")) {
-                return Err(shape("counter selection"));
-            }
-            Effect::AddCounters {
-                on: recipients_objects(field(p, "recipients"))?,
-                counter: counter(field(p, "kind"))?,
-                count: number(field(p, "amount"))?,
-            }
+            let [one] = <[Effect; 1]>::try_from(super::counter::placed(p)?)
+                .map_err(|_| "Recipients::Union".to_owned())?;
+            one
         }
         Some("Draw") => Effect::Draw(players()?, n("amount")?),
         Some("DrawUpTo") => draw_up_to(players()?, n("amount")?)?,
@@ -382,8 +387,11 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
         Some("Keyword") => super::tokens::keyword_action(a)?,
         Some("Manifest") => super::keyword_act::manifest(a)?,
         Some("CreateContinuousEffect") => super::effects::effect(a)?,
+        Some("Repeat") => super::effects::repeated(a)?,
         Some("ChangeSpell") => super::effects::spell_effect(a)?,
         Some("PlayCards") => super::play::effect(a)?,
+        Some("ChooseAction") => super::flow::choose_action(a)?,
+        Some("EffectOn") => super::effect_on::effect(a)?,
         other => return Err(format!("Operation::{}", other.unwrap_or("?"))),
     })
 }
@@ -531,7 +539,8 @@ fn one_at(
     at: usize,
     enclosing: Option<usize>,
 ) -> Result<Vec<Effect>, Refusal> {
-    let inst = &ins[i];
+    let still = nest::if_still_there(&ins[i]);
+    let inst = still.as_ref().unwrap_or(&ins[i]);
     if kind(inst) != Some("Effect") {
         // A conditional or a choice (CR 608.2c, 608.2d): the flow
         // family, else today's refusal by the instruction's kind.
@@ -551,7 +560,7 @@ fn one_at(
             args(op),
             i.checked_sub(1).map(|j| &ins[j]),
         )?],
-        _ => nest::effects_at(op, at, enclosing)?,
+        _ => super::result_set::kept::wrap(a, nest::effects_at(op, at, enclosing)?)?,
     })
 }
 
@@ -585,6 +594,8 @@ fn lane_run(ins: &[Value], i: usize, base: usize) -> Option<(usize, Result<Vec<E
         .or_else(|| super::lanes::arrive_changes::run_moved(ins, i))
         .or_else(|| super::lanes::note_objects::run(ins, i))
         .or_else(|| super::lanes::pick_set::run(ins, i, base))
+        .or_else(|| super::library::until::exile(ins, i, base))
+        .or_else(|| super::result_set::kept::run(ins, i, base))
 }
 
 /// A `Program` of effect instructions.
@@ -598,7 +609,13 @@ pub fn body(b: Option<&Value>, targets: Vec<Target>) -> Result<Body, Refusal> {
     }
     let mut effects = match super::players::took::body(ins) {
         Some(r) => r?,
-        None => instructions(ins)?,
+        None => {
+            let unnamed = |r: &Result<_, Refusal>| *r == Err(shape("result after"));
+            match crate::fields::attempt(|| Some(instructions(ins)).filter(|r| !unnamed(r))) {
+                Some(r) => r?,
+                None => super::result_set::kept::results(ins)?,
+            }
+        }
     };
     super::pay::that_player(&mut effects);
     Ok(Body {
@@ -769,7 +786,7 @@ fn triggered_body(x: &Value, ev: &Value, event: &TriggerEvent) -> Result<Body, R
     super::evsubj::naming_attacker(ev, || {
         super::evsubj::body(event, || {
             let ann = x.get("announcement");
-            let ann = chooser(ann).and_then(|who| Ok((announced(ann, true)?, who)));
+            let ann = chosen(ann);
             // CR 508.3a, 603.2c: a batched attack trigger reads "their controller"
             // as the attacking player (the active player); single-creature attack
             // triggers go through `evsubj` to resolve controller at resolution time.
@@ -811,9 +828,11 @@ pub(crate) fn keyword_node(v: &Value) -> &Value {
 /// The readers of a whole ability: two rewrites, an M1 lane's ability (SEAM-M1), a named card in a
 /// zone; `None` leaves it to the arms of [`ability`].
 fn whole(a: &Value) -> Option<Result<Ability, Refusal>> {
-    super::arrived::ability(a)
+    super::effect_on::ability(a)
+        .or_else(|| super::arrived::ability(a))
         .or_else(|| super::player_rule::replacement(a))
         .or_else(|| super::history::another::ability(a))
+        .or_else(|| super::player_rule::named::ability(a))
         .or_else(|| super::lanes::ability(a))
         .or_else(|| super::result_set::ability(a))
 }
@@ -848,12 +867,7 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
         Some("Spell") if !null(field(x, "announcement").get("modes")) => {
             super::modal::spell(x).unwrap_or_else(|| Err("ModeSelection".into()))
         }
-        Some("Spell") => super::dmgby::with_spell(x, || {
-            Ok(Ability::Spell(body(
-                x.get("body"),
-                announcement(x.get("announcement"))?,
-            )?))
-        }),
+        Some("Spell") => super::dmgby::with_spell(x, || Ok(Ability::Spell(chosen_body(x)?))),
         Some("Activated") => {
             // Crew is an activated ability like any other (CR 702.122a): its
             // cost prices it, and it may be activated any time its controller
@@ -919,7 +933,7 @@ fn activated(x: &Value) -> Result<Ability, Refusal> {
     let scope = super::mana::could_scope();
     let body = match super::modal::trigger(x) {
         Some(modal) => modal?,
-        None => body(x.get("body"), announcement(x.get("announcement"))?)?,
+        None => chosen_body(x)?,
     };
     if let Some(f) = scope.take() {
         if limits.cond.is_some() {

@@ -28,7 +28,12 @@ impl Row {
     pub(super) fn any_filter(&self, reads: impl Fn(&Filter) -> bool + Copy) -> bool {
         let ts = |v: &[spell::Target]| v.iter().any(|t| reads(&t.filter));
         let cond = |c: &spell::Cond| reads(&c.filter);
+        let may = |v: &[gx_prog::side::Permit]| {
+            v.iter()
+                .any(|p| p.spells.iter().any(reads) || cond(&p.cond))
+        };
         self.repl_filters.iter().any(reads)
+            || may(&self.permits)
             || self.created_filters.iter().any(reads)
             || self.repl_conds.iter().any(|(c, _)| cond(c))
             || self.casting.conds.iter().any(|(_, c)| cond(c))
@@ -36,14 +41,19 @@ impl Row {
             || ts(&self.targets)
             || in_words(&self.words, reads)
             || (self.abilities.iter()).any(|a| {
-                ts(&a.targets) || a.created_filters.iter().any(reads) || in_words(&a.words, reads)
+                may(&a.permits)
+                    || ts(&a.targets)
+                    || a.created_filters.iter().any(reads)
+                    || in_words(&a.words, reads)
             })
             || self.triggers.iter().any(|t| {
                 reads(&t.filter)
                     || ts(&t.targets)
+                    || may(&t.permits)
                     || cond(&t.cond)
                     || t.members.iter().any(cond)
                     || t.created_filters.iter().any(reads)
+                    || t.other.as_ref().is_some_and(reads)
                     || in_words(&t.words, reads)
             })
     }

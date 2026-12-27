@@ -36,8 +36,12 @@ fn row(a: &Ability, st: &Subtypes) -> Result<StaticRow, Refusal> {
         _ => return Err("engine:seat ability".into()),
     }
     let rules = &face.player_rules;
-    let known = |r: &gx_prog::player_rule::PlayerRule| {
-        matches!(r.kind, kind::CANT_CAST | kind::NO_MAX_HAND)
+    // A use each turn is written on the permanent that has the rule (CR 514.2), which an effect is not.
+    let known = |r: &gx_prog::player_rule::PlayerRule| match r.kind {
+        kind::CANT_CAST | kind::NO_MAX_HAND => true,
+        kind::EXTRA_LANDS | kind::PLAY_FROM_TOP | kind::PLAY_LANDS_FROM_GRAVE => true,
+        kind::PLAY_LIMITED => r.n & gx_prog::player_rule::limited::ANY_NUMBER != 0,
+        _ => false,
     };
     if !rules.iter().all(known) || rules.is_empty() == face.cost_mods.mods.is_empty() {
         return Err("engine:seat ability".into());

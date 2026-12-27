@@ -1,0 +1,63 @@
+# Four seats. A copy of a spell that is countered ends in no zone: put "on top of its owner's
+# library instead" (Oracle id 1b721ad3; CR 614.6), it ceases to exist (CR 704.5e, 707.10a) and the
+# library has no more cards than before. The spell it copied resolves.
+scenario a-real-countered-copy-of-a-spell-ceases-to-exist
+cites 704.5e 707.10a
+source cr-rule 704.5e
+seats 4
+format commander
+tag stack counter oracle multiplayer
+def "Stand-in Top" oracle 1b721ad3-d0f6-4eec-9bf0-f57ea9dfa392
+def "Stand-in Den" oracle b0aaa4b1-5188-43a6-997d-7a9b2ad452bc
+def "Stand-in Twin" oracle 8f878efc-850f-43d2-a6fe-5ea8d1dd5afb
+
+[setup]
+card p1 hand "Stand-in Top" as @top
+card p2 hand "Stand-in Den" as @den
+card p2 hand "Stand-in Twin" as @twin
+mana p1 {W}{2}
+mana p2 {G}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @den
+p2 cast @twin target @den
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p2 stack 2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 cast @top
+p1 choose 39
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p2 stack 1
+count p2 library 5
+tokens p2 0 creature
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+tokens p2 1 creature
+zone @den graveyard
+count p2 library 5

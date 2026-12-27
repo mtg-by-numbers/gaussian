@@ -13,6 +13,7 @@
 //! | 20 | `COUNT_PLUS_YARD`: battlefield permanents and graveyard cards (CR 107.1a) |
 //! | 21 | `COUNT_CMDR_MV`: the greatest mana value among the controller's commanders in whatever zone they are (CR 202.3, 903.3, 903.3e) |
 //! | 16 (with 21) | `COUNT_CMDR_CASTS`: under `COUNT_CMDR_MV`, the times the controller cast a commander from the command zone this game (CR 903.8) |
+//! | 0..8 (with 16, 21, not 17) | the controller's counters of this seat counter kind (CR 122.1) |
 //! | 17 (with 16, 21) | `COUNT_TURN_TALLY`: under `COUNT_CMDR_CASTS`, the controller's this-turn tally whose id is in bits 0..8 (CR 500.4) |
 //! | 23 | `COUNT_UNTAPPED`: the counted objects are untapped (CR 110.5) |
 //! | 24 | `COUNT_OTHER_SOURCE`: the count excludes the effect's source (CR 611.3a) |
@@ -292,6 +293,7 @@ fn counted_op(base: &Value, (p, t): (i8, i8), st: &Subtypes) -> Option<(Op, u16)
     let (arg, ext) = cda::size_base(base, st)
         .or_else(|| counters_on_source(base))
         .or_else(|| commander_casts(base).map(|a| (a, 0)))
+        .or_else(|| seat_counters(base).map(|a| (a, 0)))
         .or_else(|| {
             (p == 1 && t == 1)
                 .then(|| commander_mv(base).map(|a| (a, 0)))
@@ -326,6 +328,19 @@ fn commander_casts(v: &Value) -> Option<u64> {
         return None;
     };
     matches!(&**e, Expr::CommanderCasts(PlayerRef::You)).then_some(COUNT_CMDR_MV | COUNT_CMDR_CASTS)
+}
+
+/// The `arg` of "the counters of one kind its controller has" (CR 122.1, 604.3): the kind's
+/// seat counter id in the low byte under the commander-casts word. Any other player is `None`.
+fn seat_counters(v: &Value) -> Option<u64> {
+    let Value::Expr(e) = v else {
+        return None;
+    };
+    let Expr::PlayerCounters(k, PlayerSet::One(PlayerRef::You)) = &**e else {
+        return None;
+    };
+    let id = crate::routine::counter::seat_of(*k).ok()?;
+    Some(COUNT_CMDR_MV | COUNT_CMDR_CASTS | u64::from(id))
 }
 
 /// The `arg` of "the controller's own this-turn tally" (CR 500.4, 604.3, 613.4c:
@@ -560,6 +575,26 @@ fn pack(c: ZoneCount) -> u64 {
         | yard
 }
 
+/// The players a count names by whose permanents it counts (CR 109.4).
+fn relation(r: &Relation) -> Result<u64, Refusal> {
+    Ok(match r {
+        Relation::You => REL_YOU,
+        Relation::Opponent => REL_OPPONENT,
+        Relation::TargetPlayer(_) => return Err("engine:target player count".into()),
+        Relation::NamedOpponent => {
+            return Err(crate::filter::NAMED_OPPONENT_SITE.into());
+        }
+        Relation::EventSubject => return Err(crate::filter::EVENT_PLAYER_SITE.into()),
+        Relation::OpponentSeat(_) => return Err("engine:opponent seat count".into()),
+        Relation::Bound(_) => return Err("engine:bound player count".into()),
+        Relation::EnchantedPlayer => return Err("engine:enchanted player count".into()),
+        Relation::ControllerOf(_) => return Err("engine:object controller count".into()),
+        Relation::DefendingPlayerOfSource | Relation::DefendingPlayerOf(_) => {
+            return Err("engine:defending player count".into());
+        }
+    })
+}
+
 /// Folds one conjunct of a counted set's filter into the type masks, the
 /// relation, the subtype id and the tests past them. `Permanent`, `Card` and
 /// `Any` carry no bit (the set's zone says what the object is, CR 404.1);
@@ -612,19 +647,7 @@ fn walk(f: &Filter, c: &mut ZoneCount, st: &Subtypes) -> Result<(), Refusal> {
             Ok(())
         }
         Filter::Controller(r) => {
-            let code = match r {
-                Relation::You => REL_YOU,
-                Relation::Opponent => REL_OPPONENT,
-                Relation::TargetPlayer(_) => return Err("engine:target player count".into()),
-                Relation::EventSubject => return Err(crate::filter::EVENT_PLAYER_SITE.into()),
-                Relation::OpponentSeat(_) => return Err("engine:opponent seat count".into()),
-                Relation::Bound(_) => return Err("engine:bound player count".into()),
-                Relation::EnchantedPlayer => return Err("engine:enchanted player count".into()),
-                Relation::ControllerOf(_) => return Err("engine:object controller count".into()),
-                Relation::DefendingPlayerOfSource | Relation::DefendingPlayerOf(_) => {
-                    return Err("engine:defending player count".into());
-                }
-            };
+            let code = relation(r)?;
             if c.rel != 0 && c.rel != code {
                 return Err(ATOM.into());
             }

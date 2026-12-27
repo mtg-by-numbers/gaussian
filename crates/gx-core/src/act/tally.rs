@@ -74,6 +74,9 @@
 //!   A watch of edge `CAST` counts a spell that passes the filter as it becomes
 //!   cast, for its caster (CR 601.2i).
 //!
+//!   A watch of edge `COMBAT_DAMAGE` or `NONCOMBAT_DAMAGE` counts the points of damage dealt to a
+//!   player by a source that passes the filter as it deals them, for that player (CR 120.3).
+//!
 //! Cost: a program that watches nothing pays one length test a batch that holds
 //! an enter or a die. A batch with no `ZoneMove`, `CastCommitted`, or combat `DamageDealt`
 //! to a player pays one kind test per row; a batch whose moves neither die nor
@@ -85,6 +88,7 @@ mod arrived;
 mod attacked;
 mod cast;
 mod created;
+mod damage;
 mod descended;
 mod left_yard;
 mod moved;
@@ -223,9 +227,14 @@ impl<'w> Pre<'w> {
 
     /// One more event that watch `k` counts, for the seat `by`.
     fn watched(&mut self, by: u8, k: usize) {
+        self.watched_points(by, k, 1);
+    }
+
+    /// `n` more points that watch `k` counts, for the seat `by`.
+    fn watched_points(&mut self, by: u8, k: usize, n: u16) {
         let table = self.watch_died.get_or_insert(NO_WATCH_DIED);
         if let Some(c) = table.get_mut(usize::from(by)).and_then(|r| r.get_mut(k)) {
-            *c = c.saturating_add(1);
+            *c = c.saturating_add(n);
             self.any = true;
         }
     }
@@ -670,6 +679,7 @@ fn watch_hits_of(
         }
         let mut cand = chars::candidate(prog, e, obj, &w.filter, slot);
         cand.worn |= facts;
+        chars::fill_face(&mut cand, &w.filter, (&[], prog), slot, e); // CR 107.3: {X} in its cost
         if pf::test(&w.filter, &cand, &cx) {
             hit(k);
         }
@@ -835,12 +845,13 @@ where
             attacked::mark(g, d, pcx, ev, &mut pulled, pre)?;
             continue;
         }
-        if k != Some(K::DamageDealt)
-            || ev.flags() & COMBAT_FLAG == 0
-            || ev.c() == 0
-            || ev.b >= crate::exec::SEAT_LIMIT
-            || gx_state::mutant::on("freerunning-damage-untallied")
-        {
+        if k != Some(K::DamageDealt) || ev.c() == 0 || ev.b >= crate::exec::SEAT_LIMIT {
+            continue;
+        }
+        if !pcx.prog.history_watches().is_empty() {
+            damage::watch(g, d, pcx, ev, &mut pulled, pre)?;
+        }
+        if ev.flags() & COMBAT_FLAG == 0 || gx_state::mutant::on("freerunning-damage-untallied") {
             continue;
         }
         if !pulled {

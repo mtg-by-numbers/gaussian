@@ -1,0 +1,42 @@
+# An emblem gives its owner control of the permanents their spell is cast at:
+# the creature and the land both, before the spell resolves (CR 603.2, 608.2c, 114.4).
+scenario a-real-emblem-takes-each-permanent-the-spell-targets
+cites 601.2c 613.1b
+source cr-rule 601.2c
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card A" oracle 9d4b1e44-3c66-4b1b-8a1d-308aa4f841f8
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 774e53b2-5aec-43e1-b4fe-8812b8430401
+def "Card D" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @walker counter loyalty 7
+card p2 battlefield "Card B" as @creature
+card p2 battlefield "Card D" as @land
+card p2 battlefield "Card D" as @other
+card p1 hand "Card C" as @spell
+mana p1 {U}{U}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @walker ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @spell
+p1 choose target @creature
+p1 choose target @land
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+controller @creature p1
+controller @land p1
+controller @other p2

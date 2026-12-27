@@ -2,7 +2,7 @@
 //! characteristic-defining ability past the count codes refuses by the shape
 //! it names, a "put into a graveyard from a library" trigger compiles to the
 //! graveyard bucket tested on the card's zone before the move, and a token
-//! whose own ability makes tokens keeps its named refusal. Hand-built IR.
+//! whose own ability makes tokens lists their faces. Hand-built IR.
 
 gx_alloc::install!();
 
@@ -207,12 +207,10 @@ fn token(abilities: Vec<Ability>) -> TokenFace {
     }
 }
 
-/// CR 111.10, 603.6c: a token that makes a token when it dies needs its own
-/// token table, which the program build (`gx-bench` `real::tokens::link`)
-/// numbers one level deep only, so a nested recipe's `CREATE_TOKEN` would stay
-/// a placeholder; the compile refuses it until that build links nested faces.
+/// CR 111.3, 603.6c: a token that makes a token when it dies lists that face on its own row, which
+/// the program build (`gx-bench` `real::tokens::link`) numbers after the faces the cards make.
 #[test]
-fn a_token_whose_ability_makes_tokens_keeps_its_refusal() {
+fn a_token_whose_ability_makes_tokens_lists_the_inner_face() {
     let inner = token(Vec::new());
     let outer = token(vec![Ability::Triggered {
         event: TriggerEvent::ZoneChange {
@@ -230,8 +228,7 @@ fn a_token_whose_ability_makes_tokens_keeps_its_refusal() {
             ..Default::default()
         },
     }]);
-    assert_eq!(
-        tokens::face(&outer, &Subtypes::default()).expect_err("nested refuses"),
-        "engine:token makes tokens"
-    );
+    let face = tokens::face(&outer, &Subtypes::default()).expect("compiles");
+    let inside: Vec<usize> = face.row.tokens.triggers.iter().map(Vec::len).collect();
+    assert_eq!(inside, [1]);
 }

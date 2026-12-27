@@ -265,6 +265,9 @@ pub(in crate::lower) fn cost_part(p: &Value) -> Result<CostPart, Refusal> {
     if let Some(r) = tapcost::part(k, a) {
         return r;
     }
+    if let Some(r) = crate::lower::counter::cost_part(k, a) {
+        return r;
+    }
     // An M1 lane's cost part (SEAM-M1), else today's arms.
     if let Some(r) = crate::lower::lanes::cost_part(k, a) {
         return r;

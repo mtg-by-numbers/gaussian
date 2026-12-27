@@ -201,7 +201,7 @@ pub enum TriggerEvent {
     },
     // #2368 (D-LABEL, appended)
     /// A permanent passing `objects` becomes the target of a spell or
-    /// ability a player of `by` controls (CR 603.2, 115.1, 601.2c): "whenever
+    /// ability passing `of` that a player of `by` controls (CR 603.2, 115.1, 601.2c): "whenever
     /// a Dragon you control becomes the target of a spell or ability an
     /// opponent controls". One trigger per targeted object (CR 603.2c); the
     /// controller of the targeting spell or ability is the event's player.
@@ -211,6 +211,9 @@ pub enum TriggerEvent {
         /// Who controls the targeting spell or ability, relative to the
         /// trigger's controller.
         by: PlayerSet,
+        /// What the targeting object itself must be: "of a spell", "of an Aura
+        /// spell"; [`Filter::Any`] for a spell or ability.
+        of: Filter,
     },
     // #2152 (D-LABEL, appended)
     /// An attacking creature passing the filter isn't blocked (CR 508.3f,
@@ -517,4 +520,13 @@ pub enum TriggerEvent {
     /// other than your first each turn" (CR 603.2). An appended variant beside
     /// [`NthEachTurn`](Self::NthEachTurn), which hears the Nth alone.
     FromNthEachTurn(Box<TriggerEvent>, u8),
+    // SIGN: gx-d99c (D-LABEL, appended)
+    /// A player plays a land (CR 305.1, 603.2): the special action, whatever zone the card is played
+    /// from; a land an effect puts onto the battlefield is not played (CR 305.4).
+    PlaysLand {
+        /// Who plays it, whoever owns the card.
+        players: PlayerSet,
+        /// What the land must be, as it entered.
+        objects: Filter,
+    },
 }

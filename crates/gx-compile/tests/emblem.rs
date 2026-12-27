@@ -137,10 +137,10 @@ fn a_keyword_ability_refuses() {
     assert_eq!(got.as_deref(), Some("engine:emblem ability"));
 }
 
-/// An emblem whose ability makes a token needs a nested link: refused as a
-/// token's own is.
+/// CR 114.4: an emblem's ability can make tokens; the face it makes is listed on the emblem's
+/// own row, for the program's link.
 #[test]
-fn an_emblem_that_makes_tokens_refuses() {
+fn an_emblem_that_makes_tokens_lists_their_faces() {
     let t = Ability::Triggered {
         event: TriggerEvent::ZoneChange {
             from: None,
@@ -149,6 +149,9 @@ fn an_emblem_that_makes_tokens_refuses() {
         },
         body: body(vec![token()]),
     };
-    let got = layout::compile(&sorcery(vec![emblem(t)]), &Subtypes::default()).err();
-    assert_eq!(got.as_deref(), Some("engine:token makes tokens"));
+    let row = layout::compile(&sorcery(vec![emblem(t)]), &Subtypes::default()).expect("compiles");
+    let [face] = row.tokens.spell.as_slice() else {
+        panic!("one emblem face");
+    };
+    assert_eq!(face.row.tokens.triggers.iter().map(Vec::len).collect::<Vec<_>>(), [1]);
 }

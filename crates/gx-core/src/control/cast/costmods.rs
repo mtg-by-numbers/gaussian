@@ -16,6 +16,7 @@
 use gx_prog::costmod::flag;
 use gx_prog::filter::{self as pf, Candidate, FilterCx, sig};
 use gx_prog::spell::{Pips, Spell};
+use gx_state::event::counter;
 use gx_state::event::emit::commander as cmdr;
 use gx_state::journal::{Capacity, CapacityExceeded, FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -85,8 +86,22 @@ pub(super) struct Active {
     pub(super) hits: targeting::Hits,
 }
 
+/// How many counters of kind `k` the modifier `m` of source `s` counts: those on the source, or
+/// with `PER_SEAT_COUNTER` those `caster` has (CR 122.1).
+fn counters_of<M>(
+    m: &gx_prog::costmod::CostMod,
+    r: &gx_state::event::emit::Regions<'_, M>,
+    (s, caster): (&gx_state::store::d01_store_identity_zones::Slot, u8),
+    k: u8,
+) -> u32 {
+    if m.flags & flag::PER_SEAT_COUNTER != 0 {
+        return counter::of_seat(r.seats, r.seat_facts, usize::from(caster), k).into();
+    }
+    gx_view::sba_cand::counters_in(r.counter_spill, s, k)
+}
+
 /// How many times the pips of `m` apply (CR 601.2f), or `None` when they
-/// apply never: 1 for a constant; the counters of its kind on its source
+/// apply never: 1 for a constant; the counters of its kind on its source or its controller
 /// (`counters`, CR 122.1); the casts of a commander from the command zone
 /// committed so far, the one being paid for not among them until 601.2i
 /// (CR 903.8); 0 for a count of permanents (a card type or a filter), made
@@ -275,9 +290,8 @@ impl Active {
                     {
                         continue;
                     }
-                    let Some(scale) = scale_of(m, casts, &mut typed, |k| {
-                        gx_view::sba_cand::counters_in(r.counter_spill, s, k)
-                    }) else {
+                    let held = |k| counters_of(m, &r, (s, caster), k);
+                    let Some(scale) = scale_of(m, casts, &mut typed, held) else {
                         continue;
                     };
                     let row = Row {

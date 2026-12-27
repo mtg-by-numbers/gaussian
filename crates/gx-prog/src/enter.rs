@@ -42,24 +42,47 @@ pub mod counted {
     /// Times the entering permanent's spell was kicked (CR 702.33d, 614.1c,
     /// 122.6): "for each time it was kicked". A permanent not cast reads 0.
     pub const KICKS: u8 = 3;
-    /// The damage dealt this turn to the living opponents of the entering
-    /// permanent's controller, added up, 0 for none (CR 702.54b, 614.1c).
-    pub const OPP_DAMAGE: u8 = 4;
-    /// The creatures that convoked the entering permanent's spell, times the
-    /// factor in `conds[1].value` (CR 702.51c, 614.1c). A permanent not cast reads 0.
+    /// The total toughness of the objects (CR 208.1), 0 when that is less than 0 (CR 107.1b).
+    pub const SUM_TOUGHNESS: u8 = 4;
+    /// The creatures that convoked the entering permanent's spell (CR 702.51c, 614.1c). A
+    /// permanent not cast reads 0.
     pub const CONVOKED: u8 = 5;
     /// A this-turn tally of the entering permanent's controller
-    /// (`gx_prog::spell::tally` id in `conds[1].value`, CR 614.1c, 614.12).
+    /// (`gx_prog::spell::tally` id in `conds[1].value`, CR 614.1c, 614.12): with `EVERY_SEAT`
+    /// that of all players added up, with `ANY_OPPONENT` that of the controller's opponents
+    /// added up (CR 702.54b: bloodthirst X).
     pub const TALLY: u8 = 6;
+    /// The total mana value of the objects (CR 202.3).
+    pub const SUM_MANA_VALUE: u8 = 7;
+    /// The times the controller cast a commander of theirs from the command zone (CR 903.8).
+    pub const CMDR_CASTS: u8 = 8;
+    /// The bits of `conds[1].cmp` that hold the kind; the others hold one less than the number
+    /// each is times ("two counters for each ...", CR 122.6).
+    pub const KIND: u8 = 0x0F;
+
+    /// The kind and the number each is times that `cmp` holds.
+    pub const fn parts(cmp: u8) -> (u8, u8) {
+        (cmp & KIND, (cmp >> 4) + 1)
+    }
+
+    /// The `cmp` of `kind` counted `times` over; `None` for a number from outside 1..=16.
+    pub const fn times(kind: u8, times: u8) -> Option<u8> {
+        match times {
+            1..=16 => Some(kind | (times - 1) << 4),
+            _ => None,
+        }
+    }
     /// Every counted-amount kind, with its name: the registry `tests/id_registry.rs` checks.
     pub const ALL: &[(u8, &str)] = &[
         (COUNT, "COUNT"),
         (MAX_POWER, "MAX_POWER"),
         (MANA_SPENT, "MANA_SPENT"),
         (KICKS, "KICKS"),
-        (OPP_DAMAGE, "OPP_DAMAGE"),
+        (SUM_TOUGHNESS, "SUM_TOUGHNESS"),
         (CONVOKED, "CONVOKED"),
         (TALLY, "TALLY"),
+        (SUM_MANA_VALUE, "SUM_MANA_VALUE"),
+        (CMDR_CASTS, "CMDR_CASTS"),
     ];
 }
 
@@ -112,6 +135,50 @@ pub const DESIGNATE_EXPLOITED: u8 = 25;
 /// `DESIGNATE obj, id`: `obj` is exiled instead of being put anywhere else from the battlefield,
 /// by the fact unearth writes, with no end step of its own (CR 614.1a).
 pub const DESIGNATE_LEAVES_EXILED: u8 = 26;
+
+/// One kind of counter an effect has a spell on the stack enter with (CR 614.1c, 614.12): the
+/// row of [`ENTERS_WITH`] that its writer (`DESIGNATE obj, code, n`) and its reader (the staging
+/// of the move that puts the permanent onto the battlefield) both go by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EntersWith {
+    /// The `DESIGNATE` id: `n` more such counters.
+    pub code: u8,
+    /// The link id on the spell, whose value is the sum over every such effect.
+    pub link: u16,
+    /// The counter kind (`gx_view::sba_cand::counter`).
+    pub counter: u8,
+    /// The kind in its place on what enters as a creature (CR 702.44a).
+    pub creature: u8,
+}
+
+/// The kinds an effect may add to a spell: +1/+1, loyalty, and the counters of a given sunburst
+/// (charge, or +1/+1 on a creature; CR 702.44a). A further kind is a row.
+pub const ENTERS_WITH: [EntersWith; 3] = [
+    EntersWith {
+        code: 27,
+        link: 0x7FB2,
+        counter: 1,
+        creature: 1,
+    },
+    EntersWith {
+        code: 28,
+        link: 0x7FB3,
+        counter: 3,
+        creature: 3,
+    },
+    EntersWith {
+        code: 29,
+        link: 0x7FB4,
+        counter: 12,
+        creature: 1,
+    },
+];
+
+/// The link id of the [`ENTERS_WITH`] row that the `DESIGNATE` id `id` writes.
+pub fn given_link(id: u16) -> Option<u16> {
+    let k = ENTERS_WITH.iter().find(|k| u16::from(k.code) == id)?;
+    Some(k.link)
+}
 
 /// The bits of [`Entry::flags`].
 pub mod flags {

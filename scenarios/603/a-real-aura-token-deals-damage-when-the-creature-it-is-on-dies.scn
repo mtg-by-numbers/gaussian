@@ -1,0 +1,50 @@
+# CR 603.10a, 111.3: a real sorcery (Oracle id 8fef58ff) puts an Aura token on each of two
+# creatures. One of the creatures dies, and that token's own ability deals 1 damage to the
+# creature's controller only.
+scenario a-real-aura-token-deals-damage-when-the-creature-it-is-on-dies
+cites 603.1 603.10
+source cr-rule 603.1
+seats 4
+format commander
+tag token aura trigger dies oracle multiplayer
+def "Card A" oracle 8fef58ff-4743-4065-9df0-c5edf9aa2502
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 hand "Card A" as @s
+card p2 battlefield "Card B" as @a
+card p3 battlefield "Card B" as @b
+card p1 battlefield "Card B" as @own
+mana p1 {R}{C}{C}
+card p1 hand "Card C" as @mu
+mana p1 {B}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s x 2 target @a target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @mu target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 39
+life p1 40
+life p3 40
+zone @a graveyard
+count p1 battlefield 3

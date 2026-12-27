@@ -7,7 +7,7 @@
 gx_alloc::install!();
 
 use gx_front::ir::ability::Ability;
-use gx_front::ir::effect::{Body, Effect, Players, Target, TargetKind};
+use gx_front::ir::effect::{Body, Destination, Effect, Players, Target, TargetKind};
 use gx_front::ir::filter::{CardType, Filter, ObjRef, ObjSet, Zone};
 use gx_front::json::{Value, parse};
 use gx_front::lower::{ability, counter, families};
@@ -91,7 +91,7 @@ fn spell_targets_and_counter_operation_lower() {
                     filter: expected_filter,
                     players: Players::All,
                 }],
-                effects: vec![Effect::Counter(ObjSet::One(ObjRef::Target(0)))],
+                effects: vec![Effect::Counter(ObjSet::One(ObjRef::Target(0)), Destination::Graveyard)],
                 ..Default::default()
             }))
         );
@@ -100,20 +100,40 @@ fn spell_targets_and_counter_operation_lower() {
     let op = counter_op(GRAVEYARD_DEST, "null");
     assert_eq!(
         ability::effect(&op),
-        Ok(Effect::Counter(ObjSet::One(ObjRef::Target(0))))
+        Ok(Effect::Counter(ObjSet::One(ObjRef::Target(0)), Destination::Graveyard))
     );
 }
 
-/// A `Counter` with an `Exile` destination or non-null `destination_when`
-/// refuses `shape:counter destination`; an `Ability` target still refuses.
+/// A `Counter` with a face-up `Exile`, a hand or a library destination lowers to it (CR 614.6);
+/// one face down or with a non-null `destination_when` refuses `shape:counter destination`; an `Ability` target still refuses.
 #[test]
-fn non_graveyard_counter_and_ability_target_refuse() {
-    let exile = counter_op(
-        r#"{"Exile":{"visibility":"FaceUp","counters":[],"states":[]}}"#,
+fn a_counter_destination_lowers_and_a_conditional_one_refuses() {
+    for (to, want) in [
+        (
+            r#"{"Exile":{"visibility":"FaceUp","counters":[],"states":[]}}"#,
+            Destination::Exile,
+        ),
+        (
+            r#"{"OwnersHand":{"counters":[],"states":[]}}"#,
+            Destination::Hand,
+        ),
+        (
+            r#"{"Library":{"arrival":{"counters":[],"states":[]},"order":"DestinationDefault","position":"Bottom"}}"#,
+            Destination::LibraryBottom,
+        ),
+    ] {
+        let one = ObjSet::One(ObjRef::Target(0));
+        assert_eq!(
+            ability::effect(&counter_op(to, "null")),
+            Ok(Effect::Counter(one, want))
+        );
+    }
+    let hidden = counter_op(
+        r#"{"Exile":{"visibility":"FaceDown","counters":[],"states":[]}}"#,
         "null",
     );
     assert_eq!(
-        ability::effect(&exile).err().as_deref(),
+        ability::effect(&hidden).err().as_deref(),
         Some("shape:counter destination")
     );
 

@@ -319,7 +319,7 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
   object is so hidden — since a hidden agenda's named card lives there (CR
   702.106b, [15](15-everything-in.md)) — except the public kinds in
   `gx-view::seat_view::PUBLIC_LINKS` (`FORETOLD`, `PLOTTED`, `WARPED`,
-  `EXILE_PERMIT`, `EXILE_HELD`, `HELD`; restated in `gx-blob::redact::PUBLIC_LINKS`
+  `EXILE_PERMIT`, `EXILE_HELD`, `PLAY_PERMIT`, `HELD`; restated in `gx-blob::redact::PUBLIC_LINKS`
   and pinned equal by `gx-scenario`), whose values carry only public facts (CR
   406.3, 702.143a, 702.170a); a library becomes its count plus the known
   positions; then re-canonicalise.

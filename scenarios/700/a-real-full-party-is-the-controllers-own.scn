@@ -1,0 +1,31 @@
+# CR 700.8a: a party is made of creatures the player controls. The Wizard p2 controls does not fill p1's
+# party (Oracle id 11f21b50): nothing triggers as combat begins.
+scenario a-real-full-party-is-the-controllers-own
+cites 700.8a 603.4
+source cr-rule 700.8a
+seats 4
+format commander
+tag trigger intervening-if party combat oracle multiplayer
+def "Lead Mason" oracle 11f21b50-b4b6-449e-a66a-eedd2920ed93
+def "Stand-in Cleric" oracle 6ddc1256-a166-464f-8136-bd111cba6327
+def "Stand-in Rogue" oracle 1134eea5-e931-4cb2-9e30-64c227386d43
+def "Stand-in Wizard" oracle 381fa2a9-69fc-4558-a0ac-fb99c6f8d77f
+
+[setup]
+card p1 battlefield "Lead Mason" as @mason
+card p1 battlefield "Stand-in Cleric" as @cleric
+card p1 battlefield "Stand-in Rogue" as @rogue
+card p2 battlefield "Stand-in Wizard" as @theirs
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+
+[expect]
+count p1 stack 0
+power @mason 3

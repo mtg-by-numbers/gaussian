@@ -34,7 +34,7 @@ use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::Buffer;
 
 use super::cast::faces::on_adventure;
-use super::cast::origin::exile_permit;
+use super::cast::origin::{exile_permit, top_permit};
 use super::{Ctx, FrameRef, GameStore, StepError, player_rules, priority, step};
 use crate::legal::{Sink, class, code};
 
@@ -215,7 +215,7 @@ fn permission_land<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     seat: u8,
 ) -> bool {
     let mut walk = super::cast::SlotWalk::empty();
-    super::cast::origin::top_permit::lands(cx, seat, &mut walk).is_ok() && walk.pop().is_some()
+    top_permit::lands(cx, seat, &mut walk).is_ok() && walk.pop().is_some()
 }
 
 /// Whether `seat` may play a land now, cards aside (CR 305.1 to 305.3,
@@ -234,12 +234,12 @@ fn may_play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     may_play_empty(cx, seat)
 }
 
-/// Which faces of `card` may be played as a land: bit 0 its main face, bit
+/// Which faces of `card` may be played as a land (CR 712.12): bit 0 its main face, bit
 /// 1 the back face of a modal double-faced card (CR 712.9; a transforming
 /// card is played front face up, 712.8). The layout is read only when the
 /// program has multi-faced cards (`Features::faces`, read once per
 /// listing), once per hand card while a land play is open ([`may_play`]).
-fn land_faces(prog: &dyn gx_view::derive::Program, faced: bool, card: u16) -> u8 {
+pub(super) fn land_faces(prog: &dyn gx_view::derive::Program, faced: bool, card: u16) -> u8 {
     use gx_view::ce::part::layout;
     let main = u8::from(prog.face(card, 0).types & LAND != 0);
     let back = faced && prog.layout(card) == layout::MODAL && prog.face(card, 1).types & LAND != 0;
@@ -256,8 +256,10 @@ fn land_playable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     slot: u16,
     face: u32,
 ) -> bool {
-    // CR 305.1: a land exiled for the seat to play, while its window is open.
-    let permitted = face == action::PLAY_LAND && exile_permit::land_permitted(cx, seat, slot);
+    // CR 305.1, 712.12: a land exiled for the seat to play, while its window is open, with any of
+    // its faces that is one.
+    let permitted =
+        (face == action::PLAY_LAND || !back_kept()) && exile_permit::land_permitted(cx, seat, slot);
     let prog = cx.env.derive.prog;
     let n = cx.g.regions().n;
     cx.g.regions()
@@ -273,30 +275,35 @@ fn land_playable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         })
 }
 
+/// Engine point (CR 712.12): wrong, a card a permission names is a land by its main face alone.
+pub(super) fn back_kept() -> bool {
+    gx_state::mutant::on("permitted-land-front-face-only")
+}
+
 /// Pushes `slot`'s play-land codes into `sink`; returns false when `sink` stops.
 pub(super) fn push_slot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    faced: bool,
+    (seat, faced): (u8, bool),
     slot: u16,
     sink: &mut Sink,
-) -> bool {
+) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
-    let faces = cx.g.regions().slots.get(usize::from(slot)).map_or(0, |x| {
-        let f = land_faces(prog, faced, x.card);
-        // A card on an adventure, or one a static permission offers from the
-        // library or a graveyard, is played with its main face only.
-        if x.zone == zone::hand(usize::from(x.owner())) {
-            f
-        } else {
-            f & 1
-        }
+    let (faces, hand) = (cx.g.regions().slots.get(usize::from(slot))).map_or((0, true), |x| {
+        let hand = x.zone == zone::hand(usize::from(x.owner()));
+        (land_faces(prog, faced, x.card), hand)
     });
     for a in [action::PLAY_LAND, action::PLAY_BACK] {
-        if faces & (1 << a) != 0 && !sink.push(code(class::SPECIAL, operand(slot, a as u8))) {
-            return false;
+        // CR 712.12: outside the hand, a card with a land on its back is asked for each face.
+        let open = faces & (1 << a) != 0
+            && (hand
+                || faces & 2 == 0
+                || land_playable(cx, seat, slot, a)
+                || top_permit::land_ok(cx, seat, (slot, a as u8))?);
+        if open && !sink.push(code(class::SPECIAL, operand(slot, a as u8))) {
+            return Ok(false);
         }
     }
-    true
+    Ok(true)
 }
 
 /// Adds to `walk`, which holds the hand, the other slots whose land plays
@@ -313,7 +320,7 @@ pub(super) fn beyond_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
 ) -> Result<(), StepError> {
     super::cast::faces::adventures(cx.g, seat, walk);
     exile_permit::lands(cx, seat, walk);
-    super::cast::origin::top_permit::lands(cx, seat, walk)
+    top_permit::lands(cx, seat, walk)
 }
 
 /// Appends `seat`'s play-land actions assuming the stack is already known
@@ -332,7 +339,7 @@ pub(super) fn list_empty_stack<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     let mut walk = super::cast::SlotWalk::hand(cx.g, seat);
     beyond_hand(cx, seat, &mut walk)?;
     while let Some(slot) = walk.pop() {
-        if !push_slot(cx, faced, slot, sink) {
+        if !push_slot(cx, (seat, faced), slot, sink)? {
             return Ok(());
         }
     }
@@ -369,9 +376,9 @@ pub fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(), StepError> {
     let (slot, face) = split(arg);
     let face = u32::from(face);
-    let permitted = face == action::PLAY_LAND
-        && !land_playable(cx, seat, slot, face)
-        && super::cast::origin::top_permit::land_ok(cx, seat, slot)?;
+    let at = (slot, face as u8);
+    let permitted =
+        face < 2 && !land_playable(cx, seat, slot, face) && top_permit::land_ok(cx, seat, at)?;
     if !may_play(cx, seat)? || !(permitted || land_playable(cx, seat, slot, face)) {
         return Err(StepError::OutOfRange);
     }
@@ -386,7 +393,7 @@ pub fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         incarnation: inc,
     };
     if permitted {
-        super::cast::origin::top_permit::spend_land(cx, seat, slot)?;
+        top_permit::spend_land(cx, seat, at)?;
     }
     priority::after_action(cx, f)?;
     // Engine point (CR 405.6d): the land play is put on the stack.

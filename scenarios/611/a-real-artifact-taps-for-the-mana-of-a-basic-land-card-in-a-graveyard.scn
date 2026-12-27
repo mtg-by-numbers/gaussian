@@ -1,0 +1,25 @@
+# An artifact has the activated abilities of all land cards in all graveyards: the mana ability of a
+# basic land card, which it has from its land type (CR 305.6), is one of them.
+scenario a-real-artifact-taps-for-the-mana-of-a-basic-land-card-in-a-graveyard
+cites 611.3a
+source cr-rule 611.3a
+seats 2
+format commander
+tag activate mana oracle
+def "Card A" oracle 08826de5-a2d7-4732-a5f7-f580507a7844
+def "Card B" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @rock
+card p2 graveyard "Card B" as @wood
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @rock ability 0
+
+[expect]
+pool p1 1
+tapped @rock

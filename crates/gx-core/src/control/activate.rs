@@ -823,11 +823,9 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         stage::TARGETS if targets::pending(cx, f)? && targets::pass_empty(cx, f, &ab)? => {
             Ok(Flow::Continue)
         }
-        stage::TARGETS if targets::pending(cx, f)? => Ok(Flow::Decide(super::Ask {
-            seat,
-            answerer: seat,
-            kind: super::DecisionKind::Choose,
-        })),
+        stage::TARGETS if targets::pending(cx, f)? => {
+            targets::asked(cx, f, seat).map(super::cast::ask)
+        }
         stage::TARGETS => divide::after_targets(cx, f, &ab).map(|()| Flow::Continue),
         stage::DIVIDE => divide::step(cx, f, seat, &ab),
         stage::TOTAL => stages::total(cx, f, seat, src.slot, &ab),

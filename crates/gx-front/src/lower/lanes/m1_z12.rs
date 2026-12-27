@@ -41,6 +41,7 @@
 //! (`players::dealt`). `Matching { Attacking, Zone }` (CR 506.4) is lowered in
 //! `lower::filter::set`.
 
+use super::super::dmgtrig::by_hit;
 use super::super::filter::{player_set, relation_of};
 use super::super::{args, kind, shape};
 use super::{Answer, Hooks};
@@ -181,7 +182,7 @@ fn damage_this_turn(d: &Value) -> Result<(Filter, bool), String> {
     ) {
         return Err(shape("history event"));
     }
-    if at(d, "grouping").str() != Some("SourceRecipient") {
+    if !by_hit(d, false) {
         return Err(shape("history event"));
     }
     let src_kind = at(d, "source_kind").str();

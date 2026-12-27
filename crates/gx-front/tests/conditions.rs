@@ -129,11 +129,11 @@ fn an_opponent_with_more_creatures_lowers_to_a_measure_of_a_count() {
     assert!(format!("{v:?}").contains("Controller(You)"), "{v:?}");
 }
 
-/// CR 603.4: the two sides must be one measure of two players. A bound side
-/// that is another measure, a comparison other than `Greater` and a
-/// condition on the controller alone refuse by shape.
+/// CR 603.4: a bound side that is another measure and a comparison other than
+/// `Greater` ask each opponent alone; a condition on the controller alone
+/// refuses by shape.
 #[test]
-fn an_opponent_condition_of_another_shape_refuses() {
+fn an_opponent_condition_of_another_shape_asks_each_opponent() {
     let less = MORE_LIFE.replace(r#""comparison":"Greater""#, r#""comparison":"Less""#);
     let mixed = MORE_CREATURES.replace(
         r#""args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"}],"kind":"AllOf"},"kind":"Permanent""#,
@@ -143,11 +143,15 @@ fn an_opponent_condition_of_another_shape_refuses() {
         r#"{"args":0,"kind":"Bound"}"#,
         r#"{"kind":"AbilityController"}"#,
     );
-    for (what, c) in [("less", less), ("mixed", mixed), ("unbound", unbound)] {
-        let Some(r) = judge(&creature(&trigger(ENTERS, &c, &gain(FIVE)))) else {
+    for (what, c) in [("less", less), ("mixed", mixed)] {
+        let Some(e) = leading(&creature(&trigger(ENTERS, &c, &gain(FIVE)))) else {
             return;
         };
-        assert!(r.is_err(), "{what} lowered");
+        let each = matches!(e, Effect::Intervening(Cond::SomePlayer(_)));
+        assert!(each, "{what}: {e:?}");
+    }
+    if let Some(r) = judge(&creature(&trigger(ENTERS, &unbound, &gain(FIVE)))) {
+        assert!(r.is_err(), "unbound lowered");
     }
 }
 
@@ -270,18 +274,19 @@ fn the_negated_monarch_test_lowers() {
     assert_eq!(cond, Cond::Not(Box::new(Cond::Monarch(PlayerRef::You))));
 }
 
-/// CR 726.2: another player's crown is not the controller's read and stays
-/// refused by its kind.
+/// CR 726.2: the test asks the player it names, here the player of a loop; outside of one the
+/// compiler finds nobody bound and refuses.
 #[test]
-fn the_monarch_test_of_another_player_refuses() {
+fn the_monarch_test_names_the_player_it_asks() {
     let other = MONARCH_YOU.replace(
         r#"{"kind":"AbilityController"}"#,
         r#"{"args":0,"kind":"Bound"}"#,
     );
-    let Some(r) = judge(&creature(&trigger(UPKEEP, "null", &monarch_if(&other)))) else {
-        return;
+    let card = creature(&trigger(UPKEEP, "null", &monarch_if(&other)));
+    let Some(Effect::If { cond, .. }) = leading(&card) else {
+        panic!("not a branch");
     };
-    assert!(r.is_err(), "lowered");
+    assert_eq!(cond, Cond::Monarch(PlayerRef::Bound(0)));
 }
 
 /// ab41243d: "investigate once for each opponent who has more cards in hand

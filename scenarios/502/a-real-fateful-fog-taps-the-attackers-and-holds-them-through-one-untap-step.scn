@@ -1,0 +1,73 @@
+# A real instant (Oracle id 9be48462-2ec0-4d28-9977-f0232e8a1333) cast at 5 life while two creatures attack taps the attackers and
+# holds "those creatures" through their controller's next untap step (CR 502.3): the one that attacked without
+# tapping and the one that was tapped already. A tapped creature that did not attack is none of them. They
+# untap in the untap step after that, and no combat damage was dealt.
+scenario a-real-fateful-fog-taps-the-attackers-and-holds-them-through-one-untap-step
+cites 502.3
+source cr-rule 502.3
+seats 2
+format duel
+tag combat untap life oracle
+def "Dusk Fog" oracle 9be48462-2ec0-4d28-9977-f0232e8a1333
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Watch Stand-in" oracle 0f019387-4684-493f-80c4-de6023096306
+def "Green Vale" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+autopay
+life p1 5
+card p1 hand "Dusk Fog" as @fog
+card p1 battlefield "Green Vale" x 3
+card p2 battlefield "Moss Bear" as @bear
+card p2 battlefield "Watch Stand-in" as @watch
+card p2 battlefield "Moss Bear" as @home tapped
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p2 begin-combat
+
+[actions]
+p2 pass
+p1 pass
+p2 attack @bear p1
+p2 attack @watch p1
+p2 pass
+
+[expect]
+tapped @bear
+untapped @watch
+
+[actions]
+p1 cast @fog
+p1 pass
+p2 pass
+
+[expect]
+tapped @bear
+tapped @watch
+
+[actions]
+p2 pass-to p2 main2
+
+[expect]
+life p1 5
+
+[actions]
+p2 pass-to p1 upkeep
+p1 pass-to p2 upkeep
+
+[expect]
+tapped @bear
+tapped @watch
+untapped @home
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 upkeep
+p1 pass-to p2 upkeep
+
+[expect]
+untapped @bear
+untapped @watch

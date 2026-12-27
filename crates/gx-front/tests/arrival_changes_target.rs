@@ -144,7 +144,7 @@ fn a_one_object_transition_with_set_card_types_lowers_to_entering() {
         "context": {"printed_power_toughness": {"kind": "Absent"}},
         "readings": [{"card": {
             "name": "Stand-in Relic",
-            "schema_version": 241,
+            "schema_version": 246,
             "characteristics": {
                 "card_types": ["Sorcery"], "supertypes": [], "subtypes": [],
                 "color_indicator": [], "mana_cost": [{"Color": "White"}],

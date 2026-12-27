@@ -3,7 +3,8 @@
 //! [`cast_flag::ONE`] and the candidate test they share.
 //!
 //! A candidate is a member of a set register whose face is castable, which
-//! has a spell (CR 305.9: never a land), whose mana value is at most the op's
+//! has a spell (CR 305.9: never a land, but with [`cast_flag::PLAY`] a land face is
+//! played), whose mana value is at most the op's
 //! cap (CR 601.2h) and which, if it is a legendary instant or sorcery, has a
 //! controlled phased-in legend (CR 205.4e). Without `ONE` the first such
 //! member in slot order leaves the register and is cast (a "may" asks first).
@@ -31,10 +32,12 @@ const FLAGS: u16 = cast_flag::FREE
     | cast_flag::ANY
     | cast_flag::MADNESS
     | cast_flag::SUSPEND
+    | cast_flag::PLAY
     | cast_flag::INSTANT_FACE
     | cast_flag::SORCERY_FACE
     | cast_flag::PERMANENT_FACE
-    | cast_flag::FACE_FILTER;
+    | cast_flag::FACE_FILTER
+    | cast_flag::INTO_EXILE;
 
 impl Exec<'_> {
     /// `CAST` (CR 608.2g, 118.9; 05 "Cast during resolution"): the first
@@ -66,6 +69,7 @@ impl Exec<'_> {
             return Err(ExecError::Unsupported(op));
         }
         self.need_flush(pc)?;
+        self.aux &= !cast_flag::EXILES;
         let (cap, asked) = if flags & cast_flag::FACE_FILTER != 0 {
             (0xFFFF, Some(self.face_filter(g, d, routine, c, pc, op)?))
         } else if let Some(cap) = self.val(routine, c, pc, op)? {
@@ -80,31 +84,23 @@ impl Exec<'_> {
             flags,
             asked: asked.as_ref(),
         };
-        if flags & cast_flag::ANY != 0 {
-            let any = One {
-                t,
-                reg,
-                a,
-                opts,
-                flags: flags & !(cast_flag::ANY | cast_flag::ONE | cast_flag::MAY),
-                may: true,
-                pc,
-                op,
-            };
-            return self.cast_any::<J, L, G>(g, d, log, any);
-        }
-        if flags & cast_flag::ONE != 0 {
+        if flags & (cast_flag::ANY | cast_flag::ONE) != 0 {
+            let any = flags & cast_flag::ANY != 0;
             let one = One {
                 t,
                 reg,
                 a,
                 opts,
-                flags: flags & !(cast_flag::ONE | cast_flag::MAY),
-                may: flags & cast_flag::MAY != 0,
+                flags: flags & !(cast_flag::ANY | cast_flag::ONE | cast_flag::MAY),
+                may: any || flags & cast_flag::MAY != 0,
                 pc,
                 op,
             };
-            return self.cast_one::<J, L, G>(g, d, log, one);
+            return if any {
+                self.cast_any::<J, L, G>(g, d, log, one)
+            } else {
+                self.cast_one::<J, L, G>(g, d, log, one)
+            };
         }
         let may = flags & cast_flag::MAY != 0;
         let mut from = 0;
@@ -146,15 +142,35 @@ impl Exec<'_> {
             let Some((face, mode)) = pick else {
                 continue;
             };
-            return Err(ExecError::Cast {
-                pc,
-                card: o,
-                flags,
-                face,
-                mode,
-            });
+            return self.cast_or_play(g, (o, face, mode), opts, flags, pc, op);
         }
         Ok(())
+    }
+
+    /// Hands the frame card `o`, picked as `face` in `mode`: a spell to cast, or a land, which is
+    /// played and not cast (CR 305.1, 305.9).
+    fn cast_or_play<G: EmitStore>(
+        &mut self,
+        g: &mut G,
+        (o, face, mode): (u32, u8, u8),
+        opts: Cast<'_>,
+        flags: u16,
+        pc: u16,
+        op: Opcode,
+    ) -> Result<(), ExecError> {
+        let si = usize::from(ObjRef::from_u32(o).slot);
+        let card = g.regions().slots.get(si).map_or(0, |s| s.card);
+        if opts.plays(self.work.derive.prog, card, face) {
+            let seat = self.controller_seat(g, pc, op)?;
+            return self.play_land(g, (o, face, seat), pc);
+        }
+        Err(ExecError::Cast {
+            pc,
+            card: o,
+            flags,
+            face,
+            mode,
+        })
     }
 
     /// The face and mode set member `o` is cast as (CR 709.3, 716.3,
@@ -463,7 +479,10 @@ impl Exec<'_> {
             let asked = opts
                 .asked
                 .is_none_or(|f| self.face_passes(g, d, f, o, face));
-            if asked && self.face_castable(g, d, s.card, face, opts, (pc, op))? {
+            if asked
+                && (opts.plays(prog, s.card, face)
+                    || self.face_castable(g, d, s.card, face, opts, (pc, op))?)
+            {
                 mask |= 1 << i;
             }
         }
@@ -589,6 +608,13 @@ struct Cast<'a> {
     flags: u16,
     /// The filter a face has to pass ([`cast_flag::FACE_FILTER`]).
     asked: Option<&'a gx_prog::filter::Filter>,
+}
+
+impl Cast<'_> {
+    /// Whether face `face` of `card` is one this op plays as a land ([`cast_flag::PLAY`]).
+    fn plays(&self, prog: &dyn gx_view::ce::part::Program, card: u16, face: u8) -> bool {
+        self.flags & cast_flag::PLAY != 0 && crate::exec::route::is_land(prog, card, face)
+    }
 }
 
 /// Face index a `CAST` candidate uses, or `None` when a transformed cast is

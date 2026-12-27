@@ -19,6 +19,7 @@ use std::cell::Cell;
 
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
+use gx_ir::change::Change;
 use gx_ir::cost::CostPart;
 use gx_ir::effect::{Body, Destination, Effect};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
@@ -28,7 +29,9 @@ use gx_ir::statics::StaticCond;
 pub(crate) mod partner;
 
 use super::{Compiled, Text};
-use crate::filter::{Lit, Refusal};
+use crate::filter::{Lit, Refusal, Subtypes};
+use gx_ir::value::Value;
+use gx_prog::count::{COUNT_YARD, REL_HOST, set_arg, set_link};
 
 /// The low byte of `MOVE_SET`'s zone operand for exile (`gx-core::exec::codes`).
 const EXILE: u16 = 5;
@@ -102,6 +105,9 @@ pub(crate) fn remap_static(r: &mut crate::statics::StaticRow) {
     for p in &mut r.parts {
         match &mut p.op {
             Op::SetPtLinked(n) | Op::AddTypesLinked(n) => *n = mapped(*n),
+            Op::GrantActivatedOf(a) if *a & COUNT_YARD == 0 => {
+                *a = set_arg(*a as u16, mapped(set_link(*a)));
+            }
             _ => {}
         }
     }
@@ -207,6 +213,13 @@ fn card_link<'a>(abilities: impl Iterator<Item = &'a Ability>) -> Option<u8> {
         {
             return Some(n);
         }
+        // CR 607.2a, 613.1f: so does one that gives the abilities of the cards exiled with it.
+        if let Ability::Static(s) = a {
+            return s.changes.iter().find_map(|c| match c {
+                Change::GainActivatedOf(of) => picked(of).map(|p| p.0),
+                _ => None,
+            });
+        }
         let body = body(a)?;
         let play = |e: &Effect| match e {
             Effect::Library(b) => match **b {
@@ -218,6 +231,30 @@ fn card_link<'a>(abilities: impl Iterator<Item = &'a Ability>) -> Option<u8> {
         let all = crate::walk::all(&body.effects);
         super::targets::linked(&body.effects).or_else(|| all.into_iter().find_map(play))
     })
+}
+
+/// The word of the cards whose activated abilities an object has (CR 113.10, 613.1f): a count word
+/// of cards in graveyards, or the types of the cards exiled with the source and their link.
+pub(crate) fn set_word(of: &ObjSet, st: &Subtypes) -> Result<u64, Refusal> {
+    const YARD: u64 = 0xFFFF | 3 << 16 | COUNT_YARD | 0xFFFF << 32;
+    let no = || Err("engine:activated abilities of this set".to_owned());
+    let word = |s: ObjSet| crate::count::arg(&Value::Count(Box::new(s)), st);
+    if let Some((link, rest)) = picked(of) {
+        // The rest of the filter is read as a graveyard's is; only its types have room.
+        let yard = ObjSet::Zone {
+            zone: Zone::Graveyard,
+            players: None,
+            filter: rest,
+        };
+        return match word(yard) {
+            Some(w) if w & !(0xFFFF | COUNT_YARD) == 0 => Ok(set_arg(w as u16, link)),
+            _ => no(),
+        };
+    }
+    match word(of.clone()) {
+        Some(w) if w & COUNT_YARD != 0 && w & !YARD == 0 && w & REL_HOST != REL_HOST => Ok(w),
+        _ => no(),
+    }
 }
 
 /// The link of a set that is exactly the cards in exile linked to the source.
@@ -336,6 +373,13 @@ pub(super) fn moved(set: u8, zone: u16, t: &mut Text<'_>) -> Result<(), Refusal>
     moved_kept(set, zone, t)?;
     t.next = mark;
     Ok(())
+}
+
+/// Links the one card a `MOVE r{o}` just exiled (CR 607.2a), on a face that reads a link.
+pub(super) fn one(o: u8, t: &mut Text<'_>) {
+    if let Some(link) = face_link() {
+        t.lines.push(format!("LINK r{o}, #{link}"));
+    }
 }
 
 /// Links what an optional payment's `MOVE_SET s{set}, #{zone}` just exiled

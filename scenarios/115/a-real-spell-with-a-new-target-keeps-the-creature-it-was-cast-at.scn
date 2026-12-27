@@ -1,0 +1,51 @@
+# The target of the spell is changed while the ability it triggered waits:
+# "those creatures" are the ones it targeted as it was cast (CR 603.2), and
+# the new target gets the effect of the spell alone (CR 115.7a).
+scenario a-real-spell-with-a-new-target-keeps-the-creature-it-was-cast-at
+cites 115.7 611.2c 601.2c
+source cr-rule 115.7
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card A" oracle 06e9287b-56d4-443e-97ba-b5dcdc4fa989
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Card D" oracle 74a7d880-5a49-412b-af4d-0b4cdb8453ee
+
+[setup]
+card p1 battlefield "Card A" as @caster
+card p2 battlefield "Card B" as @first
+card p2 battlefield "Card B" as @second
+card p1 hand "Card C" as @spell
+card p2 hand "Card D" as @change
+mana p1 {G}
+mana p2 {U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 choose target @first
+p1 pass
+p2 cast @change target @spell
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose yes
+p2 choose target @second
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+has-keyword @first flying
+power @first 2
+not-keyword @second flying
+power @second 5

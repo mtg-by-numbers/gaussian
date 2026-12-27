@@ -26,6 +26,7 @@ impl<G: Layout> Game<G> {
             ("poison", counter::POISON),
             ("rad", counter::RAD),
             ("energy", counter::ENERGY),
+            ("experience", counter::EXPERIENCE),
             ("+1/+1", plus),
             ("-1/-1", minus),
             ("loyalty", obj::LOYALTY),
@@ -195,6 +196,9 @@ impl<G: Layout> Game<G> {
                 Setup::Rad(s, n) => self.seat_counters(*s, gx_state::event::counter::RAD, *n),
                 Setup::Poison(s, n) => self.seat_counters(*s, gx_state::event::counter::POISON, *n),
                 Setup::Energy(s, n) => self.seat_counters(*s, gx_state::event::counter::ENERGY, *n),
+                Setup::Experience(s, n) => {
+                    self.seat_counters(*s, gx_state::event::counter::EXPERIENCE, *n)
+                }
                 Setup::SpellsCast(s, n) => {
                     let i = s.0 as usize;
                     if let Some(h) = self.g.regions().history.get_mut(i) {

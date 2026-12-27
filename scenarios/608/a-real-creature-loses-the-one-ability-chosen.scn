@@ -1,0 +1,32 @@
+# The target loses the ability chosen as the ability resolves and keeps its other one (CR 608.2d, 613.1f).
+scenario a-real-creature-loses-the-one-ability-chosen
+cites 608.1 113.1a
+source cr-rule 608.1
+seats 2
+format commander
+tag oracle grant choice
+def "Card A" oracle 000e5d65-96c3-498b-bd01-72b1a1991850
+def "Card B" oracle 248dcf69-b99e-4a71-b9b3-7fd865f873ab
+
+[setup]
+card p1 battlefield "Card A" as @it
+card p1 battlefield "Card B" as @flier
+mana p1 {1}{U}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+has-keyword @flier flying
+has-keyword @flier first-strike
+
+[actions]
+p1 activate @it ability 0 target @flier
+p1 pass
+p2 pass
+p1 choose 1
+
+[expect]
+not-keyword @flier first-strike
+has-keyword @flier flying

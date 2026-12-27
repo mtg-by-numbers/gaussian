@@ -1,0 +1,46 @@
+# Four seats. A creature (Oracle id 980c32ff-c154-4ac9-adc2-ed3a85c8d71c) enters and deals damage equal to
+# the most creatures its controller has with a creature type in common (CR 205.3m): two Bears and a
+# creature with every creature type (CR 702.73a) are three; an opponent's Bears are not counted.
+scenario a-real-changeling-is-in-the-largest-group-of-every-creature-type
+cites 702.73a
+source cr-rule 702.73a
+seats 4
+format commander
+tag trigger count oracle
+def "Dull Golem" oracle 841b1010-a7d3-415e-b76d-7b50fea909cb
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Shape" oracle 65d9b8b6-5215-4037-8e50-e0ca80c5dc9e
+def "Giant Mage" oracle 980c32ff-c154-4ac9-adc2-ed3a85c8d71c
+
+[setup]
+card p1 hand "Giant Mage" as @mage
+mana p1 {R}{R}{R}{R}
+card p1 battlefield "Moss Bear" as @one
+card p1 battlefield "Moss Bear" as @two
+card p1 battlefield "Dull Golem" as @golem
+card p1 battlefield "Shape" as @shape
+card p2 battlefield "Moss Bear" as @far
+card p2 battlefield "Moss Bear" as @farther
+card p1 library "Dull Golem" x 5
+card p2 library "Dull Golem" x 5
+card p3 library "Dull Golem" x 5
+card p4 library "Dull Golem" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @mage
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 37
+life p2 40
+stack 0

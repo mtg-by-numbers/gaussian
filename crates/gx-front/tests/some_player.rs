@@ -14,6 +14,7 @@ use gx_ir::arith::{Expr, History};
 use gx_ir::filter::PlayerRef;
 use gx_ir::filter::{Filter, Relation, Zone};
 use gx_ir::flow::Cond;
+use gx_ir::players::Seats;
 use gx_ir::value::{Cmp, Value as Num};
 
 /// The `ExistsPlayer` text over `players` with bound player 0 and `cond`.
@@ -116,8 +117,8 @@ fn one_player_is_the_controller() {
 }
 
 /// CR 119.1, 800.4a (Oracle id 0eec9984): "a player has N or less life" is
-/// the lowest life total among the players in the game at most N; a bound
-/// player's other comparison, or one of another set, refuses.
+/// the lowest life total among the players in the game at most N; any other
+/// comparison, or one of another set, asks each player alone (CR 608.2h).
 #[test]
 fn a_life_total_of_some_player_is_the_lowest() {
     assert_eq!(
@@ -128,8 +129,18 @@ fn a_life_total_of_some_player_is_the_lowest() {
             Num::Fixed(13)
         ))
     );
-    assert!(lower(&exists(ALL, &life("GreaterOrEqual", 13))).is_err());
-    assert!(lower(&exists(OTHERS, &life("LessOrEqual", 13))).is_err());
+    let each = |set, seats, op| {
+        let Ok(Cond::SomePlayer(w)) = lower(&exists(set, &life(op, 13))) else {
+            panic!("asks each player");
+        };
+        assert_eq!(w.seats, seats);
+        let Cond::Compare(Num::Expr(e), _, Num::Fixed(13)) = &w.cond else {
+            panic!("{w:?}");
+        };
+        assert_eq!(**e, Expr::Life(PlayerRef::Bound(w.binding)));
+    };
+    each(ALL, Seats::All, "GreaterOrEqual");
+    each(OTHERS, Seats::Opponents, "LessOrEqual");
 }
 
 /// CR 102.2: the opponents of another player are not the controller's
@@ -139,10 +150,10 @@ fn a_life_total_of_some_player_is_the_lowest() {
 fn the_other_sets_and_measures_refuse() {
     let damaged = r#"{"args":{"left":{"args":{"event":{"Damage":{"grouping":"SourceRecipient","kind":"Any","recipients":{"Players":{"args":{"args":0,"kind":"Bound"},"kind":"One"}},"source_kind":"Any","sources":{"kind":"Any"},"subject":"Recipient"}},"measure":"TotalAmount","window":"ThisTurn"},"kind":"EventHistory"},"test":{"args":{"comparison":"GreaterOrEqual","value":{"args":1,"kind":"Constant"}},"kind":"Compare"}},"kind":"Compare"}"#;
     let e = lower(&exists(OF_ANOTHER, damaged)).unwrap_err();
-    assert!(e.contains("exists player players"), "{e}");
+    assert!(e.contains("player set OpponentsOf"), "{e}");
     assert!(lower(&exists(OPPONENTS, damaged)).is_ok());
     let e = lower(&exists(OF_ANOTHER, &cards("Hand", "LessOrEqual", 1))).unwrap_err();
-    assert!(e.contains("exists player players"), "{e}");
+    assert!(e.contains("player set OpponentsOf"), "{e}");
 }
 
 /// A count of the bound player's permanents of `ty` (a card type), compared with `n`.
@@ -190,25 +201,24 @@ fn one_opponents_permanents_against_a_constant() {
 }
 
 /// CR 402.3: a hand's size is public, what is in it is not: a filter on the
-/// cards of a hand refuses; so do the zones this does not take (a library,
-/// exile), a bound player's count against a number that mentions another
-/// player, and the controller's count plus a number.
+/// cards of a hand refuses. A count of another zone, or against a number of the
+/// controller's, asks each player alone.
 #[test]
-fn what_is_in_a_hand_and_the_other_zones_refuse() {
+fn what_is_in_a_hand_refuses() {
     let typed = cards("Hand", "LessOrEqual", 1).replace(
         r#"{"kind":"Any"}"#,
         r#"{"args":"Creature","kind":"CardType"}"#,
     );
     let e = lower(&exists(OPPONENTS, &typed)).unwrap_err();
     assert!(e.contains("hand filter"), "{e}");
-    for z in ["Library", "Exile"] {
-        let c = cards(z, "LessOrEqual", 1);
-        assert!(lower(&exists(OPPONENTS, &c)).is_err(), "{z}");
-        assert!(lower(&exists(ALL, &c)).is_err(), "{z}");
-    }
-    let plus = cards("Hand", "GreaterOrEqual", 1).replace(
-        r#"{"args":1,"kind":"Constant"}"#,
-        r#"{"args":{"left":{"args":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Hand"}}},"kind":"Zone"},"kind":"CountObjects"},"right":{"args":4,"kind":"Constant"}},"kind":"Add"}"#,
-    );
-    assert!(lower(&exists(OPPONENTS, &plus)).is_err(), "{plus}");
+    let e = lower(&exists(ALL, &typed)).unwrap_err();
+    assert!(e.contains("hand filter"), "{e}");
+    // CR 401.3: how many cards a library holds is public.
+    let c = cards("Library", "LessOrEqual", 1);
+    assert!(matches!(lower(&exists(ALL, &c)), Ok(Cond::SomePlayer(_))));
+    // CR 402.3: at least as many cards in hand as the controller, a tie counts.
+    let mine = r#"{"args":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Hand"}}},"kind":"Zone"},"kind":"CountObjects"}"#;
+    let tie = cards("Hand", "GreaterOrEqual", 1).replace(r#"{"args":1,"kind":"Constant"}"#, mine);
+    let r = lower(&exists(OPPONENTS, &tie));
+    assert!(matches!(r, Ok(Cond::SomePlayer(_))), "{r:?}");
 }

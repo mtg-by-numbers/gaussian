@@ -399,7 +399,13 @@ so neither the entering object nor anything entering with it is counted
 carry an "as it enters" choice another permanent gives (riot, unleash, read ahead:
 `grant_flags::CHOICE`): `grant::counters` returns the choices that met the object, and
 `own::granted` stages their mark rows before its counters, the same rows the object's
-own entry stages; each riot or unleash instance asks (CR 702.136b, 702.98a; the answers ride one mark, a haste answer kept), and only read ahead is asked once (CR 702.155c). A granted unleash's bar on blocking is a combat check of the granter's face (the objects of its set with a +1/+1 counter can't block, CR 702.98a, 611.3a, 613.1f), so it ends with the granter, and the mark of a granted unleash alone never bars (`chosen::UNLEASH_GRANTED`). A game whose program has no grant (`has_entry_grants()` false) pays one
+own entry stages; each riot or unleash instance asks (CR 702.136b, 702.98a; the answers ride one mark, a haste answer kept), and only read ahead is asked once (CR 702.155c). A granted unleash's bar on blocking is a combat check of the granter's face (the objects of its set with a +1/+1 counter can't block, CR 702.98a, 611.3a, 613.1f), so it ends with the granter, and the mark of a granted unleash alone never bars (`chosen::UNLEASH_GRANTED`).
+A spell that an effect has enter with more counters ("that creature enters with two additional
+counters") carries them as a mark, one link id for each row of `gx_prog::enter::ENTERS_WITH`,
+summed over every such effect; `own::granted` adds them to the same counters, so a replacement
+of the event sees them all (CR 614.1c, 616.1). The mark is the spell's: a copy of it, and the card as
+any later object, has none (CR 400.7, 707.10).
+A game whose program has no grant (`has_entry_grants()` false) pays one
 flag test per entering move. A program that has grant cards pays the pass only
 while a permanent *on the battlefield* carries grants: the gate walks the
 battlefield once per batch, off the slots and their copiable values, with no
@@ -521,6 +527,13 @@ is a lap of an optional loop (CR 733.2), so the asking ends whoever answers (`co
 read-ahead path of a batch whose move has such an entry; the grant gate (`act::entering::gate`)
 opens for a battlefield move while a layer-1a record lives, and for this record only when
 the card it copied carries entry grants.
+
+**What follows a prevention** (CR 615.5, 615.12): damage that can't be prevented stays, and what
+follows is still done. `replace::then::place` decides it for every prevention entry: "that many"
+(`routine::that_many`) counts the damage there was, and its rows are staged behind the damage; "for
+each 1 damage prevented this way" counts none. So "put a +1/+1 counter" has two arguments,
+`ALL_PUT_THAT_MANY` and `ALL_PUT_COUNTERS`. The front reads the event's amount as the first and
+the performed prevention as the second (`replace_then::Much`).
 
 **Shields** (CR 615.7 to 615.11): a shield's routine prevents
 `min(amount, remaining)` and the reduced damage continues. A shield is

@@ -36,7 +36,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::PayXPickIsX,
         &["107.3f"],
-        &["a-real-payment-of-x-picked-as-it-is-paid-sets-the-damage"],
+        &[
+            "a-real-payment-of-x-picked-as-it-is-paid-sets-the-damage",
+            "a-real-when-you-do-reads-the-x-the-payment-chose",
+        ],
     ),
     (
         M::CastOnlyTimedPermitPlaysLands,

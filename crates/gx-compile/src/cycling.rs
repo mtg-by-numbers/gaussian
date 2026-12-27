@@ -252,6 +252,7 @@ fn owner_puts(effects: &mut [Effect]) {
             Effect::MayElse(arms) | Effect::MayCast(arms) | Effect::MayByElse(_, arms) => {
                 arms.iter_mut().for_each(|x| owner_puts(x))
             }
+            Effect::ChooseAmongBy(_, lists) => lists.iter_mut().for_each(|x| owner_puts(x)),
             Effect::If {
                 then, otherwise, ..
             } => {

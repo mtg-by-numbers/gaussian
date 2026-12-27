@@ -10,6 +10,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
+use crate::filter::Filter;
 use crate::spell::{Cond, CountRead, Leg};
 
 /// Filters: the scope of part `b` of static routine `a` (CR 611.3a).
@@ -31,6 +32,9 @@ pub const PERMIT: u8 = 5;
 /// What a given static has that is no layer part, in `Program::granted_static`: player rules (CR
 /// 113.10, 402.2) or a way to cast its card (702.34a). The bit says that some has, so that a game where none has reads the printed ones alone.
 pub const GIVEN_RULES: u8 = 6;
+/// No table: some row asks whether a permanent was a target this turn (`spell::first_targeted`), so each
+/// one that becomes a target is marked (CR 603.2).
+pub const TARGET_WATCH: u8 = 7;
 
 /// The most rows table [`PERMIT`] holds: what 12 bits name.
 pub const PERMIT_ROWS: usize = 1 << 12;
@@ -84,6 +88,48 @@ pub mod chooser {
     pub const AN_OPPONENT: u8 = 2;
 }
 
-/// One permission to play cards. No card has one yet.
+/// One permission to play a card (CR 601.3, 611.2a), all but who has it and which card it is: the
+/// mark in play names those and this row (`gx-core`'s `origin::permit`). A new term of a permission
+/// is a field here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Permit {}
+pub struct Permit {
+    /// How long it lasts ([`until`]).
+    pub until: u8,
+    /// It lets the card be cast, never played as a land (CR 601.2, 305.1).
+    pub cast_only: bool,
+    /// What the cast costs ([`price`]).
+    pub price: u8,
+    /// The spells it covers; `None` for any.
+    pub spells: Option<Filter>,
+    /// It holds only while this does, with its player as "you"; [`Cond::NONE`] for always.
+    pub cond: Cond,
+}
+
+/// How long a [`Permit`] lasts, in the words of its text (CR 611.2a). "You" is its player.
+pub mod until {
+    /// "This turn", "until end of turn": to the cleanup step (CR 514.2).
+    pub const END_OF_TURN: u8 = 0;
+    /// "Until the end of your next turn".
+    pub const END_OF_YOUR_NEXT_TURN: u8 = 1;
+    /// "Until your next end step": to its beginning, in this turn when it is still to come.
+    pub const YOUR_NEXT_END_STEP: u8 = 2;
+    /// "Until your next turn", and "until your next upkeep": nobody plays a card in an untap step
+    /// (CR 502.4).
+    pub const YOUR_NEXT_TURN: u8 = 3;
+    /// "During your next turn": it opens as that turn begins and ends with it.
+    pub const DURING_YOUR_NEXT_TURN: u8 = 4;
+    /// "For as long as it remains exiled" (CR 400.7).
+    pub const WHILE_THERE: u8 = 5;
+}
+
+/// What a cast by a [`Permit`] costs (CR 118.9, 601.2f, 609.4b).
+pub mod price {
+    /// The card's own mana cost.
+    pub const OWN: u8 = 0;
+    /// Its own, and mana of any type may be spent.
+    pub const ANY_TYPE: u8 = 1;
+    /// Its own, and mana may be spent as though it were mana of any colour.
+    pub const ANY_COLOUR: u8 = 2;
+    /// "Without paying its mana cost".
+    pub const FREE: u8 = 3;
+}

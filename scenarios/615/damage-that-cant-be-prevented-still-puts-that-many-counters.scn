@@ -1,0 +1,38 @@
+# Oracle ids 3c7bafe9 and 75ec25b3: each prevents damage and puts "that many" counters. Damage that
+# can't be prevented is dealt, and the counters are still put, for all of the damage (CR 615.12).
+scenario damage-that-cant-be-prevented-still-puts-that-many-counters
+cites 615.12 615.5
+source cr-rule 615.12
+seats 4
+format commander
+tag replace damage counters attach oracle multiplayer
+engine-only "the damage is an op from a real creature: no cast takes part in what the damage meets"
+def "Card A" oracle 3c7bafe9-80cd-48d0-bcae-e7910c9fb83b
+def "Card B" oracle 75ec25b3-ae91-46be-af8b-2649727638f4
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card D" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+
+[setup]
+card p1 battlefield "Card A" as @hero
+card p1 battlefield "Card C" as @host counter +1/+1 4
+card p1 battlefield "Card B" attached @host as @habit
+card p3 battlefield "Card D" as @drake
+turn p1 main1
+priority p1
+
+[actions]
+p3 op DEAL_DAMAGE_UNPREVENTABLE @drake @hero 3
+p3 op DEAL_DAMAGE_UNPREVENTABLE @drake @host 2
+
+[expect]
+damage @hero 3
+counter @hero +1/+1 3
+damage @host 2
+counter @host +1/+1 6
+
+[actions]
+p3 op DEAL_DAMAGE @drake @hero 1
+
+[expect]
+damage @hero 3
+counter @hero +1/+1 4

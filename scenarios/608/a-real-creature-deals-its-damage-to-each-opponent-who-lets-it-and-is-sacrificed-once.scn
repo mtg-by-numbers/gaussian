@@ -1,0 +1,58 @@
+# Four seats. As a real creature (Oracle id b582e485-c024-47f0-ad6f-b918d32288ba) enters, any opponent
+# may have it deal 4 damage to them. Each opponent is asked once in turn order, also after one has
+# accepted (CR 101.4, 608.2d): the first and the third accept, the second declines, its controller
+# is not asked, and the creature is sacrificed.
+scenario a-real-creature-deals-its-damage-to-each-opponent-who-lets-it-and-is-sacrificed-once
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag trigger damage sacrifice choice oracle multiplayer
+def "Offered Fiend" oracle b582e485-c024-47f0-ad6f-b918d32288ba
+
+[setup]
+card p1 hand "Offered Fiend" as @fiend
+mana p1 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @fiend
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose yes
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose no
+
+[expect]
+decision p4 choose
+
+[actions]
+p4 choose yes
+
+[expect]
+life p1 40
+life p2 36
+life p3 40
+life p4 36
+zone @fiend graveyard
+decision p1 priority main1

@@ -1,0 +1,49 @@
+# CR 603.4, 119.1: "if you have more life than an opponent" is true with one opponent below, though the
+# others have more. p1's creature (Oracle id 3dcbbbeb) gains double strike, in p2's combat too, for
+# the ability is about each combat.
+scenario a-real-more-life-than-an-opponent-holds-beside-opponents-with-more
+cites 603.1 102.3
+source cr-rule 603.1
+seats 4
+format commander
+tag trigger intervening-if life combat double-strike oracle multiplayer
+def "Dawn Warden" oracle 3dcbbbeb-4efe-4363-bfb4-b7d7f803bafa
+
+[setup]
+card p1 battlefield "Dawn Warden" as @angel
+life p2 50
+life p3 50
+life p4 39
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @angel double-strike
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 begin-combat
+
+[expect]
+count p1 stack 1
+not-keyword @angel double-strike

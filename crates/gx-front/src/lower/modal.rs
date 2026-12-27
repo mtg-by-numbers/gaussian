@@ -632,11 +632,25 @@ fn shift_ann(ann: &Value, by: i64) -> Value {
     out
 }
 
+/// Whether `v` is an ability or a trigger that announces targets of its own (CR 601.2c, 603.3d):
+/// the slots its text names are those, not the ones of the body around it (the ability a mode's
+/// token has, "when you do, ... target").
+pub(super) fn own_targets(v: &Value) -> bool {
+    v.get("announcement")
+        .and_then(|a| a.get("targets"))
+        .and_then(Value::arr)
+        .is_some_and(|t| !t.is_empty())
+}
+
 /// `v` with every target slot it names moved up by `by`: a mode's body is
 /// written for its own targets from 0, and the body's list holds the modes'
 /// in order (`Target { slot, index }` and `Targets(slot)`, both adjacently
-/// tagged and externally tagged as in `DamageRecipients`).
+/// tagged and externally tagged as in `DamageRecipients`). An ability inside it with targets of
+/// its own ([`own_targets`]) keeps its numbers.
 fn shift(v: &Value, by: i64) -> Value {
+    if own_targets(v) {
+        return v.clone();
+    }
     // Wrong lowering (scenario mutant `ModalShiftSkipsExternalTarget`): skips
     // externally-tagged `DamageRecipients::Target` / `Targets` when shifting a
     // mode's target slots, leaving mode 2+ prevention shields on slot 0

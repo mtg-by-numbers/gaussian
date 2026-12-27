@@ -837,10 +837,10 @@ impl<G: Layout> Game<G> {
                     .copied()
                     .unwrap_or(0);
                 let live = usize::from(p.0) < r.n && left & (1 << p.0) == 0;
-                let unmarked = r
-                    .seats
-                    .get(usize::from(p.0))
-                    .is_some_and(|s| (s.poison | s.rad | s.energy) == 0);
+                let of = gx_state::event::counter::of_seat;
+                let unmarked = gx_state::event::counter::SEAT_KINDS
+                    .iter()
+                    .all(|&k| of(r.seats, r.seat_facts, usize::from(p.0), k) == 0);
                 (live && unmarked).then_some(true)
             }
             _ => None,

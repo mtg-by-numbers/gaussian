@@ -137,6 +137,7 @@ mod each {
 }
 
 use super::Hooks;
+use super::m1_thisway::with;
 use crate::json::Value;
 use crate::lower::ability::destination;
 use crate::lower::filter::{filter, player_ref, set};
@@ -633,6 +634,59 @@ fn matched_kinds(ins: &[Value], at: usize) -> Option<Kinds<'_>> {
     };
     (whole && kind(field(sac, "players")) == Some("All") && named.is_none_or(battlefield))
         .then_some(Kinds { chooser, kinds, up_to, objects, named, res, binding })
+}
+
+/// `ChooseObjects { OneForEach(kinds), UpTo(kinds) }` and the `Move` of what was chosen: up to one card
+/// for each of the kinds, by you, among what an earlier instruction moved, and the move of the
+/// picks. One card is picked for one kind, so it is a "you may" for each kind in turn, the later
+/// among what is left there (CR 608.2c, 608.2d). `None` for any other body.
+pub(super) fn one_for_each(ins: &[Value]) -> Option<Vec<Value>> {
+    let at = ins.iter().position(|x| matches!(effect_op(x), Some((_, "ChooseObjects", _))))?;
+    let (res, _, ca) = effect_op(&ins[at])?;
+    let [cons] = field(ca, "constraints").arr()? else {
+        return None;
+    };
+    let kinds = cons.get("OneForEach")?.arr()?;
+    let (_, "Move", act) = effect_op(ins.get(at + 1)?)? else {
+        return None;
+    };
+    let picks = field(act, "objects");
+    let among = field(ca, "objects");
+    let ok = count_up(field(ca, "count"))? == (u8::try_from(kinds.len()).ok()?, true)
+        && kind(field(ca, "player")) == Some("AbilityController")
+        && kind(among) == Some("Transition")
+        && kind(picks) == Some("Selected")
+        && args(picks).int() == Some(res)
+        && !ins[at + 2..].iter().any(|x| reads(x, res, false));
+    if !ok {
+        return None;
+    }
+    let obj = |m: Vec<(&str, Value)>| Value::Obj(m.into_iter().map(|(k, v)| (k.into(), v)).collect());
+    let set = |inst: &Value, r: i64, a: Value| {
+        let op = with(field(args(inst), "operation"), "args", a);
+        with(inst, "args", with(&with(args(inst), "operation", op), "result", Value::Int(r)))
+    };
+    let mut out = ins[..at].to_vec();
+    for (k, f) in (0i64..).zip(kinds) {
+        // Result numbers no instruction of the release has.
+        let (picked, moved) = (-2 * k - 1, -2 * k - 2);
+        let left = node("Matching", obj(vec![("filter", f.clone()), ("objects", among.clone())]));
+        let one = obj(vec![("Exactly", node("Constant", Value::Int(1)))]);
+        let choice = with(&with(ca, "constraints", Value::Arr(Vec::new())), "count", one);
+        let steps = vec![
+            set(&ins[at], picked, with(&choice, "objects", left)),
+            set(&ins[at + 1], moved, with(act, "objects", node("Selected", Value::Int(picked)))),
+        ];
+        out.push(node(
+            "Optional",
+            obj(vec![
+                ("body", obj(vec![("instructions", Value::Arr(steps))])),
+                ("decider", field(ca, "player").clone()),
+            ]),
+        ));
+    }
+    out.extend(ins[at + 2..].iter().cloned());
+    Some(out)
 }
 
 fn lower_kinds(k: &Kinds<'_>, tail: &[Value]) -> Result<Effect, Refusal> {

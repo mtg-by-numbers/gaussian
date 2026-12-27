@@ -14,14 +14,14 @@ use gx_ir::effect::{Body, Effect, Recipient};
 use gx_ir::filter::{CardType, Filter, ObjSet, Zone};
 use gx_prog::op::Opcode;
 
-fn spell(on: Recipient) -> Card {
+fn spell(on: Recipient, power: u8, toughness: u8) -> Card {
     Card {
         types: vec![CardType::Sorcery],
         abilities: vec![Ability::Spell(Body {
             targets: Vec::new(),
             effects: vec![Effect::Continuous(Continuous {
                 duration: Duration::EndOfTurn,
-                changes: vec![Change::Double],
+                changes: vec![Change::Times { power, toughness }],
                 on,
             })],
             ..Default::default()
@@ -37,7 +37,7 @@ fn a_set_doubling_reads_each_objects_size_inside_the_loop() {
         players: None,
         filter: Filter::Type(CardType::Creature),
     });
-    let row = compile(&spell(on), &Subtypes::default()).expect("compiles");
+    let row = compile(&spell(on, 2, 2), &Subtypes::default()).expect("compiles");
     let ops: Vec<u16> = row.ops.iter().map(|o| o.code()).collect();
     let at = |code: Opcode| {
         ops.iter()
@@ -59,4 +59,21 @@ fn a_set_doubling_reads_each_objects_size_inside_the_loop() {
         !ops.contains(&(Opcode::SetAdd as u16)),
         "no shared locked set"
     );
+}
+
+/// "Double its power" reads the power alone, and tripling adds twice each size (CR 701.11b). No
+/// `MAX` holds the number at 0: a negative size goes further down (CR 701.10c, 701.11c).
+#[test]
+fn one_side_reads_one_size_and_tripling_multiplies_both() {
+    for (power, toughness, gets, muls) in [(2, 1, 1, 0), (1, 2, 1, 0), (3, 3, 2, 2)] {
+        let on = Recipient::Objects(ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter: Filter::Type(CardType::Creature),
+        });
+        let row = compile(&spell(on, power, toughness), &Subtypes::default()).expect("compiles");
+        let count = |code: Opcode| row.ops.iter().filter(|o| o.code() == code as u16).count();
+        let found = (count(Opcode::Get), count(Opcode::Mul), count(Opcode::Max));
+        assert_eq!(found, (gets, muls, 0), "{power} and {toughness} times");
+    }
 }

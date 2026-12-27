@@ -1,0 +1,53 @@
+# Four seats. A creature (Oracle id 0d6dc95d-55ce-4ef8-b065-d7203f5bf642) enters and, if its controller has
+# less life than they started with, sets their life to that total (CR 103.4, 119.5): from 12 to 40.
+scenario a-real-creature-sets-its-controllers-life-to-the-start
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger life oracle
+def "Dull Golem" oracle 841b1010-a7d3-415e-b76d-7b50fea909cb
+def "Kind Angel" oracle 0d6dc95d-55ce-4ef8-b065-d7203f5bf642
+
+[setup]
+life p1 12
+card p1 hand "Kind Angel" as @one
+card p1 hand "Kind Angel" as @two
+mana p1 {W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}
+card p1 library "Dull Golem" x 5
+card p2 library "Dull Golem" x 5
+card p3 library "Dull Golem" x 5
+card p4 library "Dull Golem" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+life p1 12
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 40
+
+[actions]
+p1 cast @two
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+life p1 40

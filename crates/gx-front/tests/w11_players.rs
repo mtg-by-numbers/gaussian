@@ -248,3 +248,62 @@ fn an_amount_that_reads_other_players_too_is_refused() {
         assert!(act("LoseLife", &opponents, &both).is_err(), "{other}");
     }
 }
+
+/// "Any player may pay {2}. If a player does, you lose 1 life" (`tail` follows the payment).
+fn any_may_pay(set: &str, tail: &str) -> Result<Vec<Effect>, String> {
+    offered(set, tail, 1, "null")
+}
+
+/// The same with the offer made `times` times and `declined` as the price of declining it.
+fn offered(set: &str, tail: &str, times: u8, declined: &str) -> Result<Vec<Effect>, String> {
+    ability::ability(&json(&format!(
+        r#"{{"kind":"Spell","args":{{"announcement":{{"modes":null,"targets":[]}},
+        "body":{{"instructions":[{{"kind":"Effect","args":{{"operation":{{"kind":"BatchOptionalPayments",
+          "args":{{"binding":3,"cost":{{"parts":[{{"Mana":[{{"Generic":2}}]}}]}},"declined":{declined},
+          "opportunities":{{"kind":"Constant","args":{times}}},"players":{set}}}}},"result":0}}}},{tail}
+          {{"kind":"If","args":{{"condition":{{"kind":"PaymentChosen","args":0}},"otherwise":null,
+          "then":{{"instructions":[{{"kind":"Effect","args":{{"operation":{{"kind":"LoseLife",
+            "args":{{"amount":{{"kind":"Constant","args":1}},
+            "players":{{"kind":"One","args":{YOU}}}}}}},"result":4294967295}}}}]}}}}}}]}}}}}}"#
+    )))
+    .map(|a| match a {
+        Ability::Spell(b) => b.effects,
+        other => panic!("{other:?}"),
+    })
+}
+
+/// CR 101.4, 118.12, 608.2d: each player is asked once in turn order, also after one has paid, and
+/// the later step reads one number. A second payment, whose number would be another, refuses, and
+/// so do an offer made twice and one with a price for declining.
+#[test]
+fn any_player_may_pay_is_a_loop_that_asks_every_player_once() {
+    use gx_ir::flow::Cond;
+    let all = r#"{"kind":"All"}"#;
+    let v = any_may_pay(all, "").expect("lowers");
+    let [Effect::BindValue(0, Num::Fixed(0)), Effect::ForEachPlayer(x), Effect::If { cond, .. }] =
+        v.as_slice()
+    else {
+        panic!("{v:?}")
+    };
+    assert_eq!(x.seats, Seats::All);
+    let Cond::Compare(Num::Bound(0), ..) = cond else {
+        panic!("{cond:?}")
+    };
+    let [Effect::PayBy(p), Effect::If { then: paid, .. }] = x.body.as_slice()
+    else {
+        panic!("{:?}", x.body)
+    };
+    assert_eq!(p.payer, PlayerRef::Bound(x.binding));
+    assert_eq!(paid.as_slice(), [Effect::BindValue(0, Num::Fixed(1))]);
+
+    let again = r#"{"kind":"Effect","args":{"operation":{"kind":"PayCost","args":{"cost":
+        {"parts":[{"Mana":[{"Generic":1}]}]},"optional":true,"player":{"kind":"AbilityController"}}},
+        "result":1}},"#;
+    assert_eq!(refusal(any_may_pay(all, again)), "Operation::BatchOptionalPayments");
+    let twice = offered(all, "", 2, "null");
+    assert_eq!(refusal(twice), "Operation::BatchOptionalPayments");
+    let price = r#"{"kind":"Draw","args":{}}"#;
+    assert!(offered(all, "", 1, price).is_err());
+    let others = r#"{"kind":"OthersThan","args":{"kind":"EventSubject"}}"#;
+    assert!(any_may_pay(others, "").is_err());
+}

@@ -43,7 +43,8 @@ pub(super) fn row(
             }
         }
     };
-    let source = crate::routine::m1p::dmgrepl_any::source_code(sources, pf)?;
+    let source =
+        crate::routine::m1p::dmgrepl_any::source_code(sources, *dk == DamageClass::Combat, pf)?;
     out.push(ReplDef {
         kind: kind::DAMAGE_DEALT,
         zq: 0,

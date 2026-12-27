@@ -278,6 +278,9 @@ pub enum Relation {
     ControllerOf(ObjRef),
     /// Controlled by the player the named attacking creature attacks (CR 506.2, 508.5).
     DefendingPlayerOf(ObjRef),
+    /// Controlled by the opponent whom the controller named to choose this target (CR 601.2c):
+    /// "target creature of an opponent's choice they control". Any opponent, till one is named.
+    NamedOpponent,
 }
 
 /// A numeric characteristic a filter compares (CR 208.1, 202.3).
@@ -480,6 +483,18 @@ pub enum Filter {
     /// 109.3, 105.2, 205.2): "each other creature that shares a color with it".
     /// Only an earlier target is lowered.
     SharesWith(SharedProp, ObjRef),
+    /// The later of two targets of one word that must have `prop` in common, or, with `none`,
+    /// must not (CR 601.2c): "two target permanents that share a card type". `first` is the
+    /// earlier target. The rule is of the two alike: both are illegal once it does not hold
+    /// (CR 608.2b), unlike "another target that shares a card type with it".
+    Alike {
+        /// What the two have in common.
+        prop: SharedProp,
+        /// The first target of the word.
+        first: u8,
+        /// They must have none in common.
+        none: bool,
+    },
     // #2365 damage-pair history filter, the damager side (D-LABEL append)
     /// The object dealt damage to the referenced object this turn (CR 120.3,
     /// 603.10a): "if it dealt damage to that creature this turn" reads the

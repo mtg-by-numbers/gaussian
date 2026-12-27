@@ -21,7 +21,7 @@ use crate::lower::flow::condition;
 use crate::lower::{args, kind};
 use gx_ir::ability::{Step, TriggerEvent};
 use gx_ir::effect::Mana;
-use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Relation};
+use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Relation, StackAbility};
 use gx_ir::flow::Cond;
 use gx_ir::value::Value as Num;
 
@@ -105,7 +105,7 @@ fn nth_count(test: &Value) -> Result<(u8, bool), Refusal> {
 /// draws card by card (CR 121.2) for one player or several, spells cast per
 /// player (CR 601.2) of any kind the compile path counts, life lost (CR 119.3, a first time only) and gained (CR 119.9, the
 /// controller's), and the source's own first attack of the
-/// turn (CR 508.1); any other event refuses.
+/// turn (CR 508.1) and first time as a target (CR 601.2c); any other event refuses.
 fn nth(ev: TriggerEvent, n: u8) -> Result<TriggerEvent, Refusal> {
     let you = |p: PlayerSet| p == PlayerSet::One(PlayerRef::You);
     let others =
@@ -115,14 +115,6 @@ fn nth(ev: TriggerEvent, n: u8) -> Result<TriggerEvent, Refusal> {
         TriggerEvent::Draws(p) if others(*p) => {}
         TriggerEvent::GainsLife(p) if you(*p) => {}
         TriggerEvent::LosesLife(p) if n == 1 && others(*p) => {}
-        // CR 603.2: of every player's casts the record writes "the first noncreature spell of
-        // a turn" (one a turn) and "a player's first each turn" (one a player) alike, and
-        // only the second is counted here, so the one shape a card means the first by is off.
-        TriggerEvent::Cast {
-            players: PlayerSet::All,
-            spells: Filter::Not(_),
-            ..
-        } if n == 1 => return Err(shape("nth each turn: of a turn or of each player")),
         TriggerEvent::Cast { .. } => {}
         // CR 111.2, 603.2: "the Nth time you create a token each turn" is
         // counted by the seat's tokens-created tally, one per token (any
@@ -139,6 +131,12 @@ fn nth(ev: TriggerEvent, n: u8) -> Result<TriggerEvent, Refusal> {
         // CR 603.2, 508.1: "the first time this creature attacks each turn",
         // counted by the object's own declared attacks (CR 508.4).
         TriggerEvent::Attacks(Filter::SameObject(ObjRef::Source)) if n == 1 => {}
+        // CR 603.2, 601.2c: "the first time this becomes the target each turn"; whose spells and
+        // abilities are counted is the compiler's to say.
+        TriggerEvent::BecomesTarget {
+            objects: Filter::SameObject(ObjRef::Source),
+            ..
+        } if n == 1 => {}
         _ => return Err(shape("nth each turn")),
     }
     Ok(TriggerEvent::NthEachTurn(Box::new(ev), n))
@@ -148,6 +146,12 @@ fn nth(ev: TriggerEvent, n: u8) -> Result<TriggerEvent, Refusal> {
 /// "expend N", which is a total of mana (CR 700.14), not a count of events.
 fn nth_event(a: &Value) -> Result<TriggerEvent, Refusal> {
     let (n, after) = nth_count(field(a, "test"))?;
+    // CR 603.2: "a player's first each turn" counts each player's own; "the first of a turn"
+    // counts all players' together, which no tally does.
+    match field(a, "count").str() {
+        Some("PerPlayer") => {}
+        _ => return Err(shape("nth each turn: of all players together")),
+    }
     let inner = field(a, "event");
     if after {
         return match trigger_event(inner)? {
@@ -411,12 +415,25 @@ fn becomes_target(b: &Value) -> Result<TriggerEvent, Refusal> {
             return Err(format!("shape:becomes target {k}"));
         }
     }
-    if b.get("kind").and_then(Value::str) != Some("SpellOrAbility") {
-        return Err("shape:becomes target kind".into());
-    }
-    let by = targeting_players(b.get("by").unwrap_or(&Value::Null))?;
-    let objects = filter(b.get("objects").unwrap_or(&Value::Null))?;
-    Ok(TriggerEvent::BecomesTarget { objects, by })
+    let by = field(b, "by");
+    let sort = match field(b, "kind").str() {
+        Some("SpellOrAbility") => None,
+        // CR 112.1: "of a spell".
+        Some("Spell") => Some(Filter::Spell),
+        // CR 113.3: "of an ability", activated or triggered.
+        Some("Ability") => Some(Filter::StackAbility(StackAbility::Any)),
+        _ => return Err(shape("becomes target kind")),
+    };
+    let (by, of) = match sort {
+        None => (targeting_players(by)?, Filter::Any),
+        Some(sort) if kind(by) == Some("Filter") => (
+            PlayerSet::All,
+            crate::lower::filter::and(sort, filter(args(by))?),
+        ),
+        Some(_) => return Err(shape("becomes target by")),
+    };
+    let objects = filter(field(b, "objects"))?;
+    Ok(TriggerEvent::BecomesTarget { objects, by, of })
 }
 
 /// The `by` term: any controller, or one set of players that control it.
@@ -455,6 +472,58 @@ fn player_only(e: &str, p: PlayerSet, a: &Value) -> Result<TriggerEvent, Refusal
     })
 }
 
+/// The event of a player (`EventSpec::Player`'s `a`), or `None` for one read elsewhere.
+fn player_event(a: &Value) -> Result<Option<TriggerEvent>, Refusal> {
+    let objects = || filter(field(a, "objects"));
+    let players = || player_set(field(a, "players"));
+    let Some(event) = field(a, "event").str() else {
+        return Ok(None);
+    };
+    Ok(Some(match event {
+        // CR 603.9, 603.10f: "whenever a player loses the game".
+        "LosesGame" => {
+            if !null(a.get("objects")) {
+                return Err(shape("player event objects"));
+            }
+            TriggerEvent::PlayerLoses(players()?)
+        }
+        // CR 701.21a: "whenever you sacrifice a permanent"; its objects are
+        // what the sacrificed permanent must be.
+        // CR 700.13: "whenever you commit a crime"; the set is who commits it.
+        "CommitsCrime" => TriggerEvent::CommitsCrime(crime_players(a)?),
+        // CR 700.17: "whenever you face a dilemma"; the set is who faces it.
+        "FacesDilemma" => TriggerEvent::FacesDilemma(crime_players(a)?),
+        // CR 701.22d, 701.25d: "whenever you scry", "whenever you surveil".
+        "Scries" => TriggerEvent::Scries(crime_players(a)?),
+        "Surveils" => TriggerEvent::Surveils(crime_players(a)?),
+        "Sacrifices" => TriggerEvent::Sacrifices {
+            players: players()?,
+            objects: objects()?,
+        },
+        "CreatesToken" => creates_token(a)?,
+        // CR 305.1: "whenever a player plays a land".
+        "PlaysLand" => TriggerEvent::PlaysLand {
+            players: players()?,
+            objects: objects()?,
+        },
+        "GainsLife" | "LosesLife" | "Draws" | "GetsEnergy" => player_only(event, players()?, a)?,
+        // "Enters under your control": a move onto the battlefield whose
+        // object filter names its controller (CR 603.6a).
+        "EntersUnderControl" if players()? == PlayerSet::All => TriggerEvent::ZoneChange {
+            from: None,
+            to: gx_ir::filter::Zone::Battlefield,
+            objects: objects()?,
+        },
+        // CR 106.12a: one player's tap ("whenever you tap a land for mana").
+        "TapsForMana" => TriggerEvent::TappedForMana {
+            by: players()?,
+            objects: objects()?,
+            produced: Mana::Any,
+        },
+        _ => return Ok(None),
+    }))
+}
+
 /// One `EventSpec` (externally tagged): the trigger events of
 /// [`TriggerEvent`]; any other refuses by its kind.
 pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
@@ -466,6 +535,11 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
     let Some([(k, a)]) = v.obj() else {
         return Err(format!("EventSpec::{}", v.str().unwrap_or("?")));
     };
+    if k == "Player"
+        && let Some(event) = player_event(a)?
+    {
+        return Ok(event);
+    }
     let objects = || filter(field(a, "objects"));
     let players = || player_set(field(a, "players"));
     let ev = field(a, "event").str();
@@ -517,39 +591,6 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
         },
         // CR 707.10: a copy put on the stack, by the player who controls it.
         ("Spell", Some("Copy")) => copies(a)?,
-        // CR 603.9, 603.10f: "whenever a player loses the game".
-        ("Player", Some("LosesGame")) => {
-            if !null(a.get("objects")) {
-                return Err(shape("player event objects"));
-            }
-            TriggerEvent::PlayerLoses(players()?)
-        }
-        // CR 701.21a: "whenever you sacrifice a permanent"; its objects are
-        // what the sacrificed permanent must be.
-        // CR 700.13: "whenever you commit a crime"; the set is who commits it.
-        ("Player", Some("CommitsCrime")) => TriggerEvent::CommitsCrime(crime_players(a)?),
-        // CR 700.17: "whenever you face a dilemma"; the set is who faces it.
-        ("Player", Some("FacesDilemma")) => TriggerEvent::FacesDilemma(crime_players(a)?),
-        // CR 701.22d, 701.25d: "whenever you scry", "whenever you surveil".
-        ("Player", Some("Scries")) => TriggerEvent::Scries(crime_players(a)?),
-        ("Player", Some("Surveils")) => TriggerEvent::Surveils(crime_players(a)?),
-        ("Player", Some("Sacrifices")) => TriggerEvent::Sacrifices {
-            players: players()?,
-            objects: objects()?,
-        },
-        ("Player", Some("CreatesToken")) => creates_token(a)?,
-        ("Player", Some(e @ ("GainsLife" | "LosesLife" | "Draws" | "GetsEnergy"))) => {
-            player_only(e, players()?, a)?
-        }
-        // "Enters under your control": a move onto the battlefield whose
-        // object filter names its controller (CR 603.6a).
-        ("Player", Some("EntersUnderControl")) if players()? == PlayerSet::All => {
-            TriggerEvent::ZoneChange {
-                from: None,
-                to: gx_ir::filter::Zone::Battlefield,
-                objects: objects()?,
-            }
-        }
         ("State", _) => state_event(a)?,
         ("BecomesTarget", _) => becomes_target(a)?,
         ("TappedForManaOf", _) => tapped_for_mana(a)?,

@@ -15,6 +15,7 @@
 
 use core::mem::offset_of;
 
+use gx_prog::filter::needs;
 use gx_prog::spell::{Ability, Spell, Timing};
 use gx_state::event::{Event, EventKind as K, stack_word};
 use gx_state::journal::{FullLog, Journal};
@@ -25,8 +26,8 @@ use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::zone;
 
 use super::super::cast::candidates::feasible::{joint, x};
-use super::super::cast::candidates::{listed, upto};
-use super::super::cast::count;
+use super::super::cast::candidates::{self, listed, upto};
+use super::super::cast::{chooser, count};
 use super::super::{Ctx, DecisionKind, FrameRef, GameStore, StepError};
 use crate::legal::{Sink, arg_of, class, class_of, code};
 use crate::target;
@@ -39,8 +40,6 @@ const N_TGT: usize = offset_of!(CastFrame, n_tgt);
 const SEAT: usize = offset_of!(CastFrame, seat);
 /// The ability's stack object (`modes` is unused by abilities).
 pub(super) const STACK_OBJ: usize = offset_of!(CastFrame, modes);
-/// A target code's operand: seat `s` is `s`, slot `i` is `i + 16`.
-const SLOT_BASE: u32 = 16;
 
 /// Whether `seat` may act at sorcery speed now (CR 307.5, 602.5d): its
 /// own turn, a main phase and an empty stack.
@@ -211,6 +210,42 @@ pub(super) fn pass_empty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     resume(cx, f, upto::DONE).map(|()| true)
 }
 
+/// The seat asked for the target at the cursor (CR 602.2b, 601.2c; [`chooser`]).
+pub(super) fn asked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+) -> Result<u8, StepError> {
+    match place(cx, f) {
+        Some(at) => chooser::asked(cx, at, seat),
+        None => Ok(seat),
+    }
+}
+
+/// The target at the frame's cursor, where a player other than the activator chooses it.
+#[inline(always)]
+fn place<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Option<chooser::Place> {
+    if chooser::any(cx.env.derive.prog) {
+        return at_cursor(cx, f);
+    }
+    None
+}
+
+/// [`place`] in a game with a card whose target another player chooses.
+#[cold]
+#[inline(never)]
+fn at_cursor<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Option<chooser::Place> {
+    let ab = super::frame_ability(cx, f)?;
+    let i = cx.read(f.at as usize + CURSOR, 1) as usize;
+    chooser::place(cx.env.derive.prog, &ab.effect, stack_obj(cx, f), i)
+}
+
 /// The target decision's list: every legal candidate for the target at
 /// the cursor, ascending (seats, then slots + 16), never the ability itself
 /// (CR 115.5); the source only when the filter says "another". A view-pool
@@ -227,6 +262,31 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     if let Some(r) = picks::enumerate(cx, f, kind, sink) {
         return r;
     }
+    if let Some(at) = place(cx, f)
+        && let Some(seats) = name_from(cx, f, at)?
+    {
+        crate::control::trigger::chooser::list(seats, sink);
+        return Ok(());
+    }
+    offered(cx, f, sink)
+}
+
+/// The seats the activator may name to choose the target at `at`, while it is to name one.
+fn name_from<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    at: chooser::Place,
+) -> Result<Option<u8>, StepError> {
+    let seat = cx.read(f.at as usize + SEAT, 1) as u8;
+    chooser::name_from(cx, at, seat, |cx, sink| offered(cx, f, sink))
+}
+
+/// Every legal candidate for the target at the cursor of `f`.
+fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    sink: &mut Sink,
+) -> Result<(), StepError> {
     let at = f.at as usize;
     let (src, seat) = (
         ObjRef::from_u32(cx.read(at + OBJ, 4) as u32),
@@ -269,6 +329,12 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if let Some(r) = picks::resume(cx, f, action) {
         return r;
     }
+    let chosen_by = place(cx, f);
+    if let Some(at) = chosen_by
+        && let Some(seats) = name_from(cx, f, at)?
+    {
+        return chooser::answer(cx, at, seats, action);
+    }
     // CR 601.2c: `DONE` leaves an "up to" target unchosen.
     if class_of(action) != class::CHOOSE {
         return upto::answer_done(cx, f.at as usize, STACK_OBJ, action);
@@ -280,28 +346,8 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     );
     let (i, n) = (cx.read(at + CURSOR, 1) as u8, cx.read(at + N_TGT, 1) as u8);
     let a = arg_of(action);
-    let seats = cx.seats() as u32;
-    // 115.5 through 602.2b: a listed candidate, never the ability itself.
     let me = stack_obj(cx, f).slot;
-    if (a < SLOT_BASE && a >= seats) || a == SLOT_BASE + u32::from(me) {
-        return Err(StepError::OutOfRange);
-    }
-    let v = if a < SLOT_BASE {
-        a
-    } else {
-        let slot = (a - SLOT_BASE) as usize;
-        let inc =
-            cx.g.regions()
-                .slots
-                .get(slot)
-                .map(|s| s.incarnation)
-                .ok_or(StepError::OutOfRange)?;
-        ObjRef {
-            slot: slot as u16,
-            incarnation: inc,
-        }
-        .to_u32()
-    };
+    let v = candidates::answered(cx, a, me)?;
     let ab = super::frame_ability(cx, f).ok_or(StepError::OutOfRange)?;
     let spec = ab
         .effect
@@ -316,8 +362,9 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Err(StepError::OutOfRange);
     }
     let colours = target::source_colours(cx, src.to_u32())?;
-    // CR 115.3: a spec that reads the earlier targets reads them off the stack object.
-    let q = if spec.filter.needs & gx_prog::filter::needs::TARGETS != 0 {
+    // CR 115.3, 601.2c: a spec that reads the earlier targets or the opponent named reads them
+    // off the stack object.
+    let q = if spec.filter.needs & (needs::TARGETS | needs::EVENT_PLAYER) != 0 {
         o.to_u32()
     } else {
         src.to_u32()
@@ -340,6 +387,9 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .with_b(v)
         .with_c(stack_word::c(stack_word::TARGETS, i, n));
     cx.emit_with(&ev, &[])?;
+    if let Some(at) = chosen_by {
+        chooser::chosen(cx, at)?;
+    }
     // CR 700.2c: a modal ability's cursor skips the targets of modes not chosen.
     let next = if ab.effect.modes > 0 {
         super::modes::next(cx, &ab, o, usize::from(i) + 1).unwrap_or(usize::from(n))

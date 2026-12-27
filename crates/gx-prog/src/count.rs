@@ -35,6 +35,19 @@ pub const COUNT_HAND: u64 = 1 << 18;
 /// graveyard segments are walked.
 pub const COUNT_YARD: u64 = 1 << 19;
 
+/// The word of the cards of `types` (0: any) exiled with a source under link `link` (CR 607.2a),
+/// which `Op::GrantActivatedOf` reads where [`COUNT_YARD`] is clear.
+#[must_use]
+pub const fn set_arg(types: u16, link: u8) -> u64 {
+    types as u64 | ((link as u64) << 32)
+}
+
+/// The link of [`set_arg`].
+#[must_use]
+pub const fn set_link(arg: u64) -> u8 {
+    (arg >> 32) as u8
+}
+
 /// Bit 20 of a count `arg`: count battlefield permanents and also graveyard
 /// cards passing the same card types and subtype (CR 604.3, 613.4a, 107.1a).
 pub const COUNT_PLUS_YARD: u64 = 1 << 20;
@@ -56,7 +69,10 @@ pub const COUNT_CMDR_MV_SUM: u64 = 1 << 22;
 /// of times the effect controller cast a commander of theirs from the command
 /// zone this game (CR 903.8, 601.2i), not a mana value. The seat's casts are
 /// read from the seat record, a cause the walk must rebuild for: the entry
-/// records `TURN_HISTORY` (`gx_view::ce::head::dyn_code`).
+/// records `TURN_HISTORY` (`gx_view::ce::head::dyn_code`). With a seat counter
+/// kind (`gx_state::event::counter`, never 0) in bits 0..8 and without
+/// [`COUNT_TURN_TALLY`], the amount is the controller's counters of that kind
+/// (CR 122.1), and the entry records `OPPONENT_SEAT_COUNTERS`.
 pub const COUNT_CMDR_CASTS: u64 = 1 << 16;
 
 /// Bit 17 of a count `arg`, under [`COUNT_CMDR_MV`] and [`COUNT_CMDR_CASTS`]:

@@ -1,0 +1,39 @@
+# A creature (Oracle id 6bcdbded-46f0-44b9-86ad-edd6414e7ef6) enters with a +1/+1 counter if its controller has a modified creature.
+# The first enters with none: an opponent's modified creature is not p1's, and it does not count itself. With
+# a counter on another creature of p1 the second gets one (CR 614.12, 700.9).
+scenario a-permanent-enters-with-a-counter-if-a-modified-creature-is-there
+cites 614.12 700.9
+source cr-rule 614.12
+seats 2
+format duel
+tag enter counter oracle
+def "Quiet Willow" oracle 6bcdbded-46f0-44b9-86ad-edd6414e7ef6
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Moss Bear" as @b
+card p2 battlefield "Moss Bear" as @o counter +1/+1 1
+card p1 hand "Quiet Willow" as @s1
+card p1 hand "Quiet Willow" as @s2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {4}{G}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s1
+p1 pass
+p2 pass
+
+[expect]
+counter @s1 +1/+1 0
+
+[actions]
+p1 op ADD_COUNTERS @b ice 1
+p1 cast @s2
+p1 pass
+p2 pass
+
+[expect]
+counter @s2 +1/+1 1

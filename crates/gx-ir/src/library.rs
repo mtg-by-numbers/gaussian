@@ -53,6 +53,15 @@ pub enum Dest {
     BattlefieldAttacking,
 }
 
+/// When a [`Library::ExileUntil`] stops.
+#[derive(Clone, PartialEq, Eq, Hash, Debug, PartialOrd, Ord)]
+pub enum ExileStop {
+    /// Once a card passes the filter, tested as it is taken from the library.
+    Found(Filter),
+    /// Once the exiled cards' mana values add up to at least this (CR 202.3).
+    ManaValue(u16),
+}
+
 /// How long a card exiled by [`Library::ExilePlayable`] may be played (CR 601.2,
 /// 305.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -351,6 +360,18 @@ pub enum Library {
         /// The result register the found card is kept in.
         into: u8,
     },
+    /// `player` exiles cards from the top of their library one at a time until `stop` holds or
+    /// none is left; the instructions after it read what was exiled as kept sets (CR 406.1, 608.2c).
+    ExileUntil {
+        /// Who exiles, and whose library.
+        player: PlayerRef,
+        /// When they stop.
+        stop: ExileStop,
+        /// The id the card that ended it is read by: `ObjSet::Moved(found)`.
+        found: Option<u8>,
+        /// The id the others are read by, and whether the card that ended it is among them.
+        rest: Option<(u8, bool)>,
+    },
     /// Put the cards a search or look kept in result register `n` on top of
     /// their owner's library (CR 701.23).
     PutFoundOnTop(u8),
@@ -462,6 +483,8 @@ pub enum Library {
         filter: Filter,
         /// The most cards found, read before the search.
         max: Value,
+        /// The found cards have different names (CR 201.2c, 701.23b).
+        distinct: bool,
         /// The result register the found cards are kept in.
         into: u8,
     },

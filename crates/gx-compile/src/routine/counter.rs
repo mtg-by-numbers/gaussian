@@ -110,6 +110,7 @@ pub fn of(k: gx_ir::effect::Counter) -> Result<u8, crate::filter::Refusal> {
         Counter::Poison => return Err("engine:poison counter on object".into()),
         Counter::Energy => return Err("engine:energy counter on object".into()),
         Counter::Rad => return Err("engine:rad counter on object".into()),
+        Counter::Experience => return Err("engine:experience counter on object".into()),
         Counter::EachKind => return Err("engine:every kind of counter".into()),
     })
 }
@@ -124,6 +125,7 @@ pub fn seat_of(k: gx_ir::effect::Counter) -> Result<u8, crate::filter::Refusal> 
         }
         gx_ir::effect::Counter::Rad => Ok(SEAT_RAD),
         gx_ir::effect::Counter::Energy => Ok(SEAT_ENERGY),
+        gx_ir::effect::Counter::Experience => Ok(SEAT_EXPERIENCE),
         _ => Err("engine:player counter kind".into()),
     }
 }
@@ -162,6 +164,8 @@ pub const SEAT_POISON: u8 = 1;
 pub const SEAT_RAD: u8 = 2;
 /// Energy (CR 122.1), a seat counter.
 pub const SEAT_ENERGY: u8 = 3;
+/// Experience (CR 122.1), a seat counter.
+pub const SEAT_EXPERIENCE: u8 = 4;
 
 /// Counters of kind `k` off each object of `on` (CR 122.1, 122.8): at most
 /// the counters there are leave (`REMOVE_COUNTERS`).

@@ -125,9 +125,9 @@ fn a_may_exile_until_the_source_leaves_guards_and_links_the_target() {
 }
 
 /// Exile any number, return them when the source leaves: nothing is chosen or
-/// exiled once the source has left, and each exiled object is linked.
+/// exiled once the source has left, and one record holds what was exiled.
 #[test]
-fn exile_until_the_source_leaves_guards_and_links_each_pick() {
+fn exile_until_the_source_leaves_guards_and_holds_the_picks() {
     let b = body(vec![
         Effect::Move(chosen(u8::MAX), Destination::Exile),
         Effect::ReturnAfter {
@@ -137,9 +137,9 @@ fn exile_until_the_source_leaves_guards_and_links_each_pick() {
     ]);
     same(
         &b,
-        "BASE_PT r0, ctx.self, #0\nADD r0, r0, #1\nJUMP_IF r0, #4\nJUMP #11\n\
+        "BASE_PT r0, ctx.self, #0\nADD r0, r0, #1\nJUMP_IF r0, #4\nJUMP #8\n\
          ADD r1, ctx.controller, k10\nCHOOSE_OBJS r2, #0, r1\nMOVE_SET s0, #5, #3\n\
-         FOR_EACH_IN r3, s0, #11\nLINK r3, #32572\nDELAY #32572, #8, #128\nNEXT #7\nRET",
+         DELAY #32572, #8, #32896\nRET",
     );
 }
 

@@ -11,7 +11,7 @@ use gx_ir::arith::Expr;
 use gx_ir::change::Change;
 use gx_ir::continuous::{Continuous, Duration};
 use gx_ir::cost::{Cost, CostPart, ManaCost};
-use gx_ir::effect::{Body, Counter, Effect, Players, Recipient, Target, TargetBase, TargetKind};
+use gx_ir::effect::{Body, Counter, Destination, Effect, Players, Recipient, Target, TargetBase, TargetKind};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::modal::Modal;
@@ -109,7 +109,7 @@ fn a_payment_mode_beside_three_targets_fits() {
                         pay,
                         Effect::If {
                             cond: Cond::Not(Box::new(Cond::Paid(0))),
-                            then: vec![Effect::Counter(ObjSet::One(ObjRef::Target(0)))],
+                            then: vec![Effect::Counter(ObjSet::One(ObjRef::Target(0)), Destination::Graveyard)],
                             otherwise: Vec::new(),
                         },
                     ],

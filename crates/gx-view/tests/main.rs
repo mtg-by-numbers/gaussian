@@ -63,6 +63,7 @@ files! {
     face_mech_byte = "face_mech_byte.rs",
     features = "features.rs",
     fx8_refresh_stall = "fx8_refresh_stall.rs",
+    granted_of_set = "granted_of_set.rs",
     granted_pool = "granted_pool.rs",
     granted_protection = "granted_protection.rs",
     granted_statics = "granted_statics.rs",

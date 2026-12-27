@@ -40,7 +40,7 @@ mod grant_rule;
 mod hideaway;
 #[path = "run_word.rs"]
 mod run_word;
-pub(in crate::exec) use hideaway::{hidden_pick_slot, hidden_unplayable};
+pub(in crate::exec) use hideaway::{hidden_pick_slot, hidden_unplayable, is_land};
 #[path = "linked.rs"]
 mod linked;
 #[path = "m1p_choose.rs"]
@@ -155,6 +155,8 @@ impl Exec<'_> {
             Opcode::MayCast => self.may_cast_step(g, at)?,
             // CR 305.1, 601.3: a this-turn play permission on one graveyard card.
             Opcode::MayPlay => self.may_play_step(g, at)?,
+            // CR 601.3, 611.2a: a permission of the program's on one card.
+            Opcode::Permit => self.permit_step(g, at)?,
             // CR 607.2a: the cards an ability's source linked.
             Opcode::LinkedSet => self.linked_set_step::<J, L, G>(g, d, log, at)?,
             // CR 707.2: an object's copiable values (CORE-4).

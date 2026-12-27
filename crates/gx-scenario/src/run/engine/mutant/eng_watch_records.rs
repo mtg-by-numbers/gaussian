@@ -34,6 +34,8 @@ group! {
     PhasedOutLeaverCounted,
     /// "Each spell other than your first" hears the second spell alone (CR 603.2).
     LaterSpellIsNoNth,
+    /// A watch of damage dealt to a player counts it whatever dealt it (CR 608.2h).
+    DamageWatchCountsAnySource,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -51,6 +53,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CastWatchMissesWarp, "cast-watch-misses-warp"),
     (M::PhasedOutLeaverCounted, "phased-out-leaver-counted"),
     (M::LaterSpellIsNoNth, "later-spell-is-no-nth"),
+    (M::DamageWatchCountsAnySource, "damage-watch-counts-any-source"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -61,13 +64,19 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::CastWatchCountsAnySpell,
-        &["603.2h", "608.2h"],
+        &["603.2h", "608.2h", "107.3"],
         &[
             "a-real-first-enchantment-spell-each-turn-is-counted-by-its-kind",
+            "a-real-first-spell-with-x-in-its-cost-each-turn-is-counted-by-its-cost",
             "a-real-arrival-looks-only-if-an-opponent-cast-a-spell-of-the-colours",
             "a-real-attacker-does-not-count-a-cheaper-spell",
             "a-real-end-step-token-needs-no-creature-spell-of-that-player",
         ],
+    ),
+    (
+        M::DamageWatchCountsAnySource,
+        &["608.2h"],
+        &["a-real-prize-opens-only-after-a-legendary-creatures-combat-damage"],
     ),
     (
         M::CastWatchCountsNothing,
@@ -86,6 +95,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["800.4i"],
         &[
             "a-real-arrival-looks-after-a-player-who-cast-the-spell-left",
+            "a-real-prize-opens-after-the-legendary-creature-and-the-player-it-hit-left",
             "a-real-spell-costs-less-after-the-opponent-who-cast-two-spells-left",
             "a-real-activation-looks-for-damage-to-an-opponent-who-left",
             "a-real-arrival-looks-for-life-lost-by-an-opponent-who-left",
@@ -188,4 +198,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CastWatchMissesWarp, "gx-core::act::tally::cast"),
     (M::PhasedOutLeaverCounted, "gx-core::act::tally"),
     (M::LaterSpellIsNoNth, "gx-core::trigger::cond::nth"),
+    (M::DamageWatchCountsAnySource, "gx-core::act::tally::damage"),
 ];

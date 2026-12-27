@@ -1,0 +1,69 @@
+# p1's creature (Oracle id dd4b9e5a-b3ab-4b70-b200-228c8add9f52) may get that many +1/+1 counters whenever a source an opponent
+# controls deals damage to p1. A spell is such a source, and so is a creature sacrificed for the ability
+# that deals the damage; p1's own spell is not (CR 113.7a, 120.1, 609.7a).
+scenario a-source-is-a-spell-or-a-permanent-that-has-left-as-well
+cites 113.7a
+source cr-rule 113.7a
+seats 2
+format duel
+tag trigger damage oracle
+def "Quiet Willow" oracle dd4b9e5a-b3ab-4b70-b200-228c8add9f52
+def "Bright Bolt" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Mud Imp" oracle 7efd5d62-6da2-428a-98e3-5b842f668656
+
+[setup]
+card p1 battlefield "Quiet Willow" as @s
+card p2 battlefield "Mud Imp" as @i
+card p1 hand "Bright Bolt" as @b1
+card p2 hand "Bright Bolt" as @b2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {R}
+mana p2 {R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @b1 target p1
+p1 pass
+p2 pass
+
+[expect]
+life p1 18
+count p1 stack 0
+
+[actions]
+p1 pass
+p2 cast @b2 target p1
+p2 pass
+p1 pass
+
+[expect]
+life p1 16
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p1 choose yes
+
+[expect]
+counter @s +1/+1 2
+
+[actions]
+p1 pass
+p2 activate @i target p1
+p2 pass
+p1 pass
+
+[expect]
+life p1 15
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p1 choose yes
+
+[expect]
+counter @s +1/+1 3

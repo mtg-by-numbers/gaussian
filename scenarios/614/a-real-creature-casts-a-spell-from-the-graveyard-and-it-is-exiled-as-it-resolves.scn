@@ -1,0 +1,67 @@
+# A real creature (Oracle id e4d52559-7624-48b2-96ba-e52ada6c507a): as it enters its controller may
+# cast a target instant or sorcery card of their graveyard without paying its mana cost, and if that
+# spell would be put into the graveyard, it is exiled instead (CR 614.1a, 608.2n). The first time the
+# spell resolves and is exiled. The second time its controller casts nothing: the card stays.
+scenario a-real-creature-casts-a-spell-from-the-graveyard-and-it-is-exiled-as-it-resolves
+cites 614.1a
+source cr-rule 614.1a
+seats 2
+format duel
+tag cast replace oracle
+def "Tide Rider" oracle e4d52559-7624-48b2-96ba-e52ada6c507a
+def "Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 hand "Tide Rider" as @src
+card p1 graveyard "Spark" as @spell
+card p1 hand "Tide Rider" as @again
+card p1 graveyard "Spark" as @other
+mana p1 {8}{U}{U}{U}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @src
+p1 pass
+p2 pass
+p1 choose target @spell
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @spell
+offered choose done
+
+[actions]
+p1 choose @spell
+p1 choose target p2
+
+[expect]
+zone @spell stack
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 17
+zone @spell exile
+count p1 graveyard 1
+
+[actions]
+p1 cast @again
+p1 pass
+p2 pass
+p1 choose target @other
+p1 pass
+p2 pass
+p1 choose done
+
+[expect]
+zone @other graveyard
+life p2 17
+decision p1 priority main1

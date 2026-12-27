@@ -417,16 +417,11 @@ impl<'a> Stager<'a> {
             (counter::POISON, p.poison),
             (counter::ENERGY, p.energy),
             (counter::RAD, p.rad),
+            (counter::EXPERIENCE, p.experience),
         ] {
             if n > 0 {
                 emit_s(EventKind::AddCounters, u32::from(id) | (n.min(0xffff) << 8));
             }
-        }
-        if p.experience > 0 {
-            emit_s(
-                EventKind::Designate,
-                u32::from(designation::EXPERIENCE) | (p.experience.min(0xffff) << 8),
-            );
         }
         for d in &p.designations {
             if let Some(id) = designation_id(d) {

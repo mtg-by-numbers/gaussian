@@ -11,7 +11,8 @@
 //! | a spell's `TargetSpec` with `count: Exactly(AnnouncedX)`, `UpTo(AnnouncedX)` or `AnyNumber`, an object word with no chooser, constraints or division, no modes | the places the other targets leave of eight, each `TargetKind::UpTo(base, k)`, and for an X a `Body::counts` entry the announce step reads (min X for "X", none for "up to X"; max X) | 115.1d, 601.2c, 107.3a |
 //! | the same word on an activated ability (X announced with its cost), or "any number of" on a triggered one (two such words share the places the other targets leave, half each); "X" and "up to X" on a triggered ability are refused (its X is not announced) | 602.2b, 603.3d |
 //! | that "any number of" word with the one constraint "total mana value or power N or less" (N a number, or the cast X of the source) in a spell, activated or triggered ability with no modes, also under `Scoped` | spread as above, the constraint dropped and kept as a `Body::totals` row the announce step reads | 601.2c, 608.2b |
-//! | an "up to N" or plain word with the one constraint `CommonProperty(Owners)` ("from a single graveyard") | the constraint dropped, each later target filtered "controlled by the controller of the word's first target" ([`one_graveyard`]) | 601.2c, 108.4a |
+//! | an "up to N" or plain word with the one constraint `CommonProperty(Owners)` ("from a single graveyard") | the constraint dropped, each later target filtered "controlled by the controller of the word's first target" ([`share`]) | 601.2c, 108.4a |
+//! | "two target" objects with the one constraint `CommonProperty(CardTypes)`, `CommonProperty(CreatureTypes)` or `NoCommonProperty(CreatureTypes)` | the constraint dropped, the second target filtered `Filter::Alike` with the first ([`share`]) | 601.2c, 608.2b |
 //! | the same word on a target of a mode of a modal spell | spread as above inside the mode ([`spread_mode`]); the modes' targets stay concatenated in mode order | 700.2c, 601.2c |
 //!
 //! The word's specs stay one per target, so every later target and every
@@ -34,8 +35,9 @@ use gx_ir::filter::{Filter, ObjRef, ObjSet, Relation};
 pub const KINDS: &[&str] = &[
     "SelectionConstraint::DifferentFromTarget",
     "Count::PerPlayer",
-    // Of a target word ([`one_graveyard`]): any other site refuses the constraint by its shape.
+    // Of a target word ([`shared`]): any other site refuses the constraint by its shape.
     "DistinctProperty::Owners",
+    "SelectionConstraint::NoCommonProperty",
 ];
 
 /// The refusal of an "other" target this lane does not lower (module table).
@@ -70,7 +72,7 @@ fn up_to_with(t: &Value, totals: Option<bool>) -> Option<(i64, bool)> {
         && totals.is_some_and(|tr| total_of(t, tr).is_some());
     ((1..=MAX_TARGETS as i64).contains(&n)
         && plain("chooser")
-        && (plain("constraints") || other(t).is_some() || totaled || one_graveyard(t))
+        && (plain("constraints") || other(t).is_some() || totaled || shared(t) == Some(Shared::Owner))
         && plain("distribute"))
     .then_some((n, totaled))
 }
@@ -82,7 +84,7 @@ fn up_to(t: &Value) -> Option<i64> {
 
 use super::m1_t4_range::{fixed_multi, per_player, place, range};
 pub(in crate::lower) use crate::lower::total_word::{
-    Var, one_graveyard, share, total_of, variable, variable_with,
+    Shared, Var, share, shared, total_of, variable, variable_with,
 };
 
 /// The target specs of `a` when it is a spell or ability with no modes.
@@ -504,11 +506,11 @@ fn push_spec(out: &mut SpreadSpecs, t: &Value, kind: SpecKind) {
         {
             clear(&mut c, "constraints", Value::Arr(vec![]));
         }
-        if one_graveyard(t) {
+        if let Some(how) = shared(t) {
             clear(&mut c, "constraints", Value::Arr(vec![]));
             // Scoped wrong lowering (CR 601.2c): the cards may stand in any graveyards.
             if p > 0 && !crate::toggle::on("one-graveyard-dropped") {
-                share(&mut c, out.map.start.len() - 1);
+                share(&mut c, out.map.start.len() - 1, how);
             }
         }
         let (place, opp, excl) = match kind {

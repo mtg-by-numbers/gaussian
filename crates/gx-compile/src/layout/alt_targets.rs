@@ -46,6 +46,10 @@ fn walk(list: &[Effect], ctx: u8, out: &mut [u8; 2]) {
                 note(ctx, out, routine::targets::player_mask(*p));
                 a.iter().for_each(|v| walk(v, ctx, out));
             }
+            Effect::ChooseAmongBy(p, a) => {
+                note(ctx, out, routine::targets::player_mask(*p));
+                a.iter().for_each(|v| walk(v, ctx, out));
+            }
             Effect::GainControlThen(p, o, v) => {
                 let om = match *o {
                     gx_ir::filter::ObjRef::Target(i) if i < 8 => 1u8 << i,

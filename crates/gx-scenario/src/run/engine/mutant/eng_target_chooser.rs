@@ -1,7 +1,7 @@
 // group: EngTargetChooser + HOMES + SCOPED + POINTS
 //! `gx-scenario::run::engine::mutant::eng_target_chooser`: the engine points for who chooses
-//! the targets of a triggered ability (CR 603.3d, 601.2c) and for targets chosen from one
-//! player's cards once the first has left (CR 608.2b). A variant is a one-line wrong branch in
+//! a target (CR 603.3d, 601.2c) and for targets that must have something in common: an owner or a
+//! type (CR 601.2c, 608.2b, 115.7d). A variant is a one-line wrong branch in
 //! `gx-core` behind `gx_state::mutant::on("name")`; `CoreEngine` turns the `POINTS` name on for
 //! each engine call (docs/hld/16-scenarios.md, "Engine points"). Compiled in a debug build only.
 
@@ -17,8 +17,22 @@ group! {
     /// A later place may keep its card though the new first target is of another graveyard
     /// (CR 115.7d).
     KeptOfAnotherGraveyard,
+    /// The controller may name an opponent who has no target to choose (CR 601.2c).
+    NamesOpponentWithNoTarget,
+    /// One opponent, once named, chooses every target that is an opponent's choice (CR 601.2c).
+    OpponentNamedOnce,
+    /// Of two targets that share no type any more the first stays legal (CR 608.2b).
+    UnlikeFirstStaysLegal,
+    /// A new first target is offered though nothing of its type goes with it (CR 115.7d).
+    NewFirstGoesWithNone,
+    /// The later target may stay though it is unlike the new first one (CR 115.7d).
+    KeptUnlikeNewFirst,
 }
 
+const ANY_TWO: &str = "two-targets-of-one-spell-are-chosen-by-two-opponents";
+const NAMED: &str = "an-ability-names-an-opponent-who-has-a-creature-to-choose";
+const UNLIKE: &str = "a-real-chapter-whose-two-targets-share-no-type-any-more-asks-nothing";
+const COPY_PAIR: &str = "a-copys-second-target-changes-with-a-first-of-another-type";
 const COPY: &str = "a-real-copys-new-first-graveyard-card-needs-one-for-every-later-place";
 const CHANGED: &str = "a-real-spells-new-targets-all-come-from-the-new-first-ones-graveyard";
 
@@ -34,6 +48,14 @@ pub const POINTS: &[(M, &str)] = &[
         M::KeptOfAnotherGraveyard,
         "kept-target-of-another-graveyard",
     ),
+    (
+        M::NamesOpponentWithNoTarget,
+        "names-an-opponent-with-no-target",
+    ),
+    (M::OpponentNamedOnce, "opponent-named-once"),
+    (M::UnlikeFirstStaysLegal, "unlike-first-target-stays-legal"),
+    (M::NewFirstGoesWithNone, "new-first-target-goes-with-none"),
+    (M::KeptUnlikeNewFirst, "kept-target-unlike-new-first"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -54,6 +76,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (M::NewFirstStrandsLater, &["115.7d"], &[COPY, CHANGED]),
     (M::KeptOfAnotherGraveyard, &["115.7d"], &[COPY, CHANGED]),
+    (M::NamesOpponentWithNoTarget, &["601.2c"], &[NAMED]),
+    (M::OpponentNamedOnce, &["601.2c"], &[ANY_TWO]),
+    (M::UnlikeFirstStaysLegal, &["608.2b"], &[UNLIKE]),
+    (M::NewFirstGoesWithNone, &["707.10c"], &[COPY_PAIR]),
+    (M::KeptUnlikeNewFirst, &["707.10c"], &[COPY_PAIR]),
 ];
 
 /// The module each engine point breaks.
@@ -68,4 +95,12 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::NewFirstStrandsLater, "gx-core::control::cast::shared"),
     (M::KeptOfAnotherGraveyard, "gx-core::control::cast::shared"),
+    (
+        M::NamesOpponentWithNoTarget,
+        "gx-core::control::cast::chooser",
+    ),
+    (M::OpponentNamedOnce, "gx-core::control::cast::chooser"),
+    (M::UnlikeFirstStaysLegal, "gx-core::control::cast::shared"),
+    (M::NewFirstGoesWithNone, "gx-core::control::cast::shared"),
+    (M::KeptUnlikeNewFirst, "gx-core::control::cast::shared"),
 ];

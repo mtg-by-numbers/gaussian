@@ -16,6 +16,9 @@ fn samples(slot: Slot) -> Vec<Arg> {
     if slot == Slot::None {
         return vec![Arg::None];
     }
+    if slot == Slot::ZoneOr {
+        v.push(Arg::None);
+    }
     if slot.accepts(Mode::Reg) {
         v.extend([Arg::Reg(0), Arg::Reg(REGS as u8 - 1)]);
     }
@@ -123,11 +126,11 @@ fn malformed_ops_are_refused() {
         ..Op::ZERO
     };
     assert_eq!(Instr::decode(free), Err(DecodeError::Opcode(0xBE)));
-    let reserved = Op {
-        opcode: 0xC0,
+    let released = Op {
+        opcode: 0xC1,
         ..Op::ZERO
     };
-    assert_eq!(Instr::decode(reserved), Err(DecodeError::Opcode(0xC0)));
+    assert_eq!(Instr::decode(released), Err(DecodeError::Opcode(0xC1)));
     let high = Op {
         modes: 0x40,
         ..Op::ZERO

@@ -32,7 +32,12 @@ fn you() -> PlayerSet {
 
 fn hand_cast(free: bool) -> Effect {
     let set = ObjSet::Zone { zone: Zone::Hand, players: Some(you()), filter: Filter::Any };
-    Effect::PlayCards(Box::new(PlayCards { set, free, count: 1 }))
+    Effect::PlayCards(Box::new(PlayCards {
+        set,
+        free,
+        count: 1,
+        into_exile: false,
+    }))
 }
 
 /// A pick list (no `CHOOSE_MAY`) between two reads of the count; a rise runs the steps and jumps

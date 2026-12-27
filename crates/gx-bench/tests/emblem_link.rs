@@ -134,3 +134,37 @@ fn the_rings_emblem_is_its_own_row_with_no_abilities() {
     assert!(emblem.abilities.is_empty() && emblem.triggers.is_empty() && emblem.statics.is_empty());
     assert_eq!(linked.names[0], 0, "an emblem has no name (CR 114.3)");
 }
+
+/// CR 111.3, 114.4: what a token's or an emblem's own ability makes is a row too, numbered after
+/// the faces the cards make, once for the same recipe wherever it is made.
+#[test]
+fn a_face_made_by_a_made_face_is_linked() {
+    let upkeep = |e: Effect| Ability::Triggered {
+        event: gx_front::ir::ability::TriggerEvent::Attacks(gx_front::ir::filter::Filter::Any),
+        body: Body {
+            effects: vec![e],
+            ..Default::default()
+        },
+    };
+    let inner = || token_with(vec![pump()]);
+    let mut rows = vec![card(vec![
+        token_with(vec![upkeep(inner())]),
+        Effect::CreateEmblem(Box::new(upkeep(inner()))),
+    ])];
+    let linked = link(&mut rows, &mut Vec::new()).expect("links");
+    assert_eq!((rows.len(), linked.names.len()), (4, 3));
+    let made = |r: &Row| {
+        let ops = r.triggers.iter().flat_map(|t| &t.ops);
+        ops.filter_map(|o| Instr::decode(*o).ok())
+            .find(|i| i.op == Opcode::CreateToken)
+            .map(|i| i.args[1])
+    };
+    assert_eq!(made(&rows[1]), Some(Arg::Imm(4)), "the token's token");
+    assert_eq!(made(&rows[2]), Some(Arg::Imm(4)), "the emblem's token");
+    assert_eq!(
+        linked.printed[1],
+        Vec::<String>::new(),
+        "an emblem has no name"
+    );
+    assert_eq!(linked.printed[2], ["Husk Token"], "CR 111.4");
+}

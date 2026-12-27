@@ -1,0 +1,29 @@
+# Oracle ids 6e32b958 and 787055e6: each prevents damage and loses "that many" counters. Damage that
+# can't be prevented is dealt, and the counters are still removed (CR 615.12).
+scenario damage-that-cant-be-prevented-still-removes-that-many-counters
+cites 615.12 615.5
+source cr-rule 615.12
+seats 4
+format commander
+tag replace damage counters oracle multiplayer
+engine-only "the damage is an op from a real creature: no cast takes part in what the damage meets"
+def "Card A" oracle 6e32b958-70d3-4f3d-b10e-d6c8cb27dd93
+def "Card B" oracle 787055e6-5d65-458e-a56e-66ef0574d2ca
+def "Card D" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+
+[setup]
+card p1 battlefield "Card A" as @hydra counter +1/+1 7
+card p2 battlefield "Card B" as @monk counter +1/+1 6
+card p3 battlefield "Card D" as @drake
+turn p1 main1
+priority p1
+
+[actions]
+p3 op DEAL_DAMAGE_UNPREVENTABLE @drake @hydra 2
+p3 op DEAL_DAMAGE_UNPREVENTABLE @drake @monk 1
+
+[expect]
+damage @hydra 2
+counter @hydra +1/+1 5
+damage @monk 1
+counter @monk +1/+1 5

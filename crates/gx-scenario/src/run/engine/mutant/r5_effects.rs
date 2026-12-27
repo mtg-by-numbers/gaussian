@@ -18,6 +18,11 @@ group! {
     /// does its triggers, so the card its source's leaving would return
     /// stays in exile (CR 610.3, 610.3c, 800.4a).
     LeaverUntilRecordEnds,
+    /// The return of a set exiled "until this leaves" is a triggered ability that goes on the
+    /// stack, not a one-shot effect right after the event (CR 610.3).
+    HeldReturnIsATrigger,
+    /// Of a set exiled "until this leaves" only the first object comes back (CR 610.3d).
+    HeldReturnTakesOne,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -25,6 +30,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::UntilReturnsOneAtATime, "until-returns-one-at-a-time"),
     (M::StepReturnIsOneShot, "step-return-is-one-shot"),
     (M::LeaverUntilRecordEnds, "leaver-until-record-ends"),
+    (M::HeldReturnIsATrigger, "held-return-is-a-trigger"),
+    (M::HeldReturnTakesOne, "held-return-takes-one"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -52,11 +59,30 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["610.3c"],
         &["a-leavers-until-exile-returns-the-card"],
     ),
+    (
+        M::HeldReturnIsATrigger,
+        &["610.3"],
+        &["a-real-exile-of-sixty-until-this-leaves-brings-all-of-them-back"],
+    ),
+    (
+        M::HeldReturnTakesOne,
+        &["610.3", "610.3d"],
+        &[
+            "a-real-exile-of-sixty-until-this-leaves-brings-all-of-them-back",
+            "two-real-exiles-until-each-leaves-return-their-own-sets",
+            "a-card-that-left-a-real-exile-meanwhile-does-not-come-back-with-the-rest",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
-    (M::UntilReturnsOneAtATime, "gx-core::control::trigger::until"),
+    (
+        M::UntilReturnsOneAtATime,
+        "gx-core::control::trigger::until",
+    ),
     (M::StepReturnIsOneShot, "gx-core::trigger::link"),
     (M::LeaverUntilRecordEnds, "gx-core::control::leave"),
+    (M::HeldReturnIsATrigger, "gx-core::trigger::held"),
+    (M::HeldReturnTakesOne, "gx-core::control::trigger::until"),
 ];

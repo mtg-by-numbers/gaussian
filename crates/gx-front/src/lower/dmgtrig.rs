@@ -25,7 +25,7 @@ use gx_ir::ability::TriggerEvent;
 use gx_ir::arith::Expr;
 use gx_ir::dmgtrig::{DamageEvent, Per, Recipients, Subject};
 use gx_ir::effect::Effect;
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerSet};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::value::Value as Num;
 
@@ -42,6 +42,9 @@ pub const KINDS: &[&str] = &[
     "DamageRecipients::Objects",
     "DamageRecipients::ObjectsAndPlayers",
     "DamageRecipients::Any",
+    "DamageSourceKind::Permanent",
+    "DamageSourceKind::Any",
+    "DamageSourceKind::Spell",
     "DamageKind::Combat",
     "DamageKind::Any",
     "DamageSubject::Source",
@@ -52,7 +55,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "dmgtrig/8";
+pub const VERSION: &str = "dmgtrig/10";
 
 /// [`IN_BODY`]: not a damage trigger's body.
 const NONE: u8 = 0;
@@ -70,6 +73,10 @@ const MOVED: u8 = 4;
 /// [`IN_BODY`]: the condition of a damage event, which reads the damage before
 /// the ability triggers (CR 603.2).
 const EVENT: u8 = 5;
+/// [`IN_BODY`]: a damage trigger's body, of damage from a source to "you" alone ([`to_you`]).
+const TO_YOU: u8 = 6;
+/// [`IN_BODY`]: [`MEMBERS`] and [`TO_YOU`] at once.
+const MEMBERS_TO_YOU: u8 = 7;
 
 std::thread_local! {
     /// What kind of damage trigger's body is being lowered ([`NONE`], [`DAMAGE`], [`MEMBERS`]).
@@ -86,18 +93,25 @@ impl Drop for InBodyGuard {
     }
 }
 
+/// The body of the damage event `d` about its source ([`IN_BODY`]).
+fn about_source(d: &DamageEvent) -> u8 {
+    // CR 510.2, 603.2c: one trigger for each damaged recipient, about the sources.
+    let members = d.per == Per::Recipient
+        && !matches!(&d.recipients, Recipients::Objects(f) if *f != Filter::Any);
+    let you = d.recipients == Recipients::Players(PlayerSet::One(PlayerRef::You));
+    match (members, you) {
+        (true, true) => MEMBERS_TO_YOU,
+        (true, false) => MEMBERS,
+        (false, true) => TO_YOU,
+        (false, false) => DAMAGE,
+    }
+}
+
 /// Runs `f`, the lowering of the body of a trigger on `event`, with
 /// `EventAmount` lowered when `event` is damage ([`amount`]).
 pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
     let on = match event {
-        // CR 510.2, 603.2c: one trigger for each damaged recipient, about the sources.
-        TriggerEvent::Damage(d)
-            if d.per == Per::Recipient
-                && d.subject == Subject::Source
-                && !matches!(&d.recipients, Recipients::Objects(f) if *f != Filter::Any) =>
-        {
-            MEMBERS
-        }
+        TriggerEvent::Damage(d) if d.subject == Subject::Source => about_source(d),
         TriggerEvent::Damage(_) => DAMAGE,
         // CR 119.3: the engine keeps the points of a gain or loss on the trigger.
         TriggerEvent::GainsLife(_) | TriggerEvent::LosesLife(_) => AMOUNT,
@@ -132,6 +146,12 @@ pub(super) fn event_condition<T>(ev: &Value, f: impl FnOnce() -> T) -> T {
     f()
 }
 
+/// Whether the body being lowered is of damage from a source to "you" alone: "that player" is then
+/// not the damaged one (CR 109.5).
+pub(super) fn to_you() -> bool {
+    matches!(IN_BODY.with(Cell::get), TO_YOU | MEMBERS_TO_YOU)
+}
+
 /// Runs `f` outside any trigger body: a mode's target filter, or any other
 /// part of an announcement, is lowered while `EventAmount` is refused
 /// (CR 603.2, 700.2c). Exact mirror of [`body`].
@@ -159,7 +179,8 @@ pub fn amount() -> Option<Num> {
 /// the event group of a damage trigger grouped by recipient about the source, else
 /// `None` for the refusal by its kind (the recipients, or anywhere else).
 pub fn members(args: &Value) -> Option<ObjSet> {
-    (IN_BODY.with(Cell::get) == MEMBERS && args.str() == Some("Source"))
+    let on = IN_BODY.with(Cell::get);
+    (matches!(on, MEMBERS | MEMBERS_TO_YOU) && args.str() == Some("Source"))
         .then_some(ObjSet::EventGroup)
 }
 
@@ -242,23 +263,40 @@ fn rebound(v: &Value, n: i64) -> Value {
     }
 }
 
+/// What one event of the damage `d` is when several sources deal damage, or several
+/// recipients are dealt it, at the same time (CR 510.2, 603.2c). The one reader of `grouping`.
+fn per(d: &Value) -> Option<Per> {
+    match field(d, "grouping").str()? {
+        "SourceRecipient" => Some(Per::SourceRecipient),
+        "Recipient" => Some(Per::Recipient),
+        "Source" => Some(Per::Source),
+        _ => None,
+    }
+}
+
+/// Whether the damage `d` can be read hit by hit, a hit being one source's damage to one
+/// recipient. One event for each recipient can when `whole`: its effect takes all of that
+/// damage away, or elsewhere, so hit by hit is the same (CR 615.1, 614.9), and what follows a
+/// prevention is done once by the engine for damage dealt at the same time (CR 615.5, 615.13).
+pub(super) fn by_hit(d: &Value, whole: bool) -> bool {
+    match per(d) {
+        Some(Per::SourceRecipient) => true,
+        Some(Per::Recipient) => whole,
+        _ => false,
+    }
+}
+
 fn damage(a: &Value) -> Result<DamageEvent, Refusal> {
     let combat_only = match field(a, "kind").str() {
         Some("Combat") => true,
         Some("Any") => false,
         _ => return Err(shape("damage kind")),
     };
-    let per = match field(a, "grouping").str() {
-        Some("SourceRecipient") => Per::SourceRecipient,
-        Some("Recipient") => Per::Recipient,
-        Some("Source") => {
-            if crate::toggle::on("dmgtrig-source-as-source-recipient") {
-                Per::SourceRecipient
-            } else {
-                Per::Source
-            }
+    let per = match per(a).ok_or_else(|| shape("damage grouping"))? {
+        Per::Source if crate::toggle::on("dmgtrig-source-as-source-recipient") => {
+            Per::SourceRecipient
         }
-        _ => return Err(shape("damage grouping")),
+        per => per,
     };
     let subject = match field(a, "subject").str() {
         Some("Source") => Subject::Source,
@@ -266,12 +304,14 @@ fn damage(a: &Value) -> Result<DamageEvent, Refusal> {
         _ => return Err(shape("damage subject")),
     };
     let sources = filter(field(a, "sources"))?;
-    match field(a, "source_kind").str() {
-        Some("Permanent") => {}
-        // A spell or a card also deals damage: only an untested source is right for it.
-        Some("Any") if sources == Filter::Any => {}
+    let sources = match field(a, "source_kind").str() {
+        // CR 113.7, 120.1, 609.7: a source is a permanent, a spell, a card elsewhere or an emblem, and
+        // the engine reads whichever dealt the damage; the tests on it say what else it is.
+        Some("Permanent" | "Any") => sources,
+        // CR 112.1, 608.2: a spell deals damage while it resolves.
+        Some("Spell") => super::filter::and(Filter::Spell, sources),
         _ => return Err(shape("damage source kind")),
-    }
+    };
     Ok(DamageEvent {
         sources,
         recipients: recipients(field(a, "recipients"))?,

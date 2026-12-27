@@ -101,20 +101,27 @@ pub(crate) fn kinds_on<G: EmitStore + ?Sized>(g: &mut G, si: usize, out: &mut [u
     n
 }
 
-/// The kinds of counter seat `s` holds (CR 122.1f, 122.1g, 122.1i), into
+/// How many counters of kind `id` (`gx_state::event::counter`) seat `s` has (CR 122.1).
+pub(crate) fn seat_counter<G: EmitStore + ?Sized>(g: &mut G, s: usize, id: u8) -> u32 {
+    let r = g.regions();
+    u32::from(gx_state::event::counter::of_seat(
+        r.seats,
+        r.seat_facts,
+        s,
+        id,
+    ))
+}
+
+/// The kinds of counter seat `s` holds (CR 122.1, 122.1f, 122.1g, 122.1i), into
 /// `out`; returns how many.
 pub(crate) fn seat_kinds_on<G: EmitStore + ?Sized>(
     g: &mut G,
     s: usize,
     out: &mut [u8; 256],
 ) -> usize {
-    use gx_state::event::counter::{ENERGY, POISON, RAD};
-    let Some(c) = g.regions().seats.get(s) else {
-        return 0;
-    };
     let mut n = 0;
-    for (id, held) in [(POISON, c.poison), (RAD, c.rad), (ENERGY, c.energy)] {
-        if held != 0
+    for id in gx_state::event::counter::SEAT_KINDS {
+        if seat_counter(g, s, id) != 0
             && let Some(o) = out.get_mut(n)
         {
             *o = id;

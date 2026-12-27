@@ -471,11 +471,12 @@ fn of_the_moved(v: &Value, r: i64) -> Option<Value> {
     Some(with(v, "args", with(a, "object", q)))
 }
 
-/// Whether `v` is the result of the die `r` rolled, or counts the objects result `r` moved, as
+/// Whether `v` is the result of the die `r` rolled, the X chosen as cost `r` was paid
+/// (`BoundValue(r)`, CR 107.3f), or counts the objects result `r` moved, as
 /// they were before it.
 fn counts(v: &Value, r: i64) -> bool {
     let t = args(v);
-    if kind(v) == Some("DieResult") {
+    if matches!(kind(v), Some("DieResult" | "BoundValue")) {
         return t.int() == Some(r);
     }
     kind(v) == Some("CountObjects")

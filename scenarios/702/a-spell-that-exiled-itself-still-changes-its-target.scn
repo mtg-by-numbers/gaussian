@@ -1,0 +1,43 @@
+# CR 608.2m, 608.2c: a sorcery cast for its awaken cost (Oracle id 54dd35ee-6f89-460d-9370-72bc3fa6840a) exiles
+# itself as it resolves, and the text after that is still followed: the land it targets becomes a creature with
+# haste, still a land, and gets six +1/+1 counters. Four seats.
+scenario a-spell-that-exiled-itself-still-changes-its-target
+cites 702.113a
+source cr-rule 702.113a
+seats 4
+format commander
+tag resolve exile oracle multiplayer
+def "Old Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Long Way" oracle 54dd35ee-6f89-460d-9370-72bc3fa6840a
+
+[setup]
+card p1 battlefield "Old Wood" as @l
+card p2 battlefield "Old Wood" as @l2
+card p1 hand "Long Way" as @c
+mana p1 {U}{U}{U}{U}{U}{U}{U}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+p1 choose yes
+p1 choose @l
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @l 6
+toughness @l 6
+has-keyword @l haste
+has-type @l land
+has-type @l creature
+counter @l +1/+1 6
+not-type @l2 creature
+zone @c exile

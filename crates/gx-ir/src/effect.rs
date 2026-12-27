@@ -4,6 +4,15 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
+/// What an effect gives a card in exile ([`Effect::ExiledGains`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ExiledGain {
+    /// "It gains suspend", without a cost, unless it has suspend (CR 702.62a, 702.62b).
+    Suspend,
+    /// "It becomes plotted" (CR 702.170d): its owner may cast it on a later turn.
+    Plotted,
+}
+
 /// An effect that gives a player a static ability about players for a time (CR 611.2a, 611.2c):
 /// "your opponents can't cast spells this turn", "you have no maximum hand size until your next
 /// turn". Whoever it is about, it is read as the ability of a permanent of that player would be.
@@ -19,6 +28,7 @@ pub struct SeatAbility {
 
 use crate::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use crate::value::Value;
+
 mod counter;
 pub use counter::*;
 mod destination;
@@ -29,6 +39,8 @@ mod choose;
 pub use choose::*;
 mod acts;
 pub use acts::*;
+mod play;
+pub use play::{GrantPrice, GrantUntil, PlayGrant};
 mod target;
 pub use target::{Recipient, Target, TargetBase, TargetForm, TargetKind};
 mod body;
@@ -114,8 +126,8 @@ pub enum Effect {
     AddManaMore(Box<crate::mana::ManaMore>),
     /// Discarding cards (CR 701.9; `crate::discard`).
     Discard(Box<crate::discard::Discard>),
-    /// Counter a spell or ability (CR 701.6a).
-    Counter(ObjSet),
+    /// Counter a spell or ability; a spell goes to the destination (CR 701.6a, 614.6).
+    Counter(ObjSet, Destination),
     /// Bind a computed number once when the instruction runs for later `Value::Bound` reads (CR 608.2h).
     BindValue(u8, Value),
     /// Create one token and attach the source to it (CR 702.92a, living weapon).
@@ -731,6 +743,10 @@ pub enum Effect {
     /// The controller may play (only cast when `.1`) the cards of `.0` in a graveyard
     /// this turn (CR 305.1, 601.3, 611.2a): "play that milled card".
     MayPlayThisTurn(ObjSet, bool),
+    /// Each card in exile of `.0` gains what `.1` says for as long as it stays there (CR 400.7).
+    ExiledGains(ObjSet, ExiledGain),
+    /// A player may play some cards for a time ([`PlayGrant`]).
+    PlayGrant(Box<PlayGrant>),
     // #4583 part 2 (appended)
     /// The controller has a rule until their next turn begins (CR 611.2a, 500.1): as
     /// [`Effect::TurnRule`], outlasting the turn. Only `Rule::Hexproof` is lowered.
@@ -784,6 +800,10 @@ pub enum Effect {
     /// Objects are picked out of a set, by a player or at random, and kept: later instructions
     /// read them, and those not picked, as [`ObjSet::Moved`] of the ids it names (CR 608.2c, 608.2d).
     Pick(Box<Pick>),
+    /// The effect, whose moved objects are kept under this id (at least [`KEPT`]): a later
+    /// instruction, in the same branch or after it, reads them as [`ObjSet::Moved`] of the id
+    /// (CR 608.2c). A branch not taken keeps none.
+    Kept(u8, Box<Effect>),
     // #7292 (CR 608.2c, 608.2f)
     /// The body once for each object of a set: "for each creature your opponents control,
     /// create a token attached to that creature".
@@ -811,4 +831,13 @@ pub enum Effect {
     /// If one of these permanents would leave the battlefield, it is exiled instead of put
     /// anywhere else, for as long as it is there (CR 614.1a, 611.2a).
     ExileIfLeaves(ObjSet),
+    // SIGN gx-d99c, appended
+    /// [`Effect::ChooseAmong`] with the named player as the one who chooses (CR 608.2d, 701.55a). In
+    /// the lists "you" is still the controller of the spell or ability.
+    ChooseAmongBy(PlayerRef, Vec<Vec<Effect>>),
+    // fam-keywords (appended)
+    /// The spell enters the battlefield with that many more counters of a kind (CR 614.1c,
+    /// 614.12), whatever else gives it some. `Charge` is what sunburst puts: charge counters, or
+    /// +1/+1 counters if it enters as a creature (CR 702.44a).
+    SpellEntersWith(ObjRef, Counter, Value),
 }

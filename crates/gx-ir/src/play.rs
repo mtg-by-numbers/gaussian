@@ -14,4 +14,6 @@ pub struct PlayCards {
     pub free: bool,
     /// How many objects to cast.
     pub count: u8,
+    /// "If that spell would be put into a graveyard, exile it instead" (CR 614.1a).
+    pub into_exile: bool,
 }

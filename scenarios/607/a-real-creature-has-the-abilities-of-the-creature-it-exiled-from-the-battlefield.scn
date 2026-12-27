@@ -1,0 +1,40 @@
+# A creature exiles another player's creature, gets a +1/+1 counter and has the activated abilities of
+# the exiled card (CR 607.2a).
+scenario a-real-creature-has-the-abilities-of-the-creature-it-exiled-from-the-battlefield
+cites 607.2a
+source cr-rule 607.2a
+seats 2
+format commander
+tag oracle grant activate
+def "Card A" oracle 96e25887-e556-423a-8a69-0cd148216f6a
+def "Card B" oracle 5e1fd76b-46c8-41b5-87b3-e078f7a47535
+
+[setup]
+card p1 battlefield "Card A" as @it
+card p2 battlefield "Card B" as @elf
+mana p1 {7}{B}{B}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @it 1
+
+[actions]
+p1 activate @it ability 0 target @elf
+p1 pass
+p2 pass
+
+[expect]
+zone @elf exile
+stats @it 3 3
+offered activate @it 1
+
+[actions]
+p1 activate @it ability 1
+p1 pass
+p2 pass
+
+[expect]
+stats @it 5 5

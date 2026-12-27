@@ -17,6 +17,9 @@ group! {
     /// A removal rider skips damage that can't be prevented, though the
     /// replacement still applies to it (wrong, CR 615.12, 615.5).
     UnpreventableSkipped,
+    /// Damage that can't be prevented counts as damage "prevented this way"
+    /// (wrong, CR 615.12, 615.5).
+    UnpreventableCounted,
     /// Each simultaneous source takes its own counter (wrong, CR 615.5).
     OneChangePerSource,
     /// Each simultaneous source takes its own shield counter (wrong, CR 122.1c, 615.13).
@@ -48,6 +51,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::UnpreventableSkipped,
         "prevention-rider-skipped-when-unpreventable",
     ),
+    (M::UnpreventableCounted, "unpreventable-counts-as-prevented"),
     (M::OneChangePerSource, "prevention-rider-per-source"),
     (M::ShieldPerSource, "shield-counter-per-source"),
     (M::ShieldsOnlyOrdered, "protection-orders-shields-only"),
@@ -84,7 +88,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::UnpreventableSkipped,
         &["615.12"],
-        &["a-real-self-prevention-still-takes-its-counter-from-unpreventable-damage"],
+        &[
+            "a-real-self-prevention-still-takes-its-counter-from-unpreventable-damage",
+            "damage-that-cant-be-prevented-still-puts-that-many-counters",
+            "damage-that-cant-be-prevented-still-removes-that-many-counters",
+            "damage-that-cant-be-prevented-still-mills-twice-that-many-cards",
+            "damage-that-cant-be-prevented-still-mills-each-opponent",
+            "damage-that-cant-be-prevented-still-puts-the-counters-of-a-made-prevention",
+        ],
+    ),
+    (
+        M::UnpreventableCounted,
+        &["615.12"],
+        &["nothing-follows-damage-prevented-this-way-when-none-can-be"],
     ),
     (
         M::OneChangePerSource,
@@ -126,6 +142,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RemovalOneForEachDamage, "gx-core::replace"),
     (M::PutOnePerEvent, "gx-core::replace"),
     (M::UnpreventableSkipped, "gx-core::replace"),
+    (M::UnpreventableCounted, "gx-core::replace"),
     (M::OneChangePerSource, "gx-core::replace"),
     (M::ShieldPerSource, "gx-core::replace"),
     (M::ShieldsOnlyOrdered, "gx-core::replace"),
