@@ -49,7 +49,6 @@ fn-complexity	gx-core	crates/gx-core/src/control/resolve/finish.rs	finish
 fn-complexity	gx-core	crates/gx-core/src/control/sba/siege.rs	filter_triggered
 fn-complexity	gx-core	crates/gx-core/src/exec.rs	Exec::step
 fn-complexity	gx-core	crates/gx-core/src/exec/delay.rs	Exec::delay_step
-fn-complexity	gx-core	crates/gx-core/src/exec/each.rs	Exec::get
 fn-complexity	gx-core	crates/gx-core/src/exec/library.rs	Exec::put_onto_battlefield
 fn-complexity	gx-core	crates/gx-core/src/exec/seat_ops.rs	Exec::counters
 fn-complexity	gx-core	crates/gx-core/src/exec/status.rs	Exec::status_step
@@ -149,7 +148,6 @@ fn-length	gx-compile	crates/gx-compile/src/layout/abilities.rs	abilities
 fn-length	gx-compile	crates/gx-compile/src/layout/abilities.rs	ability_row
 fn-length	gx-compile	crates/gx-compile/src/mech.rs	keyword
 fn-length	gx-compile	crates/gx-compile/src/replace.rs	row
-fn-length	gx-compile	crates/gx-compile/src/routine.rs	line
 fn-length	gx-compile	crates/gx-compile/src/routine/flow.rs	test
 fn-length	gx-compile	crates/gx-compile/src/routine/flow/row.rs	fold
 fn-length	gx-compile	crates/gx-compile/src/routine/flow/row.rs	fold_row
@@ -167,7 +165,6 @@ fn-length	gx-core	crates/gx-core/src/control/resolve/finish.rs	finish
 fn-length	gx-core	crates/gx-core/src/control/sba.rs	check
 fn-length	gx-core	crates/gx-core/src/exec.rs	Exec::step
 fn-length	gx-core	crates/gx-core/src/exec/delay.rs	Exec::delay_step
-fn-length	gx-core	crates/gx-core/src/exec/each.rs	Exec::get
 fn-length	gx-core	crates/gx-core/src/exec/effect.rs	Exec::add_effect_step
 fn-length	gx-core	crates/gx-core/src/exec/library.rs	Exec::put_onto_battlefield
 fn-length	gx-core	crates/gx-core/src/exec/library/scry.rs	Exec::scry_step
@@ -182,10 +179,7 @@ fn-length	gx-encode	crates/gx-encode/src/kit/decode.rs	decodes
 fn-length	gx-encode	crates/gx-encode/src/rows/v2.rs	<Rows2 as SeatEncoder>::encode
 fn-length	gx-encode	crates/gx-encode/src/rows/v3.rs	write_option_v3
 fn-length	gx-encode	crates/gx-encode/src/view/act.rs	SeatView::act
-fn-length	gx-front	crates/gx-front/src/lower/ability.rs	effect
 fn-length	gx-front	crates/gx-front/src/lower/ability/event.rs	trigger_event
-fn-length	gx-front	crates/gx-front/src/lower/ability/unions.rs	expand
-fn-length	gx-front	crates/gx-front/src/lower/filter.rs	filter
 fn-length	gx-front	crates/gx-front/src/lower/mech.rs	mechanic
 fn-length	gx-front	crates/gx-front/src/lower/modal.rs	lower
 fn-length	gx-front	crates/gx-front/src/lower/tokens.rs	keyword_actions
