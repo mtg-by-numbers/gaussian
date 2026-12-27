@@ -43,6 +43,24 @@ pub(crate) fn template(dk: DamageClass, flags: u8, routine: u16) -> ReplDef {
     }
 }
 
+/// The row of the change `how`, for a printed effect and for one an effect makes
+/// (CR 614.1a, 615.1).
+pub(crate) fn edit(dk: DamageClass, how: DamageHow) -> Result<ReplDef, Refusal> {
+    let prevent = |n| template(dk, flags::PREVENTION, routine::code(routine::PREVENT, n));
+    let set = |form, n| template(dk, 0, routine::code(form, n));
+    Ok(match how {
+        DamageHow::Times(n) => set(routine::MULTIPLY, u16::from(n)),
+        DamageHow::PreventHalfUp => prevent(routine::HALF_UP),
+        DamageHow::PreventAllBut(n) if n > 0 => prevent(routine::ALL_BUT | u16::from(n)),
+        DamageHow::Plus(0) | DamageHow::Minus(0) | DamageHow::PreventAllBut(_) => {
+            return Err("engine:damage changed by 0".into());
+        }
+        DamageHow::Plus(n) => set(routine::ADD, u16::from(n)),
+        DamageHow::Minus(n) => set(routine::ADD, LESS | u16::from(n)),
+        DamageHow::HalfDown => set(routine::MULTIPLY, LESS | 2),
+    })
+}
+
 /// The parts of the four damage variants.
 fn parts(r: &Repl) -> Result<Parts<'_>, Refusal> {
     let prevent = |dk, n| template(dk, flags::PREVENTION, routine::code(routine::PREVENT, n));
@@ -102,23 +120,7 @@ fn parts(r: &Repl) -> Result<Parts<'_>, Refusal> {
             } else {
                 e.kind
             };
-            let t = match e.how {
-                DamageHow::Times(n) => {
-                    template(dk, 0, routine::code(routine::MULTIPLY, u16::from(n)))
-                }
-                DamageHow::PreventHalfUp => prevent(dk, routine::HALF_UP),
-                DamageHow::PreventAllBut(n) if n > 0 => {
-                    prevent(dk, routine::ALL_BUT | u16::from(n))
-                }
-                DamageHow::Plus(0) | DamageHow::Minus(0) | DamageHow::PreventAllBut(_) => {
-                    return Err("engine:damage changed by 0".into());
-                }
-                DamageHow::Plus(n) => template(dk, 0, routine::code(routine::ADD, u16::from(n))),
-                DamageHow::Minus(n) => {
-                    template(dk, 0, routine::code(routine::ADD, LESS | u16::from(n)))
-                }
-                DamageHow::HalfDown => template(dk, 0, routine::code(routine::MULTIPLY, LESS | 2)),
-            };
+            let t = edit(dk, e.how)?;
             (&e.sources, e.objects.as_ref(), e.players.as_ref(), t)
         }
         Repl::PreventDamageAmount { .. } => return Err("engine:damage prevention amount 0".into()),
@@ -145,7 +147,7 @@ fn redirect_parts(r: &Repl) -> Result<Parts<'_>, Refusal> {
         To::Controller => p::DAMAGE_TO_CONTROLLER,
         To::AttachedHost => p::DAMAGE_TO_HOST,
         To::SourceController => p::DAMAGE_TO_DEALER,
-        To::Target(_) => return Err("engine:static redirect to target".into()),
+        To::Target(_) | To::Object(_) => return Err("engine:static redirect to target".into()),
     };
     Ok((
         sources,

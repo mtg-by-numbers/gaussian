@@ -38,10 +38,9 @@
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::replace::{
-    DamageChange, add_constant, damage_any, is_half_up, prevents_all, prevents_all_but,
-    prevents_up_to,
+    add_constant, damage_any, damage_change, prevents_all, prevents_up_to,
 };
-use crate::lower::{args, filter, kind, replace_less};
+use crate::lower::{args, filter, kind};
 use gx_ir::ability::{Ability, DamageClass, RedirectTo, Repl};
 use gx_ir::filter::{CardType, Colour, Filter, ObjRef, PlayerRef, PlayerSet, Relation};
 
@@ -175,25 +174,7 @@ fn single(d: &Value, change: &Value) -> Option<Repl> {
 
 /// The general arm: the change of the body, then any filter ([`damage_any`]).
 fn general(d: &Value, change: &Value) -> Option<Repl> {
-    let c = if prevents_all(change) {
-        DamageChange::PreventAll
-    } else if let Some(n) = prevents_all_but(change) {
-        DamageChange::PreventAllBut(n)
-    } else if let Some(n) = prevents_up_to(change) {
-        if is_half_up(n) {
-            DamageChange::HalfUp
-        } else if kind(n) == Some("Constant") {
-            DamageChange::PreventUpTo(u8::try_from(args(n).int()?).ok().filter(|n| *n >= 1)?)
-        } else {
-            return None;
-        }
-    } else if let Some(amount) = change.get("SetAmount").and_then(add_constant) {
-        DamageChange::Plus(amount)
-    } else if let Some(less) = change.get("SetAmount").and_then(replace_less::damage) {
-        less
-    } else {
-        DamageChange::Times(factor(change)?)
-    };
+    let c = damage_change(change)?;
     damage_any(d, c)
 }
 

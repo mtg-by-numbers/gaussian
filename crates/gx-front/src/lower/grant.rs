@@ -240,8 +240,28 @@ fn counted_self_pt(inner: &Value) -> Option<Result<Change, Refusal>> {
     })())
 }
 
+/// "Clues you control have exalted" (CR 702.83a, 613.1f): a granted `Mechanic`
+/// that lowers to the bare keyword `Exalted` (no cost, amount or filter) is the
+/// layer 6 keyword grant, so the exalted trigger counts the instance (CR
+/// 702.83b). `None` for any other granted payload.
+fn exalted(payload: &Value) -> Option<Result<Change, Refusal>> {
+    if kind(payload) != Some("Mechanic")
+        || args(payload).get("mechanic").and_then(Value::str) != Some("Exalted")
+    {
+        return None;
+    }
+    Some(match super::mech::ability(payload)? {
+        Ok(Ability::Keyword(Keyword::Exalted)) => Ok(Change::GrantKeyword(Keyword::Exalted)),
+        Ok(_) => Err("Change::GrantAbility".to_owned()),
+        Err(r) => Err(r),
+    })
+}
+
 /// The change a `GrantAbility` node's payload `a` lowers to.
 pub(super) fn change(a: &Value) -> Result<Change, Refusal> {
+    if let Some(r) = exalted(a) {
+        return r;
+    }
     // CR 201.4, 201.5: a name inside a granted ability is the card named, not the
     // grantee referring to itself, so it stays a literal `Filter::Named`.
     let _no_self_name = super::meld::hold_no_name();
@@ -289,8 +309,10 @@ pub(super) fn change(a: &Value) -> Result<Change, Refusal> {
 /// (`shape:granted <mechanic>`).
 fn granted_mechanic(inner: &Value) -> Result<Change, Refusal> {
     match super::mech::ability(inner) {
-        // CR 702.22a, 613.1f: granted banding is a layer-6 keyword bit.
-        Some(Ok(Ability::Keyword(Keyword::Banding))) => Ok(Change::GrantKeyword(Keyword::Banding)),
+        // CR 702.22a, 702.83a-b, 613.1f: granted banding and exalted are layer-6 keywords.
+        Some(Ok(Ability::Keyword(k @ (Keyword::Banding | Keyword::Exalted)))) => {
+            Ok(Change::GrantKeyword(k))
+        }
         Some(Ok(
             ab @ (Ability::Triggered { .. }
             | Ability::Keyword(Keyword::Annihilator(_) | Keyword::Myriad)),

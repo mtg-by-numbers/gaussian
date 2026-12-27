@@ -17,6 +17,9 @@ pub const LOWERED: &[&str] = &[
     // chop: suspect and its end (CR 701.60), read by `lower::keyword_act::suspect`.
     "ObjectKeywordAction::Suspect",
     "ObjectKeywordAction::Unsuspect",
+    // Combat rules over a group, read by `lower::rule` (CR 508.1c, 509.1b).
+    "RuleChange::CombatGroup",
+    "CombatRole::BlockedAttacker",
     // chop: kinds that eleven lanes each let through for their own shape only (an `exempt`
     // hook each: shown sets, piles, drawn cards, library tops, resolution choices, coin flips,
     // once each turn, two keyword-cost and colour options). Listed once, here; a use no
@@ -92,6 +95,9 @@ pub const LOWERED: &[&str] = &[
     "TurnWindow::BeforeAttackersDeclared",
     "TurnWindow::BeforeCombatDamage",
     "TurnWindow::Combat",
+    // chop: a look (CR 701.20e). Seven lanes each let it through for their own shape; the readers
+    // decide now, and a look none of them reads refuses as `Operation::LookAt` in `ability::effect`.
+    "Operation::LookAt",
     // Abilities and presentation (CR 113, 207.2c).
     "Ability::Keyword",
     "Ability::Spell",
@@ -149,6 +155,18 @@ pub const LOWERED: &[&str] = &[
     "ObjectEvent::LeavesBattlefield",
     // "Whenever a card leaves your graveyard" (CR 603.10a), `TriggerEvent::LeavesGraveyard`.
     "ObjectEvent::LeavesGraveyard",
+    // A state trigger (CR 603.8), `TriggerEvent::State`.
+    "EventSpec::State",
+    // "Becomes the target of a spell or ability" (CR 115.1, 603.2), `TriggerEvent::BecomesTarget`.
+    "EventSpec::BecomesTarget",
+    "TargetingKind::SpellOrAbility",
+    "ObjectRef::EventStackObject",
+    "Operand::Term[SpellsAndAbilities/AnySpellOrAbility]",
+    "Operand::Term[SpellsAndAbilities/ControlledByAPlayer]",
+    // "Is tapped for mana" (CR 106.12a), `TriggerEvent::TappedForMana`.
+    "EventSpec::TappedForManaOf",
+    "ObjectEvent::TappedForMana",
+    "Operand::Term[ManaProduce/ManaProduceC]",
     // "When this phases out" (CR 603.10b), `TriggerEvent::PhasesOut`.
     "ObjectEvent::PhasesOut",
     // "When this phases in" (CR 702.26a, 702.26c, 603.10), `TriggerEvent::PhasesIn`.
@@ -455,6 +473,12 @@ pub const LOWERED: &[&str] = &[
     "MovementDestination::Exile",
     "MovementDestination::Library",
     "LibraryChooser::Owners",
+    // An activated ability's limits and the change of its cost (CR 602.5, 601.2f): `activators`,
+    // which refuses every other keyword and modifier by shape.
+    "ActivationRule::Cost",
+    "ActivationRule::MaxPerTurn",
+    "Change::ActivationRule",
+    "ActivatedKeyword::Forecast",
     // fam-state-condition: `lower::transform::state`.
     "ObjectState::Monstrous",
     "ObjectState::Renowned",
@@ -467,11 +491,52 @@ pub const LOWERED: &[&str] = &[
     "ObjectState::HasX",
     "ObjectState::HasAdventure",
     "ObjectState::Suspended",
+    // `flow::condition` reads a player's state and refuses any other by name.
+    "Condition::PlayerState",
+    "PlayerState::Monarch",
+    "PlayerState::Poisoned",
+    "PlayerState::InTheirMainPhase",
+    "PlayerState::InTheirUpkeep",
+    "PlayerState::MaxSpeed",
+    "PlayerState::CitysBlessing",
+    "PlayerState::CommittedCrime",
+    "PlayerState::Descended",
+    "PlayerState::CompletedDungeon",
+    "PlayerState::FullParty",
+    "PlayerState::BeingAttacked",
+    "NumberTest::AnyOf",
+    // `filter::your_team` reads it; anywhere else it is no condition of `flow::condition`.
+    "Condition::SameTeam",
+    // `library::bf_state` reads how a card enters and refuses the rest `shape:arrival`.
+    "BattlefieldState::AttachedTo",
+    "BattlefieldState::Attacking",
+    // The put that takes the pick reads what it says of the destination.
+    "SelectionConstraint::CanMoveTo",
+    "TurnWindow::Combat",
+    "TurnWindow::BeforeBlockersDeclared",
+    "TurnWindow::BeforeCombatDamage",
+    "TurnWindow::BeforeAttackersDeclared",
+    "TurnWindow::AfterBlockersDeclared",
     // fam-objects
     "ObjectSet::Take",
     "SequenceEnd::Top",
     "ObjectFilter::HasAttached",
     "ObjectSet::Difference",
+    // Abilities and spells on the stack (CR 113.1, 115.9, 405.1), `filter::on_stack`.
+    "ObjectFilter::OnStack",
+    "ObjectFilter::AbilityOf",
+    "ObjectFilter::TargetsAny",
+    "ObjectKind::Ability",
+    "StackTrait::Activated",
+    "StackTrait::Triggered",
+    "StackTrait::Spell",
+    "StackTrait::SingleTarget",
+    // The cards exiled with this (CR 607.2a), only as a set: `filter::linked_set`.
+    "ObjectFilter::ExiledWith",
+    // Counters on an object (CR 122.1), `counter::filter`; who blocks together, `rule`.
+    "ObjectFilter::Counters",
+    "RuleChange::CombatGroup",
+    "CombatRole::BlockedAttacker",
     // fam-numbers: `lower::arith`, `lower::dice`.
     "KeywordAction::RollDie",
     "Expr::DieResult",
@@ -525,8 +590,18 @@ pub const LOWERED: &[&str] = &[
     "ReplacementLimit::UntilExpired",
     "ReplacementLimit::TotalDamage",
     "ReplacementLimit::NextOccurrence",
+    "ReplacementLimit::DamageToEach",
+    "ReplacementEvent::Either",
+    "ReplacementEvent::ZoneChange",
+    "EventChange::SetDestination",
+    "ObjectFilter::InSet",
+    "ObjectFilter::AttackingDefender",
     "EventChange::PreventDamage",
+    "EventChange::RedirectDamage",
+    "EventChange::SetAmount",
+    "DamageRedirectAmount::All",
     "DamageRecipients::Target",
+    "DamageRecipients::Targets",
     "DamageRecipients::Objects",
     "DamageRecipients::Players",
     "DamageRecipients::ObjectsAndPlayers",
@@ -557,6 +632,8 @@ pub const LOWERED: &[&str] = &[
     "Ability::Tiered",
     // fam-counters: the number is read by `lanes::m1_thisway` (CR 608.2c).
     "Expr::CountersRemoved",
+    // fam-powerup: a power-up ability's limits (CR 702.193a), `ability::limits`.
+    "ActivatedKeyword::PowerUp",
 ];
 
 /// Prefixes of kinds that are always table entries (excluding `::Custom`

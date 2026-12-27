@@ -1,0 +1,51 @@
+# A real creature (Oracle id 37da03c2-c03e-453c-8fbf-e1039faceb8c) sends the combat damage it would next deal to an
+# opponent this turn to a target creature. In the second combat of the turn nothing sends it: it is
+# dealt to the player (CR 614.9).
+scenario a-made-next-time-redirect-to-a-target-is-used-up-by-the-first-of-two-combats
+cites 614.9
+source cr-rule 614.9
+seats 2
+format duel
+tag replace damage oracle combat target
+def "Pale Rider" oracle 37da03c2-c03e-453c-8fbf-e1039faceb8c
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Pale Rider" as @rider
+card p2 battlefield "Ash Bear" as @bear counter +1/+1 6
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_STEP 33410 p1
+p1 activate @rider target @bear
+p1 pass
+p2 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @rider p2
+p1 pass
+p2 pass
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 20
+damage @bear 3
+
+[actions]
+p1 op UNTAP @rider
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 attack @rider p2
+p1 pass
+p2 pass
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 17
+damage @bear 3

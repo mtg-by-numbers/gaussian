@@ -117,16 +117,31 @@ pub(super) fn check(list: &[Effect]) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// The reflexive trigger `e` is, or puts under a condition of its own ("when you discard a
+/// nonland card this way", CR 603.12): the index it follows and its body.
+fn trigger(e: &Effect) -> Option<(u8, &Body)> {
+    match e {
+        Effect::Reflexive { after, body } => Some((*after, body)),
+        Effect::If {
+            then, otherwise, ..
+        } if otherwise.is_empty() => match then.as_slice() {
+            [Effect::Reflexive { after, body }] => Some((*after, body)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// Checks the reflexive triggers of `list` and its nested lists, as
 /// [`crate::walk::all`] visits them; returns how many it checked.
 fn checked(list: &[Effect]) -> Result<usize, Refusal> {
     let mut n = 0;
     for (j, e) in list.iter().enumerate() {
         n += match e {
-            Effect::Reflexive { after, body } => {
+            _ if let Some((after, body)) = trigger(e) => {
                 let before = j.checked_sub(1).and_then(|i| list.get(i));
                 let before = before
-                    .filter(|_| usize::from(*after) + 1 == j)
+                    .filter(|_| usize::from(after) + 1 == j)
                     .ok_or("compile:reflexive index")?;
                 performed(before)?;
                 // CR 107.1c, 603.12: "that much" is the amount the payment of
@@ -442,24 +457,12 @@ pub(super) fn line(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     let part = crate::effects::next_part(t)?;
-    let last = t.lines.last().map_or("", String::as_str);
-    let reg = |s: &str| s.split(',').next().and_then(|n| n.parse::<u8>().ok());
-    let done = if let Some(k) = t.done.take() {
+    let done = match t.done.take() {
         // `step`: the register of a move, a discard or a sacrifice of this.
-        format!("r{k}")
-    } else if let Some(k) = last.strip_prefix("PAY_COST r").and_then(reg) {
-        // CR 118.12: the payment's register is 1 when it was paid.
-        format!("r{k}")
-    } else if let Some(s) = last.strip_prefix("MOVE_SET s").and_then(reg) {
-        // CR 701.21a: the set holds what was sacrificed.
-        let d = t.reg()?;
-        t.lines.push(format!("COUNT_SET r{d}, s{s}, #0"));
-        // CR 603.12: "that many" is how many cards the pick discarded.
-        t.carry = targets::reads_carried(body).then_some(d).or(t.carry.take());
-        format!("r{d}")
-    } else {
-        return Err("compile:reflexive index".into());
+        Some(k) => k,
+        None => done_by_last(body, t)?,
     };
+    let done = format!("r{done}");
     // Test-only wrong compile (docs/hld/16-scenarios.md, "Oracle faces"):
     // the trigger is put although nothing was performed.
     let guard = !crate::toggle::on("reflexive-unguarded");
@@ -483,6 +486,26 @@ pub(super) fn line(
         t.lines[at + 1] = format!("JUMP #{}", t.lines.len());
     }
     Ok(())
+}
+
+/// The register that says whether the line just written did anything: a payment or a set's move.
+fn done_by_last(body: &Body, t: &mut Text<'_>) -> Result<u8, Refusal> {
+    let last = t.lines.last().map_or("", String::as_str);
+    let reg = |s: &str| s.split(',').next().and_then(|n| n.parse::<u8>().ok());
+    if let Some(k) = last.strip_prefix("PAY_COST r").and_then(reg) {
+        // CR 118.12: the payment's register is 1 when it was paid.
+        return Ok(k);
+    }
+    let s = last
+        .strip_prefix("MOVE_SET s")
+        .and_then(reg)
+        .ok_or("compile:reflexive index")?;
+    // CR 701.21a: the set holds what was sacrificed.
+    let d = t.reg()?;
+    t.lines.push(format!("COUNT_SET r{d}, s{s}, #0"));
+    // CR 603.12: "that many" is how many cards the pick discarded.
+    t.carry = targets::reads_carried(body).then_some(d).or(t.carry.take());
+    Ok(d)
 }
 
 /// The `MOVE_SET` zone and cause operands of a move to `d` that a reflexive
@@ -521,7 +544,29 @@ fn one(list: &[Effect], i: usize, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     let Some(e) = list.get(i) else {
         return Ok(());
     };
-    let follows = matches!(list.get(i + 1), Some(Effect::Reflexive { after, .. }) if usize::from(*after) == i);
+    let next = list.get(i + 1).and_then(|n| {
+        Some((
+            n,
+            trigger(n).filter(|&(after, _)| usize::from(after) == i)?.1,
+        ))
+    });
+    performing(e, next.is_some(), c, t)?;
+    // CR 603.12: the condition's own lines come between, so what was done is kept first.
+    if let Some((Effect::If { .. }, body)) = next
+        && t.done.is_none()
+    {
+        t.done = Some(done_by_last(body, t)?);
+    }
+    Ok(())
+}
+
+/// Effect `e`; when a reflexive trigger `follows` it, whether it was done is kept.
+fn performing(
+    e: &Effect,
+    follows: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
     if !follows || t.batched || performed(e).is_err() {
         return super::line(e, c, t);
     }

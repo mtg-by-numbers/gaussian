@@ -1,0 +1,65 @@
+# A real enchantment (Oracle id 39a9323d-dddc-42ac-929d-3f4fa7c87567) flips a coin for each attack. Three
+# combats of one turn: lost, the damage is prevented; won, it is doubled; won again, it is doubled
+# once and not twice. Each effect is gone with the damage of its own combat (CR 614.1a, 614.5).
+scenario each-of-three-combats-uses-the-next-time-effect-made-in-it
+cites 614.1a
+source cr-rule 614.1a
+seats 2
+format duel
+tag replace damage oracle coin combat trigger
+def "Coin Banner" oracle 39a9323d-dddc-42ac-929d-3f4fa7c87567
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Coin Banner"
+card p1 battlefield "Ash Bear" as @ox
+tape coin tails
+tape coin heads
+tape coin heads
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_STEP 33410 p1
+p1 op ADD_STEP 33410 p1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @ox p2
+p1 pass
+p2 pass
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 20
+
+[actions]
+p1 op UNTAP @ox
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 attack @ox p2
+p1 pass
+p2 pass
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 16
+
+[actions]
+p1 op UNTAP @ox
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 attack @ox p2
+p1 pass
+p2 pass
+p1 pass-to p1 end-combat
+
+[expect]
+tape-empty
+life p2 12

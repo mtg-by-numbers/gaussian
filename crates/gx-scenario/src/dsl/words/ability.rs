@@ -163,7 +163,8 @@ pub enum LegWord {
     RequiresTotal(u8, u16, FilterWords),
     /// `reduce-each "FILTER" N`: N generic less per permanent (CR 601.2f, 118.7).
     ReduceEach(u8, FilterWords),
-    /// `reduce-if "FILTER" K N`: N generic less while one opponent has K such.
+    /// `reduce-if "FILTER" K N`: N generic less while one opponent has K such; `power-up`, with
+    /// neither, less by the source's mana cost (`leg::BY_OWN_COST`, CR 702.193a).
     ReduceIf(u8, u8, FilterWords),
 }
 
@@ -647,6 +648,11 @@ pub const WORDS: &[Word] = &[
         name: "once-ever",
         parse: once::once_ever,
         help: "once-ever: the last activated ability only once per object (CR 602.5b, 400.7)",
+    },
+    Word {
+        name: "power-up",
+        parse: once::power_up,
+        help: "power-up: the last activated ability is a power-up ability, only once and less by its source's mana cost the turn that entered (CR 702.193a)",
     },
     Word {
         name: "max-per-turn",

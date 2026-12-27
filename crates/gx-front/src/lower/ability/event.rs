@@ -17,8 +17,13 @@
 use super::{field, filter, null, player_set, shape, zone};
 use crate::json::Value;
 use crate::lower::Refusal;
+use crate::lower::flow::condition;
+use crate::lower::{args, kind};
 use gx_ir::ability::{Step, TriggerEvent};
+use gx_ir::effect::Mana;
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Relation};
+use gx_ir::flow::Cond;
+use gx_ir::value::Value as Num;
 
 /// A `TurnPoint` name as a [`Step`].
 fn step(p: Option<&str>) -> Result<Step, Refusal> {
@@ -46,7 +51,6 @@ fn holds_zone(v: &Value) -> bool {
 /// graveyard with its owner, alone or one member of an `AllOf`; the rest is what
 /// the card must be. Any other arrangement of the owner refuses.
 fn graveyard_leaver(objects: &Value) -> Result<TriggerEvent, Refusal> {
-    use crate::lower::{args, kind};
     let members: Vec<&Value> = if kind(objects) == Some("AllOf") {
         args(objects).arr().unwrap_or(&[]).iter().collect()
     } else {
@@ -244,6 +248,199 @@ fn copies(a: &Value) -> Result<TriggerEvent, Refusal> {
     })
 }
 
+/// A spell is countered (CR 701.6a, 603.10e): one a player cast, or this spell, which is
+/// the source on the stack. A spell cast from a named zone refuses.
+fn countered(objects: &Value) -> Result<TriggerEvent, Refusal> {
+    if kind(objects) == Some("Cast") {
+        let c = args(objects);
+        if !null(c.get("from")) {
+            return Err(shape("countered from"));
+        }
+        if null(c.get("by")) {
+            return Err(shape("countered by"));
+        }
+        return Ok(TriggerEvent::Countered {
+            players: player_set(field(c, "by"))?,
+            spells: Filter::Any,
+        });
+    }
+    let this = kind(objects) == Some("Source")
+        || (kind(objects) == Some("SameObject") && kind(args(objects)) == Some("Source"));
+    this.then_some(TriggerEvent::Countered {
+        players: PlayerSet::All,
+        spells: Filter::SameObject(ObjRef::Source),
+    })
+    .ok_or_else(|| shape("countered objects"))
+}
+
+/// `{"State":{"condition":...}}` (CR 603.8): the condition names one state.
+fn state_event(a: &Value) -> Result<TriggerEvent, Refusal> {
+    let c = a.get("condition").unwrap_or(&Value::Null);
+    let k = kind(c);
+    if k == Some("Compare") {
+        return state_count(c);
+    }
+    if k != Some("ObjectMatches") {
+        return Err(shape(&format!("state trigger {}", k.unwrap_or("?"))));
+    }
+    let a = args(c);
+    let me = a.get("object").unwrap_or(&Value::Null);
+    if kind(me) != Some("Source") || me.get("args").is_some_and(|x| !x.is_null()) {
+        return Err(shape("state trigger object"));
+    }
+    let f = filter(a.get("filter").unwrap_or(&Value::Null))?;
+    // CR 603.8: only a count of counters on the source is a state the engine
+    // reads (`gx-compile::layout::statetrig`); any other filter refuses there.
+    Ok(TriggerEvent::State(Filter::AllOf(vec![
+        f,
+        Filter::SameObject(ObjRef::Source),
+    ])))
+}
+
+/// `Compare` of a count of objects with a number (CR 603.8): the shared
+/// condition lowering reads the count; any other comparison refuses by name.
+fn state_count(c: &Value) -> Result<TriggerEvent, Refusal> {
+    match condition(c)? {
+        Cond::Compare(Num::Count(set), op, Num::Fixed(n)) => {
+            Ok(TriggerEvent::StateCount(set, op, n))
+        }
+        _ => Err(shape("state trigger Compare")),
+    }
+}
+
+/// Who attacks, of a batch around an attack that names them (CR 508.3a).
+fn attack_by(b: &Value) -> Option<&Value> {
+    let by = field(b, "event").get("Attack")?.get("by")?;
+    let other = crate::lower::lanes::m1p_combat::single_defender_batch(b).is_some()
+        || crate::lower::lanes::m1p_combat::per_player(b);
+    (!by.is_null() && !other).then_some(by)
+}
+
+/// The least number of attackers: null is "one or more", else
+/// `["GreaterOrEqual", Constant n]` with `n` from 1 to 255.
+fn least_attackers(count: &Value) -> Result<u8, Refusal> {
+    if count.is_null() {
+        return Ok(1);
+    }
+    let pair = count.arr().unwrap_or(&[]);
+    let n = match pair {
+        [cmp, n] if cmp.str() == Some("GreaterOrEqual") && kind(n) == Some("Constant") => {
+            args(n).int()
+        }
+        _ => None,
+    };
+    n.and_then(|n| u8::try_from(n).ok())
+        .filter(|n| *n >= 1)
+        .ok_or_else(|| shape("attacks with count"))
+}
+
+/// The counted declaration (CR 508.1, 508.3a): who attacks, what each counted
+/// attacker is, and how many at least.
+fn attacks_with(b: &Value, a: &Value) -> Result<TriggerEvent, Refusal> {
+    if field(b, "per").str() != Some("Whole") || !field(b, "including").is_null() {
+        return Err(shape("attacks with batch"));
+    }
+    if field(a, "defenders").str() != Some("Any") {
+        return Err(shape("attacks with defenders"));
+    }
+    Ok(TriggerEvent::AttacksWith {
+        players: player_set(field(a, "by"))?,
+        attackers: filter(field(a, "attackers"))?,
+        min: least_attackers(field(b, "count"))?,
+    })
+}
+
+/// The mana type the `mana` operand names: `ManaProduceC` alone is the
+/// colourless shape this lane lowers (CR 106.1b). A term of any other family
+/// or form — `ManaProduce` of a colour, of any type — is a later shape, never
+/// an approximation of this one.
+fn produced(m: &Value) -> Result<Mana, Refusal> {
+    let a = args(m);
+    let term = kind(m) == Some("Term")
+        && field(a, "family").str() == Some("ManaProduce")
+        && field(a, "form").str() == Some("ManaProduceC");
+    if !term {
+        return Err(shape("tapped for mana kind"));
+    }
+    Ok(Mana::C)
+}
+
+/// `{"TappedForManaOf":{"by":...,"mana":...,"objects":...}}` (CR 106.12a):
+/// the tapper's set, the permanent's filter and the mana type produced.
+fn tapped_for_mana(a: &Value) -> Result<TriggerEvent, Refusal> {
+    Ok(TriggerEvent::TappedForMana {
+        by: player_set(field(a, "by"))?,
+        objects: filter(field(a, "objects"))?,
+        produced: produced(field(a, "mana"))?,
+    })
+}
+
+/// `lower` of `x`, the body of a trigger on `ev`, with "its controller" read as
+/// "you" when `ev` is a permanent being tapped for mana (CR 106.12a, 605.4a): the row runs for the
+/// seat that tapped, so the one who adds the mana is the ability's controller.
+/// Once the rewritten copy lowers, each member of `x` is read where the
+/// lowering read its counterpart in the copy : "its controller" counts
+/// as read only where the copy's "you" was.
+pub(in crate::lower) fn tapper_lowered<T, E>(
+    x: &Value,
+    ev: &Value,
+    lower: impl FnOnce(&Value) -> Result<T, E>,
+) -> Result<T, E> {
+    if field(field(ev, "Object"), "event").str() != Some("TappedForMana") {
+        return lower(x);
+    }
+    let items = x.obj().unwrap_or_default();
+    let copy = Value::Obj(
+        items
+            .iter()
+            .map(|(k, v)| (k.clone(), crate::lower::enter::subject_is_you(v)))
+            .collect(),
+    );
+    let since = crate::fields::mark();
+    let lowered = lower(&copy);
+    if lowered.is_ok() {
+        crate::fields::read_rewritten(since, x, &copy);
+    }
+    lowered
+}
+
+/// One `BecomesTarget` event spec.
+fn becomes_target(b: &Value) -> Result<TriggerEvent, Refusal> {
+    for (k, _) in b.obj().unwrap_or(&[]) {
+        if !["kind", "objects", "by"].contains(&k.as_str()) {
+            return Err(format!("shape:becomes target {k}"));
+        }
+    }
+    if b.get("kind").and_then(Value::str) != Some("SpellOrAbility") {
+        return Err("shape:becomes target kind".into());
+    }
+    let by = targeting_players(b.get("by").unwrap_or(&Value::Null))?;
+    let objects = filter(b.get("objects").unwrap_or(&Value::Null))?;
+    Ok(TriggerEvent::BecomesTarget { objects, by })
+}
+
+/// The `by` term: any controller, or one set of players that control it.
+fn targeting_players(v: &Value) -> Result<PlayerSet, Refusal> {
+    let t = args(v);
+    if kind(v) != Some("Term") || t.get("family").and_then(Value::str) != Some("SpellsAndAbilities")
+    {
+        return Err("shape:becomes target by".into());
+    }
+    let ops = t.get("operands").and_then(Value::arr).unwrap_or(&[]);
+    match (t.get("form").and_then(Value::str), ops) {
+        (Some("AnySpellOrAbility"), []) => Ok(PlayerSet::All),
+        (Some("ControlledByAPlayer"), [op]) if kind(op) == Some("Players") => {
+            match player_set(args(op))? {
+                s @ (PlayerSet::One(PlayerRef::You) | PlayerSet::Opponents(PlayerRef::You)) => {
+                    Ok(s)
+                }
+                _ => Err("shape:becomes target players".into()),
+            }
+        }
+        _ => Err("shape:becomes target by".into()),
+    }
+}
+
 /// The life, draw or energy event of `players` (CR 119.3, 121.1, 107.14),
 /// which names no object.
 fn player_only(e: &str, p: PlayerSet, a: &Value) -> Result<TriggerEvent, Refusal> {
@@ -309,6 +506,8 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
         ("Object", Some("Explores")) => TriggerEvent::Explores(objects()?),
         // CR 702.122e: "whenever this Vehicle becomes crewed".
         ("Object", Some("Crewed")) => TriggerEvent::Crewed(objects()?),
+        // CR 603.10e: a spell is countered.
+        ("Object", Some("Countered")) => countered(field(a, "objects"))?,
         // CR 603.10a, 404.1: "whenever a card leaves your graveyard"; the
         // graveyard's owner is the `InZone` member of the objects.
         ("Object", Some("LeavesGraveyard")) => graveyard_leaver(field(a, "objects"))?,
@@ -351,29 +550,21 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
                 objects: objects()?,
             }
         }
+        ("State", _) => state_event(a)?,
+        ("BecomesTarget", _) => becomes_target(a)?,
+        ("TappedForManaOf", _) => tapped_for_mana(a)?,
+        // CR 106.12a, 605.1b: every player's tap, any type of mana.
+        ("Object", Some("TappedForMana")) => TriggerEvent::TappedForMana {
+            by: PlayerSet::All,
+            objects: objects()?,
+            produced: Mana::Any,
+        },
         // CR 717.2a: "When this Class becomes level N"; the level is a
         // constant 2 or 3 and the object is the Class itself.
         ("ClassLevel", _) => class_level(a)?,
         // CR 715.2a: a chapter ability's chapter number.
         ("SagaChapter", _) => crate::lower::saga::event(a)?,
-        // CR 603.2c: "one or more" batch trigger (whole-batch, uncounted).
-        ("Batch", _) => {
-            let per = field(a, "per").str();
-            if per != Some("Whole") {
-                return Err(format!("BatchPer::{}", per.unwrap_or("?")));
-            }
-            if !null(a.get("count")) {
-                return Err(shape("batch count"));
-            }
-            if !null(a.get("including")) {
-                return Err(shape("batch including"));
-            }
-            let inner = trigger_event(field(a, "event"))?;
-            if matches!(inner, TriggerEvent::Batch(_)) {
-                return Err(shape("nested batch"));
-            }
-            TriggerEvent::Batch(Box::new(inner))
-        }
+        ("Batch", _) => batch(a)?,
         // CR 603.2: "the first time each turn" and "the Nth time each turn"
         // around a player event's own points or cards.
         ("FirstEachTurn", None) => nth(trigger_event(a)?, 1)?,
@@ -390,6 +581,29 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
                 });
         }
     })
+}
+
+/// CR 603.2c: a "one or more" batch trigger (whole-batch, uncounted), or "whenever [a player]
+/// attacks with N or more", which names who attacks.
+fn batch(a: &Value) -> Result<TriggerEvent, Refusal> {
+    if attack_by(a).is_some() {
+        return attacks_with(a, field(field(a, "event"), "Attack"));
+    }
+    let per = field(a, "per").str();
+    if per != Some("Whole") {
+        return Err(format!("BatchPer::{}", per.unwrap_or("?")));
+    }
+    if !null(a.get("count")) {
+        return Err(shape("batch count"));
+    }
+    if !null(a.get("including")) {
+        return Err(shape("batch including"));
+    }
+    let inner = trigger_event(field(a, "event"))?;
+    if matches!(inner, TriggerEvent::Batch(_)) {
+        return Err(shape("nested batch"));
+    }
+    Ok(TriggerEvent::Batch(Box::new(inner)))
 }
 
 /// "Whenever day becomes night or night becomes day" (CR 732.1): any

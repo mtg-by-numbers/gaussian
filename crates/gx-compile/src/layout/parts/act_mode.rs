@@ -72,7 +72,7 @@ pub(super) fn leg(c: &ActCond) -> Result<spell::Leg, Refusal> {
 /// The leg of "activate only if an opponent ..." (CR 602.5b, 102.2, 800.4a):
 /// the activator's own test of the same condition, of kind
 /// `spell_legs::REQUIRES_OPPONENT`, which the engine asks of each opponent
-/// still in the game. The forms are the front end's (`m1_t2::opponent`): N or
+/// still in the game. The forms are the front end's (`act_cond::opponent`): N or
 /// more poison counters (CR 122.1f), a this-turn tally (CR 500.4), their turn
 /// (CR 102.1), N or more cards in their graveyard (CR 404.1) or permanents
 /// they control passing a filter (CR 109.5); any other refuses by name.
@@ -232,7 +232,47 @@ pub(in crate::layout) fn push(
                 legs.push(super::act_cond(c, st)?);
             }
         }
+        // CR 118.7e, 601.2b: which half of a hybrid symbol of the ability's own cost the
+        // source's mana cost takes away is not read.
+        ActCond::PowerUp if legs.iter().any(|l| l.kind == leg::FLEX_PIP) => {
+            return Err("engine:power up of a hybrid symbol".into());
+        }
         c => legs.push(super::act_cond(c, st)?),
+    }
+    Ok(())
+}
+
+/// Refuses a power-up ability whose card's own mana cost `own` has a symbol the player paying
+/// would choose a half of (CR 118.7e): `{2/colour}`, or a hybrid with both halves in the
+/// ability's cost. The engine reads neither choice
+/// (`gx-core::control::activate::costs::reduce`).
+pub(in crate::layout) fn power_up_of(
+    r: &super::super::AbilityRow,
+    own: Option<&gx_ir::cost::ManaCost>,
+) -> Result<(), Refusal> {
+    use gx_ir::cost::FlexPip;
+    if !r.legs.iter().any(leg::by_own_cost) {
+        return Ok(());
+    }
+    let asks = |c: gx_ir::filter::Colour| r.cost.get(c as usize).is_some_and(|&n| n > 0);
+    let chosen = own.is_some_and(|m| {
+        m.flex.iter().any(|p| match p {
+            FlexPip::TwoGeneric(_) => true,
+            FlexPip::Hybrid(a, b) | FlexPip::HybridPhyrexian(a, b) => asks(a) && asks(b),
+            FlexPip::Phyrexian(_) => false,
+        })
+    });
+    if chosen {
+        return Err("engine:power up by a hybrid symbol".into());
+    }
+    Ok(())
+}
+
+/// Refuses a power-up ability that an effect grants: the permanent that gets it may have any
+/// mana cost, so [`power_up_of`] cannot be asked (CR 118.7e).
+pub(in crate::layout) fn not_granted(limits: &gx_ir::ability::Limits) -> Result<(), Refusal> {
+    if limits.cond == Some(ActCond::PowerUp) {
+        return Err("engine:power up granted".into());
     }
     Ok(())
 }

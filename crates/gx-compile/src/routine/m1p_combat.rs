@@ -2,7 +2,7 @@
 //!
 //! | IR | Ops | CR |
 //! |---|---|---|
-//! | `Effect::AddCombatAfterThis` | `ADD_COMBAT #130, ctx.controller` | 500.8, 506.1 |
+//! | `Effect::AddCombatAfterThis` | `ADD_COMBAT #130, ctx.active` | 500.8, 500.10a, 506.1 |
 //! | `Effect::PutAttacking { from }` | `CHOOSE_HAND r0, #f, ctx.controller`; `FOR_EACH_IN r0, s0, #end`; `PUT_ONTO_BATTLEFIELD r0, ctx.controller, #1`; `GET r1, ctx.self, #ATTACKED`; `ENTER_ATTACKING r0, r1`; `RESELECT r0`; `NEXT` | 508.4, 506.3, 508.7 |
 //!
 //! | `Effect::BecomeBlocked(o)` | `BECOME_BLOCKED o` | 509.1h, 509.3c |
@@ -31,7 +31,9 @@ pub(crate) fn not_built<T>() -> Result<T, Refusal> {
 }
 
 /// Compiles one of the lane's effects: "after this phase, there is an
-/// additional combat phase" (CR 500.8), added to the controller's turn, or a
+/// additional combat phase" (CR 500.8), added to the turn it resolves in,
+/// whoever's that is (only a phase "you get" is for the controller's own turn,
+/// CR 500.10a), or a
 /// card put from the controller's hand onto the battlefield tapped and
 /// attacking (CR 508.4).
 pub(crate) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
@@ -56,8 +58,14 @@ pub(crate) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
     if crate::toggle::on("additional-combat-dropped") {
         return Ok(());
     }
-    let you = player(&PlayerRef::You, t)?;
-    t.lines.push(format!("ADD_COMBAT #{COMBAT_PHASE}, {you}"));
+    // Scoped wrong compile (CR 500.8, 500.10a): read as "you get" the phase.
+    let whose = if crate::toggle::on("additional-combat-on-your-turn-only") {
+        PlayerRef::You
+    } else {
+        PlayerRef::ActivePlayer
+    };
+    let seat = player(&whose, t)?;
+    t.lines.push(format!("ADD_COMBAT #{COMBAT_PHASE}, {seat}"));
     Ok(())
 }
 

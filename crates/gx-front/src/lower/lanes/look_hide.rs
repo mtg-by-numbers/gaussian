@@ -29,18 +29,13 @@ use gx_ir::filter::PlayerRef;
 use gx_ir::library::Library;
 use gx_ir::value::Value as Num;
 
-/// The parser kinds this lane lowers everywhere they appear: none (each is
-/// lowered only inside a matched body, [`exempt`]).
+/// The parser kinds this lane lowers everywhere they appear: none.
 pub const KINDS: &[&str] = &[];
-
-/// The kinds a matched body holds that the shared lowering refuses.
-const BODY_KINDS: [&str; 3] = ["Operation::LookAt", "ObjectSet::Take", "SequenceEnd::Top"];
 
 /// This lane's hooks.
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
     effect: Some(effect),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -157,7 +152,3 @@ fn effect(k: &str, _: &Value) -> Answer<Effect> {
     ))))
 }
 
-/// Whether kind `k` inside ability `a` is lowered by this lane's body.
-fn exempt(a: &Value, k: &str) -> bool {
-    BODY_KINDS.contains(&k) && rewritten(a).is_some()
-}

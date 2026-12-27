@@ -1,0 +1,65 @@
+# A real creature (Oracle id 0ca9c400-c62a-49d8-8dce-5caca7f92ed9) blocks; its ability has the attacker deal the combat
+# damage it would next deal to the blocker this turn to itself. In the second combat of the turn the
+# same attacker deals its damage to the same blocker (CR 614.9).
+scenario a-made-next-time-redirect-to-the-attacker-is-used-up-by-the-first-of-two-combats
+cites 614.9
+source cr-rule 614.9
+seats 2
+format duel
+tag replace damage oracle combat target
+def "Stern Guard" oracle 0ca9c400-c62a-49d8-8dce-5caca7f92ed9
+def "Deep Hide" oracle 17aa790d-d16a-4a90-b8ba-cd50e62f02f0
+def "Wide Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Deep Hide" as @bear
+card p2 battlefield "Stern Guard" as @guard
+card p2 battlefield "Wide Field" as @f1
+card p2 battlefield "Wide Field" as @f2
+card p2 battlefield "Wide Field" as @f3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_STEP 33410 p1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @bear p2
+p1 pass
+p2 activate @f1
+p2 activate @f2
+p2 activate @f3
+p2 activate @guard target @bear
+p2 pass
+p1 pass
+p1 pass
+p2 pass
+p2 block @guard @bear
+p1 pass
+p2 pass
+p1 pass-to p1 end-combat
+
+[expect]
+damage @guard 0
+damage @bear 3
+
+[actions]
+p1 op UNTAP @bear
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 attack @bear p2
+p1 pass
+p2 pass
+p2 block @guard @bear
+p1 pass
+p2 pass
+p1 pass-to p1 end-combat
+
+[expect]
+damage @guard 2
+damage @bear 4

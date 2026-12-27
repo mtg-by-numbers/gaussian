@@ -18,7 +18,7 @@
 
 use super::Refusal;
 use crate::json::Value;
-use gx_ir::ability::{Ability, Limits, TriggerEvent};
+use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::cost::CostPart;
 use gx_ir::effect::{Effect, Target};
 use gx_ir::filter::{Filter, ObjRef, ObjSet};
@@ -32,8 +32,6 @@ pub type Answer<T> = Option<Result<T, Refusal>>;
 pub struct Hooks {
     /// One ability, before `WithPresentation` is unwrapped (`ability::ability`).
     pub ability: Option<fn(&Value) -> Answer<Ability>>,
-    /// An activated ability's `limits` (`ability::limits`).
-    pub limits: Option<fn(&Value) -> Answer<Limits>>,
     /// An `Operation` by its kind and arguments (`ability::effect`).
     pub effect: Option<fn(&str, &Value) -> Answer<Effect>>,
     /// A `CostPart` by its kind and arguments (`ability`'s cost parts).
@@ -62,7 +60,6 @@ impl Hooks {
     /// No hook set: the lane leaves every lowering as it is.
     pub const NONE: Hooks = Hooks {
         ability: None,
-        limits: None,
         effect: None,
         cost_part: None,
         target: None,
@@ -115,11 +112,6 @@ pub fn ability(a: &Value) -> Answer<Ability> {
     first(|h| h.ability.and_then(|f| f(a)))
 }
 
-/// [`Hooks::limits`] of the first lane that answers.
-pub fn limits(l: &Value) -> Answer<Limits> {
-    first(|h| h.limits.and_then(|f| f(l)))
-}
-
 /// [`Hooks::effect`] of the first lane that answers.
 pub fn effect(k: &str, a: &Value) -> Answer<Effect> {
     first(|h| h.effect.and_then(|f| f(k, a)))
@@ -165,12 +157,9 @@ pub fn set(v: &Value) -> Answer<ObjSet> {
     first(|h| h.set.and_then(|f| f(v)))
 }
 
-/// Whether some lane exempts kind `k` inside ability `a` ([`Hooks::exempt`]),
-/// or, for `Operation::ChooseObjects`, every pick of the ability sits in an
-/// instruction run some lane lowers ([`crate::lower::picks::all_taken`]): an
-/// ability that holds a pick of one lane beside a pick of another still
-/// lowers, each pick being one pick list (CR 608.2d).
+/// Whether some lane exempts kind `k` inside ability `a` ([`Hooks::exempt`]). The gate asks
+/// only for a kind on no list, so never for `Operation::ChooseObjects`: `pick_set` lists it and
+/// refuses by name a pick no run takes (CR 608.2d).
 pub fn exempt(a: &Value, k: &str) -> bool {
     ALL.iter().any(|l| l.hooks.exempt.is_some_and(|f| f(a, k)))
-        || (k == "Operation::ChooseObjects" && crate::lower::picks::all_taken(a))
 }

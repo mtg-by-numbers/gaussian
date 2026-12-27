@@ -2,7 +2,7 @@
 //! trigger half. "Whenever you attack" (CR 508.3d: it triggers when its
 //! controller declares one or more attackers, once for the declaration)
 //! lowers to [`TriggerEvent::AttacksWith`] with any attacker and a minimum of
-//! one, the counted declaration `m1_z14` lowers for "whenever you attack with
+//! one, the counted declaration `ability::event` lowers for "whenever you attack with
 //! one or more Elves". The release spells it `Player { event: Attacks,
 //! objects: null, players }`; objects set, or players that do not lower,
 //! refuse by shape.
@@ -16,19 +16,17 @@
 //! inside an ability in which every use of it is that trigger event or that
 //! history ([`exempt`]).
 //!
-//! As an activated ability's condition ("activate only if you attacked this
-//! turn", "... with two or more creatures this turn"), the history is
-//! [`ActCond::TurnHistory`] of [`History::Attacked`] ([`activation`]).
+//! "The creatures you attacked with this turn" is `attacked_count`'s.
 
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::triggered as shared_triggered;
-use crate::lower::filter::{filter, player_set};
+use crate::lower::filter::player_set;
 use crate::lower::{Refusal, args, kind, shape};
-use gx_ir::ability::{ActCond, Ability, TriggerEvent};
+use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::arith::{Expr, History};
 use gx_ir::effect::Effect;
-use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::Cmp;
 use gx_ir::value::Value as Num;
@@ -166,7 +164,7 @@ fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
 }
 
 /// The `EventHistory` arguments `h`, if they count the player's attacks.
-fn attack_history(v: &Value) -> Option<&Value> {
+pub(in crate::lower) fn attack_history(v: &Value) -> Option<&Value> {
     (kind(v) == Some("EventHistory"))
         .then(|| args(v))
         .filter(|h| player_attacks(at(h, "event")).is_some())
@@ -197,10 +195,7 @@ fn raid(h: &Value) -> Result<Num, Refusal> {
     if kind(you) != Some("One") || kind(args(you)) != Some("AbilityController") {
         return Err(shape("attack history players"));
     }
-    Ok(Num::Expr(Box::new(Expr::TurnHistory(
-        PlayerSet::One(PlayerRef::You),
-        History::Attacked,
-    ))))
+    Ok(your_attackers())
 }
 
 /// Whether `v` is a triggered ability, or a delayed trigger an ability creates
@@ -256,50 +251,10 @@ fn exempt(a: &Value, k: &str) -> bool {
     n[0] > 0 && n[0] == n[1]
 }
 
-/// "Activate only if you attacked this turn" and "only if you attacked with N
-/// or more creatures this turn" (CR 602.5b, 508.1a, 508.4): an attack history
-/// of the ability's controller this turn against a constant, lowered to
-/// [`ActCond::TurnHistory`] of [`History::Attacked`], the creatures the
-/// activator declared as attackers this turn. The player's attack ([`raid`])
-/// at least once is one attacker or more; the creatures' attack
-/// (`Object { Attacks, objects: AllOf[Creature, ControlledBy(you)] }`, every
-/// attacker being a creature, CR 508.1a) is N or more. `None` for any other
-/// left side; another measure, window, player, object filter or comparison
-/// refuses.
-pub fn activation(left: &Value, cmp: Cmp, v: i32) -> Answer<ActCond> {
-    let refuse = || shape("activation limits");
-    if let Some(h) = attack_history(left) {
-        return Some(raid(h).and_then(|_| match (cmp, v) {
-            (Cmp::Ge, 1) | (Cmp::Gt, 0) => Ok(attacked(1)),
-            _ => Err(refuse()),
-        }));
-    }
-    let h = (kind(left) == Some("EventHistory")).then(|| args(left))?;
-    let o = at(h, "event")
-        .get("Object")
-        .filter(|o| at(o, "event").str() == Some("Attacks"))?;
-    let measure = at(h, "measure").str() == Some("Occurrences");
-    let window = at(h, "window").str() == Some("ThisTurn");
-    let yours = |f: &Filter| {
-        matches!(f, Filter::AllOf(v) if v.len() == 2
-            && v.contains(&Filter::Type(CardType::Creature))
-            && v.contains(&Filter::Controller(Relation::You)))
-    };
-    Some(match (filter(at(o, "objects")), u8::try_from(v)) {
-        (Err(e), _) => Err(e),
-        (Ok(f), Ok(n @ 1..)) if measure && window && cmp == Cmp::Ge && yours(&f) => {
-            Ok(attacked(n))
-        }
-        _ => Err(refuse()),
-    })
-}
-
-/// The controller declared `n` or more attackers this turn.
-fn attacked(n: u8) -> ActCond {
-    ActCond::TurnHistory {
-        who: PlayerSet::One(PlayerRef::You),
-        history: History::Attacked,
-        cmp: Cmp::Ge,
-        n,
-    }
+/// How many creatures you declared as attackers this turn.
+fn your_attackers() -> Num {
+    Num::Expr(Box::new(Expr::TurnHistory(
+        PlayerSet::One(PlayerRef::You),
+        History::Attacked,
+    )))
 }

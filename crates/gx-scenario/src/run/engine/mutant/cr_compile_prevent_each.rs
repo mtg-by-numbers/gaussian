@@ -19,7 +19,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(M::PreventEachDropsFilter, &["61
 
 pub const HOMES: &[(M, &str)] = &[(
     M::PreventEachDropsFilter,
-    "gx-front::lower::lanes::prevent_next",
+    "gx-front::lower::replace_made",
 )];
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle`.

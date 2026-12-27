@@ -254,6 +254,11 @@ pub enum ActCond {
         /// The constant.
         n: u8,
     },
+    // fam-powerup (D-LABEL append)
+    /// "Power-up — ...": no condition on the activation, but the ability costs less by the
+    /// source's own mana cost, type by type, while the source entered this turn (CR 702.193a,
+    /// 702.193b); paired with `once` on [`Limits`].
+    PowerUp,
 }
 
 /// Timing limits of an activated ability (CR 602.5).

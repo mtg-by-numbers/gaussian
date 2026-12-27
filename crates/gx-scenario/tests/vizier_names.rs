@@ -175,13 +175,14 @@ fn a_back_face_without_disturb_is_illegal() {
 #[test]
 fn a_granted_ward_counts_as_a_line() {
     legal(
-        "mana A = { green: 4 }; mana B = { red: 1, colorless: 2 }; card oracle \
+        "mana A = { green: 3, colorless: 7 }; mana B = { red: 1, colorless: 2 }; card oracle \
          \"523cca7d-7d21-45de-b82d-58e777bf7f72\" as $target { owner = A; controller = A; zone = \
          battlefield; controlled_since = before_current_turn; } card oracle \
-         \"aa6c4079-72e1-4b2e-bd26-9399298c6105\" as $aura { owner = A; controller = A; zone = \
-         hand; }",
-        "A cast $aura targeting $target; A activate $target ability printed 2 choosing { \
-         mode_group 1 = [mode 1]; } A cast oracle \"9a02a9a7-39d9-4763-85d3-747a0540b60b\" as \
+         \"22076484-e9d5-4f33-8cf3-b9b427436b05\" as $gear { owner = A; controller = A; zone = \
+         battlefield; } card oracle \"83959c3d-053c-4d95-a1b0-fe92f2b906db\" as $aura { owner = A; \
+         controller = A; zone = hand; }",
+        "A activate $gear ability printed 3 targeting $target; A cast $aura targeting $target; \
+         A activate $target ability printed 2; A cast oracle \"9a02a9a7-39d9-4763-85d3-747a0540b60b\" as \
          $payoff; A pass priority; B cast oracle \"4457ed35-7c10-48c8-9776-456485fdf070\" as \
          $bolt targeting $target; B payment auto; A pass priority; B pass priority;",
         &[

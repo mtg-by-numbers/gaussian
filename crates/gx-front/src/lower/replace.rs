@@ -38,7 +38,7 @@ use super::{Refusal, args, filter, kind};
 use crate::json::Value;
 use gx_ir::ability::{Ability, CounterRider, DamageClass, Repl};
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Zone};
-use gx_ir::shield::{DamageEdit, DamageHow};
+use gx_ir::shield::{DamageEdit, DamageHow, RedirectTo};
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &[
@@ -104,9 +104,13 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
     }
     let event = x.get("event")?;
     let r = if let Some(damage) = event.get("Damage") {
+        let then = super::replace_then::prevent_then(damage, x);
+        if let Some(Err(e)) = then {
+            return Some(Err(e));
+        }
         prevent_combat_damage(damage, x)
             .or_else(|| prevent_counters(damage, x))
-            .or_else(|| super::replace_then::prevent_then(damage, x))
+            .or_else(|| then?.ok())
             .or_else(|| super::replace_from::prevent_from(damage, x))
             .or_else(|| redirect_damage(damage, x))?
     } else if let Some(zone) = event.get("ZoneChange") {
@@ -521,7 +525,7 @@ fn only_change(x: &Value) -> Option<&Value> {
 }
 
 /// The `EventChange` of one `Effect` `ModifyEvent` instruction `i`.
-pub(super) fn change(i: &Value) -> Option<&Value> {
+pub(crate) fn change(i: &Value) -> Option<&Value> {
     if kind(i) != Some("Effect") {
         return None;
     }
@@ -578,6 +582,47 @@ pub(crate) enum DamageChange {
     Minus(u8),
     /// Halve it, rounded down, which prevents nothing (CR 614.1a).
     HalfDown,
+}
+
+impl DamageChange {
+    /// The change as a [`DamageHow`], `None` for a prevention of all or of a fixed amount.
+    pub(crate) fn how(self) -> Option<DamageHow> {
+        Some(match self {
+            Self::Times(n) => DamageHow::Times(n),
+            Self::Plus(n) => DamageHow::Plus(n),
+            Self::Minus(n) => DamageHow::Minus(n),
+            Self::HalfDown => DamageHow::HalfDown,
+            Self::PreventAllBut(n) => DamageHow::PreventAllBut(n),
+            Self::HalfUp => DamageHow::PreventHalfUp,
+            Self::PreventAll | Self::PreventUpTo(_) => return None,
+        })
+    }
+}
+
+/// What the `EventChange` `change` does to the damage, for a printed replacement and
+/// for one an effect makes (CR 614.1a, 615.1).
+pub(crate) fn damage_change(change: &Value) -> Option<DamageChange> {
+    if prevents_all(change) {
+        return Some(DamageChange::PreventAll);
+    }
+    if let Some(n) = prevents_all_but(change) {
+        return Some(DamageChange::PreventAllBut(n));
+    }
+    if let Some(n) = prevents_up_to(change) {
+        if is_half_up(n) {
+            return Some(DamageChange::HalfUp);
+        }
+        let n = (kind(n) == Some("Constant")).then(|| args(n).int())??;
+        return u8::try_from(n)
+            .ok()
+            .filter(|n| *n >= 1)
+            .map(DamageChange::PreventUpTo);
+    }
+    let set = change.get("SetAmount")?;
+    add_constant(set)
+        .map(DamageChange::Plus)
+        .or_else(|| super::replace_less::damage(set))
+        .or_else(|| times_constant(set).map(DamageChange::Times))
 }
 
 /// Whether `n`, what a prevention takes "up to", is half the event's amount
@@ -664,23 +709,13 @@ pub(crate) fn damage_any(d: &Value, change: DamageChange) -> Option<Repl> {
             })
         }
         // The other multipliers, additions and halvings (#2726, #7307).
-        _ => {
-            let how = match change {
-                DamageChange::Times(n) => DamageHow::Times(n),
-                DamageChange::Plus(n) => DamageHow::Plus(n),
-                DamageChange::Minus(n) => DamageHow::Minus(n),
-                DamageChange::HalfDown => DamageHow::HalfDown,
-                DamageChange::PreventAllBut(n) => DamageHow::PreventAllBut(n),
-                _ => DamageHow::PreventHalfUp,
-            };
-            Some(Repl::DamageEdit(Box::new(DamageEdit {
-                sources,
-                objects,
-                players,
-                kind: dk,
-                how,
-            })))
-        }
+        _ => Some(Repl::DamageEdit(Box::new(DamageEdit {
+            sources,
+            objects,
+            players,
+            kind: dk,
+            how: change.how()?,
+        }))),
     }
 }
 
@@ -691,28 +726,13 @@ fn redirect_damage(d: &Value, x: &Value) -> Option<Repl> {
         return None;
     };
     let r = change(one)?.get("RedirectDamage")?;
-    if !r.obj().is_some_and(|m| m.len() == 2)
-        || field(r, "amount").str() != Some("All")
+    if field(r, "amount").str() != Some("All")
         || field(d, "grouping").str() != Some("SourceRecipient")
         || field(d, "subject").str() != Some("Recipient")
     {
         return None;
     }
-    let to = field(r, "recipients");
-    let one = (kind(args(to)) == Some("One")).then(|| args(args(to)))?;
-    let to = match (kind(to), kind(one)) {
-        (Some("Objects"), Some("Source")) => gx_ir::shield::RedirectTo::Source,
-        (Some("Objects"), Some("AttachedTo")) if kind(args(one)) == Some("Source") => {
-            gx_ir::shield::RedirectTo::AttachedHost
-        }
-        (Some("Players"), Some("AbilityController")) => gx_ir::shield::RedirectTo::Controller,
-        (Some("Players"), Some("ControllerOf"))
-            if kind(args(one)) == Some("Damage") && args(args(one)).str() == Some("Source") =>
-        {
-            gx_ir::shield::RedirectTo::SourceController
-        }
-        _ => return None,
-    };
+    let to = redirect_to(field(r, "recipients"))?;
     let dk = damage_class(d)?;
     let sources = damage_sources(d)?;
     let (objects, players) = damage_recipients(field(d, "recipients"))?;
@@ -722,6 +742,25 @@ fn redirect_damage(d: &Value, x: &Value) -> Option<Repl> {
         players,
         kind: dk,
         to,
+    })
+}
+
+/// The one object or player the damage is dealt to instead, by the words both a printed
+/// redirect and one an effect makes use (CR 614.9); `None` for what an effect names.
+pub(super) fn redirect_to(to: &Value) -> Option<RedirectTo> {
+    let one = (kind(args(to)) == Some("One")).then(|| args(args(to)))?;
+    Some(match (kind(to), kind(one)) {
+        (Some("Objects"), Some("Source")) => RedirectTo::Source,
+        (Some("Objects"), Some("AttachedTo")) if kind(args(one)) == Some("Source") => {
+            RedirectTo::AttachedHost
+        }
+        (Some("Players"), Some("AbilityController")) => RedirectTo::Controller,
+        (Some("Players"), Some("ControllerOf"))
+            if kind(args(one)) == Some("Damage") && args(args(one)).str() == Some("Source") =>
+        {
+            RedirectTo::SourceController
+        }
+        _ => return None,
     })
 }
 

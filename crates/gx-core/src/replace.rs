@@ -577,7 +577,11 @@ pub fn apply_entry<G: EmitStore + Source + ?Sized>(
             }
             bit
         }
-        _ => apply_other(g, ch, rows, at, &e)?,
+        _ => {
+            let bit = apply_other(g, ch, rows, at, &e)?;
+            shield::end_once(g, rows, at, &e)?;
+            bit
+        }
     };
     // CR 614.6: a replacement matching destruction itself ("would be destroyed,
     // exile it instead", `qual::DESTROYED`) replaces destruction away, so a

@@ -163,7 +163,18 @@ fn fewer_than_a_count_lowers() {
     );
     refused(&compare(&cards("Hand", CREATURE), "LessOrEqual", 1));
     refused(&compare(&cards("Exile", any), "LessOrEqual", 1));
-    refused(&format!(r#"{{"kind":"Not","args":{YOUR_TURN}}}"#));
+    // CR 102.1, 800.4: not "an opponent is the active player", so it refuses, alone or joined.
+    let theirs = format!(r#"{{"kind":"Not","args":{YOUR_TURN}}}"#);
+    refused(&theirs);
+    refused(&format!(r#"{{"kind":"AllOf","args":[{theirs},{}]}}"#, controls(LAND, 1)));
+    // CR 800.4j: the card data's own wording of it is refused by its own name; "an opponent's turn" stays.
+    let active = |who: &str| {
+        lower(&format!(
+            r#"{{"kind":"ExistsPlayer","args":{{"binding":0,"players":{{"kind":"{who}","args":{{"kind":"AbilityController"}}}},"condition":{{"kind":"PlayerIsActive","args":{{"kind":"Bound","args":0}}}}}}}}"#
+        ))
+    };
+    assert_eq!(active("OthersThan").err().as_deref(), Some("engine:not your turn without an active player"));
+    assert!(active("OpponentsOf").is_ok());
 }
 
 /// CR 602.5b: "during your turn and only if a card left your graveyard this

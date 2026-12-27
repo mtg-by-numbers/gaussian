@@ -1,0 +1,47 @@
+# A power-up ability costs less by its permanent's own mana cost on the turn that permanent
+# entered (CR 702.193a), type by type (702.193b). Four seats. p1 has a real creature (Oracle id
+# 556f127f-6131-4171-b1ed-11420c21d345) that costs {G} and has a power-up ability for {3}{G}, and
+# casts a second one. Three colourless mana are left, which pay for the new one's ability, {3}
+# without its green, and not for that of the one that was there before the turn.
+scenario a-real-power-up-costs-less-the-turn-its-creature-entered
+cites 702.193 702.193a 702.193b
+source cr-rule 702.193a
+seats 4
+format commander
+tag keyword activate cost oracle multiplayer
+def "Stand-in Coil" oracle 556f127f-6131-4171-b1ed-11420c21d345
+
+[setup]
+card p1 battlefield "Stand-in Coil" as @old
+card p1 hand "Stand-in Coil" as @new
+mana p1 {G}{3}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @new
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @new battlefield
+pool p1 3
+offered activate @new
+not-offered activate @old
+
+[actions]
+p1 activate @new
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @new +1/+1 2
+pool p1 0

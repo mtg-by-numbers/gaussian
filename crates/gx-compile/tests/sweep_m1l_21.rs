@@ -116,13 +116,14 @@ fn a_counted_entry_compiles() {
     assert!(e.any());
 }
 
-/// Another zone, or another player's graveyard, keeps a refusal by name.
+/// Every graveyard and hand is counted (CR 122.6, 614.12); exile, where a card
+/// may be face down, and the library keep a refusal by name.
 #[test]
 fn a_count_of_another_zone_refuses() {
     for (zone, players) in [
-        (Zone::Hand, Some(PlayerSet::One(PlayerRef::You))),
-        (Zone::Graveyard, Some(PlayerSet::Opponents(PlayerRef::You))),
-        (Zone::Graveyard, None),
+        (Zone::Exile, None),
+        (Zone::Exile, Some(PlayerSet::One(PlayerRef::You))),
+        (Zone::Library, Some(PlayerSet::One(PlayerRef::You))),
     ] {
         let set = ObjSet::Zone {
             zone,

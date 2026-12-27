@@ -1,0 +1,61 @@
+# Four seats. A real 3/4 (Oracle id 0f5a3a09-2f07-4774-9e0f-e99d9a444166) adds a
+# combat phase as it attacks p3 beside a 1/2 with double strike: p3 is dealt 1
+# in the first combat damage step and 3 and 1 in the second, 5 in this combat
+# (CR 510.4, 702.4b). In the added combat the same two attack p4, which again
+# has two combat damage steps.
+scenario a-double-striker-strikes-twice-in-each-combat-when-a-combat-is-added
+cites 702.4b 500.8
+source cr-rule 702.4b
+seats 4
+format commander
+tag combat keyword trigger oracle multiplayer
+def "Twin-Wave Wing" oracle 0f5a3a09-2f07-4774-9e0f-e99d9a444166
+def "Twin Fang" oracle 377e4dad-866b-4e02-8c10-072bf7f000be
+
+[setup]
+card p1 battlefield "Twin-Wave Wing" as @wing
+card p1 battlefield "Twin Fang" as @fang
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @wing p3
+p1 attack @fang p3
+p1 pass-to p1 end-combat
+
+[expect]
+life p3 35
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @wing p4
+p1 attack @fang p4
+p1 pass-to p1 end-combat
+
+[expect]
+life p3 35
+life p4 35
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main2

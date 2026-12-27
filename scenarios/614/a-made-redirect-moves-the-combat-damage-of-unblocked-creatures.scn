@@ -1,0 +1,35 @@
+# A real creature's ability (Oracle id 8137e765-4df9-469f-a527-dee91d58fb7e): the combat damage
+# unblocked creatures would deal to its controller this turn is dealt to that creature (CR 614.9).
+# Other damage by an unblocked creature is not combat damage and stays.
+scenario a-made-redirect-moves-the-combat-damage-of-unblocked-creatures
+cites 614.9
+source cr-rule 614.9
+seats 2
+format duel
+tag replace damage oracle combat activate
+def "Tower Guard" oracle 8137e765-4df9-469f-a527-dee91d58fb7e
+def "Small Ox" oracle 18710b5e-5403-48cd-9541-8154ba0a0b30
+
+[setup]
+card p1 battlefield "Tower Guard" as @guard
+card p2 battlefield "Small Ox" as @a
+turn p2 main1
+priority p2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+
+[actions]
+p2 pass
+p1 activate @guard
+p1 pass
+p2 pass
+p2 op DEAL_DAMAGE @a p1 2
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack @a p1
+p2 pass-to p2 main2
+
+[expect]
+life p1 18
+damage @guard 1

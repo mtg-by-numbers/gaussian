@@ -1,0 +1,76 @@
+# Four seats. A real 3/4 (Oracle id 0f5a3a09-2f07-4774-9e0f-e99d9a444166) adds a
+# combat phase as it attacks p3, and a 3/3 attacks p2, whose 2/1 with first
+# strike blocks it. The blocker makes two combat damage steps (CR 510.4): the
+# attackers deal their damage in the second one of this combat. Nobody attacks
+# in the added combat, so no damage is dealt there.
+scenario a-first-strike-blocker-keeps-the-regular-damage-step-when-a-combat-is-added
+cites 510.4 500.8
+source cr-rule 510.4
+seats 4
+format commander
+tag combat keyword trigger oracle multiplayer
+def "Twin-Wave Wing" oracle 0f5a3a09-2f07-4774-9e0f-e99d9a444166
+def "Pike Scout" oracle ef2a24f5-ce5e-4054-843a-2cae0c66318a
+def "Ash Bear" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Twin-Wave Wing" as @wing
+card p1 battlefield "Ash Bear" as @bear
+card p2 battlefield "Pike Scout" as @pike
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @wing p3
+p1 attack @bear p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @pike @bear
+p1 pass-to p1 damage
+
+[expect]
+damage @bear 2
+life p3 40
+
+[actions]
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 40
+life p3 37
+zone @pike graveyard
+damage @bear 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main2
+life p3 37

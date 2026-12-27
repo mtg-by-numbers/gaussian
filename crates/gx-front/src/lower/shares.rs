@@ -49,18 +49,6 @@ pub(super) fn filter(k: &str, a: &Value) -> Result<Filter, Refusal> {
     }
 }
 
-/// Whether `a` (a `Shares`'s arguments) compares creature types with the source's
-/// current-or-last-known host (CR 205.3m, 608.2h).
-pub(super) fn on_host_types(a: &Value) -> bool {
-    let w = a.get("with").unwrap_or(&Value::Null);
-    a.get("property").and_then(Value::str) == Some("CreatureTypes")
-        && w.get("kind").and_then(Value::str) == Some("AttachedToCurrentOrLastKnown")
-        && w.get("args")
-            .and_then(|x| x.get("kind"))
-            .and_then(Value::str)
-            == Some("Source")
-}
-
 /// "Shares a colour with the most common colour among all permanents" (`SharesMostCommonColor`) or
 /// "with a creature you control" (`SharesColorWithAny`; CR 105.1, 105.2, 109.4): `a` holds the set,
 /// which must be exactly that; any other set is a shape refusal.

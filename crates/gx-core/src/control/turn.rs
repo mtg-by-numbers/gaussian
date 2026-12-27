@@ -10,12 +10,14 @@
 //! left it pops itself and `Game` pushes the next turn.
 //!
 //! **Plan walk.** The base list is [`step::BASE`] (CR 500.1). Each
-//! inserted entry (`AddStep`, CR 500.8 to 500.10) hangs off one plan node:
-//! the newest older entry whose run completes the id it follows, else the
-//! base plan ([`parent`]). After a node completes (a base step, an inserted
-//! step, a step of an inserted phase, or an inserted phase as a whole) the
-//! entries hanging off it run, newest first, each followed by its own, and
-//! then the walk goes back up; an entry with [`step::PHASE`] set runs every
+//! inserted entry (`AddStep`, CR 500.8 to 500.10) runs after the next node
+//! that completes the id it follows: an effect adds it after the step or
+//! phase that is running, so that is the one, whatever other entries wait or
+//! are over. Only the second entry of a pair ("a combat phase, then a main
+//! phase") waits for the first ([`mate`]). After a node completes (a base
+//! step, an inserted step, a step of an inserted phase, or an inserted phase
+//! as a whole) the entries that follow it run, newest first, each followed by
+//! its own, and then the walk goes back up; an entry with [`step::PHASE`] set runs every
 //! step of that phase. The active seat's skip bits (500.11) drop its next
 //! untap, upkeep or draw step or combat phase, base or inserted, or its next
 //! turn, and clear as they are used; a skipped or dropped step leaves the
@@ -86,10 +88,6 @@ pub const ENTRY: u8 = 0x40;
 pub const PSTEP: u8 = 0x80;
 /// The step nibble of a phase entry begun with no step run.
 pub const BEGUN: u8 = 0x0E;
-/// The owner of a plan node that is the base plan, not an inserted entry.
-const OWNER_BASE: u8 = 0xFF;
-/// No owner (nothing completed yet).
-const OWNER_NONE: u8 = 0xFE;
 
 /// Where the walk is (the frame's `pc` and reserve bytes).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -143,58 +141,61 @@ fn n_ins(p: &Plan) -> u8 {
     p.n_ins.min(8)
 }
 
-/// Whether running entry `j` completes id `x`: a step entry its step; a
-/// phase entry its phase and each step of it.
-fn covers(p: &Plan, j: u8, x: u8) -> bool {
-    let id = ins(p, j).0;
-    if id & PHASE == 0 || x & PHASE != 0 {
-        return id == x;
-    }
-    x <= id::CLEANUP && step::phase_of(x) == id & !PHASE
+/// The entry that entry `e` was added together with and follows (CR 500.8):
+/// the one just before it, when `e` follows that one's id and is of another
+/// kind, as the main phase of a "combat, then main" pair follows its own
+/// combat. An entry of the kind it follows ("another combat after this one", a
+/// second combat damage step) has none: it follows the one that is running.
+fn mate(p: &Plan, e: u8) -> Option<u8> {
+    let m = e.checked_sub(1)?;
+    let (id, after) = ins(p, e);
+    (id != after && ins(p, m).0 == after).then_some(m)
 }
 
-/// The plan node entry `e` hangs off (CR 500.8, 500.9): the newest older
-/// entry whose run completes the id `e` follows, else the base plan. So the
-/// main phase of a "combat, then main" pair follows its own combat, never
-/// another pair's.
-pub fn parent(p: &Plan, e: u8) -> u8 {
-    let after = ins(p, e).1;
-    (0..e)
-        .rev()
-        .find(|&j| covers(p, j, after))
-        .unwrap_or(OWNER_BASE)
+/// Entry `e` and the entries that wait for it alone, a bit each: what goes
+/// when `e` does not happen (CR 500.11).
+fn with_mates(p: &Plan, e: u8) -> u8 {
+    let next = (e + 1..n_ins(p)).take_while(|&k| mate(p, k).is_some());
+    next.fold(1 << e, |m, k| m | 1 << k)
 }
 
-/// The owner whose children follow node `last`, and the ids `last`
-/// completes (a step, then its phase when the step closes it).
-fn node(last: u8, p: &Plan) -> (u8, [u8; 2]) {
+/// The ids node `last` completes: a step, then its phase when a base step
+/// closes it.
+fn node(last: u8, p: &Plan) -> [u8; 2] {
     const NONE: u8 = LAST_NONE;
     if last == LAST_NONE {
-        return (OWNER_NONE, [NONE; 2]);
+        return [NONE; 2];
     }
     if last & PSTEP != 0 {
         let s = last & 0x0f;
-        let ids = if s == BEGUN { NONE } else { s };
-        return ((last >> 4) & 7, [ids, NONE]);
+        return [if s == BEGUN { NONE } else { s }, NONE];
     }
     if last & ENTRY != 0 {
-        let e = last & 7;
-        return (e, [ins(p, e).0, NONE]);
+        return [ins(p, last & 7).0, NONE];
     }
     let ph = step::phase_of(last);
     let closes = steps_of(ph).1 == last;
-    (OWNER_BASE, [last, if closes { PHASE | ph } else { NONE }])
+    [last, if closes { PHASE | ph } else { NONE }]
 }
 
-/// The next inserted entry to run right after node `pos.last`: one not yet
-/// taken that hangs off it, newest first (CR 500.8, 500.9), the entries
-/// after the step before those after its phase.
+/// The next inserted entry to run right after node `pos.last`: the newest
+/// one not yet taken that follows an id the node completes (CR 500.8, 500.9)
+/// and does not wait for its [`mate`]; the entries after the step before
+/// those after its phase. An entry is added while what it follows runs, so
+/// the first node to complete that id is that one.
 pub fn child(pos: &Pos, p: &Plan) -> Option<u8> {
-    let (owner, ids) = node(pos.last, p);
-    for want in ids.into_iter().filter(|&w| w != LAST_NONE) {
+    let left = |e: u8| pos.done & (1 << e) == 0;
+    // Engine point (CR 510.4, 500.8): wrong, an entry added while an older
+    // added phase waits runs in that phase, not in the one that is running.
+    let waits = |e: u8| {
+        mate(p, e).is_some_and(left)
+            || gx_state::mutant::on("added-step-joins-the-waiting-phase")
+                && (0..e).any(|j| left(j) && ins(p, j).0 & PHASE != 0)
+    };
+    for want in node(pos.last, p).into_iter().filter(|&w| w != LAST_NONE) {
         let hit = (0..n_ins(p))
             .rev()
-            .find(|&e| pos.done & (1 << e) == 0 && ins(p, e).1 == want && parent(p, e) == owner);
+            .find(|&e| left(e) && ins(p, e).1 == want && !waits(e));
         if hit.is_some() {
             return hit;
         }
@@ -202,23 +203,31 @@ pub fn child(pos: &Pos, p: &Plan) -> Option<u8> {
     None
 }
 
-/// The node to return to once entry `e` and everything after it has run:
-/// the step it hung off inside a phase entry in progress, that phase entry,
-/// or the last base step run.
+/// The node to return to once entry `e` and everything after it has run: the
+/// step the turn stands at (of the phase entry in progress, or the last base
+/// step run) when it completes the id `e` follows, else the newest older
+/// entry of that id that ran.
 fn up(pos: &Pos, p: &Plan, e: u8) -> u8 {
-    match parent(p, e) {
-        OWNER_BASE => pos
-            .base
-            .checked_sub(1)
-            .and_then(|i| BASE.get(i as usize).copied())
-            .unwrap_or(LAST_NONE),
-        j if pos.prog >> 4 == j + 1 => {
+    let after = ins(p, e).1;
+    let at = match (pos.prog >> 4).checked_sub(1) {
+        Some(j) => {
             let first = steps_of(ins(p, j).0 & !PHASE).0;
             let off = (pos.prog & 0x0f).saturating_sub(1);
             PSTEP | j << 4 | (first + off)
         }
-        j => ENTRY | j,
+        None => pos
+            .base
+            .checked_sub(1)
+            .and_then(|i| BASE.get(i as usize).copied())
+            .unwrap_or(LAST_NONE),
+    };
+    if node(at, p).contains(&after) {
+        return at;
     }
+    (0..e)
+        .rev()
+        .find(|&k| pos.done & (1 << k) != 0 && ins(p, k).0 == after)
+        .map_or(at, |k| ENTRY | k)
 }
 
 /// Whether step `s` is dropped without a skip bit: 508.8 (no attackers) and
@@ -284,24 +293,29 @@ fn phase_step(pos: &mut Pos, p: &Plan) -> Option<Next> {
 }
 
 /// Takes inserted entry `e`: a step is pushed, a phase begins, a skipped or
-/// dropped entry is passed over with the walk's position unchanged
-/// (CR 500.11: as though it did not exist; 508.8).
+/// dropped entry is passed over with the walk's position unchanged, and the
+/// entries that wait for it alone go with it (CR 500.11: as though it did not
+/// exist; 508.8).
 fn take(pos: &mut Pos, p: &Plan, e: u8) -> Option<Next> {
     pos.done |= 1 << e;
     let entry = ins(p, e).0;
     if let Some(bit) = skip_bit(entry, p) {
+        pos.done |= with_mates(p, e);
         return Some(Next::Skip(bit));
     }
     if entry & PHASE != 0 {
-        // A phase hung off a step of a phase in progress is not run (one
+        // A phase that follows a step of a phase in progress is not run (one
         // phase in progress at a time; handoff).
         if pos.prog == 0 {
             pos.prog = (e + 1) << 4;
             pos.last = PSTEP | e << 4 | BEGUN;
+        } else {
+            pos.done |= with_mates(p, e);
         }
         return None;
     }
     if matches!(entry, id::BLOCKERS | id::DAMAGE) && !p.attackers {
+        pos.done |= with_mates(p, e);
         return None;
     }
     pos.last = ENTRY | e;
@@ -336,8 +350,8 @@ fn base_step(pos: &mut Pos, p: &Plan) -> Option<Next> {
 
 /// One move of the plan walk (pure: reads `p`, advances `pos`). After each
 /// node (a base step, an inserted step, a step of an inserted phase, an
-/// inserted phase as a whole) the entries hanging off it run, newest first,
-/// each followed by its own; then the walk returns to the node's owner.
+/// inserted phase as a whole) the entries that follow it run, newest first,
+/// each followed by its own; then the walk returns to that node ([`up`]).
 pub fn plan_next(pos: &mut Pos, p: &Plan) -> Next {
     plan_next_prev(pos, p).0
 }
@@ -366,7 +380,7 @@ fn plan_next_prev(pos: &mut Pos, p: &Plan) -> (Next, u8) {
 
 /// A step the `Turn` frame on top pushed did not happen (CR 614.10a): the
 /// position's last completed node goes back to `prev`, the node before it,
-/// so nothing hanging off the skipped step runs (500.11). A `Step` frame
+/// so nothing that follows the skipped step runs (500.11). A `Step` frame
 /// with another frame below (a host's) changes nothing.
 pub fn step_skipped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,

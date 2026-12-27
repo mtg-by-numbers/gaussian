@@ -20,7 +20,7 @@ use crate::filter::{Refusal, Subtypes};
 use crate::statics::Op;
 use gx_ir::ability::Ability;
 use gx_ir::change::Change;
-use gx_ir::effect::Effect;
+use gx_ir::effect::Body;
 use gx_prog::spell::MAX_TRIGGERS;
 
 /// Maximum granted static abilities compiled onto one face.
@@ -219,18 +219,9 @@ pub(crate) fn grant_all(
     if let Ability::Static(s) = a {
         return grant_static(s, st, list);
     }
-    let body = match a {
-        Ability::Triggered { body, .. } | Ability::Activated { body, .. } => body,
-        _ => return Err("engine:granted ability kind".into()),
-    };
-    let nested = crate::walk::all(&body.effects).into_iter().any(|e| {
-        matches!(e, Effect::Continuous(x) if x.changes.iter().any(|c| matches!(c, Change::GrantAbility(_))))
-    });
-    if nested {
-        return Err("engine:granted trigger nested".into());
-    }
     let rows = match a {
         Ability::Activated { cost, limits, body } => {
+            super::parts::act_mode::not_granted(limits)?;
             match super::mana_split(cost, limits, body, st)? {
                 Some(split) => {
                     let base = list
@@ -276,22 +267,45 @@ pub(crate) fn grant_all(
         _ => return Err("engine:granted ability kind".into()),
     };
     let mut ops = Vec::with_capacity(rows.len());
+    let several = rows.len() > 1;
     for (row, body) in rows {
-        let same = |g: &&Granted| core::mem::discriminant(&g.row) == core::mem::discriminant(&row);
-        let k = u8::try_from(list.iter().filter(same).count())
-            .map_err(|_| "engine:granted triggers")?;
-        ops.push(match row {
-            Kind::Activated(_) => Op::GrantActivated(k),
-            Kind::Trigger(_) => Op::GrantTrigger(k),
-            Kind::Static(_) => Op::GrantStatic(k),
-        });
-        list.push(Granted {
-            row,
-            effects: crate::effects::table(&body, st)?,
-            tokens: crate::tokens::body(&body, st)?,
-        });
+        let shared = several || matches!(&row, Kind::Trigger(t) if t.once_with_prev);
+        ops.push(push(row, &body, shared, st, list)?);
     }
     Ok(ops)
+}
+
+/// Appends `row`, whose body is `body`, and returns the op that names it. What the body itself
+/// gives or delays (CR 113.10, 603.7a, 603.12) comes onto the same list first, so an ability
+/// inside a given ability is one more row of the card. A row that shares its use with its
+/// neighbour (`shared`) must stand next to it, so its body may add none.
+fn push(
+    row: Kind,
+    body: &Body,
+    shared: bool,
+    st: &Subtypes,
+    list: &mut Vec<Granted>,
+) -> Result<Op, Refusal> {
+    let was = list.len();
+    let effects = crate::effects::table_with(body, st, list)?;
+    if shared && list.len() != was {
+        return Err("engine:granted trigger nested".into());
+    }
+    let tokens = crate::tokens::body(body, st)?;
+    let same = |g: &&Granted| core::mem::discriminant(&g.row) == core::mem::discriminant(&row);
+    let k =
+        u8::try_from(list.iter().filter(same).count()).map_err(|_| "engine:granted triggers")?;
+    let op = match row {
+        Kind::Activated(_) => Op::GrantActivated(k),
+        Kind::Trigger(_) => Op::GrantTrigger(k),
+        Kind::Static(_) => Op::GrantStatic(k),
+    };
+    list.push(Granted {
+        row,
+        effects,
+        tokens,
+    });
+    Ok(op)
 }
 
 /// [`grant_all`] of an ability that is one row: its one op.
@@ -324,18 +338,10 @@ pub(crate) fn compile_held(
     };
     paid::none(body)?;
     let row = Kind::Trigger(Box::new(trigger_row_with(event, body, st, (true, None))?));
-    let k = u8::try_from(
-        list.iter()
-            .filter(|g| matches!(g.row, Kind::Trigger(_)))
-            .count(),
-    )
-    .map_err(|_| "engine:granted triggers")?;
-    list.push(Granted {
-        row,
-        effects: crate::effects::table(body, st)?,
-        tokens: crate::tokens::body(body, st)?,
-    });
-    Ok(k)
+    match push(row, body, false, st, list)? {
+        Op::GrantTrigger(k) => Ok(k),
+        _ => Err("engine:granted ability kind".into()),
+    }
 }
 
 /// Whether an effect table holds no part.

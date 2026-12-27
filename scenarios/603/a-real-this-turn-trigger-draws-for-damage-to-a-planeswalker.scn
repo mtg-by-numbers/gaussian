@@ -1,0 +1,49 @@
+# Four seats. A real instant (Oracle id cf8a0782-f545-445e-abac-d9063dad696b) chooses a
+# creature p1 controls; whenever that creature deals combat damage to a player or planeswalker
+# this turn, p1 draws that many cards. The trigger follows the creature, the source of the
+# damage, whatever is damaged (CR 603.7c, 510.2): the chosen 2/2 attacks a planeswalker and p1
+# draws two; the 2/2 beside it that the spell did not choose draws nothing.
+scenario a-real-this-turn-trigger-draws-for-damage-to-a-planeswalker
+cites 603.7c
+source cr-rule 603.7c
+seats 4
+format commander
+tag trigger combat draw oracle multiplayer
+def "Stand-in Insight" oracle cf8a0782-f545-445e-abac-d9063dad696b
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Blue Mage" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p1 hand "Stand-in Insight" as @insight
+card p1 battlefield "Plain Cub" as @cub
+card p1 battlefield "Plain Cub" as @pup
+card p2 battlefield "Blue Mage" as @mage counter loyalty 6
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {2}{G}
+turn p1 begin-combat
+
+[actions]
+p1 cast @insight target @cub
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @cub @mage
+p1 attack @pup @mage
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 main2
+
+[expect]
+counter @mage loyalty 2
+life p2 40
+count p1 hand 2

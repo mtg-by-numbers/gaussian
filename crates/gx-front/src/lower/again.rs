@@ -8,18 +8,15 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::ability::trigger_event;
-use super::filter::filter;
-use super::{Refusal, args, kind, null, shape};
+use super::filter::{filter, refuse};
+use super::{Refusal, null, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::again::TriggersAgain;
+use gx_ir::filter::Filter;
 
 /// The parser kinds this family lowers.
-pub const KINDS: &[&str] = &[
-    "Ability::TriggerRule",
-    "ObjectFilter::AbilityOf",
-    "TriggerRule::TriggersAgain",
-];
+pub const KINDS: &[&str] = &["Ability::TriggerRule", "TriggerRule::TriggersAgain"];
 
 /// The version of this family's lowering, in the lowered-faces cache key.
 pub const VERSION: &str = "again/2";
@@ -33,10 +30,9 @@ pub(super) fn ability(x: &Value) -> Result<Ability, Refusal> {
     let a = x
         .get("abilities")
         .ok_or_else(|| shape("trigger rule abilities"))?;
-    if kind(a) != Some("AbilityOf") {
-        return Err(format!("ObjectFilter::{}", kind(a).unwrap_or("?")));
-    }
-    let sources = filter(args(a))?;
+    let Filter::AbilityOf(sources) = filter(a)? else {
+        return refuse("ObjectFilter", a);
+    };
     let cause = match x.get("cause") {
         // Engine point (CR 603.2d): the cause is not read.
         _ if crate::toggle::on("extra-trigger-cause-dropped") => None,
@@ -46,7 +42,7 @@ pub(super) fn ability(x: &Value) -> Result<Ability, Refusal> {
     };
     Ok(Ability::TriggersAgain(Box::new(TriggersAgain {
         cause,
-        sources,
+        sources: *sources,
         condition: None,
     })))
 }

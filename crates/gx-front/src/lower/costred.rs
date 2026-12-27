@@ -30,7 +30,7 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::casting::amount::{less, mana_of};
-use super::filter::{and, colour, filter, player_set, set};
+use super::filter::{colour, filter, player_set, set};
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
@@ -161,40 +161,16 @@ fn who(affected: &Value) -> Result<Who, Refusal> {
     }
 }
 
-/// The battlefield objects `s` names as a filter, for a spell target (CR 115.1, 110.1).
-fn battlefield_set(s: &Value) -> Result<Filter, Refusal> {
-    match set(s)? {
-        ObjSet::Zone {
-            zone: Zone::Battlefield,
-            players: None,
-            filter,
-        } => Ok(and(Filter::Zone(Zone::Battlefield), filter)),
-        _ => Err(shape("spell targets set")),
-    }
-}
-
-/// The set of a `TargetsAny(Objects(set))` spell filter, `None` for any other filter.
-fn targets_set(v: &Value) -> Option<&Value> {
-    (kind(v) == Some("TargetsAny") && kind(args(v)) == Some("Objects")).then(|| args(args(v)))
-}
-
-/// Whether `set` is "this" (`One(Source)`), the grantee of a granted ability (CR 113.10b).
-fn is_this(set: &Value) -> bool {
-    kind(set) == Some("One") && kind(args(set)) == Some("Source")
-}
-
-/// The spell filter of a `SpellCost` rule: `TargetsAny` over "this", the grantee, when
-/// the rule is `granted` (CR 113.10), over its own battlefield set otherwise.
+/// The spell filter of a `SpellCost` rule. Spells that target "this" are the grantee's, so
+/// only a `granted` rule reads them, and it reads nothing else (CR 113.10b).
 fn spells_of(v: &Value, granted: bool) -> Result<Filter, Refusal> {
-    let Some(s) = targets_set(v) else {
-        return filter(v);
+    let f = filter(v)?;
+    let this = Filter::SameObject(ObjRef::Source);
+    let ok = match &f {
+        Filter::HasTargetMatching(t) => (**t == this) == granted,
+        _ => !granted,
     };
-    let f = match granted {
-        true if is_this(s) => Filter::SameObject(ObjRef::Source),
-        true => return Err(shape("spell targets set")),
-        false => battlefield_set(s)?,
-    };
-    Ok(Filter::HasTargetMatching(Box::new(f)))
+    ok.then_some(f).ok_or_else(|| shape("spell targets set"))
 }
 
 fn lower(rule: &Value, affected: &Value) -> Result<Ability, Refusal> {
@@ -374,7 +350,10 @@ fn granted_targeting(x: &Value) -> Option<Result<Ability, Refusal>> {
         return None;
     };
     let rule = spell_cost(rule)?;
-    targets_set(rule.get("spells")?)?;
+    let spells = rule.get("spells")?;
+    if kind(spells) != Some("TargetsAny") || kind(args(spells)) != Some("Objects") {
+        return None;
+    }
     let affected = inner.get("affected")?.get("Players")?;
     Some((|| {
         super::statics::check_keys(x, &["kind", "affected", "changes"])?;
@@ -382,33 +361,24 @@ fn granted_targeting(x: &Value) -> Option<Result<Ability, Refusal>> {
         if kind(inner) != Some("Ordinary") {
             return Err(shape("cost granted static"));
         }
-        battlefield_set(objs)?;
+        let scope = set(objs)?;
+        if !matches!(
+            &scope,
+            ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                ..
+            }
+        ) {
+            return Err(shape("spell targets set"));
+        }
         let given = lower_with(rule, affected, true)?;
         Ok(Ability::Static(StaticAbility {
-            scope: Scope::Objects(set(objs)?),
+            scope: Scope::Objects(scope),
             changes: vec![Change::GrantAbility(Box::new(given))],
             cond: None,
         }))
     })())
-}
-
-/// Whether every `TargetsAny` of ability `a` is the spell filter of a cost rule this
-/// family lowers (the census's exemption for `ObjectFilter::TargetsAny`).
-pub fn exempt(a: &Value, k: &str) -> bool {
-    fn walk(v: &Value, n: &mut [u32; 2]) {
-        if let Some(items) = v.arr() {
-            items.iter().for_each(|x| walk(x, n));
-        }
-        let Some(members) = v.obj() else { return };
-        n[0] += u32::from(kind(v) == Some("TargetsAny"));
-        if let Some(sp) = v.get("SpellCost").and_then(|r| r.get("spells")) {
-            n[1] += u32::from(targets_set(sp).is_some());
-        }
-        members.iter().for_each(|(_, x)| walk(x, n));
-    }
-    let mut n = [0; 2];
-    walk(a, &mut n);
-    k == "ObjectFilter::TargetsAny" && n[0] > 0 && n[0] == n[1]
 }
 
 /// The ability a `Static` ability's arguments `x` lower to when it changes

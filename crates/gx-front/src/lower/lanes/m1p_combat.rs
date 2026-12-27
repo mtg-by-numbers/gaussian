@@ -6,6 +6,9 @@
 //! `Keyword { action: AdditionalPhase { phases: Combat }, actor:
 //! One(AbilityController) }` (an additional combat phase after this phase)
 //! lowers to [`Effect::AddCombatAfterThis`] (CR 500.8, 506.1).
+//! The release writes this kind only for "there is an additional combat phase",
+//! which adds it in any player's turn. "You get" one (CR 500.10a) is the other
+//! kind, `Operation::AddPhases`, which refuses by that name.
 //! Any other actor refuses `shape:additional phase actor`; any other phase
 //! list keeps its `AddedPhases::<name>` refusal.
 //!
@@ -22,7 +25,7 @@
 //! when opponents' attackers are not all yours, or planeswalkers are defenders
 //! too: grouped by the player who defends them). A set `by` other than "you"
 //! or an `including` keeps the `BatchPer::Defender` refusal.
-//! A batch whose `by` is set is `m1_z14`'s; a count, another `per`, an
+//! A batch whose `by` is set is `ability::event`'s; a count, another `per`, an
 //! `including` or another defender set keeps today's refusal.
 
 use super::Hooks;
@@ -72,7 +75,7 @@ fn batch_min(count: &Value) -> Option<u8> {
 }
 
 /// Uncounted `Batch { per: "Defender" }` attacking you [or a planeswalker you control] (CR 508.3b).
-pub(super) fn single_defender_batch(b: &Value) -> Option<bool> {
+pub(crate) fn single_defender_batch(b: &Value) -> Option<bool> {
     if at(b, "per").str() != Some("Defender")
         || !at(b, "count").is_null()
         || !at(b, "including").is_null()
@@ -324,7 +327,7 @@ fn plain_attack(a: &Value) -> bool {
 }
 
 /// Whether `b` is the per-player attack batch [`attacks_player`] lowers.
-pub(super) fn per_player(b: &Value) -> bool {
+pub(crate) fn per_player(b: &Value) -> bool {
     let Some(a) = at(b, "event").get("Attack") else {
         return false;
     };

@@ -107,7 +107,7 @@ fn of_target_spell(x: &CreatedShield, t: &Text<'_>) -> Result<Option<CreatedShie
 }
 
 /// Whether every object `f` passes is an instant or a sorcery.
-fn no_permanent(f: &Filter) -> bool {
+pub(super) fn no_permanent(f: &Filter) -> bool {
     match f {
         Filter::Type(CardType::Instant | CardType::Sorcery) => true,
         Filter::AnyOf(parts) => !parts.is_empty() && parts.iter().all(no_permanent),
@@ -140,7 +140,9 @@ pub(super) fn prevent_next(
             SHIELD_REDIRECT_DEST | (u16::from(reg) << SHIELD_PROPS_SHIFT)
         }
         Some(RedirectTo::AttachedHost) => return Err("engine:redirect to the host".into()),
-        Some(RedirectTo::SourceController) => return Err("engine:redirect shield form".into()),
+        Some(RedirectTo::SourceController | RedirectTo::Object(_)) => {
+            return Err("engine:redirect shield form".into());
+        }
     };
     to_each(to, c, t, |o| format!("SHIELD {o}, {n}, #{form}"))
 }

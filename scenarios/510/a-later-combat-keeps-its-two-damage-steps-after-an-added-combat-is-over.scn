@@ -1,0 +1,88 @@
+# Four seats. An artifact adds a combat phase after the first main phase; a
+# first striker and a 3/3 attack p2 in it, and it has two combat damage steps.
+# The turn's own combat comes after it: the same two attack p3, and it has two
+# combat damage steps too (CR 510.4), though the added combat and its second
+# damage step are over.
+scenario a-later-combat-keeps-its-two-damage-steps-after-an-added-combat-is-over
+cites 510.4 500.8
+source cr-rule 510.4
+seats 4
+format commander
+tag combat keyword turn extra multiplayer
+def "Pike Scout" creature 2/1 keywords first-strike
+def "Ash Bear" creature 3/3 keywords vigilance
+# 33154 = the combat phase (0x82) added after the precombat main phase (0x81).
+def "Early Horn" artifact activated {T} "ADD_STEP #33154, ctx.controller; RET"
+
+[setup]
+card p1 battlefield "Early Horn" as @horn
+card p1 battlefield "Pike Scout" as @pike
+card p1 battlefield "Pike Scout" as @pike2
+card p1 battlefield "Ash Bear" as @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @horn
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @pike p2
+p1 attack @bear p2
+p1 pass-to p1 damage
+
+[expect]
+life p2 38
+
+[actions]
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 35
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @pike2 p3
+p1 attack @bear p3
+p1 pass-to p1 damage
+
+[expect]
+life p3 38
+
+[actions]
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 35
+life p3 35
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main2

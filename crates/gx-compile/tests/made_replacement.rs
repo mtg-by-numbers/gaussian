@@ -12,9 +12,12 @@ use gx_ir::card::Card;
 use gx_ir::continuous::Duration;
 use gx_ir::effect::{Body, Effect, Players, Recipient, Target, TargetKind};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
-use gx_ir::shield::{MadeChange, MadeEvent, MadeReplacement, MadeTo, RiderThen};
+use gx_ir::shield::{
+    DamageHow, MadeChange, MadeEvent, MadeReplacement, MadeTo, RedirectTo, RiderThen,
+};
 use gx_ir::value::Value;
 use gx_prog::op::disassemble;
+use gx_prog::repl::permanent;
 
 fn all_damage() -> MadeReplacement {
     MadeReplacement {
@@ -114,7 +117,7 @@ fn what_one_row_cannot_keep_is_refused() {
         ..all_damage()
     };
     let two = MadeReplacement {
-        event: damage(Filter::SameObject(ObjRef::Target(0)), target()),
+        event: damage(Filter::SameObject(ObjRef::Target(1)), target()),
         ..all_damage()
     };
     // CR 609.7b, 615.9: the property a source was chosen for would be checked again.
@@ -131,4 +134,56 @@ fn what_one_row_cannot_keep_is_refused() {
     ] {
         assert_eq!(compile(x).err().as_deref(), Some(why));
     }
+}
+
+/// CR 614.9: the row of a redirect keeps where the damage goes, so whom it was for is a filter
+/// row; the maker and its controller need no place in the row.
+#[test]
+fn a_redirect_keeps_where_the_damage_goes() {
+    let you = MadeTo::Described { objects: None, players: Some(PlayerSet::One(PlayerRef::You)) };
+    let to = |to, dest| MadeReplacement {
+        event: damage(Filter::Type(CardType::Creature), to),
+        change: MadeChange::Redirect(dest),
+        ..all_damage()
+    };
+    let r = compile(to(you.clone(), RedirectTo::Target(0))).expect("compiles");
+    assert!(text(&r).contains("SHIELD r0, #65535, #0"), "{}", text(&r));
+    assert_eq!(r.created[0].routine, permanent::damage_to(permanent::DAMAGE_TO_KEPT));
+    assert_ne!(r.created[0].affected, filter::SELF);
+    let r = compile(to(you, RedirectTo::Source)).expect("compiles");
+    assert!(text(&r).contains("SHIELD #15, #65535, #0"), "{}", text(&r));
+    assert_eq!(r.created[0].routine, permanent::damage_to(permanent::DAMAGE_TO_SOURCE));
+    // The one it was for and the one it goes to are two objects.
+    let two = to(target(), RedirectTo::Object(ObjRef::Target(1)));
+    assert_eq!(compile(two).err().as_deref(), Some("engine:replacement names two objects"));
+    let host = to(target(), RedirectTo::AttachedHost);
+    assert_eq!(compile(host).err().as_deref(), Some("engine:redirect to the host"));
+}
+
+/// CR 614.1a, 615.8: another amount is the static rewrite's own code; the next time only is a
+/// bit of the op, which a prevention of a part of the damage does not have.
+#[test]
+fn an_edit_is_the_code_of_a_printed_one() {
+    let edit = |how, once, amount| {
+        compile(MadeReplacement {
+            event: damage(Filter::SameObject(ObjRef::Target(0)), MadeTo::Described {
+                objects: Some(Filter::Permanent),
+                players: Some(PlayerSet::All),
+            }),
+            change: MadeChange::Edit(how),
+            once,
+            amount,
+            ..all_damage()
+        })
+    };
+    let r = edit(DamageHow::Times(2), true, None).expect("compiles");
+    assert!(text(&r).contains("SHIELD r0, #65535, #1024"), "{}", text(&r));
+    assert_eq!((r.created[0].source, r.created[0].flags), (filter::SELF, 0));
+    assert_eq!(r.created[0].routine, routine::code(routine::MULTIPLY, 2));
+    let r = edit(DamageHow::Plus(2), false, None).expect("compiles");
+    assert_eq!(r.created[0].routine, routine::code(routine::ADD, 2));
+    let why = Some("engine:replacement rewrite of some of the damage");
+    assert_eq!(edit(DamageHow::PreventHalfUp, true, None).err().as_deref(), why);
+    assert_eq!(edit(DamageHow::Times(2), false, Some(Value::Fixed(2))).err().as_deref(), why);
+    assert_eq!(edit(DamageHow::Plus(0), false, None).err().as_deref(), Some("engine:damage changed by 0"));
 }

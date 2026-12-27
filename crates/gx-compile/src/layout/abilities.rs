@@ -331,6 +331,7 @@ pub(super) fn abilities<'a>(
                         return Err("engine:ability count".into());
                     }
                     let mut r = ability_row(cost, limits, b, st, id)?;
+                    parts::act_mode::power_up_of(&r, c.cost.as_ref())?;
                     if split.is_some() && !r.mana {
                         return Err("engine:mana choice outside an ability".into());
                     }

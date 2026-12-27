@@ -11,7 +11,7 @@
 //! payment (`gx-compile::routine::pay`) takes it, and so does a spell's
 //! additional cost paid one way of two ("behold a Goblin or pay {2}",
 //! `gx-compile::routine::m1p_addcost`); a cost to activate compiles to the
-//! behold leg (forecast's reveal, `lanes::forecast`).
+//! behold leg (forecast's reveal, `ability::costs`).
 
 use super::super::{Refusal, args, kind, shape};
 use super::{Answer, Hooks};

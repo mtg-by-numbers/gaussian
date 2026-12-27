@@ -9,7 +9,7 @@
 //! `vanishing`, not here.
 
 use crate::json::Value;
-use crate::lower::lanes::m1_l25::counter_id;
+use crate::lower::counter::counter_id;
 use crate::lower::{Refusal, args, kind, null};
 use crate::toggle;
 use gx_ir::ability::{Ability, Step, TriggerEvent};

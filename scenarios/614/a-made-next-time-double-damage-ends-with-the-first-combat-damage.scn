@@ -1,0 +1,33 @@
+# A real enchantment (Oracle id 39a9323d-dddc-42ac-929d-3f4fa7c87567) flips a coin for an attacker.
+# Won: its next combat damage this turn is doubled, and only that: the damage it is made to
+# deal afterwards is dealt as it is (CR 614.1a, 614.5).
+scenario a-made-next-time-double-damage-ends-with-the-first-combat-damage
+cites 614.1a
+source cr-rule 614.1a
+seats 2
+format duel
+tag replace damage oracle coin combat trigger
+def "Coin Banner" oracle 39a9323d-dddc-42ac-929d-3f4fa7c87567
+def "Twin Ox" oracle 1fa3839a-127e-4740-bd2e-97b18fdddedc
+
+[setup]
+card p1 battlefield "Coin Banner"
+card p1 battlefield "Twin Ox" as @ox
+tape coin heads
+turn p1 begin-combat
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @ox p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass-to p1 main2
+
+[expect]
+tape-empty
+life p2 14

@@ -12,8 +12,8 @@ use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use core::cell::Cell;
 use gx_ir::filter::{
-    CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Supertype, Top,
-    Zone,
+    CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, StackAbility,
+    Supertype, Top, Zone,
 };
 use gx_ir::keyword::Keyword;
 use gx_ir::value::{Cmp, Value as Num};
@@ -357,6 +357,8 @@ pub fn player_set(v: &Value) -> Result<PlayerSet, Refusal> {
             .map(|s| PlayerSet::One(PlayerRef::Target(s)))
             .ok_or_else(|| shape("player targets")),
         Some("Intersection") => opponents_except(args(v)),
+        // CR 102.3: in a free-for-all game a player's team is that player.
+        Some("Matching") if your_team(v) => Ok(PlayerSet::One(PlayerRef::You)),
         Some("Union") => {
             let mut sets = Vec::new();
             player_set_list(v, &mut sets)?;
@@ -367,6 +369,23 @@ pub fn player_set(v: &Value) -> Result<PlayerSet, Refusal> {
         }
         _ => refuse("PlayerSet", v),
     }
+}
+
+/// Whether `v` is "your team": the players on one team with the ability's controller.
+/// Read for free-for-all games only, where each player is a team of one, so the callers take it as
+/// the controller alone. Team games are deferred (D23); landing them needs a set that reads the
+/// seat's `team` field here (CR 102.3, 808).
+pub(super) fn your_team(v: &Value) -> bool {
+    let (m, c) = (args(v), args(v).get("condition").unwrap_or(&Value::Null));
+    let candidate = |p: &Value| {
+        kind(p) == Some("Bound")
+            && args(p).int().is_some()
+            && args(p).int() == m.get("binding").and_then(Value::int)
+    };
+    kind(v) == Some("Matching")
+        && kind(c) == Some("SameTeam")
+        && args(c).get("player").is_some_and(candidate)
+        && args(c).get("other").and_then(kind) == Some("AbilityController")
 }
 
 /// "Each opponent other than <player>" (CR 102.3, 603.2): the intersection
@@ -498,6 +517,21 @@ fn property(a: &Value) -> Result<Filter, Refusal> {
     }
 }
 
+/// "Controlled by" (CR 109.4).
+fn controlled_by(a: &Value) -> Result<Filter, Refusal> {
+    if let Some(r) = super::players::dealt::controlled_by(a) {
+        return r;
+    }
+    match relation_of(controlled_player_set(a)?) {
+        Some(Relation::TargetPlayer(_) | Relation::DefendingPlayerOfSource)
+            if kind(a) != Some("One") =>
+        {
+            Err(shape("relation"))
+        }
+        r => r.map(Filter::Controller).ok_or_else(|| shape("relation")),
+    }
+}
+
 /// "Owned by" (CR 108.3).
 fn owned_by(a: &Value) -> Result<Filter, Refusal> {
     Ok(match player_set(a)? {
@@ -536,6 +570,75 @@ fn in_zone(a: &Value) -> Result<Filter, Refusal> {
     })
 }
 
+/// A trait of an object on the stack (CR 113.1, 115.9a, 405.1); any other (loyalty, a mana
+/// ability) refuses by name.
+fn on_stack(a: &Value) -> Result<Filter, Refusal> {
+    Ok(match a.str() {
+        Some("Activated") => Filter::StackAbility(StackAbility::Activated),
+        Some("Triggered") => Filter::StackAbility(StackAbility::Triggered),
+        Some("Spell") => Filter::Spell,
+        Some("SingleTarget") => Filter::SingleTarget,
+        _ => return refuse("StackTrait", a),
+    })
+}
+
+/// "That targets [objects or players]" (CR 115.9b): permanents that pass a filter, this
+/// object, or players in a relation to "you".
+fn targets_any(v: &Value) -> Result<Filter, Refusal> {
+    match kind(v) {
+        Some("Objects") => target_filter(args(v)).map(|f| Filter::HasTargetMatching(Box::new(f))),
+        Some("Players") => match player_set(args(v))? {
+            PlayerSet::All => Ok(Filter::HasTargetPlayer(None)),
+            p => match relation_of(p) {
+                Some(r @ (Relation::You | Relation::Opponent)) => {
+                    Ok(Filter::HasTargetPlayer(Some(r)))
+                }
+                _ => Err(shape("spell targets players")),
+            },
+        },
+        _ => Err(shape("spell targets")),
+    }
+}
+
+/// The objects of a set a spell may target, as a filter (CR 115.9b): this object, or
+/// battlefield objects passing a filter.
+pub(super) fn target_filter(v: &Value) -> Result<Filter, Refusal> {
+    match set(v)? {
+        ObjSet::One(ObjRef::Source) => Ok(Filter::SameObject(ObjRef::Source)),
+        ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter,
+        } => Ok(and(Filter::Zone(Zone::Battlefield), filter)),
+        _ => Err(shape("spell targets set")),
+    }
+}
+
+/// "That targets only a single [object]" (CR 115.9c): the word counts the objects and players
+/// a spell targets, where "with a single target" (CR 115.9a) counts its targets.
+pub(super) fn only(f: Filter) -> Filter {
+    let Filter::AllOf(mut v) = f else { return f };
+    let aims = |x: &Filter| matches!(x, Filter::HasTargetMatching(_) | Filter::HasTargetPlayer(_));
+    if v.iter().any(aims) {
+        for x in &mut v {
+            if *x == Filter::SingleTarget {
+                *x = Filter::OneSameTarget;
+            }
+        }
+    }
+    Filter::AllOf(v)
+}
+
+/// A target or a set that names abilities, and `f` of each (CR 113.1c): a spell is
+/// never one of them.
+pub(super) fn ability(f: Filter) -> Filter {
+    // Scoped wrong lowering (CR 112.1, 113.1): the word takes a spell too.
+    if crate::toggle::on("ability-word-takes-spells") {
+        return Filter::AnyOf(vec![Filter::Spell, f]);
+    }
+    and(Filter::StackAbility(StackAbility::Any), f)
+}
+
 /// An `ObjectFilter`.
 pub fn filter(v: &Value) -> Result<Filter, Refusal> {
     // An M1 lane's lowering (SEAM-M1), else today's arms.
@@ -569,18 +672,7 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
             .map(Filter::Keyword)
             .ok_or_else(|| format!("Keyword::{}", kind(a).unwrap_or("?")))?,
         Some("HasKeywordFamily") => super::family_filter::filter(s())?,
-        Some("ControlledBy") => match super::players::dealt::controlled_by(a) {
-            Some(r) => r?,
-            None => match relation_of(controlled_player_set(a)?) {
-                Some(Relation::TargetPlayer(_) | Relation::DefendingPlayerOfSource)
-                    if kind(a) != Some("One") =>
-                {
-                    return Err(shape("relation"));
-                }
-                Some(r) => Filter::Controller(r),
-                None => return Err(shape("relation")),
-            },
-        },
+        Some("ControlledBy") => controlled_by(a)?,
         Some("OwnedBy") => owned_by(a)?,
         Some("Cast") => super::cast_filter::filter(a)?,
         Some("SameObject") => same_object(a)?,
@@ -605,16 +697,15 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         // CR 700.9: a counter, an Equipment, or its controller's Aura on it.
         Some("Modified") => Filter::Modified,
         Some("Attacking") => Filter::Attacking,
+        Some("AttackingDefender") => attacking(args(v))?,
         Some("Blocking") => Filter::Blocking,
         Some("IsCard") => Filter::Card,
         // CR 305.6: the five basic land types.
-        Some("HasBasicLandType") => Filter::AnyOf(vec![
-            Filter::Subtype("Forest".to_owned()),
-            Filter::Subtype("Island".to_owned()),
-            Filter::Subtype("Mountain".to_owned()),
-            Filter::Subtype("Plains".to_owned()),
-            Filter::Subtype("Swamp".to_owned()),
-        ]),
+        Some("HasBasicLandType") => Filter::AnyOf(
+            ["Forest", "Island", "Mountain", "Plains", "Swamp"]
+                .map(|n| Filter::Subtype(n.to_owned()))
+                .into(),
+        ),
         // CR 607.2: what the source's controller chose as it entered.
         Some("Chosen") => match a.str() {
             Some("CreatureType") => Filter::ChosenType,
@@ -627,6 +718,14 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
             None => super::cmdr::state(v).unwrap_or_else(|| refuse("ObjectFilter", v))?,
         },
         Some("InZone") => in_zone(a)?,
+        Some("OnStack") => on_stack(a)?,
+        // CR 113.7: an ability on the stack of a source that passes the filter.
+        Some("AbilityOf") => Filter::AbilityOf(Box::new(filter(a)?)),
+        Some("TargetsAny") => targets_any(a)?,
+        // CR 122.1. With no comparison it is no filter the parser makes.
+        Some("Counters") if a.get("comparison").and_then(Value::str).is_some() => {
+            super::counter::filter(a)?
+        }
         _ => return refuse("ObjectFilter", v),
     })
 }
@@ -770,6 +869,8 @@ pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
         // CR 108.2b: a token is not a card, so "a card you own named" must
         // not count a token copy; the data says only `Permanent` there.
         Some("Zone") if owned_name_permanent(a) => Err(shape("owned name on the battlefield")),
+        // CR 607.2a: "the cards exiled with this".
+        Some("Zone") if let Some(linked) = linked_set(v) => linked,
         Some("Zone") => {
             let (zone, players) = scope(a.get("scope").unwrap_or(&Value::Null))?;
             let k = object_kind(a.get("kind").unwrap_or(&Value::Null))?;
@@ -837,6 +938,67 @@ fn owned_name_permanent(a: &Value) -> bool {
         && !has("ControlledBy")
 }
 
+/// Whether filter `f` is the link to the source: `ExiledWith(Source)`, or `InSet` of the cards
+/// in exile that pass it (CR 607.2a). As a test of one object `ExiledWith` is refused: the object
+/// has no source to read a pool for.
+fn link(f: &Value) -> bool {
+    match kind(f) {
+        Some("ExiledWith") => kind(args(f)) == Some("Source"),
+        Some("InSet") => {
+            exile_cards(args(f)).is_some_and(|g| kind(g) == Some("ExiledWith") && link(g))
+        }
+        _ => false,
+    }
+}
+
+/// The filter of the shared exile's cards, `Zone { Card, Shared(Exile) }`.
+fn exile_cards(v: &Value) -> Option<&Value> {
+    let a = args(v);
+    (kind(v) == Some("Zone")
+        && a.get("kind").and_then(Value::str) == Some("Card")
+        && a.get("scope")
+            .and_then(|s| s.get("Shared"))
+            .and_then(Value::str)
+            == Some("Exile"))
+    .then(|| a.get("filter"))
+    .flatten()
+}
+
+/// "The cards exiled with this" (CR 607.1, 607.2a, 607.3), narrowed by the other members of an
+/// `AllOf` beside the one link: the exile pool of the face's first link id, 0. `None` for every
+/// other set.
+pub(super) fn linked_set(objects: &Value) -> Option<Result<ObjSet, Refusal>> {
+    let f = exile_cards(objects)?;
+    let linked = Filter::ExiledWith { link: 0 };
+    let filter = if link(f) {
+        Ok(linked)
+    } else {
+        let xs = (kind(f) == Some("AllOf"))
+            .then(|| args(f).arr())
+            .flatten()?;
+        if xs.iter().filter(|x| link(x)).count() != 1 {
+            return None;
+        }
+        let rest: Result<Vec<Filter>, Refusal> =
+            xs.iter().filter(|x| !link(x)).map(filter).collect();
+        rest.map(|mut v| {
+            v.push(linked);
+            Filter::AllOf(v)
+        })
+    };
+    Some(filter.map(|filter| ObjSet::Zone {
+        zone: Zone::Exile,
+        players: None,
+        filter,
+    }))
+}
+
+/// Whether `v` is every card exiled with this, with no other test ([`linked_set`]).
+pub(super) fn is_linked(v: &Value) -> bool {
+    let all = Filter::ExiledWith { link: 0 };
+    matches!(linked_set(v), Some(Ok(ObjSet::Zone { filter, .. })) if filter == all)
+}
+
 /// The set of `InZone { One(Query(set)), Exile }` when `set` is "the cards exiled with this",
 /// which holds cards in exile only. The query's `index` 0 is "the" card of a set of one; when the
 /// first ability exiled several, the words mean each of them (CR 607.3), so the whole set is read.
@@ -848,10 +1010,7 @@ fn still_exiled(a: &Value) -> Option<&Value> {
         return None;
     }
     let all = args(query).get("objects")?;
-    let with = args(all).get("filter").and_then(kind) == Some("ExiledWith");
-    let shared = args(all).get("scope")?.get("Shared")?.str();
-    let exile = a.get("zone")?.str() == Some("Exile") && shared == Some("Exile");
-    (kind(all) == Some("Zone") && with && exile).then_some(all)
+    (a.get("zone")?.str() == Some("Exile") && is_linked(all)).then_some(all)
 }
 
 /// Whether `a` (the arguments of `ObjectSet::Zone`) is `Zone { Shared("Stack"),
@@ -940,6 +1099,27 @@ fn matching_zone(v: &Value, a: &Value) -> Result<ObjSet, Refusal> {
         players,
         filter: and(zf, pred),
     })
+}
+
+/// The player set of an `AttackingDefender`. CR 508.1b: a creature attacks
+/// one player, planeswalker or battle, so "attacking you" is that seat and
+/// not a planeswalker the seat controls (`walkers` false); with `walkers` it
+/// is that seat or a planeswalker its controller has (CR 506.4c). Every other
+/// defender set refuses.
+fn attacking(a: &Value) -> Result<Filter, Refusal> {
+    let (players, walkers) = match (a.get("Players"), a.get("PlayersAndPlaneswalkers")) {
+        (Some(p), None) => (p, false),
+        (None, Some(p)) => (p, true),
+        _ => return Err(shape("attacking defender")),
+    };
+    match relation_of(player_set(players)?) {
+        Some(r @ (Relation::You | Relation::Opponent)) => Ok(if walkers {
+            Filter::AttackingPlayerOrWalker(r)
+        } else {
+            Filter::AttackingPlayer(r)
+        }),
+        _ => Err(shape("attacking defender")),
+    }
 }
 
 #[cfg(test)]

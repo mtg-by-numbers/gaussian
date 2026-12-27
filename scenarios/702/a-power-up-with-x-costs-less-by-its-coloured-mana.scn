@@ -1,0 +1,41 @@
+# A power-up ability with {X} in its cost (CR 107.3a, 702.193a, 702.193b). Four seats. The
+# creature costs {U} and its ability {X}{U}{U}: the turn it entered it costs {X}{U}, so one blue
+# and two colourless mana pay for an X of 2.
+scenario a-power-up-with-x-costs-less-by-its-coloured-mana
+cites 702.193a 702.193b 107.3a
+source cr-rule 702.193a
+seats 4
+format commander
+tag keyword activate cost x multiplayer
+def "Stand-in Giant" creature 1/1 cost {U} activated {X}{U}{U} "GAIN_LIFE ctx.controller, ctx.x; RET" power-up
+
+[setup]
+card p1 hand "Stand-in Giant" as @giant
+mana p1 {U}{U}{2}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @giant
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @giant
+
+[actions]
+p1 activate @giant x 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 42
+pool p1 0

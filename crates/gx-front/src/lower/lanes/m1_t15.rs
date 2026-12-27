@@ -12,8 +12,7 @@
 //! | `ChooseObjects { player: you, objects: Matching { filter, Transition { After, r } }, count }` then `Move { Selected(r) -> OwnersHand }` (a creature card among the cards milled by the earlier instruction) | `Effect::ChooseCards { player: You, set: MovedWhere(i, filter), n, upto, to: Some(Hand) }` (CR 608.2c, 608.2d, 701.17a) |
 //! | `ChooseObjects { player: you, objects: battlefield Permanent set, count: UpTo n }` then `SetTapped { Selected(r), tapped: false }` | `Effect::Untap(ObjSet::ChosenUpTo { player: You, set, n })` (CR 608.2d, 609.3, 701.26b) |
 //!
-//! Two more shapes ride the same hooks, each accepted by [`exempt`] only where
-//! every use of its kind in the ability is the shape:
+//! Two more shapes stand beside them:
 //!
 //! | Operation | Lowers to |
 //! |---|---|
@@ -21,9 +20,7 @@
 //! | `SetTapped { objects: One(AttachedToCurrentOrLastKnown(Source)), tapped: true }` | `Effect::Tap(One(AttachedToSourceLki))` (CR 608.2h, 303.4) |
 //!
 //! The pair is matched in [`pair`] (asked from `ability::instructions`, before
-//! the single-instruction arms) and [`exempt`] lets `lower::judge` accept the
-//! kind inside an ability whose every `ChooseObjects` is such a pair. Any other
-//! `ChooseObjects` keeps its refusal.
+//! the single-instruction arms). Any other `ChooseObjects` keeps its refusal.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
@@ -35,15 +32,13 @@ use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::effect::{ChooseCards, Destination, Effect};
 use gx_ir::filter::{ChosenUpTo, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`): none, the
-/// pair is accepted through [`exempt`] so a lone `ChooseObjects` still refuses.
+/// The parser kinds this lane lowers (joined to `lower::lowered`): none of its own.
 pub const KINDS: &[&str] = &[];
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
 pub const HOOKS: Hooks = Hooks {
     effect: Some(effect),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -96,7 +91,7 @@ enum To<'a> {
     Attacking,
     /// `Battlefield` under the controller, another player picking (CR 110.2a).
     Yours { tapped: bool },
-    /// `Battlefield`, attached to the source (CR 303.4h): `put_attached::arrival`.
+    /// `Battlefield`, attached to the source (CR 303.4h): [`arrives_attached`].
     Attached,
     /// Any other destination, lowered by `ability::destination`.
     Zone(&'a Value),
@@ -211,7 +206,7 @@ fn other_to<'a>(dest: &'a Value, player: &Value, you: bool) -> Option<To<'a>> {
     if !you && let Some(tapped) = chooser_arrival(dest, player) {
         return Some(To::Battlefield { tapped });
     }
-    if you && super::put_attached::arrival(dest) {
+    if you && arrives_attached(dest) {
         return Some(To::Attached);
     }
     dest.get("Battlefield").is_none().then_some(To::Zone(dest))
@@ -246,7 +241,7 @@ fn single_hand_bf(you: bool, one: bool, objects: &Value, dest: &Value) -> bool {
     you && one
         && players_hand(objects)
         && dest.get("Battlefield").is_some()
-        && !super::put_attached::arrival(dest)
+        && !arrives_attached(dest)
 }
 
 /// Matches the pair at `ins[at]` and `ins[at + 1]`: a choice of exactly the
@@ -642,24 +637,24 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
         .then_some(Ok(Effect::Tap(ObjSet::One(ObjRef::AttachedToSourceLki))))
 }
 
-/// Whether the kind `k` is lowered here inside ability `a`: every
-/// `ChooseObjects` instruction is a pair [`pair`] takes, every `AnyNumber`
-/// count a controller's sacrifice, every last-known host the tap [`effect`] takes.
-fn exempt(a: &Value, k: &str) -> bool {
-    match k {
-        "Operation::ChooseObjects" => super::m1_t15_exempt::all_paired(a),
-        // CR 608.2d, 304.4, 307.4: `CanMoveTo` lowers only inside a paired
-        // `ChooseObjects` + battlefield `Move` (`matched`).
-        "SelectionConstraint::CanMoveTo" => super::m1_t15_exempt::can_move_only_in_paired(a),
-        // CR 701.21a, 608.2d: a count of "any number" lowers only as the
-        // controller's sacrifice of battlefield permanents.
-        "Count::AnyNumber" => super::m1_t15_exempt::any_number_only_in_sacrifice(a),
-        // CR 608.2h, 303.4: the reference lowers only as the one tap of it.
-        "ObjectRef::AttachedToCurrentOrLastKnown" => super::m1_t15_exempt::host_only_in_tap(a),
-        // CR 508.4: the state lowers only as the arrival of a put from hand.
-        "BattlefieldState::Attacking" => super::m1_t15_exempt::attacking_only_in_arrival(a),
-        // CR 303.4f, 303.7: the state lowers only as the entry of created tokens.
-        "BattlefieldState::AttachedTo" => super::put_attached::only_in_arrival(a),
-        _ => false,
-    }
+fn bare(v: Option<&Value>) -> bool {
+    v.is_none_or(|x| matches!(x, Value::Null) || x.arr().is_some_and(<[Value]>::is_empty))
+}
+
+/// Whether `dest` is a battlefield arrival under the ability controller's
+/// control, untapped, whose one state is "attached to the source" and nothing
+/// else about how it enters (CR 303.4h).
+fn arrives_attached(dest: &Value) -> bool {
+    let Some(b) = dest.get("Battlefield") else {
+        return false;
+    };
+    let a = field(b, "arrival");
+    kind(field(field(b, "controller"), "Player")) == Some("AbilityController")
+        && field(a, "controller").is_null()
+        && bare(a.get("counters"))
+        && matches!(a.get("tapped"), None | Some(Value::Null | Value::Bool(false)))
+        && matches!(
+            field(a, "states").arr(),
+            Some([s]) if kind(field(s, "AttachedTo")) == Some("Source") && args(field(s, "AttachedTo")).is_null()
+        )
 }

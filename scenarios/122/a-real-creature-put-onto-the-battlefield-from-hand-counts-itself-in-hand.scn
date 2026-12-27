@@ -1,0 +1,37 @@
+# "X is the total number of cards in all players' hands", on a creature put
+# onto the battlefield straight from its owner's hand: the counters are counted
+# before it moves (CR 614.12), so it is one of the cards in hands. It, one more
+# of p1's and two of p2's: four counters. Real cards: Oracle ids
+# ccb66cdc-909a-42c1-a10f-3886e9ed1936 (the creature),
+# e1096a98-a631-43f5-97d8-325001d608b3 (puts it there) and a creature with no
+# abilities.
+scenario a-real-creature-put-onto-the-battlefield-from-hand-counts-itself-in-hand
+cites 122.6 614.12
+source cr-rule 614.12
+seats 2
+format duel
+tag counters entry zones oracle
+def "Card A" oracle ccb66cdc-909a-42c1-a10f-3886e9ed1936
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle e1096a98-a631-43f5-97d8-325001d608b3
+
+[setup]
+card p1 battlefield "Card C" as @vial
+card p1 hand "Card A" as @elf
+card p1 hand "Card B"
+card p2 hand "Card B" x 2
+mana p1 {4}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @vial
+p1 pass
+p2 pass
+p1 choose @elf
+
+[expect]
+zone @elf battlefield
+counter @elf +1/+1 4

@@ -118,7 +118,7 @@ pub fn split(x: &Value, ev: &Value) -> Option<(Value, Value)> {
     let self_leave = obj == Some("Source") && leaves_self(ev);
     let subject = obj == Some("EventSubject") || self_leave;
     // A counter of any kind has its own test of the object as it left (CR 603.10a).
-    if !subject || super::m1_l22::had_counters(args(test)) {
+    if !subject || crate::lower::counter::had_any(args(test)) {
         return None;
     }
     let f = args(test).get("filter")?;

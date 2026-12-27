@@ -1,5 +1,7 @@
 //! `gx-front::lower::counter`: the counter lowering family: countering a spell
-//! on the stack to its owner's graveyard (CR 701.6a, 115.1, 112.1).
+//! on the stack to its owner's graveyard (CR 701.6a, 115.1, 112.1); the counters put on
+//! objects: their kinds, their ids and the filter that counts them (CR 122.1); removing
+//! counters and putting each object's own number on it.
 //!
 //! | Operation / Target | Lowers to |
 //! |---|---|
@@ -12,25 +14,43 @@
 //! (`shape:counter destination`), and any object set the shared lowering
 //! refuses.
 //!
+//! | Parser kind | IR | CR |
+//! |---|---|---|
+//! | `RemoveCounters { removals: [{ kind, amount: Count(Exactly(n)), recipients: Objects(s), selection: null }] }` | `Effect::RemoveCounters(s, kind, n)` | 122.1, 122.8 |
+//! | the same with `amount: All` on one object `o` | `count: CountersOn(Some(kind), o)` | 122.1 |
+//! | the same with `amount: All` on a set | `Effect::CountersWhole(on, kind, true)` | 122.1 |
+//! | the same with `amount: All` and `kind: null` | `Effect::CountersWhole(on, EachKind, true)` | 122.1, 122.8 |
+//! | `PutCountersEach { objects, kind, up_to: false, amount: ObjectProperty { CurrentOrLastKnown, Affected, P } }` with `P` power, toughness, mana value or colour count | `Effect::AddCountersEach { on, counter, count: P }` | 122.1, 608.2f, 105.2, 202.2 |
+//!
+//! Every other removal keeps a refusal by name: more than one removal
+//! (`shape:counter removals`), a selected removal (`shape:counter removal
+//! selection`), no kind (`shape:counter removal kind`), any other amount
+//! (`shape:counter removal amount`) and a remover other than the ability's
+//! controller (`shape:counter remover`). Any other `up_to` or amount of a
+//! `PutCountersEach` refuses `shape:counters each amount`.
+//!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::filter::set;
-use super::{Refusal, empty, null, shape};
+use super::filter::{comparison, number, set};
+use super::{Refusal, args, empty, filter, kind as node_kind, null, shape};
 use crate::json::Value;
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Counter, Effect};
-use gx_ir::filter::ObjSet;
-use gx_ir::value::Value as Num;
+use gx_ir::filter::{Filter, ObjSet, Prop};
+use gx_ir::value::{Cmp, Value as Num};
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &[
     "Operation::Counter",
     "Operation::DoubleCounters",
     "ObjectKind::Spell",
+    "Operation::RemoveCounters",
+    "CounterAmount::All",
+    "Operation::PutCountersEach",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "counter/5";
+pub const VERSION: &str = "counter/6";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -53,6 +73,8 @@ pub fn effect(kind: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
     match kind {
         "Counter" => Some(counter(a)),
         "DoubleCounters" => Some(double(a)),
+        "RemoveCounters" => Some(removal(a)),
+        "PutCountersEach" => Some(each(a)),
         _ => None,
     }
 }
@@ -189,6 +211,94 @@ pub fn object_kind(k: &Value) -> Result<Counter, Refusal> {
     }
 }
 
+/// The kind byte of a counters atom that counts every kind (`gx_prog::filter::atom::ANY_COUNTER`).
+const ANY: u8 = 0xff;
+
+/// The counter-pool id of a counter kind (CR 122.1), as the compiler's
+/// `routine::counter::of` names it; `gx-compile` tests the two agree.
+pub const fn counter_id(c: Counter) -> u8 {
+    match c {
+        Counter::PlusOne => 1,
+        Counter::MinusOne => 2,
+        Counter::Loyalty => 3,
+        Counter::Defense => 4,
+        Counter::Stun => 5,
+        Counter::Page => 6,
+        Counter::Shield => 7,
+        Counter::Finality => 8,
+        Counter::Hone => 9,
+        Counter::Lore => 10,
+        Counter::Level => 11,
+        Counter::Charge => 12,
+        Counter::Gold => 13,
+        Counter::Soul => 14,
+        Counter::Incubation => 15,
+        Counter::Fellowship => 16,
+        Counter::Divinity => 17,
+        Counter::Revival => 18,
+        Counter::Wish => 19,
+        Counter::Bait => 20,
+        Counter::Stash => 21,
+        Counter::Time => 22,
+        // `kind` makes only a `Plain` that has an id.
+        Counter::Plain(i) => match gx_ir::effect::plain_counter_id(i) {
+            Some(id) => id,
+            None => ANY,
+        },
+        // CR 122.1a, 613.4c: non-±1/±1 power/toughness counters carry their pool id.
+        Counter::Pt(code) => code,
+        // `filter` refuses a keyword or player counter before it asks for an id.
+        Counter::Keyword(_)
+        | Counter::Poison
+        | Counter::Energy
+        | Counter::Rad
+        | Counter::EachKind => ANY,
+    }
+}
+
+/// "With [a number of] counters on it", the arguments of `ObjectFilter::Counters` (CR 122.1):
+/// a kind the engine has an id for, or `null`, which counts every counter on the object
+/// (loyalty and defense counters are counters, CR 306.5b, 310.4b).
+pub(super) fn filter(a: &Value) -> Result<Filter, Refusal> {
+    let kind = match field(a, "kind") {
+        Value::Null => ANY,
+        // CR 122.1b: no counters atom names a keyword or player counter's id yet.
+        k => match kind(k)? {
+            Counter::Keyword(_) | Counter::Poison | Counter::Energy | Counter::Rad => {
+                return Err(shape("keyword counter filter"));
+            }
+            c => counter_id(c),
+        },
+    };
+    let cmp = comparison(field(a, "comparison"))
+        .ok()
+        .filter(|c| *c != Cmp::Ne)
+        .ok_or_else(|| shape("counter comparison"))?;
+    let value = number(field(a, "value"))?;
+    Ok(Filter::Counters { kind, cmp, value })
+}
+
+/// Whether the arguments `a` of an `ObjectMatches` condition ask if the event's object had a
+/// counter of any kind on it as it left (CR 603.10a). How many it had, or of which kind, is
+/// another test.
+pub(super) fn had_any(a: &Value) -> bool {
+    let f = field(a, "filter");
+    super::kind(field(a, "object")) == Some("EventSubject")
+        && super::kind(f) == Some("Counters")
+        && matches!(
+            filter(args(f)),
+            Ok(Filter::Counters {
+                kind: ANY,
+                cmp: Cmp::Gt,
+                value: Num::Fixed(0)
+            } | Filter::Counters {
+                kind: ANY,
+                cmp: Cmp::Ge,
+                value: Num::Fixed(1)
+            })
+        )
+}
+
 /// The [`Counter::Plain`] the parser's counter name `name` is, if its kind
 /// has no rules meaning of its own (CR 122.1; `gx_ir::effect::PLAIN_COUNTERS`).
 pub(crate) fn plain(name: &str) -> Option<Counter> {
@@ -208,4 +318,83 @@ pub(crate) fn keyword(name: &str) -> Option<Counter> {
         .iter()
         .position(|n| *n == base)?;
     u8::try_from(i).ok().map(Counter::Keyword)
+}
+
+/// The one removal of a `RemoveCounters`.
+fn removal(a: &Value) -> Result<Effect, Refusal> {
+    let [r] = a.get("removals").and_then(Value::arr).unwrap_or(&[]) else {
+        return Err(shape("counter removals"));
+    };
+    if !matches!(r.get("selection"), None | Some(Value::Null)) {
+        return Err(shape("counter removal selection"));
+    }
+    let player = r.get("player").unwrap_or(&Value::Null);
+    if node_kind(player) != Some("AbilityController") {
+        return Err(shape("counter remover"));
+    }
+    let rec = r.get("recipients").unwrap_or(&Value::Null);
+    if node_kind(rec) != Some("Objects") {
+        return Err(shape("counter removal recipients"));
+    }
+    let on = set(args(rec))?;
+    let amount = r.get("amount").unwrap_or(&Value::Null);
+    let k = match r.get("kind").unwrap_or(&Value::Null) {
+        // "Remove all counters from it": every kind, each by its own number (CR 122.1).
+        Value::Null if matches!(amount, Value::Str(s) if s == "All") => {
+            return Ok(Effect::CountersWhole(on, Counter::EachKind, true));
+        }
+        Value::Null => return Err(shape("counter removal kind")),
+        k => object_kind(k)?,
+    };
+    let count = match (amount, &on) {
+        (Value::Str(s), ObjSet::One(o)) if s == "All" => {
+            Num::Expr(Box::new(Expr::CountersOn(Some(k), *o)))
+        }
+        // Each object of a set loses every counter of the kind it has (CR 122.1).
+        (Value::Str(s), _) if s == "All" => {
+            return Ok(Effect::CountersWhole(on, k, true));
+        }
+        _ => match amount.get("Count").and_then(|c| c.get("Exactly")) {
+            Some(n) => filter::number(n)?,
+            None => return Err(shape("counter removal amount")),
+        },
+    };
+    Ok(Effect::RemoveCounters(on, k, count))
+}
+
+/// The property `v` reads of the affected object itself, as it is or was last.
+fn own_property(v: &Value) -> Option<Prop> {
+    if node_kind(v) != Some("ObjectProperty") {
+        return None;
+    }
+    let a = args(v);
+    if a.get("information").and_then(Value::str) != Some("CurrentOrLastKnown")
+        || node_kind(a.get("object")?) != Some("Affected")
+    {
+        return None;
+    }
+    match a.get("property").and_then(Value::str)? {
+        "Power" => Some(Prop::Power),
+        "Toughness" => Some(Prop::Toughness),
+        "ManaValue" => Some(Prop::ManaValue),
+        "ColorCount" => Some(Prop::ColorCount),
+        _ => None,
+    }
+}
+
+/// `PutCountersEach`: counters on each of some objects, as many as that
+/// object's own number (CR 122.1, 608.2c, 608.2f).
+fn each(a: &Value) -> Result<Effect, Refusal> {
+    let count = own_property(a.get("amount").unwrap_or(&Value::Null));
+    let (Some(count), false) = (count, matches!(a.get("up_to"), Some(Value::Bool(true)))) else {
+        return Err(shape("counters each amount"));
+    };
+    if null(a.get("objects")) {
+        return Err(shape("counters each objects"));
+    }
+    Ok(Effect::AddCountersEach {
+        on: set(a.get("objects").unwrap_or(&Value::Null))?,
+        counter: object_kind(a.get("kind").unwrap_or(&Value::Null))?,
+        count,
+    })
 }

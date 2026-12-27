@@ -22,7 +22,8 @@
 use gx_prog::casting::{Casting, MAX_PER_FACE};
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::side;
-use gx_prog::spell::{Cond, Pips, cond};
+use gx_prog::side::CastExtra;
+use gx_prog::spell::{Cond, CountRead, Pips, cond};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -30,6 +31,7 @@ use gx_state::zone::{self, status};
 use gx_view::chars;
 use gx_view::derive::{Buffer, Program, ViewId};
 
+use crate::control::trigger::count::read_count;
 use crate::control::{Ctx, GameStore, StepError};
 
 /// The total cost reduction from every active `counted()` casting record on
@@ -85,7 +87,7 @@ fn count_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         }
     }
     if slice.iter().any(|r| r.by_value()) {
-        value_totals(cx, seat, slice, &mut totals)?;
+        value_totals(cx, (seat, slot), (card, face), slice, &mut totals)?;
     }
     if slice.iter().any(|r| r.counted()) {
         count(cx, seat, slot, slice, &mut totals)?;
@@ -101,14 +103,25 @@ fn count_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 #[inline(never)]
 fn value_totals<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
+    (seat, slot): (u8, u16),
+    card_face: (u16, u8),
     records: &[Casting],
     totals: &mut [i32],
 ) -> Result<(), StepError> {
     let prog = cx.env.derive.prog;
+    let mut read = false;
+    for (rec, total) in records.iter().zip(totals.iter_mut()) {
+        if let Some(r) = extra_of(prog, card_face, rec).and_then(|x| x.amount) {
+            *total = counted_amount(cx, (seat, slot), card_face, r)?;
+            read = true;
+        }
+    }
     cx.pull(ViewId::Chars)?;
     let (f, v) = (cx.g.facts(), cx.d.view());
     for (rec, total) in records.iter().zip(totals.iter_mut()) {
+        if read && extra_of(prog, card_face, rec).is_some_and(|x| x.amount.is_some()) {
+            continue;
+        }
         if rec.party() {
             let size = i32::from(gx_view::chars::party::size(prog, &f, &v, seat));
             let ignored = gx_state::mutant::on("party-reduction-ignored");
@@ -150,10 +163,39 @@ fn subtype_all_point(rec: &Casting) -> bool {
     rec.per_type() && gx_state::mutant::on("affinity-subtype-counts-all")
 }
 
+/// The number the count ops `read` of the spell's routine give for `seat`
+/// casting the card in `slot` (CR 601.2f).
+#[inline(never)]
+fn counted_amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    (card, face): (u16, u8),
+    read: CountRead,
+) -> Result<i32, StepError> {
+    let spell = cx.env.derive.prog.spell(card, face);
+    let at = cx.g.regions().slots.get(usize::from(slot));
+    let (Some(spell), Some(incarnation)) = (spell, at.map(|s| s.incarnation)) else {
+        return Ok(0);
+    };
+    let o = ObjRef { slot, incarnation };
+    let n = read_count(cx, (o, seat), (false, &spell), read)?;
+    Ok(i32::try_from(n).unwrap_or(i32::MAX))
+}
+
 /// The condition beside record `rec` of face `face` of `card`, if it has one
 /// (`Program::cast_extra`; CR 601.2f). `rec` is a record of the program's own
 /// list or a copy of one that no other record equals.
-fn cond_of<'p>(prog: &'p dyn Program, (card, face): (u16, u8), rec: &Casting) -> Option<&'p Cond> {
+fn cond_of<'p>(prog: &'p dyn Program, card_face: (u16, u8), rec: &Casting) -> Option<&'p Cond> {
+    let extra = extra_of(prog, card_face, rec)?;
+    (extra.cond.kind != cond::NONE).then_some(&extra.cond)
+}
+
+/// What stands beside record `rec` (`Program::cast_extra`).
+fn extra_of<'p>(
+    prog: &'p dyn Program,
+    (card, face): (u16, u8),
+    rec: &Casting,
+) -> Option<&'p CastExtra> {
     if prog.side_flags() & side::flag(side::CAST_EXTRA) == 0 {
         return None;
     }
@@ -162,8 +204,7 @@ fn cond_of<'p>(prog: &'p dyn Program, (card, face): (u16, u8), rec: &Casting) ->
         .iter()
         .position(|r| core::ptr::eq(r, rec))
         .or_else(|| records.iter().position(|r| r == rec))?;
-    let extra = prog.cast_extra(card, face, u8::try_from(at).ok()?)?;
-    (extra.cond.kind != cond::NONE).then_some(&extra.cond)
+    prog.cast_extra(card, face, u8::try_from(at).ok()?)
 }
 
 /// Whether the condition beside record `rec` holds for `seat` casting the card

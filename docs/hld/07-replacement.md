@@ -761,6 +761,10 @@ the destination off the row: `Shield::source` (the permanent that made it) or it
 covered part (all of the row, or the next N) becomes a row of its own for the new recipient, the rest
 is dealt as before, and a `ShieldUse` takes the covered amount. A chosen source lives in
 `Shield::source`, so a shield to "this" cannot also key on one: it refuses (as a chosen target does).
+A body shield row can redirect too: its definition's sub-code says where to, and 6 is the object the
+row keeps as its recipient (whom the damage was for is then a filter row). Damage dealt to that object
+anyway stays. A body row that only changes the amount is one of the static forms (multiply, add); "the
+next time" stages one `ShieldUse` with the first damage it changed, which ends it (CR 614.1a, 615.8).
 
 ### Read-sets and write-sets
 

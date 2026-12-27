@@ -16,7 +16,7 @@
 use super::{ChEntry, Facts, field, sig, sig_of};
 use crate::ce::part::{Program, copy_val, zone_bit};
 use crate::derive::View;
-use gx_prog::spell::FlexKind;
+use gx_prog::spell::{FlexKind, FlexPip, Pips};
 use gx_state::zone;
 use gx_state::zone::status as slot_status;
 
@@ -39,18 +39,15 @@ pub fn symbols(prog: &dyn Program, f: &Facts<'_>, e: &ChEntry, si: usize, mask: 
 /// card `card` (CR 700.5); none for a face-down permanent (CR 708.2).
 pub fn of_card(prog: &dyn Program, (card, face): (u16, u8), mask: u8) -> u32 {
     let has = |colour: u8| u32::from(mask >> colour & 1);
-    let Some(spell) = prog
-        .spell(card, face)
-        .filter(|_| face & copy_val::PROFILE == 0)
-    else {
+    let Some((cost, flex)) = cost_of(prog, (card, face)) else {
         return 0;
     };
     let mut n: u32 = (0..5u8)
-        .map(|k| has(k) * spell.cost.get(usize::from(k)).map_or(0, |&n| u32::from(n)))
+        .map(|k| has(k) * cost.get(usize::from(k)).map_or(0, |&n| u32::from(n)))
         .sum();
     // Wrong rule the scenario crate turns on: a hybrid symbol counts for each colour.
     let twice = gx_state::mutant::on("devotion-counts-hybrid-twice");
-    for p in prog.flex_pips(card, face) {
+    for p in flex {
         n += match p.kind {
             FlexKind::Hybrid | FlexKind::HybridPhyrexian if twice => has(p.a) + has(p.b),
             FlexKind::Hybrid | FlexKind::HybridPhyrexian => has(p.a) | has(p.b),
@@ -58,6 +55,21 @@ pub fn of_card(prog: &dyn Program, (card, face): (u16, u8), mask: u8) -> u32 {
         };
     }
     n
+}
+
+/// The mana cost of the permanent whose `chars` entry is `e`, as its copiable values give it (CR
+/// 202.1, 707.2): its plain symbols and its hybrid and Phyrexian ones; `None` for a face-down
+/// permanent and one with no mana cost (CR 708.2, 202.1b).
+pub fn mana_cost<'p>(prog: &'p dyn Program, e: &ChEntry) -> Option<(Pips, &'p [FlexPip])> {
+    cost_of(prog, (copy_val::card(e.copy), copy_val::face(e.copy)))
+}
+
+/// The mana cost of face `face` of card `card`; `None` for a face-down permanent (CR 708.2).
+fn cost_of(prog: &dyn Program, (card, face): (u16, u8)) -> Option<(Pips, &[FlexPip])> {
+    let spell = prog
+        .spell(card, face)
+        .filter(|_| face & copy_val::PROFILE == 0)?;
+    Some((spell.cost, prog.flex_pips(card, face)))
 }
 
 /// Seat `seat`'s devotion to the colours of `mask` (CR 700.5): the

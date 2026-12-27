@@ -58,16 +58,16 @@ fn a_shared_name_condition_lowers_to_its_count_and_filter() {
     assert_eq!(lower(&shared("Names", "GreaterOrEqual", 3)), Ok(Some(want)));
 }
 
-/// Any other property, comparison or count refuses `shape:activation limits`.
+/// Any other property, comparison or count refuses by name.
 #[test]
 fn another_property_or_count_refuses() {
-    for c in [
-        shared("Types", "GreaterOrEqual", 3),
-        shared("Names", "Equal", 3),
-        shared("Names", "GreaterOrEqual", 0),
-        shared("Names", "GreaterOrEqual", 300),
+    for (c, why) in [
+        (shared("Types", "GreaterOrEqual", 3), "shape:largest shared group"),
+        (shared("Names", "Equal", 3), "shape:activation limits"),
+        (shared("Names", "GreaterOrEqual", 0), "shape:activation limits"),
+        (shared("Names", "GreaterOrEqual", 300), "shape:activation limits"),
     ] {
-        assert_eq!(lower(&c), Err("shape:activation limits".to_owned()), "{c}");
+        assert_eq!(lower(&c), Err(why.to_owned()), "{c}");
     }
 }
 

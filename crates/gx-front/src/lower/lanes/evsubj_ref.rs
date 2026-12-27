@@ -29,12 +29,11 @@ use gx_ir::value::{Cmp, Value as Num};
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
 pub const KINDS: &[&str] = &[];
 
-/// This lane's hooks: the object reference, a trigger's intervening
-/// "if" on its subject, and the census exemption for that one kind.
+/// This lane's hooks: the object reference and a trigger's intervening
+/// "if" on its subject.
 pub const HOOKS: Hooks = Hooks {
     obj_ref: Some(obj_ref),
     triggered: Some(triggered),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -73,34 +72,15 @@ fn moment(ev: &Value) -> Option<Moment> {
 }
 
 /// The filter of an intervening `ObjectMatches(EventSubject, f)`, `None` for any other
-/// condition. A test for a counter of any kind is the counters lane's (`super::m1_l22`).
+/// condition. A test for a counter of any kind is `counter::had_any`'s.
 pub(super) fn subject_filter(ii: &Value) -> Option<&Value> {
     if kind(ii) != Some("ObjectMatches")
         || kind(args(ii).get("object")?) != Some("EventSubject")
-        || super::m1_l22::had_counters(args(ii))
+        || crate::lower::counter::had_any(args(ii))
     {
         return None;
     }
     args(ii).get("filter")
-}
-
-/// The census exemption: the subject named by the intervening "if" this lane
-/// lowers, on a trigger whose body does not name it.
-fn exempt(a: &Value, k: &str) -> bool {
-    k == "ObjectRef::EventSubject" && trigger_if(a)
-}
-
-/// Whether the triggered ability `a` has an intervening "if" of this lane's.
-fn trigger_if(a: &Value) -> bool {
-    let x = args(a);
-    match kind(a) {
-        Some("WithPresentation") => x.get("ability").is_some_and(trigger_if),
-        Some("Triggered") => {
-            x.get("intervening_if").is_some_and(|c| subject_filter(c).is_some())
-                && x.get("event").is_some_and(|e| moment(e).is_some())
-        }
-        _ => false,
-    }
 }
 
 /// The filter of the objects `event` is about: a zone change or a turning face up, once each

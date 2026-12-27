@@ -13,6 +13,7 @@
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 pub mod ability;
+mod act_cond;
 pub(crate) mod activators;
 mod backup;
 pub mod cache;
@@ -71,6 +72,7 @@ pub mod flow;
 pub(crate) mod found_read;
 pub mod gift;
 pub mod grant;
+mod held;
 pub mod kicker_branch;
 pub mod lanes;
 pub mod library;
@@ -275,6 +277,7 @@ fn intrinsic(card: &mut Card) {
 type Face = (Card, Layout, Vec<ClassLevel>, Option<CaseMarks>);
 
 fn lower_face(f: &FaceRec) -> Result<Face, Refusal> {
+    held::check(&f.oracle_id)?;
     // The `CardMisreadKept` wrong engine: the data's old readings are put back.
     if let Some(old) = misread::fix(f) {
         return lower_face(&old);
@@ -644,7 +647,6 @@ pub(crate) fn judge_as(
                 && !(tap_ok && k == "Count::AnyNumber")
                 && !lanes::exempt(a, k)
                 && !cast_filter::exempt(a, k)
-                && !costred::exempt(a, k)
                 && !token_may::exempt(a, k)
                 && !mech::kw3::cascade_given::exempt(a, k)
                 && !filter::paid_performed_exempt(a, k)

@@ -1,6 +1,6 @@
 //! The lowered reduction compiles: an `Ability::Activated` whose cost carries
 //! `CostPart::ReduceGenericEach { per: 1, filter }` (built by
-//! `gx_front::lower::lanes::m1_t2`) compiles to one
+//! `gx_front::lower::activators`) compiles to one
 //! `gx_prog::spell::leg::REDUCE_EACH` leg with `n` 1 in `gx_compile::layout`.
 
 gx_alloc::install!();

@@ -254,21 +254,18 @@ pub(super) fn subject(prog: &dyn Program, e: &TrigEntry, ev: &Event) -> u32 {
     }
 }
 
-/// The object a delayed record that follows one object compares with a damage
-/// event (CR 603.7c, 120.3): the recipient when its row tests the recipient and
-/// that is an object, else the source `ev.a`; `0` for a player recipient. Unlike
-/// [`subject`] it reads any entry, grouped or not.
+/// The object a delayed record that follows one object compares with a damage event
+/// (CR 603.7c, 510.2): the source, whose damage "whenever that creature deals combat damage
+/// to" waits for, also when the record's row tests the recipient. No card's made trigger
+/// follows the object that is dealt the damage (`gx-front` refuses that event).
 #[cold]
 #[inline(never)]
-pub(super) fn named_side(prog: &dyn Program, e: &TrigEntry, ev: &Event) -> u32 {
-    let recipient = prog
-        .trigger_by_routine(e.ability & !gx_view::trig_index::ABILITY_RECORD)
-        .is_some_and(|t| t.seat & bits::ON_RECIPIENT != 0);
-    match recipient {
-        true if ev.b >= SEAT_LIMIT => ev.b,
-        true => 0,
-        false => ev.a,
+pub(super) fn followed(ev: &Event) -> u32 {
+    // Engine point (CR 603.7c): wrong, the trigger follows the damaged object.
+    if gx_state::mutant::on("delayed-damage-follows-the-damaged") && ev.b >= SEAT_LIMIT {
+        return ev.b;
     }
+    ev.a
 }
 
 /// Whether `ev` says that damage was prevented (CR 615.13).

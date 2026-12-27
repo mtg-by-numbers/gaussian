@@ -3,7 +3,7 @@
 //!
 //! | Release shape | IR | CR |
 //! |---|---|---|
-//! | a spell, activated or triggered ability with one target word, `count: UpTo(Constant K)` or `Between(1 or 0, Constant K)` with `2 <= K <= 8`, `distribute: Constant N` with `K <= N`, no chooser or constraint, whose leading instructions are `DealDamage` or `PutCounters` of `DistributedShare(0)` to `Targets(0)` (followed optionally by instructions that name no target or share) | `K` targets (`TargetKind::UpTo`, the first plain for a minimum of 1), `Body::divided` = `Divided { total: N }`, each divided instruction once per target `i` with `Targets(i)` and `Value::Share(i)`, then any trailing instructions once | 601.2d, 115.1, 120.2, 122.1 |
+//! | a spell, activated or triggered ability with one target word, `count: UpTo(Constant K)` or `Between(1 or 0, Constant K)` with `2 <= K <= 8`, `distribute: Constant N` with `K <= N`, no chooser or constraint, whose leading instructions are `DealDamage`, `PutCounters` or a shield (`CreateReplacement`) of `DistributedShare(0)` to `Targets(0)` (followed optionally by instructions that name no target or share) | `K` targets (`TargetKind::UpTo`, the first plain for a minimum of 1), `Body::divided` = `Divided { total: N }`, each divided instruction once per target `i` with `Targets(i)` and `Value::Share(i)`, then any trailing instructions once | 601.2d, 115.1, 120.2, 122.1 |
 //! | the same spell whose `distribute` is not constant (an aggregate read as it is cast), whose count is `UpTo(distribute)` or `AnyNumber` ("among any number of target creatures") and whose word names objects | one optional place and a run word (`TargetCount` with no X bound, the damage on `Objects(RunWord)` with `Share(0)`), `Divided { up_to: total, total }` with the total's `Value`; the engine sizes the run by the total read as the spell is cast, at most 32 picks, and asks each pick its share (#4344) | 601.2c, 601.2d, 115.1d |
 //! | an activated ability with such a total, or a word that may name a player | `MAX_READ` (7) optional targets, the same `Divided` | 601.2d, 602.2b |
 //! | `DistributedShare(i)` | `Value::Share(i)` | 601.2d |
@@ -150,7 +150,15 @@ fn retarget(v: &mut Value, i: i64) -> bool {
         }
         (Some("Target"), _) => false,
         (_, Value::Arr(xs)) => xs.iter_mut().all(|x| retarget(x, i)),
-        (_, Value::Obj(m)) => m.iter_mut().all(|(_, x)| retarget(x, i)),
+        (_, Value::Obj(m)) => m.iter_mut().all(|(n, x)| {
+            // The recipients of a damage event are the bare key (`DamageRecipients`).
+            if n == "Targets" && matches!(x, Value::Int(_)) {
+                let ok = x.int() == Some(0);
+                *x = Value::Int(i);
+                return ok;
+            }
+            retarget(x, i)
+        }),
         _ => true,
     }
 }
@@ -333,7 +341,10 @@ fn spread(a: &Value, w: &Word) -> Option<(Value, usize)> {
         let op = (x.get("kind").and_then(Value::str) == Some("Effect"))
             .then(|| x.get("args")?.get("operation")?.get("kind")?.str())
             .flatten();
-        (op == Some("DealDamage") || (constant && op == Some("PutCounters"))) && has_share(x)
+        // A total read as the spell is cast is one share to each of a run only for damage.
+        let shield = op == Some("CreateReplacement") && !w.run;
+        (op == Some("DealDamage") || shield || (constant && op == Some("PutCounters")))
+            && has_share(x)
     };
     let head = instrs.iter().take_while(|x| is_divided(x)).count();
     let mut out = Vec::new();

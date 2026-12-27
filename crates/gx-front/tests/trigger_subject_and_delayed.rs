@@ -127,3 +127,29 @@ fn sacrifice_plain_delayed_end_and_self_leaves_query() {
         matches!(lower(&trig(zc, "null", "", &mv_q)).unwrap(), Ability::Triggered { event: TriggerEvent::ZoneChange { from: Some(Zone::Battlefield), to: Zone::Graveyard, .. }, body } if body.effects == vec![Effect::Move(ObjSet::One(ObjRef::SourceBecame), Destination::Hand)])
     );
 }
+
+/// A made trigger may follow a target as the source of damage, never as the object that is dealt
+/// it: the engine compares the followed object with the source (CR 603.7c, 510.2).
+#[test]
+fn a_made_trigger_never_follows_the_damaged_object() {
+    let target = r#"{"kind":"SameObject","args":{"kind":"Target","args":{"index":0,"slot":0}}}"#;
+    let made = |sources: &str, recipients: &str, subject: &str| {
+        let ev = format!(
+            r#"{{"Damage":{{"grouping":"SourceRecipient","kind":"Any","recipients":{recipients},"source_kind":"Any","sources":{sources},"subject":"{subject}"}}}}"#
+        );
+        let body = eff(
+            r#"{"kind":"Draw","args":{"players":{"kind":"One","args":{"kind":"AbilityController"}},"amount":{"kind":"EventAmount"}}}"#,
+        );
+        let op = format!(
+            r#"{{"kind":"CreateTrigger","args":{{"announcement":{{"modes":null,"targets":[]}},"body":{{"instructions":[{body}]}},"duration":"EndOfTurn","event":{ev},"intervening_if":null,"once":false}}}}"#
+        );
+        lower(&act(&eff(&op))).map(|_| ())
+    };
+    let any = r#"{"kind":"Any"}"#;
+    let (all, hit) = (r#"{"Players":{"kind":"All"}}"#, format!(r#"{{"Objects":{target}}}"#));
+    assert_eq!(made(target, all, "Source"), Ok(()));
+    for subject in ["Source", "Recipient"] {
+        let r = made(any, &hit, subject).expect_err("it follows the damaged object");
+        assert!(r.contains("delayed trigger event target"), "{r}");
+    }
+}

@@ -65,6 +65,17 @@ fn names_controller(f: &Filter) -> bool {
     }
 }
 
+/// Refuses a filter that compares colours with the most common one or with a creature you control:
+/// only a resolving effect counts those, and the layer walk would never say yes (CR 105.2, 611.3a).
+fn no_common_colour(f: &Filter, what: &str) -> Result<(), Refusal> {
+    match f {
+        Filter::SharesColourAmong(_) => Err(format!("engine:static {what} common colour")),
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().try_for_each(|x| no_common_colour(x, what)),
+        Filter::Not(x) => no_common_colour(x, what),
+        _ => Ok(()),
+    }
+}
+
 /// The read a refused gate filter makes, as a suffix of the refusal: `" mark"`
 /// (a damage mark, CR 120.3), `" choice"` (a value chosen as the source entered,
 /// CR 614.12, 607.2), `" defender"` (the defending player or the combat's
@@ -128,6 +139,7 @@ pub(super) fn filter(
     } else {
         filter
     };
+    no_common_colour(filter, what)?;
     let pf = crate::filter::compile_with(filter, Site::Static, st, 0)?;
     let host_history = if what == "host matches" {
         history_reads(&pf)
@@ -182,6 +194,7 @@ pub(super) fn source_filter(
     st: &Subtypes,
 ) -> Result<gx_prog::filter::Filter, Refusal> {
     let what = "source matches";
+    no_common_colour(filter, what)?;
     let pf = crate::filter::compile_with(filter, Site::Other, st, crate::filter::fills::SCOPE)?;
     let status = f::TAPPED | f::COMBAT | f::COUNTERS | f::ATTACH | history_reads(&pf);
     if pf.chars_reads & !CHARS != 0

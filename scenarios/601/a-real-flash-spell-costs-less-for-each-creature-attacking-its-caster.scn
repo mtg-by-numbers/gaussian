@@ -1,0 +1,54 @@
+# A real creature with flash (Oracle id
+# d0c78ee6-babb-410d-9d3a-0c1395596e56) costs {1} less for each creature
+# attacking its caster (CR 601.2f, 508.1b). Of three attackers two attack p1 and one
+# attacks p3, so {4}{W} costs {2}{W}.
+scenario a-real-flash-spell-costs-less-for-each-creature-attacking-its-caster
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost combat oracle multiplayer
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Sentry" oracle d0c78ee6-babb-410d-9d3a-0c1395596e56
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Moss Bear" as @a
+card p2 battlefield "Moss Bear" as @b
+card p2 battlefield "Moss Bear" as @c
+card p1 hand "Stand-in Sentry" as @sentry
+card p1 battlefield "Pale Field" as @l1
+card p1 battlefield "Pale Field" as @l2
+card p1 battlefield "Pale Field" as @l3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat number 4
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @a p1
+p2 attack @b p1
+p2 attack @c p3
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 activate @l1
+p1 activate @l2
+p1 activate @l3
+p1 cast @sentry
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @sentry battlefield
+pool p1 0

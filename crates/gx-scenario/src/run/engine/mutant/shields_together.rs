@@ -14,6 +14,8 @@ group! {
     /// Damage that a shield moved to another recipient, or to the same one, counts as damage the shield was passed over
     /// for (wrong, CR 614.5, 614.9).
     MovedDamageOwesShield,
+    /// A made "the next time" that only changes the amount stays after its first use (wrong, CR 614.1a).
+    MadeNextTimeStays,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -21,6 +23,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ShieldWeighedAlone, "shield-weighed-alone"),
     (M::ShieldPassedOverForgotten, "shield-passed-over-forgotten"),
     (M::MovedDamageOwesShield, "moved-damage-owes-shield"),
+    (M::MadeNextTimeStays, "made-next-time-stays"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -44,6 +47,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["614.9"],
         &["damage-that-a-shield-moved-does-not-use-up-the-rest-of-it"],
     ),
+    (
+        M::MadeNextTimeStays,
+        &["614.1a"],
+        &["a-made-next-time-double-damage-ends-with-the-first-combat-damage"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -51,4 +59,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ShieldWeighedAlone, "gx-core::replace"),
     (M::ShieldPassedOverForgotten, "gx-core::replace"),
     (M::MovedDamageOwesShield, "gx-core::replace"),
+    (M::MadeNextTimeStays, "gx-core::replace"),
 ];

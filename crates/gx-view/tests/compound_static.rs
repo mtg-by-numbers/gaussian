@@ -367,8 +367,8 @@ fn every_leaf_wakes_the_static_when_its_fact_moves() {
 fn some_player_reads_each_player_of_its_group() {
     for f in SEATS {
         // Seat 3 has the turn when no other does, and each player with poison is an opponent of
-        // three.
-        if matches!(f, Turn | Poison) {
+        // three. What a player did this turn is refused of some player (the last test).
+        if matches!(f, Turn | Poison | History) {
             continue;
         }
         let some = |set| C::SomePlayer(set, Box::new(leaf(f)));
@@ -386,9 +386,10 @@ fn some_player_reads_each_player_of_its_group() {
 }
 
 /// CR 800.4a: a player who left the game is no opponent, and the condition moves as they leave.
+/// What they did this turn would stand (CR 800.4i): that leaf is refused (the last test).
 #[test]
 fn a_player_who_left_is_asked_nothing() {
-    for f in [Life, OverStart, Blessing, Speed, History] {
+    for f in [Life, OverStart, Blessing, Speed, Hand, Controls] {
         let opponents = PlayerSet::Opponents(PlayerRef::You);
         let mut w = World::new(C::SomePlayer(opponents, Box::new(leaf(f))));
         w.set(f, 2, true);
@@ -423,6 +424,8 @@ fn a_leaf_the_walk_does_not_decide_is_refused() {
     assert_eq!(no(one(C::LinkedCreatureCard(0))), "engine:static tree leaf LinkedCreatureCard");
     let some = |f| C::SomePlayer(PlayerSet::All, Box::new(leaf(f)));
     assert_eq!(no(some(SourceTapped)), "engine:static tree player SourceMatches");
+    assert_eq!(no(some(History)), "engine:static tree player history");
+    assert!(compiled(one(leaf(History))).is_ok(), "the controller's own turn is read");
     let not_host = C::Not(Box::new(one(leaf(HostType))));
     assert_eq!(no(not_host), "engine:static tree not a host");
     let many = vec![leaf(Life); gx_prog::cond_tree::MAX_NODES];

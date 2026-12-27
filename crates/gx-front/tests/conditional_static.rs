@@ -275,9 +275,9 @@ fn life_against_the_start_itself() {
         over_start_compare(&add(&[STARTED, &constant(7)])).replace("GreaterOrEqual", "Greater");
     assert_eq!(lower_cond(&strict_more), Ok(StaticCond::LifeOverStart(8)));
     let less = c.replace("GreaterOrEqual", "Less");
-    assert_eq!(refused(&less), "Condition::Compare");
+    assert_eq!(refused(&less), "Expr::StartingLife");
     let other = over_start_compare(&fill(STARTED, "AbilityController", "OpponentOfYou"));
-    assert_eq!(refused(&other), "Condition::Compare");
+    assert_eq!(refused(&other), "Expr::StartingLife");
 }
 
 /// CR 119.1: a bare constant is still the plain life condition, not a
@@ -295,7 +295,7 @@ fn life_over_start_refuses_every_other_shape() {
     let opponent = fill(STARTED, "AbilityController", "OpponentOfYou");
     assert_eq!(
         refused(&over_start_compare(&add(&[&opponent, &constant(7)]))),
-        "Condition::Compare"
+        "Expr::StartingLife"
     );
     assert_eq!(
         refused(&over_start_compare(&add(&[
@@ -303,11 +303,11 @@ fn life_over_start_refuses_every_other_shape() {
             &constant(7),
             &constant(1)
         ]))),
-        "Condition::Compare"
+        "shape:operands"
     );
     assert_eq!(
         refused(&over_start_compare(&add(&[&constant(7), STARTED]))),
-        "Condition::Compare"
+        "Expr::StartingLife"
     );
     let difference = fill(
         r#"{"kind":"Sub","args":[@TERMS@]}"#,
@@ -316,7 +316,7 @@ fn life_over_start_refuses_every_other_shape() {
     );
     assert_eq!(
         refused(&over_start_compare(&difference)),
-        "Condition::Compare"
+        "Expr::Sub"
     );
 }
 
@@ -634,11 +634,11 @@ fn another_players_graveyard_or_a_hand_is_no_yard_condition() {
     let them = r#"{"kind":"One","args":{"kind":"TargetPlayer"}}"#;
     assert_eq!(
         refused(&yard_compare(them, "Graveyard", r#"{"kind":"Any"}"#, 7)),
-        "shape:static count"
+        "PlayerRef::TargetPlayer"
     );
     assert_eq!(
         refused(&yard_compare(them, "Hand", r#"{"kind":"Any"}"#, 7)),
-        "shape:static count"
+        "PlayerRef::TargetPlayer"
     );
     assert_eq!(
         lower_cond(&yard_compare(YOU, "Hand", r#"{"kind":"Any"}"#, 7)),
@@ -813,5 +813,5 @@ fn a_number_of_opponents_is_none_some_or_all() {
     );
     assert_eq!(lower_cond(&count(&all)), Ok(not(some(not(hand())))));
     let two = r#"{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":2}}"#;
-    assert_eq!(refused(&count(two)), "Condition::Compare");
+    assert_eq!(refused(&count(two)), "shape:exists player comparison");
 }

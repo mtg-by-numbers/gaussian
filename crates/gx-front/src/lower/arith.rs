@@ -90,6 +90,8 @@ pub const KINDS: &[&str] = &[
     "SpentManaAggregation::MaximumPerColor",
     "Expr::CountDistinct",
     "Expr::PartySize",
+    "Expr::LargestSharedGroup",
+    "DistinctProperty::Names",
     "DistinctProperty::Powers",
     "DistinctProperty::BasicLandTypes",
     "DistinctProperty::CardTypes",
@@ -196,6 +198,8 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
         "CountCounters" => counters(args(v)),
         "EventHistory" => history(args(v))?,
         "CountDistinct" => distinct(args(v))?,
+        // CR 201.2: the largest group of one name.
+        "LargestSharedGroup" => largest_of_one_name(args(v)),
         // CR 700.8: the size of a player's party.
         "PartySize" => player_ref(args(v)).map(Expr::PartySize),
         _ => return None,
@@ -503,6 +507,15 @@ fn distinct(a: &Value) -> Option<Result<Expr, Refusal>> {
         _ => return None,
     };
     Some(set(a.get("objects").unwrap_or(&Value::Null)).map(|s| Expr::Distinct(s, p)))
+}
+
+/// `LargestSharedGroup` of `Names` over a set (CR 201.2).
+fn largest_of_one_name(a: &Value) -> Result<Expr, Refusal> {
+    let prop = a.get("property").unwrap_or(&Value::Null);
+    if prop.str().or_else(|| kind(prop)) != Some("Names") {
+        return Err(shape("largest shared group"));
+    }
+    set(a.get("objects").unwrap_or(&Value::Null)).map(Expr::LargestOfOneName)
 }
 
 /// `CountCounters`: the counters of one kind on a player or summed across a

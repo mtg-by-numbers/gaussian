@@ -32,6 +32,17 @@ pub(super) fn once_ever(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     }
 }
 
+/// `power-up`: the last activated ability is a power-up ability: only once, and less by its
+/// source's own mana cost the turn that entered (CR 702.193a).
+pub(super) fn power_up(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    once_ever(c, d)?;
+    if let Some(a) = d.activated.last_mut() {
+        a.costs
+            .push(LegWord::ReduceIf(0, 0, FilterWords::default()));
+    }
+    Ok(())
+}
+
 /// `max-per-turn N`: the last activated ability no more than N times each turn
 /// per permanent (CR 602.5b).
 pub(super) fn max_per_turn(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {

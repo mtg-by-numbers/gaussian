@@ -148,11 +148,20 @@ impl Builder<'_> {
                     PlayerSet::All => Group::Everyone,
                     _ => return Err("engine:static tree players".to_owned()),
                 };
+                // CR 800.4i: what a player did this turn stands after they left the game, and the
+                // walk asks only the players who are still in it.
+                let did = |c: &StaticCond| {
+                    matches!(c, StaticCond::TurnHistory(..) | StaticCond::Watched(..))
+                };
+                if any_leaf(x, &did) {
+                    return Err("engine:static tree player history".to_owned());
+                }
                 self.nodes.push(Node::SomePlayer(group));
                 self.push(x, true)
             }
             StaticCond::Not(x) if !negates_in_row(x, self.st) => {
-                // With no host there is nothing the negation could hold of.
+                // With no host there is nothing the negation could hold of, and nothing a
+                // static that changes its host alone could change (CR 303.4m).
                 let hosted = |c: &StaticCond| {
                     matches!(
                         c,
@@ -161,7 +170,7 @@ impl Builder<'_> {
                             | StaticCond::HostControllerNotMonarch
                     )
                 };
-                if any_leaf(x, &hosted) {
+                if any_leaf(x, &hosted) && !self.parts.iter().all(|p| p.scope.attached) {
                     return Err("engine:static tree not a host".to_owned());
                 }
                 self.nodes.push(Node::Not);

@@ -5,7 +5,7 @@
 //! |---|---|
 //! | `ChooseObjects { player: you, objects: Zone { Card, Shared(Exile), filter: L or AllOf[L, f..] }, count: AsManyAsCan\|Exactly n }` then `Move { Selected(r) -> OwnersHand \| Battlefield (you control, plain) }`, `L` being `ExiledWith(Source)` or `InSet` of that set | `Effect::ChooseCards { player: You, set: Zone { Exile, filter: ExiledWith { link: 0 } or AllOf[f.., ExiledWith { link: 0 }] }, n, to: Some(Hand) \| None }` |
 //!
-//! The set is the source's linked-exile rows (`core_link`'s set, link 0): a
+//! The set is the source's linked-exile rows ([`linked_set`], link 0): a
 //! card another source exiled is not offered. The pick is one pick list over
 //! the set, never a yes or no first; a "you may" around it is the pick with a
 //! done (`gx-compile` `flow::up_to_one`). Any other chooser, set, count or
@@ -16,61 +16,16 @@
 use super::Hooks;
 use super::m1_t15::{effect_op, plain_arrival};
 use crate::json::Value;
+use crate::lower::filter::linked_set;
 use crate::lower::{Refusal, args, kind};
 use gx_ir::effect::{ChooseCards, Destination, Effect};
-use gx_ir::filter::{Filter, ObjSet, PlayerRef, Zone};
+use gx_ir::filter::PlayerRef;
 
 /// The parser kinds this lane lowers: none, the pair is matched in [`pair`].
 pub const KINDS: &[&str] = &[];
 
 /// This lane's hooks: none; `m1_t15::pair` asks [`pair`].
 pub const HOOKS: Hooks = Hooks::NONE;
-
-/// Whether `v` is the shared exile's cards: `Zone { Card, Shared(Exile) }`.
-fn exile_cards(v: &Value) -> Option<&Value> {
-    let a = args(v);
-    (kind(v) == Some("Zone")
-        && a.get("kind").and_then(Value::str) == Some("Card")
-        && a.get("scope").and_then(|s| s.get("Shared")).and_then(Value::str) == Some("Exile"))
-    .then(|| a.get("filter"))
-    .flatten()
-}
-
-/// Whether filter `f` is the link to the source: `ExiledWith(Source)`, or
-/// `InSet` of the cards in exile that pass it (CR 607.2a).
-fn link(f: &Value) -> bool {
-    match kind(f) {
-        Some("ExiledWith") => kind(args(f)) == Some("Source"),
-        Some("InSet") => exile_cards(args(f)).is_some_and(|g| kind(g) == Some("ExiledWith") && link(g)),
-        _ => false,
-    }
-}
-
-/// The lowered set of `objects`: the linked set, narrowed by the other
-/// members of an `AllOf` beside the one link (CR 607.2a, 608.2d).
-pub(super) fn linked_set(objects: &Value) -> Option<Result<ObjSet, Refusal>> {
-    let f = exile_cards(objects)?;
-    let linked = Filter::ExiledWith { link: 0 };
-    let filter = if link(f) {
-        Ok(linked)
-    } else {
-        let xs = (kind(f) == Some("AllOf")).then(|| args(f).arr()).flatten()?;
-        if xs.iter().filter(|x| link(x)).count() != 1 {
-            return None;
-        }
-        let rest: Result<Vec<Filter>, Refusal> =
-            xs.iter().filter(|x| !link(x)).map(crate::lower::filter::filter).collect();
-        rest.map(|mut v| {
-            v.push(linked);
-            Filter::AllOf(v)
-        })
-    };
-    Some(filter.map(|filter| ObjSet::Zone {
-        zone: Zone::Exile,
-        players: None,
-        filter,
-    }))
-}
 
 /// The pick count: as many as it can or exactly `n`, a constant from 1.
 fn count(c: &Value) -> Option<u8> {

@@ -1,0 +1,53 @@
+# Two combat phases are added after this one, and the next combat phase is
+# skipped: the skip takes one of the two (CR 500.11), and the other still
+# follows (CR 500.8). The postcombat main phase comes only after it.
+scenario a-skip-takes-one-of-two-added-combat-phases
+cites 500.11 500.8
+source cr-rule 500.11
+seats 4
+format commander
+tag turn extra skip multiplayer
+# 33410 = the combat phase (0x82) added after the combat phase (0x82).
+def "Second Dawn" artifact activated {T} "ADD_STEP #33410, ctx.controller; RET"
+
+[setup]
+card p1 battlefield "Second Dawn" as @dawn
+card p1 battlefield "Second Dawn" as @dawn2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 activate @dawn
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @dawn2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Skip bit 3 is the combat phase.
+p1 op SKIP_NEXT p1 3
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority begin-combat
+
+[actions]
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main2

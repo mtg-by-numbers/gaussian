@@ -10,18 +10,20 @@
 //! CreatureTypesOf { Add, LastLinkedExile }] }` lowers to one static over the
 //! source with `StaticCond::LinkedCreatureCard(0)` and the changes
 //! `SetPtFromLinked(0)`, `AddTypesFromLinked(0)` (link 0: the face's first link,
-//! the one `core_link` and `gx-compile::routine::linked` use).
+//! the one `filter::linked_set` and `gx-compile::routine::linked` use).
 //!
 //! Only that exact shape lowers; the same condition over any other changes
 //! (another mode, another object, another property) refuses as
 //! `shape:linked creature static`. The kinds the shape carries are in
 //! `lower::kinds::LOWERED`; anywhere else they are for their reader to refuse.
 
+use super::super::filter::linked_set;
 use super::super::{args, kind, shape};
 use super::{Answer, Hooks};
 use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::change::Change;
+use gx_ir::filter::{CardType, Filter, ObjSet};
 use gx_ir::statics::{Scope, StaticAbility, StaticCond};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`): none
@@ -48,22 +50,11 @@ fn source(v: &Value) -> bool {
     kind(v) == Some("Source")
 }
 
-/// "A creature card exiled with this" as a zone: creature cards in exile
-/// linked to the source.
+/// Whether `z` is "the creature cards exiled with this".
 fn creature_cards_exiled_with(z: &Value) -> bool {
-    let a = args(z);
-    let f = args(a.get("filter").unwrap_or(&Value::Null));
-    kind(z) == Some("Zone")
-        && str_of(a, "kind") == Some("Card")
-        && a.get("scope")
-            .and_then(|s| s.get("Shared"))
-            .and_then(Value::str)
-            == Some("Exile")
-        && kind(a.get("filter").unwrap_or(&Value::Null)) == Some("AllOf")
-        && matches!(f.arr(), Some([t, w])
-            if tagged(t, "CardType", "Creature")
-                && kind(w) == Some("ExiledWith")
-                && source(args(w)))
+    let creature = Filter::Type(CardType::Creature);
+    matches!(linked_set(z), Some(Ok(ObjSet::Zone { filter: Filter::AllOf(v), .. }))
+        if v == [creature, Filter::ExiledWith { link: 0 }])
 }
 
 /// A card exiled with this being a creature card: the count of them is above 0.

@@ -89,6 +89,7 @@ gx_tests(
     bundle_size = 20,
     heavy = ["source_cache", "unpinned"],
     card_data = [
+        "turns_begun",
         "earlier_reads",
         "finish_decks_095",
         "anytype",

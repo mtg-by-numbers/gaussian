@@ -1,9 +1,7 @@
 //! `gx-front::lower::statics::tree`: a static's condition made of others (CR 611.3a, 608.2c):
-//! "and", "or", "exactly", "no more than", and a condition asked of some player of a group.
+//! "and", "or", and a condition asked of some player of a group or of a number of them.
 //! Each part is lowered by [`super::cond`] itself, a player of a group standing as the
 //! ability's controller, so a condition read alone is read here too.
-//!
-//! [`super::cond`] asks this module last, for a condition it has no single gate for.
 
 use super::cond::cond;
 use super::{keys_are, negate};
@@ -25,15 +23,6 @@ pub(super) fn list(c: &Value, s: &StaticAbility) -> Result<StaticCond, Refusal> 
     } else {
         StaticCond::Any(of)
     })
-}
-
-/// The negation of `inner` where no gate says it alone; `None` when `inner` does not lower, or
-/// is the city's blessing, whose negation only attack and block rules read (`cond`).
-pub(super) fn negated(inner: &Value, s: &StaticAbility) -> Option<StaticCond> {
-    match cond(inner, s).ok()? {
-        StaticCond::CitysBlessing => None,
-        c => Some(negate(c)),
-    }
 }
 
 /// A condition asked of some opponent, or of some player (CR 102.2, 109.4). `None` for another
@@ -105,31 +94,16 @@ fn asked_of<'a>(v: &'a Value, b: i64, named: &mut Vec<&'a Value>) -> Option<Valu
     })
 }
 
-/// A number compared with a constant in a way no gate has, said by gates of "at least": "at
-/// most `n`" is not `n + 1` or more, "exactly `n`" is `n` or more and not `n + 1` or more. A
-/// number of opponents who meet a condition is none of them, some of them or all of them.
-pub(super) fn compare(c: &Value, s: &StaticAbility) -> Option<StaticCond> {
+/// A number of players who meet a condition, compared: none of them, some of them or all of them.
+pub(super) fn players_who(c: &Value, s: &StaticAbility) -> Option<StaticCond> {
     let a = args(c);
     let t = args(a.get("test")?);
+    let left = a.get("left").filter(|l| kind(l) == Some("CountPlayers"))?;
     if kind(a.get("test")?) != Some("Compare") || !keys_are(t, &["comparison", "value"]) {
         return None;
     }
-    let (left, value) = (a.get("left")?, t.get("value")?);
     let sign = t.get("comparison").and_then(Value::str)?;
-    if kind(left) == Some("CountPlayers") {
-        return players(args(left), sign, value, s);
-    }
-    // The count byte of a negated gate holds at most 127.
-    let n = constant(value).filter(|n| *n < 127)?;
-    let least = |n: i64| rewritten(c, &at_least(c, n)?, s);
-    match sign {
-        "Greater" => least(n + 1),
-        "LessOrEqual" => least(n + 1).map(negate),
-        "Less" if n > 0 => least(n).map(negate),
-        "Equal" if n == 0 => least(1).map(negate),
-        "Equal" if n > 0 => Some(StaticCond::All(vec![least(n)?, negate(least(n + 1)?)])),
-        _ => None,
-    }
+    players(args(left), sign, t.get("value")?, s)
 }
 
 /// How many players of the group `set` who meet its condition `sign` `value`.
@@ -164,22 +138,4 @@ fn constant(v: &Value) -> Option<i64> {
     (kind(v) == Some("Constant"))
         .then(|| args(v).int())
         .flatten()
-}
-
-/// The comparison `c` asking for `n` or more in place of its own test.
-fn at_least(c: &Value, n: i64) -> Option<Value> {
-    fn node(kind: &str, args: Value) -> Value {
-        let kind = Value::Str(kind.into());
-        Value::Obj(vec![("kind".into(), kind), ("args".into(), args)])
-    }
-    let test = Value::Obj(vec![
-        ("comparison".into(), Value::Str("GreaterOrEqual".into())),
-        ("value".into(), node("Constant", Value::Int(n))),
-    ]);
-    let left = args(c).get("left")?.clone();
-    let of = vec![
-        ("left".into(), left),
-        ("test".into(), node("Compare", test)),
-    ];
-    Some(node("Compare", Value::Obj(of)))
 }

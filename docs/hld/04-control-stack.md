@@ -435,9 +435,13 @@ one borrow of the frame bytes, and the handler goes on from those values.
   `0x40 | e` for inserted entry e run to its end, `0x80 | j << 4 | s` for step s
   of the inserted phase entry j in progress, or `0xFF` before any step).
 - Its `taken` byte is the mask of inserted entries already taken and `phase_at`
-  the phase entry in progress. Each inserted entry hangs off a **parent**: the
-  newest older entry whose run completes the id it follows, else the base plan.
-  After a node completes, the entries hanging off it run newest first, each
+  the phase entry in progress. An effect adds an entry after the step or phase
+  that is running, so an entry runs after the next node that completes the id it
+  follows, whatever older entries wait or are over: the second combat damage step
+  of a combat stays in that combat (CR 510.4) when an additional combat phase
+  waits. Only the second entry of a pair ("a combat phase, then a main phase", the
+  entry just before it, of another kind) waits for the first.
+  After a node completes, the entries that follow it run newest first, each
   followed by its own, and then the walk goes back up; a skipped or dropped step
   leaves the position where it was, so nothing queued after it runs (CR 500.8 to
   500.11).

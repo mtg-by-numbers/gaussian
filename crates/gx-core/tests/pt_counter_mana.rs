@@ -18,7 +18,7 @@ use gx_core::legal::{self, class, class_of, code};
 use gx_front::ir::effect::Counter;
 use gx_front::json;
 use gx_front::lower;
-use gx_front::lower::lanes::m1_l25;
+use gx_front::lower::counter::counter_id;
 use gx_front::ogram::FaceRec;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
@@ -398,7 +398,7 @@ fn pt_counter_codes_agree_across_crates() {
             "{name}"
         );
         let c = Counter::Pt(id);
-        assert_eq!(m1_l25::counter_id(c), id, "{name}");
+        assert_eq!(counter_id(c), id, "{name}");
         assert_eq!(gx_compile::routine::counter::of(c), Ok(id), "{name}");
         assert_eq!(view_ctr::pt_delta(id), Some((dp, dt)), "{name}");
     }

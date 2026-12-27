@@ -568,7 +568,9 @@ fn value(v: &Value, seen: &mut Seen) {
                 value(b, seen);
             }
             Expr::Most(_, s) | Expr::Sum(_, s) | Expr::Distinct(s, _) => folded(s, seen),
-            Expr::Least(_, s) | Expr::ManaSymbols(_, s) => obj_set(s, seen),
+            Expr::Least(_, s) | Expr::ManaSymbols(_, s) | Expr::LargestOfOneName(s) => {
+                obj_set(s, seen)
+            }
             Expr::Players(p) => player_set(p, seen),
             Expr::Life(p) | Expr::PartySize(p) | Expr::DungeonsCompleted(p) => player_ref(*p, seen),
             Expr::OpponentsAttacked(p)
@@ -739,12 +741,21 @@ fn made(x: &gx_ir::shield::MadeReplacement, seen: &mut Seen) {
     if let Some(n) = &x.amount {
         value(n, seen);
     }
+    if let gx_ir::shield::MadeChange::Redirect(to) = x.change {
+        redirect_to(to, seen);
+    }
 }
 
 fn redirect_next(shield: &Effect, dest: gx_ir::shield::RedirectTo, seen: &mut Seen) {
     effect(shield, seen);
-    if let gx_ir::shield::RedirectTo::Target(i) = dest {
-        recipient(&Recipient::Target(i), seen);
+    redirect_to(dest, seen);
+}
+
+fn redirect_to(dest: gx_ir::shield::RedirectTo, seen: &mut Seen) {
+    match dest {
+        gx_ir::shield::RedirectTo::Target(i) => recipient(&Recipient::Target(i), seen),
+        gx_ir::shield::RedirectTo::Object(o) => obj_ref(o, seen),
+        _ => {}
     }
 }
 

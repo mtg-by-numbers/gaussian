@@ -1,0 +1,66 @@
+# What a permanent's mana cost has of a colour, or of colourless mana, past what the cost of its
+# power-up ability asks for comes off the generic part, and never makes the cost negative (CR
+# 702.193b, 118.7b, 118.7c, 118.7d). Four seats. The first creature costs {R}{R}{R}{C} and its
+# ability {4}{R}: one red pays for the {R}, two red and the colourless for three of the {4}, and
+# {1} is left. The second costs {5}{G} and its ability {2}{G}: nothing is left to pay.
+scenario a-power-up-cost-loses-generic-mana-for-the-colours-it-has-no-more-of
+cites 702.193b
+source cr-rule 702.193b
+seats 4
+format commander
+tag keyword activate cost
+def "Ember Surge" creature 2/2 cost {R}{R}{R}{C} activated {4}{R} "GAIN_LIFE ctx.controller, #3; RET" power-up
+def "Moss Surge" creature 2/2 cost {5}{G} activated {2}{G} "GAIN_LIFE ctx.controller, #5; RET" power-up
+
+[setup]
+card p1 battlefield "Ember Surge" as @old
+card p1 hand "Ember Surge" as @ember
+card p1 hand "Moss Surge" as @moss
+mana p1 {R}{R}{R}{C}{C}{5}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @moss
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @ember
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 1
+offered activate @ember
+offered activate @moss
+not-offered activate @old
+
+[actions]
+p1 activate @ember
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 43
+pool p1 0
+offered activate @moss
+
+[actions]
+p1 activate @moss
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 48
+not-offered activate @moss

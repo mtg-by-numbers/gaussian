@@ -139,6 +139,37 @@ fn creatures(f: Filter) -> ObjSet {
     }
 }
 
+/// CR 601.2f, 118.7a: three states of a permanent the record leaves out are counted by the ops of
+/// the spell's routine as its total cost is determined, and the record says only "{1} for each".
+/// Each reading was played on a real card of this shape by the reviewer of the change:
+/// a counter on it (CR 122.1, a1c6bd47), modified (CR 700.9, 90c763b9) and attacking the caster
+/// (CR 508.1, d0c78ee6).
+#[test]
+fn a_permanents_counters_modified_state_and_attack_are_counted_by_the_routine() {
+    use gx_ir::value::{Cmp, Value};
+    for f in [
+        Filter::Counters {
+            kind: 1,
+            cmp: Cmp::Ge,
+            value: Value::Fixed(1),
+        },
+        Filter::Modified,
+        Filter::AttackingPlayer(Relation::You),
+    ] {
+        let set = Box::new(creatures(f.clone()));
+        let mut rows = Rows::default();
+        casting::row(
+            &Casting::ReduceByCount(set.clone()),
+            &Subtypes::default(),
+            &mut rows,
+        )
+        .unwrap_or_else(|e| panic!("{f:?}: {e}"));
+        assert_eq!(rows.records[0].flags, flag::REDUCE | flag::VALUE);
+        assert_eq!(rows.records[0].pips[GENERIC], 1);
+        assert_eq!(rows.amount, Some((0, Value::Count(set))), "{f:?}");
+    }
+}
+
 /// CR 601.2f: a filter that reads a fact the count does not fill refuses by the
 /// fact's name, plain or negated: it would read a default and charge wrongly.
 #[test]
@@ -190,7 +221,12 @@ fn a_fact_the_count_does_not_fill_refuses_by_name() {
         (Filter::SameObject(ObjRef::SourceCard), "another fact"),
     ] {
         let want = Err(format!("engine:count reduction of {fact}"));
-        assert_eq!(row_of(creatures(f.clone())), want, "{f:?}");
+        // The three the routine counts instead: the test above.
+        let read = matches!(f, Filter::Counters { .. } | Filter::Modified)
+            || f == Filter::AttackingPlayer(Relation::You);
+        if !read {
+            assert_eq!(row_of(creatures(f.clone())), want, "{f:?}");
+        }
         let not = Filter::Not(Box::new(f));
         assert_eq!(row_of(creatures(not.clone())), want, "{not:?}");
     }

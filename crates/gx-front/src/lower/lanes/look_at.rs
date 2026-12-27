@@ -18,35 +18,15 @@ use crate::lower::{args, kind};
 use gx_ir::effect::Effect;
 use gx_ir::filter::PlayerRef;
 
-/// The parser kinds this lane lowers everywhere they appear: none (`exempt`).
+/// The parser kinds this lane lowers everywhere they appear: none (`Operation::LookAt` is on
+/// `kinds::LOWERED`).
 pub const KINDS: &[&str] = &[];
 
 /// This lane's hooks.
 pub const HOOKS: Hooks = Hooks {
     effect: Some(effect),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
-
-/// Whether every `LookAt` of `v` is a shape [`effect`] lowers, and one is there.
-fn only_ours(v: &Value, seen: &mut bool) -> bool {
-    match v {
-        Value::Obj(m) => {
-            if kind(v) == Some("LookAt") {
-                *seen = true;
-                return effect("LookAt", args(v)).is_some();
-            }
-            m.iter().all(|(_, x)| only_ours(x, seen))
-        }
-        Value::Arr(xs) => xs.iter().all(|x| only_ours(x, seen)),
-        _ => true,
-    }
-}
-
-fn exempt(a: &Value, k: &str) -> bool {
-    let mut seen = false;
-    k == "Operation::LookAt" && only_ours(a, &mut seen) && seen
-}
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)

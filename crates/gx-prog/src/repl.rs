@@ -128,7 +128,7 @@ pub mod routine {
     /// A [`SHIELD`] whose prevention carries a rider (CR 615.5): life gain
     /// (`arg` 0) or exile top ([`super::permanent::EXILE_TOP`]).
     pub const SHIELD_GAIN: u8 = 14;
-    /// Umbra armor (CR 702.89a, 614.1a) at `arg` 0; `arg` 1..=4 are damage
+    /// Umbra armor (CR 702.89a, 614.1a) at `arg` 0; `arg` 1..=6 are damage
     /// redirects ([`super::permanent`], CR 614.9).
     pub const UMBRA_ARMOR: u8 = 15;
 
@@ -541,6 +541,8 @@ pub mod permanent {
     pub const DAMAGE_TO_DEALER: u16 = 4;
     /// Damage redirected to the object or seat recorded in `Shield::source` (CR 614.9).
     pub const DAMAGE_TO_DEST: u16 = 5;
+    /// Damage redirected to the object a body shield row keeps as its recipient (CR 614.9).
+    pub const DAMAGE_TO_KEPT: u16 = 6;
     /// Argument of a `SHIELD_GAIN` that exiles top cards instead of gaining life (CR 615.5).
     pub const EXILE_TOP: u16 = 1;
 
@@ -549,10 +551,10 @@ pub mod permanent {
         routine::code(routine::UMBRA_ARMOR, sub)
     }
 
-    /// Whether routine id `id` is a damage redirect (form 15, sub-code 1 to 5).
+    /// Whether routine id `id` is a damage redirect (form 15, sub-code 1 to 6).
     pub const fn is_damage_to(id: u16) -> bool {
         routine::form(id) == routine::UMBRA_ARMOR
-            && matches!(routine::arg(id), DAMAGE_TO_SOURCE..=DAMAGE_TO_DEST)
+            && matches!(routine::arg(id), DAMAGE_TO_SOURCE..=DAMAGE_TO_KEPT)
     }
 }
 

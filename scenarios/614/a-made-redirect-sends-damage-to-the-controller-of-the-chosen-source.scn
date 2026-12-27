@@ -1,0 +1,33 @@
+# A real spell (Oracle id d3088e1d-62c9-4478-9ef7-fc3c9e5cfadb): all damage the chosen sorcery
+# would deal this turn is dealt to that spell's controller (CR 614.9).
+scenario a-made-redirect-sends-damage-to-the-controller-of-the-chosen-source
+cites 614.9
+source cr-rule 614.9
+seats 2
+format duel
+tag replace damage oracle spell
+def "Turn Back" oracle d3088e1d-62c9-4478-9ef7-fc3c9e5cfadb
+def "Hot Word" oracle 50463946-1ce3-4ff0-ad68-2fb87adbe2fd
+
+[setup]
+card p1 hand "Turn Back" as @spell
+card p2 hand "Hot Word" as @word
+mana p1 {2}{U}{U}
+mana p2 {1}{R}
+turn p2 main1
+priority p2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+
+[actions]
+p2 cast @word target p1
+p2 pass
+p1 cast @spell target @word
+p1 pass
+p2 pass
+p2 pass
+p1 pass
+
+[expect]
+life p1 20
+life p2 17

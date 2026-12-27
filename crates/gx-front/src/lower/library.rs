@@ -657,10 +657,8 @@ fn bf_state(b: &Value) -> Result<BfState, Refusal> {
         return Ok(BfState::Transformed);
     }
     if let Some(h) = s.get("AttachedTo") {
-        if kind(h) == Some("Source") && args(h).is_null() {
-            return Ok(BfState::AttachedTo(ObjRef::Source));
-        }
-        return Err(shape("arrival"));
+        // CR 303.4h: any one object the text names; the program refuses what it cannot resolve.
+        return super::filter::obj_ref(h).map(BfState::AttachedTo);
     }
     let Some(atk) = s.get("Attacking").filter(|v| v.obj().is_some()) else {
         return Err(shape("arrival"));

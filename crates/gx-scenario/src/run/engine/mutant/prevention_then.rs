@@ -50,7 +50,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::ThenDropped,
         &["615.5"],
         &[
-            "a-real-prevention-of-noncombat-damage-to-you-gains-that-much-life",
+            "a-prevention-of-noncombat-damage-to-you-gains-that-much-life",
             "a-real-prevention-of-damage-to-you-mills-twice-that-many-cards",
             "a-real-prevention-of-combat-damage-to-this-exiles-that-many-cards",
         ],
@@ -58,7 +58,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ThenToFirstSeat,
         &["615.5"],
-        &["a-real-prevention-of-noncombat-damage-to-you-gains-that-much-life"],
+        &["a-prevention-of-noncombat-damage-to-you-gains-that-much-life"],
     ),
     (
         M::MillOnce,

@@ -16,39 +16,56 @@ use crate::replace::{ProgFilters, ReplDef, filter, flags, routine};
 use gx_ir::ability::DamageClass;
 use gx_ir::continuous::Duration;
 use gx_ir::effect::Recipient;
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerSet};
-use gx_ir::shield::{MadeChange, MadeEvent, MadeReplacement, MadeTo, RiderThen};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerSet, Zone};
+use gx_ir::shield::{MadeChange, MadeEvent, MadeReplacement, MadeTo, RedirectTo, RiderThen};
 use gx_prog::op::{SHIELD_BODY_COUNTED, SHIELD_BODY_ONCE, SHIELD_NO_RECIPIENT};
+use gx_prog::repl::permanent;
 
 /// Compiles `x`: its definition and the `SHIELD` op that stages the row.
 pub(super) fn line(x: &MadeReplacement, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let MadeEvent::Damage { kind, sources, to } = &x.event;
-    let named = match sources {
-        // The maker is a filter row: the shield row keeps it as its source.
-        Filter::SameObject(o @ ObjRef::Target(_)) => Some(Recipient::Objects(ObjSet::One(*o))),
-        Filter::SameObject(ObjRef::Source) => None,
-        // The row keeps no property of a chosen source to check again (CR 609.7b, 615.9).
-        Filter::SameObject(_) => return Err("engine:replacement chosen source".into()),
+    let from = named_source(sources, t)?;
+    let to_one = match to {
+        MadeTo::Named(to) if object(to) != Some(ObjRef::Source) => Some(to),
         _ => None,
     };
+    // The one the row keeps: where the damage goes, whom it was for, else what deals it. The
+    // maker is a filter row and needs no place: the shield row keeps it as its source.
+    let dest = match x.change {
+        MadeChange::Redirect(RedirectTo::Target(i)) => Some(Recipient::Target(i)),
+        MadeChange::Redirect(RedirectTo::Object(o)) => Some(Recipient::Objects(ObjSet::One(o))),
+        _ => None,
+    };
+    let kept = dest.as_ref().or(to_one).or(from.as_ref());
+    let is_kept = |r: &Recipient| kept.is_some_and(|k| same(k, r));
+    let two = || Refusal::from("engine:replacement names two objects");
     let mut pf = c.made_filters(t.st);
-    let source = match named {
-        Some(_) => filter::SELF,
+    let source = match &from {
+        Some(o) if is_kept(o) => filter::SELF,
+        Some(_) => return Err(two()),
         None => pf.made_source(sources, *kind == DamageClass::Combat)?,
     };
-    let (keeps, affected) = match (to, named) {
-        (MadeTo::Named(to), None) => (Some(to.clone()), filter::SELF),
-        (MadeTo::Described { objects, players }, named) => (
-            named,
-            described(objects.as_ref(), players.as_ref(), &mut pf)?,
-        ),
-        (MadeTo::Named(_), Some(_)) => return Err("engine:replacement names two objects".into()),
+    let this = Filter::SameObject(ObjRef::Source);
+    let affected = match to {
+        MadeTo::Named(to) if is_kept(to) => filter::SELF,
+        MadeTo::Named(to) if object(to) == Some(ObjRef::Source) && kept.is_some() => {
+            pf.made_affected(&this)?
+        }
+        MadeTo::Named(_) if kept.is_some() => return Err(two()),
+        MadeTo::Named(_) => filter::SELF,
+        MadeTo::Described { objects, players } => {
+            described(objects.as_ref(), players.as_ref(), &mut pf)?
+        }
     };
-    let (flags, routine) = rewrite(x)?;
+    let keeps = match (kept, to) {
+        (Some(k), _) => Some(k.clone()),
+        (None, MadeTo::Named(to)) => Some(to.clone()),
+        (None, MadeTo::Described { .. }) => None,
+    };
     let idx = c.push_shield(ReplDef {
         affected,
         source,
-        ..dmgrepl_any::template(*kind, flags, routine)
+        ..rewrite(x, *kind)?
     })?;
     let left = match &x.amount {
         Some(n) => next_amount(n, false, c, t)?,
@@ -85,9 +102,69 @@ fn described(
     }
 }
 
-/// The definition's flags and routine for the change `x` makes.
-fn rewrite(x: &MadeReplacement) -> Result<(u8, u16), Refusal> {
-    let MadeChange::Prevent(then) = x.change;
+/// The one damage source the effect names, `None` for its maker and for sources a filter
+/// row describes (CR 609.7).
+fn named_source(sources: &Filter, t: &Text<'_>) -> Result<Option<Recipient>, Refusal> {
+    let one = |o| Ok(Some(Recipient::Objects(ObjSet::One(o))));
+    match sources {
+        Filter::SameObject(o @ (ObjRef::Target(_) | ObjRef::EventSubject)) => one(*o),
+        Filter::SameObject(ObjRef::Source) => Ok(None),
+        // The row keeps no property of a chosen source to check again (CR 609.7b, 615.9).
+        Filter::SameObject(_) => Err("engine:replacement chosen source".into()),
+        Filter::AllOf(parts) => match &parts[..] {
+            [
+                Filter::SameObject(o @ ObjRef::Target(i)),
+                Filter::Zone(Zone::Stack),
+            ] => {
+                let target = t.targets.get(usize::from(*i)).map(|x| &x.filter);
+                if !target.is_some_and(super::shield::no_permanent) {
+                    return Err("engine:shield from a spell that may become a permanent".into());
+                }
+                one(*o)
+            }
+            _ => Ok(None),
+        },
+        _ => Ok(None),
+    }
+}
+
+/// The one object `r` names.
+fn object(r: &Recipient) -> Option<ObjRef> {
+    match r {
+        Recipient::Target(i) => Some(ObjRef::Target(*i)),
+        Recipient::Objects(ObjSet::One(o)) => Some(*o),
+        _ => None,
+    }
+}
+
+/// Whether `a` and `b` name one thing.
+fn same(a: &Recipient, b: &Recipient) -> bool {
+    a == b || object(a).is_some_and(|o| object(b) == Some(o))
+}
+
+/// The definition for the change `x` makes to damage of class `dk`, its codes still 0.
+fn rewrite(x: &MadeReplacement, dk: DamageClass) -> Result<ReplDef, Refusal> {
+    let then = match x.change {
+        MadeChange::Prevent(then) => then,
+        MadeChange::Edit(how) => {
+            let def = dmgrepl_any::edit(dk, how)?;
+            // A use that prevents part of the damage or counts it is a shield's own.
+            if x.amount.is_some() || (x.once && def.flags & flags::PREVENTION != 0) {
+                return Err("engine:replacement rewrite of some of the damage".into());
+            }
+            return Ok(def);
+        }
+        MadeChange::Redirect(to) => {
+            let sub = match to {
+                RedirectTo::Source => permanent::DAMAGE_TO_SOURCE,
+                RedirectTo::Controller => permanent::DAMAGE_TO_CONTROLLER,
+                RedirectTo::SourceController => permanent::DAMAGE_TO_DEALER,
+                RedirectTo::Target(_) | RedirectTo::Object(_) => permanent::DAMAGE_TO_KEPT,
+                RedirectTo::AttachedHost => return Err("engine:redirect to the host".into()),
+            };
+            return Ok(dmgrepl_any::template(dk, 0, permanent::damage_to(sub)));
+        }
+    };
     let routine = match then {
         None => routine::code(routine::SHIELD, 0),
         Some(RiderThen::GainLife) => routine::code(routine::SHIELD_GAIN, 0),
@@ -99,7 +176,7 @@ fn rewrite(x: &MadeReplacement) -> Result<(u8, u16), Refusal> {
             return Err("engine:replacement rewrite counters for some of the damage".into());
         }
     };
-    Ok((flags::PREVENTION, routine))
+    Ok(dmgrepl_any::template(dk, flags::PREVENTION, routine))
 }
 
 /// The duration in the `SHIELD` form.

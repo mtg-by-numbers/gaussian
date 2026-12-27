@@ -294,6 +294,9 @@ pub enum Expr {
     /// objects each of them controls or owns. The filter of
     /// [`Measure::Count`](crate::flow::Measure::Count) names the player as "you".
     AmongPlayers(bool, crate::flow::Measure, PlayerSet),
+    // fam-conditions
+    /// The size of the largest group of objects of the set that share one name (CR 201.2).
+    LargestOfOneName(ObjSet),
 }
 
 /// The crossing a [`Expr::Watched`] tally counts.
