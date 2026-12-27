@@ -810,7 +810,11 @@ fn owned_name_permanent(a: &Value) -> bool {
     let Some(f) = a.get("filter").filter(|f| kind(f) == Some("AllOf")) else {
         return false;
     };
-    let has = |k| args(f).arr().is_some_and(|x| x.iter().any(|x| kind(x) == Some(k)));
+    let has = |k| {
+        args(f)
+            .arr()
+            .is_some_and(|x| x.iter().any(|x| kind(x) == Some(k)))
+    };
     a.get("kind").and_then(Value::str) == Some("Permanent")
         && has("Name")
         && has("OwnedBy")
