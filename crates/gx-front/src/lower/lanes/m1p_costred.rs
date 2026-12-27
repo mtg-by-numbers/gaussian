@@ -4,9 +4,9 @@
 //! A `Casting` ability `If { condition, rule }` (through any presentation
 //! wrapper) lowers to `Casting::If(cond, rule)`: the condition by the shared
 //! condition lowering (`flow::condition`), the rule by the casting family
-//! (`casting::ability`). A condition that does not lower keeps its own
-//! refusal; a rule the casting family does not lower (flash, another `If`)
-//! keeps `shape:conditional cast cost`. A `TargetsMatch` condition on the
+//! (`casting::ability`), and flash with no additional cost by [`free_flash`].
+//! A condition that does not lower keeps its own refusal; a rule the casting
+//! family does not lower (another `If`) keeps `shape:conditional cast cost`. A `TargetsMatch` condition on the
 //! spell itself ("if it targets a tapped creature") lowers to
 //! `Cond::Is(Target(0), filter)`: target 0 of this spell passes the filter
 //! (CR 601.2c, 601.2f); the compile path refuses a spell with another target
@@ -55,15 +55,25 @@ fn conditional(x: &Value) -> Result<Ability, Refusal> {
         _ => super::super::flow::condition(c)?,
     };
     let rule = x.get("rule").ok_or_else(bad)?;
-    let rule = match super::super::casting::ability(rule) {
-        Some(Ok(Ability::Casting(c))) => c,
-        Some(Err(e)) => return Err(e),
-        Some(Ok(_)) | None => return Err(bad()),
+    let rule = match free_flash(rule) {
+        Some(c) => c,
+        None => match super::super::casting::ability(rule) {
+            Some(Ok(Ability::Casting(c))) => c,
+            Some(Err(e)) => return Err(e),
+            Some(Ok(_)) | None => return Err(bad()),
+        },
     };
     Ok(Ability::Casting(Box::new(Casting::If(
         Box::new(cond),
         rule,
     ))))
+}
+
+/// A flash permission with no added cost (CR 601.3d): flash for no pips, which
+/// means something only under the condition around it.
+fn free_flash(rule: &Value) -> Option<Box<Casting>> {
+    let cost = rule.get("Flash")?.get("additional_cost");
+    matches!(cost, None | Some(Value::Null)).then(|| Box::new(Casting::FlashFor(Vec::new())))
 }
 
 /// "If it targets a tapped creature" (CR 601.2c, 601.2f): the spell's own

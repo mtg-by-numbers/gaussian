@@ -436,7 +436,14 @@ fn printed<
     if ((spell.timing == Timing::Sorcery && !battle_at_instant(printed.types))
         || kindred_is_sorcery(printed.types))
         && (printed.keywords & gx_view::chars::kw::FLASH == 0 || flash_needs_empty_stack(cx))
-        && !flash_for::timely(cx, memo, seat, (card, face), (CASTING, spell), &mut ff)?
+        && !flash_for::timely(
+            cx,
+            memo,
+            (seat, slot),
+            (card, face),
+            (CASTING, spell),
+            &mut ff,
+        )?
     {
         return Ok(false);
     }

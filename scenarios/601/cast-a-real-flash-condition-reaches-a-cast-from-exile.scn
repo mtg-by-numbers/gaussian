@@ -1,0 +1,60 @@
+# Four seats. A real creature spell (Oracle id 5c179fae-f767-4246-88d3-aa38da5bf6f4)
+# has flash while its caster controls a blue or green permanent, wherever it is
+# cast from (CR 601.3d, 702.8a). Exiled with a permission to play it (Oracle id
+# 19ad338a-c89f-406d-ad1a-222c22044e1b), in a combat step: not listed without such a permanent, listed once there is one.
+scenario cast-a-real-flash-condition-reaches-a-cast-from-exile
+cites 601.3d
+source cr-rule 601.3d
+seats 4
+format commander
+tag cast timing flash condition zones oracle multiplayer
+def "Cold Yeti" oracle 5c179fae-f767-4246-88d3-aa38da5bf6f4
+def "Green Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Three Sparks" oracle 19ad338a-c89f-406d-ad1a-222c22044e1b
+def "Stand-in Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Three Sparks" as @sparks
+card p1 library "Cold Yeti" as @yeti
+card p1 library "Filler Card" x 6
+card p1 hand "Green Bear" as @bear
+card p1 battlefield "Stand-in Mountain" as @m1
+card p1 battlefield "Stand-in Mountain" as @m2
+card p1 battlefield "Stand-in Mountain" as @m3
+card p1 battlefield "Stand-in Mountain" as @m4
+card p1 battlefield "Stand-in Mountain" as @m5
+mana p1 {R}{R}{R}{R}{R}{R}{R}{R}
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sparks
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @yeti exile
+
+[actions]
+p1 pass-to p1 begin-combat
+
+[expect]
+decision p1 priority
+not-castable-impulse @yeti
+
+[actions]
+p1 op MOVE @bear battlefield
+
+[expect]
+castable-impulse @yeti
+
+[actions]
+p1 cast @yeti as impulse pay @m1 pay @m2 pay @m3 pay @m4 pay @m5
+
+[expect]
+zone @yeti stack

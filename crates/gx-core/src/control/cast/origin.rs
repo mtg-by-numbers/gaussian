@@ -593,7 +593,7 @@ fn testable_here<
     let mut ff = None;
     if spell.timing == Timing::Sorcery && printed.keywords & gx_view::chars::kw::FLASH == 0 {
         let (who, records) = ((card, face), cx.env.has_casting);
-        let ok = super::flash_for::timely(cx, memo, seat, who, (records, spell), &mut ff)?;
+        let ok = super::flash_for::timely(cx, memo, (seat, slot), who, (records, spell), &mut ff)?;
         let open = memo.window.is_some_and(|w| w.0);
         if !ok || (!open && gx_state::mutant::on("flashback-ignores-flash-permission")) {
             return Ok(false);

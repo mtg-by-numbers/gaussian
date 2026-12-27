@@ -15,6 +15,7 @@
 
 use core::mem::offset_of;
 
+use gx_prog::casting::Casting;
 use gx_prog::spell::{Pips, Spell, Timing};
 use gx_state::event::EmitStore;
 use gx_state::journal::{FullLog, Journal};
@@ -26,15 +27,12 @@ use super::flag::FLASH_FOR;
 use super::{Listing, header_byte, main_phase, stack_empty};
 use crate::control::{Ctx, GameStore, StepError};
 
-/// The surcharge of face `face` of `card`'s flash-for record, if it has one.
-fn surcharge(prog: &dyn Program, (card, face): (u16, u8)) -> Option<Pips> {
+/// The flash-for record of face `face` of `card`, if it has one.
+fn record(prog: &dyn Program, (card, face): (u16, u8)) -> Option<&Casting> {
     if !prog.has_casting() {
         return None;
     }
-    prog.casting(card, face)
-        .iter()
-        .find(|c| c.flash_for())
-        .map(|c| c.pips)
+    prog.casting(card, face).iter().find(|c| c.flash_for())
 }
 
 /// `p` added to `t`, pip by pip.
@@ -60,42 +58,48 @@ pub(super) fn timely<
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     memo: &mut Listing<MODS, FLEX>,
-    seat: u8,
+    (seat, slot): (u8, u16),
     card_face: (u16, u8),
     (records, spell): (bool, &Spell<'p>),
     own: &mut Option<Spell<'p>>,
 ) -> Result<bool, StepError> {
     Ok(memo.sorcery_ok(cx, seat, (card_face.0, card_face.1, None))?
-        || (records && listed(cx, card_face, spell, own)))
+        || (records && listed(cx, (seat, slot), card_face, spell, own)?))
 }
 
 /// The listing outside the sorcery-timing window (CR 601.3c): `true` when
-/// face `face` of `card` has a flash-for record, with `own` taking `spell`
+/// face `face` of `card` has a flash-for record whose condition, if it has one
+/// (`affinity::extra_holds`), holds for `seat`, with `own` taking `spell`
 /// with the surcharge added to its additional cost, so the pay test reads
 /// the total the cast will lock.
 fn listed<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
     card_face: (u16, u8),
     spell: &Spell<'p>,
     own: &mut Option<Spell<'p>>,
-) -> bool {
+) -> Result<bool, StepError> {
     if !cx.env.has_casting {
-        return false;
+        return Ok(false);
     }
-    let Some(p) = surcharge(cx.env.derive.prog, card_face) else {
-        return false;
+    let Some(rec) = record(cx.env.derive.prog, card_face) else {
+        return Ok(false);
     };
+    if !super::affinity::extra_holds(cx, (seat, slot), card_face, rec)? {
+        return Ok(false);
+    }
     let mut s = *spell;
-    plus(&mut s.additional, &p);
+    plus(&mut s.additional, &rec.pips);
     *own = Some(s);
-    true
+    Ok(true)
 }
 
 /// The frame flag a cast by `seat` of the card in `slot` as `face` starts
 /// with: [`FLASH_FOR`] when it is a sorcery-timed spell without flash, the
 /// window is shut, no other permission allows it ([`super::flash::ok`]) and
 /// its face has a flash-for record (CR 601.3c, 702.8a); else 0. Read before
-/// the card moves (CR 601.2a).
+/// the card moves (CR 601.2a). A record with a condition was listed only while
+/// it held, and is not read again.
 pub(super) fn begin_flag<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -113,7 +117,7 @@ pub(super) fn begin_flag<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
         .is_some_and(|s| s.timing == Timing::Sorcery);
     if !sorcery
         || prog.face(card, face).keywords & gx_view::chars::kw::FLASH != 0
-        || surcharge(prog, (card, face)).is_none()
+        || record(prog, (card, face)).is_none()
     {
         return Ok(0);
     }
@@ -141,7 +145,7 @@ pub(super) fn add<G: EmitStore>(g: &mut G, prog: &dyn Program, slot: u16, fl: u8
     else {
         return;
     };
-    if let Some(p) = surcharge(prog, cf) {
-        plus(base, &p);
+    if let Some(rec) = record(prog, cf) {
+        plus(base, &rec.pips);
     }
 }
