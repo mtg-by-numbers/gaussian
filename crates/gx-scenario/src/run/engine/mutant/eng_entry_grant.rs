@@ -14,12 +14,16 @@ group! {
     /// An entry grant whose objects are a filter row reaches every object its
     /// controller puts onto the battlefield (wrong, CR 614.1c).
     EntryGrantRowIgnored,
+    /// The object as it would enter lacks what an effect changed of the permanent spell it was
+    /// (wrong, CR 400.7a, 614.12).
+    EnteringSpellEffectsUnread,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::EntryGrantReadsPrintedOnly, "entry-grant-reads-printed-only"),
     (M::EntryGrantRowIgnored, "entry-grant-row-ignored"),
+    (M::EnteringSpellEffectsUnread, "entry-reads-spell-effects-dropped"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -42,6 +46,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-grant-of-counters-depends-on-the-mana-value-of-what-enters",
         ],
     ),
+    (
+        M::EnteringSpellEffectsUnread,
+        &["614.12"],
+        &[
+            "a-grant-of-counters-reads-the-colour-its-spell-was-given",
+            "a-grant-of-counters-reads-a-spell-made-colourless",
+            "a-grant-of-counters-reads-a-red-spell-made-colourless-later",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -51,4 +64,5 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::act::entering::grant",
     ),
     (M::EntryGrantRowIgnored, "gx-core::act::entering::grant"),
+    (M::EnteringSpellEffectsUnread, "gx-core::act::entering::remove_all"),
 ];
