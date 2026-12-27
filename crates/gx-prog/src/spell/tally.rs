@@ -278,6 +278,20 @@ pub struct Watch {
     pub filter: crate::filter::Filter,
 }
 
+/// Whether an attacker passes `f` at each of its attacks of a turn or at none: `f` asks at most
+/// whether it is a creature, as every attacker is (CR 508.1a), and a token, as an object is or is
+/// not for good (CR 111.1). The engine counts a creature that attacks again in the turn (CR 506.1)
+/// once for such a watch and once more for any other, so only such a watch gives the number of
+/// creatures a player attacked with; the compiler refuses the others by this same test.
+pub fn same_each_attack(f: &crate::filter::Filter) -> bool {
+    use crate::filter::{patch, sig, status};
+    let creature = crate::subtype_kinds::ty::CREATURE;
+    let fixed = (creature as u128) << sig::TYPES | 1 << (sig::STATUS + status::TOKEN);
+    f.atoms_n == 0
+        && (f.clauses.iter().take(usize::from(f.n)))
+            .all(|c| c.patch == patch::NONE && c.mask & !fixed == 0)
+}
+
 /// A flag on an id `GET_TALLY` and a [`super::cond::TURN_HISTORY`] row read:
 /// the tally summed over every seat of the game, a seat that left included,
 /// in place of the named seat's ("a creature died this turn", CR 700.4).

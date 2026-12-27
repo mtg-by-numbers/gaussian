@@ -92,7 +92,7 @@ mod moved;
 pub(super) use arrived::Arrived;
 
 use gx_prog::filter::{self as pf, FilterCx};
-use gx_prog::spell::tally::{MAX_WATCHES, WATCH_FROM, Watch, edge};
+use gx_prog::spell::tally::{MAX_WATCHES, WATCH_FROM, Watch, edge, same_each_attack};
 use gx_prog::subtype_kinds::ty::{CREATURE, LAND};
 use gx_state::event::emit::kind_of;
 use gx_state::event::{EmitStore, Event, EventKind as K, emit, tally};
@@ -617,17 +617,6 @@ fn tally_watch_attack<G: EmitStore + Source>(
         by,
         count,
     );
-}
-
-/// Whether an attacker passes `f` at each of its attacks or at none: `f` asks at most whether it is
-/// a creature, as every attacker is (CR 508.1a), and a token, as an object is or is not for good
-/// (CR 111.1).
-fn same_each_attack(f: &pf::Filter) -> bool {
-    use pf::{patch, sig, status};
-    let fixed = (CREATURE as u128) << sig::TYPES | 1 << (sig::STATUS + status::TOKEN);
-    f.atoms_n == 0
-        && (f.clauses.iter().take(usize::from(f.n)))
-            .all(|c| c.patch == patch::NONE && c.mask & !fixed == 0)
 }
 
 /// Calls `hit(k)` for each watch `k` of `edge` that `e` (the object `obj`
