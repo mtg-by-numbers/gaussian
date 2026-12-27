@@ -487,6 +487,8 @@ pub const LOWERED: &[&str] = &[
     "PlayerState::FullParty",
     "PlayerState::BeingAttacked",
     "NumberTest::AnyOf",
+    // `filter::your_team` reads it; anywhere else it is no condition of `flow::condition`.
+    "Condition::SameTeam",
     // `library::bf_state` reads how a card enters and refuses the rest `shape:arrival`.
     "BattlefieldState::AttachedTo",
     "BattlefieldState::Attacking",

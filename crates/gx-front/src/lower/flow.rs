@@ -576,6 +576,15 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
         Some("ItsNeitherDayNorNight") => Cond::DayNight(DayNight::Neither),
         Some("ItsNight") => Cond::DayNight(DayNight::Night),
         // CR 603.4: an opponent has more life, or controls more, than you.
+        Some("ExistsPlayer") if super::filter::your_team(field(a, "players")) => {
+            let (whole, b) = (field(a, "condition"), field(a, "binding").int());
+            let you = b.map(|b| super::lanes::m1_l17::unbound(whole, b));
+            let you = you.ok_or_else(|| shape("your team"))?;
+            let since = crate::fields::mark();
+            let read = condition(&you)?;
+            crate::fields::read_rewritten(since, whole, &you);
+            read
+        }
         Some("ExistsPlayer") => {
             return super::lanes::m1_l17::condition(c)
                 .unwrap_or_else(|| Err("Condition::ExistsPlayer".to_owned()));
