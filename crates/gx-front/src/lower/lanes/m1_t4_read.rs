@@ -12,7 +12,7 @@
 //!
 //! Design: [601-602 casting and activating](../../../../../docs/rules/603-triggered-abilities.md).
 
-use super::m1_t4::{Allow, MAX_TARGETS, body_mut, field_mut, fixed_places, inner, node};
+use super::m1_t4::{Allow, MAX_TARGETS, body_mut, field_mut, fixed_places, inner, node, raw};
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::shape;
@@ -91,14 +91,6 @@ fn word(a: &Value) -> Option<(Value, u8, u8, Value)> {
         node("Constant", Value::Int(room as i64)),
     )]);
     Some((out, u8::try_from(before).ok()?, u8::try_from(room).ok()?, max))
-}
-
-/// Raw member lookup on `Value::Obj` without crediting the field-read ledger (#3536).
-fn raw<'a>(v: &'a Value, k: &str) -> Option<&'a Value> {
-    let Value::Obj(m) = v else {
-        return None;
-    };
-    m.iter().find(|(n, _)| n == k).map(|(_, x)| x)
 }
 
 /// A constant "up to N target" count with `N > MAX_TARGETS` (CR 601.2c, 603.3d):

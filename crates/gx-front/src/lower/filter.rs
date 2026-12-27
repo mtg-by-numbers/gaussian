@@ -786,14 +786,6 @@ fn still_exiled(a: &Value) -> Option<&Value> {
     (kind(all) == Some("Zone") && with && exile).then_some(all)
 }
 
-/// Raw member lookup on `Value::Obj` without crediting the field-read ledger (#3536).
-fn raw_field<'a>(v: &'a Value, k: &str) -> Option<&'a Value> {
-    let Value::Obj(m) = v else {
-        return None;
-    };
-    m.iter().find(|(n, _)| n == k).map(|(_, x)| x)
-}
-
 /// Whether `k` is `PlayerRef::OneOf` and every adjacently-tagged `OneOf` node
 /// in ability `a` wraps a singleton `PlayerSet::One` (CR 102.1).
 pub(super) fn one_of_singleton_exempt(a: &Value, k: &str) -> bool {
@@ -803,11 +795,11 @@ pub(super) fn one_of_singleton_exempt(a: &Value, k: &str) -> bool {
     fn walk(v: &Value, found: &mut bool) -> bool {
         match v {
             Value::Obj(m) => {
-                if raw_field(v, "kind").and_then(Value::str) == Some("OneOf") {
-                    let Some(inner) = raw_field(v, "args") else {
+                if super::lanes::m1_t4::raw(v, "kind").and_then(Value::str) == Some("OneOf") {
+                    let Some(inner) = super::lanes::m1_t4::raw(v, "args") else {
                         return false;
                     };
-                    if raw_field(inner, "kind").and_then(Value::str) != Some("One") {
+                    if super::lanes::m1_t4::raw(inner, "kind").and_then(Value::str) != Some("One") {
                         return false;
                     }
                     *found = true;

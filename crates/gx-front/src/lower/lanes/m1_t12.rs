@@ -24,7 +24,7 @@
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
 use super::m1_thisway::{EFFECT, Swap, body_map, with};
-use super::m1_t4;
+use super::m1_t4::{self, raw};
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::{announcement, body};
@@ -68,14 +68,6 @@ fn ability(a: &Value) -> Answer<Ability> {
 /// A `ReflexiveTrigger` operation: its effect.
 fn effect(k: &str, a: &Value) -> Answer<Effect> {
     (k == "ReflexiveTrigger").then(|| reflexive(a))
-}
-
-/// Raw member lookup on `Value::Obj` without crediting the field-read ledger (#3536).
-fn raw<'a>(v: &'a Value, k: &str) -> Option<&'a Value> {
-    let Value::Obj(m) = v else {
-        return None;
-    };
-    m.iter().find(|(n, _)| n == k).map(|(_, x)| x)
 }
 
 /// The non-constant, non-`AnnouncedX` `UpTo(<expr>)` count of target spec `t`, if any.

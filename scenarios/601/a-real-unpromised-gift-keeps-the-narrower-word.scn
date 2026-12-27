@@ -1,0 +1,40 @@
+# CR 601.2c: Without the gift the narrower "up to" word takes two targets and
+# no gift is given.
+scenario a-real-unpromised-gift-keeps-the-narrower-word
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag oracle
+def "bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "spider" oracle e740ce2f-2134-473c-afa1-1b6d2d1e38ef
+def "cure" oracle 07634620-a83a-4ca0-8a60-2a21368a2661
+
+[setup]
+card p1 hand "cure" as @c
+card p1 graveyard "bear" as @a
+card p1 graveyard "bear" as @b
+card p1 graveyard "bear" as @d
+card p1 graveyard "spider" as @s
+mana p1 {2}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c gift none target @a target @b
+[expect]
+decision p1 priority main1
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @a battlefield
+zone @b battlefield
+zone @d graveyard
+count p2 hand 0

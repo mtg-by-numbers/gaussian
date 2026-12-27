@@ -284,7 +284,7 @@ fn raw_obj(v: &Value) -> Option<&[(String, Value)]> {
 }
 
 /// Member `k` of `v`, found without crediting the unread-field ledger.
-fn raw<'a>(v: &'a Value, k: &str) -> Option<&'a Value> {
+pub(in crate::lower) fn raw<'a>(v: &'a Value, k: &str) -> Option<&'a Value> {
     raw_obj(v)?.iter().find(|(n, _)| n == k).map(|(_, x)| x)
 }
 

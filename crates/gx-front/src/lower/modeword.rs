@@ -76,6 +76,16 @@ pub fn spread_mode(
         totals,
     };
     let spread = spread_specs(specs, allow, room.unwrap_or(MAX_TARGETS))?;
+    // CR 601.2c: a total bounds no count, so "any number" with one that shares the
+    // eight places could leave a legal choice unoffered: refuse it here.
+    let short = |(start, places, var): (u8, u8, Var)| {
+        var == Var::Any
+            && usize::from(places) < MAX_TARGETS
+            && spread.totals.iter().any(|t| t.start == start)
+    };
+    if spread.var.is_some_and(short) {
+        return None;
+    }
     let (mut ann, mut body) = (ann.clone(), body.clone());
     *field_mut(&mut ann, "targets")? = Value::Arr(spread.specs);
     rewrite(&mut body, &spread.map);

@@ -45,8 +45,13 @@ fn lower(a: &Value, one_shot: bool) -> Result<Vec<Ability>, Refusal> {
     let keyword = Ability::Keyword(Keyword::Gift);
     let mut out = vec![keyword];
     if one_shot {
-        let (promised_targets, promised) = branch(field(a, "promised"))?;
-        let (unpromised_targets, unpromised) = branch(field(a, "unpromised"))?;
+        let (promised_targets, promised, required) = branch(field(a, "promised"))?;
+        let (unpromised_targets, unpromised, _) = branch(field(a, "unpromised"))?;
+        // A declined gift with one legal object rewinds when the word's extra
+        // place is required: the engine picks it before dropping it (CR 702.174m).
+        if required.is_some_and(|i| i >= unpromised_targets.len()) {
+            return Err(shape("gift targets"));
+        }
         let targets = targets(&promised_targets, &unpromised_targets)?;
         out.push(Ability::Spell(Body {
             targets,
@@ -91,7 +96,8 @@ fn lower(a: &Value, one_shot: bool) -> Result<Vec<Ability>, Refusal> {
 
 /// One `Spell` branch's targets and effects (CR 702.174a), spreading any
 /// "up to N" or fixed multi-target word (CR 601.2c, 702.174m).
-fn branch(v: &Value) -> Result<(Vec<Target>, Vec<Effect>), Refusal> {
+/// Also gives the last required later place of a spread word, if any.
+fn branch(v: &Value) -> Result<(Vec<Target>, Vec<Effect>, Option<usize>), Refusal> {
     if kind(v) != Some("Spell") {
         return Err(shape("gift branches"));
     }
@@ -124,7 +130,12 @@ fn branch(v: &Value) -> Result<(Vec<Target>, Vec<Effect>), Refusal> {
     if let Some(m) = &marked {
         crate::fields::read_rewritten(since, v, m);
     }
-    Ok((targets, effects))
+    let required = spread.as_ref().and_then(|ms| {
+        ms.distinct.iter().enumerate().rposition(|(i, &(lo, hi))| {
+            lo < hi && !matches!(targets.get(i).map(|t| t.kind), Some(TargetKind::UpTo(..)))
+        })
+    });
+    Ok((targets, effects, required))
 }
 
 /// The instructions of every `Program` in a `Vec<Program>`.
