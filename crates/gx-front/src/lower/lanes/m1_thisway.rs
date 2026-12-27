@@ -333,6 +333,16 @@ fn still_in(v: &Value) -> Option<Zone> {
         .then_some(zone)
 }
 
+/// Whether `v` reads what an earlier instruction did, already resolved to its effect or not.
+pub(in crate::lower) fn names_result(v: &Value) -> bool {
+    let inside = match v {
+        Value::Obj(m) => v.get(EFFECT).is_some() || m.iter().any(|(_, x)| names_result(x)),
+        Value::Arr(xs) => xs.iter().any(names_result),
+        _ => false,
+    };
+    inside || refers(v)
+}
+
 /// Whether `v` holds an unresolved `Transition` node anywhere.
 pub(in crate::lower) fn refers(v: &Value) -> bool {
     match v {
@@ -528,8 +538,16 @@ fn effect_at(ins: &[Value], j: usize, inst: &Value) -> Swap<Value> {
     let a = args(inst);
     let op = a.get("operation").unwrap_or(&Value::Null);
     if kind(op) == Some("ReflexiveTrigger") {
-        return exile_read::reflexive_body(op, rewrite)
-            .map(|new| new.map(|new| with(inst, "args", with(a, "operation", new))));
+        let body = exile_read::reflexive_body(op, rewrite)?;
+        let op = body.as_ref().unwrap_or(op);
+        // CR 603.12, 608.2c: "when you discard a nonland card this way" asks what the
+        // instruction before it did, as an `If` there would.
+        let cond = args(op).get("condition").unwrap_or(&Value::Null);
+        let new = match map_node(cond, &mut |n| resolve(ins, j, n))? {
+            Some(c) => Some(with(op, "args", with(args(op), "condition", c))),
+            None => body,
+        };
+        return Ok(new.map(|new| with(inst, "args", with(a, "operation", new))));
     }
     if let Some(new) = exile_read::play_cards_exiled(ins, j, op)? {
         return Ok(Some(with(inst, "args", with(a, "operation", new))));

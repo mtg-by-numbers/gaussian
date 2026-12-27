@@ -1,0 +1,45 @@
+# CR 603.12, 603.4: "when you do, if there are four or more creature cards in your graveyard"
+# (Oracle id ae7e14cf-a275-4260-8d78-324429a042b7) is asked as the trigger triggers and again as
+# it resolves. The milled card is the fourth, and one leaves in answer, so nothing happens.
+scenario a-when-you-do-if-trigger-asks-its-if-again-as-it-resolves
+cites 603.12 603.4
+source cr-rule 603.12
+seats 2
+format duel
+tag trigger oracle
+def "Grave Counter" oracle ae7e14cf-a275-4260-8d78-324429a042b7
+def "Pale Fox" creature 2/2 colour W
+def "Pull Back" instant cost {0} target graveyard-card does "MOVE r0, #1, #0; RET"
+
+[setup]
+card p1 battlefield "Grave Counter" as @source
+card p1 battlefield "Pale Fox" as @fox
+card p1 graveyard "Pale Fox" as @g1
+card p1 graveyard "Pale Fox" as @g2
+card p1 graveyard "Pale Fox" as @g3
+card p1 hand "Pull Back" as @pull
+card p1 library "Pale Fox" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 choose @fox
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 cast @pull target @g1
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @g1 hand
+count p1 stack 0
+power @fox 2

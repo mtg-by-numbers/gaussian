@@ -4,8 +4,8 @@
 //! The release names the instruction whose doing fires the trigger by its
 //! `result` id (`performed`); the IR names it by its effect index in the list
 //! that holds the trigger, `Effect::Reflexive { after, body }`. A trigger with a
-//! condition, one naming no earlier instruction, or one inside another's body
-//! each refuse by name.
+//! condition is an `Effect::If` around it; one naming no earlier instruction, or one
+//! inside another's body, refuses by name.
 //!
 //! The card below is the release's own JSON, without its name: "When this
 //! enters, mill three. When this dies, you may exile it. When you do, return
@@ -74,19 +74,18 @@ fn a_reflexive_trigger_follows_the_exile_it_names() {
     assert!(s.contains("Move(One(Target(0)), Hand)"), "{s}");
 }
 
-/// A condition on the trigger is not lowered.
+/// CR 603.12, 603.4: a condition that asks nothing about what was done "this way" is asked as
+/// the trigger triggers and again as it resolves.
 #[test]
-fn a_reflexive_condition_refuses() {
+fn a_reflexive_condition_is_asked_twice() {
     let card = edited(
         DIES_AND_RETURNS,
         r#""condition":null,"performed":0"#,
         r#""condition":{"args":{"filter":{"args":"Creature","kind":"CardType"},"object":{"kind":"Source"}},"kind":"ObjectMatches"},"performed":0"#,
     );
-    let Some(why) = refused(&card) else { return };
-    assert!(
-        why.iter().any(|w| w == "shape:reflexive condition"),
-        "{why:?}"
-    );
+    let Some(r) = judge(&card) else { return };
+    let s = format!("{:?}", r.expect("the card lowers").card.abilities);
+    assert_eq!(s.matches("If { cond: Is(Source, ").count(), 2, "{s}");
 }
 
 /// A trigger naming an instruction no earlier one made refuses.
