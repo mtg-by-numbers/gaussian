@@ -372,6 +372,9 @@ pub fn player_set(v: &Value) -> Result<PlayerSet, Refusal> {
 }
 
 /// Whether `v` is "your team": the players on one team with the ability's controller.
+/// Read for free-for-all games only, where each player is a team of one, so the callers take it as
+/// the controller alone. Team games are deferred (D23); landing them needs a set that reads the
+/// seat's `team` field here (CR 102.3, 808).
 pub(super) fn your_team(v: &Value) -> bool {
     let (m, c) = (args(v), args(v).get("condition").unwrap_or(&Value::Null));
     let candidate = |p: &Value| {
