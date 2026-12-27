@@ -160,9 +160,12 @@ pub const GATED: u64 = 1 << DESCENDED
 /// carry [`BIT_COUNT`] (a read without it is a compile error).
 pub const MASKS: u64 = 1 << OPPONENTS_ATTACKED;
 
-/// The tallies of what the player did, a mask by id. The others count what happened to the player or to
-/// their objects.
-const ACTIONS: u64 = 1 << DRAWS
+/// The tallies of the player: what they did, and the life they gained or lost and the damage they were
+/// dealt, a mask by id. The others count what happened to their objects.
+const OF_THE_PLAYER: u64 = 1 << LIFE_GAINED
+    | 1 << LIFE_LOST
+    | 1 << DAMAGE_TAKEN
+    | 1 << DRAWS
     | 1 << CASTS
     | 1 << NONCREATURE_SPELLS_CAST
     | 1 << INSTANT_SORCERY_SPELLS_CAST
@@ -177,10 +180,10 @@ const ACTIONS: u64 = 1 << DRAWS
     | 1 << DILEMMAS
     | 1 << ACTIVATIONS;
 
-/// Whether tally `id` (no watch, flags ignored) counts actions of the player, which are found after they
-/// left the game too (CR 800.4i).
-pub const fn done_by_a_player(id: u16) -> bool {
-    ACTIONS & (1 << (id & 0xFF) as u32 % 64) != 0
+/// Whether tally `id` (no watch, flags ignored) is still found after its player left the game, as this
+/// turn's history of the player is (CR 800.4i).
+pub const fn found_after_leaving(id: u16) -> bool {
+    OF_THE_PLAYER & (1 << (id & 0xFF) as u32 % 64) != 0
 }
 
 /// Whether a read of tally `id` is one the id allows: a mask of seats
@@ -290,7 +293,7 @@ pub const THIS_COMBAT: u16 = 0x8000;
 /// A flag on a [`super::cond::TURN_HISTORY`] row's id: the row holds when
 /// some opponent of the controller has a tally that compares as the row says
 /// ("if an opponent lost life this turn", CR 102.2). One who left the game
-/// counts only for what they did ([`done_by_a_player`], CR 800.4a, 800.4i).
+/// counts for their own history ([`found_after_leaving`], CR 800.4a, 800.4i).
 pub const ANY_OPPONENT: u16 = 0x400;
 /// A flag on a [`super::cond::TALLY_NTH`] row's id: the count holds only
 /// while the controller is the active player ("the first time during each of

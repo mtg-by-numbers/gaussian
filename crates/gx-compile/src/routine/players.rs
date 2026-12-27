@@ -64,6 +64,7 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     }
     let code = match x.seats {
         Seats::All => seats::ALL,
+        Seats::Opponents if counts_history(x) => seats::EVERY_OPPONENT,
         Seats::Opponents => seats::OPPONENTS,
     };
     // The seat register and every temporary the body takes are dead once the
@@ -127,6 +128,33 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     }
     t.release(mark, c);
     Ok(())
+}
+
+/// Whether the loop `x` only counts the players whose own history of the turn passes a test ("each
+/// opponent who was dealt damage this turn"): one who left the game since counts (CR 800.4i).
+fn counts_history(x: &ForEach) -> bool {
+    use gx_ir::arith::Expr;
+    use gx_prog::spell::tally;
+    let [
+        Effect::If {
+            cond,
+            then,
+            otherwise,
+        },
+    ] = x.body.as_slice()
+    else {
+        return false;
+    };
+    let Cond::Compare(Value::Expr(n), _, Value::Fixed(_)) = cond else {
+        return false;
+    };
+    let Expr::TurnHistory(PlayerSet::One(PlayerRef::Bound(b)), h) = &**n else {
+        return false;
+    };
+    *b == x.binding
+        && matches!(then.as_slice(), [Effect::BindValue(..)])
+        && otherwise.is_empty()
+        && super::m1p::history::id(*h).is_ok_and(tally::found_after_leaving)
 }
 
 /// Compiles `KeywordAct::ChosenOpponent` into `t`: the controller picks an

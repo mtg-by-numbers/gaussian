@@ -84,6 +84,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-arrival-looks-after-a-player-who-cast-the-spell-left",
             "a-real-spell-costs-less-after-the-opponent-who-cast-two-spells-left",
+            "a-real-activation-looks-for-damage-to-an-opponent-who-left",
+            "a-real-arrival-looks-for-life-lost-by-an-opponent-who-left",
+            "a-real-bloodthirst-creature-looks-for-damage-to-an-opponent-who-left",
+            "a-real-creature-enters-with-a-counter-for-an-opponent-who-lost-life-and-left",
+            "a-real-end-step-finds-three-life-lost-by-an-opponent-who-left",
+            "a-real-end-step-looks-for-life-lost-by-an-opponent-who-left",
+            "a-real-grant-to-an-entering-creature-looks-for-an-opponent-who-left",
+            "a-real-spell-may-be-cast-for-spectacle-after-the-opponent-who-lost-life-left",
         ],
     ),
     (

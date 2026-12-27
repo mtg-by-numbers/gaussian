@@ -151,10 +151,10 @@ fn an_opponents_loss_is_an_opponent_row() {
     assert_eq!(row, spell::turn_history(id, gxcmp::GE, 1));
 }
 
-/// CR 800.4i, 800.4a: "an opponent did it this turn" on resolution loops over the opponents who left too
-/// for what a player did, and only over those still in the game for what happened to them.
+/// CR 800.4i: "an opponent did it this turn" on resolution loops over the opponents who left too, for what a
+/// player did and for the life they lost or the damage they were dealt.
 #[test]
-fn what_an_opponent_did_is_asked_of_those_who_left() {
+fn the_turns_history_is_asked_of_those_who_left() {
     use gx_prog::filter::seats;
     let st = Subtypes::default();
     let set = |h| {
@@ -164,11 +164,14 @@ fn what_an_opponent_did_is_asked_of_those_who_left() {
         let head = c.ops.iter().find(|o| o.code() == 0x08).expect("a loop");
         head.b
     };
-    for h in [History::SpellsCast, History::Sacrifices, History::Crimes] {
+    for h in [
+        History::SpellsCast,
+        History::Sacrifices,
+        History::Crimes,
+        History::LifeLost,
+        History::DamageTaken,
+    ] {
         assert_eq!(set(h), seats::EVERY_OPPONENT, "{h:?}");
-    }
-    for h in [History::LifeLost, History::DamageTaken] {
-        assert_eq!(set(h), seats::OPPONENTS, "{h:?}");
     }
 }
 

@@ -11,8 +11,8 @@
 //! | `Expr::Watched { edge, filter }` | `GET_TALLY` of the controller's watch tally: the routine lists the watch (`Compiled::watches`) and the op names it by its routine-local id (`tally::watch_local`); the program's link gives it the program's id |
 //! | `ActivePlayerIs(p)` | `EQ` of the active seat with the seat `p` names; as an event condition (or its `Not`) the row `cond::ACTIVE` (CR 102.1, 603.2) |
 //!
-//! The seat loop walks the opponents still in the game (CR 800.4a), and for a tally of what a player did
-//! (`tally::done_by_a_player`) those who left it too (CR 800.4i). The tally is the seat's own
+//! The seat loop walks the opponents still in the game (CR 800.4a), and for a tally of the player
+//! (`tally::found_after_leaving`) those who left it too (CR 800.4i). The tally is the seat's own
 //! `history` row, which the damage fold writes (`gx_state::event::tally`).
 //! Every other tally refuses by name until a lane reads it.
 
@@ -456,8 +456,8 @@ pub(in crate::routine) fn opponent(
         Value::Fixed(k) => c.tally.compares(tally, *k),
         _ => c.tally.unbounded(tally),
     }
-    // CR 800.4i: what a player did is found after they left the game too.
-    let set = match tally::done_by_a_player(tally) {
+    // CR 800.4i: a player's own history is found after they left the game too.
+    let set = match tally::found_after_leaving(tally) {
         true => seats::EVERY_OPPONENT,
         false => seats::OPPONENTS,
     };

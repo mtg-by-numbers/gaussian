@@ -1,0 +1,35 @@
+# Four seats. A real creature (Oracle id f20f6da9) makes a token as it enters if an opponent lost
+# life this turn. The one who did has left the game (CR 800.4i).
+scenario a-real-arrival-looks-for-life-lost-by-an-opponent-who-left
+cites 800.4i
+source cr-rule 800.4i
+seats 4
+format commander
+tag trigger history oracle multiplayer
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Cut Dealer" oracle f20f6da9-d678-486b-99f9-7121669fef81
+
+[setup]
+card p3 battlefield "Plain Bear" as @b
+card p1 hand "Cut Dealer" as @g
+mana p1 {B}{B}{C}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @b p2 1
+p2 concede
+p1 cast @g
+p1 pass
+p3 pass
+p4 pass
+p1 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 2

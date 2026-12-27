@@ -1,0 +1,28 @@
+# Four seats. A real creature (Oracle id 46e8bec0) enters with a +1/+1 counter if an opponent lost
+# life this turn. The one who did has left the game (CR 800.4i).
+scenario a-real-creature-enters-with-a-counter-for-an-opponent-who-lost-life-and-left
+cites 800.4i
+source cr-rule 800.4i
+seats 4
+format commander
+tag replace history oracle multiplayer
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Ash Knife" oracle 46e8bec0-1a09-4e6e-b78a-7ba161686ca9
+
+[setup]
+card p3 battlefield "Plain Bear" as @b
+card p1 hand "Ash Knife" as @w
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @b p2 1
+p2 concede
+p1 op MOVE @w battlefield
+
+[expect]
+counter @w +1/+1 1

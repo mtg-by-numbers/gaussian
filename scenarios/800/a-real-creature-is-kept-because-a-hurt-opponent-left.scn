@@ -1,0 +1,35 @@
+# Four seats. A real creature (Oracle id 07947d01) is sacrificed as it enters unless an opponent
+# was dealt damage this turn. The one who was has left the game (CR 800.4i).
+scenario a-real-creature-is-kept-because-a-hurt-opponent-left
+cites 800.4i
+source cr-rule 800.4i
+seats 4
+format commander
+tag trigger history oracle multiplayer
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Cinder Shape" oracle 07947d01-ebb1-46b7-9bdd-ea00e034805b
+
+[setup]
+card p3 battlefield "Plain Bear" as @b
+card p1 hand "Cinder Shape" as @w
+mana p1 {R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @b p2 1
+p2 concede
+p1 cast @w
+p1 pass
+p3 pass
+p4 pass
+p1 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w battlefield
