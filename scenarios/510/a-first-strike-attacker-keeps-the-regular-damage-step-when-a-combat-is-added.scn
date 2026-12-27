@@ -1,0 +1,76 @@
+# Four seats. A real 3/4 (Oracle id 0f5a3a09-2f07-4774-9e0f-e99d9a444166) adds a
+# combat phase as it attacks, beside a 2/1 with first strike. The combat still
+# has two combat damage steps (CR 510.4): the first striker deals its damage in
+# the first and the 3/4 in the second, both before this combat ends. The added
+# combat has a combat damage step of its own, and only one, for the first
+# striker does not attack in it.
+scenario a-first-strike-attacker-keeps-the-regular-damage-step-when-a-combat-is-added
+cites 510.4 500.8
+source cr-rule 510.4
+seats 4
+format commander
+tag combat keyword trigger oracle multiplayer
+def "Twin-Wave Wing" oracle 0f5a3a09-2f07-4774-9e0f-e99d9a444166
+def "Pike Scout" oracle ef2a24f5-ce5e-4054-843a-2cae0c66318a
+
+[setup]
+card p1 battlefield "Twin-Wave Wing" as @wing
+card p1 battlefield "Pike Scout" as @pike
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @wing p3
+p1 attack @pike p2
+p1 pass-to p1 damage
+
+[expect]
+life p2 38
+life p3 40
+
+[actions]
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 38
+life p3 37
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @wing p4
+p1 attack done
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 38
+life p3 37
+life p4 37
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main2

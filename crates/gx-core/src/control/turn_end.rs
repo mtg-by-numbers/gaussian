@@ -164,20 +164,20 @@ pub(super) fn advance_turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         return to_cleanup(cx, f, old, n_ins);
     }
     let mut pos = old;
+    // Skip any untaken inserted step that follows a combat step itself
+    // (inside this combat phase, base or added), while keeping any extra
+    // phase queued after `PHASE | COMBAT`.
+    for e in 0..n_ins {
+        let after = inserted.get(2 * usize::from(e) + 1).copied().unwrap_or(0);
+        if (id::BEGIN_COMBAT..=id::END_COMBAT).contains(&after) {
+            pos.done |= 1 << e;
+        }
+    }
     if pos.prog != 0 {
         let e = (pos.prog >> 4).wrapping_sub(1) & 7;
         pos.prog = 0;
         pos.last = ENTRY | e;
     } else {
-        // Skip any untaken inserted step that hangs off a combat step itself
-        // (inside this combat phase), while keeping any extra phase queued
-        // after `PHASE | COMBAT`.
-        for e in 0..n_ins {
-            let after = inserted.get(2 * usize::from(e) + 1).copied().unwrap_or(0);
-            if (id::BEGIN_COMBAT..=id::END_COMBAT).contains(&after) {
-                pos.done |= 1 << e;
-            }
-        }
         pos.base = pos.base.max(id::MAIN2);
         pos.last = id::END_COMBAT;
     }

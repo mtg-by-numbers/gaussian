@@ -161,3 +161,140 @@ fn skip_bits_reach_inserted_steps_and_phases() {
     want.extend(base(&[id::MAIN2, id::END, id::CLEANUP]));
     assert_eq!(got, want);
 }
+
+/// Appends an entry while the turn runs, as `AddStep` does.
+fn add(p: &mut Plan, e: u8, after: u8) {
+    let i = 2 * usize::from(p.n_ins);
+    (p.inserted[i], p.inserted[i + 1]) = (e, after);
+    p.n_ins += 1;
+}
+
+const FIGHT: [u8; 6] = [
+    id::BEGIN_COMBAT,
+    id::ATTACKERS,
+    id::BLOCKERS,
+    id::DAMAGE,
+    id::DAMAGE,
+    id::END_COMBAT,
+];
+
+/// Every combat of the turn with a first striker: its first combat damage step
+/// adds the second one (CR 510.4), and `attack` adds at declare attackers.
+fn fights(p: &mut Plan, mut attack: impl FnMut(&mut Plan, u32)) -> Vec<u8> {
+    p.attackers = true;
+    let (mut combats, mut dealt) = (0, 0);
+    let got = walk(p, |p, s| match s {
+        id::BEGIN_COMBAT => (combats, dealt) = (combats + 1, 0),
+        id::ATTACKERS => attack(p, combats),
+        id::DAMAGE => {
+            dealt += 1;
+            if dealt == 1 {
+                add(p, id::DAMAGE, id::DAMAGE);
+            }
+        }
+        _ => {}
+    });
+    got.into_iter().map(|(s, _)| s).collect()
+}
+
+fn turn(middle: &[&[u8]]) -> Vec<u8> {
+    let mut want = vec![id::UNTAP, id::UPKEEP, id::DRAW, id::MAIN1];
+    want.extend(middle.concat());
+    want.extend([id::MAIN2, id::END, id::CLEANUP]);
+    want
+}
+
+/// The second combat damage step runs in the combat that adds it (CR 510.4),
+/// whatever combats wait: one or two added in the first combat, and one more
+/// added in an added one (CR 500.8).
+#[test]
+fn the_second_damage_step_stays_in_its_combat_while_combats_wait() {
+    let got = fights(&mut plan(&[]), |p, n| {
+        if n == 1 {
+            add(p, COMBAT, COMBAT);
+            add(p, COMBAT, COMBAT);
+        }
+        if n == 2 {
+            add(p, COMBAT, COMBAT);
+        }
+    });
+    assert_eq!(got, turn(&[&FIGHT, &FIGHT, &FIGHT, &FIGHT]));
+}
+
+/// The same after an added combat that is over (added in the first main phase):
+/// neither it nor its second damage step takes the later combat's.
+#[test]
+fn a_combat_that_is_over_takes_no_step_of_a_later_one() {
+    let got = fights(&mut plan(&[(COMBAT, id::MAIN1)]), |_, _| {});
+    assert_eq!(got, turn(&[&FIGHT, &FIGHT]));
+}
+
+/// A "combat, then main" pair added in a combat with a first striker keeps
+/// its order, the newest pair first, behind that combat's own second step.
+#[test]
+fn a_pair_added_in_a_first_strike_combat_keeps_its_order() {
+    let got = fights(&mut plan(&[]), |p, n| {
+        if n == 1 {
+            for _ in 0..2 {
+                add(p, COMBAT, COMBAT);
+                add(p, MAIN2, COMBAT);
+            }
+        }
+    });
+    let main = [id::MAIN2];
+    assert_eq!(got, turn(&[&FIGHT, &FIGHT, &main, &FIGHT, &main]));
+}
+
+/// A skip takes one of two added combats and the main phase that follows that
+/// one alone (CR 500.11); the other pair still runs.
+#[test]
+fn a_skip_takes_one_added_combat_and_leaves_the_other() {
+    let entries = [(COMBAT, COMBAT), (MAIN2, COMBAT), (COMBAT, COMBAT), (MAIN2, COMBAT)];
+    let mut p = plan(&entries);
+    let mut set = false;
+    let got = walk(&mut p, |p, s| {
+        if s == id::ATTACKERS && !set {
+            set = true;
+            p.skips = 1 << (3 * skip::COMBAT);
+        }
+    });
+    let mut want = base(&[id::UNTAP, id::UPKEEP, id::DRAW, id::MAIN1]);
+    want.extend(base(&C));
+    want.push((0xF0 | skip::COMBAT, None));
+    want.extend(by(0, &C));
+    want.extend(by(1, &[id::MAIN2]));
+    want.extend(base(&[id::MAIN2, id::END, id::CLEANUP]));
+    assert_eq!(got, want);
+}
+
+/// An upkeep, an end step and a beginning phase added after what is running
+/// come right after it while an added combat waits (CR 500.8, 500.9).
+#[test]
+fn other_added_steps_do_not_wait_for_an_added_combat() {
+    let beginning = PHASE | phase::BEGINNING;
+    let mut p = plan(&[]);
+    let mut seen = 0;
+    let got = walk(&mut p, |p, s| {
+        seen += 1;
+        match (s, seen) {
+            (id::UPKEEP, 2) => {
+                add(p, COMBAT, id::MAIN1);
+                add(p, id::UPKEEP, id::UPKEEP);
+                add(p, beginning, beginning);
+            }
+            (id::END, _) if p.n_ins == 3 => add(p, id::END, id::END),
+            _ => {}
+        }
+    });
+    let mut want = base(&[id::UNTAP, id::UPKEEP]);
+    want.extend(by(1, &[id::UPKEEP]));
+    want.extend(base(&[id::DRAW]));
+    want.extend(by(2, &[id::UNTAP, id::UPKEEP, id::DRAW]));
+    want.extend(base(&[id::MAIN1]));
+    want.extend(by(0, &C));
+    want.extend(base(&C));
+    want.extend(base(&[id::MAIN2, id::END]));
+    want.extend(by(3, &[id::END]));
+    want.extend(base(&[id::CLEANUP]));
+    assert_eq!(got, want);
+}
