@@ -467,7 +467,9 @@ impl Program for OracleBook {
         fn side_filter(&self, table: u8, key: u32) -> Option<&Filter>;
         fn cast_extra(&self, card: u16, face: u8, record: u8) -> Option<&CastExtra>;
         fn pick_rules(&self, routine: u16) -> Option<&PickRules>;
-        fn permit(&self, key: u32) -> Option<&Permit>;
+        fn permit_printed(&self, card: u16, face: u8, record: u8) -> Option<u16>;
+        fn permit_made(&self, routine: u16, index: u8) -> Option<u16>;
+        fn permit(&self, at: u16) -> Option<&Permit>;
         fn has_count_status(&self) -> bool;
         fn mode_targets(&self, routine: u16) -> &[u8];
         fn up_to_targets(&self, routine: u16) -> u16;

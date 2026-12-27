@@ -8,7 +8,7 @@
 
 mod cast_extra;
 mod part;
-mod permit;
+pub mod permit;
 mod pick_rules;
 mod shield_row;
 mod trigger_other;
@@ -16,7 +16,8 @@ mod trigger_other;
 use super::statics::Statics;
 use gx_compile::layout::Row;
 use gx_prog::filter::Filter;
-use gx_prog::side::{self, CastExtra, Permit, PickRules};
+use gx_prog::side::{self, CastExtra, PickRules};
+use permit::Permits;
 
 /// Rows of one kind by key: sorted keys beside their rows, found by binary search.
 pub struct SideTable<T> {
@@ -55,7 +56,7 @@ pub struct Side {
     filters: [SideTable<Filter>; side::FILTERS as usize],
     cast_extra: SideTable<CastExtra>,
     pick_rules: SideTable<PickRules>,
-    permits: SideTable<Permit>,
+    pub(super) permits: Permits,
 }
 
 impl Side {
@@ -70,7 +71,7 @@ impl Side {
             ],
             cast_extra: SideTable::of(cast_extra::rows(rows))?,
             pick_rules: SideTable::of(pick_rules::rows(rows))?,
-            permits: SideTable::of(permit::rows(rows))?,
+            permits: Permits::of(permit::rows(rows))?,
         };
         let empty = (0u8..)
             .zip(s.filters.iter().map(SideTable::is_empty))
@@ -107,9 +108,11 @@ impl Side {
         self.pick_rules.get(side::key(routine, 0, 0))
     }
 
-    /// `Program::permit`.
-    #[inline]
-    pub fn permit(&self, key: u32) -> Option<&Permit> {
-        self.permits.get(key)
+    /// These tables with `permits` in place of the permissions the cards have.
+    fn with_permits(mut self, permits: Permits) -> Self {
+        let bit = side::flag(side::PERMIT);
+        self.flags = (self.flags & !bit) | if permits.is_empty() { 0 } else { bit };
+        self.permits = permits;
+        self
     }
 }

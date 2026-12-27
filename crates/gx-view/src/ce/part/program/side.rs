@@ -29,9 +29,22 @@ macro_rules! items {
             let _ = routine;
             None
         }
-        /// The permission to play of `key` ([`gx_prog::side::PERMIT`]; CR 601.3).
-        fn permit(&self, key: u32) -> Option<&gx_prog::side::Permit> {
-            let _ = key;
+        /// The index of the permission to play that record `record` of `(card, face)`
+        /// prints ([`gx_prog::side::PERMIT`]; CR 601.3).
+        fn permit_printed(&self, card: u16, face: u8, record: u8) -> Option<u16> {
+            let _ = (card, face, record);
+            None
+        }
+        /// The index of permission `index` that routine `routine` makes
+        /// ([`gx_prog::side::PERMIT`]; CR 601.3, 611.2).
+        fn permit_made(&self, routine: u16, index: u8) -> Option<u16> {
+            let _ = (routine, index);
+            None
+        }
+        /// The permission at index `at`, as [`Self::permit_printed`] and
+        /// [`Self::permit_made`] answer it and a mark in play keeps it.
+        fn permit(&self, at: u16) -> Option<&gx_prog::side::Permit> {
+            let _ = at;
             None
         }
         /// Whether any static's scope carries a program filter (computed at build).

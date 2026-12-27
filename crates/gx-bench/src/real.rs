@@ -382,8 +382,14 @@ impl Program for RealBook {
     fn pick_rules(&self, routine: u16) -> Option<&gx_prog::side::PickRules> {
         self.side.pick_rules(routine)
     }
-    fn permit(&self, key: u32) -> Option<&gx_prog::side::Permit> {
-        self.side.permit(key)
+    fn permit_printed(&self, card: u16, f: u8, record: u8) -> Option<u16> {
+        self.side.permits.printed(self.dfc.row_of(card, f), record)
+    }
+    fn permit_made(&self, routine: u16, index: u8) -> Option<u16> {
+        self.side.permits.made(routine, index)
+    }
+    fn permit(&self, at: u16) -> Option<&gx_prog::side::Permit> {
+        self.side.permits.get(at)
     }
     fn has_static_conds(&self) -> bool {
         self.statics.any_conds()

@@ -24,8 +24,13 @@ pub const FILTERS: u8 = 3;
 pub const CAST_EXTRA: u8 = 3;
 /// [`PickRules`] of routine `a` (CR 601.2c).
 pub const PICK_RULES: u8 = 4;
-/// [`Permit`]s, by the key their maker gives them (CR 601.3).
+/// [`Permit`]s, by index: at most [`PERMIT_ROWS`], since a mark in play keeps the index
+/// (CR 601.3). A permission a card prints and one a routine makes are found apart, as a
+/// spell's routine id is its card row.
 pub const PERMIT: u8 = 5;
+
+/// The most rows table [`PERMIT`] holds: what 12 bits name.
+pub const PERMIT_ROWS: usize = 1 << 12;
 
 /// The bit of table `table` in the word of tables that have a row.
 #[must_use]

@@ -2335,10 +2335,12 @@ test. There is one `Program` method for each kind of row, not one for each table
 | `TRIGGER_OTHER` | `side_filter` | trigger routine, 0, 0 | the filter over the other object of the event (CR 603.2); no card yet |
 | `CAST_EXTRA` | `cast_extra` | card row, 0, record | a cost record's condition, amount and further parts (CR 601.2b, 601.2f); no card yet |
 | `PICK_RULES` | `pick_rules` | routine, 0, 0 | rules over picks made together (CR 601.2c); no card yet |
-| `PERMIT` | `permit` | its maker's | a permission to play (CR 601.3); no card yet |
+| `PERMIT` | `permit_printed`, `permit_made`, then `permit` | card row, 0, record; or creating routine, 0, index | a permission to play (CR 601.3); no card yet |
 
 Each table is filled by its own file in `gx-bench/src/real/side/`. Two rows of one key
-are an error when the program is built.
+are an error when the program is built. `PERMIT` has two key spaces, since a spell's
+routine id is its card row; both answer a row's index, which a mark in play keeps, so
+the table holds at most 4,096 rows.
 
 ### Filter capacity: built and open
 
