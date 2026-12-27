@@ -105,9 +105,9 @@ fn a_death_this_turn_reads_every_seats_tally() {
     assert!(reads(&c, every), "{:?}", c.ops);
     let row = trigger_cond(&intervening(died(PlayerSet::All)), &st).expect("row");
     assert_eq!(row, spell::turn_history(every, gxcmp::GE, 1));
-    // CR 700.4: the died tally counts by owner, so one player's read is not built.
-    let one = compile(&branch(died(PlayerSet::One(PlayerRef::You))), &st).err();
-    assert_eq!(one.as_deref(), Some("engine:creatures died by one player"));
+    // CR 404.1: the tally counts by owner: "creatures put into your graveyard".
+    let one = compile(&branch(died(PlayerSet::One(PlayerRef::You))), &st).expect("compiles");
+    assert!(reads(&one, tally::CREATURES_DIED), "{:?}", one.ops);
 }
 
 /// CR 700.4: "a creature died under your control this turn" reads the

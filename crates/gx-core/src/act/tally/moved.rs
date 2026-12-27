@@ -1,9 +1,10 @@
 //! `gx-core::act::tally::moved`: the watches of what moved a card or a permanent (CR 400.7):
-//! `gx_prog::spell::tally::edge::DISCARDED` and `SACRIFICED`. One look at each `ZoneMove` row of a batch, and
+//! `gx_prog::spell::tally::edge::DISCARDED` and `SACRIFICED`,
+//! and `PUT_INTO_GRAVEYARD`, read once the batch is written ([`to_graveyard`]). One look at each `ZoneMove` row of a batch, and
 //! none in a program that watches no such edge.
 
 use gx_state::event::{EmitStore, Event};
-use gx_state::zone::Cause;
+use gx_state::zone::{self, Cause, ZoneKind};
 use gx_view::chars;
 use gx_view::derive::{Buffer, PullCx, Source, ViewId};
 
@@ -56,4 +57,28 @@ where
         pre.watched(by, k);
     });
     Ok(())
+}
+
+/// CR 404.1, 111.7, 707.10: whether row `ev` moves the card in slot `si` from zone `from` into a
+/// graveyard `to` and a watch asks for one, so that [`super::write_watches`] reads it there.
+pub(super) fn to_graveyard<G: EmitStore>(
+    g: &mut G,
+    prog: &dyn gx_view::derive::Program,
+    (si, from, to): (usize, u8, u8),
+) -> bool {
+    let n = g.regions().n;
+    if from == to
+        || zone::kind(to, n) != ZoneKind::Graveyard
+        || !prog
+            .history_watches()
+            .iter()
+            .any(|w| w.edge == edge::PUT_INTO_GRAVEYARD)
+        || gx_state::mutant::on("graveyard-watch-reads-deaths-only") && from != zone::battlefield(n)
+    {
+        return false;
+    }
+    let not_card = zone::status::TOKEN | zone::status::COPY;
+    g.regions().slots.get(si).is_some_and(|s| {
+        s.status & not_card == 0 || gx_state::mutant::on("graveyard-watch-counts-tokens")
+    })
 }

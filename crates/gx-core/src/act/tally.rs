@@ -301,6 +301,12 @@ where
             }
             if !watches.is_empty() {
                 moved::scan(g, d, pcx, (ev, usize::from(si)), &mut pulled, pre)?;
+                if moved::to_graveyard(g, pcx.prog, (usize::from(si), from, to))
+                    && let Some(w) = pre.enter.get_mut(i / 64)
+                {
+                    *w |= 1 << (i % 64);
+                    pre.any = true;
+                }
             }
             if any_yard {
                 scan_yard(g, pcx.prog, ev, (usize::from(si), from, to, i), pre);
@@ -508,6 +514,13 @@ where
     Ok(())
 }
 
+/// Engine point: a death is read after the batch, as the card in the graveyard, not as it last was
+/// on the battlefield.
+#[inline(always)]
+fn reads_the_death_late() -> bool {
+    gx_state::mutant::on("watch-reads-graveyard-card")
+}
+
 /// Counts the death of the permanent `obj` (last seen as `e`) for each watch of the program it passes, by its controller
 /// (CR 608.2h, 700.4).
 fn tally_watch_die(
@@ -520,9 +533,7 @@ fn tally_watch_die(
     (i, owner): (usize, u8),
     pre: &mut Pre<'_>,
 ) {
-    // Engine point: the death is read after the batch, as the card in the
-    // graveyard, not as it last was on the battlefield.
-    if gx_state::mutant::on("watch-reads-graveyard-card") {
+    if reads_the_death_late() {
         if let Some(w) = pre.enter.get_mut(i / 64) {
             *w |= 1 << (i % 64);
             pre.any = true;
@@ -658,19 +669,29 @@ where
             }
             let si = usize::from(ObjRef::from_u32(ev.a).slot);
             let slot = g.regions().slots.get(si);
-            // Only an entry, or a death the engine point reads late.
+            // An entry, or a card put into a graveyard (or a death the engine point reads late).
             let entering = unpack_dest(ev.c()).0 == bf;
+            let late = reads_the_death_late();
             if slot.is_none_or(|s| entering && s.zone != bf) {
                 continue;
             }
             let Some(e) = chars::get(&d.view(), si) else {
                 continue;
             };
-            let ctl = e.controller();
+            // CR 404.1: a card in a graveyard is its owner's, not a controller's.
+            let ctl = if entering || late {
+                e.controller()
+            } else {
+                slot.map_or(0, gx_state::store::d01_store_identity_zones::Slot::owner)
+            };
             watch_hits(
                 pcx.prog,
                 watches,
-                if entering { edge::ENTERED } else { edge::DIED },
+                match (entering, late) {
+                    (true, _) => edge::ENTERED,
+                    (false, true) => edge::DIED,
+                    (false, false) => edge::PUT_INTO_GRAVEYARD,
+                },
                 (&e, ev.a, slot),
                 ctl,
                 |w| {

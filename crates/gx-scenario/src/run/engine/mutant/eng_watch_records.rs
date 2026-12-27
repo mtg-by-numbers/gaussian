@@ -21,6 +21,10 @@ group! {
     MoveWatchCountsForTheActivePlayer,
     /// A watch of sacrifices counts for the permanent's owner, not its controller (CR 701.21a).
     SacrificeWatchReadsOwner,
+    /// A watch of cards put into a graveyard counts only those from the battlefield (CR 404.1).
+    GraveyardWatchReadsDeathsOnly,
+    /// A watch of cards put into a graveyard counts a token (CR 111.7).
+    GraveyardWatchCountsTokens,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -32,6 +36,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::MoveWatchCountsNothing, "move-watch-counts-nothing"),
     (M::MoveWatchCountsForTheActivePlayer, "move-watch-counts-for-the-active-player"),
     (M::SacrificeWatchReadsOwner, "sacrifice-watch-reads-owner"),
+    (M::GraveyardWatchReadsDeathsOnly, "graveyard-watch-reads-deaths-only"),
+    (M::GraveyardWatchCountsTokens, "graveyard-watch-counts-tokens"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -98,6 +104,20 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-spell-costs-less-after-its-caster-sacrificed-a-borrowed-artifact",
         ],
     ),
+    (
+        M::GraveyardWatchReadsDeathsOnly,
+        &["608.2h"],
+        &[
+            "a-real-spell-costs-less-after-its-caster-discarded-a-creature-card",
+        ],
+    ),
+    (
+        M::GraveyardWatchCountsTokens,
+        &["608.2h"],
+        &[
+            "a-real-spell-costs-less-only-for-a-creature-card-in-its-casters-graveyard",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -109,4 +129,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MoveWatchCountsNothing, "gx-core::act::tally::moved"),
     (M::MoveWatchCountsForTheActivePlayer, "gx-core::act::tally::moved"),
     (M::SacrificeWatchReadsOwner, "gx-core::act::tally::moved"),
+    (M::GraveyardWatchReadsDeathsOnly, "gx-core::act::tally::moved"),
+    (M::GraveyardWatchCountsTokens, "gx-core::act::tally::moved"),
 ];

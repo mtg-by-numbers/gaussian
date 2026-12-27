@@ -1,0 +1,37 @@
+# Four seats. A real instant (Oracle id 3be6e78f) makes a token for each creature put into its
+# caster's graveyard from the battlefield this turn (CR 608.2h, 404.1): their own creature that
+# another player controlled counts, and one of another player's that they controlled does not.
+scenario a-real-token-spell-counts-the-creatures-that-died-into-its-casters-graveyard
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag graveyard history turn oracle multiplayer
+def "Beast Haven" oracle 3be6e78f-f9ec-4bf4-b70f-40ba677aaa48
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 hand "Beast Haven" as @f
+card p1 battlefield "Plain Bear" as @a controller p2
+card p1 battlefield "Plain Bear" as @c
+card p2 battlefield "Plain Bear" as @b controller p1
+mana p1 {3}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @a
+p1 op DESTROY @b
+p1 op DESTROY @c
+p1 cast @f
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 2

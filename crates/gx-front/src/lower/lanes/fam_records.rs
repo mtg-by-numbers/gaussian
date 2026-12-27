@@ -7,8 +7,9 @@
 //!
 //! Another player's casts, a count over the game or an ordinal that is no constant of 1 or more
 //! refuses by shape. The other counts are the watches of an event of the turn ([`counted`],
-//! [`WatchEdge`]), which `m1p_history` asks for: "the cards you've discarded this turn",
-//! "if you've sacrificed an artifact this turn". The compile path reads the filter where a spell's cost is set
+//! [`WatchEdge`]), which `m1p_history` asks for: cards
+//! discarded, permanents of a kind sacrificed and cards of a kind put into a graveyard.
+//! The compile path reads the filter where a spell's cost is set
 //! (`gx_compile::costred`) and refuses it by name at every other site.
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
@@ -40,6 +41,37 @@ pub(super) fn counted(h: &Value) -> Answer<Expr> {
 /// The permanents of one kind that the players of the event `p` sacrificed this turn (CR 701.21a).
 pub(super) fn sacrificed(h: &Value, p: &Value) -> Result<Expr, Refusal> {
     count(h, WatchEdge::Sacrificed, at(p, "players"), filter(at(p, "objects"))?)
+}
+
+/// The players whose cards the objects `o` are ("owned by you", "owned by any player") and the
+/// kind of card, or `None` without one owner clause or with an object this lane does not lower.
+pub(super) fn owned(o: &Value) -> Option<(PlayerSet, Filter)> {
+    let parts: &[Value] = match kind(o) {
+        Some("AllOf") => args(o).arr()?,
+        _ => std::slice::from_ref(o),
+    };
+    let (own, rest): (Vec<_>, Vec<_>) = parts.iter().partition(|p| kind(p) == Some("OwnedBy"));
+    let [who] = own.as_slice() else { return None };
+    let who = history_players(args(who)).ok()?;
+    let mut fs = Vec::with_capacity(rest.len());
+    for p in rest {
+        fs.push(filter(p).ok()?);
+    }
+    Some((who, match fs.len() {
+        0 => Filter::Any,
+        1 => fs.remove(0),
+        _ => Filter::AllOf(fs),
+    }))
+}
+
+/// This turn's count of the cards `o` put into their owners' graveyards from anywhere (CR 404.1).
+pub(super) fn put_into_graveyard(o: &Value) -> Result<Expr, Refusal> {
+    let (who, filter) = owned(o).ok_or_else(|| shape("history zone change"))?;
+    let (edge, filter) = (WatchEdge::PutIntoGraveyard, Box::new(filter));
+    Ok(match who {
+        PlayerSet::One(PlayerRef::You) => Expr::Watched { edge, filter },
+        who => Expr::WatchedBy { who, edge, filter },
+    })
 }
 
 /// The kind of card a discard event `d` names, one event a card (CR 701.9a). One that is only a

@@ -233,6 +233,9 @@ pub mod edge {
     /// A permanent sacrificed (CR 701.21a), for the player who controlled it, as it last existed
     /// on the battlefield, wherever it went (CR 614.6).
     pub const SACRIFICED: u8 = 6;
+    /// A card put into a graveyard from anywhere (CR 404.1), for the graveyard's owner, as the
+    /// card is there: a token or a copy is no card (CR 111.7, 707.10).
+    pub const PUT_INTO_GRAVEYARD: u8 = 7;
 }
 
 /// One watched filter: the objects that cross `edge` under a seat's control

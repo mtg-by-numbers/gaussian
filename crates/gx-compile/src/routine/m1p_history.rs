@@ -73,7 +73,8 @@ fn read(p: &PlayerSet, h: History) -> Result<(u16, Option<PlayerRef>), Refusal> 
     }
     match p {
         PlayerSet::All => Ok((tally | tally::EVERY_SEAT, None)),
-        PlayerSet::One(_) if h == History::CreaturesDied => {
+        // "Creatures put into your graveyard": the tally counts by owner (CR 404.1).
+        PlayerSet::One(r) if h == History::CreaturesDied && *r != PlayerRef::You => {
             Err("engine:creatures died by one player".into())
         }
         PlayerSet::One(r) => Ok((tally, Some(*r))),
@@ -141,6 +142,7 @@ pub(crate) fn watch_in(
             WatchEdge::Cast => watch_tally::edge::CAST,
             WatchEdge::Discarded => watch_tally::edge::DISCARDED,
             WatchEdge::Sacrificed => watch_tally::edge::SACRIFICED,
+            WatchEdge::PutIntoGraveyard => watch_tally::edge::PUT_INTO_GRAVEYARD,
         },
         filter: crate::filter::compile(f, crate::filter::Site::Other, st)?,
     };

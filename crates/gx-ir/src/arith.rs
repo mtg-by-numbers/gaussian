@@ -317,6 +317,10 @@ pub enum WatchEdge {
     /// A permanent sacrificed (CR 701.21a, "if you've sacrificed an artifact this turn"): counted
     /// for its controller, who alone can sacrifice it, as it last existed on the battlefield.
     Sacrificed,
+    /// A card put into a graveyard from anywhere (CR 404.1, "if a creature card was put into your
+    /// graveyard from anywhere this turn"): counted for the graveyard's owner, as the card is
+    /// there. A token is no card (CR 111.7).
+    PutIntoGraveyard,
 }
 
 /// The property whose different values [`Expr::Distinct`] counts.

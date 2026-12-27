@@ -641,7 +641,19 @@ fn zone_change(h: &Value, z: &Value) -> Result<Expr, Refusal> {
         (None, Some("Battlefield")) if at(z, "from").is_null() && creature_yours(o) => Ok(
             Expr::TurnHistory(PlayerSet::One(PlayerRef::You), History::CreatureEntered),
         ),
+        // CR 404.1: "creatures put into your graveyard from the battlefield", the owner's tally.
+        (Some("Battlefield"), Some("Graveyard"))
+            if super::fam_records::owned(o).is_some_and(|(who, f)| {
+                who == PlayerSet::One(PlayerRef::You)
+                    && f == gx_ir::filter::Filter::Type(gx_ir::filter::CardType::Creature)
+            }) =>
+        {
+            Ok(Expr::TurnHistory(PlayerSet::One(PlayerRef::You), History::CreaturesDied))
+        }
         (Some("Battlefield"), Some("Graveyard")) => watched_by(WatchEdge::Died, o),
+        (None, Some("Graveyard")) if at(z, "from").is_null() => {
+            super::fam_records::put_into_graveyard(o)
+        }
         (None, Some("Battlefield")) if at(z, "from").is_null() => {
             watched_by(WatchEdge::Entered, o)
         }
