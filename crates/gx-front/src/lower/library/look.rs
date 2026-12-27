@@ -161,14 +161,14 @@ fn attacks_event_player(b: &Value) -> bool {
         && field(b, "controller").get("Player").is_some_and(is_you)
 }
 
-fn is_random_bottom(a: &Value) -> bool {
+pub(super) fn is_random_bottom(a: &Value) -> bool {
     is_you(field(a, "chooser"))
         && is_you(field(a, "library_owner"))
         && field(a, "order").str() == Some("Random")
         && field(a, "end").str() == Some("Bottom")
 }
 
-fn is_moved_ref(v: &Value, move_res: i64, pick_res: Option<i64>) -> bool {
+pub(super) fn is_moved_ref(v: &Value, move_res: i64, pick_res: Option<i64>) -> bool {
     let is_trans = |x: &Value| {
         kind(x) == Some("Transition")
             && field(args(x), "phase").str() == Some("Before")
@@ -179,7 +179,7 @@ fn is_moved_ref(v: &Value, move_res: i64, pick_res: Option<i64>) -> bool {
     }
     if kind(v) == Some("Union")
         && let Some([one]) = args(v).arr()
-        && is_trans(one)
+        && (is_trans(one) || pick_res.is_some_and(|p| selected_id(one) == Some(p)))
     {
         return true;
     }

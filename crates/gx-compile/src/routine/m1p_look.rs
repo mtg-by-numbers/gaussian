@@ -17,15 +17,16 @@
 //! | rest `Top`, `n` is 1 | none: the one card not taken is still on top | 401.4 |
 //! | rest `Top` of more cards, or `BottomChosen` | the order loop over `s1`: `COUNT_SET`, `SEARCH` with the look-choice bit (one card, unseen by the others), `SET_OP s1, s0, #3`, `MOVE_SET s0` to the top or bottom, until one is left, then `MOVE_SET s1` | 401.4 |
 //! | `PutFoundOnTop(0)` after a search of one card | `MOVE_SET s0, #0, #0` (the library, position 0: top) | 701.23a, 401.4 |
+//! | `PutFoundOnTop(0)` after a search of several cards | `SET_OP s1, s0, #1`, then the order loop over `s1` asked of the searcher (`Text::last_search`) | 701.23a, 401.4 |
+//! | `Effect::LookAtTop { whose, n }` / `Effect::LookAtHand(whose)` | `TAKE_TOP` + `LOOK_AT` / hand `LOOK_AT`, capturing and recording the set via `drawn_lines::hand_this_way` when a later effect reads it | 701.20e, 608.2c |
 //!
 //! Refused by name: a look at another library or not by you, a mana ability, a second
 //! library set in the body (`guard`, as a look-take); a count that is not a
 //! constant or X (`engine:look amount`), a constant past `TAKE_MAX` the same;
-//! a constant of none or fewer looks at nothing (no ops); the rest left on top
-//! in a number other than one card is ordered by the looker (no refusal); a
-//! `PutFoundOnTop` with no search before it (`compile:put found without
-//! search`) or after a search of several cards (`engine:look arrange top
-//! order`, the same reason).
+//! a constant of none or fewer looks at nothing (no ops); a `PutFoundOnTop` with
+//! no search before it (`compile:put found without search`), or after a search
+//! of several cards while batched or while `s1` is already named
+//! (`engine:look arrange top order`).
 
 use super::super::operand::filter_ref_regs_x;
 use super::super::{Compiled, Text, filter_ref, filter_ref_regs, player};
@@ -211,7 +212,7 @@ fn put_picks(
         put_with_counters(tapped, (*counter, count), seat, r, c, t)?
     } else if let Some(zone) = zone_of(to) {
         t.lines.push(format!("MOVE_SET s0, #{zone}, #0"));
-        t.found_live = false;
+        t.clear_found();
         return Ok(());
     } else {
         put_found(to, tapped, seat, Some(r), t)?;
@@ -412,7 +413,7 @@ fn put_with_counters(
     if let Some(l) = t.lines.get_mut(head) {
         *l = format!("FOR_EACH_IN r{r}, s{from}, #{end}");
     }
-    t.found_live = false;
+    t.clear_found();
     Ok(from)
 }
 
@@ -468,28 +469,31 @@ pub(in crate::routine) fn order_rest(
     Ok(())
 }
 
-/// The most cards the routine's search may find: its `LOAD`'s low byte.
-fn searched_most(t: &Text<'_>) -> Option<u32> {
-    let at = t.lines.iter().position(|l| l.starts_with("SEARCH "))?;
-    let reg = t.lines[at].strip_prefix("SEARCH ")?.split(',').next()?;
-    let load = t.lines.get(at.checked_sub(1)?)?;
-    let v = load.strip_prefix(&format!("LOAD {reg}, #"))?;
-    v.parse::<u32>().ok().map(|v| v & 0xff)
-}
-
 /// Compiles a `Library::PutFoundOnTop(n)` (CR 701.23a, 401.4): the search's
-/// finds, in `s0`, to the top of their owner's library.
+/// finds, in `s0`, to the top of their owner's library, ordered by the searcher
+/// when several cards may have been found.
 pub(crate) fn found_on_top(n: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     if n != 0 || !searched(t) {
         return Err("compile:put found without search".into());
     }
-    // CR 401.4: several cards put on top are ordered by their owner.
-    if searched_most(t) != Some(1) {
-        return Err("engine:look arrange top order".into());
-    }
+    let Some((most, who)) = t.last_search else {
+        return Err("compile:put found without search".into());
+    };
     c.library = true;
-    t.lines.push(format!("MOVE_SET s0, #{LIBRARY_TOP}, #0"));
-    t.found_live = false;
+    if most == 1 {
+        t.lines.push(format!("MOVE_SET s0, #{LIBRARY_TOP}, #0"));
+    } else {
+        // CR 401.4: several cards put on top are ordered by their owner.
+        if t.batched || crate::routine::sacrifice::names_set(t, 1) {
+            return Err("engine:look arrange top order".into());
+        }
+        let mark = t.next;
+        let seat = player(&who, t)?;
+        t.lines.push("SET_OP s1, s0, #1".into());
+        order_rest(LIBRARY_TOP, &seat, c, t)?;
+        t.release(mark, c);
+    }
+    t.clear_found();
     Ok(())
 }
 
@@ -554,6 +558,22 @@ pub(in crate::routine) fn look_top(
     let seat = player(whose, t)?;
     c.library = true;
     let r = t.reg()?;
+    if t.this_way.read() {
+        if t.batched {
+            return Err(crate::routine::sacrifice::THIS_WAY.into());
+        }
+        let set = crate::routine::sacrifice::free_set(t, "look")?;
+        t.lines.push(format!("TAKE_TOP s{set}, {seat}, {count}"));
+        each_in(
+            set,
+            r,
+            &format!("LOOK_AT {{o}}, {}", viewer(whose, &seat)),
+            t,
+        );
+        crate::routine::sacrifice::capture(set, *n != Value::Fixed(1), t)?;
+        crate::routine::sacrifice::record_this_way_reg(t, set);
+        return Ok(());
+    }
     t.lines.push(format!("TAKE_TOP s1, {seat}, {count}"));
     each_in(1, r, &format!("LOOK_AT {{o}}, {}", viewer(whose, &seat)), t);
     Ok(())
@@ -566,6 +586,24 @@ pub(in crate::routine) fn look_hand(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    look_hand_inner(whose, false, c, t)
+}
+
+/// Top-level `Effect::LookAtHand(whose)` — records the set when a later effect reads it.
+pub(in crate::routine) fn look_hand_effect(
+    whose: &PlayerRef,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    look_hand_inner(whose, t.this_way.read(), c, t)
+}
+
+fn look_hand_inner(
+    whose: &PlayerRef,
+    record: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
     if !c.adds.is_empty() {
         return Err("engine:look in a mana ability".into());
     }
@@ -575,7 +613,16 @@ pub(in crate::routine) fn look_hand(
         filter: Filter::Any,
     };
     let seat = player(whose, t)?;
-    crate::routine::each_obj(&hand, false, false, t, c, |o| {
-        format!("LOOK_AT {o}, {}", viewer(whose, &seat))
-    })
+    if !record {
+        return crate::routine::each_obj(&hand, false, false, t, c, |o| {
+            format!("LOOK_AT {o}, {}", viewer(whose, &seat))
+        });
+    }
+    crate::routine::drawn_lines::hand_this_way(
+        &hand,
+        "look",
+        &format!("LOOK_AT {{o}}, {}", viewer(whose, &seat)),
+        c,
+        t,
+    )
 }

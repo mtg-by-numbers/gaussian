@@ -90,9 +90,11 @@ pub(crate) fn until_rest(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Res
         return Err("engine:reveal until rest chosen".into());
     }
     // CR 702.85a: a cascade's found card not cast goes to the bottom with
-    // the rest, so both go there in one order.
+    // the rest, so both go there in one order. With `to: Exile, rest: Exile`,
+    // an uncast card stays in exile alongside the other exiled cards.
     let bottom = *to == Dest::Zone(Destination::LibraryBottom);
-    if cast_free.is_some() && !bottom && *to != Dest::Zone(Destination::Hand) {
+    let stay_exile = *to == Dest::Zone(Destination::Exile) && *rest == Rest::Exile;
+    if cast_free.is_some() && !bottom && !stay_exile && *to != Dest::Zone(Destination::Hand) {
         return Err("engine:reveal until cast destination".into());
     }
     if bottom && !matches!(rest, Rest::Bottom | Rest::BottomChosen) {
@@ -105,8 +107,9 @@ pub(crate) fn until_rest(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Res
         Dest::Battlefield => "PUT_ONTO_BATTLEFIELD {o}, ctx.controller, #0".to_owned(),
         Dest::Zone(Destination::Hand) => format!("MOVE {{o}}, #{HAND}, #0"),
         Dest::Zone(Destination::Graveyard) => format!("MOVE {{o}}, #{GRAVEYARD}, #0"),
-        // A cascade's card not cast goes with the rest (checked above).
+        // A cascade's card not cast goes with the rest; `stay_exile` leaves it in exile.
         Dest::Zone(Destination::LibraryBottom) => String::new(),
+        Dest::Zone(Destination::Exile) if stay_exile => String::new(),
         Dest::BattlefieldTransformed | Dest::BattlefieldAttacking | Dest::Zone(_) => {
             return Err("engine:put zone".into());
         }
@@ -158,7 +161,7 @@ pub(crate) fn until_rest(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Res
     t.lines.push(format!("JUMP_IF_NOT r{yes}, #{again}"));
     // The found card goes with the rest when both go to the graveyard.
     let whole = *to == Dest::Zone(Destination::Graveyard) && *rest == Rest::Graveyard;
-    if !whole && !bottom {
+    if !whole && !bottom && !stay_exile {
         t.lines.push(format!("SET_ADD s1, r{o}, #1"));
     }
     if keeps {
@@ -166,10 +169,10 @@ pub(crate) fn until_rest(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Res
             .push(format!("GET r{yes}, r{o}, #{}", prop::MANA_VALUE));
     }
     match cap {
-        None if whole || bottom => {}
+        None if whole || bottom || stay_exile => {}
         None => t.lines.push(put.replace("{o}", &format!("r{o}"))),
         // The loop's counter is spent; only the wrong-compile branch reuses it.
-        Some(v) => cast_leg(o, i, &v, !bottom, t),
+        Some(v) => cast_leg(o, i, &v, *to == Dest::Zone(Destination::Hand), t),
     }
     let end = t.pc();
     if let Some(l) = t.lines.get_mut(head) {

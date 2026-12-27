@@ -1,0 +1,47 @@
+# Two seats. A real transforming creature (Oracle id
+# edd531b9-f615-4399-8c8c-1c5e18c4acbf) triggers at the beginning of its
+# controller's upkeep to look at the top card of their library, optionally
+# reveal it, and transform if an instant or sorcery card is revealed this way
+# (CR 701.20e, 701.20a, 701.27a). Revealing an instant transforms it into its
+# 3/2 back face; revealing a creature card does not.
+scenario optional-reveal-of-top-card-transforms-when-matching
+cites 701.20a 701.27a
+source cr-rule 701.20a
+seats 2
+format duel
+tag oracle trigger faces decision
+def "Lab Seeker" oracle edd531b9-f615-4399-8c8c-1c5e18c4acbf
+def "Pale Balm" oracle 3a532c2b-a08c-46ab-86f7-c6dee0d6985f
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Lab Seeker" as @seeker
+card p1 library "Pale Balm" as @inst
+card p1 library "Moss Bear" x 4
+card p2 library "Filler Card" x 5
+turn p2 end
+priority p2
+
+[actions]
+p2 pass
+p1 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose yes
+offered choose no
+known @inst p1
+not-known @inst p2
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 priority upkeep
+known @inst p2
+events Reveal 1
+power @seeker 3
+toughness @seeker 2
+zone @inst library

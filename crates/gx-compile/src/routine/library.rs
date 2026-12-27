@@ -157,7 +157,16 @@ fn search(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal
     } else {
         t.lines.push(format!("SEARCH r{k}, {f}, {who}"));
     }
+    let most = match x {
+        Library::Search { max, .. } => *max,
+        Library::SearchUpTo {
+            max: Value::Fixed(1),
+            ..
+        } => 1,
+        _ => UP_TO_MOST,
+    };
     t.found_live = true;
+    t.last_search = Some((most, *searcher));
     t.library_asked = Some(None);
     Ok(())
 }
@@ -724,7 +733,7 @@ pub(in crate::routine) fn put_found(
         Dest::Zone(Destination::Graveyard) => t.lines.push("MOVE_SET s0, #3, #0".into()),
         Dest::BattlefieldAttacking | Dest::Zone(_) => return Err("engine:put zone".into()),
     }
-    t.found_live = false;
+    t.clear_found();
     Ok(())
 }
 

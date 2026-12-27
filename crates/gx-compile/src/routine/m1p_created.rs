@@ -39,7 +39,7 @@ pub(crate) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         Effect::MayOnceEachTurn(_) | Effect::MayCast(_) => crate::routine::flow::line(e, c, t),
         Effect::CreateTokenCopiesEach(k) => crate::routine::m1p::copytok::each(k, c, t),
         Effect::LookAtTop { whose, n } => crate::routine::m1p::look::look_top(whose, n, c, t),
-        Effect::LookAtHand(whose) => crate::routine::m1p::look::look_hand(whose, c, t),
+        Effect::LookAtHand(whose) => crate::routine::m1p::look::look_hand_effect(whose, c, t),
         Effect::GainControlThen(..) => crate::routine::seam::line(e, c, t),
         Effect::DieExileThisTurn(set) => {
             let idx = c.push_shield(die_exile_def(filter::SELF))?;
