@@ -6,12 +6,12 @@ source cr-rule 603.7c
 seats 4
 format commander
 tag trigger delayed oracle multiplayer
-def "Field Surgeon" oracle 0157faee-f307-43c0-b308-bbf36ce02e32
+def "Stand-in Medic" oracle 0157faee-f307-43c0-b308-bbf36ce02e32
 def "Moss Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
 def "Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
 
 [setup]
-card p1 hand "Field Surgeon" as @doc
+card p1 hand "Stand-in Medic" as @doc
 card p2 battlefield "Moss Cub" as @cub
 card p3 hand "Spark" as @spark
 mana p1 {G}{G}{G}
