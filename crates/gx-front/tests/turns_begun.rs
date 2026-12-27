@@ -77,19 +77,6 @@ fn the_lane_registers_its_kinds() {
         assert!(m1_s10::KINDS.contains(&k), "{k}");
         assert!(gx_front::lower::lanes::lowered(k), "{k} is lowered");
     }
-    // The `AnyOf` number test is exempted only inside this exact ability, never
-    // lowered globally for every other card that carries one.
-    assert!(!gx_front::lower::lanes::lowered("NumberTest::AnyOf"));
-    assert!(gx_front::lower::lanes::exempt(
-        &json(&presented(RELEASE)),
-        "NumberTest::AnyOf"
-    ));
-    // A card that carries an `AnyOf` number test elsewhere is not exempted.
-    let elsewhere = r#"{"kind":"Static","args":{}}"#;
-    assert!(!gx_front::lower::lanes::exempt(
-        &json(elsewhere),
-        "NumberTest::AnyOf"
-    ));
 }
 
 /// A bare `Require` is a requirement, not a refusal, so the polarity is

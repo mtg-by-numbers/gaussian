@@ -30,15 +30,13 @@ use gx_ir::ability::Ability;
 use gx_ir::casting::{Casting, CombatWindow};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`): the rule
-/// and the caster's turns-begun number. The `NumberTest::AnyOf` its own test
-/// carries is exempted only inside the exact ability ([`exempt`]).
+/// and the caster's turns-begun number.
 pub const KINDS: &[&str] = &["CastingRule::Require", "PlayerNumber::TurnsBegun"];
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -63,40 +61,6 @@ pub(super) fn presented(mut a: &Value) -> &Value {
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }
-
-/// Whether kind `k` inside ability `a` must not be refused: the
-/// `NumberTest::AnyOf` the lane parses itself is lowered only here, so it is
-/// exempted only inside this exact ability (CR 601.3, 117.1a).
-fn exempt(a: &Value, k: &str) -> bool {
-    let a = presented(a);
-    if WINDOW_KINDS.contains(&k) {
-        return kind(a) == Some("Casting")
-            && one(args(a)).is_some_and(|(r, c)| r == "Require" && combat_window(c).is_some());
-    }
-    if matches!(k, "Condition::PlayerState" | "PlayerState::BeingAttacked") {
-        return kind(a) == Some("Casting")
-            && one(args(a)).is_some_and(|(r, c)| r == "Require" && when_attacked(c));
-    }
-    if k != "NumberTest::AnyOf" {
-        return false;
-    }
-    if kind(a) != Some("Casting") {
-        return false;
-    }
-    let Some(("Require", condition)) = one(args(a)) else {
-        return false;
-    };
-    kind(condition) == Some("Not") && kind(args(condition)) == Some("Compare")
-}
-
-/// Lowered `TurnWindow::*` kind names exempted inside `Casting` / `Activated` limits.
-pub(super) const WINDOW_KINDS: &[&str] = &[
-    "TurnWindow::Combat",
-    "TurnWindow::BeforeBlockersDeclared",
-    "TurnWindow::BeforeCombatDamage",
-    "TurnWindow::BeforeAttackersDeclared",
-    "TurnWindow::AfterBlockersDeclared",
-];
 
 /// Lowered combat timing window (CR 506.8, 506.8a-506.8e, 506.8g), shared with `m1_t2`.
 pub(super) fn combat_window(c: &Value) -> Option<CombatWindow> {

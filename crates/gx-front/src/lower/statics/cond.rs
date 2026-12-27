@@ -42,6 +42,8 @@ pub(super) fn cond(c: &Value, s: &StaticAbility) -> Result<StaticCond, Refusal> 
         Some("PlayerState") if crate::lower::lanes::m1_l17::is_blessed_you(a) => {
             Ok(StaticCond::CitysBlessing)
         }
+        // CR 726, 303.4: the controller of the source's host is the monarch.
+        Some("PlayerState") if host_monarch(a) => Ok(StaticCond::HostControllerIsMonarch),
         // CR 700.13, 700.11, 611.3a, 500.4: a crime or a descent this turn.
         Some("PlayerState") => turn_tally(a).ok_or_else(refuse),
         // CR 122.1f, 611.3a: an opponent has N or more poison counters
@@ -91,6 +93,16 @@ pub(super) fn cond(c: &Value, s: &StaticAbility) -> Result<StaticCond, Refusal> 
         Some("AllOf" | "AnyOf") => tree::list(c, s),
         _ => Err(refuse()),
     }
+}
+
+/// `a` is the monarchy of the controller of the object the source is attached to.
+fn host_monarch(a: &Value) -> bool {
+    let who = a.get("player").unwrap_or(&Value::Null);
+    keys_are(a, &["player", "state"])
+        && a.get("state").and_then(Value::str) == Some("Monarch")
+        && kind(who) == Some("ControllerOf")
+        && kind(args(who)) == Some("AttachedTo")
+        && kind(args(args(who))) == Some("Source")
 }
 
 /// A crime or a descent of the controller this turn is their own tally of

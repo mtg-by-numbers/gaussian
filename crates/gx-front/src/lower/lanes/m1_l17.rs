@@ -23,9 +23,8 @@
 //!
 //! - "if you're the monarch": a `PlayerState` of `Monarch` for the controller
 //!   lowers to [`Cond::Monarch`], read inside a routine branch by a `GET` of
-//!   `prop::MONARCH` (CR 726.2, 726.3, 608.2c). Another player, or the
-//!   controller of the source's host (`m1_z4`'s static condition), is not
-//!   this shape.
+//!   `prop::MONARCH` (CR 726.2, 726.3, 608.2c). Another player is
+//!   not this shape; the controller of a static's host is `statics::cond`'s.
 
 use super::super::filter::{comparison, number, player_ref, relation_of, set};
 use super::{Answer, Hooks};
@@ -52,7 +51,6 @@ pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
     limits: Some(limits),
     number: Some(opponents_with_more),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -378,67 +376,6 @@ fn opponent_counters(binding: &Value, cond: &Value) -> Result<Cond, Refusal> {
         return Err(shape("exists player condition"));
     }
     Ok(Cond::OpponentCounters(k, op, number(right)?))
-}
-
-/// Exempts the parser kinds of supported `PlayerState` tests inside an ability
-/// that holds them, and `PlayerSet::Matching`/`Intersection` when
-/// [`rewrite_body_counts`] rewrites the ability.
-fn exempt(a: &Value, k: &str) -> bool {
-    const STATES: [(&str, bool); 9] = [
-        ("Monarch", true),
-        ("Poisoned", false),
-        ("InTheirMainPhase", false),
-        ("MaxSpeed", false),
-        ("CitysBlessing", false),
-        ("CommittedCrime", false),
-        ("Descended", false),
-        ("CompletedDungeon", false),
-        ("FullParty", false),
-    ];
-    if super::dungeon::exempt_completed(a, k) {
-        return true;
-    }
-    if k == "Condition::PlayerState" {
-        return STATES.iter().any(|&(s, you)| has_state_test(a, s, you));
-    }
-    if let Some(s) = k.strip_prefix("PlayerState::") {
-        return STATES.iter().any(|&(name, you)| name == s && has_state_test(a, name, you));
-    }
-    matches!(k, "PlayerSet::Matching" | "PlayerSet::Intersection")
-        && rewrite_body_counts(a).is_some()
-}
-
-/// Whether `v` holds a `PlayerState` node for `state` whose player satisfies
-/// the exemption rule (controller-only when `you_only`, else any `player_ref`).
-fn has_state_test(v: &Value, state: &str, you_only: bool) -> bool {
-    if raw_kind(v) == Some("PlayerState")
-        && let Some(a) = raw(v, "args")
-        && raw(a, "state").and_then(Value::str) == Some(state)
-        && let Some(p) = raw(a, "player")
-        && if you_only {
-            raw_kind(p) == Some("AbilityController")
-        } else {
-            player_ref_ok_raw(p)
-        }
-    {
-        return true;
-    }
-    match v {
-        Value::Arr(xs) => xs.iter().any(|x| has_state_test(x, state, you_only)),
-        Value::Obj(m) => m.iter().any(|(_, x)| has_state_test(x, state, you_only)),
-        _ => false,
-    }
-}
-
-/// Checks whether `p` is accepted by `player_ref` without crediting reads.
-fn player_ref_ok_raw(p: &Value) -> bool {
-    match raw_kind(p) {
-        Some("AbilityController" | "EventSubject" | "Opponent") => true,
-        Some("Target") => raw(p, "args").is_some_and(|a| raw(a, "slot").is_some()),
-        Some("Bound") => raw(p, "args").and_then(Value::int).is_some(),
-        Some("ControllerOf" | "OwnerOf" | "DefendingPlayerOf") => raw(p, "args").is_some(),
-        _ => false,
-    }
 }
 
 /// A condition `c` of kind `PlayerState` (CR 726.2, 702.131c, 702.179e,
