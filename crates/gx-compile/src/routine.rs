@@ -670,6 +670,7 @@ fn compile_tried(
     let unmarked = crate::filter::unmarked_body(b);
     let b = unmarked.as_ref().unwrap_or(b);
     attach::picked::past_eight(b)?;
+    targets::refuse_lost_controller(b)?;
     let first = compile_at(b, st, (trigger, became, held_once), None);
     word::retry(first, b, st, (trigger, became, held_once))
 }

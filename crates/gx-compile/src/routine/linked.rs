@@ -20,7 +20,7 @@ use std::cell::Cell;
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
 use gx_ir::cost::CostPart;
-use gx_ir::effect::{Destination, Effect};
+use gx_ir::effect::{Body, Destination, Effect};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
 use gx_ir::library::Library;
 use gx_ir::statics::StaticCond;
@@ -131,11 +131,37 @@ impl Drop for Face {
 
 /// Marks `c`'s first linked-exile reader's link as the face's, for the
 /// exiles compiled while the guard lives.
-pub(crate) fn face(c: &Card) -> Face {
-    Face {
+pub(crate) fn face(c: &Card) -> Result<Face, Refusal> {
+    refuse_hidden_pick(c)?;
+    Ok(Face {
         link: FACE.replace(card_link(c.abilities.iter())),
         _partner: partner::hold(c),
+    })
+}
+
+/// The body of a spell, an activated or a triggered ability.
+fn body(a: &Ability) -> Option<&Body> {
+    match a {
+        Ability::Spell(b)
+        | Ability::Activated { body: b, .. }
+        | Ability::Triggered { body: b, .. } => Some(b),
+        _ => None,
     }
+}
+
+/// Refuses a pick among the linked cards on a face that exiles cards face down, which no player
+/// may look at: such a card is chosen at random (CR 406.4), and the pick list would offer each.
+fn refuse_hidden_pick(c: &Card) -> Result<(), Refusal> {
+    let any = |f: fn(&Effect) -> bool| {
+        let mut bodies = c.abilities.iter().filter_map(body);
+        bodies.any(|b| crate::walk::all(&b.effects).into_iter().any(f))
+    };
+    let hides = |e: &Effect| matches!(e, Effect::Library(l) if matches!(**l, Library::ExileTopFaceDown { .. }));
+    let picks = |e: &Effect| matches!(e, Effect::ChooseCards(x) if picked(&x.set).is_some());
+    if any(hides) && any(picks) {
+        return Err("engine:pick among cards exiled face down".into());
+    }
+    Ok(())
 }
 
 /// Refuses a `PAY_COST` payment that exiles beside a reader of "the exiled card"
@@ -181,11 +207,7 @@ fn card_link<'a>(abilities: impl Iterator<Item = &'a Ability>) -> Option<u8> {
         {
             return Some(n);
         }
-        let body = match a {
-            Ability::Spell(b) | Ability::Activated { body: b, .. } => b,
-            Ability::Triggered { body: b, .. } => b,
-            _ => return None,
-        };
+        let body = body(a)?;
         let play = |e: &Effect| match e {
             Effect::Library(b) => match **b {
                 Library::MayPlayLinked { link, .. } => Some(link),

@@ -14,7 +14,7 @@ mod paid_by;
 mod reads;
 use branch::{branches, exclusive_lists, exclusive_modes, for_each_object, for_each_player};
 use gx_ir::arith::Expr;
-use gx_ir::effect::{Body, Counter, Effect, Recipient};
+use gx_ir::effect::{Body, Counter, Effect, Recipient, Target};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation};
 use gx_ir::flow::Cond;
 use gx_ir::value::Value;
@@ -866,5 +866,31 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
         // Seam and M1P effects live in `targets::seam` (`census_target_reads`
         // keeps an exhaustive match over `Effect`).
         other => seam::other(other, seen),
+    }
+}
+
+/// Refuses a target "controlled by target `i`'s controller" (CR 608.2b, 608.2h): the last-known
+/// information of a target that left before the resolution is not kept, so the later target
+/// would be called illegal with it. When every instruction is damage dealt by target `i`,
+/// nothing happens either way.
+pub(super) fn refuse_lost_controller(b: &Body) -> Result<(), super::Refusal> {
+    let by = |i: u8| {
+        let from = |e: &Effect| matches!(e, Effect::DamageFrom { source: ObjRef::Target(s), .. } if *s == i);
+        b.effects.iter().all(from)
+    };
+    let lost = |t: &Target| controller_of_target(&t.filter).is_some_and(|i| !by(i));
+    if b.targets.iter().any(lost) {
+        return Err("engine:target of an earlier target's controller".into());
+    }
+    Ok(())
+}
+
+/// The earlier target whose controller `f` names.
+fn controller_of_target(f: &Filter) -> Option<u8> {
+    match f {
+        Filter::Controller(Relation::ControllerOf(ObjRef::Target(i))) => Some(*i),
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().find_map(controller_of_target),
+        Filter::Not(x) => controller_of_target(x),
+        _ => None,
     }
 }
