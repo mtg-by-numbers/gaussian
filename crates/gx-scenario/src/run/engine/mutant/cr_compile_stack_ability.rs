@@ -74,7 +74,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (
         M::AbilityWordTakesSpells,
-        "gx-front::lower::lanes::stack_ability",
+        "gx-front::lower::filter",
     ),
     (M::AbilitySortUnread, "gx-compile::filter::stack"),
     (M::AbilitySourceUnread, "gx-compile::filter::stack"),

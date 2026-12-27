@@ -46,7 +46,7 @@ fn object_target(tk: &Value, f: Filter) -> Result<Target, Refusal> {
     let obj = tk
         .get("Object")
         .ok_or_else(|| format!("TargetKind::{}", tk.str().unwrap_or("?")))?;
-    let mut f = super::lanes::stack_ability::only(f);
+    let mut f = super::filter::only(f);
     let zones = field(obj, "zones").arr().unwrap_or(&[]);
     if let [a, b] = zones
         && field(obj, "kind").str() == Some("Any")
@@ -70,7 +70,7 @@ fn object_target(tk: &Value, f: Filter) -> Result<Target, Refusal> {
     match field(obj, "kind").str() {
         Some("Permanent") if z == Zone::Battlefield => {}
         Some("Card") if z != Zone::Battlefield => {}
-        Some("Ability") if z == Zone::Stack => f = super::lanes::stack_ability::ability(f),
+        Some("Ability") if z == Zone::Stack => f = super::filter::ability(f),
         Some("Any") if z == Zone::Stack => {}
         Some("Spell") if z == Zone::Stack => {
             f = if f == Filter::Any {

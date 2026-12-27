@@ -475,6 +475,15 @@ pub const LOWERED: &[&str] = &[
     "SequenceEnd::Top",
     "ObjectFilter::HasAttached",
     "ObjectSet::Difference",
+    // Abilities and spells on the stack (CR 113.1, 115.9, 405.1), `filter::on_stack`.
+    "ObjectFilter::OnStack",
+    "ObjectFilter::AbilityOf",
+    "ObjectFilter::TargetsAny",
+    "ObjectKind::Ability",
+    "StackTrait::Activated",
+    "StackTrait::Triggered",
+    "StackTrait::Spell",
+    "StackTrait::SingleTarget",
     // fam-numbers: `lower::arith`, `lower::dice`.
     "KeywordAction::RollDie",
     "Expr::DieResult",

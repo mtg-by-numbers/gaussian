@@ -17,10 +17,10 @@
 
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::filter::{filter, player_set, set};
-use crate::lower::{Refusal, args, kind, shape};
+use crate::lower::filter::{filter, player_set, target_filter};
+use crate::lower::shape;
 use gx_ir::ability::TriggerEvent;
-use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
+use gx_ir::filter::Filter;
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`): the face-up
 /// event; `EventSpec::SpellTargeting` is in `lower::kinds::LOWERED`.
@@ -35,28 +35,6 @@ pub const HOOKS: Hooks = Hooks {
 /// The member `k` of object `v`, null when absent.
 fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
-}
-
-/// Whether `v` is a `TargetsAny` over objects, the form this lane lowers.
-fn targets_objects(v: &Value) -> bool {
-    kind(v) == Some("TargetsAny") && kind(args(v)) == Some("Objects")
-}
-
-/// The spell filter's `TargetsAny` members this lane lowers: the filter
-/// itself, or the members of a top-level `AllOf`; empty for any other shape.
-fn lowered_members(spells: &Value) -> Vec<&Value> {
-    if targets_objects(spells) {
-        return vec![spells];
-    }
-    if kind(spells) == Some("AllOf") {
-        return args(spells)
-            .arr()
-            .unwrap_or(&[])
-            .iter()
-            .filter(|m| targets_objects(m))
-            .collect();
-    }
-    Vec::new()
 }
 
 /// The `Spell` cast event spec, if `v` is one.
@@ -128,81 +106,37 @@ fn event(v: &Value) -> Answer<TriggerEvent> {
             })
         })());
     }
-    let p = spell_cast(v)?;
-    let spells = at(p, "spells");
-    let members = lowered_members(spells);
-    if members.is_empty() {
+    cast_targeting(spell_cast(v)?)
+}
+
+/// "Whenever [players] cast a [spell] that targets [set]" (CR 601.2, 115.9b), or "that targets
+/// only a single [set]" (CR 707.10d): one test of the targets, beside the spell's other tests.
+fn cast_targeting(p: &Value) -> Answer<TriggerEvent> {
+    let tests = match filter(at(p, "spells")).ok()? {
+        Filter::AllOf(v) => v,
+        f => vec![f],
+    };
+    let (mut aims, mut rest): (Vec<_>, Vec<_>) =
+        tests.into_iter().partition(|f| matches!(f, Filter::HasTargetMatching(_)));
+    let Some(Filter::HasTargetMatching(targets)) = aims.pop() else {
         return None;
-    }
-    let only = members_of(spells).iter().any(single_target);
-    Some(cast_targeting(p, spells, &members, only))
-}
-
-/// Whether `v` is the `OnStack` member "has exactly one target" (CR 115.9b).
-fn single_target(v: &Value) -> bool {
-    kind(v) == Some("OnStack") && args(v).str() == Some("SingleTarget")
-}
-
-/// The members of a top-level `AllOf` spell filter, else the filter alone.
-fn members_of(spells: &Value) -> &[Value] {
-    if kind(spells) == Some("AllOf") {
-        args(spells).arr().unwrap_or(&[])
-    } else {
-        std::slice::from_ref(spells)
-    }
-}
-
-/// "Whenever [players] cast a [spell] that targets [set]" (CR 601.2,
-/// 115.9b): one `TargetsAny` member only; with the `OnStack` member "has one
-/// target", "that targets only a single [set]" (CR 707.10d).
-fn cast_targeting(
-    p: &Value,
-    spells: &Value,
-    members: &[&Value],
-    only: bool,
-) -> Result<TriggerEvent, Refusal> {
-    let [t] = members else {
-        return Err(shape("spell targets twice"));
     };
-    let targets = target_filter(args(args(t)))?;
-    let rest = if targets_objects(spells) {
-        Filter::Any
-    } else {
-        let others: Vec<Filter> = args(spells)
-            .arr()
-            .unwrap_or(&[])
-            .iter()
-            .filter(|m| !targets_objects(m) && !single_target(m))
-            .map(filter)
-            .collect::<Result<_, _>>()?;
-        match others.len() {
-            0 => Filter::Any,
-            1 => others.into_iter().next().unwrap_or(Filter::Any),
-            _ => Filter::AllOf(others),
+    if !aims.is_empty() {
+        return Some(Err(shape("spell targets twice")));
+    }
+    let all = rest.len();
+    rest.retain(|f| *f != Filter::SingleTarget);
+    let only = rest.len() < all;
+    let spells = match rest.len() {
+        0 => Filter::Any,
+        1 => rest.remove(0),
+        _ => Filter::AllOf(rest),
+    };
+    Some(player_set(at(p, "players")).map(|players| {
+        if only {
+            TriggerEvent::CastTargetingOnly { players, spells, targets: *targets }
+        } else {
+            TriggerEvent::CastTargeting { players, spells, targets: *targets }
         }
-    };
-    let players = player_set(at(p, "players"))?;
-    Ok(if only {
-        TriggerEvent::CastTargetingOnly { players, spells: rest, targets }
-    } else {
-        TriggerEvent::CastTargeting { players, spells: rest, targets }
-    })
+    }))
 }
-
-/// The target objects' filter from the `TargetsAny` set `v`: this object, or
-/// battlefield objects passing a filter (CR 115.9b).
-pub(super) fn target_filter(v: &Value) -> Result<Filter, Refusal> {
-    match set(v)? {
-        ObjSet::One(ObjRef::Source) => Ok(Filter::SameObject(ObjRef::Source)),
-        ObjSet::Zone {
-            zone: Zone::Battlefield,
-            players: None,
-            filter,
-        } => Ok(crate::lower::filter::and(
-            Filter::Zone(Zone::Battlefield),
-            filter,
-        )),
-        _ => Err(shape("spell targets set")),
-    }
-}
-

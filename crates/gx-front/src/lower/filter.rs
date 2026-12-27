@@ -12,8 +12,8 @@ use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use core::cell::Cell;
 use gx_ir::filter::{
-    CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Supertype, Top,
-    Zone,
+    CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, StackAbility,
+    Supertype, Top, Zone,
 };
 use gx_ir::keyword::Keyword;
 use gx_ir::value::{Cmp, Value as Num};
@@ -498,6 +498,21 @@ fn property(a: &Value) -> Result<Filter, Refusal> {
     }
 }
 
+/// "Controlled by" (CR 109.4).
+fn controlled_by(a: &Value) -> Result<Filter, Refusal> {
+    if let Some(r) = super::players::dealt::controlled_by(a) {
+        return r;
+    }
+    match relation_of(controlled_player_set(a)?) {
+        Some(Relation::TargetPlayer(_) | Relation::DefendingPlayerOfSource)
+            if kind(a) != Some("One") =>
+        {
+            Err(shape("relation"))
+        }
+        r => r.map(Filter::Controller).ok_or_else(|| shape("relation")),
+    }
+}
+
 /// "Owned by" (CR 108.3).
 fn owned_by(a: &Value) -> Result<Filter, Refusal> {
     Ok(match player_set(a)? {
@@ -536,6 +551,75 @@ fn in_zone(a: &Value) -> Result<Filter, Refusal> {
     })
 }
 
+/// A trait of an object on the stack (CR 113.1, 115.9a, 405.1); any other (loyalty, a mana
+/// ability) refuses by name.
+fn on_stack(a: &Value) -> Result<Filter, Refusal> {
+    Ok(match a.str() {
+        Some("Activated") => Filter::StackAbility(StackAbility::Activated),
+        Some("Triggered") => Filter::StackAbility(StackAbility::Triggered),
+        Some("Spell") => Filter::Spell,
+        Some("SingleTarget") => Filter::SingleTarget,
+        _ => return refuse("StackTrait", a),
+    })
+}
+
+/// "That targets [objects or players]" (CR 115.9b): permanents that pass a filter, this
+/// object, or players in a relation to "you".
+fn targets_any(v: &Value) -> Result<Filter, Refusal> {
+    match kind(v) {
+        Some("Objects") => target_filter(args(v)).map(|f| Filter::HasTargetMatching(Box::new(f))),
+        Some("Players") => match player_set(args(v))? {
+            PlayerSet::All => Ok(Filter::HasTargetPlayer(None)),
+            p => match relation_of(p) {
+                Some(r @ (Relation::You | Relation::Opponent)) => {
+                    Ok(Filter::HasTargetPlayer(Some(r)))
+                }
+                _ => Err(shape("spell targets players")),
+            },
+        },
+        _ => Err(shape("spell targets")),
+    }
+}
+
+/// The objects of a set a spell may target, as a filter (CR 115.9b): this object, or
+/// battlefield objects passing a filter.
+pub(super) fn target_filter(v: &Value) -> Result<Filter, Refusal> {
+    match set(v)? {
+        ObjSet::One(ObjRef::Source) => Ok(Filter::SameObject(ObjRef::Source)),
+        ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter,
+        } => Ok(and(Filter::Zone(Zone::Battlefield), filter)),
+        _ => Err(shape("spell targets set")),
+    }
+}
+
+/// "That targets only a single [object]" (CR 115.9c): the word counts the objects and players
+/// a spell targets, where "with a single target" (CR 115.9a) counts its targets.
+pub(super) fn only(f: Filter) -> Filter {
+    let Filter::AllOf(mut v) = f else { return f };
+    let aims = |x: &Filter| matches!(x, Filter::HasTargetMatching(_) | Filter::HasTargetPlayer(_));
+    if v.iter().any(aims) {
+        for x in &mut v {
+            if *x == Filter::SingleTarget {
+                *x = Filter::OneSameTarget;
+            }
+        }
+    }
+    Filter::AllOf(v)
+}
+
+/// A target or a set that names abilities, and `f` of each (CR 113.1c): a spell is
+/// never one of them.
+pub(super) fn ability(f: Filter) -> Filter {
+    // Scoped wrong lowering (CR 112.1, 113.1): the word takes a spell too.
+    if crate::toggle::on("ability-word-takes-spells") {
+        return Filter::AnyOf(vec![Filter::Spell, f]);
+    }
+    and(Filter::StackAbility(StackAbility::Any), f)
+}
+
 /// An `ObjectFilter`.
 pub fn filter(v: &Value) -> Result<Filter, Refusal> {
     // An M1 lane's lowering (SEAM-M1), else today's arms.
@@ -569,18 +653,7 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
             .map(Filter::Keyword)
             .ok_or_else(|| format!("Keyword::{}", kind(a).unwrap_or("?")))?,
         Some("HasKeywordFamily") => super::family_filter::filter(s())?,
-        Some("ControlledBy") => match super::players::dealt::controlled_by(a) {
-            Some(r) => r?,
-            None => match relation_of(controlled_player_set(a)?) {
-                Some(Relation::TargetPlayer(_) | Relation::DefendingPlayerOfSource)
-                    if kind(a) != Some("One") =>
-                {
-                    return Err(shape("relation"));
-                }
-                Some(r) => Filter::Controller(r),
-                None => return Err(shape("relation")),
-            },
-        },
+        Some("ControlledBy") => controlled_by(a)?,
         Some("OwnedBy") => owned_by(a)?,
         Some("Cast") => super::cast_filter::filter(a)?,
         Some("SameObject") => same_object(a)?,
@@ -608,13 +681,11 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         Some("Blocking") => Filter::Blocking,
         Some("IsCard") => Filter::Card,
         // CR 305.6: the five basic land types.
-        Some("HasBasicLandType") => Filter::AnyOf(vec![
-            Filter::Subtype("Forest".to_owned()),
-            Filter::Subtype("Island".to_owned()),
-            Filter::Subtype("Mountain".to_owned()),
-            Filter::Subtype("Plains".to_owned()),
-            Filter::Subtype("Swamp".to_owned()),
-        ]),
+        Some("HasBasicLandType") => Filter::AnyOf(
+            ["Forest", "Island", "Mountain", "Plains", "Swamp"]
+                .map(|n| Filter::Subtype(n.to_owned()))
+                .into(),
+        ),
         // CR 607.2: what the source's controller chose as it entered.
         Some("Chosen") => match a.str() {
             Some("CreatureType") => Filter::ChosenType,
@@ -627,6 +698,10 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
             None => super::cmdr::state(v).unwrap_or_else(|| refuse("ObjectFilter", v))?,
         },
         Some("InZone") => in_zone(a)?,
+        Some("OnStack") => on_stack(a)?,
+        // CR 113.7: an ability on the stack of a source that passes the filter.
+        Some("AbilityOf") => Filter::AbilityOf(Box::new(filter(a)?)),
+        Some("TargetsAny") => targets_any(a)?,
         _ => return refuse("ObjectFilter", v),
     })
 }
