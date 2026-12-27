@@ -40,6 +40,9 @@ pub(super) fn x_pump(x: &Continuous) -> Result<Option<DynPump<'_>>, Refusal> {
             Change::Pump { power, toughness } if *power == Amount::X || *toughness == Amount::X => {
                 Some(DynPump::X(*power, *toughness))
             }
+            Change::PumpExpr { power, toughness } if own_size_times(power, toughness) => {
+                return Err("compile:multiplied size below 0".into());
+            }
             Change::PumpExpr { power, toughness } => Some(DynPump::Expr(power, toughness)),
             Change::SetBasePtExpr { power, toughness } => Some(DynPump::Set(power, toughness)),
             _ => None,
@@ -52,6 +55,29 @@ pub(super) fn x_pump(x: &Continuous) -> Result<Option<DynPump<'_>>, Refusal> {
         }
     }
     Ok(found)
+}
+
+/// Whether a pump adds the same multiple of one object's power and of its toughness, the form
+/// in which tripling a size reaches here (CR 701.10b, 701.11b). [`signed_amount`] clamps each
+/// at 0, but a tripled negative power goes further below 0 (CR 701.10c, 701.11c): refused by
+/// this fault until the number keeps its sign (issue 7664), whatever registers are free.
+fn own_size_times(power: &Value, toughness: &Value) -> bool {
+    use gx_ir::filter::Prop;
+    let times = |v: &Value| match v {
+        Value::Expr(e) => match &**e {
+            Expr::Mul(Value::Fixed(k), Value::Expr(of))
+            | Expr::Mul(Value::Expr(of), Value::Fixed(k))
+                if *k > 0 =>
+            {
+                Some((*k, (**of).clone()))
+            }
+            _ => None,
+        },
+        _ => None,
+    };
+    matches!((times(power), times(toughness)),
+        (Some((j, Expr::Of(Prop::Power, a))), Some((k, Expr::Of(Prop::Toughness, b))))
+            if j == k && a == b)
 }
 
 /// Whether the effect doubles its objects' power and toughness (CR 701.10b).
