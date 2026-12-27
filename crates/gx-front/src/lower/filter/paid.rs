@@ -5,6 +5,25 @@ use super::paid_object;
 use crate::json::Value;
 use crate::lower::{args, kind};
 
+/// Unpacks `CostObjects { payment, component: [part], phase, view }` into
+/// `(payment, part, phase, view)` when `component` is a single `u8` index.
+pub(crate) fn cost_objects(v: &Value) -> Option<(&Value, u8, &str, &str)> {
+    if kind(v) != Some("CostObjects") {
+        return None;
+    }
+    let a = args(v);
+    let [part] = a.get("component")?.arr()? else {
+        return None;
+    };
+    let k = u8::try_from(part.int()?).ok()?;
+    Some((
+        a.get("payment")?,
+        k,
+        a.get("phase")?.str()?,
+        a.get("view")?.str()?,
+    ))
+}
+
 /// Whether `k` is `CostObjectView::Performed` inside an `Activated` ability or
 /// `Spell` `a` (through a presentation wrapper) whose every `Performed`
 /// cost-object set is the object of a [`paid_object`] query, "that card" as

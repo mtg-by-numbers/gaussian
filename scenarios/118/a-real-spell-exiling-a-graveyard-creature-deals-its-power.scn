@@ -14,7 +14,9 @@ def "Grave Bolt" oracle 1392cfbc-ea8a-4eb3-8680-ddd12a3bbb6d
 [setup]
 card p1 hand "Grave Bolt" as @bolt
 card p1 graveyard "Ash Bear" as @dead
+card p1 graveyard "Ash Bear" as @other
 card p2 battlefield "Ash Bear" as @foe
+card p2 battlefield "Ash Bear" as @foe2
 mana p1 {2}{B}
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
@@ -34,5 +36,5 @@ p4 pass
 
 [expect]
 count p1 exile 1
-count p2 battlefield 0
+count p2 battlefield 1
 count p2 graveyard 1

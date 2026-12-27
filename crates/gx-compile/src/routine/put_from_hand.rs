@@ -594,6 +594,45 @@ pub(super) fn line(
     put_loop(set_reg, &seat, (tapped, None), t)
 }
 
+/// Like [`line`], keeping `s0` free for `COLLECT_NEXT s0` and arming it only
+/// inside the taken branch after a card is picked from hand (CR 608.2c, 608.2d).
+/// Returns `(chosen_reg, skip_hole)` for the caller to fill with
+/// `JUMP_IF_NOT r{chosen_reg}, #{end}`.
+pub(super) fn line_collected(
+    filter: &Filter,
+    upto: u8,
+    tapped: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(u8, usize), Refusal> {
+    if !c.adds.is_empty() {
+        return Err("engine:put from hand in a mana ability".into());
+    }
+    if t.batched {
+        return Err("engine:put from hand in a batch".into());
+    }
+    if upto != 1 {
+        return Err("engine:put from hand count".into());
+    }
+    let pick = (1..sacrifice::MAX_SET)
+        .find(|&i| !sacrifice::names_set(t, i))
+        .ok_or_else(|| "engine:put from hand beside a set register".to_string())?;
+    let f = filter_ref_regs(c, filter, t)?;
+    let seat = player(&PlayerRef::You, t)?;
+    let mark = t.next;
+    let k = t.reg()?;
+    emit_choose_hand_word(k, &seat, 0, 1, choose_hand::HAND, c, t);
+    t.lines.push(format!("CHOOSE_HAND r{pick}, {f}, r{k}"));
+    t.next = mark;
+    let chosen = t.reg()?;
+    t.lines.push(format!("COUNT_SET r{chosen}, s{pick}, #0"));
+    let skip = super::flow::hole(t);
+    t.next = mark;
+    t.lines.push("COLLECT_NEXT s0".into());
+    put_loop(pick, &seat, (tapped, None), t)?;
+    Ok((chosen, skip))
+}
+
 /// Puts the cards of set register `set_reg` onto the battlefield under
 /// `seat`'s control as one batch, tapped when `tapped` (CR 110.2a, 614.1d), or
 /// attached to the object operand `host` as each enters (CR 303.4h, 303.4i).

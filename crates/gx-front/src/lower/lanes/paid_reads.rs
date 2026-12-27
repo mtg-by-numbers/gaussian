@@ -25,6 +25,7 @@ use super::m1_thisway::{EFFECT, Swap, body_map_with, lowered_copy, modal_map, wi
 use super::pay_by_doing::field;
 use super::{Answer, Hooks};
 use crate::json::Value;
+use crate::lower::filter::cost_objects;
 use crate::lower::results;
 use crate::lower::thisway_lki::BEFORE;
 use crate::lower::{args, kind};
@@ -140,9 +141,6 @@ fn rewrite(ins: &[Value], lead: usize, mark_sac: bool) -> Swap<Vec<Value>> {
             orig_i += 2;
             continue;
         }
-        if rewrite_if_arms(&ins[orig_i], &mut out[i], mark_sac)? {
-            hit = true;
-        }
         if rewrite_sacrifice(&mut out, i, lead, mark_sac)? {
             hit = true;
         }
@@ -150,32 +148,6 @@ fn rewrite(ins: &[Value], lead: usize, mark_sac: bool) -> Swap<Vec<Value>> {
         orig_i += 1;
     }
     Ok(hit.then_some(out))
-}
-
-/// Recurses [`rewrite`] into the `then` and `otherwise` arms of an `If`.
-fn rewrite_if_arms(orig: &Value, inst: &mut Value, mark_sac: bool) -> Result<bool, crate::lower::Refusal> {
-    if kind(orig) != Some("If") {
-        return Ok(false);
-    }
-    let orig_ia = args(orig);
-    let ia = args(inst);
-    let mut new_ia = ia.clone();
-    let mut hit = false;
-    for arm in ["then", "otherwise"] {
-        let orig_body = field(orig_ia, arm);
-        let body = field(ia, arm);
-        if let Some(nested) = orig_body.get("instructions").and_then(Value::arr)
-            && let Some(rewritten) = rewrite(nested, 0, mark_sac)?
-        {
-            let updated = with(body, "instructions", Value::Arr(rewritten));
-            new_ia = with(&new_ia, arm, updated);
-            hit = true;
-        }
-    }
-    if hit {
-        *inst = with(inst, "args", new_ia);
-    }
-    Ok(hit)
 }
 
 /// Rewrites a single sacrifice payment at `out[i]` and its later reads.
@@ -212,29 +184,20 @@ fn rewrite_sacrifice(
 
 /// Whether `v` is `CostObjects { payment: Resolution(r), component: [0], phase: After, view: Performed }`.
 fn is_after_performed(v: &Value, r: i64) -> bool {
-    let a = args(v);
-    kind(v) == Some("CostObjects")
-        && field(a, "component").arr().is_some_and(|xs| xs.len() == 1 && xs[0].int() == Some(0))
-        && field(field(a, "payment"), "Resolution").int() == Some(r)
-        && field(a, "phase").str() == Some("After")
-        && field(a, "view").str() == Some("Performed")
+    matches!(
+        cost_objects(v),
+        Some((pay, 0, "After", "Performed")) if field(pay, "Resolution").int() == Some(r)
+    )
 }
 
 /// Whether `v` names the permanent payment `r` put onto the battlefield as a
-/// set (`One(Query { index: 0, CostObjects })` or `InZone { Battlefield, CostObjects }`).
+/// set (`One(Query { index: 0, CostObjects })`).
 fn is_entered_set(v: &Value, r: i64) -> bool {
     let a = args(v);
-    match kind(v) {
-        Some("One") => {
-            kind(a) == Some("Query")
-                && field(args(a), "index").int() == Some(0)
-                && is_after_performed(field(args(a), "objects"), r)
-        }
-        Some("InZone") => {
-            field(a, "zone").str() == Some("Battlefield") && is_after_performed(field(a, "objects"), r)
-        }
-        _ => false,
-    }
+    kind(v) == Some("One")
+        && kind(a) == Some("Query")
+        && field(args(a), "index").int() == Some(0)
+        && is_after_performed(field(args(a), "objects"), r)
 }
 
 /// Whether `v` reads `CostObjects { payment: Resolution(r), .. }` anywhere.
@@ -566,19 +529,16 @@ fn marked(v: &Value, took: &Took) -> Value {
 
 /// `CostObjects` of `took` in `phase` as the `Transition` of its result.
 fn set(v: &Value, took: &Took, phase: &str) -> Option<Value> {
-    let a = args(v);
-    let [part] = field(a, "component").arr()? else {
+    let (pay, 0, ph, view) = cost_objects(v)? else {
         return None;
     };
-    if kind(v) != Some("CostObjects")
-        || part.int() != Some(0)
-        || field(field(a, "payment"), "Resolution").int() != Some(took.r)
-        || !(field(a, "view").str() == Some("Performed")
-            || (phase == "Before" && field(a, "view").str() == Some("Inputs")))
-        || field(a, "phase").str() != Some(phase)
+    if field(pay, "Resolution").int() != Some(took.r)
+        || !(view == "Performed" || (phase == "Before" && view == "Inputs"))
+        || ph != phase
     {
         return None;
     }
+    let a = args(v);
     for k in ["component", "payment", "view"] {
         crate::fields::read(field(a, k));
     }

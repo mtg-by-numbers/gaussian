@@ -23,6 +23,7 @@
 //! `CostObjectView::Performed`) are exempted only inside an ability this lane
 //! lowers ([`exempt`]); a `CostObjects` read anywhere else keeps its refusal.
 
+use super::super::filter::cost_objects;
 use super::super::{args, kind, shape};
 use super::m1_thisway::lowered_trigger_copy;
 use super::{Answer, Hooks};
@@ -118,18 +119,11 @@ fn zero_safe(i: &Value, b: u8) -> bool {
 
 /// Whether `v` is `CountObjects(CostObjects { Resolution(result), [0], Before, Performed })`.
 fn is_tapped_count(v: &Value, result: &Value) -> bool {
-    if kind(v) != Some("CountObjects") {
-        return false;
-    }
-    let set = args(v);
-    let c = args(set);
-    kind(set) == Some("CostObjects")
-        && field(c, "component")
-            .arr()
-            .is_some_and(|v| v.len() == 1 && v[0].int() == Some(0))
-        && field(field(c, "payment"), "Resolution") == result
-        && field(c, "phase").str() == Some("Before")
-        && field(c, "view").str() == Some("Performed")
+    kind(v) == Some("CountObjects")
+        && matches!(
+            cost_objects(args(v)),
+            Some((pay, 0, "Before", "Performed")) if field(pay, "Resolution") == result
+        )
 }
 
 /// The `BindValue` of the count of the permanents the payment tapped.

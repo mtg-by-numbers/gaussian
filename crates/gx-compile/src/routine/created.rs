@@ -242,6 +242,7 @@ pub(crate) fn ready(t: &Text<'_>) -> Result<(), Refusal> {
     let touched = t.lines[at + 1..].iter().any(|l| {
         !l.starts_with("FOR_EACH_IN ")
             && !l.starts_with("COUNT_SET ")
+            && !(l.starts_with("SET_ADD s0,") && l.ends_with(", #1"))
             && (l.starts_with("CHOOSE_OBJ r0,")
                 || l.starts_with("CHOOSE_OBJS ")
                 || l.starts_with("SEARCH ")

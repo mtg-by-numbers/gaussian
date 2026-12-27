@@ -86,7 +86,7 @@ pub fn supertype(n: &str) -> Result<Supertype, Refusal> {
 mod aliases;
 mod paid;
 pub use aliases::{SUBTYPE_ALIASES, subtype};
-pub(crate) use paid::paid_performed_exempt;
+pub(crate) use paid::{cost_objects, paid_performed_exempt};
 
 /// A colour name; colourless is not a colour (CR 105.1).
 pub fn colour(n: &str) -> Option<Colour> {
@@ -195,27 +195,14 @@ pub fn obj_ref(v: &Value) -> Result<ObjRef, Refusal> {
 /// `Query{index: 0, objects: CostObjects{component: [k], payment: Activation,
 /// phase, view}}`: `Before, Inputs` as it was paid, `After, Performed` what the
 /// payment made of it. Any other `Query` or `CostObjects` form is `None`.
-pub(crate) fn paid_object(v: &Value, (phase, view): (&str, &str)) -> Option<u8> {
+pub(crate) fn paid_object(v: &Value, (want_phase, want_view): (&str, &str)) -> Option<u8> {
     let a = args(v);
     if a.get("index").and_then(Value::int) != Some(0) {
         return None;
     }
-    let set = a.get("objects")?;
-    if kind(set) != Some("CostObjects") {
-        return None;
-    }
-    let sa = args(set);
-    let [part] = sa.get("component")?.arr()? else {
-        return None;
-    };
-    let k = u8::try_from(part.int()?).ok()?;
-    if !super::lanes::paid_cast::is_payment(sa.get("payment")?)
-        || sa.get("phase").and_then(Value::str) != Some(phase)
-        || sa.get("view").and_then(Value::str) != Some(view)
-    {
-        return None;
-    }
-    Some(k)
+    let (payment, k, phase, view) = paid::cost_objects(a.get("objects")?)?;
+    (super::lanes::paid_cast::is_payment(payment) && phase == want_phase && view == want_view)
+        .then_some(k)
 }
 
 /// A `SameObject` object filter: an `ObjectRef`, or the card a trigger's source
