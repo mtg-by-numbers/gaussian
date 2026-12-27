@@ -72,13 +72,12 @@ fn the_family_registers_its_kinds() {
         "PlayerRule::SpellTiming",
         "PlayerRule::GrantKeyword",
     ] {
-        assert!(player_rule::KINDS.contains(&k), "{k}");
+        assert!(gx_front::lower::LOWERED.contains(&k), "{k}");
     }
     let f = families::ALL
         .iter()
         .find(|f| f.name == "player_rule")
         .expect("registered");
-    assert_eq!(f.kinds, player_rule::KINDS);
     assert_eq!(f.version, player_rule::VERSION);
 }
 

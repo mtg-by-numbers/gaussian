@@ -32,23 +32,6 @@ use gx_ir::filter::{PlayerRef, PlayerSet};
 use gx_ir::rule::Rule;
 use gx_ir::statics::{Scope, StaticAbility};
 
-/// The parser kinds this family lowers (joined to `super::lowered`): each
-/// rule's own kind, the schema kind of its payload (the census names a
-/// payload's variant, such as `HandSizeRule::Unlimited`), and the subject.
-pub const KINDS: &[&str] = &[
-    "Change::PlayerRule",
-    "EffectSubjects::Players",
-    "PlayerRule::HandSize",
-    "HandSizeRule::Unlimited",
-    "PlayerRule::AdditionalLandPlays",
-    "PlayerRule::SpellTiming",
-    "SpellTiming::Flash",
-    "PlayerRule::GrantKeyword",
-    "PlayerKeyword::Hexproof",
-    "PlayerRule::RetainMana",
-    "Expr::Constant",
-];
-
 /// Bumped whenever this family's lowering changes (`super::families::key`).
 pub const VERSION: &str = "player_rule/3";
 

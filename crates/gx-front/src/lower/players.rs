@@ -88,6 +88,11 @@ pub fn player(p: &Value) -> Option<Result<PlayerRef, Refusal>> {
                 PlayerRef::ActivePlayer
             }))
         }
+        // CR 508.3a, 508.7a: the player a creature was declared attacking is the event's, whom
+        // no read gives: its defending player follows an attack that is moved.
+        Some("EventSubject") if super::evsubj::opponent_attacked() => {
+            Some(Err(shape("attacked player")))
+        }
         Some("EventSubject") => Some(Ok(PlayerRef::EventSubject)),
         // CR 115.4, 608.2h: "that player or that permanent's controller" for a
         // target slot; `gx-compile` emits `prop::PLAYER_OR_CONTROLLER` when the

@@ -2,11 +2,13 @@
 //! attacks a defending player or a planeswalker (CR 508.3a, 603.2).
 //!
 //! A trigger on a creature attacking you, or you or a planeswalker you
-//! control, lowers to [`TriggerEvent::AttacksDefender`]: the
+//! control, lowers to [`TriggerEvent::AttacksDefender`]; one attacking an
+//! opponent, or a player when only you control it, to the plain
+//! [`TriggerEvent::Attacks`] of a creature that attacks one. They read the
 //! `Attack` event spec's `attackers` filter, `by` null (no test on the
 //! attacking player) and `defenders` the ability's own controller, alone or
 //! with the planeswalkers that player controls. Every other shape refuses:
-//! another `by` (`shape:attack by`), another defaulter set
+//! another `by` (`shape:attack by`), another defender set
 //! (`shape:attack defenders`) and an unread key (`shape:attack key`).
 //!
 //! The body of such a trigger is lowered through [`super::evsubj`], so that
@@ -237,10 +239,11 @@ fn attack(a: &Value) -> Result<TriggerEvent, Refusal> {
     }
     let walkers = match field(a, "defenders").obj() {
         Some([(k, set)]) if k == "Players" || k == "PlayersAndPlaneswalkers" => {
-            if player_set(set)? != PlayerSet::One(PlayerRef::You) {
-                return Err(shape("attack defenders"));
+            let walkers = k == "PlayersAndPlaneswalkers";
+            match player_set(set)? {
+                PlayerSet::One(PlayerRef::You) => walkers,
+                p => return attacks_other(filter(field(a, "attackers"))?, p, walkers),
             }
-            k == "PlayersAndPlaneswalkers"
         }
         _ => return Err(shape("attack defenders")),
     };
@@ -248,6 +251,52 @@ fn attack(a: &Value) -> Result<TriggerEvent, Refusal> {
         attackers: filter(field(a, "attackers"))?,
         walkers,
     })
+}
+
+/// "Attacks one of your opponents", or a planeswalker one controls when `walkers` (CR 508.3a,
+/// 508.1b): the plain attack of a creature that attacks one as it is declared. "Attacks a
+/// player" is the same for a creature `players`' own controller controls, which attacks only
+/// opponents (CR 506.2, 802.2); for any other creature it refuses.
+fn attacks_other(
+    attackers: Filter,
+    players: PlayerSet,
+    walkers: bool,
+) -> Result<TriggerEvent, Refusal> {
+    let yours = |f: &Filter| {
+        matches!(
+            f,
+            Filter::SameObject(ObjRef::Source) | Filter::Controller(Relation::You)
+        )
+    };
+    let mine = yours(&attackers) || matches!(&attackers, Filter::AllOf(v) if v.iter().any(yours));
+    match players {
+        PlayerSet::Opponents(PlayerRef::You) => {}
+        PlayerSet::All if mine && !walkers => {}
+        _ => return Err(shape("attack defenders")),
+    }
+    // Wrong lowering (scenario mutant): an attack on anyone is heard.
+    if crate::toggle::on("attacks-an-opponent-hears-every-attack") {
+        return Ok(TriggerEvent::Attacks(attackers));
+    }
+    let at = if walkers {
+        Filter::AttackingPlayerOrWalker(Relation::Opponent)
+    } else {
+        Filter::AttackingPlayer(Relation::Opponent)
+    };
+    Ok(TriggerEvent::Attacks(Filter::AllOf(vec![attackers, at])))
+}
+
+/// Whether `ev` is [`attacks_other`]'s: its player, "that player", is the one attacked and not
+/// the attacker's controller.
+pub fn names_attacked(ev: &TriggerEvent) -> bool {
+    let at = |f: &Filter| {
+        matches!(
+            f,
+            Filter::AttackingPlayer(Relation::Opponent)
+                | Filter::AttackingPlayerOrWalker(Relation::Opponent)
+        )
+    };
+    matches!(ev, TriggerEvent::Attacks(Filter::AllOf(v)) if matches!(&v[..], [_, f] if at(f)))
 }
 
 /// The member `k` of `v`, or null.

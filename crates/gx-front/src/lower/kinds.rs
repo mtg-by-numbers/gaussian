@@ -523,6 +523,17 @@ pub const LOWERED: &[&str] = &[
     "DamageRecipients::Objects",
     "DamageRecipients::Players",
     "DamageRecipients::ObjectsAndPlayers",
+    // A rule for a player (CR 402.2, 305.2, 601.3e, 702.11c, 500.5), `player_rule`.
+    "Change::PlayerRule",
+    "EffectSubjects::Players",
+    "PlayerRule::HandSize",
+    "HandSizeRule::Unlimited",
+    "PlayerRule::AdditionalLandPlays",
+    "PlayerRule::SpellTiming",
+    "SpellTiming::Flash",
+    "PlayerRule::GrantKeyword",
+    "PlayerKeyword::Hexproof",
+    "PlayerRule::RetainMana",
 ];
 
 /// Prefixes of kinds that are always table entries (excluding `::Custom`
