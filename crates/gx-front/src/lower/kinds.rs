@@ -78,6 +78,20 @@ pub const LOWERED: &[&str] = &[
     "PlayerState::Monarch",
     "Recipients::AttackedBy",
     "RuleChange::MayExert",
+    // chop: the same for four more lanes (a spell that targets, activation windows, commander
+    // casts, what a player did this turn or this combat).
+    "Condition::PlayerDid",
+    "Condition::WasCastFrom",
+    "EventSpec::SpellTargeting",
+    "HistoryWindow::ThisGame",
+    "ObjectWindow::ThisCombat",
+    "PlayerHistory::ActivatedGraveyardAbility",
+    "PlayerHistory::AttackedWithTotalPower",
+    "PlayerState::InTheirUpkeep",
+    "TurnWindow::AfterBlockersDeclared",
+    "TurnWindow::BeforeAttackersDeclared",
+    "TurnWindow::BeforeCombatDamage",
+    "TurnWindow::Combat",
     // Abilities and presentation (CR 113, 207.2c).
     "Ability::Keyword",
     "Ability::Spell",

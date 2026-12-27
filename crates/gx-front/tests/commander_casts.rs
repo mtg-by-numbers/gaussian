@@ -77,9 +77,9 @@ fn any_other_history_over_a_cast_keeps_its_refusal() {
     }
 }
 
-/// The census names the two kinds only beside a count it does not lower.
+/// A history the count does not read still refuses: no reader takes the expression.
 #[test]
-fn the_kinds_are_exempt_only_inside_the_count() {
+fn another_history_keeps_its_refusal() {
     let Some(dir) = ogram::default_dir() else {
         println!("commander_casts: SKIP: {}", ogram::ABSENT);
         return;
@@ -90,7 +90,7 @@ fn the_kinds_are_exempt_only_inside_the_count() {
     assert!(format!("{:?}", ok.card).contains("CommanderCasts"));
     let e = lower::judge(&schema, &face(&pump(&history("Hand", COMMANDER, "ThisGame"))))
         .expect_err("refuses");
-    assert!(e.iter().any(|k| k == "Condition::WasCastFrom"), "{e:?}");
+    assert!(e.iter().any(|k| k == "Expr::EventHistory"), "{e:?}");
 }
 
 /// The release's faces by the first eight digits of the Oracle id, and what

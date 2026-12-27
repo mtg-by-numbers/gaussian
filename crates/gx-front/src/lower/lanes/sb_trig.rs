@@ -9,9 +9,7 @@
 //! rest of the spell filter, and the target filter from the set (`One(Source)`
 //! is this object, a battlefield `Zone` its filter on the battlefield). A
 //! player target (`TargetsAny(Players ..)`), a set of another shape, or a
-//! `TargetsAny` under `AnyOf` or `Not` keeps its refusal: the kind
-//! `ObjectFilter::TargetsAny` is exempted only inside an ability in which
-//! every use of it is one this lane lowers ([`exempt`]).
+//! `TargetsAny` under `AnyOf` or `Not` keeps its refusal.
 //!
 //! "When this creature is turned face up" (CR 708.8, 702.37e): the release's
 //! `Object { event: TurnsFaceUp, objects }` lowers to
@@ -25,13 +23,12 @@ use gx_ir::ability::TriggerEvent;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`): the face-up
-/// event; `ObjectFilter::TargetsAny` is [`exempt`]ed inside the cast shape.
+/// event; `EventSpec::SpellTargeting` is in `lower::kinds::LOWERED`.
 pub const KINDS: &[&str] = &["ObjectEvent::TurnsFaceUp"];
 
-/// This lane's hooks: the two trigger events and the census exemption.
+/// This lane's hooks: the two trigger events.
 pub const HOOKS: Hooks = Hooks {
     trigger_event: Some(event),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -209,56 +206,3 @@ pub(super) fn target_filter(v: &Value) -> Result<Filter, Refusal> {
     }
 }
 
-/// Counts in `v`: `[uses of k, uses this lane lowers]` for `TargetsAny` or `SpellTargeting`.
-fn tally(v: &Value, st: bool, n: &mut [u32; 2]) {
-    if let Some(items) = v.arr() {
-        items.iter().for_each(|x| tally(x, st, n));
-    }
-    let Some(members) = v.obj() else { return };
-    if st {
-        if v.get("SpellTargeting").is_some() {
-            n[0] += 1;
-            n[1] += u32::from(spell_targeting(v).is_some_and(|p| target_filter(at(p, "targets")).is_ok()));
-        }
-    } else {
-        n[0] += u32::from(kind(v) == Some("TargetsAny"));
-        if let Some(p) = spell_cast(v) {
-            n[1] += lowered_members(at(p, "spells")).len() as u32;
-        }
-    }
-    members.iter().for_each(|(_, x)| tally(x, st, n));
-}
-
-fn exempt(a: &Value, k: &str) -> bool {
-    let st = match k {
-        "ObjectFilter::OnStack" | "StackTrait::SingleTarget" => return only_exempt(a),
-        "ObjectFilter::TargetsAny" => false,
-        "EventSpec::SpellTargeting" => true,
-        _ => return false,
-    };
-    let mut n = [0; 2];
-    tally(a, st, &mut n);
-    n[0] > 0 && n[0] == n[1]
-}
-
-/// Uses of `OnStack` in `a` against uses beside a lowered `TargetsAny`: every
-/// one must be the `SingleTarget` member of a cast filter this lane lowers.
-fn only_exempt(a: &Value) -> bool {
-    fn walk(v: &Value, n: &mut [u32; 2]) {
-        if let Some(items) = v.arr() {
-            items.iter().for_each(|x| walk(x, n));
-        }
-        let Some(members) = v.obj() else { return };
-        n[0] += u32::from(kind(v) == Some("OnStack"));
-        if let Some(p) = spell_cast(v) {
-            let spells = at(p, "spells");
-            if !lowered_members(spells).is_empty() {
-                n[1] += members_of(spells).iter().filter(|m| single_target(m)).count() as u32;
-            }
-        }
-        members.iter().for_each(|(_, x)| walk(x, n));
-    }
-    let mut n = [0; 2];
-    walk(a, &mut n);
-    n[0] > 0 && n[0] == n[1]
-}

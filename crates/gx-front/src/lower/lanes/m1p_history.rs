@@ -47,9 +47,8 @@
 //! declared attacker is attacking, so testing at the event alone reads the
 //! declared total and never re-checks after an attacker leaves or is put onto
 //! the battlefield attacking later. Any other player, window, event or number
-//! refuses by shape, and [`exempt`] lifts `Condition::PlayerDid`,
-//! `ObjectWindow::ThisCombat` and `PlayerHistory::AttackedWithTotalPower` only
-//! when every `PlayerDid` (and `ThisCombat`) in the ability has this shape.
+//! refuses by shape; `Condition::PlayerDid`, `ObjectWindow::ThisCombat` and the
+//! two `PlayerHistory` kinds read here are in `lower::kinds::LOWERED`.
 
 use super::{Answer, Hooks};
 use crate::json::Value;
@@ -66,13 +65,12 @@ use gx_ir::value::{Cmp, Value as Num};
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
 pub const KINDS: &[&str] = &["HistoryMeasure::TotalAmount", "Condition::PlayerIsActive"];
 
-/// This lane's hooks: the zone-change history count as a number and the
-/// pack-tactics census exemption; `m1_l17::condition` calls
+/// This lane's hooks: the zone-change history count as a number;
+/// `m1_l17::condition` calls
 /// [`opponent_history`], `flow::condition` calls [`player_did`].
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
     number: Some(history),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -778,51 +776,6 @@ fn attacked_total_power(a: &Value, raw: &Value) -> Result<Cond, Refusal> {
     } else {
         Ok(Cond::OnEvent(Box::new(cond)))
     }
-}
-
-/// Counts in `v`: `[PlayerDid nodes, matching AttackedWithTotalPower nodes,
-/// ThisCombat window strings]`.
-fn tally_player_did(v: &Value, n: &mut [u32; 3]) {
-    if v.str() == Some("ThisCombat") {
-        n[2] += 1;
-        return;
-    }
-    if let Some(items) = v.arr() {
-        items.iter().for_each(|x| tally_player_did(x, n));
-        return;
-    }
-    let Some(members) = v.obj() else {
-        return;
-    };
-    if kind(v) == Some("PlayerDid") {
-        n[0] += 1;
-        if matches!(player_did(args(v)), Some(Ok(_))) {
-            n[1] += 1;
-        }
-    }
-    for (_, x) in members {
-        tally_player_did(x, n);
-    }
-}
-
-/// Exempts `Condition::PlayerDid`, `ObjectWindow::ThisCombat` and
-/// `PlayerHistory::AttackedWithTotalPower` inside ability `a` only when every
-/// `PlayerDid` in `a` (and every `ThisCombat` for the window kind) is the
-/// exact shape [`player_did`] lowers.
-fn exempt(a: &Value, k: &str) -> bool {
-    if !matches!(
-        k,
-        "Condition::PlayerDid"
-            | "ObjectWindow::ThisCombat"
-            | "ObjectWindow::ThisTurn"
-            | "PlayerHistory::AttackedWithTotalPower"
-            | "PlayerHistory::ActivatedGraveyardAbility"
-    ) {
-        return false;
-    }
-    let mut n = [0; 3];
-    tally_player_did(a, &mut n);
-    n[0] > 0 && n[0] == n[1] && (k != "ObjectWindow::ThisCombat" || n[2] == n[1])
 }
 
 fn raw<'a>(v: &'a Value, k: &str) -> Option<&'a Value> {
