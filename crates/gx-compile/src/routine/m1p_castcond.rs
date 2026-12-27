@@ -14,7 +14,7 @@ use crate::casting::{Rows, pips_of};
 use crate::filter::{Refusal, Subtypes, zone_code};
 use gx_ir::arith::Expr;
 use gx_ir::casting::Casting;
-use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::flow::{Cond, Measure};
 use gx_ir::value::Value;
 use gx_prog::casting::{self as prog, flag};
@@ -65,6 +65,28 @@ pub(crate) fn row(
     Ok(())
 }
 
+/// Whether `v` counts by one of the three states of a permanent that the packed record leaves out
+/// ([`crate::filter::sites::unfilled`]), the count ops fill, and a reviewer has seen a real card
+/// charge right for: a counter on it (CR 122.1), modified (CR 700.9), attacking the caster
+/// (CR 508.1). Any other left-out fact, and a "not" of these three, keeps the record's refusal.
+fn state_count(v: &Value) -> bool {
+    fn known(f: &Filter) -> bool {
+        match f {
+            Filter::AllOf(all) => all.iter().all(known),
+            Filter::Permanent
+            | Filter::Type(_)
+            | Filter::Attacking
+            | Filter::Controller(Relation::You)
+            | Filter::Counters { .. }
+            | Filter::Modified
+            | Filter::AttackingPlayer(Relation::You) => true,
+            _ => false,
+        }
+    }
+    matches!(v, Value::Count(s)
+        if matches!(&**s, ObjSet::Zone { zone: Zone::Battlefield, filter, .. } if known(filter)))
+}
+
 /// Appends the record of a reduction by `v`, a number no packed count holds:
 /// one `{1}` for each, counted as the total cost is determined by ops the
 /// spell's routine keeps (`Rows::amount`). `why`, the packed counts' refusal,
@@ -73,10 +95,7 @@ pub(crate) fn amount(v: &Value, rows: &mut Rows, why: Refusal) -> Result<(), Ref
     if misreads_exile(v) {
         return Err("engine:count of face-down cards in exile by type".into());
     }
-    // The ops fill a counted object's own counters and attachments. A test about the spell, its
-    // targets or a choice of its has nothing to read before the cost is known.
-    let fact = why.strip_prefix("engine:count reduction of ");
-    let own = fact.is_none_or(|f| matches!(f, "counters" | "attachment state"));
+    let own = !why.starts_with("engine:count reduction of ") || state_count(v);
     let counted = own && rows.amount.is_none() && !matches!(v, Value::Fixed(_));
     let Some(v) = apart(v).filter(|_| counted) else {
         return Err(why);
@@ -182,15 +201,18 @@ fn set_apart(s: &ObjSet) -> Option<ObjSet> {
             zone: Zone::Battlefield,
             ..
         } => Some(s.clone()),
+        // The caster's own cards: another player's graveyard was never asked for.
         ObjSet::Zone {
             zone,
             players,
             filter,
-        } => Some(ObjSet::Zone {
-            zone: *zone,
-            players: *players,
-            filter: but_source(filter),
-        }),
+        } if *zone == Zone::Exile || *players == Some(PlayerSet::One(PlayerRef::You)) => {
+            Some(ObjSet::Zone {
+                zone: *zone,
+                players: *players,
+                filter: but_source(filter),
+            })
+        }
         _ => None,
     }
 }
