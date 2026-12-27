@@ -168,6 +168,15 @@ pub enum StaticCond {
     /// Applies only while the source's alternative cost was paid and the inner
     /// condition holds (CR 118.9, 611.3a, 702.176a).
     AltCostPaid(Box<StaticCond>),
+    // fam-state-condition
+    /// Applies only while every one of the conditions holds (CR 611.3a).
+    All(Vec<StaticCond>),
+    /// Applies only while one of the conditions holds (CR 611.3a).
+    Any(Vec<StaticCond>),
+    /// Applies only while the condition holds for some player of the set, that player being its
+    /// "you" ("as long as an opponent has ten or less life"; CR 611.3a, 102.2). The
+    /// players are those still in the game (CR 800.4a).
+    SomePlayer(crate::filter::PlayerSet, Box<StaticCond>),
 }
 
 /// A static ability (CR 604.1): its scope, the changes it makes, and an

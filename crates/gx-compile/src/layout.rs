@@ -497,8 +497,10 @@ impl Row {
         }
         // CR 611.3a, 500.4: "as long as ... this turn" statics compare a tally.
         for s in &self.statics {
-            if s.cond == crate::statics::cond::TURN_HISTORY {
-                all.compares(s.arg.0, i32::from(s.arg.1));
+            let leaves = s.cond_tree.iter().flat_map(|t| &t.leaves);
+            let conds = leaves.map(|l| (l.code, l.arg)).chain([(s.cond, s.arg)]);
+            for (_, arg) in conds.filter(|c| c.0 == crate::statics::cond::TURN_HISTORY) {
+                all.compares(arg.0, i32::from(arg.1));
             }
         }
         self.repl_conds.iter().for_each(|(c, _)| all.row(c));

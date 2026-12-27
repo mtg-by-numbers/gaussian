@@ -216,6 +216,9 @@ impl PartRow {
 /// Runtime condition codes for [`StaticRow::cond`] (`cond.rs`).
 pub mod cond;
 
+mod tree;
+pub use tree::CondTree;
+
 /// One static ability: its parts, in printed order, and its condition code.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct StaticRow {
@@ -242,6 +245,8 @@ pub struct StaticRow {
     /// long as you control a [filter]" (CR 611.3a, 109.4; [`gate`]), or the
     /// one a `HOST_MATCHES` host must pass.
     pub cond_filter: Option<gx_prog::filter::Filter>,
+    /// The tree of a `COMPOUND` condition ([`tree`]).
+    pub cond_tree: Option<Box<CondTree>>,
     /// Whether this static works from its owner's graveyard instead of the
     /// battlefield (CR 113.6b, 604.2; [`crate::cycling::yard_static`]).
     pub yard: bool,
@@ -569,6 +574,10 @@ fn cond_arg(
             };
             (cond::SOURCE_MATCHES, (cond::SOURCE_ALT_PAID, 0))
         }
+        // A tree has a row of its own (`tree`): no other place reads one.
+        Some(StaticCond::All(_) | StaticCond::Any(_) | StaticCond::SomePlayer(..)) => {
+            return Err("engine:static condition tree".to_owned());
+        }
     })
 }
 
@@ -781,14 +790,14 @@ pub fn row_with(
     // abilities" scope before it has counters (`gx-core`
     // `act::entering::remove_all`), so that scope may not count them.
     counter_site(&sc, &parts)?;
-    let (cond, arg) = cond_arg(s.cond.as_ref(), parts.is_empty(), tax_flags | req_flags, st)?;
-    let cond_filter = cond_gate(s.cond.as_ref(), &parts, st)?;
+    let gate = tree::gate_of(s.cond.as_ref(), &parts, tax_flags | req_flags, st)?;
     Ok(StaticRow {
-        ascend: cond == cond::TEN_PERMANENTS && parts.is_empty(),
+        ascend: gate.cond == cond::TEN_PERMANENTS && parts.is_empty(),
         parts,
-        cond,
-        arg,
-        cond_filter,
+        cond: gate.cond,
+        arg: gate.arg,
+        cond_filter: gate.filter,
+        cond_tree: gate.tree,
         yard: false,
     })
 }

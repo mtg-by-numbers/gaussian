@@ -66,7 +66,7 @@ pub fn board_reads_hand_or_stack(v: &derive::View<'_>) -> bool {
 /// filter (CR 611.3a) or a part's filter, so a change of either is no change of
 /// power or toughness alone.
 fn reads_pt(prog: &dyn Program, e: &super::CeEntry, cond: u8) -> bool {
-    cond == static_cond::HOST_MATCHES
+    matches!(cond, static_cond::HOST_MATCHES | static_cond::COMPOUND)
         || (prog.has_part_filters()
             && e.record == ce::NO_RECORD
             && prog

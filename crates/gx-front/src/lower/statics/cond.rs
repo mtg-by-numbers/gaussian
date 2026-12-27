@@ -3,7 +3,8 @@
 //!
 //! Design: [06-layers.md](../../../../../docs/hld/06-layers.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
-use super::{SELF_TYPES, cond_keys, gate, keys_are, object};
+use super::{SELF_TYPES, cond_keys, gate, keys_are, object, tree};
+use crate::fields::attempt;
 use crate::json::Value;
 use crate::lower::filter::card_type;
 use crate::lower::{Refusal, args, kind, shape};
@@ -55,7 +56,7 @@ pub(super) fn cond(c: &Value, s: &StaticAbility) -> Result<StaticCond, Refusal> 
                 return Ok(g);
             }
             let Some(res) = crate::lower::lanes::m1_l17::opponent_counters_exists(c) else {
-                return Err(refuse());
+                return attempt(|| tree::some_player(c, s)).ok_or_else(refuse);
             };
             match res? {
                 gx_ir::flow::Cond::OpponentCounters(
@@ -79,11 +80,15 @@ pub(super) fn cond(c: &Value, s: &StaticAbility) -> Result<StaticCond, Refusal> 
                 unless(s)?;
                 return Ok(StaticCond::NoOtherPower(n));
             }
-            negation(a, s).ok_or_else(refuse)
+            negation(a, s)
+                .or_else(|| attempt(|| tree::negated(a, s)))
+                .ok_or_else(refuse)
         }
         // A number comparison: a controller's count of one card type
         // (CR 611.3a) or their life total (CR 119.1).
-        Some("Compare") => compare(c),
+        Some("Compare") => compare(c).or_else(|e| attempt(|| tree::compare(c, s)).ok_or(e)),
+        // CR 611.3a, 608.2c: more than one condition.
+        Some("AllOf" | "AnyOf") => tree::list(c, s),
         _ => Err(refuse()),
     }
 }
@@ -382,6 +387,9 @@ fn counted_control(v: &Value, n: u8) -> Result<StaticCond, Refusal> {
         return Err(refuse());
     }
     let f = a.get("filter").unwrap_or(&Value::Null);
+    if let Some(g) = gate::anyones(f, n) {
+        return Ok(g);
+    }
     if kind(f) != Some("AllOf") {
         return Err(refuse());
     }

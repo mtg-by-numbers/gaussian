@@ -50,18 +50,28 @@ pub(super) fn exists_controls(c: &Value) -> Option<StaticCond> {
     if kind(v.player) != Some("Bound") || args(v.player).int() != Some(b) || v.minimum != 1 {
         return None;
     }
+    if !opponents {
+        return anyones(v.filter, 1);
+    }
     let f = filter(v.filter).ok().filter(|f| !names_controller(f))?;
-    let who = if opponents {
-        Filter::Controller(Relation::Opponent)
-    } else {
-        Filter::AnyOf(vec![
-            Filter::Controller(Relation::You),
-            Filter::Controller(Relation::Opponent),
-        ])
-    };
+    let theirs = Filter::Controller(Relation::Opponent);
+    Some(StaticCond::ControlsWhere {
+        filter: Box::new(and(and(Filter::Permanent, f), theirs)),
+        n: 1,
+    })
+}
+
+/// The gate over the permanents that pass `f`, whoever controls them, at least `n` of them (CR
+/// 611.3a, 109.2). `None` for a filter that names a controller.
+pub(super) fn anyones(f: &Value, n: u8) -> Option<StaticCond> {
+    let f = filter(f).ok().filter(|f| !names_controller(f))?;
+    let who = Filter::AnyOf(vec![
+        Filter::Controller(Relation::You),
+        Filter::Controller(Relation::Opponent),
+    ]);
     Some(StaticCond::ControlsWhere {
         filter: Box::new(and(and(Filter::Permanent, f), who)),
-        n: 1,
+        n,
     })
 }
 

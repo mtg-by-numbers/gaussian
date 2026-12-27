@@ -405,6 +405,14 @@ impl Program for RealBook {
     fn static_cond_filter(&self, card: u16, f: u8, i: u8) -> Option<&gx_prog::filter::Filter> {
         self.statics.cond_filter_of(self.dfc.row_of(card, f), i)
     }
+    fn static_cond_tree(
+        &self,
+        card: u16,
+        f: u8,
+        i: u8,
+    ) -> Option<gx_prog::static_cond::Compound<'_>> {
+        self.statics.cond_tree_of(self.dfc.row_of(card, f), i)
+    }
     #[rustfmt::skip]
     fn has_dynamic_static_conds(&self) -> bool { self.statics.any_dynamic() }
     #[rustfmt::skip]

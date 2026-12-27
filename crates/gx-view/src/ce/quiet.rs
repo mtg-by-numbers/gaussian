@@ -112,20 +112,7 @@ pub(super) fn cond_reserve(
     dyn_codes: &mut u16,
 ) -> Option<u16> {
     let code = prog.static_cond(card, face, idx);
-    *dyn_codes |= head::dyn_code::bit(code);
-    // CR 611.3a, 400.7: a source or host test that reads a this-turn history
-    // flag of the object is decided again when a seat's tally facets move, as
-    // a scope over the same flags is (`ce::history`).
-    if matches!(
-        code,
-        part::static_cond::HOST_MATCHES | part::static_cond::SOURCE_MATCHES
-    ) && prog
-        .static_cond_filter(card, face, idx)
-        .is_some_and(super::history::reads_history)
-        && !gx_state::mutant::on("static-gate-history-not-rewalked")
-    {
-        *dyn_codes |= head::dyn_code::TURN_HISTORY;
-    }
+    *dyn_codes |= cond::wake_of(prog, code, (card, face, idx));
     let walk = cond::walk_reserve(code, idx);
     if walk != 0 {
         return Some(walk);

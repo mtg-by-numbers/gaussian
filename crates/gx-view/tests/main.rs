@@ -41,6 +41,7 @@ files! {
     choosable_names = "choosable_names.rs",
     command_zone_triggers = "command_zone_triggers.rs",
     commander_mv_pump = "commander_mv_pump.rs",
+    compound_static = "compound_static.rs",
     control_departed_seat = "control_departed_seat.rs",
     control_reach_header = "control_reach_header.rs",
     controls_at_least_dependency = "controls_at_least_dependency.rs",

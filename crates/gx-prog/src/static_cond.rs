@@ -75,12 +75,50 @@ pub const YARD_SUBTYPE_AT_LEAST: u8 = 24;
 /// Controller's devotion to the colours of a mask is at least `n` (CR 611.3a,
 /// 700.5).
 pub const DEVOTION_AT_LEAST: u8 = 25;
+/// A tree of the other codes' conditions (`Program::static_cond_tree`, CR 611.3a). Its row
+/// has no wake bit: `ce`'s build records those of the leaves ([`Compound::group_wake`]).
+pub const COMPOUND: u8 = 26;
 /// Top bit of the count byte of `Program::static_cond_arg`: negates the gate's
 /// answer (CR 611.3a, 508.1c, 509.1b). Read through `ce::cond::arg` and
 /// `ce::cond::negated`, never raw.
 pub const NOT: u8 = 0x80;
 /// First code at or above which `ce` checks board state (`ce::cond`).
 pub const DYNAMIC: u8 = SOURCE_UNTAPPED;
+
+/// One condition of a [`COMPOUND`] tree: a code the layer walk decides, with what the program
+/// holds beside a static of that code.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Leaf {
+    /// The code.
+    pub code: u8,
+    /// `Program::static_cond_arg`, with the [`NOT`] flag.
+    pub arg: (u16, u8),
+    /// `Program::static_cond_filter`.
+    pub filter: Option<crate::filter::Filter>,
+}
+
+/// The condition of a [`COMPOUND`] static: a tree over the numbers of `leaves`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Compound<'a> {
+    /// The tree.
+    pub tree: &'a crate::cond_tree::Tree,
+    /// Its conditions, by number.
+    pub leaves: &'a [Leaf],
+}
+
+impl Compound<'_> {
+    /// The wake bits of the tree itself, beside those of its leaves: a condition asked of some
+    /// player of a group moves when a player leaves the game (CR 800.4a).
+    pub fn group_wake(&self) -> u16 {
+        let groups =
+            |n: &crate::cond_tree::Node| matches!(n, crate::cond_tree::Node::SomePlayer(_));
+        if self.tree.nodes().iter().any(groups) {
+            wake::OPPONENT_SEAT_COUNTERS
+        } else {
+            0
+        }
+    }
+}
 
 /// Whether the gate of `code` may carry [`NOT`].
 #[inline]
@@ -250,6 +288,9 @@ pub const fn gate(code: u8) -> Gate {
         SOURCE_MATCHES => row(0, w::SOURCE_STATE, Walk, OwnFilter, WALK),
         HAND_AT_LEAST => row(z::HAND, w::YARD_AT_LEAST, Walk, None, WALK),
         DEVOTION_AT_LEAST => row(0, w::CONTROLS_AT_LEAST, Walk, None, WALK),
+        // The zones of a hand and a graveyard gate, which share a wake bit; the leaves' bits
+        // give the others.
+        COMPOUND => row(z::HAND | z::GRAVEYARD, 0, Walk, All, ARG | DYN),
         _ => row(z::ALL, w::OTHER, Build, All, DYN),
     }
 }
