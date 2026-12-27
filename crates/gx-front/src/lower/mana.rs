@@ -8,7 +8,7 @@
 //! (`EachUnit`) needs one choice per unit and is refused `shape:mana each unit`;
 //! a count of objects is `AddManaCounted` (read on resolution, CR 106.4; one choice of the five colours
 //! for the whole count is its `Mana::Any`; a pick for each unit of a count is `AddManaCountedEach`,
-//! one loop in a routine that keeps its registers, so the compile refuses it in a mana ability); any other count that is not a constant (X) is refused `shape:mana repeat amount`.
+//! one loop in a routine that keeps its registers, so the compile refuses it in a mana ability); any other non-`Fixed` `filter::number` expression lowers the same way and unsupported shapes are refused at compile time.
 //!
 //! "Two mana of different colours" (`DifferentColors`) is `Effect::AddManaDifferent`
 //! for two or three, one pick among the sets of that many colours; four or five
@@ -78,7 +78,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "mana/24";
+pub const VERSION: &str = "mana/25";
 
 pub(super) fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -235,35 +235,19 @@ fn counted(r: &Value, c: Num, times: u8) -> Result<Prod, Refusal> {
     }
 }
 
-/// Whether `n` is read from the board when the ability resolves: a count of
-/// objects, the counters on the source, its power, or the greatest power or
-/// toughness among a set (CR 106.4, 122.1, 208.1). Any other expression (the
-/// property of a paid object, a sum, a party size) keeps its refusal.
-fn board_amount(n: &Num) -> bool {
-    use gx_ir::arith::Expr;
-    use gx_ir::filter::{ObjRef, Prop};
-    match n {
-        Num::Count(_) => true,
-        Num::Expr(e) => matches!(
-            &**e,
-            Expr::CountersOn(_, ObjRef::Source)
-                | Expr::Of(Prop::Power, ObjRef::Source)
-                | Expr::Most(Prop::Power | Prop::Toughness, _)
-        ),
-        _ => false,
-    }
-}
-
 /// A `Repeat` (CR 106.1): its production made `count` times, the choice of a
-/// type, if any, made once.
+/// type, if any, made once. Any non-constant expression `filter::number` lowers
+/// compiles as a counted production read on resolution (CR 106.4, 605.3b).
 fn repeat(r: &Value, times: u8) -> Result<Prod, Refusal> {
-    // A count of objects ("for each Elf you control") is read when the
-    // ability resolves (CR 106.4, 605.3b): one type, so no choice to make.
-    // So is a number read from the source itself (its counters, its power) or
-    // the greatest power or toughness of a set (CR 122.1, 208.1).
     if let Ok(c) = number(field(r, "amount"))
-        && board_amount(&c)
+        && !matches!(c, Num::Fixed(_))
     {
+        if !matches!(
+            r.get("choice").and_then(Value::str),
+            Some("Once" | "EachUnit")
+        ) {
+            return Err(shape("mana repeat choice"));
+        }
         return counted(r, c, times);
     }
     let n = count(r)?;

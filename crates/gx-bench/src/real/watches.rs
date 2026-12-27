@@ -138,13 +138,25 @@ fn patch_legs(legs: &mut [Leg], map: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
+/// A face's casting records (`flag::TALLY`) may name a routine-local watch
+/// from `r.watches`: rewrite them to the program's watch ids.
+fn patch_casting(recs: &mut [gx_prog::casting::Casting], map: &[u8]) -> Result<(), String> {
+    for c in recs.iter_mut().filter(|c| c.tally()) {
+        if let Some(g) = rewrite(c.subtype, map)? {
+            c.subtype = g;
+        }
+    }
+    Ok(())
+}
+
 /// Links the watches of `rows` and `backs` (every row, token and back face,
 /// so after [`super::tokens::link`]): one table, each routine's ids rewritten
 /// to it, the local lists emptied.
 pub fn link(rows: &mut [Row], backs: &mut [Row]) -> Result<Watches, String> {
     let mut t = Watches::default();
     for r in rows.iter_mut().chain(backs.iter_mut()) {
-        patch(&mut r.ops, None, &mut r.tally, &mut r.watches, &mut t)?;
+        let map = patch(&mut r.ops, None, &mut r.tally, &mut r.watches, &mut t)?;
+        patch_casting(&mut r.casting.records, &map)?;
         for a in &mut r.abilities {
             let map = patch(&mut a.ops, None, &mut a.tally, &mut a.watches, &mut t)?;
             patch_legs(&mut a.legs, &map)?;

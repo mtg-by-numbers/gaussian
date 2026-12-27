@@ -1,0 +1,53 @@
+# Four seats. A real {X}{R}{G}{W} creature (Oracle id
+# 41c765a4-a9c9-4169-a9f1-74ededeb793c) triggers on entering the battlefield
+# to optionally search its controller's library for a creature card with mana
+# value X or less and put it onto the battlefield (CR 107.3m, 701.23a). Cast
+# with X = 2, the two-mana creature is offered and enters, while the four-mana
+# creature is not offered.
+scenario a-real-enters-trigger-searches-by-cast-x
+cites 107.3a 701.23a
+source cr-rule 107.3a
+seats 4
+format commander
+tag trigger decision x oracle multiplayer
+def "Stand-in Caterer" oracle 41c765a4-a9c9-4169-a9f1-74ededeb793c
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Bronze Sentinel" oracle a382165d-d715-4836-b1ce-9e5d8dc56fb4
+
+[setup]
+tape shuffle p1 4 3 2 1
+card p1 hand "Stand-in Caterer" as @caterer
+card p1 library "Moss Bear" as @bear
+card p1 library "Bronze Sentinel" as @sentinel
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {2}{R}{G}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @caterer x 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered choose @bear
+not-offered choose @sentinel
+known @sentinel p1
+
+[actions]
+p1 choose @bear
+
+[expect]
+zone @bear battlefield
+zone @sentinel library

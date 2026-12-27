@@ -66,11 +66,11 @@ fn wrong(t: &Table, truth: Option<Slow>) -> Option<String> {
     }
 }
 
-/// Whether the records of `t` may leave open if an ability can be begun before its source leaves: two can
-/// be, one inside the other, or one row may be several.
+/// Whether the records of `t` may leave open if two abilities can be begun before their sources leave,
+/// one inside the other.
 fn vague(t: &Table) -> bool {
     let rows = t.seat.rows().iter().filter(|r| slow::alone(&t.seat, r));
-    rows.clone().count() > 1 || rows.clone().any(|r| slow::several(&t.seat, r))
+    rows.count() > 1
 }
 
 /// Whether the plan for `t` has a step that it can do without, paid as it is.

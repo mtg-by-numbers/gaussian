@@ -44,6 +44,13 @@ macro_rules! items {
             let _ = routine;
             false
         }
+        /// Whether activated mana ability `routine` is one printed ability with the
+        /// ability before it: a choice of mana types split into one ability per type
+        /// (CR 106.1, 605.3c). False by default.
+        fn mana_with_prev(&self, routine: u16) -> bool {
+            let _ = routine;
+            false
+        }
         /// Whether any routine has a [`Program::run_word`], read once with the
         /// environment so a program with none pays no read per cast or target
         /// decision (CR 601.2c). False by default; a program whose `run_word` is

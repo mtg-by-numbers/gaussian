@@ -29,8 +29,12 @@ const SCENARIO_CARDS: [&str; 6] = [
 /// compiles; bushido is tested by [`real_bushido_triggers_compile`].
 const MECHANICS: [&str; 5] = ["ForMirrodin", "JobSelect", "Fabricate", "Mentor", "Training"];
 /// Refusals of a card's other ability, not of its keyword (a training card
-/// whose second ability counts counters put on a batch of creatures).
-const OTHER_ABILITY: [&str; 1] = ["engine:batch counters trigger"];
+/// whose second ability counts counters put on a batch of creatures, and a
+/// job select equipment whose other static grants a static ability).
+const OTHER_ABILITY: [&str; 2] = [
+    "engine:batch counters trigger",
+    "engine:granted ability kind",
+];
 const MECHANICS_N: usize = MECHANICS.len();
 
 #[test]

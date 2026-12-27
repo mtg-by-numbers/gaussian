@@ -108,6 +108,7 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
 /// (`PUT_OWNER`) or, when `owners` is false, under the ability controller
 /// (CR 110.2a), tapped when `tapped`.
 fn put_all(all: u8, (tapped, owners): (bool, bool), t: &mut Text<'_>) -> Result<(), Refusal> {
+    let enter = crate::routine::entering::take(t);
     let o = t.reg()?;
     t.lines.push("BATCH_OPEN".into());
     let at = t.pc();
@@ -116,6 +117,7 @@ fn put_all(all: u8, (tapped, owners): (bool, bool), t: &mut Text<'_>) -> Result<
         "PUT_ONTO_BATTLEFIELD r{o}, ctx.controller, #{}",
         u8::from(tapped) | if owners { PUT_OWNER } else { 0 }
     ));
+    crate::routine::entering::with(&enter, &format!("r{o}"), &mut t.lines);
     t.lines.push(format!("NEXT #{at}"));
     let out = t.pc();
     t.lines.push("BATCH_CLOSE".into());

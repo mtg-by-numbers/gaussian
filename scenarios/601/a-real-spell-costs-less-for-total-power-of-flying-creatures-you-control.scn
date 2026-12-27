@@ -1,0 +1,48 @@
+# CR 601.2f, 118.7a: a spell that costs {1} less for each point of total power
+# among creatures with flying its caster controls (Oracle id
+# 3b38f314-d997-4c2a-b4c9-40dbe780993d, printed {7}{U}{U}) sums only flying
+# creatures you control. With a 3/3 flyer and a 2/2 ground creature under p1's
+# control (plus a 3/3 flyer under p2's control), the reduction is {3}, so it
+# costs {4}{U}{U}: five mana cannot pay it, and playing a land for one more
+# mana pays it with an empty pool.
+scenario a-real-spell-costs-less-for-total-power-of-flying-creatures-you-control
+cites 601.2f 118.7a
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost reduction power oracle
+def "Stand-in Flyer" oracle 3b38f314-d997-4c2a-b4c9-40dbe780993d
+def "Sky Scout" oracle 01f07ab9-3c3e-4fea-9cd6-543a5b7056b8
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Green Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Flyer" as @big
+card p1 hand "Green Land" as @land
+card p1 battlefield "Sky Scout"
+card p1 battlefield "Plain Bear"
+card p2 battlefield "Sky Scout"
+mana p1 {U}{U}{C}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @big
+
+[actions]
+p1 play @land
+
+[expect]
+castable @big
+
+[actions]
+p1 cast @big
+p1 activate @land
+p1 pass
+p2 pass
+
+[expect]
+zone @big battlefield
+pool p1 0

@@ -288,8 +288,8 @@ impl Ahead {
             if seat.late(r, s, end.first) == May::No {
                 return 0;
             }
-            // Begun before that, and each ability only once.
-            most(seat.abilities(r));
+            // Begun before that, and each ability only once (CR 605.3c).
+            most(1);
         }
         // A card that leaves a hand or a graveyard can come back there.
         let back = seat.hand & self.to_hand | seat.yard & self.to_yard;

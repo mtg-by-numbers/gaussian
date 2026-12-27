@@ -179,9 +179,10 @@ fn line_with(
         t.lines.push(format!("ONCE_MARK #{idx}"));
     }
     match steps {
-        // CR 608.2c: "discard [cards], then draw that many": the later steps
-        // read what the discard moved, and none of them is read itself.
-        [first @ Effect::Discard(_), rest @ ..] if !rest.is_empty() && t.this_way.read() => {
+        // CR 608.2c: "discard [cards], then draw that many" or a top-card
+        // reveal/look whose later steps read what it showed: the later steps
+        // are not read themselves.
+        [first, rest @ ..] if !rest.is_empty() && t.this_way.read() && is_this_way_head(first) => {
             crate::routine::created::lines(core::slice::from_ref(first), c, t)?;
             t.this_way.quiet = true;
             let done = crate::routine::created::lines(rest, c, t);
@@ -201,6 +202,12 @@ fn line_with(
         c,
         t,
     )
+}
+
+/// Whether `e` is a discard or top-card reveal/look whose result later steps read.
+fn is_this_way_head(e: &Effect) -> bool {
+    matches!(e, Effect::Discard(_) | Effect::LookAtTop { .. })
+        || matches!(e, Effect::Library(l) if matches!(**l, gx_ir::library::Library::RevealTop { .. }))
 }
 
 /// The "may" forms that are one pick list and no yes or no, which have no

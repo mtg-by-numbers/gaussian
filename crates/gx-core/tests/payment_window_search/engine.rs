@@ -326,6 +326,22 @@ impl Program for Book {
         let r = r.checked_sub(100)?;
         self.ability(r / 4, 0, (r % 4) as u8)
     }
+    fn mana_with_prev(&self, r: u16) -> bool {
+        let Some(r) = r.checked_sub(100) else {
+            return false;
+        };
+        let (c, i) = (r / 4, (r % 4) as u8);
+        let Some(card) = c.checked_sub(FIRST).and_then(|k| CARDS.get(usize::from(k))) else {
+            return false;
+        };
+        match card.name {
+            limits::MARKED | "URN" | "KEY" | "M_ANY" | "BEACON" | "PRISM" | "SPLIT" | "SPLIT2" => {
+                i > 0
+            }
+            "SHRINE" | "TEMPLE" => i == 1,
+            _ => false,
+        }
+    }
     fn statics(&self, c: u16, _: u8) -> &[Static] {
         battle::statics(c, self.reads)
     }

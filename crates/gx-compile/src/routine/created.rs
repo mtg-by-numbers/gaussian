@@ -44,6 +44,7 @@ fn reads(e: &Effect) -> bool {
         | Effect::Move(on, _) => matches!(on, ObjSet::Created(_)),
         Effect::Continuous(x) => matches!(x.on, Recipient::Objects(ObjSet::Created(_))),
         Effect::DelayedTrigger(d) => matches!(d.hold, Some(ObjSet::Created(_))),
+        Effect::ForEachObject(x) => matches!(x.set, ObjSet::Created(_)),
         _ => false,
     }
 }
@@ -76,6 +77,7 @@ fn is_creation(e: &Effect) -> bool {
     matches!(
         e,
         Effect::CreateTokens(_)
+            | Effect::CreateTokensSized(..)
             | Effect::CreateTokensTapped(_)
             | Effect::CreateTokensAttached(..)
             | Effect::CreateTokensAttacking(..)
@@ -243,6 +245,7 @@ pub(crate) fn ready(t: &Text<'_>) -> Result<(), Refusal> {
     });
     let mut keys = t.lines[at + 1..].iter().filter_map(|l| {
         l.strip_prefix("CREATE_TOKEN ")
+            .or_else(|| l.strip_prefix("CREATE_TOKEN_SIZED "))
             .and_then(|r| key(r).map(|k| (false, k)))
             .or_else(|| {
                 l.strip_prefix("CREATE_TOKEN_COPY ")

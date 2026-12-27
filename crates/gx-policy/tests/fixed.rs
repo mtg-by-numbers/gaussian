@@ -108,8 +108,11 @@ impl Scan {
                 self.seen.attack += u32::from(k == class::ATTACK);
             }
             DecisionKind::DeclareBlockers => {
-                assert_eq!(k, class::DONE, "block nothing");
-                self.seen.no_block += u32::from(Self::first(codes, class::BLOCK).is_some());
+                let want = Self::first(codes, class::DONE).unwrap_or(0);
+                assert_eq!(i, want, "block nothing when done is legal, else first listed block");
+                self.seen.no_block += u32::from(
+                    k == class::DONE && Self::first(codes, class::BLOCK).is_some(),
+                );
             }
             DecisionKind::Choose => self.choose(v, p, s, t, i),
             DecisionKind::TriggerOrder => {

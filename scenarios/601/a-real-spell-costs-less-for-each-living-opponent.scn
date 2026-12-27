@@ -1,0 +1,52 @@
+# CR 601.2f, 118.7a, 102.3, 800.4a: a spell that costs {1} less for each
+# opponent its caster has (Oracle id 07db0374-3297-49c3-886d-a6bb42f7bb18,
+# printed {4}{G}{G}) costs {1}{G}{G} in a four-seat game with three opponents.
+# After one opponent concedes, only two living opponents remain, so it costs
+# {2}{G}{G}: three mana cannot pay it, and playing a land for one more mana
+# pays it in full with an empty pool.
+scenario a-real-spell-costs-less-for-each-living-opponent
+cites 601.2f 118.7a
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost reduction oracle multiplayer leave
+def "Stand-in Reducer" oracle 07db0374-3297-49c3-886d-a6bb42f7bb18
+def "Green Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Reducer" as @spell
+card p1 hand "Green Land" as @land
+mana p1 {G}{G}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell
+
+[actions]
+p2 concede
+
+[expect]
+lost p2
+not-castable @spell
+
+[actions]
+p1 play @land
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell
+p1 activate @land
+p1 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @spell battlefield
+pool p1 0

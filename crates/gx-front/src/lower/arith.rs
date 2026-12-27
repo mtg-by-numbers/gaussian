@@ -13,7 +13,7 @@
 //! | `PlayerNumber` `CommanderColorIdentity` of the ability's controller | `Expr::IdentityColours` | 903.4, 903.4f |
 //! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `Source`, `Target` or `Paid` (the object a cost sacrificed, CR 400.7j) | `Expr::Of` | 608.2h, 208.1, 202.3, 400.7j |
 //! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `EventSubject` | `Expr::Sum` over the one-member event group (also of a block pair's "that creature") | 603.2, 608.2h, 208.1, 202.3 |
-//! | `ObjectProperty` `CurrentOrLastKnown` of `ColorCount` of `EventSubject` ("the number of that spell's colors"; no other object) | `Expr::Sum(Prop::ColorCount, EventGroup)` | 603.2, 105.2, 202.2 |
+//! | `ObjectProperty` `CurrentOrLastKnown` of `ColorCount` of `EventSubject`, `Source`, `Target`, `TargetBecame`, `Picked` or `Bound` ("the number of that spell's/creature's colors") | `Expr::Sum(Prop::ColorCount, EventGroup)` or `Expr::Of(Prop::ColorCount, o)` | 603.2, 105.2, 202.2, 608.2h |
 //! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `Query { index: 0, Transition }` an earlier sacrifice moved ("that creature's toughness") | `Expr::Sum` over `ObjSet::Moved(i)` (the compile reads it before the move) | 608.2c, 608.2h, 208.1, 202.3 |
 //! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of a `Result` after an earlier move of one target (`ObjRef::TargetBecame`) | `Expr::Of` | 608.2c, 400.7, 208.1, 202.3 |
 //! | `TimesKicked` of `Source` | `Value::Kicks` | 702.33d |
@@ -88,7 +88,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "arith/22";
+pub const VERSION: &str = "arith/23";
 
 /// The deepest nesting of computed numbers a card may use.
 pub const DEPTH: usize = 4;
@@ -309,19 +309,19 @@ fn object_property(a: &Value) -> Option<Expr> {
     {
         return Some(Expr::Sum(p, ObjSet::EventGroup));
     }
-    // A colour count is read by `GET` of the event's object alone: neither a
-    // moved object's capture nor a paid object's leg carries one.
-    if p == Prop::ColorCount {
-        return None;
-    }
     // CR 608.2c, 608.2h: "that creature", the one an earlier instruction of
     // the body moved (`m1_thisway` marks the `Transition`), as it last existed.
-    if let Some(s) = moved_one(a.get("object").unwrap_or(&Value::Null)) {
+    // A moved object's capture does not carry a colour count.
+    if p != Prop::ColorCount
+        && let Some(s) = moved_one(a.get("object").unwrap_or(&Value::Null))
+    {
         return Some(Expr::Sum(p, s));
     }
     let o = match obj_ref(a.get("object").unwrap_or(&Value::Null)).ok()? {
         // `TargetBecame`: the object an earlier move of target `i` made (CR 400.7,
         // 608.2c); the compiler reads the register that move left.
+        // A paid object's leg carries only power, toughness or mana value.
+        ObjRef::Paid(_) if p == Prop::ColorCount => return None,
         o @ (ObjRef::Source
         | ObjRef::Target(_)
         | ObjRef::Paid(_)

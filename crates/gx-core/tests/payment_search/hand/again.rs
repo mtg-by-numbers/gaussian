@@ -423,10 +423,10 @@ fn an_ability_that_tapped_its_source_did_not_take_it_away() {
     assert_eq!(rep, Some(Ok(())));
 }
 
-/// "{1}{W}: add {G}{G} and one of three types" may be three abilities with one row, each begun once before
-/// its source is given up: nobody can say no.
+/// "{1}{W}: add {G}{G} and one of three types" is one printed ability (CR 605.3c): it can be begun only
+/// once before its source is given up, so {1}{W}{G} + {1} cannot be paid by beginning it twice.
 #[test]
-fn a_row_of_several_types_may_be_begun_for_each() {
+fn a_row_of_several_types_is_begun_once() {
     let mut seat = Seat::NONE;
     (seat.objs, seat.field, seat.card) = (1, 0b1, 0b1);
     let key = mana::key(0, 0, mana::GENERIC);
@@ -464,7 +464,7 @@ fn a_row_of_several_types_may_be_begun_for_each() {
     };
     let play = empty_play([1, 0, 0, 0, 1, 0, 0, 2]);
     let (b, w, _) = run_case(&seat, &state, &play, false);
-    assert_eq!(b, Answer::Limit(Why::Open));
+    assert_eq!(b, Answer::No);
     assert_eq!(b, w);
 }
 

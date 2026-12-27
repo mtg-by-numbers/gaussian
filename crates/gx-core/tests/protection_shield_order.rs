@@ -63,6 +63,18 @@ const PLUS_ONE_DEFS: [repl_index::ReplDef; 1] = [repl_index::ReplDef {
     source: repl_index::filter::ANY,
 }];
 
+const DOUBLER_CARD: u16 = 6;
+const DOUBLER_DEFS: [repl_index::ReplDef; 1] = [repl_index::ReplDef {
+    kind: K::DamageDealt,
+    zq: 0,
+    qualifier: repl_index::qual::ANY,
+    class: repl_index::class::OTHER,
+    flags: 0,
+    routine: repl_index::routine::code(repl_index::routine::MULTIPLY, 2),
+    affected: repl_index::filter::ANY,
+    source: repl_index::filter::ANY,
+}];
+
 struct Book;
 
 impl Program for Book {
@@ -90,6 +102,7 @@ impl Program for Book {
             WARDED_REDIRECT_YOU => &REDIRECT_YOU_DEFS,
             DEAD_REDIRECT_ARTIFACT => &DEAD_REDIRECT_DEFS,
             PLUS_ONE_CARD => &PLUS_ONE_DEFS,
+            DOUBLER_CARD => &DOUBLER_DEFS,
             _ => &[],
         }
     }
@@ -135,6 +148,19 @@ impl World {
         self.g.shields[row] = Shield {
             recipient: to.to_u32(),
             remaining: n,
+            ..Shield::ZERO
+        };
+        self.g.shields_free[row / 32] &= !(1 << (row % 32));
+        EmitDerived::regions(&mut *self.d).bump(facet::SHIELDS);
+    }
+
+    /// "The next `n` damage that would be dealt to `from` is dealt to `dest` instead."
+    fn redirect_shield(&mut self, row: usize, from: ObjRef, dest: ObjRef, n: u16) {
+        self.g.shields[row] = Shield {
+            recipient: from.to_u32(),
+            source: dest.to_u32(),
+            remaining: n,
+            rider: repl_index::permanent::damage_to(repl_index::permanent::DAMAGE_TO_DEST),
             ..Shield::ZERO
         };
         self.g.shields_free[row / 32] &= !(1 << (row % 32));
@@ -268,4 +294,130 @@ fn dead_static_redirect_does_not_offer_against_protection() {
     let (left, asked, _) = w.deal(src, warded, 3, |i| i);
     assert!(asked.is_empty(), "dead redirect must not pose a choice: {asked:?}");
     assert_eq!(left, None, "protection prevents the damage");
+}
+
+/// Control case (CR 616.1, 702.16e): a protected creature beside only a damage
+/// doubler (no redirect, shield, or rider) asks no replacement choice.
+#[test]
+fn doubler_alone_beside_protection_asks_nothing() {
+    let mut w = World::new();
+    let src = w.put(SOURCE, 0);
+    let warded = w.put(WARDED, 2);
+    let _dbl = w.put(DOUBLER_CARD, 1);
+    let (left, asked, used) = w.deal(src, warded, 2, |i| i);
+    assert_eq!((left, asked.len(), used.len()), (None, 0, 0));
+}
+
+/// CR 616.1, 614.5, 702.16e: a protected creature with a 1-damage redirect
+/// shield and a damage doubler offers both effects. Doubler first (2 -> 4),
+/// then redirect 1 to `ally` (already doubled -> 1), then protection prevents
+/// 3, leaves `ally` with 1 damage; redirect first leaves `ally` with 2;
+/// declining the redirect lets protection prevent all of it.
+#[test]
+fn doubler_and_redirect_shield_order_beside_protection() {
+    let run = |picks: &[u16]| -> (Vec<Vec<u16>>, u32, u32) {
+        let mut w = World::new();
+        let src = w.put(SOURCE, 0);
+        let warded = w.put(WARDED, 2);
+        let ally = w.put(SOURCE, 2);
+        let _dbl = w.put(DOUBLER_CARD, 1);
+        w.redirect_shield(0, warded, ally, 1);
+
+        let mut ev_buf = [Event::ZERO; replace::MAX_ROWS];
+        let mut app = [repl_index::EMPTY; replace::MAX_ROWS];
+        let mut rows = Rows::over(gx_view::derive::ReplBuf {
+            ev: &mut ev_buf,
+            applied: &mut app,
+        });
+        let ev = Event::new(K::DamageDealt, 0)
+            .with_a(src.to_u32())
+            .with_b(warded.to_u32())
+            .with_c(2);
+        rows.push(ev).expect("push");
+
+        let mut offered = Vec::new();
+        let mut chosen = None;
+        let mut step = 0usize;
+        for _ in 0..8 {
+            let mut pcx = PullCx::new(&Book, &mut *w.x);
+            match replace::phase1(&mut *w.g, &mut *w.d, &mut pcx, &mut rows, 0, chosen)
+                .expect("phase1")
+            {
+                Phase1::Done => break,
+                Phase1::Ahead { .. } => panic!("no token"),
+                Phase1::Choose { cand, .. } => {
+                    let mut m = cand;
+                    let mut items = Vec::new();
+                    while let Some(i) = repl_index::first(&m) {
+                        repl_index::remove(&mut m, i);
+                        items.push(u16::try_from(i).unwrap());
+                    }
+                    offered.push(items);
+                    chosen = Some(Chosen {
+                        entry: picks[step],
+                        amount: 0,
+                    });
+                    step += 1;
+                }
+            }
+        }
+        let dealt = |to: ObjRef| -> u32 {
+            rows.rows()
+                .iter()
+                .filter(|e| e.event_kind() == Some(K::DamageDealt) && e.b == to.to_u32())
+                .map(|e| e.c())
+                .sum()
+        };
+        (offered, dealt(warded), dealt(ally))
+    };
+
+    // Doubler (0) first, then redirect shield (1): ally takes 1 (already doubled).
+    let (offered, to_warded, to_ally) = run(&[0, 1]);
+    assert_eq!(offered, vec![vec![0, 1], vec![1]]);
+    assert_eq!((to_warded, to_ally), (0, 1));
+
+    // Redirect shield (1) first: ally takes 2 (doubled after redirect); no choice for warded's rest.
+    let (offered, to_warded, to_ally) = run(&[1]);
+    assert_eq!(offered, vec![vec![0, 1]]);
+    assert_eq!((to_warded, to_ally), (0, 2));
+
+    // Decline redirect shield (protection first): ally takes 0, warded takes 0.
+    let (offered, to_warded, to_ally) = run(&[1 | DECLINE]);
+    assert_eq!(offered, vec![vec![0, 1]]);
+    assert_eq!((to_warded, to_ally), (0, 0));
+
+    // Mandatory doubler (0) cannot be declined beside protection.
+    let mut w = World::new();
+    let src = w.put(SOURCE, 0);
+    let warded = w.put(WARDED, 2);
+    let ally = w.put(SOURCE, 2);
+    let _dbl = w.put(DOUBLER_CARD, 1);
+    w.redirect_shield(0, warded, ally, 1);
+    let mut ev_buf = [Event::ZERO; replace::MAX_ROWS];
+    let mut app = [repl_index::EMPTY; replace::MAX_ROWS];
+    let mut rows = Rows::over(gx_view::derive::ReplBuf {
+        ev: &mut ev_buf,
+        applied: &mut app,
+    });
+    rows.push(
+        Event::new(K::DamageDealt, 0)
+            .with_a(src.to_u32())
+            .with_b(warded.to_u32())
+            .with_c(2),
+    )
+    .expect("push");
+    let mut pcx = PullCx::new(&Book, &mut *w.x);
+    let err = replace::phase1(
+        &mut *w.g,
+        &mut *w.d,
+        &mut pcx,
+        &mut rows,
+        0,
+        Some(Chosen {
+            entry: DECLINE,
+            amount: 0,
+        }),
+    )
+    .unwrap_err();
+    assert_eq!(err, replace::ReplError::NotCandidate(DECLINE));
 }

@@ -133,6 +133,7 @@ pub(super) fn search(z: &SearchZones, c: &mut Compiled, t: &mut Text<'_>) -> Res
         t.library_asked = Some(None);
     }
     t.found_live = true;
+    t.last_search = Some((most, z.searcher));
     Ok(())
 }
 

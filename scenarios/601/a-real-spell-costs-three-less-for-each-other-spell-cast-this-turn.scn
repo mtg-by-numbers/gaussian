@@ -1,0 +1,52 @@
+# CR 601.2f, 601.2i, 118.7a: a spell that costs {3} less for each other spell
+# cast this turn (Oracle id 19d258fb-4cda-4cbb-b07a-8b4670488867, printed
+# {10}{G}{G}) does not count itself before commitment. With six mana available,
+# it is not castable after zero or one spell cast this turn (costing {10}{G}{G}
+# and {7}{G}{G}); after two {0} spells are cast this turn, its price drops by
+# {6} to {4}{G}{G}, which six mana pays with an empty pool.
+scenario a-real-spell-costs-three-less-for-each-other-spell-cast-this-turn
+cites 601.2f 118.7a
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost reduction oracle
+def "Stand-in Discount" oracle 19d258fb-4cda-4cbb-b07a-8b4670488867
+def "Zero Construct" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+
+[setup]
+card p1 hand "Stand-in Discount" as @big
+card p1 hand "Zero Construct" as @a
+card p1 hand "Zero Construct" as @b
+mana p1 {G}{G}{C}{C}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @big
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+
+[expect]
+not-castable @big
+
+[actions]
+p1 cast @b
+p1 pass
+p2 pass
+
+[expect]
+castable @big
+
+[actions]
+p1 cast @big
+p1 pass
+p2 pass
+
+[expect]
+zone @big battlefield
+pool p1 0

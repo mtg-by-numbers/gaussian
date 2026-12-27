@@ -54,10 +54,20 @@ fn non_matching_aggregate_shapes_stay_refused() {
     );
     assert_eq!(casting::ability(&toughness), want);
 
-    let others_than = json(
-        r#"{"ReduceCost":[{"color":null,"amount":{"kind":"Aggregate","args":{"aggregation":"Sum","property":"Power","objects":{"kind":"Zone","args":{"kind":"Permanent","scope":{"Shared":"Battlefield"},"filter":{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},{"kind":"ControlledBy","args":{"kind":"OthersThan","args":{"kind":"AbilityController"}}}]}}}}}}]}"#,
+    // Filtered power sums (e.g., flying creatures you control) lower to ReduceByValue.
+    let flying = json(
+        r#"{"ReduceCost":[{"color":null,"amount":{"kind":"Aggregate","args":{"aggregation":"Sum","property":"Power","objects":{"kind":"Zone","args":{"kind":"Permanent","scope":{"Shared":"Battlefield"},"filter":{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},{"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"AbilityController"}}},{"kind":"HasKeyword","args":{"kind":"Flying"}}]}}}}}}]}"#,
     );
-    assert_eq!(casting::ability(&others_than), want);
+    assert!(matches!(
+        casting::ability(&flying),
+        Some(Ok(Ability::Casting(c))) if matches!(*c, Casting::ReduceByValue(_))
+    ));
+
+    // A non-battlefield zone stays refused by shape.
+    let yard_power = json(
+        r#"{"ReduceCost":[{"color":null,"amount":{"kind":"Aggregate","args":{"aggregation":"Sum","property":"Power","objects":{"kind":"Zone","args":{"kind":"Card","scope":{"Players":{"players":{"kind":"One","args":{"kind":"AbilityController"}},"zone":"Graveyard"}},"filter":{"kind":"CardType","args":"Creature"}}}}}}]}"#,
+    );
+    assert_eq!(casting::ability(&yard_power), want);
 
     let coloured = json(
         r#"{"ReduceCost":[{"color":"Green","amount":{"kind":"Aggregate","args":{"aggregation":"Sum","property":"Power","objects":{"kind":"Zone","args":{"kind":"Permanent","scope":{"Shared":"Battlefield"},"filter":{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},{"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}]}}}}}}]}"#,

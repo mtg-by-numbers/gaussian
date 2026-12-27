@@ -1,0 +1,46 @@
+# CR 601.2f, 118.7a: a spell that costs {2} less for each creature card in its
+# caster's graveyard (Oracle id a7308a1f-ec46-478e-86ea-33b2ebbd995f, printed
+# {10}{B}{B}) scales by two per creature card and ignores noncreature cards.
+# With three creature cards and one instant card in p1's graveyard, the
+# reduction is {6}, so it costs {4}{B}{B}: five mana cannot pay it, and playing
+# a land for one more mana pays it with an empty pool.
+scenario a-real-spell-costs-two-less-for-each-creature-card-in-your-graveyard
+cites 601.2f 118.7a
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost reduction graveyard oracle
+def "Stand-in Relic" oracle a7308a1f-ec46-478e-86ea-33b2ebbd995f
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Instant" oracle 73eaf40a-abc6-486a-958d-374ed6111173
+def "Green Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Relic" as @relic
+card p1 hand "Green Land" as @land
+card p1 graveyard "Plain Bear" x 3
+card p1 graveyard "Stand-in Instant"
+mana p1 {B}{B}{C}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @relic
+
+[actions]
+p1 play @land
+
+[expect]
+castable @relic
+
+[actions]
+p1 cast @relic
+p1 activate @land
+p1 pass
+p2 pass
+
+[expect]
+zone @relic battlefield
+pool p1 0

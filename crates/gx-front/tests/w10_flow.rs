@@ -170,16 +170,20 @@ fn a_filtered_event_leads_with_an_event_condition() {
     );
 }
 
-/// CR 603.10a, 608.2h: a dies trigger that tests its source refuses (the
-/// source is gone on resolution and an object test on a gone object fails).
+/// CR 603.10a, 603.4, 608.2h: a self-dies trigger that tests its own source
+/// joins that test into the look-back event filter (`subj_if`), while a dies
+/// trigger of another permanent that tests the source still refuses.
 #[test]
 fn a_source_test_on_a_look_back_trigger_refuses() {
     let src = r#"{"kind":"ObjectMatches","args":{"object":{"kind":"Source"},
         "filter":{"kind":"CardType","args":"Creature"}}}"#;
-    let dies = r#"{"ZoneChange":{"from":"Battlefield","to":"Graveyard",
+    let self_dies = r#"{"ZoneChange":{"from":"Battlefield","to":"Graveyard",
         "objects":{"kind":"SameObject","args":{"kind":"Source"}}}}"#;
+    let other_dies = r#"{"ZoneChange":{"from":"Battlefield","to":"Graveyard",
+        "objects":{"kind":"CardType","args":"Creature"}}}"#;
+    assert!(ability::ability(&triggered(src, self_dies)).is_ok());
     assert_eq!(
-        refusal(ability::ability(&triggered(src, dies))),
+        refusal(ability::ability(&triggered(src, other_dies))),
         "shape:source test on a look-back trigger"
     );
     assert!(ability::ability(&triggered(src, UPKEEP)).is_ok());

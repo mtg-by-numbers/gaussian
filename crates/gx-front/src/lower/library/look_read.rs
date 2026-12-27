@@ -19,11 +19,11 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::look::{
-    const_i64, effect_op, is_look_take, is_random_bottom_diff, is_you, move_dest, selected_id,
+    const_i64, effect_op, is_look_take, is_moved_ref, is_random_bottom, is_you, move_dest,
+    selected_id,
 };
 use super::{field, plain};
 use crate::json::Value;
-use crate::lower::filter::number;
 use crate::lower::lanes::entered_ref::TAKEN;
 use crate::lower::lanes::m1_thisway::{EFFECT, Swap, with};
 use crate::lower::lanes::m1p_look::top_take_of;
@@ -47,21 +47,15 @@ fn mentions(v: &Value, id: i64) -> bool {
     }
 }
 
-/// The looked-at cards of `r0` less the card moved by result `moved`.
-fn rest_of(v: &Value, r0: i64, moved: i64) -> bool {
+/// The looked-at cards of `r0` less the card moved by result `moved` (or picked by `pick_res`).
+fn rest_of(v: &Value, r0: i64, moved: i64, pick_res: Option<i64>) -> bool {
     let lib = field(args(v), "objects");
-    let gone = field(args(lib), "excluding");
-    let is_moved = |x: &Value| {
-        kind(x) == Some("Transition")
-            && field(args(x), "phase").str() == Some("Before")
-            && field(args(x), "result").int() == Some(moved)
-    };
     kind(v) == Some("InZone")
         && field(args(v), "zone").str() == Some("Library")
         && kind(lib) == Some("Difference")
         && kind(field(args(lib), "objects")) == Some("Observed")
         && args(field(args(lib), "objects")).int() == Some(r0)
-        && (is_moved(gone) || matches!(args(gone).arr(), Some([x]) if is_moved(x)))
+        && is_moved_ref(field(args(lib), "excluding"), moved, pick_res)
 }
 
 /// Whether `i` is your shuffle of your library (CR 701.24a).
@@ -83,25 +77,31 @@ fn exiled(d: &Value) -> bool {
 
 /// Where the rest goes: the graveyard, exile, the bottom at random, or the top
 /// or bottom of `owner`'s library in the looker's order.
-fn rest_to(i: &Value, r0: i64, moved: i64, owner: &Value) -> Option<&'static str> {
+fn rest_to(
+    i: &Value,
+    r0: i64,
+    moved: i64,
+    pick_res: Option<i64>,
+    owner: &Value,
+) -> Option<&'static str> {
     match effect_op(i)? {
         (_, "Move", m)
             if empty(m.get("qualifiers"))
-                && rest_of(field(m, "objects"), r0, moved)
+                && rest_of(field(m, "objects"), r0, moved, pick_res)
                 && exiled(field(m, "destination")) =>
         {
             Some("Exile")
         }
         (_, "Move", m)
             if empty(m.get("qualifiers"))
-                && rest_of(field(m, "objects"), r0, moved)
+                && rest_of(field(m, "objects"), r0, moved, pick_res)
                 && field(m, "destination").get("OwnersHand").is_some_and(plain) =>
         {
             Some("Hand")
         }
         (_, "Move", m)
             if empty(m.get("qualifiers"))
-                && rest_of(field(m, "objects"), r0, moved)
+                && rest_of(field(m, "objects"), r0, moved, pick_res)
                 && field(m, "destination")
                     .get("OwnersGraveyard")
                     .is_some_and(plain) =>
@@ -112,7 +112,7 @@ fn rest_to(i: &Value, r0: i64, moved: i64, owner: &Value) -> Option<&'static str
             if is_you(field(a, "chooser"))
                 && field(a, "library_owner") == owner
                 && field(a, "order").str() == Some("Chosen")
-                && rest_of(field(a, "objects"), r0, moved) =>
+                && rest_of(field(a, "objects"), r0, moved, pick_res) =>
         {
             match field(a, "end").str() {
                 Some("Top") => Some("Top"),
@@ -121,8 +121,7 @@ fn rest_to(i: &Value, r0: i64, moved: i64, owner: &Value) -> Option<&'static str
             }
         }
         (_, "ReorderLibrary", a)
-            if is_random_bottom_diff(a, r0, moved, None)
-                && rest_of(field(a, "objects"), r0, moved) =>
+            if is_random_bottom(a) && rest_of(field(a, "objects"), r0, moved, pick_res) =>
         {
             Some("Bottom")
         }
@@ -139,6 +138,7 @@ struct Take<'a> {
     count: Value,
     take_n: Option<i64>,
     pick: Option<&'a Value>,
+    pick_res: Option<i64>,
     show: bool,
     to: (&'static str, bool),
     moved: i64,
@@ -194,6 +194,7 @@ fn all_of<'a>(moved: i64, m: &'a Value, r0: i64) -> Result<Take<'a>, &'static st
         count: Value::Str(if every { "Exactly" } else { "Any" }.into()),
         take_n: every.then_some(EVERY),
         pick,
+        pick_res: None,
         show: false,
         to,
         moved,
@@ -335,6 +336,7 @@ fn take_of<'a>(
             count,
             take_n,
             pick,
+            pick_res: Some(r1),
             show,
             to: ("LibraryTop", false),
             moved,
@@ -361,6 +363,7 @@ fn take_of<'a>(
         count,
         take_n,
         pick,
+        pick_res: Some(r1),
         show,
         to,
         moved,
@@ -382,12 +385,6 @@ pub(crate) fn cast_x(v: &Value) -> Value {
         Value::Arr(xs) => Value::Arr(xs.iter().map(cast_x).collect()),
         _ => v.clone(),
     }
-}
-
-/// Whether `n` is a number the engine reads: a constant, X, or a count of the
-/// game the shared lowering reads (a mana value, a power, a number of objects).
-fn counted(n: &Value) -> bool {
-    number(&cast_x(n)).is_ok()
 }
 
 /// "Put them back in any order": no take, the looked-at cards all go to the
@@ -425,8 +422,6 @@ fn put_back(head: &str, h: &Value, n: &Value, owner: &Value, a: &Value, r0: i64)
     };
     let part = if !who {
         Some("who")
-    } else if !counted(n) {
-        Some("count")
     } else if !ok || rest.is_empty() {
         Some("rest")
     } else {
@@ -508,9 +503,6 @@ pub(crate) fn read(ins: &[Value], at: usize) -> Option<Read> {
     if !who_reads(head, h, other, &take) {
         return Some((used, Err("who")));
     }
-    if !counted(n) {
-        return Some((used, Err("count")));
-    }
     // A take that enters with counters, and one your shuffle follows, leaves the
     // others where they are (CR 401.4, 701.24a).
     let stays = !rest_at.is_some_and(|i| mentions(i, r0))
@@ -518,7 +510,7 @@ pub(crate) fn read(ins: &[Value], at: usize) -> Option<Read> {
     let rest = if stays {
         Some("Stay")
     } else {
-        rest_at.and_then(|i| rest_to(i, r0, take.moved, owner))
+        rest_at.and_then(|i| rest_to(i, r0, take.moved, take.pick_res, owner))
     };
     let Some(rest) = rest else {
         return Some((used, Err("rest")));

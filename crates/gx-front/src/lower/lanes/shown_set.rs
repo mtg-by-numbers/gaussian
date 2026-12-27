@@ -131,7 +131,7 @@ fn exempt(a: &Value, k: &str) -> bool {
 }
 
 /// Whether `v` is every card of one player's hand.
-fn whole_hand(v: &Value) -> bool {
+pub(super) fn whole_hand(v: &Value) -> bool {
     zone_of(v).is_some_and(|(players, zone)| zone == "Hand" && one(players).is_some())
 }
 

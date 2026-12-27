@@ -83,16 +83,20 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             // registers `test` allocated are free for both arms and after.
             t.release(mark, c);
             let found_before = t.found_live;
+            let search_before = t.last_search;
             let p0 = super::pay::ordinal(t);
             super::created::branch_lines(k, otherwise, c, t)?;
             let found_otherwise = t.found_live;
+            let search_otherwise = t.last_search;
             let p1 = super::pay::ordinal(t);
             let skip = hole(t);
             let other = t.pc();
             t.found_live = found_before;
+            t.last_search = search_before;
             super::created::branch_lines(k, then, c, t)?;
             super::pay::close(c, [p0, p1, super::pay::ordinal(t)]);
             t.found_live |= found_otherwise;
+            t.last_search = t.last_search.or(search_otherwise);
             let end = t.pc();
             fill(t, jump, format!("JUMP_IF {d}, #{other}"));
             fill(t, skip, format!("JUMP #{end}"));

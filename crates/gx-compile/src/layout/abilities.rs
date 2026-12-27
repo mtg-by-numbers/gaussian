@@ -326,6 +326,7 @@ pub(super) fn abilities<'a>(
                     if split.is_some() && !r.mana {
                         return Err("engine:mana choice outside an ability".into());
                     }
+                    r.mana_with_prev = split.is_some() && row.abilities.len() > a0;
                     if let Some(key) = shared_once {
                         for l in &mut r.legs {
                             if l.kind == spell::leg::ONCE_PER_TURN
@@ -366,7 +367,9 @@ pub(super) fn abilities<'a>(
                 trig.pad(row.triggers.len());
             }
             Ability::CostMod(x) => crate::costred::row(x, st, &mut row.cost_mods)?,
-            Ability::Casting(x) => crate::casting::row(x, st, &mut row.casting)?,
+            Ability::Casting(x) => {
+                crate::casting::row_with_watches(x, st, &mut row.casting, Some(&mut row.watches))?
+            }
             // CR 113.6b, 604.2, 903.6: a static of a graveyard, or a cost change of the command zone.
             Ability::Scoped(x) if matches!(x.ability, Ability::Static(_) | Ability::CostMod(_)) => {
                 crate::cycling::scoped_static(x, st, row, granted)?;

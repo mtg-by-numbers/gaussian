@@ -96,6 +96,7 @@ pub(super) fn search(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<
         t.lines.push(format!("SEARCH r{k}, #@F{head}, {who}"));
     }
     t.found_live = true;
+    t.last_search = Some((most as u8, *searcher));
     t.library_asked = Some(None);
     Ok(())
 }
