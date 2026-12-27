@@ -302,7 +302,9 @@ fn lower_face_as(f: &FaceRec) -> Result<Face, Refusal> {
     // words of its own face's entry choice (CORE-3, `lanes::core_word`).
     let words = lanes::core_word::face_words(abs);
     lanes::core_word::with_words(words, || {
-        flow::with_kickers(mech::kicker_costs(abs), || lower_face_in(f))
+        lanes::paid_cast::with_additional(abs, || {
+            flow::with_kickers(mech::kicker_costs(abs), || lower_face_in(f))
+        })
     })
 }
 

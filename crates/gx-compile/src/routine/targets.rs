@@ -47,6 +47,8 @@ pub(super) struct Seen {
     performed: u8,
     /// The body reads `Expr::Performed(CARRIED)` (`reflexive`).
     carried: bool,
+    /// First `Filter::ExiledWith { link }` reader met in the body (`linked`).
+    linked: Option<u8>,
     /// The body reads `Expr::TimesResolved` (`resolved`).
     resolved: bool,
     returned: u8,
@@ -189,6 +191,13 @@ pub(super) fn reads_carried(b: &Body) -> bool {
         value(&r.max, &mut seen);
     }
     seen.carried || b.totals.iter().any(|t| t.cap == gx_ir::effect::TotalCap::X)
+}
+
+/// The first linked-exile link id read anywhere in `b` (`Filter::ExiledWith`, CR 607.2a).
+pub(super) fn linked_reader(b: &Body) -> Option<u8> {
+    let mut seen = Seen::default();
+    effects(&b.effects, &mut seen);
+    seen.linked
 }
 
 /// Whether the body reads `Expr::TimesResolved` (CR 603.7h).
@@ -377,6 +386,10 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
         ObjSet::Zone {
             players, filter: f, ..
         } => {
+            if seen.linked.is_none() {
+                seen.linked =
+                    super::linked::reader(s).or_else(|| super::linked::picked(s).map(|x| x.0));
+            }
             if let Some(p) = players {
                 player_set(p, seen);
             }

@@ -1,0 +1,34 @@
+# CR 607.2a: Damage equal to the exiled card's mana value may be dealt; the
+# card may then not be played.
+scenario a-real-may-deal-the-exiled-cards-mana-value
+cites 607.2a
+source cr-rule 607.2a
+seats 2
+format duel
+tag oracle
+def "bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "maw" oracle 08c7db90-c0cf-4482-b7ee-bb033e5996d2
+def "spark" oracle 22504fd0-0353-4ef0-baf4-4b7be28d1a66
+
+[setup]
+card p1 hand "spark" as @s
+mana p1 {R}
+card p2 battlefield "maw" as @m
+card p1 library "bear" as @b1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target @m
+p1 pass
+p2 pass
+[expect]
+decision p1 choose
+[actions]
+p1 choose yes
+[expect]
+damage @m 2
+zone @b1 exile
+not-castable-impulse @b1
