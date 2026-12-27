@@ -32,7 +32,7 @@
 use super::super::flow;
 use super::super::library::look::{each_in, reveal_mask};
 use super::super::{Compiled, Text, each_seat, line as effect, sacrifice};
-use super::{bind, cond};
+use super::{bind, cond, kept};
 use crate::filter::Refusal;
 use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{PlayerRef, PlayerSet};
@@ -302,15 +302,10 @@ fn seat_bit(bit: u8, s: u8) -> String {
 /// Shuffles the library of each seat whose bit of `mask` is set.
 fn shuffle_yes(code: u16, mask: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let mark = t.next;
-    let (s, bit, odd) = (t.reg()?, t.reg()?, t.reg()?);
+    let s = t.reg()?;
     let head = t.pc();
     t.lines.push(String::new());
-    t.lines.push(seat_bit(bit, s));
-    // `odd` is the low bit of `mask / bit`.
-    t.lines.push(format!("DIV r{bit}, r{mask}, r{bit}"));
-    t.lines.push(format!("DIV r{odd}, r{bit}, #2"));
-    t.lines.push(format!("ADD r{odd}, r{odd}, r{odd}"));
-    t.lines.push(format!("NE r{odd}, r{bit}, r{odd}"));
+    let odd = kept::bit_of(mask, &format!("r{s}"), t)?;
     let skip = t.pc();
     t.lines.push(String::new());
     t.lines.push(format!("SHUFFLE r{s}"));

@@ -15,7 +15,7 @@
 //! | `KeywordAct::Manifest { who, kind, count }` | `ADD rN, count, #0`; `MAX rN, rN, #0`; per card: `JUMP_IF_NOT rN, #end`; `MANIFEST rD, who, #kind`; `SUB rN, rN, #1`; `JUMP #head` (one `MANIFEST` for a count of 1) | 701.40a, 701.40e, 701.58a, 701.62a |
 //! | `KeywordAct::CountersOnChosen { set, counter, n }` | the pick, then `ADD_COUNTERS` on it (`chosen`) | 122.1, 608.2d, 701.71a |
 //! | `KeywordAct::Clash(win)` | the opponent chosen, both reveal, each may bottom, the move, the effects of `win` when the controller's value is greater (`clash`) | 701.30a-d |
-//! | `KeywordAct::ChosenOpponent { binding, then }` | `CHOOSE_SEAT` among the opponents, then `then` with the bound player that seat (`players::chosen_opponent`) | 608.2d, 702.144a |
+//! | `KeywordAct::ChosePlayer { binding, chooser, from }` | `CHOOSE_SEAT` among the set ([`pick_player`]); the instructions after it read the seat's register | 608.2d, 102.3 |
 //!
 //! The permanent's controller draws, then discards, then the permanent gets a
 //! +1/+1 counter for each nonland card of the set the discard collected (the
@@ -38,6 +38,7 @@
 mod chosen;
 mod suspect;
 
+use super::pick_player;
 use super::sacrifice::free_set;
 use super::{
     Compiled, Text, counter::PLUS_ONE, emit_choose_hand_word, filter_ref, guards::resolve_obj,
@@ -80,9 +81,11 @@ pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result
             super::attach::attach_any(what, player, host, c, t)
         }
         KeywordAct::Clash(win) => super::clash::line(win, c, t),
-        KeywordAct::ChosenOpponent { binding, then } => {
-            super::players::chosen_opponent(*binding, then, c, t)
-        }
+        KeywordAct::ChosePlayer {
+            binding,
+            chooser,
+            from,
+        } => pick_player::bind(*binding, chooser, from, t),
         KeywordAct::AttackNextTurn { player, object } => attack_next_turn(player, *object, t),
         KeywordAct::CountersOnChosen { set, counter, n } => {
             chosen::counters_on(set, *counter, n, c, t)

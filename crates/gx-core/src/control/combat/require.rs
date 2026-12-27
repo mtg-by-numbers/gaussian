@@ -30,8 +30,7 @@ use gx_state::event::emit::ce_scope;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
-use gx_state::store::d06_layers::CeRecord;
-use gx_view::ce::part::{Op, Part, Rel};
+use gx_view::ce::part::Op;
 use gx_view::chars::{self, ch_flag};
 use gx_view::derive::Buffer;
 
@@ -388,7 +387,7 @@ impl Pref {
 /// move off its zone clears the bit, so a slot reused by another object is
 /// not a member.
 #[inline]
-fn in_set(locked: &[u32], scope: u32, slot: usize) -> bool {
+pub(super) fn in_set(locked: &[u32], scope: u32, slot: usize) -> bool {
     ce_scope::set(scope).is_some_and(|s| {
         let words = locked.len() / ce_scope::SETS as usize;
         slot / 32 < words
@@ -396,112 +395,6 @@ fn in_set(locked: &[u32], scope: u32, slot: usize) -> bool {
                 .get(s * words + slot / 32)
                 .is_some_and(|w| w & (1 << (slot % 32)) != 0)
     })
-}
-
-/// Whether the record `rec`, a goad that holds no object and no set, reaches `u` now: "creatures
-/// your opponents control attack ... a player other than you if able" is read as attackers are
-/// declared, so it holds a creature that came later too (CR 508.1d, 611.2c).
-#[cold]
-#[inline(never)]
-fn live_goad<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    rec: &CeRecord,
-    part: &Part,
-    u: &Unit,
-) -> bool {
-    let (f, ctl) = (part.filter, rec.controller());
-    let types = {
-        let v = cx.d.view();
-        chars::get(&v, usize::from(u.obj.slot)).map_or(0, |e| chars::types(&e))
-    };
-    let src = gx_state::store::resolve(cx.g.regions().slots, ObjRef::from_u32(rec.src));
-    let whose = match f.ctl {
-        Rel::Any => true,
-        Rel::You => u.controller == ctl,
-        Rel::Opponent => u.controller != ctl,
-    };
-    whose
-        && !f.self_only
-        && !f.attached
-        && (f.types_any == 0 || types & f.types_any != 0)
-        && !(f.other && src == Some(u.obj.slot))
-        && cx
-            .env
-            .derive
-            .prog
-            .part_filter(rec.routine, rec.part)
-            .is_none_or(|pf| checks::passes(cx, pf, u, (ctl, src.unwrap_or(u16::MAX))))
-}
-
-/// Records distinct goaders of `u` from live effect records: a record of the
-/// one object, of a locked set that holds it, or of all that it describes
-/// (CR 701.15b, 701.15d).
-fn collect_goads<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    u: &Unit,
-    p: &mut Pref,
-) {
-    let (me, slot) = (u.obj.to_u32(), usize::from(u.obj.slot));
-    let prog = cx.env.derive.prog;
-    for k in 0..cx.g.regions().ce.len() {
-        let r = cx.g.regions();
-        let free = r
-            .ce_free
-            .get(k / 32)
-            .is_some_and(|w| w & (1 << (k % 32)) != 0);
-        let Some(&rec) = r.ce.get(k).filter(|_| !free) else {
-            continue;
-        };
-        let live = rec.scope == ce_scope::NONE;
-        if rec.scope != me && !live && !in_set(r.locked, rec.scope, slot) {
-            continue;
-        }
-        // Engine point (CR 701.15b, 508.1d): the wrong engine reads a goad only off a record of
-        // one object, so a creature goaded as one of several may attack its goader.
-        if rec.scope != me && gx_state::mutant::on("set-goad-forgets-the-goader") {
-            continue;
-        }
-        let goad = prog
-            .part(rec.routine, rec.part)
-            .filter(|x| x.op == Op::Rule && x.p == GOAD)
-            .is_some_and(|x| !live || live_goad(cx, &rec, &x, u));
-        // Engine points: wrong, only the first goader counts (CR 701.15c), or
-        // a goader's repeat goad counts again (CR 701.15d).
-        if goad
-            && !(gx_state::mutant::on("one-goader-counts") && p.total > 0)
-            && let Some(c) = p.goads.get_mut(usize::from(rec.controller()))
-            && (*c == 0 || gx_state::mutant::on("repeat-goad-adds-requirement"))
-        {
-            *c = c.saturating_add(1);
-            p.total += 1;
-        }
-    }
-}
-
-/// Adds the goaders of `u` by a static "is goaded" (CR 701.15b): one goad for
-/// each seat, whatever the number of statics or effects of it (CR 701.15d).
-#[cold]
-#[inline(never)]
-fn add_static_goads<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    u: &Unit,
-    active: &Active,
-    p: &mut Pref,
-) {
-    let seats = active.static_goads(cx, u);
-    for (s, &n) in seats.iter().enumerate().take(SEATS) {
-        // Engine point (CR 701.15d): the wrong engine counts each static again.
-        let Some(held) = p.goads.get_mut(s) else {
-            continue;
-        };
-        let add = if gx_state::mutant::on("static-goad-counts-twice") {
-            n
-        } else {
-            u8::from(n > 0 && *held == 0)
-        };
-        *held = held.saturating_add(add);
-        p.total = p.total.saturating_add(add);
-    }
 }
 
 /// Adds a player-directed requirement for each live record of [`ATTACK_PLAYER`]
@@ -555,10 +448,14 @@ pub(super) fn pref<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         ..Pref::default()
     };
     if p.base != 0 {
-        collect_goads(cx, u, &mut p);
-        if active.goaded() {
-            add_static_goads(cx, u, active, &mut p);
-        }
+        let v = cx.d.view();
+        let g = checks::goads(
+            &cx.g.regions(),
+            (&v, cx.env.derive.prog),
+            (u.obj, u.controller),
+            active.goaded(),
+        );
+        (p.goads, p.total) = (g.seats, g.total);
     }
     if attack_player(cx, u) {
         collect_attack_players(cx, u.obj.to_u32(), &mut p);

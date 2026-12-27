@@ -1,0 +1,46 @@
+# Four seats. The ability of a real creature (Oracle id
+# 734a5186-caa6-4811-b6d7-91b7b32fc403) gives a target Treasure its controller controls to
+# another player, and its controller draws a card. The player is no target: the controller
+# says who it is as the ability resolves (CR 608.2d). The Treasure is a
+# real artifact (Oracle id 56f5ed8d-ef53-4766-9ef3-1e24a10e267b).
+scenario a-real-opponent-of-the-controllers-choice-gains-the-target
+cites 613.1b
+source cr-rule 613.1b
+seats 4
+format commander
+tag activate choice control multiplayer oracle
+def "Kind Noble" oracle 734a5186-caa6-4811-b6d7-91b7b32fc403
+def "Coin Chest" oracle 56f5ed8d-ef53-4766-9ef3-1e24a10e267b
+
+[setup]
+card p1 battlefield "Kind Noble" as @n
+card p1 battlefield "Coin Chest" as @c
+mana p1 {2}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @n target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose p2
+offered choose p3
+offered choose p4
+not-offered choose p1
+
+[actions]
+p1 choose p3
+
+[expect]
+controller @c p3
+controller @n p1
+count p1 hand 1

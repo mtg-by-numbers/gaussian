@@ -199,9 +199,12 @@ fn samples() -> Vec<Filter> {
         F::SingleTarget,
         F::OneSameTarget,
         F::Blocked,
+        F::Goaded,
         F::Designated(gx_ir::filter::Designation::Monstrous),
         F::PowerVsToughness(Cmp::Lt),
         F::HasAttached(Box::new(F::Subtype("Aura".into()))),
+        F::NthCast(Box::new(F::Any), 1),
+        F::Warped,
     ]
 }
 
@@ -221,7 +224,7 @@ fn listed(f: &Filter) {
         | F::AttackedThisTurn | F::DealtDamageThisTurn | F::AttachedTo(_) | F::Modified
         | F::Equipped | F::Enchanted | F::HasFamily(_) | F::AttackingPlayerOrWalker(_)
         | F::Named(_) | F::SharesNameWith(_) | F::CastFrom(_) | F::IsAttached | F::HadToAttack
-        | F::Blocked | F::Designated(_) | F::PowerVsToughness(_)
+        | F::Blocked | F::Goaded | F::Designated(_) | F::PowerVsToughness(_)
         | F::ActivatedThisTurn
         | F::BlockedBy(_)
         | F::BlockingObject(_)
@@ -234,6 +237,8 @@ fn listed(f: &Filter) {
         | F::SharesColourAmong(_)
         | F::AttachedToMatching(_)
         | F::HasTargetMatching(_)
+        | F::NthCast(..)
+        | F::Warped
         | F::ArrivedThisTurn(_)
         | F::StackAbility(_)
         | F::AbilityOf(_)
@@ -500,4 +505,76 @@ fn a_static_scope_refuses_the_combat_facts_the_walk_does_not_fill() {
         }
     }
     assert_eq!(scope(Filter::AttackingPlayer(Relation::You)), Ok(()));
+}
+
+/// CR 701.15b: "is goaded" is worked out for what a trigger's event names and nowhere else,
+/// so every other site refuses it by one name, a static's scope and a goad's own filter too.
+#[test]
+fn only_a_triggers_subject_is_asked_if_it_is_goaded() {
+    let st = Subtypes::default();
+    for row in SITES {
+        let got = compile_with(&Filter::Goaded, row.site, &st, row.fills).map(|f| f.reads_goaded());
+        let want = if row.fills == fills::TRIGGER {
+            Ok(true)
+        } else {
+            Err(gx_compile::filter::GOADED_SITE.to_owned())
+        };
+        assert_eq!(got, want, "{}", row.name);
+    }
+}
+
+/// CR 701.15b, 603.10a: an attacker and the source of combat damage are asked if they are
+/// goaded; an object that may have left the battlefield is not, for nothing keeps it.
+#[test]
+fn a_trigger_asks_only_a_creature_that_is_still_there_if_it_is_goaded() {
+    use gx_ir::ability::TriggerEvent;
+    use gx_ir::dmgtrig::{DamageEvent, Per, Recipients, Subject};
+    let row = |event: &TriggerEvent| {
+        let body = gx_ir::effect::Body::default();
+        gx_compile::layout::trigger_row(event, &body, &Subtypes::default())
+            .map(|r| r.filter.reads_goaded())
+    };
+    let damage = |combat_only| {
+        TriggerEvent::Damage(Box::new(DamageEvent {
+            sources: Filter::Goaded,
+            recipients: Recipients::Either,
+            combat_only,
+            subject: Subject::Source,
+            per: Per::SourceRecipient,
+        }))
+    };
+    let gone = Err("engine:goaded state of a gone object".to_owned());
+    assert_eq!(row(&TriggerEvent::Attacks(Filter::Goaded)), Ok(true));
+    assert_eq!(row(&damage(true)), Ok(true));
+    assert_eq!(row(&damage(false)), gone);
+    assert_eq!(row(&TriggerEvent::Leaves(Filter::Goaded)), gone);
+}
+
+/// CR 702.33d, 707.2: "kicked" reads the kicker from the face the object has, which a copy
+/// effect changes on a permanent, so it is asked of a spell only: a cast trigger's subject here.
+#[test]
+fn only_a_spell_is_asked_if_it_was_kicked() {
+    use gx_compile::filter::KICKED_SITE;
+    use gx_ir::ability::TriggerEvent;
+    use gx_ir::filter::Designation;
+    let (st, paid) = (Subtypes::default(), Filter::Designated(Designation::PaidOption));
+    for row in SITES.iter().filter(|r| r.fills != fills::TRIGGER) {
+        let got = compile_with(&paid, row.site, &st, row.fills);
+        assert_eq!(got.map(|_| ()), Err(KICKED_SITE.to_owned()), "{}", row.name);
+    }
+    let row = |event: &TriggerEvent| {
+        let body = gx_ir::effect::Body::default();
+        gx_compile::layout::trigger_row(event, &body, &st).map(|r| r.filter.reads_paid_option())
+    };
+    let cast = TriggerEvent::Cast {
+        players: gx_ir::filter::PlayerSet::One(gx_ir::filter::PlayerRef::You),
+        spells: paid.clone(),
+    };
+    assert_eq!(row(&cast), Ok(true));
+    for gone in [
+        TriggerEvent::Attacks(paid.clone()),
+        TriggerEvent::Leaves(paid.clone()),
+    ] {
+        assert_eq!(row(&gone), Err(KICKED_SITE.to_owned()));
+    }
 }

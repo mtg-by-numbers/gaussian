@@ -1,0 +1,66 @@
+# p1's creatures gain an ability that triggers on their combat damage and targets an
+# artifact or enchantment the defending player controls. The attacker with trample
+# damages p2 and is dealt lethal damage by its blockers at the same time, so it has left
+# the battlefield before the target is chosen: the defending player is still p2 (CR
+# 508.5).
+scenario a-real-combat-damage-trigger-keeps-its-defender-when-the-attacker-dies
+cites 508.5 603.3d
+source cr-rule 508.5
+seats 4
+format commander
+tag combat damage trigger target oracle multiplayer
+def "Storm Call" oracle bd4810a4-8f86-4d1c-82f1-cbcd7e9479d6
+def "Horned Boar" oracle 86ab4400-fbdd-4c18-a893-441286a9d7d0
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Signpost" oracle eaffdf95-8e20-408d-99fa-3adc9e19523d
+
+[setup]
+card p1 hand "Storm Call" as @call
+card p1 battlefield "Horned Boar" as @atk
+card p2 battlefield "Field Hound" as @w1
+card p2 battlefield "Field Hound" as @w2
+card p2 battlefield "Stand-in Signpost" as @idol2
+card p3 battlefield "Stand-in Signpost" as @idol3
+card p1 battlefield "Green Wood" as @g0
+card p1 battlefield "Green Wood" as @g1
+card p1 battlefield "Green Wood" as @g2
+card p1 battlefield "Green Wood" as @g3
+card p1 battlefield "Green Wood" as @g4
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @call pay @g0 pay @g1 pay @g2 pay @g3 pay @g4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @atk p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @w1 @atk
+p2 block @w2 @atk
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 2
+p1 choose 2
+
+[expect]
+zone @atk graveyard
+decision p1 choose
+offered target @idol2
+not-offered target @idol3

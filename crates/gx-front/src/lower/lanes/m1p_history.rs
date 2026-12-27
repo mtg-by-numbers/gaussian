@@ -47,9 +47,8 @@
 //! declared attacker is attacking, so testing at the event alone reads the
 //! declared total and never re-checks after an attacker leaves or is put onto
 //! the battlefield attacking later. Any other player, window, event or number
-//! refuses by shape, and [`exempt`] lifts `Condition::PlayerDid`,
-//! `ObjectWindow::ThisCombat` and `PlayerHistory::AttackedWithTotalPower` only
-//! when every `PlayerDid` (and `ThisCombat`) in the ability has this shape.
+//! refuses by shape; `Condition::PlayerDid`, `ObjectWindow::ThisCombat` and the
+//! two `PlayerHistory` kinds read here are in `lower::kinds::LOWERED`.
 
 use super::{Answer, Hooks};
 use crate::json::Value;
@@ -66,13 +65,12 @@ use gx_ir::value::{Cmp, Value as Num};
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
 pub const KINDS: &[&str] = &["HistoryMeasure::TotalAmount", "Condition::PlayerIsActive"];
 
-/// This lane's hooks: the zone-change history count as a number and the
-/// pack-tactics census exemption; `m1_l17::condition` calls
+/// This lane's hooks: the zone-change history count as a number;
+/// `m1_l17::condition` calls
 /// [`opponent_history`], `flow::condition` calls [`player_did`].
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
     number: Some(history),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -146,6 +144,13 @@ fn opponent_occ_event(h: &Value, t: &Value, b: i64) -> Result<Cond, Refusal> {
             _ => Err(shape("history event")),
         };
     }
+    if let Some(d) = ev.get("Discard") {
+        is(h, "window", "ThisTurn", "history window")?;
+        if !bound_player(at(d, "players"), b) {
+            return Err(shape("history recipient"));
+        }
+        return some_opponent(WatchEdge::Discarded, super::m1p_history_who::discarded(d)?, t);
+    }
     // CR 120.1, 120.8: "an opponent was dealt damage this turn"; damage is
     // never dealt in 0, so one occurrence is a total of at least 1.
     if ev.get("Damage").is_some() {
@@ -206,6 +211,12 @@ fn opponent_spell_cast(h: &Value, s: &Value, t: &Value, b: i64) -> Result<Cond, 
     if let Some(hist) = spell_history(spells) {
         return opponent_cmp(hist, t);
     }
+    some_opponent(WatchEdge::Cast, crate::lower::filter::filter(spells)?, t)
+}
+
+/// "An opponent did it this turn", with the test `t` of one or more: some opponent has one
+/// exactly when the opponents' sum has one. Any other number refuses by shape.
+pub(super) fn some_opponent(edge: WatchEdge, f: gx_ir::filter::Filter, t: &Value) -> Result<Cond, Refusal> {
     let op = comparison(at(args(t), "comparison"))?;
     match (op, number(at(args(t), "value"))?) {
         (gx_ir::value::Cmp::Ge, Num::Fixed(1)) | (gx_ir::value::Cmp::Gt, Num::Fixed(0)) => {}
@@ -213,8 +224,8 @@ fn opponent_spell_cast(h: &Value, s: &Value, t: &Value, b: i64) -> Result<Cond, 
     }
     let sum = Expr::WatchedBy {
         who: PlayerSet::Opponents(PlayerRef::You),
-        edge: WatchEdge::Cast,
-        filter: Box::new(crate::lower::filter::filter(spells)?),
+        edge,
+        filter: Box::new(f),
     };
     Ok(Cond::Compare(Num::Expr(Box::new(sum)), gx_ir::value::Cmp::Ge, Num::Fixed(1)))
 }
@@ -226,7 +237,8 @@ fn opponent_sacrifices(h: &Value, p: &Value, t: &Value, b: i64) -> Result<Cond, 
         return Err(shape("history recipient"));
     }
     if !any_object(at(p, "objects")) {
-        return Err(shape("history sacrifice filter"));
+        let f = crate::lower::filter::filter(at(p, "objects"))?;
+        return some_opponent(WatchEdge::Sacrificed, f, t);
     }
     opponent_cmp(History::Sacrifices, t)
 }
@@ -275,6 +287,9 @@ fn history(v: &Value) -> Answer<Num> {
     if let Some(d) = at(h, "event").get("Damage") {
         let e = super::m1p_history_who::damage_dealt(h, d);
         return Some(e.map(|e| Num::Expr(Box::new(e))));
+    }
+    if let Some(r) = super::m1p_history_who::counted(h) {
+        return Some(r.map(|e| Num::Expr(Box::new(e))));
     }
     if let Some(s) = at(h, "event").get("Spell") {
         if at(s, "event").str() == Some("Cast") {
@@ -406,15 +421,15 @@ pub fn activation(left: &Value, cmp: Cmp, v: i32) -> Answer<ActHistory> {
             measure.map(|op| {
                 (
                     PlayerSet::One(PlayerRef::You),
-                    life,
+                    Tally::Kept(life),
                     op,
                     if op == cmp { v } else { 1 },
                 )
             })
         } else {
             counted_event(h, p)?.and_then(|e| match e {
-                Expr::TurnHistory(who, hist) => Ok((who, hist, cmp, v)),
-                _ => Err(shape("history count")),
+                Expr::TurnHistory(who, hist) => Ok((who, Tally::Kept(hist), cmp, v)),
+                e => watch_of(e, cmp, v),
             })
         }
     } else {
@@ -435,14 +450,11 @@ fn activation_other(
     h: &Value,
     cmp: Cmp,
     v: i32,
-) -> Option<Result<(PlayerSet, History, Cmp, i32), Refusal>> {
+) -> Option<Result<(PlayerSet, Tally, Cmp, i32), Refusal>> {
     let as_turn = |res: Result<Expr, Refusal>, tag: &'static str| {
         res.and_then(|e| match e {
-            Expr::TurnHistory(who, hist) => Ok((who, hist, cmp, v)),
-            // #4400: an activation leg carries a fixed tally id, not a
-            // program watch (left for a later slice).
-            Expr::Watched { .. } => Err(shape("history watch activation")),
-            _ => Err(shape(tag)),
+            Expr::TurnHistory(who, hist) => Ok((who, Tally::Kept(hist), cmp, v)),
+            e => watch_of(e, cmp, v).map_err(|_| shape(tag)),
         })
     };
     if let Some(s) = at(h, "event").get("Spell") {
@@ -451,6 +463,9 @@ fn activation_other(
     }
     if let Some(res) = super::m1p_yard_history::left_graveyard(h) {
         return Some(as_turn(res, "history left graveyard"));
+    }
+    if let Some(r) = super::m1p_history_who::counted(h) {
+        return Some(as_turn(r, "history count"));
     }
     let z = at(h, "event").get("ZoneChange")?;
     Some(as_turn(zone_change(h, z), "history zone change"))
@@ -465,12 +480,30 @@ fn counted_event(h: &Value, p: &Value) -> Option<Result<Expr, Refusal>> {
     }
 }
 
+/// The watch `e` counts and whose count it is, for an activation or a static condition.
+fn watch_of(e: Expr, cmp: Cmp, v: i32) -> Result<(PlayerSet, Tally, Cmp, i32), Refusal> {
+    let (who, edge, filter) = match e {
+        Expr::Watched { edge, filter } => (PlayerSet::One(PlayerRef::You), edge, filter),
+        Expr::WatchedBy { who, edge, filter } => (who, edge, filter),
+        _ => return Err(shape("history count")),
+    };
+    Ok((who, Tally::Watch(edge, filter), cmp, v))
+}
+
+/// A tally of this turn: one the engine always keeps, or a watch of a kind of object.
+pub enum Tally {
+    /// A fixed tally.
+    Kept(History),
+    /// A watch of an event over the objects of a filter.
+    Watch(WatchEdge, Box<gx_ir::filter::Filter>),
+}
+
 /// The tally an activation condition reads ([`activation`]).
 pub struct ActHistory {
     /// Whose tally.
     pub who: PlayerSet,
     /// Which tally.
-    pub history: History,
+    pub history: Tally,
     /// How it compares with `n`.
     pub cmp: Cmp,
     /// The constant.
@@ -545,7 +578,7 @@ fn sacrifices(h: &Value, p: &Value, allow_toggle: bool) -> Result<Expr, Refusal>
     is(h, "window", "ThisTurn", "history window")?;
     is(p, "event", "Sacrifices", "history event")?;
     if !any_object(at(p, "objects")) {
-        return Err(shape("history sacrifice filter"));
+        return super::m1p_history_who::sacrificed(h, p);
     }
     let who = history_players(at(p, "players"))?;
     // Wrong compile (CR 701.21a, 500.4): reads every seat's sacrifices instead
@@ -624,7 +657,19 @@ fn zone_change(h: &Value, z: &Value) -> Result<Expr, Refusal> {
         (None, Some("Battlefield")) if at(z, "from").is_null() && creature_yours(o) => Ok(
             Expr::TurnHistory(PlayerSet::One(PlayerRef::You), History::CreatureEntered),
         ),
+        // CR 404.1: "creatures put into your graveyard from the battlefield", the owner's tally.
+        (Some("Battlefield"), Some("Graveyard"))
+            if super::m1p_history_who::owned(o).is_some_and(|(who, f)| {
+                who == PlayerSet::One(PlayerRef::You)
+                    && f == gx_ir::filter::Filter::Type(gx_ir::filter::CardType::Creature)
+            }) =>
+        {
+            Ok(Expr::TurnHistory(PlayerSet::One(PlayerRef::You), History::CreaturesDied))
+        }
         (Some("Battlefield"), Some("Graveyard")) => watched_by(WatchEdge::Died, o),
+        (None, Some("Graveyard")) if at(z, "from").is_null() => {
+            super::m1p_history_who::put_into_graveyard(o)
+        }
         (None, Some("Battlefield")) if at(z, "from").is_null() => {
             watched_by(WatchEdge::Entered, o)
         }
@@ -731,51 +776,6 @@ fn attacked_total_power(a: &Value, raw: &Value) -> Result<Cond, Refusal> {
     } else {
         Ok(Cond::OnEvent(Box::new(cond)))
     }
-}
-
-/// Counts in `v`: `[PlayerDid nodes, matching AttackedWithTotalPower nodes,
-/// ThisCombat window strings]`.
-fn tally_player_did(v: &Value, n: &mut [u32; 3]) {
-    if v.str() == Some("ThisCombat") {
-        n[2] += 1;
-        return;
-    }
-    if let Some(items) = v.arr() {
-        items.iter().for_each(|x| tally_player_did(x, n));
-        return;
-    }
-    let Some(members) = v.obj() else {
-        return;
-    };
-    if kind(v) == Some("PlayerDid") {
-        n[0] += 1;
-        if matches!(player_did(args(v)), Some(Ok(_))) {
-            n[1] += 1;
-        }
-    }
-    for (_, x) in members {
-        tally_player_did(x, n);
-    }
-}
-
-/// Exempts `Condition::PlayerDid`, `ObjectWindow::ThisCombat` and
-/// `PlayerHistory::AttackedWithTotalPower` inside ability `a` only when every
-/// `PlayerDid` in `a` (and every `ThisCombat` for the window kind) is the
-/// exact shape [`player_did`] lowers.
-fn exempt(a: &Value, k: &str) -> bool {
-    if !matches!(
-        k,
-        "Condition::PlayerDid"
-            | "ObjectWindow::ThisCombat"
-            | "ObjectWindow::ThisTurn"
-            | "PlayerHistory::AttackedWithTotalPower"
-            | "PlayerHistory::ActivatedGraveyardAbility"
-    ) {
-        return false;
-    }
-    let mut n = [0; 3];
-    tally_player_did(a, &mut n);
-    n[0] > 0 && n[0] == n[1] && (k != "ObjectWindow::ThisCombat" || n[2] == n[1])
 }
 
 fn raw<'a>(v: &'a Value, k: &str) -> Option<&'a Value> {

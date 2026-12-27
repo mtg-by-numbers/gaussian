@@ -24,6 +24,7 @@ files! {
     chars_summary = "chars_summary.rs",
     combat_folds = "combat_folds.rs",
     damaged_count = "damaged_count.rs",
+    defending_seat = "defending_seat.rs",
     emit_atomic = "emit_atomic.rs",
     emit_control = "emit_control.rs",
     emit_control_path = "emit_control_path.rs",

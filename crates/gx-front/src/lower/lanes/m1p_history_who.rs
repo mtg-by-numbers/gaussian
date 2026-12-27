@@ -9,20 +9,29 @@
 //! says nothing more and is left out; an owner of one player, a name, a
 //! power, a state or another controller refuses by shape.
 //!
+//! The other watches of an event of the turn are here too ([`counted`], [`sacrificed`],
+//! [`put_into_graveyard`]), and the controller's nth spell of a kind in a turn
+//! ([`Filter::NthCast`], CR 601.2i): the compile path reads it where a spell's cost is set.
+//!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md).
 
-use super::Hooks;
+use super::m1p_history::{any_object, history_players, is};
+use super::{Answer, Hooks};
 use crate::json::Value;
+use crate::lower::filter::{filter, player_set};
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::arith::{Expr, History, WatchEdge};
 use gx_ir::filter::{Filter, PlayerRef, PlayerSet};
 use gx_ir::value::Value as Num;
 
-/// The parser kinds this lane lowers: none of its own (`m1p_history` calls it).
+/// The parser kinds this lane lowers: none of its own (`kinds::LOWERED` lists them).
 pub const KINDS: &[&str] = &[];
 
-/// This lane has no hooks.
-pub const HOOKS: Hooks = Hooks::NONE;
+/// This lane's hook: the filters of how or as which a spell was cast.
+pub const HOOKS: Hooks = Hooks {
+    filter: Some(cast_as),
+    ..Hooks::NONE
+};
 
 /// `v` is `ControlledBy` of the set `who` of the ability's controller.
 fn control(v: &Value, who: &str) -> bool {
@@ -227,4 +236,113 @@ pub(super) fn damage_dealt(h: &Value, d: &Value) -> Result<Expr, Refusal> {
 
 fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
+}
+
+// fam-records
+
+/// The number of the events of the turn's history `h` that a watch counts, or `None` for an event
+/// another lane reads.
+pub(super) fn counted(h: &Value) -> Answer<Expr> {
+    if let Some(o) = at(h, "event").get("Object") {
+        // A permanent of any kind, and one that a player controlled, keep their fixed tallies.
+        let of = at(o, "objects");
+        let parts = if kind(of) == Some("AllOf") { args(of).arr()? } else { std::slice::from_ref(of) };
+        let kept = any_object(of) || parts.iter().any(|p| kind(p) == Some("ControlledBy"));
+        let left = at(o, "event").str() == Some("LeavesBattlefield") && !kept;
+        return left.then(|| left_battlefield(h, of));
+    }
+    let d = at(h, "event").get("Discard")?;
+    Some(discarded(d).and_then(|f| count(h, WatchEdge::Discarded, at(d, "players"), f)))
+}
+
+/// The permanents of the kind `o` that left the battlefield this turn, whoever controlled them
+/// (CR 603.6c).
+fn left_battlefield(h: &Value, o: &Value) -> Result<Expr, Refusal> {
+    is(h, "measure", "Occurrences", "history measure")?;
+    is(h, "window", "ThisTurn", "history window")?;
+    let (edge, filter) = (WatchEdge::LeftBattlefield, Box::new(filter(o)?));
+    Ok(Expr::WatchedBy { who: PlayerSet::All, edge, filter })
+}
+
+/// The permanents of one kind that the players of the event `p` sacrificed this turn (CR 701.21a).
+pub(super) fn sacrificed(h: &Value, p: &Value) -> Result<Expr, Refusal> {
+    count(h, WatchEdge::Sacrificed, at(p, "players"), filter(at(p, "objects"))?)
+}
+
+/// The players whose cards the objects `o` are ("owned by you", "owned by any player") and the
+/// kind of card, or `None` without one owner clause or with an object this lane does not lower.
+pub(super) fn owned(o: &Value) -> Option<(PlayerSet, Filter)> {
+    let parts: &[Value] = match kind(o) {
+        Some("AllOf") => args(o).arr()?,
+        _ => std::slice::from_ref(o),
+    };
+    let (own, rest): (Vec<_>, Vec<_>) = parts.iter().partition(|p| kind(p) == Some("OwnedBy"));
+    let [who] = own.as_slice() else { return None };
+    let who = history_players(args(who)).ok()?;
+    let mut fs = Vec::with_capacity(rest.len());
+    for p in rest {
+        fs.push(filter(p).ok()?);
+    }
+    Some((who, match fs.len() {
+        0 => Filter::Any,
+        1 => fs.remove(0),
+        _ => Filter::AllOf(fs),
+    }))
+}
+
+/// This turn's count of the cards `o` put into their owners' graveyards from anywhere (CR 404.1).
+pub(super) fn put_into_graveyard(o: &Value) -> Result<Expr, Refusal> {
+    let (who, filter) = owned(o).ok_or_else(|| shape("history zone change"))?;
+    let (edge, filter) = (WatchEdge::PutIntoGraveyard, Box::new(filter));
+    Ok(match who {
+        PlayerSet::One(PlayerRef::You) => Expr::Watched { edge, filter },
+        who => Expr::WatchedBy { who, edge, filter },
+    })
+}
+
+/// The kind of card a discard event `d` names, one event a card (CR 701.9a). One that is only a
+/// cycling, or that counts the players' discards and not the cards, refuses.
+pub(super) fn discarded(d: &Value) -> Result<Filter, Refusal> {
+    is(d, "grouping", "Card", "history discard")?;
+    is(d, "kind", "Any", "history discard")?;
+    if matches!(at(d, "source_only"), Value::Bool(true)) {
+        return Err(shape("history discard"));
+    }
+    filter(at(d, "cards"))
+}
+
+/// This turn's count of the events of `edge` that `f` passes, for the players `who`.
+fn count(h: &Value, edge: WatchEdge, who: &Value, f: Filter) -> Result<Expr, Refusal> {
+    is(h, "measure", "Occurrences", "history measure")?;
+    is(h, "window", "ThisTurn", "history window")?;
+    let filter = Box::new(f);
+    Ok(match history_players(who)? {
+        PlayerSet::One(PlayerRef::You) => Expr::Watched { edge, filter },
+        who => Expr::WatchedBy { who, edge, filter },
+    })
+}
+
+/// One `NthCast` filter, or a spell cast for its warp cost (CR 702.185a); `None` for every other.
+fn cast_as(v: &Value) -> Answer<Filter> {
+    if kind(v) == Some("State") && args(v).str() == Some("Warped") {
+        return Some(Ok(Filter::Warped));
+    }
+    (kind(v) == Some("NthCast")).then(|| nth_of(args(v)))
+}
+
+fn nth_of(a: &Value) -> Result<Filter, Refusal> {
+    let at = |k: &str| at(a, k);
+    if at("scope").str() != Some("Turn") {
+        return Err(shape("nth spell cast scope"));
+    }
+    if player_set(at("by"))? != PlayerSet::One(PlayerRef::You) {
+        return Err(shape("nth spell cast of another player"));
+    }
+    let n = (kind(at("ordinal")) == Some("Constant"))
+        .then(|| args(at("ordinal")).int())
+        .flatten()
+        .and_then(|n| u8::try_from(n).ok())
+        .filter(|&n| n > 0)
+        .ok_or_else(|| shape("nth spell cast number"))?;
+    Ok(Filter::NthCast(Box::new(filter(at("spells"))?), n))
 }

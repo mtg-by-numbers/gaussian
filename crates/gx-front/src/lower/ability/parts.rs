@@ -52,6 +52,10 @@ pub fn effects_of(op: &Value) -> Result<Vec<Effect>, Refusal> {
             unions::tokens_for_each(args(op))
         }
         Some("CreateTokens") => super::super::tokens::effects(args(op)),
+        // Written by `players::took` only: the looped player is kept for a later loop.
+        Some("KeepPlayer") => {
+            super::super::filter::player_ref(args(op)).map(|p| vec![Effect::KeepPlayer(p)])
+        }
         Some("DealDamage") if !empty(args(op).get("additional")) => deal_damage_parts(args(op)),
         Some("Keyword") => super::super::tokens::keyword_actions(args(op)),
         // "Whenever A or B this turn": one delayed trigger for each (CR 603.2c, 603.7c).

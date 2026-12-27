@@ -1,8 +1,8 @@
 // group: EngWatchRecords + SCOPED + POINTS + HOMES
 //! `gx-scenario::run::engine::mutant::eng_watch_records`: the engine points of the watched
 //! filters that count what happened this turn (`gx_prog::spell::tally::edge`), one-line wrong
-//! branches behind `gx_state::mutant::on("name")` in `gx-core::act::tally`. Compiled in a debug
-//! build only.
+//! branches behind `gx_state::mutant::on("name")` in `gx-core::act::tally` and in the readers of
+//! those counts. Compiled in a debug build only.
 
 group! {
     EngWatchRecords;
@@ -11,12 +11,43 @@ group! {
     CastWatchCountsAnySpell,
     /// A watch of casts counts no spell (CR 601.2i).
     CastWatchCountsNothing,
+    /// What an opponent who left did this turn is not found (CR 800.4i).
+    WatchForgetsAPlayerWhoLeft,
+    /// A cost change of the nth spell of a turn changes every spell of the kind (CR 601.2f).
+    NthSpellCostChangesEverySpell,
+    /// A watch of a card or a permanent that moved counts none (CR 701.9a).
+    MoveWatchCountsNothing,
+    /// A watch of a card or a permanent that moved counts it for the active player.
+    MoveWatchCountsForTheActivePlayer,
+    /// A watch of sacrifices counts for the permanent's owner, not its controller (CR 701.21a).
+    SacrificeWatchReadsOwner,
+    /// A watch of cards put into a graveyard counts only those from the battlefield (CR 404.1).
+    GraveyardWatchReadsDeathsOnly,
+    /// A watch of cards put into a graveyard counts a token (CR 111.7).
+    GraveyardWatchCountsTokens,
+    /// A watch of the permanents that left the battlefield counts one of any kind (CR 608.2h).
+    LeftWatchCountsAnyPermanent,
+    /// No spell counts as cast for its warp cost (CR 702.185a).
+    CastWatchMissesWarp,
+    /// A phased-out permanent that leaves the game with its owner left the battlefield
+    /// (CR 702.26k).
+    PhasedOutLeaverCounted,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::CastWatchCountsAnySpell, "cast-watch-counts-any-spell"),
     (M::CastWatchCountsNothing, "cast-watch-counts-nothing"),
+    (M::WatchForgetsAPlayerWhoLeft, "watch-forgets-a-player-who-left"),
+    (M::NthSpellCostChangesEverySpell, "nth-spell-cost-changes-every-spell"),
+    (M::MoveWatchCountsNothing, "move-watch-counts-nothing"),
+    (M::MoveWatchCountsForTheActivePlayer, "move-watch-counts-for-the-active-player"),
+    (M::SacrificeWatchReadsOwner, "sacrifice-watch-reads-owner"),
+    (M::GraveyardWatchReadsDeathsOnly, "graveyard-watch-reads-deaths-only"),
+    (M::GraveyardWatchCountsTokens, "graveyard-watch-counts-tokens"),
+    (M::LeftWatchCountsAnyPermanent, "left-watch-counts-any-permanent"),
+    (M::CastWatchMissesWarp, "cast-watch-misses-warp"),
+    (M::PhasedOutLeaverCounted, "phased-out-leaver-counted"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -47,10 +78,103 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-search-needs-two-named-spells-cast-this-turn",
         ],
     ),
+    (
+        M::WatchForgetsAPlayerWhoLeft,
+        &["800.4i"],
+        &[
+            "a-real-arrival-looks-after-a-player-who-cast-the-spell-left",
+            "a-real-spell-costs-less-after-the-opponent-who-cast-two-spells-left",
+            "a-real-activation-looks-for-damage-to-an-opponent-who-left",
+            "a-real-arrival-looks-for-life-lost-by-an-opponent-who-left",
+            "a-real-bloodthirst-creature-looks-for-damage-to-an-opponent-who-left",
+            "a-real-creature-enters-with-a-counter-for-an-opponent-who-lost-life-and-left",
+            "a-real-end-step-finds-three-life-lost-by-an-opponent-who-left",
+            "a-real-end-step-looks-for-life-lost-by-an-opponent-who-left",
+            "a-real-grant-to-an-entering-creature-looks-for-an-opponent-who-left",
+            "a-real-spell-may-be-cast-for-spectacle-after-the-opponent-who-lost-life-left",
+        ],
+    ),
+    (
+        M::NthSpellCostChangesEverySpell,
+        &["601.2f"],
+        &[
+            "a-real-first-creature-spell-each-turn-costs-less-and-the-second-does-not",
+            "a-real-second-spell-each-turn-counts-the-one-cast-before-the-source",
+        ],
+    ),
+    (
+        M::MoveWatchCountsNothing,
+        &["608.2h"],
+        &[
+            "a-real-end-step-counts-a-card-discarded-before-the-source-arrived",
+            "a-real-draw-counts-the-cards-the-target-discarded-this-turn",
+        ],
+    ),
+    (
+        M::MoveWatchCountsForTheActivePlayer,
+        &["608.2h"],
+        &[
+            "a-real-end-step-does-not-count-a-card-another-player-discarded",
+            "a-real-draw-counts-the-cards-the-target-discarded-this-turn",
+        ],
+    ),
+    (
+        M::SacrificeWatchReadsOwner,
+        &["608.2h"],
+        &[
+            "a-real-spell-costs-less-after-its-caster-sacrificed-a-borrowed-artifact",
+        ],
+    ),
+    (
+        M::GraveyardWatchReadsDeathsOnly,
+        &["608.2h"],
+        &[
+            "a-real-spell-costs-less-after-its-caster-discarded-a-creature-card",
+        ],
+    ),
+    (
+        M::GraveyardWatchCountsTokens,
+        &["608.2h"],
+        &[
+            "a-real-spell-costs-less-only-for-a-creature-card-in-its-casters-graveyard",
+        ],
+    ),
+    (
+        M::LeftWatchCountsAnyPermanent,
+        &["608.2h"],
+        &[
+            "a-real-end-step-does-not-look-for-a-land-that-left",
+        ],
+    ),
+    (
+        M::CastWatchMissesWarp,
+        &["702.185c"],
+        &[
+            "a-real-end-step-counts-a-warped-spell",
+        ],
+    ),
+    (
+        M::PhasedOutLeaverCounted,
+        &["702.26k"],
+        &[
+            "a-real-spell-does-not-count-a-phased-out-permanent-that-left-with-its-owner",
+            "a-real-revolt-spell-does-not-count-a-phased-out-permanent-that-left-with-its-owner",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::CastWatchCountsAnySpell, "gx-core::act::tally"),
     (M::CastWatchCountsNothing, "gx-core::act::tally"),
+    (M::WatchForgetsAPlayerWhoLeft, "gx-core::exec::tally"),
+    (M::NthSpellCostChangesEverySpell, "gx-core::control::cast::costmods"),
+    (M::MoveWatchCountsNothing, "gx-core::act::tally::moved"),
+    (M::MoveWatchCountsForTheActivePlayer, "gx-core::act::tally::moved"),
+    (M::SacrificeWatchReadsOwner, "gx-core::act::tally::moved"),
+    (M::GraveyardWatchReadsDeathsOnly, "gx-core::act::tally::moved"),
+    (M::GraveyardWatchCountsTokens, "gx-core::act::tally::moved"),
+    (M::LeftWatchCountsAnyPermanent, "gx-core::act::tally::moved"),
+    (M::CastWatchMissesWarp, "gx-core::act::tally::cast"),
+    (M::PhasedOutLeaverCounted, "gx-core::act::tally"),
 ];

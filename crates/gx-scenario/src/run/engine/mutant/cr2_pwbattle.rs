@@ -215,34 +215,31 @@ impl Hooks for M {
     }
 }
 
-/// Clears the protector of every battle an attacker is attacking, after the
-/// attack is declared: the battle's controller becomes its defending player,
-/// so the protector is not offered to block for it (CR 310.9d broken).
+/// Makes the controller of every attacked battle the defending player of its attackers (the seat
+/// their rows keep, CR 508.5), so the protector is not offered to block for it (CR 310.9d broken).
 fn protector_cannot_block<G: Layout>(g: &mut Game<G>) -> Result<(), Refusal> {
-    use gx_state::event::designation;
     use gx_state::event::emit::{combat_role, protector_of};
     let bf = zone::battlefield(g.n());
-    let targets: Vec<u32> = g
-        .g
-        .regions()
-        .combatants
-        .iter()
+    let r = g.g.regions();
+    let wrong: Vec<Event> = (r.combatants.iter())
         .filter(|c| c.obj != 0 && c.flags & combat_role::MASK == combat_role::ATTACKER)
-        .map(|c| c.target)
-        .filter(|&t| t >= gx_core::exec::SEAT_LIMIT)
+        .filter(|c| c.target >= gx_core::exec::SEAT_LIMIT)
+        .filter_map(|c| {
+            let o = ObjRef::from_u32(c.target);
+            let sl = r.slots.get(usize::from(o.slot))?;
+            let battle = sl.zone == bf
+                && sl.incarnation == o.incarnation
+                && protector_of(sl.cmdr).is_some();
+            let to = sl.controller() + 1;
+            (battle && c.defending != to).then(|| {
+                Event::new(EventKind::ReselectAttack, 0)
+                    .with_a(c.obj)
+                    .with_b(c.target)
+                    .with_c(u32::from(to))
+            })
+        })
         .collect();
-    for t in targets {
-        let o = ObjRef::from_u32(t);
-        let si = usize::from(o.slot);
-        let Some(sl) = g.g.regions().slots.get(si) else {
-            continue;
-        };
-        if sl.zone != bf || sl.incarnation != o.incarnation || protector_of(sl.cmdr).is_none() {
-            continue;
-        }
-        let ev = Event::new(EventKind::Undesignate, 0)
-            .with_a(t)
-            .with_c(u32::from(designation::PROTECTOR));
+    for ev in wrong {
         g.emit(ev)?;
     }
     Ok(())

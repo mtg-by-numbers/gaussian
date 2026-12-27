@@ -107,6 +107,7 @@ pub(in super::super) fn blocker<J: Journal, L: FullLog + ?Sized, G: GameStore, C
                     slot,
                     row: i,
                     walker: false,
+                    as_unblocked: false,
                     blocker: true,
                     lo,
                     hi,

@@ -101,10 +101,11 @@ fn attacked_now<G: GameStore>(g: &mut G, seat: u8) -> bool {
     // Wrong on purpose under a mutant: only the attackers still on the
     // battlefield are asked.
     if gx_state::mutant::on("cast-when-attacked-permanents-only") {
-        return r
-            .facts
-            .iter()
-            .any(|&w| facts::get(w, facts::ATTACKED_SEAT) == u64::from(seat) + 1);
+        // On the stack the field means another thing: an ability's defending player.
+        let stack = gx_state::zone::stack(r.n);
+        return r.facts.iter().zip(r.slots.iter()).any(|(&w, s)| {
+            s.zone != stack && facts::get(w, facts::ATTACKED_SEAT) == u64::from(seat) + 1
+        });
     }
     // Wrong on purpose under a mutant: the step of the declaration is not asked.
     let step = (!any_step).then_some(r.turn_plan.step_no);

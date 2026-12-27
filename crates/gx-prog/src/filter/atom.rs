@@ -310,6 +310,9 @@ pub const BLOCKING_EVENT_OBJECT: u8 = 62;
 pub const STACK_FACT: u8 = 63;
 /// The candidate's power less its toughness, compared with `value` (CR 208.1).
 pub const POWER_OVER_TOUGHNESS: u8 = 64;
+/// The candidate is goaded (`EQ`) or not (`NE`), by any player (CR 701.15b, 701.15c):
+/// [`defender::GOADED`](super::defender::GOADED).
+pub const GOADED: u8 = 65;
 
 /// Candidate shares a colour with earlier target `value` (`value < MAX_TARGET_REFS`;
 /// CR 105.2, 115.3): `EQ` only. Reads the candidate's five colour bits against
@@ -475,6 +478,8 @@ pub const ROWS: &[Row] = &[
     // CR 113.7, 113.7a: the characteristics of an ability's source.
     row!(STACK_FACT, needs: n::DEFENDER, parts: p::STACK_FACT, chars: cf::CHARS_TYPES | cf::CHARS_COLORS | cf::CHARS_SUBTYPES, own: f::STACK | f::ZONE),
     row!(POWER_OVER_TOUGHNESS, chars: cf::CHARS_PT),
+    // CR 701.15b: worked out from the effect records and the statics that goad.
+    row!(GOADED, needs: n::DEFENDER, parts: p::COMBAT, own: f::COMBAT),
 ];
 
 /// The row of `kind`, at place `kind - 1` (`tests/id_registry.rs` keeps the kinds without a
@@ -503,10 +508,11 @@ pub mod fact {
     pub const SADDLED: i16 = 13;
     /// Entered the battlefield this turn (CR 400.7, 403.4).
     pub const ENTERED: i16 = 16;
-    /// Reserved: the spell, or the permanent it became, was kicked (CR 702.33d). No filter
-    /// asks it and nothing fills it: the option bits of a slot do not say whether what was
-    /// paid was a kicker. A fact that is not stored takes a number from 21 to 23.
-    pub const KICKED: i16 = 23;
+    /// The spell, or the permanent it became, was cast with an optional additional cost paid
+    /// (CR 601.2b): no bit of the facts word but the option bits of the slot. Kicker and eight
+    /// other options share them, so "was kicked" asks [`family::KICKER`](super::family::KICKER)
+    /// too. A fact that is not stored takes a number from 21 to 23.
+    pub const PAID_OPTION: i16 = 23;
 }
 
 /// Bits of [`Candidate::worn`](super::Candidate::worn) for an object on the stack.
@@ -523,6 +529,9 @@ pub mod stack_fact {
     pub const AIMS_AT_YOU: u8 = 1 << 4;
     /// A player who is not the filter's "you" is a target of the object.
     pub const AIMS_AT_OTHER: u8 = 1 << 3;
+    /// The spell was cast for its warp cost (CR 702.185a), filled as it becomes cast. The bit is
+    /// `worn::MODIFIED`'s, which no filter asks of a spell that becomes cast.
+    pub const WARPED: u8 = 1 << 2;
     /// The object has one target (CR 115.9a). The bit is `worn::ENCHANTED`'s, which no
     /// object on the stack has.
     pub const SINGLE: u8 = 1 << 1;
@@ -622,6 +631,8 @@ pub mod family {
     pub const HAS_X: u8 = 32;
     /// An Adventurer card (CR 716.1).
     pub const ADVENTURE: u8 = 64;
+    /// Kicker or multikicker (CR 702.33a, 702.33c): the face's keyword.
+    pub const KICKER: u8 = 128;
 }
 
 /// Bits of [`Candidate::blocked_by`](super::Candidate::blocked_by) (CR 509.1h, 509.2, 608.2h).

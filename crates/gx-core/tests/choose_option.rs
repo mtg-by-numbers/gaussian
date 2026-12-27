@@ -479,13 +479,6 @@ fn choose_card_type_reveal_splits_hand_and_graveyard() {
         r#"{"kind":"Effect","args":{"result":1,"operation":{"kind":"Move","args":{"destination":{"OwnersHand":{"counters":[],"states":[]}},"objects":{"kind":"Matching","args":{"filter":{"kind":"Chosen","args":"CardType"},"objects":{"kind":"InZone","args":{"objects":{"kind":"Observed","args":0},"zone":"Library"}}}},"qualifiers":[]}}}},"#,
         r#"{"kind":"Effect","args":{"result":4294967294,"operation":{"kind":"Move","args":{"destination":{"OwnersGraveyard":{"counters":[],"states":[]}},"objects":{"kind":"InZone","args":{"objects":{"kind":"Difference","args":{"excluding":{"kind":"Union","args":[{"kind":"Transition","args":{"phase":"Before","result":1}}]},"objects":{"kind":"Observed","args":0}}},"zone":"Library"}},"qualifiers":[]}}}}]}}}"#,
     ).as_bytes()).expect("json parses");
-    for k in [
-        "ValueKind::CardType",
-        "Operand::Vocabulary[CardType/Creature]",
-        "Operand::Vocabulary[CardType/Land]",
-    ] {
-        assert!(gx_front::lower::lanes::exempt(&raw, k), "exempts {k}");
-    }
     let card = gx_ir::card::Card {
         types: vec![gx_ir::filter::CardType::Sorcery],
         cost: Some(gx_ir::cost::ManaCost::default()),

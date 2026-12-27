@@ -184,11 +184,12 @@ pub(super) fn scope(
         return Ok(parts);
     };
     // CR 611.2c: only a change of the rules reads its objects live.
-    // `Kind::BlockRequire` is served live via `effect_block` on `ce_scope::NONE`.
+    // These two kinds are served live via `effect_block` on `ce_scope::NONE`.
+    use gx_prog::combat::Kind;
     let bad_block = parts.iter().any(|p| {
         p.block
             .as_deref()
-            .is_some_and(|c| c.kind != gx_prog::combat::Kind::BlockRequire)
+            .is_some_and(|c| !matches!(c.kind, Kind::BlockRequire | Kind::AssignAsUnblocked))
     });
     if !x.changes.iter().all(|c| matches!(c, Change::Rule(_))) || bad_block {
         return Err("engine:live effect changes".to_owned());

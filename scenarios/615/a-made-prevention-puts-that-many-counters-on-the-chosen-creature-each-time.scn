@@ -1,0 +1,46 @@
+# p1's creature (Oracle id c01d6fde-1bd2-4412-932a-9bc97d4e5aef) enters and p1 chooses @bear: this
+# turn each damage to @bear is prevented and that many +1/+1 counters are put on it (CR 615.5),
+# also once the creature that made the effect has left (CR 611.2b). Another creature is not covered.
+scenario a-made-prevention-puts-that-many-counters-on-the-chosen-creature-each-time
+cites 615.5
+source cr-rule 615.5
+seats 4
+format duel
+tag replace damage oracle etb counters
+def "Twin Guard" oracle c01d6fde-1bd2-4412-932a-9bc97d4e5aef
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Twin Guard" as @guard
+card p1 battlefield "Moss Bear" as @bear
+card p1 battlefield "Moss Bear" as @side
+card p2 battlefield "Moss Bear" as @foe
+mana p1 {2}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @guard
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 op DEAL_DAMAGE @foe @bear 2
+p2 op DEAL_DAMAGE @foe @guard 1
+p1 pass
+p2 pass
+p2 op DEAL_DAMAGE @foe @bear 1
+p2 op DEAL_DAMAGE @foe @side 1
+
+[expect]
+zone @guard graveyard
+counter @bear +1/+1 3
+damage @bear 0
+damage @side 1

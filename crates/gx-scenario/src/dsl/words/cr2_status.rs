@@ -89,6 +89,9 @@ pub struct Cr2StatusWords {
     /// `enters-choose-word`: as it enters, its controller chooses between two
     /// words with no rules meaning (CR 614.12b, 607.2f).
     pub enters_choose_word: bool,
+    /// `enters-choose-player`, `enters-choose-opponent`: as it enters, its controller chooses
+    /// a player, or an opponent (CR 614.1c, 614.12, 102.3): `Some(opponent)`.
+    pub enters_choose_player: Option<bool>,
     /// `anchored N`: the trigger the word opens (the def's next `triggered`)
     /// is anchored to word `N`, so it functions only while its source chose
     /// that word (CR 607.2m, 614.12b). `(trigger index, word)`.
@@ -137,6 +140,17 @@ fn transforms_choose_colour(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem
 
 fn enters_choose_word(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     d.cr2_status.enters_choose_word = true;
+    Ok(())
+}
+
+/// `enters-choose-player` and `enters-choose-opponent` (CR 614.12, 102.3).
+fn enters_choose_player(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_status.enters_choose_player = Some(false);
+    Ok(())
+}
+
+fn enters_choose_opponent(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_status.enters_choose_player = Some(true);
     Ok(())
 }
 
@@ -451,6 +465,16 @@ pub const WORDS: &[Word] = &[
         name: "enters-choose-word",
         parse: enters_choose_word,
         help: "enters-choose-word: as it enters, its controller chooses between two words with no rules meaning (CR 614.12b, 607.2f)",
+    },
+    Word {
+        name: "enters-choose-player",
+        parse: enters_choose_player,
+        help: "enters-choose-player: as it enters, its controller chooses a player (CR 614.1c, 614.12, 607.2)",
+    },
+    Word {
+        name: "enters-choose-opponent",
+        parse: enters_choose_opponent,
+        help: "enters-choose-opponent: as it enters, its controller chooses an opponent (CR 614.1c, 614.12, 102.3)",
     },
     Word {
         name: "anchored",

@@ -10,7 +10,7 @@ use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, Cause, ZoneClass, unpack_dest};
 use gx_view::chars;
 use gx_view::derive::View;
-use gx_view::repl_index::{filter, program, routine};
+use gx_view::repl_index::{NIL, filter, program, routine};
 
 use super::source as source_mod;
 use super::{damage_amount, entering, program_filter, qual, rider};
@@ -148,6 +148,19 @@ pub(super) fn you_of<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, e: &ReplEn
         return u8::try_from(e.source).ok();
     }
     controller_of(g, ch, e.source)
+}
+
+/// The player who carries out what entry `e` does (CR 109.5, 611.2): the controller an
+/// effect's shield row keeps, else [`you_of`].
+pub(super) fn doer_of<G: EmitStore + ?Sized>(
+    g: &mut G,
+    ch: &View<'_>,
+    e: &ReplEntry,
+) -> Option<u8> {
+    match g.regions().shields.get(usize::from(e.shield)) {
+        Some(sh) if e.shield != NIL => Some(sh.controller()),
+        _ => you_of(g, ch, e),
+    }
 }
 
 /// Whether a thing whose seat is `seat` (its own seat, or its controller)

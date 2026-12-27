@@ -324,8 +324,8 @@ fn battlefield_entry_grant_fixed_lowers() {
     );
 }
 
-/// Other battlefield replacements (two instructions, non-Enter event) keep their
-/// `ReplacementActive::Battlefield` and `Ability::Replacement` refusals, and
+/// Other battlefield replacements (two instructions, non-Enter event) keep the
+/// `Ability::Replacement` refusal, on the ability and on the whole face, and
 /// unsupported grant amounts refuse `shape:entry grant`.
 #[test]
 fn other_battlefield_replacements_keep_refusals() {
@@ -339,8 +339,8 @@ fn other_battlefield_replacements_keep_refusals() {
     );
     let two_err = lower::judge(&schema, &face_with(TWO_INSTRUCTIONS_REPLACEMENT)).unwrap_err();
     assert!(
-        two_err.contains(&"ReplacementActive::Battlefield".to_owned()),
-        "expected ReplacementActive::Battlefield, got {two_err:?}"
+        two_err.contains(&"Ability::Replacement".to_owned()),
+        "{two_err:?}"
     );
 
     let zc_ab = json::parse(ZONE_CHANGE_REPLACEMENT.as_bytes()).expect("json");
@@ -350,8 +350,8 @@ fn other_battlefield_replacements_keep_refusals() {
     );
     let zc_err = lower::judge(&schema, &face_with(ZONE_CHANGE_REPLACEMENT)).unwrap_err();
     assert!(
-        zc_err.contains(&"ReplacementActive::Battlefield".to_owned()),
-        "expected ReplacementActive::Battlefield, got {zc_err:?}"
+        zc_err.contains(&"Ability::Replacement".to_owned()),
+        "{zc_err:?}"
     );
 
     // Non-battlefield counted set refuses `shape:entry grant`.

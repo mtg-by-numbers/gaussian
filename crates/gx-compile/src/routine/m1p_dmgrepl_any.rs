@@ -30,7 +30,7 @@ type Parts<'a> = (
 );
 
 /// A damage row of qualifier `dk`, `flags` and `routine`, its codes still 0.
-fn template(dk: DamageClass, flags: u8, routine: u16) -> ReplDef {
+pub(crate) fn template(dk: DamageClass, flags: u8, routine: u16) -> ReplDef {
     ReplDef {
         kind: crate::replace::kind::DAMAGE_DEALT,
         zq: 0,
@@ -107,7 +107,10 @@ fn parts(r: &Repl) -> Result<Parts<'_>, Refusal> {
                     template(dk, 0, routine::code(routine::MULTIPLY, u16::from(n)))
                 }
                 DamageHow::PreventHalfUp => prevent(dk, routine::HALF_UP),
-                DamageHow::Plus(0) | DamageHow::Minus(0) => {
+                DamageHow::PreventAllBut(n) if n > 0 => {
+                    prevent(dk, routine::ALL_BUT | u16::from(n))
+                }
+                DamageHow::Plus(0) | DamageHow::Minus(0) | DamageHow::PreventAllBut(_) => {
                     return Err("engine:damage changed by 0".into());
                 }
                 DamageHow::Plus(n) => template(dk, 0, routine::code(routine::ADD, u16::from(n))),
@@ -176,7 +179,7 @@ pub(crate) fn row(
         parts(r)?
     };
     let source = source_code(sources, pf)?;
-    for affected in recipients(objects, players, pf)? {
+    for affected in recipients(objects, players, |f| pf.code(f))? {
         out.push(ReplDef {
             affected,
             source,
@@ -215,6 +218,7 @@ pub(crate) fn left_source(f: &Filter) -> Result<(), Refusal> {
         | Filter::Unblocked
         | Filter::HadToAttack
         | Filter::Blocked
+        | Filter::Goaded
         | Filter::Designated(_)
         | Filter::AttackingPlayer(_)
         | Filter::AttackingPlayerOrWalker(_)
@@ -263,11 +267,11 @@ fn one_row(rows: &[u16]) -> Option<u16> {
 }
 
 /// The affected codes of the recipients: one code for both kinds, else the
-/// objects' row or the players' row.
-fn recipients(
+/// objects' row or the players' row; `code` names an object filter.
+pub(crate) fn recipients(
     objects: Option<&Filter>,
     players: Option<&PlayerSet>,
-    pf: &mut ProgFilters<'_>,
+    mut code: impl FnMut(&Filter) -> Result<u16, Refusal>,
 ) -> Result<Vec<u16>, Refusal> {
     let none = Filter::Not(Box::new(Filter::Any));
     let objects = objects.filter(|o| **o != none);
@@ -278,9 +282,9 @@ fn recipients(
     if let Some(o) = objects {
         // "Any permanent" must not pass a seat, which `ANY` does.
         rows.push(if *o == Filter::Any {
-            pf.code(&Filter::Permanent)?
+            code(&Filter::Permanent)?
         } else {
-            pf.code(o)?
+            code(o)?
         });
     }
     if let Some(p) = players {

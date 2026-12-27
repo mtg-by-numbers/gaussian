@@ -1,0 +1,47 @@
+# Four seats. In the turn of the controller of a real enchantment (Oracle id 60733a3a) another
+# player discards a card (CR 701.9a) to a real spell (Oracle id cc929343): the count is the
+# discarder's (CR 608.2h), who gains 1 life for it, and the end step makes no token.
+scenario a-real-end-step-does-not-count-a-card-another-player-discarded
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag discard history turn trigger oracle multiplayer
+def "Tidal Mirage" oracle 60733a3a-dfc9-429a-af2d-f0ce9a58d533
+def "Grave Ploy" oracle cc929343-db65-43d5-9bf6-9f0bd77c2cd8
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Tidal Mirage"
+card p2 hand "Grave Ploy" as @p
+card p2 hand "Plain Bear" as @a
+mana p2 {1}{U}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @p
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose @a
+
+[expect]
+zone @a graveyard
+life p2 41
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 0

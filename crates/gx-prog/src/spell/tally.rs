@@ -160,6 +160,32 @@ pub const GATED: u64 = 1 << DESCENDED
 /// carry [`BIT_COUNT`] (a read without it is a compile error).
 pub const MASKS: u64 = 1 << OPPONENTS_ATTACKED;
 
+/// The tallies of the player: what they did, and the life they gained or lost and the damage they were
+/// dealt, a mask by id. The others count what happened to their objects.
+const OF_THE_PLAYER: u64 = 1 << LIFE_GAINED
+    | 1 << LIFE_LOST
+    | 1 << DAMAGE_TAKEN
+    | 1 << DRAWS
+    | 1 << CASTS
+    | 1 << NONCREATURE_SPELLS_CAST
+    | 1 << INSTANT_SORCERY_SPELLS_CAST
+    | 1 << SACRIFICES
+    | 1 << CRIMES
+    | 1 << TOKENS_CREATED
+    | 1 << OPPONENTS_ATTACKED
+    | 1 << CAST_FROM_YARD
+    | 1 << ACTIVATED_FROM_YARD
+    | 1 << LANDS_PLAYED
+    | 1 << CAST_MANA
+    | 1 << DILEMMAS
+    | 1 << ACTIVATIONS;
+
+/// Whether tally `id` (no watch, flags ignored) is still found after its player left the game, as this
+/// turn's history of the player is (CR 800.4i).
+pub const fn found_after_leaving(id: u16) -> bool {
+    OF_THE_PLAYER & (1 << ((id & 0xFF) as u32 % 64)) != 0
+}
+
 /// Whether a read of tally `id` is one the id allows: a mask of seats
 /// ([`MASKS`]) is read only with [`BIT_COUNT`], and no other id carries it.
 pub fn readable(id: u16) -> bool {
@@ -204,6 +230,11 @@ pub const fn watch_local(k: usize) -> u16 {
 
 /// The crossing a [`Watch`] counts.
 pub mod edge {
+    /// Whether an event of the edge is an action of the player it counts for (CR 800.4i).
+    pub const fn done_by_a_player(edge: u8) -> bool {
+        matches!(edge, ATTACKED | CREATED | CAST | DISCARDED | SACRIFICED)
+    }
+
     /// A permanent entering the battlefield (CR 603.6a): read after the batch.
     pub const ENTERED: u8 = 0;
     /// A permanent put into a graveyard from the battlefield (CR 700.4): read
@@ -222,6 +253,18 @@ pub mod edge {
     /// it has as it becomes cast (its X counted, CR 202.3e). A copy is not cast
     /// (CR 707.10), nor is a land played (CR 305.1).
     pub const CAST: u8 = 4;
+    /// A card discarded, for the player who discarded it (CR 701.9a), as it was in that player's
+    /// hand, wherever it went (CR 701.9c).
+    pub const DISCARDED: u8 = 5;
+    /// A permanent sacrificed (CR 701.21a), for the player who controlled it, as it last existed
+    /// on the battlefield, wherever it went (CR 614.6).
+    pub const SACRIFICED: u8 = 6;
+    /// A card put into a graveyard from anywhere (CR 404.1), for the graveyard's owner, as the
+    /// card is there: a token or a copy is no card (CR 111.7, 707.10).
+    pub const PUT_INTO_GRAVEYARD: u8 = 7;
+    /// A permanent that left the battlefield (CR 603.6c), for the player who controlled it, as it
+    /// last existed there, wherever it went.
+    pub const LEFT_BATTLEFIELD: u8 = 13;
 }
 
 /// One watched filter: the objects that cross `edge` under a seat's control
@@ -248,9 +291,9 @@ pub const BIT_COUNT: u16 = 0x1000;
 /// the turn's other combats.
 pub const THIS_COMBAT: u16 = 0x8000;
 /// A flag on a [`super::cond::TURN_HISTORY`] row's id: the row holds when
-/// some opponent of the controller still in the game has a tally that
-/// compares as the row says ("if an opponent lost life this turn", CR 102.2,
-/// 800.4a).
+/// some opponent of the controller has a tally that compares as the row says
+/// ("if an opponent lost life this turn", CR 102.2). One who left the game
+/// counts for their own history ([`found_after_leaving`], CR 800.4a, 800.4i).
 pub const ANY_OPPONENT: u16 = 0x400;
 /// A flag on a [`super::cond::TALLY_NTH`] row's id: the count holds only
 /// while the controller is the active player ("the first time during each of

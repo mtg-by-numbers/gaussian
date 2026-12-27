@@ -32,11 +32,9 @@ struct Book {
 }
 
 impl Book {
-    fn new() -> Self {
-        let text = format!(
-            "FOR_EACH_SEAT r1, #{}, #3\nLOSE_LIFE r1, #1\nNEXT #0\nRET",
-            seats::OPPONENTS
-        );
+    /// The spell whose loop over the players `set` does `body` for each, the player in r1.
+    fn new(set: u16, body: &str) -> Self {
+        let text = format!("FOR_EACH_SEAT r1, #{set}, #3\n{body}\nNEXT #0\nRET");
         let mut ops = [Op::ZERO; 6];
         let n = assemble(&text, &mut ops).unwrap() + 1;
         Self { ops, n }
@@ -94,12 +92,12 @@ struct World {
 
 impl World {
     /// Four seats, every deck all drains; the seats in `gone` have left.
-    fn new(gone: u8) -> Self {
+    fn new(gone: u8, book: Book) -> Self {
         let mut w = Self {
             g: Box::new(St::EMPTY),
             d: Box::new(Dv::ZERO),
             x: Box::new(Scratch::ZERO),
-            book: Book::new(),
+            book,
         };
         w.g.set_rng(&Xoshiro256::from_seed(5));
         let a = [DRAIN; 20];
@@ -159,7 +157,10 @@ fn decision(o: Outcome) -> Decision {
 /// Seat 0 casts the drain and every seat passes until it has resolved; returns the
 /// lives afterwards.
 fn drained(gone: u8) -> [i32; 4] {
-    let mut w = World::new(gone);
+    resolved(World::new(gone, Book::new(seats::OPPONENTS, "LOSE_LIFE r1, #1")))
+}
+
+fn resolved(mut w: World) -> [i32; 4] {
     let armed = gx_alloc::check::arm();
     let mut d = w.step();
     let mut cast = false;
@@ -190,4 +191,13 @@ fn each_opponent_is_every_other_seat() {
 #[test]
 fn each_opponent_skips_a_departed_seat() {
     assert_eq!(drained(1 << 2), [20, 19, 20, 19]);
+}
+
+/// CR 800.4i: the loop that looks for what a player did visits a player who has left too, and still not
+/// the controller: seat 0 gains 1 life for each player the loop visits.
+#[test]
+fn every_opponent_visits_a_departed_seat() {
+    let visited = |set| resolved(World::new(1 << 2, Book::new(set, "GAIN_LIFE ctx.controller, #1")));
+    assert_eq!(visited(seats::EVERY_OPPONENT)[0], 23);
+    assert_eq!(visited(seats::OPPONENTS)[0], 22);
 }

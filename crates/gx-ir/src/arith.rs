@@ -311,6 +311,19 @@ pub enum WatchEdge {
     /// for its caster, as it was when it became cast (CR 608.2h). A copy put
     /// onto the stack is not cast (CR 707.10).
     Cast,
+    /// A card discarded (CR 701.9a, "the cards you've discarded this turn"): counted for the
+    /// player who discarded it, as it was in that player's hand.
+    Discarded,
+    /// A permanent sacrificed (CR 701.21a, "if you've sacrificed an artifact this turn"): counted
+    /// for its controller, who alone can sacrifice it, as it last existed on the battlefield.
+    Sacrificed,
+    /// A card put into a graveyard from anywhere (CR 404.1, "if a creature card was put into your
+    /// graveyard from anywhere this turn"): counted for the graveyard's owner, as the card is
+    /// there. A token is no card (CR 111.7).
+    PutIntoGraveyard,
+    /// A permanent that left the battlefield (CR 603.6c), wherever it went: counted for its
+    /// controller, as it last existed there (CR 608.2h), a token included.
+    LeftBattlefield,
 }
 
 /// The property whose different values [`Expr::Distinct`] counts.

@@ -25,6 +25,7 @@ impl Row {
         self.repl_filters.iter().any(reads)
             || self.created_filters.iter().any(reads)
             || self.repl_conds.iter().any(|(c, _)| cond(c))
+            || self.casting.conds.iter().any(|(_, c)| cond(c))
             || ts(&self.targets)
             || in_words(&self.words, reads)
             || (self.abilities.iter()).any(|a| {

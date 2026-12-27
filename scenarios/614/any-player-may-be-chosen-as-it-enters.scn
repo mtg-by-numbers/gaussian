@@ -1,0 +1,52 @@
+# "As this enters, choose a player": every player in the game is offered, the
+# chooser too (CR 102.1, 614.12), and the choice is there as soon as the
+# permanent is.
+scenario any-player-may-be-chosen-as-it-enters
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag entry choice multiplayer
+def "Open Ledger" artifact cost {0} enters-choose-player activated {0} "GET r0, ctx.self, #1322; LOSE_LIFE r0, #2; RET"
+
+[setup]
+card p2 hand "Open Ledger" as @ledger
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @ledger
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose p1
+offered choose p2
+offered choose p3
+offered choose p4
+
+[actions]
+p2 choose p2
+p2 activate @ledger
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+chosen-player @ledger p2
+life p1 40
+life p2 38
+life p3 40
+life p4 40

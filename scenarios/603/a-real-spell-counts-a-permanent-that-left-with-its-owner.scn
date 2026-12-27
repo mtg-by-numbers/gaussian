@@ -1,0 +1,32 @@
+# Four seats. A real spell (Oracle id ac5258c1) deals 3 damage in place of 2 if a nonland permanent left
+# the battlefield this turn. A phased-in permanent that leaves the game with its owner did
+# (CR 603.6c, 608.2h).
+scenario a-real-spell-counts-a-permanent-that-left-with-its-owner
+cites 603.6c 608.2h
+source cr-rule 603.6c
+seats 4
+format commander
+tag history turn leave phasing oracle multiplayer
+def "Red Jolt" oracle ac5258c1-5b46-4892-a445-bfd56875f039
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p4 battlefield "Plain Bear" as @b
+card p1 hand "Red Jolt" as @j
+mana p1 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p4 concede
+p1 cast @j target p3
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+life p3 37

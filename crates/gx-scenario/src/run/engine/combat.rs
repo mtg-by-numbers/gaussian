@@ -367,6 +367,10 @@ impl<G: Layout> Game<G> {
             };
             let dv = match cb::assign::division(&mut cx, f) {
                 Some(dv) => dv,
+                // CR 510.1c, 609.4: a yes or no before the division.
+                None if cb::assign::asks_as_unblocked(&mut cx, f) => {
+                    return Ok((None, [0u16; 32], 0));
+                }
                 None if cb::assign::default_amount(&mut cx, f).is_some() => {
                     return Err(StepError::Unbuilt(FrameKind::CombatDamage));
                 }

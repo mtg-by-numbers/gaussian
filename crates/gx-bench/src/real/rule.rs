@@ -78,16 +78,26 @@ impl Rules {
 /// Whether the program has any combat check (CR 508.1d, 508.1g-508.1j, 509.1c-509.1f).
 pub struct Combat {
     any: bool,
+    as_unblocked: bool,
 }
 
 impl Combat {
-    /// The combat-check fact of `rows`.
+    /// The combat-check facts of `rows`: of their statics and of the effects they make.
     pub fn of(rows: &[Row]) -> Self {
+        let checks = || {
+            rows.iter()
+                .flat_map(|r| r.combat.iter().chain(r.effects.block_checks()))
+        };
         Self {
-            any: rows
-                .iter()
-                .any(|r| !r.combat.is_empty() || r.effects.any_block()),
+            any: checks().next().is_some(),
+            as_unblocked: checks().any(|c| c.kind == gx_prog::combat::Kind::AssignAsUnblocked),
         }
+    }
+
+    /// Whether some card has an attacker assign its damage as though it weren't blocked
+    /// (`Program::has_as_unblocked`, CR 510.1c, 609.4).
+    pub fn as_unblocked(&self) -> bool {
+        self.as_unblocked
     }
 
     /// Whether some card has one (`Program::has_combat_checks`).

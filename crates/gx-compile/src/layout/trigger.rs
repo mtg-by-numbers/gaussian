@@ -156,6 +156,10 @@ pub(super) fn trigger_row_with(
     let rest = library::from_library(ev, rest);
     let filter = filter::compile_with(&rest, Site::TriggerSubject, st, filter::fills::TRIGGER)?;
     worn_subject(&filter, ev)?;
+    goaded_subject(&filter, on, ev)?;
+    if filter.reads_paid_option() && on != On::Cast {
+        return Err(filter::KICKED_SITE.into());
+    }
     let once_ix = once_ix.filter(|_| limited);
     let mut c = routine_of(ev, body, st, (held, once_ix))?;
     check_routine(ev, &c, targets.len(), (batch || nth.is_some(), for_mana))?;
@@ -166,20 +170,9 @@ pub(super) fn trigger_row_with(
     this |= event_bits(ev, batch, nth, (c.reads_group || reads) && !held && !row);
     let own_attack = own_attack(ev);
     let first_attack = own_attack && nth == Some(1) && !once;
-    let got = atkwith::cond(
-        ev,
-        nth::cond(
-            (on, ev),
-            nth,
-            once,
-            counters,
-            own_attack,
-            body,
-            (st, &mut c.watches),
-        )?,
-        this,
-        st,
-    )?;
+    let count = (nth, once, counters, own_attack);
+    let got = nth::cond((on, ev), count, body, (st, &mut c.watches))?;
+    let got = atkwith::cond(ev, got, this, st)?;
     let got = statetrig::cond(ev, blocked::cond(ev, got)?, st)?;
     let got = blocked::pair_cond(ev, pair_other, got, st)?;
     let (cond, once) = targeting::cond(ev, got, st)?;
@@ -649,6 +642,21 @@ fn worn_subject(filter: &gx_prog::filter::Filter, ev: &TriggerEvent) -> Result<(
     // "Modified" counts counters as part of the attachment test (CR 700.9).
     if filter.reads_counters() && !live_source(x) {
         return Err("engine:counter filter site".into());
+    }
+    Ok(())
+}
+
+/// CR 701.15b, 603.10a: "is goaded" is worked out for a creature on the battlefield, so
+/// only an attacker and the source of combat damage are asked. Last known information
+/// does not keep it: a row about an object that may have left refuses.
+fn goaded_subject(
+    filter: &gx_prog::filter::Filter,
+    on: On,
+    ev: &TriggerEvent,
+) -> Result<(), Refusal> {
+    let live = on == On::Attacks || matches!(ev, TriggerEvent::Damage(x) if live_source(x));
+    if filter.reads_goaded() && !live {
+        return Err("engine:goaded state of a gone object".into());
     }
     Ok(())
 }

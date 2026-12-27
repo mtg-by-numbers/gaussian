@@ -62,7 +62,8 @@ pub(crate) const fn kind(x: &Rule) -> Kind {
         | Rule::MaxBlockers(_)
         | Rule::CantBlockMatching(_)
         | Rule::MinBlockers(_)
-        | Rule::BlockExtra(_) => Kind::Blocker,
+        | Rule::BlockExtra(_)
+        | Rule::AssignAsUnblocked { .. } => Kind::Blocker,
         Rule::NoCombatDamage => Kind::NoCombatDamage,
     }
 }

@@ -39,9 +39,10 @@ fn demonstrate() -> Ability {
             retarget: true,
         }))
     };
-    let theirs = KeywordAct::ChosenOpponent {
+    let pick = KeywordAct::ChosePlayer {
         binding: OPPONENT,
-        then: vec![copy(PlayerRef::Bound(OPPONENT))],
+        chooser: PlayerRef::You,
+        from: PlayerSet::Opponents(PlayerRef::You),
     };
     Ability::Triggered {
         event: TriggerEvent::Cast {
@@ -51,7 +52,8 @@ fn demonstrate() -> Ability {
         body: Body {
             effects: vec![Effect::May(vec![
                 copy(PlayerRef::You),
-                Effect::KeywordAct(Box::new(theirs)),
+                Effect::KeywordAct(Box::new(pick)),
+                copy(PlayerRef::Bound(OPPONENT)),
             ])],
             ..Default::default()
         },

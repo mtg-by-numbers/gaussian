@@ -7,9 +7,9 @@
 //! and `duration` `DuringNextTurn` of that same player. It lowers to
 //! [`KeywordAct::AttackNextTurn`] of the player and [`ObjRef::Source`]. The player
 //! is the same target in both places; a count, another attacker filter, another
-//! defender or a second change refuses by shape. [`exempt`] spares the three
-//! kinds of that one shape (`PlayerRule::MustAttack`, `AttackDefenders::Objects`,
-//! `Duration::DuringNextTurn`) and no other use of them.
+//! defender or a second change refuses by shape. The three kinds of the shape
+//! (`PlayerRule::MustAttack`, `AttackDefenders::Objects`, `Duration::DuringNextTurn`)
+//! are in `lower::kinds::LOWERED`; any other use of them is for its reader to refuse.
 //!
 //! Design: [10-combat.md](../../../../../docs/hld/10-combat.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
@@ -23,10 +23,9 @@ use gx_ir::filter::{ObjRef, PlayerRef};
 /// The parser kinds this lane lowers: none of its own.
 pub const KINDS: &[&str] = &[];
 
-/// This lane's hooks: the one effect and the exemption of its three kinds.
+/// This lane's hooks: the one effect.
 pub const HOOKS: Hooks = Hooks {
     effect: Some(effect),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -112,21 +111,3 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
     })())
 }
 
-/// Whether `k` is one of the three kinds of this lane's shape and `a` holds one.
-fn exempt(a: &Value, k: &str) -> bool {
-    matches!(
-        k,
-        "PlayerRule::MustAttack" | "AttackDefenders::Objects" | "Duration::DuringNextTurn"
-    ) && ours_in(a)
-}
-
-/// Whether some `Operation` anywhere in `v` is this lane's shape.
-fn ours_in(v: &Value) -> bool {
-    if let Some(items) = v.arr() {
-        return items.iter().any(ours_in);
-    }
-    let Some(members) = v.obj() else {
-        return false;
-    };
-    is_ours(kind(v).unwrap_or(""), args(v)) || members.iter().any(|(_, x)| ours_in(x))
-}

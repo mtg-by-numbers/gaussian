@@ -504,6 +504,11 @@ impl Row {
             }
         }
         self.repl_conds.iter().for_each(|(c, _)| all.row(c));
+        // CR 601.2f: a cost modifier of the nth spell of a turn compares a tally.
+        for m in self.cost_mods.mods.iter().filter(|m| m.nth != 0) {
+            all.compares(m.tally, i32::from(m.nth));
+        }
+        self.casting.conds.iter().for_each(|(_, c)| all.row(c));
         all
     }
 

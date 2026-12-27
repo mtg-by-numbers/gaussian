@@ -61,7 +61,7 @@ pub(crate) fn waits<B: ?Sized>(
 fn pends<B: ?Sized>(r: &Regions<'_, B>, raw: u32) -> bool {
     let o = ObjRef::from_u32(raw);
     used_rows(r.pending_free, r.pending.len())
-        .filter_map(|i| stack_word::run(r.pending.get(i)?.group_at))
+        .filter_map(|i| stack_word::run(r.pending.get(i)?.members_at()))
         .any(|(at, n)| r.targets.get(at..at + n).is_some_and(|t| t.contains(&o)))
 }
 

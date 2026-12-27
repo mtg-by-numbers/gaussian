@@ -87,11 +87,7 @@ const CHANGED_OFFSET: usize = core::mem::offset_of!(ChEntry, changed);
 /// object, `0` for a stack ability object; CR 702.33d).
 #[inline]
 pub(crate) fn slot_kicks(s: &gx_state::store::d01_store_identity_zones::Slot) -> u16 {
-    if s.stack_source == 0 {
-        s.cast_flags & gx_prog::casting::kick::MASK
-    } else {
-        0
-    }
+    gx_view::chars::paid_options(s)
 }
 
 /// Writes `kicks` (`cast_flags & kick::MASK`) into the `changed` bytes of a

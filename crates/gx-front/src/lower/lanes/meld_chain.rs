@@ -22,14 +22,11 @@ use crate::lower::{Refusal, args, kind};
 use gx_ir::effect::Effect;
 use gx_ir::filter::{Filter, ObjSet};
 
-/// None globally: `Operation::ChooseObjects` is [`exempt`] only inside a matched chain.
+/// None here: `Operation::ChooseObjects` is listed by the pick lane.
 pub const KINDS: &[&str] = &[];
 
-/// Census exemption hook (`triple` is called from `ability::lane_pair`).
-pub const HOOKS: Hooks = Hooks {
-    exempt: Some(exempt),
-    ..Hooks::NONE
-};
+/// No hook: `triple` is called from `ability::lane_pair`.
+pub const HOOKS: Hooks = Hooks::NONE;
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -140,28 +137,3 @@ pub(crate) fn triple(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, 
     matched(ins, at).map(|r| (3, r))
 }
 
-fn exempt(a: &Value, k: &str) -> bool {
-    k == "Operation::ChooseObjects" && {
-        let (mut chains, mut picks) = (0, 0);
-        tally(a, &mut chains, &mut picks);
-        picks > 0 && picks == chains
-    }
-}
-
-fn tally(v: &Value, chains: &mut usize, picks: &mut usize) {
-    match v {
-        Value::Arr(xs) => {
-            for i in 0..xs.len() {
-                if matches!(matched(xs, i), Some(Ok(_))) {
-                    *chains += 1;
-                }
-            }
-            xs.iter().for_each(|x| tally(x, chains, picks));
-        }
-        Value::Obj(kv) => {
-            *picks += usize::from(kind(v) == Some("ChooseObjects"));
-            kv.iter().for_each(|(_, x)| tally(x, chains, picks));
-        }
-        _ => {}
-    }
-}

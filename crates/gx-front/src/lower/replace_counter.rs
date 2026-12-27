@@ -133,20 +133,6 @@ pub fn conditional(x: &Value) -> Option<Result<Ability, Refusal>> {
     }))
 }
 
-/// Whether `a` (through any `WithPresentation`) is a conditional replacement
-/// that [`conditional`] or `statics::conditional_list` lowers.
-pub(crate) fn lowers(mut a: &Value) -> bool {
-    while kind(a) == Some("WithPresentation") {
-        let Some(i) = args(a).get("ability") else {
-            return false;
-        };
-        a = i;
-    }
-    kind(a) == Some("Conditional")
-        && (matches!(conditional(args(a)), Some(Ok(_)))
-            || matches!(super::statics::conditional_list(a), Some(Ok(_))))
-}
-
 /// Whether `c` is a pure game-state test (no event subject or target; CR 614.1, 615.1, 611.3a).
 fn state_cond(c: &FlowCond) -> bool {
     match c {

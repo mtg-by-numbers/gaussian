@@ -210,6 +210,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::AttachedToMatching(x)
         | Filter::HasAttached(x)
         | Filter::HasTargetMatching(x)
+        | Filter::NthCast(x, _)
         | Filter::AbilityOf(x) => {
             filter(x, seen)
         }
@@ -263,6 +264,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Unblocked
         | Filter::HadToAttack
         | Filter::Blocked
+        | Filter::Goaded
         | Filter::Designated(_)
         | Filter::PowerVsToughness(_)
         | Filter::EnteredThisTurn
@@ -277,6 +279,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::HasFamily(_)
         | Filter::DealtDamageToPlayer { .. }
         | Filter::CastFrom(_)
+        | Filter::Warped
         | Filter::ArrivedThisTurn(_) => {}
     }
 }
@@ -342,7 +345,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
             filter(f, seen);
         }
         Cond::DayNight(_) | Cond::FlipWon => {}
-        Cond::FlipWonBy(p) => player_ref(*p, seen),
+        Cond::FlipWonBy(p) | Cond::Kept(p) => player_ref(*p, seen),
         Cond::Not(x) | Cond::OnEvent(x) => cond(x, seen),
         Cond::All(v) | Cond::Any(v) => {
             for x in v {
@@ -655,14 +658,17 @@ fn effect(e: &Effect, seen: &mut Seen) {
                 player_ref(*player, seen);
                 obj_set(host, seen);
             }
-            gx_ir::effect::KeywordAct::Clash(then)
-            | gx_ir::effect::KeywordAct::ChosenOpponent { then, .. } => effects(then, seen),
+            gx_ir::effect::KeywordAct::Clash(then) => effects(then, seen),
+            gx_ir::effect::KeywordAct::ChosePlayer { chooser, from, .. } => {
+                player_ref(*chooser, seen);
+                player_set(from, seen);
+            }
             gx_ir::effect::KeywordAct::CountersOnChosen { set, n, .. } => {
                 obj_set(set, seen);
                 value(n, seen);
             }
         },
-        Effect::BecomeMonarch(p) | Effect::TakeInitiative(p) | Effect::Venture(p) => player_ref(*p, seen),
+        Effect::BecomeMonarch(p) | Effect::TakeInitiative(p) | Effect::KeepPlayer(p) | Effect::Venture(p) => player_ref(*p, seen),
         Effect::LookAtRandomInHand { player: p, .. }
         | Effect::LookAtHand(p)
         | Effect::LookAtTop { whose: p, .. } => player_ref(*p, seen),
@@ -746,6 +752,25 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::SkipYourNextUntap(s)
         | Effect::BecomeRenowned(s) => obj_set(s, seen),
         Effect::PreventToObject(x) => obj_set(&x.set, seen),
+        Effect::MakeReplacement(x) => {
+            use gx_ir::shield::{MadeEvent, MadeTo};
+            let MadeEvent::Damage { sources, to, .. } = &x.event;
+            filter(sources, seen);
+            match to {
+                MadeTo::Named(to) => recipient(to, seen),
+                MadeTo::Described { objects, players } => {
+                    if let Some(f) = objects {
+                        filter(f, seen);
+                    }
+                    if let Some(p) = players {
+                        player_set(p, seen);
+                    }
+                }
+            }
+            if let Some(n) = &x.amount {
+                value(n, seen);
+            }
+        }
         Effect::PreventToPlayers {
             players, sources, ..
         } => {

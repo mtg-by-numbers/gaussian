@@ -270,3 +270,36 @@ fn a_cast_spell_counts_for_its_caster() {
     gx_state::event::emit::<J, (), St>(&mut r.g, &mut r.d, &mut (), &tb, &[]).unwrap();
     assert_eq!((r.tally(2, 0), r.tally(3, 0)), (0, 0));
 }
+
+/// CR 701.9a, 701.21a, 404.1, 111.7: a discarded card counts for its owner wherever it goes, a
+/// sacrifice for the permanent's controller, and a card put into a graveyard for its owner, a token
+/// for nobody.
+#[test]
+fn a_moved_card_counts_for_the_player_of_its_edge() {
+    let mut r = Rig::new(vec![
+        watch(edge::DISCARDED, CardType::Creature),
+        watch(edge::SACRIFICED, CardType::Creature),
+        watch(edge::PUT_INTO_GRAVEYARD, CardType::Creature),
+    ]);
+    let bf = zone::battlefield(n4::N);
+    let gy = |s| pack_dest(zone::graveyard(s), Pos::Top);
+    let a = r.put(0, BEAR, 2, zone::hand(2));
+    let b = r.put(1, BEAR, 2, zone::hand(2));
+    let land = r.put(2, FOREST, 2, zone::hand(2));
+    let exile = pack_dest(zone::exile(n4::N), Pos::Top);
+    r.act(&[
+        Event::zone_move(0, a.to_u32(), gy(2), Cause::Discard),
+        Event::zone_move(0, b.to_u32(), exile, Cause::Discard),
+        Event::zone_move(0, land.to_u32(), gy(2), Cause::Discard),
+    ]);
+    assert_eq!([0, 1, 2].map(|k| r.tally(2, k)), [2, 0, 1]);
+    let token = r.put(3, BEAR, 1, bf);
+    r.g.slots[3].status |= zone::status::TOKEN;
+    let bear = r.put(4, BEAR, 1, bf);
+    r.act(&[
+        Event::zone_move(0, token.to_u32(), gy(1), Cause::Sacrifice),
+        Event::zone_move(0, bear.to_u32(), gy(1), Cause::Destroy),
+    ]);
+    assert_eq!([0, 1, 2].map(|k| r.tally(1, k)), [0, 1, 1]);
+    assert_eq!([0, 1, 2].map(|k| r.tally(2, k)), [2, 0, 1]);
+}

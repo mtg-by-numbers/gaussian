@@ -240,6 +240,41 @@ pub fn effects(op: &Value) -> Result<Vec<Effect>, Refusal> {
     unions::expand(op)
 }
 
+/// The arguments of one `DealDamage` (CR 120.1).
+fn deal_damage(a: &Value) -> Result<Effect, Refusal> {
+    if !empty(a.get("additional")) {
+        return Err(shape("damage parts"));
+    }
+    let source = match field(a, "source") {
+        s if kind(s) == Some("EventSubject") && super::evsubj::in_body() => ObjRef::EventSubject,
+        s => obj_ref(s)?,
+    };
+    // CR 615.12: wraps the damage (parts: `parts::deal_damage_parts`); no excess form.
+    let unpreventable = is_false(a.get("preventable"));
+    let to = recipient(field(a, "recipients"))?;
+    let amount = number(field(a, "amount"))?;
+    if !null(a.get("rider")) {
+        return match unpreventable {
+            true => Err(shape("unpreventable excess damage")),
+            false => excess_rider(a, source, to, amount),
+        };
+    }
+    let unprev = |e| match unpreventable {
+        true => Effect::Unpreventable(Box::new(e)),
+        false => e,
+    };
+    Ok(match source {
+        ObjRef::Source => unprev(Effect::Damage { to, amount }),
+        // CR 120.2, 120.3: the object itself deals the damage.
+        source @ (ObjRef::Target(_)
+        | ObjRef::EventSubject
+        | ObjRef::Picked(_)
+        | ObjRef::Bound(_)) => unprev(Effect::DamageFrom { source, to, amount }),
+        // Neither is an object a damage instruction can name.
+        _ => return Err(shape("damage source")),
+    })
+}
+
 /// One `Operation`.
 pub fn effect(op: &Value) -> Result<Effect, Refusal> {
     let a = args(op);
@@ -255,6 +290,8 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
             .or_else(|| super::untap_next::effect(k, a))
             .or_else(|| super::attach::effect(k, a))
             .or_else(|| super::each_object::effect(k, a))
+            .or_else(|| super::replace_made::effect(k, a))
+            .or_else(|| super::player_rule::turn::effect(k, a))
             .or_else(|| super::lanes::effect(k, a))
     }) {
         return r;
@@ -262,41 +299,7 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
     let n = |k: &str| number(field(a, k));
     let players = || player_set(field(a, "players"));
     Ok(match kind(op) {
-        Some("DealDamage") => {
-            if !empty(a.get("additional")) {
-                return Err(shape("damage parts"));
-            }
-            let source = match field(a, "source") {
-                s if kind(s) == Some("EventSubject") && super::evsubj::in_body() => {
-                    ObjRef::EventSubject
-                }
-                s => obj_ref(s)?,
-            };
-            // CR 615.12: wraps the damage (parts: `parts::deal_damage_parts`); no excess form.
-            let unpreventable = is_false(a.get("preventable"));
-            let to = recipient(field(a, "recipients"))?;
-            let amount = n("amount")?;
-            if !null(a.get("rider")) {
-                return match unpreventable {
-                    true => Err(shape("unpreventable excess damage")),
-                    false => excess_rider(a, source, to, amount),
-                };
-            }
-            let unprev = |e| match unpreventable {
-                true => Effect::Unpreventable(Box::new(e)),
-                false => e,
-            };
-            match source {
-                ObjRef::Source => unprev(Effect::Damage { to, amount }),
-                // CR 120.2, 120.3: the object itself deals the damage.
-                source @ (ObjRef::Target(_)
-                | ObjRef::EventSubject
-                | ObjRef::Picked(_)
-                | ObjRef::Bound(_)) => unprev(Effect::DamageFrom { source, to, amount }),
-                // Neither is an object a damage instruction can name.
-                _ => return Err(shape("damage source")),
-            }
-        }
+        Some("DealDamage") => deal_damage(a)?,
         Some("Destroy") => destroy(a)?(set(field(a, "objects"))?),
         // CR 701.19a: "regenerate" makes a regeneration shield for the turn.
         Some("CreateRegenerationShields") => Effect::Regenerate(set(field(a, "objects"))?),
@@ -430,6 +433,11 @@ pub(crate) fn instructions_at(ins: &[Value], offset: usize) -> Result<Vec<Effect
             i += used;
             continue;
         }
+        // A player chosen, and the instructions that name them (`super::players::chosen`).
+        if let Some(res) = super::players::chosen::rest(ins, i, offset + out.len()) {
+            out.extend(res?);
+            break;
+        }
         // A choice of one permanent and its move (`super::lanes::m1_t15`),
         // of a colour and what it names (`super::lanes::sb_colour`), of a
         // damage source and its next-occurrence prevention
@@ -464,35 +472,41 @@ pub(crate) fn instructions_at(ins: &[Value], offset: usize) -> Result<Vec<Effect
         let inst = &ins[i];
         super::library::look::note_search(inst, &mut searched);
         super::library::note_live(inst);
-        if kind(inst) == Some("Effect") {
-            let a = args(inst);
-            let op = field(a, "operation");
-            if ins[..i].iter().any(|b| may_have_put(b, op, false)) {
-                return Err(shape("move after a choice to put"));
-            }
-            if kind(op) == Some("BindValue") {
-                out.push(super::arith::bind_value(a)?);
-            } else if kind(op) == Some("FightEach") {
-                out.push(super::tokens::fight_each(
-                    args(op),
-                    i.checked_sub(1).map(|j| &ins[j]),
-                )?);
-            } else {
-                out.extend(nest::effects_at(op, offset + out.len(), enclosing)?);
-            }
-        } else {
-            // A conditional or a choice (CR 608.2c, 608.2d): the flow
-            // family, else today's refusal by the instruction's kind.
-            let r = nest::nested(inst, offset + out.len(), enclosing);
-            let e = match r {
-                Some(r) => r?,
-                None => return Err(format!("Instruction::{}", kind(inst).unwrap_or("?"))),
-            };
-            out.push(e);
-        }
+        out.extend(one_at(ins, i, offset + out.len(), enclosing)?);
         i += 1;
     }
     Ok(out)
+}
+
+/// The effects of `ins[i]` read alone, the first at index `at` of the enclosing flat body.
+fn one_at(
+    ins: &[Value],
+    i: usize,
+    at: usize,
+    enclosing: Option<usize>,
+) -> Result<Vec<Effect>, Refusal> {
+    let inst = &ins[i];
+    if kind(inst) != Some("Effect") {
+        // A conditional or a choice (CR 608.2c, 608.2d): the flow
+        // family, else today's refusal by the instruction's kind.
+        return match nest::nested(inst, at, enclosing) {
+            Some(r) => Ok(vec![r?]),
+            None => Err(format!("Instruction::{}", kind(inst).unwrap_or("?"))),
+        };
+    }
+    let a = args(inst);
+    let op = field(a, "operation");
+    if ins[..i].iter().any(|b| may_have_put(b, op, false)) {
+        return Err(shape("move after a choice to put"));
+    }
+    Ok(match kind(op) {
+        Some("BindValue") => vec![super::arith::bind_value(a)?],
+        Some("FightEach") => vec![super::tokens::fight_each(
+            args(op),
+            i.checked_sub(1).map(|j| &ins[j]),
+        )?],
+        _ => nest::effects_at(op, at, enclosing)?,
+    })
 }
 
 /// Whether `v` lets a player put the one object that `op` moves onto the battlefield (CR 608.2c, 608.2d). No
@@ -756,8 +770,9 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
         return Err(why);
     }
     let _payments = super::pay::number::enter(a);
-    // A whole-ability rewrite, an M1 lane's ability (SEAM-M1), a named card in a zone, else today's arms.
+    // Two whole-ability rewrites, an M1 lane's ability (SEAM-M1), a named card in a zone, else today's arms.
     let whole = super::arrived::ability(a)
+        .or_else(|| super::player_rule::replacement(a))
         .or_else(|| super::lanes::ability(a))
         .or_else(|| super::result_set::ability(a));
     if let Some(r) = whole {
@@ -805,11 +820,7 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
             activated(x).map(|a| tapcost::crewed(a, origin == Some("Crew")))
         }
         Some("Triggered") => triggered(x, field(x, "event")),
-        // A cost modifier (CR 601.2f) is the costred family's; any other
-        // static is `statics`'.
-        Some("Static") => super::costred::ability(x)
-            .or_else(|| super::player_rule::ability(x))
-            .unwrap_or_else(|| super::statics::ability(x)),
+        Some("Static") => super::statics::by_family(x),
         // "As long as" and "unless" on a static (CR 611.3a): one condition on
         // the one static its `then` carries (`lower::statics`).
         Some("Conditional") => super::statics::conditional(x),

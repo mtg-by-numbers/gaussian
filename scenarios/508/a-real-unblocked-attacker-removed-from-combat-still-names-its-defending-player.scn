@@ -1,0 +1,69 @@
+# CR 508.5: four seats. A real creature (Oracle id
+# 10733767-1c97-4e2e-b02b-54bf346f6583) attacks p3 and is not blocked, then is
+# removed from combat while staying on the battlefield (Oracle id
+# 9ec5a487-d8ed-459a-8f58-56f6e9a2dfe8). The saved defending seat on its
+# unblocked trigger still makes p3 discard a card, not p2 or p4.
+scenario a-real-unblocked-attacker-removed-from-combat-still-names-its-defending-player
+cites 508.5
+source cr-rule 508.5
+seats 4
+format commander
+tag oracle multiplayer combat trigger activate discard
+def "Pale Thrall" oracle 10733767-1c97-4e2e-b02b-54bf346f6583
+def "Quiet Shoal" oracle 9ec5a487-d8ed-459a-8f58-56f6e9a2dfe8
+def "Blue Shoal" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Pale Thrall" as @thrall
+card p1 battlefield "Quiet Shoal" as @shoal
+card p1 battlefield "Blue Shoal" as @u1
+card p1 battlefield "Blue Shoal" as @u2
+card p1 battlefield "Blue Shoal" as @u3
+card p1 battlefield "Blue Shoal" as @u4
+card p2 hand "Mire"
+card p3 hand "Mire"
+card p4 hand "Mire"
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @thrall p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 activate @shoal ability 1 target @thrall pay @u1 pay @u2 pay @u3 pay @u4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @thrall battlefield
+out-of-combat @thrall
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p2 hand 1
+count p3 hand 0
+count p4 hand 1

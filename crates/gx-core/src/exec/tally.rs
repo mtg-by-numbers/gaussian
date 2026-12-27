@@ -8,7 +8,9 @@
 //! the game, a seat that left included ("a creature died this turn" counts a
 //! creature whatever its owner did since, CR 700.4, 800.4a).
 
-use gx_prog::spell::tally::{BIT_COUNT, EVERY_SEAT, LANDS_PLAYED, MASKS, THIS_COMBAT};
+use gx_prog::spell::tally::{
+    BIT_COUNT, EVERY_SEAT, LANDS_PLAYED, MASKS, THIS_COMBAT, WATCH_FROM, edge, found_after_leaving,
+};
 use gx_state::event::{EmitStore, tally};
 
 /// Tally `id` for seat `s` (or every seat's sum, saturating), `None` for an
@@ -59,6 +61,34 @@ pub(crate) fn read<G: EmitStore + ?Sized>(g: &mut G, s: usize, id: u16) -> Optio
             .filter_map(|row| row.get(i))
             .fold(0u32, |a, &v| a.saturating_add(u32::from(v))),
     )
+}
+
+/// Whether "an opponent did it this turn", the tally `id`, passes over seat `s` that left the game.
+/// This turn's history of a player is still found after they leave (CR 800.4i): what they did, the
+/// life they lost and the damage they were dealt. Such a tally or watch asks every opponent there
+/// was, as what its ability reads on resolution does
+/// ([`gx_prog::filter::seats::EVERY_OPPONENT`]). The other counts ask the opponents still in the game.
+pub(crate) fn forgets<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn gx_view::derive::Program,
+    s: u8,
+    id: u16,
+) -> bool {
+    let Some(k) = id.checked_sub(WATCH_FROM) else {
+        return forgets_fixed(g, s, id);
+    };
+    let w = prog.history_watches().get(usize::from(k));
+    passes_over(g, s, w.is_some_and(|w| edge::done_by_a_player(w.edge)))
+}
+
+/// [`forgets`] of the fixed tally `id`.
+pub(crate) fn forgets_fixed<G: EmitStore + ?Sized>(g: &mut G, s: u8, id: u16) -> bool {
+    passes_over(g, s, found_after_leaving(id))
+}
+
+/// Whether seat `s` left and what is asked of it is not `found` any more. Engine point: it never is.
+fn passes_over<G: EmitStore + ?Sized>(g: &mut G, s: u8, found: bool) -> bool {
+    super::each::left(g, s) && (!found || gx_state::mutant::on("watch-forgets-a-player-who-left"))
 }
 
 /// The lands seat `s` played this turn (CR 305.1, 500.4), or every seat's sum.

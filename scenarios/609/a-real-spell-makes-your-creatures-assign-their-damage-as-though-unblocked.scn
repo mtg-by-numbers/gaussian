@@ -1,0 +1,61 @@
+# A sorcery (oracle id c5866507-ef3b-446a-99ea-d31d974bdb01) lets your creatures assign their
+# combat damage this turn as though they weren't blocked, chosen as it resolves: both blocked
+# creatures then hit the player, with no question at the damage (CR 510.1c, 611.2c).
+scenario a-real-spell-makes-your-creatures-assign-their-damage-as-though-unblocked
+cites 609.4
+source cr-rule 609.4
+seats 4
+format commander
+tag combat effect oracle multiplayer
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stone Ox" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+def "Rush On" oracle c5866507-ef3b-446a-99ea-d31d974bdb01
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Rush On" as @rush
+card p1 battlefield "Green Wood" as @g1
+card p1 battlefield "Green Wood" as @g2
+card p1 battlefield "Green Wood" as @g3
+card p1 battlefield "Green Wood" as @g4
+card p1 battlefield "Green Wood" as @g5
+card p1 battlefield "Field Hound" as @atk
+card p1 battlefield "Stone Ox" as @atkb
+card p2 battlefield "Stone Ox" as @ox
+card p2 battlefield "Stone Ox" as @oxb
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rush pay @g1 pay @g2 pay @g3 pay @g4 pay @g5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @atk p2
+p1 attack @atkb p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @ox @atk
+p2 block @oxb @atkb
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 priority
+life p2 35
+damage @ox 0
+damage @oxb 0

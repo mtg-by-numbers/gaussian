@@ -1,0 +1,37 @@
+# p1's creature (Oracle id 1f499d39-b963-45c0-9604-d3cab98c9e05): of damage a source would deal to
+# another Dinosaur p1 controls, all but 1 is prevented (CR 615.1). 5 damage and 1 damage both leave
+# 1; damage to the creature itself, to a creature that is no Dinosaur and to another player's
+# Dinosaur is dealt whole.
+scenario a-real-prevention-of-all-but-one-damage-leaves-one
+cites 615.1
+source cr-rule 615.1
+seats 4
+format duel
+tag replace damage oracle
+engine-only "the damage is an op from a real creature: a cast would only add the cast to a replacement the damage event meets"
+def "Fossil Warden" oracle 1f499d39-b963-45c0-9604-d3cab98c9e05
+def "Grey Longneck" oracle af5302d3-782b-4d92-bc97-dccbfc76ac95
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Fossil Warden" as @warden
+card p1 battlefield "Grey Longneck" as @mine
+card p1 battlefield "Moss Bear" as @bear
+card p2 battlefield "Grey Longneck" as @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p2 op DEAL_DAMAGE @theirs @mine 5
+p2 op DEAL_DAMAGE @theirs @mine 1
+p2 op DEAL_DAMAGE @theirs @warden 3
+p2 op DEAL_DAMAGE @theirs @bear 1
+p1 op DEAL_DAMAGE @mine @theirs 3
+
+[expect]
+damage @mine 2
+damage @warden 3
+damage @bear 1
+damage @theirs 3

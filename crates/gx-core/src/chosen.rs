@@ -216,6 +216,14 @@ pub fn chosen_word<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> Option<u8> 
     kept.get(kind::WORD).map(|i| i as u8)
 }
 
+/// The player the permanent in `slot` had chosen as it entered (a seat;
+/// CR 614.12, 607.2), or `None` when it chose none.
+pub fn chosen_player<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> Option<u8> {
+    let obj = obj_of(g, slot)?;
+    let kept = choices(&g.regions()).kept(obj, table::one(kind::PLAYER));
+    kept.get(kind::PLAYER).map(|s| s as u8)
+}
+
 /// Whether the choice of the permanent in `slot` was made for none of the
 /// abilities it has now ([`Choices::unlinked`], CR 607.5a).
 pub(crate) fn unlinked<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> bool {
@@ -292,7 +300,7 @@ pub fn marks_of(from: &Choices<'_>, obj: u32) -> Marks {
 /// (CR 607.2): what its source was when the ability was made decides, not what
 /// it is now or whether it is still there (CR 113.7a, 607.5a). An ability made
 /// while the choice was unlinked carries [`MADE_UNLINKED`] and reads none; any
-/// other reads the choice its source made. With no such stack object (a static,
+/// other reads the choice its source made, of the kinds `want`. With no such stack object (a static,
 /// a cost, a mana ability), or for another object's choice, [`marks`].
 ///
 /// Known limits: a mana ability whose cost sacrificed its source, and a trigger
@@ -302,6 +310,7 @@ pub(crate) fn marks_resolving<G: EmitStore + ?Sized>(
     g: &mut G,
     stack_obj: u32,
     source: u32,
+    want: table::Kinds,
 ) -> Marks {
     let r = g.regions();
     let from = choices(&r);
@@ -311,14 +320,49 @@ pub(crate) fn marks_resolving<G: EmitStore + ?Sized>(
             .is_some_and(|s| s.stack_source == source);
     // Wrong engine: the source as it is now decides.
     if !own || gx_state::mutant::on("ability-reads-source-as-it-is-now") {
-        return marks_of(&from, source);
+        return borrowed(&from, from.linked(source, want));
     }
     let m = if is_made_unlinked(&from, stack_obj) {
         Marks::EMPTY
     } else {
-        from.kept(source, table::FILTER)
+        from.kept(source, want)
     };
     borrowed(&from, m)
+}
+
+/// The value of kind `k` that `obj` keeps, as the instructions of the spell or
+/// ability `stack_obj` read it (CR 607.2): one chosen as it resolves (CR 608.2d)
+/// before the entry choice of its source. A player who left the game is no value
+/// (CR 800.4a).
+pub(crate) fn value<G: EmitStore + ?Sized>(
+    g: &mut G,
+    stack_obj: u32,
+    obj: u32,
+    k: u8,
+) -> Option<u16> {
+    let want = table::one(k);
+    let slots = g.regions().slots;
+    let own = stack_obj != obj
+        && gx_state::store::resolve(slots, ObjRef::from_u32(stack_obj))
+            .and_then(|si| slots.get(usize::from(si)))
+            .is_some_and(|s| s.stack_source == obj);
+    let now = if own {
+        let r = g.regions();
+        let from = choices(&r);
+        borrowed(&from, from.linked(stack_obj, want)).get(k)
+    } else {
+        None
+    };
+    let v = now.or_else(|| marks_resolving(g, stack_obj, obj, want).get(k));
+    // Engine point (CR 607.2): wrong, "the chosen player" is the source's controller.
+    if k == kind::PLAYER && gx_state::mutant::on("chosen-player-is-controller") {
+        let slots = g.regions().slots;
+        let si = gx_state::store::resolve(slots, ObjRef::from_u32(obj))?;
+        return slots
+            .get(usize::from(si))
+            .map(|s| u16::from(s.controller()));
+    }
+    v.filter(|&v| k != kind::PLAYER || !crate::exec::each::left(g, v as u8))
 }
 
 /// Whether the ability on the stack as `stack_obj` carries [`MADE_UNLINKED`].
@@ -383,7 +427,7 @@ pub(crate) fn fill_ability<G: EmitStore + ?Sized>(
     if cx.source == 0 {
         return;
     }
-    set_cx(cx, marks_resolving(g, stack_obj, cx.source));
+    set_cx(cx, marks_resolving(g, stack_obj, cx.source, table::FILTER));
 }
 
 /// [`fill_ability`] for a routine of the resolving spell or ability `stack_obj`

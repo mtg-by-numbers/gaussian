@@ -117,6 +117,10 @@ const COND_STACK: u128 = EventKind::TriggerPend.mask();
 /// 704.6d): bytes only `sba_cand` reads ([`Event::marks_only`]).
 const COND_MARKS: u128 = EventKind::Designate.mask() | EventKind::Undesignate.mask();
 
+/// `TriggerPut` writes `DESIGNATION` only when the ability it puts names a player in its
+/// facts word (CR 603.2, 508.5): a drop, and a put of any other trigger, leave it alone.
+const COND_FACTS: u128 = EventKind::TriggerPut.mask();
+
 /// Write-set narrowing tags, indexed by ordinal (one byte load per event,
 /// avoiding a 128-bit shift and internal-kind check on the hot path).
 const TAG_NONE: u8 = 0;
@@ -124,6 +128,7 @@ const TAG_SWEEP: u8 = 1;
 const TAG_COMBAT: u8 = 2;
 const TAG_STACK: u8 = 3;
 const TAG_MARKS: u8 = 4;
+const TAG_FACTS: u8 = 5;
 
 const NARROW_TAG: [u8; 256] = {
     let mut t = [TAG_NONE; 256];
@@ -140,6 +145,8 @@ const NARROW_TAG: [u8; 256] = {
                 *o = TAG_STACK;
             } else if COND_MARKS & bit != 0 {
                 *o = TAG_MARKS;
+            } else if COND_FACTS & bit != 0 {
+                *o = TAG_FACTS;
             }
         }
         i += 1;
@@ -154,6 +161,9 @@ const STEP_QUIET_STALE: u32 = stale_of(EventKind::StepBegin.writes() & !facet::C
 /// `TriggerPend`'s stale views with no event-group allocation.
 const PEND_QUIET_STALE: u32 = stale_of(EventKind::TriggerPend.writes() & !facet::STACK);
 
+/// `TriggerPut`'s stale views when it writes no facts word.
+const PUT_QUIET_STALE: u32 = stale_of(EventKind::TriggerPut.writes() & !facet::DESIGNATION);
+
 /// A pending-return designation's stale views: only `sba_cand` reads `SEAT_MARKS`.
 const MARKS_STALE: u32 = stale_of(facet::SEAT_MARKS);
 
@@ -166,7 +176,7 @@ const MARKS_STALE: u32 = stale_of(facet::SEAT_MARKS);
 /// pending-return bit write `SEAT_MARKS` alone, and a move writes
 /// `SEAT_MARKS` only when its fold changed a seat's marks (a commander's
 /// pending-return bit, a draw from an empty library): both are `marks`, which
-/// the fold sets.
+/// the fold sets, as it does for a `TriggerPut` that writes a facts word (`DESIGNATION`).
 #[inline]
 pub(super) fn narrow(
     kind: EventKind,
@@ -191,6 +201,7 @@ pub(super) fn narrow(
         }
         TAG_COMBAT if !combat => (w & !facet::COMBAT, STEP_QUIET_STALE),
         TAG_STACK if !group => (w & !facet::STACK, PEND_QUIET_STALE),
+        TAG_FACTS if !marks => (w & !facet::DESIGNATION, PUT_QUIET_STALE),
         TAG_MARKS if marks => (facet::SEAT_MARKS, MARKS_STALE),
         _ => (w, stale),
     }

@@ -595,7 +595,10 @@ holds the creating seat. `repl_index` builds the entry from
 `Program::repl_routine(rider)` when `Program::has_repl_routines()` is true and
 writes no entry when the routine is not served. A definition may name filter
 rows of its routine (side table `SHIELD_ROW`, `gx-prog::side`): "you" in one is the row's
-`controller` and the source its `source`. Body rows share the shield
+`controller` and the source its `source`. `Effect::MakeReplacement` is the one record
+of such an effect (`gx-front::lower::replace_made` reads it, `gx-compile::routine::made`
+compiles it): the row keeps the one object or player the effect names, and what the effect
+describes is a filter. Body rows share the shield
 table's existing cleanup and departure lifetimes.
 
 **Regeneration shield** (CR 614.8, 701.19): a shield row with flags bit 0 set

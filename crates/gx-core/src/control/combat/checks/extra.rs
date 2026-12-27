@@ -57,6 +57,32 @@ impl Active {
         n
     }
 
+    /// Whether `u` assigns its combat damage as though it weren't blocked
+    /// ([`Kind::AssignAsUnblocked`]; CR 510.1c, 609.4): `None` no, else whether its controller
+    /// may decline.
+    pub(in crate::control::combat) fn assigns_as_unblocked<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: GameStore,
+        C: ChanceSource,
+    >(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        u: &Unit,
+    ) -> Option<bool> {
+        let mut may = None;
+        for r in self.rows.iter().take(self.n) {
+            if r.check.kind == Kind::AssignAsUnblocked
+                && matches_creature(r.check.scope, r.slot, r.attached, r.ctl, u)
+                && super::check_of(cx.env.derive.prog, r)
+                    .is_some_and(|c| passes(cx, &c.who, u, (r.ctl, r.slot)))
+            {
+                may = Some(may.unwrap_or(true) && r.check.pips[0] == 0);
+            }
+        }
+        may
+    }
+
     /// Minimum blockers required for attacker `a` (CR 509.1b, 702.111b): `0`
     /// unrestricted, `2` for menace, or max across menace and [`Kind::MinBlockers`].
     #[inline]

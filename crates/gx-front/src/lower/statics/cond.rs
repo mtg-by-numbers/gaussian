@@ -135,6 +135,7 @@ fn negation(inner: &Value, s: &StaticAbility) -> Option<StaticCond> {
         | StaticCond::HandAtLeast(_)
         | StaticCond::DevotionAtLeast(..)
         | StaticCond::TurnHistory(..)
+        | StaticCond::Watched(..)
         | StaticCond::SourceMatches(_)) => Some(StaticCond::Not(Box::new(c))),
         // CR 508.1c, 509.1b, 702.131d: "unless you have the city's blessing", on
         // attack and block rules alone.

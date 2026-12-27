@@ -48,7 +48,7 @@ fn another_object_staying_stays_refused() {
 }
 
 /// Lower: a control change, a loss of abilities and a play permission for as
-/// long as the source stays. Refuse by the same name: the other containers.
+/// long as the source stays. Stay refused, each by its own reader: the other containers.
 const LOWER: [&str; 3] = [
     "5881aac2-4f31-45cb-bdb5-64a29ec23316",
     "5ad8963b-8091-4787-9147-20a1fe7bf0fb",
@@ -73,11 +73,7 @@ fn real_cards_lower_or_keep_the_refusal() {
         assert!(v[id].is_empty(), "{id} lowers: {:?}", v[id]);
     }
     for id in REFUSE {
-        assert!(
-            v[id].iter().any(|r| r == "Duration::WhileOnBattlefield"),
-            "{id} keeps its refusal: {:?}",
-            v[id]
-        );
+        assert!(!v[id].is_empty(), "{id} keeps a refusal: {:?}", v[id]);
     }
     // PR 3: while the source remains tapped lowers; a target staying tapped keeps its refusal.
     assert!(

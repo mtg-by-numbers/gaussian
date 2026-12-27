@@ -241,25 +241,26 @@ pub fn reflexive_for<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
 where
     G::Derived: Buffer,
 {
-    reflexive_group::<J, L, G>(g, d, log, ids, amount, (seat, 0))
+    reflexive_group::<J, L, G>(g, d, log, ids, amount, (seat, None, 0))
 }
 
 /// [`reflexive_for`] whose trigger also holds `group`, a live object the first
 /// trigger's event named (or `0`), as a one-member event group, which its
-/// routine reads as "that creature" (CR 603.12, 603.2).
+/// routine reads as "that creature" (CR 603.12, 603.2), and keeps `defending` as its defending
+/// player (CR 508.5).
 pub fn reflexive_group<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
     (source, routine, ctl): (u32, u16, u8),
     amount: u32,
-    (seat, group): (Option<u8>, u32),
+    (seat, defending, group): (Option<u8>, Option<u8>, u32),
 ) -> Result<(), TrigError>
 where
     G::Derived: Buffer,
 {
     let batch = next_batch(g)?;
-    let p = Pending {
+    let mut p = Pending {
         source,
         subject: 0,
         ability: ABILITY_RECORD | routine,
@@ -270,8 +271,10 @@ where
         controller: ctl,
         flags: pflag::REFLEXIVE,
         group_at: 0,
-        reserve: seat.map_or(0, |s| u16::from(s) + 1),
+        reserve: 0,
     };
+    p.set_event_seat(seat.map_or(0, |s| s + 1));
+    p.set_defending(defending.map_or(0, |s| s + 1));
     let mut w = [0u16; TRIG_RECORD_WORDS + TRIG_LKI_WORDS + 3];
     bytes_to_words(&pending_to_bytes(&p), &mut w);
     let mut ev = Event::new(K::TriggerPend, batch);

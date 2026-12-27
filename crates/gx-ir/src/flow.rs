@@ -194,6 +194,10 @@ pub enum Cond {
     /// The game is in the combat phase, from beginning of combat through end of
     /// combat (CR 506.1).
     DuringCombat,
+    // SIGN: gx-5b2e, appended
+    /// The player is in the set [`crate::effect::Effect::KeepPlayer`] filled earlier in the
+    /// same body (CR 608.2c, 608.2h).
+    Kept(PlayerRef),
 }
 
 /// The game's day and night designation (CR 732.1).

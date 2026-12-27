@@ -41,6 +41,9 @@ pub struct Rows {
     /// kicker record (`prog::rider`), 0 for none (CR 702.109a, 702.152a,
     /// 702.27a), served by `Program::alt_rider`.
     pub rider: u8,
+    /// The records that count only while a condition holds, by their place in
+    /// `records` (CR 601.2f), served by `Program::cast_extra`.
+    pub conds: Vec<(u8, gx_prog::spell::Cond)>,
 }
 
 /// The [`Pips`] index of a coloured type: W U B R G C.
@@ -321,7 +324,7 @@ pub(crate) fn row_with_watches(
         Casting::AdditionalCost(c) => additional_cost(c, st, rows)?,
         // CR 601.2f, 118.7, 118.9: a reduction or an alternative cost while a count holds.
         Casting::If(cond, rule) => {
-            return crate::routine::m1p::costred::conditional_row(cond, rule, st, rows);
+            return crate::routine::m1p::costred::conditional_row(cond, rule, st, rows, watches);
         }
         // CR 601.3, 117.1a: one face names one turn it may be cast from.
         // CR 601.3c, 702.8a: cast as though it had flash for a surcharge,

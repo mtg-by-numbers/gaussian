@@ -23,6 +23,10 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
+mod ban;
+mod skip;
+pub mod turn;
+
 use super::filter::{filter, player_set};
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
@@ -31,23 +35,6 @@ use gx_ir::change::Change;
 use gx_ir::filter::{PlayerRef, PlayerSet};
 use gx_ir::rule::Rule;
 use gx_ir::statics::{Scope, StaticAbility};
-
-/// The parser kinds this family lowers (joined to `super::lowered`): each
-/// rule's own kind, the schema kind of its payload (the census names a
-/// payload's variant, such as `HandSizeRule::Unlimited`), and the subject.
-pub const KINDS: &[&str] = &[
-    "Change::PlayerRule",
-    "EffectSubjects::Players",
-    "PlayerRule::HandSize",
-    "HandSizeRule::Unlimited",
-    "PlayerRule::AdditionalLandPlays",
-    "PlayerRule::SpellTiming",
-    "SpellTiming::Flash",
-    "PlayerRule::GrantKeyword",
-    "PlayerKeyword::Hexproof",
-    "PlayerRule::RetainMana",
-    "Expr::Constant",
-];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
 pub const VERSION: &str = "player_rule/3";
@@ -212,15 +199,52 @@ fn change(c: &Value) -> Result<Vec<Change>, Refusal> {
     }])
 }
 
-/// The subject: this static's controller, and no other player set.
+/// The players a rule applies to, of those the engine tells apart: you, your opponents or
+/// every player (CR 109.5, 102.3).
+fn subject(players: &Value) -> Option<PlayerSet> {
+    player_set(players).ok().filter(|p| {
+        matches!(
+            p,
+            PlayerSet::One(PlayerRef::You) | PlayerSet::Opponents(PlayerRef::You) | PlayerSet::All
+        )
+    })
+}
+
+/// The subject of a [`change`]: this static's controller, and no other player set.
 fn who(affected: &Value) -> Result<PlayerSet, Refusal> {
-    let players = affected
+    affected
         .get("Players")
-        .ok_or_else(|| shape("player rule players"))?;
-    match player_set(players)? {
-        PlayerSet::One(PlayerRef::You) => Ok(PlayerSet::One(PlayerRef::You)),
-        _ => Err(shape("player rule players")),
+        .and_then(subject)
+        .filter(|p| *p == PlayerSet::One(PlayerRef::You))
+        .ok_or_else(|| shape("player rule players"))
+}
+
+/// The bare action the change `c` prohibits ("GainLife").
+fn bare(c: &Value) -> Option<&str> {
+    if kind(c) != Some("PlayerRule") {
+        return None;
     }
+    match only(args(c))? {
+        ("Prohibit", action) => action.str(),
+        _ => None,
+    }
+}
+
+/// Whether every change of a static says "players can't gain life" or "can't draw cards"
+/// (CR 101.2, 119.7, 121.3), which `lower::statics` lowers.
+pub(super) fn all_bare_gain_or_draw(changes: &[Value]) -> bool {
+    !changes.is_empty()
+        && changes
+            .iter()
+            .all(|c| matches!(bare(c), Some("GainLife" | "Draw")))
+}
+
+/// A whole ability that is a rule the engine asks where the event would be: a ban on casting
+/// ([`ban`], CR 601.3) or a step that is skipped ([`skip`], CR 614.10).
+pub fn replacement(a: &Value) -> Option<Result<Ability, Refusal>> {
+    ban::form(a)
+        .or_else(|| skip::form(a))
+        .map(|r| Ok(Ability::Replacement(r)))
 }
 
 /// The ability a `Static` ability's arguments `x` lower to when it is a

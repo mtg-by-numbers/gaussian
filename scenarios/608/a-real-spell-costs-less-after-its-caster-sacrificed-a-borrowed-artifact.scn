@@ -1,0 +1,41 @@
+# Four seats. A real sorcery (Oracle id 91f7672c, {4}{R}) costs {3} less if its caster sacrificed an
+# artifact this turn (CR 608.2h, 701.21a). The artifact is another player's card that the caster
+# controls: the player who controls a permanent is the one who sacrifices it.
+scenario a-real-spell-costs-less-after-its-caster-sacrificed-a-borrowed-artifact
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag sacrifice history turn cost oracle multiplayer
+def "Loud Charge" oracle 91f7672c-3090-48f4-8586-0426341c3159
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Snack" oracle 02e81bb8-ba80-4483-9b9f-973dcae0fc9d
+
+[setup]
+card p1 hand "Loud Charge" as @d
+card p2 battlefield "Stand-in Snack" as @s controller p1
+card p2 battlefield "Plain Bear" as @a
+mana p1 {1}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered cast @d
+
+[actions]
+p1 op SACRIFICE @s
+
+[expect]
+zone @s graveyard
+offered cast @d
+
+[actions]
+p1 cast @d target @a
+
+[expect]
+zone @d stack
+pool p1 0

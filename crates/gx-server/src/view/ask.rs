@@ -77,7 +77,8 @@ fn write_picked(o: &mut Out, f: &mut For<'_>, p: &Posed) {
 /// Writes `"operand"`, what a non-object `Choose` option's `"n"` means, so a
 /// client can label each option (additive, #2437): `"colour"` (CR 105.1, 0 to
 /// 4 for W U B R G), `"player"` (a seat, CR 800.4g), `"damage"` (an amount,
-/// CR 510.1c), `"type"` (a creature-type subtype id, CR 205.3m), `"name"` (a
+/// CR 510.1c), `"as-unblocked"` (1: the attacker assigns its damage as though it weren't
+/// blocked, 0: not, CR 609.4), `"type"` (a creature-type subtype id, CR 205.3m), `"name"` (a
 /// card-name index, CR 201.4) or `"word"` (a word's index, CR 607.2f). Absent
 /// for every other decision. Cost: one frame read.
 fn write_operand(o: &mut Out, f: &mut For<'_>, p: &Posed) {
@@ -89,14 +90,14 @@ fn write_operand(o: &mut Out, f: &mut For<'_>, p: &Posed) {
     if fr.kind != gx_core::control::FrameKind::Choose {
         return;
     }
-    let ck = r
-        .frames
-        .get(usize::from(fr.at) + core::mem::offset_of!(FrameChoose, ckind))
-        .copied()
-        .unwrap_or(0);
+    let byte = |at| r.frames.get(usize::from(fr.at) + at).copied().unwrap_or(0);
+    let ck = byte(core::mem::offset_of!(FrameChoose, ckind));
+    let reg = byte(core::mem::offset_of!(FrameChoose, reg));
     let name = match ck & 0x0f {
         kind::COLOUR => "colour",
         kind::PLAYER => "player",
+        // CR 510.1c, 609.4: one yes or no, not an amount.
+        kind::DAMAGE if reg != 0 => "as-unblocked",
         kind::DAMAGE => "damage",
         kind::TYPE => "type",
         kind::NAME => "name",

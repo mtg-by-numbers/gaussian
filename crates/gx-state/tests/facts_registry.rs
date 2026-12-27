@@ -331,7 +331,8 @@ fn designate_sets_and_clears_prepared_and_phase_in_after_leaver_and_undoes() {
 }
 
 /// CR 508.7a, 506.4: the declared defending player (bits 49 to 52, id 45) is
-/// a battlefield value in the reserve, beside `MARK_SRC`, never carried;
+/// a value in the reserve, beside `MARK_SRC`, of a permanent or (another meaning, CR 508.5) of an
+/// ability on the stack, never carried;
 /// `Designate` writes `seat + 1`, `Undesignate` clears it, and a rollback
 /// restores the word.
 #[test]
@@ -342,7 +343,7 @@ fn attacked_seat_is_an_uncarried_battlefield_value_in_the_reserve() {
     assert_eq!(mask(f) & mask(facts::MARK_SRC), 0);
     assert_eq!(mask(f) & CARRY_MASK, 0);
     let e = facts::object_entry(des::ATTACKED_SEAT).expect("registered");
-    assert!(e.value && e.at == At::Battlefield && e.field == f);
+    assert!(e.value && e.at == At::StackOrBattlefield && e.field == f);
     assert!(facts::seat_entry(des::ATTACKED_SEAT).is_none());
     type St = n4::Store;
     type Dv = n4::Derived;

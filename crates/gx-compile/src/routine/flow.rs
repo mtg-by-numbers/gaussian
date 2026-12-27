@@ -40,10 +40,10 @@ pub(crate) mod row;
 mod union;
 use super::{Compiled, Text, amount, filter_ref_regs, resolve_obj};
 use crate::filter::Refusal;
-use gx_ir::filter::{Filter, ObjRef, PlayerRef};
+use gx_ir::filter::{Filter, ObjRef, PlayerRef, Zone};
 use gx_ir::flow::Cond as C;
 use gx_ir::value::{Cmp, Value};
-use gx_ir::{discard::Discard, effect::Effect};
+use gx_ir::{discard::Discard, effect::Effect, effect::TargetKind};
 use gx_prog::filter::prop;
 pub(super) use row::{cond, members};
 use union::{act, batch_ones_of, draw_or_mill_union, is_batch, union_draw_or_mill};
@@ -788,33 +788,13 @@ pub(super) fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
         C::OnEvent(_) => return Err("compile:event condition in a routine".into()),
         C::Paid(n) => return super::pay::cond(*n, c, t),
         // CR 702.33d, 702.33e: total times kicked > 0.
-        C::Kicked => {
-            let d = t.reg()?;
-            t.lines
-                .push(format!("GET r{d}, ctx.self, #{}", prop::KICKS));
-            t.lines.push(format!("NE r{d}, r{d}, #0"));
-            format!("r{d}")
-        }
+        C::Kicked => self_flag(prop::KICKS, t)?,
         // CR 702.33b, 702.33f: kicked with the `n`th kicker cost.
-        C::KickedWith(n) => {
-            let p = match n {
-                0 => prop::KICK_0,
-                1 => prop::KICK_1,
-                _ => return Err("compile:kicked with n".into()),
-            };
-            let d = t.reg()?;
-            t.lines.push(format!("GET r{d}, ctx.self, #{p}"));
-            t.lines.push(format!("NE r{d}, r{d}, #0"));
-            format!("r{d}")
-        }
+        C::KickedWith(0) => self_flag(prop::KICK_0, t)?,
+        C::KickedWith(1) => self_flag(prop::KICK_1, t)?,
+        C::KickedWith(_) => return Err("compile:kicked with n".into()),
         // CR 702.174k: the source's gift was promised.
-        C::GiftPromised => {
-            let d = t.reg()?;
-            t.lines
-                .push(format!("GET r{d}, ctx.self, #{}", prop::GIFT_PROMISED));
-            t.lines.push(format!("NE r{d}, r{d}, #0"));
-            format!("r{d}")
-        }
+        C::GiftPromised => self_flag(prop::GIFT_PROMISED, t)?,
         // CR 603.4: the controller against the other seats.
         C::OpponentHasMore(m) => super::players::opponent_more(m, false, false, c, t)?,
         C::HighestAmong(p, f) => super::players::highest(*p, f, c, t)?,
@@ -829,6 +809,7 @@ pub(super) fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
         C::DayNight(d) => super::keyword_act::day_night_is(*d, t)?,
         C::FlipWon => cmps::flip_won(t)?,
         C::FlipWonBy(p) => cmps::flip_won_by(p, t)?,
+        C::Kept(p) => super::players::kept::test(p, t)?,
         // Seam M1-IR2 (M1L-22): no routine op reads the subject's counters yet.
         C::SubjectHadCounters | C::SubjectCounters(..) | C::TributeNotPaid => cmps::not_built()?,
         // CR 603.2, 608.2h (seam M1Z-3): built by M1Z-13.
@@ -852,6 +833,14 @@ pub(super) fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
             return cmps::not_built();
         }
     })
+}
+
+/// Whether the body's own object has a nonzero property `code`.
+fn self_flag(code: u8, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let d = t.reg()?;
+    t.lines.push(format!("GET r{d}, ctx.self, #{code}"));
+    t.lines.push(format!("NE r{d}, r{d}, #0"));
+    Ok(format!("r{d}"))
 }
 
 /// Seat-valued `GET` property test (`prop::MONARCH`, `prop::MAX_SPEED`).
@@ -882,7 +871,11 @@ fn is_cond(o: ObjRef, f: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     }
     super::counter_test::guard(o, f, &t.lines, t.targets.len())?;
     let here = o == ObjRef::Source && asks_where(f);
-    let (f, o, d) = (filter_ref_regs(c, f, t)?, info_obj(o, t)?, t.reg()?);
+    let f = match spell_filter(o, f, t) {
+        Some(pf) => super::place_filter(c, &pf),
+        None => filter_ref_regs(c, f, t)?,
+    };
+    let (o, d) = (info_obj(o, t)?, t.reg()?);
     t.lines.push(format!("TEST r{d}, {f}, {o}"));
     if here {
         // CR 400.7, 603.4: "if it's on the battlefield" asks where the source is, not where it
@@ -895,6 +888,19 @@ fn is_cond(o: ObjRef, f: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<
         t.lines.push(format!("LOAD r{d}, #0"));
     }
     Ok(format!("r{d}"))
+}
+
+/// The filter `f` when it asks if the target `o`, a spell on the stack, was kicked (CR 702.33d).
+/// `None` for any other test, which [`filter_ref_regs`] compiles or refuses.
+fn spell_filter(o: ObjRef, f: &Filter, t: &Text<'_>) -> Option<gx_prog::filter::Filter> {
+    let ObjRef::Target(i) = o else {
+        return None;
+    };
+    let spell = TargetKind::Object(Zone::Stack);
+    (t.targets.get(usize::from(i))?.kind == spell)
+        .then(|| crate::filter::compile_spell(f, t.st).ok())
+        .flatten()
+        .filter(gx_prog::filter::Filter::reads_paid_option)
 }
 
 /// The test `f` of the paid object, read from its bit of `ctx.x`: one filter

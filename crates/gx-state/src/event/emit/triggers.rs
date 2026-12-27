@@ -386,10 +386,12 @@ mod sweep;
 mod turn;
 use bytes::{R, W};
 pub(in crate::event::emit) use group::LkiDeltas;
+pub(in crate::event::emit) use group::{GROUP_AT, ability_group_whole};
 pub use group::{
-    GROUP_LKI_BIT, GROUP_NAMED_BIT, GROUP_TAG, GROUP_TAG_MASK, MAX_TAG_WORDS, MODE_TAG, TAG_BITS,
-    ability_group, ability_group_is_named, ability_group_word_offset, ability_tag_run,
-    ability_tag_word, decode_group, encode_group, lone_choice_at, lone_group_word,
+    GROUP_LKI_BIT, GROUP_NAMED_BIT, GROUP_OTHER_BIT, GROUP_TAG, GROUP_TAG_MASK, MAX_TAG_WORDS,
+    MODE_TAG, TAG_BITS, ability_group, ability_group_is_named, ability_group_word_offset,
+    ability_other, ability_tag_run, ability_tag_word, decode_group, encode_group, lone_choice_at,
+    lone_group_word, members_of,
 };
 pub use group_lki::group_lki_cause;
 pub(super) use restore::restore;

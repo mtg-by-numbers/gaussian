@@ -443,6 +443,7 @@ fn tests_source(e: &Effect) -> bool {
             | Cond::Monarch(_)
             | Cond::CitysBlessing(_)
             | Cond::LibrarySearched
+            | Cond::Kept(_)
             | Cond::MaxSpeed(_)
             | Cond::DayNight(_)
             | Cond::FlipWon
@@ -584,6 +585,8 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
             return super::lanes::m1_l17::player_state(c)
                 .unwrap_or_else(|| Err("Condition::PlayerState".to_owned()));
         }
+        // Written by `super::players::took` only: a player an earlier loop kept.
+        Some("KeptPlayer") => Cond::Kept(super::filter::player_ref(a)?),
         // CR 701.24a: "if you search your library this way".
         Some("Searched") => return super::library::zones::searched(c),
         // CR 102.1: "during your turn" (the history lane).
@@ -601,19 +604,25 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
     })
 }
 
-/// Lowers the "you control N or more X" reading `v` (CR 109.5).
+/// Lowers the "you control N or more X" reading `v` (CR 109.5), or "a player who controls".
 fn controls_cond(v: &Controls<'_>) -> Result<Cond, Refusal> {
     // CR 603.4, 202.3: the highest of a set, ties included.
     if let Some(r) = super::lanes::m1_l17::controls_extreme(v) {
         return r;
     }
-    if kind(v.player) != Some("AbilityController") {
-        return Err(shape("controls player"));
-    }
+    // CR 109.5, 608.2c: you, or the player of the loop the condition is asked in.
+    let whose = match kind(v.player) {
+        Some("AbilityController") => Relation::You,
+        Some("Bound") => match super::filter::player_ref(v.player)? {
+            PlayerRef::Bound(k) => Relation::Bound(k),
+            _ => return Err(shape("controls player")),
+        },
+        _ => return Err(shape("controls player")),
+    };
     let n = i32::try_from(v.minimum).map_err(|_| shape("controls minimum"))?;
     let f = and(
         and(Filter::Permanent, filter(v.filter)?),
-        Filter::Controller(Relation::You),
+        Filter::Controller(whose),
     );
     let set = ObjSet::Zone {
         zone: Zone::Battlefield,

@@ -105,6 +105,22 @@ fn scale_of(
     (n != 0).then(|| u8::try_from(n).unwrap_or(u8::MAX))
 }
 
+/// Whose spells a modifier must name to change the caster's: its controller's own, or an opponent's.
+const fn side(own: bool) -> u16 {
+    if own { flag::YOU } else { flag::OPPONENTS }
+}
+
+/// CR 601.2f, 601.2i: whether the caster's next spell of the kind `m` counts is the one of the
+/// turn that `m` changes: the spell being paid for is not yet among those cast. Always for a
+/// modifier that counts none.
+fn is_nth(m: &gx_prog::costmod::CostMod, tallies: Option<&[u16; 64]>) -> bool {
+    if m.nth == 0 || gx_state::mutant::on("nth-spell-cost-changes-every-spell") {
+        return true;
+    }
+    let cast = tallies.and_then(|t| t.get(usize::from(m.tally)));
+    cast.is_some_and(|&n| u32::from(n) + 1 == u32::from(m.nth))
+}
+
 /// CR 607.2: "of the chosen type" reads what the source (slot, incarnation) chose as it entered.
 fn chosen_of(
     from: &gx_view::chars::chosen::Choices<'_>,
@@ -221,11 +237,7 @@ impl Active {
                 let Some(ctl) = source_ctl(&v, (s, si), in_command) else {
                     continue;
                 };
-                let mine = if ctl == caster {
-                    flag::YOU
-                } else {
-                    flag::OPPONENTS
-                };
+                let mine = side(ctl == caster);
                 let level = chars::level_of(prog, s.ctl_base);
                 for (at, m) in mods.iter().enumerate() {
                     // Only a modifier that names the command zone works from it.
@@ -242,6 +254,7 @@ impl Active {
                             level_src::COST_MOD,
                             at as u8,
                         )
+                        || !is_nth(m, r.history.get(usize::from(caster)))
                     {
                         continue;
                     }

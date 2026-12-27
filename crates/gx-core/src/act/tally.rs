@@ -87,6 +87,7 @@ mod cast;
 mod created;
 mod descended;
 mod left_yard;
+mod moved;
 
 pub(super) use arrived::Arrived;
 
@@ -211,6 +212,23 @@ impl<'w> Pre<'w> {
         }
     }
 
+    /// Batch row `i` moves an object the watches read once the batch is written.
+    fn read_after(&mut self, i: usize) {
+        if let Some(w) = self.enter.get_mut(i / 64) {
+            *w |= 1 << (i % 64);
+            self.any = true;
+        }
+    }
+
+    /// One more event that watch `k` counts, for the seat `by`.
+    fn watched(&mut self, by: u8, k: usize) {
+        let table = self.watch_died.get_or_insert(NO_WATCH_DIED);
+        if let Some(c) = table.get_mut(usize::from(by)).and_then(|r| r.get_mut(k)) {
+            *c = c.saturating_add(1);
+            self.any = true;
+        }
+    }
+
     /// Whether the batch writes a tally row (or may: an entering permanent
     /// whose types are read after the write).
     pub(super) const fn any(&self) -> bool {
@@ -286,9 +304,18 @@ where
             .map_or((zone::NONE, 0), |s| (s.zone, s.owner()));
         let to = unpack_dest(ev.c()).0;
         if let Some(si) = si {
-            if from == bf && to != bf {
+            let leaves = to != bf && leaves(g, usize::from(si));
+            if leaves {
                 tally_leave(g, d, pcx, &mut pulled, (usize::from(si), ev.cause), pre)?;
             }
+            moved::watch(
+                g,
+                d,
+                pcx,
+                (i, ev, usize::from(si), from, to, leaves),
+                &mut pulled,
+                pre,
+            )?;
             if any_yard {
                 scan_yard(g, pcx.prog, ev, (usize::from(si), from, to, i), pre);
             }
@@ -302,10 +329,7 @@ where
                         || (!watches.is_empty()
                             && !gx_state::mutant::on("watch-skips-land-play"))) =>
             {
-                if let Some(w) = pre.enter.get_mut(i / 64) {
-                    *w |= 1 << (i % 64);
-                    pre.any = true;
-                }
+                pre.read_after(i);
             }
             ZoneClass::Die => {
                 let Some(si) = si else { continue };
@@ -358,6 +382,18 @@ fn scan_yard<G: EmitStore>(
     if reads & (1 << gx_prog::spell::tally::LEFT_GRAVEYARD) != 0 {
         left_yard::on_move(g, ev, (si, from, to), pre);
     }
+}
+
+/// Whether the permanent in slot `si` is one whose leaving is seen (CR 603.6c): on the battlefield
+/// and phased in before the batch. A phased-out one that leaves the game with its owner is not
+/// (CR 702.26k). Engine point: it is.
+fn leaves<G: EmitStore + ?Sized>(g: &mut G, si: usize) -> bool {
+    let r = g.regions();
+    r.slots.get(si).is_some_and(|s| {
+        s.zone == zone::battlefield(r.n)
+            && (s.status & zone::status::PHASED_OUT == 0
+                || gx_state::mutant::on("phased-out-leaver-counted"))
+    })
 }
 
 /// CR 400.7, 701.21a: tallies a permanent leaving the battlefield (`LEFT_BATTLEFIELD`,
@@ -495,6 +531,13 @@ where
     Ok(())
 }
 
+/// Engine point: a death is read after the batch, as the card in the graveyard, not as it last was
+/// on the battlefield.
+#[inline(always)]
+fn reads_the_death_late() -> bool {
+    gx_state::mutant::on("watch-reads-graveyard-card")
+}
+
 /// Counts the death of the permanent `obj` (last seen as `e`) for each watch of the program it passes, by its controller
 /// (CR 608.2h, 700.4).
 fn tally_watch_die(
@@ -507,13 +550,8 @@ fn tally_watch_die(
     (i, owner): (usize, u8),
     pre: &mut Pre<'_>,
 ) {
-    // Engine point: the death is read after the batch, as the card in the
-    // graveyard, not as it last was on the battlefield.
-    if gx_state::mutant::on("watch-reads-graveyard-card") {
-        if let Some(w) = pre.enter.get_mut(i / 64) {
-            *w |= 1 << (i % 64);
-            pre.any = true;
-        }
+    if reads_the_death_late() {
+        pre.read_after(i);
         return;
     }
     let Some(e) = e else { return };
@@ -529,17 +567,7 @@ fn tally_watch_die(
         edge::DIED,
         (e, obj, slot),
         by,
-        |k| {
-            if let Some(c) = pre
-                .watch_died
-                .get_or_insert(NO_WATCH_DIED)
-                .get_mut(usize::from(by))
-                .and_then(|r| r.get_mut(k))
-            {
-                *c = c.saturating_add(1);
-                pre.any = true;
-            }
-        },
+        |k| pre.watched(by, k),
     );
 }
 
@@ -570,15 +598,7 @@ fn tally_watch_attack<G: EmitStore + Source>(
         if again && watches.get(k).is_some_and(|w| same_each_attack(&w.filter)) {
             return;
         }
-        if let Some(c) = pre
-            .watch_died
-            .get_or_insert(NO_WATCH_DIED)
-            .get_mut(usize::from(by))
-            .and_then(|r| r.get_mut(k))
-        {
-            *c = c.saturating_add(1);
-            pre.any = true;
-        }
+        pre.watched(by, k);
     };
     // Engine point: every declared attacker counts, whatever the filter.
     if gx_state::mutant::on("attack-watch-counts-any-attacker") {
@@ -622,6 +642,23 @@ fn watch_hits(
         Option<&gx_state::store::d01_store_identity_zones::Slot>,
     ),
     ctl: u8,
+    hit: impl FnMut(usize),
+) {
+    watch_hits_of(prog, watches, edge, (e, obj, slot, 0), ctl, hit);
+}
+
+/// [`watch_hits`] of an object with the `gx_prog::filter::atom::stack_fact` bits `facts`.
+fn watch_hits_of(
+    prog: &dyn gx_view::derive::Program,
+    watches: &[Watch],
+    edge: u8,
+    (e, obj, slot, facts): (
+        &gx_state::store::d06_layers::ChEntry,
+        u32,
+        Option<&gx_state::store::d01_store_identity_zones::Slot>,
+        u8,
+    ),
+    ctl: u8,
     mut hit: impl FnMut(usize),
 ) {
     let cx = FilterCx {
@@ -632,11 +669,73 @@ fn watch_hits(
         if w.edge != edge {
             continue;
         }
-        let cand = chars::candidate(prog, e, obj, &w.filter, slot);
+        let mut cand = chars::candidate(prog, e, obj, &w.filter, slot);
+        cand.worn |= facts;
         if pf::test(&w.filter, &cand, &cx) {
             hit(k);
         }
     }
+}
+
+/// Per seat and watch, the objects that came to the battlefield or a graveyard in `rows` and pass
+/// the watch, read now that the batch is written.
+fn arrivals<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    rows: &[Event],
+    pre: &Pre<'_>,
+) -> Result<WatchDied, ActError>
+where
+    G::Derived: Buffer,
+{
+    let watches = pcx.prog.history_watches();
+    let mut came = NO_WATCH_DIED;
+    if pre.enter.iter().all(|&w| w == 0) {
+        return Ok(came);
+    }
+    pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
+    let bf = zone::battlefield(g.regions().n);
+    for (i, ev) in rows.iter().enumerate().take(MAX_ROWS) {
+        if pre.enter.get(i / 64).is_none_or(|w| w & 1 << (i % 64) == 0) {
+            continue;
+        }
+        let si = usize::from(ObjRef::from_u32(ev.a).slot);
+        let slot = g.regions().slots.get(si);
+        // An entry, or a card put into a graveyard (or a death the engine point reads late).
+        let entering = unpack_dest(ev.c()).0 == bf;
+        let late = reads_the_death_late();
+        if slot.is_none_or(|s| entering && s.zone != bf) {
+            continue;
+        }
+        let Some(e) = chars::get(&d.view(), si) else {
+            continue;
+        };
+        // CR 404.1: a card in a graveyard is its owner's, not a controller's.
+        let ctl = if entering || late {
+            e.controller()
+        } else {
+            slot.map_or(0, gx_state::store::d01_store_identity_zones::Slot::owner)
+        };
+        watch_hits(
+            pcx.prog,
+            watches,
+            match (entering, late) {
+                (true, _) => edge::ENTERED,
+                (false, true) => edge::DIED,
+                (false, false) => edge::PUT_INTO_GRAVEYARD,
+            },
+            (&e, ev.a, slot),
+            ctl,
+            |w| {
+                if let Some(c) = came.get_mut(usize::from(ctl)).and_then(|r| r.get_mut(w)) {
+                    *c = c.saturating_add(1);
+                }
+            },
+        );
+        created::watch(pcx.prog, watches, (&e, ev, slot), entering, &mut came);
+    }
+    Ok(came)
 }
 
 /// The watches' `Tally` rows (ids `WATCH_FROM + k`), after the batch's others:
@@ -652,41 +751,7 @@ fn write_watches<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
 where
     G::Derived: Buffer,
 {
-    let watches = pcx.prog.history_watches();
-    let mut came = [[0u16; MAX_WATCHES]; SEATS];
-    if pre.enter.iter().any(|&w| w != 0) {
-        pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
-        let bf = zone::battlefield(g.regions().n);
-        for (i, ev) in rows.iter().enumerate().take(MAX_ROWS) {
-            if pre.enter.get(i / 64).is_none_or(|w| w & 1 << (i % 64) == 0) {
-                continue;
-            }
-            let si = usize::from(ObjRef::from_u32(ev.a).slot);
-            let slot = g.regions().slots.get(si);
-            // Only an entry, or a death the engine point reads late.
-            let entering = unpack_dest(ev.c()).0 == bf;
-            if slot.is_none_or(|s| entering && s.zone != bf) {
-                continue;
-            }
-            let Some(e) = chars::get(&d.view(), si) else {
-                continue;
-            };
-            let ctl = e.controller();
-            watch_hits(
-                pcx.prog,
-                watches,
-                if entering { edge::ENTERED } else { edge::DIED },
-                (&e, ev.a, slot),
-                ctl,
-                |w| {
-                    if let Some(c) = came.get_mut(usize::from(ctl)).and_then(|r| r.get_mut(w)) {
-                        *c = c.saturating_add(1);
-                    }
-                },
-            );
-            created::watch(pcx.prog, watches, (&e, ev, slot), entering, &mut came);
-        }
-    }
+    let came = arrivals(g, d, pcx, rows, pre)?;
     let died = pre.watch_died.as_ref().unwrap_or(&NO_WATCH_DIED);
     for (s, (died, came)) in died.iter().zip(&came).enumerate() {
         for (w, (&a, &b)) in died.iter().zip(came).enumerate() {

@@ -270,8 +270,9 @@ fn a_zone_change_history_lowers_only_its_two_shapes() {
 }
 
 /// CR 700.4: "a creature died under your control this turn" is the
-/// controller's own controlled-death tally, not every seat's owner tally; the
-/// filter's other parts refuse.
+/// controller's own controlled-death tally, not every seat's owner tally; a
+/// creature they own counts in the owner's (CR 404.1), and the filter's other
+/// parts refuse.
 #[test]
 fn a_death_under_your_control_lowers_to_the_controllers_tally() {
     let base = r#"{"args":{"event":{"ZoneChange":{"from":"Battlefield","objects":{"args":[{"args":"Creature","kind":"CardType"},{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"}],"kind":"AllOf"},"to":"Graveyard"}},"measure":"Occurrences","window":"ThisTurn"},"kind":"EventHistory"}"#;
@@ -284,9 +285,11 @@ fn a_death_under_your_control_lowers_to_the_controllers_tally() {
         History::CreatureDiedControlled,
     );
     assert_eq!(lower(base), Ok(Num::Expr(Box::new(want))));
+    let own = Expr::TurnHistory(PlayerSet::One(PlayerRef::You), History::CreaturesDied);
+    let owned = base.replacen("ControlledBy", "OwnedBy", 1);
+    assert_eq!(lower(&owned), Ok(Num::Expr(Box::new(own))));
     for (from, to) in [
         (r#""AbilityController""#, r#""TargetPlayer""#),
-        (r#""ControlledBy""#, r#""OwnedBy""#),
         (r#""Graveyard""#, r#""Exile""#),
     ] {
         assert!(base.contains(from), "{from}");

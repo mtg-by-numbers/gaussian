@@ -319,8 +319,11 @@ fn every_other_shape_keeps_its_refusal() {
         )),
     ];
     for op in &others {
-        let err = ability::effect(op).expect_err("refused");
-        assert!(err.contains("CreateReplacement"), "{err}");
+        // Not this lane's: the one record reads it (`replace_made`), or nothing does.
+        match ability::effect(op) {
+            Ok(e) => assert!(matches!(e, Effect::MakeReplacement(_)), "{e:?}"),
+            Err(err) => assert!(err.contains("CreateReplacement"), "{err}"),
+        }
     }
 }
 
@@ -517,4 +520,58 @@ fn players_and_objects_and_players_prevention_lowers_unit_and_release() {
             }
         },
     );
+}
+
+/// CR 611.2c, 615.1, 615.5, 615.7: a made prevention no older lane reads is the one record.
+#[test]
+fn other_made_preventions_are_one_record() {
+    use gx_front::ir::shield::{MadeChange, MadeEvent, MadeReplacement, MadeTo, RiderThen};
+    let made = |f: &ogram::FaceRec| -> MadeReplacement {
+        let ops = replacements(&f.card);
+        let [op] = ops.as_slice() else { panic!("one replacement") };
+        match ability::effect(op) {
+            Ok(Effect::MakeReplacement(x)) => *x,
+            other => panic!("{other:?}"),
+        }
+    };
+    visit("35ba0e70", |_, f| {
+        let x = made(f);
+        let MadeEvent::Damage { sources, to, .. } = &x.event;
+        assert_ne!(*sources, Filter::Any);
+        assert!(
+            matches!(to, MadeTo::Described { objects: Some(_), players: Some(PlayerSet::One(PlayerRef::You)) }),
+            "{to:?}"
+        );
+        assert_eq!((x.change, x.once, x.amount), (MadeChange::Prevent(None), false, None));
+    });
+    visit("7509b934", |_, f| {
+        let x = made(f);
+        assert!(matches!(x.event, MadeEvent::Damage { to: MadeTo::Named(_), .. }));
+        assert_eq!(x.change, MadeChange::Prevent(Some(RiderThen::GainLife)));
+        assert!(x.amount.is_some());
+    });
+    visit("f250fb94", |_, f| {
+        assert_eq!(made(f).change, MadeChange::Prevent(Some(RiderThen::PutCounters)));
+    });
+}
+
+/// CR 615.5: "put that many counters on it" counts all the damage dealt at one time, so a
+/// shield against one kind of damage only has no reading for it.
+#[test]
+fn counters_for_damage_of_one_kind_are_refused() {
+    let op = |damage: &str| {
+        json(&format!(
+            r#"{{"kind":"CreateReplacement","args":{{"body":{{"instructions":[
+            {{"kind":"Effect","args":{{"operation":{PREVENT},"result":1}}}},
+            {{"kind":"Effect","args":{{"operation":{{"kind":"PutCounters","args":{{"placements":[
+            {{"amount":{{"kind":"Performed","args":1}},"kind":{{"PowerToughness":[1,1]}},
+            "recipients":{{"kind":"Objects","args":{{"kind":"One","args":{{"kind":"Target",
+            "args":{{"index":0,"slot":0}}}}}}}}}}]}}}},"result":4294967295}}}}]}},
+            "duration":"EndOfTurn","event":{{"Damage":{{"grouping":"SourceRecipient",
+            "kind":{damage:?},"recipients":{{"Objects":{TARGET}}},"source_kind":"Any",
+            "sources":{{"kind":"Any"}},"subject":"Recipient"}}}},"limit":"UntilExpired"}}}}"#
+        ))
+    };
+    assert!(matches!(ability::effect(&op("Any")), Ok(Effect::MakeReplacement(_))));
+    assert!(ability::effect(&op("Combat")).is_err());
 }

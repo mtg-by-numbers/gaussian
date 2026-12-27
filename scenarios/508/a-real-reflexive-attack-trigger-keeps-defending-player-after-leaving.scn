@@ -1,0 +1,66 @@
+# CR 508.5, 603.12, 608.2h: four seats. A real artifact creature (Oracle id
+# a1464164-fbda-43b5-988e-6e1da9bd9eef) attacks p2, then leaves combat before
+# its attack trigger resolves. When p1 discards to the attack trigger, its
+# reflexive trigger still knows p2 as the defending player: p1 targets p2's
+# creature and reduces its toughness to zero while p3's and p4's stay untouched.
+scenario a-real-reflexive-attack-trigger-keeps-defending-player-after-leaving
+cites 508.5 608.2h
+source cr-rule 508.5
+seats 4
+format commander
+tag combat attack trigger reflexive oracle multiplayer
+def "Scrap Attacker" oracle a1464164-fbda-43b5-988e-6e1da9bd9eef
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Signpost" oracle eaffdf95-8e20-408d-99fa-3adc9e19523d
+
+[setup]
+card p1 battlefield "Scrap Attacker" as @atk
+card p1 battlefield "Stand-in Signpost"
+card p1 hand "Field Hound" as @card
+card p2 battlefield "Field Hound" as @c2
+card p3 battlefield "Field Hound" as @c3
+card p4 battlefield "Field Hound" as @c4
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @atk p2
+p1 op DESTROY @atk
+
+[expect]
+zone @atk graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @card
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c2 graveyard
+zone @c3 battlefield
+zone @c4 battlefield

@@ -11,7 +11,10 @@
 //! relation passes a seat and no object; a source that is a seat passes no row.
 //! Nothing here allocates.
 
-use super::{Affected, affected, filters::zone_class_of, slot_of, source as source_mod, you_of};
+use super::{
+    Affected, affected, filters::doer_of, filters::zone_class_of, slot_of, source as source_mod,
+    you_of,
+};
 use gx_prog::filter::{self as pf, Candidate, FilterCx};
 use gx_prog::side;
 use gx_state::event::{EmitStore, Event, EventKind as K};
@@ -41,7 +44,7 @@ pub(super) fn affected_ok<G: EmitStore + ?Sized>(
         return union_ok(g, prog, ch, e, parts, (ev, staged));
     }
     if program::is_player(code) {
-        let you = you_of(g, ch, e);
+        let you = doer_of(g, ch, e);
         // "During your turn" (CR 102.1, 500.1): the controller is the active player.
         // Wrong engine (scenario mutant `repl-turn-gate-ignored`): any turn.
         let their_turn = gx_state::mutant::on("repl-turn-gate-ignored")

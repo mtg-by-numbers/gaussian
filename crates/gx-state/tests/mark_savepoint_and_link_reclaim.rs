@@ -119,6 +119,31 @@ fn link_set_reclaims_dead_engine_marks_past_pool_capacity() {
     assert_eq!(armed.disarm(), 0);
 }
 
+/// A choice each of more live permanents than the pool has rows (S/2) is
+/// refused, counted and with the store unchanged: no live object's choice is
+/// taken for it (CR 607.2).
+#[test]
+fn link_set_refuses_a_live_mark_past_pool_capacity() {
+    const CHOSEN_PLAYER_LINK: u32 = 0x7F90;
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let rows = g.links.len() as u32;
+    let to = pack_dest(zone::battlefield(n4::N), Pos::Bottom);
+    for slot in 1..=rows + 1 {
+        let mv = Event::zone_move(0, slot, to, Cause::Create).with_b(10);
+        let o = emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &mv, &[]).unwrap();
+        let ev = Event::new(K::LinkSet, 1)
+            .with_a(o.to_u32())
+            .with_b(CHOSEN_PLAYER_LINK | (slot % 4) << 16);
+        let snap = *g;
+        let r = emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &[]);
+        assert_eq!(r.is_ok(), slot <= rows, "mark {slot}: {r:?}");
+        if slot > rows {
+            assert!(*g == snap, "a refused mark changes nothing");
+        }
+    }
+}
+
 /// A row of a paid object (`PAID_OBJECT_LINK`) gives way to any other record that finds the pool full:
 /// one of a dead owner first, then what is remembered of a token that is gone (`GONE_LINKS`), then one of
 /// a live owner, and only then a dead engine mark.

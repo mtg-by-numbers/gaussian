@@ -744,6 +744,7 @@ fn fill_subject<B: ?Sized>(
         // CR 506.7, 508.1b: the combat read, from the combatant table.
         if f.reads_combat_defender() {
             c.defender = crate::control::combat::defender_code(r, view.0, si, you, f);
+            crate::control::combat::fill_goaded(c, f, r, view, si);
         }
         // A wrong read: the subject's counters are never counted.
         if !gx_state::mutant::on("trigger-subject-counters-unread") {

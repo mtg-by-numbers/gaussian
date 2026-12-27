@@ -127,7 +127,10 @@ impl Exec<'_> {
         let me = self.ctx_of(Ctx::Controller) as usize;
         (k..n)
             .map(|i| (active + i) % n.max(1))
-            .find(|&s| left & (1 << s) == 0 && (set == seat_set::ALL || s != me))
+            .find(|&s| {
+                (left & (1 << s) == 0 || set == seat_set::EVERY_OPPONENT)
+                    && (set == seat_set::ALL || s != me)
+            })
             .map(|s| s as u32)
     }
 
@@ -566,6 +569,52 @@ impl Exec<'_> {
         g.regions().slots.get(si).map(|s| u32::from(s.damage))
     }
 
+    /// [`Exec::get`] of an object that is gone: a departed ability source or event-group
+    /// member reads its held LKI (CR 113.7a, 603.10a, 608.2h).
+    fn get_departed<G: EmitStore + Source + ?Sized>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        v: u32,
+        p: u8,
+        pc: u16,
+    ) -> Result<Option<u32>, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        if p == prop::OWNER {
+            return Ok(crate::act::held_lki_owner(g, self.group, v));
+        }
+        if matches!(p, prop::ATTACHED | prop::HOST_LKI) {
+            return Ok(crate::act::lki::held_lki_host_for(g, self.group, v, p));
+        }
+        if matches!(p, prop::KICKS | prop::KICK_0 | prop::KICK_1) {
+            return Ok(
+                crate::act::lki::held_lki_kicks(g, self.group, v).map(|f| Self::decode_kick(f, p))
+            );
+        }
+        if p == prop::ATTACKED {
+            self.work
+                .derive
+                .pull(&*g, d, ViewId::Chars)
+                .map_err(derive_err(pc))?;
+            return Ok(attacked_by::departed(g, &d.view(), v));
+        }
+        let Some(e) = crate::act::held_lki(g, self.group, v) else {
+            return Ok(None);
+        };
+        Ok(match p {
+            // Engine point: a departed object's controller is not read (CR 701.44c).
+            prop::CONTROLLER if gx_state::mutant::on("lki-controller-unread") => None,
+            prop::CONTROLLER => Some(u32::from(e.controller())),
+            prop::POWER => Some(gx_view::chars::size_of(&e, false) as i32 as u32),
+            prop::TOUGHNESS => Some(gx_view::chars::size_of(&e, true) as i32 as u32),
+            prop::MANA_VALUE => Some(u32::from(e.mana_value)),
+            prop::COLOR_COUNT => Some(colour_count::of(&e)),
+            _ => None,
+        })
+    }
+
     /// `GET`: property `p` of `v`; `arg` is the colour mask of [`PIPS`].
     pub(super) fn get<G: EmitStore + Source + ?Sized>(
         &mut self,
@@ -592,12 +641,16 @@ impl Exec<'_> {
         if p == prop::MANA_SPENT {
             return Ok(Some(crate::mana::spent::read(g, self.group, v, arg)));
         }
+        if p == prop::CHOSEN {
+            return Ok(crate::chosen::value(g, self.stack_obj, v, arg).map(u32::from));
+        }
         if p == prop::PARTY {
             return self.party_of(g, d, v, pc);
         }
         if p == prop::DEFENDING {
-            return defended::get(g, d, &mut self.work.derive, v, self.stack_obj)
-                .map_err(derive_err(pc));
+            // CR 508.5.
+            let s = defended::defending_player(g, v, self.stack_obj);
+            return Ok((s != gx_prog::filter::NO_DEFENDING).then(|| u32::from(s)));
         }
         // CR 108.3, 608.2h: the host as it is now, else as it was when it left.
         if p == prop::HOST_OWNER {
@@ -610,38 +663,7 @@ impl Exec<'_> {
             return Ok(Some(w));
         }
         let Some(si) = live(g, v) else {
-            // CR 113.7a, 603.10a, 608.2h: a departed ability source or
-            // event-group member reads its held LKI.
-            if p == prop::OWNER {
-                return Ok(crate::act::held_lki_owner(g, self.group, v));
-            }
-            if matches!(p, prop::ATTACHED | prop::HOST_LKI) {
-                return Ok(crate::act::lki::held_lki_host_for(g, self.group, v, p));
-            }
-            if matches!(p, prop::KICKS | prop::KICK_0 | prop::KICK_1) {
-                return Ok(crate::act::lki::held_lki_kicks(g, self.group, v)
-                    .map(|f| Self::decode_kick(f, p)));
-            }
-            if p == prop::ATTACKED {
-                self.work
-                    .derive
-                    .pull(&*g, d, ViewId::Chars)
-                    .map_err(derive_err(pc))?;
-                return Ok(attacked_by::departed(g, &d.view(), v));
-            }
-            let Some(e) = crate::act::held_lki(g, self.group, v) else {
-                return Ok(None);
-            };
-            return Ok(match p {
-                // Engine point: a departed object's controller is not read (CR 701.44c).
-                prop::CONTROLLER if gx_state::mutant::on("lki-controller-unread") => None,
-                prop::CONTROLLER => Some(u32::from(e.controller())),
-                prop::POWER => Some(gx_view::chars::size_of(&e, false) as i32 as u32),
-                prop::TOUGHNESS => Some(gx_view::chars::size_of(&e, true) as i32 as u32),
-                prop::MANA_VALUE => Some(u32::from(e.mana_value)),
-                prop::COLOR_COUNT => Some(colour_count::of(&e)),
-                _ => None,
-            });
+            return self.get_departed(g, d, v, p, pc);
         };
         if p == prop::OWNER {
             return Ok(g.regions().slots.get(si).map(|s| u32::from(s.owner())));

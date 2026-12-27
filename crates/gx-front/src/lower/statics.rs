@@ -408,6 +408,14 @@ pub(super) fn check_keys(x: &Value, read: &[&str]) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// Lowers a `Static`: a cost modifier (CR 601.2f) is the `costred` family's, a rule for a
+/// player `player_rule`'s, any other this module's.
+pub fn by_family(x: &Value) -> Result<Ability, Refusal> {
+    super::costred::ability(x)
+        .or_else(|| super::player_rule::ability(x))
+        .unwrap_or_else(|| ability(x))
+}
+
 /// The arguments of one `Ability::Static`.
 pub fn ability(x: &Value) -> Result<Ability, Refusal> {
     // A characteristic-defining ability whose size is a count (CR 604.3a).
@@ -418,7 +426,7 @@ pub fn ability(x: &Value) -> Result<Ability, Refusal> {
         return Err(format!("StaticKind::{}", variant(x)));
     }
     check_keys(x, &["kind", "affected", "changes"])?;
-    let all_players = super::lanes::player_cant::all_bare_gain_or_draw(
+    let all_players = super::player_rule::all_bare_gain_or_draw(
         x.get("changes").and_then(Value::arr).unwrap_or(&[]),
     );
     let scope = scope_with(x.get("affected").unwrap_or(&Value::Null), all_players)?;

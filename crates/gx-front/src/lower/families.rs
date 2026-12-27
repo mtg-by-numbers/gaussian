@@ -37,7 +37,7 @@ pub const ALL: [Family; 28] = [
     },
     Family {
         name: "atkdef",
-        kinds: super::atkdef::KINDS,
+        kinds: &[],
         version: super::atkdef::VERSION,
     },
     Family {
@@ -87,7 +87,8 @@ pub const ALL: [Family; 28] = [
     },
     Family {
         name: "player_rule",
-        kinds: super::player_rule::KINDS,
+        // On `kinds::LOWERED`, the one list.
+        kinds: &[],
         version: super::player_rule::VERSION,
     },
     Family {

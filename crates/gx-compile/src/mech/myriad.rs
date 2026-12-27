@@ -3,7 +3,7 @@
 //!
 //! Every instance is its own `On::Attacks` (`this::SOURCE`) row, so each
 //! triggers separately (CR 702.116b). The routine reads the defending player
-//! (`ctx.event_n` less one, else `GET #DEFENDING`, as annihilator does), then:
+//! via `GET #DEFENDING` (CR 508.5, 508.7a), then:
 //!
 //! 1. For each opponent but that player, in turn order, `CHOOSE_MAY` by the
 //!    controller; each accepted seat is pushed on a base-16 list in `r1`
@@ -194,11 +194,7 @@ pub(crate) fn collect(l: &mut Vec<String>, extras: bool, by_name: bool, left_out
 /// The ops of one instance.
 fn text(creature: usize) -> String {
     let mut l: Vec<String> = vec![
-        "NE r2, ctx.event_n, #0".into(),
-        "JUMP_IF r2, #4".into(),
         format!("GET r0, ctx.self, #{}", prop::DEFENDING),
-        "JUMP #5".into(),
-        "SUB r0, ctx.event_n, #1".into(),
         "LOAD r1, #0".into(),
     ];
     // 1: the choices, in turn order.

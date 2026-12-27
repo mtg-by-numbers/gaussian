@@ -1,0 +1,58 @@
+# Four seats. A real creature (Oracle id d3d8dd6e-a80b-4063-a542-ff67ef8dad4f) enters:
+# its controller takes the target card back, then chooses an opponent, and that player
+# picks a card of their own graveyard to take back (CR 608.2c, 608.2d). p1 chooses p3:
+# only p3 is asked, only p3's own cards are offered, and p2's graveyard stays.
+scenario a-real-chosen-opponent-takes-a-card-back-from-their-own-graveyard
+cites 102.3
+source cr-rule 102.3
+seats 4
+format commander
+tag trigger choice graveyard multiplayer oracle
+def "Returning Snake" oracle d3d8dd6e-a80b-4063-a542-ff67ef8dad4f
+
+[setup]
+card p1 hand "Returning Snake" as @s
+card p1 graveyard "Filler Card" as @mine
+card p2 graveyard "Filler Card" as @second
+card p3 graveyard "Filler Card" as @a
+card p3 graveyard "Filler Card" as @b
+mana p1 {2}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @mine
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @mine hand
+decision p1 choose
+
+[actions]
+p1 choose p3
+
+[expect]
+decision p3 choose
+offered choose @a
+offered choose @b
+not-offered choose @second
+
+[actions]
+p3 choose @b
+
+[expect]
+zone @b hand
+zone @a graveyard
+zone @second graveyard

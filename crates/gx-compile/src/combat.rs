@@ -53,7 +53,7 @@ use gx_ir::filter::{Filter as IrFilter, ObjRef, ObjSet, Relation, Zone};
 use gx_ir::rule::Rule;
 use gx_ir::statics::Scope as IrScope;
 use gx_prog::combat::{Check, Kind, Scope as CheckScope};
-use gx_prog::filter::Filter;
+use gx_prog::filter::{Filter, needs};
 use gx_prog::spell::Pips;
 
 /// Whether `sc` is every creature (or creatures, the battlefield, any
@@ -383,6 +383,23 @@ pub fn min_blockers(n: u8, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal
     blocker_limit(Kind::MinBlockers, n, sc, st)
 }
 
+/// The check a `Rule::AssignAsUnblocked` over `sc` compiles to (CR 510.1c, 609.4): 1 for one
+/// that is no choice.
+pub fn as_unblocked(may: bool, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal> {
+    blocker_limit(Kind::AssignAsUnblocked, u8::from(!may), sc, st)
+}
+
+/// The same check of a resolving effect on `scope`: its one locked object, or a set read as the
+/// damage is assigned (CR 611.2a, 611.2c).
+pub fn as_unblocked_effect(may: bool, scope: CheckScope) -> Check {
+    Check {
+        kind: Kind::AssignAsUnblocked,
+        scope,
+        pips: [u8::from(!may), 0, 0, 0, 0, 0, 0, 0],
+        ..Check::NONE
+    }
+}
+
 /// The check a `Rule::BlockExtra(n)` over `sc` compiles to (CR 509.1a): the creatures in scope
 /// can block `n` creatures more than one, [`gx_prog::combat::ANY_NUMBER`] any number.
 pub fn block_extra(n: u8, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal> {
@@ -577,6 +594,10 @@ pub fn goaded(sc: &IrScope, conditional: bool, st: &Subtypes) -> Result<Check, R
         return Err("engine:goad condition".to_owned());
     }
     let (scope, who) = group(sc, st).map_err(|_| "engine:goad scope".to_owned())?;
+    // CR 701.15b: whoever asks if a creature is goaded has no value or attachment to give.
+    if who.needs & (needs::OPERANDS | needs::ATTACHED) != 0 {
+        return Err("engine:goad scope".to_owned());
+    }
     Ok(Check {
         kind: Kind::GoadedBySource,
         scope,

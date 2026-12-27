@@ -35,6 +35,7 @@ mod family;
 pub(crate) mod host;
 use dnf::dnf;
 pub use dnf::peel_types;
+pub use family::KICKED_SITE;
 mod operand;
 pub(crate) use operand::NUMBER;
 mod operand_read;
@@ -76,6 +77,9 @@ pub enum Site {
     /// holding its event group (CR 603.3d, 603.2c): what [`Site::Other`] is, and
     /// the total over the event group is read.
     TriggerTarget,
+    /// A watch of the spells cast (CR 601.2i): what [`Site::Other`] is, and the cost the spell
+    /// was cast for is read as it becomes cast.
+    CastWatch,
     /// Anywhere else: an ability's target, or a filter with no site of its own.
     Other,
 }
@@ -109,6 +113,8 @@ pub(crate) struct Scratch<'a> {
     pub(crate) regs: &'a [(Value, u8)],
     /// Whether the site is a meld set, where `Filter::Named` is the partner's name.
     pub(crate) partner: bool,
+    /// Whether the site's object is a spell on the stack.
+    spell: bool,
 }
 
 /// The literal of a card or token name outside a meld set (CR 201.4, 111.4):
@@ -152,6 +158,8 @@ pub const CHOSEN_SITE: &str = "engine:chosen value site";
 
 /// The refusal of a read of whom the object attacks (CR 508.1b) at a site that does not fill it.
 pub const DEFENDER_SITE: &str = "engine:attacked player site";
+/// The refusal of "is goaded" where the engine does not work it out (CR 701.15b).
+pub const GOADED_SITE: &str = "engine:goaded site";
 
 /// The refusal of a counters atom at a site that does not count them.
 pub(crate) const COUNTER_SITE: &str = counters::SITE;
@@ -413,6 +421,7 @@ fn state_lit(f: &Filter, neg: bool) -> Option<Lit> {
         // CR 506.7: the combat row's had-to-attack bit.
         Filter::HadToAttack => eq(atom::HAD_TO_ATTACK, 1),
         Filter::Blocked => eq(atom::BLOCKED, 1),
+        Filter::Goaded => eq(atom::GOADED, 1),
         // CR 208.1: "power less than its toughness" is a difference below 0.
         Filter::PowerVsToughness(c) => {
             let c = if neg { invert(*c) } else { *c };
@@ -451,6 +460,24 @@ fn state_lit(f: &Filter, neg: bool) -> Option<Lit> {
     })
 }
 
+/// A test of how a spell on the stack was cast or of what it targets.
+fn cast_or_targets(f: &Filter, neg: bool, site: Site) -> Result<Lit, Refusal> {
+    Ok(match f {
+        // CR 601.2f: read only as a cost modifier's whole spell filter (`costred`).
+        // CR 115.9b: some target passes the clauses `build` adds for it.
+        Filter::HasTargetMatching(_) => stack::fact(stack::matched(), neg),
+        Filter::HasTargetPlayer(r) => stack::fact(stack::player(*r)?, neg),
+        // CR 601.2i: a count, read only as a cost modifier's whole spell filter (`costred`).
+        Filter::NthCast(..) => return Err("engine:nth spell cast".into()),
+        // CR 702.185a: read of a spell only as it becomes cast.
+        Filter::Warped if site == Site::CastWatch => stack::fact(atom::stack_fact::WARPED, neg),
+        Filter::Warped => return Err("engine:cast for its warp cost site".into()),
+        Filter::SingleTarget => stack::single(neg),
+        Filter::OneSameTarget => stack::fact(stack::only(), neg),
+        _ => return Err("compile:filter literal".into()),
+    })
+}
+
 pub(super) fn literal(
     f: &Filter,
     neg: bool,
@@ -485,6 +512,7 @@ pub(super) fn literal(
         Filter::Unblocked
         | Filter::HadToAttack
         | Filter::Blocked
+        | Filter::Goaded
         | Filter::PowerVsToughness(_)
         | Filter::EnteredThisTurn
         | Filter::Designated(_)
@@ -562,12 +590,12 @@ pub(super) fn literal(
             sig_lit(sig::CAST_FROM + zone_code(*z), neg)
         }
         Filter::CastFrom(_) => return Err("engine:cast from filter site".into()),
-        // CR 601.2f: read only as a cost modifier's whole spell filter (`costred`).
-        // CR 115.9b: some target passes the clauses `build` adds for it.
-        Filter::HasTargetMatching(_) => stack::fact(stack::matched(), neg),
-        Filter::HasTargetPlayer(r) => stack::fact(stack::player(*r)?, neg),
-        Filter::SingleTarget => stack::single(neg),
-        Filter::OneSameTarget => stack::fact(stack::only(), neg),
+        Filter::HasTargetMatching(_)
+        | Filter::HasTargetPlayer(_)
+        | Filter::NthCast(..)
+        | Filter::Warped
+        | Filter::SingleTarget
+        | Filter::OneSameTarget => cast_or_targets(f, neg, site)?,
         Filter::ArrivedThisTurn(from) => arrived::lit(*from, neg)?,
         Filter::Any
         | Filter::AllOf(_)
@@ -656,6 +684,32 @@ pub fn compile_with(
     compile_in(f, site, st, fills, &Scratch::default())
 }
 
+/// The refusal of an object or a player the filter reads and the site does not fill.
+fn unfilled(missing: u16) -> Option<&'static str> {
+    // CR 506.2: only a target spec's engine fills the defending player.
+    if missing & needs::DEFENDING != 0 {
+        return Some("engine:defending player site");
+    }
+    // CR 603.2: only a triggered ability's target fills the event's player.
+    if missing & needs::EVENT_PLAYER != 0 {
+        return Some(EVENT_PLAYER_SITE);
+    }
+    // CR 301.5: the object the source is attached to is read only where the engine fills it.
+    if missing & needs::ATTACHED != 0 {
+        return Some(ATTACHED_SITE);
+    }
+    // CR 400.7e: the card the source became is read only where the engine fills it.
+    if missing & needs::SOURCE_CARD != 0 {
+        return Some(SOURCE_CARD_SITE);
+    }
+    // CR 510.2: the seats the source dealt damage to are read only where the
+    // engine fills them.
+    if missing & needs::MARK != 0 {
+        return Some(MARK_SITE);
+    }
+    None
+}
+
 /// [`compile_with`] with `sx` holding what the caller computed beforehand
 /// (a routine's registers, CR 608.2h).
 pub(crate) fn compile_in(
@@ -716,26 +770,16 @@ pub(crate) fn compile_in(
     if pf.reads_targets_of_stack() && fills != fills::TARGET {
         return Err(stack::TARGETS_SITE.into());
     }
-    // CR 506.2: only a target spec's engine fills the defending player.
-    if missing & needs::DEFENDING != 0 {
-        return Err("engine:defending player site".into());
+    // CR 702.33d: a trigger's row says itself which events are about a spell.
+    if pf.reads_paid_option() && !sx.spell && fills != fills::TRIGGER {
+        return Err(family::KICKED_SITE.into());
     }
-    // CR 603.2: only a triggered ability's target fills the event's player.
-    if missing & needs::EVENT_PLAYER != 0 {
-        return Err(EVENT_PLAYER_SITE.into());
+    // CR 701.15b: only a trigger's subject is asked whether it is goaded.
+    if pf.reads_goaded() && fills != fills::TRIGGER {
+        return Err(GOADED_SITE.into());
     }
-    // CR 301.5: the object the source is attached to is read only where the engine fills it.
-    if missing & needs::ATTACHED != 0 {
-        return Err(ATTACHED_SITE.into());
-    }
-    // CR 400.7e: the card the source became is read only where the engine fills it.
-    if missing & needs::SOURCE_CARD != 0 {
-        return Err(SOURCE_CARD_SITE.into());
-    }
-    // CR 510.2: the seats the source dealt damage to are read only where the
-    // engine fills them.
-    if missing & needs::MARK != 0 {
-        return Err(MARK_SITE.into());
+    if let Some(site) = unfilled(missing) {
+        return Err(site.into());
     }
     // CR 607.2: the source's entry choice is read only where the engine fills it.
     if pf.needs & needs::CHOSEN & !fills != 0 {
@@ -761,6 +805,15 @@ pub fn compile_regs(
 ) -> Result<pf::Filter, Refusal> {
     let sx = Scratch {
         regs,
+        ..Scratch::default()
+    };
+    compile_in(f, Site::Routine, st, fills::ROUTINE, &sx)
+}
+
+/// [`compile_regs`] of a test of a target that is a spell on the stack.
+pub fn compile_spell(f: &Filter, st: &Subtypes) -> Result<pf::Filter, Refusal> {
+    let sx = Scratch {
+        spell: true,
         ..Scratch::default()
     };
     compile_in(f, Site::Routine, st, fills::ROUTINE, &sx)

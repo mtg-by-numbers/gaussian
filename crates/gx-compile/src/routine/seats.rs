@@ -66,6 +66,9 @@ fn scan_union(arms: &[Effect], targets: &[Target], multi: &mut usize, player_arm
             Effect::NextTimeFrom(x) => {
                 classify_recipient(x.to.as_ref(), targets, multi, player_arms);
             }
+            Effect::MakeReplacement(x) => {
+                classify_recipient(x.event.names(), targets, multi, player_arms);
+            }
             Effect::Damage { to, .. }
             | Effect::DamageFrom { to, .. }
             | Effect::PreventNext { to, .. }

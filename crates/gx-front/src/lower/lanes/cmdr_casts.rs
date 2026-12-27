@@ -8,7 +8,7 @@
 //! A cast counts when it is committed, so a countered one does too; a cast
 //! from the hand or any other zone does not (CR 903.8). Any other history over
 //! `WasCastFrom`, another zone, player, spell filter, measure or window,
-//! refuses by shape, and the two kinds are exempt only inside this count.
+//! refuses by shape; the two kinds are in `lower::kinds::LOWERED`.
 
 use super::{Answer, Hooks};
 use super::m1p_history::{at, is};
@@ -21,10 +21,9 @@ use gx_ir::value::Value as Num;
 /// The parser kinds this lane lowers: none of its own.
 pub const KINDS: &[&str] = &[];
 
-/// The number of commander casts, and the census exemption of its two kinds.
+/// The number of commander casts.
 pub const HOOKS: Hooks = Hooks {
     number: Some(number),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -91,36 +90,3 @@ pub fn entering(v: &Value) -> Answer<Num> {
     Some(history(h, true)?.map(|n| Num::Expr(Box::new(Expr::Mul(Num::Fixed(k), n)))))
 }
 
-/// Counts in `v`: `[WasCastFrom conditions, ThisGame windows of a history,
-/// those two inside a count [`commander_casts`] lowers]`.
-fn tally(v: &Value, n: &mut [u32; 3]) {
-    if let Some(items) = v.arr() {
-        items.iter().for_each(|x| tally(x, n));
-        return;
-    }
-    let Some(members) = v.obj() else {
-        return;
-    };
-    if kind(v) == Some("WasCastFrom") {
-        n[0] += 1;
-    }
-    if kind(v) == Some("EventHistory") {
-        let ok = commander_casts(args(v), true).is_ok();
-        n[1] += u32::from(at(args(v), "window").str() == Some("ThisGame"));
-        n[2] += u32::from(ok);
-    }
-    for (_, x) in members {
-        tally(x, n);
-    }
-}
-
-/// Whether every `WasCastFrom` and every history over `ThisGame` in ability
-/// `a` sits in a count [`commander_casts`] lowers, and there is one.
-fn exempt(a: &Value, k: &str) -> bool {
-    if !matches!(k, "Condition::WasCastFrom" | "HistoryWindow::ThisGame") {
-        return false;
-    }
-    let mut n = [0; 3];
-    tally(a, &mut n);
-    n[2] > 0 && n[0] == n[2] && n[1] == n[2]
-}

@@ -407,6 +407,10 @@ fn apply_rewrite<G: EmitStore + Source + ?Sized>(
     if routine::form(e.routine) == routine::DROP && shield::shield_once(g, e) {
         return shield::drop_once(g, rows, at, e);
     }
+    if counters::is_rider(e.routine) {
+        let by = filters::doer_of(g, ch, e);
+        return counters::prevent_and_change(rows, at, routine::arg(e.routine), by);
+    }
     rewrite(g, ch, rows, at, e.routine)
 }
 
@@ -472,7 +476,9 @@ pub fn rewrite<G: EmitStore + ?Sized>(
     }
     Ok(match routine::form(id) {
         routine::DROP => drop_row(rows, at, &ev),
-        routine::PREVENT if counters::is_rider(id) => counters::prevent_and_change(rows, at, arg)?,
+        routine::PREVENT if counters::is_rider(id) => {
+            counters::prevent_and_change(rows, at, arg, None)?
+        }
         routine::PREVENT if then::is_then(id) => then::apply(g, ch, rows, at, arg)?,
         // The rider is staged once the entry is applied (`rider::after`).
         routine::PREVENT if then_from::is_from(id) => result::PREVENTED,

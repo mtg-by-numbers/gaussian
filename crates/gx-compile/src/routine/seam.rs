@@ -49,6 +49,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             t.lines.push(format!("DESIGNATE {s}, #{id}, #0"));
             Ok(())
         }
+        Effect::KeepPlayer(p) => super::players::kept::add(p, t),
         // CR 701.49a: the engine moves the marker or starts a dungeon (`exec::venture`);
         // the quality is 0 until a venture names its dungeon (CR 701.49d).
         Effect::Venture(p) => {

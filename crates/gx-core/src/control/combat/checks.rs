@@ -12,7 +12,7 @@
 use gx_prog::combat::{Check, Kind, Scope, flags};
 use gx_prog::filter::{self as pf, Filter, FilterCx, needs};
 use gx_prog::spell::Pips;
-use gx_state::event::emit::{combat_flag, combat_role};
+use gx_state::event::emit::{Regions, combat_flag, combat_role};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::{self, ObjRef};
@@ -35,6 +35,8 @@ pub(super) use attack_where::{Defending, defending};
 pub use effect_block::assigns_none;
 use effect_block::check_of;
 use effect_reqs::effect_req;
+pub(crate) use goaded::fill_goaded;
+pub(super) use goaded::goads;
 
 /// Most active combat check records collected from one battlefield.
 const MAX_ACTIVE: usize = 32;
@@ -212,45 +214,14 @@ impl Active {
         slots: &[gx_state::store::d01_store_identity_zones::Slot],
         si: u16,
     ) {
-        let Some(s) = slots.get(usize::from(si)) else {
+        let Some((row, list)) = source_row(prog, v, copies, slots, si) else {
             return;
         };
-        if s.status & status::PHASED_OUT != 0 {
-            return;
-        }
-        let Some((card, face)) = chars::ability_face(prog, copies, s, v.chars, usize::from(si))
-        else {
-            return;
-        };
-        let list = prog.combat_checks(card, face);
-        if list.is_empty() {
-            return;
-        }
-        let Some(e) = chars::get(v, usize::from(si)) else {
-            return;
-        };
-        if e.flags & ch_flag::LOST_ALL != 0 {
-            return;
-        }
-        let attached = store::resolve(slots, ObjRef::from_u32(s.attached)).unwrap_or(u16::MAX);
-        let host_ctl = slots
-            .get(usize::from(attached))
-            .filter(|hs| hs.status & status::PHASED_OUT == 0)
-            .and_then(|_| chars::get(v, usize::from(attached)))
-            .map_or(u8::MAX, |h| h.controller());
-        let ctl = e.controller();
-        let tapped = s.status & status::TAPPED != 0;
         for (chk, check) in list.iter().enumerate() {
             self.push_row(Row {
-                slot: si,
-                attached,
-                ctl,
-                host_ctl,
                 check: Summary::of(check),
-                card,
-                face,
                 chk: chk as u8,
-                tapped,
+                ..row
             });
         }
     }
@@ -582,15 +553,25 @@ pub(super) fn passes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     };
     let prog = cx.env.derive.prog;
     let v = cx.d.view();
-    let Some(e) = chars::get(&v, usize::from(u.obj.slot)) else {
+    passes_in(&cx.g.regions(), (&v, prog), f, u.obj, &fcx)
+}
+
+/// [`passes`] of the creature `obj` with the context `fcx` its caller filled.
+pub(super) fn passes_in<B: ?Sized>(
+    r: &Regions<'_, B>,
+    (v, prog): (&gx_view::derive::View<'_>, &dyn Program),
+    f: &Filter,
+    obj: ObjRef,
+    fcx: &FilterCx,
+) -> bool {
+    let si = usize::from(obj.slot);
+    let Some(e) = chars::get(v, si) else {
         return false;
     };
-    let si = usize::from(u.obj.slot);
-    let r = cx.g.regions();
-    let mut c = chars::candidate(prog, &e, u.obj.to_u32(), f, r.slots.get(si));
-    crate::facts::fill_turn_history(&mut c, f, &r, si);
+    let mut c = chars::candidate(prog, &e, obj.to_u32(), f, r.slots.get(si));
+    crate::facts::fill_turn_history(&mut c, f, r, si);
     chars::fill_counters(&mut c, f, r.counter_spill, r.slots.get(si));
-    pf::test(f, &c, &fcx)
+    pf::test(f, &c, fcx)
 }
 
 impl Row {
@@ -619,13 +600,57 @@ impl Row {
     }
 }
 
+/// The row, with no check in it yet, and the checks of the permanent in slot `si`: `None`
+/// for one that is phased out (CR 702.26b), has none or lost its abilities (CR 613.1f).
+fn source_row<'p>(
+    prog: &'p dyn Program,
+    v: &gx_view::derive::View<'_>,
+    copies: bool,
+    slots: &[gx_state::store::d01_store_identity_zones::Slot],
+    si: u16,
+) -> Option<(Row, &'p [Check])> {
+    let s = slots.get(usize::from(si))?;
+    if s.status & status::PHASED_OUT != 0 {
+        return None;
+    }
+    let (card, face) = chars::ability_face(prog, copies, s, v.chars, usize::from(si))?;
+    let list = prog.combat_checks(card, face);
+    if list.is_empty() {
+        return None;
+    }
+    let e = chars::get(v, usize::from(si)).filter(|e| e.flags & ch_flag::LOST_ALL == 0)?;
+    let attached = store::resolve(slots, ObjRef::from_u32(s.attached)).unwrap_or(u16::MAX);
+    let host_ctl = slots
+        .get(usize::from(attached))
+        .filter(|hs| hs.status & status::PHASED_OUT == 0)
+        .and_then(|_| chars::get(v, usize::from(attached)))
+        .map_or(u8::MAX, |h| h.controller());
+    let row = Row {
+        slot: si,
+        attached,
+        ctl: e.controller(),
+        host_ctl,
+        check: Summary::NONE,
+        card,
+        face,
+        chk: 0,
+        tapped: s.status & status::TAPPED != 0,
+    };
+    Some((row, list))
+}
+
 /// Whether `u` matches creature scope `scope` of a check from `(slot, attached, ctl)`.
 fn matches_creature(scope: Scope, slot: u16, attached: u16, ctl: u8, u: &Unit) -> bool {
+    in_scope(scope, (slot, attached, ctl), (u.obj.slot, u.controller))
+}
+
+/// [`matches_creature`] of the creature in slot `si` that `who` controls.
+fn in_scope(scope: Scope, (slot, attached, ctl): (u16, u16, u8), (si, who): (u16, u8)) -> bool {
     match scope {
-        Scope::SelfOnly => u.obj.slot == slot,
-        Scope::Attached => attached != u16::MAX && u.obj.slot == attached,
-        Scope::YourCreatures => u.controller == ctl,
-        Scope::OpponentsCreatures => u.controller != ctl,
+        Scope::SelfOnly => si == slot,
+        Scope::Attached => attached != u16::MAX && si == attached,
+        Scope::YourCreatures => who == ctl,
+        Scope::OpponentsCreatures => who != ctl,
         Scope::AllCreatures => true,
         Scope::AttackingYou
         | Scope::AttackingYouOrYours

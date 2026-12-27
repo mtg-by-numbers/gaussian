@@ -197,23 +197,15 @@ fn no_life_gain_refuses() {
 
 /// `Expr::TurnHistory` (CR 500.4): the history lane reads the tallies
 /// (`turn_history.rs`); "attacked" is no tally and stays the raid lane's, and
-/// one player's died tally is not built (a death counts for its owner).
+/// one opponent's died tally is not built (a death counts for its owner).
 #[test]
 fn turn_history_refuses() {
-    for (h, why) in [
-        (History::Attacked, "engine:m1p raid not built"),
-        (
-            History::CreaturesDied,
-            "engine:creatures died by one player",
-        ),
-    ] {
-        let n = Value::Expr(Box::new(Expr::TurnHistory(
-            PlayerSet::One(PlayerRef::You),
-            h,
-        )));
-        let got = refusal(Effect::GainLife(PlayerSet::One(PlayerRef::You), n));
-        assert_eq!(got, want(why), "{h:?}");
-    }
+    let n = Value::Expr(Box::new(Expr::TurnHistory(
+        PlayerSet::One(PlayerRef::You),
+        History::Attacked,
+    )));
+    let got = refusal(Effect::GainLife(PlayerSet::One(PlayerRef::You), n));
+    assert_eq!(got, want("engine:m1p raid not built"));
 }
 
 /// `Cond::ActivePlayerIs` (CR 102.1): built by the history lane (`EQ` of the

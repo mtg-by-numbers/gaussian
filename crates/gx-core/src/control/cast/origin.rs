@@ -144,7 +144,7 @@ pub(in crate::control::cast) mod plot;
 pub(super) mod prepared;
 pub(in crate::control) mod rebound;
 pub(in crate::control::cast) mod retrace;
-pub(in crate::control) mod rider;
+pub(crate) mod rider;
 pub(crate) mod spend;
 pub(in crate::control::cast) mod target_match;
 pub(in crate::control) mod top_permit;
@@ -593,7 +593,7 @@ fn testable_here<
     let mut ff = None;
     if spell.timing == Timing::Sorcery && printed.keywords & gx_view::chars::kw::FLASH == 0 {
         let (who, records) = ((card, face), cx.env.has_casting);
-        let ok = super::flash_for::timely(cx, memo, seat, who, (records, spell), &mut ff)?;
+        let ok = super::flash_for::timely(cx, memo, (seat, slot), who, (records, spell), &mut ff)?;
         let open = memo.window.is_some_and(|w| w.0);
         if !ok || (!open && gx_state::mutant::on("flashback-ignores-flash-permission")) {
             return Ok(false);
@@ -683,6 +683,7 @@ pub(super) fn self_reduction(prog: &dyn gx_view::derive::Program, card: u16, fac
                 && !c.seat_counter()
                 && !c.tally()
                 && !c.by_value()
+                && !super::affinity::conditioned(prog, (card, face), c)
         }) {
             for (r, p) in red.iter_mut().zip(c.pips) {
                 *r = r.saturating_add(p);
@@ -763,6 +764,7 @@ pub(super) fn untargeted_reduction<
     for (r, p) in red.iter_mut().zip(aff) {
         *r = r.saturating_add(p);
     }
+    super::affinity::add_conditional(cx, seat, slot, (card, face), &mut red)?;
     Ok(red)
 }
 

@@ -1,16 +1,16 @@
-//! `gx-core::control::combat::defended`: the seat a blocker defends, for the
-//! combat check (10 "Combat check", CR 509.1a, 506.4; #394). The first
+//! `gx-core::control::combat::defended`: the one place that says who the
+//! defending player is ([`defending_player`], CR 508.5), and the seat a
+//! blocker defends, for the combat check (10 "Combat check", CR 509.1a, 506.4; #394). The first
 //! pair of each blocker row is found by one pass over the block pairs into
 //! a stack table, not by a scan of the pairs per blocker; a table with more
 //! rows in use than the stack table covers scans as before.
 
 use gx_prog::filter::Filter;
-use gx_state::event::EmitStore;
 use gx_state::event::emit::{Regions, protector_of};
+use gx_state::event::{EmitStore, Event, EventKind};
 use gx_state::store::ObjRef;
 use gx_state::store::d10_combat::BlockPair;
 use gx_view::chars;
-use gx_view::derive::Buffer;
 
 use super::ty;
 
@@ -42,168 +42,119 @@ pub(super) fn first_scan(pairs: &[BlockPair], b: usize) -> Option<u16> {
         .map(|p| p.attacker)
 }
 
-/// The seat a blocker of combatant row `attacker` defends: the seat it
-/// attacks, the controller of the permanent it attacks, or a battle's
-/// protector (CR 509.1a, 310.9). `None` when its target is gone.
-pub fn defended_of<G: EmitStore + ?Sized>(
-    g: &mut G,
-    v: &gx_view::derive::View<'_>,
-    attacker: u16,
-) -> Option<u8> {
-    let t = g.regions().combatants.get(usize::from(attacker))?.target;
-    if t < crate::exec::SEAT_LIMIT {
-        return u8::try_from(t).ok();
-    }
-    defended_permanent(g, v, t)
+/// Whether object `o` has a live `ATTACKED` row in combat (CR 506.4c).
+pub(crate) fn is_attacked<B: ?Sized>(r: &Regions<'_, B>, o: u32) -> bool {
+    let n = super::rows(r.combat).min(r.combatants.len());
+    r.combatants.get(..n).is_some_and(|cs| {
+        cs.iter().any(|c| {
+            c.obj == o
+                && c.flags & gx_state::event::emit::combat_role::MASK
+                    == gx_state::event::emit::combat_role::ATTACKED
+        })
+    })
 }
 
-/// The defending player of the attacking creature `source` (an `ObjRef`
-/// word; CR 506.2, 508.1b): the seat it attacks, the controller of the
-/// planeswalker it attacks or the protector of the battle it attacks, or
-/// [`gx_prog::filter::NO_DEFENDING`] when it is not an attacker of the
-/// current combat. One pass over the combat table's live rows.
-pub(crate) fn defending_of_source<G: EmitStore + ?Sized>(
-    g: &mut G,
-    v: &gx_view::derive::View<'_>,
-    source: u32,
-) -> u8 {
-    let r = g.regions();
-    let n = super::rows(r.combat).min(r.combatants.len());
-    let Some(row) = r.combatants.get(..n).and_then(|cs| {
-        cs.iter().position(|c| {
-            c.obj == source
-                && c.flags & gx_state::event::emit::combat_role::MASK
-                    == gx_state::event::emit::combat_role::ATTACKER
-        })
-    }) else {
-        return gx_prog::filter::NO_DEFENDING;
-    };
-    u16::try_from(row)
-        .ok()
-        .and_then(|row| defended_of(g, v, row))
+/// The seat a stored `seat + 1` names; `None` for 0 and for a seat that left the game (CR
+/// 800.4a).
+fn in_game<G: EmitStore + ?Sized>(g: &mut G, stored: u64) -> Option<u8> {
+    let s = u8::try_from(stored.checked_sub(1)?).ok()?;
+    (usize::from(s) < crate::exec::seats(g) && !crate::exec::each::left(g, s)).then_some(s)
+}
+
+/// The defending player of the attacker in combatant row `attacker` (CR 508.5), as the row keeps
+/// it: who defended what it attacks when it was declared, entered attacking or was moved. It stays
+/// when the attacked permanent leaves combat or changes hands (506.4c). `None` for a row that is no
+/// attacker's.
+pub fn defended_of<G: EmitStore + ?Sized>(g: &mut G, attacker: u16) -> Option<u8> {
+    let c = g.regions().combatants.get(usize::from(attacker)).copied()?;
+    in_game(g, u64::from(c.defending))
+}
+
+/// The defending player of the attacking creature `source` (an `ObjRef` word; CR 506.2, 508.5),
+/// or [`gx_prog::filter::NO_DEFENDING`] when it is not an attacker of the current combat. One pass
+/// over the combat table's live rows.
+pub(crate) fn defending_of_source<G: EmitStore + ?Sized>(g: &mut G, source: u32) -> u8 {
+    row_of(g, source)
+        .and_then(|row| defended_of(g, row))
         .unwrap_or(gx_prog::filter::NO_DEFENDING)
 }
 
-/// The defending player of `source` for the stack object `stack_obj` (CR
-/// 506.2, 508.5, 508.7, 113.7a, 800.4a): the live combat row first (so an
-/// attacker that was reselected reads its present defender), else the seat
-/// `stack_obj` saved ([`saved_attack_defender`]) when that seat is still in
-/// the game.
-pub(crate) fn defending_of_stack<G: EmitStore + ?Sized>(
-    g: &mut G,
-    v: &gx_view::derive::View<'_>,
-    prog: &dyn gx_view::derive::Program,
-    source: u32,
-    stack_obj: u32,
-) -> u8 {
-    let live = defending_of_source(g, v, source);
-    if live != gx_prog::filter::NO_DEFENDING {
-        return live;
-    }
-    saved_attack_defender(g, prog, stack_obj)
+/// The row of the attacker `source`, if it is one.
+fn row_of<G: EmitStore + ?Sized>(g: &mut G, source: u32) -> Option<u16> {
+    use gx_state::event::emit::combat_role::{ATTACKER, MASK};
+    let r = g.regions();
+    let n = super::rows(r.combat).min(r.combatants.len());
+    let mut live = r.combatants.get(..n)?.iter();
+    let row = live.position(|c| c.obj == source && c.flags & MASK == ATTACKER)?;
+    u16::try_from(row).ok()
 }
 
-/// The defending seat saved on a stack object (CR 508.5, 113.7a, 702.130a,
-/// 800.4a): an activated ability whose source attacked as it was activated
-/// (`REF_SEAT`), or an `On::Attacks`, `On::BlockersDeclared` or `On::Unblocked` triggered
-/// ability (`counters_1` bits 0 to 15 for an attack, `REF_SEAT` for a blocked
-/// trigger), stored as `seat + 1`; [`gx_prog::filter::NO_DEFENDING`] when
-/// `stack_obj` holds none or that seat has left the game. Engine point:
-/// `defending-fallback-ignores-on-attacks` omits the trigger-kind check.
-fn saved_attack_defender<G: EmitStore + ?Sized>(
-    g: &mut G,
-    prog: &dyn gx_view::derive::Program,
-    stack_obj: u32,
-) -> u8 {
-    use gx_state::event::push_ability::ACTIVATED;
-
-    const NONE: u8 = gx_prog::filter::NO_DEFENDING;
-    let Some(si) =
-        gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(stack_obj)).map(usize::from)
-    else {
-        return NONE;
-    };
-    let Some(s) = g.regions().slots.get(si) else {
-        return NONE;
-    };
-    if s.stack_source == 0 {
-        return NONE;
+/// CR 508.5: the defending player of `attacker`, for the ability `asker` on the stack (0 for
+/// none): of its attack while it attacks, else the one `asker` keeps ([`kept_by`]), else
+/// [`gx_prog::filter::NO_DEFENDING`].
+pub(crate) fn defending_player<G: EmitStore + ?Sized>(g: &mut G, attacker: u32, asker: u32) -> u8 {
+    if row_of(g, attacker).is_some() {
+        return defending_of_source(g, attacker);
     }
-    let saved = if s.cast_flags & ACTIVATED != 0 {
-        crate::trigger::player::ref_seat(g, si).map(|x| x + 1)
-    } else {
-        saved_by_trigger(g, prog, si)
-    };
-    let Some(seat) = saved
-        .and_then(|x| x.checked_sub(1))
-        .and_then(|x| u8::try_from(x).ok())
-    else {
-        return NONE;
-    };
-    if usize::from(seat) < crate::exec::seats(g) && !crate::exec::each::left(g, seat) {
-        seat
-    } else {
-        NONE
+    kept_by(g, asker)
+        .and_then(|v| in_game(g, v))
+        .unwrap_or(gx_prog::filter::NO_DEFENDING)
+}
+
+/// The defending player that a reflexive trigger takes over from the ability `asker` that makes
+/// it, whose source is `source` (CR 508.5, 603.12): the one `asker` keeps, else that of the
+/// source's attack.
+pub(crate) fn handed_on<G: EmitStore + ?Sized>(g: &mut G, source: u32, asker: u32) -> Option<u8> {
+    match kept_by(g, asker) {
+        Some(v) if v != 0 => in_game(g, v),
+        _ => row_of(g, source).and_then(|row| defended_of(g, row)),
     }
 }
 
-/// `seat + 1` as the compiled attack or blocked trigger in slot `si` saved it.
-fn saved_by_trigger<G: EmitStore + ?Sized>(
-    g: &mut G,
-    prog: &dyn gx_view::derive::Program,
-    si: usize,
-) -> Option<u32> {
-    use gx_state::event::push_ability::PROGRAM;
-
-    let s = g.regions().slots.get(si)?;
-    if s.cast_flags & PROGRAM == 0 || s.stack_ability & gx_view::trig_index::ABILITY_RECORD != 0 {
+/// The defending player, seat + 1, that the ability `asker` on the stack keeps (CR 508.5, 113.7a):
+/// the facts word's `ATTACKED_SEAT`, which means another thing on a permanent. Engine point:
+/// `defending-fallback-ignores-on-attacks` reads the event's player instead.
+fn kept_by<G: EmitStore + ?Sized>(g: &mut G, asker: u32) -> Option<u64> {
+    use gx_state::facts::{ATTACKED_SEAT, REF_SEAT, get};
+    let r = g.regions();
+    let si = usize::from(gx_state::store::resolve(r.slots, ObjRef::from_u32(asker))?);
+    if r.slots.get(si)?.zone != gx_state::zone::stack(r.n) {
         return None;
     }
-    let (count, on) = (
-        s.counters_1 & 0xFFFF,
-        prog.trigger_by_routine(s.stack_ability).map(|t| t.on),
-    );
-    // CR 702.130a, 603.7c: a blocked trigger keeps the seat in `REF_SEAT` (its
-    // count rides in `counters_1`); an attack trigger in `counters_1`. Engine
-    // point: every trigger reads `counters_1`, a blocker count as a seat.
-    let by_count = gx_state::mutant::on("defending-fallback-ignores-on-attacks");
-    match on {
-        Some(gx_prog::spell::On::BlockersDeclared) if !by_count => {
-            crate::trigger::player::ref_seat(g, si).map(|x| x + 1)
-        }
-        // CR 509.3g: the trigger of an attacker no creature blocks keeps it there too.
-        // Engine point: it keeps none.
-        Some(gx_prog::spell::On::Unblocked)
-            if !by_count && !gx_state::mutant::on("unblocked-keeps-no-defender") =>
-        {
-            crate::trigger::player::ref_seat(g, si).map(|x| x + 1)
-        }
-        Some(gx_prog::spell::On::Attacks) => Some(count),
-        _ if by_count => Some(count),
-        _ => None,
-    }
+    let field = if gx_state::mutant::on("defending-fallback-ignores-on-attacks") {
+        REF_SEAT
+    } else {
+        ATTACKED_SEAT
+    };
+    Some(get(*r.facts.get(si)?, field))
 }
 
-/// The `GET` of `prop::DEFENDING` for the object `source` (CR 506.2, 508.5):
-/// the defending player's seat (live combat row first, else the attack
-/// trigger's saved seat), nothing for a non-attacker.
-pub(crate) fn get<G: EmitStore + gx_view::derive::Source + ?Sized>(
-    g: &mut G,
-    d: &mut G::Derived,
-    derive: &mut gx_view::derive::PullCx<'_>,
-    source: u32,
-    stack_obj: u32,
-) -> Result<Option<u32>, gx_view::derive::DeriveError>
-where
-    G::Derived: gx_view::derive::Buffer,
-{
-    derive.pull(&*g, d, gx_view::derive::ViewId::Chars)?;
-    Ok(
-        match defending_of_stack(g, &d.view(), derive.prog, source, stack_obj) {
-            gx_prog::filter::NO_DEFENDING => None,
-            s => Some(u32::from(s)),
-        },
-    )
+/// The ability in stack slot `slot` that keeps a defending player, and the attacker it keeps it
+/// for (CR 508.5): the first object of its event group, also when that attacks no more (508.5a: the
+/// player it last attacked, whatever its source does), else its source.
+pub(crate) fn kept_for<G: EmitStore + ?Sized>(g: &mut G, slot: u16) -> Option<(ObjRef, u32)> {
+    let si = usize::from(slot);
+    let r = g.regions();
+    if gx_state::facts::get(*r.facts.get(si)?, gx_state::facts::ATTACKED_SEAT) == 0 {
+        return None;
+    }
+    let s = r.slots.get(si)?;
+    let (source, incarnation) = (s.stack_source, s.incarnation);
+    let group = gx_state::event::emit::ability_group(r.slots, r.choices, si)
+        .and_then(|(at, _)| crate::trigger::held::group_run(r.targets, at));
+    let attacker = match group {
+        Some((first, _)) => crate::exec::Exec::group_member_at(g, first)?.to_u32(),
+        None => source,
+    };
+    Some((ObjRef { slot, incarnation }, attacker))
+}
+
+/// The row that makes the ability `o` on the stack keep the defending player `seat` (CR 508.5).
+pub(crate) const fn keep(o: ObjRef, seat: u8) -> Event {
+    Event::new(EventKind::Designate, 0)
+        .with_a(o.to_u32())
+        .with_seat(gx_state::event::SEAT_NONE)
+        .with_c(gx_state::facts::id::ATTACKED_SEAT as u32 | (seat as u32 + 1) << 8)
 }
 
 /// The seat a live attacker in slot `si` attacks (CR 508.1b), or `None` when
@@ -343,6 +294,9 @@ fn walker_code<B: ?Sized>(
     let Some(target) = attacked_target(r, si).filter(|&t| t >= crate::exec::SEAT_LIMIT) else {
         return NONE;
     };
+    if !is_attacked(r, target) {
+        return NONE;
+    }
     let Some(slot) = gx_state::store::resolve(r.slots, ObjRef::from_u32(target)) else {
         return NONE;
     };
@@ -366,22 +320,20 @@ fn walker_code<B: ?Sized>(
     }
 }
 
-/// The seat the permanent `t` defends: its controller, or a battle's
-/// protector (CR 310.9).
-fn defended_permanent<G: EmitStore + ?Sized>(
-    g: &mut G,
+/// The seat permanent `t` names (CR 310.9, 508.1b): a battle's protector
+/// (`true`), or its controller (`false`) as layer 2 says, else as the store does. Who would defend
+/// it now: asked as a creature begins to attack it, never afterwards (506.4c).
+pub(super) fn permanent_seat<B: ?Sized>(
+    r: &Regions<'_, B>,
     v: &gx_view::derive::View<'_>,
     t: u32,
-) -> Option<u8> {
-    let r = g.regions();
-    let slot = gx_state::store::resolve(r.slots, ObjRef::from_u32(t))?;
-    let e = chars::get(v, usize::from(slot))?;
-    if chars::types(&e) & ty::BATTLE != 0 {
-        r.slots
-            .get(usize::from(slot))
-            .and_then(|s| protector_of(s.cmdr))
-    } else {
-        Some(e.controller())
+) -> Option<(u8, bool)> {
+    let slot = usize::from(gx_state::store::resolve(r.slots, ObjRef::from_u32(t))?);
+    let sl = r.slots.get(slot)?;
+    match chars::get(v, slot) {
+        Some(e) if chars::types(&e) & ty::BATTLE != 0 => protector_of(sl.cmdr).map(|p| (p, true)),
+        Some(e) => Some((e.controller(), false)),
+        None => Some((sl.controller(), false)),
     }
 }
 

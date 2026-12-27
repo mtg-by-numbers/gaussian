@@ -72,69 +72,11 @@ pub const KINDS: &[&str] = &[
 /// and its `None` leaves today's lowering and refusal.
 pub const HOOKS: Hooks = Hooks {
     limits: Some(limits),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
 pub(super) fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
-}
-
-/// Unwraps `WithPresentation` and `Scoped` wrappers around an ability node
-/// without reading any `Scoped` condition.
-fn unwrap_ability(mut a: &Value) -> &Value {
-    while matches!(kind(a), Some("WithPresentation" | "Scoped")) {
-        a = field(args(a), "ability");
-    }
-    a
-}
-
-/// Whether `c` is "during your upkeep", or a top-level `AllOf` containing it.
-fn has_your_upkeep(c: &Value) -> bool {
-    let upkeep = |x: &Value| kind(x) == Some("PlayerState") && is_your_upkeep(args(x));
-    upkeep(c)
-        || (kind(c) == Some("AllOf")
-            && args(c).arr().is_some_and(|arms| arms.iter().any(upkeep)))
-}
-
-/// Exempts the parser kinds of "activate only during your upkeep" inside an
-/// activated ability (bare, presented, or zone-scoped) whose limits condition
-/// is that test (or a top-level `AllOf` containing it) and which holds no
-/// other `PlayerState` (CR 602.5b, 503.1): a card with the state anywhere else
-/// keeps its refusal.
-fn exempt(a: &Value, k: &str) -> bool {
-    if super::m1_s10::WINDOW_KINDS.contains(&k) {
-        let a = super::m1_s10::presented(a);
-        let c = field(field(args(a), "limits"), "condition");
-        let need = match super::m1_s10::combat_window(c) {
-            Some(
-                gx_ir::casting::CombatWindow::DuringCombatBeforeBlockers
-                | gx_ir::casting::CombatWindow::DuringCombatAfterBlockers,
-            ) => 2,
-            Some(_) => 1,
-            None => return false,
-        };
-        return kind(a) == Some("Activated") && kind_count(a, "Window") == need;
-    }
-    matches!(k, "Condition::PlayerState" | "PlayerState::InTheirUpkeep") && {
-        let inner = unwrap_ability(a);
-        let c = field(field(args(inner), "limits"), "condition");
-        kind(inner) == Some("Activated")
-            && has_your_upkeep(c)
-            && kind_count(a, "PlayerState") == 1
-    }
-}
-
-/// How many nodes of `want` kind `v` holds.
-fn kind_count(v: &Value, want: &str) -> usize {
-    match v {
-        Value::Arr(a) => a.iter().map(|x| kind_count(x, want)).sum(),
-        Value::Obj(m) => {
-            usize::from(kind(v) == Some(want))
-                + m.iter().map(|(_, x)| kind_count(x, want)).sum::<usize>()
-        }
-        _ => 0,
-    }
 }
 
 /// A count of 1 to 255, else `shape:activation limits`.
@@ -204,6 +146,7 @@ fn limits_node(l: Option<&Value>, allow_reduce: bool) -> Result<Limits, Refusal>
             Some(
                 ActCond::SourceMatches(_)
                     | ActCond::TurnHistory { .. }
+                    | ActCond::Watched { .. }
                     | ActCond::TotalPower { .. }
                     | ActCond::DifferentPowers { .. }
                     | ActCond::YardWhere { .. }
@@ -378,11 +321,13 @@ fn count_cond(a: &Value) -> Result<ActCond, Refusal> {
     }
     // "Activate only if a creature died this turn" (CR 602.5b, 500.4).
     if let Some(r) = super::m1p_history::activation(field(a, "left"), cmp, v) {
-        return r.map(|h| ActCond::TurnHistory {
-            who: h.who,
-            history: h.history,
-            cmp: h.cmp,
-            n: h.n,
+        use super::m1p_history::Tally;
+        return r.map(|h| {
+            let (who, cmp, n) = (h.who, h.cmp, h.n);
+            match h.history {
+                Tally::Kept(history) => ActCond::TurnHistory { who, history, cmp, n },
+                Tally::Watch(edge, filter) => ActCond::Watched { who, edge, filter, cmp, n },
+            }
         });
     }
     // "Total power of creatures you control is N or more", "N different powers"

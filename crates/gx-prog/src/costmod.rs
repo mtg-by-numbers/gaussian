@@ -84,6 +84,12 @@ pub struct CostMod {
     /// With [`flag::PER_FILTER`], the battlefield objects that scale the pips
     /// (a counted "for each creature you control"); [`Filter::ANY`] otherwise.
     pub counted: Filter,
+    /// Not 0: it changes only the `nth` spell the caster casts in a turn of those the tally
+    /// [`Self::tally`] counts (CR 601.2f, 601.2i).
+    pub nth: u8,
+    /// With [`Self::nth`], the tally of the casts (`gx_prog::spell::tally`): a fixed one or a
+    /// watch of edge `CAST`.
+    pub tally: u16,
 }
 
 impl CostMod {
@@ -96,5 +102,7 @@ impl CostMod {
         pips: [0; 8],
         filter: Filter::ANY,
         counted: Filter::ANY,
+        nth: 0,
+        tally: 0,
     };
 }

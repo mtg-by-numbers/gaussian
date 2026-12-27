@@ -19,9 +19,8 @@
 //! followed by a `ReturnAfter` of the same moved set until the source leaves
 //! (CR 610.3a): its `Transition { After, r }` is marked with the pair's index.
 //! Any other `ReturnAfter` after a move keeps its refusal.
-//! [`exempt`] accepts `Operation::ChooseObjects`, `Operation::DiscardObjects`
-//! and `Count::AnyNumber` only when every use in the ability sits in a
-//! rewritable pair.
+//! A `ChooseObjects` or a `DiscardObjects` outside a rewritable pair is for
+//! its reader to refuse.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
@@ -37,8 +36,8 @@ use gx_ir::discard::Discard;
 use gx_ir::effect::Effect;
 use gx_ir::filter::{ChosenUpTo, Filter, ObjSet, PlayerRef, Relation, Zone};
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`): none, each
-/// pair is accepted through [`exempt`] so a lone `ChooseObjects` still refuses.
+/// The parser kinds this lane lowers (joined to `lower::lowered`): none here; a
+/// lone `ChooseObjects` is for its reader to refuse.
 pub const KINDS: &[&str] = &[];
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
@@ -47,7 +46,6 @@ pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
     triggered: Some(triggered),
     effect: Some(effect),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -574,80 +572,3 @@ fn lower_choose_act(a: &Value) -> Result<Effect, Refusal> {
     }
 }
 
-fn own_bodies<'a>(a: &'a Value, out: &mut Vec<&'a [Value]>) {
-    let x = args(a);
-    match kind(a) {
-        Some("WithPresentation") => own_bodies(field(x, "ability"), out),
-        Some("Saga") => field(x, "chapters")
-            .arr()
-            .into_iter()
-            .flatten()
-            .for_each(|c| own_bodies(c, out)),
-        Some("Spell") if field(field(x, "announcement"), "modes").is_null() => {
-            out.extend(field(field(x, "body"), "instructions").arr());
-        }
-        Some("Activated") => out.extend(field(field(x, "body"), "instructions").arr()),
-        Some("Triggered") if !trigger_has_lead(x, field(x, "event")) => {
-            out.extend(field(field(x, "body"), "instructions").arr());
-        }
-        _ => {}
-    }
-}
-
-fn is_kind(v: &Value, k: &str) -> bool {
-    match k {
-        "Count::AnyNumber" => v.str() == Some("AnyNumber"),
-        _ => k
-            .strip_prefix("Operation::")
-            .is_some_and(|op| kind(v) == Some(op)),
-    }
-}
-
-fn only_in_top_pairs(v: &Value, bodies: &[&[Value]], k: &str) -> bool {
-    if let Some(xs) = v.arr()
-        && bodies.iter().any(|b| std::ptr::eq(*b, xs))
-    {
-        let (mut i, mut took) = (0, false);
-        while i < xs.len() {
-            if !took
-                && let Some(p) = matched(xs, i).filter(|p| can_rewrite(xs, i, p))
-                && (k != "Operation::DiscardObjects" || matches!(p, Pair::DiscardAny { .. }))
-            {
-                took = true;
-                i += 2;
-                continue;
-            }
-            if any_node(&xs[i], &|n| is_kind(n, k)) {
-                return false;
-            }
-            i += 1;
-        }
-        return true;
-    }
-    !is_kind(v, k)
-        && match v {
-            Value::Obj(m) => m.iter().all(|(_, x)| only_in_top_pairs(x, bodies, k)),
-            Value::Arr(xs) => xs.iter().all(|x| only_in_top_pairs(x, bodies, k)),
-            _ => true,
-        }
-}
-
-fn exempt(a: &Value, k: &str) -> bool {
-    if !matches!(
-        k,
-        "Operation::ChooseObjects" | "Operation::DiscardObjects" | "Count::AnyNumber"
-    ) {
-        return false;
-    }
-    let mut bodies = Vec::new();
-    own_bodies(a, &mut bodies);
-    let has = bodies.iter().any(|ins| {
-        (0..ins.len()).any(|i| {
-            matched(ins, i).is_some_and(|p| {
-                can_rewrite(ins, i, &p)
-                    && (k != "Operation::DiscardObjects" || matches!(p, Pair::DiscardAny { .. }))
-            })
-        })
-    });
-    has && only_in_top_pairs(a, &bodies, k)
-}

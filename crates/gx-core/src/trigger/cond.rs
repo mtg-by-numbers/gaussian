@@ -140,7 +140,7 @@ fn count_vs_defending<G: EmitStore + ?Sized>(
     c: &Cond,
     cx: &FilterCx,
 ) -> bool {
-    let s = crate::control::combat::defended::defending_of_source(g, v, cx.source);
+    let s = crate::control::combat::defended::defending_of_source(g, cx.source);
     s != gx_prog::filter::NO_DEFENDING
         && count_vs_seat(
             g,

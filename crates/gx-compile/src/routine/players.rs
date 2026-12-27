@@ -35,7 +35,7 @@ use super::choose_among::map as map_lists;
 use super::{Compiled, Text, filter_ref, line as effect};
 use crate::filter::{self, Refusal, Site, Subtypes};
 use gx_ir::arith::Expr;
-use gx_ir::effect::{Effect, Recipient};
+use gx_ir::effect::{ChooseCards, Effect, Recipient};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop, Relation};
 use gx_ir::flow::{Cond, Measure};
 use gx_ir::library::{Chosen, Dest, Library};
@@ -49,11 +49,13 @@ mod attacking;
 mod chosen;
 mod draws;
 mod gather;
+pub(super) mod kept;
 pub(super) use gather::discard_by_seats;
 mod together;
 
 /// Compiles a for-each-player instruction `x` into `t` (CR 608.2c, 101.4).
 pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    kept::open(&x.body, t)?;
     if gather::line(x, c, t)?
         || together::line(x, c, t)?
         || attacking::line(x, c, t)?
@@ -64,6 +66,7 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     }
     let code = match x.seats {
         Seats::All => seats::ALL,
+        Seats::Opponents if counts_history(x)? => seats::EVERY_OPPONENT,
         Seats::Opponents => seats::OPPONENTS,
     };
     // The seat register and every temporary the body takes are dead once the
@@ -129,29 +132,56 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     Ok(())
 }
 
-/// Compiles `KeywordAct::ChosenOpponent` into `t`: the controller picks an
-/// opponent (`library::piles::opponent`), then `then` runs once with the bound
-/// player read from that seat's register; with none left it is jumped over.
-pub(super) fn chosen_opponent(
-    binding: u8,
-    then: &[Effect],
-    c: &mut Compiled,
-    t: &mut Text<'_>,
-) -> Result<(), Refusal> {
-    if t.batched {
-        return Err("engine:chosen opponent in a batch".into());
+/// Whether the loop `x` only counts the players whose own history of the turn passes a test ("each
+/// opponent who was dealt damage this turn"): one who left the game since counts (CR 800.4i).
+fn counts_history(x: &ForEach) -> Result<bool, Refusal> {
+    use gx_ir::arith::Expr;
+    let [
+        Effect::If {
+            cond,
+            then,
+            otherwise,
+        },
+    ] = x.body.as_slice()
+    else {
+        return Ok(false);
+    };
+    let Cond::Compare(Value::Expr(own), cmp, n) = cond else {
+        return Ok(false);
+    };
+    let Expr::TurnHistory(PlayerSet::One(PlayerRef::Bound(b)), h) = &**own else {
+        return Ok(false);
+    };
+    let counts = *b == x.binding
+        && matches!(then.as_slice(), [Effect::BindValue(..)])
+        && otherwise.is_empty();
+    Ok(counts && super::m1p::history::finds_who_left(*h, *cmp, n)?)
+}
+
+/// `e` with every player an earlier instruction chose ([`Text::picks`]) read
+/// from its register, the latest choice of a binding first; `None` when `e`
+/// names none.
+pub(super) fn picked(e: &Effect, t: &Text<'_>) -> Option<Effect> {
+    let mut picks = t.picks.iter().rev();
+    let first = picks.next().map(|&(k, r)| bind_picked(e, k, r))?;
+    let all = picks.fold(first, |e, &(k, r)| bind_picked(&e, k, r));
+    (all != *e).then_some(all)
+}
+
+/// [`bind`] for a player chosen once: it also makes the choices a loop over players
+/// must gather first (CR 101.4), as here one player makes them.
+fn bind_picked(e: &Effect, k: u8, r: u8) -> Effect {
+    match e {
+        // CR 608.2d: a card that player picks, or one of theirs.
+        Effect::ChooseCards(x) => Effect::ChooseCards(Box::new(ChooseCards {
+            player: player(&x.player, k, r),
+            set: super::bound_count::set(&x.set, k, r),
+            ..(**x).clone()
+        })),
+        // A target register is counted as a target there; `player` finds the seat.
+        Effect::GainControlThen(..) => e.clone(),
+        other => bind(other, k, r),
     }
-    let mark = t.next;
-    let who = super::library::opponent(t)?;
-    for e in then {
-        effect(&bind(e, binding, who.seat), c, t)?;
-    }
-    let end = t.pc();
-    if let Some(l) = t.lines.get_mut(who.none) {
-        *l = format!("JUMP_IF_NOT r{}, #{end}", who.mask);
-    }
-    t.release(mark, c);
-    Ok(())
 }
 
 /// How many effects at the end of the body of `x` shuffle the loop's own
@@ -180,6 +210,12 @@ fn makes_or_moves(e: &Effect) -> bool {
                 ..
             }
         );
+    }
+    // "Each player who did creates a token", or is dealt damage: all of them at once.
+    if let Some(then) = kept::acts(e) {
+        return then.iter().any(|e| {
+            makes_or_moves(e) || matches!(e, Effect::Damage { .. } | Effect::DamageFrom { .. })
+        });
     }
     matches!(
         e,
@@ -300,6 +336,7 @@ fn cond(c: &Cond, k: u8, r: u8) -> Cond {
         Cond::All(v) => Cond::All(v.iter().map(|x| cond(x, k, r)).collect()),
         Cond::Any(v) => Cond::Any(v.iter().map(|x| cond(x, k, r)).collect()),
         Cond::FlipWonBy(p) => Cond::FlipWonBy(player(p, k, r)),
+        Cond::Kept(p) => Cond::Kept(player(p, k, r)),
         other => other.clone(),
     }
 }
@@ -352,6 +389,19 @@ fn one_source_bound(e: &Effect, k: u8, r: u8) -> Effect {
     }
 }
 
+/// A made replacement with the bound player `k` read from register `r`.
+fn made_bound(x: &gx_ir::shield::MadeReplacement, k: u8, r: u8) -> gx_ir::shield::MadeReplacement {
+    use gx_ir::shield::{MadeEvent, MadeTo};
+    let mut x = x.clone();
+    x.amount = x.amount.map(|n| number(&n, k, r));
+    let MadeEvent::Damage { to, .. } = &mut x.event;
+    match to {
+        MadeTo::Named(to) => *to = bind_recipient(to, k, r),
+        MadeTo::Described { players, .. } => *players = players.as_ref().map(|p| set(p, k, r)),
+    }
+    x
+}
+
 /// `e` with the bound player `k` read from register `r`, through nested
 /// conditions, optional steps and inner loops (an inner loop that rebinds `k`
 /// keeps its own).
@@ -364,6 +414,7 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
             one_source_bound(e, k, r)
         }
         Effect::RedirectNext { shield, dest } => redirect_bound(shield, *dest, k, r),
+        Effect::MakeReplacement(x) => Effect::MakeReplacement(Box::new(made_bound(x, k, r))),
         Effect::Draw(p, n) => Effect::Draw(set(p, k, r), number(n, k, r)),
         Effect::DrawUpTo { player: p, n } => Effect::DrawUpTo {
             player: player(p, k, r),
@@ -426,6 +477,7 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
         Effect::BindValue(id, v) => Effect::BindValue(*id, number(v, k, r)),
         Effect::BecomeMonarch(p) => Effect::BecomeMonarch(player(p, k, r)),
         Effect::TakeInitiative(p) => Effect::TakeInitiative(player(p, k, r)),
+        Effect::KeepPlayer(p) => Effect::KeepPlayer(player(p, k, r)),
         Effect::Venture(p) => Effect::Venture(player(p, k, r)),
         Effect::Populate(p) => Effect::Populate(player(p, k, r)),
         Effect::LookAtRandomInHand { player: p, n } => Effect::LookAtRandomInHand {

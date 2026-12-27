@@ -58,7 +58,6 @@ pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
     effect: Some(effect),
     set: Some(held_set),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -313,35 +312,6 @@ fn keep_player(body: &Value) -> Option<(Value, Option<u8>)> {
     }
     let mut seen = None;
     walk(body, &mut seen).map(|b| (b, seen))
-}
-
-/// Counts `NextTurn` `CreateDelayedTrigger` nodes in `v`: `(total, lowered)`.
-fn scan_next_turn(v: &Value, total: &mut usize, ok: &mut usize) {
-    if let Value::Obj(kv) = v {
-        if kind(v) == Some("CreateDelayedTrigger")
-            && args(v).get("start").and_then(Value::str) == Some("NextTurn")
-        {
-            *total += 1;
-            let d = args(v);
-            if is_next_upkeep(d) && keep_player(d.get("body").unwrap_or(&Value::Null)).is_some() {
-                *ok += 1;
-            }
-        }
-        kv.iter().for_each(|(_, x)| scan_next_turn(x, total, ok));
-    } else if let Value::Arr(xs) = v {
-        xs.iter().for_each(|x| scan_next_turn(x, total, ok));
-    }
-}
-
-/// Exempts `DelayedStart::NextTurn` only when every `NextTurn` delayed trigger
-/// in `a` is a next-upkeep trigger whose body reads no creating target.
-fn exempt(a: &Value, k: &str) -> bool {
-    if k != "DelayedStart::NextTurn" {
-        return false;
-    }
-    let (mut total, mut ok) = (0, 0);
-    scan_next_turn(a, &mut total, &mut ok);
-    total > 0 && total == ok
 }
 
 fn lower_next_upkeep(d: &Value) -> Result<Effect, Refusal> {

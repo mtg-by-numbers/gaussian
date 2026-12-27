@@ -19,15 +19,12 @@ use gx_ir::effect::Effect;
 use gx_ir::filter::PlayerRef;
 use gx_ir::flow::Cond;
 
-/// None globally: the kinds are [`exempt`]ed only inside an ability where every
-/// `FlipCoin` and `CoinFlip` belongs to a matched pair.
+/// None here: the flip's kinds are in `lower::kinds::LOWERED`; a `FlipCoin` or a
+/// `CoinFlip` outside a matched pair is for its reader to refuse.
 pub const KINDS: &[&str] = &[];
 
-/// Census exemption hook (`pair` is called from `ability::instructions`).
-pub const HOOKS: Hooks = Hooks {
-    exempt: Some(exempt),
-    ..Hooks::NONE
-};
+/// No hook: `pair` is called from `ability::instructions`.
+pub const HOOKS: Hooks = Hooks::NONE;
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -95,54 +92,3 @@ pub(crate) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Re
     Some((2, one()))
 }
 
-/// Counts `[FlipCoin ops, CoinFlip conds, matched pairs]` in `v`.
-fn tally(v: &Value, n: &mut [u32; 3]) {
-    match v {
-        Value::Arr(xs) => {
-            let mut i = 0;
-            while i < xs.len() {
-                if let Some((who, proto, res)) = flip_info(&xs[i])
-                    && xs
-                        .get(i + 1)
-                        .and_then(|next| branch_info(next, proto, res))
-                        .is_some()
-                    && player_ref(who).is_ok()
-                {
-                    n[2] += 1;
-                }
-                tally(&xs[i], n);
-                i += 1;
-            }
-        }
-        Value::Obj(kv) => {
-            match kind(v) {
-                Some("FlipCoin") => n[0] += 1,
-                Some("CoinFlip") => n[1] += 1,
-                _ => {}
-            }
-            for (_, x) in kv {
-                tally(x, n);
-            }
-        }
-        _ => {}
-    }
-}
-
-fn exempt(a: &Value, k: &str) -> bool {
-    if !matches!(
-        k,
-        "Operation::FlipCoin"
-            | "Condition::CoinFlip"
-            | "CoinOutcome::Won"
-            | "CoinOutcome::Lost"
-            | "CoinOutcome::Heads"
-            | "CoinOutcome::Tails"
-            | "CoinProtocol::Called"
-            | "CoinProtocol::Uncalled"
-    ) {
-        return false;
-    }
-    let mut n = [0; 3];
-    tally(a, &mut n);
-    n[2] > 0 && n[0] == n[2] && n[1] == n[2]
-}

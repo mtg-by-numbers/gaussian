@@ -45,16 +45,17 @@ pub(super) fn row_holds<G: EmitStore + ?Sized>(
         let actor = (id & tally::EVENT_SEAT != 0)
             .then(|| super::event_seat(g, v, ev))
             .flatten();
-        turn_history(g, c, ctl, actor, id)
+        turn_history(g, prog, c, ctl, actor, id)
     })
 }
 
 /// Whether tally `id` compares as `c` says (CR 603.4, 500.4): the
 /// controller's, every seat's sum, or with [`tally::ANY_OPPONENT`] some
-/// opponent's still in the game (CR 102.2, 800.4a); the same read
+/// opponent's (CR 102.2, [`crate::exec::tally::forgets`]); the same read
 /// `GET_TALLY` makes as the ability resolves.
 pub(super) fn turn_history<G: EmitStore + ?Sized>(
     g: &mut G,
+    prog: &dyn gx_view::derive::Program,
     c: &Cond,
     ctl: u8,
     actor: Option<u8>,
@@ -95,7 +96,7 @@ pub(super) fn turn_history<G: EmitStore + ?Sized>(
     let n = crate::exec::seats(g).min(8) as u8;
     (0..n).any(|s| {
         s != ctl
-            && !crate::exec::each::left(g, s)
+            && !crate::exec::tally::forgets(g, prog, s, id)
             && crate::exec::tally::read(g, usize::from(s), id).is_some_and(test)
     })
 }

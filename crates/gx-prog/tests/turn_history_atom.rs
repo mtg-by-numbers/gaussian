@@ -105,7 +105,7 @@ fn the_fact_atom_reads_its_own_bit_alone() {
         fact::SUSPECTED,
         fact::PREPARED,
         fact::SADDLED,
-        fact::KICKED,
+        fact::PAID_OPTION,
         fact::ENTERED,
     ] {
         let of = |bits: u32| Candidate {

@@ -1,0 +1,59 @@
+# Four seats. A real sorcery (Oracle id a1bdf7f1-e3f7-4a13-9cf0-a2394df6cc74) reveals the
+# top five cards; an opponent chooses a creature card among them, which enters under the
+# controller's control, and the rest go to the graveyard (CR 608.2d, 102.3). p1 names p4,
+# who may pick either real creature (Oracle id 14c8f55d-d177-4c25-a931-ebeb9e6062a0) and no
+# other card.
+scenario a-real-opponent-of-the-controllers-choice-picks-the-creature-that-enters
+cites 102.3
+source cr-rule 102.3
+seats 4
+format commander
+tag choice library reveal multiplayer oracle
+def "Kind Tutor" oracle a1bdf7f1-e3f7-4a13-9cf0-a2394df6cc74
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 hand "Kind Tutor" as @s
+card p1 library "Plain Bear" as @bear
+card p1 library "Plain Forest" as @land
+card p1 library "Plain Bear" as @other
+card p1 library "Plain Forest" x 2
+card p1 library "Plain Forest" as @under
+mana p1 {4}{G}
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose p4
+not-offered choose p1
+
+[actions]
+p1 choose p4
+
+[expect]
+decision p4 choose
+offered choose @bear
+offered choose @other
+not-offered choose @land
+
+[actions]
+p4 choose @other
+
+[expect]
+zone @other battlefield
+controller @other p1
+zone @bear graveyard
+zone @land graveyard
+zone @under library

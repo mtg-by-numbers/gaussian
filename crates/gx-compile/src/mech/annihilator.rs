@@ -1,8 +1,7 @@
 //! `gx-compile::mech::annihilator`: annihilator N (CR 702.86a, 702.86b, 508.5).
 //!
 //! Each instance compiles to its own `On::Attacks` (`this::SOURCE`) trigger row.
-//! The defending player is read from `ctx.event_n` (the defending seat + 1 saved
-//! at declaration time, CR 508.5, 113.7a), falling back to `GET #DEFENDING`.
+//! The defending player is read via `GET #DEFENDING` (CR 508.5, 508.7a, 113.7a).
 
 use crate::filter::Refusal;
 use crate::layout::{Row, TriggerRow};
@@ -23,13 +22,7 @@ pub(crate) fn trigger_row(n: u8) -> Result<TriggerRow, Refusal> {
     let pf = gx_prog::filter::Filter::ANY;
     let mut words = vec![0u32; pf.words()];
     pf.encode(&mut words);
-    let mut lines = vec![
-        "NE r1, ctx.event_n, #0".to_owned(),
-        "JUMP_IF r1, #4".to_owned(),
-        format!("GET r0, ctx.self, #{}", prop::DEFENDING),
-        "JUMP #5".to_owned(),
-        "SUB r0, ctx.event_n, #1".to_owned(),
-    ];
+    let mut lines = vec![format!("GET r0, ctx.self, #{}", prop::DEFENDING)];
     if count > 1 {
         lines.push(format!("ADD r0, r0, #{}", u32::from(count) << 8));
     }
@@ -45,8 +38,8 @@ pub(crate) fn trigger_row(n: u8) -> Result<TriggerRow, Refusal> {
         filter: gx_prog::filter::Filter::ANY,
         ops: routine::assemble_text(&lines.join("\n"))?,
         words,
-        // 1 set register (`s0`, high nibble) and 2 scalar registers (`r0`, `r1`).
-        regs: (1 << 4) | 2,
+        // 1 set register (`s0`, high nibble) and 1 scalar register (`r0`).
+        regs: (1 << 4) | 1,
         ..TriggerRow::default()
     })
 }

@@ -317,13 +317,24 @@ subject passed; a count reads every slot once.
 
 | Step | Subject | Seat | Amount |
 |---|---|---|---|
-| observe writes the pending row | `subject`, and the event group when the routine reads the object | reserve byte 0, seat + 1 | `amount` |
+| observe writes the pending row | `subject`, and the event group when the routine reads the object | reserve bits 0 to 3, seat + 1 | `amount` |
 | `TriggerPut` carries them, beside the LKI rows | the event group only (below): the ability object holds no copy of `subject` | the facts word's `REF_SEAT`, seat + 1 | `counters[1]` bits 0 to 15 |
 | the `Resolve` entry reads them | `ex.group`; its first member is `ctx.event_a` when the group is `named` | `ctx.event_b` | `ctx.event_n` |
 
 No byte is added to the pending row or the store. `counters[1]` of an ability is
 no counter (CR 122.1): an ability holds none, so `COUNT_COUNTERS` and
 `MOVE_COUNTERS` do not read it (`gx-core::exec::counters`).
+
+**Defending player** (CR 508.5, 508.5a). A trigger of an attack, of a block or of combat damage
+keeps who its attacker's defending player was: reserve bits 4 to 7 of the pending row, seat + 1,
+which `TriggerPut` moves to the ability object's facts word (`ATTACKED_SEAT`, beside `REF_SEAT`).
+A reflexive trigger (CR 603.12) takes the one the ability that makes it keeps, else that of its
+source's attack. An ability that an attacker's controller activates gets it by `Designate`, a
+copy keeps it (CR 707.10), and a move of the attack corrects it on each ability on the stack that
+is about that attacker (CR 508.7a; `RESELECT`, one `Designate` each). It is read only when the
+attacker attacks no more: until then its own combat row answers (10, "Data"). A target filter
+that reads the defending player is judged once the ability is on the stack, as one that reads
+"that player" is.
 
 **Event group** (CR 603.2, 603.2c, 603.10a, 608.2h; #597): a "one or more" batch
 trigger (`TriggerEvent::Batch`) carries `this::BATCH` (and `this::GROUP` only
@@ -347,6 +358,13 @@ those of another (CR 508.3b).
 | pending row (`08-pending.toml`) | `group_at: u16` (offset 20..22, packed `stack_word::at(first, count)` into `store.targets`; more than 32 members take the long form of the word, bit 10 set, whose run starts at a multiple of 16); `pflag::GROUP_LKI` marks held LKI | released on `TriggerPut(DROP)` |
 | stack ability (no `slot.toml` change) | `TriggerPut(PUT)` stores a 1-word tagged handle (`GROUP_TAG \| GROUP_LKI_BIT? \| group_at`) in `store.choices` (`Slot.choice_at`), beside a modal ability's mode word. A group of one object with no mode word takes no word there: `choice_at` itself names the entry of `store.targets` and holds the two flags (`stack_word::lone`: bits 10 and 13 to 15 set, bits 0 to 9 the entry, bit 11 `GROUP_LKI_BIT`, bit 12 `GROUP_NAMED_BIT`; #6576), and `stack_word::run` gives no run for it. `ability_tag_run` reads both forms, and so does everything that asks it. If the source leaves while on the stack, `act::lki` gives the ability a reference on the source's shared `Lki` row (`SourceLki`, `cast_flags` bits 0-12) and the group word stays a one-word run. `CopyStack` deep-copies the `targets` run and increments LKI refcounts. | released on `PopStack` |
 | `Resolve` frame (`control::resolve`, `exec::each`) | `ex.group = ability_group(slots, choices, si)` | `Filter::EVENT_GROUP` (`atom::EVENT_GROUP`) iterates `targets[first..first + count]` directly; `GET` on departed members reads held LKI (even after tokens cease and slots are reused) |
+
+**The event's other object.** An event may name a second object (the spell that a creature became
+the target of). It is the last entry of the same run and no member of the group: bit 8 of the
+pending row's reserve says that the run ends with one, bit 18 of the ability's group word
+(`GROUP_OTHER_BIT`) after the put, which always takes a word of its own. `Pending::members_at` and
+`ability_group` give the members alone, so a reader of the group never sees it;
+`trigger::other_object` gives the object. No trigger stages one yet.
 
 No byte is added to `slot.toml` or `Matches` (continuation matches reuse bit 7
 of `Match.ctl`). `derived::narrow` drops `facet::STACK` from `TriggerPend`

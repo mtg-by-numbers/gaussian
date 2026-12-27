@@ -12,8 +12,7 @@
 //! by one [`SPLIT`] instruction; the [`effect`] hook lowers each move as the
 //! library family lowers a move of the found cards (`Library::Put`), so a
 //! destination it does not put into keeps that family's refusal.
-//! [`exempt`] accepts `Operation::ChooseObjects` only in an ability whose
-//! every choice is such a triple; any other shape keeps its refusal by kind.
+//! Any other shape of `Operation::ChooseObjects` is for its reader to refuse.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
@@ -26,9 +25,8 @@ use gx_ir::ability::Ability;
 use gx_ir::effect::Effect;
 use gx_ir::library::{Chosen, Library};
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`): none, the
-/// triple is accepted through [`exempt`] so a lone `ChooseObjects` still
-/// refuses.
+/// The parser kinds this lane lowers (joined to `lower::lowered`): none here;
+/// `Operation::ChooseObjects` is listed by the pick lane.
 pub const KINDS: &[&str] = &[];
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
@@ -36,7 +34,6 @@ pub const KINDS: &[&str] = &[];
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
     effect: Some(effect),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -202,39 +199,3 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
     })
 }
 
-/// Whether every `ChooseObjects` in `v` sits in a matched triple.
-fn only_in_triples(v: &Value) -> bool {
-    if let Some(xs) = v.arr() {
-        let mut i = 0;
-        while i < xs.len() {
-            if matched(xs, i).is_some() {
-                i += 3;
-                continue;
-            }
-            if xs.get(i).is_some_and(|x| !only_in_triples(x)) {
-                return false;
-            }
-            i += 1;
-        }
-        return true;
-    }
-    kind(v) != Some("ChooseObjects")
-        && v.obj()
-            .is_none_or(|m| m.iter().all(|(_, x)| only_in_triples(x)))
-}
-
-/// Whether `v` holds a matched triple anywhere.
-fn has_triple(v: &Value) -> bool {
-    match v {
-        Value::Arr(xs) => {
-            (0..xs.len()).any(|i| matched(xs, i).is_some()) || xs.iter().any(has_triple)
-        }
-        Value::Obj(m) => m.iter().any(|(_, x)| has_triple(x)),
-        _ => false,
-    }
-}
-
-/// Whether the kind `k` is lowered here inside ability `a` (CR 701.23a).
-fn exempt(a: &Value, k: &str) -> bool {
-    k == "Operation::ChooseObjects" && has_triple(a) && only_in_triples(a)
-}

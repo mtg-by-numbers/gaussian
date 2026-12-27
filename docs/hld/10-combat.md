@@ -111,6 +111,16 @@ above is the four-seat form; the store sizes the region 16 + N.
 
 ![BlockPair, 4 bytes](img/10-block-pair.svg)
 
+An attacker's row keeps its defending player (`defending`, seat + 1; CR 508.5): the seat it
+attacks, or who controlled the planeswalker or protected the battle when it was declared, entered
+attacking (508.4) or was moved (508.7a). Nothing else writes it. When the attacked permanent leaves
+combat or changes hands, the creature goes on attacking nothing (506.4c), and that player is still
+its defending player: abilities name them, trample over planeswalkers assigns to them (702.19e),
+and they are who may block it (our reading of 506.4c, "it may be blocked", with 802.4a). A
+creature put onto the battlefield blocking has no such exception (506.3e). A seat that left the
+game is no player (800.4a). `combat::defended::defending_player` is the one reader; for an ability
+whose attacker attacks no more it reads what the ability keeps ([08](08-triggers.md#algorithms)).
+
 Every width scales with the seat count S
 ([01](01-store-identity-zones.md#byte-ledger) gives S and every row's bytes).
 The combatant table holds S/4 rows and as many block pairs; row indexes are u16.
@@ -168,9 +178,13 @@ restriction whose filter has no `chars` bit left to hold. A `Change::MaxBlockers
 with N in its first pip byte.
 A static "is goaded" (`Rule::Goad` of a static, CR 701.15b) is two rows: the part
 `MUST_ATTACK`, and a `GoadedBySource` record (kind 11) over the same scope, which
-`combat::require::pref` reads beside the goads of effect records: the goader is the
+`combat::checks::goads` reads beside the goads of effect records: the goader is the
 controller of the check's source now, one goad for each player however many statics
-or effects of theirs hold (CR 701.15d), and it ends with the static.
+or effects of theirs hold (CR 701.15d), and it ends with the static. It is the one
+reader: `combat::require::pref` asks it for requirements, and a trigger's filter asks
+it "is this creature goaded" (`atom::GOADED`, `defender::GOADED`), of an attacker or
+the source of combat damage only. Last known information does not keep the answer, so
+the compiler refuses the question everywhere else.
 A check's `flags` carry a game-state condition (CR 611.3a): `SOURCE_UNTAPPED`
 (CR 110.5) and `SOURCE_ATTACKING` (CR 506.4) are read by `combat::checks` when it
 collects the checks at a declaration step, and a check whose condition fails is
@@ -353,6 +367,14 @@ blockers, or a trampler with power above lethal. The bounds
   left, posed only when that is more than L; the rest goes to its controller.
   It waits in the damage frame's tail, one `u16` per combat row after the
   block pairs' amounts. With no live controller the planeswalker takes it all.
+
+"You may have it assign its combat damage as though it weren't blocked" (510.1c, 609.4) is the
+check `AssignAsUnblocked`, of a static or an effect, read as the damage is assigned
+(`assign::as_unblocked`). Its controller, or the defending player while a creature with banding
+blocks it (702.22j), is asked once, yes or no, before the amounts of the blocked attacker; with a
+yes the attacker is walked as an unblocked one, and gives no blocker a share that counts for
+another attacker. The answer waits in the attacker's own tail amount until the
+planeswalker's share, asked after it, takes that place. A rule that is no choice asks nothing.
 
 The decision's default, the answer of a seat that never answers otherwise,
 is the division before the choice existed: lethal to each blocker in block
@@ -582,7 +604,7 @@ arcs; a larger pair set uses the same arrays in passes over attacker blocks).
 
 | Case | CR | Handling |
 |---|---|---|
-| Attacked planeswalker leaves | 506.4c, 510.1b | target set to none; creature stays attacking, can be blocked, deals no damage if unblocked |
+| Attacked planeswalker leaves or changes hands | 506.4c, 508.5, 510.1b | its `ATTACKED` row goes; the creature stays attacking and keeps its defending player, who can block it; it deals no damage if unblocked |
 | All blockers removed | 509.1h, 510.1c | attacker stays blocked, assigns nothing (trample: to its target, 702.19d) |
 | Creature enters attacking a gone player | 506.3c, 508.4a-b | enters, no combatant row |
 | Creature enters attacking under a non-attacking player | 506.3b | enters, no combatant row |

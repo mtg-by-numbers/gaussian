@@ -90,12 +90,11 @@ fn life<G: EmitStore + ?Sized>(g: &mut G, seat: u8) -> i32 {
 /// planeswalker's controller).
 fn attacked_player<G: EmitStore + ?Sized>(
     g: &mut G,
-    v: &View<'_>,
     source: u32,
     hears_planeswalker: bool,
 ) -> Option<u8> {
     if hears_planeswalker {
-        let s = crate::control::combat::defended::defending_of_source(g, v, source);
+        let s = crate::control::combat::defended::defending_of_source(g, source);
         return (s != pf::NO_DEFENDING).then_some(s);
     }
     let r = g.regions();
@@ -112,10 +111,9 @@ fn attacked_player<G: EmitStore + ?Sized>(
 /// planeswalker is not attacking a player). Engine points:
 /// `most-life-reads-defending-player` reads the defending player (including a
 /// planeswalker's controller); `dethrone-needs-strictly-most` rejects a tie.
-fn defender_most_life<G: EmitStore + ?Sized>(g: &mut G, v: &View<'_>, source: u32) -> bool {
+fn defender_most_life<G: EmitStore + ?Sized>(g: &mut G, source: u32) -> bool {
     let Some(s) = attacked_player(
         g,
-        v,
         source,
         gx_state::mutant::on("most-life-reads-defending-player"),
     ) else {
@@ -146,7 +144,6 @@ fn defender_count<G: EmitStore + ?Sized>(
 ) -> bool {
     let Some(s) = attacked_player(
         g,
-        v,
         cx.source,
         gx_state::mutant::on("defender-count-hears-planeswalker"),
     ) else {
@@ -241,7 +238,7 @@ pub(super) fn holds<G: EmitStore + ?Sized>(
         }),
         cond::HIGHEST_OF => highest(g, v, prog, c, cx, ctl),
         cond::OPP_COUNT => opponent_count(g, v, prog, c, cx, ctl),
-        cond::DEFENDER_MOST_LIFE => defender_most_life(g, v, cx.source),
+        cond::DEFENDER_MOST_LIFE => defender_most_life(g, cx.source),
         cond::DEFENDER_COUNT => defender_count(g, v, prog, c, cx),
         _ => false,
     }

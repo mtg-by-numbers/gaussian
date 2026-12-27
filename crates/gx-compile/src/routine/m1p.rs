@@ -6,6 +6,8 @@
 #[allow(dead_code)]
 #[path = "m1p_addcost.rs"]
 pub(crate) mod addcost;
+#[path = "m1p_castcond.rs"]
+pub(crate) mod castcond;
 #[allow(dead_code)]
 #[path = "m1p_choose.rs"]
 pub(crate) mod choose;

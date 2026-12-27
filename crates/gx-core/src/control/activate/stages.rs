@@ -144,7 +144,7 @@ pub(super) fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 }
 
 /// CR 508.5: an ability activated by an attacking creature keeps its defending
-/// player on the stack object (`REF_SEAT`), for when the creature has left
+/// player on the stack object (`ATTACKED_SEAT`), for when the creature has left
 /// combat by the time the ability asks.
 fn save_defender<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -162,15 +162,14 @@ fn save_defender<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         return Ok(());
     }
     let (o, q) = (src.to_u32(), obj.to_u32());
-    let found = crate::control::combat::defended::get(cx.g, cx.d, &mut cx.env.derive, o, q)
-        .map_err(|_| StepError::Derive)?;
-    let Some(seat) = found else {
+    let seat = crate::control::combat::defended::defending_player(cx.g, o, q);
+    if seat == gx_prog::filter::NO_DEFENDING {
         return Ok(());
-    };
+    }
     let mark = Event::new(K::Designate, batch)
         .with_a(obj.to_u32())
         .with_seat(gx_state::event::SEAT_NONE)
-        .with_c(u32::from(gx_state::facts::id::REF_SEAT) | (seat + 1) << 8);
+        .with_c(u32::from(gx_state::facts::id::ATTACKED_SEAT) | (u32::from(seat) + 1) << 8);
     cx.emit_with(&mark, &[])?;
     Ok(())
 }

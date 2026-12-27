@@ -96,9 +96,10 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
     let (bb, cb) = (BlockedBy(c.clone()), CantBlockMatching(c.clone()));
     let (pr, tx) = ("engine:player rule scope", "engine:combat tax scope");
     let tp = "engine:combat tax part";
+    let au = AssignAsUnblocked { may: true };
     let mut ncd = bs(NoCombatDamage, "NoCombatDamage/0", "no combat damage");
     ncd.4 = pr.into();
-    let table: [Row; 35] = [
+    let table: [Row; 36] = [
         plain(CantAttack, CANT_ATTACK),
         plain(CantBlock, CANT_BLOCK),
         plain(CantBeBlocked, CANT_BE_BLOCKED),
@@ -130,6 +131,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
         br(cb, "cant block by effect", "CantBeBlockedBy/0"),
         br(MinBlockers(2), "min blockers not built", "MinBlockers/2"),
         bs(BlockExtra(1), "BlockExtra/1", "block extra effect"),
+        bs(au, "AssignAsUnblocked/0", "as unblocked"),
         ncd,
         (
             MustBlock,
@@ -169,6 +171,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             MustBeBlocked | MustBeBlockedByAllMatching(_) | MustAttackHostController => {}
             CantAttackYou { .. } | CantAttackUnless(_) | BlockedBy(_) | MaxBlockers(_) => {}
             CantBlockMatching(_) | MinBlockers(_) | BlockExtra(_) | NoCombatDamage => {}
+            AssignAsUnblocked { .. } => {}
             MustBlock | MustBlockObject(_) | MustAttackPlayer(_) => {}
         }
         assert_eq!(eff(r, one.clone()), *e1, "eff_one {r:?}");

@@ -1,0 +1,87 @@
+# CR 508.5, 508.7, 508.7a, 608.2h, 702.86a: four seats. A real annihilator
+# creature (Oracle id 25a73cfc-a40d-47ea-a7b1-61c7b62a9e6c) attacks p2; in
+# response during declare attackers, p2 casts a real flash reselector (Oracle
+# id eaffdf95-8e20-408d-99fa-3adc9e19523d) and reselects the attacker to p3's
+# planeswalker (Oracle id 04f2c320-dfcc-440a-9e24-3c2083d74e7c). When
+# annihilator resolves, p3 is the defending player and sacrifices a permanent
+# while p2's permanent stays on the battlefield.
+scenario a-real-annihilator-after-reselect-makes-new-defender-sacrifice
+cites 508.5 508.7 508.7a 608.2h 702.86a
+source cr-rule 508.7a
+seats 4
+format commander
+tag combat attack keyword trigger oracle multiplayer
+def "Void Scout" oracle 25a73cfc-a40d-47ea-a7b1-61c7b62a9e6c
+def "Stand-in Signpost" oracle eaffdf95-8e20-408d-99fa-3adc9e19523d
+def "Timber Guide" oracle 04f2c320-dfcc-440a-9e24-3c2083d74e7c
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Void Scout" as @scout
+card p2 hand "Stand-in Signpost" as @sp
+card p2 battlefield "Stand-in Island" as @l1
+card p2 battlefield "Stand-in Plains" as @l2
+card p2 battlefield "Stand-in Plains" as @l3
+card p2 battlefield "Field Hound" as @p2perm
+card p3 battlefield "Timber Guide" as @walker counter loyalty 5
+card p3 battlefield "Field Hound" as @p3perm
+card p4 battlefield "Field Hound" as @p4perm
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @scout p2
+p1 pass
+p2 cast @sp pay @l1 pay @l2 pay @l3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @sp battlefield
+decision p2 choose
+
+[actions]
+p2 choose @scout
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose yes
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose @p3perm
+
+[expect]
+zone @p3perm graveyard
+zone @p2perm battlefield
+zone @p4perm battlefield

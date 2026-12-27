@@ -21,7 +21,6 @@ pub const KINDS: &[&str] = &[];
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
     effect: Some(effect),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -268,14 +267,3 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
     Some(res.map(Effect::ChooseAmong))
 }
 
-fn exempt(a: &Value, k: &str) -> bool {
-    let ok = matches!(k, "ValueKind::CardType" | "Operation::ChooseValue")
-        || k.strip_prefix("Operand::Vocabulary[CardType/")
-            .and_then(|s| s.strip_suffix(']'))
-            .is_some_and(|t| card_type(t).is_ok());
-    ok && walk(a).is_some_and(|w| {
-        let (mut ct, mut other) = (false, false);
-        reads(&w, &mut ct, &mut other);
-        !ct && !other
-    })
-}

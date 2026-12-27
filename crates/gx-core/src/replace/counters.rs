@@ -47,17 +47,25 @@ pub(super) fn remove_instead(rows: &mut Rows<'_>, at: usize, kind: u16) -> Resul
 const PLUS_ONE: u8 = gx_view::sba_cand::counter::PLUS_ONE;
 
 /// The row of one +1/+1 counter change a prevention staged on object `obj`
-/// (CR 615.5): the removal of one counter, or the putting of `n`.
-fn plus_one(batch: u16, obj: u32, put: bool, n: u32) -> Event {
+/// (CR 615.5): the removal of one counter, or the putting of `n` by player `by`.
+fn plus_one(batch: u16, obj: u32, put: bool, n: u32, by: Option<u8>) -> Event {
     let kind = u32::from(PLUS_ONE);
     let k = if put {
         K::AddCounters
     } else {
         K::RemoveCounters
     };
-    Event::new(k, batch)
+    let ev = Event::new(k, batch)
         .with_a(obj)
-        .with_c(kind | n.min(0xFFFF) << 8)
+        .with_c(kind | n.min(0xFFFF) << 8);
+    match by {
+        // Engine point (CR 109.5, wrong): the row names no player, so the controller of the
+        // permanent is heard as the one who puts them.
+        Some(p) if put && !gx_state::mutant::on("prevention-counters-name-no-putter") => {
+            ev.with_seat(p)
+        }
+        _ => ev,
+    }
 }
 
 /// Applies a prevention of all the damage with a counter rider
@@ -65,11 +73,13 @@ fn plus_one(batch: u16, obj: u32, put: bool, n: u32) -> Event {
 /// damage row `at`: the damage is gone, and its row becomes the change of the
 /// damaged permanent's +1/+1 counters, one removed whatever the damage was, or
 /// one put for each 1 damage prevented. A recipient that is not a permanent
-/// has no counters: the damage is only prevented.
+/// has no counters: the damage is only prevented. `by` is the player whose
+/// effect it is, who puts them (CR 109.5).
 pub(super) fn prevent_and_change(
     rows: &mut Rows<'_>,
     at: usize,
     arg: u16,
+    by: Option<u8>,
 ) -> Result<u8, ReplError> {
     let ev = *rows.ev.get(at).ok_or(ReplError::Staging)?;
     let put = arg == ALL_PUT_COUNTERS;
@@ -105,7 +115,7 @@ pub(super) fn prevent_and_change(
                 return Ok(result::PREVENTED);
             }
             if let Some(r) = rows.ev.get_mut(at) {
-                *r = plus_one(ev.batch, obj, put, n);
+                *r = plus_one(ev.batch, obj, put, n, by);
             }
         }
         _ => rows.remove(at),

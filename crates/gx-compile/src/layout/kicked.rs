@@ -29,6 +29,7 @@ fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
         | Cond::Monarch(_)
         | Cond::CitysBlessing(_)
         | Cond::LibrarySearched
+        | Cond::Kept(_)
         | Cond::MaxSpeed(_)
         | Cond::AttacksEnchanted(_)
         | Cond::DayNight(_)

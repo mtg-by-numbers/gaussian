@@ -19,7 +19,12 @@ pub(super) const AT_COST: u16 = gx_prog::filter::needs::X;
 /// scope, a trigger subject and a combat filter refuse.
 pub(super) fn compile(site: Site) -> Result<(), Refusal> {
     match site {
-        Site::Routine | Site::SpellTarget | Site::SpellCost | Site::Cost | Site::Other => Ok(()),
+        Site::Routine
+        | Site::SpellTarget
+        | Site::SpellCost
+        | Site::Cost
+        | Site::CastWatch
+        | Site::Other => Ok(()),
         Site::Static | Site::TriggerSubject | Site::TriggerTarget | Site::Combat => {
             Err(NUMBER.into())
         }

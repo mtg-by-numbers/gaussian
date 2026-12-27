@@ -111,7 +111,7 @@ pub(in crate::control::cast) fn alt_castable<
     // whatever cost is paid.
     if prog.face(card, face).types & UNCASTABLE != 0
         || !turn_bound::allows(cx, seat, card, face)?
-        || !affinity::holds(cx, seat, slot, &rec)?
+        || !affinity::holds(cx, seat, slot, (card, face), &rec)?
     {
         return Ok(false);
     }
@@ -371,7 +371,7 @@ pub(super) fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     {
         return false;
     }
-    affinity::holds(cx, seat, o.slot, &rec).unwrap_or(false)
+    affinity::holds(cx, seat, o.slot, (card, face), &rec).unwrap_or(false)
 }
 
 /// The announce stage's alternative-cost question for spell `o` (CR 601.2b,

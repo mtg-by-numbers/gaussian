@@ -38,6 +38,22 @@ pub const GROUP_LKI_BIT: u32 = 1 << 16;
 /// 603.10a, 608.2h).
 pub const GROUP_NAMED_BIT: u32 = 1 << 17;
 
+/// Bit 18 of a group word: the last entry of the run is the event's other object (such as the
+/// spell a creature became the target of), not a member. Such a word always takes a run of its own.
+pub const GROUP_OTHER_BIT: u32 = 1 << 18;
+
+/// The run word of the members of the group at `group_at`, whose last entry is the event's other
+/// object when `other`; 0 for no member.
+pub const fn members_of(group_at: u16, other: bool) -> u16 {
+    if !other {
+        return group_at;
+    }
+    match stack_word::run(group_at) {
+        Some((first, n)) if n > 1 => stack_word::at(first, n - 1),
+        _ => 0,
+    }
+}
+
 /// The most tag words a triggered ability's `choices` run holds: its
 /// event-group word ([`GROUP_TAG`]) and its chosen mode word ([`MODE_TAG`],
 /// CR 603.3c).
@@ -57,8 +73,12 @@ pub fn lone_group_word(choice_at: u16) -> Option<u32> {
 }
 
 /// The `choice_at` that stands for a run of the group word `word` alone, for a group of one
-/// entry; none for a longer group, whose word needs its run.
+/// entry; none for a longer group, whose word needs its run, and for one with the event's other
+/// object ([`GROUP_OTHER_BIT`]), which this form has no bit for.
 pub fn lone_choice_at(word: u32) -> Option<u16> {
+    if word & GROUP_OTHER_BIT != 0 {
+        return None;
+    }
     let (group_at, lki) = decode_group(word)?;
     match stack_word::run(group_at)? {
         (entry, 1) => Some(stack_word::lone(entry, lki, word & GROUP_NAMED_BIT != 0)),
@@ -103,12 +123,16 @@ pub fn ability_tag_word(slots: &[Slot], choices: &[u32], si: usize, tag: u32) ->
     tags.find(|&w| w & GROUP_TAG_MASK == tag)
 }
 
+/// The bits of a group word that hold its run word.
+pub const GROUP_AT: u32 = 0xFFFF;
+
 /// Encodes `(group_at, has_lki)` as a tagged `choices` pool word.
 pub const fn encode_group(group_at: u16, has_lki: bool) -> u32 {
     GROUP_TAG | (if has_lki { GROUP_LKI_BIT } else { 0 }) | (group_at as u32)
 }
 
-/// Decodes a tagged `choices` pool word into `(group_at, has_lki)`.
+/// Decodes a tagged `choices` pool word into `(group_at, has_lki)`: the whole run, with the
+/// event's other object, for a fold that takes, copies or frees it.
 pub const fn decode_group(word: u32) -> Option<(u16, bool)> {
     if word & GROUP_TAG_MASK != GROUP_TAG {
         return None;
@@ -132,10 +156,35 @@ pub fn ability_group_word_offset(slots: &[Slot], choices: &[u32], si: usize) -> 
     tags.position(|w| decode_group(w).is_some())
 }
 
-/// Event-group `(group_at, has_lki)` held by stack ability `si`, if any.
+/// The members of the event group of stack ability `si`, as `(group_at, has_lki)`, if it has any.
+/// The one answer for a reader of the group: the event's other object is no member of it
+/// ([`ability_other`]).
 pub fn ability_group(slots: &[Slot], choices: &[u32], si: usize) -> Option<(u16, bool)> {
-    let (w, n) = ability_tag_run(slots, choices, si)?;
-    w.into_iter().take(n).find_map(decode_group)
+    let word = ability_tag_word(slots, choices, si, GROUP_TAG)?;
+    let (at, lki) = decode_group(word)?;
+    let at = members_of(at, word & GROUP_OTHER_BIT != 0);
+    (at != 0).then_some((at, lki))
+}
+
+/// The entry of the targets pool that holds the event's other object of stack ability `si`, if it
+/// has one: a full reference, or the row that keeps what it was, as a member's entry.
+pub fn ability_other(slots: &[Slot], choices: &[u32], si: usize) -> Option<usize> {
+    let word = ability_tag_word(slots, choices, si, GROUP_TAG)?;
+    if word & GROUP_OTHER_BIT == 0 {
+        return None;
+    }
+    let (first, n) = stack_word::run(decode_group(word)?.0)?;
+    Some(first + n - 1)
+}
+
+/// The whole run of stack ability `si`'s event group as `(group_at, has_lki)`, the event's other
+/// object with it: for the folds that copy and free it.
+pub(in crate::event::emit) fn ability_group_whole(
+    slots: &[Slot],
+    choices: &[u32],
+    si: usize,
+) -> Option<(u16, bool)> {
+    decode_group(ability_tag_word(slots, choices, si, GROUP_TAG)?)
 }
 
 /// Whether stack ability `si`'s event-group word carries [`GROUP_NAMED_BIT`]
@@ -410,11 +459,13 @@ impl<B: MarkOps> Regions<'_, B> {
     }
 
     /// Parses a grouped `TriggerPend` payload into its member `ObjRef`s and
-    /// deduplicated LKI hold plan.
+    /// deduplicated LKI hold plan. With `other` the last entry is the event's other object,
+    /// which may be a member too (a creature that dealt damage to itself).
     fn parse_group_pend<const N: usize, const L: usize>(
         &self,
         ev: &Event,
         words: &[u16],
+        other: bool,
     ) -> Result<ParsedGroup<N, L>, EmitError> {
         let bad = EmitError::BadOperand(K::TriggerPend);
         let both = ev.cause & pend::SOURCE_IS_SUBJECT != 0;
@@ -456,7 +507,8 @@ impl<B: MarkOps> Regions<'_, B> {
             next += 2;
             let v = u32::from(lo) | u32::from(hi) << 16;
             let obj = ObjRef::from_u32(v);
-            if obj.incarnation == 0 || entries.iter().take(idx).any(|&prev| prev == obj) {
+            let twice = || entries.iter().take(idx).any(|&prev| prev == obj);
+            if obj.incarnation == 0 || (!(other && idx + 1 == count) && twice()) {
                 return Err(bad);
             }
             if let Some(dst) = entries.get_mut(idx) {
@@ -550,7 +602,7 @@ impl<B: MarkOps> Regions<'_, B> {
             count,
             plan,
             head_lki: [sub_row, src_row],
-        } = self.parse_group_pend::<N, L>(ev, words)?;
+        } = self.parse_group_pend::<N, L>(ev, words, p.has_other())?;
         let first = self.find_run(count)?;
         // Journal everything before writing anything.
         let mut spills = Spills::EMPTY;
@@ -651,7 +703,8 @@ impl<B: MarkOps> Regions<'_, B> {
             if self.slots.get(si).is_none_or(|s| s.choice_at != 0) {
                 return Err(EmitError::BadOperand(K::TriggerPut));
             }
-            let group_word = encode_group(p.group_at, has_lki) | named_bit;
+            let other = if p.has_other() { GROUP_OTHER_BIT } else { 0 };
+            let group_word = encode_group(p.group_at, has_lki) | named_bit | other;
             let choice_at = match lone_choice_at(group_word) {
                 Some(at) => at,
                 None => {

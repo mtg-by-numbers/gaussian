@@ -112,6 +112,7 @@ pub const KINDS: &[&str] = &[
     "AttackCheck::Defender",
     "CombatDamageRule::UseToughness",
     "CombatDamageRule::NoAssignment",
+    "CombatDamageRule::AsUnblocked",
     "UntapBehavior::Skip",
     "UntapBehavior::Additional",
     "RequirementAmount::AtLeast",
@@ -129,7 +130,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "rule/18";
+pub const VERSION: &str = "rule/19";
 
 /// Whether `v` is the unrestricted filter: `"Any"` or `{"kind": "Any"}`.
 fn any(v: &Value) -> bool {
@@ -144,7 +145,8 @@ pub(in crate::lower) const fn is_blocker_check(r: &Rule) -> bool {
         | Rule::MaxBlockers(_)
         | Rule::CantBlockMatching(_)
         | Rule::MinBlockers(_)
-        | Rule::BlockExtra(_) => true,
+        | Rule::BlockExtra(_)
+        | Rule::AssignAsUnblocked { .. } => true,
         Rule::CantAttack
         | Rule::CantBlock
         | Rule::CantBeBlocked
@@ -657,6 +659,13 @@ pub fn change(c: &Value) -> Option<Result<Change, Refusal>> {
         Some(("CombatDamage", v)) if v.str() == Some("UseToughness") => Ok(Rule::ToughnessDamage),
         // CR 510.1a: the creature assigns none.
         Some(("CombatDamage", v)) if v.str() == Some("NoAssignment") => Ok(Rule::NoCombatDamage),
+        // CR 510.1c, 609.4: the creature assigns combat damage as though it weren't blocked.
+        Some(("CombatDamage", v)) if v.get("AsUnblocked").is_some() => {
+            match v.get("AsUnblocked").and_then(|a| a.get("optional")) {
+                Some(Value::Bool(may)) => Ok(Rule::AssignAsUnblocked { may: *may }),
+                _ => Err(shape("combat damage as unblocked")),
+            }
+        }
         Some(("TapPowerBonus", v)) => tap_power_bonus(v),
         Some((k, _)) => Err(format!("RuleChange::{k}")),
         _ => Err(shape("rule change")),

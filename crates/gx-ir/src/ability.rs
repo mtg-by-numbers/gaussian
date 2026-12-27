@@ -239,6 +239,21 @@ pub enum ActCond {
     /// permanents passing `filter` as the ability is begun (CR 602.5,
     /// 602.5b). `filter` names neither a controller nor a zone.
     MaxPerTurnCount(Filter),
+    // fam-records (D-LABEL append)
+    /// This turn's count of the events of one kind over the objects `filter` accepts, compared with
+    /// a constant when the ability is begun (CR 602.5b, 500.4).
+    Watched {
+        /// The controller's own count or every player's sum.
+        who: PlayerSet,
+        /// The kind of event.
+        edge: crate::arith::WatchEdge,
+        /// What each object counted was.
+        filter: Box<Filter>,
+        /// How the count compares with `n`.
+        cmp: Cmp,
+        /// The constant.
+        n: u8,
+    },
 }
 
 /// Timing limits of an activated ability (CR 602.5).

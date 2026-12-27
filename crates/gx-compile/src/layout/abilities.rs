@@ -103,8 +103,10 @@ pub(crate) fn ability_row(
     let (modes, mode_targets, targets, extra_up_to) =
         parts::ability_modal_targets(body, &legs, st)?;
     let mut c = routine::compile(body, st)?;
-    // CR 602.5b, 508.1a: an attack condition's leg reads the ability's watch.
-    parts::act_mode::attack_watch(&mut legs, &mut c.watches, st)?;
+    // CR 602.5b, 500.4: the leg of a count of one kind of event reads the ability's watch.
+    if let Some(cond) = &limits.cond {
+        parts::act_mode::name_watches(cond, &mut legs, &mut c.watches, st)?;
+    }
     if usize::from(c.targets) > targets.len() {
         return Err("compile:target register".into());
     }

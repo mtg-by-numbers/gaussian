@@ -51,6 +51,22 @@ fn the_entry_choice_names_its_kind() {
     assert_eq!(entry_asks(&Entry::default()), (0, kind::NONE));
 }
 
+/// CR 614.12, 102.3: "a player" and "an opponent" are one kind; the second
+/// leaves its chooser out.
+#[test]
+fn a_player_choice_says_whether_the_chooser_is_offered() {
+    for (c, except) in [(Choose::Player, 0), (Choose::Opponent, 1)] {
+        let e = Entry {
+            choose: Some(c),
+            ..Entry::default()
+        };
+        let mut rows = Rows::default();
+        row(&e, &Subtypes::default(), &mut rows).expect("the entry compiles");
+        let e = rows.entry();
+        assert_eq!((e.choose, e.except), ([kind::PLAYER, kind::NONE], except));
+    }
+}
+
 /// A face that chooses a type and a colour as it enters is refused by name.
 #[test]
 fn two_different_entry_choices_are_refused() {

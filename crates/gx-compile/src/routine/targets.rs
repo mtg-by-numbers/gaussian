@@ -460,6 +460,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         Filter::Not(x)
         | Filter::AttachedToMatching(x)
         | Filter::HasTargetMatching(x)
+        | Filter::NthCast(x, _)
         | Filter::AbilityOf(x) => filter(x, seen),
         Filter::SameObject(o)
         | Filter::AttachedTo(o)
@@ -512,6 +513,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Unblocked
         | Filter::HadToAttack
         | Filter::Blocked
+        | Filter::Goaded
         | Filter::Designated(_)
         | Filter::PowerVsToughness(_)
         | Filter::EnteredThisTurn
@@ -526,6 +528,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::IsAttached
         | Filter::HasFamily(_)
         | Filter::CastFrom(_)
+        | Filter::Warped
         | Filter::ArrivedThisTurn(_) => {}
     }
 }
@@ -664,7 +667,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         | Cond::DayNight(_)
         | Cond::LibrarySearched
         | Cond::FlipWon => {}
-        Cond::FlipWonBy(p) => player_ref(*p, seen),
+        Cond::FlipWonBy(p) | Cond::Kept(p) => player_ref(*p, seen),
         Cond::EventSubjectIs(f) => filter(f, seen),
         // Seam M1-combat (M1Z-8).
         Cond::DuringStep(_) | Cond::DuringCombat => {}
@@ -705,6 +708,26 @@ fn next_time(x: &gx_ir::shield::NextTime, seen: &mut Seen) {
     }
 }
 
+fn made(x: &gx_ir::shield::MadeReplacement, seen: &mut Seen) {
+    use gx_ir::shield::{MadeEvent, MadeTo};
+    let MadeEvent::Damage { sources, to, .. } = &x.event;
+    filter(sources, seen);
+    match to {
+        MadeTo::Named(to) => recipient(to, seen),
+        MadeTo::Described { objects, players } => {
+            if let Some(f) = objects {
+                filter(f, seen);
+            }
+            if let Some(p) = players {
+                player_set(p, seen);
+            }
+        }
+    }
+    if let Some(n) = &x.amount {
+        value(n, seen);
+    }
+}
+
 fn redirect_next(shield: &Effect, dest: gx_ir::shield::RedirectTo, seen: &mut Seen) {
     effect(shield, seen);
     if let gx_ir::shield::RedirectTo::Target(i) = dest {
@@ -722,6 +745,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         }
         Effect::RedirectNext { shield, dest } => redirect_next(shield, *dest, seen),
         Effect::NextTimeFrom(x) => next_time(x, seen),
+        Effect::MakeReplacement(x) => made(x, seen),
         Effect::PreventNextFromChosenSource { sources, to } => {
             filter(sources, seen);
             if let Some(to) = to {
@@ -855,8 +879,11 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
                 player_ref(*who, seen);
                 value(count, seen);
             }
-            gx_ir::effect::KeywordAct::Clash(then)
-            | gx_ir::effect::KeywordAct::ChosenOpponent { then, .. } => effects(then, seen),
+            gx_ir::effect::KeywordAct::Clash(then) => effects(then, seen),
+            gx_ir::effect::KeywordAct::ChosePlayer { chooser, from, .. } => {
+                player_ref(*chooser, seen);
+                player_set(from, seen);
+            }
             gx_ir::effect::KeywordAct::CountersOnChosen { set, n, .. } => {
                 obj_set(set, seen);
                 value(n, seen);

@@ -12,7 +12,8 @@
 //! are more than [`MAX_WATCHES`] distinct watches: never a wrap. A held
 //! permission's `IMPULSE_EXILE` window names its watch in the field
 //! `gx_prog::spell::impulse_bits::window::WATCH` (bits 8 to 12), which [`link`]
-//! rewrites too, and so is an activation condition's leg (CR 602.5b).
+//! rewrites too, and so is an activation condition's leg (CR 602.5b) and the tally of a cost modifier of the nth
+//! spell of a turn (`CostMod::tally`, CR 601.2f).
 //! Pass-through of card data (D-M2). Same shape as [`super::copyex::link`].
 
 use gx_compile::layout::Row;
@@ -113,16 +114,24 @@ fn patch(
             *op = ins.encode().map_err(|e| format!("{e:?}"))?;
         }
     }
-    if let Some(c) = cond
-        && let Some(id) = c.tally_id()
-        && let Some(g) = rewrite(id, &map)?
-    {
-        c.filter.clauses[0].want = u128::from(g);
+    if let Some(c) = cond {
+        patch_cond(c, &map)?;
     }
     if !map.is_empty() {
         clamp.remap_watches(&map);
     }
     Ok(map)
+}
+
+/// A trigger row's condition, or a member of a compound one, names its watch as its routine's
+/// ops do: the same rewrite.
+fn patch_cond(c: &mut Cond, map: &[u8]) -> Result<(), String> {
+    if let Some(id) = c.tally_id()
+        && let Some(g) = rewrite(id, map)?
+    {
+        c.filter.clauses[0].want = u128::from(g);
+    }
+    Ok(())
 }
 
 /// An activated ability's activation condition legs (`tally::ACT_HISTORY`,
@@ -157,18 +166,32 @@ pub fn link(rows: &mut [Row], backs: &mut [Row]) -> Result<Watches, String> {
     for r in rows.iter_mut().chain(backs.iter_mut()) {
         let map = patch(&mut r.ops, None, &mut r.tally, &mut r.watches, &mut t)?;
         patch_casting(&mut r.casting.records, &map)?;
+        let list = &mut r.cost_mods.watches;
+        let map = patch(&mut [], None, &mut Clamp::default(), list, &mut t)?;
+        for m in r.cost_mods.mods.iter_mut().filter(|m| m.nth != 0) {
+            m.tally = rewrite(m.tally, &map)?.unwrap_or(m.tally);
+        }
+        // CR 611.3a: a static's condition counts one watch, its own.
+        for s in &mut r.statics {
+            if let Some(w) = s.watch.take() {
+                s.arg.0 = WATCH_FROM + u16::from(t.id(w)?);
+            }
+        }
         for a in &mut r.abilities {
             let map = patch(&mut a.ops, None, &mut a.tally, &mut a.watches, &mut t)?;
             patch_legs(&mut a.legs, &map)?;
         }
         for tr in &mut r.triggers {
-            patch(
+            let map = patch(
                 &mut tr.ops,
                 Some(&mut tr.cond),
                 &mut tr.tally,
                 &mut tr.watches,
                 &mut t,
             )?;
+            for m in &mut tr.members {
+                patch_cond(m, &map)?;
+            }
         }
     }
     Ok(t)

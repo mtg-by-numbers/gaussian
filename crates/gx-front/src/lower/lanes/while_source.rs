@@ -14,52 +14,21 @@
 //! The shared `check_effect` reads the duration. The census names it by kind,
 //! `Duration::WhileOnBattlefield`, which also stands for other containers
 //! (a replacement, a phase-out, an exile until a target leaves) that are not
-//! lowered; [`exempt`] spares the kind only inside an ability whose every
-//! `WhileOnBattlefield` is the duration of a `CreateContinuousEffect` of the
-//! source, so the other containers keep their refusal.
+//! lowered; the kind is in `lower::kinds::LOWERED` and each of those
+//! containers is for its own reader to refuse.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
 use super::Hooks;
 use super::m1_thisway::{EFFECT, Swap, with};
 use crate::json::Value;
-use crate::lower::effects::{
-    until_source_leaves, while_counter, while_source, while_source_tapped,
-    while_you_control_source,
-};
 use crate::lower::{args, kind, results};
 
 /// The parser kinds this lane lowers: none of its own (the kind is shared).
 pub const KINDS: &[&str] = &[];
 
-/// This lane's hooks: it only spares a refusal; the lowering is shared.
-pub const HOOKS: Hooks = Hooks {
-    exempt: Some(exempt),
-    ..Hooks::NONE
-};
-
-/// `Duration::WhileOnBattlefield`, `Duration::WhileControlled` or
-/// `Duration::WhileMatches` inside an ability whose every such duration
-/// belongs to a `CreateContinuousEffect` of the source (CR 611.2b).
-fn exempt(a: &Value, k: &str) -> bool {
-    let (key, ours): (&str, fn(&Value) -> bool) = match k {
-        "Duration::WhileOnBattlefield" => ("WhileOnBattlefield", |a| dur(a, while_source)),
-        // "Until this leaves the battlefield" (CR 611.2a, 702.26d).
-        "Duration::UntilEvent" => ("UntilEvent", |a| dur(a, until_source_leaves)),
-        "Duration::WhileControlled" => ("WhileControlled", |a| dur(a, while_you_control_source)),
-        "Duration::WhileMatches" => ("WhileMatches", |a| {
-            dur(a, while_source_tapped) || while_counter(a).is_some()
-        }),
-        _ => return false,
-    };
-    let (all, own) = count(a, key, ours);
-    own > 0 && all == own
-}
-
-/// Whether the `duration` of the effect `a` is one `ours` accepts.
-fn dur(a: &Value, ours: fn(&Value) -> bool) -> bool {
-    a.get("duration").is_some_and(ours)
-}
+/// No hook: `m1_thisway` calls [`tapped_ref`] by name; the lowering is shared.
+pub const HOOKS: Hooks = Hooks::NONE;
 
 /// `n` when it is `Transition { phase: Before, result: r }` read by a
 /// `CreateContinuousEffect` (not a next-untap-step effect) and `r` names an
@@ -108,25 +77,3 @@ fn untapped_only(objects: &Value) -> bool {
         .any(|a| kind(a) == Some("Not") && kind(args(a)) == Some("Tapped"))
 }
 
-/// How many `key` values `v` holds, and how many of them are the duration of
-/// a `CreateContinuousEffect` whose arguments `ours` accepts.
-fn count(v: &Value, key: &str, ours: fn(&Value) -> bool) -> (usize, usize) {
-    match v {
-        Value::Obj(m) => {
-            let mut t = (0, 0);
-            for (name, x) in m.iter() {
-                if name == key {
-                    t.0 += 1;
-                }
-                let (a, b) = count(x, key, ours);
-                t = (t.0 + a, t.1 + b);
-            }
-            if kind(v) == Some("CreateContinuousEffect") && ours(args(v)) {
-                t.1 += 1;
-            }
-            t
-        }
-        Value::Arr(xs) => xs.iter().map(|x| count(x, key, ours)).fold((0, 0), |s, c| (s.0 + c.0, s.1 + c.1)),
-        _ => (0, 0),
-    }
-}

@@ -1,0 +1,34 @@
+# Four seats. A real creature (Oracle id f4964f74) gets a +1/+1 counter for each opponent who was
+# dealt damage this turn: p3, and p2 who has left the game (CR 800.4i).
+scenario a-real-count-of-hurt-opponents-holds-one-who-left
+cites 800.4i
+source cr-rule 800.4i
+seats 4
+format commander
+tag trigger history oracle multiplayer
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Spine Brute" oracle f4964f74-07c0-4edc-984d-57722fb16961
+
+[setup]
+card p3 battlefield "Plain Bear" as @b
+card p1 battlefield "Spine Brute" as @l
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @b p2 1
+p1 op DEAL_DAMAGE @b p3 1
+p2 concede
+p1 pass
+p3 pass
+p4 pass
+p1 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @l +1/+1 2

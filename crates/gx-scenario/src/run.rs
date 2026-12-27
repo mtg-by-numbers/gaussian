@@ -457,7 +457,7 @@ fn expect_uses<'a>(e: &'a Expect, used: &mut Vec<&'a str>, seats: &mut Vec<dsl::
             used.push(a);
             used.push(h);
         }
-        Expect::Controller(h, s) => {
+        Expect::Controller(h, s) | Expect::ChosenPlayer(h, s) => {
             used.push(h);
             seats.push(*s);
         }

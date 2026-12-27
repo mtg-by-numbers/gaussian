@@ -2062,6 +2062,15 @@ reductions touch only generic and never `{S}` (107.4h), coloured reductions
 beyond the coloured part reduce generic (118.7c), and so on. One routine, run
 once, locked.
 
+A way to cast that counts only while a condition holds, with no packed form, is a
+plain record with the condition beside it (`Program::cast_extra`,
+[02](02-ir-program-filters.md)): a reduction, one alternative cost (118.9), or
+flash with no added cost (601.3d). The condition is a count of objects, one
+opponent's count, whose turn it is or the caster's life; other kinds are refused
+by name. A count of a zone off the battlefield leaves the card itself out. A
+cost reads it as the total is determined; flash reads it once, as the spell is
+begun.
+
 Hybrid (`{a/b}`, `{2/c}`, CR 107.4e, 202.3f) and Phyrexian (`{c/P}`, `{a/b/P}`,
 CR 107.4f, 202.3g) mana symbols sit in an optional side-list (`Program::flex_pips`)
 beside the fixed 8-lane `Pips` vector (`Program::has_flex_pips` guards it, so

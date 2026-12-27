@@ -32,6 +32,7 @@ fn mapped_families_lower_and_read_every_field() {
         ("Unearth", Filter::HasFamily(KeywordFamily::Unearth)),
         ("Morph", Filter::HasFamily(KeywordFamily::Morph)),
         ("Suspend", Filter::HasFamily(KeywordFamily::Suspend)),
+        ("Kicker", Filter::HasFamily(KeywordFamily::Kicker)),
     ];
     for (name, want) in cases {
         let v = json(&family(name));

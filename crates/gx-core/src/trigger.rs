@@ -37,6 +37,7 @@ pub(crate) mod becomes_target;
 mod daynight;
 pub(crate) use again::times;
 pub use attack::observe_batch;
+pub use group::other_object;
 mod carry;
 mod subject;
 use subject::event_object;
@@ -319,18 +320,6 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match, obj_ctl: u8) -> 
             u32::from(x.amount)
         }
         Some(K::Act) if ev.cause == act_kind::DAMAGE_PREVENTED => ev.b,
-        // CR 508.5: the defending player at declaration time (`def + 1`), kept
-        // on the trigger so it still resolves if the attacker leaves combat or
-        // the battlefield (CR 113.7a).
-        Some(K::DeclareAttacker) => {
-            if ev.c() != 0 {
-                ev.c()
-            } else if ev.b < crate::exec::SEAT_LIMIT {
-                ev.b + 1
-            } else {
-                0
-            }
-        }
         // CR 603.10a: what the look-back match kept (`carry`).
         Some(K::ZoneMove) => u32::from(x.amount),
         _ => 0,
@@ -356,30 +345,46 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match, obj_ctl: u8) -> 
     }
 }
 
-/// CR 702.130a, 603.7c: a blocked trigger of a compiled ability keeps the
-/// defending seat of its attacker (`REF_SEAT`, seat + 1), so it still
-/// resolves when the attacker is gone by then. A change row (`b` is a count,
-/// an effect made the attacker blocked, CR 509.3c) names its attacker `a`, so
-/// it keeps the seat the same way.
-fn blocked_defender<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
-    g: &mut G,
-    d: &D,
-    ev: &Event,
-    p: &mut Pending,
-) {
-    if ev.kind != K::Act as u8
-        || ev.cause != act_kind::BLOCKERS_DECLARED
-        || p.flags & pflag::PROGRAM == 0
-        // Engine point (CR 509.3c): a change row saves no seat.
-        || (ev.flags() & crate::control::combat::BLOCKERS_CHANGED != 0
-            && gx_state::mutant::on("become-blocked-saves-no-defender"))
-    {
+/// CR 508.5, 603.7c: a trigger of an attack, of a block or of combat damage keeps the defending
+/// player of the attacker it is about ([`Pending::defending`]), for when that attacker is gone or
+/// attacks no more by the time the ability asks (CR 113.7a). An attack names the player in its own
+/// row; the others read the attacker's.
+///
+/// Cost: one byte compare for a trigger of any other event.
+fn keep_defender<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, p: &mut Pending) {
+    // Only an ability compiled from text asks for one.
+    if p.flags & pflag::PROGRAM == 0 {
         return;
     }
-    let s = crate::control::combat::defended::defending_of_source(g, &d.view(), ev.a);
-    if s != gx_prog::filter::NO_DEFENDING {
-        p.reserve = u16::from(s) + 1;
+    let seat = match kind_of(ev.kind) {
+        Some(K::DeclareAttacker) if ev.c() != 0 => ev.c(),
+        Some(K::DeclareAttacker) if ev.b < crate::exec::SEAT_LIMIT => ev.b + 1,
+        Some(K::DamageDealt) => row_seat(g, ev.a),
+        Some(K::Act) if ev.cause == act_kind::BLOCKERS_DECLARED && !drops_defender(ev) => {
+            row_seat(g, ev.a)
+        }
+        _ => return,
+    };
+    p.set_defending(u8::try_from(seat).unwrap_or(0));
+}
+
+/// The defending player of attacker `a`, seat + 1; 0 when it does not attack.
+fn row_seat<G: EmitStore + ?Sized>(g: &mut G, a: u32) -> u32 {
+    let s = crate::control::combat::defended::defending_of_source(g, a);
+    if s == gx_prog::filter::NO_DEFENDING {
+        0
+    } else {
+        u32::from(s) + 1
     }
+}
+
+/// Engine points (CR 509.3c, 509.3g): the row of a creature that an effect made blocked, and that
+/// of one no creature blocks, keep no defending player.
+fn drops_defender(ev: &Event) -> bool {
+    if ev.flags() & crate::control::combat::BLOCKERS_CHANGED != 0 {
+        return gx_state::mutant::on("become-blocked-saves-no-defender");
+    }
+    ev.c() == 0 && gx_state::mutant::on("unblocked-keeps-no-defender")
 }
 
 /// CR 702.40a: a cast's pending row carries the spells cast this turn by every
@@ -402,7 +407,7 @@ fn cast_amount<G: EmitStore + ?Sized>(
     p.amount = u16::try_from(all.saturating_sub(later.count())).unwrap_or(u16::MAX);
 }
 
-/// Sets `p`'s event player (`reserve` byte 0, `seat + 1`) to the player delayed
+/// Sets `p`'s event player to the player delayed
 /// record `row` keeps, if any (CR 603.7c).
 #[cold]
 #[inline(never)]
@@ -416,7 +421,7 @@ fn kept_player<G: EmitStore + ?Sized>(g: &mut G, row: u16, p: &mut Pending) {
         false => r.player,
     };
     if kept != 0 {
-        p.reserve = p.reserve & !0xFF | u16::from(kept);
+        p.set_event_seat(kept);
     }
 }
 
@@ -491,7 +496,7 @@ where
             // excess-damage trigger's excess, carried on the match.
             damage_amount(&ev, x, &mut p);
             cast_amount(g, &ev, (rows, x.row as usize), &mut p);
-            blocked_defender(g, &*d, &ev, &mut p);
+            keep_defender(g, &ev, &mut p);
             (e, live_unattach, p)
         };
         if merged_instance(&mut last_source, p.source, e.flags) {
@@ -521,7 +526,8 @@ where
                 (x.from, x.subject, live_unattach, (m, rows, left)),
             )?;
         } else if e.flags & flags::GROUP != 0 && x.subject != 0 {
-            group::emit_group::<J, L, G>(g, d, log, (rows, left, batch), (m, mi), &p)?;
+            let one = (&p, group::NO_OTHER);
+            group::emit_group::<J, L, G>(g, d, log, (rows, left, batch), (m, mi), one)?;
         } else {
             let s = stage(
                 g,

@@ -223,6 +223,7 @@ impl super::Mutation {
             Self::NoteObjects(m) => Some(super::note_objects::toggle(m)),
             Self::SearchUpTo(m) => Some(super::search_up_to::toggle(m)),
             Self::FaceDownHeld(m) => super::face_down_held::toggle(m),
+            Self::KeptPlayer(m) => super::kept_player::toggle(m),
             Self::M1pCombat(m) => super::m1p_combat::toggle(m),
             Self::EngAttackingToken(m) => super::eng_attacking_token::toggle(m),
             Self::EngCoinFlip(m) => Some(super::eng_coin_flip::toggle(m)),
@@ -232,8 +233,6 @@ impl super::Mutation {
             Self::M1pMana(m) => super::m1p_mana::toggle(m),
             Self::RealKw702(m) => super::real_kw_702::toggle(m),
             Self::EngEscape(m) => super::eng_escape::toggle(m),
-            Self::EngYardCost(m) => super::eng_yard_cost::toggle(m),
-            Self::M1pCountedColour(m) => Some(super::m1p_counted_colour::toggle(m)),
             _ => self.later_toggle(),
         }
     }
@@ -242,6 +241,8 @@ impl super::Mutation {
     /// goes here, so that no one function outgrows the length cap.
     const fn later_toggle(self) -> Option<&'static str> {
         match self {
+            Self::EngYardCost(m) => super::eng_yard_cost::toggle(m),
+            Self::M1pCountedColour(m) => Some(super::m1p_counted_colour::toggle(m)),
             Self::CompileTargetRange(m) => Some(super::compile_target_range::toggle(m)),
             Self::CompileTypeEdits(m) => super::compile_type_edits::toggle(m),
             Self::StaticDevotion(m) => super::static_devotion::toggle(m),

@@ -276,13 +276,13 @@ impl<G: Layout> Game<G> {
             let r = self.g.regions();
             (0..r.pending.len())
                 .filter(|&i| !zone::bit(r.pending_free, i))
-                .filter(|&i| r.pending[i].reserve & 0xFF != 0)
+                .filter(|&i| r.pending[i].event_seat() != 0)
                 .map(|i| (i, r.pending[i].reserve))
                 .collect()
         };
         for &(i, _) in &rows {
             if let Some(p) = self.g.regions().pending.get_mut(i) {
-                p.reserve &= 0xFF00;
+                p.set_event_seat(0);
             }
         }
         let held: Vec<(usize, u8)> = {

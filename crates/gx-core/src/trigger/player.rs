@@ -10,7 +10,7 @@ use gx_view::chars;
 use gx_view::derive::Buffer;
 use gx_view::trig_index::{filter, flags};
 
-/// Byte 0 of `Pending.reserve`: the event's player subject as `seat + 1`,
+/// Bits 0 to 3 of `Pending.reserve`: the event's player subject as `seat + 1`,
 /// or `0` for none (D-M5, `08-pending.toml`).
 ///
 /// A player event names the seat in its own row (`Draw`, `GainLife`,

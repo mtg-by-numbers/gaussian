@@ -29,6 +29,8 @@ pub use costmod::MAX_PER_FACE;
 pub struct Rows {
     /// The rows (at most [`MAX_PER_FACE`]).
     pub mods: Vec<costmod::CostMod>,
+    /// The watches the rows' [`costmod::CostMod::tally`] name by their place here.
+    pub watches: Vec<gx_prog::spell::tally::Watch>,
 }
 
 /// The [`Pips`] index of a coloured type: W U B R G C.
@@ -194,6 +196,27 @@ fn mod_filter(
     Ok(filter)
 }
 
+/// The spells, the number and the tally of "the first [kind of] spell you cast each turn" (CR
+/// 601.2f, 601.2i): the kind is the row's filter and also what the tally counts, so a kind that
+/// is known only as the spell is paid for (its targets, a kick) refuses. 0 and 0 for any other
+/// spells.
+fn nth_spell(
+    spells: Filter,
+    m: &CostMod,
+    watches: &mut Vec<gx_prog::spell::tally::Watch>,
+    st: &Subtypes,
+) -> Result<(Filter, u8, u16), Refusal> {
+    let Filter::NthCast(kind, n) = spells else {
+        return Ok((spells, 0, 0));
+    };
+    let grants = matches!(m.scale, Scale::GrantConvoke | Scale::GrantImprovise);
+    if m.who != Who::You || n == 0 || grants {
+        return Err("engine:nth spell cast".into());
+    }
+    let tally = crate::routine::m1p::history::cast_tally(&kind, watches, st)?;
+    Ok((*kind, n, tally))
+}
+
 fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Result<(), Refusal> {
     if rows.mods.len() >= MAX_PER_FACE {
         return Err("engine:cost modifiers".into());
@@ -209,6 +232,7 @@ fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Resul
     } else {
         (m.spells.clone(), false)
     };
+    let (spells, nth, tally) = nth_spell(spells, m, &mut rows.watches, st)?;
     // CR 115.1, 601.2c, 601.2f: "spells that target <objects>" is the objects' filter, read on
     // each target of the spell once its targets are chosen (`flag::TARGETING`). The effect is
     // about the spell: it applies once however many of them pass (`flag::ONCE_PER_SPELL`).
@@ -260,6 +284,8 @@ fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Resul
         pips,
         filter,
         counted,
+        nth,
+        tally,
     });
     Ok(())
 }

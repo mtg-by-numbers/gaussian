@@ -11,8 +11,8 @@
 //! | `Expr::Watched { edge, filter }` | `GET_TALLY` of the controller's watch tally: the routine lists the watch (`Compiled::watches`) and the op names it by its routine-local id (`tally::watch_local`); the program's link gives it the program's id |
 //! | `ActivePlayerIs(p)` | `EQ` of the active seat with the seat `p` names; as an event condition (or its `Not`) the row `cond::ACTIVE` (CR 102.1, 603.2) |
 //!
-//! The seat loop walks only opponents still in the game (CR 800.4a), so a
-//! departed opponent's tally is never read. The tally is the seat's own
+//! The seat loop walks the opponents still in the game (CR 800.4a), and for a tally of the player
+//! (`tally::found_after_leaving`) those who left it too (CR 800.4i). The tally is the seat's own
 //! `history` row, which the damage fold writes (`gx_state::event::tally`).
 //! Every other tally refuses by name until a lane reads it.
 
@@ -73,7 +73,8 @@ fn read(p: &PlayerSet, h: History) -> Result<(u16, Option<PlayerRef>), Refusal> 
     }
     match p {
         PlayerSet::All => Ok((tally | tally::EVERY_SEAT, None)),
-        PlayerSet::One(_) if h == History::CreaturesDied => {
+        // "Creatures put into your graveyard": the tally counts by owner (CR 404.1).
+        PlayerSet::One(r) if h == History::CreaturesDied && *r != PlayerRef::You => {
             Err("engine:creatures died by one player".into())
         }
         PlayerSet::One(r) => Ok((tally, Some(*r))),
@@ -87,7 +88,7 @@ fn read(p: &PlayerSet, h: History) -> Result<(u16, Option<PlayerRef>), Refusal> 
 /// alone (`gx-core` `act::tally::watch_hits` fills no counters, tapped or
 /// combat status, attachments or turn history), so any other clause refuses
 /// by name here rather than counting wrong.
-fn reads_characteristics(f: &gx_ir::filter::Filter) -> Result<(), Refusal> {
+fn reads_characteristics(f: &gx_ir::filter::Filter, edge: WatchEdge) -> Result<(), Refusal> {
     use gx_ir::filter::{Filter as F, Prop};
     match f {
         F::Any
@@ -102,8 +103,10 @@ fn reads_characteristics(f: &gx_ir::filter::Filter) -> Result<(), Refusal> {
         | F::Permanent
         | F::Named(_)
         | F::Compare(Prop::ManaValue | Prop::Power | Prop::Toughness, _, Value::Fixed(_)) => Ok(()),
-        F::Not(x) => reads_characteristics(x),
-        F::AllOf(xs) | F::AnyOf(xs) => xs.iter().try_for_each(reads_characteristics),
+        // CR 702.185a: the cost a spell was cast for, as it becomes cast.
+        F::Warped if edge == WatchEdge::Cast => Ok(()),
+        F::Not(x) => reads_characteristics(x, edge),
+        F::AllOf(xs) | F::AnyOf(xs) => xs.iter().try_for_each(|x| reads_characteristics(x, edge)),
         other => {
             let d = format!("{other:?}");
             let name = d.split(['(', ' ', '{']).next().unwrap_or("filter");
@@ -131,7 +134,11 @@ pub(crate) fn watch_in(
     watches: &mut Vec<Watch>,
     st: &crate::filter::Subtypes,
 ) -> Result<u16, Refusal> {
-    reads_characteristics(f)?;
+    reads_characteristics(f, edge)?;
+    let site = match edge {
+        WatchEdge::Cast => crate::filter::Site::CastWatch,
+        _ => crate::filter::Site::Other,
+    };
     let w = Watch {
         edge: match edge {
             WatchEdge::Entered => watch_tally::edge::ENTERED,
@@ -139,8 +146,12 @@ pub(crate) fn watch_in(
             WatchEdge::Attacked => watch_tally::edge::ATTACKED,
             WatchEdge::Created => watch_tally::edge::CREATED,
             WatchEdge::Cast => watch_tally::edge::CAST,
+            WatchEdge::Discarded => watch_tally::edge::DISCARDED,
+            WatchEdge::Sacrificed => watch_tally::edge::SACRIFICED,
+            WatchEdge::PutIntoGraveyard => watch_tally::edge::PUT_INTO_GRAVEYARD,
+            WatchEdge::LeftBattlefield => watch_tally::edge::LEFT_BATTLEFIELD,
         },
-        filter: crate::filter::compile(f, crate::filter::Site::Other, st)?,
+        filter: crate::filter::compile(f, site, st)?,
     };
     let k = match watches.iter().position(|x| *x == w) {
         Some(k) => k,
@@ -151,6 +162,34 @@ pub(crate) fn watch_in(
         None => return Err("engine:watched filters in one routine".into()),
     };
     Ok(watch_tally::watch_local(k))
+}
+
+/// The tally id of a cast of `spells` (CR 601.2i): the seat's fixed tally of any spell, "not a
+/// creature" and "an instant or a sorcery" (CR 205.2a), and for any other kind a watch in
+/// `watches`, its id local to that list.
+pub(crate) fn cast_tally(
+    spells: &gx_ir::filter::Filter,
+    watches: &mut Vec<Watch>,
+    st: &crate::filter::Subtypes,
+) -> Result<u16, Refusal> {
+    use gx_ir::filter::{CardType as T, Filter};
+    match spells {
+        Filter::Any => return Ok(tally::CASTS),
+        Filter::Not(x) if **x == Filter::Type(T::Creature) => {
+            return Ok(tally::NONCREATURE_SPELLS_CAST);
+        }
+        Filter::AnyOf(xs)
+            if matches!(
+                xs.as_slice(),
+                [Filter::Type(T::Instant), Filter::Type(T::Sorcery)]
+                    | [Filter::Type(T::Sorcery), Filter::Type(T::Instant)]
+            ) =>
+        {
+            return Ok(tally::INSTANT_SORCERY_SPELLS_CAST);
+        }
+        _ => {}
+    }
+    watch_in(WatchEdge::Cast, spells, watches, st)
 }
 
 /// The register holding the controller's tally of the watch (CR 603.4, 608.2h).
@@ -285,6 +324,7 @@ pub(crate) fn row(k: &Cond) -> Result<spell::Cond, Refusal> {
     }
     // CR 102.2, 800.4a: some opponent still in the game.
     if let Cond::OpponentHistory(h, op, Value::Fixed(n)) = k {
+        finds_who_left(*h, *op, &Value::Fixed(*n))?;
         let n = i16::try_from(*n).map_err(|_| "compile:intervening if count")?;
         return Ok(spell::turn_history(
             id(*h)? | tally::ANY_OPPONENT,
@@ -399,9 +439,21 @@ pub(crate) fn code(op: Cmp) -> u8 {
     }
 }
 
-/// The register holding 1 when some opponent of the controller still in the
-/// game has a tally `h` that compares with `n` as `op` says, else 0
-/// (CR 102.2, 500.4).
+/// Whether a test of each opponent's own history `h` is asked of those who left the game too: what
+/// they did this turn stays true (CR 800.4i). A player who did nothing passes any other test than
+/// "at least one", and of those only one still in the game is meant: it refuses by name.
+pub(in crate::routine) fn finds_who_left(h: History, op: Cmp, n: &Value) -> Result<bool, Refusal> {
+    if !tally::found_after_leaving(id(h)?) {
+        return Ok(false);
+    }
+    match (op, n) {
+        (Cmp::Ge, Value::Fixed(1..)) | (Cmp::Gt, Value::Fixed(0..)) => Ok(true),
+        _ => Err("engine:m1p history of those who did not".into()),
+    }
+}
+
+/// The register holding 1 when some opponent of the controller has a tally `h`
+/// that compares with `n` as `op` says, else 0 (CR 102.2, 500.4, 800.4i).
 pub(in crate::routine) fn opponent(
     h: History,
     op: Cmp,
@@ -418,6 +470,11 @@ pub(in crate::routine) fn opponent(
         Value::Fixed(k) => c.tally.compares(tally, *k),
         _ => c.tally.unbounded(tally),
     }
+    // CR 800.4i: a player's own history is found after they left the game too.
+    let set = match finds_who_left(h, op, n)? {
+        true => seats::EVERY_OPPONENT,
+        false => seats::OPPONENTS,
+    };
     let bound = amount(n, c, t)?;
     // Only the result stays taken (a routine has eight registers).
     let acc = t.reg()?;
@@ -437,11 +494,7 @@ pub(in crate::routine) fn opponent(
     t.lines.push(format!("{name} r{k}, {x}, {y}"));
     let fold = if every { "MIN" } else { "MAX" };
     t.lines.push(format!("{fold} r{acc}, r{acc}, r{k}"));
-    players::close(
-        head,
-        |e| format!("FOR_EACH_SEAT r{s}, #{}, #{e}", seats::OPPONENTS),
-        t,
-    );
+    players::close(head, |e| format!("FOR_EACH_SEAT r{s}, #{set}, #{e}"), t);
     t.next = mark;
     Ok(format!("r{acc}"))
 }

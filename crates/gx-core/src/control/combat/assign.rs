@@ -34,7 +34,11 @@
 //!   excess (or all, if unblocked) to that planeswalker's controller.
 //! - **Plain trample whose recipient is gone** (506.4c, 702.19f): as no trample.
 //!
+//! - **"As though it weren't blocked"** (510.1c, 609.4): asked before a blocked attacker's
+//!   amounts (`as_unblocked`), one yes (1) or no (0).
+//!
 //! Chosen amounts wait in the `CombatDamage` frame (`blocker` handles CR 510.1d, 702.22j-k).
+mod as_unblocked;
 mod blocker;
 mod same_step;
 mod step_divisions;
@@ -84,6 +88,9 @@ pub struct Ask {
     pub walker: bool,
     /// Whether the source is a blocker dividing among attackers (CR 510.1d).
     pub blocker: bool,
+    /// Whether this asks no amount but if the attacker assigns its damage as though it weren't
+    /// blocked (CR 510.1c, 609.4): 1 yes, 0 no.
+    pub as_unblocked: bool,
     /// Fewest damage it may take.
     pub lo: u32,
     /// Most damage it may take.
@@ -204,7 +211,7 @@ fn walker_share<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(Ok(left));
     }
     let slot = super::n_pairs(cx.g) + i;
-    Ok(match chosen(cx, at, slot) {
+    Ok(match as_unblocked::walker_amount(cx, at, slot) {
         Some(_) if gx_state::mutant::on("trample-walker-share-ignores-choice") => Ok(lo),
         Some(v) => Ok(v.clamp(lo, left)),
         None => Err(Ask {
@@ -212,6 +219,7 @@ fn walker_share<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             row: i,
             walker: true,
             blocker: false,
+            as_unblocked: false,
             lo,
             hi: left,
             default: lo,
@@ -242,51 +250,35 @@ fn stage_over_pw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     Ok(k)
 }
 
-/// CR 702.19e: when an attacked planeswalker has left combat, recovers its
-/// live controller seat so an attacker with trample over planeswalkers can
-/// assign excess damage to that player. Returns `None` for a seat target, a
-/// battle, or a departed controller.
+/// CR 702.19e: when the planeswalker that attacker `c` attacks has left combat, the player who
+/// controlled it, whom an attacker with trample over planeswalkers may still assign excess damage
+/// to: the row's defending player. `None` for a seat target, a battle, or a player who left.
 #[inline(never)]
 fn removed_pw_controller<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    target: u32,
+    c: &Combatant,
 ) -> Option<u8> {
     use gx_view::chars;
     use gx_view::derive::Buffer;
-    if (target as usize) < cx.seats() {
+    if (c.target as usize) < cx.seats() {
         return None;
     }
-    let o = ObjRef::from_u32(target);
+    let o = ObjRef::from_u32(c.target);
     let si = usize::from(o.slot);
-    let (card, face, store_ctrl, same_inc, has_protector) = {
+    let (card, face, same) = {
         let sl = cx.g.regions().slots.get(si)?;
-        (
-            sl.card,
-            sl.face,
-            sl.controller(),
-            sl.incarnation == o.incarnation,
-            protector_of(sl.cmdr).is_some(),
-        )
+        if protector_of(sl.cmdr).is_some() {
+            return None;
+        }
+        (sl.card, sl.face, sl.incarnation == o.incarnation)
     };
-    if has_protector {
+    let walker = super::ty::PLANESWALKER;
+    let now = same && chars::get(&cx.d.view(), si).is_some_and(|e| chars::types(&e) & walker != 0);
+    if !now && cx.env.derive.prog.face(card, face).types & walker == 0 {
         return None;
     }
-    let prog = cx.env.derive.prog;
-    let v = cx.d.view();
-    let (is_pw, ctrl) = if same_inc {
-        let ch = chars::get(&v, si);
-        let is_pw = ch.is_some_and(|e| chars::types(&e) & super::ty::PLANESWALKER != 0)
-            || prog.face(card, face).types & super::ty::PLANESWALKER != 0;
-        let ctrl = ch.map_or(store_ctrl, |e| e.controller());
-        (is_pw, ctrl)
-    } else {
-        let is_pw = prog.face(card, face).types & super::ty::PLANESWALKER != 0;
-        (is_pw, store_ctrl)
-    };
-    if !is_pw || cx.live_mask() & (1 << ctrl) == 0 {
-        return None;
-    }
-    Some(ctrl)
+    let seat = c.defending.checked_sub(1)?;
+    (cx.live_mask() & 1 << seat != 0).then_some(seat)
 }
 
 /// Stages an unblocked attacker's combat damage (CR 510.1b, 702.19c, 702.19e).
@@ -304,7 +296,7 @@ fn stage_unblocked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if u.any(kw::TRAMPLE)
         && (c.target as usize) >= cx.seats()
         && trample_over_pw(cx, u)
-        && let Some(seat) = removed_pw_controller(cx, c.target)
+        && let Some(seat) = removed_pw_controller(cx, c)
     {
         stage(cx, k, exec::damage(c.obj, u32::from(seat), power, true))?;
         return Ok(k + 1);
@@ -327,7 +319,9 @@ fn unblocked_trample<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         && (to as usize) >= cx.seats()
         && trample_over_pw(cx, u)
     {
-        let share = match walker_share(cx, (at, i, u.controller), to, power)? {
+        // CR 702.22j: also of a blocked one whose damage passes its blockers (`as_unblocked`).
+        let seat = blocker::attacker_assigner(cx, i, u.controller);
+        let share = match walker_share(cx, (at, i, seat), to, power)? {
             Ok(n) => n,
             Err(a) => return Ok(Walk::Ask(a)),
         };
@@ -357,7 +351,7 @@ fn trample_recipient<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         return Some(to);
     }
     if (c.target as usize) >= cx.seats() && trample_over_pw(cx, u) {
-        return removed_pw_controller(cx, c.target).map(u32::from);
+        return removed_pw_controller(cx, c).map(u32::from);
     }
     None
 }
@@ -380,7 +374,14 @@ pub(super) fn attacker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     if power == 0 || !damage::deals(c, &u, step) {
         return Ok(Walk::Done(k));
     }
-    if c.flags & combat_flag::BLOCKED == 0 {
+    let through = match c.flags & combat_flag::BLOCKED {
+        0 => true,
+        _ => match as_unblocked::settled(cx, at, (i, c), &u) {
+            Ok(yes) => yes,
+            Err(a) => return Ok(Walk::Ask(a)),
+        },
+    };
+    if through {
         if u.any(kw::TRAMPLE) && (c.target as usize) >= cx.seats() {
             return unblocked_trample(cx, at, (i, c), (&u, power), (k, put));
         }
@@ -414,6 +415,7 @@ pub(super) fn attacker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
                     row: i,
                     walker: false,
                     blocker: false,
+                    as_unblocked: false,
                     lo,
                     hi,
                     default,
@@ -481,7 +483,8 @@ pub(super) fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         max: 1,
         apnap: false,
         dest: at,
-        reg: 0,
+        // What the answer means, for a client that reads the frame.
+        reg: u8::from(a.as_unblocked),
     };
     choose::push(cx, &spec).map(|_| ())
 }
@@ -607,6 +610,9 @@ fn division_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if a.blocker {
         return blocker::division_of(cx, dest, a);
     }
+    if a.as_unblocked {
+        return None;
+    }
     let i = a.row;
     let c = super::row(cx.g, i)?;
     let u = damage::unit_of(cx, c.obj)?;
@@ -658,7 +664,7 @@ fn division_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         && let Some((lethal, Some(ctrl))) = pw_of(cx, to)
     {
         let slot = super::n_pairs(cx.g) + i;
-        let chosen = chosen(cx, dest, slot);
+        let chosen = as_unblocked::walker_amount(cx, dest, slot);
         dv.walker = Some(WalkerSplit {
             controller: u32::from(ctrl),
             lethal,
@@ -666,6 +672,15 @@ fn division_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         });
     }
     Some(dv)
+}
+
+/// Whether the damage `Choose` frame `f` asks for no amount but if the attacker assigns its damage
+/// as though it weren't blocked (CR 510.1c, 609.4).
+pub fn asks_as_unblocked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> bool {
+    open(cx, f).is_ok_and(|a| a.is_some_and(|a| a.as_unblocked))
 }
 
 /// The legal list of the damage `Choose` frame `f`: `CHOOSE | n` for `n`
@@ -724,9 +739,11 @@ pub(crate) fn deliver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     if off + 2 > size {
         return Err(StepError::BadFrame(dest));
     }
-    cx.set(
-        usize::from(dest) + off,
-        2,
-        u64::from(n.min(a.hi).max(a.lo)) + 1,
-    )
+    let n = n.min(a.hi).max(a.lo);
+    let word = if a.as_unblocked {
+        as_unblocked::word(n)
+    } else {
+        n + 1
+    };
+    cx.set(usize::from(dest) + off, 2, u64::from(word))
 }

@@ -51,9 +51,9 @@ fn push<'a>(effects: &'a [Effect], out: &mut Vec<&'a Effect>) {
             // A for-each-player instruction's body, run once per seat.
             Effect::ForEachPlayer(x) => push(&x.body, out),
             Effect::ForEachObject(x) => push(&x.body, out),
-            // What winning a clash does (CR 701.30d), or what a chosen opponent does.
+            // What winning a clash does (CR 701.30d).
             Effect::KeywordAct(k) => {
-                if let KeywordAct::Clash(then) | KeywordAct::ChosenOpponent { then, .. } = &**k {
+                if let KeywordAct::Clash(then) = &**k {
                     push(then, out);
                 }
             }

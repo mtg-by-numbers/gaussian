@@ -166,11 +166,12 @@ pub(in crate::control) fn asked_link<
     Some(pending_mark(cx, f)?.1)
 }
 
-/// The colour index the colour choice staged in `f` may not offer ("choose a colour
-/// other than black", CR 105.1, 614.1c): the entering face's
-/// [`gx_prog::enter::Entry::except`] less 1, `None` when the first mark still
-/// waiting is no colour choice or excludes nothing.
-pub(in crate::control) fn excluded_colour<
+/// What the choice of kind `k` ([`gx_prog::chosen`]) staged in `f` may not offer
+/// (CR 614.1c): the entering face's [`gx_prog::enter::Entry::except`] less 1, a
+/// colour's index ("a colour other than black", CR 105.1); of a player choice any
+/// value is the chooser ("an opponent", CR 102.3). `None` when the first mark still
+/// waiting is of another kind or excludes nothing.
+pub(in crate::control) fn entry_except<
     J: Journal,
     L: FullLog + ?Sized,
     G: GameStore,
@@ -178,9 +179,10 @@ pub(in crate::control) fn excluded_colour<
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
+    k: u8,
 ) -> Option<u8> {
     let (row, link) = pending_mark(cx, f)?;
-    if link != crate::chosen::CHOSEN_COLOUR_LINK {
+    if gx_prog::chosen::of_link(link) != Some(k) {
         return None;
     }
     let (card, face) = copy::entering_face(cx, f, row)?;

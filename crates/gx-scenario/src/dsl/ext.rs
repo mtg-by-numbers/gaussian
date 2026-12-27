@@ -158,6 +158,7 @@ pub const BASE_EXPECTS: &[&str] = &[
     "chosen-type",
     "chosen-colour",
     "chosen-word",
+    "chosen-player",
     "deck",
     "controller",
     "mode",

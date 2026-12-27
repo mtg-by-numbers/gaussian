@@ -289,7 +289,8 @@ pub(super) fn row(
             | CheckKind::MinBlockers
             | CheckKind::MayExert
             | CheckKind::MayEnlist
-            | CheckKind::NoCombatDamage => false,
+            | CheckKind::NoCombatDamage
+            | CheckKind::AssignAsUnblocked => false,
             CheckKind::None => true,
         };
         if drop {

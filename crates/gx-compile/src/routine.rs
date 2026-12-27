@@ -88,6 +88,7 @@ mod library;
 pub(crate) mod linked;
 mod look_back;
 pub(crate) mod m1p;
+mod made;
 pub(crate) mod mana;
 mod members;
 mod mill_this_way;
@@ -106,6 +107,7 @@ mod pay_any;
 mod pay_chosen;
 mod pay_object;
 mod pick;
+mod pick_player;
 mod pick_together;
 pub(in crate::routine) mod players;
 mod populate;
@@ -242,11 +244,17 @@ pub(crate) struct Text<'s> {
     /// The register of each for-each-player binding in scope
     /// ([`PlayerRef::Bound`]): (binding, register), innermost last.
     bound: Vec<(u8, u8)>,
+    /// The players chosen by an instruction so far (`pick_player::bind`): (binding,
+    /// register), the latest last; for the rest of the routine.
+    picks: Vec<(u8, u8)>,
     /// The object of each for-each-object loop in scope ([`ObjRef::Bound`]), innermost last.
     bound_objects: Vec<each_object::At>,
     /// The register of each bound value in scope
     /// ([`Value::Bound`]): (binding id, register), innermost last.
     bound_values: Vec<(u8, u8)>,
+    /// The register of the kept players, one bit a seat, from the loop that fills it on
+    /// ([`players::kept`]).
+    kept_players: Option<u8>,
     /// The enclosing body's target specifications (for owner checks).
     targets: &'s [Target],
     /// The enclosing body's effects (a payment reads what follows it).
@@ -407,6 +415,9 @@ fn add_mana(list: &[(Mana, u8)], c: &mut Compiled, t: &mut Text<'_>) {
 }
 
 fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if let Some(e) = players::picked(e, t) {
+        return line(&e, c, t);
+    }
     if let Some(r) = word::line(e, c, t).or_else(|| word_library::effect(e, c, t)) {
         return r;
     }
@@ -480,6 +491,15 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::ChooseCardsTogether(_) | Effect::Pick(_) => pick::line(e, c, t)?,
         Effect::ChooseMove { .. } | Effect::ChooseCards(_) => sacrifice::choose_move(e, c, t)?,
         e if choose_act::takes(e) => choose_act::line(e, c, t)?,
+        // The seam's, M1P's and later effects: delegated to `m1p_line`.
+        other => m1p_line(other, c, t)?,
+    }
+    Ok(())
+}
+
+/// The seam's, M1P's and later effects dispatched out of [`line`].
+fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    match e {
         Effect::FightEach { fighters, others } => fight::line(fighters, others, c, t)?,
         Effect::PlayCards(x) => reveal_top::play(x, c, t)?,
         Effect::MayCastThisTurn(_)
@@ -498,6 +518,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::CreateTokensSized(..)
         | Effect::BecomeMonarch(_)
         | Effect::TakeInitiative(_)
+        | Effect::KeepPlayer(_)
         | Effect::Venture(_)
         | Effect::ReselectAttack(_)
         | Effect::TapAnyNumber { .. }
@@ -507,15 +528,6 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::KeywordAct(_)
         | Effect::OwnersGainControl(_)
         | Effect::Amass { .. } => seam::line(e, c, t)?,
-        // M1P-0b (seam M1P) and later effects: delegated to `m1p_line`.
-        other => m1p_line(other, c, t)?,
-    }
-    Ok(())
-}
-
-/// M1P and later effects dispatched out of [`line`].
-fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    match e {
         Effect::Meld { objects, .. } => meld::line(objects, c, t)?,
         Effect::MayPlayThisTurn(set, only) => cast_permit::play(set, *only, c, t)?,
         Effect::ModalWeighted(x) => modal::line(&x.pick.modal, c, t)?,
@@ -543,6 +555,7 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         Effect::TurnRuleUntilYourNextTurn(r) => turn_rule::line(r, true, t)?,
         Effect::GameRule(r) => turn_rule::game_line(r, t)?,
         Effect::NextTimeFrom(x) => shield::next_time(x, c, t)?,
+        Effect::MakeReplacement(x) => made::line(x, c, t)?,
         Effect::BecomeRenowned(s) => renowned::line(s, t)?,
         Effect::DelayedTrigger(_) | Effect::Attach { .. } | Effect::LookAtRandomInHand { .. } => {
             attach::later(e, c, t)?
@@ -688,8 +701,10 @@ fn new_text<'s>(
         peak: base,
         st,
         bound: Vec::new(),
+        picks: Vec::new(),
         bound_objects: Vec::new(),
         bound_values: Vec::new(),
+        kept_players: None,
         targets: &b.targets,
         effects: &b.effects,
         trigger,

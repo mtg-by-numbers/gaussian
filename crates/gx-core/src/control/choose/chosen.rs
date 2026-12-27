@@ -90,7 +90,9 @@ fn is_type(prog: &dyn Program, of: u16, id: u16) -> bool {
 fn offers(prog: &dyn Program, ask: Question) -> impl Iterator<Item = u16> + '_ {
     let (ids, of) = match ask {
         Question::Subtype(of) => (1..type_end(prog), of),
-        Question::Colour | Question::Option(_) => (0..ask.options().unwrap_or(0), 0),
+        Question::Colour | Question::Option(_) | Question::Seat => {
+            (0..ask.options().unwrap_or(0), 0)
+        }
     };
     ids.filter(move |&id| of == 0 || is_type(prog, of, id))
 }
@@ -111,6 +113,7 @@ pub(crate) const fn frame_kind(ask: Question) -> u8 {
         Question::Subtype(_) => kind::TYPE,
         Question::Colour => kind::COLOUR,
         Question::Option(_) => kind::WORD,
+        Question::Seat => kind::PLAYER,
     }
 }
 
@@ -207,7 +210,7 @@ fn excluded<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if g.kind != FrameKind::Replace {
         return None;
     }
-    super::super::replace::excluded_colour(cx, g)
+    super::super::replace::entry_except(cx, g, chosen::kind::COLOUR)
 }
 
 /// The `Replace` frame the entry choice in the frame at `at` answers and its

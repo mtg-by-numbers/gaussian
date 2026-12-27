@@ -1,0 +1,50 @@
+# Four seats. p1's permanent (Oracle id 2a64cee5-04e2-4cbf-8fa9-d55c854f9500) gives -1/-0 to a creature
+# that attacks p1 and +0/+1 to one that attacks an opponent of p1 (CR 508.3a). p2 attacks p3 with
+# one creature and p1 with another: each gets its own change alone. p4 has left the game (CR
+# 800.4a).
+scenario a-real-watcher-hears-only-the-attacks-on-its-controllers-opponents
+cites 508.3a
+source cr-rule 508.3a
+seats 4
+format commander
+tag combat attack trigger oracle multiplayer players
+def "Stand-in Watcher" oracle 2a64cee5-04e2-4cbf-8fa9-d55c854f9500
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Watcher" as @w
+card p2 battlefield "Moss Bear" as @a
+card p2 battlefield "Moss Bear" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p4 concede
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p1 pass
+p2 attack @a p3
+p2 attack @b p1
+
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 order 0
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+
+[expect]
+power @a 2
+toughness @a 3
+power @b 1
+toughness @b 2

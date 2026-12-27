@@ -11,6 +11,7 @@ use gx_state::event::emit::{
 };
 use gx_state::event::{EmitError, EmitStore, Event, EventKind as K, emit, stack_word};
 use gx_state::journal::{Capacity, CapacityExceeded, FullLog, Journal};
+use gx_state::store::ObjRef;
 use gx_state::store::d08_triggers::{Pending, TrigEntry};
 use gx_view::derive::{Buffer, Program, Source};
 use gx_view::trig_index::{self, ABILITY_RECORD, NIL, TrigIndex, flags};
@@ -168,7 +169,10 @@ pub(super) fn keeps_32(count: usize) -> bool {
 /// One collected group member: its `ObjRef`, its zone before the batch, and
 /// whether it stays on the battlefield after becoming unattached
 /// ([`super::live_unattach`]; CR 603.10c).
-type Member = (u32, u8, bool);
+pub(super) type Member = (u32, u8, bool);
+
+/// No other object.
+pub(super) const NO_OTHER: Member = (0, gx_state::zone::NONE, false);
 
 /// Collects up to `N` distinct members for `leader` and
 /// its continuations in `m`: every `BATCH_CONT` match of the leader's ability,
@@ -269,12 +273,30 @@ fn stage_head_lki<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     (at, cause)
 }
 
+/// The `count` members in `list` with the event's `other` object after them, if it has one, and how
+/// many entries that is; `None` when there is no room.
+fn with_other<const N: usize>(
+    mut list: [Member; N],
+    count: usize,
+    other: Member,
+) -> Option<([Member; N], usize)> {
+    if other.0 == 0 {
+        return Some((list, count));
+    }
+    *list.get_mut(count)? = other;
+    Some((list, count + 1))
+}
+
 /// Cold path of `trigger::pend` for a `BATCH` trigger with at least one object
 /// subject: collects the leader and continuation matches for `x.entry`'s
 /// ability, stages the pending record, optional subject/source LKI, member
 /// `ObjRef`s, and their pre-batch LKI images (members that departed, and
 /// members that stay on the battlefield after becoming unattached, CR
 /// 603.10c), and emits one `TriggerPend`.
+///
+/// `other` is the event's other object, as a [`Member`] (its word 0 for none): it goes last in the
+/// run and the row says so ([`Pending::has_other`]), so no reader of the group takes it for a
+/// member. It keeps an image of its own when it departed, like one.
 ///
 /// Working memory for 32 members serves nearly every group; a larger one takes the
 /// memory of the largest, and one past that is a counted stall.
@@ -286,15 +308,15 @@ pub(super) fn emit_group<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source 
     log: &mut L,
     at: (&[Event], &[Left], u16),
     of: (&Matches, usize),
-    p: &Pending,
+    (p, other): (&Pending, Member),
 ) -> Result<(), TrigError>
 where
     G::Derived: Buffer,
 {
     const RUN: usize = stack_word::MAX_RUN;
     const GROUP: usize = stack_word::MAX_GROUP;
-    if emit_grouped::<J, L, G, RUN, RUN_WORDS>(g, d, log, at, of, p)?
-        || emit_grouped::<J, L, G, GROUP, MAX_GROUP_WORDS>(g, d, log, at, of, p)?
+    if emit_grouped::<J, L, G, RUN, RUN_WORDS>(g, d, log, at, of, (p, other))?
+        || emit_grouped::<J, L, G, GROUP, MAX_GROUP_WORDS>(g, d, log, at, of, (p, other))?
     {
         return Ok(());
     }
@@ -316,7 +338,7 @@ fn emit_grouped<
     log: &mut L,
     (rows, left, batch): (&[Event], &[Left], u16),
     (m, leader): (&Matches, usize),
-    p: &Pending,
+    (p, other): (&Pending, Member),
 ) -> Result<bool, TrigError>
 where
     G::Derived: Buffer,
@@ -328,9 +350,14 @@ where
         let idx = trig_index::read(&*d).map_err(TrigError::Derive)?;
         collect_members::<N>(&idx, rows, m, leader)
     };
-    let Some((members, count)) = found else {
+    let Some((members, count)) = found.and_then(|(m, n)| with_other(m, n, other)) else {
         return Ok(false);
     };
+    let mut p = *p;
+    if other.0 != 0 {
+        p.set_other();
+    }
+    let p = &p;
     if count == 0 {
         return Ok(true);
     }
@@ -516,4 +543,32 @@ pub(super) enum EntryMatch {
     /// A later placement of counters on an object a counters row already
     /// matched in this batch: its count joins that match (CR 603.2c, 608.2h).
     Fold,
+}
+
+/// The event's other object of the triggered ability in stack slot `si` (such as the spell that a
+/// creature became the target of), if its event has one (CR 603.2, 608.2h): the full reference, of
+/// the object as it was at the event when it is gone since. The group's members are never it.
+pub fn other_object<G: EmitStore + ?Sized>(g: &mut G, si: usize) -> Option<ObjRef> {
+    let at = {
+        let r = g.regions();
+        gx_state::event::emit::ability_other(r.slots, r.choices, si)?
+    };
+    crate::exec::Exec::group_member_at(g, at)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The other object goes after the members and never in place of one: with no room left the
+    /// larger memory is asked for, and past the largest the group is the counted stall.
+    #[test]
+    fn the_other_object_goes_last_or_finds_no_room() {
+        let spell: Member = (9, 1, false);
+        let list: [Member; 3] = [(1, 0, false), (2, 0, false), NO_OTHER];
+        assert_eq!(with_other(list, 2, NO_OTHER), Some((list, 2)));
+        let [a, b, _] = list;
+        assert_eq!(with_other(list, 2, spell), Some(([a, b, spell], 3)));
+        assert_eq!(with_other([a, b, a], 3, spell), None);
+    }
 }

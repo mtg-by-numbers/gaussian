@@ -1,0 +1,59 @@
+# Four seats. The ability of a real creature (Oracle id
+# 837e3fde-241f-4826-ad04-f146fdcf2278) mills two cards of its controller, then an
+# opponent chooses a nonland card of that graveyard, which goes to its owner's hand. The
+# controller says which opponent (CR 608.2d, 102.3): p1 names p4, and p4 picks. The real
+# basic land (Oracle id 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d) is not offered.
+scenario a-real-opponent-of-the-controllers-choice-picks-the-card
+cites 102.3
+source cr-rule 102.3
+seats 4
+format commander
+tag activate choice graveyard multiplayer oracle
+def "Golden Shaman" oracle 837e3fde-241f-4826-ad04-f146fdcf2278
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 battlefield "Golden Shaman" as @t
+card p1 graveyard "Filler Card" as @a
+card p1 graveyard "Filler Card" as @b
+card p1 graveyard "Plain Forest" as @land
+mana p1 {2}{G}{G}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @t
+p1 choose 0
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose p2
+offered choose p4
+not-offered choose p1
+
+[actions]
+p1 choose p4
+
+[expect]
+decision p4 choose
+offered choose @a
+offered choose @b
+not-offered choose @land
+
+[actions]
+p4 choose @a
+
+[expect]
+zone @a hand
+zone @b graveyard
+count p1 hand 1
+count p1 graveyard 4

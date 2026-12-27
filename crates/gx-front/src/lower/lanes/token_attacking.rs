@@ -17,7 +17,7 @@
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::filter::{number, player_ref, player_set};
-use crate::lower::{empty, kind, null, predefined, Refusal};
+use crate::lower::{empty, null, predefined, Refusal};
 use gx_ir::effect::Effect;
 use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet};
 use gx_ir::tokens::CreateTokens;
@@ -29,67 +29,8 @@ pub const KINDS: &[&str] = &[];
 /// This lane's hooks.
 pub const HOOKS: Hooks = Hooks {
     effect: Some(effect),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
-
-/// Whether kind `k` is lowered here inside ability `a`: the state
-/// `BattlefieldState::Attacking` when every one sits in the `entry` of created
-/// tokens (a put from hand is the combat lane's, `m1_t15`) or a `Move` arrival.
-fn exempt(a: &Value, k: &str) -> bool {
-    k == "BattlefieldState::Attacking" && only_in_token_entry(a)
-}
-
-fn move_attacking_dest(b: &Value) -> bool {
-    let Some(arr) = b.get("arrival") else {
-        return false;
-    };
-    let one = matches!(
-        arr.get("states").and_then(Value::arr),
-        Some([s]) if s.get("Attacking").and_then(Value::obj).is_some()
-            && named_ok(s.get("Attacking").unwrap())
-    );
-    let ctrs = arr.get("counters").and_then(Value::arr).map_or(0, <[_]>::len);
-    null(arr.get("controller")) && ctrs <= 1 && one
-}
-
-/// Whether no `Attacking` state in `v` is outside the `entry` of a
-/// `CreateTokens` operation or a handled `Move` battlefield arrival.
-fn only_in_token_entry(v: &Value) -> bool {
-    if let Some(xs) = v.arr() {
-        return xs.iter().all(only_in_token_entry);
-    }
-    let token_op = kind(v) == Some("CreateTokens");
-    let move_op = kind(v) == Some("Move");
-    v.obj().is_none_or(|kv| {
-        kv.iter().all(|(k, x)| match k.as_str() {
-            "Attacking" => false,
-            "args" if token_op => x
-                .obj()
-                .is_none_or(|a| a.iter().all(|(k, x)| k == "entry" || only_in_token_entry(x))),
-            "args" if move_op => x.obj().is_none_or(|a| {
-                a.iter().all(|(k, x)| {
-                    (k == "destination" && x.get("Battlefield").is_some_and(move_attacking_dest))
-                        || only_in_token_entry(x)
-                })
-            }),
-            _ => only_in_token_entry(x),
-        })
-    })
-}
-
-/// Whether an `Attacking` state names no player and no planeswalker option, or a
-/// player of a kind [`defender`] takes (read before the body's context is set).
-fn named_ok(s: &Value) -> bool {
-    let who = s.get("player");
-    let walker = matches!(s.get("or_planeswalker"), Some(Value::Bool(true)));
-    !walker
-        && (null(who)
-            || matches!(
-                who.and_then(kind),
-                Some("Bound" | "EventSubject" | "DefendingPlayerOf")
-            ))
-}
 
 fn entry() -> Refusal {
     "engine:token entry".to_owned()

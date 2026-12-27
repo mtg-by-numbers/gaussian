@@ -106,6 +106,7 @@ mod replace_dies;
 mod replace_draw;
 mod replace_from;
 mod replace_less;
+mod replace_made;
 mod replace_put_counters;
 mod replace_then;
 // Wave 12.
@@ -623,10 +624,6 @@ pub(crate) fn judge_as(
     for a in f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]) {
         let mut akinds = BTreeSet::new();
         schema.ability(a, &mut akinds);
-        let grant_ok = enter::lowers_battlefield_grant(a);
-        let replace_ok = replace::lowers_battlefield(a)
-            || replace_counter::lowers(a)
-            || stages::lowers_battlefield(a);
         let tap_ok = any_number_lowers(a);
         let scrubbed_kinds = if library::look::has_chain_kind(&akinds)
             && let Some((scrubbed, filters)) = library::look::scrub_ability(a)
@@ -643,7 +640,6 @@ pub(crate) fn judge_as(
         for k in scrubbed_kinds.as_ref().unwrap_or(&akinds) {
             if !lowered(k)
                 && !schema.is_vocabulary(k)
-                && !((grant_ok || replace_ok) && k == "ReplacementActive::Battlefield")
                 && !(tap_ok && k == "Count::AnyNumber")
                 && !lanes::exempt(a, k)
                 && !cast_filter::exempt(a, k)
@@ -652,7 +648,6 @@ pub(crate) fn judge_as(
                 && !token_may::exempt(a, k)
                 && !mech::kw3::cascade_given::exempt(a, k)
                 && !filter::paid_performed_exempt(a, k)
-                && !filter::one_of_singleton_exempt(a, k)
             {
                 match lanes::m1_z12::refuse(a, k).or_else(|| lanes::m1_t4_range::refuse(a, k)) {
                     Some(names) => missing_set.extend(names),

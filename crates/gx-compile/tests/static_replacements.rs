@@ -385,6 +385,12 @@ fn damage_edits_and_a_filtered_entering_row_compile() {
     };
     assert_eq!(h.flags, flags::PREVENTION);
     assert_eq!(h.routine, routine::code(routine::PREVENT, routine::HALF_UP));
+    let all_but = row(vec![edit(DamageHow::PreventAllBut(1), DamageClass::Any)]);
+    let [b] = all_but.as_slice() else {
+        panic!("one row")
+    };
+    assert_eq!(b.flags, flags::PREVENTION);
+    assert_eq!(routine::all_but(b.routine), Some(1));
     let tapped = row(vec![Ability::Replacement(Repl::EntersTapped(Filter::Type(
         CardType::Creature,
     )))]);

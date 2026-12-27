@@ -1,0 +1,30 @@
+# Four seats. A real creature (Oracle id cd4db500) triggers at each end step if an opponent lost 3
+# or more life this turn. The one who did has left the game (CR 800.4i).
+scenario a-real-end-step-finds-three-life-lost-by-an-opponent-who-left
+cites 800.4i
+source cr-rule 800.4i
+seats 4
+format commander
+tag trigger history oracle multiplayer
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "River Knife" oracle cd4db500-0017-46c6-be94-1bf48f686b6a
+
+[setup]
+card p3 battlefield "Plain Bear" as @b
+card p1 battlefield "River Knife" as @y
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @b p2 3
+p2 concede
+p1 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 1

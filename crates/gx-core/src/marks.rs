@@ -71,6 +71,9 @@ pub mod link {
     /// controller chose for it as it entered (0 first; CR 208.2b, 614.12a);
     /// `gx_view::chars` reads it as the permanent's base power and toughness.
     pub const CHOSEN_SIZE: u16 = gx_prog::chosen::link(gx_prog::chosen::kind::SIZE);
+    /// Id on a permanent holding the player its controller chose as it entered
+    /// (a seat; CR 607.2, 614.12).
+    pub const CHOSEN_PLAYER: u16 = gx_prog::chosen::link(gx_prog::chosen::kind::PLAYER);
     /// Id on an ability on the stack made while a copy effect had unlinked its
     /// source's entry choice (CR 607.5a): no choice was made for it, whatever
     /// its source is or where it is as it resolves (CR 113.7a). `value` is 1.
@@ -442,6 +445,7 @@ pub mod link {
         (CHOSEN_COLOUR, "CHOSEN_COLOUR"),
         (CHOSEN_WORD, "CHOSEN_WORD"),
         (CHOSEN_SIZE, "CHOSEN_SIZE"),
+        (CHOSEN_PLAYER, "CHOSEN_PLAYER"),
         (MADE_UNLINKED, "MADE_UNLINKED"),
         (RING_LEVEL, "RING_LEVEL (retired)"),
         (DAMAGE_SEAT, "DAMAGE_SEAT"),

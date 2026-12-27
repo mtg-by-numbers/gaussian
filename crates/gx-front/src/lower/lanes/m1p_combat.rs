@@ -51,7 +51,6 @@ pub const HOOKS: Hooks = Hooks {
     obj_ref: Some(obj_ref),
     effect: Some(effect),
     trigger_event: Some(trigger_event),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -330,26 +329,6 @@ pub(super) fn per_player(b: &Value) -> bool {
         return false;
     };
     batch_min(at(b, "count")).is_some_and(|min| attacks_player(b, a, min).is_some())
-}
-
-fn scan_defender_batches(v: &Value, total: &mut usize, ok: &mut usize) {
-    if let Value::Obj(kv) = v {
-        if let Some(b) = v.get("Batch") && at(b, "per").str() == Some("Defender") {
-            *total += 1;
-            *ok += usize::from(single_defender_batch(b).is_some() || per_player(b));
-        }
-        kv.iter().for_each(|(_, x)| scan_defender_batches(x, total, ok));
-    } else if let Value::Arr(xs) = v {
-        xs.iter().for_each(|x| scan_defender_batches(x, total, ok));
-    }
-}
-
-fn exempt(a: &Value, k: &str) -> bool {
-    let (mut total, mut ok) = (0, 0);
-    if k == "BatchPer::Defender" {
-        scan_defender_batches(a, &mut total, &mut ok);
-    }
-    total > 0 && total == ok
 }
 
 /// "Whenever one or more [attackers] attack" (CR 508.3d, 603.2c): the

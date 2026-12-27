@@ -197,3 +197,45 @@ fn a_non_identity_order_is_refused() {
         Err(CodecError::Order { cix: 0 })
     );
 }
+
+/// The section table of a build before attackers kept their defending player (CR 508.5): the
+/// combatant's last two bytes were one reserve word.
+fn before_the_defending_seat() -> [schema::Section; schema::n4::COUNT] {
+    let z = gx_state::store::d10_combat::Combatant::ZERO;
+    let fields = [
+        schema::shape_of(&z.obj),
+        schema::shape_of(&z.target),
+        schema::shape_of(&z.declared_target),
+        schema::shape_of(&z.flags),
+        schema::shape_of(&z.bits_band),
+        schema::shape_of(&0u16),
+    ];
+    // `Wire::SHAPE` of a record of these fields, in an array.
+    let (seed, record, array) = (0xcbf2_9ce4_8422_2325, 0x52, 0x41);
+    let shape = fields
+        .into_iter()
+        .fold(schema::mix(seed, record), schema::mix);
+    let mut old = schema::n4::SECTIONS;
+    let at = old.iter().position(|s| s.name == "combatants").unwrap();
+    old[at].version = schema::fold16(schema::mix(shape, array));
+    assert_ne!(old[at].version, schema::n4::SECTIONS[at].version);
+    old
+}
+
+/// A game saved before that split is refused by the name of its schema and changes nothing, and is
+/// not read with a wrong defending player.
+#[test]
+fn a_blob_from_before_the_defending_seat_is_refused_by_name() {
+    let (g, _) = game();
+    let mut b = vec![0u8; Store::MAX_BYTES];
+    let n = g.encode(&mut b).unwrap();
+    b.truncate(n);
+    let old = schema::schema_of(&before_the_defending_seat());
+    b[hdr!(schema)..hdr!(schema) + 2].copy_from_slice(&old.to_le_bytes());
+    reseal(&mut b);
+    let mut into = g.clone();
+    let want = schema::n4::SCHEMA;
+    let refused = into.decode(&b);
+    assert_eq!(refused, Err(CodecError::Schema { found: old, want }));
+    assert!(*into == *g, "nothing was read");
+}

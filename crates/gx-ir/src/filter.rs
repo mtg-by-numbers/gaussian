@@ -549,6 +549,17 @@ pub enum Filter {
     /// The object has a permanent attached to it that passes the filter, "you" being the
     /// filter's own (CR 301.5, 303.4): "enchanted by an Aura you control".
     HasAttached(Box<Filter>),
+    // fam-records (D-LABEL append)
+    /// The spell is the `n`th spell matching the filter that its caster, the ability's
+    /// controller, casts this turn (CR 601.2i): read where a cost is set, when the spell being
+    /// paid for is not yet among those cast (CR 601.2f).
+    NthCast(Box<Filter>, u8),
+    /// The spell was cast for its warp cost (CR 702.185a, 702.185c): read of a spell as it
+    /// becomes cast.
+    Warped,
+    /// The creature is goaded, by any player (CR 701.15b). Read only of what a trigger's
+    /// event names: an attacker, or the source of combat damage.
+    Goaded,
 }
 
 /// What an object has been marked as ([`Filter::Designated`]); no part of its characteristics.
@@ -562,6 +573,9 @@ pub enum Designation {
     Suspected,
     /// Prepared.
     Prepared,
+    /// Cast with an optional additional cost paid (CR 601.2b), kicker or another: "was kicked" is
+    /// this beside [`KeywordFamily::Kicker`].
+    PaidOption,
 }
 
 /// The sort of ability a [`Filter::StackAbility`] names (CR 113.3b, 113.3c).
@@ -621,6 +635,8 @@ pub enum KeywordFamily {
     HasX,
     /// The card has an Adventure (CR 716.1), whichever of its faces the object has.
     Adventure,
+    /// Kicker, multikicker included (CR 702.33c): the face has the keyword.
+    Kicker,
 }
 
 /// A set of objects (CR 109).

@@ -48,6 +48,7 @@ pub(super) fn refuse<T>(k: &C) -> Result<T, Refusal> {
         C::Monarch(_) => "Monarch",
         C::CitysBlessing(_) => "CitysBlessing",
         C::LibrarySearched => "LibrarySearched",
+        C::Kept(_) => "Kept",
         C::HighestAmong(..) => "HighestAmong",
         C::SubjectHadCounters => "SubjectHadCounters",
         C::SubjectCounters(..) => "SubjectCounters",

@@ -4,7 +4,7 @@
 //! granted toxic counts and the number is not asked). A family with no bit is
 //! one fact of the face the object has ([`Filter::HasFamily`]): convoke
 //! (CR 702.51a), flashback (CR 702.34a), unearth (CR 702.84a), morph (CR
-//! 702.37a) and suspend (CR 702.62a). Hexproof refuses: its family includes
+//! 702.37a), suspend (CR 702.62a) and kicker (CR 702.33a). Hexproof refuses: its family includes
 //! "hexproof from" (CR 702.11d), which has a bit of its own; every other
 //! family refuses by name, `KeywordFamily::<name>`.
 //!
@@ -25,6 +25,7 @@ pub(super) fn filter(name: &str) -> Result<Filter, Refusal> {
         "Unearth" => fact(KeywordFamily::Unearth),
         "Morph" => fact(KeywordFamily::Morph),
         "Suspend" => fact(KeywordFamily::Suspend),
+        "Kicker" => fact(KeywordFamily::Kicker),
         _ => Err(format!("KeywordFamily::{name}")),
     }
 }

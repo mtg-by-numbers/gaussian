@@ -129,24 +129,6 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
     }
 }
 
-/// Whether `a` (through any `WithPresentation` wrapper) is a battlefield
-/// entry-grant `Replacement` that [`ability`] lowers (`super::judge` uses this
-/// to exempt `ReplacementActive::Battlefield` from that ability's missing
-/// kinds without adding it to [`KINDS`]).
-pub(crate) fn lowers_battlefield_grant(mut a: &Value) -> bool {
-    while kind(a) == Some("WithPresentation") {
-        let Some(inner) = args(a).get("ability") else {
-            return false;
-        };
-        a = inner;
-    }
-    if kind(a) != Some("Replacement") {
-        return false;
-    }
-    let x = args(a);
-    x.get("active").and_then(Value::str) == Some("Battlefield") && matches!(ability(x), Some(Ok(_)))
-}
-
 /// The `(objects, add_counters)` of a battlefield entry grant, or `None` when
 /// the replacement is not an `Enter` of other objects with one `ModifyEvent`
 /// `AddCounters` instruction.
@@ -615,8 +597,8 @@ fn choice(a: &Value, e: &mut Entry) -> Result<(), Refusal> {
 
 /// The colour a "colour other than X" option names: one `Other` term of
 /// `ChoosableColor` whose one operand is the colour word X (CR 105.1).
-/// `None` for any other option. `lanes::enter_other_colour` exempts the
-/// kinds of exactly this shape from the census.
+/// `None` for any other option. The kinds of this shape are in
+/// `kinds::LOWERED`.
 pub(crate) fn other_colour(o: &Value) -> Option<Colour> {
     if kind(o) != Some("Term") {
         return None;

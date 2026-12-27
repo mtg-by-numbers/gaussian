@@ -72,13 +72,12 @@ fn the_family_registers_its_kinds() {
         "PlayerRule::SpellTiming",
         "PlayerRule::GrantKeyword",
     ] {
-        assert!(player_rule::KINDS.contains(&k), "{k}");
+        assert!(gx_front::lower::LOWERED.contains(&k), "{k}");
     }
     let f = families::ALL
         .iter()
         .find(|f| f.name == "player_rule")
         .expect("registered");
-    assert_eq!(f.kinds, player_rule::KINDS);
     assert_eq!(f.version, player_rule::VERSION);
 }
 
@@ -222,4 +221,19 @@ fn an_unread_player_rule_is_not_claimed() {
 fn a_static_with_no_change_is_not_claimed() {
     let v = statics(YOU, &[]);
     assert!(player_rule::ability(&v).is_none());
+}
+
+/// CR 101.2, 119.7, 121.3: "players can't draw cards" and "can't gain life", every change a bare
+/// ban; a limit beside the action, or a change that is no ban, refuses.
+#[test]
+fn players_cannot_gain_life_or_draw() {
+    let cant = |action: &str| format!(r#"{{"kind":"PlayerRule","args":{{"Prohibit":{action}}}}}"#);
+    let (draw, gain) = (cant(r#""Draw""#), cant(r#""GainLife""#));
+    let all = r#"{"Players":{"kind":"All"}}"#;
+    assert!(gx_front::lower::statics::ability(&statics(all, &[&draw, &gain])).is_ok());
+    assert!(gx_front::lower::statics::ability(&statics(all, &[&gain])).is_ok());
+    let limited = cant(r#"{"Draw":{"over":1}}"#);
+    assert!(gx_front::lower::statics::ability(&statics(all, &[&limited])).is_err());
+    let control = r#"{"kind":"SetController"}"#;
+    assert!(gx_front::lower::statics::ability(&statics(all, &[&draw, control])).is_err());
 }

@@ -181,7 +181,7 @@ fn links_marks_extra_faces_and_zero_alloc() {
     w.pull();
     for (o, k, v) in [
         (perm, link::CHOSEN_TYPE, 42), (perm, link::CHOSEN_COLOUR, 3), (perm, link::CHOSEN_WORD, 1),
-        (perm, link::CHOSEN_SIZE, 1), (perm, link::EXERT, (1 << 1) | SKIP_UNTAP_BIT),
+        (perm, link::CHOSEN_SIZE, 1), (perm, link::CHOSEN_PLAYER, 2), (perm, link::EXERT, (1 << 1) | SKIP_UNTAP_BIT),
         (perm, link::DAMAGE_SEAT, 1 << 2), (perm, link::DAMAGE_SEAT_ANY, 1 << 2), (perm, link::FORETOLD, 1 | (5 << 3)),
         (perm, link::CAST_THIS_TURN, 2), (perm, link::EXILE_PERMIT, 1 | (1 << 3) | (3 << 5)),
         (perm, link::HELD, 7), (perm, 3, link::tag(ex_pub)), (ex_pub, 4, link::tag(perm)),
@@ -195,10 +195,11 @@ fn links_marks_extra_faces_and_zero_alloc() {
         (v.chosen_marks(0), v.chosen_marks(4), lo, ms)
     };
     let (cm0, cm_h0, lo0, ms0) = snap(&mut w, 0);
-    assert_eq!(cm0, ChosenMarks { creature_type: 42, colour: Some(3), word: Some(1), size: Some(1) });
+    assert_eq!(cm0, ChosenMarks { creature_type: 42, colour: Some(3), word: Some(1), size: Some(1), player: Some(2) });
     assert_eq!(cm_h0, ChosenMarks::default());
     assert_eq!(lo0, vec![LinkedObject { source: Named::Object(0), linked: Named::Object(3), link_id: 3 }, LinkedObject { source: Named::Object(0), linked: Named::Object(3), link_id: 4 }]);
-    let (_, cm_h1, lo1, ms1) = snap(&mut w, 1);
+    let (cm1, cm_h1, lo1, ms1) = snap(&mut w, 1);
+    assert_eq!(cm1, ChosenMarks { player: Some(1), ..cm0 });
     assert_eq!((cm_h1.creature_type, lo1.len()), (99, 3));
     assert!(ms0.iter().all(|m| m.kind > link::CARD.1 && m.kind != link::HELD));
     let mv = |ms: &[ObjectMark], k| ms.iter().find(|m| m.kind == k).unwrap().value;

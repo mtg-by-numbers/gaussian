@@ -37,6 +37,10 @@ pub const UNBLOCKED: u8 = 1 << 2;
 /// Bit in [`Candidate::defender`](super::Candidate::defender) set when the candidate is an
 /// attacking creature that became blocked (CR 509.1h); at the word's second byte.
 pub const BLOCKED: u16 = 1 << 9;
+/// Bit in [`Candidate::defender`](super::Candidate::defender) set when the candidate is
+/// goaded (CR 701.15b). Nothing stores it: only a trigger's subject and a live damage
+/// source are asked, and the compiler refuses the question elsewhere.
+pub const GOADED: u16 = 1 << 10;
 
 /// 1 when `word` attacks the controller or a planeswalker the controller
 /// controls, else 0 (CR 508.1b, 506.4c).
@@ -103,8 +107,9 @@ impl super::Filter {
     pub fn reads_targets_of_stack(&self) -> bool {
         self.reads_defender()
             && (self.atoms.iter().take(self.atoms_n.into())).any(|a| {
+                use super::atom::stack_fact::{SOURCE, WARPED};
                 a.kind == super::atom::STACK_FACT
-                    && a.value != i16::from(super::atom::stack_fact::SOURCE)
+                    && ![SOURCE, WARPED].map(i16::from).contains(&a.value)
             })
     }
 
@@ -123,6 +128,18 @@ impl super::Filter {
     /// Whether an atom tests [`BLOCKED`] (CR 509.1h).
     pub fn reads_blocked(&self) -> bool {
         self.holds(super::atom::BLOCKED)
+    }
+
+    /// Whether an atom tests [`atom::fact::PAID_OPTION`](super::atom::fact::PAID_OPTION).
+    pub fn reads_paid_option(&self) -> bool {
+        use super::atom::{FACT, fact::PAID_OPTION};
+        (self.atoms.iter().take(self.atoms_n.into()))
+            .any(|a| a.kind == FACT && a.value == PAID_OPTION)
+    }
+
+    /// Whether an atom tests [`GOADED`] (CR 701.15b).
+    pub fn reads_goaded(&self) -> bool {
+        self.holds(super::atom::GOADED)
     }
 
     /// Whether an atom tests [`HAD_TO`] (CR 506.7).
@@ -177,6 +194,7 @@ impl super::Filter {
                 a.kind,
                 super::atom::UNBLOCKED
                     | super::atom::BLOCKED
+                    | super::atom::GOADED
                     | super::atom::HAD_TO_ATTACK
                     | super::atom::ATTACKING_SEAT
                     | super::atom::ATTACKING_SEAT_OR_WALKER

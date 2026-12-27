@@ -1,0 +1,32 @@
+# CR 702.33: only a paid kicker or multikicker kicks a spell. A real watcher of kicked spells
+# (Oracle id 2a56fe0b-f8a9-499c-bce1-cec6cb3b66f0) sees its controller cast a real spell (Oracle id
+# 849a7ae8-2b4e-4fa5-9607-2bfc961fee40) with casualty paid (CR 702.153a): only the trigger that casualty gives the spell itself is
+# waiting.
+scenario a-spell-cast-with-casualty-paid-is-no-kicked-spell
+cites 702.33
+source cr-rule 702.33
+seats 2
+format duel
+tag oracle trigger cast
+def "Kick Watcher" oracle 2a56fe0b-f8a9-499c-bce1-cec6cb3b66f0
+def "Ogre Rite" oracle 849a7ae8-2b4e-4fa5-9607-2bfc961fee40
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Kick Watcher"
+card p1 hand "Ogre Rite" as @spell
+card p1 battlefield "Plain Bear" as @x
+mana p1 {B}{C}{C}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell kick 1
+p1 choose @x
+
+[expect]
+zone @spell stack
+pool p1 0
+events TriggerPend 1

@@ -3,8 +3,8 @@
 //! `ObjectWindow::ThisCombat` for `AbilityController`, CR 603.4, 508.1, 508.4)
 //! lowers in `m1p_history` to `Cond::OnEvent` over the sum of powers of
 //! attacking creatures the controller controls. Another window, another player
-//! or a non-constant number refuses by shape; `exempt` lifts the three kinds
-//! only when every `PlayerDid` in the ability has this exact shape.
+//! or a non-constant number refuses by shape; another history beside it
+//! refuses by its own name.
 //!
 //! All samples are invented JSON literals: no card text.
 
@@ -160,16 +160,16 @@ fn a_non_constant_number_refuses_by_shape() {
 }
 
 #[test]
-fn the_kinds_are_exempt_only_for_this_shape() {
+fn another_history_beside_this_shape_keeps_its_refusal() {
     let s = mini_schema();
     let schema = Schema::new(&s).expect("schema");
 
-    // The exact shape passes judge (all three kinds exempted).
+    // The exact shape passes judge.
     let good = face(&player_did(YOU, "ThisCombat", SIX));
     lower::judge(&schema, &good).expect("matching PlayerDid lowers through judge");
 
-    // A second PlayerDid of another history in the same ability keeps
-    // Condition::PlayerDid in the refusal.
+    // A second PlayerDid of another history in the same ability refuses, and
+    // names the history no reader takes.
     let other_pd = format!(
         r#"{{"kind": "PlayerDid", "args": {{
             "event": "PlayedLandNotFromHand",
@@ -183,7 +183,7 @@ fn the_kinds_are_exempt_only_for_this_shape() {
     );
     let refused = lower::judge(&schema, &face(&both)).expect_err("mixed PlayerDid refuses");
     assert!(
-        refused.iter().any(|r| r == "Condition::PlayerDid"),
+        refused.iter().any(|r| r == "PlayerHistory::PlayedLandNotFromHand"),
         "{refused:?}"
     );
 }

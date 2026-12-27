@@ -84,10 +84,14 @@ pub(super) fn viable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     // CR 603.2, 603.3d: "that player controls" reads the event's player, which
     // the stack object holds once put: such a target is judged there, and
     // `stage` removes the ability when it has no legal candidate.
-    // CR 603.2, 603.2c: the event's object and a total over the event group are
-    // read the same way.
+    // CR 603.2, 603.2c, 508.5: the event's object, a total over the event group and the
+    // defending player are read the same way.
     if t.effect.targets.iter().any(|s| {
-        s.filter.reads_event_player() || s.filter.reads_group_sum() || s.filter.reads_event_object()
+        let f = &s.filter;
+        f.reads_event_player()
+            || f.reads_group_sum()
+            || f.reads_event_object()
+            || f.reads_defending()
     }) {
         return Ok(true);
     }
@@ -311,6 +315,16 @@ pub(super) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let Some(spec) = t.effect.targets.get(i) else {
         return finish_targets(cx, f, o, by.0, &t.effect);
     };
+    // CR 603.3d: with no legal choice for one of its targets the ability is removed before the first
+    // is asked for. [`viable`] judges every other trigger, but only the object on the stack keeps
+    // the defending player (CR 508.5).
+    if i == 0
+        && t.effect.modes == 0
+        && t.effect.targets.iter().any(|s| s.filter.reads_defending())
+        && !joint::all(cx, (t.effect.targets, t.effect.routine), o.slot, by)?
+    {
+        return removed(cx, f, o);
+    }
     let mask = upto::mask_of(cx, o.slot);
     // CR 603.3d, 601.2c: a word whose number is read from the game ends at it.
     if let Some(end) = super::count::past(cx, (o, by), &t, (mask, i, n))? {

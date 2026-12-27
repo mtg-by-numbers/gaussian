@@ -20,10 +20,15 @@ use gx_prog::spell::{self, tally};
 
 /// A body gaining 1 life when some opponent's tally `h` is at least 7.
 fn body(h: History) -> Body {
+    test(h, Cmp::Ge, 7)
+}
+
+/// The same body for the test `cmp` of the number `n`.
+fn test(h: History, cmp: Cmp, n: i32) -> Body {
     Body {
         targets: Vec::new(),
         effects: vec![Effect::If {
-            cond: Cond::OpponentHistory(h, Cmp::Ge, Value::Fixed(7)),
+            cond: Cond::OpponentHistory(h, cmp, Value::Fixed(n)),
             then: vec![Effect::GainLife(
                 PlayerSet::One(PlayerRef::You),
                 Value::Fixed(1),
@@ -34,19 +39,34 @@ fn body(h: History) -> Body {
     }
 }
 
-/// CR 120.3a, 102.2: the damage tally of each opponent is read.
+/// CR 120.3a, 102.2, 800.4i: the damage tally of each opponent is read, one who left included.
 #[test]
 fn the_damage_history_reads_each_opponents_tally() {
     let c = compile(&body(History::DamageTaken), &Subtypes::default()).expect("compiles");
     // `GET_TALLY` (0x2D) of tally id 6, `DAMAGE_TAKEN`, inside the seat loop
-    // `FOR_EACH_SEAT` (0x08) over the opponents (`#1`).
+    // `FOR_EACH_SEAT` (0x08) over every opponent there was (`seats::EVERY_OPPONENT`, `#2`).
     let at = |code: u16, b: Option<u8>, c6: bool| {
         c.ops
             .iter()
             .any(|o| o.code() == code && b.is_none_or(|b| o.b == b.into()) && (!c6 || o.c == 6))
     };
     assert!(at(0x2D, None, true), "{:?}", c.ops);
-    assert!(at(0x08, Some(1), false), "{:?}", c.ops);
+    assert!(at(0x08, Some(2), false), "{:?}", c.ops);
+}
+
+/// CR 800.4i: a loop over those who left too asks only for what a player did. "An opponent who lost no
+/// life" is a player still in the game, so any other test than "at least one" refuses by name.
+#[test]
+fn a_count_of_those_who_did_not_refuses() {
+    for (cmp, n) in [(Cmp::Eq, 0), (Cmp::Lt, 3), (Cmp::Ge, 0)] {
+        let r = compile(&test(History::LifeLost, cmp, n), &Subtypes::default());
+        assert_eq!(
+            r.err().as_deref(),
+            Some("engine:m1p history of those who did not"),
+            "{cmp:?} {n}"
+        );
+    }
+    compile(&test(History::LifeLost, Cmp::Ge, 1), &Subtypes::default()).expect("compiles");
 }
 
 /// "Attacked" is no tally: it keeps the raid lane's refusal by name.
@@ -105,9 +125,9 @@ fn a_death_this_turn_reads_every_seats_tally() {
     assert!(reads(&c, every), "{:?}", c.ops);
     let row = trigger_cond(&intervening(died(PlayerSet::All)), &st).expect("row");
     assert_eq!(row, spell::turn_history(every, gxcmp::GE, 1));
-    // CR 700.4: the died tally counts by owner, so one player's read is not built.
-    let one = compile(&branch(died(PlayerSet::One(PlayerRef::You))), &st).err();
-    assert_eq!(one.as_deref(), Some("engine:creatures died by one player"));
+    // CR 404.1: the tally counts by owner: "creatures put into your graveyard".
+    let one = compile(&branch(died(PlayerSet::One(PlayerRef::You))), &st).expect("compiles");
+    assert!(reads(&one, tally::CREATURES_DIED), "{:?}", one.ops);
 }
 
 /// CR 700.4: "a creature died under your control this turn" reads the
@@ -149,6 +169,30 @@ fn an_opponents_loss_is_an_opponent_row() {
     let row = trigger_cond(&intervening(k), &Subtypes::default()).expect("row");
     let id = tally::LIFE_LOST | tally::ANY_OPPONENT;
     assert_eq!(row, spell::turn_history(id, gxcmp::GE, 1));
+}
+
+/// CR 800.4i: "an opponent did it this turn" on resolution loops over the opponents who left too, for what a
+/// player did and for the life they lost or the damage they were dealt.
+#[test]
+fn the_turns_history_is_asked_of_those_who_left() {
+    use gx_prog::filter::seats;
+    let st = Subtypes::default();
+    let set = |h| {
+        let k = Cond::OpponentHistory(h, Cmp::Ge, Value::Fixed(1));
+        let c = compile(&branch(k), &st).expect("compiles");
+        // `FOR_EACH_SEAT` (0x08).
+        let head = c.ops.iter().find(|o| o.code() == 0x08).expect("a loop");
+        head.b
+    };
+    for h in [
+        History::SpellsCast,
+        History::Sacrifices,
+        History::Crimes,
+        History::LifeLost,
+        History::DamageTaken,
+    ] {
+        assert_eq!(set(h), seats::EVERY_OPPONENT, "{h:?}");
+    }
 }
 
 /// CR 102.1, 102.3, 603.2: "during your turn" and "during an opponent's turn"
@@ -369,7 +413,11 @@ fn a_created_token_watch_is_its_own_edge() {
         Value::Fixed(2),
     ));
     b.effects.push(Effect::If {
-        cond: Cond::Compare(watched(WatchEdge::Entered, "Treasure"), Cmp::Ge, Value::Fixed(1)),
+        cond: Cond::Compare(
+            watched(WatchEdge::Entered, "Treasure"),
+            Cmp::Ge,
+            Value::Fixed(1),
+        ),
         then: Vec::new(),
         otherwise: Vec::new(),
     });
@@ -406,14 +454,22 @@ fn a_watch_over_every_player_or_the_opponents_reads_the_seats_sums() {
     );
     assert_eq!(
         row(ge(opps, 1)),
-        Ok(spell::turn_history(local | tally::ANY_OPPONENT, gxcmp::GE, 1))
+        Ok(spell::turn_history(
+            local | tally::ANY_OPPONENT,
+            gxcmp::GE,
+            1
+        ))
     );
     assert!(row(ge(opps, 2)).is_err());
     assert!(row(ge(PlayerSet::One(PlayerRef::You), 1)).is_err());
     let c = compile(&intervening(ge(PlayerSet::All, 1)), &st).expect("compiles");
     assert!(reads(&c, local | tally::EVERY_SEAT), "{:?}", c.ops);
     let c = compile(&branch(ge(opps, 2)), &st).expect("compiles");
-    assert!(reads(&c, local | tally::EVERY_SEAT) && reads(&c, local), "{:?}", c.ops);
+    assert!(
+        reads(&c, local | tally::EVERY_SEAT) && reads(&c, local),
+        "{:?}",
+        c.ops
+    );
     assert_eq!(c.watches.len(), 1);
 }
 
@@ -441,10 +497,10 @@ fn two_filters_and_two_edges_are_distinct_watches() {
     }
 }
 
-/// More than 24 watches in one routine is an error, never a wrapped id; a
-/// compound intervening "if" over a watch refuses by name.
+/// More than 24 watches in one routine is an error, never a wrapped id. An
+/// "A and B" of two watches is one compound row (CR 603.4); of three it refuses.
 #[test]
-fn too_many_watches_and_a_compound_refuse_by_name() {
+fn too_many_watches_refuse_and_a_compound_holds_two() {
     let st = Subtypes::default();
     let ge = |v| Cond::Compare(v, Cmp::Ge, Value::Fixed(1));
     let mut b = branch(ge(watched(WatchEdge::Died, "T0")));
@@ -457,12 +513,12 @@ fn too_many_watches_and_a_compound_refuse_by_name() {
     }
     let got = compile(&b, &st).err();
     assert_eq!(got.as_deref(), Some("engine:watched filters in one routine"));
-    let two = Cond::All(vec![
-        ge(watched(WatchEdge::Died, "A")),
-        ge(watched(WatchEdge::Died, "B")),
-    ]);
-    let got = trigger_cond(&intervening(two), &st).expect_err("refuses");
-    assert!(got.contains("watched filter"), "{got}");
+    let all = |names: &[&str]| {
+        let each = names.iter().map(|n| ge(watched(WatchEdge::Died, n)));
+        trigger_cond(&intervening(Cond::All(each.collect())), &st).map(|c| c.kind)
+    };
+    assert_eq!(all(&["A", "B"]), Ok(spell::cond::ALL_OF));
+    assert!(all(&["A", "B", "C"]).is_err());
 }
 
 /// The core tests a watch on characteristics alone, so a filter that reads
@@ -528,19 +584,52 @@ fn creates_token_triggers_compile_and_first_each_turn_gates_tally() {
     use gx_compile::layout::trigger_row;
     use gx_ir::ability::TriggerEvent as E;
     let (st, you) = (Subtypes::default(), PlayerSet::One(PlayerRef::You));
-    let gain = Body { effects: vec![Effect::GainLife(you, Value::Fixed(1))], ..Default::default() };
-    let plain = E::CreatesToken { players: you, objects: Filter::Token };
+    let gain = Body {
+        effects: vec![Effect::GainLife(you, Value::Fixed(1))],
+        ..Default::default()
+    };
+    let plain = E::CreatesToken {
+        players: you,
+        objects: Filter::Token,
+    };
     let r = trigger_row(&plain, &gain, &st).expect("plain");
-    assert_eq!((r.on, r.batch, r.tally.reads() & (1 << tally::TOKENS_CREATED)), (spell::On::CreatesToken, false, 0));
+    assert_eq!(
+        (
+            r.on,
+            r.batch,
+            r.tally.reads() & (1 << tally::TOKENS_CREATED)
+        ),
+        (spell::On::CreatesToken, false, 0)
+    );
     let first = E::NthEachTurn(Box::new(E::Batch(Box::new(plain.clone()))), 1);
     let r = trigger_row(&first, &gain, &st).expect("first");
-    assert_eq!((r.on, r.batch, r.cond), (spell::On::CreatesToken, true, spell::tally_nth(tally::TOKENS_CREATED, 1)));
+    assert_eq!(
+        (r.on, r.batch, r.cond),
+        (
+            spell::On::CreatesToken,
+            true,
+            spell::tally_nth(tally::TOKENS_CREATED, 1)
+        )
+    );
     assert_ne!(r.tally.reads() & (1 << tally::TOKENS_CREATED), 0);
-    let filtered = E::NthEachTurn(Box::new(E::CreatesToken { players: you, objects: Filter::Subtype("Blood".into()) }), 1);
+    let filtered = E::NthEachTurn(
+        Box::new(E::CreatesToken {
+            players: you,
+            objects: Filter::Subtype("Blood".into()),
+        }),
+        1,
+    );
     assert!(trigger_row(&filtered, &gain, &st).is_err());
     let second = E::NthEachTurn(Box::new(plain), 2);
     let r = trigger_row(&second, &gain, &st).expect("second");
-    assert_eq!((r.on, r.batch, r.cond), (spell::On::CreatesToken, false, spell::tally_nth(tally::TOKENS_CREATED, 2)));
+    assert_eq!(
+        (r.on, r.batch, r.cond),
+        (
+            spell::On::CreatesToken,
+            false,
+            spell::tally_nth(tally::TOKENS_CREATED, 2)
+        )
+    );
     assert_ne!(r.tally.reads() & (1 << tally::TOKENS_CREATED), 0);
 }
 
@@ -553,16 +642,27 @@ fn left_graveyard_history_compiles_with_gated_read_bit() {
     let e = Expr::TurnHistory(PlayerSet::One(PlayerRef::You), History::LeftGraveyard);
     let cond = Cond::Compare(Value::Expr(Box::new(e)), Cmp::Ge, Value::Fixed(1));
     let c = compile(&branch(cond.clone()), &st).expect("branch compiles");
-    assert!(reads(&c, tally::LEFT_GRAVEYARD) && c.tally.reads() & (1 << tally::LEFT_GRAVEYARD) != 0);
-    assert_eq!(trigger_cond(&intervening(cond.clone()), &st).expect("row"), spell::turn_history(tally::LEFT_GRAVEYARD, gxcmp::GE, 1));
+    assert!(
+        reads(&c, tally::LEFT_GRAVEYARD) && c.tally.reads() & (1 << tally::LEFT_GRAVEYARD) != 0
+    );
+    assert_eq!(
+        trigger_cond(&intervening(cond.clone()), &st).expect("row"),
+        spell::turn_history(tally::LEFT_GRAVEYARD, gxcmp::GE, 1)
+    );
     let card = Card {
         types: vec![gx_ir::filter::CardType::Instant],
-        abilities: vec![Ability::Casting(Box::new(Casting::If(Box::new(cond), Box::new(Casting::ReduceSelf(vec![(None, 2)])))))],
+        abilities: vec![Ability::Casting(Box::new(Casting::If(
+            Box::new(cond),
+            Box::new(Casting::ReduceSelf(vec![(None, 2)])),
+        )))],
         ..Default::default()
     };
     let compiled = gx_compile::layout::compile(&card, &st).expect("cost reduction compiles");
     assert_eq!(compiled.casting.records[0].subtype, tally::LEFT_GRAVEYARD);
-    assert_ne!(compiled.tally_clamp().reads() & (1 << tally::LEFT_GRAVEYARD), 0);
+    assert_ne!(
+        compiled.tally_clamp().reads() & (1 << tally::LEFT_GRAVEYARD),
+        0
+    );
 }
 
 /// CR 603.4, 500.4: `WatchedBy` and `TurnHistory` for `PlayerRef::EventSubject`
@@ -583,7 +683,8 @@ fn event_subject_watched_and_turn_history_compile_with_event_seat() {
         to: gx_ir::filter::Zone::Battlefield,
         objects: Filter::Type(gx_ir::filter::CardType::Land),
     };
-    let row = trigger_row(&ev, &intervening(cond), &st).expect("event-subject watch trigger compiles");
+    let row =
+        trigger_row(&ev, &intervening(cond), &st).expect("event-subject watch trigger compiles");
     assert_eq!(row.watches.len(), 1);
     assert_eq!(
         row.cond,
@@ -608,7 +709,10 @@ fn opponent_count_at_least_one_compiles_for_casting_cost() {
     let st = Subtypes::default();
     let rule = Casting::ReduceSelf(vec![(None, 2)]);
     let bf = |extra: Vec<Filter>| {
-        let mut xs = vec![Filter::Zone(Zone::Battlefield), Filter::Controller(Relation::You)];
+        let mut xs = vec![
+            Filter::Zone(Zone::Battlefield),
+            Filter::Controller(Relation::You),
+        ];
         xs.extend(extra);
         Cond::OpponentCount(Filter::AllOf(xs), Cmp::Ge, Value::Fixed(1))
     };
@@ -624,29 +728,29 @@ fn opponent_count_at_least_one_compiles_for_casting_cost() {
     .expect("opponent controls >= 1 green permanent compiles");
     assert_eq!(rows.records.len(), 1);
     assert_eq!(rows.records[0].at_least, 1);
-    let mut bad = Rows::default();
-    let n2 = Cond::OpponentCount(
-        Filter::AllOf(vec![
-            Filter::Zone(Zone::Battlefield),
-            Filter::Controller(Relation::You),
-            Filter::Colour(Colour::G),
-        ]),
-        Cmp::Ge,
-        Value::Fixed(2),
-    );
-    assert!(row(&Casting::If(Box::new(n2), Box::new(rule.clone())), &st, &mut bad).is_err());
-    let yard = Cond::OpponentCount(
-        Filter::AllOf(vec![Filter::Zone(Zone::Graveyard), Filter::Owner(Relation::You)]),
-        Cmp::Ge,
-        Value::Fixed(1),
-    );
-    assert!(row(&Casting::If(Box::new(yard), Box::new(rule.clone())), &st, &mut bad).is_err());
-    assert!(
+    // Two or more, and a zone or an owner no counted record reads: the
+    // condition stands beside a plain reduction instead.
+    let n2 = bf(vec![Filter::Colour(Colour::G)]);
+    let Cond::OpponentCount(of, cmp, _) = n2 else {
+        unreachable!()
+    };
+    let yard = Filter::AllOf(vec![
+        Filter::Zone(Zone::Graveyard),
+        Filter::Owner(Relation::You),
+    ]);
+    for k in [
+        Cond::OpponentCount(of, cmp, Value::Fixed(2)),
+        Cond::OpponentCount(yard, Cmp::Ge, Value::Fixed(1)),
+        bf(vec![Filter::Owner(Relation::You)]),
+    ] {
+        let mut rows = Rows::default();
         row(
-            &Casting::If(Box::new(bf(vec![Filter::Owner(Relation::You)])), Box::new(rule)),
+            &Casting::If(Box::new(k), Box::new(rule.clone())),
             &st,
-            &mut bad,
+            &mut rows,
         )
-        .is_err()
-    );
+        .expect("compiles beside the record");
+        assert_eq!(rows.records[0].at_least, 0);
+        assert_eq!(rows.conds.len(), 1);
+    }
 }

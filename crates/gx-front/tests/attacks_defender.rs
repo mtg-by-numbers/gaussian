@@ -14,7 +14,7 @@ use gx_front::ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Relat
 use gx_front::ir::flow::Cond;
 use gx_front::ir::value::{Cmp, Value as Num};
 use gx_front::json::{Value, parse};
-use gx_front::lower::{ability, anyof, atkdef, families};
+use gx_front::lower::{ability, anyof};
 
 fn json(s: &str) -> Value {
     parse(s.as_bytes()).expect("sample JSON parses")
@@ -61,9 +61,9 @@ fn refusal(ability_json: &Value) -> String {
 
 #[test]
 fn the_family_registers_its_kind_and_version() {
-    assert_eq!(atkdef::KINDS, ["EventSpec::Attack", "EventSpec::AttackUnblocked"]);
-    assert!(families::lowered("EventSpec::AttackUnblocked"));
-    assert!(families::lowered("EventSpec::Attack"));
+    for k in ["EventSpec::Attack", "EventSpec::AttackUnblocked"] {
+        assert!(gx_front::lower::LOWERED.contains(&k), "{k}");
+    }
 }
 
 /// CR 508.3a: "whenever a creature attacks you".
@@ -155,13 +155,36 @@ fn an_attack_by_named_player_refuses() {
     assert_eq!(refusal(&v), "shape:attack by");
 }
 
-/// Only the ability's own controller is a defender this engine reads.
+/// CR 508.3a, 508.7a: "attacks one of your opponents" is the plain attack of a creature that
+/// attacks one; the player it was declared attacking refuses by name.
+#[test]
+fn an_attack_on_an_opponent_tests_whom_it_attacks() {
+    let opponents = r#"{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}"#;
+    let that = r#"{"args":{"kind":"EventSubject"},"kind":"One"}"#;
+    let creature = || Filter::Type(CardType::Creature);
+    for (k, at) in [
+        ("Players", Filter::AttackingPlayer(Relation::Opponent)),
+        (
+            "PlayersAndPlaneswalkers",
+            Filter::AttackingPlayerOrWalker(Relation::Opponent),
+        ),
+    ] {
+        let on = |who: &str| attacked(&format!(r#"{{"{k}":{opponents}}}"#), &lose_life(who));
+        let (event, _) = triggered(&on(YOU));
+        assert_eq!(
+            event,
+            TriggerEvent::Attacks(Filter::AllOf(vec![creature(), at]))
+        );
+        assert_eq!(refusal(&on(that)), "shape:attacked player");
+    }
+}
+
+/// Any player's creature may attack you, so "a player" is not "an opponent" (CR 802.2).
 #[test]
 fn another_defender_set_refuses() {
-    let opponents = r#"{"Players":{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}}"#;
     for defenders in [
         r#"{"Players":{"kind":"All"}}"#,
-        opponents,
+        r#"{"PlayersAndPlaneswalkers":{"kind":"All"}}"#,
         r#""Any""#,
         r#"{"Objects":{"kind":"Any"}}"#,
     ] {

@@ -1,0 +1,50 @@
+# An Aura of another player (oracle id 069c3c87-81a8-4d2a-ad2f-8d3243d0e3db) lets the
+# enchanted creature's controller have it assign its combat damage as though it weren't
+# blocked: the attacking player is asked, not the Aura's controller (CR 510.1c, 109.5). The
+# creature is 5/5 with it.
+scenario the-controller-of-the-enchanted-creature-chooses-how-it-assigns-its-damage
+cites 609.4
+source cr-rule 609.4
+seats 4
+format commander
+tag combat static oracle multiplayer
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stone Ox" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+def "Heavy Coat" oracle 069c3c87-81a8-4d2a-ad2f-8d3243d0e3db
+
+[setup]
+card p1 battlefield "Field Hound" as @atk
+card p3 battlefield "Heavy Coat" attached @atk as @coat
+card p2 battlefield "Stone Ox" as @ox
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @atk p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @ox @atk
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 choose
+offered amount 0
+offered amount 1
+[actions]
+p1 choose 1
+p1 pass-to p1 end-combat
+[expect]
+life p2 35
+zone @ox battlefield
+damage @ox 0

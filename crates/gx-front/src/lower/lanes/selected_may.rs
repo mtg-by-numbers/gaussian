@@ -9,9 +9,8 @@
 //! question, so the pair is the controller's `Optional` over the move of what the
 //! search found (CR 608.2d); the cards not chosen stay where they are for the
 //! instructions that follow. A chain is found in an ability's instruction
-//! lists at any depth by rewriting a copy (as `attach_any` does), and its kinds
-//! are exempted only inside an ability holding one. Any other chooser, count,
-//! constraint, action or binding keeps its refusals.
+//! lists at any depth by rewriting a copy (as `attach_any` does). Any other
+//! chooser, count, constraint, action or binding keeps its refusals.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
@@ -27,17 +26,8 @@ pub const KINDS: &[&str] = &[];
 /// This lane's hooks.
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
-
-/// The kinds a matched chain is exempted for.
-const KINDS_OF: [&str; 4] = [
-    "Count::AnyNumber",
-    "Operation::WithSelections",
-    "ObjectSet::Prepared",
-    "SelectionChooser::Players",
-];
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -178,7 +168,3 @@ fn ability(a: &Value) -> Answer<Ability> {
     Some(lower_ability(&walk(a, &[])?))
 }
 
-/// Whether kind `k` inside ability `a` is lowered by a chain this lane matched there.
-fn exempt(a: &Value, k: &str) -> bool {
-    KINDS_OF.contains(&k) && walk(a, &[]).is_some()
-}

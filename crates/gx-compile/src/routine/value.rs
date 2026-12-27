@@ -38,7 +38,7 @@ pub(crate) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal>
         PlayerRef::Target(i) => format!("r{i}"),
         // The bound player of a for-each-player instruction: the register
         // its loop (`routine::players`) walks the seats in.
-        PlayerRef::Bound(k) => match t.bound.iter().rev().find(|b| b.0 == *k) {
+        PlayerRef::Bound(k) => match t.picks.iter().chain(&t.bound).rev().find(|b| b.0 == *k) {
             Some(&(_, r)) => format!("r{r}"),
             None => return Err("engine:players".into()),
         },

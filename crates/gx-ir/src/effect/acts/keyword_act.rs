@@ -2,7 +2,7 @@
 //! (CR 701): keyword actions the engine performs as one action. Later actions
 //! append a variant here.
 
-use crate::filter::{ObjRef, ObjSet, PlayerRef};
+use crate::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet};
 use crate::value::Value;
 
 /// One keyword action (CR 701).
@@ -149,13 +149,16 @@ pub enum KeywordAct {
         part: u8,
     },
     // fam-mechanics
-    /// The controller chooses an opponent (CR 608.2d, 102.2), whom `then` names by
-    /// [`PlayerRef::Bound`]; with no opponent left nothing of it happens.
-    ChosenOpponent {
+    /// A player is chosen as this is followed (CR 608.2d, 102.3), whom the
+    /// instructions after it name by [`PlayerRef::Bound`]; with nobody to choose,
+    /// what they do with that player does nothing (CR 800.4a).
+    ChosePlayer {
         /// The number the player is bound to.
         binding: u8,
-        /// What is done with that player, in order.
-        then: Vec<crate::effect::Effect>,
+        /// Who chooses.
+        chooser: PlayerRef,
+        /// The players to choose from.
+        from: PlayerSet,
     },
 }
 

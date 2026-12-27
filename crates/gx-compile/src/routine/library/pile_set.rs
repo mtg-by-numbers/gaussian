@@ -8,7 +8,7 @@
 //! |---|---|---|
 //! | the objects | three free set registers `sA`, `sB`, `sS`, cleared; the set's objects `SET_ADD`ed to `sA`, then copied to `sB` | 700.3 |
 //! | the split | `CHOOSE_HAND sA, #0, rK` in the `PILE` mode by the controller: any number of the objects, none to all, replace `sA`; `SET_OP sB, sA, #3` leaves the rest, so each object is in exactly one pile | 700.3a, 700.3d |
-//! | the chooser | a player operand (`Some`) or one of the opponents picked by the controller with the piles made ([`piles::opponent`](super::piles::opponent): `CHOOSE_SEAT`; none left ends the routine) | 608.2c, 608.2d, 700.3, 800.4a |
+//! | the chooser | a player operand (`Some`) or one of the opponents picked by the controller with the piles made (`pick_player::opponent`; none left ends the routine) | 608.2c, 608.2d, 700.3, 800.4a |
 //! | the pick | a choice of two options by the chooser, or a yes or no by the controller ([`piles::pick`](super::piles::pick)): 1 takes `sA`, 0 takes `sB` (swapped through `sS`) | 700.3, 800.4g |
 //! | the piles | `chosen` to `sA` then `other` to `sB`: `MOVE_SET` (destroy, exile) or a battlefield loop under the controller. The one pile destroy a card says also says they can't be regenerated, so the destroy carries cause bit 9 | 701.8a, 701.19c, 406.1, 400.6 |
 //!
@@ -18,8 +18,9 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::piles::{Opponent, opponent, pick};
+use super::piles::pick;
 use crate::filter::Refusal;
+use crate::routine::pick_player::{Pick, opponent};
 use crate::routine::{Compiled, Text, each_obj, emit_choose_hand_word, player, sacrifice};
 use gx_ir::library::{PileFate, SeparateSet};
 use gx_prog::op::choose_hand;
@@ -55,9 +56,7 @@ pub(super) fn of(x: &SeparateSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<
         Some(p) if !crate::toggle::on("pile-set-you-choose") => (player(&p, t)?, None),
         Some(_) => ("ctx.controller".to_owned(), None),
         None => {
-            let Opponent {
-                mask, seat, none, ..
-            } = opponent(t)?;
+            let (Pick { mask, seat, .. }, none) = opponent(t)?;
             let who = if crate::toggle::on("pile-set-you-choose") {
                 "ctx.controller".to_owned()
             } else {

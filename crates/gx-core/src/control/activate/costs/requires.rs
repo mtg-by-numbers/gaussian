@@ -495,7 +495,8 @@ fn other<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
-/// Whether some opponent of `seat` still in the game passes the leg read for
+/// Whether some opponent of `seat` still in the game, or for a tally of the turn any there was
+/// ([`crate::exec::tally::forgets`], CR 800.4i), passes the leg read for
 /// them (`spell_legs::REQUIRES_OPPONENT`, CR 602.5b, 102.2, 800.4a): at least
 /// `n & 0xFF` poison counters with [`spell_legs::OPP_POISON`] (CR 122.1f), else
 /// [`holds`] with that opponent in the activator's place. The leg's kind
@@ -526,7 +527,16 @@ fn opponent<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return one(cx, seat);
     }
     let n = crate::exec::seats(cx.g).min(8) as u8;
-    (0..n).any(|o| o != seat && !crate::exec::each::left(cx.g, o) && one(cx, o))
+    let asked = (l.n & tally::ACT_HISTORY != 0)
+        .then(|| tally::history_of(&l.filter))
+        .flatten();
+    (0..n).any(|o| {
+        let gone = match asked {
+            Some((id, _)) => crate::exec::tally::forgets(cx.g, cx.env.derive.prog, o, id),
+            None => crate::exec::each::left(cx.g, o),
+        };
+        o != seat && !gone && one(cx, o)
+    })
 }
 
 /// Whether the activator `seat`, activating the ability of the permanent in

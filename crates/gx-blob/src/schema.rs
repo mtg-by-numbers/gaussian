@@ -264,7 +264,7 @@ record! {
         src, scope, ts, until, routine, part, layer, bits_controller, dur_kind, regs
     }
     Combatant = Combatant::ZERO => {
-        obj, target, declared_target, flags, bits_band, reserve
+        obj, target, declared_target, flags, bits_band, defending, reserve
     }
     BlockPair = BlockPair::ZERO => { blocker, attacker }
     CounterCell = CounterCell::ZERO => { cell, stamp, next, slot }

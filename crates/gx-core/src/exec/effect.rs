@@ -217,6 +217,8 @@ impl Exec<'_> {
         let bad = ExecError::Operand { pc, op };
         let [a, b, c] = ins.args;
         let form = Self::imm(c);
+        let how = if form & 0xFF <= 0x7F { form & !0xFF } else { 0 };
+        let form = form & !how;
         if super::shield::once_source(form) {
             return self.once_source_shield_step(g, routine, ins, pc);
         }
@@ -235,9 +237,8 @@ impl Exec<'_> {
             return Ok(());
         };
         let remaining = u16::try_from(super::amount(rem)).map_err(|_| bad)?; // CR 107.1b
-        // A plain prevention shield of 0 prevents nothing, and `ShieldAdd`
-        // rejects `remaining == 0` when `BODY` is clear (CR 615.7).
-        if plain && remaining == 0 {
+        // A shield against the next 0 damage does nothing (CR 615.7).
+        if remaining == 0 && (plain || how & gx_prog::op::SHIELD_BODY_COUNTED != 0) {
             return Ok(());
         }
         // A recipient ObjRef that no longer resolves makes nothing (CR 608.2b, 400.7).
@@ -267,7 +268,13 @@ impl Exec<'_> {
                 .slots
                 .get(Ctx::Controller as usize)
                 .map_or(0, |&s| s as u8),
-            flags: if plain { 0 } else { shield_flag::BODY },
+            flags: if plain {
+                0
+            } else if how & gx_prog::op::SHIELD_BODY_ONCE != 0 {
+                shield_flag::BODY | shield_flag::ONCE
+            } else {
+                shield_flag::BODY
+            },
         };
         self.stage_shield(&*g, &sh, pc)
     }

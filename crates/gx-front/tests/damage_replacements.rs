@@ -328,7 +328,7 @@ fn every_other_shape_keeps_its_refusal() {
         sample("Combat", r#""Cancel""#, ""),
         sample(
             "Combat",
-            r#"{"PreventDamage":{"AllBut":{"kind":"Constant","args":1}}}"#,
+            r#"{"PreventDamage":{"AllBut":{"kind":"Constant","args":0}}}"#,
             "",
         ),
         sample("Combat", r#"{"PreventDamage":"All"}"#, r#","unread":1"#),

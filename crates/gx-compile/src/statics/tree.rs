@@ -98,6 +98,10 @@ fn tree(
         nodes: Vec::new(),
         leaves: Vec::new(),
     };
+    // A row lists one watch beside it, and a leaf has no place for one.
+    if any_leaf(c, &|x| !matches!(super::cond_watch(Some(x), st), Ok(None))) {
+        return Err("engine:static tree watch".to_owned());
+    }
     b.push(c, false)?;
     let tree = Tree::new(&b.nodes).ok_or("engine:static tree size")?;
     Ok(Some(CondTree {
