@@ -1,0 +1,61 @@
+# CR 506.4c, 508.5: four seats. A real attacker whose trigger damages the
+# defending player (Oracle id 6e991808-fea4-46a8-9e87-7b5917f33ce8) attacks
+# p2's planeswalker (Oracle id 04f2c320-dfcc-440a-9e24-3c2083d74e7c); in
+# response p3 gains control of that planeswalker (Oracle id
+# b80d2841-03b0-42d3-ac9b-51e793b1dc24). The planeswalker leaves combat, the
+# attacker attacks nothing, and its trigger still damages p2 rather than p3.
+scenario an-attack-trigger-keeps-old-defender-after-opponent-takes-attacked-planeswalker
+cites 506.4c 508.5
+source cr-rule 506.4c
+seats 4
+format commander
+tag combat attack trigger oracle multiplayer
+def "Stand-in Attacker" oracle 6e991808-fea4-46a8-9e87-7b5917f33ce8
+def "Timber Guide" oracle 04f2c320-dfcc-440a-9e24-3c2083d74e7c
+def "Red Seize" oracle b80d2841-03b0-42d3-ac9b-51e793b1dc24
+def "Stand-in Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Attacker" as @atk
+card p2 battlefield "Timber Guide" as @walker counter loyalty 5
+card p3 hand "Red Seize" as @seize
+card p3 battlefield "Stand-in Mountain" as @m1
+card p3 battlefield "Stand-in Mountain" as @m2
+card p3 battlefield "Stand-in Mountain" as @m3
+card p3 battlefield "Stand-in Mountain" as @m4
+card p3 battlefield "Stand-in Mountain" as @m5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @atk @walker
+p1 pass
+p2 pass
+p3 cast @seize target @walker pay @m1 pay @m2 pay @m3 pay @m4 pay @m5
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+controller @walker p3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 39
+life p3 40
+life p1 40
+life p4 40

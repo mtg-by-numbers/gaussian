@@ -53,6 +53,9 @@ pub fn of<G: EmitStore + ?Sized>(g: &mut G, v: &View<'_>, si: usize) -> Option<u
     if t < super::SEAT_LIMIT {
         return Some(t);
     }
+    if !crate::control::combat::defended::is_attacked(&r, t) {
+        return None;
+    }
     let slot = resolve(r.slots, ObjRef::from_u32(t))?;
     let e = chars::get(v, usize::from(slot))?;
     (chars::types(&e) & ty::BATTLE == 0).then_some(t)

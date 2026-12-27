@@ -1,0 +1,64 @@
+# CR 506.4c: four seats. p1's creature attacks p2's planeswalker
+# (Oracle id 04f2c320-dfcc-440a-9e24-3c2083d74e7c) and p2 blocks with a
+# creature (Oracle id 14c8f55d-d177-4c25-a931-ebeb9e6062a0). Before combat
+# damage, p3 takes control of the planeswalker (Oracle id
+# b80d2841-03b0-42d3-ac9b-51e793b1dc24). The planeswalker leaves combat, while
+# p2's blocker stays blocking and trades combat damage with the attacker.
+scenario a-blocker-stays-blocking-and-deals-damage-after-attacked-planeswalker-changes-hands
+cites 506.4c
+source cr-rule 506.4c
+seats 4
+format commander
+tag combat block oracle multiplayer
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Timber Guide" oracle 04f2c320-dfcc-440a-9e24-3c2083d74e7c
+def "Red Seize" oracle b80d2841-03b0-42d3-ac9b-51e793b1dc24
+def "Stand-in Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Field Hound" as @atk
+card p2 battlefield "Field Hound" as @blk
+card p2 battlefield "Timber Guide" as @walker counter loyalty 5
+card p3 hand "Red Seize" as @seize
+card p3 battlefield "Stand-in Mountain" as @m1
+card p3 battlefield "Stand-in Mountain" as @m2
+card p3 battlefield "Stand-in Mountain" as @m3
+card p3 battlefield "Stand-in Mountain" as @m4
+card p3 battlefield "Stand-in Mountain" as @m5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @atk @walker
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @blk @atk
+p1 pass
+p2 pass
+p3 cast @seize target @walker pay @m1 pay @m2 pay @m3 pay @m4 pay @m5
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+controller @walker p3
+blocking @blk
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+zone @atk graveyard
+zone @blk graveyard
+counter @walker loyalty 5

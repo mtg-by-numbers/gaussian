@@ -394,6 +394,9 @@ fn put_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .with_c(row as u32)
         .with_cause(trig_put::PUT);
     cx.emit_with(&tp, &[])?;
+    if p.defending() != 0 {
+        keep_moved(cx, r, p.defending(), b)?;
+    }
     if program && let Some(t) = targets::trigger_of(cx, p.ability) {
         // CR 603.3c, 700.2a: a modal trigger chooses its mode first, even
         // with no target of its own; 603.3d: then it chooses its targets.
@@ -405,6 +408,27 @@ fn put_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             targets::BASE
         };
         cx.set_pc(f.at, pc)?;
+    }
+    Ok(())
+}
+
+/// CR 508.5, 508.7a: the attack that trigger `o` was made for was moved while it waited to be put,
+/// so `kept` (seat + 1) is not its defending player any more.
+fn keep_moved<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+    kept: u8,
+    batch: u16,
+) -> Result<(), StepError> {
+    use super::combat::defended;
+    let Some((o, attacker)) = defended::kept_for(cx.g, o.slot) else {
+        return Ok(());
+    };
+    let seat = defended::defending_of_source(cx.g, attacker);
+    if seat != gx_prog::filter::NO_DEFENDING && seat + 1 != kept {
+        let mut ev = defended::keep(o, seat);
+        ev.batch = batch;
+        cx.emit_with(&ev, &[])?;
     }
     Ok(())
 }

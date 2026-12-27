@@ -1,0 +1,58 @@
+# Another permanent's ability triggers on the attack of a creature and names its
+# defending player (CR 508.5a). The attack is moved from p2 to p3, and then the creature
+# dies: p3 loses the life.
+scenario a-real-attack-watcher-names-the-new-defender-after-a-move-and-a-death
+cites 508.5 508.5a 508.7a
+source cr-rule 508.5
+seats 4
+format commander
+tag combat attack trigger oracle multiplayer
+def "Rally Banner" oracle 627e9668-5e1c-4ab6-83f4-612a42d0afce
+def "Fire Pup" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+def "Stand-in Signpost" oracle eaffdf95-8e20-408d-99fa-3adc9e19523d
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Rally Banner"
+card p1 battlefield "Fire Pup" as @atk
+card p2 hand "Stand-in Signpost" as @sp
+card p2 battlefield "Stand-in Island" as @l1
+card p2 battlefield "Stand-in Plains" as @l2
+card p2 battlefield "Stand-in Plains" as @l3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @atk p2
+p1 pass
+p2 cast @sp pay @l1 pay @l2 pay @l3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose @atk
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose yes
+p2 choose 1
+p1 op DESTROY @atk
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 40
+life p3 39
+life p4 40

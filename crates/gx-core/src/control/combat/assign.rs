@@ -242,51 +242,35 @@ fn stage_over_pw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     Ok(k)
 }
 
-/// CR 702.19e: when an attacked planeswalker has left combat, recovers its
-/// live controller seat so an attacker with trample over planeswalkers can
-/// assign excess damage to that player. Returns `None` for a seat target, a
-/// battle, or a departed controller.
+/// CR 702.19e: when the planeswalker that attacker `c` attacks has left combat, the player who
+/// controlled it, whom an attacker with trample over planeswalkers may still assign excess damage
+/// to: the row's defending player. `None` for a seat target, a battle, or a player who left.
 #[inline(never)]
 fn removed_pw_controller<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    target: u32,
+    c: &Combatant,
 ) -> Option<u8> {
     use gx_view::chars;
     use gx_view::derive::Buffer;
-    if (target as usize) < cx.seats() {
+    if (c.target as usize) < cx.seats() {
         return None;
     }
-    let o = ObjRef::from_u32(target);
+    let o = ObjRef::from_u32(c.target);
     let si = usize::from(o.slot);
-    let (card, face, store_ctrl, same_inc, has_protector) = {
+    let (card, face, same) = {
         let sl = cx.g.regions().slots.get(si)?;
-        (
-            sl.card,
-            sl.face,
-            sl.controller(),
-            sl.incarnation == o.incarnation,
-            protector_of(sl.cmdr).is_some(),
-        )
+        if protector_of(sl.cmdr).is_some() {
+            return None;
+        }
+        (sl.card, sl.face, sl.incarnation == o.incarnation)
     };
-    if has_protector {
+    let walker = super::ty::PLANESWALKER;
+    let now = same && chars::get(&cx.d.view(), si).is_some_and(|e| chars::types(&e) & walker != 0);
+    if !now && cx.env.derive.prog.face(card, face).types & walker == 0 {
         return None;
     }
-    let prog = cx.env.derive.prog;
-    let v = cx.d.view();
-    let (is_pw, ctrl) = if same_inc {
-        let ch = chars::get(&v, si);
-        let is_pw = ch.is_some_and(|e| chars::types(&e) & super::ty::PLANESWALKER != 0)
-            || prog.face(card, face).types & super::ty::PLANESWALKER != 0;
-        let ctrl = ch.map_or(store_ctrl, |e| e.controller());
-        (is_pw, ctrl)
-    } else {
-        let is_pw = prog.face(card, face).types & super::ty::PLANESWALKER != 0;
-        (is_pw, store_ctrl)
-    };
-    if !is_pw || cx.live_mask() & (1 << ctrl) == 0 {
-        return None;
-    }
-    Some(ctrl)
+    let seat = c.defending.checked_sub(1)?;
+    (cx.live_mask() & 1 << seat != 0).then_some(seat)
 }
 
 /// Stages an unblocked attacker's combat damage (CR 510.1b, 702.19c, 702.19e).
@@ -304,7 +288,7 @@ fn stage_unblocked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if u.any(kw::TRAMPLE)
         && (c.target as usize) >= cx.seats()
         && trample_over_pw(cx, u)
-        && let Some(seat) = removed_pw_controller(cx, c.target)
+        && let Some(seat) = removed_pw_controller(cx, c)
     {
         stage(cx, k, exec::damage(c.obj, u32::from(seat), power, true))?;
         return Ok(k + 1);
@@ -357,7 +341,7 @@ fn trample_recipient<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         return Some(to);
     }
     if (c.target as usize) >= cx.seats() && trample_over_pw(cx, u) {
-        return removed_pw_controller(cx, c.target).map(u32::from);
+        return removed_pw_controller(cx, c).map(u32::from);
     }
     None
 }

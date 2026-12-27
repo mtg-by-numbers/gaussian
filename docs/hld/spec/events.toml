@@ -507,7 +507,7 @@ names = "603.2, 608.2h: a facts word follows its object's LKI image when the cau
 ordinal = 54
 name = "TriggerPut"
 group = "effect"
-writes = ["PENDING", "LKI", "STACK"]
+writes = ["PENDING", "LKI", "STACK", "DESIGNATION"]
 payload = [{ operand = "a", width = 32, means = "put: the new stack object, which takes the row's LKI references (D17); 0 releases them" }, { operand = "c", width = 24, means = "pending record" }, { operand = "cause", width = 8, means = "put or drop" }]
 names = "603.3; drop is 800.4d and 725.1a (ending the turn removes pending triggers)"
 
@@ -813,7 +813,7 @@ name = "ReselectAttack"
 group = "combat"
 writes = ["COMBAT"]
 payload = [{ operand = "a", width = 32, means = "attacker" }, { operand = "b", width = 32, means = "the new target (a seat index, or a planeswalker's or battle's ObjRef)" }, { operand = "c", width = 24, means = "a permanent target's layer-2 controller plus one (0: the store's)" }]
-names = "508.7a: rewrites one attacker row's `target` (what it attacks now); `declared_target`, the header's `attacked_seats` and every history tally stay, since the creature is not considered to have attacked again; `defending` gains the new defender (506.2), and an attacked planeswalker or battle gets its `ATTACKED` row"
+names = "508.7a: rewrites one attacker row's `target` (what it attacks now) and its `defending` seat (508.5); `declared_target`, the header's `attacked_seats` and every history tally stay, since the creature is not considered to have attacked again; `defending` gains the new defender (506.2), and an attacked planeswalker or battle gets its `ATTACKED` row"
 
 [[kind]]
 ordinal = 128

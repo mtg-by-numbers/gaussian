@@ -111,6 +111,16 @@ above is the four-seat form; the store sizes the region 16 + N.
 
 ![BlockPair, 4 bytes](img/10-block-pair.svg)
 
+An attacker's row keeps its defending player (`defending`, seat + 1; CR 508.5): the seat it
+attacks, or who controlled the planeswalker or protected the battle when it was declared, entered
+attacking (508.4) or was moved (508.7a). Nothing else writes it. When the attacked permanent leaves
+combat or changes hands, the creature goes on attacking nothing (506.4c), and that player is still
+its defending player: abilities name them, trample over planeswalkers assigns to them (702.19e),
+and they are who may block it (our reading of 506.4c, "it may be blocked", with 802.4a). A
+creature put onto the battlefield blocking has no such exception (506.3e). A seat that left the
+game is no player (800.4a). `combat::defended::defending_player` is the one reader; for an ability
+whose attacker attacks no more it reads what the ability keeps ([08](08-triggers.md#algorithms)).
+
 Every width scales with the seat count S
 ([01](01-store-identity-zones.md#byte-ledger) gives S and every row's bytes).
 The combatant table holds S/4 rows and as many block pairs; row indexes are u16.
@@ -586,7 +596,7 @@ arcs; a larger pair set uses the same arrays in passes over attacker blocks).
 
 | Case | CR | Handling |
 |---|---|---|
-| Attacked planeswalker leaves | 506.4c, 510.1b | target set to none; creature stays attacking, can be blocked, deals no damage if unblocked |
+| Attacked planeswalker leaves or changes hands | 506.4c, 508.5, 510.1b | its `ATTACKED` row goes; the creature stays attacking and keeps its defending player, who can block it; it deals no damage if unblocked |
 | All blockers removed | 509.1h, 510.1c | attacker stays blocked, assigns nothing (trample: to its target, 702.19d) |
 | Creature enters attacking a gone player | 506.3c, 508.4a-b | enters, no combatant row |
 | Creature enters attacking under a non-attacking player | 506.3b | enters, no combatant row |

@@ -24,17 +24,15 @@
 //!
 //! Cost: runs only when `ENTER_BLOCKING` executes; zero cost otherwise.
 
-use gx_state::event::emit::{combat_role, protector_of};
+use gx_state::event::emit::combat_role;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::zone::{self, status};
 use gx_view::derive::{Buffer, Source, ViewId};
 
-use super::super::{Exec, ExecError, SEAT_LIMIT, derive_err, live, seats};
+use super::super::{Exec, ExecError, SEAT_LIMIT, derive_err, live};
 use super::At;
 use crate::control::combat::{self, ty};
 
-/// The seat header's `left` mask byte (13-seat-header.toml).
-const LEFT_AT: usize = 4;
 /// `DeclareBlocker` `flags` bit 1: entered blocking, not declared (CR 509.4).
 const ENTERED_BLOCKER: u8 = 2;
 /// `DeclareBlocker` `flags` bit 2: the attacker becomes blocked, no blocker.
@@ -103,7 +101,7 @@ impl Exec<'_> {
         // a planeswalker that player controls, or a battle that player protects.
         // Engine point (CR 506.3e): a creature blocks an attacker that is not
         // attacking its controller.
-        if attacked_seat(g, d, target, bf) != Some(ctl)
+        if attacked_seat(g, (arow, target), bf) != Some(ctl)
             && !crate::control::combat::foreign_blocker_blocks()
         {
             return Ok(());
@@ -248,46 +246,16 @@ fn chars_ctl_types<D: Buffer>(d: &D, si: usize) -> Option<(u8, u16)> {
     Some((e.controller(), gx_view::chars::types(&e)))
 }
 
-/// The live seat being attacked by `target`: a live seat index, the layer-2
-/// controller of a live, phased-in attacked planeswalker, or the protector of
-/// a live, phased-in attacked battle (CR 506.3e, 310.9c).
-fn attacked_seat<G: EmitStore, D: Buffer>(g: &mut G, d: &D, target: u32, bf: u8) -> Option<u8> {
-    let n = seats(g);
-    let left = g
-        .regions()
-        .header
-        .seat_fields
-        .get(LEFT_AT)
-        .copied()
-        .unwrap_or(0);
-    let live_seat = |s: usize| (s < n && left & (1u8 << (s & 7)) == 0).then_some(s as u8);
-    if target < SEAT_LIMIT {
-        return live_seat(target as usize);
+/// The seat that attacker row `arow`, whose target is `target`, attacks (CR 506.3e, 310.9c): its
+/// defending player, while the planeswalker or battle it attacks is still attacked and phased in.
+fn attacked_seat<G: EmitStore>(g: &mut G, (arow, target): (usize, u32), bf: u8) -> Option<u8> {
+    if target >= SEAT_LIMIT {
+        let ti = live(g, target)?;
+        if !on_field_phased_in(g, ti, bf) || !combat::defended::is_attacked(&g.regions(), target) {
+            return None;
+        }
     }
-    let ti = live(g, target)?;
-    if !on_field_phased_in(g, ti, bf) {
-        return None;
-    }
-    let nr = combat::n_rows(g);
-    let attacked = g.regions().combatants.get(..nr).is_some_and(|cs| {
-        cs.iter()
-            .any(|c| c.obj == target && c.flags & combat_role::MASK == combat_role::ATTACKED)
-    });
-    if !attacked {
-        return None;
-    }
-    let (ctl, types) = chars_ctl_types(d, ti)?;
-    let seat = if types & ty::BATTLE != 0 {
-        g.regions()
-            .slots
-            .get(ti)
-            .and_then(|s| protector_of(s.cmdr))?
-    } else if types & ty::PLANESWALKER != 0 {
-        ctl
-    } else {
-        return None;
-    };
-    live_seat(usize::from(seat))
+    combat::defended_of(g, u16::try_from(arow).ok()?)
 }
 
 /// The attackers that blocker `o` blocks, each as `(attacker object, its live

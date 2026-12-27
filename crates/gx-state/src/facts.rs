@@ -174,12 +174,14 @@ pub const RESERVE: Field = field(48, 16, false);
 /// blob masks it out.
 pub const MARK_SRC: Field = field(48, 1, false);
 
-/// Bits 49-52: the player this creature was declared to attack in the
+/// Bits 49-52, two meanings by zone. On a permanent: the player this creature was declared to attack in the
 /// current combat, seat + 1 (0: none, or it was declared against a
 /// planeswalker or a battle). `Designate` sets it with the declaration; a
 /// reselect, a removal from combat and the end of combat keep it (CR 508.7a,
 /// 506.4), and `Undesignate` clears it as the next combat begins. Not
-/// carried: a new object never attacked (CR 400.7).
+/// carried: a new object never attacked (CR 400.7). On an ability on the stack: the
+/// defending player it names, seat + 1 (CR 508.5), 0 none; `TriggerPut` or `Designate` writes
+/// it, a move of the attack corrects it (CR 508.7a), and a copy keeps it (CR 707.10).
 pub const ATTACKED_SEAT: Field = field(49, 4, false);
 
 /// Bit 53: this permanent entered the battlefield this turn (CR 400.7, 403.4).
@@ -252,10 +254,10 @@ pub const fn turn_history_byte(w: u64) -> u8 {
 pub const CARRY_MASK: u64 = 0x0FFF_FFFF;
 
 /// The bits a copy of a stack object takes (CR 707.10): the choices made
-/// casting the original, the alternative cost id, the option flags and the
-/// referenced seat. Not the cast-from `zone` nor the colours `spent`: a copy is
+/// casting the original, the alternative cost id, the option flags, the
+/// referenced seat and the defending player an ability names. Not the cast-from `zone` nor the colours `spent`: a copy is
 /// not cast and no mana was spent on it (CR 707.10).
-pub const COPY_MASK: u64 = ALT.mask() | OPT.mask() | REF_SEAT.mask();
+pub const COPY_MASK: u64 = ALT.mask() | OPT.mask() | REF_SEAT.mask() | ATTACKED_SEAT.mask();
 
 // Single bits of `opt` (carried) and `desig` (not carried).
 
@@ -311,7 +313,9 @@ pub const SADDLED: Field = field(45, 1, false);
 pub const HELD_WHILE_OUT: Field = field(46, 1, false);
 
 /// The bits no fact has yet, by container. A new fact takes its bits from here, in the same change:
-/// [`OBJECT`], [`MARK_SRC`] and this list hold each bit of the word once.
+/// [`OBJECT`], [`MARK_SRC`] and this list hold each bit of the word once. Given, with no writer yet
+/// and 0 for "not used" (`01-slot-facts.toml`): 14 to "exiled as it leaves the stack", 15 to a spell
+/// cost option, 47 to the next stored designation.
 pub const FREE: &[Field] = &[
     field(14, 2, true),
     field(22, 2, true),
@@ -390,8 +394,9 @@ pub mod id {
     pub const PREPARED: u8 = 43;
     /// Phases in after a departed controller's turn would have begun (CR 702.26n).
     pub const PHASE_IN_AFTER_LEAVER: u8 = 44;
-    /// The player this creature was declared to attack this combat, seat + 1,
-    /// 1 to N (battlefield, value; CR 508.7a, 506.4).
+    /// The player this creature was declared to attack this combat, or the defending
+    /// player an ability on the stack names, seat + 1, 1 to N (stack or battlefield, value;
+    /// CR 508.5, 508.7a, 506.4).
     pub const ATTACKED_SEAT: u8 = 45;
     /// This permanent entered the battlefield this turn (battlefield, flag;
     /// CR 400.7, 403.4).
@@ -498,7 +503,7 @@ pub const OBJECT: &[Entry] = &[
         PHASE_IN_AFTER_LEAVER,
         At::Battlefield,
     ),
-    val(id::ATTACKED_SEAT, ATTACKED_SEAT, At::Battlefield),
+    val(id::ATTACKED_SEAT, ATTACKED_SEAT, At::StackOrBattlefield),
     flag(id::ENTERED_THIS_TURN, ENTERED_THIS_TURN, At::Battlefield),
     flag(
         id::WAS_DEALT_DAMAGE_THIS_TURN,

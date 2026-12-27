@@ -101,7 +101,6 @@ fn row_bytes(c: &Combatant) -> [u8; Combatant::SIZE] {
     let [o0, o1, o2, o3] = c.obj.to_le_bytes();
     let [t0, t1, t2, t3] = c.target.to_le_bytes();
     let [d0, d1, d2, d3] = c.declared_target.to_le_bytes();
-    let [r0, r1] = c.reserve.to_le_bytes();
     [
         o0,
         o1,
@@ -117,8 +116,8 @@ fn row_bytes(c: &Combatant) -> [u8; Combatant::SIZE] {
         d3,
         c.flags,
         c.bits_band,
-        r0,
-        r1,
+        c.defending,
+        c.reserve,
     ]
 }
 
@@ -137,7 +136,8 @@ fn row_from(b: &[u8]) -> Option<Combatant> {
     c.declared_target = w(8)?;
     c.flags = *b.get(12)?;
     c.bits_band = *b.get(13)?;
-    c.reserve = u16::from_le_bytes([*b.get(14)?, *b.get(15)?]);
+    c.defending = *b.get(14)?;
+    c.reserve = *b.get(15)?;
     Some(c)
 }
 
@@ -331,6 +331,8 @@ impl<B: MarkOps> Regions<'_, B> {
         c.obj = ev.a;
         c.target = ev.b;
         c.declared_target = ev.b;
+        // CR 508.5: kept when the attacked permanent leaves or changes hands (506.4c).
+        c.defending = def as u8 + 1;
         c.flags = role::ATTACKER
             | if entered { row_flag::ENTERED } else { 0 }
             | if ev.flags() & HAD_TO_ATTACK != 0 && !entered {
@@ -493,7 +495,7 @@ impl<B: MarkOps> Regions<'_, B> {
 
     /// `ReselectAttack` (CR 508.7a): `a` an attacker, `b` its new target (a
     /// seat index or a planeswalker's or battle's ObjRef), `c` as
-    /// `DeclareAttacker`'s. Rewrites the row's `target` only: its
+    /// `DeclareAttacker`'s. Rewrites the row's `target` and its `defending` seat only: its
     /// `declared_target`, the header's `attacked_seats` and the declared flag
     /// stay, since the creature is not considered to have attacked again. The
     /// new defender joins `defending` and an attacked object gets its
@@ -541,6 +543,8 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         if let Some(x) = self.combatants.get_mut(row) {
             x.target = ev.b;
+            // CR 508.7a, 508.5: the attack that moved has a new defending player.
+            x.defending = def as u8 + 1;
         }
         if attacked {
             let mut t = Combatant::ZERO;

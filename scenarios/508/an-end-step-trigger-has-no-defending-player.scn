@@ -1,0 +1,29 @@
+# CR 508.5: four seats. An end-step trigger with a defending-controls target
+# has no defending player in the end step and must not treat the active player
+# as the defending player.
+scenario an-end-step-trigger-has-no-defending-player
+cites 508.5
+source cr-rule 508.5
+seats 4
+format commander
+tag trigger target multiplayer
+def "Dusk Watcher" creature 2/2 triggered end-step "DESTROY r0; RET" target creature where defending-controls
+
+[setup]
+card p1 battlefield "Dusk Watcher" as @watcher
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+zone @watcher battlefield

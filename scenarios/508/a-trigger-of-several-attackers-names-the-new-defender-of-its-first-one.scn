@@ -1,0 +1,47 @@
+# One trigger for two attackers (CR 603.2c) names the defending player of the first. That attack is
+# moved from p2 to p4, then the creature dies: p4 loses the life, not p2 (CR 508.5, 508.7a).
+scenario a-trigger-of-several-attackers-names-the-new-defender-of-its-first-one
+cites 508.5 508.7a
+source cr-rule 508.5
+seats 4
+format commander
+tag combat trigger multiplayer
+def "Plain Scout" creature 2/2
+def "War Tally" enchantment triggered attacks batch "FOR_EACH_OBJ r1, #0, #3; GET r0, r1, #19; LOSE_LIFE r0, #3; RET" filter "event-group"
+def "Turncoat Lens" artifact activated {T} "RESELECT r0, #0; RET" target creature
+
+[setup]
+card p1 battlefield "Plain Scout" as @atk
+card p1 battlefield "Plain Scout" as @other
+card p1 battlefield "War Tally"
+card p1 battlefield "Turncoat Lens" as @lens
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @atk p2
+p1 attack @other p3
+p1 activate @lens target @atk
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 2
+p1 op DESTROY @atk
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 40
+life p3 40
+life p4 37

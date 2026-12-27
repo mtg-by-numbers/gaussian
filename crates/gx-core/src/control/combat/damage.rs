@@ -22,7 +22,6 @@
 
 use core::mem::offset_of;
 
-use gx_state::event::EmitStore;
 use gx_state::event::emit::{combat_at, combat_flag, combat_header_flag, combat_role};
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
@@ -376,14 +375,7 @@ pub(super) fn recipient<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     // A blocker that stopped being a planeswalker or battle keeps its row but
     // is no longer attacked (CR 506.4d).
     let u = unit_of(cx, t)?;
-    (u.types & (super::ty::PLANESWALKER | super::ty::BATTLE) != 0 && attacked(cx.g, u.obj.to_u32()))
-        .then_some(u.obj.to_u32())
-}
-
-/// Whether object `o` has a live `ATTACKED` row.
-fn attacked<G: EmitStore>(g: &mut G, o: u32) -> bool {
-    (0..super::n_rows(g)).any(|i| {
-        super::row(g, i)
-            .is_some_and(|c| c.obj == o && c.flags & combat_role::MASK == combat_role::ATTACKED)
-    })
+    (u.types & (super::ty::PLANESWALKER | super::ty::BATTLE) != 0
+        && super::defended::is_attacked(&cx.g.regions(), u.obj.to_u32()))
+    .then_some(u.obj.to_u32())
 }

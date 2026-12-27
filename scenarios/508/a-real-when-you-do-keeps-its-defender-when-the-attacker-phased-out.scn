@@ -1,0 +1,54 @@
+# The creature phases out before its attack trigger resolves. Phasing out removes it
+# from combat (CR 506.4, 702.26b); its own "when you do" trigger still names p2.
+scenario a-real-when-you-do-keeps-its-defender-when-the-attacker-phased-out
+cites 508.5
+source cr-rule 508.5
+seats 4
+format commander
+tag combat attack trigger reflexive oracle multiplayer
+def "Scrap Attacker" oracle a1464164-fbda-43b5-988e-6e1da9bd9eef
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Signpost" oracle eaffdf95-8e20-408d-99fa-3adc9e19523d
+
+[setup]
+card p1 battlefield "Scrap Attacker" as @atk
+card p1 battlefield "Stand-in Signpost" as @art1
+card p1 battlefield "Stand-in Signpost" as @art2
+card p1 hand "Field Hound" as @card
+card p2 battlefield "Field Hound" as @c2
+card p3 battlefield "Field Hound" as @c3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @atk p2
+p1 op PHASE_OUT @atk
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @card
+
+[expect]
+decision p1 choose
+offered target @c2
+not-offered target @c3
+
+[actions]
+p1 choose @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c2 graveyard
+zone @c3 battlefield

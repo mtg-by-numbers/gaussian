@@ -1466,7 +1466,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `DRAW_GAME` | 0x99 | - | - | - | `SEAT_STATUS` | `GameOver` | [104](../rules/100-105-general.md) | [104](../rules/100-105-general.md) |
 | `RESTART` | 0x9A | - | - | - | `GAME` | `Restart` | [728](../rules/724-730-control-designations-subgames.md) | new |
 | `ENTER_BLOCKING` | 0x9B | `obj` | `obj` attacker | - | `COMBAT`, `ZONE` | `DeclareBlocker` | [509](../rules/509-declare-blockers.md) | [509](../rules/509-declare-blockers.md) |
-| `RESELECT` | 0x9C | `obj` attacker | `val` seat + 1 of the only player offered (and their planeswalkers), 0: every defender; plus 256 when the creature's controller chooses, not the ability's (508.4) | - | `COMBAT`, `ZONE`, `CONTROL`, `SEAT_STATUS` | `ReselectAttack`, `ChoiceMade` | [508](../rules/507-508-declare-attackers.md) | new |
+| `RESELECT` | 0x9C | `obj` attacker | `val` seat + 1 of the only player offered (and their planeswalkers), 0: every defender; plus 256 when the creature's controller chooses, not the ability's (508.4) | - | `COMBAT`, `ZONE`, `CONTROL`, `SEAT_STATUS` | `ReselectAttack`, `Designate`, `ChoiceMade` | [508](../rules/507-508-declare-attackers.md) | new |
 | `BECOME_BLOCKED` | 0x9D | `obj` attacker | - | - | `COMBAT` | `DeclareBlocker` | [509](../rules/509-declare-blockers.md) | new |
 | `IN_SET` | 0xA0 | `dst` | `set` | `obj` | none | none | [02](#set-registers) | new |
 | `TARGET_SHARE` | 0xA1 | `dst` | `index` target | - | `STACK` | none | [05](05-cast-resolve.md) | new |
@@ -1682,7 +1682,7 @@ in its register, a set op's collect register ([Set registers](#set-registers)).
 </details>
 
 **Event words.** Observe already writes the pending row's `subject` and `amount`;
-it adds the event's seat as seat + 1 in reserve byte 0 (0: none). `TriggerPut`'s
+it adds the event's seat as seat + 1 in reserve bits 0 to 3 (0: none). `TriggerPut`'s
 fold, which already hands the row's LKI rows to the ability object (08), puts `amount`
 into `counters[1]` and the seat into the facts word (`REF_SEAT`). The subject is not
 copied: an ability whose routine reads its object holds it as its event group (08,

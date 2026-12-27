@@ -21,6 +21,7 @@ use super::evasion_points::{
 use super::landwalk;
 use crate::control::{Ctx, GameStore, StepError};
 use gx_prog::spell::Pips;
+use gx_view::derive::Buffer as _;
 
 /// Defending seat's candidate blockers, controlled landwalk land predicates
 /// (bits 0..=4 basic land types, bits 5..=11 non-basic variants; 0 when no
@@ -714,8 +715,7 @@ fn blocker_any(u: &Unit, seat: u8) -> bool {
         && u.status & (status::TAPPED | status::ATTACKING) == 0
 }
 
-/// Whether row `row` is a live attacker attacking `seat` or a permanent it
-/// controls.
+/// Whether row `row` is a live attacker whose defending player is `seat`.
 pub(super) fn attacks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     row: usize,
@@ -724,9 +724,17 @@ pub(super) fn attacks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     let Some(c) = super::super::row(cx.g, row) else {
         return false;
     };
-    let n = cx.seats();
+    // CR 506.4c, 508.5, 802.4a: one whose attacked planeswalker or battle is gone or in other
+    // hands may still be blocked, by the player who was defending it.
+    let mut by = super::super::defended_of(cx.g, row as u16);
+    // Engine point (CR 310.9c): wrong, the seat after the battle's protector blocks for it.
+    if gx_state::mutant::on("battle-blocked-by-next-seat")
+        && let Some((of, true)) =
+            super::super::defended::permanent_seat(&cx.g.regions(), &cx.d.view(), c.target)
+    {
+        by = Some(((usize::from(of) + 1) % cx.seats()) as u8);
+    }
     // Engine point (CR 802.4a): a blocker may block a creature attacking anyone.
     super::super::is(cx.g, &c, combat_role::ATTACKER)
-        && (super::super::target_seat(cx, n, c.target) == Some(seat)
-            || gx_state::mutant::on("blocker-blocks-any-attacker"))
+        && (by == Some(seat) || gx_state::mutant::on("blocker-blocks-any-attacker"))
 }

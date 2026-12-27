@@ -23,8 +23,10 @@ const ABILITY_SLOT: usize = 5;
 const COPY_SLOT: usize = 6;
 
 /// The fields a copy keeps (CR 707.10): the alternative cost id, the option
-/// flags and the referenced seat, never the cast-from zone or the mana spent.
-const COPY_FIELDS: u64 = reg::ALT.mask() | reg::OPT.mask() | reg::REF_SEAT.mask();
+/// flags, the referenced seat and the defending player an ability names (CR 508.5), never the
+/// cast-from zone or the mana spent.
+const COPY_FIELDS: u64 =
+    reg::ALT.mask() | reg::OPT.mask() | reg::REF_SEAT.mask() | reg::ATTACKED_SEAT.mask();
 
 fn em(g: &mut St, d: &mut Dv, ev: Event) -> Result<ObjRef, EmitError> {
     emit::<NoJournal, (), St>(g, d, &mut (), &ev, &[])
@@ -110,12 +112,12 @@ fn a_popped_ability_clears_its_facts_word() {
     assert_eq!(g.facts[ABILITY_SLOT], 1 << 8, "the word is back");
 }
 
-/// #1456 item 2 (CR 707.10): `COPY_MASK` is the three choice fields', and a
+/// #1456 item 2 (CR 707.10): `COPY_MASK` is the four fields', and a
 /// copy takes them from a spell holding alt, zone, opt, spent and ref-seat;
 /// the cast-from zone and the mana spent stay behind.
 #[test]
 fn a_copy_takes_alt_opt_and_ref_seat_only() {
-    assert_eq!(reg::COPY_MASK, COPY_FIELDS, "built from its three fields");
+    assert_eq!(reg::COPY_MASK, COPY_FIELDS, "built from its four fields");
     let (mut g, mut d) = game();
     let spell = cast(&mut g, &mut d);
     for (id, v) in [

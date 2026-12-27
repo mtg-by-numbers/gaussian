@@ -1,0 +1,58 @@
+# The attack is moved from p2 to p3 and then the creature phases out, which removes it
+# from combat (CR 506.4). Its own ability still names whom it was attacking last (CR
+# 508.5): p3 sacrifices.
+scenario a-real-annihilator-moved-and-phased-out-names-the-new-defender
+cites 508.5 508.7a 702.86a
+source cr-rule 508.5
+seats 4
+format commander
+tag combat attack keyword trigger oracle multiplayer
+def "Void Scout" oracle 25a73cfc-a40d-47ea-a7b1-61c7b62a9e6c
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Signpost" oracle eaffdf95-8e20-408d-99fa-3adc9e19523d
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Void Scout" as @atk
+card p2 battlefield "Field Hound" as @c2
+card p3 battlefield "Field Hound" as @c3
+card p4 battlefield "Field Hound" as @c4
+card p2 hand "Stand-in Signpost" as @sp
+card p2 battlefield "Stand-in Island" as @l1
+card p2 battlefield "Stand-in Plains" as @l2
+card p2 battlefield "Stand-in Plains" as @l3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @atk p2
+p1 pass
+p2 cast @sp pay @l1 pay @l2 pay @l3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose @atk
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose yes
+p2 choose 1
+p1 op PHASE_OUT @atk
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p3 choose

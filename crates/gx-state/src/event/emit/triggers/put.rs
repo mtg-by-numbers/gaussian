@@ -10,37 +10,82 @@ pub const PUT: u8 = 0;
 /// Removed unplaced (CR 603.3d, 725.1a, 800.4d).
 pub const DROP: u8 = 1;
 
+/// The bit of [`Pending::reserve`] (`flags2`, `08-pending.toml`) that says that the last entry of the
+/// run at `group_at` is the event's other object, not a member of the group.
+const OTHER: u16 = 1 << 8;
+
+/// The parts of a pending row's `reserve` (`08-pending.toml`). These alone read and write it.
 impl Pending {
-    /// Whether the put names a player in the facts word: the event's seat + 1
-    /// in `reserve` byte 0 with no subject LKI row (D-M5).
-    fn names_seat(&self) -> bool {
-        self.subject_lki == NO_LKI && self.reserve & 0xFF != 0
+    /// The event's player subject, seat + 1, 0 none (D-M5).
+    pub const fn event_seat(&self) -> u8 {
+        (self.reserve & 0x0F) as u8
+    }
+
+    /// Sets [`Self::event_seat`].
+    pub const fn set_event_seat(&mut self, v: u8) {
+        self.reserve = self.reserve & !0x0F | (v & 0x0F) as u16;
+    }
+
+    /// The defending player the trigger names, seat + 1, 0 none (CR 508.5).
+    pub const fn defending(&self) -> u8 {
+        (self.reserve >> 4 & 0x0F) as u8
+    }
+
+    /// Sets [`Self::defending`].
+    pub const fn set_defending(&mut self, v: u8) {
+        self.reserve = self.reserve & !0xF0 | ((v & 0x0F) as u16) << 4;
+    }
+
+    /// Whether the last entry of the run at `group_at` is the event's other object.
+    pub const fn has_other(&self) -> bool {
+        self.reserve & OTHER != 0
+    }
+
+    /// Says that the last entry of the staged group is the event's other object.
+    pub const fn set_other(&mut self) {
+        self.reserve |= OTHER;
+    }
+
+    /// The run word of the event group's members, without the event's other object; 0 for none.
+    pub const fn members_at(&self) -> u16 {
+        members_of(self.group_at, self.has_other())
+    }
+
+    /// Whether the put names a player in the facts word: the event's, with no subject LKI
+    /// row (D-M5).
+    const fn names_seat(&self) -> bool {
+        self.subject_lki == NO_LKI && self.event_seat() != 0
+    }
+
+    /// The bits the put writes into the stack object's facts word (`REF_SEAT`,
+    /// `ATTACKED_SEAT`), 0 for none.
+    const fn put_facts(&self) -> u64 {
+        use crate::facts::{ATTACKED_SEAT, REF_SEAT, put};
+        let seat = if self.names_seat() {
+            self.event_seat()
+        } else {
+            0
+        };
+        put(
+            put(0, REF_SEAT, seat as u64),
+            ATTACKED_SEAT,
+            self.defending() as u64,
+        )
     }
 }
 
+/// The facts bits a put writes, which a stack object that was put once may hold.
+const PUT_FACTS: u64 = crate::facts::REF_SEAT.mask() | crate::facts::ATTACKED_SEAT.mask();
+
 impl<B: MarkOps> Regions<'_, B> {
-    /// The `REF_SEAT` fact of slot `si` (seat + 1, 0 none; D-ARCH1).
-    fn ref_seat(&self, si: usize) -> u64 {
-        self.facts
-            .get(si)
-            .map_or(0, |&w| crate::facts::get(w, crate::facts::REF_SEAT))
-    }
-
-    /// Writes `REF_SEAT` of slot `si` (journaled by the caller's `save_facts`).
-    fn ref_seat_put(&mut self, si: usize, v: u64) {
-        if let Some(w) = self.facts.get_mut(si) {
-            *w = crate::facts::put(*w, crate::facts::REF_SEAT, v);
-        }
-    }
-
     /// The checks and saves of a put that names its stack object `ev.a`
     /// (see [`Self::fold_trigger_put`]): the object's slot index.
     fn put_held_save(&mut self, p: &Pending, ev: &Event) -> Result<usize, EmitError> {
         let bad = EmitError::BadOperand(K::TriggerPut);
         let si = self.live(ev.a)?;
         // An activated ability's object holds no LKI references (D17).
-        // One that already holds LKI, or names a player (its facts word's
-        // `REF_SEAT`, D-ARCH1, D-M5), or that a first put already filled
+        // One that already holds LKI, or names a player (its facts word,
+        // D-ARCH1, D-M5, CR 508.5), or that a first put already filled
         // from a batch trigger (`choice_at`, CR 603.2c) or an amount-only
         // one (`counters_1`, "Event words", 08) was put once.
         if self.ability_lki(si) != [NO_LKI; 2]
@@ -50,11 +95,11 @@ impl<B: MarkOps> Regions<'_, B> {
                     || x.choice_at != 0
                     || x.counters_1 != 0
             })
-            || self.ref_seat(si) != 0
+            || self.facts.get(si).is_some_and(|w| w & PUT_FACTS != 0)
         {
             return Err(bad);
         }
-        if p.names_seat() {
+        if p.put_facts() != 0 {
             self.save_facts(si, ev.batch)?;
         }
         self.save_slot(si, slot_at::CAST_X, 2, ev.batch)?;
@@ -118,11 +163,12 @@ impl<B: MarkOps> Regions<'_, B> {
             None
         };
         // The player the event named rides in `REF_SEAT` (seat + 1, D-ARCH1),
-        // so `cast_x` is always an LKI reference on a triggered ability.
-        if p.names_seat()
-            && let Some(si) = held
-        {
-            self.ref_seat_put(si, u64::from(p.reserve & 0xFF));
+        // so `cast_x` is always an LKI reference on a triggered ability; the
+        // defending player it names in `ATTACKED_SEAT` (CR 508.5).
+        let facts = p.put_facts();
+        let word = held.filter(|_| facts != 0);
+        if let Some(w) = word.and_then(|si| self.facts.get_mut(si)) {
+            *w |= facts;
         }
         if let Some(x) = held.and_then(|si| self.slots.get_mut(si)) {
             x.cast_x = lki_ref(p.subject_lki);
@@ -151,6 +197,7 @@ impl<B: MarkOps> Regions<'_, B> {
             ObjRef::NONE,
             Touched {
                 slot: held.and_then(|s| u16::try_from(s).ok()),
+                marks: word.is_some(),
                 ..Touched::default()
             },
         ))

@@ -9,7 +9,8 @@
 //!   one picked. The creature stays attacking and is not considered to have
 //!   attacked again (CR 508.7a): no `DeclareAttacker` row, no attack trigger;
 //!   requirements, restrictions and costs of attacking are not checked (CR
-//!   508.7b). A creature that is not an attacking creature now (gone, phased out
+//!   508.7b). An ability on the stack that keeps the creature's defending player (CR 508.5) keeps
+//!   the new one from then on: one `Designate` for each. A creature that is not an attacking creature now (gone, phased out
 //!   or removed from combat), no defender, or a pick of the defender it already
 //!   attacks changes nothing (CR 608.2b). A single defender is taken without a
 //!   choice (CR 101.3).
@@ -32,7 +33,7 @@ use gx_view::derive::{Buffer, Source, ViewId};
 use super::super::{Exec, ExecError, SEAT_LIMIT, derive_err, live};
 use super::At;
 use crate::control::choose::kind;
-use crate::control::combat::reselect;
+use crate::control::combat::{defended, reselect};
 
 /// The register the option pick lands in.
 const ANSWER: u8 = (REGS - 1) as u8;
@@ -120,8 +121,10 @@ impl Exec<'_> {
         let Some(def) = reselect::defenders(g, &*d, active, index, only).1 else {
             return Ok(());
         };
-        // Choosing the defender it attacks already changes nothing.
-        if def.target == now {
+        // Choosing the defender it attacks already changes nothing; a planeswalker that changed
+        // hands is attacked no more (CR 506.4c), so choosing it again is an attack on it anew.
+        let still = now < SEAT_LIMIT || defended::is_attacked(&g.regions(), now);
+        if def.target == now && still {
             return Ok(());
         }
         let ev = Event::new(K::ReselectAttack, 0)
@@ -132,7 +135,33 @@ impl Exec<'_> {
         } else {
             ev.with_c(u32::from(def.seat) + 1)
         };
-        self.stage(ev, pc)
+        self.stage(ev, pc)?;
+        self.rename_defender(g, o, def.seat, pc)
+    }
+
+    /// CR 508.5, 508.7a: `seat` is now the defending player of `attacker`, also for each ability on
+    /// the stack that keeps one for it: stages one `Designate` for each.
+    fn rename_defender<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        attacker: u32,
+        seat: u8,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let mut i = 0;
+        loop {
+            let r = g.regions();
+            let on = gx_state::zone::segment(r.order, r.zones, r.index, gx_state::zone::stack(r.n));
+            let Some(&slot) = on.get(i) else {
+                return Ok(());
+            };
+            i += 1;
+            if let Some((o, a)) = defended::kept_for(g, slot)
+                && a == attacker
+            {
+                self.stage(defended::keep(o, seat), pc)?;
+            }
+        }
     }
 
     /// Suspends on the choice among `total` defenders (`OPTION`) by the ability's controller

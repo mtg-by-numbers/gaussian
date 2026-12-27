@@ -72,7 +72,7 @@ impl<B: MarkOps> Regions<'_, B> {
         if si >= self.slots.len() || Some(si) == src {
             return Err(EmitError::BadOperand(k));
         }
-        let group = src.and_then(|x| triggers::ability_group(self.slots, self.choices, x));
+        let group = src.and_then(|x| triggers::ability_group_whole(self.slots, self.choices, x));
         let group_off =
             src.and_then(|x| triggers::ability_group_word_offset(self.slots, self.choices, x));
         let lone = src
@@ -102,17 +102,15 @@ impl<B: MarkOps> Regions<'_, B> {
             }
             None => None,
         };
-        let group_run = match group
-            .and_then(|(at, has_lki)| stack_word::run(at).map(|(first, n)| (first, n, has_lki)))
-        {
-            Some((first, n, has_lki)) => {
+        let group_run = match group.and_then(|(at, _)| stack_word::run(at)) {
+            Some((first, n)) => {
                 let skip = targets.map(|(_, at, tn)| (at, at + tn));
                 let at = self.find_run_skip(n, skip)?;
                 self.save_free_words(at, at + n, ev.batch)?;
                 for i in at..at + n {
                     self.save_word(pool::TARGETS, i, ev.batch)?;
                 }
-                Some((first, at, n, has_lki))
+                Some((first, at, n))
             }
             None => None,
         };
@@ -151,7 +149,7 @@ impl<B: MarkOps> Regions<'_, B> {
     fn copy_group_run(
         &mut self,
         si: usize,
-        (from, at, n, has_lki): (usize, usize, usize, bool),
+        (from, at, n): (usize, usize, usize),
         choices_at: Option<usize>,
         group_off: Option<usize>,
         lone: Option<u32>,
@@ -166,15 +164,14 @@ impl<B: MarkOps> Regions<'_, B> {
         if let (Some(ch_at), Some(off)) = (choices_at, group_off)
             && let Some(w) = self.choices.get_mut(ch_at + off)
         {
-            let named = *w & triggers::GROUP_NAMED_BIT;
-            *w = triggers::encode_group(stack_word::at(at, n), has_lki) | named;
+            // The original's word with its flags; only the run is the copy's own.
+            *w = *w & !triggers::GROUP_AT | u32::from(stack_word::at(at, n));
         }
         // A lone event object's word is the copy's `choice_at` itself (#6576).
         if let Some(word) = lone
             && let Some(sl) = self.slots.get_mut(si)
         {
-            let named = word & triggers::GROUP_NAMED_BIT;
-            let word = triggers::encode_group(stack_word::at(at, n), has_lki) | named;
+            let word = word & !triggers::GROUP_AT | u32::from(stack_word::at(at, n));
             sl.choice_at = triggers::lone_choice_at(word).unwrap_or(0);
         }
     }

@@ -67,7 +67,7 @@ fn group_has_live(targets: &[ObjRef], group_at: u16, obj: ObjRef) -> bool {
 fn group_holders<B: ?Sized>(r: &Regions<'_, B>, stack: &[u16], pending_any: bool) -> (bool, bool) {
     let pend = pending_any
         && used_pending(r.pending_free, r.pending.len())
-            .any(|row| r.pending.get(row).is_some_and(|p| p.group_at != 0));
+            .any(|row| r.pending.get(row).is_some_and(|p| p.members_at() != 0));
     let stk = !stack.is_empty()
         && stack.iter().any(|&slot| {
             let si = usize::from(slot);
@@ -124,7 +124,7 @@ pub(super) fn group_watching<B: ?Sized>(
             && used_pending(r.pending_free, r.pending.len()).any(|row| {
                 r.pending
                     .get(row)
-                    .is_some_and(|p| p.group_at != 0 && group_has_live(r.targets, p.group_at, obj))
+                    .is_some_and(|p| group_has_live(r.targets, p.members_at(), obj))
             }))
             || (stk
                 && stack.iter().any(|&slot| {
@@ -176,7 +176,7 @@ fn waits_for(targets: &[ObjRef], group_at: Option<u16>, obj: ObjRef) -> bool {
 
 /// The group of the used pending row `row`, if it has one.
 fn pending_group<B: ?Sized>(r: &Regions<'_, B>, row: usize) -> Option<u16> {
-    let at = r.pending.get(row)?.group_at;
+    let at = r.pending.get(row)?.members_at();
     (at != 0).then_some(at)
 }
 

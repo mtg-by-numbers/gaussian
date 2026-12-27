@@ -8,9 +8,8 @@
 
 group! {
     EngDefendingFallback;
-    /// The defending-player fallback omits the `On::Attacks` check and reads
-    /// another trigger's event amount (such as a blocker count) as a defending
-    /// seat minus 1 (CR 508.5, 509.3e).
+    /// An ability whose attacker attacks no more reads the player its event names as the
+    /// defending player, not the one it keeps (CR 508.5, 603.2).
     DefendingFallbackIgnoresOnAttacks,
     /// A blocked trigger that an effect staged (a change row) saves no
     /// defending seat (CR 508.5, 509.3c, 603.7c).
@@ -54,7 +53,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::BecomeBlockedSavesNoDefender,
         &["702.130a"],
-        &["afflict-costs-the-life-once-an-effect-made-it-blocked-and-its-source-is-gone"],
+        &["a-real-afflict-creature-removed-from-combat-after-becoming-blocked-still-drains"],
     ),
     (
         M::ActivationSavesNoDefender,
@@ -64,7 +63,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::UnblockedKeepsNoDefender,
         &["508.5"],
-        &["a-real-unblocked-attacker-killed-in-response-still-names-its-defending-player"],
+        &["a-real-unblocked-attacker-removed-from-combat-still-names-its-defending-player"],
     ),
 ];
 
@@ -79,8 +78,5 @@ pub const HOMES: &[(M, &str)] = &[
         M::ActivationSavesNoDefender,
         "gx-core::control::activate::stages",
     ),
-    (
-        M::UnblockedKeepsNoDefender,
-        "gx-core::control::combat::defended",
-    ),
+    (M::UnblockedKeepsNoDefender, "gx-core::trigger"),
 ];

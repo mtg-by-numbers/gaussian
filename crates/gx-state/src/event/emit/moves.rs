@@ -647,7 +647,7 @@ impl<B: MarkOps> Regions<'_, B> {
         // A triggered ability's LKI references (and any event-group run) leave
         // with it (D17, CR 603.2c).
         let lki = self.ability_lki(si);
-        let group = triggers::ability_group(self.slots, self.choices, si);
+        let group = triggers::ability_group_whole(self.slots, self.choices, si);
         let group_plan = match group {
             Some(g) => Some(self.pop_stack_group_save(si, lki, g, pop_patch, ev.batch)?),
             None => {

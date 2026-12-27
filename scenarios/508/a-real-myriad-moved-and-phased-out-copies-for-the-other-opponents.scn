@@ -1,0 +1,59 @@
+# The attack is moved from p2 to p3 and the creature then phases out. p3 is the
+# defending player the myriad ability names, so the copies are for p2 and p4 (CR
+# 702.116a).
+scenario a-real-myriad-moved-and-phased-out-copies-for-the-other-opponents
+cites 508.5 508.7a 702.116a
+source cr-rule 508.5
+seats 4
+format commander
+tag combat attack keyword trigger oracle multiplayer
+def "Void Wing" oracle 18ae6be7-cfb6-42e3-a04e-99e9c1471ecd
+def "Stand-in Signpost" oracle eaffdf95-8e20-408d-99fa-3adc9e19523d
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Void Wing" as @atk
+card p2 hand "Stand-in Signpost" as @sp
+card p2 battlefield "Stand-in Island" as @l1
+card p2 battlefield "Stand-in Plains" as @l2
+card p2 battlefield "Stand-in Plains" as @l3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @atk p2
+p1 pass
+p2 cast @sp pay @l1 pay @l2 pay @l3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose @atk
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose yes
+p2 choose 1
+p1 op PHASE_OUT @atk
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose yes
+p1 pass-to p1 damage
+
+[expect]
+life p2 37
+life p3 40
+life p4 37

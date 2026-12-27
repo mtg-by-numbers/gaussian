@@ -370,26 +370,7 @@ pub fn target_seat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if (t as usize) < n {
         return Some(t as u8);
     }
-    let (s, store, prot) = {
-        let r = cx.g.regions();
-        let s = gx_state::store::resolve(r.slots, ObjRef::from_u32(t))? as usize;
-        let sl = r.slots.get(s)?;
-        (s, sl.controller(), protector_of(sl.cmdr))
-    };
-    let v = cx.d.view();
-    match chars::get(&v, s) {
-        // Engine point (CR 310.9c): wrong, the seat after the battle's
-        // protector blocks for it.
-        Some(e) if chars::types(&e) & ty::BATTLE != 0 => {
-            if gx_state::mutant::on("battle-blocked-by-next-seat") {
-                prot.map(|p| ((usize::from(p) + 1) % n.max(1)) as u8)
-            } else {
-                prot
-            }
-        }
-        Some(e) => Some(e.controller()),
-        None => Some(store),
-    }
+    defended::permanent_seat(&cx.g.regions(), &cx.d.view(), t).map(|(seat, _)| seat)
 }
 
 /// The combat check (CR 506.4, 506.4d, 506.4e; 10 "Combat check"): every
@@ -508,14 +489,13 @@ fn stops_blocking(types: u16, flags: u8, status: u16) -> bool {
 }
 
 /// The seat blocker row `b` defends: the seat its first blocked attacker
-/// attacks, or the controller of the permanent it attacks (CR 509.1a).
-/// `None` when the row blocks nothing or the target is gone. The first
+/// attacks, as that attacker's row keeps it (CR 508.5, 509.1a).
+/// `None` when the row blocks nothing. The first
 /// pairs come from `first`, built by one pass over the pairs the first time
 /// a blocker asks (#394), or by a scan when more rows are in use than it
 /// covers.
 fn defended<G: EmitStore>(
     g: &mut G,
-    v: &gx_view::derive::View<'_>,
     b: usize,
     first: &mut Option<[u16; defended::ROWS]>,
 ) -> Option<u8> {
@@ -534,7 +514,7 @@ fn defended<G: EmitStore>(
             t.get(b).copied().filter(|&a| a != defended::NONE)?
         }
     };
-    defended_of(g, v, attacker)
+    defended_of(g, attacker)
 }
 
 /// The combat check at the end of an `act` batch (10 "Combat check", CR
@@ -581,7 +561,7 @@ pub fn removals<G: EmitStore>(
                 leaves_as(chars::types(&e), ctl, c.flags, active, def, s.status)
                     || (c.flags & combat_role::MASK == combat_role::BLOCKER
                         && !foreign_blocker_blocks()
-                        && defended(g, v, i, &mut first).is_some_and(|d| d != ctl))
+                        && defended(g, i, &mut first).is_some_and(|d| d != ctl))
             });
         let row = if gone {
             Some(gx_state::event::Event::new(

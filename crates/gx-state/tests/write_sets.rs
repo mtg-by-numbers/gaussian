@@ -375,6 +375,8 @@ fn extra(k: K, g: &mut St, d: &mut Dv, objs: &[u32; 8], w: &mut [u16; 64]) -> Op
         }
         K::TriggerPut => {
             let n = payload(K::TriggerPend, w);
+            // A put that names a defending player keeps it in its facts word.
+            w[11] = 2 << 4;
             pre(g, d, Event::new(K::TriggerPend, 1).with_cause(1), &w[..n]);
             Event::new(K::TriggerPut, 1).with_c(0)
         }

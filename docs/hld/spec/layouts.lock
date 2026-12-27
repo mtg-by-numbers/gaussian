@@ -509,7 +509,8 @@ F 10-combatant declared_target off=64 bits=32 kind=identity
 F 10-combatant flags off=96 bits=8 kind=status
 F 10-combatant band off=104 bits=4 kind=link
 F 10-combatant spare4 off=108 bits=4 kind=reserve
-F 10-combatant reserve off=112 bits=16 kind=reserve
+F 10-combatant defending off=112 bits=8 kind=seats
+F 10-combatant reserve off=120 bits=8 kind=reserve
 R 10-flow-arc size=12
 F 10-flow-arc to off=0 bits=16 kind=link
 F 10-flow-arc next off=16 bits=16 kind=link

@@ -43,7 +43,7 @@ where
     } else if gx_state::mutant::on("opponents-attacked-counts-walkers") {
         // Engine point: a creature declared against a planeswalker or a
         // battle counts for the player that controls it (or protects it).
-        let w = crate::control::combat::defended::defending_of_source(g, &d.view(), obj);
+        let w = crate::control::combat::defended::defending_of_source(g, obj);
         (w != gx_prog::filter::NO_DEFENDING).then_some(u32::from(w))
     } else {
         None

@@ -138,8 +138,10 @@ fn a_copy_keeps_the_carried_bits_and_nothing_above_them() {
         .with_a(free.to_u32())
         .with_b(spell);
     em(&mut g, &mut d, copy, &[]).unwrap();
-    assert_eq!(g.facts[21], word & COPY_MASK, "the copy's word");
-    assert_eq!(g.facts[21], 1 << 8 | 2 << 24, "alt, opt and ref-seat only");
+    assert_eq!(g.facts[21], g.facts[0] & COPY_MASK, "the copy's word");
+    // An ability names its defending player (CR 508.5) in the attacked-seat bits.
+    let named = 1 << 8 | 2 << 24 | 0xF << 49;
+    assert_eq!(g.facts[21], named, "alt, opt, ref-seat and attacked-seat");
     assert_eq!(g.facts[21] & !COPY_MASK, 0, "nothing outside the copy mask");
 
     // Rollback restores the copy slot's word to zero.

@@ -648,8 +648,9 @@ impl Exec<'_> {
             return self.party_of(g, d, v, pc);
         }
         if p == prop::DEFENDING {
-            return defended::get(g, d, &mut self.work.derive, v, self.stack_obj)
-                .map_err(derive_err(pc));
+            // CR 508.5.
+            let s = defended::defending_player(g, v, self.stack_obj);
+            return Ok((s != gx_prog::filter::NO_DEFENDING).then(|| u32::from(s)));
         }
         // CR 108.3, 608.2h: the host as it is now, else as it was when it left.
         if p == prop::HOST_OWNER {

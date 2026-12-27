@@ -143,6 +143,7 @@ impl Exec<'_> {
         // one's event player (a step's player, a damaged player).
         let seat = Some(crate::trigger::player::event_seat(g, self.stack_obj))
             .filter(|&s| s < gx_prog::filter::NO_EVENT_PLAYER);
+        let defending = crate::control::combat::defended::handed_on(g, source, self.stack_obj);
         let group = self.event_object_live(g);
         trigger::reflexive_group::<J, L, G>(
             g,
@@ -150,7 +151,7 @@ impl Exec<'_> {
             log,
             (source, routine, controller),
             amount,
-            (seat, group),
+            (seat, defending, group),
         )
         .map_err(|e| refused(pc, e))
     }

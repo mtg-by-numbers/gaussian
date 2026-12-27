@@ -4,6 +4,7 @@
     python3 tools/bench/stall_repro_migrate.py [--from SHA]
     python3 tools/bench/stall_repro_migrate.py --from SHA --write SCHEMA TAG VERSION
     python3 tools/bench/stall_repro_migrate.py --from SHA --sparse SCHEMA VERSION ROWS [--write-sparse]
+    python3 tools/bench/stall_repro_migrate.py --from SHA --defending SCHEMA VERSION [--write-defending]
 
 A change of the patch record (docs/hld/layouts/11-patch.toml) moves the store blob's
 schema, so `crates/gx-bench/tests/stall_repro/*.blob` no longer read. Recording again
@@ -26,6 +27,11 @@ migration) and the committed new bytes, unpacks both store blobs, and asserts:
 section of its free mask became one section, the mask of ROWS rows followed by the rows in
 use, and every later tag fell by one. With `--write-sparse` it writes the files; both ways
 it reads every section of the new file back into the old form and compares the bytes.
+
+`--defending` is the third (#7628): a reserve byte of the combatant record became the defending
+player, seat + 1 (CR 508.5). An attacker of a player gets that player, which is what its
+declaration writes; every other row keeps 0. A row that attacks a permanent is refused, since the
+file does not say who defended it. Both ways the script asserts that no other byte moved.
 
 Decoding the migrated blobs under this build, and replaying them to their recorded
 stall, is `cargo test -p gx-bench --test tests stall_repro::` itself. Exit 1 on any failure.
@@ -201,12 +207,57 @@ def check_sparse(name, old, new, schema, version, rows):
     print(f"{name}: schema {schema}, {len(used)} waiting triggers, {len(ob)} -> {len(nb)} bytes, hash ok")
 
 
+# The section of combatants, the bytes of one row, and where a row keeps its target, its flags (the
+# low two bits its role, 1 an attacker) and its defending player (docs/hld/layouts/10-combatant.toml).
+COMBATANTS, COMBATANT, TARGET, FLAGS, DEFENDING = 29, 16, 4, 12, 14
+
+
+def defending(old, schema, version):
+    """The repro file `old` with the defending player of every attacker, and how many it has."""
+    head, blob = repro(old)
+    assert head + pack(blob) == old, "the file packs back to its own bytes"
+    head, blob = bytearray(head), bytearray(blob)
+    seats = blob[7]
+    ((at, payload),) = [(a, p) for t, _, a, p in frames(blob) if t == COMBATANTS]
+    n = 0
+    for i in range(0, len(payload), COMBATANT):
+        row = payload[i : i + COMBATANT]
+        assert row[DEFENDING : DEFENDING + 2] == bytes(2), "the reserve bytes were free"
+        if row[:4] == bytes(4) or row[FLAGS] & 3 != 1:
+            continue
+        (target,) = struct.unpack_from("<I", row, TARGET)
+        assert target < seats, f"combatant {i // COMBATANT} attacks a permanent"
+        blob[at + 8 + i + DEFENDING] = target + 1
+        n += 1
+    struct.pack_into("<H", head, 10, schema)
+    struct.pack_into("<H", blob, 4, schema)
+    struct.pack_into("<H", blob, at + 2, version)
+    blob[16:32] = fnv(fnv(BASIS, blob[:HASHED]), blob[HEADER:]).to_bytes(16, "little")
+    return bytes(head) + pack(bytes(blob)), n
+
+
+def check_defending(name, old, new, schema, version):
+    """Asserts that `new` is `old` with the versions moved and each attacker's defending player."""
+    want, n = defending(old, schema, version)
+    assert new == want, "the file is the old one with those fields replaced"
+    (oh, ob), (nh, nb) = repro(old), repro(new)
+    assert oh[:10] == nh[:10] and oh[12:] == nh[12:], "the repro header keeps all but the schema"
+    of, nf = frames(ob), frames(nb)
+    assert len(of) == len(nf), "the same sections"
+    for (t, ov, _, op), (u, nv, _, np) in zip(of, nf):
+        if t != COMBATANTS:
+            assert (t, ov, op) == (u, nv, np), f"section {t} moved"
+    print(f"{name}: schema {schema}, {n} attackers name their defending player, hash ok")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--from", dest="sha", default=FROM)
     ap.add_argument("--write", nargs=3, type=int, metavar=("SCHEMA", "TAG", "VERSION"))
     ap.add_argument("--sparse", nargs=3, type=int, metavar=("SCHEMA", "VERSION", "ROWS"))
     ap.add_argument("--write-sparse", action="store_true")
+    ap.add_argument("--defending", nargs=2, type=int, metavar=("SCHEMA", "VERSION"))
+    ap.add_argument("--write-defending", action="store_true")
     a = ap.parse_args(argv)
     files = sorted(glob.glob(os.path.join(ROOT, DIR, "*.blob")))
     if not files:
@@ -219,6 +270,14 @@ def main(argv=None):
         with open(path, "rb") as fh:
             new = fh.read()
         try:
+            if a.defending:
+                if a.write_defending:
+                    new, _ = defending(old, *a.defending)
+                check_defending(os.path.basename(rel), old, new, *a.defending)
+                if a.write_defending:
+                    with open(path, "wb") as fh:
+                        fh.write(new)
+                continue
             if a.sparse:
                 if a.write_sparse:
                     new = sparse(old, *a.sparse)

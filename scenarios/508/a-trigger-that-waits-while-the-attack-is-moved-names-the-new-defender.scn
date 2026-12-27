@@ -1,0 +1,47 @@
+# One ability makes the attacker blocked, which triggers its ability, and then moves its attack
+# from p2 to p3. The trigger is put on the stack only after that (CR 603.3) and the creature dies:
+# p3 is the defending player it names, not p2 (CR 508.5, 508.7a).
+scenario a-trigger-that-waits-while-the-attack-is-moved-names-the-new-defender
+cites 508.5 508.7a
+source cr-rule 508.5
+seats 4
+format commander
+tag combat trigger multiplayer
+def "Crossed Scout" creature 2/2 triggered blockers-declared this "GET r0, ctx.self, #19; LOSE_LIFE r0, #3; RET"
+def "Turning Lens" artifact activated {T} "BECOME_BLOCKED r0; RESELECT r0, #0; RET" target creature
+
+[setup]
+card p1 battlefield "Crossed Scout" as @atk
+card p1 battlefield "Turning Lens" as @lens
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @atk p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @lens target @atk
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 op DESTROY @atk
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 40
+life p3 37
