@@ -139,6 +139,8 @@ fn build_under<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let board = closed::board(cx, seat, &can)?;
     b.near = board.hand;
+    // What a tap adds depends on whether a hearer that can leave is still there.
+    let all = all || board.triggers.leaves(&board.gone);
     let (mut now, mut ways) = (None, Ways::NONE);
     let put = |b: &mut Built, slot: Option<u16>, ways: &mut Ways| {
         let Some(slot) = slot else { return };
@@ -636,7 +638,11 @@ fn opens<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             continue;
         }
         goes |= bit(i);
-        if board.there || b.t.go_open & bit(i) == 0 && !closed::inert(cx, slot) {
+        if board.there
+            || b.t.go_open & bit(i) == 0 && {
+                board.triggers.hears(slot) || !closed::inert(cx, slot)
+            }
+        {
             b.t.go_open |= bit(i);
         }
     }

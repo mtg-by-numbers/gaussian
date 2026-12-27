@@ -5,8 +5,8 @@
 //! Whether one hears a tap is asked where the rules code asks it ([`hears`]). What it adds is told
 //! where its routine adds fixed mana, or units of a chosen type. The row stays open beside any other
 //! routine, beside one that adds mana to another player's pool, and where a step of this payment
-//! could change who hears what: its source can leave, or what it asks of the tapped permanent can
-//! change.
+//! could change what the ability asks of the tapped permanent. Where its source can leave, that step is
+//! open, and every source has rows: what a tap adds hangs on whether it comes before that.
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "Packed rows".
 
@@ -26,7 +26,7 @@ use super::super::costs::removes_self;
 use super::super::mana_trigger::{MAX_FOR_MANA, hears};
 use super::super::potential::manatrig::{ForMana, in_play_rows, unit_word};
 use super::super::potential::{each, yield_of};
-use super::super::{Ctx, GameStore, StepError};
+use super::super::{Ctx, GameStore, SLOT_WORDS, StepError};
 use super::closed::Can;
 use super::one_type;
 use crate::mana;
@@ -57,11 +57,7 @@ impl Triggers {
                     || of_filter(f) & !by::MOVE & (can.does | by::OTHER) != 0)
         };
         let loose = |r: &ForMana| {
-            let slot = ObjRef::from_u32(r.entry.source).slot;
-            let word = can.gone.get(usize::from(slot) / 32).copied().unwrap_or(0);
-            let goes = word >> (slot % 32) & 1 != 0 && !trial::forgets(Forgets::HearerLeaves);
-            goes || prog
-                .trigger_by_routine(r.entry.ability)
+            prog.trigger_by_routine(r.entry.ability)
                 .is_none_or(|t| reads(&t.filter))
         };
         let there = rows.get(..n).unwrap_or(&[]);
@@ -71,6 +67,26 @@ impl Triggers {
             rows,
             n,
         })
+    }
+
+    /// Whether the object in `slot` has one of them.
+    pub(super) fn hears(&self, slot: u16) -> bool {
+        self.any(|s| s == slot)
+    }
+
+    /// Whether the source of one of them is in `gone`.
+    pub(super) fn leaves(&self, gone: &[u32; SLOT_WORDS]) -> bool {
+        self.any(|s| {
+            gone.get(usize::from(s) / 32)
+                .is_some_and(|w| w >> (s % 32) & 1 != 0)
+        })
+    }
+
+    /// Whether the slot of the source of one of them passes `is`.
+    fn any(&self, is: impl Fn(u16) -> bool) -> bool {
+        let mut rows = self.rows.iter().take(self.n);
+        rows.any(|r| is(ObjRef::from_u32(r.entry.source).slot))
+            && !trial::forgets(Forgets::HearerLeaves)
     }
 
     /// What the object in `slot` adds for `seat` when it is used for `ab`, which adds `y` itself;

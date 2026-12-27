@@ -2,7 +2,8 @@
 # Nothing here comes from the card compiler, so a wrong compile shows as a wrong answer too.
 #
 # perm ID TYPES POWER : ABILITY ; ABILITY ...
-#   TYPES    c creature, a artifact, l land, e enchantment; f elf, g goblin, d druid, m mutant, v sliver
+#   TYPES    c creature, a artifact, l land, e enchantment; f elf, g goblin, d druid, m mutant, v sliver,
+#            h forest
 #   POWER    a number, or: gc creature cards in its owner's graveyard, ga+1 artifact cards there and 1,
 #            up untapped artifacts, creatures and lands its controller has
 #   ABILITY  COST > MANA NOTES, or `grant TYPE COST > MANA`: every permanent of that type has it too
@@ -10,6 +11,9 @@
 #            A:2c tap two untapped creatures; X3 exile three cards from one's graveyard;
 #            C:oa exile another artifact, from the battlefield or one's graveyard (craft);
 #            {1B} mana; L1 pay 1 life
+#            or `hears TYPE > MANA`: a permanent of that type tapped for mana adds this too;
+#            or `turns TYPE TYPE`: every permanent of the first type has the second one too;
+#            or `wears ID`: it is a creature by this Aura on it
 #   MANA     WUBRGC, * is one of any colour; | between choices; any2 two of any one colour;
 #            diff2 two of different colours; max as much {G} as the greatest power among one's creatures
 #   NOTES    life+1, life-2 as it resolves; mate+1 the same, with another mutant beside it; once each turn;
@@ -23,7 +27,7 @@
 # mod ID N                life gained is multiplied by N
 
 perm 56719f6a-1a6c-4c0a-8d21-18f7d7350b68 l 0 : T > B
-perm b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6 l 0 : T > G
+perm b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6 lh 0 : T > G
 perm a3fb7228-e76b-4e96-a40e-20b5fed75685 l 0 : T > R
 perm b2c6aa39-2d2a-459c-a555-fb48ba993373 l 0 : T > U
 perm bc71ebf6-2056-41f7-be35-b2e5c34afa99 l 0 : T > W
@@ -69,6 +73,11 @@ perm 784970de-ef8c-4672-b5d0-24a4b0a978a3 ca 4 : S > WUBRG
 perm ddd053ea-5b91-4def-a003-2e297a170d99 e 0 : S > GG after1
 perm 3b9bcf88-7304-48c5-bd46-3e37a93967a5 a 0 : T > G ; S > G
 perm 18e7ba0d-88a5-466b-9228-d3f5aae8f83e cv 2 : grant v S > BB
+
+# An enchantment that hears a Forest (h) tapped for mana, made a creature: it can be given up itself. Beside
+# it a land that makes every land a Forest.
+perm 238b270c-152a-48e5-a955-65f5cb80c174 ec 0 : hears h > G ; wears d13c111a-ebfc-48ac-b734-f203c7c29d21
+perm 8dd5f5af-d2d8-4356-8617-8381081b930c l 0 : turns l h ; grant l T > G
 
 # Other permanents tapped for mana.
 perm bdeb440d-a714-40e8-9038-f651e6ae45fb a 0 : T A:1c > *
@@ -208,6 +217,7 @@ spell ce585b28-f22f-41ba-8858-aebc0164922d 1G
 spell d40ea3d9-8c48-4846-b1f4-99018d4fd789 WUB at
 spell ee11cecc-4772-4bb2-9af8-a2a99eb037f9 5R
 spell 186b4def-4fff-4a2b-bcbf-5318b0ac5fa9 2GG
+spell 162572f2-1757-42e9-bd97-e6bd9a762c0e 3GG
 spell 9d4b1e44-3c66-4b1b-8a1d-308aa4f841f8 1UR
 spell 365548fb-5acc-4a8a-b20b-26d28b7d029f B S:c
 spell 42a3855d-25ab-45b3-9e5d-9a0f3da35a05 UU S:a

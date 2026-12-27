@@ -211,6 +211,12 @@ impl Board {
                 defs.push((p, &cards.perm(p).id));
             }
             setup += &format!("card p1 battlefield \"{p}\" as @k{i}\n");
+            if let Some(aura) = &cards.perm(p).wears {
+                if !defs.iter().any(|d| d.0 == "Aura") {
+                    defs.push(("Aura", aura));
+                }
+                setup += &format!("card p1 battlefield \"Aura\" attached @k{i}\n");
+            }
         }
         if !self.pool.is_empty() {
             let mana: String = self.pool.chars().map(|c| format!("{{{c}}}")).collect();

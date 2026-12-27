@@ -254,6 +254,11 @@ impl Met {
     pub(crate) const fn taps_again(&self) -> bool {
         self.taps && !self.triggers && self.seen.is_some()
     }
+    /// Whether a "tapped for mana" trigger added mana beside legs that looked at something to pay with: its
+    /// own source may be among that (`manatrig::given_up`).
+    pub(crate) const fn hears_beside_legs(&self) -> bool {
+        self.triggers && self.seen.is_some()
+    }
     /// How many objects the cost legs took, where they shared none with another cost
     /// ([`Self::helpers`]).
     pub(crate) fn helped(&self) -> Option<u32> {

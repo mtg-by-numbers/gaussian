@@ -1713,8 +1713,10 @@ ability) and `payment::table::State` (120 bytes, the position).
   hears (CR 106.12a; `rows::heard`). Which ones hear a tap is asked with `mana_trigger::hears`, as
   the rules code does. The row takes the mana where the trigger adds fixed units, or units of a
   chosen type. It is open beside a trigger that does anything else, that hears one type of a choice,
-  whose mana is another player's, whose source a cost can take, or whose filter reads what a cost
-  can change; and, where one hears a sacrifice (CR 605.1b), if the ability gives anything up.
+  whose mana is another player's, or whose filter reads what a cost can change; and, where one hears a
+  sacrifice (CR 605.1b), if the ability gives anything up. Where a cost can take the trigger's own source,
+  the step that takes it is open (`Triggers::hears`) and every source has rows, for a tap adds less after
+  it. The list asks the search about such a board (`Met::hears_beside_legs`): the count hears every tap.
   A source that its own cost gives up is gone when the ability resolves. The rows that hear it as it
   last was (CR 113.7a, 608.2h) are pended as it leaves, with its image, and never reach the stack
   (`trigger::tapped`); a trigger whose own source is given up so hears nothing (CR 603.10).

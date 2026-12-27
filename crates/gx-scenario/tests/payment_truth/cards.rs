@@ -91,6 +91,12 @@ pub struct Perm {
     pub abilities: Vec<Ability>,
     /// Abilities it gives to every permanent of a type.
     pub grants: Vec<(u8, Ability)>,
+    /// Whenever its player taps a permanent of this type for mana, it adds this too.
+    pub hears: Option<(u8, Pool)>,
+    /// Every permanent of the first type has the second one too.
+    pub turns: Option<(u8, u8)>,
+    /// The Aura on it, which makes it a creature.
+    pub wears: Option<String>,
 }
 
 /// A spell.
@@ -243,8 +249,24 @@ fn perm(id: &str, types: &str, pw: &str, abilities: &str) -> Perm {
         power: power(pw),
         abilities: Vec::new(),
         grants: Vec::new(),
+        hears: None,
+        turns: None,
+        wears: None,
     };
     for a in abilities.split(';').map(str::trim).filter(|a| !a.is_empty()) {
+        if let Some(t) = a.strip_prefix("hears ") {
+            let (t, m) = t.split_once(" > ").expect("TYPE > MANA");
+            p.hears = Some((t.as_bytes()[0], pool(m)));
+            continue;
+        }
+        if let Some(t) = a.strip_prefix("turns ") {
+            p.turns = Some((t.as_bytes()[0], t.as_bytes()[2]));
+            continue;
+        }
+        if let Some(id) = a.strip_prefix("wears ") {
+            p.wears = Some(id.into());
+            continue;
+        }
         match a.strip_prefix("grant ") {
             Some(g) => p.grants.push((g.as_bytes()[0], ability(&g[1..]))),
             None => p.abilities.push(ability(a)),
