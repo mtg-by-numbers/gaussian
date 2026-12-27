@@ -102,7 +102,7 @@ fn without_source(k: &Cond) -> (Cond, bool) {
                 let other = Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)));
                 let set = ObjSet::Zone {
                     zone: *zone,
-                    players: players.clone(),
+                    players: *players,
                     filter: Filter::AllOf(vec![filter.clone(), other]),
                 };
                 (
