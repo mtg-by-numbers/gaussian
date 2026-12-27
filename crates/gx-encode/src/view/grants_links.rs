@@ -7,8 +7,8 @@
 //! [12-state-blob.md](../../../../docs/hld/12-state-blob.md). Zero allocation;
 //! never exposes raw slots, `ObjRef`s, record ids, or 16-bit link tags.
 
-use gx_core::chosen;
 use gx_core::marks::{link, used_rows};
+use gx_prog::chosen::{self, kind};
 use gx_state::event::emit::{SOURCELESS, ce_flag, ce_scope, dur};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
@@ -821,18 +821,18 @@ fn hash_object_extra(h: &mut Hasher128, ex: &ObjectExtra) {
     }
 }
 
-fn apply_chosen(out: &mut ChosenMarks, kind: u16, val: u16) {
-    match kind {
-        link::CHOSEN_TYPE if out.creature_type == 0 && val < chosen::MARK_NONE => {
-            out.creature_type = val
-        }
-        link::CHOSEN_COLOUR if out.colour.is_none() && val < u16::from(chosen::colour::COUNT) => {
-            out.colour = Some(val as u8);
-        }
-        link::CHOSEN_WORD if out.word.is_none() && val < chosen::MARK_NONE => out.word = Some(val),
-        link::CHOSEN_SIZE if out.size.is_none() && val < u16::from(chosen::SIZE_COUNT) => {
-            out.size = Some(val as u8);
-        }
+fn apply_chosen(out: &mut ChosenMarks, link: u16, val: u16) {
+    let Some(k) = chosen::of_link(link) else {
+        return;
+    };
+    let Some(v) = chosen::row(k).and_then(|r| r.ask.read(val)) else {
+        return;
+    };
+    match k {
+        kind::TYPE if out.creature_type == 0 => out.creature_type = v,
+        kind::COLOUR if out.colour.is_none() => out.colour = Some(v as u8),
+        kind::WORD if out.word.is_none() => out.word = Some(v),
+        kind::SIZE if out.size.is_none() => out.size = Some(v as u8),
         _ => {}
     }
 }

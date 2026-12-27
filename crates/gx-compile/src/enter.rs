@@ -8,7 +8,7 @@
 //! graveyard", CR 122.6, 614.1c; [`Rows::counted`], counter pair 0). Two entries of one kind and amount form add up; a
 //! third counter kind refuses `engine:enter counters`. An entry that chooses
 //! a creature type, a colour (CR 614.1c, 205.3m, 105.1) or between two words
-//! with no rules meaning (CR 614.12b, 607.2f) sets its choice flag; a face
+//! with no rules meaning (CR 614.12b, 607.2f) names its kind; a face
 //! that chooses two different things refuses `engine:enter choices`.
 //!
 //! A conditional counter amount (`Value::When`: "if it was kicked, it enters
@@ -32,6 +32,7 @@ use gx_ir::enter::{Choose, Entry};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::flow::Cond as C;
 use gx_ir::value::Value;
+use gx_prog::chosen::kind;
 use gx_prog::enter::{Grant, copy, grant_flags};
 use gx_prog::spell::{Cond, cond};
 
@@ -67,9 +68,8 @@ pub struct Rows {
     /// the battlefield (CR 614.1c, 614.12; at most two per face).
     pub grants: Vec<Grant>,
     /// Its controller chooses a creature type, a colour or between two words
-    /// as it enters (CR 614.1c, 614.12, 614.12b):
-    /// [`gx_prog::enter::flags::CHOOSE_TYPE`], `CHOOSE_COLOUR` or
-    /// `CHOOSE_WORD`; at most one choice per face.
+    /// as it enters (CR 614.1c, 614.12, 614.12b; [`kept_kind`]); at most one
+    /// choice per face.
     pub choose: Option<Choose>,
     /// Counter pair 1 is added only when this test holds as it enters
     /// ([`gx_prog::enter::Entry::pair1_if`]; CR 608.2c, 614.1c, 614.12).
@@ -123,12 +123,6 @@ impl Rows {
                 f |= bit;
             }
         }
-        match self.choose {
-            Some(Choose::CreatureType) => f |= flags::CHOOSE_TYPE,
-            Some(Choose::Colour | Choose::ColourExcept(_)) => f |= flags::CHOOSE_COLOUR,
-            Some(Choose::Word(_)) => f |= flags::CHOOSE_WORD,
-            Some(_) | None => {}
-        }
         // A counted pair 0 is marked by `conds[1]` (`Entry::counted`).
         let mut conds = conds;
         if let Some(c) = self.counted {
@@ -136,6 +130,7 @@ impl Rows {
         }
         gx_prog::enter::Entry {
             flags: f,
+            choose: [self.choose.map_or(kind::NONE, kept_kind), kind::NONE],
             counters: [(i0, n0), (i1, n1)],
             conds,
             // CR 208.2b: no gx_ir entry carries a size choice yet.
@@ -161,6 +156,17 @@ impl Rows {
                 _ => 0,
             },
         }
+    }
+}
+
+/// The kind of value the choice `c` keeps ([`gx_prog::chosen`]; CR 607.2,
+/// 614.12), [`kind::NONE`] for a choice that keeps none.
+const fn kept_kind(c: Choose) -> u8 {
+    match c {
+        Choose::CreatureType => kind::TYPE,
+        Choose::Colour | Choose::ColourExcept(_) => kind::COLOUR,
+        Choose::Word(_) => kind::WORD,
+        _ => kind::NONE,
     }
 }
 

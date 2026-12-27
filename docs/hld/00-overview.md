@@ -91,6 +91,7 @@ doc comment names its page.
 | `gx-prog` | `op` | the op set and its 8-byte encoding | `op` |
 | | `copy` | compiled copy-exception templates (`CopyExcept`, `CREATE_TOKEN_COPY_EXCEPT` operand packing; CR 707.9b) | `table` |
 | | `card`, `table` | card definitions, deck facts, static tables (types, subtypes, counters, colours, names) | `table` |
+| | `chosen` | the one table of the values an object keeps because they were chosen (CR 607.2, 614.12): link id, question and candidates, which values are a choice; shared by `gx-view` and `gx-core` | `table` |
 | | `count` | **planned** (D28): the one bit table of a count's `arg` and `ext` words, shared by `gx-view` and `gx-compile` | `table` |
 | | `filter` | filter records, clauses and read-sets | `filter` |
 | | `format` | format rows (one per format; Free-for-All and two-player are columns), the legality word, deck checks (a known card, commander count, fit and pairing, deck and sideboard size, copies, legality and bans, colour identity; CR 100.2a, 903.3 to 903.5, 903.12) | `table`, `check` |

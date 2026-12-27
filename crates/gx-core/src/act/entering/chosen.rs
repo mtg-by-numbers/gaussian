@@ -2,11 +2,11 @@
 //! type, a colour or a word" rows of an entering batch (CR 614.1c, 614.12,
 //! 607.2, 607.2f, 205.3m, 105.1).
 //!
-//! A face whose [`Entry`] carries `CHOOSE_TYPE`, `CHOOSE_COLOUR` or
-//! `CHOOSE_WORD` makes its controller choose as the permanent enters, so the
+//! A face whose [`Entry::choose`] names a kind of value ([`gx_prog::chosen`])
+//! makes its controller choose as the permanent enters, so the
 //! choice exists from the moment it is on the battlefield (614.12) and the
 //! abilities that read "the chosen type" find it (607.2), or the anchored
-//! abilities of the word it chose (607.2m, 614.12b). Staging inserts one `LinkSet` row per flag
+//! abilities of the word it chose (607.2m, 614.12b). Staging inserts one `LinkSet` row per kind
 //! right after the move and its `Attach`/`TurnFaceDown` rows, naming the
 //! object the move makes (the counter rows go after it): the row holds
 //! [`MARK_PENDING`] until the controller answers, and the batch waits in a
@@ -20,30 +20,25 @@
 //! before the move: a spell resolving keeps its controller (CR 110.2a,
 //! 609.3), anything else enters under its owner's control.
 
-use gx_prog::enter::{Entry, flags};
+use gx_prog::chosen::{self as table, kind};
+use gx_prog::enter::Entry;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::ObjRef;
 use gx_state::zone;
 
 use crate::chosen::{
-    AMPLIFY_LINK, CHOSEN_COLOUR_LINK, CHOSEN_SIZE_LINK, CHOSEN_TYPE_LINK, CHOSEN_WORD_LINK,
-    DEVOUR_LINK, ENTER_PRICE_LINK, ENTRY_COPY_LINK, MARK_PENDING, REVEAL_LINK, RIOT_LINK,
-    TRIBUTE_ASKING, TRIBUTE_LINK, UNLEASH_LINK,
+    AMPLIFY_LINK, DEVOUR_LINK, ENTER_PRICE_LINK, ENTRY_COPY_LINK, MARK_PENDING, REVEAL_LINK,
+    RIOT_LINK, TRIBUTE_ASKING, TRIBUTE_LINK, UNLEASH_LINK,
 };
 
-/// The link ids the entry `e` asks for, one row each, in flag order
-/// (CR 614.1c, 614.12): a type, a colour or a word, and the size choice of
+/// The link ids the entry `e` asks for, one row each, in the order they are
+/// asked (CR 614.1c, 614.12): its kinds of chosen value, and the size choice of
 /// CR 208.2b (614.12a) when the entry lists sizes.
 pub(crate) fn links(e: &Entry) -> impl Iterator<Item = u16> {
-    let size = e.chooses_size();
-    [
-        (flags::CHOOSE_TYPE, CHOSEN_TYPE_LINK),
-        (flags::CHOOSE_COLOUR, CHOSEN_COLOUR_LINK),
-        (flags::CHOOSE_WORD, CHOSEN_WORD_LINK),
-    ]
-    .into_iter()
-    .filter_map(move |(bit, link)| (e.flags & bit != 0).then_some(link))
-    .chain(size.then_some(CHOSEN_SIZE_LINK))
+    let size = e.chooses_size().then_some(kind::SIZE).into_iter();
+    (e.choose.into_iter().chain(size))
+        .filter_map(table::row)
+        .map(|r| r.link)
 }
 
 /// The `LinkSet` row of a staged mark: object `me` (the one the move makes)
@@ -54,19 +49,16 @@ pub(crate) fn mark_row(batch: u16, me: u32, link: u16) -> Event {
         .with_b(u32::from(link) | u32::from(MARK_PENDING) << 16)
 }
 
-/// The mark link `ev` carries, if it is one of ours (a `LinkSet` row with a
-/// chosen-type, chosen-colour or chosen-word link).
+/// The mark link `ev` carries, if it is one of ours (a `LinkSet` row with the
+/// link of a chosen value or of another entry choice).
 pub(crate) fn link_of(ev: &Event) -> Option<u16> {
     if ev.kind != K::LinkSet as u8 {
         return None;
     }
-    matches!(
-        ev.b as u16,
-        CHOSEN_TYPE_LINK
-            | CHOSEN_COLOUR_LINK
-            | CHOSEN_WORD_LINK
-            | CHOSEN_SIZE_LINK
-            | super::chapter::READ_AHEAD_LINK
+    let link = ev.b as u16;
+    (matches!(
+        link,
+        super::chapter::READ_AHEAD_LINK
             | RIOT_LINK
             | REVEAL_LINK
             | ENTER_PRICE_LINK
@@ -75,8 +67,8 @@ pub(crate) fn link_of(ev: &Event) -> Option<u16> {
             | AMPLIFY_LINK
             | TRIBUTE_LINK
             | ENTRY_COPY_LINK
-    )
-    .then_some(ev.b as u16)
+    ) || table::of_link(link).is_some())
+    .then_some(link)
 }
 
 /// Whether `ev` is a mark row still waiting for its controller's answer, or

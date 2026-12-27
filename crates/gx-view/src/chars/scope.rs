@@ -212,8 +212,7 @@ impl Cx<'_, '_> {
                     m
                 }
             };
-            cx.chosen_type = m.ty;
-            cx.chosen_colour = m.col.unwrap_or(pf::NO_CHOSEN_COLOUR);
+            super::chosen::set_cx(&mut cx, m);
             // CR 205.3m, 613.1d: `filter_subtypes` marks an object with every
             // creature type via `ALL_CREATURE_SUBTYPE`. Clear that marker when
             // the chosen id is not a creature subtype (or under the engine

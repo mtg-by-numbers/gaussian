@@ -13,6 +13,7 @@ use gx_core::control::game::{self, Setup};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
 use gx_core::legal::{self, class, code};
 use gx_log::log::FullRing;
+use gx_prog::chosen::kind;
 use gx_prog::enter::{Entry, flags};
 use gx_prog::filter::{self as pf, Atom, Clause, Filter as ProgFilter, Subtypes};
 use gx_prog::subtype_kinds::ty as sub_ty;
@@ -312,12 +313,13 @@ impl Program for Book {
     fn entry(&self, card: u16, face: u8) -> Entry {
         match (card, face) {
             (RELIC_ENTRY, 0) => Entry {
-                flags: flags::CHOOSE_TYPE | flags::TAPPED,
+                flags: flags::TAPPED,
+                choose: [kind::TYPE, 0],
                 counters: [(counter::PLUS_ONE, 1), (0, 0)],
                 ..Entry::NONE
             },
             (BEAST_ENTRY, 0) | (SHIFT_DFC, 1) => Entry {
-                flags: flags::CHOOSE_TYPE,
+                choose: [kind::TYPE, 0],
                 ..Entry::NONE
             },
             _ => Entry::NONE,

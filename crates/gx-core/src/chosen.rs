@@ -20,11 +20,13 @@
 //! Cost: [`chosen_type`], [`chosen_colour`] and [`chosen_word`] return `None`
 //! in O(1) when no link row is live, else one pass over the live rows.
 
+use gx_prog::chosen::kind;
 use gx_state::event::emit::Regions;
 use gx_state::event::{EmitStore, Event, EventKind};
 use gx_state::store::ObjRef;
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_view::chars::chosen::Choices;
+pub use gx_view::chars::chosen::{Marks, set_cx};
 
 /// `LinkSet` link id on an entering permanent holding its chosen creature
 /// type (a subtype id; CR 614.1c, 205.3m), from the engine mark registry.
@@ -108,22 +110,19 @@ pub const RIOT_HASTE: u16 = 1;
 
 /// How many sizes an entering permanent's size choice offers (CR 208.2b):
 /// two, the first at index 0.
-pub const SIZE_COUNT: u8 = 2;
+pub const SIZE_COUNT: u8 = gx_prog::chosen::PAIR;
 
 /// How many words an entering permanent's choice offers: the front lowers only
 /// a two-word choice (CR 607.2f; `gx_ir::enter::Choose::Word`), so the engine
 /// offers exactly two, `0` first.
-pub const WORD_COUNT: u8 = 2;
+pub const WORD_COUNT: u8 = gx_prog::chosen::PAIR;
 
 /// The value a staged mark row holds until the controller answers: no stage
 /// after the answer reads it, and no subtype id or colour is past
 /// [`MARK_NONE`].
 pub const MARK_PENDING: u16 = 0xFFFF;
 
-/// A value past every subtype id and colour: the mark of a choice that was
-/// never made (its controller left the game, CR 800.4a), which
-/// [`chosen_type`] and [`chosen_colour`] read as no choice.
-pub const MARK_NONE: u16 = 0xFFFE;
+pub use gx_prog::chosen::MARK_NONE;
 
 /// The five colours, in the order a colour choice lists them (CR 105.1).
 pub mod colour {
@@ -138,7 +137,7 @@ pub mod colour {
     /// Green.
     pub const GREEN: u8 = 4;
     /// How many colours a colour choice offers.
-    pub const COUNT: u8 = 5;
+    pub const COUNT: u8 = gx_prog::chosen::COLOURS;
 
     /// The colour word of index `i` (`W U B R G`), for a report.
     pub const fn word(i: u8) -> Option<char> {
@@ -194,18 +193,14 @@ fn mark(links: &[LinkedAbilityRecord], links_free: &[u32], obj: u32, link: u16) 
 /// (a subtype id; CR 614.1c, 614.12, 205.3m), or `None` when it chose none.
 pub fn chosen_type<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> Option<u16> {
     let obj = obj_of(g, slot)?;
-    Some(marks(g, obj).ty).filter(|&t| t != 0)
+    marks(g, obj).get(kind::TYPE)
 }
 
 /// The colour the permanent in `slot` had chosen as it entered (a
 /// [`colour`] index; CR 614.1c, 614.12, 105.1), or `None` when it chose none.
 pub fn chosen_colour<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> Option<u8> {
     let obj = obj_of(g, slot)?;
-    let r = g.regions();
-    mark(r.links, r.links_free, obj, CHOSEN_COLOUR_LINK)
-        .filter(|&v| v < MARK_NONE)
-        .and_then(|v| u8::try_from(v).ok())
-        .filter(|&v| v < colour::COUNT)
+    choices(&g.regions()).kept(obj).col()
 }
 
 /// The word the permanent in `slot` had chosen as it entered, as the index of
@@ -214,9 +209,8 @@ pub fn chosen_colour<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> Option<u8
 /// only while the mark is its own word (`gx_prog::spell::cond::CHOSEN_WORD`).
 pub fn chosen_word<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> Option<u8> {
     let obj = obj_of(g, slot)?;
-    let r = g.regions();
-    let v = mark(r.links, r.links_free, obj, CHOSEN_WORD_LINK)?;
-    u8::try_from(v).ok().filter(|&i| i < WORD_COUNT)
+    let kept = choices(&g.regions()).kept(obj);
+    kept.get(kind::WORD).map(|i| i as u8)
 }
 
 /// Whether the choice of the permanent in `slot` was made for none of the
@@ -266,9 +260,8 @@ pub(crate) fn read_ahead_of(
     mark(links, links_free, obj, crate::marks::link::READ_AHEAD).filter(|&v| v < MARK_NONE)
 }
 
-/// Both marks of the object `obj` (an `ObjRef::to_u32`; CR 607.2): the
-/// creature type it chose (0 for none) and the colour it chose (`None` for
-/// none). One pass over the live rows, and none when no row is live.
+/// The marks of the object `obj` (an `ObjRef::to_u32`; CR 607.2): every value
+/// it chose. One pass over the live rows, and none when no row is live.
 pub fn marks<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> Marks {
     marks_of(&choices(&g.regions()), obj)
 }
@@ -289,11 +282,7 @@ pub fn choices<'a, B: ?Sized>(r: &'a Regions<'_, B>) -> Choices<'a> {
 /// filter, a prospective entry): none while a copy effect gives `obj` abilities
 /// its choice was not made for (CR 607.5a).
 pub fn marks_of(from: &Choices<'_>, obj: u32) -> Marks {
-    let m = marks_in(from.links, from.links_free, obj);
-    if m != Marks::EMPTY && from.unlinked(obj) {
-        return borrowed(from, Marks::EMPTY);
-    }
-    borrowed(from, m)
+    borrowed(from, from.marks(obj))
 }
 
 /// The choice an ability of `source` reads as the stack object `stack_obj`
@@ -324,7 +313,7 @@ pub(crate) fn marks_resolving<G: EmitStore + ?Sized>(
     let m = if is_made_unlinked(&from, stack_obj) {
         Marks::EMPTY
     } else {
-        marks_in(from.links, from.links_free, source)
+        from.kept(source)
     };
     borrowed(&from, m)
 }
@@ -340,7 +329,7 @@ pub(crate) fn is_made_unlinked(from: &Choices<'_>, stack_obj: u32) -> bool {
 pub(crate) fn makes_unlinked<G: EmitStore + ?Sized>(g: &mut G, source: u32) -> bool {
     let r = g.regions();
     let from = choices(&r);
-    marks_in(from.links, from.links_free, source) != Marks::EMPTY
+    from.kept(source).on_stack()
         && from.unlinked(source)
         // Wrong engine: the ability is put on the stack with no mark.
         && !gx_state::mutant::on("ability-made-unlinked-unmarked")
@@ -354,47 +343,18 @@ pub(crate) fn unlinked_row(obj: u32, b: u16) -> Event {
         .with_b(u32::from(MADE_UNLINKED) | 1 << 16)
 }
 
-fn marks_in(links: &[LinkedAbilityRecord], links_free: &[u32], obj: u32) -> Marks {
-    let ty = mark(links, links_free, obj, CHOSEN_TYPE_LINK)
-        .filter(|&v| v < MARK_NONE && v != 0)
-        .unwrap_or(0);
-    let col = mark(links, links_free, obj, CHOSEN_COLOUR_LINK)
-        .filter(|&v| v < MARK_NONE)
-        .and_then(|v| u8::try_from(v).ok())
-        .filter(|&v| v < colour::COUNT);
-    Marks { ty, col }
-}
-
 /// `m`, what an object reads of a choice. Engine point
 /// `choice-borrowed-from-another` (a debug build only, CR 607.5a): with no type
 /// in it, the type some other live object chose.
 #[inline(always)]
 fn borrowed(from: &Choices<'_>, m: Marks) -> Marks {
-    if m.ty != 0 || !gx_state::mutant::on("choice-borrowed-from-another") {
+    if m.ty() != 0 || !gx_state::mutant::on("choice-borrowed-from-another") {
         return m;
     }
-    let ty = crate::marks::used_rows(from.links_free, from.links.len())
+    crate::marks::used_rows(from.links_free, from.links.len())
         .filter_map(|i| from.links.get(i))
-        .find(|rec| rec.link == CHOSEN_TYPE_LINK && rec.value < MARK_NONE && rec.value != 0)
-        .map_or(0, |rec| rec.value);
-    Marks { ty, ..m }
-}
-
-/// What a filter context reads of a source's choice (CR 607.2): the creature
-/// type it chose and the colour it chose, with [`Marks::EMPTY`] for a source
-/// that chose none.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub struct Marks {
-    /// The chosen creature type id, 0 for none.
-    pub ty: u16,
-    /// The chosen colour index, `None` for none (0 is white, CR 105.1).
-    pub col: Option<u8>,
-}
-
-impl Marks {
-    /// No choice made: a source that never chose, or that left the game
-    /// before answering (CR 800.4a).
-    pub const EMPTY: Self = Self { ty: 0, col: None };
+        .filter(|rec| rec.link == CHOSEN_TYPE_LINK)
+        .fold(m, |m, rec| m.with(kind::TYPE, rec.value))
 }
 
 /// Fills `cx`'s chosen marks from its source's live link rows (CR 607.2), so
@@ -439,17 +399,11 @@ pub(crate) fn fill_resolving<G: EmitStore + ?Sized>(
     }
     fill_ability(g, cx, stack_obj);
     if stack_obj != 0 && stack_obj != cx.source {
-        let ty = marks(g, stack_obj).ty;
+        let ty = marks(g, stack_obj).ty();
         if ty != 0 {
             cx.chosen_type = ty;
         }
     }
-}
-
-/// [`fill_cx`] from marks already read, for a caller that holds the regions.
-pub fn set_cx(cx: &mut gx_prog::filter::FilterCx, m: Marks) {
-    cx.chosen_type = m.ty;
-    cx.chosen_colour = m.col.unwrap_or(gx_prog::filter::NO_CHOSEN_COLOUR);
 }
 
 /// The seat that protects the ability's source (CR 310.9e): its battle
@@ -498,9 +452,7 @@ pub(crate) fn protector_cx<G: EmitStore + ?Sized>(
 /// Whether live link record `rec` is a mark of ours (CR 614.1c), riot's
 /// included (CR 702.136a).
 pub const fn is_mark_record(rec: &LinkedAbilityRecord) -> bool {
-    rec.link == CHOSEN_TYPE_LINK
-        || rec.link == CHOSEN_COLOUR_LINK
-        || rec.link == CHOSEN_WORD_LINK
+    gx_prog::chosen::of_link(rec.link).is_some()
         || rec.link == RIOT_LINK
         || rec.link == REVEAL_LINK
         || rec.link == UNLEASH_LINK

@@ -59,18 +59,18 @@ pub mod link {
     pub const ECHO: u16 = 0x7F45;
     /// Id on an entering permanent holding its chosen creature type
     /// (CR 614.1c, 205.3m); M1L-4a's.
-    pub const CHOSEN_TYPE: u16 = 0x7F46;
+    pub const CHOSEN_TYPE: u16 = gx_prog::chosen::link(gx_prog::chosen::kind::TYPE);
     /// Id on an entering permanent holding its chosen colour (CR 614.1c,
     /// 105.1); M1L-4a's.
-    pub const CHOSEN_COLOUR: u16 = 0x7F47;
+    pub const CHOSEN_COLOUR: u16 = gx_prog::chosen::link(gx_prog::chosen::kind::COLOUR);
     /// Id on an entering permanent holding the index of the word its
     /// controller chose for it (CR 614.1c, 614.12b, 607.2f); the abilities
     /// anchored to a word read it (CR 607.2m). CORE-3's.
-    pub const CHOSEN_WORD: u16 = 0x7F48;
+    pub const CHOSEN_WORD: u16 = gx_prog::chosen::link(gx_prog::chosen::kind::WORD);
     /// Id on an entering permanent holding the index of the size its
     /// controller chose for it as it entered (0 first; CR 208.2b, 614.12a);
     /// `gx_view::chars` reads it as the permanent's base power and toughness.
-    pub const CHOSEN_SIZE: u16 = 0x7F49;
+    pub const CHOSEN_SIZE: u16 = gx_prog::chosen::link(gx_prog::chosen::kind::SIZE);
     /// Id on an ability on the stack made while a copy effect had unlinked its
     /// source's entry choice (CR 607.5a): no choice was made for it, whatever
     /// its source is or where it is as it resolves (CR 113.7a). `value` is 1.

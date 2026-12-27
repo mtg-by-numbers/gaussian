@@ -11,6 +11,7 @@ pub mod again;
 pub mod card;
 pub mod casting;
 pub mod cda;
+pub mod chosen;
 pub mod combat;
 pub mod copy;
 pub mod costmod;
