@@ -38,7 +38,7 @@
 
 use super::exceptions::Exceptions;
 use gx_prog::enter::{Grant, grant_flags};
-use gx_prog::filter::ObjectSubtypes;
+use gx_prog::filter::{FilterCx, ObjectSubtypes, test};
 use gx_prog::spell::tally;
 use gx_state::event::{EmitStore, Event};
 use gx_state::store::d01_store_identity_zones::Slot;
@@ -206,6 +206,42 @@ fn matches_entering(e: &Entering, prog: &dyn Program, gr: &Grant, subtype: u16) 
         && (subtype == 0
             || e.subtypes.contains(&subtype)
             || (subtype != 0 && e.changeling && prog.is_creature_subtype(subtype)))
+}
+
+/// Whether the object `me` that enters as `ent` passes filter row `k` of the granter in slot
+/// `granter` as it would exist on the battlefield (CR 614.1c, 614.12).
+#[cold]
+#[inline(never)]
+fn passes_row<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    ch: &View<'_>,
+    (ent, me): (&Entering, u32),
+    (granter, k): (u16, u16),
+) -> bool {
+    let si = usize::from(granter);
+    let (Some(e), Some(source)) = (chars::get(ch, si), crate::chosen::obj_of(g, si)) else {
+        return false;
+    };
+    let card = copy_val::card(e.copy);
+    let face = chars::printed_face(prog, card, copy_val::face(e.copy));
+    let Some(f) = prog.repl_filter(card, face, k) else {
+        return false;
+    };
+    // Engine point (CR 614.1c): the row is not tested, so every object gets the counters.
+    if gx_state::mutant::on("entry-grant-row-ignored") {
+        return true;
+    }
+    let fx = FilterCx {
+        controller: e.controller(),
+        source,
+        ..FilterCx::default()
+    };
+    test(
+        f,
+        &chars::candidate(prog, &ent.entry(prog), me, f, None),
+        &fx,
+    )
 }
 
 /// What the object slot `si` enters as for `ZoneMove` `ev` (CR 614.12):
@@ -587,15 +623,13 @@ pub(super) fn counters<G: EmitStore + ?Sized>(
     d: &G::Derived,
     granters: &mut Granters<'_>,
     prog: &dyn Program,
-    (ent, ahead): (&Entering, bool),
+    (ent, me, ahead): (&Entering, u32, bool),
     mut out: Counters,
 ) -> Result<(Counters, Asked), ReplError>
 where
     G::Derived: Buffer,
 {
-    let r = g.regions();
     let ch = d.view();
-    let bf = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
     let mut asked = Asked {
         held: ahead,
         ..Asked::default()
@@ -603,9 +637,9 @@ where
     for gi in 0..granters.n {
         let Some(&Granter {
             ctl,
+            slot,
             chosen,
             grants,
-            ..
         }) = granters.list.get(gi)
         else {
             continue;
@@ -628,7 +662,11 @@ where
             } else {
                 gr.subtype
             };
-            if !matches_entering(ent, prog, gr, subtype) {
+            let reached = match gr.row() {
+                Some(k) => passes_row(g, prog, &ch, (ent, me), (slot, k)),
+                None => matches_entering(ent, prog, gr, subtype),
+            };
+            if !reached {
                 continue;
             }
             if gr.flags & grant_flags::NONTOKEN != 0 && ent.token {
@@ -638,6 +676,8 @@ where
                 continue;
             }
             let amount = if gr.per() {
+                let r = g.regions();
+                let bf = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
                 let c = match granters.per.get_mut(gi).and_then(|cells| cells.get_mut(k)) {
                     Some(cell) => {
                         *cell.get_or_insert_with(|| count_per(bf, r.slots, &ch, prog, ctl, gr))

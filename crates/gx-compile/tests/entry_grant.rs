@@ -190,7 +190,7 @@ fn unsupported_grants_and_over_cap_refuse() {
         "engine:entry grant"
     );
 
-    // Extra atom (`Filter::Token`) refuses `engine:entry grant`.
+    // Extra atom (`Filter::Token`) refuses `engine:entry grant filter`.
     let extra_atom = IrGrant {
         who: Filter::AllOf(vec![
             Filter::Type(CardType::Creature),
@@ -202,7 +202,7 @@ fn unsupported_grants_and_over_cap_refuse() {
     };
     assert_eq!(
         compile_one(extra_atom, &st).unwrap_err(),
-        "engine:entry grant"
+        "engine:entry grant filter"
     );
 
     // More than two grants on one face refuses `engine:entry grants`.

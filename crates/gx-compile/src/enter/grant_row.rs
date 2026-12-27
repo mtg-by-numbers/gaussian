@@ -4,21 +4,27 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{counter_id, grant_filter};
+use super::{Who, counter_id, grant_filter};
 use crate::filter::{Refusal, Subtypes};
+use crate::replace::ProgFilters;
 use gx_ir::arith::Expr;
 use gx_ir::enter::Grant as IrGrant;
-use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::flow::Cond as C;
 use gx_ir::value::{Cmp, Value};
 use gx_prog::enter::{Grant, grant_flags};
 
 /// Compiles one IR [`IrGrant`] into a program [`Grant`] (CR 614.1c, 614.12).
-pub(super) fn compile_grant(g: &IrGrant, st: &Subtypes) -> Result<Grant, Refusal> {
-    let who = grant_filter(&g.who, false, st)?;
-    if who.other {
-        return Err("engine:entry grant".into());
-    }
+pub(super) fn compile_grant(
+    g: &IrGrant,
+    st: &Subtypes,
+    filters: &mut Vec<gx_prog::filter::Filter>,
+) -> Result<Grant, Refusal> {
+    let who = match grant_filter(&g.who, false, st) {
+        Ok(who) if !who.other => who,
+        Ok(_) => return Err("engine:entry grant".into()),
+        Err(_) => filter_row(&g.who, st, filters)?,
+    };
     let counter = counter_id(g.counter)?;
     let mut own = 0u8;
     let (n, per_types, per_subtype) = match &g.amount {
@@ -98,6 +104,58 @@ pub(super) fn compile_grant(g: &IrGrant, st: &Subtypes) -> Result<Grant, Refusal
                 0
             },
     })
+}
+
+/// What a type and a subtype can't say, as a filter row of the face (CR 614.1c, 614.12): the
+/// objects its controller will control only, and no choice its granter made (CR 607.2).
+fn filter_row(
+    f: &Filter,
+    st: &Subtypes,
+    filters: &mut Vec<gx_prog::filter::Filter>,
+) -> Result<Who, Refusal> {
+    let yours = matches!(f, Filter::AllOf(all) if all.contains(&Filter::Controller(Relation::You)));
+    if !yours {
+        return Err("engine:entry grant".into());
+    }
+    if !as_it_enters(f) {
+        return Err("engine:entry grant filter".into());
+    }
+    let code = ProgFilters::new(st, filters).code(f)?;
+    if filters
+        .last()
+        .is_none_or(gx_prog::filter::Filter::reads_chosen)
+    {
+        return Err("engine:entry grant chosen".into());
+    }
+    Ok(Who {
+        types_any: 0,
+        subtype: code,
+        chosen: false,
+        nontoken: false,
+        other: false,
+    })
+}
+
+/// Whether every part of `f` is one the engine reads for an object that is still to enter: its
+/// characteristics and who will control it (CR 614.12). How it was cast, whether it is a token and
+/// whether it is face down are no parts of that reading, so they refuse.
+fn as_it_enters(f: &Filter) -> bool {
+    match f {
+        Filter::AllOf(all) | Filter::AnyOf(all) => all.iter().all(as_it_enters),
+        Filter::Not(f) => as_it_enters(f),
+        Filter::Type(_)
+        | Filter::Subtype(_)
+        | Filter::Supertype(_)
+        | Filter::Colour(_)
+        | Filter::Colourless
+        | Filter::Multicoloured
+        // A choice its granter made refuses by its own name in `filter_row`.
+        | Filter::ChosenColour
+        | Filter::Controller(Relation::You)
+        | Filter::SameObject(ObjRef::Source)
+        | Filter::Compare(Prop::ManaValue, _, Value::Fixed(_)) => true,
+        _ => false,
+    }
 }
 
 /// The tally a grant reads: the creatures that died under the controller's

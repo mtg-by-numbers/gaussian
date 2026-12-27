@@ -218,6 +218,17 @@ fn copy_row(c: &gx_ir::enter::CopyEntry, st: &Subtypes, rows: &mut Rows) -> Resu
 
 /// Compiles the entry `e` into `rows`.
 pub fn row(e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
+    row_with_filters(e, st, rows, &mut Vec::new())
+}
+
+/// [`row`], with the face's replacement filter rows, which an entry grant may name
+/// (`Grant::row`, CR 614.1c).
+pub fn row_with_filters(
+    e: &Entry,
+    st: &Subtypes,
+    rows: &mut Rows,
+    filters: &mut Vec<gx_prog::filter::Filter>,
+) -> Result<(), Refusal> {
     rows.tapped |= e.tapped;
     // CR 732.1, 614.1c: it names the designation as it enters, when neither.
     match e.neither_becomes {
@@ -307,7 +318,7 @@ pub fn row(e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         if rows.grants.len() >= MAX_GRANTS {
             return Err("engine:entry grants".into());
         }
-        rows.grants.push(compile_grant(g, st)?);
+        rows.grants.push(compile_grant(g, st, filters)?);
     }
     Ok(())
 }

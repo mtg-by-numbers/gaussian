@@ -71,7 +71,7 @@ use gx_ir::ability::Ability;
 use gx_ir::arith::{Expr, History};
 use gx_ir::effect::Counter;
 use gx_ir::enter::{Choose, CopyEntry, Entry, Grant};
-use gx_ir::filter::{Colour, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::filter::{Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::Cmp;
 use gx_ir::value::Value as Num;
@@ -117,10 +117,13 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
         Some("SourceEntering") if enters_prepared(x) => Some(Ok(Ability::EntersPrepared)),
         Some("SourceEntering") => Some(entry(x).map(|e| Ability::Enter(Box::new(e)))),
         Some("Battlefield") => {
-            let (objects, add) = grant_parts(x)?;
-            Some(grant(objects, add).map(|g| {
+            let grants = match grant_parts(x) {
+                Some((objects, add)) => grant(objects, add).map(|g| vec![g]),
+                None => grants_by_kind(x)?,
+            };
+            Some(grants.map(|grants| {
                 Ability::Enter(Box::new(Entry {
-                    grants: vec![g],
+                    grants,
                     ..Entry::default()
                 }))
             }))
@@ -154,6 +157,59 @@ fn grant_parts(x: &Value) -> Option<(&Value, &Value)> {
     }
     let add = args(op).get("change")?.get("AddCounters")?;
     Some((objects, add))
+}
+
+/// "... enters with one counter on it if [test]. Otherwise, it enters with three" (CR 614.1c,
+/// 614.12): a body of `If`s that each test the entering object and add counters is one grant for
+/// each, over the objects that pass its test too. `None` for any other body.
+fn grants_by_kind(x: &Value) -> Option<Result<Vec<Grant>, Refusal>> {
+    let ev = x.get("event");
+    if own_entering(ev) {
+        return None;
+    }
+    let objects = ev?.get("Enter")?.get("objects")?;
+    let parts = x.get("body")?.get("instructions")?.arr()?;
+    let mut grants = Vec::with_capacity(parts.len());
+    for i in parts {
+        let a = args(i);
+        let empty = |b: &Value| {
+            b.get("instructions")
+                .and_then(Value::arr)
+                .is_none_or(<[_]>::is_empty)
+        };
+        let test = a.get("condition")?;
+        let on_it = kind(args(test).get("object")?) == Some("EventSubject");
+        if kind(i) != Some("If")
+            || kind(test) != Some("ObjectMatches")
+            || !on_it
+            || !a.get("otherwise").is_none_or(empty)
+        {
+            return None;
+        }
+        let [one] = a.get("then")?.get("instructions")?.arr()? else {
+            return None;
+        };
+        let op = args(one).get("operation")?;
+        if kind(one) != Some("Effect") || kind(op) != Some("ModifyEvent") {
+            return None;
+        }
+        let add = args(op).get("change")?.get("AddCounters")?;
+        let that = match filter::filter(args(test).get("filter")?) {
+            Ok(f) => f,
+            Err(r) => return Some(Err(r)),
+        };
+        grants.push(grant(objects, add).map(|mut g| {
+            g.who = match g.who {
+                Filter::AllOf(mut all) => {
+                    all.push(that);
+                    Filter::AllOf(all)
+                }
+                who => Filter::AllOf(vec![who, that]),
+            };
+            g
+        }));
+    }
+    (!grants.is_empty()).then(|| grants.into_iter().collect())
 }
 
 /// Whether `v` is `Not(SameObject(target))`.

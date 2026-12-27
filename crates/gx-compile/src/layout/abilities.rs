@@ -358,7 +358,9 @@ pub(super) fn abilities<'a>(
             // CR 113.10, 614.1c: a granted riot, unleash or read ahead is an
             // entry grant of this face, not a layer part.
             Ability::Static(s) => static_row(s, st, row, granted)?,
-            Ability::Enter(x) => crate::enter::row(x, st, &mut row.enter)?,
+            Ability::Enter(x) => {
+                crate::enter::row_with_filters(x, st, &mut row.enter, &mut row.repl_filters)?;
+            }
             Ability::Anchored { word, ability } => anchored(*word, ability, st, row, &mut trig)?,
             Ability::CostMod(x) => crate::costred::row(x, st, &mut row.cost_mods)?,
             Ability::Casting(x) => {

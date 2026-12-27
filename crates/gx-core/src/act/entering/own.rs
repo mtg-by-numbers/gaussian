@@ -619,7 +619,7 @@ where
     // (CR 702.136b, 702.98a).
     let ahead = chapter::ahead(g, pcx.prog, rows.rows(), ev);
     let mut asked;
-    (*acc, asked) = grant::counters(&mut *g, &*d, gs, pcx.prog, (&ent, ahead), *acc)?;
+    (*acc, asked) = grant::counters(&mut *g, &*d, gs, pcx.prog, (&ent, ev.a, ahead), *acc)?;
     // Wrong engine (CR 702.98a): a grant of unleash to an object that has it
     // already is not asked (one mark per kind).
     if own_unleash && gx_state::mutant::on("granted-choice-asked-once") {

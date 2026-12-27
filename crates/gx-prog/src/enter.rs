@@ -386,7 +386,9 @@ pub struct Grant {
     /// Card-type mask the entering object's printed face must intersect (0: any).
     pub types_any: u16,
     /// Subtype id the entering object's printed face must have (0: any);
-    /// ignored when [`grant_flags::CHOSEN_TYPE`] is set.
+    /// ignored when [`grant_flags::CHOSEN_TYPE`] is set. With bit 15 it is no
+    /// subtype but the face's filter row the entering object passes as it would
+    /// exist on the battlefield ([`Self::row`]; `types_any` is 0 then).
     pub subtype: u16,
     /// Object counter kind id (`gx_view::sba_cand::counter`).
     pub counter: u8,
@@ -421,6 +423,12 @@ impl Grant {
     /// Whether the grant scales by a battlefield count (`per_types` or `per_subtype` non-zero).
     pub const fn per(&self) -> bool {
         self.flags & grant_flags::TALLY == 0 && (self.per_types != 0 || self.per_subtype != 0)
+    }
+
+    /// The filter row (`Program::repl_filter`) that says which objects it reaches, for what a
+    /// type and a subtype can't (CR 614.1c, 614.12).
+    pub const fn row(&self) -> Option<u16> {
+        crate::repl::program::row(self.subtype)
     }
 
     /// Whether its subtype is the granter's chosen creature type (CR 607.2),
