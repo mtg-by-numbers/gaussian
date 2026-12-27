@@ -36,11 +36,6 @@ const EXILE: u16 = 5;
 thread_local! {
     /// The link the face being compiled reads, set by [`face`].
     static FACE: Cell<Option<u8>> = const { Cell::new(None) };
-    /// Whether the face being compiled has an exile writer of its own (`LINK`),
-    /// set by [`face`]; distinguishes same-face linked exile from DFC back
-    /// faces whose Craft materials live on the front face (`gx-core` does not
-    /// link `CRAFT_EXILE`).
-    static FACE_WRITES: Cell<bool> = const { Cell::new(false) };
     /// The printed paragraph of the ability being compiled (CR 603.11), `0`
     /// when none is recorded: the paragraph's own link id, in place of the
     /// face's, for every link that ability reads or writes ([`mapped`]).
@@ -124,7 +119,6 @@ pub(super) fn mapped(n: u8) -> u8 {
 /// Holds the face's link until dropped, then restores the previous one.
 pub(crate) struct Face {
     link: Option<u8>,
-    writes: bool,
     /// Dropped with the guard: restores the partner name ([`partner`]).
     _partner: partner::Held,
 }
@@ -132,7 +126,6 @@ pub(crate) struct Face {
 impl Drop for Face {
     fn drop(&mut self) {
         FACE.set(self.link);
-        FACE_WRITES.set(self.writes);
     }
 }
 
@@ -141,67 +134,8 @@ impl Drop for Face {
 pub(crate) fn face(c: &Card) -> Face {
     Face {
         link: FACE.replace(card_link(c.abilities.iter())),
-        writes: FACE_WRITES.replace(has_exile_writer(c) && !returns_them(c)),
         _partner: partner::hold(c),
     }
-}
-
-/// Whether the face currently being compiled has its own exile writer (`LINK`)
-/// whose cards stay in exile.
-pub(super) fn face_writes() -> bool {
-    FACE_WRITES.get()
-}
-
-/// Whether `c` exiles "until this leaves": a reader that resolves after the
-/// source left would find the card gone and read 0, not its last known value
-/// (CR 608.2h), so such a face's linked fold is refused.
-fn returns_them(c: &Card) -> bool {
-    c.abilities.iter().any(|a| match a {
-        Ability::Spell(b)
-        | Ability::Activated { body: b, .. }
-        | Ability::Triggered { body: b, .. } => crate::walk::all(&b.effects)
-            .into_iter()
-            .any(|e| matches!(e, Effect::ReturnAfter { .. })),
-        _ => false,
-    })
-}
-
-/// Whether `c` has a same-face routine or casting cost that writes `LINK` for
-/// exiled cards (CR 607.2a, 607.2q).
-fn has_exile_writer(c: &Card) -> bool {
-    use gx_ir::casting::Casting;
-    c.abilities.iter().any(|a| match a {
-        Ability::Casting(x) => match &**x {
-            Casting::AdditionalCost(cost) => cost.parts.iter().any(|p| {
-                matches!(
-                    p,
-                    CostPart::Move {
-                        to: Destination::Exile,
-                        ..
-                    }
-                )
-            }),
-            _ => false,
-        },
-        Ability::Spell(b)
-        | Ability::Activated { body: b, .. }
-        | Ability::Triggered { body: b, .. } => crate::walk::all(&b.effects).into_iter().any(|e| {
-            matches!(e, Effect::Move(_, Destination::Exile))
-                || matches!(e, Effect::ChooseCards(x) if x.to == Some(Destination::Exile))
-                || matches!(
-                    e,
-                    Effect::Library(l) if matches!(
-                        **l,
-                        Library::ExileTop { .. }
-                            | Library::RevealUntilRest {
-                                rest: gx_ir::library::Rest::Exile,
-                                ..
-                            }
-                    )
-                )
-        }),
-        _ => false,
-    })
 }
 
 /// Refuses a `PAY_COST` payment that exiles beside a reader of "the exiled card"
@@ -259,7 +193,6 @@ fn card_link<'a>(abilities: impl Iterator<Item = &'a Ability>) -> Option<u8> {
                 },
                 _ => None,
             })
-            .or_else(|| super::targets::linked_reader(body))
     })
 }
 

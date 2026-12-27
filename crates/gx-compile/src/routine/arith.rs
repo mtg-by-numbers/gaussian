@@ -409,9 +409,6 @@ pub(super) fn fold(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
-    if let Some(link) = super::linked::reader(s) {
-        return linked_fold(name, p, super::linked::mapped(link), t);
-    }
     let zs = set_filter_owner(s)?;
     let owner_guard = zs
         .owner
@@ -471,36 +468,6 @@ pub(super) fn fold(
         *l = format!("JUMP_IF_NOT r{o}, #{end}");
     }
     patch_guards(&skips, next, t);
-    t.next = mark;
-    Ok(format!("r{acc}"))
-}
-
-/// `Sum` / `Most` of characteristic `p` over the cards in exile linked to the
-/// source under `link` (`LINKED_SET`, CR 607.2a).
-fn linked_fold(name: &str, p: Prop, link: u8, t: &mut Text<'_>) -> Result<String, Refusal> {
-    if !super::linked::face_writes() {
-        return Err("engine:linked fold without writer".into());
-    }
-    if t.found_live {
-        return Err("engine:linked set in a batch".into());
-    }
-    let set = super::sacrifice::free_set(t, "linked fold")?;
-    let acc = t.reg()?;
-    let mark = t.next;
-    let (o, v) = (t.reg()?, t.reg()?);
-    let code = prop_code(p);
-    let from = if name == "MIN" { ABOVE_ALL } else { 0 };
-    t.lines.push(format!("LOAD r{acc}, #{from}"));
-    t.lines.push(format!("LINKED_SET s{set}, #{link}"));
-    let head = t.pc();
-    t.lines.push(String::new());
-    t.lines.push(format!("GET r{v}, r{o}, #{code}"));
-    t.lines.push(format!("{name} r{acc}, r{acc}, r{v}"));
-    t.lines.push(format!("NEXT #{head}"));
-    let end = t.pc();
-    if let Some(l) = t.lines.get_mut(head) {
-        *l = format!("FOR_EACH_IN r{o}, s{set}, #{end}");
-    }
     t.next = mark;
     Ok(format!("r{acc}"))
 }

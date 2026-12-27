@@ -37,7 +37,6 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::filter::{number as operand, obj_ref, player_ref, player_set, set};
-use super::lanes::m1_t4::raw;
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::arith::{DistinctProp, Expr, Round};
@@ -326,10 +325,6 @@ fn object_property(a: &Value) -> Option<Expr> {
     {
         return Some(Expr::Sum(p, s));
     }
-    // CR 607.2a: a card in exile linked to the ability's source ("the exiled card").
-    if let Some(s) = linked_exiled_one(object) {
-        return Some(Expr::Sum(p, s));
-    }
     let o = match obj_ref(object).ok()? {
         // A paid object's leg carries only power, toughness or mana value.
         ObjRef::Paid(_) if p == Prop::ColorCount => return None,
@@ -359,50 +354,6 @@ fn object_property(a: &Value) -> Option<Expr> {
         | ObjRef::Returned(_) => return None,
     };
     Some(Expr::Of(p, o))
-}
-
-/// `Query { index: 0, objects: Zone { kind: Card, scope: Shared(Exile), filter: ExiledWith(Source) } }`
-/// lowered to the source's linked exile set (CR 607.2a).
-fn linked_exiled_one(v: &Value) -> Option<ObjSet> {
-    if raw(v, "kind")?.str() != Some("Query") {
-        return None;
-    }
-    let qa = raw(v, "args")?;
-    if raw(qa, "index")?.int() != Some(0) {
-        return None;
-    }
-    let z = raw(qa, "objects")?;
-    if raw(z, "kind")?.str() != Some("Zone") {
-        return None;
-    }
-    let za = raw(z, "args")?;
-    if raw(za, "kind")?.str() != Some("Card")
-        || raw(raw(za, "scope")?, "Shared")?.str() != Some("Exile")
-    {
-        return None;
-    }
-    let f = raw(za, "filter")?;
-    if raw(f, "kind")?.str() != Some("ExiledWith")
-        || raw(raw(f, "args")?, "kind")?.str() != Some("Source")
-    {
-        return None;
-    }
-    // Matched: credit exact leaf fields read (#3536).
-    let qa = args(v);
-    let _ = qa.get("index");
-    let z = qa.get("objects")?;
-    let _ = kind(z);
-    let za = args(z);
-    let _ = za.get("kind");
-    let _ = za.get("scope").and_then(|s| s.get("Shared"));
-    let f = za.get("filter")?;
-    let _ = kind(f);
-    let _ = kind(args(f));
-    Some(ObjSet::Zone {
-        zone: gx_ir::filter::Zone::Exile,
-        players: None,
-        filter: gx_ir::filter::Filter::ExiledWith { link: 0 },
-    })
 }
 
 /// `ManaSpent`: mana or distinct colours spent to cast `object` matching
