@@ -19,7 +19,7 @@ use gx_ir::filter::{Filter, ObjRef, Zone};
 pub const KINDS: &[&str] = &["EventSpec::AnyOf"];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "anyof/10";
+pub const VERSION: &str = "anyof/11";
 
 /// The abilities one printed ability `a` lowers to (a trigger on any of
 /// several events, CR 603.2; `super::ability::triggered` lowers the
@@ -162,6 +162,7 @@ fn split(x: &Value, alts: &[Value]) -> Result<Vec<Ability>, Refusal> {
         out.push(super::ability::ability(&one_event(x, ev))?);
     }
     disjointify_source(&mut out);
+    join_alike(&mut out);
     let events: Vec<&TriggerEvent> = out
         .iter()
         .filter_map(|a| match a {
@@ -175,6 +176,59 @@ fn split(x: &Value, alts: &[Value]) -> Result<Vec<Ability>, Refusal> {
         }
     }
     Ok(out)
+}
+
+/// Two alternatives that one occurrence could both match, alike in everything
+/// but what the event's object must be, become one ability over either filter,
+/// so that occurrence triggers it once (CR 603.2c). Two spell casts stay
+/// apart and refused: the release gives that shape to two printed abilities
+/// too, which one spell of both kinds triggers once each.
+fn join_alike(out: &mut Vec<Ability>) {
+    let mut i = 0;
+    while i < out.len() {
+        let mut j = i + 1;
+        while j < out.len() {
+            match out.get(i).zip(out.get(j)).and_then(|(a, b)| joined(a, b)) {
+                Some(one) => {
+                    if let Some(slot) = out.get_mut(i) {
+                        *slot = one;
+                    }
+                    out.remove(j);
+                }
+                None => j += 1,
+            }
+        }
+        i += 1;
+    }
+}
+
+/// The one ability `a` and `b` are when they overlap and differ only in the
+/// filter; `None` otherwise, or when a filter names the source itself.
+fn joined(a: &Ability, b: &Ability) -> Option<Ability> {
+    let (Ability::Triggered { event: x, .. }, Ability::Triggered { event: y, .. }) = (a, b) else {
+        return None;
+    };
+    if !overlap(x, y) {
+        return None;
+    }
+    let (mut one, mut other) = (a.clone(), b.clone());
+    let take = |a: &mut Ability, with: Filter| match a {
+        Ability::Triggered { event, .. } => {
+            // Damage sources are told apart, never joined.
+            let damage = matches!(event, TriggerEvent::Damage(_));
+            objects_mut(event)
+                .filter(|_| !damage)
+                .map(|f| std::mem::replace(f, with))
+        }
+        _ => None,
+    };
+    let f = take(&mut one, Filter::Any)?;
+    let g = take(&mut other, Filter::Any)?;
+    if one != other || is_source(&f) || is_source(&g) {
+        return None;
+    }
+    take(&mut one, Filter::AnyOf(vec![f, g]))?;
+    Some(one)
 }
 
 /// When one alternative is a pure `SameObject(Source)` non-batch event and
@@ -197,7 +251,11 @@ fn disjointify_source(out: &mut [Ability]) {
             continue;
         };
         let needs_sub = sources.iter().any(|s| same_non_batch_kind(s, event));
-        if !needs_sub {
+        // A damage row reads "what this is attached to" as written, and it
+        // is never the source (CR 301.5c).
+        let worn = Filter::SameObject(ObjRef::AttachedToSource);
+        let as_written = matches!(event, TriggerEvent::Damage(x) if x.sources == worn);
+        if !needs_sub || as_written {
             continue;
         }
         if let Some(f) = objects_mut(event)
@@ -222,7 +280,9 @@ fn is_pure_source_event(e: &TriggerEvent) -> bool {
         | T::Attacks(objects)
         | T::AttacksAlone(objects)
         | T::Blocks(objects)
-        | T::BecomesTapped(objects) => *objects == src,
+        | T::BecomesTapped(objects)
+        | T::Sacrifices { objects, .. } => *objects == src,
+        T::Damage(x) => x.sources == src,
         _ => false,
     }
 }
@@ -238,6 +298,13 @@ fn same_non_batch_kind(src_ev: &TriggerEvent, other: &TriggerEvent) -> bool {
                 from: of, to: ot, ..
             },
         ) => st == ot && (sf.is_none() || sf == of),
+        (T::Sacrifices { players: a, .. }, T::Sacrifices { players: b, .. }) => a == b,
+        // Alike but for the source, and one occurrence for each source.
+        (T::Damage(a), T::Damage(b)) => {
+            a.per != Per::Recipient
+                && (&a.recipients, a.combat_only, a.subject, a.per)
+                    == (&b.recipients, b.combat_only, b.subject, b.per)
+        }
         (T::Leaves(_), T::Leaves(_))
         | (T::Attacks(_), T::Attacks(_))
         | (T::AttacksAlone(_), T::AttacksAlone(_))
@@ -255,7 +322,9 @@ fn objects_mut(e: &mut TriggerEvent) -> Option<&mut Filter> {
         | T::Attacks(objects)
         | T::AttacksAlone(objects)
         | T::Blocks(objects)
-        | T::BecomesTapped(objects) => Some(objects),
+        | T::BecomesTapped(objects)
+        | T::Sacrifices { objects, .. } => Some(objects),
+        T::Damage(x) => Some(&mut x.sources),
         _ => None,
     }
 }
@@ -421,6 +490,37 @@ fn objects(e: &TriggerEvent) -> Option<&Filter> {
     }
 }
 
+/// The one object each occurrence of `e` is about, where [`objects`] has none
+/// or the pair "this" and "what this is attached to" may be told apart.
+fn one_object(e: &TriggerEvent) -> Option<&Filter> {
+    use TriggerEvent as T;
+    match e {
+        T::Sacrifices { objects, .. } => Some(objects),
+        // Damage grouped by recipient is one occurrence of several sources.
+        T::Damage(x) if x.per != Per::Recipient => Some(&x.sources),
+        T::Damage(_) => None,
+        T::OnceEachTurn(inner) => one_object(inner),
+        other => objects(other),
+    }
+}
+
+/// Whether no object passes both `f` and `g` by what they say of the source and
+/// of what it is attached to (CR 301.5c, 303.4d: never itself).
+fn never_one(f: &Filter, g: &Filter) -> bool {
+    let is = |f: &Filter, r: ObjRef| requires(f, &Filter::SameObject(r));
+    let not = |f: &Filter, r: ObjRef| requires(f, &Filter::Not(Box::new(Filter::SameObject(r))));
+    let apart = |f: &Filter, g: &Filter| {
+        is(f, ObjRef::Source) && (not(g, ObjRef::Source) || is(g, ObjRef::AttachedToSource))
+            || is(f, ObjRef::AttachedToSource) && not(g, ObjRef::AttachedToSource)
+    };
+    apart(f, g) || apart(g, f)
+}
+
+/// Whether `f` is `x` or a conjunction that holds it.
+fn requires(f: &Filter, x: &Filter) -> bool {
+    f == x || matches!(f, Filter::AllOf(v) if v.iter().any(|m| requires(m, x)))
+}
+
 fn is_source(f: &Filter) -> bool {
     match f {
         Filter::SameObject(ObjRef::Source) => true,
@@ -433,6 +533,8 @@ fn not_source(f: &Filter) -> bool {
     match f {
         Filter::Not(b) => matches!(**b, Filter::SameObject(ObjRef::Source)),
         Filter::AllOf(v) => v.iter().any(not_source),
+        // A joined pair excludes it when each side does.
+        Filter::AnyOf(v) => !v.is_empty() && v.iter().all(not_source),
         _ => false,
     }
 }
@@ -441,6 +543,16 @@ fn not_source(f: &Filter) -> bool {
 /// the same class of engine event and are not provably disjoint, by
 /// destination zone or by "this" against "another".
 pub fn overlap(a: &TriggerEvent, b: &TriggerEvent) -> bool {
+    // One batch may hold both objects, so only a single occurrence's object
+    // tells two alternatives apart by the rules below.
+    let single = !matches!(a, TriggerEvent::Batch(_)) && !matches!(b, TriggerEvent::Batch(_));
+    if single
+        && let (Some(f), Some(g)) = (one_object(a), one_object(b))
+        && class(a) == class(b)
+        && never_one(f, g)
+    {
+        return false;
+    }
     let a = match a {
         TriggerEvent::Batch(inner) => inner.as_ref(),
         other => other,
