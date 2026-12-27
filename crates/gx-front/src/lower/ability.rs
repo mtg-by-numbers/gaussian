@@ -458,6 +458,9 @@ pub(crate) fn instructions_at(ins: &[Value], offset: usize) -> Result<Vec<Effect
         if kind(inst) == Some("Effect") {
             let a = args(inst);
             let op = field(a, "operation");
+            if ins[..i].iter().any(|b| may_have_put(b, op, false)) {
+                return Err(shape("move after a choice to put"));
+            }
             if kind(op) == Some("BindValue") {
                 out.push(super::arith::bind_value(a)?);
             } else if kind(op) == Some("FightEach") {
@@ -481,6 +484,26 @@ pub(crate) fn instructions_at(ins: &[Value], offset: usize) -> Result<Vec<Effect
         i += 1;
     }
     Ok(out)
+}
+
+/// Whether `v` lets a player put the one object that `op` moves onto the battlefield (CR 608.2c, 608.2d). No
+/// text takes it away again whatever they chose: the data left out its "if you don't". `may`: under the choice.
+fn may_have_put(v: &Value, op: &Value, may: bool) -> bool {
+    let objects = |op| field(args(op), "objects");
+    if kind(op) != Some("Move") || kind(objects(op)) != Some("One") {
+        return false;
+    }
+    let may = may || kind(v) == Some("Optional");
+    let put = field(args(v), "operation");
+    let there = field(args(put), "destination").get("Battlefield").is_some();
+    if may && there && kind(put) == Some("Move") && objects(put) == objects(op) {
+        return true;
+    }
+    match v {
+        Value::Arr(xs) => xs.iter().any(|x| may_have_put(x, op, may)),
+        Value::Obj(kv) => kv.iter().any(|(_, x)| may_have_put(x, op, may)),
+        _ => false,
+    }
 }
 
 /// The first lane that takes the instructions from `ins[i]`: a hand discard, a

@@ -42,6 +42,10 @@ const LEAVES_TO_LIBRARY: &str = r#"{"abilities":[{"args":{"kind":"Menace"},"kind
 /// end of turn. Sacrifice it at the beginning of the next end step."
 const REVEAL_THEN_PUT: &str = r#"{"abilities":[{"args":{"announcement":{"modes":null,"targets":[]},"body":{"instructions":[{"args":{"operation":{"args":{"objects":{"args":{"count":{"args":1,"kind":"Constant"},"from":"Top","objects":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Library"}}},"kind":"Zone"}},"kind":"Take"}},"kind":"Reveal"},"result":0},"kind":"Effect"},{"args":{"condition":{"args":{"left":{"args":{"args":{"filter":{"args":"Creature","kind":"CardType"},"objects":{"args":0,"kind":"Observed"}},"kind":"Matching"},"kind":"CountObjects"},"test":{"args":{"comparison":"GreaterOrEqual","value":{"args":1,"kind":"Constant"}},"kind":"Compare"}},"kind":"Compare"},"otherwise":{"instructions":[]},"then":{"instructions":[{"args":{"operation":{"args":{"destination":{"Battlefield":{"arrival":{"controller":null,"counters":[],"states":[],"tapped":false},"controller":{"Player":{"kind":"AbilityController"}}}},"objects":{"args":0,"kind":"Observed"},"qualifiers":[]},"kind":"Move"},"result":1},"kind":"Effect"},{"args":{"operation":{"args":{"affected":{"Objects":{"args":{"args":{"index":0,"phase":"After","result":1},"kind":"Result"},"kind":"One"}},"changes":[{"args":{"kind":"Haste"},"kind":"GrantKeyword"}],"duration":"EndOfTurn","evaluation":"Snapshot","source":{"kind":"Source"}},"kind":"CreateContinuousEffect"},"result":4294967295},"kind":"Effect"},{"args":{"operation":{"args":{"body":{"instructions":[{"args":{"operation":{"args":{"choose":null,"objects":{"args":{"args":{"index":0,"phase":"After","result":1},"kind":"Result"},"kind":"One"},"players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"Sacrifice"},"result":4294967294},"kind":"Effect"}]},"event":{"Turn":{"players":{"kind":"All"},"point":"EndStepBegins"}},"expires":null,"intervening_if":null,"start":"Immediately"},"kind":"CreateDelayedTrigger"},"result":4294967293},"kind":"Effect"}]}},"kind":"If"}]},"event":{"Turn":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"point":"UpkeepBegins"}},"intervening_if":null,"limits":{"per_turn":null,"total":null}},"kind":"Triggered"}],"characteristics":{"card_types":["Enchantment"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{"Generic":4},{"Color":"Red"},{"Color":"Green"}],"power_toughness":null,"subtypes":[],"supertypes":[]}}"#;
 
+/// add60aad: "You may put it onto the battlefield. If you don't, put it into your hand." without the
+/// "if you don't", as the data has it.
+const PUT_OR_HAND: &str = r#"{"abilities":[{"args":{"announcement":{"modes":null,"targets":[{"chooser":null,"constraints":[],"count":{"Exactly":{"args":1,"kind":"Constant"}},"distribute":null,"filter":{"args":[{"args":"Creature","kind":"CardType"},{"args":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Graveyard"}},"kind":"InZone"}],"kind":"AllOf"},"kind":{"Object":{"kind":"Card","zones":["Graveyard"]}},"players":null,"slot":0}]},"body":{"instructions":[{"args":{"body":{"instructions":[{"args":{"operation":{"args":{"destination":{"Battlefield":{"arrival":{"controller":null,"counters":[],"states":[],"tapped":false},"controller":{"Player":{"kind":"AbilityController"}}}},"objects":{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"One"},"qualifiers":[]},"kind":"Move"},"result":4294967295},"kind":"Effect"}]},"decider":{"kind":"AbilityController"}},"kind":"Optional"},{"args":{"operation":{"args":{"destination":{"OwnersHand":{"counters":[],"states":[]}},"objects":{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"One"},"qualifiers":[]},"kind":"Move"},"result":4294967294},"kind":"Effect"}]}},"kind":"Spell"}],"characteristics":{"card_types":["Instant"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{"Generic":1},{"Color":"Green"},{"Color":"White"}],"power_toughness":null,"subtypes":[],"supertypes":[]}}"#;
+
 fn face_rec(card: &str) -> FaceRec {
     FaceRec {
         oracle_id: "00000000-0000-0000-0000-000000000000".into(),
@@ -547,4 +551,14 @@ fn a_read_of_a_move_that_was_not_the_put_refuses() {
     );
     let Some(r) = refused(&card) else { return };
     assert!(r.iter().any(|x| x.contains("delayed return")), "{r:?}");
+}
+
+/// CR 608.2c, 608.2d: a card that a player may put onto the battlefield is not taken off it again
+/// whatever they chose. The data lost an "if you don't", so the card refuses by name.
+#[test]
+fn a_move_after_a_choice_to_put_refuses() {
+    let Some(why) = refused(PUT_OR_HAND) else {
+        return;
+    };
+    assert_eq!(why, ["shape:move after a choice to put"]);
 }
