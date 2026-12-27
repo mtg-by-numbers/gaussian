@@ -7,7 +7,7 @@
 //! | `ObjectRef::EventSubject`, while the body of a single-object trigger is lowered ([`evsubj::in_body`]) | `ObjRef::EventSubject` | 603.2, 608.2h |
 //! | `ObjectRef::EventSubject` anywhere else | `None`: the shared lowering's refusal | |
 //!
-//! | an intervening "if" about the event's object, `ObjectMatches(EventSubject, f)`, on an enters, a turned-face-up or a leaves-the-battlefield trigger ([`moment`]) | `f` conjoined onto the event's `objects` (tested when the event occurs), and the body wrapped in an `If` that tests the object again on resolution ([`retest`], [`left_retest`]) | 603.4, 603.10a, 608.2h, 208.1 |
+//! | an intervening "if" about the event's object, `ObjectMatches(EventSubject, f)`, on an enters, a turned-face-up, an attacks or a leaves-the-battlefield trigger ([`moment`]) | `f` conjoined onto the event's `objects` (tested when the event occurs), and the body wrapped in an `If` that tests the object again on resolution ([`retest`], [`left_retest`]) | 603.4, 603.10a, 608.2h, 208.1 |
 //!
 //! The compiler reads the reference as the one member of the trigger's event
 //! group (`routine::evmember`): a live member now, a member that left as it
@@ -63,7 +63,7 @@ fn moment(ev: &Value) -> Option<Moment> {
         "ZoneChange" if is("to", "Battlefield") => Some(Moment::Here),
         "ZoneChange" if is("from", "Battlefield") => Some(Moment::Left),
         "Player" if is("event", "EntersUnderControl") => Some(Moment::Here),
-        "Object" if is("event", "TurnsFaceUp") => Some(Moment::Here),
+        "Object" if is("event", "TurnsFaceUp") || is("event", "Attacks") => Some(Moment::Here),
         "AnyOf" => {
             let all = a.arr()?.iter().map(moment).collect::<Option<Vec<_>>>()?;
             all.first().copied()
@@ -109,7 +109,7 @@ fn objects_of(event: &mut TriggerEvent) -> Option<&mut Filter> {
     match event {
         TriggerEvent::OnceEachTurn(e) => objects_of(e),
         TriggerEvent::ZoneChange { objects, .. } => Some(objects),
-        TriggerEvent::TurnedFaceUp(objects) => Some(objects),
+        TriggerEvent::TurnedFaceUp(objects) | TriggerEvent::Attacks(objects) => Some(objects),
         _ => None,
     }
 }

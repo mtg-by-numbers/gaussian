@@ -766,6 +766,25 @@ pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
             let (player, n) = super::library::top(v)?;
             Ok(ObjSet::Top(Box::new(Top { player, n })))
         }
+        // "Other than it": a zone's objects without one named object.
+        Some("Difference") => {
+            let out = a.get("excluding").filter(|x| kind(x) == Some("One"));
+            let Some(o) = out.map(|x| obj_ref(args(x))).transpose()? else {
+                return refuse("ObjectSet", v);
+            };
+            match set(a.get("objects").unwrap_or(&Value::Null))? {
+                ObjSet::Zone {
+                    zone,
+                    players,
+                    filter,
+                } => Ok(ObjSet::Zone {
+                    zone,
+                    players,
+                    filter: and(filter, Filter::Not(Box::new(Filter::SameObject(o)))),
+                }),
+                _ => refuse("ObjectSet", v),
+            }
+        }
         Some("Matching") => matching_zone(v, a),
         Some("EventGroup") => Ok(ObjSet::EventGroup),
         // CR 510.2, 608.2c: the sources of a damage trigger's recipient group.

@@ -383,6 +383,7 @@ pub const LOWERED: &[&str] = &[
     "ObjectSet::Take",
     "SequenceEnd::Top",
     "ObjectFilter::HasAttached",
+    "ObjectSet::Difference",
 ];
 
 /// Prefixes of kinds that are always table entries (excluding `::Custom`
