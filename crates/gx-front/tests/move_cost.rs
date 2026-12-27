@@ -58,8 +58,8 @@ fn a_return_to_hand_lowers() {
 }
 
 #[test]
-fn an_exile_lowers_and_a_null_choice_is_one() {
-    let p = part(EXILE, "null", ARTIFACTS).expect("lowers");
+fn an_exile_lowers() {
+    let p = part(EXILE, ONE, ARTIFACTS).expect("lowers");
     assert!(matches!(
         p,
         CostPart::Move {
@@ -68,6 +68,16 @@ fn an_exile_lowers_and_a_null_choice_is_one() {
             ..
         }
     ));
+}
+
+/// CR 118.3: with no number chosen the cost moves every object of the set, which a part of one
+/// number does not say.
+#[test]
+fn a_whole_set_is_no_move_of_one() {
+    assert_eq!(
+        part(EXILE, "null", ARTIFACTS).unwrap_err(),
+        "shape:cost move all"
+    );
 }
 
 /// A cost that moves the ability's own source: no choice, one object, and the
