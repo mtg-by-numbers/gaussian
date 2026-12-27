@@ -37,11 +37,30 @@ fn mv(a: &Value) -> Result<CostPart, Refusal> {
     let [sel] = field(a, "selections").arr().unwrap_or(&[]) else {
         return Err(shape("cost move selections"));
     };
+    let (objects, choose) = (field(sel, "objects"), field(sel, "choose"));
+    // CR 118.3: with no number chosen the cost moves every object of the set. A cost part
+    // holds one number, so only a set that is one object is read.
+    if choose.is_null() && !one_object(objects) {
+        return Err(shape("cost move all"));
+    }
     Ok(CostPart::Move {
-        set: filter::set(field(sel, "objects"))?,
-        count: count(field(sel, "choose"))?,
+        set: filter::set(objects)?,
+        count: count(choose)?,
         to: destination(field(a, "destination"))?,
     })
+}
+
+/// Whether `set` is one object by its form: a reference to one, or one card taken off a
+/// zone's top.
+fn one_object(set: &Value) -> bool {
+    match kind(set) {
+        Some("One") => true,
+        Some("Take") => {
+            let n = field(args(set), "count");
+            kind(n) == Some("Constant") && args(n).int() == Some(1)
+        }
+        _ => false,
+    }
 }
 
 /// The number of objects: one when nothing is chosen, else an exact constant
