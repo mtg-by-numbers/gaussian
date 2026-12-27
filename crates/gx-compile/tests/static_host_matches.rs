@@ -10,7 +10,8 @@ use gx_compile::filter::Subtypes;
 use gx_compile::statics::{StaticRow, cond, row};
 use gx_ir::cda::{Cda, CdaChange};
 use gx_ir::change::{Amount, Change};
-use gx_ir::filter::{CardType, Colour, Filter, Prop};
+use gx_ir::arith::History;
+use gx_ir::filter::{CardType, Colour, ColourAmong, Filter, PlayerRef, PlayerSet, Prop};
 use gx_ir::statics::{Scope, StaticAbility, StaticCond};
 use gx_ir::value::{Cmp, Value};
 use gx_prog::op::spec::chars_field as cf;
@@ -81,4 +82,44 @@ fn a_host_history_test_compiles_with_its_filter() {
     let r = compile(pump(), Filter::WasDealtDamageThisTurn).expect("compiles");
     assert_eq!(r.cond, cond::HOST_MATCHES);
     assert!(r.cond_filter.expect("the filter rides on the row").reads_turn_history());
+}
+
+/// CR 105.2, 611.3a: the walk does not count the colours of all permanents, so a test against the
+/// most common one refuses, negated or inside a list too, instead of never holding.
+#[test]
+fn a_host_test_against_the_most_common_colour_refuses() {
+    let shared = || Filter::SharesColourAmong(ColourAmong::MostCommonPermanents);
+    for f in [
+        shared(),
+        Filter::Not(Box::new(shared())),
+        Filter::AllOf(vec![Filter::Type(CardType::Creature), shared()]),
+    ] {
+        assert_eq!(
+            compile(pump(), f).err().as_deref(),
+            Some("engine:static host matches common colour")
+        );
+    }
+}
+
+/// CR 800.4i: what an opponent who left did this turn still counts, and the walk asks only the
+/// players still in the game, so "an opponent was dealt damage this turn" refuses. What a player
+/// has now stays.
+#[test]
+fn a_turn_history_of_some_opponent_refuses() {
+    let some = |c| {
+        let s = StaticAbility {
+            scope: Scope::This,
+            changes: vec![pump()],
+            cond: Some(StaticCond::Not(Box::new(StaticCond::SomePlayer(
+                PlayerSet::Opponents(PlayerRef::You),
+                Box::new(c),
+            )))),
+        };
+        row(&s, &Subtypes::default(), &mut Vec::new())
+    };
+    assert_eq!(
+        some(StaticCond::TurnHistory(History::DamageTaken, 1)).err().as_deref(),
+        Some("engine:static tree player history")
+    );
+    assert!(some(StaticCond::LifeAtLeast(10)).is_ok());
 }

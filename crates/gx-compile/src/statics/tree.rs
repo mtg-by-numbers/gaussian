@@ -148,6 +148,14 @@ impl Builder<'_> {
                     PlayerSet::All => Group::Everyone,
                     _ => return Err("engine:static tree players".to_owned()),
                 };
+                // CR 800.4i: what a player did this turn stands after they left the game, and the
+                // walk asks only the players who are still in it.
+                let did = |c: &StaticCond| {
+                    matches!(c, StaticCond::TurnHistory(..) | StaticCond::Watched(..))
+                };
+                if any_leaf(x, &did) {
+                    return Err("engine:static tree player history".to_owned());
+                }
                 self.nodes.push(Node::SomePlayer(group));
                 self.push(x, true)
             }
