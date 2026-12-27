@@ -103,8 +103,9 @@ impl super::Filter {
     pub fn reads_targets_of_stack(&self) -> bool {
         self.reads_defender()
             && (self.atoms.iter().take(self.atoms_n.into())).any(|a| {
+                use super::atom::stack_fact::{SOURCE, WARPED};
                 a.kind == super::atom::STACK_FACT
-                    && a.value != i16::from(super::atom::stack_fact::SOURCE)
+                    && ![SOURCE, WARPED].map(i16::from).contains(&a.value)
             })
     }
 

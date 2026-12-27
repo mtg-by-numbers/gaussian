@@ -3,13 +3,15 @@
 //! `CAST_FROM_YARD`, `FREERUNNING_DAMAGE`). Split out of `act/tally.rs`; a
 //! behaviour-identical move.
 
+use gx_prog::filter::atom;
 use gx_prog::subtype_kinds::ty::{CREATURE, INSTANT, SORCERY};
 use gx_state::event::EmitStore;
 use gx_state::store::ObjRef;
 use gx_view::chars;
 use gx_view::derive::{Buffer, Source};
 
-use super::{Pre, edge, watch_hits};
+use super::{Pre, edge, watch_hits_of};
+use crate::control::cast::origin::rider;
 
 /// CR 601.2i, 205.2a: counts a committed spell cast in its controller's
 /// filtered spell-cast tallies (`NONCREATURE_SPELLS_CAST` when the spell is not
@@ -58,9 +60,17 @@ pub(super) fn watch<G: EmitStore + Source>(
     let Some(e) = chars::get(&d.view(), si) else {
         return;
     };
-    let slot = g.regions().slots.get(si);
+    let slot = g.regions().slots.get(si).copied();
     let by = e.controller();
     let watches = prog.history_watches();
+    // CR 702.185a: which cost it was cast for, asked only by a watch that reads it.
+    let warp = gx_prog::casting::rider::WARP;
+    let warped = watches
+        .iter()
+        .any(|w| w.edge == edge::CAST && w.filter.reads_stack_fact(atom::stack_fact::WARPED))
+        && slot.is_some_and(|s| rider::paid(g, prog, &s, obj) == warp)
+        && !gx_state::mutant::on("cast-watch-misses-warp");
+    let facts = if warped { atom::stack_fact::WARPED } else { 0 };
     let mut count = |k: usize| {
         pre.watched(by, k);
     };
@@ -74,7 +84,8 @@ pub(super) fn watch<G: EmitStore + Source>(
     if gx_state::mutant::on("cast-watch-counts-nothing") {
         return;
     }
-    watch_hits(prog, watches, edge::CAST, (&e, obj, slot), by, count);
+    let of = (&e, obj, slot.as_ref(), facts);
+    watch_hits_of(prog, watches, edge::CAST, of, by, count);
 }
 
 /// CR 702.173a, 510.2: counts combat damage dealt to a player by `src` for

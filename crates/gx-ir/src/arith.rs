@@ -321,6 +321,9 @@ pub enum WatchEdge {
     /// graveyard from anywhere this turn"): counted for the graveyard's owner, as the card is
     /// there. A token is no card (CR 111.7).
     PutIntoGraveyard,
+    /// A permanent that left the battlefield (CR 603.6c), wherever it went: counted for its
+    /// controller, as it last existed there (CR 608.2h), a token included.
+    LeftBattlefield,
 }
 
 /// The property whose different values [`Expr::Distinct`] counts.

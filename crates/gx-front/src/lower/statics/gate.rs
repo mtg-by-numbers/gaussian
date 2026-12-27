@@ -129,7 +129,10 @@ pub(super) fn turn_history(left: &Value, n: u8) -> Option<Result<StaticCond, Ref
     }
     let tally = m1p_history::activation(left, Cmp::Ge, i32::from(n))?;
     Some(tally.and_then(|t| match t.who {
-        PlayerSet::One(PlayerRef::You) => Ok(StaticCond::TurnHistory(t.history, t.n)),
+        PlayerSet::One(PlayerRef::You) => Ok(match t.history {
+            m1p_history::Tally::Kept(h) => StaticCond::TurnHistory(h, t.n),
+            m1p_history::Tally::Watch(edge, f) => StaticCond::Watched(edge, f, t.n),
+        }),
         _ => Err(shape("static turn history players")),
     }))
 }

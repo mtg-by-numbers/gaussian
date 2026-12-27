@@ -278,6 +278,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::HasFamily(_)
         | Filter::DealtDamageToPlayer { .. }
         | Filter::CastFrom(_)
+        | Filter::Warped
         | Filter::ArrivedThisTurn(_) => {}
     }
 }

@@ -34,6 +34,7 @@ use gx_ir::keyword::Keyword;
 use gx_ir::rule::Rule;
 use gx_ir::statics::{Scope as IrScope, StaticAbility, StaticCond};
 use gx_prog::op::spec::chars_field as cf;
+use gx_prog::spell::tally::watch_local;
 
 mod conjunct;
 mod gate;
@@ -250,6 +251,9 @@ pub struct StaticRow {
     /// Whether this static works from its owner's graveyard instead of the
     /// battlefield (CR 113.6b, 604.2; [`crate::cycling::yard_static`]).
     pub yard: bool,
+    /// The watch a `TURN_HISTORY` condition counts, when it is no fixed tally: `arg` holds its
+    /// local id until the program's link lists it.
+    pub watch: Option<gx_prog::spell::tally::Watch>,
 }
 
 /// A face's static abilities, in printed order (`layout::Row::statics`).
@@ -540,6 +544,8 @@ fn cond_arg(
             let id = crate::routine::m1p::history::activation_tally(&own, h)?;
             (cond::TURN_HISTORY, (id, n))
         }
+        // CR 611.3a, 500.4: the controller's watch, listed beside the row (`cond_watch`).
+        Some(&StaticCond::Watched(_, _, n)) => (cond::TURN_HISTORY, (watch_local(0), n)),
         // CR 702.178a, 702.179e: controller has max speed (`speed >= 4`).
         Some(StaticCond::MaxSpeed) => {
             if crate::toggle::on("max-speed-static-gate-dropped") {
@@ -612,6 +618,24 @@ fn counter_site(sc: &Scope, parts: &[PartRow]) -> Result<(), Refusal> {
         return Err(crate::filter::COUNTER_SITE.into());
     }
     Ok(())
+}
+
+/// The watch that rides beside a `Watched` row.
+fn cond_watch(
+    c: Option<&StaticCond>,
+    st: &Subtypes,
+) -> Result<Option<gx_prog::spell::tally::Watch>, Refusal> {
+    match c {
+        Some(StaticCond::Watched(edge, f, _)) => {
+            let mut one = Vec::with_capacity(1);
+            crate::routine::m1p::history::watch_in(*edge, f, &mut one, st)?;
+            Ok(one.pop())
+        }
+        Some(StaticCond::Not(inner) | StaticCond::AltCostPaid(inner)) => {
+            cond_watch(Some(inner), st)
+        }
+        _ => Ok(None),
+    }
 }
 
 /// The filter that rides beside a `ControlsWhere`, `HostMatches` or
@@ -711,9 +735,7 @@ pub fn row_with(
             Change::GrantKeyword(k) => Op::AddKeywords(granted_keyword_bits(k, st)?),
             Change::LoseKeyword(k) => Op::RemoveKeywords(lost_keyword_bits(k)?),
             Change::Control if sc.attached => Op::Control,
-            Change::Control => {
-                return Err("engine:static control scope".to_owned());
-            }
+            Change::Control => return Err("engine:static control scope".to_owned()),
             Change::PumpExpr {
                 ref power,
                 ref toughness,
@@ -799,5 +821,6 @@ pub fn row_with(
         cond_filter: gate.filter,
         cond_tree: gate.tree,
         yard: false,
+        watch: cond_watch(s.cond.as_ref(), st)?,
     })
 }

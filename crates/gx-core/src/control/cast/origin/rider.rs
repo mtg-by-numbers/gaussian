@@ -43,7 +43,7 @@
 
 use gx_prog::casting::rider;
 use gx_state::event::emit::NO_LKI;
-use gx_state::event::{Event, EventKind as K, stack_word};
+use gx_state::event::{EmitStore, Event, EventKind as K, stack_word};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -77,20 +77,8 @@ pub(crate) fn entering<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     let Some(s) = si.and_then(|i| cx.g.regions().slots.get(i).copied()) else {
         return Ok(None);
     };
-    let kind = prog.alt_rider(s.card, s.face);
-    if !matches!(kind, rider::DASH | rider::BLITZ | rider::WARP)
-        || s.cast_as == super::MADNESS
-        || dest != zone::battlefield(cx.layout_seats())
-    {
-        return Ok(None);
-    }
-    let paid = gx_state::facts::get(
-        crate::facts::of(cx.g, None, o.to_u32()),
-        gx_state::facts::ALT,
-    );
-    // The wrong engine (scoped point `AltRiderIgnoresPayment`) applies the
-    // rider to a spell cast for its mana cost.
-    if paid == 0 && !gx_state::mutant::on("alt-rider-ignores-payment") {
+    let kind = paid(cx.g, prog, &s, o.to_u32());
+    if kind == 0 || dest != zone::battlefield(cx.layout_seats()) {
         return Ok(None);
     }
     // CR 400.7: the permanent the move makes.
@@ -210,6 +198,31 @@ pub(in crate::control::cast) fn returned<
         .with_c(stack_word::c(stack_word::CHOICES, 0, 1));
     cx.emit_with(&ev, &[])?;
     Ok(())
+}
+
+/// The dash, blitz or warp rider of the alternative cost that spell `o`, in slot `s`, was cast for
+/// (CR 702.109a, 702.152a, 702.185a), 0 for none: a madness cost is another one.
+pub(crate) fn paid<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    s: &gx_state::store::d01_store_identity_zones::Slot,
+    o: u32,
+) -> u8 {
+    if !prog.has_alt_riders() {
+        return 0;
+    }
+    let kind = prog.alt_rider(s.card, s.face);
+    if !matches!(kind, rider::DASH | rider::BLITZ | rider::WARP) || s.cast_as == super::MADNESS {
+        return 0;
+    }
+    // The wrong engine (scoped point `AltRiderIgnoresPayment`) applies the
+    // rider to a spell cast for its mana cost.
+    if gx_state::facts::get(crate::facts::of(g, None, o), gx_state::facts::ALT) == 0
+        && !gx_state::mutant::on("alt-rider-ignores-payment")
+    {
+        return 0;
+    }
+    kind
 }
 
 /// CR 702.27a: where spell `o`, leaving the stack for its owner's graveyard

@@ -88,7 +88,7 @@ fn read(p: &PlayerSet, h: History) -> Result<(u16, Option<PlayerRef>), Refusal> 
 /// alone (`gx-core` `act::tally::watch_hits` fills no counters, tapped or
 /// combat status, attachments or turn history), so any other clause refuses
 /// by name here rather than counting wrong.
-fn reads_characteristics(f: &gx_ir::filter::Filter) -> Result<(), Refusal> {
+fn reads_characteristics(f: &gx_ir::filter::Filter, edge: WatchEdge) -> Result<(), Refusal> {
     use gx_ir::filter::{Filter as F, Prop};
     match f {
         F::Any
@@ -103,8 +103,10 @@ fn reads_characteristics(f: &gx_ir::filter::Filter) -> Result<(), Refusal> {
         | F::Permanent
         | F::Named(_)
         | F::Compare(Prop::ManaValue | Prop::Power | Prop::Toughness, _, Value::Fixed(_)) => Ok(()),
-        F::Not(x) => reads_characteristics(x),
-        F::AllOf(xs) | F::AnyOf(xs) => xs.iter().try_for_each(reads_characteristics),
+        // CR 702.185a: the cost a spell was cast for, as it becomes cast.
+        F::Warped if edge == WatchEdge::Cast => Ok(()),
+        F::Not(x) => reads_characteristics(x, edge),
+        F::AllOf(xs) | F::AnyOf(xs) => xs.iter().try_for_each(|x| reads_characteristics(x, edge)),
         other => {
             let d = format!("{other:?}");
             let name = d.split(['(', ' ', '{']).next().unwrap_or("filter");
@@ -132,7 +134,11 @@ pub(crate) fn watch_in(
     watches: &mut Vec<Watch>,
     st: &crate::filter::Subtypes,
 ) -> Result<u16, Refusal> {
-    reads_characteristics(f)?;
+    reads_characteristics(f, edge)?;
+    let site = match edge {
+        WatchEdge::Cast => crate::filter::Site::CastWatch,
+        _ => crate::filter::Site::Other,
+    };
     let w = Watch {
         edge: match edge {
             WatchEdge::Entered => watch_tally::edge::ENTERED,
@@ -143,8 +149,9 @@ pub(crate) fn watch_in(
             WatchEdge::Discarded => watch_tally::edge::DISCARDED,
             WatchEdge::Sacrificed => watch_tally::edge::SACRIFICED,
             WatchEdge::PutIntoGraveyard => watch_tally::edge::PUT_INTO_GRAVEYARD,
+            WatchEdge::LeftBattlefield => watch_tally::edge::LEFT_BATTLEFIELD,
         },
-        filter: crate::filter::compile(f, crate::filter::Site::Other, st)?,
+        filter: crate::filter::compile(f, site, st)?,
     };
     let k = match watches.iter().position(|x| *x == w) {
         Some(k) => k,

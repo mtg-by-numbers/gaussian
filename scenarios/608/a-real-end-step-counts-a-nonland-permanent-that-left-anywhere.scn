@@ -1,0 +1,48 @@
+# Four seats. A real creature (Oracle id c1f1ba17, 4/5) gets a +1/+1 counter at its controller's end
+# step if a nonland permanent left the battlefield this turn, whoever controlled it and wherever it
+# went (CR 603.4, 603.6c, 608.2h). Another player's creature goes to its owner's hand.
+scenario a-real-end-step-counts-a-nonland-permanent-that-left-anywhere
+cites 608.2h 603.6c
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger history end step oracle multiplayer
+def "Ridge Warden" oracle c1f1ba17-b5e8-4bb3-a767-befd52e2db72
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Wave Back" oracle 2fa763ad-4d94-4c3a-a099-13ac22c09ce4
+
+[setup]
+card p1 battlefield "Ridge Warden" as @w
+card p3 battlefield "Plain Bear" as @a
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+card p1 hand "Wave Back" as @s
+mana p1 {2}{U}
+turn p1 main2
+priority p1
+
+[actions]
+p1 cast @s target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 1
+power @w 4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @w 5

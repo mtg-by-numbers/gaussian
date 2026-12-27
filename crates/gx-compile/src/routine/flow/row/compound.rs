@@ -10,8 +10,12 @@
 use super::super::cmps::early;
 use super::{fold, fold_row};
 use crate::filter::{Refusal, Subtypes};
+use crate::routine::m1p::history;
+use gx_ir::arith::{Expr, WatchEdge};
+use gx_ir::filter::Filter;
 use gx_ir::flow::Cond as C;
-use gx_prog::spell::{Cond, On, cond};
+use gx_ir::value::Value;
+use gx_prog::spell::{Cond, On, cond, tally};
 
 /// The name `Any` or `All` of `k`, for a refusal.
 fn name(k: &C) -> &'static str {
@@ -61,16 +65,32 @@ pub(super) fn pair(
             Err(why)
         };
     };
-    // #4400: a watched filter's row id is its routine's first watch, which
-    // two members cannot both be.
-    if format!("{k:?}").contains("Watched") {
-        return Err(format!(
-            "engine:intervening if {} of a watched filter",
-            name(k)
-        ));
-    }
     let row = Cond { kind, ..Cond::NONE };
-    Ok((row, [member(a, k, on, st)?, member(b, k, on, st)?]))
+    let mut rows = [member(a, k, on, st)?, member(b, k, on, st)?];
+    // A member's row names its own first watch; the routine, which tests `a` and then `b`, lists
+    // the watches of both, the same one once.
+    let mut listed = Vec::new();
+    for (x, r) in [a, b].into_iter().zip(&mut rows) {
+        if let Some((edge, f)) = watched(x) {
+            let id = history::watch_in(edge, f, &mut listed, st)?;
+            r.filter.clauses[0].want += u128::from(id - tally::watch_local(0));
+        }
+    }
+    Ok((row, rows))
+}
+
+/// The watch a condition compares with a number, or `None`.
+fn watched(k: &C) -> Option<(WatchEdge, &Filter)> {
+    match k {
+        C::Compare(Value::Expr(e), ..) | C::Compare(_, _, Value::Expr(e)) => match &**e {
+            Expr::Watched { edge, filter } | Expr::WatchedBy { edge, filter, .. } => {
+                Some((*edge, filter))
+            }
+            _ => None,
+        },
+        C::Not(x) | C::OnEvent(x) => watched(x),
+        _ => None,
+    }
 }
 
 /// The refusal of `Not` of a compound.

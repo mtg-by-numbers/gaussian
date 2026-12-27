@@ -280,18 +280,12 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
         ActCond::Opponent(c) => act_mode::opponent(c, st),
         // CR 106.7: the leg needs the body's type; `could_produce` makes it.
         ActCond::CouldProduce(_) => Err("engine:could-produce body".into()),
-        // CR 602.5b, 508.1a: the activator's attackers this turn, a watch.
-        ActCond::TurnHistory {
-            who: PlayerSet::One(PlayerRef::You),
-            history: gx_ir::arith::History::Attacked,
-            cmp,
-            n,
-        } => Ok(act_mode::attacks(*cmp, *n)),
         c @ (ActCond::YourTurn
         | ActCond::YourUpkeep
         | ActCond::CombatWindow(_)
         | ActCond::CardsIn { .. }
         | ActCond::TurnHistory { .. }
+        | ActCond::Watched { .. }
         | ActCond::MaxSpeed) => act_mode::leg(c),
         // CR 602.5b: names or colours, both zones, "fewer than", a life
         // total, two conditions; anything else refuses by name.

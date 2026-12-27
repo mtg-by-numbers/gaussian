@@ -76,6 +76,9 @@ pub enum Site {
     /// holding its event group (CR 603.3d, 603.2c): what [`Site::Other`] is, and
     /// the total over the event group is read.
     TriggerTarget,
+    /// A watch of the spells cast (CR 601.2i): what [`Site::Other`] is, and the cost the spell
+    /// was cast for is read as it becomes cast.
+    CastWatch,
     /// Anywhere else: an ability's target, or a filter with no site of its own.
     Other,
 }
@@ -568,6 +571,9 @@ pub(super) fn literal(
         Filter::HasTargetPlayer(r) => stack::fact(stack::player(*r)?, neg),
         // CR 601.2i: a count, read only as a cost modifier's whole spell filter (`costred`).
         Filter::NthCast(..) => return Err("engine:nth spell cast".into()),
+        // CR 702.185a: read of a spell only as it becomes cast.
+        Filter::Warped if site == Site::CastWatch => stack::fact(atom::stack_fact::WARPED, neg),
+        Filter::Warped => return Err("engine:cast for its warp cost site".into()),
         Filter::SingleTarget => stack::single(neg),
         Filter::OneSameTarget => stack::fact(stack::only(), neg),
         Filter::ArrivedThisTurn(from) => arrived::lit(*from, neg)?,

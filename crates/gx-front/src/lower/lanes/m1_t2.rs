@@ -204,6 +204,7 @@ fn limits_node(l: Option<&Value>, allow_reduce: bool) -> Result<Limits, Refusal>
             Some(
                 ActCond::SourceMatches(_)
                     | ActCond::TurnHistory { .. }
+                    | ActCond::Watched { .. }
                     | ActCond::TotalPower { .. }
                     | ActCond::DifferentPowers { .. }
                     | ActCond::YardWhere { .. }
@@ -378,11 +379,13 @@ fn count_cond(a: &Value) -> Result<ActCond, Refusal> {
     }
     // "Activate only if a creature died this turn" (CR 602.5b, 500.4).
     if let Some(r) = super::m1p_history::activation(field(a, "left"), cmp, v) {
-        return r.map(|h| ActCond::TurnHistory {
-            who: h.who,
-            history: h.history,
-            cmp: h.cmp,
-            n: h.n,
+        use super::m1p_history::Tally;
+        return r.map(|h| {
+            let (who, cmp, n) = (h.who, h.cmp, h.n);
+            match h.history {
+                Tally::Kept(history) => ActCond::TurnHistory { who, history, cmp, n },
+                Tally::Watch(edge, filter) => ActCond::Watched { who, edge, filter, cmp, n },
+            }
         });
     }
     // "Total power of creatures you control is N or more", "N different powers"

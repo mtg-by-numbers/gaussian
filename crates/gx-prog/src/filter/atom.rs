@@ -523,6 +523,9 @@ pub mod stack_fact {
     pub const AIMS_AT_YOU: u8 = 1 << 4;
     /// A player who is not the filter's "you" is a target of the object.
     pub const AIMS_AT_OTHER: u8 = 1 << 3;
+    /// The spell was cast for its warp cost (CR 702.185a), filled as it becomes cast. The bit is
+    /// `worn::MODIFIED`'s, which no filter asks of a spell that becomes cast.
+    pub const WARPED: u8 = 1 << 2;
     /// The object has one target (CR 115.9a). The bit is `worn::ENCHANTED`'s, which no
     /// object on the stack has.
     pub const SINGLE: u8 = 1 << 1;

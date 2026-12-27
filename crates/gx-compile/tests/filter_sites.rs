@@ -203,6 +203,7 @@ fn samples() -> Vec<Filter> {
         F::PowerVsToughness(Cmp::Lt),
         F::HasAttached(Box::new(F::Subtype("Aura".into()))),
         F::NthCast(Box::new(F::Any), 1),
+        F::Warped,
     ]
 }
 
@@ -236,6 +237,7 @@ fn listed(f: &Filter) {
         | F::AttachedToMatching(_)
         | F::HasTargetMatching(_)
         | F::NthCast(..)
+        | F::Warped
         | F::ArrivedThisTurn(_)
         | F::StackAbility(_)
         | F::AbilityOf(_)

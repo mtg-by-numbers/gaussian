@@ -527,6 +527,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::IsAttached
         | Filter::HasFamily(_)
         | Filter::CastFrom(_)
+        | Filter::Warped
         | Filter::ArrivedThisTurn(_) => {}
     }
 }

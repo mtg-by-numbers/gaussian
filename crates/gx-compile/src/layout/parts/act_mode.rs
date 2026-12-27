@@ -24,7 +24,7 @@
 
 use super::Refusal;
 use gx_ir::ability::ActCond;
-use gx_ir::arith::DistinctProp;
+use gx_ir::arith::{DistinctProp, History, WatchEdge};
 use gx_ir::effect::Counter;
 use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::flow::{Cond, Measure};
@@ -37,18 +37,12 @@ use gx_prog::spell_legs;
 pub(super) fn leg(c: &ActCond) -> Result<spell::Leg, Refusal> {
     // CR 602.5b, 500.4: a this-turn tally against a constant; the tally id
     // and comparison ride in the filter slot.
-    if let ActCond::TurnHistory {
-        who,
-        history,
-        cmp,
-        n,
-    } = c
-    {
-        let id = crate::routine::m1p::history::activation_tally(who, *history)?;
+    if let Some(count) = counted(c) {
+        let (id, cmp, n) = count?;
         return Ok(spell::Leg {
             kind: leg::REQUIRES_CONTROL,
-            n: tally::ACT_HISTORY | u16::from(*n),
-            filter: tally::history_filter(id, crate::routine::m1p::history::code(*cmp)),
+            n: tally::ACT_HISTORY | u16::from(n),
+            filter: tally::history_filter(id, crate::routine::m1p::history::code(cmp)),
         });
     }
     let n = match *c {
@@ -142,38 +136,81 @@ pub(super) fn opponent(c: &Cond, st: &crate::filter::Subtypes) -> Result<spell::
     })
 }
 
-/// The id an attack leg ([`attacks`]) holds until [`attack_watch`] names its
-/// watch: a local watch id past every list, so a leg left with it reads no
-/// tally and never holds, and the program's link refuses it.
-const ATTACKS: u16 = tally::WATCH_LOCAL | 0xFF;
+/// The id the leg of a watched count ([`counted`]) holds until [`name_watches`] names its watch: a
+/// local watch id past every list, so a leg left with it reads no tally and never holds, and the
+/// program's link refuses it.
+const UNNAMED: u16 = tally::WATCH_LOCAL | 0xFF;
 
-/// "Activate only if you attacked (with `n` or more creatures) this turn"
-/// (CR 602.5b, 508.1a, 508.4): a this-turn tally leg on the creatures the
-/// activator declared as attackers, the watch [`attack_watch`] lists.
-pub(super) fn attacks(cmp: Cmp, n: u8) -> spell::Leg {
-    spell::Leg {
-        kind: leg::REQUIRES_CONTROL,
-        n: tally::ACT_HISTORY | u16::from(n),
-        filter: tally::history_filter(ATTACKS, crate::routine::m1p::history::code(cmp)),
+/// The tally id of a condition's this-turn count: a fixed one, or [`UNNAMED`] for a watch that
+/// [`name_watches`] lists, of the activator's own events or of every seat's (CR 602.5b, 500.4).
+/// `None` for a condition that counts no event of the turn.
+fn counted(c: &ActCond) -> Option<Result<(u16, Cmp, u8), Refusal>> {
+    let you = PlayerSet::One(PlayerRef::You);
+    let (id, cmp, n) = match c {
+        ActCond::TurnHistory {
+            who,
+            history: History::Attacked,
+            cmp,
+            n,
+        } if *who == you => (Ok(UNNAMED), cmp, n),
+        ActCond::TurnHistory {
+            who,
+            history,
+            cmp,
+            n,
+        } => (
+            crate::routine::m1p::history::activation_tally(who, *history),
+            cmp,
+            n,
+        ),
+        ActCond::Watched { who, cmp, n, .. } => {
+            let id = match who {
+                PlayerSet::All => Ok(UNNAMED | tally::EVERY_SEAT),
+                w if *w == you => Ok(UNNAMED),
+                _ => Err("engine:activation turn history".into()),
+            };
+            (id, cmp, n)
+        }
+        _ => return None,
+    };
+    Some(id.map(|id| (id, *cmp, *n)))
+}
+
+/// The watches the condition `c` asks for, in the order [`push`] makes their legs. "You attacked"
+/// watches every declared attacker, as each is a creature (CR 508.1a); one put onto the battlefield
+/// attacking was not declared (CR 508.4).
+fn watched<'a>(c: &'a ActCond, out: &mut Vec<(WatchEdge, &'a Filter)>) {
+    match c {
+        ActCond::TurnHistory {
+            who: PlayerSet::One(PlayerRef::You),
+            history: History::Attacked,
+            ..
+        } => out.push((WatchEdge::Attacked, &Filter::Any)),
+        ActCond::Watched { edge, filter, .. } => out.push((*edge, filter)),
+        ActCond::AllOf(all) => all.iter().for_each(|c| watched(c, out)),
+        _ => {}
     }
 }
 
-/// Lists the watch of each [`attacks`] leg in `legs` in the ability's own
-/// `watches` and names it in the leg (`tally::watch_local`), as a routine's
-/// read does: every declared attacker counts, as each is a creature (CR
-/// 508.1a), and one put onto the battlefield attacking was not declared (CR
-/// 508.4).
-pub(in crate::layout) fn attack_watch(
+/// Lists the watches of the condition `c` in the ability's own `watches` and names each in its leg
+/// of `legs` (`tally::watch_local`), as a routine's read does.
+pub(in crate::layout) fn name_watches(
+    c: &ActCond,
     legs: &mut [spell::Leg],
     watches: &mut Vec<tally::Watch>,
     st: &crate::filter::Subtypes,
 ) -> Result<(), Refusal> {
+    let mut asked = Vec::new();
+    watched(c, &mut asked);
+    let mut asked = asked.into_iter();
     for l in legs.iter_mut().filter(|l| l.n & tally::ACT_HISTORY != 0) {
-        if let Some((ATTACKS, op)) = tally::history_of(&l.filter) {
-            let edge = gx_ir::arith::WatchEdge::Attacked;
-            let id = crate::routine::m1p::history::watch_in(edge, &Filter::Any, watches, st)?;
-            l.filter = tally::history_filter(id, op);
-        }
+        let Some((id, op)) = tally::history_of(&l.filter).filter(|h| h.0 & UNNAMED == UNNAMED)
+        else {
+            continue;
+        };
+        let (edge, f) = asked.next().ok_or("compile:activation watch")?;
+        let own = crate::routine::m1p::history::watch_in(edge, f, watches, st)?;
+        l.filter = tally::history_filter(id & !UNNAMED | own, op);
     }
     Ok(())
 }

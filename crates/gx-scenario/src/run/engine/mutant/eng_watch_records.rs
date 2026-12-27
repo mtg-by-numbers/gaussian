@@ -25,6 +25,13 @@ group! {
     GraveyardWatchReadsDeathsOnly,
     /// A watch of cards put into a graveyard counts a token (CR 111.7).
     GraveyardWatchCountsTokens,
+    /// A watch of the permanents that left the battlefield counts one of any kind (CR 608.2h).
+    LeftWatchCountsAnyPermanent,
+    /// No spell counts as cast for its warp cost (CR 702.185a).
+    CastWatchMissesWarp,
+    /// A phased-out permanent that leaves the game with its owner left the battlefield
+    /// (CR 702.26k).
+    PhasedOutLeaverCounted,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -38,6 +45,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::SacrificeWatchReadsOwner, "sacrifice-watch-reads-owner"),
     (M::GraveyardWatchReadsDeathsOnly, "graveyard-watch-reads-deaths-only"),
     (M::GraveyardWatchCountsTokens, "graveyard-watch-counts-tokens"),
+    (M::LeftWatchCountsAnyPermanent, "left-watch-counts-any-permanent"),
+    (M::CastWatchMissesWarp, "cast-watch-misses-warp"),
+    (M::PhasedOutLeaverCounted, "phased-out-leaver-counted"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -118,6 +128,28 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-spell-costs-less-only-for-a-creature-card-in-its-casters-graveyard",
         ],
     ),
+    (
+        M::LeftWatchCountsAnyPermanent,
+        &["608.2h"],
+        &[
+            "a-real-end-step-does-not-look-for-a-land-that-left",
+        ],
+    ),
+    (
+        M::CastWatchMissesWarp,
+        &["702.185c"],
+        &[
+            "a-real-end-step-counts-a-warped-spell",
+        ],
+    ),
+    (
+        M::PhasedOutLeaverCounted,
+        &["702.26k"],
+        &[
+            "a-real-spell-does-not-count-a-phased-out-permanent-that-left-with-its-owner",
+            "a-real-revolt-spell-does-not-count-a-phased-out-permanent-that-left-with-its-owner",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -131,4 +163,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SacrificeWatchReadsOwner, "gx-core::act::tally::moved"),
     (M::GraveyardWatchReadsDeathsOnly, "gx-core::act::tally::moved"),
     (M::GraveyardWatchCountsTokens, "gx-core::act::tally::moved"),
+    (M::LeftWatchCountsAnyPermanent, "gx-core::act::tally::moved"),
+    (M::CastWatchMissesWarp, "gx-core::act::tally::cast"),
+    (M::PhasedOutLeaverCounted, "gx-core::act::tally"),
 ];

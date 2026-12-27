@@ -236,6 +236,9 @@ pub mod edge {
     /// A card put into a graveyard from anywhere (CR 404.1), for the graveyard's owner, as the
     /// card is there: a token or a copy is no card (CR 111.7, 707.10).
     pub const PUT_INTO_GRAVEYARD: u8 = 7;
+    /// A permanent that left the battlefield (CR 603.6c), for the player who controlled it, as it
+    /// last existed there, wherever it went.
+    pub const LEFT_BATTLEFIELD: u8 = 13;
 }
 
 /// One watched filter: the objects that cross `edge` under a seat's control

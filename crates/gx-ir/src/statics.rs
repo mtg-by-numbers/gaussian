@@ -177,6 +177,11 @@ pub enum StaticCond {
     /// "you" ("as long as an opponent has ten or less life"; CR 611.3a, 102.2). The
     /// players are those still in the game (CR 800.4a).
     SomePlayer(crate::filter::PlayerSet, Box<StaticCond>),
+    // fam-records (D-LABEL append)
+    /// Applies only while the controller's count of this turn's events of one kind, over the objects
+    /// the filter accepts, is at least `n` (CR 611.3a, 500.4): an artifact that entered under your
+    /// control this turn.
+    Watched(crate::arith::WatchEdge, Box<Filter>, u8),
 }
 
 /// A static ability (CR 604.1): its scope, the changes it makes, and an

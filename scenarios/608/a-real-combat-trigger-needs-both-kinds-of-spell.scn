@@ -1,0 +1,51 @@
+# Four seats. A real creature (Oracle id 85d87087) draws a card and grows at the beginning of combat if
+# its controller cast both a creature spell and a noncreature spell this turn (CR 603.4). With both
+# cast the ability triggers and resolves.
+scenario a-real-combat-trigger-needs-both-kinds-of-spell
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger history turn cast oracle multiplayer
+def "Twin Path Captain" oracle 85d87087-48ee-4dc8-a1c0-9c9ccb885adc
+def "Relic Stone" oracle 2bda1fb1-528c-4e66-89f1-bb1a85e9181e
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Twin Path Captain" as @s
+card p1 battlefield "Plain Bear" as @b
+card p1 hand "Plain Bear" as @c
+card p1 hand "Relic Stone" as @r
+mana p1 {1}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @r
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @s 6
+count p1 hand 1

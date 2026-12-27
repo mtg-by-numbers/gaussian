@@ -144,7 +144,7 @@ pub(in crate::control::cast) mod plot;
 pub(super) mod prepared;
 pub(in crate::control) mod rebound;
 pub(in crate::control::cast) mod retrace;
-pub(in crate::control) mod rider;
+pub(crate) mod rider;
 pub(crate) mod spend;
 pub(in crate::control::cast) mod target_match;
 pub(in crate::control) mod top_permit;

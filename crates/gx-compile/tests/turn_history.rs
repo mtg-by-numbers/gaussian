@@ -441,10 +441,10 @@ fn two_filters_and_two_edges_are_distinct_watches() {
     }
 }
 
-/// More than 24 watches in one routine is an error, never a wrapped id; a
-/// compound intervening "if" over a watch refuses by name.
+/// More than 24 watches in one routine is an error, never a wrapped id. An
+/// "A and B" of two watches is one compound row (CR 603.4); of three it refuses.
 #[test]
-fn too_many_watches_and_a_compound_refuse_by_name() {
+fn too_many_watches_refuse_and_a_compound_holds_two() {
     let st = Subtypes::default();
     let ge = |v| Cond::Compare(v, Cmp::Ge, Value::Fixed(1));
     let mut b = branch(ge(watched(WatchEdge::Died, "T0")));
@@ -457,12 +457,12 @@ fn too_many_watches_and_a_compound_refuse_by_name() {
     }
     let got = compile(&b, &st).err();
     assert_eq!(got.as_deref(), Some("engine:watched filters in one routine"));
-    let two = Cond::All(vec![
-        ge(watched(WatchEdge::Died, "A")),
-        ge(watched(WatchEdge::Died, "B")),
-    ]);
-    let got = trigger_cond(&intervening(two), &st).expect_err("refuses");
-    assert!(got.contains("watched filter"), "{got}");
+    let all = |names: &[&str]| {
+        let each = names.iter().map(|n| ge(watched(WatchEdge::Died, n)));
+        trigger_cond(&intervening(Cond::All(each.collect())), &st).map(|c| c.kind)
+    };
+    assert_eq!(all(&["A", "B"]), Ok(spell::cond::ALL_OF));
+    assert!(all(&["A", "B", "C"]).is_err());
 }
 
 /// The core tests a watch on characteristics alone, so a filter that reads

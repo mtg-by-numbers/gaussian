@@ -1,0 +1,42 @@
+# Four seats. A real creature with defender (Oracle id f05575f8) can attack only if an artifact
+# entered the battlefield under its controller's control this turn (CR 611.3a, 702.3b): not for one
+# its controller had before, nor for one that entered for another player this turn.
+scenario a-real-defender-stays-home-when-another-players-artifact-entered
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag static history turn combat oracle multiplayer
+def "Wreck Sentry" oracle f05575f8-4961-4780-83fc-3584d9146a14
+def "Relic Stone" oracle 2bda1fb1-528c-4e66-89f1-bb1a85e9181e
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Wreck Sentry" as @s
+card p1 battlefield "Plain Bear" as @b
+card p1 battlefield "Relic Stone"
+card p2 hand "Relic Stone" as @r
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p2 op MOVE @r battlefield
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered attack @s p2
+offered attack @b p2
+
+[actions]
+p1 attack @b p2
+
+[expect]
+out-of-combat @s

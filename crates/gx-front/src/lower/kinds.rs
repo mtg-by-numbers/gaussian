@@ -426,6 +426,7 @@ pub const LOWERED: &[&str] = &[
     // fam-records: `lanes::m1p_history_who`.
     "CastScope::Turn",
     "ObjectFilter::NthCast",
+    "ObjectState::Warped",
 ];
 
 /// Prefixes of kinds that are always table entries (excluding `::Custom`

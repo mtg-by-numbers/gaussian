@@ -1,7 +1,7 @@
 //! `gx-core::act::tally::moved`: the watches of what moved a card or a permanent (CR 400.7):
-//! `gx_prog::spell::tally::edge::DISCARDED` and `SACRIFICED`,
-//! and `PUT_INTO_GRAVEYARD`, read once the batch is written ([`to_graveyard`]). One look at each `ZoneMove` row of a batch, and
-//! none in a program that watches no such edge.
+//! `gx_prog::spell::tally::edge::DISCARDED`, `SACRIFICED` and `LEFT_BATTLEFIELD`,
+//! and `PUT_INTO_GRAVEYARD`, read once the batch is written ([`to_graveyard`]). One look at each
+//! `ZoneMove` row of a batch, and none in a program that watches no such edge.
 
 use gx_state::event::{EmitStore, Event};
 use gx_state::zone::{self, Cause, ZoneKind};
@@ -11,12 +11,13 @@ use gx_view::derive::{Buffer, PullCx, Source, ViewId};
 use super::{ActError, Pre, ReplError, edge, watch_hits};
 
 /// Counts batch row `i`, the move `ev` of slot `si` between two zones, in the watches of its edge:
-/// now, or for a card that a graveyard gets once the batch is written.
+/// now, or for a card that a graveyard gets once the batch is written. `leaves` is whether a
+/// permanent's leaving is seen ([`super::leaves`]).
 pub(super) fn watch<G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
-    (i, ev, si, from, to): (usize, &Event, usize, u8, u8),
+    (i, ev, si, from, to, leaves): (usize, &Event, usize, u8, u8, bool),
     pulled: &mut bool,
     pre: &mut Pre<'_>,
 ) -> Result<(), ActError>
@@ -26,7 +27,7 @@ where
     if pcx.prog.history_watches().is_empty() {
         return Ok(());
     }
-    scan(g, d, pcx, (ev, si), pulled, pre)?;
+    scan(g, d, pcx, (ev, si, leaves), pulled, pre)?;
     if to_graveyard(g, pcx.prog, (si, from, to)) {
         pre.read_after(i);
     }
@@ -39,7 +40,7 @@ fn scan<G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
-    (ev, si): (&Event, usize),
+    (ev, si, leaves): (&Event, usize, bool),
     pulled: &mut bool,
     pre: &mut Pre<'_>,
 ) -> Result<(), ActError>
@@ -47,12 +48,15 @@ where
     G::Derived: Buffer,
 {
     let watches = pcx.prog.history_watches();
-    let what = match Cause::from_u8(ev.cause) {
-        Some(Cause::Discard) => edge::DISCARDED,
-        Some(Cause::Sacrifice) => edge::SACRIFICED,
-        _ => return Ok(()),
+    let by_cause = match Cause::from_u8(ev.cause) {
+        Some(Cause::Discard) => Some(edge::DISCARDED),
+        Some(Cause::Sacrifice) => Some(edge::SACRIFICED),
+        _ => None,
     };
-    if !watches.iter().any(|w| w.edge == what) || gx_state::mutant::on("move-watch-counts-nothing")
+    // CR 603.6c: a sacrificed permanent left the battlefield as well.
+    let crossed = [by_cause, leaves.then_some(edge::LEFT_BATTLEFIELD)];
+    if !watches.iter().any(|w| crossed.contains(&Some(w.edge)))
+        || gx_state::mutant::on("move-watch-counts-nothing")
     {
         return Ok(());
     }
@@ -67,18 +71,30 @@ where
     let Some(e) = chars::get(&d.view(), si) else {
         return Ok(());
     };
-    // CR 701.9a, 701.21a: a player discards a card of their own hand and sacrifices a permanent
-    // they control.
-    let by = if gx_state::mutant::on("move-watch-counts-for-the-active-player") {
-        active
-    } else if what == edge::SACRIFICED && !gx_state::mutant::on("sacrifice-watch-reads-owner") {
-        e.controller()
-    } else {
-        slot.owner()
-    };
-    watch_hits(pcx.prog, watches, what, (&e, ev.a, Some(slot)), by, |k| {
-        pre.watched(by, k);
-    });
+    for what in crossed.into_iter().flatten() {
+        // CR 701.9a, 701.21a, 608.2h: a player discards a card of their own hand and sacrifices a
+        // permanent they control; one that left was its last controller's.
+        let by = if gx_state::mutant::on("move-watch-counts-for-the-active-player") {
+            active
+        } else if what == edge::DISCARDED
+            || what == edge::SACRIFICED && gx_state::mutant::on("sacrifice-watch-reads-owner")
+        {
+            slot.owner()
+        } else {
+            e.controller()
+        };
+        // Engine point: a permanent of any kind counts as it leaves.
+        let any = what == edge::LEFT_BATTLEFIELD
+            && gx_state::mutant::on("left-watch-counts-any-permanent");
+        for (k, _) in (watches.iter().enumerate()).filter(|(_, w)| any && w.edge == what) {
+            pre.watched(by, k);
+        }
+        if !any {
+            watch_hits(pcx.prog, watches, what, (&e, ev.a, Some(slot)), by, |k| {
+                pre.watched(by, k);
+            });
+        }
+    }
     Ok(())
 }
 

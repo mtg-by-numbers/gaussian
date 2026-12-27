@@ -15,7 +15,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md).
 
-use super::m1p_history::{history_players, is};
+use super::m1p_history::{any_object, history_players, is};
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::filter::{filter, player_set};
@@ -29,7 +29,7 @@ pub const KINDS: &[&str] = &[];
 
 /// This lane's hook: the filters of how or as which a spell was cast.
 pub const HOOKS: Hooks = Hooks {
-    filter: Some(nth_cast),
+    filter: Some(cast_as),
     ..Hooks::NONE
 };
 
@@ -243,8 +243,25 @@ fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
 /// The number of the events of the turn's history `h` that a watch counts, or `None` for an event
 /// another lane reads.
 pub(super) fn counted(h: &Value) -> Answer<Expr> {
+    if let Some(o) = at(h, "event").get("Object") {
+        // A permanent of any kind, and one that a player controlled, keep their fixed tallies.
+        let of = at(o, "objects");
+        let parts = if kind(of) == Some("AllOf") { args(of).arr()? } else { std::slice::from_ref(of) };
+        let kept = any_object(of) || parts.iter().any(|p| kind(p) == Some("ControlledBy"));
+        let left = at(o, "event").str() == Some("LeavesBattlefield") && !kept;
+        return left.then(|| left_battlefield(h, of));
+    }
     let d = at(h, "event").get("Discard")?;
     Some(discarded(d).and_then(|f| count(h, WatchEdge::Discarded, at(d, "players"), f)))
+}
+
+/// The permanents of the kind `o` that left the battlefield this turn, whoever controlled them
+/// (CR 603.6c).
+fn left_battlefield(h: &Value, o: &Value) -> Result<Expr, Refusal> {
+    is(h, "measure", "Occurrences", "history measure")?;
+    is(h, "window", "ThisTurn", "history window")?;
+    let (edge, filter) = (WatchEdge::LeftBattlefield, Box::new(filter(o)?));
+    Ok(Expr::WatchedBy { who: PlayerSet::All, edge, filter })
 }
 
 /// The permanents of one kind that the players of the event `p` sacrificed this turn (CR 701.21a).
@@ -305,8 +322,11 @@ fn count(h: &Value, edge: WatchEdge, who: &Value, f: Filter) -> Result<Expr, Ref
     })
 }
 
-/// One `NthCast` filter; `None` for every other kind.
-fn nth_cast(v: &Value) -> Answer<Filter> {
+/// One `NthCast` filter, or a spell cast for its warp cost (CR 702.185a); `None` for every other.
+fn cast_as(v: &Value) -> Answer<Filter> {
+    if kind(v) == Some("State") && args(v).str() == Some("Warped") {
+        return Some(Ok(Filter::Warped));
+    }
     (kind(v) == Some("NthCast")).then(|| nth_of(args(v)))
 }
 

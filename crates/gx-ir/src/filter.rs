@@ -554,6 +554,9 @@ pub enum Filter {
     /// controller, casts this turn (CR 601.2i): read where a cost is set, when the spell being
     /// paid for is not yet among those cast (CR 601.2f).
     NthCast(Box<Filter>, u8),
+    /// The spell was cast for its warp cost (CR 702.185a, 702.185c): read of a spell as it
+    /// becomes cast.
+    Warped,
 }
 
 /// What an object has been marked as ([`Filter::Designated`]); no part of its characteristics.

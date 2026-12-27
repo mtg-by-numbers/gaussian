@@ -649,6 +649,7 @@ fn start_your_engines(row: &mut Row) -> Result<(), Refusal> {
         cond_tree: None,
         ascend: false,
         yard: false,
+        watch: None,
     });
     Ok(())
 }

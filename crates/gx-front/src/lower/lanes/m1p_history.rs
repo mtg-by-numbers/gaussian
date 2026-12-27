@@ -423,15 +423,15 @@ pub fn activation(left: &Value, cmp: Cmp, v: i32) -> Answer<ActHistory> {
             measure.map(|op| {
                 (
                     PlayerSet::One(PlayerRef::You),
-                    life,
+                    Tally::Kept(life),
                     op,
                     if op == cmp { v } else { 1 },
                 )
             })
         } else {
             counted_event(h, p)?.and_then(|e| match e {
-                Expr::TurnHistory(who, hist) => Ok((who, hist, cmp, v)),
-                _ => Err(shape("history count")),
+                Expr::TurnHistory(who, hist) => Ok((who, Tally::Kept(hist), cmp, v)),
+                e => watch_of(e, cmp, v),
             })
         }
     } else {
@@ -452,14 +452,11 @@ fn activation_other(
     h: &Value,
     cmp: Cmp,
     v: i32,
-) -> Option<Result<(PlayerSet, History, Cmp, i32), Refusal>> {
+) -> Option<Result<(PlayerSet, Tally, Cmp, i32), Refusal>> {
     let as_turn = |res: Result<Expr, Refusal>, tag: &'static str| {
         res.and_then(|e| match e {
-            Expr::TurnHistory(who, hist) => Ok((who, hist, cmp, v)),
-            // #4400: an activation leg carries a fixed tally id, not a
-            // program watch (left for a later slice).
-            Expr::Watched { .. } => Err(shape("history watch activation")),
-            _ => Err(shape(tag)),
+            Expr::TurnHistory(who, hist) => Ok((who, Tally::Kept(hist), cmp, v)),
+            e => watch_of(e, cmp, v).map_err(|_| shape(tag)),
         })
     };
     if let Some(s) = at(h, "event").get("Spell") {
@@ -468,6 +465,9 @@ fn activation_other(
     }
     if let Some(res) = super::m1p_yard_history::left_graveyard(h) {
         return Some(as_turn(res, "history left graveyard"));
+    }
+    if let Some(r) = super::m1p_history_who::counted(h) {
+        return Some(as_turn(r, "history count"));
     }
     let z = at(h, "event").get("ZoneChange")?;
     Some(as_turn(zone_change(h, z), "history zone change"))
@@ -482,12 +482,30 @@ fn counted_event(h: &Value, p: &Value) -> Option<Result<Expr, Refusal>> {
     }
 }
 
+/// The watch `e` counts and whose count it is, for an activation or a static condition.
+fn watch_of(e: Expr, cmp: Cmp, v: i32) -> Result<(PlayerSet, Tally, Cmp, i32), Refusal> {
+    let (who, edge, filter) = match e {
+        Expr::Watched { edge, filter } => (PlayerSet::One(PlayerRef::You), edge, filter),
+        Expr::WatchedBy { who, edge, filter } => (who, edge, filter),
+        _ => return Err(shape("history count")),
+    };
+    Ok((who, Tally::Watch(edge, filter), cmp, v))
+}
+
+/// A tally of this turn: one the engine always keeps, or a watch of a kind of object.
+pub enum Tally {
+    /// A fixed tally.
+    Kept(History),
+    /// A watch of an event over the objects of a filter.
+    Watch(WatchEdge, Box<gx_ir::filter::Filter>),
+}
+
 /// The tally an activation condition reads ([`activation`]).
 pub struct ActHistory {
     /// Whose tally.
     pub who: PlayerSet,
     /// Which tally.
-    pub history: History,
+    pub history: Tally,
     /// How it compares with `n`.
     pub cmp: Cmp,
     /// The constant.

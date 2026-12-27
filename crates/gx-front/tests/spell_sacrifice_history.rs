@@ -141,7 +141,7 @@ fn out_of_scope_spell_and_sacrifice_histories_refuse() {
         sac_ev(YOU, ANY, "TotalAmount", "ThisTurn"),
         spell_ev(YOU, r#"{"args":"Blue","kind":"Color"}"#, "TotalAmount", "ThisTurn"),
         spell_ev(YOU, r#"{"args":"Blue","kind":"Color"}"#, "Occurrences", "LastTurn"),
-        spell_ev(ALL, r#"{"args":"Warped","kind":"State"}"#, "Occurrences", "ThisTurn"),
+        spell_ev(ALL, r#"{"args":"Warped","kind":"State"}"#, "Occurrences", "LastTurn"),
         sac_ev(YOU, r#"{"args":"Artifact","kind":"CardType"}"#, "Occurrences", "LastTurn"),
         sac_ev(YOU, r#"{"args":"Artifact","kind":"CardType"}"#, "TotalAmount", "ThisTurn"),
         spell_ev(r#"{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}"#, ANY, "Occurrences", "ThisTurn"),

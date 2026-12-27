@@ -1,0 +1,39 @@
+# Four seats. The creature of Oracle id c1f1ba17 also looks for a spell that was warped this turn: one
+# cast for its warp cost (CR 702.185c). Its controller casts a real artifact creature (Oracle id
+# 1bd584d5) for its warp cost {3}. Nothing left the battlefield, and at the end step two abilities
+# trigger: the warp exile and this one.
+scenario a-real-end-step-counts-a-warped-spell
+cites 702.185c
+source cr-rule 702.185c
+seats 4
+format commander
+tag trigger history end step oracle multiplayer
+def "Ridge Warden" oracle c1f1ba17-b5e8-4bb3-a767-befd52e2db72
+def "Rift Automaton" oracle 1bd584d5-4e11-428c-b51e-462e4292b07f
+
+[setup]
+card p1 battlefield "Ridge Warden" as @w
+card p1 hand "Rift Automaton" as @auto
+mana p1 {C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 cast @auto
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @auto battlefield
+events TriggerPend 2
+decision p1 trigger-order

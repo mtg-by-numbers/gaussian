@@ -304,14 +304,15 @@ where
             .map_or((zone::NONE, 0), |s| (s.zone, s.owner()));
         let to = unpack_dest(ev.c()).0;
         if let Some(si) = si {
-            if from == bf && to != bf {
+            let leaves = to != bf && leaves(g, usize::from(si));
+            if leaves {
                 tally_leave(g, d, pcx, &mut pulled, (usize::from(si), ev.cause), pre)?;
             }
             moved::watch(
                 g,
                 d,
                 pcx,
-                (i, ev, usize::from(si), from, to),
+                (i, ev, usize::from(si), from, to, leaves),
                 &mut pulled,
                 pre,
             )?;
@@ -381,6 +382,18 @@ fn scan_yard<G: EmitStore>(
     if reads & (1 << gx_prog::spell::tally::LEFT_GRAVEYARD) != 0 {
         left_yard::on_move(g, ev, (si, from, to), pre);
     }
+}
+
+/// Whether the permanent in slot `si` is one whose leaving is seen (CR 603.6c): on the battlefield
+/// and phased in before the batch. A phased-out one that leaves the game with its owner is not
+/// (CR 702.26k). Engine point: it is.
+fn leaves<G: EmitStore + ?Sized>(g: &mut G, si: usize) -> bool {
+    let r = g.regions();
+    r.slots.get(si).is_some_and(|s| {
+        s.zone == zone::battlefield(r.n)
+            && (s.status & zone::status::PHASED_OUT == 0
+                || gx_state::mutant::on("phased-out-leaver-counted"))
+    })
 }
 
 /// CR 400.7, 701.21a: tallies a permanent leaving the battlefield (`LEFT_BATTLEFIELD`,
@@ -629,6 +642,23 @@ fn watch_hits(
         Option<&gx_state::store::d01_store_identity_zones::Slot>,
     ),
     ctl: u8,
+    hit: impl FnMut(usize),
+) {
+    watch_hits_of(prog, watches, edge, (e, obj, slot, 0), ctl, hit);
+}
+
+/// [`watch_hits`] of an object with the `gx_prog::filter::atom::stack_fact` bits `facts`.
+fn watch_hits_of(
+    prog: &dyn gx_view::derive::Program,
+    watches: &[Watch],
+    edge: u8,
+    (e, obj, slot, facts): (
+        &gx_state::store::d06_layers::ChEntry,
+        u32,
+        Option<&gx_state::store::d01_store_identity_zones::Slot>,
+        u8,
+    ),
+    ctl: u8,
     mut hit: impl FnMut(usize),
 ) {
     let cx = FilterCx {
@@ -639,7 +669,8 @@ fn watch_hits(
         if w.edge != edge {
             continue;
         }
-        let cand = chars::candidate(prog, e, obj, &w.filter, slot);
+        let mut cand = chars::candidate(prog, e, obj, &w.filter, slot);
+        cand.worn |= facts;
         if pf::test(&w.filter, &cand, &cx) {
             hit(k);
         }
