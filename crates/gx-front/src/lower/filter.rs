@@ -607,11 +607,9 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
             match who {
                 None => Filter::Zone(z),
                 Some(p) => match relation_of(p) {
-                    Some(
-                        r @ (Relation::You
-                        | Relation::Opponent
-                        | Relation::TargetPlayer(_)),
-                    ) => Filter::AllOf(vec![Filter::Zone(z), Filter::Owner(r)]),
+                    Some(r @ (Relation::You | Relation::Opponent | Relation::TargetPlayer(_))) => {
+                        Filter::AllOf(vec![Filter::Zone(z), Filter::Owner(r)])
+                    }
                     // CR 603.2, 506.2: "that player's graveyard", "defending player's". A card
                     // there has no controller, so its owner is read as one (CR 108.4a).
                     Some(r @ (Relation::EventSubject | Relation::DefendingPlayerOfSource)) => {
