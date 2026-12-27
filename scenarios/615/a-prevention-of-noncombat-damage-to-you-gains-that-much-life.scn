@@ -1,0 +1,38 @@
+# Four seats. A permanent under p2 prevents noncombat damage to its controller,
+# who gains life equal to what was prevented: one replacement, no trigger. p3's
+# 3 damage to p2 leaves p2 at 43; the same damage to p1 is dealt as usual.
+# Damage that can't be prevented prevents nothing and gains nothing (CR 615.1,
+# 615.5, 615.12).
+scenario a-prevention-of-noncombat-damage-to-you-gains-that-much-life
+cites 615.5 615.12
+source cr-rule 615.5
+seats 4
+format commander
+tag replace damage life
+engine-only "the damage is an op from a creature: a target choice would add nothing; the prevention is a definition because the one card with it refuses: two sources at once would gain life twice"
+def "Stand-in Purity" creature 6/6 replacement prevent-noncombat-damage-to-you-for-life
+def "Ember Drake" creature 4/4
+
+[setup]
+card p2 battlefield "Stand-in Purity"
+card p3 battlefield "Ember Drake" as @drake
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p3 op DEAL_DAMAGE @drake p2 3
+p3 op DEAL_DAMAGE @drake p1 3
+
+[expect]
+life p2 43
+life p1 37
+
+[actions]
+p3 op DEAL_DAMAGE_UNPREVENTABLE @drake p2 4
+
+[expect]
+life p2 39

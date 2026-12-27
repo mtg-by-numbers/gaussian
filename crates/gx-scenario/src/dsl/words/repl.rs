@@ -83,6 +83,21 @@ pub const NAMES: &[Name] = &[
             source: filter::ANY,
         },
     },
+    // "If noncombat damage would be dealt to you, prevent that damage. You gain that much
+    // life" (CR 615.1, 615.5).
+    Name {
+        name: "prevent-noncombat-damage-to-you-for-life",
+        def: ReplDef {
+            kind: EventKind::DamageDealt,
+            zq: 0,
+            qualifier: qual::NONCOMBAT,
+            class: class::OTHER,
+            flags: flags::PREVENTION,
+            routine: routine::code(routine::PREVENT, routine::ALL_GAIN_LIFE),
+            affected: filter::YOU,
+            source: filter::ANY,
+        },
+    },
     // "If you would gain life, you gain that much plus 1 instead"
     // (CR 614.1a): a modified event, affected the controller.
     Name {
@@ -420,7 +435,7 @@ pub const WORDS: &[Word] = &[
     Word {
         name: "replacement",
         parse: replacement,
-        help: "replacement prevent-combat-damage-to-self | gain-life-plus-one | regenerate-self | reveal-and-shuffle-self-instead | spell-cards-to-exile-instead | opponents-creatures-enter-tapped | dies-exile-instead \"TOKEN\" | KIND ROUTINE ARG affected=WORD [combat]",
+        help: "replacement prevent-combat-damage-to-self | prevent-noncombat-damage-to-you-for-life | gain-life-plus-one | regenerate-self | reveal-and-shuffle-self-instead | spell-cards-to-exile-instead | opponents-creatures-enter-tapped | dies-exile-instead \"TOKEN\" | KIND ROUTINE ARG affected=WORD [combat]",
     },
     Word {
         name: "replacement-routine",

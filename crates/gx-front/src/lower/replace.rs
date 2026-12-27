@@ -104,9 +104,13 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
     }
     let event = x.get("event")?;
     let r = if let Some(damage) = event.get("Damage") {
+        let then = super::replace_then::prevent_then(damage, x);
+        if let Some(Err(e)) = then {
+            return Some(Err(e));
+        }
         prevent_combat_damage(damage, x)
             .or_else(|| prevent_counters(damage, x))
-            .or_else(|| super::replace_then::prevent_then(damage, x))
+            .or_else(|| then?.ok())
             .or_else(|| super::replace_from::prevent_from(damage, x))
             .or_else(|| redirect_damage(damage, x))?
     } else if let Some(zone) = event.get("ZoneChange") {

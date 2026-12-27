@@ -6,11 +6,14 @@
 //! gaining that much life, milling a constant times that many cards, or
 //! exiling that many cards from the top of your library. It lowers to
 //! [`Repl::PreventDamageThen`](gx_ir::ability::Repl::PreventDamageThen); any
-//! other amount, player or pile keeps the refusal.
+//! other amount, player or pile keeps the refusal. Gaining that much life
+//! refuses by name (`shape:life for all the damage prevented at once`): damage
+//! of several sources at one time is one gain, and the engine makes one for
+//! each source.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{args, filter, kind, replace};
+use super::{Refusal, args, filter, kind, replace, shape};
 use crate::json::Value;
 use gx_ir::ability::{DamageClass, DamageThen, Repl};
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
@@ -86,7 +89,7 @@ fn then(op: &Value, result: Option<i64>) -> Option<DamageThen> {
 
 /// The replacement a `Damage` event `damage` with body `x` lowers to, if it
 /// is one of the shapes above.
-pub(super) fn prevent_then(damage: &Value, x: &Value) -> Option<Repl> {
+pub(super) fn prevent_then(damage: &Value, x: &Value) -> Option<Result<Repl, Refusal>> {
     let [first, second] = x.get("body")?.get("instructions")?.arr()? else {
         return None;
     };
@@ -114,9 +117,14 @@ pub(super) fn prevent_then(damage: &Value, x: &Value) -> Option<Repl> {
     };
     let result = field(args(first), "result").int();
     let then = then(field(args(second), "operation"), result)?;
-    Some(Repl::PreventDamageThen {
+    // CR 615.5, 615.13: damage of several sources at one time is prevented once, so its
+    // life is one gain. The engine gains once for each source.
+    if then == DamageThen::GainLife {
+        return Some(Err(shape("life for all the damage prevented at once")));
+    }
+    Some(Ok(Repl::PreventDamageThen {
         you: you_recipient,
         kind: dk,
         then,
-    })
+    }))
 }
