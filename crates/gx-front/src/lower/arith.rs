@@ -9,6 +9,7 @@
 //! | `CountPlayers` of all players or the opponents of you | `Expr::Players` | 102.1 |
 //! | `PlayerNumber` `Life` of a player the lowering names | `Expr::Life` | 119.1 |
 //! | `CountPlayers` of `OpponentsAttackedBy` the ability's controller, `ThisTurn` | `Expr::OpponentsAttacked` | 508.6, 500.4 |
+//! | `PlayerNumber` `CardsInHand` or `Permanents` of a player | `Value::Count` (`super::players::object_count`) | 402, 110.2 |
 //! | `PartySize` of a player | `Expr::PartySize` | 700.8a, 700.8b |
 //! | `PlayerNumber` `CommanderColorIdentity` of the ability's controller | `Expr::IdentityColours` | 903.4, 903.4f |
 //! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `Source`, `Target` or `Paid` (the object a cost sacrificed, CR 400.7j) | `Expr::Of` | 608.2h, 208.1, 202.3, 400.7j |
@@ -88,7 +89,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "arith/23";
+pub const VERSION: &str = "arith/24";
 
 /// The deepest nesting of computed numbers a card may use.
 pub const DEPTH: usize = 4;
@@ -137,6 +138,12 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
             Some("Source") => Ok(Num::Expr(Box::new(Expr::ConvokeCount(ObjRef::Source)))),
             _ => Err("Expr::ConvokeCount".to_owned()),
         });
+    }
+    // CR 402, 110.2: a player's number that is a count of objects.
+    if kind(v) == Some("PlayerNumber")
+        && let Some(r) = super::players::object_count(args(v))
+    {
+        return Some(r);
     }
     let e = match kind(v)? {
         k @ ("Multiply" | "Add" | "Subtract") => pair(k, args(v)),
