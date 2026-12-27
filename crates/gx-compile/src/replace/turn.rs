@@ -60,29 +60,23 @@ pub(crate) fn repl_cond(
     } else {
         crate::routine::flow::row::cond_of_ir(ir_cond, st)?
     };
+    if !cond::OUTSIDE_TRIGGER.contains(&c.kind) {
+        let name = cond::name(c.kind);
+        return Err(format!("engine:condition {name} outside a trigger"));
+    }
     let ok = c.filter.ops_n == 0
-        && (matches!(
-            c.kind,
-            cond::COUNT
-                | cond::SOURCE
-                | cond::ATTACHED
-                | cond::SUM_POWER_AT_LEAST
-                | cond::LIFE
-                | cond::LOWEST_LIFE
-                | cond::OPPONENTS
-                | cond::MONARCH
-                | cond::CITYS_BLESSING
-                | cond::RENOWNED
-                | cond::DURING_COMBAT
-        ) || (c.kind == cond::ACTIVE && (allow_actor || c.value & 2 == 0))
-            || (c.kind == cond::TURN_HISTORY
-                && c.tally_id().is_some_and(|id| {
-                    let actor = id & gx_prog::spell::tally::EVENT_SEAT != 0;
-                    (!actor || allow_actor)
-                        && (id & !gx_prog::spell::tally::EVENT_SEAT)
-                            < gx_prog::spell::tally::WATCH_FROM
-                }))
-            || (c.kind == cond::MAX_SPEED && c.value != 1));
+        && match c.kind {
+            cond::NONE => false,
+            cond::ACTIVE => allow_actor || c.value & 2 == 0,
+            cond::TURN_HISTORY => c.tally_id().is_some_and(|id| {
+                let actor = id & gx_prog::spell::tally::EVENT_SEAT != 0;
+                (!actor || allow_actor)
+                    && (id & !gx_prog::spell::tally::EVENT_SEAT)
+                        < gx_prog::spell::tally::WATCH_FROM
+            }),
+            cond::MAX_SPEED => c.value != 1,
+            _ => true,
+        };
     if !ok {
         return Err("engine:conditional replacement condition".into());
     }
