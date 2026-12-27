@@ -1,6 +1,8 @@
 //! A spending restriction "A or B or C" lowers whole or is refused: no
 //! alternative is dropped (CR 106.6).
 
+gx_alloc::install!();
+
 use gx_front::json::parse;
 use gx_front::lower::ability;
 use gx_ir::effect::Effect;
