@@ -1,7 +1,7 @@
 //! `gx-front::lower::act_cond`: "activate only if ..." (CR 602.5b) as an [`ActCond`]. The
 //! condition is read by `flow::condition`, as one of an effect or a trigger is; this module says
 //! which of those the activation's requirement leg can hold, and refuses the others
-//! `shape:activation limits`. It reads no node of the card itself.
+//! `shape:activation limits`. It reads no node of the card itself but one ([`not_your_turn`]).
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
@@ -26,7 +26,21 @@ pub(super) fn cond(c: &Value) -> Result<ActCond, Refusal> {
     if let Some(n) = super::statics::over_start(c).filter(|n| *n >= 1) {
         return Ok(ActCond::LifeAtLeastAboveStart(n));
     }
+    if not_your_turn(c) {
+        return Err(refuse());
+    }
     of(super::flow::condition(c)?)
+}
+
+/// Whether `c`, or a condition it joins, is the plain negation of the activator's own turn. It
+/// lowers to the same [`Cond`] as "an opponent is the active player", which is another test once
+/// the active player has left the game (CR 800.4), and the leg holds only that one.
+fn not_your_turn(c: &Value) -> bool {
+    match kind(c) {
+        Some("Not") => kind(args(c)) == Some("PlayerIsActive"),
+        Some("AllOf" | "AnyOf") => (args(c).arr()).is_some_and(|v| v.iter().any(not_your_turn)),
+        _ => false,
+    }
 }
 
 /// "An opponent controls K or more X" (CR 102.2) as the reduction's leg tests it: K and X.

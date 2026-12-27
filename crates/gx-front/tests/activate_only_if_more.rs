@@ -163,12 +163,10 @@ fn fewer_than_a_count_lowers() {
     );
     refused(&compare(&cards("Hand", CREATURE), "LessOrEqual", 1));
     refused(&compare(&cards("Exile", any), "LessOrEqual", 1));
-    // CR 102.1, 102.3: another player's turn is an opponent's.
-    let theirs = gx_front::ir::flow::Cond::Not(Box::new(gx_front::ir::flow::Cond::ActivePlayerIs(PlayerRef::You)));
-    assert_eq!(
-        limits(&format!(r#"{{"kind":"Not","args":{YOUR_TURN}}}"#)).cond,
-        Some(ActCond::Opponent(theirs))
-    );
+    // CR 102.1, 800.4: not "an opponent is the active player", so it refuses, alone or joined.
+    let theirs = format!(r#"{{"kind":"Not","args":{YOUR_TURN}}}"#);
+    refused(&theirs);
+    refused(&format!(r#"{{"kind":"AllOf","args":[{theirs},{}]}}"#, controls(LAND, 1)));
 }
 
 /// CR 602.5b: "during your turn and only if a card left your graveyard this
