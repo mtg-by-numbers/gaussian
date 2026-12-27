@@ -221,6 +221,7 @@ pub(crate) fn grant_all(
     }
     let rows = match a {
         Ability::Activated { cost, limits, body } => {
+            super::parts::act_mode::not_granted(limits)?;
             match super::mana_split(cost, limits, body, st)? {
                 Some(split) => {
                     let base = list

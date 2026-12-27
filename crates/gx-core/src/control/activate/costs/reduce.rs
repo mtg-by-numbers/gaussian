@@ -60,8 +60,14 @@ pub(crate) fn cost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 /// Takes the mana cost of the permanent in `slot` off the coloured and colourless parts of `out`
 /// when it entered this turn, and returns what comes off the generic part: its generic and snow
 /// mana, and each symbol whose type `out` has no more of (CR 702.193a, 702.193b, 118.7b to 118.7g).
-/// Of a hybrid symbol the half that `out` still asks for is taken, the first when it asks for both:
-/// no card with such a symbol compiles with the ability, so there is no choice to ask (118.7e).
+///
+/// Not covered, and refused by name before a program is made:
+/// - an added activation cost and a floor of one mana (CR 601.2f), which would come before and
+///   after this: `gx-front::lower::kinds` has no `PlayerRule::ActivationCost` nor
+///   `ActivationCostChange::Increase`, so a card with either does not lower;
+/// - a choice of half (CR 118.7e), for a `{2/colour}` symbol or a hybrid with both halves in the
+///   ability's cost: `gx-compile::layout::parts::act_mode` (`power_up_of`, and `push` for a hybrid
+///   symbol in the ability's own cost), and `layout::granted` for a granted ability.
 #[inline(never)]
 fn own_cost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,

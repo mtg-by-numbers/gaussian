@@ -76,8 +76,11 @@ fn a_reduce_if_with_no_amount_or_count_refuses() {
 /// a hybrid symbol in the ability's cost (CR 118.7e) refuses by name.
 #[test]
 fn a_power_up_compiles_to_the_reduction_by_its_own_cost_and_once_ever() {
-    let power_up = |mana: ManaCost| {
+    let power_up = |mana: ManaCost, own: Option<FlexPip>| {
         let mut c = card(2, 3);
+        let mut printed = ManaCost::default();
+        assert!(own.is_none_or(|p| printed.flex.push(p)));
+        c.cost = Some(printed);
         if let Ability::Activated { cost, limits, .. } = &mut c.abilities[0] {
             cost.parts = vec![CostPart::Mana(mana)];
             limits.once = true;
@@ -89,7 +92,7 @@ fn a_power_up_compiles_to_the_reduction_by_its_own_cost_and_once_ever() {
         generic: 5,
         ..ManaCost::default()
     };
-    let row = power_up(generic).expect("compiles");
+    let row = power_up(generic, None).expect("compiles");
     let ab = &row.abilities[0];
     assert_eq!(ab.legs.len(), 2);
     assert!(leg::by_own_cost(&ab.legs[0]));
@@ -97,6 +100,17 @@ fn a_power_up_compiles_to_the_reduction_by_its_own_cost_and_once_ever() {
     assert_eq!(ab.cost[gx_prog::spell::GENERIC], 5);
     let mut hybrid = generic;
     assert!(hybrid.flex.push(FlexPip::Hybrid(Colour::U, Colour::G)));
-    let why = power_up(hybrid).err();
+    let why = power_up(hybrid, None).err();
     assert_eq!(why.as_deref(), Some("engine:power up of a hybrid symbol"));
+    // CR 118.7e: a symbol of the card's own cost with a half to choose refuses too.
+    let mut both = generic;
+    (both.pips[1], both.pips[4]) = (1, 1);
+    for own in [
+        FlexPip::TwoGeneric(Colour::U),
+        FlexPip::Hybrid(Colour::U, Colour::G),
+    ] {
+        let why = power_up(both, Some(own)).err();
+        assert_eq!(why.as_deref(), Some("engine:power up by a hybrid symbol"));
+    }
+    assert!(power_up(both, Some(FlexPip::Hybrid(Colour::U, Colour::W))).is_ok());
 }
