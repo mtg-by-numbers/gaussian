@@ -1062,7 +1062,7 @@ fn three_sources_offer_what_pays() {
 /// CR 601.2g, 601.2h, 602.2b, 118.3: a payable ability with a cost of its own that is listed can
 /// be finished by some run of listed answers. A listing may offer no play its windows lose.
 #[test]
-fn an_ability_with_a_cost_of_its_own_can_be_finished_when_it_is_listed() {
+fn an_ability_with_a_cost_of_its_own_can_be_finished_when_it_is_listed_shard_c() {
     let (mut found, asked) = search(OWN, 31, &[&[], &[], &[]], true);
     assert!(asked > 1_500, "{asked}");
     found.extend(costed());
@@ -1265,7 +1265,7 @@ fn twins(n: usize, seed: u64, (fixed, many): (bool, bool)) -> (Vec<Finding>, u64
 /// CR 601.2g, 601.2h, 702.51a (#7012): a creature of two colours tapped to help pays the pip that
 /// the pool, the sources and the other creatures leave, so no pick takes the cast back.
 #[test]
-fn two_coloured_creatures_finish_what_they_help_to_pay() {
+fn two_coloured_creatures_finish_what_they_help_to_pay_shard_c() {
     let (found, _) = twins(120, 5, (false, false));
     let undone = |f: &&Finding| (f.kind, f.question) == ("UNDONE", "convoke");
     let undone: Vec<_> = found.iter().filter(undone).collect();
