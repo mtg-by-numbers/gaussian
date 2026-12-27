@@ -54,23 +54,6 @@ pub(crate) fn filter_ref_regs(
     filter_ref_regs_with(c, f, t, None)
 }
 
-/// [`filter_ref_regs`] for a routine whose X is the number in `ctx.x` and not
-/// the one on the stack object: a triggered ability's own X (CR 107.3m) is not
-/// kept there, so a compare against X reads a register holding it.
-pub(crate) fn filter_ref_regs_x(
-    c: &mut Compiled,
-    f: &Filter,
-    t: &mut Text<'_>,
-) -> Result<String, Refusal> {
-    filter_ref_regs_in(
-        c,
-        f,
-        t,
-        None,
-        !crate::toggle::on("trigger-filter-reads-stack-x"),
-    )
-}
-
 /// [`filter_ref_regs`] with one number already in register `shared.1`: a
 /// compare against `shared.0` names that register, so the filter and the
 /// op that computed it read one number (CR 608.2h).
@@ -80,7 +63,13 @@ pub(crate) fn filter_ref_regs_with(
     t: &mut Text<'_>,
     shared: Option<(&Value, u8)>,
 ) -> Result<String, Refusal> {
-    filter_ref_regs_in(c, f, t, shared, false)
+    filter_ref_regs_in(
+        c,
+        f,
+        t,
+        shared,
+        t.trigger && !crate::toggle::on("trigger-filter-reads-stack-x"),
+    )
 }
 
 /// [`filter_ref_regs`] for an `Effect::Meld`'s set, where a name is the partner's.

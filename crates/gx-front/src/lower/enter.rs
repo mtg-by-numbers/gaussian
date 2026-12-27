@@ -92,8 +92,8 @@ pub const KINDS: &[&str] = &[
     // The optional enter-as-a-copy choice (CR 614.1c, 707.2).
     "BattlefieldState::CopyOf",
     "Instruction::Optional",
-    // The X of the spell the permanent was (CR 107.3m); elsewhere still
-    // refused by `filter::number` as `Expr::CastX`.
+    // The X of the spell the permanent was (CR 107.3m); lowered to `Num::X`
+    // by `filter::number` and checked at compile time per site.
     "Expr::CastX",
     // The entry choice (CR 614.1c) and the filter leaf that reads it (CR 607.2).
     "Operation::ChooseValue",
@@ -108,7 +108,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "enter/18";
+pub const VERSION: &str = "enter/19";
 
 /// The ability a `Replacement` ability's arguments `x` lower to, or `None`
 /// for today's `Ability::Replacement` refusal (`super::ability::ability`).
@@ -661,6 +661,12 @@ fn change(c: Option<&Value>, e: &mut Entry) -> Result<(), Refusal> {
     if let Some(a) = c.get("AddCounters") {
         let k = counter(a.get("kind").unwrap_or(&Value::Null))?;
         let n = a.get("amount").unwrap_or(&Value::Null);
+        if let Some(parts) = split_amount(n) {
+            for p in parts {
+                e.counters.push((k, p));
+            }
+            return Ok(());
+        }
         let n = super::lanes::cmdr_casts::entering(n).unwrap_or_else(|| amount(n))?;
         e.counters.push((k, n));
         return Ok(());
@@ -752,44 +758,81 @@ fn amount(v: &Value) -> Result<Num, Refusal> {
     }
 }
 
-/// A this-turn creature-death tally for the entering permanent's controller
-/// (`ControllerOf(EventSubject)`, CR 614.12, 700.4).
+/// Splits a compound entry counter amount into two additive pairs when both fit
+/// in an entry's two counter slots (CR 122.6, 614.1c, 107.3m): `2 * CastX` as
+/// `(X, X)`, or `Constant(1..=255) + single` as `(single, Fixed(c))` with the
+/// counted/X pair first so `gx-compile::enter` places it in slot 0.
+fn split_amount(v: &Value) -> Option<Vec<Num>> {
+    let fixed = |x: &Value| {
+        (kind(x) == Some("Constant"))
+            .then(|| args(x).int())
+            .flatten()
+            .filter(|n| (1..=255).contains(n))
+            .and_then(|n| i32::try_from(n).ok())
+    };
+    let is_cast_x = |x: &Value| kind(x) == Some("CastX") && kind(args(x)) == Some("Source");
+    match kind(v)? {
+        "Multiply" => {
+            let [l, r] = args(v).arr()? else {
+                return None;
+            };
+            if (fixed(l) == Some(2) && is_cast_x(r)) || (fixed(r) == Some(2) && is_cast_x(l)) {
+                return Some(vec![Num::X, Num::X]);
+            }
+            None
+        }
+        "Add" => {
+            let [l, r] = args(v).arr()? else {
+                return None;
+            };
+            let (c, other) = match (fixed(l), fixed(r)) {
+                (Some(c), None) => (c, r),
+                (None, Some(c)) => (c, l),
+                _ => return None,
+            };
+            let base = super::lanes::cmdr_casts::entering(other)
+                .unwrap_or_else(|| amount(other))
+                .ok()?;
+            (!matches!(base, Num::Fixed(_))).then(|| vec![base, Num::Fixed(c)])
+        }
+        _ => None,
+    }
+}
+
+/// A this-turn tally for the entering permanent's controller (CR 500.4, 614.12),
+/// rewriting `ControllerOf(EventSubject)` to `AbilityController` and accepting
+/// any un-gated controller tally that `gx-compile::enter::spell_fact` reads.
 fn entering_history(v: &Value) -> Result<Num, Refusal> {
-    let h = args(v);
-    if h.get("measure").and_then(Value::str) != Some("Occurrences")
-        || h.get("window").and_then(Value::str) != Some("ThisTurn")
-    {
-        return Err(shape("enter counter amount"));
-    }
-    let Some(z) = h.get("event").and_then(|e| e.get("ZoneChange")) else {
-        return Err(shape("enter counter amount"));
-    };
-    if z.get("from").and_then(Value::str) != Some("Battlefield")
-        || z.get("to").and_then(Value::str) != Some("Graveyard")
-    {
-        return Err(shape("enter counter amount"));
-    }
-    let Some(o) = z.get("objects") else {
-        return Err(shape("enter counter amount"));
-    };
-    let is_creature = |p: &Value| kind(p) == Some("CardType") && args(p).str() == Some("Creature");
-    let is_ctl = |p: &Value| {
-        kind(p) == Some("ControlledBy")
-            && kind(args(p)) == Some("One")
-            && kind(args(args(p))) == Some("ControllerOf")
-            && kind(args(args(args(p)))) == Some("EventSubject")
-    };
-    let parts = if kind(o) == Some("AllOf") {
-        args(o).arr().unwrap_or(&[])
-    } else {
-        &[]
-    };
-    if matches!(parts, [a, b] if (is_creature(a) && is_ctl(b)) || (is_ctl(a) && is_creature(b))) {
-        Ok(Num::Expr(Box::new(Expr::TurnHistory(
-            PlayerSet::One(PlayerRef::You),
-            History::CreatureDiedControlled,
-        ))))
-    } else {
-        Err(shape("enter counter amount"))
+    let copy = subject_is_you(v);
+    let since = crate::fields::mark();
+    let res = filter::number(&copy);
+    match res {
+        Ok(Num::Expr(e))
+            if matches!(
+                &*e,
+                Expr::TurnHistory(
+                    PlayerSet::One(PlayerRef::You),
+                    History::LifeGained
+                        | History::LifeLost
+                        | History::DamageTaken
+                        | History::NonlandEntered
+                        | History::Draws
+                        | History::LeftBattlefield
+                        | History::CreatureLeftBattlefield
+                        | History::CreatureDiedControlled
+                        | History::CreatureEntered
+                        | History::SpellsCast
+                        | History::NoncreatureSpellsCast
+                        | History::InstantSorcerySpellsCast
+                        | History::Sacrifices
+                        | History::Crimes
+                        | History::LandsPlayed
+                )
+            ) =>
+        {
+            crate::fields::read_rewritten(since, v, &copy);
+            Ok(Num::Expr(e))
+        }
+        _ => Err(shape("enter counter amount")),
     }
 }
