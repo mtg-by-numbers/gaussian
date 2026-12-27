@@ -1,6 +1,5 @@
-# "At the beginning of your first main phase, remove all flood counters from this
-# enchantment. If no counters were removed this way, put a flood counter on this
-# enchantment and draw a card. Otherwise, add {C}{G}{U}."
+# Each turn this enchantment gives up its flood counters: when it had none it gets
+# one and its controller draws, else it makes mana.
 # The number is the one that left, not the number on it afterwards (CR 608.2h):
 # with one counter on it, the counter goes and no card is drawn. Real card:
 # Oracle id e6b20c30-88c2-4cb0-a5e4-46f1df924a7c.
