@@ -55,7 +55,7 @@ pub(crate) fn repl_cond(
     allow_actor: bool,
 ) -> Result<Cond, Refusal> {
     let c = if allow_actor {
-        crate::routine::m1p::history::row_for(ir_cond, true)
+        crate::routine::m1p::history::row(ir_cond)
             .or_else(|_| crate::routine::flow::row::cond_of_ir(ir_cond, st))?
     } else {
         crate::routine::flow::row::cond_of_ir(ir_cond, st)?

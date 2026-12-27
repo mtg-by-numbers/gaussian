@@ -726,13 +726,23 @@ fn expanded_turn_history_shapes_lower() {
         lower_cond(opp_draws),
         Ok(Cond::OpponentHistory(History::Draws, Cmp::Ge, Num::Fixed(3)))
     );
-    // Real faces unlocked across spell/zone/life/event history.
+    // Real faces unlocked across spell/zone/life/event history, Casting(If)
+    // opponent-controls-one, and CountPlayers(Matching) rewrites.
     for id in [
-        "3f6101a5", "4ac8c118", "763882f9", "9355db6e", "c47caa45", "d3ce7c83", "cfc7cef7",
-        "259efd92", "25f5cca6", "c8fedb0e", "1bd26692", "3771c0d7", "41353001", "f86b9a01",
-        "90076bf5", "4e215ede", "25a63171", "1abcdddd",
+        "3f6101a5", "695a84b5", "763882f9", "ef06e10c", "cfc7cef7",
+        "259efd92", "25f5cca6", "c8fedb0e", "1bd26692", "41353001", "f86b9a01",
+        "90076bf5", "4e215ede", "25a63171", "1abcdddd", "3afe4852", "986a7ad0",
+        "7af69a44", "f4964f74",
     ] {
         let Some(r) = real(id) else { return };
         r.unwrap_or_else(|why| panic!("{id}: {why:?}"));
     }
+    // Negative: `CastFromGraveyard` + `Not(SameObject(Source))` in Casting(If) is NOT stripped.
+    let gy_cast = r#"{"kind":"Casting","args":{"If":{"condition":{"kind":"Compare","args":{"left":{"kind":"EventHistory","args":{"event":{"Spell":{"event":"Cast","players":{"kind":"One","args":{"kind":"AbilityController"}},"spells":{"kind":"AllOf","args":[{"kind":"Cast","args":{"by":null,"from":"Graveyard"}},{"kind":"Not","args":{"kind":"SameObject","args":{"kind":"Source"}}}]}}},"measure":"Occurrences","window":"ThisTurn"}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":1}}}}},"rule":{"ReduceCost":[]}}}}"#;
+    let gy_val = json::parse(gy_cast.as_bytes()).expect("parses");
+    assert!(lower::ability::ability(&gy_val).is_err(), "graveyard cast-from filter must not be stripped");
+    // Negative: `EntersUnderControl` with mismatched event vs history filter is NOT bumped.
+    let mismatch = r#"{"kind":"Triggered","args":{"announcement":{"modes":null,"targets":[]},"body":{"instructions":[]},"event":{"Player":{"event":"EntersUnderControl","objects":{"kind":"AllOf","args":[{"kind":"CardType","args":"Permanent"},{"kind":"ControlledBy","args":{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}}]},"players":{"kind":"All"}}},"intervening_if":{"kind":"Compare","args":{"left":{"kind":"EventHistory","args":{"event":{"ZoneChange":{"from":null,"objects":{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},{"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"EventSubject"}}},{"kind":"Not","args":{"kind":"SameObject","args":{"kind":"EventSubject"}}}]},"to":"Battlefield"}},"measure":"Occurrences","window":"ThisTurn"}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":1}}}}},"limits":{"per_turn":null,"total":null}}}"#;
+    let mm_val = json::parse(mismatch.as_bytes()).expect("parses");
+    assert!(lower::ability::ability(&mm_val).is_err(), "mismatched EntersUnderControl filter must not be bumped");
 }

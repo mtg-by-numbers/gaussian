@@ -185,25 +185,36 @@ fn totals(h: &Value, why: &str) -> Result<(), Refusal> {
     }
 }
 
+/// Validates the open `Damage` history shape (any source, any damage kind,
+/// grouped by `SourceRecipient`, subject `Recipient`) and returns the
+/// `recipients.Players` node.
+pub(super) fn open_damage_players(d: &Value) -> Result<&Value, Refusal> {
+    let open = [
+        ("grouping", "SourceRecipient", "history grouping"),
+        ("kind", "Any", "history event"),
+        ("source_kind", "Any", "history source"),
+        ("subject", "Recipient", "history event"),
+    ];
+    for (k, want, why) in open {
+        if at(d, k).str() != Some(want) {
+            return Err(shape(why));
+        }
+    }
+    if kind(at(d, "sources")) != Some("Any") {
+        return Err(shape("history source"));
+    }
+    at(d, "recipients")
+        .get("Players")
+        .ok_or_else(|| shape("history recipient"))
+}
+
 /// The damage dealt to one player this turn, from any source (CR 120.3,
 /// 500.4): the grouping, kind, source and subject of the event are all the
 /// open ones, and the recipient is the controller, one chosen target or the
 /// controller's opponents.
 pub(super) fn damage_dealt(h: &Value, d: &Value) -> Result<Expr, Refusal> {
     totals(h, "history damage")?;
-    let open = [
-        ("grouping", "SourceRecipient"),
-        ("kind", "Any"),
-        ("source_kind", "Any"),
-        ("subject", "Recipient"),
-    ];
-    if open.iter().any(|(k, v)| at(d, k).str() != Some(v)) || kind(at(d, "sources")) != Some("Any")
-    {
-        return Err(shape("history damage source"));
-    }
-    let who = at(d, "recipients")
-        .get("Players")
-        .ok_or_else(|| shape("history recipient"))?;
+    let who = open_damage_players(d)?;
     match kind(who) {
         Some("One") => Ok(tally(
             PlayerSet::One(tally_player(args(who))?),

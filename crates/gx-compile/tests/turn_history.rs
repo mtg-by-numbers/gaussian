@@ -566,7 +566,7 @@ fn left_graveyard_history_compiles_with_gated_read_bit() {
 }
 
 /// CR 603.4, 500.4: `WatchedBy` and `TurnHistory` for `PlayerRef::EventSubject`
-/// compile to `GET_TALLY` of `ctx.event_player` and `EVENT_SEAT` on trigger rows.
+/// compile to `GET_TALLY` of `ctx.event_a` and `EVENT_SEAT` on trigger rows.
 #[test]
 fn event_subject_watched_and_turn_history_compile_with_event_seat() {
     use gx_compile::layout::trigger_row;
@@ -594,5 +594,59 @@ fn event_subject_watched_and_turn_history_compile_with_event_seat() {
     assert_eq!(
         trigger_cond(&intervening(lost_cond), &st).expect("life-lost trigger row"),
         spell::turn_history(tally::LIFE_LOST | tally::EVENT_SEAT, gxcmp::GE, 1)
+    );
+}
+
+/// CR 601.2f, 118.7a: `Cond::OpponentCount(f, Ge, 1)` on the battlefield compiles
+/// to an `AT_LEAST` casting-cost reduction with `Controller(Opponent)`, while
+/// `n == 2`, `Zone::Graveyard`, and `Owner(You)` refuse.
+#[test]
+fn opponent_count_at_least_one_compiles_for_casting_cost() {
+    use gx_compile::casting::{Rows, row};
+    use gx_ir::casting::Casting;
+    use gx_ir::filter::{Colour, Relation, Zone};
+    let st = Subtypes::default();
+    let rule = Casting::ReduceSelf(vec![(None, 2)]);
+    let bf = |extra: Vec<Filter>| {
+        let mut xs = vec![Filter::Zone(Zone::Battlefield), Filter::Controller(Relation::You)];
+        xs.extend(extra);
+        Cond::OpponentCount(Filter::AllOf(xs), Cmp::Ge, Value::Fixed(1))
+    };
+    let mut rows = Rows::default();
+    row(
+        &Casting::If(
+            Box::new(bf(vec![Filter::Colour(Colour::G)])),
+            Box::new(rule.clone()),
+        ),
+        &st,
+        &mut rows,
+    )
+    .expect("opponent controls >= 1 green permanent compiles");
+    assert_eq!(rows.records.len(), 1);
+    assert_eq!(rows.records[0].at_least, 1);
+    let mut bad = Rows::default();
+    let n2 = Cond::OpponentCount(
+        Filter::AllOf(vec![
+            Filter::Zone(Zone::Battlefield),
+            Filter::Controller(Relation::You),
+            Filter::Colour(Colour::G),
+        ]),
+        Cmp::Ge,
+        Value::Fixed(2),
+    );
+    assert!(row(&Casting::If(Box::new(n2), Box::new(rule.clone())), &st, &mut bad).is_err());
+    let yard = Cond::OpponentCount(
+        Filter::AllOf(vec![Filter::Zone(Zone::Graveyard), Filter::Owner(Relation::You)]),
+        Cmp::Ge,
+        Value::Fixed(1),
+    );
+    assert!(row(&Casting::If(Box::new(yard), Box::new(rule.clone())), &st, &mut bad).is_err());
+    assert!(
+        row(
+            &Casting::If(Box::new(bf(vec![Filter::Owner(Relation::You)])), Box::new(rule)),
+            &st,
+            &mut bad,
+        )
+        .is_err()
     );
 }

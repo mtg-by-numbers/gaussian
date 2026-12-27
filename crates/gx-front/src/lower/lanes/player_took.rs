@@ -36,7 +36,7 @@ fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }
 
-pub(super) fn obj(members: &[(&str, Value)]) -> Value {
+fn obj(members: &[(&str, Value)]) -> Value {
     Value::Obj(
         members
             .iter()
@@ -45,11 +45,11 @@ pub(super) fn obj(members: &[(&str, Value)]) -> Value {
     )
 }
 
-pub(super) fn node(k: &str, a: Value) -> Value {
+fn node(k: &str, a: Value) -> Value {
     obj(&[("kind", Value::Str(k.into())), ("args", a)])
 }
 
-pub(super) fn set_field(v: &Value, key: &str, val: Value) -> Option<Value> {
+fn set_field(v: &Value, key: &str, val: Value) -> Option<Value> {
     let m = v
         .obj()?
         .iter()
@@ -109,32 +109,13 @@ fn is_failed_opponents(v: &Value, res: i64) -> bool {
     opp >= 1 && took == 1
 }
 
-pub(super) fn has_kind(v: &Value, want: &str) -> bool {
+fn has_kind(v: &Value, want: &str) -> bool {
     kind(v) == Some(want)
         || match v {
             Value::Obj(m) => m.iter().any(|(_, x)| has_kind(x, want)),
             Value::Arr(xs) => xs.iter().any(|x| has_kind(x, want)),
             _ => false,
         }
-}
-
-pub(super) fn map_json(v: &Value, f: &mut impl FnMut(&Value) -> Option<Value>) -> Value {
-    if let Some(r) = f(v) {
-        return r;
-    }
-    match v {
-        Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), map_json(x, f))).collect()),
-        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| map_json(x, f)).collect()),
-        _ => v.clone(),
-    }
-}
-
-pub(super) fn bind_val(id: i64, val: Value) -> Value {
-    node("Effect", obj(&[("result", Value::Int(id)), ("operation", node("BindValue", obj(&[("value", val)])))]))
-}
-
-pub(super) fn if_stmt(cond: Value, then: Vec<Value>, otherwise: Vec<Value>) -> Value {
-    node("If", obj(&[("condition", cond), ("then", obj(&[("instructions", Value::Arr(then))])), ("otherwise", obj(&[("instructions", Value::Arr(otherwise))]))]))
 }
 
 fn replace_count(v: &Value, res: i64, hits: &mut usize) -> Value {
@@ -225,32 +206,6 @@ fn rewrite_pair(ins: &[Value]) -> Option<Vec<Value>> {
     Some(vec![init, fe, inst1_new])
 }
 
-/// Folds a positive `PlayerTook` `Draw`/`GainLife`/`LoseLife` into `ForEachPlayer(All, [Optional])`.
-fn rewrite_opt_followup(ins: &[Value]) -> Option<Vec<Value>> {
-    let idx = ins.iter().position(|x| kind(x) == Some("ForEachPlayer"))?;
-    let fe = args(&ins[idx]);
-    if kind(field(fe, "players")) != Some("All") || !field(fe, "starting_with").is_null() || matches!(fe.get("in_chosen_direction"), Some(Value::Bool(true))) { return None; }
-    let b = field(fe, "binding").int().filter(|&n| u8::try_from(n).is_ok())?;
-    let [opt] = field(field(fe, "body"), "instructions").arr()? else { return None };
-    let oa = (kind(opt) == Some("Optional")).then(|| args(opt))?;
-    if kind(field(oa, "decider")) != Some("Bound") || args(field(oa, "decider")).int() != Some(b) { return None; }
-    let opt_ins = field(field(oa, "body"), "instructions").arr()?;
-    let res = (kind(opt_ins.last()?) == Some("Effect")).then(|| field(args(opt_ins.last()?), "result").int())??;
-    let tail = ins.get(idx + 1..).filter(|t| !t.is_empty() && !t.iter().any(|x| has_kind(x, "BindValue")))?;
-    if opt_ins.iter().any(|x| has_kind(x, "Search") || has_kind(x, "ChooseObjects")) { return None; }
-    let ea = (kind(&tail[0]) == Some("Effect")).then(|| args(&tail[0]))?;
-    let (op, ok) = (field(ea, "operation"), kind(field(ea, "operation")).filter(|k| matches!(*k, "Draw" | "GainLife" | "LoseLife"))?);
-    let m = (kind(field(args(op), "players")) == Some("Matching")).then(|| args(field(args(op), "players")))?;
-    let pt = (kind(field(m, "condition")) == Some("PlayerTook")).then(|| args(field(m, "condition")))?;
-    if kind(field(pt, "player")) != Some("Bound") || args(field(pt, "player")).int() != field(m, "binding").int() || field(pt, "result").int() != Some(res) { return None; }
-    let mut new_opt = opt_ins.to_vec();
-    new_opt.push(node("Effect", set_field(ea, "operation", node(ok, set_field(args(op), "players", node("One", node("Bound", Value::Int(b))))?))?));
-    let mut out = ins[..idx].to_vec();
-    out.push(node("ForEachPlayer", set_field(fe, "body", obj(&[("instructions", Value::Arr(vec![node("Optional", set_field(oa, "body", obj(&[("instructions", Value::Arr(new_opt))]))?)]))]))?));
-    out.extend_from_slice(&tail[1..]);
-    (!out.iter().any(|x| has_kind(x, "PlayerTook"))).then_some(out)
-}
-
 fn rewrite(a: &Value) -> Option<Value> {
     if kind(a) == Some("WithPresentation") {
         let inner = rewrite(field(args(a), "ability"))?;
@@ -261,7 +216,7 @@ fn rewrite(a: &Value) -> Option<Value> {
     }
     let k = kind(a).filter(|k| matches!(*k, "Triggered" | "Activated" | "Spell"))?;
     let ins = field(field(args(a), "body"), "instructions").arr()?;
-    let body = obj(&[("instructions", Value::Arr(rewrite_pair(ins).or_else(|| rewrite_opt_followup(ins))?))]);
+    let body = obj(&[("instructions", Value::Arr(rewrite_pair(ins)?))]);
     let out = node(k, set_field(args(a), "body", body)?);
     (!has_kind(&out, "PlayerTook")).then_some(out)
 }
@@ -272,11 +227,10 @@ fn ability(a: &Value) -> Answer<Ability> {
     let lowered = lower_ability(&copy);
     // #3536: the reader's count of opponents who did not pay is the copy's
     // bound counter: the members the rewrite replaced and the lowering read are read.
-    if lowered.is_ok() {
-        crate::fields::read_rewritten(since, a, &copy);
-        if let (Some(old), Some(new)) = (reader(a), reader(&copy)) {
-            crate::fields::read_rewritten(since, old, new);
-        }
+    if lowered.is_ok()
+        && let (Some(old), Some(new)) = (reader(a), reader(&copy))
+    {
+        crate::fields::read_rewritten(since, old, new);
     }
     Some(lowered)
 }

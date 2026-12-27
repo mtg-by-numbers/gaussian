@@ -93,20 +93,8 @@ pub(super) fn is(v: &Value, k: &str, want: &str, why: &str) -> Result<(), Refusa
 /// The history event: all damage dealt to the player bound by loop `b`.
 fn damage(ev: &Value, b: i64) -> Result<(), Refusal> {
     let d = ev.get("Damage").ok_or_else(|| shape("history event"))?;
-    is(d, "grouping", "SourceRecipient", "history grouping")?;
-    is(d, "kind", "Any", "history event")?;
-    is(d, "source_kind", "Any", "history source")?;
-    is(d, "subject", "Recipient", "history event")?;
-    if kind(at(d, "sources")) != Some("Any") {
-        return Err(shape("history source"));
-    }
-    let one = at(d, "recipients")
-        .get("Players")
-        .ok_or_else(|| shape("history recipient"))?;
-    let bound = kind(one) == Some("One")
-        && kind(args(one)) == Some("Bound")
-        && args(args(one)).int() == Some(b);
-    bound
+    let who = super::m1p_history_who::open_damage_players(d)?;
+    bound_player(who, b)
         .then_some(())
         .ok_or_else(|| shape("history recipient"))
 }
@@ -129,28 +117,7 @@ pub fn opponent_history(binding: &Value, cond: &Value) -> Result<Cond, Refusal> 
         return Err(shape("history compare"));
     }
     if at(h, "measure").str() == Some("Occurrences") {
-        if let Some(s) = at(h, "event").get("Spell") {
-            return opponent_spell_cast(h, s, t, b);
-        }
-        if let Some(z) = at(h, "event").get("ZoneChange") {
-            return opponent_zone_change(h, z, t, b);
-        }
-        if let Some(p) = at(h, "event").get("Player") {
-            match at(p, "event").str() {
-                Some("Sacrifices") => return opponent_sacrifices(h, p, t, b),
-                Some("Draws") => return opp_occ(h, p, t, b, History::Draws, false),
-                Some("GainsLife") => return opp_occ(h, p, t, b, History::LifeGained, true),
-                _ => {}
-            }
-        }
-        // CR 120.1, 120.8: "an opponent was dealt damage this turn"; damage is
-        // never dealt in 0, so one occurrence is a total of at least 1.
-        if at(h, "event").get("Damage").is_some() {
-            is(h, "window", "ThisTurn", "history window")?;
-            damage(at(h, "event"), b)?;
-            return at_least_once(History::DamageTaken, t);
-        }
-        return lost_life(h, t, b);
+        return opponent_occ_event(h, t, b);
     }
     is(h, "measure", "TotalAmount", "history measure")?;
     is(h, "window", "ThisTurn", "history window")?;
@@ -160,6 +127,33 @@ pub fn opponent_history(binding: &Value, cond: &Value) -> Result<Cond, Refusal> 
     }
     damage(at(h, "event"), b)?;
     opponent_cmp(History::DamageTaken, t)
+}
+
+fn opponent_occ_event(h: &Value, t: &Value, b: i64) -> Result<Cond, Refusal> {
+    let ev = at(h, "event");
+    if let Some(s) = ev.get("Spell") {
+        return opponent_spell_cast(h, s, t, b);
+    }
+    if let Some(z) = ev.get("ZoneChange") {
+        return opponent_zone_change(h, z, t, b);
+    }
+    if let Some(p) = ev.get("Player") {
+        return match at(p, "event").str() {
+            Some("Sacrifices") => opponent_sacrifices(h, p, t, b),
+            Some("Draws") => opp_occ(h, p, t, b, History::Draws, false),
+            Some("GainsLife") => opp_occ(h, p, t, b, History::LifeGained, true),
+            Some("LosesLife") => opp_occ(h, p, t, b, History::LifeLost, true),
+            _ => Err(shape("history event")),
+        };
+    }
+    // CR 120.1, 120.8: "an opponent was dealt damage this turn"; damage is
+    // never dealt in 0, so one occurrence is a total of at least 1.
+    if ev.get("Damage").is_some() {
+        is(h, "window", "ThisTurn", "history window")?;
+        damage(ev, b)?;
+        return at_least_once(History::DamageTaken, t);
+    }
+    Err(shape("history event"))
 }
 
 fn life_points(h: &Value, b: i64) -> Result<History, Refusal> {
@@ -220,27 +214,6 @@ fn opponent_sacrifices(h: &Value, p: &Value, t: &Value, b: i64) -> Result<Cond, 
         return Err(shape("history sacrifice filter"));
     }
     opponent_cmp(History::Sacrifices, t)
-}
-
-/// "An opponent lost life this turn" (CR 119.3, 102.2): the bound player's
-/// life-loss events this turn, at least one. A loss is never of 0 life, so at
-/// least one loss is a this-turn loss tally of at least 1. Any other event,
-/// player, window or count refuses by shape.
-fn lost_life(h: &Value, t: &Value, b: i64) -> Result<Cond, Refusal> {
-    is(h, "window", "ThisTurn", "history window")?;
-    let p = at(h, "event")
-        .get("Player")
-        .ok_or_else(|| shape("history event"))?;
-    is(p, "event", "LosesLife", "history event")?;
-    let one = at(p, "players");
-    let bound = kind(one) == Some("One")
-        && kind(args(one)) == Some("Bound")
-        && args(args(one)).int() == Some(b)
-        && at(p, "objects").is_null();
-    if !bound {
-        return Err(shape("history recipient"));
-    }
-    at_least_once(History::LifeLost, t)
 }
 
 /// "At least one occurrence" of an event whose tally `hist` counts points (a
@@ -367,10 +340,13 @@ pub fn occurred(left: &Value, t: &Value) -> Answer<Cond> {
     } else {
         // CR 120.8: damage is never dealt in 0, so >= 1 occurrence is total >= 1.
         let d = at(h, "event").get("Damage")?;
-        if [("grouping", "SourceRecipient"), ("kind", "Any"), ("source_kind", "Any"), ("subject", "Recipient")]
-            .iter().any(|(k, v)| at(d, k).str() != Some(v)) || kind(at(d, "sources")) != Some("Any") { return None; }
-        let who = at(d, "recipients").get("Players").filter(|w| kind(w) == Some("One"))?;
-        Num::Expr(Box::new(Expr::TurnHistory(PlayerSet::One(tally_player(args(who)).ok()?), History::DamageTaken)))
+        let who = super::m1p_history_who::open_damage_players(d)
+            .ok()
+            .filter(|w| kind(w) == Some("One"))?;
+        Num::Expr(Box::new(Expr::TurnHistory(
+            PlayerSet::One(tally_player(args(who)).ok()?),
+            History::DamageTaken,
+        )))
     };
     let cond = is(h, "window", "ThisTurn", "history window").and_then(|()| {
         let op = comparison(at(args(t), "comparison"))?;
@@ -780,147 +756,286 @@ fn exempt(a: &Value, k: &str) -> bool {
     n[0] > 0 && n[0] == n[1] && (k != "ObjectWindow::ThisCombat" || n[2] == n[1])
 }
 
-use super::player_took::{bind_val, has_kind, if_stmt, map_json, node as mk_node, obj as mk_obj, set_field};
-
-fn ability(a: &Value) -> Answer<Ability> {
-    let copy = rewrite_ability(a)?;
-    let since = crate::fields::mark();
-    let res = crate::lower::ability::ability(&copy);
-    if res.is_ok() {
-        crate::fields::read_rewritten(since, a, &copy);
-        let (mut oa, mut ca) = (a, &copy);
-        while matches!(kind(oa), Some("WithPresentation" | "Scoped")) { oa = at(args(oa), "ability"); ca = at(args(ca), "ability"); }
-        if kind(oa) == Some("Spell") && let (Some(oi), Some(ci)) = (at(at(args(oa), "body"), "instructions").arr(), at(at(args(ca), "body"), "instructions").arr()) && ci.len() == oi.len() + 1 {
-            for (o, c) in oi.iter().zip(ci.iter().skip(1)) {
-                crate::fields::read_rewritten(since, o, c);
-                if has_kind(o, "EventHistory") { crate::fields::consume(o, "CR 601.2i: other-object EventHistory rewritten via BindValue"); }
-            }
-        }
-    }
-    Some(res)
-}
-
-fn is_not_same(v: &Value, obj_kind: &str) -> bool {
-    kind(v) == Some("Not") && kind(args(v)) == Some("SameObject") && kind(args(args(v))) == Some(obj_kind)
-}
-
-fn strip_other_spell(h: &Value, obj_kind: &str) -> Option<Value> {
-    if at(h, "measure").str() != Some("Occurrences") || at(h, "window").str() != Some("ThisTurn") {
-        return None;
-    }
-    let s = at(h, "event").get("Spell").filter(|s| at(s, "event").str() == Some("Cast"))?;
-    let (players, spells) = (at(s, "players"), at(s, "spells"));
-    let any = mk_obj(&[("kind", Value::Str("Any".into()))]);
-    let (new_p, new_s) = if is_not_same(spells, obj_kind) {
-        (players.clone(), any)
-    } else if kind(spells) == Some("AllOf") {
-        let items = args(spells).arr()?;
-        if !items.iter().any(|x| is_not_same(x, obj_kind)) { return None; }
-        let mut rest: Vec<Value> = items.iter().filter(|x| !is_not_same(x, obj_kind)).cloned().collect();
-        if kind(players) == Some("All")
-            && let [one] = rest.as_slice()
-            && kind(one) == Some("Cast") && at(args(one), "from").is_null()
-            && kind(at(args(one), "by")) == Some("One")
-            && kind(args(at(args(one), "by"))) == Some("AbilityController")
-        {
-            (at(args(one), "by").clone(), any)
-        } else {
-            let sp = match rest.len() { 0 => any, 1 => rest.remove(0), _ => mk_node("AllOf", Value::Arr(rest)) };
-            (players.clone(), sp)
-        }
-    } else { return None };
-    spell_history(&new_s).ok()?;
-    let ns = set_field(&set_field(s, "players", new_p)?, "spells", new_s)?;
-    Some(mk_node("EventHistory", set_field(h, "event", set_field(at(h, "event"), "Spell", ns)?)?))
-}
-
-fn bump_compare(cond: &Value, new_left: Value) -> Option<Value> {
-    let ta = (kind(at(args(cond), "test")) == Some("Compare")).then(|| args(at(args(cond), "test")))?;
-    if !matches!(at(ta, "comparison").str(), Some("GreaterOrEqual" | "Greater")) { return None; }
-    let val = at(ta, "value");
-    let n = (kind(val) == Some("Constant")).then(|| args(val).int()?.checked_add(1))??;
-    let nt = mk_node("Compare", set_field(ta, "value", mk_node("Constant", Value::Int(n)))?);
-    Some(mk_node("Compare", set_field(&set_field(args(cond), "left", new_left)?, "test", nt)?))
-}
-
-fn rewrite_ability(a: &Value) -> Option<Value> {
-    if let Some(w @ ("WithPresentation" | "Scoped")) = kind(a) {
-        let inner = rewrite_ability(at(args(a), "ability"))?;
-        return Some(mk_node(w, set_field(args(a), "ability", inner)?));
-    }
-    match kind(a) {
-        Some("Casting") => {
-            let if_node = args(a).get("If")?;
-            let mut changed = false;
-            let nc = map_json(at(if_node, "condition"), &mut |v| {
-                (kind(v) == Some("EventHistory")).then(|| strip_other_spell(args(v), "Source")).flatten().inspect(|_| changed = true)
-            });
-            changed.then(|| mk_node("Casting", set_field(args(a), "If", set_field(if_node, "condition", nc).unwrap()).unwrap()))
-        }
-        Some("Spell") => rewrite_spell_body(a),
-        Some("Triggered") => rewrite_triggered(a),
+fn raw<'a>(v: &'a Value, k: &str) -> Option<&'a Value> {
+    match v {
+        Value::Obj(m) => m.iter().find(|(n, _)| n == k).map(|(_, x)| x),
         _ => None,
     }
 }
 
-fn rewrite_spell_body(a: &Value) -> Option<Value> {
-    let body = at(args(a), "body");
-    let ins = at(body, "instructions").arr()?;
-    if has_kind(body, "BindValue") || has_kind(body, "PlayCards") || has_kind(body, "CastSpell") {
+fn raw_kind(v: &Value) -> Option<&str> {
+    raw(v, "kind")?.str()
+}
+
+fn mk_obj(members: &[(&str, Value)]) -> Value {
+    Value::Obj(members.iter().map(|(k, v)| ((*k).into(), v.clone())).collect())
+}
+
+fn mk_node(k: &str, a: Value) -> Value {
+    mk_obj(&[("kind", Value::Str(k.into())), ("args", a)])
+}
+
+fn set_field(v: &Value, key: &str, val: Value) -> Option<Value> {
+    let Value::Obj(m) = v else { return None };
+    let out = m.iter().map(|(k, x)| (k.clone(), if k == key { val.clone() } else { x.clone() }));
+    Some(Value::Obj(out.collect()))
+}
+
+struct Dropped<'a> {
+    leaf: &'a Value,
+    why: &'static str,
+    align: Option<(&'a [Value], Value)>,
+}
+
+fn ability(a: &Value) -> Answer<Ability> {
+    let (copy, drops) = rewrite_ability(a)?;
+    let since = crate::fields::mark();
+    let res = crate::lower::ability::ability(&copy);
+    if res.is_ok() {
+        crate::fields::read_rewritten(since, a, &copy);
+        drops.into_iter().for_each(|d| credit_drop(since, d));
+    }
+    Some(res)
+}
+
+fn credit_drop(since: crate::fields::Mark, d: Dropped<'_>) {
+    if let Some((orig_items, copy_obj)) = d.align {
+        align_dropped(since, orig_items, d.leaf, &copy_obj);
+    }
+    crate::fields::consume(d.leaf, d.why);
+}
+
+fn align_dropped(since: crate::fields::Mark, orig_items: &[Value], leaf: &Value, copy_obj: &Value) {
+    let kept: Vec<&Value> = orig_items.iter().filter(|x| !std::ptr::eq(*x, leaf)).collect();
+    if let Some(cs) = raw(copy_obj, "args")
+        .filter(|_| raw_kind(copy_obj) == Some("AllOf"))
+        .and_then(Value::arr)
+    {
+        for (o, c) in kept.into_iter().zip(cs) {
+            crate::fields::read_rewritten(since, o, c);
+        }
+    } else if let [one] = kept.as_slice() {
+        crate::fields::read_rewritten(since, one, copy_obj);
+    }
+}
+
+fn is_not_same_raw(v: &Value, obj_kind: &str) -> bool {
+    raw_kind(v) == Some("Not")
+        && raw(v, "args").and_then(raw_kind) == Some("SameObject")
+        && raw(v, "args").and_then(|a| raw(a, "args")).and_then(raw_kind) == Some(obj_kind)
+}
+
+/// Strips `Not(SameObject(obj_kind))` from a `Spell::Cast` `EventHistory` node
+/// inspected strictly via `raw`, rejecting `CastFromGraveyard` (CR 601.2f).
+fn strip_other_spell_raw<'a>(h: &'a Value, obj_kind: &str) -> Option<(Value, Dropped<'a>)> {
+    if raw(h, "measure").and_then(Value::str) != Some("Occurrences")
+        || raw(h, "window").and_then(Value::str) != Some("ThisTurn")
+    {
         return None;
     }
-    let (mut found, mut conflict) = (None, false);
-    let rep = map_json(&Value::Arr(ins.to_vec()), &mut |v| {
-        let r = (kind(v) == Some("EventHistory")).then(|| strip_other_spell(args(v), "Source"))??;
-        if found.as_ref().is_some_and(|p| *p != r) { conflict = true; } else { found = Some(r); }
-        Some(mk_node("BoundValue", Value::Int(0)))
-    });
-    let tally = (!conflict).then_some(found)??;
-    let sub = mk_node("Subtract", Value::Arr(vec![tally.clone(), mk_node("Constant", Value::Int(1))]));
-    let cast = mk_node("ObjectMatches", mk_obj(&[("object", mk_obj(&[("kind", Value::Str("Source".into()))])), ("filter", mk_node("Cast", mk_obj(&[("by", Value::Null), ("from", Value::Null)])))]));
-    let mut out = vec![if_stmt(cast, vec![bind_val(0, sub)], vec![bind_val(0, tally)])];
-    out.extend(rep.arr()?.iter().cloned());
-    Some(mk_node("Spell", set_field(args(a), "body", mk_obj(&[("instructions", Value::Arr(out))]))?))
+    let ev = raw(h, "event")?;
+    let s = raw(ev, "Spell").filter(|s| raw(s, "event").and_then(Value::str) == Some("Cast"))?;
+    let spells = raw(s, "spells")?;
+    let any = mk_obj(&[("kind", Value::Str("Any".into()))]);
+    let (new_s, leaf, align) = if is_not_same_raw(spells, obj_kind) {
+        (any, spells, None)
+    } else if raw_kind(spells) == Some("AllOf") {
+        let items = raw(spells, "args")?.arr()?;
+        let pos = items.iter().position(|x| is_not_same_raw(x, obj_kind))?;
+        let mut rest: Vec<Value> = items.iter().enumerate().filter(|(i, _)| *i != pos).map(|(_, x)| x.clone()).collect();
+        let sp = match rest.len() {
+            0 => any,
+            1 => rest.remove(0),
+            _ => mk_node("AllOf", Value::Arr(rest)),
+        };
+        let al = (!sp.is_null()).then(|| (items, sp.clone()));
+        (sp, &items[pos], al)
+    } else {
+        return None;
+    };
+    // Only non-graveyard spell tallies are safe to strip (CR 601.2f).
+    let hist = spell_history_raw(&new_s)?;
+    if hist == History::CastFromGraveyard {
+        return None;
+    }
+    let ns = set_field(s, "spells", new_s)?;
+    let nh = mk_node("EventHistory", set_field(h, "event", set_field(ev, "Spell", ns)?)?);
+    let drop = Dropped {
+        leaf,
+        why: "CR 601.2f: self-excluding Not(SameObject) removed from spell tally",
+        align,
+    };
+    Some((nh, drop))
 }
 
-fn rewrite_triggered(a: &Value) -> Option<Value> {
-    rewrite_trig_cast(args(a)).or_else(|| rewrite_trig_enter(args(a))).or_else(|| rewrite_trig_died(a))
+fn spell_history_raw(v: &Value) -> Option<History> {
+    match raw_kind(v) {
+        Some("Any") => Some(History::SpellsCast),
+        Some("Not") if raw(v, "args").and_then(|a| card_type_raw(a, "Creature")) == Some(true) => {
+            Some(History::NoncreatureSpellsCast)
+        }
+        Some("AnyOf") => match raw(v, "args")?.arr()? {
+            [a, b]
+                if (card_type_raw(a, "Instant") == Some(true) && card_type_raw(b, "Sorcery") == Some(true))
+                    || (card_type_raw(a, "Sorcery") == Some(true) && card_type_raw(b, "Instant") == Some(true)) =>
+            {
+                Some(History::InstantSorcerySpellsCast)
+            }
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
-fn rewrite_trig_enter(ta: &Value) -> Option<Value> {
-    let (cond, pe) = (at(ta, "intervening_if"), at(ta, "event").get("Player")?);
-    if at(pe, "event").str() != Some("EntersUnderControl") || kind(cond) != Some("Compare") || kind(at(args(cond), "left")) != Some("EventHistory") { return None; }
-    let h = args(at(args(cond), "left"));
-    let z = at(h, "event").get("ZoneChange")?;
-    if at(h, "measure").str() != Some("Occurrences") || at(h, "window").str() != Some("ThisTurn") || !at(z, "from").is_null() || at(z, "to").str() != Some("Battlefield") || kind(at(z, "objects")) != Some("AllOf") { return None; }
-    let items = args(at(z, "objects")).arr()?;
-    if !items.iter().any(|x| is_not_same(x, "EventSubject")) { return None; }
-    let rest = items.iter().filter(|x| !is_not_same(x, "EventSubject")).cloned().collect();
-    let nh = mk_node("EventHistory", set_field(h, "event", set_field(at(h, "event"), "ZoneChange", set_field(z, "objects", mk_node("AllOf", Value::Arr(rest)))?)?)?);
-    Some(mk_node("Triggered", set_field(ta, "intervening_if", bump_compare(cond, nh)?)?))
+fn card_type_raw(v: &Value, want: &str) -> Option<bool> {
+    Some(raw_kind(v) == Some("CardType") && raw(v, "args").and_then(Value::str) == Some(want))
 }
 
-fn rewrite_trig_cast(ta: &Value) -> Option<Value> {
-    let (cond, se) = (at(ta, "intervening_if"), at(ta, "event").get("Spell")?);
-    if kind(cond) != Some("Compare") || kind(at(args(cond), "left")) != Some("EventHistory")
-        || at(se, "event").str() != Some("Cast") || kind(at(se, "spells")) != Some("SameObject") || kind(args(at(se, "spells"))) != Some("Source")
-    { return None; }
-    let nc = bump_compare(cond, strip_other_spell(args(at(args(cond), "left")), "EventSubject")?)?;
-    Some(mk_node("Triggered", set_field(ta, "intervening_if", nc)?))
+fn bump_compare_raw(cond: &Value, new_left: Value) -> Option<Value> {
+    let ca = raw(cond, "args")?;
+    let test = raw(ca, "test").filter(|t| raw_kind(t) == Some("Compare"))?;
+    let ta = raw(test, "args")?;
+    if !matches!(raw(ta, "comparison").and_then(Value::str), Some("GreaterOrEqual" | "Greater")) {
+        return None;
+    }
+    let val = raw(ta, "value").filter(|v| raw_kind(v) == Some("Constant"))?;
+    let n = raw(val, "args")?.int().filter(|&n| n >= 0)?.checked_add(1)?;
+    let nt = mk_node("Compare", set_field(ta, "value", mk_node("Constant", Value::Int(n)))?);
+    Some(mk_node("Compare", set_field(&set_field(ca, "left", new_left)?, "test", nt)?))
 }
 
-fn rewrite_trig_died(a: &Value) -> Option<Value> {
-    let mut changed = false;
-    let out = map_json(a, &mut |v| {
-        let h = (kind(v) == Some("EventHistory")).then(|| args(v))?;
-        let z = at(h, "event").get("ZoneChange")?;
-        if at(h, "measure").str() != Some("Occurrences") || at(h, "window").str() != Some("ThisTurn") || at(z, "from").str() != Some("Battlefield") || at(z, "to").str() != Some("Graveyard") || kind(at(z, "objects")) != Some("AllOf") { return None; }
-        let items = args(at(z, "objects")).arr()?;
-        if !items.iter().any(|x| is_not_same(x, "Source")) { return None; }
-        let mut rest: Vec<Value> = items.iter().filter(|x| !is_not_same(x, "Source")).cloned().collect();
-        let obj = if rest.len() == 1 { rest.remove(0) } else { mk_node("AllOf", Value::Arr(rest)) };
-        changed = true;
-        Some(mk_node("EventHistory", set_field(h, "event", set_field(at(h, "event"), "ZoneChange", set_field(z, "objects", obj)?)?)?))
-    });
-    changed.then_some(out)
+fn rewrite_ability<'a>(a: &'a Value) -> Option<(Value, Vec<Dropped<'a>>)> {
+    if let Some(w @ ("WithPresentation" | "Scoped")) = raw_kind(a) {
+        let inner_a = raw(a, "args").and_then(|x| raw(x, "ability"))?;
+        let (inner, drops) = rewrite_ability(inner_a)?;
+        return Some((mk_node(w, set_field(raw(a, "args")?, "ability", inner)?), drops));
+    }
+    match raw_kind(a) {
+        Some("Casting") => rewrite_casting_raw(a),
+        Some("Triggered") => {
+            let ta = raw(a, "args")?;
+            rewrite_trig_cast_raw(ta).or_else(|| rewrite_trig_enter_raw(ta))
+        }
+        _ => None,
+    }
+}
+
+fn rewrite_casting_raw<'a>(a: &'a Value) -> Option<(Value, Vec<Dropped<'a>>)> {
+    let ca = raw(a, "args")?;
+    let if_node = raw(ca, "If")?;
+    let cond = raw(if_node, "condition")?;
+    let (new_c, drops) = if raw_kind(cond) == Some("Compare") {
+        let l = raw(cond, "args").and_then(|x| raw(x, "left")).filter(|x| raw_kind(x) == Some("EventHistory"))?;
+        let (nh, d) = strip_other_spell_raw(raw(l, "args")?, "Source")?;
+        (mk_node("Compare", set_field(raw(cond, "args")?, "left", nh)?), vec![d])
+    } else if raw_kind(cond) == Some("AllOf") {
+        let xs = raw(cond, "args")?.arr()?;
+        let mut drops = Vec::new();
+        let mut parts = Vec::with_capacity(xs.len());
+        for x in xs {
+            if raw_kind(x) == Some("Compare")
+                && let Some(l) = raw(x, "args").and_then(|y| raw(y, "left")).filter(|y| raw_kind(y) == Some("EventHistory"))
+                && let Some((nh, d)) = strip_other_spell_raw(raw(l, "args")?, "Source")
+                && let Some(nx) = set_field(raw(x, "args")?, "left", nh).map(|y| mk_node("Compare", y))
+            {
+                drops.push(d);
+                parts.push(nx);
+            } else {
+                parts.push(x.clone());
+            }
+        }
+        if drops.is_empty() {
+            return None;
+        }
+        (mk_node("AllOf", Value::Arr(parts)), drops)
+    } else {
+        return None;
+    };
+    let out = mk_node("Casting", set_field(ca, "If", set_field(if_node, "condition", new_c)?)?);
+    Some((out, drops))
+}
+
+/// Strictly gated CR 601.2i rewrite for `When you cast this spell, if you've
+/// cast another spell this turn` (`Any` spells only, matching caster).
+fn rewrite_trig_cast_raw<'a>(ta: &'a Value) -> Option<(Value, Vec<Dropped<'a>>)> {
+    let cond = raw(ta, "intervening_if").filter(|c| raw_kind(c) == Some("Compare"))?;
+    let left = raw(cond, "args").and_then(|a| raw(a, "left")).filter(|l| raw_kind(l) == Some("EventHistory"))?;
+    let se = raw(ta, "event").and_then(|e| raw(e, "Spell"))?;
+    let is_one_you = |v: &Value| {
+        raw_kind(v) == Some("One") && raw(v, "args").and_then(raw_kind) == Some("AbilityController")
+    };
+    if raw(se, "event").and_then(Value::str) != Some("Cast")
+        || !raw(se, "players").is_some_and(is_one_you)
+        || raw(se, "spells").and_then(raw_kind) != Some("SameObject")
+        || raw(se, "spells").and_then(|s| raw(s, "args")).and_then(raw_kind) != Some("Source")
+    {
+        return None;
+    }
+    let h = raw(left, "args")?;
+    let h_se = raw(h, "event").and_then(|e| raw(e, "Spell"))?;
+    if !raw(h_se, "players").is_some_and(is_one_you)
+        || !raw(h_se, "spells").is_some_and(|s| is_not_same_raw(s, "EventSubject"))
+    {
+        return None;
+    }
+    let (nh, d) = strip_other_spell_raw(h, "EventSubject")?;
+    let nc = bump_compare_raw(cond, nh)?;
+    Some((mk_node("Triggered", set_field(ta, "intervening_if", nc)?), vec![d]))
+}
+
+/// Strictly gated rewrite for `EntersUnderControl` triggers whose intervening
+/// `EventHistory` checks another object of the exact same non-`ControlledBy`
+/// filter entered under `EventSubject`'s control this turn.
+fn rewrite_trig_enter_raw<'a>(ta: &'a Value) -> Option<(Value, Vec<Dropped<'a>>)> {
+    let cond = raw(ta, "intervening_if").filter(|c| raw_kind(c) == Some("Compare"))?;
+    let left = raw(cond, "args").and_then(|a| raw(a, "left")).filter(|l| raw_kind(l) == Some("EventHistory"))?;
+    let pe = raw(ta, "event").and_then(|e| raw(e, "Player"))?;
+    if raw(pe, "event").and_then(Value::str) != Some("EntersUnderControl") {
+        return None;
+    }
+    let h = raw(left, "args")?;
+    let z = raw(h, "event").and_then(|e| raw(e, "ZoneChange"))?;
+    if raw(h, "measure").and_then(Value::str) != Some("Occurrences")
+        || raw(h, "window").and_then(Value::str) != Some("ThisTurn")
+        || !raw(z, "from").is_some_and(Value::is_null)
+        || raw(z, "to").and_then(Value::str) != Some("Battlefield")
+    {
+        return None;
+    }
+    let z_items = raw(z, "objects").filter(|o| raw_kind(o) == Some("AllOf")).and_then(|o| raw(o, "args"))?.arr()?;
+    let ev_obj = raw(pe, "objects")?;
+    let ev_items: &[Value] = match raw_kind(ev_obj) {
+        Some("AllOf") => raw(ev_obj, "args")?.arr()?,
+        _ => std::slice::from_ref(ev_obj),
+    };
+    let is_ev_ctl = |v: &Value| {
+        raw_kind(v) == Some("ControlledBy")
+            && raw(v, "args").and_then(raw_kind) == Some("One")
+            && raw(v, "args").and_then(|a| raw(a, "args")).and_then(raw_kind) == Some("EventSubject")
+    };
+    let not_pos = z_items.iter().position(|x| is_not_same_raw(x, "EventSubject"))?;
+    if !z_items.iter().any(is_ev_ctl) {
+        return None;
+    }
+    let ev_non_ctl: Vec<&Value> = ev_items.iter().filter(|x| raw_kind(x) != Some("ControlledBy")).collect();
+    let z_non_ctl: Vec<&Value> = z_items
+        .iter()
+        .enumerate()
+        .filter(|(i, x)| *i != not_pos && !is_ev_ctl(x))
+        .map(|(_, x)| x)
+        .collect();
+    if z_non_ctl.is_empty() || ev_non_ctl != z_non_ctl {
+        return None;
+    }
+    let rest: Vec<Value> = z_items.iter().enumerate().filter(|(i, _)| *i != not_pos).map(|(_, x)| x.clone()).collect();
+    let new_objs = mk_node("AllOf", Value::Arr(rest));
+    let nz = set_field(z, "objects", new_objs.clone())?;
+    let nh = mk_node("EventHistory", set_field(h, "event", set_field(raw(h, "event")?, "ZoneChange", nz)?)?);
+    let nc = bump_compare_raw(cond, nh)?;
+    let drop = Dropped {
+        leaf: &z_items[not_pos],
+        why: "CR 603.4: self-excluding Not(SameObject(EventSubject)) folded into threshold + 1",
+        align: Some((z_items, new_objs)),
+    };
+    Some((mk_node("Triggered", set_field(ta, "intervening_if", nc)?), vec![drop]))
 }
