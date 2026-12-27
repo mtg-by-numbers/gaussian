@@ -218,8 +218,11 @@ fn out_of_scope_shapes_stay_refused() {
         ),
     ];
     for op in &refused {
-        let err = ability::effect(op).expect_err("must refuse");
-        assert!(err.contains("CreateReplacement"), "{err}");
+        // Not this lane's: the one record reads it (`replace_made`), or nothing does.
+        match ability::effect(op) {
+            Ok(e) => assert!(matches!(e, Effect::MakeReplacement(_)), "{e:?}"),
+            Err(err) => assert!(err.contains("CreateReplacement"), "{err}"),
+        }
     }
     let redir_op = total_damage_op(
         SAME_TARGET,

@@ -140,6 +140,18 @@ pub mod routine {
     pub const ALL_PUT_COUNTERS: u16 = 0xFFD;
     /// A [`PREVENT`] of half the damage, rounded up (CR 615.1).
     pub const HALF_UP: u16 = 0xFFC;
+    /// A [`PREVENT`] of all but `n` of the damage: `ALL_BUT | n`, `n` in `1..=0xFF` (CR 615.1).
+    pub const ALL_BUT: u16 = 0x100;
+    /// The number routine id `id` leaves when it is a [`PREVENT`] of [`ALL_BUT`] so many.
+    #[must_use]
+    pub const fn all_but(id: u16) -> Option<u16> {
+        let a = arg(id);
+        if form(id) == PREVENT && a & !0xFF == ALL_BUT {
+            Some(a & 0xFF)
+        } else {
+            None
+        }
+    }
     /// A [`PREVENT`] of all damage whose controller then gains that much life (CR 615.5).
     pub const ALL_GAIN_LIFE: u16 = 0xFFB;
     /// A [`PREVENT`] of all damage whose controller then exiles that many top cards.

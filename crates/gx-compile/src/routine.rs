@@ -88,6 +88,7 @@ mod library;
 pub(crate) mod linked;
 mod look_back;
 pub(crate) mod m1p;
+mod made;
 pub(crate) mod mana;
 mod members;
 mod mill_this_way;
@@ -550,6 +551,7 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         Effect::TurnRuleUntilYourNextTurn(r) => turn_rule::line(r, true, t)?,
         Effect::GameRule(r) => turn_rule::game_line(r, t)?,
         Effect::NextTimeFrom(x) => shield::next_time(x, c, t)?,
+        Effect::MakeReplacement(x) => made::line(x, c, t)?,
         Effect::BecomeRenowned(s) => renowned::line(s, t)?,
         Effect::DelayedTrigger(_) | Effect::Attach { .. } | Effect::LookAtRandomInHand { .. } => {
             attach::later(e, c, t)?

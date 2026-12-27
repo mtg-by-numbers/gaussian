@@ -60,13 +60,6 @@ pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
     (kind(a) == Some("CounterStages")).then(|| stages(args(a)))
 }
 
-/// Whether `a` (through any presentation wrapper) is a `CounterStages` ability
-/// that [`abilities`] lowers (`super::judge_as` exempts
-/// `ReplacementActive::Battlefield` for stages holding a replacement).
-pub(crate) fn lowers_battlefield(a: &Value) -> bool {
-    matches!(abilities(a), Some(Ok(_)))
-}
-
 fn stages(x: &Value) -> Result<Vec<Ability>, Refusal> {
     let counter = match super::counter::kind(field(x, "counter"))? {
         Counter::Keyword(_) | Counter::Poison | Counter::Rad => {

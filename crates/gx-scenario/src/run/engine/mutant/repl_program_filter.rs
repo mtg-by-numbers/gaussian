@@ -50,6 +50,8 @@ group! {
     /// "An opponent or a permanent an opponent controls" compiles as two entries, so
     /// damage redirected between them meets the effect twice (wrong, CR 614.5).
     ReplRecipientsSplit,
+    /// "Prevent all but 1 of that damage" prevents 1 of it (wrong, CR 615.1).
+    AllButPrevented,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -65,6 +67,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ReplTurnGateIgnored, "repl-turn-gate-ignored"),
     (M::ReplCondGateIgnored, "repl-cond-gate-ignored"),
     (M::ReplReflexInEvent, "repl-reflex-in-event"),
+    (M::AllButPrevented, "all-but-prevented"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -187,6 +190,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "halved-damage-applies-once-across-a-redirect",
         ],
     ),
+    (
+        M::AllButPrevented,
+        &["615.1"],
+        &["a-real-prevention-of-all-but-one-damage-leaves-one"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -201,6 +209,7 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::DamageEditKindDropped, "gx-compile::routine::m1p_dmgrepl_any"),
     (M::PreventHalfRoundedDown, "gx-core::replace::values"),
+    (M::AllButPrevented, "gx-core::replace::values"),
     (
         M::ReplEnteringReadFromZone,
         "gx-core::replace::program_filter",

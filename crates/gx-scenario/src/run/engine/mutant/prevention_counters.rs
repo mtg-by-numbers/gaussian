@@ -28,6 +28,9 @@ group! {
     /// A shield counter's prevention is not ordered against protection:
     /// protection applies and nobody is asked (wrong, CR 616.1, 122.1c).
     ShieldCounterNotOrdered,
+    /// The counters a prevention puts name no player, so the controller of the
+    /// permanent is heard as the one who puts them (wrong, CR 109.5, 615.5).
+    NamesNoPutter,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -49,6 +52,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ShieldPerSource, "shield-counter-per-source"),
     (M::ShieldsOnlyOrdered, "protection-orders-shields-only"),
     (M::ShieldCounterNotOrdered, "protection-passes-over-shield-counter"),
+    (M::NamesNoPutter, "prevention-counters-name-no-putter"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -109,6 +113,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "protection-and-a-shield-counter-put-protection-first",
         ],
     ),
+    (
+        M::NamesNoPutter,
+        &["615.5"],
+        &["the-counters-a-made-prevention-puts-are-put-by-its-controller"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -121,4 +130,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ShieldPerSource, "gx-core::replace"),
     (M::ShieldsOnlyOrdered, "gx-core::replace"),
     (M::ShieldCounterNotOrdered, "gx-core::replace"),
+    (M::NamesNoPutter, "gx-core::replace"),
 ];

@@ -142,8 +142,17 @@ pub(super) fn prevent_next(
         Some(RedirectTo::AttachedHost) => return Err("engine:redirect to the host".into()),
         Some(RedirectTo::SourceController) => return Err("engine:redirect shield form".into()),
     };
+    to_each(to, c, t, |o| format!("SHIELD {o}, {n}, #{form}"))
+}
+
+/// One `SHIELD` op for each object and player `to` names as the effect is made (CR 611.2c).
+pub(super) fn to_each(
+    to: &Recipient,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+    op: impl Fn(&str) -> String,
+) -> Result<(), Refusal> {
     let alone = t.batched;
-    let op = |o: &str| format!("SHIELD {o}, {n}, #{form}");
     match to {
         Recipient::Target(i) if alone => seats::target_arm(*i, t, op)?,
         Recipient::Target(i) => one_obj(ObjRef::Target(*i), alone, false, t, op)?,
@@ -164,7 +173,7 @@ pub(super) fn prevent_next(
 
 /// The operand of a shield's damage total: a constant from 1, or a number read as
 /// the effect resolves (CR 608.2h), for which a 0 makes no shield (CR 615.7).
-fn next_amount(
+pub(super) fn next_amount(
     amount: &Value,
     redirect: bool,
     c: &mut Compiled,

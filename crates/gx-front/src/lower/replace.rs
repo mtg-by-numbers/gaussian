@@ -71,10 +71,18 @@ pub const VERSION: &str = "replace/18";
 
 /// Whether the `EventChange` `change` prevents all of the damage (CR 615.1):
 /// `PreventDamage` of `All`. Schema 239 gave the change its amount; a
-/// prevention of some of it is [`prevents_up_to`], and "all but N" stays
-/// refused by its kind (`DamagePrevention::AllBut`).
+/// prevention of some of it is [`prevents_up_to`], "all but N" is
+/// [`prevents_all_but`].
 pub(crate) fn prevents_all(change: &Value) -> bool {
     field(change, "PreventDamage").str() == Some("All")
+}
+
+/// The amount the `EventChange` `change` leaves, when it prevents all but a number from 1
+/// on (CR 615.1): `PreventDamage` of `AllBut`.
+pub(crate) fn prevents_all_but(change: &Value) -> Option<u8> {
+    let n = change.get("PreventDamage")?.get("AllBut")?;
+    let n = (kind(n) == Some("Constant")).then(|| args(n).int())??;
+    u8::try_from(n).ok().filter(|n| *n > 0)
 }
 
 /// The amount the `EventChange` `change` prevents, when it is "prevent the
@@ -185,22 +193,6 @@ fn collect_either(members: &[(String, Value)], alts: &[Value], out: &mut Vec<Abi
         }
     }
     true
-}
-
-/// Whether `a` (through any `WithPresentation` wrapper) is a battlefield
-/// replacement that [`ability`] or [`abilities`] lowers (`super::judge` uses
-/// this to exempt `ReplacementActive::Battlefield` from that ability's missing
-/// kinds without adding it to [`KINDS`]).
-pub(crate) fn lowers_battlefield(mut a: &Value) -> bool {
-    while kind(a) == Some("WithPresentation") {
-        let Some(inner) = args(a).get("ability") else {
-            return false;
-        };
-        a = inner;
-    }
-    kind(a) == Some("Replacement")
-        && field(args(a), "active").str() == Some("Battlefield")
-        && (matches!(ability(args(a)), Some(Ok(_))) || matches!(abilities(a), Some(Ok(_))))
 }
 
 /// "Prevent all combat damage that would be dealt to this permanent"
@@ -578,6 +570,8 @@ pub(crate) enum DamageChange {
     Plus(u8),
     /// Multiply it by `n` (`n` from 2).
     Times(u8),
+    /// Prevent all but `n` of it (CR 615.1).
+    PreventAllBut(u8),
     /// Prevent half of it, rounded up (CR 615.1).
     HalfUp,
     /// Take `n` off it, which prevents nothing (CR 614.1a).
@@ -598,7 +592,7 @@ pub(crate) fn is_half_up(n: &Value) -> bool {
 }
 
 /// The object filter and the player set a damage event's recipients name.
-fn damage_recipients(recipients: &Value) -> Option<(Option<Filter>, Option<PlayerSet>)> {
+pub(super) fn damage_recipients(recipients: &Value) -> Option<(Option<Filter>, Option<PlayerSet>)> {
     if recipients.str() == Some("Any") {
         return Some((Some(Filter::Any), Some(PlayerSet::All)));
     }
@@ -625,13 +619,7 @@ fn damage_recipients(recipients: &Value) -> Option<(Option<Filter>, Option<Playe
 /// kind `Permanent` is also on the battlefield, one of kind `Spell` on the stack
 /// (CR 109.2, 110.1); any other kind answers `None`. `d` is a plain damage event.
 pub(crate) fn damage_any(d: &Value, change: DamageChange) -> Option<Repl> {
-    let kind_of = |s: &str| match s {
-        "Any" => Some(DamageClass::Any),
-        "Combat" => Some(DamageClass::Combat),
-        "Noncombat" => Some(DamageClass::Noncombat),
-        _ => None,
-    };
-    let dk = kind_of(field(d, "kind").str()?)?;
+    let dk = damage_class(d)?;
     let (objects, players) = damage_recipients(field(d, "recipients"))?;
     let sources = damage_sources(d)?;
     // "Prevent all combat damage that would be dealt to this" is the M1 shape.
@@ -682,6 +670,7 @@ pub(crate) fn damage_any(d: &Value, change: DamageChange) -> Option<Repl> {
                 DamageChange::Plus(n) => DamageHow::Plus(n),
                 DamageChange::Minus(n) => DamageHow::Minus(n),
                 DamageChange::HalfDown => DamageHow::HalfDown,
+                DamageChange::PreventAllBut(n) => DamageHow::PreventAllBut(n),
                 _ => DamageHow::PreventHalfUp,
             };
             Some(Repl::DamageEdit(Box::new(DamageEdit {
@@ -724,12 +713,7 @@ fn redirect_damage(d: &Value, x: &Value) -> Option<Repl> {
         }
         _ => return None,
     };
-    let dk = match field(d, "kind").str()? {
-        "Any" => DamageClass::Any,
-        "Combat" => DamageClass::Combat,
-        "Noncombat" => DamageClass::Noncombat,
-        _ => return None,
-    };
+    let dk = damage_class(d)?;
     let sources = damage_sources(d)?;
     let (objects, players) = damage_recipients(field(d, "recipients"))?;
     Some(Repl::RedirectDamage {
@@ -739,6 +723,16 @@ fn redirect_damage(d: &Value, x: &Value) -> Option<Repl> {
         kind: dk,
         to,
     })
+}
+
+/// Which damage a damage event `d` is about (CR 120.2).
+pub(super) fn damage_class(d: &Value) -> Option<DamageClass> {
+    match field(d, "kind").str()? {
+        "Any" => Some(DamageClass::Any),
+        "Combat" => Some(DamageClass::Combat),
+        "Noncombat" => Some(DamageClass::Noncombat),
+        _ => None,
+    }
 }
 
 /// The source filter of a plain damage event `d`: a source of kind `Permanent`

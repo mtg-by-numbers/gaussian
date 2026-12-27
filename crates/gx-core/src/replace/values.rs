@@ -79,7 +79,12 @@ pub(super) fn amount_after(k: K, id: u16, n: u32) -> Option<u32> {
         {
             None
         }
-        routine::PREVENT => Some(unprevented(n, arg)),
+        routine::PREVENT => Some(match routine::all_but(id) {
+            // Engine point (CR 615.1): "all but" is read as "up to".
+            Some(k) if gx_state::mutant::on("all-but-prevented") => n.saturating_sub(u32::from(k)),
+            Some(k) => n.min(u32::from(k)),
+            None => unprevented(n, arg),
+        }),
         routine::MULTIPLY => Some(damage_amount::scaled(n, u32::from(arg))),
         routine::ADD => Some(added(k, n, arg)),
         _ => None,

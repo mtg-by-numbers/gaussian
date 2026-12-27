@@ -1,0 +1,39 @@
+# p1's instant (Oracle id f250fb94-e519-4bfa-921e-eddeeafcf76c) on p2's @wolf: this turn, damage to
+# it is prevented and that many +1/+1 counters are put on it. p2's @more (Oracle id
+# 046c4052-4c3c-4207-b44e-e9a98a8c017f) changes the counters p2 puts. p1 controls the effect, so p1
+# puts them (CR 109.5, 615.5): 3 damage makes 3 counters.
+scenario the-counters-a-made-prevention-puts-are-put-by-its-controller
+cites 615.5
+source cr-rule 615.5
+seats 4
+format duel
+tag replace damage counters oracle
+def "Bracing Word" oracle f250fb94-e519-4bfa-921e-eddeeafcf76c
+def "Growth Keeper" oracle 046c4052-4c3c-4207-b44e-e9a98a8c017f
+def "Plain Wolf" oracle a35c2e20-eb90-4132-b65f-be1fcb569819
+def "Tall Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 hand "Bracing Word" as @word
+card p2 battlefield "Plain Wolf" as @wolf
+card p2 battlefield "Growth Keeper" as @more
+card p3 battlefield "Tall Giant" as @giant
+mana p1 {W}{W}{W}{W}{W}{C}{C}{C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @word target @wolf
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p3 op DEAL_DAMAGE @giant @wolf 3
+
+[expect]
+counter @wolf +1/+1 3
+damage @wolf 0

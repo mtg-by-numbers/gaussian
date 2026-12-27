@@ -708,6 +708,26 @@ fn next_time(x: &gx_ir::shield::NextTime, seen: &mut Seen) {
     }
 }
 
+fn made(x: &gx_ir::shield::MadeReplacement, seen: &mut Seen) {
+    use gx_ir::shield::{MadeEvent, MadeTo};
+    let MadeEvent::Damage { sources, to, .. } = &x.event;
+    filter(sources, seen);
+    match to {
+        MadeTo::Named(to) => recipient(to, seen),
+        MadeTo::Described { objects, players } => {
+            if let Some(f) = objects {
+                filter(f, seen);
+            }
+            if let Some(p) = players {
+                player_set(p, seen);
+            }
+        }
+    }
+    if let Some(n) = &x.amount {
+        value(n, seen);
+    }
+}
+
 fn redirect_next(shield: &Effect, dest: gx_ir::shield::RedirectTo, seen: &mut Seen) {
     effect(shield, seen);
     if let gx_ir::shield::RedirectTo::Target(i) = dest {
@@ -725,6 +745,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         }
         Effect::RedirectNext { shield, dest } => redirect_next(shield, *dest, seen),
         Effect::NextTimeFrom(x) => next_time(x, seen),
+        Effect::MakeReplacement(x) => made(x, seen),
         Effect::PreventNextFromChosenSource { sources, to } => {
             filter(sources, seen);
             if let Some(to) = to {

@@ -785,4 +785,7 @@ pub enum Effect {
     /// Set each player's life total to `Value` (CR 119.5): a rise is a gain
     /// and a fall is a loss of the difference; the same total does nothing.
     SetLife(PlayerSet, Value),
+    // fam-replace (appended)
+    /// The spell or ability makes a replacement or prevention effect (CR 611.2, 614.1, 615.1).
+    MakeReplacement(Box<crate::shield::MadeReplacement>),
 }

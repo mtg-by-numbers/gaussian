@@ -139,10 +139,11 @@ fn every_other_replacement_keeps_its_refusal() {
         ),
     ] {
         let op = created(&event, PREVENT, duration, limit);
-        assert_eq!(
-            ability::effect(&op).expect_err("refused"),
-            "Operation::CreateReplacement"
-        );
+        // No shield of this lane: the one record reads it (`replace_made`), or nothing does.
+        match ability::effect(&op) {
+            Ok(e) => assert!(matches!(e, Effect::MakeReplacement(_)), "{e:?}"),
+            Err(r) => assert_eq!(r, "Operation::CreateReplacement"),
+        }
     }
 }
 

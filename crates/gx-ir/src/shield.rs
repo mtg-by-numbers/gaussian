@@ -112,6 +112,9 @@ pub enum DamageHow {
     Minus(u8),
     /// Half of it, rounded down, is dealt, which prevents nothing (CR 614.1a).
     HalfDown,
+    // fam-replace (appended)
+    /// All but so much of it is prevented (CR 615.1).
+    PreventAllBut(u8),
 }
 
 /// A static change of damage of one class, over any source filter and
@@ -165,4 +168,80 @@ pub enum NextThen {
     ToItsController,
     /// All damage that source would deal this turn is prevented (CR 615.1).
     AllThisTurn,
+}
+
+// fam-replace (appended)
+/// A replacement or prevention effect a resolving spell or ability makes
+/// ([`Effect::MakeReplacement`](crate::effect::Effect::MakeReplacement); CR 611.2, 614.1,
+/// 615.1): the event it changes, the change and how long it lasts.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct MadeReplacement {
+    /// The event it replaces.
+    pub event: MadeEvent,
+    /// What it does to that event.
+    pub change: MadeChange,
+    /// When it ends (CR 611.2a).
+    pub until: crate::continuous::Duration,
+    /// Its first use ends it: "the next time" (CR 615.8).
+    pub once: bool,
+    /// It is used up by that much damage: "the next N damage" (CR 615.7).
+    pub amount: Option<crate::value::Value>,
+}
+
+/// The event a [`MadeReplacement`] replaces.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum MadeEvent {
+    /// Damage of `kind` that sources passing `sources` would deal (CR 120.1).
+    Damage {
+        /// Combat damage, noncombat damage or both.
+        kind: DamageClass,
+        /// The sources; [`Filter::SameObject`] is one the effect names.
+        sources: Filter,
+        /// Who or what it would be dealt to.
+        to: MadeTo,
+    },
+}
+
+impl MadeEvent {
+    /// What the effect names for the event to happen to, if anything.
+    #[must_use]
+    pub fn names(&self) -> Option<&crate::effect::Recipient> {
+        match self {
+            Self::Damage {
+                to: MadeTo::Named(to),
+                ..
+            } => Some(to),
+            Self::Damage { .. } => None,
+        }
+    }
+}
+
+/// What the event of a [`MadeReplacement`] would happen to.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum MadeTo {
+    /// What the effect names as it is made (CR 611.2c).
+    Named(crate::effect::Recipient),
+    /// Every object and every player that passes as the event would happen (CR 611.2c).
+    Described {
+        /// The objects, `None` for no object.
+        objects: Option<Filter>,
+        /// The players, `None` for no player.
+        players: Option<crate::filter::PlayerSet>,
+    },
+}
+
+/// What a [`MadeReplacement`] does to its event.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum MadeChange {
+    /// The damage is prevented, and what follows (CR 615.1, 615.5).
+    Prevent(Option<RiderThen>),
+}
+
+/// What follows damage a [`MadeReplacement`] prevented (CR 615.5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum RiderThen {
+    /// The effect's controller gains that much life.
+    GainLife,
+    /// That many +1/+1 counters are put on the recipient.
+    PutCounters,
 }

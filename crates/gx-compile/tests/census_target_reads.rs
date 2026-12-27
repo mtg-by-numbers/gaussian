@@ -752,6 +752,25 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::SkipYourNextUntap(s)
         | Effect::BecomeRenowned(s) => obj_set(s, seen),
         Effect::PreventToObject(x) => obj_set(&x.set, seen),
+        Effect::MakeReplacement(x) => {
+            use gx_ir::shield::{MadeEvent, MadeTo};
+            let MadeEvent::Damage { sources, to, .. } = &x.event;
+            filter(sources, seen);
+            match to {
+                MadeTo::Named(to) => recipient(to, seen),
+                MadeTo::Described { objects, players } => {
+                    if let Some(f) = objects {
+                        filter(f, seen);
+                    }
+                    if let Some(p) = players {
+                        player_set(p, seen);
+                    }
+                }
+            }
+            if let Some(n) = &x.amount {
+                value(n, seen);
+            }
+        }
         Effect::PreventToPlayers {
             players, sources, ..
         } => {

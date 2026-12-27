@@ -152,16 +152,22 @@ fn most(idx: &ReplIndex<'_>, others: &Bits, n: u32) -> u32 {
     out
 }
 
-/// The damage of `n` after the reductions among `others`, the halvings first.
+/// The damage of `n` after the reductions among `others`: the ones that leave a fixed part,
+/// the halvings, then the others.
 fn least(idx: &ReplIndex<'_>, others: &Bits, n: u32) -> u32 {
     let mut out = n;
-    for halves in [true, false] {
+    for phase in 0..3u8 {
         each(others, |i| {
             let e = idx.entry(i);
             let form = routine::form(e.routine);
             let half = form == routine::MULTIPLY
                 || (form == routine::PREVENT && routine::arg(e.routine) == routine::HALF_UP);
-            if half == halves {
+            let first = match (routine::all_but(e.routine), half) {
+                (Some(_), _) => 0,
+                (None, true) => 1,
+                (None, false) => 2,
+            };
+            if first == phase {
                 out = out.min(changed(&e, out));
             }
         });

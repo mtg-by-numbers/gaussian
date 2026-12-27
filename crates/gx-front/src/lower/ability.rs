@@ -255,6 +255,7 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
             .or_else(|| super::untap_next::effect(k, a))
             .or_else(|| super::attach::effect(k, a))
             .or_else(|| super::each_object::effect(k, a))
+            .or_else(|| super::replace_made::effect(k, a))
             .or_else(|| super::lanes::effect(k, a))
     }) {
         return r;

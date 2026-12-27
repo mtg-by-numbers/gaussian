@@ -38,7 +38,8 @@
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::replace::{
-    DamageChange, add_constant, damage_any, is_half_up, prevents_all, prevents_up_to,
+    DamageChange, add_constant, damage_any, is_half_up, prevents_all, prevents_all_but,
+    prevents_up_to,
 };
 use crate::lower::{args, filter, kind, replace_less};
 use gx_ir::ability::{Ability, DamageClass, RedirectTo, Repl};
@@ -53,6 +54,7 @@ pub const KINDS: &[&str] = &[
     "DamageRecipients::ObjectsAndPlayers",
     "EventChange::SetAmount",
     "DamagePrevention::UpTo",
+    "DamagePrevention::AllBut",
     "EventChange::RedirectDamage",
     "DamageRedirectAmount::All",
     "DamageRecipients::Players",
@@ -62,7 +64,6 @@ pub const KINDS: &[&str] = &[
 /// and its `None` leaves today's lowering and refusal.
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -83,12 +84,6 @@ fn presented(mut a: &Value) -> &Value {
         a = field(args(a), "ability");
     }
     a
-}
-
-/// Whether this lane lowers ability `a` (the shared judge exempts the
-/// battlefield activity of exactly these).
-fn exempt(a: &Value, k: &str) -> bool {
-    k == "ReplacementActive::Battlefield" && matches!(ability(a), Some(Ok(_)))
 }
 
 /// One `Replacement` ability of the shapes above, else `None`.
@@ -182,6 +177,8 @@ fn single(d: &Value, change: &Value) -> Option<Repl> {
 fn general(d: &Value, change: &Value) -> Option<Repl> {
     let c = if prevents_all(change) {
         DamageChange::PreventAll
+    } else if let Some(n) = prevents_all_but(change) {
+        DamageChange::PreventAllBut(n)
     } else if let Some(n) = prevents_up_to(change) {
         if is_half_up(n) {
             DamageChange::HalfUp

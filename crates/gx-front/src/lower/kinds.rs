@@ -434,6 +434,20 @@ pub const LOWERED: &[&str] = &[
     "Operand::Players",
     "PlayerRef::Chosen",
     "PlayerRef::OneOf",
+    // fam-replace: `lower::replace_made`, and every battlefield replacement (CR 614.1): one no
+    // reader takes is refused where it is lowered, by its own name.
+    "Operation::CreateReplacement",
+    "Operation::ModifyEvent",
+    "ReplacementActive::Battlefield",
+    "ReplacementEvent::Damage",
+    "ReplacementLimit::UntilExpired",
+    "ReplacementLimit::TotalDamage",
+    "ReplacementLimit::NextOccurrence",
+    "EventChange::PreventDamage",
+    "DamageRecipients::Target",
+    "DamageRecipients::Objects",
+    "DamageRecipients::Players",
+    "DamageRecipients::ObjectsAndPlayers",
 ];
 
 /// Prefixes of kinds that are always table entries (excluding `::Custom`

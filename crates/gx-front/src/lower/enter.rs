@@ -129,24 +129,6 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
     }
 }
 
-/// Whether `a` (through any `WithPresentation` wrapper) is a battlefield
-/// entry-grant `Replacement` that [`ability`] lowers (`super::judge` uses this
-/// to exempt `ReplacementActive::Battlefield` from that ability's missing
-/// kinds without adding it to [`KINDS`]).
-pub(crate) fn lowers_battlefield_grant(mut a: &Value) -> bool {
-    while kind(a) == Some("WithPresentation") {
-        let Some(inner) = args(a).get("ability") else {
-            return false;
-        };
-        a = inner;
-    }
-    if kind(a) != Some("Replacement") {
-        return false;
-    }
-    let x = args(a);
-    x.get("active").and_then(Value::str) == Some("Battlefield") && matches!(ability(x), Some(Ok(_)))
-}
-
 /// The `(objects, add_counters)` of a battlefield entry grant, or `None` when
 /// the replacement is not an `Enter` of other objects with one `ModifyEvent`
 /// `AddCounters` instruction.

@@ -380,6 +380,19 @@ fn one_source_bound(e: &Effect, k: u8, r: u8) -> Effect {
     }
 }
 
+/// A made replacement with the bound player `k` read from register `r`.
+fn made_bound(x: &gx_ir::shield::MadeReplacement, k: u8, r: u8) -> gx_ir::shield::MadeReplacement {
+    use gx_ir::shield::{MadeEvent, MadeTo};
+    let mut x = x.clone();
+    x.amount = x.amount.map(|n| number(&n, k, r));
+    let MadeEvent::Damage { to, .. } = &mut x.event;
+    match to {
+        MadeTo::Named(to) => *to = bind_recipient(to, k, r),
+        MadeTo::Described { players, .. } => *players = players.as_ref().map(|p| set(p, k, r)),
+    }
+    x
+}
+
 /// `e` with the bound player `k` read from register `r`, through nested
 /// conditions, optional steps and inner loops (an inner loop that rebinds `k`
 /// keeps its own).
@@ -392,6 +405,7 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
             one_source_bound(e, k, r)
         }
         Effect::RedirectNext { shield, dest } => redirect_bound(shield, *dest, k, r),
+        Effect::MakeReplacement(x) => Effect::MakeReplacement(Box::new(made_bound(x, k, r))),
         Effect::Draw(p, n) => Effect::Draw(set(p, k, r), number(n, k, r)),
         Effect::DrawUpTo { player: p, n } => Effect::DrawUpTo {
             player: player(p, k, r),
