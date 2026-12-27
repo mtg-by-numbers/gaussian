@@ -464,7 +464,8 @@ fn activation_other(
     if let Some(res) = super::m1p_yard_history::left_graveyard(h) {
         return Some(as_turn(res, "history left graveyard"));
     }
-    if let Some(r) = super::m1p_history_who::counted(h) {
+    let count = super::m1p_history_who::counted(h).or_else(|| crate::lower::arith::attackers(h));
+    if let Some(r) = count {
         return Some(as_turn(r, "history count"));
     }
     let z = at(h, "event").get("ZoneChange")?;

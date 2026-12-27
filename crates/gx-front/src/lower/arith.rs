@@ -539,14 +539,20 @@ fn text<'a>(v: &'a Value, k: &str) -> Option<&'a str> {
 }
 
 /// `EventHistory`, the counts the history lanes leave: this turn's declared
-/// attackers of a filter (CR 508.1a, 500.4), and the times you cast a commander
-/// from the command zone this game (CR 903.8, 601.2i).
+/// attackers of a filter, and the times you cast a commander from the command
+/// zone this game (CR 903.8, 601.2i).
 fn history(h: &Value) -> Option<Result<Expr, Refusal>> {
-    let ev = h.get("event")?;
-    if let Some(cast) = ev.get("Filtered") {
+    if let Some(cast) = h.get("event")?.get("Filtered") {
         return Some(commander_casts(h, cast));
     }
-    let o = ev
+    attackers(h)
+}
+
+/// The attackers of a filter declared this turn (CR 508.1a, 500.4), for a number
+/// and for a condition; `None` for any other history.
+pub(super) fn attackers(h: &Value) -> Option<Result<Expr, Refusal>> {
+    let o = h
+        .get("event")?
         .get("Object")
         .filter(|o| text(o, "event") == Some("Attacks"))?;
     if text(h, "measure") != Some("Occurrences") || text(h, "window") != Some("ThisTurn") {
