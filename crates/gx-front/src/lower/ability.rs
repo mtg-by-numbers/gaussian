@@ -619,9 +619,11 @@ fn triggered_as(x: &Value, orig_ev: &Value) -> Result<Ability, Refusal> {
         {
             Some((*to, ObjRef::SourceCard))
         }
-        TriggerEvent::ZoneChange { from: Some(gx_ir::filter::Zone::Battlefield), to, .. } if is_public_zone(*to) => {
-            Some((*to, ObjRef::EventDestination))
-        }
+        TriggerEvent::ZoneChange {
+            from: Some(gx_ir::filter::Zone::Battlefield),
+            to,
+            ..
+        } if is_public_zone(*to) => Some((*to, ObjRef::EventDestination)),
         _ => None,
     });
     let mut b = triggered_body(x, ev, &event)?;

@@ -96,7 +96,7 @@ fn leaves(e: &Effect) -> bool {
                 | Effect::Sacrifice { .. }
                 | Effect::SacrificeN { .. }
         )
-        || matches!(e, Effect::Library(l) if matches!(**l, Library::ExileTop { .. }))
+        || matches!(e, Effect::Library(l) if matches!(**l, Library::ExileTop { .. } | Library::ExileTopFaceDown { .. }))
         || reveals(e)
 }
 

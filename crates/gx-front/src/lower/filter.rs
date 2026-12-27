@@ -12,7 +12,8 @@ use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use core::cell::Cell;
 use gx_ir::filter::{
-    CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Supertype, Zone,
+    CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Supertype, Top,
+    Zone,
 };
 use gx_ir::keyword::Keyword;
 use gx_ir::value::{Cmp, Value as Num};
@@ -39,7 +40,7 @@ pub fn self_moved_to(zone: Option<(Zone, ObjRef)>) -> SelfMovedTo {
     SelfMovedTo(SELF_MOVED_TO.with(|c| c.replace(zone)))
 }
 
-fn refuse<T>(ty: &str, v: &Value) -> Result<T, Refusal> {
+pub(super) fn refuse<T>(ty: &str, v: &Value) -> Result<T, Refusal> {
     Err(format!(
         "{ty}::{}",
         kind(v).or_else(|| v.str()).unwrap_or("?")
@@ -757,6 +758,11 @@ pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
                 players,
                 filter: and(k, f),
             })
+        }
+        // CR 401.1: the top cards of a library.
+        Some("Take") => {
+            let (player, n) = super::library::top(v)?;
+            Ok(ObjSet::Top(Box::new(Top { player, n })))
         }
         Some("Matching") => matching_zone(v, a),
         Some("EventGroup") => Ok(ObjSet::EventGroup),

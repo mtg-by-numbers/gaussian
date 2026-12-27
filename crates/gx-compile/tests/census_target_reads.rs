@@ -187,6 +187,10 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
         | ObjSet::Entering(_) => {}
         ObjSet::MovedWhere(_, f) => filter(f, seen),
         ObjSet::ChosenUpTo(x) => obj_set(&x.set, seen),
+        ObjSet::Top(x) => {
+            player_ref(x.player, seen);
+            value(&x.n, seen);
+        }
     }
 }
 

@@ -87,9 +87,7 @@ pub(super) fn viable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     // CR 603.2, 603.2c: the event's object and a total over the event group are
     // read the same way.
     if t.effect.targets.iter().any(|s| {
-        s.filter.reads_event_player()
-            || s.filter.reads_group_sum()
-            || s.filter.reads_event_object()
+        s.filter.reads_event_player() || s.filter.reads_group_sum() || s.filter.reads_event_object()
     }) {
         return Ok(true);
     }

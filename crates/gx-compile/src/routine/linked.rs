@@ -22,7 +22,7 @@ use gx_ir::card::Card;
 use gx_ir::cost::CostPart;
 use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
-use gx_ir::library::{Chosen, Library};
+use gx_ir::library::Library;
 use gx_ir::statics::StaticCond;
 
 pub(crate) mod partner;
@@ -158,6 +158,15 @@ pub(super) fn refuse_paid_exile(parts: &[CostPart]) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// Refuses an exile that writes no link on a face that reads "the exiled card" (CR 607.2a):
+/// a replacement's own exile ("exile it instead") and one until the source leaves.
+pub(super) fn refuse_unlinked(what: &str) -> Result<(), Refusal> {
+    match face_link() {
+        Some(_) => Err(format!("engine:linked exile of {what}")),
+        None => Ok(()),
+    }
+}
+
 /// The link of the face currently being compiled, when it holds a reader.
 pub(super) fn face_link() -> Option<u8> {
     FACE.get()
@@ -177,22 +186,15 @@ fn card_link<'a>(abilities: impl Iterator<Item = &'a Ability>) -> Option<u8> {
             Ability::Triggered { body: b, .. } => b,
             _ => return None,
         };
-        crate::walk::all(&body.effects)
-            .into_iter()
-            .find_map(|e| match e {
-                Effect::Move(s, _) => reader(s),
-                // CR 607.2a: a pick among the cards exiled with this reads them too.
-                Effect::ChooseCards(x) => picked(&x.set).map(|(link, _)| link),
-                Effect::Library(b) => match &**b {
-                    Library::Put {
-                        from: Chosen::Set(s),
-                        ..
-                    } => reader(s),
-                    Library::MayPlayLinked { link, .. } => Some(*link),
-                    _ => None,
-                },
+        let play = |e: &Effect| match e {
+            Effect::Library(b) => match **b {
+                Library::MayPlayLinked { link, .. } => Some(link),
                 _ => None,
-            })
+            },
+            _ => None,
+        };
+        let all = crate::walk::all(&body.effects);
+        super::targets::linked(&body.effects).or_else(|| all.into_iter().find_map(play))
     })
 }
 
@@ -283,7 +285,8 @@ fn read(
 }
 
 /// "Exile target card" on a face that reads link `link`: the exile, then the
-/// link row of the card it made (the register `EXILE` leaves it in).
+/// link row of the card it made (the register `EXILE` leaves it in). Any other
+/// object or set is exiled as one set, which [`moved`] links.
 fn write(
     s: &ObjSet,
     link: u8,
@@ -291,12 +294,12 @@ fn write(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let ObjSet::One(ObjRef::Target(i)) = s else {
-        return Err("engine:linked exile of this object".into());
-    };
     if alone {
         return Err("engine:linked exile in a batch".into());
     }
+    let ObjSet::One(ObjRef::Target(i)) = s else {
+        return super::sacrifice::move_this_way(s, Destination::Exile, c, t);
+    };
     super::each_obj(s, alone, true, t, c, |o| format!("EXILE {o}"))?;
     t.lines.push(format!("LINK r{i}, #{link}"));
     Ok(())

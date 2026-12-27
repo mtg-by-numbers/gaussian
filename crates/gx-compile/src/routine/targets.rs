@@ -87,6 +87,15 @@ pub(super) struct Seen {
     pub(super) back: Vec<(Value, bool)>,
     /// The history tests a condition makes of a target ([`history`]).
     history: Vec<(u8, Filter)>,
+    /// The first link a set or a test of the body reads (`Filter::ExiledWith`, CR 607.2a).
+    linked: Option<u8>,
+}
+
+/// The first link a set or a test anywhere in `list` reads (CR 607.2a).
+pub(super) fn linked(list: &[Effect]) -> Option<u8> {
+    let mut seen = Seen::default();
+    effects(list, &mut seen);
+    seen.linked
 }
 
 /// Bit mask of target indexes `0..8` referenced anywhere in `list`.
@@ -389,6 +398,10 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
             }
             filter(f, seen);
         }
+        ObjSet::Top(x) => {
+            player_ref(x.player, seen);
+            value(&x.n, seen);
+        }
         ObjSet::EventGroup => seen.event_group = true,
         ObjSet::Held => seen.outer = true,
         ObjSet::Created(_) | ObjSet::Entering(_) | ObjSet::Found(_) | ObjSet::RunWord => {}
@@ -458,6 +471,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::SharesWith(_, o) => {
             obj_ref(*o, seen);
         }
+        Filter::ExiledWith { link } => seen.linked = seen.linked.or(Some(*link)),
         Filter::WordPlace(k) => obj_ref(ObjRef::Target(*k), seen),
         Filter::Compare(_, _, v) | Filter::Counters { value: v, .. } => value(v, seen),
         Filter::Controller(r)
@@ -488,7 +502,6 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Named(_)
         | Filter::ChosenType
         | Filter::ChosenColour
-        | Filter::ExiledWith { .. }
         | Filter::AttackedControllerThisCombat
         | Filter::DealtDamageToControllerBySource
         | Filter::ConvokedSource

@@ -244,7 +244,9 @@ fn relation_lit(owner: bool, r: Relation, neg: bool) -> Result<Lit, Refusal> {
             Ok(Lit::Atom(atom::SEAT_OFFSET, op, i16::from(i) + 1))
         }
         // CR 109.4, 608.2h: the controller of an earlier target.
-        (false, Relation::ControllerOf(ObjRef::Target(k))) => relation::controlled_with_target(k, neg),
+        (false, Relation::ControllerOf(ObjRef::Target(k))) => {
+            relation::controlled_with_target(k, neg)
+        }
         // CR 506.2, 508.5: the player the event's attacker attacks.
         (false, Relation::DefendingPlayerOf(ObjRef::EventSubject)) => {
             Ok(Lit::Atom(atom::DEFENDING_PLAYER, op, atom::OF_EVENT_OBJECT))
@@ -683,7 +685,12 @@ pub(crate) fn compile_in(
         return Err("engine:filter blocking two objects".into());
     }
     // CR 400.7e: one word holds the event's object or what it became, never both.
-    let names = |v| pf.atoms.iter().take(usize::from(pf.atoms_n)).any(|a| a.kind == atom::EVENT_OBJECT && a.value == v);
+    let names = |v| {
+        pf.atoms
+            .iter()
+            .take(usize::from(pf.atoms_n))
+            .any(|a| a.kind == atom::EVENT_OBJECT && a.value == v)
+    };
     if pf.reads_event_became() && (names(1) || pf.reads_event_defending()) {
         return Err("engine:filter event object and what it became".into());
     }

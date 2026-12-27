@@ -21,7 +21,9 @@ use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::derive::{Buffer, Source};
 
-use super::{Exec, ExecError, Routine, SEAT_LIMIT, live, live_existing, position, zone_of};
+use super::{
+    Exec, ExecError, Routine, SEAT_LIMIT, live, live_existing, position, zone_code, zone_of,
+};
 
 mod cast;
 mod random;
@@ -612,8 +614,16 @@ impl Exec<'_> {
             return Err(bad);
         }
         let capture = u64::from(Self::imm(c) >> 8 & 1);
-        let by_library = (zop >> 8) as u8 == position::IN_LIBRARY_ORDER;
-        let pos = match (zop >> 8) as u8 & !position::IN_LIBRARY_ORDER {
+        let how = (zop >> 8) as u8;
+        // CR 406.3: exiled face down.
+        let down = how & position::FACE_DOWN != 0 && zop as u8 == zone_code::EXILE;
+        let how = if down {
+            how & !position::FACE_DOWN
+        } else {
+            how
+        };
+        let by_library = how == position::IN_LIBRARY_ORDER;
+        let pos = match how & !position::IN_LIBRARY_ORDER {
             // Engine point `top-position-goes-to-bottom` (CR 701.24g).
             position::TOP if gx_state::mutant::on("top-position-goes-to-bottom") => Pos::Bottom,
             position::TOP => Pos::Top,
@@ -669,6 +679,21 @@ impl Exec<'_> {
                 },
                 pc,
             )?;
+            if down {
+                let after = ObjRef {
+                    slot: r.slot,
+                    incarnation: zone::next_incarnation(r.incarnation),
+                };
+                self.stage(Event::new(K::TurnFaceDown, 0).with_a(after.to_u32()), pc)?;
+                // `TurnFaceDown` leaves the card known to its owner.
+                let owner = 1u32 << owner;
+                self.stage(
+                    Event::new(K::Conceal, 0)
+                        .with_a(after.to_u32())
+                        .with_b(owner),
+                    pc,
+                )?;
+            }
         }
         // The register is cleared and collects the batch (02 algorithm).
         for w in (0..t.len).step_by(8) {

@@ -379,6 +379,9 @@ pub const LOWERED: &[&str] = &[
     "ObjectState::HasX",
     "ObjectState::HasAdventure",
     "ObjectState::Suspended",
+    // fam-objects
+    "ObjectSet::Take",
+    "SequenceEnd::Top",
 ];
 
 /// Prefixes of kinds that are always table entries (excluding `::Custom`

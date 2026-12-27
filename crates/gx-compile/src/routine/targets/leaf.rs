@@ -191,7 +191,9 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
         Library::Hideaway { .. } => {}
         // M1P-0b (seam M1P): the lanes refuse these in compile; the walk reads the
         // players, values and filters they name.
-        Library::ExilePlayable { player, n, .. } | Library::ExileTop { player, n } => {
+        Library::ExilePlayable { player, n, .. }
+        | Library::ExileTop { player, n }
+        | Library::ExileTopFaceDown { player, n } => {
             player_ref(*player, seen);
             value(n, seen);
         }
