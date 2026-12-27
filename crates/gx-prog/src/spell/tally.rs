@@ -183,7 +183,7 @@ const OF_THE_PLAYER: u64 = 1 << LIFE_GAINED
 /// Whether tally `id` (no watch, flags ignored) is still found after its player left the game, as this
 /// turn's history of the player is (CR 800.4i).
 pub const fn found_after_leaving(id: u16) -> bool {
-    OF_THE_PLAYER & (1 << (id & 0xFF) as u32 % 64) != 0
+    OF_THE_PLAYER & (1 << ((id & 0xFF) as u32 % 64)) != 0
 }
 
 /// Whether a read of tally `id` is one the id allows: a mask of seats

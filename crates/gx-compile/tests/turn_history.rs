@@ -20,10 +20,15 @@ use gx_prog::spell::{self, tally};
 
 /// A body gaining 1 life when some opponent's tally `h` is at least 7.
 fn body(h: History) -> Body {
+    test(h, Cmp::Ge, 7)
+}
+
+/// The same body for the test `cmp` of the number `n`.
+fn test(h: History, cmp: Cmp, n: i32) -> Body {
     Body {
         targets: Vec::new(),
         effects: vec![Effect::If {
-            cond: Cond::OpponentHistory(h, Cmp::Ge, Value::Fixed(7)),
+            cond: Cond::OpponentHistory(h, cmp, Value::Fixed(n)),
             then: vec![Effect::GainLife(
                 PlayerSet::One(PlayerRef::You),
                 Value::Fixed(1),
@@ -34,19 +39,34 @@ fn body(h: History) -> Body {
     }
 }
 
-/// CR 120.3a, 102.2: the damage tally of each opponent is read.
+/// CR 120.3a, 102.2, 800.4i: the damage tally of each opponent is read, one who left included.
 #[test]
 fn the_damage_history_reads_each_opponents_tally() {
     let c = compile(&body(History::DamageTaken), &Subtypes::default()).expect("compiles");
     // `GET_TALLY` (0x2D) of tally id 6, `DAMAGE_TAKEN`, inside the seat loop
-    // `FOR_EACH_SEAT` (0x08) over the opponents (`#1`).
+    // `FOR_EACH_SEAT` (0x08) over every opponent there was (`seats::EVERY_OPPONENT`, `#2`).
     let at = |code: u16, b: Option<u8>, c6: bool| {
         c.ops
             .iter()
             .any(|o| o.code() == code && b.is_none_or(|b| o.b == b.into()) && (!c6 || o.c == 6))
     };
     assert!(at(0x2D, None, true), "{:?}", c.ops);
-    assert!(at(0x08, Some(1), false), "{:?}", c.ops);
+    assert!(at(0x08, Some(2), false), "{:?}", c.ops);
+}
+
+/// CR 800.4i: a loop over those who left too asks only for what a player did. "An opponent who lost no
+/// life" is a player still in the game, so any other test than "at least one" refuses by name.
+#[test]
+fn a_count_of_those_who_did_not_refuses() {
+    for (cmp, n) in [(Cmp::Eq, 0), (Cmp::Lt, 3), (Cmp::Ge, 0)] {
+        let r = compile(&test(History::LifeLost, cmp, n), &Subtypes::default());
+        assert_eq!(
+            r.err().as_deref(),
+            Some("engine:m1p history of those who did not"),
+            "{cmp:?} {n}"
+        );
+    }
+    compile(&test(History::LifeLost, Cmp::Ge, 1), &Subtypes::default()).expect("compiles");
 }
 
 /// "Attacked" is no tally: it keeps the raid lane's refusal by name.

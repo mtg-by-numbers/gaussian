@@ -324,6 +324,7 @@ pub(crate) fn row(k: &Cond) -> Result<spell::Cond, Refusal> {
     }
     // CR 102.2, 800.4a: some opponent still in the game.
     if let Cond::OpponentHistory(h, op, Value::Fixed(n)) = k {
+        finds_who_left(*h, *op, &Value::Fixed(*n))?;
         let n = i16::try_from(*n).map_err(|_| "compile:intervening if count")?;
         return Ok(spell::turn_history(
             id(*h)? | tally::ANY_OPPONENT,
@@ -438,6 +439,19 @@ pub(crate) fn code(op: Cmp) -> u8 {
     }
 }
 
+/// Whether a test of each opponent's own history `h` is asked of those who left the game too: what
+/// they did this turn stays true (CR 800.4i). A player who did nothing passes any other test than
+/// "at least one", and of those only one still in the game is meant: it refuses by name.
+pub(in crate::routine) fn finds_who_left(h: History, op: Cmp, n: &Value) -> Result<bool, Refusal> {
+    if !tally::found_after_leaving(id(h)?) {
+        return Ok(false);
+    }
+    match (op, n) {
+        (Cmp::Ge, Value::Fixed(1..)) | (Cmp::Gt, Value::Fixed(0..)) => Ok(true),
+        _ => Err("engine:m1p history of those who did not".into()),
+    }
+}
+
 /// The register holding 1 when some opponent of the controller has a tally `h`
 /// that compares with `n` as `op` says, else 0 (CR 102.2, 500.4, 800.4i).
 pub(in crate::routine) fn opponent(
@@ -457,7 +471,7 @@ pub(in crate::routine) fn opponent(
         _ => c.tally.unbounded(tally),
     }
     // CR 800.4i: a player's own history is found after they left the game too.
-    let set = match tally::found_after_leaving(tally) {
+    let set = match finds_who_left(h, op, n)? {
         true => seats::EVERY_OPPONENT,
         false => seats::OPPONENTS,
     };
