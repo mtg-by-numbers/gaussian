@@ -126,7 +126,7 @@ fn line_with(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    if let Some(res) = shortcut(steps, once, otherwise, c, t) {
+    if let Some(res) = shortcut(steps, once, otherwise, decider, c, t) {
         return res;
     }
     // A mana ability refuses a `May` in `layout` (CR 605.1a).
@@ -226,15 +226,19 @@ fn shortcut(
     steps: &[Effect],
     once: Option<u8>,
     otherwise: Option<&[Effect]>,
+    decider: Option<&gx_ir::filter::PlayerRef>,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Option<Result<(), Refusal>> {
+    let who = decider.copied().unwrap_or(gx_ir::filter::PlayerRef::You);
     if let Some(other) = otherwise {
         // CR 608.2d: one card chosen, the pick list is the question.
-        if let Some(e @ Effect::ChooseCards(_)) = super::up_to_one(steps).filter(|_| !t.batched) {
+        if let Some(e @ Effect::ChooseCards(_)) =
+            super::up_to_one(steps, who).filter(|_| !t.batched)
+        {
             return Some(pick::line(&e, other, c, t));
         }
-        let pick = may_cast_shape(steps) || super::up_to_one(steps).is_some();
+        let pick = may_cast_shape(steps) || super::up_to_one(steps, who).is_some();
         return (pick || super::may_pay(steps).is_some())
             .then(|| Err("compile:may else pick".into()));
     }

@@ -751,6 +751,9 @@ pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
             .map(|s| ObjSet::One(ObjRef::Target(s)))
             .ok_or_else(|| shape("object targets")),
         Some("Zone") if stack_run_word(a) => Ok(ObjSet::RunWord),
+        // CR 108.2b: a token is not a card, so "a card you own named" must
+        // not count a token copy; the data says only `Permanent` there.
+        Some("Zone") if owned_name_permanent(a) => Err(shape("owned name on the battlefield")),
         Some("Zone") => {
             let (zone, players) = scope(a.get("scope").unwrap_or(&Value::Null))?;
             let k = object_kind(a.get("kind").unwrap_or(&Value::Null))?;
@@ -799,6 +802,19 @@ pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
         Some("InZone") => still_exiled(a).map_or_else(|| refuse("ObjectSet", v), set),
         _ => refuse("ObjectSet", v),
     }
+}
+
+/// Whether the `Zone` arguments `a` are the permanents of a name by their
+/// owner, whoever controls them.
+fn owned_name_permanent(a: &Value) -> bool {
+    let Some(f) = a.get("filter").filter(|f| kind(f) == Some("AllOf")) else {
+        return false;
+    };
+    let has = |k| args(f).arr().is_some_and(|x| x.iter().any(|x| kind(x) == Some(k)));
+    a.get("kind").and_then(Value::str) == Some("Permanent")
+        && has("Name")
+        && has("OwnedBy")
+        && !has("ControlledBy")
 }
 
 /// The set of `InZone { One(Query(set)), Exile }` when `set` is "the cards exiled with this",

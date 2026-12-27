@@ -28,11 +28,15 @@ pub const KINDS: &[&str] = &[];
 /// This lane's hooks: none; [`pair`] and [`is_pick`] are asked directly.
 pub const HOOKS: Hooks = Hooks::NONE;
 
-/// The `result` id of the `ChooseObjects` at `ins[at]` when this lane takes
-/// it: a one-object choice whose result a later instruction reads as a
-/// `Result` after it, and nothing reads as `Selected`.
-pub(crate) fn is_pick(ins: &[Value], at: usize) -> Option<i64> {
-    let inst = ins.get(at)?;
+/// Whether the `ChooseObjects` arguments `a` name no selection constraint.
+pub(super) fn unconstrained(a: &Value) -> bool {
+    a.get("constraints")
+        .is_none_or(|c| c.arr().is_some_and(<[_]>::is_empty))
+}
+
+/// The `result` id of `inst` when it is a one-permanent battlefield
+/// `ChooseObjects` (`AsManyAsCan 1` or `Exactly 1`) with a valid result id.
+pub(crate) fn pick_id(inst: &Value) -> Option<i64> {
     if kind(inst) != Some("Effect") {
         return None;
     }
@@ -46,19 +50,38 @@ pub(crate) fn is_pick(ins: &[Value], at: usize) -> Option<i64> {
     let objects = args(op).get("objects")?;
     let battlefield = kind(objects) == Some("Zone")
         && args(objects).get("kind").and_then(Value::str) == Some("Permanent")
-        && args(objects).get("scope").and_then(|s| s.get("Shared")).and_then(Value::str)
+        && args(objects)
+            .get("scope")
+            .and_then(|s| s.get("Shared"))
+            .and_then(Value::str)
             == Some("Battlefield");
     if !battlefield {
         return None;
     }
-    let r = a.get("result")?.int().filter(|r| *r >= 0 && *r < i64::from(u32::MAX))?;
+    // CR 608.2d: a random draw or any other constraint is not the caster's
+    // free choice.
+    if !unconstrained(args(op)) {
+        return None;
+    }
+    let r = a
+        .get("result")?
+        .int()
+        .filter(|r| *r >= 0 && *r < i64::from(u32::MAX))?;
     let one = args(op).get("count")?.obj()?.first().is_some_and(|(k, n)| {
         (k == "AsManyAsCan" || k == "Exactly")
             && kind(n) == Some("Constant")
             && args(n).int() == Some(1)
     });
+    one.then_some(r)
+}
+
+/// The `result` id of the `ChooseObjects` at `ins[at]` when this lane takes
+/// it: a one-object choice whose result a later instruction reads as a
+/// `Result` after it, and nothing reads as `Selected`.
+pub(crate) fn is_pick(ins: &[Value], at: usize) -> Option<i64> {
+    let r = pick_id(ins.get(at)?)?;
     let rest = &ins[at + 1..];
-    (one && rest.iter().any(|i| reads(i, r, "Result")) && !rest.iter().any(|i| reads(i, r, "Selected")))
+    (rest.iter().any(|i| reads(i, r, "Result")) && !rest.iter().any(|i| reads(i, r, "Selected")))
         .then_some(r)
 }
 

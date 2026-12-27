@@ -121,7 +121,9 @@ pub(super) fn rule_part(x: &Continuous, r: &Rule, st: &Subtypes) -> Result<Effec
     let check = match r {
         Rule::BlockedBy(_) if !one => return Err("engine:blocked by effect set".to_owned()),
         Rule::BlockExtra(_) if !one => return Err("engine:block extra effect set".to_owned()),
-        Rule::NoCombatDamage if !one => return Err("engine:no combat damage set".to_owned()),
+        Rule::NoCombatDamage if !one && !matches!(x.on, Recipient::Objects(ObjSet::EventGroup)) => {
+            return Err("engine:no combat damage set".to_owned());
+        }
         Rule::BlockedBy(by) => crate::combat::blocked_by_effect(by, st)?,
         Rule::BlockExtra(n) => crate::combat::block_extra_effect(*n),
         Rule::NoCombatDamage => crate::combat::no_combat_damage(),

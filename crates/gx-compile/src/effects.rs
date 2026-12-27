@@ -728,48 +728,68 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
                 live::set_register(x, 0, (part, dur), c, t)?;
             }
         }
-        Recipient::Objects(s) => {
-            let mark = t.next;
-            let (f, excluded, seats) = if matches!(s, ObjSet::EventGroup) {
-                (event_group_filter_ref(c), Vec::new(), Vec::new())
-            } else {
-                // CR 115.1, 109.5: "controlled by target player" is a guard
-                // the loop tests per object against the target's seat.
-                let (fl, ex, seats) = set_filter_seats(s)?;
-                (filter_ref_regs(c, &fl, t)?, ex, seats)
-            };
-            let seats = eval_guards(&seats, c, t)?;
-            let r = t.reg()?;
-            if doubles && !seats.is_empty() {
-                return Err("engine:effect double target player".into());
-            }
-            if doubles {
-                return double_each(x, c, t, (r, &f, &excluded), (part, dur));
-            }
-            let early_pump = early_pump(x, c, t)?;
-            t.lines.push("SET_OP s0, s0, #0".into());
-            let head = t.lines.len();
-            t.lines.push(String::new());
-            let mut skips = emit_skips(t, r, &excluded)?;
-            skips.extend(emit_guards(r, &[], None, &seats, t)?);
-            keep_pump_regs(early_pump, t)?;
-            t.lines.push(format!("SET_ADD s0, r{r}, #0"));
-            let nx = t.lines.len();
-            t.lines.push(format!("NEXT #{head}"));
-            let end = t.lines.len();
-            if let Some(l) = t.lines.get_mut(head) {
-                *l = format!("FOR_EACH_OBJ r{r}, {f}, #{end}");
-            }
-            patch_skips(&mut t.lines, &skips, nx);
-            t.release(mark, c);
-            crate::layout::copy::line(x, c, t)?;
-            late_pump(x, early_pump, c, t)?;
-            let a = part as u16 | SET_SCOPE;
-            t.lines.push(format!("ADD_EFFECT #{a}, ctx.self, #{dur}"));
-        }
+        Recipient::Objects(s) => objects_set(x, s, (part, dur, doubles), c, t)?,
         Recipient::Live(s) => live::line(s, part, dur, c, t)?,
         Recipient::Players(_) => return Err("EffectSubjects::Players".into()),
         Recipient::AttackedBy(_) => crate::routine::m1z_10::attacked_by()?,
     }
+    Ok(())
+}
+
+/// Emits an effect over an [`ObjSet`] (snapshot or event group): `NoCombatDamage`
+/// on `EventGroup` attaches one per-object record so `assigns_none` matches `rec.scope`.
+fn objects_set(
+    x: &Continuous,
+    s: &ObjSet,
+    (part, dur, doubles): (usize, u16, bool),
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if matches!(s, ObjSet::EventGroup)
+        && x.changes.iter().any(
+            |ch| matches!(ch, Change::Rule(r) if matches!(**r, gx_ir::rule::Rule::NoCombatDamage)),
+        )
+    {
+        return crate::routine::evmember::each(c, t, |c, t, member| {
+            one_object(x, member, (part, dur, doubles), c, t)
+        });
+    }
+    let mark = t.next;
+    let (f, excluded, seats) = if matches!(s, ObjSet::EventGroup) {
+        (event_group_filter_ref(c), Vec::new(), Vec::new())
+    } else {
+        // CR 115.1, 109.5: "controlled by target player" is a guard
+        // the loop tests per object against the target's seat.
+        let (fl, ex, seats) = set_filter_seats(s)?;
+        (filter_ref_regs(c, &fl, t)?, ex, seats)
+    };
+    let seats = eval_guards(&seats, c, t)?;
+    let r = t.reg()?;
+    if doubles && !seats.is_empty() {
+        return Err("engine:effect double target player".into());
+    }
+    if doubles {
+        return double_each(x, c, t, (r, &f, &excluded), (part, dur));
+    }
+    let early_pump = early_pump(x, c, t)?;
+    t.lines.push("SET_OP s0, s0, #0".into());
+    let head = t.lines.len();
+    t.lines.push(String::new());
+    let mut skips = emit_skips(t, r, &excluded)?;
+    skips.extend(emit_guards(r, &[], None, &seats, t)?);
+    keep_pump_regs(early_pump, t)?;
+    t.lines.push(format!("SET_ADD s0, r{r}, #0"));
+    let nx = t.lines.len();
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.lines.len();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_OBJ r{r}, {f}, #{end}");
+    }
+    patch_skips(&mut t.lines, &skips, nx);
+    t.release(mark, c);
+    crate::layout::copy::line(x, c, t)?;
+    late_pump(x, early_pump, c, t)?;
+    let a = part as u16 | SET_SCOPE;
+    t.lines.push(format!("ADD_EFFECT #{a}, ctx.self, #{dur}"));
     Ok(())
 }

@@ -53,12 +53,9 @@ fn copy_effect(k: &str, a: &Value) -> Answer<Effect> {
     let object = ca.get("object")?;
     let affected = a.get("affected")?;
     Some((|| {
-        // A copy with no end keeps its refusal until its scenario lands.
-        match effects::check_effect(a)? {
-            gx_ir::continuous::Duration::EndOfTurn => {}
-            gx_ir::continuous::Duration::Indefinite => {
-                return Err("Duration::Indefinite".into());
-            }
+        let duration = match effects::check_effect(a)? {
+            d @ (gx_ir::continuous::Duration::EndOfTurn
+            | gx_ir::continuous::Duration::Indefinite) => d,
             gx_ir::continuous::Duration::WhileSourcePhasedIn => {
                 return Err("Duration::WhileOnBattlefield".into());
             }
@@ -79,9 +76,9 @@ fn copy_effect(k: &str, a: &Value) -> Answer<Effect> {
             gx_ir::continuous::Duration::EndOfCombat => {
                 return Err("Duration::EndOfCombat".into());
             }
-        }
+        };
         Ok(Effect::Continuous(Continuous {
-            duration: gx_ir::continuous::Duration::EndOfTurn,
+            duration,
             changes: vec![Change::CopyOf(filter::obj_ref(object)?)],
             on: effects::on(affected)?,
         }))

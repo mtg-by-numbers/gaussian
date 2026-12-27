@@ -456,7 +456,7 @@ fn walk(ins: &[Value], seen: &mut Seen, to: Leaves) -> Swap<Vec<Value>> {
         }
         if let Some((id, slot, hand)) = moved_target(inst) {
             seen.push((id, slot, u8::from(hand)));
-        } else if let Some(moves) = paid_moves(inst) {
+        } else if let Some(moves) = paid_moves(inst, seen, &paid)? {
             paid.push(moves);
         } else if let Some((id, slot, _)) = super::m1_l19_fold::optional_moved(inst).filter(|_| super::m1_l19_fold::left_outside()) {
             seen.push((id, slot, MOVE));
@@ -702,27 +702,53 @@ fn paid_gate(inst: &Value) -> Option<i64> {
     (kind(inst) == Some("If") && kind(c) == Some("PaymentChosen")).then(|| args(c).int())?
 }
 
-/// The result id of a payment whose own action moves one target
-/// (CR 118.1, 608.2c), and those moves. Only the `then` of an `If` on that
-/// payment reads what they made: a declined payment moves nothing.
-fn paid_moves(inst: &Value) -> Option<(i64, Seen)> {
+/// The result id of a payment whose own action moves one target or picks one
+/// battlefield permanent (CR 118.1, 608.2c, 608.2d), and those results. Only
+/// the `then` of an `If` on that payment reads what they made: a declined
+/// payment moves or picks nothing.
+fn paid_moves(inst: &Value, seen: &Seen, paid: &[(i64, Seen)]) -> Result<Option<(i64, Seen)>, crate::lower::Refusal> {
     if kind(inst) != Some("Effect") {
-        return None;
+        return Ok(None);
     }
     let a = args(inst);
-    let op = a.get("operation")?;
+    let Some(op) = a.get("operation") else {
+        return Ok(None);
+    };
     if kind(op) != Some("PayCost") {
-        return None;
+        return Ok(None);
     }
-    let parts = args(op).get("cost")?.get("parts")?.arr()?;
-    let moves: Vec<_> = parts
+    let Some(parts) = args(op).get("cost").and_then(|c| c.get("parts")).and_then(Value::arr) else {
+        return Ok(None);
+    };
+    let mut moves: Vec<_> = parts
         .iter()
         .filter_map(|p| p.get("PlayerAction")?.get("body")?.get("instructions")?.arr())
         .flatten()
         .filter_map(moved_target)
         .map(|(id, slot, hand)| (id, slot, u8::from(hand)))
         .collect();
-    (!moves.is_empty()).then_some((a.get("result")?.int()?, moves))
+    // CR 608.2d: an optional battlefield pick inside a `PlayerAction` whose
+    // result the following `If(PaymentChosen)` reads as `ObjRef::Picked`.
+    if let [part] = parts
+        && let Some([one]) = part
+            .get("PlayerAction")
+            .and_then(|pa| pa.get("body"))
+            .and_then(|b| b.get("instructions"))
+            .and_then(Value::arr)
+        && let Some(id) = super::pick_read::pick_id(one)
+    {
+        let prior = seen.iter().filter(|e| e.2 == PICKED_ONE).count()
+            + paid
+                .iter()
+                .flat_map(|(_, s)| s.iter())
+                .filter(|e| e.2 == PICKED_ONE)
+                .count();
+        let n = u8::try_from(prior).map_err(|_| shape("result after"))?;
+        moves.push((id, n, PICKED_ONE));
+    }
+    Ok((!moves.is_empty())
+        .then(|| a.get("result").and_then(Value::int).map(|r| (r, moves)))
+        .flatten())
 }
 
 /// The target slot of a `Target { index: 0, slot }` reference.

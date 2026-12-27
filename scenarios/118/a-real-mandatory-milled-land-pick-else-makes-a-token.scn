@@ -1,0 +1,67 @@
+# CR 118.12, 608.2c, 608.2d, 701.17a: an ETB trigger (Oracle id
+# ba7c1062-f777-4ba9-84df-ec340a9ec514) mills three cards, puts a land card
+# from among them into hand, and creates a Treasure token only if it cannot.
+# When a land is milled, the pick is mandatory (done is not offered) and no
+# Treasure is made; when no land is milled, nothing is asked and a Treasure is
+# created.
+scenario a-real-mandatory-milled-land-pick-else-makes-a-token
+cites 118.12 701.17a
+source cr-rule 118.12
+seats 2
+format duel
+tag trigger choice mill token oracle
+def "Card A" oracle ba7c1062-f777-4ba9-84df-ec340a9ec514
+def "Land Card" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Bear Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @n1
+card p1 hand "Card A" as @n2
+card p1 library "Bear Card" as @m1
+card p1 library "Land Card" as @m2
+card p1 library "Bear Card" as @m3
+card p1 library "Bear Card" as @m4
+card p1 library "Bear Card" as @m5
+card p1 library "Bear Card" as @m6
+card p1 library "Bear Card" x 3
+card p2 library "Bear Card" x 5
+mana p1 {4}{G}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @n1
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @m2
+not-offered choose @m1
+not-offered choose done
+
+[actions]
+p1 choose @m2
+
+[expect]
+decision p1 priority
+zone @m2 hand
+zone @m1 graveyard
+zone @m3 graveyard
+count p1 battlefield 1
+
+[actions]
+p1 cast @n2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority
+zone @m4 graveyard
+zone @m5 graveyard
+zone @m6 graveyard
+count p1 battlefield 3

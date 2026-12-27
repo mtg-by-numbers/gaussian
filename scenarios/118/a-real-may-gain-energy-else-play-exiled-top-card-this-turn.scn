@@ -1,0 +1,48 @@
+# CR 118.12, 608.2c, 608.2d: an attack trigger (Oracle id
+# c68f09d8-a1eb-449b-8bf5-4251d7a14337) exiles the top card of its controller's
+# library, then lets them gain two energy counters; if they don't, they may
+# play that exiled card this turn. Declining grants permission to play the
+# exiled land later in the same turn.
+scenario a-real-may-gain-energy-else-play-exiled-top-card-this-turn
+cites 118.12
+source cr-rule 118.12
+seats 2
+format duel
+tag combat trigger choice exile oracle
+def "Card A" oracle c68f09d8-a1eb-449b-8bf5-4251d7a14337
+def "Land Card" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Bear Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @atk
+card p1 library "Land Card" as @top
+card p1 library "Bear Card" x 4
+card p2 library "Bear Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @atk p2
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+zone @top exile
+
+[actions]
+p1 choose no
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 play @top
+
+[expect]
+zone @top battlefield
+life p2 17
