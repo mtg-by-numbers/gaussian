@@ -495,8 +495,7 @@ pub(crate) fn instructions_at(ins: &[Value], offset: usize) -> Result<Vec<Effect
 }
 
 /// The first lane that takes the instructions from `ins[i]`: a hand discard, a
-/// card put onto the battlefield changed, a noted set, a loop over the opponents
-/// attacking the enchanted player (`super::players::attackers_loop`).
+/// card put onto the battlefield changed, a noted set.
 fn lane_run(ins: &[Value], i: usize, base: usize) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
     super::lanes::hand_discard::triple(ins, i, base)
         .or_else(|| super::lanes::dice::run(ins, i))
@@ -504,7 +503,6 @@ fn lane_run(ins: &[Value], i: usize, base: usize) -> Option<(usize, Result<Vec<E
         .or_else(|| super::lanes::arrive_changes::run(ins, i))
         .or_else(|| super::lanes::arrive_changes::run_moved(ins, i))
         .or_else(|| super::lanes::note_objects::run(ins, i))
-        .or_else(|| super::players::attackers_loop(ins, i))
         .or_else(|| super::lanes::pick_set::run(ins, i, base))
 }
 

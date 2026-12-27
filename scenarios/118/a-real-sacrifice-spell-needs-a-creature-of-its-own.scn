@@ -1,0 +1,22 @@
+# CR 118.3: A spell that needs a sacrifice is not castable when only an
+# opponent has a creature.
+scenario a-real-sacrifice-spell-needs-a-creature-of-its-own
+cites 118.3
+source cr-rule 118.3
+seats 2
+format duel
+tag oracle
+def "maw" oracle 08c7db90-c0cf-4482-b7ee-bb033e5996d2
+def "cause" oracle b24063f7-157f-47c0-919a-33856d53b902
+
+[setup]
+card p1 hand "cause" as @s
+mana p1 {W}
+card p2 battlefield "maw" as @m
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @s

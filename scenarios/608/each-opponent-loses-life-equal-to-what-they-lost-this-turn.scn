@@ -1,0 +1,53 @@
+# A real enchantment (Oracle id b09206a4-8b73-4125-8b79-53f6fd511b16) has each
+# opponent lose life equal to the life that player lost this turn, at each end
+# step. The number is each player's own (CR 608.2c, 608.2h): p2 was attacked for
+# 5 and p3 for 2, p4 lost none, and the controller lost none.
+scenario each-opponent-loses-life-equal-to-what-they-lost-this-turn
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger life history oracle multiplayer
+def "Stand-in Mirror" oracle b09206a4-8b73-4125-8b79-53f6fd511b16
+def "Tall Ogre" oracle 0d3d0da2-73fe-4f8a-b13c-23981eb7e2ee
+def "Hill Wolf" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+life p1 30
+life p2 30
+life p3 30
+life p4 30
+card p1 battlefield "Stand-in Mirror"
+card p1 battlefield "Tall Ogre" as @ogre
+card p1 battlefield "Hill Wolf" as @wolf
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @ogre p2
+p1 attack @wolf p3
+p1 pass-to p1 main2
+
+[expect]
+life p2 25
+life p3 28
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 30
+life p2 20
+life p3 26
+life p4 30

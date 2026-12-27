@@ -557,6 +557,7 @@ fn finish_cards(
         };
         return put_loop(set_reg, put_seat, (x.tapped, host), t);
     };
+    super::results::capture(set_reg, x.n > 1, t)?;
     t.lines
         .push(format!("MOVE_SET s{set_reg}, #{zone}, #{cause}"));
     super::linked::moved_kept(set_reg, zone, t)?;

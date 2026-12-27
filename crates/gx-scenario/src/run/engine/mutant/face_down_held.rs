@@ -3,13 +3,18 @@
 //! poisoned opponent's library exiled face down for one player to look at and
 //! play (CR 406.3, 608.2c): the wrong lowering that visits every opponent, behind
 //! `toggle::on("name")` in `gx-front::lower::players`, and the wrong branch of
-//! the op that lets the card's owner look. Compiled in a debug build only.
+//! the op that lets the card's owner look; and the wrong lowerings of an
+//! instruction that names several players (CR 111.2, 608.2h). Compiled in a debug build only.
 
 group! {
     FaceDownHeld;
     /// A set cut down to the players with enough poison is the whole set (CR
     /// 608.2c).
     MatchingPlayersIgnored,
+    /// "Half their life" of each player of a set is the controller's life (CR 608.2h).
+    ActingPlayerIsYou,
+    /// Tokens two players each create go to the first of them alone (CR 111.2).
+    TokensForTheFirstPlayerOnly,
     /// The player who exiled the card face down may look at it (CR 406.3).
     FaceDownExileShownToItsOwner,
 }
@@ -27,8 +32,24 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::MatchingPlayersIgnored,
-        &["406.3"],
-        &["a-hidden-card-taken-from-each-poisoned-opponent-is-shown-to-one-player"],
+        &["406.3", "608.2h"],
+        &[
+            "a-hidden-card-taken-from-each-poisoned-opponent-is-shown-to-one-player",
+            "a-real-spell-has-only-the-poisoned-opponents-lose-life",
+        ],
+    ),
+    (
+        M::ActingPlayerIsYou,
+        &["608.2h"],
+        &[
+            "each-player-loses-a-third-of-their-own-life-as-it-enters",
+            "each-opponent-loses-life-equal-to-what-they-lost-this-turn",
+        ],
+    ),
+    (
+        M::TokensForTheFirstPlayerOnly,
+        &["111.2"],
+        &["you-and-a-target-opponent-each-create-a-token"],
     ),
     (
         M::FaceDownExileShownToItsOwner,
@@ -44,6 +65,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 /// The module each mutation breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::MatchingPlayersIgnored, "gx-front::lower::players"),
+    (M::ActingPlayerIsYou, "gx-front::lower::players"),
+    (
+        M::TokensForTheFirstPlayerOnly,
+        "gx-front::lower::ability::unions",
+    ),
     (M::FaceDownExileShownToItsOwner, "gx-core::exec::m1p_impulse"),
 ];
 
@@ -52,6 +78,8 @@ pub const HOMES: &[(M, &str)] = &[
 pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::MatchingPlayersIgnored => Some("matching-players-ignored"),
+        M::ActingPlayerIsYou => Some("acting-player-is-you"),
+        M::TokensForTheFirstPlayerOnly => Some("tokens-for-the-first-player-only"),
         M::FaceDownExileShownToItsOwner => None,
     }
 }

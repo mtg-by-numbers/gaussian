@@ -1,0 +1,34 @@
+# CR 608.2h: Life gained follows the mana value of the revealed card put into
+# the hand.
+scenario a-real-life-follows-the-chosen-revealed-cards-mana-value
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag oracle
+def "bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "maw" oracle 08c7db90-c0cf-4482-b7ee-bb033e5996d2
+def "mt" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "vapors" oracle 57104a79-cfb6-4330-8ea1-7726534ada56
+
+[setup]
+card p1 hand "vapors" as @s
+mana p1 {2}{W}{U}
+card p1 library "maw" as @m
+card p1 library "bear" as @b
+card p1 library "mt" as @l
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p1 choose @m
+[expect]
+life p1 26
+zone @m hand
+zone @b graveyard
+zone @l graveyard

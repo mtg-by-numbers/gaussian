@@ -61,7 +61,7 @@ fn a_window_with_no_mark_left_lists_what_can_be_answered() {
 
 /// Also a second such ability inside the first before its own mana is there: it takes no mark while it waits.
 #[test]
-fn abilities_inside_each_other_are_listed_before_their_mana() {
+fn abilities_inside_each_other_are_listed_before_their_mana_shard_b() {
     for (names, cost) in BOARDS {
         let cards: Vec<usize> = names.iter().map(|n| at(n)).collect();
         let found = walk(&cards, &STARTS[0], Mode::Plain, cost).found;

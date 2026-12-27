@@ -108,7 +108,7 @@ const KNOWN: [(&str, usize, &str); 4] = [
 ];
 
 #[test]
-fn the_payer_finishes_an_ability_whose_source_can_be_tapped_first() {
+fn the_payer_finishes_an_ability_whose_source_can_be_tapped_first_shard_c() {
     let (offered, early, lost) = deal(3000, 5);
     assert!(offered > 5000 && early > 100, "{offered} offered, {early} tapped first");
     for (kind, most, why) in KNOWN {

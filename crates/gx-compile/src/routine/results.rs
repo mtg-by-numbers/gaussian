@@ -460,7 +460,11 @@ fn prop_code(p: Prop) -> u8 {
 /// existed on the battlefield (CR 608.2h). `many`: the set can hold several
 /// members, so each read adds into its register.
 pub(super) fn capture(s: u8, many: bool, t: &mut Text<'_>) -> Result<(), Refusal> {
-    let at = t.this_way.at;
+    capture_at(t.this_way.at, s, many, t)
+}
+
+/// [`capture`] recorded under key `at` (an effect index, or `KEPT + r` for a pick).
+pub(super) fn capture_at(at: usize, s: u8, many: bool, t: &mut Text<'_>) -> Result<(), Refusal> {
     let wanted: Vec<Prop> = t
         .this_way
         .props

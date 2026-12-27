@@ -236,6 +236,8 @@ impl Reads<'_> {
                     obj(vec![("id", whose(&k)), ("filter", field(a, "filter").clone())]),
                 )
             }),
+            // CR 608.2c, 608.2h: "that card's mana value / power / toughness / color count".
+            Some("ObjectProperty") => self.prop_of_kept(a),
             // CR 608.2c: "if it's a creature card".
             Some("ObjectMatches") if self.result(field(a, "object")) => {
                 let hits = node(
@@ -284,6 +286,36 @@ impl Reads<'_> {
             }
             _ => None,
         }
+    }
+
+    /// `ObjectProperty(CurrentOrLastKnown, Power|Toughness|ManaValue|ColorCount, Result)`
+    /// of the kept pick rewritten to `Aggregate(Sum, prop, KeptSet(id))`.
+    fn prop_of_kept(&self, a: &Value) -> Option<Value> {
+        if field(a, "information").str() != Some("CurrentOrLastKnown")
+            || !matches!(
+                field(a, "property").str(),
+                Some("Power" | "Toughness" | "ManaValue" | "ColorCount")
+            )
+            || !self.result(field(a, "object"))
+        {
+            return None;
+        }
+        let prop = field(a, "property").clone();
+        let _ = field(a, "information");
+        let r = field(a, "object");
+        let _ = kind(r);
+        let ra = args(r);
+        let _ = ra.get("index");
+        let _ = ra.get("phase");
+        let _ = ra.get("result");
+        Some(node(
+            "Aggregate",
+            obj(vec![
+                ("aggregation", Value::Str("Sum".into())),
+                ("property", prop),
+                ("objects", node(KEPT_SET, Value::Int(self.id))),
+            ]),
+        ))
     }
 
     /// Whether `v` still names the picks in a way [`Self::mark`] did not take.

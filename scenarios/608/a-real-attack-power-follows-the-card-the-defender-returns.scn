@@ -1,0 +1,39 @@
+# CR 608.2h: The defending player picks a nonland card of the attacker's
+# graveyard; it returns to hand and the attacker's power grows by its mana
+# value.
+scenario a-real-attack-power-follows-the-card-the-defender-returns
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag oracle
+def "bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Stitched Saga" oracle 4d23b22b-31a5-4eec-b894-2dd5a7138c5a
+
+[setup]
+card p1 battlefield "Stitched Saga" as @k back-face
+card p1 graveyard "bear" as @a
+card p1 graveyard "ring" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @k p2
+p1 pass
+p2 pass
+[expect]
+decision p2 choose
+offered choose @a
+offered choose @b
+[actions]
+p2 choose @a
+[expect]
+zone @a hand
+zone @b graveyard
+power @k 8

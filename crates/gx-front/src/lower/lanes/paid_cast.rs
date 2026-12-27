@@ -12,6 +12,7 @@
 //! `CostObjectView::Performed` is exempted strictly inside a `Spell` or
 //! `Activated` ability whose every occurrence is this matched shape ([`exempt`]).
 
+use super::m1_t4::raw;
 use super::Hooks;
 use crate::json::Value;
 use crate::lower::{Refusal, args, kind};
@@ -31,10 +32,57 @@ fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }
 
-/// Whether `v` is `"Activation"` or `{"Casting": {"ability": 0}}` (CR 400.7j).
+use std::cell::Cell;
+
+thread_local! {
+    /// The sole `Casting::AdditionalCost` ability index of the face being
+    /// lowered (when the face has one), so `PaymentRef::Casting { ability: k }`
+    /// resolves even when another ability (e.g. a keyword mechanic) precedes it.
+    static ADDITIONAL_AT: Cell<Option<i64>> = const { Cell::new(None) };
+}
+
+fn is_additional_cost(a: &Value) -> bool {
+    let Some(k) = raw(a, "kind").and_then(Value::str) else {
+        return false;
+    };
+    if k == "WithPresentation" {
+        return raw(a, "args")
+            .and_then(|x| raw(x, "ability"))
+            .is_some_and(is_additional_cost);
+    }
+    k == "Casting"
+        && raw(a, "args")
+            .and_then(|x| raw(x, "AdditionalCost"))
+            .is_some()
+}
+
+/// Runs `f` with the face's sole `AdditionalCost` ability index recorded.
+pub(in crate::lower) fn with_additional<T>(abs: &[Value], f: impl FnOnce() -> T) -> T {
+    let mut hits = abs
+        .iter()
+        .enumerate()
+        .filter(|(_, a)| is_additional_cost(a))
+        .map(|(i, _)| i as i64);
+    let sole = match (hits.next(), hits.next()) {
+        (Some(i), None) => Some(i),
+        _ => None,
+    };
+    let prev = ADDITIONAL_AT.with(|c| c.replace(sole));
+    let out = f();
+    ADDITIONAL_AT.with(|c| c.set(prev));
+    out
+}
+
+/// Whether `v` is `"Activation"` or `{"Casting": {"ability": k}}` pointing at
+/// the face's sole `AdditionalCost` ability (or `0` in standalone tests; CR 400.7j).
 pub(in crate::lower) fn is_payment(v: &Value) -> bool {
-    v.str() == Some("Activation")
-        || field(v, "Casting").get("ability").and_then(Value::int) == Some(0)
+    if v.str() == Some("Activation") {
+        return true;
+    }
+    let Some(ab) = field(v, "Casting").get("ability").and_then(Value::int) else {
+        return false;
+    };
+    ab == ADDITIONAL_AT.with(Cell::get).unwrap_or(0)
 }
 
 /// The cost part `k` and the filter of a matched test.

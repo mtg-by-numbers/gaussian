@@ -116,6 +116,24 @@ fn scan_union(arms: &[Effect], targets: &[Target], multi: &mut usize, player_arm
     }
 }
 
+/// Whether two creations of a union batch name two players that may be one (CR 608.2f): each
+/// arm creates its tokens, so a player both name would get them twice.
+fn makers_may_be_one(arms: &[Effect], targets: &[Target]) -> bool {
+    let who: Vec<PlayerRef> = arms
+        .iter()
+        .filter_map(|e| match e {
+            Effect::CreateTokens(k) | Effect::CreateTokensTapped(k) => Some(k.who),
+            Effect::CreateTokensSized(k, _) | Effect::CreateTokensAttached(k, ..) => Some(k.who),
+            _ => None,
+        })
+        .collect();
+    who.iter().enumerate().any(|(i, a)| {
+        who.iter()
+            .skip(i + 1)
+            .any(|b| a != b && !seats_disjoint(*a, *b, targets))
+    })
+}
+
 /// Refuses a union batch that mixes a multi-seat arm with any other
 /// player-affecting arm: the seat loop cannot skip a seat already handled by
 /// another arm, so overlapping players would be affected twice (CR 608.2f).
@@ -123,7 +141,7 @@ fn scan_union(arms: &[Effect], targets: &[Target], multi: &mut usize, player_arm
 pub(super) fn check_union(arms: &[Effect], targets: &[Target]) -> Result<(), Refusal> {
     let (mut multi, mut player_arms) = (0, 0);
     scan_union(arms, targets, &mut multi, &mut player_arms);
-    if multi >= 1 && player_arms >= 2 {
+    if (multi >= 1 && player_arms >= 2) || makers_may_be_one(arms, targets) {
         return Err("compile:player set union".into());
     }
     Ok(())

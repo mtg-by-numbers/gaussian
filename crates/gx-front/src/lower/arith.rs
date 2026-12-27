@@ -297,7 +297,9 @@ fn object_property(a: &Value) -> Option<Expr> {
     if a.get("information").and_then(Value::str) != Some("CurrentOrLastKnown") {
         return None;
     }
-    let p = match a.get("property").and_then(Value::str)? {
+    let object = a.get("object").unwrap_or(&Value::Null);
+    let prop_name = a.get("property").and_then(Value::str)?;
+    let p = match prop_name {
         "Power" => Prop::Power,
         "Toughness" => Prop::Toughness,
         "ManaValue" => Prop::ManaValue,
@@ -307,7 +309,6 @@ fn object_property(a: &Value) -> Option<Expr> {
     };
     // CR 603.2, 608.2h: a single-event trigger's group has one member, and a
     // member that has left is read from its held image (`gx-core::exec::each`).
-    let object = a.get("object").unwrap_or(&Value::Null);
     if kind(object) == Some("EventSubject") {
         return Some(Expr::Sum(p, ObjSet::EventGroup));
     }
@@ -324,15 +325,16 @@ fn object_property(a: &Value) -> Option<Expr> {
     {
         return Some(Expr::Sum(p, s));
     }
-    let o = match obj_ref(a.get("object").unwrap_or(&Value::Null)).ok()? {
-        // `TargetBecame`: the object an earlier move of target `i` made (CR 400.7,
-        // 608.2c); the compiler reads the register that move left.
+    let o = match obj_ref(object).ok()? {
         // A paid object's leg carries only power, toughness or mana value.
         ObjRef::Paid(_) if p == Prop::ColorCount => return None,
+        // `TargetBecame`: the object an earlier move of target `i` made (CR 400.7,
+        // 608.2c); the compiler reads the register that move left.
         o @ (ObjRef::Source
         | ObjRef::Target(_)
         | ObjRef::Paid(_)
         | ObjRef::TargetBecame(_)
+        | ObjRef::Exiled(_)
         | ObjRef::Picked(_)
         | ObjRef::Bound(_)) => o,
         // Neither is a routine operand: the source's card is a filter atom,
@@ -349,7 +351,6 @@ fn object_property(a: &Value) -> Option<Expr> {
         ObjRef::EventSubject
         | ObjRef::EventSpellSoleTarget
         | ObjRef::Manifested(_)
-        | ObjRef::Exiled(_)
         | ObjRef::Returned(_) => return None,
     };
     Some(Expr::Of(p, o))
